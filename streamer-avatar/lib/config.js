@@ -48,6 +48,16 @@ export const config = {
     oauthToken: env("TWITCH_OAUTH_TOKEN"),
   },
 
+  // TikTok
+  tiktok: {
+    username: env("TIKTOK_USERNAME"),
+    signApiKey: env("TIKTOK_SIGN_API_KEY"),
+    bigGiftDiamonds: num("TIKTOK_BIG_GIFT_DIAMONDS", 100),
+    thankEverySec: num("TIKTOK_THANK_EVERY_SEC", 25),
+    likeMilestone: env("TIKTOK_LIKE_MILESTONE") === "0" ? 0 : num("TIKTOK_LIKE_MILESTONE", 1000),
+    welcome: flag("TIKTOK_WELCOME", true),
+  },
+
   // YouTube
   youtube: {
     apiKey: env("YOUTUBE_API_KEY"),

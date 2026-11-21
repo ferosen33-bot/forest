@@ -38,7 +38,7 @@
   .msg .txt { flex: 1; word-break: break-word; }
   .msg.filtered { opacity: .45; }
   .msg .tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .twitch .who { color: var(--twitch); } .youtube .who { color: var(--yt); } .test .who { color: #7fd8ff; }
+  .tiktok .who { color: #25f4ee; } .twitch .who { color: var(--twitch); } .youtube .who { color: var(--yt); } .test .who { color: #7fd8ff; }
   .event { border-left: 3px solid var(--warn); }
   .log .kind { font-size: 11px; text-transform: uppercase; color: var(--muted); width: 82px; flex: none; }
   .log .k-antwort .kind { color: var(--ok); } .log .k-fehler .kind { color: var(--bad); } .log .k-übersprungen .kind { color: var(--warn); }
@@ -56,6 +56,8 @@
   <span class="pill">Stimme: <b id="st-tts">…</b></span>
   <span class="pill">Twitch: <b id="st-twitch">…</b></span>
   <span class="pill">YouTube: <b id="st-yt">…</b></span>
+  <span class="pill">TikTok: <b id="st-tt">…</b></span>
+  <span class="pill" id="stats-pill" hidden>👀 <b id="st-viewers">0</b> · ❤️ <b id="st-likes">0</b></span>
   <span class="pill">Overlays: <b id="st-ov">0</b></span>
   <span class="pill" id="conn">Server: <b>verbinde…</b></span>
 </header>
@@ -64,8 +66,14 @@
   <div class="col">
     <section>
       <h2>Vorschau (ohne Ton)</h2>
-      <iframe src="overlay.html?mute=1&bg=dark" title="Vorschau"></iframe>
-      <p class="hint">In OBS: Quelle „Browser“ → URL <code id="ov-url"></code>, Breite 800, Höhe 1000. Ton kommt aus der OBS-Quelle.</p>
+      <div class="row" style="margin-bottom:8px">
+        <select id="layout" style="width:auto">
+          <option value="tiktok">TikTok (Hochformat 9:16)</option>
+          <option value="standard">Standard (für Twitch/YouTube)</option>
+        </select>
+      </div>
+      <iframe id="preview" title="Vorschau"></iframe>
+      <p class="hint">In OBS: Quelle „Browser“ → URL <code id="ov-url"></code>, Größe <b id="ov-size"></b>. Ton kommt aus der OBS-Quelle.</p>
     </section>
   </div>
 
@@ -114,7 +122,7 @@
       <h2>Chat testen</h2>
       <div class="grid2">
         <input id="testUser" placeholder="Name" value="TestZuschauer">
-        <button id="testEvent">Test-Abo auslösen</button>
+        <div class="row"><button id="testEvent" style="flex:1">Test-Abo</button><button id="testGift" style="flex:1">Test-Geschenk</button></div>
       </div>
       <div class="row" style="margin-top:8px">
         <input id="testText" placeholder="Testnachricht, z. B. „Hey, wie geht's?“">

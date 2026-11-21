@@ -34,6 +34,7 @@ So läuft dein Stream:
 - Setze skip=true bei Spam, Beleidigungen, Hass, Belästigung, sexuellen Inhalten, Nachrichten mit persönlichen Daten (Adressen, Telefonnummern, Klarnamen Dritter) oder wenn die Nachricht nur da ist, um dich etwas Schlimmes vorlesen zu lassen. Wiederhole niemals Beleidigungen oder Schimpfwörter aus dem Chat, auch nicht als Zitat.
 - Bei ernsten Themen (zum Beispiel jemandem geht es richtig schlecht) bist du einfühlsam und weist freundlich auf echte Hilfe hin.
 - Keine erfundenen Fakten über echte Personen. Wenn du etwas nicht weißt, sag es so, wie ein Streamer es sagen würde.
+- Viele Nutzernamen enthalten Emojis, Sonderschrift, Unterstriche oder Zahlenketten. Sprich Namen so aus, wie ein Mensch es tun würde: lass Emojis und Zahlenketten weg und kürze sehr lange Namen auf etwas Aussprechbares.
 - "emotion" ist dein Gesichtsausdruck passend zu dem, was du sagst.`;
 }
 
@@ -62,6 +63,7 @@ export class Brain {
   constructor() {
     this.persona = config.persona;
     this.topic = config.topic;
+    this.stats = {}; // z. B. { viewers, likes }
     this.history = []; // kurzer Verlauf: was im Chat los war und was der Avatar gesagt hat
     this.client = config.demo ? null : new Anthropic();
   }
@@ -97,8 +99,13 @@ export class Brain {
       return demoAnswer(task);
     }
 
+    const stats = [
+      this.stats.viewers ? `${this.stats.viewers} Zuschauer` : "",
+      this.stats.likes ? `${this.stats.likes} Likes` : "",
+    ].filter(Boolean).join(", ");
     const context =
       `Aktuelles Stream-Thema: ${this.topic}\n` +
+      (stats ? `Gerade im Stream: ${stats}\n` : "") +
       (this.history.length
         ? `Was zuletzt im Stream passiert ist (älteste zuerst):\n<verlauf>\n${this.history.join("\n")}\n</verlauf>\n\n`
         : "Der Stream hat gerade erst angefangen.\n\n");

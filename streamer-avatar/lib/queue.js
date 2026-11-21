@@ -16,6 +16,7 @@ export class ChatQueue {
     const item = {
       id: nextId++,
       kind: msg.kind || "chat",
+      soft: !!msg.soft,
       platform: msg.platform || "test",
       user,
       text: text.slice(0, 300),
@@ -29,6 +30,7 @@ export class ChatQueue {
     const lowerUser = user.toLowerCase();
     if (item.kind === "chat") {
       if (!text) item.filtered = "leer";
+      else if (!/[\p{L}\p{N}]/u.test(text)) item.filtered = "nur Emojis/Zeichen";
       else if (text.startsWith("!")) item.filtered = "Befehl";
       else if (config.ignoreUsers.includes(lowerUser) || lowerUser === config.twitch.botUsername)
         item.filtered = "Bot";
@@ -55,7 +57,11 @@ export class ChatQueue {
   }
 
   #score(item) {
-    if (item.kind !== "chat") return 1000; // Subs, Raids usw. haben immer Vorrang
+    const ageSec = (Date.now() - item.at) / 1000;
+    if (item.kind !== "chat") {
+      // Geschenke, Subs, Raids haben Vorrang; Begrüßungen und Like-Meilensteine nur, wenn sonst wenig los ist
+      return item.soft ? 1 - ageSec / 10 : 1000;
+    }
     const t = item.text.toLowerCase();
     let s = 0;
     if (t.includes(config.streamerName.toLowerCase()) || t.includes("@")) s += 5;
@@ -64,7 +70,6 @@ export class ChatQueue {
     if (item.isSub) s += 1;
     if (item.isMod) s += 1;
     if (item.text.length < 4) s -= 3; // "lol", "xD"
-    const ageSec = (Date.now() - item.at) / 1000;
     return s - ageSec / 20;
   }
 

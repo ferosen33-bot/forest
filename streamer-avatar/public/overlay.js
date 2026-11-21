@@ -16,6 +16,9 @@
   }
   if (params.get("bg") === "green") document.body.classList.add("green");
   if (params.get("bg") === "dark") document.body.classList.add("dark");
+  if (params.get("bg") === "none") document.body.classList.add("clear");
+  if (params.get("layout") === "tiktok") document.body.classList.add("tiktok");
+  if (params.get("label") === "0") document.body.classList.add("nolabel");
   const PNG_MODE = params.get("mode") === "png";
   if (PNG_MODE) document.body.classList.add("png-mode");
 
@@ -89,6 +92,25 @@
   function hideBubble(delay = 3500) {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => bubble.classList.remove("show"), delay);
+  }
+
+  // ---------- Einblendungen ----------
+  function showAlert({ icon, user, text }) {
+    const box = $("alerts");
+    const el = document.createElement("div");
+    el.className = "alert";
+    el.append(document.createTextNode(`${icon || "⭐"} `));
+    if (user) {
+      const who = document.createElement("span");
+      who.className = "who";
+      who.textContent = user;
+      el.append(who, document.createTextNode(" "));
+    }
+    el.append(document.createTextNode(text || ""));
+    box.append(el);
+    while (box.children.length > 4) box.firstElementChild.remove();
+    setTimeout(() => el.remove(), 4400);
+    if (!anim.talking && /🎁|❤️|⭐/.test(icon || "")) setEmotion("surprised", 1200);
   }
 
   // ---------- Ton ----------
@@ -184,7 +206,8 @@
     if ("speechSynthesis" in window) {
       try {
         speechSynthesis.cancel();
-        const utt = new SpeechSynthesisUtterance(u.text);
+        const spoken = u.speech || u.text;
+        const utt = new SpeechSynthesisUtterance(spoken);
         const voice = pickVoice();
         if (voice) { utt.voice = voice; utt.lang = voice.lang; } else utt.lang = "de-DE";
         utt.rate = Number(params.get("rate")) || 1.05;
@@ -195,7 +218,7 @@
         utt.onerror = () => fallbackSim();
         current = {
           id: u.id, tts: true,
-          progress: () => (charPos ? charPos / u.text.length : (performance.now() - started) / u.estimateMs),
+          progress: () => (charPos ? charPos / spoken.length : (performance.now() - started) / u.estimateMs),
           stop: () => { speechSynthesis.cancel(); finish(u.id, false); },
           sinceBoundary: () => performance.now() - lastBoundary,
         };
@@ -347,6 +370,7 @@
       const msg = JSON.parse(ev.data);
       if (msg.type === "speak") speak(msg);
       else if (msg.type === "stop") current?.stop();
+      else if (msg.type === "alert") showAlert(msg);
       else if (msg.type === "thinking") {
         if (msg.on) { setEmotion("thinking"); showThinking(); }
         else if (!current) { setEmotion("neutral"); hideBubble(1500); }

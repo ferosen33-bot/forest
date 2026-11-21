@@ -53,6 +53,7 @@
   #reply-to .twitch { color: #b58bff; }
   #reply-to .youtube { color: #ff6b6b; }
   #reply-to .test { color: #7fd8ff; }
+  #reply-to .tiktok { color: #25f4ee; }
   #text { font-size: clamp(18px, 3.2vh, 34px); font-weight: 700; line-height: 1.25; }
   #text .later { opacity: .25; }
   .dots span { animation: blink 1.2s infinite; font-size: 1.4em; }
@@ -68,6 +69,45 @@
 
   #fx { position: absolute; left: 70%; top: 12%; font-size: 6vh; font-weight: 900; color: var(--accent);
         opacity: 0; transition: opacity .3s; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
+
+  /* ---------- Einblendungen (Geschenke, Follows, Subs) ---------- */
+  #alerts { position: fixed; top: 2vh; left: 50%; transform: translateX(-50%); z-index: 5;
+            display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  .alert { background: var(--bubble-bg); color: #fff; border: 3px solid var(--accent); border-radius: 999px;
+           padding: 8px 18px; font-weight: 800; font-size: clamp(14px, 2.4vh, 26px); white-space: nowrap;
+           max-width: 90vw; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.35);
+           animation: pop .35s cubic-bezier(.2,1.6,.4,1), fade .5s 3.8s forwards; }
+  .alert .who { color: #25f4ee; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0 } to { transform: none; opacity: 1 } }
+  @keyframes fade { to { opacity: 0; transform: translateY(-10px) } }
+
+  /* ---------- TikTok-Hochformat 9:16 (?layout=tiktok) ---------- */
+  #desk, #ailabel { display: none; }
+  body.tiktok { display: block; }
+  body.tiktok:not(.green):not(.clear):not(.dark) {
+    background:
+      radial-gradient(circle at 18% 30%, rgba(255,79,163,.28), transparent 22%),
+      radial-gradient(circle at 85% 42%, rgba(37,244,238,.20), transparent 20%),
+      radial-gradient(circle at 70% 12%, rgba(123,92,255,.35), transparent 30%),
+      linear-gradient(180deg, #1d1240 0%, #120c2a 60%, #0c0820 100%);
+  }
+  body.clear { background: transparent; }
+  body.tiktok #bubble { position: absolute; top: 15vh; left: 6vw; right: 6vw; max-width: none; margin: 0; z-index: 3;
+                        padding: 2.2vw 3.2vw 2.6vw; border-width: 4px; }
+  body.tiktok #reply-to { font-size: 3.2vw; }
+  body.tiktok #text { font-size: 4.9vw; }
+  body.tiktok #stage { position: absolute; left: 50%; bottom: 34vh; height: 44vh; transform: translateX(-50%); }
+  body.tiktok #desk { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 34.6vh;
+                      background: linear-gradient(180deg, #2e2456, #191334); border-top: 6px solid var(--accent);
+                      box-shadow: 0 -12px 40px rgba(0,0,0,.45); }
+  body.tiktok #desk::before { content: ""; position: absolute; left: 22%; right: 22%; top: 2.2vh; height: 3.2vh;
+                              border-radius: 1.2vh; background: #120e24; box-shadow: inset 0 0 0 3px #3b3166; }
+  body.tiktok #alerts { top: 55vh; left: auto; right: 3vw; transform: none; align-items: flex-end; }
+  body.tiktok .alert { font-size: 3.4vw; }
+  body.tiktok #ailabel { display: block; position: absolute; top: 10.5vh; right: 4vw; z-index: 4;
+                         padding: .6vw 2vw; border-radius: 99px; background: rgba(0,0,0,.45); color: #fff;
+                         font: 700 2.6vw var(--font); }
+  body.tiktok.nolabel #ailabel { display: none; }
 
   #unlock {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -161,6 +201,10 @@
     <img id="png" alt="Avatar">
     <div id="fx"></div>
   </div>
+
+  <div id="desk"></div>
+  <div id="alerts"></div>
+  <div id="ailabel">🤖 KI-Avatar</div>
 
   <div id="unlock">Klicken, um den Ton zu aktivieren<br><small>(in OBS nicht nötig)</small></div>
 

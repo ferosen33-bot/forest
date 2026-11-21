@@ -9,6 +9,7 @@ import { ChatQueue } from "./lib/queue.js";
 import { Brain } from "./lib/brain.js";
 import { connectTwitch } from "./lib/chat-twitch.js";
 import { connectYouTube } from "./lib/chat-youtube.js";
+import { connectTikTok } from "./lib/chat-tiktok.js";
 import { synthesize, ttsEnabled } from "./lib/tts.js";
 
 const PUBLIC = path.join(ROOT, "public");
@@ -25,6 +26,7 @@ const state = {
     tts: ttsEnabled() ? "ElevenLabs" : "Browser-Stimme",
     twitch: config.twitch.channel ? "verbinde…" : "nicht eingerichtet",
     youtube: config.youtube.apiKey && config.youtube.videoId ? "verbinde…" : "nicht eingerichtet",
+    tiktok: config.tiktok.username ? "verbinde…" : "nicht eingerichtet",
   },
 };
 const manual = []; // Aufträge aus dem Steuerpult, haben Vorrang
@@ -87,6 +89,7 @@ function snapshot() {
     thinking: state.thinking,
     speaking: state.speaking,
     status: state.status,
+    stats: brain.stats,
     persona: brain.persona,
     topic: brain.topic,
     streamerName: config.streamerName,
@@ -146,7 +149,11 @@ wss.on("connection", (ws) => {
         handleIncoming({ platform: "test", user: msg.user || "Testzuschauer", text: msg.text || "" });
         break;
       case "test_event":
-        handleEvent({ platform: "test", user: msg.user || "Testzuschauer", text: msg.text || "hat abonniert!" });
+        withAlert({ platform: "test", user: msg.user || "Testzuschauer", text: msg.text || "hat abonniert!" });
+        break;
+      case "test_gift":
+        sendAlert({ icon: "🎁", user: msg.user || "Testzuschauer", text: "5× Rose" });
+        handleEvent({ platform: "test", user: msg.user || "Testzuschauer", text: `${msg.user || "Testzuschauer"} schickt 5× Rose. Bedank dich kurz.` });
         break;
       case "say":
         if (msg.text?.trim()) manual.push({ type: "say", text: msg.text.trim(), emotion: msg.emotion || "neutral" });
@@ -193,14 +200,23 @@ function handleIncoming(msg) {
 function handleEvent(msg) {
   const item = queue.add({ ...msg, kind: "event" });
   recentChat.push(item);
-  lastActivity = Date.now();
+  if (recentChat.length > 100) recentChat.shift();
+  if (!msg.soft) lastActivity = Date.now();
   brain.remember(`[ereignis] ${item.text}`);
   addLog("event", item.text);
 }
+function sendAlert(alert) {
+  broadcast({ type: "alert", ...alert }, "overlay");
+}
+// Twitch/YouTube: Ereignis vorlesen lassen und gleichzeitig als Einblendung zeigen
+const withAlert = (msg) => {
+  sendAlert({ icon: "⭐", user: "", text: msg.text });
+  handleEvent(msg);
+};
 
 const twitch = connectTwitch({
   onMessage: handleIncoming,
-  onEvent: handleEvent,
+  onEvent: withAlert,
   onStatus: (s) => {
     state.status.twitch = s;
     addLog("twitch", s);
@@ -208,10 +224,24 @@ const twitch = connectTwitch({
 });
 connectYouTube({
   onMessage: handleIncoming,
-  onEvent: handleEvent,
+  onEvent: withAlert,
   onStatus: (s) => {
     state.status.youtube = s;
     addLog("youtube", s);
+  },
+});
+connectTikTok({
+  onMessage: handleIncoming,
+  onEvent: handleEvent,
+  onAlert: sendAlert,
+  onStatus: (s) => {
+    state.status.tiktok = s;
+    addLog("tiktok", s);
+  },
+  onStats: (st) => {
+    Object.assign(brain.stats, st);
+    broadcast({ type: "stats", ...brain.stats }, "overlay");
+    pushState();
   },
 });
 
@@ -231,12 +261,21 @@ function stopSpeaking() {
   if (pendingDone) speechDone(pendingDone.id);
 }
 
+// Emojis und Sonderzeichen nicht vorlesen (in der Sprechblase bleiben sie sichtbar)
+const toSpeech = (text) =>
+  text
+    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, "")
+    .replace(/[_*#~|<>]/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
 async function speak({ text, emotion, replyTo }) {
   const id = ++utteranceId;
+  const speech = toSpeech(text) || text;
   let audioUrl = null;
   if (ttsEnabled()) {
     try {
-      audioStore.set(id, await synthesize(text));
+      audioStore.set(id, await synthesize(speech));
       audioUrl = `/tts/${id}.mp3`;
       // alte Audios aufräumen
       for (const key of audioStore.keys()) if (key < id - 5) audioStore.delete(key);
@@ -247,7 +286,7 @@ async function speak({ text, emotion, replyTo }) {
 
   // grobe Schätzung der Sprechdauer (für Overlays ohne Ton und als Sicherheitsnetz)
   const estimateMs = Math.max(2000, text.split(/\s+/).length * 380 + 600);
-  const utterance = { id, text, emotion, replyTo, audioUrl, estimateMs };
+  const utterance = { id, text, speech, emotion, replyTo, audioUrl, estimateMs };
   state.speaking = utterance;
   pushState();
 
@@ -307,7 +346,8 @@ async function handleTask(task) {
   await speak({
     text: result.say.trim(),
     emotion: result.emotion,
-    replyTo: task.message ? { user: task.message.user, text: task.message.text, platform: task.message.platform } : null,
+    // Bei Ereignissen (Geschenke, Follows …) keine Zeile darüber: dafür gibt es die Einblendung
+    replyTo: task.type === "chat" ? { user: task.message.user, text: task.message.text, platform: task.message.platform } : null,
   });
 }
 

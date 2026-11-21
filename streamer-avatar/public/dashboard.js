@@ -3,7 +3,24 @@
   const $ = (id) => document.getElementById(id);
   let ws = null, retry = 500, editing = false;
 
-  $("ov-url").textContent = `${location.origin}/overlay`;
+  // Vorschau: TikTok-Hochformat oder Standard
+  function setLayout(layout) {
+    const tiktok = layout === "tiktok";
+    const iframe = $("preview");
+    iframe.src = `overlay.html?mute=1${tiktok ? "&layout=tiktok" : "&bg=dark"}`;
+    iframe.style.aspectRatio = tiktok ? "9 / 16" : "4 / 5";
+    iframe.style.maxHeight = "78vh";
+    iframe.style.width = tiktok ? "auto" : "100%";
+    iframe.style.height = tiktok ? "78vh" : "auto";
+    $("ov-url").textContent = `${location.origin}/overlay${tiktok ? "?layout=tiktok" : ""}`;
+    $("ov-size").textContent = tiktok ? "1080 × 1920" : "800 × 1000";
+    try { localStorage.setItem("layout", layout); } catch {}
+  }
+  let savedLayout = "tiktok";
+  try { savedLayout = localStorage.getItem("layout") || "tiktok"; } catch {}
+  $("layout").value = savedLayout;
+  setLayout(savedLayout);
+  $("layout").onchange = (e) => setLayout(e.target.value);
 
   function send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); }
 
@@ -39,6 +56,12 @@
     $("st-tts").textContent = s.status.tts;
     $("st-twitch").textContent = s.status.twitch;
     $("st-yt").textContent = s.status.youtube;
+    $("st-tt").textContent = s.status.tiktok;
+    if (s.stats && (s.stats.viewers || s.stats.likes)) {
+      $("stats-pill").hidden = false;
+      $("st-viewers").textContent = (s.stats.viewers || 0).toLocaleString("de-DE");
+      $("st-likes").textContent = (s.stats.likes || 0).toLocaleString("de-DE");
+    }
     $("st-ov").textContent = s.overlays;
     $("autoReply").checked = s.autoReply;
     $("idleTalk").checked = s.idleTalk;
@@ -98,6 +121,7 @@
 
   const testSend = () => { send({ type: "test_chat", user: $("testUser").value, text: $("testText").value }); $("testText").value = ""; };
   $("testSend").onclick = testSend; onEnter("testText", testSend);
+  $("testGift").onclick = () => send({ type: "test_gift", user: $("testUser").value });
   $("testEvent").onclick = () => send({ type: "test_event", user: $("testUser").value, text: `${$("testUser").value} hat gerade abonniert!` });
 
   for (const id of ["persona", "topic"]) {
