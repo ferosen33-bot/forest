@@ -1,0 +1,10 @@
+Eigener Avatar (PNGTuber-Stil)
+
+Lege hier deine eigenen Bilder ab (gleiche Größe, transparenter Hintergrund):
+
+  idle.png   Mund zu           (Pflicht)
+  talk.png   Mund offen        (Pflicht)
+  blink.png  Augen zu          (optional)
+
+Dann in OBS diese URL verwenden:
+  http://localhost:3000/overlay?mode=png

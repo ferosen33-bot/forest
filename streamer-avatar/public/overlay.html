@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avatar Overlay</title>
+<style>
+  :root {
+    --skin: #ffe0cc;
+    --skin-shade: #f4c2a8;
+    --hair: #7b5cff;
+    --hair-dark: #5a3fd6;
+    --eye: #33c4b0;
+    --shirt: #26263a;
+    --accent: #ff4fa3;
+    --bubble-bg: rgba(20, 20, 32, 0.88);
+    --bubble-fg: #ffffff;
+    --font: "Segoe UI", "Nunito", system-ui, sans-serif;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: transparent;
+    font-family: var(--font);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  }
+  body.green { background: #00ff00; }
+  body.dark { background: #15151f; }
+
+  #bubble {
+    position: relative;
+    max-width: min(92vw, 640px);
+    margin: 0 auto 1.2vh;
+    padding: 14px 20px 16px;
+    background: var(--bubble-bg);
+    color: var(--bubble-fg);
+    border-radius: 22px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    border: 3px solid var(--accent);
+    opacity: 0; transform: translateY(12px) scale(.96);
+    transition: opacity .25s, transform .25s;
+  }
+  #bubble.show { opacity: 1; transform: none; }
+  #bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -14px; margin-left: -12px;
+    border: 12px solid transparent; border-top-color: var(--accent); border-bottom: 0;
+  }
+  #reply-to {
+    font-size: clamp(13px, 2.1vh, 20px); opacity: .85; margin-bottom: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #reply-to:empty { display: none; }
+  #reply-to .user { font-weight: 800; }
+  #reply-to .twitch { color: #b58bff; }
+  #reply-to .youtube { color: #ff6b6b; }
+  #reply-to .test { color: #7fd8ff; }
+  #text { font-size: clamp(18px, 3.2vh, 34px); font-weight: 700; line-height: 1.25; }
+  #text .later { opacity: .25; }
+  .dots span { animation: blink 1.2s infinite; font-size: 1.4em; }
+  .dots span:nth-child(2) { animation-delay: .2s; }
+  .dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .2 } 40% { opacity: 1 } }
+
+  #stage { position: relative; height: 68vh; aspect-ratio: 4 / 5; }
+  #avatar, #png { width: 100%; height: 100%; display: block; overflow: visible; }
+  #png { object-fit: contain; object-position: bottom; display: none; transform-origin: 50% 100%; }
+  body.png-mode #avatar { display: none; }
+  body.png-mode #png { display: block; }
+
+  #fx { position: absolute; left: 70%; top: 12%; font-size: 6vh; font-weight: 900; color: var(--accent);
+        opacity: 0; transition: opacity .3s; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
+
+  #unlock {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.6); color: #fff; font: 700 22px var(--font); cursor: pointer; z-index: 10; text-align: center;
+  }
+  #unlock.show { display: flex; }
+</style>
+</head>
+<body>
+  <div id="bubble"><div id="reply-to"></div><div id="text"></div></div>
+
+  <div id="stage">
+    <svg id="avatar" viewBox="0 0 400 500" aria-label="Avatar">
+      <defs>
+        <radialGradient id="cheek" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff7aa8" stop-opacity=".75"/>
+          <stop offset="100%" stop-color="#ff7aa8" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="hairGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--hair)"/>
+          <stop offset="100%" stop-color="var(--hair-dark)"/>
+        </linearGradient>
+        <clipPath id="mouthClip"><path id="mouthClipPath" d=""/></clipPath>
+      </defs>
+
+      <g id="whole">
+        <!-- Körper -->
+        <g id="body">
+          <path d="M60 500 Q62 400 200 382 Q338 400 340 500 Z" fill="var(--shirt)"/>
+          <path d="M150 392 Q200 440 250 392 L238 386 Q200 418 162 386 Z" fill="#3a3a55"/>
+          <path d="M168 398 L164 470 M232 398 L236 470" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/>
+          <rect x="178" y="335" width="44" height="56" rx="16" fill="var(--skin-shade)"/>
+        </g>
+
+        <g id="head">
+          <!-- Haare hinten -->
+          <path d="M88 250 Q78 120 200 104 Q322 120 312 250 L322 372 Q290 392 268 350 L262 300 L138 300 L132 350 Q110 392 78 372 Z"
+                fill="url(#hairGrad)"/>
+          <!-- Ohren -->
+          <ellipse cx="106" cy="262" rx="16" ry="24" fill="var(--skin-shade)"/>
+          <ellipse cx="294" cy="262" rx="16" ry="24" fill="var(--skin-shade)"/>
+          <!-- Gesicht -->
+          <path d="M108 230 Q108 150 200 146 Q292 150 292 230 Q292 318 238 344 Q200 360 162 344 Q108 318 108 230 Z" fill="var(--skin)"/>
+          <!-- Wangen -->
+          <ellipse id="cheekL" cx="146" cy="292" rx="22" ry="13" fill="url(#cheek)" opacity=".55"/>
+          <ellipse id="cheekR" cx="254" cy="292" rx="22" ry="13" fill="url(#cheek)" opacity=".55"/>
+
+          <!-- Augen -->
+          <g id="eyeL">
+            <ellipse cx="160" cy="258" rx="21" ry="26" fill="#fff"/>
+            <g class="iris"><circle cx="160" cy="262" r="15" fill="var(--eye)"/><circle cx="160" cy="263" r="7.5" fill="#1d1d2b"/>
+              <circle cx="166" cy="255" r="5" fill="#fff"/><circle cx="155" cy="270" r="2.2" fill="#fff" opacity=".8"/></g>
+            <path d="M138 246 Q160 226 182 246" stroke="#2a2235" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+          <g id="eyeR">
+            <ellipse cx="240" cy="258" rx="21" ry="26" fill="#fff"/>
+            <g class="iris"><circle cx="240" cy="262" r="15" fill="var(--eye)"/><circle cx="240" cy="263" r="7.5" fill="#1d1d2b"/>
+              <circle cx="246" cy="255" r="5" fill="#fff"/><circle cx="235" cy="270" r="2.2" fill="#fff" opacity=".8"/></g>
+            <path d="M218 246 Q240 226 262 246" stroke="#2a2235" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- geschlossene, lachende Augen -->
+          <g id="eyesHappy" opacity="0" stroke="#2a2235" stroke-width="6" fill="none" stroke-linecap="round">
+            <path d="M140 264 Q160 240 180 264"/><path d="M220 264 Q240 240 260 264"/>
+          </g>
+
+          <!-- Nase + Mund -->
+          <path d="M198 286 Q201 291 204 286" stroke="#d99b85" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <path id="mouth" d="" fill="#6b1f35" stroke="#3d1020" stroke-width="3" stroke-linejoin="round"/>
+          <ellipse id="tongue" cx="200" cy="318" rx="11" ry="6" fill="#ff7b8f" opacity="0" clip-path="url(#mouthClip)"/>
+
+          <!-- Pony -->
+          <path d="M100 236 Q96 150 200 136 Q304 150 300 236 L290 204 L276 216 L262 184 L240 206 L222 174 L200 200 L180 170 L160 206 L140 184 L124 216 L110 202 Z"
+                fill="url(#hairGrad)"/>
+          <path d="M186 138 Q214 120 236 132" stroke="color-mix(in srgb, var(--hair) 50%, white)" stroke-width="6" fill="none" stroke-linecap="round" opacity=".7"/>
+
+          <!-- Augenbrauen -->
+          <path id="browL" d="M138 214 Q158 204 180 212" stroke="var(--hair-dark)" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path id="browR" d="M220 212 Q242 204 262 214" stroke="var(--hair-dark)" stroke-width="6" fill="none" stroke-linecap="round"/>
+
+          <!-- Headset -->
+          <path d="M98 262 Q90 112 200 106 Q310 112 302 262" stroke="#22222e" stroke-width="11" fill="none" stroke-linecap="round"/>
+          <rect x="84" y="232" width="28" height="58" rx="12" fill="#2c2c3c"/>
+          <rect x="288" y="232" width="28" height="58" rx="12" fill="#2c2c3c"/>
+          <rect x="90" y="246" width="6" height="30" rx="3" fill="var(--accent)"/>
+          <rect x="304" y="246" width="6" height="30" rx="3" fill="var(--accent)"/>
+          <path d="M100 284 Q112 336 164 330" stroke="#2c2c3c" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <circle id="mic" cx="168" cy="329" r="8" fill="#2c2c3c" stroke="var(--accent)" stroke-width="3"/>
+        </g>
+      </g>
+    </svg>
+    <img id="png" alt="Avatar">
+    <div id="fx"></div>
+  </div>
+
+  <div id="unlock">Klicken, um den Ton zu aktivieren<br><small>(in OBS nicht nötig)</small></div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>

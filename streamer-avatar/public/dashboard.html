@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streamer Steuerpult</title>
+<style>
+  :root {
+    --bg: #12121a; --panel: #1c1c28; --line: #2c2c3e; --fg: #ececf4; --muted: #9494ac;
+    --accent: #ff4fa3; --ok: #3ddc97; --warn: #ffb547; --bad: #ff5c6c; --twitch: #b58bff; --yt: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  .pill { padding: 3px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .pill b { color: var(--fg); font-weight: 600; }
+  main { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px; padding: 14px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  iframe { width: 100%; aspect-ratio: 4 / 5; border: 0; border-radius: 10px; background: #0b0b12; }
+  button { background: #2b2b40; color: var(--fg); border: 1px solid #3a3a55; border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  input, textarea, select { width: 100%; background: #12121a; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { resize: vertical; min-height: 70px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input { flex: 1; }
+  .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .toggle input { width: auto; accent-color: var(--accent); }
+  .list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow: auto; }
+  .msg { padding: 6px 8px; border-radius: 8px; background: #161622; display: flex; gap: 8px; align-items: flex-start; }
+  .msg .who { font-weight: 700; white-space: nowrap; }
+  .msg .txt { flex: 1; word-break: break-word; }
+  .msg.filtered { opacity: .45; }
+  .msg .tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .twitch .who { color: var(--twitch); } .youtube .who { color: var(--yt); } .test .who { color: #7fd8ff; }
+  .event { border-left: 3px solid var(--warn); }
+  .log .kind { font-size: 11px; text-transform: uppercase; color: var(--muted); width: 82px; flex: none; }
+  .log .k-antwort .kind { color: var(--ok); } .log .k-fehler .kind { color: var(--bad); } .log .k-übersprungen .kind { color: var(--warn); }
+  #now { min-height: 48px; padding: 10px; border-radius: 8px; background: #161622; }
+  #now.thinking { color: var(--warn); } #now.speaking { color: var(--ok); }
+  .hint { color: var(--muted); font-size: 12px; }
+  code { background: #0d0d14; padding: 1px 5px; border-radius: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ <span id="name">KI-Streamer</span> · Steuerpult</h1>
+  <span class="pill">KI: <b id="st-ai">…</b></span>
+  <span class="pill">Stimme: <b id="st-tts">…</b></span>
+  <span class="pill">Twitch: <b id="st-twitch">…</b></span>
+  <span class="pill">YouTube: <b id="st-yt">…</b></span>
+  <span class="pill">Overlays: <b id="st-ov">0</b></span>
+  <span class="pill" id="conn">Server: <b>verbinde…</b></span>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>Vorschau (ohne Ton)</h2>
+      <iframe src="overlay.html?mute=1&bg=dark" title="Vorschau"></iframe>
+      <p class="hint">In OBS: Quelle „Browser“ → URL <code id="ov-url"></code>, Breite 800, Höhe 1000. Ton kommt aus der OBS-Quelle.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Gerade</h2>
+      <div id="now">–</div>
+      <div class="row" style="margin-top:10px; flex-wrap: wrap;">
+        <label class="toggle"><input type="checkbox" id="autoReply"> Automatisch antworten</label>
+        <label class="toggle"><input type="checkbox" id="idleTalk"> Redet selbst, wenn der Chat ruhig ist</label>
+        <button class="danger small" id="stop">Stopp</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Warteschlange</h2>
+      <div class="list" id="queue"></div>
+      <div class="row" style="margin-top:8px"><button class="small" id="clear">Leeren</button></div>
+    </section>
+
+    <section>
+      <h2>Live-Chat</h2>
+      <div class="list" id="chat"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Avatar etwas sagen lassen</h2>
+      <div class="row">
+        <input id="sayText" placeholder="Wird genau so vorgelesen …">
+        <select id="sayEmotion" style="width:auto">
+          <option value="neutral">neutral</option><option value="happy">fröhlich</option><option value="laugh">lachen</option>
+          <option value="surprised">überrascht</option><option value="sad">traurig</option><option value="angry">sauer</option>
+          <option value="thinking">nachdenklich</option><option value="love">verliebt</option>
+        </select>
+        <button class="primary" id="say">Sagen</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="topicTalk" placeholder="Über ein Thema reden lassen, z. B. „die beste Pizza“">
+        <button id="talk">Losreden</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Chat testen</h2>
+      <div class="grid2">
+        <input id="testUser" placeholder="Name" value="TestZuschauer">
+        <button id="testEvent">Test-Abo auslösen</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="testText" placeholder="Testnachricht, z. B. „Hey, wie geht's?“">
+        <button class="primary" id="testSend">Senden</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Persönlichkeit &amp; Thema</h2>
+      <label class="hint">Aktuelles Stream-Thema</label>
+      <input id="topic" style="margin:4px 0 10px">
+      <label class="hint">Persönlichkeit (wie der Avatar tickt)</label>
+      <textarea id="persona" rows="5" style="margin-top:4px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="saveSettings">Übernehmen</button></div>
+    </section>
+
+    <section>
+      <h2>Protokoll</h2>
+      <div class="list log" id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script src="dashboard.js"></script>
+</body>
+</html>
