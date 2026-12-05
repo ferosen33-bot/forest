@@ -4,6 +4,8 @@ Du bist der Boss einer kleinen Crew in einer Neon-Großstadt bei Nacht. Rekrutie
 schalte die Wachen rivalisierender Gangs aus, erobere ihre Reviere, erledige Aufträge – und steig
 Level für Level bis zum **Paten** auf.
 
+![Crew Empire](docs/screenshot-1.png)
+
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Läuft im Handy-Browser und lässt sich
 mit **Capacitor** als echte Android-/iOS-App verpacken.
 
