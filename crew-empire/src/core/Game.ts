@@ -3,14 +3,15 @@
 // Polizei mit Fahndungssternen, Tag-Nacht-Wechsel, Handy und Charakter-Editor.
 import * as THREE from 'three';
 import { BALANCE, QUALITY, QUALITY_ORDER, type QualityLevel } from '../config';
-import { Character, separate } from '../entities/Character';
+import { Character, separate, type Ground } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
-import { collideVehicles, setHeadlights, SPECS, Vehicle, type VehicleKind } from '../entities/Vehicle';
+import { collideVehicles, defaultTune, setHeadlights, SPECS, Vehicle, type VehicleKind } from '../entities/Vehicle';
 import type { GameContext } from '../game/Context';
 import { Crew } from '../game/Crew';
 import { civilianOutfit } from '../game/Factions';
 import { Jobs } from '../game/Jobs';
 import { Pedestrians } from '../game/Pedestrians';
+import { Properties } from '../game/Properties';
 import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
 import { Taxi } from '../game/Taxi';
@@ -20,7 +21,9 @@ import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
 import { Phone, SHOP, type PhoneHost } from '../ui/Phone';
-import { CITY, City } from '../world/City';
+import { TuningShop, type TuningResult } from '../ui/TuningShop';
+import { CITY, City, type PropertyDef } from '../world/City';
+import { Interior } from '../world/Interior';
 import { LightPool } from '../world/LightPool';
 import { Palms } from '../world/Palms';
 import { Sky } from '../world/Sky';
@@ -78,6 +81,17 @@ export class Game implements GameContext {
   private peds: Pedestrians;
   private police: Police;
   private taxi: Taxi;
+  private properties: Properties;
+  private tuning: TuningShop;
+  /** Innenraum der Wohnung, in der man gerade ist */
+  private interior: Interior | null = null;
+  private home: PropertyDef | null = null;
+  private roomLights: THREE.PointLight[] = [];
+  private savedRigDist = 7.5;
+  private fading = false;
+  private tuningLatch = false;
+  private tuningStop = 0;
+  private showT = 0;
 
   /** Fahrzeug, in dem der Spieler gerade sitzt */
   private car: Vehicle | null = null;
@@ -167,6 +181,14 @@ export class Game implements GameContext {
       (o) => this.player.setOutfit(o),
       (name, o) => this.finishCreator(name, o),
     );
+    this.properties = new Properties(this, this.city);
+    this.tuning = new TuningShop((r) => this.onTuningPaid(r), () => this.hud.show(true), () => this.audio.click());
+    // feste Anzahl Raumlichter (Intensität 0 draußen) → keine Shader-Neukompilierung beim Betreten
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.PointLight(0xffd9b0, 0, 10, 1.6);
+      this.roomLights.push(l);
+      this.scene.add(l);
+    }
     this.traffic.onHonk = (v) => { if (v.position.distanceTo(this.player.position) < 30) this.audio.horn(); };
 
     // eigene Autos vor dem HQ
@@ -247,6 +269,13 @@ export class Game implements GameContext {
     setHeadlights(t.night);
     if (this.lightPool) this.lightPool.strength = t.night;
     this.scene.environmentIntensity = 0.35 + (1 - t.night) * 0.55;
+    if (this.interior) {
+      // drinnen: kein direktes Sonnenlicht, wenig Himmelslicht, kein Dunst
+      this.sun.intensity *= 0.05;
+      this.hemi.intensity *= 0.2;
+      this.scene.environmentIntensity = 0.16;
+      this.fog.density = 0.0004;
+    } else this.fog.density = 1.6 / QUALITY[this.graphics.quality].viewDistance;
 
     this.envTimer -= dt;
     if (force || this.envTimer <= 0) {
@@ -322,7 +351,7 @@ export class Game implements GameContext {
     const inCreator = this.creator.isOpen;
     if (inCreator) {
       this.player.speed = 0;
-      this.player.update(dt, this.city);
+      this.player.update(dt, this.ground());
       this.input.consumeAction();
     } else if (this.car) this.updateDriving(dt);
     else this.updateOnFoot(dt);
@@ -348,11 +377,16 @@ export class Game implements GameContext {
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
     this.vehicleCollisions(dt);
+    this.interior?.update(dt, this.tod);
+    this.properties.update(dt, !this.interior);
+    this.checkTuningZone(dt);
     separate([this.player, ...this.crew, ...this.rivals, ...walkers]);
 
     // Kamera, Licht und Umgebung folgen dem Spieler
     const look = this.input.consumeLook();
+    this.showT += dt;
     if (inCreator) this.rig.update(dt, pp, look, { mode: 'showcase', heading: this.player.heading });
+    else if (this.tuning.isOpen && this.car) this.rig.update(dt, this.car.position, look, { mode: 'showcase', heading: this.car.heading + 2.3 + this.showT * 0.22, dist: 7.2, height: 0.5, side: 0 });
     else if (this.car) this.rig.update(dt, this.car.position, look, { mode: 'drive', heading: this.car.heading, speed: this.car.speed });
     else this.rig.update(dt, pp, look, { mode: 'foot', heading: this.player.heading });
     this.sun.position.copy(pp).addScaledVector(this.tod.lightDir, 150);
@@ -362,6 +396,7 @@ export class Game implements GameContext {
     this.palms.update(dt);
     this.city.update(dt);
     this.updateWaypoint(dt);
+    if (this.interior) this.waypointMarker.visible = false;
 
     // Ton
     let sirenDist = Infinity;
@@ -385,7 +420,7 @@ export class Game implements GameContext {
       spots: this.turf.spots,
       ownedSpots: this.turf.ownedCount,
       capture: this.turf.activeCapture,
-      action: this.car || inCreator ? null : this.currentAction()?.label ?? null,
+      action: this.car || inCreator || this.fading ? null : this.currentAction()?.label ?? null,
       objective: inCreator ? '' : this.objective(),
       cameraYaw: this.rig.yaw,
       jobTarget: this.jobs.active?.target ?? null,
@@ -398,6 +433,7 @@ export class Game implements GameContext {
       waypoint: this.taxi.waypoint ?? this.waypoint,
       police: this.police.cars.map((c) => c.position),
       cars: this.traffic.moving.map((c) => c.position),
+      pois: this.pois(),
     });
     this.phone.update(dt);
 
@@ -461,14 +497,15 @@ export class Game implements GameContext {
     }
 
     const action = this.currentAction();
-    if (this.input.consumeAction() && action) action.run();
+    if (this.input.consumeAction() && action && !this.fading) action.run();
     this.input.consumeHorn();
 
     // Im HQ heilen
     if (pl.position.distanceTo(this.city.hqRecruitPoint) < 6) pl.heal(dt * 25);
     else pl.heal(dt * 1.5);
 
-    pl.update(dt, this.city);
+    if (this.interior) pl.heal(dt * 20);
+    pl.update(dt, this.ground());
     if (pl.hp < this.lastHp) this.rig.addShake(0.2);
     this.lastHp = pl.hp;
     if (!pl.alive) this.onPlayerKo();
@@ -477,6 +514,22 @@ export class Game implements GameContext {
   private currentAction(): { label: string; run: () => void } | null {
     const p = this.player.position;
     if (!this.player.alive) return null;
+    if (this.interior) {
+      const q = this.interior.pointNear(p);
+      if (!q) return null;
+      if (q.kind === 'exit') return { label: 'Wohnung verlassen', run: () => this.exitHome() };
+      if (q.kind === 'bed') return { label: 'Schlafen', run: () => this.sleep() };
+      if (q.kind === 'wardrobe') return { label: 'Kleider\u00ADschrank', run: () => this.openCreator() };
+      return { label: 'Fernsehen', run: () => this.watchTv() };
+    }
+    const home = this.properties.near(p);
+    if (home) {
+      const owned = this.properties.owned(home.id);
+      return {
+        label: owned ? 'Wohnung betreten' : `Kaufen ${home.price.toLocaleString('de-DE')} $`,
+        run: () => { if (owned || this.properties.buy(home)) this.enterHome(home); },
+      };
+    }
     if (p.distanceTo(this.city.hqRecruitPoint) < 3.5) {
       const block = this.crewSys.recruitBlocker();
       return {
@@ -588,6 +641,14 @@ export class Game implements GameContext {
 
   private updateDriving(dt: number): void {
     const v = this.car!;
+    if (this.tuning.isOpen) {
+      v.drive(dt, { throttle: 0, steer: 0, handbrake: true }, this.city);
+      v.updateVisual(dt, this.city);
+      this.player.position.copy(v.position);
+      this.input.consumeAction();
+      this.input.consumeHorn();
+      return;
+    }
     const m = this.input.move;
     const impact = v.drive(dt, { throttle: m.y, steer: m.x, handbrake: this.input.handbrake }, this.city);
     v.updateVisual(dt, this.city);
@@ -693,6 +754,8 @@ export class Game implements GameContext {
     }
     const v = new Vehicle(data.kind, data.color);
     v.owned = true;
+    v.ownedIndex = index;
+    v.applyTune(data.tune ?? defaultTune(data.color));
     const spot = this.freeSpotNear(near);
     v.position.copy(spot.pos);
     v.heading = spot.heading;
@@ -705,6 +768,158 @@ export class Game implements GameContext {
       this.bus.emit('toast', { text: `${SPECS[data.kind].label} steht für dich bereit`, kind: 'good' });
     }
     return v;
+  }
+
+  // ---------------------------------------------------------------- Wohnungen
+
+  private ground(): Ground {
+    return this.interior ?? this.city;
+  }
+
+  /** Schwarzblende: Bildschirm abdunkeln, `fn` ausführen, wieder aufblenden */
+  private fadeThen(fn: () => void, hold = 120): void {
+    if (this.fading) return;
+    this.fading = true;
+    const el = document.getElementById('fade')!;
+    el.classList.add('on');
+    setTimeout(() => {
+      fn();
+      setTimeout(() => { el.classList.remove('on'); this.fading = false; }, hold);
+    }, 460);
+  }
+
+  private enterHome(def: PropertyDef): void {
+    if (this.police.active) {
+      this.bus.emit('toast', { text: 'Nicht mit Fahndung – häng erst die Polizei ab!', kind: 'bad' });
+      return;
+    }
+    this.audio.door();
+    this.fadeThen(() => {
+      const it = new Interior(def.tier);
+      this.scene.add(it.group);
+      this.interior = it;
+      this.home = def;
+      this.jobs.cancel();
+      this.player.position.copy(it.spawn);
+      this.player.heading = it.spawnHeading;
+      this.player.update(0.016, it);
+      for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
+      this.rig.occluders = it.boxes;
+      this.savedRigDist = this.rig.distance;
+      this.rig.distance = 4.6;
+      this.rig.yaw = 0;
+      this.rig.pitch = 0.3;
+      this.roomLights.forEach((l, i) => {
+        const d = it.lights[i];
+        l.intensity = d ? d.intensity : 0;
+        if (d) { l.position.copy(d.pos); l.color.copy(d.color); l.distance = d.distance; }
+      });
+      document.getElementById('hud')!.classList.add('indoor');
+      this.applyTimeOfDay(0);
+      this.bus.emit('toast', { text: `Willkommen zu Hause – ${def.name}`, kind: 'good' });
+      this.save();
+    });
+  }
+
+  private exitHome(): void {
+    const def = this.home;
+    if (!def || !this.interior) return;
+    this.audio.door();
+    this.fadeThen(() => {
+      this.interior!.dispose();
+      this.interior = null;
+      this.home = null;
+      for (const l of this.roomLights) l.intensity = 0;
+      this.player.position.copy(def.door);
+      this.player.heading = def.heading;
+      this.player.update(0.016, this.city);
+      for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
+      this.crewSys.regroup(def.door);
+      this.rig.occluders = this.city.buildingBoxes;
+      this.rig.distance = this.savedRigDist;
+      this.rig.yaw = def.heading + Math.PI;
+      document.getElementById('hud')!.classList.remove('indoor');
+      this.envTimer = 0;
+      this.applyTimeOfDay(0);
+    });
+  }
+
+  private sleep(): void {
+    this.fadeThen(() => {
+      const h = this.tod.hours;
+      const day = h >= 6 && h < 16.5;
+      this.tod.hours = day ? 17.3 : 8;
+      this.tod.compute();
+      this.envTimer = 0;
+      this.player.hp = this.player.maxHp;
+      this.save();
+      this.bus.emit('toast', { text: day ? 'Ausgeschlafen – goldene Stunde 🌅' : 'Guten Morgen, Solara Bay ☀️', kind: 'good' });
+    }, 900);
+  }
+
+  private watchTv(): void {
+    const news = [
+      'Bay News: Rekordhitze an der Promenade – 34 Grad im Schatten',
+      'Polizei warnt vor illegalen Straßenrennen auf dem Ocean Drive',
+      'Neon Motors: Unterbodenneon jetzt in sieben Farben',
+      'Wetter: Morgen wieder Sonne satt über Solara Bay',
+      'Immobilienpreise in Downtown steigen weiter',
+      'Gerücht: Gangs streiten um Reviere im Norden der Stadt',
+      'Bay FM 88.4 sucht den Sommerhit des Jahres',
+      'Taxifahrer berichten von Rekord-Trinkgeldern',
+    ];
+    this.audio.click();
+    this.bus.emit('toast', { text: `📺 ${news[Math.floor(Math.random() * news.length)]}`, kind: 'info' });
+  }
+
+  // ---------------------------------------------------------------- Tuning
+
+  private checkTuningZone(dt: number): void {
+    const v = this.car;
+    if (!v || this.tuning.isOpen) { this.tuningStop = 0; return; }
+    const tp = this.city.tuningPoint;
+    const d = Math.hypot(v.position.x - tp.x, v.position.z - tp.z);
+    if (d > 9) this.tuningLatch = false;
+    if (!this.tuningLatch && d < 3.6 && Math.abs(v.speed) < 1.5) {
+      this.tuningStop += dt;
+      if (this.tuningStop > 0.4) {
+        this.tuningLatch = true;
+        this.tuningStop = 0;
+        this.hud.show(false);
+        this.showT = 0;
+        this.tuning.open(v, v.owned, this.state.cash);
+        this.audio.door();
+      }
+    } else this.tuningStop = 0;
+  }
+
+  private onTuningPaid(r: TuningResult): void {
+    const v = this.car;
+    if (!v) return;
+    this.state.cash -= r.cost;
+    v.applyTune(r.tune);
+    if (r.repaired) v.health = 1;
+    if (v.owned && v.ownedIndex >= 0) {
+      const data = this.state.ownedVehicles[v.ownedIndex];
+      if (data) { data.tune = r.tune; data.color = r.tune.color; }
+    }
+    this.audio.cash();
+    if (r.repainted && this.police.active) {
+      const seen = this.police.units.some((u) => u.car.position.distanceTo(v.position) < 45);
+      if (!seen) {
+        this.police.clear();
+        this.bus.emit('toast', { text: 'Neu lackiert – die Polizei sucht jetzt ein anderes Auto', kind: 'good' });
+      } else this.bus.emit('toast', { text: 'Die Polizei hat dich beim Lackieren gesehen!', kind: 'bad' });
+    }
+    this.bus.emit('toast', { text: r.repaired && r.cost === 0 ? 'Repariert' : 'Viel Spaß mit dem neuen Look! 🔧', kind: 'good' });
+    this.save();
+  }
+
+  private pois(): { x: number; z: number; color: string }[] {
+    if (this.interior) return [];
+    const list = this.city.properties.map((d) => ({ x: d.door.x, z: d.door.z, color: this.properties.owned(d.id) ? '#55ff9a' : '#ffffff' }));
+    list.push({ x: this.city.tuningPoint.x, z: this.city.tuningPoint.z, color: '#ff3d8b' });
+    return list;
   }
 
   // ---------------------------------------------------------------- GPS & Handy
@@ -784,6 +999,8 @@ export class Game implements GameContext {
       get radio() { return g.audio.radio; },
       toggleRadio: () => g.toggleRadio(),
       incomeInfo: () => `Einkommen: ${g.turf.incomePerTick()} $ alle ${BALANCE.turf.incomeInterval} s.`,
+      properties: () => g.city.properties.map((d) => ({ def: d, owned: g.properties.owned(d.id) })),
+      tuningPoint: g.city.tuningPoint,
       reset: () => { clearState(); g.running = false; location.reload(); },
       click: () => g.audio.click(),
     };
@@ -793,6 +1010,8 @@ export class Game implements GameContext {
 
   private objective(): string {
     const p = this.player.position;
+    if (this.interior && this.home) return `🏠 ${this.home.name}`;
+    if (this.tuning.isOpen) return '';
     const stars = this.police.level.stars;
     if (stars > 0) {
       const hide = this.police.level.hidden;
@@ -843,7 +1062,7 @@ export class Game implements GameContext {
 
   private respawn(): void {
     document.getElementById('ko-screen')!.classList.add('hidden');
-    const at = this.koReason === 'busted' ? this.city.policePoint : this.city.spawnPoint;
+    const at = this.koReason === 'busted' ? this.city.policePoint : this.properties.nearestOwned(this.player.position)?.door ?? this.city.spawnPoint;
     if (this.koReason === 'busted') this.police.clear();
     this.player.position.copy(at);
     this.player.revive(1);

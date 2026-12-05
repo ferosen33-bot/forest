@@ -32,7 +32,29 @@ export interface Block {
   cz: number;
   hq: boolean;
   police: boolean;
+  tuning: boolean;
 }
+
+/** Kaufbare Wohnung: Tür in der Stadt + Innenraum-Stufe */
+export interface PropertyDef {
+  id: string;
+  name: string;
+  price: number;
+  /** 0 = Motel … 3 = Penthouse (bestimmt Größe/Einrichtung des Innenraums) */
+  tier: number;
+  /** Punkt vor der Tür auf dem Gehweg */
+  door: THREE.Vector3;
+  /** Blickrichtung aus der Tür heraus (zur Straße) */
+  heading: number;
+}
+
+/** Wohnungen: Block, Kante (0 = Süd, 1 = Ost), Stufe */
+const PROPERTY_SPOTS: { id: string; name: string; price: number; tier: number; ix: number; iz: number; edge: 0 | 1; sign: string; color: string }[] = [
+  { id: 'motel', name: 'Motel Palmera, Zimmer 7', price: 3000, tier: 0, ix: 0, iz: 4, edge: 0, sign: 'MOTEL', color: '#ff3fb4' },
+  { id: 'midtown', name: 'Apartment Midtown', price: 9000, tier: 1, ix: 3, iz: 3, edge: 0, sign: 'APARTMENTS', color: '#ffcf3f' },
+  { id: 'loft', name: 'Strandloft Ocean Drive', price: 24000, tier: 2, ix: 4, iz: 2, edge: 1, sign: 'LOFTS', color: '#38e8ff' },
+  { id: 'penthouse', name: 'Penthouse Skyline', price: 60000, tier: 3, ix: 1, iz: 2, edge: 0, sign: 'PENTHOUSE', color: '#ffc23d' },
+];
 
 export interface ParkingSpot {
   position: THREE.Vector3;
@@ -66,6 +88,9 @@ export class City {
   readonly palmSpots: { x: number; y: number; z: number; s: number }[] = [];
   /** Gebäude als 3D-Boxen – für die Kamera-Kollision. */
   readonly buildingBoxes: THREE.Box3[] = [];
+  /** Tuning-Werkstatt: Mitte der Halle (hier hält man zum Tunen) */
+  readonly tuningPoint = new THREE.Vector3();
+  readonly properties: PropertyDef[] = [];
 
   private rng: Random;
   private flickerSigns: { mat: THREE.MeshBasicMaterial; base: THREE.Color; phase: number }[] = [];
@@ -114,6 +139,7 @@ export class City {
     this.layoutGrid();
     this.buildGround();
     for (const b of this.blocks) this.buildBlock(b);
+    this.buildPropertyDoors();
     this.buildRoadMarkings();
     this.buildBeach();
     this.buildSkyline();
@@ -184,7 +210,7 @@ export class City {
         const x0 = this.roadCenters[ix] + road / 2;
         const z0 = this.roadCenters[iz] + road / 2;
         this.blocks.push({ ix, iz, x0, z0, x1: x0 + block, z1: z0 + block, cx: x0 + block / 2, cz: z0 + block / 2,
-          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3 });
+          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3, tuning: ix === 3 && iz === 1 });
       }
     }
   }
@@ -223,7 +249,7 @@ export class City {
     type Lot = { x0: number; z0: number; x1: number; z1: number; hq?: boolean };
     const lots: Lot[] = [];
 
-    if (b.hq || b.police) {
+    if (b.hq || b.police || b.tuning) {
       const split = iz0 + id * 0.45;
       lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: split });
       lots.push({ x0: ix0, z0: split, x1: ix1, z1: iz1, hq: true });
@@ -251,6 +277,7 @@ export class City {
     for (const lot of lots) {
       if (lot.hq) {
         if (b.police) this.buildPolice(lot.x0, lot.z0, lot.x1, lot.z1);
+        else if (b.tuning) this.buildTuning(lot.x0, lot.z0, lot.x1, lot.z1);
         else this.buildHQ(lot.x0, lot.z0, lot.x1, lot.z1);
         continue;
       }
@@ -481,7 +508,7 @@ export class City {
       // Parkende Autos auf der Straße
       for (let s = 6; s < len - 6; s += 6.2) {
         if (!this.rng.chance(0.38)) continue;
-        if (b.hq && e.oz === 1) continue; // vor dem HQ frei lassen
+        if ((b.hq || b.tuning) && e.oz === 1) continue; // vor HQ und Werkstatt frei lassen
         const cx = e.ax + dx * s + e.ox * 1.4;
         const cz = e.az + dz * s + e.oz * 1.4;
         // in Fahrtrichtung der rechten Spur parken
@@ -496,7 +523,7 @@ export class City {
         this.palmSpots.push({ x: e.ax + dx * len * t - e.ox * 1.2, y: CITY.curb, z: e.az + dz * len * t - e.oz * 1.2, s: this.rng.range(0.85, 1.15) });
       }
       // Müllcontainer und Säcke an der Hauswand
-      if (!b.hq && this.rng.chance(0.4)) {
+      if (!b.hq && !(b.tuning && e.oz === 1) && this.rng.chance(0.4)) {
         const t = this.rng.range(0.15, 0.85);
         const px = e.ax + dx * len * t - e.ox * (CITY.sidewalk - 0.8);
         const pz = e.az + dz * len * t - e.oz * (CITY.sidewalk - 0.8);
@@ -722,6 +749,128 @@ export class City {
     this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1)));
     this.policePoint.set(cx, CITY.curb, z1 + 2);
     this.lamps.push(new THREE.Vector3(cx, 5, z1 + 2.5));
+  }
+
+  /** Tuning-Werkstatt mit offener Halle zum Hineinfahren (Front nach Süden). */
+  private buildTuning(x0: number, z0: number, x1: number, z1: number): void {
+    const h = 9.5, bayH = 4.8, bayW = 9, bayD = 10;
+    const set = this.facadeSets.get('concrete')!;
+    const fb = this.facadeBuckets.get('concrete')!;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    const bx0 = cx - bayW / 2, bx1 = cx + bayW / 2, bz0 = z1 - bayD;
+    const y0 = CITY.curb;
+    fb.setColor(new THREE.Color('#5a5f6c'));
+    fb.wall(x0, z1, bx0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(bx1, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(bx0, z1, bx1, z1, bayH, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z1, x1, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.setColor(null);
+    this.roofBucket.top(cx, cz, w, d, h, 6);
+    this.trimBucket.box(cx, h, cz, w + 0.4, 0.8, d + 0.4, 2);
+
+    // Halle innen: glänzender Boden, dunkle Wände, Lichtleisten, Neon
+    const inner = new THREE.MeshStandardMaterial({ color: '#23262e', roughness: 0.7, metalness: 0.1 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(bayW, bayD).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#15171c', roughness: 0.18, metalness: 0.5, envMapIntensity: 1.4 }));
+    floor.position.set(cx, y0 + 0.012, z1 - bayD / 2);
+    floor.receiveShadow = true;
+    const mkPlane = (pw: number, ph: number, x: number, y: number, z: number, ry: number, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), inner);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, 0, 'YXZ');
+      this.group.add(m);
+    };
+    mkPlane(bayD, bayH, bx0 + 0.02, y0 + bayH / 2, z1 - bayD / 2, Math.PI / 2);
+    mkPlane(bayD, bayH, bx1 - 0.02, y0 + bayH / 2, z1 - bayD / 2, -Math.PI / 2);
+    mkPlane(bayW, bayH, cx, y0 + bayH / 2, bz0 + 0.02, 0);
+    mkPlane(bayW, bayD, cx, y0 + bayH - 0.02, z1 - bayD / 2, 0, Math.PI / 2);
+    this.group.add(floor);
+    const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.2, 3.4) });
+    for (const x of [-2.6, 0, 2.6]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, bayD - 1.5), strip);
+      l.position.set(cx + x, y0 + bayH - 0.06, z1 - bayD / 2);
+      this.group.add(l);
+    }
+    const pink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.5, 2.2) });
+    for (const [x, z, sx, sz] of [[bx0 + 0.05, z1 - bayD / 2, 0.06, bayD], [bx1 - 0.05, z1 - bayD / 2, 0.06, bayD], [cx, bz0 + 0.05, bayW, 0.06]] as const) {
+      const n = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.07, sz), pink);
+      n.position.set(x, y0 + 0.9, z);
+      this.group.add(n);
+    }
+    const inSign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.25), this.signMaterial('NEON MOTORS', '#38e8ff'));
+    inSign.position.set(cx, y0 + 3, bz0 + 0.08);
+    this.group.add(inSign);
+    // Werkzeug & Reifenstapel
+    const tireM = new THREE.MeshStandardMaterial({ color: '#0d0d0f', roughness: 0.85 });
+    const tireG = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18);
+    for (let i = 0; i < 4; i++) {
+      const t = new THREE.Mesh(tireG, tireM);
+      t.position.set(bx1 - 0.6, y0 + 0.13 + i * 0.27, bz0 + 0.7);
+      t.castShadow = true;
+      this.group.add(t);
+    }
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 0.6), new THREE.MeshStandardMaterial({ color: '#c1121f', roughness: 0.4, metalness: 0.3 }));
+    box.position.set(bx0 + 0.8, y0 + 0.5, bz0 + 0.6);
+    box.castShadow = true;
+    this.group.add(box);
+    // Schild außen
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), this.signMaterial('TUNING', '#ff3fb4'));
+    sign.position.set(cx, bayH + 1.9, z1 + 0.12);
+    this.group.add(sign);
+
+    for (const c of [
+      { minX: x0, minZ: z0, maxX: x1, maxZ: bz0 },
+      { minX: x0, minZ: bz0, maxX: bx0, maxZ: z1 },
+      { minX: bx1, minZ: bz0, maxX: x1, maxZ: z1 },
+    ]) {
+      this.collision.add(c);
+      this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(c.minX, 0, c.minZ), new THREE.Vector3(c.maxX, h + 1, c.maxZ)));
+    }
+    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(bx0, bayH + y0, bz0), new THREE.Vector3(bx1, h + 1, z1)));
+    this.tuningPoint.set(cx, y0, z1 - bayD / 2 + 0.5);
+    this.lamps.push(new THREE.Vector3(cx, y0 + bayH - 0.3, z1 - bayD / 2));
+  }
+
+  /** Eingänge der kaufbaren Wohnungen: Vordach, warmes Licht, Neonschild. */
+  private buildPropertyDoors(): void {
+    const sw = CITY.sidewalk;
+    for (const p of PROPERTY_SPOTS) {
+      const b = this.blocks.find((x) => x.ix === p.ix && x.iz === p.iz)!;
+      // Fassade liegt an der Innenkante des Gehwegs
+      const south = p.edge === 0;
+      const fx = south ? b.cx + 6 : b.x1 - sw;
+      const fz = south ? b.z1 - sw : b.cz - 4;
+      const ox = south ? 0 : 1, oz = south ? 1 : 0;
+      const rot = Math.atan2(ox, oz);
+      const entryM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, 0.9) });
+      this.entryMat.push(entryM);
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8), entryM);
+      door.position.set(fx + ox * 0.06, CITY.curb + 1.4, fz + oz * 0.06);
+      door.rotation.y = rot;
+      this.group.add(door);
+      const frameM = new THREE.MeshStandardMaterial({ color: '#d9c7a0', roughness: 0.4, metalness: 0.6 });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 0.2), frameM);
+      frame.position.set(fx + ox * 0.1, CITY.curb + 2.9, fz + oz * 0.1);
+      frame.rotation.y = rot;
+      this.group.add(frame);
+      // Vordach
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 1.8), new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.5 }));
+      canopy.position.set(fx + ox * 0.9, CITY.curb + 3.3, fz + oz * 0.9);
+      canopy.rotation.y = rot;
+      canopy.castShadow = true;
+      this.group.add(canopy);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), this.signMaterial(p.sign, p.color));
+      sign.position.set(fx + ox * 1.81, CITY.curb + 3.95, fz + oz * 1.81);
+      sign.rotation.y = rot;
+      this.group.add(sign);
+      this.lamps.push(new THREE.Vector3(fx + ox * 1.2, CITY.curb + 3, fz + oz * 1.2));
+      this.properties.push({
+        id: p.id, name: p.name, price: p.price, tier: p.tier,
+        door: new THREE.Vector3(fx + ox * 1.4, CITY.curb, fz + oz * 1.4), heading: rot,
+      });
+    }
   }
 
   /** Promenade, Sandstrand mit Gefälle ins Meer, Sonnenschirme, Liegen, Rettungstürme, Palmen. */

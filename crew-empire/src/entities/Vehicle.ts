@@ -42,15 +42,79 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
 
 // ---------------------------------------------------------------- Geteilte Ressourcen
 
+export type Finish = 'gloss' | 'metallic' | 'matte' | 'chrome' | 'pearl';
+
+/** Tuning eines Fahrzeugs (wird beim eigenen Auto gespeichert). */
+export interface Tune {
+  color: string;
+  finish: Finish;
+  /** Motor-Stufe 0..3 */
+  engine: number;
+  /** Reifen/Fahrwerk 0..2 */
+  grip: number;
+  /** Unterbodenbeleuchtung (Farbe) oder null */
+  neon: string | null;
+  /** Felgenfarbe oder null = Serie (Chrom) */
+  rims: string | null;
+  /** Scheibentönung 0..2 */
+  tint: number;
+  spoiler: boolean;
+}
+
+export function defaultTune(color: string): Tune {
+  return { color, finish: 'gloss', engine: 0, grip: 0, neon: null, rims: null, tint: 0, spoiler: false };
+}
+
 const paintCache = new Map<string, THREE.MeshPhysicalMaterial>();
-function paint(color: string): THREE.MeshPhysicalMaterial {
-  let m = paintCache.get(color);
+function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMaterial {
+  const key = `${color}|${finish}`;
+  let m = paintCache.get(key);
   if (!m) {
-    m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 });
-    paintCache.set(color, m);
+    const p: THREE.MeshPhysicalMaterialParameters = { color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 };
+    if (finish === 'metallic') Object.assign(p, { metalness: 0.9, roughness: 0.22, clearcoatRoughness: 0.02, envMapIntensity: 1.9 });
+    if (finish === 'matte') Object.assign(p, { metalness: 0.15, roughness: 0.78, clearcoat: 0, envMapIntensity: 0.6 });
+    if (finish === 'chrome') Object.assign(p, { metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.6 });
+    if (finish === 'pearl') Object.assign(p, { metalness: 0.4, roughness: 0.2, iridescence: 1, iridescenceIOR: 1.6, sheen: 1, sheenColor: new THREE.Color('#ffffff'), envMapIntensity: 1.8 });
+    m = new THREE.MeshPhysicalMaterial(p);
+    paintCache.set(key, m);
   }
   return m;
 }
+const rimCache = new Map<string, THREE.MeshStandardMaterial>();
+function rimMat(color: string): THREE.MeshStandardMaterial {
+  let m = rimCache.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, metalness: 0.9, roughness: 0.25 });
+    rimCache.set(color, m);
+  }
+  return m;
+}
+const tintMats = [
+  null,
+  new THREE.MeshPhysicalMaterial({ color: '#030405', metalness: 0.5, roughness: 0.03, envMapIntensity: 2.4 }),
+  new THREE.MeshPhysicalMaterial({ color: '#000000', metalness: 0.75, roughness: 0.02, envMapIntensity: 2.8 }),
+];
+let neonTex: THREE.CanvasTexture | null = null;
+function neonTexture(): THREE.CanvasTexture {
+  if (!neonTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d')!;
+    // weicher Lichtfleck – wird auf die Autolänge gestreckt → Ellipse ohne harte Kanten
+    const g = x.createRadialGradient(64, 64, 6, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 128, 128);
+    neonTex = new THREE.CanvasTexture(c);
+    neonTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return neonTex;
+}
+let nightLevel = 1;
+const neonMats = new Set<{ m: THREE.MeshBasicMaterial; c: THREE.Color }>();
+
 const M = {
   glass: new THREE.MeshPhysicalMaterial({ color: '#0b0f15', metalness: 0.3, roughness: 0.04, envMapIntensity: 2.2 }),
   trim: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.55, metalness: 0.3 }),
@@ -64,6 +128,8 @@ const M = {
 /** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
 export function setHeadlights(night: number): void {
   M.head.color.setRGB(3, 3, 2.6).multiplyScalar(0.25 + night * 0.9);
+  nightLevel = night;
+  for (const n of neonMats) n.m.color.copy(n.c).multiplyScalar(0.5 + night * 2.5);
 }
 
 interface KindGeo {
@@ -150,6 +216,18 @@ export class Vehicle {
   /** 0..1, sinkt bei Unfällen */
   health = 1;
   color: string;
+  /** Leistungswerte (Serie + Tuning) */
+  maxSpeed: number;
+  accel: number;
+  grip: number;
+  /** Index in state.ownedVehicles (nur eigene Autos) */
+  ownedIndex = -1;
+  private tuneData: Tune;
+  private bodyMesh!: THREE.Mesh;
+  private glassMesh!: THREE.Mesh;
+  private rimMeshes: THREE.Mesh[] = [];
+  private neon: { mesh: THREE.Mesh; entry: { m: THREE.MeshBasicMaterial; c: THREE.Color } } | null = null;
+  private spoiler: THREE.Group | null = null;
   private wheelSpin = 0;
   private roll = 0;
   private pitch = 0;
@@ -160,6 +238,10 @@ export class Vehicle {
   constructor(readonly kind: VehicleKind, color?: string) {
     this.spec = SPECS[kind];
     this.color = color ?? this.spec.colors[Math.floor(Math.random() * this.spec.colors.length)];
+    this.maxSpeed = this.spec.maxSpeed;
+    this.accel = this.spec.accel;
+    this.grip = this.spec.grip;
+    this.tuneData = defaultTune(this.color);
     const g = kindGeo(kind);
     const mk = (geo: THREE.BufferGeometry, m: THREE.Material, shadow = false) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -168,8 +250,8 @@ export class Vehicle {
       this.visual.add(mesh);
       return mesh;
     };
-    mk(g.body, paint(this.color), true);
-    mk(g.cabin, M.glass, true);
+    this.bodyMesh = mk(g.body, paint(this.color), true);
+    this.glassMesh = mk(g.cabin, M.glass, true);
     mk(g.trim, M.trim);
     mk(g.lightsF, M.head);
     this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.04, 0.04) });
@@ -204,7 +286,9 @@ export class Vehicle {
       const spin = new THREE.Group();
       const tire = new THREE.Mesh(g.wheel, M.rubber);
       tire.castShadow = true;
-      spin.add(tire, new THREE.Mesh(g.rim, M.rim));
+      const rim = new THREE.Mesh(g.rim, M.rim);
+      this.rimMeshes.push(rim);
+      spin.add(tire, rim);
       pivot.add(spin);
       this.group.add(pivot);
       this.wheels.push(pivot);
@@ -214,6 +298,65 @@ export class Vehicle {
 
   get object(): THREE.Object3D {
     return this.group;
+  }
+
+  get tune(): Tune {
+    return { ...this.tuneData };
+  }
+
+  /** Tuning anwenden: Optik sofort, Leistung über maxSpeed/accel/grip. */
+  applyTune(t: Tune): void {
+    this.tuneData = { ...t };
+    const s = this.spec;
+    this.color = t.color;
+    if (this.kind !== 'police' && this.kind !== 'taxi') this.bodyMesh.material = paint(t.color, t.finish);
+    else this.bodyMesh.material = paint(this.spec.colors[0], t.finish);
+    for (const r of this.rimMeshes) r.material = t.rims ? rimMat(t.rims) : M.rim;
+    this.glassMesh.material = tintMats[t.tint] ?? M.glass;
+    this.maxSpeed = s.maxSpeed * (1 + 0.07 * t.engine);
+    this.accel = s.accel * (1 + 0.16 * t.engine);
+    this.grip = s.grip + 1.3 * t.grip;
+
+    // Unterbodenbeleuchtung
+    if (t.neon) {
+      if (!this.neon) {
+        const m = new THREE.MeshBasicMaterial({ map: neonTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.width + 1.6, s.length + 1.8).rotateX(-Math.PI / 2), m);
+        mesh.position.y = 0.04;
+        mesh.renderOrder = 2;
+        this.group.add(mesh);
+        const entry = { m, c: new THREE.Color() };
+        neonMats.add(entry);
+        this.neon = { mesh, entry };
+      }
+      this.neon.entry.c.set(t.neon);
+      this.neon.entry.m.color.copy(this.neon.entry.c).multiplyScalar(0.5 + nightLevel * 2.5);
+    } else if (this.neon) {
+      this.neon.mesh.removeFromParent();
+      this.neon.entry.m.dispose();
+      neonMats.delete(this.neon.entry);
+      this.neon = null;
+    }
+
+    // GT-Heckflügel in Wagenfarbe
+    if (t.spoiler && !this.spoiler) {
+      const g = new THREE.Group();
+      const y = s.wheelR * 0.85 + s.bodyH;
+      const wing = new THREE.Mesh(new RoundedBoxGeometry(s.width * 0.95, 0.06, 0.42, 2, 0.02), M.trim);
+      wing.position.set(0, y + 0.42, -s.length / 2 + 0.3);
+      wing.castShadow = true;
+      g.add(wing);
+      for (const x of [-0.5, 0.5]) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.14), M.trim);
+        strut.position.set(x * s.width * 0.6, y + 0.21, -s.length / 2 + 0.32);
+        g.add(strut);
+      }
+      this.visual.add(g);
+      this.spoiler = g;
+    } else if (!t.spoiler && this.spoiler) {
+      this.spoiler.removeFromParent();
+      this.spoiler = null;
+    }
   }
 
   /** Vorwärtsrichtung auf dem Boden */
@@ -255,8 +398,8 @@ export class Vehicle {
     if (t > 0.05) {
       if (this.speed < -0.5) { this.speed += 18 * t * dt; this.braking = true; }
       else {
-        const k = 1 - Math.max(0, this.speed) / s.maxSpeed;
-        this.speed += s.accel * t * (0.35 + 0.65 * k) * dt;
+        const k = 1 - Math.max(0, this.speed) / this.maxSpeed;
+        this.speed += this.accel * t * (0.35 + 0.65 * k) * dt;
       }
     } else if (t < -0.05) {
       if (this.speed > 0.5) { this.speed += 22 * t * dt; this.braking = true; }
@@ -269,10 +412,10 @@ export class Vehicle {
     // Roll- und Luftwiderstand
     this.speed -= this.speed * (0.18 + Math.abs(this.speed) * 0.006) * dt;
     if (Math.abs(t) < 0.05 && Math.abs(this.speed) < 0.3) this.speed = 0;
-    this.speed = THREE.MathUtils.clamp(this.speed, -9, s.maxSpeed);
+    this.speed = THREE.MathUtils.clamp(this.speed, -9, this.maxSpeed);
 
     // Lenkung: bei hoher Geschwindigkeit weniger Einschlag
-    const speedK = Math.min(1, Math.abs(this.speed) / s.maxSpeed);
+    const speedK = Math.min(1, Math.abs(this.speed) / this.maxSpeed);
     const maxSteer = 0.6 * (1 - speedK * 0.55);
     this.steer += (input.steer * maxSteer - this.steer) * Math.min(1, dt * 8);
     const wheelBase = s.length * 0.6;
@@ -280,7 +423,7 @@ export class Vehicle {
     this.heading -= yawRate * dt;
 
     // Haftung: Geschwindigkeitsvektor folgt der Fahrzeugrichtung (Handbremse = Drift)
-    const grip = input.handbrake ? 1.6 : s.grip;
+    const grip = input.handbrake ? 1.6 : this.grip;
     this.forward(f);
     const target = f.clone().multiplyScalar(this.speed);
     this.velocity.lerp(target, 1 - Math.exp(-grip * dt));
@@ -345,6 +488,7 @@ export class Vehicle {
 
   dispose(): void {
     this.group.removeFromParent();
+    if (this.neon) { this.neon.entry.m.dispose(); neonMats.delete(this.neon.entry); }
     this.tailMat.dispose();
     this.sirenMats.forEach((m) => m.dispose());
   }

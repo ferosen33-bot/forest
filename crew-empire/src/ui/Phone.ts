@@ -7,7 +7,7 @@ import { CREW_COLOR, factionById } from '../game/Factions';
 import { rankTitle, xpToNext } from '../game/Progression';
 import type { GameStateData } from '../game/State';
 import type { Spot } from '../game/Turf';
-import { CITY, type City } from '../world/City';
+import { CITY, type City, type PropertyDef } from '../world/City';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -36,6 +36,8 @@ export interface PhoneHost {
   radio: boolean;
   toggleRadio(): void;
   incomeInfo(): string;
+  properties(): { def: PropertyDef; owned: boolean }[];
+  tuningPoint: THREE.Vector3;
   reset(): void;
   click(): void;
 }
@@ -48,12 +50,13 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'crew' | 'bank' | 'settings';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
   { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
   { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
   { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
+  { id: 'homes', label: 'Immobilien', icon: '🏠', bg: 'linear-gradient(135deg,#7cffb2,#2ec4b6)' },
   { id: 'crew', label: 'Crew', icon: '👥', bg: 'linear-gradient(135deg,#ffd166,#b8860b)' },
   { id: 'bank', label: 'Konto', icon: '💳', bg: 'linear-gradient(135deg,#55ff9a,#1f8a5a)' },
   { id: 'style', label: 'Aussehen', icon: '👕', bg: 'linear-gradient(135deg,#ff9ac1,#ff3d8b)' },
@@ -142,7 +145,7 @@ export class Phone {
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
-          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#ff3d8b">GPS</span></div>
+          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
           <div class="card" style="margin-top:10px"><div class="row2"><p>Tippe auf die Karte, um einen GPS-Wegpunkt zu setzen.</p><button class="pbtn alt" data-act="clear-wp">Löschen</button></div></div>`;
       case 'jobs':
         return `${this.header('Aufträge')}
@@ -153,14 +156,18 @@ export class Phone {
           <div class="card"><h4>⚑ Reviere</h4><p>Erobere Gang-Reviere mit deiner Crew. Sie bringen regelmäßig Geld. ${esc(h.incomeInfo())}</p>
             <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="turf">Nächstes Revier</button></div></div>`;
       case 'garage': {
-        const owned = s.ownedVehicles.map((v, i) => `<div class="card"><div class="row2"><div><h4><span style="color:${v.color}">●</span> ${SPECS[v.kind].label}</h4><p>${Math.round(SPECS[v.kind].maxSpeed * 3.6)} km/h Spitze</p></div><button class="pbtn" data-deliver="${i}">Herbringen</button></div></div>`).join('');
+        const owned = s.ownedVehicles.map((v, i) => `<div class="card"><div class="row2"><div><h4><span style="color:${v.color}">●</span> ${SPECS[v.kind].label}</h4><p>${Math.round(SPECS[v.kind].maxSpeed * (1 + 0.07 * (v.tune?.engine ?? 0)) * 3.6)} km/h Spitze${v.tune && (v.tune.engine || v.tune.neon || v.tune.spoiler) ? ' · getunt' : ''}</p></div><button class="pbtn" data-deliver="${i}">Herbringen</button></div></div>`).join('');
         const shop = SHOP.map((o) => {
           const sp = SPECS[o.kind];
           return `<div class="card"><div class="row2"><div><h4>${sp.label}</h4><p>${Math.round(sp.maxSpeed * 3.6)} km/h · ${o.price.toLocaleString('de-DE')} $</p></div>
             <button class="pbtn${s.cash < o.price ? ' alt' : ''}" data-buy="${o.kind}" ${s.cash < o.price ? 'disabled' : ''}>Kaufen</button></div>
             <div class="swatches" style="margin-top:8px">${o.colors.map((c, i) => `<button class="sw${i === 0 ? ' on' : ''}" data-color="${o.kind}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
         }).join('');
-        return `${this.header('Garage')}${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
+        return `${this.header('Garage')}<div class="card"><div class="row2"><div><h4>🔧 Neon Motors Tuning</h4><p>Lack, Motor, Neon, Felgen, Spoiler. Einfach in die Halle fahren und anhalten.</p></div><button class="pbtn" data-act="tuning">GPS</button></div></div>${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
+      }
+      case 'homes': {
+        const list = h.properties().map(({ def, owned }, i) => `<div class="card"><div class="row2"><div><h4>${owned ? '✅' : '🏠'} ${esc(def.name)}</h4><p>${['Zimmer', 'Wohnung', 'Loft mit Meerblick', 'Penthouse mit Pool'][def.tier]} · ${owned ? 'Gehört dir' : `${def.price.toLocaleString('de-DE')} $`}</p></div><button class="pbtn${owned ? ' alt' : ''}" data-home="${i}">GPS</button></div></div>`).join('');
+        return `${this.header('Immobilien')}<p style="font-size:12px;opacity:.75;margin:0 0 10px">Kaufen kannst du direkt an der Haustür. In deiner Wohnung: schlafen (Zeit vorspulen, heilen), Kleiderschrank, Fernsehen. Nach einem K.O. wachst du zu Hause auf.</p>${list}`;
       }
       case 'crew': {
         const c = h.crewInfo();
@@ -205,6 +212,12 @@ export class Phone {
     act('booth', () => route(h.nearestBooth(), 'GPS: Telefonzelle', 'Keine Telefonzelle frei'));
     act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
     act('hq', () => route(h.city.hqRecruitPoint, 'GPS: HQ', ''));
+    act('tuning', () => route(h.tuningPoint, 'GPS: Neon Motors Tuning', ''));
+    scr.querySelectorAll<HTMLElement>('[data-home]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const p = h.properties()[Number(b.dataset.home)];
+      route(p.def.door, `GPS: ${p.def.name}`, '');
+    }));
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
     act('reset', () => {
       const b = scr.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
@@ -278,6 +291,17 @@ export class Phone {
     for (const s of h.spots()) dot(s.position.x, s.position.z, 7, s.owner === 0 ? CREW_COLOR : factionById(s.owner)?.color ?? '#ff4a5a');
     for (const b of h.booths()) dot(b.x, b.z, 4, '#5ce1ff');
     dot(h.city.policePoint.x, h.city.policePoint.z, 6, '#4aa3ff');
+    for (const { def, owned } of h.properties()) {
+      ctx.fillStyle = '#111';
+      ctx.fillRect(X(def.door.x) - 7, Z(def.door.z) - 7, 14, 14);
+      ctx.fillStyle = owned ? '#55ff9a' : '#ffffff';
+      ctx.fillRect(X(def.door.x) - 5, Z(def.door.z) - 5, 10, 10);
+    }
+    ctx.fillStyle = '#ff3d8b';
+    ctx.font = 'bold 15px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🔧', X(h.tuningPoint.x), Z(h.tuningPoint.z));
     const hq = h.city.hqRecruitPoint;
     ctx.fillStyle = CREW_COLOR;
     ctx.fillRect(X(hq.x) - 7, Z(hq.z) - 7, 14, 14);

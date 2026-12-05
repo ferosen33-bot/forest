@@ -10,6 +10,10 @@ export interface CameraOptions {
   heading: number;
   /** m/s (nur im Auto) */
   speed?: number;
+  /** Showcase: Abstand, Blickhöhe, seitlicher Versatz */
+  dist?: number;
+  height?: number;
+  side?: number;
 }
 
 export class CameraRig {
@@ -26,7 +30,7 @@ export class CameraRig {
   private baseFov: number;
 
   /** @param occluders Gebäude-Boxen: Die Kamera rückt näher, statt in einer Wand zu stecken. */
-  constructor(readonly camera: THREE.PerspectiveCamera, private occluders: THREE.Box3[] = []) {
+  constructor(readonly camera: THREE.PerspectiveCamera, public occluders: THREE.Box3[] = []) {
     this.baseFov = camera.fov;
   }
 
@@ -50,10 +54,10 @@ export class CameraRig {
     if (opt.mode === 'showcase') {
       // vor der Figur, leicht seitlich → Figur steht links, rechts ist Platz für das Menü
       this.yaw = THREE.MathUtils.lerp(this.yaw, opt.heading, 1 - Math.exp(-dt * 6));
-      this.pitch = 0.1;
-      height = 1.05;
-      dist = 3.4;
-      side = 0.85;
+      this.pitch = opt.dist && opt.dist > 5 ? 0.22 : 0.1;
+      height = opt.height ?? 1.05;
+      dist = opt.dist ?? 3.4;
+      side = opt.side ?? 0.85;
       this.yaw -= look.x * 0.006;
     } else {
       this.yaw -= look.x * 0.006;

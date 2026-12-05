@@ -1,7 +1,12 @@
 // Basis für alle Figuren (Boss, Crew-Mitglieder, Rivalen): Bewegung, Leben, Nahkampf.
 import * as THREE from 'three';
 import { CharacterModel, type Outfit } from './CharacterModel';
-import type { City } from '../world/City';
+
+/** Wo eine Figur steht: Stadt oder Innenraum (Kollision + Bodenhöhe). */
+export interface Ground {
+  collision: { resolve(p: { x: number; z: number }, radius: number): void };
+  groundHeight(x: number, z: number): number;
+}
 
 export type Team = 'crew' | 'rival' | 'civilian' | 'police';
 
@@ -152,7 +157,7 @@ export class Character {
     this.hp = Math.min(this.maxHp, this.hp + amount);
   }
 
-  update(dt: number, city: City): void {
+  update(dt: number, city: Ground): void {
     if (this.inVehicle) return;
     this.attackCooldown -= dt;
     if (!this.alive) this.koTimer += dt;

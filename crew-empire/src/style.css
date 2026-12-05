@@ -329,3 +329,20 @@ button.primary { background: var(--sunset); color: #fff; box-shadow: 0 6px 30px 
 @media (max-width: 760px) {
   #objective { max-width: 30vw; font-size: 11px; }
 }
+
+/* ---------- Tuning & Wohnungen ---------- */
+#tuning { position: fixed; inset: 0; display: flex; justify-content: flex-end; pointer-events: none; z-index: 15; }
+#tuning .creator-panel h2 { background: linear-gradient(90deg, #38e8ff, #ff3d8b); -webkit-background-clip: text; background-clip: text; }
+.group .price { float: right; letter-spacing: 0; text-transform: none; color: var(--gold); opacity: 1; }
+.tn-stats { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; }
+.tn-car { font-weight: 900; font-size: 15px; margin-bottom: 2px; }
+.tn-stat { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; font-size: 11px; opacity: 0.85; }
+.tn-stat i { height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+.tn-stat em { display: block; height: 100%; background: linear-gradient(90deg, #38e8ff, #ff3d8b); transition: width 0.3s; }
+.tn-note { font-size: 12px; opacity: 0.75; margin: 0; line-height: 1.4; }
+#tn-total { font-size: 13px; line-height: 1.5; text-align: right; }
+#tn-total small { opacity: 0.6; }
+#tn-pay:disabled { opacity: 0.45; }
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.45s; z-index: 30; }
+#fade.on { opacity: 1; }
+#hud.indoor #minimap { display: none; }

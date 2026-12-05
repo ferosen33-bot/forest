@@ -34,6 +34,8 @@ export interface HudFrame {
   waypoint: THREE.Vector3 | { x: number; z: number } | null;
   police: THREE.Vector3[];
   cars: THREE.Vector3[];
+  /** Orte: Wohnungen (weiß = zu kaufen, grün = deine), Tuning (pink) */
+  pois: { x: number; z: number; color: string }[];
 }
 
 export class HUD {
@@ -225,6 +227,13 @@ export class HUD {
       ctx.beginPath();
       ctx.arc(f.jobTarget.x, f.jobTarget.z, 6 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    // Orte (Wohnungen, Werkstatt)
+    for (const o of f.pois) {
+      ctx.fillStyle = '#111';
+      ctx.fillRect(o.x - 4, o.z - 4, 8, 8);
+      ctx.fillStyle = o.color;
+      ctx.fillRect(o.x - 2.8, o.z - 2.8, 5.6, 5.6);
     }
     // Fahrzeuge & Polizei
     ctx.fillStyle = 'rgba(255,255,255,0.35)';

@@ -2,7 +2,7 @@
 // (und in `load` einen Standardwert setzen, damit alte Spielstände weiter laden).
 import type { QualityLevel } from '../config';
 import type { Outfit } from '../entities/CharacterModel';
-import type { VehicleKind } from '../entities/Vehicle';
+import type { Tune, VehicleKind } from '../entities/Vehicle';
 
 export interface CrewMemberData {
   name: string;
@@ -24,7 +24,9 @@ export interface GameStateData {
   playerName: string;
   /** Aussehen aus dem Charakter-Editor (null = noch nicht erstellt) */
   outfit: Outfit | null;
-  ownedVehicles: { kind: VehicleKind; color: string }[];
+  ownedVehicles: { kind: VehicleKind; color: string; tune?: Tune }[];
+  /** gekaufte Wohnungen (IDs aus City.properties) */
+  ownedProperties: string[];
   hours: number;
   taxiFares: number;
 }
@@ -46,6 +48,7 @@ export function newState(): GameStateData {
     playerName: 'Boss',
     outfit: null,
     ownedVehicles: [{ kind: 'sport', color: '#ff2e63' }, { kind: 'taxi', color: '#ffc300' }],
+    ownedProperties: [],
     hours: 17.2,
     taxiFares: 0,
   };

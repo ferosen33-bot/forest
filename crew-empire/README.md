@@ -11,6 +11,9 @@ RP-Servern und modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Sonnenuntergang auf dem Ocean Drive](docs/screenshot-1.png)
 ![Mittag an der Promenade](docs/screenshot-2.png)
 ![Nacht in Downtown mit Handy](docs/screenshot-3.png)
+![Penthouse mit Pool](docs/screenshot-4.png)
+![Getunter Sportwagen mit Unterbodenneon](docs/screenshot-5.png)
+![Tuning-Werkstatt Neon Motors](docs/screenshot-6.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -26,7 +29,9 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Verkehr & Leben** | KI-Autos fahren auf ihrer Spur, biegen ab, halten vor Hindernissen und hupen. Passanten in Sommer-Outfits laufen um die Blöcke und über die Promenade und fliehen bei Gewalt |
 | **Polizei** | 5 Fahndungssterne. Streifen verfolgen dich über das Straßennetz, Polizisten steigen aus und greifen ein. Wer außer Sicht bleibt, hängt sie ab. Bei einer Festnahme zahlst du Kaution und startest am Revier |
 | **RP-Jobs** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
-| **Handy** | Karte mit GPS-Wegpunkt (antippen), Aufträge mit Navigation, Garage (eigenes Auto herbringen), Autohaus, Crew, Konto, Aussehen, Radio, Einstellungen |
+| **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf |
+| **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
+| **Handy** | Karte mit GPS-Wegpunkt (antippen), Aufträge mit Navigation, Garage (eigenes Auto herbringen, GPS zur Werkstatt), Autohaus, Immobilien, Crew, Konto, Aussehen, Radio, Einstellungen |
 | **Charakter-Editor** | Hautton, Frisur, Haarfarbe, Oberteil, Hose/Shorts, Schuhe, Kopfbedeckung, Sonnenbrille, Akzentfarbe, Statur, Größe und Name. Die Vorschau zeigt die 3D-Figur in Nahaufnahme |
 | **Crew & Level** | XP bis Level 50, Rangtitel, mehr Leben, Schaden und Crew-Plätze. Die Crew folgt dir, kämpft mit und steigt mit dir ins Auto |
 | **Sound** | Prozedural per WebAudio, ohne Audiodateien: Motor, Sirene, Meeresrauschen, Stadt, Schläge, Crash, Hupe und das Synthwave-Radio „Bay FM 88.4“ |
@@ -90,6 +95,7 @@ src/
     TimeOfDay.ts        Sonnenstand + Farben über den Tag (getestet)
     Sky.ts              Himmel (Sonne, Mond, Sterne, Wolken) + Umgebungs-Map
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
+    Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
     RoadGraph.ts        Straßennetz für Verkehr und Polizei (getestet)
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
@@ -101,11 +107,13 @@ src/
     Pedestrians.ts      Passanten
     Wanted.ts           Fahndungssterne + Polizei-KI (getestet)
     Taxi.ts             Taxi-Job
+    Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
     Crew.ts, Turf.ts, Jobs.ts, Factions.ts, Progression.ts, State.ts
   ui/
     HUD.ts              Oberfläche, Tacho, Sterne, Minikarte
     Phone.ts            Handy mit Apps
     CharacterCreator.ts Charakter-Editor
+    TuningShop.ts       Tuning-Menü mit Preisen
 ```
 
 ## Nächste Ausbaustufen
@@ -115,11 +123,11 @@ src/
   Node.js. Andocken kannst du an `GameContext` und `EventBus`: Position, Fahrzeug und Animation pro Spieler synchronisieren.
 - **Echte 3D-Modelle:** Figuren und Autos als GLB aus Blender oder Mixamo laden. Die Schnittstellen von
   `CharacterModel` und `Vehicle` bleiben gleich.
-- **Häuser & Wohnungen** kaufen, Innenräume, Kleidungsläden, Tankstelle, Werkstatt (Tuning).
+- **Mehr Immobilien:** Garagen mit Stellplätzen, Geschäfte, die Geld abwerfen. Dazu Kleidungsläden und Tankstellen.
 - **Mehr Jobs:** Sanitäter, Mechaniker, Lieferdienst, Rennen, Raubüberfälle.
 - **Wetter:** Regenschauer (`Rain.ts` gibt es schon) und Gewitter.
 - **Story-Missionen** und Gangs, die deine Reviere zurückerobern wollen.
-- **Balance anpassen:** alles zentral in `config.ts`, `game/Progression.ts` und `ui/Phone.ts` (Autopreise).
+- **Balance anpassen:** alles zentral in `config.ts`, `game/Progression.ts` und `ui/Phone.ts` (Autopreise), `ui/TuningShop.ts` (Tuningpreise) und `world/City.ts` (Wohnungspreise).
 
 Tipp: In der Browser-Konsole ist das laufende Spiel als `window.game` erreichbar. Zum Testen z. B.
 `game.state.cash = 99999` oder `game.tod.hours = 18` (Sonnenuntergang).
