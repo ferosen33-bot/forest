@@ -1,0 +1,244 @@
+// Bildschirm-Oberfläche (HTML über dem 3D-Bild): Level, Geld, Crew, Hinweise, Minikarte.
+import * as THREE from 'three';
+import type { EventBus } from '../core/EventBus';
+import type { Character } from '../entities/Character';
+import { CREW_COLOR, factionById } from '../game/Factions';
+import { rankTitle, xpToNext } from '../game/Progression';
+import type { GameStateData } from '../game/State';
+import type { Spot } from '../game/Turf';
+import type { City } from '../world/City';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export interface HudFrame {
+  state: GameStateData;
+  player: Character;
+  crew: Character[];
+  crewCapacity: number;
+  rivals: Character[];
+  spots: Spot[];
+  ownedSpots: number;
+  capture: Spot | null;
+  action: string | null;
+  objective: string;
+  cameraYaw: number;
+  jobTarget: THREE.Vector3 | null;
+  jobGivers: THREE.Vector3[];
+  hq: THREE.Vector3;
+}
+
+export class HUD {
+  private last = new Map<string, string>();
+  private mm: CanvasRenderingContext2D;
+  private mmCanvas: HTMLCanvasElement;
+  private mmTimer = 0;
+  private crewListKey = '';
+
+  constructor(bus: EventBus, private camera: THREE.Camera, private city: City) {
+    this.mmCanvas = $<HTMLCanvasElement>('minimap');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.mmCanvas.width = 160 * dpr;
+    this.mmCanvas.height = 160 * dpr;
+    this.mm = this.mmCanvas.getContext('2d')!;
+    this.mm.scale(dpr, dpr);
+
+    bus.on('toast', ({ text, kind }) => this.toast(text, kind));
+    bus.on('reward', ({ xp, cash, at }) => {
+      const parts = [];
+      if (xp) parts.push(`+${xp} XP`);
+      if (cash) parts.push(`+${cash} $`);
+      if (parts.length) this.floater(parts.join('  '), at);
+    });
+    bus.on('levelUp', ({ level }) => this.levelUp(level));
+  }
+
+  show(v: boolean): void {
+    $('hud').classList.toggle('hidden', !v);
+  }
+
+  private set(id: string, value: string, prop: 'text' | 'width' = 'text'): void {
+    const key = `${id}:${prop}`;
+    if (this.last.get(key) === value) return;
+    this.last.set(key, value);
+    const el = $(id);
+    if (prop === 'text') el.textContent = value;
+    else el.style.width = value;
+  }
+
+  toast(text: string, kind: 'info' | 'good' | 'bad' | 'level' = 'info'): void {
+    const box = $('toasts');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstElementChild?.remove();
+    setTimeout(() => el.remove(), 3300);
+  }
+
+  floater(text: string, at?: THREE.Vector3): void {
+    const el = document.createElement('div');
+    el.className = 'floater';
+    el.textContent = text;
+    let x = window.innerWidth / 2;
+    let y = window.innerHeight * 0.42;
+    if (at) {
+      const p = at.clone().add(new THREE.Vector3(0, 2.2, 0)).project(this.camera);
+      if (p.z < 1) {
+        x = (p.x * 0.5 + 0.5) * window.innerWidth;
+        y = (-p.y * 0.5 + 0.5) * window.innerHeight;
+      }
+    }
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    $('floaters').appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+  }
+
+  private levelUp(level: number): void {
+    const el = $('levelup');
+    $('levelup-num').textContent = String(level);
+    $('levelup-text').textContent = `${rankTitle(level)} · Crew-Plätze erweitert`;
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    setTimeout(() => el.classList.add('hidden'), 2700);
+  }
+
+  update(dt: number, f: HudFrame): void {
+    const s = f.state;
+    this.set('level-num', String(s.level));
+    this.set('rank', rankTitle(s.level));
+    this.set('crew-name', s.crewName);
+    const need = xpToNext(s.level);
+    this.set('xp-fill', `${Math.min(100, (s.xp / need) * 100).toFixed(1)}%`, 'width');
+    this.set('xp-text', `${s.xp} / ${need} XP`);
+    this.set('cash', s.cash.toLocaleString('de-DE'));
+    this.set('crew-count', `${f.crew.length}/${f.crewCapacity}`);
+    this.set('turf-count', `${f.ownedSpots}/${f.spots.length}`);
+    this.set('player-hp-fill', `${(f.player.hp / f.player.maxHp) * 100}%`, 'width');
+    this.set('objective', f.objective);
+
+    // Crew-Liste
+    const key = f.crew.map((c) => `${c.name}${c.alive ? 1 : 0}${Math.round((c.hp / c.maxHp) * 20)}`).join('|');
+    if (key !== this.crewListKey) {
+      this.crewListKey = key;
+      $('crew-list').innerHTML = f.crew.map((c) =>
+        `<div class="member ${c.alive ? '' : 'ko'}"><span>${c.name}</span><div class="hp"><div style="width:${(c.hp / c.maxHp) * 100}%"></div></div></div>`).join('');
+    }
+
+    // Eroberungsbalken
+    const cap = $('capture');
+    if (f.capture) {
+      cap.classList.add('show');
+      const guards = f.capture.guards.filter((g) => g.alive).length;
+      this.set('capture-label', guards > 0 ? `Schalte die Wache aus (${guards})` : `Erobere „${f.capture.name}“`);
+      this.set('capture-fill', `${f.capture.progress * 100}%`, 'width');
+    } else cap.classList.remove('show');
+
+    // Aktions-Button
+    const btn = $('btn-action');
+    btn.classList.toggle('hidden', !f.action);
+    if (f.action) this.set('action-label', f.action);
+
+    this.mmTimer -= dt;
+    if (this.mmTimer <= 0) {
+      this.mmTimer = 1 / 20;
+      this.drawMinimap(f);
+    }
+  }
+
+  private drawMinimap(f: HudFrame): void {
+    const ctx = this.mm;
+    const size = 160;
+    const R = size / 2;
+    const scale = R / 85; // 85 m Radius
+    const p = f.player.position;
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(R, R, R, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#2a2c34';
+    ctx.fillRect(0, 0, size, size);
+    // Karte dreht mit der Kamera: oben = Blickrichtung
+    ctx.translate(R, R);
+    ctx.rotate(f.cameraYaw);
+    ctx.scale(scale, scale);
+    ctx.translate(-p.x, -p.z);
+
+    ctx.fillStyle = '#0d0f15';
+    for (const b of this.city.blocks) {
+      if (Math.abs(b.cx - p.x) > 140 || Math.abs(b.cz - p.z) > 140) continue;
+      ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+    }
+    // HQ
+    ctx.fillStyle = CREW_COLOR;
+    ctx.fillRect(f.hq.x - 3, f.hq.z - 3, 6, 6);
+    // Reviere
+    for (const s of f.spots) {
+      ctx.fillStyle = s.owner === 0 ? CREW_COLOR : factionById(s.owner)!.color;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(s.position.x, s.position.z, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // Telefonzellen / Auftragsziel
+    ctx.fillStyle = '#5ce1ff';
+    for (const g of f.jobGivers) ctx.fillRect(g.x - 2.5, g.z - 2.5, 5, 5);
+    if (f.jobTarget) {
+      ctx.strokeStyle = '#5ce1ff';
+      ctx.lineWidth = 2.5 / scale;
+      ctx.beginPath();
+      ctx.arc(f.jobTarget.x, f.jobTarget.z, 6 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Figuren
+    for (const r of f.rivals) {
+      if (!r.alive) continue;
+      ctx.fillStyle = '#ff4a5a';
+      ctx.fillRect(r.position.x - 1.3, r.position.z - 1.3, 2.6, 2.6);
+    }
+    for (const c of f.crew) {
+      ctx.fillStyle = c.alive ? CREW_COLOR : '#6b5a2a';
+      ctx.beginPath();
+      ctx.arc(c.position.x, c.position.z, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Ziel außerhalb der Karte → Pfeil am Rand
+    if (f.jobTarget) {
+      const dx = f.jobTarget.x - p.x, dz = f.jobTarget.z - p.z;
+      const c = Math.cos(f.cameraYaw), s = Math.sin(f.cameraYaw);
+      const rx = dx * c - dz * s, rz = dx * s + dz * c;
+      const dist = Math.hypot(rx, rz) * scale;
+      if (dist > R - 8) {
+        const a = Math.atan2(rz, rx);
+        ctx.fillStyle = '#5ce1ff';
+        ctx.beginPath();
+        const ex = R + Math.cos(a) * (R - 8), ey = R + Math.sin(a) * (R - 8);
+        ctx.moveTo(ex + Math.cos(a) * 7, ey + Math.sin(a) * 7);
+        ctx.lineTo(ex + Math.cos(a + 2.4) * 6, ey + Math.sin(a + 2.4) * 6);
+        ctx.lineTo(ex + Math.cos(a - 2.4) * 6, ey + Math.sin(a - 2.4) * 6);
+        ctx.fill();
+      }
+    }
+    // Spieler-Pfeil in der Mitte
+    ctx.save();
+    ctx.translate(R, R);
+    ctx.rotate(f.cameraYaw - f.player.heading + Math.PI);
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.5, 6);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-5.5, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}

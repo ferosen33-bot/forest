@@ -1,0 +1,71 @@
+// Gangs der Stadt und Zufalls-Outfits.
+import { Random } from '../core/Random';
+import type { Outfit } from '../entities/CharacterModel';
+
+export interface Faction {
+  id: number;
+  name: string;
+  color: string;
+  jackets: string[];
+  headwear: Outfit['headwear'][];
+  leather: number;
+}
+
+export const CREW_COLOR = '#ffc23d';
+
+export const RIVALS: Faction[] = [
+  { id: 1, name: 'Red Vipers', color: '#ff3b4f', jackets: ['#5a0f16', '#2a0a0e', '#7a1520'], headwear: ['bandana', 'cap'], leather: 0.6 },
+  { id: 2, name: 'Iron Saints', color: '#4aa3ff', jackets: ['#14223d', '#0e1626', '#2b3a55'], headwear: ['beanie', 'none'], leather: 0.3 },
+  { id: 3, name: 'Jade Dragons', color: '#34e39a', jackets: ['#0f3a2a', '#0a241b', '#1d4a3a'], headwear: ['cap', 'none', 'bandana'], leather: 0.2 },
+];
+
+export function factionById(id: number): Faction | undefined {
+  return RIVALS.find((f) => f.id === id);
+}
+
+const SKIN = ['#f1c7a5', '#e0ac85', '#c68b62', '#a26a45', '#7a4b2f', '#5a3522', '#f5d3bc'];
+const HAIR = ['#141110', '#2b1d14', '#4a3020', '#7a5a3a', '#c9a46a', '#1b1b1f', '#6b2a1a'];
+const PANTS = ['#1a1f2b', '#111114', '#2c2f36', '#2a2f22', '#1d2a3f'];
+const SHOES = ['#f2f2f2', '#141414', '#7a1616', '#2a2a2a', '#d9d2c3'];
+
+export const CREW_NAMES = ['Kalle', 'Momo', 'Dino', 'Ray', 'Jojo', 'Tarik', 'Lina', 'Nico', 'Big Ben', 'Zoe', 'Ali', 'Mika',
+  'Sami', 'Vito', 'Kira', 'Leo', 'Ivy', 'Rico', 'Nash', 'Yara', 'Enzo', 'Ozzy', 'Pia', 'Max'];
+
+export function crewOutfit(seed: number): Outfit {
+  const r = new Random(seed);
+  return {
+    skin: r.pick(SKIN),
+    hair: r.pick(HAIR),
+    jacket: r.pick(['#1a1a1d', '#2b2418', '#3a2a10', '#111', '#4a3a12']),
+    jacketLeather: r.chance(0.5),
+    pants: r.pick(PANTS),
+    shoes: r.pick(SHOES),
+    accent: CREW_COLOR,
+    headwear: r.pick(['cap', 'beanie', 'bandana', 'none'] as const),
+    build: r.range(0.92, 1.12),
+    height: r.range(0.94, 1.06),
+  };
+}
+
+export function bossOutfit(): Outfit {
+  return {
+    skin: '#d9a07a', hair: '#141110', jacket: '#1b1712', jacketLeather: true, pants: '#15171d', shoes: '#f2f2f2',
+    accent: CREW_COLOR, headwear: 'cap', build: 1.08, height: 1.02,
+  };
+}
+
+export function rivalOutfit(f: Faction, seed: number): Outfit {
+  const r = new Random(seed);
+  return {
+    skin: r.pick(SKIN),
+    hair: r.pick(HAIR),
+    jacket: r.pick(f.jackets),
+    jacketLeather: r.chance(f.leather),
+    pants: r.pick(PANTS),
+    shoes: r.pick(SHOES),
+    accent: f.color,
+    headwear: r.pick(f.headwear),
+    build: r.range(0.92, 1.15),
+    height: r.range(0.95, 1.05),
+  };
+}
