@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { CharacterModel, type Outfit } from './CharacterModel';
 import type { City } from '../world/City';
 
-export type Team = 'crew' | 'rival';
+export type Team = 'crew' | 'rival' | 'civilian' | 'police';
 
 const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32).rotateX(-Math.PI / 2);
 
 export class Character {
-  readonly model: CharacterModel;
+  model: CharacterModel;
+  /** Sitzt in einem Fahrzeug (unsichtbar, keine Kollision) */
+  inVehicle = false;
   readonly position = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   heading = 0;
@@ -30,7 +32,7 @@ export class Character {
     public team: Team,
     outfit: Outfit,
     public maxHp: number,
-    ringColor: THREE.ColorRepresentation,
+    ringColor: THREE.ColorRepresentation | null,
     name = '',
   ) {
     this.name = name;
@@ -39,9 +41,10 @@ export class Character {
 
     // Farbiger Ring unter der Figur → Freund/Feind auf dem kleinen Bildschirm sofort erkennbar
     this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: new THREE.Color(ringColor).multiplyScalar(2), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: new THREE.Color(ringColor ?? 0xffffff).multiplyScalar(2), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.ring.position.y = 0.04;
+    this.ring.visible = ringColor !== null;
     this.model.root.add(this.ring);
 
     // Lebensbalken (Sprites schauen immer zur Kamera)
@@ -51,7 +54,7 @@ export class Character {
     bg.center.set(0, 0.5);
     bg.scale.set(0.9, 0.09, 1);
     bg.position.x = -0.45;
-    this.hpFill = new THREE.Sprite(new THREE.SpriteMaterial({ color: team === 'crew' ? 0x55ff9a : 0xff4a4a, depthWrite: false }));
+    this.hpFill = new THREE.Sprite(new THREE.SpriteMaterial({ color: team === 'crew' ? 0x55ff9a : team === 'police' ? 0x4aa3ff : 0xff4a4a, depthWrite: false }));
     this.hpFill.center.set(0, 0.5);
     this.hpFill.scale.set(0.86, 0.06, 1);
     this.hpFill.position.set(-0.43, 0, 0.001);
@@ -62,6 +65,19 @@ export class Character {
 
   get object(): THREE.Object3D {
     return this.model.root;
+  }
+
+  /** Neues Aussehen (Charakter-Editor): Modell austauschen, Ring & Lebensbalken mitnehmen. */
+  setOutfit(outfit: Outfit): void {
+    const old = this.model.root;
+    const parent = old.parent;
+    this.model.dispose();
+    this.model = new CharacterModel(outfit);
+    this.model.root.add(this.ring, this.hpBar);
+    this.model.root.position.copy(old.position);
+    this.model.root.rotation.copy(old.rotation);
+    old.removeFromParent();
+    parent?.add(this.model.root);
   }
 
   /** Bewegt die Figur in Richtung `dir` (wird normalisiert) mit `speed` m/s. */
@@ -137,6 +153,7 @@ export class Character {
   }
 
   update(dt: number, city: City): void {
+    if (this.inVehicle) return;
     this.attackCooldown -= dt;
     if (!this.alive) this.koTimer += dt;
     // Rückstoß abklingen lassen
@@ -154,12 +171,14 @@ export class Character {
     this.model.update(dt, this.alive ? this.speed : 0);
 
     this.hpShowTimer -= dt;
-    this.hpBar.visible = this.alive && (this.hpShowTimer > 0 || (this.team === 'rival' && this.hp < this.maxHp));
+    this.hpBar.visible = this.alive && (this.hpShowTimer > 0 || ((this.team === 'rival' || this.team === 'police') && this.hp < this.maxHp));
     this.hpFill.scale.x = 0.86 * (this.hp / this.maxHp);
   }
 
   dispose(): void {
     this.model.root.removeFromParent();
+    this.model.dispose();
+    (this.ring.material as THREE.Material).dispose();
   }
 }
 
@@ -167,10 +186,11 @@ export class Character {
 export function separate(chars: Character[]): void {
   for (let i = 0; i < chars.length; i++) {
     const a = chars[i];
-    if (!a.alive) continue;
+    if (!a.alive || a.inVehicle) continue;
     for (let j = i + 1; j < chars.length; j++) {
       const b = chars[j];
-      if (!b.alive) continue;
+      if (!b.alive || b.inVehicle) continue;
+      if (Math.abs(b.position.x - a.position.x) > 1 || Math.abs(b.position.z - a.position.z) > 1) continue;
       const dx = b.position.x - a.position.x;
       const dz = b.position.z - a.position.z;
       const min = a.radius + b.radius;

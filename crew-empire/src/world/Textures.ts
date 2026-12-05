@@ -88,7 +88,7 @@ export interface PbrSet {
   normalMap: THREE.Texture;
 }
 
-/** Nasser Asphalt mit Pfützen (glatt = spiegelnd), Rissen und Körnung. */
+/** Sonnengebleichter Asphalt mit wenigen glatten Stellen (spiegeln nachts das Neon), Rissen und Körnung. */
 export function asphalt(size: number, seed = 7): PbrSet {
   const rng = new Random(seed);
   const n = fractalNoise(size, rng, 6, 4);
@@ -103,16 +103,16 @@ export function asphalt(size: number, seed = 7): PbrSet {
   for (let i = 0; i < size * size; i++) {
     const grain = rng.next();
     const v = n[i];
-    const puddle = THREE.MathUtils.smoothstep(puddles[i], 0.6, 0.64);
+    const puddle = THREE.MathUtils.smoothstep(puddles[i], 0.7, 0.74);
     // Farbe: dunkles Grau mit Körnung, Pfützen etwas dunkler
-    let g = 26 + v * 34 + grain * 16;
-    g *= 1 - puddle * 0.35;
+    let g = 42 + v * 38 + grain * 18;
+    g *= 1 - puddle * 0.25;
     col.data[i * 4] = g;
     col.data[i * 4 + 1] = g;
-    col.data[i * 4 + 2] = g * 1.05;
+    col.data[i * 4 + 2] = g * 0.97; // leicht warm
     col.data[i * 4 + 3] = 255;
     // Rauheit: trockener Asphalt rau, Pfützen fast spiegelglatt
-    const r = THREE.MathUtils.lerp(0.62 + grain * 0.25, 0.04, puddle);
+    const r = THREE.MathUtils.lerp(0.66 + grain * 0.24, 0.12, puddle);
     rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255;
     rough.data[i * 4 + 3] = 255;
     height[i] = (v * 0.6 + grain * 0.4) * (1 - puddle);
@@ -181,7 +181,7 @@ export function pavement(size: number, seed = 11): PbrSet {
   return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 3) };
 }
 
-export type FacadeStyle = 'brick' | 'concrete' | 'glass' | 'stucco';
+export type FacadeStyle = 'brick' | 'concrete' | 'glass' | 'stucco' | 'deco';
 
 export interface FacadeSet {
   map: THREE.Texture;
@@ -208,11 +208,13 @@ export function facade(style: FacadeStyle, size: number, seed: number): FacadeSe
   const [rc, rx] = canvas(size);
   const height = new Float32Array(size * size).fill(0.6);
 
+  // stucco/deco sind fast weiß: die Pastellfarbe kommt pro Gebäude aus den Vertex-Farben
   const wall: Record<FacadeStyle, string> = {
-    brick: '#5a2f24',
-    concrete: '#6b6a66',
-    glass: '#1d2633',
-    stucco: '#8a7a64',
+    brick: '#7a4234',
+    concrete: '#8f8d88',
+    glass: '#2a3a4d',
+    stucco: '#e6e0d6',
+    deco: '#f0ece4',
   };
   cx.fillStyle = wall[style];
   cx.fillRect(0, 0, size, size);
@@ -247,6 +249,20 @@ export function facade(style: FacadeStyle, size: number, seed: number): FacadeSe
         for (let yy = Math.floor(y); yy < Math.floor(y) + 1 && yy < size; yy++) height[yy * size + x] = 0.2;
       }
     }
+  } else if (style === 'deco') {
+    // Art-déco: waagerechte Gesimsbänder ("Augenbrauen") über den Fenstern, senkrechte Lisenen
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh + rh * 0.12;
+      cx.fillStyle = 'rgba(255,255,255,0.55)';
+      cx.fillRect(0, y - rh * 0.05, size, rh * 0.05);
+      cx.fillStyle = 'rgba(0,0,0,0.22)';
+      cx.fillRect(0, y, size, rh * 0.035);
+      for (let yy = Math.floor(y - rh * 0.05); yy < y; yy++) for (let x = 0; x < size; x++) height[yy * size + x] = 0.9;
+    }
+    for (let c = 0; c <= cols; c += 2) {
+      cx.fillStyle = 'rgba(255,255,255,0.3)';
+      cx.fillRect(c * cw - 4, 0, 8, size);
+    }
   } else if (style === 'concrete' || style === 'stucco') {
     // Geschossbänder
     for (let r = 0; r < rows; r++) {
@@ -268,7 +284,8 @@ export function facade(style: FacadeStyle, size: number, seed: number): FacadeSe
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const glass = style === 'glass';
-      const mx = glass ? cw * 0.06 : cw * 0.22;
+      const deco = style === 'deco';
+      const mx = glass ? cw * 0.06 : deco ? cw * 0.14 : cw * 0.22;
       const myTop = glass ? rh * 0.08 : rh * 0.2;
       const myBot = glass ? rh * 0.08 : rh * 0.28;
       const x = c * cw + mx;
@@ -281,8 +298,8 @@ export function facade(style: FacadeStyle, size: number, seed: number): FacadeSe
       cx.fillRect(x - 3, y - 3, w + 6, h + 6);
       // Glas: dunkel mit leichtem Verlauf (Spiegelung)
       const grad = cx.createLinearGradient(x, y, x + w, y + h);
-      grad.addColorStop(0, '#2a3446');
-      grad.addColorStop(1, '#0c1018');
+      grad.addColorStop(0, deco ? '#4fa8b0' : '#3a4a60');
+      grad.addColorStop(1, deco ? '#123a44' : '#0c1018');
       cx.fillStyle = grad;
       cx.fillRect(x, y, w, h);
       rx.fillStyle = '#0d0d0d'; // Glas = glatt
@@ -518,4 +535,81 @@ export function storefront(width: number, seed = 31): FacadeSet {
     tileWidth: 8,
     tileHeight: 4.4,
   };
+}
+
+/** Sand mit Riffeln. */
+export function sand(size: number, seed = 51): PbrSet {
+  const rng = new Random(seed);
+  const n = fractalNoise(size, rng, 6, 4);
+  const [cc, cx] = canvas(size);
+  const [rc, rx] = canvas(size);
+  const col = cx.createImageData(size, size);
+  const rough = rx.createImageData(size, size);
+  const height = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const ripple = Math.sin((x / size) * Math.PI * 2 * 9 + n[i] * 9) * 0.5 + 0.5;
+      const grain = rng.next();
+      const v = 0.82 + n[i] * 0.22 + grain * 0.08 - ripple * 0.05;
+      col.data[i * 4] = 236 * v;
+      col.data[i * 4 + 1] = 214 * v;
+      col.data[i * 4 + 2] = 172 * v;
+      col.data[i * 4 + 3] = 255;
+      rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = 235;
+      rough.data[i * 4 + 3] = 255;
+      height[i] = ripple * 0.6 + grain * 0.4;
+    }
+  }
+  cx.putImageData(col, 0, 0);
+  rx.putImageData(rough, 0, 0);
+  return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 1.5) };
+}
+
+/** Palmwedel: Mittelrippe mit Fiederblättchen, transparent (Alpha-Test). */
+export function palmLeaf(size = 256): THREE.CanvasTexture {
+  const [c, ctx] = canvas(size, size);
+  ctx.clearRect(0, 0, size, size);
+  const rng = new Random(77);
+  const mid = size / 2;
+  for (let i = 0; i < 46; i++) {
+    const t = i / 46;
+    const y = size * (0.02 + t * 0.96);
+    const len = size * 0.48 * Math.sin(Math.min(1, t * 1.15) * Math.PI) * (0.85 + rng.next() * 0.2);
+    for (const side of [-1, 1]) {
+      const g = 90 + rng.next() * 60;
+      ctx.strokeStyle = `rgb(${40 + rng.next() * 30},${g},${30 + rng.next() * 20})`;
+      ctx.lineWidth = size * 0.022;
+      ctx.beginPath();
+      ctx.moveTo(mid, y);
+      ctx.quadraticCurveTo(mid + side * len * 0.5, y + size * 0.01, mid + side * len, y + size * 0.06);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#6b6a2a';
+  ctx.lineWidth = size * 0.02;
+  ctx.beginPath();
+  ctx.moveTo(mid, 0);
+  ctx.lineTo(mid, size);
+  ctx.stroke();
+  return toTexture(c, true, false);
+}
+
+/** Palmstamm mit Ringen. */
+export function palmTrunk(size = 128): THREE.CanvasTexture {
+  const [c, ctx] = canvas(size, size);
+  ctx.fillStyle = '#8a7356';
+  ctx.fillRect(0, 0, size, size);
+  const rng = new Random(9);
+  for (let y = 0; y < size; y += size / 8) {
+    ctx.fillStyle = 'rgba(40,28,18,0.55)';
+    ctx.fillRect(0, y, size, size / 40);
+    ctx.fillStyle = 'rgba(255,240,210,0.15)';
+    ctx.fillRect(0, y + size / 40, size, size / 60);
+  }
+  for (let k = 0; k < 300; k++) {
+    ctx.fillStyle = `rgba(${rng.int(40, 120)},${rng.int(30, 90)},${rng.int(20, 60)},0.25)`;
+    ctx.fillRect(rng.next() * size, rng.next() * size, 2, rng.range(2, 8));
+  }
+  return toTexture(c, true);
 }

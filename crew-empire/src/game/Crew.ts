@@ -77,6 +77,7 @@ export class Crew {
     const dmg = B.damage * (1 + (level - 1) * 0.05);
 
     this.members.forEach((m, i) => {
+      if (m.inVehicle) return; // fährt mit dem Boss mit
       if (!m.alive) {
         if (m.koTimer > B.reviveTime) {
           m.revive(0.5);

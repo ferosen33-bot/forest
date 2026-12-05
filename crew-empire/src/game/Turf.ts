@@ -178,7 +178,7 @@ export class Turf {
         let target: Character | null = null;
         let best = R.aggroRange * R.aggroRange;
         for (const f of friends) {
-          if (!f.alive) continue;
+          if (!f.alive || f.inVehicle) continue;
           if (f.position.distanceToSquared(g.home) > R.leash * R.leash) continue;
           const d = f.position.distanceToSquared(g.position);
           if (d < best) { best = d; target = f; }
@@ -220,7 +220,7 @@ export class Turf {
       // Eroberung
       if (spot.owner !== 0) {
         const guardsUp = spot.guards.some((g) => g.alive && g.position.distanceTo(spot.position) < T.guardClearRadius);
-        const inRing = player.alive && Math.hypot(player.position.x - spot.position.x, player.position.z - spot.position.z) < T.captureRadius;
+        const inRing = player.alive && !player.inVehicle && Math.hypot(player.position.x - spot.position.x, player.position.z - spot.position.z) < T.captureRadius;
         if (inRing) this.activeCapture = spot;
         if (inRing && !guardsUp) {
           spot.progress += dt / T.captureTime;

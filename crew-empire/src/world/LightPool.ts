@@ -7,6 +7,8 @@ export class LightPool {
   readonly group = new THREE.Group();
   private lights: THREE.PointLight[] = [];
   private tmp: { d: number; p: THREE.Vector3 }[] = [];
+  /** 0 = Tag (Lichter aus), 1 = Nacht */
+  strength = 1;
 
   constructor(lamps: THREE.Vector3[], count: number) {
     for (let i = 0; i < count; i++) {
@@ -29,7 +31,7 @@ export class LightPool {
       l.position.copy(this.tmp[i].p).y -= 0.4;
       // Weich ausblenden, damit das Umspringen nicht auffällt
       const fade = THREE.MathUtils.clamp(1 - (Math.sqrt(this.tmp[i].d) - 18) / 22, 0, 1);
-      l.intensity = 20 * fade;
+      l.intensity = 20 * fade * this.strength;
     }
   }
 }

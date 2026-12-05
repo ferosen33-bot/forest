@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#05060a" />
+    <meta name="theme-color" content="#1a0f24" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -18,45 +18,79 @@
       <div id="top-left">
         <div id="level-badge"><span id="level-num">1</span></div>
         <div id="level-info">
-          <div id="crew-name">Deine Crew</div>
+          <div id="crew-name">Boss</div>
           <div id="rank">Neuling</div>
           <div id="xp-bar"><div id="xp-fill"></div></div>
           <div id="xp-text">0 / 100 XP</div>
         </div>
       </div>
-
-      <div id="top-right">
-        <div class="stat"><span class="icon">$</span><span id="cash">0</span></div>
-        <div class="stat"><span class="icon">👥</span><span id="crew-count">0/2</span></div>
-        <div class="stat"><span class="icon">⚑</span><span id="turf-count">0</span></div>
-        <button id="btn-menu" aria-label="Menü">☰</button>
-      </div>
-
-      <canvas id="minimap" width="160" height="160"></canvas>
-
       <div id="player-hp"><div id="player-hp-fill"></div></div>
       <div id="crew-list"></div>
+
+      <div id="top-right">
+        <div id="clock">18:00</div>
+        <div class="stat"><span class="icon">$</span><span id="cash">0</span></div>
+        <div id="stars"></div>
+      </div>
+      <canvas id="minimap" width="160" height="160"></canvas>
+      <button id="btn-phone" aria-label="Handy">
+        <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></svg>
+      </button>
 
       <div id="objective"></div>
       <div id="capture"><div id="capture-label">Erobere …</div><div id="capture-bar"><div id="capture-fill"></div></div></div>
       <div id="toasts"></div>
       <div id="floaters"></div>
 
-      <div id="joy-base"><div id="joy-knob"></div></div>
-      <div id="joy-hint">Links ziehen: laufen · Rechts wischen: Kamera</div>
+      <div id="speedo" class="hidden"><div id="speed-num">0</div><div id="speed-unit">km/h</div><div id="car-name">Sportwagen</div><div id="car-health"><div id="car-health-fill"></div></div></div>
 
-      <button id="btn-action" class="round-btn hidden"><span id="action-label">Aktion</span></button>
-      <button id="btn-attack" class="round-btn" aria-label="Angreifen">👊</button>
+      <div id="joy-base"><div id="joy-knob"></div></div>
+      <div id="joy-hint">Links ziehen: laufen/fahren · Rechts wischen: Kamera</div>
+
+      <div id="foot-buttons">
+        <button id="btn-action" class="round-btn hidden"><span id="action-label">Aktion</span></button>
+        <button id="btn-attack" class="round-btn" aria-label="Angreifen">
+          <svg viewBox="0 0 24 24" width="40" height="40"><path d="M7 11V7.5a1.5 1.5 0 0 1 3 0V10m0-1.5V6a1.5 1.5 0 0 1 3 0v3m0-1a1.5 1.5 0 0 1 3 0v2m0-.5a1.5 1.5 0 0 1 3 0V14c0 4-3 7-7 7h-1c-3 0-5-2-6-4l-1.5-3a1.5 1.5 0 0 1 2.5-1.6L7 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div id="car-buttons" class="hidden">
+        <button id="btn-exit" class="round-btn small">Aus-<br />steigen</button>
+        <button id="btn-horn" class="round-btn small">Hupe</button>
+        <button id="btn-radio" class="round-btn small">Radio</button>
+        <button id="btn-handbrake" class="round-btn">Drift</button>
+      </div>
     </div>
 
-    <div id="ko-screen" class="hidden"><div>K.O.!</div><small>Deine Crew bringt dich zurück ins HQ …</small></div>
+    <!-- Handy -->
+    <div id="phone" class="hidden">
+      <div class="phone-frame">
+        <div class="phone-status"><span id="phone-time">18:00</span><span class="notch"></span><span>5G ▮▮▮</span></div>
+        <div id="phone-screen"></div>
+        <button id="phone-home" aria-label="Zurück"></button>
+      </div>
+    </div>
+
+    <!-- Charakter-Editor -->
+    <div id="creator" class="hidden">
+      <div class="creator-panel">
+        <h2>Dein Charakter</h2>
+        <label class="field">Name <input id="cr-name" maxlength="16" value="Boss" /></label>
+        <div id="cr-options"></div>
+        <button id="cr-random" class="ghost">Zufall</button>
+        <button id="cr-done" class="primary">Los geht's</button>
+      </div>
+    </div>
+
+    <div id="ko-screen" class="hidden"><div id="ko-title">K.O.!</div><small id="ko-text">Deine Crew bringt dich zurück ins HQ …</small></div>
     <div id="levelup" class="hidden"><div class="lu-title">LEVEL UP</div><div id="levelup-num">2</div><div id="levelup-text"></div></div>
 
     <!-- Startbildschirm -->
     <div id="start-screen">
+      <div class="sun"></div>
       <div class="title-wrap">
         <h1>CREW<span>EMPIRE</span></h1>
-        <p class="tagline">Bau deine Crew auf. Erobere die Stadt. Werde zur Legende.</p>
+        <p class="city-name">Solara Bay</p>
+        <p class="tagline">Dein Leben. Deine Stadt. Dein Imperium.</p>
         <button id="btn-play" class="primary">Spielen</button>
         <div class="row">
           <label>Grafik
@@ -68,27 +102,9 @@
             </select>
           </label>
         </div>
-        <p class="hint">Querformat empfohlen · PC: WASD, Shift, Leertaste, E, Maus</p>
+        <p class="hint">Querformat empfohlen · PC: WASD, Shift, Leertaste, E/F, H, R, Maus</p>
       </div>
-      <div id="loading" class="hidden">Stadt wird gebaut …</div>
-    </div>
-
-    <!-- Menü -->
-    <div id="menu" class="hidden">
-      <div class="panel">
-        <h2>Pause</h2>
-        <label>Grafik
-          <select id="menu-quality">
-            <option value="low">Niedrig</option>
-            <option value="medium">Mittel</option>
-            <option value="high">Hoch</option>
-            <option value="ultra">Ultra</option>
-          </select>
-        </label>
-        <div id="stats"></div>
-        <button id="btn-resume" class="primary">Weiter</button>
-        <button id="btn-reset" class="danger">Spielstand löschen</button>
-      </div>
+      <div id="loading" class="hidden">Solara Bay wird gebaut …</div>
     </div>
 
     <div id="fps"></div>

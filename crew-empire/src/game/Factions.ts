@@ -1,6 +1,6 @@
 // Gangs der Stadt und Zufalls-Outfits.
 import { Random } from '../core/Random';
-import type { Outfit } from '../entities/CharacterModel';
+import type { HairStyle, Outfit } from '../entities/CharacterModel';
 
 export interface Faction {
   id: number;
@@ -67,5 +67,38 @@ export function rivalOutfit(f: Faction, seed: number): Outfit {
     headwear: r.pick(f.headwear),
     build: r.range(0.92, 1.15),
     height: r.range(0.95, 1.05),
+  };
+}
+
+const SUMMER_TOPS = ['#ffffff', '#ff6f91', '#2ec4b6', '#ffbf69', '#8ecae6', '#f4f1de', '#e63946', '#cdb4db', '#90be6d', '#1d3557', '#ffd166'];
+const SUMMER_BOTTOMS = ['#1d3557', '#f1faee', '#457b9d', '#2b2d42', '#c9ada7', '#6d597a', '#e9c46a', '#264653'];
+const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly'];
+
+/** Passanten im Sommer-Look: Shorts, T-Shirts, Sonnenbrillen. */
+export function civilianOutfit(seed: number): Outfit {
+  const r = new Random(seed);
+  return {
+    skin: r.pick(SKIN),
+    hair: r.pick(HAIR),
+    hairStyle: r.pick(HAIR_STYLES),
+    jacket: r.pick(SUMMER_TOPS),
+    shortSleeves: r.chance(0.8),
+    pants: r.pick(SUMMER_BOTTOMS),
+    shorts: r.chance(0.55),
+    shoes: r.pick(SHOES),
+    accent: r.pick(SUMMER_TOPS),
+    headwear: r.chance(0.25) ? 'cap' : 'none',
+    glasses: r.chance(0.35),
+    build: r.range(0.88, 1.14),
+    height: r.range(0.92, 1.06),
+  };
+}
+
+export function policeOutfit(seed: number): Outfit {
+  const r = new Random(seed);
+  return {
+    skin: r.pick(SKIN), hair: r.pick(HAIR), hairStyle: 'short', jacket: '#1b2a4a', shortSleeves: r.chance(0.5),
+    pants: '#141c2e', shoes: '#0d0d0d', accent: '#e8c547', headwear: 'police', glasses: r.chance(0.3),
+    build: r.range(1.0, 1.15), height: r.range(0.98, 1.06),
   };
 }

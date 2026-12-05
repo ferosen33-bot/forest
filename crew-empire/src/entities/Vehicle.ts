@@ -1,0 +1,389 @@
+// Fahrzeuge: Modell (prozedural, glänzender Lack mit Klarlack-Schicht) + Arcade-Fahrphysik
+// mit Driften, Federung (Wanken/Nicken), lenkenden Vorderrädern, Bremslichtern und Blaulicht.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { City } from '../world/City';
+import type { Character } from './Character';
+
+export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
+
+export interface VehicleSpec {
+  label: string;
+  length: number;
+  width: number;
+  bodyH: number;
+  cabinLen: number;
+  cabinH: number;
+  cabinZ: number;
+  wheelR: number;
+  maxSpeed: number; // m/s
+  accel: number;
+  grip: number;
+  colors: string[];
+}
+
+export const SPECS: Record<VehicleKind, VehicleSpec> = {
+  sedan: { label: 'Limousine', length: 4.5, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
+    colors: ['#e8e8ea', '#0c0c0e', '#8d9095', '#6e0d14', '#0f2147', '#3a3d42', '#c9b79c'] },
+  sport: { label: 'Sportwagen', length: 4.4, width: 2.0, bodyH: 0.52, cabinLen: 1.9, cabinH: 0.46, cabinZ: -0.35, wheelR: 0.37, maxSpeed: 55, accel: 15, grip: 8.5,
+    colors: ['#ff2e63', '#08d9d6', '#ffffff', '#f9ed69', '#ff8a00', '#111111', '#b14aed'] },
+  muscle: { label: 'Muscle Car', length: 4.8, width: 2.0, bodyH: 0.62, cabinLen: 2.0, cabinH: 0.5, cabinZ: -0.45, wheelR: 0.38, maxSpeed: 48, accel: 13, grip: 6,
+    colors: ['#c1121f', '#003049', '#f77f00', '#111111', '#2a9d8f', '#ffffff'] },
+  suv: { label: 'SUV', length: 4.8, width: 2.05, bodyH: 0.85, cabinLen: 2.9, cabinH: 0.7, cabinZ: -0.2, wheelR: 0.42, maxSpeed: 36, accel: 8.5, grip: 6.5,
+    colors: ['#0c0c0e', '#e8e8ea', '#4a4e54', '#1e3a2a', '#5a4632'] },
+  van: { label: 'Lieferwagen', length: 5.2, width: 2.1, bodyH: 1.0, cabinLen: 3.6, cabinH: 1.0, cabinZ: -0.55, wheelR: 0.4, maxSpeed: 30, accel: 6.5, grip: 5.5,
+    colors: ['#f2f2f2', '#d9e4ec', '#f4d35e', '#7fb7be'] },
+  taxi: { label: 'Taxi', length: 4.6, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
+    colors: ['#ffc300'] },
+  police: { label: 'Streifenwagen', length: 4.7, width: 1.95, bodyH: 0.64, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.37, maxSpeed: 50, accel: 13, grip: 8,
+    colors: ['#f5f5f5'] },
+};
+
+// ---------------------------------------------------------------- Geteilte Ressourcen
+
+const paintCache = new Map<string, THREE.MeshPhysicalMaterial>();
+function paint(color: string): THREE.MeshPhysicalMaterial {
+  let m = paintCache.get(color);
+  if (!m) {
+    m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 });
+    paintCache.set(color, m);
+  }
+  return m;
+}
+const M = {
+  glass: new THREE.MeshPhysicalMaterial({ color: '#0b0f15', metalness: 0.3, roughness: 0.04, envMapIntensity: 2.2 }),
+  trim: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.55, metalness: 0.3 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#0d0d0d', roughness: 0.9 }),
+  rim: new THREE.MeshStandardMaterial({ color: '#d0d0d4', metalness: 1, roughness: 0.2 }),
+  head: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 2.6) }),
+  taxiSign: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 0.6) }),
+  policeBlack: new THREE.MeshPhysicalMaterial({ color: '#0d0f14', metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }),
+};
+
+/** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
+export function setHeadlights(night: number): void {
+  M.head.color.setRGB(3, 3, 2.6).multiplyScalar(0.25 + night * 0.9);
+}
+
+interface KindGeo {
+  body: THREE.BufferGeometry;
+  cabin: THREE.BufferGeometry;
+  trim: THREE.BufferGeometry;
+  lightsF: THREE.BufferGeometry;
+  lightsR: THREE.BufferGeometry;
+  wheel: THREE.BufferGeometry;
+  rim: THREE.BufferGeometry;
+  stripe?: THREE.BufferGeometry;
+}
+const geoCache = new Map<VehicleKind, KindGeo>();
+
+function kindGeo(kind: VehicleKind): KindGeo {
+  const cached = geoCache.get(kind);
+  if (cached) return cached;
+  const s = SPECS[kind];
+  const L = s.length, W = s.width, H = s.bodyH, r = s.wheelR;
+  const baseY = r * 0.85;
+  const body = new RoundedBoxGeometry(W, H, L, 4, Math.min(0.22, H * 0.35)).translate(0, baseY + H / 2, 0);
+  const cabinW = W * (kind === 'van' ? 0.96 : 0.86);
+  const cabin = new RoundedBoxGeometry(cabinW, s.cabinH, s.cabinLen, 4, Math.min(0.24, s.cabinH * 0.4)).translate(0, baseY + H + s.cabinH / 2 - 0.06, s.cabinZ);
+  const trimParts = [
+    new THREE.BoxGeometry(W + 0.04, 0.16, 0.2).translate(0, baseY + 0.12, L / 2 - 0.05), // Stoßstange vorne
+    new THREE.BoxGeometry(W + 0.04, 0.16, 0.2).translate(0, baseY + 0.12, -L / 2 + 0.05),
+    new THREE.BoxGeometry(W * 0.5, 0.14, 0.04).translate(0, baseY + H * 0.45, L / 2 + 0.01), // Kühlergrill
+    new THREE.BoxGeometry(0.1, 0.08, 0.18).translate(W / 2 + 0.04, baseY + H + 0.05, s.cabinZ + s.cabinLen / 2 - 0.2), // Spiegel
+    new THREE.BoxGeometry(0.1, 0.08, 0.18).translate(-W / 2 - 0.04, baseY + H + 0.05, s.cabinZ + s.cabinLen / 2 - 0.2),
+    new THREE.BoxGeometry(W + 0.02, 0.08, L * 0.62).translate(0, baseY + 0.05, 0), // Schweller
+  ];
+  if (kind === 'sport') trimParts.push(new THREE.BoxGeometry(W * 0.9, 0.05, 0.35).translate(0, baseY + H + 0.28, -L / 2 + 0.25)); // Spoiler
+  if (kind === 'muscle') trimParts.push(new THREE.BoxGeometry(W * 0.35, 0.08, 1.1).translate(0, baseY + H + 0.03, L / 2 - 0.8)); // Hutze
+  const trim = mergeGeometries(trimParts)!;
+  const lightsF = mergeGeometries([
+    new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(-W / 2 + 0.36, baseY + H * 0.7, L / 2 + 0.01),
+    new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(W / 2 - 0.36, baseY + H * 0.7, L / 2 + 0.01),
+  ])!;
+  const lightsR = mergeGeometries([
+    new THREE.BoxGeometry(0.5, 0.11, 0.06).translate(-W / 2 + 0.36, baseY + H * 0.72, -L / 2 - 0.01),
+    new THREE.BoxGeometry(0.5, 0.11, 0.06).translate(W / 2 - 0.36, baseY + H * 0.72, -L / 2 - 0.01),
+  ])!;
+  const wheel = new THREE.CylinderGeometry(r, r, 0.27, 22).rotateZ(Math.PI / 2);
+  const rim = mergeGeometries([
+    new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.29, 14).rotateZ(Math.PI / 2),
+    new THREE.BoxGeometry(0.3, r * 1.0, 0.07),
+    new THREE.BoxGeometry(0.3, 0.07, r * 1.0),
+  ])!;
+  let stripe: THREE.BufferGeometry | undefined;
+  if (kind === 'police') {
+    // dunkle Türen (zweifarbige Lackierung)
+    stripe = new THREE.BoxGeometry(W + 0.02, H * 0.55, L * 0.42).translate(0, baseY + H * 0.42, -0.1);
+  }
+  const g = { body, cabin, trim, lightsF, lightsR, wheel, rim, stripe };
+  geoCache.set(kind, g);
+  return g;
+}
+
+export interface DriveInput {
+  throttle: number; // -1..1 (negativ = bremsen/rückwärts)
+  steer: number; // -1..1 (positiv = rechts)
+  handbrake: boolean;
+}
+
+const fwd = new THREE.Vector3();
+const tmp = { x: 0, z: 0 };
+
+export class Vehicle {
+  readonly group = new THREE.Group();
+  private visual = new THREE.Group();
+  private wheels: THREE.Group[] = [];
+  private tailMat: THREE.MeshBasicMaterial;
+  private sirenMats: THREE.MeshBasicMaterial[] = [];
+  readonly spec: VehicleSpec;
+  readonly position = new THREE.Vector3();
+  readonly velocity = new THREE.Vector3();
+  heading = 0;
+  speed = 0;
+  steer = 0;
+  driver: Character | null = null;
+  playerDriven = false;
+  owned = false;
+  siren = false;
+  /** 0..1, sinkt bei Unfällen */
+  health = 1;
+  color: string;
+  private wheelSpin = 0;
+  private roll = 0;
+  private pitch = 0;
+  private lastSpeed = 0;
+  private sirenT = 0;
+  braking = false;
+
+  constructor(readonly kind: VehicleKind, color?: string) {
+    this.spec = SPECS[kind];
+    this.color = color ?? this.spec.colors[Math.floor(Math.random() * this.spec.colors.length)];
+    const g = kindGeo(kind);
+    const mk = (geo: THREE.BufferGeometry, m: THREE.Material, shadow = false) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = shadow;
+      this.visual.add(mesh);
+      return mesh;
+    };
+    mk(g.body, paint(this.color), true);
+    mk(g.cabin, M.glass, true);
+    mk(g.trim, M.trim);
+    mk(g.lightsF, M.head);
+    this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.04, 0.04) });
+    mk(g.lightsR, this.tailMat);
+    if (g.stripe) mk(g.stripe, M.policeBlack);
+
+    const s = this.spec;
+    if (kind === 'taxi') {
+      const sign = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.2, 0.32, 2, 0.05), M.taxiSign);
+      sign.position.set(0, s.wheelR * 0.85 + s.bodyH + s.cabinH + 0.04, s.cabinZ);
+      this.visual.add(sign);
+    }
+    if (kind === 'police') {
+      const y = s.wheelR * 0.85 + s.bodyH + s.cabinH + 0.02;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.3), M.trim);
+      base.position.set(0, y, s.cabinZ);
+      this.visual.add(base);
+      for (const [x, col] of [[-0.32, [3, 0.1, 0.15]], [0.32, [0.1, 0.4, 4]]] as const) {
+        const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) });
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.26), m);
+        bar.position.set(x, y + 0.09, s.cabinZ);
+        this.visual.add(bar);
+        this.sirenMats.push(m);
+      }
+    }
+
+    const wx = s.width / 2 - 0.08;
+    const wz = s.length / 2 - s.wheelR - 0.35;
+    for (const [x, z] of [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, s.wheelR, z);
+      const spin = new THREE.Group();
+      const tire = new THREE.Mesh(g.wheel, M.rubber);
+      tire.castShadow = true;
+      spin.add(tire, new THREE.Mesh(g.rim, M.rim));
+      pivot.add(spin);
+      this.group.add(pivot);
+      this.wheels.push(pivot);
+    }
+    this.group.add(this.visual);
+  }
+
+  get object(): THREE.Object3D {
+    return this.group;
+  }
+
+  /** Vorwärtsrichtung auf dem Boden */
+  forward(out = fwd): THREE.Vector3 {
+    return out.set(Math.sin(this.heading), 0, Math.cos(this.heading));
+  }
+
+  get kmh(): number {
+    return Math.abs(this.speed) * 3.6;
+  }
+
+  /** Zwei Kollisionskreise (vorne/hinten) */
+  circle(i: 0 | 1, out: { x: number; z: number }): { x: number; z: number } {
+    const off = (i === 0 ? 1 : -1) * this.spec.length * 0.28;
+    out.x = this.position.x + Math.sin(this.heading) * off;
+    out.z = this.position.z + Math.cos(this.heading) * off;
+    return out;
+  }
+
+  get radius(): number {
+    return this.spec.width * 0.55;
+  }
+
+  /** Position der Fahrertür (zum Ein-/Aussteigen) */
+  doorPosition(out = new THREE.Vector3()): THREE.Vector3 {
+    const side = this.spec.width / 2 + 0.7;
+    return out.set(this.position.x + Math.cos(this.heading) * side, this.position.y, this.position.z - Math.sin(this.heading) * side);
+  }
+
+  /** Fahrphysik. Gibt die Aufprallgeschwindigkeit zurück (0 = kein Unfall). */
+  drive(dt: number, input: DriveInput, city: City): number {
+    const s = this.spec;
+    const f = this.forward();
+    let impact = 0;
+
+    // Gas / Bremse / Rückwärts
+    const t = input.throttle;
+    this.braking = false;
+    if (t > 0.05) {
+      if (this.speed < -0.5) { this.speed += 18 * t * dt; this.braking = true; }
+      else {
+        const k = 1 - Math.max(0, this.speed) / s.maxSpeed;
+        this.speed += s.accel * t * (0.35 + 0.65 * k) * dt;
+      }
+    } else if (t < -0.05) {
+      if (this.speed > 0.5) { this.speed += 22 * t * dt; this.braking = true; }
+      else this.speed = Math.max(-9, this.speed + 6 * t * dt);
+    }
+    if (input.handbrake) {
+      this.speed *= Math.max(0, 1 - dt * 1.2);
+      this.braking = true;
+    }
+    // Roll- und Luftwiderstand
+    this.speed -= this.speed * (0.18 + Math.abs(this.speed) * 0.006) * dt;
+    if (Math.abs(t) < 0.05 && Math.abs(this.speed) < 0.3) this.speed = 0;
+    this.speed = THREE.MathUtils.clamp(this.speed, -9, s.maxSpeed);
+
+    // Lenkung: bei hoher Geschwindigkeit weniger Einschlag
+    const speedK = Math.min(1, Math.abs(this.speed) / s.maxSpeed);
+    const maxSteer = 0.6 * (1 - speedK * 0.55);
+    this.steer += (input.steer * maxSteer - this.steer) * Math.min(1, dt * 8);
+    const wheelBase = s.length * 0.6;
+    const yawRate = (this.speed / wheelBase) * Math.tan(this.steer) * (input.handbrake ? 1.5 : 1);
+    this.heading -= yawRate * dt;
+
+    // Haftung: Geschwindigkeitsvektor folgt der Fahrzeugrichtung (Handbremse = Drift)
+    const grip = input.handbrake ? 1.6 : s.grip;
+    this.forward(f);
+    const target = f.clone().multiplyScalar(this.speed);
+    this.velocity.lerp(target, 1 - Math.exp(-grip * dt));
+    this.position.addScaledVector(this.velocity, dt);
+
+    impact = this.collide(city);
+
+    // Federung: Wanken in Kurven, Nicken beim Bremsen/Beschleunigen
+    const accel = (this.speed - this.lastSpeed) / Math.max(dt, 1e-3);
+    this.lastSpeed = this.speed;
+    this.roll += (THREE.MathUtils.clamp(yawRate * this.speed * 0.012, -0.08, 0.08) - this.roll) * Math.min(1, dt * 6);
+    this.pitch += (THREE.MathUtils.clamp(-accel * 0.006, -0.06, 0.06) - this.pitch) * Math.min(1, dt * 6);
+    return impact;
+  }
+
+  /** Kollision mit Gebäuden/Hindernissen über die zwei Kreise. */
+  collide(city: City): number {
+    let impact = 0;
+    for (const i of [0, 1] as const) {
+      const c = this.circle(i, tmp);
+      const bx = c.x, bz = c.z;
+      city.collision.resolve(c, this.radius);
+      const dx = c.x - bx, dz = c.z - bz;
+      if (dx !== 0 || dz !== 0) {
+        this.position.x += dx;
+        this.position.z += dz;
+        const n = Math.hypot(dx, dz);
+        const nx = dx / n, nz = dz / n;
+        const vn = this.velocity.x * nx + this.velocity.z * nz;
+        if (vn < 0) {
+          impact = Math.max(impact, -vn);
+          this.velocity.x -= vn * nx * 1.3;
+          this.velocity.z -= vn * nz * 1.3;
+          this.speed *= 0.55;
+        }
+      }
+    }
+    if (impact > 6) this.health = Math.max(0, this.health - impact * 0.008);
+    return impact;
+  }
+
+  /** Optik aktualisieren (Räder, Federung, Lichter). */
+  updateVisual(dt: number, city: City): void {
+    const gy = city.groundHeight(this.position.x, this.position.z);
+    this.position.y += (gy - this.position.y) * Math.min(1, dt * 12);
+    this.group.position.copy(this.position);
+    this.group.rotation.y = this.heading;
+    this.visual.rotation.set(this.pitch, 0, this.roll);
+    this.wheelSpin += (this.speed / this.spec.wheelR) * dt;
+    this.wheels.forEach((w, i) => {
+      w.rotation.y = i < 2 ? -this.steer : 0;
+      (w.children[0] as THREE.Group).rotation.x = this.wheelSpin;
+    });
+    this.tailMat.color.setRGB(this.braking ? 5 : 1.2, this.braking ? 0.15 : 0.04, this.braking ? 0.12 : 0.04);
+    if (this.sirenMats.length) {
+      this.sirenT += dt;
+      const on = this.siren ? Math.floor(this.sirenT * 6) % 2 : -1;
+      this.sirenMats[0].color.setRGB(3, 0.1, 0.15).multiplyScalar(on === 0 ? 2.2 : on === 1 ? 0.15 : 0.4);
+      this.sirenMats[1].color.setRGB(0.1, 0.4, 4).multiplyScalar(on === 1 ? 2.2 : on === 0 ? 0.15 : 0.4);
+    }
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.tailMat.dispose();
+    this.sirenMats.forEach((m) => m.dispose());
+  }
+}
+
+/** Auto ↔ Auto: Kreise auseinanderschieben und Geschwindigkeit abbauen. */
+export function collideVehicles(vs: Vehicle[]): number {
+  let maxImpact = 0;
+  const a0 = { x: 0, z: 0 }, b0 = { x: 0, z: 0 };
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i];
+    for (let j = i + 1; j < vs.length; j++) {
+      const b = vs[j];
+      if (Math.abs(a.position.x - b.position.x) > 7 || Math.abs(a.position.z - b.position.z) > 7) continue;
+      for (const ia of [0, 1] as const) {
+        for (const ib of [0, 1] as const) {
+          a.circle(ia, a0);
+          b.circle(ib, b0);
+          const dx = b0.x - a0.x, dz = b0.z - a0.z;
+          const min = a.radius + b.radius;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= min * min || d2 < 1e-6) continue;
+          const d = Math.sqrt(d2);
+          const push = (min - d) * 0.5;
+          const nx = dx / d, nz = dz / d;
+          a.position.x -= nx * push; a.position.z -= nz * push;
+          b.position.x += nx * push; b.position.z += nz * push;
+          const rel = (b.velocity.x - a.velocity.x) * nx + (b.velocity.z - a.velocity.z) * nz;
+          if (rel < 0) {
+            maxImpact = Math.max(maxImpact, -rel);
+            const imp = -rel * 0.6;
+            a.velocity.x -= nx * imp; a.velocity.z -= nz * imp;
+            b.velocity.x += nx * imp; b.velocity.z += nz * imp;
+            a.speed *= 0.7;
+            b.speed *= 0.7;
+          }
+        }
+      }
+    }
+  }
+  return maxImpact;
+}

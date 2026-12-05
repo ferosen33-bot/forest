@@ -1,0 +1,333 @@
+// Das Handy: zentrale RP-Oberfläche. Karte mit GPS, Aufträge, Garage & Autohaus, Crew, Konto,
+// Aussehen und Einstellungen. Das Spiel läuft weiter, während das Handy offen ist.
+import type * as THREE from 'three';
+import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
+import { SPECS, type VehicleKind } from '../entities/Vehicle';
+import { CREW_COLOR, factionById } from '../game/Factions';
+import { rankTitle, xpToNext } from '../game/Progression';
+import type { GameStateData } from '../game/State';
+import type { Spot } from '../game/Turf';
+import { CITY, type City } from '../world/City';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Was das Handy vom Spiel braucht (hält Phone unabhängig von Game). */
+export interface PhoneHost {
+  state: GameStateData;
+  city: City;
+  clock(): string;
+  playerPos(): THREE.Vector3;
+  playerHeading(): number;
+  spots(): Spot[];
+  booths(): THREE.Vector3[];
+  crewInfo(): { names: string[]; capacity: number; nextCost: number };
+  waypoint: { x: number; z: number } | null;
+  setWaypoint(p: { x: number; z: number } | null, label?: string): void;
+  nearestEnemySpot(): THREE.Vector3 | null;
+  nearestBooth(): THREE.Vector3 | null;
+  nearestTaxi(): THREE.Vector3 | null;
+  deliverVehicle(index: number): string;
+  buyVehicle(kind: VehicleKind, color: string): string;
+  openCreator(): void;
+  quality: QualityLevel;
+  setQuality(q: QualityLevel): void;
+  muted: boolean;
+  setMuted(m: boolean): void;
+  radio: boolean;
+  toggleRadio(): void;
+  incomeInfo(): string;
+  reset(): void;
+  click(): void;
+}
+
+export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
+  { kind: 'van', price: 1500, colors: ['#f2f2f2', '#2b6cb0', '#c9a227'] },
+  { kind: 'sedan', price: 2500, colors: ['#1d3557', '#b5e6d8', '#f7b9c8', '#141414'] },
+  { kind: 'suv', price: 4500, colors: ['#141414', '#f2f2f2', '#6b8f71'] },
+  { kind: 'muscle', price: 6500, colors: ['#ff6a3d', '#141414', '#38e8ff'] },
+  { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
+];
+
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'crew' | 'bank' | 'settings';
+
+const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
+  { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
+  { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
+  { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
+  { id: 'crew', label: 'Crew', icon: '👥', bg: 'linear-gradient(135deg,#ffd166,#b8860b)' },
+  { id: 'bank', label: 'Konto', icon: '💳', bg: 'linear-gradient(135deg,#55ff9a,#1f8a5a)' },
+  { id: 'style', label: 'Aussehen', icon: '👕', bg: 'linear-gradient(135deg,#ff9ac1,#ff3d8b)' },
+  { id: 'radio', label: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#38e8ff,#3d5bff)' },
+  { id: 'settings', label: 'Einstellungen', icon: '⚙️', bg: 'linear-gradient(135deg,#8892a6,#3a4152)' },
+];
+
+// Kartenausschnitt in Weltkoordinaten (ganze Stadt + Strand + etwas Meer)
+const MAP = { x0: -CITY.half - 12, x1: CITY.shore + 40, z0: 0, z1: 0 };
+{
+  const w = MAP.x1 - MAP.x0;
+  MAP.z0 = -w / 2;
+  MAP.z1 = w / 2;
+}
+
+export class Phone {
+  private app: App = 'home';
+  private openState = false;
+  private mapTimer = 0;
+  private resetArmed = false;
+
+  constructor(private host: PhoneHost) {
+    $('btn-phone').addEventListener('click', () => this.toggle());
+    $('phone-home').addEventListener('click', () => (this.app === 'home' ? this.close() : this.go('home')));
+    // Tippen neben das Handy schließt es
+    $('phone').addEventListener('click', (e) => { if (e.target === $('phone')) this.close(); });
+    // Touch-Events nicht zum Spiel (Kamera) durchreichen
+    for (const ev of ['touchstart', 'touchmove'] as const) $('phone').addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyP' || (e.code === 'Escape' && this.openState)) this.toggle();
+    });
+  }
+
+  get isOpen(): boolean {
+    return this.openState;
+  }
+
+  toggle(): void {
+    if (this.openState) this.close();
+    else this.openPhone();
+  }
+
+  openPhone(app: App = 'home'): void {
+    this.openState = true;
+    $('phone').classList.remove('hidden');
+    this.host.click();
+    this.go(app);
+  }
+
+  close(): void {
+    this.openState = false;
+    $('phone').classList.add('hidden');
+  }
+
+  /** jede Frame aufrufen: Uhr & Live-Karte aktualisieren */
+  update(dt: number): void {
+    if (!this.openState) return;
+    $('phone-time').textContent = this.host.clock();
+    if (this.app === 'map') {
+      this.mapTimer -= dt;
+      if (this.mapTimer <= 0) { this.mapTimer = 0.2; this.drawMap(); }
+    }
+  }
+
+  private go(app: App): void {
+    this.app = app;
+    const scr = $('phone-screen');
+    scr.scrollTop = 0;
+    scr.innerHTML = this.render(app);
+    this.bind(app);
+    if (app === 'map') this.drawMap();
+  }
+
+  private header(title: string): string {
+    return `<div class="phone-title"><button data-nav="home">‹</button>${title}</div>`;
+  }
+
+  private render(app: App): string {
+    const h = this.host;
+    const s = h.state;
+    switch (app) {
+      case 'home':
+        return `<div class="phone-hello">${h.clock()}</div>
+          <div class="phone-sub">Solara Bay · ${esc(s.playerName)} · Level ${s.level}</div>
+          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}</button>`).join('')}</div>`;
+      case 'map':
+        return `${this.header('Karte')}
+          <canvas id="phone-map" width="520" height="520"></canvas>
+          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#ff3d8b">GPS</span></div>
+          <div class="card" style="margin-top:10px"><div class="row2"><p>Tippe auf die Karte, um einen GPS-Wegpunkt zu setzen.</p><button class="pbtn alt" data-act="clear-wp">Löschen</button></div></div>`;
+      case 'jobs':
+        return `${this.header('Aufträge')}
+          <div class="card"><h4>🚕 Taxifahrer</h4><p>Steig in ein Taxi – Fahrgäste melden sich automatisch. Schnell fahren gibt Trinkgeld. Fahrten bisher: ${s.taxiFares}</p>
+            <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="taxi">Taxi finden</button></div></div>
+          <div class="card"><h4>📦 Kurier</h4><p>An Telefonzellen gibt es eilige Lieferungen. Erledigt: ${s.jobsDone}</p>
+            <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="booth">Zur Telefonzelle</button></div></div>
+          <div class="card"><h4>⚑ Reviere</h4><p>Erobere Gang-Reviere mit deiner Crew. Sie bringen regelmäßig Geld. ${esc(h.incomeInfo())}</p>
+            <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="turf">Nächstes Revier</button></div></div>`;
+      case 'garage': {
+        const owned = s.ownedVehicles.map((v, i) => `<div class="card"><div class="row2"><div><h4><span style="color:${v.color}">●</span> ${SPECS[v.kind].label}</h4><p>${Math.round(SPECS[v.kind].maxSpeed * 3.6)} km/h Spitze</p></div><button class="pbtn" data-deliver="${i}">Herbringen</button></div></div>`).join('');
+        const shop = SHOP.map((o) => {
+          const sp = SPECS[o.kind];
+          return `<div class="card"><div class="row2"><div><h4>${sp.label}</h4><p>${Math.round(sp.maxSpeed * 3.6)} km/h · ${o.price.toLocaleString('de-DE')} $</p></div>
+            <button class="pbtn${s.cash < o.price ? ' alt' : ''}" data-buy="${o.kind}" ${s.cash < o.price ? 'disabled' : ''}>Kaufen</button></div>
+            <div class="swatches" style="margin-top:8px">${o.colors.map((c, i) => `<button class="sw${i === 0 ? ' on' : ''}" data-color="${o.kind}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
+        }).join('');
+        return `${this.header('Garage')}${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
+      }
+      case 'crew': {
+        const c = h.crewInfo();
+        return `${this.header('Crew')}
+          <div class="card"><div class="row2"><div><h4>${esc(s.crewName)}</h4><p>${c.names.length} / ${c.capacity} Mitglieder</p></div><button class="pbtn" data-act="hq">Zum HQ</button></div></div>
+          ${c.names.map((n) => `<div class="card"><h4>${esc(n)}</h4><p>Folgt dir und kämpft mit.</p></div>`).join('')}
+          <p style="font-size:12px;opacity:.7">Neue Mitglieder rekrutierst du am goldenen HQ-Schild (${c.nextCost} $). Mehr Plätze gibt es mit höherem Level.</p>`;
+      }
+      case 'bank': {
+        const need = xpToNext(s.level);
+        return `${this.header('Konto')}
+          <div class="card"><p>Kontostand</p><div class="big-num">${s.cash.toLocaleString('de-DE')} $</div></div>
+          <div class="card"><h4>Level ${s.level} · ${rankTitle(s.level)}</h4><p>${s.xp} / ${need} XP</p></div>
+          <div class="card"><p>Reviere: ${h.spots().filter((x) => x.owner === 0).length} / ${h.spots().length}<br>Rivalen ausgeschaltet: ${s.totalKos}<br>Kurierjobs: ${s.jobsDone} · Taxifahrten: ${s.taxiFares}<br>Fahrzeuge: ${s.ownedVehicles.length}</p></div>`;
+      }
+      case 'settings':
+        return `${this.header('Einstellungen')}
+          <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div></div>
+          <div class="card"><div class="row2"><h4>Ton</h4><button class="pbtn alt" data-act="mute">${h.muted ? 'Aus' : 'An'}</button></div></div>
+          <div class="card"><h4>Steuerung</h4><p>Links ziehen: laufen / lenken + Gas. Rechts wischen: Kamera. PC: WASD, Shift, Leertaste (Schlag / Handbremse), E (Einsteigen), H (Hupe), R (Radio), P (Handy).</p></div>
+          <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
+    }
+  }
+
+  private bind(app: App): void {
+    const scr = $('phone-screen');
+    const h = this.host;
+    scr.querySelectorAll<HTMLElement>('[data-nav]').forEach((b) => b.addEventListener('click', () => { h.click(); this.go('home'); }));
+    scr.querySelectorAll<HTMLElement>('[data-app]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const id = b.dataset.app!;
+      if (id === 'style') { this.close(); h.openCreator(); return; }
+      if (id === 'radio') { h.toggleRadio(); this.go('home'); return; }
+      this.go(id as App);
+    }));
+    const act = (name: string, fn: () => void) => scr.querySelector(`[data-act="${name}"]`)?.addEventListener('click', () => { h.click(); fn(); });
+    const route = (p: THREE.Vector3 | null, label: string, fail: string) => {
+      if (p) { h.setWaypoint({ x: p.x, z: p.z }, label); this.close(); } else h.setWaypoint(null, fail);
+    };
+    act('clear-wp', () => { h.setWaypoint(null); this.drawMap(); });
+    act('taxi', () => route(h.nearestTaxi(), 'GPS: Taxi', 'Kein Taxi in der Nähe'));
+    act('booth', () => route(h.nearestBooth(), 'GPS: Telefonzelle', 'Keine Telefonzelle frei'));
+    act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
+    act('hq', () => route(h.city.hqRecruitPoint, 'GPS: HQ', ''));
+    act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
+    act('reset', () => {
+      const b = scr.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        b.textContent = 'Wirklich? Nochmal tippen';
+        setTimeout(() => { this.resetArmed = false; if (b.isConnected) b.textContent = 'Spielstand löschen'; }, 3000);
+        return;
+      }
+      h.reset();
+    });
+    scr.querySelectorAll<HTMLElement>('[data-q]').forEach((b) => b.addEventListener('click', () => { h.setQuality(b.dataset.q as QualityLevel); this.go('settings'); }));
+    scr.querySelectorAll<HTMLElement>('[data-deliver]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      h.deliverVehicle(Number(b.dataset.deliver));
+      this.close();
+    }));
+    // Farbwahl im Autohaus
+    const chosen = new Map<string, string>();
+    scr.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
+      const kind = b.dataset.color!;
+      chosen.set(kind, b.dataset.c!);
+      scr.querySelectorAll<HTMLElement>(`[data-color="${kind}"]`).forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+      const kind = b.dataset.buy as VehicleKind;
+      const offer = SHOP.find((o) => o.kind === kind)!;
+      h.buyVehicle(kind, chosen.get(kind) ?? offer.colors[0]);
+      this.go('garage');
+    }));
+    if (app === 'map') {
+      const cv = scr.querySelector<HTMLCanvasElement>('#phone-map')!;
+      cv.addEventListener('click', (e) => {
+        const r = cv.getBoundingClientRect();
+        const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+        h.setWaypoint({ x: MAP.x0 + u * (MAP.x1 - MAP.x0), z: MAP.z0 + v * (MAP.z1 - MAP.z0) }, 'GPS-Wegpunkt gesetzt');
+        h.click();
+        this.drawMap();
+      });
+    }
+  }
+
+  private drawMap(): void {
+    const cv = document.getElementById('phone-map') as HTMLCanvasElement | null;
+    if (!cv) return;
+    const ctx = cv.getContext('2d')!;
+    const W = cv.width;
+    const k = W / (MAP.x1 - MAP.x0);
+    const X = (x: number) => (x - MAP.x0) * k;
+    const Z = (z: number) => (z - MAP.z0) * k;
+    const h = this.host;
+    // Meer, Strand, Straßen
+    ctx.fillStyle = '#0f4c6e';
+    ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = '#e8d3a2';
+    ctx.fillRect(X(CITY.half), Z(-CITY.half - 10), X(CITY.shore) - X(CITY.half), Z(CITY.half + 10) - Z(-CITY.half - 10));
+    ctx.fillStyle = '#3b3f4a';
+    ctx.fillRect(X(-CITY.half), Z(-CITY.half), X(CITY.half) - X(-CITY.half), Z(CITY.half) - Z(-CITY.half));
+    for (const b of h.city.blocks) {
+      ctx.fillStyle = b.hq ? '#5a4a1e' : b.police ? '#22355a' : '#1b1d24';
+      ctx.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+    }
+    ctx.fillStyle = '#c9b48a';
+    ctx.fillRect(X(CITY.half), Z(-CITY.half), 6 * k, (CITY.half * 2) * k); // Promenade
+    const dot = (x: number, z: number, r: number, c: string) => {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(X(x), Z(z), r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const s of h.spots()) dot(s.position.x, s.position.z, 7, s.owner === 0 ? CREW_COLOR : factionById(s.owner)?.color ?? '#ff4a5a');
+    for (const b of h.booths()) dot(b.x, b.z, 4, '#5ce1ff');
+    dot(h.city.policePoint.x, h.city.policePoint.z, 6, '#4aa3ff');
+    const hq = h.city.hqRecruitPoint;
+    ctx.fillStyle = CREW_COLOR;
+    ctx.fillRect(X(hq.x) - 7, Z(hq.z) - 7, 14, 14);
+    ctx.fillStyle = '#1a1205';
+    ctx.font = 'bold 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HQ', X(hq.x), Z(hq.z) + 1);
+    // Texte
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = 'italic bold 14px system-ui';
+    ctx.save();
+    ctx.translate(X(CITY.shore + 22), W / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillText('S O L A R A   B A Y', 0, 0);
+    ctx.restore();
+    // GPS
+    const wp = h.waypoint;
+    if (wp) {
+      const p = h.playerPos();
+      ctx.strokeStyle = '#ff3d8b';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(X(p.x), Z(p.z));
+      ctx.lineTo(X(wp.x), Z(wp.z));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      dot(wp.x, wp.z, 8, '#ff3d8b');
+      dot(wp.x, wp.z, 3, '#fff');
+    }
+    // Spieler
+    const p = h.playerPos();
+    ctx.save();
+    ctx.translate(X(p.x), Z(p.z));
+    ctx.rotate(-h.playerHeading() + Math.PI);
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

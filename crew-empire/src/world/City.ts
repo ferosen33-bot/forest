@@ -1,8 +1,7 @@
-// Prozedurale Stadt bei Nacht: Straßenraster, Gehwege, Hochhäuser mit leuchtenden Fenstern,
-// Läden mit Neonschildern, Laternen mit Lichtkegeln, parkende Autos und eine Skyline.
+// Prozedurale Küstenstadt „Solara Bay“: Straßenraster, pastellfarbene Art-déco-Häuser am Strand,
+// Glastürme in Downtown, Läden mit Neonschildern, Laternen, Palmen, Strand und Skyline.
 // Alles wird in wenige große Geometrien zusammengefasst (Instancing + Merging) → wenige Draw Calls.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import { CollisionWorld } from './Collision';
@@ -15,6 +14,8 @@ export const CITY = {
   road: 14,
   sidewalk: 3.5,
   curb: 0.18,
+  /** x-Koordinate der Wasserlinie (Strand im Osten) */
+  shore: 200,
   get pitch() { return this.block + this.road; },
   get size() { return this.blocks * this.block + (this.blocks + 1) * this.road; },
   get half() { return this.size / 2; },
@@ -30,7 +31,15 @@ export interface Block {
   cx: number;
   cz: number;
   hq: boolean;
+  police: boolean;
 }
+
+export interface ParkingSpot {
+  position: THREE.Vector3;
+  heading: number;
+}
+
+const PASTELS = ['#f7b9c8', '#b5e6d8', '#ffd2a6', '#b3d8f2', '#f4e9cf', '#d6c4f0', '#fff0a0', '#f6b2a0', '#c3f0c8', '#ffffff'];
 
 export interface CityOptions {
   textureSize: number;
@@ -39,7 +48,6 @@ export interface CityOptions {
 
 const SIGN_TEXTS = ['BAR', 'KIOSK', '24/7', 'DÖNER', 'CLUB', 'MOTEL', 'PIZZA', 'GARAGE', 'NAILS', 'TATTOO', 'PFANDHAUS', 'LOUNGE', 'SPÄTI', 'BILLARD', 'NOODLES', 'CASINO'];
 const NEON_COLORS = ['#ff3fb4', '#38e8ff', '#ffcf3f', '#7dff6a', '#ff5a3c', '#b56bff', '#ff8a2a'];
-const CAR_COLORS = ['#0c0c0e', '#e8e8ea', '#8d9095', '#6e0d14', '#0f2147', '#d9a50f', '#123524', '#3a3d42', '#5c1f6b'];
 
 export class City {
   readonly group = new THREE.Group();
@@ -51,6 +59,11 @@ export class City {
   readonly lamps: THREE.Vector3[] = [];
   readonly hqRecruitPoint = new THREE.Vector3();
   readonly spawnPoint = new THREE.Vector3();
+  /** Vor der Polizeiwache (hier landet man nach einer Festnahme) */
+  readonly policePoint = new THREE.Vector3();
+  readonly parkingSpots: ParkingSpot[] = [];
+  /** Positionen für Palmen (werden von Palms.ts instanziert) */
+  readonly palmSpots: { x: number; y: number; z: number; s: number }[] = [];
   /** Gebäude als 3D-Boxen – für die Kamera-Kollision. */
   readonly buildingBoxes: THREE.Box3[] = [];
 
@@ -71,8 +84,16 @@ export class City {
 
   // Instanz-Listen
   private lampMatrices: THREE.Matrix4[] = [];
-  private carMatrices: THREE.Matrix4[] = [];
-  private carColors: THREE.Color[] = [];
+  private umbrellas: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+  private loungers: THREE.Matrix4[] = [];
+  // Materialien, die sich mit der Tageszeit ändern
+  private facadeMats: THREE.MeshStandardMaterial[] = [];
+  private storeMat!: THREE.MeshStandardMaterial;
+  private bulbMat!: THREE.MeshBasicMaterial;
+  private poolMat!: THREE.MeshBasicMaterial;
+  private coneMat!: THREE.ShaderMaterial;
+  private entryMat: THREE.MeshBasicMaterial[] = [];
+  private night = 1;
   private awnings: { m: THREE.Matrix4; c: THREE.Color }[] = [];
   private dumpsters: THREE.Matrix4[] = [];
   private bags: THREE.Matrix4[] = [];
@@ -83,7 +104,7 @@ export class City {
   constructor(private opts: CityOptions) {
     this.rng = new Random(opts.seed ?? 1337);
     const s = opts.textureSize;
-    const styles: Tex.FacadeStyle[] = ['brick', 'concrete', 'glass', 'stucco'];
+    const styles: Tex.FacadeStyle[] = ['brick', 'concrete', 'glass', 'stucco', 'deco'];
     styles.forEach((st, i) => {
       this.facadeSets.set(st, Tex.facade(st, s, 100 + i));
       this.facadeBuckets.set(st, new GeometryBucket());
@@ -94,18 +115,21 @@ export class City {
     this.buildGround();
     for (const b of this.blocks) this.buildBlock(b);
     this.buildRoadMarkings();
+    this.buildBeach();
     this.buildSkyline();
     this.finalizeBuildings();
     this.finalizeLamps();
-    this.finalizeCars();
     this.finalizeProps();
 
     const h = CITY.half;
-    this.collision.bounds = { minX: -h, minZ: -h, maxX: h, maxZ: h };
+    this.collision.bounds = { minX: -h, minZ: -h, maxX: CITY.shore + 6, maxZ: h };
+    this.setNight(1);
   }
 
   /** Bodenhöhe (Gehweg ist eine Bordsteinkante höher als die Straße). */
   groundHeight(x: number, z: number): number {
+    if (x >= CITY.half && x <= CITY.half + 6) return CITY.curb; // Promenade
+    if (x > CITY.half + 6) return -Math.max(0, x - (CITY.shore - 4)) * 0.035; // Strand fällt ins Meer ab
     const p = CITY.pitch;
     const lx = x + CITY.half - CITY.road;
     const lz = z + CITY.half - CITY.road;
@@ -124,13 +148,28 @@ export class City {
 
   update(dt: number): void {
     this.time += dt;
+    const signK = 0.3 + this.night * 0.7;
     for (const f of this.flickerSigns) {
       const t = this.time * 7 + f.phase;
       const on = Math.sin(t) + Math.sin(t * 2.7) * 0.6 + Math.sin(t * 0.3) > -0.9 ? 1 : 0.15;
-      f.mat.color.copy(f.base).multiplyScalar(on);
+      f.mat.color.copy(f.base).multiplyScalar(on * signK);
     }
-    const blink = Math.sin(this.time * 2.5) > 0.6 ? 6 : 0.4;
+    const blink = (Math.sin(this.time * 2.5) > 0.6 ? 6 : 0.4) * (0.3 + this.night * 0.7);
     this.beaconMat.color.setRGB(blink, 0.05 * blink, 0.05 * blink);
+  }
+
+  /** 0 = Tag, 1 = Nacht: Fenster, Läden, Laternen und Neon passend dimmen. */
+  setNight(n: number): void {
+    if (Math.abs(n - this.night) < 0.005 && n !== 1 && n !== 0) return;
+    this.night = n;
+    for (const m of this.facadeMats) m.emissiveIntensity = 0.05 + n * 1.1;
+    if (this.storeMat) this.storeMat.emissiveIntensity = 0.35 + n * 0.95;
+    if (this.bulbMat) this.bulbMat.color.setRGB(9, 5.4, 2.6).multiplyScalar(0.03 + n);
+    if (this.poolMat) this.poolMat.opacity = n;
+    if (this.coneMat) this.coneMat.uniforms.uStrength.value = 0.22 * n;
+    const signK = 0.3 + n * 0.7;
+    for (const m of this.signCache.values()) m.color.setScalar(6 * signK);
+    for (const m of this.entryMat) m.color.setRGB(2.4, 1.5, 0.7).multiplyScalar(0.4 + n * 0.6);
   }
 
   // ---------------------------------------------------------------- Layout
@@ -144,7 +183,8 @@ export class City {
       for (let iz = 0; iz < blocks; iz++) {
         const x0 = this.roadCenters[ix] + road / 2;
         const z0 = this.roadCenters[iz] + road / 2;
-        this.blocks.push({ ix, iz, x0, z0, x1: x0 + block, z1: z0 + block, cx: x0 + block / 2, cz: z0 + block / 2, hq: ix === mid && iz === mid });
+        this.blocks.push({ ix, iz, x0, z0, x1: x0 + block, z1: z0 + block, cx: x0 + block / 2, cz: z0 + block / 2,
+          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3 });
       }
     }
   }
@@ -153,8 +193,8 @@ export class City {
     const s = this.opts.textureSize;
     const a = Tex.asphalt(s);
     const size = 900;
-    const rep = size / 9;
-    for (const t of [a.map, a.roughnessMap, a.normalMap]) t.repeat.set(rep, rep);
+    const width = size / 2 + CITY.half;
+    for (const t of [a.map, a.roughnessMap, a.normalMap]) t.repeat.set(width / 9, size / 9);
     const mat = new THREE.MeshStandardMaterial({
       map: a.map,
       roughnessMap: a.roughnessMap,
@@ -164,8 +204,9 @@ export class City {
       metalness: 0,
       envMapIntensity: 1.2,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, size), mat);
     ground.rotation.x = -Math.PI / 2;
+    ground.position.x = CITY.half - width / 2;
     ground.receiveShadow = true;
     ground.name = 'ground';
     this.group.add(ground);
@@ -182,7 +223,7 @@ export class City {
     type Lot = { x0: number; z0: number; x1: number; z1: number; hq?: boolean };
     const lots: Lot[] = [];
 
-    if (b.hq) {
+    if (b.hq || b.police) {
       const split = iz0 + id * 0.45;
       lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: split });
       lots.push({ x0: ix0, z0: split, x1: ix1, z1: iz1, hq: true });
@@ -209,17 +250,24 @@ export class City {
     const distC = Math.hypot(b.cx, b.cz) / CITY.half;
     for (const lot of lots) {
       if (lot.hq) {
-        this.buildHQ(lot.x0, lot.z0, lot.x1, lot.z1);
+        if (b.police) this.buildPolice(lot.x0, lot.z0, lot.x1, lot.z1);
+        else this.buildHQ(lot.x0, lot.z0, lot.x1, lot.z1);
         continue;
       }
       const w = lot.x1 - lot.x0;
       const d = lot.z1 - lot.z0;
       const area = w * d;
-      const tall = (1 - distC) * 70 + 14;
+      // Westen = Downtown (Glastürme), Osten zum Strand hin = niedrige Art-déco-Hotels
+      const east = b.ix / (CITY.blocks - 1);
+      const tall = (1 - distC) * 60 * (1 - east * 0.75) + 14;
       let h = this.rng.range(10, tall) * (area > 900 ? 1.3 : 1);
-      if (this.rng.chance(0.12)) h *= 1.8;
+      if (east < 0.5 && this.rng.chance(0.15)) h *= 1.9;
+      if (b.ix === CITY.blocks - 1) h = this.rng.range(9, 24);
       h = Math.max(9, Math.round(h / 3.25) * 3.25 + 4.4);
-      const style: Tex.FacadeStyle = h > 55 ? this.rng.pick(['glass', 'glass', 'concrete'] as const) : this.rng.pick(['brick', 'brick', 'concrete', 'stucco', 'glass'] as const);
+      let style: Tex.FacadeStyle;
+      if (h > 50) style = this.rng.pick(['glass', 'glass', 'concrete'] as const);
+      else if (east > 0.6) style = this.rng.pick(['deco', 'deco', 'stucco', 'deco'] as const);
+      else style = this.rng.pick(['brick', 'concrete', 'stucco', 'glass', 'deco'] as const);
       this.buildBuilding(lot.x0, lot.z0, lot.x1, lot.z1, h, style, b);
     }
 
@@ -233,6 +281,8 @@ export class City {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
     const uo = this.rng.int(0, 3) * 0.25;
     const vo = 0;
+    const pastel = style === 'deco' || style === 'stucco';
+    fb.setColor(pastel ? new THREE.Color(this.rng.pick(PASTELS)) : null);
 
     // Wände: Erdgeschoss mit Läden, darüber Fassade. Reihenfolge: +z, +x, -z, -x
     const faces: [number, number, number, number, number, number][] = [
@@ -251,6 +301,7 @@ export class City {
         (nz === 1 && Math.abs(z1 - (b.z1 - CITY.sidewalk)) < 0.1) || (nz === -1 && Math.abs(z0 - (b.z0 + CITY.sidewalk)) < 0.1);
       if (onStreet && store) this.decorateStorefront(ax, az, bx, bz, nx, nz, gf);
     }
+    fb.setColor(null);
     // Gesims über dem Erdgeschoss
     this.trimBucket.box(cx, gf - 0.1, cz, w + 0.4, 0.35, d + 0.4, 2);
     // Dach + Brüstung
@@ -389,7 +440,9 @@ export class City {
       this.group.add(rib);
     }
     // Eingangstür mit warmem Licht
-    const entry = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.5, 0.7) }));
+    const entryM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.5, 0.7) });
+    this.entryMat.push(entryM);
+    const entry = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), entryM);
     entry.position.set(cx + 4, 1.3, z1 + 0.02);
     this.group.add(entry);
     // Großes Neonschild
@@ -431,11 +484,16 @@ export class City {
         if (b.hq && e.oz === 1) continue; // vor dem HQ frei lassen
         const cx = e.ax + dx * s + e.ox * 1.4;
         const cz = e.az + dz * s + e.oz * 1.4;
-        const yaw = Math.atan2(dx, dz) + (this.rng.chance(0.5) ? Math.PI : 0);
-        this.carMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, 0, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
-        this.carColors.push(new THREE.Color(this.rng.pick(CAR_COLORS)));
-        const hx = Math.abs(dx) > 0.5 ? 2.3 : 1.0, hz = Math.abs(dx) > 0.5 ? 1.0 : 2.3;
-        this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
+        // in Fahrtrichtung der rechten Spur parken
+        const yaw = Math.atan2(-dx, -dz);
+        this.parkingSpots.push({ position: new THREE.Vector3(cx, 0, cz), heading: yaw });
+      }
+      // Palmen am Gehweg: entlang der Strandallee dicht, sonst vereinzelt
+      const beachSide = b.ix === CITY.blocks - 1 && e.ox === 1;
+      const palmChance = beachSide ? 1 : 0.18;
+      for (const t of [0.1, 0.47, 0.9]) {
+        if (!this.rng.chance(palmChance)) continue;
+        this.palmSpots.push({ x: e.ax + dx * len * t - e.ox * 1.2, y: CITY.curb, z: e.az + dz * len * t - e.oz * 1.2, s: this.rng.range(0.85, 1.15) });
       }
       // Müllcontainer und Säcke an der Hauswand
       if (!b.hq && this.rng.chance(0.4)) {
@@ -501,10 +559,11 @@ export class City {
   /** Ferne Hochhäuser rund um die spielbare Stadt (Tiefe & Lichtermeer). */
   private buildSkyline(): void {
     const minR = CITY.half + 35;
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 160; i++) {
       const a = this.rng.range(0, Math.PI * 2);
       const r = this.rng.range(minR, minR + 220);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (x > CITY.half - 20) continue; // im Osten ist das Meer
       const w = this.rng.range(14, 34), d = this.rng.range(14, 34);
       const h = this.rng.range(25, 140) * (r < minR + 60 ? 0.7 : 1);
       const style = this.rng.pick(['glass', 'concrete', 'brick', 'glass'] as const);
@@ -527,6 +586,7 @@ export class City {
       if (bucket.empty) continue;
       const set = this.facadeSets.get(style)!;
       const mat = new THREE.MeshStandardMaterial({
+        vertexColors: bucket.colored,
         map: set.map,
         emissiveMap: set.emissiveMap,
         emissive: new THREE.Color(1, 1, 1),
@@ -538,13 +598,15 @@ export class City {
         metalness: style === 'glass' ? 0.4 : 0,
         envMapIntensity: style === 'glass' ? 1.6 : 0.6,
       });
+      this.facadeMats.push(mat);
       this.addMesh(bucket.build(), mat, true, true, `facade-${style}`);
     }
     const st = this.storeSet;
-    this.addMesh(this.storeBucket.build(), new THREE.MeshStandardMaterial({
+    this.storeMat = new THREE.MeshStandardMaterial({
       map: st.map, emissiveMap: st.emissiveMap, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25,
       roughnessMap: st.roughnessMap, roughness: 1, metalness: 0.1,
-    }), false, true, 'storefronts');
+    });
+    this.addMesh(this.storeBucket.build(), this.storeMat, false, true, 'storefronts');
 
     const r = Tex.roof(Math.max(256, this.opts.textureSize / 2));
     this.addMesh(this.roofBucket.build(), new THREE.MeshStandardMaterial({ map: r.map, roughnessMap: r.roughnessMap, normalMap: r.normalMap, roughness: 1 }), false, true, 'roofs');
@@ -585,13 +647,14 @@ export class City {
     this.addInstanced(lampGeo, metal, this.lampMatrices, true, false);
 
     const bulb = new THREE.PlaneGeometry(0.3, 0.6).rotateX(Math.PI / 2).translate(0, 7.19, 1.75);
-    this.addInstanced(bulb, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.4, 2.6), side: THREE.DoubleSide }), this.lampMatrices, false, false);
+    this.bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.4, 2.6), side: THREE.DoubleSide });
+    this.addInstanced(bulb, this.bulbMat, this.lampMatrices, false, false);
 
     // Lichtfleck am Boden (additiv) – sieht aus wie echtes Licht, kostet fast nichts
     const pool = new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2).translate(0, 0.02, 1.75);
-    const poolMat = new THREE.MeshBasicMaterial({
+    const poolMat = this.poolMat = new THREE.MeshBasicMaterial({
       map: Tex.radialGlow(128, 'rgba(255,170,90,1)', 'rgba(255,140,60,0)'),
-      color: new THREE.Color(0.55, 0.45, 0.36),
+      color: new THREE.Color(0.4, 0.32, 0.24),
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
@@ -599,7 +662,7 @@ export class City {
 
     // Volumetrischer Lichtkegel (Fake): weicher Kegel, der nach unten ausblendet
     const cone = new THREE.ConeGeometry(2.6, 7.1, 24, 1, true).translate(0, 7.15 - 3.55, 1.75);
-    const coneMat = new THREE.ShaderMaterial({
+    const coneMat = this.coneMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(1.0, 0.62, 0.32) }, uStrength: { value: 0.22 } },
       vertexShader: /* glsl */ `
@@ -629,44 +692,136 @@ export class City {
     this.addInstanced(cone, coneMat, this.lampMatrices, false, false);
   }
 
-  private finalizeCars(): void {
-    if (!this.carMatrices.length) return;
-    const paint = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5 });
-    const glass = new THREE.MeshPhysicalMaterial({ color: '#0a0d12', metalness: 0.2, roughness: 0.05, envMapIntensity: 2 });
-    const rubber = new THREE.MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.85 });
-    const chrome = new THREE.MeshStandardMaterial({ color: '#c8c8cc', metalness: 1, roughness: 0.18 });
-    const head = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.4) });
-    const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.05, 0.05) });
+  private buildPolice(x0: number, z0: number, x1: number, z1: number): void {
+    const h = 14.15;
+    const set = this.facadeSets.get('concrete')!;
+    const fb = this.facadeBuckets.get('concrete')!;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    fb.setColor(new THREE.Color('#dfe6ee'));
+    fb.wall(x0, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z1, x1, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.setColor(null);
+    this.roofBucket.top(cx, cz, w, d, h, 6);
+    this.trimBucket.box(cx, h, cz, w + 0.4, 0.8, d + 0.4, 2);
+    // blaues Band + Vordach
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.7, 0.1), new THREE.MeshStandardMaterial({ color: '#1d4fa8', roughness: 0.4 }));
+    band.position.set(cx, 4.6, z1 + 0.06);
+    this.group.add(band);
+    this.trimBucket.box(cx, 3.6, z1 + 1.2, 10, 0.25, 2.4, 2);
+    const entryM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 2.2, 2.6) });
+    this.entryMat.push(entryM);
+    const entry = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), entryM);
+    entry.position.set(cx, 1.5, z1 + 0.03);
+    this.group.add(entry);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), this.signMaterial('POLIZEI', '#4aa3ff'));
+    sign.position.set(cx, 6.4, z1 + 0.12);
+    this.group.add(sign);
+    this.collision.add({ minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
+    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1)));
+    this.policePoint.set(cx, CITY.curb, z1 + 2);
+    this.lamps.push(new THREE.Vector3(cx, 5, z1 + 2.5));
+  }
 
-    const body = new RoundedBoxGeometry(1.9, 0.62, 4.5, 4, 0.2).translate(0, 0.66, 0);
-    const cabin = new RoundedBoxGeometry(1.66, 0.6, 2.4, 4, 0.22).translate(0, 1.18, -0.25);
-    const wheels: THREE.BufferGeometry[] = [];
-    const rims: THREE.BufferGeometry[] = [];
-    for (const sx of [-0.88, 0.88]) {
-      for (const sz of [-1.42, 1.42]) {
-        wheels.push(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 24).rotateZ(Math.PI / 2).translate(sx, 0.36, sz));
-        rims.push(new THREE.CylinderGeometry(0.2, 0.2, 0.28, 16).rotateZ(Math.PI / 2).translate(sx, 0.36, sz));
+  /** Promenade, Sandstrand mit Gefälle ins Meer, Sonnenschirme, Liegen, Rettungstürme, Palmen. */
+  private buildBeach(): void {
+    const x0 = CITY.half, x1 = CITY.shore + 80, size = 900;
+    const s = Tex.sand(Math.max(256, this.opts.textureSize / 2));
+    const segX = 60;
+    const g = new THREE.PlaneGeometry(x1 - x0, size, segX, 1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, 0);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      pos.setY(i, -Math.max(0, x - (CITY.shore - 4)) * 0.035 + (x < x0 + 7 ? 0 : 0));
+      uv.setXY(i, x / 8, pos.getZ(i) / 8);
+    }
+    g.computeVertexNormals();
+    for (const t of [s.map, s.roughnessMap, s.normalMap]) t.repeat.set(1, 1);
+    const sandMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: s.map, roughnessMap: s.roughnessMap, normalMap: s.normalMap, roughness: 1 }));
+    sandMesh.receiveShadow = true;
+    sandMesh.name = 'beach';
+    this.group.add(sandMesh);
+
+    // Promenade (gepflasterter Streifen) mit Palmen und Laternen
+    const promW = 6;
+    this.sidewalkBucket.box(x0 + promW / 2, 0, 0, promW, CITY.curb, CITY.size, 4);
+    for (let z = -CITY.half + 6; z < CITY.half; z += 11) {
+      this.palmSpots.push({ x: x0 + promW - 1, y: CITY.curb, z: z + this.rng.range(-1.5, 1.5), s: this.rng.range(0.95, 1.25) });
+    }
+    for (let z = -CITY.half + 12; z < CITY.half; z += 26) {
+      const px = x0 + 0.8;
+      this.lampMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(px, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2), new THREE.Vector3(1, 1, 1)));
+      this.lamps.push(new THREE.Vector3(px - 1.75, 7.3, z));
+    }
+    // Strandmöbel
+    const colors = ['#ff6f91', '#2ec4b6', '#ffbf69', '#ffffff', '#8ecae6', '#e63946'];
+    for (let i = 0; i < 70; i++) {
+      const z = this.rng.range(-CITY.half + 5, CITY.half - 5);
+      const x = this.rng.range(x0 + promW + 6, CITY.shore - 8);
+      this.umbrellas.push({
+        m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(this.rng.range(-0.12, 0.12), 0, this.rng.range(-0.12, 0.12))), new THREE.Vector3(1, 1, 1)),
+        c: new THREE.Color(this.rng.pick(colors)),
+      });
+      if (this.rng.chance(0.8)) {
+        const yaw = this.rng.range(-0.4, 0.4) + Math.PI / 2;
+        for (const off of [-0.8, 0.8]) {
+          this.loungers.push(new THREE.Matrix4().compose(new THREE.Vector3(x + 1.6, 0, z + off), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+        }
       }
     }
-    const lightsF = mergeGeometries([
-      new THREE.BoxGeometry(0.42, 0.12, 0.06).translate(-0.6, 0.78, 2.25),
-      new THREE.BoxGeometry(0.42, 0.12, 0.06).translate(0.6, 0.78, 2.25),
-    ])!;
-    const lightsR = mergeGeometries([
-      new THREE.BoxGeometry(0.46, 0.1, 0.06).translate(-0.6, 0.82, -2.25),
-      new THREE.BoxGeometry(0.46, 0.1, 0.06).translate(0.6, 0.82, -2.25),
-    ])!;
-
-    const bodyMesh = this.addInstanced(body, paint, this.carMatrices, true, true);
-    this.carColors.forEach((c, i) => bodyMesh.setColorAt(i, c));
-    this.addInstanced(cabin, glass, this.carMatrices, true, false);
-    this.addInstanced(mergeGeometries(wheels)!, rubber, this.carMatrices, true, false);
-    this.addInstanced(mergeGeometries(rims)!, chrome, this.carMatrices, false, false);
-    this.addInstanced(lightsF, head, this.carMatrices, false, false);
-    this.addInstanced(lightsR, tail, this.carMatrices, false, false);
+    for (let i = 0; i < 25; i++) {
+      this.palmSpots.push({ x: this.rng.range(x0 + 9, CITY.shore - 14), y: 0, z: this.rng.range(-CITY.half, CITY.half), s: this.rng.range(0.9, 1.3) });
+    }
+    // Rettungstürme
+    const towerColors = ['#ff8fab', '#7bdff2', '#fcd34d'];
+    for (let i = 0; i < 4; i++) {
+      const z = -110 + i * 72;
+      const x = CITY.shore - 18;
+      const tower = new THREE.Group();
+      const wood = new THREE.MeshStandardMaterial({ color: '#d8c7a8', roughness: 0.8 });
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.4, 0.15), wood);
+        leg.position.set(lx * 1.1, 1.2, lz * 1.1);
+        tower.add(leg);
+      }
+      const hut = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2, 2.8), new THREE.MeshStandardMaterial({ color: towerColors[i % 3], roughness: 0.55 }));
+      hut.position.y = 3.4;
+      hut.castShadow = true;
+      tower.add(hut);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, 3.4), new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.5 }));
+      roof.position.y = 4.55;
+      roof.castShadow = true;
+      tower.add(roof);
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 3.4), wood);
+      ramp.position.set(-2.1, 1.2, 0);
+      ramp.rotation.z = -0.65;
+      tower.add(ramp);
+      tower.position.set(x, 0, z);
+      tower.rotation.y = -Math.PI / 2;
+      this.group.add(tower);
+      this.collision.add({ minX: x - 1.5, minZ: z - 1.5, maxX: x + 1.5, maxZ: z + 1.5 });
+    }
   }
 
   private finalizeProps(): void {
+    if (this.umbrellas.length) {
+      const canopy = new THREE.ConeGeometry(1.6, 0.6, 12, 1, true).translate(0, 2.35, 0);
+      const pole = new THREE.CylinderGeometry(0.03, 0.03, 2.5, 6).translate(0, 1.25, 0);
+      const im = new THREE.InstancedMesh(canopy, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), this.umbrellas.length);
+      this.umbrellas.forEach((u, i) => { im.setMatrixAt(i, u.m); im.setColorAt(i, u.c); });
+      im.castShadow = true;
+      this.group.add(im);
+      this.addInstanced(pole, new THREE.MeshStandardMaterial({ color: '#eee', roughness: 0.4 }), this.umbrellas.map((u) => u.m), false, false);
+    }
+    if (this.loungers.length) {
+      const g = mergeGeometries([
+        new THREE.BoxGeometry(0.7, 0.08, 1.9).translate(0, 0.35, 0),
+        new THREE.BoxGeometry(0.7, 0.08, 0.7).rotateX(-0.9).translate(0, 0.6, -0.9),
+      ])!;
+      this.addInstanced(g, new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.6 }), this.loungers, true, true);
+    }
     if (this.dumpsters.length) {
       const g = mergeGeometries([
         new THREE.BoxGeometry(1.9, 1.15, 1.2).translate(0, 0.6, 0),

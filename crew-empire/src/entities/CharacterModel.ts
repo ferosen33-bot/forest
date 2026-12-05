@@ -1,79 +1,77 @@
-// Prozedurale Figur mit Gelenken (Hüfte, Knie, Schultern, Ellbogen, Kopf) und
-// prozeduralen Animationen: Stehen, Gehen, Rennen, Schlagen, Treffer, K.O.
-// Später kannst du hier ein echtes GLB-Modell mit Skelett laden (GLTFLoader + AnimationMixer)
-// und dieselbe Schnittstelle (update / punch / hit / setKnockedOut) behalten.
+// Prozedurale Figur als SkinnedMesh: Alle Körperteile stecken in EINER Geometrie mit Skelett.
+// → nur 1 Draw Call pro Figur (statt ~20), damit viele Passanten, Cops und Gangs aufs Handy passen.
+// Animationen bewegen die Knochen (Hüfte, Knie, Schultern, Ellbogen, Kopf) prozedural.
+// Später kann hier ein echtes GLB-Modell mit Skelett geladen werden – Schnittstelle bleibt gleich.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
+export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
 
 export interface Outfit {
   skin: string;
+  hair: string;
+  hairStyle?: HairStyle;
+  /** Oberteil */
   jacket: string;
   jacketLeather?: boolean;
+  /** kurze Ärmel (Unterarme in Hautfarbe) */
+  shortSleeves?: boolean;
   pants: string;
+  /** Shorts (Unterschenkel in Hautfarbe) */
+  shorts?: boolean;
   shoes: string;
-  hair: string;
-  /** Kopfbedeckung/Erkennungszeichen in Gangfarbe */
+  /** Akzent/Erkennungsfarbe (Kappe, Gürtel) */
   accent: string;
-  headwear: 'cap' | 'beanie' | 'bandana' | 'none';
-  build?: number; // 0.9 = schmal, 1.15 = breit
+  headwear: Headwear;
+  glasses?: boolean;
+  build?: number;
   height?: number;
 }
 
-// Geometrien einmal erzeugen und für alle Figuren teilen
+const BONES = ['root', 'hips', 'chest', 'head', 'uArmL', 'fArmL', 'uArmR', 'fArmR', 'thighL', 'shinL', 'thighR', 'shinR'] as const;
+type BoneName = (typeof BONES)[number];
+
+// Geometrien einmal anlegen
 const G = {
   torso: new RoundedBoxGeometry(0.44, 0.56, 0.26, 3, 0.09),
   collar: new THREE.TorusGeometry(0.11, 0.035, 8, 16),
+  hem: new RoundedBoxGeometry(0.45, 0.05, 0.27, 2, 0.02),
   hips: new RoundedBoxGeometry(0.38, 0.2, 0.24, 3, 0.07),
-  head: new THREE.SphereGeometry(0.125, 24, 18),
-  hair: new THREE.SphereGeometry(0.132, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  capTop: new THREE.SphereGeometry(0.138, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-  capBrim: new THREE.CylinderGeometry(0.11, 0.11, 0.015, 20, 1, false, -Math.PI / 2, Math.PI),
-  beanie: new THREE.SphereGeometry(0.14, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
-  eye: new THREE.SphereGeometry(0.016, 8, 6),
+  head: new THREE.SphereGeometry(0.125, 20, 14),
+  hair: new THREE.SphereGeometry(0.132, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+  hairLong: new THREE.CapsuleGeometry(0.11, 0.16, 4, 12),
+  bun: new THREE.SphereGeometry(0.06, 12, 8),
+  curls: new THREE.IcosahedronGeometry(0.15, 1),
+  capTop: new THREE.SphereGeometry(0.138, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  capBrim: new THREE.CylinderGeometry(0.11, 0.11, 0.015, 16, 1, false, -Math.PI / 2, Math.PI),
+  policeCap: new THREE.CylinderGeometry(0.15, 0.13, 0.08, 18),
+  beanie: new THREE.SphereGeometry(0.14, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+  band: new THREE.TorusGeometry(0.128, 0.022, 6, 20),
+  eye: new THREE.SphereGeometry(0.016, 6, 4),
+  brow: new THREE.BoxGeometry(0.045, 0.01, 0.01),
+  glasses: new RoundedBoxGeometry(0.2, 0.05, 0.03, 2, 0.012),
   nose: new THREE.ConeGeometry(0.018, 0.05, 6),
-  neck: new THREE.CylinderGeometry(0.05, 0.06, 0.1, 12),
-  upperArm: new THREE.CapsuleGeometry(0.065, 0.22, 4, 12).translate(0, -0.15, 0),
-  foreArm: new THREE.CapsuleGeometry(0.055, 0.2, 4, 12).translate(0, -0.13, 0),
-  hand: new THREE.SphereGeometry(0.055, 12, 8).scale(1, 1.2, 0.8),
-  thigh: new THREE.CapsuleGeometry(0.085, 0.3, 4, 12).translate(0, -0.22, 0),
-  shin: new THREE.CapsuleGeometry(0.07, 0.3, 4, 12).translate(0, -0.21, 0),
+  neck: new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10),
+  upperArm: new THREE.CapsuleGeometry(0.065, 0.22, 4, 10).translate(0, -0.15, 0),
+  foreArm: new THREE.CapsuleGeometry(0.055, 0.2, 4, 10).translate(0, -0.13, 0),
+  hand: new THREE.SphereGeometry(0.055, 10, 6).scale(1, 1.2, 0.8),
+  thigh: new THREE.CapsuleGeometry(0.085, 0.3, 4, 10).translate(0, -0.22, 0),
+  shin: new THREE.CapsuleGeometry(0.07, 0.3, 4, 10).translate(0, -0.21, 0),
   shoe: new RoundedBoxGeometry(0.12, 0.09, 0.27, 2, 0.04).translate(0, -0.03, 0.05),
 };
 
-const matCache = new Map<string, THREE.Material>();
-function mat(key: string, make: () => THREE.Material): THREE.Material {
-  let m = matCache.get(key);
-  if (!m) matCache.set(key, (m = make()));
-  return m;
-}
+/** Ein Material für alle Figuren: Farben kommen aus den Vertex-Farben. */
+const sharedMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02 });
 
-function fabric(color: string): THREE.Material {
-  return mat(`fabric-${color}`, () => new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.85, sheen: 0.8, sheenRoughness: 0.6, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35),
-  }));
-}
-function leather(color: string): THREE.Material {
-  return mat(`leather-${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 }));
-}
-function skinMat(color: string): THREE.Material {
-  return mat(`skin-${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color('#ff9a7a') }));
-}
-function plain(color: string, rough = 0.6): THREE.Material {
-  return mat(`plain-${color}-${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
-}
-
-type Limb = { upper: THREE.Group; lower: THREE.Group };
+type Part = { geo: THREE.BufferGeometry; bone: BoneName; m: THREE.Matrix4; color: THREE.Color };
 
 export class CharacterModel {
   readonly root = new THREE.Group();
-  private body = new THREE.Group();
-  private hips = new THREE.Group();
-  private chest = new THREE.Group();
-  private head = new THREE.Group();
-  private armL!: Limb;
-  private armR!: Limb;
-  private legL!: Limb;
-  private legR!: Limb;
+  private body: THREE.Group = new THREE.Group();
+  private mesh: THREE.SkinnedMesh;
+  private bones = {} as Record<BoneName, THREE.Bone>;
 
   private phase = Math.random() * 10;
   private punchT = 1;
@@ -88,100 +86,125 @@ export class CharacterModel {
     const height = o.height ?? 1;
     this.root.add(this.body);
     this.body.scale.set(build, height, build);
-    this.body.add(this.hips);
-    this.hips.position.y = 0.95;
 
-    const jacketM = o.jacketLeather ? leather(o.jacket) : fabric(o.jacket);
-    const pantsM = fabric(o.pants);
-    const skin = skinMat(o.skin);
-    const shoeM = plain(o.shoes, 0.5);
+    for (const n of BONES) this.bones[n] = new THREE.Bone();
+    const B = this.bones;
+    B.root.add(B.hips);
+    B.hips.position.y = 0.95;
+    B.hips.add(B.chest);
+    B.chest.position.y = 0.08;
+    B.chest.add(B.head);
+    B.head.position.y = 0.76;
+    B.chest.add(B.uArmL, B.uArmR);
+    B.uArmL.position.set(-0.27, 0.52, 0);
+    B.uArmR.position.set(0.27, 0.52, 0);
+    B.uArmL.add(B.fArmL);
+    B.uArmR.add(B.fArmR);
+    B.fArmL.position.y = B.fArmR.position.y = -0.29;
+    B.hips.add(B.thighL, B.thighR);
+    B.thighL.position.set(-0.1, -0.03, 0);
+    B.thighR.position.set(0.1, -0.03, 0);
+    B.thighL.add(B.shinL);
+    B.thighR.add(B.shinR);
+    B.shinL.position.y = B.shinR.position.y = -0.44;
 
-    const pelvis = this.mesh(G.hips, pantsM);
-    this.hips.add(pelvis);
+    const c = (hex: string) => new THREE.Color(hex);
+    const skin = c(o.skin);
+    const top = c(o.jacket);
+    const pants = c(o.pants);
+    const accent = c(o.accent);
+    const parts: Part[] = [];
+    const add = (geo: THREE.BufferGeometry, bone: BoneName, color: THREE.Color, pos: [number, number, number] = [0, 0, 0],
+      rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]) => {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scale));
+      parts.push({ geo, bone, m, color });
+    };
 
-    this.hips.add(this.chest);
-    this.chest.position.y = 0.08;
-    const torso = this.mesh(G.torso, jacketM);
-    torso.position.y = 0.3;
-    this.chest.add(torso);
-    const collar = this.mesh(G.collar, jacketM);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.58;
-    this.chest.add(collar);
-    // Gürtel/Saum in Akzentfarbe als Gang-Erkennungszeichen
-    const hem = this.mesh(new RoundedBoxGeometry(0.45, 0.05, 0.27, 2, 0.02), plain(o.accent, 0.5));
-    hem.position.y = 0.05;
-    this.chest.add(hem);
+    add(G.hips, 'hips', pants);
+    add(G.torso, 'chest', top, [0, 0.3, 0]);
+    add(G.collar, 'chest', top.clone().multiplyScalar(0.85), [0, 0.58, 0], [Math.PI / 2, 0, 0]);
+    add(G.hem, 'chest', accent, [0, 0.05, 0]);
+    add(G.neck, 'chest', skin, [0, 0.62, 0]);
 
-    const neck = this.mesh(G.neck, skin);
-    neck.position.y = 0.62;
-    this.chest.add(neck);
-    this.chest.add(this.head);
-    this.head.position.y = 0.76;
-    const headM = this.mesh(G.head, skin);
-    headM.scale.set(1, 1.12, 1.05);
-    this.head.add(headM);
-    const eyeM = plain('#111', 0.2);
+    add(G.head, 'head', skin, [0, 0, 0], [0, 0, 0], [1, 1.12, 1.05]);
+    const dark = c('#111111');
     for (const s of [-1, 1]) {
-      const e = this.mesh(G.eye, eyeM, false);
-      e.position.set(0.045 * s, 0.02, 0.118);
-      this.head.add(e);
+      add(G.eye, 'head', dark, [0.045 * s, 0.02, 0.118]);
+      add(G.brow, 'head', c(o.hair).multiplyScalar(0.7), [0.045 * s, 0.05, 0.12], [0, 0, -0.15 * s]);
     }
-    const nose = this.mesh(G.nose, skin, false);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, -0.01, 0.135);
-    this.head.add(nose);
+    add(G.nose, 'head', skin.clone().multiplyScalar(0.92), [0, -0.01, 0.135], [Math.PI / 2, 0, 0]);
+    if (o.glasses) add(G.glasses, 'head', c('#0a0a0c'), [0, 0.025, 0.128]);
 
-    const hair = this.mesh(G.hair, plain(o.hair, 0.8));
-    hair.position.y = 0.012;
-    hair.rotation.x = -0.25;
-    this.head.add(hair);
+    const hair = c(o.hair);
+    const style = o.hairStyle ?? 'short';
+    if (style !== 'buzz' || o.headwear === 'none') add(G.hair, 'head', hair, [0, 0.012, 0], [-0.25, 0, 0], style === 'buzz' ? [0.98, 0.9, 0.98] : [1, 1, 1]);
+    if (style === 'long') add(G.hairLong, 'head', hair, [0, -0.07, -0.07], [0.15, 0, 0], [1.15, 1, 0.6]);
+    if (style === 'bun') add(G.bun, 'head', hair, [0, 0.1, -0.1]);
+    if (style === 'curly' && o.headwear === 'none') add(G.curls, 'head', hair, [0, 0.05, -0.01], [0, 0, 0], [1, 0.8, 1]);
+
     if (o.headwear === 'cap') {
-      const capM = fabric(o.accent);
-      const top = this.mesh(G.capTop, capM);
-      top.position.y = 0.03;
-      this.head.add(top);
-      const brim = this.mesh(G.capBrim, capM);
-      brim.position.set(0, 0.035, 0.11);
-      this.head.add(brim);
+      add(G.capTop, 'head', accent, [0, 0.03, 0]);
+      add(G.capBrim, 'head', accent, [0, 0.035, 0.11]);
     } else if (o.headwear === 'beanie') {
-      const b = this.mesh(G.beanie, fabric(o.accent));
-      b.position.y = 0.01;
-      this.head.add(b);
+      add(G.beanie, 'head', accent, [0, 0.01, 0]);
     } else if (o.headwear === 'bandana') {
-      const band = this.mesh(new THREE.TorusGeometry(0.128, 0.022, 8, 24), fabric(o.accent));
-      band.rotation.x = Math.PI / 2;
-      band.position.y = 0.05;
-      this.head.add(band);
+      add(G.band, 'head', accent, [0, 0.05, 0], [Math.PI / 2, 0, 0]);
+    } else if (o.headwear === 'police') {
+      add(G.policeCap, 'head', top, [0, 0.12, 0]);
+      add(G.capBrim, 'head', dark, [0, 0.09, 0.1]);
     }
 
-    this.armL = this.limb(this.chest, -0.27, 0.52, G.upperArm, G.foreArm, jacketM, jacketM, 0.29, G.hand, skin, -0.25);
-    this.armR = this.limb(this.chest, 0.27, 0.52, G.upperArm, G.foreArm, jacketM, jacketM, 0.29, G.hand, skin, -0.25);
-    this.legL = this.limb(this.hips, -0.1, -0.03, G.thigh, G.shin, pantsM, pantsM, 0.44, G.shoe, shoeM, -0.42);
-    this.legR = this.limb(this.hips, 0.1, -0.03, G.thigh, G.shin, pantsM, pantsM, 0.44, G.shoe, shoeM, -0.42);
+    const foreArm = o.shortSleeves ? skin : top;
+    for (const side of ['L', 'R'] as const) {
+      add(G.upperArm, `uArm${side}`, top);
+      add(G.foreArm, `fArm${side}`, foreArm);
+      add(G.hand, `fArm${side}`, skin, [0, -0.25, 0]);
+      add(G.thigh, `thigh${side}`, pants);
+      add(G.shin, `shin${side}`, o.shorts ? skin : pants);
+      add(G.shoe, `shin${side}`, c(o.shoes), [0, -0.42, 0]);
+    }
+
+    // Alle Teile in die Ruhepose (Modellraum) bringen und zu einer Geometrie verschmelzen
+    B.root.updateMatrixWorld(true);
+    const geos = parts.map((p) => {
+      const g = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone());
+      g.deleteAttribute('uv');
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(B[p.bone].matrixWorld, p.m));
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const si = new Uint16Array(n * 4);
+      const sw = new Float32Array(n * 4);
+      const bi = BONES.indexOf(p.bone);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = p.color.r; col[i * 3 + 1] = p.color.g; col[i * 3 + 2] = p.color.b;
+        si[i * 4] = bi;
+        sw[i * 4] = 1;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+      return g;
+    });
+    const merged = mergeGeometries(geos)!;
+    geos.forEach((g) => g.dispose());
+
+    this.mesh = new THREE.SkinnedMesh(merged, sharedMaterial);
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.mesh.add(B.root);
+    this.mesh.bind(new THREE.Skeleton(BONES.map((n) => B[n])));
+    // feste Hüllkugel: Figur kann umfallen, ohne fälschlich weggeschnitten zu werden
+    merged.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6);
+    this.body.add(this.mesh);
   }
 
-  private mesh(g: THREE.BufferGeometry, m: THREE.Material, shadow = true): THREE.Mesh {
-    const mesh = new THREE.Mesh(g, m);
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = shadow;
-    return mesh;
+  setVisible(v: boolean): void {
+    this.root.visible = v;
   }
 
-  private limb(parent: THREE.Object3D, x: number, y: number, ug: THREE.BufferGeometry, lg: THREE.BufferGeometry,
-    um: THREE.Material, lm: THREE.Material, upperLen: number, endG: THREE.BufferGeometry, endM: THREE.Material, endY: number): Limb {
-    const upper = new THREE.Group();
-    upper.position.set(x, y, 0);
-    upper.add(this.mesh(ug, um));
-    parent.add(upper);
-    const lower = new THREE.Group();
-    lower.position.y = -upperLen;
-    lower.add(this.mesh(lg, lm));
-    const end = this.mesh(endG, endM);
-    end.position.y = endY;
-    lower.add(end);
-    upper.add(lower);
-    return { upper, lower };
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.skeleton.dispose();
   }
 
   punch(): void {
@@ -199,62 +222,57 @@ export class CharacterModel {
 
   /** @param speed aktuelle Geschwindigkeit in m/s */
   update(dt: number, speed: number): void {
+    const B = this.bones;
     const run = THREE.MathUtils.clamp(speed / 7, 0, 1);
-    const move = THREE.MathUtils.clamp(speed / 2, 0, 1);
-    this.phase += dt * (5 + speed * 1.25);
+    const move = THREE.MathUtils.clamp(speed / 1.6, 0, 1);
+    this.phase += dt * (4.5 + speed * 1.3);
     this.idleT += dt;
     const s = Math.sin(this.phase);
-    const c = Math.cos(this.phase);
+    const co = Math.cos(this.phase);
 
-    // Beine
-    const swing = (0.55 + run * 0.35) * move;
-    this.legL.upper.rotation.x = s * swing;
-    this.legR.upper.rotation.x = -s * swing;
-    this.legL.lower.rotation.x = Math.max(0, -c) * (0.6 + run * 0.9) * move + 0.05;
-    this.legR.lower.rotation.x = Math.max(0, c) * (0.6 + run * 0.9) * move + 0.05;
+    const swing = (0.5 + run * 0.4) * move;
+    B.thighL.rotation.set(s * swing, 0, 0);
+    B.thighR.rotation.set(-s * swing, 0, 0);
+    B.shinL.rotation.x = Math.max(0, -co) * (0.6 + run * 0.9) * move + 0.05;
+    B.shinR.rotation.x = Math.max(0, co) * (0.6 + run * 0.9) * move + 0.05;
 
-    // Arme schwingen gegengleich, beim Rennen angewinkelt
-    const armSwing = (0.45 + run * 0.5) * move;
+    const armSwing = (0.4 + run * 0.55) * move;
     const breathe = Math.sin(this.idleT * 1.8) * 0.03;
-    this.armL.upper.rotation.set(-s * armSwing, 0, 0.12 + breathe);
-    this.armR.upper.rotation.set(s * armSwing, 0, -0.12 - breathe);
-    this.armL.lower.rotation.x = -(0.25 + run * 1.0);
-    this.armR.lower.rotation.x = -(0.25 + run * 1.0);
+    B.uArmL.rotation.set(-s * armSwing, 0, 0.12 + breathe);
+    B.uArmR.rotation.set(s * armSwing, 0, -0.12 - breathe);
+    B.fArmL.rotation.set(-(0.25 + run * 1.0), 0, 0);
+    B.fArmR.rotation.set(-(0.25 + run * 1.0), 0, 0);
 
-    // Oberkörper: Wippen, leichtes Vorbeugen beim Rennen
-    this.hips.position.y = 0.95 + Math.abs(s) * 0.05 * move - 0.02 * run + breathe * 0.3;
-    this.chest.rotation.set(run * 0.18, s * 0.1 * move, 0);
-    this.head.rotation.set(-run * 0.12, 0, 0);
+    B.hips.position.y = 0.95 + Math.abs(s) * 0.05 * move - 0.02 * run + breathe * 0.3;
+    B.hips.rotation.set(0, s * 0.08 * move, 0);
+    B.chest.rotation.set(run * 0.18, -s * 0.16 * move, 0);
+    B.head.rotation.set(-run * 0.12, Math.sin(this.idleT * 0.4) * 0.15 * (1 - move), 0);
 
-    // Schlag: Faust schnellt nach vorne, Oberkörper dreht mit
     if (this.punchT < 1) {
       this.punchT = Math.min(1, this.punchT + dt / 0.32);
       const k = Math.sin(this.punchT * Math.PI);
-      const arm = this.punchSide > 0 ? this.armR : this.armL;
-      arm.upper.rotation.x = -1.55 * k + arm.upper.rotation.x * (1 - k);
-      arm.upper.rotation.z = (this.punchSide > 0 ? -0.15 : 0.15) * k;
-      arm.lower.rotation.x = -0.25 * k + arm.lower.rotation.x * (1 - k) * 0.8;
-      this.chest.rotation.y += 0.45 * k * -this.punchSide;
-      const guard = this.punchSide > 0 ? this.armL : this.armR;
-      guard.upper.rotation.x = -0.9 * k + guard.upper.rotation.x * (1 - k);
-      guard.lower.rotation.x = -1.8 * k + guard.lower.rotation.x * (1 - k);
+      const [uA, fA, uG, fG] = this.punchSide > 0 ? [B.uArmR, B.fArmR, B.uArmL, B.fArmL] : [B.uArmL, B.fArmL, B.uArmR, B.fArmR];
+      uA.rotation.x = -1.55 * k + uA.rotation.x * (1 - k);
+      uA.rotation.z = (this.punchSide > 0 ? -0.15 : 0.15) * k;
+      fA.rotation.x = -0.25 * k + fA.rotation.x * (1 - k) * 0.8;
+      B.chest.rotation.y += 0.45 * k * -this.punchSide;
+      uG.rotation.x = -0.9 * k + uG.rotation.x * (1 - k);
+      fG.rotation.x = -1.8 * k + fG.rotation.x * (1 - k);
     }
-    // Treffer: zurückzucken
     if (this.hitT < 1) {
       this.hitT = Math.min(1, this.hitT + dt / 0.3);
       const k = Math.sin(this.hitT * Math.PI);
-      this.chest.rotation.x -= 0.35 * k;
-      this.head.rotation.x -= 0.3 * k;
+      B.chest.rotation.x -= 0.35 * k;
+      B.head.rotation.x -= 0.3 * k;
     }
-    // K.O.: nach hinten umfallen
     const target = this.knockedOut ? 1 : 0;
     this.koBlend += (target - this.koBlend) * Math.min(1, dt * (this.knockedOut ? 6 : 3));
     this.body.rotation.x = -this.koBlend * Math.PI * 0.5;
     this.body.position.y = this.koBlend * 0.18;
     this.body.position.z = this.koBlend * 0.6;
     if (this.koBlend > 0.01) {
-      this.armL.upper.rotation.z = 0.12 + this.koBlend * 1.2;
-      this.armR.upper.rotation.z = -0.12 - this.koBlend * 1.2;
+      B.uArmL.rotation.z = 0.12 + this.koBlend * 1.2;
+      B.uArmR.rotation.z = -0.12 - this.koBlend * 1.2;
     }
   }
 }

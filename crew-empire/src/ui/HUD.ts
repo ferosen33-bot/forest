@@ -6,7 +6,7 @@ import { CREW_COLOR, factionById } from '../game/Factions';
 import { rankTitle, xpToNext } from '../game/Progression';
 import type { GameStateData } from '../game/State';
 import type { Spot } from '../game/Turf';
-import type { City } from '../world/City';
+import { CITY, type City } from '../world/City';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +25,15 @@ export interface HudFrame {
   jobTarget: THREE.Vector3 | null;
   jobGivers: THREE.Vector3[];
   hq: THREE.Vector3;
+  clock: string;
+  stars: number;
+  /** Sterne blinken, solange die Polizei dich gerade nicht sieht */
+  starsBlink: boolean;
+  vehicle: { kmh: number; label: string; health: number; radio: boolean } | null;
+  /** GPS-Ziel (Taxi-Fahrgast, Wegpunkt …) */
+  waypoint: THREE.Vector3 | { x: number; z: number } | null;
+  police: THREE.Vector3[];
+  cars: THREE.Vector3[];
 }
 
 export class HUD {
@@ -114,8 +123,24 @@ export class HUD {
     this.set('xp-fill', `${Math.min(100, (s.xp / need) * 100).toFixed(1)}%`, 'width');
     this.set('xp-text', `${s.xp} / ${need} XP`);
     this.set('cash', s.cash.toLocaleString('de-DE'));
-    this.set('crew-count', `${f.crew.length}/${f.crewCapacity}`);
-    this.set('turf-count', `${f.ownedSpots}/${f.spots.length}`);
+    this.set('clock', f.clock);
+    const starKey = `${f.stars}${f.starsBlink}`;
+    if (this.last.get('stars') !== starKey) {
+      this.last.set('stars', starKey);
+      const st = $('stars');
+      st.innerHTML = f.stars > 0 ? Array.from({ length: 5 }, (_, i) => `<span class="${i < f.stars ? 'on' : ''}">★</span>`).join('') : '';
+      st.classList.toggle('blink', f.starsBlink);
+    }
+    $('speedo').classList.toggle('hidden', !f.vehicle);
+    $('car-buttons').classList.toggle('hidden', !f.vehicle);
+    $('foot-buttons').classList.toggle('hidden', !!f.vehicle);
+    if (f.vehicle) {
+      this.set('speed-num', String(Math.round(f.vehicle.kmh)));
+      this.set('car-name', f.vehicle.label);
+      this.set('car-health-fill', `${Math.round(f.vehicle.health * 100)}%`, 'width');
+      const rk = String(f.vehicle.radio);
+      if (this.last.get('radio') !== rk) { this.last.set('radio', rk); $('btn-radio').classList.toggle('on', f.vehicle.radio); }
+    }
     this.set('player-hp-fill', `${(f.player.hp / f.player.maxHp) * 100}%`, 'width');
     this.set('objective', f.objective);
 
@@ -152,14 +177,14 @@ export class HUD {
     const ctx = this.mm;
     const size = 160;
     const R = size / 2;
-    const scale = R / 85; // 85 m Radius
+    const scale = R / (f.vehicle ? 130 : 85); // Radius: 85 m zu Fuß, 130 m im Auto
     const p = f.player.position;
     ctx.clearRect(0, 0, size, size);
     ctx.save();
     ctx.beginPath();
     ctx.arc(R, R, R, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = '#2a2c34';
+    ctx.fillStyle = '#0f4c6e';
     ctx.fillRect(0, 0, size, size);
     // Karte dreht mit der Kamera: oben = Blickrichtung
     ctx.translate(R, R);
@@ -167,7 +192,14 @@ export class HUD {
     ctx.scale(scale, scale);
     ctx.translate(-p.x, -p.z);
 
-    ctx.fillStyle = '#0d0f15';
+    // Straßen (Asphalt), Strand, Promenade
+    ctx.fillStyle = '#4a4e5a';
+    ctx.fillRect(-CITY.half, -CITY.half, CITY.half * 2, CITY.half * 2);
+    ctx.fillStyle = '#e8d3a2';
+    ctx.fillRect(CITY.half, -CITY.half - 20, CITY.shore - CITY.half, CITY.half * 2 + 40);
+    ctx.fillStyle = '#c9b48a';
+    ctx.fillRect(CITY.half, -CITY.half - 20, 6, CITY.half * 2 + 40);
+    ctx.fillStyle = '#1b1d24';
     for (const b of this.city.blocks) {
       if (Math.abs(b.cx - p.x) > 140 || Math.abs(b.cz - p.z) > 140) continue;
       ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
@@ -194,6 +226,31 @@ export class HUD {
       ctx.arc(f.jobTarget.x, f.jobTarget.z, 6 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Fahrzeuge & Polizei
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (const c of f.cars) ctx.fillRect(c.x - 1.4, c.z - 1.4, 2.8, 2.8);
+    const blink = Math.floor(performance.now() / 250) % 2;
+    for (const c of f.police) {
+      ctx.fillStyle = blink ? '#ff3d5a' : '#3d7bff';
+      ctx.beginPath();
+      ctx.arc(c.x, c.z, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // GPS-Ziel
+    if (f.waypoint) {
+      ctx.strokeStyle = '#ff3d8b';
+      ctx.lineWidth = 3 / scale;
+      ctx.setLineDash([6 / scale, 4 / scale]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.z);
+      ctx.lineTo(f.waypoint.x, f.waypoint.z);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff3d8b';
+      ctx.beginPath();
+      ctx.arc(f.waypoint.x, f.waypoint.z, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Figuren
     for (const r of f.rivals) {
       if (!r.alive) continue;
@@ -209,14 +266,15 @@ export class HUD {
     ctx.restore();
 
     // Ziel außerhalb der Karte → Pfeil am Rand
-    if (f.jobTarget) {
-      const dx = f.jobTarget.x - p.x, dz = f.jobTarget.z - p.z;
+    for (const [tgt, col] of [[f.jobTarget, '#5ce1ff'], [f.waypoint, '#ff3d8b']] as const) {
+      if (!tgt) continue;
+      const dx = tgt.x - p.x, dz = tgt.z - p.z;
       const c = Math.cos(f.cameraYaw), s = Math.sin(f.cameraYaw);
       const rx = dx * c - dz * s, rz = dx * s + dz * c;
       const dist = Math.hypot(rx, rz) * scale;
       if (dist > R - 8) {
         const a = Math.atan2(rz, rx);
-        ctx.fillStyle = '#5ce1ff';
+        ctx.fillStyle = col;
         ctx.beginPath();
         const ex = R + Math.cos(a) * (R - 8), ey = R + Math.sin(a) * (R - 8);
         ctx.moveTo(ex + Math.cos(a) * 7, ey + Math.sin(a) * 7);

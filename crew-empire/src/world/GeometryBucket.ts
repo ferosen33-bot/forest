@@ -7,6 +7,17 @@ export class GeometryBucket {
   private nor: number[] = [];
   private uv: number[] = [];
   private idx: number[] = [];
+  private col: number[] = [];
+  private color: [number, number, number] = [1, 1, 1];
+  private hasColor = false;
+
+  /** Farbe für alle folgenden Flächen (Vertex-Farbe, multipliziert mit der Textur). */
+  setColor(c: THREE.Color | null): void {
+    if (c) {
+      this.color = [c.r, c.g, c.b];
+      this.hasColor = true;
+    } else this.color = [1, 1, 1];
+  }
 
   /** Viereck a→b→c→d gegen den Uhrzeigersinn (von vorne gesehen). */
   quad(
@@ -19,7 +30,10 @@ export class GeometryBucket {
   ): void {
     const base = this.pos.length / 3;
     this.pos.push(...a, ...b, ...c, ...d);
-    for (let i = 0; i < 4; i++) this.nor.push(...n);
+    for (let i = 0; i < 4; i++) {
+      this.nor.push(...n);
+      this.col.push(...this.color);
+    }
     this.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -54,6 +68,10 @@ export class GeometryBucket {
     this.top(cx, cz, w, d, y1, tile);
   }
 
+  get colored(): boolean {
+    return this.hasColor;
+  }
+
   get empty(): boolean {
     return this.idx.length === 0;
   }
@@ -63,6 +81,7 @@ export class GeometryBucket {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.hasColor) g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     g.computeBoundingBox();

@@ -1,5 +1,16 @@
-// Third-Person-Kamera: folgt dem Boss weich, lässt sich drehen und zoomen.
+// Third-Person-Kamera: zu Fuß frei drehbar, im Auto automatisch hinter dem Wagen (mit
+// Geschwindigkeits-FOV), im Charakter-Editor als Nahaufnahme von vorne.
 import * as THREE from 'three';
+
+export type CameraMode = 'foot' | 'drive' | 'showcase';
+
+export interface CameraOptions {
+  mode: CameraMode;
+  /** Blickrichtung von Figur bzw. Fahrzeug */
+  heading: number;
+  /** m/s (nur im Auto) */
+  speed?: number;
+}
 
 export class CameraRig {
   yaw = 0; // Kamera steht südlich (+z) und blickt nach Norden
@@ -10,21 +21,67 @@ export class CameraRig {
   private currentDist = 7.5;
   private ray = new THREE.Ray();
   private hit = new THREE.Vector3();
+  private sinceLook = 99;
+  private mode: CameraMode = 'foot';
+  private baseFov: number;
 
   /** @param occluders Gebäude-Boxen: Die Kamera rückt näher, statt in einer Wand zu stecken. */
-  constructor(readonly camera: THREE.PerspectiveCamera, private occluders: THREE.Box3[] = []) {}
-
-  addShake(amount: number): void {
-    this.shake = Math.min(0.5, this.shake + amount);
+  constructor(readonly camera: THREE.PerspectiveCamera, private occluders: THREE.Box3[] = []) {
+    this.baseFov = camera.fov;
   }
 
-  update(dt: number, follow: THREE.Vector3, look: { x: number; y: number; zoom: number }): void {
-    this.yaw -= look.x * 0.006;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.004, 0.12, 1.25);
-    this.distance = THREE.MathUtils.clamp(this.distance + look.zoom * 0.8, 4.5, 18);
+  addShake(amount: number): void {
+    this.shake = Math.min(0.6, this.shake + amount);
+  }
 
-    const goal = follow.clone().add(new THREE.Vector3(0, 1.5, 0));
-    this.target.lerp(goal, 1 - Math.exp(-dt * 10));
+  update(dt: number, follow: THREE.Vector3, look: { x: number; y: number; zoom: number }, opt: CameraOptions = { mode: 'foot', heading: 0 }): void {
+    const moved = Math.abs(look.x) + Math.abs(look.y) > 0.5;
+    this.sinceLook = moved ? 0 : this.sinceLook + dt;
+    if (opt.mode !== this.mode) {
+      if (opt.mode === 'drive') { this.pitch = 0.26; this.yaw = opt.heading + Math.PI; }
+      if (this.mode === 'showcase') { this.pitch = 0.36; this.yaw = opt.heading + Math.PI; }
+      this.mode = opt.mode;
+    }
+    const speed = Math.abs(opt.speed ?? 0);
+    let height = 1.5;
+    let dist = this.distance;
+    let side = 0;
+
+    if (opt.mode === 'showcase') {
+      // vor der Figur, leicht seitlich → Figur steht links, rechts ist Platz für das Menü
+      this.yaw = THREE.MathUtils.lerp(this.yaw, opt.heading, 1 - Math.exp(-dt * 6));
+      this.pitch = 0.1;
+      height = 1.05;
+      dist = 3.4;
+      side = 0.85;
+      this.yaw -= look.x * 0.006;
+    } else {
+      this.yaw -= look.x * 0.006;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.004, 0.08, 1.25);
+      this.distance = THREE.MathUtils.clamp(this.distance + look.zoom * 0.8, 4.5, 18);
+      dist = this.distance;
+      if (opt.mode === 'drive') {
+        height = 1.7;
+        dist = this.distance + 2 + speed * 0.07;
+        // nach kurzer Zeit ohne Wischen schwenkt die Kamera wieder hinter das Auto
+        if (this.sinceLook > 1.2 && speed > 1.5) {
+          let d = opt.heading + Math.PI - this.yaw;
+          d = Math.atan2(Math.sin(d), Math.cos(d));
+          this.yaw += d * (1 - Math.exp(-dt * 2.6));
+          this.pitch += (0.26 - this.pitch) * (1 - Math.exp(-dt * 1.5));
+        }
+      }
+    }
+    const fov = this.baseFov + (opt.mode === 'drive' ? Math.min(14, speed * 0.32) : 0);
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 3));
+      this.camera.updateProjectionMatrix();
+    }
+
+    const goal = follow.clone();
+    goal.y += height;
+    if (side) goal.add(new THREE.Vector3(Math.cos(this.yaw) * side, 0, -Math.sin(this.yaw) * side));
+    this.target.lerp(goal, 1 - Math.exp(-dt * (opt.mode === 'drive' ? 14 : 10)));
     if (this.target.distanceToSquared(goal) > 400) this.target.copy(goal);
 
     const dir = new THREE.Vector3(
@@ -32,8 +89,8 @@ export class CameraRig {
       Math.sin(this.pitch),
       Math.cos(this.yaw) * Math.cos(this.pitch),
     );
-    // Kamera-Kollision: nächstes Gebäude zwischen Boss und Kamera finden
-    let allowed = this.distance;
+    // Kamera-Kollision: nächstes Gebäude zwischen Ziel und Kamera finden
+    let allowed = dist;
     this.ray.set(this.target, dir);
     for (const b of this.occluders) {
       if (b.containsPoint(this.target)) continue;

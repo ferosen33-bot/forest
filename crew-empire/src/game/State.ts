@@ -1,6 +1,8 @@
 // Spielstand: alles, was gespeichert wird. Neue Felder einfach hier ergänzen
 // (und in `load` einen Standardwert setzen, damit alte Spielstände weiter laden).
 import type { QualityLevel } from '../config';
+import type { Outfit } from '../entities/CharacterModel';
+import type { VehicleKind } from '../entities/Vehicle';
 
 export interface CrewMemberData {
   name: string;
@@ -18,9 +20,16 @@ export interface GameStateData {
   jobsDone: number;
   quality: QualityLevel | null;
   crewName: string;
+  /** Name der Spielfigur */
+  playerName: string;
+  /** Aussehen aus dem Charakter-Editor (null = noch nicht erstellt) */
+  outfit: Outfit | null;
+  ownedVehicles: { kind: VehicleKind; color: string }[];
+  hours: number;
+  taxiFares: number;
 }
 
-const KEY = 'crew-empire-save-v1';
+const KEY = 'crew-empire-save-v2';
 
 export function newState(): GameStateData {
   return {
@@ -34,6 +43,11 @@ export function newState(): GameStateData {
     jobsDone: 0,
     quality: null,
     crewName: 'Deine Crew',
+    playerName: 'Boss',
+    outfit: null,
+    ownedVehicles: [{ kind: 'sport', color: '#ff2e63' }, { kind: 'taxi', color: '#ffc300' }],
+    hours: 17.2,
+    taxiFares: 0,
   };
 }
 

@@ -9,6 +9,11 @@ export class Input {
   zoom = 0;
   attackHeld = false;
   private actionQueued = false;
+  private hornQueued = false;
+  private radioQueued = false;
+  private handbrakeBtn = false;
+  /** Handbremse/Drift (Button oder Leertaste) */
+  handbrake = false;
   runKey = false;
 
   private keys = new Set<string>();
@@ -34,7 +39,9 @@ export class Input {
 
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.code);
-      if (e.code === 'KeyE') this.actionQueued = true;
+      if (e.code === 'KeyE' && !e.repeat) this.actionQueued = true;
+      if (e.code === 'KeyH' && !e.repeat) this.hornQueued = true;
+      if (e.code === 'KeyR' && !e.repeat) this.radioQueued = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
@@ -57,6 +64,10 @@ export class Input {
 
     this.bindButton('btn-attack', (down) => (this.attackHeld = down));
     this.bindButton('btn-action', (down) => { if (down) this.actionQueued = true; });
+    this.bindButton('btn-exit', (down) => { if (down) this.actionQueued = true; });
+    this.bindButton('btn-horn', (down) => { if (down) this.hornQueued = true; });
+    this.bindButton('btn-radio', (down) => { if (down) this.radioQueued = true; });
+    this.bindButton('btn-handbrake', (down) => (this.handbrakeBtn = down));
   }
 
   private bindButton(id: string, fn: (down: boolean) => void): void {
@@ -148,6 +159,7 @@ export class Input {
       this.move.y = y / len;
     }
     this.runKey = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.handbrake = this.handbrakeBtn || this.keys.has('Space');
     if (this.keys.has('Space') || this.keys.has('KeyF')) this.attackHeld = true;
     else if (!document.getElementById('btn-attack')?.classList.contains('pressed')) this.attackHeld = false;
   }
@@ -156,6 +168,23 @@ export class Input {
     const a = this.actionQueued;
     this.actionQueued = false;
     return a;
+  }
+
+  consumeHorn(): boolean {
+    const h = this.hornQueued;
+    this.hornQueued = false;
+    return h;
+  }
+
+  consumeRadio(): boolean {
+    const r = this.radioQueued;
+    this.radioQueued = false;
+    return r;
+  }
+
+  /** Alle gedrückten Tasten/Buttons vergessen (z. B. beim Ein-/Aussteigen) */
+  reset(): void {
+    this.actionQueued = this.hornQueued = this.radioQueued = false;
   }
 
   consumeLook(): { x: number; y: number; zoom: number } {
