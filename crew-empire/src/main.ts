@@ -59,8 +59,16 @@ $('btn-resume').addEventListener('click', () => {
   game?.setPaused(false);
 });
 menuQuality.addEventListener('change', () => game?.setQuality(menuQuality.value as QualityLevel));
+// Zweimal tippen zum Bestätigen (confirm()-Dialoge sind in manchen App-Ansichten gesperrt)
+let resetArmed = false;
 $('btn-reset').addEventListener('click', () => {
-  if (!confirm('Spielstand wirklich löschen? Level, Geld und Crew gehen verloren.')) return;
+  const btn = $('btn-reset');
+  if (!resetArmed) {
+    resetArmed = true;
+    btn.textContent = 'Wirklich? Nochmal tippen';
+    setTimeout(() => { resetArmed = false; btn.textContent = 'Spielstand löschen'; }, 3000);
+    return;
+  }
   clearState();
   location.reload();
 });
