@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BALANCE, QUALITY, QUALITY_ORDER, type QualityLevel } from '../config';
 import { Character, separate, type Ground } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
-import { collideVehicles, defaultTune, setHeadlights, SPECS, Vehicle, type VehicleKind } from '../entities/Vehicle';
+import { collideVehicles, defaultTune, setHeadlights, SPECS, Vehicle, type VehicleKind, setCarDetail } from '../entities/Vehicle';
 import type { GameContext } from '../game/Context';
 import { Crew } from '../game/Crew';
 import { civilianOutfit } from '../game/Factions';
@@ -122,6 +122,7 @@ export class Game implements GameContext {
     this.graphics = new Graphics(canvas, this.scene, this.camera);
     this.graphics.settings = QUALITY[quality];
     this.graphics.quality = quality;
+    setCarDetail(quality === 'low' ? 1 : 2);
     setTextureAnisotropy(Math.min(8, this.graphics.maxAnisotropy));
     const s = QUALITY[quality];
 

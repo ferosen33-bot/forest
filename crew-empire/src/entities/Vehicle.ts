@@ -6,6 +6,8 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import type { City } from '../world/City';
 import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
+import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle } from './CarParts';
+import { loopSubdivide } from './Subdivide';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
 
@@ -117,9 +119,18 @@ let nightLevel = 1;
 const neonMats = new Set<{ m: THREE.MeshBasicMaterial; c: THREE.Color }>();
 
 const M = {
-  glass: new THREE.MeshPhysicalMaterial({ color: '#0b0f15', metalness: 0.3, roughness: 0.04, envMapIntensity: 2.2 }),
+  // leicht durchsichtig: Innenraum und Fahrer sind schemenhaft zu sehen
+  glass: new THREE.MeshPhysicalMaterial({ color: '#141a22', metalness: 0.35, roughness: 0.03, envMapIntensity: 2.4, transparent: true, opacity: 0.72 }),
+  interior: new THREE.MeshStandardMaterial({ color: '#1d1e21', roughness: 0.92 }),
+  dash: new THREE.MeshStandardMaterial({ color: '#121315', roughness: 0.6, metalness: 0.2 }),
+  person: new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.85 }),
+  rimBed: new THREE.MeshStandardMaterial({ color: '#5c5f66', metalness: 0.9, roughness: 0.35 }),
+  disc: new THREE.MeshStandardMaterial({ color: '#77777a', metalness: 0.85, roughness: 0.42 }),
+  caliper: new THREE.MeshStandardMaterial({ color: '#2a2b2e', metalness: 0.4, roughness: 0.5 }),
+  caliperRed: new THREE.MeshStandardMaterial({ color: '#b3121c', metalness: 0.3, roughness: 0.4 }),
+  contact: new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   trim: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.55, metalness: 0.3 }),
-  rubber: new THREE.MeshStandardMaterial({ color: '#0d0d0d', roughness: 0.9 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.82 }),
   rim: new THREE.MeshStandardMaterial({ color: '#d0d0d4', metalness: 1, roughness: 0.2 }),
   head: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 2.6) }),
   taxiSign: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 0.6) }),
@@ -127,6 +138,12 @@ const M = {
   plate: new THREE.MeshStandardMaterial({ color: '#d8d8d8', roughness: 0.4, metalness: 0.3 }),
   grey: new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.45, metalness: 0.6 }),
 };
+
+/** Unterteilungsstufe der Karosserie (0 = Original, 2 = sehr rund). Vor dem ersten Auto setzen. */
+let carDetail = 2;
+export function setCarDetail(level: number): void {
+  carDetail = level;
+}
 
 /** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
 export function setHeadlights(night: number): void {
@@ -321,8 +338,12 @@ const MODEL_OF: Record<VehicleKind, string[]> = {
 const STRETCH: Partial<Record<VehicleKind, [number, number, number]>> = { van: [1.06, 1.14, 1.1] };
 
 type Role = 'paint' | 'glass' | 'trim' | 'grey' | 'head' | 'tail' | 'plate' | 'policeBlack' | 'sirenRed' | 'sirenBlue' | 'sirenWhite';
-interface ModelWheel { tire: THREE.BufferGeometry; rim: THREE.BufferGeometry; center: THREE.Vector3; front: boolean }
-interface ModelParts { parts: Partial<Record<Role, THREE.BufferGeometry>>; wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number }
+interface ModelWheel { center: THREE.Vector3; front: boolean; R: number; width: number }
+interface ModelParts { parts: Partial<Record<Role, THREE.BufferGeometry>>; /** gleiche Teile ohne Unterteilung (für weit entfernte Autos) */ far: Partial<Record<Role, THREE.BufferGeometry>>; wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number; rimStyle: RimStyle }
+/** Felgen-Design je Modell */
+const RIM_OF: Record<string, RimStyle> = { SportsCar2: 'sport', SportsCar: 'five', NormalCar1: 'six', NormalCar2: 'mesh', SUV: 'six', Taxi: 'five', Cop: 'steel' };
+/** Diese Teile werden unterteilt (rund), der Rest behält harte Facetten */
+const SMOOTH_ROLES: Partial<Record<Role, number>> = { paint: 0, policeBlack: 0, glass: 0, trim: 1 };
 const modelCache = new Map<string, ModelParts | null>();
 
 function roleOf(mat: string, model: string): Role {
@@ -338,7 +359,7 @@ function roleOf(mat: string, model: string): Role {
 }
 
 function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
-  const key = `${kind}|${variant}`;
+  const key = `${kind}|${variant}|${carDetail}`;
   if (modelCache.has(key)) return modelCache.get(key)!;
   const root = Models.cars?.scene.getObjectByName('Car_' + variant);
   if (!root) { modelCache.set(key, null); return null; }
@@ -356,14 +377,13 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   for (const node of root.children) {
     const isWheel = /Wheel/.test(node.name);
     const tire: THREE.BufferGeometry[] = [];
-    const rim: THREE.BufferGeometry[] = [];
     node.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const mat = (mesh.material as THREE.Material).name;
       m4.multiplyMatrices(scale, inv).multiply(mesh.matrixWorld);
       const g = toFloat(mesh.geometry).applyMatrix4(m4);
-      if (isWheel) { (mat === 'Black' ? tire : rim).push(g); return; }
+      if (isWheel) { if (mat === 'Black') tire.push(g); return; }
       const push = (role: Role, geo: THREE.BufferGeometry) => {
         if (!byRole.has(role)) byRole.set(role, []);
         byRole.get(role)!.push(geo);
@@ -378,20 +398,34 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
       push(roleOf(mat, variant), g);
     });
     if (isWheel && tire.length) {
+      // Nur Lage und Größe der Räder übernehmen – die Räder selbst werden detailliert neu gebaut.
+      // Die Hinterachse ist ein gemeinsamer Knoten → nach Seiten trennen.
       const t = mergeGeometries(tire)!;
-      const r = rim.length ? mergeGeometries(rim)! : new THREE.BufferGeometry();
-      t.computeBoundingBox();
-      const c = t.boundingBox!.getCenter(new THREE.Vector3());
-      t.translate(-c.x, -c.y, -c.z);
-      r.translate(-c.x, -c.y, -c.z);
-      wheels.push({ tire: soft(t), rim: soft(r), center: c, front: /Front/.test(node.name) });
+      const box = new THREE.Box3().setFromBufferAttribute(t.attributes.position as THREE.BufferAttribute);
+      const front = /Front/.test(node.name);
+      const sides = box.min.x < 0 && box.max.x > 0 ? [splitByX(t, 0, false), splitByX(t, 0, true)] : [t];
+      for (const sg of sides) {
+        const b = new THREE.Box3().setFromBufferAttribute(sg.attributes.position as THREE.BufferAttribute);
+        const c = b.getCenter(new THREE.Vector3());
+        wheels.push({ center: c, front, R: (b.max.y - b.min.y) / 2, width: b.max.x - b.min.x });
+      }
+      t.dispose();
     }
   }
   const parts: ModelParts['parts'] = {};
-  for (const [role, list] of byRole) parts[role] = soft(mergeGeometries(list)!);
+  const far: ModelParts['far'] = {};
+  for (const [role, list] of byRole) {
+    const merged = mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g; }))!;
+    const extra = SMOOTH_ROLES[role];
+    const lv = extra === undefined ? 0 : Math.max(0, carDetail - extra);
+    if (lv > 0) {
+      parts[role] = loopSubdivide(merged, lv, 42);
+      far[role] = soft(merged);
+    } else parts[role] = soft(merged);
+  }
   // vorne links, vorne rechts, dann hinten (für die Lenkung)
   wheels.sort((a, b) => Number(b.front) - Number(a.front) || b.center.x - a.center.x);
-  const wheelR = wheels.length ? Math.max(...wheels.map((w) => { w.tire.computeBoundingBox(); return w.tire.boundingBox!.max.y; })) : s.wheelR;
+  const wheelR = wheels.length ? Math.max(...wheels.map((w) => w.R)) : s.wheelR;
   // Höhe von Heckdeckel und Dach (Spoiler, Blaulicht)
   const paint = parts.paint ?? parts.policeBlack;
   let deckY = s.wheelR + s.bodyH, roofY = deckY + s.cabinH;
@@ -405,7 +439,7 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
       roofY = Math.max(roofY, y);
     }
   }
-  const out = { parts, wheels, wheelR, deckY, roofY };
+  const out = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six' };
   modelCache.set(key, out);
   return out;
 }
@@ -422,6 +456,21 @@ function splitByY(g: THREE.BufferGeometry, y: number): [THREE.BufferGeometry, TH
   }
   const mk = (a: number[]) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); return o; };
   return [mk(lo), mk(hi)];
+}
+
+/** Dreiecke links/rechts einer x-Ebene */
+function splitByX(g: THREE.BufferGeometry, x: number, right: boolean): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  const pos = src.attributes.position;
+  const out: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    if ((cx > x) !== right) continue;
+    for (let k = 0; k < 3; k++) out.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  return o;
 }
 
 /** Facetten weicher machen, Kanten über ~38° bleiben hart */
@@ -471,6 +520,14 @@ export class Vehicle {
   private bodyMesh!: THREE.Mesh;
   private glassMesh!: THREE.Mesh;
   private rimMeshes: THREE.Mesh[] = [];
+  private driverMesh: THREE.Mesh | null = null;
+  /** Detailstufen: nahe = unterteilt + Detailräder, weit = Originalgeometrie */
+  private lodPairs: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
+  private nearOnly: THREE.Object3D[] = [];
+  private farOnly: THREE.Object3D[] = [];
+  private lodFar = false;
+  /** Fährt jemand (KI-Verkehr)? Dann ist hinter der Scheibe ein Fahrer zu sehen. */
+  occupied = false;
   private neon: { mesh: THREE.Mesh; entry: { m: THREE.MeshBasicMaterial; c: THREE.Color } } | null = null;
   private spoiler: THREE.Group | null = null;
   private wheelSpin = 0;
@@ -510,20 +567,32 @@ export class Vehicle {
     if (mp) this.buildFromModel(mp, mk);
     else this.buildProcedural(mk);
     this.group.add(this.visual);
+    // weicher Kontaktschatten direkt unter dem Auto
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), M.contact);
+    if (!M.contact.map) { M.contact.map = contactShadowTexture(); M.contact.needsUpdate = true; }
+    cs.scale.set(this.spec.width * 1.18, 1, this.spec.length * 1.06);
+    cs.position.y = 0.02;
+    cs.renderOrder = 1;
+    this.group.add(cs);
   }
 
   /** Echtes Modell: Lack, Glas, Lichter je Material, Räder als eigene Knoten */
   private buildFromModel(mp: ModelParts, mk: (g: THREE.BufferGeometry, m: THREE.Material, shadow?: boolean) => THREE.Mesh): void {
     const P = mp.parts;
+    const lod = (mesh: THREE.Mesh, role: Role) => {
+      const f = mp.far[role];
+      if (f) this.lodPairs.push({ mesh, near: mesh.geometry, far: f });
+      return mesh;
+    };
     this.wheelR = mp.wheelR;
     this.deckY = mp.deckY;
     const fixedPaint = this.kind === 'police' || this.kind === 'taxi';
-    this.bodyMesh = mk(P.paint ?? new THREE.BufferGeometry(), paint(fixedPaint ? this.spec.colors[0] : this.color), true);
-    this.glassMesh = mk(P.glass ?? new THREE.BufferGeometry(), M.glass, true);
-    if (P.trim) mk(P.trim, M.trim, true);
+    this.bodyMesh = lod(mk(P.paint ?? new THREE.BufferGeometry(), paint(fixedPaint ? this.spec.colors[0] : this.color), true), 'paint');
+    this.glassMesh = lod(mk(P.glass ?? new THREE.BufferGeometry(), M.glass, true), 'glass');
+    if (P.trim) lod(mk(P.trim, M.trim, true), 'trim');
     if (P.grey) mk(P.grey, M.grey);
     if (P.plate) mk(P.plate, M.plate);
-    if (P.policeBlack) mk(P.policeBlack, M.policeBlack, true);
+    if (P.policeBlack) lod(mk(P.policeBlack, M.policeBlack, true), 'policeBlack');
     if (P.head) mk(P.head, M.head);
     if (P.tail) mk(P.tail, this.tailMat);
     if (P.sirenRed || P.sirenBlue) {
@@ -534,18 +603,41 @@ export class Vehicle {
       }
       if (P.sirenWhite) mk(P.sirenWhite, M.head);
     }
+    // Detaillierte Räder: Reifen mit Profil, Alufelge, Bremsscheibe, Bremssattel
+    const sporty = this.kind === 'sport' || this.kind === 'muscle';
     for (const w of mp.wheels) {
+      const geo = wheelGeometry(mp.rimStyle, w.R, w.width);
       const pivot = new THREE.Group();
       pivot.position.copy(w.center);
+      if (w.center.x < 0) pivot.scale.x = -1; // Außenseite zeigt immer nach außen
       const spin = new THREE.Group();
-      const tire = new THREE.Mesh(w.tire, M.rubber);
+      const tire = new THREE.Mesh(geo.tire, M.rubber);
       tire.castShadow = true;
-      const rim = new THREE.Mesh(w.rim, M.rim);
+      const rim = new THREE.Mesh(geo.rim, M.rim);
       this.rimMeshes.push(rim);
-      spin.add(tire, rim);
-      pivot.add(spin);
+      const low = wheelLowGeometry(w.R, w.width);
+      this.lodPairs.push({ mesh: tire, near: geo.tire, far: low.tire });
+      const lowRim = new THREE.Mesh(low.rim, M.rim);
+      lowRim.visible = false;
+      this.rimMeshes.push(lowRim);
+      this.farOnly.push(lowRim);
+      const detail = [rim, new THREE.Mesh(geo.barrel, M.rimBed), new THREE.Mesh(geo.disc, M.disc)];
+      const cal = new THREE.Mesh(geo.caliper, sporty ? M.caliperRed : M.caliper);
+      this.nearOnly.push(...detail, cal);
+      spin.add(tire, ...detail, lowRim);
+      pivot.add(spin, cal);
       this.group.add(pivot);
       this.wheels.push(pivot);
+    }
+    // Innenraum hinter den Scheiben
+    const gl = P.glass;
+    if (gl) {
+      gl.computeBoundingBox();
+      const bb = gl.boundingBox!;
+      const ig = interiorGeometry(this.kind + '|' + mp.rimStyle, { min: bb.min, max: bb.max });
+      this.nearOnly.push(mk(ig.seats, M.interior), mk(ig.dash, M.dash));
+      this.driverMesh = mk(ig.driver, M.person);
+      this.driverMesh.visible = false;
     }
   }
 
@@ -658,6 +750,16 @@ export class Vehicle {
       this.spoiler.removeFromParent();
       this.spoiler = null;
     }
+  }
+
+  /** Detailstufe nach Entfernung zur Kamera/Spielfigur (mit Hysterese gegen Flackern) */
+  setLod(distSq: number): void {
+    const far = this.lodFar ? distSq > 30 * 30 : distSq > 36 * 36;
+    if (far === this.lodFar) return;
+    this.lodFar = far;
+    for (const p of this.lodPairs) p.mesh.geometry = far ? p.far : p.near;
+    for (const o of this.nearOnly) o.visible = !far;
+    for (const o of this.farOnly) o.visible = far;
   }
 
   /** Vorwärtsrichtung auf dem Boden */
@@ -776,6 +878,7 @@ export class Vehicle {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.heading;
     this.visual.rotation.set(this.pitch, 0, this.roll);
+    if (this.driverMesh) this.driverMesh.visible = this.occupied || !!this.driver || this.playerDriven;
     this.wheelSpin += (this.speed / this.wheelR) * dt;
     this.wheels.forEach((w, i) => {
       w.rotation.y = i < 2 ? -this.steer : 0;
