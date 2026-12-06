@@ -1,0 +1,62 @@
+# Quellen der Assets
+
+Alle Dateien in `public/assets/` stehen unter **CC0 1.0** (gemeinfrei). Eine Namensnennung ist nicht nötig, steht hier aber trotzdem. Die Dateien wurden für das Spiel zugeschnitten, umgerechnet und verkleinert.
+
+## Himmel (`sky/`) – HDRIs von [Poly Haven](https://polyhaven.com) (CC0)
+
+| Datei | Original |
+| --- | --- |
+| night.jpg, night_s.jpg | [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) |
+| dusk.jpg, dusk_s.jpg | [qwantani_dusk_2_puresky](https://polyhaven.com/a/qwantani_dusk_2_puresky) |
+| afterglow.jpg, afterglow_s.jpg | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
+| sunset.jpg, sunset_s.jpg | [industrial_sunset_02_puresky](https://polyhaven.com/a/industrial_sunset_02_puresky) |
+| golden.jpg, golden_s.jpg | [kloppenheim_06_puresky](https://polyhaven.com/a/kloppenheim_06_puresky) |
+| afternoon.jpg, afternoon_s.jpg | [evening_road_01_puresky](https://polyhaven.com/a/evening_road_01_puresky) |
+| noon.jpg, noon_s.jpg | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
+
+Umgerechnet von HDR in JPG (Reinhard + Gamma, Sonne entfernt; das Spiel zeichnet die Sonne selbst).
+
+## Texturen (`tex/`) – [Poly Haven](https://polyhaven.com) (CC0)
+
+| Datei | Original |
+| --- | --- |
+| asphalt_col/_nrm/_rgh.jpg | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
+| sidewalk_col/_nrm/_rgh.jpg | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) |
+| sand_col/_nrm/_rgh.jpg | [sand_03](https://polyhaven.com/a/sand_03) |
+| stucco_col/_nrm/_rgh.jpg | [white_stucco_02](https://polyhaven.com/a/white_stucco_02) |
+| roof_col/_nrm/_rgh.jpg | [tarred_gravel](https://polyhaven.com/a/tarred_gravel) |
+| wood_col/_nrm/_rgh.jpg | [wood_floor](https://polyhaven.com/a/wood_floor) |
+| marble_col/_nrm/_rgh.jpg | [marble_01](https://polyhaven.com/a/marble_01) |
+| concrete_col/_nrm/_rgh.jpg | [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) |
+
+Der Sand ist auf hellen Strandsand umgefärbt.
+
+## Sounds (`sfx/`) – [Freesound](https://freesound.org), nur Aufnahmen mit CC0-Lizenz
+
+| Datei | Original | Von |
+| --- | --- | --- |
+| engine_low.wav | [car idle](https://freesound.org/people/seth-m/sounds/269771/) | seth-m |
+| engine_high.wav | [SFX_Car_Engine_Outside_RPMLow.wav](https://freesound.org/people/GiocoSound/sounds/401556/) | GiocoSound |
+| engine_diesel.wav | [T4-19TD-2000-Engine-Loop.wav](https://freesound.org/people/grauxonen/sounds/679693/) | grauxonen |
+| skid.wav | [Chrysler LHS tire squeal 04 (04-25-2009).wav](https://freesound.org/people/audible-edge/sounds/71739/) | audible-edge |
+| city_day.mp3 | [New York Street Ambience.wav](https://freesound.org/people/lazymonk/sounds/214319/) | lazymonk |
+| city_night.mp3 | [City Terrace Night 2](https://freesound.org/people/Sotiris_Laskaris/sounds/567387/) | Sotiris_Laskaris |
+| ocean.mp3 | [Ocean Waves.wav](https://freesound.org/people/Noted451/sounds/531015/) | Noted451 |
+| gulls.mp3 | [Seagull on beach](https://freesound.org/people/squashy555/sounds/353416/) | squashy555 |
+| wind.mp3 | [Looping Gentle Wind Ambience on an Open Desert Plain.wav](https://freesound.org/people/dhallcomposer/sounds/697217/) | dhallcomposer |
+| siren.mp3 | [police siren.wav](https://freesound.org/people/vlammenos/sounds/52906/) | vlammenos |
+| horn.mp3 | [Car Horn.wav](https://freesound.org/people/BeatsbyCasper/sounds/170243/) | BeatsbyCasper |
+| crash_big.mp3 | [Car Crash (with Glass)](https://freesound.org/people/magnuswaker/sounds/592388/) | magnuswaker |
+| crash_mid.mp3 | [Car Crash](https://freesound.org/people/squareal/sounds/237375/) | squareal |
+| crash_small.mp3 | [Clank Car Crash Collision](https://freesound.org/people/qubodup/sounds/151624/) | qubodup |
+| punch1.mp3 | [punch.wav](https://freesound.org/people/Ekokubza123/sounds/104183/) | Ekokubza123 |
+| punch2.mp3 | [Punch_02.wav](https://freesound.org/people/thefsoundman/sounds/118513/) | thefsoundman |
+| door.mp3 | [car door close.wav](https://freesound.org/people/monotraum/sounds/208695/) | monotraum |
+| cash.mp3 | [Cha Ching.wav](https://freesound.org/people/deleted_user_96253/sounds/351304/) | deleted_user_96253 |
+| ignition.mp3 | [Car Ignition Key - Engine Starting Running Idle 2.wav](https://freesound.org/people/RutgerMuller/sounds/50898/) | RutgerMuller |
+| step1.mp3 | [Walking on pavement.wav](https://freesound.org/people/JohnsonBrandEditing/sounds/244310/) | JohnsonBrandEditing |
+| step2.mp3 | [Walking on pavement.wav](https://freesound.org/people/JohnsonBrandEditing/sounds/244310/) | JohnsonBrandEditing |
+| step3.mp3 | [Walking on pavement.wav](https://freesound.org/people/JohnsonBrandEditing/sounds/244310/) | JohnsonBrandEditing |
+| step4.mp3 | [Walking on pavement.wav](https://freesound.org/people/JohnsonBrandEditing/sounds/244310/) | JohnsonBrandEditing |
+
+Zugeschnitten, Lautstärke angeglichen, Loops nahtlos überblendet, Schritte aus einer Gehaufnahme geschnitten.

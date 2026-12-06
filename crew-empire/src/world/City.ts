@@ -7,6 +7,7 @@ import { Random } from '../core/Random';
 import { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import * as Tex from './Textures';
+import { addDetail, antiTile, photoPbr, photoPbrRepeat } from './Assets';
 
 export const CITY = {
   blocks: 5,
@@ -126,7 +127,7 @@ export class City {
   private markingsWhite: THREE.Matrix4[] = [];
   private markingsYellow: THREE.Matrix4[] = [];
 
-  constructor(private opts: CityOptions) {
+  constructor(opts: CityOptions) {
     this.rng = new Random(opts.seed ?? 1337);
     const s = opts.textureSize;
     const styles: Tex.FacadeStyle[] = ['brick', 'concrete', 'glass', 'stucco', 'deco'];
@@ -216,20 +217,21 @@ export class City {
   }
 
   private buildGround(): void {
-    const s = this.opts.textureSize;
-    const a = Tex.asphalt(s);
     const size = 900;
     const width = size / 2 + CITY.half;
-    for (const t of [a.map, a.roughnessMap, a.normalMap]) t.repeat.set(width / 9, size / 9);
+    // echter Asphalt (Foto, 3 × 3 m pro Kachel), Wiederholungen per Shader aufgebrochen
+    const a = photoPbrRepeat('asphalt', width / 3.4, size / 3.4);
     const mat = new THREE.MeshStandardMaterial({
       map: a.map,
       roughnessMap: a.roughnessMap,
       normalMap: a.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(1, 1),
+      color: new THREE.Color(0.78, 0.78, 0.8),
       roughness: 1,
       metalness: 0,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.1,
     });
+    antiTile(mat, 0.45);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, size), mat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.x = CITY.half - width / 2;
@@ -609,6 +611,7 @@ export class City {
   // ---------------------------------------------------------------- Meshes erzeugen
 
   private finalizeBuildings(): void {
+    const stucco = photoPbr('stucco');
     for (const [style, bucket] of this.facadeBuckets) {
       if (bucket.empty) continue;
       const set = this.facadeSets.get(style)!;
@@ -625,6 +628,8 @@ export class City {
         metalness: style === 'glass' ? 0.4 : 0,
         envMapIntensity: style === 'glass' ? 1.6 : 0.6,
       });
+      // feine Putz-Struktur (Foto) über die gemalten Wände, eine Fassadenkachel ≈ 12 m
+      if (style !== 'glass') addDetail(mat, stucco, set.tileWidth / 1.8, style === 'brick' ? 0.25 : 0.5, style === 'brick' ? 0.3 : 0.7);
       this.facadeMats.push(mat);
       this.addMesh(bucket.build(), mat, true, true, `facade-${style}`);
     }
@@ -635,13 +640,16 @@ export class City {
     });
     this.addMesh(this.storeBucket.build(), this.storeMat, false, true, 'storefronts');
 
-    const r = Tex.roof(Math.max(256, this.opts.textureSize / 2));
-    this.addMesh(this.roofBucket.build(), new THREE.MeshStandardMaterial({ map: r.map, roughnessMap: r.roughnessMap, normalMap: r.normalMap, roughness: 1 }), false, true, 'roofs');
+    const r = photoPbrRepeat('roof', 2, 2);
+    const roofM = new THREE.MeshStandardMaterial({ map: r.map, roughnessMap: r.roughnessMap, normalMap: r.normalMap, color: new THREE.Color(1.15, 1.12, 1.1), roughness: 1 });
+    antiTile(roofM, 0.3);
+    this.addMesh(this.roofBucket.build(), roofM, false, true, 'roofs');
     this.addMesh(this.trimBucket.build(), new THREE.MeshStandardMaterial({ color: '#4a4846', roughness: 0.85, metalness: 0.05 }), true, true, 'trim');
 
-    const pv = Tex.pavement(Math.max(256, this.opts.textureSize / 2));
+    // Gehwegplatten (Foto, 1,8 m) – die Bucket-UVs laufen in 4-m-Schritten
+    const pv = photoPbrRepeat('sidewalk', 4 / 1.8, 4 / 1.8);
     this.addMesh(this.sidewalkBucket.build(), new THREE.MeshStandardMaterial({
-      map: pv.map, roughnessMap: pv.roughnessMap, normalMap: pv.normalMap, roughness: 1, envMapIntensity: 1.2,
+      map: pv.map, roughnessMap: pv.roughnessMap, normalMap: pv.normalMap, color: new THREE.Color(1.12, 1.08, 1.02), roughness: 1, envMapIntensity: 1.0,
     }), false, true, 'sidewalks');
 
     // Fahrbahnmarkierungen
@@ -876,7 +884,7 @@ export class City {
   /** Promenade, Sandstrand mit Gefälle ins Meer, Sonnenschirme, Liegen, Rettungstürme, Palmen. */
   private buildBeach(): void {
     const x0 = CITY.half, x1 = CITY.shore + 80, size = 900;
-    const s = Tex.sand(Math.max(256, this.opts.textureSize / 2));
+    const s = photoPbrRepeat('sand', 4, 4);
     const segX = 60;
     const g = new THREE.PlaneGeometry(x1 - x0, size, segX, 1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, 0);
     const pos = g.attributes.position as THREE.BufferAttribute;
@@ -887,8 +895,10 @@ export class City {
       uv.setXY(i, x / 8, pos.getZ(i) / 8);
     }
     g.computeVertexNormals();
-    for (const t of [s.map, s.roughnessMap, s.normalMap]) t.repeat.set(1, 1);
-    const sandMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: s.map, roughnessMap: s.roughnessMap, normalMap: s.normalMap, roughness: 1 }));
+    // Foto-Sand (Körnung echt, Farbe auf hellen Strandsand umgefärbt)
+    const sandM = new THREE.MeshStandardMaterial({ map: s.map, roughnessMap: s.roughnessMap, normalMap: s.normalMap, color: new THREE.Color(1, 1, 1), normalScale: new THREE.Vector2(1.4, 1.4), roughness: 1 });
+    antiTile(sandM, 0.4);
+    const sandMesh = new THREE.Mesh(g, sandM);
     sandMesh.receiveShadow = true;
     sandMesh.name = 'beach';
     this.group.add(sandMesh);

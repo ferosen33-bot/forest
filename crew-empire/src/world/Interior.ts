@@ -2,6 +2,7 @@
 // Der Raum liegt weit außerhalb der Stadt (die Stadt wird dabei automatisch weggeblendet),
 // das Fenster zeigt eine gemalte Aussicht, deren Himmel der echten Tageszeit folgt.
 import * as THREE from 'three';
+import { photoPbrRepeat } from './Assets';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Ground } from '../entities/Character';
 import { CollisionWorld } from './Collision';
@@ -243,15 +244,21 @@ export class Interior implements Ground {
     const hw = w / 2, hd = d / 2;
 
     // Materialien
-    const ftex = floorTexture(T.floor);
-    const rep = T.floor === 'wood' ? 0.4 : T.floor === 'marble' ? 0.33 : 0.25;
-    ftex.repeat.set(w * rep, d * rep);
+    // Teppich bleibt gemalt, Holz/Beton/Marmor sind echte Foto-Texturen (Kachelgröße in Metern)
+    const photoTile = { wood: 1.7, concrete: 2.4, marble: 1.5, carpet: 0 }[T.floor];
+    const photo = photoTile ? photoPbrRepeat(T.floor, w / photoTile, d / photoTile) : null;
+    const ftex = photo ? photo.map : floorTexture(T.floor);
+    if (!photo) ftex.repeat.set(w * 0.25, d * 0.25);
     const floorM = new THREE.MeshStandardMaterial({
       map: ftex,
-      roughness: T.floor === 'marble' ? 0.12 : T.floor === 'wood' ? 0.45 : T.floor === 'concrete' ? 0.35 : 0.95,
-      metalness: T.floor === 'marble' ? 0.15 : 0,
+      normalMap: photo?.normalMap ?? null,
+      roughnessMap: photo?.roughnessMap ?? null,
+      color: T.floor === 'concrete' ? '#e2ddd4' : '#ffffff',
+      roughness: T.floor === 'marble' ? 0.35 : T.floor === 'wood' ? 0.9 : T.floor === 'concrete' ? 0.85 : 0.95,
+      metalness: 0,
       envMapIntensity: 0.9,
     });
+    if (photo) this.disposables.push(photo.normalMap, photo.roughnessMap);
     const wallM = new THREE.MeshStandardMaterial({ color: T.wall, roughness: 0.88 });
     const ceilM = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.95 });
     const accentM = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 0.5 });

@@ -144,33 +144,153 @@ interface KindGeo {
 }
 const geoCache = new Map<VehicleKind, KindGeo>();
 
+interface Section {
+  /** Längsposition */
+  z: number;
+  /** halbe Breite unten / oben (oben schmaler = eingezogene Flanken) */
+  wb: number;
+  wt: number;
+  yb: number;
+  yt: number;
+}
+
+/**
+ * Karosserie als „Loft“: abgerundete Querschnitte entlang der Fahrzeuglänge, verbunden zu einer
+ * glatten Hülle mit geschlossenen Enden. So entstehen schräge Hauben, Scheiben und Flanken.
+ */
+function loft(sections: Section[], round = 0.35, seg = 4): THREE.BufferGeometry {
+  const ring: [number, number][] = [];
+  // Umriss gegen den Uhrzeigersinn (von vorn): unten rechts → oben rechts → oben links → unten links
+  const corner = (cx: number, cy: number, a0: number) => {
+    for (let i = 0; i <= seg; i++) {
+      const a = a0 + (i / seg) * (Math.PI / 2);
+      ring.push([cx + Math.cos(a), cy + Math.sin(a)]);
+    }
+  };
+  corner(1, -1, -Math.PI / 2);
+  corner(1, 1, 0);
+  corner(-1, 1, Math.PI / 2);
+  corner(-1, -1, Math.PI);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const n = ring.length;
+  sections.forEach((sec, si) => {
+    const h = sec.yt - sec.yb;
+    const rr = Math.min(round, h * 0.45, sec.wt * 0.6);
+    for (let k = 0; k < n; k++) {
+      // Eckpunkte: Rechteck um den Radius eingerückt, dann Kreis drumherum
+      const [ux, uy] = ring[k];
+      const cx = Math.sign(ux) * ((uy > 0 ? sec.wt : sec.wb) - rr);
+      const cy = uy > 0 ? sec.yt - rr : sec.yb + rr;
+      const qx = ux - Math.sign(ux), qy = uy - Math.sign(uy);
+      pos.push(cx + qx * rr, cy + qy * rr, sec.z);
+      uv.push(k / n, si / (sections.length - 1));
+    }
+  });
+  for (let si = 0; si < sections.length - 1; si++) {
+    for (let k = 0; k < n; k++) {
+      const a = si * n + k, b = si * n + ((k + 1) % n), c = (si + 1) * n + ((k + 1) % n), d = (si + 1) * n + k;
+      idx.push(a, b, d, b, c, d);
+    }
+  }
+  // Deckel vorne/hinten (eigene Punkte → harte Kante)
+  for (const [si, flip] of [[0, true], [sections.length - 1, false]] as const) {
+    const start = pos.length / 3;
+    const sec = sections[si];
+    pos.push(0, (sec.yb + sec.yt) / 2, sec.z);
+    uv.push(0.5, 0.5);
+    for (let k = 0; k < n; k++) {
+      pos.push(pos[(si * n + k) * 3], pos[(si * n + k) * 3 + 1], pos[(si * n + k) * 3 + 2]);
+      uv.push(0.5, 0.5);
+    }
+    for (let k = 0; k < n; k++) {
+      const a = start + 1 + k, b = start + 1 + ((k + 1) % n);
+      if (flip) idx.push(start, a, b);
+      else idx.push(start, b, a);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Form-Parameter je Typ: Nase/Heck abgesenkt, Scheibenneigung, Dacheinzug */
+const SHAPE: Record<VehicleKind, { nose: number; tail: number; rakeF: number; rakeR: number; tuck: number; boxy: number }> = {
+  sedan: { nose: 0.3, tail: 0.18, rakeF: 0.7, rakeR: 0.55, tuck: 0.16, boxy: 0 },
+  taxi: { nose: 0.3, tail: 0.18, rakeF: 0.7, rakeR: 0.55, tuck: 0.16, boxy: 0 },
+  police: { nose: 0.3, tail: 0.18, rakeF: 0.7, rakeR: 0.55, tuck: 0.16, boxy: 0 },
+  sport: { nose: 0.45, tail: 0.25, rakeF: 0.85, rakeR: 0.75, tuck: 0.2, boxy: 0 },
+  muscle: { nose: 0.15, tail: 0.12, rakeF: 0.6, rakeR: 0.7, tuck: 0.14, boxy: 0.3 },
+  suv: { nose: 0.2, tail: 0.06, rakeF: 0.55, rakeR: 0.2, tuck: 0.1, boxy: 0.6 },
+  van: { nose: 0.25, tail: 0.0, rakeF: 0.55, rakeR: 0.05, tuck: 0.06, boxy: 1 },
+};
+
 function kindGeo(kind: VehicleKind): KindGeo {
   const cached = geoCache.get(kind);
   if (cached) return cached;
   const s = SPECS[kind];
+  const sh = SHAPE[kind];
   const L = s.length, W = s.width, H = s.bodyH, r = s.wheelR;
   const baseY = r * 0.85;
-  const body = new RoundedBoxGeometry(W, H, L, 4, Math.min(0.22, H * 0.35)).translate(0, baseY + H / 2, 0);
-  const cabinW = W * (kind === 'van' ? 0.96 : 0.86);
-  const cabin = new RoundedBoxGeometry(cabinW, s.cabinH, s.cabinLen, 4, Math.min(0.24, s.cabinH * 0.4)).translate(0, baseY + H + s.cabinH / 2 - 0.06, s.cabinZ);
-  const trimParts = [
-    new THREE.BoxGeometry(W + 0.04, 0.16, 0.2).translate(0, baseY + 0.12, L / 2 - 0.05), // Stoßstange vorne
-    new THREE.BoxGeometry(W + 0.04, 0.16, 0.2).translate(0, baseY + 0.12, -L / 2 + 0.05),
-    new THREE.BoxGeometry(W * 0.5, 0.14, 0.04).translate(0, baseY + H * 0.45, L / 2 + 0.01), // Kühlergrill
+  const hw = W / 2;
+  const top = baseY + H;
+  const zf = L / 2, zr = -L / 2;
+  const roundBody = 0.16 + (1 - sh.boxy) * 0.1;
+  // Unterkörper: Nase und Heck abgesenkt und schmaler, Flanken leicht gewölbt
+  const body = loft([
+    { z: zr, wb: hw * 0.9, wt: hw * 0.86, yb: baseY + 0.1, yt: top - H * sh.tail * 0.9 },
+    { z: zr + 0.12, wb: hw * 0.98, wt: hw * 0.95, yb: baseY + 0.02, yt: top - H * sh.tail * 0.3 },
+    { z: zr + L * 0.18, wb: hw, wt: hw * 0.97, yb: baseY, yt: top },
+    { z: zf - L * 0.3, wb: hw, wt: hw * 0.97, yb: baseY, yt: top - H * sh.nose * 0.12 },
+    { z: zf - 0.22, wb: hw * 0.97, wt: hw * 0.93, yb: baseY + 0.02, yt: top - H * sh.nose * 0.75 },
+    { z: zf, wb: hw * 0.88, wt: hw * 0.82, yb: baseY + 0.1, yt: top - H * sh.nose },
+  ], roundBody);
+  // Fahrgastzelle (Glas): schräge Front- und Heckscheibe, Dach schmaler als die Schultern
+  const cabinW = W * (kind === 'van' ? 0.96 : 0.86) / 2;
+  const cz0 = s.cabinZ - s.cabinLen / 2, cz1 = s.cabinZ + s.cabinLen / 2;
+  const ch = s.cabinH;
+  const yb = top - 0.04;
+  const rf = ch * (0.4 + sh.rakeF * 1.4), rr2 = ch * (0.3 + sh.rakeR * 1.3);
+  const roofW = cabinW * (1 - sh.tuck);
+  const cabin = loft([
+    { z: cz0, wb: cabinW, wt: cabinW * 0.97, yb, yt: yb + 0.04 },
+    { z: cz0 + rr2, wb: cabinW, wt: roofW, yb, yt: top + ch - 0.06 },
+    { z: cz1 - rf, wb: cabinW, wt: roofW, yb, yt: top + ch - 0.06 },
+    { z: cz1, wb: cabinW, wt: cabinW * 0.97, yb, yt: yb + 0.04 },
+  ], 0.1);
+  // Dach in Wagenfarbe auf dem Glas
+  const roof = loft([
+    { z: cz0 + rr2 * 0.92, wb: roofW + 0.01, wt: roofW * 0.95, yb: top + ch - 0.09, yt: top + ch - 0.03 },
+    { z: cz1 - rf * 0.96, wb: roofW + 0.01, wt: roofW * 0.95, yb: top + ch - 0.09, yt: top + ch - 0.03 },
+  ], 0.03, 2);
+  const bodyAll = mergeGeometries([body, roof])!;
+  const trimParts: THREE.BufferGeometry[] = [
+    new THREE.BoxGeometry(W * 0.9, 0.16, 0.24).translate(0, baseY + 0.12, L / 2 - 0.06), // Stoßstange vorne
+    new THREE.BoxGeometry(W * 0.9, 0.16, 0.24).translate(0, baseY + 0.12, -L / 2 + 0.06),
+    new THREE.BoxGeometry(W * 0.5, 0.12, 0.1).translate(0, baseY + H * (1 - sh.nose) * 0.5, L / 2 - 0.02), // Kühlergrill
     new THREE.BoxGeometry(0.1, 0.08, 0.18).translate(W / 2 + 0.04, baseY + H + 0.05, s.cabinZ + s.cabinLen / 2 - 0.2), // Spiegel
     new THREE.BoxGeometry(0.1, 0.08, 0.18).translate(-W / 2 - 0.04, baseY + H + 0.05, s.cabinZ + s.cabinLen / 2 - 0.2),
     new THREE.BoxGeometry(W + 0.02, 0.08, L * 0.62).translate(0, baseY + 0.05, 0), // Schweller
   ];
+  // dunkle Radkästen (Bogen über jedem Rad)
+  const wzA = L / 2 - r - 0.35;
+  for (const x of [-hw - 0.004, hw + 0.004]) {
+    for (const z of [-wzA, wzA]) trimParts.push(new THREE.TorusGeometry(r * 1.13, 0.07, 6, 18, Math.PI).rotateY(Math.PI / 2).translate(x, r, z));
+  }
   if (kind === 'sport') trimParts.push(new THREE.BoxGeometry(W * 0.9, 0.05, 0.35).translate(0, baseY + H + 0.28, -L / 2 + 0.25)); // Spoiler
   if (kind === 'muscle') trimParts.push(new THREE.BoxGeometry(W * 0.35, 0.08, 1.1).translate(0, baseY + H + 0.03, L / 2 - 0.8)); // Hutze
   const trim = mergeGeometries(trimParts)!;
   const lightsF = mergeGeometries([
-    new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(-W / 2 + 0.36, baseY + H * 0.7, L / 2 + 0.01),
-    new THREE.BoxGeometry(0.44, 0.12, 0.06).translate(W / 2 - 0.36, baseY + H * 0.7, L / 2 + 0.01),
+    new THREE.BoxGeometry(0.44, 0.1, 0.2).translate(-W / 2 + 0.4, baseY + H * (1 - sh.nose) * 0.78, L / 2 - 0.06),
+    new THREE.BoxGeometry(0.44, 0.1, 0.2).translate(W / 2 - 0.4, baseY + H * (1 - sh.nose) * 0.78, L / 2 - 0.06),
   ])!;
   const lightsR = mergeGeometries([
-    new THREE.BoxGeometry(0.5, 0.11, 0.06).translate(-W / 2 + 0.36, baseY + H * 0.72, -L / 2 - 0.01),
-    new THREE.BoxGeometry(0.5, 0.11, 0.06).translate(W / 2 - 0.36, baseY + H * 0.72, -L / 2 - 0.01),
+    new THREE.BoxGeometry(0.5, 0.1, 0.2).translate(-W / 2 + 0.4, baseY + H * (1 - sh.tail) * 0.8, -L / 2 + 0.06),
+    new THREE.BoxGeometry(0.5, 0.1, 0.2).translate(W / 2 - 0.4, baseY + H * (1 - sh.tail) * 0.8, -L / 2 + 0.06),
   ])!;
   const wheel = new THREE.CylinderGeometry(r, r, 0.27, 22).rotateZ(Math.PI / 2);
   const rim = mergeGeometries([
@@ -183,7 +303,7 @@ function kindGeo(kind: VehicleKind): KindGeo {
     // dunkle Türen (zweifarbige Lackierung)
     stripe = new THREE.BoxGeometry(W + 0.02, H * 0.55, L * 0.42).translate(0, baseY + H * 0.42, -0.1);
   }
-  const g = { body, cabin, trim, lightsF, lightsR, wheel, rim, stripe };
+  const g = { body: bodyAll, cabin, trim, lightsF, lightsR, wheel, rim, stripe };
   geoCache.set(kind, g);
   return g;
 }
@@ -232,6 +352,8 @@ export class Vehicle {
   private roll = 0;
   private pitch = 0;
   private lastSpeed = 0;
+  /** Querrutschen in m/s (Drift, Vollbremsung) – für Reifenquietschen und Rauch */
+  slip = 0;
   private sirenT = 0;
   braking = false;
 
@@ -428,6 +550,9 @@ export class Vehicle {
     const target = f.clone().multiplyScalar(this.speed);
     this.velocity.lerp(target, 1 - Math.exp(-grip * dt));
     this.position.addScaledVector(this.velocity, dt);
+    // Rutschen quer zur Fahrtrichtung (Drift) bzw. Vollbremsung → Reifenquietschen, Rauch
+    const lat = Math.abs(this.velocity.x * f.z - this.velocity.z * f.x);
+    this.slip = lat + (this.braking && t < -0.5 && Math.abs(this.speed) > 8 ? 4 : 0);
 
     impact = this.collide(city);
 

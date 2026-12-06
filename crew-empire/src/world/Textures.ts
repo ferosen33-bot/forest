@@ -1,12 +1,15 @@
 // Prozedurale Texturen, zur Laufzeit auf <canvas> gemalt.
 // Vorteil: keine Downloads, trotzdem PBR-Karten (Farbe, Rauheit, Normalen, Leuchten).
-// Später kannst du hier einfach echte Foto-Texturen laden (TextureLoader) und die Funktionen ersetzen.
+// Echte Foto-Texturen für Boden, Gehweg, Sand und Dächer kommen aus world/Assets.ts.
 import * as THREE from 'three';
 import { Random } from '../core/Random';
 
 let anisotropy = 4;
 export function setTextureAnisotropy(a: number): void {
   anisotropy = a;
+}
+export function maxAnisotropy(): number {
+  return anisotropy;
 }
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -86,99 +89,6 @@ export interface PbrSet {
   map: THREE.Texture;
   roughnessMap: THREE.Texture;
   normalMap: THREE.Texture;
-}
-
-/** Sonnengebleichter Asphalt mit wenigen glatten Stellen (spiegeln nachts das Neon), Rissen und Körnung. */
-export function asphalt(size: number, seed = 7): PbrSet {
-  const rng = new Random(seed);
-  const n = fractalNoise(size, rng, 6, 4);
-  const puddles = fractalNoise(size, rng, 3, 3);
-  const height = new Float32Array(size * size);
-
-  const [cc, cx] = canvas(size);
-  const [rc, rx] = canvas(size);
-  const col = cx.createImageData(size, size);
-  const rough = rx.createImageData(size, size);
-
-  for (let i = 0; i < size * size; i++) {
-    const grain = rng.next();
-    const v = n[i];
-    const puddle = THREE.MathUtils.smoothstep(puddles[i], 0.7, 0.74);
-    // Farbe: dunkles Grau mit Körnung, Pfützen etwas dunkler
-    let g = 42 + v * 38 + grain * 18;
-    g *= 1 - puddle * 0.25;
-    col.data[i * 4] = g;
-    col.data[i * 4 + 1] = g;
-    col.data[i * 4 + 2] = g * 0.97; // leicht warm
-    col.data[i * 4 + 3] = 255;
-    // Rauheit: trockener Asphalt rau, Pfützen fast spiegelglatt
-    const r = THREE.MathUtils.lerp(0.66 + grain * 0.24, 0.12, puddle);
-    rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255;
-    rough.data[i * 4 + 3] = 255;
-    height[i] = (v * 0.6 + grain * 0.4) * (1 - puddle);
-  }
-  cx.putImageData(col, 0, 0);
-  rx.putImageData(rough, 0, 0);
-
-  // Risse und Flickstellen
-  cx.strokeStyle = 'rgba(8,8,10,0.75)';
-  for (let k = 0; k < 14; k++) {
-    cx.lineWidth = rng.range(0.6, 1.8) * (size / 512);
-    cx.beginPath();
-    let x = rng.next() * size;
-    let y = rng.next() * size;
-    cx.moveTo(x, y);
-    for (let s = 0; s < 12; s++) {
-      x += rng.range(-1, 1) * size * 0.04;
-      y += rng.range(-1, 1) * size * 0.04;
-      cx.lineTo(x, y);
-    }
-    cx.stroke();
-  }
-  for (let k = 0; k < 4; k++) {
-    cx.fillStyle = `rgba(${10 + rng.int(0, 10)},${10 + rng.int(0, 10)},${12 + rng.int(0, 10)},0.5)`;
-    cx.fillRect(rng.next() * size, rng.next() * size, rng.range(0.05, 0.2) * size, rng.range(0.05, 0.2) * size);
-  }
-
-  return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 1.2) };
-}
-
-/** Gehwegplatten mit Fugen. */
-export function pavement(size: number, seed = 11): PbrSet {
-  const rng = new Random(seed);
-  const n = fractalNoise(size, rng, 5, 4);
-  const tiles = 8;
-  const t = size / tiles;
-  const height = new Float32Array(size * size);
-  const [cc, cx] = canvas(size);
-  const [rc, rx] = canvas(size);
-  const col = cx.createImageData(size, size);
-  const rough = rx.createImageData(size, size);
-  const tileShade: number[] = [];
-  for (let i = 0; i < tiles * tiles; i++) tileShade.push(rng.range(-12, 12));
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      const lx = x % t;
-      const ly = y % t;
-      const edge = Math.min(lx, ly, t - lx, t - ly);
-      const joint = edge < size / 512 * 2.2 ? 1 : 0;
-      const shade = tileShade[Math.floor(y / t) * tiles + Math.floor(x / t)];
-      const g = joint ? 30 : 78 + shade + n[i] * 36 + rng.next() * 10;
-      col.data[i * 4] = g;
-      col.data[i * 4 + 1] = g * 0.98;
-      col.data[i * 4 + 2] = g * 0.95;
-      col.data[i * 4 + 3] = 255;
-      const r = joint ? 0.95 : 0.55 + n[i] * 0.35;
-      rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255;
-      rough.data[i * 4 + 3] = 255;
-      height[i] = joint ? 0 : 0.7 + n[i] * 0.3;
-    }
-  }
-  cx.putImageData(col, 0, 0);
-  rx.putImageData(rough, 0, 0);
-  return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 3) };
 }
 
 export type FacadeStyle = 'brick' | 'concrete' | 'glass' | 'stucco' | 'deco';
@@ -426,31 +336,6 @@ export function ringTexture(size = 256): THREE.CanvasTexture {
 }
 
 /** Dachpappe / Dachkies. */
-export function roof(size: number, seed = 23): PbrSet {
-  const rng = new Random(seed);
-  const n = fractalNoise(size, rng, 5, 6);
-  const [cc, cx] = canvas(size);
-  const [rc, rx] = canvas(size);
-  const col = cx.createImageData(size, size);
-  const rough = rx.createImageData(size, size);
-  const height = new Float32Array(size * size);
-  for (let i = 0; i < size * size; i++) {
-    const g = 30 + n[i] * 30 + rng.next() * 20;
-    col.data[i * 4] = g;
-    col.data[i * 4 + 1] = g;
-    col.data[i * 4 + 2] = g * 1.04;
-    col.data[i * 4 + 3] = 255;
-    const r = 0.7 + rng.next() * 0.3 - (n[i] > 0.65 ? 0.5 : 0);
-    rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255;
-    rough.data[i * 4 + 3] = 255;
-    height[i] = rng.next() * 0.5 + n[i] * 0.5;
-  }
-  cx.putImageData(col, 0, 0);
-  rx.putImageData(rough, 0, 0);
-  return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 2) };
-}
-
-/** Erdgeschoss mit Schaufenstern (eine Kachel = 8 m breit, 4,4 m hoch, zwei Läden). */
 export function storefront(width: number, seed = 31): FacadeSet {
   const rng = new Random(seed);
   const height = width / 2;
@@ -535,35 +420,6 @@ export function storefront(width: number, seed = 31): FacadeSet {
     tileWidth: 8,
     tileHeight: 4.4,
   };
-}
-
-/** Sand mit Riffeln. */
-export function sand(size: number, seed = 51): PbrSet {
-  const rng = new Random(seed);
-  const n = fractalNoise(size, rng, 6, 4);
-  const [cc, cx] = canvas(size);
-  const [rc, rx] = canvas(size);
-  const col = cx.createImageData(size, size);
-  const rough = rx.createImageData(size, size);
-  const height = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      const ripple = Math.sin((x / size) * Math.PI * 2 * 9 + n[i] * 9) * 0.5 + 0.5;
-      const grain = rng.next();
-      const v = 0.82 + n[i] * 0.22 + grain * 0.08 - ripple * 0.05;
-      col.data[i * 4] = 236 * v;
-      col.data[i * 4 + 1] = 214 * v;
-      col.data[i * 4 + 2] = 172 * v;
-      col.data[i * 4 + 3] = 255;
-      rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = 235;
-      rough.data[i * 4 + 3] = 255;
-      height[i] = ripple * 0.6 + grain * 0.4;
-    }
-  }
-  cx.putImageData(col, 0, 0);
-  rx.putImageData(rough, 0, 0);
-  return { map: toTexture(cc, true), roughnessMap: toTexture(rc, false), normalMap: heightToNormal(height, size, 1.5) };
 }
 
 /** Palmwedel: Mittelrippe mit Fiederblättchen, transparent (Alpha-Test). */

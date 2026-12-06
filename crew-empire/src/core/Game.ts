@@ -26,7 +26,8 @@ import { CITY, City, type PropertyDef } from '../world/City';
 import { Interior } from '../world/Interior';
 import { LightPool } from '../world/LightPool';
 import { Palms } from '../world/Palms';
-import { Sky } from '../world/Sky';
+import { Sky, SkyPhotos } from '../world/Sky';
+import { Smoke } from '../world/Smoke';
 import { setTextureAnisotropy } from '../world/Textures';
 import { TimeOfDay } from '../world/TimeOfDay';
 import { Water } from '../world/Water';
@@ -114,6 +115,8 @@ export class Game implements GameContext {
   private fpsAcc = 0;
   private fpsFrames = 0;
   private lastHp = 0;
+  private stepAcc = 0;
+  private smoke = new Smoke();
 
   constructor(canvas: HTMLCanvasElement, public state: GameStateData, quality: QualityLevel) {
     this.graphics = new Graphics(canvas, this.scene, this.camera);
@@ -125,6 +128,8 @@ export class Game implements GameContext {
     // --- Atmosphäre: Himmel mit Sonne/Mond/Wolken, Nebel, Licht – alles nach Tageszeit
     this.tod = new TimeOfDay(state.hours);
     this.sky = new Sky(560);
+    SkyPhotos.init(quality === 'low');
+    this.scene.add(this.smoke.points);
     this.scene.add(this.sky.mesh);
     this.fog = new THREE.FogExp2(this.tod.fog.clone(), 1.6 / s.viewDistance);
     this.scene.fog = this.fog;
@@ -189,7 +194,10 @@ export class Game implements GameContext {
       this.roomLights.push(l);
       this.scene.add(l);
     }
-    this.traffic.onHonk = (v) => { if (v.position.distanceTo(this.player.position) < 30) this.audio.horn(); };
+    this.traffic.onHonk = (v) => {
+      const d = v.position.distanceTo(this.player.position);
+      if (d < 40) this.audio.horn(Math.max(0.15, 1 - d / 40) * 0.7);
+    };
 
     // eigene Autos vor dem HQ
     this.state.ownedVehicles.slice(0, 3).forEach((_, i) => this.spawnOwned(i, this.city.spawnPoint, true));
@@ -254,11 +262,36 @@ export class Game implements GameContext {
     return this.graphics.quality;
   }
 
+  /** Reifenrauch an den Hinterrädern, wenn das Auto rutscht */
+  private updateSmoke(dt: number): void {
+    const v = this.car;
+    if (v && v.slip > 3 && Math.abs(v.speed) > 3) {
+      const k = Math.min(1, (v.slip - 3) / 6);
+      const s = v.spec;
+      const wx = s.width / 2 - 0.1, wz = -(s.length / 2 - s.wheelR - 0.35);
+      const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
+      for (const x of [-wx, wx]) {
+        if (Math.random() > 0.35 + k * 0.6) continue;
+        this.smoke.emit(v.position.x + x * ch + wz * sh, 0.25, v.position.z - x * sh + wz * ch, v.velocity.x, v.velocity.z, 0.4 + k);
+      }
+    }
+    this.smoke.setViewport(this.graphics.renderer.domElement.height);
+    this.smoke.setLight(Math.max(0.2, 1 - this.tod.night * 0.8));
+    this.smoke.update(dt);
+  }
+
   /** Himmel, Sonne, Nebel, Belichtung, Fenster/Laternen und Spiegelungen an die Uhrzeit anpassen */
   private applyTimeOfDay(dt: number, force = false): void {
     const t = this.tod;
     this.sky.update(dt, this.camera.position, t);
     this.fog.color.copy(t.fog);
+    if (SkyPhotos.fade > 0) {
+      // Dunst in der Farbe des echten Horizonts, sonst entsteht eine Kante zwischen Stadt und Himmel
+      SkyPhotos.color(tmpColor, 'horizon');
+      const l = tmpColor.r * 0.3 + tmpColor.g * 0.5 + tmpColor.b * 0.2;
+      if (l > 0.9) tmpColor.multiplyScalar(0.9 / l);
+      this.fog.color.lerp(tmpColor, 0.75 * SkyPhotos.fade);
+    }
     this.hemi.color.copy(t.zenith).lerp(tmpColor.set('#ffffff'), 0.45);
     this.hemi.groundColor.copy(t.horizon).multiplyScalar(0.45);
     this.hemi.intensity = t.hemiIntensity;
@@ -395,6 +428,7 @@ export class Game implements GameContext {
     this.water.update(dt, this.tod, this.fog);
     this.palms.update(dt);
     this.city.update(dt);
+    this.updateSmoke(dt);
     this.updateWaypoint(dt);
     if (this.interior) this.waypointMarker.visible = false;
 
@@ -405,10 +439,22 @@ export class Game implements GameContext {
       driving: !!this.car,
       speed: this.car ? Math.abs(this.car.speed) : 0,
       throttle: this.car ? Math.abs(this.input.move.y) : 0,
+      slip: this.car ? this.car.slip : 0,
+      diesel: !!this.car && (this.car.kind === 'van' || this.car.kind === 'suv' || this.car.kind === 'taxi'),
       sirenDist,
-      beachDist: Math.max(0, CITY.shore - pp.x),
+      beachDist: this.interior ? 999 : Math.max(0, CITY.shore - pp.x),
       night: this.tod.night,
+      indoor: !!this.interior,
     });
+    // Schritte im Takt der Bewegung (Schrittlänge wächst beim Rennen)
+    if (!this.car && this.player.alive && this.player.speed > 0.5) {
+      this.stepAcc += this.player.speed * dt;
+      const stride = this.player.speed > 5 ? 1.5 : 1.05;
+      if (this.stepAcc > stride) {
+        this.stepAcc -= stride;
+        this.audio.footstep(this.player.speed > 5);
+      }
+    } else this.stepAcc = 0.6;
     if (this.input.consumeRadio()) this.toggleRadio();
 
     this.hud.update(dt, {
@@ -601,6 +647,7 @@ export class Game implements GameContext {
     this.player.object.visible = false;
     for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
     this.audio.door();
+    this.audio.ignition();
     this.input.reset();
     if (v.kind === 'taxi' && !this.taxi.active) this.bus.emit('toast', { text: '🚕 Taxi-Dienst gestartet', kind: 'info' });
   }

@@ -1,18 +1,49 @@
-// Prozeduraler Sound mit der Web Audio API – keine Dateien nötig:
-// Motor (Drehzahl folgt der Geschwindigkeit), Sirene, Meeresrauschen, Stadt-Grundrauschen,
-// Schläge, Crashs, Hupe, UI-Klicks und ein kleines Synthwave-Autoradio.
-// Später kannst du hier echte Sounddateien (z. B. mit AudioBuffer) einhängen.
+// Sound: echte Aufnahmen (Freesound, CC0) für Motor, Reifen, Wind, Stadt, Meer, Möwen, Sirene,
+// Hupe, Schläge, Crashs, Türen, Schritte und Kasse – plus ein leichter Hall und ein Kompressor.
+// Der Motor besteht aus zwei Loops (Leerlauf + Last), die mit der Drehzahl höher gepitcht und
+// überblendet werden. UI-Töne und das Synthwave-Radio „Bay FM“ bleiben synthetisch.
+// Solange die Dateien laden (oder wenn eine fehlt), springt ein einfacher Synth-Ersatz ein.
+
+type Loop = { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode };
+
+const FILES = [
+  'engine_low', 'engine_high', 'engine_diesel', 'skid', 'city_day', 'city_night', 'ocean', 'gulls', 'wind', 'siren',
+  'horn', 'crash_big', 'crash_mid', 'crash_small', 'punch1', 'punch2', 'door', 'cash', 'ignition', 'step1', 'step2', 'step3', 'step4',
+] as const;
+type SoundName = typeof FILES[number];
+const EXT: Partial<Record<SoundName, string>> = { engine_low: 'wav', engine_high: 'wav', engine_diesel: 'wav', skid: 'wav' };
+/** Zündfrequenz der Motor-Aufnahmen in Hz (aus der Analyse) – damit die Tonhöhe zur Drehzahl passt */
+const ENGINE_HZ = { engine_low: 29.4, engine_high: 49.2, engine_diesel: 33.3 };
+
+export interface AudioFrame {
+  driving: boolean;
+  speed: number;
+  throttle: number;
+  /** Querrutschen des Autos (m/s) */
+  slip: number;
+  /** Diesel-Klang (Van, SUV, Taxi) */
+  diesel: boolean;
+  sirenDist: number;
+  beachDist: number;
+  night: number;
+  indoor: boolean;
+}
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfx!: GainNode;
-  private engine: { osc1: OscillatorNode; osc2: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
-  private siren: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode } | null = null;
-  private ocean: GainNode | null = null;
-  private city: GainNode | null = null;
-  private noiseBuf: AudioBuffer | null = null;
+  private ambBus!: GainNode;
+  private ambFilter!: BiquadFilterNode;
+  private reverbSend!: GainNode;
+  private buffers = new Map<SoundName, AudioBuffer>();
+  private loops = new Map<SoundName, Loop>();
   private whiteBuf: AudioBuffer | null = null;
+  private synthEngine: { osc: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
+  private engineBus!: GainNode;
+  private engineFilter!: BiquadFilterNode;
+  private rpm = 0;
+  private lastStep = -1;
   private radioGain: GainNode | null = null;
   private radioOn = false;
   private nextNote = 0;
@@ -29,127 +60,223 @@ export class GameAudio {
       return;
     }
     const c = this.ctx;
+    // Kompressor hält laute Crashs und leise Umgebung zusammen
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 12;
+    comp.ratio.value = 3.5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.25;
+    comp.connect(c.destination);
     this.master = c.createGain();
-    this.master.gain.value = 0.8;
-    this.master.connect(c.destination);
-    this.sfx = c.createGain();
-    this.sfx.gain.value = 0.9;
-    this.sfx.connect(this.master);
+    this.master.gain.value = 0.85;
+    this.master.connect(comp);
 
-    // Rauschen als Grundlage für Wind, Meer, Schläge
+    // Hall: künstliche Impulsantwort (Stadtschlucht), wenig Anteil
+    const conv = c.createConvolver();
+    conv.buffer = this.impulse(1.6, 2.8);
+    const wet = c.createGain();
+    wet.gain.value = 0.22;
+    conv.connect(wet);
+    wet.connect(this.master);
+    this.reverbSend = c.createGain();
+    this.reverbSend.gain.value = 0.35;
+    this.reverbSend.connect(conv);
+
+    this.sfx = c.createGain();
+    this.sfx.gain.value = 0.95;
+    this.sfx.connect(this.master);
+    this.sfx.connect(this.reverbSend);
+
+    // Umgebung über einen gemeinsamen Filter (drinnen dumpf)
+    this.ambFilter = c.createBiquadFilter();
+    this.ambFilter.type = 'lowpass';
+    this.ambFilter.frequency.value = 18000;
+    this.ambBus = c.createGain();
+    this.ambBus.gain.value = 1;
+    this.ambBus.connect(this.ambFilter);
+    this.ambFilter.connect(this.master);
+
+    this.engineFilter = c.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 3000;
+    this.engineFilter.Q.value = 0.8;
+    this.engineBus = c.createGain();
+    this.engineBus.gain.value = 0;
+    this.engineFilter.connect(this.engineBus);
+    this.engineBus.connect(this.master);
+    this.engineBus.connect(this.reverbSend);
+
     const len = c.sampleRate * 2;
-    this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
-    const d = this.noiseBuf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      last = (last + 0.02 * w) / 1.02; // braunes Rauschen
-      d[i] = last * 3.5;
-    }
     this.whiteBuf = c.createBuffer(1, len, c.sampleRate);
     const wd = this.whiteBuf.getChannelData(0);
     for (let i = 0; i < len; i++) wd[i] = Math.random() * 2 - 1;
 
-    this.city = this.loopNoise(260, 0.0);
-    this.ocean = this.loopNoise(700, 0.0, true);
-
-    // Motor
-    const osc1 = c.createOscillator();
-    osc1.type = 'sawtooth';
-    const osc2 = c.createOscillator();
-    osc2.type = 'square';
+    // Ersatz-Motor, bis die Aufnahmen da sind
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = 400;
     const gain = c.createGain();
     gain.gain.value = 0;
-    osc1.connect(filter);
-    osc2.connect(filter);
+    osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.master);
-    osc1.start();
-    osc2.start();
-    this.engine = { osc1, osc2, filter, gain };
-
-    // Sirene (zwei Töne im Wechsel per LFO)
-    const sOsc = c.createOscillator();
-    sOsc.type = 'triangle';
-    sOsc.frequency.value = 760;
-    const lfo = c.createOscillator();
-    lfo.type = 'square';
-    lfo.frequency.value = 1.6;
-    const lfoGain = c.createGain();
-    lfoGain.gain.value = 160;
-    lfo.connect(lfoGain);
-    lfoGain.connect(sOsc.frequency);
-    const sGain = c.createGain();
-    sGain.gain.value = 0;
-    sOsc.connect(sGain);
-    sGain.connect(this.master);
-    sOsc.start();
-    lfo.start();
-    this.siren = { osc: sOsc, lfo, gain: sGain };
+    gain.connect(this.engineBus);
+    osc.start();
+    this.synthEngine = { osc, filter, gain };
 
     this.radioGain = c.createGain();
     this.radioGain.gain.value = 0;
     this.radioGain.connect(this.master);
+
+    void this.loadAll();
   }
 
-  private loopNoise(freq: number, vol: number, swell = false): GainNode {
+  private impulse(seconds: number, decay: number): AudioBuffer {
+    const c = this.ctx!;
+    const n = Math.floor(c.sampleRate * seconds);
+    const b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        // frühe Reflexionen (Hauswände) + diffuser Nachhall
+        const early = i < c.sampleRate * 0.08 && Math.random() < 0.004 ? (Math.random() * 2 - 1) * 0.9 : 0;
+        d[i] = ((Math.random() * 2 - 1) * Math.pow(1 - t, decay) + early) * (i < 40 ? i / 40 : 1);
+      }
+    }
+    return b;
+  }
+
+  private async loadAll(): Promise<void> {
+    const c = this.ctx!;
+    const base = `${import.meta.env.BASE_URL}assets/sfx/`;
+    // wichtige Loops zuerst
+    await Promise.all(FILES.map(async (name) => {
+      try {
+        const res = await fetch(`${base}${name}.${EXT[name] ?? 'mp3'}`);
+        if (!res.ok) return;
+        const buf = await c.decodeAudioData(await res.arrayBuffer());
+        this.buffers.set(name, buf);
+        this.onLoaded(name);
+      } catch {
+        // Datei fehlt oder kaputt → Synth-Ersatz bleibt
+      }
+    }));
+  }
+
+  private onLoaded(name: SoundName): void {
+    const loops: Partial<Record<SoundName, AudioNode>> = {
+      engine_low: this.engineFilter, engine_high: this.engineFilter, engine_diesel: this.engineFilter,
+      skid: this.sfx, wind: this.master, siren: this.sfx,
+      city_day: this.ambBus, city_night: this.ambBus, ocean: this.ambBus, gulls: this.ambBus,
+    };
+    const dest = loops[name];
+    if (!dest) return;
     const c = this.ctx!;
     const src = c.createBufferSource();
-    src.buffer = this.noiseBuf;
+    src.buffer = this.buffers.get(name)!;
     src.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = freq;
-    const g = c.createGain();
-    g.gain.value = vol;
-    src.connect(f);
-    f.connect(g);
-    if (swell) {
-      // Brandung: langsames An- und Abschwellen
-      const lfo = c.createOscillator();
-      lfo.frequency.value = 0.12;
-      const lg = c.createGain();
-      lg.gain.value = 0.5;
-      const mid = c.createGain();
-      mid.gain.value = 1;
-      lfo.connect(lg);
-      lg.connect(mid.gain);
-      g.connect(mid);
-      mid.connect(this.master);
-      lfo.start();
-    } else g.connect(this.master);
-    src.start();
-    return g;
+    const filter = c.createBiquadFilter();
+    filter.type = name === 'wind' ? 'bandpass' : 'lowpass';
+    filter.frequency.value = name === 'wind' ? 600 : 20000;
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    // Umgebungs-Loops an zufälliger Stelle starten, damit nicht alles gleichzeitig „neu anfängt“
+    src.start(0, Math.random() * src.buffer.duration);
+    this.loops.set(name, { src, gain, filter });
   }
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.05);
   }
 
-  /** Pro Frame: Motor, Sirene, Umgebung */
-  update(p: { driving: boolean; speed: number; throttle: number; sirenDist: number; beachDist: number; night: number }): void {
+  private setLoop(name: SoundName, gain: number, rate?: number, tc = 0.12): void {
+    const l = this.loops.get(name);
+    if (!l || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    l.gain.gain.setTargetAtTime(gain, t, tc);
+    if (rate !== undefined) l.src.playbackRate.setTargetAtTime(rate, t, 0.04);
+  }
+
+  /** Pro Frame: Motor, Reifen, Wind, Sirene, Umgebung */
+  update(p: AudioFrame): void {
     const c = this.ctx;
-    if (!c || !this.engine) return;
+    if (!c) return;
     const t = c.currentTime;
-    const e = this.engine;
-    if (p.driving) {
-      const gear = Math.min(5, Math.floor(p.speed / 9));
-      const inGear = (p.speed - gear * 9) / 9;
-      const rpm = 0.25 + inGear * 0.7 + Math.abs(p.throttle) * 0.1;
-      const f = 38 + rpm * 70 + gear * 6;
-      e.osc1.frequency.setTargetAtTime(f, t, 0.05);
-      e.osc2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
-      e.filter.frequency.setTargetAtTime(300 + rpm * 900 + Math.abs(p.throttle) * 500, t, 0.05);
-      e.gain.gain.setTargetAtTime(0.06 + Math.abs(p.throttle) * 0.05, t, 0.1);
-    } else e.gain.gain.setTargetAtTime(0, t, 0.15);
-    if (this.siren) this.siren.gain.gain.setTargetAtTime(p.sirenDist < 120 ? 0.05 * (1 - p.sirenDist / 120) : 0, t, 0.1);
-    this.ocean?.gain.setTargetAtTime(Math.max(0, 1 - p.beachDist / 70) * 0.35, t, 0.5);
-    this.city?.gain.setTargetAtTime(0.06 + (1 - p.night) * 0.04, t, 0.5);
+
+    // --- Motor: Gänge + Drehzahl → Zündfrequenz (Leerlauf ≈ 28 Hz, Begrenzer ≈ 150 Hz)
+    const gearLen = 10;
+    const gear = Math.min(5, Math.floor(p.speed / gearLen));
+    const inGear = Math.min(1, (p.speed - gear * gearLen) / gearLen);
+    const target = p.driving ? Math.min(1, (gear === 0 ? inGear * 0.85 : 0.3 + inGear * 0.62) + p.throttle * 0.12) : 0;
+    // Drehzahl folgt träge (beim Hochschalten fällt sie schnell)
+    this.rpm += (target - this.rpm) * Math.min(1, (target < this.rpm ? 9 : 4) * (1 / 60));
+    const hz = 28 + this.rpm * 120;
+    const haveEngine = this.buffers.has('engine_high') && this.buffers.has('engine_low');
+    if (this.synthEngine) {
+      this.synthEngine.osc.frequency.setTargetAtTime(hz * 1.5, t, 0.05);
+      this.synthEngine.filter.frequency.setTargetAtTime(300 + this.rpm * 1200, t, 0.05);
+      this.synthEngine.gain.gain.setTargetAtTime(haveEngine ? 0 : 0.15, t, 0.1);
+    }
+    const lowName: SoundName = p.diesel && this.buffers.has('engine_diesel') ? 'engine_diesel' : 'engine_low';
+    const otherLow: SoundName = lowName === 'engine_low' ? 'engine_diesel' : 'engine_low';
+    const blend = Math.min(1, Math.max(0, (hz - 40) / 38));
+    const load = 0.55 + p.throttle * 0.45;
+    this.setLoop(lowName, (1 - blend) * 0.9, hz / ENGINE_HZ[lowName as keyof typeof ENGINE_HZ]);
+    this.setLoop(otherLow, 0);
+    this.setLoop('engine_high', blend * load * 0.85, Math.min(3.2, hz / ENGINE_HZ.engine_high));
+    this.engineFilter.frequency.setTargetAtTime(900 + this.rpm * 2500 + p.throttle * 5000, t, 0.06);
+    this.engineBus.gain.setTargetAtTime(p.driving ? (p.indoor ? 0.2 : 0.55) : 0, t, p.driving ? 0.15 : 0.35);
+
+    // --- Reifen + Fahrtwind
+    const skid = p.driving ? Math.min(1, Math.max(0, (p.slip - 2.2) / 5)) * Math.min(1, p.speed / 6) : 0;
+    this.setLoop('skid', skid * 0.75, 0.9 + skid * 0.2, 0.05);
+    const wind = p.driving ? Math.min(1, Math.max(0, (p.speed - 8) / 40)) : 0;
+    this.setLoop('wind', wind * 0.7, 0.8 + wind * 0.6, 0.3);
+    const wl = this.loops.get('wind');
+    if (wl) wl.filter.frequency.setTargetAtTime(400 + wind * 2200, t, 0.3);
+
+    // --- Sirene (näher = lauter und heller)
+    const sd = p.sirenDist;
+    const sg = sd < 160 ? Math.pow(1 - sd / 160, 1.6) : 0;
+    this.setLoop('siren', sg * 0.6, 1, 0.2);
+    const sl = this.loops.get('siren');
+    if (sl) sl.filter.frequency.setTargetAtTime(1500 + sg * 15000, t, 0.2);
+
+    // --- Umgebung
+    const beach = Math.max(0, 1 - p.beachDist / 90);
+    const city = 1 - beach * 0.6;
+    this.setLoop('city_day', city * (1 - p.night) * 0.5, undefined, 1.2);
+    this.setLoop('city_night', city * (0.25 + p.night * 0.75) * 0.45, undefined, 1.2);
+    this.setLoop('ocean', beach * 0.85, undefined, 1.2);
+    this.setLoop('gulls', beach * (1 - p.night) * 0.35, undefined, 1.5);
+    this.ambFilter.frequency.setTargetAtTime(p.indoor ? 500 : p.driving ? 5000 : 18000, t, 0.4);
+    this.ambBus.gain.setTargetAtTime(p.indoor ? 0.35 : 1, t, 0.4);
+    this.reverbSend.gain.setTargetAtTime(p.indoor ? 0.15 : 0.35, t, 0.4);
+
     if (this.radioOn) this.scheduleRadio();
+  }
+
+  /** Einzelgeräusch aus einer Aufnahme; false, wenn (noch) nicht geladen */
+  private play(name: SoundName, vol: number, rate = 1, at = 0): boolean {
+    const c = this.ctx;
+    const buf = this.buffers.get(name);
+    if (!c || !buf) return false;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(g);
+    g.connect(this.sfx);
+    src.start(c.currentTime + at);
+    return true;
   }
 
   private burst(dur: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass'): void {
@@ -188,30 +315,56 @@ export class GameAudio {
     o.stop(t + dur + 0.02);
   }
 
+  private vary(): number {
+    return 0.92 + Math.random() * 0.16;
+  }
+
   punch(): void {
-    this.burst(0.12, 900, 0.5);
-    this.tone(120, 0.12, 0.4, 'sine', 0, 50);
+    if (!this.play(Math.random() < 0.5 ? 'punch1' : 'punch2', 0.9, this.vary())) {
+      this.burst(0.12, 900, 0.5);
+      this.tone(120, 0.12, 0.4, 'sine', 0, 50);
+    }
   }
 
   whoosh(): void {
     this.burst(0.15, 2500, 0.12, 'bandpass');
   }
 
+  /** @param strength 0..1 */
   crash(strength: number): void {
-    const v = Math.min(1, strength / 20);
-    this.burst(0.5, 1500, 0.6 * v + 0.1);
-    this.burst(0.25, 5000, 0.2 * v, 'highpass');
-    this.tone(70, 0.3, 0.4 * v, 'sine', 0, 35);
+    const v = Math.min(1, Math.max(0, strength));
+    const name: SoundName = v > 0.6 ? 'crash_big' : v > 0.3 ? 'crash_mid' : 'crash_small';
+    if (!this.play(name, 0.45 + v * 0.55, this.vary())) {
+      this.burst(0.5, 1500, 0.6 * v + 0.1);
+      this.tone(70, 0.3, 0.4 * v, 'sine', 0, 35);
+    }
   }
 
-  horn(): void {
-    this.tone(392, 0.4, 0.08, 'square');
-    this.tone(494, 0.4, 0.06, 'square');
+  /** @param vol 0..1 (Entfernung) */
+  horn(vol = 1): void {
+    if (!this.play('horn', 0.7 * vol, 1)) {
+      this.tone(392, 0.4, 0.08 * vol, 'square');
+      this.tone(494, 0.4, 0.06 * vol, 'square');
+    }
   }
 
   door(): void {
-    this.burst(0.08, 600, 0.4);
-    this.tone(90, 0.08, 0.3, 'sine');
+    if (!this.play('door', 0.8, this.vary())) {
+      this.burst(0.08, 600, 0.4);
+      this.tone(90, 0.08, 0.3, 'sine');
+    }
+  }
+
+  ignition(): void {
+    this.play('ignition', 0.55, 1);
+  }
+
+  /** Schritt (zu Fuß), lauter beim Rennen */
+  footstep(run: boolean): void {
+    let k = Math.floor(Math.random() * 4);
+    if (k === this.lastStep) k = (k + 1) % 4;
+    this.lastStep = k;
+    this.play(`step${k + 1}` as SoundName, run ? 0.5 : 0.32, this.vary());
   }
 
   click(): void {
@@ -219,8 +372,10 @@ export class GameAudio {
   }
 
   cash(): void {
-    this.tone(1318, 0.08, 0.12, 'triangle');
-    this.tone(1760, 0.18, 0.12, 'triangle', 0.08);
+    if (!this.play('cash', 0.55, 1)) {
+      this.tone(1318, 0.08, 0.12, 'triangle');
+      this.tone(1760, 0.18, 0.12, 'triangle', 0.08);
+    }
   }
 
   levelUp(): void {
