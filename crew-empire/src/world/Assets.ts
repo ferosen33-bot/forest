@@ -23,12 +23,12 @@ function load(url: string, srgb: boolean): THREE.Texture {
   return t;
 }
 
-/** Lädt z. B. `asphalt` → asphalt_col.jpg, asphalt_nrm.jpg, asphalt_rgh.jpg. Gleiche Namen teilen sich die Texturen. */
+/** Lädt z. B. `asphalt` → asphalt_col.webp, asphalt_nrm.webp, asphalt_rgh.webp. Gleiche Namen teilen sich die Texturen. */
 export function photoPbr(name: string): PhotoPbr {
   let set = cache.get(name);
   if (!set) {
     const base = `${import.meta.env.BASE_URL}assets/tex/${name}`;
-    set = { map: load(`${base}_col.jpg`, true), normalMap: load(`${base}_nrm.jpg`, false), roughnessMap: load(`${base}_rgh.jpg`, false) };
+    set = { map: load(`${base}_col.webp`, true), normalMap: load(`${base}_nrm.webp`, false), roughnessMap: load(`${base}_rgh.webp`, false) };
     cache.set(name, set);
   }
   return set;
@@ -37,7 +37,7 @@ export function photoPbr(name: string): PhotoPbr {
 /** Eigener Satz mit eigener Kachelgröße (das Bild selbst kommt beim zweiten Mal aus dem Browser-Cache). */
 export function photoPbrRepeat(name: string, rx: number, ry = rx): PhotoPbr {
   const base = `${import.meta.env.BASE_URL}assets/tex/${name}`;
-  const set = { map: load(`${base}_col.jpg`, true), normalMap: load(`${base}_nrm.jpg`, false), roughnessMap: load(`${base}_rgh.jpg`, false) };
+  const set = { map: load(`${base}_col.webp`, true), normalMap: load(`${base}_nrm.webp`, false), roughnessMap: load(`${base}_rgh.webp`, false) };
   for (const t of [set.map, set.normalMap, set.roughnessMap]) t.repeat.set(rx, ry);
   return set;
 }

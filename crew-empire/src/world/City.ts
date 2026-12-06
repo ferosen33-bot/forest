@@ -567,7 +567,6 @@ export class City {
 
   /** Straßenmöbel merken (Instanz-Matrix + Kollision). hx/hz = halbe Ausdehnung quer/längs. */
   private place(kind: keyof City['furniture'], x: number, z: number, yaw: number, r: number, hx = r, hz = r): void {
-    if (!propParts(kind)) return;
     this.furniture[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(x, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
     if (r <= 0 && hx <= 0) return;
     // Box in Weltachsen (Bänke stehen immer parallel zu einer Straße)
@@ -1030,17 +1029,36 @@ export class City {
     }
     // Echte Straßenmöbel; ohne Modelle bleiben nur die einfachen Müllsäcke
     const bagMats = this.bags.map((b) => new THREE.Matrix4().compose(new THREE.Vector3(b.x, CITY.curb, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw), new THREE.Vector3(b.s, b.s, b.s)));
-    if (!addPropInstances(this.group, 'trashbag', bagMats, true, true) && this.bags.length) {
+    this.bagMats = bagMats;
+    if (!this.addPropModels() && this.bags.length) {
+      // bis die Requisiten nachgeladen sind: einfache Müllsäcke
       const old = this.bags.map((b) => new THREE.Matrix4().compose(new THREE.Vector3(b.x, CITY.curb + b.s * 0.25, b.z), new THREE.Quaternion(), new THREE.Vector3(b.s * 0.45, b.s * 0.36, b.s * 0.5)));
-      this.addInstanced(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.25, clearcoat: 0.6 }), old, true, true);
+      this.bagFallback = this.addInstanced(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.25, clearcoat: 0.6 }), old, true, true);
     }
-    if (propParts('bench')) {
-      addPropInstances(this.group, 'bench', this.furniture.bench, true, true);
-      addPropInstances(this.group, 'hydrant', this.furniture.hydrant, false, true);
-      addPropInstances(this.group, 'trashcan', this.furniture.trashcan, true, true);
-      addPropInstances(this.group, 'trashcanRusty', this.furniture.trashcanRusty, true, true);
-      addPropInstances(this.group, 'utilityBox', this.furniture.utilityBox, true, true);
+  }
+
+  private bagMats: THREE.Matrix4[] = [];
+  private bagFallback: THREE.InstancedMesh | null = null;
+  private propsAdded = false;
+
+  /** Echte Straßenmöbel einsetzen, sobald die Requisiten geladen sind. true = erledigt. */
+  addPropModels(): boolean {
+    if (this.propsAdded) return true;
+    if (!propParts('bench')) return false;
+    this.propsAdded = true;
+    addPropInstances(this.group, 'trashbag', this.bagMats, true, true);
+    if (this.bagFallback) {
+      this.bagFallback.removeFromParent();
+      this.bagFallback.geometry.dispose();
+      (this.bagFallback.material as THREE.Material).dispose();
+      this.bagFallback = null;
     }
+    addPropInstances(this.group, 'bench', this.furniture.bench, true, true);
+    addPropInstances(this.group, 'hydrant', this.furniture.hydrant, false, true);
+    addPropInstances(this.group, 'trashcan', this.furniture.trashcan, true, true);
+    addPropInstances(this.group, 'trashcanRusty', this.furniture.trashcanRusty, true, true);
+    addPropInstances(this.group, 'utilityBox', this.furniture.utilityBox, true, true);
+    return true;
   }
 
   private addMesh(g: THREE.BufferGeometry, m: THREE.Material, cast: boolean, receive: boolean, name: string): THREE.Mesh {

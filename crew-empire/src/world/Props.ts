@@ -34,7 +34,7 @@ export function propParts(name: PropName): PropPart[] | null {
   if (cache.has(name)) return cache.get(name)!;
   const pick = PICK[name];
   const holder = Models.props?.scene.getObjectByName('P_' + pick.id);
-  if (!holder) { cache.set(name, null); return null; }
+  if (!holder) return null; // (noch) nicht geladen – später erneut versuchen
   holder.updateWorldMatrix(true, true);
   const inv = holder.matrixWorld.clone().invert();
   const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();

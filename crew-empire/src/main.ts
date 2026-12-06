@@ -3,7 +3,7 @@ import './style.css';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
 import { loadState } from './game/State';
-import { loadModels, Models } from './world/Models';
+import { loadModels, loadProps, Models } from './world/Models';
 import { prewarmGarments } from './entities/Garments';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,7 +14,15 @@ qualitySelect.value = state.quality ?? detectQuality();
 
 let game: Game | null = null;
 
-// 3D-Modelle schon im Startbildschirm laden (≈5 MB), damit „Spielen“ sofort losgeht
+// Offline-Cache (nur im fertigen Build im Browser; in der Handy-App liegen die Dateien schon lokal)
+const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() ?? false;
+if (import.meta.env.PROD && !native && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* z. B. in eingebetteten Seiten nicht erlaubt */ });
+  });
+}
+
+// 3D-Modelle schon im Startbildschirm laden (≈2,2 MB), damit „Spielen“ sofort losgeht
 let modelProgress = 0;
 const modelsReady = loadModels((f) => {
   modelProgress = f;
@@ -23,6 +31,8 @@ const modelsReady = loadModels((f) => {
 });
 // Kleidung im Hintergrund vornähen, sobald die Figuren da sind
 void modelsReady.then((ok) => { if (ok) prewarmGarments(Models.bodies); });
+// Requisiten (Bänke, Mülltonnen, Möbel) danach im Hintergrund – das Spiel wartet nicht darauf
+const propsReady = modelsReady.then(() => loadProps());
 
 async function goFullscreen(): Promise<void> {
   try {
@@ -52,6 +62,7 @@ $('btn-play').addEventListener('click', async () => {
     game = new Game($<HTMLCanvasElement>('game'), state, chosen);
     $('start-screen').classList.add('hidden');
     game.start();
+    void propsReady.then((ok) => { if (ok) game?.city.addPropModels(); });
     // Zum Ausprobieren in der Browser-Konsole: window.game
     (window as unknown as { game: Game }).game = game;
   } catch (err) {

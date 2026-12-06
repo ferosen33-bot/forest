@@ -49,7 +49,7 @@ export class SkyPhotos {
     const loader = new THREE.TextureLoader();
     const base = `${import.meta.env.BASE_URL}assets/sky/`;
     for (const key of PHOTO_KEYS) {
-      const t = loader.load(`${base}${key.name}${small ? '_s' : ''}.jpg`, () => SkyPhotos.ready.add(key.name));
+      const t = loader.load(`${base}${key.name}${small ? '_s' : ''}.webp`, () => SkyPhotos.ready.add(key.name));
       // Rohwerte (eigene Kodierung, kein sRGB); ohne Mipmaps → keine Naht am Rundum-Übergang
       t.colorSpace = THREE.NoColorSpace;
       t.generateMipmaps = false;

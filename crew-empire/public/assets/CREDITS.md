@@ -6,13 +6,13 @@ Alle Dateien in `public/assets/` stehen unter **CC0 1.0** (gemeinfrei). Eine Nam
 
 | Datei | Original |
 | --- | --- |
-| night.jpg, night_s.jpg | [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) |
-| dusk.jpg, dusk_s.jpg | [qwantani_dusk_2_puresky](https://polyhaven.com/a/qwantani_dusk_2_puresky) |
-| afterglow.jpg, afterglow_s.jpg | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
-| sunset.jpg, sunset_s.jpg | [industrial_sunset_02_puresky](https://polyhaven.com/a/industrial_sunset_02_puresky) |
-| golden.jpg, golden_s.jpg | [kloppenheim_06_puresky](https://polyhaven.com/a/kloppenheim_06_puresky) |
-| afternoon.jpg, afternoon_s.jpg | [evening_road_01_puresky](https://polyhaven.com/a/evening_road_01_puresky) |
-| noon.jpg, noon_s.jpg | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
+| night.webp, night_s.webp | [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) |
+| dusk.webp, dusk_s.webp | [qwantani_dusk_2_puresky](https://polyhaven.com/a/qwantani_dusk_2_puresky) |
+| afterglow.webp, afterglow_s.webp | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
+| sunset.webp, sunset_s.webp | [industrial_sunset_02_puresky](https://polyhaven.com/a/industrial_sunset_02_puresky) |
+| golden.webp, golden_s.webp | [kloppenheim_06_puresky](https://polyhaven.com/a/kloppenheim_06_puresky) |
+| afternoon.webp, afternoon_s.webp | [evening_road_01_puresky](https://polyhaven.com/a/evening_road_01_puresky) |
+| noon.webp, noon_s.webp | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 
 Umgerechnet von HDR in JPG (Reinhard + Gamma, Sonne entfernt; das Spiel zeichnet die Sonne selbst).
 
@@ -20,14 +20,14 @@ Umgerechnet von HDR in JPG (Reinhard + Gamma, Sonne entfernt; das Spiel zeichnet
 
 | Datei | Original |
 | --- | --- |
-| asphalt_col/_nrm/_rgh.jpg | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
-| sidewalk_col/_nrm/_rgh.jpg | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) |
-| sand_col/_nrm/_rgh.jpg | [sand_03](https://polyhaven.com/a/sand_03) |
-| stucco_col/_nrm/_rgh.jpg | [white_stucco_02](https://polyhaven.com/a/white_stucco_02) |
-| roof_col/_nrm/_rgh.jpg | [tarred_gravel](https://polyhaven.com/a/tarred_gravel) |
-| wood_col/_nrm/_rgh.jpg | [wood_floor](https://polyhaven.com/a/wood_floor) |
-| marble_col/_nrm/_rgh.jpg | [marble_01](https://polyhaven.com/a/marble_01) |
-| concrete_col/_nrm/_rgh.jpg | [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) |
+| asphalt_col/_nrm/_rgh.webp | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
+| sidewalk_col/_nrm/_rgh.webp | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) |
+| sand_col/_nrm/_rgh.webp | [sand_03](https://polyhaven.com/a/sand_03) |
+| stucco_col/_nrm/_rgh.webp | [white_stucco_02](https://polyhaven.com/a/white_stucco_02) |
+| roof_col/_nrm/_rgh.webp | [tarred_gravel](https://polyhaven.com/a/tarred_gravel) |
+| wood_col/_nrm/_rgh.webp | [wood_floor](https://polyhaven.com/a/wood_floor) |
+| marble_col/_nrm/_rgh.webp | [marble_01](https://polyhaven.com/a/marble_01) |
+| concrete_col/_nrm/_rgh.webp | [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) |
 
 Der Sand ist auf hellen Strandsand umgefärbt.
 
