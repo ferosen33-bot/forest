@@ -3,12 +3,14 @@
 // Alles wird in wenige große Geometrien zusammengefasst (Instancing + Merging) → wenige Draw Calls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Random } from '../core/Random';
 import { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import * as Tex from './Textures';
 import { addDetail, antiTile, photoPbr, photoPbrRepeat } from './Assets';
 import { addPropInstances, propParts } from './Props';
+import { FacadeDetails } from './Facades';
 
 export const CITY = {
   blocks: 5,
@@ -121,12 +123,14 @@ export class City {
   private coneMat!: THREE.ShaderMaterial;
   private entryMat: THREE.MeshBasicMaterial[] = [];
   private night = 1;
-  private awnings: { m: THREE.Matrix4; c: THREE.Color }[] = [];
   private dumpsters: THREE.Matrix4[] = [];
   private bags: { x: number; z: number; s: number; yaw: number }[] = [];
   /** echte Straßenmöbel (Poly Haven) */
   private furniture: Record<'bench' | 'hydrant' | 'trashcan' | 'trashcanRusty' | 'utilityBox', THREE.Matrix4[]> = { bench: [], hydrant: [], trashcan: [], trashcanRusty: [], utilityBox: [] };
   private beacons: THREE.Vector3[] = [];
+  /** Fassaden- und Dachdetails (eigener Zufall, damit das Stadtlayout gleich bleibt) */
+  private details = new FacadeDetails(CITY.half + 40);
+  private detailRng = new Random(4711);
   private markingsWhite: THREE.Matrix4[] = [];
   private markingsYellow: THREE.Matrix4[] = [];
 
@@ -332,6 +336,7 @@ export class City {
       const onStreet = (nx === 1 && Math.abs(x1 - (b.x1 - CITY.sidewalk)) < 0.1) || (nx === -1 && Math.abs(x0 - (b.x0 + CITY.sidewalk)) < 0.1) ||
         (nz === 1 && Math.abs(z1 - (b.z1 - CITY.sidewalk)) < 0.1) || (nz === -1 && Math.abs(z0 - (b.z0 + CITY.sidewalk)) < 0.1);
       if (onStreet && store) this.decorateStorefront(ax, az, bx, bz, nx, nz, gf);
+      this.details.wall(ax, az, bx, bz, nx, nz, store ? gf : 0, h, style, onStreet, () => this.detailRng.next());
     }
     fb.setColor(null);
     // Gesims über dem Erdgeschoss
@@ -350,6 +355,7 @@ export class City {
       const ax = this.rng.range(x0 + aw, x1 - aw), az = this.rng.range(z0 + ad, z1 - ad);
       this.trimBucket.box(ax, h, az, aw, ah, ad, 2);
     }
+    this.details.roof(x0 + p, z0 + p, x1 - p, z1 - p, h, style, () => this.detailRng.next());
     if (h > 30 && this.rng.chance(0.6)) {
       const mh = this.rng.range(4, 12);
       this.trimBucket.box(cx, h, cz, 0.25, mh, 0.25, 1);
@@ -390,12 +396,8 @@ export class City {
     // Markise
     if (this.rng.chance(0.35)) {
       const t = this.rng.range(0.3, 0.7);
-      const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(ax + dirX * len * t + nx * 0.7, gf - 0.9, az + dirZ * len * t + nz * 0.7),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, rot, 0, 'YXZ')),
-        new THREE.Vector3(Math.min(len * 0.45, 5), 0.06, 1.6),
-      );
-      this.awnings.push({ m, c: new THREE.Color(this.rng.pick(['#7a1020', '#0f4a3a', '#1c2f6b', '#6b4a10', '#222'])) });
+      const c = new THREE.Color(this.rng.pick(['#7a1020', '#0f4a3a', '#1c2f6b', '#6b4a10', '#222']));
+      this.details.add('awning', ax + dirX * len * t + nx * 0.03, gf - 0.35, az + dirZ * len * t + nz * 0.03, rot, Math.min(len * 0.45, 5), 1, 1.6, c);
     }
   }
 
@@ -687,14 +689,8 @@ export class City {
     this.addInstanced(markGeo, markMat('#cfcabd'), this.markingsWhite, false, true);
     this.addInstanced(markGeo, markMat('#d4a52c'), this.markingsYellow, false, true);
 
-    // Markisen
-    if (this.awnings.length) {
-      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), this.awnings.length);
-      this.awnings.forEach((a, i) => { im.setMatrixAt(i, a.m); im.setColorAt(i, a.c); });
-      im.castShadow = true;
-      im.receiveShadow = true;
-      this.group.add(im);
-    }
+    // Fassaden-, Dach- und Markisen-Details
+    this.details.build(this.group);
     // Blinkende Warnlichter auf den Dächern
     this.beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.1, 0.1) });
     const bm = this.beacons.map((p) => new THREE.Matrix4().makeTranslation(p.x, p.y, p.z));
@@ -703,14 +699,24 @@ export class City {
 
   private finalizeLamps(): void {
     const metal = new THREE.MeshStandardMaterial({ color: '#2b2e33', metalness: 0.8, roughness: 0.4 });
-    const pole = new THREE.CylinderGeometry(0.08, 0.13, 7.4, 12).translate(0, 3.7, 0);
-    const arm = new THREE.BoxGeometry(0.09, 0.09, 1.9).translate(0, 7.3, 0.9);
-    const head = new THREE.BoxGeometry(0.38, 0.16, 0.7).translate(0, 7.28, 1.75);
-    const base = new THREE.CylinderGeometry(0.2, 0.24, 0.5, 12).translate(0, 0.25, 0);
-    const lampGeo = mergeGeometries([pole, arm, head, base])!;
+    // moderne Mastleuchte: achteckiger Sockel, konischer Mast, geschwungener Ausleger, flacher LED-Kopf
+    const parts: THREE.BufferGeometry[] = [
+      new THREE.CylinderGeometry(0.2, 0.26, 0.62, 8).translate(0, 0.31, 0),
+      new THREE.CylinderGeometry(0.32, 0.32, 0.04, 8).translate(0, 0.02, 0),
+      new THREE.CylinderGeometry(0.13, 0.16, 0.1, 16).translate(0, 0.67, 0),
+      new THREE.CylinderGeometry(0.068, 0.115, 6.0, 16).translate(0, 3.7, 0),
+      new THREE.CylinderGeometry(0.09, 0.09, 0.08, 16).translate(0, 2.2, 0),
+      new THREE.BoxGeometry(0.1, 0.36, 0.035).translate(0, 1.25, -0.1), // Wartungsklappe
+      new THREE.TubeGeometry(new THREE.CubicBezierCurve3(
+        new THREE.Vector3(0, 6.6, 0), new THREE.Vector3(0, 7.55, 0), new THREE.Vector3(0, 7.45, 0.95), new THREE.Vector3(0, 7.34, 1.5)), 18, 0.055, 8),
+      new RoundedBoxGeometry(0.4, 0.11, 0.78, 2, 0.04).rotateX(-0.06).translate(0, 7.3, 1.78),
+      new THREE.BoxGeometry(0.3, 0.03, 0.18).translate(0, 7.38, 1.62), // Kühlrippen-Deckel
+    ];
+    for (const q of parts) q.deleteAttribute('uv');
+    const lampGeo = mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q)))!;
     this.addInstanced(lampGeo, metal, this.lampMatrices, true, false);
 
-    const bulb = new THREE.PlaneGeometry(0.3, 0.6).rotateX(Math.PI / 2).translate(0, 7.19, 1.75);
+    const bulb = new THREE.PlaneGeometry(0.3, 0.62).rotateX(Math.PI / 2).translate(0, 7.235, 1.8);
     this.bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.4, 2.6), side: THREE.DoubleSide });
     this.addInstanced(bulb, this.bulbMat, this.lampMatrices, false, false);
 
