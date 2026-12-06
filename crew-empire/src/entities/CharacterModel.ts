@@ -32,6 +32,12 @@ export interface Outfit {
   body?: 'm' | 'f';
   /** Vollbart (nur Männer) */
   beard?: boolean;
+  /** Art des Oberteils (sonst aus jacketLeather/shortSleeves abgeleitet) */
+  top?: 'tee' | 'longsleeve' | 'hoodie' | 'jacket' | 'uniform';
+  /** Shirt unter der offenen Jacke */
+  shirt?: string;
+  /** Jeans statt Stoffhose (sonst nach Farbe) */
+  jeans?: boolean;
 }
 
 /** Was das Spiel von einer Figur braucht – egal ob GLB-Modell oder einfache Figur. */

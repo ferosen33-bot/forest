@@ -12,12 +12,14 @@ const ACCENT = ['#ffc23d', '#ff3d8b', '#38e8ff', '#7cff6b', '#b46bff', '#ff6a3d'
 
 const HAIR_STYLES: [HairStyle, string][] = [['short', 'Kurz'], ['buzz', 'Buzz'], ['curly', 'Locken'], ['long', 'Lang'], ['bun', 'Dutt']];
 const HEADWEAR: [Headwear, string][] = [['none', 'Nichts'], ['cap', 'Cap'], ['beanie', 'Mütze'], ['bandana', 'Bandana']];
-type TopKind = 'tee' | 'shirt' | 'leather';
-const TOP_KINDS: [TopKind, string][] = [['tee', 'T-Shirt'], ['shirt', 'Hemd/Pulli'], ['leather', 'Lederjacke']];
+type TopKind = 'tee' | 'longsleeve' | 'hoodie' | 'jacket';
+const TOP_KINDS: [TopKind, string][] = [['tee', 'T-Shirt'], ['longsleeve', 'Langarm'], ['hoodie', 'Hoodie'], ['jacket', 'Lederjacke']];
+type PantsKind = 'jeans' | 'pants' | 'shorts';
+const PANTS_KINDS: [PantsKind, string][] = [['jeans', 'Jeans'], ['pants', 'Stoffhose'], ['shorts', 'Shorts']];
 
 export function defaultOutfit(): Outfit {
   return {
-    skin: '#d9a07a', hair: '#0e0c0b', hairStyle: 'short', jacket: '#ffffff', shortSleeves: true, pants: '#1d3557', shorts: false,
+    skin: '#d9a07a', hair: '#0e0c0b', hairStyle: 'short', jacket: '#ffffff', top: 'tee', shortSleeves: true, pants: '#1d3557', shorts: false, jeans: true,
     shoes: '#f2f2f2', accent: '#ff3d8b', headwear: 'none', glasses: true, build: 1.05, height: 1.0,
   };
 }
@@ -27,8 +29,8 @@ const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 export function randomOutfit(): Outfit {
   const top = pick(TOP_KINDS)[0];
   return {
-    skin: pick(SKIN), hair: pick(HAIR), hairStyle: pick(HAIR_STYLES)[0], jacket: pick(TOPS), jacketLeather: top === 'leather',
-    shortSleeves: top === 'tee', pants: pick(BOTTOMS), shorts: Math.random() < 0.4, shoes: pick(SHOES), accent: pick(ACCENT),
+    skin: pick(SKIN), hair: pick(HAIR), hairStyle: pick(HAIR_STYLES)[0], jacket: pick(TOPS), top, jacketLeather: top === 'jacket',
+    shortSleeves: top === 'tee', pants: pick(BOTTOMS), shorts: Math.random() < 0.4, jeans: Math.random() < 0.6, shoes: pick(SHOES), accent: pick(ACCENT),
     headwear: pick(HEADWEAR)[0], glasses: Math.random() < 0.4, build: 0.9 + Math.random() * 0.25, height: 0.94 + Math.random() * 0.1,
     body: Math.random() < 0.5 ? 'm' : 'f', beard: Math.random() < 0.3,
   };
@@ -75,8 +77,16 @@ export class CharacterCreator {
   }
 
   private topKind(): TopKind {
-    if (this.outfit.jacketLeather) return 'leather';
-    return this.outfit.shortSleeves ? 'tee' : 'shirt';
+    const o = this.outfit;
+    if (o.top && o.top !== 'uniform') return o.top;
+    if (o.jacketLeather) return 'jacket';
+    return o.shortSleeves ? 'tee' : 'hoodie';
+  }
+
+  private pantsKind(): PantsKind {
+    const o = this.outfit;
+    if (o.shorts) return 'shorts';
+    return o.jeans === false ? 'pants' : 'jeans';
   }
 
   private render(): void {
@@ -134,9 +144,9 @@ export class CharacterCreator {
     chips('Frisur', HAIR_STYLES, () => o.hairStyle ?? 'short', (v) => (o.hairStyle = v));
     swatches('Haarfarbe', HAIR, () => o.hair, (c) => (o.hair = c));
     if ((o.body ?? 'm') === 'm') chips('Bart', [['no', 'Ohne'], ['yes', 'Vollbart']] as ['yes' | 'no', string][], () => (o.beard ? 'yes' : 'no'), (v) => (o.beard = v === 'yes'));
-    chips('Oberteil', TOP_KINDS, () => this.topKind(), (v) => { o.jacketLeather = v === 'leather'; o.shortSleeves = v === 'tee'; });
+    chips('Oberteil', TOP_KINDS, () => this.topKind(), (v) => { o.top = v; o.jacketLeather = v === 'jacket'; o.shortSleeves = v === 'tee'; });
     swatches('Oberteil-Farbe', TOPS, () => o.jacket, (c) => (o.jacket = c));
-    chips('Hose', [['long', 'Lang'], ['shorts', 'Shorts']] as ['long' | 'shorts', string][], () => (o.shorts ? 'shorts' : 'long'), (v) => (o.shorts = v === 'shorts'));
+    chips('Hose', PANTS_KINDS, () => this.pantsKind(), (v) => { o.shorts = v === 'shorts'; o.jeans = v === 'jeans'; });
     swatches('Hosen-Farbe', BOTTOMS, () => o.pants, (c) => (o.pants = c));
     swatches('Schuhe', SHOES, () => o.shoes, (c) => (o.shoes = c));
     chips('Kopf', HEADWEAR, () => o.headwear, (v) => (o.headwear = v));

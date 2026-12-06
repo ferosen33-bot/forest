@@ -37,7 +37,7 @@ export function crewOutfit(seed: number): Outfit {
     skin: r.pick(SKIN),
     hair: r.pick(HAIR),
     jacket: r.pick(['#1a1a1d', '#2b2418', '#3a2a10', '#111', '#4a3a12']),
-    jacketLeather: r.chance(0.5),
+    ...topOf(r.pick(['jacket', 'jacket', 'hoodie', 'hoodie', 'tee', 'longsleeve'] as const)),
     pants: r.pick(PANTS),
     shoes: r.pick(SHOES),
     accent: CREW_COLOR,
@@ -48,6 +48,11 @@ export function crewOutfit(seed: number): Outfit {
   };
 }
 
+/** Oberteil-Art samt der alten Felder (für einfache Ersatzfiguren und alte Spielstände) */
+function topOf(top: NonNullable<Outfit['top']>): Pick<Outfit, 'top' | 'jacketLeather' | 'shortSleeves'> {
+  return { top, jacketLeather: top === 'jacket', shortSleeves: top === 'tee' };
+}
+
 /** Körper und Bart zufällig (Anteil Frauen = f) */
 function body(r: Random, f: number): Pick<Outfit, 'body' | 'beard' | 'hairStyle'> {
   if (r.chance(f)) return { body: 'f', hairStyle: r.pick(['long', 'bun', 'long', 'short'] as const) };
@@ -56,7 +61,7 @@ function body(r: Random, f: number): Pick<Outfit, 'body' | 'beard' | 'hairStyle'
 
 export function bossOutfit(): Outfit {
   return {
-    skin: '#d9a07a', hair: '#141110', jacket: '#1b1712', jacketLeather: true, pants: '#15171d', shoes: '#f2f2f2',
+    skin: '#d9a07a', hair: '#141110', jacket: '#1b1712', ...topOf('jacket'), shirt: '#e9e5dd', pants: '#15171d', shoes: '#f2f2f2',
     accent: CREW_COLOR, headwear: 'cap', build: 1.08, height: 1.02, body: 'm', beard: true,
   };
 }
@@ -67,7 +72,7 @@ export function rivalOutfit(f: Faction, seed: number): Outfit {
     skin: r.pick(SKIN),
     hair: r.pick(HAIR),
     jacket: r.pick(f.jackets),
-    jacketLeather: r.chance(f.leather),
+    ...topOf(r.chance(f.leather) ? 'jacket' : r.pick(['hoodie', 'hoodie', 'tee', 'longsleeve'] as const)),
     pants: r.pick(PANTS),
     shoes: r.pick(SHOES),
     accent: f.color,
@@ -90,7 +95,7 @@ export function civilianOutfit(seed: number): Outfit {
     hair: r.pick(HAIR),
     hairStyle: r.pick(HAIR_STYLES),
     jacket: r.pick(SUMMER_TOPS),
-    shortSleeves: r.chance(0.8),
+    ...topOf(r.chance(0.75) ? 'tee' : r.pick(['longsleeve', 'hoodie'] as const)),
     pants: r.pick(SUMMER_BOTTOMS),
     shorts: r.chance(0.55),
     shoes: r.pick(SHOES),
@@ -106,7 +111,7 @@ export function civilianOutfit(seed: number): Outfit {
 export function policeOutfit(seed: number): Outfit {
   const r = new Random(seed);
   return {
-    skin: r.pick(SKIN), hair: r.pick(HAIR), jacket: '#1b2a4a', shortSleeves: r.chance(0.5),
+    skin: r.pick(SKIN), hair: r.pick(HAIR), jacket: '#1b2a4a', top: 'uniform', shortSleeves: r.chance(0.5), jeans: false,
     pants: '#141c2e', shoes: '#0d0d0d', accent: '#e8c547', headwear: 'police', glasses: r.chance(0.3),
     build: r.range(1.0, 1.15), height: r.range(0.98, 1.06),
     ...(r.chance(0.3) ? { body: 'f' as const, hairStyle: 'bun' as const } : { body: 'm' as const, hairStyle: 'short' as const }),

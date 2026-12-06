@@ -3,7 +3,8 @@ import './style.css';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
 import { loadState } from './game/State';
-import { loadModels } from './world/Models';
+import { loadModels, Models } from './world/Models';
+import { prewarmGarments } from './entities/Garments';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,6 +21,8 @@ const modelsReady = loadModels((f) => {
   const el = document.getElementById('loading');
   if (el && !el.classList.contains('hidden')) el.textContent = `3D-Modelle werden geladen … ${Math.round(f * 100)} %`;
 });
+// Kleidung im Hintergrund vornähen, sobald die Figuren da sind
+void modelsReady.then((ok) => { if (ok) prewarmGarments(Models.bodies); });
 
 async function goFullscreen(): Promise<void> {
   try {

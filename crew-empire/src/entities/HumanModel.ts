@@ -1,12 +1,14 @@
 // Echte Figur aus dem GLB-Modell: Skelett + Motion-Capture-artige Animationen (Gehen, Joggen,
-// Sprinten, Schlagen, Treffer, K.O., Aufstehen). Kleidung wird per Shader auf den Körper gelegt:
-// Oberteil, Hose und Schuhe bekommen frei wählbare Farben, Haut wird auf den Hautton umgefärbt.
+// Sprinten, Schlagen, Treffer, K.O., Aufstehen). Kleidung sind eigene Meshes (Garments.ts), die
+// am selben Skelett hängen. Darunter färbt der Shader den Körper passend ein (Haut auf den Hautton,
+// unter der Kleidung in Stofffarbe – so blitzt bei starken Posen nie nackte Haut durch).
 // Frisuren, Bart, Mützen und Brille hängen am Kopfknochen.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit } from './CharacterModel';
+import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
 const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
@@ -41,6 +43,7 @@ const vertexHead = /* glsl */ `
   attribute vec3 rest;
   uniform vec4 uFlags;
   uniform float uInflate;
+  uniform float uShrink;
   varying vec3 vRest;
   ${MASKS}
 `;
@@ -51,6 +54,8 @@ const vertexBody = /* glsl */ `
     vec4 cm = clothMasks(rest);
     // Stoff trägt etwas auf: Jacke mehr als Shirt
     transformed += objectNormal * uInflate * (cm.x * (0.007 + uFlags.z * 0.012) + cm.y * 0.006);
+    // unter echten Schuhen den Fuß etwas einziehen, damit keine Zehen durchstechen
+    transformed -= objectNormal * uShrink * cm.z * 0.016;
   }
 `;
 const fragHead = /* glsl */ `
@@ -111,9 +116,10 @@ const fragNormal = /* glsl */ `
   #endif
 `;
 
-function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyAsset): THREE.MeshStandardMaterial {
+function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyAsset, garments: boolean): THREE.MeshStandardMaterial {
   const L = asset.lines;
-  const inflate = 1 / asset.meshScale;
+  // mit echter Kleidung darüber trägt die Unterlage nicht auf
+  const inflate = garments ? 0 : 1 / asset.meshScale;
   const m = src.clone();
   m.side = THREE.FrontSide;
   const lin = (hex: string) => new THREE.Color(hex);
@@ -125,6 +131,7 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
     uShoes: { value: lin(o.shoes) },
     uFlags: { value: new THREE.Vector4(o.shortSleeves ? 1 : 0, o.shorts ? 1 : 0, o.jacketLeather ? 1 : 0, 0) },
     uInflate: { value: inflate },
+    uShrink: { value: garments ? 1 / asset.meshScale : 0 },
     uBelt: { value: lin(o.jacketLeather ? '#2a1d14' : '#141414') },
     uL1: { value: new THREE.Vector4(L.waist, L.neck, L.ankle, o.shorts ? L.knee + 0.07 : L.ankle - 0.01) },
     uL2: { value: new THREE.Vector4(L.shoulder, o.shortSleeves ? L.shoulder + (L.elbow - L.shoulder) * 0.5 : L.wrist, L.wrist, 0) },
@@ -139,6 +146,7 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
       .replace('#include <normal_fragment_maps>', fragNormal);
   };
   m.customProgramCacheKey = () => 'human-outfit';
+  m.userData.u = uniforms;
   return m;
 }
 
@@ -200,6 +208,7 @@ export class HumanModel implements CharacterRig {
   private asset: BodyAsset;
   private materials: THREE.Material[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
+  private disposed = false;
 
   constructor(o: Outfit) {
     const bodyType: BodyType = o.body ?? 'm';
@@ -211,13 +220,20 @@ export class HumanModel implements CharacterRig {
     const height = o.height ?? 1;
     this.body.scale.set(build * (bodyType === 'f' ? 0.98 : 1), height, build);
 
+    // Kleidung: Art des Oberteils/der Hose; die Körper-Unterlage bekommt passende Farben
+    const topKind = topKindOf(o), bottom = bottomKindOf(o), short = shortSleevesOf(o, topKind);
+    const shirt = o.shirt ?? (new THREE.Color(o.jacket).getHSL({ h: 0, s: 0, l: 0 }).l < 0.3 ? '#e9e5dd' : '#1b1b1d');
+    // bis die Kleidung genäht ist (Worker, meist wenige Millisekunden), zeigt die Unterlage das Outfit aufgemalt
+    const painted: Outfit = { ...o, jacketLeather: topKind === 'jacket', shortSleeves: short, shorts: bottom === 'shorts' };
+    let bodyMesh: THREE.SkinnedMesh | null = null;
     inst.traverse((obj) => {
       const mesh = obj as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh && mesh.geometry.attributes.cloth) bodyMesh = mesh;
       if (!mesh.isMesh) return;
       mesh.frustumCulled = true;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (mesh.geometry.attributes.cloth) {
-        mesh.material = outfitMaterial(mat, o, asset);
+        mesh.material = outfitMaterial(mat, painted, asset, false);
         this.materials.push(mesh.material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -228,6 +244,31 @@ export class HumanModel implements CharacterRig {
         mesh.castShadow = false;
       }
     });
+
+    if (bodyMesh) {
+      const bm = bodyMesh as THREE.SkinnedMesh;
+      void garmentGeometryAsync(asset, bodyType, topKind, short, bottom).then((geo) => {
+        if (this.disposed) return;
+        const gm = new THREE.SkinnedMesh(geo, garmentMaterial(o, topKind, bottom, asset));
+        gm.position.copy(bm.position);
+        gm.quaternion.copy(bm.quaternion);
+        gm.scale.copy(bm.scale);
+        gm.castShadow = true;
+        gm.receiveShadow = true;
+        gm.name = 'garments';
+        bm.parent!.add(gm);
+        gm.bind(bm.skeleton, bm.bindMatrix);
+        this.materials.push(gm.material as THREE.Material);
+        // Unterlage: trägt nicht mehr auf, Füße eingezogen, unter der Jacke das Shirt
+        const u = (bm.material as THREE.MeshStandardMaterial).userData.u;
+        if (u) {
+          u.uInflate.value = 0;
+          u.uShrink.value = 1 / asset.meshScale;
+          u.uFlags.value.z = 0;
+          if (topKind === 'jacket') u.uTop.value.set(shirt);
+        }
+      });
+    }
 
     // Kopfschmuck am Kopfknochen (Geometrie im Figurenraum → in Knochenraum umrechnen)
     const headBone = inst.getObjectByName('Head')!;
@@ -297,29 +338,6 @@ export class HumanModel implements CharacterRig {
       attach(g, accMaterial('#08080a', 0.12, 0.6), new THREE.Matrix4().makeTranslation(hc.x, e.y + 0.003, e.z + 0.022), false);
     }
 
-    // Schuhe: Sneaker am Fußknochen (Obermaterial + Sohle)
-    const dark = new THREE.Color(o.shoes).getHSL({ h: 0, s: 0, l: 0 }).l < 0.25;
-    for (const f of asset.feet) {
-      const bone = inst.getObjectByName(f.bone);
-      if (!bone || f.box.isEmpty()) continue;
-      const fs = f.box.getSize(new THREE.Vector3());
-      const fc = f.box.getCenter(new THREE.Vector3());
-      const len = fs.z * 1.02, wid = fs.x * 1.06, hgt = Math.max(0.065, fs.y * 0.55);
-      const upper = new RoundedBoxGeometry(wid, hgt, len, 3, Math.min(0.035, wid * 0.45));
-      const sole = new RoundedBoxGeometry(wid * 1.01, 0.024, len * 1.01, 2, 0.01);
-      this.extraGeos.push(upper, sole);
-      const toBone = f.rest.clone().invert();
-      const put = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.matrixAutoUpdate = false;
-        mesh.matrix.multiplyMatrices(toBone, new THREE.Matrix4().makeTranslation(fc.x, y, fc.z + fs.z * 0.02));
-        mesh.castShadow = true;
-        bone.add(mesh);
-      };
-      put(upper, accMaterial(o.shoes, 0.6), 0.024 + hgt / 2);
-      put(sole, accMaterial(dark ? '#e9e6df' : '#2a2a2a', 0.8), 0.013);
-    }
-
     // Animationen
     this.mixer = new THREE.AnimationMixer(inst);
     const idle = IDLES[Math.floor(Math.random() * IDLES.length)];
@@ -339,6 +357,7 @@ export class HumanModel implements CharacterRig {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     for (const m of this.materials) m.dispose();
