@@ -1,0 +1,472 @@
+// Echte Figur aus dem GLB-Modell: Skelett + Motion-Capture-artige Animationen (Gehen, Joggen,
+// Sprinten, Schlagen, Treffer, K.O., Aufstehen). Kleidung wird per Shader auf den Körper gelegt:
+// Oberteil, Hose und Schuhe bekommen frei wählbare Farben, Haut wird auf den Hautton umgefärbt.
+// Frisuren, Bart, Mützen und Brille hängen am Kopfknochen.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Models, type BodyAsset, type BodyType } from '../world/Models';
+import type { CharacterRig, Outfit } from './CharacterModel';
+
+// Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
+const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
+
+// Kleidungsgrenzen aus der Ruhelage (T-Pose, Meter): Arme liegen entlang x, Beine unter der Taille.
+// uL1 = (Taille, Halsansatz, Knöchel, Hosenende), uL2 = (Schulter-x, Ärmelende-x, Handgelenk-x, -)
+const MASKS = /* glsl */ `
+  uniform vec4 uL1;
+  uniform vec4 uL2;
+  // x = Oberteil, y = Hose, z = Schuhe, w = Saum (0..1, für dunklere Ränder)
+  vec4 clothMasks(vec3 r) {
+    float ax = abs(r.x);
+    float arm = step(uL2.x, ax) * step(uL1.x + 0.22, r.y);
+    // Kragen: vorne etwas tiefer, Hals bleibt frei
+    float neckLine = uL1.y - 0.028 * smoothstep(-0.03, 0.07, r.z) * (1.0 - smoothstep(0.03, 0.11, ax)) + smoothstep(0.05, 0.14, ax) * 0.05;
+    float torso = (1.0 - arm) * step(uL1.x, r.y) * step(r.y, neckLine);
+    float sleeve = arm * step(ax, uL2.y);
+    float top = max(torso, sleeve);
+    float legs = (1.0 - arm) * step(r.y, uL1.x) * step(uL1.w, r.y);
+    float shoe = step(r.y, uL1.z);
+    legs *= 1.0 - shoe;
+    float hem = 0.0;
+    hem = max(hem, torso * (1.0 - smoothstep(0.0, 0.022, r.y - uL1.x)));
+    hem = max(hem, sleeve * (1.0 - smoothstep(0.0, 0.018, uL2.y - ax)));
+    hem = max(hem, torso * (1.0 - smoothstep(0.0, 0.012, neckLine - r.y)));
+    hem = max(hem, legs * (1.0 - smoothstep(0.0, 0.035, uL1.x - r.y)) * 1.3);
+    hem = max(hem, legs * (1.0 - smoothstep(0.0, 0.02, r.y - uL1.w)));
+    return vec4(top, legs, shoe, min(hem, 1.0));
+  }
+`;
+const vertexHead = /* glsl */ `
+  attribute vec3 rest;
+  uniform vec4 uFlags;
+  uniform float uInflate;
+  varying vec3 vRest;
+  ${MASKS}
+`;
+const vertexBody = /* glsl */ `
+  #include <begin_vertex>
+  vRest = rest;
+  {
+    vec4 cm = clothMasks(rest);
+    // Stoff trägt etwas auf: Jacke mehr als Shirt
+    transformed += objectNormal * uInflate * (cm.x * (0.007 + uFlags.z * 0.012) + cm.y * 0.006);
+  }
+`;
+const fragHead = /* glsl */ `
+  uniform vec3 uSkin;
+  uniform vec3 uTop;
+  uniform vec3 uPants;
+  uniform vec3 uShoes;
+  uniform vec3 uBelt;
+  uniform vec4 uFlags;
+  varying vec3 vRest;
+  ${MASKS}
+  float clothM = 0.0;
+  float vTop = 0.0;
+  float vShoe = 0.0;
+`;
+const fragMap = /* glsl */ `
+  #include <map_fragment>
+  {
+    vec4 cm = clothMasks(vRest);
+    vTop = cm.x;
+    vShoe = cm.z;
+    clothM = clamp(cm.x + cm.y + cm.z, 0.0, 1.0);
+    float lum = 0.21;
+    #ifdef USE_MAP
+      lum = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    #endif
+    // nur grobe Schattierung der Textur übernehmen – keine Muskeln auf den Stoff malen
+    float shade = clamp(lum / 0.21, 0.9, 1.06);
+    // feine Stoff-Unruhe
+    shade *= 0.965 + 0.07 * fract(sin(dot(floor(vMapUv * 420.0), vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 cloth = uTop * cm.x + uPants * cm.y + uShoes * cm.z;
+    // Säume und Bund etwas dunkler, Gürtel an der Hose
+    float belt = cm.y * (1.0 - smoothstep(0.0, 0.035, uL1.x - vRest.y));
+    cloth = mix(cloth * (1.0 - 0.28 * cm.w), uBelt, belt * 0.85);
+    diffuseColor.rgb = mix(diffuseColor.rgb * uSkin, cloth * shade, clothM);
+  }
+`;
+const fragRough = /* glsl */ `
+  #include <roughnessmap_fragment>
+  {
+    float leather = uFlags.z * vTop;
+    float rCloth = mix(0.9, 0.48, leather);
+    rCloth = mix(rCloth, 0.5, vShoe);
+    roughnessFactor = mix(roughnessFactor, rCloth, clothM);
+  }
+`;
+const fragMetal = /* glsl */ `
+  #include <metalnessmap_fragment>
+  metalnessFactor *= 1.0 - clothM;
+`;
+const fragNormal = /* glsl */ `
+  #ifdef USE_NORMALMAP_TANGENTSPACE
+    vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+    mapN.xy *= normalScale * mix(1.0, 0.06, clothM);
+    normal = normalize(tbn * mapN);
+  #else
+    #include <normal_fragment_maps>
+  #endif
+`;
+
+function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyAsset): THREE.MeshStandardMaterial {
+  const L = asset.lines;
+  const inflate = 1 / asset.meshScale;
+  const m = src.clone();
+  m.side = THREE.FrontSide;
+  const lin = (hex: string) => new THREE.Color(hex);
+  const skin = lin(o.skin);
+  const uniforms = {
+    uSkin: { value: new THREE.Color(skin.r / SKIN_REF.r, skin.g / SKIN_REF.g, skin.b / SKIN_REF.b) },
+    uTop: { value: lin(o.jacket) },
+    uPants: { value: lin(o.pants) },
+    uShoes: { value: lin(o.shoes) },
+    uFlags: { value: new THREE.Vector4(o.shortSleeves ? 1 : 0, o.shorts ? 1 : 0, o.jacketLeather ? 1 : 0, 0) },
+    uInflate: { value: inflate },
+    uBelt: { value: lin(o.jacketLeather ? '#2a1d14' : '#141414') },
+    uL1: { value: new THREE.Vector4(L.waist, L.neck, L.ankle, o.shorts ? L.knee + 0.07 : L.ankle - 0.01) },
+    uL2: { value: new THREE.Vector4(L.shoulder, o.shortSleeves ? L.shoulder + (L.elbow - L.shoulder) * 0.5 : L.wrist, L.wrist, 0) },
+  };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
+    shader.fragmentShader = fragHead + shader.fragmentShader
+      .replace('#include <map_fragment>', fragMap)
+      .replace('#include <roughnessmap_fragment>', fragRough)
+      .replace('#include <metalnessmap_fragment>', fragMetal)
+      .replace('#include <normal_fragment_maps>', fragNormal);
+  };
+  m.customProgramCacheKey = () => 'human-outfit';
+  return m;
+}
+
+const hairMats = new Map<string, THREE.MeshStandardMaterial>();
+function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
+  const key = `${src.uuid}|${color}`;
+  let m = hairMats.get(key);
+  if (!m) {
+    m = src.clone();
+    // Haartextur ist grau (≈0.28 linear) → Farbe so skalieren, dass der Ton stimmt
+    m.color = new THREE.Color(color).multiplyScalar(2.4);
+    m.roughness = 0.6;
+    m.side = THREE.FrontSide;
+    hairMats.set(key, m);
+  }
+  return m;
+}
+const accMats = new Map<string, THREE.MeshStandardMaterial>();
+function accMaterial(color: string, rough = 0.8, metal = 0): THREE.MeshStandardMaterial {
+  const key = `${color}|${rough}|${metal}`;
+  let m = accMats.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    accMats.set(key, m);
+  }
+  return m;
+}
+
+/** Frisur je Stil und Körper */
+function hairFor(style: string, body: BodyType): string[] {
+  if (body === 'm') {
+    if (style === 'buzz') return ['Hair_Buzzed'];
+    if (style === 'long') return ['Hair_Long'];
+    if (style === 'bun') return ['Hair_Buns'];
+    if (style === 'curly') return ['Hair_Buzzed'];
+    return ['Hair_SimpleParted'];
+  }
+  if (style === 'buzz') return ['Hair_BuzzedFemale'];
+  if (style === 'bun') return ['Hair_Buns'];
+  if (style === 'short') return ['Hair_BuzzedFemale'];
+  return ['Hair_Long'];
+}
+
+const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
+const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Idle_Talking_Loop'];
+
+export class HumanModel implements CharacterRig {
+  readonly root = new THREE.Group();
+  private body = new THREE.Group();
+  private mixer: THREE.AnimationMixer;
+  private loco: THREE.AnimationAction[] = [];
+  private locoW = [1, 0, 0, 0];
+  private oneShot: { a: THREE.AnimationAction; t: number; dur: number } | null = null;
+  private ko: THREE.AnimationAction | null = null;
+  private koW = 0;
+  private knockedOut = false;
+  private getUp: { a: THREE.AnimationAction; t: number; dur: number } | null = null;
+  private punchSide = 1;
+  private asset: BodyAsset;
+  private materials: THREE.Material[] = [];
+  private extraGeos: THREE.BufferGeometry[] = [];
+
+  constructor(o: Outfit) {
+    const bodyType: BodyType = o.body ?? 'm';
+    const asset = this.asset = Models.bodies[bodyType]!;
+    const inst = SkeletonUtils.clone(asset.gltf.scene);
+    this.root.add(this.body);
+    this.body.add(inst);
+    const build = o.build ?? 1;
+    const height = o.height ?? 1;
+    this.body.scale.set(build * (bodyType === 'f' ? 0.98 : 1), height, build);
+
+    inst.traverse((obj) => {
+      const mesh = obj as THREE.SkinnedMesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = true;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mesh.geometry.attributes.cloth) {
+        mesh.material = outfitMaterial(mat, o, asset);
+        this.materials.push(mesh.material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      } else if (/brow/i.test(mesh.name) || /hair/i.test(mat.name)) {
+        mesh.material = hairMaterial(mat, darker(o.hair));
+        mesh.castShadow = false;
+      } else {
+        mesh.castShadow = false;
+      }
+    });
+
+    // Kopfschmuck am Kopfknochen (Geometrie im Figurenraum → in Knochenraum umrechnen)
+    const headBone = inst.getObjectByName('Head')!;
+    const toHead = asset.headRest.clone().invert();
+    const attach = (geo: THREE.BufferGeometry, mat: THREE.Material, model = new THREE.Matrix4(), shadow = true) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.multiplyMatrices(toHead, model);
+      mesh.castShadow = shadow;
+      headBone.add(mesh);
+      return mesh;
+    };
+    const hb = asset.head;
+    const hc = hb.getCenter(new THREE.Vector3());
+    const hs = hb.getSize(new THREE.Vector3());
+    const style = o.hairStyle ?? 'short';
+    const covered = o.headwear === 'cap' || o.headwear === 'beanie' || o.headwear === 'police';
+    let hairNames = hairFor(style, bodyType);
+    // unter Cap/Mütze nur kurzes Haar, damit nichts durch den Stoff sticht (lange Haare hängen heraus)
+    if (covered && !(bodyType === 'f' && style === 'long')) hairNames = hairFor('buzz', bodyType);
+    if (o.beard && bodyType === 'm') hairNames = [...hairNames, 'Hair_Beard'];
+    let hairTop = hb.max.y;
+    for (const n of hairNames) {
+      const h = Models.hair.get(n);
+      if (!h) continue;
+      const fit = fitMatrix(Models.bodies[h.native]!.head, hb, h.native !== bodyType);
+      attach(h.geo, hairMaterial(h.material, o.hair), fit);
+      if (n !== 'Hair_Beard') hairTop = Math.max(hairTop, h.geo.boundingBox!.clone().applyMatrix4(fit).max.y);
+    }
+
+    // Kopf als Ellipsoid: Halbachsen aus der Kopfbox (Nase/Kinn etwas abgezogen)
+    const rx = hs.x * 0.5, rz = hs.z * 0.46;
+    const accent = o.accent;
+    const top = Math.max(hb.max.y, hairTop - 0.012);
+    if (o.headwear === 'cap' || o.headwear === 'police') {
+      const ry = o.headwear === 'police' ? 0.07 : 0.085;
+      const cy = top - ry * 0.92;
+      const dome = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(rx * 1.16, ry, rz * 1.12);
+      this.extraGeos.push(dome);
+      const col = o.headwear === 'police' ? '#141c2c' : accent;
+      attach(dome, accMaterial(col, 0.75), new THREE.Matrix4().makeTranslation(hc.x, cy, hc.z - 0.006));
+      const brim = new THREE.CylinderGeometry(1, 1, 0.01, 20, 1, false, -Math.PI / 2, Math.PI).scale(rx * 1.05, 1, rz * 0.62);
+      this.extraGeos.push(brim);
+      const bm = new THREE.Matrix4().makeTranslation(hc.x, cy + 0.006, hc.z + rz * 0.95).multiply(new THREE.Matrix4().makeRotationX(0.12));
+      attach(brim, accMaterial(o.headwear === 'police' ? '#0a0a0a' : col, 0.6), bm);
+      if (o.headwear === 'police') {
+        const crown = new THREE.CylinderGeometry(1.06, 1, 0.045, 24).scale(rx * 1.18, 1, rz * 1.14);
+        const band = new THREE.CylinderGeometry(1.005, 1.005, 0.022, 24, 1, true).scale(rx * 1.18, 1, rz * 1.14);
+        this.extraGeos.push(crown, band);
+        attach(crown, accMaterial('#141c2c', 0.7), new THREE.Matrix4().makeTranslation(hc.x, cy + 0.045, hc.z - 0.006));
+        attach(band, accMaterial('#c9a24a', 0.35, 0.8), new THREE.Matrix4().makeTranslation(hc.x, cy + 0.032, hc.z - 0.006), false);
+      }
+    } else if (o.headwear === 'beanie') {
+      const ry = 0.11;
+      const g = new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(rx * 1.18, ry, rz * 1.15);
+      this.extraGeos.push(g);
+      attach(g, accMaterial(accent, 0.95), new THREE.Matrix4().makeTranslation(hc.x, top - ry * 0.95, hc.z - 0.01));
+    } else if (o.headwear === 'bandana') {
+      const g = new THREE.TorusGeometry(1, 0.13, 8, 28).rotateX(Math.PI / 2).scale(rx * 1.06, 0.12, rz * 1.1);
+      this.extraGeos.push(g);
+      attach(g, accMaterial(accent, 0.85), new THREE.Matrix4().makeTranslation(hc.x, asset.eyes.y + 0.045, hc.z - 0.008));
+    }
+    if (o.glasses) {
+      const e = asset.eyes;
+      const g = new RoundedBoxGeometry(hs.x * 0.86, 0.036, 0.014, 2, 0.007);
+      this.extraGeos.push(g);
+      attach(g, accMaterial('#08080a', 0.12, 0.6), new THREE.Matrix4().makeTranslation(hc.x, e.y + 0.003, e.z + 0.022), false);
+    }
+
+    // Schuhe: Sneaker am Fußknochen (Obermaterial + Sohle)
+    const dark = new THREE.Color(o.shoes).getHSL({ h: 0, s: 0, l: 0 }).l < 0.25;
+    for (const f of asset.feet) {
+      const bone = inst.getObjectByName(f.bone);
+      if (!bone || f.box.isEmpty()) continue;
+      const fs = f.box.getSize(new THREE.Vector3());
+      const fc = f.box.getCenter(new THREE.Vector3());
+      const len = fs.z * 1.02, wid = fs.x * 1.06, hgt = Math.max(0.065, fs.y * 0.55);
+      const upper = new RoundedBoxGeometry(wid, hgt, len, 3, Math.min(0.035, wid * 0.45));
+      const sole = new RoundedBoxGeometry(wid * 1.01, 0.024, len * 1.01, 2, 0.01);
+      this.extraGeos.push(upper, sole);
+      const toBone = f.rest.clone().invert();
+      const put = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.multiplyMatrices(toBone, new THREE.Matrix4().makeTranslation(fc.x, y, fc.z + fs.z * 0.02));
+        mesh.castShadow = true;
+        bone.add(mesh);
+      };
+      put(upper, accMaterial(o.shoes, 0.6), 0.024 + hgt / 2);
+      put(sole, accMaterial(dark ? '#e9e6df' : '#2a2a2a', 0.8), 0.013);
+    }
+
+    // Animationen
+    this.mixer = new THREE.AnimationMixer(inst);
+    const idle = IDLES[Math.floor(Math.random() * IDLES.length)];
+    for (const n of LOCO) {
+      const clip = asset.clips.get(n === 'Idle' ? idle : n) ?? asset.clips.get('Idle_Loop')!;
+      const a = this.mixer.clipAction(clip);
+      a.play();
+      a.time = Math.random() * clip.duration;
+      a.setEffectiveWeight(n === 'Idle' ? 1 : 0);
+      this.loco.push(a);
+    }
+    this.update(0, 0);
+  }
+
+  setVisible(v: boolean): void {
+    this.root.visible = v;
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.mixer.getRoot());
+    for (const m of this.materials) m.dispose();
+    for (const g of this.extraGeos) g.dispose();
+  }
+
+  private play(name: string, fade = 0.08): { a: THREE.AnimationAction; t: number; dur: number } | null {
+    const clip = this.asset.clips.get(name);
+    if (!clip) return null;
+    const a = this.mixer.clipAction(clip);
+    a.reset();
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.play();
+    void fade;
+    return { a, t: 0, dur: clip.duration };
+  }
+
+  punch(): void {
+    if (this.knockedOut) return;
+    this.punchSide = -this.punchSide;
+    const name = this.punchSide > 0 ? 'Punch_Cross' : Math.random() < 0.3 ? 'Melee_Hook' : 'Punch_Jab';
+    this.stopOneShot();
+    this.oneShot = this.play(name);
+    if (this.oneShot) this.oneShot.a.timeScale = 1.35;
+  }
+
+  hit(): void {
+    if (this.knockedOut || (this.oneShot && this.oneShot.t < 0.2)) return;
+    this.stopOneShot();
+    this.oneShot = this.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head');
+  }
+
+  setKnockedOut(v: boolean): void {
+    if (v === this.knockedOut) return;
+    this.knockedOut = v;
+    if (v) {
+      this.stopOneShot();
+      this.getUp?.a.stop();
+      this.getUp = null;
+      const p = this.play('Death01');
+      this.ko = p?.a ?? null;
+      this.koW = 0;
+    } else {
+      this.getUp = this.play('LayToIdle');
+      if (this.getUp) this.getUp.a.timeScale = 1.4;
+    }
+  }
+
+  private stopOneShot(): void {
+    if (this.oneShot) {
+      this.oneShot.a.stop();
+      this.oneShot = null;
+    }
+  }
+
+  /** @param speed aktuelle Geschwindigkeit in m/s */
+  update(dt: number, speed: number): void {
+    // Zielgewichte: Stehen / Gehen / Joggen / Sprinten
+    const target = [0, 0, 0, 0];
+    if (speed < 0.2) target[0] = 1;
+    else if (speed < 2.6) target[1] = 1;
+    else if (speed < 5.8) target[2] = 1;
+    else target[3] = 1;
+    const k = Math.min(1, dt * 7);
+    for (let i = 0; i < 4; i++) this.locoW[i] += (target[i] - this.locoW[i]) * k;
+    this.loco[1].timeScale = THREE.MathUtils.clamp(speed / 1.45, 0.6, 1.6);
+    this.loco[2].timeScale = THREE.MathUtils.clamp(speed / 3.9, 0.75, 1.5);
+    this.loco[3].timeScale = THREE.MathUtils.clamp(speed / 6.8, 0.8, 1.35);
+
+    // Einmal-Animationen (Schlag, Treffer) überblenden den Bewegungsablauf
+    let over = 0;
+    if (this.oneShot) {
+      const o = this.oneShot;
+      o.t += dt * o.a.timeScale;
+      const fadeIn = Math.min(1, o.t / 0.06);
+      const fadeOut = Math.min(1, (o.dur - o.t) / 0.15);
+      over = Math.max(0, Math.min(fadeIn, fadeOut));
+      o.a.setEffectiveWeight(over);
+      if (o.t >= o.dur) this.stopOneShot();
+    }
+    // K.O.: Umfallen, liegen bleiben; danach Aufstehen
+    if (this.ko) {
+      this.koW += ((this.knockedOut ? 1 : 0) - this.koW) * Math.min(1, dt * (this.knockedOut ? 10 : 6));
+      if (!this.knockedOut && this.getUp) this.koW = 0;
+      this.ko.setEffectiveWeight(this.koW);
+      if (!this.knockedOut && this.koW < 0.01 && !this.getUp) {
+        this.ko.stop();
+        this.ko = null;
+      }
+    }
+    let up = 0;
+    if (this.getUp) {
+      const g = this.getUp;
+      g.t += dt * g.a.timeScale;
+      up = Math.min(1, (g.dur - g.t) / 0.3);
+      g.a.setEffectiveWeight(Math.max(0, up));
+      if (g.t >= g.dur) {
+        g.a.stop();
+        this.getUp = null;
+        this.ko?.stop();
+        this.ko = null;
+      }
+    }
+    const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0);
+    for (let i = 0; i < 4; i++) {
+      const w = this.locoW[i] * (1 - busy);
+      this.loco[i].setEffectiveWeight(w);
+      this.loco[i].enabled = w > 0.002 || i === 0;
+    }
+    this.mixer.update(dt);
+  }
+}
+
+/** Augenbrauen/Bart etwas dunkler als das Haupthaar */
+function darker(hex: string): string {
+  return '#' + new THREE.Color(hex).multiplyScalar(0.75).getHexString();
+}
+
+/** Frisur eines anderen Körpers auf diesen Kopf anpassen (Skalieren + Verschieben). */
+function fitMatrix(from: THREE.Box3, to: THREE.Box3, needed: boolean): THREE.Matrix4 {
+  if (!needed) return new THREE.Matrix4();
+  const fs = from.getSize(new THREE.Vector3());
+  const ts = to.getSize(new THREE.Vector3());
+  const s = new THREE.Vector3(ts.x / fs.x, ts.y / fs.y, ts.z / fs.z);
+  const fc = from.getCenter(new THREE.Vector3());
+  const tc = to.getCenter(new THREE.Vector3());
+  return new THREE.Matrix4().makeTranslation(tc.x, tc.y, tc.z)
+    .multiply(new THREE.Matrix4().makeScale(s.x * 1.02, s.y * 1.02, s.z * 1.02))
+    .multiply(new THREE.Matrix4().makeTranslation(-fc.x, -fc.y, -fc.z));
+}

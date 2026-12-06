@@ -2,8 +2,9 @@
 // mit Driften, Federung (Wanken/Nicken), lenkenden Vorderrädern, Bremslichtern und Blaulicht.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { City } from '../world/City';
+import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
@@ -28,7 +29,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
     colors: ['#e8e8ea', '#0c0c0e', '#8d9095', '#6e0d14', '#0f2147', '#3a3d42', '#c9b79c'] },
   sport: { label: 'Sportwagen', length: 4.4, width: 2.0, bodyH: 0.52, cabinLen: 1.9, cabinH: 0.46, cabinZ: -0.35, wheelR: 0.37, maxSpeed: 55, accel: 15, grip: 8.5,
     colors: ['#ff2e63', '#08d9d6', '#ffffff', '#f9ed69', '#ff8a00', '#111111', '#b14aed'] },
-  muscle: { label: 'Muscle Car', length: 4.8, width: 2.0, bodyH: 0.62, cabinLen: 2.0, cabinH: 0.5, cabinZ: -0.45, wheelR: 0.38, maxSpeed: 48, accel: 13, grip: 6,
+  muscle: { label: 'Muscle Car', length: 4.6, width: 2.0, bodyH: 0.62, cabinLen: 2.0, cabinH: 0.5, cabinZ: -0.45, wheelR: 0.38, maxSpeed: 48, accel: 13, grip: 6,
     colors: ['#c1121f', '#003049', '#f77f00', '#111111', '#2a9d8f', '#ffffff'] },
   suv: { label: 'SUV', length: 4.8, width: 2.05, bodyH: 0.85, cabinLen: 2.9, cabinH: 0.7, cabinZ: -0.2, wheelR: 0.42, maxSpeed: 36, accel: 8.5, grip: 6.5,
     colors: ['#0c0c0e', '#e8e8ea', '#4a4e54', '#1e3a2a', '#5a4632'] },
@@ -36,7 +37,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
     colors: ['#f2f2f2', '#d9e4ec', '#f4d35e', '#7fb7be'] },
   taxi: { label: 'Taxi', length: 4.6, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
     colors: ['#ffc300'] },
-  police: { label: 'Streifenwagen', length: 4.7, width: 1.95, bodyH: 0.64, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.37, maxSpeed: 50, accel: 13, grip: 8,
+  police: { label: 'Streifenwagen', length: 4.6, width: 1.95, bodyH: 0.64, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.37, maxSpeed: 50, accel: 13, grip: 8,
     colors: ['#f5f5f5'] },
 };
 
@@ -123,6 +124,8 @@ const M = {
   head: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 2.6) }),
   taxiSign: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 0.6) }),
   policeBlack: new THREE.MeshPhysicalMaterial({ color: '#0d0f14', metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }),
+  plate: new THREE.MeshStandardMaterial({ color: '#d8d8d8', roughness: 0.4, metalness: 0.3 }),
+  grey: new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.45, metalness: 0.6 }),
 };
 
 /** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
@@ -308,6 +311,128 @@ function kindGeo(kind: VehicleKind): KindGeo {
   return g;
 }
 
+// ---------------------------------------------------------------- Echte Modelle (GLB)
+
+/** Welches Modell aus cars.glb für welchen Typ (bei mehreren: Variante nach Farbe) */
+const MODEL_OF: Record<VehicleKind, string[]> = {
+  sedan: ['NormalCar1', 'NormalCar2'], sport: ['SportsCar2'], muscle: ['SportsCar'], suv: ['SUV'], van: ['SUV'], taxi: ['Taxi'], police: ['Cop'],
+};
+/** Zusätzliche Streckung (Lieferwagen = höherer, längerer SUV) */
+const STRETCH: Partial<Record<VehicleKind, [number, number, number]>> = { van: [1.06, 1.14, 1.1] };
+
+type Role = 'paint' | 'glass' | 'trim' | 'grey' | 'head' | 'tail' | 'plate' | 'policeBlack' | 'sirenRed' | 'sirenBlue' | 'sirenWhite';
+interface ModelWheel { tire: THREE.BufferGeometry; rim: THREE.BufferGeometry; center: THREE.Vector3; front: boolean }
+interface ModelParts { parts: Partial<Record<Role, THREE.BufferGeometry>>; wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number }
+const modelCache = new Map<string, ModelParts | null>();
+
+function roleOf(mat: string, model: string): Role {
+  if (mat === 'Windows') return 'glass';
+  if (mat === 'Headlights') return 'head';
+  if (mat === 'TailLights') return 'tail';
+  if (mat === 'BlueLights') return 'sirenBlue';
+  if (mat === 'WhiteLights') return 'sirenWhite';
+  if (mat === 'Grey') return 'grey';
+  if (mat === 'Material.007') return 'plate';
+  if (mat === 'Black') return model === 'Cop' ? 'policeBlack' : 'trim';
+  return 'paint';
+}
+
+function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
+  const key = `${kind}|${variant}`;
+  if (modelCache.has(key)) return modelCache.get(key)!;
+  const root = Models.cars?.scene.getObjectByName('Car_' + variant);
+  if (!root) { modelCache.set(key, null); return null; }
+  root.updateWorldMatrix(true, true);
+  const inv = root.matrixWorld.clone().invert();
+  const s = SPECS[kind];
+  // Maßstab: Modell-Länge → Länge laut Datenblatt
+  const box = new THREE.Box3().setFromObject(root);
+  const k = s.length / (box.max.z - box.min.z);
+  const st = STRETCH[kind] ?? [1, 1, 1];
+  const scale = new THREE.Matrix4().makeScale(k * st[0], k * st[1], k * st[2]);
+  const byRole = new Map<Role, THREE.BufferGeometry[]>();
+  const wheels: ModelWheel[] = [];
+  const m4 = new THREE.Matrix4();
+  for (const node of root.children) {
+    const isWheel = /Wheel/.test(node.name);
+    const tire: THREE.BufferGeometry[] = [];
+    const rim: THREE.BufferGeometry[] = [];
+    node.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = (mesh.material as THREE.Material).name;
+      m4.multiplyMatrices(scale, inv).multiply(mesh.matrixWorld);
+      const g = toFloat(mesh.geometry).applyMatrix4(m4);
+      if (isWheel) { (mat === 'Black' ? tire : rim).push(g); return; }
+      const push = (role: Role, geo: THREE.BufferGeometry) => {
+        if (!byRole.has(role)) byRole.set(role, []);
+        byRole.get(role)!.push(geo);
+      };
+      if (variant === 'Cop' && mat === 'TailLights') {
+        // Rücklichter und roter Teil des Lichtbalkens teilen sich ein Material → nach Höhe trennen
+        const [low, high] = splitByY(g, 1.0 * k * st[1]);
+        push('tail', low);
+        push('sirenRed', high);
+        return;
+      }
+      push(roleOf(mat, variant), g);
+    });
+    if (isWheel && tire.length) {
+      const t = mergeGeometries(tire)!;
+      const r = rim.length ? mergeGeometries(rim)! : new THREE.BufferGeometry();
+      t.computeBoundingBox();
+      const c = t.boundingBox!.getCenter(new THREE.Vector3());
+      t.translate(-c.x, -c.y, -c.z);
+      r.translate(-c.x, -c.y, -c.z);
+      wheels.push({ tire: soft(t), rim: soft(r), center: c, front: /Front/.test(node.name) });
+    }
+  }
+  const parts: ModelParts['parts'] = {};
+  for (const [role, list] of byRole) parts[role] = soft(mergeGeometries(list)!);
+  // vorne links, vorne rechts, dann hinten (für die Lenkung)
+  wheels.sort((a, b) => Number(b.front) - Number(a.front) || b.center.x - a.center.x);
+  const wheelR = wheels.length ? Math.max(...wheels.map((w) => { w.tire.computeBoundingBox(); return w.tire.boundingBox!.max.y; })) : s.wheelR;
+  // Höhe von Heckdeckel und Dach (Spoiler, Blaulicht)
+  const paint = parts.paint ?? parts.policeBlack;
+  let deckY = s.wheelR + s.bodyH, roofY = deckY + s.cabinH;
+  if (paint) {
+    const pos = paint.attributes.position;
+    const zr = -s.length / 2;
+    deckY = 0; roofY = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i), z = pos.getZ(i);
+      if (z < zr + 0.45) deckY = Math.max(deckY, y);
+      roofY = Math.max(roofY, y);
+    }
+  }
+  const out = { parts, wheels, wheelR, deckY, roofY };
+  modelCache.set(key, out);
+  return out;
+}
+
+/** Dreiecke unter/über einer Höhe in zwei Geometrien aufteilen */
+function splitByY(g: THREE.BufferGeometry, y: number): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const src = g.index ? g.toNonIndexed() : g;
+  const pos = src.attributes.position;
+  const lo: number[] = [], hi: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const dst = cy > y ? hi : lo;
+    for (let k = 0; k < 3; k++) dst.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+  }
+  const mk = (a: number[]) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); return o; };
+  return [mk(lo), mk(hi)];
+}
+
+/** Facetten weicher machen, Kanten über ~38° bleiben hart */
+function soft(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!g.attributes.position) return g;
+  g.deleteAttribute('uv');
+  const out = toCreasedNormals(g, THREE.MathUtils.degToRad(38));
+  g.dispose();
+  return out;
+}
+
 export interface DriveInput {
   throttle: number; // -1..1 (negativ = bremsen/rückwärts)
   steer: number; // -1..1 (positiv = rechts)
@@ -356,6 +481,10 @@ export class Vehicle {
   slip = 0;
   private sirenT = 0;
   braking = false;
+  /** Radradius (Modell) für die Drehung der Räder */
+  private wheelR: number;
+  /** Höhe des Heckdeckels (Spoiler) */
+  private deckY: number;
 
   constructor(readonly kind: VehicleKind, color?: string) {
     this.spec = SPECS[kind];
@@ -364,7 +493,8 @@ export class Vehicle {
     this.accel = this.spec.accel;
     this.grip = this.spec.grip;
     this.tuneData = defaultTune(this.color);
-    const g = kindGeo(kind);
+    this.wheelR = this.spec.wheelR;
+    this.deckY = this.spec.wheelR * 0.85 + this.spec.bodyH;
     const mk = (geo: THREE.BufferGeometry, m: THREE.Material, shadow = false) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.castShadow = shadow;
@@ -372,11 +502,61 @@ export class Vehicle {
       this.visual.add(mesh);
       return mesh;
     };
+    this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.04, 0.04) });
+    const variants = MODEL_OF[kind];
+    let hash = 0;
+    for (const ch of this.color) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+    const mp = Models.ready ? modelParts(kind, variants[Math.abs(hash) % variants.length]) : null;
+    if (mp) this.buildFromModel(mp, mk);
+    else this.buildProcedural(mk);
+    this.group.add(this.visual);
+  }
+
+  /** Echtes Modell: Lack, Glas, Lichter je Material, Räder als eigene Knoten */
+  private buildFromModel(mp: ModelParts, mk: (g: THREE.BufferGeometry, m: THREE.Material, shadow?: boolean) => THREE.Mesh): void {
+    const P = mp.parts;
+    this.wheelR = mp.wheelR;
+    this.deckY = mp.deckY;
+    const fixedPaint = this.kind === 'police' || this.kind === 'taxi';
+    this.bodyMesh = mk(P.paint ?? new THREE.BufferGeometry(), paint(fixedPaint ? this.spec.colors[0] : this.color), true);
+    this.glassMesh = mk(P.glass ?? new THREE.BufferGeometry(), M.glass, true);
+    if (P.trim) mk(P.trim, M.trim, true);
+    if (P.grey) mk(P.grey, M.grey);
+    if (P.plate) mk(P.plate, M.plate);
+    if (P.policeBlack) mk(P.policeBlack, M.policeBlack, true);
+    if (P.head) mk(P.head, M.head);
+    if (P.tail) mk(P.tail, this.tailMat);
+    if (P.sirenRed || P.sirenBlue) {
+      for (const [g, col] of [[P.sirenRed, [3, 0.1, 0.15]], [P.sirenBlue, [0.1, 0.4, 4]]] as const) {
+        const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) });
+        if (g) mk(g, m);
+        this.sirenMats.push(m);
+      }
+      if (P.sirenWhite) mk(P.sirenWhite, M.head);
+    }
+    for (const w of mp.wheels) {
+      const pivot = new THREE.Group();
+      pivot.position.copy(w.center);
+      const spin = new THREE.Group();
+      const tire = new THREE.Mesh(w.tire, M.rubber);
+      tire.castShadow = true;
+      const rim = new THREE.Mesh(w.rim, M.rim);
+      this.rimMeshes.push(rim);
+      spin.add(tire, rim);
+      pivot.add(spin);
+      this.group.add(pivot);
+      this.wheels.push(pivot);
+    }
+  }
+
+  /** Ersatz, falls die Modelle nicht geladen sind: Karosserie aus Querschnitten */
+  private buildProcedural(mk: (g: THREE.BufferGeometry, m: THREE.Material, shadow?: boolean) => THREE.Mesh): void {
+    const kind = this.kind;
+    const g = kindGeo(kind);
     this.bodyMesh = mk(g.body, paint(this.color), true);
     this.glassMesh = mk(g.cabin, M.glass, true);
     mk(g.trim, M.trim);
     mk(g.lightsF, M.head);
-    this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.04, 0.04) });
     mk(g.lightsR, this.tailMat);
     if (g.stripe) mk(g.stripe, M.policeBlack);
 
@@ -415,7 +595,6 @@ export class Vehicle {
       this.group.add(pivot);
       this.wheels.push(pivot);
     }
-    this.group.add(this.visual);
   }
 
   get object(): THREE.Object3D {
@@ -463,7 +642,7 @@ export class Vehicle {
     // GT-Heckflügel in Wagenfarbe
     if (t.spoiler && !this.spoiler) {
       const g = new THREE.Group();
-      const y = s.wheelR * 0.85 + s.bodyH;
+      const y = this.deckY - 0.02;
       const wing = new THREE.Mesh(new RoundedBoxGeometry(s.width * 0.95, 0.06, 0.42, 2, 0.02), M.trim);
       wing.position.set(0, y + 0.42, -s.length / 2 + 0.3);
       wing.castShadow = true;
@@ -597,7 +776,7 @@ export class Vehicle {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.heading;
     this.visual.rotation.set(this.pitch, 0, this.roll);
-    this.wheelSpin += (this.speed / this.spec.wheelR) * dt;
+    this.wheelSpin += (this.speed / this.wheelR) * dt;
     this.wheels.forEach((w, i) => {
       w.rotation.y = i < 2 ? -this.steer : 0;
       (w.children[0] as THREE.Group).rotation.x = this.wheelSpin;

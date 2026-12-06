@@ -30,6 +30,7 @@ export function randomOutfit(): Outfit {
     skin: pick(SKIN), hair: pick(HAIR), hairStyle: pick(HAIR_STYLES)[0], jacket: pick(TOPS), jacketLeather: top === 'leather',
     shortSleeves: top === 'tee', pants: pick(BOTTOMS), shorts: Math.random() < 0.4, shoes: pick(SHOES), accent: pick(ACCENT),
     headwear: pick(HEADWEAR)[0], glasses: Math.random() < 0.4, build: 0.9 + Math.random() * 0.25, height: 0.94 + Math.random() * 0.1,
+    body: Math.random() < 0.5 ? 'm' : 'f', beard: Math.random() < 0.3,
   };
 }
 
@@ -128,9 +129,11 @@ export class CharacterCreator {
       g.appendChild(r);
     };
 
+    chips('Körper', [['m', 'Mann'], ['f', 'Frau']] as ['m' | 'f', string][], () => o.body ?? 'm', (v) => (o.body = v));
     swatches('Hautton', SKIN, () => o.skin, (c) => (o.skin = c));
     chips('Frisur', HAIR_STYLES, () => o.hairStyle ?? 'short', (v) => (o.hairStyle = v));
     swatches('Haarfarbe', HAIR, () => o.hair, (c) => (o.hair = c));
+    if ((o.body ?? 'm') === 'm') chips('Bart', [['no', 'Ohne'], ['yes', 'Vollbart']] as ['yes' | 'no', string][], () => (o.beard ? 'yes' : 'no'), (v) => (o.beard = v === 'yes'));
     chips('Oberteil', TOP_KINDS, () => this.topKind(), (v) => { o.jacketLeather = v === 'leather'; o.shortSleeves = v === 'tee'; });
     swatches('Oberteil-Farbe', TOPS, () => o.jacket, (c) => (o.jacket = c));
     chips('Hose', [['long', 'Lang'], ['shorts', 'Shorts']] as ['long' | 'shorts', string][], () => (o.shorts ? 'shorts' : 'long'), (v) => (o.shorts = v === 'shorts'));

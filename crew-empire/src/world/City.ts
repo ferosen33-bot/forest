@@ -8,6 +8,7 @@ import { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import * as Tex from './Textures';
 import { addDetail, antiTile, photoPbr, photoPbrRepeat } from './Assets';
+import { addPropInstances, propParts } from './Props';
 
 export const CITY = {
   blocks: 5,
@@ -122,7 +123,9 @@ export class City {
   private night = 1;
   private awnings: { m: THREE.Matrix4; c: THREE.Color }[] = [];
   private dumpsters: THREE.Matrix4[] = [];
-  private bags: THREE.Matrix4[] = [];
+  private bags: { x: number; z: number; s: number; yaw: number }[] = [];
+  /** echte Straßenmöbel (Poly Haven) */
+  private furniture: Record<'bench' | 'hydrant' | 'trashcan' | 'trashcanRusty' | 'utilityBox', THREE.Matrix4[]> = { bench: [], hydrant: [], trashcan: [], trashcanRusty: [], utilityBox: [] };
   private beacons: THREE.Vector3[] = [];
   private markingsWhite: THREE.Matrix4[] = [];
   private markingsYellow: THREE.Matrix4[] = [];
@@ -524,6 +527,22 @@ export class City {
         if (!this.rng.chance(palmChance)) continue;
         this.palmSpots.push({ x: e.ax + dx * len * t - e.ox * 1.2, y: CITY.curb, z: e.az + dz * len * t - e.oz * 1.2, s: this.rng.range(0.85, 1.15) });
       }
+      // Bänke mit Mülleimer, Hydranten, Stromkästen (echte Modelle)
+      const free = !b.hq && !(b.tuning && e.oz === 1);
+      if (free && this.rng.chance(0.28)) {
+        const t = ei % 2 === 0 ? 0.47 : 0.55;
+        const bx = e.ax + dx * len * t - e.ox * 1.55, bz = e.az + dz * len * t - e.oz * 1.55;
+        this.place('bench', bx, bz, rotOut, 0, 1.15, 0.4);
+        this.place('trashcan', bx + dx * 1.7, bz + dz * 1.7, this.rng.range(0, 6.28), 0.3);
+      }
+      if (this.rng.chance(0.3)) {
+        const t = ts[0] + 0.06;
+        this.place('hydrant', e.ax + dx * len * t - e.ox * 0.55, e.az + dz * len * t - e.oz * 0.55, rotOut + Math.PI / 2, 0.2);
+      }
+      if (free && this.rng.chance(0.18)) {
+        const t = this.rng.range(0.2, 0.8);
+        this.place('utilityBox', e.ax + dx * len * t - e.ox * (CITY.sidewalk - 0.35), e.az + dz * len * t - e.oz * (CITY.sidewalk - 0.35), rotOut, 0.3, 0.25);
+      }
       // Müllcontainer und Säcke an der Hauswand
       if (!b.hq && !(b.tuning && e.oz === 1) && this.rng.chance(0.4)) {
         const t = this.rng.range(0.15, 0.85);
@@ -534,15 +553,25 @@ export class City {
         this.collision.add({ minX: px - hx, minZ: pz - hz, maxX: px + hx, maxZ: pz + hz });
         for (let k = 0; k < this.rng.int(2, 5); k++) {
           const off = this.rng.range(1.2, 2.6) * (this.rng.chance(0.5) ? 1 : -1);
-          const s = this.rng.range(0.35, 0.55);
-          this.bags.push(new THREE.Matrix4().compose(
-            new THREE.Vector3(px + dx * off + this.rng.range(-0.3, 0.3), CITY.curb + s * 0.6, pz + dz * off + this.rng.range(-0.3, 0.3)),
-            new THREE.Quaternion().setFromEuler(new THREE.Euler(this.rng.range(-0.3, 0.3), this.rng.range(0, 6), 0)),
-            new THREE.Vector3(s, s * 0.8, s * 1.1),
-          ));
+          this.bags.push({ x: px + dx * off + this.rng.range(-0.3, 0.3), z: pz + dz * off + this.rng.range(-0.3, 0.3), s: this.rng.range(0.8, 1.15), yaw: this.rng.range(0, 6.28) });
+        }
+        if (this.rng.chance(0.6)) {
+          const off = (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(2.8, 3.6);
+          this.place('trashcanRusty', px + dx * off, pz + dz * off, this.rng.range(0, 6.28), 0.3);
         }
       }
     });
+  }
+
+  /** Straßenmöbel merken (Instanz-Matrix + Kollision). hx/hz = halbe Ausdehnung quer/längs. */
+  private place(kind: keyof City['furniture'], x: number, z: number, yaw: number, r: number, hx = r, hz = r): void {
+    if (!propParts(kind)) return;
+    this.furniture[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(x, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+    if (r <= 0 && hx <= 0) return;
+    // Box in Weltachsen (Bänke stehen immer parallel zu einer Straße)
+    const c = Math.abs(Math.cos(yaw)), sn = Math.abs(Math.sin(yaw));
+    const ex = hx * c + hz * sn, ez = hx * sn + hz * c;
+    this.collision.add({ minX: x - ex, minZ: z - ez, maxX: x + ex, maxZ: z + ez });
   }
 
   private buildRoadMarkings(): void {
@@ -913,6 +942,11 @@ export class City {
       const px = x0 + 0.8;
       this.lampMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(px, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2), new THREE.Vector3(1, 1, 1)));
       this.lamps.push(new THREE.Vector3(px - 1.75, 7.3, z));
+      // Bank mit Blick aufs Meer
+      if (z + 13 < CITY.half - 4) {
+        this.place('bench', x0 + 3.4, z + 13, Math.PI / 2, 0, 1.15, 0.4);
+        this.place('trashcan', x0 + 3.0, z + 15, 0, 0.3);
+      }
     }
     // Strandmöbel
     const colors = ['#ff6f91', '#2ec4b6', '#ffbf69', '#ffffff', '#8ecae6', '#e63946'];
@@ -988,8 +1022,18 @@ export class City {
       ])!;
       this.addInstanced(g, new THREE.MeshStandardMaterial({ color: '#1e3a2a', metalness: 0.6, roughness: 0.55 }), this.dumpsters, true, true);
     }
-    if (this.bags.length) {
-      this.addInstanced(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.25, clearcoat: 0.6 }), this.bags, true, true);
+    // Echte Straßenmöbel; ohne Modelle bleiben nur die einfachen Müllsäcke
+    const bagMats = this.bags.map((b) => new THREE.Matrix4().compose(new THREE.Vector3(b.x, CITY.curb, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw), new THREE.Vector3(b.s, b.s, b.s)));
+    if (!addPropInstances(this.group, 'trashbag', bagMats, true, true) && this.bags.length) {
+      const old = this.bags.map((b) => new THREE.Matrix4().compose(new THREE.Vector3(b.x, CITY.curb + b.s * 0.25, b.z), new THREE.Quaternion(), new THREE.Vector3(b.s * 0.45, b.s * 0.36, b.s * 0.5)));
+      this.addInstanced(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.25, clearcoat: 0.6 }), old, true, true);
+    }
+    if (propParts('bench')) {
+      addPropInstances(this.group, 'bench', this.furniture.bench, true, true);
+      addPropInstances(this.group, 'hydrant', this.furniture.hydrant, false, true);
+      addPropInstances(this.group, 'trashcan', this.furniture.trashcan, true, true);
+      addPropInstances(this.group, 'trashcanRusty', this.furniture.trashcanRusty, true, true);
+      addPropInstances(this.group, 'utilityBox', this.furniture.utilityBox, true, true);
     }
   }
 

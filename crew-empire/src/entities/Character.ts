@@ -1,6 +1,6 @@
 // Basis für alle Figuren (Boss, Crew-Mitglieder, Rivalen): Bewegung, Leben, Nahkampf.
 import * as THREE from 'three';
-import { CharacterModel, type Outfit } from './CharacterModel';
+import { createCharacterModel, type CharacterRig, type Outfit } from './CharacterModel';
 
 /** Wo eine Figur steht: Stadt oder Innenraum (Kollision + Bodenhöhe). */
 export interface Ground {
@@ -13,7 +13,7 @@ export type Team = 'crew' | 'rival' | 'civilian' | 'police';
 const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32).rotateX(-Math.PI / 2);
 
 export class Character {
-  model: CharacterModel;
+  model: CharacterRig;
   /** Sitzt in einem Fahrzeug (unsichtbar, keine Kollision) */
   inVehicle = false;
   readonly position = new THREE.Vector3();
@@ -42,7 +42,7 @@ export class Character {
   ) {
     this.name = name;
     this.hp = maxHp;
-    this.model = new CharacterModel(outfit);
+    this.model = createCharacterModel(outfit);
 
     // Farbiger Ring unter der Figur → Freund/Feind auf dem kleinen Bildschirm sofort erkennbar
     this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
@@ -77,7 +77,7 @@ export class Character {
     const old = this.model.root;
     const parent = old.parent;
     this.model.dispose();
-    this.model = new CharacterModel(outfit);
+    this.model = createCharacterModel(outfit);
     this.model.root.add(this.ring, this.hpBar);
     this.model.root.position.copy(old.position);
     this.model.root.rotation.copy(old.rotation);

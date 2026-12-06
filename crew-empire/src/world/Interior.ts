@@ -3,6 +3,7 @@
 // das Fenster zeigt eine gemalte Aussicht, deren Himmel der echten Tageszeit folgt.
 import * as THREE from 'three';
 import { photoPbrRepeat } from './Assets';
+import { propObject } from './Props';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Ground } from '../entities/Character';
 import { CollisionWorld } from './Collision';
@@ -289,6 +290,17 @@ export class Interior implements Ground {
       this.boxes.push(new THREE.Box3(new THREE.Vector3(O.x + x0, y0, O.z + z0), new THREE.Vector3(O.x + x1, y1, O.z + z1)));
     };
 
+    // echte Möbel (Poly Haven), falls geladen
+    const real = (name: Parameters<typeof propObject>[0], x: number, z: number, yaw = 0, scale = 1): THREE.Group | null => {
+      const o = propObject(name);
+      if (!o) return null;
+      o.position.set(x, 0, z);
+      o.rotation.y = yaw;
+      o.scale.setScalar(scale);
+      this.group.add(o);
+      return o;
+    };
+
     // Boden, Decke, Wände (Fenster in der Nordwand)
     add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), floorM, 0, 0, 0, false);
     wallBox(-hw - 0.3, h, -hd - 0.3, hw + 0.3, h + 0.3, hd + 0.3, ceilM);
@@ -384,7 +396,11 @@ export class Interior implements Ground {
       for (let i = 0; i < Math.floor(sl / 0.8); i++) rbox(0.18, 0.4, 0.4, accentM, sx + 0.18, 0.42, tvz - sl / 2 + 0.6 + i * 0.8, false, 0.08);
       const rug = add(new THREE.PlaneGeometry(2.6, sl + 0.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: tier === 3 ? '#3a3040' : '#d8cbb0', roughness: 1 }), (sx - hw + 0.6) / 2 + 0.2, 0.005, tvz, false);
       this.disposables.push(rug.material as THREE.Material);
-      rbox(0.8, 0.38, 1.3, tier >= 2 ? darkM : woodM, sx - 1.4, 0, tvz, true, 0.05);
+      if (tier >= 2 && real('coffeeTable', sx - 1.45, tvz, 0, 0.85)) this.solid(sx - 2.0, tvz - 0.55, sx - 0.9, tvz + 0.55);
+      else rbox(0.8, 0.38, 1.3, tier >= 2 ? darkM : woodM, sx - 1.4, 0, tvz, true, 0.05);
+      // Loungesessel neben dem Sofa
+      const lx = sx - 0.9, lz = tvz - sl / 2 - 0.95;
+      if (real(tier >= 2 ? 'lounge' : 'armchair', lx, lz, -Math.PI / 2 - 0.5)) this.solid(lx - 0.45, lz - 0.45, lx + 0.45, lz + 0.45);
       // Stehlampe
       add(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 6), darkM, sx + 0.3, 0.8, tvz + sl / 2 + 0.4, false);
       const shade = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.2, 0.75) });
@@ -392,8 +408,11 @@ export class Interior implements Ground {
       add(new THREE.CylinderGeometry(0.18, 0.26, 0.3, 14, 1, true), shade, sx + 0.3, 1.65, tvz + sl / 2 + 0.4, false);
       this.solid(sx + 0.15, tvz + sl / 2 + 0.25, sx + 0.45, tvz + sl / 2 + 0.55);
     } else {
-      rbox(0.8, 0.45, 0.8, fabricM, -hw + 2.4, 0, tvz, true, 0.12); // Sessel
-      rbox(0.2, 0.85, 0.8, fabricM, -hw + 2.75, 0, tvz, false, 0.08);
+      if (real('armchair', -hw + 2.5, tvz, -Math.PI / 2)) this.solid(-hw + 2.05, tvz - 0.45, -hw + 2.95, tvz + 0.45);
+      else {
+        rbox(0.8, 0.45, 0.8, fabricM, -hw + 2.4, 0, tvz, true, 0.12); // Sessel
+        rbox(0.2, 0.85, 0.8, fabricM, -hw + 2.75, 0, tvz, false, 0.08);
+      }
     }
 
     // Küche an der Südwand
@@ -407,6 +426,7 @@ export class Interior implements Ground {
         // Kücheninsel mit Barhockern
         rbox(Math.min(3, kl * 0.7), 0.95, 0.9, tier === 3 ? accentM : darkM, kc, 0, hd - 2.2, true, 0.04);
         for (let i = -1; i <= 1; i++) {
+          if (real('barStool', kc + i * 0.8, hd - 2.95, i * 0.4)) continue;
           add(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), darkM, kc + i * 0.8, 0.72, hd - 2.95, true);
           add(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), frameM, kc + i * 0.8, 0.35, hd - 2.95, false);
         }
@@ -428,6 +448,10 @@ export class Interior implements Ground {
 
     // Pflanzen
     const plant = (x: number, z: number, s: number) => {
+      if (real('plant', x, z, s * 2.1, 1.05 * s)) {
+        this.solid(x - 0.3 * s, z - 0.3 * s, x + 0.3 * s, z + 0.3 * s);
+        return;
+      }
       add(new THREE.CylinderGeometry(0.22 * s, 0.17 * s, 0.45 * s, 12), potM, x, 0.22 * s, z);
       add(new THREE.IcosahedronGeometry(0.45 * s, 1), leafM, x, 0.45 * s + 0.4 * s, z);
       add(new THREE.IcosahedronGeometry(0.32 * s, 1), leafM, x + 0.15 * s, 0.45 * s + 0.85 * s, z - 0.1 * s);

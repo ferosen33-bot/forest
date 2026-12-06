@@ -5,11 +5,12 @@ Strand, Sonnenuntergang und Neon bei Nacht. Erstelle deinen Charakter, fahr durc
 Geld als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere – und leg dich
 mit der Polizei an, wenn du dich traust.
 
-Das Spiel ist **eigenständig**: Stadt, Figuren, Namen und Optik sind selbst gemacht. Es ist von
-RP-Servern und modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
+Das Spiel ist **eigenständig**: Stadt, Namen und Spielidee sind selbst gemacht, die 3D-Modelle,
+Fotos und Sounds sind freie CC0-Assets (siehe `public/assets/CREDITS.md`). Es ist von RP-Servern und
+modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 
-![Sonnenuntergang auf dem Ocean Drive](docs/screenshot-1.png)
-![Mittag in der Stadt](docs/screenshot-2.png)
+![Sportwagen am Abend auf dem Ocean Drive](docs/screenshot-1.png)
+![Figur mit Animationen neben einem Auto in der Stadt](docs/screenshot-2.png)
 ![Nacht in Downtown mit Handy](docs/screenshot-3.png)
 ![Penthouse mit Pool](docs/screenshot-4.png)
 ![Getunter Sportwagen mit Unterbodenneon](docs/screenshot-5.png)
@@ -24,15 +25,16 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | --- | --- |
 | **Stadt** | Prozedurales „Solara Bay“: 5×5 Blöcke, Downtown mit Glastürmen, pastellfarbene Art-déco-Häuser zum Strand hin, Läden mit Neonschildern, Polizeirevier, HQ. Dazu eine Strandpromenade mit Palmen, Sonnenschirmen, Liegen und Rettungstürmen sowie ein Meer mit eigenem Wasser-Shader (Fresnel, Sonnenglitzern, Schaum) |
 | **Tag & Nacht** | Eine Spielstunde pro echter Minute. Der Himmel besteht aus 7 echten Himmelsfotos (HDRI): Mittag mit Quellwolken, Nachmittag, goldene Stunde, Sonnenuntergang, Nachglühen, Dämmerung und Sternenhimmel mit Milchstraße. Sie werden je nach Sonnenstand überblendet und so gedreht, dass ihre Sonne zur Spielsonne passt. Dunst und Spiegelungen übernehmen die Farben des Fotos. Fenster, Laternen, Neon und Scheinwerfer schalten sich passend ein |
-| **Grafik** | Echte Foto-Texturen (PBR mit Normal- und Rauheitskarten) für Asphalt mit Rissen, Gehwegplatten, Strandsand, Dächer und Böden der Wohnungen. Ein Shader bricht Kachelmuster auf großen Flächen auf, auf den Fassaden liegt eine feine Putzstruktur. Dazu HDR, AgX-Tone-Mapping, Schatten, Umgebungsverdeckung (N8AO), Bloom, SMAA und Farbkorrektur. Palmen wiegen im Wind, beim Driften qualmen die Reifen. 4 Grafikstufen, die bei zu wenig FPS automatisch gesenkt werden |
-| **Fahren** | 7 Fahrzeugtypen: Limousine, Sportwagen, SUV, Taxi, Streife, Van, Muscle-Car. Karosserien aus Querschnitten geformt: abfallende Hauben, schräge Scheiben, eingezogene Dachlinie, Radkästen. Arcade-Fahrphysik mit Drift (Handbremse) und Reifenrauch, Federung, Schäden, Hupe und Radio. Die Kamera schwenkt hinter das Auto, das Sichtfeld wird mit der Geschwindigkeit weiter |
+| **Grafik** | Echte Foto-Texturen (PBR mit Normal- und Rauheitskarten) für Asphalt mit Rissen, Gehwegplatten, Strandsand, Dächer und Böden der Wohnungen. Ein Shader bricht Kachelmuster auf großen Flächen auf, auf den Fassaden liegt eine feine Putzstruktur. Dazu HDR, AgX-Tone-Mapping, Schatten, Umgebungsverdeckung (N8AO), Bloom, SMAA und Farbkorrektur. Auf den Gehwegen stehen echte Modelle: Bänke, Hydranten, Mülltonnen, Müllsäcke und Stromkästen, in den Wohnungen Sessel, Loungesessel, Couchtisch, Barhocker und Pflanzen. Palmen wiegen im Wind, beim Driften qualmen die Reifen. 4 Grafikstufen, die bei zu wenig FPS automatisch gesenkt werden |
+| **Figuren** | Echte 3D-Modelle mit Skelett (Mann und Frau) und über 20 Animationen: Stehen (mit Varianten wie Arme verschränkt oder Telefonieren), Gehen, Joggen, Sprinten, Jab, Cross, Haken, Treffer, Umfallen und Aufstehen. Kleidung liegt per Shader auf dem Körper: Oberteil mit kurzen oder langen Ärmeln, Lederjacke, lange Hose oder Shorts, Gürtel, Säume. Alle Farben sind frei wählbar, die Haut wird auf den gewählten Hautton umgefärbt. Dazu echte Frisuren, Vollbart, Sneaker, Caps, Mützen, Bandanas, Polizeimützen und Sonnenbrillen |
+| **Fahren** | 7 Fahrzeugtypen: Limousine (2 Modelle), Sportwagen, SUV, Taxi, Streife mit Lichtbalken, Van, Muscle-Car, alle als echte 3D-Modelle. Räder lenken und drehen sich, Lack, Scheiben und Lichter sind eigene Materialien (Klarlack, Bremslicht, Blaulicht). Arcade-Fahrphysik mit Drift (Handbremse) und Reifenrauch, Federung, Schäden, Hupe und Radio. Die Kamera schwenkt hinter das Auto, das Sichtfeld wird mit der Geschwindigkeit weiter |
 | **Verkehr & Leben** | KI-Autos fahren auf ihrer Spur, biegen ab, halten vor Hindernissen und hupen. Passanten in Sommer-Outfits laufen um die Blöcke und über die Promenade und fliehen bei Gewalt |
 | **Polizei** | 5 Fahndungssterne. Streifen verfolgen dich über das Straßennetz, Polizisten steigen aus und greifen ein. Wer außer Sicht bleibt, hängt sie ab. Bei einer Festnahme zahlst du Kaution und startest am Revier |
 | **RP-Jobs** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf |
 | **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
 | **Handy** | Karte mit GPS-Wegpunkt (antippen), Aufträge mit Navigation, Garage (eigenes Auto herbringen, GPS zur Werkstatt), Autohaus, Immobilien, Crew, Konto, Aussehen, Radio, Einstellungen |
-| **Charakter-Editor** | Hautton, Frisur, Haarfarbe, Oberteil, Hose/Shorts, Schuhe, Kopfbedeckung, Sonnenbrille, Akzentfarbe, Statur, Größe und Name. Die Vorschau zeigt die 3D-Figur in Nahaufnahme |
+| **Charakter-Editor** | Körper (Mann/Frau), Hautton, Frisur, Bart, Haarfarbe, Oberteil, Hose/Shorts, Schuhe, Kopfbedeckung, Sonnenbrille, Akzentfarbe, Statur, Größe und Name. Die Vorschau zeigt die 3D-Figur in Nahaufnahme |
 | **Crew & Level** | XP bis Level 50, Rangtitel, mehr Leben, Schaden und Crew-Plätze. Die Crew folgt dir, kämpft mit und steigt mit dir ins Auto |
 | **Sound** | Echte Aufnahmen: Der Motor besteht aus zwei Loops (Leerlauf und Last), die mit der Drehzahl höher werden und ineinander übergehen; Vans, SUVs und Taxis klingen nach Diesel. Dazu Anlasser, Reifenquietschen beim Driften, Fahrtwind, Sirene (näher = lauter und heller), Hupe, drei Crash-Stärken, Schläge, Autotür, Schritte im Lauftakt und Kasse. Umgebung: Stadt am Tag und in der Nacht, Brandung und Möwen am Strand. Drinnen klingt alles gedämpft. Ein leichter Hall und ein Kompressor halten den Mix zusammen. Das Synthwave-Radio „Bay FM 88.4“ bleibt synthetisch |
 | **Speichern** | Automatisch im Browser (Aussehen, Geld, Level, Autos, Reviere, Uhrzeit) |
@@ -96,6 +98,8 @@ src/
     TimeOfDay.ts        Sonnenstand + Farben über den Tag (getestet)
     Sky.ts              Himmel aus HDRI-Fotos nach Tageszeit, Sonne, Mond + Umgebungs-Map
     Assets.ts           Foto-Texturen laden, Kachelmuster aufbrechen, Putzstruktur
+    Models.ts           3D-Modelle (GLB) laden: Figuren, Frisuren, Animationen, Autos, Requisiten
+    Props.ts            Requisiten als Instanzen (Bänke, Hydranten, Mülltonnen, Möbel)
     Smoke.ts            Reifenrauch (Partikel)
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
@@ -103,7 +107,8 @@ src/
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
     Character.ts        Bewegung, Leben, Nahkampf
-    CharacterModel.ts   Figur als SkinnedMesh (1 Draw Call) + Animationen
+    HumanModel.ts       Figur aus dem GLB: Animationen, Kleidungs-Shader, Frisur, Schuhe, Mützen
+    CharacterModel.ts   Outfit-Typen + einfache Ersatzfigur, falls die Modelle nicht laden
     Vehicle.ts          Autos, Fahrphysik, Lichter, Sirene
   game/
     Traffic.ts          KI-Verkehr + geparkte Autos
@@ -124,9 +129,9 @@ src/
 - **Echter Online-Mehrspieler (RP-Server):** Spieler sehen sich in derselben Stadt, Chat, Jobs wie
   Polizei/Sanitäter von echten Spielern. Dafür braucht es einen Server, z. B. Colyseus oder Nakama mit
   Node.js. Andocken kannst du an `GameContext` und `EventBus`: Position, Fahrzeug und Animation pro Spieler synchronisieren.
-- **Echte 3D-Modelle:** Figuren und Autos als GLB aus Blender laden (frei nutzbar z. B. von Quaternius oder
-  Poly Haven). Die Schnittstellen von `CharacterModel` und `Vehicle` bleiben gleich. Das ist der nächste große
-  Schritt für den Realismus, denn Figuren und Gebäudeformen sind noch selbst gebaut.
+- **Noch echtere Modelle:** Die Autos (Quaternius) sind Low-Poly. Detailliertere Autos und echte Kleidung
+  (Hoodies, Jacken als eigene Meshes) kannst du als GLB nach `public/assets/models/` legen. `Models.ts` lädt sie,
+  `Vehicle.ts` sucht Räder und Materialien über ihre Namen. Gebäude und Laternen sind noch selbst gebaut.
 - **Eigene Sounds:** Dateien in `public/assets/sfx/` austauschen (gleicher Name), fertig.
 - **Mehr Immobilien:** Garagen mit Stellplätzen, Geschäfte, die Geld abwerfen. Dazu Kleidungsläden und Tankstellen.
 - **Mehr Jobs:** Sanitäter, Mechaniker, Lieferdienst, Rennen, Raubüberfälle.

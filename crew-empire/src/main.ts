@@ -3,6 +3,7 @@ import './style.css';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
 import { loadState } from './game/State';
+import { loadModels } from './world/Models';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -11,6 +12,14 @@ const qualitySelect = $<HTMLSelectElement>('quality-select');
 qualitySelect.value = state.quality ?? detectQuality();
 
 let game: Game | null = null;
+
+// 3D-Modelle schon im Startbildschirm laden (≈5 MB), damit „Spielen“ sofort losgeht
+let modelProgress = 0;
+const modelsReady = loadModels((f) => {
+  modelProgress = f;
+  const el = document.getElementById('loading');
+  if (el && !el.classList.contains('hidden')) el.textContent = `3D-Modelle werden geladen … ${Math.round(f * 100)} %`;
+});
 
 async function goFullscreen(): Promise<void> {
   try {
@@ -31,6 +40,9 @@ $('btn-play').addEventListener('click', async () => {
   if (isTouch) await goFullscreen();
   $('loading').classList.remove('hidden');
   $('btn-play').setAttribute('disabled', 'true');
+  if (modelProgress < 1) $('loading').textContent = `3D-Modelle werden geladen … ${Math.round(modelProgress * 100)} %`;
+  await modelsReady;
+  $('loading').textContent = 'Solara Bay wird gebaut …';
   // Einen Frame warten, damit "Solara Bay wird gebaut …" sichtbar wird
   await new Promise((r) => setTimeout(r, 30));
   try {

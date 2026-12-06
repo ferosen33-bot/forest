@@ -44,13 +44,20 @@ export function crewOutfit(seed: number): Outfit {
     headwear: r.pick(['cap', 'beanie', 'bandana', 'none'] as const),
     build: r.range(0.92, 1.12),
     height: r.range(0.94, 1.06),
+    ...body(r, 0.3),
   };
+}
+
+/** Körper und Bart zufällig (Anteil Frauen = f) */
+function body(r: Random, f: number): Pick<Outfit, 'body' | 'beard' | 'hairStyle'> {
+  if (r.chance(f)) return { body: 'f', hairStyle: r.pick(['long', 'bun', 'long', 'short'] as const) };
+  return { body: 'm', beard: r.chance(0.3), hairStyle: r.pick(['short', 'buzz', 'short'] as const) };
 }
 
 export function bossOutfit(): Outfit {
   return {
     skin: '#d9a07a', hair: '#141110', jacket: '#1b1712', jacketLeather: true, pants: '#15171d', shoes: '#f2f2f2',
-    accent: CREW_COLOR, headwear: 'cap', build: 1.08, height: 1.02,
+    accent: CREW_COLOR, headwear: 'cap', build: 1.08, height: 1.02, body: 'm', beard: true,
   };
 }
 
@@ -67,6 +74,7 @@ export function rivalOutfit(f: Faction, seed: number): Outfit {
     headwear: r.pick(f.headwear),
     build: r.range(0.92, 1.15),
     height: r.range(0.95, 1.05),
+    ...body(r, 0.25),
   };
 }
 
@@ -91,14 +99,16 @@ export function civilianOutfit(seed: number): Outfit {
     glasses: r.chance(0.35),
     build: r.range(0.88, 1.14),
     height: r.range(0.92, 1.06),
+    ...body(r, 0.5),
   };
 }
 
 export function policeOutfit(seed: number): Outfit {
   const r = new Random(seed);
   return {
-    skin: r.pick(SKIN), hair: r.pick(HAIR), hairStyle: 'short', jacket: '#1b2a4a', shortSleeves: r.chance(0.5),
+    skin: r.pick(SKIN), hair: r.pick(HAIR), jacket: '#1b2a4a', shortSleeves: r.chance(0.5),
     pants: '#141c2e', shoes: '#0d0d0d', accent: '#e8c547', headwear: 'police', glasses: r.chance(0.3),
     build: r.range(1.0, 1.15), height: r.range(0.98, 1.06),
+    ...(r.chance(0.3) ? { body: 'f' as const, hairStyle: 'bun' as const } : { body: 'm' as const, hairStyle: 'short' as const }),
   };
 }

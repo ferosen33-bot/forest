@@ -1,8 +1,8 @@
-// Prozedurale Figur als SkinnedMesh: Alle Körperteile stecken in EINER Geometrie mit Skelett.
-// → nur 1 Draw Call pro Figur (statt ~20), damit viele Passanten, Cops und Gangs aufs Handy passen.
-// Animationen bewegen die Knochen (Hüfte, Knie, Schultern, Ellbogen, Kopf) prozedural.
-// Später kann hier ein echtes GLB-Modell mit Skelett geladen werden – Schnittstelle bleibt gleich.
+// Figuren: normalerweise das echte GLB-Modell (HumanModel). Diese einfache, prozedurale Figur
+// (eine Geometrie mit Skelett, 1 Draw Call) springt nur ein, wenn die Modelle nicht geladen werden konnten.
 import * as THREE from 'three';
+import { Models } from '../world/Models';
+import { HumanModel } from './HumanModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -28,6 +28,25 @@ export interface Outfit {
   glasses?: boolean;
   build?: number;
   height?: number;
+  /** Körper: Mann (Standard) oder Frau */
+  body?: 'm' | 'f';
+  /** Vollbart (nur Männer) */
+  beard?: boolean;
+}
+
+/** Was das Spiel von einer Figur braucht – egal ob GLB-Modell oder einfache Figur. */
+export interface CharacterRig {
+  readonly root: THREE.Group;
+  setVisible(v: boolean): void;
+  dispose(): void;
+  punch(): void;
+  hit(): void;
+  setKnockedOut(v: boolean): void;
+  update(dt: number, speed: number): void;
+}
+
+export function createCharacterModel(o: Outfit): CharacterRig {
+  return Models.ready ? new HumanModel(o) : new CharacterModel(o);
 }
 
 const BONES = ['root', 'hips', 'chest', 'head', 'uArmL', 'fArmL', 'uArmR', 'fArmR', 'thighL', 'shinL', 'thighR', 'shinR'] as const;
@@ -67,7 +86,7 @@ const sharedMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roug
 
 type Part = { geo: THREE.BufferGeometry; bone: BoneName; m: THREE.Matrix4; color: THREE.Color };
 
-export class CharacterModel {
+export class CharacterModel implements CharacterRig {
   readonly root = new THREE.Group();
   private body: THREE.Group = new THREE.Group();
   private mesh: THREE.SkinnedMesh;
