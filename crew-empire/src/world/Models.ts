@@ -52,11 +52,18 @@ export async function loadModels(onProgress?: (f: number) => void): Promise<bool
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const base = `${import.meta.env.BASE_URL}assets/models/`;
+  // Optional: models.json bildet Dateinamen auf andere Adressen ab (z. B. wenn ein Hoster keine .glb ausliefert)
+  let urls: Record<string, string> = {};
+  try {
+    const r = await fetch(base + 'models.json');
+    if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) urls = await r.json();
+  } catch { /* keine Zuordnung: Standardpfade */ }
+  const urlOf = (name: string) => (typeof urls[name] === 'string' ? urls[name] : base + name + '.glb');
   const done: Record<string, number> = {};
   const total = Object.values(SIZE).reduce((a, b) => a + b, 0);
   const report = () => onProgress?.(Math.min(1, Object.values(done).reduce((a, b) => a + b, 0) / total));
   try {
-    const [m, f, hair, anims, cars, props] = await Promise.all(FILES.map((name) => loader.loadAsync(base + name + '.glb', (e) => {
+    const [m, f, hair, anims, cars, props] = await Promise.all(FILES.map((name) => loader.loadAsync(urlOf(name), (e) => {
       done[name] = e.lengthComputable ? (e.loaded / e.total) * SIZE[name] : Math.min(e.loaded, SIZE[name]);
       report();
     })));
