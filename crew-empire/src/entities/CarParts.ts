@@ -195,6 +195,10 @@ export function interiorGeometry(key: string, c: CabinBox) {
   wheel.deleteAttribute('uv');
   const dash = mergeGeometries([
     roundedBox(W * 0.92, 0.2, 0.34).translate(0, belt - 0.02, dz),
+    // Abdeckung unter der Frontscheibe: schließt den Innenraum, damit man nicht
+    // durch die (einseitige) Karosserie hindurch die Scheinwerfer/Rücklichter sieht
+    new THREE.BoxGeometry(W * 0.96, 0.05, 1.0).translate(0, belt - 0.1, dz + 0.5).toNonIndexed(),
+
     new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6).rotateX(Math.PI / 2 - 0.35).translate(sx, belt + 0.04, dz - 0.08).toNonIndexed(),
     wheel,
     // Mittelkonsole

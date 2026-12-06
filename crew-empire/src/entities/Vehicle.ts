@@ -120,7 +120,7 @@ const neonMats = new Set<{ m: THREE.MeshBasicMaterial; c: THREE.Color }>();
 
 const M = {
   // leicht durchsichtig: Innenraum und Fahrer sind schemenhaft zu sehen
-  glass: new THREE.MeshPhysicalMaterial({ color: '#141a22', metalness: 0.35, roughness: 0.03, envMapIntensity: 2.4, transparent: true, opacity: 0.72 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: '#141a22', metalness: 0.35, roughness: 0.12, envMapIntensity: 2.4, transparent: true, opacity: 0.72 }),
   interior: new THREE.MeshStandardMaterial({ color: '#1d1e21', roughness: 0.92 }),
   dash: new THREE.MeshStandardMaterial({ color: '#121315', roughness: 0.6, metalness: 0.2 }),
   person: new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.85 }),

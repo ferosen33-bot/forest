@@ -10,7 +10,7 @@ Fotos und Sounds sind freie CC0-Assets (siehe `public/assets/CREDITS.md`). Es is
 modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 
 ![Sportwagen am Abend auf dem Ocean Drive](docs/screenshot-1.png)
-![Figur mit Animationen neben einem Auto in der Stadt](docs/screenshot-2.png)
+![Figur mit echter Kleidung neben einem Auto mit Innenraum und Detailfelgen](docs/screenshot-2.png)
 ![Nacht in Downtown mit Handy](docs/screenshot-3.png)
 ![Penthouse mit Pool](docs/screenshot-4.png)
 ![Getunter Sportwagen mit Unterbodenneon](docs/screenshot-5.png)
@@ -25,8 +25,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | --- | --- |
 | **Stadt** | Prozedurales „Solara Bay“: 5×5 Blöcke, Downtown mit Glastürmen, pastellfarbene Art-déco-Häuser zum Strand hin, Läden mit Neonschildern, Polizeirevier, HQ. Dazu eine Strandpromenade mit Palmen, Sonnenschirmen, Liegen und Rettungstürmen sowie ein Meer mit eigenem Wasser-Shader (Fresnel, Sonnenglitzern, Schaum) |
 | **Tag & Nacht** | Eine Spielstunde pro echter Minute. Der Himmel besteht aus 7 echten Himmelsfotos (HDRI): Mittag mit Quellwolken, Nachmittag, goldene Stunde, Sonnenuntergang, Nachglühen, Dämmerung und Sternenhimmel mit Milchstraße. Sie werden je nach Sonnenstand überblendet und so gedreht, dass ihre Sonne zur Spielsonne passt. Dunst und Spiegelungen übernehmen die Farben des Fotos. Fenster, Laternen, Neon und Scheinwerfer schalten sich passend ein |
-| **Grafik** | Echte Foto-Texturen (PBR mit Normal- und Rauheitskarten) für Asphalt mit Rissen, Gehwegplatten, Strandsand, Dächer und Böden der Wohnungen. Ein Shader bricht Kachelmuster auf großen Flächen auf, auf den Fassaden liegt eine feine Putzstruktur. Dazu HDR, AgX-Tone-Mapping, Schatten, Umgebungsverdeckung (N8AO), Bloom, SMAA und Farbkorrektur. Auf den Gehwegen stehen echte Modelle: Bänke, Hydranten, Mülltonnen, Müllsäcke und Stromkästen, in den Wohnungen Sessel, Loungesessel, Couchtisch, Barhocker und Pflanzen. Palmen wiegen im Wind, beim Driften qualmen die Reifen. 4 Grafikstufen, die bei zu wenig FPS automatisch gesenkt werden |
-| **Figuren** | Echte 3D-Modelle mit Skelett (Mann und Frau) und über 20 Animationen: Stehen (mit Varianten wie Arme verschränkt oder Telefonieren), Gehen, Joggen, Sprinten, Jab, Cross, Haken, Treffer, Umfallen und Aufstehen. Kleidung liegt per Shader auf dem Körper: Oberteil mit kurzen oder langen Ärmeln, Lederjacke, lange Hose oder Shorts, Gürtel, Säume. Alle Farben sind frei wählbar, die Haut wird auf den gewählten Hautton umgefärbt. Dazu echte Frisuren, Vollbart, Sneaker, Caps, Mützen, Bandanas, Polizeimützen und Sonnenbrillen |
+| **Grafik** | Echte Foto-Texturen (PBR mit Normal- und Rauheitskarten) für Asphalt mit Rissen, Gehwegplatten, Strandsand, Dächer und Böden der Wohnungen. Ein Shader bricht Kachelmuster auf großen Flächen auf, auf den Fassaden liegt eine feine Putzstruktur. Dazu HDR, AgX-Tone-Mapping, Schatten, Umgebungsverdeckung (N8AO), Bloom, SMAA und Farbkorrektur. Auf den Gehwegen stehen echte Modelle: Bänke, Hydranten, Mülltonnen, Müllsäcke und Stromkästen, in den Wohnungen Sessel, Loungesessel, Couchtisch, Barhocker und Pflanzen. Palmen wiegen im Wind, beim Driften qualmen die Reifen. Fassaden mit echten Balkonen, Fensterbänken, Klimageräten und Markisen, auf den Dächern Wassertanks, Lüftungsanlagen und Antennen, moderne Mastleuchten mit geschwungenem Ausleger. 4 Grafikstufen, die bei zu wenig FPS automatisch gesenkt werden |
+| **Figuren** | Echte 3D-Modelle mit Skelett (Mann und Frau) und über 20 Animationen: Stehen (mit Varianten wie Arme verschränkt oder Telefonieren), Gehen, Joggen, Sprinten, Jab, Cross, Haken, Treffer, Umfallen und Aufstehen. Kleidung als eigene 3D-Meshes, die mit dem Skelett mitgehen: T-Shirt, Langarmshirt, Hoodie mit Kapuze, Kordeln und Bauchtasche, Lederjacke mit Kragen und Reißverschluss, Polizeiuniform mit Brusttaschen und Stern, Jeans mit Ziernähten, Stoffhose, Shorts, Gürtel. Stoffe haben Struktur (Strick, Rippbündchen, Denim, Leder). Die Kleidung wird in einem Web Worker genäht und hängt an der Hüfte locker. Alle Farben sind frei wählbar, die Haut wird auf den gewählten Hautton umgefärbt. Dazu echte Frisuren, Vollbart, modellierte Sneaker, Caps, Mützen, Bandanas, Polizeimützen und Sonnenbrillen |
 | **Fahren** | 7 Fahrzeugtypen: Limousine (2 Modelle), Sportwagen, SUV, Taxi, Streife mit Lichtbalken, Van, Muscle-Car, alle als echte 3D-Modelle. Räder lenken und drehen sich, Lack, Scheiben und Lichter sind eigene Materialien (Klarlack, Bremslicht, Blaulicht). Arcade-Fahrphysik mit Drift (Handbremse) und Reifenrauch, Federung, Schäden, Hupe und Radio. Die Kamera schwenkt hinter das Auto, das Sichtfeld wird mit der Geschwindigkeit weiter |
 | **Verkehr & Leben** | KI-Autos fahren auf ihrer Spur, biegen ab, halten vor Hindernissen und hupen. Passanten in Sommer-Outfits laufen um die Blöcke und über die Promenade und fliehen bei Gewalt |
 | **Polizei** | 5 Fahndungssterne. Streifen verfolgen dich über das Straßennetz, Polizisten steigen aus und greifen ein. Wer außer Sicht bleibt, hängt sie ab. Bei einer Festnahme zahlst du Kaution und startest am Revier |
@@ -37,6 +37,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Charakter-Editor** | Körper (Mann/Frau), Hautton, Frisur, Bart, Haarfarbe, Oberteil, Hose/Shorts, Schuhe, Kopfbedeckung, Sonnenbrille, Akzentfarbe, Statur, Größe und Name. Die Vorschau zeigt die 3D-Figur in Nahaufnahme |
 | **Crew & Level** | XP bis Level 50, Rangtitel, mehr Leben, Schaden und Crew-Plätze. Die Crew folgt dir, kämpft mit und steigt mit dir ins Auto |
 | **Sound** | Echte Aufnahmen: Der Motor besteht aus zwei Loops (Leerlauf und Last), die mit der Drehzahl höher werden und ineinander übergehen; Vans, SUVs und Taxis klingen nach Diesel. Dazu Anlasser, Reifenquietschen beim Driften, Fahrtwind, Sirene (näher = lauter und heller), Hupe, drei Crash-Stärken, Schläge, Autotür, Schritte im Lauftakt und Kasse. Umgebung: Stadt am Tag und in der Nacht, Brandung und Möwen am Strand. Drinnen klingt alles gedämpft. Ein leichter Hall und ein Kompressor halten den Mix zusammen. Das Synthwave-Radio „Bay FM 88.4“ bleibt synthetisch |
+| **Leistung** | Leistungstest im Handy (Einstellungen → „Leistungstest starten“ oder `?benchmark=1` in der Adresse): fährt 30 Sekunden eine feste Strecke und misst Bildrate, langsamste 1 %, CPU-Zeit, GPU-Zeit (wo das Gerät sie liefert), Draw Calls und Dreiecke, danach gibt es eine Empfehlung für die Grafikstufe. Detailstufen: Entfernte Figuren haben einen vereinfachten Körper, aufgemalte Kleidung und seltenere Animations-Updates, entfernte Autos die einfache Karosserie. Straßenmöbel sind vereinfacht. Die FPS-Anzeige zeigt auch die CPU-Zeit pro Bild |
+| **Laden** | Zum Start nur ca. 2,2 MB Modelle (Figuren, Animationen, Autos). Bänke, Mülltonnen und Möbel (ca. 1,5 MB) kommen im Hintergrund nach. Texturen und Himmel als WebP. Ein Service Worker speichert alles nach dem ersten Besuch, der zweite Start lädt fast nichts mehr |
 | **Speichern** | Automatisch im Browser (Aussehen, Geld, Level, Autos, Reviere, Uhrzeit) |
 
 ## Steuerung
@@ -83,13 +85,15 @@ genauso mit `@capacitor/ios`, `npx cap add ios` und `npm run ios`. Dafür brauch
 ## Projektaufbau
 
 ```
-public/assets/          Himmelsfotos, Texturen, Sounds (alle CC0, Quellen in CREDITS.md)
+public/assets/          Himmelsfotos, Texturen, Sounds, 3D-Modelle (alle CC0, Quellen in CREDITS.md)
+public/sw.js            Offline-Cache (Service Worker)
 src/
   main.ts               Startbildschirm
   config.ts             Grafikstufen + Spielbalance
   core/
     Game.ts             Hauptschleife, verbindet alle Systeme (zu Fuß, Fahren, Unfälle, Festnahme)
     Graphics.ts         Renderer + Post-Processing
+    Benchmark.ts        Leistungstest mit CPU-/GPU-Messung
     CameraRig.ts        Kamera: zu Fuß, im Auto, Editor-Nahaufnahme
     Input.ts            Touch-Joystick, Buttons, Tastatur, Maus
     Audio.ts            Sound aus echten Aufnahmen (Motor, Umgebung, Effekte) + Radio
@@ -100,6 +104,8 @@ src/
     Assets.ts           Foto-Texturen laden, Kachelmuster aufbrechen, Putzstruktur
     Models.ts           3D-Modelle (GLB) laden: Figuren, Frisuren, Animationen, Autos, Requisiten
     Props.ts            Requisiten als Instanzen (Bänke, Hydranten, Mülltonnen, Möbel)
+    Facades.ts          Balkone, Fensterbänke, Klimageräte, Dachaufbauten, Markisen
+    Simplify.ts         vereinfachte Detailstufen (Meshoptimizer)
     Smoke.ts            Reifenrauch (Partikel)
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
@@ -107,9 +113,12 @@ src/
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
     Character.ts        Bewegung, Leben, Nahkampf
-    HumanModel.ts       Figur aus dem GLB: Animationen, Kleidungs-Shader, Frisur, Schuhe, Mützen
+    HumanModel.ts       Figur aus dem GLB: Animationen, Detailstufen, Frisur, Mützen
+    Garments.ts         Kleidung als eigene Meshes aus dem Körper genäht (+ garmentWorker.ts im Hintergrund)
+    CarParts.ts         Detailräder mit Bremsen, Innenraum, Bodenschatten
+    Subdivide.ts        Loop-Unterteilung mit scharfen Kanten (runde Karosserien)
     CharacterModel.ts   Outfit-Typen + einfache Ersatzfigur, falls die Modelle nicht laden
-    Vehicle.ts          Autos, Fahrphysik, Lichter, Sirene
+    Vehicle.ts          Autos, Fahrphysik, Lichter, Sirene, Detailstufen
   game/
     Traffic.ts          KI-Verkehr + geparkte Autos
     Pedestrians.ts      Passanten
@@ -129,9 +138,10 @@ src/
 - **Echter Online-Mehrspieler (RP-Server):** Spieler sehen sich in derselben Stadt, Chat, Jobs wie
   Polizei/Sanitäter von echten Spielern. Dafür braucht es einen Server, z. B. Colyseus oder Nakama mit
   Node.js. Andocken kannst du an `GameContext` und `EventBus`: Position, Fahrzeug und Animation pro Spieler synchronisieren.
-- **Noch echtere Modelle:** Die Autos (Quaternius) sind Low-Poly. Detailliertere Autos und echte Kleidung
-  (Hoodies, Jacken als eigene Meshes) kannst du als GLB nach `public/assets/models/` legen. `Models.ts` lädt sie,
-  `Vehicle.ts` sucht Räder und Materialien über ihre Namen. Gebäude und Laternen sind noch selbst gebaut.
+- **Noch echtere Modelle:** Die Autos basieren auf Low-Poly-Modellen (Quaternius), die beim Laden abgerundet
+  werden. Echte High-Poly-Autos mit Türfugen und Innenraum-Texturen kannst du als GLB nach `public/assets/models/`
+  legen: `Models.ts` lädt sie, `Vehicle.ts` sucht Räder und Materialien über ihre Namen. Die Gebäude sind
+  weiterhin aus Kästen mit gemalten Fenstern plus 3D-Details. Echte Gebäudemodelle wären der nächste große Schritt.
 - **Eigene Sounds:** Dateien in `public/assets/sfx/` austauschen (gleicher Name), fertig.
 - **Mehr Immobilien:** Garagen mit Stellplätzen, Geschäfte, die Geld abwerfen. Dazu Kleidungsläden und Tankstellen.
 - **Mehr Jobs:** Sanitäter, Mechaniker, Lieferdienst, Rennen, Raubüberfälle.
