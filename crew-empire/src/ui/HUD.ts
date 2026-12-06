@@ -86,6 +86,15 @@ export class HUD {
     setTimeout(() => el.remove(), 3300);
   }
 
+  /** Kurzer weißer Blitz über dem Bild (Rotlichtblitzer) */
+  flash(): void {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:40;pointer-events:none;background:#fff;opacity:.85;transition:opacity .45s ease-out';
+    document.body.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = '0'; }));
+    setTimeout(() => el.remove(), 600);
+  }
+
   floater(text: string, at?: THREE.Vector3): void {
     const el = document.createElement('div');
     el.className = 'floater';

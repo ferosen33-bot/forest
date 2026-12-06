@@ -130,5 +130,42 @@ export function loopSubdivide(src: THREE.BufferGeometry, levels: number, creaseD
   out.setIndex(F);
   const res = toCreasedNormals(out, THREE.MathUtils.degToRad(creaseDeg - 6));
   out.dispose();
-  return res;
+  return cleanNormals(res);
+}
+
+/**
+ * Entartete Dreiecke (Fläche ≈ 0) entfernen und Normalen der Länge 0 durch die Flächennormale ersetzen.
+ * Eine Null-Normale wird im Shader zu NaN → ein Pixel „unendlich hell“ → der Bloom macht daraus
+ * einen großen Lichtfleck auf dem Lack.
+ */
+export function cleanNormals(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = g.index ? g.toNonIndexed() : g;
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  if (!nor) return geo;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), fn = new THREE.Vector3();
+  const keep: number[] = [];
+  for (let t = 0; t < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    fn.subVectors(b, a).cross(c.sub(a));
+    const area2 = fn.length();
+    if (area2 < 1e-9) continue;
+    fn.divideScalar(area2);
+    for (let k = 0; k < 3; k++) {
+      const x = nor.getX(t + k), y = nor.getY(t + k), z = nor.getZ(t + k);
+      const l = Math.hypot(x, y, z);
+      if (!(l > 0.5)) nor.setXYZ(t + k, fn.x, fn.y, fn.z);
+      else if (Math.abs(l - 1) > 1e-3) nor.setXYZ(t + k, x / l, y / l, z / l);
+    }
+    keep.push(t);
+  }
+  if (keep.length * 3 === pos.count) return geo;
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(geo.attributes)) {
+    const src = geo.getAttribute(name) as THREE.BufferAttribute;
+    const arr = new Float32Array(keep.length * 3 * src.itemSize);
+    keep.forEach((t, i) => arr.set((src.array as Float32Array).subarray(t * src.itemSize, (t + 3) * src.itemSize), i * 3 * src.itemSize));
+    out.setAttribute(name, new THREE.BufferAttribute(arr, src.itemSize));
+  }
+  return out;
 }

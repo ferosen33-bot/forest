@@ -11,6 +11,8 @@ import * as Tex from './Textures';
 import { addDetail, antiTile, photoPbr, photoPbrRepeat } from './Assets';
 import { addPropInstances, propParts } from './Props';
 import { FacadeDetails } from './Facades';
+import { TrafficSignals } from './TrafficLights';
+import { StreetProps } from './StreetProps';
 
 export const CITY = {
   blocks: 5,
@@ -77,6 +79,11 @@ export interface CityOptions {
 const SIGN_TEXTS = ['BAR', 'KIOSK', '24/7', 'DÖNER', 'CLUB', 'MOTEL', 'PIZZA', 'GARAGE', 'NAILS', 'TATTOO', 'PFANDHAUS', 'LOUNGE', 'SPÄTI', 'BILLARD', 'NOODLES', 'CASINO'];
 const NEON_COLORS = ['#ff3fb4', '#38e8ff', '#ffcf3f', '#7dff6a', '#ff5a3c', '#b56bff', '#ff8a2a'];
 
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+function placeYawM(x: number, y: number, z: number, yaw: number): THREE.Matrix4 {
+  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y_AXIS, yaw), new THREE.Vector3(1, 1, 1));
+}
+
 export class City {
   readonly group = new THREE.Group();
   readonly collision = new CollisionWorld();
@@ -97,6 +104,8 @@ export class City {
   /** Tuning-Werkstatt: Mitte der Halle (hier hält man zum Tunen) */
   readonly tuningPoint = new THREE.Vector3();
   readonly properties: PropertyDef[] = [];
+  /** Ampeln aller Kreuzungen (Phasen + Modelle) */
+  signals!: TrafficSignals;
 
   private rng: Random;
   private flickerSigns: { mat: THREE.MeshBasicMaterial; base: THREE.Color; phase: number }[] = [];
@@ -133,12 +142,18 @@ export class City {
   /** Fassaden- und Dachdetails (eigener Zufall, damit das Stadtlayout gleich bleibt) */
   private details: FacadeDetails;
   private detailRng = new Random(4711);
+  private street = new StreetProps();
+  /** eigener Zufall für Straßendetails – ändert das Stadtlayout nicht */
+  private streetRng = new Random(2024);
+  private meterCands: { x: number; z: number; yaw: number }[] = [];
+  private lite: boolean;
   private markingsWhite: THREE.Matrix4[] = [];
   private markingsYellow: THREE.Matrix4[] = [];
 
   constructor(opts: CityOptions) {
     this.rng = new Random(opts.seed ?? 1337);
-    this.details = new FacadeDetails(CITY.half + 40, opts.lite ?? false);
+    this.lite = opts.lite ?? false;
+    this.details = new FacadeDetails(CITY.half + 40, this.lite, (b) => this.collision.add(b));
     const s = opts.textureSize;
     const styles: Tex.FacadeStyle[] = ['brick', 'concrete', 'glass', 'stucco', 'deco'];
     styles.forEach((st, i) => {
@@ -148,15 +163,22 @@ export class City {
     this.storeSet = Tex.storefront(Math.max(256, s / 2));
 
     this.layoutGrid();
+    this.signals = new TrafficSignals({
+      centers: this.roadCenters, road: CITY.road, curb: CITY.curb, lite: this.lite,
+      minX: -CITY.half, maxX: CITY.half + 6, minZ: -CITY.half, maxZ: CITY.half,
+    }, this.collision);
+    this.group.add(this.signals.group);
     this.buildGround();
     for (const b of this.blocks) this.buildBlock(b);
     this.buildPropertyDoors();
+    this.buildStreetExtras();
     this.buildRoadMarkings();
     this.buildBeach();
     this.buildSkyline();
     this.finalizeBuildings();
     this.finalizeLamps();
     this.finalizeProps();
+    this.street.build(this.group, this.lite);
 
     const h = CITY.half;
     this.collision.bounds = { minX: -h, minZ: -h, maxX: CITY.shore + 6, maxZ: h };
@@ -185,6 +207,7 @@ export class City {
 
   update(dt: number): void {
     this.time += dt;
+    this.signals.update(dt);
     const signK = 0.3 + this.night * 0.7;
     for (const f of this.flickerSigns) {
       const t = this.time * 7 + f.phase;
@@ -199,6 +222,9 @@ export class City {
   setNight(n: number): void {
     if (Math.abs(n - this.night) < 0.005 && n !== 1 && n !== 0) return;
     this.night = n;
+    this.signals?.setNight(n);
+    this.details?.setNight(n);
+    this.street.setNight(n);
     for (const m of this.facadeMats) m.emissiveIntensity = 0.05 + n * 1.1;
     if (this.storeMat) this.storeMat.emissiveIntensity = 0.35 + n * 0.95;
     if (this.bulbMat) this.bulbMat.color.setRGB(9, 5.4, 2.6).multiplyScalar(0.03 + n);
@@ -329,8 +355,10 @@ export class City {
     ];
     for (const [ax, az, bx, bz, nx, nz] of faces) {
       const store = style !== 'glass' || this.rng.chance(0.5);
+      let storeU = -1;
       if (store) {
-        this.storeBucket.wall(ax, az, bx, bz, 0, gf, this.storeSet.tileWidth, this.storeSet.tileHeight, this.rng.int(0, 1) * 0.5, 0);
+        storeU = this.rng.int(0, 1) * 0.5;
+        this.storeBucket.wall(ax, az, bx, bz, 0, gf, this.storeSet.tileWidth, this.storeSet.tileHeight, storeU, 0);
         fb.wall(ax, az, bx, bz, gf, h, set.tileWidth, set.tileHeight, uo, vo);
       } else {
         fb.wall(ax, az, bx, bz, 0, h, set.tileWidth, set.tileHeight, uo, vo);
@@ -339,7 +367,7 @@ export class City {
       const onStreet = (nx === 1 && Math.abs(x1 - (b.x1 - CITY.sidewalk)) < 0.1) || (nx === -1 && Math.abs(x0 - (b.x0 + CITY.sidewalk)) < 0.1) ||
         (nz === 1 && Math.abs(z1 - (b.z1 - CITY.sidewalk)) < 0.1) || (nz === -1 && Math.abs(z0 - (b.z0 + CITY.sidewalk)) < 0.1);
       if (onStreet && store) this.decorateStorefront(ax, az, bx, bz, nx, nz, gf);
-      this.details.wall(ax, az, bx, bz, nx, nz, store ? gf : 0, h, style, onStreet, () => this.detailRng.next());
+      this.details.wall(ax, az, bx, bz, nx, nz, store ? gf : 0, h, style, onStreet, () => this.detailRng.next(), storeU);
     }
     fb.setColor(null);
     // Gesims über dem Erdgeschoss
@@ -524,6 +552,8 @@ export class City {
         // in Fahrtrichtung der rechten Spur parken
         const yaw = Math.atan2(-dx, -dz);
         this.parkingSpots.push({ position: new THREE.Vector3(cx, 0, cz), heading: yaw });
+        // Parkuhr am Bordstein zwischen zwei Stellplätzen (Auswahl später, ohne das Layout zu ändern)
+        if (s + 3.1 < len - 3) this.meterCands.push({ x: e.ax + dx * (s + 3.1) - e.ox * 0.45, z: e.az + dz * (s + 3.1) - e.oz * 0.45, yaw: Math.atan2(-e.ox, -e.oz) });
       }
       // Palmen am Gehweg: entlang der Strandallee dicht, sonst vereinzelt
       const beachSide = b.ix === CITY.blocks - 1 && e.ox === 1;
@@ -578,6 +608,96 @@ export class City {
     this.collision.add({ minX: x - ex, minZ: z - ez, maxX: x + ex, maxZ: z + ez });
   }
 
+  /** Kanaldeckel, Gullys, Bushaltestellen und Parkuhren (eigener Zufall, Layout bleibt gleich) */
+  private buildStreetExtras(): void {
+    const { road, curb } = CITY;
+    const r = this.streetRng;
+    const rc = this.roadCenters;
+    const sp = this.street;
+    // Kanaldeckel: 1–2 je Straßenabschnitt in Spurmitte oder auf der Mittellinie, manche in Kreuzungen
+    for (const c of rc) {
+      for (let i = 0; i < rc.length - 1; i++) {
+        const a = rc[i] + road / 2 + 4, b = rc[i + 1] - road / 2 - 4;
+        const n = r.chance(0.5) ? 2 : 1;
+        for (let m = 0; m < n; m++) {
+          const along = r.range(a, b), lat = r.pick([-2.6, 0, 2.6]) + r.range(-0.3, 0.3);
+          const yaw = r.range(0, 6.28);
+          this.street.manholes.push(placeYawM(c + lat, 0.014, along, yaw));
+          const along2 = r.range(a, b), lat2 = r.pick([-2.6, 0, 2.6]) + r.range(-0.3, 0.3);
+          if (m === 0) this.street.manholes.push(placeYawM(along2, 0.014, c + lat2, yaw));
+        }
+      }
+    }
+    for (const p of this.intersections) if (r.chance(0.35)) sp.manholes.push(placeYawM(p.x + r.range(-2.5, 2.5), 0.015, p.z + r.range(-2.5, 2.5), r.range(0, 6.28)));
+    // Gullys rechts vor jeder Kreuzung, mit Einlauf im Bordstein
+    const n = rc.length;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < n; k++) {
+        for (const [Dx, Dz, Rx, Rz] of [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]]) {
+          const x = rc[i] - Dx * (road / 2 + 4.8) + Rx * (road / 2), z = rc[k] - Dz * (road / 2 + 4.8) + Rz * (road / 2);
+          if (!this.blockAt(x + Rx * 0.5, z + Rz * 0.5)) continue;
+          sp.drains.push(placeYawM(x, 0.012, z, Math.atan2(Rx, Rz)));
+        }
+      }
+    }
+    // Hindernisse auf dem Gehweg (für Haltestellen und Parkuhren)
+    const obstacles: THREE.Vector3[] = [];
+    const v = new THREE.Vector3();
+    for (const list of Object.values(this.furniture)) for (const m of list) obstacles.push(v.setFromMatrixPosition(m).clone());
+    for (const m of this.dumpsters) obstacles.push(v.setFromMatrixPosition(m).clone());
+    for (const bag of this.bags) obstacles.push(new THREE.Vector3(bag.x, 0, bag.z));
+    for (const p of this.palmSpots) obstacles.push(new THREE.Vector3(p.x, 0, p.z));
+    for (const p of this.properties) obstacles.push(p.door.clone());
+    for (const p of this.signals.poles) obstacles.push(p.clone());
+    const lampBases = this.lampMatrices.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
+    // Bushaltestellen: Häuschen an der Hauswand, offene Seite zur Straße, Schild an der Bordsteinkante
+    const shelters: { x: number; z: number; ax: number; az: number }[] = [];
+    for (const b of this.blocks) {
+      if (b.hq || b.tuning || b.police) continue;
+      const edges = [
+        { ax: b.x0, az: b.z1, bx: b.x1, bz: b.z1, ox: 0, oz: 1 },
+        { ax: b.x1, az: b.z1, bx: b.x1, bz: b.z0, ox: 1, oz: 0 },
+        { ax: b.x1, az: b.z0, bx: b.x0, bz: b.z0, ox: 0, oz: -1 },
+        { ax: b.x0, az: b.z0, bx: b.x0, bz: b.z1, ox: -1, oz: 0 },
+      ];
+      for (const e of edges) {
+        if (!r.chance(0.2)) continue;
+        const len = Math.hypot(e.bx - e.ax, e.bz - e.az);
+        const dx = (e.bx - e.ax) / len, dz = (e.bz - e.az) / len;
+        for (const t of [0.5, 0.4, 0.6, 0.33, 0.67]) {
+          const depth = 2.68;
+          const cx = e.ax + dx * len * t - e.ox * depth, cz = e.az + dz * len * t - e.oz * depth;
+          const sx = e.ax + dx * (len * t + 2.5) - e.ox * 0.45, sz = e.az + dz * (len * t + 2.5) - e.oz * 0.45;
+          const near = (p: THREE.Vector3) => {
+            const rx = p.x - cx, rz = p.z - cz;
+            const along = Math.abs(rx * dx + rz * dz), across = Math.abs(rx * e.ox + rz * e.oz);
+            return (along < 2.6 && across < 1.2) || Math.hypot(p.x - sx, p.z - sz) < 1.3;
+          };
+          if (obstacles.some(near) || lampBases.some(near)) continue;
+          if (shelters.some((s) => Math.hypot(s.x - cx, s.z - cz) < 60)) break;
+          const yaw = Math.atan2(e.ox, e.oz);
+          sp.busStops.push(placeYawM(cx, curb, cz, yaw));
+          sp.busSigns.push(placeYawM(sx, curb, sz, yaw));
+          shelters.push({ x: cx, z: cz, ax: dx, az: dz });
+          const hx = Math.abs(dx) * 1.95 + Math.abs(e.ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(e.oz) * 0.82;
+          this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
+          this.collision.add({ minX: sx - 0.08, minZ: sz - 0.08, maxX: sx + 0.08, maxZ: sz + 0.08 });
+          obstacles.push(new THREE.Vector3(cx, 0, cz), new THREE.Vector3(sx, 0, sz));
+          break;
+        }
+      }
+    }
+    // Parkuhren: nicht neben Laternen, Hydranten, Palmen, Masten oder Haltestellen
+    const curbStuff = [...lampBases, ...obstacles];
+    for (const m of this.meterCands) {
+      if (!r.chance(0.75)) continue;
+      if (curbStuff.some((p) => Math.hypot(p.x - m.x, p.z - m.z) < 1.3)) continue;
+      if (shelters.some((s) => Math.hypot(s.x - m.x, s.z - m.z) < 3.4)) continue;
+      sp.meters.push(placeYawM(m.x, curb, m.z, m.yaw));
+      this.collision.add({ minX: m.x - 0.1, minZ: m.z - 0.1, maxX: m.x + 0.1, maxZ: m.z + 0.1 });
+    }
+  }
+
   private buildRoadMarkings(): void {
     const { road, half } = CITY;
     const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -602,6 +722,9 @@ export class City {
           this.markingsWhite.push(new THREE.Matrix4().compose(new THREE.Vector3(a + len / 2, 0.011, off), flat, new THREE.Vector3(len, 0.12, 1)));
         }
       }
+    }
+    for (const l of this.signals.stopLines) {
+      this.markingsWhite.push(new THREE.Matrix4().compose(new THREE.Vector3(l.x, 0.013, l.z), flat, new THREE.Vector3(l.sx, l.sz, 1)));
     }
     for (const p of this.intersections) {
       for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

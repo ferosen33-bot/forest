@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cleanNormals } from './Subdivide';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -98,7 +99,7 @@ export function wheelGeometry(style: RimStyle, R: number, width: number): WheelG
       p.setX(i, p.getX(i) + w * 0.62 + dish * (1 - r * r) - 0.01);
     }
   }
-  const starSoft = toCreasedNormals(star, THREE.MathUtils.degToRad(35));
+  const starSoft = cleanNormals(toCreasedNormals(star, THREE.MathUtils.degToRad(35)));
   star.dispose();
 
   // Nabe mit Radmuttern (gehört zum Felgenbett-Material)

@@ -123,6 +123,12 @@ export class Graphics {
     }
     if (s.bloom) {
       this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.3, 2.0);
+      // Glanzlichter der Sonne auf Lack/Glas sind tausendfach heller als Neon → ohne Deckel wird
+      // daraus ein riesiger weißer Fleck. Helligkeit vor dem Bloom auf Neon-Niveau begrenzen.
+      const hp = this.bloomPass.materialHighPassFilter;
+      hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );',
+        'gl_FragColor = mix( outputColor, texel, alpha );\n\t\t\tgl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 4.0 ) );');
+      hp.needsUpdate = true;
       this.composer.addPass(this.bloomPass);
     }
     this.composer.addPass(this.outputPass);

@@ -68,4 +68,6 @@ export const BALANCE = {
     jobBase: { xp: 60, cash: 150 },
   },
   koCashLossPercent: 10,
+  /** Bußgeld, wenn ein Rotlichtblitzer auslöst */
+  redLightFine: 75,
 };

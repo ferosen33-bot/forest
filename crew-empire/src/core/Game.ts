@@ -17,6 +17,7 @@ import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
 import { Taxi } from '../game/Taxi';
 import { Traffic } from '../game/Traffic';
+import { DIRS } from '../world/RoadGraph';
 import { Turf } from '../game/Turf';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
@@ -435,6 +436,7 @@ export class Game implements GameContext {
     const pol = this.police.update(dt, pp, this.car);
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
+    this.checkRedLight();
     this.vehicleCollisions(dt);
     this.interior?.update(dt, this.tod);
     this.properties.update(dt, !this.interior);
@@ -690,6 +692,34 @@ export class Game implements GameContext {
 
   private crime(c: Crime): void {
     this.police.report(c);
+  }
+
+  /** Letzte Position des Spielerautos vor einer Haltelinie (für den Rotlichtblitzer) */
+  private redLine = { key: -1, along: 0 };
+
+  /** Über Rot an einer Kreuzung mit Blitzer → Blitz + Bußgeld */
+  private checkRedLight(): void {
+    const v = this.car;
+    if (!v || Math.abs(v.speed) < 3) { this.redLine.key = -1; return; }
+    const g = this.traffic.graph;
+    const { i, k } = g.nearest(v.position.x, v.position.z);
+    const f = v.forward(tmpV);
+    const d = (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 2) : (f.z > 0 ? 1 : 3)) as 0 | 1 | 2 | 3;
+    const D = DIRS[d];
+    const dx = g.centers[i] - v.position.x, dz = g.centers[k] - v.position.z;
+    const along = dx * D[0] + dz * D[1];
+    const lateral = Math.abs(dx * D[1] - dz * D[0]);
+    const key = lateral < CITY.road / 2 ? (i * g.n + k) * 4 + d : -1;
+    const line = CITY.road / 2 + 3.4;
+    if (key >= 0 && key === this.redLine.key && this.redLine.along > line && along <= line
+      && this.city.signals.hasCamera(i, k) && this.city.signals.state(i, k, d) === 'red') {
+      const fine = Math.min(this.state.cash, BALANCE.redLightFine);
+      this.state.cash -= fine;
+      this.bus.emit('toast', { text: `Geblitzt! Über Rot gefahren – ${fine} $ Bußgeld`, kind: 'bad' });
+      this.hud.flash();
+    }
+    this.redLine.key = key;
+    this.redLine.along = along;
   }
 
   // ---------------------------------------------------------------- Fahrzeuge

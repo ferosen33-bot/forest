@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Random } from '../core/Random';
 import type { Character } from '../entities/Character';
 import { Vehicle, type VehicleKind } from '../entities/Vehicle';
-import type { City } from '../world/City';
+import { CITY, type City } from '../world/City';
 import { DIRS, RoadGraph, type Dir } from '../world/RoadGraph';
 
 export interface TrafficCar {
@@ -17,6 +17,10 @@ export interface TrafficCar {
   cruise: number;
   stuck: number;
   ignore: number;
+  /** wartet an einer roten Ampel (oder steht in der Schlange dahinter) */
+  waiting: boolean;
+  /** bei Gelb entschieden: durchfahren */
+  goYellow: boolean;
 }
 
 const TRAFFIC_KINDS: VehicleKind[] = ['sedan', 'sedan', 'suv', 'sport', 'taxi', 'van', 'muscle', 'sedan', 'suv'];
@@ -76,7 +80,7 @@ export class Traffic {
       v.speed = cruise;
       v.velocity.copy(v.forward().multiplyScalar(cruise));
       this.scene.add(v.object);
-      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0 });
+      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0, waiting: false, goYellow: false });
       return;
     }
   }
@@ -122,6 +126,7 @@ export class Traffic {
           c.i += DIRS[out][0];
           c.k += DIRS[out][1];
           c.path.push(g.approach(c.i, c.k, out));
+          c.goYellow = false;
         }
         target = c.path[0];
       }
@@ -134,14 +139,38 @@ export class Traffic {
       v.steer = THREE.MathUtils.clamp(-diff * 1.5, -0.5, 0.5);
 
       let targetSpeed = Math.abs(diff) > 0.25 || c.path.length > 2 ? 6.5 : c.cruise;
+      // Ampel: vor der Haltelinie anhalten, bei Gelb nur, wenn es noch bequem geht
+      c.waiting = false;
+      if (c.path.length === 1) {
+        const D = DIRS[c.dir];
+        const dist = (g.centers[c.i] - v.position.x) * D[0] + (g.centers[c.k] - v.position.z) * D[1];
+        const stopAt = CITY.road / 2 + 3.75 + v.spec.length / 2;
+        const light = this.city.signals.state(c.i, c.k, c.dir);
+        if (light === 'green') c.goYellow = false;
+        else if (dist > stopAt - 0.8 && !c.goYellow) {
+          const room = dist - stopAt;
+          // Bremsweg bei Gelb gemütlich (6 m/s²), bei Rot notfalls kräftig (10 m/s²)
+          const need = (v.speed * v.speed) / (2 * (light === 'yellow' ? 6 : 10));
+          if (room > 0.3 && room < need - 0.5) c.goYellow = true; // reicht nicht mehr → durchfahren
+          else {
+            const allowed = room < 0.25 ? 0 : Math.sqrt(2 * 4.5 * room);
+            if (allowed < targetSpeed) targetSpeed = allowed;
+            if (room < 25) c.waiting = true;
+          }
+        }
+      }
       // Hindernisse vor dem Auto?
       c.ignore -= dt;
-      const blocked = c.ignore <= 0 && this.blocked(v, obstacles, others);
-      if (blocked) {
+      const blocker = c.ignore <= 0 ? this.blocked(v, obstacles, others) : null;
+      if (blocker) {
         targetSpeed = 0;
-        c.stuck += dt;
-        if (c.stuck > 1.2 && c.stuck - dt <= 1.2) this.onHonk?.(v);
-        if (c.stuck > 5) { c.ignore = 1.5; c.stuck = 0; }
+        // in der Schlange vor einer Ampel wird nicht gehupt
+        const queued = blocker !== true && blocker.waiting;
+        if (queued) { c.waiting = true; c.stuck = 0; } else {
+          c.stuck += dt;
+          if (c.stuck > 1.2 && c.stuck - dt <= 1.2) this.onHonk?.(v);
+          if (c.stuck > 5) { c.ignore = 1.5; c.stuck = 0; }
+        }
       } else c.stuck = 0;
 
       const acc = targetSpeed > v.speed ? 5 : 12;
@@ -165,7 +194,8 @@ export class Traffic {
     }
   }
 
-  private blocked(v: Vehicle, chars: Character[], vehicles: Vehicle[]): boolean {
+  /** Was blockiert die Fahrt? Ein KI-Auto (für Schlangen an Ampeln), sonst true, oder null. */
+  private blocked(v: Vehicle, chars: Character[], vehicles: Vehicle[]): TrafficCar | true | null {
     const f = v.forward(new THREE.Vector3());
     const look = 5 + v.speed * 0.6;
     const check = (p: THREE.Vector3, otherHeading: number | null, rad: number) => {
@@ -182,9 +212,9 @@ export class Traffic {
       }
       return true;
     };
+    for (const c of this.cars) if (c.v !== v && check(c.v.position, c.v.heading, 2.2)) return c;
     for (const ch of chars) if (ch.alive && !ch.inVehicle && check(ch.position, null, 1.6)) return true;
     for (const o of vehicles) if (o !== v && check(o.position, o.heading, 2.2)) return true;
-    for (const c of this.cars) if (c.v !== v && check(c.v.position, c.v.heading, 2.2)) return true;
-    return false;
+    return null;
   }
 }

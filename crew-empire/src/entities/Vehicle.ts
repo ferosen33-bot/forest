@@ -7,7 +7,8 @@ import type { City } from '../world/City';
 import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
 import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle } from './CarParts';
-import { loopSubdivide } from './Subdivide';
+import { cleanNormals, loopSubdivide } from './Subdivide';
+import { bodyDetails, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
 
@@ -83,6 +84,16 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
   }
   return m;
 }
+const farPaintCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Lack für das zusammengefasste Fern-Netz (Vertex-Farben färben Scheiben und Zierteile dunkel) */
+function farPaint(color: string): THREE.MeshStandardMaterial {
+  let m = farPaintCache.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, vertexColors: true, metalness: 0.5, roughness: 0.3, envMapIntensity: 1.5 });
+    farPaintCache.set(color, m);
+  }
+  return m;
+}
 const rimCache = new Map<string, THREE.MeshStandardMaterial>();
 function rimMat(color: string): THREE.MeshStandardMaterial {
   let m = rimCache.get(color);
@@ -137,6 +148,9 @@ const M = {
   policeBlack: new THREE.MeshPhysicalMaterial({ color: '#0d0f14', metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }),
   plate: new THREE.MeshStandardMaterial({ color: '#d8d8d8', roughness: 0.4, metalness: 0.3 }),
   grey: new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.45, metalness: 0.6 }),
+  /** Fugen (fast schwarz) und Türgriffe – Farbe kommt aus den Vertex-Farben */
+  detail: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.6, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
+  farWheel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.45 }),
 };
 
 /** Unterteilungsstufe der Karosserie (0 = Original, 2 = sehr rund). Vor dem ersten Auto setzen. */
@@ -339,7 +353,19 @@ const STRETCH: Partial<Record<VehicleKind, [number, number, number]>> = { van: [
 
 type Role = 'paint' | 'glass' | 'trim' | 'grey' | 'head' | 'tail' | 'plate' | 'policeBlack' | 'sirenRed' | 'sirenBlue' | 'sirenWhite';
 interface ModelWheel { center: THREE.Vector3; front: boolean; R: number; width: number }
-interface ModelParts { parts: Partial<Record<Role, THREE.BufferGeometry>>; /** gleiche Teile ohne Unterteilung (für weit entfernte Autos) */ far: Partial<Record<Role, THREE.BufferGeometry>>; wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number; rimStyle: RimStyle }
+interface ModelParts {
+  parts: Partial<Record<Role, THREE.BufferGeometry>>;
+  /** gleiche Teile ohne Unterteilung (für weit entfernte Autos) */
+  far: Partial<Record<Role, THREE.BufferGeometry>>;
+  wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number; rimStyle: RimStyle;
+  /** Türfugen, Hauben-/Kofferraumfugen, Griffe, Tankdeckel (nur nah) */
+  details: THREE.BufferGeometry | null;
+  /** Kennzeichen vorne/hinten mit Halter (nur nah) */
+  plate: { plate: THREE.BufferGeometry; holder: THREE.BufferGeometry } | null;
+  /** weit weg: Karosserie, Scheiben und Zierteile als ein Netz; alle Räder als ein Netz */
+  farBody: THREE.BufferGeometry | null;
+  farWheels: THREE.BufferGeometry | null;
+}
 /** Felgen-Design je Modell */
 const RIM_OF: Record<string, RimStyle> = { SportsCar2: 'sport', SportsCar: 'five', NormalCar1: 'six', NormalCar2: 'mesh', SUV: 'six', Taxi: 'five', Cop: 'steel' };
 /** Diese Teile werden unterteilt (rund), der Rest behält harte Facetten */
@@ -439,7 +465,19 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
       roofY = Math.max(roofY, y);
     }
   }
-  const out = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six' };
+  // Fugen, Griffe und Kennzeichen direkt auf das sichtbare (unterteilte) Blech legen
+  const blech = [parts.paint, parts.policeBlack].filter((g): g is THREE.BufferGeometry => !!g);
+  const castBody = blech.length > 1 ? mergeGeometries(blech.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', (g.index ? g.toNonIndexed() : g).getAttribute('position')); return c; }))! : blech[0];
+  const hatch = variant === 'SUV';
+  const twoDoor = kind === 'sport' || kind === 'muscle';
+  const details = castBody ? bodyDetails(castBody, parts.glass, wheels, twoDoor, hatch) : null;
+  const plate = castBody ? plateGeometry(castBody, wheels) : null;
+  const pick = (r: Role) => far[r] ?? parts[r];
+  const fb = farBody([
+    [pick('paint')!, null], [pick('policeBlack')!, '#0d0f14'], [pick('glass')!, '#10151b'], [pick('trim')!, '#141416'], [pick('grey')!, '#3a3c40'],
+  ]);
+  const fw = farWheels(wheels.map((w) => { const low = wheelLowGeometry(w.R, w.width); return { tire: low.tire, rim: low.rim, center: w.center, left: w.center.x < 0 }; }));
+  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw };
   modelCache.set(key, out);
   return out;
 }
@@ -477,7 +515,7 @@ function splitByX(g: THREE.BufferGeometry, x: number, right: boolean): THREE.Buf
 function soft(g: THREE.BufferGeometry): THREE.BufferGeometry {
   if (!g.attributes.position) return g;
   g.deleteAttribute('uv');
-  const out = toCreasedNormals(g, THREE.MathUtils.degToRad(38));
+  const out = cleanNormals(toCreasedNormals(g, THREE.MathUtils.degToRad(38)));
   g.dispose();
   return out;
 }
@@ -522,7 +560,7 @@ export class Vehicle {
   private rimMeshes: THREE.Mesh[] = [];
   private driverMesh: THREE.Mesh | null = null;
   /** Detailstufen: nahe = unterteilt + Detailräder, weit = Originalgeometrie */
-  private lodPairs: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
+  private farBodyMesh: THREE.Mesh | null = null;
   private nearOnly: THREE.Object3D[] = [];
   private farOnly: THREE.Object3D[] = [];
   private lodFar = false;
@@ -580,20 +618,19 @@ export class Vehicle {
   /** Echtes Modell: Lack, Glas, Lichter je Material, Räder als eigene Knoten */
   private buildFromModel(mp: ModelParts, mk: (g: THREE.BufferGeometry, m: THREE.Material, shadow?: boolean) => THREE.Mesh): void {
     const P = mp.parts;
-    const lod = (mesh: THREE.Mesh, role: Role) => {
-      const f = mp.far[role];
-      if (f) this.lodPairs.push({ mesh, near: mesh.geometry, far: f });
-      return mesh;
-    };
     this.wheelR = mp.wheelR;
     this.deckY = mp.deckY;
     const fixedPaint = this.kind === 'police' || this.kind === 'taxi';
-    this.bodyMesh = lod(mk(P.paint ?? new THREE.BufferGeometry(), paint(fixedPaint ? this.spec.colors[0] : this.color), true), 'paint');
-    this.glassMesh = lod(mk(P.glass ?? new THREE.BufferGeometry(), M.glass, true), 'glass');
-    if (P.trim) lod(mk(P.trim, M.trim, true), 'trim');
-    if (P.grey) mk(P.grey, M.grey);
-    if (P.plate) mk(P.plate, M.plate);
-    if (P.policeBlack) lod(mk(P.policeBlack, M.policeBlack, true), 'policeBlack');
+    const near: THREE.Object3D[] = [];
+    this.bodyMesh = mk(P.paint ?? new THREE.BufferGeometry(), paint(fixedPaint ? this.spec.colors[0] : this.color), true);
+    this.glassMesh = mk(P.glass ?? new THREE.BufferGeometry(), M.glass, true);
+    near.push(this.bodyMesh, this.glassMesh);
+    if (P.trim) near.push(mk(P.trim, M.trim, true));
+    if (P.grey) near.push(mk(P.grey, M.grey));
+    if (P.plate) near.push(mk(P.plate, M.plate));
+    if (P.policeBlack) near.push(mk(P.policeBlack, M.policeBlack, true));
+    if (mp.details) near.push(mk(mp.details, M.detail));
+    if (mp.plate) near.push(mk(mp.plate.plate, plateMaterial(Math.floor(Math.random() * 32))), mk(mp.plate.holder, M.trim));
     if (P.head) mk(P.head, M.head);
     if (P.tail) mk(P.tail, this.tailMat);
     if (P.sirenRed || P.sirenBlue) {
@@ -604,6 +641,18 @@ export class Vehicle {
       }
       if (P.sirenWhite) mk(P.sirenWhite, M.head);
     }
+    // Weit weg: alles Blech + Scheiben in einem Netz, alle Räder in einem Netz (spart ~10 Draw Calls je Auto)
+    if (mp.farBody) {
+      this.farBodyMesh = mk(mp.farBody, farPaint(fixedPaint ? this.spec.colors[0] : this.color), true);
+      this.farBodyMesh.visible = false;
+      this.farOnly.push(this.farBodyMesh);
+    }
+    if (mp.farWheels) {
+      const fw = mk(mp.farWheels, M.farWheel);
+      fw.visible = false;
+      this.farOnly.push(fw);
+    }
+    if (mp.farBody) this.nearOnly.push(...near);
     // Detaillierte Räder: Reifen mit Profil, Alufelge, Bremsscheibe, Bremssattel
     const sporty = this.kind === 'sport' || this.kind === 'muscle';
     for (const w of mp.wheels) {
@@ -616,19 +665,13 @@ export class Vehicle {
       tire.castShadow = true;
       const rim = new THREE.Mesh(geo.rim, M.rim);
       this.rimMeshes.push(rim);
-      const low = wheelLowGeometry(w.R, w.width);
-      this.lodPairs.push({ mesh: tire, near: geo.tire, far: low.tire });
-      const lowRim = new THREE.Mesh(low.rim, M.rim);
-      lowRim.visible = false;
-      this.rimMeshes.push(lowRim);
-      this.farOnly.push(lowRim);
-      const detail = [rim, new THREE.Mesh(geo.barrel, M.rimBed), new THREE.Mesh(geo.disc, M.disc)];
       const cal = new THREE.Mesh(geo.caliper, sporty ? M.caliperRed : M.caliper);
-      this.nearOnly.push(...detail, cal);
-      spin.add(tire, ...detail, lowRim);
+      spin.add(tire, rim, new THREE.Mesh(geo.barrel, M.rimBed), new THREE.Mesh(geo.disc, M.disc));
       pivot.add(spin, cal);
       this.group.add(pivot);
       this.wheels.push(pivot);
+      // ohne zusammengefasste Fern-Räder bleiben die Räder immer sichtbar
+      if (mp.farWheels) this.nearOnly.push(pivot);
     }
     // Innenraum hinter den Scheiben
     const gl = P.glass;
@@ -705,6 +748,7 @@ export class Vehicle {
     this.color = t.color;
     if (this.kind !== 'police' && this.kind !== 'taxi') this.bodyMesh.material = paint(t.color, t.finish);
     else this.bodyMesh.material = paint(this.spec.colors[0], t.finish);
+    if (this.farBodyMesh) this.farBodyMesh.material = farPaint(this.kind !== 'police' && this.kind !== 'taxi' ? t.color : this.spec.colors[0]);
     for (const r of this.rimMeshes) r.material = t.rims ? rimMat(t.rims) : M.rim;
     this.glassMesh.material = tintMats[t.tint] ?? M.glass;
     this.maxSpeed = s.maxSpeed * (1 + 0.07 * t.engine);
@@ -766,7 +810,6 @@ export class Vehicle {
     const far = this.lodFar ? distSq > 24 * 24 : distSq > 29 * 29;
     if (far === this.lodFar) return;
     this.lodFar = far;
-    for (const p of this.lodPairs) p.mesh.geometry = far ? p.far : p.near;
     for (const o of this.nearOnly) o.visible = !far;
     for (const o of this.farOnly) o.visible = far;
   }
