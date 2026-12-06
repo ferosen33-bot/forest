@@ -31,6 +31,8 @@ export interface PhoneHost {
   openCreator(): void;
   quality: QualityLevel;
   setQuality(q: QualityLevel): void;
+  /** Leistungstest starten */
+  benchmark(): void;
   muted: boolean;
   setMuted(m: boolean): void;
   radio: boolean;
@@ -185,7 +187,9 @@ export class Phone {
       }
       case 'settings':
         return `${this.header('Einstellungen')}
-          <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div></div>
+          <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div>
+            <p style="margin-top:8px">Fährt 30 Sekunden eine feste Strecke und misst Bildrate, CPU- und GPU-Zeit.</p>
+            <button class="pbtn alt" data-act="bench" style="margin-top:6px">Leistungstest starten</button></div>
           <div class="card"><div class="row2"><h4>Ton</h4><button class="pbtn alt" data-act="mute">${h.muted ? 'Aus' : 'An'}</button></div></div>
           <div class="card"><h4>Steuerung</h4><p>Links ziehen: laufen / lenken + Gas. Rechts wischen: Kamera. PC: WASD, Shift, Leertaste (Schlag / Handbremse), E (Einsteigen), H (Hupe), R (Radio), P (Handy).</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
@@ -219,6 +223,7 @@ export class Phone {
       route(p.def.door, `GPS: ${p.def.name}`, '');
     }));
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
+    act('bench', () => { this.close(); h.benchmark(); });
     act('reset', () => {
       const b = scr.querySelector<HTMLButtonElement>('[data-act="reset"]')!;
       if (!this.resetArmed) {

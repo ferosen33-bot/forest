@@ -24,8 +24,9 @@ function geometries(): Record<DetailKind, THREE.BufferGeometry> {
   const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => strip(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
   const cyl = (rt: number, rb: number, h: number, seg: number, x = 0, y = 0, z = 0) => strip(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z));
   // Geländer: Handlauf, Fußleiste, senkrechte Stäbe (Breite 1 → wird skaliert)
-  const rail: THREE.BufferGeometry[] = [box(1, 0.05, 0.05, 0, 1.0, 0), box(1, 0.06, 0.04, 0, 0.12, 0)];
-  for (let i = 0; i <= 10; i++) rail.push(box(0.018, 0.9, 0.018, -0.5 + i / 10, 0.56, 0));
+  // Geländer: Handlauf, Fußleiste, Pfosten an den Enden, dazwischen Lochblech-Füllung (wenige Dreiecke)
+  const rail: THREE.BufferGeometry[] = [box(1, 0.05, 0.05, 0, 1.0, 0), box(1, 0.06, 0.04, 0, 0.12, 0),
+    box(0.04, 0.9, 0.04, -0.48, 0.56, 0), box(0.04, 0.9, 0.04, 0.48, 0.56, 0), box(0.94, 0.78, 0.012, 0, 0.56, 0)];
   // Klimagerät mit Lüftergitter
   const ac = [box(0.8, 0.55, 0.36, 0, 0, 0.18), cyl(0.17, 0.17, 0.02, 14, 0.14, 0, 0.37).rotateX(Math.PI / 2), box(0.2, 0.04, 0.3, 0, -0.3, 0.15)];
   // Wassertank auf Stelzen mit Kegeldach
@@ -59,7 +60,8 @@ export class FacadeDetails {
   private readonly q = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
 
-  constructor(private half: number) {}
+  /** lite = schwache Geräte: keine Fensterbänke und Klimageräte */
+  constructor(private half: number, private lite = false) {}
 
   /** Teil an Position (x, y, z) mit Drehung `yaw` und Maßen (sx, sy, sz) hinzufügen */
   add(kind: DetailKind, x: number, y: number, z: number, yaw: number, sx = 1, sy = 1, sz = 1, color?: THREE.Color): void {
@@ -112,6 +114,7 @@ export class FacadeDetails {
           }
           continue;
         }
+        if (this.lite) continue;
         // Fensterbank
         this.add('sill', px + nx * 0.07, fy + SILL_Y - 0.04, pz + nz * 0.07, yaw, winW + 0.2, 0.07, 0.16);
         // gelegentlich ein Klimagerät unter dem Fenster

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { BALANCE, QUALITY, QUALITY_ORDER, type QualityLevel } from '../config';
 import { Character, separate, type Ground } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
+import { HumanModel } from '../entities/HumanModel';
 import { collideVehicles, defaultTune, setHeadlights, SPECS, Vehicle, type VehicleKind, setCarDetail } from '../entities/Vehicle';
 import type { GameContext } from '../game/Context';
 import { Crew } from '../game/Crew';
@@ -32,6 +33,7 @@ import { setTextureAnisotropy } from '../world/Textures';
 import { TimeOfDay } from '../world/TimeOfDay';
 import { Water } from '../world/Water';
 import { GameAudio } from './Audio';
+import { Benchmark, GpuTimer, showBenchResult, type BenchPhase, type BenchResult } from './Benchmark';
 import { CameraRig } from './CameraRig';
 import { EventBus } from './EventBus';
 import { Graphics } from './Graphics';
@@ -114,6 +116,9 @@ export class Game implements GameContext {
   private fpsEl = document.getElementById('fps')!;
   private fpsAcc = 0;
   private fpsFrames = 0;
+  private cpuAcc = 0;
+  private bench: Benchmark | null = null;
+  private gpuTimer!: GpuTimer;
   private lastHp = 0;
   private stepAcc = 0;
   private smoke = new Smoke();
@@ -122,6 +127,7 @@ export class Game implements GameContext {
     this.graphics = new Graphics(canvas, this.scene, this.camera);
     this.graphics.settings = QUALITY[quality];
     this.graphics.quality = quality;
+    this.gpuTimer = new GpuTimer(this.graphics.renderer.getContext() as WebGL2RenderingContext);
     setCarDetail(quality === 'low' ? 1 : 2);
     setTextureAnisotropy(Math.min(8, this.graphics.maxAnisotropy));
     const s = QUALITY[quality];
@@ -148,7 +154,7 @@ export class Game implements GameContext {
 
     // --- Stadt, Meer, Palmen
     const texSize = quality === 'low' ? 256 : quality === 'medium' ? 512 : 1024;
-    this.city = new City({ textureSize: texSize });
+    this.city = new City({ textureSize: texSize, lite: quality === 'low' });
     this.scene.add(this.city.group);
     this.water = new Water(CITY.shore);
     this.scene.add(this.water.mesh);
@@ -370,15 +376,34 @@ export class Game implements GameContext {
     this.paused = p;
   }
 
+  /** Ein Bild: misst CPU-Zeit (Logik + Render-Befehle) und – wenn möglich – GPU-Zeit */
   private frame(): void {
+    const t0 = performance.now();
+    const info = this.graphics.renderer.info;
+    info.autoReset = false; // Nachbearbeitung rendert mehrfach → pro Bild zählen
+    info.reset();
+    const rawDt = this.frameInner();
+    const cpu = performance.now() - t0;
+    this.cpuAcc += cpu;
+    this.bench?.sample(rawDt, cpu, this.gpuTimer.last, info.render.calls, info.render.triangles);
+  }
+
+  private renderFrame(dt: number): void {
+    this.gpuTimer.begin();
+    this.graphics.render(dt);
+    this.gpuTimer.end();
+  }
+
+  private frameInner(): number {
     const rawDt = this.timer.getDelta();
     const dt = Math.min(0.05, rawDt);
     this.trackFps(rawDt);
     if (this.paused) {
-      this.graphics.render(0);
-      return;
+      this.renderFrame(0);
+      return rawDt;
     }
     this.input.poll();
+    this.bench?.step(dt);
     this.tod.update(dt);
     this.applyTimeOfDay(dt);
 
@@ -489,7 +514,66 @@ export class Game implements GameContext {
       this.saveTimer = 0;
       this.save();
     }
-    this.graphics.render(dt);
+    HumanModel.viewer.copy(this.camera.position);
+    Vehicle.updateLods(this.camera.position);
+    this.renderFrame(dt);
+    return rawDt;
+  }
+
+  // ---------------------------------------------------------------- Leistungstest
+
+  /** Fährt eine feste Strecke ab und misst die Leistung (Handy → Einstellungen → Leistungstest). */
+  startBenchmark(): void {
+    if (this.bench) return;
+    if (this.interior || this.creator.isOpen || !this.player.alive) {
+      this.bus.emit('toast', { text: 'Leistungstest geht nur draußen auf der Straße', kind: 'info' });
+      return;
+    }
+    if (this.car) this.exitVehicle(true);
+    const savedHours = this.tod.hours;
+    const savedPos = this.player.position.clone();
+    let v = [...this.ownedCars.values()][0] as Vehicle | undefined;
+    const temp = !v;
+    if (!v) { v = new Vehicle('sport'); v.owned = true; this.scene.add(v.object); }
+    const car = v;
+    const carPos = car.position.clone(), carHeading = car.heading;
+    const setT = (h: number) => { this.tod.hours = h; this.tod.compute(); this.envTimer = 0; };
+    const drive = (name: string, x: number, z0: number, z1: number, h: number, dur: number): BenchPhase => ({
+      name, dur,
+      enter: () => {
+        setT(h);
+        if (!this.car) { this.player.position.copy(car.doorPosition(new THREE.Vector3())); this.enterVehicle(car); }
+        this.rig.yaw = Math.PI;
+      },
+      step: (t) => {
+        const sp = Math.abs(z1 - z0) / dur;
+        car.position.set(x, car.position.y, z0 + (z1 - z0) * t);
+        car.heading = 0;
+        car.speed = sp;
+        car.velocity.set(0, 0, sp);
+      },
+    });
+    const phases: BenchPhase[] = [
+      drive('Innenstadt', -31.6, -110, 90, 15, 10),
+      drive('Strandpromenade', 142.4, -100, 100, 18.4, 10),
+      {
+        name: 'Kreuzung bei Nacht', dur: 8,
+        enter: () => { this.exitVehicle(true); setT(21.5); this.player.position.copy(this.city.spawnPoint); this.rig.distance = 7; },
+        step: (_t, dt) => { this.player.speed = 0; this.rig.yaw += dt * 0.6; },
+      },
+    ];
+    this.bus.emit('toast', { text: 'Leistungstest startet – bitte nichts anfassen', kind: 'info' });
+    this.bench = new Benchmark(phases, this.graphics.quality, (r: BenchResult) => {
+      this.bench = null;
+      if (this.car) this.exitVehicle(true);
+      if (temp) car.dispose();
+      else { car.position.copy(carPos); car.heading = carHeading; car.speed = 0; car.velocity.set(0, 0, 0); car.updateVisual(1, this.city); }
+      this.player.position.copy(savedPos);
+      setT(savedHours);
+      (window as unknown as { benchResult: BenchResult }).benchResult = r;
+      console.info('Leistungstest', r);
+      showBenchResult(r, (q) => this.setQuality(q));
+    });
   }
 
   // ---------------------------------------------------------------- Zu Fuß
@@ -1042,6 +1126,7 @@ export class Game implements GameContext {
       openCreator: () => g.openCreator(),
       get quality() { return g.quality; },
       setQuality: (q) => g.setQuality(q),
+      benchmark: () => g.startBenchmark(),
       get muted() { return g.audio.muted; },
       setMuted: (m) => g.audio.setMuted(m),
       get radio() { return g.audio.radio; },
@@ -1124,11 +1209,13 @@ export class Game implements GameContext {
     this.fpsAcc += rawDt;
     this.fpsFrames++;
     if (this.fpsAcc > 1) {
-      this.fpsEl.textContent = `${Math.round(this.fpsFrames / this.fpsAcc)} FPS · ${this.graphics.quality}`;
+      const cpu = this.cpuAcc / Math.max(1, this.fpsFrames);
+      this.fpsEl.textContent = `${Math.round(this.fpsFrames / this.fpsAcc)} FPS · ${cpu.toFixed(1)} ms CPU · ${this.graphics.quality}`;
       this.fpsAcc = 0;
       this.fpsFrames = 0;
+      this.cpuAcc = 0;
     }
-    if (this.autoQualityDone || this.state.quality) return;
+    if (this.autoQualityDone || this.state.quality || this.bench) return;
     this.fpsSamples.push(rawDt);
     if (this.fpsSamples.length < 240) return;
     const recent = this.fpsSamples.slice(60); // Ladeschluckauf am Anfang ignorieren

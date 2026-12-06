@@ -63,6 +63,8 @@ $('btn-play').addEventListener('click', async () => {
     $('start-screen').classList.add('hidden');
     game.start();
     void propsReady.then((ok) => { if (ok) game?.city.addPropModels(); });
+    // ?benchmark=1 → Leistungstest automatisch starten (z. B. zum Vergleichen von Handys)
+    if (new URLSearchParams(location.search).has('benchmark')) setTimeout(() => game?.startBenchmark(), 4000);
     // Zum Ausprobieren in der Browser-Konsole: window.game
     (window as unknown as { game: Game }).game = game;
   } catch (err) {

@@ -70,6 +70,8 @@ const PASTELS = ['#f7b9c8', '#b5e6d8', '#ffd2a6', '#b3d8f2', '#f4e9cf', '#d6c4f0
 export interface CityOptions {
   textureSize: number;
   seed?: number;
+  /** schwache Geräte: weniger Fassadendetails */
+  lite?: boolean;
 }
 
 const SIGN_TEXTS = ['BAR', 'KIOSK', '24/7', 'DÖNER', 'CLUB', 'MOTEL', 'PIZZA', 'GARAGE', 'NAILS', 'TATTOO', 'PFANDHAUS', 'LOUNGE', 'SPÄTI', 'BILLARD', 'NOODLES', 'CASINO'];
@@ -129,13 +131,14 @@ export class City {
   private furniture: Record<'bench' | 'hydrant' | 'trashcan' | 'trashcanRusty' | 'utilityBox', THREE.Matrix4[]> = { bench: [], hydrant: [], trashcan: [], trashcanRusty: [], utilityBox: [] };
   private beacons: THREE.Vector3[] = [];
   /** Fassaden- und Dachdetails (eigener Zufall, damit das Stadtlayout gleich bleibt) */
-  private details = new FacadeDetails(CITY.half + 40);
+  private details: FacadeDetails;
   private detailRng = new Random(4711);
   private markingsWhite: THREE.Matrix4[] = [];
   private markingsYellow: THREE.Matrix4[] = [];
 
   constructor(opts: CityOptions) {
     this.rng = new Random(opts.seed ?? 1337);
+    this.details = new FacadeDetails(CITY.half + 40, opts.lite ?? false);
     const s = opts.textureSize;
     const styles: Tex.FacadeStyle[] = ['brick', 'concrete', 'glass', 'stucco', 'deco'];
     styles.forEach((st, i) => {

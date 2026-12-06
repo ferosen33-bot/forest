@@ -150,13 +150,11 @@ export class Traffic {
       v.position.addScaledVector(v.velocity, dt);
       v.braking = targetSpeed < v.speed - 0.5;
       v.updateVisual(dt, this.city);
-      v.setLod(v.position.distanceToSquared(player));
     }
     for (const p of this.parked) {
       // geparkte Autos: weit weg ausblenden (spart Draw Calls)
       const far = p.position.distanceToSquared(player) > 150 * 150;
       p.object.visible = !far;
-      if (!far) p.setLod(p.position.distanceToSquared(player));
       if (!far && p.velocity.lengthSq() > 0.01) {
         // angeschoben: ausrollen lassen
         p.velocity.multiplyScalar(Math.max(0, 1 - dt * 3));

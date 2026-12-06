@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
@@ -194,6 +195,18 @@ const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
 const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Idle_Talking_Loop'];
 
 export class HumanModel implements CharacterRig {
+  /** Kamera-Position (vom Spiel jedes Bild gesetzt) – weit entfernte Figuren animieren seltener */
+  static readonly viewer = new THREE.Vector3(0, 1e5, 0);
+  private animAcc = 0;
+  private animTick = 0;
+  /** Detailstufe: weit weg = vereinfachter Körper, Kleidung aufgemalt statt als eigenes Mesh */
+  private lodFar = false;
+  private bodyMesh: THREE.SkinnedMesh | null = null;
+  private bodyFull: THREE.BufferGeometry | null = null;
+  private garmentMesh: THREE.SkinnedMesh | null = null;
+  private small: THREE.Object3D[] = [];
+  private hairMeshes: { mesh: THREE.Mesh; full: THREE.BufferGeometry }[] = [];
+  private underlay: { painted: [number, number, number, THREE.Color]; dressed: [number, number, number, THREE.Color] } | null = null;
   readonly root = new THREE.Group();
   private body = new THREE.Group();
   private mixer: THREE.AnimationMixer;
@@ -240,13 +253,17 @@ export class HumanModel implements CharacterRig {
       } else if (/brow/i.test(mesh.name) || /hair/i.test(mat.name)) {
         mesh.material = hairMaterial(mat, darker(o.hair));
         mesh.castShadow = false;
+        this.small.push(mesh);
       } else {
         mesh.castShadow = false;
+        if (/eye/i.test(mesh.name)) this.small.push(mesh);
       }
     });
 
     if (bodyMesh) {
       const bm = bodyMesh as THREE.SkinnedMesh;
+      this.bodyMesh = bm;
+      this.bodyFull = bm.geometry;
       void garmentGeometryAsync(asset, bodyType, topKind, short, bottom).then((geo) => {
         if (this.disposed) return;
         const gm = new THREE.SkinnedMesh(geo, garmentMaterial(o, topKind, bottom, asset));
@@ -260,13 +277,17 @@ export class HumanModel implements CharacterRig {
         gm.bind(bm.skeleton, bm.bindMatrix);
         this.materials.push(gm.material as THREE.Material);
         // Unterlage: trägt nicht mehr auf, Füße eingezogen, unter der Jacke das Shirt
+        this.garmentMesh = gm;
         const u = (bm.material as THREE.MeshStandardMaterial).userData.u;
         if (u) {
+          const painted: [number, number, number, THREE.Color] = [u.uInflate.value, u.uShrink.value, u.uFlags.value.z, u.uTop.value.clone()];
           u.uInflate.value = 0;
           u.uShrink.value = 1 / asset.meshScale;
           u.uFlags.value.z = 0;
           if (topKind === 'jacket') u.uTop.value.set(shirt);
+          this.underlay = { painted, dressed: [u.uInflate.value, u.uShrink.value, u.uFlags.value.z, u.uTop.value.clone()] };
         }
+        if (this.lodFar) { this.lodFar = false; this.setLod(true); }
       });
     }
 
@@ -295,7 +316,8 @@ export class HumanModel implements CharacterRig {
       const h = Models.hair.get(n);
       if (!h) continue;
       const fit = fitMatrix(Models.bodies[h.native]!.head, hb, h.native !== bodyType);
-      attach(h.geo, hairMaterial(h.material, o.hair), fit);
+      const hm = attach(h.geo, hairMaterial(h.material, o.hair), fit);
+      this.hairMeshes.push({ mesh: hm, full: h.geo });
       if (n !== 'Hair_Beard') hairTop = Math.max(hairTop, h.geo.boundingBox!.clone().applyMatrix4(fit).max.y);
     }
 
@@ -350,6 +372,27 @@ export class HumanModel implements CharacterRig {
       this.loco.push(a);
     }
     this.update(0, 0);
+  }
+
+  /** Detailstufe umschalten (mit Hysterese im Aufrufer) */
+  private setLod(far: boolean): void {
+    if (far === this.lodFar) return;
+    this.lodFar = far;
+    for (const s of this.small) s.visible = !far;
+    if (this.bodyMesh && this.bodyFull) {
+      const low = far ? lodGeometry(this.bodyFull, 0.22, 0.02) : null;
+      this.bodyMesh.geometry = low ?? this.bodyFull;
+    }
+    if (this.garmentMesh) this.garmentMesh.visible = !far;
+    for (const h of this.hairMeshes) h.mesh.geometry = (far ? lodGeometry(h.full, 0.3, 0.03) : null) ?? h.full;
+    const u = (this.bodyMesh?.material as THREE.MeshStandardMaterial | undefined)?.userData.u;
+    if (u && this.underlay) {
+      const [inf, shr, fz, top] = far ? this.underlay.painted : this.underlay.dressed;
+      u.uInflate.value = inf;
+      u.uShrink.value = shr;
+      u.uFlags.value.z = fz;
+      u.uTop.value.copy(top);
+    }
   }
 
   setVisible(v: boolean): void {
@@ -468,7 +511,18 @@ export class HumanModel implements CharacterRig {
       this.loco[i].setEffectiveWeight(w);
       this.loco[i].enabled = w > 0.002 || i === 0;
     }
-    this.mixer.update(dt);
+    // Animations-Detailstufe: nah jedes Bild, mittel jedes 2., fern jedes 4. (unsichtbar jedes 8.)
+    const e = this.root.matrixWorld.elements;
+    const v = HumanModel.viewer;
+    const d2 = (e[12] - v.x) ** 2 + (e[14] - v.z) ** 2;
+    const step = !this.root.parent?.visible ? 8 : d2 < 22 * 22 ? 1 : d2 < 48 * 48 ? 2 : 4;
+    this.setLod(this.lodFar ? d2 > 22 * 22 : d2 > 27 * 27);
+    this.animAcc += dt;
+    if (++this.animTick >= step) {
+      this.mixer.update(this.animAcc);
+      this.animAcc = 0;
+      this.animTick = 0;
+    }
   }
 }
 

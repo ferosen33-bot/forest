@@ -574,6 +574,7 @@ export class Vehicle {
     cs.position.y = 0.02;
     cs.renderOrder = 1;
     this.group.add(cs);
+    Vehicle.live.add(this);
   }
 
   /** Echtes Modell: Lack, Glas, Lichter je Material, Räder als eigene Knoten */
@@ -752,9 +753,17 @@ export class Vehicle {
     }
   }
 
-  /** Detailstufe nach Entfernung zur Kamera/Spielfigur (mit Hysterese gegen Flackern) */
+  /** Alle lebenden Autos (für die Detailstufen) */
+  private static live = new Set<Vehicle>();
+
+  /** Detailstufen aller Autos nach Entfernung zur Kamera (jedes Bild vom Spiel aufgerufen) */
+  static updateLods(viewer: THREE.Vector3): void {
+    for (const v of Vehicle.live) v.setLod(v.position.distanceToSquared(viewer));
+  }
+
+  /** Detailstufe nach Entfernung zur Kamera (mit Hysterese gegen Flackern) */
   setLod(distSq: number): void {
-    const far = this.lodFar ? distSq > 30 * 30 : distSq > 36 * 36;
+    const far = this.lodFar ? distSq > 24 * 24 : distSq > 29 * 29;
     if (far === this.lodFar) return;
     this.lodFar = far;
     for (const p of this.lodPairs) p.mesh.geometry = far ? p.far : p.near;
@@ -894,6 +903,7 @@ export class Vehicle {
   }
 
   dispose(): void {
+    Vehicle.live.delete(this);
     this.group.removeFromParent();
     if (this.neon) { this.neon.entry.m.dispose(); neonMats.delete(this.neon.entry); }
     this.tailMat.dispose();

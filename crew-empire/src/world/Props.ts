@@ -3,6 +3,7 @@
 // Fußpunkt bei y = 0, Mitte bei x = z = 0) und dann beliebig oft per InstancedMesh gezeichnet.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { simplifyInPlace } from './Simplify';
 import { Models, toFloat } from './Models';
 
 export interface PropPart {
@@ -28,6 +29,7 @@ const PICK: Record<string, { id: string; keep?: (name: string) => boolean }> = {
 export type PropName = keyof typeof PICK;
 
 const cache = new Map<string, PropPart[] | null>();
+const STREET = new Set<string>(['trashbag', 'bench', 'hydrant', 'trashcan', 'trashcanRusty', 'utilityBox']);
 
 /** Geometrie + Material je Teil, oder null, wenn die Modelle nicht geladen sind. */
 export function propParts(name: PropName): PropPart[] | null {
@@ -56,6 +58,8 @@ export function propParts(name: PropName): PropPart[] | null {
   const box = new THREE.Box3();
   for (const [mat, list] of byMat) {
     const geo = list.length === 1 ? list[0] : mergeGeometries(list.map((g) => (g.index ? g : g)), false)!;
+    // Straßenmöbel stehen hundertfach in der Stadt → deutlich weniger Dreiecke (sieht man aus der Nähe kaum)
+    if (STREET.has(name)) simplifyInPlace(geo, 0.3, name === 'trashbag' ? 0.03 : 0.008, false);
     geo.computeBoundingBox();
     box.union(geo.boundingBox!);
     parts.push({ geo, mat });
