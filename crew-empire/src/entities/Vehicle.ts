@@ -9,6 +9,7 @@ import type { Character } from './Character';
 import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle } from './CarParts';
 import { cleanNormals, loopSubdivide } from './Subdivide';
 import { bodyDetails, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
+import { ensureLampUv, headlightMaterial, LAMP_UNIFORMS, setTailBrake, tailMaterial } from './CarLights';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
 
@@ -131,7 +132,7 @@ const neonMats = new Set<{ m: THREE.MeshBasicMaterial; c: THREE.Color }>();
 
 const M = {
   // leicht durchsichtig: Innenraum und Fahrer sind schemenhaft zu sehen
-  glass: new THREE.MeshPhysicalMaterial({ color: '#141a22', metalness: 0.35, roughness: 0.12, envMapIntensity: 2.4, transparent: true, opacity: 0.72 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: '#141a22', metalness: 0.35, roughness: 0.05, envMapIntensity: 2.4, transparent: true, opacity: 0.72 }),
   interior: new THREE.MeshStandardMaterial({ color: '#1d1e21', roughness: 0.92 }),
   dash: new THREE.MeshStandardMaterial({ color: '#121315', roughness: 0.6, metalness: 0.2 }),
   person: new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.85 }),
@@ -162,6 +163,7 @@ export function setCarDetail(level: number): void {
 /** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
 export function setHeadlights(night: number): void {
   M.head.color.setRGB(3, 3, 2.6).multiplyScalar(0.25 + night * 0.9);
+  LAMP_UNIFORMS.uLampNight.value = night;
   nightLevel = night;
   for (const n of neonMats) n.m.color.copy(n.c).multiplyScalar(0.5 + night * 2.5);
 }
@@ -533,7 +535,7 @@ export class Vehicle {
   readonly group = new THREE.Group();
   private visual = new THREE.Group();
   private wheels: THREE.Group[] = [];
-  private tailMat: THREE.MeshBasicMaterial;
+  private tailMat: THREE.MeshStandardMaterial;
   private sirenMats: THREE.MeshBasicMaterial[] = [];
   readonly spec: VehicleSpec;
   readonly position = new THREE.Vector3();
@@ -597,7 +599,7 @@ export class Vehicle {
       this.visual.add(mesh);
       return mesh;
     };
-    this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.04, 0.04) });
+    this.tailMat = tailMaterial();
     const variants = MODEL_OF[kind];
     let hash = 0;
     for (const ch of this.color) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
@@ -631,8 +633,8 @@ export class Vehicle {
     if (P.policeBlack) near.push(mk(P.policeBlack, M.policeBlack, true));
     if (mp.details) near.push(mk(mp.details, M.detail));
     if (mp.plate) near.push(mk(mp.plate.plate, plateMaterial(Math.floor(Math.random() * 32))), mk(mp.plate.holder, M.trim));
-    if (P.head) mk(P.head, M.head);
-    if (P.tail) mk(P.tail, this.tailMat);
+    if (P.head) { ensureLampUv(P.head); mk(P.head, headlightMaterial()); }
+    if (P.tail) { ensureLampUv(P.tail); mk(P.tail, this.tailMat); }
     if (P.sirenRed || P.sirenBlue) {
       for (const [g, col] of [[P.sirenRed, [3, 0.1, 0.15]], [P.sirenBlue, [0.1, 0.4, 4]]] as const) {
         const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) });
@@ -692,7 +694,9 @@ export class Vehicle {
     this.bodyMesh = mk(g.body, paint(this.color), true);
     this.glassMesh = mk(g.cabin, M.glass, true);
     mk(g.trim, M.trim);
-    mk(g.lightsF, M.head);
+    ensureLampUv(g.lightsF);
+    ensureLampUv(g.lightsR);
+    mk(g.lightsF, headlightMaterial());
     mk(g.lightsR, this.tailMat);
     if (g.stripe) mk(g.stripe, M.policeBlack);
 
@@ -936,7 +940,7 @@ export class Vehicle {
       w.rotation.y = i < 2 ? -this.steer : 0;
       (w.children[0] as THREE.Group).rotation.x = this.wheelSpin;
     });
-    this.tailMat.color.setRGB(this.braking ? 5 : 1.2, this.braking ? 0.15 : 0.04, this.braking ? 0.12 : 0.04);
+    setTailBrake(this.tailMat, this.braking);
     if (this.sirenMats.length) {
       this.sirenT += dt;
       const on = this.siren ? Math.floor(this.sirenT * 6) % 2 : -1;

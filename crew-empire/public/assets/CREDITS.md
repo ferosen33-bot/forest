@@ -74,6 +74,7 @@ Zugeschnitten, Lautstärke angeglichen, Loops nahtlos überblendet, Schritte aus
 Für das Handy umgebaut mit [glTF-Transform](https://gltf-transform.dev): Polygone reduziert, Texturen als WebP verkleinert, Geometrie und Animationen mit Meshopt komprimiert, ungenutzte Animationskanäle entfernt. Die Autos wurden aus OBJ umgewandelt.
 Die Texturen in props.glb sind zusätzlich auf 256 px verkleinert. Im Spiel werden die Auto-Karosserien
 abgerundet (Loop-Unterteilung). Räder, Bremsen, Innenraum, Türfugen, Griffe, Kennzeichen, Kleidung,
-Laternen, Ampeln, Straßenschilder, Bushaltestellen, Parkuhren, Kanaldeckel, Feuertreppen, Türen und
-Fassadendetails sind im Code selbst gebaut (Texturen per Canvas gezeichnet) und brauchen keine Fremddateien.
+Laternen, Ampeln, Straßenschilder, Bushaltestellen, Parkuhren, Kanaldeckel, Feuertreppen, Türen,
+Fassadendetails, die Räume hinter den Fenstern, Glastür-Eingänge, das Garagentor, Scheinwerfer und Rückleuchten,
+Palmenrinde, Sonnenschirme, Liegen, Handtücher, Rettungstürme und Volleyballnetze sind im Code selbst gebaut (Texturen per Canvas gezeichnet) und brauchen keine Fremddateien.
 Alle Straßennamen, Marken auf den Werbeplakaten und Kennzeichen sind erfunden.

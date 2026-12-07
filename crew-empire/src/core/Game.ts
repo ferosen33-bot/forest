@@ -159,7 +159,7 @@ export class Game implements GameContext {
     this.scene.add(this.city.group);
     this.water = new Water(CITY.shore);
     this.scene.add(this.water.mesh);
-    this.palms = new Palms(this.city.palmSpots);
+    this.palms = new Palms(this.city.palmSpots, 5, quality === 'low');
     this.scene.add(this.palms.group);
 
     // --- Spielfigur
@@ -316,7 +316,7 @@ export class Game implements GameContext {
       this.hemi.intensity *= 0.2;
       this.scene.environmentIntensity = 0.16;
       this.fog.density = 0.0004;
-    } else this.fog.density = 1.6 / QUALITY[this.graphics.quality].viewDistance;
+    } else this.fog.density = (1.1 + 0.5 * t.night) / QUALITY[this.graphics.quality].viewDistance; // tagsüber klarere Luft
 
     this.envTimer -= dt;
     if (force || this.envTimer <= 0) {

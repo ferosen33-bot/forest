@@ -45,8 +45,9 @@ export class GeometryBucket {
   wall(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number,
     tileW: number, tileH: number, uOffset = 0, vOffset = 0): void {
     const len = Math.hypot(x1 - x0, z1 - z0);
-    const nx = (z1 - z0) / len;
-    const nz = -(x1 - x0) / len;
+    // Normale zeigt nach außen (zur Vorderseite der Dreiecke, also zum Betrachter)
+    const nx = -(z1 - z0) / len;
+    const nz = (x1 - x0) / len;
     this.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], [nx, 0, nz],
       uOffset, vOffset, uOffset + len / tileW, vOffset + (y1 - y0) / tileH);
   }

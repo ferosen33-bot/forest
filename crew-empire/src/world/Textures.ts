@@ -251,6 +251,8 @@ export function facade(style: FacadeStyle, size: number, seed: number): FacadeSe
         cx.fillRect(x + w / 2 - 2, y, 4, h);
         ex.fillStyle = '#000';
         ex.fillRect(x + w / 2 - 2, y, 4, h);
+        rx.fillStyle = '#8a8a8a'; // Fensterkreuz ist kein Glas (sonst sieht man das Zimmer hindurch)
+        rx.fillRect(x + w / 2 - 2, y, 4, h);
         // Fensterbank
         cx.fillStyle = 'rgba(200,200,200,0.35)';
         cx.fillRect(x - 6, y + h + 3, w + 12, 5);
@@ -389,20 +391,38 @@ export function storefront(width: number, seed = 31): FacadeSet {
       cx.fillStyle = shade(interior, 0.25);
       cx.fillRect(wx, wy, ww, wh);
     } else {
-      // Rollladen geschlossen
-      cx.fillStyle = '#3a3a3e';
+      // Rollladen geschlossen: Aluminiumlamellen mit Lichtkante, Bodenschiene mit Schloss
+      const sg = cx.createLinearGradient(0, wy, 0, wy + wh);
+      sg.addColorStop(0, '#6d7075');
+      sg.addColorStop(1, '#4a4d52');
+      cx.fillStyle = sg;
       cx.fillRect(wx, wy, ww, wh);
-      cx.fillStyle = 'rgba(0,0,0,0.4)';
-      for (let y = wy; y < wy + wh; y += 6) cx.fillRect(wx, y, ww, 2);
+      const slat = Math.max(4, height / 60);
+      for (let y = wy; y < wy + wh; y += slat) {
+        cx.fillStyle = 'rgba(0,0,0,0.35)';
+        cx.fillRect(wx, y, ww, 1.5);
+        cx.fillStyle = 'rgba(255,255,255,0.12)';
+        cx.fillRect(wx, y + 1.5, ww, 1);
+      }
+      cx.fillStyle = '#2c2e31';
+      cx.fillRect(wx, wy + wh - slat * 1.5, ww, slat * 1.5);
+      cx.fillStyle = '#9a9a9a';
+      cx.fillRect(wx + ww / 2 - slat, wy + wh - slat * 1.2, slat * 2, slat * 0.8);
+      // Schmutz und Rost am unteren Rand
+      for (let k = 0; k < 30; k++) {
+        cx.fillStyle = `rgba(60,40,25,${rng.range(0.05, 0.18)})`;
+        cx.fillRect(wx + rng.next() * ww, wy + wh * rng.range(0.75, 1), rng.range(2, 8), rng.range(2, wh * 0.2));
+      }
       rx.fillStyle = '#707070';
       rx.fillRect(wx, wy, ww, wh);
-      // Graffiti-Tag
-      cx.strokeStyle = rng.pick(['#e8417a', '#41e8c4', '#f2d03b', '#9b59ff']);
-      cx.lineWidth = 4;
-      cx.beginPath();
-      cx.moveTo(wx + ww * 0.15, wy + wh * 0.6);
-      for (let k = 0; k < 8; k++) cx.lineTo(wx + ww * (0.2 + k * 0.08), wy + wh * rng.range(0.3, 0.7));
-      cx.stroke();
+      // Tür ebenfalls verschlossen
+      cx.fillStyle = sg;
+      cx.fillRect(dx, height * 0.18, dw, height * 0.82);
+      for (let y = height * 0.18; y < height; y += slat) {
+        cx.fillStyle = 'rgba(0,0,0,0.35)';
+        cx.fillRect(dx, y, dw, 1.5);
+      }
+      rx.fillRect(dx, height * 0.18, dw, height * 0.82);
     }
     // Rahmen
     cx.strokeStyle = '#4a4a50';
@@ -451,21 +471,45 @@ export function palmLeaf(size = 256): THREE.CanvasTexture {
   return toTexture(c, true, false);
 }
 
-/** Palmstamm mit Ringen. */
-export function palmTrunk(size = 128): THREE.CanvasTexture {
+/** Palmstamm: unregelmäßige Blattnarben-Ringe, Fasern, Flechten – Farbe + Normal Map. */
+export function palmTrunk(size = 256): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
   const [c, ctx] = canvas(size, size);
-  ctx.fillStyle = '#8a7356';
-  ctx.fillRect(0, 0, size, size);
   const rng = new Random(9);
-  for (let y = 0; y < size; y += size / 8) {
-    ctx.fillStyle = 'rgba(40,28,18,0.55)';
-    ctx.fillRect(0, y, size, size / 40);
-    ctx.fillStyle = 'rgba(255,240,210,0.15)';
-    ctx.fillRect(0, y + size / 40, size, size / 60);
+  const n = fractalNoise(size, rng, 5, 4);
+  const height = new Float32Array(size * size);
+  const img = ctx.createImageData(size, size);
+  const rings = 8;
+  const ringH = size / rings;
+  // pro Ring eine leichte Welle und eigene Stärke
+  const phase = Array.from({ length: rings }, () => rng.range(0, Math.PI * 2));
+  const amp = Array.from({ length: rings }, () => rng.range(1.5, 4));
+  const fib = Array.from({ length: size }, () => rng.range(-0.06, 0.06));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.floor(y / ringH);
+      const wave = Math.sin((x / size) * Math.PI * 2 * 2 + phase[r]) * amp[r];
+      const local = ((y - wave) % ringH + ringH) % ringH / ringH; // 0..1 innerhalb eines Rings
+      // Ringwulst: oben leicht erhaben, unten scharfe Kerbe (Narbe des abgefallenen Blattes)
+      const bulge = Math.sin(local * Math.PI) * 0.6;
+      const groove = local > 0.9 ? -0.9 * (local - 0.9) / 0.1 : 0;
+      const h = 0.5 + bulge * 0.35 + groove + n[y * size + x] * 0.15 + fib[x];
+      height[y * size + x] = h;
+      const shade = 0.72 + bulge * 0.25 + groove * 0.35 + (n[y * size + x] - 0.5) * 0.35 + fib[x] * 1.5;
+      const i = (y * size + x) * 4;
+      // grau-beiges Holz, unten an jedem Ring etwas brauner
+      img.data[i] = Math.max(0, Math.min(255, (148 - local * 18) * shade));
+      img.data[i + 1] = Math.max(0, Math.min(255, (132 - local * 20) * shade));
+      img.data[i + 2] = Math.max(0, Math.min(255, (112 - local * 22) * shade));
+      img.data[i + 3] = 255;
+    }
   }
-  for (let k = 0; k < 300; k++) {
-    ctx.fillStyle = `rgba(${rng.int(40, 120)},${rng.int(30, 90)},${rng.int(20, 60)},0.25)`;
-    ctx.fillRect(rng.next() * size, rng.next() * size, 2, rng.range(2, 8));
+  ctx.putImageData(img, 0, 0);
+  // Flechten und dunkle Flecken
+  for (let k = 0; k < 60; k++) {
+    ctx.fillStyle = rng.chance(0.5) ? `rgba(160,170,140,${rng.range(0.08, 0.2)})` : `rgba(40,32,24,${rng.range(0.08, 0.2)})`;
+    ctx.beginPath();
+    ctx.ellipse(rng.next() * size, rng.next() * size, rng.range(2, 9), rng.range(1, 5), rng.range(0, 3), 0, Math.PI * 2);
+    ctx.fill();
   }
-  return toTexture(c, true);
+  return { map: toTexture(c, true), normalMap: heightToNormal(height, size, 5) };
 }

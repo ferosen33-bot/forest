@@ -11,7 +11,7 @@ interface Variant {
   nuts: THREE.BufferGeometry;
 }
 
-function buildVariant(rng: Random): Variant {
+function buildVariant(rng: Random, lite: boolean): Variant {
   const h = rng.range(7, 11);
   const lean = rng.range(0.6, 2.2);
   const curve = new THREE.CatmullRomCurve3([
@@ -21,7 +21,7 @@ function buildVariant(rng: Random): Variant {
     new THREE.Vector3(lean, h, 0),
   ]);
   // Stamm: Ringe entlang der Kurve, nach oben dünner
-  const seg = 14, rad = 8;
+  const seg = lite ? 12 : 16, rad = lite ? 8 : 12;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
@@ -30,7 +30,7 @@ function buildVariant(rng: Random): Variant {
     for (let j = 0; j <= rad; j++) {
       const a = (j / rad) * Math.PI * 2;
       pos.push(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r);
-      uv.push(j / rad, (t * h) / 1.2);
+      uv.push(j / rad, (t * h) / 1.4);
     }
   }
   for (let i = 0; i < seg; i++) {
@@ -72,18 +72,54 @@ function buildVariant(rng: Random): Variant {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(fuv, 2));
     g.setIndex(fi);
     g.computeVertexNormals();
+    // leichte Farbunterschiede: junge Wedel heller, ältere dunkler
+    const k = rng.range(0.85, 1.1);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(fp.length).fill(0).map((_, i) => (i % 3 === 2 ? k * 0.95 : k)), 3));
     const ang = (f / count) * Math.PI * 2 + rng.range(-0.2, 0.2);
     g.rotateZ(rng.range(-0.15, 0.25));
     g.rotateY(ang);
     g.translate(top.x, top.y, top.z);
     frondGeos.push(g);
   }
+  // vertrocknete Wedel hängen unter der Krone (braun, steil nach unten)
+  const dead = rng.int(3, 5);
+  for (let f = 0; f < dead; f++) {
+    const len = rng.range(1.8, 2.6), width = rng.range(0.7, 1.0), steps = 5;
+    const fp: number[] = [], fuv: number[] = [], fi: number[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const x = t * len * 0.35;
+      const y = -t * len;
+      const w = width * 0.5 * (1 - t * 0.4);
+      fp.push(x, y, -w, x + 0.05, y, 0, x, y, w);
+      fuv.push(0, t, 0.5, t, 1, t);
+    }
+    for (let s = 0; s < steps; s++) {
+      const a = s * 3;
+      fi.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(fuv, 2));
+    g.setIndex(fi);
+    g.computeVertexNormals();
+    const tone = rng.range(0.8, 1.0);
+    const col: number[] = [];
+    for (let i = 0; i < fp.length / 3; i++) col.push(1.15 * tone, 0.78 * tone, 0.42 * tone);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.rotateY((f / dead) * Math.PI * 2 + rng.range(-0.4, 0.4));
+    g.translate(top.x, top.y - 0.15, top.z);
+    frondGeos.push(g);
+  }
+  // Blattscheiden-Kragen unter der Krone
+  const boot = new THREE.CylinderGeometry(0.2, 0.15, 0.7, 12, 1).translate(top.x, top.y - 0.3, top.z);
   const fronds = mergeGeometries(frondGeos)!;
   const nutGeos: THREE.BufferGeometry[] = [];
   for (let k = 0; k < rng.int(3, 6); k++) {
     const a = rng.range(0, Math.PI * 2);
     nutGeos.push(new THREE.SphereGeometry(0.14, 8, 6).translate(top.x + Math.cos(a) * 0.22, top.y - 0.25, top.z + Math.sin(a) * 0.22));
   }
+  nutGeos.push(boot);
   return { trunk, fronds, nuts: mergeGeometries(nutGeos)! };
 }
 
@@ -91,12 +127,13 @@ export class Palms {
   readonly group = new THREE.Group();
   private uniforms = { uTime: { value: 0 } };
 
-  constructor(spots: { x: number; y: number; z: number; s: number }[], seed = 5) {
+  constructor(spots: { x: number; y: number; z: number; s: number }[], seed = 5, lite = false) {
     const rng = new Random(seed);
-    const variants = [buildVariant(rng), buildVariant(rng), buildVariant(rng)];
-    const trunkMat = new THREE.MeshStandardMaterial({ map: Tex.palmTrunk(), roughness: 0.9 });
+    const variants = [buildVariant(rng, lite), buildVariant(rng, lite), buildVariant(rng, lite)];
+    const bark = Tex.palmTrunk();
+    const trunkMat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.92 });
     const leafMat = new THREE.MeshStandardMaterial({
-      map: Tex.palmLeaf(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.65, metalness: 0,
+      map: Tex.palmLeaf(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.65, metalness: 0, vertexColors: true,
     });
     const nutMat = new THREE.MeshStandardMaterial({ color: '#4a3a1c', roughness: 0.6 });
     // Wind: Wedel schwingen, stärker an den Spitzen (uv.y)

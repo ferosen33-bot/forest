@@ -18,16 +18,26 @@ const GradeShader = {
     uTime: { value: 0 },
     uVignette: { value: 0.32 },
     uGrain: { value: 0.035 },
+    uVibrance: { value: 0.38 },
+    uContrast: { value: 0.1 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
+    uniform float uVibrance; uniform float uContrast;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
+      // Vibrance: blasse Farben kräftiger, schon satte kaum (AgX entsättigt stark → Florida-Farben zurückholen)
+      float mx = max(c.r, max(c.g, c.b));
+      float sat = mx - min(c.r, min(c.g, c.b));
+      float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = max(mix(vec3(lum), c.rgb, 1.0 + uVibrance * (1.0 - sat)), 0.0);
+      // sanfte S-Kurve für mehr Tiefe, Mitten bleiben, Schatten satter
+      c.rgb = clamp(c.rgb + uContrast * (c.rgb - 0.5) * (1.0 - abs(c.rgb - 0.5) * 1.2), 0.0, 1.0);
       // Farbtrennung: Schatten leicht blau-violett, Lichter warm
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
       c.rgb = mix(c.rgb * vec3(0.92, 0.95, 1.1), c.rgb * vec3(1.06, 1.0, 0.94), smoothstep(0.1, 0.8, l));
