@@ -1,17 +1,33 @@
-// Passanten: laufen um die Blöcke und über die Strandpromenade, bleiben mal stehen,
+// Passanten: laufen von Ecke zu Ecke über die Gehwege, warten an der Fußgängerampel und gehen
+// bei Grün über den Zebrastreifen; dazu Spaziergänger auf der Strandpromenade. Sie bleiben mal stehen,
 // fliehen bei Gewalt in der Nähe. Nur in der Nähe des Spielers aktiv (recycelt).
 import * as THREE from 'three';
 import { Random } from '../core/Random';
 import { Character } from '../entities/Character';
 import { CITY, type City } from '../world/City';
 import { civilianOutfit, CREW_NAMES } from './Factions';
+import { cornerPos, crossingPoints, legsFrom, nearestCorner, sameCorner, type Corner, type Crossing, type GridSpec } from './Sidewalks';
+
+interface Step {
+  x: number;
+  z: number;
+  /** vor dem Betreten der Fahrbahn: auf Grün warten */
+  wait?: Crossing;
+  /** auf dem Zebrastreifen (bei blinkendem Grün schneller gehen) */
+  cross?: Crossing;
+}
 
 interface Walker {
   c: Character;
-  route: THREE.Vector3[];
-  idx: number;
+  steps: Step[];
+  /** Ecke, auf die der Passant gerade zuläuft (null = Promenade) */
+  corner: Corner | null;
+  prev: Corner | null;
+  promenade: [number, number][] | null;
   speed: number;
   pause: number;
+  /** Reaktionszeit, wenn die Ampel auf Grün springt */
+  react: number;
   flee: number;
   fleeFrom: THREE.Vector3;
 }
@@ -19,8 +35,12 @@ interface Walker {
 export class Pedestrians {
   readonly walkers: Walker[] = [];
   private rng = new Random(321);
+  private grid: GridSpec;
+  private tmp = new THREE.Vector3();
 
-  constructor(private scene: THREE.Scene, private city: City, private max: number) {}
+  constructor(private scene: THREE.Scene, private city: City, private max: number) {
+    this.grid = { centers: city.roadCenters, road: CITY.road };
+  }
 
   get characters(): Character[] {
     return this.walkers.map((w) => w.c);
@@ -30,44 +50,67 @@ export class Pedestrians {
     this.max = n;
   }
 
-  /** Route: Rechteck um einen Block auf dem Gehweg oder Strecke über die Promenade */
-  private makeRoute(near: THREE.Vector3): THREE.Vector3[] | null {
-    if (this.rng.chance(0.2) && near.x > CITY.half - 80) {
-      const x = CITY.half + this.rng.range(2, 5);
-      const z0 = THREE.MathUtils.clamp(near.z + this.rng.range(-110, 110), -CITY.half, CITY.half);
-      const z1 = THREE.MathUtils.clamp(z0 + this.rng.range(-120, 120), -CITY.half, CITY.half);
-      return [new THREE.Vector3(x, 0, z0), new THREE.Vector3(x, 0, z1)];
+  /** Nächsten Wegabschnitt ab der aktuellen Ecke planen: am Block entlang oder über die Straße */
+  private plan(w: Walker): void {
+    if (w.promenade) {
+      w.promenade.reverse();
+      for (const [x, z] of w.promenade) w.steps.push({ x, z });
+      return;
     }
-    const cands = this.city.blocks.filter((b) => {
-      const d = Math.hypot(b.cx - near.x, b.cz - near.z);
-      return d > 25 && d < 120;
-    });
-    if (!cands.length) return null;
-    const b = this.rng.pick(cands);
-    const ins = 1.6;
-    const pts = [
-      new THREE.Vector3(b.x0 + ins, 0, b.z0 + ins), new THREE.Vector3(b.x1 - ins, 0, b.z0 + ins),
-      new THREE.Vector3(b.x1 - ins, 0, b.z1 - ins), new THREE.Vector3(b.x0 + ins, 0, b.z1 - ins),
-    ];
-    return this.rng.chance(0.5) ? pts : pts.reverse();
+    const from = w.corner!;
+    let legs = legsFrom(from, this.grid);
+    if (w.prev && legs.length > 1) legs = legs.filter((l) => !sameCorner(l.to, w.prev!));
+    const cross = legs.filter((l) => l.crossing);
+    const leg = cross.length && this.rng.chance(0.45) ? this.rng.pick(cross) : this.rng.pick(legs);
+    if (leg.crossing) {
+      const [[wx, wz], [ex, ez]] = crossingPoints(from, leg, this.grid, this.rng.range(-0.4, 0.9));
+      w.steps.push({ x: wx, z: wz, wait: leg.crossing }, { x: ex, z: ez, cross: leg.crossing });
+    }
+    const [tx, tz] = cornerPos(leg.to, this.grid);
+    w.steps.push({ x: tx + this.rng.range(-0.3, 0.3), z: tz + this.rng.range(-0.3, 0.3) });
+    w.prev = from;
+    w.corner = leg.to;
   }
 
   private spawn(near: THREE.Vector3): void {
-    const route = this.makeRoute(near);
-    if (!route) return;
     const c = new Character('civilian', civilianOutfit(this.rng.int(0, 1e9)), 40, null, this.rng.pick(CREW_NAMES));
-    const idx = this.rng.int(0, route.length - 1);
-    const a = route[idx], b = route[(idx + 1) % route.length];
-    c.position.copy(a).lerp(b, this.rng.next());
+    const w: Walker = { c, steps: [], corner: null, prev: null, promenade: null, speed: this.rng.range(1.1, 1.7), pause: 0, react: 0, flee: 0, fleeFrom: new THREE.Vector3() };
+    if (this.rng.chance(0.2) && near.x > CITY.half - 80) {
+      // Strandpromenade
+      const x = CITY.half + this.rng.range(2, 5);
+      const z0 = THREE.MathUtils.clamp(near.z + this.rng.range(-110, 110), -CITY.half, CITY.half);
+      const z1 = THREE.MathUtils.clamp(z0 + this.rng.range(-120, 120), -CITY.half, CITY.half);
+      w.promenade = [[x, z0], [x, z1]];
+      c.position.set(x, 0, THREE.MathUtils.lerp(z0, z1, this.rng.next()));
+      w.steps.push({ x, z: z1 });
+    } else {
+      // irgendwo auf einem Gehweg-Abschnitt zwischen zwei Ecken
+      const cands = this.city.blocks.filter((b) => {
+        const d = Math.hypot(b.cx - near.x, b.cz - near.z);
+        return d > 25 && d < 120;
+      });
+      if (!cands.length) { c.dispose(); return; }
+      const b = this.rng.pick(cands);
+      const a: Corner = { ix: b.ix, iz: b.iz, sx: this.rng.chance(0.5) ? 1 : 0, sz: this.rng.chance(0.5) ? 1 : 0 };
+      const to: Corner = this.rng.chance(0.5) ? { ...a, sx: (1 - a.sx) as 0 | 1 } : { ...a, sz: (1 - a.sz) as 0 | 1 };
+      const [ax, az] = cornerPos(a, this.grid), [tx, tz] = cornerPos(to, this.grid);
+      const t = this.rng.next();
+      c.position.set(ax + (tx - ax) * t, 0, az + (tz - az) * t);
+      w.steps.push({ x: tx, z: tz });
+      w.corner = to;
+      w.prev = a;
+    }
     if (c.position.distanceTo(near) < 22) { c.dispose(); return; }
+    c.position.y = this.city.groundHeight(c.position.x, c.position.z);
     this.scene.add(c.object);
-    this.walkers.push({ c, route, idx: (idx + 1) % route.length, speed: this.rng.range(1.1, 1.7), pause: 0, flee: 0, fleeFrom: new THREE.Vector3() });
+    this.walkers.push(w);
   }
 
   /** Figur (z. B. aus dem Auto gezerrter Fahrer) als flüchtenden Passanten übernehmen */
   adopt(c: Character, fleeFrom: THREE.Vector3): void {
-    const route = this.makeRoute(c.position) ?? [c.position.clone()];
-    this.walkers.push({ c, route, idx: 0, speed: this.rng.range(1.1, 1.7), pause: 0, flee: 7, fleeFrom: fleeFrom.clone() });
+    const corner = nearestCorner(c.position.x, c.position.z, this.grid);
+    const [x, z] = cornerPos(corner, this.grid);
+    this.walkers.push({ c, steps: [{ x, z }], corner, prev: null, promenade: null, speed: this.rng.range(1.1, 1.7), pause: 0, react: 0, flee: 7, fleeFrom: fleeFrom.clone() });
   }
 
   /** Gewalt/Schüsse/Unfall bei `at`: Passanten in der Nähe rennen weg. */
@@ -80,9 +123,23 @@ export class Pedestrians {
     }
   }
 
+  /** Nach dem Weglaufen zurück ins Wegenetz: zur nächsten Ecke */
+  private rejoin(w: Walker): void {
+    if (w.promenade) {
+      w.steps = [{ x: w.promenade[1][0], z: w.promenade[1][1] }];
+      return;
+    }
+    const corner = nearestCorner(w.c.position.x, w.c.position.z, this.grid);
+    const [x, z] = cornerPos(corner, this.grid);
+    w.steps = [{ x, z }];
+    w.corner = corner;
+    w.prev = null;
+  }
+
   update(dt: number, player: THREE.Vector3): void {
     let tries = 0;
     while (this.walkers.length < this.max && tries++ < 3) this.spawn(player);
+    const signals = this.city.signals;
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const w = this.walkers[i];
       const c = w.c;
@@ -103,16 +160,34 @@ export class Pedestrians {
         w.flee -= dt;
         const away = c.position.clone().sub(w.fleeFrom).setY(0);
         c.move(away, 5.2, dt);
+        if (w.flee <= 0) this.rejoin(w);
       } else if (w.pause > 0) {
         w.pause -= dt;
         c.speed = 0;
       } else {
-        const t = w.route[w.idx];
-        const to = new THREE.Vector3(t.x - c.position.x, 0, t.z - c.position.z);
-        if (to.length() < 0.8) {
-          w.idx = (w.idx + 1) % w.route.length;
-          if (this.rng.chance(0.25)) w.pause = this.rng.range(1.5, 5);
-        } else c.move(to, w.speed, dt, 6);
+        if (!w.steps.length) this.plan(w);
+        const st = w.steps[0];
+        const to = this.tmp.set(st.x - c.position.x, 0, st.z - c.position.z);
+        const arrived = to.length() < (st.wait || st.cross ? 0.35 : 0.7);
+        if (st.wait && arrived) {
+          // an der Bordsteinkante: zur anderen Straßenseite schauen und auf Grün warten
+          const nx = w.steps[1];
+          if (nx) c.turnTowards(Math.atan2(nx.x - c.position.x, nx.z - c.position.z), 5 * dt);
+          c.speed = 0;
+          const s = signals.walk(st.wait.i, st.wait.k, st.wait.axis);
+          if (s === 'walk') {
+            if (w.react <= 0) w.react = this.rng.range(0.25, 1.4);
+            else if ((w.react -= dt) <= 0) { w.react = 0; w.steps.shift(); }
+          } else w.react = 0;
+        } else if (arrived) {
+          w.steps.shift();
+          if (!w.steps.length && !w.promenade && this.rng.chance(0.12)) w.pause = this.rng.range(1.5, 4);
+        } else {
+          // auf dem Zebrastreifen bei Blinken oder Rot zügig weitergehen
+          let v = w.speed;
+          if (st.cross && signals.walk(st.cross.i, st.cross.k, st.cross.axis) !== 'walk') v *= 1.6;
+          c.move(to, v, dt, 6);
+        }
       }
       c.update(dt, this.city);
     }

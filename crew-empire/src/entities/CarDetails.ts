@@ -82,6 +82,45 @@ export class AxisCaster {
   }
 }
 
+/**
+ * Verdeckte, nach oben zeigende Flächen unter der Karosserie entfernen (Wagenboden im Modell).
+ * Nach dem Glätten wandert die gerundete Außenhaut leicht nach innen; die Kante des flachen Bodens
+ * schaut dann stellenweise durch den Schweller und leuchtet im Himmelslicht als weiße Punktlinie.
+ */
+export function removeCoveredFloors(g: THREE.BufferGeometry, maxY: number): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  const cast = new AxisCaster(src);
+  const pos = src.getAttribute('position');
+  const keep: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  let removed = 0;
+  for (let t = 0; t < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    const cy = (a.y + b.y + c.y) / 3;
+    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    if (n.y > 0.8 && cy < maxY) {
+      const cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
+      // von oben verdeckt, oder seitlich hinter der Außenhaut
+      const top = cast.cast(1, cx, cz, true);
+      const side = cast.cast(0, cy + 0.01, cz, cx > 0);
+      const outer = Math.max(Math.abs(a.x), Math.abs(b.x), Math.abs(c.x));
+      if ((top && top.p.y > cy + 0.05) || (side && Math.abs(side.p.x) > outer + 0.005)) { removed++; continue; }
+    }
+    keep.push(t);
+  }
+  if (!removed) return src;
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(src.attributes)) {
+    const attr = src.getAttribute(name) as THREE.BufferAttribute;
+    const s = attr.itemSize;
+    const arr = new Float32Array(keep.length * 3 * s);
+    let o = 0;
+    for (const t of keep) for (let k = 0; k < 3; k++) for (let j = 0; j < s; j++) arr[o++] = attr.getComponent(t + k, j);
+    out.setAttribute(name, new THREE.BufferAttribute(arr, s));
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ Geometrie-Helfer
 
 function tinted(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
@@ -163,7 +202,28 @@ const HANDLE = new THREE.Color('#6d7177');
  * Fugen und Anbauteile für eine Karosserie. `body` = sichtbares (unterteiltes) Blech,
  * `glass` = Scheiben (für Gürtellinie, Windschutzscheibe, Heckscheibe).
  */
-export function bodyDetails(body: THREE.BufferGeometry, glass: THREE.BufferGeometry | undefined, wheels: WheelInfo[], twoDoor: boolean, hatch: boolean): THREE.BufferGeometry | null {
+/** Lage der Türen an einem Modell (Modellkoordinaten, vorne = sg-Richtung in z) */
+export interface DoorLayout {
+  sg: number;
+  /** Radradius und Radmitte-Höhe */
+  R: number;
+  wcY: number;
+  hw: number;
+  belt: number;
+  yBot: number;
+  yTop: number;
+  /** Vorderkante der vorderen Tür (Scharnier) */
+  z1: number;
+  /** Hinterkanten aller Türen (erste = Fahrertür) */
+  doorRears: number[];
+  zf: number;
+  zr: number;
+  zGlassFront: number;
+  zGlassRear: number;
+  bb: THREE.Box3;
+}
+
+export function doorLayout(body: THREE.BufferGeometry, glass: THREE.BufferGeometry | undefined, wheels: WheelInfo[], twoDoor: boolean): DoorLayout | null {
   const front = wheels.filter((w) => w.front), rear = wheels.filter((w) => !w.front);
   if (!front.length || !rear.length) return null;
   const zf = front.reduce((a, w) => a + w.center.z, 0) / front.length;
@@ -172,12 +232,8 @@ export function bodyDetails(body: THREE.BufferGeometry, glass: THREE.BufferGeome
   const R = Math.max(...wheels.map((w) => w.R));
   const wcY = wheels[0].center.y;
   body.computeBoundingBox();
-  const bb = body.boundingBox!;
+  const bb = body.boundingBox!.clone();
   const hw = (bb.max.x - bb.min.x) / 2;
-  const cast = new AxisCaster(body);
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry | null, c: THREE.Color) => { if (g) parts.push(tinted(g, c)); };
-
   // Gürtellinie = Unterkante der Seitenscheiben
   let belt = wcY + R * 1.6;
   let zGlassFront = zf - sg * R, zGlassRear = zr + sg * R;
@@ -203,6 +259,20 @@ export function bodyDetails(body: THREE.BufferGeometry, glass: THREE.BufferGeome
     const B = z1 - sg * 1.05;
     doorRears = Math.abs(B - z3) < 0.6 ? [z3] : [B, z3];
   }
+  return { sg, R, wcY, hw, belt, yBot, yTop, z1, doorRears, zf, zr, zGlassFront, zGlassRear, bb };
+}
+
+/**
+ * Fugen und Anbauteile für eine Karosserie. `body` = sichtbares (unterteiltes) Blech,
+ * `glass` = Scheiben (für Gürtellinie, Windschutzscheibe, Heckscheibe).
+ */
+export function bodyDetails(body: THREE.BufferGeometry, glass: THREE.BufferGeometry | undefined, wheels: WheelInfo[], twoDoor: boolean, hatch: boolean): THREE.BufferGeometry | null {
+  const L = doorLayout(body, glass, wheels, twoDoor);
+  if (!L) return null;
+  const { sg, wcY, hw, belt, yBot, yTop, z1, doorRears, zr, zGlassFront, zGlassRear, bb } = L;
+  const cast = new AxisCaster(body);
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry | null, c: THREE.Color) => { if (g) parts.push(tinted(g, c)); };
   const seamW = 0.011, lift = 0.0025;
   const line = (axis: 0 | 1 | 2, fromPos: boolean, pts: [number, number][]) => {
     let run: Hit[] = [];

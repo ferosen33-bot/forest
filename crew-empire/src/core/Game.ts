@@ -103,6 +103,8 @@ export class Game implements GameContext {
   private ownedCars = new Map<number, Vehicle>();
   /** vom Spieler stehen gelassene fremde Autos (werden irgendwann aufgeräumt) */
   private abandoned: Vehicle[] = [];
+  /** Einsteigen: so lange ist die Figur noch an der Tür zu sehen */
+  private boardTimer = 0;
   private waypoint: { x: number; z: number } | null = null;
   private waypointMarker: THREE.Mesh;
 
@@ -759,9 +761,13 @@ export class Game implements GameContext {
     v.siren = false;
     this.car = v;
     this.player.inVehicle = true;
-    this.player.object.visible = false;
+    // Tür geht auf, die Figur steigt ein (kurz noch sichtbar an der Tür), Tür fällt ins Schloss
+    this.player.faceTowards(v.position);
+    this.boardTimer = v.doorActive || !this.player.object.visible ? 0 : 0.42;
+    if (this.boardTimer <= 0) this.player.object.visible = false;
+    v.openDoor(0.25);
+    v.onDoorShut = () => this.audio.door();
     for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
-    this.audio.door();
     this.audio.ignition();
     this.input.reset();
     if (v.kind === 'taxi' && !this.taxi.active) this.bus.emit('toast', { text: '🚕 Taxi-Dienst gestartet', kind: 'info' });
@@ -787,9 +793,14 @@ export class Game implements GameContext {
       this.cleanupAbandoned();
     }
     this.car = null;
+    this.boardTimer = 0;
     this.crewSys.regroup(pos);
     for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
-    this.audio.door();
+    if (instant) this.audio.door();
+    else {
+      v.openDoor(0.7);
+      v.onDoorShut = () => this.audio.door();
+    }
     this.input.reset();
   }
 
@@ -803,6 +814,10 @@ export class Game implements GameContext {
 
   private updateDriving(dt: number): void {
     const v = this.car!;
+    if (this.boardTimer > 0) {
+      this.boardTimer -= dt;
+      if (this.boardTimer <= 0) this.player.object.visible = false;
+    }
     if (this.tuning.isOpen) {
       v.drive(dt, { throttle: 0, steer: 0, handbrake: true }, this.city);
       v.updateVisual(dt, this.city);
@@ -824,8 +839,14 @@ export class Game implements GameContext {
       this.peds.panic(v.position, 8);
     }
     this.input.attackHeld = false;
-    this.player.position.copy(v.position);
-    this.player.heading = v.heading;
+    if (this.boardTimer > 0) {
+      // steigt gerade ein: an der offenen Tür bleiben
+      v.doorPosition(this.player.position);
+      this.player.update(dt, this.city);
+    } else {
+      this.player.position.copy(v.position);
+      this.player.heading = v.heading;
+    }
     if (this.input.consumeAction()) this.exitVehicle();
     if (v.health <= 0) {
       this.bus.emit('toast', { text: 'Motorschaden! Das Auto ist hinüber.', kind: 'bad' });

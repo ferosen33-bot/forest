@@ -787,6 +787,8 @@ export class City {
         kind: office ? 'office' : 'home', tileW: set.tileWidth, tileH: set.tileHeight, cols: 4, rows: 4,
         win: office ? [0.06, 0.08, 0.94, 0.92] : style === 'deco' ? [0.14, 0.28, 0.86, 0.8] : [0.22, 0.28, 0.78, 0.8],
         group: office ? 3 : 1, depth: office ? 9 : 4.2, tint: office ? '#a9bccb' : undefined, lite: this.lite,
+        // Laibung: Ziegel tief, Putz mittel, Glasturm bündig
+        reveal: office || this.lite ? 0 : style === 'brick' ? 0.22 : style === 'deco' ? 0.15 : 0.18,
       });
       this.facadeMats.push(mat);
       this.addMesh(bucket.build(), mat, true, true, `facade-${style}`);
@@ -798,7 +800,7 @@ export class City {
     });
     addInteriors(this.storeMat, {
       kind: 'shop', tileW: st.tileWidth, tileH: st.tileHeight, cols: 2, rows: 1,
-      win: [0.1, 0.2, 0.65, 0.82], depth: 7, lite: this.lite,
+      win: [0.1, 0.2, 0.65, 0.82], depth: 7, lite: this.lite, reveal: this.lite ? 0 : 0.12,
     });
     this.addMesh(this.storeBucket.build(), this.storeMat, false, true, 'storefronts');
 

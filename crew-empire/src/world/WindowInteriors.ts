@@ -22,6 +22,8 @@ export interface InteriorOptions {
   depth: number;
   /** Glasfarbe (getöntes Glas bei Bürotürmen) */
   tint?: THREE.ColorRepresentation;
+  /** Tiefe der Fensterlaibung in Metern (0 = Glas bündig, z. B. Vorhangfassade) */
+  reveal?: number;
   lite: boolean;
 }
 
@@ -269,7 +271,7 @@ function roomCode(o: InteriorOptions): string {
       vec2 imC = fract(imG);
       vec3 imN = normalize(vIwN);
       vec3 imT = vec3(imN.z, 0.0, -imN.x); // Richtung, in der u wächst
-      vec3 imO = vIwPos - imT * (vMapUv.x * ${f(o.tileW)});
+      vec3 imO = vIwPos - imT * (lbOrigU * ${f(o.tileW)});
       vec2 wallKey = floor(imO.xz * 0.5 + 0.37) * 0.173 + imN.xz * 7.1;
       vec2 roomId = vec2(floor(imG.x / ${f(gx)}), cellId.y);
       float s1 = imHash(roomId + wallKey);
@@ -340,6 +342,76 @@ function roomCode(o: InteriorOptions): string {
   `;
 }
 
+/**
+ * Fensterlaibung per Parallaxe: Das Fenster sitzt `reveal` Meter tief in der Wand. Für jeden Punkt der
+ * Öffnung wird der Blickstrahl verfolgt: trifft er die zurückgesetzte Fensterebene, wird dort die Textur
+ * (Rahmen, Glas, Raum) gelesen; trifft er vorher eine Seite, den Sturz oder die Fensterbank, wird die Wand
+ * mit passender Normale und Eckverschattung gezeichnet. Alle Textur-Koordinaten werden dafür verschoben.
+ */
+function revealCode(o: InteriorOptions): string {
+  const R = o.reveal ?? 0;
+  const cw = o.tileW / o.cols, ch = o.tileH / o.rows;
+  const E = 0.04; // gemalter Rahmen um das Glas gehört mit in die Öffnung
+  const h0x = o.win[0] * cw - E, h0y = o.win[1] * ch - E, h1x = o.win[2] * cw + E, h1y = o.win[3] * ch + E;
+  const uvs = [['USE_MAP', 'vMapUv'], ['USE_NORMALMAP', 'vNormalMapUv'], ['USE_ROUGHNESSMAP', 'vRoughnessMapUv'], ['USE_EMISSIVEMAP', 'vEmissiveMapUv']];
+  return /* glsl */ `
+float lbSide = -1.0;   // -1 Wand oder Fensterebene, 0 Seite, 1 Sturz, 2 Fensterbank
+float lbDepth = 0.0;   // Tiefe des Treffpunkts in der Laibung (m)
+float lbEdge = 1.0;    // Abstand des Treffpunkts auf der Fensterebene zum Rand (m)
+vec3 lbN = vec3(0.0);  // Weltnormale der Laibungsfläche
+float lbOrigU = 0.0;
+${uvs.map(([d, v]) => `#ifdef ${d}
+vec2 lb_${v};
+#endif`).join('\n')}
+void lbCompute() {
+  vec2 d = vec2(0.0);
+  #ifdef USE_MAP
+  lbOrigU = vMapUv.x;
+  #if ${R > 0 ? 1 : 0} == 1
+  const vec2 CS = vec2(${f(cw)}, ${f(ch)});
+  const vec2 H0 = vec2(${f(h0x)}, ${f(h0y)});
+  const vec2 H1 = vec2(${f(h1x)}, ${f(h1y)});
+  const float R = ${f(R)};
+  vec2 c = fract(vMapUv * vec2(${f(o.cols)}, ${f(o.rows)})) * CS;
+  if (c.x > H0.x && c.x < H1.x && c.y > H0.y && c.y < H1.y) {
+    vec3 N = normalize(vIwN);
+    vec3 T = vec3(N.z, 0.0, -N.x);
+    vec3 V = normalize(vIwPos - cameraPosition);
+    vec3 rd = vec3(dot(V, T), V.y, -dot(V, N));
+    if (rd.z > 0.02) {
+      float tz = R / rd.z;
+      float tx = abs(rd.x) < 1e-5 ? 1e9 : ((rd.x > 0.0 ? H1.x : H0.x) - c.x) / rd.x;
+      float ty = abs(rd.y) < 1e-5 ? 1e9 : ((rd.y > 0.0 ? H1.y : H0.y) - c.y) / rd.y;
+      float tm = min(tz, min(tx, ty));
+      vec2 hit = c + rd.xy * tm;
+      vec2 target = hit;
+      lbDepth = tm * rd.z;
+      if (tm >= tz) {
+        lbEdge = min(min(hit.x - H0.x, H1.x - hit.x), min(hit.y - H0.y, H1.y - hit.y));
+      } else if (tx <= ty) {
+        lbSide = 0.0;
+        lbN = rd.x > 0.0 ? -T : T;
+        target = vec2(rd.x > 0.0 ? H1.x + 0.07 : H0.x - 0.07, hit.y);
+      } else {
+        lbSide = rd.y > 0.0 ? 1.0 : 2.0;
+        lbN = vec3(0.0, rd.y > 0.0 ? -1.0 : 1.0, 0.0);
+        target = vec2(hit.x, rd.y > 0.0 ? H1.y + 0.07 : H0.y - 0.07);
+      }
+      d = (target - c) / vec2(${f(o.tileW)}, ${f(o.tileH)});
+    }
+  }
+  #endif
+  #endif
+${uvs.map(([dd, v]) => `  #ifdef ${dd}
+  lb_${v} = ${v} + d;
+  #endif`).join('\n')}
+}
+${uvs.map(([d, v]) => `#ifdef ${d}
+#define ${v} lb_${v}
+#endif`).join('\n')}
+`;
+}
+
 /** Fügt einem Fassaden-Material Räume hinter den Fenstern hinzu. */
 export function addInteriors(mat: THREE.MeshStandardMaterial, o: InteriorOptions): void {
   const prev = mat.onBeforeCompile;
@@ -354,10 +426,18 @@ export function addInteriors(mat: THREE.MeshStandardMaterial, o: InteriorOptions
         vIwN = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\n${revealCode(o)}`)
+      .replace('void main() {', 'void main() {\n  lbCompute();')
+      // Laibung: eigene Normale (Seite, Sturz, Bank) und Verschattung zur Scheibe hin
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (lbSide >= 0.0) normal = normalize((viewMatrix * vec4(lbN, 0.0)).xyz);`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        if (lbSide >= 0.0) diffuseColor.rgb *= mix(0.95, 0.55, clamp(lbDepth / ${f(Math.max(0.01, o.reveal ?? 0))}, 0.0, 1.0)) * (lbSide > 1.5 ? 1.08 : 1.0);
+        else if (lbDepth > 0.0) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.22, lbEdge));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${roomCode(o)}`)
       // Spiegelungen in der Scheibe etwas schwächer, damit man in die Räume sieht
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - imGlass * 0.3;');
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|im-${o.kind}-${o.tileW}-${o.cols}-${o.win.join(',')}-${o.lite}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|im-${o.kind}-${o.tileW}-${o.cols}-${o.win.join(',')}-${o.lite}-${o.reveal ?? 0}`;
   mat.needsUpdate = true;
 }

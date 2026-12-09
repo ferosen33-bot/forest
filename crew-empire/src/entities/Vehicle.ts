@@ -8,7 +8,8 @@ import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
 import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle } from './CarParts';
 import { cleanNormals, loopSubdivide } from './Subdivide';
-import { bodyDetails, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
+import { bodyDetails, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
+import { cutDriverDoor, type DoorParts } from './CarDoor';
 import { ensureLampUv, headlightMaterial, LAMP_UNIFORMS, setTailBrake, tailMaterial } from './CarLights';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
@@ -81,6 +82,15 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
     if (finish === 'chrome') Object.assign(p, { metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.6 });
     if (finish === 'pearl') Object.assign(p, { metalness: 0.4, roughness: 0.2, iridescence: 1, iridescenceIOR: 1.6, sheen: 1, sheenColor: new THREE.Color('#ffffff'), envMapIntensity: 1.8 });
     m = new THREE.MeshPhysicalMaterial(p);
+    // Sonnenspitzlicht im Klarlack begrenzen: realistischer kleiner Glanzpunkt statt überstrahlendem Fleck
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(1.6));
+        #endif`);
+    };
+    m.customProgramCacheKey = () => 'car-paint-glint';
     paintCache.set(key, m);
   }
   return m;
@@ -153,6 +163,26 @@ const M = {
   detail: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.6, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
   farWheel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.45 }),
 };
+// Scheiben: Sonnenreflex begrenzen (sonst ein riesiger, überstrahlender Fleck auf der Heckscheibe),
+// Spiegelung des Himmels bleibt
+function softGlint(m: THREE.MeshPhysicalMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.2));`);
+  };
+  m.customProgramCacheKey = () => 'car-glass-glint';
+}
+softGlint(M.glass);
+for (const t of tintMats) if (t) softGlint(t);
+
+// Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
+M.detail.onBeforeCompile = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+    { float gap = 1.0 - smoothstep(0.03, 0.15, vColor.g);
+      reflectedLight.indirectSpecular *= 1.0 - gap; reflectedLight.directSpecular *= 1.0 - gap; }`);
+};
+M.detail.customProgramCacheKey = () => 'car-detail-gap';
+
 
 /** Unterteilungsstufe der Karosserie (0 = Original, 2 = sehr rund). Vor dem ersten Auto setzen. */
 let carDetail = 2;
@@ -367,6 +397,8 @@ interface ModelParts {
   /** weit weg: Karosserie, Scheiben und Zierteile als ein Netz; alle Räder als ein Netz */
   farBody: THREE.BufferGeometry | null;
   farWheels: THREE.BufferGeometry | null;
+  /** aufgehende Fahrertür (nur nah) */
+  door: DoorParts | null;
 }
 /** Felgen-Design je Modell */
 const RIM_OF: Record<string, RimStyle> = { SportsCar2: 'sport', SportsCar: 'five', NormalCar1: 'six', NormalCar2: 'mesh', SUV: 'six', Taxi: 'five', Cop: 'steel' };
@@ -442,8 +474,10 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   }
   const parts: ModelParts['parts'] = {};
   const far: ModelParts['far'] = {};
+  const floorY = wheels.length ? Math.max(...wheels.map((w) => w.center.y + w.R * 0.8)) : s.wheelR * 1.8;
   for (const [role, list] of byRole) {
-    const merged = mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g; }))!;
+    let merged = mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g; }))!;
+    if (role === 'paint' || role === 'policeBlack') merged = removeCoveredFloors(merged, floorY);
     const extra = SMOOTH_ROLES[role];
     const lv = extra === undefined ? 0 : Math.max(0, carDetail - extra);
     if (lv > 0) {
@@ -472,14 +506,25 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   const castBody = blech.length > 1 ? mergeGeometries(blech.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', (g.index ? g.toNonIndexed() : g).getAttribute('position')); return c; }))! : blech[0];
   const hatch = variant === 'SUV';
   const twoDoor = kind === 'sport' || kind === 'muscle';
-  const details = castBody ? bodyDetails(castBody, parts.glass, wheels, twoDoor, hatch) : null;
+  let details = castBody ? bodyDetails(castBody, parts.glass, wheels, twoDoor, hatch) : null;
   const plate = castBody ? plateGeometry(castBody, wheels) : null;
   const pick = (r: Role) => far[r] ?? parts[r];
   const fb = farBody([
     [pick('paint')!, null], [pick('policeBlack')!, '#0d0f14'], [pick('glass')!, '#10151b'], [pick('trim')!, '#141416'], [pick('grey')!, '#3a3c40'],
   ]);
   const fw = farWheels(wheels.map((w) => { const low = wheelLowGeometry(w.R, w.width); return { tire: low.tire, rim: low.rim, center: w.center, left: w.center.x < 0 }; }));
-  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw };
+  // Fahrertür ausschneiden (erst nach der Fern-Karosserie, die bleibt ganz)
+  let door: DoorParts | null = null;
+  const layout = castBody ? doorLayout(castBody, parts.glass, wheels, twoDoor) : null;
+  if (layout) {
+    const rec: Record<string, THREE.BufferGeometry | undefined> = { paint: parts.paint, policeBlack: parts.policeBlack, glass: parts.glass, trim: parts.trim, grey: parts.grey, details: details ?? undefined };
+    door = cutDriverDoor(rec, layout, ['paint', 'policeBlack']);
+    if (door) {
+      for (const r of ['paint', 'policeBlack', 'glass', 'trim', 'grey'] as const) if (rec[r]) parts[r] = rec[r];
+      details = rec.details ?? null;
+    }
+  }
+  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw, door };
   modelCache.set(key, out);
   return out;
 }
@@ -561,6 +606,18 @@ export class Vehicle {
   private glassMesh!: THREE.Mesh;
   private rimMeshes: THREE.Mesh[] = [];
   private driverMesh: THREE.Mesh | null = null;
+  /** Fahrertür: Drehpunkt am Scharnier, Lackteil (für Tuning), Kabinenauskleidung */
+  private doorPivot: THREE.Group | null = null;
+  private doorPaint: THREE.Mesh | null = null;
+  private doorGlass: THREE.Mesh | null = null;
+  private doorLining: THREE.Mesh | null = null;
+  private doorSign = 1;
+  /** 0 = zu, 1 = ganz offen */
+  private doorT = 0;
+  private doorHold = 0;
+  private doorOpening = false;
+  /** wird aufgerufen, wenn die Tür ins Schloss fällt */
+  onDoorShut: (() => void) | null = null;
   /** Detailstufen: nahe = unterteilt + Detailräder, weit = Originalgeometrie */
   private farBodyMesh: THREE.Mesh | null = null;
   private nearOnly: THREE.Object3D[] = [];
@@ -675,6 +732,33 @@ export class Vehicle {
       // ohne zusammengefasste Fern-Räder bleiben die Räder immer sichtbar
       if (mp.farWheels) this.nearOnly.push(pivot);
     }
+    // Fahrertür als eigenes, drehbares Teil
+    if (mp.door) {
+      const d = mp.door;
+      const pivot = new THREE.Group();
+      pivot.position.copy(d.hinge);
+      const add = (g: THREE.BufferGeometry | undefined, m: THREE.Material, shadow: boolean) => {
+        if (!g) return null;
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = shadow;
+        mesh.receiveShadow = shadow;
+        pivot.add(mesh);
+        return mesh;
+      };
+      this.doorPaint = add(d.door.paint, this.bodyMesh.material as THREE.Material, true);
+      this.doorGlass = add(d.door.glass, M.glass, true);
+      add(d.door.policeBlack, M.policeBlack, true);
+      if (d.misc) add(d.misc, M.detail, false);
+      this.visual.add(pivot);
+      this.doorPivot = pivot;
+      this.doorSign = d.openSign;
+      if (d.lining) {
+        this.doorLining = new THREE.Mesh(d.lining, M.interior);
+        this.doorLining.visible = false;
+        this.visual.add(this.doorLining);
+      }
+      if (mp.farBody) this.nearOnly.push(pivot);
+    }
     // Innenraum hinter den Scheiben
     const gl = P.glass;
     if (gl) {
@@ -752,9 +836,11 @@ export class Vehicle {
     this.color = t.color;
     if (this.kind !== 'police' && this.kind !== 'taxi') this.bodyMesh.material = paint(t.color, t.finish);
     else this.bodyMesh.material = paint(this.spec.colors[0], t.finish);
+    if (this.doorPaint) this.doorPaint.material = this.bodyMesh.material;
     if (this.farBodyMesh) this.farBodyMesh.material = farPaint(this.kind !== 'police' && this.kind !== 'taxi' ? t.color : this.spec.colors[0]);
     for (const r of this.rimMeshes) r.material = t.rims ? rimMat(t.rims) : M.rim;
     this.glassMesh.material = tintMats[t.tint] ?? M.glass;
+    if (this.doorGlass) this.doorGlass.material = this.glassMesh.material;
     this.maxSpeed = s.maxSpeed * (1 + 0.07 * t.engine);
     this.accel = s.accel * (1 + 0.16 * t.engine);
     this.grip = s.grip + 1.3 * t.grip;
@@ -941,12 +1027,47 @@ export class Vehicle {
       (w.children[0] as THREE.Group).rotation.x = this.wheelSpin;
     });
     setTailBrake(this.tailMat, this.braking);
+    this.updateDoor(dt);
     if (this.sirenMats.length) {
       this.sirenT += dt;
       const on = this.siren ? Math.floor(this.sirenT * 6) % 2 : -1;
       this.sirenMats[0].color.setRGB(3, 0.1, 0.15).multiplyScalar(on === 0 ? 2.2 : on === 1 ? 0.15 : 0.4);
       this.sirenMats[1].color.setRGB(0.1, 0.4, 4).multiplyScalar(on === 1 ? 2.2 : on === 0 ? 0.15 : 0.4);
     }
+  }
+
+  /** Fahrertür öffnen und nach `hold` Sekunden wieder schließen */
+  openDoor(hold = 0.5): void {
+    if (!this.doorPivot) return;
+    this.doorOpening = true;
+    this.doorHold = hold;
+  }
+
+  /** Tür bewegt sich gerade oder steht offen */
+  get doorActive(): boolean {
+    return this.doorOpening || this.doorT > 0;
+  }
+
+  updateDoor(dt: number): void {
+    if (!this.doorPivot) return;
+    const before = this.doorT;
+    if (this.doorOpening) {
+      this.doorT = Math.min(1, this.doorT + dt / 0.38);
+      if (this.doorT >= 1) {
+        this.doorHold -= dt;
+        if (this.doorHold <= 0 || Math.abs(this.speed) > 1.5) this.doorOpening = false;
+      }
+    } else if (this.doorT > 0) {
+      // zuschwingen: schneller werdend, am Ende ins Schloss
+      this.doorT = Math.max(0, this.doorT - dt * (1.2 + 3.6 * (1 - this.doorT)) * (Math.abs(this.speed) > 1.5 ? 2 : 1));
+      if (this.doorT === 0 && before > 0) this.onDoorShut?.();
+    }
+    if (this.doorT === before && this.doorT === 0) return;
+    // Öffnen mit leichtem Überschwingen am Anschlag
+    const u = this.doorT - 1;
+    const ease = 1 + 1.6 * u * u * u + 0.6 * u * u;
+    this.doorPivot.rotation.y = this.doorSign * 1.1 * ease;
+    if (this.doorLining) this.doorLining.visible = this.doorT > 0.002 && !this.lodFar;
   }
 
   dispose(): void {

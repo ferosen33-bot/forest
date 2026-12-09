@@ -190,7 +190,7 @@ export class Traffic {
         p.position.addScaledVector(p.velocity, dt);
         p.collide(this.city);
         p.updateVisual(dt, this.city);
-      }
+      } else if (!far && p.doorActive) p.updateDoor(dt);
     }
   }
 

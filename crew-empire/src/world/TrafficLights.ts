@@ -106,6 +106,11 @@ export class TrafficSignals {
     return lightAt(axisOf(d), this.time + signalOffset(i, k));
   }
 
+  /** Fußgängersignal an Kreuzung (i,k) für Fußgänger, die parallel zur Achse `axis` gehen */
+  walk(i: number, k: number, axis: 0 | 1): Walk {
+    return walkAt(axis, this.time + signalOffset(i, k));
+  }
+
   update(dt: number): void {
     this.time += dt;
     const blink = Math.floor(this.time * 2) % 2;
