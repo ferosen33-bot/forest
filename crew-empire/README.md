@@ -5,6 +5,10 @@ Strand, Sonnenuntergang und Neon bei Nacht. Erstelle deinen Charakter, fahr durc
 Geld als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere – und leg dich
 mit der Polizei an, wenn du dich traust.
 
+**Mit echten Spielern:** Alle im selben Raum sehen sich in derselben Stadt, reden im RP-Chat (mit
+Hörweite, `/me`, `/do`, `/ooc`, Funk, Notruf) und spielen Rollen: Polizei, Sanitäter, Mechaniker,
+Taxifahrer oder Zivilist – mit Uniform, Dienstwagen, Gehalt und echten Interaktionen untereinander.
+
 Das Spiel ist **eigenständig**: Stadt, Namen und Spielidee sind selbst gemacht, die 3D-Modelle,
 Fotos und Sounds sind freie CC0-Assets (siehe `public/assets/CREDITS.md`). Es ist von RP-Servern und
 modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
@@ -21,6 +25,9 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Strand mit Sonnenschirmen, Liegen, Rettungsturm und Volleyballfeld](docs/screenshot-10.png)
 ![Sportwagen mit geöffneter Fahrertür: Innenverkleidung, Sitze und Lenkrad sichtbar](docs/screenshot-11.png)
 ![Passant wartet an der Fußgängerampel vor dem Zebrastreifen](docs/screenshot-12.png)
+![Mehrspieler: Polizistin hat einem anderen Spieler Handschellen angelegt, Namensschild und /do-Sprechblase](docs/screenshot-13.png)
+![Interaktionsmenü der Polizei: Geld geben, Ausweis, Handschellen, Abführen, Festnehmen, Strafzettel](docs/screenshot-14.png)
+![Handy-App „Spieler“ mit Verbindung, Notruf, Spielerliste und Server-Einstellung](docs/screenshot-15.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -45,6 +52,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Sound** | Echte Aufnahmen: Der Motor besteht aus zwei Loops (Leerlauf und Last), die mit der Drehzahl höher werden und ineinander übergehen; Vans, SUVs und Taxis klingen nach Diesel. Dazu Anlasser, Reifenquietschen beim Driften, Fahrtwind, Sirene (näher = lauter und heller), Hupe, drei Crash-Stärken, Schläge, Autotür, Schritte im Lauftakt und Kasse. Umgebung: Stadt am Tag und in der Nacht, Brandung und Möwen am Strand. Drinnen klingt alles gedämpft. Ein leichter Hall und ein Kompressor halten den Mix zusammen. Das Synthwave-Radio „Bay FM 88.4“ bleibt synthetisch |
 | **Leistung** | Leistungstest im Handy (Einstellungen → „Leistungstest starten“ oder `?benchmark=1` in der Adresse): fährt 30 Sekunden eine feste Strecke und misst Bildrate, langsamste 1 %, CPU-Zeit, GPU-Zeit (wo das Gerät sie liefert), Draw Calls und Dreiecke, danach gibt es eine Empfehlung für die Grafikstufe. Detailstufen: Entfernte Figuren haben einen vereinfachten Körper, aufgemalte Kleidung und seltenere Animations-Updates, entfernte Autos die einfache Karosserie. Straßenmöbel sind vereinfacht. Die FPS-Anzeige zeigt auch die CPU-Zeit pro Bild |
 | **Laden** | Zum Start nur ca. 2,2 MB Modelle (Figuren, Animationen, Autos). Bänke, Mülltonnen und Möbel (ca. 1,5 MB) kommen im Hintergrund nach. Texturen und Himmel als WebP. Ein Service Worker speichert alles nach dem ersten Besuch, der zweite Start lädt fast nichts mehr |
+| **Mehrspieler** | Läuft das Spiel als Claude-Artefakt, sind alle, die die Seite gerade offen haben, automatisch zusammen in einer Stadt (Raum der Plattform, kein eigener Server nötig). Für die öffentliche Web-Version und die Handy-App gibt es einen eigenen kleinen Server (`server/`, WebSocket, Docker). Übertragen werden Position, Blickrichtung, Tempo, Outfit, Leben, K.O., Haltung, Dienst, Fahndungssterne und das Auto samt Tuning, Lenkung, Bremslicht und Sirene, 10× pro Sekunde. Andere Spieler werden leicht verzögert und geglättet gezeigt (kein Ruckeln bei schwankendem Netz), mit Namensschild, Dienst-Symbol und Sprechblasen. Alle haben dieselbe Uhrzeit. Spieler blockieren sich gegenseitig im Verkehr, KI-Autos halten für sie. Eingehende Daten werden streng geprüft und begrenzt (Text, Farben, Zahlen, Größe) |
+| **Rollenspiel** | **Chat** (T/Enter oder Sprechblasen-Button): normal sprechen (20 m), `/s` schreien (50 m), `/w` flüstern (3 m), `/me` Handlung, `/do` Beschreibung, `/ooc` außerhalb der Rolle, `/funk` Dienstfunk, `/notruf` (Polizei und Sanitäter bekommen deinen Standort aufs GPS), `/würfel`, `/e` Emotes (tanzen, sitzen, Arme verschränken, telefonieren, hocken, Hände hoch …). **Dienste** (Handy → Dienst): 👮 Polizei mit Uniform, Streifenwagen, Sirene, Fahndungsliste, Handschellen (Hände auf dem Rücken), Abführen (der Gefesselte läuft hinterher und steigt mit ins Auto), Strafzettel (der andere entscheidet: bezahlen oder ablehnen) und Festnahme ins Revier; 🚑 Sanitäter: Bewusstlose wiederbeleben, Verletzte behandeln – wer K.O. geht, während ein Sanitäter im Dienst ist, wartet bis zu 90 s statt sofort nach Hause; 🔧 Mechaniker: Autos anderer Spieler reparieren; 🚕 Taxi: echte Spieler steigen bei dir ein. Gehalt alle 3 Minuten im Dienst. **Für alle:** Geld geben, Ausweis zeigen, bei anderen mitfahren, Schlägereien, Spieler stummschalten/blockieren. Spielerliste mit GPS im Handy |
 | **Speichern** | Automatisch im Browser (Aussehen, Geld, Level, Autos, Reviere, Uhrzeit) |
 
 ## Steuerung
@@ -59,6 +68,9 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | Drift / Handbremse | „Drift“ | Leertaste |
 | Hupe / Radio | Buttons im Auto | H / R |
 | Handy | Handy-Button oben rechts | P |
+| Chat | Sprechblasen-Button | T oder Enter, `/` für Befehle |
+| Mit Spieler interagieren / mitfahren | gelber Button neben dem Spieler oder seinem Auto | E |
+| Sirene (Polizei im Dienst) | „Hupe“ im Streifenwagen | H |
 
 ## Starten
 
@@ -76,6 +88,27 @@ npm run build      # Produktions-Build nach dist/
 2. `npm run dev` starten.
 3. Auf dem Handy die Adresse öffnen, die Vite unter „Network“ anzeigt (z. B. `http://192.168.0.23:5174`).
 4. Querformat halten. Mit „Zum Startbildschirm hinzufügen“ läuft das Spiel im Vollbild wie eine App.
+
+## Mehrspieler
+
+**Als Claude-Artefakt:** Nichts zu tun. Wer das geteilte Spiel gleichzeitig offen hat, ist im selben Raum.
+
+**Eigener Server** (öffentlich, für die Web-Version und die App):
+
+```bash
+npm run build                 # Spiel nach dist/ bauen
+cd server && npm install
+npm start                     # http://localhost:8080 – Spiel + Mehrspieler unter /mp
+```
+
+Oder als Container: `docker build -t crew-empire . && docker run -p 8080:8080 crew-empire`. Läuft auf jedem
+Hoster mit Node oder Docker (z. B. Render, Fly.io, Railway, ein eigener VPS). Wird das Spiel von diesem
+Server ausgeliefert, verbindet es sich automatisch. Sonst trägt man die Adresse im Handy unter
+„Spieler → Server“ ein oder hängt sie an die URL: `?server=wss://meinserver.de/mp`. Für die Handy-App
+kann man sie fest einbauen: `VITE_MP_SERVER=wss://meinserver.de/mp npm run build`.
+
+Einstellungen über Umgebungsvariablen: `PORT` (8080), `MAX_PLAYERS` pro Raum (64), `ALLOWED_ORIGINS`
+(erlaubte Webseiten, kommagetrennt), `STATIC_DIR`. Räume: `?room=name` an der Server-Adresse.
 
 ## Als Android-/iOS-App bauen (Capacitor)
 
@@ -139,21 +172,35 @@ src/
     Pedestrians.ts      Passanten: Gehwege, Warten an der Ampel, Zebrastreifen
     Sidewalks.ts        Wegenetz der Passanten (Ecken, Übergänge; getestet)
     Wanted.ts           Fahndungssterne + Polizei-KI (getestet)
+    Roleplay.ts         Dienste, Uniformen, Gehalt, Interaktionen zwischen Spielern, Notruf
     Taxi.ts             Taxi-Job
     Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
     Crew.ts, Turf.ts, Jobs.ts, Factions.ts, Progression.ts, State.ts
+  net/
+    Protocol.ts         Was jeder Spieler teilt, strenge Prüfung fremder Daten, Chat-Befehle (getestet)
+    Transport.ts        Verbindung: Claude-Artefakt-Raum oder eigener WebSocket-Server
+    Interp.ts           Glättung fremder Bewegungen (getestet)
+    Multiplayer.ts      eigener Zustand senden, andere Spieler empfangen, Chat/Aktionen weiterreichen
+    RemotePlayer.ts     anderer Spieler: Figur, Auto mit Tuning, Namensschild, Sprechblase
   ui/
+    Chat.ts             RP-Chat, Rückfragen (Strafzettel), Interaktionsmenü
     HUD.ts              Oberfläche, Tacho, Sterne, Minikarte
     Phone.ts            Handy mit Apps
     CharacterCreator.ts Charakter-Editor
     TuningShop.ts       Tuning-Menü mit Preisen
+server/
+  server.mjs            Mehrspieler-Server (WebSocket-Relay mit Räumen, Ratenbegrenzung) + liefert das Spiel aus
+Dockerfile              Spiel + Server in einem Container
 ```
 
 ## Nächste Ausbaustufen
 
-- **Echter Online-Mehrspieler (RP-Server):** Spieler sehen sich in derselben Stadt, Chat, Jobs wie
-  Polizei/Sanitäter von echten Spielern. Dafür braucht es einen Server, z. B. Colyseus oder Nakama mit
-  Node.js. Andocken kannst du an `GameContext` und `EventBus`: Position, Fahrzeug und Animation pro Spieler synchronisieren.
+- **Mehrspieler – Grenzen:** Jeder Client entscheidet über sich selbst (Geld, Leben, ob er einen Strafzettel
+  zahlt). Das ist schnell und braucht keinen teuren Server, aber wer am Code herumspielt, kann schummeln –
+  für einen öffentlichen Server mit Fremden bräuchte es Spiellogik auf dem Server (Konten, Geld, Inventar in
+  einer Datenbank). Spielstände liegen weiter pro Gerät. KI-Verkehr, Passanten und die KI-Polizei sind bei jedem
+  Spieler eigene (nur echte Spieler und ihre Autos sind gemeinsam). Flüstern und Funk werden beim Empfänger
+  gefiltert; die Daten erreichen technisch alle im Raum. Mitfahrer sitzen unsichtbar im Auto.
 - **Noch echtere Modelle:** Die Autos basieren auf Low-Poly-Modellen (Quaternius), die beim Laden abgerundet
   werden. Fugen, Griffe und Kennzeichen werden darauf gelegt, die Fahrertür geht auf; die übrigen Türen, Haube und
   Kofferraum sind fest, und die Spiegel bleiben die einfachen aus dem Modell. Echte High-Poly-Autos kannst du als GLB nach `public/assets/models/`
@@ -165,7 +212,7 @@ src/
   Einsteige-Animation im Auto.
 - **Eigene Sounds:** Dateien in `public/assets/sfx/` austauschen (gleicher Name), fertig.
 - **Mehr Immobilien:** Garagen mit Stellplätzen, Geschäfte, die Geld abwerfen. Dazu Kleidungsläden und Tankstellen.
-- **Mehr Jobs:** Sanitäter, Mechaniker, Lieferdienst, Rennen, Raubüberfälle.
+- **Mehr Jobs:** Lieferdienst, Rennen zwischen Spielern, Raubüberfälle, Anwalt/Richter, Händler mit Inventar.
 - **Wetter:** Regenschauer (`Rain.ts` gibt es schon) und Gewitter.
 - **Story-Missionen** und Gangs, die deine Reviere zurückerobern wollen.
 - **Balance anpassen:** alles zentral in `config.ts`, `game/Progression.ts` und `ui/Phone.ts` (Autopreise), `ui/TuningShop.ts` (Tuningpreise) und `world/City.ts` (Wohnungspreise).

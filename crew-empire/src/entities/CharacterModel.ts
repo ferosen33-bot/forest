@@ -5,6 +5,7 @@ import { Models } from '../world/Models';
 import { HumanModel } from './HumanModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Pose } from '../net/Protocol';
 
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
 export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
@@ -48,6 +49,8 @@ export interface CharacterRig {
   punch(): void;
   hit(): void;
   setKnockedOut(v: boolean): void;
+  /** Haltung / Emote (Rollenspiel): tanzen, sitzen, Hände hoch, Handschellen … */
+  setPose(p: Pose): void;
   update(dt: number, speed: number): void;
 }
 
@@ -243,6 +246,10 @@ export class CharacterModel implements CharacterRig {
 
   setKnockedOut(v: boolean): void {
     this.knockedOut = v;
+  }
+
+  setPose(_p: Pose): void {
+    /* einfache Ersatzfigur: keine Emotes */
   }
 
   /** @param speed aktuelle Geschwindigkeit in m/s */

@@ -33,6 +33,8 @@ export interface HudFrame {
   /** GPS-Ziel (Taxi-Fahrgast, Wegpunkt …) */
   waypoint: THREE.Vector3 | { x: number; z: number } | null;
   police: THREE.Vector3[];
+  /** andere echte Spieler (Farbe nach Dienst) */
+  players: { x: number; z: number; color: string }[];
   cars: THREE.Vector3[];
   /** Orte: Wohnungen (weiß = zu kaufen, grün = deine), Tuning (pink) */
   pois: { x: number; z: number; color: string }[];
@@ -253,6 +255,17 @@ export class HUD {
       ctx.beginPath();
       ctx.arc(c.x, c.z, 3.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // andere Spieler: Raute mit dunklem Rand
+    for (const o of f.players) {
+      ctx.save();
+      ctx.translate(o.x, o.z);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#111';
+      ctx.fillRect(-4.2, -4.2, 8.4, 8.4);
+      ctx.fillStyle = o.color;
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
     }
     // GPS-Ziel
     if (f.waypoint) {

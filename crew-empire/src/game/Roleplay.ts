@@ -1,0 +1,445 @@
+// Rollenspiel mit echten Spielern: Dienste (Polizei, Sanitäter, Mechaniker, Taxi) mit Uniform,
+// Dienstwagen und Gehalt; Chat mit Hörweite; Interaktionen (Geld geben, Ausweis, Handschellen,
+// Strafzettel, Festnahme, Wiederbeleben, Reparieren, Mitfahren); Notrufe mit Standort.
+// Jeder Client entscheidet über sich selbst (z. B. ob er einen Strafzettel bezahlt) – es gibt
+// keinen Spielleiter-Server. Deshalb: Reichweiten prüfen, Beträge begrenzen, Stummschalten möglich.
+import type * as THREE from 'three';
+import type { Character } from '../entities/Character';
+import type { Outfit } from '../entities/CharacterModel';
+import type { Vehicle, VehicleKind } from '../entities/Vehicle';
+import type { Multiplayer } from '../net/Multiplayer';
+import { hears, MAX_HIT, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose } from '../net/Protocol';
+import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
+import type { Chat, MenuItem } from '../ui/Chat';
+import type { GameStateData } from './State';
+
+export interface JobDef {
+  id: JobId;
+  label: string;
+  icon: string;
+  text: string;
+  salary: number;
+  car: { kind: VehicleKind; color: string } | null;
+  uniform: ((o: Outfit) => Outfit) | null;
+}
+
+export const JOB_DEFS: Record<JobId, JobDef> = {
+  civ: { id: 'civ', label: 'Zivilist', icon: '🧍', text: 'Kein Dienst: Crew, Reviere, Aufträge – dein eigenes Leben.', salary: 0, car: null, uniform: null },
+  police: {
+    id: 'police', label: 'Polizei', icon: '👮', salary: 180,
+    text: 'Streife fahren, Notrufe annehmen, Gesuchte festnehmen. Handschellen, Strafzettel, Festnahme. Sirene: Hupe im Streifenwagen.',
+    car: { kind: 'police', color: '#f4f4f4' },
+    uniform: (o) => ({ ...o, jacket: '#1b2a4a', top: 'uniform', jacketLeather: false, shortSleeves: true, pants: '#141c2e', jeans: false, shorts: false, shoes: '#0d0d0d', accent: '#e8c547', headwear: 'police' }),
+  },
+  medic: {
+    id: 'medic', label: 'Sanitäter', icon: '🚑', salary: 160,
+    text: 'Bewusstlose Spieler wiederbeleben, Verletzte behandeln, Notrufe annehmen.',
+    car: { kind: 'van', color: '#f2f2f2' },
+    uniform: (o) => ({ ...o, jacket: '#c8102e', top: 'uniform', jacketLeather: false, shortSleeves: true, pants: '#24272e', jeans: false, shorts: false, shoes: '#111111', accent: '#ffffff', headwear: 'none' }),
+  },
+  mech: {
+    id: 'mech', label: 'Mechaniker', icon: '🔧', salary: 120,
+    text: 'Autos anderer Spieler an Ort und Stelle reparieren. Rechnung stellst du im Rollenspiel.',
+    car: { kind: 'van', color: '#ff7f11' },
+    uniform: (o) => ({ ...o, jacket: '#ff7f11', top: 'longsleeve', jacketLeather: false, shortSleeves: false, pants: '#3a3f47', jeans: false, shorts: false, shoes: '#1a1a1a', accent: '#ff7f11', headwear: 'cap' }),
+  },
+  taxi: {
+    id: 'taxi', label: 'Taxifahrer', icon: '🚕', salary: 60,
+    text: 'Fahr echte Spieler durch die Stadt (sie steigen bei dir ein) – oder KI-Fahrgäste.',
+    car: { kind: 'taxi', color: '#ffc300' },
+    uniform: (o) => ({ ...o, headwear: 'cap', accent: '#ffd23f' }),
+  },
+};
+
+/** Was das Rollenspiel vom Spiel braucht */
+export interface RpHost {
+  readonly state: GameStateData;
+  readonly player: Character;
+  readonly mp: Multiplayer;
+  readonly chat: Chat;
+  /** eigenes Auto (Fahrer) */
+  readonly car: Vehicle | null;
+  /** Mitfahrer bei diesem Spieler */
+  readonly riding: RemotePlayer | null;
+  readonly indoors: boolean;
+  readonly wanted: number;
+  toast(text: string, kind?: 'info' | 'good' | 'bad' | 'level'): void;
+  reward(xp: number, cash: number, at?: THREE.Vector3): void;
+  sound(kind: 'cash' | 'bad' | 'click' | 'radio' | 'door' | 'punch'): void;
+  setWaypoint(p: { x: number; z: number } | null, label?: string): void;
+  setOutfit(o: Outfit): void;
+  spawnDutyCar(kind: VehicleKind, color: string): void;
+  board(r: RemotePlayer): void;
+  leaveRide(): void;
+  arrested(byName: string): void;
+  hitBy(dmg: number, from: THREE.Vector3): void;
+  save(): void;
+}
+
+const SALARY_EVERY = 180; // Sekunden im Dienst
+const CUFF_MAX = 300;
+const ESCORT_DIST = 1.4;
+
+export class Roleplay {
+  job: JobId = 'civ';
+  /** eigene Haltung (Emote) */
+  pose: Pose = 'none';
+  /** gefesselt von (Peer-ID) */
+  cuffedBy: string | null = null;
+  /** wird abgeführt von (Peer-ID) */
+  escortBy: string | null = null;
+  /** bewusstlos und wartet auf Sanitäter */
+  downed = false;
+  private cuffT = 0;
+  private salaryT = 0;
+  private lastHit = new Map<string, number>();
+  private wantedSeen = new Map<string, number>();
+  private callAt: { x: number; z: number } | null = null;
+  private ownOutfit: Outfit | null = null;
+
+  constructor(private h: RpHost) {
+    const mp = h.mp;
+    mp.onChat = (from, ch, tx, at) => this.heard(from, ch, tx, at);
+    mp.onAct = (from, a, n) => this.acted(from, a, n);
+    mp.onJoin = (p) => h.chat.add('sys', ` ist in die Stadt gekommen`, p.name);
+    mp.onLeave = (p) => {
+      h.chat.add('sys', ` hat die Stadt verlassen`, p.name);
+      if (p.id === this.cuffedBy) this.uncuff();
+    };
+  }
+
+  get cuffed(): boolean {
+    return !!this.cuffedBy;
+  }
+
+  // ---------------------------------------------------------------- Dienst
+
+  setJob(j: JobId): void {
+    if (j === this.job) return;
+    const h = this.h;
+    if (this.job !== 'civ' && this.ownOutfit) { h.setOutfit(this.ownOutfit); this.ownOutfit = null; }
+    this.job = j;
+    this.salaryT = 0;
+    const def = JOB_DEFS[j];
+    if (def.uniform) {
+      this.ownOutfit = h.state.outfit ? { ...h.state.outfit } : null;
+      if (this.ownOutfit) h.setOutfit(def.uniform(this.ownOutfit));
+    }
+    if (j === 'civ') h.toast('Dienst beendet', 'info');
+    else {
+      h.toast(`${def.icon} Dienst als ${def.label} angetreten`, 'good');
+      if (h.mp.online) h.mp.chat('radio', `${def.label} ${h.state.playerName} ist im Dienst.`, h.player.position);
+    }
+  }
+
+  /** Kleidung geändert (Editor): im Dienst die Uniform darüber behalten */
+  outfitChanged(o: Outfit): Outfit {
+    const def = JOB_DEFS[this.job];
+    if (!def.uniform) return o;
+    this.ownOutfit = { ...o };
+    return def.uniform(o);
+  }
+
+  dutyCar(): void {
+    const c = JOB_DEFS[this.job].car;
+    if (c) this.h.spawnDutyCar(c.kind, c.color);
+  }
+
+  /** Anzahl Spieler in einem Dienst (inkl. mir) */
+  onDuty(j: JobId): number {
+    let n = this.job === j ? 1 : 0;
+    for (const r of this.h.mp.remotes.values()) if (r.state.job === j) n++;
+    return n;
+  }
+
+  // ---------------------------------------------------------------- Chat
+
+  command(c: ChatCommand): void {
+    const h = this.h;
+    if (c.kind === 'emote') {
+      if (this.cuffed && c.pose !== 'cuffed') { h.chat.add('sys', 'Mit Handschellen geht das nicht.'); return; }
+      this.pose = this.pose === c.pose ? 'none' : c.pose;
+      return;
+    }
+    if (c.kind !== 'chat') return;
+    const me = h.state.playerName;
+    if (c.ch === 'radio' && this.job === 'civ') { h.chat.add('sys', 'Funk gibt es nur im Dienst (Handy → Dienst).'); return; }
+    if (!h.mp.online && c.ch !== 'roll' && c.ch !== 'me' && c.ch !== 'do') { h.chat.add('sys', 'Niemand hört dich – keine Verbindung zu anderen Spielern.'); }
+    this.line(c.ch, me, c.tx, this.job, true);
+    if (c.ch === 'call') h.toast('📞 Notruf abgesetzt – Polizei & Sanitäter haben deinen Standort', 'info');
+    h.mp.chat(c.ch, c.tx, h.player.position);
+  }
+
+  private line(ch: ChatChannel, name: string, tx: string, job: JobId, self = false): void {
+    const c = this.h.chat;
+    switch (ch) {
+      case 'say': c.add(self ? 'self' : 'say', `: ${tx}`, name); break;
+      case 'shout': c.add('shout', ` schreit: ${tx}`, name); break;
+      case 'whisper': c.add('whisper', ` flüstert: ${tx}`, name); break;
+      case 'me': c.add('me', `* ${name} ${tx}`); break;
+      case 'do': c.add('do', `* ${tx} (( ${name} ))`); break;
+      case 'ooc': c.add('ooc', `: ${tx}`, `[OOC] ${name}`); break;
+      case 'radio': c.add('radio', `: ${tx}`, `[Funk ${JOB_INFO[job].label}] ${name}`); break;
+      case 'roll': c.add('roll', ` würfelt ${tx.replace('/', ' von ')}`, `🎲 ${name}`); break;
+      case 'call': c.add('call', `: ${tx}`, `📞 NOTRUF von ${name}`); break;
+    }
+  }
+
+  private heard(from: RemotePlayer, ch: ChatChannel, tx: string, at: { x: number; z: number }): void {
+    const h = this.h;
+    const p = h.player.position;
+    const d = Math.hypot(at.x - p.x, at.z - p.z);
+    if (!hears(ch, this.job, from.state.job, d)) return;
+    this.line(ch, from.name, tx, from.state.job);
+    if (ch === 'say' || ch === 'shout' || ch === 'whisper') from.say(tx, ch);
+    else if (ch === 'me') from.say(`* ${tx}`, 'me');
+    else if (ch === 'do') from.say(`* ${tx}`, 'do');
+    else if (ch === 'roll') from.say(`🎲 ${tx.replace('/', ' von ')}`, 'roll');
+    if (ch === 'radio') h.sound('radio');
+    if (ch === 'call') {
+      h.sound('bad');
+      this.callAt = { x: at.x, z: at.z };
+      h.setWaypoint(this.callAt, `📞 Notruf von ${from.name} – GPS gesetzt`);
+    }
+  }
+
+  // ---------------------------------------------------------------- Interaktion
+
+  /** Menü für einen Spieler zu Fuß in der Nähe */
+  openMenu(r: RemotePlayer): void {
+    const h = this.h;
+    const s = r.state;
+    const items: MenuItem[] = [];
+    const cash = h.state.cash;
+    for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
+    items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
+    if (this.job === 'police') {
+      const mine = s.pose === 'cuffed';
+      items.push({ label: mine ? '🔓 Handschellen abnehmen' : '🔒 Handschellen anlegen', run: () => this.police(r, mine ? 'uncuff' : 'cuff') });
+      if (mine) {
+        items.push({ label: '🚶 Abführen (folgt dir, steigt mit ein)', run: () => this.police(r, 'escort') });
+        items.push({ label: '🚔 Festnehmen (ins Revier)', danger: true, run: () => this.police(r, 'arrest') });
+      }
+      for (const n of [100, 300, 750]) items.push({ label: `🧾 Strafzettel ${n} $`, run: () => { h.mp.act(r, 'fine', n); h.chat.add('sys', `Strafzettel über ${n} $ an ${r.name} ausgestellt.`); } });
+    }
+    if (this.job === 'medic') {
+      items.push({ label: '💉 Wiederbeleben', disabled: !s.ko, run: () => this.medic(r, 'revive') });
+      items.push({ label: '🩹 Behandeln (+Leben)', disabled: s.ko || s.hp >= 0.98, run: () => this.medic(r, 'heal') });
+    }
+    items.push({ label: r.muted ? '🔊 Nicht mehr stumm' : '🔇 Stummschalten / blockieren', run: () => { h.mp.mute(r, !r.muted); h.toast(r.muted ? `${r.name} stumm geschaltet` : `${r.name} wieder hörbar`); } });
+    const ji = JOB_INFO[s.job];
+    h.chat.menu(`${ji.icon} ${r.name}`, `${ji.label}${s.ko ? ' · bewusstlos' : ''}${s.pose === 'cuffed' ? ' · gefesselt' : ''}${this.job === 'police' && s.w ? ' · gesucht ' + '★'.repeat(s.w) : ''}`, items);
+  }
+
+  /** Menü für das Auto eines Spielers */
+  openCarMenu(r: RemotePlayer): void {
+    const h = this.h;
+    const items: MenuItem[] = [
+      { label: '🚪 Mitfahren', disabled: this.cuffed, run: () => h.board(r) },
+    ];
+    if (this.job === 'mech') items.push({ label: `🔧 Reparieren (${Math.round((r.state.car?.hp ?? 1) * 100)} %)`, disabled: (r.state.car?.hp ?? 1) > 0.99, run: () => this.repair(r) });
+    h.chat.menu(`🚗 ${r.name}`, 'Auto eines Spielers', items);
+  }
+
+  private giveCash(r: RemotePlayer, n: number): void {
+    const h = this.h;
+    if (h.state.cash < n) return;
+    h.state.cash -= n;
+    h.mp.act(r, 'cash', n);
+    h.sound('cash');
+    h.chat.add('sys', `Du hast ${r.name} ${n} $ gegeben.`);
+    h.save();
+  }
+
+  private police(r: RemotePlayer, a: 'cuff' | 'uncuff' | 'escort' | 'arrest'): void {
+    const h = this.h;
+    h.mp.act(r, a);
+    const me = h.state.playerName;
+    const text = { cuff: `legt ${r.name} Handschellen an.`, uncuff: `nimmt ${r.name} die Handschellen ab.`, escort: `führt ${r.name} ab.`, arrest: `nimmt ${r.name} fest.` }[a];
+    h.mp.chat('me', text, h.player.position);
+    h.chat.add('me', `* ${me} ${text}`);
+    if (a === 'arrest') h.reward(40, 150 + r.state.w * 100, r.position);
+  }
+
+  private medic(r: RemotePlayer, a: 'revive' | 'heal'): void {
+    const h = this.h;
+    h.mp.act(r, a);
+    const text = a === 'revive' ? `belebt ${r.name} wieder.` : `verbindet die Wunden von ${r.name}.`;
+    h.mp.chat('me', text, h.player.position);
+    h.chat.add('me', `* ${h.state.playerName} ${text}`);
+    h.reward(a === 'revive' ? 30 : 10, a === 'revive' ? 150 : 40, r.position);
+  }
+
+  private repair(r: RemotePlayer): void {
+    const h = this.h;
+    h.mp.act(r, 'repair');
+    const text = `repariert das Auto von ${r.name}.`;
+    h.mp.chat('me', text, h.player.position);
+    h.chat.add('me', `* ${h.state.playerName} ${text}`);
+    h.reward(15, 120, r.position);
+  }
+
+  /** Schlag auf einen anderen Spieler */
+  punch(r: RemotePlayer, dmg: number): void {
+    this.h.mp.act(r, 'hit', Math.min(MAX_HIT, dmg));
+  }
+
+  /** Eingehende Aktion – ich entscheide über mich selbst */
+  private acted(from: RemotePlayer, a: ActKind, n: number): void {
+    const h = this.h;
+    const me = h.player.position;
+    const d = from.position.distanceTo(me);
+    const near = d < 6;
+    switch (a) {
+      case 'cash':
+        if (n <= 0) return;
+        h.state.cash += n;
+        h.sound('cash');
+        h.toast(`💵 ${from.name} hat dir ${n} $ gegeben`, 'good');
+        h.chat.add('sys', `${from.name} hat dir ${n} $ gegeben.`);
+        h.save();
+        return;
+      case 'id':
+        h.chat.add('do', `🪪 Ausweis: ${from.name} · ${JOB_INFO[from.state.job].label}`);
+        return;
+      case 'hit': {
+        if (!near || d > 4 || !h.player.alive || h.indoors) return;
+        const now = performance.now();
+        if (now - (this.lastHit.get(from.id) ?? 0) < 300) return;
+        this.lastHit.set(from.id, now);
+        h.hitBy(Math.min(MAX_HIT, n), from.position);
+        return;
+      }
+      case 'cuff':
+        if (!near || from.state.job !== 'police') return;
+        this.cuffedBy = from.id;
+        this.escortBy = null;
+        this.cuffT = 0;
+        this.pose = 'cuffed';
+        h.sound('door');
+        h.toast(`🔒 ${from.name} hat dir Handschellen angelegt`, 'bad');
+        return;
+      case 'uncuff':
+        if (from.id !== this.cuffedBy) return;
+        this.uncuff();
+        h.toast(`🔓 ${from.name} hat die Handschellen abgenommen`, 'good');
+        return;
+      case 'escort':
+        if (from.id !== this.cuffedBy) return;
+        this.escortBy = this.escortBy === from.id ? null : from.id;
+        h.toast(this.escortBy ? `${from.name} führt dich ab` : `${from.name} lässt dich los`, 'info');
+        return;
+      case 'arrest':
+        if (from.id !== this.cuffedBy) return;
+        this.uncuff();
+        h.arrested(from.name);
+        return;
+      case 'fine':
+        if (!near || from.state.job !== 'police' || n <= 0) return;
+        h.chat.ask('🧾 Strafzettel', `${from.name} (Polizei) verlangt ${n} $.`, `Bezahlen (${n} $)`, 'Ablehnen', (ok) => {
+          if (ok && h.state.cash >= n) {
+            h.state.cash -= n;
+            h.mp.act(from, 'finePaid', n);
+            h.sound('cash');
+            h.chat.add('sys', `Strafzettel über ${n} $ bezahlt.`);
+            h.save();
+          } else {
+            h.mp.act(from, 'fineNo', n);
+            h.chat.add('sys', ok ? 'Nicht genug Geld für den Strafzettel.' : 'Strafzettel abgelehnt.');
+          }
+        });
+        return;
+      case 'finePaid':
+        h.chat.add('sys', `${from.name} hat den Strafzettel (${n} $) bezahlt. Provision: ${Math.round(n * 0.25)} $`);
+        h.reward(10, Math.round(Math.min(n, 750) * 0.25), from.position);
+        return;
+      case 'fineNo':
+        h.chat.add('sys', `${from.name} hat den Strafzettel abgelehnt.`);
+        return;
+      case 'revive':
+        if (!near || from.state.job !== 'medic' || h.player.alive) return;
+        this.downed = false;
+        h.player.revive(0.6);
+        document.getElementById('ko-screen')!.classList.add('hidden');
+        h.toast(`💉 ${from.name} hat dich wiederbelebt`, 'good');
+        return;
+      case 'heal':
+        if (!near || from.state.job !== 'medic') return;
+        h.player.heal(60);
+        h.toast(`🩹 ${from.name} hat dich behandelt`, 'good');
+        return;
+      case 'repair':
+        if (!h.car || from.state.job !== 'mech' || from.position.distanceTo(h.car.position) > 8) return;
+        h.car.health = 1;
+        h.toast(`🔧 ${from.name} hat dein Auto repariert`, 'good');
+        return;
+      case 'release':
+        return;
+    }
+  }
+
+  uncuff(): void {
+    this.cuffedBy = null;
+    this.escortBy = null;
+    if (this.pose === 'cuffed') this.pose = 'none';
+  }
+
+  /** Bewusstlos: warten, ob ein Sanitäter kommt? */
+  shouldWaitForMedic(): boolean {
+    return this.h.mp.online && this.onDuty('medic') > (this.job === 'medic' ? 1 : 0);
+  }
+
+  goDown(): void {
+    this.downed = true;
+    const h = this.h;
+    h.mp.chat('call', 'Bewusstlose Person – Sanitäter benötigt!', h.player.position);
+    h.chat.add('sys', 'Du bist bewusstlos. Die Sanitäter wurden automatisch gerufen.');
+  }
+
+  // ---------------------------------------------------------------- jede Frame
+
+  /** Laufrichtung beim Abführen (oder null) */
+  escortTarget(): THREE.Vector3 | null {
+    const r = this.h.mp.byId(this.escortBy);
+    if (!r) return null;
+    return r.position;
+  }
+
+  update(dt: number): void {
+    const h = this.h;
+    // Gehalt im Dienst
+    if (this.job !== 'civ' && h.mp.online) {
+      this.salaryT += dt;
+      if (this.salaryT >= SALARY_EVERY) {
+        this.salaryT = 0;
+        const def = JOB_DEFS[this.job];
+        h.reward(5, def.salary);
+        h.chat.add('sys', `Gehalt als ${def.label}: ${def.salary} $`);
+      }
+    }
+    // Handschellen: nach 5 Minuten von selbst lösen (Schutz gegen „vergessene“ Gefangene)
+    if (this.cuffedBy) {
+      this.cuffT += dt;
+      const by = h.mp.byId(this.cuffedBy);
+      if (this.cuffT > CUFF_MAX || !h.mp.online) {
+        this.uncuff();
+        h.toast('Die Handschellen sind ab', 'info');
+      } else if (by && this.escortBy) {
+        // Abführen: Polizist sitzt im Auto → einsteigen; steigt er aus → mit aussteigen
+        if (by.car && !h.riding) h.board(by);
+        else if (!by.car && h.riding === by) h.leaveRide();
+      }
+    }
+    // Fahndungen für Polizisten
+    if (this.job === 'police') {
+      for (const r of h.mp.remotes.values()) {
+        const w = r.state.w, before = this.wantedSeen.get(r.id) ?? 0;
+        if (w > before) h.chat.add('radio', `: ${r.name} wird gesucht ${'★'.repeat(w)}`, '[Leitstelle]');
+        this.wantedSeen.set(r.id, w);
+      }
+    }
+  }
+
+  /** Abstand halten beim Abführen */
+  static readonly ESCORT_DIST = ESCORT_DIST;
+}

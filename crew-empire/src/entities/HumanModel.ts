@@ -9,6 +9,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit } from './CharacterModel';
+import type { Pose } from '../net/Protocol';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
@@ -192,6 +193,29 @@ function hairFor(style: string, body: BodyType): string[] {
 }
 
 const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
+/** Emotes mit eigener Schleifen-Animation (Hände hoch / Handschellen: Arme werden gezielt ausgerichtet) */
+const POSE_CLIPS: Partial<Record<Pose, string>> = {
+  dance: 'Dance_Loop', sit: 'Sitting_Idle_Loop', fold: 'Idle_FoldArms_Loop', phone: 'Idle_TalkingPhone_Loop',
+  crouch: 'Crouch_Idle_Loop', talk: 'Idle_Talking_Loop', no: 'Idle_No_Loop', handsup: 'Idle_Loop', cuffed: 'Idle_Loop',
+};
+/** Armrichtungen im Figurenraum (+z vorne, +x links der Figur): [Oberarm, Unterarm] für die linke Seite */
+const ARM_POSES: Partial<Record<Pose, [THREE.Vector3, THREE.Vector3]>> = {
+  handsup: [new THREE.Vector3(0.62, 0.74, 0.12).normalize(), new THREE.Vector3(0.06, 1, 0.08).normalize()],
+  cuffed: [new THREE.Vector3(0.2, -0.88, -0.42).normalize(), new THREE.Vector3(-0.62, -0.22, -0.75).normalize()],
+};
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qr = new THREE.Quaternion();
+
+/** Knochen so drehen, dass er (zum Kindknochen hin) in Weltrichtung `dir` zeigt; `w` = Überblendung */
+function aimBone(bone: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3, w: number): void {
+  const from = child.getWorldPosition(_v1).sub(bone.getWorldPosition(_v2)).normalize();
+  const rot = _q1.setFromUnitVectors(from, dir);
+  const world = _q2.multiplyQuaternions(rot, bone.getWorldQuaternion(_q2));
+  const local = bone.parent!.getWorldQuaternion(_q3).invert().multiply(world);
+  bone.quaternion.slerp(local, w);
+  bone.updateMatrixWorld(true);
+}
+
 const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Idle_Talking_Loop'];
 
 export class HumanModel implements CharacterRig {
@@ -218,6 +242,13 @@ export class HumanModel implements CharacterRig {
   private knockedOut = false;
   private getUp: { a: THREE.AnimationAction; t: number; dur: number } | null = null;
   private punchSide = 1;
+  private pose: Pose = 'none';
+  private poseAct: THREE.AnimationAction | null = null;
+  private poseW = 0;
+  private poseOld: { a: THREE.AnimationAction; w: number } | null = null;
+  private arms: { l: THREE.Object3D[]; r: THREE.Object3D[] } | null = null;
+  private armW = 0;
+  private armPose: [THREE.Vector3, THREE.Vector3] | null = null;
   private asset: BodyAsset;
   private materials: THREE.Material[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
@@ -360,6 +391,10 @@ export class HumanModel implements CharacterRig {
       attach(g, accMaterial('#08080a', 0.12, 0.6), new THREE.Matrix4().makeTranslation(hc.x, e.y + 0.003, e.z + 0.022), false);
     }
 
+    const arm = (side: 'l' | 'r') => ['upperarm_', 'lowerarm_', 'hand_'].map((n) => inst.getObjectByName(n + side)).filter((b): b is THREE.Object3D => !!b);
+    const al = arm('l'), ar = arm('r');
+    if (al.length === 3 && ar.length === 3) this.arms = { l: al, r: ar };
+
     // Animationen
     this.mixer = new THREE.AnimationMixer(inst);
     const idle = IDLES[Math.floor(Math.random() * IDLES.length)];
@@ -450,6 +485,29 @@ export class HumanModel implements CharacterRig {
     }
   }
 
+  setPose(p: Pose): void {
+    if (p === this.pose) return;
+    this.pose = p;
+    if (this.poseAct) {
+      if (this.poseOld) this.poseOld.a.stop();
+      this.poseOld = { a: this.poseAct, w: this.poseW };
+    }
+    this.poseAct = null;
+    this.poseW = 0;
+    const name = POSE_CLIPS[p];
+    const clip = name ? this.asset.clips.get(name) : undefined;
+    if (clip) {
+      // eigene Aktion (nicht die Bewegungs-Schleife), damit sich die Gewichte nicht stören
+      const a = this.mixer.clipAction(clip.clone());
+      a.reset();
+      a.setLoop(THREE.LoopRepeat, Infinity);
+      a.setEffectiveWeight(0);
+      a.play();
+      this.poseAct = a;
+    }
+    if (ARM_POSES[p]) this.armPose = ARM_POSES[p]!;
+  }
+
   private stopOneShot(): void {
     if (this.oneShot) {
       this.oneShot.a.stop();
@@ -505,7 +563,21 @@ export class HumanModel implements CharacterRig {
         this.ko = null;
       }
     }
-    const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0);
+    // Emote: im Stand voll, beim Laufen ausgeblendet (Hände hoch/Handschellen gelten auch beim Gehen)
+    const still = speed < 0.4 && !this.knockedOut && !this.getUp;
+    const pk = Math.min(1, dt * 5);
+    if (this.poseAct) {
+      this.poseW += ((still ? 1 : 0) - this.poseW) * pk;
+      this.poseAct.setEffectiveWeight(this.poseW * (1 - over));
+    }
+    if (this.poseOld) {
+      this.poseOld.w -= pk * Math.max(0.2, this.poseOld.w);
+      this.poseOld.a.setEffectiveWeight(Math.max(0, this.poseOld.w));
+      if (this.poseOld.w <= 0.01) { this.poseOld.a.stop(); this.mixer.uncacheAction(this.poseOld.a.getClip()); this.poseOld = null; }
+    }
+    const armOn = !!ARM_POSES[this.pose] && !this.knockedOut;
+    this.armW += ((armOn ? 1 : 0) - this.armW) * pk;
+    const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0, this.poseAct ? this.poseW : 0, this.poseOld ? this.poseOld.w : 0);
     for (let i = 0; i < 4; i++) {
       const w = this.locoW[i] * (1 - busy);
       this.loco[i].setEffectiveWeight(w);
@@ -518,10 +590,25 @@ export class HumanModel implements CharacterRig {
     const step = !this.root.parent?.visible ? 8 : d2 < 22 * 22 ? 1 : d2 < 48 * 48 ? 2 : 4;
     this.setLod(this.lodFar ? d2 > 22 * 22 : d2 > 27 * 27);
     this.animAcc += dt;
-    if (++this.animTick >= step) {
+    const mixed = ++this.animTick >= step;
+    if (mixed) {
       this.mixer.update(this.animAcc);
       this.animAcc = 0;
       this.animTick = 0;
+    }
+    if (this.arms && this.armPose && this.armW > 0.01 && (mixed || this.armW < 0.99) && this.root.parent?.visible !== false) this.applyArms();
+  }
+
+  /** Arme nach der Animation in die Emote-Haltung drehen (Hände hoch, Hände auf dem Rücken) */
+  private applyArms(): void {
+    const [up, low] = this.armPose!;
+    this.root.updateMatrixWorld(true);
+    _qr.setFromRotationMatrix(this.root.matrixWorld);
+    for (const side of ['l', 'r'] as const) {
+      const [ua, la, hand] = this.arms![side];
+      const sx = side === 'l' ? 1 : -1;
+      aimBone(ua, la, _v3.set(up.x * sx, up.y, up.z).applyQuaternion(_qr), this.armW);
+      aimBone(la, hand, _v3.set(low.x * sx, low.y, low.z).applyQuaternion(_qr), this.armW);
     }
   }
 }

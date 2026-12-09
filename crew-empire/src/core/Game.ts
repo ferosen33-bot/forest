@@ -22,7 +22,7 @@ import { Turf } from '../game/Turf';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
-import { Phone, SHOP, type PhoneHost } from '../ui/Phone';
+import { Phone, SHOP, type PhoneHost, type PhonePlayer } from '../ui/Phone';
 import { TuningShop, type TuningResult } from '../ui/TuningShop';
 import { CITY, City, type PropertyDef } from '../world/City';
 import { Interior } from '../world/Interior';
@@ -39,6 +39,12 @@ import { CameraRig } from './CameraRig';
 import { EventBus } from './EventBus';
 import { Graphics } from './Graphics';
 import { Input } from './Input';
+import { Multiplayer, type MpLocal } from '../net/Multiplayer';
+import type { JobId } from '../net/Protocol';
+import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
+import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
+import { Chat } from '../ui/Chat';
+import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
 /** Menge an Verkehr/Passanten je Grafikstufe (CPU + Draw Calls) */
 const POPULATION: Record<QualityLevel, { cars: number; peds: number }> = {
@@ -105,6 +111,15 @@ export class Game implements GameContext {
   private abandoned: Vehicle[] = [];
   /** Einsteigen: so lange ist die Figur noch an der Tür zu sehen */
   private boardTimer = 0;
+  // ---- Mehrspieler & Rollenspiel
+  readonly mp: Multiplayer;
+  readonly chat: Chat;
+  readonly rp: Roleplay;
+  /** Mitfahrer im Auto eines anderen Spielers */
+  private riding: RemotePlayer | null = null;
+  private dutyCar: Vehicle | null = null;
+  private mpUiT = 0;
+  private runOverHit = new Map<string, number>();
   private waypoint: { x: number; z: number } | null = null;
   private waypointMarker: THREE.Mesh;
 
@@ -198,6 +213,10 @@ export class Game implements GameContext {
     );
     this.properties = new Properties(this, this.city);
     this.tuning = new TuningShop((r) => this.onTuningPaid(r), () => this.hud.show(true), () => this.audio.click());
+    this.mp = new Multiplayer(this.scene, this.city);
+    this.chat = new Chat((c) => this.rp.command(c), () => this.audio.click());
+    this.rp = new Roleplay(this.rpHost());
+    document.getElementById('ko-giveup')!.addEventListener('click', () => { if (this.rp.downed) this.koTimer = 999; });
     // feste Anzahl Raumlichter (Intensität 0 draußen) → keine Shader-Neukompilierung beim Betreten
     for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffd9b0, 0, 10, 1.6);
@@ -335,6 +354,7 @@ export class Game implements GameContext {
   start(): void {
     this.running = true;
     this.audio.start();
+    if (this.state.outfit) void this.mp.start();
     if (!this.state.outfit) {
       this.hud.show(false);
       this.creator.show(null, this.state.playerName);
@@ -369,9 +389,10 @@ export class Game implements GameContext {
     this.state.outfit = o;
     this.state.playerName = name;
     this.player.name = name;
+    if (this.rp.job !== 'civ') this.player.setOutfit(this.rp.outfitChanged(o));
     this.save();
     this.hud.show(true);
-    if (first) this.welcome();
+    if (first) { this.welcome(); void this.mp.start(); }
     else this.bus.emit('toast', { text: 'Neuer Look gespeichert', kind: 'good' });
   }
 
@@ -407,7 +428,11 @@ export class Game implements GameContext {
     }
     this.input.poll();
     this.bench?.step(dt);
-    this.tod.update(dt);
+    if (this.mp.online) {
+      // Mehrspieler: alle haben dieselbe Uhrzeit (aus der echten Uhr, ein Spieltag = 24 Minuten)
+      this.tod.hours = sharedHours(this.tod.speed);
+      this.tod.compute();
+    } else this.tod.update(dt);
     this.applyTimeOfDay(dt);
 
     const inCreator = this.creator.isOpen;
@@ -415,8 +440,12 @@ export class Game implements GameContext {
       this.player.speed = 0;
       this.player.update(dt, this.ground());
       this.input.consumeAction();
-    } else if (this.car) this.updateDriving(dt);
+    } else if (this.riding) this.updateRiding(dt);
+    else if (this.car) this.updateDriving(dt);
     else this.updateOnFoot(dt);
+    this.rp.update(dt);
+    this.player.model.setPose(this.player.alive ? this.rp.pose : 'none');
+    this.mp.update(dt, this.mpLocal());
 
     const pp = this.player.position;
     this.crewSys.update(dt);
@@ -429,9 +458,10 @@ export class Game implements GameContext {
 
     // Verkehr, Passanten, Polizei
     const walkers = this.peds.characters;
-    const obstacles = [...walkers, ...this.crew, ...this.police.officers];
+    const remoteChars = this.mp.characters();
+    const obstacles = [...walkers, ...this.crew, ...this.police.officers, ...remoteChars];
     if (!this.player.inVehicle) obstacles.push(this.player);
-    const otherCars = [...this.police.cars, ...this.traffic.parked];
+    const otherCars = [...this.police.cars, ...this.traffic.parked, ...this.mp.vehicles()];
     if (this.car) otherCars.push(this.car);
     this.traffic.update(dt, pp, obstacles, otherCars);
     this.peds.update(dt, pp);
@@ -443,7 +473,7 @@ export class Game implements GameContext {
     this.interior?.update(dt, this.tod);
     this.properties.update(dt, !this.interior);
     this.checkTuningZone(dt);
-    separate([this.player, ...this.crew, ...this.rivals, ...walkers]);
+    separate([this.player, ...this.crew, ...this.rivals, ...walkers, ...remoteChars]);
 
     // Kamera, Licht und Umgebung folgen dem Spieler
     const look = this.input.consumeLook();
@@ -451,6 +481,7 @@ export class Game implements GameContext {
     if (inCreator) this.rig.update(dt, pp, look, { mode: 'showcase', heading: this.player.heading });
     else if (this.tuning.isOpen && this.car) this.rig.update(dt, this.car.position, look, { mode: 'showcase', heading: this.car.heading + 2.3 + this.showT * 0.22, dist: 7.2, height: 0.5, side: 0 });
     else if (this.car) this.rig.update(dt, this.car.position, look, { mode: 'drive', heading: this.car.heading, speed: this.car.speed });
+    else if (this.riding?.car) this.rig.update(dt, this.riding.car.position, look, { mode: 'drive', heading: this.riding.car.heading, speed: this.riding.car.speed });
     else this.rig.update(dt, pp, look, { mode: 'foot', heading: this.player.heading });
     this.sun.position.copy(pp).addScaledVector(this.tod.lightDir, 150);
     this.sun.target.position.copy(pp);
@@ -505,13 +536,24 @@ export class Game implements GameContext {
       clock: this.tod.clock,
       stars: this.police.level.stars,
       starsBlink: this.police.level.stars > 0 && this.police.level.hidden > 0.5,
-      vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio } : null,
+      vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio }
+        : this.riding?.car ? { kmh: this.riding.car.kmh, label: `Mitfahrer · ${this.riding.name}`, health: this.riding.car.health, radio: this.audio.radio } : null,
       waypoint: this.taxi.waypoint ?? this.waypoint,
       police: this.police.cars.map((c) => c.position),
+      players: [...this.mp.remotes.values()].filter((r) => r.shown).map((r) => ({ x: r.position.x, z: r.position.z, color: r.state.job === 'civ' ? '#ffffff' : JOB_INFO_COLOR[r.state.job] })),
       cars: this.traffic.moving.map((c) => c.position),
       pois: this.pois(),
     });
     this.phone.update(dt);
+    this.camera.updateMatrixWorld();
+    this.mp.updateTags(this.camera, this.camera.position, this.rp.job);
+    this.chat.update();
+    if (performance.now() > this.mpUiT) {
+      this.mpUiT = performance.now() + 500;
+      const st = this.mp.status;
+      this.chat.setAvailable(st !== 'offline');
+      this.chat.setOnline(this.mp.count, this.mp.label, st);
+    }
 
     this.saveTimer += dt;
     if (this.saveTimer > 10) {
@@ -588,7 +630,7 @@ export class Game implements GameContext {
 
     if (!pl.alive) {
       this.koTimer += dt;
-      if (this.koTimer > 3.2) this.respawn();
+      if (this.koTimer > (this.rp.downed ? 90 : 3.2)) this.respawn();
       pl.update(dt, this.city);
       return;
     }
@@ -599,11 +641,21 @@ export class Game implements GameContext {
     const m = this.input.move;
     const mag = Math.min(1, Math.hypot(m.x, m.y));
     const dir = fwd.multiplyScalar(m.y).add(right.multiplyScalar(m.x));
-    const run = this.input.runKey || mag > 0.85;
-    const speed = mag < 0.05 ? 0 : run ? P.runSpeed : P.walkSpeed * Math.max(0.4, mag);
+    const run = (this.input.runKey || mag > 0.85) && !this.rp.cuffed;
+    let speed = mag < 0.05 ? 0 : run ? P.runSpeed : P.walkSpeed * Math.max(0.4, mag);
+    if (this.rp.cuffed) speed = Math.min(speed, P.walkSpeed * 0.7);
+    // Abführen: dem Polizisten hinterherlaufen
+    const lead = this.rp.escortTarget();
+    if (lead && lead.distanceTo(pl.position) > Roleplay.ESCORT_DIST) {
+      dir.set(lead.x - pl.position.x, 0, lead.z - pl.position.z);
+      speed = Math.min(P.runSpeed, P.walkSpeed + lead.distanceTo(pl.position) * 0.8);
+    } else if (lead) speed = 0;
+    // Bewegung beendet ein Emote (außer Hände hoch / Handschellen)
+    if (speed > 0 && this.rp.pose !== 'none' && this.rp.pose !== 'handsup' && this.rp.pose !== 'cuffed') this.rp.pose = 'none';
     pl.move(dir, speed, dt);
 
     // Angriff: automatisch das nächste Ziel vor dir (Gangs, Polizei, Passanten)
+    if (this.input.attackHeld && pl.canAttack() && this.rp.cuffed) this.input.attackHeld = false;
     if (this.input.attackHeld && pl.canAttack()) {
       let target: Character | null = null;
       let best = (P.attackRange + 0.6) ** 2;
@@ -613,7 +665,18 @@ export class Game implements GameContext {
         if (d < best) { best = d; target = r; }
       }
       const dmg = P.damage * damageMultiplier(this.state.level) * (0.85 + Math.random() * 0.3);
-      if (target) {
+      // echte Spieler: der Treffer wird bei ihnen selbst verrechnet
+      const other = this.mp.nearestOnFoot(pl.position, P.attackRange + 0.6);
+      if (other && other.char.alive && (!target || other.char.position.distanceToSquared(pl.position) < best)) {
+        pl.attackCooldown = P.attackCooldown;
+        pl.faceTowards(other.char.position);
+        pl.model.punch();
+        other.char.model.hit();
+        this.rp.punch(other, dmg);
+        this.audio.punch();
+        this.rig.addShake(0.12);
+        this.rp.pose = 'none';
+      } else if (target) {
         const ko = pl.attack(target, dmg, P.attackCooldown);
         this.audio.punch();
         this.rig.addShake(0.12);
@@ -648,7 +711,7 @@ export class Game implements GameContext {
 
   private currentAction(): { label: string; run: () => void } | null {
     const p = this.player.position;
-    if (!this.player.alive) return null;
+    if (!this.player.alive || this.rp.cuffed) return null;
     if (this.interior) {
       const q = this.interior.pointNear(p);
       if (!q) return null;
@@ -674,6 +737,10 @@ export class Game implements GameContext {
     }
     const giver = this.jobs.giverInRange(p);
     if (giver) return { label: 'Auftrag annehmen', run: () => this.jobs.accept(giver) };
+    const other = this.mp.nearestOnFoot(p, 2.6);
+    if (other) return { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) };
+    const ride = this.mp.nearestCar(p, 3.4);
+    if (ride) return { label: `Auto von ${ride.name}`, run: () => this.rp.openCarMenu(ride) };
     const v = this.nearestEnterable();
     if (v) return { label: v.owned ? 'Einsteigen' : v.kind === 'police' ? 'Streife klauen' : 'Auto klauen', run: () => this.enterVehicle(v) };
     return null;
@@ -693,6 +760,7 @@ export class Game implements GameContext {
   }
 
   private crime(c: Crime): void {
+    if (this.rp.job === 'police') return; // im Polizeidienst keine Fahndung gegen dich
     this.police.report(c);
   }
 
@@ -835,8 +903,13 @@ export class Game implements GameContext {
       this.peds.panic(v.position, 14);
     }
     if (this.input.consumeHorn()) {
-      this.audio.horn();
-      this.peds.panic(v.position, 8);
+      if (v.kind === 'police' && this.rp.job === 'police') {
+        v.siren = !v.siren;
+        this.bus.emit('toast', { text: v.siren ? '🚨 Sirene an' : 'Sirene aus', kind: 'info' });
+      } else {
+        this.audio.horn();
+        this.peds.panic(v.position, 8);
+      }
     }
     this.input.attackHeld = false;
     if (this.boardTimer > 0) {
@@ -862,6 +935,7 @@ export class Game implements GameContext {
     this.traffic.moving.forEach(pushNear);
     this.traffic.parked.forEach((v) => { if (v.object.visible) pushNear(v); });
     this.police.cars.forEach(pushNear);
+    this.mp.vehicles().forEach(pushNear);
     if (this.car && !near.includes(this.car)) near.push(this.car);
     const impact = collideVehicles(near);
     if (this.car && impact > 4) {
@@ -871,6 +945,24 @@ export class Game implements GameContext {
     }
     for (const v of this.traffic.parked) if (near.includes(v) && v.velocity.lengthSq() > 0.01) v.collide(this.city);
 
+    // andere Spieler anfahren → Treffer bei ihnen
+    if (this.car && Math.abs(this.car.speed) > 4) {
+      const vs = Math.abs(this.car.speed);
+      for (const r of this.mp.remotes.values()) {
+        if (!r.shown || r.car || !r.char.alive) continue;
+        for (const i of [0, 1] as const) {
+          this.car.circle(i, circ);
+          if (Math.hypot(r.char.position.x - circ.x, r.char.position.z - circ.z) > this.car.radius + 0.4) continue;
+          const now = performance.now();
+          if (now - (this.runOverHit.get(r.id) ?? 0) > 1000) {
+            this.runOverHit.set(r.id, now);
+            this.rp.punch(r, vs * 1.5);
+            this.audio.crash(0.25);
+          }
+          break;
+        }
+      }
+    }
     // Figuren
     const chars = [...this.peds.characters, ...this.crew, ...this.rivals];
     if (!this.player.inVehicle) chars.push(this.player);
@@ -953,6 +1045,155 @@ export class Game implements GameContext {
     return v;
   }
 
+  // ---------------------------------------------------------------- Mehrspieler & Rollenspiel
+
+  /** Was andere Spieler von mir sehen */
+  private mpLocal(): MpLocal {
+    const pl = this.player;
+    return {
+      name: this.state.playerName,
+      outfit: this.rp.job !== 'civ' && this.state.outfit && JOB_DEFS[this.rp.job].uniform ? JOB_DEFS[this.rp.job].uniform!(this.state.outfit) : this.state.outfit ?? defaultOutfit(),
+      job: this.rp.job,
+      pos: pl.position,
+      heading: pl.heading,
+      speed: this.car || this.riding ? 0 : pl.speed,
+      hp: pl.hp / pl.maxHp,
+      ko: !pl.alive,
+      pose: this.rp.pose,
+      wanted: this.police.level.stars,
+      car: this.car,
+      ride: this.riding?.id ?? null,
+      indoors: !!this.interior,
+    };
+  }
+
+  private board(r: RemotePlayer): void {
+    if (this.car || this.riding || !r.car || this.interior) return;
+    this.riding = r;
+    this.player.inVehicle = true;
+    this.player.object.visible = false;
+    this.rp.pose = this.rp.cuffed ? 'cuffed' : 'none';
+    r.car.openDoor(0.35);
+    r.car.onDoorShut = () => this.audio.door();
+    for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
+    this.chat.closeMenu();
+    this.input.reset();
+    this.bus.emit('toast', { text: `🚗 Du fährst bei ${r.name} mit`, kind: 'info' });
+  }
+
+  private leaveRide(): void {
+    const r = this.riding;
+    if (!r) return;
+    this.riding = null;
+    const pos = r.car ? r.car.doorPosition(new THREE.Vector3()) : r.position.clone();
+    // Beifahrerseite: Türpunkt an der Längsachse spiegeln
+    if (r.car) {
+      const c = r.car.position;
+      const f = r.car.forward(tmpV);
+      const dx = pos.x - c.x, dz = pos.z - c.z;
+      const along = dx * f.x + dz * f.z;
+      pos.set(c.x + f.x * along * 2 - dx, pos.y, c.z + f.z * along * 2 - dz);
+      r.car.openDoor(0.5);
+    }
+    this.city.collision.resolve(pos, 0.4);
+    this.player.position.copy(pos);
+    this.player.inVehicle = false;
+    this.player.object.visible = true;
+    this.player.update(0.016, this.city);
+    this.crewSys.regroup(pos);
+    for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
+    this.input.reset();
+  }
+
+  private updateRiding(dt: number): void {
+    const r = this.riding!;
+    if (!this.mp.remotes.has(r.id) || !r.car || r.state.in) {
+      this.leaveRide();
+      return;
+    }
+    this.player.position.copy(r.car.position);
+    this.player.heading = r.car.heading;
+    this.input.attackHeld = false;
+    this.input.consumeHorn();
+    if (this.input.consumeAction()) {
+      if (this.rp.escortBy) this.bus.emit('toast', { text: 'Du bist gefesselt und wirst abgeführt', kind: 'bad' });
+      else this.leaveRide();
+    }
+    void dt;
+  }
+
+  private spawnDutyCar(kind: VehicleKind, color: string): void {
+    if (this.dutyCar && this.dutyCar !== this.car) {
+      this.traffic.release(this.dutyCar);
+      this.dutyCar.dispose();
+    }
+    const v = new Vehicle(kind, color);
+    v.owned = true;
+    v.applyTune(defaultTune(color));
+    const spot = this.freeSpotNear(this.player.position);
+    v.position.copy(spot.pos);
+    v.heading = spot.heading;
+    v.updateVisual(1, this.city);
+    this.scene.add(v.object);
+    this.traffic.park(v);
+    this.dutyCar = v;
+    this.setWaypoint({ x: v.position.x, z: v.position.z });
+    this.bus.emit('toast', { text: `Dienstwagen (${SPECS[kind].label}) steht bereit`, kind: 'good' });
+  }
+
+  private rpHost(): RpHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const g = this;
+    return {
+      get state() { return g.state; },
+      get player() { return g.player; },
+      get mp() { return g.mp; },
+      get chat() { return g.chat; },
+      get car() { return g.car; },
+      get riding() { return g.riding; },
+      get indoors() { return !!g.interior; },
+      get wanted() { return g.police.level.stars; },
+      toast: (text, kind = 'info') => g.bus.emit('toast', { text, kind }),
+      reward: (xp, cash, at) => g.reward(xp, cash, at),
+      sound: (k) => {
+        if (k === 'cash') g.audio.cash();
+        else if (k === 'bad') g.audio.bad();
+        else if (k === 'radio') g.audio.radioBeep();
+        else if (k === 'door') g.audio.door();
+        else if (k === 'punch') g.audio.punch();
+        else g.audio.click();
+      },
+      setWaypoint: (p, label) => g.setWaypoint(p, label),
+      setOutfit: (o) => g.player.setOutfit(o),
+      spawnDutyCar: (k, c) => g.spawnDutyCar(k, c),
+      board: (r) => g.board(r),
+      leaveRide: () => g.leaveRide(),
+      arrested: (by) => {
+        g.onBusted();
+        g.bus.emit('toast', { text: `🚔 Festgenommen von ${by}`, kind: 'bad' });
+      },
+      hitBy: (dmg, from) => {
+        const pl = g.player;
+        if (g.car || g.riding || !pl.alive) return;
+        pl.takeDamage(dmg, from);
+        g.audio.punch();
+        g.rig.addShake(0.2);
+        g.rp.pose = g.rp.cuffed ? 'cuffed' : 'none';
+        if (!pl.alive) g.onPlayerKo();
+      },
+      save: () => g.save(),
+    };
+  }
+
+  /** Spieler für die Handy-App */
+  private phonePlayers(): PhonePlayer[] {
+    const p = this.player.position;
+    return [...this.mp.remotes.values()].map((r) => ({
+      id: r.id, name: r.name, job: r.state.job, dist: r.shown ? Math.round(r.position.distanceTo(p)) : -1,
+      wanted: this.rp.job === 'police' ? r.state.w : 0, muted: r.muted, guest: r.guest, x: r.position.x, z: r.position.z,
+    })).sort((a, b) => (a.dist < 0 ? 1e9 : a.dist) - (b.dist < 0 ? 1e9 : b.dist));
+  }
+
   // ---------------------------------------------------------------- Wohnungen
 
   private ground(): Ground {
@@ -1028,6 +1269,13 @@ export class Game implements GameContext {
   }
 
   private sleep(): void {
+    if (this.mp.online) {
+      this.fadeThen(() => {
+        this.player.hp = this.player.maxHp;
+        this.bus.emit('toast', { text: 'Ausgeruht – im Mehrspieler läuft die Uhr für alle gleich', kind: 'good' });
+      }, 600);
+      return;
+    }
     this.fadeThen(() => {
       const h = this.tod.hours;
       const day = h >= 6 && h < 16.5;
@@ -1187,6 +1435,27 @@ export class Game implements GameContext {
       tuningPoint: g.city.tuningPoint,
       reset: () => { clearState(); g.running = false; location.reload(); },
       click: () => g.audio.click(),
+      rp: {
+        get job() { return g.rp.job; },
+        setJob: (j: JobId) => g.rp.setJob(j),
+        dutyCar: () => g.rp.dutyCar(),
+        onDuty: (j: JobId) => g.rp.onDuty(j),
+        get status() { return g.mp.status; },
+        get label() { return g.mp.label; },
+        get count() { return g.mp.count; },
+        players: () => g.phonePlayers(),
+        mute: (id: string) => { const r = g.mp.byId(id); if (r) g.mp.mute(r, !r.muted); },
+        call: (text: string) => g.rp.command({ kind: 'chat', ch: 'call', tx: text }),
+        get server() { return serverUrl(); },
+        setServer: (url: string | null) => {
+          const u = url ? normalizeServer(url) : null;
+          if (url && !u) return false;
+          saveServerUrl(u);
+          void g.mp.restart();
+          return true;
+        },
+        openChat: () => g.chat.open(),
+      },
     };
   }
 
@@ -1222,6 +1491,15 @@ export class Game implements GameContext {
     if (this.police.active) { this.onBusted(); return; }
     this.koTimer = 0;
     this.koReason = 'ko';
+    this.rp.pose = 'none';
+    if (this.rp.shouldWaitForMedic()) {
+      this.rp.goDown();
+      this.showKo('BEWUSSTLOS', 'Ein Sanitäter wurde gerufen … (max. 90 s)');
+      document.getElementById('ko-giveup')!.classList.remove('hidden');
+      this.jobs.cancel();
+      this.taxi.cancel();
+      return;
+    }
     this.showKo('K.O.!', 'Deine Crew bringt dich zurück ins HQ …');
     const loss = Math.floor(this.state.cash * (BALANCE.koCashLossPercent / 100));
     this.state.cash -= loss;
@@ -1231,6 +1509,7 @@ export class Game implements GameContext {
   }
 
   private onBusted(): void {
+    this.leaveRide();
     this.exitVehicle(true);
     if (this.player.alive) this.player.knockOut();
     this.koTimer = 0;
@@ -1246,6 +1525,9 @@ export class Game implements GameContext {
 
   private respawn(): void {
     document.getElementById('ko-screen')!.classList.add('hidden');
+    document.getElementById('ko-giveup')!.classList.add('hidden');
+    this.rp.downed = false;
+    this.rp.uncuff();
     const at = this.koReason === 'busted' ? this.city.policePoint : this.properties.nearestOwned(this.player.position)?.door ?? this.city.spawnPoint;
     if (this.koReason === 'busted') this.police.clear();
     this.player.position.copy(at);
@@ -1285,3 +1567,10 @@ export class Game implements GameContext {
 }
 
 const tmpColor = new THREE.Color();
+
+/** Gemeinsame Uhrzeit aller Spieler: aus der echten Uhr (Stunden 0..24) */
+function sharedHours(speed: number): number {
+  return ((Date.now() / 1000) * speed + 9) % 24;
+}
+
+const JOB_INFO_COLOR = Object.fromEntries(Object.entries(JOB_INFO).map(([k, v]) => [k, v.color])) as Record<keyof typeof JOB_INFO, string>;

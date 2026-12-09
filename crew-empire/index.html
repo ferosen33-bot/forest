@@ -15,6 +15,7 @@
 
     <!-- HUD -->
     <div id="hud" class="hidden">
+      <div id="nametags"></div>
       <div id="top-left">
         <div id="level-badge"><span id="level-num">1</span></div>
         <div id="level-info">
@@ -28,6 +29,7 @@
       <div id="crew-list"></div>
 
       <div id="top-right">
+        <div id="mp-badge" class="hidden">● verbinde …</div>
         <div id="clock">18:00</div>
         <div class="stat"><span class="icon">$</span><span id="cash">0</span></div>
         <div id="stars"></div>
@@ -36,6 +38,22 @@
       <button id="btn-phone" aria-label="Handy">
         <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></svg>
       </button>
+
+      <button id="btn-chat" class="hidden" aria-label="Chat">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="chat" class="hidden">
+        <div id="chat-log" aria-live="polite"></div>
+        <div id="chat-row" class="hidden">
+          <input id="chat-input" maxlength="160" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Sagen … oder /me, /do, /ooc, /hilfe" />
+          <button id="chat-send" class="pbtn">Senden</button>
+        </div>
+      </div>
+      <div id="rp-prompt" class="hidden">
+        <div id="rp-prompt-title"></div>
+        <div id="rp-prompt-text"></div>
+        <div class="rp-prompt-buttons"><button id="rp-prompt-no" class="pbtn alt">Nein</button><button id="rp-prompt-yes" class="pbtn">Ja</button></div>
+      </div>
 
       <div id="objective"></div>
       <div id="capture"><div id="capture-label">Erobere …</div><div id="capture-bar"><div id="capture-fill"></div></div></div>
@@ -93,7 +111,16 @@
     </div>
 
     <div id="fade"></div>
-    <div id="ko-screen" class="hidden"><div id="ko-title">K.O.!</div><small id="ko-text">Deine Crew bringt dich zurück ins HQ …</small></div>
+    <div id="ko-screen" class="hidden"><div id="ko-title">K.O.!</div><small id="ko-text">Deine Crew bringt dich zurück ins HQ …</small><button id="ko-giveup" class="pbtn alt hidden">Aufgeben (zurück nach Hause)</button></div>
+
+    <!-- Interaktion mit einem anderen Spieler -->
+    <div id="rp-menu" class="hidden">
+      <div class="rp-sheet">
+        <div id="rp-menu-title"></div>
+        <div id="rp-menu-sub"></div>
+        <div id="rp-menu-list"></div>
+      </div>
+    </div>
     <div id="levelup" class="hidden"><div class="lu-title">LEVEL UP</div><div id="levelup-num">2</div><div id="levelup-text"></div></div>
 
     <!-- Startbildschirm -->

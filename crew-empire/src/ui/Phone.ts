@@ -8,6 +8,9 @@ import { rankTitle, xpToNext } from '../game/Progression';
 import type { GameStateData } from '../game/State';
 import type { Spot } from '../game/Turf';
 import { CITY, type City, type PropertyDef } from '../world/City';
+import { JOB_DEFS } from '../game/Roleplay';
+import { JOB_IDS, type JobId } from '../net/Protocol';
+import { JOB_INFO } from '../net/RemotePlayer';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -42,6 +45,38 @@ export interface PhoneHost {
   tuningPoint: THREE.Vector3;
   reset(): void;
   click(): void;
+  rp: PhoneRp;
+}
+
+export interface PhonePlayer {
+  id: string;
+  name: string;
+  job: JobId;
+  /** Meter, −1 = nicht sichtbar (Wohnung / Mitfahrer) */
+  dist: number;
+  wanted: number;
+  muted: boolean;
+  guest: boolean;
+  x: number;
+  z: number;
+}
+
+/** Rollenspiel & Mehrspieler fürs Handy */
+export interface PhoneRp {
+  job: JobId;
+  setJob(j: JobId): void;
+  dutyCar(): void;
+  onDuty(j: JobId): number;
+  status: 'offline' | 'connecting' | 'online' | 'failed';
+  label: string;
+  count: number;
+  players(): PhonePlayer[];
+  mute(id: string): void;
+  call(text: string): void;
+  server: string | null;
+  /** false = Adresse ungültig */
+  setServer(url: string | null): boolean;
+  openChat(): void;
 }
 
 export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
@@ -52,9 +87,11 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
+  { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
+  { id: 'duty', label: 'Dienst', icon: '🪪', bg: 'linear-gradient(135deg,#4aa3ff,#c8102e)' },
   { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
   { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
   { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
@@ -185,6 +222,33 @@ export class Phone {
           <div class="card"><h4>Level ${s.level} · ${rankTitle(s.level)}</h4><p>${s.xp} / ${need} XP</p></div>
           <div class="card"><p>Reviere: ${h.spots().filter((x) => x.owner === 0).length} / ${h.spots().length}<br>Rivalen ausgeschaltet: ${s.totalKos}<br>Kurierjobs: ${s.jobsDone} · Taxifahrten: ${s.taxiFares}<br>Fahrzeuge: ${s.ownedVehicles.length}</p></div>`;
       }
+      case 'duty': {
+        const rp = h.rp;
+        const cards = JOB_IDS.map((j) => {
+          const d = JOB_DEFS[j];
+          const on = rp.job === j;
+          const n = rp.onDuty(j);
+          return `<div class="card${on ? ' on' : ''}"><div class="row2"><div><h4>${d.icon} ${d.label}${on ? ' · im Dienst' : ''}</h4><p>${d.text}${d.salary ? ` Gehalt: ${d.salary} $ alle 3 Min.` : ''}${j !== 'civ' ? ` · ${n} im Dienst` : ''}</p></div>
+            ${on ? (d.car ? `<button class="pbtn" data-act="dutycar">Dienstwagen</button>` : '') : `<button class="pbtn${j === 'civ' ? ' alt' : ''}" data-job="${j}">${j === 'civ' ? 'Dienst beenden' : 'Antreten'}</button>`}</div></div>`;
+        }).join('');
+        return `${this.header('Dienst')}<p style="font-size:12px;opacity:.75;margin:0 0 10px">Rollenspiel mit echten Spielern: Wähle deinen Job. Polizei sieht Fahndungen, Sanitäter beleben Bewusstlose, Mechaniker reparieren Autos. Gehalt gibt es nur, wenn andere Spieler online sind.</p>${cards}`;
+      }
+      case 'players': {
+        const rp = h.rp;
+        const st = { online: `🟢 Verbunden · ${rp.count} in der Stadt`, connecting: '🟡 Verbinde …', offline: '⚪ Einzelspieler (kein Server)', failed: '🔴 Verbindung getrennt' }[rp.status];
+        const list = rp.players().map((p) => {
+          const ji = JOB_INFO[p.job];
+          return `<div class="card"><div class="row2"><div><h4 style="color:${ji.color}">${ji.icon} ${esc(p.name)}${p.guest ? ' <small>(Gast)</small>' : ''}${p.wanted ? ` <span style="color:#ffd23f">${'★'.repeat(p.wanted)}</span>` : ''}</h4><p>${ji.label} · ${p.dist < 0 ? 'drinnen / unterwegs' : `${p.dist} m`}${p.muted ? ' · stumm' : ''}</p></div>
+            <div style="display:flex;gap:6px">${p.dist >= 0 ? `<button class="pbtn" data-gps="${esc(p.id)}">GPS</button>` : ''}<button class="pbtn alt" data-mute="${esc(p.id)}">${p.muted ? '🔊' : '🔇'}</button></div></div></div>`;
+        }).join('');
+        return `${this.header('Spieler')}
+          <div class="card"><h4>${st}</h4><p>${rp.label ? `Raum: ${esc(rp.label)}` : 'Andere Spieler siehst du, sobald ihr im selben Raum seid.'}</p>
+            <div class="row2" style="margin-top:8px"><button class="pbtn" data-act="chat">💬 Chat</button><button class="pbtn danger" data-act="call">📞 Notruf</button></div></div>
+          ${list || '<p style="opacity:.7">Gerade ist niemand sonst online.</p>'}
+          <div class="card"><h4>Server</h4><p>Eigener Mehrspieler-Server (Ordner <i>server/</i>), z. B. <i>meinserver.de</i>. Leer lassen = automatisch.</p>
+            <input id="srv-url" class="pinput" placeholder="wss://…" value="${esc(rp.server ?? '')}" maxlength="200" />
+            <div class="row2" style="margin-top:8px"><button class="pbtn alt" data-act="srv-clear">Automatisch</button><button class="pbtn" data-act="srv-save">Verbinden</button></div></div>`;
+      }
       case 'settings':
         return `${this.header('Einstellungen')}
           <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div>
@@ -223,6 +287,25 @@ export class Phone {
       route(p.def.door, `GPS: ${p.def.name}`, '');
     }));
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
+    act('dutycar', () => { h.rp.dutyCar(); this.close(); });
+    act('chat', () => { this.close(); h.rp.openChat(); });
+    act('call', () => { h.rp.call('Ich brauche Hilfe!'); this.close(); });
+    act('srv-clear', () => { h.rp.setServer(null); this.go('players'); });
+    act('srv-save', () => {
+      const v = scr.querySelector<HTMLInputElement>('#srv-url')!.value;
+      if (!h.rp.setServer(v || null)) { scr.querySelector<HTMLInputElement>('#srv-url')!.style.borderColor = '#ff4a5a'; return; }
+      setTimeout(() => { if (this.app === 'players') this.go('players'); }, 1500);
+      this.go('players');
+    });
+    const srv = scr.querySelector<HTMLInputElement>('#srv-url');
+    if (srv) for (const ev of ['keydown', 'keyup', 'keypress'] as const) srv.addEventListener(ev, (e) => e.stopPropagation());
+    scr.querySelectorAll<HTMLElement>('[data-job]').forEach((b) => b.addEventListener('click', () => { h.click(); h.rp.setJob(b.dataset.job as JobId); this.go('duty'); }));
+    scr.querySelectorAll<HTMLElement>('[data-gps]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const p = h.rp.players().find((x) => x.id === b.dataset.gps);
+      if (p) { h.setWaypoint({ x: p.x, z: p.z }, `GPS: ${p.name}`); this.close(); }
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-mute]').forEach((b) => b.addEventListener('click', () => { h.click(); h.rp.mute(b.dataset.mute!); this.go('players'); }));
     act('bench', () => { this.close(); h.benchmark(); });
     act('reset', () => {
       const b = scr.querySelector<HTMLButtonElement>('[data-act="reset"]')!;

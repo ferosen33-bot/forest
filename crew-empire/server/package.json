@@ -1,0 +1,15 @@
+{
+  "name": "crew-empire-server",
+  "version": "0.1.0",
+  "description": "Mehrspieler-Server für Crew Empire: Solara Bay (WebSocket-Relay + Auslieferung des Spiels)",
+  "private": true,
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

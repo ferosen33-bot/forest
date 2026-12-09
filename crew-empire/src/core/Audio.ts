@@ -386,6 +386,12 @@ export class GameAudio {
     this.tone(220, 0.3, 0.12, 'sawtooth', 0, 110);
   }
 
+  /** Funkgerät: kurzes Doppel-Piepen */
+  radioBeep(): void {
+    this.tone(1650, 0.06, 0.05, 'square');
+    this.tone(1250, 0.07, 0.05, 'square', 0.09);
+  }
+
   // ---------------------------------------------------------------- Radio (Synthwave, 100 BPM)
 
   get radio(): boolean {
