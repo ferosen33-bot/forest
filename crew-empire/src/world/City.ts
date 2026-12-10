@@ -129,6 +129,8 @@ export class City {
   readonly spawnPoint = new THREE.Vector3();
   /** Vor der Polizeiwache (hier landet man nach einer Festnahme) */
   readonly policePoint = new THREE.Vector3();
+  /** begehbarer Bereich der Arrestzelle (x0, z0, x1, z1) */
+  readonly jail = new THREE.Vector4();
   readonly parkingSpots: ParkingSpot[] = [];
   /** Positionen für Palmen (werden von Palms.ts instanziert) */
   readonly palmSpots: { x: number; y: number; z: number; s: number }[] = [];
@@ -933,8 +935,14 @@ export class City {
     const set = this.facadeSets.get('concrete')!;
     const fb = this.facadeBuckets.get('concrete')!;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    // Arrestzelle: Nische in der Front mit Gittern zur Straße (wer einsitzt, ist für alle sichtbar)
+    const JW = 5.2, JD = 4, JH = 3.3;
+    let rx1 = x1 - 1.6, rx0 = rx1 - JW;
+    if (rx0 < cx + 5.6) { rx0 = x0 + 1.6; rx1 = rx0 + JW; }
     fb.setColor(new THREE.Color('#dfe6ee'));
-    fb.wall(x0, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x0, z1, rx0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(rx0, z1, rx1, z1, JH, h, set.tileWidth, set.tileHeight);
+    fb.wall(rx1, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
     fb.wall(x1, z1, x1, z0, 0, h, set.tileWidth, set.tileHeight);
     fb.wall(x1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
     fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
@@ -951,10 +959,85 @@ export class City {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), this.signMaterial('POLIZEI', '#4aa3ff'));
     sign.position.set(cx, 6.4, z1 + 0.12);
     this.group.add(sign);
-    this.collision.add({ minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
-    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1)));
+    this.collision.add({ minX: x0, minZ: z0, maxX: rx0, maxZ: z1 });
+    this.collision.add({ minX: rx1, minZ: z0, maxX: x1, maxZ: z1 });
+    this.collision.add({ minX: rx0, minZ: z0, maxX: rx1, maxZ: z1 - JD });
+    this.collision.add({ minX: rx0, minZ: z1 - 0.1, maxX: rx1, maxZ: z1 + 0.12 }); // Gitter
+    this.buildJail(rx0, rx1, z1 - JD, z1, JH);
+    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1 - JD)));
     this.policePoint.set(cx, CITY.curb, z1 + 2);
     this.lamps.push(new THREE.Vector3(cx, 5, z1 + 2.5));
+  }
+
+  /** Zelle: Wände, Boden, Decke mit Licht, Pritsche, Gitterfront mit Tür und Schild */
+  private buildJail(x0: number, x1: number, z0: number, z1: number, h: number): void {
+    const y0 = CITY.curb;
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const wall = new THREE.MeshStandardMaterial({ color: '#b9bec6', roughness: 0.8 });
+    const g = new THREE.Group();
+    const plane = (pw: number, ph: number, m: THREE.Material, x: number, y: number, z: number, ry: number, rx = 0) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), m);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, 0, 'YXZ');
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    plane(w, h, wall, cx, y0 + h / 2, z0, 0); // Rückwand
+    plane(d, h, wall, x0, y0 + h / 2, cz, Math.PI / 2); // links
+    plane(d, h, wall, x1, y0 + h / 2, cz, -Math.PI / 2); // rechts
+    plane(w, d, new THREE.MeshStandardMaterial({ color: '#7d8088', roughness: 0.9 }), cx, y0 + 0.012, cz, 0, -Math.PI / 2); // Boden
+    plane(w, d, new THREE.MeshStandardMaterial({ color: '#9da2aa', roughness: 0.9 }), cx, y0 + h, cz, 0, Math.PI / 2); // Decke
+    // Sockelstreifen + Deckenleuchte
+    const dark = new THREE.MeshStandardMaterial({ color: '#3a3f48', roughness: 0.6 });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 0.03), new THREE.MeshStandardMaterial({ color: '#5b6b80', roughness: 0.7 }));
+    strip.position.set(cx, y0 + 0.45, z0 + 0.016);
+    g.add(strip);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.3), new THREE.MeshStandardMaterial({ color: '#fff', emissive: new THREE.Color('#fff3d6'), emissiveIntensity: 1.6 }));
+    lamp.position.set(cx, y0 + h - 0.03, cz - 0.4);
+    g.add(lamp);
+    // Pritsche an der Rückwand
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(w - 1.2, 0.12, 0.7), new THREE.MeshStandardMaterial({ color: '#8a6a4a', roughness: 0.7 }));
+    bench.position.set(cx - 0.3, y0 + 0.48, z0 + 0.38);
+    bench.castShadow = bench.receiveShadow = true;
+    g.add(bench);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.6), dark);
+      leg.position.set(cx - 0.3 + sx * ((w - 1.2) / 2 - 0.2), y0 + 0.21, z0 + 0.38);
+      g.add(leg);
+    }
+    // Gitterstäbe
+    const steel = new THREE.MeshStandardMaterial({ color: '#2c3038', metalness: 0.8, roughness: 0.35 });
+    const n = Math.floor(w / 0.15);
+    const bars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.022, h, 8), steel, n);
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      m4.makeTranslation(x0 + (i + 0.5) * (w / n), y0 + h / 2, z1 - 0.02);
+      bars.setMatrixAt(i, m4);
+    }
+    bars.castShadow = true;
+    g.add(bars);
+    for (const y of [0.08, 1.05, 2.1, h - 0.08]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), steel);
+      rail.position.set(cx, y0 + y, z1 - 0.02);
+      g.add(rail);
+    }
+    // Tür im Gitter: Rahmen und Schloss
+    const dx = x1 - 1.3;
+    for (const x of [dx - 0.5, dx + 0.5]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, 0.08), steel);
+      post.position.set(x, y0 + h / 2, z1 - 0.02);
+      g.add(post);
+    }
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.1), new THREE.MeshStandardMaterial({ color: '#b08d3a', metalness: 0.7, roughness: 0.4 }));
+    lock.position.set(dx - 0.42, y0 + 1.05, z1 + 0.02);
+    g.add(lock);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), this.signMaterial('ARREST', '#ff4a5a'));
+    sign.position.set(cx, y0 + h + 0.55, z1 + 0.13);
+    g.add(sign);
+    this.group.add(g);
+    this.jail.set(x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.3);
+    this.lamps.push(new THREE.Vector3(cx, y0 + h + 1.2, z1 + 1.5));
   }
 
   /** Tuning-Werkstatt mit offener Halle zum Hineinfahren (Front nach Süden). */

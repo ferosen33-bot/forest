@@ -3,6 +3,7 @@
 import type { QualityLevel } from '../config';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Tune, VehicleKind } from '../entities/Vehicle';
+import { cleanBag, type Bag } from './Items';
 
 export interface CrewMemberData {
   name: string;
@@ -29,6 +30,11 @@ export interface GameStateData {
   ownedProperties: string[];
   hours: number;
   taxiFares: number;
+  /** Rucksack: Gegenstand → Anzahl */
+  items: Bag;
+  /** Resthaft in Sekunden (0 = frei) und Sterne bei der Festnahme (für die Kaution) */
+  jail: number;
+  jailStars: number;
   /** wann zuletzt gespeichert (ms) – entscheidet zwischen Handy- und Cloud-Spielstand */
   savedAt?: number;
 }
@@ -53,6 +59,9 @@ export function newState(): GameStateData {
     ownedProperties: [],
     hours: 17.2,
     taxiFares: 0,
+    items: { drink: 1 },
+    jail: 0,
+    jailStars: 0,
   };
 }
 
@@ -60,7 +69,10 @@ export function loadState(): GameStateData {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return newState();
-    return { ...newState(), ...(JSON.parse(raw) as Partial<GameStateData>) };
+    const s = { ...newState(), ...(JSON.parse(raw) as Partial<GameStateData>) };
+    s.items = cleanBag(s.items);
+    s.jail = Math.max(0, Math.min(180, Number(s.jail) || 0));
+    return s;
   } catch {
     return newState();
   }

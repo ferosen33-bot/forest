@@ -72,6 +72,12 @@ export interface RpHost {
   board(r: RemotePlayer): void;
   leaveRide(): void;
   arrested(byName: string): void;
+  /** Menüeinträge „Geschenk geben“ für diesen Spieler */
+  giftMenu(r: RemotePlayer): MenuItem[];
+  gotGift(from: RemotePlayer, item: number): void;
+  /** sitze ich in der Zelle? Polizei-Spieler kann entlassen */
+  readonly jailed: boolean;
+  freed(byName: string): void;
   hitBy(dmg: number, from: THREE.Vector3): void;
   save(): void;
 }
@@ -212,7 +218,11 @@ export class Roleplay {
     const items: MenuItem[] = [];
     const cash = h.state.cash;
     for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
+    items.push(...h.giftMenu(r));
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
+    if (this.job === 'police' && s.j) {
+      items.push({ label: '🔓 Aus der Haft entlassen', run: () => { h.mp.act(r, 'free'); h.chat.add('me', `* ${h.state.playerName} schließt die Zelle auf und lässt ${r.name} gehen.`); } });
+    }
     if (this.job === 'police') {
       const mine = s.pose === 'cuffed';
       items.push({ label: mine ? '🔓 Handschellen abnehmen' : '🔒 Handschellen anlegen', run: () => this.police(r, mine ? 'uncuff' : 'cuff') });
@@ -298,6 +308,14 @@ export class Roleplay {
         h.toast(`💵 ${from.name} hat dir ${n} $ gegeben`, 'good');
         h.chat.add('sys', `${from.name} hat dir ${n} $ gegeben.`);
         h.save();
+        return;
+      case 'gift':
+        if (!near || d > 5) return;
+        h.gotGift(from, n);
+        return;
+      case 'free':
+        if (from.state.job !== 'police' || !h.jailed) return;
+        h.freed(from.name);
         return;
       case 'id':
         h.chat.add('do', `🪪 Ausweis: ${from.name} · ${JOB_INFO[from.state.job].label}`);

@@ -27,6 +27,7 @@ export interface MpLocal {
   car: Vehicle | null;
   ride: string | null;
   indoors: boolean;
+  jailed: boolean;
 }
 
 export type MpStatus = 'offline' | 'connecting' | 'online' | 'failed';
@@ -158,7 +159,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.indoors, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.indoors, j: local.jailed, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};

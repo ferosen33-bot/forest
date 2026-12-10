@@ -2,6 +2,7 @@
 // Aussehen und Einstellungen. Das Spiel läuft weiter, während das Handy offen ist.
 import type { BoardRow, RaceStats } from '../net/Cloud';
 import type { Sms } from '../game/Messages';
+import type { ItemDef, ItemId } from '../game/Items';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
 import { SPECS, type VehicleKind } from '../entities/Vehicle';
@@ -48,6 +49,7 @@ export interface PhoneHost {
   reset(): void;
   click(): void;
   toast(text: string): void;
+  bag: PhoneBag;
   rp: PhoneRp;
 }
 
@@ -91,6 +93,14 @@ export interface PhoneRp {
   readonly sms: PhoneSms;
 }
 
+/** Rucksack: Gegenstände benutzen und verschenken */
+export interface PhoneBag {
+  list(): (ItemDef & { n: number })[];
+  /** null = ok, sonst Hinweis */
+  use(id: ItemId): string | null;
+  give(id: ItemId): string | null;
+}
+
 /** Handy-Nachrichten an andere Spieler */
 export interface PhoneSms {
   readonly unread: number;
@@ -109,7 +119,7 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
   { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
@@ -120,6 +130,7 @@ const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: stri
   { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
   { id: 'homes', label: 'Immobilien', icon: '🏠', bg: 'linear-gradient(135deg,#7cffb2,#2ec4b6)' },
   { id: 'crew', label: 'Crew', icon: '👥', bg: 'linear-gradient(135deg,#ffd166,#b8860b)' },
+  { id: 'bag', label: 'Rucksack', icon: '🎒', bg: 'linear-gradient(135deg,#c08a52,#6b4423)' },
   { id: 'bank', label: 'Konto', icon: '💳', bg: 'linear-gradient(135deg,#55ff9a,#1f8a5a)' },
   { id: 'style', label: 'Aussehen', icon: '👕', bg: 'linear-gradient(135deg,#ff9ac1,#ff3d8b)' },
   { id: 'radio', label: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#38e8ff,#3d5bff)' },
@@ -307,6 +318,13 @@ export class Phone {
       }
       case 'sms':
         return this.renderSms();
+      case 'bag': {
+        const items = h.bag.list().map((it) => `<div class="card"><h4>${it.icon} ${esc(it.name)} <small style="opacity:.7">×${it.n}</small></h4><p>${esc(it.text)}</p>
+          <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px"><button class="pbtn alt" data-give="${it.id}">🎁 Schenken</button>${it.id === 'lockpick' ? '' : `<button class="pbtn" data-use="${it.id}">Benutzen</button>`}</div></div>`).join('');
+        return `${this.header('Rucksack')}
+          ${items || '<p style="opacity:.7">Leer. In den Läden (gelb auf der Karte) gibt es Essen, Verbandskästen, Blumen und Werkzeug.</p>'}
+          <p style="font-size:11px;opacity:.6;margin-top:8px">Schenken geht an den Spieler direkt neben dir (oder über sein Menü).</p>`;
+      }
       case 'settings':
         return `${this.header('Einstellungen')}
           <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div>
@@ -378,6 +396,18 @@ export class Phone {
     act('dutycar', () => { h.rp.dutyCar(); this.close(); });
     act('chat', () => { this.close(); h.rp.openChat(); });
     act('race', () => h.rp.race());
+    scr.querySelectorAll<HTMLElement>('[data-use]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = h.bag.use(b.dataset.use as ItemId);
+      if (err) h.toast(err);
+      this.go('bag');
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-give]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = h.bag.give(b.dataset.give as ItemId);
+      if (err) h.toast(err);
+      this.go('bag');
+    }));
     scr.querySelectorAll<HTMLElement>('[data-sms]').forEach((b) => b.addEventListener('click', () => { h.click(); this.openSms(b.dataset.sms!); }));
     scr.querySelectorAll<HTMLElement>('[data-chat]').forEach((b) => b.addEventListener('click', () => { h.click(); this.openSms(b.dataset.chat!); }));
     act('sms-back', () => { this.smsWith = null; this.go('sms'); });

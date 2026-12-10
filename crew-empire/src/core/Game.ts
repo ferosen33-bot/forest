@@ -23,7 +23,7 @@ import { Turf } from '../game/Turf';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
-import { Phone, SHOP, type PhoneHost, type PhonePlayer, type PhoneSms } from '../ui/Phone';
+import { Phone, SHOP, type PhoneBag, type PhoneHost, type PhonePlayer, type PhoneSms } from '../ui/Phone';
 import { Inbox } from '../game/Messages';
 import { TuningShop, type TuningResult } from '../ui/TuningShop';
 import { CITY, City, type PropertyDef } from '../world/City';
@@ -47,7 +47,10 @@ import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
 import { NpcDrivers } from '../game/Drivers';
-import { Race, type RaceHost } from '../game/Race';
+import { Race, formatTime, type RaceHost } from '../game/Race';
+import { ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId } from '../game/Items';
+import type { MenuItem } from '../ui/Chat';
+import type { RobSpot } from '../world/City';
 import { Chat } from '../ui/Chat';
 import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
@@ -124,6 +127,7 @@ export class Game implements GameContext {
   /** echte Fahrer in den nächsten KI-Autos */
   private drivers!: NpcDrivers;
   readonly race: Race;
+  private jailSave = 0;
   /** Handy-Nachrichten dieser Sitzung */
   private inbox = new Inbox();
   private smsSent = 0;
@@ -402,6 +406,8 @@ export class Game implements GameContext {
       this.hud.show(true);
       this.welcome();
     }
+    // Haft läuft nach dem Neuladen weiter
+    if (this.state.jail > 0) this.toJail();
     this.timer.connect(document);
     const loop = (t: number) => {
       if (!this.running) return;
@@ -484,6 +490,7 @@ export class Game implements GameContext {
     else if (this.car) this.updateDriving(dt);
     else this.updateOnFoot(dt);
     this.rp.update(dt);
+    this.updateJail(dt);
     this.robbery.update(dt);
     this.race.update(dt);
     this.syncSeats();
@@ -756,6 +763,10 @@ export class Game implements GameContext {
   private currentAction(): { label: string; run: () => void } | null {
     const p = this.player.position;
     if (!this.player.alive || this.rp.cuffed) return null;
+    if (this.state.jail > 0) {
+      const bail = bailFor(this.state.jail, this.state.jailStars);
+      return { label: `Kaution ${bail} $`, run: () => this.payBail() };
+    }
     if (this.interior) {
       const q = this.interior.pointNear(p);
       if (!q) return null;
@@ -782,13 +793,14 @@ export class Game implements GameContext {
     const giver = this.jobs.giverInRange(p);
     if (giver) return { label: 'Auftrag annehmen', run: () => this.jobs.accept(giver) };
     const shop = this.robbery.active ? null : this.robbery.near(p);
+    if (shop && !shop.bank) return { label: 'Einkaufen', run: () => this.openShop(shop) };
     if (shop && this.rp.job !== 'police') return { label: this.robbery.label(shop), run: () => this.robbery.act(shop) };
     const other = this.mp.nearestOnFoot(p, 2.6);
     if (other) return { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) };
     const ride = this.mp.nearestCar(p, 3.4);
     if (ride) return { label: `Auto von ${ride.name}`, run: () => this.rp.openCarMenu(ride) };
     const v = this.nearestEnterable();
-    if (v) return { label: v.owned ? 'Einsteigen' : v.kind === 'police' ? 'Streife klauen' : 'Auto klauen', run: () => this.enterVehicle(v) };
+    if (v) return { label: v.owned ? 'Einsteigen' : v.kind === 'police' ? 'Streife klauen' : count(this.state.items, 'lockpick') && !this.traffic.moving.includes(v) && !this.police.units.some((u) => u.car === v) ? 'Auto knacken 🪛' : 'Auto klauen', run: () => this.enterVehicle(v) };
     return null;
   }
 
@@ -867,6 +879,10 @@ export class Game implements GameContext {
         }
         this.crime('carTheft');
         this.crime('hitPolice');
+      } else if (takeItem(this.state.items, 'lockpick')) {
+        // Dietrich: leise geknackt, kein Zeuge
+        this.bus.emit('toast', { text: '🪛 Leise geknackt – niemand hat etwas gemerkt', kind: 'good' });
+        this.save();
       } else if (Math.random() < 0.45 || this.police.active) {
         this.crime('carTheft');
         this.bus.emit('toast', { text: 'Ein Zeuge hat die Polizei gerufen!', kind: 'bad' });
@@ -1114,6 +1130,7 @@ export class Game implements GameContext {
       car: this.car,
       ride: this.riding?.id ?? null,
       indoors: !!this.interior,
+      jailed: this.state.jail > 0,
     };
   }
 
@@ -1295,6 +1312,18 @@ export class Game implements GameContext {
       spawnDutyCar: (k, c) => g.spawnDutyCar(k, c),
       board: (r) => g.board(r),
       leaveRide: () => g.leaveRide(),
+      giftMenu: (r) => ITEM_IDS.filter((id) => count(g.state.items, id) > 0).map((id) => ({ label: `🎁 ${ITEMS[id].icon} ${ITEMS[id].name} schenken`, run: () => g.giveItem(id, r) })),
+      gotGift: (from, n) => {
+        const id = itemByIndex(n);
+        if (!id) return;
+        const it = ITEMS[id];
+        if (!addItem(g.state.items, id)) { g.bus.emit('toast', { text: `${from.name} wollte dir ${it.name} geben – dein Rucksack ist voll`, kind: 'bad' }); return; }
+        g.bus.emit('toast', { text: `🎁 ${from.name} hat dir ${it.icon} ${it.name} gegeben`, kind: 'good' });
+        g.audio.cash();
+        g.save();
+      },
+      get jailed() { return g.state.jail > 0; },
+      freed: (by) => g.release(`🔓 ${by} hat dich aus der Haft entlassen.`),
       arrested: (by) => {
         g.onBusted();
         g.bus.emit('toast', { text: `🚔 Festgenommen von ${by}`, kind: 'bad' });
@@ -1613,6 +1642,7 @@ export class Game implements GameContext {
         location.reload();
       },
       click: () => g.audio.click(),
+      bag: g.bagApi(),
       toast: (text) => g.bus.emit('toast', { text, kind: 'bad' }),
       rp: {
         get job() { return g.rp.job; },
@@ -1651,6 +1681,7 @@ export class Game implements GameContext {
     const p = this.player.position;
     if (this.interior && this.home) return `🏠 ${this.home.name}`;
     if (this.tuning.isOpen) return '';
+    if (this.state.jail > 0) return `🔒 Haft · noch ${formatTime(this.state.jail * 1000).replace(/,\d$/, '')} · oder Kaution zahlen`;
     const special = this.robbery.objective ?? this.race.objective;
     if (special) return special;
     const stars = this.police.level.stars;
@@ -1702,13 +1733,142 @@ export class Game implements GameContext {
     if (this.player.alive) this.player.knockOut();
     this.koTimer = 0;
     this.koReason = 'busted';
-    const fine = Math.floor(this.state.cash * 0.15) + this.police.level.stars * 50;
-    const paid = Math.min(this.state.cash, fine);
-    this.state.cash -= paid;
-    this.showKo('VERHAFTET', `Kaution: ${paid} $ · Du kommst vor dem Revier frei …`);
+    // Haftzeit nach den Sternen bei der Festnahme (KI-Polizei oder Polizei-Spieler)
+    const stars = Math.max(this.police.level.stars, 1);
+    this.state.jailStars = stars;
+    this.state.jail = jailTime(stars);
+    this.showKo('VERHAFTET', `Ab in die Zelle am Revier · ${Math.round(this.state.jail)} s Haft (Kaution möglich)`);
     this.jobs.cancel();
     this.taxi.cancel();
     this.audio.bad();
+  }
+
+  // ---------------------------------------------------------------- Haft
+
+  /** in die Arrestzelle setzen (Resthaft steht in state.jail) */
+  private toJail(): void {
+    const j = this.city.jail;
+    this.leaveRide();
+    this.exitVehicle(true);
+    if (this.interior) this.exitHome();
+    this.race.quit('Rennen beendet.');
+    this.rp.uncuff();
+    const x = (j.x + j.z) / 2;
+    this.player.position.set(x, this.city.groundHeight(x, j.y + 0.8), j.y + 0.8);
+    this.player.heading = 0;
+    this.crewSys.regroup(this.city.policePoint);
+    this.police.clear();
+    this.jailSave = 0;
+    this.rig.yaw = Math.PI;
+  }
+
+  private updateJail(dt: number): void {
+    const s = this.state;
+    if (s.jail <= 0) return;
+    s.jail = Math.max(0, s.jail - dt);
+    // in der Zelle bleiben (das Gitter hat Kollision, das hier fängt alles andere ab)
+    const j = this.city.jail, p = this.player.position;
+    if (!this.car && !this.riding) {
+      p.x = THREE.MathUtils.clamp(p.x, j.x, j.z);
+      p.z = THREE.MathUtils.clamp(p.z, j.y, j.w);
+    }
+    if ((this.jailSave -= dt) <= 0) { this.jailSave = 10; this.save(); }
+    if (s.jail <= 0) this.release('🔓 Haft abgesessen – du bist frei.');
+  }
+
+  private release(text: string): void {
+    this.state.jail = 0;
+    this.state.jailStars = 0;
+    const out = this.city.policePoint;
+    this.player.position.set(out.x + 3, out.y, out.z + 1);
+    this.player.heading = 0;
+    this.bus.emit('toast', { text, kind: 'good' });
+    this.audio.door();
+    this.save();
+  }
+
+  private payBail(): void {
+    const bail = bailFor(this.state.jail, this.state.jailStars);
+    if (this.state.cash < bail) {
+      this.bus.emit('toast', { text: `Kaution: ${bail} $ – so viel hast du nicht. Absitzen …`, kind: 'bad' });
+      return;
+    }
+    this.state.cash -= bail;
+    this.audio.cash();
+    this.release(`💵 Kaution ${bail} $ bezahlt – du bist frei.`);
+  }
+
+  // ---------------------------------------------------------------- Läden & Rucksack
+
+  private openShop(shop: RobSpot): void {
+    const s = this.state;
+    const items: MenuItem[] = SHOP_ITEMS.map((id) => {
+      const it = ITEMS[id];
+      const full = count(s.items, id) >= MAX_STACK;
+      return {
+        label: `${it.icon} ${it.name} · ${it.price} $${full ? ' (voll)' : ''}`,
+        disabled: s.cash < it.price || full,
+        run: () => { this.buy(id); this.openShop(shop); },
+      };
+    });
+    if (this.rp.job !== 'police') items.push({ label: `🔫 ${this.robbery.label(shop)}`, danger: true, run: () => this.robbery.act(shop) });
+    this.chat.menu(`🛒 ${shop.name}`, `Bargeld: ${s.cash.toLocaleString('de-DE')} $ · Rucksack im Handy`, items);
+  }
+
+  private buy(id: ItemId): void {
+    const it = ITEMS[id];
+    if (this.state.cash < it.price || !addItem(this.state.items, id)) return;
+    this.state.cash -= it.price;
+    this.audio.cash();
+    this.bus.emit('toast', { text: `${it.icon} ${it.name} gekauft`, kind: 'good' });
+    this.save();
+  }
+
+  /** Gegenstand benutzen. null = ok, sonst Grund */
+  useItem(id: ItemId): string | null {
+    const it = ITEMS[id];
+    const pl = this.player;
+    if (!count(this.state.items, id)) return 'Hast du nicht.';
+    if (!pl.alive) return 'Du bist bewusstlos.';
+    if (id === 'lockpick') return 'Der Dietrich wird beim nächsten Autoknacken automatisch benutzt.';
+    if (id === 'flowers') {
+      takeItem(this.state.items, id);
+      this.rp.command({ kind: 'chat', ch: 'me', tx: 'riecht an einem Blumenstrauß und lächelt.' });
+      this.save();
+      return null;
+    }
+    if (pl.hp >= pl.maxHp) return 'Du bist schon fit.';
+    takeItem(this.state.items, id);
+    pl.hp = Math.min(pl.maxHp, pl.hp + it.heal);
+    this.lastHp = pl.hp;
+    const verb: Partial<Record<ItemId, string>> = { drink: 'trinkt einen Energydrink.', burger: 'isst einen Burger.', coffee: 'trinkt einen Kaffee.', medkit: 'verbindet sich die Wunden.' };
+    this.rp.command({ kind: 'chat', ch: 'me', tx: verb[id] ?? 'benutzt etwas.' });
+    this.audio.click();
+    this.save();
+    return null;
+  }
+
+  /** Gegenstand an einen Spieler geben */
+  giveItem(id: ItemId, r: RemotePlayer): void {
+    const it = ITEMS[id];
+    if (!takeItem(this.state.items, id)) return;
+    this.mp.act(r, 'gift', ITEM_IDS.indexOf(id));
+    this.rp.command({ kind: 'chat', ch: 'me', tx: `gibt ${r.name} ${it.icon} ${it.name}.` });
+    this.save();
+  }
+
+  private bagApi(): PhoneBag {
+    const g = this;
+    return {
+      list: () => ITEM_IDS.filter((id) => count(g.state.items, id) > 0).map((id) => ({ ...ITEMS[id], n: count(g.state.items, id) })),
+      use: (id) => g.useItem(id),
+      give: (id) => {
+        const r = g.mp.nearestOnFoot(g.player.position, 3.5);
+        if (!r) return 'Niemand nah genug (bis 3 m), dem du es geben kannst.';
+        g.giveItem(id, r);
+        return null;
+      },
+    };
   }
 
   private respawn(): void {
@@ -1722,6 +1882,7 @@ export class Game implements GameContext {
     this.player.revive(1);
     this.lastHp = this.player.hp;
     this.crewSys.regroup(at);
+    if (this.state.jail > 0) this.toJail();
     this.save();
   }
 

@@ -26,8 +26,10 @@ export type ActKind =
   | 'revive' | 'heal' // Sanitäter
   | 'repair' // Mechaniker: Auto des Ziels reparieren
   | 'hit' // Schlag (n = Schaden)
-  | 'id'; // Ausweis zeigen
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id'];
+  | 'id' // Ausweis zeigen
+  | 'gift' // Gegenstand schenken (n = Nummer aus ITEM_IDS)
+  | 'free'; // Polizei: aus der Haft entlassen
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -87,6 +89,8 @@ export interface NetState {
   ride: string | null;
   /** in einer Wohnung (unsichtbar für andere) */
   in: boolean;
+  /** sitzt in der Zelle */
+  j: boolean;
   ev: NetEvent[];
 }
 
@@ -223,6 +227,7 @@ export function sanitizeState(raw: unknown): NetState | null {
     car: sanitizeCar(s.car),
     ride: cleanId(s.ride),
     in: bool(s.in),
+    j: bool(s.j),
     ev,
   };
 }
