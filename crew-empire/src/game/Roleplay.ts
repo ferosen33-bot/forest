@@ -11,6 +11,8 @@ import type { Multiplayer } from '../net/Multiplayer';
 import { hears, MAX_HIT, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
+import { slur } from './Drunk';
+import { Feed, type Post } from './Feed';
 import type { GameStateData } from './State';
 
 export interface JobDef {
@@ -81,6 +83,9 @@ export interface RpHost {
   /** Wohnungs-Einträge im Spielermenü (einladen, hinausbitten) */
   homeMenu(r: RemotePlayer): MenuItem[];
   homeAct(from: RemotePlayer, a: 'knock' | 'invite' | 'letIn' | 'kick', n: number): void;
+  /** Handel: Einträge „Verkaufen“ und eingehende Angebote/Zahlungen */
+  tradeMenu(r: RemotePlayer): MenuItem[];
+  tradeAct(from: RemotePlayer, a: 'offer' | 'buy' | 'sold', n: number, near: boolean): void;
   hitBy(dmg: number, from: THREE.Vector3): void;
   save(): void;
 }
@@ -105,6 +110,12 @@ export class Roleplay {
   private wantedSeen = new Map<string, number>();
   private callAt: { x: number; z: number } | null = null;
   private ownOutfit: Outfit | null = null;
+  /** Birdy: Posts aller Spieler */
+  readonly feed = new Feed();
+  /** neuer Post von jemand anderem */
+  onPost: ((p: Post) => void) | null = null;
+  /** Alkoholpegel (setzt das Spiel) – fürs Lallen */
+  drunk = 0;
 
   constructor(private h: RpHost) {
     const mp = h.mp;
@@ -172,6 +183,8 @@ export class Roleplay {
     }
     if (c.kind !== 'chat') return;
     const me = h.state.playerName;
+    if (c.ch === 'post' || c.ch === 'dark') { this.post(c.tx, c.ch === 'dark'); return; }
+    if (c.ch === 'say' || c.ch === 'shout' || c.ch === 'whisper') c = { ...c, tx: slur(c.tx, this.drunk) };
     if (c.ch === 'radio' && this.job === 'civ') { h.chat.add('sys', 'Funk gibt es nur im Dienst (Handy → Dienst).'); return; }
     if (!h.mp.online && c.ch !== 'roll' && c.ch !== 'me' && c.ch !== 'do') { h.chat.add('sys', 'Niemand hört dich – keine Verbindung zu anderen Spielern.'); }
     this.line(c.ch, me, c.tx, this.job, true);
@@ -191,7 +204,23 @@ export class Roleplay {
       case 'radio': c.add('radio', `: ${tx}`, `[Funk ${JOB_INFO[job].label}] ${name}`); break;
       case 'roll': c.add('roll', ` würfelt ${tx.replace('/', ' von ')}`, `🎲 ${name}`); break;
       case 'call': c.add('call', `: ${tx}`, `📞 NOTRUF von ${name}`); break;
+      case 'post': case 'dark': break; // nur in der Birdy-App
     }
+  }
+
+  /** Birdy-Post absetzen. null = ok, sonst Hinweis */
+  post(tx: string, dark: boolean): string | null {
+    const h = this.h;
+    const text = tx.trim().slice(0, 140);
+    if (!text) return 'Schreib erst etwas.';
+    const now = performance.now();
+    const wait = this.feed.wait(now);
+    if (wait) return `Noch ${wait} s bis zum nächsten Post.`;
+    if (!h.mp.online) return 'Keine Verbindung – niemand würde deinen Post sehen.';
+    this.feed.posted(now);
+    this.feed.add('me', dark ? 'Anonym' : h.state.playerName, text, dark, true);
+    h.mp.chat(dark ? 'dark' : 'post', text, h.player.position);
+    return null;
   }
 
   private heard(from: RemotePlayer, ch: ChatChannel, tx: string, at: { x: number; z: number }): void {
@@ -199,6 +228,11 @@ export class Roleplay {
     const p = h.player.position;
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (!hears(ch, this.job, from.state.job, d)) return;
+    if (ch === 'post' || ch === 'dark') {
+      const p = this.feed.add(from.id, ch === 'dark' ? 'Anonym' : from.name, tx, ch === 'dark', false);
+      if (p) this.onPost?.(p);
+      return;
+    }
     // Hörweite gilt nur im selben Raum (Wohnungen liegen alle am selben Ort)
     if (!from.sameRoom && chatRange(ch) !== Infinity) return;
     this.line(ch, from.name, tx, from.state.job);
@@ -224,6 +258,7 @@ export class Roleplay {
     const cash = h.state.cash;
     for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
     items.push(...h.homeMenu(r));
+    items.push(...h.tradeMenu(r));
     items.push(...h.giftMenu(r));
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
     if (this.job === 'police' && s.j) {
@@ -236,6 +271,7 @@ export class Roleplay {
         items.push({ label: '🚶 Abführen (folgt dir, steigt mit ein)', run: () => this.police(r, 'escort') });
         items.push({ label: '🚔 Festnehmen (ins Revier)', danger: true, run: () => this.police(r, 'arrest') });
       }
+      items.push({ label: '🍺 Alkoholtest', run: () => { h.mp.act(r, 'breath'); h.chat.add('me', `* ${h.state.playerName} hält ${r.name} ein Alkoholtestgerät hin.`); } });
       for (const n of [100, 300, 750]) items.push({ label: `🧾 Strafzettel ${n} $`, run: () => { h.mp.act(r, 'fine', n); h.chat.add('sys', `Strafzettel über ${n} $ an ${r.name} ausgestellt.`); } });
     }
     if (this.job === 'medic') {
@@ -309,6 +345,15 @@ export class Roleplay {
     switch (a) {
       case 'knock': case 'invite': case 'letIn': case 'kick':
         h.homeAct(from, a, n);
+        return;
+      case 'breath': {
+        if (from.state.job !== 'police' || !near) return;
+        const pm = (this.drunk * 1.1).toFixed(1).replace('.', ',');
+        this.command({ kind: 'chat', ch: 'do', tx: `Alkoholtest: ${pm} ‰${this.drunk >= 0.45 ? ' – über dem Limit!' : ''}` });
+        return;
+      }
+      case 'offer': case 'buy': case 'sold':
+        h.tradeAct(from, a, n, near);
         return;
       case 'cash':
         if (n <= 0) return;

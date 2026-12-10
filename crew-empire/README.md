@@ -42,6 +42,9 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Es klingelt: ein anderer Spieler steht vor der Wohnungstür](docs/screenshot-27.png)
 ![Zwei echte Spieler zusammen im Motelzimmer](docs/screenshot-28.png)
 ![Einladung in eine Wohnung annehmen oder ablehnen](docs/screenshot-29.png)
+![Handel: ein Spieler bietet dem anderen einen Burger für 50 $ an](docs/screenshot-30.png)
+![Betrunken: Lallen im Chat und Alkoholtest durch einen Polizei-Spieler](docs/screenshot-31.png)
+![Birdy: der anonyme Dark-Kanal im Handy](docs/screenshot-32.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -58,7 +61,10 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Verkehr & Leben** | KI-Autos fahren auf ihrer Spur, biegen ab, halten vor Hindernissen und hupen. Sie halten an roten Ampeln vor der Haltelinie, fahren bei Gelb nur weiter, wenn Bremsen nicht mehr geht, und warten in der Schlange, ohne zu hupen. An jeder fünften Kreuzung hängt ein Rotlichtblitzer: Wer selbst über Rot fährt, wird geblitzt und zahlt 75 $. Passanten in Sommer-Outfits laufen von Ecke zu Ecke über die Gehwege, warten an der Bordsteinkante auf das grüne Ampelmännchen, gehen über den Zebrastreifen (bei Blinken zügiger) und fliehen bei Gewalt. Dazu Spaziergänger auf der Promenade |
 | **Polizei** | 5 Fahndungssterne. Streifen verfolgen dich über das Straßennetz, Polizisten steigen aus und greifen ein. Wer außer Sicht bleibt, hängt sie ab |
 | **Gefängnis** | Wer festgenommen wird (von der KI-Polizei oder einem Polizei-Spieler), landet in der **Arrestzelle** vorn am Revier – Gitter zur Straße, Pritsche, Deckenlicht. Haft 45 s plus 30 s pro Stern (höchstens 3 min). Andere Spieler sehen dich hinter Gittern, können mit dir reden und dir etwas durchs Gitter reichen. Raus kommst du durch Absitzen, Kaution (je nach Resthaft und Sternen) oder wenn ein Polizei-Spieler dich entlässt. Neu laden hilft nicht – die Resthaft wird gespeichert |
-| **Läden & Rucksack** | An jedem Laden „Einkaufen“: Kaffee, Energydrink, Burger (heilen), Verbandskasten (volle Gesundheit), Blumenstrauß, Dietrich (das nächste geparkte Auto leise knacken – kein Zeuge ruft die Polizei). Ausrauben steht mit im Menü. Gekauftes liegt im **Rucksack** (Handy), bis zu 10 Stück je Sorte; benutzen oder einem Spieler daneben **schenken** – auch über das Spielermenü |
+| **Läden & Rucksack** | An jedem Laden „Einkaufen“: Kaffee (macht auch wieder nüchtern), Energydrink, Bier, Cocktail, Burger (heilen), Verbandskasten (volle Gesundheit), Blumenstrauß, Dietrich (das nächste geparkte Auto leise knacken – kein Zeuge ruft die Polizei). Ausrauben steht mit im Menü. Gekauftes liegt im **Rucksack** (Handy), bis zu 10 Stück je Sorte; benutzen oder einem Spieler daneben **schenken** – auch über das Spielermenü |
+| **Handel** | Verkaufe Sachen aus deinem Rucksack an andere Spieler: im Spielermenü „Etwas verkaufen“ (oder 🏷️ im Rucksack), Gegenstand und Preis wählen (halber bis vierfacher Ladenpreis). Der Käufer sieht das Angebot und entscheidet; erst nach dem Bezahlen wechselt die Ware den Besitzer, und ist sie inzwischen weg, gibt es das Geld zurück. Damit lassen sich Imbissbuden, Dealer oder Blumenverkäufer spielen |
+| **Bar & Alkohol** | Bier und Cocktails machen erst angeheitert, dann betrunken: die Kamera schwankt, du torkelst, am Steuer zieht das Auto zur Seite und im Chat lallst du („isch hab disch lieb *hicks*“). Ab „betrunken“ bemerken es die anderen automatisch (`/do`), ein Glas zu viel gibt einen Filmriss. Kaffee und Zeit machen nüchtern, Polizei-Spieler können einen **Alkoholtest** machen (das Ergebnis meldet dein Spiel selbst in ‰) |
+| **Birdy** | Handy-App 🐦 für Posts an die ganze Stadt („Party heute am Strand!“) und der anonyme **Dark**-Kanal für Schwarzmarkt, Gerüchte und Aufträge – dort steht kein Name. Neue Posts kommen als Hinweis, mit Zähler am Handy; auch per Chat `/birdy Text` und `/dark Text`. Ein Post alle 15 Sekunden |
 | **RP-Jobs** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf. **Mit anderen Spielern:** Lade jemanden über das Spielermenü in deine Wohnung ein, oder lass ihn an der Tür klingeln (🔔 – du entscheidest, ob du öffnest). Drinnen seht ihr euch, Chat, Emotes und Geschenke funktionieren wie draußen; wer nicht in derselben Wohnung ist, hört euch nicht. „Hinausbitten“ schickt Gäste vor die Tür, und wenn du gehst, gehen deine Gäste mit |
 | **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
@@ -197,7 +203,9 @@ src/
     Robbery.ts          Laden- und Bankraub: Kasse/Tresor, Helfer, Beute teilen, Alarm an Polizei-Spieler
     Drivers.ts          echte Figuren am Steuer der KI-Autos und Streifen in deiner Nähe
     Messages.ts         Handy-Nachrichten: Gespräche, Ungelesen-Zähler (getestet)
-    Items.ts            Gegenstände, Rucksack, Haftzeit und Kaution (getestet)
+    Items.ts            Gegenstände, Rucksack, Handel, Haftzeit und Kaution (getestet)
+    Feed.ts             Birdy: öffentliche und anonyme Posts (getestet)
+    Drunk.ts            Alkoholpegel, Stufen und Lallen (getestet)
     Race.ts             Straßenrennen: Strecke aus Saat + Straßennetz (getestet), Countdown, Rangliste
     Taxi.ts             Taxi-Job
     Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
@@ -233,7 +241,9 @@ Dockerfile              Spiel + Server in einem Container
   weiter weg bleibt die dunkle Silhouette. Handy-Nachrichten
   kommen nur an, solange beide online sind, und sind – wie Flüstern – technisch für alle im Raum sichtbar,
   nur die Anzeige filtert sie. Ein- und Aussteigen ist ein Gleiten mit Haltungswechsel, keine echte
-  Kletter-Animation. Alle Wohnungen derselben Stufe sind innen gleich gebaut (jeder Besitzer hat seinen
+  Kletter-Animation. Birdy-Posts sieht nur, wer gerade online ist (es gibt keinen Speicher auf dem Server), und
+  der Dark-Kanal ist nur in der Anzeige anonym – technisch geht die Absender-Kennung mit. Den Alkoholtest und
+  den Handel prüft kein Schiedsrichter: wer am Code herumspielt, kann lügen. Alle Wohnungen derselben Stufe sind innen gleich gebaut (jeder Besitzer hat seinen
   eigenen Raum darin, Möbel lassen sich noch nicht umstellen).
 - **Noch echtere Modelle:** Die Autos basieren auf Low-Poly-Modellen (Quaternius), die beim Laden abgerundet
   werden. Fugen, Griffe und Kennzeichen werden darauf gelegt, die Fahrertür geht auf; die übrigen Türen, Haube und

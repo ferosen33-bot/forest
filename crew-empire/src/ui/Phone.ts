@@ -2,6 +2,7 @@
 // Aussehen und Einstellungen. Das Spiel läuft weiter, während das Handy offen ist.
 import type { BoardRow, RaceStats } from '../net/Cloud';
 import type { Sms } from '../game/Messages';
+import { ago, type Post } from '../game/Feed';
 import type { ItemDef, ItemId } from '../game/Items';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
@@ -91,6 +92,16 @@ export interface PhoneRp {
   readonly boardSlow: boolean;
   readonly raceStats: RaceStats | null;
   readonly sms: PhoneSms;
+  readonly feed: PhoneFeed;
+}
+
+/** Birdy: öffentliche und anonyme Posts */
+export interface PhoneFeed {
+  unread(dark?: boolean): number;
+  list(dark: boolean): readonly Post[];
+  read(dark: boolean): void;
+  /** null = gepostet, sonst Hinweis */
+  post(tx: string, dark: boolean): string | null;
 }
 
 /** Rucksack: Gegenstände benutzen und verschenken */
@@ -99,6 +110,8 @@ export interface PhoneBag {
   /** null = ok, sonst Hinweis */
   use(id: ItemId): string | null;
   give(id: ItemId): string | null;
+  /** an den Spieler direkt daneben verkaufen (öffnet die Preisauswahl) */
+  sell(id: ItemId): string | null;
 }
 
 /** Handy-Nachrichten an andere Spieler */
@@ -119,11 +132,12 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag' | 'birdy';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
   { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
   { id: 'sms', label: 'Nachrichten', icon: '💬', bg: 'linear-gradient(135deg,#5cff8a,#16a34a)' },
+  { id: 'birdy', label: 'Birdy', icon: '🐦', bg: 'linear-gradient(135deg,#5cc8ff,#1d6fd8)' },
   { id: 'duty', label: 'Dienst', icon: '🪪', bg: 'linear-gradient(135deg,#4aa3ff,#c8102e)' },
   { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
   { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
@@ -152,6 +166,12 @@ export class Phone {
   private resetArmed = false;
   /** offenes Gespräch in „Nachrichten“ */
   private smsWith: string | null = null;
+  private darkTab = false;
+
+  /** Birdy: ist der anonyme Kanal offen? */
+  get birdyDark(): boolean {
+    return this.darkTab;
+  }
 
   constructor(private host: PhoneHost) {
     $('btn-phone').addEventListener('click', () => this.toggle());
@@ -174,11 +194,11 @@ export class Phone {
     if (!this.openState || this.app !== app) return;
     const inp = document.activeElement;
     if (inp instanceof HTMLInputElement) {
-      if (inp.id !== 'sms-input') return;
+      if (inp.id !== 'sms-input' && inp.id !== 'post-input') return;
       // im Gespräch: neu zeichnen, getippten Text und Fokus behalten
       const text = inp.value;
       this.go(app);
-      const again = document.getElementById('sms-input') as HTMLInputElement | null;
+      const again = document.getElementById(inp.id) as HTMLInputElement | null;
       if (again) { again.value = text; again.focus(); }
       return;
     }
@@ -244,7 +264,7 @@ export class Phone {
       case 'home':
         return `<div class="phone-hello">${h.clock()}</div>
           <div class="phone-sub">Solara Bay · ${esc(s.playerName)} · Level ${s.level}</div>
-          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}</button>`).join('')}</div>`;
+          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}${a.id === 'birdy' && h.rp.feed.unread() ? `<b class="badge">${Math.min(99, h.rp.feed.unread())}</b>` : ''}</button>`).join('')}</div>`;
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
@@ -318,12 +338,14 @@ export class Phone {
       }
       case 'sms':
         return this.renderSms();
+      case 'birdy':
+        return this.renderBirdy();
       case 'bag': {
         const items = h.bag.list().map((it) => `<div class="card"><h4>${it.icon} ${esc(it.name)} <small style="opacity:.7">×${it.n}</small></h4><p>${esc(it.text)}</p>
-          <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px"><button class="pbtn alt" data-give="${it.id}">🎁 Schenken</button>${it.id === 'lockpick' ? '' : `<button class="pbtn" data-use="${it.id}">Benutzen</button>`}</div></div>`).join('');
+          <div class="bag-btns"><button class="pbtn alt" data-give="${it.id}">🎁 Schenken</button><button class="pbtn alt" data-sell="${it.id}">🏷️ Verkaufen</button>${it.id === 'lockpick' ? '' : `<button class="pbtn" data-use="${it.id}">Benutzen</button>`}</div></div>`).join('');
         return `${this.header('Rucksack')}
           ${items || '<p style="opacity:.7">Leer. In den Läden (gelb auf der Karte) gibt es Essen, Verbandskästen, Blumen und Werkzeug.</p>'}
-          <p style="font-size:11px;opacity:.6;margin-top:8px">Schenken geht an den Spieler direkt neben dir (oder über sein Menü).</p>`;
+          <p style="font-size:11px;opacity:.6;margin-top:8px">Schenken und Verkaufen gehen an den Spieler direkt neben dir (oder über sein Menü). Beim Verkaufen wählst du den Preis, der andere muss zustimmen.</p>`;
       }
       case 'settings':
         return `${this.header('Einstellungen')}
@@ -335,6 +357,21 @@ export class Phone {
           <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private renderBirdy(): string {
+    const f = this.host.rp.feed;
+    const dark = this.darkTab;
+    f.read(dark);
+    const now = Date.now();
+    const posts = f.list(dark).map((p) => `<div class="card post${p.dark ? ' dark' : ''}"><h4>${p.dark ? '🕶️ Anonym' : `@${esc(p.name)}`}${p.mine ? ' <small>(du)</small>' : ''} <small style="opacity:.55;font-weight:600">· ${ago(p.t, now)}</small></h4><p>${esc(p.tx)}</p></div>`).join('');
+    const pub = f.unread(false), dk = f.unread(true);
+    return `${this.header('Birdy')}
+      <div class="chips" style="margin-bottom:8px"><button class="chip${dark ? '' : ' on'}" data-tab="pub">🐦 Alle${pub ? ` (${pub})` : ''}</button><button class="chip${dark ? ' on' : ''}" data-tab="dark">🕶️ Dark${dk ? ` (${dk})` : ''}</button></div>
+      <div class="card${dark ? ' post dark' : ''}"><p style="margin-bottom:6px">${dark ? 'Anonym posten – niemand sieht deinen Namen. Für Schwarzmarkt, Gerüchte und Aufträge.' : 'Was ist los in Solara Bay? Alle Spieler sehen deinen Post.'}</p>
+        <div class="sms-send"><input id="post-input" class="pinput" maxlength="140" placeholder="${dark ? 'Anonym posten …' : 'Neuer Post …'}" autocomplete="off" /><button class="pbtn" data-act="post-send">➤</button></div></div>
+      ${posts || `<p style="opacity:.65;text-align:center">${dark ? 'Noch nichts im Dark-Kanal.' : 'Noch keine Posts. Sei der Erste!'}</p>`}
+      <p style="font-size:11px;opacity:.55;margin-top:8px">Posts sieht nur, wer gerade online ist. Auch im Chat: /birdy Text, /dark Text</p>`;
   }
 
   private renderSms(): string {
@@ -402,6 +439,24 @@ export class Phone {
       if (err) h.toast(err);
       this.go('bag');
     }));
+    scr.querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = h.bag.sell(b.dataset.sell as ItemId);
+      if (err) { h.toast(err); this.go('bag'); }
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => { h.click(); this.darkTab = b.dataset.tab === 'dark'; this.go('birdy'); }));
+    const postIn = scr.querySelector<HTMLInputElement>('#post-input');
+    if (postIn) {
+      const send = () => {
+        const err = h.rp.feed.post(postIn.value, this.darkTab);
+        if (err) { h.toast(err); return; }
+        postIn.value = '';
+        this.go('birdy');
+      };
+      for (const ev of ['keyup', 'keypress'] as const) postIn.addEventListener(ev, (e) => e.stopPropagation());
+      postIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') send(); });
+      act('post-send', send);
+    }
     scr.querySelectorAll<HTMLElement>('[data-give]').forEach((b) => b.addEventListener('click', () => {
       h.click();
       const err = h.bag.give(b.dataset.give as ItemId);

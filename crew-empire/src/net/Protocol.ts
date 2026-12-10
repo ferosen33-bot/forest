@@ -14,8 +14,9 @@ export const JOB_IDS: readonly JobId[] = ['civ', 'police', 'medic', 'mech', 'tax
 export type Pose = 'none' | 'dance' | 'sit' | 'fold' | 'phone' | 'crouch' | 'talk' | 'handsup' | 'cuffed' | 'no';
 export const POSES: readonly Pose[] = ['none', 'dance', 'sit', 'fold', 'phone', 'crouch', 'talk', 'handsup', 'cuffed', 'no'];
 
-export type ChatChannel = 'say' | 'me' | 'do' | 'ooc' | 'shout' | 'radio' | 'roll' | 'call' | 'whisper';
-export const CHANNELS: readonly ChatChannel[] = ['say', 'me', 'do', 'ooc', 'shout', 'radio', 'roll', 'call', 'whisper'];
+export type ChatChannel = 'say' | 'me' | 'do' | 'ooc' | 'shout' | 'radio' | 'roll' | 'call' | 'whisper' | 'post' | 'dark';
+/** post = Birdy (öffentlich, alle), dark = anonymer Birdy-Kanal */
+export const CHANNELS: readonly ChatChannel[] = ['say', 'me', 'do', 'ooc', 'shout', 'radio', 'roll', 'call', 'whisper', 'post', 'dark'];
 
 /** Gezielte Handlungen an einem anderen Spieler */
 export type ActKind =
@@ -29,8 +30,10 @@ export type ActKind =
   | 'id' // Ausweis zeigen
   | 'gift' // Gegenstand schenken (n = Nummer aus ITEM_IDS)
   | 'free' // Polizei: aus der Haft entlassen
+  | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
+  | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick'];
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -287,6 +290,8 @@ export function parseChat(input: string): ChatCommand | null {
     case 'f': case 'funk': case 'r': case 'radio': return need('radio');
     case 'w': case 'flüster': case 'flüstern': case 'whisper': return need('whisper');
     case 'notruf': case '911': case '112': return need('call');
+    case 'birdy': case 'post': case 'tweet': return need('post');
+    case 'dark': case 'anon': return need('dark');
     case 'rennen': case 'race': return { kind: 'race', start: /^(start|los|go)$/i.test(rest) };
     case 'würfel': case 'wuerfel': case 'roll': case 'dice': {
       const sides = Math.max(2, Math.min(100, parseInt(rest, 10) || 6));
@@ -328,6 +333,7 @@ export const HELP_LINES = [
   '/ooc außerhalb der Rolle (alle) · /funk Dienstfunk',
   '/notruf Text → Polizei & Sanitäter bekommen deinen Standort',
   '/rennen im Auto → Straßenrennen ausschreiben · /rennen start → sofort los',
+  '/birdy Text → Post für alle (Handy-App Birdy) · /dark Text → anonym',
   `/e Emote: ${EMOTE_LIST.join(', ')}`,
 ];
 

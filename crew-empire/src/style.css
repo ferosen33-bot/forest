@@ -458,3 +458,11 @@ button.primary { background: var(--sunset); color: #fff; box-shadow: 0 6px 30px 
   #chat-log { max-height: 22vh; }
   .rp-sheet { max-height: 92vh; padding: 12px; }
 }
+
+/* Birdy */
+.card.post h4 { color: #8fd3ff; }
+.card.post.dark { background: linear-gradient(135deg, rgba(20,20,28,0.95), rgba(48,22,60,0.9)); border: 1px solid rgba(180,107,255,0.35); }
+.card.post.dark h4 { color: #c9a2ff; }
+.card.post p { white-space: pre-wrap; word-break: break-word; }
+.bag-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.bag-btns .pbtn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; white-space: nowrap; }

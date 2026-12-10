@@ -48,7 +48,8 @@ import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
-import { ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId } from '../game/Items';
+import { ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
+import { drunkStage, DRUNK_MAX, SOBER_RATE } from '../game/Drunk';
 import type { MenuItem } from '../ui/Chat';
 import type { RobSpot } from '../world/City';
 import { Chat } from '../ui/Chat';
@@ -63,6 +64,7 @@ const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: nu
 };
 
 const tmpV = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const circ = { x: 0, z: 0 };
 
 export class Game implements GameContext {
@@ -133,6 +135,13 @@ export class Game implements GameContext {
   /** Einladung/geöffnete Tür: bei wem, welche Wohnung, bis wann */
   private guestOf: { host: string; name: string; key: string; prop: number; until: number } | null = null;
   private hostGone = 0;
+  /** meine offenen Verkaufsangebote (an Peer-ID) */
+  private offers = new Map<string, { n: number; until: number }>();
+  /** bezahlt, warte auf Ware */
+  private pendingBuy: { from: string; n: number; until: number } | null = null;
+  /** Alkoholpegel */
+  private drunk = 0;
+  private drunkStageNow = 0;
   private knockT = 0;
   /** Handy-Nachrichten dieser Sitzung */
   private inbox = new Inbox();
@@ -249,6 +258,14 @@ export class Game implements GameContext {
       this.audio.sms();
       if (!open) this.bus.emit('toast', { text: `💬 ${from.name}: ${tx.length > 48 ? tx.slice(0, 47) + '…' : tx}`, kind: 'info' });
       this.phone.refresh('sms');
+      this.updateSmsBadge();
+    };
+    this.rp.onPost = (p) => {
+      const tab = this.phone.viewing('birdy') && this.phone.birdyDark === p.dark;
+      if (tab) this.rp.feed.read(p.dark);
+      else this.bus.emit('toast', { text: `${p.dark ? '🕶️ Dark' : `🐦 ${p.name}`}: ${p.tx.length > 54 ? p.tx.slice(0, 53) + '…' : p.tx}`, kind: 'info' });
+      this.audio.sms();
+      this.phone.refresh('birdy');
       this.updateSmsBadge();
     };
     this.mp.onWorld = (from, w, s, n, at) => {
@@ -498,6 +515,7 @@ export class Game implements GameContext {
     this.rp.update(dt);
     this.updateJail(dt);
     this.updateVisit(dt);
+    this.updateDrunk(dt);
     this.robbery.update(dt);
     this.race.update(dt);
     this.syncSeats();
@@ -541,6 +559,7 @@ export class Game implements GameContext {
     else if (this.car) this.rig.update(dt, this.car.position, look, { mode: 'drive', heading: this.car.heading, speed: this.car.speed });
     else if (this.riding?.car) this.rig.update(dt, this.riding.car.position, look, { mode: 'drive', heading: this.riding.car.heading, speed: this.riding.car.speed });
     else this.rig.update(dt, pp, look, { mode: 'foot', heading: this.player.heading });
+    if (this.drunk > 0.25 && !inCreator) { this.camera.rotateZ(this.sway(0.9, 0.085)); this.camera.rotateY(this.sway(0.55, 0.04)); }
     this.sun.position.copy(pp).addScaledVector(this.tod.lightDir, 150);
     this.sun.target.position.copy(pp);
     this.lightPool?.update(pp);
@@ -702,6 +721,7 @@ export class Game implements GameContext {
     const run = (this.input.runKey || mag > 0.85) && !this.rp.cuffed;
     let speed = mag < 0.05 ? 0 : run ? P.runSpeed : P.walkSpeed * Math.max(0.4, mag);
     if (this.rp.cuffed) speed = Math.min(speed, P.walkSpeed * 0.7);
+    if (speed > 0 && this.drunk > 0.25) dir.applyAxisAngle(UP, this.sway(1.7, 0.55));
     // Abführen: dem Polizisten hinterherlaufen
     const lead = this.rp.escortTarget();
     if (lead && lead.distanceTo(pl.position) > Roleplay.ESCORT_DIST) {
@@ -977,7 +997,7 @@ export class Game implements GameContext {
     }
     const m = this.input.move;
     const hold = this.race.holding;
-    const impact = v.drive(dt, hold ? { throttle: 0, steer: m.x, handbrake: true } : { throttle: m.y, steer: m.x, handbrake: this.input.handbrake }, this.city);
+    const impact = v.drive(dt, hold ? { throttle: 0, steer: m.x, handbrake: true } : { throttle: m.y, steer: THREE.MathUtils.clamp(m.x + this.sway(1.1, 0.3), -1, 1), handbrake: this.input.handbrake }, this.city);
     v.updateVisual(dt, this.city);
     if (impact > 5) {
       this.audio.crash(Math.min(1, impact / 25));
@@ -1341,6 +1361,8 @@ export class Game implements GameContext {
       get jailed() { return g.state.jail > 0; },
       homeMenu: (r) => g.homeMenu(r),
       homeAct: (from, a, n) => g.homeAct(from, a, n),
+      tradeMenu: (r) => g.tradeMenu(r),
+      tradeAct: (from, a, n, near) => g.tradeAct(from, a, n, near),
       freed: (by) => g.release(`🔓 ${by} hat dich aus der Haft entlassen.`),
       arrested: (by) => {
         g.onBusted();
@@ -1362,7 +1384,7 @@ export class Game implements GameContext {
   /** Spieler für die Handy-App */
   /** Zahl ungelesener Nachrichten am Handy-Knopf */
   private updateSmsBadge(): void {
-    const n = this.inbox.unread;
+    const n = this.inbox.unread + this.rp.feed.unread();
     const b = document.getElementById('btn-phone');
     if (!b) return;
     if (n) b.dataset.badge = String(Math.min(n, 9));
@@ -1695,6 +1717,12 @@ export class Game implements GameContext {
         get boardSlow() { return g.cloud?.boardSlow ?? false; },
         get raceStats() { return g.cloud?.stats ?? null; },
         sms: g.smsApi(),
+        feed: {
+          unread: (dark) => g.rp.feed.unread(dark),
+          list: (dark) => g.rp.feed.list(dark),
+          read: (dark) => { g.rp.feed.read(dark); g.updateSmsBadge(); },
+          post: (tx, dark) => g.rp.post(tx, dark),
+        },
       },
     };
   }
@@ -1861,13 +1889,25 @@ export class Game implements GameContext {
       this.save();
       return null;
     }
-    if (pl.hp >= pl.maxHp) return 'Du bist schon fit.';
+    const sober = id === 'coffee' && this.drunk > 0;
+    if (pl.hp >= pl.maxHp && !it.alc && !sober) return 'Du bist schon fit.';
+    if (it.alc && (this.car || this.riding)) return 'Nicht während der Fahrt.';
     takeItem(this.state.items, id);
+    if (it.alc) this.drunk += it.alc;
+    if (sober) this.drunk = Math.max(0, this.drunk - 0.4);
     pl.hp = Math.min(pl.maxHp, pl.hp + it.heal);
     this.lastHp = pl.hp;
-    const verb: Partial<Record<ItemId, string>> = { drink: 'trinkt einen Energydrink.', burger: 'isst einen Burger.', coffee: 'trinkt einen Kaffee.', medkit: 'verbindet sich die Wunden.' };
+    const verb: Partial<Record<ItemId, string>> = { drink: 'trinkt einen Energydrink.', burger: 'isst einen Burger.', coffee: 'trinkt einen Kaffee.', medkit: 'verbindet sich die Wunden.', beer: 'öffnet ein Bier und nimmt einen großen Schluck.', cocktail: 'schlürft einen bunten Cocktail.' };
     this.rp.command({ kind: 'chat', ch: 'me', tx: verb[id] ?? 'benutzt etwas.' });
     this.audio.click();
+    if (this.drunk >= DRUNK_MAX) {
+      // Filmriss: umkippen – Sanitäter-Spieler können helfen
+      this.drunk = 0.9;
+      this.bus.emit('toast', { text: '🤢 Filmriss – du kippst um', kind: 'bad' });
+      this.rp.command({ kind: 'chat', ch: 'do', tx: 'Kippt nach einem Glas zu viel einfach um.' });
+      pl.hp = 0;
+      this.onPlayerKo();
+    }
     this.save();
     return null;
   }
@@ -1881,11 +1921,122 @@ export class Game implements GameContext {
     this.save();
   }
 
+  // ---------------------------------------------------------------- Handel zwischen Spielern
+
+  /** Spielermenü: „Verkaufen …“ → Gegenstand → Preis */
+  private tradeMenu(r: RemotePlayer): MenuItem[] {
+    if (!ITEM_IDS.some((id) => count(this.state.items, id) > 0)) return [];
+    return [{ label: '🏷️ Etwas verkaufen …', run: () => this.sellPick(r) }];
+  }
+
+  private sellPick(r: RemotePlayer): void {
+    const items = ITEM_IDS.filter((id) => count(this.state.items, id) > 0).map((id) => ({ label: `${ITEMS[id].icon} ${ITEMS[id].name} ×${count(this.state.items, id)}`, run: () => this.sellPrice(r, id) }));
+    this.chat.menu(`🏷️ An ${r.name} verkaufen`, 'Was willst du anbieten?', items);
+  }
+
+  private sellPrice(r: RemotePlayer, id: ItemId): void {
+    const it = ITEMS[id];
+    const items = offerPrices(id).map((p) => ({ label: `${it.icon} für ${p} $`, run: () => this.offer(r, id, p) }));
+    this.chat.menu(`${it.icon} ${it.name}`, `Ladenpreis ${it.price} $ – ${r.name} muss zustimmen`, items);
+  }
+
+  private offer(r: RemotePlayer, id: ItemId, price: number): void {
+    if (!count(this.state.items, id)) return;
+    const n = encodeOffer(id, price);
+    this.offers.set(r.id, { n, until: performance.now() + 60_000 });
+    this.mp.act(r, 'offer', n);
+    this.rp.command({ kind: 'chat', ch: 'me', tx: `bietet ${r.name} ${ITEMS[id].icon} ${ITEMS[id].name} für ${price} $ an.` });
+  }
+
+  private tradeAct(from: RemotePlayer, a: 'offer' | 'buy' | 'sold', n: number, near: boolean): void {
+    const o = decodeOffer(n);
+    if (!o) return;
+    const it = ITEMS[o.id];
+    const now = performance.now();
+    switch (a) {
+      case 'offer':
+        if (!near) return;
+        this.chat.ask('🏷️ Angebot', `${from.name} bietet dir ${it.icon} ${it.name} für ${o.price} $ an.`, `Kaufen (${o.price} $)`, 'Ablehnen', (ok) => {
+          if (!ok) return;
+          if (this.state.cash < o.price) { this.bus.emit('toast', { text: 'Nicht genug Bargeld', kind: 'bad' }); return; }
+          if (count(this.state.items, o.id) >= MAX_STACK) { this.bus.emit('toast', { text: 'Dein Rucksack ist voll', kind: 'bad' }); return; }
+          this.state.cash -= o.price;
+          this.pendingBuy = { from: from.id, n, until: performance.now() + 30_000 };
+          this.mp.act(from, 'buy', n);
+          this.audio.cash();
+          this.save();
+        }, 25);
+        return;
+      case 'buy': {
+        // nur auf eigenes, noch gültiges Angebot – sonst ignorieren
+        const mine = this.offers.get(from.id);
+        if (!mine || mine.n !== n || now > mine.until) return;
+        this.offers.delete(from.id);
+        if (!takeItem(this.state.items, o.id)) {
+          // Ware weg: Geld zurück
+          this.mp.act(from, 'cash', o.price);
+          this.bus.emit('toast', { text: `Du hast kein ${it.name} mehr – ${o.price} $ an ${from.name} zurück`, kind: 'bad' });
+          return;
+        }
+        this.state.cash += o.price;
+        this.mp.act(from, 'sold', n);
+        this.audio.cash();
+        this.bus.emit('toast', { text: `💵 ${from.name} hat ${it.icon} ${it.name} für ${o.price} $ gekauft`, kind: 'good' });
+        this.save();
+        this.phone.refresh('bag');
+        return;
+      }
+      case 'sold': {
+        const pb = this.pendingBuy;
+        if (!pb || pb.from !== from.id || pb.n !== n) return;
+        this.pendingBuy = null;
+        addItem(this.state.items, o.id);
+        this.bus.emit('toast', { text: `${it.icon} ${it.name} von ${from.name} gekauft`, kind: 'good' });
+        this.save();
+        this.phone.refresh('bag');
+        return;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- Alkohol
+
+  private updateDrunk(dt: number): void {
+    if (this.drunk > 0) this.drunk = Math.max(0, this.drunk - SOBER_RATE * dt);
+    this.rp.drunk = this.drunk;
+    const st = drunkStage(this.drunk);
+    if (st === this.drunkStageNow) return;
+    const up = st > this.drunkStageNow;
+    this.drunkStageNow = st;
+    if (up && st === 1) this.bus.emit('toast', { text: '🍺 Du bist angeheitert', kind: 'info' });
+    if (up && st === 2) {
+      this.bus.emit('toast', { text: '🥴 Du bist betrunken – lass das Auto lieber stehen', kind: 'bad' });
+      this.rp.command({ kind: 'chat', ch: 'do', tx: 'Riecht deutlich nach Alkohol und kann kaum gerade stehen.' });
+    }
+    if (up && st === 3) this.bus.emit('toast', { text: '🤢 Sturzbetrunken! Noch ein Glas und es gibt einen Filmriss', kind: 'bad' });
+    if (!up && st === 0) this.bus.emit('toast', { text: '😌 Wieder nüchtern', kind: 'good' });
+  }
+
+  /** Schwanken (Bogenmaß) – Laufen, Lenken und Kamera nutzen es */
+  private sway(speed: number, amp: number): number {
+    const lvl = Math.max(0, this.drunk - 0.25);
+    if (!lvl) return 0;
+    const t = this.showT;
+    return (Math.sin(t * speed) + 0.5 * Math.sin(t * speed * 2.3 + 1.7)) * amp * Math.min(1.3, lvl);
+  }
+
   private bagApi(): PhoneBag {
     const g = this;
     return {
       list: () => ITEM_IDS.filter((id) => count(g.state.items, id) > 0).map((id) => ({ ...ITEMS[id], n: count(g.state.items, id) })),
       use: (id) => g.useItem(id),
+      sell: (id) => {
+        const r = g.mp.nearestOnFoot(g.player.position, 4);
+        if (!r) return 'Niemand nah genug (bis 4 m), dem du es verkaufen kannst.';
+        g.phone.close();
+        g.sellPrice(r, id);
+        return null;
+      },
       give: (id) => {
         const r = g.mp.nearestOnFoot(g.player.position, 3.5);
         if (!r) return 'Niemand nah genug (bis 3 m), dem du es geben kannst.';
