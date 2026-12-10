@@ -586,7 +586,13 @@ interface SeatSlot {
   rig: CharacterRig | null;
   /** wo die Figur vorher hing (Szene) – dorthin kommt sie beim Aussteigen zurück */
   home: THREE.Object3D | null;
+  /** ausgerichtete Lage der Figur im Sitz (Ankerraum) */
+  off: THREE.Vector3;
+  /** Einsteigen: von der Tür auf den Sitz gleiten und dabei umdrehen */
+  enter: { t: number; from: THREE.Vector3; yaw: number } | null;
 }
+const _sw = new THREE.Vector3();
+const ENTER_TIME = 0.6;
 
 export class Vehicle {
   readonly group = new THREE.Group();
@@ -792,7 +798,7 @@ export class Vehicle {
       anchor.position.set(x, l.hipY, z);
       this.visual.add(anchor);
       // Kopfknochen sitzt ~0.2 m unter dem Scheitel, dazu etwas Luft zum Dachhimmel
-      this.seatSlots.push({ anchor, headMax: l.roofY - l.hipY - 0.32, ch: null, rig: null, home: null });
+      this.seatSlots.push({ anchor, headMax: l.roofY - l.hipY - 0.32, ch: null, rig: null, home: null, off: new THREE.Vector3(), enter: null });
     }
   }
 
@@ -823,9 +829,20 @@ export class Vehicle {
     if (s.ch) this.unseat(s.ch);
     if (ch.seatedIn) ch.seatedIn.unseat(ch);
     const root = ch.object;
+    // stand die Figur sichtbar neben dem Auto? → vom Standort auf den Sitz gleiten statt springen
+    s.enter = null;
+    if (root.parent && root.visible) {
+      root.getWorldPosition(_sw);
+      if (_sw.distanceToSquared(this.position) < 25) {
+        this.group.updateMatrixWorld(true);
+        const yaw = Math.atan2(Math.sin(root.rotation.y - this.heading), Math.cos(root.rotation.y - this.heading));
+        s.enter = { t: 0, from: s.anchor.worldToLocal(_sw.clone()), yaw };
+      }
+    }
     s.ch = ch;
     s.home = root.parent;
     s.anchor.add(root);
+    s.off.set(0, 0, 0);
     root.position.set(0, 0, 0);
     root.rotation.set(0, 0, 0);
     root.visible = true;
@@ -844,7 +861,8 @@ export class Vehicle {
     s.ch = null;
     s.rig = null;
     if (root.parent === s.anchor) {
-      const home = s.home ?? this.group.parent;
+      // zurück dorthin, wo die Figur vorher hing (Figuren aus einem Vorrat hingen nirgends → weg)
+      const home = s.home;
       if (home) home.attach(root);
       else root.removeFromParent();
       root.rotation.set(0, root.rotation.y, 0);
@@ -876,13 +894,29 @@ export class Vehicle {
       const b = rig.seatBones();
       if (!b) continue;
       const root = rig.root;
+      // in der Sitzlage messen: Becken auf den Sitz, Kopf unters Dach
+      root.position.copy(s.off);
+      root.rotation.set(0, 0, 0);
       root.updateMatrixWorld(true);
       _sInv.copy(s.anchor.matrixWorld).invert();
       _sp.setFromMatrixPosition(b.pelvis.matrixWorld).applyMatrix4(_sInv);
       _sh.setFromMatrixPosition(b.head.matrixWorld).applyMatrix4(_sInv);
-      root.position.x -= _sp.x;
-      root.position.z -= _sp.z;
-      root.position.y -= Math.max(_sp.y, _sh.y - s.headMax);
+      s.off.x -= _sp.x;
+      s.off.z -= _sp.z;
+      s.off.y -= Math.max(_sp.y, _sh.y - s.headMax);
+      const e = s.enter;
+      if (e) {
+        e.t = Math.min(1, e.t + dt / ENTER_TIME);
+        const k = e.t * e.t * (3 - 2 * e.t);
+        // erst seitlich hinein, dann absenken (Kopf zieht unter dem Türrahmen durch)
+        root.position.set(
+          e.from.x + (s.off.x - e.from.x) * k,
+          e.from.y + (s.off.y - e.from.y) * Math.min(1, k * 1.4),
+          e.from.z + (s.off.z - e.from.z) * k,
+        );
+        root.rotation.y = e.yaw * (1 - k);
+        if (e.t >= 1) s.enter = null;
+      } else root.position.copy(s.off);
     }
   }
 

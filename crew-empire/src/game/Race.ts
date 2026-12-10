@@ -67,6 +67,14 @@ export function buildTrack(g: RoadGraph, sx: number, sz: number, seed: number, c
   return pts;
 }
 
+/** Streckenlänge vom Start über alle Kontrollpunkte (Luftlinie je Abschnitt) */
+export function trackLength(start: { x: number; z: number }, track: { x: number; z: number }[]): number {
+  let m = 0;
+  let a = start;
+  for (const b of track) { m += Math.hypot(b.x - a.x, b.z - a.z); a = b; }
+  return m;
+}
+
 export function formatTime(ms: number): string {
   const t = Math.max(0, ms) / 1000;
   const m = Math.floor(t / 60);
@@ -87,6 +95,8 @@ export interface RaceHost {
   setWaypoint(p: { x: number; z: number } | null, label?: string): void;
   beep(go: boolean): void;
   checkpoint(): void;
+  /** eigener Zieleinlauf (für die Bestenliste) */
+  finished?(place: number, field: number, meters: number, ms: number): void;
 }
 
 type Phase = 'idle' | 'lobby' | 'countdown' | 'racing' | 'done';
@@ -97,6 +107,7 @@ export class Race {
   private hostId: string | null = null;
   private seed = 0;
   private track: { x: number; z: number }[] = [];
+  private start = { x: 0, z: 0 };
   private t = 0;
   private cp = 0;
   /** Teilnehmer (Peer-ID) → erreichter Kontrollpunkt (−1 = am Start), Zeit im Ziel */
@@ -152,6 +163,7 @@ export class Race {
 
   private setup(x: number, z: number): void {
     this.track = buildTrack(this.h.graph, x, z, this.seed);
+    this.start = { x, z };
     this.phase = 'lobby';
     this.cp = 0;
     this.t = 0;
@@ -250,6 +262,7 @@ export class Race {
     h.reward(others ? 60 - place * 10 : 25, prize);
     h.toast(others ? `🏁 Platz ${place} · ${formatTime(ms)} · +${prize} $` : `🏁 Im Ziel: ${formatTime(ms)} · +${prize} $`, 'level');
     h.chat.add('sys', ` ${place}. ${h.name} · ${formatTime(ms)}`, '🏁');
+    h.finished?.(place, this.riders.size, trackLength(this.start, this.track), ms);
     // nach dem Zieleinlauf noch kurz die Ergebnisse der anderen sammeln, dann frei
     setTimeout(() => { if (this.phase === 'done') this.phase = 'idle'; }, 60_000);
   }

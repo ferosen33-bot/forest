@@ -266,6 +266,11 @@ select { background: #141722; color: #fff; border: 1px solid rgba(255,255,255,0.
 .card { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 12px; margin-bottom: 10px; }
 .card h4 { margin: 0 0 4px; font-size: 14px; }
 .card p { margin: 0; font-size: 12px; opacity: 0.75; line-height: 1.45; }
+.board { margin: 8px 0 0; padding-left: 22px; font-size: 12px; }
+.board li { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.board li b { display: inline-block; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.board li span { float: right; opacity: 0.8; }
+.board li.me b { color: #ffd23f; }
 .card .row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .pbtn { border: 0; border-radius: 12px; padding: 9px 14px; font-weight: 800; font-size: 13px; color: #1a1205; background: linear-gradient(90deg, var(--gold), #ff9a3d); cursor: pointer; white-space: nowrap; }
 .pbtn.alt { background: rgba(255,255,255,0.12); color: #fff; }

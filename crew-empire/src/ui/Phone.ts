@@ -1,5 +1,6 @@
 // Das Handy: zentrale RP-Oberfläche. Karte mit GPS, Aufträge, Garage & Autohaus, Crew, Konto,
 // Aussehen und Einstellungen. Das Spiel läuft weiter, während das Handy offen ist.
+import type { BoardRow, RaceStats } from '../net/Cloud';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
 import { SPECS, type VehicleKind } from '../entities/Vehicle';
@@ -80,6 +81,11 @@ export interface PhoneRp {
   /** Straßenrennen ausschreiben (nur am Steuer) */
   race(): void;
   readonly inCar: boolean;
+  /** Cloud-Speicher: on = aktiv, read = nur lesen, off = nur auf diesem Gerät */
+  readonly cloud: 'on' | 'read' | 'off';
+  readonly board: BoardRow[] | null;
+  readonly boardSlow: boolean;
+  readonly raceStats: RaceStats | null;
 }
 
 export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
@@ -134,6 +140,13 @@ export class Phone {
 
   get isOpen(): boolean {
     return this.openState;
+  }
+
+  /** Daten einer App haben sich geändert (z. B. Bestenliste) – neu zeichnen, wenn sie offen ist */
+  refresh(app: App): void {
+    if (!this.openState || this.app !== app) return;
+    if (document.activeElement instanceof HTMLInputElement) return;
+    this.go(app);
   }
 
   toggle(): void {
@@ -249,6 +262,7 @@ export class Phone {
             <div class="row2" style="margin-top:8px"><button class="pbtn" data-act="chat">💬 Chat</button><button class="pbtn danger" data-act="call">📞 Notruf</button></div></div>
           <div class="card"><h4>🏁 Straßenrennen</h4><p>${rp.inCar ? 'Fahrer in der Nähe (140 m) werden gefragt, ob sie mitfahren. Allein fährst du gegen die Uhr.' : 'Setz dich ans Steuer, dann kannst du ein Rennen ausschreiben (oder /rennen im Chat).'}</p>
             <button class="pbtn" data-act="race" style="margin-top:8px"${rp.inCar ? '' : ' disabled'}>Rennen ausschreiben</button></div>
+          ${this.boardCard()}
           ${list || '<p style="opacity:.7">Gerade ist niemand sonst online.</p>'}
           <div class="card"><h4>Server</h4><p>Eigener Mehrspieler-Server (Ordner <i>server/</i>), z. B. <i>meinserver.de</i>. Leer lassen = automatisch.</p>
             <input id="srv-url" class="pinput" placeholder="wss://…" value="${esc(rp.server ?? '')}" maxlength="200" />
@@ -261,8 +275,21 @@ export class Phone {
             <button class="pbtn alt" data-act="bench" style="margin-top:6px">Leistungstest starten</button></div>
           <div class="card"><div class="row2"><h4>Ton</h4><button class="pbtn alt" data-act="mute">${h.muted ? 'Aus' : 'An'}</button></div></div>
           <div class="card"><h4>Steuerung</h4><p>Links ziehen: laufen / lenken + Gas. Rechts wischen: Kamera. PC: WASD, Shift, Leertaste (Schlag / Handbremse), E (Einsteigen), H (Hupe), R (Radio), P (Handy).</p></div>
+          <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private boardCard(): string {
+    const rp = this.host.rp;
+    if (rp.cloud === 'off') return '';
+    const st = rp.raceStats;
+    const mine = st && st.races ? `<p>Du: ${st.wins} ${st.wins === 1 ? 'Sieg' : 'Siege'} · ${st.podiums}× Podest · ${st.races} Rennen · Bestschnitt ${Math.round(st.bestKmh)} km/h</p>` : '<p>Fahr ein Rennen, dann stehst du hier.</p>';
+    let rows: string;
+    if (!rp.board) rows = `<p style="opacity:.7">${rp.boardSlow ? 'Bestenliste gerade nicht erreichbar …' : 'Bestenliste wird geladen …'}</p>`;
+    else if (!rp.board.length) rows = '<p style="opacity:.7">Noch keine Einträge.</p>';
+    else rows = `<ol class="board">${rp.board.map((r) => `<li${r.me ? ' class="me"' : ''}><b>${esc(r.name)}</b><span>${r.wins} 🏆 · ${Math.round(r.bestKmh)} km/h</span></li>`).join('')}</ol>`;
+    return `<div class="card"><h4>🏆 Bestenliste</h4>${mine}${rows}</div>`;
   }
 
   private bind(app: App): void {

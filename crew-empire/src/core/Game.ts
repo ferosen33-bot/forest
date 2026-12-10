@@ -15,6 +15,7 @@ import { Pedestrians } from '../game/Pedestrians';
 import { Properties } from '../game/Properties';
 import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
+import type { Cloud } from '../net/Cloud';
 import { Taxi } from '../game/Taxi';
 import { Traffic } from '../game/Traffic';
 import { DIRS } from '../world/RoadGraph';
@@ -44,16 +45,17 @@ import type { JobId } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
+import { NpcDrivers } from '../game/Drivers';
 import { Race, type RaceHost } from '../game/Race';
 import { Chat } from '../ui/Chat';
 import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
 /** Menge an Verkehr/Passanten je Grafikstufe (CPU + Draw Calls) */
-const POPULATION: Record<QualityLevel, { cars: number; peds: number }> = {
-  low: { cars: 7, peds: 10 },
-  medium: { cars: 11, peds: 16 },
-  high: { cars: 15, peds: 22 },
-  ultra: { cars: 20, peds: 30 },
+const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: number }> = {
+  low: { cars: 7, peds: 10, drivers: 2 },
+  medium: { cars: 11, peds: 16, drivers: 4 },
+  high: { cars: 15, peds: 22, drivers: 6 },
+  ultra: { cars: 20, peds: 30, drivers: 8 },
 };
 
 const tmpV = new THREE.Vector3();
@@ -118,7 +120,11 @@ export class Game implements GameContext {
   readonly chat: Chat;
   readonly rp: Roleplay;
   readonly robbery: Robbery;
+  /** echte Fahrer in den nächsten KI-Autos */
+  private drivers!: NpcDrivers;
   readonly race: Race;
+  /** Cloud-Speicher (nur in der Artifact-Version mit Anmeldung) */
+  cloud: Cloud | null = null;
   /** Mitfahrer im Auto eines anderen Spielers */
   private riding: RemotePlayer | null = null;
   private dutyCar: Vehicle | null = null;
@@ -200,6 +206,7 @@ export class Game implements GameContext {
 
     // --- Systeme
     const pop = POPULATION[quality];
+    this.drivers = new NpcDrivers(pop.drivers);
     this.rig = new CameraRig(this.camera, this.city.buildingBoxes);
     this.input = new Input(canvas);
     this.crewSys = new Crew(this);
@@ -268,9 +275,18 @@ export class Game implements GameContext {
     this.save();
   }
 
+  attachCloud(c: Cloud): void {
+    if (this.cloud) return;
+    this.cloud = c;
+    c.onBoard = () => this.phone.refresh('players');
+    c.watchBoard();
+    c.push(this.state);
+  }
+
   save(): void {
     this.state.hours = this.tod.hours;
     saveState(this.state);
+    this.cloud?.push(this.state);
   }
 
   // ---------------------------------------------------------------- Grafik
@@ -289,6 +305,7 @@ export class Game implements GameContext {
     const pop = POPULATION[level];
     this.traffic?.setMaxCars(pop.cars);
     this.peds?.setMax(pop.peds);
+    if (this.drivers) this.drivers.max = pop.drivers;
   }
 
   setQuality(level: QualityLevel): void {
@@ -480,6 +497,7 @@ export class Game implements GameContext {
     this.traffic.update(dt, pp, obstacles, otherCars);
     this.peds.update(dt, pp);
     const pol = this.police.update(dt, pp, this.car);
+    this.drivers.update(dt, this.camera.position, this.traffic.moving, this.police.units.filter((u) => !u.deployed).map((u) => u.car));
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
     this.checkRedLight();
@@ -752,7 +770,7 @@ export class Game implements GameContext {
     const giver = this.jobs.giverInRange(p);
     if (giver) return { label: 'Auftrag annehmen', run: () => this.jobs.accept(giver) };
     const shop = this.robbery.active ? null : this.robbery.near(p);
-    if (shop && this.rp.job !== 'police') return { label: this.robbery.label(shop), run: () => this.robbery.start(shop) };
+    if (shop && this.rp.job !== 'police') return { label: this.robbery.label(shop), run: () => this.robbery.act(shop) };
     const other = this.mp.nearestOnFoot(p, 2.6);
     if (other) return { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) };
     const ride = this.mp.nearestCar(p, 3.4);
@@ -1131,7 +1149,8 @@ export class Game implements GameContext {
         const d = Math.hypot(at.x - g.player.position.x, at.z - g.player.position.z);
         if (d < 90) g.audio.alarm(Math.max(0.15, 1 - d / 90));
       },
-      crime: () => g.crime('robbery'),
+      crime: (bank) => g.crime(bank ? 'bankRobbery' : 'robbery'),
+      crewNear: (at, r) => g.crew.filter((c) => c.alive && !c.inVehicle && Math.hypot(c.position.x - at.x, c.position.z - at.z) < r).length,
       panic: (at) => g.peds.panic(tmpV.set(at.x, 0, at.z), 20),
       setWaypoint: (p, label) => g.setWaypoint(p, label),
     };
@@ -1151,6 +1170,11 @@ export class Game implements GameContext {
       setWaypoint: (p, label) => g.setWaypoint(p, label),
       beep: (go) => g.audio.raceBeep(go),
       checkpoint: () => g.audio.checkpoint(),
+      finished: (place, field, meters, ms) => {
+        if (!g.cloud || ms < 5000) return;
+        const kmh = (meters / 1000) / (ms / 3_600_000);
+        void g.cloud.recordRace(g.state.playerName, place, field, kmh);
+      },
     };
   }
 
@@ -1439,7 +1463,7 @@ export class Game implements GameContext {
     list.push({ x: this.city.tuningPoint.x, z: this.city.tuningPoint.z, color: '#ff3d8b' });
     // Läden zum Ausrauben (gelb; leer = grau) – nicht für Polizei im Dienst
     if (this.rp.job !== 'police') {
-      for (const r of this.city.robSpots) list.push({ x: r.x, z: r.z, color: this.robbery.emptyFor(r.id) > 0 ? '#7a7a7a' : '#ffcf3f' });
+      for (const r of this.city.robSpots) list.push({ x: r.x, z: r.z, color: this.robbery.emptyFor(r.id) > 0 ? '#7a7a7a' : r.bank ? '#3dffb0' : '#ffcf3f' });
     }
     return list;
   }
@@ -1524,7 +1548,12 @@ export class Game implements GameContext {
       incomeInfo: () => `Einkommen: ${g.turf.incomePerTick()} $ alle ${BALANCE.turf.incomeInterval} s.`,
       properties: () => g.city.properties.map((d) => ({ def: d, owned: g.properties.owned(d.id) })),
       tuningPoint: g.city.tuningPoint,
-      reset: () => { clearState(); g.running = false; location.reload(); },
+      reset: async () => {
+        g.running = false;
+        await g.cloud?.clear();
+        clearState();
+        location.reload();
+      },
       click: () => g.audio.click(),
       rp: {
         get job() { return g.rp.job; },
@@ -1548,6 +1577,10 @@ export class Game implements GameContext {
         openChat: () => g.chat.open(),
         race: () => { g.phone.close(); g.race.command(false); },
         get inCar() { return !!g.car; },
+        get cloud(): 'on' | 'read' | 'off' { return g.cloud ? (g.cloud.readOnly ? 'read' : 'on') : 'off'; },
+        get board() { return g.cloud?.board ?? null; },
+        get boardSlow() { return g.cloud?.boardSlow ?? false; },
+        get raceStats() { return g.cloud?.stats ?? null; },
       },
     };
   }

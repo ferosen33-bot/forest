@@ -32,14 +32,15 @@ export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 're
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
   | 'rob' // Überfall beginnt (s = Laden-ID)
-  | 'robEnd' // Überfall vorbei (s = Laden-ID, n = Beute, 0 = abgebrochen)
+  | 'robEnd' // Überfall vorbei (s = Laden-ID, n = Beute pro Kopf, 0 = abgebrochen)
+  | 'robJoin' // hilft beim Bankraub von Spieler s
   | 'race' // Rennen ausgeschrieben (s = Saat der Strecke, x/z = Start)
   | 'raceJoin' // macht beim Rennen von Spieler s mit
   | 'raceLeave' // steigt aus dem Rennen von s aus
   | 'raceGo' // Start! (s = eigene Rennen-ID, n = Teilnehmerzahl)
   | 'raceCp' // Kontrollpunkt n erreicht (s = Veranstalter)
   | 'raceFin'; // im Ziel (s = Veranstalter, n = Zeit in ms)
-export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'race', 'raceJoin', 'raceLeave', 'raceGo', 'raceCp', 'raceFin'];
+export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'robJoin', 'race', 'raceJoin', 'raceLeave', 'raceGo', 'raceCp', 'raceFin'];
 
 export type NetEvent =
   | { i: number; k: 'chat'; ch: ChatChannel; tx: string; x: number; z: number }

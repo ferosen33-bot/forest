@@ -29,6 +29,8 @@ export interface GameStateData {
   ownedProperties: string[];
   hours: number;
   taxiFares: number;
+  /** wann zuletzt gespeichert (ms) – entscheidet zwischen Handy- und Cloud-Spielstand */
+  savedAt?: number;
 }
 
 const KEY = 'crew-empire-save-v2';
@@ -66,6 +68,7 @@ export function loadState(): GameStateData {
 
 export function saveState(s: GameStateData): void {
   try {
+    s.savedAt = Date.now();
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     /* Speicher voll oder privat-Modus: Spiel läuft trotzdem weiter */

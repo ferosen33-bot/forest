@@ -102,6 +102,8 @@ export interface RobSpot {
   nx: number;
   nz: number;
   loot: [number, number];
+  /** Bank: Tresor statt Kasse – dauert länger, mehrere Spieler können helfen */
+  bank?: boolean;
 }
 
 const NEON_COLORS = ['#ff3fb4', '#38e8ff', '#ffcf3f', '#7dff6a', '#ff5a3c', '#b56bff', '#ff8a2a'];
@@ -1042,11 +1044,23 @@ export class City {
   private buildRobSpots(): void {
     const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }];
     const picked: typeof this.storeCands = [];
+    // Bank: der Laden mit langer Front, der am nächsten an Downtown (Mitte) liegt
+    let bank: (typeof this.storeCands)[number] | null = null;
+    for (const c of this.storeCands) {
+      if (c.len < 9 || keep.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 14)) continue;
+      if (!bank || Math.hypot(c.x, c.z) < Math.hypot(bank.x, bank.z) - 1e-6) bank = c;
+    }
+    if (bank) {
+      keep.push({ x: bank.x, z: bank.z });
+      this.robSpots.push({ id: 'bank', name: 'Solara Bay Savings', x: bank.x + bank.nx * 1.6, z: bank.z + bank.nz * 1.6, nx: bank.nx, nz: bank.nz, loot: [4000, 7000], bank: true });
+      this.buildBankFront(bank);
+    }
     // Kandidaten der Reihe nach (Bauordnung ist bei allen gleich), gleichmäßig über die Liste verteilt
     const n = this.storeCands.length;
     for (let k = 0; k < n && picked.length < ROB_SHOPS.length; k++) {
       const c = this.storeCands[(k * 7919) % n];
       if (keep.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 14)) continue;
+      if (bank && Math.hypot(bank.x - c.x, bank.z - c.z) < 60) continue;
       if (picked.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 70)) continue;
       picked.push(c);
     }
@@ -1068,6 +1082,36 @@ export class City {
         this.group.add(sign);
       }
     });
+  }
+
+  /** Bankfassade: goldene Leuchtschrift über dem Eingang, Säulen links und rechts, Stufe */
+  private buildBankFront(c: { x: number; z: number; nx: number; nz: number; gf: number; len: number }): void {
+    const rot = Math.atan2(c.nx, c.nz);
+    const along = { x: c.nz, z: -c.nx };
+    const stone = new THREE.MeshStandardMaterial({ color: '#e8e0cf', roughness: 0.55 });
+    // Gebälk über den Säulen, darauf die Leuchtschrift (unter einer eventuellen Markise gut lesbar)
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(c.nx !== 0 ? 0.5 : 5.0, 0.62, c.nz !== 0 ? 0.5 : 5.0), new THREE.MeshStandardMaterial({ color: '#17181c', roughness: 0.35, metalness: 0.3 }));
+    beam.position.set(c.x + c.nx * 0.4, CITY.curb + 2.95, c.z + c.nz * 0.4);
+    beam.castShadow = true;
+    this.group.add(beam);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.62), this.signMaterial('SOLARA BAY SAVINGS', '#ffd86b'));
+    sign.position.set(c.x + c.nx * 0.67, CITY.curb + 2.95, c.z + c.nz * 0.67);
+    sign.rotation.y = rot;
+    this.group.add(sign);
+    const brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', roughness: 0.3, metalness: 0.9 });
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.64, 16), stone);
+      col.position.set(c.x + c.nx * 0.4 + along.x * side * 2.2, CITY.curb + 1.32, c.z + c.nz * 0.4 + along.z * side * 2.2);
+      col.castShadow = true;
+      this.group.add(col);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 6, 16).rotateX(Math.PI / 2), brass);
+      ring.position.set(col.position.x, CITY.curb + 0.35, col.position.z);
+      this.group.add(ring);
+    }
+    const step = new THREE.Mesh(new THREE.BoxGeometry(c.nx !== 0 ? 1.1 : 5.2, 0.12, c.nz !== 0 ? 1.1 : 5.2), stone);
+    step.position.set(c.x + c.nx * 0.55, CITY.curb + 0.06, c.z + c.nz * 0.55);
+    step.receiveShadow = true;
+    this.group.add(step);
   }
 
   private buildPropertyDoors(): void {

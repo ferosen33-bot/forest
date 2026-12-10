@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RoadGraph } from '../world/RoadGraph';
 import { buildTrack, formatTime, RACE_CPS } from './Race';
-import { lootFor } from './Robbery';
+import { drillSpeed, lootFor, shareOf } from './Robbery';
 import type { RobSpot } from '../world/City';
 
 const centers = [-300, -225, -150, -75, 0, 75, 150, 225, 300];
@@ -46,5 +46,18 @@ describe('Ladenüberfall', () => {
     expect(lootFor(spot, 1)).toBe(600);
     expect(lootFor(spot, 5)).toBe(600);
     expect(lootFor(spot, 0.5) % 10).toBe(0);
+  });
+});
+
+describe('Bankraub', () => {
+  it('Helfer und Crew machen den Tresor schneller, mit Obergrenze', () => {
+    expect(drillSpeed(0, 0)).toBe(1);
+    expect(drillSpeed(1, 0)).toBeCloseTo(1.6);
+    expect(drillSpeed(10, 10)).toBeCloseTo(1 + 1.8 + 1);
+  });
+  it('teilt die Beute gerecht (auf 10 $)', () => {
+    expect(shareOf(6000, 3)).toBe(2000);
+    expect(shareOf(5000, 3)).toBe(1670);
+    expect(shareOf(5000, 0)).toBe(5000);
   });
 });
