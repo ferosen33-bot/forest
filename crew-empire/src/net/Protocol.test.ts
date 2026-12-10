@@ -129,4 +129,24 @@ describe('Glättung', () => {
     expect(out.x).toBeCloseTo(3.5, 5);
     expect(out.s).toBe(0);
   });
+  it('prüft Welt-Ereignisse (Überfall, Rennen)', () => {
+    const s = sanitizeState({ ...base(), ev: [
+      { i: 1, k: 'w', w: 'rob', s: 'r3', n: 0, x: 10, z: 20 },
+      { i: 2, k: 'w', w: 'raceFin', s: '', n: 83400.4, x: 0, z: 0 },
+      { i: 3, k: 'w', w: 'hack', s: 'x', n: 1, x: 0, z: 0 },
+      { i: 4, k: 'w', w: 'rob', s: '<script>', n: 0, x: 0, z: 0 },
+      { i: 5, k: 'w', w: 'robEnd', s: 'r1', n: 1e12, x: 1e9, z: 0 },
+    ] })!;
+    expect(s.ev.map((e) => e.i)).toEqual([1, 2, 5]);
+    const fin = s.ev[1];
+    expect(fin.k === 'w' && fin.n).toBe(83400);
+    const end = s.ev[2];
+    expect(end.k === 'w' && end.n).toBe(1e7);
+    expect(end.k === 'w' && end.x).toBe(2000);
+  });
+
+  it('kennt /rennen', () => {
+    expect(parseChat('/rennen')).toEqual({ kind: 'race', start: false });
+    expect(parseChat('/rennen start')).toEqual({ kind: 'race', start: true });
+  });
 });

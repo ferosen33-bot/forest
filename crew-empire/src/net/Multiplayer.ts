@@ -8,6 +8,7 @@ import type { City } from '../world/City';
 import {
   byteSize, MAX_EVENTS, PROTO, r2, sanitizeState,
   type ActKind, type ChatChannel, type JobId, type NetCar, type NetEvent, type Pose,
+  type WorldKind,
 } from './Protocol';
 import { RemotePlayer } from './RemotePlayer';
 import { openTransport, type Transport } from './Transport';
@@ -41,6 +42,8 @@ export class Multiplayer {
   onChat: ((from: RemotePlayer, ch: ChatChannel, tx: string, at: { x: number; z: number }) => void) | null = null;
   /** Aktion eines anderen Spielers an mich */
   onAct: ((from: RemotePlayer, a: ActKind, n: number) => void) | null = null;
+  /** Welt-Ereignis eines anderen Spielers (Überfall, Rennen) */
+  onWorld: ((from: RemotePlayer, w: WorldKind, s: string, n: number, at: { x: number; z: number }) => void) | null = null;
   onJoin: ((p: RemotePlayer) => void) | null = null;
   onLeave: ((p: RemotePlayer) => void) | null = null;
   /** für Gäste/Spieler, die stumm geschaltet wurden (über Neuladen hinweg nach Name) */
@@ -124,6 +127,11 @@ export class Multiplayer {
     this.push({ i: this.seq++, k: 'chat', ch, tx, x: r2(at.x), z: r2(at.z) });
   }
 
+  /** Welt-Ereignis an alle (Überfall-Alarm, Rennen) */
+  world(w: WorldKind, s: string, n: number, at: { x: number; z: number }): void {
+    this.push({ i: this.seq++, k: 'w', w, s, n: Math.round(n), x: r2(at.x), z: r2(at.z) });
+  }
+
   act(to: RemotePlayer, a: ActKind, n = 0): void {
     this.push({ i: this.seq++, k: 'act', to: to.id, a, n: Math.round(n) });
   }
@@ -195,6 +203,7 @@ export class Multiplayer {
         if (e.k === 'act' && e.a === 'hit') r.punch();
         if (r.muted) continue;
         if (e.k === 'chat') this.onChat?.(r, e.ch, e.tx, { x: e.x, z: e.z });
+        else if (e.k === 'w') this.onWorld?.(r, e.w, e.s, e.n, { x: e.x, z: e.z });
         else if (e.to === me) this.onAct?.(r, e.a, e.n);
       }
     }
@@ -224,6 +233,12 @@ export class Multiplayer {
       for (const r of this.remotes.values()) r.dispose();
       this.remotes.clear();
     } else if (!online) this.lastSent.clear(); // nach dem Wiederverbinden alles neu schicken
+    // Mitfahrer sitzen im Auto ihres Fahrers (bei uns oder bei einem anderen Spieler)
+    const me = t.selfId();
+    for (const r of this.remotes.values()) {
+      const ride = r.state.ride;
+      r.rideCar = !ride || r.state.in ? null : ride === me ? local.car : this.remotes.get(ride)?.car ?? null;
+    }
     for (const r of this.remotes.values()) r.update(dt, now, this.city, this.noCollide);
   }
 

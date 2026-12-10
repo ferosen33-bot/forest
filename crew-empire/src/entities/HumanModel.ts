@@ -8,8 +8,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
-import type { CharacterRig, Outfit } from './CharacterModel';
-import type { Pose } from '../net/Protocol';
+import type { CharacterRig, Outfit, RigPose } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
@@ -194,12 +193,13 @@ function hairFor(style: string, body: BodyType): string[] {
 
 const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
 /** Emotes mit eigener Schleifen-Animation (Hände hoch / Handschellen: Arme werden gezielt ausgerichtet) */
-const POSE_CLIPS: Partial<Record<Pose, string>> = {
+const POSE_CLIPS: Partial<Record<RigPose, string>> = {
+  drive: 'Driving_Loop', ride: 'Sitting_Idle_Loop',
   dance: 'Dance_Loop', sit: 'Sitting_Idle_Loop', fold: 'Idle_FoldArms_Loop', phone: 'Idle_TalkingPhone_Loop',
   crouch: 'Crouch_Idle_Loop', talk: 'Idle_Talking_Loop', no: 'Idle_No_Loop', handsup: 'Idle_Loop', cuffed: 'Idle_Loop',
 };
 /** Armrichtungen im Figurenraum (+z vorne, +x links der Figur): [Oberarm, Unterarm] für die linke Seite */
-const ARM_POSES: Partial<Record<Pose, [THREE.Vector3, THREE.Vector3]>> = {
+const ARM_POSES: Partial<Record<RigPose, [THREE.Vector3, THREE.Vector3]>> = {
   handsup: [new THREE.Vector3(0.62, 0.74, 0.12).normalize(), new THREE.Vector3(0.06, 1, 0.08).normalize()],
   cuffed: [new THREE.Vector3(0.2, -0.88, -0.42).normalize(), new THREE.Vector3(-0.62, -0.22, -0.75).normalize()],
 };
@@ -242,7 +242,8 @@ export class HumanModel implements CharacterRig {
   private knockedOut = false;
   private getUp: { a: THREE.AnimationAction; t: number; dur: number } | null = null;
   private punchSide = 1;
-  private pose: Pose = 'none';
+  private pose: RigPose = 'none';
+  private bones: { pelvis: THREE.Object3D; head: THREE.Object3D } | null = null;
   private poseAct: THREE.AnimationAction | null = null;
   private poseW = 0;
   private poseOld: { a: THREE.AnimationAction; w: number } | null = null;
@@ -324,6 +325,8 @@ export class HumanModel implements CharacterRig {
 
     // Kopfschmuck am Kopfknochen (Geometrie im Figurenraum → in Knochenraum umrechnen)
     const headBone = inst.getObjectByName('Head')!;
+    const pelvisBone = inst.getObjectByName('pelvis');
+    if (pelvisBone) this.bones = { pelvis: pelvisBone, head: headBone };
     const toHead = asset.headRest.clone().invert();
     const attach = (geo: THREE.BufferGeometry, mat: THREE.Material, model = new THREE.Matrix4(), shadow = true) => {
       const mesh = new THREE.Mesh(geo, mat);
@@ -485,7 +488,11 @@ export class HumanModel implements CharacterRig {
     }
   }
 
-  setPose(p: Pose): void {
+  seatBones(): { pelvis: THREE.Object3D; head: THREE.Object3D } | null {
+    return this.bones;
+  }
+
+  setPose(p: RigPose): void {
     if (p === this.pose) return;
     this.pose = p;
     if (this.poseAct) {

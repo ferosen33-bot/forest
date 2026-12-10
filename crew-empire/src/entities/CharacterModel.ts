@@ -7,6 +7,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Pose } from '../net/Protocol';
 
+/** Haltung einer Figur: RP-Emotes plus Sitzen im Auto (Fahrer / Mitfahrer) */
+export type RigPose = Pose | 'drive' | 'ride';
+
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
 export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
 
@@ -50,8 +53,10 @@ export interface CharacterRig {
   hit(): void;
   setKnockedOut(v: boolean): void;
   /** Haltung / Emote (Rollenspiel): tanzen, sitzen, Hände hoch, Handschellen … */
-  setPose(p: Pose): void;
+  setPose(p: RigPose): void;
   update(dt: number, speed: number): void;
+  /** Becken- und Kopfknochen (zum Ausrichten auf einem Autositz); null = einfache Ersatzfigur */
+  seatBones(): { pelvis: THREE.Object3D; head: THREE.Object3D } | null;
 }
 
 export function createCharacterModel(o: Outfit): CharacterRig {
@@ -248,7 +253,11 @@ export class CharacterModel implements CharacterRig {
     this.knockedOut = v;
   }
 
-  setPose(_p: Pose): void {
+  seatBones(): null {
+    return null;
+  }
+
+  setPose(_p: RigPose): void {
     /* einfache Ersatzfigur: keine Emotes */
   }
 

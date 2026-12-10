@@ -6,7 +6,8 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import type { City } from '../world/City';
 import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
-import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle } from './CarParts';
+import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle, type SeatLayout } from './CarParts';
+import type { CharacterRig } from './CharacterModel';
 import { cleanNormals, loopSubdivide } from './Subdivide';
 import { bodyDetails, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
 import { cutDriverDoor, type DoorParts } from './CarDoor';
@@ -575,6 +576,17 @@ export interface DriveInput {
 
 const fwd = new THREE.Vector3();
 const tmp = { x: 0, z: 0 };
+const _sp = new THREE.Vector3(), _sh = new THREE.Vector3(), _sInv = new THREE.Matrix4();
+
+/** Ein Sitzplatz: Anker im Innenraum (Becken-Punkt), Kopf-Obergrenze unterm Dach, wer dort sitzt */
+interface SeatSlot {
+  anchor: THREE.Group;
+  headMax: number;
+  ch: Character | null;
+  rig: CharacterRig | null;
+  /** wo die Figur vorher hing (Szene) – dorthin kommt sie beim Aussteigen zurück */
+  home: THREE.Object3D | null;
+}
 
 export class Vehicle {
   readonly group = new THREE.Group();
@@ -606,6 +618,8 @@ export class Vehicle {
   private glassMesh!: THREE.Mesh;
   private rimMeshes: THREE.Mesh[] = [];
   private driverMesh: THREE.Mesh | null = null;
+  /** 0 Fahrer (links, +x), 1 Beifahrer, 2/3 hinten */
+  private seatSlots: SeatSlot[] = [];
   /** Fahrertür: Drehpunkt am Scharnier, Lackteil (für Tuning), Kabinenauskleidung */
   private doorPivot: THREE.Group | null = null;
   private doorPaint: THREE.Mesh | null = null;
@@ -768,6 +782,107 @@ export class Vehicle {
       this.nearOnly.push(mk(ig.seats, M.interior), mk(ig.dash, M.dash));
       this.driverMesh = mk(ig.driver, M.person);
       this.driverMesh.visible = false;
+      this.addSeats(ig.layout);
+    }
+  }
+
+  private addSeats(l: SeatLayout): void {
+    for (const [x, z] of [[l.sx, l.fz], [-l.sx, l.fz], [l.sx, l.rz], [-l.sx, l.rz]]) {
+      const anchor = new THREE.Group();
+      anchor.position.set(x, l.hipY, z);
+      this.visual.add(anchor);
+      // Kopfknochen sitzt ~0.2 m unter dem Scheitel, dazu etwas Luft zum Dachhimmel
+      this.seatSlots.push({ anchor, headMax: l.roofY - l.hipY - 0.32, ch: null, rig: null, home: null });
+    }
+  }
+
+  /** Anzahl Sitzplätze (0 = keine, z. B. Ersatzmodell ohne Innenraum) */
+  get seatCount(): number {
+    return this.seatSlots.length;
+  }
+
+  /** Auf welchem Sitz sitzt `ch`? (−1 = gar nicht) */
+  seatOf(ch: Character): number {
+    return this.seatSlots.findIndex((s) => s.ch === ch);
+  }
+
+  /** erster freier Sitz ab `from` (−1 = voll) */
+  freeSeat(from = 1): number {
+    for (let i = from; i < this.seatSlots.length; i++) if (!this.seatSlots[i].ch) return i;
+    return -1;
+  }
+
+  /**
+   * Figur sichtbar auf Sitz `i` setzen (Fahrer: Lenkrad-Animation, sonst Mitfahrer).
+   * Wer dort schon sitzt, steigt aus. Gibt false zurück, wenn es den Sitz nicht gibt.
+   */
+  seat(i: number, ch: Character): boolean {
+    const s = this.seatSlots[i];
+    if (!s) return false;
+    if (s.ch === ch) return true;
+    if (s.ch) this.unseat(s.ch);
+    if (ch.seatedIn) ch.seatedIn.unseat(ch);
+    const root = ch.object;
+    s.ch = ch;
+    s.home = root.parent;
+    s.anchor.add(root);
+    root.position.set(0, 0, 0);
+    root.rotation.set(0, 0, 0);
+    root.visible = true;
+    ch.seatedIn = this;
+    ch.setSeated(true);
+    this.poseSeat(s, i);
+    return true;
+  }
+
+  /** Figur steigt aus: hängt wieder in der Szene (an derselben Weltposition) */
+  unseat(ch: Character): void {
+    const s = this.seatSlots.find((q) => q.ch === ch);
+    if (ch.seatedIn === this) ch.seatedIn = null;
+    if (!s) return;
+    const root = ch.object;
+    s.ch = null;
+    s.rig = null;
+    if (root.parent === s.anchor) {
+      const home = s.home ?? this.group.parent;
+      if (home) home.attach(root);
+      else root.removeFromParent();
+      root.rotation.set(0, root.rotation.y, 0);
+    }
+    s.home = null;
+    ch.setSeated(false);
+    ch.model.setPose('none');
+  }
+
+  private poseSeat(s: SeatSlot, i: number): void {
+    const rig = s.ch!.model;
+    s.rig = rig;
+    rig.setPose(i === 0 ? 'drive' : 'ride');
+    // Ersatzfigur ohne Knochen kann nicht sitzen: dann lieber unsichtbar (Silhouette übernimmt)
+    if (!rig.seatBones()) rig.root.visible = false;
+  }
+
+  /** Sitzende Figuren animieren und Becken/Kopf exakt auf Sitz und unter das Dach legen */
+  private updateSeats(dt: number): void {
+    for (let i = 0; i < this.seatSlots.length; i++) {
+      const s = this.seatSlots[i];
+      const ch = s.ch;
+      if (!ch) continue;
+      // Figur wurde entsorgt oder woanders hingehängt → Sitz freigeben
+      if (ch.object.parent !== s.anchor) { s.ch = null; s.rig = null; if (ch.seatedIn === this) { ch.seatedIn = null; ch.setSeated(false); } continue; }
+      if (ch.model !== s.rig) this.poseSeat(s, i); // neues Outfit = neues Modell
+      const rig = ch.model;
+      rig.update(dt, 0);
+      const b = rig.seatBones();
+      if (!b) continue;
+      const root = rig.root;
+      root.updateMatrixWorld(true);
+      _sInv.copy(s.anchor.matrixWorld).invert();
+      _sp.setFromMatrixPosition(b.pelvis.matrixWorld).applyMatrix4(_sInv);
+      _sh.setFromMatrixPosition(b.head.matrixWorld).applyMatrix4(_sInv);
+      root.position.x -= _sp.x;
+      root.position.z -= _sp.z;
+      root.position.y -= Math.max(_sp.y, _sh.y - s.headMax);
     }
   }
 
@@ -1020,7 +1135,11 @@ export class Vehicle {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.heading;
     this.visual.rotation.set(this.pitch, 0, this.roll);
-    if (this.driverMesh) this.driverMesh.visible = this.occupied || !!this.driver || this.playerDriven;
+    if (this.driverMesh) {
+      const real = this.seatSlots[0]?.ch;
+      this.driverMesh.visible = (this.occupied || !!this.driver || this.playerDriven) && !(real && real.model.seatBones());
+    }
+    if (this.seatSlots.length) this.updateSeats(dt);
     this.wheelSpin += (this.speed / this.wheelR) * dt;
     this.wheels.forEach((w, i) => {
       w.rotation.y = i < 2 ? -this.steer : 0;
@@ -1071,6 +1190,7 @@ export class Vehicle {
   }
 
   dispose(): void {
+    for (const s of this.seatSlots) if (s.ch) this.unseat(s.ch);
     Vehicle.live.delete(this);
     this.group.removeFromParent();
     if (this.neon) { this.neon.entry.m.dispose(); neonMats.delete(this.neon.entry); }

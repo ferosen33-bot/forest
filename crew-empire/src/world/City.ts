@@ -80,6 +80,30 @@ export interface CityOptions {
 }
 
 const SIGN_TEXTS = ['BAR', 'KIOSK', '24/7', 'DÖNER', 'CLUB', 'MOTEL', 'PIZZA', 'GARAGE', 'NAILS', 'TATTOO', 'PFANDHAUS', 'LOUNGE', 'SPÄTI', 'BILLARD', 'NOODLES', 'CASINO'];
+/** Läden, die man überfallen kann (eigene Namen, Neonschild über der Tür) */
+const ROB_SHOPS: { name: string; sign: string; color: string; loot: [number, number] }[] = [
+  { name: 'Quickstop 24/7', sign: 'QUICKSTOP', color: '#38e8ff', loot: [280, 520] },
+  { name: 'Bay Liquor', sign: 'LIQUOR', color: '#ff3fb4', loot: [350, 650] },
+  { name: 'Coral Juwelier', sign: 'JUWELIER', color: '#ffcf3f', loot: [700, 1300] },
+  { name: 'Sunset Markt', sign: 'MARKT 24/7', color: '#7dff6a', loot: [250, 480] },
+  { name: 'Pier Pfandhaus', sign: 'PFANDHAUS', color: '#ff8a2a', loot: [450, 850] },
+  { name: 'Palmen-Späti', sign: 'SPÄTI', color: '#b56bff', loot: [220, 420] },
+  { name: 'Neon Elektro', sign: 'ELEKTRO', color: '#38e8ff', loot: [500, 950] },
+  { name: 'Marina Tankshop', sign: 'TANKSHOP', color: '#ff5a3c', loot: [300, 560] },
+];
+
+export interface RobSpot {
+  id: string;
+  name: string;
+  /** Punkt vor der Ladentür (Gehweg) */
+  x: number;
+  z: number;
+  /** Fassaden-Normale (zeigt auf die Straße) */
+  nx: number;
+  nz: number;
+  loot: [number, number];
+}
+
 const NEON_COLORS = ['#ff3fb4', '#38e8ff', '#ffcf3f', '#7dff6a', '#ff5a3c', '#b56bff', '#ff8a2a'];
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -96,6 +120,10 @@ export class City {
   /** Position der Laternenköpfe – die dynamischen Lichter wandern dorthin. */
   readonly lamps: THREE.Vector3[] = [];
   readonly hqRecruitPoint = new THREE.Vector3();
+  /** Läden für Überfälle (bei allen Spielern gleich: feste Stadt-Saat, feste Auswahl) */
+  readonly robSpots: RobSpot[] = [];
+  private storeCands: { x: number; z: number; nx: number; nz: number; gf: number; len: number }[] = [];
+  private reserved: { x: number; z: number }[] = [];
   readonly spawnPoint = new THREE.Vector3();
   /** Vor der Polizeiwache (hier landet man nach einer Festnahme) */
   readonly policePoint = new THREE.Vector3();
@@ -176,6 +204,7 @@ export class City {
     this.buildGround();
     for (const b of this.blocks) this.buildBlock(b);
     this.buildPropertyDoors();
+    this.buildRobSpots();
     this.buildStreetExtras();
     this.buildRoadMarkings();
     this.buildBeach();
@@ -408,6 +437,8 @@ export class City {
 
   private decorateStorefront(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, gf: number): void {
     const len = Math.hypot(bx - ax, bz - az);
+    // Kandidat für einen Laden zum Ausrauben (zieht keine Zufallszahlen → Stadt bleibt gleich)
+    if (len > 7) this.storeCands.push({ x: (ax + bx) / 2, z: (az + bz) / 2, nx, nz, gf, len });
     const dirX = (bx - ax) / len, dirZ = (bz - az) / len;
     const rot = Math.atan2(nx, nz);
     // Neonschild flach über dem Laden
@@ -1007,6 +1038,38 @@ export class City {
   }
 
   /** Eingänge der kaufbaren Wohnungen: Vordach, warmes Licht, Neonschild. */
+  /** Feste Auswahl an Läden über die Stadt verteilt (Abstand ≥ 70 m), mit eigenem Ausleger-Schild */
+  private buildRobSpots(): void {
+    const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }];
+    const picked: typeof this.storeCands = [];
+    // Kandidaten der Reihe nach (Bauordnung ist bei allen gleich), gleichmäßig über die Liste verteilt
+    const n = this.storeCands.length;
+    for (let k = 0; k < n && picked.length < ROB_SHOPS.length; k++) {
+      const c = this.storeCands[(k * 7919) % n];
+      if (keep.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 14)) continue;
+      if (picked.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 70)) continue;
+      picked.push(c);
+    }
+    picked.forEach((c, i) => {
+      const shop = ROB_SHOPS[i];
+      this.robSpots.push({ id: `r${i}`, name: shop.name, x: c.x + c.nx * 1.4, z: c.z + c.nz * 1.4, nx: c.nx, nz: c.nz, loot: shop.loot });
+      // Ausleger-Schild quer zur Fassade über der Tür: dunkler Kasten, Leuchtschrift auf beiden Seiten
+      const rot = Math.atan2(c.nx, c.nz);
+      const cx = c.x + c.nx * 1.45, cz = c.z + c.nz * 1.45, y = CITY.curb + 3.1;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(c.nx !== 0 ? 2.75 : 0.07, 0.78, c.nz !== 0 ? 2.75 : 0.07), new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.5, metalness: 0.4 }));
+      box.position.set(cx, y, cz);
+      this.group.add(box);
+      const mat = this.signMaterial(shop.sign, shop.color);
+      for (const side of [1, -1]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), mat);
+        // Seitenrichtung (parallel zur Fassade) = (nz, −nx)
+        sign.position.set(cx + c.nz * 0.045 * side, y, cz - c.nx * 0.045 * side);
+        sign.rotation.y = rot + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        this.group.add(sign);
+      }
+    });
+  }
+
   private buildPropertyDoors(): void {
     const sw = CITY.sidewalk;
     for (const p of PROPERTY_SPOTS) {
@@ -1018,6 +1081,7 @@ export class City {
       const ox = south ? 0 : 1, oz = south ? 1 : 0;
       const rot = Math.atan2(ox, oz);
       this.doorMats.push(buildEntrance(this.group, fx, CITY.curb, fz, rot, 2.2, 2.75, 'brass'));
+      this.reserved.push({ x: fx, z: fz });
       const frameM = new THREE.MeshStandardMaterial({ color: '#d9c7a0', roughness: 0.4, metalness: 0.6 });
       const frame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 0.2), frameM);
       frame.position.set(fx + ox * 0.1, CITY.curb + 2.9, fz + oz * 0.1);

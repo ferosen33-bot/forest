@@ -29,9 +29,22 @@ export type ActKind =
   | 'id'; // Ausweis zeigen
 export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id'];
 
+/** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
+export type WorldKind =
+  | 'rob' // Überfall beginnt (s = Laden-ID)
+  | 'robEnd' // Überfall vorbei (s = Laden-ID, n = Beute, 0 = abgebrochen)
+  | 'race' // Rennen ausgeschrieben (s = Saat der Strecke, x/z = Start)
+  | 'raceJoin' // macht beim Rennen von Spieler s mit
+  | 'raceLeave' // steigt aus dem Rennen von s aus
+  | 'raceGo' // Start! (s = eigene Rennen-ID, n = Teilnehmerzahl)
+  | 'raceCp' // Kontrollpunkt n erreicht (s = Veranstalter)
+  | 'raceFin'; // im Ziel (s = Veranstalter, n = Zeit in ms)
+export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'race', 'raceJoin', 'raceLeave', 'raceGo', 'raceCp', 'raceFin'];
+
 export type NetEvent =
   | { i: number; k: 'chat'; ch: ChatChannel; tx: string; x: number; z: number }
-  | { i: number; k: 'act'; to: string; a: ActKind; n: number };
+  | { i: number; k: 'act'; to: string; a: ActKind; n: number }
+  | { i: number; k: 'w'; w: WorldKind; s: string; n: number; x: number; z: number };
 
 export interface NetCar {
   k: VehicleKind;
@@ -159,6 +172,12 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
     if (!tx || !CHANNELS.includes(e.ch as ChatChannel)) return null;
     return { i: e.i, k: 'chat', ch: e.ch as ChatChannel, tx, x: num(e.x, -WORLD, WORLD), z: num(e.z, -WORLD, WORLD) };
   }
+  if (e.k === 'w') {
+    if (!WORLD_KINDS.includes(e.w as WorldKind)) return null;
+    const id = e.s === '' ? '' : cleanId(e.s);
+    if (id === null) return null;
+    return { i: e.i, k: 'w', w: e.w as WorldKind, s: id, n: Math.round(num(e.n, 0, 1e7)), x: num(e.x, -WORLD, WORLD), z: num(e.z, -WORLD, WORLD) };
+  }
   if (e.k === 'act') {
     const to = cleanId(e.to);
     if (!to || !ACTS.includes(e.a as ActKind)) return null;
@@ -213,6 +232,7 @@ export type ChatCommand =
   | { kind: 'chat'; ch: ChatChannel; tx: string }
   | { kind: 'emote'; pose: Pose }
   | { kind: 'help' }
+  | { kind: 'race'; start: boolean }
   | { kind: 'error'; text: string };
 
 const EMOTES: Record<string, Pose> = {
@@ -239,6 +259,7 @@ export function parseChat(input: string): ChatCommand | null {
     case 'f': case 'funk': case 'r': case 'radio': return need('radio');
     case 'w': case 'flüster': case 'flüstern': case 'whisper': return need('whisper');
     case 'notruf': case '911': case '112': return need('call');
+    case 'rennen': case 'race': return { kind: 'race', start: /^(start|los|go)$/i.test(rest) };
     case 'würfel': case 'wuerfel': case 'roll': case 'dice': {
       const sides = Math.max(2, Math.min(100, parseInt(rest, 10) || 6));
       return { kind: 'chat', ch: 'roll', tx: `${1 + Math.floor(Math.random() * sides)}/${sides}` };
@@ -278,5 +299,6 @@ export const HELP_LINES = [
   '/me Handlung · /do Beschreibung · /würfel [Seiten]',
   '/ooc außerhalb der Rolle (alle) · /funk Dienstfunk',
   '/notruf Text → Polizei & Sanitäter bekommen deinen Standort',
+  '/rennen im Auto → Straßenrennen ausschreiben · /rennen start → sofort los',
   `/e Emote: ${EMOTE_LIST.join(', ')}`,
 ];

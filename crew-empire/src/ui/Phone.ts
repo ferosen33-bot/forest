@@ -77,6 +77,9 @@ export interface PhoneRp {
   /** false = Adresse ungültig */
   setServer(url: string | null): boolean;
   openChat(): void;
+  /** Straßenrennen ausschreiben (nur am Steuer) */
+  race(): void;
+  readonly inCar: boolean;
 }
 
 export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
@@ -244,6 +247,8 @@ export class Phone {
         return `${this.header('Spieler')}
           <div class="card"><h4>${st}</h4><p>${rp.label ? `Raum: ${esc(rp.label)}` : 'Andere Spieler siehst du, sobald ihr im selben Raum seid.'}</p>
             <div class="row2" style="margin-top:8px"><button class="pbtn" data-act="chat">💬 Chat</button><button class="pbtn danger" data-act="call">📞 Notruf</button></div></div>
+          <div class="card"><h4>🏁 Straßenrennen</h4><p>${rp.inCar ? 'Fahrer in der Nähe (140 m) werden gefragt, ob sie mitfahren. Allein fährst du gegen die Uhr.' : 'Setz dich ans Steuer, dann kannst du ein Rennen ausschreiben (oder /rennen im Chat).'}</p>
+            <button class="pbtn" data-act="race" style="margin-top:8px"${rp.inCar ? '' : ' disabled'}>Rennen ausschreiben</button></div>
           ${list || '<p style="opacity:.7">Gerade ist niemand sonst online.</p>'}
           <div class="card"><h4>Server</h4><p>Eigener Mehrspieler-Server (Ordner <i>server/</i>), z. B. <i>meinserver.de</i>. Leer lassen = automatisch.</p>
             <input id="srv-url" class="pinput" placeholder="wss://…" value="${esc(rp.server ?? '')}" maxlength="200" />
@@ -289,6 +294,7 @@ export class Phone {
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
     act('dutycar', () => { h.rp.dutyCar(); this.close(); });
     act('chat', () => { this.close(); h.rp.openChat(); });
+    act('race', () => h.rp.race());
     act('call', () => { h.rp.call('Ich brauche Hilfe!'); this.close(); });
     act('srv-clear', () => { h.rp.setServer(null); this.go('players'); });
     act('srv-save', () => {

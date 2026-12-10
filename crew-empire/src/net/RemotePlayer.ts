@@ -43,6 +43,8 @@ export class RemotePlayer {
   private tagKey = '';
   /** sichtbar in der Welt (nicht in Wohnung / nicht Mitfahrer) */
   shown = true;
+  /** Auto, in dem er als Mitfahrer sitzt (vom Mehrspieler-Modul jedes Bild gesetzt) */
+  rideCar: Vehicle | null = null;
 
   constructor(readonly id: string, state: NetState, private scene: THREE.Scene, layer: HTMLElement, guest: boolean) {
     this.state = state;
@@ -82,7 +84,7 @@ export class RemotePlayer {
     if (ok !== this.outfitKey) {
       this.outfitKey = ok;
       this.char.setOutfit(s.o);
-      this.char.model.setPose(s.pose);
+      if (!this.char.seated) this.char.model.setPose(s.pose);
       if (!this.char.alive) this.char.model.setKnockedOut(true);
     }
     if (s.n !== prev.n) this.char.name = s.n;
@@ -90,7 +92,7 @@ export class RemotePlayer {
       if (s.ko && this.char.alive) this.char.knockOut();
       else if (!s.ko && !this.char.alive) this.char.revive(1);
     }
-    this.char.model.setPose(s.pose);
+    if (!this.char.seated) this.char.model.setPose(s.pose);
     this.syncCar(s.car);
   }
 
@@ -151,11 +153,22 @@ export class RemotePlayer {
       v.speed = sn.s;
       v.steer += ((s.car?.st ?? 0) * 0.55 - v.steer) * Math.min(1, dt * 10);
       v.object.visible = this.shown;
-      v.updateVisual(dt, city);
       this.char.inVehicle = true;
+      // sitzt sichtbar am Steuer (Ersatzmodell ohne Innenraum: unsichtbar)
+      if (v.seatOf(this.char) !== 0 && !v.seat(0, this.char)) this.char.object.visible = false;
+      v.updateVisual(dt, city);
       this.char.position.copy(v.position);
-      this.char.object.visible = false;
+    } else if (this.rideCar && !s.in) {
+      // Mitfahrer: Platz im Auto des Fahrers (dessen Auto aktualisiert die Figur)
+      const v = this.rideCar;
+      this.char.inVehicle = true;
+      if (v.seatOf(this.char) < 0) {
+        const i = v.freeSeat(1);
+        if (i < 0 || !v.seat(i, this.char)) this.char.object.visible = false;
+      }
+      this.char.position.copy(v.position);
     } else {
+      if (this.char.seatedIn) this.char.seatedIn.unseat(this.char);
       this.char.inVehicle = false;
       this.char.object.visible = this.shown;
       this.char.position.set(sn.x, this.char.position.y, sn.z);
@@ -200,6 +213,7 @@ export class RemotePlayer {
   }
 
   dispose(): void {
+    this.char.seatedIn?.unseat(this.char);
     this.char.dispose();
     this.car?.dispose();
     this.tag.remove();

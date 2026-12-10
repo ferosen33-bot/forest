@@ -9,9 +9,9 @@ import type { RoadGraph } from '../world/RoadGraph';
 import type { GameContext } from './Context';
 import { policeOutfit } from './Factions';
 
-export type Crime = 'assault' | 'ko' | 'carTheft' | 'hitPolice' | 'koPolice' | 'runOver';
+export type Crime = 'assault' | 'ko' | 'carTheft' | 'hitPolice' | 'koPolice' | 'runOver' | 'robbery';
 
-const HEAT: Record<Crime, number> = { assault: 0.6, ko: 1, carTheft: 1, hitPolice: 0.8, koPolice: 1.5, runOver: 1.2 };
+const HEAT: Record<Crime, number> = { assault: 0.6, ko: 1, carTheft: 1, hitPolice: 0.8, koPolice: 1.5, runOver: 1.2, robbery: 2 };
 
 interface Unit {
   car: Vehicle;

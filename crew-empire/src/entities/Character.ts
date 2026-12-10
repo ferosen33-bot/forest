@@ -32,6 +32,11 @@ export class Character {
   private hpFill: THREE.Sprite;
   private hpShowTimer = 0;
   private ring: THREE.Mesh;
+  private ringOn: boolean;
+  /** sitzt sichtbar auf einem Autositz (Figur hängt dann am Auto) */
+  seated = false;
+  /** Auto, in dem die Figur gerade sichtbar sitzt */
+  seatedIn: { unseat(ch: Character): void } | null = null;
 
   constructor(
     public team: Team,
@@ -49,7 +54,8 @@ export class Character {
       color: new THREE.Color(ringColor ?? 0xffffff).multiplyScalar(2), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.ring.position.y = 0.04;
-    this.ring.visible = ringColor !== null;
+    this.ringOn = ringColor !== null;
+    this.ring.visible = this.ringOn;
     this.model.root.add(this.ring);
 
     // Lebensbalken (Sprites schauen immer zur Kamera)
@@ -70,6 +76,13 @@ export class Character {
 
   get object(): THREE.Object3D {
     return this.model.root;
+  }
+
+  /** Auf einen Autositz setzen / wieder aufstehen: Ring und Lebensbalken ausblenden */
+  setSeated(on: boolean): void {
+    this.seated = on;
+    this.ring.visible = this.ringOn && !on;
+    if (on) this.hpBar.visible = false;
   }
 
   /** Neues Aussehen (Charakter-Editor): Modell austauschen, Ring & Lebensbalken mitnehmen. */

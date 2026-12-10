@@ -161,7 +161,10 @@ export interface CabinBox {
   max: THREE.Vector3;
 }
 
-const interiorCache = new Map<string, { seats: THREE.BufferGeometry; dash: THREE.BufferGeometry; driver: THREE.BufferGeometry }>();
+/** Sitzplätze im Fahrzeugraum: Becken-Höhe, Dach, Querabstand, vordere/hintere Reihe */
+export interface SeatLayout { sx: number; hipY: number; roofY: number; fz: number; rz: number }
+
+const interiorCache = new Map<string, { seats: THREE.BufferGeometry; dash: THREE.BufferGeometry; driver: THREE.BufferGeometry; layout: SeatLayout }>();
 
 /** Sitze, Armaturenbrett mit Lenkrad, Fahrer-Silhouette (Fahrer sitzt links = +x) */
 export function interiorGeometry(key: string, c: CabinBox) {
@@ -212,7 +215,9 @@ export function interiorGeometry(key: string, c: CabinBox) {
   const armR = roundedBox(0.08, 0.08, 0.42).rotateX(0.5).translate(sx - 0.15, floor + 0.6, fz + 0.08);
   const driver = mergeGeometries([head, torso, armL, armR].map((q) => { q.deleteAttribute('uv'); return q; }))!;
   for (const q of [seats, dash, driver]) q.scale(1, sy, 1).translate(0, floorY, 0);
-  g = { seats, dash, driver };
+  // Becken knapp über dem Sitzpolster (Polster oben bei 0.26 in Normmaßen), etwas vor der Lehne
+  const layout: SeatLayout = { sx, hipY: floorY + 0.34 * sy, roofY: c.max.y - 0.04, fz: fz - 0.06, rz: rz + 0.1 };
+  g = { seats, dash, driver, layout };
   interiorCache.set(key, g);
   return g;
 }

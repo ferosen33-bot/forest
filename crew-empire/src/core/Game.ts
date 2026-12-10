@@ -43,6 +43,8 @@ import { Multiplayer, type MpLocal } from '../net/Multiplayer';
 import type { JobId } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
+import { Robbery, type RobHost } from '../game/Robbery';
+import { Race, type RaceHost } from '../game/Race';
 import { Chat } from '../ui/Chat';
 import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
@@ -115,6 +117,8 @@ export class Game implements GameContext {
   readonly mp: Multiplayer;
   readonly chat: Chat;
   readonly rp: Roleplay;
+  readonly robbery: Robbery;
+  readonly race: Race;
   /** Mitfahrer im Auto eines anderen Spielers */
   private riding: RemotePlayer | null = null;
   private dutyCar: Vehicle | null = null;
@@ -214,8 +218,15 @@ export class Game implements GameContext {
     this.properties = new Properties(this, this.city);
     this.tuning = new TuningShop((r) => this.onTuningPaid(r), () => this.hud.show(true), () => this.audio.click());
     this.mp = new Multiplayer(this.scene, this.city);
-    this.chat = new Chat((c) => this.rp.command(c), () => this.audio.click());
+    this.chat = new Chat((c) => (c.kind === 'race' ? this.race.command(c.start) : this.rp.command(c)), () => this.audio.click());
     this.rp = new Roleplay(this.rpHost());
+    this.robbery = new Robbery(this.robHost());
+    this.race = new Race(this.raceHost());
+    this.mp.onWorld = (from, w, s, n, at) => {
+      if (from.muted) return;
+      this.robbery.heard(from, w, s, n);
+      this.race.heard(from, w, s, n, at);
+    };
     document.getElementById('ko-giveup')!.addEventListener('click', () => { if (this.rp.downed) this.koTimer = 999; });
     // feste Anzahl Raumlichter (Intensität 0 draußen) → keine Shader-Neukompilierung beim Betreten
     for (let i = 0; i < 4; i++) {
@@ -444,7 +455,10 @@ export class Game implements GameContext {
     else if (this.car) this.updateDriving(dt);
     else this.updateOnFoot(dt);
     this.rp.update(dt);
-    this.player.model.setPose(this.player.alive ? this.rp.pose : 'none');
+    this.robbery.update(dt);
+    this.race.update(dt);
+    this.syncSeats();
+    if (!this.player.seated) this.player.model.setPose(this.player.alive ? this.rp.pose : 'none');
     this.mp.update(dt, this.mpLocal());
 
     const pp = this.player.position;
@@ -737,6 +751,8 @@ export class Game implements GameContext {
     }
     const giver = this.jobs.giverInRange(p);
     if (giver) return { label: 'Auftrag annehmen', run: () => this.jobs.accept(giver) };
+    const shop = this.robbery.active ? null : this.robbery.near(p);
+    if (shop && this.rp.job !== 'police') return { label: this.robbery.label(shop), run: () => this.robbery.start(shop) };
     const other = this.mp.nearestOnFoot(p, 2.6);
     if (other) return { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) };
     const ride = this.mp.nearestCar(p, 3.4);
@@ -832,7 +848,6 @@ export class Game implements GameContext {
     // Tür geht auf, die Figur steigt ein (kurz noch sichtbar an der Tür), Tür fällt ins Schloss
     this.player.faceTowards(v.position);
     this.boardTimer = v.doorActive || !this.player.object.visible ? 0 : 0.42;
-    if (this.boardTimer <= 0) this.player.object.visible = false;
     v.openDoor(0.25);
     v.onDoorShut = () => this.audio.door();
     for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
@@ -845,6 +860,7 @@ export class Game implements GameContext {
   private exitVehicle(instant = false): void {
     const v = this.car;
     if (!v) return;
+    this.standUp();
     const pos = v.doorPosition(new THREE.Vector3());
     this.city.collision.resolve(pos, 0.4);
     if (!instant && pos.distanceTo(v.position) > 4) pos.copy(v.position).add(new THREE.Vector3(0, 0, 2.5));
@@ -884,7 +900,6 @@ export class Game implements GameContext {
     const v = this.car!;
     if (this.boardTimer > 0) {
       this.boardTimer -= dt;
-      if (this.boardTimer <= 0) this.player.object.visible = false;
     }
     if (this.tuning.isOpen) {
       v.drive(dt, { throttle: 0, steer: 0, handbrake: true }, this.city);
@@ -895,7 +910,8 @@ export class Game implements GameContext {
       return;
     }
     const m = this.input.move;
-    const impact = v.drive(dt, { throttle: m.y, steer: m.x, handbrake: this.input.handbrake }, this.city);
+    const hold = this.race.holding;
+    const impact = v.drive(dt, hold ? { throttle: 0, steer: m.x, handbrake: true } : { throttle: m.y, steer: m.x, handbrake: this.input.handbrake }, this.city);
     v.updateVisual(dt, this.city);
     if (impact > 5) {
       this.audio.crash(Math.min(1, impact / 25));
@@ -1067,11 +1083,81 @@ export class Game implements GameContext {
     };
   }
 
+  /**
+   * Wer sitzt sichtbar wo: der Spieler am Steuer (bzw. als Mitfahrer auf dem ersten freien Platz),
+   * die Crew auf den übrigen Sitzen. Wer in keinem Auto mehr ist, steht wieder auf.
+   */
+  private syncSeats(): void {
+    const pl = this.player;
+    const v = this.car ?? this.riding?.car ?? null;
+    if (!v) {
+      if (pl.seatedIn || this.crew.some((c) => c.seatedIn)) this.standUp();
+      return;
+    }
+    if (this.car && this.boardTimer > 0) return; // steigt noch ein (steht an der Tür)
+    if (v.seatOf(pl) < 0) {
+      const i = this.car ? 0 : v.freeSeat(1);
+      if (i < 0 || !v.seat(i, pl)) pl.object.visible = false;
+    }
+    for (const c of this.crew) {
+      if (!c.inVehicle || !c.alive || v.seatOf(c) >= 0) continue;
+      const i = v.freeSeat(1);
+      if (i >= 0) v.seat(i, c);
+    }
+  }
+
+  /** Spieler und Crew von ihren Autositzen holen */
+  private standUp(): void {
+    this.player.seatedIn?.unseat(this.player);
+    for (const c of this.crew) {
+      if (!c.seatedIn) continue;
+      c.seatedIn.unseat(c);
+      c.object.visible = !c.inVehicle;
+    }
+  }
+
+  private robHost(): RobHost {
+    const g = this;
+    return {
+      get player() { return g.player; },
+      get mp() { return g.mp; },
+      get chat() { return g.chat; },
+      get spots() { return g.city.robSpots; },
+      get job() { return g.rp.job; },
+      get busy() { return !!g.car || !!g.riding || !!g.interior || g.rp.cuffed || g.rp.downed; },
+      toast: (text, kind = 'info') => g.bus.emit('toast', { text, kind }),
+      reward: (xp, cash, at) => g.reward(xp, cash, at),
+      alarm: (at) => {
+        const d = Math.hypot(at.x - g.player.position.x, at.z - g.player.position.z);
+        if (d < 90) g.audio.alarm(Math.max(0.15, 1 - d / 90));
+      },
+      crime: () => g.crime('robbery'),
+      panic: (at) => g.peds.panic(tmpV.set(at.x, 0, at.z), 20),
+      setWaypoint: (p, label) => g.setWaypoint(p, label),
+    };
+  }
+
+  private raceHost(): RaceHost {
+    const g = this;
+    return {
+      get mp() { return g.mp; },
+      get chat() { return g.chat; },
+      get graph() { return g.traffic.graph; },
+      get scene() { return g.scene; },
+      get name() { return g.state.playerName; },
+      get carPos() { return g.car ? g.car.position : null; },
+      toast: (text, kind = 'info') => g.bus.emit('toast', { text, kind }),
+      reward: (xp, cash) => g.reward(xp, cash, g.player.position),
+      setWaypoint: (p, label) => g.setWaypoint(p, label),
+      beep: (go) => g.audio.raceBeep(go),
+      checkpoint: () => g.audio.checkpoint(),
+    };
+  }
+
   private board(r: RemotePlayer): void {
     if (this.car || this.riding || !r.car || this.interior) return;
     this.riding = r;
     this.player.inVehicle = true;
-    this.player.object.visible = false;
     this.rp.pose = this.rp.cuffed ? 'cuffed' : 'none';
     r.car.openDoor(0.35);
     r.car.onDoorShut = () => this.audio.door();
@@ -1085,6 +1171,7 @@ export class Game implements GameContext {
     const r = this.riding;
     if (!r) return;
     this.riding = null;
+    this.standUp();
     const pos = r.car ? r.car.doorPosition(new THREE.Vector3()) : r.position.clone();
     // Beifahrerseite: Türpunkt an der Längsachse spiegeln
     if (r.car) {
@@ -1350,6 +1437,10 @@ export class Game implements GameContext {
     if (this.interior) return [];
     const list = this.city.properties.map((d) => ({ x: d.door.x, z: d.door.z, color: this.properties.owned(d.id) ? '#55ff9a' : '#ffffff' }));
     list.push({ x: this.city.tuningPoint.x, z: this.city.tuningPoint.z, color: '#ff3d8b' });
+    // Läden zum Ausrauben (gelb; leer = grau) – nicht für Polizei im Dienst
+    if (this.rp.job !== 'police') {
+      for (const r of this.city.robSpots) list.push({ x: r.x, z: r.z, color: this.robbery.emptyFor(r.id) > 0 ? '#7a7a7a' : '#ffcf3f' });
+    }
     return list;
   }
 
@@ -1455,6 +1546,8 @@ export class Game implements GameContext {
           return true;
         },
         openChat: () => g.chat.open(),
+        race: () => { g.phone.close(); g.race.command(false); },
+        get inCar() { return !!g.car; },
       },
     };
   }
@@ -1465,6 +1558,8 @@ export class Game implements GameContext {
     const p = this.player.position;
     if (this.interior && this.home) return `🏠 ${this.home.name}`;
     if (this.tuning.isOpen) return '';
+    const special = this.robbery.objective ?? this.race.objective;
+    if (special) return special;
     const stars = this.police.level.stars;
     if (stars > 0) {
       const hide = this.police.level.hidden;

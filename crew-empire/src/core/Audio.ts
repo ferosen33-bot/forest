@@ -386,6 +386,24 @@ export class GameAudio {
     this.tone(220, 0.3, 0.12, 'sawtooth', 0, 110);
   }
 
+  /** Ladenalarm: schrille Glocke (ca. 1,5 s), leiser je weiter weg */
+  alarm(vol = 1): void {
+    for (let k = 0; k < 12; k++) {
+      this.tone(2350, 0.06, 0.05 * vol, 'square', k * 0.12);
+      this.tone(1780, 0.06, 0.04 * vol, 'square', k * 0.12 + 0.06);
+    }
+  }
+
+  /** Rennen: Countdown-Piep (hoch beim Start) und Kontrollpunkt */
+  raceBeep(go: boolean): void {
+    this.tone(go ? 1320 : 660, go ? 0.45 : 0.18, 0.1, 'square');
+  }
+
+  checkpoint(): void {
+    this.tone(988, 0.09, 0.08, 'triangle');
+    this.tone(1480, 0.14, 0.08, 'triangle', 0.08);
+  }
+
   /** Funkgerät: kurzes Doppel-Piepen */
   radioBeep(): void {
     this.tone(1650, 0.06, 0.05, 'square');
