@@ -32,6 +32,17 @@ describe('Protokoll', () => {
     expect(sanitizeState({ ...base(), p: [1, 0, -2598, 0, 0] })!.p[2]).toBe(-2598);
   });
 
+  it('Boombox und neue Gesten', () => {
+    expect(sanitizeState({ ...base(), bx: [1.5, 0, -2600] })!.bx).toEqual([1.5, 0, -2600]);
+    expect(sanitizeState({ ...base(), bx: [1, 2] })!.bx).toBeNull();
+    expect(sanitizeState({ ...base(), bx: ['x', 0, 0] })!.bx).toBeNull();
+    expect(sanitizeState(base())!.bx).toBeNull();
+    expect(sanitizeState({ ...base(), pose: 'wave' })!.pose).toBe('wave');
+    expect(sanitizeState({ ...base(), pose: 'moonwalk' })!.pose).toBe('none');
+    expect(parseChat('/winken')).toEqual({ kind: 'emote', pose: 'wave' });
+    expect(parseChat('/e jubeln')).toEqual({ kind: 'emote', pose: 'cheer' });
+  });
+
   it('begrenzt Werte und säubert Text', () => {
     const s = sanitizeState({
       ...base(), n: '<b>Böse</b>​‮Name-der-viel-zu-lang-ist', job: 'admin', hp: 7, w: 99,

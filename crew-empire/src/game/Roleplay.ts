@@ -93,6 +93,9 @@ export interface RpHost {
 const SALARY_EVERY = 180; // Sekunden im Dienst
 const CUFF_MAX = 300;
 const ESCORT_DIST = 1.4;
+/** kurze Gesten enden von selbst (Sekunden) */
+const TIMED_POSE: Partial<Record<Pose, number>> = { wave: 4, cheer: 5, facepalm: 3.5, yes: 3, salute: 4 };
+export const DUEL_BETS = [50, 200, 500] as const;
 
 export class Roleplay {
   job: JobId = 'civ';
@@ -110,6 +113,9 @@ export class Roleplay {
   private wantedSeen = new Map<string, number>();
   private callAt: { x: number; z: number } | null = null;
   private ownOutfit: Outfit | null = null;
+  private duels = new Map<string, { bet: number; until: number }>();
+  private poseSeen: Pose = 'none';
+  private poseT = 0;
   /** Birdy: Posts aller Spieler */
   readonly feed = new Feed();
   /** neuer Post von jemand anderem */
@@ -259,6 +265,7 @@ export class Roleplay {
     for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
     items.push(...h.homeMenu(r));
     items.push(...h.tradeMenu(r));
+    items.push({ label: '🎲 Würfelduell um Geld …', disabled: cash < DUEL_BETS[0], run: () => h.chat.menu(`🎲 Würfelduell mit ${r.name}`, 'Beide würfeln zwei Würfel – die höhere Summe gewinnt den Einsatz', DUEL_BETS.map((b) => ({ label: `🎲 um ${b} $`, disabled: h.state.cash < b, run: () => this.duel(r, b) }))) });
     items.push(...h.giftMenu(r));
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
     if (this.job === 'police' && s.j) {
@@ -291,6 +298,51 @@ export class Roleplay {
     ];
     if (this.job === 'mech') items.push({ label: `🔧 Reparieren (${Math.round((r.state.car?.hp ?? 1) * 100)} %)`, disabled: (r.state.car?.hp ?? 1) > 0.99, run: () => this.repair(r) });
     h.chat.menu(`🚗 ${r.name}`, 'Auto eines Spielers', items);
+  }
+
+  private duel(r: RemotePlayer, bet: number): void {
+    const h = this.h;
+    if (h.state.cash < bet) return;
+    this.duels.set(r.id, { bet, until: performance.now() + 45_000 });
+    h.mp.act(r, 'duel', bet);
+    this.command({ kind: 'chat', ch: 'me', tx: `fordert ${r.name} zu einem Würfelduell um ${bet} $ heraus.` });
+  }
+
+  /** Herausforderung annehmen: ich würfle für beide und melde das Ergebnis */
+  private duelAsked(from: RemotePlayer, bet: number): void {
+    const h = this.h;
+    h.chat.ask('🎲 Würfelduell', `${from.name} fordert dich heraus: wer höher würfelt, gewinnt ${bet} $.`, 'Annehmen', 'Ablehnen', (ok) => {
+      if (!ok || h.state.cash < bet) {
+        if (ok) h.toast('Nicht genug Bargeld', 'bad');
+        h.mp.act(from, 'duelRes', 0);
+        return;
+      }
+      const d = () => 1 + Math.floor(Math.random() * 6);
+      let a = 0, b = 0;
+      do { a = d() + d(); b = d() + d(); } while (a === b);
+      const theyWin = a > b;
+      h.state.cash += theyWin ? -bet : bet;
+      h.mp.act(from, 'duelRes', bet * 2 + (theyWin ? 1 : 0));
+      const me = h.state.playerName;
+      this.command({ kind: 'chat', ch: 'do', tx: `🎲 Würfelduell um ${bet} $: ${from.name} ${a} – ${me} ${b} → ${theyWin ? from.name : me} gewinnt!` });
+      h.sound(theyWin ? 'bad' : 'cash');
+      h.toast(theyWin ? `🎲 Verloren: −${bet} $` : `🎲 Gewonnen: +${bet} $`, theyWin ? 'bad' : 'good');
+      h.save();
+    }, 25);
+  }
+
+  private duelResult(from: RemotePlayer, n: number): void {
+    const h = this.h;
+    const d = this.duels.get(from.id);
+    if (!d || performance.now() > d.until) return;
+    this.duels.delete(from.id);
+    if (n === 0) { h.chat.add('sys', `${from.name} hat das Würfelduell abgelehnt.`); return; }
+    if (Math.floor(n / 2) !== d.bet) return;
+    const win = n % 2 === 1;
+    h.state.cash = Math.max(0, h.state.cash + (win ? d.bet : -d.bet));
+    h.sound(win ? 'cash' : 'bad');
+    h.toast(win ? `🎲 Gewonnen: +${d.bet} $` : `🎲 Verloren: −${d.bet} $`, win ? 'good' : 'bad');
+    h.save();
   }
 
   private giveCash(r: RemotePlayer, n: number): void {
@@ -352,6 +404,13 @@ export class Roleplay {
         this.command({ kind: 'chat', ch: 'do', tx: `Alkoholtest: ${pm} ‰${this.drunk >= 0.45 ? ' – über dem Limit!' : ''}` });
         return;
       }
+      case 'duel':
+        if (!near || n < DUEL_BETS[0] || n > DUEL_BETS[DUEL_BETS.length - 1]) return;
+        this.duelAsked(from, n);
+        return;
+      case 'duelRes':
+        this.duelResult(from, n);
+        return;
       case 'offer': case 'buy': case 'sold':
         h.tradeAct(from, a, n, near);
         return;
@@ -479,6 +538,11 @@ export class Roleplay {
 
   update(dt: number): void {
     const h = this.h;
+    // kurze Gesten (Winken, Jubeln …) enden von selbst
+    if (this.pose !== this.poseSeen) { this.poseSeen = this.pose; this.poseT = 0; }
+    else this.poseT += dt;
+    const lim = TIMED_POSE[this.pose];
+    if (lim && this.poseT > lim) this.pose = 'none';
     // Gehalt im Dienst
     if (this.job !== 'civ' && h.mp.online) {
       this.salaryT += dt;

@@ -30,6 +30,8 @@ export interface MpLocal {
   /** Raum ('' = draußen) */
   room: string;
   jailed: boolean;
+  /** aufgestellte Boombox */
+  boombox: [number, number, number] | null;
 }
 
 export type MpStatus = 'offline' | 'connecting' | 'online' | 'failed';
@@ -162,7 +164,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};

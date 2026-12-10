@@ -11,8 +11,9 @@ export type JobId = 'civ' | 'police' | 'medic' | 'mech' | 'taxi';
 export const JOB_IDS: readonly JobId[] = ['civ', 'police', 'medic', 'mech', 'taxi'];
 
 /** Körperhaltung / Emote */
-export type Pose = 'none' | 'dance' | 'sit' | 'fold' | 'phone' | 'crouch' | 'talk' | 'handsup' | 'cuffed' | 'no';
-export const POSES: readonly Pose[] = ['none', 'dance', 'sit', 'fold', 'phone', 'crouch', 'talk', 'handsup', 'cuffed', 'no'];
+export type Pose = 'none' | 'dance' | 'sit' | 'fold' | 'phone' | 'crouch' | 'talk' | 'handsup' | 'cuffed' | 'no'
+  | 'wave' | 'point' | 'salute' | 'cheer' | 'facepalm' | 'yes';
+export const POSES: readonly Pose[] = ['none', 'dance', 'sit', 'fold', 'phone', 'crouch', 'talk', 'handsup', 'cuffed', 'no', 'wave', 'point', 'salute', 'cheer', 'facepalm', 'yes'];
 
 export type ChatChannel = 'say' | 'me' | 'do' | 'ooc' | 'shout' | 'radio' | 'roll' | 'call' | 'whisper' | 'post' | 'dark';
 /** post = Birdy (öffentlich, alle), dark = anonymer Birdy-Kanal */
@@ -30,10 +31,11 @@ export type ActKind =
   | 'id' // Ausweis zeigen
   | 'gift' // Gegenstand schenken (n = Nummer aus ITEM_IDS)
   | 'free' // Polizei: aus der Haft entlassen
+  | 'duel' | 'duelRes' // Würfelduell: Herausforderung (n = Einsatz), Ergebnis (n = Einsatz × 2 + 1 wenn der Herausforderer gewinnt, 0 = abgelehnt)
   | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
   | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath'];
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -95,6 +97,8 @@ export interface NetState {
   in: string;
   /** sitzt in der Zelle */
   j: boolean;
+  /** aufgestellte Boombox (x, y, z) oder null */
+  bx: [number, number, number] | null;
   ev: NetEvent[];
 }
 
@@ -132,6 +136,11 @@ const bool = (v: unknown): boolean => v === true;
 /** Wohnungs-Raum eines Spielers: Wohnung + Besitzer (gleich bei allen Clients) */
 export function roomKey(owner: string, propId: string): string {
   return `${propId}:${owner}`.slice(0, 64);
+}
+
+function boomOf(v: unknown): [number, number, number] | null {
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  return [num(v[0], -WORLD, WORLD), num(v[1], -50, 300), num(v[2], -WORLD, WORLD)];
 }
 
 /** fremder Raum-Wert: alte Clients schicken true (= irgendwo drinnen, für niemanden sichtbar) */
@@ -245,6 +254,7 @@ export function sanitizeState(raw: unknown): NetState | null {
     ride: cleanId(s.ride),
     in: roomOf(s.in),
     j: bool(s.j),
+    bx: boomOf(s.bx),
     ev,
   };
 }
@@ -270,8 +280,10 @@ const EMOTES: Record<string, Pose> = {
   tanzen: 'dance', dance: 'dance', sitzen: 'sit', sit: 'sit', arme: 'fold', fold: 'fold',
   telefon: 'phone', phone: 'phone', hocken: 'crouch', crouch: 'crouch', reden: 'talk', talk: 'talk',
   hände: 'handsup', haende: 'handsup', handsup: 'handsup', nein: 'no', no: 'no', stop: 'none', stopp: 'none', aus: 'none',
+  winken: 'wave', wave: 'wave', zeigen: 'point', point: 'point', salutieren: 'salute', salute: 'salute', jubeln: 'cheer', cheer: 'cheer',
+  facepalm: 'facepalm', nicken: 'yes', ja: 'yes', yes: 'yes',
 };
-export const EMOTE_LIST = ['tanzen', 'sitzen', 'arme', 'telefon', 'hocken', 'reden', 'hände', 'nein', 'stopp'];
+export const EMOTE_LIST = ['winken', 'jubeln', 'tanzen', 'zeigen', 'salutieren', 'facepalm', 'nicken', 'nein', 'sitzen', 'arme', 'telefon', 'hocken', 'reden', 'hände', 'stopp'];
 
 /** Eingabe aus dem Chatfeld in einen Befehl übersetzen. */
 export function parseChat(input: string): ChatCommand | null {

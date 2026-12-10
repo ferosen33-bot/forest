@@ -46,6 +46,8 @@ export class GameAudio {
   private lastStep = -1;
   private radioGain: GainNode | null = null;
   private radioOn = false;
+  /** Boombox in der Nähe (0..1) */
+  private partyVol = 0;
   private nextNote = 0;
   private step = 0;
   muted = false;
@@ -260,7 +262,7 @@ export class GameAudio {
     this.ambBus.gain.setTargetAtTime(p.indoor ? 0.35 : 1, t, 0.4);
     this.reverbSend.gain.setTargetAtTime(p.indoor ? 0.15 : 0.35, t, 0.4);
 
-    if (this.radioOn) this.scheduleRadio();
+    if (this.radioOn || this.partyVol > 0) this.scheduleRadio();
   }
 
   /** Einzelgeräusch aus einer Aufnahme; false, wenn (noch) nicht geladen */
@@ -431,9 +433,22 @@ export class GameAudio {
   toggleRadio(on?: boolean): boolean {
     if (!this.ctx || !this.radioGain) return false;
     this.radioOn = on ?? !this.radioOn;
-    this.radioGain.gain.setTargetAtTime(this.radioOn ? 0.5 : 0, this.ctx.currentTime, 0.2);
-    if (this.radioOn) this.nextNote = this.ctx.currentTime + 0.05;
+    this.radioGain.gain.setTargetAtTime(this.radioLevel(), this.ctx.currentTime, 0.2);
+    if (this.radioOn && this.partyVol <= 0) this.nextNote = this.ctx.currentTime + 0.05;
     return this.radioOn;
+  }
+
+  private radioLevel(): number {
+    return Math.max(this.radioOn ? 0.5 : 0, this.partyVol * 0.6);
+  }
+
+  /** Boombox-Musik in der Nähe (0 = aus) */
+  setParty(v: number): void {
+    if (!this.ctx || !this.radioGain) return;
+    const was = this.radioOn || this.partyVol > 0;
+    this.partyVol = v;
+    if (!was && v > 0) this.nextNote = this.ctx.currentTime + 0.05;
+    this.radioGain.gain.setTargetAtTime(this.radioLevel(), this.ctx.currentTime, 0.3);
   }
 
   private scheduleRadio(): void {

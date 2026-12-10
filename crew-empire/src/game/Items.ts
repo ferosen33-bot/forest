@@ -1,6 +1,6 @@
 // Gegenstände: in Läden kaufen, im Rucksack (Handy) tragen, benutzen oder anderen Spielern geben.
 
-export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail';
+export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail' | 'boombox';
 
 export interface ItemDef {
   id: ItemId;
@@ -15,13 +15,14 @@ export interface ItemDef {
 }
 
 /** Reihenfolge = Nummer im Netz (nicht umsortieren, nur hinten anhängen) */
-export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail'];
+export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail', 'boombox'];
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   drink: { id: 'drink', name: 'Energydrink', icon: '🥤', price: 15, text: '+25 Leben', heal: 25 },
   burger: { id: 'burger', name: 'Burger', icon: '🍔', price: 25, text: '+50 Leben', heal: 50 },
   coffee: { id: 'coffee', name: 'Kaffee', icon: '☕', price: 8, text: '+10 Leben, macht wieder nüchtern', heal: 10 },
   beer: { id: 'beer', name: 'Bier', icon: '🍺', price: 6, text: 'Prost! Zu viel davon und du torkelst', heal: 5, alc: 0.3 },
+  boombox: { id: 'boombox', name: 'Boombox', icon: '📻', price: 150, text: 'Hinstellen und Party: alle in der Nähe hören die Musik', heal: 0 },
   cocktail: { id: 'cocktail', name: 'Cocktail', icon: '🍹', price: 18, text: 'Solara Sunset – haut ordentlich rein', heal: 5, alc: 0.5 },
   medkit: { id: 'medkit', name: 'Verbandskasten', icon: '🩹', price: 120, text: 'Volle Gesundheit', heal: 9999 },
   lockpick: { id: 'lockpick', name: 'Dietrich', icon: '🪛', price: 200, text: 'Nächstes geparktes Auto leise knacken – kein Zeuge ruft die Polizei', heal: 0 },
@@ -29,7 +30,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 };
 
 /** Was die Läden führen (Juwelier & Pfandhaus haben auch Werkzeug) */
-export const SHOP_ITEMS: readonly ItemId[] = ['coffee', 'drink', 'beer', 'cocktail', 'burger', 'medkit', 'flowers', 'lockpick'];
+export const SHOP_ITEMS: readonly ItemId[] = ['coffee', 'drink', 'beer', 'cocktail', 'burger', 'medkit', 'flowers', 'boombox', 'lockpick'];
 
 export const MAX_STACK = 10;
 

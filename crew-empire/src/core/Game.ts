@@ -49,6 +49,8 @@ import { Robbery, type RobHost } from '../game/Robbery';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
 import { ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
+import { EmotePanel } from '../ui/Emotes';
+import { Boomboxes } from '../world/Boombox';
 import { drunkStage, DRUNK_MAX, SOBER_RATE } from '../game/Drunk';
 import type { MenuItem } from '../ui/Chat';
 import type { RobSpot } from '../world/City';
@@ -142,6 +144,11 @@ export class Game implements GameContext {
   /** Alkoholpegel */
   private drunk = 0;
   private drunkStageNow = 0;
+  private emotes!: EmotePanel;
+  private boomboxes!: Boomboxes;
+  /** meine aufgestellte Boombox */
+  private boombox: THREE.Vector3 | null = null;
+  private boomboxRoom = '';
   private knockT = 0;
   /** Handy-Nachrichten dieser Sitzung */
   private inbox = new Inbox();
@@ -249,6 +256,8 @@ export class Game implements GameContext {
     this.tuning = new TuningShop((r) => this.onTuningPaid(r), () => this.hud.show(true), () => this.audio.click());
     this.mp = new Multiplayer(this.scene, this.city);
     this.chat = new Chat((c) => (c.kind === 'race' ? this.race.command(c.start) : this.rp.command(c)), () => this.audio.click());
+    this.emotes = new EmotePanel((p) => this.rp.command({ kind: 'emote', pose: p }), () => this.rp.pose, () => this.audio.click());
+    this.boomboxes = new Boomboxes(this.scene);
     this.rp = new Roleplay(this.rpHost());
     this.robbery = new Robbery(this.robHost());
     this.race = new Race(this.raceHost());
@@ -516,6 +525,8 @@ export class Game implements GameContext {
     this.updateJail(dt);
     this.updateVisit(dt);
     this.updateDrunk(dt);
+    this.updateBoombox(dt);
+    if (this.car || this.riding) this.emotes.close();
     this.robbery.update(dt);
     this.race.update(dt);
     this.syncSeats();
@@ -1167,6 +1178,7 @@ export class Game implements GameContext {
       ride: this.riding?.id ?? null,
       room: this.interior ? this.roomNow : '',
       jailed: this.state.jail > 0,
+      boombox: this.boombox ? [Math.round(this.boombox.x * 100) / 100, Math.round(this.boombox.y * 100) / 100, Math.round(this.boombox.z * 100) / 100] : null,
     };
   }
 
@@ -1883,6 +1895,7 @@ export class Game implements GameContext {
     if (!count(this.state.items, id)) return 'Hast du nicht.';
     if (!pl.alive) return 'Du bist bewusstlos.';
     if (id === 'lockpick') return 'Der Dietrich wird beim nächsten Autoknacken automatisch benutzt.';
+    if (id === 'boombox') return this.toggleBoombox();
     if (id === 'flowers') {
       takeItem(this.state.items, id);
       this.rp.command({ kind: 'chat', ch: 'me', tx: 'riecht an einem Blumenstrauß und lächelt.' });
@@ -2015,6 +2028,40 @@ export class Game implements GameContext {
     }
     if (up && st === 3) this.bus.emit('toast', { text: '🤢 Sturzbetrunken! Noch ein Glas und es gibt einen Filmriss', kind: 'bad' });
     if (!up && st === 0) this.bus.emit('toast', { text: '😌 Wieder nüchtern', kind: 'good' });
+  }
+
+  /** Boombox hinstellen oder wieder einpacken. null = ok, sonst Hinweis */
+  private toggleBoombox(): string | null {
+    if (this.boombox) {
+      this.boombox = null;
+      this.rp.command({ kind: 'chat', ch: 'me', tx: 'schaltet die Boombox aus und packt sie ein.' });
+      return null;
+    }
+    if (this.car || this.riding) return 'Erst aussteigen.';
+    if (this.state.jail > 0) return 'Nicht in der Zelle.';
+    const pl = this.player;
+    this.boombox = new THREE.Vector3(pl.position.x + Math.sin(pl.heading) * 0.9, pl.position.y, pl.position.z + Math.cos(pl.heading) * 0.9);
+    this.boomboxRoom = this.interior ? this.roomNow : '';
+    this.rp.command({ kind: 'chat', ch: 'me', tx: 'stellt eine Boombox hin und dreht die Musik auf. 🎶' });
+    this.phone.close();
+    return null;
+  }
+
+  private updateBoombox(dt: number): void {
+    const pl = this.player;
+    const room = this.interior ? this.roomNow : '';
+    if (this.boombox && (room !== this.boomboxRoom || this.boombox.distanceTo(pl.position) > 60)) {
+      this.boombox = null;
+      this.bus.emit('toast', { text: '📻 Boombox eingepackt (zu weit weg)', kind: 'info' });
+    }
+    const src: { x: number; y: number; z: number }[] = [];
+    if (this.boombox) src.push(this.boombox);
+    for (const r of this.mp.remotes.values()) {
+      const b = r.state.bx;
+      if (b && r.sameRoom && !r.muted) src.push({ x: b[0], y: b[1], z: b[2] });
+    }
+    const vol = this.boomboxes.update(dt, src, pl.position);
+    this.audio.setParty(vol);
   }
 
   /** Schwanken (Bogenmaß) – Laufen, Lenken und Kamera nutzen es */

@@ -197,12 +197,25 @@ const POSE_CLIPS: Partial<Record<RigPose, string>> = {
   drive: 'Driving_Loop', ride: 'Sitting_Idle_Loop',
   dance: 'Dance_Loop', sit: 'Sitting_Idle_Loop', fold: 'Idle_FoldArms_Loop', phone: 'Idle_TalkingPhone_Loop',
   crouch: 'Crouch_Idle_Loop', talk: 'Idle_Talking_Loop', no: 'Idle_No_Loop', handsup: 'Idle_Loop', cuffed: 'Idle_Loop',
+  wave: 'Idle_Loop', point: 'Idle_Loop', salute: 'Idle_Loop', cheer: 'Idle_Loop', facepalm: 'Idle_Loop', yes: 'Yes',
 };
-/** Armrichtungen im Figurenraum (+z vorne, +x links der Figur): [Oberarm, Unterarm] für die linke Seite */
-const ARM_POSES: Partial<Record<RigPose, [THREE.Vector3, THREE.Vector3]>> = {
-  handsup: [new THREE.Vector3(0.62, 0.74, 0.12).normalize(), new THREE.Vector3(0.06, 1, 0.08).normalize()],
-  cuffed: [new THREE.Vector3(0.2, -0.88, -0.42).normalize(), new THREE.Vector3(-0.62, -0.22, -0.75).normalize()],
+/** Armrichtungen im Figurenraum (+z vorne, +x links der Figur): [Oberarm, Unterarm] je Seite.
+ *  `wave` = Unterarm schwingt um die Blickachse (Ausschlag in rad, Tempo in rad/s). */
+type ArmAim = [THREE.Vector3, THREE.Vector3];
+interface ArmPose { l?: ArmAim; r?: ArmAim; wave?: [number, number] }
+const dirv = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
+/** beide Arme gespiegelt (Angabe für links) */
+const both = (up: THREE.Vector3, low: THREE.Vector3): ArmPose => ({ l: [up, low], r: [dirv(-up.x, up.y, up.z), dirv(-low.x, low.y, low.z)] });
+const ARM_POSES: Partial<Record<RigPose, ArmPose>> = {
+  handsup: both(dirv(0.62, 0.74, 0.12), dirv(0.06, 1, 0.08)),
+  cuffed: both(dirv(0.2, -0.88, -0.42), dirv(-0.62, -0.22, -0.75)),
+  cheer: { ...both(dirv(0.32, 0.94, 0.1), dirv(0.1, 1, 0.05)), wave: [0.3, 11] },
+  wave: { r: [dirv(-0.82, 0.48, 0.22), dirv(-0.15, 1, 0.12)], wave: [0.5, 8] },
+  point: { r: [dirv(-0.14, 0.1, 1), dirv(-0.06, 0.14, 1)] },
+  salute: { r: [dirv(-0.86, 0.12, 0.5), dirv(0.72, 0.68, 0.05)] },
+  facepalm: { r: [dirv(-0.18, -0.42, 0.89), dirv(0.28, 0.94, -0.12)] },
 };
+const _wq = new THREE.Quaternion(), _wz = new THREE.Vector3(0, 0, 1);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qr = new THREE.Quaternion();
 
@@ -249,7 +262,7 @@ export class HumanModel implements CharacterRig {
   private poseOld: { a: THREE.AnimationAction; w: number } | null = null;
   private arms: { l: THREE.Object3D[]; r: THREE.Object3D[] } | null = null;
   private armW = 0;
-  private armPose: [THREE.Vector3, THREE.Vector3] | null = null;
+  private armPose: ArmPose | null = null;
   private asset: BodyAsset;
   private materials: THREE.Material[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
@@ -608,14 +621,18 @@ export class HumanModel implements CharacterRig {
 
   /** Arme nach der Animation in die Emote-Haltung drehen (Hände hoch, Hände auf dem Rücken) */
   private applyArms(): void {
-    const [up, low] = this.armPose!;
+    const pose = this.armPose!;
     this.root.updateMatrixWorld(true);
     _qr.setFromRotationMatrix(this.root.matrixWorld);
+    const sw = pose.wave ? Math.sin(performance.now() / 1000 * pose.wave[1]) * pose.wave[0] : 0;
     for (const side of ['l', 'r'] as const) {
+      const aim = pose[side];
+      if (!aim) continue;
       const [ua, la, hand] = this.arms![side];
-      const sx = side === 'l' ? 1 : -1;
-      aimBone(ua, la, _v3.set(up.x * sx, up.y, up.z).applyQuaternion(_qr), this.armW);
-      aimBone(la, hand, _v3.set(low.x * sx, low.y, low.z).applyQuaternion(_qr), this.armW);
+      aimBone(ua, la, _v3.copy(aim[0]).applyQuaternion(_qr), this.armW);
+      _v3.copy(aim[1]);
+      if (sw) _v3.applyQuaternion(_wq.setFromAxisAngle(_wz, side === 'r' ? sw : -sw));
+      aimBone(la, hand, _v3.applyQuaternion(_qr), this.armW);
     }
   }
 }

@@ -466,3 +466,28 @@ button.primary { background: var(--sunset); color: #fff; box-shadow: 0 6px 30px 
 .card.post p { white-space: pre-wrap; word-break: break-word; }
 .bag-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 .bag-btns .pbtn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+
+/* Gesten */
+#btn-emote {
+  position: absolute; right: calc(12px + var(--safe-r)); top: calc(314px + var(--safe-t)); pointer-events: auto;
+  width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.18);
+  background: linear-gradient(135deg, #ffd166, #ff7a3d); display: grid; place-items: center; box-shadow: 0 4px 18px rgba(255,160,60,0.45);
+  font-size: 22px; line-height: 1;
+}
+#emote-panel {
+  position: absolute; right: calc(68px + var(--safe-r)); top: calc(150px + var(--safe-t)); pointer-events: auto; z-index: 30;
+  display: grid; grid-template-columns: repeat(5, 64px); gap: 6px; padding: 10px; border-radius: 18px;
+  background: rgba(14, 12, 24, 0.88); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+#emote-panel.hidden { display: none; }
+#emote-panel button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; border: 1px solid transparent;
+  background: rgba(255,255,255,0.07); color: #fff; font: 600 10px/1.15 inherit; cursor: pointer;
+}
+#emote-panel button span { font-size: 22px; }
+#emote-panel button.on { border-color: #ffd166; background: rgba(255,209,102,0.18); }
+#emote-panel button.stop { background: rgba(255,59,79,0.2); }
+@media (max-height: 420px) {
+  #btn-emote { top: calc(262px + var(--safe-t)); width: 40px; height: 40px; font-size: 19px; }
+  #emote-panel { top: calc(60px + var(--safe-t)); right: calc(60px + var(--safe-r)); grid-template-columns: repeat(5, 58px); }
+}
