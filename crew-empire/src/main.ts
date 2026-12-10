@@ -2,7 +2,7 @@
 import './style.css';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
-import { loadState } from './game/State';
+import { loadState, cleanState } from './game/State';
 import { loadModels, loadProps, Models } from './world/Models';
 import { prewarmGarments } from './entities/Garments';
 import { Cloud } from './net/Cloud';
@@ -28,6 +28,7 @@ const cloudReady = (async () => {
     // Grafikstufe gehört zum Gerät, nicht zum Spielstand
     const quality = state.quality;
     Object.assign(state, remote);
+    cleanState(state);
     state.quality = quality;
     note.textContent = `☁️ Spielstand aus deinem Konto geladen · ${state.playerName} · Level ${state.level}`;
   } else {

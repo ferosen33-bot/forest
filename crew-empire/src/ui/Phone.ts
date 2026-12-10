@@ -3,6 +3,7 @@
 import type { BoardRow, RaceStats } from '../net/Cloud';
 import type { Sms } from '../game/Messages';
 import { ago, type Post } from '../game/Feed';
+import { GANG_COLORS, GANG_PRICE, type Gang } from '../game/Gang';
 import type { ItemDef, ItemId } from '../game/Items';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
@@ -93,6 +94,18 @@ export interface PhoneRp {
   readonly raceStats: RaceStats | null;
   readonly sms: PhoneSms;
   readonly feed: PhoneFeed;
+  /** anrufen. null = es klingelt, sonst Hinweis */
+  dial(id: string): string | null;
+  /** überweisen. null = ok, sonst Hinweis */
+  wire(id: string, n: number): string | null;
+  readonly gang: PhoneGang;
+}
+
+export interface PhoneGang {
+  readonly mine: Gang | null;
+  found(name: string, color: string): string | null;
+  leave(): void;
+  members(): { id: string; name: string; leader: boolean }[];
 }
 
 /** Birdy: öffentliche und anonyme Posts */
@@ -132,7 +145,7 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag' | 'birdy';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag' | 'birdy' | 'gang';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
   { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
@@ -144,6 +157,7 @@ const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: stri
   { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
   { id: 'homes', label: 'Immobilien', icon: '🏠', bg: 'linear-gradient(135deg,#7cffb2,#2ec4b6)' },
   { id: 'crew', label: 'Crew', icon: '👥', bg: 'linear-gradient(135deg,#ffd166,#b8860b)' },
+  { id: 'gang', label: 'Gang', icon: '🏴', bg: 'linear-gradient(135deg,#3a3a46,#111118)' },
   { id: 'bag', label: 'Rucksack', icon: '🎒', bg: 'linear-gradient(135deg,#c08a52,#6b4423)' },
   { id: 'bank', label: 'Konto', icon: '💳', bg: 'linear-gradient(135deg,#55ff9a,#1f8a5a)' },
   { id: 'style', label: 'Aussehen', icon: '👕', bg: 'linear-gradient(135deg,#ff9ac1,#ff3d8b)' },
@@ -167,6 +181,7 @@ export class Phone {
   /** offenes Gespräch in „Nachrichten“ */
   private smsWith: string | null = null;
   private darkTab = false;
+  private gangColor: string = GANG_COLORS[0];
 
   /** Birdy: ist der anonyme Kanal offen? */
   get birdyDark(): boolean {
@@ -304,6 +319,7 @@ export class Phone {
         return `${this.header('Konto')}
           <div class="card"><p>Kontostand</p><div class="big-num">${s.cash.toLocaleString('de-DE')} $</div></div>
           <div class="card"><h4>Level ${s.level} · ${rankTitle(s.level)}</h4><p>${s.xp} / ${need} XP</p></div>
+          ${this.wireCard()}
           <div class="card"><p>Reviere: ${h.spots().filter((x) => x.owner === 0).length} / ${h.spots().length}<br>Rivalen ausgeschaltet: ${s.totalKos}<br>Kurierjobs: ${s.jobsDone} · Taxifahrten: ${s.taxiFares}<br>Fahrzeuge: ${s.ownedVehicles.length}</p></div>`;
       }
       case 'duty': {
@@ -323,7 +339,7 @@ export class Phone {
         const list = rp.players().map((p) => {
           const ji = JOB_INFO[p.job];
           return `<div class="card"><div class="row2"><div><h4 style="color:${ji.color}">${ji.icon} ${esc(p.name)}${p.guest ? ' <small>(Gast)</small>' : ''}${p.wanted ? ` <span style="color:#ffd23f">${'★'.repeat(p.wanted)}</span>` : ''}</h4><p>${ji.label} · ${p.dist < 0 ? 'drinnen / unterwegs' : `${p.dist} m`}${p.muted ? ' · stumm' : ''}</p></div>
-            <div style="display:flex;gap:6px"><button class="pbtn alt" data-sms="${esc(p.id)}">💬</button>${p.dist >= 0 ? `<button class="pbtn" data-gps="${esc(p.id)}">GPS</button>` : ''}<button class="pbtn alt" data-mute="${esc(p.id)}">${p.muted ? '🔊' : '🔇'}</button></div></div></div>`;
+            <div style="display:flex;gap:6px"><button class="pbtn alt" data-ring="${esc(p.id)}">📞</button><button class="pbtn alt" data-sms="${esc(p.id)}">💬</button>${p.dist >= 0 ? `<button class="pbtn" data-gps="${esc(p.id)}">GPS</button>` : ''}<button class="pbtn alt" data-mute="${esc(p.id)}">${p.muted ? '🔊' : '🔇'}</button></div></div></div>`;
         }).join('');
         return `${this.header('Spieler')}
           <div class="card"><h4>${st}</h4><p>${rp.label ? `Raum: ${esc(rp.label)}` : 'Andere Spieler siehst du, sobald ihr im selben Raum seid.'}</p>
@@ -340,6 +356,8 @@ export class Phone {
         return this.renderSms();
       case 'birdy':
         return this.renderBirdy();
+      case 'gang':
+        return this.renderGang();
       case 'bag': {
         const items = h.bag.list().map((it) => `<div class="card"><h4>${it.icon} ${esc(it.name)} <small style="opacity:.7">×${it.n}</small></h4><p>${esc(it.text)}</p>
           <div class="bag-btns"><button class="pbtn alt" data-give="${it.id}">🎁 Schenken</button><button class="pbtn alt" data-sell="${it.id}">🏷️ Verkaufen</button>${it.id === 'lockpick' ? '' : `<button class="pbtn" data-use="${it.id}">Benutzen</button>`}</div></div>`).join('');
@@ -357,6 +375,35 @@ export class Phone {
           <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private wireCard(): string {
+    const ps = this.host.rp.players();
+    if (!ps.length) return '<div class="card"><h4>📲 Überweisen</h4><p>Geld an Spieler schicken, die gerade online sind – egal wo sie sind.</p></div>';
+    return `<div class="card"><h4>📲 Überweisen</h4><p>An Spieler, die gerade online sind – egal wo sie sind.</p>
+      <select id="wire-to" class="pinput" style="margin-top:8px">${ps.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+      <div class="row2" style="margin-top:8px;gap:6px"><input id="wire-n" class="pinput" type="number" inputmode="numeric" min="1" max="10000" placeholder="Betrag $" /><button class="pbtn" data-act="wire">Senden</button></div></div>`;
+  }
+
+  private renderGang(): string {
+    const gh = this.host.rp.gang;
+    const g = gh.mine;
+    if (!g) {
+      return `${this.header('Gang')}
+        <div class="card"><h4>🏴 Eigene Gang gründen</h4><p>Name und Farbe stehen über euren Köpfen. Als Chef lädst du Leute über ihr Spielermenü ein und kannst sie rauswerfen. Gang-Chat mit /g – überall in der Stadt.</p>
+          <input id="gang-name" class="pinput" maxlength="20" placeholder="Name, z. B. Ocean Kings" autocomplete="off" style="margin-top:8px" />
+          <div class="gang-colors">${GANG_COLORS.map((c) => `<button data-gcol="${c}" class="${c === this.gangColor ? 'on' : ''}" style="background:${c}" aria-label="Farbe"></button>`).join('')}</div>
+          <button class="pbtn" data-act="gang-found">Gründen (${GANG_PRICE} $)</button></div>
+        <p style="font-size:11px;opacity:.6">Oder lass dich von einem Gang-Chef einladen.</p>`;
+    }
+    const ms = gh.members();
+    const list = ms.map((m) => `<div class="card"><div class="row2"><h4>${esc(m.name)}${m.leader ? ' ★' : ''}</h4><span style="opacity:.6;font-size:12px">${m.leader ? 'Chef' : 'Mitglied'} · online</span></div></div>`).join('');
+    return `${this.header('Gang')}
+      <div class="card" style="border-color:${g.color}"><h4 style="color:${g.color};font-size:20px">◆ ${esc(g.name)}</h4><p>${g.leader ? 'Du bist der Chef ★ – einladen und rauswerfen über das Spielermenü.' : 'Du bist Mitglied.'} Gang-Chat: /g Text</p></div>
+      <h4 style="margin:10px 0 6px">Online (${ms.length + 1})</h4>
+      <div class="card"><h4>Du${g.leader ? ' ★' : ''}</h4></div>
+      ${list}
+      <button class="pbtn danger" data-act="gang-leave" style="margin-top:10px;width:100%">${g.leader ? 'Gang auflösen' : 'Gang verlassen'}</button>`;
   }
 
   private renderBirdy(): string {
@@ -439,6 +486,36 @@ export class Phone {
       if (err) h.toast(err);
       this.go('bag');
     }));
+    scr.querySelectorAll<HTMLElement>('[data-ring]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = h.rp.dial(b.dataset.ring!);
+      if (err) h.toast(err);
+    }));
+    act('wire', () => {
+      const to = scr.querySelector<HTMLSelectElement>('#wire-to')?.value;
+      const n = Number(scr.querySelector<HTMLInputElement>('#wire-n')?.value);
+      if (!to) return;
+      const err = h.rp.wire(to, n);
+      if (err) { h.toast(err); return; }
+      h.toast(`📲 ${n.toLocaleString('de-DE')} $ überwiesen`);
+      this.go('bank');
+    });
+    scr.querySelectorAll<HTMLElement>('[data-gcol]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      this.gangColor = b.dataset.gcol!;
+      scr.querySelectorAll<HTMLElement>('[data-gcol]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    act('gang-found', () => {
+      const name = scr.querySelector<HTMLInputElement>('#gang-name')?.value ?? '';
+      const err = h.rp.gang.found(name, this.gangColor);
+      if (err) { h.toast(err); return; }
+      this.go('gang');
+    });
+    act('gang-leave', () => { h.rp.gang.leave(); this.go('gang'); });
+    for (const id of ['#wire-n', '#gang-name']) {
+      const el = scr.querySelector<HTMLInputElement>(id);
+      if (el) for (const ev of ['keydown', 'keyup', 'keypress'] as const) el.addEventListener(ev, (e) => e.stopPropagation());
+    }
     scr.querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => {
       h.click();
       const err = h.bag.sell(b.dataset.sell as ItemId);

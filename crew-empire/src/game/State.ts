@@ -1,5 +1,6 @@
 // Spielstand: alles, was gespeichert wird. Neue Felder einfach hier ergänzen
 // (und in `load` einen Standardwert setzen, damit alte Spielstände weiter laden).
+import { cleanGang, type Gang } from './Gang';
 import type { QualityLevel } from '../config';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Tune, VehicleKind } from '../entities/Vehicle';
@@ -35,6 +36,8 @@ export interface GameStateData {
   /** Resthaft in Sekunden (0 = frei) und Sterne bei der Festnahme (für die Kaution) */
   jail: number;
   jailStars: number;
+  /** eigene Gang / Gruppe */
+  gang: Gang | null;
   /** wann zuletzt gespeichert (ms) – entscheidet zwischen Handy- und Cloud-Spielstand */
   savedAt?: number;
 }
@@ -62,6 +65,7 @@ export function newState(): GameStateData {
     items: { drink: 1 },
     jail: 0,
     jailStars: 0,
+    gang: null,
   };
 }
 
@@ -69,13 +73,18 @@ export function loadState(): GameStateData {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return newState();
-    const s = { ...newState(), ...(JSON.parse(raw) as Partial<GameStateData>) };
-    s.items = cleanBag(s.items);
-    s.jail = Math.max(0, Math.min(180, Number(s.jail) || 0));
-    return s;
+    return cleanState({ ...newState(), ...(JSON.parse(raw) as Partial<GameStateData>) });
   } catch {
     return newState();
   }
+}
+
+/** Felder prüfen, die aus fremder Hand kommen können (alter Spielstand, Cloud) */
+export function cleanState(s: GameStateData): GameStateData {
+  s.items = cleanBag(s.items);
+  s.gang = cleanGang(s.gang);
+  s.jail = Math.max(0, Math.min(180, Number(s.jail) || 0));
+  return s;
 }
 
 export function saveState(s: GameStateData): void {

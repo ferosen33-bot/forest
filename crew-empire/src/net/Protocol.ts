@@ -15,9 +15,9 @@ export type Pose = 'none' | 'dance' | 'sit' | 'fold' | 'phone' | 'crouch' | 'tal
   | 'wave' | 'point' | 'salute' | 'cheer' | 'facepalm' | 'yes';
 export const POSES: readonly Pose[] = ['none', 'dance', 'sit', 'fold', 'phone', 'crouch', 'talk', 'handsup', 'cuffed', 'no', 'wave', 'point', 'salute', 'cheer', 'facepalm', 'yes'];
 
-export type ChatChannel = 'say' | 'me' | 'do' | 'ooc' | 'shout' | 'radio' | 'roll' | 'call' | 'whisper' | 'post' | 'dark';
+export type ChatChannel = 'say' | 'me' | 'do' | 'ooc' | 'shout' | 'radio' | 'roll' | 'call' | 'whisper' | 'post' | 'dark' | 'group';
 /** post = Birdy (öffentlich, alle), dark = anonymer Birdy-Kanal */
-export const CHANNELS: readonly ChatChannel[] = ['say', 'me', 'do', 'ooc', 'shout', 'radio', 'roll', 'call', 'whisper', 'post', 'dark'];
+export const CHANNELS: readonly ChatChannel[] = ['say', 'me', 'do', 'ooc', 'shout', 'radio', 'roll', 'call', 'whisper', 'post', 'dark', 'group'];
 
 /** Gezielte Handlungen an einem anderen Spieler */
 export type ActKind =
@@ -31,11 +31,14 @@ export type ActKind =
   | 'id' // Ausweis zeigen
   | 'gift' // Gegenstand schenken (n = Nummer aus ITEM_IDS)
   | 'free' // Polizei: aus der Haft entlassen
+  | 'ring' | 'pickup' | 'hangup' // Telefon: anrufen, abheben, auflegen (hangup n = 1: besetzt)
+  | 'wire' // Überweisung (n = Betrag, ohne Nähe)
+  | 'ginvite' | 'gkick' // Gang: einladen, rauswerfen (nur der Chef)
   | 'duel' | 'duelRes' // Würfelduell: Herausforderung (n = Einsatz), Ergebnis (n = Einsatz × 2 + 1 wenn der Herausforderer gewinnt, 0 = abgelehnt)
   | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
   | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes'];
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -55,7 +58,7 @@ export type NetEvent =
   | { i: number; k: 'act'; to: string; a: ActKind; n: number }
   | { i: number; k: 'w'; w: WorldKind; s: string; n: number; x: number; z: number }
   /** private Handy-Nachricht an einen Spieler */
-  | { i: number; k: 'pm'; to: string; tx: string };
+  | { i: number; k: 'pm'; to: string; tx: string; c?: 1 };
 
 export interface NetCar {
   k: VehicleKind;
@@ -99,6 +102,10 @@ export interface NetState {
   j: boolean;
   /** aufgestellte Boombox (x, y, z) oder null */
   bx: [number, number, number] | null;
+  /** Gang: Name ('' = keine), Farbe, Chef */
+  g: string;
+  gc: string;
+  gl: boolean;
   ev: NetEvent[];
 }
 
@@ -215,7 +222,7 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
     const to = cleanId(e.to);
     const tx = cleanText(e.tx, MAX_TEXT);
     if (!to || !tx) return null;
-    return { i: e.i, k: 'pm', to, tx };
+    return e.c === 1 ? { i: e.i, k: 'pm', to, tx, c: 1 } : { i: e.i, k: 'pm', to, tx };
   }
   if (e.k === 'act') {
     const to = cleanId(e.to);
@@ -255,6 +262,9 @@ export function sanitizeState(raw: unknown): NetState | null {
     in: roomOf(s.in),
     j: bool(s.j),
     bx: boomOf(s.bx),
+    g: cleanText(s.g, 20),
+    gc: color(s.gc, '#ffffff'),
+    gl: bool(s.gl),
     ev,
   };
 }
@@ -304,6 +314,7 @@ export function parseChat(input: string): ChatCommand | null {
     case 'notruf': case '911': case '112': return need('call');
     case 'birdy': case 'post': case 'tweet': return need('post');
     case 'dark': case 'anon': return need('dark');
+    case 'g': case 'gang': case 'gruppe': return need('group');
     case 'rennen': case 'race': return { kind: 'race', start: /^(start|los|go)$/i.test(rest) };
     case 'würfel': case 'wuerfel': case 'roll': case 'dice': {
       const sides = Math.max(2, Math.min(100, parseInt(rest, 10) || 6));
@@ -346,6 +357,7 @@ export const HELP_LINES = [
   '/notruf Text → Polizei & Sanitäter bekommen deinen Standort',
   '/rennen im Auto → Straßenrennen ausschreiben · /rennen start → sofort los',
   '/birdy Text → Post für alle (Handy-App Birdy) · /dark Text → anonym',
+  '/g Text → Gang-Chat (nur deine Gang, überall)',
   `/e Emote: ${EMOTE_LIST.join(', ')}`,
 ];
 

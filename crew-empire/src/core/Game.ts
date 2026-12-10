@@ -258,6 +258,7 @@ export class Game implements GameContext {
     this.chat = new Chat((c) => (c.kind === 'race' ? this.race.command(c.start) : this.rp.command(c)), () => this.audio.click());
     this.emotes = new EmotePanel((p) => this.rp.command({ kind: 'emote', pose: p }), () => this.rp.pose, () => this.audio.click());
     this.boomboxes = new Boomboxes(this.scene);
+    document.getElementById('call-end')!.addEventListener('click', () => { this.audio.click(); this.rp.hangUp(); });
     this.rp = new Roleplay(this.rpHost());
     this.robbery = new Robbery(this.robHost());
     this.race = new Race(this.raceHost());
@@ -527,6 +528,7 @@ export class Game implements GameContext {
     this.updateDrunk(dt);
     this.updateBoombox(dt);
     if (this.car || this.riding) this.emotes.close();
+    this.updateCallBar();
     this.robbery.update(dt);
     this.race.update(dt);
     this.syncSeats();
@@ -740,7 +742,7 @@ export class Game implements GameContext {
       speed = Math.min(P.runSpeed, P.walkSpeed + lead.distanceTo(pl.position) * 0.8);
     } else if (lead) speed = 0;
     // Bewegung beendet ein Emote (außer Hände hoch / Handschellen)
-    if (speed > 0 && this.rp.pose !== 'none' && this.rp.pose !== 'handsup' && this.rp.pose !== 'cuffed') this.rp.pose = 'none';
+    if (speed > 0 && this.rp.pose !== 'none' && this.rp.pose !== 'handsup' && this.rp.pose !== 'cuffed' && !(this.rp.pose === 'phone' && this.rp.call)) this.rp.pose = 'none';
     pl.move(dir, speed, dt);
 
     // Angriff: automatisch das nächste Ziel vor dir (Gangs, Polizei, Passanten)
@@ -1178,6 +1180,7 @@ export class Game implements GameContext {
       ride: this.riding?.id ?? null,
       room: this.interior ? this.roomNow : '',
       jailed: this.state.jail > 0,
+      gang: this.state.gang,
       boombox: this.boombox ? [Math.round(this.boombox.x * 100) / 100, Math.round(this.boombox.y * 100) / 100, Math.round(this.boombox.z * 100) / 100] : null,
     };
   }
@@ -1353,6 +1356,8 @@ export class Game implements GameContext {
         else if (k === 'radio') g.audio.radioBeep();
         else if (k === 'door') g.audio.door();
         else if (k === 'punch') g.audio.punch();
+        else if (k === 'ring') g.audio.ring();
+        else if (k === 'sms') g.audio.sms();
         else g.audio.click();
       },
       setWaypoint: (p, label) => g.setWaypoint(p, label),
@@ -1729,6 +1734,14 @@ export class Game implements GameContext {
         get boardSlow() { return g.cloud?.boardSlow ?? false; },
         get raceStats() { return g.cloud?.stats ?? null; },
         sms: g.smsApi(),
+        dial: (id: string) => { const r = g.mp.byId(id); if (!r) return 'Nicht mehr online.'; const e = g.rp.dial(r); if (!e) g.phone.close(); return e; },
+        wire: (id: string, n: number) => { const r = g.mp.byId(id); return r ? g.rp.wire(r, n) : 'Nicht mehr online.'; },
+        gang: {
+          get mine() { return g.state.gang; },
+          found: (name: string, color: string) => g.rp.foundGang(name, color),
+          leave: () => g.rp.leaveGang(),
+          members: () => g.rp.gangMembers().map((r) => ({ id: r.id, name: r.name, leader: r.state.gl })),
+        },
         feed: {
           unread: (dark) => g.rp.feed.unread(dark),
           list: (dark) => g.rp.feed.list(dark),
@@ -2028,6 +2041,22 @@ export class Game implements GameContext {
     }
     if (up && st === 3) this.bus.emit('toast', { text: '🤢 Sturzbetrunken! Noch ein Glas und es gibt einen Filmriss', kind: 'bad' });
     if (!up && st === 0) this.bus.emit('toast', { text: '😌 Wieder nüchtern', kind: 'good' });
+  }
+
+  private callKey = '';
+  /** Leiste oben: wer ruft an / mit wem telefoniere ich */
+  private updateCallBar(): void {
+    const c = this.rp.call;
+    const key = c ? `${c.state}|${c.name}|${c.state === 'on' ? Math.floor((performance.now() - c.t) / 1000) : 0}` : '';
+    if (key === this.callKey) return;
+    this.callKey = key;
+    const bar = document.getElementById('call-bar')!;
+    bar.classList.toggle('hidden', !c);
+    document.getElementById('objective')!.style.visibility = c ? 'hidden' : '';
+    if (!c) return;
+    bar.classList.toggle('ringing', c.state !== 'on');
+    const sec = Math.floor((performance.now() - c.t) / 1000);
+    document.getElementById('call-text')!.textContent = c.state === 'out' ? `📞 Rufe ${c.name} an …` : c.state === 'in' ? `📞 ${c.name} ruft an …` : `📞 ${c.name} · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
 
   /** Boombox hinstellen oder wieder einpacken. null = ok, sonst Hinweis */

@@ -48,6 +48,11 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Gesten-Knopf: Winken, Jubeln, Tanzen, Zeigen, Salutieren, Facepalm …](docs/screenshot-33.png)
 ![Winken, Zeigen, Salutieren, Jubeln, Facepalm](docs/screenshot-34.png)
 ![Boombox: hinstellen, Musik an, tanzen](docs/screenshot-35.png)
+![Anruf kommt rein: annehmen oder ablehnen](docs/screenshot-36.png)
+![Telefonat: Anrufleiste mit Dauer, das Gesagte erscheint mit 📞](docs/screenshot-37.png)
+![Gang-App: eigene Gang mit Farbe, Mitglieder online](docs/screenshot-38.png)
+![Gang-Name in Gang-Farbe über dem Kopf](docs/screenshot-39.png)
+![Überweisen in der Konto-App](docs/screenshot-40.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -69,6 +74,9 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Bar & Alkohol** | Bier und Cocktails machen erst angeheitert, dann betrunken: die Kamera schwankt, du torkelst, am Steuer zieht das Auto zur Seite und im Chat lallst du („isch hab disch lieb *hicks*“). Ab „betrunken“ bemerken es die anderen automatisch (`/do`), ein Glas zu viel gibt einen Filmriss. Kaffee und Zeit machen nüchtern, Polizei-Spieler können einen **Alkoholtest** machen (das Ergebnis meldet dein Spiel selbst in ‰) |
 | **Würfelduell** | Im Spielermenü „🎲 Würfelduell um Geld“ (50, 200 oder 500 $): Der andere nimmt an oder lehnt ab, dann würfelt jeder zwei Würfel, die höhere Summe gewinnt den Einsatz. Das Ergebnis sehen alle in der Nähe als `/do` |
 | **Boombox** | Für 150 $ im Laden: im Rucksack „Benutzen“ stellt sie vor dir ab, alle Spieler in der Nähe hören das Radio – mit Abstand leiser (bis 35 m). Das Gerät wippt im Takt, der Equalizer leuchtet. Noch mal „Benutzen“ packt sie ein, wer sich mehr als 60 m entfernt, nimmt sie automatisch mit |
+| **Telefon** | In der Spielerliste im Handy 📞 antippen: beim anderen klingelt es, egal wo in der Stadt er ist („Annehmen“ / „Ablehnen“). Im Gespräch geht alles, was du im Chat sagst (auch schreien und flüstern), zusätzlich an deinen Gesprächspartner – mit 📞 davor. Oben steht die Anrufleiste mit Dauer und „Auflegen“, deine Figur hält das Handy ans Ohr. Wer gerade telefoniert, ist besetzt; nach 25 s ohne Antwort ist Schluss |
+| **Gangs** | Handy-App 🏴: für 500 $ eine eigene Gang gründen, mit Namen und einer von 8 Farben. Der Name steht in der Gang-Farbe über den Köpfen aller Mitglieder (★ beim Chef). Der Chef nimmt Leute über das Spielermenü auf („In … aufnehmen“, der andere muss zustimmen) und kann sie rauswerfen. `/g Text` ist der Gang-Chat – stadtweit, nur für Mitglieder |
+| **Überweisungen** | In der Konto-App Geld an jeden Spieler schicken, der gerade online ist – ohne nebeneinander stehen zu müssen (bis 10.000 $ pro Überweisung). Der Empfänger bekommt einen Hinweis |
 | **Birdy** | Handy-App 🐦 für Posts an die ganze Stadt („Party heute am Strand!“) und der anonyme **Dark**-Kanal für Schwarzmarkt, Gerüchte und Aufträge – dort steht kein Name. Neue Posts kommen als Hinweis, mit Zähler am Handy; auch per Chat `/birdy Text` und `/dark Text`. Ein Post alle 15 Sekunden |
 | **RP-Jobs** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf. **Mit anderen Spielern:** Lade jemanden über das Spielermenü in deine Wohnung ein, oder lass ihn an der Tür klingeln (🔔 – du entscheidest, ob du öffnest). Drinnen seht ihr euch, Chat, Emotes und Geschenke funktionieren wie draußen; wer nicht in derselben Wohnung ist, hört euch nicht. „Hinausbitten“ schickt Gäste vor die Tür, und wenn du gehst, gehen deine Gäste mit |
@@ -212,6 +220,7 @@ src/
     Feed.ts             Birdy: öffentliche und anonyme Posts (getestet)
     Drunk.ts            Alkoholpegel, Stufen und Lallen (getestet)
     Boombox.ts          (world/) Boombox-Modell, Hörweite und Takt
+    Gang.ts             Gangs: Name, Farbe, Chef (getestet)
     Emotes.ts           (ui/) Gesten-Knopf mit allen Emotes
     Race.ts             Straßenrennen: Strecke aus Saat + Straßennetz (getestet), Countdown, Rangliste
     Taxi.ts             Taxi-Job
@@ -254,7 +263,11 @@ Dockerfile              Spiel + Server in einem Container
   dessen, der annimmt – auch das ist nicht fälschungssicher. Die Boombox-Musik läuft bei jedem Spieler selbst
   (gleiches Lied, aber nicht taktgenau gleichzeitig). Winken, Zeigen, Salutieren & Co. sind gezielt gedrehte Arme auf
   der Standhaltung, keine eigens animierten Bewegungen (außer Nicken). Alle Wohnungen derselben Stufe sind innen gleich gebaut (jeder Besitzer hat seinen
-  eigenen Raum darin, Möbel lassen sich noch nicht umstellen).
+  eigenen Raum darin, Möbel lassen sich noch nicht umstellen). Telefonate sind Text, kein Sprachchat, und wie SMS
+  technisch für alle im Raum sichtbar (nur die Anzeige filtert). Gangs gibt es nur, solange Mitglieder sie im
+  Spielstand tragen: der Name ist nicht geschützt, zwei Gruppen könnten sich (offline) gleich nennen, und der Chef
+  kann sein Amt noch nicht weitergeben – verlässt er die Gang, behalten die anderen sie ohne Chef. Überweisungen
+  gehen nur an Spieler, die gerade online sind.
 - **Noch echtere Modelle:** Die Autos basieren auf Low-Poly-Modellen (Quaternius), die beim Laden abgerundet
   werden. Fugen, Griffe und Kennzeichen werden darauf gelegt, die Fahrertür geht auf; die übrigen Türen, Haube und
   Kofferraum sind fest, und die Spiegel bleiben die einfachen aus dem Modell. Echte High-Poly-Autos kannst du als GLB nach `public/assets/models/`

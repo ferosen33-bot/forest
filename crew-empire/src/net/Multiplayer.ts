@@ -32,6 +32,8 @@ export interface MpLocal {
   jailed: boolean;
   /** aufgestellte Boombox */
   boombox: [number, number, number] | null;
+  /** eigene Gang */
+  gang: { name: string; color: string; leader: boolean } | null;
 }
 
 export type MpStatus = 'offline' | 'connecting' | 'online' | 'failed';
@@ -50,6 +52,8 @@ export class Multiplayer {
   /** Welt-Ereignis eines anderen Spielers (Überfall, Rennen) */
   /** private Nachricht an mich */
   onPm: ((from: RemotePlayer, tx: string) => void) | null = null;
+  /** gesprochener Satz im Telefonat */
+  onCallTalk: ((from: RemotePlayer, tx: string) => void) | null = null;
   onWorld: ((from: RemotePlayer, w: WorldKind, s: string, n: number, at: { x: number; z: number }) => void) | null = null;
   onJoin: ((p: RemotePlayer) => void) | null = null;
   onLeave: ((p: RemotePlayer) => void) | null = null;
@@ -145,6 +149,11 @@ export class Multiplayer {
     this.push({ i: this.seq++, k: 'pm', to: to.id, tx });
   }
 
+  /** Satz im Telefonat an den Gesprächspartner */
+  callTalk(to: RemotePlayer, tx: string): void {
+    this.push({ i: this.seq++, k: 'pm', to: to.id, tx, c: 1 });
+  }
+
   act(to: RemotePlayer, a: ActKind, n = 0): void {
     this.push({ i: this.seq++, k: 'act', to: to.id, a, n: Math.round(n) });
   }
@@ -164,7 +173,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};
@@ -217,7 +226,7 @@ export class Multiplayer {
         if (r.muted) continue;
         if (e.k === 'chat') this.onChat?.(r, e.ch, e.tx, { x: e.x, z: e.z });
         else if (e.k === 'w') this.onWorld?.(r, e.w, e.s, e.n, { x: e.x, z: e.z });
-        else if (e.k === 'pm') { if (e.to === me) this.onPm?.(r, e.tx); }
+        else if (e.k === 'pm') { if (e.to === me) (e.c ? this.onCallTalk : this.onPm)?.(r, e.tx); }
         else if (e.to === me) this.onAct?.(r, e.a, e.n);
       }
     }

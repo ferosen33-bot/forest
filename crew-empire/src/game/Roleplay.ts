@@ -8,11 +8,12 @@ import type { Character } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle, VehicleKind } from '../entities/Vehicle';
 import type { Multiplayer } from '../net/Multiplayer';
-import { hears, MAX_HIT, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
+import { hears, MAX_CASH, MAX_HIT, phoneNumber, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
 import { slur } from './Drunk';
 import { Feed, type Post } from './Feed';
+import { GANG_PRICE, gangName, sameGang } from './Gang';
 import type { GameStateData } from './State';
 
 export interface JobDef {
@@ -67,7 +68,7 @@ export interface RpHost {
   readonly wanted: number;
   toast(text: string, kind?: 'info' | 'good' | 'bad' | 'level'): void;
   reward(xp: number, cash: number, at?: THREE.Vector3): void;
-  sound(kind: 'cash' | 'bad' | 'click' | 'radio' | 'door' | 'punch'): void;
+  sound(kind: 'cash' | 'bad' | 'click' | 'radio' | 'door' | 'punch' | 'ring' | 'sms'): void;
   setWaypoint(p: { x: number; z: number } | null, label?: string): void;
   setOutfit(o: Outfit): void;
   spawnDutyCar(kind: VehicleKind, color: string): void;
@@ -114,6 +115,9 @@ export class Roleplay {
   private callAt: { x: number; z: number } | null = null;
   private ownOutfit: Outfit | null = null;
   private duels = new Map<string, { bet: number; until: number }>();
+  /** Telefonat: wählt (out), klingelt bei mir (in), verbunden (on) */
+  call: { id: string; name: string; state: 'out' | 'in' | 'on'; t: number } | null = null;
+  private ringT = 0;
   private poseSeen: Pose = 'none';
   private poseT = 0;
   /** Birdy: Posts aller Spieler */
@@ -131,6 +135,11 @@ export class Roleplay {
     mp.onLeave = (p) => {
       h.chat.add('sys', ` hat die Stadt verlassen`, p.name);
       if (p.id === this.cuffedBy) this.uncuff();
+      if (p.id === this.call?.id) this.endCall('Verbindung getrennt');
+    };
+    mp.onCallTalk = (from, tx) => {
+      if (this.call?.state !== 'on' || this.call.id !== from.id) return;
+      h.chat.add('whisper', `: ${tx}`, `📞 ${from.name}`);
     };
   }
 
@@ -190,10 +199,19 @@ export class Roleplay {
     if (c.kind !== 'chat') return;
     const me = h.state.playerName;
     if (c.ch === 'post' || c.ch === 'dark') { this.post(c.tx, c.ch === 'dark'); return; }
+    if (c.ch === 'group') {
+      const g = h.state.gang;
+      if (!g) { h.chat.add('sys', 'Du bist in keiner Gang (Handy → Gang).'); return; }
+      h.chat.add('ooc', `: ${c.tx}`, `[${g.name}] ${me}`);
+      h.mp.chat('group', c.tx, h.player.position);
+      return;
+    }
     if (c.ch === 'say' || c.ch === 'shout' || c.ch === 'whisper') c = { ...c, tx: slur(c.tx, this.drunk) };
     if (c.ch === 'radio' && this.job === 'civ') { h.chat.add('sys', 'Funk gibt es nur im Dienst (Handy → Dienst).'); return; }
     if (!h.mp.online && c.ch !== 'roll' && c.ch !== 'me' && c.ch !== 'do') { h.chat.add('sys', 'Niemand hört dich – keine Verbindung zu anderen Spielern.'); }
     this.line(c.ch, me, c.tx, this.job, true);
+    const partner = this.call?.state === 'on' ? h.mp.byId(this.call.id) : null;
+    if (partner && (c.ch === 'say' || c.ch === 'shout' || c.ch === 'whisper')) h.mp.callTalk(partner, c.tx);
     if (c.ch === 'call') h.toast('📞 Notruf abgesetzt – Polizei & Sanitäter haben deinen Standort', 'info');
     h.mp.chat(c.ch, c.tx, h.player.position);
   }
@@ -210,7 +228,7 @@ export class Roleplay {
       case 'radio': c.add('radio', `: ${tx}`, `[Funk ${JOB_INFO[job].label}] ${name}`); break;
       case 'roll': c.add('roll', ` würfelt ${tx.replace('/', ' von ')}`, `🎲 ${name}`); break;
       case 'call': c.add('call', `: ${tx}`, `📞 NOTRUF von ${name}`); break;
-      case 'post': case 'dark': break; // nur in der Birdy-App
+      case 'post': case 'dark': case 'group': break; // Birdy-App bzw. eigene Zeile
     }
   }
 
@@ -234,6 +252,13 @@ export class Roleplay {
     const p = h.player.position;
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (!hears(ch, this.job, from.state.job, d)) return;
+    if (ch === 'group') {
+      const g = h.state.gang;
+      if (!g || !sameGang(g.name, from.state.g)) return;
+      h.chat.add('ooc', `: ${tx}`, `[${g.name}] ${from.name}`);
+      h.sound('radio');
+      return;
+    }
     if (ch === 'post' || ch === 'dark') {
       const p = this.feed.add(from.id, ch === 'dark' ? 'Anonym' : from.name, tx, ch === 'dark', false);
       if (p) this.onPost?.(p);
@@ -265,6 +290,9 @@ export class Roleplay {
     for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
     items.push(...h.homeMenu(r));
     items.push(...h.tradeMenu(r));
+    const gang = h.state.gang;
+    if (gang?.leader && !sameGang(gang.name, s.g)) items.push({ label: `🏴 In „${gang.name}“ aufnehmen`, run: () => { h.mp.act(r, 'ginvite'); h.toast(`Einladung in „${gang.name}“ an ${r.name} geschickt`); } });
+    if (gang?.leader && sameGang(gang.name, s.g)) items.push({ label: `🚪 Aus „${gang.name}“ werfen`, danger: true, run: () => { h.mp.act(r, 'gkick'); this.gangSay(`${r.name} wurde aus der Gang geworfen.`); } });
     items.push({ label: '🎲 Würfelduell um Geld …', disabled: cash < DUEL_BETS[0], run: () => h.chat.menu(`🎲 Würfelduell mit ${r.name}`, 'Beide würfeln zwei Würfel – die höhere Summe gewinnt den Einsatz', DUEL_BETS.map((b) => ({ label: `🎲 um ${b} $`, disabled: h.state.cash < b, run: () => this.duel(r, b) }))) });
     items.push(...h.giftMenu(r));
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
@@ -345,6 +373,104 @@ export class Roleplay {
     h.save();
   }
 
+  // ---------------------------------------------------------------- Telefon
+
+  /** anrufen (über jede Entfernung, solange beide online sind) */
+  dial(r: RemotePlayer): string | null {
+    const h = this.h;
+    if (this.call) return 'Du telefonierst schon.';
+    if (r.muted) return 'Du hast diesen Spieler blockiert.';
+    this.call = { id: r.id, name: r.name, state: 'out', t: performance.now() };
+    this.ringT = 0;
+    h.mp.act(r, 'ring');
+    this.pose = 'phone';
+    return null;
+  }
+
+  private ringing(from: RemotePlayer): void {
+    const h = this.h;
+    if (this.call || this.downed) { h.mp.act(from, 'hangup', 1); return; }
+    this.call = { id: from.id, name: from.name, state: 'in', t: performance.now() };
+    this.ringT = 0;
+    h.sound('ring');
+    h.chat.ask('📞 Anruf', `${from.name} (${phoneNumber(from.id)}) ruft dich an.`, 'Annehmen', 'Ablehnen', (ok) => {
+      if (this.call?.id !== from.id || this.call.state !== 'in') return;
+      if (!ok) { this.hangUp(); return; }
+      this.call = { ...this.call, state: 'on', t: performance.now() };
+      h.mp.act(from, 'pickup');
+      this.pose = 'phone';
+      h.toast(`📞 Verbunden mit ${from.name} – sprich einfach im Chat`, 'good');
+    }, 25);
+  }
+
+  /** selbst auflegen */
+  hangUp(): void {
+    const c = this.call;
+    if (!c) return;
+    const r = this.h.mp.byId(c.id);
+    if (r) this.h.mp.act(r, 'hangup');
+    this.endCall('Aufgelegt');
+  }
+
+  private endCall(text: string): void {
+    this.call = null;
+    if (this.pose === 'phone') this.pose = 'none';
+    this.h.toast(`📞 ${text}`, 'info');
+  }
+
+  // ---------------------------------------------------------------- Überweisung & Gang
+
+  /** Geld an einen Spieler überweisen (ohne Nähe). null = ok, sonst Hinweis */
+  wire(r: RemotePlayer, n: number): string | null {
+    const h = this.h;
+    const amount = Math.floor(n);
+    if (!(amount >= 1 && amount <= MAX_CASH)) return `Betrag zwischen 1 und ${MAX_CASH.toLocaleString('de-DE')} $`;
+    if (h.state.cash < amount) return 'Nicht genug Geld auf dem Konto.';
+    h.state.cash -= amount;
+    h.mp.act(r, 'wire', amount);
+    h.sound('cash');
+    h.chat.add('sys', `Du hast ${r.name} ${amount} $ überwiesen.`);
+    h.save();
+    return null;
+  }
+
+  /** Gang gründen. null = ok, sonst Hinweis */
+  foundGang(name: string, color: string): string | null {
+    const h = this.h;
+    const n = gangName(name);
+    if (!n) return 'Name: 3–20 Zeichen (Buchstaben, Ziffern, Leerzeichen, - . & \')';
+    if (h.state.cash < GANG_PRICE) return `Gründen kostet ${GANG_PRICE} $.`;
+    for (const r of h.mp.remotes.values()) if (sameGang(r.state.g, n)) return `„${r.state.g}“ gibt es schon.`;
+    h.state.cash -= GANG_PRICE;
+    h.state.gang = { name: n, color, leader: true };
+    h.save();
+    h.toast(`🏴 „${n}“ gegründet – lade Leute über ihr Spielermenü ein`, 'good');
+    return null;
+  }
+
+  leaveGang(): void {
+    const h = this.h;
+    const g = h.state.gang;
+    if (!g) return;
+    this.gangSay(g.leader ? 'hat die Gang aufgelöst (Chef weg).' : 'hat die Gang verlassen.');
+    h.state.gang = null;
+    h.save();
+  }
+
+  /** Mitglieder online (ohne mich) */
+  gangMembers(): RemotePlayer[] {
+    const g = this.h.state.gang;
+    if (!g) return [];
+    return [...this.h.mp.remotes.values()].filter((r) => sameGang(r.state.g, g.name));
+  }
+
+  private gangSay(tx: string): void {
+    const h = this.h;
+    if (!h.state.gang) return;
+    h.chat.add('ooc', tx, `[${h.state.gang.name}] ${h.state.playerName}`);
+    h.mp.chat('group', tx, h.player.position);
+  }
+
   private giveCash(r: RemotePlayer, n: number): void {
     const h = this.h;
     if (h.state.cash < n) return;
@@ -404,6 +530,46 @@ export class Roleplay {
         this.command({ kind: 'chat', ch: 'do', tx: `Alkoholtest: ${pm} ‰${this.drunk >= 0.45 ? ' – über dem Limit!' : ''}` });
         return;
       }
+      case 'ring':
+        this.ringing(from);
+        return;
+      case 'pickup':
+        if (this.call?.id !== from.id || this.call.state !== 'out') return;
+        this.call = { ...this.call, state: 'on', t: performance.now() };
+        this.pose = 'phone';
+        h.toast(`📞 ${from.name} hat abgehoben – sprich einfach im Chat`, 'good');
+        return;
+      case 'hangup':
+        if (this.call?.id !== from.id) return;
+        this.endCall(n === 1 ? `${from.name} ist gerade besetzt` : this.call.state === 'out' ? `${from.name} hat abgelehnt` : `${from.name} hat aufgelegt`);
+        return;
+      case 'wire':
+        if (n <= 0) return;
+        h.state.cash += n;
+        h.sound('cash');
+        h.toast(`📲 Überweisung von ${from.name}: ${n.toLocaleString('de-DE')} $`, 'good');
+        h.chat.add('sys', `Überweisung von ${from.name}: ${n} $`);
+        h.save();
+        return;
+      case 'ginvite':
+        if (!from.state.g || !from.state.gl || !near) return;
+        if (h.state.gang && sameGang(h.state.gang.name, from.state.g)) return;
+        h.chat.ask('🏴 Gang', `${from.name} will dich in „${from.state.g}“ aufnehmen.${h.state.gang ? ` Du verlässt dafür „${h.state.gang.name}“.` : ''}`, 'Beitreten', 'Ablehnen', (ok) => {
+          if (!ok) return;
+          const name = gangName(from.state.g);
+          if (!name) return;
+          h.state.gang = { name, color: from.state.gc, leader: false };
+          h.save();
+          h.toast(`🏴 Willkommen bei „${name}“ – Gang-Chat mit /g`, 'good');
+          this.gangSay('ist der Gang beigetreten.');
+        });
+        return;
+      case 'gkick':
+        if (!from.state.gl || !h.state.gang || !sameGang(h.state.gang.name, from.state.g)) return;
+        h.toast(`🏴 ${from.name} hat dich aus „${h.state.gang.name}“ geworfen`, 'bad');
+        h.state.gang = null;
+        h.save();
+        return;
       case 'duel':
         if (!near || n < DUEL_BETS[0] || n > DUEL_BETS[DUEL_BETS.length - 1]) return;
         this.duelAsked(from, n);
@@ -543,6 +709,14 @@ export class Roleplay {
     else this.poseT += dt;
     const lim = TIMED_POSE[this.pose];
     if (lim && this.poseT > lim) this.pose = 'none';
+    if (this.call && this.call.state !== 'on') {
+      this.ringT += dt;
+      if (this.ringT > 3) { this.ringT = 0; h.sound(this.call.state === 'in' ? 'ring' : 'sms'); }
+      if (performance.now() - this.call.t > 25_000) {
+        if (this.call.state === 'out') { const r = h.mp.byId(this.call.id); if (r) h.mp.act(r, 'hangup'); this.endCall(`${this.call.name} geht nicht ran`); }
+        else this.endCall(`Anruf von ${this.call.name} verpasst`);
+      }
+    }
     // Gehalt im Dienst
     if (this.job !== 'civ' && h.mp.online) {
       this.salaryT += dt;

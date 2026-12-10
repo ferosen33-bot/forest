@@ -37,6 +37,7 @@ export class RemotePlayer {
   private buf = new SnapBuffer();
   private snap: Snap = { t: 0, x: 0, y: 0, z: 0, h: 0, s: 0 };
   private tag: HTMLDivElement;
+  private tagGang: HTMLSpanElement;
   private tagName: HTMLSpanElement;
   private tagInfo: HTMLSpanElement;
   private bubble: HTMLDivElement;
@@ -62,9 +63,11 @@ export class RemotePlayer {
     this.tagName = document.createElement('span');
     this.tagInfo = document.createElement('span');
     this.tagInfo.className = 'nt-info';
+    this.tagGang = document.createElement('span');
+    this.tagGang.className = 'nt-gang';
     this.bubble = document.createElement('div');
     this.bubble.className = 'bubble hidden';
-    this.tag.append(this.bubble, this.tagName, this.tagInfo);
+    this.tag.append(this.bubble, this.tagGang, this.tagName, this.tagInfo);
     layer.appendChild(this.tag);
     this.apply(state, performance.now(), true);
   }
@@ -198,12 +201,14 @@ export class RemotePlayer {
     const ji = JOB_INFO[s.job];
     const stars = viewerJob === 'police' && s.w > 0 ? ' ' + '★'.repeat(s.w) : '';
     const status = s.ko ? ' · bewusstlos' : s.pose === 'cuffed' ? ' · gefesselt' : '';
-    const key = `${s.n}|${s.job}|${stars}|${status}|${this.guest}|${this.muted}`;
+    const key = `${s.n}|${s.job}|${stars}|${status}|${this.guest}|${this.muted}|${s.g}|${s.gc}|${s.gl}`;
     if (key !== this.tagKey) {
       this.tagKey = key;
       this.tagName.textContent = `${ji.icon ? ji.icon + ' ' : ''}${s.n}${this.guest ? ' (Gast)' : ''}${this.muted ? ' 🔇' : ''}`;
       this.tagName.style.color = ji.color;
       this.tagInfo.textContent = `${stars}${status}`;
+      this.tagGang.textContent = s.g ? `◆ ${s.g}${s.gl ? ' ★' : ''}` : '';
+      this.tagGang.style.color = s.gc;
     }
     const x = (proj.x * 0.5 + 0.5) * w;
     const y = (-proj.y * 0.5 + 0.5) * h;

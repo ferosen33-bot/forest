@@ -418,6 +418,14 @@ export class GameAudio {
     this.tone(1568, 0.16, 0.07, 'sine', 0.12);
   }
 
+  /** Telefon klingelt: zwei kurze Doppeltöne */
+  ring(): void {
+    for (const at of [0, 0.5]) {
+      this.tone(988, 0.14, 0.06, 'sine', at);
+      this.tone(1319, 0.14, 0.06, 'sine', at + 0.16);
+    }
+  }
+
   /** Funkgerät: kurzes Doppel-Piepen */
   radioBeep(): void {
     this.tone(1650, 0.06, 0.05, 'square');

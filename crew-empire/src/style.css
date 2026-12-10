@@ -491,3 +491,19 @@ button.primary { background: var(--sunset); color: #fff; box-shadow: 0 6px 30px 
   #btn-emote { top: calc(262px + var(--safe-t)); width: 40px; height: 40px; font-size: 19px; }
   #emote-panel { top: calc(60px + var(--safe-t)); right: calc(60px + var(--safe-r)); grid-template-columns: repeat(5, 58px); }
 }
+
+.nametag .nt-gang { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.nametag .nt-gang:empty { display: none; }
+/* Telefonat */
+#call-bar {
+  position: absolute; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); pointer-events: auto; z-index: 25;
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 999px;
+  background: rgba(16, 60, 34, 0.92); border: 1px solid rgba(85,255,154,0.45); color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+}
+#call-bar.ringing { background: rgba(60, 46, 16, 0.92); border-color: rgba(255,209,102,0.5); animation: callPulse 1s infinite alternate; }
+#call-bar.hidden { display: none; }
+#call-bar button { border: 0; border-radius: 999px; padding: 6px 12px; background: #ff3b4f; color: #fff; font-weight: 800; cursor: pointer; }
+@keyframes callPulse { to { box-shadow: 0 0 0 6px rgba(255,209,102,0.2), 0 6px 20px rgba(0,0,0,0.45); } }
+.gang-colors { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.gang-colors button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); cursor: pointer; }
+.gang-colors button.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.25); }
