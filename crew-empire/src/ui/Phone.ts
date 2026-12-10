@@ -1,6 +1,7 @@
 // Das Handy: zentrale RP-Oberfläche. Karte mit GPS, Aufträge, Garage & Autohaus, Crew, Konto,
 // Aussehen und Einstellungen. Das Spiel läuft weiter, während das Handy offen ist.
 import type { BoardRow, RaceStats } from '../net/Cloud';
+import type { Sms } from '../game/Messages';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
 import { SPECS, type VehicleKind } from '../entities/Vehicle';
@@ -46,6 +47,7 @@ export interface PhoneHost {
   tuningPoint: THREE.Vector3;
   reset(): void;
   click(): void;
+  toast(text: string): void;
   rp: PhoneRp;
 }
 
@@ -86,6 +88,17 @@ export interface PhoneRp {
   readonly board: BoardRow[] | null;
   readonly boardSlow: boolean;
   readonly raceStats: RaceStats | null;
+  readonly sms: PhoneSms;
+}
+
+/** Handy-Nachrichten an andere Spieler */
+export interface PhoneSms {
+  readonly unread: number;
+  list(): { id: string; name: string; number: string; online: boolean; unread: number; last: string }[];
+  thread(id: string): { name: string; number: string; online: boolean; msgs: readonly Sms[] } | null;
+  /** null = gesendet, sonst Fehlertext */
+  send(id: string, tx: string): string | null;
+  read(id: string): void;
 }
 
 export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
@@ -96,10 +109,11 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
   { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
+  { id: 'sms', label: 'Nachrichten', icon: '💬', bg: 'linear-gradient(135deg,#5cff8a,#16a34a)' },
   { id: 'duty', label: 'Dienst', icon: '🪪', bg: 'linear-gradient(135deg,#4aa3ff,#c8102e)' },
   { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
   { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
@@ -125,6 +139,8 @@ export class Phone {
   private openState = false;
   private mapTimer = 0;
   private resetArmed = false;
+  /** offenes Gespräch in „Nachrichten“ */
+  private smsWith: string | null = null;
 
   constructor(private host: PhoneHost) {
     $('btn-phone').addEventListener('click', () => this.toggle());
@@ -145,8 +161,29 @@ export class Phone {
   /** Daten einer App haben sich geändert (z. B. Bestenliste) – neu zeichnen, wenn sie offen ist */
   refresh(app: App): void {
     if (!this.openState || this.app !== app) return;
-    if (document.activeElement instanceof HTMLInputElement) return;
+    const inp = document.activeElement;
+    if (inp instanceof HTMLInputElement) {
+      if (inp.id !== 'sms-input') return;
+      // im Gespräch: neu zeichnen, getippten Text und Fokus behalten
+      const text = inp.value;
+      this.go(app);
+      const again = document.getElementById('sms-input') as HTMLInputElement | null;
+      if (again) { again.value = text; again.focus(); }
+      return;
+    }
     this.go(app);
+  }
+
+  /** ist gerade diese App (und bei Nachrichten: dieses Gespräch) offen? */
+  viewing(app: App, chat?: string): boolean {
+    return this.openState && this.app === app && (chat === undefined || this.smsWith === chat);
+  }
+
+  /** Gespräch mit einem Spieler öffnen */
+  openSms(id: string): void {
+    this.smsWith = id;
+    if (this.openState) this.go('sms');
+    else this.openPhone('sms');
   }
 
   toggle(): void {
@@ -196,7 +233,7 @@ export class Phone {
       case 'home':
         return `<div class="phone-hello">${h.clock()}</div>
           <div class="phone-sub">Solara Bay · ${esc(s.playerName)} · Level ${s.level}</div>
-          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}</button>`).join('')}</div>`;
+          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}</button>`).join('')}</div>`;
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
@@ -255,7 +292,7 @@ export class Phone {
         const list = rp.players().map((p) => {
           const ji = JOB_INFO[p.job];
           return `<div class="card"><div class="row2"><div><h4 style="color:${ji.color}">${ji.icon} ${esc(p.name)}${p.guest ? ' <small>(Gast)</small>' : ''}${p.wanted ? ` <span style="color:#ffd23f">${'★'.repeat(p.wanted)}</span>` : ''}</h4><p>${ji.label} · ${p.dist < 0 ? 'drinnen / unterwegs' : `${p.dist} m`}${p.muted ? ' · stumm' : ''}</p></div>
-            <div style="display:flex;gap:6px">${p.dist >= 0 ? `<button class="pbtn" data-gps="${esc(p.id)}">GPS</button>` : ''}<button class="pbtn alt" data-mute="${esc(p.id)}">${p.muted ? '🔊' : '🔇'}</button></div></div></div>`;
+            <div style="display:flex;gap:6px"><button class="pbtn alt" data-sms="${esc(p.id)}">💬</button>${p.dist >= 0 ? `<button class="pbtn" data-gps="${esc(p.id)}">GPS</button>` : ''}<button class="pbtn alt" data-mute="${esc(p.id)}">${p.muted ? '🔊' : '🔇'}</button></div></div></div>`;
         }).join('');
         return `${this.header('Spieler')}
           <div class="card"><h4>${st}</h4><p>${rp.label ? `Raum: ${esc(rp.label)}` : 'Andere Spieler siehst du, sobald ihr im selben Raum seid.'}</p>
@@ -268,6 +305,8 @@ export class Phone {
             <input id="srv-url" class="pinput" placeholder="wss://…" value="${esc(rp.server ?? '')}" maxlength="200" />
             <div class="row2" style="margin-top:8px"><button class="pbtn alt" data-act="srv-clear">Automatisch</button><button class="pbtn" data-act="srv-save">Verbinden</button></div></div>`;
       }
+      case 'sms':
+        return this.renderSms();
       case 'settings':
         return `${this.header('Einstellungen')}
           <div class="card"><h4>Grafik</h4><div class="chips" style="margin-top:6px">${QUALITY_ORDER.map((q) => `<button class="chip${h.quality === q ? ' on' : ''}" data-q="${q}">${QUALITY_LABEL[q]}</button>`).join('')}</div>
@@ -278,6 +317,23 @@ export class Phone {
           <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private renderSms(): string {
+    const sms = this.host.rp.sms;
+    const t = this.smsWith ? sms.thread(this.smsWith) : null;
+    if (!t) {
+      this.smsWith = null;
+      const list = sms.list().map((c) => `<button class="card sms-contact" data-chat="${esc(c.id)}"><div class="row2"><div><h4>${c.online ? '🟢' : '⚪'} ${esc(c.name)}</h4><p>${esc(c.last || c.number)}</p></div>${c.unread ? `<b class="badge static">${c.unread}</b>` : ''}</div></button>`).join('');
+      return `${this.header('Nachrichten')}
+        ${list || '<p style="opacity:.7">Noch keine Kontakte. Sobald andere Spieler online sind, kannst du ihnen hier schreiben.</p>'}
+        <p style="font-size:11px;opacity:.6;margin-top:8px">Nachrichten kommen nur an, solange ihr beide online seid, und werden nicht gespeichert.</p>`;
+    }
+    sms.read(this.smsWith!);
+    const msgs = t.msgs.map((m) => `<div class="sms ${m.me ? 'me' : 'them'}"><span>${esc(m.tx)}</span><small>${esc(m.at)}</small></div>`).join('');
+    return `<div class="phone-title"><button data-act="sms-back">‹</button>${esc(t.name)} <small style="opacity:.6;font-weight:600">${t.number}</small></div>
+      <div class="sms-list">${msgs || '<p style="opacity:.6;text-align:center">Schreib die erste Nachricht.</p>'}</div>
+      ${t.online ? `<div class="sms-send"><input id="sms-input" class="pinput" maxlength="140" placeholder="Nachricht …" autocomplete="off" /><button class="pbtn" data-act="sms-send">➤</button></div>` : '<p style="opacity:.7;text-align:center">Nicht erreichbar (offline).</p>'}`;
   }
 
   private boardCard(): string {
@@ -322,6 +378,25 @@ export class Phone {
     act('dutycar', () => { h.rp.dutyCar(); this.close(); });
     act('chat', () => { this.close(); h.rp.openChat(); });
     act('race', () => h.rp.race());
+    scr.querySelectorAll<HTMLElement>('[data-sms]').forEach((b) => b.addEventListener('click', () => { h.click(); this.openSms(b.dataset.sms!); }));
+    scr.querySelectorAll<HTMLElement>('[data-chat]').forEach((b) => b.addEventListener('click', () => { h.click(); this.openSms(b.dataset.chat!); }));
+    act('sms-back', () => { this.smsWith = null; this.go('sms'); });
+    const smsIn = scr.querySelector<HTMLInputElement>('#sms-input');
+    const sendSms = () => {
+      if (!smsIn || !this.smsWith) return;
+      const err = h.rp.sms.send(this.smsWith, smsIn.value);
+      if (err) { h.toast(err); return; }
+      smsIn.value = '';
+      this.go('sms');
+      (document.getElementById('sms-input') as HTMLInputElement | null)?.focus();
+    };
+    if (smsIn) {
+      for (const ev of ['keyup', 'keypress'] as const) smsIn.addEventListener(ev, (e) => e.stopPropagation());
+      smsIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') sendSms(); });
+      act('sms-send', sendSms);
+      const list = scr.querySelector('.sms-list');
+      if (list) scr.scrollTop = scr.scrollHeight;
+    }
     act('call', () => { h.rp.call('Ich brauche Hilfe!'); this.close(); });
     act('srv-clear', () => { h.rp.setServer(null); this.go('players'); });
     act('srv-save', () => {

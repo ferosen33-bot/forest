@@ -43,6 +43,8 @@ export class Multiplayer {
   /** Aktion eines anderen Spielers an mich */
   onAct: ((from: RemotePlayer, a: ActKind, n: number) => void) | null = null;
   /** Welt-Ereignis eines anderen Spielers (Überfall, Rennen) */
+  /** private Nachricht an mich */
+  onPm: ((from: RemotePlayer, tx: string) => void) | null = null;
   onWorld: ((from: RemotePlayer, w: WorldKind, s: string, n: number, at: { x: number; z: number }) => void) | null = null;
   onJoin: ((p: RemotePlayer) => void) | null = null;
   onLeave: ((p: RemotePlayer) => void) | null = null;
@@ -132,6 +134,11 @@ export class Multiplayer {
     this.push({ i: this.seq++, k: 'w', w, s, n: Math.round(n), x: r2(at.x), z: r2(at.z) });
   }
 
+  /** private Handy-Nachricht (kommt nur an, solange beide im Raum sind) */
+  pm(to: RemotePlayer, tx: string): void {
+    this.push({ i: this.seq++, k: 'pm', to: to.id, tx });
+  }
+
   act(to: RemotePlayer, a: ActKind, n = 0): void {
     this.push({ i: this.seq++, k: 'act', to: to.id, a, n: Math.round(n) });
   }
@@ -204,6 +211,7 @@ export class Multiplayer {
         if (r.muted) continue;
         if (e.k === 'chat') this.onChat?.(r, e.ch, e.tx, { x: e.x, z: e.z });
         else if (e.k === 'w') this.onWorld?.(r, e.w, e.s, e.n, { x: e.x, z: e.z });
+        else if (e.k === 'pm') { if (e.to === me) this.onPm?.(r, e.tx); }
         else if (e.to === me) this.onAct?.(r, e.a, e.n);
       }
     }

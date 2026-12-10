@@ -13,7 +13,12 @@ interface PoolDriver {
   ch: Character;
   police: boolean;
   car: Vehicle | null;
+  /** Aussehen (Saat), damit ein herausgezerrter Fahrer genauso aussieht */
+  seed: number;
 }
+
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
 
 export class NpcDrivers {
   private pool: PoolDriver[] = [];
@@ -62,13 +67,31 @@ export class NpcDrivers {
       if (!d) {
         if (created || this.pool.filter((q) => q.police === w.police).length >= this.max) continue;
         created = true;
-        const outfit = w.police ? policeOutfit(this.seed++) : civilianOutfit(this.seed++);
-        d = { ch: new Character(w.police ? 'police' : 'civilian', outfit, 100, null), police: w.police, car: null };
+        const seed = this.seed++;
+        const outfit = w.police ? policeOutfit(seed) : civilianOutfit(seed);
+        d = { ch: new Character(w.police ? 'police' : 'civilian', outfit, 100, null), police: w.police, car: null, seed };
         d.ch.inVehicle = true;
         this.pool.push(d);
       }
       if (w.v.seat(0, d.ch)) d.car = w.v;
     }
+  }
+
+  /**
+   * Auto wird geklaut: der sichtbare Fahrer verlässt den Sitz. Gibt zurück, wo er saß und wie er
+   * aussah – daraus macht das Spiel einen flüchtenden Passanten, der vom Sitz herausrutscht.
+   */
+  takeOut(v: Vehicle): { seed: number; from: THREE.Vector3; yaw: number } | null {
+    const d = this.pool.find((q) => q.car === v && !q.police);
+    if (!d) return null;
+    const root = d.ch.object;
+    root.updateMatrixWorld(true);
+    const from = root.getWorldPosition(new THREE.Vector3());
+    const yaw = _e.setFromQuaternion(root.getWorldQuaternion(_q), 'YXZ').y;
+    v.unseat(d.ch);
+    root.removeFromParent();
+    d.car = null;
+    return { seed: d.seed, from, yaw };
   }
 
   /** alle Fahrer weg (Stufe geändert, Spiel neu) */

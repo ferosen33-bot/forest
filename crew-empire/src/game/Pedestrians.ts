@@ -156,6 +156,12 @@ export class Pedestrians {
         c.update(dt, this.city);
         continue;
       }
+      if (c.exiting) {
+        // rutscht gerade aus dem Auto – erst danach losrennen
+        c.speed = 0;
+        c.update(dt, this.city);
+        continue;
+      }
       if (w.flee > 0) {
         w.flee -= dt;
         const away = c.position.clone().sub(w.fleeFrom).setY(0);

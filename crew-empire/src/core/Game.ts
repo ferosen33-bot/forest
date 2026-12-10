@@ -23,7 +23,8 @@ import { Turf } from '../game/Turf';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
-import { Phone, SHOP, type PhoneHost, type PhonePlayer } from '../ui/Phone';
+import { Phone, SHOP, type PhoneHost, type PhonePlayer, type PhoneSms } from '../ui/Phone';
+import { Inbox } from '../game/Messages';
 import { TuningShop, type TuningResult } from '../ui/TuningShop';
 import { CITY, City, type PropertyDef } from '../world/City';
 import { Interior } from '../world/Interior';
@@ -41,7 +42,7 @@ import { EventBus } from './EventBus';
 import { Graphics } from './Graphics';
 import { Input } from './Input';
 import { Multiplayer, type MpLocal } from '../net/Multiplayer';
-import type { JobId } from '../net/Protocol';
+import { MAX_TEXT, phoneNumber, type JobId } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
@@ -123,6 +124,9 @@ export class Game implements GameContext {
   /** echte Fahrer in den nächsten KI-Autos */
   private drivers!: NpcDrivers;
   readonly race: Race;
+  /** Handy-Nachrichten dieser Sitzung */
+  private inbox = new Inbox();
+  private smsSent = 0;
   /** Cloud-Speicher (nur in der Artifact-Version mit Anmeldung) */
   cloud: Cloud | null = null;
   /** Mitfahrer im Auto eines anderen Spielers */
@@ -229,6 +233,14 @@ export class Game implements GameContext {
     this.rp = new Roleplay(this.rpHost());
     this.robbery = new Robbery(this.robHost());
     this.race = new Race(this.raceHost());
+    this.mp.onPm = (from, tx) => {
+      const open = this.phone.isOpen && this.phone.viewing('sms', from.id);
+      this.inbox.received(from.id, from.name, tx, this.tod.clock, open);
+      this.audio.sms();
+      if (!open) this.bus.emit('toast', { text: `💬 ${from.name}: ${tx.length > 48 ? tx.slice(0, 47) + '…' : tx}`, kind: 'info' });
+      this.phone.refresh('sms');
+      this.updateSmsBadge();
+    };
     this.mp.onWorld = (from, w, s, n, at) => {
       if (from.muted) return;
       this.robbery.heard(from, w, s, n);
@@ -831,10 +843,14 @@ export class Game implements GameContext {
   private enterVehicle(v: Vehicle): void {
     const moving = this.traffic.moving.includes(v);
     if (moving) {
-      // Fahrer aus dem Auto zerren → flüchtet als Passant
-      const d = new Character('civilian', civilianOutfit(Math.floor(Math.random() * 1e9)), 40, null, 'Fahrer');
+      // Fahrer aus dem Auto zerren → flüchtet als Passant. Saß er sichtbar am Steuer, ist es dieselbe
+      // Figur: sie rutscht vom Sitz zur Tür hinaus und rennt dann weg.
+      const was = this.drivers.takeOut(v);
+      const d = new Character('civilian', civilianOutfit(was ? was.seed : Math.floor(Math.random() * 1e9)), 40, null, 'Fahrer');
       v.doorPosition(d.position);
       this.city.collision.resolve(d.position, d.radius);
+      d.heading = v.heading + Math.PI / 2;
+      if (was) d.beginExit(was.from, was.yaw);
       this.scene.add(d.object);
       this.peds.adopt(d, this.player.position);
       this.crime('carTheft');
@@ -1297,6 +1313,48 @@ export class Game implements GameContext {
   }
 
   /** Spieler für die Handy-App */
+  /** Zahl ungelesener Nachrichten am Handy-Knopf */
+  private updateSmsBadge(): void {
+    const n = this.inbox.unread;
+    const b = document.getElementById('btn-phone');
+    if (!b) return;
+    if (n) b.dataset.badge = String(Math.min(n, 9));
+    else delete b.dataset.badge;
+  }
+
+  private smsApi(): PhoneSms {
+    const g = this;
+    const online = (id: string) => g.mp.byId(id) ?? null;
+    return {
+      get unread() { return g.inbox.unread; },
+      list: () => {
+        const rows = g.inbox.list().map((t) => ({ id: t.id, name: online(t.id)?.name ?? t.name, number: phoneNumber(t.id), online: !!online(t.id), unread: t.unread, last: t.msgs.length ? `${t.msgs[t.msgs.length - 1].me ? 'Du: ' : ''}${t.msgs[t.msgs.length - 1].tx}` : '' }));
+        // online Spieler ohne Gespräch als Kontakte dazu
+        for (const p of g.phonePlayers()) if (!rows.some((r) => r.id === p.id)) rows.push({ id: p.id, name: p.name, number: phoneNumber(p.id), online: true, unread: 0, last: '' });
+        return rows;
+      },
+      thread: (id) => {
+        const r = online(id);
+        const t = g.inbox.get(id);
+        if (!r && !t) return null;
+        return { name: r?.name ?? t!.name, number: phoneNumber(id), online: !!r, msgs: t?.msgs ?? [] };
+      },
+      send: (id, raw) => {
+        const r = online(id);
+        if (!r) return 'Nicht erreichbar.';
+        const tx = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_TEXT);
+        if (!tx) return 'Leere Nachricht.';
+        const now = performance.now();
+        if (now - g.smsSent < 1200) return 'Nicht so schnell.';
+        g.smsSent = now;
+        g.mp.pm(r, tx);
+        g.inbox.sent(id, r.name, tx, g.tod.clock);
+        return null;
+      },
+      read: (id) => { g.inbox.read(id); g.updateSmsBadge(); },
+    };
+  }
+
   private phonePlayers(): PhonePlayer[] {
     const p = this.player.position;
     return [...this.mp.remotes.values()].map((r) => ({
@@ -1555,6 +1613,7 @@ export class Game implements GameContext {
         location.reload();
       },
       click: () => g.audio.click(),
+      toast: (text) => g.bus.emit('toast', { text, kind: 'bad' }),
       rp: {
         get job() { return g.rp.job; },
         setJob: (j: JobId) => g.rp.setJob(j),
@@ -1581,6 +1640,7 @@ export class Game implements GameContext {
         get board() { return g.cloud?.board ?? null; },
         get boardSlow() { return g.cloud?.boardSlow ?? false; },
         get raceStats() { return g.cloud?.stats ?? null; },
+        sms: g.smsApi(),
       },
     };
   }

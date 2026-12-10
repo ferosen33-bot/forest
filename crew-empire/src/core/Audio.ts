@@ -404,6 +404,12 @@ export class GameAudio {
     this.tone(1480, 0.14, 0.08, 'triangle', 0.08);
   }
 
+  /** Handy: neue Nachricht (zwei weiche Töne) */
+  sms(): void {
+    this.tone(1175, 0.11, 0.07, 'sine');
+    this.tone(1568, 0.16, 0.07, 'sine', 0.12);
+  }
+
   /** Funkgerät: kurzes Doppel-Piepen */
   radioBeep(): void {
     this.tone(1650, 0.06, 0.05, 'square');

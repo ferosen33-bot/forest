@@ -45,7 +45,9 @@ export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'robJoin', 'r
 export type NetEvent =
   | { i: number; k: 'chat'; ch: ChatChannel; tx: string; x: number; z: number }
   | { i: number; k: 'act'; to: string; a: ActKind; n: number }
-  | { i: number; k: 'w'; w: WorldKind; s: string; n: number; x: number; z: number };
+  | { i: number; k: 'w'; w: WorldKind; s: string; n: number; x: number; z: number }
+  /** private Handy-Nachricht an einen Spieler */
+  | { i: number; k: 'pm'; to: string; tx: string };
 
 export interface NetCar {
   k: VehicleKind;
@@ -179,6 +181,12 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
     if (id === null) return null;
     return { i: e.i, k: 'w', w: e.w as WorldKind, s: id, n: Math.round(num(e.n, 0, 1e7)), x: num(e.x, -WORLD, WORLD), z: num(e.z, -WORLD, WORLD) };
   }
+  if (e.k === 'pm') {
+    const to = cleanId(e.to);
+    const tx = cleanText(e.tx, MAX_TEXT);
+    if (!to || !tx) return null;
+    return { i: e.i, k: 'pm', to, tx };
+  }
   if (e.k === 'act') {
     const to = cleanId(e.to);
     if (!to || !ACTS.includes(e.a as ActKind)) return null;
@@ -303,3 +311,11 @@ export const HELP_LINES = [
   '/rennen im Auto → Straßenrennen ausschreiben · /rennen start → sofort los',
   `/e Emote: ${EMOTE_LIST.join(', ')}`,
 ];
+
+/** feste RP-Telefonnummer eines Spielers (aus seiner ID, für alle gleich) */
+export function phoneNumber(id: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  const n = (h >>> 0) % 10000;
+  return `555-${String(n).padStart(4, '0')}`;
+}

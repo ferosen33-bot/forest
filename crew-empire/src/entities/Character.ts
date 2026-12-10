@@ -12,6 +12,8 @@ export type Team = 'crew' | 'rival' | 'civilian' | 'police';
 
 const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32).rotateX(-Math.PI / 2);
 
+const EXIT_TIME = 0.55;
+
 export class Character {
   model: CharacterRig;
   /** Sitzt in einem Fahrzeug (unsichtbar, keine Kollision) */
@@ -37,6 +39,8 @@ export class Character {
   seated = false;
   /** Auto, in dem die Figur gerade sichtbar sitzt */
   seatedIn: { unseat(ch: Character): void } | null = null;
+  /** Aussteigen: vom Sitz (Weltlage) zur Standposition neben dem Auto gleiten */
+  private exit: { t: number; from: THREE.Vector3; yaw: number } | null = null;
 
   constructor(
     public team: Team,
@@ -83,6 +87,15 @@ export class Character {
     this.seated = on;
     this.ring.visible = this.ringOn && !on;
     if (on) this.hpBar.visible = false;
+  }
+
+  /** Beim Aussteigen aufrufen: die Figur rutscht von dieser Lage (Sitz) zu ihrer neuen Position */
+  beginExit(from: THREE.Vector3, yaw: number): void {
+    this.exit = { t: 0, from: from.clone(), yaw };
+  }
+
+  get exiting(): boolean {
+    return this.exit !== null;
   }
 
   /** Neues Aussehen (Charakter-Editor): Modell austauschen, Ring & Lebensbalken mitnehmen. */
@@ -186,7 +199,26 @@ export class Character {
     const root = this.model.root;
     root.position.copy(this.position);
     root.rotation.y = this.heading;
-    this.model.update(dt, this.alive ? this.speed : 0);
+    const ex = this.exit;
+    if (ex) {
+      // zu weit weg (z. B. Festnahme, Teleport) → kein Gleiten
+      if (ex.t === 0 && ex.from.distanceToSquared(this.position) > 36) this.exit = null;
+      else {
+        ex.t = Math.min(1, ex.t + dt / EXIT_TIME);
+        const k = ex.t * ex.t * (3 - 2 * ex.t);
+        // erst hochkommen (Kopf unter dem Türrahmen), dann seitlich hinaus
+        const ky = Math.min(1, k * 1.6);
+        root.position.set(
+          ex.from.x + (this.position.x - ex.from.x) * k,
+          ex.from.y + (this.position.y - ex.from.y) * ky,
+          ex.from.z + (this.position.z - ex.from.z) * k,
+        );
+        const d = Math.atan2(Math.sin(this.heading - ex.yaw), Math.cos(this.heading - ex.yaw));
+        root.rotation.y = ex.yaw + d * k;
+        if (ex.t >= 1) this.exit = null;
+      }
+    }
+    this.model.update(dt, this.alive ? (this.exit ? 0 : this.speed) : 0);
 
     this.hpShowTimer -= dt;
     this.hpBar.visible = this.alive && (this.hpShowTimer > 0 || ((this.team === 'rival' || this.team === 'police') && this.hp < this.maxHp));

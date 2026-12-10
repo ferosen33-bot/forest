@@ -592,6 +592,8 @@ interface SeatSlot {
   enter: { t: number; from: THREE.Vector3; yaw: number } | null;
 }
 const _sw = new THREE.Vector3();
+const _sq = new THREE.Quaternion();
+const _se = new THREE.Euler();
 const ENTER_TIME = 0.6;
 
 export class Vehicle {
@@ -858,14 +860,22 @@ export class Vehicle {
     if (ch.seatedIn === this) ch.seatedIn = null;
     if (!s) return;
     const root = ch.object;
+    const sat = !!s.rig?.seatBones();
     s.ch = null;
     s.rig = null;
     if (root.parent === s.anchor) {
       // zurück dorthin, wo die Figur vorher hing (Figuren aus einem Vorrat hingen nirgends → weg)
       const home = s.home;
+      const shown = root.visible && !s.enter && sat;
+      root.updateMatrixWorld(true);
+      root.getWorldPosition(_sw);
+      root.getWorldQuaternion(_sq);
+      const yaw = _se.setFromQuaternion(_sq, 'YXZ').y;
       if (home) home.attach(root);
       else root.removeFromParent();
       root.rotation.set(0, root.rotation.y, 0);
+      // sichtbar ausgestiegen → vom Sitz zur Tür gleiten (die Figur bewegt sich in Character.update)
+      if (home && shown) ch.beginExit(_sw, yaw);
     }
     s.home = null;
     ch.setSeated(false);
