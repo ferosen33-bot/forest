@@ -19,6 +19,8 @@ const head = new THREE.Vector3();
 const proj = new THREE.Vector3();
 
 export class RemotePlayer {
+  /** im selben Raum wie ich (beide draußen oder in derselben Wohnung) */
+  sameRoom = true;
   state: NetState;
   readonly char: Character;
   car: Vehicle | null = null;
@@ -143,7 +145,7 @@ export class RemotePlayer {
 
   update(dt: number, now: number, city: City, ground: Ground): void {
     const s = this.state;
-    this.shown = !s.in && !s.ride;
+    this.shown = this.sameRoom && !s.ride;
     this.buf.sample(now, this.snap);
     const sn = this.snap;
     if (this.car) {

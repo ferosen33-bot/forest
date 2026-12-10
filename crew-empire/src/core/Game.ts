@@ -42,7 +42,7 @@ import { EventBus } from './EventBus';
 import { Graphics } from './Graphics';
 import { Input } from './Input';
 import { Multiplayer, type MpLocal } from '../net/Multiplayer';
-import { MAX_TEXT, phoneNumber, type JobId } from '../net/Protocol';
+import { MAX_TEXT, phoneNumber, type JobId, roomKey } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
@@ -128,6 +128,12 @@ export class Game implements GameContext {
   private drivers!: NpcDrivers;
   readonly race: Race;
   private jailSave = 0;
+  /** Raum, in dem ich bin ('' = draußen) */
+  private roomNow = '';
+  /** Einladung/geöffnete Tür: bei wem, welche Wohnung, bis wann */
+  private guestOf: { host: string; name: string; key: string; prop: number; until: number } | null = null;
+  private hostGone = 0;
+  private knockT = 0;
   /** Handy-Nachrichten dieser Sitzung */
   private inbox = new Inbox();
   private smsSent = 0;
@@ -491,6 +497,7 @@ export class Game implements GameContext {
     else this.updateOnFoot(dt);
     this.rp.update(dt);
     this.updateJail(dt);
+    this.updateVisit(dt);
     this.robbery.update(dt);
     this.race.update(dt);
     this.syncSeats();
@@ -769,7 +776,10 @@ export class Game implements GameContext {
     }
     if (this.interior) {
       const q = this.interior.pointNear(p);
-      if (!q) return null;
+      if (!q) {
+        const other = this.mp.nearestOnFoot(p, 2.6);
+        return other ? { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) } : null;
+      }
       if (q.kind === 'exit') return { label: 'Wohnung verlassen', run: () => this.exitHome() };
       if (q.kind === 'bed') return { label: 'Schlafen', run: () => this.sleep() };
       if (q.kind === 'wardrobe') return { label: 'Kleider\u00ADschrank', run: () => this.openCreator() };
@@ -778,6 +788,12 @@ export class Game implements GameContext {
     const home = this.properties.near(p);
     if (home) {
       const owned = this.properties.owned(home.id);
+      if (!owned) {
+        const g = this.guestOf;
+        if (g && this.city.properties[g.prop] === home && performance.now() < g.until) return { label: `Bei ${g.name} eintreten`, run: () => this.enterHome(home, g.key) };
+        const host = this.hostIn(home);
+        if (host) return { label: `Bei ${host.name} klingeln`, run: () => this.knock(home, host) };
+      }
       return {
         label: owned ? 'Wohnung betreten' : `Kaufen ${home.price.toLocaleString('de-DE')} $`,
         run: () => { if (owned || this.properties.buy(home)) this.enterHome(home); },
@@ -1129,7 +1145,7 @@ export class Game implements GameContext {
       wanted: this.police.level.stars,
       car: this.car,
       ride: this.riding?.id ?? null,
-      indoors: !!this.interior,
+      room: this.interior ? this.roomNow : '',
       jailed: this.state.jail > 0,
     };
   }
@@ -1323,6 +1339,8 @@ export class Game implements GameContext {
         g.save();
       },
       get jailed() { return g.state.jail > 0; },
+      homeMenu: (r) => g.homeMenu(r),
+      homeAct: (from, a, n) => g.homeAct(from, a, n),
       freed: (by) => g.release(`🔓 ${by} hat dich aus der Haft entlassen.`),
       arrested: (by) => {
         g.onBusted();
@@ -1410,7 +1428,8 @@ export class Game implements GameContext {
     }, 460);
   }
 
-  private enterHome(def: PropertyDef): void {
+  /** Wohnung betreten – eigene oder als Gast (`guestKey` = Raum des Gastgebers) */
+  private enterHome(def: PropertyDef, guestKey?: string): void {
     if (this.police.active) {
       this.bus.emit('toast', { text: 'Nicht mit Fahndung – häng erst die Polizei ab!', kind: 'bad' });
       return;
@@ -1421,6 +1440,8 @@ export class Game implements GameContext {
       this.scene.add(it.group);
       this.interior = it;
       this.home = def;
+      this.roomNow = guestKey ?? this.ownRoom(def);
+      if (!guestKey) this.guestOf = null;
       this.jobs.cancel();
       this.player.position.copy(it.spawn);
       this.player.heading = it.spawnHeading;
@@ -1438,7 +1459,7 @@ export class Game implements GameContext {
       });
       document.getElementById('hud')!.classList.add('indoor');
       this.applyTimeOfDay(0);
-      this.bus.emit('toast', { text: `Willkommen zu Hause – ${def.name}`, kind: 'good' });
+      this.bus.emit('toast', { text: guestKey && this.guestOf ? `Zu Besuch bei ${this.guestOf.name} – ${def.name}` : `Willkommen zu Hause – ${def.name}`, kind: 'good' });
       this.save();
     });
   }
@@ -1451,6 +1472,7 @@ export class Game implements GameContext {
       this.interior!.dispose();
       this.interior = null;
       this.home = null;
+      this.roomNow = '';
       for (const l of this.roomLights) l.intensity = 0;
       this.player.position.copy(def.door);
       this.player.heading = def.heading;
@@ -1869,6 +1891,106 @@ export class Game implements GameContext {
         return null;
       },
     };
+  }
+
+  // ---------------------------------------------------------------- Besuch in Wohnungen
+
+  /** Schlüssel meiner eigenen Wohnung (für andere Spieler gleich berechnet) */
+  private ownRoom(def: PropertyDef): string {
+    return roomKey(this.mp.selfId ?? 'offline', def.id);
+  }
+
+  /** Wer ist gerade als Besitzer in dieser Wohnung? */
+  private hostIn(def: PropertyDef): RemotePlayer | null {
+    for (const r of this.mp.remotes.values()) if (r.state.in === roomKey(r.id, def.id)) return r;
+    return null;
+  }
+
+  /** bin ich gerade in meiner eigenen Wohnung? */
+  private get inOwnHome(): boolean {
+    return !!this.interior && !!this.home && !this.guestOf && this.properties.owned(this.home.id);
+  }
+
+  private knock(def: PropertyDef, host: RemotePlayer): void {
+    const now = performance.now();
+    if (now < this.knockT) { this.bus.emit('toast', { text: 'Du hast gerade erst geklingelt …', kind: 'info' }); return; }
+    this.knockT = now + 8000;
+    this.mp.act(host, 'knock', this.city.properties.indexOf(def));
+    this.audio.doorbell();
+    this.bus.emit('toast', { text: `🔔 Du klingelst bei ${host.name} …`, kind: 'info' });
+  }
+
+  private homeMenu(r: RemotePlayer): MenuItem[] {
+    const items: MenuItem[] = [];
+    // drinnen: Gast hinausbitten
+    if (this.inOwnHome && r.sameRoom && this.interior) {
+      items.push({ label: '🚪 Hinausbitten', run: () => { this.mp.act(r, 'kick', this.city.properties.indexOf(this.home!)); this.rp.command({ kind: 'chat', ch: 'me', tx: `bittet ${r.name} höflich zur Tür.` }); } });
+      return items;
+    }
+    // draußen: in eine eigene Wohnung einladen
+    if (this.interior) return items;
+    for (const def of this.city.properties) {
+      if (!this.properties.owned(def.id)) continue;
+      items.push({ label: `🏠 In „${def.name}“ einladen`, run: () => this.invite(r, def) });
+    }
+    return items;
+  }
+
+  private invite(r: RemotePlayer, def: PropertyDef): void {
+    this.mp.act(r, 'invite', this.city.properties.indexOf(def));
+    this.bus.emit('toast', { text: `Einladung an ${r.name} geschickt – geh hinein, dann kann ${r.name} nachkommen`, kind: 'info' });
+  }
+
+  private homeAct(from: RemotePlayer, a: 'knock' | 'invite' | 'letIn' | 'kick', n: number): void {
+    const def = this.city.properties[n];
+    if (!def) return;
+    const now = performance.now();
+    switch (a) {
+      case 'knock':
+        // nur, wenn ich in genau dieser Wohnung zu Hause bin
+        if (!this.inOwnHome || this.home !== def) return;
+        this.audio.doorbell();
+        this.chat.ask('🔔 Es klingelt', `${from.name} steht vor deiner Tür (${def.name}).`, 'Öffnen', 'Nicht öffnen', (ok) => {
+          if (ok) this.mp.act(from, 'letIn', n);
+        });
+        return;
+      case 'invite':
+        this.chat.ask('🏠 Einladung', `${from.name} lädt dich in die Wohnung „${def.name}“ ein.`, 'Annehmen', 'Ablehnen', (ok) => {
+          if (!ok) return;
+          this.guestOf = { host: from.id, name: from.name, key: roomKey(from.id, def.id), prop: n, until: performance.now() + 10 * 60_000 };
+          this.setWaypoint({ x: def.door.x, z: def.door.z }, `GPS: Wohnung von ${from.name}`);
+        });
+        return;
+      case 'letIn':
+        this.guestOf = { host: from.id, name: from.name, key: roomKey(from.id, def.id), prop: n, until: now + 10 * 60_000 };
+        if (!this.interior && this.player.position.distanceTo(def.door) < 5) this.enterHome(def, this.guestOf.key);
+        else this.bus.emit('toast', { text: `${from.name} hat dir die Tür geöffnet`, kind: 'good' });
+        return;
+      case 'kick':
+        if (!this.interior || !this.guestOf || this.guestOf.host !== from.id) return;
+        this.bus.emit('toast', { text: `${from.name} bittet dich zu gehen`, kind: 'info' });
+        this.guestOf = null;
+        this.exitHome();
+        return;
+    }
+  }
+
+  /** Gast: geht der Gastgeber, gehen alle */
+  private updateVisit(dt: number): void {
+    const g = this.guestOf;
+    if (!g) return;
+    if (!this.interior) {
+      if (performance.now() > g.until) this.guestOf = null;
+      return;
+    }
+    const host = this.mp.byId(g.host);
+    if (host && host.state.in === g.key) { this.hostGone = 0; return; }
+    if ((this.hostGone += dt) > 4) {
+      this.hostGone = 0;
+      this.bus.emit('toast', { text: `${g.name} hat die Wohnung verlassen – du gehst mit raus`, kind: 'info' });
+      this.guestOf = null;
+      this.exitHome();
+    }
   }
 
   private respawn(): void {

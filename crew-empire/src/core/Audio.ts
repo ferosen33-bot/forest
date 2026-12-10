@@ -404,6 +404,12 @@ export class GameAudio {
     this.tone(1480, 0.14, 0.08, 'triangle', 0.08);
   }
 
+  /** Türklingel: Ding-Dong */
+  doorbell(): void {
+    this.tone(659, 0.5, 0.09, 'sine');
+    this.tone(523, 0.7, 0.09, 'sine', 0.42);
+  }
+
   /** Handy: neue Nachricht (zwei weiche Töne) */
   sms(): void {
     this.tone(1175, 0.11, 0.07, 'sine');

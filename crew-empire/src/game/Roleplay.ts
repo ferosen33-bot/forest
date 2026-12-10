@@ -8,7 +8,7 @@ import type { Character } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle, VehicleKind } from '../entities/Vehicle';
 import type { Multiplayer } from '../net/Multiplayer';
-import { hears, MAX_HIT, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose } from '../net/Protocol';
+import { hears, MAX_HIT, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
 import type { GameStateData } from './State';
@@ -78,6 +78,9 @@ export interface RpHost {
   /** sitze ich in der Zelle? Polizei-Spieler kann entlassen */
   readonly jailed: boolean;
   freed(byName: string): void;
+  /** Wohnungs-Einträge im Spielermenü (einladen, hinausbitten) */
+  homeMenu(r: RemotePlayer): MenuItem[];
+  homeAct(from: RemotePlayer, a: 'knock' | 'invite' | 'letIn' | 'kick', n: number): void;
   hitBy(dmg: number, from: THREE.Vector3): void;
   save(): void;
 }
@@ -196,6 +199,8 @@ export class Roleplay {
     const p = h.player.position;
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (!hears(ch, this.job, from.state.job, d)) return;
+    // Hörweite gilt nur im selben Raum (Wohnungen liegen alle am selben Ort)
+    if (!from.sameRoom && chatRange(ch) !== Infinity) return;
     this.line(ch, from.name, tx, from.state.job);
     if (ch === 'say' || ch === 'shout' || ch === 'whisper') from.say(tx, ch);
     else if (ch === 'me') from.say(`* ${tx}`, 'me');
@@ -218,6 +223,7 @@ export class Roleplay {
     const items: MenuItem[] = [];
     const cash = h.state.cash;
     for (const n of [50, 200, 1000]) items.push({ label: `💵 ${n} $ geben`, disabled: cash < n, run: () => this.giveCash(r, n) });
+    items.push(...h.homeMenu(r));
     items.push(...h.giftMenu(r));
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
     if (this.job === 'police' && s.j) {
@@ -299,8 +305,11 @@ export class Roleplay {
     const h = this.h;
     const me = h.player.position;
     const d = from.position.distanceTo(me);
-    const near = d < 6;
+    const near = d < 6 && from.sameRoom;
     switch (a) {
+      case 'knock': case 'invite': case 'letIn': case 'kick':
+        h.homeAct(from, a, n);
+        return;
       case 'cash':
         if (n <= 0) return;
         h.state.cash += n;

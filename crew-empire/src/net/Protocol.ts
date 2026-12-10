@@ -28,8 +28,9 @@ export type ActKind =
   | 'hit' // Schlag (n = Schaden)
   | 'id' // Ausweis zeigen
   | 'gift' // Gegenstand schenken (n = Nummer aus ITEM_IDS)
-  | 'free'; // Polizei: aus der Haft entlassen
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free'];
+  | 'free' // Polizei: aus der Haft entlassen
+  | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -87,8 +88,8 @@ export interface NetState {
   car: NetCar | null;
   /** Mitfahrer bei: Peer-ID des Fahrers */
   ride: string | null;
-  /** in einer Wohnung (unsichtbar für andere) */
-  in: boolean;
+  /** Raum: '' = draußen, sonst Schlüssel der Wohnung (nur wer im selben Raum ist, sieht und hört sich) */
+  in: string;
   /** sitzt in der Zelle */
   j: boolean;
   ev: NetEvent[];
@@ -125,6 +126,18 @@ const colorOrNull = (v: unknown): string | null => (typeof v === 'string' && HEX
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const bool = (v: unknown): boolean => v === true;
 /** Peer-Kennungen: kurz, nur harmlose Zeichen */
+/** Wohnungs-Raum eines Spielers: Wohnung + Besitzer (gleich bei allen Clients) */
+export function roomKey(owner: string, propId: string): string {
+  return `${propId}:${owner}`.slice(0, 64);
+}
+
+/** fremder Raum-Wert: alte Clients schicken true (= irgendwo drinnen, für niemanden sichtbar) */
+function roomOf(v: unknown): string {
+  if (v === true) return '?';
+  if (typeof v !== 'string' || v === '') return '';
+  return cleanId(v) ?? '?';
+}
+
 export const cleanId = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v) ? v : null);
 
 export function sanitizeOutfit(raw: unknown): Outfit {
@@ -226,7 +239,7 @@ export function sanitizeState(raw: unknown): NetState | null {
     w: Math.round(num(s.w, 0, 5)),
     car: sanitizeCar(s.car),
     ride: cleanId(s.ride),
-    in: bool(s.in),
+    in: roomOf(s.in),
     j: bool(s.j),
     ev,
   };

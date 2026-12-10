@@ -1,6 +1,7 @@
 // Mehrspieler: hält den eigenen Zustand im Raum aktuell, baut für jeden anderen Spieler einen
 // RemotePlayer und reicht Chat und Aktionen an das Rollenspiel weiter.
 import * as THREE from 'three';
+import { INTERIOR_ORIGIN } from '../world/Interior';
 import type { Ground } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle } from '../entities/Vehicle';
@@ -26,7 +27,8 @@ export interface MpLocal {
   wanted: number;
   car: Vehicle | null;
   ride: string | null;
-  indoors: boolean;
+  /** Raum ('' = draußen) */
+  room: string;
   jailed: boolean;
 }
 
@@ -64,7 +66,8 @@ export class Multiplayer {
 
   constructor(private scene: THREE.Scene, private city: City) {
     this.layer = document.getElementById('nametags')!;
-    this.noCollide = { collision: { resolve: () => { /* Position kommt vom Netz */ } }, groundHeight: (x, z) => city.groundHeight(x, z) };
+    // drinnen (Wohnungen liegen weit im Süden) ist der Boden flach
+    this.noCollide = { collision: { resolve: () => { /* Position kommt vom Netz */ } }, groundHeight: (x, z) => (z < -1500 ? INTERIOR_ORIGIN.y : city.groundHeight(x, z)) };
   }
 
   async start(): Promise<void> {
@@ -159,7 +162,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.indoors, j: local.jailed, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};
@@ -247,6 +250,7 @@ export class Multiplayer {
     for (const r of this.remotes.values()) {
       const ride = r.state.ride;
       r.rideCar = !ride || r.state.in ? null : ride === me ? local.car : this.remotes.get(ride)?.car ?? null;
+      r.sameRoom = r.state.in === local.room;
     }
     for (const r of this.remotes.values()) r.update(dt, now, this.city, this.noCollide);
   }
