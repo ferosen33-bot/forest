@@ -39,6 +39,9 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Arrestzelle am Revier: ein Spieler sitzt hinter Gittern, ein anderer steht davor](docs/screenshot-24.png)
 ![Ladenmenü: Kaffee, Energydrink, Burger, Verbandskasten, Blumen, Dietrich – und „ausrauben“](docs/screenshot-25.png)
 ![Handy-App „Rucksack“ mit Benutzen und Schenken](docs/screenshot-26.png)
+![Es klingelt: ein anderer Spieler steht vor der Wohnungstür](docs/screenshot-27.png)
+![Zwei echte Spieler zusammen im Motelzimmer](docs/screenshot-28.png)
+![Einladung in eine Wohnung annehmen oder ablehnen](docs/screenshot-29.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.

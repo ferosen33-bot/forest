@@ -106,7 +106,8 @@ export const MAX_NAME = 20;
 export const MAX_EVENTS = 6;
 export const MAX_CASH = 10000;
 export const MAX_HIT = 30;
-const WORLD = 2000;
+/** Koordinatengrenze – Innenräume liegen bei z ≈ -2600 (INTERIOR_ORIGIN) */
+const WORLD = 3000;
 
 /** Steuer-, Format- und unsichtbare Zeichen entfernen, Leerraum zusammenfassen, kürzen. */
 export function cleanText(s: unknown, max: number): string {
@@ -125,7 +126,6 @@ const color = (v: unknown, d: string): string => (typeof v === 'string' && HEX.t
 const colorOrNull = (v: unknown): string | null => (typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : null);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const bool = (v: unknown): boolean => v === true;
-/** Peer-Kennungen: kurz, nur harmlose Zeichen */
 /** Wohnungs-Raum eines Spielers: Wohnung + Besitzer (gleich bei allen Clients) */
 export function roomKey(owner: string, propId: string): string {
   return `${propId}:${owner}`.slice(0, 64);
@@ -138,6 +138,7 @@ function roomOf(v: unknown): string {
   return cleanId(v) ?? '?';
 }
 
+/** Peer-Kennungen: kurz, nur harmlose Zeichen */
 export const cleanId = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v) ? v : null);
 
 export function sanitizeOutfit(raw: unknown): Outfit {

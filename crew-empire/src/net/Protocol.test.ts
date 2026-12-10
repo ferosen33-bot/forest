@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, hears, parseChat, PROTO, sanitizeState } from './Protocol';
+import { cleanText, hears, parseChat, PROTO, roomKey, sanitizeState } from './Protocol';
 import { SnapBuffer } from './Interp';
 
 const base = () => ({
@@ -22,6 +22,16 @@ describe('Protokoll', () => {
     expect(sanitizeState('hallo')).toBeNull();
   });
 
+  it('Wohnungsräume: Schlüssel, alte Clients, kaputte Werte, Innenraum-Koordinaten', () => {
+    expect(roomKey('abc', 'motel')).toBe('motel:abc');
+    expect(sanitizeState({ ...base(), in: roomKey('abc', 'loft') })!.in).toBe('loft:abc');
+    expect(sanitizeState({ ...base(), in: true })!.in).toBe('?');
+    expect(sanitizeState({ ...base(), in: '<b>' })!.in).toBe('?');
+    expect(sanitizeState(base())!.in).toBe('');
+    // Innenräume liegen bei z ≈ -2600 und dürfen nicht abgeschnitten werden
+    expect(sanitizeState({ ...base(), p: [1, 0, -2598, 0, 0] })!.p[2]).toBe(-2598);
+  });
+
   it('begrenzt Werte und säubert Text', () => {
     const s = sanitizeState({
       ...base(), n: '<b>Böse</b>​‮Name-der-viel-zu-lang-ist', job: 'admin', hp: 7, w: 99,
@@ -40,7 +50,7 @@ describe('Protokoll', () => {
     expect(s.job).toBe('civ');
     expect(s.hp).toBe(1);
     expect(s.w).toBe(5);
-    expect(s.p[0]).toBe(2000);
+    expect(s.p[0]).toBe(3000);
     expect(s.p[1]).toBe(0);
     expect(s.o.skin).toBe('#c68e5f');
     expect(s.o.headwear).toBe('none');
@@ -142,7 +152,7 @@ describe('Glättung', () => {
     expect(fin.k === 'w' && fin.n).toBe(83400);
     const end = s.ev[2];
     expect(end.k === 'w' && end.n).toBe(1e7);
-    expect(end.k === 'w' && end.x).toBe(2000);
+    expect(end.k === 'w' && end.x).toBe(3000);
   });
 
   it('kennt /rennen', () => {

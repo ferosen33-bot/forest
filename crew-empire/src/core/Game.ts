@@ -1444,6 +1444,8 @@ export class Game implements GameContext {
       if (!guestKey) this.guestOf = null;
       this.jobs.cancel();
       this.player.position.copy(it.spawn);
+      // Gäste einen Schritt neben den Gastgeber stellen statt in ihn hinein
+      if (guestKey) { this.player.position.x += 0.9; this.player.position.z -= 0.9; }
       this.player.heading = it.spawnHeading;
       this.player.update(0.016, it);
       for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
