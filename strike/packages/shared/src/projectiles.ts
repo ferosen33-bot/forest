@@ -1,0 +1,82 @@
+import { GRENADE_RULES } from './weapons';
+import type { Vec3 } from './math';
+import type { CollisionWorld } from './world/collision';
+import type { GrenadeKind } from './weapons';
+
+export interface Grenade {
+  id: number;
+  kind: GrenadeKind;
+  owner: number;
+  team: number;
+  pos: Vec3;
+  vel: Vec3;
+  fuse: number;
+  resting: boolean;
+  bounces: number;
+}
+
+/** Bewegt eine Granate einen Tick weiter (Strahl-Sweep gegen die Welt, Reflexion an Flächen). Gibt true bei Aufprall zurück. */
+export function stepGrenade(g: Grenade, world: CollisionWorld, dt: number): boolean {
+  g.fuse -= dt;
+  if (g.resting) return false;
+  g.vel.y -= GRENADE_RULES.gravity * dt;
+  let remaining = dt;
+  let bounced = false;
+  for (let iter = 0; iter < 3 && remaining > 1e-6; iter++) {
+    const sp = Math.hypot(g.vel.x, g.vel.y, g.vel.z);
+    if (sp < 1e-6) break;
+    const d = { x: g.vel.x / sp, y: g.vel.y / sp, z: g.vel.z / sp };
+    const dist = sp * remaining;
+    const hit = world.raycast(g.pos, d, dist + GRENADE_RULES.radius, { ignoreShootThrough: false });
+    if (!hit || hit.t > dist + GRENADE_RULES.radius - 1e-4) {
+      g.pos.x += d.x * dist;
+      g.pos.y += d.y * dist;
+      g.pos.z += d.z * dist;
+      break;
+    }
+    const travel = Math.max(0, hit.t - GRENADE_RULES.radius);
+    g.pos.x += d.x * travel;
+    g.pos.y += d.y * travel;
+    g.pos.z += d.z * travel;
+    remaining *= 1 - travel / Math.max(dist, 1e-6);
+    // Reflexion
+    const vn = g.vel.x * hit.nx + g.vel.y * hit.ny + g.vel.z * hit.nz;
+    const e = GRENADE_RULES.restitution;
+    g.vel.x -= (1 + e) * vn * hit.nx;
+    g.vel.y -= (1 + e) * vn * hit.ny;
+    g.vel.z -= (1 + e) * vn * hit.nz;
+    // Tangentiale Reibung
+    const f = GRENADE_RULES.friction;
+    if (hit.ny > 0.6) {
+      g.vel.x *= f;
+      g.vel.z *= f;
+    }
+    g.bounces++;
+    bounced = Math.abs(vn) > 1.2;
+    if (hit.ny > 0.6 && Math.hypot(g.vel.x, g.vel.y, g.vel.z) < 0.6) {
+      g.resting = true;
+      g.vel.x = g.vel.y = g.vel.z = 0;
+      break;
+    }
+  }
+  return bounced;
+}
+
+export function makeGrenade(id: number, kind: GrenadeKind, owner: number, team: number, eye: Vec3, dir: Vec3, inheritVel: Vec3, lob: boolean): Grenade {
+  const speed = lob ? GRENADE_RULES.lobSpeed : GRENADE_RULES.throwSpeed;
+  return {
+    id,
+    kind,
+    owner,
+    team,
+    pos: { x: eye.x + dir.x * 0.3, y: eye.y + dir.y * 0.3 - 0.05, z: eye.z + dir.z * 0.3 },
+    vel: {
+      x: dir.x * speed + inheritVel.x * 0.9,
+      y: dir.y * speed + inheritVel.y * 0.9 + (lob ? 2 : 1.5),
+      z: dir.z * speed + inheritVel.z * 0.9,
+    },
+    fuse: GRENADE_RULES.fuse[kind],
+    resting: false,
+    bounces: 0,
+  };
+}

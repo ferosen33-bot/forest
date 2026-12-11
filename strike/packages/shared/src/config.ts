@@ -1,0 +1,107 @@
+/**
+ * Zentrale Spielkonfiguration. Alle Werte, die Gameplay, Netcode oder Balancing beeinflussen,
+ * stehen hier oder in den Content-Dateien (weapons.ts, maps/*). Server und Client lesen dieselben Werte.
+ */
+export const GAME = {
+  /** Arbeitsname – überall im UI aus dieser Konstante gelesen. */
+  name: 'PROJECT STRIKE',
+  shortName: 'STRIKE',
+  version: '0.1.0',
+  /** Feste Simulationsrate (Server und Client-Prediction). */
+  tickRate: 64,
+  /** Snapshots pro Sekunde an die Clients (jeder 2. Tick). */
+  snapshotEvery: 2,
+  /** Maximale Rückspulzeit der Lag Compensation in Sekunden. */
+  maxRewind: 0.25,
+  /** Wie viele Eingaben pro Tick ein Client maximal „nachholen“ darf (Jitter-Puffer). */
+  maxCmdBurst: 6,
+  /** Spieler pro Team in den 5v5-Modi. */
+  teamSize: 5,
+} as const;
+
+export const TICK_DT = 1 / GAME.tickRate;
+
+/**
+ * Movement-Parameter (Einheiten: Meter, Sekunden). Eigene Abstimmung, angelehnt an
+ * taktische Shooter: hohe Bodenreibung, schnelles Counter-Strafing, stark begrenzte Luftkontrolle.
+ */
+export const MOVEMENT = {
+  gravity: 20.0,
+  jumpVelocity: 6.1,
+  /** Basisgeschwindigkeit ohne Waffe; Waffen skalieren sie über maxSpeed. */
+  runSpeed: 6.2,
+  walkFactor: 0.52,
+  crouchFactor: 0.34,
+  groundAccel: 5.5,
+  airAccel: 12.0,
+  /** Maximale „Wunschgeschwindigkeit“ in der Luft (begrenzt Air-Strafing → kein unkontrolliertes Bhop). */
+  airWishCap: 0.75,
+  friction: 5.2,
+  /** Unterhalb dieser Geschwindigkeit greift die Reibung mit diesem Minimalwert (schnelles Stoppen). */
+  stopSpeed: 1.9,
+  /** Nach der Landung wird die Geschwindigkeit kurz gedämpft (Anti-Bhop, reproduzierbar). */
+  landingSlowdown: 0.82,
+  landingSlowdownTime: 0.12,
+  stepHeight: 0.46,
+  hullRadius: 0.32,
+  standHeight: 1.8,
+  crouchHeight: 1.3,
+  standEye: 1.64,
+  crouchEye: 1.18,
+  /** Zeit (s) für volles Ducken / Aufstehen. */
+  duckTime: 0.12,
+  maxFallSpeed: 40,
+  /** Harte serverseitige Obergrenze der horizontalen Geschwindigkeit (Plausibilitätsprüfung). */
+  hardSpeedCap: 9.5,
+  /** Fallschaden ab dieser Aufprallgeschwindigkeit. */
+  fallDamageSpeed: 11.5,
+  fallDamagePerMs: 9,
+} as const;
+
+export type MovementParams = typeof MOVEMENT;
+
+/** Wirtschaft des Bombenmodus (alle Werte serverseitig). */
+export const ECONOMY = {
+  startMoney: 800,
+  maxMoney: 16000,
+  winReward: 3250,
+  bombWinReward: 3500,
+  /** Niederlagen-Staffel: 1. Niederlage, 2., 3., 4., 5+. */
+  lossStreak: [1400, 1900, 2400, 2900, 3400],
+  plantReward: 300,
+  defuseReward: 300,
+  /** Bonus für das Team, wenn die Bombe gelegt wurde, die Runde aber verloren ging. */
+  plantedLossBonus: 600,
+  teamKillPenalty: 300,
+} as const;
+
+export const ROUND = {
+  warmupTime: 20,
+  freezeTime: 12,
+  buyTime: 20,
+  roundTime: 115,
+  bombTimer: 40,
+  plantTime: 3.2,
+  defuseTime: 10,
+  defuseTimeKit: 5,
+  roundEndTime: 6,
+  halftimeTime: 10,
+  /** Gewinnrunden (MR12 → 13 Runden zum Sieg, Halbzeit nach 12). */
+  roundsPerHalf: 12,
+  roundsToWin: 13,
+  overtime: false,
+} as const;
+
+export type RoundConfig = { -readonly [K in keyof typeof ROUND]: (typeof ROUND)[K] extends boolean ? boolean : number };
+
+export const ZOMBIE = {
+  infectCountdown: 20,
+  roundTime: 420,
+  motherZombieRatio: 0.2,
+  humanHealth: 100,
+  /** Spielerzombies (Infizierte) – Lebenspunkte skalieren mit Anzahl Menschen. */
+  playerZombieHealth: 2500,
+  playerZombieSpeedFactor: 1.08,
+  knockbackScale: 1.0,
+  maxNpc: 64,
+} as const;

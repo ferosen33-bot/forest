@@ -1,0 +1,447 @@
+import { ECONOMY, ROUND, type RoundConfig } from '../../config';
+import { giveWeapon, newGunState, selectBest } from '../../gunplay';
+import { q2, type Vec3 } from '../../math';
+import type { Phase, RoundInfo, Team } from '../../protocol';
+import { DEFAULT_PISTOL } from '../../weapons';
+import type { Zone } from '../../world/types';
+import type { Simulation } from '../Simulation';
+import type { GameMode, SimOptions, SimPlayer } from '../types';
+
+const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y && p.y <= z.max.y;
+
+export interface BombState {
+  state: 0 | 1 | 2 | 3 | 4;
+  pos: Vec3;
+  carrier: number;
+  timer: number;
+  site: string;
+  defuser: number;
+  progress: number;
+}
+
+/**
+ * Taktischer Bombenmodus (Ranked & Unranked 5v5): Warm-up → Kaufphase → Runde → Rundenende → Halbzeit → Matchende.
+ * Team 1 = Angreifer (legen), Team 2 = Verteidiger (entschärfen). Alle Regeln laufen serverseitig.
+ */
+export class BombMode implements GameMode {
+  readonly id;
+  readonly rules: RoundConfig;
+  phase: Phase = 'warmup';
+  phaseEnd = 0;
+  round = 0;
+  /** Punktestand je Team-ID (bleibt beim Seitenwechsel beim Team). */
+  score: Record<1 | 2, number> = { 1: 0, 2: 0 };
+  lossStreak: Record<1 | 2, number> = { 1: 0, 2: 0 };
+  bomb: BombState = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
+  roundStart = 0;
+  lastWinner: Team = 0;
+  lastReason = '';
+  mvp = 0;
+  finished = false;
+  halftimeDone = false;
+  private beepAt = 0;
+  private plantedBy = 0;
+
+  constructor(
+    private sim: Simulation,
+    opts: SimOptions,
+  ) {
+    this.id = opts.mode;
+    const casual = opts.mode === 'casual';
+    this.rules = {
+      ...ROUND,
+      ...(casual ? { roundsPerHalf: 7, roundsToWin: 8, roundTime: 105, freezeTime: 8 } : {}),
+      ...(opts.mode === 'practice' ? { roundsPerHalf: 7, roundsToWin: 8, freezeTime: 6, warmupTime: 0 } : {}),
+      ...opts.round,
+    } as RoundConfig;
+  }
+
+  start() {
+    if (this.sim.opts.skipWarmup || this.rules.warmupTime <= 0) this.startMatch();
+    else {
+      this.phase = 'warmup';
+      this.phaseEnd = this.sim.time + this.rules.warmupTime;
+    }
+  }
+
+  private setPhase(p: Phase, duration: number) {
+    this.phase = p;
+    this.phaseEnd = this.sim.time + duration;
+    this.sim.events.push({ e: 'round', phase: p, winner: p === 'roundend' || p === 'matchend' ? this.lastWinner : undefined, reason: p === 'roundend' ? this.lastReason : undefined });
+  }
+
+  startMatch() {
+    this.round = 0;
+    this.score = { 1: 0, 2: 0 };
+    this.lossStreak = { 1: 0, 2: 0 };
+    for (const p of this.sim.players.values()) {
+      p.money = ECONOMY.startMoney;
+      p.armor = 0;
+      p.helmet = false;
+      p.defuser = false;
+      p.gun = newGunState();
+      Object.assign(p.stats, { kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0, score: 0, roundKills: 0, teamKills: 0, teamDamage: 0 });
+    }
+    this.sim.msg('Match beginnt – viel Erfolg!', 'round');
+    this.startRound();
+  }
+
+  startRound() {
+    this.round++;
+    this.bomb = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
+    this.plantedBy = 0;
+    for (const p of this.sim.players.values()) {
+      p.roundDamage.clear();
+      p.stats.roundKills = 0;
+      p.hasBomb = false;
+      if (p.team === 0) continue;
+      const survived = p.alive;
+      if (!survived || this.round === 1) {
+        // Tote verlieren Ausrüstung, Überlebende behalten sie
+        p.gun = newGunState();
+        p.armor = 0;
+        p.helmet = false;
+        p.defuser = false;
+      }
+      this.sim.spawnPlayer(p, undefined, true);
+      if (!p.gun.slots[2]) giveWeapon(p.gun, DEFAULT_PISTOL[p.team as 1 | 2]);
+      if (!p.gun.slots[3]) giveWeapon(p.gun, 'knife');
+      // Magazine bleiben, Reserve auffüllen
+      for (const s of [1, 2] as const) {
+        const h = p.gun.slots[s];
+        if (h) h.reserve = Math.max(h.reserve, 0);
+      }
+      p.gun.active = 3;
+      selectBest(p.gun);
+    }
+    // Bombe an zufälligen Angreifer
+    const atk = [...this.sim.players.values()].filter((p) => p.team === 1 && p.alive);
+    if (atk.length) {
+      const c = atk[Math.floor(this.sim.rng() * atk.length)];
+      c.hasBomb = true;
+      this.bomb.carrier = c.id;
+    }
+    this.setPhase('freeze', this.rules.freezeTime);
+  }
+
+  update() {
+    const now = this.sim.time;
+    const left = this.phaseEnd - now;
+    switch (this.phase) {
+      case 'warmup': {
+        // Respawn im Warm-up
+        for (const p of this.sim.players.values()) {
+          if (p.team === 0) continue;
+          if (!p.alive && now >= p.respawnAt) {
+            this.sim.spawnPlayer(p);
+            giveWeapon(p.gun, DEFAULT_PISTOL[p.team as 1 | 2]);
+            giveWeapon(p.gun, 'knife');
+            selectBest(p.gun);
+            p.money = 16000;
+          }
+        }
+        const expected = this.sim.opts.expectedPlayers ?? 0;
+        const humans = [...this.sim.players.values()].filter((p) => !p.bot && p.connected).length;
+        if (expected > 0 && humans >= expected && left > 5) this.phaseEnd = now + 5;
+        if (left <= 0) {
+          if (this.sim.teamCount(1) > 0 && this.sim.teamCount(2) > 0) this.startMatch();
+          else this.phaseEnd = now + 5;
+        }
+        break;
+      }
+      case 'freeze':
+        if (left <= 0) {
+          this.roundStart = now;
+          this.setPhase('live', this.rules.roundTime);
+        }
+        break;
+      case 'live':
+        this.updateBombCarrier();
+        if (left <= 0) this.endRound(2, 'Zeit abgelaufen');
+        else this.checkElimination();
+        break;
+      case 'planted': {
+        this.bomb.timer = Math.max(0, this.phaseEnd - now);
+        if (now >= this.beepAt) {
+          const frac = this.bomb.timer / this.rules.bombTimer;
+          this.beepAt = now + Math.max(0.12, 1.0 * frac);
+          this.sim.events.push({ e: 'snd', s: 'beep', x: q2(this.bomb.pos.x), y: q2(this.bomb.pos.y), z: q2(this.bomb.pos.z) });
+        }
+        if (left <= 0) {
+          this.explode();
+          break;
+        }
+        // Verteidiger alle tot → Angreifer gewinnen erst bei Explosion; Angreifer alle tot → weiter entschärfen
+        break;
+      }
+      case 'roundend':
+        if (left <= 0) this.afterRound();
+        break;
+      case 'halftime':
+        if (left <= 0) this.startRound();
+        break;
+      case 'matchend':
+        break;
+    }
+    // Aktionen (Legen/Entschärfen) abbrechen, wenn Taste losgelassen – geschieht in onUse
+  }
+
+  private updateBombCarrier() {
+    if (this.bomb.state === 1) {
+      // Bombe liegt: Angreifer heben sie durch Darüberlaufen auf
+      for (const p of this.sim.players.values()) {
+        if (p.team !== 1 || !p.alive) continue;
+        const d = Math.hypot(p.move.pos.x - this.bomb.pos.x, p.move.pos.z - this.bomb.pos.z);
+        if (d < 1.1 && Math.abs(p.move.pos.y - this.bomb.pos.y) < 1.5) {
+          p.hasBomb = true;
+          this.bomb.state = 0;
+          this.bomb.carrier = p.id;
+          this.sim.events.push({ e: 'snd', s: 'pickup', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
+          break;
+        }
+      }
+    }
+  }
+
+  private checkElimination() {
+    const a = this.sim.teamCount(1, true),
+      d = this.sim.teamCount(2, true);
+    if (this.sim.teamCount(1) === 0 || this.sim.teamCount(2) === 0) return;
+    if (a === 0 && this.phase === 'live') this.endRound(2, 'Angreifer eliminiert');
+    else if (d === 0) this.endRound(1, 'Verteidiger eliminiert');
+  }
+
+  private explode() {
+    this.bomb.state = 4;
+    this.sim.events.push({ e: 'nade', k: 'frag', x: q2(this.bomb.pos.x), y: q2(this.bomb.pos.y), z: q2(this.bomb.pos.z) });
+    this.sim.events.push({ e: 'snd', s: 'explode', x: q2(this.bomb.pos.x), y: q2(this.bomb.pos.y), z: q2(this.bomb.pos.z), p: 2 });
+    for (const p of this.sim.players.values()) {
+      if (!p.alive) continue;
+      const d = Math.hypot(p.move.pos.x - this.bomb.pos.x, p.move.pos.y - this.bomb.pos.y, p.move.pos.z - this.bomb.pos.z);
+      const dmg = Math.round(500 * Math.exp(-(d * d) / (2 * 9 * 9)));
+      if (dmg > 0) this.sim.applyDamage(p, p.armor > 0 ? dmg * 0.6 : dmg, 0, null, 'bomb', 'chest', false);
+    }
+    this.endRound(1, 'Bombe detoniert');
+  }
+
+  endRound(winner: 1 | 2, reason: string) {
+    if (this.phase === 'roundend' || this.phase === 'matchend') return;
+    this.lastWinner = winner;
+    this.lastReason = reason;
+    this.score[winner]++;
+    const loser: 1 | 2 = winner === 1 ? 2 : 1;
+    // Wirtschaft
+    const bombWin = reason === 'Bombe detoniert' || reason === 'Bombe entschärft';
+    const loss = ECONOMY.lossStreak[Math.min(this.lossStreak[loser], ECONOMY.lossStreak.length - 1)];
+    this.lossStreak[winner] = Math.max(0, this.lossStreak[winner] - 1);
+    this.lossStreak[loser]++;
+    for (const p of this.sim.players.values()) {
+      if (p.team === winner) this.addMoney(p, bombWin ? ECONOMY.bombWinReward : ECONOMY.winReward);
+      else if (p.team === loser) {
+        // Angreifer, die die Zeit überleben, bekommen keine Niederlagen-Prämie
+        const timeoutSurvivor = loser === 1 && reason === 'Zeit abgelaufen' && p.alive;
+        if (!timeoutSurvivor) this.addMoney(p, loss + (loser === 1 && this.plantedBy ? ECONOMY.plantedLossBonus : 0));
+      }
+    }
+    // MVP
+    let best: SimPlayer | null = null;
+    for (const p of this.sim.players.values()) if (p.team === winner && (!best || p.stats.roundKills > best.stats.roundKills)) best = p;
+    if (reason === 'Bombe entschärft' && this.bomb.defuser) best = this.sim.players.get(this.bomb.defuser) ?? best;
+    if (reason === 'Bombe detoniert' && this.plantedBy) best = this.sim.players.get(this.plantedBy) ?? best;
+    if (best) {
+      best.stats.mvps++;
+      this.mvp = best.id;
+    }
+    for (const p of this.sim.players.values()) p.action = null;
+    const total = this.score[1] + this.score[2];
+    const done = this.score[1] >= this.rules.roundsToWin || this.score[2] >= this.rules.roundsToWin || total >= this.rules.roundsPerHalf * 2;
+    this.sim.msg(`${winner === 1 ? 'Angreifer' : 'Verteidiger'} gewinnen die Runde – ${reason}`, 'round');
+    if (done) {
+      const w: Team = this.score[1] > this.score[2] ? 1 : this.score[2] > this.score[1] ? 2 : 0;
+      this.lastWinner = w;
+      this.finished = true;
+      this.setPhase('matchend', 9999);
+      this.sim.onMatchEnd?.(w);
+      return;
+    }
+    this.setPhase('roundend', this.rules.roundEndTime);
+  }
+
+  private addMoney(p: SimPlayer, amount: number) {
+    p.money = Math.max(0, Math.min(ECONOMY.maxMoney, p.money + amount));
+  }
+
+  private afterRound() {
+    const total = this.score[1] + this.score[2];
+    if (total === this.rules.roundsPerHalf && !this.halftimeDone) {
+      this.halftimeDone = true;
+      // Seitenwechsel: Spieler wechseln die Teams, Punktestände wandern mit den Spielern
+      for (const p of this.sim.players.values()) {
+        if (p.team === 1) p.team = 2;
+        else if (p.team === 2) p.team = 1;
+        p.money = ECONOMY.startMoney;
+        p.gun = newGunState();
+        p.armor = 0;
+        p.helmet = false;
+        p.defuser = false;
+        p.alive = false;
+      }
+      this.score = { 1: this.score[2], 2: this.score[1] };
+      this.lossStreak = { 1: 0, 2: 0 };
+      this.sim.msg('Halbzeit – Seitenwechsel', 'round');
+      this.setPhase('halftime', this.rules.halftimeTime);
+      return;
+    }
+    this.startRound();
+  }
+
+  onJoin(p: SimPlayer) {
+    p.money = this.phase === 'warmup' ? 16000 : ECONOMY.startMoney;
+    if (this.phase === 'warmup') {
+      p.respawnAt = this.sim.time;
+    } else if (this.phase === 'freeze' && p.team !== 0) {
+      this.sim.spawnPlayer(p);
+      giveWeapon(p.gun, DEFAULT_PISTOL[p.team as 1 | 2]);
+      selectBest(p.gun);
+    }
+    // Sonst: wartet bis zur nächsten Runde (Join-in-Progress im Unranked)
+  }
+
+  onLeave(p: SimPlayer) {
+    if (p.hasBomb) this.dropBomb(p);
+  }
+
+  private dropBomb(p: SimPlayer) {
+    p.hasBomb = false;
+    this.bomb.state = 1;
+    this.bomb.carrier = 0;
+    this.bomb.pos = { x: p.move.pos.x, y: p.move.pos.y, z: p.move.pos.z };
+  }
+
+  canMove() {
+    return this.phase !== 'freeze' && this.phase !== 'halftime' && this.phase !== 'matchend';
+  }
+
+  canFire() {
+    return this.phase !== 'freeze' && this.phase !== 'halftime' && this.phase !== 'matchend';
+  }
+
+  canBuy(p: SimPlayer) {
+    if (this.phase === 'warmup') return true;
+    if (this.phase !== 'freeze' && this.phase !== 'live') return false;
+    if (this.phase === 'live' && this.sim.time - this.roundStart > this.rules.buyTime) return false;
+    const zones = this.sim.map.buyzones[p.team as 1 | 2] ?? [];
+    return zones.some((z) => inZone(p.move.pos, z));
+  }
+
+  buyFree() {
+    return false;
+  }
+
+  onKill(killer: SimPlayer | null, victim: SimPlayer) {
+    if (victim.hasBomb) this.dropBomb(victim);
+    victim.respawnAt = this.sim.time + 2;
+    if (this.phase === 'warmup' || !killer || killer === victim) return;
+    if (killer.team === victim.team) {
+      this.addMoney(killer, -ECONOMY.teamKillPenalty);
+      return;
+    }
+    const def = killer.gun.slots[killer.gun.active as 1 | 2 | 3];
+    const reward = def ? (killer.gun.active === 3 ? 1500 : this.killReward(def.id)) : 300;
+    this.addMoney(killer, reward);
+  }
+
+  private killReward(id: string) {
+    const r: Record<string, number> = { wasp: 600, mako: 600, breacher: 900, tempest: 900, awm: 100, knife: 1500 };
+    return r[id] ?? 300;
+  }
+
+  allowDamage(a: SimPlayer, v: SimPlayer) {
+    if (this.phase === 'freeze' || this.phase === 'halftime') return 0;
+    if (a.team === v.team) return this.sim.friendlyFire && this.phase !== 'warmup' ? 0.33 : 0;
+    return 1;
+  }
+
+  onUse(p: SimPlayer, holding: boolean) {
+    if (!holding) {
+      if (p.action) p.action = null;
+      return;
+    }
+    const dt = 1 / 64;
+    if (this.phase === 'live' && p.team === 1 && p.hasBomb && p.move.onGround) {
+      const site = this.sim.map.bombsites.find((s) => inZone(p.move.pos, s.zone));
+      if (!site) return;
+      if (!p.action) {
+        p.action = { kind: 'plant', progress: 0 };
+        this.sim.events.push({ e: 'snd', s: 'plant', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
+      }
+      p.action.progress += dt / this.rules.plantTime;
+      if (p.action.progress >= 1) {
+        p.action = null;
+        p.hasBomb = false;
+        this.plantedBy = p.id;
+        p.money = Math.min(ECONOMY.maxMoney, p.money + ECONOMY.plantReward);
+        this.bomb = { state: 2, pos: { ...p.move.pos }, carrier: 0, timer: this.rules.bombTimer, site: site.name, defuser: 0, progress: 0 };
+        this.beepAt = this.sim.time;
+        this.sim.events.push({ e: 'snd', s: 'planted', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 1 });
+        this.sim.msg(`Bombe an Platz ${site.name} gelegt!`, 'warn');
+        this.setPhase('planted', this.rules.bombTimer);
+      }
+      return;
+    }
+    if (this.phase === 'planted' && p.team === 2 && this.bomb.state === 2) {
+      const d = Math.hypot(p.move.pos.x - this.bomb.pos.x, p.move.pos.z - this.bomb.pos.z);
+      if (d > 1.7 || Math.abs(p.move.pos.y - this.bomb.pos.y) > 1.5) return;
+      if (this.bomb.defuser && this.bomb.defuser !== p.id) {
+        const other = this.sim.players.get(this.bomb.defuser);
+        if (other?.alive && other.action?.kind === 'defuse') return;
+      }
+      if (!p.action) {
+        p.action = { kind: 'defuse', progress: 0 };
+        this.bomb.defuser = p.id;
+        this.sim.events.push({ e: 'snd', s: 'defuse', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
+      }
+      p.action.progress += dt / (p.defuser ? this.rules.defuseTimeKit : this.rules.defuseTime);
+      this.bomb.progress = p.action.progress;
+      if (p.action.progress >= 1) {
+        p.action = null;
+        this.bomb.state = 3;
+        p.money = Math.min(ECONOMY.maxMoney, p.money + ECONOMY.defuseReward);
+        this.sim.events.push({ e: 'snd', s: 'defused', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 2 });
+        this.endRound(2, 'Bombe entschärft');
+      }
+    }
+  }
+
+  roundInfo(p: SimPlayer | null): RoundInfo {
+    const left = Math.max(0, this.phaseEnd - this.sim.time);
+    const total = this.score[1] + this.score[2];
+    const info: RoundInfo = {
+      phase: this.phase,
+      timeLeft: Math.round(left * 10) / 10,
+      round: this.round,
+      score: [this.score[1], this.score[2]],
+      bomb: {
+        state: this.bomb.state,
+        x: q2(this.bomb.state === 0 ? (this.sim.players.get(this.bomb.carrier)?.move.pos.x ?? 0) : this.bomb.pos.x),
+        y: q2(this.bomb.state === 0 ? (this.sim.players.get(this.bomb.carrier)?.move.pos.y ?? 0) : this.bomb.pos.y),
+        z: q2(this.bomb.state === 0 ? (this.sim.players.get(this.bomb.carrier)?.move.pos.z ?? 0) : this.bomb.pos.z),
+        carrier: this.bomb.carrier,
+        timer: Math.round(this.bomb.timer * 10) / 10,
+        site: this.bomb.site,
+        defuser: this.bomb.defuser,
+        progress: Math.round(this.bomb.progress * 100) / 100,
+      },
+      canBuy: p ? this.canBuy(p) : false,
+      buyTimeLeft: this.phase === 'live' ? Math.max(0, Math.round(this.rules.buyTime - (this.sim.time - this.roundStart))) : this.phase === 'freeze' ? this.rules.buyTime : 0,
+      halftimeIn: Math.max(0, this.rules.roundsPerHalf - total),
+    };
+    if (p?.action) info.action = Math.round(p.action.progress * 100) / 100;
+    if (this.phase === 'roundend' || this.phase === 'matchend') {
+      info.winner = this.lastWinner;
+      info.reason = this.lastReason;
+      info.mvp = this.mvp;
+    }
+    return info;
+  }
+}

@@ -1,0 +1,292 @@
+import { hash32, type Vec3 } from '../math';
+import type {
+  Brush,
+  BrushStyle,
+  Decor,
+  DecorKind,
+  DynamicBrush,
+  LightDef,
+  MapDef,
+  MaterialId,
+  SpawnPoint,
+  ThemeId,
+  Zone,
+} from '../world/types';
+
+const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+export const zone = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Zone => ({
+  min: V(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)),
+  max: V(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)),
+});
+
+export interface Opening {
+  from: number;
+  to: number;
+  bottom?: number;
+  top: number;
+}
+
+/** Begehbarer Bereich für den Layout-Generator. */
+export interface Area {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** Bodenhöhe (Oberkante) */
+  y?: number;
+  /** Deckenhöhe über dem Boden (überdachter Bereich / Tunnel) */
+  roof?: number;
+  mat?: MaterialId;
+  roofMat?: MaterialId;
+}
+
+export interface FillStyle {
+  mats: MaterialId[];
+  hMin: number;
+  hMax: number;
+  /** Fassadendetails (Fenster etc.) */
+  windows?: boolean;
+  trim?: MaterialId;
+}
+
+/**
+ * Hilfsklasse zum Aufbau von Maps. Alle Kollisionen entstehen aus denselben Brushes, die auch gerendert werden.
+ */
+export class MapBuilder {
+  readonly def: MapDef;
+
+  constructor(meta: { id: string; name: string; subtitle: string; mode: MapDef['mode']; theme: ThemeId; half: number; height?: number }) {
+    const h = meta.half;
+    this.def = {
+      id: meta.id,
+      name: meta.name,
+      subtitle: meta.subtitle,
+      mode: meta.mode,
+      theme: meta.theme,
+      bounds: zone(-h, -2, -h, h, meta.height ?? 40, h),
+      brushes: [],
+      ramps: [],
+      dynamics: [],
+      decor: [],
+      lights: [],
+      spawns: { 1: [], 2: [] },
+      bombsites: [],
+      buyzones: { 1: [], 2: [] },
+      callouts: [],
+    };
+  }
+
+  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: MaterialId, opts: Partial<Brush> = {}): Brush {
+    const b: Brush = { min: V(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)), max: V(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)), mat, ...opts };
+    this.def.brushes.push(b);
+    return b;
+  }
+
+  /** Massiver Block von y0 bis y0+h. */
+  block(x0: number, z0: number, x1: number, z1: number, h: number, mat: MaterialId, y0 = 0, opts: Partial<Brush> = {}) {
+    return this.box(x0, y0, z0, x1, y0 + h, z1, mat, opts);
+  }
+
+  style(b: Brush, style: BrushStyle) {
+    b.style = style;
+    return b;
+  }
+
+  /** Wand entlang X (bei z), mit Öffnungen. */
+  wallX(x0: number, x1: number, z: number, h: number, t: number, mat: MaterialId, openings: Opening[] = [], y0 = 0) {
+    this.wallGeneric('x', Math.min(x0, x1), Math.max(x0, x1), z, h, t, mat, openings, y0);
+  }
+
+  /** Wand entlang Z (bei x), mit Öffnungen. */
+  wallZ(z0: number, z1: number, x: number, h: number, t: number, mat: MaterialId, openings: Opening[] = [], y0 = 0) {
+    this.wallGeneric('z', Math.min(z0, z1), Math.max(z0, z1), x, h, t, mat, openings, y0);
+  }
+
+  private wallGeneric(axis: 'x' | 'z', a0: number, a1: number, c: number, h: number, t: number, mat: MaterialId, openings: Opening[], y0: number) {
+    const ops = [...openings].sort((p, q) => p.from - q.from);
+    const seg = (s0: number, s1: number, yb: number, yt: number) => {
+      if (s1 - s0 < 1e-3 || yt - yb < 1e-3) return;
+      if (axis === 'x') this.box(s0, y0 + yb, c - t / 2, s1, y0 + yt, c + t / 2, mat);
+      else this.box(c - t / 2, y0 + yb, s0, c + t / 2, y0 + yt, s1, mat);
+    };
+    let cur = a0;
+    for (const o of ops) {
+      seg(cur, o.from, 0, h);
+      seg(o.from, o.to, o.top, h);
+      if (o.bottom) seg(o.from, o.to, 0, o.bottom);
+      cur = o.to;
+    }
+    seg(cur, a1, 0, h);
+  }
+
+  /** Treppe von (y0) nach (y1) entlang axis in Richtung dir; Stufen als massive Blöcke. */
+  stairs(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, axis: 'x' | 'z', dir: 1 | -1, mat: MaterialId, steps?: number) {
+    const rise = y1 - y0;
+    const n = steps ?? Math.max(2, Math.ceil(rise / 0.3));
+    const len = axis === 'x' ? x1 - x0 : z1 - z0;
+    for (let i = 0; i < n; i++) {
+      const top = y0 + (rise * (i + 1)) / n;
+      const a = dir === 1 ? i / n : 1 - (i + 1) / n;
+      const b = dir === 1 ? 1 : 1 - i / n;
+      if (axis === 'x') this.box(x0 + len * a, y0 - 0.01, z0, x0 + len * b, top, z1, mat, { style: 'stairs' });
+      else this.box(x0, y0 - 0.01, z0 + len * a, x1, top, z0 + len * b, mat, { style: 'stairs' });
+    }
+  }
+
+  ramp(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, axis: 'x' | 'z', dir: 1 | -1, mat: MaterialId) {
+    this.def.ramps.push({ min: V(Math.min(x0, x1), y0, Math.min(z0, z1)), max: V(Math.max(x0, x1), y1, Math.max(z0, z1)), axis, dir, mat });
+  }
+
+  crate(x: number, z: number, s = 1.2, y = 0, mat: MaterialId = 'crate') {
+    return this.box(x - s / 2, y, z - s / 2, x + s / 2, y + s, z + s / 2, mat, { style: 'crate' });
+  }
+
+  /** Stapel aus Kisten (versetzt), höchstens 2 Ebenen. */
+  crateStack(x: number, z: number, s = 1.2, levels = 2, mat: MaterialId = 'crate') {
+    this.crate(x, z, s, 0, mat);
+    if (levels > 1) this.crate(x + s * 0.05, z - s * 0.04, s * 0.9, s, mat);
+  }
+
+  /** Schiffscontainer 6.1 × 2.6 × 2.44 m. */
+  container(x: number, z: number, along: 'x' | 'z', mat: MaterialId = 'container_red', y = 0) {
+    const L = 6.1 / 2,
+      W = 2.44 / 2,
+      H = 2.6;
+    if (along === 'x') return this.box(x - L, y, z - W, x + L, y + H, z + W, mat, { style: 'container' });
+    return this.box(x - W, y, z - L, x + W, y + H, z + L, mat, { style: 'container' });
+  }
+
+  barrels(x: number, z: number, y = 0) {
+    return this.box(x - 0.6, y, z - 0.6, x + 0.6, y + 1.2, z + 0.6, 'metal_dark', { style: 'barrel_stack' });
+  }
+
+  spawn(team: 1 | 2, x: number, z: number, yaw: number, y = 0) {
+    this.def.spawns[team].push({ pos: V(x, y, z), yaw } as SpawnPoint);
+  }
+
+  /** Mehrere Spawns in einem Raster ab (x,z) in Blickrichtung yaw. */
+  spawnGrid(team: 1 | 2, x: number, z: number, yaw: number, cols = 5, rows = 2, gap = 1.6, y = 0) {
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) this.spawn(team, x + (c - (cols - 1) / 2) * gap, z + r * gap * Math.sign(Math.cos(yaw) || 1), yaw, y);
+  }
+
+  site(name: 'A' | 'B', x0: number, z0: number, x1: number, z1: number, y = 0) {
+    this.def.bombsites.push({ name, zone: zone(x0, y - 1, z0, x1, y + 4, z1) });
+    this.callout(`Bombenplatz ${name}`, x0, z0, x1, z1, y);
+    this.decor('site_marker', (x0 + x1) / 2, y + 0.02, (z0 + z1) / 2, { text: name, size: V(Math.min(4, (x1 - x0) * 0.3), 0, 0) });
+  }
+
+  buyzone(team: 1 | 2, x0: number, z0: number, x1: number, z1: number, y = 0) {
+    this.def.buyzones[team].push(zone(x0, y - 2, z0, x1, y + 6, z1));
+  }
+
+  callout(name: string, x0: number, z0: number, x1: number, z1: number, y = 0) {
+    this.def.callouts.push({ name, zone: zone(x0, y - 2, z0, x1, y + 8, z1) });
+  }
+
+  decor(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor> = {}) {
+    this.def.decor.push({ kind, pos: V(x, y, z), ...extra });
+  }
+
+  light(x: number, y: number, z: number, color: number, intensity = 8, distance = 14, important = false) {
+    this.def.lights.push({ pos: V(x, y, z), color, intensity, distance, important } as LightDef);
+  }
+
+  door(id: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: MaterialId, openOffset: Vec3, startOpen = false) {
+    const d: DynamicBrush = { id, min: V(x0, y0, z0), max: V(x1, y1, z1), mat, openOffset, startOpen };
+    this.def.dynamics.push(d);
+    return d;
+  }
+
+  /**
+   * Layout-Generator: Alles, was nicht begehbar ist, wird zu Gebäudeblöcken (Greedy-Meshing auf einem Raster).
+   * So entstehen geschlossene Maps ohne Löcher und ohne unsichtbare Wände.
+   */
+  layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
+    const half = this.def.bounds.max.x;
+    const n = Math.round((half * 2) / cell);
+    const idx = (i: number, j: number) => j * n + i;
+    const walk = new Int16Array(n * n).fill(-1);
+    areas.forEach((a, ai) => {
+      const i0 = Math.max(0, Math.round((Math.min(a.x0, a.x1) + half) / cell));
+      const i1 = Math.min(n, Math.round((Math.max(a.x0, a.x1) + half) / cell));
+      const j0 = Math.max(0, Math.round((Math.min(a.z0, a.z1) + half) / cell));
+      const j1 = Math.min(n, Math.round((Math.max(a.z0, a.z1) + half) / cell));
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) walk[idx(i, j)] = ai;
+    });
+    // Grundplatte
+    this.box(-half, -1, -half, half, 0, half, groundMat);
+
+    // Greedy-Meshing generischer Zellmengen
+    const greedy = (pred: (i: number, j: number) => boolean, emit: (i0: number, j0: number, i1: number, j1: number) => void) => {
+      const used = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          if (used[idx(i, j)] || !pred(i, j)) continue;
+          let w = 1;
+          while (i + w < n && !used[idx(i + w, j)] && pred(i + w, j)) w++;
+          let h = 1;
+          outer: while (j + h < n) {
+            for (let k = 0; k < w; k++) if (used[idx(i + k, j + h)] || !pred(i + k, j + h)) break outer;
+            h++;
+          }
+          for (let jj = j; jj < j + h; jj++) for (let ii = i; ii < i + w; ii++) used[idx(ii, jj)] = 1;
+          emit(i, j, i + w, j + h);
+        }
+    };
+    const X = (i: number) => -half + i * cell;
+
+    // Gebäude-Füllung: Blöcke begrenzter Größe für Höhenvariation
+    const maxBlock = 6;
+    greedy(
+      (i, j) => walk[idx(i, j)] < 0,
+      (i0, j0, i1, j1) => {
+        for (let bj = j0; bj < j1; bj += maxBlock)
+          for (let bi = i0; bi < i1; bi += maxBlock) {
+            const ei = Math.min(i1, bi + maxBlock),
+              ej = Math.min(j1, bj + maxBlock);
+            const hsh = hash32(bi, bj, 77);
+            const h = fill.hMin + ((hsh % 1000) / 1000) * (fill.hMax - fill.hMin);
+            // Höhe muss benachbarte erhöhte Flächen deutlich überragen
+            let nearY = 0;
+            for (let j = Math.max(0, bj - 1); j < Math.min(n, ej + 1); j++)
+              for (let i = Math.max(0, bi - 1); i < Math.min(n, ei + 1); i++) {
+                const a = walk[idx(i, j)];
+                if (a >= 0) nearY = Math.max(nearY, (areas[a].y ?? 0) + (areas[a].roof ?? 0));
+              }
+            const mat = fill.mats[(hsh >>> 10) % fill.mats.length];
+            const top = Math.max(h, nearY + 4.5);
+            const b = this.box(X(bi), 0, X(bj), X(ei), Math.round(top * 2) / 2, X(ej), mat);
+            if (fill.trim) this.box(X(bi) - 0.12, b.max.y, X(bj) - 0.12, X(ei) + 0.12, b.max.y + 0.35, X(ej) + 0.12, fill.trim, { style: 'trim', noCollide: true });
+          }
+      },
+    );
+
+    // Erhöhte Plattformen & Dächer
+    const levels = new Map<string, Area>();
+    areas.forEach((a) => {
+      if ((a.y ?? 0) > 0 || a.roof) levels.set(`${a.y ?? 0}|${a.roof ?? 0}|${a.mat ?? ''}|${a.roofMat ?? ''}`, a);
+    });
+    for (const [key, proto] of levels) {
+      greedy(
+        (i, j) => {
+          const a = walk[idx(i, j)];
+          if (a < 0) return false;
+          const ar = areas[a];
+          return `${ar.y ?? 0}|${ar.roof ?? 0}|${ar.mat ?? ''}|${ar.roofMat ?? ''}` === key;
+        },
+        (i0, j0, i1, j1) => {
+          const y = proto.y ?? 0;
+          if (y > 0) this.box(X(i0), 0, X(j0), X(i1), y, X(j1), proto.mat ?? fill.mats[0]);
+          if (proto.roof) this.box(X(i0), y + proto.roof, X(j0), X(i1), y + proto.roof + 0.6, X(j1), proto.roofMat ?? 'concrete_dark');
+        },
+      );
+    }
+    // Bodenbeläge (nur Optik: dünne Auflage auf y=0 für abweichende Materialien)
+    for (const a of areas) {
+      if ((a.y ?? 0) === 0 && a.mat && a.mat !== groundMat) {
+        this.box(a.x0, -0.2, a.z0, a.x1, 0.012, a.z1, a.mat, { noCollide: true });
+      }
+    }
+    return { walk, n, cell, half };
+  }
+}

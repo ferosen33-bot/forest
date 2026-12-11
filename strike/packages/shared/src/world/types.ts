@@ -1,0 +1,220 @@
+import type { Vec3 } from '../math';
+
+/** Oberflächenmaterialien: bestimmen Textur (Client), Schrittgeräusch, Einschlagseffekt und Durchschlag. */
+export type MaterialId =
+  | 'sandstone'
+  | 'sandstone_dark'
+  | 'plaster'
+  | 'plaster_white'
+  | 'concrete'
+  | 'concrete_dark'
+  | 'asphalt'
+  | 'tile'
+  | 'brick'
+  | 'wood'
+  | 'crate'
+  | 'metal'
+  | 'metal_dark'
+  | 'metal_grate'
+  | 'container_red'
+  | 'container_blue'
+  | 'container_green'
+  | 'container_yellow'
+  | 'snow'
+  | 'ice'
+  | 'glass'
+  | 'dirt'
+  | 'sand'
+  | 'rubber'
+  | 'neon_pink'
+  | 'neon_cyan'
+  | 'neon_amber'
+  | 'hazard'
+  | 'clip';
+
+export type SurfaceClass = 'stone' | 'metal' | 'wood' | 'snow' | 'glass' | 'dirt' | 'tile';
+
+export interface MaterialInfo {
+  surface: SurfaceClass;
+  /** Wie stark Kugeln abgebremst werden (Schadensverlust pro Meter Material, 0..1). */
+  penetrationLoss: number;
+  /** Unsichtbare Kollision (nur für Grenzen über Augenhöhe genutzt, nie als „unsichtbare Wand“ im Spielfeld). */
+  invisible?: boolean;
+}
+
+export const MATERIALS: Record<MaterialId, MaterialInfo> = {
+  sandstone: { surface: 'stone', penetrationLoss: 0.85 },
+  sandstone_dark: { surface: 'stone', penetrationLoss: 0.85 },
+  plaster: { surface: 'stone', penetrationLoss: 0.55 },
+  plaster_white: { surface: 'stone', penetrationLoss: 0.55 },
+  concrete: { surface: 'stone', penetrationLoss: 0.95 },
+  concrete_dark: { surface: 'stone', penetrationLoss: 0.95 },
+  asphalt: { surface: 'stone', penetrationLoss: 1 },
+  tile: { surface: 'tile', penetrationLoss: 0.9 },
+  brick: { surface: 'stone', penetrationLoss: 0.9 },
+  wood: { surface: 'wood', penetrationLoss: 0.35 },
+  crate: { surface: 'wood', penetrationLoss: 0.4 },
+  metal: { surface: 'metal', penetrationLoss: 0.75 },
+  metal_dark: { surface: 'metal', penetrationLoss: 0.75 },
+  metal_grate: { surface: 'metal', penetrationLoss: 0.2 },
+  container_red: { surface: 'metal', penetrationLoss: 0.6 },
+  container_blue: { surface: 'metal', penetrationLoss: 0.6 },
+  container_green: { surface: 'metal', penetrationLoss: 0.6 },
+  container_yellow: { surface: 'metal', penetrationLoss: 0.6 },
+  snow: { surface: 'snow', penetrationLoss: 0.5 },
+  ice: { surface: 'glass', penetrationLoss: 0.6 },
+  glass: { surface: 'glass', penetrationLoss: 0.1 },
+  dirt: { surface: 'dirt', penetrationLoss: 1 },
+  sand: { surface: 'dirt', penetrationLoss: 1 },
+  rubber: { surface: 'dirt', penetrationLoss: 0.5 },
+  neon_pink: { surface: 'glass', penetrationLoss: 0.3 },
+  neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
+  neon_amber: { surface: 'glass', penetrationLoss: 0.3 },
+  hazard: { surface: 'metal', penetrationLoss: 0.7 },
+  clip: { surface: 'stone', penetrationLoss: 1, invisible: true },
+};
+
+/** Darstellungsvariante eines Brushes (Kollision bleibt immer die AABB). */
+export type BrushStyle = 'plain' | 'container' | 'crate' | 'barrel_stack' | 'window' | 'pillar' | 'trim' | 'stairs';
+
+export interface Brush {
+  min: Vec3;
+  max: Vec3;
+  mat: MaterialId;
+  style?: BrushStyle;
+  /** Farbton-Multiplikator (Hex), z. B. für Variationen. */
+  tint?: number;
+  /** Wenn gesetzt, ist der Brush nur sichtbar und kollidiert nicht (z. B. Dachüberstände über Kopfhöhe). */
+  noCollide?: boolean;
+  /** Blockiert keine Kugeln (Gitter, Zäune). */
+  shootThrough?: boolean;
+  /** Name für dynamische Objekte (Türen, Tore). */
+  id?: string;
+}
+
+/** Rampe: quaderförmige Grundfläche, Oberkante steigt entlang `axis` in Richtung `dir`. */
+export interface Ramp {
+  min: Vec3;
+  max: Vec3;
+  axis: 'x' | 'z';
+  dir: 1 | -1;
+  mat: MaterialId;
+}
+
+export interface Zone {
+  min: Vec3;
+  max: Vec3;
+}
+
+export interface SpawnPoint {
+  pos: Vec3;
+  yaw: number;
+}
+
+export type DecorKind =
+  | 'lamp'
+  | 'neon_sign'
+  | 'awning'
+  | 'cable'
+  | 'pipe'
+  | 'crane'
+  | 'palm'
+  | 'pine'
+  | 'ac_unit'
+  | 'antenna'
+  | 'light_strip'
+  | 'banner'
+  | 'site_marker'
+  | 'radar'
+  | 'vehicle'
+  | 'snowbank'
+  | 'rock'
+  | 'grass'
+  | 'puddle'
+  | 'lantern'
+  | 'vent'
+  | 'target_stand';
+
+export interface Decor {
+  kind: DecorKind;
+  pos: Vec3;
+  yaw?: number;
+  size?: Vec3;
+  color?: number;
+  text?: string;
+  /** Endpunkt für Kabel/Rohre. */
+  to?: Vec3;
+}
+
+export interface LightDef {
+  pos: Vec3;
+  color: number;
+  intensity: number;
+  distance: number;
+  /** Nur auf Ultra/Balanced als echte Punktlichtquelle, sonst nur Emissive-Glow. */
+  important?: boolean;
+}
+
+export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins';
+
+export interface BombsiteDef {
+  name: 'A' | 'B';
+  zone: Zone;
+}
+
+export interface TrainingTarget {
+  id: string;
+  pos: Vec3;
+  yaw: number;
+  /** Bewegte Ziele pendeln zwischen pos und pos+move. */
+  move?: Vec3;
+  speed?: number;
+  /** Abstand zur Schusslinie für die Anzeige. */
+  label?: string;
+}
+
+/** Zombie-Escape-Missionsablauf: eine Kette von Abschnitten mit Türen/Schaltern/Timern. */
+export interface ZeStage {
+  id: string;
+  label: string;
+  /** Wenn ein Mensch die Zone erreicht, beginnt der Abschnitt (Checkpoint). */
+  trigger: Zone;
+  /** Aktion beim Auslösen. */
+  action:
+    | { kind: 'hold'; seconds: number; opens: string[] }
+    | { kind: 'switch'; switchPos: Vec3; opens: string[]; delay: number }
+    | { kind: 'evac'; seconds: number; zone: Zone };
+  /** Nach dem Abschnitt gesperrte Türen (verhindert Rückweg der Zombies). */
+  closes?: string[];
+  /** Respawnpunkte für Zombies, sobald dieser Abschnitt aktiv ist. */
+  zombieSpawns?: SpawnPoint[];
+}
+
+export interface DynamicBrush extends Brush {
+  id: string;
+  /** Öffnungsrichtung/-weg für die Animation (Tor fährt hoch/zur Seite). */
+  openOffset: Vec3;
+  startOpen?: boolean;
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  mode: 'bomb' | 'zombie' | 'training';
+  theme: ThemeId;
+  bounds: Zone;
+  brushes: Brush[];
+  ramps: Ramp[];
+  dynamics: DynamicBrush[];
+  decor: Decor[];
+  lights: LightDef[];
+  /** Spawns: team 1 (Angreifer / Menschen), team 2 (Verteidiger / Zombies). */
+  spawns: { 1: SpawnPoint[]; 2: SpawnPoint[] };
+  bombsites: BombsiteDef[];
+  buyzones: { 1: Zone[]; 2: Zone[] };
+  /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
+  callouts: { name: string; zone: Zone }[];
+  targets?: TrainingTarget[];
+  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[] };
+}

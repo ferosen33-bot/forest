@@ -23,5 +23,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // PROJECT STRIKE (strike/) hat eigene Tests und Abhängigkeiten
+    exclude: ['**/node_modules/**', 'strike/**'],
   },
 });

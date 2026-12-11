@@ -1,0 +1,33 @@
+{
+  "name": "project-strike",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PROJECT STRIKE – browserbasierter taktischer Competitive-FPS (Three.js + React + Colyseus)",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm run dev -w @strike/web",
+    "dev:server": "npm run dev -w @strike/server",
+    "build": "npm run typecheck && npm run build -w @strike/web",
+    "typecheck": "tsc -p packages/shared && tsc -p apps/server && tsc -p apps/web",
+    "test": "vitest run",
+    "test:e2e": "playwright test --trace off",
+    "start": "npm run start -w @strike/server",
+    "db:migrate": "npm run migrate -w @strike/server",
+    "bench:movement": "tsx packages/shared/scripts/movement-bench.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,116 @@
+import type { GunState } from '../gunplay';
+import type { UserCmd } from '../input';
+import type { Vec3 } from '../math';
+import type { MoveState } from '../movement';
+import type { ModeId, RoundInfo, Team } from '../protocol';
+import type { RoundConfig } from '../config';
+
+export interface PlayerStats {
+  kills: number;
+  deaths: number;
+  assists: number;
+  hs: number;
+  shots: number;
+  hits: number;
+  damage: number;
+  mvps: number;
+  score: number;
+  roundKills: number;
+  teamKills: number;
+  teamDamage: number;
+}
+
+export const newStats = (): PlayerStats => ({
+  kills: 0,
+  deaths: 0,
+  assists: 0,
+  hs: 0,
+  shots: 0,
+  hits: 0,
+  damage: 0,
+  mvps: 0,
+  score: 0,
+  roundKills: 0,
+  teamKills: 0,
+  teamDamage: 0,
+});
+
+export interface SimPlayer {
+  id: number;
+  name: string;
+  team: Team;
+  bot: boolean;
+  skill: number;
+  userId?: string;
+  rankLabel?: string;
+  move: MoveState;
+  yaw: number;
+  pitch: number;
+  alive: boolean;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  helmet: boolean;
+  defuser: boolean;
+  money: number;
+  gun: GunState;
+  queue: UserCmd[];
+  lastSeq: number;
+  tokens: number;
+  lastButtons: number;
+  stats: PlayerStats;
+  roundDamage: Map<number, number>;
+  flashUntil: number;
+  flashDur: number;
+  connected: boolean;
+  ping: number;
+  respawnAt: number;
+  /** Zombie-Klasse: 0 = Mensch, 1 = Mutterzombie, 2 = infiziert */
+  zclass: number;
+  hasBomb: boolean;
+  action: { kind: 'plant' | 'defuse'; progress: number } | null;
+  lastFireTick: number;
+  walking: boolean;
+  stepDist: number;
+  knock: Vec3;
+  abandoned: boolean;
+  disconnectedAt: number;
+  /** Letzter Schaden durch Fallen/Teamkill-Schutz etc. */
+  lastHurtBy: number;
+  /** Spawnschutz bis (Simulationszeit) */
+  protectUntil: number;
+  afkTicks: number;
+  brain?: unknown;
+}
+
+export interface SimOptions {
+  mode: ModeId;
+  mapId: string;
+  ranked?: boolean;
+  seed?: number;
+  round?: Partial<RoundConfig>;
+  friendlyFire?: boolean;
+  /** Warm-up überspringen (Tests, Offline-Training) */
+  skipWarmup?: boolean;
+  /** Erwartete Spielerzahl (Matchmaking): Warm-up endet früher, sobald alle verbunden sind. */
+  expectedPlayers?: number;
+  botSkill?: number;
+}
+
+export interface GameMode {
+  readonly id: ModeId;
+  start(): void;
+  update(dt: number): void;
+  onJoin(p: SimPlayer): void;
+  onLeave(p: SimPlayer): void;
+  canMove(p: SimPlayer): boolean;
+  canFire(p: SimPlayer): boolean;
+  canBuy(p: SimPlayer): boolean;
+  buyFree(): boolean;
+  onKill(killer: SimPlayer | null, victim: SimPlayer, weapon: string): void;
+  /** Darf a dem Spieler v Schaden zufügen? */
+  allowDamage(a: SimPlayer, v: SimPlayer): number;
+  onUse(p: SimPlayer, holding: boolean): void;
+  roundInfo(forPlayer: SimPlayer | null): RoundInfo;
+  readonly finished: boolean;
+}

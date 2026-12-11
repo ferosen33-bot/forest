@@ -1,0 +1,879 @@
+import { GAME, MOVEMENT, TICK_DT } from '../config';
+import {
+  activeHeld,
+  activeWeapon,
+  computeDamage,
+  newGunState,
+  shotDirections,
+  stepWeapon,
+  weaponSpeedScale,
+  type ShotRequest,
+} from '../gunplay';
+import { playerHitboxes, rayHitboxes } from '../hitbox';
+import { BTN, cmdAxes, emptyCmd, type UserCmd } from '../input';
+import { getMap } from '../maps';
+import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from '../math';
+import { eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
+import { NavGrid } from '../nav';
+import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
+import { PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
+import { GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
+import { CollisionWorld } from '../world/collision';
+import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
+import { BombMode } from './modes/BombMode';
+import { PracticeMode } from './modes/PracticeMode';
+import { ZombieMode } from './modes/ZombieMode';
+import { BotBrain } from './bots';
+import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
+
+export interface Smoke {
+  id: number;
+  pos: Vec3;
+  until: number;
+}
+
+interface HistEntry {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  duck: number;
+  alive: boolean;
+}
+
+const HIST = 64;
+const BOT_NAMES = ['Atlas', 'Brick', 'Cipher', 'Dune', 'Echo', 'Flint', 'Gale', 'Havoc', 'Ion', 'Jinx', 'Kilo', 'Lynx', 'Mirage', 'Nomad', 'Onyx', 'Pike', 'Quill', 'Rook', 'Sable', 'Tango'];
+
+/**
+ * Autoritative Spielsimulation. Läuft identisch auf dem Colyseus-Server und im Offline-Trainingsmodus
+ * des Browsers. Enthält keine Netzwerk- oder Rendering-Logik.
+ */
+export class Simulation {
+  readonly map: MapDef;
+  readonly world: CollisionWorld;
+  readonly opts: SimOptions;
+  readonly mode: GameMode;
+  readonly players = new Map<number, SimPlayer>();
+  readonly grenades: Grenade[] = [];
+  readonly smokes: Smoke[] = [];
+  events: SimEvent[] = [];
+  tick = 0;
+  time = 0;
+  readonly rng: () => number;
+  readonly friendlyFire: boolean;
+  private nextId = 1;
+  private nextEnt = 1;
+  private nav_: NavGrid | null = null;
+  private hist: Map<number, HistEntry>[] = Array.from({ length: HIST }, () => new Map());
+  private readonly spawnCursor: Record<number, number> = { 1: 0, 2: 0 };
+  /** Wird bei Match-Ende aufgerufen. */
+  onMatchEnd?: (winner: Team) => void;
+
+  constructor(opts: SimOptions) {
+    this.opts = opts;
+    this.map = getMap(opts.mapId);
+    this.world = new CollisionWorld(this.map);
+    this.rng = mulberry32(opts.seed ?? 12345);
+    this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
+    if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
+    else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
+    else this.mode = new BombMode(this, opts);
+    this.mode.start();
+  }
+
+  get nav(): NavGrid {
+    if (!this.nav_) this.nav_ = new NavGrid(this.map, this.world);
+    return this.nav_;
+  }
+
+  matchInfo(you: number, matchId = 'local'): MatchInfo {
+    const rules = this.mode instanceof BombMode ? this.mode.rules : null;
+    return {
+      matchId,
+      mode: this.opts.mode,
+      ranked: !!this.opts.ranked,
+      mapId: this.map.id,
+      you,
+      tickRate: GAME.tickRate,
+      rules: { roundsToWin: rules?.roundsToWin ?? 0, roundsPerHalf: rules?.roundsPerHalf ?? 0, friendlyFire: this.friendlyFire },
+    };
+  }
+
+  // ------------------------------------------------------------------ Spieler
+
+  addPlayer(o: { name: string; bot?: boolean; skill?: number; userId?: string; team?: Team; rankLabel?: string }): SimPlayer {
+    const id = this.nextId++;
+    const p: SimPlayer = {
+      id,
+      name: o.name.slice(0, 24),
+      team: 0,
+      bot: !!o.bot,
+      skill: o.skill ?? 0.5,
+      userId: o.userId,
+      rankLabel: o.rankLabel,
+      move: newMoveState({ x: 0, y: 0, z: 0 }),
+      yaw: 0,
+      pitch: 0,
+      alive: false,
+      hp: 100,
+      maxHp: 100,
+      armor: 0,
+      helmet: false,
+      defuser: false,
+      money: 800,
+      gun: newGunState(),
+      queue: [],
+      lastSeq: -1,
+      tokens: GAME.maxCmdBurst,
+      lastButtons: 0,
+      stats: newStats(),
+      roundDamage: new Map(),
+      flashUntil: 0,
+      flashDur: 0,
+      connected: true,
+      ping: 0,
+      respawnAt: 0,
+      zclass: 0,
+      hasBomb: false,
+      action: null,
+      lastFireTick: -100,
+      walking: false,
+      stepDist: 0,
+      knock: { x: 0, y: 0, z: 0 },
+      abandoned: false,
+      disconnectedAt: 0,
+      lastHurtBy: 0,
+      protectUntil: 0,
+      afkTicks: 0,
+    };
+    if (p.bot) p.brain = new BotBrain(this, p);
+    this.players.set(id, p);
+    p.team = o.team ?? this.autoTeam();
+    this.mode.onJoin(p);
+    return p;
+  }
+
+  /** Bots ausdrücklich als Bots hinzufügen (Name mit Präfix „BOT“). */
+  addBot(team: Team, skill = this.opts.botSkill ?? 0.5) {
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    const base = BOT_NAMES.find((n) => !used.has(`BOT ${n}`)) ?? `${this.nextId}`;
+    return this.addPlayer({ name: `BOT ${base}`, bot: true, skill, team });
+  }
+
+  removePlayer(id: number) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.mode.onLeave(p);
+    if (p.alive) this.killPlayer(p, null, 'disconnect', false, false, true);
+    this.players.delete(id);
+  }
+
+  autoTeam(): Team {
+    let a = 0,
+      b = 0;
+    for (const p of this.players.values()) {
+      if (p.team === 1) a++;
+      else if (p.team === 2) b++;
+    }
+    if (this.opts.mode === 'zombie') return 1;
+    return a <= b ? 1 : 2;
+  }
+
+  teamCount(team: Team, aliveOnly = false) {
+    let n = 0;
+    for (const p of this.players.values()) if (p.team === team && (!aliveOnly || p.alive)) n++;
+    return n;
+  }
+
+  queueCmd(id: number, cmd: UserCmd) {
+    const p = this.players.get(id);
+    if (!p || p.bot) return;
+    if (cmd.seq <= p.lastSeq) return;
+    if (p.queue.length && cmd.seq <= p.queue[p.queue.length - 1].seq) return;
+    p.queue.push(cmd);
+    // Puffer begrenzen: zu viele Kommandos (Speedhack / Flut) werden verworfen
+    while (p.queue.length > GAME.maxCmdBurst * 4) p.queue.shift();
+  }
+
+  pickSpawn(team: 1 | 2, custom?: SpawnPoint[]): SpawnPoint {
+    const list = custom && custom.length ? custom : this.map.spawns[team];
+    // Freien Spawn suchen (keine Überlappung mit lebenden Spielern)
+    for (let k = 0; k < list.length; k++) {
+      const s = list[(this.spawnCursor[team] + k) % list.length];
+      let free = true;
+      for (const p of this.players.values()) if (p.alive && Math.hypot(p.move.pos.x - s.pos.x, p.move.pos.z - s.pos.z) < 0.9 && Math.abs(p.move.pos.y - s.pos.y) < 2) free = false;
+      if (free) {
+        this.spawnCursor[team] = (this.spawnCursor[team] + k + 1) % list.length;
+        return s;
+      }
+    }
+    return list[this.spawnCursor[team]++ % list.length];
+  }
+
+  spawnPlayer(p: SimPlayer, at?: SpawnPoint, keepGear = false) {
+    const s = at ?? this.pickSpawn(p.team === 2 ? 2 : 1);
+    p.move = newMoveState(s.pos);
+    // Auf Boden absetzen
+    const sup = this.world.supportHeight(s.pos.x, s.pos.z, MOVEMENT.hullRadius, s.pos.y - 2, s.pos.y + 1);
+    if (sup > -Infinity) p.move.pos.y = sup;
+    p.move.onGround = true;
+    p.yaw = s.yaw;
+    p.pitch = 0;
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.action = null;
+    p.flashUntil = 0;
+    p.knock = { x: 0, y: 0, z: 0 };
+    p.protectUntil = this.time + (this.opts.mode === 'practice' ? 1.5 : 0);
+    if (!keepGear) {
+      p.gun = newGunState();
+    }
+    p.gun.time = 0;
+    p.gun.nextFire = 0;
+    p.gun.drawEnd = 0;
+    p.gun.reloadEnd = 0;
+    if (p.brain) (p.brain as BotBrain).onSpawn();
+  }
+
+  // ------------------------------------------------------------------ Simulation
+
+  step() {
+    const dt = TICK_DT;
+    this.time += dt;
+    for (const p of this.players.values()) {
+      if (p.bot) {
+        const cmd = (p.brain as BotBrain).think(dt);
+        this.processCmd(p, cmd);
+        continue;
+      }
+      p.tokens = Math.min(GAME.maxCmdBurst, p.tokens + 1);
+      let processed = 0;
+      while (p.queue.length && p.tokens >= 1) {
+        const c = p.queue.shift()!;
+        p.tokens -= 1;
+        this.processCmd(p, c);
+        processed++;
+      }
+      if (processed === 0 && p.alive) {
+        // Kein Kommando: Schwerkraft/Physik trotzdem fortsetzen (Spieler schwebt nicht bei Paketverlust)
+        p.afkTicks++;
+        if (!p.move.onGround) this.simulateIdle(p);
+      } else p.afkTicks = 0;
+    }
+    // Granaten
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      if (stepGrenade(g, this.world, dt)) this.events.push({ e: 'snd', s: 'bounce', x: q2(g.pos.x), y: q2(g.pos.y), z: q2(g.pos.z) });
+      if (g.fuse <= 0) {
+        this.grenades.splice(i, 1);
+        this.detonate(g);
+      }
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
+    this.mode.update(dt);
+    this.recordHistory();
+    this.tick++;
+  }
+
+  private simulateIdle(p: SimPlayer) {
+    const cmd = emptyCmd(p.lastSeq);
+    cmd.yaw = p.yaw;
+    cmd.pitch = p.pitch;
+    stepMove(p.move, { forward: 0, side: 0, jump: false, crouch: p.move.duck > 0.5, walk: false, yaw: p.yaw, speedScale: 1 }, this.world, TICK_DT);
+  }
+
+  /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
+  processCmd(p: SimPlayer, cmd: UserCmd) {
+    p.lastSeq = Math.max(p.lastSeq, cmd.seq);
+    p.yaw = cmd.yaw;
+    p.pitch = cmd.pitch;
+    if (!p.alive) {
+      p.lastButtons = cmd.buttons;
+      return;
+    }
+    const canMove = this.mode.canMove(p) && !p.action;
+    const ax = cmdAxes(cmd.buttons);
+    // Rückstoß durch Treffer (Zombies)
+    if (p.knock.x || p.knock.z || p.knock.y) {
+      p.move.vel.x += p.knock.x;
+      p.move.vel.z += p.knock.z;
+      if (p.knock.y > 0 && p.move.onGround) {
+        p.move.vel.y = p.knock.y;
+        p.move.onGround = false;
+      }
+      p.knock.x = p.knock.y = p.knock.z = 0;
+    }
+    const speedScale = weaponSpeedScale(p.gun) * (p.zclass ? (p.zclass === 1 ? 1.12 : 1.08) : 1);
+    const inp = {
+      forward: canMove ? ax.forward : 0,
+      side: canMove ? ax.side : 0,
+      jump: canMove && (cmd.buttons & BTN.JUMP) !== 0,
+      crouch: (cmd.buttons & BTN.CROUCH) !== 0,
+      walk: (cmd.buttons & BTN.WALK) !== 0,
+      yaw: cmd.yaw,
+      speedScale,
+    };
+    p.walking = inp.walk;
+    const before = { ...p.move.pos };
+    const ev = stepMove(p.move, inp, this.world, TICK_DT);
+    if (ev.jumped) this.events.push({ e: 'snd', s: 'jump', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
+    if (ev.landed > 3) this.events.push({ e: 'snd', s: 'land', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
+    if (ev.landed > MOVEMENT.fallDamageSpeed) {
+      const dmg = Math.round((ev.landed - MOVEMENT.fallDamageSpeed) * MOVEMENT.fallDamagePerMs);
+      if (dmg > 0) this.applyDamage(p, dmg, 0, null, 'fall', 'legs', false);
+      if (!p.alive) return;
+    }
+    // Schritte (hörbar nur beim Rennen)
+    if (p.move.onGround && !inp.walk && p.move.duck < 0.5) {
+      p.stepDist += Math.hypot(p.move.pos.x - before.x, p.move.pos.z - before.z);
+      if (p.stepDist > 1.9) {
+        p.stepDist = 0;
+        if (horizontalSpeed(p.move) > MOVEMENT.runSpeed * 0.55)
+          this.events.push({ e: 'snd', s: 'step', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
+      }
+    }
+    if (p.move.pos.y < this.map.bounds.min.y - 10) {
+      this.applyDamage(p, 1000, 0, null, 'fall', 'chest', false);
+      return;
+    }
+
+    // Waffe
+    const m = { speed: horizontalSpeed(p.move), maxSpeed: maxGroundSpeed(inp, p.move.duck), onGround: p.move.onGround, duck: p.move.duck };
+    const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4 });
+    for (const e of res.events) {
+      if (e === 'reload' || e === 'draw' || e === 'dry')
+        this.events.push({ e: 'snd', s: e, x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
+    }
+    for (const shot of res.shots) this.fireShot(p, shot, cmd.viewTick);
+    if (res.melee) this.melee(p, res.melee.heavy, cmd.viewTick);
+    if (res.throwGrenade) this.throwGrenade(p, res.throwGrenade.kind, res.throwGrenade.lob);
+    // Unendliche Reserve im Trainingsmodus
+    if (this.mode.buyFree()) {
+      const h = activeHeld(p.gun);
+      if (h) h.reserve = activeWeapon(p.gun).reserve;
+    }
+    this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0);
+    p.lastButtons = cmd.buttons;
+  }
+
+  eyePos(p: SimPlayer): Vec3 {
+    return { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move.duck), z: p.move.pos.z };
+  }
+
+  // ------------------------------------------------------------------ Lag Compensation
+
+  private recordHistory() {
+    const slot = this.hist[this.tick % HIST];
+    slot.clear();
+    for (const p of this.players.values()) slot.set(p.id, { x: p.move.pos.x, y: p.move.pos.y, z: p.move.pos.z, yaw: p.yaw, duck: p.move.duck, alive: p.alive });
+  }
+
+  /** Pose eines Spielers zum (gebrochenen) Tick t; begrenzt auf GAME.maxRewind. */
+  poseAt(id: number, t: number): HistEntry | null {
+    const maxBack = Math.round(GAME.maxRewind * GAME.tickRate);
+    const lo = this.tick - 1 - maxBack;
+    const tt = Math.max(lo, Math.min(this.tick - 1, t));
+    const t0 = Math.floor(tt),
+      t1 = Math.min(this.tick - 1, t0 + 1);
+    const a = this.hist[((t0 % HIST) + HIST) % HIST].get(id);
+    const b = this.hist[((t1 % HIST) + HIST) % HIST].get(id);
+    if (!a) return b ?? null;
+    if (!b) return a;
+    const f = tt - t0;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, yaw: b.yaw, duck: a.duck + (b.duck - a.duck) * f, alive: a.alive && b.alive };
+  }
+
+  // ------------------------------------------------------------------ Kampf
+
+  private fireShot(p: SimPlayer, shot: ShotRequest, viewTick: number) {
+    p.stats.shots++;
+    p.lastFireTick = this.tick;
+    const eye = this.eyePos(p);
+    const def = shot.weapon;
+    const dirs = shotDirections(shot);
+    const ends: [number, number, number][] = [];
+    const rewind = p.bot ? this.tick - 1 : viewTick;
+    // Kandidaten (zurückgespulte Posen)
+    const cands: { p: SimPlayer; boxes: ReturnType<typeof playerHitboxes> }[] = [];
+    for (const o of this.players.values()) {
+      if (o === p || !o.alive) continue;
+      if (o.team === p.team && !this.friendlyFire && this.opts.mode !== 'zombie') continue;
+      if (o.team === p.team && this.opts.mode === 'zombie') continue;
+      const pose = this.poseAt(o.id, rewind) ?? { x: o.move.pos.x, y: o.move.pos.y, z: o.move.pos.z, yaw: o.yaw, duck: o.move.duck, alive: true };
+      if (!pose.alive) continue;
+      cands.push({ p: o, boxes: playerHitboxes(pose, pose.yaw, pose.duck) });
+    }
+    const npcTargets = this.npcHitTargets(p);
+    const hitDamage = new Map<SimPlayer, { hp: number; ap: number; region: HitRegion; wall: boolean; dist: number; dir: Vec3 }>();
+    for (const dir of dirs) {
+      const worldHits = this.world.raycastAll(eye, dir, def.range);
+      let power = 1;
+      let wall = false;
+      let end = def.range;
+      // Spieler-/NPC-Treffer entlang des Strahls
+      let bestPlayer: { t: number; region: HitRegion; target: SimPlayer | null; npc: number } | null = null;
+      for (const c of cands) {
+        const h = rayHitboxes(eye, dir, c.boxes, def.range);
+        if (h && (!bestPlayer || h.t < bestPlayer.t)) bestPlayer = { t: h.t, region: h.region, target: c.p, npc: -1 };
+      }
+      for (const n of npcTargets) {
+        const h = rayHitboxes(eye, dir, n.boxes, def.range);
+        if (h && (!bestPlayer || h.t < bestPlayer.t)) bestPlayer = { t: h.t, region: h.region, target: null, npc: n.id };
+      }
+      for (const wh of worldHits) {
+        if (bestPlayer && wh.t > bestPlayer.t) break;
+        if (power <= 0) break;
+        // Einschlag
+        this.events.push({ e: 'impact', x: q3(eye.x + dir.x * wh.t), y: q3(eye.y + dir.y * wh.t), z: q3(eye.z + dir.z * wh.t), nx: q2(wh.nx), ny: q2(wh.ny), nz: q2(wh.nz), m: wh.mat });
+        const thick = Math.max(0.05, wh.tExit - wh.t);
+        const loss = wh.shootThrough ? 0.08 : (MATERIALS[wh.mat].penetrationLoss * thick) / Math.max(0.01, def.penetration);
+        power -= loss;
+        wall = true;
+        if (power <= 0.15) {
+          power = 0;
+          end = wh.t;
+          break;
+        }
+      }
+      if (power > 0 && bestPlayer) {
+        end = bestPlayer.t;
+        if (bestPlayer.target) {
+          const v = bestPlayer.target;
+          const dmg = computeDamage(def, bestPlayer.region, bestPlayer.t, v.armor, v.helmet, power);
+          const prev = hitDamage.get(v);
+          if (prev) {
+            prev.hp += dmg.health;
+            prev.ap += dmg.armor;
+            if (bestPlayer.region === 'head') prev.region = 'head';
+          } else hitDamage.set(v, { hp: dmg.health, ap: dmg.armor, region: bestPlayer.region, wall, dist: bestPlayer.t, dir });
+        } else this.damageNpc(bestPlayer.npc, p, def, bestPlayer.region, bestPlayer.t, power, dir);
+      } else if (power > 0) {
+        // Trainingsziele (kein Spieler getroffen)
+      }
+      ends.push([q2(eye.x + dir.x * end), q2(eye.y + dir.y * end), q2(eye.z + dir.z * end)]);
+      this.hitTrainingTargets(p, eye, dir, end, def);
+    }
+    for (const [v, h] of hitDamage) {
+      p.stats.hits++;
+      this.applyDamage(v, h.hp, h.ap, p, def.id, h.region, h.wall);
+      if (v.zclass && v.alive) {
+        // Rückstoß auf Zombies
+        const k = (def.damage * def.pellets * 0.012 + 0.3) * (v.zclass === 1 ? 0.7 : 1);
+        v.knock.x += h.dir.x * k;
+        v.knock.z += h.dir.z * k;
+      }
+    }
+    this.events.push({ e: 'shot', p: p.id, w: WEAPON_INDEX[def.id], o: [q2(eye.x), q2(eye.y), q2(eye.z)], h: ends });
+  }
+
+  /** Hook für Trainingsziele (PracticeMode überschreibt über setTargetHandler). */
+  targetHandler: ((p: SimPlayer, eye: Vec3, dir: Vec3, maxT: number, def: WeaponDef) => void) | null = null;
+  private hitTrainingTargets(p: SimPlayer, eye: Vec3, dir: Vec3, maxT: number, def: WeaponDef) {
+    this.targetHandler?.(p, eye, dir, maxT, def);
+  }
+
+  /** Hooks für NPC-Zombies (ZombieMode). */
+  npcHitTargets: (p: SimPlayer) => { id: number; boxes: ReturnType<typeof playerHitboxes> }[] = () => [];
+  damageNpc: (id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) => void = () => {};
+
+  private melee(p: SimPlayer, heavy: boolean, viewTick: number) {
+    const eye = this.eyePos(p);
+    const dir = dirFromAngles(p.yaw, p.pitch);
+    const def = activeWeapon(p.gun);
+    const range = def.range;
+    const wh = this.world.raycast(eye, dir, range);
+    const maxT = wh ? wh.t : range;
+    let best: { t: number; region: HitRegion; v: SimPlayer } | null = null;
+    for (const o of this.players.values()) {
+      if (o === p || !o.alive) continue;
+      if (o.team === p.team && (!this.friendlyFire || this.opts.mode === 'zombie')) continue;
+      const pose = (p.bot ? null : this.poseAt(o.id, viewTick)) ?? { x: o.move.pos.x, y: o.move.pos.y, z: o.move.pos.z, yaw: o.yaw, duck: o.move.duck, alive: true };
+      // Nahkampf: etwas großzügigere Hitboxen (Klingenbreite)
+      const h = rayHitboxes(eye, dir, playerHitboxes(pose, pose.yaw, pose.duck, 1.25), maxT);
+      if (h && (!best || h.t < best.t)) best = { t: h.t, region: h.region, v: o };
+    }
+    const npcBest = (() => {
+      let b: { t: number; id: number; region: HitRegion } | null = null;
+      for (const n of this.npcHitTargets(p)) {
+        const h = rayHitboxes(eye, dir, n.boxes.map((x) => ({ ...x, r: x.r * 1.25 })), maxT);
+        if (h && (!b || h.t < b.t)) b = { t: h.t, id: n.id, region: h.region };
+      }
+      return b;
+    })();
+    this.events.push({ e: 'snd', s: p.zclass ? 'zattack' : 'knife', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
+    if (best && (!npcBest || best.t <= npcBest.t)) {
+      const v = best.v;
+      // Rückenstich: deutlich mehr Schaden
+      const toV = Math.atan2(-(v.move.pos.x - p.move.pos.x), -(v.move.pos.z - p.move.pos.z));
+      const back = Math.abs(((v.yaw - toV + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.9;
+      let dmg = heavy ? (back ? 180 : 65) : back ? 90 : def.damage;
+      if (p.zclass) {
+        this.infectOrDamage(p, v, dmg);
+        return;
+      }
+      const ap = v.armor > 0 ? Math.min(v.armor, dmg * 0.15) : 0;
+      if (v.armor > 0) dmg = Math.round(dmg * def.armorPen);
+      p.stats.hits++;
+      this.applyDamage(v, dmg, ap, p, def.id, best.region, false);
+    } else if (npcBest) {
+      this.damageNpc(npcBest.id, p, def, npcBest.region, npcBest.t, heavy ? 1.6 : 1, dir);
+    } else if (wh) {
+      this.events.push({ e: 'impact', x: q3(eye.x + dir.x * wh.t), y: q3(eye.y + dir.y * wh.t), z: q3(eye.z + dir.z * wh.t), nx: q2(wh.nx), ny: q2(wh.ny), nz: q2(wh.nz), m: wh.mat });
+    }
+  }
+
+  /** Zombie-Treffer auf Menschen: infiziert (ZombieMode) oder Schaden. */
+  infectOrDamage: (z: SimPlayer, v: SimPlayer, dmg: number) => void = (z, v, dmg) => this.applyDamage(v, dmg, 0, z, 'claws', 'chest', false);
+
+  private throwGrenade(p: SimPlayer, kind: GrenadeKind, lob: boolean) {
+    const eye = this.eyePos(p);
+    const dir = dirFromAngles(p.yaw, p.pitch);
+    const g = makeGrenade(this.nextEnt++, kind, p.id, p.team, eye, dir, p.move.vel, lob);
+    // Nicht in Wänden starten
+    const hit = this.world.raycast(eye, dir, 0.45);
+    if (hit) g.pos = { x: eye.x + dir.x * Math.max(0, hit.t - 0.12), y: eye.y + dir.y * Math.max(0, hit.t - 0.12), z: eye.z + dir.z * Math.max(0, hit.t - 0.12) };
+    this.grenades.push(g);
+    this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
+  }
+
+  private detonate(g: Grenade) {
+    const pos = { ...g.pos };
+    this.events.push({ e: 'nade', k: g.kind, x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) });
+    const owner = this.players.get(g.owner) ?? null;
+    if (g.kind === 'smoke') {
+      this.smokes.push({ id: g.id, pos, until: this.time + GRENADE_RULES.smokeDuration });
+      return;
+    }
+    if (g.kind === 'frag') {
+      const def = WEAPON_BY_ID.frag;
+      const center = { x: pos.x, y: pos.y + 0.2, z: pos.z };
+      for (const v of this.players.values()) {
+        if (!v.alive) continue;
+        if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
+        const chest = { x: v.move.pos.x, y: v.move.pos.y + 1.1, z: v.move.pos.z };
+        const d = v3dist(center, chest);
+        if (d > def.range) continue;
+        if (!this.world.lineOfSight(center, chest) && !this.world.lineOfSight(center, this.eyePos(v))) continue;
+        let dmg = def.damage * Math.pow(1 - d / def.range, 1.4);
+        let ap = 0;
+        if (v.armor > 0) {
+          ap = Math.min(v.armor, dmg * 0.4);
+          dmg *= def.armorPen;
+        }
+        if (dmg >= 1) this.applyDamage(v, Math.round(dmg), Math.round(ap), owner, 'frag', 'chest', false);
+      }
+      this.npcExplosion?.(center, def.range, def.damage * 3, owner);
+      return;
+    }
+    if (g.kind === 'flash') {
+      const center = { x: pos.x, y: pos.y + 0.15, z: pos.z };
+      for (const v of this.players.values()) {
+        if (!v.alive) continue;
+        const eye = this.eyePos(v);
+        const d = v3dist(center, eye);
+        if (d > 32 || !this.world.lineOfSight(center, eye)) continue;
+        if (this.smokeBlocks(center, eye)) continue;
+        const look = dirFromAngles(v.yaw, v.pitch);
+        const to = { x: (center.x - eye.x) / d, y: (center.y - eye.y) / d, z: (center.z - eye.z) / d };
+        const dot = look.x * to.x + look.y * to.y + look.z * to.z;
+        const angF = dot > 0.5 ? 1 : dot > -0.2 ? 0.55 : 0.18;
+        const distF = Math.max(0, 1 - d / 32);
+        const dur = GRENADE_RULES.flashMaxDuration * angF * (0.35 + 0.65 * distF);
+        if (dur < 0.25) continue;
+        v.flashUntil = this.time + dur;
+        v.flashDur = dur;
+        this.events.push({ e: 'flash', p: v.id, amount: q2(angF * distF), dur: q2(dur) });
+      }
+      this.npcFlash?.(center);
+    }
+  }
+
+  /** Hooks für Bots in Sondermodi */
+  botNpcTargets?: () => import('./bots').BotTarget[];
+  botGoal?: (p: SimPlayer) => { pos: Vec3 | null; use?: boolean; walk: boolean; look?: { yaw: number; pitch: number } } | null;
+
+  npcExplosion?: (center: Vec3, radius: number, damage: number, by: SimPlayer | null) => void;
+  npcFlash?: (center: Vec3) => void;
+
+  /** Blockiert eine aktive Rauchwolke die Strecke a–b? */
+  smokeBlocks(a: Vec3, b: Vec3): boolean {
+    for (const s of this.smokes) {
+      const age = this.time - (s.until - GRENADE_RULES.smokeDuration);
+      const r = GRENADE_RULES.smokeRadius * Math.min(1, age / 1.2);
+      if (r < 0.5) continue;
+      const c = { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z };
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        dz = b.z - a.z;
+      const len2 = dx * dx + dy * dy + dz * dz;
+      const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / (len2 || 1)));
+      const px = a.x + dx * t - c.x,
+        py = a.y + dy * t - c.y,
+        pz = a.z + dz * t - c.z;
+      if (px * px + py * py * 2 + pz * pz < r * r) return true;
+    }
+    return false;
+  }
+
+  applyDamage(v: SimPlayer, hp: number, ap: number, attacker: SimPlayer | null, weapon: string, region: HitRegion, wallbang: boolean) {
+    if (!v.alive) return;
+    if (this.time < v.protectUntil && attacker) return;
+    let mult = 1;
+    if (attacker && attacker !== v) mult = this.mode.allowDamage(attacker, v);
+    if (mult <= 0) return;
+    const dHp = Math.max(1, Math.round(hp * mult));
+    v.armor = Math.max(0, v.armor - Math.round(ap * mult));
+    const real = Math.min(v.hp, dHp);
+    v.hp -= dHp;
+    if (attacker && attacker !== v) {
+      v.lastHurtBy = attacker.id;
+      if (attacker.team === v.team) attacker.stats.teamDamage += real;
+      else {
+        attacker.stats.damage += real;
+        v.roundDamage.set(attacker.id, (v.roundDamage.get(attacker.id) ?? 0) + real);
+      }
+    }
+    const killed = v.hp <= 0;
+    this.events.push({
+      e: 'hit',
+      a: attacker?.id ?? 0,
+      v: v.id,
+      d: real,
+      r: region,
+      k: killed,
+      x: q2(v.move.pos.x),
+      y: q2(v.move.pos.y + (region === 'head' ? 1.65 : 1.1)),
+      z: q2(v.move.pos.z),
+    });
+    if (killed) this.killPlayer(v, attacker, weapon, region === 'head', wallbang);
+  }
+
+  killPlayer(v: SimPlayer, killer: SimPlayer | null, weapon: string, hs: boolean, wb: boolean, silent = false) {
+    v.alive = false;
+    v.hp = 0;
+    v.action = null;
+    v.stats.deaths++;
+    let assister = 0;
+    if (killer && killer !== v) {
+      if (killer.team === v.team) {
+        killer.stats.teamKills++;
+        killer.stats.kills = Math.max(0, killer.stats.kills - 1);
+        killer.stats.score -= 2;
+      } else {
+        killer.stats.kills++;
+        killer.stats.roundKills++;
+        killer.stats.score += 2;
+        if (hs) killer.stats.hs++;
+      }
+      for (const [aid, dmg] of v.roundDamage)
+        if (aid !== killer.id && dmg >= 40) {
+          const a = this.players.get(aid);
+          if (a) {
+            a.stats.assists++;
+            a.stats.score += 1;
+            assister = aid;
+          }
+          break;
+        }
+    }
+    this.mode.onKill(killer, v, weapon);
+    if (!silent) this.events.push({ e: 'kill', a: killer?.id ?? 0, v: v.id, w: weapon, hs, wb, as: assister });
+  }
+
+  // ------------------------------------------------------------------ Kaufen
+
+  buy(pid: number, item: string): boolean {
+    const p = this.players.get(pid);
+    if (!p || !p.alive) return false;
+    const fail = (reason: string) => {
+      this.events.push({ e: 'buy', p: pid, item, ok: false, reason });
+      return false;
+    };
+    if (!this.mode.canBuy(p)) return fail('Kaufen ist hier oder jetzt nicht möglich');
+    const free = this.mode.buyFree();
+    let price = 0;
+    const def = WEAPON_BY_ID[item];
+    if (item === 'kevlar' || item === 'helmet') {
+      if (item === 'kevlar' && p.armor >= 100) return fail('Bereits gepanzert');
+      if (item === 'helmet' && p.armor >= 100 && p.helmet) return fail('Bereits ausgerüstet');
+      price = item === 'kevlar' ? 650 : p.armor >= 100 ? 350 : 1000;
+    } else if (item === 'defuser') {
+      if (p.team !== 2) return fail('Nur für Verteidiger');
+      if (p.defuser) return fail('Bereits vorhanden');
+      price = 400;
+    } else if (def) {
+      if (def.category === 'knife') return fail('Nicht käuflich');
+      if (!def.teams.includes(p.team as 1 | 2) && !free) return fail('Für dein Team nicht verfügbar');
+      price = def.price;
+      if (def.category === 'grenade') {
+        const k = def.grenade!;
+        if (p.gun.grenades.length >= GRENADE_RULES.maxTotal) return fail('Granatenlimit erreicht');
+        if (p.gun.grenades.filter((g) => g === k).length >= GRENADE_RULES.maxPerKind[k]) return fail('Limit für diese Granate');
+      }
+    } else return fail('Unbekannter Gegenstand');
+    if (!free && p.money < price) return fail('Nicht genug Geld');
+    if (!free) p.money -= price;
+    if (item === 'kevlar') p.armor = 100;
+    else if (item === 'helmet') {
+      p.armor = 100;
+      p.helmet = true;
+    } else if (item === 'defuser') p.defuser = true;
+    else if (def) {
+      if (def.category === 'grenade') p.gun.grenades.push(def.grenade!);
+      else {
+        const slot = def.slot as 1 | 2;
+        p.gun.slots[slot] = { id: def.id, mag: def.magSize, reserve: def.reserve };
+        p.gun.active = 3;
+        p.gun.slots[3] = p.gun.slots[3] ?? { id: 'knife', mag: 0, reserve: 0 };
+        // direkt ausrüsten
+        p.gun.drawEnd = p.gun.time + def.drawTime;
+        p.gun.active = slot;
+        p.gun.reloadEnd = 0;
+        p.gun.zoom = -1;
+      }
+    }
+    this.events.push({ e: 'buy', p: pid, item, ok: true });
+    return true;
+  }
+
+  // ------------------------------------------------------------------ Snapshots
+
+  takeEvents(): SimEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  playerSnaps(): PlayerSnap[] {
+    const out: PlayerSnap[] = [];
+    for (const p of this.players.values()) {
+      if (p.team === 0) continue;
+      let flags = 0;
+      if (p.alive) flags |= PF.ALIVE;
+      if (p.move.onGround) flags |= PF.GROUND;
+      if (p.gun.reloadEnd > 0) flags |= PF.RELOAD;
+      if (this.tick - p.lastFireTick < 4) flags |= PF.FIRING;
+      if (p.hasBomb) flags |= PF.BOMB;
+      if (p.action?.kind === 'defuse') flags |= PF.DEFUSING;
+      if (p.action?.kind === 'plant') flags |= PF.PLANTING;
+      if (p.gun.zoom >= 0) flags |= PF.ZOOM;
+      if (p.walking) flags |= PF.WALK;
+      out.push([
+        p.id,
+        q2(p.move.pos.x),
+        q2(p.move.pos.y),
+        q2(p.move.pos.z),
+        q3(p.yaw),
+        q3(p.pitch),
+        q2(p.move.duck),
+        flags,
+        WEAPON_INDEX[activeWeapon(p.gun).id] ?? 0,
+        Math.max(0, Math.round(p.hp)),
+        p.zclass,
+      ]);
+    }
+    return out;
+  }
+
+  /** Snapshot für einen Empfänger (shared = gemeinsamer Teil, der einmal pro Tick berechnet wird). */
+  snapshotFor(pid: number, shared: Omit<Snapshot, 'ack' | 'me' | 'r'> & { r?: Snapshot['r'] }): Snapshot {
+    const p = this.players.get(pid) ?? null;
+    const g = p?.gun;
+    const s = (h: { id: string; mag: number; reserve: number } | null): [string, number, number] | null => (h ? [h.id, h.mag, h.reserve] : null);
+    return {
+      ...shared,
+      ack: p?.lastSeq ?? -1,
+      me:
+        p && g
+          ? {
+              pos: [p.move.pos.x, p.move.pos.y, p.move.pos.z],
+              vel: [p.move.vel.x, p.move.vel.y, p.move.vel.z],
+              onGround: p.move.onGround,
+              duck: p.move.duck,
+              jumpHeld: p.move.jumpHeld,
+              hp: Math.max(0, p.hp),
+              armor: p.armor,
+              helmet: p.helmet,
+              defuser: p.defuser,
+              money: p.money,
+              gun: {
+                s1: s(g.slots[1]),
+                s2: s(g.slots[2]),
+                s3: s(g.slots[3]),
+                gr: [...g.grenades],
+                active: g.active,
+                sel: g.grenadeSel,
+                time: g.time,
+                nextFire: g.nextFire,
+                reloadEnd: g.reloadEnd,
+                drawEnd: g.drawEnd,
+                shotsFired: g.shotsFired,
+                rY: g.recoilYaw,
+                rP: g.recoilPitch,
+                accum: g.accum,
+                lastShot: g.lastShot,
+                zoom: g.zoom,
+                aH: g.attackHeld,
+                a2H: g.attack2Held,
+                pin: g.pin,
+                sc: g.shotCounter,
+                ret: g.returnSlot,
+                swAt: g.switchAt,
+              },
+              flash: Math.max(0, p.flashUntil - this.time),
+              flashDur: p.flashDur,
+              spectate: 0,
+              bomb: p.hasBomb,
+            }
+          : null,
+      r: this.mode.roundInfo(p),
+    } as Snapshot;
+  }
+
+  sharedSnapshot(): Omit<Snapshot, 'ack' | 'me' | 'r'> {
+    const kinds: GrenadeKind[] = ['frag', 'flash', 'smoke'];
+    const snap: Omit<Snapshot, 'ack' | 'me' | 'r'> = {
+      t: this.tick,
+      pl: this.playerSnaps(),
+    };
+    if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, kinds.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
+    if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
+    this.decorateSnapshot?.(snap);
+    return snap;
+  }
+
+  decorateSnapshot?: (snap: Omit<Snapshot, 'ack' | 'me' | 'r'>) => void;
+
+  roster(): RosterEntry[] {
+    return [...this.players.values()].map((p) => ({
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      bot: p.bot,
+      kills: p.stats.kills,
+      deaths: p.stats.deaths,
+      assists: p.stats.assists,
+      hs: p.stats.hs,
+      damage: p.stats.damage,
+      score: p.stats.score,
+      mvps: p.stats.mvps,
+      money: p.money,
+      ping: p.ping,
+      alive: p.alive,
+      connected: p.connected,
+      rank: p.rankLabel,
+    }));
+  }
+
+  msg(text: string, kind: 'info' | 'warn' | 'round' = 'info') {
+    this.events.push({ e: 'msg', text, kind });
+  }
+
+  seedFor(s: string) {
+    return hashString(s);
+  }
+
+  get modeId(): ModeId {
+    return this.opts.mode;
+  }
+}

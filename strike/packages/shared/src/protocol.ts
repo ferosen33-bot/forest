@@ -1,0 +1,233 @@
+/**
+ * Netzwerkprotokoll zwischen Client und Server (Colyseus-Nachrichten, msgpack-kodiert).
+ * Positionsdaten werden auf Zentimeter quantisiert und als kompakte Arrays übertragen.
+ */
+import type { GrenadeKind, HitRegion } from './weapons';
+import type { MaterialId } from './world/types';
+
+export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice';
+export type Team = 0 | 1 | 2;
+
+export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
+  bomb: { 1: 'RAVEN', 2: 'AEGIS' },
+  zombie: { 1: 'ÜBERLEBENDE', 2: 'INFIZIERTE' },
+};
+export const TEAM_ROLE: Record<1 | 2, string> = { 1: 'Angreifer', 2: 'Verteidiger' };
+
+export type Phase = 'warmup' | 'freeze' | 'live' | 'planted' | 'roundend' | 'halftime' | 'matchend' | 'countdown' | 'practice';
+
+export interface RoundInfo {
+  phase: Phase;
+  /** Restzeit der aktuellen Phase in Sekunden */
+  timeLeft: number;
+  round: number;
+  score: [number, number];
+  /** Bombe: 0 = getragen, 1 = liegt, 2 = gelegt, 3 = entschärft, 4 = explodiert */
+  bomb?: { state: number; x: number; y: number; z: number; carrier: number; timer: number; site: string; defuser: number; progress: number };
+  /** Zombie-Escape-Ziel */
+  objective?: { label: string; progress: number; timer: number; stage: number; stages: number };
+  /** Laufende Aktion des Empfängers (Legen/Entschärfen), 0..1 */
+  action?: number;
+  canBuy?: boolean;
+  buyTimeLeft?: number;
+  winner?: Team;
+  reason?: string;
+  halftimeIn?: number;
+  mvp?: number;
+}
+
+/** Kompakter Spielerzustand im Snapshot:
+ * [id, x, y, z, yaw, pitch, duck, flags, weaponIndex, hp, zombieClass] */
+export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number];
+export const PF = {
+  ALIVE: 1,
+  GROUND: 2,
+  RELOAD: 4,
+  FIRING: 8,
+  BOMB: 16,
+  DEFUSING: 32,
+  PLANTING: 64,
+  ZOOM: 128,
+  WALK: 256,
+} as const;
+
+/** NPC-Zombie: [id, type(0 normal,1 schnell,2 schwer), x, y, z, yaw, state(0 lauf,1 angriff,2 tot), hpFrac] */
+export type NpcSnap = [number, number, number, number, number, number, number, number];
+/** Granate im Flug: [id, kindIndex, x, y, z] */
+export type GrenadeSnap = [number, number, number, number, number];
+/** Rauch: [id, x, y, z, Restzeit] */
+export type SmokeSnap = [number, number, number, number, number];
+/** Trainingsziel: [index, x, y, z, hits] */
+export type TargetSnap = [number, number, number, number, number];
+
+export interface SelfState {
+  pos: [number, number, number];
+  vel: [number, number, number];
+  onGround: boolean;
+  duck: number;
+  jumpHeld: boolean;
+  hp: number;
+  armor: number;
+  helmet: boolean;
+  defuser: boolean;
+  money: number;
+  gun: {
+    s1: [string, number, number] | null;
+    s2: [string, number, number] | null;
+    s3: [string, number, number] | null;
+    gr: GrenadeKind[];
+    active: number;
+    sel: number;
+    time: number;
+    nextFire: number;
+    reloadEnd: number;
+    drawEnd: number;
+    shotsFired: number;
+    rY: number;
+    rP: number;
+    accum: number;
+    lastShot: number;
+    zoom: number;
+    aH: boolean;
+    a2H: boolean;
+    pin: number;
+    sc: number;
+    ret: number;
+    swAt: number;
+  };
+  flash: number;
+  flashDur: number;
+  spectate: number;
+  bomb: boolean;
+}
+
+export interface Snapshot {
+  t: number;
+  ack: number;
+  me: SelfState | null;
+  pl: PlayerSnap[];
+  npc?: NpcSnap[];
+  gr?: GrenadeSnap[];
+  sm?: SmokeSnap[];
+  tg?: TargetSnap[];
+  doors?: string[];
+  r: RoundInfo;
+}
+
+export type SimEvent =
+  | { e: 'shot'; p: number; w: number; o: [number, number, number]; h: [number, number, number][] }
+  | { e: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; m: MaterialId }
+  | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean }
+  | { e: 'kill'; a: number; v: number; w: string; hs: boolean; wb: boolean; as: number; npc?: boolean }
+  | { e: 'snd'; s: SoundId; x: number; y: number; z: number; p?: number }
+  | { e: 'nade'; k: GrenadeKind; x: number; y: number; z: number }
+  | { e: 'flash'; p: number; amount: number; dur: number }
+  | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean }
+  | { e: 'round'; phase: Phase; winner?: Team; reason?: string }
+  | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
+  | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
+  | { e: 'infect'; v: number; a: number }
+  | { e: 'door'; id: string; open: boolean };
+
+export type SoundId =
+  | 'step'
+  | 'land'
+  | 'jump'
+  | 'reload'
+  | 'draw'
+  | 'dry'
+  | 'bounce'
+  | 'plant'
+  | 'planted'
+  | 'defuse'
+  | 'defused'
+  | 'beep'
+  | 'explode'
+  | 'zgrowl'
+  | 'zattack'
+  | 'zdie'
+  | 'pickup'
+  | 'knife'
+  | 'door'
+  | 'alarm';
+
+export interface RosterEntry {
+  id: number;
+  name: string;
+  team: Team;
+  bot: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  hs: number;
+  damage: number;
+  score: number;
+  mvps: number;
+  money: number;
+  ping: number;
+  alive: boolean;
+  connected: boolean;
+  rank?: string;
+}
+
+export interface MatchInfo {
+  matchId: string;
+  mode: ModeId;
+  ranked: boolean;
+  mapId: string;
+  you: number;
+  tickRate: number;
+  serverName?: string;
+  rules: { roundsToWin: number; roundsPerHalf: number; friendlyFire: boolean };
+}
+
+export interface MatchResult {
+  matchId: string;
+  mode: ModeId;
+  ranked: boolean;
+  mapId: string;
+  winner: Team;
+  score: [number, number];
+  rounds: number;
+  durationSec: number;
+  players: {
+    id: number;
+    userId?: string;
+    name: string;
+    team: Team;
+    bot: boolean;
+    kills: number;
+    deaths: number;
+    assists: number;
+    hs: number;
+    shots: number;
+    hits: number;
+    damage: number;
+    mvps: number;
+    abandoned: boolean;
+  }[];
+}
+
+/** Client → Server */
+export interface C2S {
+  cmd: { c: unknown[] };
+  buy: { item: string };
+  team: { team: Team };
+  chat: { text: string; team?: boolean };
+  ping: { t: number };
+}
+
+export const MSG = {
+  CMD: 'c',
+  SNAP: 's',
+  EVENTS: 'e',
+  INFO: 'i',
+  ROSTER: 'r',
+  RESULT: 'x',
+  BUY: 'b',
+  TEAM: 't',
+  CHAT: 'h',
+  PING: 'p',
+  PONG: 'q',
+  DROP: 'd',
+} as const;
