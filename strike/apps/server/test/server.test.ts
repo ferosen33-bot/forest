@@ -168,6 +168,7 @@ describe('Unranked-Raum', () => {
     ra.room.leave(false);
     await until(() => reconnected, 8000, 'Auto-Reconnect');
     ra.info = undefined;
+    ra.room.send(MSG.RESYNC);
     await until(() => ra.info, 4000, 'Info nach Reconnect');
     expect(ra.info!.you).toBe(pid);
     // 2) Kompletter Neustart (z. B. Browser-Reload): /api/me nennt das laufende Match

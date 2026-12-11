@@ -27,7 +27,7 @@ export const TICK_DT = 1 / GAME.tickRate;
  */
 export const MOVEMENT = {
   gravity: 20.0,
-  jumpVelocity: 6.1,
+  jumpVelocity: 6.35,
   /** Basisgeschwindigkeit ohne Waffe; Waffen skalieren sie über maxSpeed. */
   runSpeed: 6.2,
   walkFactor: 0.52,

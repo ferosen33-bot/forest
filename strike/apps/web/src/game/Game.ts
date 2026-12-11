@@ -192,9 +192,10 @@ export class Game {
   }
 
   async leave() {
-    await this.conn.leave();
+    const p = this.conn.leave();
     this.dispose();
     this.opts.onLeave();
+    await p;
   }
 
   dispose() {
@@ -225,11 +226,14 @@ export class Game {
 
   private onInfo(i: InfoMsg) {
     const mapChanged = this.info?.mapId !== i.mapId;
+    const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
     this.you = i.you;
-    this.seq = 0;
-    this.sentCmds = [];
-    this.pred?.reset();
+    // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
+    if (newMatch) {
+      this.sentCmds = [];
+      this.pred?.reset();
+    }
     const mapName = MAPS.find((m) => m.id === i.mapId)?.name ?? i.mapId;
     this.hud.set({ mode: i.mode, ranked: i.ranked, mapId: i.mapId, mapName, you: i.you, serverName: i.serverName ?? '', result: null, connLabel: this.conn.label });
     if (mapChanged) this.loadMap(i.mapId, false);

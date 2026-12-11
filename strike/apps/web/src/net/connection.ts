@@ -210,7 +210,10 @@ export class OnlineConnection implements GameConnection {
     on(MSG.RESULT, (m) => this.h!.onResult(m));
     on(MSG.PONG, (m: { t: number; st: number }) => this.h!.onPong(m.t, m.st));
     room.onDrop(() => this.h?.onStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
-    room.onReconnect(() => this.h?.onStatus('connected'));
+    room.onReconnect(() => {
+      this.h?.onStatus('connected');
+      this.room.send(MSG.RESYNC);
+    });
     room.onLeave((code: number) => {
       if (!this.left) this.h?.onStatus('disconnected', code === 4000 ? 'Vom Server beendet' : `Verbindung getrennt (Code ${code})`);
     });
@@ -250,7 +253,8 @@ export class OnlineConnection implements GameConnection {
     this.left = true;
     this.h = null;
     try {
-      await this.room.leave(true);
+      // Nicht ewig auf die Bestätigung des Servers warten
+      await Promise.race([this.room.leave(true), new Promise((r) => setTimeout(r, 1500))]);
     } catch {
       /* bereits getrennt */
     }

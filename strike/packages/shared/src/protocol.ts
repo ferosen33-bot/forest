@@ -240,4 +240,6 @@ export const MSG = {
   PING: 'p',
   PONG: 'q',
   DROP: 'd',
+  /** Client → Server nach Reconnect: INFO + Roster erneut anfordern */
+  RESYNC: 'y',
 } as const;

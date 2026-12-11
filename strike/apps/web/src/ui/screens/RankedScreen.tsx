@@ -97,7 +97,7 @@ export function RankedScreen({ nav }: { nav: Nav }) {
           <div className="rank-card">
             <div className="rank-label">Dein Rang</div>
             <div className="rank-name" data-testid="rank-name">
-              {me.rank ?? 'Unplatziert'}
+              {me.placement || !me.rank ? 'Unplatziert' : me.rank}
             </div>
             {me.placement && (
               <div className="muted">

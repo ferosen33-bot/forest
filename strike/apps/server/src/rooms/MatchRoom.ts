@@ -51,7 +51,7 @@ interface ClientData {
   userId: string;
   lastPing: number;
   /** Info/Roster beim nächsten Snapshot (erneut) senden – z. B. nach Reconnect. */
-  needInfo?: boolean;
+  resyncAt?: number;
 }
 
 interface AuthUser {
@@ -233,8 +233,8 @@ export class MatchRoom extends Room {
     const d = this.clientsBy.get(client.sessionId);
     if (!d) return;
     this.sim.setConnected(d.pid, true);
-    // Senden erst im nächsten Snapshot-Takt: während des Reconnect-Handshakes gehen Nachrichten sonst verloren
-    d.needInfo = true;
+    // INFO/Roster schickt der Server auf Anfrage (MSG.RESYNC), sobald der Client den Reconnect abgeschlossen hat –
+    // während des Handshakes gesendete Nachrichten können verloren gehen.
   }
 
   override async onLeave(client: Client) {
@@ -370,6 +370,15 @@ export class MatchRoom extends Room {
       const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team } as SimEvent;
       this.sim.events.push(ev);
     });
+    this.onMessage(MSG.RESYNC, (client) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d) return;
+      const now = Date.now();
+      if (now - (d.resyncAt ?? 0) < 1000) return; // höchstens 1×/s
+      d.resyncAt = now;
+      this.sendInfo(client, d.pid);
+      client.send(MSG.ROSTER, this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0));
+    });
     this.onMessage(MSG.PING, (client, msg: { t?: unknown; rtt?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) return;
@@ -421,11 +430,6 @@ export class MatchRoom extends Room {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) continue;
       const me = this.sim.players.get(d.pid);
-      if (d.needInfo) {
-        d.needInfo = false;
-        this.sendInfo(client, d.pid);
-        client.send(MSG.ROSTER, this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0));
-      }
       if (events.length) {
         const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players));
         if (mine.length) client.send(MSG.EVENTS, mine);

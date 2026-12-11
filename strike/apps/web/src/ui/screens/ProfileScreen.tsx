@@ -29,7 +29,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
               <div className="muted">{me.user.guest ? 'Gastkonto – Fortschritt nur in dieser Sitzung (Browser) abrufbar' : 'Registriertes Konto'}</div>
               {!me.user.guest && (
                 <div>
-                  Rang: <b>{me.rank ?? 'Unplatziert'}</b>
+                  Rang: <b>{me.placement || !me.rank ? 'Unplatziert' : me.rank}</b>
                   {me.placement && ` (Platzierung ${me.placement.played}/${me.placement.of})`}
                 </div>
               )}

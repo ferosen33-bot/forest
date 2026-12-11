@@ -14,7 +14,7 @@ export function AccountBox({ nav }: { nav: Nav }) {
           {acc.me.user.name}
           {acc.me.user.guest && <em> (Gast)</em>}
         </span>
-        {!acc.me.user.guest && <span className="acc-rank">{acc.me.rank ?? (acc.me.placement ? `Platzierung ${acc.me.placement.played}/${acc.me.placement.of}` : '')}</span>}
+        {!acc.me.user.guest && <span className="acc-rank">{acc.me.placement ? `Platzierung ${acc.me.placement.played}/${acc.me.placement.of}` : (acc.me.rank ?? '')}</span>}
         <Button kind="ghost" onClick={() => void account.logout()}>
           Abmelden
         </Button>
