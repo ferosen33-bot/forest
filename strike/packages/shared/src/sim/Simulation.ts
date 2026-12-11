@@ -48,6 +48,9 @@ const BOT_NAMES = ['Atlas', 'Brick', 'Cipher', 'Dune', 'Echo', 'Flint', 'Gale', 
  * Autoritative Spielsimulation. Läuft identisch auf dem Colyseus-Server und im Offline-Trainingsmodus
  * des Browsers. Enthält keine Netzwerk- oder Rendering-Logik.
  */
+/** Tempo-Faktor für Zombie-Spieler (1 = Mensch). Von Server und Client-Vorhersage gleich verwendet. */
+export const zombieSpeed = (zclass: number) => (zclass ? (zclass === 1 ? 1.12 : 1.08) : 1);
+
 export class Simulation {
   readonly map: MapDef;
   readonly world: CollisionWorld;
@@ -245,6 +248,7 @@ export class Simulation {
     p.move.onGround = true;
     p.yaw = s.yaw;
     p.pitch = 0;
+    p.spawnCount = (p.spawnCount ?? 0) + 1;
     p.alive = true;
     p.hp = p.maxHp;
     p.action = null;
@@ -329,7 +333,7 @@ export class Simulation {
       }
       p.knock.x = p.knock.y = p.knock.z = 0;
     }
-    const speedScale = weaponSpeedScale(p.gun) * (p.zclass ? (p.zclass === 1 ? 1.12 : 1.08) : 1);
+    const speedScale = weaponSpeedScale(p.gun) * zombieSpeed(p.zclass);
     const inp = {
       forward: canMove ? ax.forward : 0,
       side: canMove ? ax.side : 0,
@@ -850,6 +854,13 @@ export class Simulation {
               flashDur: p.flashDur,
               spectate: 0,
               bomb: p.hasBomb,
+              cm: this.mode.canMove(p) && !p.action,
+              cf: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4,
+              bf: this.mode.buyFree(),
+              zs: zombieSpeed(p.zclass),
+              yaw: p.yaw,
+              pitch: p.pitch,
+              sp: p.spawnCount ?? 0,
             }
           : null,
       r: this.mode.roundInfo(p),
@@ -870,7 +881,8 @@ export class Simulation {
 
   decorateSnapshot?: (snap: Omit<Snapshot, 'ack' | 'me' | 'r'>) => void;
 
-  roster(): RosterEntry[] {
+  /** Spielerliste. Mit `viewerTeam` wird das Geld gegnerischer Spieler verborgen (-1), damit kein Informationsvorteil entsteht. */
+  roster(viewerTeam?: Team): RosterEntry[] {
     return [...this.players.values()].map((p) => ({
       id: p.id,
       name: p.name,
@@ -883,7 +895,7 @@ export class Simulation {
       damage: p.stats.damage,
       score: p.stats.score,
       mvps: p.stats.mvps,
-      money: p.money,
+      money: viewerTeam === undefined || viewerTeam === p.team ? p.money : -1,
       ping: p.ping,
       alive: p.alive,
       connected: p.connected,

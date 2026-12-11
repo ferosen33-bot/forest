@@ -99,6 +99,16 @@ export interface SelfState {
   flashDur: number;
   spectate: number;
   bomb: boolean;
+  /** Vorhersage-Hinweise: darf sich bewegen / schießen, freie Munition, Tempo-Faktor (Zombies) */
+  cm: boolean;
+  cf: boolean;
+  bf: boolean;
+  zs: number;
+  /** Blickrichtung laut Server – der Client übernimmt sie nur beim (Re-)Spawn */
+  yaw: number;
+  pitch: number;
+  /** Spawn-Zähler */
+  sp: number;
 }
 
 export interface Snapshot {

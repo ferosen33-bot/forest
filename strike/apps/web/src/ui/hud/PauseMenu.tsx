@@ -1,0 +1,64 @@
+import { useState } from 'react';
+import type { Game } from '../../game/Game';
+import { useHud } from '../../game/hudStore';
+import { Button } from '../common';
+import { SettingsScreen } from '../screens/SettingsScreen';
+
+export function PauseMenu({ game }: { game: Game }) {
+  const locked = useHud(game.hud, (s) => s.pointerLocked);
+  const buy = useHud(game.hud, (s) => s.buyOpen);
+  const chat = useHud(game.hud, (s) => s.chatOpen);
+  const result = useHud(game.hud, (s) => s.result);
+  const loading = useHud(game.hud, (s) => s.loading);
+  const mode = useHud(game.hud, (s) => s.mode);
+  const ranked = useHud(game.hud, (s) => s.ranked);
+  const offline = useHud(game.hud, (s) => s.offline);
+  const team = useHud(game.hud, (s) => s.team);
+  const server = useHud(game.hud, (s) => s.serverName || s.connLabel);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  if (locked || buy || chat || result || loading) return null;
+  if (settingsOpen)
+    return (
+      <div className="pause settings-overlay">
+        <SettingsScreen onBack={() => setSettingsOpen(false)} inGame />
+      </div>
+    );
+  const roomId = (game.conn as { room?: { roomId: string } }).room?.roomId;
+  const canSwitch = mode === 'casual' || (offline && mode !== 'zombie' && mode !== 'practice');
+  return (
+    <div className="pause" data-testid="pause">
+      <div className="pause-box">
+        <h2>{server}</h2>
+        {roomId && <div className="muted small">Server-ID: {roomId}</div>}
+        <Button kind="primary" onClick={() => game.resume()} testId="resume">
+          Weiterspielen (klicken)
+        </Button>
+        {canSwitch && (
+          <div className="row-actions">
+            <Button onClick={() => (game.chooseTeam(1), game.resume())} disabled={team === 1}>
+              Zu den Angreifern
+            </Button>
+            <Button onClick={() => (game.chooseTeam(2), game.resume())} disabled={team === 2}>
+              Zu den Verteidigern
+            </Button>
+          </div>
+        )}
+        <Button onClick={() => setSettingsOpen(true)}>Einstellungen</Button>
+        {!confirmLeave ? (
+          <Button kind="danger" onClick={() => (ranked ? setConfirmLeave(true) : void game.leave())} testId="leave">
+            Match verlassen
+          </Button>
+        ) : (
+          <div className="confirm">
+            <p className="warn">Ranked verlassen? Wenn du nicht innerhalb von 2 Minuten zurückkehrst, zählt das als Abbruch (Niederlage + Sperre).</p>
+            <Button kind="danger" onClick={() => void game.leave()}>
+              Trotzdem verlassen
+            </Button>
+            <Button onClick={() => setConfirmLeave(false)}>Abbrechen</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,327 @@
+import { Client, type Room } from '@colyseus/sdk';
+import {
+  GAME,
+  MSG,
+  Simulation,
+  TICK_DT,
+  type MatchInfo,
+  type MatchResult,
+  type ModeId,
+  type RosterEntry,
+  type SimEvent,
+  type Snapshot,
+  type Team,
+  type UserCmd,
+} from '@strike/shared';
+import { serverBase, session } from './api';
+
+export type InfoMsg = MatchInfo & { serverName?: string; roomId?: string };
+export interface ResultMsg {
+  result: MatchResult;
+  you: number;
+  saved?: boolean;
+  rankBefore?: string;
+  rankAfter?: string;
+  placement?: string;
+  mmrChange?: 'up' | 'down' | 'same';
+  offline?: boolean;
+}
+export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+export interface ConnHandlers {
+  onInfo(i: InfoMsg): void;
+  onSnapshot(s: Snapshot): void;
+  onEvents(e: SimEvent[]): void;
+  onRoster(r: RosterEntry[]): void;
+  onResult(r: ResultMsg): void;
+  onPong(clientT: number, serverTick: number): void;
+  onStatus(s: ConnStatus, msg?: string): void;
+}
+
+/** Gemeinsame Schnittstelle für Online-Server und lokale (Offline-)Simulation. */
+export interface GameConnection {
+  readonly kind: 'local' | 'online';
+  readonly label: string;
+  setHandlers(h: ConnHandlers): void;
+  sendCmds(cmds: UserCmd[]): void;
+  buy(item: string): void;
+  chat(text: string, team: boolean): void;
+  team(t: Team): void;
+  ping(rtt: number): void;
+  /** Nur lokal: Simulation weiterlaufen lassen (wird vom Game-Loop aufgerufen). */
+  pump?(dtSec: number): void;
+  /** Nur lokal: Zugriff für Debug-Anzeigen (Server-Abweichung = 0, aber Hitboxen der Gegner) */
+  readonly localSim?: Simulation;
+  leave(): Promise<void>;
+}
+
+// ------------------------------------------------------------------ Lokal
+
+export interface LocalOptions {
+  mode: ModeId;
+  mapId: string;
+  playerName: string;
+  bots: number;
+  botSkill: number;
+  team?: Team;
+}
+
+/**
+ * Offline-Modus: Die identische autoritative Simulation läuft im Browser. Ohne Netzwerk, ohne andere Menschen –
+ * im UI ausdrücklich als „Offline“ gekennzeichnet. Bots tragen das Präfix „BOT“.
+ */
+export class LocalConnection implements GameConnection {
+  readonly kind = 'local' as const;
+  readonly label: string;
+  readonly localSim: Simulation;
+  private h: ConnHandlers | null = null;
+  private acc = 0;
+  private you: number;
+  private rosterAt = 0;
+  private ended = false;
+  private startedAt = Date.now();
+
+  constructor(o: LocalOptions) {
+    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' });
+    this.label = o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
+    const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.team });
+    this.you = me.id;
+    if (o.mode === 'zombie') {
+      for (let i = 0; i < o.bots; i++) this.localSim.addBot(1);
+    } else if (o.mode !== 'practice') {
+      const per = Math.max(0, o.bots);
+      // Teams auffüllen: eigenes Team per-1, Gegner per
+      for (let i = 0; i < per; i++) this.localSim.addBot(me.team === 1 ? 2 : 1);
+      for (let i = 0; i < per - 1; i++) this.localSim.addBot(me.team);
+    } else if (o.bots > 0) {
+      for (let i = 0; i < o.bots; i++) this.localSim.addBot(2);
+    }
+    this.localSim.onMatchEnd = (w) => this.finish(w);
+  }
+
+  setHandlers(h: ConnHandlers) {
+    this.h = h;
+    h.onStatus('connected');
+    h.onInfo({ ...this.localSim.matchInfo(this.you, 'offline'), serverName: this.label });
+    h.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
+  }
+
+  sendCmds(cmds: UserCmd[]) {
+    for (const c of cmds) this.localSim.queueCmd(this.you, c);
+  }
+  buy(item: string) {
+    this.localSim.buy(this.you, item);
+  }
+  chat(text: string, team: boolean) {
+    const p = this.localSim.players.get(this.you);
+    const t = text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
+    if (p && t) this.localSim.events.push({ e: 'msg', text: t, kind: 'chat', from: p.name, team });
+  }
+  team(t: Team) {
+    const p = this.localSim.players.get(this.you);
+    if (!p || p.team === t || this.localSim.modeId !== 'casual') return;
+    if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
+    p.team = t;
+  }
+  ping() {
+    this.h?.onPong(performance.now(), this.localSim.tick);
+  }
+
+  pump(dt: number) {
+    if (!this.h) return;
+    this.acc += Math.min(dt, 0.25);
+    let n = 0;
+    while (this.acc >= TICK_DT && n < 8) {
+      this.localSim.step();
+      this.acc -= TICK_DT;
+      n++;
+      if (this.localSim.tick % GAME.snapshotEvery === 0) {
+        const ev = this.localSim.takeEvents();
+        if (ev.length) this.h.onEvents(ev);
+        this.h.onSnapshot(this.localSim.snapshotFor(this.you, this.localSim.sharedSnapshot()));
+      }
+    }
+    const now = performance.now();
+    if (now - this.rosterAt > 1000) {
+      this.rosterAt = now;
+      this.h.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
+    }
+  }
+
+  private finish(winner: Team) {
+    if (this.ended) return;
+    this.ended = true;
+    const r = this.localSim.mode.roundInfo(null);
+    const result: MatchResult = {
+      matchId: 'offline',
+      mode: this.localSim.modeId,
+      ranked: false,
+      mapId: this.localSim.map.id,
+      winner,
+      score: r.score,
+      rounds: r.round,
+      durationSec: Math.round((Date.now() - this.startedAt) / 1000),
+      players: [...this.localSim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists, hs: p.stats.hs, shots: p.stats.shots, hits: p.stats.hits, damage: p.stats.damage, mvps: p.stats.mvps, abandoned: false })),
+    };
+    setTimeout(() => this.h?.onResult({ result, you: this.you, offline: true, saved: false }), 0);
+  }
+
+  async leave() {
+    this.h?.onStatus('disconnected', 'Verlassen');
+    this.h = null;
+  }
+}
+
+// ------------------------------------------------------------------ Online
+
+let sdk: Client | null = null;
+export function colyseus(): Client {
+  if (!sdk) {
+    // Im Vite-Dev-Server wird Colyseus über den Proxy-Pfad /colyseus erreicht (WebSocket-Weiterleitung).
+    const viaProxy = import.meta.env.DEV && !import.meta.env.VITE_SERVER_URL;
+    sdk = new Client(serverBase() + (viaProxy ? '/colyseus' : ''));
+  }
+  sdk.auth.token = session.token() ?? '';
+  return sdk;
+}
+
+export class OnlineConnection implements GameConnection {
+  readonly kind = 'online' as const;
+  label = 'Online';
+  private h: ConnHandlers | null = null;
+  private buffered: { type: string; msg: unknown }[] = [];
+  private left = false;
+
+  constructor(readonly room: Room) {
+    room.reconnection.minUptime = 500;
+    room.reconnection.maxRetries = 20;
+    const on = (type: string, fn: (m: any) => void) =>
+      room.onMessage(type, (m: unknown) => {
+        if (this.h) fn(m);
+        else this.buffered.push({ type, msg: m });
+      });
+    on(MSG.INFO, (m: InfoMsg) => {
+      this.label = m.serverName ?? 'Online';
+      this.h!.onInfo(m);
+    });
+    on(MSG.SNAP, (m) => this.h!.onSnapshot(m));
+    on(MSG.EVENTS, (m) => this.h!.onEvents(m));
+    on(MSG.ROSTER, (m) => this.h!.onRoster(m));
+    on(MSG.RESULT, (m) => this.h!.onResult(m));
+    on(MSG.PONG, (m: { t: number; st: number }) => this.h!.onPong(m.t, m.st));
+    room.onDrop(() => this.h?.onStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
+    room.onReconnect(() => this.h?.onStatus('connected'));
+    room.onLeave((code: number) => {
+      if (!this.left) this.h?.onStatus('disconnected', code === 4000 ? 'Vom Server beendet' : `Verbindung getrennt (Code ${code})`);
+    });
+    room.onError((code: number, message?: string) => this.h?.onStatus('disconnected', `Fehler ${code}: ${message ?? ''}`));
+  }
+
+  setHandlers(h: ConnHandlers) {
+    this.h = h;
+    h.onStatus('connected');
+    const b = this.buffered;
+    this.buffered = [];
+    for (const x of b) {
+      // erneut durch die Handler leiten
+      if (x.type === MSG.INFO) h.onInfo(x.msg as InfoMsg);
+      else if (x.type === MSG.SNAP) h.onSnapshot(x.msg as Snapshot);
+      else if (x.type === MSG.EVENTS) h.onEvents(x.msg as SimEvent[]);
+      else if (x.type === MSG.ROSTER) h.onRoster(x.msg as RosterEntry[]);
+      else if (x.type === MSG.RESULT) h.onResult(x.msg as ResultMsg);
+    }
+  }
+  sendCmds(cmds: UserCmd[]) {
+    this.room.send(MSG.CMD, cmds);
+  }
+  buy(item: string) {
+    this.room.send(MSG.BUY, { item });
+  }
+  chat(text: string, team: boolean) {
+    this.room.send(MSG.CHAT, { text, team });
+  }
+  team(t: Team) {
+    this.room.send(MSG.TEAM, { team: t });
+  }
+  ping(rtt: number) {
+    this.room.send(MSG.PING, { t: performance.now(), rtt });
+  }
+  async leave() {
+    this.left = true;
+    this.h = null;
+    try {
+      await this.room.leave(true);
+    } catch {
+      /* bereits getrennt */
+    }
+  }
+}
+
+export const online = {
+  async casual(mapId?: string) {
+    return new OnlineConnection(await colyseus().joinOrCreate('casual', mapId ? { mapId } : {}));
+  },
+  async createZombie(o: { serverName: string; mapId: string; maxClients: number; private: boolean }) {
+    return new OnlineConnection(await colyseus().create('zombie', o));
+  },
+  async quickZombie() {
+    return new OnlineConnection(await colyseus().joinOrCreate('zombie', {}));
+  },
+  async joinById(roomId: string) {
+    return new OnlineConnection(await colyseus().joinById(roomId, {}));
+  },
+  async reservation(res: unknown) {
+    return new OnlineConnection(await colyseus().consumeSeatReservation(res as never));
+  },
+};
+
+// ------------------------------------------------------------------ Ranked-Warteschlange
+
+export interface QueueEvents {
+  onStatus(s: { waiting: number; need: number; waited: number; window: number }): void;
+  onQueued(s: { rank: string; teamSize: number }): void;
+  onReadyCheck(c: { timeout: number; total: number; mapId: string }): void;
+  onReadyStatus(s: { accepted: number; total: number }): void;
+  onReadyFailed(f: { you: boolean; penaltySec?: number; error?: string }): void;
+  onMatch(conn: OnlineConnection, mapId: string): void;
+  onError(msg: string): void;
+}
+
+export class RankedQueue {
+  private room: Room | null = null;
+  constructor(private ev: QueueEvents) {}
+  async join() {
+    const room = await colyseus().joinOrCreate('ranked_queue', {});
+    this.room = room;
+    room.onMessage('status', (m: any) => this.ev.onStatus(m));
+    room.onMessage('queued', (m: any) => this.ev.onQueued(m));
+    room.onMessage('ready_check', (m: any) => this.ev.onReadyCheck(m));
+    room.onMessage('ready_status', (m: any) => this.ev.onReadyStatus(m));
+    room.onMessage('ready_failed', (m: any) => this.ev.onReadyFailed(m));
+    room.onMessage('match', async (m: { reservation: unknown; mapId: string }) => {
+      try {
+        const conn = await online.reservation(m.reservation);
+        await this.leave();
+        this.ev.onMatch(conn, m.mapId);
+      } catch (e) {
+        this.ev.onError(`Match-Beitritt fehlgeschlagen: ${(e as Error).message}`);
+      }
+    });
+    room.onLeave(() => (this.room = null));
+  }
+  accept() {
+    this.room?.send('accept');
+  }
+  decline() {
+    this.room?.send('decline');
+  }
+  async leave() {
+    const r = this.room;
+    this.room = null;
+    try {
+      await r?.leave(true);
+    } catch {
+      /* */
+    }
+  }
+}

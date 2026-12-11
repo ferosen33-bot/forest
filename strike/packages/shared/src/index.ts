@@ -14,7 +14,7 @@ export * from './world/collision';
 export * from './maps';
 export { MapBuilder } from './maps/builder';
 export * from './sim/types';
-export { Simulation } from './sim/Simulation';
+export { Simulation, zombieSpeed } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';

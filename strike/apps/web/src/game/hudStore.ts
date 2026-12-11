@@ -1,0 +1,169 @@
+import { useSyncExternalStore } from 'react';
+import type { ModeId, RosterEntry, RoundInfo, Team } from '@strike/shared';
+import type { ConnStatus, ResultMsg } from '../net/connection';
+
+export interface KillEntry {
+  id: number;
+  killer: string;
+  killerTeam: Team;
+  victim: string;
+  victimTeam: Team;
+  weapon: string;
+  hs: boolean;
+  wb: boolean;
+  mine: boolean;
+  t: number;
+  infect?: boolean;
+}
+
+export interface ChatEntry {
+  id: number;
+  from?: string;
+  text: string;
+  team?: boolean;
+  kind: 'info' | 'warn' | 'round' | 'chat';
+  t: number;
+}
+
+export interface HudState {
+  status: ConnStatus;
+  statusMsg: string;
+  loading: boolean;
+  offline: boolean;
+  connLabel: string;
+  mode: ModeId;
+  ranked: boolean;
+  mapId: string;
+  mapName: string;
+  you: number;
+  team: Team;
+  alive: boolean;
+  hp: number;
+  armor: number;
+  helmet: boolean;
+  defuser: boolean;
+  bomb: boolean;
+  money: number;
+  weaponId: string;
+  weaponName: string;
+  mag: number;
+  reserve: number;
+  reloading: number; // 0..1 oder -1
+  slots: { slot: number; id: string; name: string; active: boolean }[];
+  grenades: string[];
+  round: RoundInfo | null;
+  roster: RosterEntry[];
+  killfeed: KillEntry[];
+  chat: ChatEntry[];
+  center: { text: string; sub?: string; t: number; color?: string } | null;
+  hit: { t: number; hs: boolean; kill: boolean };
+  damage: { angle: number; t: number; amount: number }[];
+  flash: number;
+  scoped: boolean;
+  zoom: number;
+  spread: number; // Pixel-Abstand fürs dynamische Fadenkreuz
+  spectating: string | null;
+  zclass: number;
+  action: number; // Legen/Entschärfen 0..1
+  showScoreboard: boolean;
+  buyOpen: boolean;
+  chatOpen: null | 'all' | 'team';
+  menuOpen: boolean;
+  pointerLocked: boolean;
+  debug: boolean;
+  result: ResultMsg | null;
+  net: { ping: number; jitter: number; interpMs: number; snapHz: number; tick: number; predErr: number; predMax: number; corrections: number; pending: number; loss: number };
+  perf: { fps: number; frameMs: number; p99: number; worst: number; calls: number; tris: number; scale: number; gpu: string };
+  training: { shots: number; hits: number; hs: number; last: { dist: number; region: string; dmg: number } | null; speed: number; reactionMs: number | null };
+  recoil: { pattern: [number, number][]; index: number; yaw: number; pitch: number } | null;
+  inaccuracy: number;
+  speed: number;
+  serverName: string;
+}
+
+export const initialHud = (): HudState => ({
+  status: 'connecting',
+  statusMsg: '',
+  loading: true,
+  offline: false,
+  connLabel: '',
+  mode: 'practice',
+  ranked: false,
+  mapId: '',
+  mapName: '',
+  you: 0,
+  team: 0,
+  alive: false,
+  hp: 0,
+  armor: 0,
+  helmet: false,
+  defuser: false,
+  bomb: false,
+  money: 0,
+  weaponId: '',
+  weaponName: '',
+  mag: 0,
+  reserve: 0,
+  reloading: -1,
+  slots: [],
+  grenades: [],
+  round: null,
+  roster: [],
+  killfeed: [],
+  chat: [],
+  center: null,
+  hit: { t: -10, hs: false, kill: false },
+  damage: [],
+  flash: 0,
+  scoped: false,
+  zoom: 1,
+  spread: 4,
+  spectating: null,
+  zclass: 0,
+  action: 0,
+  showScoreboard: false,
+  buyOpen: false,
+  chatOpen: null,
+  menuOpen: false,
+  pointerLocked: false,
+  debug: false,
+  result: null,
+  net: { ping: 0, jitter: 0, interpMs: 0, snapHz: 0, tick: 0, predErr: 0, predMax: 0, corrections: 0, pending: 0, loss: 0 },
+  perf: { fps: 0, frameMs: 0, p99: 0, worst: 0, calls: 0, tris: 0, scale: 1, gpu: '' },
+  training: { shots: 0, hits: 0, hs: 0, last: null, speed: 0, reactionMs: null },
+  recoil: null,
+  inaccuracy: 0,
+  speed: 0,
+  serverName: '',
+});
+
+export class HudStore {
+  private state: HudState = initialHud();
+  private listeners = new Set<() => void>();
+  private dirty = false;
+
+  get = () => this.state;
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+  /** Änderung vormerken (wird gebündelt per flush() an React gemeldet). */
+  patch(p: Partial<HudState>) {
+    this.state = { ...this.state, ...p };
+    this.dirty = true;
+  }
+  /** sofort benachrichtigen (UI-Interaktionen) */
+  set(p: Partial<HudState>) {
+    this.patch(p);
+    this.flush();
+  }
+  flush() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    for (const l of this.listeners) l();
+  }
+}
+
+export function useHud<T>(store: HudStore, sel: (s: HudState) => T): T {
+  return useSyncExternalStore(store.subscribe, () => sel(store.get()));
+}

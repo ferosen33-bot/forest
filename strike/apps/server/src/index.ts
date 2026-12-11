@@ -19,13 +19,7 @@ async function main() {
   });
   await server.listen(port, host);
   console.log(`[server] PROJECT STRIKE Gameserver auf http://${host}:${port}  (Speicher: ${store.kind}, Ranked-Teamgröße: ${ctx.rankedTeamSize})`);
-  const shutdown = async () => {
-    console.log('[server] Fahre herunter …');
-    await server.gracefullyShutdown(false);
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  // SIGINT/SIGTERM behandelt Colyseus selbst (gracefullyShutdown: Räume schließen, dann Prozessende).
 }
 
 main().catch((e) => {

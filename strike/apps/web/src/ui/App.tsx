@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from 'react';
+import { GAME } from '@strike/shared';
+import type { GameConnection } from '../net/connection';
+import { online } from '../net/connection';
+import { account, useAccount } from './account';
+import { Button } from './common';
+import { GameView } from './GameView';
+import { AccountBox } from './screens/AccountBox';
+import { ExitScreen } from './screens/ExitScreen';
+import { LeaderboardScreen } from './screens/LeaderboardScreen';
+import { LoadoutScreen } from './screens/LoadoutScreen';
+import { PlayScreen } from './screens/PlayScreen';
+import { ProfileScreen } from './screens/ProfileScreen';
+import { RankedScreen } from './screens/RankedScreen';
+import { ServerBrowser } from './screens/ServerBrowser';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { StatsScreen } from './screens/StatsScreen';
+import { UnrankedScreen } from './screens/UnrankedScreen';
+import { MenuBackground } from './MenuBackground';
+
+export type Screen = 'menu' | 'play' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'exit';
+
+export interface Nav {
+  go(s: Screen): void;
+  start(conn: GameConnection): void;
+  error(msg: string): void;
+}
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [conn, setConn] = useState<GameConnection | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const acc = useAccount();
+
+  useEffect(() => {
+    void account.refresh();
+    const t = setInterval(() => void account.refresh(), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const nav: Nav = {
+    go: setScreen,
+    start: (c) => setConn(c),
+    error: (m) => setToast(m),
+  };
+
+  const onLeave = useCallback(() => {
+    setConn(null);
+    void account.refresh();
+  }, []);
+
+  if (conn) return <GameView conn={conn} onLeave={onLeave} />;
+
+  const rejoin = async () => {
+    const am = acc.me?.activeMatch;
+    if (!am) return;
+    try {
+      nav.start(await online.joinById(am.roomId));
+    } catch (e) {
+      nav.error(`Wiederbeitritt fehlgeschlagen: ${(e as Error).message}`);
+      void account.refresh();
+    }
+  };
+
+  return (
+    <div className="menu-root">
+      <MenuBackground />
+      <header className="topbar">
+        <div className="logo" onClick={() => setScreen('menu')}>
+          {GAME.name}
+          <small>v{GAME.version}</small>
+        </div>
+        <div className={`server-state ${acc.server}`} title={acc.store ? `Speicher: ${acc.store}` : ''}>
+          {acc.server === 'online' ? 'Server online' : acc.server === 'offline' ? 'Server nicht erreichbar – Offline-Modi verfügbar' : 'Prüfe Server …'}
+        </div>
+        <AccountBox nav={nav} />
+      </header>
+      {acc.me?.activeMatch && (
+        <div className="banner">
+          Du hast ein laufendes {acc.me.activeMatch.ranked ? 'Ranked-' : ''}Match.
+          <Button kind="primary" onClick={rejoin}>
+            Wieder beitreten
+          </Button>
+        </div>
+      )}
+      <main className="menu-main">
+        {screen === 'menu' && <MainMenu nav={nav} />}
+        {screen === 'play' && <PlayScreen nav={nav} />}
+        {screen === 'ranked' && <RankedScreen nav={nav} />}
+        {screen === 'unranked' && <UnrankedScreen nav={nav} />}
+        {screen === 'zombie' && <ServerBrowser nav={nav} mode="zombie" />}
+        {screen === 'servers' && <ServerBrowser nav={nav} mode="all" />}
+        {screen === 'loadout' && <LoadoutScreen nav={nav} />}
+        {screen === 'profile' && <ProfileScreen nav={nav} />}
+        {screen === 'leaderboard' && <LeaderboardScreen nav={nav} />}
+        {screen === 'stats' && <StatsScreen nav={nav} />}
+        {screen === 'settings' && <SettingsScreen onBack={() => setScreen('menu')} />}
+        {screen === 'exit' && <ExitScreen nav={nav} />}
+      </main>
+      {toast && (
+        <div className="toast" role="alert" onClick={() => setToast(null)}>
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MainMenu({ nav }: { nav: Nav }) {
+  const items: { id: Screen; label: string; sub: string }[] = [
+    { id: 'play', label: 'Spielen', sub: 'Training, Offline gegen Bots, Online' },
+    { id: 'ranked', label: 'Ranked', sub: '5v5 · Matchmaking mit Wertung' },
+    { id: 'unranked', label: 'Unranked', sub: '5v5 · lockeres Matchmaking' },
+    { id: 'zombie', label: 'Zombie Escape', sub: 'Koop gegen die Horde' },
+    { id: 'loadout', label: 'Loadouts', sub: 'Schnellkauf je Team' },
+    { id: 'profile', label: 'Profil', sub: 'Konto, Rang, Verlauf' },
+    { id: 'leaderboard', label: 'Rangliste', sub: 'Aktuelle Saison' },
+    { id: 'stats', label: 'Statistiken', sub: 'Deine Leistungswerte' },
+    { id: 'settings', label: 'Einstellungen', sub: 'Steuerung, Grafik, Audio' },
+    { id: 'servers', label: 'Serverliste', sub: 'Laufende Server' },
+    { id: 'exit', label: 'Beenden', sub: '' },
+  ];
+  return (
+    <nav className="main-menu" data-testid="main-menu">
+      {items.map((i) => (
+        <Button key={i.id} kind={i.id === 'play' ? 'primary' : undefined} onClick={() => nav.go(i.id)} testId={`menu-${i.id}`}>
+          <span className="mm-label">{i.label}</span>
+          {i.sub && <span className="mm-sub">{i.sub}</span>}
+        </Button>
+      ))}
+    </nav>
+  );
+}

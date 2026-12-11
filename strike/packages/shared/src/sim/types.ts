@@ -43,6 +43,8 @@ export interface SimPlayer {
   skill: number;
   userId?: string;
   rankLabel?: string;
+  /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
+  spawnCount?: number;
   move: MoveState;
   yaw: number;
   pitch: number;

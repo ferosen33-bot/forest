@@ -1,0 +1,455 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { TEAM_NAMES, WEAPON_BY_ID, ZOMBIE_TYPES } from '@strike/shared';
+import type { Game } from '../../game/Game';
+import { useHud } from '../../game/hudStore';
+import { keyLabel } from '../../settings';
+import { fmtTime } from '../common';
+import { useSettings } from '../screens/LoadoutScreen';
+import { BuyMenu } from './BuyMenu';
+import { Crosshair } from './Crosshair';
+import { Minimap } from './Minimap';
+import { Scoreboard } from './Scoreboard';
+
+/** Wird für zeitabhängige Ausblendungen neu gerendert (Killfeed, Treffermarker …). */
+function useTicker(ms: number) {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => set((x) => x + 1), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return performance.now() / 1000;
+}
+
+const PHASE_LABEL: Record<string, string> = {
+  warmup: 'Aufwärmen',
+  freeze: 'Kaufphase',
+  live: '',
+  planted: 'Bombe gelegt',
+  roundend: 'Rundenende',
+  halftime: 'Halbzeit',
+  matchend: 'Matchende',
+  countdown: 'Countdown',
+  practice: 'Training',
+};
+
+function RoundBar({ game }: { game: Game }) {
+  const r = useHud(game.hud, (s) => s.round);
+  const mode = useHud(game.hud, (s) => s.mode);
+  const team = useHud(game.hud, (s) => s.team);
+  if (!r) return null;
+  const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+  const b = r.bomb;
+  return (
+    <div className="roundbar" data-testid="roundbar">
+      {mode !== 'practice' && (
+        <div className={`score t1 ${team === 1 ? 'mine' : ''}`}>
+          <span className="tname">{names[1]}</span>
+          <span className="tscore">{r.score[0]}</span>
+        </div>
+      )}
+      <div className={`timer ${r.phase === 'planted' ? 'planted' : ''}`}>
+        {r.phase === 'planted' && b ? <span className="bomb-icon">◆</span> : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
+        <div className="phase">{PHASE_LABEL[r.phase] ?? r.phase}</div>
+      </div>
+      {mode !== 'practice' && (
+        <div className={`score t2 ${team === 2 ? 'mine' : ''}`}>
+          <span className="tscore">{r.score[1]}</span>
+          <span className="tname">{names[2]}</span>
+        </div>
+      )}
+      {r.objective && (
+        <div className="objective">
+          <b>
+            Etappe {r.objective.stage}/{r.objective.stages}:
+          </b>{' '}
+          {r.objective.label}
+          {r.objective.timer > 0 && <span> – {Math.ceil(r.objective.timer)} s</span>}
+          {r.objective.progress > 0 && r.objective.progress < 1 && (
+            <div className="bar">
+              <div style={{ width: `${r.objective.progress * 100}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">Halbzeit in {r.halftimeIn} Runden</div>}
+    </div>
+  );
+}
+
+function Vitals({ game }: { game: Game }) {
+  const hp = useHud(game.hud, (s) => s.hp);
+  const armor = useHud(game.hud, (s) => s.armor);
+  const helmet = useHud(game.hud, (s) => s.helmet);
+  const alive = useHud(game.hud, (s) => s.alive);
+  const money = useHud(game.hud, (s) => s.money);
+  const mode = useHud(game.hud, (s) => s.mode);
+  const defuser = useHud(game.hud, (s) => s.defuser);
+  const bomb = useHud(game.hud, (s) => s.bomb);
+  const zclass = useHud(game.hud, (s) => s.zclass);
+  const team = useHud(game.hud, (s) => s.team);
+  if (!alive) return null;
+  const zombie = mode === 'zombie' && team === 2;
+  return (
+    <div className="vitals" data-testid="vitals">
+      <div className={`hp ${hp <= 25 ? 'low' : ''}`}>
+        <span className="icon">✚</span>
+        <span className="v" data-testid="hp">
+          {hp}
+        </span>
+      </div>
+      {!zombie && (
+        <div className="armor">
+          <span className="icon">{helmet ? '⛑' : '⛨'}</span>
+          <span className="v">{armor}</span>
+        </div>
+      )}
+      {zombie && <div className="zclass">{ZOMBIE_TYPES[zclass]?.name ?? 'Zombie'}</div>}
+      {mode !== 'zombie' && mode !== 'practice' && (
+        <div className="money" data-testid="money">
+          ${money}
+        </div>
+      )}
+      {bomb && <div className="badge bomb">BOMBE</div>}
+      {defuser && <div className="badge">ENTSCHÄRFER</div>}
+    </div>
+  );
+}
+
+function Ammo({ game }: { game: Game }) {
+  const name = useHud(game.hud, (s) => s.weaponName);
+  const id = useHud(game.hud, (s) => s.weaponId);
+  const mag = useHud(game.hud, (s) => s.mag);
+  const reserve = useHud(game.hud, (s) => s.reserve);
+  const reloading = useHud(game.hud, (s) => s.reloading);
+  const slots = useHud(game.hud, (s) => s.slots);
+  const alive = useHud(game.hud, (s) => s.alive);
+  if (!alive) return null;
+  const def = WEAPON_BY_ID[id];
+  const showAmmo = def && def.category !== 'knife' && def.category !== 'grenade';
+  return (
+    <div className="ammo" data-testid="ammo">
+      <div className="slots">
+        {slots.map((s) => (
+          <div key={s.slot} className={`slot ${s.active ? 'active' : ''}`}>
+            <span className="skey">{s.slot}</span> {s.name}
+          </div>
+        ))}
+      </div>
+      <div className="wname">{name}</div>
+      {showAmmo && (
+        <div className="count">
+          <span className={`mag ${mag <= Math.ceil((def?.magSize ?? 1) * 0.2) ? 'low' : ''}`} data-testid="mag">
+            {mag}
+          </span>
+          <span className="res"> / {reserve}</span>
+        </div>
+      )}
+      {reloading >= 0 && (
+        <div className="reload-bar">
+          <div style={{ width: `${reloading * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Killfeed({ game }: { game: Game }) {
+  const now = useTicker(500);
+  const feed = useHud(game.hud, (s) => s.killfeed);
+  return (
+    <div className="killfeed" data-testid="killfeed">
+      {feed
+        .filter((k) => now - k.t < 7)
+        .map((k) => (
+          <div key={k.id} className={`kill ${k.mine ? 'mine' : ''}`}>
+            {k.killer && <span className={`t${k.killerTeam}`}>{k.killer}</span>}
+            <span className="weapon">
+              {k.infect ? 'infiziert' : (WEAPON_BY_ID[k.weapon]?.name ?? k.weapon)}
+              {k.wb && ' ⟂'}
+              {k.hs && ' ◎'}
+            </span>
+            <span className={`t${k.victimTeam}`}>{k.victim}</span>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function Chat({ game }: { game: Game }) {
+  const now = useTicker(1000);
+  const chat = useHud(game.hud, (s) => s.chat);
+  const open = useHud(game.hud, (s) => s.chatOpen);
+  const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) {
+      setText('');
+      setTimeout(() => input.current?.focus(), 0);
+    }
+  }, [open]);
+  const visible = open ? chat.slice(-12) : chat.filter((c) => now - c.t < 10).slice(-6);
+  return (
+    <div className={`chat ${open ? 'open' : ''}`}>
+      {visible.map((c) => (
+        <div key={c.id} className={`line ${c.kind}`}>
+          {c.from && (
+            <b>
+              {c.team ? '(Team) ' : ''}
+              {c.from}:{' '}
+            </b>
+          )}
+          {c.text}
+        </div>
+      ))}
+      {open && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            game.sendChat(text, open === 'team');
+          }}
+        >
+          <span>{open === 'team' ? 'Team:' : 'Alle:'}</span>
+          <input
+            ref={input}
+            value={text}
+            maxLength={120}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.code === 'Escape') game.closeChat();
+              e.stopPropagation();
+            }}
+          />
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Center({ game }: { game: Game }) {
+  const now = useTicker(250);
+  const c = useHud(game.hud, (s) => s.center);
+  const spectating = useHud(game.hud, (s) => s.spectating);
+  const alive = useHud(game.hud, (s) => s.alive);
+  const action = useHud(game.hud, (s) => s.action);
+  const team = useHud(game.hud, (s) => s.team);
+  const loading = useHud(game.hud, (s) => s.loading);
+  return (
+    <>
+      {c && now - c.t < 3.5 && (
+        <div className="center-msg" style={{ color: c.color }} data-testid="center-msg">
+          <div>{c.text}</div>
+          {c.sub && <div className="sub">{c.sub}</div>}
+        </div>
+      )}
+      {action > 0 && (
+        <div className="action-bar">
+          <div style={{ width: `${action * 100}%` }} />
+        </div>
+      )}
+      {!alive && !loading && team !== 0 && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
+    </>
+  );
+}
+
+function HitAndDamage({ game }: { game: Game }) {
+  const now = useTicker(50);
+  const hit = useHud(game.hud, (s) => s.hit);
+  const dmg = useHud(game.hud, (s) => s.damage);
+  const age = now - hit.t;
+  return (
+    <>
+      {age < 0.25 && (
+        <svg className={`hitmarker ${hit.hs ? 'hs' : ''} ${hit.kill ? 'kill' : ''}`} width="40" height="40" style={{ opacity: 1 - age / 0.25 }}>
+          <path d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26" strokeWidth="2.5" />
+        </svg>
+      )}
+      {dmg
+        .filter((d) => now - d.t < 1.2)
+        .map((d, i) => (
+          <div key={i} className="dmg-ind" style={{ transform: `translate(-50%,-50%) rotate(${-d.angle}rad)`, opacity: 1 - (now - d.t) / 1.2 }}>
+            <div className="arc" />
+          </div>
+        ))}
+    </>
+  );
+}
+
+function Overlays({ game }: { game: Game }) {
+  const flash = useHud(game.hud, (s) => s.flash);
+  const scoped = useHud(game.hud, (s) => s.scoped);
+  return (
+    <>
+      {scoped && (
+        <div className="scope">
+          <div className="scope-ring" />
+          <div className="scope-h" />
+          <div className="scope-v" />
+        </div>
+      )}
+      {flash > 0 && <div className="flash" style={{ opacity: flash }} />}
+    </>
+  );
+}
+
+function PerfNet({ game }: { game: Game }) {
+  const s = useSettings();
+  const perf = useHud(game.hud, (x) => x.perf);
+  const net = useHud(game.hud, (x) => x.net);
+  const offline = useHud(game.hud, (x) => x.offline);
+  if (!s.perfOverlay && !s.netOverlay) return null;
+  return (
+    <div className="perf" data-testid="perf">
+      {s.perfOverlay && (
+        <>
+          <div>
+            {perf.fps} FPS · {perf.frameMs} ms (p99 {perf.p99}, max {perf.worst})
+          </div>
+          <div>
+            Draw Calls {perf.calls} · {(perf.tris / 1000).toFixed(0)}k Dreiecke · Auflösung {Math.round(perf.scale * 100)} %
+          </div>
+          <div className="muted small">{perf.gpu}</div>
+        </>
+      )}
+      {s.netOverlay &&
+        (offline ? (
+          <div>Offline (lokale Simulation) · Tick {net.tick}</div>
+        ) : (
+          <>
+            <div>
+              Ping {net.ping} ms · Jitter {net.jitter} ms · {net.snapHz} Snapshots/s
+            </div>
+            <div>
+              Interp {net.interpMs} ms · Vorhersagefehler {net.predErr} cm (max {net.predMax}) · Korrekturen {net.corrections} · offen {net.pending}
+            </div>
+          </>
+        ))}
+    </div>
+  );
+}
+
+function DebugPanel({ game }: { game: Game }) {
+  const dbg = useHud(game.hud, (s) => s.debug);
+  const recoil = useHud(game.hud, (s) => s.recoil);
+  const inacc = useHud(game.hud, (s) => s.inaccuracy);
+  const speed = useHud(game.hud, (s) => s.speed);
+  const net = useHud(game.hud, (s) => s.net);
+  if (!dbg) return null;
+  const pts = recoil?.pattern ?? [];
+  // Muster als kumulierte Punkte (positiver Rückstoß-Yaw lenkt den Schuss nach rechts, Pitch nach oben)
+  let x = 0,
+    y = 0;
+  const cum = pts.map(([py, pp]) => {
+    x += py;
+    y -= pp;
+    return [x, y];
+  });
+  const maxR = Math.max(1, ...cum.map(([a, b]) => Math.max(Math.abs(a), Math.abs(b))));
+  const sc = 70 / maxR;
+  return (
+    <div className="debug" data-testid="debug">
+      <div>
+        <b>Debug</b> (grün = Client-Schuss, rot = Server-Treffer · Hitboxen eingeblendet)
+      </div>
+      <div>
+        Tempo {speed.toFixed(2)} m/s · Ungenauigkeit {inacc.toFixed(2)}° · Vorhersagefehler {net.predErr} cm
+      </div>
+      {recoil && (
+        <svg width="160" height="160" className="recoil-svg">
+          <g transform="translate(80,150)">
+            {cum.map(([a, b], i) => (
+              <circle key={i} cx={a * sc} cy={b * sc} r={i === Math.min(recoil.index, cum.length) - 1 ? 4 : 2} fill={i < recoil.index ? '#ffd166' : '#666'} />
+            ))}
+            <circle cx={recoil.yaw * sc} cy={-recoil.pitch * sc} r={5} fill="none" stroke="#ff4d4d" />
+          </g>
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function TrainingPanel({ game }: { game: Game }) {
+  const mode = useHud(game.hud, (s) => s.mode);
+  const t = useHud(game.hud, (s) => s.training);
+  if (mode !== 'practice') return null;
+  const acc = t.shots ? ((t.hits / t.shots) * 100).toFixed(0) : '–';
+  return (
+    <div className="training" data-testid="training">
+      <div>
+        <b>Training</b> · Tempo <span data-testid="speed">{t.speed.toFixed(2)}</span> m/s
+      </div>
+      <div>
+        Schüsse {t.shots} · Treffer {t.hits} ({acc} %) · Kopf {t.hs}
+      </div>
+      {t.last && (
+        <div>
+          Letzter Treffer: {t.last.region} · {t.last.dist.toFixed(1)} m · {Math.round(t.last.dmg)} Schaden
+        </div>
+      )}
+      <div className="muted small">Ausrüstung frei: B öffnet das Kaufmenü (gratis).</div>
+    </div>
+  );
+}
+
+function ConnBanner({ game }: { game: Game }) {
+  const st = useHud(game.hud, (s) => s.status);
+  const msg = useHud(game.hud, (s) => s.statusMsg);
+  if (st === 'connected') return null;
+  if (st === 'connecting') return <div className="conn-banner">Verbinde …</div>;
+  if (st === 'reconnecting') return <div className="conn-banner warn">Verbindung unterbrochen – versuche erneut zu verbinden …</div>;
+  return (
+    <div className="conn-banner error" data-testid="disconnected">
+      Verbindung getrennt{msg ? `: ${msg}` : ''}.{' '}
+      <button className="btn" onClick={() => void game.leave()}>
+        Zum Menü
+      </button>
+    </div>
+  );
+}
+
+export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
+  const s = useSettings();
+  const spread = useHud(game.hud, (x) => x.spread);
+  const alive = useHud(game.hud, (x) => x.alive);
+  const scoped = useHud(game.hud, (x) => x.scoped);
+  const sb = useHud(game.hud, (x) => x.showScoreboard);
+  const buy = useHud(game.hud, (x) => x.buyOpen);
+  const result = useHud(game.hud, (x) => x.result);
+  const loading = useHud(game.hud, (x) => x.loading);
+  const mapName = useHud(game.hud, (x) => x.mapName);
+  const keys = s.keys;
+  return (
+    <div className="hud">
+      {loading && (
+        <div className="loading" data-testid="loading">
+          <div>Lade {mapName || 'Map'} …</div>
+        </div>
+      )}
+      <Overlays game={game} />
+      {alive && !scoped && (
+        <div className="xh-wrap">
+          <Crosshair c={s.crosshair} spread={spread} />
+        </div>
+      )}
+      <HitAndDamage game={game} />
+      <div className="tl">
+        <Minimap game={game} />
+      </div>
+      <RoundBar game={game} />
+      <Killfeed game={game} />
+      <Center game={game} />
+      <Chat game={game} />
+      <Vitals game={game} />
+      <Ammo game={game} />
+      <PerfNet game={game} />
+      <DebugPanel game={game} />
+      <TrainingPanel game={game} />
+      <ConnBanner game={game} />
+      {sb && !result && <Scoreboard game={game} />}
+      {buy && !result && <BuyMenu game={game} />}
+      <div className="keyhint muted small">
+        {keyLabel(keys.buy)} Kaufen · {keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat · {keyLabel(keys.debug)} Debug · Esc Menü
+      </div>
+      {children}
+    </div>
+  );
+}

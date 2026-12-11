@@ -1,0 +1,77 @@
+import { TEAM_NAMES, type RosterEntry, type Team } from '@strike/shared';
+import type { Game } from '../../game/Game';
+import { useHud } from '../../game/hudStore';
+
+export function TeamTable({ rows, team, label, you, showMoney }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean }) {
+  const sorted = rows.filter((r) => r.team === team).sort((a, b) => b.score - a.score || b.kills - a.kills);
+  return (
+    <div className={`sb-team t${team}`}>
+      <h3>
+        {label} <span className="muted">({sorted.length})</span>
+      </h3>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Spieler</th>
+            {showMoney && <th>Geld</th>}
+            <th>K</th>
+            <th>A</th>
+            <th>T</th>
+            <th>HS</th>
+            <th>Schaden</th>
+            <th>MVP</th>
+            <th>Punkte</th>
+            <th>Ping</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((r) => (
+            <tr key={r.id} className={`${r.id === you ? 'me' : ''} ${r.alive ? '' : 'dead'} ${r.connected ? '' : 'dc'}`}>
+              <td>
+                {r.name}
+                {r.bot && <span className="badge">BOT</span>}
+                {!r.connected && <span className="badge warn">getrennt</span>}
+                {r.rank && <span className="muted"> {r.rank}</span>}
+              </td>
+              {showMoney && <td>{r.money >= 0 ? `$${r.money}` : ''}</td>}
+              <td>{r.kills}</td>
+              <td>{r.assists}</td>
+              <td>{r.deaths}</td>
+              <td>{r.hs}</td>
+              <td>{r.damage}</td>
+              <td>{r.mvps || ''}</td>
+              <td>{r.score}</td>
+              <td>{r.bot ? 'BOT' : r.ping}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Scoreboard({ game }: { game: Game }) {
+  const roster = useHud(game.hud, (s) => s.roster);
+  const mode = useHud(game.hud, (s) => s.mode);
+  const you = useHud(game.hud, (s) => s.you);
+  const myTeam = useHud(game.hud, (s) => s.team);
+  const score = useHud(game.hud, (s) => s.round?.score);
+  const mapName = useHud(game.hud, (s) => s.mapName);
+  const server = useHud(game.hud, (s) => s.serverName || s.connLabel);
+  const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+  const spect = roster.filter((r) => r.team === 0);
+  return (
+    <div className="scoreboard" data-testid="scoreboard">
+      <div className="sb-head">
+        <span>{mapName}</span>
+        <span className="big">
+          {score ? `${score[0]} : ${score[1]}` : ''}
+        </span>
+        <span className="muted">{server}</span>
+      </div>
+      <TeamTable rows={roster} team={1} label={names[1]} you={you} showMoney={myTeam === 1 && mode !== 'zombie'} />
+      <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && mode !== 'zombie'} />
+      {spect.length > 0 && <div className="muted">Zuschauer: {spect.map((s) => s.name).join(', ')}</div>}
+    </div>
+  );
+}

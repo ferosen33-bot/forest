@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { MAPS, type ModeId, type Team } from '@strike/shared';
+import { LocalConnection } from '../../net/connection';
+import { settings } from '../../settings';
+import { useAccount } from '../account';
+import { Button, Panel, Select, Slider } from '../common';
+import type { Nav } from '../App';
+
+const SKILLS = [
+  { value: '0.3', label: 'Leicht' },
+  { value: '0.55', label: 'Normal' },
+  { value: '0.8', label: 'Schwer' },
+  { value: '0.95', label: 'Experte' },
+];
+
+export function PlayScreen({ nav }: { nav: Nav }) {
+  const acc = useAccount();
+  const name = acc.me?.user.name ?? (settings.get().playerName || 'Spieler');
+  const [map, setMap] = useState('dustfront');
+  const [bots, setBots] = useState(5);
+  const [skill, setSkill] = useState('0.55');
+  const [team, setTeam] = useState<'0' | '1' | '2'>('0');
+  const [zeMap, setZeMap] = useState('ze_outbreak');
+  const [zeBots, setZeBots] = useState(7);
+
+  const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t }));
+  const online = acc.server === 'online';
+  return (
+    <Panel title="Spielen" onBack={() => nav.go('menu')} wide>
+      <div className="cards">
+        <section className="card">
+          <h3>Trainingsarena</h3>
+          <p>PROVING GROUNDS: Geraden, Kurven, Sprünge, Hindernisse, statische und bewegte Ziele, Distanzmarken. Anzeige von Tempo, Treffern und Rückstoß.</p>
+          <p className="tag offline">Offline · läuft komplett im Browser</p>
+          <Button kind="primary" onClick={() => local('practice', 'training', 0)} testId="play-training">
+            Training starten
+          </Button>
+        </section>
+        <section className="card">
+          <h3>Offline gegen Bots (5v5 Bombe)</h3>
+          <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setMap} />
+          <Slider label="Spieler pro Team" value={bots} min={1} max={5} step={1} onChange={setBots} />
+          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+          <Select
+            label="Team"
+            value={team}
+            options={[
+              { value: '0', label: 'Automatisch' },
+              { value: '1', label: 'Angreifer (RAVEN)' },
+              { value: '2', label: 'Verteidiger (AEGIS)' },
+            ]}
+            onChange={setTeam}
+          />
+          <p className="tag offline">Offline · alle Mitspieler sind als BOT gekennzeichnete Bots</p>
+          <Button kind="primary" onClick={() => local('casual', map, bots, (+team || undefined) as Team | undefined)} testId="play-offline-bots">
+            Match starten
+          </Button>
+        </section>
+        <section className="card">
+          <h3>Offline Zombie Escape</h3>
+          <Select label="Map" value={zeMap} options={MAPS.filter((m) => m.mode === 'zombie').map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setZeMap} />
+          <Slider label="Bot-Überlebende" value={zeBots} min={0} max={15} step={1} onChange={setZeBots} />
+          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+          <p className="tag offline">Offline · Zombies werden von der Server-KI (lokal) gesteuert</p>
+          <Button kind="primary" onClick={() => local('zombie', zeMap, zeBots)} testId="play-offline-ze">
+            Flucht starten
+          </Button>
+        </section>
+        <section className="card">
+          <h3>Online</h3>
+          <p>Autoritativer Gameserver mit Vorhersage, Interpolation und Lag-Kompensation.</p>
+          {!online && <p className="error">Server nicht erreichbar – nur Offline-Modi verfügbar.</p>}
+          <div className="col-actions">
+            <Button onClick={() => nav.go('ranked')} disabled={!online}>
+              Ranked 5v5
+            </Button>
+            <Button onClick={() => nav.go('unranked')} disabled={!online}>
+              Unranked 5v5
+            </Button>
+            <Button onClick={() => nav.go('zombie')} disabled={!online}>
+              Zombie-Escape-Server
+            </Button>
+          </div>
+        </section>
+      </div>
+    </Panel>
+  );
+}

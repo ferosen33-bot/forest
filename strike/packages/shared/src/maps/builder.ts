@@ -185,6 +185,34 @@ export class MapBuilder {
 
   decor(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor> = {}) {
     this.def.decor.push({ kind, pos: V(x, y, z), ...extra });
+    // Deko auf Spielerhöhe bekommt eine passende Kollision (keine „Geisterobjekte“). Die Darstellung im Client
+    // verwendet exakt diese Maße, damit Kollision und Optik übereinstimmen.
+    const solid = (hx: number, h: number, hz: number, mat: MaterialId) => this.box(x - hx, y, z - hz, x + hx, y + h, z + hz, mat, { style: 'proxy' });
+    switch (kind) {
+      case 'lamp':
+        solid(0.12, 4.2, 0.12, 'metal_dark');
+        break;
+      case 'palm':
+        solid(0.25, 3.2, 0.25, 'wood');
+        break;
+      case 'pine':
+        solid(0.25, 2.4, 0.25, 'wood');
+        break;
+      case 'crane':
+        solid(1.2, extra.size?.y ?? 28, 1.2, 'metal');
+        break;
+      case 'vehicle':
+        solid(3.4, 2.6, 1.3, 'metal_dark');
+        break;
+      case 'snowbank': {
+        const sz = extra.size ?? V(2, 0.8, 1.2);
+        solid(sz.x / 2, sz.y, sz.z / 2, 'snow');
+        break;
+      }
+      case 'target_stand':
+        solid(0.1, 0.9, 0.1, 'metal_dark');
+        break;
+    }
   }
 
   light(x: number, y: number, z: number, color: number, intensity = 8, distance = 14, important = false) {

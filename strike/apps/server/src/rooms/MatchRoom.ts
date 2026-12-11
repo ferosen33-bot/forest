@@ -15,6 +15,7 @@ import {
   sanitizeCmd,
   type MatchResult,
   type ModeId,
+  type RosterEntry,
   type SimEvent,
   type SimPlayer,
   type Team,
@@ -207,7 +208,7 @@ export class MatchRoom extends Room {
     this.clientsBy.set(client.sessionId, { pid: p.id, userId: auth.userId, lastPing: Date.now() });
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
     this.sendInfo(client, p.id);
-    client.send(MSG.ROSTER, this.sim.roster());
+    client.send(MSG.ROSTER, this.sim.roster(p.team));
     void this.updateMeta(true);
   }
 
@@ -396,7 +397,14 @@ export class MatchRoom extends Room {
     const wall = Date.now();
     if (wall - this.rosterAt > 1000) {
       this.rosterAt = wall;
-      this.broadcast(MSG.ROSTER, this.sim.roster());
+      const byTeam = new Map<Team, RosterEntry[]>();
+      for (const client of this.clients) {
+        const d = this.clientsBy.get(client.sessionId);
+        const team: Team = (d ? this.sim.players.get(d.pid)?.team : 0) ?? 0;
+        let r = byTeam.get(team);
+        if (!r) byTeam.set(team, (r = this.sim.roster(team)));
+        client.send(MSG.ROSTER, r);
+      }
     }
     if (wall - this.metaAt > 2000) void this.updateMeta();
     if (this.ranked && !this.noShowChecked && wall - this.createdAt > getContext().noShowSec * 1000) void this.checkNoShows();
@@ -416,7 +424,7 @@ export class MatchRoom extends Room {
       if (d.needInfo) {
         d.needInfo = false;
         this.sendInfo(client, d.pid);
-        client.send(MSG.ROSTER, this.sim.roster());
+        client.send(MSG.ROSTER, this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0));
       }
       if (events.length) {
         const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players));

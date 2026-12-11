@@ -1,0 +1,162 @@
+import * as THREE from 'three';
+import { BloomEffect, ClearPass, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, type Effect, type Pass } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import type { Settings } from '../../settings';
+
+/**
+ * WebGL2-Renderer mit Post-Processing (pmndrs/postprocessing + N8AO).
+ * Entscheidung: WebGPU wird (noch) nicht verwendet – Three.js' WebGPU-Pfad ist mit den benötigten
+ * Post-Effekten nicht in allen Browsern zuverlässig; WebGL2 läuft überall stabil (siehe docs/ARCHITEKTUR.md).
+ */
+export class RenderSystem {
+  readonly renderer: THREE.WebGLRenderer;
+  composer!: EffectComposer;
+  private renderPass!: RenderPass;
+  private vmPass!: RenderPass;
+  private aoPass: N8AOPostPass | null = null;
+  /** true, wenn SSAO aktiv ist (für Leistungsanzeige) */
+  get ssaoActive() {
+    return this.aoPass !== null;
+  }
+  private effectPass!: EffectPass;
+  private bloom: BloomEffect | null = null;
+  scene: THREE.Scene | null = null;
+  camera: THREE.PerspectiveCamera | null = null;
+  vmScene: THREE.Scene | null = null;
+  vmCamera: THREE.PerspectiveCamera | null = null;
+  /** effektive Auflösungsskalierung (inkl. dynamischer Anpassung) */
+  scale = 1;
+  private dynScale = 1;
+  private frameTimes: number[] = [];
+  private s: Settings;
+  readonly gpu: string;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    s: Settings,
+  ) {
+    this.s = s;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping; // Tone-Mapping erfolgt im Effekt-Pass
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    const gl = this.renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'WebGL2';
+  }
+
+  setScenes(scene: THREE.Scene, camera: THREE.PerspectiveCamera, vmScene: THREE.Scene | null, vmCamera: THREE.PerspectiveCamera | null) {
+    this.scene = scene;
+    this.camera = camera;
+    this.vmScene = vmScene;
+    this.vmCamera = vmCamera;
+    this.rebuild();
+  }
+
+  applySettings(s: Settings) {
+    const needRebuild = s.ssao !== this.s.ssao || s.bloom !== this.s.bloom || s.effects !== this.s.effects || s.shadows !== this.s.shadows;
+    this.s = s;
+    this.renderer.shadowMap.enabled = s.shadows !== 'off';
+    if (needRebuild) this.rebuild();
+    this.resize();
+  }
+
+  private rebuild() {
+    if (!this.scene || !this.camera) return;
+    this.composer?.dispose();
+    const s = this.s;
+    this.renderer.shadowMap.enabled = s.shadows !== 'off';
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
+    this.aoPass = null;
+    if (s.ssao) {
+      const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
+      ao.configuration.aoRadius = 1.6;
+      ao.configuration.distanceFalloff = 0.8;
+      ao.configuration.intensity = 2.2;
+      ao.configuration.halfRes = s.effects !== 'high';
+      ao.configuration.gammaCorrection = false;
+      ao.setQualityMode(s.effects === 'high' ? 'Medium' : 'Performance');
+      this.aoPass = ao;
+      this.composer.addPass(ao as unknown as Pass);
+    }
+    if (this.vmScene && this.vmCamera) {
+      this.composer.addPass(new ClearPass(false, true, false));
+      this.vmPass = new RenderPass(this.vmScene, this.vmCamera);
+      this.vmPass.clear = false;
+      this.vmPass.ignoreBackground = true;
+      this.composer.addPass(this.vmPass);
+    }
+    const effects: Effect[] = [];
+    this.bloom = null;
+    if (s.bloom) {
+      this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7 });
+      effects.push(this.bloom);
+    }
+    effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
+    if (s.effects !== 'low') effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
+    effects.push(new SMAAEffect({ preset: s.effects === 'high' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM }));
+    this.effectPass = new EffectPass(this.camera, ...effects);
+    this.composer.addPass(this.effectPass);
+    this.resize();
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const base = Math.min(window.devicePixelRatio || 1, 2);
+    this.scale = Math.max(0.35, Math.min(2, base * this.s.renderScale * this.dynScale));
+    this.renderer.setPixelRatio(this.scale);
+    this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h, false);
+    if (this.camera) {
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.vmCamera) {
+      this.vmCamera.aspect = w / h;
+      this.vmCamera.updateProjectionMatrix();
+    }
+  }
+
+  /** Dynamische Auflösung: hält die Bildzeit nahe am Ziel (60 FPS), ohne unter 50 % zu fallen. */
+  private adapt(frameMs: number) {
+    if (!this.s.dynamicResolution) {
+      if (this.dynScale !== 1) {
+        this.dynScale = 1;
+        this.resize();
+      }
+      return;
+    }
+    this.frameTimes.push(frameMs);
+    if (this.frameTimes.length < 45) return;
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    this.frameTimes = [];
+    const p75 = sorted[Math.floor(sorted.length * 0.75)];
+    const target = 1000 / 62;
+    let next = this.dynScale;
+    if (p75 > target * 1.12) next = Math.max(0.5, this.dynScale * 0.9);
+    else if (p75 < target * 0.75) next = Math.min(1, this.dynScale * 1.06);
+    if (Math.abs(next - this.dynScale) > 0.01) {
+      this.dynScale = next;
+      this.resize();
+    }
+  }
+
+  render(dt: number, frameMs: number) {
+    this.renderer.info.reset();
+    this.composer.render(dt);
+    this.adapt(frameMs);
+  }
+
+  get dynamicScale() {
+    return this.dynScale;
+  }
+
+  dispose() {
+    this.composer?.dispose();
+    this.renderer.dispose();
+  }
+}

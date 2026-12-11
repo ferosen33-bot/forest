@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+import type { MaterialId } from '@strike/shared';
+
+/**
+ * Prozedurale PBR-Texturen (Albedo, Normal, Rauheit) – zur Laufzeit erzeugt, keine externen Assets.
+ * Alle Muster sind kachelbar (periodisches Rauschen), damit Weltkoordinaten-UVs nahtlos wiederholen.
+ */
+
+type Pattern = 'noise' | 'bricks' | 'tiles' | 'planks' | 'panels' | 'corrugated' | 'grate' | 'hazard' | 'snow' | 'asphalt' | 'concrete' | 'sand' | 'stucco' | 'glass' | 'emissive' | 'crate';
+
+interface MatSpec {
+  color: [number, number, number];
+  color2?: [number, number, number];
+  pattern: Pattern;
+  /** Meter pro Texturkachel */
+  scale: number;
+  roughness: number;
+  metalness: number;
+  bump: number;
+  emissive?: number;
+  transparent?: boolean;
+}
+
+const C = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+
+export const MAT_SPECS: Record<MaterialId, MatSpec> = {
+  sandstone: { color: C(0xd2b48a), color2: C(0xb89870), pattern: 'bricks', scale: 3, roughness: 0.92, metalness: 0, bump: 1.2 },
+  sandstone_dark: { color: C(0xa88a64), color2: C(0x8f7454), pattern: 'stucco', scale: 4, roughness: 0.95, metalness: 0, bump: 0.8 },
+  plaster: { color: C(0xd9c7a6), color2: C(0xc4ae8a), pattern: 'stucco', scale: 4, roughness: 0.9, metalness: 0, bump: 0.6 },
+  plaster_white: { color: C(0xe6e2da), color2: C(0xcfc9be), pattern: 'stucco', scale: 4, roughness: 0.88, metalness: 0, bump: 0.5 },
+  concrete: { color: C(0x9a9a96), color2: C(0x80807c), pattern: 'concrete', scale: 4, roughness: 0.9, metalness: 0, bump: 0.7 },
+  concrete_dark: { color: C(0x5e6064), color2: C(0x4a4c50), pattern: 'concrete', scale: 4, roughness: 0.9, metalness: 0, bump: 0.7 },
+  asphalt: { color: C(0x3a3b3e), color2: C(0x2c2d30), pattern: 'asphalt', scale: 5, roughness: 0.96, metalness: 0, bump: 0.5 },
+  tile: { color: C(0xc9c3b6), color2: C(0x8a857c), pattern: 'tiles', scale: 2, roughness: 0.55, metalness: 0, bump: 0.8 },
+  brick: { color: C(0x9a4d38), color2: C(0x7a3a2a), pattern: 'bricks', scale: 2, roughness: 0.9, metalness: 0, bump: 1.4 },
+  wood: { color: C(0x8a6440), color2: C(0x6c4c2e), pattern: 'planks', scale: 2.5, roughness: 0.8, metalness: 0, bump: 0.9 },
+  crate: { color: C(0x9c7a4c), color2: C(0x7a5c36), pattern: 'crate', scale: 1.2, roughness: 0.82, metalness: 0, bump: 1.1 },
+  metal: { color: C(0x8c939a), color2: C(0x6f767d), pattern: 'panels', scale: 2, roughness: 0.45, metalness: 0.85, bump: 0.6 },
+  metal_dark: { color: C(0x4a4f56), color2: C(0x3a3e44), pattern: 'panels', scale: 2, roughness: 0.5, metalness: 0.8, bump: 0.6 },
+  metal_grate: { color: C(0x5b6168), color2: C(0x1a1c1f), pattern: 'grate', scale: 1, roughness: 0.5, metalness: 0.8, bump: 1.2 },
+  container_red: { color: C(0x9e2f25), color2: C(0x7c241c), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
+  container_blue: { color: C(0x24527e), color2: C(0x1b3f62), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
+  container_green: { color: C(0x2e6b3c), color2: C(0x22532e), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
+  container_yellow: { color: C(0xc79a22), color2: C(0xa07a18), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
+  snow: { color: C(0xeef3f8), color2: C(0xd2dce8), pattern: 'snow', scale: 6, roughness: 0.75, metalness: 0, bump: 0.5 },
+  ice: { color: C(0xaed4ea), color2: C(0x8cbcd8), pattern: 'noise', scale: 5, roughness: 0.15, metalness: 0.1, bump: 0.3 },
+  glass: { color: C(0x8fb4c8), color2: C(0x6f94a8), pattern: 'glass', scale: 3, roughness: 0.08, metalness: 0.2, bump: 0.1, transparent: true },
+  dirt: { color: C(0x6e5a44), color2: C(0x56442f), pattern: 'noise', scale: 5, roughness: 0.98, metalness: 0, bump: 1 },
+  sand: { color: C(0xd8c296), color2: C(0xc2a878), pattern: 'sand', scale: 6, roughness: 0.98, metalness: 0, bump: 0.7 },
+  rubber: { color: C(0x2a2c2e), color2: C(0x1e2022), pattern: 'noise', scale: 2, roughness: 0.9, metalness: 0, bump: 0.4 },
+  neon_pink: { color: C(0xff3ea8), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },
+  neon_cyan: { color: C(0x31e6ff), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },
+  neon_amber: { color: C(0xffb02e), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.4 },
+  hazard: { color: C(0xe8b21c), color2: C(0x1c1c1c), pattern: 'hazard', scale: 1.5, roughness: 0.6, metalness: 0.3, bump: 0.3 },
+  clip: { color: C(0xffffff), pattern: 'noise', scale: 4, roughness: 1, metalness: 0, bump: 0 },
+};
+
+// ------------------------------------------------------------------ kachelbares Rauschen
+
+function makeNoise(seed: number, period: number) {
+  const g = new Float32Array(period * period);
+  let s = seed >>> 0 || 1;
+  for (let i = 0; i < g.length; i++) {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    g[i] = (s >>> 0) / 4294967296;
+  }
+  return (x: number, y: number) => {
+    const xi = Math.floor(x),
+      yi = Math.floor(y);
+    const fx = x - xi,
+      fy = y - yi;
+    const ux = fx * fx * (3 - 2 * fx),
+      uy = fy * fy * (3 - 2 * fy);
+    const m = (v: number) => ((v % period) + period) % period;
+    const a = g[m(yi) * period + m(xi)],
+      b = g[m(yi) * period + m(xi + 1)],
+      c = g[m(yi + 1) * period + m(xi)],
+      d = g[m(yi + 1) * period + m(xi + 1)];
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+}
+
+function fbm(n: (x: number, y: number) => number, x: number, y: number, oct: number, base: number) {
+  let v = 0,
+    amp = 0.5,
+    f = base,
+    norm = 0;
+  for (let o = 0; o < oct; o++) {
+    v += amp * n(x * f, y * f);
+    norm += amp;
+    amp *= 0.5;
+    f *= 2;
+  }
+  return v / norm;
+}
+
+interface TexSet {
+  map: THREE.Texture;
+  normalMap: THREE.Texture | null;
+  roughnessMap: THREE.Texture;
+  spec: MatSpec;
+}
+
+const cache = new Map<string, TexSet>();
+
+/** Erzeugt Höhen-, Farb- und Rauheitsfeld für ein Muster (Werte 0..1). */
+function generate(id: MaterialId, spec: MatSpec, size: number) {
+  const N = size;
+  const h = new Float32Array(N * N);
+  const tint = new Float32Array(N * N); // 0 = color, 1 = color2
+  const rough = new Float32Array(N * N);
+  const seed = [...id].reduce((s, c) => s * 31 + c.charCodeAt(0), 7);
+  const P = 16;
+  const n1 = makeNoise(seed, P);
+  const n2 = makeNoise(seed * 7 + 3, P * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = x / N,
+        v = y / N;
+      const i = y * N + x;
+      const fine = fbm(n2, u * P * 4, v * P * 4, 3, 1);
+      const coarse = fbm(n1, u * P, v * P, 4, 0.25);
+      let height = 0.5,
+        t = coarse,
+        r = spec.roughness;
+      switch (spec.pattern) {
+        case 'noise':
+          height = 0.3 + coarse * 0.5 + fine * 0.2;
+          t = coarse;
+          break;
+        case 'stucco':
+          height = 0.5 + (fine - 0.5) * 0.6 + (coarse - 0.5) * 0.3;
+          t = Math.pow(coarse, 1.5);
+          break;
+        case 'concrete': {
+          height = 0.5 + (fine - 0.5) * 0.4;
+          // Schalungsfugen
+          const sx = (u * 2) % 1,
+            sy = (v * 4) % 1;
+          if (sx < 0.006 || sy < 0.01) height -= 0.25;
+          // Poren
+          if (fine > 0.82) height -= 0.3;
+          t = coarse * 0.8 + fine * 0.2;
+          break;
+        }
+        case 'asphalt':
+          height = 0.4 + fine * 0.4 + (fine > 0.75 ? 0.2 : 0);
+          t = coarse * 0.6 + (fine > 0.8 ? 0.4 : 0);
+          r = spec.roughness - (fine > 0.8 ? 0.15 : 0);
+          break;
+        case 'sand':
+          height = 0.5 + Math.sin((u * 6 + coarse * 2) * Math.PI * 2) * 0.12 + (fine - 0.5) * 0.3;
+          t = coarse;
+          break;
+        case 'snow':
+          height = 0.5 + (coarse - 0.5) * 0.5 + (fine - 0.5) * 0.15;
+          t = coarse * 0.5;
+          r = spec.roughness - (fine > 0.9 ? 0.4 : 0);
+          break;
+        case 'bricks': {
+          const rows = 8,
+            cols = 4;
+          const row = Math.floor(v * rows);
+          const off = row % 2 ? 0.5 / cols : 0;
+          const bx = ((u + off) * cols) % 1,
+            by = (v * rows) % 1;
+          const mortar = bx < 0.04 || by < 0.08;
+          const bid = Math.floor((u + off) * cols) + row * 13;
+          height = mortar ? 0.15 : 0.6 + (fine - 0.5) * 0.3;
+          t = mortar ? 1 : ((bid * 0.618) % 1) * 0.6 + coarse * 0.4;
+          r = mortar ? 1 : spec.roughness;
+          break;
+        }
+        case 'tiles': {
+          const k = 4;
+          const tx = (u * k) % 1,
+            ty = (v * k) % 1;
+          const grout = tx < 0.03 || ty < 0.03;
+          height = grout ? 0.2 : 0.65 + (fine - 0.5) * 0.08;
+          t = grout ? 1 : coarse * 0.3;
+          r = grout ? 0.95 : spec.roughness;
+          break;
+        }
+        case 'planks': {
+          const rows = 6;
+          const row = Math.floor(v * rows);
+          const py = (v * rows) % 1;
+          const grain = Math.sin((u * 40 + n1(u * 8, row * 3) * 6) * Math.PI) * 0.5 + 0.5;
+          const gap = py < 0.04;
+          const endJoint = ((u + row * 0.37) % 1) < 0.006;
+          height = gap || endJoint ? 0.1 : 0.55 + grain * 0.15;
+          t = gap ? 1 : grain * 0.5 + ((row * 0.37) % 1) * 0.5;
+          break;
+        }
+        case 'crate': {
+          // Rahmen + diagonale Strebe + Bretter
+          const edge = Math.min(u, v, 1 - u, 1 - v);
+          const diag = Math.abs(u - v) < 0.06;
+          const frame = edge < 0.08 || diag;
+          const board = (v * 5) % 1 < 0.03;
+          height = frame ? 0.85 : board ? 0.2 : 0.5 + (fine - 0.5) * 0.2;
+          t = frame ? 0.2 + fine * 0.2 : 0.6 + coarse * 0.4;
+          break;
+        }
+        case 'panels': {
+          const k = 2;
+          const px = (u * k) % 1,
+            py = (v * k) % 1;
+          const seam = px < 0.01 || py < 0.01;
+          const rivet = (Math.hypot(px - 0.05, py - 0.05) < 0.015 || Math.hypot(px - 0.95, py - 0.05) < 0.015 || Math.hypot(px - 0.05, py - 0.95) < 0.015 || Math.hypot(px - 0.95, py - 0.95) < 0.015);
+          height = seam ? 0.2 : rivet ? 0.9 : 0.55 + (fine - 0.5) * 0.05;
+          t = coarse * 0.7 + (fine > 0.85 ? 0.3 : 0);
+          r = spec.roughness + (coarse - 0.5) * 0.3;
+          break;
+        }
+        case 'corrugated': {
+          const ridge = Math.sin(u * 24 * Math.PI) * 0.5 + 0.5;
+          height = 0.3 + ridge * 0.5;
+          const rust = fbm(n1, u * P * 2, v * P * 2, 3, 0.5);
+          t = rust > 0.62 ? 1 : coarse * 0.4;
+          r = rust > 0.62 ? 0.9 : spec.roughness;
+          // Rahmen oben/unten
+          if (v < 0.04 || v > 0.96) height = 0.9;
+          break;
+        }
+        case 'grate': {
+          const k = 8;
+          const gx = (u * k) % 1,
+            gy = (v * k) % 1;
+          const bar = gx < 0.22 || gy < 0.22;
+          height = bar ? 0.8 : 0;
+          t = bar ? coarse * 0.3 : 1;
+          break;
+        }
+        case 'hazard': {
+          const s = ((u + v) * 4) % 1;
+          t = s < 0.5 ? 0 : 1;
+          height = 0.5 + (fine - 0.5) * 0.1;
+          if (fine > 0.8) t = Math.min(1, t + 0.4);
+          break;
+        }
+        case 'glass':
+          height = 0.5;
+          t = coarse * 0.3;
+          break;
+        case 'emissive':
+          height = 0.5;
+          t = 0;
+          break;
+      }
+      h[i] = height;
+      tint[i] = Math.max(0, Math.min(1, t));
+      rough[i] = Math.max(0.02, Math.min(1, r + (fine - 0.5) * 0.08));
+    }
+  return { h, tint, rough, N };
+}
+
+function toCanvas(N: number, fill: (data: Uint8ClampedArray) => void) {
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(N, N);
+  fill(img.data);
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+export function getTextures(id: MaterialId, size = 256, anisotropy = 4): TexSet {
+  const key = `${id}:${size}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const spec = MAT_SPECS[id];
+  const { h, tint, rough, N } = generate(id, spec, size);
+  const c1 = spec.color,
+    c2 = spec.color2 ?? spec.color;
+  const albedo = toCanvas(N, (d) => {
+    for (let i = 0; i < N * N; i++) {
+      const t = tint[i];
+      const shade = 0.82 + h[i] * 0.3;
+      d[i * 4] = Math.min(255, (c1[0] + (c2[0] - c1[0]) * t) * shade * 255);
+      d[i * 4 + 1] = Math.min(255, (c1[1] + (c2[1] - c1[1]) * t) * shade * 255);
+      d[i * 4 + 2] = Math.min(255, (c1[2] + (c2[2] - c1[2]) * t) * shade * 255);
+      d[i * 4 + 3] = 255;
+    }
+  });
+  const normal =
+    spec.bump > 0
+      ? toCanvas(N, (d) => {
+          const s = spec.bump * 4;
+          for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++) {
+              const at = (xx: number, yy: number) => h[((yy + N) % N) * N + ((xx + N) % N)];
+              const dx = (at(x + 1, y) - at(x - 1, y)) * s;
+              const dy = (at(x, y + 1) - at(x, y - 1)) * s;
+              const l = Math.hypot(dx, dy, 1);
+              const i = (y * N + x) * 4;
+              d[i] = (-dx / l) * 127.5 + 127.5;
+              d[i + 1] = (dy / l) * 127.5 + 127.5;
+              d[i + 2] = (1 / l) * 127.5 + 127.5;
+              d[i + 3] = 255;
+            }
+        })
+      : null;
+  const roughC = toCanvas(N, (d) => {
+    for (let i = 0; i < N * N; i++) {
+      const v = rough[i] * 255;
+      d[i * 4] = 255;
+      d[i * 4 + 1] = v; // three.js liest Rauheit aus dem G-Kanal
+      d[i * 4 + 2] = spec.metalness * 255;
+      d[i * 4 + 3] = 255;
+    }
+  });
+  const mk = (cv: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = anisotropy;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    return t;
+  };
+  const set: TexSet = { map: mk(albedo, true), normalMap: normal ? mk(normal, false) : null, roughnessMap: mk(roughC, false), spec };
+  cache.set(key, set);
+  return set;
+}
+
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */
+export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.MeshStandardMaterial {
+  const key = `${id}:${quality}`;
+  let m = matCache.get(key);
+  if (m) return m;
+  const size = quality === 'high' ? 512 : 256;
+  const tx = getTextures(id, size, quality === 'high' ? 8 : 4);
+  const spec = tx.spec;
+  m = new THREE.MeshStandardMaterial({
+    map: tx.map,
+    normalMap: tx.normalMap ?? undefined,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughnessMap: tx.roughnessMap,
+    metalnessMap: spec.metalness > 0 ? tx.roughnessMap : null,
+    roughness: 1,
+    metalness: spec.metalness > 0 ? 1 : 0,
+    vertexColors: true,
+    transparent: !!spec.transparent,
+    opacity: spec.transparent ? 0.35 : 1,
+    depthWrite: !spec.transparent,
+    envMapIntensity: 0.8,
+  });
+  if (spec.emissive) {
+    m.emissive = new THREE.Color(spec.color[0], spec.color[1], spec.color[2]);
+    m.emissiveIntensity = spec.emissive;
+    m.toneMapped = true;
+  }
+  m.userData.scale = spec.scale;
+  matCache.set(key, m);
+  return m;
+}
+
+/** Text-Textur (Schilder, Callouts, Bombsite-Marker). */
+export function textTexture(text: string, o: { color?: string; bg?: string; font?: string; w?: number; h?: number; glow?: boolean } = {}) {
+  const w = o.w ?? 512,
+    h = o.h ?? 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  if (o.bg) {
+    ctx.fillStyle = o.bg;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.font = o.font ?? `bold ${Math.floor(h * 0.62)}px "Segoe UI", "Noto Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (o.glow) {
+    ctx.shadowColor = o.color ?? '#fff';
+    ctx.shadowBlur = h * 0.18;
+  }
+  ctx.fillStyle = o.color ?? '#fff';
+  ctx.fillText(text, w / 2, h / 2 + h * 0.04, w * 0.94);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
