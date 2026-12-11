@@ -20,6 +20,7 @@ import { Taxi } from '../game/Taxi';
 import { Traffic } from '../game/Traffic';
 import { DIRS } from '../world/RoadGraph';
 import { Turf } from '../game/Turf';
+import { sameGang } from '../game/Gang';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
@@ -48,7 +49,7 @@ import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
-import { ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
+import { FENCE_PRICE, ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
 import { EmotePanel } from '../ui/Emotes';
 import { Boomboxes } from '../world/Boombox';
 import { drunkStage, DRUNK_MAX, SOBER_RATE } from '../game/Drunk';
@@ -241,6 +242,11 @@ export class Game implements GameContext {
     this.input = new Input(canvas);
     this.crewSys = new Crew(this);
     this.turf = new Turf(this);
+    this.turf.gangHooks = {
+      defended: (spot, gang) => [...this.mp.remotes.values()].some((r) => r.sameRoom && !r.state.ko && sameGang(r.state.g, gang)
+        && Math.hypot(r.position.x - spot.position.x, r.position.z - spot.position.z) < BALANCE.turf.captureRadius * 1.6),
+      claimed: (spot) => this.mp.world('turf', '', spot.id, spot.position),
+    };
     this.jobs = new Jobs(this);
     this.traffic = new Traffic(this.scene, this.city, pop.cars, quality === 'low' ? 0.35 : 0.6);
     this.peds = new Pedestrians(this.scene, this.city, pop.peds);
@@ -282,6 +288,10 @@ export class Game implements GameContext {
       if (from.muted) return;
       this.robbery.heard(from, w, s, n);
       this.race.heard(from, w, s, n, at);
+      if (w === 'turf' && from.state.g) {
+        const spot = this.turf.spots[n];
+        if (spot) this.chat.add('sys', `🏴 „${from.state.g}“ hat das Revier „${spot.name}“ übernommen.`);
+      }
     };
     document.getElementById('ko-giveup')!.addEventListener('click', () => { if (this.rp.downed) this.koTimer = 999; });
     // feste Anzahl Raumlichter (Intensität 0 draußen) → keine Shader-Neukompilierung beim Betreten
@@ -534,6 +544,7 @@ export class Game implements GameContext {
     this.syncSeats();
     if (!this.player.seated) this.player.model.setPose(this.player.alive ? this.rp.pose : 'none');
     this.mp.update(dt, this.mpLocal());
+    this.updateGangTurf(dt);
 
     const pp = this.player.position;
     this.crewSys.update(dt);
@@ -617,6 +628,8 @@ export class Game implements GameContext {
       spots: this.turf.spots,
       ownedSpots: this.turf.ownedCount,
       capture: this.turf.activeCapture,
+      captureLabel: this.turf.captureLabel,
+      captureProgress: this.turf.captureProgress,
       action: this.car || inCreator || this.fading ? null : this.currentAction()?.label ?? null,
       objective: inCreator ? '' : this.objective(),
       cameraYaw: this.rig.yaw,
@@ -1181,6 +1194,7 @@ export class Game implements GameContext {
       room: this.interior ? this.roomNow : '',
       jailed: this.state.jail > 0,
       gang: this.state.gang,
+      turf: this.state.gangTurf,
       boombox: this.boombox ? [Math.round(this.boombox.x * 100) / 100, Math.round(this.boombox.y * 100) / 100, Math.round(this.boombox.z * 100) / 100] : null,
     };
   }
@@ -1736,6 +1750,11 @@ export class Game implements GameContext {
         sms: g.smsApi(),
         dial: (id: string) => { const r = g.mp.byId(id); if (!r) return 'Nicht mehr online.'; const e = g.rp.dial(r); if (!e) g.phone.close(); return e; },
         wire: (id: string, n: number) => { const r = g.mp.byId(id); return r ? g.rp.wire(r, n) : 'Nicht mehr online.'; },
+        bills: {
+          list: () => g.rp.bills,
+          pay: (i: number) => g.rp.payBill(i),
+          decline: (i: number) => g.rp.declineBill(i),
+        },
         gang: {
           get mine() { return g.state.gang; },
           found: (name: string, color: string) => g.rp.foundGang(name, color),
@@ -1888,6 +1907,12 @@ export class Game implements GameContext {
         run: () => { this.buy(id); this.openShop(shop); },
       };
     });
+    const hr = this.tod.hours % 24;
+    if (hr >= 22 || hr < 5) {
+      const it = ITEMS.contraband;
+      const full = count(s.items, 'contraband') >= MAX_STACK;
+      items.push({ label: `${it.icon} ${it.name} – unter der Theke · ${it.price} $${full ? ' (voll)' : ''}`, disabled: s.cash < it.price || full, run: () => { this.buy('contraband'); this.openShop(shop); } });
+    }
     if (this.rp.job !== 'police') items.push({ label: `🔫 ${this.robbery.label(shop)}`, danger: true, run: () => this.robbery.act(shop) });
     this.chat.menu(`🛒 ${shop.name}`, `Bargeld: ${s.cash.toLocaleString('de-DE')} $ · Rucksack im Handy`, items);
   }
@@ -1908,6 +1933,7 @@ export class Game implements GameContext {
     if (!count(this.state.items, id)) return 'Hast du nicht.';
     if (!pl.alive) return 'Du bist bewusstlos.';
     if (id === 'lockpick') return 'Der Dietrich wird beim nächsten Autoknacken automatisch benutzt.';
+    if (id === 'contraband') return this.fence();
     if (id === 'boombox') return this.toggleBoombox();
     if (id === 'flowers') {
       takeItem(this.state.items, id);
@@ -2041,6 +2067,69 @@ export class Game implements GameContext {
     }
     if (up && st === 3) this.bus.emit('toast', { text: '🤢 Sturzbetrunken! Noch ein Glas und es gibt einen Filmriss', kind: 'bad' });
     if (!up && st === 0) this.bus.emit('toast', { text: '😌 Wieder nüchtern', kind: 'good' });
+  }
+
+  private gangTurfT = 0;
+  private turfWarned = new Map<number, number>();
+  /** Gang-Reviere: Register der anderen einarbeiten, Angriffe auf eigene Reviere melden */
+  private updateGangTurf(dt: number): void {
+    this.gangTurfT += dt;
+    if (this.gangTurfT < 1) return;
+    this.gangTurfT = 0;
+    const gang = this.state.gang;
+    const led = this.turf.ledger;
+    const changed = new Set<number>();
+    for (const r of this.mp.remotes.values()) {
+      if (r.muted || !r.state.tf.length) continue;
+      for (const c of r.state.tf) {
+        const before = led.get(c[0]);
+        if (!led.merge([c]).length) continue;
+        changed.add(c[0]);
+        const spot = this.turf.spots[c[0]];
+        if (gang && spot && before && sameGang(before[2], gang.name) && !sameGang(c[2], gang.name)) {
+          this.bus.emit('toast', { text: `🏴 Revier „${spot.name}“ an „${c[2]}“ verloren!`, kind: 'bad' });
+        }
+      }
+    }
+    if (changed.size) {
+      this.turf.refresh([...changed]);
+      this.state.gangTurf = led.list();
+    }
+    if (!gang) return;
+    const now = performance.now();
+    for (const spot of this.turf.spots) {
+      const claim = led.get(spot.id);
+      if (!claim || !sameGang(claim[2], gang.name)) continue;
+      const foe = [...this.mp.remotes.values()].find((r) => r.state.g && !sameGang(r.state.g, gang.name) && !r.muted && !r.state.ko
+        && Math.hypot(r.position.x - spot.position.x, r.position.z - spot.position.z) < BALANCE.turf.captureRadius);
+      if (!foe || now - (this.turfWarned.get(spot.id) ?? -1e9) < 45000) continue;
+      this.turfWarned.set(spot.id, now);
+      this.audio.radioBeep();
+      this.bus.emit('toast', { text: `⚠️ „${foe.state.g}“ greift euer Revier „${spot.name}“ an!`, kind: 'bad' });
+      this.chat.add('sys', `⚠️ ${foe.name} („${foe.state.g}“) steht in eurem Revier „${spot.name}“ – GPS gesetzt.`);
+      this.setWaypoint({ x: spot.position.x, z: spot.position.z }, `Revier „${spot.name}“ verteidigen`);
+    }
+  }
+
+  /** Schmuggelware beim Hehler verticken (nachts) */
+  private fence(): string | null {
+    const hr = this.tod.hours % 24;
+    if (!(hr >= 22 || hr < 5)) return 'Der Hehler kauft nur nachts (22–5 Uhr).';
+    if (this.car || this.riding) return 'Steig erst aus.';
+    if (this.interior) return 'Nicht hier drin – der Hehler wartet draußen.';
+    const cops = [...this.mp.remotes.values()].some((r) => r.sameRoom && r.state.job === 'police' && r.position.distanceTo(this.player.position) < 40);
+    if (cops) return 'Zu viel Polizei in der Nähe – der Hehler traut sich nicht.';
+    takeItem(this.state.items, 'contraband');
+    this.state.cash += FENCE_PRICE;
+    this.audio.cash();
+    this.rp.command({ kind: 'chat', ch: 'me', tx: 'übergibt jemandem im Schatten ein Paket und steckt ein Bündel Scheine ein.' });
+    this.bus.emit('toast', { text: `📦 Schmuggelware vertickt: +${FENCE_PRICE} $`, kind: 'good' });
+    if (Math.random() < 0.25) {
+      this.bus.emit('toast', { text: '👀 Ein Zeuge hat dich gesehen!', kind: 'bad' });
+      this.crime('smuggling');
+    }
+    this.save();
+    return null;
   }
 
   private callKey = '';

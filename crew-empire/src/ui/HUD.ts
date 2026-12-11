@@ -19,6 +19,9 @@ export interface HudFrame {
   spots: Spot[];
   ownedSpots: number;
   capture: Spot | null;
+  /** Gang-Übernahme: eigener Text und Fortschritt */
+  captureLabel: string | null;
+  captureProgress: number;
   action: string | null;
   objective: string;
   cameraYaw: number;
@@ -170,8 +173,8 @@ export class HUD {
     if (f.capture) {
       cap.classList.add('show');
       const guards = f.capture.guards.filter((g) => g.alive).length;
-      this.set('capture-label', guards > 0 ? `Schalte die Wache aus (${guards})` : `Erobere „${f.capture.name}“`);
-      this.set('capture-fill', `${f.capture.progress * 100}%`, 'width');
+      this.set('capture-label', f.captureLabel ?? (guards > 0 ? `Schalte die Wache aus (${guards})` : `Erobere „${f.capture.name}“`));
+      this.set('capture-fill', `${(f.captureLabel ? f.captureProgress : f.capture.progress) * 100}%`, 'width');
     } else cap.classList.remove('show');
 
     // Aktions-Button
@@ -222,7 +225,7 @@ export class HUD {
     ctx.fillRect(f.hq.x - 3, f.hq.z - 3, 6, 6);
     // Reviere
     for (const s of f.spots) {
-      ctx.fillStyle = s.owner === 0 ? CREW_COLOR : factionById(s.owner)!.color;
+      ctx.fillStyle = s.gangColor ?? (s.owner === 0 ? CREW_COLOR : factionById(s.owner)!.color);
       ctx.globalAlpha = 0.85;
       ctx.beginPath();
       ctx.arc(s.position.x, s.position.z, 5, 0, Math.PI * 2);

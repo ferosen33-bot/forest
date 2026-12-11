@@ -1,5 +1,6 @@
 // Spielstand: alles, was gespeichert wird. Neue Felder einfach hier ergänzen
 // (und in `load` einen Standardwert setzen, damit alte Spielstände weiter laden).
+import { cleanClaims, type TurfClaim } from './GangTurf';
 import { cleanGang, type Gang } from './Gang';
 import type { QualityLevel } from '../config';
 import type { Outfit } from '../entities/CharacterModel';
@@ -38,6 +39,8 @@ export interface GameStateData {
   jailStars: number;
   /** eigene Gang / Gruppe */
   gang: Gang | null;
+  /** Register der Gang-Reviere, wie zuletzt bekannt */
+  gangTurf: TurfClaim[];
   /** wann zuletzt gespeichert (ms) – entscheidet zwischen Handy- und Cloud-Spielstand */
   savedAt?: number;
 }
@@ -66,6 +69,7 @@ export function newState(): GameStateData {
     jail: 0,
     jailStars: 0,
     gang: null,
+    gangTurf: [],
   };
 }
 
@@ -83,6 +87,7 @@ export function loadState(): GameStateData {
 export function cleanState(s: GameStateData): GameStateData {
   s.items = cleanBag(s.items);
   s.gang = cleanGang(s.gang);
+  s.gangTurf = cleanClaims(s.gangTurf);
   s.jail = Math.max(0, Math.min(180, Number(s.jail) || 0));
   return s;
 }

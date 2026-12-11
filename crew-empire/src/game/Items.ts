@@ -1,6 +1,6 @@
 // Gegenstände: in Läden kaufen, im Rucksack (Handy) tragen, benutzen oder anderen Spielern geben.
 
-export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail' | 'boombox';
+export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail' | 'boombox' | 'contraband';
 
 export interface ItemDef {
   id: ItemId;
@@ -15,7 +15,7 @@ export interface ItemDef {
 }
 
 /** Reihenfolge = Nummer im Netz (nicht umsortieren, nur hinten anhängen) */
-export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail', 'boombox'];
+export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail', 'boombox', 'contraband'];
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   drink: { id: 'drink', name: 'Energydrink', icon: '🥤', price: 15, text: '+25 Leben', heal: 25 },
@@ -26,11 +26,17 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   cocktail: { id: 'cocktail', name: 'Cocktail', icon: '🍹', price: 18, text: 'Solara Sunset – haut ordentlich rein', heal: 5, alc: 0.5 },
   medkit: { id: 'medkit', name: 'Verbandskasten', icon: '🩹', price: 120, text: 'Volle Gesundheit', heal: 9999 },
   lockpick: { id: 'lockpick', name: 'Dietrich', icon: '🪛', price: 200, text: 'Nächstes geparktes Auto leise knacken – kein Zeuge ruft die Polizei', heal: 0 },
+  contraband: { id: 'contraband', name: 'Schmuggelware', icon: '📦', price: 300, text: 'Nachts beim Hehler verticken (+520 $) – die Polizei beschlagnahmt sie', heal: 0 },
   flowers: { id: 'flowers', name: 'Blumenstrauß', icon: '💐', price: 40, text: 'Zum Verschenken', heal: 0 },
 };
 
 /** Was die Läden führen (Juwelier & Pfandhaus haben auch Werkzeug) */
 export const SHOP_ITEMS: readonly ItemId[] = ['coffee', 'drink', 'beer', 'cocktail', 'burger', 'medkit', 'flowers', 'boombox', 'lockpick'];
+
+/** verboten: die Polizei kann sie bei einer Durchsuchung beschlagnahmen */
+export const ILLEGAL: readonly ItemId[] = ['lockpick', 'contraband'];
+/** Was der Hehler für Schmuggelware zahlt */
+export const FENCE_PRICE = 520;
 
 export const MAX_STACK = 10;
 

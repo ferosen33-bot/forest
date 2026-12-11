@@ -7,6 +7,8 @@ import { Character } from '../entities/Character';
 import * as Tex from '../world/Textures';
 import { CREW_COLOR, factionById, RIVALS, rivalOutfit } from './Factions';
 import type { GameContext } from './Context';
+import { sameGang } from './Gang';
+import { GANG_CLAIM_TIME, GANG_INCOME, TurfLedger } from './GangTurf';
 
 export interface Spot {
   id: number;
@@ -17,6 +19,10 @@ export interface Spot {
   tier: number;
   guards: Character[];
   progress: number;
+  /** Fortschritt der Übernahme für die eigene Gang */
+  gangProgress: number;
+  /** Farbe der Gang, der das Revier gehört (null = keine) */
+  gangColor: string | null;
   respawnTimer: number;
   ring: THREE.Mesh;
   beam: THREE.Mesh;
@@ -47,13 +53,27 @@ const beamFrag = /* glsl */ `
     gl_FragColor = vec4(uColor * a * 1.6, a);
   }`;
 
+export interface GangTurfHooks {
+  /** steht ein Mitglied dieser Gang im Ring (verteidigt)? */
+  defended(spot: Spot, gang: string): boolean;
+  /** eigene Gang hat übernommen */
+  claimed(spot: Spot): void;
+}
+
 export class Turf {
   readonly spots: Spot[] = [];
+  /** wem welches Revier gehört – zwischen echten Spielern geteilt */
+  readonly ledger: TurfLedger;
+  gangHooks: GangTurfHooks | null = null;
+  /** Text und Fortschritt für den Eroberungsbalken (Gang-Übernahme) */
+  captureLabel: string | null = null;
+  captureProgress = 0;
   private incomeTimer = 0;
   private time = 0;
   private rng = new Random(4242);
 
   constructor(private ctx: GameContext) {
+    this.ledger = new TurfLedger(ctx.state.gangTurf);
     const ringTex = Tex.ringTexture(256);
     const { city } = ctx;
     const n = city.roadCenters.length;
@@ -91,7 +111,7 @@ export class Turf {
 
       const spot: Spot = {
         id: idx, name: STREET_NAMES[idx % STREET_NAMES.length], position: pos,
-        owner: ctx.state.ownedSpots.includes(idx) ? 0 : faction.id, tier, guards: [], progress: 0, respawnTimer: 0,
+        owner: ctx.state.ownedSpots.includes(idx) ? 0 : faction.id, tier, guards: [], progress: 0, gangProgress: 0, gangColor: null, respawnTimer: 0,
         ring, beam, ringMat, beamMat,
       };
       this.spots.push(spot);
@@ -135,8 +155,18 @@ export class Turf {
     spot.guards = [];
   }
 
+  /** Farben neu setzen (nach Änderungen im Register) */
+  refresh(ids: readonly number[]): void {
+    for (const id of ids) {
+      const s = this.spots[id];
+      if (s) this.refreshVisual(s);
+    }
+  }
+
   private refreshVisual(spot: Spot): void {
-    const color = new THREE.Color(spot.owner === 0 ? CREW_COLOR : factionById(spot.owner)!.color);
+    const claim = this.ledger.get(spot.id);
+    spot.gangColor = claim ? claim[3] : null;
+    const color = new THREE.Color(claim ? claim[3] : spot.owner === 0 ? CREW_COLOR : factionById(spot.owner)!.color);
     spot.ringMat.color.copy(color).multiplyScalar(1.6);
     spot.beamMat.uniforms.uColor.value.copy(color);
   }
@@ -162,6 +192,8 @@ export class Turf {
     const R = BALANCE.rival;
     this.time += dt;
     this.activeCapture = null;
+    this.captureLabel = null;
+    const gang = state.gang;
 
     for (const spot of this.spots) {
       spot.beamMat.uniforms.uTime.value = this.time;
@@ -217,6 +249,21 @@ export class Turf {
         }
       }
 
+      // Übernahme für die eigene Gang: nur Reviere, die du den KI-Gangs schon abgenommen hast
+      if (spot.owner === 0 && gang) {
+        const claim = this.ledger.get(spot.id);
+        const inRing = player.alive && !player.inVehicle && Math.hypot(player.position.x - spot.position.x, player.position.z - spot.position.z) < T.captureRadius;
+        if (inRing && !(claim && sameGang(claim[2], gang.name))) {
+          this.activeCapture = spot;
+          const blocked = !!claim && !!this.gangHooks?.defended(spot, claim[2]);
+          if (!blocked) spot.gangProgress += dt / GANG_CLAIM_TIME;
+          this.captureLabel = blocked ? `„${claim![2]}“ verteidigt – schalte sie aus` : claim ? `Übernimm „${spot.name}“ von „${claim[2]}“` : `„${spot.name}“ für „${gang.name}“ einnehmen`;
+          this.captureProgress = Math.min(1, spot.gangProgress);
+          if (spot.gangProgress >= 1) this.gangClaim(spot, gang.name, gang.color);
+        } else spot.gangProgress = Math.max(0, spot.gangProgress - dt * 0.5);
+        spot.beamMat.uniforms.uPulse.value = spot.gangProgress;
+      }
+
       // Eroberung
       if (spot.owner !== 0) {
         const guardsUp = spot.guards.some((g) => g.alive && g.position.distanceTo(spot.position) < T.guardClearRadius);
@@ -252,7 +299,24 @@ export class Turf {
         this.ctx.bus.emit('toast', { text: `Schutzgeld aus ${this.ownedCount} Revieren: +${income} $`, kind: 'good' });
         this.ctx.bus.emit('stateChanged');
       }
+      const mine = gang ? this.ledger.countOf(gang.name) : 0;
+      if (mine > 0) {
+        state.cash += mine * GANG_INCOME;
+        this.ctx.bus.emit('toast', { text: `🏴 Gang-Schutzgeld aus ${mine} Revieren: +${mine * GANG_INCOME} $`, kind: 'good' });
+        this.ctx.bus.emit('stateChanged');
+      }
     }
+  }
+
+  private gangClaim(spot: Spot, name: string, color: string): void {
+    spot.gangProgress = 0;
+    this.ledger.claim(spot.id, name, color);
+    this.ctx.state.gangTurf = this.ledger.list();
+    this.refreshVisual(spot);
+    this.ctx.bus.emit('toast', { text: `🏴 „${spot.name}“ gehört jetzt „${name}“!`, kind: 'level' });
+    this.ctx.reward(30 * spot.tier, 0, spot.position);
+    this.gangHooks?.claimed(spot);
+    this.ctx.save();
   }
 
   private capture(spot: Spot): void {

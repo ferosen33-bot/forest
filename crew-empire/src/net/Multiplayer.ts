@@ -2,6 +2,7 @@
 // RemotePlayer und reicht Chat und Aktionen an das Rollenspiel weiter.
 import * as THREE from 'three';
 import { INTERIOR_ORIGIN } from '../world/Interior';
+import type { TurfClaim } from '../game/GangTurf';
 import type { Ground } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle } from '../entities/Vehicle';
@@ -34,6 +35,7 @@ export interface MpLocal {
   boombox: [number, number, number] | null;
   /** eigene Gang */
   gang: { name: string; color: string; leader: boolean } | null;
+  turf: TurfClaim[];
 }
 
 export type MpStatus = 'offline' | 'connecting' | 'online' | 'failed';
@@ -173,7 +175,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, tf: local.turf, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};

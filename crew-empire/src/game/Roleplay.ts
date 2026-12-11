@@ -13,7 +13,9 @@ import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
 import { slur } from './Drunk';
 import { Feed, type Post } from './Feed';
+import { BILL_AMOUNTS, BILL_REASONS, decodeBill, encodeBill, MAX_OPEN_BILLS, type Bill } from './Bills';
 import { GANG_PRICE, gangName, sameGang } from './Gang';
+import { ILLEGAL, ITEMS, ITEM_IDS, count } from './Items';
 import type { GameStateData } from './State';
 
 export interface JobDef {
@@ -118,6 +120,10 @@ export class Roleplay {
   /** Telefonat: wählt (out), klingelt bei mir (in), verbunden (on) */
   call: { id: string; name: string; state: 'out' | 'in' | 'on'; t: number } | null = null;
   private ringT = 0;
+  /** offene Rechnungen an mich */
+  readonly bills: Bill[] = [];
+  /** von mir gestellte Rechnungen: Peer-ID → Beträge */
+  private issued = new Map<string, number[]>();
   private poseSeen: Pose = 'none';
   private poseT = 0;
   /** Birdy: Posts aller Spieler */
@@ -295,6 +301,7 @@ export class Roleplay {
     if (gang?.leader && sameGang(gang.name, s.g)) items.push({ label: `🚪 Aus „${gang.name}“ werfen`, danger: true, run: () => { h.mp.act(r, 'gkick'); this.gangSay(`${r.name} wurde aus der Gang geworfen.`); } });
     items.push({ label: '🎲 Würfelduell um Geld …', disabled: cash < DUEL_BETS[0], run: () => h.chat.menu(`🎲 Würfelduell mit ${r.name}`, 'Beide würfeln zwei Würfel – die höhere Summe gewinnt den Einsatz', DUEL_BETS.map((b) => ({ label: `🎲 um ${b} $`, disabled: h.state.cash < b, run: () => this.duel(r, b) }))) });
     items.push(...h.giftMenu(r));
+    items.push({ label: '🧾 Rechnung stellen …', run: () => this.billMenu(r) });
     items.push({ label: '🪪 Ausweis zeigen', run: () => { h.mp.act(r, 'id'); h.chat.add('me', `* ${h.state.playerName} zeigt ${r.name} den Ausweis.`); } });
     if (this.job === 'police' && s.j) {
       items.push({ label: '🔓 Aus der Haft entlassen', run: () => { h.mp.act(r, 'free'); h.chat.add('me', `* ${h.state.playerName} schließt die Zelle auf und lässt ${r.name} gehen.`); } });
@@ -306,6 +313,7 @@ export class Roleplay {
         items.push({ label: '🚶 Abführen (folgt dir, steigt mit ein)', run: () => this.police(r, 'escort') });
         items.push({ label: '🚔 Festnehmen (ins Revier)', danger: true, run: () => this.police(r, 'arrest') });
       }
+      items.push({ label: '🔍 Durchsuchen', disabled: s.pose !== 'cuffed' && s.pose !== 'handsup', run: () => { h.mp.act(r, 'frisk'); h.chat.add('me', `* ${h.state.playerName} tastet ${r.name} ab und durchsucht die Taschen.`); } });
       items.push({ label: '🍺 Alkoholtest', run: () => { h.mp.act(r, 'breath'); h.chat.add('me', `* ${h.state.playerName} hält ${r.name} ein Alkoholtestgerät hin.`); } });
       for (const n of [100, 300, 750]) items.push({ label: `🧾 Strafzettel ${n} $`, run: () => { h.mp.act(r, 'fine', n); h.chat.add('sys', `Strafzettel über ${n} $ an ${r.name} ausgestellt.`); } });
     }
@@ -464,6 +472,60 @@ export class Roleplay {
     return [...this.h.mp.remotes.values()].filter((r) => sameGang(r.state.g, g.name));
   }
 
+  // ---------------------------------------------------------------- Rechnungen
+
+  private billMenu(r: RemotePlayer): void {
+    const h = this.h;
+    const first: Record<JobId, number> = { civ: 7, police: 4, medic: 1, mech: 0, taxi: 2 };
+    const order = [first[this.job], ...BILL_REASONS.map((_, i) => i).filter((i) => i !== first[this.job])];
+    h.chat.menu(`🧾 Rechnung an ${r.name}`, 'Wofür?', order.map((ri) => ({
+      label: BILL_REASONS[ri],
+      run: () => h.chat.menu(`🧾 ${BILL_REASONS[ri]} · ${r.name}`, 'Wie viel?', BILL_AMOUNTS.map((n) => ({
+        label: `${n.toLocaleString('de-DE')} $`,
+        run: () => {
+          h.mp.act(r, 'bill', encodeBill(n, ri));
+          const list = this.issued.get(r.id) ?? [];
+          list.push(n);
+          this.issued.set(r.id, list.slice(-MAX_OPEN_BILLS));
+          h.chat.add('sys', `Rechnung über ${n} $ (${BILL_REASONS[ri]}) an ${r.name} gestellt.`);
+        },
+      }))),
+    })));
+  }
+
+  /** offene Rechnung bezahlen. null = ok, sonst Hinweis */
+  payBill(i: number): string | null {
+    const h = this.h;
+    const b = this.bills[i];
+    if (!b) return 'Rechnung nicht gefunden.';
+    const r = h.mp.byId(b.from);
+    if (!r) return `${b.name} ist gerade nicht online.`;
+    if (h.state.cash < b.amount) return 'Nicht genug Geld.';
+    h.state.cash -= b.amount;
+    h.mp.act(r, 'billPaid', b.amount);
+    this.bills.splice(i, 1);
+    h.sound('cash');
+    h.chat.add('sys', `Rechnung von ${b.name} bezahlt: ${b.amount} $ (${b.reason}).`);
+    h.save();
+    return null;
+  }
+
+  declineBill(i: number): void {
+    const b = this.bills[i];
+    if (!b) return;
+    const r = this.h.mp.byId(b.from);
+    if (r) this.h.mp.act(r, 'billNo', b.amount);
+    this.bills.splice(i, 1);
+  }
+
+  private takeIssued(from: RemotePlayer, n: number): boolean {
+    const list = this.issued.get(from.id);
+    const k = list ? list.indexOf(n) : -1;
+    if (!list || k < 0) return false;
+    list.splice(k, 1);
+    return true;
+  }
+
   private gangSay(tx: string): void {
     const h = this.h;
     if (!h.state.gang) return;
@@ -543,6 +605,62 @@ export class Roleplay {
         if (this.call?.id !== from.id) return;
         this.endCall(n === 1 ? `${from.name} ist gerade besetzt` : this.call.state === 'out' ? `${from.name} hat abgelehnt` : `${from.name} hat aufgelegt`);
         return;
+      case 'bill': {
+        const b = decodeBill(n);
+        if (!b || !near) return;
+        const bill: Bill = { from: from.id, name: from.name, amount: b.amount, reason: b.reason, at: Date.now() };
+        const job = JOB_DEFS[from.state.job];
+        h.sound('sms');
+        h.chat.ask('🧾 Rechnung', `${from.name}${from.state.job !== 'civ' ? ` (${job.label})` : ''}: ${b.reason} – ${b.amount.toLocaleString('de-DE')} $`, `Bezahlen`, 'Später', (ok) => {
+          this.bills.push(bill);
+          while (this.bills.length > MAX_OPEN_BILLS) this.bills.shift();
+          if (ok) {
+            const err = this.payBill(this.bills.length - 1);
+            if (err) h.toast(`🧾 ${err} Die Rechnung liegt im Handy (Konto).`, 'bad');
+          } else h.toast('🧾 Rechnung liegt im Handy unter Konto', 'info');
+        });
+        return;
+      }
+      case 'billPaid':
+        if (n <= 0 || !this.takeIssued(from, n)) return;
+        h.state.cash += n;
+        h.sound('cash');
+        h.toast(`🧾 ${from.name} hat deine Rechnung bezahlt: +${n.toLocaleString('de-DE')} $`, 'good');
+        h.save();
+        return;
+      case 'billNo':
+        if (!this.takeIssued(from, n)) return;
+        h.chat.add('sys', `${from.name} hat deine Rechnung über ${n} $ abgelehnt.`);
+        return;
+      case 'frisk': {
+        if (!near || from.state.job !== 'police' || !(this.cuffed || this.pose === 'handsup')) return;
+        const bag = h.state.items;
+        const found = ITEM_IDS.filter((id) => count(bag, id) > 0).map((id) => `${count(bag, id)}× ${ITEMS[id].name}`);
+        const bad = ILLEGAL.reduce((k, id) => k + count(bag, id), 0);
+        this.command({ kind: 'chat', ch: 'do', tx: `Durchsuchung: ${found.length ? found.join(', ') : 'nichts dabei'} · ${h.state.cash.toLocaleString('de-DE')} $ Bargeld${bad ? ' – Verbotenes!' : ''}` });
+        h.mp.act(from, 'friskRes', bad);
+        return;
+      }
+      case 'friskRes':
+        if (this.job !== 'police' || !near) return;
+        if (n <= 0) { h.toast(`🔍 ${from.name}: nichts Verbotenes`, 'info'); return; }
+        h.chat.ask('🔍 Verbotenes gefunden', `${from.name} hat ${n} verbotene Sache${n === 1 ? '' : 'n'} dabei (Dietrich / Schmuggelware).`, 'Beschlagnahmen', 'Lassen', (ok) => {
+          if (!ok || !h.mp.byId(from.id)) return;
+          h.mp.act(from, 'seize');
+          h.chat.add('me', `* ${h.state.playerName} beschlagnahmt die verbotenen Sachen von ${from.name}.`);
+          h.reward(15 * n, 40 * Math.min(n, 10), from.position);
+        });
+        return;
+      case 'seize': {
+        if (!near || from.state.job !== 'police' || !(this.cuffed || this.pose === 'handsup')) return;
+        const bag = h.state.items;
+        const gone = ILLEGAL.filter((id) => count(bag, id) > 0).map((id) => { const k = count(bag, id); delete bag[id]; return `${k}× ${ITEMS[id].name}`; });
+        if (!gone.length) return;
+        this.command({ kind: 'chat', ch: 'do', tx: `Beschlagnahmt: ${gone.join(', ')}` });
+        h.toast('🔍 Die Polizei hat deine verbotenen Sachen beschlagnahmt', 'bad');
+        h.save();
+        return;
+      }
       case 'wire':
         if (n <= 0) return;
         h.state.cash += n;

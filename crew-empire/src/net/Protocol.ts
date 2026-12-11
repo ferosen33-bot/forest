@@ -4,6 +4,8 @@
 // Zustand: so kommen sie bei allen an, die gerade da sind – egal, welche Rechte sie im Raum haben.
 import type { HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
 import type { Finish, VehicleKind } from '../entities/Vehicle';
+import { MAX_BILL } from '../game/Bills';
+import { cleanClaims, type TurfClaim } from '../game/GangTurf';
 
 export const PROTO = 1;
 
@@ -36,9 +38,11 @@ export type ActKind =
   | 'ginvite' | 'gkick' // Gang: einladen, rauswerfen (nur der Chef)
   | 'duel' | 'duelRes' // Würfelduell: Herausforderung (n = Einsatz), Ergebnis (n = Einsatz × 2 + 1 wenn der Herausforderer gewinnt, 0 = abgelehnt)
   | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
+  | 'bill' | 'billPaid' | 'billNo' // Rechnung (n = Betrag × 16 + Grund, siehe Bills.ts), bezahlt (n = Betrag), abgelehnt
+  | 'frisk' | 'friskRes' | 'seize' // Polizei: durchsuchen, Antwort (n = Anzahl verbotener Sachen), beschlagnahmen
   | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick'];
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick', 'bill', 'billPaid', 'billNo', 'frisk', 'friskRes', 'seize'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -50,8 +54,9 @@ export type WorldKind =
   | 'raceLeave' // steigt aus dem Rennen von s aus
   | 'raceGo' // Start! (s = eigene Rennen-ID, n = Teilnehmerzahl)
   | 'raceCp' // Kontrollpunkt n erreicht (s = Veranstalter)
-  | 'raceFin'; // im Ziel (s = Veranstalter, n = Zeit in ms)
-export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'robJoin', 'race', 'raceJoin', 'raceLeave', 'raceGo', 'raceCp', 'raceFin'];
+  | 'raceFin' // im Ziel (s = Veranstalter, n = Zeit in ms)
+  | 'turf'; // Gang-Revier übernommen (n = Revier-Nummer, Gang steht im Zustand des Senders)
+export const WORLD_KINDS: readonly WorldKind[] = ['rob', 'robEnd', 'robJoin', 'race', 'raceJoin', 'raceLeave', 'raceGo', 'raceCp', 'raceFin', 'turf'];
 
 export type NetEvent =
   | { i: number; k: 'chat'; ch: ChatChannel; tx: string; x: number; z: number }
@@ -106,6 +111,8 @@ export interface NetState {
   g: string;
   gc: string;
   gl: boolean;
+  /** Register der Gang-Reviere (siehe GangTurf.ts) */
+  tf: TurfClaim[];
   ev: NetEvent[];
 }
 
@@ -227,7 +234,7 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
   if (e.k === 'act') {
     const to = cleanId(e.to);
     if (!to || !ACTS.includes(e.a as ActKind)) return null;
-    const cap = e.a === 'hit' ? MAX_HIT : MAX_CASH;
+    const cap = e.a === 'hit' ? MAX_HIT : e.a === 'bill' ? MAX_BILL * 16 + 15 : MAX_CASH;
     return { i: e.i, k: 'act', to, a: e.a as ActKind, n: Math.round(num(e.n, 0, cap)) };
   }
   return null;
@@ -265,6 +272,7 @@ export function sanitizeState(raw: unknown): NetState | null {
     g: cleanText(s.g, 20),
     gc: color(s.gc, '#ffffff'),
     gl: bool(s.gl),
+    tf: cleanClaims(s.tf),
     ev,
   };
 }

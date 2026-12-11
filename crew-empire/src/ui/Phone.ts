@@ -3,6 +3,7 @@
 import type { BoardRow, RaceStats } from '../net/Cloud';
 import type { Sms } from '../game/Messages';
 import { ago, type Post } from '../game/Feed';
+import type { Bill } from '../game/Bills';
 import { GANG_COLORS, GANG_PRICE, type Gang } from '../game/Gang';
 import type { ItemDef, ItemId } from '../game/Items';
 import type * as THREE from 'three';
@@ -99,6 +100,14 @@ export interface PhoneRp {
   /** überweisen. null = ok, sonst Hinweis */
   wire(id: string, n: number): string | null;
   readonly gang: PhoneGang;
+  readonly bills: PhoneBills;
+}
+
+export interface PhoneBills {
+  list(): readonly Bill[];
+  /** null = bezahlt, sonst Hinweis */
+  pay(i: number): string | null;
+  decline(i: number): void;
 }
 
 export interface PhoneGang {
@@ -319,6 +328,7 @@ export class Phone {
         return `${this.header('Konto')}
           <div class="card"><p>Kontostand</p><div class="big-num">${s.cash.toLocaleString('de-DE')} $</div></div>
           <div class="card"><h4>Level ${s.level} · ${rankTitle(s.level)}</h4><p>${s.xp} / ${need} XP</p></div>
+          ${this.billsCard()}
           ${this.wireCard()}
           <div class="card"><p>Reviere: ${h.spots().filter((x) => x.owner === 0).length} / ${h.spots().length}<br>Rivalen ausgeschaltet: ${s.totalKos}<br>Kurierjobs: ${s.jobsDone} · Taxifahrten: ${s.taxiFares}<br>Fahrzeuge: ${s.ownedVehicles.length}</p></div>`;
       }
@@ -375,6 +385,14 @@ export class Phone {
           <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private billsCard(): string {
+    const bills = this.host.rp.bills.list();
+    if (!bills.length) return '';
+    return `<div class="card"><h4>🧾 Offene Rechnungen (${bills.length})</h4>${bills.map((b, i) => `
+      <div class="row2" style="margin-top:8px"><div><b>${b.amount.toLocaleString('de-DE')} $</b> · ${esc(b.reason)}<br><span style="opacity:.6;font-size:12px">von ${esc(b.name)}</span></div>
+      <div style="display:flex;gap:6px"><button class="pbtn alt" data-bill-no="${i}">✕</button><button class="pbtn" data-bill-pay="${i}">Bezahlen</button></div></div>`).join('')}</div>`;
   }
 
   private wireCard(): string {
@@ -512,6 +530,17 @@ export class Phone {
       this.go('gang');
     });
     act('gang-leave', () => { h.rp.gang.leave(); this.go('gang'); });
+    scr.querySelectorAll<HTMLElement>('[data-bill-pay]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = h.rp.bills.pay(Number(b.dataset.billPay));
+      if (err) h.toast(err);
+      this.go('bank');
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-bill-no]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      h.rp.bills.decline(Number(b.dataset.billNo));
+      this.go('bank');
+    }));
     for (const id of ['#wire-n', '#gang-name']) {
       const el = scr.querySelector<HTMLInputElement>(id);
       if (el) for (const ev of ['keydown', 'keyup', 'keypress'] as const) el.addEventListener(ev, (e) => e.stopPropagation());
