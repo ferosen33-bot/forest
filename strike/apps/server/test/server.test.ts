@@ -1,0 +1,295 @@
+/**
+ * Integrationstests: echter Colyseus-Server (WebSocket) + mehrere echte SDK-Clients im selben Prozess.
+ * Prüft REST-Auth, Unranked-Raum (Bots, Bewegung, Chat-Sichtbarkeit), Ranked-Queue mit Ready-Check,
+ * Reconnect nach Verbindungsabbruch, Abbruch/Aufgabe mit Strafe und Ergebnis-Speicherung.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import { BTN, MSG, type MatchInfo, type RosterEntry, type SimEvent, type Snapshot } from '@strike/shared';
+import { createGameServer } from '../src/app';
+import { MemoryStore } from '../src/store';
+
+const PORT = 21000 + Math.floor(Math.random() * 2000);
+const URL = `http://127.0.0.1:${PORT}`;
+const store = new MemoryStore();
+let server: ReturnType<typeof createGameServer>['server'];
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until<T>(fn: () => T | undefined | null | false, ms = 8000, label = 'Bedingung'): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error(`Timeout: ${label}`);
+    await wait(25);
+  }
+}
+
+async function api<T = any>(path: string, body?: unknown, token?: string): Promise<{ status: number; data: T }> {
+  const r = await fetch(URL + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, data: (await r.json()) as T };
+}
+
+interface Tracked {
+  room: Room;
+  info?: MatchInfo;
+  snap?: Snapshot;
+  roster?: RosterEntry[];
+  events: SimEvent[];
+  result?: any;
+}
+
+function track(room: Room): Tracked {
+  const t: Tracked = { room, events: [] };
+  room.onMessage(MSG.INFO, (m: MatchInfo) => (t.info = m));
+  room.onMessage(MSG.SNAP, (m: Snapshot) => (t.snap = m));
+  room.onMessage(MSG.ROSTER, (m: RosterEntry[]) => (t.roster = m));
+  room.onMessage(MSG.EVENTS, (m: SimEvent[]) => t.events.push(...m));
+  room.onMessage(MSG.RESULT, (m: unknown) => (t.result = m));
+  room.onMessage(MSG.PONG, () => {});
+  return t;
+}
+
+function sdk(token: string) {
+  const c = new Client(URL);
+  c.auth.token = token;
+  return c;
+}
+
+beforeAll(async () => {
+  const r = createGameServer({ store, authBurst: 1000, context: { rankedTeamSize: 1, readyCheckSec: 3, reconnectRanked: 2, reconnectCasual: 3, noShowSec: 600 } });
+  server = r.server;
+  await server.listen(PORT, '127.0.0.1');
+});
+
+afterAll(async () => {
+  await server.gracefullyShutdown(false);
+});
+
+describe('REST-API', () => {
+  it('Gast, Registrierung, Login, falsches Passwort, Namensregeln', async () => {
+    const g = await api('/api/auth/guest', { name: 'Tester' });
+    expect(g.status).toBe(200);
+    expect(g.data.user.guest).toBe(true);
+    expect(g.data.user.name).toMatch(/^Tester#\d{4}$/);
+    const me = await api('/api/me', undefined, g.data.token);
+    expect(me.data.user.name).toBe(g.data.user.name);
+    expect((await api('/api/me', undefined, 'x'.repeat(40))).status).toBe(401);
+
+    const reg = await api('/api/auth/register', { name: 'Alpha_1', password: 'passwort123' });
+    expect(reg.status).toBe(200);
+    expect((await api('/api/auth/register', { name: 'alpha_1', password: 'passwort123' })).status).toBe(409);
+    expect((await api('/api/auth/register', { name: 'BOT Fake', password: 'passwort123' })).status).toBe(400);
+    expect((await api('/api/auth/register', { name: 'Kurz', password: '123' })).status).toBe(400);
+    expect((await api('/api/auth/login', { name: 'Alpha_1', password: 'falsch12345' })).status).toBe(401);
+    const login = await api('/api/auth/login', { name: 'Alpha_1', password: 'passwort123' });
+    expect(login.status).toBe(200);
+    expect(login.data.token).not.toBe(reg.data.token);
+    const me2 = await api('/api/me', undefined, login.data.token);
+    expect(me2.data.rank).toMatch(/Platzierung 0\/5/);
+    // Leaderboard zeigt nur Spieler nach Platzierung, keine erfundenen Einträge
+    const lb = await api('/api/leaderboard');
+    expect(lb.data.entries).toEqual([]);
+    const cfg = await api('/api/config');
+    expect(cfg.data.bombMaps).toHaveLength(4);
+  });
+});
+
+describe('Unranked-Raum', () => {
+  it('zwei Clients: Snapshots, BOT-Auffüllung, serverseitige Bewegung, Team-Chat nur fürs Team', async () => {
+    const a = await api('/api/auth/guest', { name: 'Anna' });
+    const b = await api('/api/auth/guest', { name: 'Ben' });
+    const ra = track(await sdk(a.data.token).joinOrCreate('casual', { mapId: 'dustfront' }));
+    const rb = track(await sdk(b.data.token).joinOrCreate('casual', { mapId: 'dustfront' }));
+    expect(ra.room.roomId).toBe(rb.room.roomId);
+    await until(() => ra.info && rb.info && ra.snap && rb.roster, 5000, 'Info/Snapshot');
+    expect(ra.info!.mode).toBe('casual');
+    expect(ra.info!.ranked).toBe(false);
+    const roster = rb.roster!;
+    const humans = roster.filter((p) => !p.bot);
+    const bots = roster.filter((p) => p.bot);
+    expect(humans).toHaveLength(2);
+    expect(bots).toHaveLength(8); // 5v5 aufgefüllt
+    for (const bt of bots) expect(bt.name.startsWith('BOT ')).toBe(true);
+    const myA = roster.find((p) => p.id === ra.info!.you)!;
+    const myB = roster.find((p) => p.id === rb.info!.you)!;
+    expect(myA.team).not.toBe(myB.team); // ausgeglichen verteilt
+
+    // Bewegung: nur Eingaben senden, Position kommt vom Server
+    await until(() => ra.snap?.me && ra.snap.me.hp > 0, 5000, 'Spawn');
+    const start = [...ra.snap!.me!.pos];
+    const yaw = 0;
+    let seq = 0;
+    for (let i = 0; i < 96; i++) {
+      ra.room.send(MSG.CMD, [{ seq: seq++, buttons: BTN.FORWARD, yaw, pitch: 0, viewTick: ra.snap!.t, sw: 0 }]);
+      await wait(1000 / 64);
+    }
+    await until(() => Math.hypot(ra.snap!.me!.pos[0] - start[0], ra.snap!.me!.pos[2] - start[2]) > 1, 3000, 'Bewegung');
+    expect(ra.snap!.ack).toBeGreaterThan(50);
+
+    // Müll-Eingaben werden ignoriert
+    ra.room.send(MSG.CMD, [{ seq: 'x' }, null, { seq: 1e12, buttons: 1, yaw: NaN, pitch: 0, viewTick: 0 }]);
+    ra.room.send(MSG.CMD, Array.from({ length: 50 }, (_, i) => ({ seq: 10_000 + i, buttons: 0, yaw: 0, pitch: 0, viewTick: 0, sw: 0 })));
+
+    // Team-Chat: Gegner (anderes Team) sieht ihn nicht, Allgemein-Chat sehen alle
+    ra.room.send(MSG.CHAT, { text: 'geheim', team: true });
+    ra.room.send(MSG.CHAT, { text: 'hallo <b>alle</b>' });
+    await until(() => rb.events.some((e) => e.e === 'msg' && e.text.includes('hallo')), 3000, 'Chat');
+    await wait(200);
+    expect(rb.events.some((e) => e.e === 'msg' && e.text === 'geheim')).toBe(false);
+    expect(ra.events.some((e) => e.e === 'msg' && e.text === 'geheim')).toBe(true);
+
+    // Server-Liste listet Unranked-Raum mit echter Spielerzahl
+    const list = await api('/api/servers?mode=casual');
+    const entry = list.data.servers.find((s: any) => s.roomId === ra.room.roomId);
+    await until(async () => true);
+    expect(entry.humans).toBe(2);
+    expect(entry.bots).toBe(8);
+
+    await ra.room.leave();
+    await until(() => rb.roster && rb.roster.filter((p) => !p.bot).length === 1 && rb.roster.length === 10, 4000, 'Bot ersetzt Abgang');
+    await rb.room.leave();
+  });
+
+  it('Reconnect nach Verbindungsabbruch übernimmt denselben Spieler', async () => {
+    const a = await api('/api/auth/guest', { name: 'Reco' });
+    const client = sdk(a.data.token);
+    const ra = track(await client.joinOrCreate('casual', { mapId: 'ironworks' }));
+    await until(() => ra.info && ra.snap, 5000, 'Info');
+    const pid = ra.info!.you;
+    // 1) Abbruch ohne Zustimmung → SDK verbindet automatisch neu
+    let reconnected = false;
+    ra.room.reconnection.minUptime = 0;
+    ra.room.onReconnect(() => (reconnected = true));
+    ra.room.leave(false);
+    await until(() => reconnected, 8000, 'Auto-Reconnect');
+    ra.info = undefined;
+    await until(() => ra.info, 4000, 'Info nach Reconnect');
+    expect(ra.info!.you).toBe(pid);
+    // 2) Kompletter Neustart (z. B. Browser-Reload): /api/me nennt das laufende Match
+    const me = await api('/api/me', undefined, a.data.token);
+    expect(me.data.activeMatch.roomId).toBe(ra.room.roomId);
+    await ra.room.leave();
+  });
+
+  it('Zombie-Server erscheinen in der Liste, private nicht', async () => {
+    const a = await api('/api/auth/guest', { name: 'Zed' });
+    const pub = track(await sdk(a.data.token).create('zombie', { serverName: 'Mein ZE Server', mapId: 'ze_outbreak', maxClients: 12 }));
+    const b = await api('/api/auth/guest', { name: 'Zed2' });
+    const priv = track(await sdk(b.data.token).create('zombie', { serverName: 'Privat', private: true }));
+    await until(() => pub.info && priv.info, 5000, 'Info');
+    const list = await api('/api/servers?mode=zombie');
+    const names = list.data.servers.map((s: any) => s.name);
+    expect(names).toContain('Mein ZE Server');
+    expect(names).not.toContain('Privat');
+    const s = list.data.servers.find((x: any) => x.name === 'Mein ZE Server');
+    expect(s.max).toBe(12);
+    expect(s.mapId).toBe('ze_outbreak');
+    // Beitreten per Raum-ID (auch privat möglich, wenn man die ID kennt)
+    const c = await api('/api/auth/guest', { name: 'Zed3' });
+    const join = track(await sdk(c.data.token).joinById(priv.room.roomId));
+    await until(() => join.info, 5000, 'Join privat');
+    expect(join.info!.mode).toBe('zombie');
+    await Promise.all([pub.room.leave(), priv.room.leave(), join.room.leave()]);
+  });
+});
+
+describe('Ranked', () => {
+  async function account(name: string) {
+    const r = await api('/api/auth/register', { name, password: 'passwort123' });
+    return r.data.token as string;
+  }
+
+  it('Gäste dürfen nicht in die Ranked-Queue; Fremde nicht in Ranked-Räume', async () => {
+    const g = await api('/api/auth/guest', { name: 'Gasti' });
+    await expect(sdk(g.data.token).joinOrCreate('ranked_queue')).rejects.toThrow(/registriertes Konto/);
+    const t = await account('Hacker_1');
+    await expect(sdk(t).create('ranked', {})).rejects.toThrow();
+  });
+
+  it('Queue → Ready-Check → Match; Abbruch führt zu Niederlage, Strafe und gespeichertem Ergebnis', async () => {
+    const t1 = await account('Rang_A');
+    const t2 = await account('Rang_B');
+    const q1 = await sdk(t1).joinOrCreate('ranked_queue');
+    const q2 = await sdk(t2).joinOrCreate('ranked_queue');
+    const got: Record<string, any> = {};
+    for (const [k, q] of [['a', q1], ['b', q2]] as const) {
+      q.onMessage('status', () => {});
+      q.onMessage('queued', () => {});
+      q.onMessage('ready_status', () => {});
+      q.onMessage('ready_check', (m) => {
+        got[k + 'check'] = m;
+        q.send('accept');
+      });
+      q.onMessage('match', (m) => (got[k + 'match'] = m));
+    }
+    await until(() => got.amatch && got.bmatch, 8000, 'Match gefunden');
+    expect(got.acheck.total).toBe(2);
+    const ca = sdk(t1),
+      cb = sdk(t2);
+    const ra = track(await ca.consumeSeatReservation(got.amatch.reservation));
+    const rb = track(await cb.consumeSeatReservation(got.bmatch.reservation));
+    await Promise.all([q1.leave(), q2.leave()]);
+    await until(() => ra.info && rb.info && rb.roster, 5000, 'Ranked-Info');
+    expect(ra.info!.ranked).toBe(true);
+    expect(ra.info!.mode).toBe('competitive');
+    expect(rb.roster!.every((p) => !p.bot)).toBe(true); // nie Bots im Ranked
+    expect(new Set(rb.roster!.map((p) => p.team)).size).toBe(2);
+
+    // Erneut in die Queue während laufendem Match ist nicht möglich
+    await expect(sdk(t1).joinOrCreate('ranked_queue')).rejects.toThrow(/laufendes Ranked-Match/);
+
+    // Spieler A verlässt endgültig → A verliert (Aufgabe), Ergebnis gespeichert, Sperre aktiv
+    await ra.room.leave();
+    await until(() => rb.result, 8000, 'Ergebnis');
+    const youB = rb.info!.you;
+    const teamB = rb.roster!.find((p) => p.id === youB)!.team;
+    expect(rb.result.result.winner).toBe(teamB);
+    expect(rb.result.saved).toBe(true);
+    expect(rb.result.mmrChange).toBe('up');
+    expect(rb.result.result.players.some((p: any) => p.abandoned)).toBe(true);
+    expect(JSON.stringify(rb.result)).not.toMatch(/mmr"?\s*:\s*\d/i); // MMR bleibt verborgen
+
+    const meA = await api('/api/me', undefined, t1);
+    expect(meA.data.penalty).not.toBeNull();
+    expect(meA.data.abandons).toBe(1);
+    await expect(sdk(t1).joinOrCreate('ranked_queue')).rejects.toThrow(/Sperre/);
+    const hist = await api('/api/history', undefined, t2);
+    expect(hist.data.history[0].won).toBe(true);
+    expect(hist.data.history[0].ranked).toBe(true);
+    const stats = await api('/api/stats?mode=ranked', undefined, t2);
+    expect(stats.data.stats.matches).toBe(1);
+    expect(stats.data.stats.wins).toBe(1);
+    const meB = await api('/api/me', undefined, t2);
+    expect(meB.data.placement.played).toBe(1);
+    await rb.room.leave();
+  });
+
+  it('Ready-Check abgelehnt: Ablehner wird gesperrt, der andere bleibt in der Queue', async () => {
+    const t1 = await account('Dodge_A');
+    const t2 = await account('Dodge_B');
+    const q1 = await sdk(t1).joinOrCreate('ranked_queue');
+    const q2 = await sdk(t2).joinOrCreate('ranked_queue');
+    const got: Record<string, any> = {};
+    for (const q of [q1, q2]) {
+      q.onMessage('status', () => {});
+      q.onMessage('queued', () => {});
+      q.onMessage('ready_status', () => {});
+      q.onMessage('match', () => {});
+    }
+    q1.onMessage('ready_check', () => q1.send('decline'));
+    q2.onMessage('ready_check', () => q2.send('accept'));
+    q1.onMessage('ready_failed', (m) => (got.a = m));
+    q2.onMessage('ready_failed', (m) => (got.b = m));
+    await until(() => got.a && got.b, 8000, 'Ready-Check gescheitert');
+    expect(got.a.you).toBe(true);
+    expect(got.a.penaltySec).toBe(60);
+    expect(got.b.you).toBe(false);
+    await expect(sdk(t1).joinOrCreate('ranked_queue')).rejects.toThrow(/Sperre/);
+    await q2.leave();
+  });
+});

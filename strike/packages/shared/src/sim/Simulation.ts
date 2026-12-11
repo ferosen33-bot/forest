@@ -168,6 +168,28 @@ export class Simulation {
     this.players.delete(id);
   }
 
+  /**
+   * Verbindungsstatus (Server): Getrennte Spieler sterben sofort (Bombe fällt), spawnen nicht neu und
+   * können innerhalb des Reconnect-Fensters wieder übernehmen. Sequenznummern beginnen danach neu.
+   */
+  setConnected(id: number, connected: boolean) {
+    const p = this.players.get(id);
+    if (!p || p.connected === connected) return;
+    p.connected = connected;
+    p.queue.length = 0;
+    p.lastSeq = -1;
+    p.tokens = GAME.maxCmdBurst;
+    if (!connected) {
+      p.disconnectedAt = this.time;
+      this.mode.onLeave(p);
+      if (p.alive) {
+        this.killPlayer(p, null, 'disconnect', false, false, true);
+        p.stats.deaths = Math.max(0, p.stats.deaths - 1);
+      }
+      this.msg(`${p.name} hat die Verbindung verloren`, 'warn');
+    } else this.msg(`${p.name} ist wieder verbunden`);
+  }
+
   autoTeam(): Team {
     let a = 0,
       b = 0;
@@ -211,6 +233,10 @@ export class Simulation {
   }
 
   spawnPlayer(p: SimPlayer, at?: SpawnPoint, keepGear = false) {
+    if (!p.connected && !p.bot) {
+      p.alive = false;
+      return;
+    }
     const s = at ?? this.pickSpawn(p.team === 2 ? 2 : 1);
     p.move = newMoveState(s.pos);
     // Auf Boden absetzen

@@ -1,0 +1,62 @@
+-- PROJECT STRIKE – Grundschema
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_lower TEXT NOT NULL UNIQUE,
+  pass_hash TEXT,
+  guest BOOLEAN NOT NULL DEFAULT FALSE,
+  mmr INTEGER NOT NULL DEFAULT 1000,
+  ranked_matches INTEGER NOT NULL DEFAULT 0,
+  abandons INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  ranked BOOLEAN NOT NULL,
+  map_id TEXT NOT NULL,
+  season INTEGER NOT NULL,
+  winner SMALLINT NOT NULL,
+  score1 SMALLINT NOT NULL,
+  score2 SMALLINT NOT NULL,
+  rounds SMALLINT NOT NULL,
+  duration_sec INTEGER NOT NULL,
+  log JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS match_players (
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  team SMALLINT NOT NULL,
+  bot BOOLEAN NOT NULL,
+  won BOOLEAN NOT NULL,
+  kills INTEGER NOT NULL,
+  deaths INTEGER NOT NULL,
+  assists INTEGER NOT NULL,
+  hs INTEGER NOT NULL,
+  shots INTEGER NOT NULL,
+  hits INTEGER NOT NULL,
+  damage INTEGER NOT NULL,
+  mvps INTEGER NOT NULL,
+  abandoned BOOLEAN NOT NULL,
+  mmr_before INTEGER,
+  mmr_delta INTEGER
+);
+CREATE INDEX IF NOT EXISTS match_players_user ON match_players(user_id);
+
+CREATE TABLE IF NOT EXISTS penalties (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  until TIMESTAMPTZ NOT NULL,
+  reason TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 1
+);

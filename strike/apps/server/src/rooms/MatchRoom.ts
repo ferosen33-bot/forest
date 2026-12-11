@@ -1,0 +1,593 @@
+import { Room, type AuthContext, type Client, CloseCode } from '@colyseus/core';
+import {
+  BOMB_MAPS,
+  BombMode,
+  GAME,
+  MSG,
+  RATING,
+  Simulation,
+  TICK_DT,
+  ZOMBIE_MAPS,
+  computeRatingChanges,
+
+  isMapId,
+  rankFor,
+  sanitizeCmd,
+  type MatchResult,
+  type ModeId,
+  type SimEvent,
+  type SimPlayer,
+  type Team,
+} from '@strike/shared';
+import { getContext } from '../ctx';
+import { abandonPenaltySeconds } from '../matchmaking';
+import type { SavedPlayer } from '../store';
+
+export interface RosterSeat {
+  userId: string;
+  name: string;
+  team: 1 | 2;
+  mmr: number;
+  matches: number;
+}
+
+export interface MatchRoomOptions {
+  mapId?: string;
+  serverName?: string;
+  maxClients?: number;
+  private?: boolean;
+  botFill?: boolean;
+  botSkill?: number;
+  /** nur Ranked (vom Queue-Raum gesetzt) */
+  secret?: string;
+  roster?: RosterSeat[];
+  token?: string;
+  name?: string;
+}
+
+interface ClientData {
+  pid: number;
+  userId: string;
+  lastPing: number;
+  /** Info/Roster beim nächsten Snapshot (erneut) senden – z. B. nach Reconnect. */
+  needInfo?: boolean;
+}
+
+interface AuthUser {
+  userId: string;
+  name: string;
+  guest: boolean;
+}
+
+export interface ServerMeta {
+  name: string;
+  mode: ModeId;
+  mapId: string;
+  humans: number;
+  bots: number;
+  max: number;
+  phase: string;
+  score: [number, number];
+  ranked: boolean;
+  version: string;
+}
+
+/** Ereignisse, die nur der betroffene Spieler (bzw. dessen Team) sehen darf. */
+function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: Map<number, SimPlayer>): boolean {
+  switch (e.e) {
+    case 'buy':
+      return !!me && (e.p === me.id || players.get(e.p)?.team === me.team);
+    case 'flash':
+      return !!me && e.p === me.id;
+    case 'msg':
+      if (e.kind === 'chat' && e.team) return !!me && (e as { teamId?: number }).teamId === me.team;
+      return true;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Autoritativer Match-Raum: kapselt eine Simulation (gleicher Code wie Offline-Modus und Tests).
+ * Clients senden nur Eingaben (UserCmds) und Kaufwünsche; Bewegung, Treffer, Schaden, Munition,
+ * Wirtschaft und Regeln entscheidet ausschließlich der Server.
+ */
+export class MatchRoom extends Room {
+  protected modeId: ModeId = 'casual';
+  protected ranked = false;
+  sim!: Simulation;
+  matchId = '';
+  serverName = '';
+  private acc = 0;
+  private lastNow = 0;
+  private roster: RosterSeat[] = [];
+  private byUser = new Map<string, number>(); // userId → pid
+  private clientsBy = new Map<string, ClientData>(); // sessionId → Daten
+  private ended = false;
+  private endedAt = 0;
+  private createdAt = 0;
+  private botFill = false;
+  private targetPerTeam = 5;
+  private rotationMaps: string[] = [];
+  private privateRoom = false;
+  private metaAt = 0;
+  private rosterAt = 0;
+  private noShowChecked = false;
+  private savedResult: MatchResult | null = null;
+
+  override async onCreate(options: MatchRoomOptions) {
+    const c = getContext();
+    this.createdAt = Date.now();
+    if (this.ranked) {
+      if (options.secret !== c.internalSecret || !options.roster?.length) throw new Error('Ranked-Räume werden nur vom Matchmaking erstellt');
+      this.roster = options.roster;
+    }
+    let mapId = options.mapId && isMapId(options.mapId) ? options.mapId : '';
+    const allowed = this.modeId === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
+    if (!allowed.includes(mapId as never)) mapId = allowed[Math.floor(Math.random() * allowed.length)];
+    this.rotationMaps = [...allowed];
+    this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
+    this.serverName = (typeof options.serverName === 'string' ? options.serverName : '').replace(/[^\p{L}\p{N} _\-.#!?'()]/gu, '').slice(0, 32).trim();
+    if (!this.serverName) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'zombie' ? 'Zombie Escape' : 'Unranked 5v5';
+    this.privateRoom = !!options.private;
+    this.botFill = this.modeId === 'casual' ? options.botFill !== false : this.modeId === 'zombie' ? options.botFill !== false : false;
+    this.targetPerTeam = this.ranked ? c.rankedTeamSize : 5;
+    const defMax = this.ranked ? this.roster.length : this.modeId === 'zombie' ? 20 : 10;
+    this.maxClients = Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
+    this.autoDispose = true;
+    this.createSim(mapId, options.botSkill);
+    if (this.privateRoom) await this.setPrivate(true);
+    this.setPatchRate(null); // kein Schema-State: eigene Snapshots
+    this.lastNow = performance.now();
+    this.setSimulationInterval(() => this.loop(), 1000 / GAME.tickRate);
+    this.registerMessages();
+    await this.updateMeta(true);
+  }
+
+  private createSim(mapId: string, botSkill?: number) {
+    this.sim = new Simulation({
+      mode: this.modeId,
+      mapId,
+      ranked: this.ranked,
+      seed: (Math.random() * 2 ** 31) | 0,
+      expectedPlayers: this.ranked ? this.roster.length : undefined,
+      botSkill: typeof botSkill === 'number' ? Math.max(0.1, Math.min(1, botSkill)) : 0.55,
+    });
+    this.sim.onMatchEnd = (w) => void this.handleMatchEnd(w);
+    this.ended = false;
+    this.savedResult = null;
+    if (this.botFill) this.balanceBots();
+  }
+
+  // ------------------------------------------------------------------ Auth / Join
+
+  override async onAuth(client: Client, options: MatchRoomOptions, context: AuthContext) {
+    const c = getContext();
+    let user: AuthUser | null = (client.auth as AuthUser) ?? null;
+    if (!user) {
+      const u = await c.auth.userFromToken(context.token ?? options?.token);
+      if (!u) throw new Error('Nicht angemeldet');
+      user = { userId: u.id, name: u.name, guest: u.guest };
+    }
+    if (this.ranked && !this.roster.some((r) => r.userId === user.userId)) throw new Error('Kein Platz in diesem Ranked-Match');
+    if (!this.ranked && !this.byUser.has(user.userId)) {
+      const humans = [...this.sim.players.values()].filter((p) => !p.bot && p.connected).length;
+      if (humans >= this.maxClients) throw new Error('Server voll');
+    }
+    return user;
+  }
+
+  override onJoin(client: Client, _options: MatchRoomOptions, auth: AuthUser) {
+    const c = getContext();
+    // Doppelte Sitzung desselben Benutzers: alte Verbindung schließen
+    for (const [sid, d] of this.clientsBy)
+      if (d.userId === auth.userId) {
+        this.clientsBy.delete(sid);
+        this.clients.get(sid)?.leave(CloseCode.CONSENTED, 'Neue Verbindung desselben Kontos');
+      }
+    let pid = this.byUser.get(auth.userId);
+    let p = pid ? this.sim.players.get(pid) : undefined;
+    if (p) {
+      this.sim.setConnected(p.id, true);
+    } else {
+      const seat = this.roster.find((r) => r.userId === auth.userId);
+      let team: Team | undefined = seat?.team;
+      if (this.ranked && seat) {
+        // Nach dem Seitenwechsel tauscht das Team – Startteam aus Roster nur vor Halbzeit
+        const mode = this.sim.mode as BombMode;
+        if (mode.halftimeDone) team = seat.team === 1 ? 2 : 1;
+      }
+      if (!team && this.modeId === 'casual') team = this.pickCasualTeam();
+      if (team && this.botFill) this.removeBotFrom(team);
+      p = this.sim.addPlayer({ name: auth.name, userId: auth.userId, team, rankLabel: seat ? rankFor(seat.mmr, seat.matches) : undefined });
+      pid = p.id;
+      this.byUser.set(auth.userId, pid);
+      if (this.botFill) this.balanceBots();
+    }
+    this.clientsBy.set(client.sessionId, { pid: p.id, userId: auth.userId, lastPing: Date.now() });
+    c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
+    this.sendInfo(client, p.id);
+    client.send(MSG.ROSTER, this.sim.roster());
+    void this.updateMeta(true);
+  }
+
+  private sendInfo(client: Client, pid: number) {
+    client.send(MSG.INFO, { ...this.sim.matchInfo(pid, this.matchId), serverName: this.serverName, roomId: this.roomId });
+  }
+
+  override async onDrop(client: Client) {
+    const d = this.clientsBy.get(client.sessionId);
+    if (!d) return;
+    this.sim.setConnected(d.pid, false);
+    if (this.ended) return;
+    const c = getContext();
+    try {
+      this.allowReconnection(client, this.ranked ? c.reconnectRanked : c.reconnectCasual);
+    } catch {
+      /* Raum wird gerade geschlossen */
+    }
+  }
+
+  override onReconnect(client: Client) {
+    const d = this.clientsBy.get(client.sessionId);
+    if (!d) return;
+    this.sim.setConnected(d.pid, true);
+    // Senden erst im nächsten Snapshot-Takt: während des Reconnect-Handshakes gehen Nachrichten sonst verloren
+    d.needInfo = true;
+  }
+
+  override async onLeave(client: Client) {
+    const d = this.clientsBy.get(client.sessionId);
+    if (!d) return;
+    this.clientsBy.delete(client.sessionId);
+    const c = getContext();
+    const p = this.sim.players.get(d.pid);
+    // Benutzer hat schon eine neuere Sitzung → nichts tun
+    if ([...this.clientsBy.values()].some((x) => x.userId === d.userId)) return;
+    if (p) this.sim.setConnected(p.id, false);
+    if (this.ranked) {
+      if (!this.ended && p && !p.abandoned) {
+        // Endgültig verlassen (bewusst oder Reconnect-Fenster abgelaufen) ⇒ Abbruch
+        p.abandoned = true;
+        await this.penalize(d.userId, 'Ranked-Match verlassen');
+        this.checkForfeit();
+      }
+      // Der Spieler bleibt im Match (Statistik/Ergebnis); Rückkehr ist bis Matchende möglich.
+    } else {
+      if (p) this.sim.removePlayer(p.id);
+      this.byUser.delete(d.userId);
+      c.activeMatches.delete(d.userId);
+      if (this.botFill && !this.ended) this.balanceBots();
+    }
+    void this.updateMeta(true);
+  }
+
+  private async penalize(userId: string, reason: string) {
+    const c = getContext();
+    try {
+      await c.store.recordAbandon(userId);
+      const prev = await c.store.getPenalty(userId);
+      const secs = abandonPenaltySeconds((prev?.count ?? 0) + 1);
+      await c.store.setPenalty(userId, Date.now() + secs * 1000, reason);
+    } catch (e) {
+      console.error('[match] Strafe konnte nicht gespeichert werden', e);
+    }
+  }
+
+  /** Ranked: Hat ein Team keine verbundenen Menschen mehr (alle abgebrochen), verliert es. */
+  private checkForfeit() {
+    if (this.ended || !(this.sim.mode instanceof BombMode)) return;
+    const active = (t: Team) => [...this.sim.players.values()].some((p) => p.team === t && !p.bot && !p.abandoned);
+    const a1 = active(1),
+      a2 = active(2);
+    if (!a1 && !a2) {
+      this.sim.mode.forfeit(1, 'Alle Spieler haben das Match verlassen');
+    } else if (!a1) this.sim.mode.forfeit(1);
+    else if (!a2) this.sim.mode.forfeit(2);
+  }
+
+  // ------------------------------------------------------------------ Bots (nur Unranked/ZE, klar als BOT gekennzeichnet)
+
+  private pickCasualTeam(): 1 | 2 {
+    const humans = (t: Team) => [...this.sim.players.values()].filter((p) => p.team === t && !p.bot).length;
+    return humans(1) <= humans(2) ? 1 : 2;
+  }
+
+  private removeBotFrom(team: Team) {
+    const bots = [...this.sim.players.values()].filter((p) => p.bot && p.team === team);
+    if (!bots.length) return;
+    const dead = bots.find((b) => !b.alive) ?? bots[bots.length - 1];
+    this.sim.removePlayer(dead.id);
+  }
+
+  private balanceBots() {
+    if (this.modeId === 'casual') {
+      for (const t of [1, 2] as const) {
+        const list = [...this.sim.players.values()].filter((p) => p.team === t);
+        const humans = list.filter((p) => !p.bot).length;
+        const bots = list.filter((p) => p.bot);
+        const want = Math.max(0, this.targetPerTeam - humans);
+        for (let i = bots.length; i < want; i++) this.sim.addBot(t);
+        for (let i = want; i < bots.length; i++) this.sim.removePlayer(bots[i].id);
+      }
+    } else if (this.modeId === 'zombie') {
+      // ZE: mindestens 8 Teilnehmer, damit die Horde-Dynamik funktioniert; Bots sind als BOT markiert.
+      const humans = [...this.sim.players.values()].filter((p) => !p.bot).length;
+      const bots = [...this.sim.players.values()].filter((p) => p.bot);
+      const want = Math.max(0, Math.min(8, this.maxClients) - humans);
+      for (let i = bots.length; i < want; i++) this.sim.addBot(this.sim.autoTeam());
+      for (let i = want; i < bots.length; i++) this.sim.removePlayer(bots[i].id);
+    }
+  }
+
+  // ------------------------------------------------------------------ Nachrichten
+
+  private registerMessages() {
+    const c = getContext();
+    this.onMessage(MSG.CMD, (client, msg: unknown) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || !Array.isArray(msg) || msg.length > 8) return;
+      for (const raw of msg) {
+        const cmd = sanitizeCmd(raw);
+        if (cmd) this.sim.queueCmd(d.pid, cmd);
+      }
+    });
+    this.onMessage(MSG.BUY, (client, msg: { item?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || typeof msg?.item !== 'string' || msg.item.length > 16) return;
+      if (!c.chatLimiter.take(`buy:${client.sessionId}`, 0.25)) return;
+      this.sim.buy(d.pid, msg.item);
+    });
+    this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || this.ranked || this.modeId !== 'casual') return;
+      const team = msg?.team === 1 || msg?.team === 2 ? msg.team : null;
+      const p = this.sim.players.get(d.pid);
+      if (!team || !p || p.team === team) return;
+      const humans = (t: Team) => [...this.sim.players.values()].filter((x) => x.team === t && !x.bot).length;
+      if (humans(team) >= this.targetPerTeam) {
+        client.send(MSG.EVENTS, [{ e: 'msg', text: 'Team ist voll', kind: 'warn' }]);
+        return;
+      }
+      if (p.alive) this.sim.killPlayer(p, null, 'teamwechsel', false, false, true);
+      p.team = team;
+      p.hasBomb = false;
+      this.balanceBots();
+      this.sim.msg(`${p.name} wechselt das Team`);
+    });
+    this.onMessage(MSG.CHAT, (client, msg: { text?: unknown; team?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      const p = d && this.sim.players.get(d.pid);
+      if (!p || typeof msg?.text !== 'string') return;
+      if (!c.chatLimiter.take(`chat:${d.userId}`)) {
+        client.send(MSG.EVENTS, [{ e: 'msg', text: 'Chat: zu viele Nachrichten', kind: 'warn' }]);
+        return;
+      }
+      // Steuerzeichen entfernen, Länge begrenzen. Darstellung im Client ausschließlich als Text (kein HTML).
+      const text = msg.text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
+      if (!text) return;
+      const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team } as SimEvent;
+      this.sim.events.push(ev);
+    });
+    this.onMessage(MSG.PING, (client, msg: { t?: unknown; rtt?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d) return;
+      d.lastPing = Date.now();
+      const p = this.sim.players.get(d.pid);
+      if (p && typeof msg?.rtt === 'number' && Number.isFinite(msg.rtt)) p.ping = Math.max(0, Math.min(999, Math.round(msg.rtt)));
+      client.send(MSG.PONG, { t: typeof msg?.t === 'number' ? msg.t : 0, st: this.sim.tick + this.acc / TICK_DT });
+    });
+  }
+
+  // ------------------------------------------------------------------ Hauptschleife
+
+  private loop() {
+    const now = performance.now();
+    this.acc += Math.min(0.25, (now - this.lastNow) / 1000);
+    this.lastNow = now;
+    let steps = 0;
+    while (this.acc >= TICK_DT && steps < 8) {
+      this.sim.step();
+      this.acc -= TICK_DT;
+      steps++;
+      if (this.sim.tick % GAME.snapshotEvery === 0) this.sendSnapshots();
+    }
+    if (steps >= 8) this.acc = 0; // Server überlastet: nicht unendlich aufholen
+    const wall = Date.now();
+    if (wall - this.rosterAt > 1000) {
+      this.rosterAt = wall;
+      this.broadcast(MSG.ROSTER, this.sim.roster());
+    }
+    if (wall - this.metaAt > 2000) void this.updateMeta();
+    if (this.ranked && !this.noShowChecked && wall - this.createdAt > getContext().noShowSec * 1000) void this.checkNoShows();
+    if (this.ended && wall - this.endedAt > (this.modeId === 'zombie' ? 15000 : 25000)) {
+      if (this.modeId === 'zombie' && this.clients.length > 0) this.rotateMap();
+      else void this.disconnect();
+    }
+  }
+
+  private sendSnapshots() {
+    const events = this.sim.takeEvents();
+    const shared = this.sim.sharedSnapshot();
+    for (const client of this.clients) {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d) continue;
+      const me = this.sim.players.get(d.pid);
+      if (d.needInfo) {
+        d.needInfo = false;
+        this.sendInfo(client, d.pid);
+        client.send(MSG.ROSTER, this.sim.roster());
+      }
+      if (events.length) {
+        const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players));
+        if (mine.length) client.send(MSG.EVENTS, mine);
+      }
+      client.send(MSG.SNAP, this.sim.snapshotFor(d.pid, shared));
+    }
+  }
+
+  private async checkNoShows() {
+    this.noShowChecked = true;
+    for (const seat of this.roster) {
+      if (this.byUser.has(seat.userId)) continue;
+      // Platzhalter für nicht erschienene Spieler, damit Ergebnis & Strafe sauber erfasst werden
+      const p = this.sim.addPlayer({ name: seat.name, userId: seat.userId, team: seat.team });
+      this.sim.setConnected(p.id, false);
+      p.abandoned = true;
+      this.byUser.set(seat.userId, p.id);
+      await this.penalize(seat.userId, 'Ranked-Match nicht angetreten');
+    }
+    this.checkForfeit();
+  }
+
+  private async updateMeta(force = false) {
+    if (!force && Date.now() - this.metaAt < 2000) return;
+    this.metaAt = Date.now();
+    const ps = [...this.sim.players.values()];
+    const r = this.sim.mode.roundInfo(null);
+    const meta: ServerMeta = {
+      name: this.serverName,
+      mode: this.modeId,
+      mapId: this.sim.map.id,
+      humans: ps.filter((p) => !p.bot && p.connected).length,
+      bots: ps.filter((p) => p.bot).length,
+      max: this.maxClients,
+      phase: r.phase,
+      score: r.score,
+      ranked: this.ranked,
+      version: GAME.version,
+    };
+    await this.setMetadata(meta);
+  }
+
+  // ------------------------------------------------------------------ Matchende
+
+  private buildResult(winner: Team): MatchResult {
+    const r = this.sim.mode.roundInfo(null);
+    return {
+      matchId: this.matchId,
+      mode: this.modeId,
+      ranked: this.ranked,
+      mapId: this.sim.map.id,
+      winner,
+      score: r.score,
+      rounds: r.round,
+      durationSec: Math.round((Date.now() - this.createdAt) / 1000),
+      players: [...this.sim.players.values()]
+        .filter((p) => p.team !== 0)
+        .map((p) => ({
+          id: p.id,
+          userId: p.userId,
+          name: p.name,
+          team: p.team,
+          bot: p.bot,
+          kills: p.stats.kills,
+          deaths: p.stats.deaths,
+          assists: p.stats.assists,
+          hs: p.stats.hs,
+          shots: p.stats.shots,
+          hits: p.stats.hits,
+          damage: p.stats.damage,
+          mvps: p.stats.mvps,
+          abandoned: p.abandoned,
+        })),
+    };
+  }
+
+  private async handleMatchEnd(winner: Team) {
+    if (this.ended) return;
+    this.ended = true;
+    this.endedAt = Date.now();
+    const c = getContext();
+    const result = this.buildResult(winner);
+    this.savedResult = result;
+    const extra = new Map<number, SavedPlayer>();
+    const personal = new Map<number, { rankBefore?: string; rankAfter?: string; placement?: string; mmrChange?: 'up' | 'down' | 'same' }>();
+    if (this.ranked) {
+      const ps = result.players.filter((p) => !p.bot && p.userId && (p.team === 1 || p.team === 2));
+      const teamDmg = (t: Team) => ps.filter((p) => p.team === t).reduce((s, p) => s + p.damage, 0) || 1;
+      const seatOf = (uid: string) => this.roster.find((r) => r.userId === uid)!;
+      const deltas = computeRatingChanges(
+        ps.map((p) => {
+          const seat = seatOf(p.userId!);
+          return { mmr: seat.mmr, matches: seat.matches, team: p.team as 1 | 2, impact: p.damage / teamDmg(p.team), abandoned: p.abandoned };
+        }),
+        winner as 0 | 1 | 2,
+      );
+      ps.forEach((p, i) => {
+        const seat = seatOf(p.userId!);
+        extra.set(p.id, { userId: p.userId, mmrBefore: seat.mmr, mmrDelta: deltas[i] });
+        personal.set(p.id, {
+          rankBefore: rankFor(seat.mmr, seat.matches),
+          rankAfter: rankFor(seat.mmr + deltas[i], seat.matches + 1),
+          placement: seat.matches + 1 < RATING.placementMatches ? `Platzierungsspiel ${seat.matches + 1}/${RATING.placementMatches}` : undefined,
+          mmrChange: deltas[i] > 0 ? 'up' : deltas[i] < 0 ? 'down' : 'same',
+        });
+      });
+    } else {
+      for (const p of result.players) if (p.userId && !p.bot) extra.set(p.id, { userId: p.userId });
+    }
+    let saved = true;
+    try {
+      await c.store.saveMatch(result, extra, { serverName: this.serverName, rounds: result.rounds });
+    } catch (e) {
+      saved = false;
+      console.error('[match] Ergebnis konnte nicht gespeichert werden', e);
+    }
+    for (const client of this.clients) {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d) continue;
+      // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
+      client.send(MSG.RESULT, { result: { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) }, you: d.pid, saved, ...personal.get(d.pid) });
+    }
+    for (const p of result.players) if (p.userId) c.activeMatches.delete(p.userId);
+    if (!this.ranked && this.modeId !== 'zombie') await this.lock();
+  }
+
+  private rotateMap() {
+    const cur = this.rotationMaps.indexOf(this.sim.map.id);
+    const next = this.rotationMaps[(cur + 1) % this.rotationMaps.length];
+    const humans = [...this.clientsBy.entries()];
+    const names = new Map<string, string>();
+    for (const [, d] of humans) {
+      const p = this.sim.players.get(d.pid);
+      if (p) names.set(d.userId, p.name);
+    }
+    this.createSim(next);
+    this.byUser.clear();
+    for (const [sid, d] of humans) {
+      const p = this.sim.addPlayer({ name: names.get(d.userId) ?? 'Spieler', userId: d.userId });
+      d.pid = p.id;
+      this.byUser.set(d.userId, p.id);
+      getContext().activeMatches.set(d.userId, { roomId: this.roomId, mode: this.modeId, ranked: false });
+      const client = this.clients.get(sid);
+      if (client) this.sendInfo(client, p.id);
+    }
+    if (this.botFill) this.balanceBots();
+    this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
+    this.createdAt = Date.now();
+    void this.updateMeta(true);
+  }
+
+  override onDispose() {
+    const c = getContext();
+    for (const [uid, m] of c.activeMatches) if (m.roomId === this.roomId) c.activeMatches.delete(uid);
+  }
+
+  get result() {
+    return this.savedResult;
+  }
+}
+
+export class CasualRoom extends MatchRoom {
+  protected override modeId: ModeId = 'casual';
+}
+export class ZombieRoom extends MatchRoom {
+  protected override modeId: ModeId = 'zombie';
+}
+export class RankedRoom extends MatchRoom {
+  protected override modeId: ModeId = 'competitive';
+  protected override ranked = true;
+}
+
+

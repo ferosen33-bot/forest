@@ -307,6 +307,19 @@ export class BombMode implements GameMode {
     // Sonst: wartet bis zur nächsten Runde (Join-in-Progress im Unranked)
   }
 
+  /** Aufgabe/Abbruch (Server): Team `loser` verliert das Match sofort, z. B. wenn alle Spieler dauerhaft getrennt sind. */
+  forfeit(loser: 1 | 2, reason = 'Gegner hat das Match verlassen') {
+    if (this.finished) return;
+    const w: Team = loser === 1 ? 2 : 1;
+    this.score[w] = Math.max(this.score[w], this.rules.roundsToWin);
+    this.lastWinner = w;
+    this.lastReason = reason;
+    this.finished = true;
+    this.sim.msg(`Match beendet – ${reason}`, 'round');
+    this.setPhase('matchend', 9999);
+    this.sim.onMatchEnd?.(w);
+  }
+
   onLeave(p: SimPlayer) {
     if (p.hasBomb) this.dropBomb(p);
   }
