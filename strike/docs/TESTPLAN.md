@@ -1,0 +1,39 @@
+# Testplan
+
+## Automatisiert
+
+| Ebene | Werkzeug | Ort | Inhalt |
+| --- | --- | --- | --- |
+| Unit | Vitest | `packages/shared/test` | Bewegung (Determinismus, Wände, Stufen, Rampen, Headroom, Anti-Bhop), Waffen (Feuerrate, Rückstoß, Streuung, Schaden), Simulation (Runden, Bombe, Wirtschaft, Kauf, Lag Compensation, Speedhack-Schutz, Bots), Zombie Escape, Maps (Spawns, Löcher, Erreichbarkeit, Geschlossenheit), Wertung |
+| Unit | Vitest | `apps/server/test/matchmaking.test.ts` | Matchmaking-Fenster, Balance, Sperren, Passwort-Hash, Namen, Rate-Limiter |
+| Unit | Vitest | `apps/web/test/predict.test.ts` | Client-Vorhersage gegen echte Simulation mit Latenz, Korrektur, Munition |
+| Integration | Vitest + echter Colyseus-Server | `apps/server/test/server.test.ts` | REST-Auth, zwei Clients mit Snapshots/BOT-Auffüllung, Team-Chat-Privatsphäre, Reconnect, ZE-Serverliste/privat, Ranked-Sperren, Queue → Ready-Check → Match → Abbruch → Strafe → gespeichertes Ergebnis, Dodge-Sperre |
+| Integration | Vitest + PostgreSQL | `apps/server/test/pgstore.test.ts` | Migration und kompletter Datenfluss (nur mit `DATABASE_URL_TEST`) |
+| E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, privater ZE-Server, Ranked-Gastsperre, Ranked 1v1 mit zwei Browsern |
+| Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
+| Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
+
+Ausführen:
+
+```bash
+npm test
+DATABASE_URL_TEST=postgres://user:pass@localhost:5432/strike_test npx vitest run apps/server/test/pgstore.test.ts
+npm run test:e2e          # baut den Client, startet den Server auf Port 2610 mit RANKED_TEAM_SIZE=1
+npm run bench:movement
+```
+
+Hinweis zu E2E in Containern ohne GPU: Chromium rendert per SwiftShader (Software). Ist eine abweichende Playwright-Version
+installiert, kann mit `STRIKE_CHROMIUM=/pfad/zu/chrome` ein vorhandenes Chromium genutzt werden.
+
+## Manuell (vor einem Release auf echter Hardware)
+
+1. **Leistung**: Leistungs-Overlay aktivieren (Einstellungen → HUD & Debug). Für jedes Profil auf jeder Map 60 s spielen und
+   FPS, p99-Frametime, Draw Calls notieren. Ziel: Competitive ≥ 144 FPS auf Mittelklasse-GPU, Balanced ≥ 60 FPS.
+2. **Netz**: Zwei Rechner, künstliche Latenz (z. B. `tc netem delay 80ms 20ms loss 2%`). Netz-Overlay beobachten:
+   Vorhersagefehler, Korrekturen, Jitter. Treffer auf bewegte Ziele mit Debug-Overlay prüfen (grün = Client, rot = Server).
+3. **Ranked 5v5** mit 10 echten Konten: Ready-Check, Halbzeit-Seitenwechsel, Reconnect innerhalb 2 min, Abbruch nach Frist,
+   Rangänderung im Ergebnis, Eintrag in Verlauf/Statistik/Rangliste.
+4. **Zombie Escape** mit ≥ 8 Spielern: alle Etappen beider Maps durchspielen, Tore/Schalter, Evakuierung, Kartenrotation.
+5. **Audio** mit Kopfhörern: Richtung von Schritten/Schüssen, Verdeckung durch Wände, Lautstärkeregler.
+6. **Steuerung**: Tastenbelegung inkl. Maustasten/Mausrad, Empfindlichkeit, Zoom-Empfindlichkeit, Vollbild.
+7. **Browser**: aktuelle Chrome, Edge, Firefox, Safari (WebGL2, Pointer Lock, `unadjustedMovement` nur Chromium).

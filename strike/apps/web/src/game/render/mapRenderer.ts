@@ -497,7 +497,7 @@ export class MapRenderer {
       }
       case 'banner': {
         const tex = d.text ? textTexture(d.text, { bg: '#' + (d.color ?? 0x20262e).toString(16).padStart(6, '0'), color: '#f2f2f2', w: 256, h: Math.max(64, Math.round((256 * size.y) / Math.max(0.1, size.x))) }) : null;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.y), new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : (d.color ?? 0x8a3a1c), map: tex ?? undefined, roughness: 0.9, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.y), new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : (d.color ?? 0x8a3a1c), map: tex ?? null, roughness: 0.9, side: THREE.DoubleSide }));
         g.add(m);
         if (!d.text) {
           // Emblem

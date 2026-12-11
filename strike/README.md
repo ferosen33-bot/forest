@@ -1,0 +1,78 @@
+# PROJECT STRIKE
+
+Browserbasierter taktischer Competitive-Shooter (5v5 Bombe, Unranked, Zombie Escape) mit autoritativem Gameserver.
+Eigene Identität: eigene Maps, Waffen, Namen, prozedural erzeugte Grafik und Sounds – keine fremden Assets.
+
+> Der Name ist ein Arbeitstitel und zentral in `packages/shared/src/config.ts` (`GAME.name`) konfigurierbar.
+
+**Ehrlicher Stand:** siehe [`docs/PROGRESS.md`](docs/PROGRESS.md) – dort steht für jede Funktion, ob sie implementiert
+und ob/wie sie getestet wurde. Architektur und Entscheidungen: [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md).
+Testplan: [`docs/TESTPLAN.md`](docs/TESTPLAN.md). Betrieb/Hosting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Schnellstart (Entwicklung)
+
+Voraussetzungen: Node.js ≥ 22, npm ≥ 10. PostgreSQL ist optional (ohne `DATABASE_URL` nutzt der Server im
+Entwicklungsmodus einen In-Memory-Speicher; Daten gehen beim Neustart verloren).
+
+```bash
+cd strike
+npm install
+npm run dev          # Gameserver (http://localhost:2567) + Vite-Client (http://localhost:5173)
+```
+
+Dann `http://localhost:5173` öffnen. Ohne laufenden Server funktionieren die **Offline-Modi** (Training, Offline gegen
+Bots, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
+
+Mit PostgreSQL:
+
+```bash
+createdb strike
+export DATABASE_URL=postgres://user:pass@localhost:5432/strike
+npm run db:migrate
+npm run dev
+```
+
+Produktionsähnlich lokal (Server liefert den gebauten Client selbst aus):
+
+```bash
+npm run build                      # Typecheck aller Pakete + Vite-Build nach apps/web/dist
+ALLOW_MEMORY_STORE=1 npm start     # ohne DB; mit DATABASE_URL entfällt ALLOW_MEMORY_STORE
+# → http://localhost:2567
+```
+
+## Skripte
+
+| Befehl | Zweck |
+| --- | --- |
+| `npm run dev` | Server + Client mit Hot Reload |
+| `npm run build` | Typecheck (strict) + Produktions-Build des Clients |
+| `npm test` | Unit- und Integrationstests (Vitest; Server-Tests starten einen echten Gameserver) |
+| `npm run test:e2e` | Playwright-E2E im echten Chromium (baut Client, startet Server) |
+| `npm run bench:movement` | Reproduzierbarer Bewegungstest (Beschleunigung, Stoppen, Sprung, Stufen, Treppen, Determinismus) |
+| `npm run db:migrate` | SQL-Migrationen auf `DATABASE_URL` anwenden |
+| `npx tsx packages/shared/scripts/map-report.ts` | Map-Prüfung (Spawns, Erreichbarkeit, Bombsites) |
+
+PostgreSQL-Integrationstest: `DATABASE_URL_TEST=postgres://… npx vitest run apps/server/test/pgstore.test.ts`.
+
+## Steuerung (Standard, frei belegbar)
+
+| Aktion | Taste | Aktion | Taste |
+| --- | --- | --- | --- |
+| Bewegen | W A S D | Schießen / Zweitfunktion | Linke / rechte Maustaste |
+| Springen / Ducken / Gehen | Leertaste / Strg / Umschalt | Nachladen | R |
+| Benutzen (Bombe legen/entschärfen, Schalter) | E | Waffe ansehen | F |
+| Waffen 1–4, letzte Waffe | 1–4, Q, Mausrad | Kaufmenü / Schnellkauf | B / F3 |
+| Punktetafel | Tab | Chat alle / Team | Y / U |
+| Debug-Overlay | F2 | Menü | Esc |
+
+## Projektstruktur
+
+```
+strike/
+  packages/shared   Gemeinsamer, deterministischer Spielkern: Physik/Kollision, Bewegung, Waffen, Hitboxen,
+                    Maps, Simulation (Bombe/Zombie/Training), Bots, Netzwerkprotokoll, Wertung
+  apps/server       Colyseus-Gameserver + REST-API (Auth, Statistiken, Rangliste, Serverliste), PostgreSQL
+  apps/web          Client: Three.js-Renderer, Vorhersage/Interpolation, WebAudio, React-UI
+  tests/e2e         Playwright-Tests
+  docs/             Fortschritt, Architektur, Testplan, Deployment
+```
