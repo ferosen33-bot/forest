@@ -358,8 +358,12 @@ const ARM_POSES: Partial<Record<RigPose, ArmPose>> = {
   salute: { r: [dirv(-0.86, 0.12, 0.5), dirv(0.72, 0.68, 0.05)] },
   facepalm: { r: [dirv(-0.18, -0.42, 0.89), dirv(0.28, 0.94, -0.12)] },
 };
+/** Zielen: Pistole (rechter Arm gestreckt, links stützt) und lange Waffen (Kolben an der Schulter) */
+const AIM_ONE: ArmPose = { r: [dirv(-0.16, 0.06, 1), dirv(-0.04, 0.05, 1)], l: [dirv(-0.42, -0.02, 0.9), dirv(-0.62, 0.06, 0.78)] };
+const AIM_TWO: ArmPose = { r: [dirv(-0.3, -0.62, 0.72), dirv(0.18, 0.12, 1)], l: [dirv(-0.24, -0.22, 0.95), dirv(-0.3, 0.08, 1)] };
 const _wq = new THREE.Quaternion(), _wz = new THREE.Vector3(0, 0, 1);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _wu = new THREE.Vector3(), _wf = new THREE.Vector3(), _wx = new THREE.Vector3(), _wy = new THREE.Vector3(), _wm = new THREE.Matrix4();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qr = new THREE.Quaternion();
 
 /** Knochen so drehen, dass er (zum Kindknochen hin) in Weltrichtung `dir` zeigt; `w` = Überblendung */
@@ -406,6 +410,9 @@ export class HumanModel implements CharacterRig {
   private arms: { l: THREE.Object3D[]; r: THREE.Object3D[] } | null = null;
   private armW = 0;
   private armPose: ArmPose | null = null;
+  private weapon: THREE.Object3D | null = null;
+  private twoHanded = false;
+  private aiming = false;
   private asset: BodyAsset;
   private materials: THREE.Material[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
@@ -708,6 +715,36 @@ export class HumanModel implements CharacterRig {
     return this.bones;
   }
 
+  setWeapon(obj: THREE.Object3D | null, twoHanded: boolean): void {
+    this.weapon?.removeFromParent();
+    this.weapon = obj;
+    this.twoHanded = twoHanded;
+    if (obj) this.root.add(obj);
+  }
+
+  setAim(on: boolean): void {
+    this.aiming = on;
+  }
+
+  /** Waffe in die rechte Hand legen: Lauf entlang des Unterarms, Oberseite nach oben (hängt der Arm, nach vorn) */
+  private placeWeapon(): void {
+    const w = this.weapon!;
+    if (!this.arms) { w.visible = false; return; }
+    const [, la, hand] = this.arms.r;
+    hand.updateWorldMatrix(true, false);
+    const hp = this.root.worldToLocal(hand.getWorldPosition(_v1));
+    const lp = this.root.worldToLocal(la.getWorldPosition(_v2));
+    const z = _v3.subVectors(hp, lp).normalize();
+    const up = _wu.set(0, 1, 0).addScaledVector(_wf.set(0, 0, 1), Math.max(0, -z.y) * 2.2);
+    const x = _wx.crossVectors(up, z);
+    if (x.lengthSq() < 1e-6) x.set(1, 0, 0);
+    x.normalize();
+    const y = _wy.crossVectors(z, x);
+    _wm.makeBasis(x, y, z);
+    w.quaternion.setFromRotationMatrix(_wm);
+    w.position.copy(hp).addScaledVector(z, 0.075).addScaledVector(y, -0.01);
+  }
+
   setPose(p: RigPose): void {
     if (p === this.pose) return;
     this.pose = p;
@@ -798,8 +835,11 @@ export class HumanModel implements CharacterRig {
       this.poseOld.a.setEffectiveWeight(Math.max(0, this.poseOld.w));
       if (this.poseOld.w <= 0.01) { this.poseOld.a.stop(); this.mixer.uncacheAction(this.poseOld.a.getClip()); this.poseOld = null; }
     }
-    const armOn = !!ARM_POSES[this.pose] && !this.knockedOut;
-    this.armW += ((armOn ? 1 : 0) - this.armW) * pk;
+    const aimNow = this.aiming && !this.knockedOut && !!this.weapon;
+    if (aimNow) this.armPose = this.twoHanded ? AIM_TWO : AIM_ONE;
+    else if (ARM_POSES[this.pose]) this.armPose = ARM_POSES[this.pose]!;
+    const armOn = (aimNow || !!ARM_POSES[this.pose]) && !this.knockedOut;
+    this.armW += ((armOn ? 1 : 0) - this.armW) * Math.min(1, dt * (aimNow ? 14 : 5));
     const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0, this.poseAct ? this.poseW : 0, this.poseOld ? this.poseOld.w : 0);
     for (let i = 0; i < 4; i++) {
       const w = this.locoW[i] * (1 - busy);
@@ -819,7 +859,8 @@ export class HumanModel implements CharacterRig {
       this.animAcc = 0;
       this.animTick = 0;
     }
-    if (this.arms && this.armPose && this.armW > 0.01 && (mixed || this.armW < 0.99) && this.root.parent?.visible !== false) this.applyArms();
+    if (this.arms && this.armPose && this.armW > 0.01 && (mixed || this.armW < 0.99 || aimNow) && this.root.parent?.visible !== false) this.applyArms();
+    if (this.weapon && this.root.visible) this.placeWeapon();
   }
 
   /** Arme nach der Animation in die Emote-Haltung drehen (Hände hoch, Hände auf dem Rücken) */

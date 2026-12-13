@@ -68,6 +68,10 @@ export interface CharacterRig {
   update(dt: number, speed: number): void;
   /** Becken- und Kopfknochen (zum Ausrichten auf einem Autositz); null = einfache Ersatzfigur */
   seatBones(): { pelvis: THREE.Object3D; head: THREE.Object3D } | null;
+  /** Waffe in die rechte Hand (null = keine); `twoHanded` = beim Zielen mit beiden Händen */
+  setWeapon(obj: THREE.Object3D | null, twoHanded: boolean): void;
+  /** Waffe anlegen (Arme nach vorn) */
+  setAim(on: boolean): void;
 }
 
 export function createCharacterModel(o: Outfit): CharacterRig {
@@ -272,6 +276,24 @@ export class CharacterModel implements CharacterRig {
     /* einfache Ersatzfigur: keine Emotes */
   }
 
+  private weapon: THREE.Object3D | null = null;
+  private aiming = false;
+
+  setWeapon(obj: THREE.Object3D | null): void {
+    this.weapon?.removeFromParent();
+    this.weapon = obj;
+    if (obj) {
+      // Unterarm zeigt in Ruhe nach unten: Lauf entlang −y des Knochens
+      obj.position.set(0, -0.3, 0.02);
+      obj.rotation.set(Math.PI / 2, 0, 0);
+      this.bones.fArmR.add(obj);
+    }
+  }
+
+  setAim(on: boolean): void {
+    this.aiming = on;
+  }
+
   /** @param speed aktuelle Geschwindigkeit in m/s */
   update(dt: number, speed: number): void {
     const B = this.bones;
@@ -316,6 +338,10 @@ export class CharacterModel implements CharacterRig {
       const k = Math.sin(this.hitT * Math.PI);
       B.chest.rotation.x -= 0.35 * k;
       B.head.rotation.x -= 0.3 * k;
+    }
+    if (this.aiming && !this.knockedOut) {
+      B.uArmR.rotation.set(-1.5, 0, -0.05);
+      B.fArmR.rotation.set(0, 0, 0);
     }
     const target = this.knockedOut ? 1 : 0;
     this.koBlend += (target - this.koBlend) * Math.min(1, dt * (this.knockedOut ? 6 : 3));

@@ -328,6 +328,27 @@ export class GameAudio {
     }
   }
 
+  /** Schuss: Knall (Rauschen) plus tiefer Druck; leiser je weiter weg */
+  gunshot(kind: 'pistol' | 'shotgun' | 'smg' | 'rifle', vol = 1): void {
+    if (vol < 0.03) return;
+    const big = kind === 'shotgun' || kind === 'rifle';
+    this.burst(kind === 'smg' ? 0.09 : big ? 0.28 : 0.16, big ? 1400 : 2200, (big ? 0.85 : 0.6) * vol);
+    this.burst(0.05, 5200, 0.35 * vol, 'highpass');
+    this.tone(big ? 70 : 105, big ? 0.22 : 0.12, (big ? 0.55 : 0.4) * vol, 'sine', 0, 38);
+  }
+
+  /** leeres Magazin */
+  dryFire(): void {
+    this.tone(2400, 0.03, 0.06, 'square');
+  }
+
+  /** Nachladen: zwei metallische Klicks */
+  reload(): void {
+    this.burst(0.04, 3000, 0.18, 'bandpass');
+    this.tone(900, 0.05, 0.05, 'square', 0.35);
+    this.burst(0.05, 2600, 0.2, 'bandpass');
+  }
+
   whoosh(): void {
     this.burst(0.15, 2500, 0.12, 'bandpass');
   }

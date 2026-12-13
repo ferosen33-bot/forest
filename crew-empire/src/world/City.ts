@@ -145,6 +145,9 @@ export class City {
   readonly hospitalPoint = new THREE.Vector3();
   /** Vor dem Eingang des Jobcenters */
   readonly jobcenterPoint = new THREE.Vector3();
+  /** Waffenladen: Punkt vor der Tür (Gehweg) und Fassaden-Normale */
+  readonly gunShopPoint = new THREE.Vector3();
+  gunShopNormal = { x: 0, z: 1 };
   /** Ladezone vor dem Betriebshof (auf der Straße): hier starten und enden Touren */
   readonly depotPoint = new THREE.Vector3();
   readonly depotHeading = -Math.PI / 2;
@@ -1440,6 +1443,24 @@ export class City {
       if (picked.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 70)) continue;
       picked.push(c);
     }
+    // Waffenladen: ein weiterer Laden, nicht zu nah an Bank und Überfall-Läden, möglichst zentral
+    let gun: (typeof this.storeCands)[number] | null = null;
+    for (const c of this.storeCands) {
+      if (keep.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 30)) continue;
+      if (bank && Math.hypot(bank.x - c.x, bank.z - c.z) < 50) continue;
+      if (picked.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 40)) continue;
+      if (!gun || Math.hypot(c.x - 60, c.z) < Math.hypot(gun.x - 60, gun.z)) gun = c;
+    }
+    if (gun) {
+      this.gunShopPoint.set(gun.x + gun.nx * 1.4, CITY.curb, gun.z + gun.nz * 1.4);
+      this.gunShopNormal = { x: gun.nx, z: gun.nz };
+      this.buildGunShopFront(gun);
+      // keine Palme vor dem Schild
+      for (let i = this.palmSpots.length - 1; i >= 0; i--) {
+        const q = this.palmSpots[i];
+        if (Math.hypot(q.x - this.gunShopPoint.x, q.z - this.gunShopPoint.z) < 5.5) this.palmSpots.splice(i, 1);
+      }
+    }
     picked.forEach((c, i) => {
       const shop = ROB_SHOPS[i];
       this.robSpots.push({ id: `r${i}`, name: shop.name, x: c.x + c.nx * 1.4, z: c.z + c.nz * 1.4, nx: c.nx, nz: c.nz, loot: shop.loot });
@@ -1458,6 +1479,78 @@ export class City {
         this.group.add(sign);
       }
     });
+  }
+
+  /** Waffenladen: rote Leuchtschrift über der Tür, vergitterte Schaufenster, Zielscheiben-Emblem */
+  private buildGunShopFront(c: { x: number; z: number; nx: number; nz: number; gf: number; len: number }): void {
+    const rot = Math.atan2(c.nx, c.nz);
+    const along = { x: c.nz, z: -c.nx };
+    const dark = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.4, metalness: 0.5 });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(c.nx !== 0 ? 0.42 : 5.4, 0.7, c.nz !== 0 ? 0.42 : 5.4), dark);
+    beam.position.set(c.x + c.nx * 0.3, CITY.curb + 3.0, c.z + c.nz * 0.3);
+    this.group.add(beam);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 0.66), this.signMaterial('WAFFEN · MUNITION', '#ff4b3a'));
+    sign.position.set(c.x + c.nx * 0.53, CITY.curb + 3.0, c.z + c.nz * 0.53);
+    sign.rotation.y = rot;
+    this.group.add(sign);
+    // Gitter vor den Schaufenstern links und rechts der Tür
+    const bar = new THREE.MeshStandardMaterial({ color: '#3a3d44', roughness: 0.35, metalness: 0.85 });
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 7; k++) {
+        const off = side * (1.3 + k * 0.22);
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.7, 6), bar);
+        b.position.set(c.x + c.nx * 0.12 + along.x * off, CITY.curb + 1.35, c.z + c.nz * 0.12 + along.z * off);
+        this.group.add(b);
+      }
+    }
+    // Auslage hinter dem Gitter: dunkle Lochwand mit Waffen-Silhouetten
+    const disp = document.createElement('canvas');
+    disp.width = 256; disp.height = 256;
+    const dx2 = disp.getContext('2d')!;
+    dx2.fillStyle = '#7a7f88';
+    dx2.fillRect(0, 0, 256, 256);
+    dx2.fillStyle = '#5b5f68';
+    for (let yy = 8; yy < 256; yy += 16) for (let xx = 8; xx < 256; xx += 16) dx2.fillRect(xx, yy, 3, 3);
+    dx2.fillStyle = '#121316';
+    const gunShape = (y: number, len: number, stock: boolean) => {
+      dx2.fillRect(28, y, len, 9);
+      dx2.fillRect(28 + len * 0.35, y + 9, 10, 18);
+      if (stock) dx2.fillRect(18, y + 2, 26, 16);
+      dx2.fillRect(28 + len * 0.55, y + 9, 8, 14);
+    };
+    gunShape(30, 190, true);
+    gunShape(84, 170, true);
+    gunShape(138, 120, false);
+    dx2.fillStyle = '#c9a24a';
+    dx2.fillRect(20, 200, 216, 4);
+    dx2.fillStyle = '#ff4b3a';
+    dx2.font = 'bold 26px sans-serif';
+    dx2.fillText('AB LEVEL 4', 52, 238);
+    const dtex = new THREE.CanvasTexture(disp);
+    dtex.colorSpace = THREE.SRGBColorSpace;
+    const dmat = new THREE.MeshStandardMaterial({ map: dtex, emissive: '#ffffff', emissiveMap: dtex, emissiveIntensity: 0.45, roughness: 0.7 });
+    for (const side of [-1, 1]) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), dmat);
+      pl.position.set(c.x + c.nx * 0.07 + along.x * side * 1.95, CITY.curb + 1.35, c.z + c.nz * 0.07 + along.z * side * 1.95);
+      pl.rotation.y = rot;
+      this.group.add(pl);
+    }
+    // Zielscheibe als Emblem neben der Schrift
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const x = cv.getContext('2d')!;
+    for (let r = 6; r >= 1; r--) {
+      x.fillStyle = r % 2 ? '#ff4b3a' : '#fff4ec';
+      x.beginPath();
+      x.arc(64, 64, r * 10.5, 0, Math.PI * 2);
+      x.fill();
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.5 }));
+    disc.position.set(c.x + c.nx * 0.54 + along.x * 2.95, CITY.curb + 3.0, c.z + c.nz * 0.54 + along.z * 2.95);
+    disc.rotation.y = rot;
+    this.group.add(disc);
   }
 
   /** Bankfassade: goldene Leuchtschrift über dem Eingang, Säulen links und rechts, Stufe */

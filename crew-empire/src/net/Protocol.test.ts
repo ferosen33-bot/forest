@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, hears, parseChat, PROTO, roomKey, sanitizeState } from './Protocol';
+import { cleanText, hears, MAX_SHOT, parseChat, PROTO, roomKey, sanitizeState } from './Protocol';
 import { SnapBuffer } from './Interp';
 
 const base = () => ({
@@ -41,6 +41,19 @@ describe('Protokoll', () => {
     expect(sanitizeState({ ...base(), pose: 'moonwalk' })!.pose).toBe('none');
     expect(parseChat('/winken')).toEqual({ kind: 'emote', pose: 'wave' });
     expect(parseChat('/e jubeln')).toEqual({ kind: 'emote', pose: 'cheer' });
+  });
+
+  it('Waffe und Schüsse: alte Clients, Grenzen, Schaden gedeckelt', () => {
+    expect(sanitizeState(base())!.wp).toBe(0);
+    expect(sanitizeState(base())!.sh).toBeNull();
+    expect(sanitizeState({ ...base(), wp: 2 })!.wp).toBe(2);
+    expect(sanitizeState({ ...base(), wp: 77 })!.wp).toBe(5);
+    expect(sanitizeState({ ...base(), wp: 'pistol' })!.wp).toBe(0);
+    expect(sanitizeState({ ...base(), sh: [12, 3.5, -4] })!.sh).toEqual([12, 3.5, -4]);
+    expect(sanitizeState({ ...base(), sh: [99999, 0, 0] })!.sh![0]).toBe(9999);
+    expect(sanitizeState({ ...base(), sh: [1, 'x', 0] })!.sh).toBeNull();
+    const ev = sanitizeState({ ...base(), ev: [{ i: 1, k: 'act', to: 'p2', a: 'shot', n: 500 }] })!.ev[0];
+    expect(ev).toEqual({ i: 1, k: 'act', to: 'p2', a: 'shot', n: MAX_SHOT });
   });
 
   it('begrenzt Werte und säubert Text', () => {

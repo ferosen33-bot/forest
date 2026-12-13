@@ -9,9 +9,12 @@ import type { RoadGraph } from '../world/RoadGraph';
 import type { GameContext } from './Context';
 import { policeOutfit } from './Factions';
 
-export type Crime = 'assault' | 'ko' | 'carTheft' | 'hitPolice' | 'koPolice' | 'runOver' | 'robbery' | 'bankRobbery' | 'smuggling';
+export type Crime = 'assault' | 'ko' | 'carTheft' | 'hitPolice' | 'koPolice' | 'runOver' | 'robbery' | 'bankRobbery' | 'smuggling' | 'shooting' | 'shotPolice';
 
-const HEAT: Record<Crime, number> = { assault: 0.6, ko: 1, carTheft: 1, hitPolice: 0.8, koPolice: 1.5, runOver: 1.2, robbery: 2, bankRobbery: 3.6, smuggling: 1 };
+const HEAT: Record<Crime, number> = { assault: 0.6, ko: 1, carTheft: 1, hitPolice: 0.8, koPolice: 1.5, runOver: 1.2, robbery: 2, bankRobbery: 3.6, smuggling: 1, shooting: 1.2, shotPolice: 1.6 };
+
+/** ab so vielen Sternen ziehen Polizisten ihre Dienstwaffe */
+export const ARMED_STARS = 3;
 
 interface Unit {
   car: Vehicle;
@@ -72,6 +75,8 @@ export class Police {
   private spawnTimer = 0;
   /** Spieler hält im Auto bei nahen Cops still → Festnahme-Zähler */
   private bustTimer = 0;
+  /** Ein Polizist schießt (für Leuchtspur und Knall); `hit` = trifft den Spieler */
+  onShot: ((o: Character, to: THREE.Vector3, hit: boolean) => void) | null = null;
 
   constructor(private ctx: GameContext, private city: City, private graph: RoadGraph) {}
 
@@ -231,7 +236,23 @@ export class Police {
       if (!o.alive) { o.update(dt, this.city); continue; }
       const p = this.ctx.player;
       const d = o.position.distanceTo(p.position);
-      if (stars > 0 && p.alive && !p.inVehicle && d < 40) {
+      const armed = stars >= ARMED_STARS;
+      o.setWeapon(armed ? 'pistol' : 'fists');
+      const clear = armed && d > 3 && d < 20 && !this.city.collision.blocked(o.position.x, o.position.z, p.position.x, p.position.z);
+      if (stars > 0 && p.alive && !p.inVehicle && clear) {
+        // aus der Entfernung schießen: stehen bleiben, zielen, Feuerstoß
+        if (d > 13) o.move(p.position.clone().sub(o.position), 4.2, dt);
+        else o.speed = 0;
+        o.faceTowards(p.position);
+        o.aim(0.8);
+        if (o.canAttack()) {
+          o.attackCooldown = 0.9 + this.rng.next() * 0.7;
+          const hit = this.rng.next() < 0.62 - d * 0.015;
+          if (hit) p.takeDamage(4 + stars * 1.5, o.position);
+          o.flash();
+          this.onShot?.(o, p.position, hit);
+        }
+      } else if (stars > 0 && p.alive && !p.inVehicle && d < 40) {
         if (d > 1.6) o.move(p.position.clone().sub(o.position), 6.4, dt);
         else {
           o.speed = 0;

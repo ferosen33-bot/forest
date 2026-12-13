@@ -2,8 +2,8 @@
 
 Ein Open-World-Rollenspiel in einer sonnigen Küstenstadt: pastellfarbene Art-déco-Häuser, Palmen,
 Strand, Sonnenuntergang und Neon bei Nacht. Erstelle deinen Charakter, fahr durch die Stadt, verdien
-Geld im Jobcenter (Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln), als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere – und leg dich
-mit der Polizei an, wenn du dich traust.
+Geld im Jobcenter (Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln), als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere, rüste dich im
+Waffenladen aus (Waffen je nach Level) – und leg dich mit der Polizei an, wenn du dich traust.
 
 **Mit echten Spielern:** Alle im selben Raum sehen sich in derselben Stadt, reden im RP-Chat (mit
 Hörweite, `/me`, `/do`, `/ooc`, Funk, Notruf) und spielen Rollen: Polizei, Sanitäter, Mechaniker,
@@ -103,6 +103,11 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Angeln am Steg: Angel ausgeworfen, Pose im Wasser](docs/screenshot-87.png)
 ![Fischmarkt auf der Promenade mit Händlerin](docs/screenshot-88.png)
 ![Handy-App Jobs: alle Jobs mit Level und Lohn](docs/screenshot-89.png)
+![Waffenladen mit roter Leuchtschrift und Zielscheibe](docs/screenshot-91.png)
+![Waffenladen-Menü: Waffen mit Level-Sperre, Preis und Munition](docs/screenshot-92.png)
+![Mit der Pistole angelegt: beidhändig gestreckt, Magazin und Reserve am Waffen-Knopf](docs/screenshot-93.png)
+![Maschinenpistole: Dauerfeuer mit Leuchtspur und Mündungsfeuer](docs/screenshot-94.png)
+![Ab 3 Sternen ziehen KI-Polizisten die Dienstwaffe – rote Zielmarkierung der Zielhilfe](docs/screenshot-95.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -133,6 +138,7 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Überweisungen** | In der Konto-App Geld an jeden Spieler schicken, der gerade online ist – ohne nebeneinander stehen zu müssen (bis 10.000 $ pro Überweisung). Der Empfänger bekommt einen Hinweis |
 | **Birdy** | Handy-App 🐦 für Posts an die ganze Stadt („Party heute am Strand!“) und der anonyme **Dark**-Kanal für Schwarzmarkt, Gerüchte und Aufträge – dort steht kein Name. Neue Posts kommen als Hinweis, mit Zähler am Handy; auch per Chat `/birdy Text` und `/dark Text`. Ein Post alle 15 Sekunden |
 | **Jobcenter** | Ehrliche Arbeit mit eigenem Dienstfahrzeug. Am Schalter vor dem **Jobcenter** (südlich vom HQ, mit Betriebshof: Seecontainer, Wertstoffmulden, Paketpaletten, Ladezone auf der Straße) wählst du eine Schicht, der Wagen steht dann in der Ladezone. 📦 **Paketdienst** (ab Level 1): 6 Pakete, vor dem Haus parken, aussteigen und das Paket – du trägst es sichtbar – an die Haustür bringen; zu weit weg vom Wagen geht nicht. 55 $ pro Paket plus Wegzuschlag, 120 $ Tourbonus nach der Rückkehr. 🗑️ **Müllabfuhr** (ab Level 1): 6 Müllcontainer an den Straßen leeren (40 $ je Container), dann zum Wertstoffhof und abladen (150 $). 🚌 **Shuttle-Fahrer** (ab Level 2): 5 echte Bushaltestellen nach Fahrplan anfahren, anhalten, bis alle ein- und ausgestiegen sind; 70 $ pro Halt, +30 $ wenn pünktlich, 100 $ Linienbonus. 🚚 **Spedition** (ab Level 3): Fracht 200–600 m quer durch die Stadt, Lohn nach Strecke, +25 % pünktlich, Unfälle beschädigen die Ware (bis −60 %). 🎣 **Angeln** (ab Level 1): Angel kaufen (90 $, auch im Laden), ans Ende eines der vier **Angelstege** am Strand, auswerfen, warten, bis die Pose zuckt, und dann schnell ziehen (1,4 s). Fisch und großer Fang landen im Rucksack (max. 10) und werden am **Fischmarkt** auf der Promenade verkauft (45 $ / 160 $) – oder an andere Spieler. HUD zeigt Schritt, Entfernung und Zeit, das GPS führt dich. Polizei und Sanitäter im Dienst müssen sich erst abmelden. Handy-App **Jobs** zeigt alle Jobs, Level und Lohn |
+| **Waffen** | Im **Waffenladen** (rote Leuchtschrift „WAFFEN · MUNITION“, Zielscheibe, vergitterte Schaufenster; auf Karte und Minikarte rot) gibt es Waffen **erst ab einem bestimmten Level**: 🏏 Baseballschläger ab Level 2 (150 $, Nahkampf, fast doppelt so stark wie die Faust), 🔫 Pistole ab Level 4 (900 $, 12 Schuss), 💥 Schrotflinte ab Level 7 (2.200 $, 7 Schrotkugeln, verheerend auf kurze Distanz), 🔫 Maschinenpistole ab Level 10 (3.800 $, Dauerfeuer, 30 Schuss), 🎯 Sturmgewehr ab Level 14 (6.500 $, 45 m Reichweite). Gesperrte Waffen stehen mit 🔒 und Level im Menü. Munition kaufst du in Paketen (z. B. 24 Schuss Pistole für 60 $), jede Waffe hat ein Höchstmaß. **Wechseln** mit dem Waffen-Knopf über dem Angriffsknopf (zeigt Magazin/Reserve) oder Q. **Schießen** mit dem Angriffsknopf: Die Figur legt an (Pistole beidhändig gestreckt, lange Waffen an der Schulter), Mündungsfeuer, Leuchtspur, Einschlag-Funke und Knall. Die **Zielhilfe** fürs Handy nimmt das Ziel in Blickrichtung der Kamera (rote Markierung über dem Kopf), Wände halten Kugeln auf. Treffer sind nicht sicher: weiter weg und im Laufen ungenauer, ab halber Reichweite weniger Schaden. Leeres Magazin lädt automatisch nach. **Folgen:** Schüsse in der Stadt geben Fahndungssterne, Passanten flüchten, auf Polizisten schießen gibt mehr Sterne. **Ab 3 Sternen ziehen KI-Polizisten ihre Dienstwaffe** und schießen aus bis zu 20 m zurück, wenn sie freie Sicht haben. **Mit echten Spielern:** Alle sehen, welche Waffe du in der Hand hältst, und sehen und hören deine Schüsse; Treffer werden beim Getroffenen verrechnet (nur mit Schusswaffe, zu Fuß und in Reichweite der Waffe – sonst wird der Treffer verworfen). Waffen und Munition werden gespeichert |
 | **Weitere Aufträge** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf. **Mit anderen Spielern:** Lade jemanden über das Spielermenü in deine Wohnung ein, oder lass ihn an der Tür klingeln (🔔 – du entscheidest, ob du öffnest). Drinnen seht ihr euch, Chat, Emotes und Geschenke funktionieren wie draußen; wer nicht in derselben Wohnung ist, hört euch nicht. „Hinausbitten“ schickt Gäste vor die Tür, und wenn du gehst, gehen deine Gäste mit |
 | **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
@@ -142,7 +148,7 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Sound** | Echte Aufnahmen: Der Motor besteht aus zwei Loops (Leerlauf und Last), die mit der Drehzahl höher werden und ineinander übergehen; Vans, SUVs und Taxis klingen nach Diesel. Dazu Anlasser, Reifenquietschen beim Driften, Fahrtwind, Sirene (näher = lauter und heller), Hupe, drei Crash-Stärken, Schläge, Autotür, Schritte im Lauftakt und Kasse. Umgebung: Stadt am Tag und in der Nacht, Brandung und Möwen am Strand. Drinnen klingt alles gedämpft. Ein leichter Hall und ein Kompressor halten den Mix zusammen. Das Synthwave-Radio „Bay FM 88.4“ bleibt synthetisch |
 | **Leistung** | Leistungstest im Handy (Einstellungen → „Leistungstest starten“ oder `?benchmark=1` in der Adresse): fährt 30 Sekunden eine feste Strecke und misst Bildrate, langsamste 1 %, CPU-Zeit, GPU-Zeit (wo das Gerät sie liefert), Draw Calls und Dreiecke, danach gibt es eine Empfehlung für die Grafikstufe. Detailstufen: Entfernte Figuren haben einen vereinfachten Körper, aufgemalte Kleidung und seltenere Animations-Updates, entfernte Autos die einfache Karosserie. Straßenmöbel sind vereinfacht. Die FPS-Anzeige zeigt auch die CPU-Zeit pro Bild |
 | **Laden** | Zum Start nur ca. 2,2 MB Modelle (Figuren, Animationen, Autos). Bänke, Mülltonnen und Möbel (ca. 1,5 MB) kommen im Hintergrund nach. Texturen und Himmel als WebP. Ein Service Worker speichert alles nach dem ersten Besuch, der zweite Start lädt fast nichts mehr |
-| **Mehrspieler** | Läuft das Spiel als Claude-Artefakt, sind alle, die die Seite gerade offen haben, automatisch zusammen in einer Stadt (Raum der Plattform, kein eigener Server nötig). Für die öffentliche Web-Version und die Handy-App gibt es einen eigenen kleinen Server (`server/`, WebSocket, Docker). Übertragen werden Position, Blickrichtung, Tempo, Outfit, Leben, K.O., Haltung, Dienst, Fahndungssterne und das Auto samt Tuning, Lenkung, Bremslicht und Sirene, 10× pro Sekunde. Andere Spieler werden leicht verzögert und geglättet gezeigt (kein Ruckeln bei schwankendem Netz), mit Namensschild, Dienst-Symbol und Sprechblasen. Alle haben dieselbe Uhrzeit. Spieler blockieren sich gegenseitig im Verkehr, KI-Autos halten für sie. Eingehende Daten werden streng geprüft und begrenzt (Text, Farben, Zahlen, Größe) |
+| **Mehrspieler** | Läuft das Spiel als Claude-Artefakt, sind alle, die die Seite gerade offen haben, automatisch zusammen in einer Stadt (Raum der Plattform, kein eigener Server nötig). Für die öffentliche Web-Version und die Handy-App gibt es einen eigenen kleinen Server (`server/`, WebSocket, Docker). Übertragen werden Position, Blickrichtung, Tempo, Outfit, Leben, K.O., Haltung, Dienst, Fahndungssterne, Waffe in der Hand, Schüsse und das Auto samt Tuning, Lenkung, Bremslicht und Sirene, 10× pro Sekunde. Andere Spieler werden leicht verzögert und geglättet gezeigt (kein Ruckeln bei schwankendem Netz), mit Namensschild, Dienst-Symbol und Sprechblasen. Alle haben dieselbe Uhrzeit. Spieler blockieren sich gegenseitig im Verkehr, KI-Autos halten für sie. Eingehende Daten werden streng geprüft und begrenzt (Text, Farben, Zahlen, Größe) |
 | **Rollenspiel** | **Chat** (T/Enter oder Sprechblasen-Button): normal sprechen (20 m), `/s` schreien (50 m), `/w` flüstern (3 m), `/me` Handlung, `/do` Beschreibung, `/ooc` außerhalb der Rolle, `/funk` Dienstfunk, `/notruf` (Polizei und Sanitäter bekommen deinen Standort aufs GPS), `/würfel`, `/e` Emotes (winken, jubeln, tanzen, zeigen, salutieren, Facepalm, nicken, sitzen, Arme verschränken, telefonieren, hocken, Hände hoch …) – am Handy einfach über den 😀-Knopf rechts; kurze Gesten wie Winken enden von selbst. **Dienste** (Handy → Dienst; Polizei und Sanitäter nur mit vergebener Rolle, siehe unten): 👮 Polizei mit Uniform, Streifenwagen, Sirene, Fahndungsliste, Handschellen (Hände auf dem Rücken), Abführen (der Gefesselte läuft hinterher und steigt mit ins Auto), Strafzettel (der andere entscheidet: bezahlen oder ablehnen) und Festnahme ins Revier; 🚑 Sanitäter: Bewusstlose wiederbeleben, Verletzte behandeln – wer K.O. geht, während ein Sanitäter im Dienst ist, wartet bis zu 90 s statt sofort nach Hause; 🔧 Mechaniker: Autos anderer Spieler reparieren; 🚕 Taxi: echte Spieler steigen bei dir ein. Gehalt alle 3 Minuten im Dienst. **Für alle:** Geld geben, Ausweis zeigen, bei anderen mitfahren, Schlägereien, Spieler stummschalten/blockieren. Spielerliste mit GPS im Handy. **Nachrichten** (Handy-App 💬): private SMS an andere Spieler, jeder hat eine feste RP-Telefonnummer (555-…), Hinweis und Zähler am Handy-Knopf bei neuen Nachrichten |
 | **Admin & Bewerbungen** | **Polizei und Sanitäter vergibt nur der Admin.** Spieler bewerben sich am Empfang im Revier bzw. im Krankenhaus: ein Formular mit vier Fragen (z. B. „Wann darfst du jemandem Handschellen anlegen?“, „Zwei Bewusstlose, einer davon gesucht – wen behandelst du zuerst?“). Der Admin bekommt sofort eine Meldung und sieht im Handy unter **⚑ Admin** alle Antworten – ein Tipp auf **Annehmen** oder **Ablehnen** genügt, der Spieler erfährt es per Nachricht. Außerdem: Team-Liste mit „Entlassen“, Rollen direkt an Spieler vergeben, zu Spielern springen, **Admin-Anzug** (schwarz mit Goldkette) und ein goldenes „⚑ ADMIN“ am Namensschild, das andere nur sehen, wenn es geprüft ist. Wer ohne Rolle im Dienst-Menü auf Polizei tippt, wird zum Empfang geschickt (GPS-Knopf). Beim Claude-Artefakt ist der **Besitzer automatisch Admin**, auf dem eigenen Server meldet man sich mit `ADMIN_KEY` an, im Einzelspieler ist man sein eigener Admin. Andere Spieler zeigen Polizei/Sanitäter nur an, wenn die Rolle wirklich vergeben ist – wer sich die Rolle im Code einträgt, erscheint bei allen anderen als Zivilist |
 | **Revier & Krankenhaus** | Beide Gebäude sind **begehbar** (Tür vorne, „Revier betreten“ / „Krankenhaus betreten“). Drinnen: Empfangstheke mit Mitarbeiterin/Mitarbeiter, die sich zu dir dreht (die **Anlaufstelle**: Hilfe & Infos, Anzeige erstatten bzw. Sanitäter rufen – geht als Notruf mit Standort an alle im Dienst –, Bewerbung, Status), Wartebereich mit Schalensitzen, Wasserspender, Pinnwand mit Aushängen, Spinde zum **Dienst antreten** (nur mit Rolle). Revier: Wappen, Flaggen, Büro mit Schreibtischen, Tür zum Zellentrakt; wer gesucht wird, kann sich **stellen** (halbe Haftzeit). Krankenhaus: drei Behandlungsplätze mit Vorhang und Monitor, Medikamentenschrank, Rollstuhl – **behandeln lassen** für 120 $ (ohne Geld zahlt die Klinik). Wer im selben Gebäude ist, sieht sich |
@@ -157,7 +163,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | --- | --- | --- |
 | Laufen / Fahren | Joystick links (im Auto: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken) | WASD, Shift = rennen |
 | Kamera | rechts wischen, Pinch = Zoom | Maus ziehen, Mausrad |
-| Schlagen | Faust-Button | Leertaste / F |
+| Schlagen / Schießen | Angriffs-Button (mit Schusswaffe orange) | Leertaste / F |
+| Waffe wechseln | Waffen-Button über dem Angriffs-Button | Q |
 | Einsteigen / Aktion | gelber Button | E |
 | Aussteigen | „Aussteigen“ | E |
 | Drift / Handbremse | „Drift“ | Leertaste |
@@ -286,10 +293,12 @@ src/
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
     PublicInterior.ts   begehbares Polizeirevier und Krankenhaus: Empfang mit Mitarbeiter, Spinde, Betten
     WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
+    Tracers.ts          Leuchtspuren und Einschlag-Funken der Schüsse
     RoadGraph.ts        Straßennetz für Verkehr und Polizei (getestet)
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
-    Character.ts        Bewegung, Leben, Nahkampf
+    Character.ts        Bewegung, Leben, Nahkampf, Waffe in der Hand, Zielen
+    WeaponModel.ts      Waffen-Modelle (Schläger, Pistole, Schrotflinte, MP, Gewehr) und Mündungsfeuer
     HumanModel.ts       Figur aus dem GLB: Animationen, Detailstufen, Frisur, Mützen, Haut- und Haar-Shader
     Eyes.ts             scharfe Augentextur (Iris, Limbusring), nasse Hornhaut, Augenfarben
     Sunglasses.ts       modellierte Sonnenbrille (Gläser, Rahmen, Bügel, Scharniere)
@@ -326,6 +335,8 @@ src/
     Race.ts             Straßenrennen: Strecke aus Saat + Straßennetz (getestet), Countdown, Rangliste
     Taxi.ts             Taxi-Job
     WorkJobs.ts         Jobcenter: Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln (Lohn/Route getestet)
+    Weapons.ts          Waffen: Level, Preise, Schaden, Trefferchance, Zielhilfe, Munition (getestet)
+    Gunplay.ts          Schießen, Nachladen, Waffenladen, Schüsse anderer Spieler
     Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
     Crew.ts, Turf.ts, Jobs.ts, Factions.ts, Progression.ts, State.ts
   net/
@@ -380,6 +391,14 @@ Dockerfile              Spiel + Server in einem Container
   Fahrgäste ein. Die Spedition fährt vorerst innerhalb der Stadt; mit der großen Karte (Etappe 4) kommen Fahrten
   zwischen Städten. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
   (noch) nicht mit dir zusammen dieselbe Tour fahren. Lohn trägt wie alles andere jeder Client selbst ein.
+- **Waffen – Grenzen:** Geschossen wird nur zu Fuß und draußen – aus dem Auto heraus (Drive-by) und in
+  Gebäuden geht es nicht. Die Zielhilfe wählt das Ziel selbst (in Blickrichtung der Kamera); freies Zielen
+  mit Fadenkreuz und Kopftreffer gibt es nicht. Kugeln treffen Figuren, aber keine Autos, Scheiben oder
+  Lampen, und Einschläge hinterlassen keine Spuren. Die KI-Gangs schießen (noch) nicht, nur die KI-Polizei ab
+  3 Sternen, und die nur mit Pistole. Der Baseballschläger nutzt die Schlag-Animation der Faust. Waffen sind
+  legal gekauft – die Polizei kann sie beim Durchsuchen nicht beschlagnahmen, und bei einer Festnahme bleiben
+  sie dir. Wie bei allem anderen rechnet jeder Client seinen Schaden selbst; der Empfänger prüft nur Waffe,
+  Reichweite und Takt.
 - **Mehrspieler – Grenzen:** Jeder Client entscheidet über sich selbst (Geld, Leben, ob er einen Strafzettel
   zahlt). Das ist schnell und braucht keinen teuren Server, aber wer am Code herumspielt, kann schummeln –
   für einen öffentlichen Server mit Fremden bräuchte es Spiellogik auf dem Server (Konten, Geld, Inventar in

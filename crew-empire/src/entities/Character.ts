@@ -1,6 +1,8 @@
 // Basis für alle Figuren (Boss, Crew-Mitglieder, Rivalen): Bewegung, Leben, Nahkampf.
 import * as THREE from 'three';
 import { createCharacterModel, type CharacterRig, type Outfit } from './CharacterModel';
+import { WEAPONS, type WeaponId } from '../game/Weapons';
+import { createWeapon } from './WeaponModel';
 
 /** Wo eine Figur steht: Stadt oder Innenraum (Kollision + Bodenhöhe). */
 export interface Ground {
@@ -39,6 +41,12 @@ export class Character {
   seated = false;
   /** Auto, in dem die Figur gerade sichtbar sitzt */
   seatedIn: { unseat(ch: Character): void } | null = null;
+  /** Waffe in der Hand */
+  weapon: WeaponId = 'fists';
+  private weaponObj: THREE.Group | null = null;
+  /** Sekunden, die die Waffe noch angelegt bleibt */
+  private aimT = 0;
+  private flashT = 0;
   /** Aussteigen: vom Sitz (Weltlage) zur Standposition neben dem Auto gleiten */
   private exit: { t: number; from: THREE.Vector3; yaw: number } | null = null;
 
@@ -109,6 +117,44 @@ export class Character {
     this.model.root.rotation.copy(old.rotation);
     old.removeFromParent();
     parent?.add(this.model.root);
+    if (this.weaponObj) this.model.setWeapon(this.weaponObj, WEAPONS[this.weapon].twoHanded);
+  }
+
+  /** Waffe in die Hand nehmen (Fäuste = weglegen) */
+  setWeapon(id: WeaponId): void {
+    if (id === this.weapon) return;
+    this.weapon = id;
+    this.weaponObj = createWeapon(id);
+    this.model.setWeapon(this.weaponObj, WEAPONS[id].twoHanded);
+    this.aimT = 0;
+  }
+
+  /** Waffe für eine Weile anlegen (beim Schießen) */
+  aim(seconds = 1.6): void {
+    this.aimT = Math.max(this.aimT, seconds);
+  }
+
+  get aiming(): boolean {
+    return this.aimT > 0;
+  }
+
+  /** Mündung in Weltkoordinaten (ohne Waffe: Brusthöhe vor der Figur) */
+  muzzle(out: THREE.Vector3): THREE.Vector3 {
+    const w = this.weaponObj;
+    if (w && w.parent && w.visible) {
+      w.updateWorldMatrix(true, false);
+      return out.copy(w.userData.muzzle as THREE.Vector3).applyMatrix4(w.matrixWorld);
+    }
+    return out.set(this.position.x + Math.sin(this.heading) * 0.5, this.position.y + 1.35, this.position.z + Math.cos(this.heading) * 0.5);
+  }
+
+  /** Mündungsfeuer kurz aufblitzen lassen */
+  flash(): void {
+    const f = this.weaponObj?.userData.flash as THREE.Sprite | undefined;
+    if (!f) return;
+    f.visible = true;
+    f.material.rotation = Math.random() * Math.PI;
+    this.flashT = 0.05;
   }
 
   /** Bewegt die Figur in Richtung `dir` (wird normalisiert) mit `speed` m/s. */
@@ -184,8 +230,16 @@ export class Character {
   }
 
   update(dt: number, city: Ground): void {
+    if (this.weaponObj) this.weaponObj.visible = !this.inVehicle && !this.seated;
     if (this.inVehicle) return;
     this.attackCooldown -= dt;
+    if (this.flashT > 0) {
+      this.flashT -= dt;
+      const f = this.weaponObj?.userData.flash as THREE.Sprite | undefined;
+      if (this.flashT <= 0 && f) f.visible = false;
+    }
+    this.aimT = Math.max(0, this.aimT - dt);
+    this.model.setAim(this.aimT > 0 && this.alive);
     if (!this.alive) this.koTimer += dt;
     // Rückstoß abklingen lassen
     if (this.knock.lengthSq() > 1e-4) {

@@ -37,6 +37,10 @@ export interface MpLocal {
   /** eigene Gang */
   gang: { name: string; color: string; leader: boolean } | null;
   turf: TurfClaim[];
+  /** ausgerüstete Waffe (Nummer aus WEAPON_IDS) */
+  weapon: number;
+  /** Schuss-Zähler und letzter Zielpunkt */
+  shots: [number, number, number] | null;
 }
 
 export type MpStatus = 'offline' | 'connecting' | 'online' | 'failed';
@@ -216,7 +220,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, tf: local.turf, u: this.staff.uid, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, tf: local.turf, u: this.staff.uid, wp: local.weapon, sh: local.shots, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};

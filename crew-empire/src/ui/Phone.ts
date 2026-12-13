@@ -332,7 +332,7 @@ export class Phone {
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
-          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#3dffa8">Jobcenter / Fischmarkt</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
+          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#3dffa8">Jobcenter / Fischmarkt</span><span style="--c:#ff4b3a">Waffenladen</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
           <div class="card" style="margin-top:10px"><div class="row2"><p>Tippe auf die Karte, um einen GPS-Wegpunkt zu setzen.</p><button class="pbtn alt" data-act="clear-wp">Löschen</button></div></div>`;
       case 'jobs': {
         const w = h.work;
@@ -803,6 +803,7 @@ export class Phone {
     dot(h.city.policePoint.x, h.city.policePoint.z, 6, '#4aa3ff');
     dot(h.city.jobcenterPoint.x, h.city.jobcenterPoint.z, 6, '#3dffa8');
     dot(h.city.fishMarketPoint.x, h.city.fishMarketPoint.z, 5, '#3dffa8');
+    dot(h.city.gunShopPoint.x, h.city.gunShopPoint.z, 6, '#ff4b3a');
     for (const { def, owned } of h.properties()) {
       ctx.fillStyle = '#111';
       ctx.fillRect(X(def.door.x) - 7, Z(def.door.z) - 7, 14, 14);

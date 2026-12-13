@@ -63,6 +63,37 @@ export class CollisionWorld {
     pos.z = Math.max(this.bounds.minZ + radius, Math.min(this.bounds.maxZ - radius, pos.z));
   }
 
+  /** Steht an (x, z) eine Wand (Rechteck mit mindestens `minSize` m Kantenlänge)? */
+  wallAt(x: number, z: number, minSize = 2.5): boolean {
+    const cs = this.cellSize;
+    const list = this.grid.get(`${Math.floor(x / cs)},${Math.floor(z / cs)}`);
+    if (!list) return false;
+    for (const b of list) {
+      if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) >= minSize) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Sichtlinie: liegt zwischen a und b eine Wand? Kleine Hindernisse (Poller, Mülltonnen) halten keine Kugel auf.
+   * Start und Ende zählen nicht (Schütze/Ziel stehen oft direkt an einer Wand).
+   */
+  blocked(ax: number, az: number, bx: number, bz: number, minSize = 2.5): boolean {
+    const len = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(len / 0.75));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (this.wallAt(ax + (bx - ax) * t, az + (bz - az) * t, minSize)) return true;
+    }
+    return false;
+  }
+
+  /** Wie weit kommt ein Strahl von (x, z) in Richtung (dx, dz) (normiert) höchstens `range` m, bis er eine Wand trifft? */
+  rayLength(x: number, z: number, dx: number, dz: number, range: number, minSize = 2.5): number {
+    for (let t = 0.75; t < range; t += 0.5) if (this.wallAt(x + dx * t, z + dz * t, minSize)) return t;
+    return range;
+  }
+
   get count(): number {
     return this.boxes.length;
   }

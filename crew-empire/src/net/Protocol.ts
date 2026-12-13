@@ -6,6 +6,9 @@ import type { EyeColor, HairStyle, Headwear, Jewelry, Outfit } from '../entities
 import type { Finish, VehicleKind } from '../entities/Vehicle';
 import { MAX_BILL } from '../game/Bills';
 import { cleanClaims, type TurfClaim } from '../game/GangTurf';
+import { WEAPON_IDS } from '../game/Weapons';
+
+const WEAPON_COUNT = WEAPON_IDS.length;
 
 export const PROTO = 1;
 
@@ -40,9 +43,10 @@ export type ActKind =
   | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
   | 'bill' | 'billPaid' | 'billNo' // Rechnung (n = Betrag × 16 + Grund, siehe Bills.ts), bezahlt (n = Betrag), abgelehnt
   | 'frisk' | 'friskRes' | 'seize' // Polizei: durchsuchen, Antwort (n = Anzahl verbotener Sachen), beschlagnahmen
+  | 'shot' // Schusstreffer (n = Schaden, gesammelt über höchstens ¼ s)
   | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
-export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick', 'bill', 'billPaid', 'billNo', 'frisk', 'friskRes', 'seize'];
+export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick', 'bill', 'billPaid', 'billNo', 'frisk', 'friskRes', 'seize', 'shot'];
 
 /** Ereignisse in der Welt, die alle angehen (Überfall-Alarm, Straßenrennen) */
 export type WorldKind =
@@ -115,6 +119,10 @@ export interface NetState {
   tf: TurfClaim[];
   /** Konto-Kennung (für Rollen/Admin; wird gegengeprüft, siehe Staff.ts) */
   u: string;
+  /** ausgerüstete Waffe (Nummer aus WEAPON_IDS, 0 = Fäuste) */
+  wp: number;
+  /** Schüsse: fortlaufender Zähler (mod SHOT_WRAP) und letzter Zielpunkt x, z – null = noch nie geschossen */
+  sh: [number, number, number] | null;
   ev: NetEvent[];
 }
 
@@ -131,6 +139,9 @@ export const MAX_NAME = 20;
 export const MAX_EVENTS = 6;
 export const MAX_CASH = 10000;
 export const MAX_HIT = 30;
+/** höchster Schaden eines Schuss-Pakets (Schrot: alle Kugeln zusammen) */
+export const MAX_SHOT = 60;
+export const SHOT_WRAP = 10000;
 /** Koordinatengrenze – Innenräume liegen bei z ≈ -2600 (INTERIOR_ORIGIN) */
 const WORLD = 3000;
 
@@ -159,6 +170,11 @@ export function roomKey(owner: string, propId: string): string {
 function boomOf(v: unknown): [number, number, number] | null {
   if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
   return [num(v[0], -WORLD, WORLD), num(v[1], -50, 300), num(v[2], -WORLD, WORLD)];
+}
+
+function shotOf(v: unknown): [number, number, number] | null {
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  return [Math.round(num(v[0], 0, SHOT_WRAP - 1)), num(v[1], -WORLD, WORLD), num(v[2], -WORLD, WORLD)];
 }
 
 /** fremder Raum-Wert: alte Clients schicken true (= irgendwo drinnen, für niemanden sichtbar) */
@@ -242,7 +258,7 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
   if (e.k === 'act') {
     const to = cleanId(e.to);
     if (!to || !ACTS.includes(e.a as ActKind)) return null;
-    const cap = e.a === 'hit' ? MAX_HIT : e.a === 'bill' ? MAX_BILL * 16 + 15 : MAX_CASH;
+    const cap = e.a === 'hit' ? MAX_HIT : e.a === 'shot' ? MAX_SHOT : e.a === 'bill' ? MAX_BILL * 16 + 15 : MAX_CASH;
     return { i: e.i, k: 'act', to, a: e.a as ActKind, n: Math.round(num(e.n, 0, cap)) };
   }
   return null;
@@ -285,6 +301,8 @@ export function sanitizeState(raw: unknown): NetState | null {
     gl: bool(s.gl),
     tf: cleanClaims(s.tf),
     u: typeof s.u === 'string' && UID_RE.test(s.u) ? s.u : '',
+    wp: Math.round(num(s.wp, 0, WEAPON_COUNT - 1)),
+    sh: shotOf(s.sh),
     ev,
   };
 }

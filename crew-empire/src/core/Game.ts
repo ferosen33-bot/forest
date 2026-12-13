@@ -17,6 +17,7 @@ import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
 import type { Cloud } from '../net/Cloud';
 import { Taxi } from '../game/Taxi';
+import { Gunplay, type GunHost } from '../game/Gunplay';
 import { WORK_DEFS, WORK_IDS, WorkJobs, workLocked, PAY as WORK_PAY, type WorkHost, type WorkId } from '../game/WorkJobs';
 import { Traffic } from '../game/Traffic';
 import { DIRS } from '../world/RoadGraph';
@@ -114,6 +115,7 @@ export class Game implements GameContext {
   private taxi: Taxi;
   /** Jobcenter-Touren und Angeln */
   private work!: WorkJobs;
+  private gun!: Gunplay;
   private properties: Properties;
   private tuning: TuningShop;
   /** Innenraum der Wohnung, in der man gerade ist */
@@ -291,6 +293,13 @@ export class Game implements GameContext {
     this.rp = new Roleplay(this.rpHost());
     this.robbery = new Robbery(this.robHost());
     this.race = new Race(this.raceHost());
+    this.gun = new Gunplay(this.gunHost());
+    this.police.onShot = (o, to, hit) => {
+      const from = o.muzzle(new THREE.Vector3());
+      this.gun.tracers.shot(from, new THREE.Vector3(to.x + (hit ? 0 : (Math.random() - 0.5) * 2), to.y + 1.1 + (hit ? 0 : Math.random() * 0.6), to.z + (hit ? 0 : (Math.random() - 0.5) * 2)), true);
+      this.audio.gunshot('pistol', Math.max(0.2, 1 - o.position.distanceTo(this.player.position) / 80));
+      if (hit) this.rig.addShake(0.15);
+    };
     this.mp.onPm = (from, tx) => {
       const open = this.phone.isOpen && this.phone.viewing('sms', from.id);
       this.inbox.received(from.id, from.name, tx, this.tod.clock, open);
@@ -669,6 +678,7 @@ export class Game implements GameContext {
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
     this.work.update(dt);
+    this.gun.update(dt, !this.car && !this.riding && !this.interior);
     this.checkRedLight();
     this.vehicleCollisions(dt);
     if (this.interior instanceof PublicInterior) this.interior.update(dt, this.tod, this.player.position);
@@ -865,19 +875,23 @@ export class Game implements GameContext {
 
     // Angriff: automatisch das nächste Ziel vor dir (Gangs, Polizei, Passanten)
     if (this.input.attackHeld && pl.canAttack() && this.rp.cuffed) this.input.attackHeld = false;
-    if (this.input.attackHeld && pl.canAttack()) {
+    if (this.input.attackHeld && pl.canAttack() && this.gun.trigger()) { /* Schusswaffe */ }
+    else if (this.input.attackHeld && pl.canAttack()) {
+      const bat = this.gun.melee();
+      const reach = bat ? bat.range : P.attackRange;
+      const cool = bat ? bat.cooldown : P.attackCooldown;
       let target: Character | null = null;
-      let best = (P.attackRange + 0.6) ** 2;
+      let best = (reach + 0.6) ** 2;
       for (const r of [...this.rivals, ...this.peds.characters]) {
         if (!r.alive || r.inVehicle) continue;
         const d = r.position.distanceToSquared(pl.position);
         if (d < best) { best = d; target = r; }
       }
-      const dmg = P.damage * damageMultiplier(this.state.level) * (0.85 + Math.random() * 0.3);
+      const dmg = (bat ? bat.damage : P.damage) * damageMultiplier(this.state.level) * (0.85 + Math.random() * 0.3);
       // echte Spieler: der Treffer wird bei ihnen selbst verrechnet
-      const other = this.mp.nearestOnFoot(pl.position, P.attackRange + 0.6);
+      const other = this.mp.nearestOnFoot(pl.position, reach + 0.6);
       if (other && other.char.alive && (!target || other.char.position.distanceToSquared(pl.position) < best)) {
-        pl.attackCooldown = P.attackCooldown;
+        pl.attackCooldown = cool;
         pl.faceTowards(other.char.position);
         pl.model.punch();
         other.char.model.hit();
@@ -886,7 +900,7 @@ export class Game implements GameContext {
         this.rig.addShake(0.12);
         this.rp.pose = 'none';
       } else if (target) {
-        const ko = pl.attack(target, dmg, P.attackCooldown);
+        const ko = pl.attack(target, dmg, cool);
         this.audio.punch();
         this.rig.addShake(0.12);
         if (target.team === 'civilian') {
@@ -897,11 +911,13 @@ export class Game implements GameContext {
           if (ko) { this.state.totalKos++; this.reward(10, 0, target.position); }
         } else this.peds.panic(target.position, 16);
       } else {
-        pl.attackCooldown = P.attackCooldown;
+        pl.attackCooldown = cool;
         pl.model.punch();
         this.audio.whoosh();
       }
     }
+    // beim Schießen im Laufen zum Ziel schauen
+    if (this.gun.facing && pl.aiming) pl.faceTowards(this.gun.facing);
 
     const action = this.currentAction();
     if (this.input.consumeAction() && action && !this.fading) action.run();
@@ -941,6 +957,7 @@ export class Game implements GameContext {
       if (!this.car && p.distanceTo(this.buildingDoor(kind)) < 2.6) return { label: kind === 'police' ? 'Revier betreten' : 'Krankenhaus betreten', run: () => this.enterBuilding(kind) };
     }
     if (!this.car && p.distanceTo(this.city.jobcenterPoint) < 2.6) return { label: 'Jobcenter', run: () => this.openJobcenter() };
+    if (!this.car && p.distanceTo(this.city.gunShopPoint) < 2.6) return { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
     const work = this.car ? null : this.work.action(p);
     if (work) return work;
     const home = this.properties.near(p);
@@ -1307,6 +1324,8 @@ export class Game implements GameContext {
       jailed: this.state.jail > 0,
       gang: this.state.gang,
       turf: this.state.gangTurf,
+      weapon: this.gun.netIndex,
+      shots: this.gun.shots,
       boombox: this.boombox ? [Math.round(this.boombox.x * 100) / 100, Math.round(this.boombox.y * 100) / 100, Math.round(this.boombox.z * 100) / 100] : null,
     };
   }
@@ -1484,6 +1503,29 @@ export class Game implements GameContext {
     return v;
   }
 
+  private gunHost(): GunHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const g = this;
+    return {
+      scene: g.scene, city: g.city, camera: g.camera, audio: g.audio,
+      get state() { return g.state; },
+      get player() { return g.player; },
+      get rivals() { return g.rivals; },
+      get peds() { return g.peds.characters; },
+      get remotes() { return [...g.mp.remotes.values()]; },
+      aimDir: (out) => g.rig.forward(out),
+      shake: (n) => g.rig.addShake(n),
+      crime: (c) => g.crime(c),
+      panic: (at, r) => g.peds.panic(at, r),
+      sendShot: (r, dmg) => g.mp.act(r, 'shot', dmg),
+      toast: (text, kind) => g.bus.emit('toast', { text, kind }),
+      menu: (t, x, items) => g.chat.menu(t, x, items),
+      reward: (xp, cash, at) => g.reward(xp, cash, at),
+      save: () => g.save(),
+      canShoot: () => !g.interior && !g.car && !g.riding && !g.rp.cuffed && g.state.jail <= 0 && g.player.alive,
+    };
+  }
+
   private workHost(): WorkHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const g = this;
@@ -1589,11 +1631,11 @@ export class Game implements GameContext {
         g.onBusted();
         g.bus.emit('toast', { text: `🚔 Festgenommen von ${by}`, kind: 'bad' });
       },
-      hitBy: (dmg, from) => {
+      hitBy: (dmg, from, shot) => {
         const pl = g.player;
         if (g.car || g.riding || !pl.alive) return;
         pl.takeDamage(dmg, from);
-        g.audio.punch();
+        if (!shot) g.audio.punch();
         g.rig.addShake(0.2);
         g.rp.pose = g.rp.cuffed ? 'cuffed' : 'none';
         if (!pl.alive) g.onPlayerKo();
@@ -2053,6 +2095,7 @@ export class Game implements GameContext {
     if (this.interior) return [];
     const list = this.city.properties.map((d) => ({ x: d.door.x, z: d.door.z, color: this.properties.owned(d.id) ? '#55ff9a' : '#ffffff' }));
     list.push({ x: this.city.tuningPoint.x, z: this.city.tuningPoint.z, color: '#ff3d8b' });
+    list.push({ x: this.city.gunShopPoint.x, z: this.city.gunShopPoint.z, color: '#ff4b3a' });
     // Läden zum Ausrauben (gelb; leer = grau) – nicht für Polizei im Dienst
     if (this.rp.job !== 'police') {
       for (const r of this.city.robSpots) list.push({ x: r.x, z: r.z, color: this.robbery.emptyFor(r.id) > 0 ? '#7a7a7a' : r.bank ? '#3dffb0' : '#ffcf3f' });
@@ -2248,6 +2291,7 @@ export class Game implements GameContext {
   }
 
   private onPlayerKo(): void {
+    this.gun.reset();
     if (this.police.active) { this.onBusted(); return; }
     this.koTimer = 0;
     this.koReason = 'ko';
@@ -2277,6 +2321,7 @@ export class Game implements GameContext {
     if (this.player.alive) this.player.knockOut();
     this.koTimer = 0;
     this.koReason = 'busted';
+    this.gun.reset();
     // Haftzeit nach den Sternen bei der Festnahme (KI-Polizei oder Polizei-Spieler)
     const stars = Math.max(this.police.level.stars, 1);
     this.state.jailStars = stars;

@@ -20,4 +20,15 @@ describe('CollisionWorld', () => {
     w.resolve(p, 0.4);
     expect(p).toEqual({ x: 4.6, z: -4.6 });
   });
+
+  it('erkennt Wände in der Sichtlinie, aber keine kleinen Hindernisse', () => {
+    const w = new CollisionWorld();
+    w.add({ minX: 4, minZ: -5, maxX: 6, maxZ: 5 });
+    w.add({ minX: 4, minZ: 20, maxX: 4.6, maxZ: 20.6 });
+    expect(w.blocked(0, 0, 10, 0)).toBe(true);
+    expect(w.blocked(0, 8, 10, 8)).toBe(false);
+    expect(w.blocked(0, 20.3, 10, 20.3)).toBe(false);
+    expect(w.rayLength(0, 0, 1, 0, 30)).toBeCloseTo(4.25);
+    expect(w.rayLength(0, 8, 1, 0, 30)).toBe(30);
+  });
 });

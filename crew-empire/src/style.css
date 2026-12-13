@@ -133,6 +133,24 @@ html, body {
   background: radial-gradient(circle at 35% 30%, rgba(255,90,110,0.9), rgba(150,20,40,0.85));
   box-shadow: 0 0 24px rgba(255,60,90,0.45);
 }
+#btn-weapon {
+  right: calc(40px + var(--safe-r)); bottom: calc(130px + var(--safe-b)); width: 62px; height: 62px; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1;
+  background: radial-gradient(circle at 35% 30%, rgba(70,74,92,0.92), rgba(18,20,30,0.9)); box-shadow: 0 0 16px rgba(0,0,0,0.45);
+}
+#weapon-icon { font-size: 24px; }
+#weapon-ammo { font-size: 10px; font-weight: 800; letter-spacing: 0.02em; color: #ffd27a; }
+#weapon-ammo:empty { display: none; }
+#btn-weapon.reload #weapon-ammo { color: #ff7a7a; }
+#btn-attack.gun { background: radial-gradient(circle at 35% 30%, rgba(255,150,70,0.92), rgba(160,50,10,0.88)); box-shadow: 0 0 24px rgba(255,120,40,0.5); }
+#crosshair {
+  position: absolute; left: 50%; top: 46%; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; opacity: 0.85;
+  background: radial-gradient(circle, #fff 0 1.5px, transparent 2px), linear-gradient(#fff, #fff) 50% 0 / 2px 7px no-repeat,
+    linear-gradient(#fff, #fff) 50% 100% / 2px 7px no-repeat, linear-gradient(#fff, #fff) 0 50% / 7px 2px no-repeat, linear-gradient(#fff, #fff) 100% 50% / 7px 2px no-repeat;
+  filter: drop-shadow(0 0 2px #000);
+}
+#crosshair.lock { filter: drop-shadow(0 0 3px #ff2a2a) drop-shadow(0 0 1px #000); }
+#crosshair.hidden { display: none; }
 #btn-action {
   right: calc(136px + var(--safe-r)); bottom: calc(40px + var(--safe-b)); width: 84px; height: 84px; font-size: 12px; line-height: 1.1;
   background: radial-gradient(circle at 35% 30%, rgba(255,214,110,0.95), rgba(170,110,10,0.9));

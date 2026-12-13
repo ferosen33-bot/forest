@@ -8,7 +8,7 @@ import type { Character } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle, VehicleKind } from '../entities/Vehicle';
 import type { Multiplayer } from '../net/Multiplayer';
-import { hears, MAX_CASH, MAX_HIT, phoneNumber, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
+import { hears, MAX_CASH, MAX_HIT, MAX_SHOT, phoneNumber, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
 import { slur } from './Drunk';
@@ -17,6 +17,7 @@ import { BILL_AMOUNTS, BILL_REASONS, decodeBill, encodeBill, MAX_OPEN_BILLS, typ
 import { GANG_PRICE, gangName, sameGang } from './Gang';
 import { ILLEGAL, ITEMS, ITEM_IDS, count } from './Items';
 import type { GameStateData } from './State';
+import { WEAPONS, weaponByIndex } from './Weapons';
 
 export interface JobDef {
   id: JobId;
@@ -96,7 +97,8 @@ export interface RpHost {
   /** Handel: Einträge „Verkaufen“ und eingehende Angebote/Zahlungen */
   tradeMenu(r: RemotePlayer): MenuItem[];
   tradeAct(from: RemotePlayer, a: 'offer' | 'buy' | 'sold', n: number, near: boolean): void;
-  hitBy(dmg: number, from: THREE.Vector3): void;
+  /** Treffer von einem anderen Spieler (`shot` = Schuss statt Schlag) */
+  hitBy(dmg: number, from: THREE.Vector3, shot?: boolean): void;
   save(): void;
 }
 
@@ -747,6 +749,16 @@ export class Roleplay {
         if (now - (this.lastHit.get(from.id) ?? 0) < 300) return;
         this.lastHit.set(from.id, now);
         h.hitBy(Math.min(MAX_HIT, n), from.position);
+        return;
+      }
+      case 'shot': {
+        // nur mit Schusswaffe in der Hand, zu Fuß, in Reichweite der Waffe
+        const wd = WEAPONS[weaponByIndex(from.state.wp)];
+        if (!from.sameRoom || from.car || wd.mag <= 0 || d > wd.range + 6 || !h.player.alive || h.indoors) return;
+        const now = performance.now();
+        if (now - (this.lastHit.get(from.id) ?? 0) < 200) return;
+        this.lastHit.set(from.id, now);
+        h.hitBy(Math.min(MAX_SHOT, n), from.position, true);
         return;
       }
       case 'cuff':

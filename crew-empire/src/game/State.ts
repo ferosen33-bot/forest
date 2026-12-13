@@ -6,6 +6,7 @@ import type { QualityLevel } from '../config';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Tune, VehicleKind } from '../entities/Vehicle';
 import { cleanBag, type Bag } from './Items';
+import { cleanArsenal, newArsenal, type Arsenal } from './Weapons';
 
 export interface CrewMemberData {
   name: string;
@@ -36,6 +37,8 @@ export interface GameStateData {
   workShifts: number;
   /** Rucksack: Gegenstand → Anzahl */
   items: Bag;
+  /** Waffen, Munition, ausgerüstete Waffe */
+  arsenal: Arsenal;
   /** Resthaft in Sekunden (0 = frei) und Sterne bei der Festnahme (für die Kaution) */
   jail: number;
   jailStars: number;
@@ -69,6 +72,7 @@ export function newState(): GameStateData {
     taxiFares: 0,
     workShifts: 0,
     items: { drink: 1 },
+    arsenal: newArsenal(),
     jail: 0,
     jailStars: 0,
     gang: null,
@@ -89,6 +93,7 @@ export function loadState(): GameStateData {
 /** Felder prüfen, die aus fremder Hand kommen können (alter Spielstand, Cloud) */
 export function cleanState(s: GameStateData): GameStateData {
   s.items = cleanBag(s.items);
+  s.arsenal = cleanArsenal(s.arsenal);
   s.gang = cleanGang(s.gang);
   s.gangTurf = cleanClaims(s.gangTurf);
   s.jail = Math.max(0, Math.min(180, Number(s.jail) || 0));

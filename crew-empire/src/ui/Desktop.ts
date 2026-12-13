@@ -27,7 +27,8 @@ export const KEY_HELP: readonly [string, string][] = [
   ['Shift', 'Rennen'],
   ['Maus ziehen · Mausrad', 'Kamera drehen · Zoom'],
   ['E', 'Aktion: Einsteigen, Aussteigen, Türen, Läden, Spieler'],
-  ['F · Leertaste', 'Schlagen (im Auto: Leertaste = Drift)'],
+  ['F · Leertaste', 'Schlagen / Schießen (im Auto: Leertaste = Drift)'],
+  ['Q', 'Waffe wechseln'],
   ['H · R', 'Hupe / Sirene · Radio'],
   ['P', 'Handy'],
   ['M', 'Karte im Handy'],
@@ -41,7 +42,7 @@ export const KEY_HELP: readonly [string, string][] = [
 ];
 
 const KEY_BADGES: Record<string, string> = {
-  'btn-phone': 'P', 'btn-chat': 'T', 'btn-emote': 'G', 'btn-action': 'E', 'btn-attack': 'F',
+  'btn-phone': 'P', 'btn-chat': 'T', 'btn-emote': 'G', 'btn-action': 'E', 'btn-attack': 'F', 'btn-weapon': 'Q',
   'btn-exit': 'E', 'btn-horn': 'H', 'btn-radio': 'R', 'btn-handbrake': '␣',
 };
 
@@ -124,6 +125,7 @@ export class Desktop {
     }
     if (this.host.busy()) return;
     if (e.code === 'KeyG') { stop(); $('btn-emote')?.click(); return; }
+    if (e.code === 'KeyQ' && shown('foot-buttons')) { stop(); $('btn-weapon')?.click(); return; }
     if (e.code === 'KeyM') { stop(); this.host.openMap(); return; }
     // „/“ liegt auf deutschen Tastaturen auf Shift+7
     if (e.key === '/' && e.code !== 'Slash' && shown('btn-chat')) {
