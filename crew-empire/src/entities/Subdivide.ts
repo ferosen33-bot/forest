@@ -6,7 +6,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
  * über `creaseDeg` (und offene Ränder, z. B. Fensterausschnitte) ihre Form verlieren.
  * Gibt eine neue Geometrie mit weichen Normalen zurück.
  */
-export function loopSubdivide(src: THREE.BufferGeometry, levels: number, creaseDeg = 42): THREE.BufferGeometry {
+export function loopSubdivide(src: THREE.BufferGeometry, levels: number, creaseDeg = 42, fairIters = 0): THREE.BufferGeometry {
   const pos = src.attributes.position;
   if (!pos || pos.count < 3 || levels <= 0) return src;
   // 1) Punkte verschweißen
@@ -123,6 +123,37 @@ export function loopSubdivide(src: THREE.BufferGeometry, levels: number, creaseD
       NF.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
     }
     P = NP; F = NF; crease = newCrease;
+  }
+
+  // 4) Glätten (Taubin λ/μ): Dellen und Wellen aus dem Low-Poly-Netz verschwinden, ohne dass die
+  //    Form schrumpft. Punkte auf scharfen Kanten und Rändern bleiben, wo sie sind.
+  if (fairIters > 0) {
+    const nv = P.length / 3;
+    const fixed = new Uint8Array(nv);
+    for (const key of crease) { fixed[Math.floor(key / 0x200000)] = 1; fixed[key % 0x200000] = 1; }
+    const nbr: Set<number>[] = Array.from({ length: nv }, () => new Set<number>());
+    for (let f = 0; f < F.length; f += 3) {
+      const a = F[f], b = F[f + 1], c = F[f + 2];
+      nbr[a].add(b); nbr[a].add(c); nbr[b].add(a); nbr[b].add(c); nbr[c].add(a); nbr[c].add(b);
+    }
+    let cur = Float64Array.from(P);
+    let nxt = new Float64Array(cur.length);
+    for (let it = 0; it < fairIters * 2; it++) {
+      const f = it % 2 === 0 ? 0.5 : -0.53;
+      for (let v = 0; v < nv; v++) {
+        const i = v * 3;
+        const ns = nbr[v];
+        if (fixed[v] || ns.size === 0) { nxt[i] = cur[i]; nxt[i + 1] = cur[i + 1]; nxt[i + 2] = cur[i + 2]; continue; }
+        let sx = 0, sy = 0, sz = 0;
+        for (const u of ns) { sx += cur[u * 3]; sy += cur[u * 3 + 1]; sz += cur[u * 3 + 2]; }
+        const k = 1 / ns.size;
+        nxt[i] = cur[i] + f * (sx * k - cur[i]);
+        nxt[i + 1] = cur[i + 1] + f * (sy * k - cur[i + 1]);
+        nxt[i + 2] = cur[i + 2] + f * (sz * k - cur[i + 2]);
+      }
+      [cur, nxt] = [nxt, cur];
+    }
+    P = Array.from(cur);
   }
 
   const out = new THREE.BufferGeometry();

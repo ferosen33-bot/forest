@@ -4,13 +4,13 @@
 // unter der Kleidung in Stofffarbe – so blitzt bei starken Posen nie nackte Haut durch).
 // Frisuren, Bart, Mützen und Brille hängen am Kopfknochen.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit, RigPose } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
 import { atmosUniforms } from '../world/Atmosphere';
+import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
 const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
@@ -101,8 +101,24 @@ const fragRough = /* glsl */ `
     float leather = uFlags.z * vTop;
     float rCloth = mix(0.9, 0.48, leather);
     rCloth = mix(rCloth, 0.5, vShoe);
-    roughnessFactor = mix(roughnessFactor, rCloth, clothM);
+    // Haut: leicht seidiger Glanz statt Gummi-Matt, mit feiner Unruhe (Poren)
+    float pore = fract(sin(dot(floor(vRest * 700.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float rSkin = 0.52 + pore * 0.12;
+    roughnessFactor = mix(rSkin, rCloth, clothM);
   }
+`;
+// Haut wirkt lebendig: weiches Streulicht an Kanten (Ohren, Nase, Wangen leuchten im Gegenlicht leicht rötlich)
+// und ein warmer Schimmer in den Schatten statt totem Grau (vereinfachte Subsurface-Streuung)
+const fragSkinLight = /* glsl */ `
+  {
+    float skinM = 1.0 - clothM;
+    vec3 vdir = normalize(vViewPosition);
+    float rim = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 3.0);
+    // proportional zum einfallenden Licht → nachts kein Leuchten
+    vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+    outgoingLight += skinM * lit * vec3(1.0, 0.42, 0.3) * (0.1 + rim * 0.55);
+  }
+  #include <opaque_fragment>
 `;
 const fragMetal = /* glsl */ `
   #include <metalnessmap_fragment>
@@ -146,9 +162,10 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
       .replace('#include <map_fragment>', fragMap)
       .replace('#include <roughnessmap_fragment>', fragRough)
       .replace('#include <metalnessmap_fragment>', fragMetal)
-      .replace('#include <normal_fragment_maps>', fragNormal);
+      .replace('#include <normal_fragment_maps>', fragNormal)
+      .replace('#include <opaque_fragment>', fragSkinLight);
   };
-  m.customProgramCacheKey = () => 'human-outfit';
+  m.customProgramCacheKey = () => 'human-outfit-2';
   m.userData.u = uniforms;
   return m;
 }
@@ -161,8 +178,22 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
     m = src.clone();
     // Haartextur ist grau (≈0.28 linear) → Farbe so skalieren, dass der Ton stimmt
     m.color = new THREE.Color(color).multiplyScalar(2.4);
-    m.roughness = 0.6;
+    m.roughness = 0.5;
     m.side = THREE.FrontSide;
+    // Strähnen: feine Streifen in Laufrichtung der Haare mit wechselnder Helligkeit und Glanz
+    m.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
+      shader.vertexShader = 'varying vec3 vHairP;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairP = position;');
+      shader.fragmentShader = 'varying vec3 vHairP;\nfloat hairH(float x) { return fract(sin(x * 0.37 + 1.7) * 43758.5453); }\n' + shader.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  float hs = vHairP.x * 2400.0 + sin(vHairP.z * 60.0 + vHairP.y * 25.0) * 6.0;
+  float hA = hairH(floor(hs)), hB = hairH(floor(hs * 0.31) + 17.0);
+  float strand = 0.72 + 0.22 * hA + 0.16 * hB;
+  diffuseColor.rgb *= strand;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = clamp(roughnessFactor + (hA - 0.5) * 0.22, 0.28, 0.85);`);
+    };
+    m.customProgramCacheKey = () => 'hair-strands';
     hairMats.set(key, m);
   }
   return m;
@@ -403,10 +434,9 @@ export class HumanModel implements CharacterRig {
       attach(g, accMaterial(accent, 0.85), new THREE.Matrix4().makeTranslation(hc.x, asset.eyes.y + 0.045, hc.z - 0.008));
     }
     if (o.glasses) {
-      const e = asset.eyes;
-      const g = new RoundedBoxGeometry(hs.x * 0.86, 0.036, 0.014, 2, 0.007);
-      this.extraGeos.push(g);
-      attach(g, accMaterial('#08080a', 0.12, 0.6), new THREE.Matrix4().makeTranslation(hc.x, e.y + 0.003, e.z + 0.022), false);
+      const gl = sunglassesGeometry(bodyType, hb, asset.eyes);
+      const gm = sunglassesMaterials();
+      this.small.push(attach(gl.frame, gm.frame, undefined, false), attach(gl.lens, gm.lens, undefined, false));
     }
 
     const arm = (side: 'l' | 'r') => ['upperarm_', 'lowerarm_', 'hand_'].map((n) => inst.getObjectByName(n + side)).filter((b): b is THREE.Object3D => !!b);

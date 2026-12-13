@@ -78,7 +78,9 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
   const key = `${color}|${finish}`;
   let m = paintCache.get(key);
   if (!m) {
-    const p: THREE.MeshPhysicalMaterialParameters = { color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 };
+    // Unilack: farbige Grundschicht (kaum metallisch, sonst spiegelt das Blech die Umgebung fleckig wie Dellen)
+    // unter einem spiegelglatten Klarlack, der nur zum Rand hin stark reflektiert (Fresnel)
+    const p: THREE.MeshPhysicalMaterialParameters = { color, metalness: 0.08, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.25 };
     if (finish === 'metallic') Object.assign(p, { metalness: 0.9, roughness: 0.22, clearcoatRoughness: 0.02, envMapIntensity: 1.9 });
     if (finish === 'matte') Object.assign(p, { metalness: 0.15, roughness: 0.78, clearcoat: 0, envMapIntensity: 0.6 });
     if (finish === 'chrome') Object.assign(p, { metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.6 });
@@ -187,6 +189,62 @@ M.detail.onBeforeCompile = (sh) => {
       reflectedLight.indirectSpecular *= 1.0 - gap; reflectedLight.directSpecular *= 1.0 - gap; }`);
 };
 M.detail.customProgramCacheKey = () => 'car-detail-gap';
+
+// Reifen: Querlamellen im Profil, feine Ringe und ein satinierter Schriftring auf der Flanke
+M.rubber.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
+  sh.vertexShader = 'attribute float tsw;\nvarying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTsw = tsw; vTP = position; vTN = normal;');
+  sh.fragmentShader = 'varying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\nfloat tireRough = 0.82;\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    float ang = atan(vTP.z, vTP.y);
+    float side = abs(vTN.x);
+    float tread = 1.0 - smoothstep(0.35, 0.6, side);
+    // schräge Lamellen, links und rechts der Mitte versetzt
+    float s = fract(ang * 9.5493 + vTP.x * 6.0 * sign(vTP.x) + step(0.0, vTP.x) * 0.5);
+    float sipe = tread * (1.0 - smoothstep(0.0, 0.05, abs(s - 0.5) - 0.42));
+    float flank = smoothstep(0.55, 0.8, side) * step(0.03, vTsw) * step(vTsw, 1.02);
+    float ring = 1.0 - smoothstep(0.0, 0.05, abs(fract(vTsw * 9.0) - 0.5) - 0.42);
+    float band = smoothstep(0.38, 0.42, vTsw) * (1.0 - smoothstep(0.7, 0.74, vTsw));
+    diffuseColor.rgb *= (1.0 - sipe * 0.6) * (1.0 - flank * ring * 0.35) * (1.0 + flank * band * 0.35);
+    tireRough = mix(0.86, 0.95, sipe);
+    tireRough = mix(tireRough, mix(0.72, 0.55, band), flank);
+  }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = tireRough;');
+};
+M.rubber.customProgramCacheKey = () => 'car-tire';
+
+// Kühlergrill und Lufteinlässe: Wabengitter (dunkle Löcher, matt-metallische Stege), passend zur Flächenlage projiziert
+M.grey.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
+  sh.vertexShader = 'varying vec3 vGP;\nvarying vec3 vGN;\n' + sh.vertexShader
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGP = position; vGN = normal;');
+  sh.fragmentShader = `varying vec3 vGP;
+varying vec3 vGN;
+float grilleHole = 0.0;
+float hexDist(vec2 p) {
+  const vec2 s = vec2(1.0, 1.7320508);
+  vec4 hC = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+  vec4 h = vec4(p - hC.xy * s, p - (hC.zw + 0.5) * s);
+  vec2 q = dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw;
+  q = abs(q);
+  return max(dot(q, s * 0.5), q.x);
+}
+` + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    vec3 an = abs(normalize(vGN));
+    vec2 gp = an.z > max(an.x, an.y) ? vGP.xy : (an.x > an.y ? vGP.zy : vGP.xz);
+    float d = hexDist(gp / 0.026);
+    grilleHole = 1.0 - smoothstep(0.34, 0.4, d);
+    float edge = smoothstep(0.38, 0.42, d) * (1.0 - smoothstep(0.46, 0.5, d));
+    diffuseColor.rgb *= mix(1.0 + edge * 0.5, 0.06, grilleHole);
+  }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.95, grilleHole);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - grilleHole;');
+};
+M.grey.customProgramCacheKey = () => 'car-grille';
 
 
 /** Unterteilungsstufe der Karosserie (0 = Original, 2 = sehr rund). Vor dem ersten Auto setzen. */
@@ -486,7 +544,7 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
     const extra = SMOOTH_ROLES[role];
     const lv = extra === undefined ? 0 : Math.max(0, carDetail - extra);
     if (lv > 0) {
-      parts[role] = loopSubdivide(merged, lv, 42);
+      parts[role] = loopSubdivide(merged, lv, 42, role === 'paint' || role === 'policeBlack' ? 8 : role === 'glass' ? 4 : 0);
       far[role] = soft(merged);
     } else parts[role] = soft(merged);
   }

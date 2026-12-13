@@ -47,8 +47,16 @@ export function wheelGeometry(style: RimStyle, R: number, width: number): WheelG
     [-0.08, 1], [-0.04, 0.985], [0.04, 0.985], [0.08, 1], [0.4, 1], [0.45, 0.985], [0.55, 0.985], [0.6, 1], [0.9, 0.995], [0.97, 0.965]];
   for (const [x, r] of tread) prof.push(new THREE.Vector2(R * r, x * w));
   side(1, true);
-  const tire = new THREE.LatheGeometry(prof, 44).rotateZ(-Math.PI / 2);
+  const tire = new THREE.LatheGeometry(prof, 64).rotateZ(-Math.PI / 2);
   tire.deleteAttribute('uv');
+  {
+    // Lage auf der Flanke (0 = Felge, 1 = Schulter) für Rillen und Ringe im Shader
+    const p = tire.attributes.position;
+    const tsw = new Float32Array(p.count);
+    const r0 = rr * 0.98, r1 = R * 0.94;
+    for (let i = 0; i < p.count; i++) tsw[i] = (Math.hypot(p.getY(i), p.getZ(i)) - r0) / (r1 - r0);
+    tire.setAttribute('tsw', new THREE.BufferAttribute(tsw, 1));
+  }
 
   // Felgenbett (dunkel, innen) + Lippe
   const bedProf = [new THREE.Vector2(rr * 1.0, -w * 0.84), new THREE.Vector2(rr * 0.97, -w * 0.8), new THREE.Vector2(rr * 0.93, -w * 0.5),
