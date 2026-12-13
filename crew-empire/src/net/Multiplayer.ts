@@ -9,11 +9,12 @@ import type { Vehicle } from '../entities/Vehicle';
 import type { City } from '../world/City';
 import {
   byteSize, MAX_EVENTS, PROTO, r2, sanitizeState,
-  type ActKind, type ChatChannel, type JobId, type NetCar, type NetEvent, type Pose,
+  type ActKind, type ChatChannel, type JobId, type NetCar, type NetEvent, type NetState, type Pose,
   type WorldKind,
 } from './Protocol';
 import { RemotePlayer } from './RemotePlayer';
-import { openTransport, type Transport } from './Transport';
+import { openTransport, WsTransport, type Transport } from './Transport';
+import { CloudStaff, LocalStaff, NoStaff, ServerStaff, type Staff } from './Staff';
 
 export interface MpLocal {
   name: string;
@@ -46,6 +47,11 @@ const EVENT_TTL = 20000;
 
 export class Multiplayer {
   transport: Transport | null = null;
+  /** Rollen, Bewerbungen, Admin (je nach Verbindung: Claude-Speicher, eigener Server oder lokal) */
+  staff: Staff = new NoStaff();
+  /** Rollen/Bewerbungen haben sich geändert */
+  onStaff: (() => void) | null = null;
+  onStaffNotice: ((text: string, kind: 'good' | 'bad' | 'info') => void) | null = null;
   readonly remotes = new Map<string, RemotePlayer>();
   /** Chat von einem anderen Spieler (schon geprüft, Hörweite noch nicht) */
   onChat: ((from: RemotePlayer, ch: ChatChannel, tx: string, at: { x: number; z: number }) => void) | null = null;
@@ -86,6 +92,39 @@ export class Multiplayer {
     } finally {
       this.starting = false;
     }
+    void this.setupStaff();
+  }
+
+  private async setupStaff(): Promise<void> {
+    const t = this.transport;
+    let st: Staff;
+    if (t instanceof WsTransport) st = new ServerStaff(t);
+    else if (t) st = (await CloudStaff.open()) ?? new NoStaff();
+    else st = new LocalStaff();
+    if (t !== this.transport) return; // inzwischen neu verbunden
+    this.staff.onChange = this.staff.onNotice = null;
+    this.staff = st;
+    st.onChange = () => {
+      for (const r of this.remotes.values()) r.raw = null; // Rollen neu prüfen
+      this.onStaff?.();
+    };
+    st.onNotice = (tx, k) => this.onStaffNotice?.(tx, k);
+    this.onStaff?.();
+  }
+
+  /** Beanspruchte Rolle prüfen: Polizei/Sanitäter nur mit vergebener Rolle, sonst Zivilist */
+  private gate(peer: string, s: NetState): boolean {
+    const st = this.staff;
+    const ok = !!s.u && st.verify(s.u, peer) === true;
+    const admin = ok && s.u === st.adminUid();
+    if ((s.job === 'police' || s.job === 'medic') && !admin && !(ok && st.roleOf(s.u) === s.job)) s.job = 'civ';
+    return admin;
+  }
+
+  /** darf ich diesen Dienst antreten? */
+  mayWork(job: JobId): boolean {
+    if (job !== 'police' && job !== 'medic') return true;
+    return this.staff.admin || this.staff.myRole() === job;
   }
 
   /** Server wechseln (oder trennen mit null) */
@@ -96,6 +135,8 @@ export class Multiplayer {
     this.remotes.clear();
     this.lastSent.clear();
     this.lastPos = '';
+    this.staff.onChange = this.staff.onNotice = null;
+    this.staff = new NoStaff();
     await this.start();
   }
 
@@ -175,7 +216,7 @@ export class Multiplayer {
     }
     const full: Record<string, unknown> = {
       v: PROTO, n: local.name, o: local.outfit, job: local.job, hp: r2(local.hp), ko: local.ko, pose: local.pose,
-      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, tf: local.turf, ev: this.outbox.map((o) => o.e),
+      w: local.wanted, car, ride: local.ride, in: local.room, j: local.jailed, bx: local.boombox, g: local.gang?.name ?? '', gc: local.gang?.color ?? '#ffffff', gl: !!local.gang?.leader, tf: local.turf, u: this.staff.uid, ev: this.outbox.map((o) => o.e),
     };
     // nur Geändertes schicken; Position immer mit Zeitstempel
     const patch: Record<string, unknown> = {};
@@ -212,6 +253,7 @@ export class Multiplayer {
       if (r && r.raw === peer.state) continue; // unverändert
       const s = sanitizeState(peer.state);
       if (!s) continue;
+      const admin = this.gate(peer.id, s);
       if (!r) {
         r = new RemotePlayer(peer.id, s, this.scene, this.layer, peer.guest);
         // alte Ereignisse (vor meinem Eintreffen) nicht nachspielen
@@ -220,6 +262,7 @@ export class Multiplayer {
         this.remotes.set(peer.id, r);
         this.onJoin?.(r);
       } else r.apply(s, now);
+      r.admin = admin;
       r.raw = peer.state;
       for (const e of s.ev) {
         if (e.i <= r.lastEvent) continue;
@@ -250,6 +293,8 @@ export class Multiplayer {
     const real = this.lastNow ? Math.min(1, (now - this.lastNow) / 1000) : dt;
     this.lastNow = now;
     if (online) {
+      const me = t.selfId();
+      if (me) this.staff.bindPeer(me);
       this.receive(now);
       this.sendT += real;
       const moving = local.speed !== 0 || (local.car && Math.abs(local.car.speed) > 0.05);

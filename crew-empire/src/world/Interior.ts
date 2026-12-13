@@ -38,7 +38,8 @@ const TIERS: TierDef[] = [
   { w: 20, d: 14, h: 4.6, wall: '#2b2632', floor: 'marble', accent: '#ffc23d', neon: 'SOLARA', windowW: 18.6, sill: 0.05, view: 'high', sofa: true, kitchen: true, pool: true },
 ];
 
-export type InteriorPointKind = 'exit' | 'bed' | 'wardrobe' | 'tv';
+/** bed = Schlafen (Wohnung) bzw. Behandlung (Krankenhaus); desk/locker/board nur in öffentlichen Gebäuden */
+export type InteriorPointKind = 'exit' | 'bed' | 'wardrobe' | 'tv' | 'desk' | 'locker' | 'board';
 
 export interface InteriorPoint {
   kind: InteriorPointKind;

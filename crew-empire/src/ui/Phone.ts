@@ -17,6 +17,7 @@ import { CITY, type City, type PropertyDef } from '../world/City';
 import { JOB_DEFS } from '../game/Roleplay';
 import { JOB_IDS, type JobId } from '../net/Protocol';
 import { JOB_INFO } from '../net/RemotePlayer';
+import { JOB_TITLE, QUESTIONS, STAFF_JOBS, type Application, type StaffJob, type StaffRole } from '../net/Staff';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -101,6 +102,32 @@ export interface PhoneRp {
   wire(id: string, n: number): string | null;
   readonly gang: PhoneGang;
   readonly bills: PhoneBills;
+  readonly staff: PhoneStaff;
+}
+
+/** Rollen, Bewerbungen und Admin-Werkzeuge */
+export interface PhoneStaff {
+  readonly admin: boolean;
+  /** cloud = Claude-Konto, server = eigener Server (Admin-Schlüssel), local = Einzelspieler */
+  readonly kind: 'cloud' | 'server' | 'local';
+  myRole(): StaffJob | null;
+  myApp(): Application | null;
+  mayWork(j: JobId): boolean;
+  apps(): Application[];
+  staff(): StaffRole[];
+  /** online-Spieler mit Konto-Kennung (für direkte Rollenvergabe) */
+  players(): { id: string; uid: string; name: string; verified: boolean; role: StaffJob | null; admin: boolean }[];
+  decide(uid: string, ok: boolean): Promise<string | null>;
+  grant(uid: string, name: string, job: StaffJob): Promise<string | null>;
+  revoke(uid: string): Promise<string | null>;
+  /** zum Spieler springen (Admin) */
+  teleport(id: string): string | null;
+  readonly adminSkin: boolean;
+  toggleAdminSkin(): void;
+  /** GPS zum Revier / Krankenhaus */
+  gpsStation(j: StaffJob): void;
+  adminKey: string;
+  setAdminKey(k: string): void;
 }
 
 export interface PhoneBills {
@@ -154,9 +181,10 @@ export const SHOP: { kind: VehicleKind; price: number; colors: string[] }[] = [
   { kind: 'sport', price: 12000, colors: ['#ff2e63', '#ffd166', '#7cff6b', '#b46bff'] },
 ];
 
-type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag' | 'birdy' | 'gang';
+type App = 'home' | 'map' | 'jobs' | 'garage' | 'homes' | 'crew' | 'bank' | 'settings' | 'duty' | 'players' | 'sms' | 'bag' | 'birdy' | 'gang' | 'admin';
 
 const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: string }[] = [
+  { id: 'admin', label: 'Admin', icon: '⚑', bg: 'linear-gradient(135deg,#ffd76a,#b8860b)' },
   { id: 'players', label: 'Spieler', icon: '🌐', bg: 'linear-gradient(135deg,#7f5cff,#2d1b8a)' },
   { id: 'sms', label: 'Nachrichten', icon: '💬', bg: 'linear-gradient(135deg,#5cff8a,#16a34a)' },
   { id: 'birdy', label: 'Birdy', icon: '🐦', bg: 'linear-gradient(135deg,#5cc8ff,#1d6fd8)' },
@@ -288,7 +316,7 @@ export class Phone {
       case 'home':
         return `<div class="phone-hello">${h.clock()}</div>
           <div class="phone-sub">Solara Bay · ${esc(s.playerName)} · Level ${s.level}</div>
-          <div class="apps">${APPS.map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}${a.id === 'birdy' && h.rp.feed.unread() ? `<b class="badge">${Math.min(99, h.rp.feed.unread())}</b>` : ''}</button>`).join('')}</div>`;
+          <div class="apps">${APPS.filter((a) => a.id !== 'admin' || h.rp.staff.admin).map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}${a.id === 'birdy' && h.rp.feed.unread() ? `<b class="badge">${Math.min(99, h.rp.feed.unread())}</b>` : ''}${a.id === 'admin' && openApps(h) ? `<b class="badge">${openApps(h)}</b>` : ''}</button>`).join('')}</div>`;
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
@@ -338,10 +366,19 @@ export class Phone {
           const d = JOB_DEFS[j];
           const on = rp.job === j;
           const n = rp.onDuty(j);
-          return `<div class="card${on ? ' on' : ''}"><div class="row2"><div><h4>${d.icon} ${d.label}${on ? ' · im Dienst' : ''}</h4><p>${d.text}${d.salary ? ` Gehalt: ${d.salary} $ alle 3 Min.` : ''}${j !== 'civ' ? ` · ${n} im Dienst` : ''}</p></div>
-            ${on ? (d.car ? `<button class="pbtn" data-act="dutycar">Dienstwagen</button>` : '') : `<button class="pbtn${j === 'civ' ? ' alt' : ''}" data-job="${j}">${j === 'civ' ? 'Dienst beenden' : 'Antreten'}</button>`}</div></div>`;
+          const locked = !rp.staff.mayWork(j);
+          const app = rp.staff.myApp();
+          const lockText = j === 'police' || j === 'medic'
+            ? `<p class="lock">${locked
+              ? app && app.job === j && app.status === 'open' ? '⏳ Bewerbung wird geprüft' : `🔒 Nur nach Bewerbung am Empfang ${j === 'police' ? 'im Polizeirevier' : 'im Krankenhaus'}${app && app.job === j && app.status === 'rejected' ? ' · letzte Bewerbung abgelehnt' : ''}`
+              : rp.staff.admin && rp.staff.myRole() !== j ? '⚑ Admin' : '✅ Rolle vergeben'}</p>` : '';
+          const btn = on ? (d.car ? `<button class="pbtn" data-act="dutycar">Dienstwagen</button>` : '')
+            : locked ? `<button class="pbtn alt" data-station="${j}">GPS</button>`
+            : `<button class="pbtn${j === 'civ' ? ' alt' : ''}" data-job="${j}">${j === 'civ' ? 'Dienst beenden' : 'Antreten'}</button>`;
+          return `<div class="card${on ? ' on' : ''}${locked ? ' locked' : ''}"><div class="row2"><div><h4>${d.icon} ${d.label}${on ? ' · im Dienst' : ''}</h4><p>${d.text}${d.salary ? ` Gehalt: ${d.salary} $ alle 3 Min.` : ''}${j !== 'civ' ? ` · ${n} im Dienst` : ''}</p>${lockText}</div>
+            ${btn}</div></div>`;
         }).join('');
-        return `${this.header('Dienst')}<p style="font-size:12px;opacity:.75;margin:0 0 10px">Rollenspiel mit echten Spielern: Wähle deinen Job. Polizei sieht Fahndungen, Sanitäter beleben Bewusstlose, Mechaniker reparieren Autos. Gehalt gibt es nur, wenn andere Spieler online sind.</p>${cards}`;
+        return `${this.header('Dienst')}<p style="font-size:12px;opacity:.75;margin:0 0 10px">Rollenspiel mit echten Spielern. Polizei und Sanitäter vergibt der Admin – bewirb dich am Empfang im Revier bzw. Krankenhaus. Mechaniker und Taxi kannst du frei wählen. Gehalt gibt es nur, wenn andere Spieler online sind.</p>${cards}`;
       }
       case 'players': {
         const rp = h.rp;
@@ -360,8 +397,13 @@ export class Phone {
           ${list || '<p style="opacity:.7">Gerade ist niemand sonst online.</p>'}
           <div class="card"><h4>Server</h4><p>Eigener Mehrspieler-Server (Ordner <i>server/</i>), z. B. <i>meinserver.de</i>. Leer lassen = automatisch.</p>
             <input id="srv-url" class="pinput" placeholder="wss://…" value="${esc(rp.server ?? '')}" maxlength="200" />
-            <div class="row2" style="margin-top:8px"><button class="pbtn alt" data-act="srv-clear">Automatisch</button><button class="pbtn" data-act="srv-save">Verbinden</button></div></div>`;
+            <div class="row2" style="margin-top:8px"><button class="pbtn alt" data-act="srv-clear">Automatisch</button><button class="pbtn" data-act="srv-save">Verbinden</button></div></div>
+          ${rp.staff.kind === 'server' ? `<div class="card"><h4>⚑ Admin-Schlüssel</h4><p>Nur für den Server-Betreiber (ADMIN_KEY). ${rp.staff.admin ? 'Du bist als Admin angemeldet.' : ''}</p>
+            <input id="admin-key" class="pinput" type="password" placeholder="Schlüssel" value="${esc(rp.staff.adminKey)}" maxlength="200" />
+            <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="admin-key">Anmelden</button></div></div>` : ''}`;
       }
+      case 'admin':
+        return this.renderAdmin();
       case 'sms':
         return this.renderSms();
       case 'birdy':
@@ -385,6 +427,58 @@ export class Phone {
           <div class="card"><h4>☁️ Spielstand</h4><p>${{ on: 'Wird zusätzlich in deinem Claude-Konto gespeichert – auf jedem Gerät weiterspielen. Nur du siehst ihn.', read: 'Nur Leserechte für dieses Spiel: gespeichert wird nur auf diesem Gerät.', off: 'Wird nur auf diesem Gerät gespeichert.' }[h.rp.cloud]}</p></div>
           <div class="card"><button class="pbtn danger" data-act="reset">Spielstand löschen</button></div>`;
     }
+  }
+
+  private renderAdmin(): string {
+    const st = this.host.rp.staff;
+    if (!st.admin) return `${this.header('Admin')}<p>Nur für den Admin.</p>`;
+    const date = (t: number) => (t ? new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+    const apps = st.apps();
+    const open = apps.filter((a) => a.status === 'open');
+    const done = apps.filter((a) => a.status !== 'open').slice(0, 8);
+    const appCard = (a: Application) => `<div class="card adm-app"><h4>📝 ${esc(a.name)} → ${JOB_TITLE[a.job]}</h4><p>${date(a.at)}</p>
+      ${QUESTIONS[a.job].map((q, i) => `<div class="qa"><b>${esc(q)}</b><span>${esc(a.answers[i] ?? '') || '<i>(leer)</i>'}</span></div>`).join('')}
+      <div class="row2" style="margin-top:8px"><button class="pbtn danger" data-decide="${esc(a.uid)}" data-ok="0">✗ Ablehnen</button><button class="pbtn" data-decide="${esc(a.uid)}" data-ok="1">✓ Annehmen</button></div></div>`;
+    const team = st.staff().sort((a, b) => a.job.localeCompare(b.job) || a.name.localeCompare(b.name));
+    const players = st.players();
+    return `${this.header('⚑ Admin')}
+      <p style="font-size:12px;opacity:.75;margin:0 0 10px">${st.kind === 'cloud' ? 'Du bist Besitzer des Spiels und damit Admin.' : st.kind === 'server' ? 'Angemeldet mit dem Admin-Schlüssel des Servers.' : 'Einzelspieler: du bist dein eigener Admin.'} Polizei und Sanitäter gibt es nur über dich.</p>
+      <div class="phone-title" style="font-size:16px">Offene Bewerbungen (${open.length})</div>
+      ${open.map(appCard).join('') || '<p style="opacity:.7">Keine offenen Bewerbungen.</p>'}
+      <div class="phone-title" style="font-size:16px;margin-top:14px">Team (${team.length})</div>
+      ${team.map((r) => `<div class="card"><div class="row2"><div><h4>${JOB_INFO[r.job].icon} ${esc(r.name)}</h4><p>${JOB_TITLE[r.job]} seit ${date(r.at)}</p></div><button class="pbtn danger" data-revoke="${esc(r.uid)}">Entlassen</button></div></div>`).join('') || '<p style="opacity:.7">Noch niemand im Team.</p>'}
+      <div class="phone-title" style="font-size:16px;margin-top:14px">Spieler online</div>
+      ${players.map((p) => `<div class="card"><div class="row2"><div><h4>${p.admin ? '⚑ ' : ''}${esc(p.name)}</h4><p>${p.role ? JOB_TITLE[p.role] : 'keine Rolle'}${p.verified ? '' : ' · Konto nicht bestätigt'}</p></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${p.verified && !p.admin ? STAFF_JOBS.filter((j) => j !== p.role).map((j) => `<button class="pbtn alt" data-grant="${esc(p.uid)}" data-name="${esc(p.name)}" data-gjob="${j}" title="${JOB_TITLE[j]}">${JOB_INFO[j].icon}+</button>`).join('') : ''}<button class="pbtn alt" data-tp="${esc(p.id)}">📍</button></div></div></div>`).join('') || '<p style="opacity:.7">Gerade ist niemand sonst online.</p>'}
+      ${done.length ? `<div class="phone-title" style="font-size:16px;margin-top:14px">Zuletzt entschieden</div>${done.map((a) => `<div class="card"><h4>${a.status === 'accepted' ? '✅' : '❌'} ${esc(a.name)} → ${JOB_TITLE[a.job]}</h4><p>${date(a.at)}</p></div>`).join('')}` : ''}
+      <div class="card" style="margin-top:14px"><div class="row2"><div><h4>⚑ Admin-Skin</h4><p>Gold-schwarzer Anzug, „ADMIN“ am Namensschild sehen alle.</p></div><button class="pbtn${st.adminSkin ? '' : ' alt'}" data-act="admin-skin">${st.adminSkin ? 'An' : 'Aus'}</button></div></div>`;
+  }
+
+  private bindAdmin(): void {
+    const h = this.host;
+    const st = h.rp.staff;
+    const scr = $('phone-screen');
+    const run = (b: HTMLElement, p: Promise<string | null>, ok: string) => {
+      b.setAttribute('disabled', '');
+      void p.then((err) => { h.toast(err ?? ok); this.refresh('admin'); });
+    };
+    scr.querySelectorAll<HTMLElement>('[data-decide]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const yes = b.dataset.ok === '1';
+      run(b, st.decide(b.dataset.decide!, yes), yes ? 'Angenommen ✓' : 'Abgelehnt');
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-revoke]').forEach((b) => b.addEventListener('click', () => { h.click(); run(b, st.revoke(b.dataset.revoke!), 'Rolle entzogen'); }));
+    scr.querySelectorAll<HTMLElement>('[data-grant]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const j = b.dataset.gjob as StaffJob;
+      run(b, st.grant(b.dataset.grant!, b.dataset.name ?? '', j), `${JOB_TITLE[j]} vergeben`);
+    }));
+    scr.querySelectorAll<HTMLElement>('[data-tp]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const err = st.teleport(b.dataset.tp!);
+      if (err) h.toast(err); else this.close();
+    }));
+    scr.querySelector('[data-act="admin-skin"]')?.addEventListener('click', () => { h.click(); st.toggleAdminSkin(); this.go('admin'); });
   }
 
   private billsCard(): string {
@@ -496,6 +590,13 @@ export class Phone {
     }));
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
     act('dutycar', () => { h.rp.dutyCar(); this.close(); });
+    scr.querySelectorAll<HTMLElement>('[data-station]').forEach((b) => b.addEventListener('click', () => { h.click(); h.rp.staff.gpsStation(b.dataset.station as StaffJob); this.close(); }));
+    if (app === 'admin') this.bindAdmin();
+    act('admin-key', () => {
+      const k = (document.getElementById('admin-key') as HTMLInputElement | null)?.value.trim() ?? '';
+      h.rp.staff.setAdminKey(k);
+      h.toast(k ? 'Admin-Schlüssel gespeichert – verbinde neu …' : 'Admin-Schlüssel entfernt');
+    });
     act('chat', () => { this.close(); h.rp.openChat(); });
     act('race', () => h.rp.race());
     scr.querySelectorAll<HTMLElement>('[data-use]').forEach((b) => b.addEventListener('click', () => {
@@ -737,6 +838,10 @@ export class Phone {
     ctx.fill();
     ctx.restore();
   }
+}
+
+function openApps(h: PhoneHost): number {
+  return h.rp.staff.admin ? h.rp.staff.apps().filter((a) => a.status === 'open').length : 0;
 }
 
 function esc(s: string): string {

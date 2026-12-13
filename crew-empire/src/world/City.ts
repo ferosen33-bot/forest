@@ -42,6 +42,7 @@ export interface Block {
   hq: boolean;
   police: boolean;
   tuning: boolean;
+  hospital: boolean;
 }
 
 /** Kaufbare Wohnung: Tür in der Stadt + Innenraum-Stufe */
@@ -138,6 +139,8 @@ export class City {
   readonly spawnPoint = new THREE.Vector3();
   /** Vor der Polizeiwache (hier landet man nach einer Festnahme) */
   readonly policePoint = new THREE.Vector3();
+  /** Vor dem Eingang des Krankenhauses (Notaufnahme) */
+  readonly hospitalPoint = new THREE.Vector3();
   /** begehbarer Bereich der Arrestzelle (x0, z0, x1, z1) */
   readonly jail = new THREE.Vector4();
   readonly parkingSpots: ParkingSpot[] = [];
@@ -314,7 +317,7 @@ export class City {
         const x0 = this.roadCenters[ix] + road / 2;
         const z0 = this.roadCenters[iz] + road / 2;
         this.blocks.push({ ix, iz, x0, z0, x1: x0 + block, z1: z0 + block, cx: x0 + block / 2, cz: z0 + block / 2,
-          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3, tuning: ix === 3 && iz === 1 });
+          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3, tuning: ix === 3 && iz === 1, hospital: ix === 3 && iz === 4 });
       }
     }
   }
@@ -354,7 +357,7 @@ export class City {
     type Lot = { x0: number; z0: number; x1: number; z1: number; hq?: boolean };
     const lots: Lot[] = [];
 
-    if (b.hq || b.police || b.tuning) {
+    if (b.hq || b.police || b.tuning || b.hospital) {
       const split = iz0 + id * 0.45;
       lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: split });
       lots.push({ x0: ix0, z0: split, x1: ix1, z1: iz1, hq: true });
@@ -382,6 +385,7 @@ export class City {
     for (const lot of lots) {
       if (lot.hq) {
         if (b.police) this.buildPolice(lot.x0, lot.z0, lot.x1, lot.z1);
+        else if (b.hospital) this.buildHospital(lot.x0, lot.z0, lot.x1, lot.z1);
         else if (b.tuning) this.buildTuning(lot.x0, lot.z0, lot.x1, lot.z1);
         else this.buildHQ(lot.x0, lot.z0, lot.x1, lot.z1);
         continue;
@@ -725,7 +729,7 @@ export class City {
       // Parkende Autos auf der Straße
       for (let s = 6; s < len - 6; s += 6.2) {
         if (!this.rng.chance(0.38)) continue;
-        if ((b.hq || b.tuning) && e.oz === 1) continue; // vor HQ und Werkstatt frei lassen
+        if ((b.hq || b.tuning || b.hospital) && e.oz === 1) continue; // vor HQ, Werkstatt und Notaufnahme frei lassen
         const cx = e.ax + dx * s + e.ox * 1.4;
         const cz = e.az + dz * s + e.oz * 1.4;
         // in Fahrtrichtung der rechten Spur parken
@@ -832,7 +836,7 @@ export class City {
     // Bushaltestellen: Häuschen an der Hauswand, offene Seite zur Straße, Schild an der Bordsteinkante
     const shelters: { x: number; z: number; ax: number; az: number }[] = [];
     for (const b of this.blocks) {
-      if (b.hq || b.tuning || b.police) continue;
+      if (b.hq || b.tuning || b.police || b.hospital) continue;
       const edges = [
         { ax: b.x0, az: b.z1, bx: b.x1, bz: b.z1, ox: 0, oz: 1 },
         { ax: b.x1, az: b.z1, bx: b.x1, bz: b.z0, ox: 1, oz: 0 },
@@ -1125,6 +1129,61 @@ export class City {
     this.lamps.push(new THREE.Vector3(cx, 5, z1 + 2.5));
   }
 
+  /** Krankenhaus mit Notaufnahme: weiße Fassade, rotes Kreuz, Vordach über der Zufahrt */
+  private buildHospital(x0: number, z0: number, x1: number, z1: number): void {
+    const h = 17.4;
+    const set = this.facadeSets.get('concrete')!;
+    const fb = this.facadeBuckets.get('concrete')!;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    fb.setColor(new THREE.Color('#f4f7f6'));
+    fb.wall(x0, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z1, x1, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.setColor(null);
+    this.roofBucket.top(cx, cz, w, d, h, 6);
+    this.trimBucket.box(cx, h, cz, w + 0.4, 0.8, d + 0.4, 2);
+    // Hubschrauber-Landeplatz auf dem Dach
+    const padM = new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.8 });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 0.12, 32), padM);
+    pad.position.set(cx, h + 0.45, cz);
+    this.group.add(pad);
+    const hM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 2, 2) });
+    for (const [bx, bz, bw, bd] of [[-1.1, 0, 0.5, 3.2], [1.1, 0, 0.5, 3.2], [0, 0, 1.8, 0.5]] as const) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.02, bd), hM);
+      m.position.set(cx + bx, h + 0.52, cz + bz);
+      this.group.add(m);
+    }
+    // rotes Band, Vordach der Notaufnahme mit Stützen
+    const red = new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.45 });
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.55, 0.1), red);
+    band.position.set(cx, 4.4, z1 + 0.06);
+    this.group.add(band);
+    this.trimBucket.box(cx, 3.7, z1 + 2.2, 12, 0.3, 4.4, 2);
+    for (const sx of [-5.6, 5.6]) this.trimBucket.box(cx + sx, 1.85, z1 + 4.1, 0.3, 3.7, 0.3, 2);
+    this.collision.add({ minX: cx - 5.75, minZ: z1 + 3.95, maxX: cx - 5.45, maxZ: z1 + 4.25 });
+    this.collision.add({ minX: cx + 5.45, minZ: z1 + 3.95, maxX: cx + 5.75, maxZ: z1 + 4.25 });
+    this.doorMats.push(buildEntrance(this.group, cx - 1.05, 0, z1, 0, 2.0, 3.0, 'steel'));
+    this.doorMats.push(buildEntrance(this.group, cx + 1.05, 0, z1, 0, 2.0, 3.0, 'steel'));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), this.signMaterial('NOTAUFNAHME', '#ff4a5a'));
+    sign.position.set(cx, 5.9, z1 + 0.12);
+    this.group.add(sign);
+    // leuchtendes rotes Kreuz hoch an der Fassade
+    const crossM = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.6, 0.7), fog: true });
+    for (const [cw, ch] of [[3.4, 1.1], [1.1, 3.4]] as const) {
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), crossM);
+      c.position.set(cx + w / 2 - 4, h - 3.4, z1 + 0.12);
+      this.group.add(c);
+    }
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(12, 2), this.signMaterial('ST. SOLARA KLINIK', '#ffffff'));
+    name.position.set(cx - 3, h - 3.4, z1 + 0.12);
+    this.group.add(name);
+    this.collision.add({ minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
+    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1)));
+    this.hospitalPoint.set(cx, CITY.curb, z1 + 2);
+    this.lamps.push(new THREE.Vector3(cx, 3.4, z1 + 2.2));
+  }
+
   /** Zelle: Wände, Boden, Decke mit Licht, Pritsche, Gitterfront mit Tür und Schild */
   private buildJail(x0: number, x1: number, z0: number, z1: number, h: number): void {
     const y0 = CITY.curb;
@@ -1281,7 +1340,7 @@ export class City {
   /** Eingänge der kaufbaren Wohnungen: Vordach, warmes Licht, Neonschild. */
   /** Feste Auswahl an Läden über die Stadt verteilt (Abstand ≥ 70 m), mit eigenem Ausleger-Schild */
   private buildRobSpots(): void {
-    const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }];
+    const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }, { x: this.hospitalPoint.x, z: this.hospitalPoint.z }, { x: this.policePoint.x, z: this.policePoint.z }];
     const picked: typeof this.storeCands = [];
     // Bank: der Laden mit langer Front, der am nächsten an Downtown (Mitte) liegt
     let bank: (typeof this.storeCands)[number] | null = null;

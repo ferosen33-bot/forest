@@ -113,6 +113,8 @@ export interface NetState {
   gl: boolean;
   /** Register der Gang-Reviere (siehe GangTurf.ts) */
   tf: TurfClaim[];
+  /** Konto-Kennung (für Rollen/Admin; wird gegengeprüft, siehe Staff.ts) */
+  u: string;
   ev: NetEvent[];
 }
 
@@ -247,6 +249,9 @@ function sanitizeEvent(raw: unknown): NetEvent | null {
 }
 
 /** Fremden Zustand prüfen. null = unbrauchbar (falsche Version, keine Position …). */
+/** Konto-Kennungen: nur harmlose Zeichen (werden in db-Pfaden benutzt) */
+export const UID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
 export function sanitizeState(raw: unknown): NetState | null {
   const s = obj(raw);
   if (!s || s.v !== PROTO) return null;
@@ -279,6 +284,7 @@ export function sanitizeState(raw: unknown): NetState | null {
     gc: color(s.gc, '#ffffff'),
     gl: bool(s.gl),
     tf: cleanClaims(s.tf),
+    u: typeof s.u === 'string' && UID_RE.test(s.u) ? s.u : '',
     ev,
   };
 }

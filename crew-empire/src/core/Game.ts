@@ -25,11 +25,14 @@ import { sameGang } from '../game/Gang';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
 import { HUD } from '../ui/HUD';
-import { Phone, SHOP, type PhoneBag, type PhoneHost, type PhonePlayer, type PhoneSms } from '../ui/Phone';
+import { Phone, SHOP, type PhoneBag, type PhoneHost, type PhonePlayer, type PhoneSms, type PhoneStaff } from '../ui/Phone';
 import { Inbox } from '../game/Messages';
 import { TuningShop, type TuningResult } from '../ui/TuningShop';
 import { CITY, City, type PropertyDef } from '../world/City';
-import { Interior } from '../world/Interior';
+import { Interior, type InteriorPointKind } from '../world/Interior';
+import { openForm } from '../ui/FormDialog';
+import { adminKey, saveAdminKey, answersComplete, JOB_TITLE, MAX_ANSWER, QUESTIONS, type StaffJob } from '../net/Staff';
+import { BUILDING_NAME, BUILDING_ROOM, PublicInterior, type BuildingKind } from '../world/PublicInterior';
 import { LightPool } from '../world/LightPool';
 import { Palms } from '../world/Palms';
 import { Sky, SkyPhotos } from '../world/Sky';
@@ -47,7 +50,7 @@ import { Input } from './Input';
 import { Multiplayer, type MpLocal } from '../net/Multiplayer';
 import { MAX_TEXT, phoneNumber, type JobId, roomKey } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
-import { JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
+import { adminOutfit, JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
@@ -68,6 +71,8 @@ const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: nu
   ultra: { cars: 20, peds: 30, drivers: 8 },
 };
 
+/** Behandlung in der Klinik */
+const TREAT_COST = 120;
 const tmpV = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const circ = { x: 0, z: 0 };
@@ -109,10 +114,14 @@ export class Game implements GameContext {
   private properties: Properties;
   private tuning: TuningShop;
   /** Innenraum der Wohnung, in der man gerade ist */
-  private interior: Interior | null = null;
+  private interior: Interior | PublicInterior | null = null;
+  /** im Revier / Krankenhaus */
+  private building: BuildingKind | null = null;
   private home: PropertyDef | null = null;
   private roomLights: THREE.PointLight[] = [];
   private savedRigDist = 7.5;
+  /** Admin trägt den Admin-Anzug (nur außerhalb des Dienstes) */
+  private adminSkin = (() => { try { return localStorage.getItem('crew-empire-admin-skin') === '1'; } catch { return false; } })();
   private fading = false;
   private tuningLatch = false;
   private tuningStop = 0;
@@ -285,6 +294,10 @@ export class Game implements GameContext {
       if (!open) this.bus.emit('toast', { text: `💬 ${from.name}: ${tx.length > 48 ? tx.slice(0, 47) + '…' : tx}`, kind: 'info' });
       this.phone.refresh('sms');
       this.updateSmsBadge();
+    };
+    this.rp.onStaffChange = () => {
+      this.refreshDress();
+      for (const a of ['admin', 'duty', 'home'] as const) this.phone.refresh(a);
     };
     this.rp.onPost = (p) => {
       const tab = this.phone.viewing('birdy') && this.phone.birdyDark === p.dark;
@@ -557,6 +570,7 @@ export class Game implements GameContext {
     this.state.playerName = name;
     this.player.name = name;
     if (this.rp.job !== 'civ') this.player.setOutfit(this.rp.outfitChanged(o));
+    else { this.wearingAdmin = false; this.refreshDress(); }
     this.save();
     this.hud.show(true);
     if (first) { this.welcome(); void this.mp.start(); }
@@ -652,7 +666,8 @@ export class Game implements GameContext {
     this.taxi.update(dt, this.car);
     this.checkRedLight();
     this.vehicleCollisions(dt);
-    this.interior?.update(dt, this.tod);
+    if (this.interior instanceof PublicInterior) this.interior.update(dt, this.tod, this.player.position);
+    else this.interior?.update(dt, this.tod);
     this.properties.update(dt, !this.interior);
     this.checkTuningZone(dt);
     separate([this.player, ...this.crew, ...this.rivals, ...walkers, ...remoteChars]);
@@ -911,10 +926,14 @@ export class Game implements GameContext {
         const other = this.mp.nearestOnFoot(p, 2.6);
         return other ? { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) } : null;
       }
+      if (this.building) return this.buildingAction(this.building, q.kind);
       if (q.kind === 'exit') return { label: 'Wohnung verlassen', run: () => this.exitHome() };
       if (q.kind === 'bed') return { label: 'Schlafen', run: () => this.sleep() };
       if (q.kind === 'wardrobe') return { label: 'Kleider\u00ADschrank', run: () => this.openCreator() };
       return { label: 'Fernsehen', run: () => this.watchTv() };
+    }
+    for (const kind of ['police', 'hospital'] as const) {
+      if (!this.car && p.distanceTo(this.buildingDoor(kind)) < 2.6) return { label: kind === 'police' ? 'Revier betreten' : 'Krankenhaus betreten', run: () => this.enterBuilding(kind) };
     }
     const home = this.properties.near(p);
     if (home) {
@@ -1265,7 +1284,7 @@ export class Game implements GameContext {
     const pl = this.player;
     return {
       name: this.state.playerName,
-      outfit: this.rp.job !== 'civ' && this.state.outfit && JOB_DEFS[this.rp.job].uniform ? JOB_DEFS[this.rp.job].uniform!(this.state.outfit) : this.state.outfit ?? defaultOutfit(),
+      outfit: this.wornOutfit(),
       job: this.rp.job,
       pos: pl.position,
       heading: pl.heading,
@@ -1461,6 +1480,7 @@ export class Game implements GameContext {
       },
       setWaypoint: (p, label) => g.setWaypoint(p, label),
       setOutfit: (o) => g.player.setOutfit(o),
+      dressed: () => { g.wearingAdmin = false; g.refreshDress(); },
       spawnDutyCar: (k, c) => g.spawnDutyCar(k, c),
       board: (r) => g.board(r),
       leaveRide: () => g.leaveRide(),
@@ -1575,33 +1595,64 @@ export class Game implements GameContext {
     this.audio.door();
     this.fadeThen(() => {
       const it = new Interior(def.tier);
-      this.scene.add(it.group);
-      this.interior = it;
       this.home = def;
       this.roomNow = guestKey ?? this.ownRoom(def);
       if (!guestKey) this.guestOf = null;
-      this.jobs.cancel();
-      this.player.position.copy(it.spawn);
+      this.openInterior(it);
       // Gäste einen Schritt neben den Gastgeber stellen statt in ihn hinein
-      if (guestKey) { this.player.position.x += 0.9; this.player.position.z -= 0.9; }
-      this.player.heading = it.spawnHeading;
-      this.player.update(0.016, it);
-      for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
-      this.rig.occluders = it.boxes;
-      this.savedRigDist = this.rig.distance;
-      this.rig.distance = 4.6;
-      this.rig.yaw = 0;
-      this.rig.pitch = 0.3;
-      this.roomLights.forEach((l, i) => {
-        const d = it.lights[i];
-        l.intensity = d ? d.intensity : 0;
-        if (d) { l.position.copy(d.pos); l.color.copy(d.color); l.distance = d.distance; }
-      });
-      document.getElementById('hud')!.classList.add('indoor');
-      this.applyTimeOfDay(0);
+      if (guestKey) { this.player.position.x += 0.9; this.player.position.z -= 0.9; this.player.update(0.016, it); }
       this.bus.emit('toast', { text: guestKey && this.guestOf ? `Zu Besuch bei ${this.guestOf.name} – ${def.name}` : `Willkommen zu Hause – ${def.name}`, kind: 'good' });
       this.save();
     });
+  }
+
+  /** gemeinsamer Teil beim Betreten eines Innenraums */
+  private openInterior(it: Interior | PublicInterior): void {
+    this.scene.add(it.group);
+    this.interior = it;
+    this.jobs.cancel();
+    this.player.position.copy(it.spawn);
+    this.player.heading = it.spawnHeading;
+    this.player.update(0.016, it);
+    for (const c of this.crew) { c.inVehicle = true; c.object.visible = false; }
+    this.rig.occluders = it.boxes;
+    this.savedRigDist = this.rig.distance;
+    this.rig.distance = 4.6;
+    this.rig.yaw = 0;
+    this.rig.pitch = 0.3;
+    this.roomLights.forEach((l, i) => {
+      const d = it.lights[i];
+      l.intensity = d ? d.intensity : 0;
+      if (d) { l.position.copy(d.pos); l.color.copy(d.color); l.distance = d.distance; }
+    });
+    document.getElementById('hud')!.classList.add('indoor');
+    this.applyTimeOfDay(0);
+  }
+
+  /** Innenraum sofort schließen (ohne Blende); danach steht die Figur noch, wo sie war */
+  private closeInterior(): void {
+    if (!this.interior) return;
+    this.interior.dispose();
+    this.interior = null;
+    this.home = null;
+    this.building = null;
+    this.roomNow = '';
+    for (const l of this.roomLights) l.intensity = 0;
+    for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
+    this.rig.occluders = this.city.buildingBoxes;
+    this.rig.distance = this.savedRigDist;
+    document.getElementById('hud')!.classList.remove('indoor');
+    this.envTimer = 0;
+    this.applyTimeOfDay(0);
+  }
+
+  /** an einem Punkt der Stadt wieder auftauchen (Blickrichtung `heading`) */
+  private placeOutside(at: THREE.Vector3, heading: number): void {
+    this.player.position.copy(at);
+    this.player.heading = heading;
+    this.player.update(0.016, this.city);
+    this.crewSys.regroup(at);
+    this.rig.yaw = heading + Math.PI;
   }
 
   private exitHome(): void {
@@ -1609,23 +1660,230 @@ export class Game implements GameContext {
     if (!def || !this.interior) return;
     this.audio.door();
     this.fadeThen(() => {
-      this.interior!.dispose();
-      this.interior = null;
-      this.home = null;
-      this.roomNow = '';
-      for (const l of this.roomLights) l.intensity = 0;
-      this.player.position.copy(def.door);
-      this.player.heading = def.heading;
-      this.player.update(0.016, this.city);
-      for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
-      this.crewSys.regroup(def.door);
-      this.rig.occluders = this.city.buildingBoxes;
-      this.rig.distance = this.savedRigDist;
-      this.rig.yaw = def.heading + Math.PI;
-      document.getElementById('hud')!.classList.remove('indoor');
-      this.envTimer = 0;
-      this.applyTimeOfDay(0);
+      this.closeInterior();
+      this.placeOutside(def.door, def.heading);
     });
+  }
+
+  // ---------------------------------------------------------------- Revier & Krankenhaus
+
+  private buildingDoor(kind: BuildingKind): THREE.Vector3 {
+    return kind === 'police' ? this.city.policePoint : this.city.hospitalPoint;
+  }
+
+  private enterBuilding(kind: BuildingKind): void {
+    if (kind === 'police' && this.police.active && this.rp.job !== 'police') {
+      this.bus.emit('toast', { text: 'Mit Fahndung ins Revier? Lieber nicht …', kind: 'bad' });
+      return;
+    }
+    this.audio.door();
+    this.fadeThen(() => {
+      this.building = kind;
+      this.roomNow = BUILDING_ROOM[kind];
+      this.openInterior(new PublicInterior(kind));
+      this.bus.emit('toast', { text: `${BUILDING_NAME[kind]} – am Empfang wird dir geholfen`, kind: 'info' });
+    });
+  }
+
+  private exitBuilding(): void {
+    const kind = this.building;
+    if (!kind || !this.interior) return;
+    this.audio.door();
+    this.fadeThen(() => {
+      this.closeInterior();
+      // Eingang liegt an der Südseite: ein Stück vor die Tür, Blick zur Straße
+      const door = this.buildingDoor(kind).clone();
+      this.placeOutside(door, 0);
+    });
+  }
+
+  private wearingAdmin = false;
+  /** Admin-Anzug an/aus, wenn sich Rolle oder Einstellung geändert haben (nur außerhalb des Dienstes) */
+  private refreshDress(): void {
+    if (this.rp.job !== 'civ') return;
+    const want = this.adminSkin && this.mp.staff.admin;
+    if (want === this.wearingAdmin) return;
+    this.wearingAdmin = want;
+    this.player.setOutfit(this.wornOutfit());
+  }
+
+  /** was die Figur gerade trägt: Uniform im Dienst, Admin-Anzug, sonst eigene Kleidung */
+  private wornOutfit(): Outfit {
+    const base = this.state.outfit ?? defaultOutfit();
+    const def = JOB_DEFS[this.rp.job];
+    if (this.rp.job !== 'civ' && def.uniform) return def.uniform(base);
+    if (this.adminSkin && this.mp.staff.admin) return adminOutfit(base);
+    return base;
+  }
+
+  private staffApi(): PhoneStaff {
+    const g = this;
+    const st = () => g.mp.staff;
+    return {
+      get admin() { return st().admin; },
+      get kind() { return st().kind; },
+      myRole: () => st().myRole(),
+      myApp: () => st().myApp(),
+      mayWork: (j) => g.mp.mayWork(j),
+      apps: () => st().apps(),
+      staff: () => st().staff(),
+      players: () => [...g.mp.remotes.values()].filter((r) => r.state.u).map((r) => ({
+        id: r.id, uid: r.state.u, name: r.name, verified: st().verify(r.state.u, r.id) === true, role: st().roleOf(r.state.u), admin: r.admin,
+      })),
+      decide: (uid, ok) => {
+        const app = st().apps().find((a) => a.uid === uid);
+        return app ? st().decide(app, ok) : Promise.resolve('Bewerbung nicht gefunden');
+      },
+      grant: (uid, name, job) => st().grant(uid, name, job),
+      revoke: (uid) => st().revoke(uid),
+      teleport: (id) => {
+        const r = g.mp.byId(id);
+        if (!r || !st().admin) return 'Nicht gefunden';
+        if (g.car || g.riding) return 'Erst aussteigen';
+        if (g.interior) return 'Erst nach draußen gehen';
+        if (!r.shown || r.state.in) return `${r.name} ist gerade drinnen`;
+        const p = r.car ? r.car.position : r.char.position;
+        g.fadeThen(() => {
+          g.player.position.set(p.x + 1.5, p.y, p.z + 1.5);
+          g.player.update(0.016, g.city);
+          g.crewSys.regroup(g.player.position);
+          g.bus.emit('toast', { text: `📍 Bei ${r.name}`, kind: 'info' });
+        });
+        return null;
+      },
+      get adminSkin() { return g.adminSkin; },
+      toggleAdminSkin: () => {
+        g.adminSkin = !g.adminSkin;
+        try { localStorage.setItem('crew-empire-admin-skin', g.adminSkin ? '1' : '0'); } catch { /* egal */ }
+        if (g.rp.job === 'civ') g.refreshDress();
+        else g.bus.emit('toast', { text: 'Admin-Anzug gilt außerhalb des Dienstes', kind: 'info' });
+      },
+      gpsStation: (j) => {
+        const p = j === 'police' ? g.city.policePoint : g.city.hospitalPoint;
+        g.setWaypoint({ x: p.x, z: p.z }, j === 'police' ? 'GPS: Polizeirevier – Empfang' : 'GPS: St. Solara Klinik – Empfang');
+      },
+      get adminKey() { return adminKey(); },
+      setAdminKey: (k) => { saveAdminKey(k); void g.mp.restart(); },
+    };
+  }
+
+  private buildingAction(kind: BuildingKind, k: InteriorPointKind): { label: string; run: () => void } | null {
+    const job: StaffJob = kind === 'police' ? 'police' : 'medic';
+    switch (k) {
+      case 'exit': return { label: 'Gebäude verlassen', run: () => this.exitBuilding() };
+      case 'desk': return { label: kind === 'police' ? 'Empfang: Hilfe & Bewerbung' : 'Empfang: Hilfe & Behandlung', run: () => this.openDesk(kind) };
+      case 'locker': return { label: this.rp.job === job ? 'Dienst beenden' : 'Dienst antreten', run: () => this.lockerDuty(job) };
+      case 'bed': return { label: `Behandeln lassen (${TREAT_COST} $)`, run: () => this.treat() };
+      case 'board': return { label: 'Aushang lesen', run: () => this.deskHelp(kind) };
+      default: return null;
+    }
+  }
+
+  /** Anlaufstelle am Empfang */
+  private openDesk(kind: BuildingKind): void {
+    const job: StaffJob = kind === 'police' ? 'police' : 'medic';
+    const st = this.mp.staff;
+    const role = st.myRole();
+    const app = st.myApp();
+    const items: MenuItem[] = [];
+    if (kind === 'hospital') items.push({ label: `🩹 Behandeln lassen (${TREAT_COST} $)`, run: () => this.treat() });
+    if (kind === 'police' && this.police.level.stars > 0 && this.rp.job !== 'police') items.push({ label: '🙌 Mich stellen (halbe Haftzeit)', danger: true, run: () => this.surrender() });
+    items.push({ label: kind === 'police' ? '🚨 Anzeige erstatten' : '🚑 Sanitäter rufen', run: () => this.reportAt(kind) });
+    if (st.admin) items.push({ label: '⚑ Du bist Admin – Bewerbungen: Handy → Admin', run: () => this.phone.openPhone('admin') });
+    else if (role === job) items.push({ label: `✅ Du gehörst zu: ${JOB_TITLE[job]} – Dienst am Spind`, disabled: true, run: () => { /* Info */ } });
+    else if (app && app.job === job && app.status === 'open') items.push({ label: '⏳ Deine Bewerbung wird geprüft …', disabled: true, run: () => { /* Info */ } });
+    else items.push({ label: `📝 ${app?.job === job && app.status === 'rejected' ? 'Neu bewerben' : 'Bewerben'}: ${JOB_TITLE[job]}`, run: () => this.applyForm(job) });
+    items.push({ label: '❓ Hilfe & Infos', run: () => this.deskHelp(kind) });
+    const clerk = this.interior instanceof PublicInterior ? this.interior.clerk.name : 'Empfang';
+    const greet = app?.job === job && app.status === 'rejected' && !role ? 'Deine letzte Bewerbung wurde leider abgelehnt.' : 'Wie kann ich helfen?';
+    this.chat.menu(clerk, `${BUILDING_NAME[kind]} · ${greet}`, items);
+  }
+
+  private applyForm(job: StaffJob): void {
+    openForm({
+      title: `Bewerbung: ${JOB_TITLE[job]}`,
+      intro: 'Beantworte die Fragen ehrlich und in ganzen Sätzen. Der Admin liest deine Antworten und nimmt an oder lehnt ab – du bekommst eine Nachricht.',
+      fields: QUESTIONS[job].map((q) => ({ label: q, max: MAX_ANSWER, lines: 3 })),
+      submit: 'Bewerbung abschicken',
+      onSubmit: async (v) => {
+        if (!answersComplete(v)) return 'Bitte alle Fragen beantworten (jeweils ein paar Wörter).';
+        const err = await this.mp.staff.apply(job, this.state.playerName, v);
+        if (err) return err;
+        this.bus.emit('toast', { text: '📝 Bewerbung abgeschickt – du bekommst Bescheid', kind: 'good' });
+        return null;
+      },
+    }, () => this.audio.click());
+  }
+
+  /** Anzeige (Polizei) bzw. Sanitäter rufen: geht als Notruf mit dem Standort des Gebäudes raus */
+  private reportAt(kind: BuildingKind): void {
+    openForm({
+      title: kind === 'police' ? 'Anzeige erstatten' : 'Sanitäter rufen',
+      intro: kind === 'police' ? 'Was ist passiert, wer war es, wo? Die Anzeige geht als Notruf an alle Beamten im Dienst.' : 'Wer braucht Hilfe? Sanitäter im Dienst bekommen den Notruf mit dem Standort der Klinik.',
+      fields: [{ label: kind === 'police' ? 'Sachverhalt' : 'Was ist los?', max: 160, lines: 3, placeholder: kind === 'police' ? 'z. B. Mein Auto wurde am Strand gestohlen …' : 'z. B. Freund liegt bewusstlos vor der Klinik …' }],
+      submit: 'Absenden',
+      onSubmit: (v) => {
+        const tx = v[0].replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 160);
+        if (tx.length < 3) return 'Bitte kurz beschreiben, worum es geht.';
+        const msg = kind === 'police' ? `[Anzeige] ${tx}` : `[Klinik] ${tx}`;
+        this.chat.add('call', `: ${msg}`, `📞 NOTRUF von ${this.state.playerName}`);
+        this.mp.chat('call', msg, this.buildingDoor(kind));
+        const on = [...this.mp.remotes.values()].filter((r) => r.state.job === (kind === 'police' ? 'police' : 'medic')).length;
+        this.bus.emit('toast', { text: on ? `Weitergeleitet an ${on} im Dienst` : 'Aufgenommen – gerade ist niemand im Dienst', kind: on ? 'good' : 'info' });
+        return null;
+      },
+    }, () => this.audio.click());
+  }
+
+  private deskHelp(kind: BuildingKind): void {
+    const text = kind === 'police'
+      ? '• Polizist wird man nur per Bewerbung hier am Empfang. Der Admin liest deine Antworten und nimmt an oder lehnt ab.\n'
+        + '• Angenommen? Dann am Spind (hinten rechts) Dienst antreten – Uniform an, Streifenwagen über Handy → Dienst.\n'
+        + '• Notruf von überall: /notruf Text – Polizei & Sanitäter sehen deinen Standort.\n'
+        + '• Wer gesucht wird, kann sich hier stellen: nur die halbe Haftzeit.\n'
+        + '• Anzeigen gehen als Notruf an alle Beamten im Dienst.'
+      : '• Verletzt? Am Empfang oder am Bett behandeln lassen – volle Gesundheit für ' + TREAT_COST + ' $ (ohne Geld zahlt die Klinik).\n'
+        + '• Sanitäter wird man nur per Bewerbung hier am Empfang. Der Admin entscheidet.\n'
+        + '• Angenommen? Am Spind Dienst antreten, Rettungswagen über Handy → Dienst.\n'
+        + '• Bewusstlose Spieler bekommen von Sanitätern Erste Hilfe (Spielermenü).\n'
+        + '• Notruf von überall: /notruf Text';
+    openForm({ title: kind === 'police' ? 'Aushang: Polizei Solara Bay' : 'Aushang: St. Solara Klinik', intro: text, fields: [], submit: 'Verstanden', onSubmit: () => null }, () => this.audio.click());
+  }
+
+  private lockerDuty(job: StaffJob): void {
+    if (this.rp.job === job) { this.rp.setJob('civ'); return; }
+    if (!this.mp.mayWork(job)) {
+      this.bus.emit('toast', { text: `Nur für Personal – bewirb dich am Empfang als ${JOB_TITLE[job]}.`, kind: 'bad' });
+      return;
+    }
+    this.rp.setJob(job);
+  }
+
+  private treat(): void {
+    const pl = this.player;
+    if (pl.hp >= pl.maxHp - 0.5) { this.bus.emit('toast', { text: 'Dir fehlt nichts – gute Besserung trotzdem!', kind: 'info' }); return; }
+    const pay = this.state.cash >= TREAT_COST ? TREAT_COST : 0;
+    this.fadeThen(() => {
+      this.state.cash -= pay;
+      pl.heal(pl.maxHp);
+      this.lastHp = pl.hp;
+      this.audio.cash();
+      this.bus.emit('toast', { text: pay ? `Behandelt – ${pay} $ bezahlt` : 'Behandelt – die Klinik übernimmt die Kosten', kind: 'good' });
+      this.save();
+    }, 500);
+  }
+
+  /** sich im Revier stellen: Fahndung weg, halbe Haftzeit */
+  private surrender(): void {
+    const stars = Math.max(1, this.police.level.stars);
+    this.fadeThen(() => {
+      this.police.clear();
+      this.state.jailStars = stars;
+      this.state.jail = Math.max(10, Math.round(jailTime(stars) * 0.5));
+      this.toJail();
+      this.bus.emit('toast', { text: `Gestellt – ${Math.round(this.state.jail)} s Haft statt ${Math.round(jailTime(stars))} s`, kind: 'info' });
+      this.save();
+    }, 400);
   }
 
   private sleep(): void {
@@ -1808,6 +2066,7 @@ export class Game implements GameContext {
       toast: (text) => g.bus.emit('toast', { text, kind: 'bad' }),
       rp: {
         get job() { return g.rp.job; },
+        staff: g.staffApi(),
         setJob: (j: JobId) => g.rp.setJob(j),
         dutyCar: () => g.rp.dutyCar(),
         onDuty: (j: JobId) => g.rp.onDuty(j),
@@ -1931,7 +2190,7 @@ export class Game implements GameContext {
     const j = this.city.jail;
     this.leaveRide();
     this.exitVehicle(true);
-    if (this.interior) this.exitHome();
+    this.closeInterior();
     this.race.quit('Rennen beendet.');
     this.rp.uncuff();
     const x = (j.x + j.z) / 2;
@@ -2383,7 +2642,7 @@ export class Game implements GameContext {
   private updateVisit(dt: number): void {
     const g = this.guestOf;
     if (!g) return;
-    if (!this.interior) {
+    if (!this.interior || this.building) {
       if (performance.now() > g.until) this.guestOf = null;
       return;
     }

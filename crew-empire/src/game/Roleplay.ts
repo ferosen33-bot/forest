@@ -28,6 +28,11 @@ export interface JobDef {
   uniform: ((o: Outfit) => Outfit) | null;
 }
 
+/** Admin-Anzug: schwarz mit Gold, gut erkennbar */
+export function adminOutfit(o: Outfit): Outfit {
+  return { ...o, jacket: '#121214', top: 'jacket', jacketLeather: false, shortSleeves: false, pants: '#121214', jeans: false, shorts: false, shoes: '#0c0c0c', accent: '#ffd76a', headwear: 'none', glasses: true, jewelry: 'chain' };
+}
+
 export const JOB_DEFS: Record<JobId, JobDef> = {
   civ: { id: 'civ', label: 'Zivilist', icon: '🧍', text: 'Kein Dienst: Crew, Reviere, Aufträge – dein eigenes Leben.', salary: 0, car: null, uniform: null },
   police: {
@@ -73,6 +78,8 @@ export interface RpHost {
   sound(kind: 'cash' | 'bad' | 'click' | 'radio' | 'door' | 'punch' | 'ring' | 'sms'): void;
   setWaypoint(p: { x: number; z: number } | null, label?: string): void;
   setOutfit(o: Outfit): void;
+  /** nach Dienstwechsel: Kleidung neu bestimmen (Admin-Anzug) */
+  dressed(): void;
   spawnDutyCar(kind: VehicleKind, color: string): void;
   board(r: RemotePlayer): void;
   leaveRide(): void;
@@ -130,6 +137,8 @@ export class Roleplay {
   readonly feed = new Feed();
   /** neuer Post von jemand anderem */
   onPost: ((p: Post) => void) | null = null;
+  /** Rollen/Bewerbungen geändert (Handy neu zeichnen) */
+  onStaffChange: (() => void) | null = null;
   /** Alkoholpegel (setzt das Spiel) – fürs Lallen */
   drunk = 0;
 
@@ -142,6 +151,12 @@ export class Roleplay {
       h.chat.add('sys', ` hat die Stadt verlassen`, p.name);
       if (p.id === this.cuffedBy) this.uncuff();
       if (p.id === this.call?.id) this.endCall('Verbindung getrennt');
+    };
+    mp.onStaffNotice = (tx, k) => { h.toast(tx, k); h.sound(k === 'bad' ? 'bad' : 'sms'); };
+    mp.onStaff = () => {
+      // Rolle entzogen, während ich im Dienst bin: Dienst beenden
+      if ((this.job === 'police' || this.job === 'medic') && !mp.mayWork(this.job)) this.setJob('civ');
+      this.onStaffChange?.();
     };
     mp.onCallTalk = (from, tx) => {
       if (this.call?.state !== 'on' || this.call.id !== from.id) return;
@@ -158,6 +173,14 @@ export class Roleplay {
   setJob(j: JobId): void {
     if (j === this.job) return;
     const h = this.h;
+    if (!h.mp.mayWork(j)) {
+      const where = j === 'police' ? 'im Polizeirevier' : 'im Krankenhaus';
+      const app = h.mp.staff.myApp();
+      h.toast(app && app.job === j && app.status === 'open'
+        ? `Deine Bewerbung als ${JOB_DEFS[j].label} wird noch geprüft.`
+        : `${JOB_DEFS[j].label}: nur nach angenommener Bewerbung – bewirb dich am Empfang ${where}.`, 'bad');
+      return;
+    }
     if (this.job !== 'civ' && this.ownOutfit) { h.setOutfit(this.ownOutfit); this.ownOutfit = null; }
     this.job = j;
     this.salaryT = 0;
@@ -166,6 +189,7 @@ export class Roleplay {
       this.ownOutfit = h.state.outfit ? { ...h.state.outfit } : null;
       if (this.ownOutfit) h.setOutfit(def.uniform(this.ownOutfit));
     }
+    h.dressed();
     if (j === 'civ') h.toast('Dienst beendet', 'info');
     else {
       h.toast(`${def.icon} Dienst als ${def.label} angetreten`, 'good');

@@ -171,6 +171,7 @@ export class WsTransport implements Transport {
     this.ws = ws;
     ws.onopen = () => {
       this.retry = 0;
+      setTimeout(() => this.onOpen?.(), 0);
       // beim Wiederverbinden den ganzen eigenen Zustand neu schicken
       ws.send(JSON.stringify({ t: 'p', d: this.mine }));
     };
@@ -211,8 +212,18 @@ export class WsTransport implements Transport {
       this.states.delete(m.id);
     } else if (m.t === 'full') {
       this.fail = 'Server ist voll';
+    } else if (typeof m.t === 'string') {
+      this.onControl?.(m as unknown as Record<string, unknown>);
+      return;
     }
     this.dirty = true;
+  }
+
+  /** Steuer-Nachrichten (Bewerbungen, Rollen) – siehe Staff.ts */
+  onControl: ((m: Record<string, unknown>) => void) | null = null;
+  onOpen: (() => void) | null = null;
+  send(msg: Record<string, unknown>): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
   connected(): boolean {

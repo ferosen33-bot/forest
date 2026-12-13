@@ -28,6 +28,8 @@ export class RemotePlayer {
   lastEvent = -1;
   /** zuletzt verarbeiteter Rohzustand (unverändert → nichts zu tun) */
   raw: unknown = null;
+  /** geprüft der Admin (Abzeichen am Namensschild) */
+  admin = false;
   /** stummgeschaltet / blockiert */
   muted = false;
   guest: boolean;
@@ -61,6 +63,7 @@ export class RemotePlayer {
     this.tag = document.createElement('div');
     this.tag.className = 'nametag';
     this.tagName = document.createElement('span');
+    this.tagName.className = 'nt-name';
     this.tagInfo = document.createElement('span');
     this.tagInfo.className = 'nt-info';
     this.tagGang = document.createElement('span');
@@ -201,11 +204,13 @@ export class RemotePlayer {
     const ji = JOB_INFO[s.job];
     const stars = viewerJob === 'police' && s.w > 0 ? ' ' + '★'.repeat(s.w) : '';
     const status = s.ko ? ' · bewusstlos' : s.pose === 'cuffed' ? ' · gefesselt' : '';
-    const key = `${s.n}|${s.job}|${stars}|${status}|${this.guest}|${this.muted}|${s.g}|${s.gc}|${s.gl}`;
+    const key = `${s.n}|${s.job}|${stars}|${status}|${this.guest}|${this.muted}|${s.g}|${s.gc}|${s.gl}|${this.admin}`;
     if (key !== this.tagKey) {
       this.tagKey = key;
       this.tagName.textContent = `${ji.icon ? ji.icon + ' ' : ''}${s.n}${this.guest ? ' (Gast)' : ''}${this.muted ? ' 🔇' : ''}`;
-      this.tagName.style.color = ji.color;
+      this.tagName.style.color = this.admin ? '' : ji.color;
+      this.tag.classList.toggle('admin', this.admin);
+      if (this.admin) this.tagName.textContent = `⚑ ADMIN · ${this.tagName.textContent}`;
       this.tagInfo.textContent = `${stars}${status}`;
       this.tagGang.textContent = s.g ? `◆ ${s.g}${s.gl ? ' ★' : ''}` : '';
       this.tagGang.style.color = s.gc;

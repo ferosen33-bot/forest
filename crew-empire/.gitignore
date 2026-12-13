@@ -3,3 +3,5 @@ dist
 android
 ios
 *.log
+server/staff.json
+server/staff.json.tmp
