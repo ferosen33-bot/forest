@@ -13,6 +13,7 @@ export type RigPose = Pose | 'drive' | 'ride';
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
 export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
 
+export type Jewelry = 'none' | 'chain' | 'earrings' | 'both';
 export type EyeColor = 'dark' | 'brown' | 'hazel' | 'green' | 'blue' | 'grey';
 
 export interface Outfit {
@@ -36,6 +37,10 @@ export interface Outfit {
   height?: number;
   /** Körper: Mann (Standard) oder Frau */
   body?: 'm' | 'f';
+  /** Aufdruck auf T-Shirt/Hoodie: 0 = ohne, 1..4 Motiv (sonst aus dem Aussehen abgeleitet) */
+  print?: number;
+  /** Schmuck */
+  jewelry?: Jewelry;
   /** Armbanduhr links (sonst aus dem Aussehen abgeleitet) */
   watch?: boolean;
   /** Augenfarbe (sonst aus dem Aussehen abgeleitet) */

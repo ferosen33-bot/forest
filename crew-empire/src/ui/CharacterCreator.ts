@@ -1,5 +1,7 @@
 // Charakter-Editor: Hautton, Frisur, Kleidung, Statur. Jede Änderung wird sofort am 3D-Modell gezeigt.
-import type { EyeColor, HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
+import type { EyeColor, HairStyle, Headwear, Jewelry, Outfit } from '../entities/CharacterModel';
+import { PRINTS, printOf } from '../entities/Prints';
+import { jewelryOf } from '../entities/Jewelry';
 import { eyeColorOf } from '../entities/Eyes';
 import { wearsWatch } from '../entities/Watch';
 
@@ -155,6 +157,8 @@ export class CharacterCreator {
     swatches('Schuhe', SHOES, () => o.shoes, (c) => (o.shoes = c));
     chips('Kopf', HEADWEAR, () => o.headwear, (v) => (o.headwear = v));
     chips('Sonnenbrille', [['yes', 'Ja'], ['no', 'Nein']] as ['yes' | 'no', string][], () => (o.glasses ? 'yes' : 'no'), (v) => (o.glasses = v === 'yes'));
+    chips('Aufdruck (T-Shirt, Hoodie)', PRINTS.map((n, i) => [String(i), n]) as [string, string][], () => String(printOf(o)), (v) => (o.print = Number(v)));
+    chips('Schmuck', [['none', 'Ohne'], ['chain', 'Kette'], ['earrings', 'Ohrringe'], ['both', 'Beides']] as [Jewelry, string][], () => jewelryOf(o), (v) => (o.jewelry = v));
     chips('Armbanduhr', [['yes', 'Ja'], ['no', 'Nein']] as ['yes' | 'no', string][], () => (wearsWatch(o) ? 'yes' : 'no'), (v) => (o.watch = v === 'yes'));
     swatches('Akzentfarbe (Cap, Gürtel)', ACCENT, () => o.accent, (c) => (o.accent = c));
     slider('Statur', 0.85, 1.2, () => o.build ?? 1, (v) => (o.build = v));

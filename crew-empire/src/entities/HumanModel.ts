@@ -12,6 +12,7 @@ import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, to
 import { atmosUniforms } from '../world/Atmosphere';
 import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
 import { eyeColorOf, eyeMaterial } from './Eyes';
+import { chainGeometry, earringGeometry, goldJewelry, jewelryMaterials, jewelryOf } from './Jewelry';
 import { measureWrist, watchGeometry, watchMaterials, wearsWatch, type WristFit } from './Watch';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
@@ -518,6 +519,35 @@ export class HumanModel implements CharacterRig {
       }
     }
 
+    // Schmuck: Kette an der Brust, Ohrringe am Kopf
+    const jw = jewelryOf(o);
+    if (jw !== 'none' && this.bodyFull) {
+      const restA = this.bodyFull.getAttribute('rest') as THREE.BufferAttribute | undefined;
+      const jm = jewelryMaterials()[goldJewelry(o) ? 'gold' : 'silver'];
+      if (restA && (jw === 'chain' || jw === 'both')) {
+        const chest = inst.getObjectByName('spine_03');
+        const key = `chain|${bodyType}`;
+        if (!jewelCache.has(key)) jewelCache.set(key, chainGeometry(restA.array as Float32Array, asset.lines.neck, bodyType === 'm' ? 0.026 : 0.012));
+        const g = jewelCache.get(key);
+        const src = asset.gltf.scene.getObjectByName('spine_03');
+        if (g && chest && src) {
+          asset.gltf.scene.updateMatrixWorld(true);
+          const mesh = new THREE.Mesh(g, jm);
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.copy(src.matrixWorld).invert();
+          mesh.castShadow = false;
+          chest.add(mesh);
+          this.small.push(mesh);
+        }
+      }
+      if (restA && (jw === 'earrings' || jw === 'both')) {
+        const key = `ear|${bodyType}`;
+        if (!jewelCache.has(key)) jewelCache.set(key, earringGeometry(restA.array as Float32Array, hb, asset.eyes, bodyType === 'f'));
+        const g = jewelCache.get(key);
+        if (g) this.small.push(attach(g, jm, undefined, false));
+      }
+    }
+
     const arm = (side: 'l' | 'r') => ['upperarm_', 'lowerarm_', 'hand_'].map((n) => inst.getObjectByName(n + side)).filter((b): b is THREE.Object3D => !!b);
     const al = arm('l'), ar = arm('r');
     if (al.length === 3 && ar.length === 3) this.arms = { l: al, r: ar };
@@ -748,6 +778,7 @@ export class HumanModel implements CharacterRig {
   }
 }
 
+const jewelCache = new Map<string, THREE.BufferGeometry | null>();
 const hashOf = (t: string) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 const watchCache = new Map<string, { geo: ReturnType<typeof watchGeometry>; rest: THREE.Matrix4 } | null>();
 /** Uhr-Geometrie je Körper und Armband (Handgelenk am Modell ausgemessen) */

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { BodyAsset } from '../world/Models';
 import type { Outfit } from './CharacterModel';
 import { atmosUniforms } from '../world/Atmosphere';
+import { printAtlas, printOf } from './Prints';
 
 export type TopKind = 'tee' | 'longsleeve' | 'hoodie' | 'jacket' | 'uniform';
 export type BottomKind = 'jeans' | 'pants' | 'shorts';
@@ -1019,6 +1020,9 @@ const FRAG_HEAD = /* glsl */ `
   uniform vec4 uLines;  // Schulter-x, Halsansatz, Fußmitte |x|, Fußmitte z
   uniform vec3 uShoe;
   uniform vec3 uSole;
+  uniform sampler2D uPrint;
+  uniform vec4 uPrintP; // Motiv (1..4, 0 = aus), Mitte y, Breite, -
+  uniform vec3 uInk;
   varying vec3 vRest;
   varying vec4 vBand;
   float gH = 0.0;
@@ -1059,6 +1063,20 @@ const FRAG_MAP = /* glsl */ `
         col *= 1.0 - edge * 0.25;
         float flap = 1.0 - smoothstep(0.022, 0.024, vBand.y);
         col *= 1.0 - flap * 0.08;
+      }
+      // Aufdruck vorne auf der Brust (Siebdruck: leicht glänzend, mit feinen Rissen)
+      if (uPrintP.x > 0.5 && part == 0 && !arm && r.z > uFab.z + 0.02) {
+        vec2 pu = vec2(r.x / uPrintP.z + 0.5, (r.y - uPrintP.y) / uPrintP.z + 0.5);
+        if (pu.x > 0.02 && pu.x < 0.98 && pu.y > 0.02 && pu.y < 0.98) {
+          vec4 t = texture2D(uPrint, vec2((uPrintP.x - 1.0 + pu.x) * 0.25, pu.y));
+          float isText = step(0.97, min(min(t.r, t.g), t.b));
+          vec3 ink = mix(t.rgb, uInk, isText);
+          float crack = smoothstep(0.78, 0.86, gNoise(r * 900.0)) * 0.6;
+          float a = t.a * (1.0 - crack);
+          col = mix(col, ink, a);
+          gRough = mix(gRough, 0.62, a);
+          gH = mix(gH, 0.00004, a);
+        }
       }
       if (part == 8) col *= 0.93;
       if (part == 2) col *= 0.97;
@@ -1206,7 +1224,13 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
     uLines: { value: new THREE.Vector4(c.L.shoulder - 0.005, c.L.neck, footX, footZ) },
     uShoe: { value: new THREE.Color(o.shoes) },
     uSole: { value: new THREE.Color(dark ? '#ece8e0' : '#262626') },
+    uPrint: { value: null as THREE.Texture | null },
+    uPrintP: { value: new THREE.Vector4(0, c.L.neck - 0.17, 0.2, 0) },
+    uInk: { value: new THREE.Color(new THREE.Color(o.jacket).getHSL({ h: 0, s: 0, l: 0 }).l > 0.55 ? '#16181c' : '#f2efe8') },
   };
+  // Aufdruck nur auf Baumwoll-Oberteilen ohne Knopfleiste (T-Shirt, Langarm, Hoodie)
+  const pr = (top === 'tee' || top === 'longsleeve' || top === 'hoodie') ? printOf(o) : 0;
+  if (pr > 0) { uniforms.uPrint.value = printAtlas(); uniforms.uPrintP.value.x = pr; }
   m.onBeforeCompile = (shader) => {
     atmosUniforms(shader);
     Object.assign(shader.uniforms, uniforms);
@@ -1217,6 +1241,6 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
       .replace('#include <metalnessmap_fragment>', FRAG_METAL)
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL);
   };
-  m.customProgramCacheKey = () => 'garment';
+  m.customProgramCacheKey = () => 'garment-2';
   return m;
 }

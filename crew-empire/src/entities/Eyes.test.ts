@@ -31,3 +31,27 @@ describe('Armbanduhr', () => {
     expect(sanitizeOutfit(base).watch).toBeUndefined();
   });
 });
+
+import { PRINTS, printOf } from './Prints';
+import { jewelryOf } from './Jewelry';
+describe('Aufdruck und Schmuck', () => {
+  it('Aufdruck folgt der Wahl, ist ohne Wahl fest und bleibt im gültigen Bereich', () => {
+    expect(printOf({ ...base, print: 2 })).toBe(2);
+    expect(printOf({ ...base, print: 0 })).toBe(0);
+    const a = printOf(base);
+    expect(a).toBe(printOf({ ...base }));
+    expect(a).toBeGreaterThanOrEqual(0);
+    expect(a).toBeLessThan(PRINTS.length);
+  });
+  it('Schmuck folgt der Wahl und ist ohne Wahl fest', () => {
+    expect(jewelryOf({ ...base, jewelry: 'earrings' })).toBe('earrings');
+    expect(jewelryOf(base)).toBe(jewelryOf({ ...base }));
+    expect(['none', 'chain', 'earrings', 'both']).toContain(jewelryOf({ ...base, body: 'f' }));
+  });
+  it('übernimmt Aufdruck und Schmuck im Netzwerk nur gültig', () => {
+    expect(sanitizeOutfit({ ...base, print: 3 }).print).toBe(3);
+    expect(sanitizeOutfit({ ...base, print: 99 }).print).toBe(4);
+    expect(sanitizeOutfit({ ...base, jewelry: 'both' }).jewelry).toBe('both');
+    expect(sanitizeOutfit({ ...base, jewelry: 'krone' }).jewelry).not.toBe('krone');
+  });
+});

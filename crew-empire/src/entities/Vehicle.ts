@@ -6,7 +6,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import type { City } from '../world/City';
 import { Models, toFloat } from '../world/Models';
 import type { Character } from './Character';
-import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle, type SeatLayout } from './CarParts';
+import { contactShadowTexture, dashTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle, type SeatLayout } from './CarParts';
 import type { CharacterRig } from './CharacterModel';
 import { cleanNormals, loopSubdivide } from './Subdivide';
 import { bodyDetails, carAddOns, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
@@ -183,6 +183,10 @@ const M = {
   /** Fugen (fast schwarz) und Türgriffe – Farbe kommt aus den Vertex-Farben */
   detail: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.6, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e4e4e8', metalness: 1, roughness: 0.1, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
+  /** Sitz-Mittelbahnen: Leder mit abgesteppten Kanälen */
+  seatInsert: new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.62 }),
+  /** Kombiinstrument und Bildschirm (leuchten selbst) */
+  screen: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   farWheel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.45 }),
 };
 // Scheiben: Sonnenreflex begrenzen (sonst ein riesiger, überstrahlender Fleck auf der Heckscheibe),
@@ -197,6 +201,21 @@ function softGlint(m: THREE.MeshPhysicalMaterial): void {
 }
 softGlint(M.glass);
 for (const t of tintMats) if (t) softGlint(t);
+
+M.seatInsert.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
+  sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSP = position;');
+  sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    // Kanäle quer zur Sitzrichtung mit Steppnaht, dazwischen leicht gewölbte Polster
+    float ph = (vSP.y + vSP.z) * 15.0;
+    float f = fract(ph);
+    float seam = 1.0 - smoothstep(0.0, 0.06, min(f, 1.0 - f));
+    float stitch = seam * step(0.5, fract((vSP.x) * 160.0));
+    diffuseColor.rgb *= (1.0 - seam * 0.45) * (0.92 + 0.12 * sin(f * 3.14159)) + stitch * 0.5;
+  }`);
+};
+M.seatInsert.customProgramCacheKey = () => 'car-seat';
 
 // Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
 M.detail.onBeforeCompile = (sh) => {
@@ -912,7 +931,8 @@ export class Vehicle {
       gl.computeBoundingBox();
       const bb = gl.boundingBox!;
       const ig = interiorGeometry(this.kind + '|' + mp.rimStyle, { min: bb.min, max: bb.max });
-      this.nearOnly.push(mk(ig.seats, M.interior), mk(ig.dash, M.dash));
+      if (!M.screen.map) { M.screen.map = dashTexture(); M.screen.needsUpdate = true; }
+      this.nearOnly.push(mk(ig.seats, M.interior), mk(ig.inserts, M.seatInsert), mk(ig.dash, M.dash), mk(ig.screens, M.screen));
       this.driverMesh = mk(ig.driver, M.person);
       this.driverMesh.visible = false;
       this.addSeats(ig.layout);

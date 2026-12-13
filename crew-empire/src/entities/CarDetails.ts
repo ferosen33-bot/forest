@@ -570,6 +570,43 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
     }
   }
 
+  // Spiegelglas in den Außenspiegeln: Gehäuse von hinten anpeilen (nur dort, wo seitlich neben der Tür
+  // nichts anderes im Weg ist), Glas knapp hinter die Rückseite setzen
+  for (const side of [1, -1]) {
+    const hits: THREE.Vector3[] = [];
+    for (let x = hw * 0.72; x <= hw; x += 0.01) {
+      for (let y = L.belt - 0.08; y <= L.belt + 0.3; y += 0.01) {
+        const h = cast.cast(2, side * x, y, sg < 0);
+        if (!h) continue;
+        const dz = (h.p.z - zGlassFront) * sg;
+        if (dz < -0.7 || dz > 0.35 || h.n.z * -sg < 0.55) continue;
+        hits.push(h.p);
+      }
+    }
+    if (hits.length < 6) continue;
+    // nur die Spalten des eigentlichen Gehäuses (der dünne Spiegelarm hat viel weniger Treffer)
+    const cols = new Map<number, number>();
+    for (const p of hits) { const k = Math.round(p.x * 100); cols.set(k, (cols.get(k) ?? 0) + 1); }
+    const top = Math.max(...cols.values());
+    const shell = hits.filter((p) => (cols.get(Math.round(p.x * 100)) ?? 0) >= top * 0.6);
+    const box = new THREE.Box3().setFromPoints(shell);
+    const w = box.max.x - box.min.x, hgt = box.max.y - box.min.y;
+    if (w < 0.06 || hgt < 0.04 || w > 0.35 || hgt > 0.25) continue;
+    const zBack = sg > 0 ? box.min.z : box.max.z;
+    const gw = w * 0.82, gh = hgt * 0.78, rr = Math.min(gw, gh) * 0.3;
+    const sh = new THREE.Shape();
+    sh.moveTo(-gw / 2 + rr, -gh / 2); sh.lineTo(gw / 2 - rr, -gh / 2); sh.quadraticCurveTo(gw / 2, -gh / 2, gw / 2, -gh / 2 + rr);
+    sh.lineTo(gw / 2, gh / 2 - rr); sh.quadraticCurveTo(gw / 2, gh / 2, gw / 2 - rr, gh / 2);
+    sh.lineTo(-gw / 2 + rr, gh / 2); sh.quadraticCurveTo(-gw / 2, gh / 2, -gw / 2, gh / 2 - rr);
+    sh.lineTo(-gw / 2, -gh / 2 + rr); sh.quadraticCurveTo(-gw / 2, -gh / 2, -gw / 2 + rr, -gh / 2);
+    const g = new THREE.ShapeGeometry(sh, 6);
+    if (sg > 0) g.rotateY(Math.PI);
+    const ctr = box.getCenter(new THREE.Vector3());
+    g.translate(ctr.x, ctr.y, zBack - sg * 0.004);
+    g.deleteAttribute('uv');
+    chrome.push(g);
+  }
+
   // Endrohre: unter der Heckschürze, leicht überstehend
   const rearZ = sg > 0 ? bb.min.z : bb.max.z;
   const xs = opts.dual ? [-hw * 0.52, hw * 0.52] : [-hw * 0.55];

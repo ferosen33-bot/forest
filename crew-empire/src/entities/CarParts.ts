@@ -172,10 +172,33 @@ export interface CabinBox {
 /** Sitzplätze im Fahrzeugraum: Becken-Höhe, Dach, Querabstand, vordere/hintere Reihe */
 export interface SeatLayout { sx: number; hipY: number; roofY: number; fz: number; rz: number }
 
-const interiorCache = new Map<string, { seats: THREE.BufferGeometry; dash: THREE.BufferGeometry; driver: THREE.BufferGeometry; layout: SeatLayout }>();
+type Interior = { seats: THREE.BufferGeometry; inserts: THREE.BufferGeometry; dash: THREE.BufferGeometry; screens: THREE.BufferGeometry; driver: THREE.BufferGeometry; layout: SeatLayout };
+const interiorCache = new Map<string, Interior>();
 
-/** Sitze, Armaturenbrett mit Lenkrad, Fahrer-Silhouette (Fahrer sitzt links = +x) */
-export function interiorGeometry(key: string, c: CabinBox) {
+const noUv = (q: THREE.BufferGeometry) => { const n = q.index ? q.toNonIndexed() : q; n.deleteAttribute('uv'); return n; };
+const withUv = (q: THREE.BufferGeometry) => (q.index ? q.toNonIndexed() : q);
+
+/** Sitz mit Seitenwangen und Kopfstütze; Mittelbahnen (abgesteppt) getrennt zurück */
+function sculptedSeat(x: number, z: number, wide: number, floor: number, head: boolean) {
+  const shell: THREE.BufferGeometry[] = [], insert: THREE.BufferGeometry[] = [];
+  const cw = wide * 0.58, bw = wide * 0.22;
+  // Sitzfläche: Mittelbahn etwas tiefer, Wangen seitlich hochgezogen
+  insert.push(roundedBox(cw, 0.1, 0.44).translate(x, floor + 0.2, z + 0.01));
+  for (const s of [1, -1]) shell.push(roundedBox(bw, 0.15, 0.46).rotateZ(-s * 0.18).translate(x + s * (cw / 2 + bw * 0.4), floor + 0.22, z));
+  // Lehne: Mittelbahn + Wangen, leicht nach hinten geneigt
+  const back = (g: THREE.BufferGeometry) => g.rotateX(-0.22).translate(0, floor + 0.52, z - 0.26);
+  insert.push(back(roundedBox(cw, 0.54, 0.09).translate(x, 0, 0.015)));
+  for (const s of [1, -1]) shell.push(back(roundedBox(bw, 0.56, 0.15).rotateY(s * 0.25).translate(x + s * (cw / 2 + bw * 0.38), 0, 0.02)));
+  shell.push(back(roundedBox(wide * 0.98, 0.58, 0.06).translate(x, 0, -0.05)));
+  if (head) {
+    shell.push(roundedBox(0.25, 0.15, 0.09).translate(x, floor + 0.86, z - 0.34));
+    for (const s of [1, -1]) shell.push(new THREE.CylinderGeometry(0.006, 0.006, 0.08, 6).translate(x + s * 0.06, floor + 0.78, z - 0.335));
+  }
+  return { shell, insert };
+}
+
+/** Sitze, Armaturenbrett mit Lenkrad, Instrumente, Fahrer-Silhouette (Fahrer sitzt links = +x) */
+export function interiorGeometry(key: string, c: CabinBox): Interior {
   let g = interiorCache.get(key);
   if (g) return g;
   const L = c.max.z - c.min.z;
@@ -185,49 +208,126 @@ export function interiorGeometry(key: string, c: CabinBox) {
   const floor = 0;
   const floorY = c.min.y + 0.04 - 0.42;
   const sy = Math.min(1, (c.max.y - 0.06 - floorY) / 0.98);
-  const seat = (x: number, z: number, wide: number) => {
-    const base = roundedBox(wide, 0.12, 0.46).translate(x, floor + 0.2, z);
-    const back = roundedBox(wide * 0.94, 0.56, 0.12).rotateX(-0.22).translate(x, floor + 0.5, z - 0.26);
-    return [base, back];
-  };
   const fz = c.min.z + L * 0.5;
   const rz = c.min.z + L * 0.12;
   const sx = W * 0.22;
-  const seats = mergeGeometries([
-    ...seat(sx, fz, 0.46), ...seat(-sx, fz, 0.46),
-    ...seat(0, rz, Math.min(1.2, W * 0.8)),
-    // Kopfstützen
-    roundedBox(0.24, 0.14, 0.08).translate(sx, floor + 0.84, fz - 0.33),
-    roundedBox(0.24, 0.14, 0.08).translate(-sx, floor + 0.84, fz - 0.33),
-    // Boden/Teppich bis zum Armaturenbrett
-    new THREE.BoxGeometry(W * 0.9, 0.02, L * 0.95).translate(0, floor + 0.1, c.min.z + L * 0.45).toNonIndexed(),
-  ].map((q) => { q.deleteAttribute('uv'); return q; }))!;
+  const shell: THREE.BufferGeometry[] = [], insert: THREE.BufferGeometry[] = [];
+  for (const [x, z, w, h] of [[sx, fz, 0.48, true], [-sx, fz, 0.48, true], [W * 0.2, rz, 0.42, true], [-W * 0.2, rz, 0.42, true], [0, rz, 0.3, false]] as [number, number, number, boolean][]) {
+    const st = sculptedSeat(x, z, w, floor, h);
+    shell.push(...st.shell); insert.push(...st.insert);
+  }
+  // Boden/Teppich bis zum Armaturenbrett
+  shell.push(new THREE.BoxGeometry(W * 0.9, 0.02, L * 0.95).translate(0, floor + 0.1, c.min.z + L * 0.45));
+  const seats = mergeGeometries(shell.map(noUv))!;
+  const inserts = mergeGeometries(insert.map(noUv))!;
+
   const dz = c.min.z + L * 0.84;
-  const wheel = new THREE.TorusGeometry(0.16, 0.018, 6, 20).rotateX(0.35).translate(sx, belt + 0.1, dz - 0.18).toNonIndexed();
-  wheel.deleteAttribute('uv');
+  // Lenkrad: Kranz, drei Speichen, Prallplatte; Säule
+  const tilt = (q: THREE.BufferGeometry) => q.rotateX(0.35).translate(sx, belt + 0.1, dz - 0.18);
+  const wheelParts = [
+    new THREE.TorusGeometry(0.17, 0.019, 10, 40),
+    new THREE.CylinderGeometry(0.055, 0.06, 0.04, 20).rotateX(Math.PI / 2),
+    new THREE.BoxGeometry(0.13, 0.03, 0.018).translate(0.08, 0, 0),
+    new THREE.BoxGeometry(0.13, 0.03, 0.018).translate(-0.08, 0, 0),
+    new THREE.BoxGeometry(0.03, 0.12, 0.018).translate(0, -0.08, 0),
+  ].map((q) => tilt(q));
+  const vents: THREE.BufferGeometry[] = [];
+  for (const vx of [-W * 0.36, -0.07, 0.07, W * 0.36]) {
+    vents.push(roundedBox(0.1, 0.05, 0.02).translate(vx, belt + 0.02, dz - 0.175));
+    for (let k = 0; k < 3; k++) vents.push(new THREE.BoxGeometry(0.09, 0.004, 0.012).translate(vx, belt + 0.005 + k * 0.015, dz - 0.188));
+  }
   const dash = mergeGeometries([
     roundedBox(W * 0.92, 0.2, 0.34).translate(0, belt - 0.02, dz),
     // Abdeckung unter der Frontscheibe: schließt den Innenraum, damit man nicht
     // durch die (einseitige) Karosserie hindurch die Scheinwerfer/Rücklichter sieht
-    new THREE.BoxGeometry(W * 0.96, 0.05, 1.0).translate(0, belt - 0.1, dz + 0.5).toNonIndexed(),
-
-    new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6).rotateX(Math.PI / 2 - 0.35).translate(sx, belt + 0.04, dz - 0.08).toNonIndexed(),
-    wheel,
-    // Mittelkonsole
+    new THREE.BoxGeometry(W * 0.96, 0.05, 1.0).translate(0, belt - 0.1, dz + 0.5),
+    new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8).rotateX(Math.PI / 2 - 0.35).translate(sx, belt + 0.04, dz - 0.08),
+    ...wheelParts,
+    // Hutze über den Instrumenten
+    roundedBox(0.36, 0.06, 0.14).translate(sx, belt + 0.12, dz - 0.1),
+    // Mittelkonsole mit Schalthebel
     roundedBox(0.2, 0.22, L * 0.42).translate(0, floor + 0.2, fz + 0.05),
-  ].map((q) => { q.deleteAttribute('uv'); return q; }))!;
+    new THREE.CylinderGeometry(0.008, 0.01, 0.1, 8).rotateX(-0.25).translate(0, floor + 0.36, fz + 0.18),
+    new THREE.SphereGeometry(0.025, 12, 8).scale(1, 1.15, 1).translate(0, floor + 0.415, fz + 0.165),
+    ...vents,
+    // Innenspiegel mit Fuß
+    roundedBox(0.24, 0.065, 0.025).translate(0, 0.98 - 0.13, dz - 0.02),
+    new THREE.CylinderGeometry(0.008, 0.008, 0.06, 6).translate(0, 0.98 - 0.08, dz),
+  ].map(noUv))!;
+  // Kombiinstrument (zwei Rundinstrumente + Anzeige) und Mittelbildschirm – leuchten selbst
+  const cluster = new THREE.PlaneGeometry(0.3, 0.1);
+  cluster.rotateX(-0.12).rotateY(Math.PI).translate(sx, belt + 0.085, dz - 0.155);
+  const screen = new THREE.PlaneGeometry(0.2, 0.12);
+  // UVs: Instrumente oben, Bildschirm unten in der Textur
+  const remap = (q: THREE.BufferGeometry, v0: number, v1: number) => {
+    const uv = q.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
+    return q;
+  };
+  remap(cluster, 0.5, 1);
+  remap(screen, 0, 0.5);
+  screen.rotateX(-0.35).rotateY(Math.PI).translate(0, belt + 0.06, dz - 0.18);
+  const screens = mergeGeometries([withUv(cluster), withUv(screen)])!;
   // Fahrer: Kopf, Schultern, Arme Richtung Lenkrad (nur Silhouette hinter Glas)
-  const head = new THREE.SphereGeometry(0.1, 10, 8).scale(0.9, 1.1, 1).translate(sx, floor + 0.86, fz - 0.16).toNonIndexed();
+  const head = new THREE.SphereGeometry(0.1, 10, 8).scale(0.9, 1.1, 1).translate(sx, floor + 0.86, fz - 0.16);
   const torso = roundedBox(0.38, 0.5, 0.22).translate(sx, floor + 0.58, fz - 0.15);
   const armL = roundedBox(0.08, 0.08, 0.42).rotateX(0.5).translate(sx + 0.15, floor + 0.6, fz + 0.08);
   const armR = roundedBox(0.08, 0.08, 0.42).rotateX(0.5).translate(sx - 0.15, floor + 0.6, fz + 0.08);
-  const driver = mergeGeometries([head, torso, armL, armR].map((q) => { q.deleteAttribute('uv'); return q; }))!;
-  for (const q of [seats, dash, driver]) q.scale(1, sy, 1).translate(0, floorY, 0);
+  const driver = mergeGeometries([head, torso, armL, armR].map(noUv))!;
+  for (const q of [seats, inserts, dash, screens, driver]) q.scale(1, sy, 1).translate(0, floorY, 0);
   // Becken knapp über dem Sitzpolster (Polster oben bei 0.26 in Normmaßen), etwas vor der Lehne
   const layout: SeatLayout = { sx, hipY: floorY + 0.34 * sy, roofY: c.max.y - 0.04, fz: fz - 0.06, rz: rz + 0.1 };
-  g = { seats, dash, driver, layout };
+  g = { seats, inserts, dash, screens, driver, layout };
   interiorCache.set(key, g);
   return g;
+}
+
+let dashTex: THREE.CanvasTexture | null = null;
+/** Leuchtende Anzeigen: oben Kombiinstrument (Drehzahl, Tacho, Mitte digital), unten Navi-Bildschirm */
+export function dashTexture(): THREE.CanvasTexture {
+  if (dashTex) return dashTex;
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 340;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#05070a';
+  g.fillRect(0, 0, 512, 340);
+  // Kombiinstrument (obere Hälfte: 512 x 170 ≙ 0.3 x 0.1 m)
+  const dial = (cx: number, max: number, red: number) => {
+    const cy = 92, r = 68;
+    g.strokeStyle = '#2a8cff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+    for (let i = 0; i <= max; i++) {
+      const a = Math.PI * 0.75 + (i / max) * Math.PI * 1.5;
+      g.strokeStyle = i >= red ? '#ff3b30' : '#e8f1ff'; g.lineWidth = i % 2 ? 1.5 : 3;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4)); g.lineTo(cx + Math.cos(a) * (r - (i % 2 ? 10 : 16)), cy + Math.sin(a) * (r - (i % 2 ? 10 : 16))); g.stroke();
+    }
+    const a = Math.PI * 0.9;
+    g.strokeStyle = '#ff5a1f'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12)); g.stroke();
+    g.fillStyle = '#1b2430'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
+  };
+  dial(96, 16, 13);
+  dial(416, 26, 99);
+  g.fillStyle = '#e8f1ff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center';
+  g.fillText('0', 256, 92);
+  g.font = '15px sans-serif'; g.fillStyle = '#7fb6ff';
+  g.fillText('km/h', 256, 114);
+  g.fillText('D   21°C', 256, 150);
+  // Bildschirm (untere Hälfte): Karte mit Straßen und Route
+  g.fillStyle = '#0d1a24'; g.fillRect(0, 170, 512, 170);
+  g.strokeStyle = '#2b4456'; g.lineWidth = 6;
+  for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(i * 80 - 20, 170); g.lineTo(i * 80 + 40, 340); g.stroke(); }
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(0, 190 + i * 45); g.lineTo(512, 205 + i * 40); g.stroke(); }
+  g.strokeStyle = '#2fd6ff'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(80, 330); g.lineTo(150, 255); g.lineTo(330, 270); g.lineTo(420, 190); g.stroke();
+  g.fillStyle = '#ff3d8b'; g.beginPath(); g.arc(420, 190, 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(5,8,12,0.75)'; g.fillRect(0, 170, 512, 30);
+  g.fillStyle = '#e8f1ff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'left';
+  g.fillText('Ocean Drive  ·  1,2 km', 14, 192);
+  dashTex = new THREE.CanvasTexture(cv);
+  dashTex.colorSpace = THREE.SRGBColorSpace;
+  dashTex.anisotropy = 4;
+  return dashTex;
 }
 
 function roundedBox(x: number, y: number, z: number): THREE.BufferGeometry {
