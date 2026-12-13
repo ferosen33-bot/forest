@@ -1,5 +1,6 @@
 // Charakter-Editor: Hautton, Frisur, Kleidung, Statur. Jede Änderung wird sofort am 3D-Modell gezeigt.
-import type { HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
+import type { EyeColor, HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
+import { eyeColorOf } from '../entities/Eyes';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -10,6 +11,7 @@ const BOTTOMS = ['#1d3557', '#f1faee', '#457b9d', '#15171d', '#c9ada7', '#6d597a
 const SHOES = ['#f2f2f2', '#141414', '#ff3d8b', '#3d8bff', '#ffc23d', '#7a4a2a'];
 const ACCENT = ['#ffc23d', '#ff3d8b', '#38e8ff', '#7cff6b', '#b46bff', '#ff6a3d', '#ffffff', '#141414'];
 
+const EYE_CHOICES: [EyeColor, string][] = [['dark', 'Dunkelbraun'], ['brown', 'Braun'], ['hazel', 'Haselnuss'], ['green', 'Grün'], ['blue', 'Blau'], ['grey', 'Grau']];
 const HAIR_STYLES: [HairStyle, string][] = [['short', 'Kurz'], ['buzz', 'Buzz'], ['curly', 'Locken'], ['long', 'Lang'], ['bun', 'Dutt']];
 const HEADWEAR: [Headwear, string][] = [['none', 'Nichts'], ['cap', 'Cap'], ['beanie', 'Mütze'], ['bandana', 'Bandana']];
 type TopKind = 'tee' | 'longsleeve' | 'hoodie' | 'jacket';
@@ -143,6 +145,7 @@ export class CharacterCreator {
     swatches('Hautton', SKIN, () => o.skin, (c) => (o.skin = c));
     chips('Frisur', HAIR_STYLES, () => o.hairStyle ?? 'short', (v) => (o.hairStyle = v));
     swatches('Haarfarbe', HAIR, () => o.hair, (c) => (o.hair = c));
+    chips('Augenfarbe', EYE_CHOICES, () => eyeColorOf(o), (v) => (o.eyes = v));
     if ((o.body ?? 'm') === 'm') chips('Bart', [['no', 'Ohne'], ['yes', 'Vollbart']] as ['yes' | 'no', string][], () => (o.beard ? 'yes' : 'no'), (v) => (o.beard = v === 'yes'));
     chips('Oberteil', TOP_KINDS, () => this.topKind(), (v) => { o.top = v; o.jacketLeather = v === 'jacket'; o.shortSleeves = v === 'tee'; });
     swatches('Oberteil-Farbe', TOPS, () => o.jacket, (c) => (o.jacket = c));

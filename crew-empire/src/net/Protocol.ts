@@ -2,7 +2,7 @@
 // Alles, was von anderen kommt, ist ungeprüfte Eingabe → hier streng prüfen, kürzen und begrenzen.
 // Ereignisse (Chat, Aktionen) stecken als kurze „Postausgangs“-Liste mit fortlaufender Nummer im
 // Zustand: so kommen sie bei allen an, die gerade da sind – egal, welche Rechte sie im Raum haben.
-import type { HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
+import type { EyeColor, HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
 import type { Finish, VehicleKind } from '../entities/Vehicle';
 import { MAX_BILL } from '../game/Bills';
 import { cleanClaims, type TurfClaim } from '../game/GangTurf';
@@ -119,6 +119,7 @@ export interface NetState {
 export const KINDS: readonly VehicleKind[] = ['sedan', 'sport', 'suv', 'taxi', 'police', 'van', 'muscle'];
 const FINISHES: readonly Finish[] = ['gloss', 'metallic', 'matte', 'chrome', 'pearl'];
 const HEADWEAR: readonly Headwear[] = ['cap', 'beanie', 'bandana', 'police', 'none'];
+const EYES: readonly EyeColor[] = ['dark', 'brown', 'hazel', 'green', 'blue', 'grey'];
 const HAIR: readonly HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly'];
 const TOPS = ['tee', 'longsleeve', 'hoodie', 'jacket', 'uniform'] as const;
 
@@ -189,6 +190,7 @@ export function sanitizeOutfit(raw: unknown): Outfit {
     body: o.body === 'f' ? 'f' : 'm',
   };
   if (o.top !== undefined) out.top = pick(o.top, TOPS, 'tee');
+  if (o.eyes !== undefined) out.eyes = pick(o.eyes, EYES, 'brown');
   if (o.shirt !== undefined) out.shirt = color(o.shirt, '#e9e5dd');
   return out;
 }

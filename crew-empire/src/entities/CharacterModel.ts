@@ -13,6 +13,8 @@ export type RigPose = Pose | 'drive' | 'ride';
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
 export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
 
+export type EyeColor = 'dark' | 'brown' | 'hazel' | 'green' | 'blue' | 'grey';
+
 export interface Outfit {
   skin: string;
   hair: string;
@@ -34,6 +36,8 @@ export interface Outfit {
   height?: number;
   /** Körper: Mann (Standard) oder Frau */
   body?: 'm' | 'f';
+  /** Augenfarbe (sonst aus dem Aussehen abgeleitet) */
+  eyes?: EyeColor;
   /** Vollbart (nur Männer) */
   beard?: boolean;
   /** Art des Oberteils (sonst aus jacketLeather/shortSleeves abgeleitet) */

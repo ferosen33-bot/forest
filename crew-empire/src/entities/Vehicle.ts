@@ -9,7 +9,7 @@ import type { Character } from './Character';
 import { contactShadowTexture, interiorGeometry, wheelGeometry, wheelLowGeometry, type RimStyle, type SeatLayout } from './CarParts';
 import type { CharacterRig } from './CharacterModel';
 import { cleanNormals, loopSubdivide } from './Subdivide';
-import { bodyDetails, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
+import { bodyDetails, carAddOns, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
 import { cutDriverDoor, type DoorParts } from './CarDoor';
 import { ensureLampUv, headlightMaterial, LAMP_UNIFORMS, setTailBrake, tailMaterial } from './CarLights';
 import { atmosUniforms } from '../world/Atmosphere';
@@ -87,15 +87,31 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
     if (finish === 'pearl') Object.assign(p, { metalness: 0.4, roughness: 0.2, iridescence: 1, iridescenceIOR: 1.6, sheen: 1, sheenColor: new THREE.Color('#ffffff'), envMapIntensity: 1.8 });
     m = new THREE.MeshPhysicalMaterial(p);
     // Sonnenspitzlicht im Klarlack begrenzen: realistischer kleiner Glanzpunkt statt überstrahlendem Fleck
+    const flakes = finish === 'metallic' || finish === 'pearl';
     m.onBeforeCompile = (sh) => {
       atmosUniforms(sh);
+      if (flakes) {
+        // Metallic-Flitter unter dem Klarlack: winzige, zufällig gekippte Plättchen, die einzeln in der Sonne
+        // aufblitzen. Nur aus der Nähe (Zellen größer als ein Pixel), sonst flimmert es.
+        sh.vertexShader = 'varying vec3 vCP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCP = position;');
+        sh.fragmentShader = 'varying vec3 vCP;\nfloat fH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 cell = floor(vCP * 650.0);
+          vec3 rn = vec3(fH(cell), fH(cell + 11.3), fH(cell + 27.1)) * 2.0 - 1.0;
+          float fw = length(fwidth(vCP)) * 650.0;
+          // nur jedes ~6. Plättchen steht schräg genug, um aufzublitzen
+          float on = step(0.84, fH(cell + 5.7));
+          normal = normalize(normal + rn * 0.45 * on * (1.0 - smoothstep(0.3, 1.1, fw)));
+        }`);
+      }
       sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${flakes ? '2.4' : '1.6'}));
         #ifdef USE_CLEARCOAT
           clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(1.6));
         #endif`);
     };
-    m.customProgramCacheKey = () => 'car-paint-glint';
+    m.customProgramCacheKey = () => flakes ? 'car-paint-flakes' : 'car-paint-glint';
     paintCache.set(key, m);
   }
   return m;
@@ -166,6 +182,7 @@ const M = {
   grey: new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.45, metalness: 0.6 }),
   /** Fugen (fast schwarz) und Türgriffe – Farbe kommt aus den Vertex-Farben */
   detail: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.6, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
+  chrome: new THREE.MeshStandardMaterial({ color: '#e4e4e8', metalness: 1, roughness: 0.1, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
   farWheel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.45 }),
 };
 // Scheiben: Sonnenreflex begrenzen (sonst ein riesiger, überstrahlender Fleck auf der Heckscheibe),
@@ -462,6 +479,9 @@ interface ModelParts {
   farWheels: THREE.BufferGeometry | null;
   /** aufgehende Fahrertür (nur nah) */
   door: DoorParts | null;
+  /** Antenne (Wagenfarbe) und Endrohre (Chrom), nur nah */
+  fin: THREE.BufferGeometry | null;
+  chrome: THREE.BufferGeometry | null;
 }
 /** Felgen-Design je Modell */
 const RIM_OF: Record<string, RimStyle> = { SportsCar2: 'sport', SportsCar: 'five', NormalCar1: 'six', NormalCar2: 'mesh', SUV: 'six', Taxi: 'five', Cop: 'steel' };
@@ -579,6 +599,14 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   // Fahrertür ausschneiden (erst nach der Fern-Karosserie, die bleibt ganz)
   let door: DoorParts | null = null;
   const layout = castBody ? doorLayout(castBody, parts.glass, wheels, twoDoor) : null;
+  // Wischer, Antenne, Endrohre
+  let fin: THREE.BufferGeometry | null = null, chrome: THREE.BufferGeometry | null = null;
+  if (layout && castBody) {
+    const add = carAddOns(castBody, parts.glass, layout, { fin: kind !== 'police' && kind !== 'taxi', dual: kind === 'sport' || kind === 'muscle', rear: [parts.trim, parts.grey].filter((g): g is THREE.BufferGeometry => !!g) });
+    fin = add.fin;
+    chrome = add.chrome;
+    if (add.dark) details = details ? mergeGeometries([details, add.dark]) : add.dark;
+  }
   if (layout) {
     const rec: Record<string, THREE.BufferGeometry | undefined> = { paint: parts.paint, policeBlack: parts.policeBlack, glass: parts.glass, trim: parts.trim, grey: parts.grey, details: details ?? undefined };
     door = cutDriverDoor(rec, layout, ['paint', 'policeBlack']);
@@ -587,7 +615,7 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
       details = rec.details ?? null;
     }
   }
-  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw, door };
+  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw, door, fin, chrome };
   modelCache.set(key, out);
   return out;
 }
@@ -685,6 +713,7 @@ export class Vehicle {
   ownedIndex = -1;
   private tuneData: Tune;
   private bodyMesh!: THREE.Mesh;
+  private finMesh: THREE.Mesh | null = null;
   private glassMesh!: THREE.Mesh;
   private rimMeshes: THREE.Mesh[] = [];
   private driverMesh: THREE.Mesh | null = null;
@@ -773,6 +802,8 @@ export class Vehicle {
     if (P.plate) near.push(mk(P.plate, M.plate));
     if (P.policeBlack) near.push(mk(P.policeBlack, M.policeBlack, true));
     if (mp.details) near.push(mk(mp.details, M.detail));
+    if (mp.fin) { this.finMesh = mk(mp.fin, this.bodyMesh.material as THREE.Material, true); near.push(this.finMesh); }
+    if (mp.chrome) near.push(mk(mp.chrome, M.chrome));
     if (mp.plate) near.push(mk(mp.plate.plate, plateMaterial(Math.floor(Math.random() * 32))), mk(mp.plate.holder, M.trim));
     if (P.head) { ensureLampUv(P.head); mk(P.head, headlightMaterial()); }
     if (P.tail) { ensureLampUv(P.tail); mk(P.tail, this.tailMat); }
@@ -1058,6 +1089,7 @@ export class Vehicle {
     if (this.kind !== 'police' && this.kind !== 'taxi') this.bodyMesh.material = paint(t.color, t.finish);
     else this.bodyMesh.material = paint(this.spec.colors[0], t.finish);
     if (this.doorPaint) this.doorPaint.material = this.bodyMesh.material;
+    if (this.finMesh) this.finMesh.material = this.bodyMesh.material;
     if (this.farBodyMesh) this.farBodyMesh.material = farPaint(this.kind !== 'police' && this.kind !== 'taxi' ? t.color : this.spec.colors[0]);
     for (const r of this.rimMeshes) r.material = t.rims ? rimMat(t.rims) : M.rim;
     this.glassMesh.material = tintMats[t.tint] ?? M.glass;

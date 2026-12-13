@@ -444,3 +444,138 @@ export function farWheels(list: { tire: THREE.BufferGeometry; rim: THREE.BufferG
   }
   return out.length ? mergeGeometries(out) : null;
 }
+
+// ------------------------------------------------------------------ Anbauteile: Wischer, Antenne, Auspuff
+
+const WIPER = new THREE.Color('#0b0b0c');
+const PIPE_IN = new THREE.Color('#050505');
+
+export interface AddOns {
+  /** Wischer und Rohr-Innenseiten (Vertex-Farben, fürs Fugen-Material) */
+  dark: THREE.BufferGeometry | null;
+  /** Haifischflossen-Antenne (in Wagenfarbe) */
+  fin: THREE.BufferGeometry | null;
+  /** Auspuff-Endrohre (Chrom) */
+  chrome: THREE.BufferGeometry | null;
+}
+
+function tubeAlong(pts: THREE.Vector3[], r: number, radial = 6): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, Math.max(4, pts.length * 3), r, radial, false);
+}
+
+/**
+ * Anbauteile, die ein echtes Auto ausmachen und dem Low-Poly-Modell fehlen: zwei Scheibenwischer
+ * (Wischblatt, Arm, Drehpunkt) unten auf der Windschutzscheibe, eine Antenne am hinteren Dachende
+ * und verchromte Endrohre unter dem Heck. Alles wird per Strahl auf Blech und Scheibe gesetzt.
+ */
+export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometry | undefined, L: DoorLayout, opts: { fin: boolean; dual: boolean; rear?: THREE.BufferGeometry[] }): AddOns {
+  const { sg, hw, wcY, R, zGlassFront, bb } = L;
+  const cast = new AxisCaster(body);
+  const dark: THREE.BufferGeometry[] = [];
+  let fin: THREE.BufferGeometry | null = null;
+  const chrome: THREE.BufferGeometry[] = [];
+
+  if (glass) {
+    const gc = new AxisCaster(glass);
+    // Unterkante der Windschutzscheibe an der Stelle x (von vorne nach hinten abtasten)
+    const edge = (x: number): number | null => {
+      for (let k = 0; k < 60; k++) {
+        const z = zGlassFront - sg * k * 0.01;
+        if (gc.cast(1, x, z, true)) return z;
+      }
+      return null;
+    };
+    const wipers: [number, number, number][] = [[-0.86, -0.08, -0.66], [0.0, 0.74, 0.14]];
+    for (const [a, b, px] of wipers) {
+      const pts: THREE.Vector3[] = [];
+      const hitsN: THREE.Vector3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10, x = hw * (a + (b - a) * t);
+        const e = edge(x);
+        if (e === null) continue;
+        const h = gc.cast(1, x, e - sg * (0.05 + 0.03 * t), true);
+        if (!h) continue;
+        pts.push(h.p.clone().addScaledVector(h.n, 0.011));
+        hitsN.push(h.n);
+      }
+      if (pts.length < 4) continue;
+      dark.push(tinted(tubeAlong(pts, 0.0075, 6), WIPER));
+      // Arm: vom Drehpunkt auf dem Windlauf zur Mitte des Wischblatts, leicht darüber
+      const ex = edge(hw * px);
+      const pv = ex !== null ? cast.cast(1, hw * px, ex + sg * 0.035, true) : null;
+      if (pv) {
+        const mid = pts[Math.floor(pts.length / 2)].clone().addScaledVector(hitsN[Math.floor(pts.length / 2)], 0.012);
+        const p0 = pv.p.clone().addScaledVector(pv.n, 0.022);
+        const pm = p0.clone().lerp(mid, 0.5).addScaledVector(pv.n, 0.012);
+        dark.push(tinted(tubeAlong([p0, pm, mid], 0.0055, 5), WIPER));
+        dark.push(tinted(onSurface(new THREE.CylinderGeometry(0.017, 0.02, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, 0.011), pv, 0), WIPER));
+      }
+    }
+
+    // Antenne: hinter dem höchsten Punkt der Heckscheibe auf dem Dach
+    if (opts.fin) {
+      const p = glass.getAttribute('position');
+      const midZ = (L.zf + L.zr) / 2;
+      let topY = -Infinity, topZ = 0;
+      for (let i = 0; i < p.count; i++) {
+        const z = p.getZ(i);
+        if ((z - midZ) * sg > 0 || Math.abs(p.getX(i)) > hw * 0.3) continue;
+        if (p.getY(i) > topY) { topY = p.getY(i); topZ = z; }
+      }
+      const h = topY > -Infinity ? cast.cast(1, 0, topZ + sg * 0.13, true) : null;
+      if (h && h.n.y > 0.85) {
+        const Lf = 0.17, H = 0.062;
+        const s = new THREE.Shape();
+        // Profil: vorne flach ansteigend, hinten steil (vorne = +x lokal = Fahrtrichtung)
+        const f = sg;
+        s.moveTo(-f * Lf / 2, 0);
+        s.lineTo(f * Lf / 2, 0);
+        s.quadraticCurveTo(f * Lf * 0.05, H * 0.55, -f * Lf * 0.3, H);
+        s.quadraticCurveTo(-f * Lf * 0.42, H * 0.96, -f * Lf * 0.46, H * 0.6);
+        s.lineTo(-f * Lf / 2, 0);
+        const g = new THREE.ExtrudeGeometry(s, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.007, bevelSegments: 3, curveSegments: 10 });
+        g.translate(0, 0, -0.009).rotateX(Math.PI / 2);
+        // lokale Achsen: x = Fahrzeug-z, z = Normale (onSurface); Extrusion liegt jetzt in y
+        g.deleteAttribute('uv');
+        fin = onSurface(g, h, -0.004);
+        // onSurface richtet lokal x an +z aus – das Profil ist bereits mit sg gespiegelt
+        fin.computeVertexNormals();
+      }
+    }
+  }
+
+  // Endrohre: unter der Heckschürze, leicht überstehend
+  const rearZ = sg > 0 ? bb.min.z : bb.max.z;
+  const xs = opts.dual ? [-hw * 0.52, hw * 0.52] : [-hw * 0.55];
+  const r = opts.dual ? 0.036 : 0.03;
+  // Heck inklusive schwarzer Schürze und Einsätze
+  const rearCast = opts.rear?.length ? new AxisCaster(mergeGeometries([body, ...opts.rear].map((g) => {
+    const c = new THREE.BufferGeometry();
+    c.setAttribute('position', (g.index ? g.toNonIndexed() : g).getAttribute('position'));
+    return c;
+  }))!) : cast;
+  for (const x of xs) {
+    // Unterkante der Heckschürze: von unten nach oben die erste Höhe, an der das Heck ganz hinten liegt
+    let bottom: { y: number; z: number } | null = null;
+    for (let y = 0.1; y < wcY + R * 0.8; y += 0.012) {
+      const h = rearCast.cast(2, x, y, sg < 0);
+      if (h && Math.abs(h.p.z - rearZ) < 0.22) { bottom = { y, z: h.p.z }; break; }
+    }
+    if (!bottom) continue;
+    const y = Math.max(0.14, bottom.y - r * 0.2);
+    const zEnd = bottom.z - sg * 0.035, len = 0.26;
+    const tube = new THREE.CylinderGeometry(r, r, len, 22, 1, true).rotateX(Math.PI / 2).translate(x, y, zEnd + sg * len / 2);
+    const lip = new THREE.TorusGeometry(r, 0.0035, 6, 22).translate(x, y, zEnd);
+    for (const g of [tube, lip]) { g.deleteAttribute('uv'); chrome.push(g); }
+    const inner = new THREE.CircleGeometry(r * 0.96, 18).translate(0, 0, 0);
+    if (sg > 0) inner.rotateY(Math.PI);
+    inner.translate(x, y, zEnd + sg * 0.05);
+    dark.push(tinted(inner, PIPE_IN));
+  }
+  return {
+    dark: dark.length ? mergeGeometries(dark) : null,
+    fin,
+    chrome: chrome.length ? mergeGeometries(chrome.map((g) => g.index ? g.toNonIndexed() : g)) : null,
+  };
+}

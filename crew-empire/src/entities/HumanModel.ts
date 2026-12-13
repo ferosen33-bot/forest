@@ -11,6 +11,7 @@ import type { CharacterRig, Outfit, RigPose } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
 import { atmosUniforms } from '../world/Atmosphere';
 import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
+import { eyeColorOf, eyeMaterial } from './Eyes';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
 const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
@@ -72,6 +73,14 @@ const fragHead = /* glsl */ `
   float clothM = 0.0;
   float vTop = 0.0;
   float vShoe = 0.0;
+  float lipM = 0.0;
+  float sHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float sNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(sHash(i), sHash(i + vec3(1, 0, 0)), f.x), mix(sHash(i + vec3(0, 1, 0)), sHash(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(sHash(i + vec3(0, 0, 1)), sHash(i + vec3(1, 0, 1)), f.x), mix(sHash(i + vec3(0, 1, 1)), sHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
 `;
 const fragMap = /* glsl */ `
   #include <map_fragment>
@@ -92,6 +101,13 @@ const fragMap = /* glsl */ `
     // Säume und Bund etwas dunkler, Gürtel an der Hose
     float belt = cm.y * (1.0 - smoothstep(0.0, 0.035, uL1.x - vRest.y));
     cloth = mix(cloth * (1.0 - 0.28 * cm.w), uBelt, belt * 0.85);
+    // Lippen (liegen in der Textur bei UV ≈ 0.185/0.263): etwas satter und später glänzender
+    #ifdef USE_MAP
+      vec2 ld = (vMapUv - vec2(0.186, 0.264)) / vec2(0.036, 0.017);
+      float lr = (sampledDiffuseColor.r - 1.35 * sampledDiffuseColor.g) / (sampledDiffuseColor.r + 0.003);
+      lipM = (1.0 - smoothstep(0.7, 1.0, dot(ld, ld))) * smoothstep(0.55, 0.66, lr) * (1.0 - clothM);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 0.9, 0.9), lipM);
+    #endif
     diffuseColor.rgb = mix(diffuseColor.rgb * uSkin, cloth * shade, clothM);
   }
 `;
@@ -104,7 +120,7 @@ const fragRough = /* glsl */ `
     // Haut: leicht seidiger Glanz statt Gummi-Matt, mit feiner Unruhe (Poren)
     float pore = fract(sin(dot(floor(vRest * 700.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float rSkin = 0.52 + pore * 0.12;
-    roughnessFactor = mix(rSkin, rCloth, clothM);
+    roughnessFactor = mix(mix(rSkin, 0.3, lipM), rCloth, clothM);
   }
 `;
 // Haut wirkt lebendig: weiches Streulicht an Kanten (Ohren, Nase, Wangen leuchten im Gegenlicht leicht rötlich)
@@ -132,6 +148,21 @@ const fragNormal = /* glsl */ `
   #else
     #include <normal_fragment_maps>
   #endif
+  {
+    // Haut-Mikrorelief: feine Unruhe und Poren als Bump (nur nah – weiter weg ausgeblendet, sonst flimmert es)
+    vec3 q = vRest * 900.0;
+    float pit = smoothstep(0.62, 0.92, sNoise(q * 1.9 + 7.0));
+    float H = (sNoise(q) * 0.5 + sNoise(q * 2.6) * 0.3 - pit * 0.8) * 0.000035;
+    float fw = length(fwidth(vRest)) * 900.0;
+    H *= (1.0 - clothM) * (1.0 - smoothstep(0.4, 1.3, fw)) * (1.0 - lipM * 0.7);
+    vec3 sp = -vViewPosition;
+    vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+    vec2 dH = vec2(dFdx(H) / max(length(dpx), 1e-6), dFdy(H) / max(length(dpy), 1e-6));
+    vec3 sx = normalize(dpx), sy = normalize(dpy);
+    vec3 R1 = cross(sy, normal), R2 = cross(normal, sx);
+    float det = dot(sx, R1) * faceDirection;
+    normal = normalize(abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2));
+  }
 `;
 
 function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyAsset, garments: boolean): THREE.MeshStandardMaterial {
@@ -165,11 +196,35 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
       .replace('#include <normal_fragment_maps>', fragNormal)
       .replace('#include <opaque_fragment>', fragSkinLight);
   };
-  m.customProgramCacheKey = () => 'human-outfit-2';
+  m.customProgramCacheKey = () => 'human-outfit-3';
   m.userData.u = uniforms;
   return m;
 }
 
+// Glanzband im Haar (Kajiya-Kay): Haare glänzen quer zur Strähne – es entsteht der typische Lichtring
+// um den Kopf. Zwei Glanzlichter: ein weißes, scharfes und ein breiteres in Haarfarbe (Licht im Haar).
+// Strähnen laufen grob vom Scheitel nach unten; im Schatten (Gebäude) verschwindet der Glanz.
+const HAIR_SHEEN = /* glsl */ `
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 T = vHairUp - normal * dot(vHairUp, normal);
+    T = length(T) > 1e-3 ? normalize(T) : vec3(0.0, 1.0, 0.0);
+    vec3 V = normalize(vViewPosition);
+    vec3 L = directionalLights[0].direction;
+    vec3 Hh = normalize(L + V);
+    vec3 T1 = normalize(T + normal * (0.1 + (hA - 0.5) * 0.3));
+    vec3 T2 = normalize(T - normal * 0.16);
+    float d1 = dot(T1, Hh), d2 = dot(T2, Hh);
+    float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 110.0);
+    float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 26.0);
+    float nl = max(dot(normal, L), 0.0);
+    float expect = dot(diffuseColor.rgb * directionalLights[0].color, vec3(0.333)) * nl * RECIPROCAL_PI;
+    float lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(expect, 1e-4), 0.0, 1.0) * smoothstep(0.0, 0.3, nl);
+    vec3 tint = clamp(diffuseColor.rgb * 2.5, 0.0, 1.0);
+    outgoingLight += directionalLights[0].color * lit * (s1 * 0.05 + s2 * 0.06 * tint) * (0.5 + 0.9 * hB);
+  }
+  #endif
+`;
 const hairMats = new Map<string, THREE.MeshStandardMaterial>();
 function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
   const key = `${src.uuid}|${color}`;
@@ -183,17 +238,18 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
     // Strähnen: feine Streifen in Laufrichtung der Haare mit wechselnder Helligkeit und Glanz
     m.onBeforeCompile = (shader) => {
       atmosUniforms(shader);
-      shader.vertexShader = 'varying vec3 vHairP;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairP = position;');
-      shader.fragmentShader = 'varying vec3 vHairP;\nfloat hairH(float x) { return fract(sin(x * 0.37 + 1.7) * 43758.5453); }\n' + shader.fragmentShader
+      shader.vertexShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairP = position;\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
+      shader.fragmentShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\nfloat hairH(float x) { return fract(sin(x * 0.37 + 1.7) * 43758.5453); }\n' + shader.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
   float hs = vHairP.x * 2400.0 + sin(vHairP.z * 60.0 + vHairP.y * 25.0) * 6.0;
   float hA = hairH(floor(hs)), hB = hairH(floor(hs * 0.31) + 17.0);
   float strand = 0.72 + 0.22 * hA + 0.16 * hB;
   diffuseColor.rgb *= strand;`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(roughnessFactor + (hA - 0.5) * 0.22, 0.28, 0.85);`);
+  roughnessFactor = clamp(roughnessFactor + (hA - 0.5) * 0.22, 0.4, 0.85);`)
+        .replace('#include <opaque_fragment>', HAIR_SHEEN + '\n#include <opaque_fragment>');
     };
-    m.customProgramCacheKey = () => 'hair-strands';
+    m.customProgramCacheKey = () => 'hair-strands-2';
     hairMats.set(key, m);
   }
   return m;
@@ -334,7 +390,10 @@ export class HumanModel implements CharacterRig {
         this.small.push(mesh);
       } else {
         mesh.castShadow = false;
-        if (/eye/i.test(mesh.name)) this.small.push(mesh);
+        if (/eye/i.test(mesh.name) || /eye/i.test(mat.name)) {
+          mesh.material = eyeMaterial(mat, eyeColorOf(o));
+          this.small.push(mesh);
+        }
       }
     });
 
