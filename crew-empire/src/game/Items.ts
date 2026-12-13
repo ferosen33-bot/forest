@@ -1,6 +1,6 @@
 // Gegenstände: in Läden kaufen, im Rucksack (Handy) tragen, benutzen oder anderen Spielern geben.
 
-export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail' | 'boombox' | 'contraband';
+export type ItemId = 'drink' | 'burger' | 'medkit' | 'lockpick' | 'flowers' | 'coffee' | 'beer' | 'cocktail' | 'boombox' | 'contraband' | 'rod' | 'fish' | 'bigfish';
 
 export interface ItemDef {
   id: ItemId;
@@ -15,7 +15,7 @@ export interface ItemDef {
 }
 
 /** Reihenfolge = Nummer im Netz (nicht umsortieren, nur hinten anhängen) */
-export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail', 'boombox', 'contraband'];
+export const ITEM_IDS: readonly ItemId[] = ['drink', 'burger', 'medkit', 'lockpick', 'flowers', 'coffee', 'beer', 'cocktail', 'boombox', 'contraband', 'rod', 'fish', 'bigfish'];
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   drink: { id: 'drink', name: 'Energydrink', icon: '🥤', price: 15, text: '+25 Leben', heal: 25 },
@@ -27,11 +27,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   medkit: { id: 'medkit', name: 'Verbandskasten', icon: '🩹', price: 120, text: 'Volle Gesundheit', heal: 9999 },
   lockpick: { id: 'lockpick', name: 'Dietrich', icon: '🪛', price: 200, text: 'Nächstes geparktes Auto leise knacken – kein Zeuge ruft die Polizei', heal: 0 },
   contraband: { id: 'contraband', name: 'Schmuggelware', icon: '📦', price: 300, text: 'Nachts beim Hehler verticken (+520 $) – die Polizei beschlagnahmt sie', heal: 0 },
+  rod: { id: 'rod', name: 'Angel', icon: '🎣', price: 90, text: 'An einem Steg am Strand auswerfen', heal: 0 },
+  fish: { id: 'fish', name: 'Fisch', icon: '🐟', price: 45, text: 'Frischer Fang – am Fischmarkt verkaufen', heal: 0 },
+  bigfish: { id: 'bigfish', name: 'Großer Fisch', icon: '🐠', price: 160, text: 'Prachtexemplar – bringt am Fischmarkt richtig Geld', heal: 0 },
   flowers: { id: 'flowers', name: 'Blumenstrauß', icon: '💐', price: 40, text: 'Zum Verschenken', heal: 0 },
 };
 
 /** Was die Läden führen (Juwelier & Pfandhaus haben auch Werkzeug) */
-export const SHOP_ITEMS: readonly ItemId[] = ['coffee', 'drink', 'beer', 'cocktail', 'burger', 'medkit', 'flowers', 'boombox', 'lockpick'];
+export const SHOP_ITEMS: readonly ItemId[] = ['coffee', 'drink', 'beer', 'cocktail', 'burger', 'medkit', 'flowers', 'boombox', 'rod', 'lockpick'];
 
 /** verboten: die Polizei kann sie bei einer Durchsuchung beschlagnahmen */
 export const ILLEGAL: readonly ItemId[] = ['lockpick', 'contraband'];

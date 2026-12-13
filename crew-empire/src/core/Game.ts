@@ -17,6 +17,7 @@ import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
 import type { Cloud } from '../net/Cloud';
 import { Taxi } from '../game/Taxi';
+import { WORK_DEFS, WORK_IDS, WorkJobs, workLocked, PAY as WORK_PAY, type WorkHost, type WorkId } from '../game/WorkJobs';
 import { Traffic } from '../game/Traffic';
 import { DIRS } from '../world/RoadGraph';
 import { Turf } from '../game/Turf';
@@ -111,6 +112,8 @@ export class Game implements GameContext {
   private peds: Pedestrians;
   private police: Police;
   private taxi: Taxi;
+  /** Jobcenter-Touren und Angeln */
+  private work!: WorkJobs;
   private properties: Properties;
   private tuning: TuningShop;
   /** Innenraum der Wohnung, in der man gerade ist */
@@ -267,6 +270,7 @@ export class Game implements GameContext {
     this.peds = new Pedestrians(this.scene, this.city, pop.peds);
     this.police = new Police(this, this.city, this.traffic.graph);
     this.taxi = new Taxi(this);
+    this.work = new WorkJobs(this.workHost());
     this.hud = new HUD(this.bus, this.camera, this.city);
     this.phone = new Phone(this.phoneHost());
     this.creator = new CharacterCreator(
@@ -664,6 +668,7 @@ export class Game implements GameContext {
     this.drivers.update(dt, this.camera.position, this.traffic.moving, this.police.units.filter((u) => !u.deployed).map((u) => u.car));
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
+    this.work.update(dt);
     this.checkRedLight();
     this.vehicleCollisions(dt);
     if (this.interior instanceof PublicInterior) this.interior.update(dt, this.tod, this.player.position);
@@ -741,7 +746,7 @@ export class Game implements GameContext {
       starsBlink: this.police.level.stars > 0 && this.police.level.hidden > 0.5,
       vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio }
         : this.riding?.car ? { kmh: this.riding.car.kmh, label: `Mitfahrer · ${this.riding.name}`, health: this.riding.car.health, radio: this.audio.radio } : null,
-      waypoint: this.taxi.waypoint ?? this.waypoint,
+      waypoint: this.taxi.waypoint ?? this.work.waypoint ?? this.waypoint,
       police: this.police.cars.map((c) => c.position),
       players: [...this.mp.remotes.values()].filter((r) => r.shown).map((r) => ({ x: r.position.x, z: r.position.z, color: r.state.job === 'civ' ? '#ffffff' : JOB_INFO_COLOR[r.state.job] })),
       cars: this.traffic.moving.map((c) => c.position),
@@ -935,6 +940,9 @@ export class Game implements GameContext {
     for (const kind of ['police', 'hospital'] as const) {
       if (!this.car && p.distanceTo(this.buildingDoor(kind)) < 2.6) return { label: kind === 'police' ? 'Revier betreten' : 'Krankenhaus betreten', run: () => this.enterBuilding(kind) };
     }
+    if (!this.car && p.distanceTo(this.city.jobcenterPoint) < 2.6) return { label: 'Jobcenter', run: () => this.openJobcenter() };
+    const work = this.car ? null : this.work.action(p);
+    if (work) return work;
     const home = this.properties.near(p);
     if (home) {
       const owned = this.properties.owned(home.id);
@@ -1452,6 +1460,83 @@ export class Game implements GameContext {
     this.dutyCar = v;
     this.setWaypoint({ x: v.position.x, z: v.position.z });
     this.bus.emit('toast', { text: `Dienstwagen (${SPECS[kind].label}) steht bereit`, kind: 'good' });
+  }
+
+  /** Dienstfahrzeug für eine Jobcenter-Tour in der Ladezone abstellen */
+  private spawnWorkCar(kind: VehicleKind, color: string, at: THREE.Vector3, heading: number): Vehicle {
+    if (this.dutyCar && this.dutyCar !== this.car) {
+      this.traffic.release(this.dutyCar);
+      this.dutyCar.dispose();
+    }
+    // Ladezone freiräumen (geparkte KI-Autos)
+    for (const v of [...this.traffic.parked]) {
+      if (v !== this.car && !v.owned && v.position.distanceTo(at) < 6) { this.traffic.release(v); v.dispose(); }
+    }
+    const v = new Vehicle(kind, color);
+    v.owned = true;
+    v.applyTune(defaultTune(color));
+    v.position.copy(at);
+    v.heading = heading;
+    v.updateVisual(1, this.city);
+    this.scene.add(v.object);
+    this.traffic.park(v);
+    this.dutyCar = v;
+    return v;
+  }
+
+  private workHost(): WorkHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const g = this;
+    return {
+      scene: g.scene, city: g.city, bus: g.bus,
+      get state() { return g.state; },
+      get player() { return g.player; },
+      get crew() { return g.crew; },
+      get rivals() { return g.rivals; },
+      reward: (xp, cash, at) => g.reward(xp, cash, at),
+      save: () => g.save(),
+      get car() { return g.car; },
+      get onDuty() { return g.rp.job === 'police' || g.rp.job === 'medic'; },
+      spawnWorkCar: (k, c, at, hd) => g.spawnWorkCar(k, c, at, hd),
+      sound: (k) => { if (k === 'cash') g.audio.cash(); else if (k === 'bad') g.audio.bad(); else g.audio.click(); },
+      menu: (t, x, items) => g.chat.menu(t, x, items),
+      setWaypoint: (p, label) => g.setWaypoint(p, label),
+    };
+  }
+
+  /** Jobcenter-Schalter: Job wählen, Angel kaufen, Schicht beenden */
+  openJobcenter(): void {
+    const s = this.state;
+    const w = this.work;
+    const items: MenuItem[] = [];
+    if (w.active) {
+      const d = WORK_DEFS[w.active];
+      items.push({ label: `⏹ ${d.icon} ${d.name} beenden`, danger: true, run: () => w.quit(`${d.name}: Schicht beendet`) });
+    }
+    for (const id of WORK_IDS) {
+      const d = WORK_DEFS[id];
+      const lock = workLocked(id, s.level);
+      const busy = !!w.active;
+      items.push({
+        label: `${d.icon} ${d.name}${lock ? ` · 🔒 ${lock}` : ''} – ${d.pay}`,
+        disabled: !!lock || (busy && id !== 'fishing'),
+        run: () => this.takeWork(id),
+      });
+    }
+    if (!count(s.items, 'rod')) items.push({ label: `🎣 Angel kaufen · ${WORK_PAY.rod} $`, disabled: s.cash < WORK_PAY.rod, run: () => { const e = w.buyRod(); if (e) this.bus.emit('toast', { text: e, kind: 'bad' }); } });
+    this.chat.menu('🏢 Jobcenter Solara Bay', `Ehrliche Arbeit, faire Bezahlung. Level ${s.level} · Schichten: ${s.workShifts ?? 0}. Mehr Jobs gibt es mit höherem Level.`, items);
+  }
+
+  private takeWork(id: WorkId): void {
+    const e = this.work.start(id);
+    if (e) { this.bus.emit('toast', { text: e, kind: 'bad' }); return; }
+    if (id === 'fishing') {
+      const sp = this.work.nearestFishSpot();
+      if (sp) this.setWaypoint({ x: sp.x, z: sp.z }, count(this.state.items, 'rod') ? '🎣 GPS zum Angelplatz gesetzt' : `🎣 GPS gesetzt – Angel gibt es hier oder am Fischmarkt (${WORK_PAY.rod} $)`);
+      return;
+    }
+    this.waypoint = null;
+    this.save();
   }
 
   private rpHost(): RpHost {
@@ -1983,13 +2068,13 @@ export class Game implements GameContext {
   }
 
   private updateWaypoint(dt: number): void {
-    const wp = this.taxi.waypoint ?? this.waypoint;
+    const wp = this.taxi.waypoint ?? this.work.waypoint ?? this.waypoint;
     this.waypointMarker.visible = !!wp;
     if (!wp) return;
     this.waypointMarker.position.set(wp.x, 0, wp.z);
     this.waypointMarker.rotation.y += dt;
     // angekommen?
-    if (this.waypoint && !this.taxi.waypoint && Math.hypot(this.player.position.x - this.waypoint.x, this.player.position.z - this.waypoint.z) < 6) {
+    if (this.waypoint && !this.taxi.waypoint && !this.work.waypoint && Math.hypot(this.player.position.x - this.waypoint.x, this.player.position.z - this.waypoint.z) < 6) {
       this.waypoint = null;
       this.bus.emit('toast', { text: 'Ziel erreicht', kind: 'good' });
     }
@@ -2021,7 +2106,7 @@ export class Game implements GameContext {
       spots: () => g.turf.spots,
       booths: () => g.jobs.givers.map((x) => x.position),
       crewInfo: () => ({ names: g.crew.map((c) => c.name), capacity: g.crewSys.capacity, nextCost: g.crewSys.nextCost }),
-      get waypoint() { return g.taxi.waypoint ?? g.waypoint; },
+      get waypoint() { return g.taxi.waypoint ?? g.work.waypoint ?? g.waypoint; },
       setWaypoint: (p, label) => g.setWaypoint(p, label),
       nearestEnemySpot: () => g.turf.nearestEnemySpot(g.player.position)?.position ?? null,
       nearestBooth: () => (g.jobs.active ? null : nearest(g.jobs.givers.map((x) => x.position))),
@@ -2063,6 +2148,17 @@ export class Game implements GameContext {
       },
       click: () => g.audio.click(),
       bag: g.bagApi(),
+      work: {
+        rows: () => WORK_IDS.map((id) => {
+          const d = WORK_DEFS[id];
+          return { id, icon: d.icon, name: d.name, text: d.text, pay: d.pay, lock: workLocked(id, g.state.level), active: g.work.active === id };
+        }),
+        get status() { return g.work.objective; },
+        get shifts() { return g.state.workShifts ?? 0; },
+        quit: () => g.work.quit(),
+        gpsCenter: () => g.setWaypoint({ x: g.city.jobcenterPoint.x, z: g.city.jobcenterPoint.z }, '🏢 GPS: Jobcenter'),
+        gpsFishing: () => { const sp = g.work.nearestFishSpot(); if (sp) g.setWaypoint({ x: sp.x, z: sp.z }, '🎣 GPS: Angelplatz'); },
+      },
       toast: (text) => g.bus.emit('toast', { text, kind: 'bad' }),
       rp: {
         get job() { return g.rp.job; },
@@ -2131,6 +2227,11 @@ export class Game implements GameContext {
     }
     if (this.taxi.phase === 'pickup') return `🚕 Fahrgast abholen · ${Math.round(this.taxi.waypoint!.distanceTo(p))} m`;
     if (this.taxi.phase === 'ride') return `🚕 Zum Ziel: ${Math.round(this.taxi.target.distanceTo(p))} m · ${Math.max(0, Math.ceil(this.taxi.timer))} s`;
+    const work = this.work.objective;
+    if (work) {
+      const wp = this.work.waypoint;
+      return wp && this.work.fishPhase === 'none' ? `${work} · ${Math.round(Math.hypot(wp.x - p.x, wp.z - p.z))} m` : work;
+    }
     const job = this.jobs.active;
     if (job) return `📦 Lieferung: ${Math.round(job.target.distanceTo(p))} m · ${Math.max(0, Math.ceil(job.timeLeft))} s`;
     if (this.waypoint) return `📍 GPS: ${Math.round(Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z))} m`;
@@ -2157,6 +2258,7 @@ export class Game implements GameContext {
       document.getElementById('ko-giveup')!.classList.remove('hidden');
       this.jobs.cancel();
       this.taxi.cancel();
+      this.work.stopFishing();
       return;
     }
     this.showKo('K.O.!', 'Deine Crew bringt dich zurück ins HQ …');
@@ -2164,6 +2266,8 @@ export class Game implements GameContext {
     this.state.cash -= loss;
     this.jobs.cancel();
     this.taxi.cancel();
+    this.work.stopFishing();
+    this.work.quit('Schicht abgebrochen (K.O.)');
     if (loss > 0) this.bus.emit('toast', { text: `Du hast ${loss} $ verloren`, kind: 'bad' });
   }
 
@@ -2180,6 +2284,8 @@ export class Game implements GameContext {
     this.showKo('VERHAFTET', `Ab in die Zelle am Revier · ${Math.round(this.state.jail)} s Haft (Kaution möglich)`);
     this.jobs.cancel();
     this.taxi.cancel();
+    this.work.stopFishing();
+    this.work.quit('Schicht abgebrochen (Festnahme)');
     this.audio.bad();
   }
 
@@ -2277,6 +2383,8 @@ export class Game implements GameContext {
     if (!count(this.state.items, id)) return 'Hast du nicht.';
     if (!pl.alive) return 'Du bist bewusstlos.';
     if (id === 'lockpick') return 'Der Dietrich wird beim nächsten Autoknacken automatisch benutzt.';
+    if (id === 'rod') return 'Stell dich ans Ende eines Angelstegs am Strand und wirf aus.';
+    if (id === 'fish' || id === 'bigfish') return 'Frischer Fang – am Fischmarkt auf der Promenade verkaufen.';
     if (id === 'contraband') return this.fence();
     if (id === 'boombox') return this.toggleBoombox();
     if (id === 'flowers') {

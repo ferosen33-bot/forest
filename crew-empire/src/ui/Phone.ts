@@ -55,6 +55,18 @@ export interface PhoneHost {
   toast(text: string): void;
   bag: PhoneBag;
   rp: PhoneRp;
+  work: PhoneWork;
+}
+
+/** Jobcenter fürs Handy */
+export interface PhoneWork {
+  rows(): { id: string; icon: string; name: string; text: string; pay: string; lock: string | null; active: boolean }[];
+  /** laufende Schicht (HUD-Text) oder null */
+  readonly status: string | null;
+  readonly shifts: number;
+  quit(): void;
+  gpsCenter(): void;
+  gpsFishing(): void;
 }
 
 export interface PhonePlayer {
@@ -190,7 +202,7 @@ const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: stri
   { id: 'birdy', label: 'Birdy', icon: '🐦', bg: 'linear-gradient(135deg,#5cc8ff,#1d6fd8)' },
   { id: 'duty', label: 'Dienst', icon: '🪪', bg: 'linear-gradient(135deg,#4aa3ff,#c8102e)' },
   { id: 'map', label: 'Karte', icon: '🗺️', bg: 'linear-gradient(135deg,#2ec4b6,#1d6fa5)' },
-  { id: 'jobs', label: 'Aufträge', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
+  { id: 'jobs', label: 'Jobs', icon: '💼', bg: 'linear-gradient(135deg,#ffc23d,#ff7a3d)' },
   { id: 'garage', label: 'Garage', icon: '🚗', bg: 'linear-gradient(135deg,#ff3d8b,#8a3dff)' },
   { id: 'homes', label: 'Immobilien', icon: '🏠', bg: 'linear-gradient(135deg,#7cffb2,#2ec4b6)' },
   { id: 'crew', label: 'Crew', icon: '👥', bg: 'linear-gradient(135deg,#ffd166,#b8860b)' },
@@ -320,16 +332,23 @@ export class Phone {
       case 'map':
         return `${this.header('Karte')}
           <canvas id="phone-map" width="520" height="520"></canvas>
-          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
+          <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#3dffa8">Jobcenter / Fischmarkt</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
           <div class="card" style="margin-top:10px"><div class="row2"><p>Tippe auf die Karte, um einen GPS-Wegpunkt zu setzen.</p><button class="pbtn alt" data-act="clear-wp">Löschen</button></div></div>`;
-      case 'jobs':
-        return `${this.header('Aufträge')}
+      case 'jobs': {
+        const w = h.work;
+        const rows = w.rows().map((r) => `<div class="card${r.active ? ' on' : ''}${r.lock ? ' locked' : ''}"><h4>${r.icon} ${esc(r.name)}${r.active ? ' · läuft' : ''}</h4><p>${esc(r.text)}</p><p class="lock">${r.lock ? `🔒 ${esc(r.lock)}` : `💵 ${esc(r.pay)}`}</p>${r.id === 'fishing' ? '<div class="row2" style="margin-top:8px"><span></span><button class="pbtn alt" data-act="fishgps">Angelplatz</button></div>' : ''}</div>`).join('');
+        return `${this.header('Jobs')}
+          <div class="card"><div class="row2"><div><h4>🏢 Jobcenter</h4><p>${w.status ? esc(w.status) : 'Jobs nimmst du am Schalter vor dem Jobcenter an. Das Fahrzeug steht dann in der Ladezone am Betriebshof.'} · Schichten: ${w.shifts}</p></div>
+            ${w.status && !w.status.startsWith('🎣') ? '<button class="pbtn danger" data-act="workquit">Beenden</button>' : '<button class="pbtn" data-act="jobcenter">GPS</button>'}</div></div>
+          ${rows}
+          <div class="phone-title" style="font-size:16px;margin-top:16px">Nebenher</div>
           <div class="card"><h4>🚕 Taxifahrer</h4><p>Steig in ein Taxi – Fahrgäste melden sich automatisch. Schnell fahren gibt Trinkgeld. Fahrten bisher: ${s.taxiFares}</p>
             <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="taxi">Taxi finden</button></div></div>
           <div class="card"><h4>📦 Kurier</h4><p>An Telefonzellen gibt es eilige Lieferungen. Erledigt: ${s.jobsDone}</p>
             <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="booth">Zur Telefonzelle</button></div></div>
           <div class="card"><h4>⚑ Reviere</h4><p>Erobere Gang-Reviere mit deiner Crew. Sie bringen regelmäßig Geld. ${esc(h.incomeInfo())}</p>
             <div class="row2" style="margin-top:8px"><span></span><button class="pbtn" data-act="turf">Nächstes Revier</button></div></div>`;
+      }
       case 'garage': {
         const owned = s.ownedVehicles.map((v, i) => `<div class="card"><div class="row2"><div><h4><span style="color:${v.color}">●</span> ${SPECS[v.kind].label}</h4><p>${Math.round(SPECS[v.kind].maxSpeed * (1 + 0.07 * (v.tune?.engine ?? 0)) * 3.6)} km/h Spitze${v.tune && (v.tune.engine || v.tune.neon || v.tune.spoiler) ? ' · getunt' : ''}</p></div><button class="pbtn" data-deliver="${i}">Herbringen</button></div></div>`).join('');
         const shop = SHOP.map((o) => {
@@ -590,6 +609,9 @@ export class Phone {
     }));
     act('mute', () => { h.setMuted(!h.muted); this.go('settings'); });
     act('dutycar', () => { h.rp.dutyCar(); this.close(); });
+    act('jobcenter', () => { h.work.gpsCenter(); this.close(); });
+    act('fishgps', () => { h.work.gpsFishing(); this.close(); });
+    act('workquit', () => { h.work.quit(); this.go('jobs'); });
     scr.querySelectorAll<HTMLElement>('[data-station]').forEach((b) => b.addEventListener('click', () => { h.click(); h.rp.staff.gpsStation(b.dataset.station as StaffJob); this.close(); }));
     if (app === 'admin') this.bindAdmin();
     act('admin-key', () => {
@@ -779,6 +801,8 @@ export class Phone {
     for (const s of h.spots()) dot(s.position.x, s.position.z, 7, s.owner === 0 ? CREW_COLOR : factionById(s.owner)?.color ?? '#ff4a5a');
     for (const b of h.booths()) dot(b.x, b.z, 4, '#5ce1ff');
     dot(h.city.policePoint.x, h.city.policePoint.z, 6, '#4aa3ff');
+    dot(h.city.jobcenterPoint.x, h.city.jobcenterPoint.z, 6, '#3dffa8');
+    dot(h.city.fishMarketPoint.x, h.city.fishMarketPoint.z, 5, '#3dffa8');
     for (const { def, owned } of h.properties()) {
       ctx.fillStyle = '#111';
       ctx.fillRect(X(def.door.x) - 7, Z(def.door.z) - 7, 14, 14);

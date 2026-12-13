@@ -32,6 +32,8 @@ export interface GameStateData {
   ownedProperties: string[];
   hours: number;
   taxiFares: number;
+  /** abgeschlossene Schichten aus dem Jobcenter */
+  workShifts: number;
   /** Rucksack: Gegenstand → Anzahl */
   items: Bag;
   /** Resthaft in Sekunden (0 = frei) und Sterne bei der Festnahme (für die Kaution) */
@@ -65,6 +67,7 @@ export function newState(): GameStateData {
     ownedProperties: [],
     hours: 17.2,
     taxiFares: 0,
+    workShifts: 0,
     items: { drink: 1 },
     jail: 0,
     jailStars: 0,

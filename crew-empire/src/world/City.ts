@@ -16,6 +16,7 @@ import { buildEntrance, buildGarageDoor } from './Entrances';
 import { TrafficSignals } from './TrafficLights';
 import { StreetProps } from './StreetProps';
 import { BeachProps } from './BeachProps';
+import { buildFishMarket, buildJetty, buildYard, JETTY, JETTY_Y } from './WorkSites';
 
 export const CITY = {
   blocks: 5,
@@ -43,6 +44,7 @@ export interface Block {
   police: boolean;
   tuning: boolean;
   hospital: boolean;
+  jobcenter: boolean;
 }
 
 /** Kaufbare Wohnung: Tür in der Stadt + Innenraum-Stufe */
@@ -141,6 +143,19 @@ export class City {
   readonly policePoint = new THREE.Vector3();
   /** Vor dem Eingang des Krankenhauses (Notaufnahme) */
   readonly hospitalPoint = new THREE.Vector3();
+  /** Vor dem Eingang des Jobcenters */
+  readonly jobcenterPoint = new THREE.Vector3();
+  /** Ladezone vor dem Betriebshof (auf der Straße): hier starten und enden Touren */
+  readonly depotPoint = new THREE.Vector3();
+  readonly depotHeading = -Math.PI / 2;
+  /** Haltepunkte der Bushaltestellen (auf der Fahrbahn vor dem Wartehäuschen) */
+  readonly busStopSpots: { x: number; z: number; heading: number }[] = [];
+  /** Standpunkte vor den Müllcontainern (Gehweg) */
+  readonly dumpsterSpots: THREE.Vector3[] = [];
+  /** Angelplätze: Ende der Stege (Blick aufs Meer = +x) */
+  readonly fishSpots: THREE.Vector3[] = [];
+  /** vor der Theke des Fischmarkts */
+  readonly fishMarketPoint = new THREE.Vector3();
   /** begehbarer Bereich der Arrestzelle (x0, z0, x1, z1) */
   readonly jail = new THREE.Vector4();
   readonly parkingSpots: ParkingSpot[] = [];
@@ -246,7 +261,13 @@ export class City {
   /** Bodenhöhe (Gehweg ist eine Bordsteinkante höher als die Straße). */
   groundHeight(x: number, z: number): number {
     if (x >= CITY.half && x <= CITY.half + 6) return CITY.curb; // Promenade
-    if (x > CITY.half + 6) return -Math.max(0, x - (CITY.shore - 4)) * 0.035; // Strand fällt ins Meer ab
+    if (x > CITY.half + 6) {
+      // Angelstege: begehbare Planken über dem Wasser
+      if (x > CITY.shore + JETTY.from && x < CITY.shore + JETTY.to) {
+        for (const f of this.fishSpots) if (Math.abs(z - f.z) < JETTY.half) return JETTY_Y;
+      }
+      return -Math.max(0, x - (CITY.shore - 4)) * 0.035; // Strand fällt ins Meer ab
+    }
     const p = CITY.pitch;
     const lx = x + CITY.half - CITY.road;
     const lz = z + CITY.half - CITY.road;
@@ -317,7 +338,7 @@ export class City {
         const x0 = this.roadCenters[ix] + road / 2;
         const z0 = this.roadCenters[iz] + road / 2;
         this.blocks.push({ ix, iz, x0, z0, x1: x0 + block, z1: z0 + block, cx: x0 + block / 2, cz: z0 + block / 2,
-          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3, tuning: ix === 3 && iz === 1, hospital: ix === 3 && iz === 4 });
+          hq: ix === mid && iz === mid, police: ix === 1 && iz === 3, tuning: ix === 3 && iz === 1, hospital: ix === 3 && iz === 4, jobcenter: ix === 2 && iz === 3 });
       }
     }
   }
@@ -357,7 +378,7 @@ export class City {
     type Lot = { x0: number; z0: number; x1: number; z1: number; hq?: boolean };
     const lots: Lot[] = [];
 
-    if (b.hq || b.police || b.tuning || b.hospital) {
+    if (b.hq || b.police || b.tuning || b.hospital || b.jobcenter) {
       const split = iz0 + id * 0.45;
       lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: split });
       lots.push({ x0: ix0, z0: split, x1: ix1, z1: iz1, hq: true });
@@ -386,6 +407,7 @@ export class City {
       if (lot.hq) {
         if (b.police) this.buildPolice(lot.x0, lot.z0, lot.x1, lot.z1);
         else if (b.hospital) this.buildHospital(lot.x0, lot.z0, lot.x1, lot.z1);
+        else if (b.jobcenter) this.buildJobcenter(lot.x0, lot.z0, lot.x1, lot.z1);
         else if (b.tuning) this.buildTuning(lot.x0, lot.z0, lot.x1, lot.z1);
         else this.buildHQ(lot.x0, lot.z0, lot.x1, lot.z1);
         continue;
@@ -729,7 +751,7 @@ export class City {
       // Parkende Autos auf der Straße
       for (let s = 6; s < len - 6; s += 6.2) {
         if (!this.rng.chance(0.38)) continue;
-        if ((b.hq || b.tuning || b.hospital) && e.oz === 1) continue; // vor HQ, Werkstatt und Notaufnahme frei lassen
+        if ((b.hq || b.tuning || b.hospital || b.jobcenter) && e.oz === 1) continue; // vor HQ, Werkstatt, Notaufnahme und Betriebshof frei lassen
         const cx = e.ax + dx * s + e.ox * 1.4;
         const cz = e.az + dz * s + e.oz * 1.4;
         // in Fahrtrichtung der rechten Spur parken
@@ -762,11 +784,12 @@ export class City {
         this.place('utilityBox', e.ax + dx * len * t - e.ox * (CITY.sidewalk - 0.35), e.az + dz * len * t - e.oz * (CITY.sidewalk - 0.35), rotOut, 0.3, 0.25);
       }
       // Müllcontainer und Säcke an der Hauswand
-      if (!b.hq && !(b.tuning && e.oz === 1) && this.rng.chance(0.4)) {
+      if (!b.hq && !((b.tuning || b.jobcenter) && e.oz === 1) && this.rng.chance(0.4)) {
         const t = this.rng.range(0.15, 0.85);
         const px = e.ax + dx * len * t - e.ox * (CITY.sidewalk - 0.8);
         const pz = e.az + dz * len * t - e.oz * (CITY.sidewalk - 0.8);
         this.dumpsters.push(new THREE.Matrix4().compose(new THREE.Vector3(px, CITY.curb, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotOut), new THREE.Vector3(1, 1, 1)));
+        this.dumpsterSpots.push(new THREE.Vector3(px + e.ox * 1.5, CITY.curb, pz + e.oz * 1.5));
         const hx = Math.abs(e.ox) > 0 ? 0.65 : 1.0, hz = Math.abs(e.ox) > 0 ? 1.0 : 0.65;
         this.collision.add({ minX: px - hx, minZ: pz - hz, maxX: px + hx, maxZ: pz + hz });
         for (let k = 0; k < this.rng.int(2, 5); k++) {
@@ -836,7 +859,7 @@ export class City {
     // Bushaltestellen: Häuschen an der Hauswand, offene Seite zur Straße, Schild an der Bordsteinkante
     const shelters: { x: number; z: number; ax: number; az: number }[] = [];
     for (const b of this.blocks) {
-      if (b.hq || b.tuning || b.police || b.hospital) continue;
+      if (b.hq || b.tuning || b.police || b.hospital || b.jobcenter) continue;
       const edges = [
         { ax: b.x0, az: b.z1, bx: b.x1, bz: b.z1, ox: 0, oz: 1 },
         { ax: b.x1, az: b.z1, bx: b.x1, bz: b.z0, ox: 1, oz: 0 },
@@ -862,6 +885,7 @@ export class City {
           sp.busStops.push(placeYawM(cx, curb, cz, yaw));
           sp.busSigns.push(placeYawM(sx, curb, sz, yaw));
           shelters.push({ x: cx, z: cz, ax: dx, az: dz });
+          this.busStopSpots.push({ x: cx + e.ox * (depth + 2.2), z: cz + e.oz * (depth + 2.2), heading: Math.atan2(-dx, -dz) });
           const hx = Math.abs(dx) * 1.95 + Math.abs(e.ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(e.oz) * 0.82;
           this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
           this.collision.add({ minX: sx - 0.08, minZ: sz - 0.08, maxX: sx + 0.08, maxZ: sz + 0.08 });
@@ -1184,6 +1208,60 @@ export class City {
     this.lamps.push(new THREE.Vector3(cx, 3.4, z1 + 2.2));
   }
 
+  /** Jobcenter (Büro, westlich) und Betriebshof (östlich, offen zur Straße) */
+  private buildJobcenter(x0: number, z0: number, x1: number, z1: number): void {
+    const split = x0 + (x1 - x0) * 0.55;
+    const h = 12.6;
+    const set = this.facadeSets.get('stucco')!;
+    const fb = this.facadeBuckets.get('stucco')!;
+    const ox1 = split, cx = (x0 + ox1) / 2, cz = (z0 + z1) / 2, w = ox1 - x0, d = z1 - z0;
+    fb.setColor(new THREE.Color('#f3e4c4'));
+    fb.wall(x0, z1, ox1, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(ox1, z1, ox1, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(ox1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
+    fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
+    fb.setColor(null);
+    this.roofBucket.top(cx, cz, w, d, h, 6);
+    this.trimBucket.box(cx, h, cz, w + 0.4, 0.8, d + 0.4, 2);
+    // türkises Band, Vordach, Doppeltür
+    const teal = new THREE.MeshStandardMaterial({ color: '#14a39a', roughness: 0.4 });
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.6, 0.1), teal);
+    band.position.set(cx, 4.5, z1 + 0.06);
+    this.group.add(band);
+    this.trimBucket.box(cx, 3.5, z1 + 1.3, 8, 0.25, 2.6, 2);
+    this.doorMats.push(buildEntrance(this.group, cx - 1.05, 0, z1, 0, 2.0, 3.0, 'dark'));
+    this.doorMats.push(buildEntrance(this.group, cx + 1.05, 0, z1, 0, 2.0, 3.0, 'dark'));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 2.3), this.signMaterial('JOBCENTER', '#3dffa8'));
+    sign.position.set(cx, 6.3, z1 + 0.12);
+    this.group.add(sign);
+    const sub = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.1), this.signMaterial('ARBEIT FÜR ALLE', '#ffffff'));
+    sub.position.set(cx, h - 2.2, z1 + 0.12);
+    this.group.add(sub);
+    this.collision.add({ minX: x0, minZ: z0, maxX: ox1, maxZ: z1 });
+    this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(ox1, h + 1, z1)));
+    this.jobcenterPoint.set(cx, CITY.curb, z1 + 2);
+    this.lamps.push(new THREE.Vector3(cx, 3.3, z1 + 2.4));
+    // Betriebshof
+    const yx0 = split + 0.6;
+    buildYard(this.group, this.collision, yx0, z0, x1, z1, CITY.curb, (t, c) => this.signMaterial(t, c));
+    // Ladezone auf der Straße vor dem Tor
+    const lx = (yx0 + x1) / 2, lz = z1 + CITY.sidewalk + 2.3;
+    this.depotPoint.set(lx, 0, lz);
+    const paint = new THREE.MeshBasicMaterial({ color: '#f2c230', fog: true });
+    const L = 9, W = 3.2;
+    for (const [px, pz, pw, pd] of [[lx, lz - W / 2, L, 0.15], [lx, lz + W / 2, L, 0.15], [lx - L / 2, lz, 0.15, W], [lx + L / 2, lz, 0.15, W]] as const) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), paint);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(px, 0.018, pz);
+      this.group.add(m);
+    }
+    const word = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.0), this.signMaterial('LADEZONE', '#f2c230'));
+    word.rotation.x = -Math.PI / 2;
+    word.position.set(lx, 0.02, lz);
+    this.group.add(word);
+    this.lamps.push(new THREE.Vector3(lx, 5, z1 + 1));
+  }
+
   /** Zelle: Wände, Boden, Decke mit Licht, Pritsche, Gitterfront mit Tür und Schild */
   private buildJail(x0: number, x1: number, z0: number, z1: number, h: number): void {
     const y0 = CITY.curb;
@@ -1340,7 +1418,7 @@ export class City {
   /** Eingänge der kaufbaren Wohnungen: Vordach, warmes Licht, Neonschild. */
   /** Feste Auswahl an Läden über die Stadt verteilt (Abstand ≥ 70 m), mit eigenem Ausleger-Schild */
   private buildRobSpots(): void {
-    const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }, { x: this.hospitalPoint.x, z: this.hospitalPoint.z }, { x: this.policePoint.x, z: this.policePoint.z }];
+    const keep = [...this.reserved, { x: this.hqRecruitPoint.x, z: this.hqRecruitPoint.z }, { x: this.tuningPoint.x, z: this.tuningPoint.z }, { x: this.hospitalPoint.x, z: this.hospitalPoint.z }, { x: this.policePoint.x, z: this.policePoint.z }, { x: this.jobcenterPoint.x, z: this.jobcenterPoint.z }];
     const picked: typeof this.storeCands = [];
     // Bank: der Laden mit langer Front, der am nächsten an Downtown (Mitte) liegt
     let bank: (typeof this.storeCands)[number] | null = null;
@@ -1508,8 +1586,22 @@ export class City {
     const towerColors = ['#ff8fab', '#7bdff2', '#fcd34d'];
     for (let i = 0; i < 4; i++) this.beach.towers.push({ x: CITY.shore - 18, z: -110 + i * 72, color: new THREE.Color(towerColors[i % 3]) });
     this.beach.courts.push({ x: x0 + promW + 14, z: 0 }, { x: x0 + promW + 14, z: 70 });
+    // Angelstege und Fischmarkt (Jobcenter: Angeln)
+    const sign = (t: string, c: string) => this.signMaterial(t, c);
+    for (const z of [-150, -72, 6, 140]) {
+      buildJetty(this.group, CITY.shore, z, sign);
+      this.fishSpots.push(new THREE.Vector3(CITY.shore + JETTY.to - 0.9, JETTY_Y, z));
+    }
+    const mx = x0 + promW + 4.5, mz = -46;
+    buildFishMarket(this.group, this.collision, mx, mz, sign);
+    this.fishMarketPoint.set(mx - 1.4, 0, mz);
+    for (let i = this.palmSpots.length - 1; i >= 0; i--) {
+      const q = this.palmSpots[i];
+      if (Math.hypot(q.x - mx, q.z - mz) < 4.5) this.palmSpots.splice(i, 1);
+    }
     // keine Schirme/Liegen auf den Feldern und an den Türmen
-    const free = (x: number, z: number) => !this.beach.onCourt(x, z) && !this.beach.towers.some((t) => Math.abs(x - t.x) < 4 && Math.abs(z - t.z) < 4);
+    const free = (x: number, z: number) => !this.beach.onCourt(x, z) && !this.beach.towers.some((t) => Math.abs(x - t.x) < 4 && Math.abs(z - t.z) < 4)
+      && Math.hypot(x - mx, z - mz) > 7 && !this.fishSpots.some((f) => Math.abs(z - f.z) < 3 && x > CITY.shore - 9);
     this.umbrellas = this.umbrellas.filter((u) => { const p = new THREE.Vector3().setFromMatrixPosition(u.m); return free(p.x, p.z); });
     this.loungers = this.loungers.filter((m) => { const p = new THREE.Vector3().setFromMatrixPosition(m); return free(p.x, p.z); });
   }

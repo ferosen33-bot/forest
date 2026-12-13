@@ -2,7 +2,7 @@
 
 Ein Open-World-Rollenspiel in einer sonnigen Küstenstadt: pastellfarbene Art-déco-Häuser, Palmen,
 Strand, Sonnenuntergang und Neon bei Nacht. Erstelle deinen Charakter, fahr durch die Stadt, verdien
-Geld als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere – und leg dich
+Geld im Jobcenter (Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln), als Taxifahrer oder Kurier, kauf dir Autos, bau eine Crew auf, erobere Gang-Reviere – und leg dich
 mit der Polizei an, wenn du dich traust.
 
 **Mit echten Spielern:** Alle im selben Raum sehen sich in derselben Stadt, reden im RP-Chat (mit
@@ -95,6 +95,14 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Krankenhaus mit Notaufnahme, Vordach und Glastüren](docs/screenshot-80.png)
 ![Im Krankenhaus: Empfang, Wartebereich, Behandlungsplätze mit Vorhang](docs/screenshot-81.png)
 ![Nach der Annahme: Dienst antreten am Spind, mit Uniform](docs/screenshot-82.png)
+![Jobcenter mit Neonschild, rechts daneben der Betriebshof](docs/screenshot-83.png)
+![Betriebshof: Seecontainer, Wertstoffmulden, Paketpaletten, Tor und Ladezone mit dem Lieferwagen](docs/screenshot-90.png)
+![Am Jobcenter-Schalter: Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln mit Level und Lohn](docs/screenshot-84.png)
+![Paketdienst: mit dem Paket in den Händen vom Lieferwagen zur Haustür](docs/screenshot-85.png)
+![Shuttle-Fahrer: Halt an der Bushaltestelle nach Fahrplan](docs/screenshot-86.png)
+![Angeln am Steg: Angel ausgeworfen, Pose im Wasser](docs/screenshot-87.png)
+![Fischmarkt auf der Promenade mit Händlerin](docs/screenshot-88.png)
+![Handy-App Jobs: alle Jobs mit Level und Lohn](docs/screenshot-89.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -124,7 +132,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Durchsuchen & Schmuggel** | Polizei-Spieler können jemanden durchsuchen, der gefesselt ist oder die Hände hoch hat: Was er dabeihat, erscheint als `/do` für alle in der Nähe. Dietriche und **Schmuggelware** lassen sich beschlagnahmen (Prämie für die Polizei). Schmuggelware gibt es nachts (22–5 Uhr) in den Läden „unter der Theke“ (300 $); nachts beim Hehler verkauft („Benutzen“) bringt sie 520 $ – aber nicht mit Polizei in der Nähe, und manchmal sieht ein Zeuge zu |
 | **Überweisungen** | In der Konto-App Geld an jeden Spieler schicken, der gerade online ist – ohne nebeneinander stehen zu müssen (bis 10.000 $ pro Überweisung). Der Empfänger bekommt einen Hinweis |
 | **Birdy** | Handy-App 🐦 für Posts an die ganze Stadt („Party heute am Strand!“) und der anonyme **Dark**-Kanal für Schwarzmarkt, Gerüchte und Aufträge – dort steht kein Name. Neue Posts kommen als Hinweis, mit Zähler am Handy; auch per Chat `/birdy Text` und `/dark Text`. Ein Post alle 15 Sekunden |
-| **RP-Jobs** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
+| **Jobcenter** | Ehrliche Arbeit mit eigenem Dienstfahrzeug. Am Schalter vor dem **Jobcenter** (südlich vom HQ, mit Betriebshof: Seecontainer, Wertstoffmulden, Paketpaletten, Ladezone auf der Straße) wählst du eine Schicht, der Wagen steht dann in der Ladezone. 📦 **Paketdienst** (ab Level 1): 6 Pakete, vor dem Haus parken, aussteigen und das Paket – du trägst es sichtbar – an die Haustür bringen; zu weit weg vom Wagen geht nicht. 55 $ pro Paket plus Wegzuschlag, 120 $ Tourbonus nach der Rückkehr. 🗑️ **Müllabfuhr** (ab Level 1): 6 Müllcontainer an den Straßen leeren (40 $ je Container), dann zum Wertstoffhof und abladen (150 $). 🚌 **Shuttle-Fahrer** (ab Level 2): 5 echte Bushaltestellen nach Fahrplan anfahren, anhalten, bis alle ein- und ausgestiegen sind; 70 $ pro Halt, +30 $ wenn pünktlich, 100 $ Linienbonus. 🚚 **Spedition** (ab Level 3): Fracht 200–600 m quer durch die Stadt, Lohn nach Strecke, +25 % pünktlich, Unfälle beschädigen die Ware (bis −60 %). 🎣 **Angeln** (ab Level 1): Angel kaufen (90 $, auch im Laden), ans Ende eines der vier **Angelstege** am Strand, auswerfen, warten, bis die Pose zuckt, und dann schnell ziehen (1,4 s). Fisch und großer Fang landen im Rucksack (max. 10) und werden am **Fischmarkt** auf der Promenade verkauft (45 $ / 160 $) – oder an andere Spieler. HUD zeigt Schritt, Entfernung und Zeit, das GPS führt dich. Polizei und Sanitäter im Dienst müssen sich erst abmelden. Handy-App **Jobs** zeigt alle Jobs, Level und Lohn |
+| **Weitere Aufträge** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf. **Mit anderen Spielern:** Lade jemanden über das Spielermenü in deine Wohnung ein, oder lass ihn an der Tür klingeln (🔔 – du entscheidest, ob du öffnest). Drinnen seht ihr euch, Chat, Emotes und Geschenke funktionieren wie draußen; wer nicht in derselben Wohnung ist, hört euch nicht. „Hinausbitten“ schickt Gäste vor die Tür, und wenn du gehst, gehen deine Gäste mit |
 | **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
 | **Handy** | Karte mit GPS-Wegpunkt (antippen), Aufträge mit Navigation, Garage (eigenes Auto herbringen, GPS zur Werkstatt), Autohaus, Immobilien, Crew, Konto, Aussehen, Radio, Einstellungen |
@@ -276,6 +285,7 @@ src/
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
     PublicInterior.ts   begehbares Polizeirevier und Krankenhaus: Empfang mit Mitarbeiter, Spinde, Betten
+    WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
     RoadGraph.ts        Straßennetz für Verkehr und Polizei (getestet)
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
@@ -315,6 +325,7 @@ src/
     Emotes.ts           (ui/) Gesten-Knopf mit allen Emotes
     Race.ts             Straßenrennen: Strecke aus Saat + Straßennetz (getestet), Countdown, Rangliste
     Taxi.ts             Taxi-Job
+    WorkJobs.ts         Jobcenter: Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln (Lohn/Route getestet)
     Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
     Crew.ts, Turf.ts, Jobs.ts, Factions.ts, Progression.ts, State.ts
   net/
@@ -362,6 +373,13 @@ Dockerfile              Spiel + Server in einem Container
   bestätigt“ und kann ihnen dann keine Rolle direkt geben. Bewerbungen haben vier feste Fragen; eigene Fragen
   lassen sich in `src/net/Staff.ts` (`QUESTIONS`) und `server/server.mjs` anpassen. Die Mitarbeiter am Empfang
   sprechen nicht, sie öffnen das Menü. Die Gebäude sind ein großer Raum, der Zellentrakt ist nur eine Tür.
+- **Jobcenter – Grenzen:** Alle Jobs nutzen den Van als Dienstfahrzeug (in Jobfarbe) – ein eigenes
+  Müllauto, einen Bus oder einen Lkw gibt es noch nicht. Pakete tragen und Container leeren sind ein
+  Knopfdruck ohne eigene Animation, die Container kippen nicht. Die Angel hält die Figur seitlich (keine
+  eigene Angel-Haltung der Arme). Beim Shuttle steigen keine sichtbaren
+  Fahrgäste ein. Die Spedition fährt vorerst innerhalb der Stadt; mit der großen Karte (Etappe 4) kommen Fahrten
+  zwischen Städten. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
+  (noch) nicht mit dir zusammen dieselbe Tour fahren. Lohn trägt wie alles andere jeder Client selbst ein.
 - **Mehrspieler – Grenzen:** Jeder Client entscheidet über sich selbst (Geld, Leben, ob er einen Strafzettel
   zahlt). Das ist schnell und braucht keinen teuren Server, aber wer am Code herumspielt, kann schummeln –
   für einen öffentlichen Server mit Fremden bräuchte es Spiellogik auf dem Server (Konten, Geld, Inventar in
