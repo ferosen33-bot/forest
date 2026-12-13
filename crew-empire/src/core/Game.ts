@@ -20,6 +20,7 @@ import { Taxi } from '../game/Taxi';
 import { Traffic } from '../game/Traffic';
 import { DIRS } from '../world/RoadGraph';
 import { Turf } from '../game/Turf';
+import { Desktop, isDesktop } from '../ui/Desktop';
 import { sameGang } from '../game/Gang';
 import { Police, type Crime } from '../game/Wanted';
 import { CharacterCreator, defaultOutfit } from '../ui/CharacterCreator';
@@ -262,6 +263,10 @@ export class Game implements GameContext {
     this.tuning = new TuningShop((r) => this.onTuningPaid(r), () => this.hud.show(true), () => this.audio.click());
     this.mp = new Multiplayer(this.scene, this.city);
     this.chat = new Chat((c) => (c.kind === 'race' ? this.race.command(c.start) : this.rp.command(c)), () => this.audio.click());
+    if (isDesktop()) this.desktop = new Desktop({
+      openMap: () => this.phone.openPhone('map'),
+      busy: () => this.chat.isOpen || !document.getElementById('phone')!.classList.contains('hidden') || !document.getElementById('tuning')!.classList.contains('hidden') || !document.getElementById('creator')!.classList.contains('hidden'),
+    });
     this.emotes = new EmotePanel((p) => this.rp.command({ kind: 'emote', pose: p }), () => this.rp.pose, () => this.audio.click());
     this.boomboxes = new Boomboxes(this.scene);
     document.getElementById('call-end')!.addEventListener('click', () => { this.audio.click(); this.rp.hangUp(); });
@@ -2132,6 +2137,7 @@ export class Game implements GameContext {
     return null;
   }
 
+  desktop: Desktop | null = null;
   private callKey = '';
   /** Leiste oben: wer ruft an / mit wem telefoniere ich */
   private updateCallBar(): void {

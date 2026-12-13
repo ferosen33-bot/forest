@@ -507,3 +507,42 @@ button.primary { background: var(--sunset); color: #fff; box-shadow: 0 6px 30px 
 .gang-colors { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .gang-colors button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); cursor: pointer; }
 .gang-colors button.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.25); }
+
+/* ---------------------------------------------------------------- PC-Browser */
+/* Oberfläche ist fürs Handy-Querformat gebaut – auf großen Bildschirmen wächst sie mit (--ui, siehe Desktop.ts) */
+body.desktop #top-left, body.desktop #player-hp, body.desktop #crew-list, body.desktop #top-right, body.desktop #minimap, body.desktop #btn-phone, body.desktop #btn-emote,
+body.desktop #emote-panel, body.desktop #call-bar, body.desktop #btn-chat, body.desktop #chat, body.desktop #rp-prompt,
+body.desktop #objective, body.desktop #capture, body.desktop #toasts, body.desktop #speedo, body.desktop #foot-buttons,
+body.desktop #car-buttons, body.desktop .phone-frame, body.desktop .rp-sheet, body.desktop #levelup, body.desktop #ko-screen,
+body.desktop .creator-panel, body.desktop #joy-hint { zoom: var(--ui, 1); }
+/* Taste am Knopf */
+body.desktop [data-key]::before {
+  content: attr(data-key); position: absolute; left: -5px; bottom: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 5px; background: rgba(8, 10, 18, 0.85); border: 1px solid rgba(255,255,255,0.35); color: #fff;
+  font: 800 10px/15px system-ui, sans-serif; text-align: center; pointer-events: none; z-index: 1;
+}
+body.desktop #btn-phone[data-key]::before, body.desktop #btn-chat[data-key]::before, body.desktop #btn-emote[data-key]::before { left: -7px; bottom: auto; top: -5px; }
+/* Ziffern im Menü und bei den Gesten */
+body.desktop #rp-menu-list { counter-reset: mi; }
+body.desktop #rp-menu-list button { counter-increment: mi; }
+body.desktop #rp-menu-list button:nth-child(-n+9)::before,
+body.desktop #emote-panel [data-pose]:nth-child(-n+9)::after {
+  content: counter(mi); display: inline-block; min-width: 18px; margin-right: 8px; border-radius: 5px; padding: 0 3px;
+  background: rgba(255,255,255,0.14); font-size: 11px; font-weight: 800; text-align: center; line-height: 18px;
+}
+body.desktop #emote-panel { counter-reset: mi; }
+body.desktop #emote-panel [data-pose] { counter-increment: mi; position: relative; }
+body.desktop #emote-panel [data-pose]:nth-child(-n+9)::after { position: absolute; left: 2px; top: 2px; margin: 0; min-width: 14px; line-height: 14px; font-size: 9px; }
+body.desktop #rp-prompt-yes::after { content: ' (J)'; opacity: 0.6; }
+body.desktop #rp-prompt-no::after { content: ' (N)'; opacity: 0.6; }
+/* Tastenübersicht (F1) */
+#keys-help { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(5, 6, 12, 0.6); backdrop-filter: blur(6px); }
+#keys-help.hidden { display: none; }
+#keys-help .kh-card { zoom: var(--ui, 1); background: rgba(14, 16, 28, 0.96); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 18px 22px; min-width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+#keys-help h3 { margin: 0 0 10px; font-size: 18px; }
+#keys-help table { border-collapse: collapse; font-size: 13px; }
+#keys-help td { padding: 4px 10px 4px 0; vertical-align: top; }
+#keys-help td:first-child { white-space: nowrap; opacity: 0.95; }
+#keys-help td:last-child { opacity: 0.75; }
+#keys-help kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); border-bottom-width: 2px; font: 700 11px/16px system-ui, sans-serif; text-align: center; }
+#keys-help .kh-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }

@@ -118,6 +118,28 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | Sirene (Polizei im Dienst) | „Hupe“ im Streifenwagen | H |
 | Laden ausrauben | gelber Button vor einem Laden mit Leuchtschild | E |
 | Rennen ausschreiben / sofort starten | Handy → Spieler, oder `/rennen` · `/rennen start` im Chat | dasselbe |
+| Gesten | 😀-Button | G, dann 1–9 |
+| Karte | Handy → Karte | M |
+| Menü-Eintrag wählen · Frage beantworten | antippen | 1–9 · J / N (Esc = Nein / schließen) |
+| Alle Tasten anzeigen | – | F1 |
+
+### Im Browser am PC
+
+Das Spiel läuft in jedem aktuellen Browser mit WebGL 2 (Chrome, Edge, Firefox, Safari) – am Handy wie am PC.
+Am PC erkennt es Maus und Tastatur: Die Oberfläche wächst auf großen Bildschirmen mit, an den Knöpfen steht
+die passende Taste, und **F1** zeigt alle Tasten (mit Vollbild-Knopf). Fehlt WebGL 2, sagt der Startbildschirm,
+was zu tun ist (aktueller Browser, Hardwarebeschleunigung an).
+
+**Wo spielen?**
+
+- **Claude-Version (mit Mehrspieler):** über den Link des Artifacts im Browser öffnen. Damit andere mitspielen
+  können, muss es im Artifact-Menü geteilt werden.
+- **Eigene Webseite mit Mehrspieler:** `npm run build`, dann `cd server && npm install && npm start` – der Server liefert das
+  Spiel *und* den Mehrspieler aus (Standard-Port 8080, `PORT=…` ändert ihn; Docker siehe unten). Alle öffnen
+  einfach `http://deine-adresse:8080`.
+- **Nur das Spiel (ohne eigenen Server):** Der Inhalt von `dist/` ist eine statische Webseite (relative Pfade)
+  und läuft auf jedem Webspace oder Dienst wie GitHub Pages oder Netlify. Mitspielen geht dort mit der Adresse
+  eines laufenden Servers (Handy → Spieler → Server, oder `?server=wss://…` an der URL).
 
 ## Starten
 
@@ -228,6 +250,7 @@ src/
     Drunk.ts            Alkoholpegel, Stufen und Lallen (getestet)
     Boombox.ts          (world/) Boombox-Modell, Hörweite und Takt
     Gang.ts             Gangs: Name, Farbe, Chef (getestet)
+    Desktop.ts          (ui/) Spielen im PC-Browser: Oberflächen-Größe, Tasten, F1-Übersicht, WebGL-Prüfung
     GangTurf.ts         Gang-Reviere: geteiltes Register, neueste Übernahme gewinnt (getestet)
     Bills.ts            Rechnungen zwischen Spielern (getestet)
     Emotes.ts           (ui/) Gesten-Knopf mit allen Emotes

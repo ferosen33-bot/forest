@@ -1,5 +1,6 @@
 // Einstieg: Startbildschirm → Spiel bauen → (beim ersten Mal) Charakter-Editor → Spielschleife.
 import './style.css';
+import { hasWebGL2, isDesktop, NO_WEBGL_TEXT } from './ui/Desktop';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
 import { loadState, cleanState } from './game/State';
@@ -68,7 +69,14 @@ async function goFullscreen(): Promise<void> {
   }
 }
 
+if (isDesktop()) $('controls-hint').textContent = 'Am PC: WASD laufen · Maus ziehen = Kamera · E Aktion · F1 zeigt alle Tasten';
+if (!hasWebGL2()) {
+  $('loading').classList.remove('hidden');
+  $('loading').textContent = NO_WEBGL_TEXT;
+}
+
 $('btn-play').addEventListener('click', async () => {
+  if (!hasWebGL2()) return;
   const chosen = qualitySelect.value as QualityLevel;
   if (chosen !== (state.quality ?? detectQuality())) state.quality = chosen;
   const isTouch = navigator.maxTouchPoints > 0;
