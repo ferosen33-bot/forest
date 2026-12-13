@@ -55,3 +55,22 @@ describe('Aufdruck und Schmuck', () => {
     expect(sanitizeOutfit({ ...base, jewelry: 'krone' }).jewelry).not.toBe('krone');
   });
 });
+
+import { capGeometry } from './Cap';
+describe('Cap', () => {
+  it('hat Krone, Schirm vorne und alle Punkte gültig', () => {
+    const p = capGeometry(0.09, 0.1, 0.085);
+    for (const g of [p.crown, p.brim, p.button, p.strap]) {
+      const a = g.getAttribute('position').array as Float32Array;
+      expect(a.length).toBeGreaterThan(0);
+      expect(Array.from(a).every(Number.isFinite)).toBe(true);
+    }
+    p.brim.computeBoundingBox(); p.crown.computeBoundingBox();
+    // Schirm ragt vorne über die Krone hinaus, Krone ist so hoch wie verlangt
+    expect(p.brim.boundingBox!.max.z).toBeGreaterThan(p.crown.boundingBox!.max.z + 0.04);
+    expect(p.crown.boundingBox!.max.y).toBeGreaterThan(0.08);
+    // das Band sitzt hinten
+    p.strap.computeBoundingBox();
+    expect(p.strap.boundingBox!.max.z).toBeLessThan(-0.09);
+  });
+});

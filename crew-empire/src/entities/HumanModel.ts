@@ -12,6 +12,7 @@ import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, to
 import { atmosUniforms } from '../world/Atmosphere';
 import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
 import { eyeColorOf, eyeMaterial } from './Eyes';
+import { capGeometry, capMaterials } from './Cap';
 import { chainGeometry, earringGeometry, goldJewelry, jewelryMaterials, jewelryOf } from './Jewelry';
 import { measureWrist, watchGeometry, watchMaterials, wearsWatch, type WristFit } from './Watch';
 
@@ -256,6 +257,57 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
   }
   return m;
 }
+/** Bart: krauses, mattes Haar statt glatter Strähnen – kleine Locken als Relief, dunkle Zwischenräume */
+function beardMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
+  const key = `beard|${src.uuid}|${color}`;
+  let m = hairMats.get(key);
+  if (!m) {
+    m = src.clone();
+    m.color = new THREE.Color(color).multiplyScalar(2.4);
+    m.roughness = 0.82;
+    m.side = THREE.FrontSide;
+    m.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
+      shader.vertexShader = 'varying vec3 vBP;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBP = position;');
+      shader.fragmentShader = `varying vec3 vBP;
+float bH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float bN(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(bH(i), bH(i + vec3(1,0,0)), f.x), mix(bH(i + vec3(0,1,0)), bH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(bH(i + vec3(0,0,1)), bH(i + vec3(1,0,1)), f.x), mix(bH(i + vec3(0,1,1)), bH(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float bHt = 0.0;
+` + shader.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    // Locken: zwei Rauschlagen, verdreht; Kämme hell, Täler dunkel
+    vec3 q = vBP * 1100.0;
+    float c1 = bN(q + vec3(0.0, bN(q * 0.35) * 4.0, 0.0));
+    float c2 = bN(q * 2.3 + 11.0);
+    float curl = c1 * 0.65 + c2 * 0.35;
+    float fade = clamp(1.6 - fwidth(q.x) * 0.9, 0.0, 1.0);
+    bHt = (curl - 0.5) * 0.00045 * fade;
+    diffuseColor.rgb *= mix(0.8, 0.5 + 0.75 * curl, fade);
+  }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = 0.72 + 0.2 * bN(vBP * 700.0);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 sp = -vViewPosition;
+    vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+    vec2 dH = vec2(dFdx(bHt) / max(length(dpx), 1e-6), dFdy(bHt) / max(length(dpy), 1e-6));
+    vec3 sx = normalize(dpx), sy = normalize(dpy);
+    vec3 R1 = cross(sy, normal), R2 = cross(normal, sx);
+    float det = dot(sx, R1) * faceDirection;
+    vec3 grad = sign(det) * (dH.x * R1 + dH.y * R2);
+    normal = normalize(abs(det) * normal - grad);
+  }`);
+    };
+    m.customProgramCacheKey = () => 'beard-curls-1';
+    hairMats.set(key, m);
+  }
+  return m;
+}
 const accMats = new Map<string, THREE.MeshStandardMaterial>();
 function accMaterial(color: string, rough = 0.8, metal = 0): THREE.MeshStandardMaterial {
   const key = `${color}|${rough}|${metal}`;
@@ -457,7 +509,7 @@ export class HumanModel implements CharacterRig {
       const h = Models.hair.get(n);
       if (!h) continue;
       const fit = fitMatrix(Models.bodies[h.native]!.head, hb, h.native !== bodyType);
-      const hm = attach(h.geo, hairMaterial(h.material, o.hair), fit);
+      const hm = attach(h.geo, n === 'Hair_Beard' ? beardMaterial(h.material, o.hair) : hairMaterial(h.material, o.hair), fit);
       this.hairMeshes.push({ mesh: hm, full: h.geo });
       if (n !== 'Hair_Beard') hairTop = Math.max(hairTop, h.geo.boundingBox!.clone().applyMatrix4(fit).max.y);
     }
@@ -466,7 +518,17 @@ export class HumanModel implements CharacterRig {
     const rx = hs.x * 0.5, rz = hs.z * 0.46;
     const accent = o.accent;
     const top = Math.max(hb.max.y, hairTop - 0.012);
-    if (o.headwear === 'cap' || o.headwear === 'police') {
+    if (o.headwear === 'cap') {
+      const h = 0.085;
+      const parts = capGeometry(rx * 1.16, rz * 1.12, h);
+      this.extraGeos.push(parts.crown, parts.brim, parts.button, parts.strap);
+      const cm = capMaterials(accent, rx * 1.16, h);
+      const at = new THREE.Matrix4().makeTranslation(hc.x, top - h * 0.92, hc.z - 0.006);
+      attach(parts.crown, cm.cloth, at);
+      attach(parts.brim, cm.brim, at);
+      attach(parts.button, cm.cloth, at, false);
+      this.small.push(attach(parts.strap, cm.strap, at, false));
+    } else if (o.headwear === 'police') {
       const ry = o.headwear === 'police' ? 0.07 : 0.085;
       const cy = top - ry * 0.92;
       const dome = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(rx * 1.16, ry, rz * 1.12);

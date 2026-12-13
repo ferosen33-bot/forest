@@ -1078,6 +1078,70 @@ const FRAG_MAP = /* glsl */ `
           gH = mix(gH, 0.00004, a);
         }
       }
+      // Lederjacke: Passe, schräge Brusttaschen und untere Taschen mit Reißverschluss, Seitennaht,
+      // Knautschfalten am Ellbogen, Abrieb an Kanten und Steppnähte parallel zu Saum und Verschluss
+      if (uFab.x > 0.5 && part == 0) {
+        vec3 thr = col * 0.62;
+        float dsh = step(0.42, fract((r.x + r.y * 1.3 + r.z) * 280.0));
+        if (!arm) {
+          bool front = r.z > uFab.z;
+          float yk = uLines.y - 0.075 - 0.9 * r.x * r.x;
+          float dk = abs(r.y - yk);
+          float yoke = 1.0 - smoothstep(0.0004, 0.0011, dk);
+          col *= 1.0 - yoke * 0.35;
+          gH -= yoke * 0.0004;
+          col = mix(col, thr, (1.0 - smoothstep(0.0003, 0.0007, abs(dk - 0.0035))) * dsh * 0.7);
+          col *= 1.0 + step(yk, r.y) * 0.03;
+          if (front) {
+            // Brusttaschen: schräger Reißverschluss mit Paspel
+            vec2 q = vec2(abs(r.x), r.y);
+            vec2 pa = vec2(0.085, yk - 0.035), pb = vec2(0.145, yk - 0.125);
+            vec2 ab = pb - pa;
+            float tq = clamp(dot(q - pa, ab) / dot(ab, ab), 0.0, 1.0);
+            float dz = length(q - (pa + ab * tq));
+            float zt = 1.0 - smoothstep(0.0025, 0.0035, dz);
+            float teeth = step(0.5, fract(tq * 38.0));
+            col = mix(col, mix(vec3(0.03), vec3(0.62, 0.63, 0.66), teeth * (1.0 - smoothstep(0.0012, 0.0018, dz))), zt);
+            gMetal = max(gMetal, zt * 0.8);
+            gRough = mix(gRough, 0.3, zt);
+            col *= 1.0 - (1.0 - smoothstep(0.0003, 0.0008, abs(dz - 0.0055))) * 0.35;
+            gH += (1.0 - smoothstep(0.0035, 0.007, dz)) * 0.0005;
+            // Zipper-Zieher am oberen Ende
+            float pull = 1.0 - smoothstep(0.0024, 0.0032, length((q - pa - vec2(0.0, -0.009)) * vec2(1.0, 0.45)));
+            col = mix(col, vec3(0.55, 0.56, 0.58), pull);
+            gMetal = max(gMetal, pull);
+            // untere Taschen: waagrechter Reißverschluss über der Hüfte
+            float yw = uFab.w + 0.075;
+            float inx = step(0.06, abs(r.x)) * step(abs(r.x), 0.14);
+            float dw = abs(r.y - yw);
+            float zw = (1.0 - smoothstep(0.0025, 0.0035, dw)) * inx;
+            col = mix(col, mix(vec3(0.03), vec3(0.62, 0.63, 0.66), step(0.5, fract(r.x * 260.0)) * (1.0 - smoothstep(0.0012, 0.0018, dw))), zw);
+            gMetal = max(gMetal, zw * 0.8);
+            col *= 1.0 - (1.0 - smoothstep(0.0003, 0.0008, abs(dw - 0.0055))) * inx * 0.35;
+          }
+          // Seitennaht
+          float sdz = abs(r.z - uFab.z + 0.01);
+          col *= 1.0 - (1.0 - smoothstep(0.0004, 0.001, sdz)) * 0.3;
+        } else {
+          // Ellbogen: Knautschfalten quer zum Arm
+          float da = vBand.x;
+          float win = smoothstep(0.17, 0.22, da) * (1.0 - smoothstep(0.28, 0.34, da));
+          float cr = sin(da * 260.0 + gNoise(r * 40.0) * 3.0);
+          gH += win * 0.0009 * cr;
+          col *= 1.0 - win * 0.08 * max(cr, 0.0);
+          // Unterarmnaht
+          float an = abs(r.z - uFab.z + 0.005);
+          col *= 1.0 - (1.0 - smoothstep(0.0004, 0.001, an)) * 0.25;
+        }
+        // Steppnaht über Saum und Ärmelende, entlang des Reißverschlusses
+        col = mix(col, thr, (1.0 - smoothstep(0.0003, 0.0007, abs(vBand.x - 0.012))) * dsh * 0.7);
+        col = mix(col, thr, (1.0 - smoothstep(0.0003, 0.0007, abs(vBand.z - 0.014))) * dsh * 0.7 * step(1.5, uRibs.w));
+        // Abrieb: Kanten heller und matter
+        float edge = max(1.0 - smoothstep(0.0, 0.01, vBand.x), (1.0 - smoothstep(0.0065, 0.016, vBand.z)) * step(1.5, uRibs.w));
+        float wearN = gNoise(r * 140.0);
+        col = mix(col, col * 1.4 + 0.035, edge * 0.55 * wearN);
+        gRough = mix(gRough, 0.7, edge * wearN);
+      }
       if (part == 8) col *= 0.93;
       if (part == 2) col *= 0.97;
       // Reißverschluss an der offenen Jacke
@@ -1153,17 +1217,71 @@ const FRAG_MAP = /* glsl */ `
       col = mix(col, uSole * (1.0 - soleLine * 0.3), sole);
       gRough = mix(gRough, 0.78, sole);
       float fx = abs(abs(r.x) - uLines.z);
-      // Schnürung auf dem Rist
-      float laceZone = step(fx, 0.016) * step(0.3, u) * step(u, 0.66) * step(0.055, hgt);
-      float bars = step(0.5, fract(u * 26.0));
-      col = mix(col, mix(col, vec3(0.93), 0.75), laceZone * bars);
-      gH += laceZone * bars * 0.0007;
-      // Einstieg hinten oben dunkel
+      float sxs = abs(r.x) - uLines.z;            // seitlich zur Fußmitte (m)
+      float um = u * 0.26;                         // Länge ab Ferse (m, ungefähr)
+      float dash = step(0.4, fract((um + fx) * 330.0));
+      // Zehenkappe als aufgesetztes Teil mit Doppelnaht, davor Perforation
+      float capLine = 0.85 - 0.09 * (fx / 0.04) * (fx / 0.04);
+      float capE = abs(u - capLine) * 0.26;
+      float onCap = step(capLine, u) * step(0.03, hgt);
+      col *= 1.0 - onCap * 0.05;
+      float capSt = (1.0 - smoothstep(0.0003, 0.0007, abs(capE - 0.0022))) * dash * step(0.03, hgt);
+      col = mix(col, col * 0.62, (1.0 - smoothstep(0.0, 0.0008, capE)) * step(0.03, hgt));
+      col = mix(col, col * 0.72, capSt);
+      gH += onCap * 0.00025 - (1.0 - smoothstep(0.0, 0.0009, capE)) * 0.00025 * step(0.03, hgt);
+      vec2 hp = abs(fract(vec2(r.x, um) / 0.0042) - 0.5) * 0.0042;
+      float perf = step(0.74, u) * step(u, capLine - 0.02) * step(fx, 0.026) * step(0.04, hgt);
+      float hole = perf * (1.0 - smoothstep(0.0006, 0.0009, length(hp)));
+      col *= 1.0 - hole * 0.6;
+      gH -= hole * 0.0002;
+      // Fersenkappe mit Naht und Fersenlasche
+      float heelLine = 0.2 + 0.1 * smoothstep(0.03, 0.07, hgt);
+      float heelE = abs(u - heelLine) * 0.26;
+      col = mix(col, col * 0.7, (1.0 - smoothstep(0.0003, 0.0007, abs(heelE - 0.0022))) * dash * step(0.026, hgt));
+      col *= 1.0 - step(u, heelLine) * step(0.026, hgt) * 0.06;
+      float tab = step(u, 0.06) * step(0.058, hgt) * step(fx, 0.012);
+      col = mix(col, uSole, tab * 0.9);
+      // Lasche (gepolstert) und gekreuzte Schnürsenkel mit Metallösen
+      float zone = step(0.3, u) * step(u, 0.68) * step(0.052, hgt);
+      float lu = (u - 0.3) / 0.38 * 6.0;
+      float sxn = sxs / 0.0135;
+      float tongue = zone * (1.0 - smoothstep(0.011, 0.013, abs(sxs)));
+      col = mix(col, col * 1.08 + 0.02, tongue);
+      gH += tongue * 0.0002 * gNoise(r * 900.0);
+      float d1 = abs(fract(lu + sxn * 0.5) - 0.5), d2 = abs(fract(lu - sxn * 0.5) - 0.5);
+      float dl = min(d1, d2);
+      float lace = zone * (1.0 - smoothstep(0.07, 0.12, dl)) * step(abs(sxn), 1.05);
+      vec3 laceCol = vec3(0.92, 0.91, 0.88);
+      col = mix(col, laceCol * (0.82 + 0.18 * (1.0 - dl / 0.12)), lace);
+      gH += lace * 0.0011 * (1.0 - dl / 0.12) + lace * 0.00006 * sin((um + sxs) * 4000.0);
+      vec2 ep = vec2(abs(sxs) - 0.0158, (fract(lu) - 0.5) * 0.0165);
+      float er = length(ep) * zone;
+      float eye = zone * (1.0 - smoothstep(0.0016, 0.0024, er)) - zone * (1.0 - smoothstep(0.0007, 0.001, er));
+      col = mix(col, vec3(0.62, 0.63, 0.66), eye);
+      gMetal = max(gMetal, eye * 0.9);
+      gRough = mix(gRough, 0.3, eye);
+      gH += eye * 0.0004;
+      // Einstieg hinten oben dunkel und gepolstert, Naht darunter
       float collar = step(0.074, hgt) * step(u, 0.32);
       col = mix(col, vec3(0.03), collar);
-      // Seitenstreifen
-      float stripe = (1.0 - smoothstep(0.0035, 0.0045, abs(hgt - 0.028 - u * 0.04))) * step(0.025, fx) * step(0.3, u) * step(u, 0.72);
+      col = mix(col, col * 0.7, (1.0 - smoothstep(0.0003, 0.0007, abs(hgt - 0.0705))) * step(u, 0.3) * dash);
+      // Seitenstreifen mit Steppnaht am Rand
+      // gerader Streifen auf Höhe der Mittelsohle bis zur Ferse, vorne rund abgeschlossen
+      float sd = length(vec2(max(u - 0.56, 0.0) * 0.26, hgt - 0.034));
+      float sz = step(0.025, fx) * step(0.12, u);
+      float stripe = (1.0 - smoothstep(0.0035, 0.0045, sd)) * sz;
       col = mix(col, uSole, stripe * 0.85);
+      col = mix(col, col * 0.65, (1.0 - smoothstep(0.0003, 0.0006, abs(sd - 0.0058))) * sz * dash);
+      // Naht Obermaterial/Sohle, zweite Rille in der Mittelsohle, dunkle Laufsohle mit Profil
+      col = mix(col, col * 0.7, (1.0 - smoothstep(0.0003, 0.0007, abs(hgt - 0.0245))) * dash);
+      float g2 = 1.0 - smoothstep(0.0005, 0.001, abs(hgt - 0.0165));
+      col *= 1.0 - g2 * sole * 0.18;
+      gH -= g2 * sole * 0.0002;
+      float outs = 1.0 - smoothstep(0.004, 0.0055, hgt);
+      col = mix(col, vec3(0.05, 0.05, 0.055), outs);
+      float tread = step(0.5, fract((um + abs(fract(r.x * 90.0) - 0.5) * 0.01) * 160.0));
+      gH += outs * tread * 0.0003;
+      gRough = mix(gRough, 0.9, outs);
     }
     // Innenseite liegt im Schatten
     if (!gl_FrontFacing) col *= 0.42;
@@ -1241,6 +1359,6 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
       .replace('#include <metalnessmap_fragment>', FRAG_METAL)
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL);
   };
-  m.customProgramCacheKey = () => 'garment-2';
+  m.customProgramCacheKey = () => 'garment-3';
   return m;
 }

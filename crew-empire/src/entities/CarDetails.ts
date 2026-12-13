@@ -607,6 +607,40 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
     chrome.push(g);
   }
 
+  // Embleme vorne und hinten (eigenes Zeichen: Oval mit Schwinge), auf die Blechfläche in der Mitte gesetzt
+  {
+    const bw = R * 0.3, bh = bw * 0.52;
+    const badge = (front: boolean) => {
+      const fromPos = front ? sg > 0 : sg < 0;
+      const dir = front ? sg : -sg;
+      let best: { y: number; z: number } | null = null;
+      const y0 = front ? wcY + R * 0.35 : L.belt - 0.2, y1 = front ? L.belt + 0.05 : L.belt + 0.06;
+      for (let y = y1; y >= y0; y -= 0.01) {
+        const h = cast.cast(2, 0, y, fromPos);
+        if (!h || h.n.z * dir < (front ? 0.55 : 0.75)) continue;
+        // eine Stelle mit wenig Krümmung: Nachbarn links/rechts gleich weit vorne
+        const l = cast.cast(2, -bw * 0.6, y, fromPos), r = cast.cast(2, bw * 0.6, y, fromPos);
+        const tol = front ? 0.035 : 0.02;
+        if (!l || !r || Math.abs(l.p.z - h.p.z) > tol || Math.abs(r.p.z - h.p.z) > tol) continue;
+        best = { y, z: Math.max(h.p.z * dir, l.p.z * dir, r.p.z * dir) * dir };
+        break;
+      }
+      if (!best) return;
+      const parts: THREE.BufferGeometry[] = [];
+      const ring = new THREE.TorusGeometry(1, 0.075, 6, 32).scale(bw / 2, bh / 2, bw * 0.05);
+      const back = new THREE.CircleGeometry(1, 32).scale(bw / 2 * 0.95, bh / 2 * 0.95, 1).translate(0, 0, -0.002);
+      const wing = new THREE.Shape();
+      wing.moveTo(-0.42, -0.08); wing.quadraticCurveTo(0, 0.5, 0.42, -0.08); wing.quadraticCurveTo(0, 0.22, -0.42, -0.08);
+      const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.06, bevelEnabled: false, curveSegments: 10 }).scale(bw, bw, bw * 0.05);
+      const bar = new THREE.BoxGeometry(0.06, 0.38, 0.06).scale(bw, bw, bw * 0.05).translate(0, -bw * 0.06, 0);
+      for (const g of [ring, wg, bar]) { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); parts.push(n); }
+      const place = (g: THREE.BufferGeometry) => { if (dir < 0) g.rotateY(Math.PI); g.translate(0, best!.y, best!.z + dir * 0.004); return g; };
+      for (const g of parts) chrome.push(place(g));
+      dark.push(tinted(place(back), PIPE_IN));
+    };
+    badge(true); badge(false);
+  }
+
   // Endrohre: unter der Heckschürze, leicht überstehend
   const rearZ = sg > 0 ? bb.min.z : bb.max.z;
   const xs = opts.dual ? [-hw * 0.52, hw * 0.52] : [-hw * 0.55];
