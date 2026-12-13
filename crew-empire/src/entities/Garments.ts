@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import type { BodyAsset } from '../world/Models';
 import type { Outfit } from './CharacterModel';
+import { atmosUniforms } from '../world/Atmosphere';
 
 export type TopKind = 'tee' | 'longsleeve' | 'hoodie' | 'jacket' | 'uniform';
 export type BottomKind = 'jeans' | 'pants' | 'shorts';
@@ -1207,6 +1208,7 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
     uSole: { value: new THREE.Color(dark ? '#ece8e0' : '#262626') },
   };
   m.onBeforeCompile = (shader) => {
+    atmosUniforms(shader);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = rest; vBand = gband;');
     shader.fragmentShader = FRAG_HEAD + shader.fragmentShader

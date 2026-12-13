@@ -288,6 +288,12 @@ export class Sky {
       panel('#ffb070', 2.0, [-16, 2, 8], [8, 2], true);
       panel('#ff3fb4', 3.0, [0, 4, 20], [6, 2], true);
       panel('#38e8ff', 3.0, [-12, 5, -16], [6, 2], true);
+      // tief stehende Leuchtreklamen ringsum: spiegeln sich nachts im nassen Asphalt
+      const neon = ['#ff3fb4', '#38e8ff', '#ffb070', '#b56bff', '#ff5f6d', '#5dffb0', '#ffe14d', '#ffb070'];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + 0.2;
+        panel(neon[i % neon.length], 3.2, [Math.cos(a) * 22, 0.6 + (i % 3) * 0.9, Math.sin(a) * 22], [2.5 + (i % 4), 1.1], true);
+      }
       // Gebäude als dunkle/helle Flächen ringsum (Tag: helle Pastellfassaden)
       panel('#f2d8c8', 0.9, [10, 10, -18], [14, 14], false);
       panel('#c8e8e0', 0.8, [-20, 12, -4], [12, 16], false);

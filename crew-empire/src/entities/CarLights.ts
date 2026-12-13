@@ -5,6 +5,7 @@
 // weißes Rückfahrlicht; beim Bremsen deutlich heller.
 // Lage im Leuchtengehäuse: pro Seite aus der Bounding Box berechnet (Attribut lampUv, Meter).
 import * as THREE from 'three';
+import { atmosUniforms } from '../world/Atmosphere';
 
 export const LAMP_UNIFORMS = { uLampNight: { value: 1 } };
 
@@ -44,6 +45,7 @@ const FRAG_DECL = 'varying vec2 vLampUv;\nvarying vec2 vLampSize;\nuniform float
 
 function inject(mat: THREE.MeshStandardMaterial, key: string, extraDecl: string, body: string, uniforms: Record<string, { value: unknown }>): void {
   mat.onBeforeCompile = (shader) => {
+    atmosUniforms(shader);
     Object.assign(shader.uniforms, LAMP_UNIFORMS, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_DECL}`)

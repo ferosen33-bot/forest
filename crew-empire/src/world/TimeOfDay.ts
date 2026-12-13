@@ -11,16 +11,22 @@ interface Key {
   hemiI: number;
   fog: string;
   exposure: number;
+  /** Wie stark die Sonne den Dunst zum Leuchten bringt (Gegenlicht) */
+  glow: number;
+  /** Dunstdichte relativ (abends dicker, mittags klar) */
+  haze: number;
 }
 
+// Farbdramaturgie: tiefblaue Nacht mit violettem Stadtschein, pink-violette blaue Stunde,
+// glühend orangefarbener Sonnenuntergang, goldener Nachmittag, klarer Karibik-Mittag.
 const KEYS: Key[] = [
-  { e: -0.35, zenith: '#02030a', horizon: '#100d22', light: '#8fa6ff', lightI: 0.4, hemiI: 0.28, fog: '#0d0b1a', exposure: 1.2 },
-  { e: -0.1, zenith: '#0b1030', horizon: '#3a2254', light: '#8fa6ff', lightI: 0.3, hemiI: 0.32, fog: '#22183a', exposure: 1.15 },
-  { e: -0.035, zenith: '#1d2a66', horizon: '#c0507a', light: '#ff8a6a', lightI: 0.1, hemiI: 0.4, fog: '#6a3a68', exposure: 1.1 },
-  { e: 0.02, zenith: '#30509a', horizon: '#ff7a4a', light: '#ff7a40', lightI: 1.1, hemiI: 0.5, fog: '#c06a6a', exposure: 1.0 },
-  { e: 0.1, zenith: '#3b6cbc', horizon: '#ffa868', light: '#ffa060', lightI: 2.1, hemiI: 0.65, fog: '#e2a488', exposure: 0.95 },
-  { e: 0.28, zenith: '#3a80d8', horizon: '#ffd6a6', light: '#ffd8aa', lightI: 2.7, hemiI: 0.8, fog: '#dcc6b4', exposure: 0.9 },
-  { e: 0.65, zenith: '#2474e0', horizon: '#a6d0ff', light: '#fff4e4', lightI: 3.1, hemiI: 0.9, fog: '#b6cfe6', exposure: 0.88 },
+  { e: -0.35, zenith: '#03040e', horizon: '#1c1236', light: '#9fb4ff', lightI: 0.45, hemiI: 0.26, fog: '#150f28', exposure: 1.25, glow: 0, haze: 1.0 },
+  { e: -0.1, zenith: '#0a0f34', horizon: '#46205e', light: '#9aaeff', lightI: 0.35, hemiI: 0.3, fog: '#2a1a46', exposure: 1.2, glow: 0, haze: 1.05 },
+  { e: -0.035, zenith: '#1c2870', horizon: '#e05a86', light: '#ff7a6a', lightI: 0.12, hemiI: 0.42, fog: '#7c3c74', exposure: 1.12, glow: 0.35, haze: 1.2 },
+  { e: 0.02, zenith: '#2f4aa0', horizon: '#ff6a3c', light: '#ff6630', lightI: 1.5, hemiI: 0.48, fog: '#d0687a', exposure: 1.02, glow: 1.15, haze: 1.4 },
+  { e: 0.1, zenith: '#3768c0', horizon: '#ff9c5a', light: '#ff9448', lightI: 2.6, hemiI: 0.56, fog: '#eda07c', exposure: 0.95, glow: 1.0, haze: 1.3 },
+  { e: 0.28, zenith: '#2f7ae0', horizon: '#ffd09a', light: '#ffd29a', lightI: 3.1, hemiI: 0.68, fog: '#dec4ae', exposure: 0.88, glow: 0.5, haze: 1.0 },
+  { e: 0.65, zenith: '#1d6fe8', horizon: '#9ccaff', light: '#fff2dc', lightI: 3.5, hemiI: 0.74, fog: '#b4cee8', exposure: 0.84, glow: 0.2, haze: 0.85 },
 ];
 
 export class TimeOfDay {
@@ -40,6 +46,10 @@ export class TimeOfDay {
   lightIntensity = 1;
   hemiIntensity = 0.5;
   exposure = 1;
+  /** Leuchtkraft der Sonne im Dunst (0 = keine) */
+  glow = 0;
+  /** relative Dunstdichte */
+  haze = 1;
   /** 0 = Tag, 1 = tiefe Nacht – steuert Laternen, Fenster, Neon */
   night = 0;
   elevation = 0;
@@ -87,6 +97,8 @@ export class TimeOfDay {
     this.lightIntensity = THREE.MathUtils.lerp(a.lightI, b.lightI, t);
     this.hemiIntensity = THREE.MathUtils.lerp(a.hemiI, b.hemiI, t);
     this.exposure = THREE.MathUtils.lerp(a.exposure, b.exposure, t);
+    this.glow = THREE.MathUtils.lerp(a.glow, b.glow, t);
+    this.haze = THREE.MathUtils.lerp(a.haze, b.haze, t);
     this.night = THREE.MathUtils.smoothstep(-e, -0.06, 0.12);
     this.lightDir.copy(e > -0.04 ? this.sunDir : this.moonDir);
   }

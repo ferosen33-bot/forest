@@ -35,6 +35,7 @@ import { Palms } from '../world/Palms';
 import { Sky, SkyPhotos } from '../world/Sky';
 import { Smoke } from '../world/Smoke';
 import { setTextureAnisotropy } from '../world/Textures';
+import { ATMOS, installAtmosphere } from '../world/Atmosphere';
 import { TimeOfDay } from '../world/TimeOfDay';
 import { Water } from '../world/Water';
 import { GameAudio } from './Audio';
@@ -116,6 +117,9 @@ export class Game implements GameContext {
   private tuningLatch = false;
   private tuningStop = 0;
   private showT = 0;
+  /** Kino-Intro: Kameraflug über die Stadt beim Start */
+  private intro: { t0: number; frames: number; done: () => void; pos: THREE.CatmullRomCurve3; look: THREE.CatmullRomCurve3; el: HTMLElement; ending: boolean } | null = null;
+  private introFocus = new THREE.Vector3();
 
   /** Fahrzeug, in dem der Spieler gerade sitzt */
   private car: Vehicle | null = null;
@@ -191,6 +195,7 @@ export class Game implements GameContext {
     setCarDetail(quality === 'low' ? 1 : 2);
     setTextureAnisotropy(Math.min(8, this.graphics.maxAnisotropy));
     const s = QUALITY[quality];
+    installAtmosphere();
 
     // --- Atmosphäre: Himmel mit Sonne/Mond/Wolken, Nebel, Licht – alles nach Tageszeit
     this.tod = new TimeOfDay(state.hours);
@@ -419,7 +424,11 @@ export class Game implements GameContext {
     this.sun.color.copy(t.lightColor);
     this.sun.intensity = t.lightIntensity;
     this.graphics.renderer.toneMappingExposure = t.exposure * 1.05;
+    // Sonne im Dunst: golden leuchtender Gegenlicht-Schleier (nachts aus)
+    ATMOS.sunDir.value.copy(t.sunDir);
+    ATMOS.sunColor.value.copy(t.lightColor).multiplyScalar(t.glow * Math.max(0, Math.min(1, (t.elevation + 0.06) * 8)));
     this.city.setNight(t.night);
+    this.graphics.setMood(t.night);
     setHeadlights(t.night);
     if (this.lightPool) this.lightPool.strength = t.night;
     this.scene.environmentIntensity = 0.35 + (1 - t.night) * 0.55;
@@ -429,7 +438,7 @@ export class Game implements GameContext {
       this.hemi.intensity *= 0.2;
       this.scene.environmentIntensity = 0.16;
       this.fog.density = 0.0004;
-    } else this.fog.density = (1.1 + 0.5 * t.night) / QUALITY[this.graphics.quality].viewDistance; // tagsüber klarere Luft
+    } else this.fog.density = (1.25 + 0.35 * t.night) * t.haze * (this.intro ? 0.5 : 1) / QUALITY[this.graphics.quality].viewDistance; // tagsüber klarere Luft
 
     this.envTimer -= dt;
     if (force || this.envTimer <= 0) {
@@ -447,13 +456,16 @@ export class Game implements GameContext {
     this.running = true;
     this.audio.start();
     if (this.state.outfit) void this.mp.start();
-    if (!this.state.outfit) {
-      this.hud.show(false);
-      this.creator.show(null, this.state.playerName);
-    } else {
-      this.hud.show(true);
-      this.welcome();
-    }
+    this.hud.show(false);
+    const begin = () => {
+      if (!this.state.outfit) this.creator.show(null, this.state.playerName);
+      else {
+        this.hud.show(true);
+        this.welcome();
+      }
+    };
+    if (this.state.jail > 0 || new URLSearchParams(location.search).has('nointro')) begin();
+    else this.playIntro(begin);
     // Haft läuft nach dem Neuladen weiter
     if (this.state.jail > 0) this.toJail();
     this.timer.connect(document);
@@ -464,6 +476,67 @@ export class Game implements GameContext {
       this.frame();
     };
     requestAnimationFrame(loop);
+  }
+
+  /**
+   * Kameraflug im Sonnenuntergang: vom Meer über Strand und Art-déco-Hotels die Allee entlang
+   * Richtung Downtown, dann hinunter zur eigenen Figur. Tippen/Taste überspringt.
+   */
+  private playIntro(done: () => void): void {
+    const p = this.player.position;
+    const rc = this.city.roadCenters;
+    const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const pos = new THREE.CatmullRomCurve3([
+      v(262, 58, -150), v(240, 34, -70), v(205, 16, rc[3] - 14), v(150, 9, rc[3]), v(70, 11, rc[3] + 2),
+      v(p.x + 14, p.y + 9, p.z + 16), v(p.x + 3.5, p.y + 2.6, p.z + 6.5),
+    ], false, 'centripetal');
+    const look = new THREE.CatmullRomCurve3([
+      v(60, 18, 0), v(110, 18, 0), v(110, 12, rc[3]), v(20, 14, rc[3]), v(-60, 20, rc[3]),
+      v(p.x, p.y + 2, p.z), v(p.x, p.y + 1.5, p.z),
+    ], false, 'centripetal');
+    const el = document.createElement('div');
+    el.id = 'intro';
+    el.innerHTML = '<div class="intro-title"><span class="intro-crew">CREW EMPIRE</span><span class="intro-name">SOLARA BAY</span></div><div class="intro-skip">Tippen zum Überspringen</div><div class="intro-fade"></div>';
+    document.body.appendChild(el);
+    this.intro = { t0: performance.now(), frames: 0, done, pos, look, el, ending: false };
+    this.graphics.letterbox = 0.11;
+    const skip = () => this.endIntro();
+    el.addEventListener('pointerdown', skip);
+    const key = (e: KeyboardEvent) => { if (this.intro) { e.stopPropagation(); e.preventDefault(); skip(); } window.removeEventListener('keydown', key, true); };
+    window.addEventListener('keydown', key, true);
+  }
+
+  private endIntro(): void {
+    const it = this.intro;
+    if (!it || it.ending) return;
+    it.ending = true;
+    it.el.classList.add('out');
+    setTimeout(() => {
+      it.el.remove();
+      this.intro = null;
+      this.graphics.letterbox = 0;
+      this.envTimer = 0;
+      it.done();
+    }, 450);
+  }
+
+  private updateIntro(): void {
+    const it = this.intro!;
+    const DUR = 14;
+    // Uhr erst nach den ersten Bildern starten (Shader-Kompilierung kann Sekunden dauern)
+    if (++it.frames < 4) it.t0 = performance.now();
+    else if (it.frames === 4) it.el.classList.add('run');
+    const raw = Math.min(1, (performance.now() - it.t0) / 1000 / DUR);
+    // weich anfahren, in der Mitte gleiten, zum Schluss sanft abbremsen
+    const k = raw < 0.5 ? 2 * raw * raw * (1.5 - raw) : 1 - 2 * (1 - raw) * (1 - raw) * (0.5 + (1 - raw));
+    const t = THREE.MathUtils.clamp(k, 0, 1);
+    it.pos.getPoint(t, this.camera.position);
+    it.look.getPoint(Math.min(1, t + 0.02), this.introFocus);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.introFocus);
+    // leichtes Rollen in der Kurve
+    this.camera.rotateZ(Math.sin(t * Math.PI * 2) * 0.04);
+    if (raw >= 1) this.endIntro();
   }
 
   private welcome(): void {
@@ -522,7 +595,11 @@ export class Game implements GameContext {
     }
     this.input.poll();
     this.bench?.step(dt);
-    if (this.mp.online) {
+    if (this.intro) {
+      // Intro immer zur goldenen Stunde – danach gilt wieder die echte (gemeinsame) Uhrzeit
+      this.tod.hours = 18.05 + Math.min(1, (performance.now() - this.intro.t0) / 14000) * 0.35;
+      this.tod.compute();
+    } else if (this.mp.online) {
       // Mehrspieler: alle haben dieselbe Uhrzeit (aus der echten Uhr, ein Spieltag = 24 Minuten)
       this.tod.hours = sharedHours(this.tod.speed);
       this.tod.compute();
@@ -530,7 +607,7 @@ export class Game implements GameContext {
     this.applyTimeOfDay(dt);
 
     const inCreator = this.creator.isOpen;
-    if (inCreator) {
+    if (inCreator || this.intro) {
       this.player.speed = 0;
       this.player.update(dt, this.ground());
       this.input.consumeAction();
@@ -589,9 +666,12 @@ export class Game implements GameContext {
     else if (this.riding?.car) this.rig.update(dt, this.riding.car.position, look, { mode: 'drive', heading: this.riding.car.heading, speed: this.riding.car.speed });
     else this.rig.update(dt, pp, look, { mode: 'foot', heading: this.player.heading });
     if (this.drunk > 0.25 && !inCreator) { this.camera.rotateZ(this.sway(0.9, 0.085)); this.camera.rotateY(this.sway(0.55, 0.04)); }
-    this.sun.position.copy(pp).addScaledVector(this.tod.lightDir, 150);
-    this.sun.target.position.copy(pp);
-    this.lightPool?.update(pp);
+    if (this.intro) this.updateIntro();
+    // Schatten und Laternenlichter folgen dem, was man sieht (im Intro dem Blickpunkt der Kamera)
+    const focus = this.intro ? this.introFocus : pp;
+    this.sun.position.copy(focus).addScaledVector(this.tod.lightDir, 150);
+    this.sun.target.position.copy(focus);
+    this.lightPool?.update(focus);
     this.water.update(dt, this.tod, this.fog);
     this.palms.update(dt);
     this.city.update(dt);

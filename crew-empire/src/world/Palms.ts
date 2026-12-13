@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import * as Tex from './Textures';
+import { atmosUniforms } from './Atmosphere';
 
 interface Variant {
   trunk: THREE.BufferGeometry;
@@ -138,6 +139,7 @@ export class Palms {
     const nutMat = new THREE.MeshStandardMaterial({ color: '#4a3a1c', roughness: 0.6 });
     // Wind: Wedel schwingen, stärker an den Spitzen (uv.y)
     leafMat.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
       shader.uniforms.uTime = this.uniforms.uTime;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uTime;')

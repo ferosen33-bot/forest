@@ -70,7 +70,16 @@ export interface ParkingSpot {
   heading: number;
 }
 
-const PASTELS = ['#f7b9c8', '#b5e6d8', '#ffd2a6', '#b3d8f2', '#f4e9cf', '#d6c4f0', '#fff0a0', '#f6b2a0', '#c3f0c8', '#ffffff'];
+// Solara-Bay-Palette: sonnengebleichte, aber kräftige Küstenfarben (Flamingo, Mint, Lagune, Pfirsich …)
+const PASTELS = ['#ff9fb8', '#86e3c8', '#ffbf8c', '#8fd0f5', '#ffe39a', '#c7a8f2', '#ff9f8a', '#a6f0d0', '#f7efe0', '#7fd6e0', '#ffc2d6', '#b8e86e'];
+/** Helle Putzfarben für Betonbauten (statt grau) */
+const SANDS = ['#f3e7d3', '#efe2cf', '#e8e2d8', '#f5dcc6', '#e6ecef'];
+/** Farben für Neonröhren an Dachkanten, Hotel-Schildern und Glastürmen */
+const TUBES = ['#ff3fb4', '#38e8ff', '#ff9a3c', '#b56bff', '#5dffb0', '#ff5f6d', '#ffe14d'];
+/** Erfundene Hotel- und Häusernamen für die senkrechten Art-déco-Schilder */
+const HOTEL_NAMES = ['SOLARA', 'AZURINE', 'PALMIRA', 'CORALINE', 'MIRADOR', 'SEABREEZE', 'NOVELLA', 'ORCHID', 'LAGUNA', 'VELVET', 'BAYVIEW', 'MARINA', 'LUMINA', 'COPACOVE', 'ESMERAL', 'TROPICANA'];
+const TRIM_DARK = new THREE.Color('#4a4846');
+const TRIM_WHITE = new THREE.Color('#f6f2ea');
 
 export interface CityOptions {
   textureSize: number;
@@ -153,6 +162,13 @@ export class City {
   private storeBucket = new GeometryBucket();
   private roofBucket = new GeometryBucket();
   private trimBucket = new GeometryBucket();
+  /** Neonröhren (eine Geometrie, leuchtet nachts) */
+  private neonBucket = new GeometryBucket();
+  private neonMat: THREE.MeshBasicMaterial | null = null;
+  /** eigener Zufall für Art-déco-Schmuck – ändert das Stadtlayout nicht */
+  private artRng = new Random(9090);
+  private groundMat!: THREE.MeshStandardMaterial;
+  private sidewalkMat: THREE.MeshStandardMaterial | null = null;
   private sidewalkBucket = new GeometryBucket();
   private facadeSets = new Map<Tex.FacadeStyle, Tex.FacadeSet>();
   private storeSet: Tex.FacadeSet;
@@ -198,6 +214,7 @@ export class City {
       this.facadeBuckets.set(st, new GeometryBucket());
     });
     this.storeSet = Tex.storefront(Math.max(256, s / 2));
+    this.trimBucket.setColor(TRIM_DARK);
 
     this.layoutGrid();
     this.signals = new TrafficSignals({
@@ -272,8 +289,17 @@ export class City {
     if (this.poolMat) this.poolMat.opacity = n;
     if (this.coneMat) this.coneMat.uniforms.uStrength.value = 0.22 * n;
     const signK = 0.3 + n * 0.7;
-    for (const m of this.signCache.values()) m.color.setScalar(6 * signK);
+    for (const m of this.signCache.values()) m.color.setScalar(4.2 * signK);
     for (const m of this.doorMats) m.emissiveIntensity = 0.35 + n * 1.3;
+    // Neon: tagsüber farbiges Glas, nachts gleißend (Bloom)
+    this.neonMat?.color.setScalar(0.55 + n * 4.2);
+    // Nachts glänzt der Asphalt wie nach einem Schauer: Laternen und Neon spiegeln sich
+    if (this.groundMat) {
+      this.groundMat.roughness = 1 - n * 0.62;
+      this.groundMat.envMapIntensity = 1.1 + n * 1.4;
+      this.groundMat.color.setRGB(0.78 - n * 0.16, 0.78 - n * 0.16, 0.8 - n * 0.14);
+    }
+    if (this.sidewalkMat) this.sidewalkMat.roughness = 1 - n * 0.3;
   }
 
   // ---------------------------------------------------------------- Layout
@@ -298,7 +324,7 @@ export class City {
     const width = size / 2 + CITY.half;
     // echter Asphalt (Foto, 3 × 3 m pro Kachel), Wiederholungen per Shader aufgebrochen
     const a = photoPbrRepeat('asphalt', width / 3.4, size / 3.4);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = this.groundMat = new THREE.MeshStandardMaterial({
       map: a.map,
       roughnessMap: a.roughnessMap,
       normalMap: a.normalMap,
@@ -373,7 +399,7 @@ export class City {
       let style: Tex.FacadeStyle;
       if (h > 50) style = this.rng.pick(['glass', 'glass', 'concrete'] as const);
       else if (east > 0.6) style = this.rng.pick(['deco', 'deco', 'stucco', 'deco'] as const);
-      else style = this.rng.pick(['brick', 'concrete', 'stucco', 'glass', 'deco'] as const);
+      else style = this.rng.pick(['stucco', 'deco', 'concrete', 'glass', 'deco', 'stucco', 'brick'] as const);
       this.buildBuilding(lot.x0, lot.z0, lot.x1, lot.z1, h, style, b);
     }
 
@@ -388,7 +414,10 @@ export class City {
     const uo = this.rng.int(0, 3) * 0.25;
     const vo = 0;
     const pastel = style === 'deco' || style === 'stucco';
-    fb.setColor(pastel ? new THREE.Color(this.rng.pick(PASTELS)) : null);
+    const pastelPick = this.rng.pick(PASTELS); // Zufallszahl wie bisher ziehen → Layout bleibt
+    const tint = pastel ? new THREE.Color(pastelPick) : style === 'concrete' ? new THREE.Color(this.artRng.pick(SANDS)) : null;
+    fb.setColor(tint);
+    const streetFaces: [number, number, number, number, number, number][] = [];
 
     // Wände: Erdgeschoss mit Läden, darüber Fassade. Reihenfolge: +z, +x, -z, -x
     const faces: [number, number, number, number, number, number][] = [
@@ -408,9 +437,12 @@ export class City {
       const onStreet = (nx === 1 && Math.abs(x1 - (b.x1 - CITY.sidewalk)) < 0.1) || (nx === -1 && Math.abs(x0 - (b.x0 + CITY.sidewalk)) < 0.1) ||
         (nz === 1 && Math.abs(z1 - (b.z1 - CITY.sidewalk)) < 0.1) || (nz === -1 && Math.abs(z0 - (b.z0 + CITY.sidewalk)) < 0.1);
       if (onStreet && store) this.decorateStorefront(ax, az, bx, bz, nx, nz, gf);
+      if (onStreet) streetFaces.push([ax, az, bx, bz, nx, nz]);
       this.details.wall(ax, az, bx, bz, nx, nz, store ? gf : 0, h, style, onStreet, () => this.detailRng.next(), storeU);
     }
     fb.setColor(null);
+    // Gesimse und Brüstungen: an Putzbauten weiß (Art déco), an Ziegel/Glas dunkel
+    this.trimBucket.setColor(style === 'brick' || style === 'glass' ? TRIM_DARK : TRIM_WHITE);
     // Gesims über dem Erdgeschoss
     this.trimBucket.box(cx, gf - 0.1, cz, w + 0.4, 0.35, d + 0.4, 2);
     // Dach + Brüstung
@@ -428,6 +460,8 @@ export class City {
       this.trimBucket.box(ax, h, az, aw, ah, ad, 2);
     }
     this.details.roof(x0 + p, z0 + p, x1 - p, z1 - p, h, style, () => this.detailRng.next());
+    this.decorate(x0, z0, x1, z1, h, gf, style, tint, streetFaces);
+    this.trimBucket.setColor(TRIM_DARK);
     if (h > 30 && this.rng.chance(0.6)) {
       const mh = this.rng.range(4, 12);
       this.trimBucket.box(cx, h, cz, 0.25, mh, 0.25, 1);
@@ -437,6 +471,121 @@ export class City {
 
     this.collision.add({ minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
     this.buildingBoxes.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, h + 1, z1)));
+  }
+
+  /**
+   * Art-déco-Identität: "Augenbrauen" (Sonnenschutz-Gesimse) über jedem Fenster, Zierbänder,
+   * senkrechte Hotel-Schilder mit Leuchtschrift, Neonröhren an den Dachkanten; Glastürme
+   * bekommen Lichtkronen und LED-Kanten. Eigener Zufall → Stadtlayout bleibt gleich.
+   */
+  private decorate(x0: number, z0: number, x1: number, z1: number, h: number, gf: number,
+    style: Tex.FacadeStyle, tint: THREE.Color | null, faces: [number, number, number, number, number, number][]): void {
+    const r = this.artRng;
+    if (style === 'glass' || h > 50) {
+      const col = r.pick(['#bff4ff', '#38e8ff', '#ffffff', '#ff3fb4', '#b56bff']);
+      if (r.chance(0.75)) this.neonRing(x0, z0, x1, z1, h + 0.95, col, 0.12);
+      if (r.chance(0.4)) {
+        // senkrechte LED-Kanten an zwei Ecken
+        const c2 = r.pick(TUBES);
+        this.tube(x0 - 0.06, gf, z1 + 0.06, x0 - 0.06, h + 0.9, z1 + 0.06, c2, 0.14);
+        this.tube(x1 + 0.06, gf, z0 - 0.06, x1 + 0.06, h + 0.9, z0 - 0.06, c2, 0.14);
+      }
+      return;
+    }
+    if (style !== 'deco' && style !== 'stucco') return;
+    const accent = r.chance(0.55) ? TRIM_WHITE : (tint ?? TRIM_WHITE).clone().multiplyScalar(0.72);
+    const fh = 3.25;
+    for (const [ax, az, bx, bz, nx, nz] of faces) {
+      const len = Math.hypot(bx - ax, bz - az);
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const along = nx === 0; // Wand läuft entlang x
+      // Augenbrauen: dünne, weit auskragende Platten über jeder Fensterreihe (werfen lange Schattenlinien)
+      if (style === 'deco' || r.chance(0.35)) {
+        this.trimBucket.setColor(accent);
+        const out = style === 'deco' ? 0.55 : 0.35;
+        for (let y = gf + fh - 0.45; y < h - 0.8; y += fh) {
+          this.slab(mx + nx * out / 2, y, mz + nz * out / 2, along ? len : out, 0.1, along ? out : len);
+        }
+      }
+      // Zierband in Akzentfarbe unter der Dachkante
+      this.trimBucket.setColor(TRIM_WHITE);
+      this.slab(mx + nx * 0.12, h - 0.75, mz + nz * 0.12, along ? len : 0.24, 0.32, along ? 0.24 : len);
+    }
+    // Neon an der Dachkante (straßenseitig)
+    if (faces.length && r.chance(0.6)) {
+      const col = r.pick(TUBES);
+      for (const [ax, az, bx, bz, nx, nz] of faces) this.tube(ax + nx * 0.22, h + 0.95, az + nz * 0.22, bx + nx * 0.22, h + 0.95, bz + nz * 0.22, col, 0.09);
+    }
+    // Senkrechtes Hotel-Schild (Klinge) an der längsten Straßenseite, mit Stufen-Krone darüber
+    if (faces.length && h >= 14 && r.chance(style === 'deco' ? 0.75 : 0.35)) {
+      let best = faces[0], bl = 0;
+      for (const f of faces) { const l = Math.hypot(f[2] - f[0], f[3] - f[1]); if (l > bl) { bl = l; best = f; } }
+      if (bl < 9) return;
+      const [ax, az, bx, bz, nx, nz] = best;
+      const t = r.range(0.3, 0.7);
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      const depth = 1.7, thick = 0.42;
+      const top = h + r.range(2.5, 5.5);
+      const along = nx === 0;
+      // Klinge
+      this.trimBucket.setColor(TRIM_WHITE);
+      const bxw = along ? thick : depth, bzw = along ? depth : thick;
+      this.slab(px + nx * depth / 2, gf + 0.6, pz + nz * depth / 2, bxw, top - gf - 0.6, bzw);
+      // gestufte Krone hinter der Klinge
+      const cw = 3.2;
+      this.slab(px - nx * 0.2, h, pz - nz * 0.2, along ? cw : 1.6, top - h - 0.6, along ? 1.6 : cw);
+      this.slab(px - nx * 0.2, h, pz - nz * 0.2, along ? cw * 0.6 : 1.1, top - h + 0.9, along ? 1.1 : cw * 0.6);
+      // Neonröhre an der Außenkante der Klinge
+      const col = r.pick(TUBES);
+      this.tube(px + nx * (depth + 0.05), gf + 0.8, pz + nz * (depth + 0.05), px + nx * (depth + 0.05), top, pz + nz * (depth + 0.05), col, 0.1);
+      // Leuchtschrift auf beiden Seiten der Klinge
+      const name = r.pick(HOTEL_NAMES);
+      const sh = Math.min(top - gf - 2, name.length * 1.35);
+      const mat = this.verticalSign(name, col);
+      for (const side of [1, -1]) {
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(depth * 0.78, sh), mat);
+        const off = (thick / 2 + 0.02) * side;
+        pl.position.set(px + nx * depth / 2 + (along ? off : 0), top - 0.8 - sh / 2, pz + nz * depth / 2 + (along ? 0 : off));
+        pl.rotation.y = along ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : (side > 0 ? 0 : Math.PI);
+        this.group.add(pl);
+      }
+    }
+  }
+
+  /** Quader mit Unterseite (auskragende Platten sieht man von unten). */
+  private slab(cx: number, y0: number, cz: number, w: number, h: number, d: number): void {
+    this.trimBucket.box(cx, y0, cz, w, h, d, 2);
+    this.trimBucket.bottom(cx, cz, w, d, y0);
+  }
+
+  /** Neonröhre als dünner Quader von a nach b (waagerecht oder senkrecht). */
+  private tube(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: string, s: number): void {
+    this.neonBucket.setColor(new THREE.Color(color));
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2;
+    const w = Math.max(s, Math.abs(bx - ax)), d = Math.max(s, Math.abs(bz - az));
+    const y0 = Math.min(ay, by), hh = Math.max(s, Math.abs(by - ay));
+    this.neonBucket.box(cx, y0 - (hh === s ? s / 2 : 0), cz, w, hh, d, 1);
+    this.neonBucket.bottom(cx, cz, w, d, y0 - (hh === s ? s / 2 : 0));
+  }
+
+  private neonRing(x0: number, z0: number, x1: number, z1: number, y: number, color: string, s: number): void {
+    this.tube(x0, y, z1, x1, y, z1, color, s);
+    this.tube(x0, y, z0, x1, y, z0, color, s);
+    this.tube(x0, y, z0, x0, y, z1, color, s);
+    this.tube(x1, y, z0, x1, y, z1, color, s);
+  }
+
+  private verticalSign(text: string, color: string): THREE.MeshBasicMaterial {
+    const key = `v|${text}|${color}`;
+    let mat = this.signCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        map: Tex.neonVertical(text, color), color: new THREE.Color(6, 6, 6), transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true,
+      });
+      this.signCache.set(key, mat);
+    }
+    return mat;
   }
 
   private decorateStorefront(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, gf: number): void {
@@ -781,7 +930,7 @@ export class City {
       if (x > CITY.half - 20) continue; // im Osten ist das Meer
       const w = this.rng.range(14, 34), d = this.rng.range(14, 34);
       const h = this.rng.range(25, 140) * (r < minR + 60 ? 0.7 : 1);
-      const style = this.rng.pick(['glass', 'concrete', 'brick', 'glass'] as const);
+      const style = this.rng.pick(['glass', 'concrete', 'stucco', 'glass'] as const);
       const set = this.facadeSets.get(style)!;
       const fb = this.facadeBuckets.get(style)!;
       const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
@@ -791,6 +940,8 @@ export class City {
       fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
       this.roofBucket.top(x, z, w, d, h, 6);
       if (h > 80 && this.rng.chance(0.5)) this.beacons.push(new THREE.Vector3(x, h + 0.5, z));
+      // Lichtkrone: leuchtende Dachkante, nachts die Silhouette der Skyline
+      if (this.artRng.chance(0.55)) this.neonRing(x0, z0, x1, z1, h - 0.4, this.artRng.pick(['#bff4ff', '#38e8ff', '#ff3fb4', '#ffffff', '#b56bff']), 0.35);
     }
   }
 
@@ -843,13 +994,18 @@ export class City {
     const roofM = new THREE.MeshStandardMaterial({ map: r.map, roughnessMap: r.roughnessMap, normalMap: r.normalMap, color: new THREE.Color(1.15, 1.12, 1.1), roughness: 1 });
     antiTile(roofM, 0.3);
     this.addMesh(this.roofBucket.build(), roofM, false, true, 'roofs');
-    this.addMesh(this.trimBucket.build(), new THREE.MeshStandardMaterial({ color: '#4a4846', roughness: 0.85, metalness: 0.05 }), true, true, 'trim');
+    this.addMesh(this.trimBucket.build(), new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.8, metalness: 0.02 }), true, true, 'trim');
+    if (!this.neonBucket.empty) {
+      this.neonMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, 1, 1), fog: true });
+      this.addMesh(this.neonBucket.build(), this.neonMat, false, false, 'neon');
+    }
 
     // Gehwegplatten (Foto, 1,8 m) – die Bucket-UVs laufen in 4-m-Schritten
     const pv = photoPbrRepeat('sidewalk', 4 / 1.8, 4 / 1.8);
-    this.addMesh(this.sidewalkBucket.build(), new THREE.MeshStandardMaterial({
+    this.sidewalkMat = new THREE.MeshStandardMaterial({
       map: pv.map, roughnessMap: pv.roughnessMap, normalMap: pv.normalMap, color: new THREE.Color(1.12, 1.08, 1.02), roughness: 1, envMapIntensity: 1.0,
-    }), false, true, 'sidewalks');
+    });
+    this.addMesh(this.sidewalkBucket.build(), this.sidewalkMat, false, true, 'sidewalks');
 
     // Fahrbahnmarkierungen
     const markGeo = new THREE.PlaneGeometry(1, 1);

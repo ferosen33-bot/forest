@@ -301,6 +301,28 @@ export function neonSign(text: string, color: string, width = 512, height = 128)
   return toTexture(c, true, false);
 }
 
+/** Senkrechte Leuchtschrift (Buchstaben untereinander) für Art-déco-Hotelschilder. */
+export function neonVertical(text: string, color: string): THREE.CanvasTexture {
+  const n = Math.max(1, text.length);
+  const width = 128, height = Math.min(1024, 128 * n);
+  const [c, ctx] = canvas(width, height);
+  ctx.clearRect(0, 0, width, height);
+  const step = height / n;
+  const fontSize = Math.min(width * 0.82, step * 0.86);
+  ctx.font = `900 ${fontSize}px "Arial Black", Impact, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const draw = () => { for (let i = 0; i < n; i++) ctx.strokeText(text[i], width / 2, step * (i + 0.5)); };
+  for (const [blur, alpha] of [[22, 0.6], [10, 0.85], [4, 1]] as const) {
+    ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color; ctx.lineWidth = fontSize * 0.1;
+    draw();
+  }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 0.85; ctx.strokeStyle = '#fff'; ctx.lineWidth = fontSize * 0.035;
+  draw();
+  return toTexture(c, true, false);
+}
+
 /** Weicher, runder Lichtfleck (für Laternenkegel am Boden, Halos, Partikel). */
 export function radialGlow(size = 128, inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)'): THREE.CanvasTexture {
   const [c, ctx] = canvas(size);

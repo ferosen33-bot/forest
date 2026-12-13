@@ -10,6 +10,7 @@ import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit, RigPose } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
+import { atmosUniforms } from '../world/Atmosphere';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
 const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
@@ -138,6 +139,7 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
     uL2: { value: new THREE.Vector4(L.shoulder, o.shortSleeves ? L.shoulder + (L.elbow - L.shoulder) * 0.5 : L.wrist, L.wrist, 0) },
   };
   m.onBeforeCompile = (shader) => {
+    atmosUniforms(shader);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
     shader.fragmentShader = fragHead + shader.fragmentShader

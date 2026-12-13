@@ -59,6 +59,12 @@ export class GeometryBucket {
       x0 / tile, -z1 / tile, x1 / tile, -z0 / tile);
   }
 
+  /** Waagerechte Fläche nach unten (Unterseite auskragender Platten). */
+  bottom(cx: number, cz: number, w: number, d: number, y: number): void {
+    const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], 0, 0, w / 4, d / 4);
+  }
+
   /** Quader ohne Unterseite. */
   box(cx: number, y0: number, cz: number, w: number, h: number, d: number, tile = 4): void {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = y0 + h;

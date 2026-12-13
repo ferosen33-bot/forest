@@ -16,21 +16,29 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.32 },
-    uGrain: { value: 0.035 },
-    uVibrance: { value: 0.38 },
-    uContrast: { value: 0.1 },
+    uVignette: { value: 0.36 },
+    uGrain: { value: 0.03 },
+    uVibrance: { value: 0.46 },
+    uContrast: { value: 0.16 },
+    uNight: { value: 0 },
+    uAberration: { value: 0.0008 },
+    uBars: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
-    uniform float uVibrance; uniform float uContrast;
+    uniform float uVibrance; uniform float uContrast; uniform float uNight; uniform float uAberration; uniform float uBars;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
+      vec2 d = vUv - 0.5;
+      // leichte chromatische Aberration zum Bildrand hin (Kamera-Objektiv)
+      vec2 ca = d * dot(d, d) * uAberration * 8.0;
       vec4 c = texture2D(tDiffuse, vUv);
+      c.r = texture2D(tDiffuse, vUv + ca).r;
+      c.b = texture2D(tDiffuse, vUv - ca).b;
       // Vibrance: blasse Farben kräftiger, schon satte kaum (AgX entsättigt stark → Florida-Farben zurückholen)
       float mx = max(c.r, max(c.g, c.b));
       float sat = mx - min(c.r, min(c.g, c.b));
@@ -38,11 +46,18 @@ const GradeShader = {
       c.rgb = max(mix(vec3(lum), c.rgb, 1.0 + uVibrance * (1.0 - sat)), 0.0);
       // sanfte S-Kurve für mehr Tiefe, Mitten bleiben, Schatten satter
       c.rgb = clamp(c.rgb + uContrast * (c.rgb - 0.5) * (1.0 - abs(c.rgb - 0.5) * 1.2), 0.0, 1.0);
-      // Farbtrennung: Schatten leicht blau-violett, Lichter warm
+      // Farbtrennung (Teal & Orange): Schatten blaugrün-violett, Lichter warm-golden;
+      // nachts kühler mit magentafarbenen Lichtern (Neon)
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-      c.rgb = mix(c.rgb * vec3(0.92, 0.95, 1.1), c.rgb * vec3(1.06, 1.0, 0.94), smoothstep(0.1, 0.8, l));
-      vec2 d = vUv - 0.5;
+      vec3 shadowTint = mix(vec3(0.88, 0.97, 1.12), vec3(0.86, 0.9, 1.18), uNight);
+      vec3 lightTint = mix(vec3(1.08, 1.0, 0.9), vec3(1.06, 0.97, 1.04), uNight);
+      c.rgb = mix(c.rgb * shadowTint, c.rgb * lightTint, smoothstep(0.08, 0.75, l));
+      // Schwarz leicht ins Tiefblau anheben (filmischer als reines Schwarz)
+      c.rgb = c.rgb * 0.975 + vec3(0.004, 0.008, 0.02);
       c.rgb *= 1.0 - dot(d, d) * uVignette * 2.2;
+      // Kino-Balken (Intro)
+      float bar = step(abs(d.y), 0.5 - uBars);
+      c.rgb *= bar;
       c.rgb += (rand(vUv * 1000.0 + uTime) - 0.5) * uGrain;
       gl_FragColor = c;
     }`,
@@ -159,6 +174,20 @@ export class Graphics {
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Stimmung nach Tageszeit: nachts mehr Glühen um Neon und Lichter. */
+  setMood(night: number): void {
+    this.gradePass.uniforms.uNight.value = night;
+    if (this.bloomPass) {
+      this.bloomPass.strength = 0.5 + night * 0.22;
+      this.bloomPass.radius = 0.3 + night * 0.06;
+    }
+  }
+
+  /** Kino-Balken oben und unten (0 = aus, 0.12 = breit) */
+  set letterbox(v: number) {
+    this.gradePass.uniforms.uBars.value = v;
   }
 
   render(dt: number): void {

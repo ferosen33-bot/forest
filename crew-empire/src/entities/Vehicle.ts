@@ -12,6 +12,7 @@ import { cleanNormals, loopSubdivide } from './Subdivide';
 import { bodyDetails, doorLayout, removeCoveredFloors, farBody, farWheels, plateGeometry, plateMaterial } from './CarDetails';
 import { cutDriverDoor, type DoorParts } from './CarDoor';
 import { ensureLampUv, headlightMaterial, LAMP_UNIFORMS, setTailBrake, tailMaterial } from './CarLights';
+import { atmosUniforms } from '../world/Atmosphere';
 
 export type VehicleKind = 'sedan' | 'sport' | 'suv' | 'taxi' | 'police' | 'van' | 'muscle';
 
@@ -85,6 +86,7 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
     m = new THREE.MeshPhysicalMaterial(p);
     // Sonnenspitzlicht im Klarlack begrenzen: realistischer kleiner Glanzpunkt statt überstrahlendem Fleck
     m.onBeforeCompile = (sh) => {
+      atmosUniforms(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));
         #ifdef USE_CLEARCOAT
@@ -168,6 +170,7 @@ const M = {
 // Spiegelung des Himmels bleibt
 function softGlint(m: THREE.MeshPhysicalMaterial): void {
   m.onBeforeCompile = (sh) => {
+    atmosUniforms(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
       reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.2));`);
   };
@@ -178,6 +181,7 @@ for (const t of tintMats) if (t) softGlint(t);
 
 // Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
 M.detail.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
   sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
     { float gap = 1.0 - smoothstep(0.03, 0.15, vColor.g);
       reflectedLight.indirectSpecular *= 1.0 - gap; reflectedLight.directSpecular *= 1.0 - gap; }`);
