@@ -1,6 +1,7 @@
 // Charakter-Editor: Hautton, Frisur, Kleidung, Statur. Jede Änderung wird sofort am 3D-Modell gezeigt.
 import type { EyeColor, HairStyle, Headwear, Outfit } from '../entities/CharacterModel';
 import { eyeColorOf } from '../entities/Eyes';
+import { wearsWatch } from '../entities/Watch';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -154,6 +155,7 @@ export class CharacterCreator {
     swatches('Schuhe', SHOES, () => o.shoes, (c) => (o.shoes = c));
     chips('Kopf', HEADWEAR, () => o.headwear, (v) => (o.headwear = v));
     chips('Sonnenbrille', [['yes', 'Ja'], ['no', 'Nein']] as ['yes' | 'no', string][], () => (o.glasses ? 'yes' : 'no'), (v) => (o.glasses = v === 'yes'));
+    chips('Armbanduhr', [['yes', 'Ja'], ['no', 'Nein']] as ['yes' | 'no', string][], () => (wearsWatch(o) ? 'yes' : 'no'), (v) => (o.watch = v === 'yes'));
     swatches('Akzentfarbe (Cap, Gürtel)', ACCENT, () => o.accent, (c) => (o.accent = c));
     slider('Statur', 0.85, 1.2, () => o.build ?? 1, (v) => (o.build = v));
     slider('Größe', 0.92, 1.08, () => o.height ?? 1, (v) => (o.height = v));

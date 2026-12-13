@@ -208,11 +208,35 @@ M.detail.onBeforeCompile = (sh) => {
 M.detail.customProgramCacheKey = () => 'car-detail-gap';
 
 // Reifen: Querlamellen im Profil, feine Ringe und ein satinierter Schriftring auf der Flanke
+let tireTex: THREE.CanvasTexture | null = null;
+/** erhabene Schrift auf der Reifenflanke (Hersteller, Profilname, Größe) – zweimal rundherum */
+function tireTexture(): THREE.CanvasTexture {
+  if (tireTex) return tireTex;
+  const cv = document.createElement('canvas');
+  cv.width = 2048; cv.height = 96;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#fff';
+  g.textBaseline = 'alphabetic';
+  g.font = 'bold 74px sans-serif';
+  g.fillText('SOLARA', 40, 82);
+  g.font = 'bold 46px sans-serif';
+  g.fillText('TOURING  SPORT', 520, 72);
+  g.fillText('245/40 R18  96W', 1180, 72);
+  g.font = 'bold 30px sans-serif';
+  g.fillText('TUBELESS  RADIAL  M+S', 1640, 64);
+  tireTex = new THREE.CanvasTexture(cv);
+  tireTex.anisotropy = 4;
+  return tireTex;
+}
+
 M.rubber.onBeforeCompile = (sh) => {
   atmosUniforms(sh);
+  sh.uniforms.tireText = { value: tireTexture() };
   sh.vertexShader = 'attribute float tsw;\nvarying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTsw = tsw; vTP = position; vTN = normal;');
-  sh.fragmentShader = 'varying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\nfloat tireRough = 0.82;\n' + sh.fragmentShader
+  sh.fragmentShader = 'uniform sampler2D tireText;\nvarying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\nfloat tireRough = 0.82;\n' + sh.fragmentShader
     .replace('#include <map_fragment>', `#include <map_fragment>
   {
     float ang = atan(vTP.z, vTP.y);
@@ -227,10 +251,17 @@ M.rubber.onBeforeCompile = (sh) => {
     diffuseColor.rgb *= (1.0 - sipe * 0.6) * (1.0 - flank * ring * 0.35) * (1.0 + flank * band * 0.35);
     tireRough = mix(0.86, 0.95, sipe);
     tireRough = mix(tireRough, mix(0.72, 0.55, band), flank);
+    // Schrift: läuft rundherum, auf beiden Seiten lesbar
+    float u = fract(ang / 6.2831853 * 2.0);
+    if (vTP.x > 0.0) u = 1.0 - u;
+    float tv = (vTsw - 0.45) / 0.24;
+    float txt = flank * step(0.0, tv) * step(tv, 1.0) * texture2D(tireText, vec2(u, clamp(tv, 0.0, 1.0))).r;
+    diffuseColor.rgb *= 1.0 + txt * 1.6;
+    tireRough = mix(tireRough, 0.62, txt);
   }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = tireRough;');
 };
-M.rubber.customProgramCacheKey = () => 'car-tire';
+M.rubber.customProgramCacheKey = () => 'car-tire-2';
 
 // Kühlergrill und Lufteinlässe: Wabengitter (dunkle Löcher, matt-metallische Stege), passend zur Flächenlage projiziert
 M.grey.onBeforeCompile = (sh) => {
@@ -564,7 +595,8 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
     const extra = SMOOTH_ROLES[role];
     const lv = extra === undefined ? 0 : Math.max(0, carDetail - extra);
     if (lv > 0) {
-      parts[role] = loopSubdivide(merged, lv, 42, role === 'paint' || role === 'policeBlack' ? 8 : role === 'glass' ? 4 : 0);
+      const body = role === 'paint' || role === 'policeBlack';
+      parts[role] = loopSubdivide(merged, lv, 42, body ? 8 : role === 'glass' ? 4 : 0, body ? 28 : role === 'glass' ? 10 : 0);
       far[role] = soft(merged);
     } else parts[role] = soft(merged);
   }

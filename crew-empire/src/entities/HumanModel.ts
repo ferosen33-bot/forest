@@ -12,6 +12,7 @@ import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, to
 import { atmosUniforms } from '../world/Atmosphere';
 import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
 import { eyeColorOf, eyeMaterial } from './Eyes';
+import { measureWrist, watchGeometry, watchMaterials, wearsWatch, type WristFit } from './Watch';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
 const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
@@ -498,6 +499,25 @@ export class HumanModel implements CharacterRig {
       this.small.push(attach(gl.frame, gm.frame, undefined, false), attach(gl.lens, gm.lens, undefined, false));
     }
 
+    // Armbanduhr links – nur sichtbar, wenn der Unterarm frei ist (kurze Ärmel)
+    if (wearsWatch(o) && short && this.bodyFull) {
+      const w = watchFor(bodyType, asset, this.bodyFull, o.jacketLeather === true || hashOf(o.shoes) % 2 === 0);
+      const fore = inst.getObjectByName('lowerarm_l');
+      if (w && fore) {
+        const toFore = w.rest.clone().invert();
+        const wm = watchMaterials();
+        for (const [g, m] of [[w.geo.metal, wm.steel], [w.geo.band, wm.leather], [w.geo.dial, wm.dial]] as const) {
+          if (!g) continue;
+          const mesh = new THREE.Mesh(g, m);
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.copy(toFore);
+          mesh.castShadow = false;
+          fore.add(mesh);
+          this.small.push(mesh);
+        }
+      }
+    }
+
     const arm = (side: 'l' | 'r') => ['upperarm_', 'lowerarm_', 'hand_'].map((n) => inst.getObjectByName(n + side)).filter((b): b is THREE.Object3D => !!b);
     const al = arm('l'), ar = arm('r');
     if (al.length === 3 && ar.length === 3) this.arms = { l: al, r: ar };
@@ -726,6 +746,25 @@ export class HumanModel implements CharacterRig {
       aimBone(la, hand, _v3.applyQuaternion(_qr), this.armW);
     }
   }
+}
+
+const hashOf = (t: string) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+const watchCache = new Map<string, { geo: ReturnType<typeof watchGeometry>; rest: THREE.Matrix4 } | null>();
+/** Uhr-Geometrie je Körper und Armband (Handgelenk am Modell ausgemessen) */
+function watchFor(body: BodyType, asset: BodyAsset, geo: THREE.BufferGeometry, steel: boolean) {
+  const key = `${body}|${steel}`;
+  if (watchCache.has(key)) return watchCache.get(key)!;
+  let out: { geo: ReturnType<typeof watchGeometry>; rest: THREE.Matrix4 } | null = null;
+  const scene = asset.gltf.scene;
+  scene.updateMatrixWorld(true);
+  const hand = scene.getObjectByName('hand_l'), fore = scene.getObjectByName('lowerarm_l');
+  const rest = geo.getAttribute('rest') as THREE.BufferAttribute | undefined;
+  if (hand && fore && rest) {
+    const fit: WristFit | null = measureWrist(rest.array as Float32Array, new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld), new THREE.Vector3().setFromMatrixPosition(fore.matrixWorld));
+    if (fit) out = { geo: watchGeometry(fit, steel), rest: fore.matrixWorld.clone() };
+  }
+  watchCache.set(key, out);
+  return out;
 }
 
 /** Augenbrauen/Bart etwas dunkler als das Haupthaar */

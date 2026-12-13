@@ -20,3 +20,14 @@ describe('Augenfarbe', () => {
     expect(sanitizeOutfit(base).eyes).toBeUndefined();
   });
 });
+
+import { wearsWatch } from './Watch';
+describe('Armbanduhr', () => {
+  it('folgt der Wahl und ist ohne Wahl fest', () => {
+    expect(wearsWatch({ ...base, watch: true })).toBe(true);
+    expect(wearsWatch({ ...base, watch: false })).toBe(false);
+    expect(wearsWatch(base)).toBe(wearsWatch({ ...base }));
+    expect(sanitizeOutfit({ ...base, watch: true }).watch).toBe(true);
+    expect(sanitizeOutfit(base).watch).toBeUndefined();
+  });
+});

@@ -449,6 +449,7 @@ export function farWheels(list: { tire: THREE.BufferGeometry; rim: THREE.BufferG
 
 const WIPER = new THREE.Color('#0b0b0c');
 const PIPE_IN = new THREE.Color('#050505');
+const TRIM_ALU = new THREE.Color('#b9bbbf');
 
 export interface AddOns {
   /** Wischer und Rohr-Innenseiten (Vertex-Farben, fürs Fugen-Material) */
@@ -510,6 +511,30 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
         const pm = p0.clone().lerp(mid, 0.5).addScaledVector(pv.n, 0.012);
         dark.push(tinted(tubeAlong([p0, pm, mid], 0.0055, 5), WIPER));
         dark.push(tinted(onSurface(new THREE.CylinderGeometry(0.017, 0.02, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, 0.011), pv, 0), WIPER));
+      }
+    }
+
+    // Zierleiste in Alu-Optik unter den Seitenscheiben (läuft über die Türen und geht mit der Fahrertür auf)
+    {
+      const p = glass.getAttribute('position');
+      let z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < p.count; i++) {
+        if (Math.abs(p.getX(i)) < hw * 0.6) continue;
+        const y = p.getY(i);
+        if (y > L.belt + 0.08) continue;
+        z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i));
+      }
+      if (z1 - z0 > 0.5) {
+        for (const side of [1, -1]) {
+          const hits: Hit[] = [];
+          for (let i = 0; i <= 24; i++) {
+            const z = z0 + 0.04 + (z1 - z0 - 0.08) * (i / 24);
+            const h = cast.cast(0, L.belt - 0.012, z, side > 0);
+            if (h && Math.abs(h.n.x) > 0.4) hits.push(h);
+          }
+          const g = strip(hits, 0.012, 0.003);
+          if (g) dark.push(tinted(g, TRIM_ALU));
+        }
       }
     }
 

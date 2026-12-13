@@ -36,6 +36,8 @@ export interface Outfit {
   height?: number;
   /** Körper: Mann (Standard) oder Frau */
   body?: 'm' | 'f';
+  /** Armbanduhr links (sonst aus dem Aussehen abgeleitet) */
+  watch?: boolean;
   /** Augenfarbe (sonst aus dem Aussehen abgeleitet) */
   eyes?: EyeColor;
   /** Vollbart (nur Männer) */

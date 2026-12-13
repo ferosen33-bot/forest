@@ -190,6 +190,7 @@ export function sanitizeOutfit(raw: unknown): Outfit {
     body: o.body === 'f' ? 'f' : 'm',
   };
   if (o.top !== undefined) out.top = pick(o.top, TOPS, 'tee');
+  if (o.watch !== undefined) out.watch = bool(o.watch);
   if (o.eyes !== undefined) out.eyes = pick(o.eyes, EYES, 'brown');
   if (o.shirt !== undefined) out.shirt = color(o.shirt, '#e9e5dd');
   return out;
