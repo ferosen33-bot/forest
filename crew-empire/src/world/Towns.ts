@@ -1291,6 +1291,11 @@ function keepCardNormals(mat: THREE.Material, cards = true): void {
         float lfLod = max(0.0, 0.5 * log2(max(dot(lfx, lfx), dot(lfy, lfy))));
         diffuseColor.a *= 1.0 + lfLod * 0.3;
       #endif
+      ${cards ? `
+      // Blattkarten, die man von der Kante sieht, ausblenden – sie verraten sonst die flachen Flächen
+      vec3 lfN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+      float lfFace = abs(dot(lfN, normalize(vViewPosition)));
+      diffuseColor.a *= smoothstep(0.1, 0.42, lfFace);` : ''}
       #include <alphatest_fragment>`);
   };
   mat.customProgramCacheKey = () => (cards ? 'leafcard' : 'leafshell');

@@ -7,6 +7,7 @@ import type { Character } from '../entities/Character';
 import { Vehicle, type VehicleKind } from '../entities/Vehicle';
 import { CITY, type City } from '../world/City';
 import { DIRS, RoadGraph, type Dir } from '../world/RoadGraph';
+import { mayGo, STOP_MIN } from './StopRules';
 
 export interface TrafficCar {
   v: Vehicle;
@@ -23,6 +24,9 @@ export interface TrafficCar {
   goYellow: boolean;
   /** Standzeit am Stoppschild (s) */
   stopT: number;
+  /** Spielzeit, seit der das Auto an der Haltelinie steht (-1 = nicht) */
+  arrived: number;
+  id: number;
 }
 
 const TRAFFIC_KINDS: VehicleKind[] = ['sedan', 'sedan', 'suv', 'sport', 'taxi', 'van', 'muscle', 'sedan', 'suv'];
@@ -34,6 +38,8 @@ export class Traffic {
   readonly graph: RoadGraph;
   private rng = new Random(99);
   onHonk: ((v: Vehicle) => void) | null = null;
+  private nextId = 1;
+  private time = 0;
 
   constructor(private scene: THREE.Scene, private city: City, private maxCars: number, parkedFraction: number) {
     this.graph = city.net;
@@ -86,7 +92,7 @@ export class Traffic {
       v.speed = cruise;
       v.velocity.copy(v.forward().multiplyScalar(cruise));
       this.scene.add(v.object);
-      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0, waiting: false, goYellow: false, stopT: 0 });
+      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0, waiting: false, goYellow: false, stopT: 0, arrived: -1, id: this.nextId++ });
       return;
     }
   }
@@ -111,6 +117,7 @@ export class Traffic {
       if (this.cars.length === before) break;
     }
     const g = this.graph;
+    this.time += dt;
     for (let ci = this.cars.length - 1; ci >= 0; ci--) {
       const c = this.cars[ci];
       const v = c.v;
@@ -134,6 +141,7 @@ export class Traffic {
           c.path.push(g.approach(c.i, c.k, out));
           c.goYellow = false;
           c.stopT = 0;
+          c.arrived = -1;
           // Tempo passt sich an: Landstraße schnell, Stadt gemütlich
           const rural = this.city.roadMask.isRural(c.i, c.k);
           if (rural && c.cruise < 16) c.cruise += 7;
@@ -157,16 +165,20 @@ export class Traffic {
         const dist = (g.xs[c.i] - v.position.x) * D[0] + (g.zs[c.k] - v.position.z) * D[1];
         const stopAt = CITY.road / 2 + 3.75 + v.spec.length / 2;
         const light = this.city.signalState(c.i, c.k, c.dir);
-        if (this.city.roadMask.stop(c.i, c.k, c.dir) && !c.goYellow) {
+        const stopSign = this.city.roadMask.stop(c.i, c.k, c.dir);
+        if (stopSign && !c.goYellow) {
           // Stoppschild: an der Linie ganz anhalten, kurz schauen, dann weiter
           const room = dist - (CITY.road / 2 + 3.75 + v.spec.length / 2);
           const allowed = room < 0.3 ? 0 : Math.sqrt(2 * 4 * room);
           if (allowed < targetSpeed) targetSpeed = allowed;
           if (room < 1.2 && Math.abs(v.speed) < 0.6) {
+            if (c.arrived < 0) c.arrived = this.time;
             c.stopT += dt;
-            if (c.stopT > 1.1) c.goYellow = true;
+            if (c.stopT > STOP_MIN && this.mayCross(c, others)) c.goYellow = true;
           }
           if (room < 20) c.waiting = true;
+        } else if (stopSign) {
+          // Freigabe am Stoppschild bleibt bis über die Kreuzung bestehen
         } else if (light === 'green') c.goYellow = false;
         else if (dist > stopAt - 0.8 && !c.goYellow) {
           const room = dist - stopAt;
@@ -213,6 +225,41 @@ export class Traffic {
         p.updateVisual(dt, this.city);
       } else if (!far && p.doorActive) p.updateDoor(dt);
     }
+  }
+
+  /** Vorfahrt am Stoppschild: Kreuzung frei, Reihenfolge beim Allweg-Stopp, Vorfahrtsstraße abwarten */
+  private mayCross(c: TrafficCar, others: Vehicle[]): boolean {
+    const g = this.graph;
+    const cx = g.xs[c.i], cz = g.zs[c.k];
+    const box = CITY.road / 2 + 1.5;
+    // geparkte Autos am Straßenrand zählen nicht
+    const all: Vehicle[] = others.filter((v) => !this.parked.includes(v));
+    for (const o of this.cars) if (o !== c) all.push(o.v);
+    // besetzt: wer auf der eigentlichen Kreuzungsfläche steht oder hineinfährt
+    const inner = CITY.road / 2 + 0.5;
+    const occupied = all.some((v) => {
+      const ax = Math.abs(v.position.x - cx), az = Math.abs(v.position.z - cz);
+      return (ax < inner && az < inner) || (ax < box && az < box && Math.abs(v.speed) > 0.5);
+    });
+    const allWay = this.city.roadMask.allWayStop(c.i, c.k);
+    const queue: { arrived: number; id: number }[] = [];
+    for (const o of this.cars) if (o !== c && o.i === c.i && o.k === c.k && o.arrived >= 0 && !o.goYellow) queue.push({ arrived: o.arrived, id: o.id });
+    const etas: number[] = [];
+    if (!allWay) {
+      for (const v of all) {
+        // nur wer auf die Kreuzung zufährt und nicht selbst vor einem Stoppschild steht
+        const tc = this.cars.find((o) => o.v === v);
+        if (tc && tc.arrived >= 0) continue;
+        const dx = cx - v.position.x, dz = cz - v.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 60 || d < box) continue;
+        const toward = (v.velocity.x * dx + v.velocity.z * dz) / d;
+        if (toward < 1) continue;
+        etas.push((d - box) / toward);
+      }
+    }
+    const ok = mayGo({ allWay, arrived: c.arrived, id: c.id, queue, occupied, priorityEtas: etas, now: this.time });
+    return ok;
   }
 
   /** Was blockiert die Fahrt? Ein KI-Auto (für Schlangen an Ampeln), sonst true, oder null. */

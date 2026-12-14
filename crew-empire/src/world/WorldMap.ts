@@ -110,6 +110,14 @@ export class RoadMask {
     return deg === 3 && !this.has(i, k, d);
   }
 
+  /** Allweg-Stopp: Kreuzung, an der alle Zufahrten ein Stoppschild haben */
+  allWayStop(i: number, k: number): boolean {
+    if (townAt(i, k)?.id === 'solara') return false;
+    let deg = 0;
+    for (let dd = 0; dd < 4; dd++) if (this.has(i, k, dd as Dir)) deg++;
+    return deg === 4;
+  }
+
   isRural(i: number, k: number): boolean {
     return this.rural.has(key(i, k));
   }
