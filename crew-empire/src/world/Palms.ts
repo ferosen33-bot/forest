@@ -137,6 +137,7 @@ export class Palms {
       map: Tex.palmLeaf(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.65, metalness: 0, vertexColors: true,
     });
     const nutMat = new THREE.MeshStandardMaterial({ color: '#4a3a1c', roughness: 0.6 });
+    leafMat.userData.wet = 'skin'; // nasse Wedel: dunkler, leichter Glanz (keine Pfützen-Spiegelung)
     // Wind: Wedel schwingen, stärker an den Spitzen (uv.y)
     leafMat.onBeforeCompile = (shader) => {
       atmosUniforms(shader, leafMat);

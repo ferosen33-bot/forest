@@ -4,7 +4,7 @@
 // Natur-Modelle (Poly Haven, CC0) kommen aus nature.glb und werden nachgeladen.
 import * as THREE from 'three';
 import { COVER } from './Cover';
-import { atmosUniforms } from './Atmosphere';
+import { ATMOS, atmosUniforms } from './Atmosphere';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import { antiTile, photoPbr, photoPbrRepeat } from './Assets';
@@ -1213,6 +1213,18 @@ export class Towns {
         parts.push({ geo, mat, half: mat.alphaTest > 0 && kind === 'tree' ? halfCards(geo) : undefined });
       });
       if (!parts.length) continue;
+      if (kind === 'tree') {
+        // Baumkronen halten den Regen ab: Rechteck um den inneren Teil der Krone, Unterkante = Kronenansatz
+        const bb = new THREE.Box3();
+        for (const part of parts) if ((part.mat as THREE.MeshStandardMaterial).alphaTest > 0) { part.geo.computeBoundingBox(); bb.union(part.geo.boundingBox!); }
+        if (!bb.isEmpty()) {
+          const rad = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * 0.55;
+          for (const p of list) {
+            const r = rad * p.s;
+            COVER.add(p.x - r, p.z - r, p.x + r, p.z + r, p.y + bb.min.y * p.s + (bb.max.y - bb.min.y) * p.s * 0.25, p.y + bb.max.y * p.s, true);
+          }
+        }
+      }
       const tiles = new Map<string, THREE.Matrix4[]>();
       for (const p of list) {
         const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
@@ -1436,8 +1448,31 @@ function halfCards(geo: THREE.BufferGeometry): THREE.BufferGeometry | undefined 
  *  (vom Kronenmittelpunkt nach außen) würde so jede zweite Karte wie von innen beleuchtet und fast schwarz.
  *  Hier bleibt die Normale auf beiden Seiten gleich. */
 function keepCardNormals(mat: THREE.Material, cards = true): void {
+  mat.userData.wet = 'skin'; // Laub wird nass dunkler und glänzt leicht – keine Pfützen-Spiegelung auf Blättern
   mat.onBeforeCompile = (sh) => {
-    atmosUniforms(sh);
+    atmosUniforms(sh, mat);
+    // Wind: Kronen neigen sich in Böen in Windrichtung, Blätter flattern (oben stärker als unten)
+    sh.uniforms.uWind = ATMOS.wind;
+    sh.uniforms.uWTime = ATMOS.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uWind; uniform float uWTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      {
+        float hW = (mat3(instanceMatrix) * transformed).y;
+        float lean = clamp(hW / 7.0, 0.0, 1.4);
+        lean *= lean;
+        vec3 ip = instanceMatrix[3].xyz;
+        float ph = ip.x * 0.37 + ip.z * 0.21;
+        float ws = uWind.z;
+        float gust = 0.6 + 0.4 * sin(uWTime * 0.8 + ph) + 0.15 * sin(uWTime * 2.1 + ph * 2.0);
+        vec3 dW = vec3(uWind.x, 0.0, uWind.y) * ws * gust * 0.55 * lean;
+        float fl = sin(uWTime * (4.0 + ws * 6.0) + dot(transformed, vec3(3.1, 1.7, 2.3)) + ph);
+        dW += vec3(fl, fl * 0.5, -fl) * (0.012 + ws * 0.05) * clamp(hW / 3.0, 0.0, 1.0);
+        float sc2 = max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-4);
+        transformed += transpose(mat3(instanceMatrix)) * dW / sc2;
+      }
+      #endif`);
     if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
       THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     // Alpha-Test mit Mipmaps: weiter weg mittelt sich die Blatt-Maske aus und feine Blätter verschwinden

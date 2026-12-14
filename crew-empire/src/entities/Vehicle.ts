@@ -183,6 +183,7 @@ const M = {
   plate: new THREE.MeshStandardMaterial({ color: '#d8d8d8', roughness: 0.4, metalness: 0.3 }),
   grey: new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.45, metalness: 0.6 }),
   /** Fugen (fast schwarz) und Türgriffe – Farbe kommt aus den Vertex-Farben */
+  wiper: new THREE.MeshStandardMaterial({ color: '#0b0b0c', metalness: 0.3, roughness: 0.55 }),
   detail: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.6, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
   chrome: new THREE.MeshStandardMaterial({ color: '#e4e4e8', metalness: 1, roughness: 0.1, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
   /** Sitz-Mittelbahnen: Leder mit abgesteppten Kanälen */
@@ -221,6 +222,21 @@ M.seatInsert.onBeforeCompile = (sh) => {
   }`);
 };
 M.seatInsert.customProgramCacheKey = () => 'car-seat';
+
+// Scheibenwischer: drehen im Vertex-Shader um ihren Drehpunkt (Winkel je Auto in userData.wipe)
+M.wiper.userData.wet = 'car';
+M.wiper.userData.wipe = { value: 0 };
+M.wiper.onBeforeCompile = function (this: THREE.Material, sh) {
+  atmosUniforms(sh, this);
+  sh.uniforms.uWipe = this.userData.wipe;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>
+      attribute vec3 wPivot; attribute vec3 wAxis; uniform float uWipe;
+      vec3 wRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }`)
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = wRot(objectNormal, wAxis, uWipe);')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed = wPivot + wRot(transformed - wPivot, wAxis, uWipe);');
+};
+M.wiper.customProgramCacheKey = () => 'car-wiper';
 
 // Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
 M.detail.onBeforeCompile = (sh) => {
@@ -540,6 +556,8 @@ interface ModelParts {
   far: Partial<Record<Role, THREE.BufferGeometry>>;
   wheels: ModelWheel[]; wheelR: number; deckY: number; roofY: number; rimStyle: RimStyle;
   /** Türfugen, Hauben-/Kofferraumfugen, Griffe, Tankdeckel (nur nah) */
+  /** bewegliche Scheibenwischer (Drehpunkt und -achse je Ecke) */
+  wipers?: THREE.BufferGeometry | null;
   details: THREE.BufferGeometry | null;
   /** Kennzeichen vorne/hinten mit Halter (nur nah) */
   plate: { plate: THREE.BufferGeometry; holder: THREE.BufferGeometry } | null;
@@ -674,11 +692,12 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   let door: DoorParts | null = null;
   const layout = castBody ? doorLayout(castBody, parts.glass, wheels, twoDoor) : null;
   // Wischer, Antenne, Endrohre
-  let fin: THREE.BufferGeometry | null = null, chrome: THREE.BufferGeometry | null = null;
+  let fin: THREE.BufferGeometry | null = null, chrome: THREE.BufferGeometry | null = null, wipers: THREE.BufferGeometry | null = null;
   if (layout && castBody) {
     const add = carAddOns(castBody, parts.glass, layout, { fin: kind !== 'police' && kind !== 'taxi', dual: kind === 'sport' || kind === 'muscle', rear: [parts.trim, parts.grey].filter((g): g is THREE.BufferGeometry => !!g) });
     fin = add.fin;
     chrome = add.chrome;
+    wipers = add.wipers;
     if (add.dark) details = details ? mergeGeometries([details, add.dark]) : add.dark;
   }
   if (layout) {
@@ -689,7 +708,7 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
       details = rec.details ?? null;
     }
   }
-  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw, door, fin, chrome };
+  const out: ModelParts = { parts, far, wheels, wheelR, deckY, roofY, rimStyle: RIM_OF[variant] ?? 'six', details, plate, farBody: fb, farWheels: fw, door, fin, chrome, wipers };
   modelCache.set(key, out);
   return out;
 }
@@ -818,6 +837,12 @@ export class Vehicle {
   private lodFar = false;
   /** Fährt jemand (KI-Verkehr)? Dann ist hinter der Scheibe ein Fahrer zu sehen. */
   occupied = false;
+  /** Wischer: eigenes Material und Phase */
+  private wiperMat: THREE.MeshStandardMaterial | null = null;
+  private wipePhase = 0;
+  private wipeAngle = 0;
+  /** Regen für alle Wischer (setzt das Spiel) */
+  static rain = 0;
   private neon: { mesh: THREE.Mesh; entry: { m: THREE.MeshBasicMaterial; c: THREE.Color } } | null = null;
   private spoiler: THREE.Group | null = null;
   private wheelSpin = 0;
@@ -886,6 +911,13 @@ export class Vehicle {
     if (mp.details) near.push(mk(mp.details, M.detail));
     if (mp.fin) { this.finMesh = mk(mp.fin, this.bodyMesh.material as THREE.Material, true); near.push(this.finMesh); }
     if (mp.chrome) near.push(mk(mp.chrome, M.chrome));
+    if (mp.wipers) {
+      // eigenes Material je Auto (gleiches Programm): so hat jedes Auto seinen eigenen Wischer-Winkel
+      this.wiperMat = M.wiper.clone();
+      this.wiperMat.onBeforeCompile = M.wiper.onBeforeCompile;
+      this.wiperMat.customProgramCacheKey = M.wiper.customProgramCacheKey;
+      near.push(mk(mp.wipers, this.wiperMat));
+    }
     if (mp.plate) near.push(mk(mp.plate.plate, plateMaterial(Math.floor(Math.random() * 32))), mk(mp.plate.holder, M.trim));
     if (P.head) { ensureLampUv(P.head); mk(P.head, headlightMaterial()); }
     if (P.tail) { ensureLampUv(P.tail); mk(P.tail, this.tailMat); }
@@ -1356,6 +1388,7 @@ export class Vehicle {
 
   /** Optik aktualisieren (Räder, Federung, Lichter). */
   updateVisual(dt: number, city: City): void {
+    if (this.wiperMat) this.updateWipers(dt);
     const gy = city.groundHeight(this.position.x, this.position.z);
     this.position.y += (gy - this.position.y) * Math.min(1, dt * 12);
     this.group.position.copy(this.position);
@@ -1404,6 +1437,26 @@ export class Vehicle {
   /** Tür bewegt sich gerade oder steht offen */
   get doorActive(): boolean {
     return this.doorOpening || this.doorT > 0;
+  }
+
+  /** Scheibenwischer: bei Regen hin und her (schneller bei starkem Regen), dazwischen kurz Pause; sonst in Ruhelage */
+  private updateWipers(dt: number): void {
+    const driven = this.occupied || !!this.driver || this.playerDriven || Math.abs(this.speed) > 0.3;
+    const r = Vehicle.rain;
+    if (driven && r > 0.12) {
+      this.wipePhase += dt * (0.55 + r * 0.9);
+    } else if (this.wipePhase % 1 > 0.001) {
+      // zur Ruhelage zurückwischen
+      this.wipePhase = Math.min(Math.ceil(this.wipePhase), this.wipePhase + dt * 1.2);
+    }
+    const f = this.wipePhase % 1;
+    // 0..0.8 hin und zurück, 0.8..1 Pause unten
+    const t = Math.min(1, f / 0.8);
+    const a = 1.45 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
+    if (a !== this.wipeAngle) {
+      this.wipeAngle = a;
+      (this.wiperMat!.userData.wipe as { value: number }).value = a;
+    }
   }
 
   updateDoor(dt: number): void {

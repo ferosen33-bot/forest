@@ -26,11 +26,11 @@ export interface QualitySettings {
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
   low: {
     maxPixelRatio: 1, shadows: false, shadowMapSize: 512, ambientOcclusion: false,
-    bloom: false, smaa: false, dynamicLights: 2, rain: false, rainDrops: 0, viewDistance: 160, reflections: 0,
+    bloom: false, smaa: false, dynamicLights: 2, rain: false, rainDrops: 0, viewDistance: 160, reflections: 0.14,
   },
   medium: {
     maxPixelRatio: 1.5, shadows: true, shadowMapSize: 1024, ambientOcclusion: false,
-    bloom: true, smaa: true, dynamicLights: 4, rain: true, rainDrops: 2500, viewDistance: 220, reflections: 0,
+    bloom: true, smaa: true, dynamicLights: 4, rain: true, rainDrops: 2500, viewDistance: 220, reflections: 0.22,
   },
   high: {
     maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, ambientOcclusion: true,

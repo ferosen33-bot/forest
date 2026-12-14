@@ -140,6 +140,14 @@ export class Game implements GameContext {
   private rain!: Rain;
   private fireworks!: Fireworks;
   private fx = new Particles(700, 0.13);
+  /** Wassertropfen (Gischt der Reifen, Spritzer aus Pfützen): normal gemischt, nicht leuchtend */
+  private drops = (() => {
+    const p = new Particles(500, 0.055);
+    const m = p.points.material as THREE.PointsMaterial;
+    m.blending = THREE.NormalBlending;
+    m.opacity = 0.7;
+    return p;
+  })();
   private mirror = new Mirror();
   private boltSlot = -1;
   private boltAt = -1;
@@ -331,8 +339,8 @@ export class Game implements GameContext {
     this.rain = new Rain(quality === 'low' ? 1400 : 2600, (x, z) => this.city.groundHeight(x, z), (x, z, g) => COVER.landing(x, z, g));
     this.scene.add(this.rain.group);
     this.fireworks = new Fireworks(CITY.shore);
-    this.scene.add(this.fireworks.group, this.fx.points);
-    this.mirror.hide = [this.rain.group, this.fx.points];
+    this.scene.add(this.fireworks.group, this.fx.points, this.drops.points);
+    this.mirror.hide = [this.rain.group, this.fx.points, this.drops.points];
     this.fireworks.onLaunch = (at) => this.audio.launch(at.distanceTo(this.camera.position));
     this.fireworks.onBurst = (at, big) => this.audio.firework(at.distanceTo(this.camera.position), big);
     {
@@ -543,6 +551,7 @@ export class Game implements GameContext {
     const wetK = this.interior ? 0 : this.weather.wet;
     if (wetK > 0.25) {
       const cp = this.camera.position;
+      const dl = 0.35 + (1 - this.tod.night) * 0.6;
       const spray = (c: Vehicle) => {
         const sp = Math.abs(c.speed);
         if (sp < 7 || c.position.distanceToSquared(cp) > 70 * 70) return;
@@ -551,8 +560,16 @@ export class Game implements GameContext {
         const wx = s.width / 2 - 0.15, ch = Math.cos(c.heading), sh = Math.sin(c.heading);
         for (const wz of [-(s.length / 2 - s.wheelR - 0.35), s.length / 2 - s.wheelR - 0.45]) {
           for (const x of [-wx, wx]) {
-            if (Math.random() > k * 0.7) continue;
             const bx = c.position.x + x * ch + wz * sh, bz = c.position.z - x * sh + wz * ch;
+            // einzelne Tropfen, die vom Reifen hochgeschleudert werden und zurückfallen
+            const nd = Math.random() < k * 1.6 ? 1 + (Math.random() < k ? 1 : 0) : 0;
+            for (let d = 0; d < nd; d++) {
+              const out = x > 0 ? 1 : -1;
+              this.drops.emit(bx, c.position.y + 0.12, bz,
+                c.velocity.x * 0.3 + (Math.random() - 0.5) * 1.6 + ch * out * 0.8, 1.2 + Math.random() * 2.4 * k, c.velocity.z * 0.3 + (Math.random() - 0.5) * 1.6 - sh * out * 0.8,
+                dl * 0.8, dl * 0.84, dl * 0.9, 0.35 + Math.random() * 0.35, 9.8, 0.4);
+            }
+            if (Math.random() > k * 0.7) continue;
             this.smoke.emit(bx, c.position.y + 0.15, bz, c.velocity.x * 0.5, c.velocity.z * 0.5, 0.25 + k * 0.6, 0.35);
           }
         }
@@ -583,12 +600,28 @@ export class Game implements GameContext {
     const gust = 0.75 + 0.25 * Math.sin(gustT * 0.31) * Math.sin(gustT * 0.13 + 2);
     const windK = Math.min(1, (0.12 + w.storm * 0.8 + w.rain * 0.15) * gust);
     ATMOS.wind.value.set(-0.94, 0.34, windK);
-    this.rain.set(outside ? w.rain : 0, 0.05 + w.storm * 0.25 * gust, 0.02 + w.storm * 0.08 * gust);
+    // Regen fällt mit dem Wind (vom Meer landeinwärts); Dächer werfen den Regenschatten in dieselbe Richtung
+    const slant = 0.06 + w.storm * 0.26 * gust + w.rain * 0.03;
+    this.rain.set(outside ? w.rain : 0, 0.94 * slant, -0.34 * slant);
+    ATMOS.drySlant.value.set(0.94 * slant, -0.34 * slant);
     if (outside && w.rain > 0.01) this.rain.update(dt, this.camera.position);
     ATMOS.wet.value = outside ? w.wet : 0;
     if (outside && w.wet > 0.01) COVER.bake(this.camera.position.x, this.camera.position.z);
+    // von Markisen, Vordächern und Balkonen tropft es bei Regen an den Kanten
+    if (outside && w.rain > 0.2) {
+      const cp = this.camera.position, n = Math.round(w.rain * 14 * Math.min(1, dt * 60));
+      const dl = 0.4 + (1 - this.tod.night) * 0.55;
+      for (let i = 0; i < n; i++) {
+        if (!COVER.dripPoint(tmpV, cp.x, cp.z, 30)) continue;
+        const h = tmpV.y - this.city.groundHeight(tmpV.x, tmpV.z);
+        if (h < 0.5) continue;
+        // so lange leben, bis der Tropfen unten ankommt
+        this.drops.emit(tmpV.x, tmpV.y - 0.02, tmpV.z, 0, -0.5, 0, dl * 0.8, dl * 0.85, dl * 0.92, Math.min(2.6, Math.sqrt((2 * h) / 9.8)), 9.8, 0.02);
+      }
+    }
     this.hangouts.rain = w.rain;
     ATMOS.rain.value = outside ? w.rain : 0;
+    Vehicle.rain = w.rain;
     ATMOS.time.value = (ATMOS.time.value + dt) % 1000;
     Sky.weather.overcast = THREE.MathUtils.smoothstep(w.cloud, 0.2, 0.9);
 
@@ -692,6 +725,7 @@ export class Game implements GameContext {
       fl.intensity = f.k * 9000;
     });
     this.fx.update(dt);
+    this.drops.update(dt);
 
     // Linse: Tropfen nur draußen und nicht unter dem Schirm-Dach eines Autos (im Auto: Scheibe)
     const v = this.car ?? this.riding?.car ?? null;
@@ -709,13 +743,20 @@ export class Game implements GameContext {
   /** Spiegelbild für Pfützen (nur Hoch/Ultra, nur bei Nässe, nur draußen) */
   private renderMirror(): void {
     const s = this.graphics.settings;
-    if (!(s.reflections > 0) || this.interior || ATMOS.wet.value < 0.05 || this.crowdScale < 0.55) { this.mirror.off(); return; }
+    // nur auf der schwächsten Stufe und bei großer Last ganz aus; sonst bei Last kleiner und kürzer
+    const low = this.graphics.quality === 'low';
+    if (!(s.reflections > 0) || this.interior || ATMOS.wet.value < 0.05 || (low && this.crowdScale < 0.55)) { this.mirror.off(); return; }
+    const load = Math.round(Math.max(0.45, Math.min(1, this.crowdScale)) * 10) / 10;
     const r = this.graphics.renderer;
     r.getDrawingBufferSize(tmpV2d);
-    this.mirror.setSize(tmpV2d.x * s.reflections, tmpV2d.y * s.reflections);
-    this.mirror.far = Math.min(260, s.viewDistance);
+    this.mirror.setSize(Math.max(64, tmpV2d.x * s.reflections * load), Math.max(36, tmpV2d.y * s.reflections * load));
+    this.mirror.far = Math.min(260, s.viewDistance * (low ? 0.5 : 0.85)) * (0.6 + 0.4 * load);
+    // Spiegelebene: Boden dort, wo man hinschaut (an Hängen passt sie so im Bildmittelpunkt)
     const cp = this.camera.position;
-    this.mirror.render(r, this.scene, this.camera, this.city.groundHeight(cp.x, cp.z));
+    this.camera.getWorldDirection(tmpV);
+    const fx = cp.x + tmpV.x * 12, fz = cp.z + tmpV.z * 12;
+    const gy = Math.min(cp.y - 0.3, this.city.groundHeight(fx, fz));
+    this.mirror.render(r, this.scene, this.camera, gy);
   }
 
   /** Funken (Metall) oder Glassplitter */

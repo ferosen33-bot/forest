@@ -447,7 +447,6 @@ export function farWheels(list: { tire: THREE.BufferGeometry; rim: THREE.BufferG
 
 // ------------------------------------------------------------------ Anbauteile: Wischer, Antenne, Auspuff
 
-const WIPER = new THREE.Color('#0b0b0c');
 const PIPE_IN = new THREE.Color('#050505');
 const TRIM_ALU = new THREE.Color('#b9bbbf');
 
@@ -458,6 +457,22 @@ export interface AddOns {
   fin: THREE.BufferGeometry | null;
   /** Auspuff-Endrohre (Chrom) */
   chrome: THREE.BufferGeometry | null;
+  /** Scheibenwischer als eigenes Teil: je Ecke Drehpunkt (wPivot) und Drehachse (wAxis, Richtung nach oben wischend) */
+  wipers: THREE.BufferGeometry | null;
+}
+
+/** Wischer-Teil vorbereiten: nur Lage und Normale, dazu Drehpunkt und -achse je Ecke */
+function wiperPart(g: THREE.BufferGeometry, pivot: THREE.Vector3, axis: THREE.Vector3): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', src.getAttribute('position'));
+  out.setAttribute('normal', src.getAttribute('normal'));
+  const n = out.getAttribute('position').count;
+  const pv = new Float32Array(n * 3), ax = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pv.set([pivot.x, pivot.y, pivot.z], i * 3); ax.set([axis.x, axis.y, axis.z], i * 3); }
+  out.setAttribute('wPivot', new THREE.BufferAttribute(pv, 3));
+  out.setAttribute('wAxis', new THREE.BufferAttribute(ax, 3));
+  return out;
 }
 
 function tubeAlong(pts: THREE.Vector3[], r: number, radial = 6): THREE.BufferGeometry {
@@ -476,6 +491,7 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
   const dark: THREE.BufferGeometry[] = [];
   let fin: THREE.BufferGeometry | null = null;
   const chrome: THREE.BufferGeometry[] = [];
+  const wiperParts: THREE.BufferGeometry[] = [];
 
   if (glass) {
     const gc = new AxisCaster(glass);
@@ -501,7 +517,7 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
         hitsN.push(h.n);
       }
       if (pts.length < 4) continue;
-      dark.push(tinted(tubeAlong(pts, 0.0075, 6), WIPER));
+      const blade = tubeAlong(pts, 0.0075, 6);
       // Arm: vom Drehpunkt auf dem Windlauf zur Mitte des Wischblatts, leicht darüber
       const ex = edge(hw * px);
       const pv = ex !== null ? cast.cast(1, hw * px, ex + sg * 0.035, true) : null;
@@ -509,8 +525,32 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
         const mid = pts[Math.floor(pts.length / 2)].clone().addScaledVector(hitsN[Math.floor(pts.length / 2)], 0.012);
         const p0 = pv.p.clone().addScaledVector(pv.n, 0.022);
         const pm = p0.clone().lerp(mid, 0.5).addScaledVector(pv.n, 0.012);
-        dark.push(tinted(tubeAlong([p0, pm, mid], 0.0055, 5), WIPER));
-        dark.push(tinted(onSurface(new THREE.CylinderGeometry(0.017, 0.02, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, 0.011), pv, 0), WIPER));
+        // Drehachse: mittlere Scheibennormale (so bleibt das Blatt beim Wischen auf dem Glas)
+        const axis = new THREE.Vector3();
+        for (const n of hitsN) axis.add(n);
+        axis.normalize();
+        // Richtung so wählen, dass die Blattspitze nach oben wandert
+        const tip = pts[pts.length - 1].clone().sub(pv.p);
+        const up = tip.clone().applyAxisAngle(axis, 0.2).y - tip.y;
+        if (up < 0) axis.negate();
+        const pivot = pv.p.clone();
+        wiperParts.push(
+          wiperPart(blade, pivot, axis),
+          wiperPart(tubeAlong([p0, pm, mid], 0.0055, 5), pivot, axis),
+          wiperPart(onSurface(new THREE.CylinderGeometry(0.017, 0.02, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, 0.011), pv, 0), pivot, axis),
+        );
+      } else {
+        // kein Windlauf getroffen: Drehpunkt auf dem Blatt an der Stelle des Drehpunkts, Achse = Scheibennormale
+        let k = 0;
+        for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i].x - hw * px) < Math.abs(pts[k].x - hw * px)) k = i;
+        const axis = new THREE.Vector3();
+        for (const n of hitsN) axis.add(n);
+        axis.normalize();
+        const pivot = pts[k].clone();
+        const far = Math.abs(pts[0].x - pivot.x) > Math.abs(pts[pts.length - 1].x - pivot.x) ? pts[0] : pts[pts.length - 1];
+        const tip = far.clone().sub(pivot);
+        if (tip.clone().applyAxisAngle(axis, 0.2).y - tip.y < 0) axis.negate();
+        wiperParts.push(wiperPart(blade, pivot, axis));
       }
     }
 
@@ -673,5 +713,6 @@ export function carAddOns(body: THREE.BufferGeometry, glass: THREE.BufferGeometr
     dark: dark.length ? mergeGeometries(dark) : null,
     fin,
     chrome: chrome.length ? mergeGeometries(chrome.map((g) => g.index ? g.toNonIndexed() : g)) : null,
+    wipers: wiperParts.length ? mergeGeometries(wiperParts) : null,
   };
 }

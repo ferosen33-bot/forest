@@ -26,6 +26,8 @@ export const ATMOS = {
   dryMap: { value: null as THREE.Texture | null },
   dryOrigin: { value: new THREE.Vector2(0, 0) },
   drySize: { value: 1 },
+  /** Schräglage des Regens: waagerechter Versatz je Meter Fall (Regenschatten unter Dächern) */
+  drySlant: { value: new THREE.Vector2(0, 0) },
   /** Wind: Richtung (x, z) und Stärke 0..1 – Palmen biegen sich, Regen fällt schräg */
   wind: { value: new THREE.Vector3(1, 0, 0.15) },
 };
@@ -73,6 +75,7 @@ export function installAtmosphere(): void {
   uniform sampler2D atmosDry;
   uniform vec2 atmosDryOrigin;
   uniform float atmosDrySize;
+  uniform vec2 atmosDrySlant;
   float wetHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float wetNoise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -139,7 +142,11 @@ export function installAtmosphere(): void {
   #endif
   if (atmosWet > 0.001) {
     // unter Vordächern, Markisen und Haltestellen bleibt es trocken
-    vec2 dryUv = (vFogWorld.xz - atmosDryOrigin) / atmosDrySize + 0.5;
+    // schräger Regen: der Schatten eines Dachs liegt windabwärts versetzt (je höher das Dach, desto weiter)
+    vec2 dryUv0 = (vFogWorld.xz - atmosDryOrigin) / atmosDrySize + 0.5;
+    vec2 dslant = atmosDrySlant / atmosDrySize;
+    float dryGuess = max(texture2D(atmosDry, dryUv0 + dslant * 3.0).r * 32.0, texture2D(atmosDry, dryUv0).r * 32.0);
+    vec2 dryUv = dryUv0 + dslant * max(dryGuess - vFogWorld.y, 0.0);
     float dryTop = texture2D(atmosDry, dryUv).r * 32.0;
     float dry = step(0.05, dryTop) * (1.0 - smoothstep(dryTop - 0.3, dryTop - 0.05, vFogWorld.y));
     float wk = atmosWet * (1.0 - dry);
@@ -200,6 +207,7 @@ export function atmosUniforms(shader: { uniforms: Record<string, THREE.IUniform>
   shader.uniforms.atmosDry = ATMOS.dryMap;
   shader.uniforms.atmosDryOrigin = ATMOS.dryOrigin;
   shader.uniforms.atmosDrySize = ATMOS.drySize;
+  shader.uniforms.atmosDrySlant = ATMOS.drySlant;
   shader.uniforms.atmosSunDir = ATMOS.sunDir;
   shader.uniforms.atmosSunColor = ATMOS.sunColor;
   shader.uniforms.atmosHeight = ATMOS.height;

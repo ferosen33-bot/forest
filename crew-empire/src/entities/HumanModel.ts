@@ -10,7 +10,7 @@ import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
 import type { CharacterRig, Outfit, RigPose } from './CharacterModel';
 import { bottomKindOf, garmentGeometryAsync, garmentMaterial, shortSleevesOf, topKindOf } from './Garments';
-import { atmosUniforms } from '../world/Atmosphere';
+import { ATMOS, atmosUniforms } from '../world/Atmosphere';
 import { sunglassesGeometry, sunglassesMaterials } from './Sunglasses';
 import { eyeColorOf, eyeMaterial } from './Eyes';
 import { capGeometry, capMaterials } from './Cap';
@@ -965,6 +965,17 @@ export class HumanModel implements CharacterRig {
       // Griff in der Hand, Schirm senkrecht (leicht nach vorn gegen den Regen)
       const hand = this.arms.r[2];
       this.umbrella!.position.copy(this.root.worldToLocal(hand.getWorldPosition(_v1)));
+      // Wind: Schirm gegen den Wind neigen und in Böen wackeln
+      const w = ATMOS.wind.value;
+      if (w.z > 0.2) {
+        const k = (w.z - 0.2) * 0.55;
+        const t = performance.now() / 1000 + this.root.id;
+        const wob = 1 + 0.35 * Math.sin(t * 3.1) * Math.sin(t * 1.3);
+        // Weltrichtung → Richtung im Körper (nur Drehung um die Hochachse)
+        this.root.getWorldQuaternion(_q1);
+        _v1.set(-w.x, 0, -w.y).applyQuaternion(_q1.invert());
+        this.umbrella!.rotation.set(0.12 + _v1.z * k * wob, 0, -_v1.x * k * wob);
+      } else this.umbrella!.rotation.set(0.12, 0, 0);
     }
   }
 

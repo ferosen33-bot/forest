@@ -14,7 +14,7 @@ const DRY_TOP = 32;
 interface Rect { x0: number; z0: number; x1: number; z1: number; bottom: number; top: number; overhang: boolean }
 
 /** Namen der instanzierten Meshes, deren Instanzen ein Dach bilden */
-const OVERHANG_MESHES = new Set(['detail-awning', 'detail-canopy', 'bus-shelters', 'parasol-color', 'tower-roof', 'entry-canopy', 'market-awning']);
+const OVERHANG_MESHES = new Set(['detail-slab', 'detail-eyebrow', 'detail-awning', 'detail-canopy', 'bus-shelters', 'parasol-color', 'tower-roof', 'entry-canopy', 'market-awning']);
 
 export class CoverMap {
   private rects: Rect[] = [];
@@ -23,6 +23,8 @@ export class CoverMap {
   private data = new Uint8Array(DRY_RES * DRY_RES);
   private bakedX = Infinity;
   private bakedZ = Infinity;
+  /** Vordächer in der Nähe der letzten Trocken-Karte (für Tropfen von den Kanten) */
+  private nearDrip: number[] = [];
 
   constructor() {
     this.tex = new THREE.DataTexture(this.data, DRY_RES, DRY_RES, THREE.RedFormat, THREE.UnsignedByteType);
@@ -44,6 +46,7 @@ export class CoverMap {
   add(x0: number, z0: number, x1: number, z1: number, bottom: number, top: number, overhang: boolean): void {
     const i = this.rects.length;
     this.rects.push({ x0, z0, x1, z1, bottom, top, overhang });
+    this.bakedX = Infinity;
     for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
       for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
         const k = cx * 73856093 ^ cz * 19349663;
@@ -120,6 +123,7 @@ export class CoverMap {
     d.fill(0);
     const half = DRY_SIZE / 2, k = DRY_RES / DRY_SIZE;
     const seen = new Set<number>();
+    this.nearDrip = [];
     for (let gx = Math.floor((cx - half) / CELL); gx <= Math.floor((cx + half) / CELL); gx++) {
       for (let gz = Math.floor((cz - half) / CELL); gz <= Math.floor((cz + half) / CELL); gz++) {
         const l = this.cells.get(gx * 73856093 ^ gz * 19349663);
@@ -129,6 +133,7 @@ export class CoverMap {
           seen.add(i);
           const r = this.rects[i];
           if (!r.overhang) continue;
+          if (r.x1 - r.x0 < 30 && r.z1 - r.z0 < 30) this.nearDrip.push(i);
           const v = Math.max(1, Math.min(255, Math.round((r.top / DRY_TOP) * 255)));
           // 1 Pixel Rand frei lassen, damit außerhalb der Karte nichts als trocken gilt
           const px0 = Math.max(1, Math.ceil((r.x0 - cx + half) * k)), px1 = Math.min(DRY_RES - 2, Math.floor((r.x1 - cx + half) * k));
@@ -144,6 +149,18 @@ export class CoverMap {
     ATMOS.dryMap.value = this.tex;
     ATMOS.dryOrigin.value.set(cx, cz);
     ATMOS.drySize.value = DRY_SIZE;
+  }
+
+  /** Zufälliger Punkt auf der Unterkante eines nahen Vordachs (dort tropft bei Regen Wasser herunter) */
+  dripPoint(out: THREE.Vector3, cx: number, cz: number, r: number): boolean {
+    if (!this.nearDrip.length) return false;
+    const rc = this.rects[this.nearDrip[Math.floor(Math.random() * this.nearDrip.length)]];
+    const side = Math.floor(Math.random() * 4), t = Math.random();
+    const x = side < 2 ? rc.x0 + (rc.x1 - rc.x0) * t : side === 2 ? rc.x0 : rc.x1;
+    const z = side >= 2 ? rc.z0 + (rc.z1 - rc.z0) * t : side === 0 ? rc.z0 : rc.z1;
+    if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) return false;
+    out.set(x, rc.bottom, z);
+    return true;
   }
 }
 

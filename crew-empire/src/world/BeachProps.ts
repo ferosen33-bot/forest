@@ -6,6 +6,32 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import { canvasTexture, instanced, mergePlain, mergeTinted, placeYaw } from './MeshKit';
+import { ATMOS, atmosUniforms } from './Atmosphere';
+
+/** Schirmstoff flattert zwischen den Streben – im Sturm kräftig */
+function flutter(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  mat.onBeforeCompile = (sh) => {
+    atmosUniforms(sh, mat);
+    sh.uniforms.uWind = ATMOS.wind;
+    sh.uniforms.uWTime = ATMOS.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uWind; uniform float uWTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float rr = length(transformed.xz) / 1.65;
+        vec3 ip = vec3(0.0);
+        #ifdef USE_INSTANCING
+          ip = instanceMatrix[3].xyz;
+        #endif
+        float ph = ip.x * 0.5 + ip.z * 0.3;
+        float ang = atan(transformed.z, transformed.x);
+        float ws = uWind.z;
+        transformed.y += sin(uWTime * (4.0 + ws * 9.0) + ang * 4.0 + ph) * rr * rr * (0.006 + ws * 0.07);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'parasol-flutter';
+  return mat;
+}
 
 export interface Umbrella { m: THREE.Matrix4; c: THREE.Color }
 
@@ -259,11 +285,11 @@ export class BeachProps {
     // --- Sonnenschirme
     if (umbrellas.length) {
       const p = parasolParts(lite);
-      const fabric = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
+      const fabric = flutter(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }));
       const mats = umbrellas.map((u) => u.m);
       const im = instanced(group, p.colored, fabric, mats, !lite, false, 'parasol-color');
       umbrellas.forEach((u, i) => im.setColorAt(i, u.c));
-      instanced(group, p.white, new THREE.MeshStandardMaterial({ color: '#f6f1e6', roughness: 0.85, side: THREE.DoubleSide }), mats, !lite, false, 'parasol-white');
+      instanced(group, p.white, flutter(new THREE.MeshStandardMaterial({ color: '#f6f1e6', roughness: 0.85, side: THREE.DoubleSide })), mats, !lite, false, 'parasol-white');
       instanced(group, p.frame, new THREE.MeshStandardMaterial({ color: '#e8e8e8', roughness: 0.35, metalness: 0.7 }), mats, false, false, 'parasol-frame');
       instanced(group, p.wood, new THREE.MeshStandardMaterial({ color: '#b08a5c', roughness: 0.7 }), mats, false, true, 'parasol-pole');
     }
