@@ -11,6 +11,7 @@ import type { Outfit } from '../entities/CharacterModel';
 import { civilianOutfit, policeOutfit } from '../game/Factions';
 import { photoPbrRepeat } from './Assets';
 import { CollisionWorld } from './Collision';
+import { Crowd } from './Crowd';
 import { INTERIOR_ORIGIN, type InteriorPoint } from './Interior';
 import { propObject } from './Props';
 import { neonSign } from './Textures';
@@ -101,7 +102,7 @@ function boardTexture(kind: BuildingKind, style: InteriorStyle = 'city'): THREE.
 }
 
 /** Linoleum mit feinen Sprenkeln und Fugen (Krankenhaus) */
-function linoTexture(): THREE.CanvasTexture {
+export function linoTexture(): THREE.CanvasTexture {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
@@ -123,7 +124,7 @@ function linoTexture(): THREE.CanvasTexture {
 }
 
 /** Schriftzug (Empfangstheke, Türen) */
-function labelTexture(text: string, fg: string, bg: string | null, w = 512, h = 128): THREE.CanvasTexture {
+export function labelTexture(text: string, fg: string, bg: string | null, w = 512, h = 128): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const x = c.getContext('2d')!;
@@ -154,7 +155,10 @@ export class PublicInterior implements Ground {
   private screenMats: THREE.MeshBasicMaterial[] = [];
   private time = 0;
 
-  constructor(readonly kind: BuildingKind, readonly style: InteriorStyle = 'city', title = '') {
+  /** Wartende, Kolleginnen und Kollegen, Patienten */
+  private crowd: Crowd;
+
+  constructor(readonly kind: BuildingKind, readonly style: InteriorStyle = 'city', title = '', people = 4) {
     const D = DEFS[kind];
     const O = INTERIOR_ORIGIN;
     this.group.position.copy(O);
@@ -626,6 +630,41 @@ export class PublicInterior implements Ground {
       { pos: new THREE.Vector3(O.x - 3, h - 0.4, O.z + 3), color: tint, intensity: li * 0.9, distance: 14 },
       { pos: new THREE.Vector3(O.x + 3, h - 0.4, O.z + 3), color: tint, intensity: li * 0.9, distance: 14 },
     );
+    // ---- Menschen: Wartende auf den Schalensitzen, Kollegen an den Schreibtischen, Patienten
+    this.crowd = new Crowd(this.group, this);
+    let seed = (kind.length * 977 + style.length * 131 + title.length * 17) >>> 0;
+    const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const civ = () => new Character('civilian', civilianOutfit(2000 + Math.floor(R() * 90000)), 100, null, '');
+    const at = (ch: Character, lx: number, lz: number, yaw: number, sit: boolean, y = 0.5, role: 'staff' | 'guest' = 'guest') =>
+      this.crowd.add(ch, role, sit ? 'sit' : 'stand', O.x + lx, O.z + lz, yaw, sit ? 'sit' : 'none', y);
+    const waitSeats: [number, number][] = [];
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) waitSeats.push([-hw + 1.6 + 0.45 + i * 1.0, 1.6 + row * 2.2 + 0.04]);
+    waitSeats.sort(() => R() - 0.5);
+    const nWait = Math.min(waitSeats.length, Math.max(1, people - 1));
+    for (let i = 0; i < nWait; i++) {
+      const [x, z] = waitSeats[i];
+      const n = at(civ(), x, z, 0, true, 0.48);
+      if (police && R() < 0.25) n.ch.name = 'Festgenommen';
+    }
+    const colleague = (o: Outfit, nm: string) => new Character('civilian', o, 100, null, nm);
+    if (police) {
+      const ds = people >= 4 ? [-5, -2.6] : [-2.6];
+      ds.forEach((x, i) => at(colleague(staffOutfit('police', style), i ? 'Kommissar Brandt' : 'Officer Lee'), x, -4.6 + 0.62, Math.PI, true, 0.52, 'staff'));
+    } else if (!jc) {
+      // Patient sitzt auf dem zweiten Bett, Ärztin steht daneben
+      at(civ(), -7 + 2.4 + 0.25, -hd + 1.6, Math.PI / 2, true, 0.72);
+      if (people >= 4) at(colleague({ ...staffOutfit('hospital', style), jacket: '#f6f8f8', pants: '#3a4a5c' }, 'Dr. Weiss'), -7 + 2.4 + 1.25, -hd + 2.1, -Math.PI / 2 - 0.4, false, 0, 'staff');
+    } else {
+      // Sachbearbeiter an den Schaltern, Besucher davor
+      [-6.2, -3.4, 3.6].forEach((x, i) => {
+        if (i >= Math.max(1, Math.floor(people / 2))) return;
+        at(colleague(staffOutfit('jobcenter', style), ['Frau Aydin', 'Herr Kruse', 'Frau Moreau'][i]), x, -4.9 - 0.8, 0, true, 0.52, 'staff');
+        if (R() < 0.7) at(civ(), x, -4.9 + 0.85, Math.PI, true, 0.52);
+      });
+    }
+    // jemand liest die Aushänge
+    if (people >= 6) at(civ(), hw - 1.3, 3.0, Math.PI / 2, false);
+
     // Wanduhr
     add(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24).rotateX(Math.PI / 2), whiteM, -hw + 0.03, 2.6, -1.5, false).rotation.y = Math.PI / 2;
     add(new THREE.TorusGeometry(0.3, 0.025, 6, 24), darkM, -hw + 0.06, 2.6, -1.5, false).rotation.y = Math.PI / 2;
@@ -665,6 +704,7 @@ export class PublicInterior implements Ground {
       c.object.rotation.y = c.heading;
     }
     c.model.update(dt, 0);
+    this.crowd.update(dt, viewer);
     for (const f of this.fans) f.rotation.y += dt * 3.2;
     for (let i = 0; i < this.screenMats.length; i++) {
       const k = 0.85 + Math.sin(this.time * (1.3 + i * 0.4) + i) * 0.1;
@@ -676,6 +716,7 @@ export class PublicInterior implements Ground {
   dispose(): void {
     this.group.removeFromParent();
     this.clerk.dispose();
+    this.crowd.dispose();
     for (const d of this.disposables) d.dispose();
   }
 }

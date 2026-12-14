@@ -13,6 +13,7 @@ import { addPropInstances, propParts } from './Props';
 import { FacadeDetails } from './Facades';
 import { addInteriors, INTERIOR_UNIFORMS } from './WindowInteriors';
 import { buildEntrance, buildGarageDoor } from './Entrances';
+import { DoorIndex, hashStr, robRoom, roomName, shopRoom, type BuildingDoor, type RoomStyle, type RoomType } from './Doors';
 import { TrafficSignals, type Light } from './TrafficLights';
 import { DIRS, RoadGraph, type Dir } from './RoadGraph';
 import { RoadMask, SOLARA_I0, SOLARA_K0, townOfPoint, WORLD, XS, ZS } from './WorldMap';
@@ -118,6 +119,14 @@ export interface Service {
   heading: number;
 }
 
+/** Platz für Stadtleben: Bank (2 Sitze), Haltestelle (Wartende), Plauder-Ecke, Straßencafé-Tisch */
+export interface HangSpot {
+  x: number; z: number; y: number;
+  /** Blickrichtung (Sitzende/Wartende) */
+  yaw: number;
+  kind: 'bench' | 'wait' | 'chat' | 'cafe';
+}
+
 export interface RobSpot {
   id: string;
   name: string;
@@ -167,6 +176,8 @@ export class City {
   readonly depotHeading = -Math.PI / 2;
   /** Haltepunkte der Bushaltestellen (auf der Fahrbahn vor dem Wartehäuschen) */
   readonly busStopSpots: { x: number; z: number; heading: number }[] = [];
+  /** Plätze, an denen Leute sitzen, warten oder plaudern */
+  readonly hangSpots: HangSpot[] = [];
   /** Standpunkte vor den Müllcontainern (Gehweg) */
   readonly dumpsterSpots: THREE.Vector3[] = [];
   /** Angelplätze: Ende der Stege (Blick aufs Meer = +x) */
@@ -283,6 +294,7 @@ export class City {
       { kind: 'gun', town: 'solara', name: 'Waffenladen Solara Bay', pos: this.gunShopPoint, heading: Math.atan2(this.gunShopNormal.x, this.gunShopNormal.z) },
       { kind: 'tuning', town: 'solara', name: 'Neon Motors Tuning', pos: this.tuningPoint, heading: 0 },
     );
+    this.buildDoors();
     this.finalizeBuildings();
     this.finalizeLamps();
     this.finalizeProps();
@@ -290,6 +302,117 @@ export class City {
 
     this.collision.bounds = { minX: WORLD.minX, minZ: WORLD.minZ, maxX: CITY.shore + 6, maxZ: WORLD.maxZ };
     this.setNight(1);
+  }
+
+  /** alle begehbaren Gebäudetüren */
+  doors!: DoorIndex;
+
+  /** Türen sammeln: Überfall-Läden und Banken, Waffenläden, Ladentüren und Lobbys in Solara, Häuser der Kleinstädte */
+  private buildDoors(): void {
+    const list: BuildingDoor[] = [];
+    const taken: { x: number; z: number }[] = [];
+    const busy = (x: number, z: number, r: number) => taken.some((q) => Math.hypot(q.x - x, q.z - z) < r);
+    const styleOf = (x: number, z: number): RoomStyle => {
+      const t = townOfPoint(x, z, 60);
+      return !t || t.style === 'city' ? 'city' : t.style;
+    };
+    const townId = (x: number, z: number) => townOfPoint(x, z, 60)?.id ?? 'solara';
+    // Anlaufstellen (Revier, Arzt, Arbeitsamt, Werkstatt) und Wohnungen haben schon eigene Türen
+    for (const sv of this.services) if (sv.kind !== 'gun') taken.push({ x: sv.pos.x, z: sv.pos.z });
+    for (const p of this.properties) taken.push({ x: p.door.x, z: p.door.z });
+    for (const r of this.robSpots) {
+      const type = robRoom(r.name, r.bank);
+      list.push({ id: `rob_${r.id}`, out: new THREE.Vector3(r.x, 0, r.z), heading: Math.atan2(r.nx, r.nz), type, name: r.name, style: styleOf(r.x, r.z), town: townId(r.x, r.z), rob: r.id });
+      taken.push({ x: r.x, z: r.z });
+    }
+    for (const sv of this.services) {
+      if (sv.kind !== 'gun') continue;
+      list.push({ id: `gun_${sv.town}`, out: sv.pos.clone(), heading: sv.heading, type: 'gun', name: sv.name, style: styleOf(sv.pos.x, sv.pos.z), town: sv.town });
+      taken.push({ x: sv.pos.x, z: sv.pos.z });
+    }
+    for (const d of this.details.doors) {
+      const ox = d.x + d.nx * 1.0, oz = d.z + d.nz * 1.0;
+      if (busy(ox, oz, 4)) continue;
+      const id = `f${Math.round(d.x * 10)}_${Math.round(d.z * 10)}`;
+      const h = hashStr(id);
+      const type: RoomType = d.kind === 'lobby' ? 'office' : shopRoom(h);
+      list.push({ id, out: new THREE.Vector3(ox, CITY.curb, oz), heading: Math.atan2(d.nx, d.nz), type, name: roomName(type, h), style: 'city', town: 'solara' });
+    }
+    for (const d of this.towns?.doors ?? []) {
+      const ox = d.x + d.nx * 1.2, oz = d.z + d.nz * 1.2;
+      if (busy(ox, oz, 3)) continue;
+      const id = `${d.kind}${Math.round(d.x * 10)}_${Math.round(d.z * 10)}`;
+      const type: RoomType = d.kind === 'motel' ? 'motel' : 'home';
+      list.push({ id, out: new THREE.Vector3(ox, 0, oz), heading: Math.atan2(d.nx, d.nz), type, name: roomName(type, hashStr(id)), style: d.style, town: d.town });
+    }
+    for (const d of list) d.out.y = this.groundHeight(d.out.x, d.out.z);
+    this.doors = new DoorIndex(list);
+    this.buildStreetLife(list);
+  }
+
+  /** Straßencafé-Tische vor Cafés und Bars, Plauder-Ecken vor Läden */
+  private buildStreetLife(list: BuildingDoor[]): void {
+    const tables: THREE.Matrix4[] = [], chairs: THREE.Matrix4[] = [], shades: THREE.Matrix4[] = [];
+    const Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const free = (x: number, z: number, r: number) => ![[0, 0], [r, r], [-r, r], [r, -r], [-r, -r]].some(([a, b]) => this.collision.wallAt(x + a, z + b, 0));
+    const tooClose = (x: number, z: number, r: number) => this.hangSpots.some((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r);
+    for (const d of list) {
+      if (d.type === 'home' || d.type === 'motel' || d.type === 'office' || d.type === 'bank' || d.type === 'gun') continue;
+      const h = hashStr(d.id);
+      const nx = Math.sin(d.heading), nz = Math.cos(d.heading);
+      const tx = nz, tz = -nx;
+      const side = h & 1 ? 1 : -1;
+      if ((d.type === 'cafe' || d.type === 'bar' || d.type === 'diner') && (h >>> 2) % 3 !== 0) {
+        // Tisch seitlich vor dem Eingang, zwei Stühle links und rechts
+        const x = d.out.x + tx * 2.7 * side + nx * 0.7, z = d.out.z + tz * 2.7 * side + nz * 0.7;
+        if (free(x, z, 1.0) && !tooClose(x, z, 1.8)) {
+          const y = this.groundHeight(x, z);
+          tables.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), one));
+          if ((h >>> 5) % 2) shades.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, h % 6), one));
+          for (const s of [-1, 1]) {
+            const cx = x + tx * 0.62 * s, cz = z + tz * 0.62 * s;
+            const yaw = Math.atan2(-tx * s, -tz * s);
+            chairs.push(new THREE.Matrix4().compose(new THREE.Vector3(cx, y, cz), new THREE.Quaternion().setFromAxisAngle(Y, yaw), one));
+            this.hangSpots.push({ x: cx, z: cz, y, yaw, kind: 'cafe' });
+          }
+          this.collision.add({ minX: x - 0.4, minZ: z - 0.4, maxX: x + 0.4, maxZ: z + 0.4 });
+          continue;
+        }
+      }
+      if ((h >>> 7) % 3 === 0) {
+        const x = d.out.x + tx * 2.4 * -side + nx * 0.4, z = d.out.z + tz * 2.4 * -side + nz * 0.4;
+        if (free(x, z, 0.8) && !tooClose(x, z, 3)) this.hangSpots.push({ x, z, y: this.groundHeight(x, z), yaw: d.heading, kind: 'chat' });
+      }
+    }
+    if (!tables.length) return;
+    const metal = new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.4, metalness: 0.7 });
+    const top = new THREE.MeshStandardMaterial({ color: '#f2efe8', roughness: 0.35 });
+    const tg = mergeGeometries([
+      new THREE.CylinderGeometry(0.36, 0.36, 0.035, 18).translate(0, 0.73, 0),
+      new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8).translate(0, 0.36, 0),
+      new THREE.CylinderGeometry(0.22, 0.24, 0.025, 14).translate(0, 0.012, 0),
+    ])!;
+    const cg = mergeGeometries([
+      new THREE.BoxGeometry(0.42, 0.04, 0.4).translate(0, 0.46, 0),
+      new THREE.BoxGeometry(0.42, 0.42, 0.03).rotateX(-0.12).translate(0, 0.7, -0.2),
+      ...[[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]].map(([a, b]) => new THREE.CylinderGeometry(0.014, 0.014, 0.46, 5).translate(a, 0.23, b)),
+    ])!;
+    const inst = (geo: THREE.BufferGeometry, m: THREE.Material, mats: THREE.Matrix4[]) => {
+      const im = new THREE.InstancedMesh(geo, m, mats.length);
+      mats.forEach((mx, i) => im.setMatrixAt(i, mx));
+      im.castShadow = im.receiveShadow = true;
+      this.group.add(im);
+    };
+    inst(tg, top, tables);
+    inst(cg, metal, chairs);
+    if (shades.length) {
+      const sg = mergeGeometries([
+        new THREE.CylinderGeometry(0.025, 0.025, 2.3, 6).translate(0, 1.15, 0),
+        new THREE.ConeGeometry(1.25, 0.45, 8, 1, true).translate(0, 2.35, 0),
+      ])!;
+      const sm = new THREE.MeshStandardMaterial({ color: '#e8d5b0', roughness: 0.85, side: THREE.DoubleSide });
+      inst(sg, sm, shades);
+    }
   }
 
   /** Bodenhöhe (Gehweg ist eine Bordsteinkante höher als die Straße). */
@@ -872,6 +995,7 @@ export class City {
 
   /** Straßenmöbel merken (Instanz-Matrix + Kollision). hx/hz = halbe Ausdehnung quer/längs. */
   private place(kind: keyof City['furniture'], x: number, z: number, yaw: number, r: number, hx = r, hz = r): void {
+    if (kind === 'bench') this.hangSpots.push({ x, z, y: CITY.curb, yaw, kind: 'bench' });
     this.furniture[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(x, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
     if (r <= 0 && hx <= 0) return;
     // Box in Weltachsen (Bänke stehen immer parallel zu einer Straße)
@@ -952,6 +1076,7 @@ export class City {
           sp.busSigns.push(placeYawM(sx, curb, sz, yaw));
           shelters.push({ x: cx, z: cz, ax: dx, az: dz });
           this.busStopSpots.push({ x: cx + e.ox * (depth + 2.2), z: cz + e.oz * (depth + 2.2), heading: Math.atan2(-dx, -dz) });
+          this.hangSpots.push({ x: cx + e.ox * 1.35, z: cz + e.oz * 1.35, y: curb, yaw, kind: 'wait' });
           const hx = Math.abs(dx) * 1.95 + Math.abs(e.ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(e.oz) * 0.82;
           this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
           this.collision.add({ minX: sx - 0.08, minZ: sz - 0.08, maxX: sx + 0.08, maxZ: sz + 0.08 });
@@ -1042,6 +1167,7 @@ export class City {
         this.street.busStops.push(placeYawM(cx, CITY.curb, cz, yaw));
         this.street.busSigns.push(placeYawM(sx, CITY.curb, sz, yaw));
         this.busStopSpots.push({ x: cx + ox * (2.68 + 2.2), z: cz + oz * (2.68 + 2.2), heading: Math.atan2(-dx, -dz) });
+        this.hangSpots.push({ x: cx + ox * 1.35, z: cz + oz * 1.35, y: CITY.curb, yaw, kind: 'wait' });
         const hx = Math.abs(dx) * 1.95 + Math.abs(ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(oz) * 0.82;
         this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
       },

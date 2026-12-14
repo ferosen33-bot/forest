@@ -28,6 +28,8 @@ const SHARE_RANGE = 30;
 
 export interface RobHost {
   readonly player: Character;
+  /** wo der Spieler für den Überfall zählt (drinnen: vor der Ladentür) */
+  readonly pos: THREE.Vector3;
   readonly mp: Multiplayer;
   readonly chat: Chat;
   readonly spots: readonly RobSpot[];
@@ -145,7 +147,7 @@ export class Robbery {
   /** Überfall läuft: Fortschritt, Abbruch, Beute */
   update(dt: number): void {
     const h = this.h;
-    const p = h.player.position;
+    const p = h.pos;
     const j = this.joined;
     if (j) {
       j.t += dt;
@@ -208,7 +210,7 @@ export class Robbery {
     if (w !== 'rob' && w !== 'robEnd') return;
     const spot = h.spots.find((s) => s.id === id);
     if (!spot) return;
-    const p = h.player.position;
+    const p = h.pos;
     const d = Math.hypot(spot.x - p.x, spot.z - p.z);
     const cooldown = spot.bank ? BANK_COOLDOWN_MS : ROB_COOLDOWN_MS;
     if (w === 'rob') {

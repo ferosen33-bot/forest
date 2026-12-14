@@ -202,6 +202,8 @@ export class FacadeDetails {
   private lists = new Map<DetailKind, { m: THREE.Matrix4; c?: THREE.Color }[][]>();
   private readonly q = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
+  /** begehbare Türen: Ladentüren im Erdgeschoss und Drehtüren der Bürotürme (Weltlage, Außen-Normale) */
+  readonly doors: { x: number; z: number; nx: number; nz: number; kind: 'shop' | 'lobby' }[] = [];
 
   /** lite = schwache Geräte: keine Fensterbänke, Rahmen und Klimageräte. `collide` meldet begehbare Hindernisse. */
   constructor(private half: number, private lite = false, private collide: (b: { minX: number; minZ: number; maxX: number; maxZ: number }) => void = () => {}) {}
@@ -240,6 +242,7 @@ export class FacadeDetails {
         if (s < 0.7 || s > len - 0.7) continue;
         const [px, pz] = at(s, 0.01);
         if (!this.lite) this.add('door', px, 0, pz, yaw);
+        this.doors.push({ x: px, z: pz, nx, nz, kind: 'shop' });
         if (s > 1.2) { const [lx, lz] = at(s - SHOP_DOOR_W / 2 - 0.42, 0.01); this.add('sconce', lx, 2.75, lz, yaw); }
       }
     }
@@ -254,6 +257,7 @@ export class FacadeDetails {
         const s = Math.round(len / 2 / BAY_W) * BAY_W;
         const [px, pz] = at(s);
         this.add('revolveGlass', px, 0, pz, yaw);
+        this.doors.push({ x: px, z: pz, nx, nz, kind: 'lobby' });
         this.add('revolveFrame', px, 0, pz, yaw);
         this.add('canopy', px, 3.35, pz, yaw, 5.2, 1, 1);
         const ex = Math.abs(dx) * 1.15 + Math.abs(nx) * 1.1, ez = Math.abs(dz) * 1.15 + Math.abs(nz) * 1.1;

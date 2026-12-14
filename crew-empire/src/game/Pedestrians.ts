@@ -151,7 +151,11 @@ export class Pedestrians {
         w.fleeFrom.copy(at);
       }
     }
+    this.onPanic?.(at, radius);
   }
+
+  /** Gewalt auch an Sitzende/Wartende und Tauben weitergeben */
+  onPanic?: (at: THREE.Vector3, radius: number) => void;
 
   /** Nach dem Weglaufen zurück ins Wegenetz: zur nächsten Ecke */
   private rejoin(w: Walker): void {

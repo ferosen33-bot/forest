@@ -105,6 +105,9 @@ const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string
 
 export class Towns {
   readonly plants: Plant[] = [];
+  /** Haustüren der Kleinstädte (Wohnhäuser, Lehmhäuser, Motelzimmer): Lage an der Fassade, Außen-Normale */
+  readonly doors: { x: number; z: number; nx: number; nz: number; kind: 'house' | 'adobe' | 'motel'; town: string; style: 'suburb' | 'desert' }[] = [];
+  private curTown: TownDef | null = null;
   /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
   private natureTiles: NatureTile[] = [];
   /** Baumarten für Ersatzbilder: Teile und je Kachel die Platzierungen */
@@ -537,6 +540,7 @@ export class Towns {
   // ------------------------------------------------------------------ Städte
 
   private buildTown(t: TownDef): void {
+    this.curTown = t;
     const x0 = lineX(t.i0) - HALF, x1 = lineX(t.i1) + HALF, z0 = lineZ(t.k0) - HALF, z1 = lineZ(t.k1) + HALF;
     this.asphalt.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, 3.4);
     const desert = t.style === 'desert';
@@ -683,6 +687,7 @@ export class Towns {
       if (Math.abs(sx - doorX) < 1.3) continue;
       this.plants.push({ kind: r.chance(0.5) ? 'shrub' : 'shrub2', x: sx, z: fz + fo * 1.1, y: CURB, s: r.range(0.55, 0.85), yaw: r.range(0, 6.28) });
     }
+    if (!sale && this.curTown) this.doors.push({ x: doorX, z: fz, nx: 0, nz: fo, kind: 'house', town: this.curTown.id, style: 'suburb' });
     if (sale) this.h.property(`house_${sale.id}`, `Landhaus ${sale.name}`, 32000, 2, doorX, fz + fo * 1.4, Math.atan2(0, fo));
   }
 
@@ -735,6 +740,7 @@ export class Towns {
       const kind: NatureKind = r.pick(['quiver', 'rooibos', 'rooibos', 'boulder']);
       this.plants.push({ kind, x: px, z: pz, y: CURB, s: kind === 'quiver' ? r.range(1.3, 1.9) : kind === 'boulder' ? r.range(0.4, 0.7) : r.range(1.4, 2.2), yaw: r.range(0, 6.28) });
     }
+    if (!sale && this.curTown) this.doors.push({ x: vx, z: fz, nx: 0, nz: fo, kind: 'adobe', town: this.curTown.id, style: 'desert' });
     if (sale) this.h.property(`adobe_${sale.id}`, `Lehmhaus ${sale.name}`, 14000, 1, vx, fz + fo * (vd + 0.6), Math.atan2(0, fo));
   }
 
@@ -1049,7 +1055,10 @@ export class Towns {
       this.h.collision.add({ minX: x - 0.12, minZ: lz1 + 2.33, maxX: x + 0.12, maxZ: lz1 + 2.57 });
     }
     trim.setColor(new THREE.Color('#2f6f73'));
-    for (let x = mx0 + 2.6; x < mx1 - 1; x += 4.5) this.panel(trim, x - 0.5, x + 0.5, lz1 + 0.04, y0, y0 + 2.2, 1);
+    for (let x = mx0 + 2.6; x < mx1 - 1; x += 4.5) {
+      this.panel(trim, x - 0.5, x + 0.5, lz1 + 0.04, y0, y0 + 2.2, 1);
+      this.doors.push({ x, z: lz1, nx: 0, nz: 1, kind: 'motel', town: t.id, style: t.style === 'desert' ? 'desert' : 'suburb' });
+    }
     // Parkplätze vor den Zimmern
     for (let x = mx0 + 2.6; x < mx1 - 1; x += 4.5) if (this.rng.chance(0.4)) this.h.parking(x, lz1 + 6.5, Math.PI);
     this.asphalt.top((x0 + x1) / 2, (lz1 + z1 - SIDEWALK) / 2, x1 - x0 - 2 * SIDEWALK, z1 - SIDEWALK - lz1, CURB + 0.012, 3.4);

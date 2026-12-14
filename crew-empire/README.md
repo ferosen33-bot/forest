@@ -142,6 +142,20 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Landstraße führt über einen Hügel, KI-Verkehr fährt darüber](docs/screenshot-127.png)
 ![Landstraße steigt vor dem Auto an](docs/screenshot-128.png)
 ![Kreuzung auf dem Land mit Stoppschildern, Wegweisern und Hügeln](docs/screenshot-129.png)
+![Café von innen: Theke mit Kuchenvitrine, Tische, Gäste und Bedienung](docs/screenshot-130.png)
+![Bar von innen: Tresen mit Flaschenregal, Hocker, Neonschild und Gäste](docs/screenshot-131.png)
+![Diner von innen: Sitznischen, Tresen mit Hockern und Karte an der Wand](docs/screenshot-132.png)
+![Supermarkt von innen: Regalgänge, Kühlregal, Kasse und Kundschaft](docs/screenshot-133.png)
+![Friseur von innen: Spiegelplätze, Friseurstühle und Wartebank](docs/screenshot-134.png)
+![Bankfiliale von innen: Schalter mit Glas, Tresortür und Wartende](docs/screenshot-135.png)
+![Wohnhaus im Vorort von innen: Wohnzimmer mit Sofa, Fernseher und Bewohnern](docs/screenshot-136.png)
+![Büro-Lobby von innen: Empfang, Aufzüge und Sitzgruppe](docs/screenshot-137.png)
+![Polizeirevier Solara: Beamte an den Schreibtischen und Wartende im Vorraum](docs/screenshot-138.png)
+![Café-Tische vor einem Lokal mit Gästen](docs/screenshot-139.png)
+![Leute sitzen auf der Bank vor den Läden](docs/screenshot-140.png)
+![Wartende an der Bushaltestelle](docs/screenshot-141.png)
+![Grüppchen unterhält sich auf dem Gehweg](docs/screenshot-142.png)
+![Tauben picken neben einer Bank auf dem Gehweg](docs/screenshot-143.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -192,6 +206,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Ladenüberfälle** | 8 Läden mit eigenem Leuchtschild (Quickstop 24/7, Bay Liquor, Coral Juwelier, Pier Pfandhaus …), auf der Minikarte gelb. Vor der Tür „ausrauben“, dann 24 s im Laden bleiben, bis die Kasse leer ist (wer weggeht, gefesselt wird oder umfällt, bricht ab). Die Alarmanlage schrillt, Passanten fliehen, es gibt 2 Fahndungssterne für die KI-Polizei, und **Polizei-Spieler im Dienst bekommen einen stillen Alarm mit GPS**, später auch die Meldung „Täter mit Beute auf der Flucht“. Beute je nach Laden 220–1.300 $. Danach ist die Kasse 8 Minuten leer – für alle Spieler. Im Polizeidienst kann man nicht rauben |
 | **Bankraub** | Die Bank „Solara Bay Savings“ (Leuchtschrift, Säulen, auf der Minikarte türkis) liegt mitten in der Stadt. Der Tresor braucht allein 80 s – andere Spieler in der Nähe bekommen die Aktion „Beim Bankraub helfen“, jeder Helfer und jedes Crew-Mitglied bohrt schneller. 4 Fahndungssterne, Großalarm an alle Polizei-Spieler mit GPS. Beute 4.000–7.000 $, gerecht geteilt unter allen, die am Ende noch dabei sind. Danach ist der Tresor 20 Minuten leer |
 | **Straßenrennen** | Am Steuer `/rennen` (oder Handy → Spieler → „Rennen ausschreiben“). Die Strecke (8 Kontrollpunkte über Kreuzungen) entsteht aus dem Straßennetz und einer Zufallszahl – bei allen Teilnehmern exakt gleich. Fahrer im Umkreis von 140 m werden gefragt, ob sie mitfahren. Nach 25 s (oder `/rennen start`) zählt der Veranstalter für alle 3-2-1 herunter, die Autos stehen bis „LOS!“. Leuchtende Säule am nächsten Kontrollpunkt, GPS, oben Kontrollpunkt, Platz und Zeit. Zieleinlauf mit Rangliste im Chat, Preisgeld 600/300/150 $. Allein fährst du gegen die Uhr. In der Claude-Version gibt es eine **Bestenliste** (Handy → Spieler): Siege, Podestplätze, Rennen und der schnellste Schnitt in km/h |
+| **Begehbare Gebäude** | **Fast jede Tür der drei Städte lässt sich betreten** (rund 770): Läden, Cafés, Bars, Diner, Friseure, Apotheken, Blumenläden, Boutiquen, Waschsalons, Elektronik-, Juwelier- und Pfandläden, Supermärkte, Waffenläden, Banken, Büro-Lobbys, Wohnhäuser im Vorort und in Sierra Rosa sowie die Motelzimmer. An der Tür steht „<Name> betreten“. Drinnen gibt es 18 eingerichtete Raumarten mit eigenem Boden, eigener Wandfarbe, Licht, Möbeln und Waren in offenen Regalen; Fenster folgen der Tageszeit, Bildschirme flimmern. Jeder Raum hat **Personal** mit Namen („Lena · Bedienung“), das sich dir zuwendet und dich begrüßt, und **Gäste**, die je nach Uhrzeit sitzen, stehen, stöbern oder herumgehen. Am Tresen: Supermarkt, Spirituosen- und Pfandladen öffnen den Laden, Café, Bar, Diner, Apotheke, Blumen- und Elektronikladen verkaufen ihre Ware, Juwelier, Friseur und Boutique öffnen den Charakter-Editor, im Waschsalon gibt es eine Wäsche für 5 $, im Waffenladen den Waffenladen, in Bank und Büro ein Gespräch (in der Bank auch Geldautomat bzw. Tresor). Freie Stühle, Sofas und Bänke: „Hinsetzen“. Wohnhäuser: „Bei X klingeln“ – nachts (23–7 Uhr) macht niemand auf, tagsüber wirst du hereingebeten und bekommst etwas zu trinken. Motelzimmer kosten 40 $ und heilen wie die eigene Wohnung. Die Läden zum Überfallen sind innen die echten Läden: Kasse leeren geht drinnen am Tresen, Personal und Gäste heben dann die Hände. Mit Fahndungsstern lässt dich niemand hinein. |
+| **Lebende Straßen** | Mehr Passanten (je nach Grafikstufe 12–38) und dazu Leute, die etwas **tun**: Vor Cafés, Bars und Diners stehen Tische mit Stühlen und Sonnenschirmen, an denen Gäste sitzen. Auf den Bänken sitzen ein bis zwei Leute, an den Bushaltestellen wird gewartet (mit Handy oder verschränkten Armen), auf dem Gehweg stehen Grüppchen und reden. Wie viele draußen sind, hängt von der Uhrzeit ab. Bei Schüssen oder Unfällen springen sie auf und rennen weg. **Tauben** picken neben Bänken und fliegen auf, wenn du oder ein Auto zu nahe kommt; über dem Strand kreisen **Möwen**. Revier, Krankenhaus und Jobcenter sind jetzt besetzt: Beamte sitzen an ihren Schreibtischen, im Krankenhaus liegt ein Patient im Bett und Dr. Weiss steht daneben, im Jobcenter sitzen Mitarbeiter an allen Schaltern, und in den Wartebereichen warten Leute. |
 | **Speichern** | Automatisch im Browser (Aussehen, Geld, Level, Autos, Reviere, Uhrzeit). Als Claude-Artefakt zusätzlich **in deinem Claude-Konto**: auf einem anderen Gerät öffnen und weiterspielen – der neuere Stand gewinnt. Diesen Spielstand sieht nur du. Ohne Anmeldung bleibt alles auf dem Gerät |
 
 ## Steuerung
@@ -330,6 +346,10 @@ src/
     Smoke.ts            Reifenrauch (Partikel)
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
+    Doors.ts            alle betretbaren Türen der Städte: Raumart, Name, Stil, schnelle Suche
+    BuildingInterior.ts 18 eingerichtete Raumarten (Café, Bar, Bank, Wohnhaus …) mit Personal und Gästen
+    Crowd.ts            Menschen in Innenräumen: sitzen, stehen, stöbern, gehen, Hände hoch beim Überfall
+    Birds.ts            Tauben auf den Gehwegen und Möwen über dem Strand
     PublicInterior.ts   begehbares Revier/Sheriff, Krankenhaus/Praxis und Jobcenter/Arbeitsamt in drei Stilen (Stadt, Vorort, Wüste): Empfang mit Mitarbeiter, Spinde, Betten, Schalter
     WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
     Tracers.ts          Leuchtspuren und Einschlag-Funken der Schüsse
@@ -361,6 +381,7 @@ src/
     StopRules.ts        Vorfahrt an Stoppschildern (Allweg-Stopp nach Ankunft, Einmündung: Nebenstraße wartet)
     Fuel.ts             Spritsorten, Tankgrößen, Literpreise je Tankstelle und Uhrzeit
     Pedestrians.ts      Passanten: Gehwege, Warten an der Ampel, Zebrastreifen
+    Hangouts.ts         Leute auf Bänken, an Café-Tischen, an Bushaltestellen und in Grüppchen (nur nahe beim Spieler)
     Sidewalks.ts        Wegenetz der Passanten (Ecken, Übergänge; getestet)
     Wanted.ts           Fahndungssterne + Polizei-KI (getestet)
     Roleplay.ts         Dienste, Uniformen, Gehalt, Interaktionen zwischen Spielern, Notruf, Admin-Anzug
@@ -434,8 +455,8 @@ Dockerfile              Spiel + Server in einem Container
   Fahrgäste ein. Die Spedition fährt jede zweite Tour in eine andere Stadt. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
   (noch) nicht mit dir zusammen dieselbe Tour fahren. Lohn trägt wie alles andere jeder Client selbst ein.
 - **Großkarte – Grenzen:** Die Innenräume in den Kleinstädten haben dieselbe Halle (18 × 14 m) und denselben
-  Grundriss wie in Solara Bay; anders sind Boden, Wände, Decke, Licht, Möbel und Personal. An den drei Schaltern
-  im Arbeitsamt sitzt niemand: Info-Schalter und Stellenbrett öffnen beide dasselbe Jobmenü. Ein Autohaus-Gebäude
+  Grundriss wie in Solara Bay; anders sind Boden, Wände, Decke, Licht, Möbel und Personal. An den Schaltern im
+  Arbeitsamt sitzen jetzt Mitarbeiter, sie öffnen aber wie Info-Schalter und Stellenbrett dasselbe Jobmenü. Ein Autohaus-Gebäude
   gibt es nicht (gekauft wird im Handy). Die Vorfahrtsregel gilt nur für KI-Autos untereinander und gegenüber
   allem, was schon auf die Kreuzung zufährt; Spieler bekommen für ein überfahrenes Stoppschild keinen
   Strafzettel. Wartet ein KI-Auto länger als 12 Sekunden, fährt es, sobald die Kreuzung frei ist (gegen
@@ -487,6 +508,16 @@ Dockerfile              Spiel + Server in einem Container
   der ältere Stand. Gang-Reviere einnehmen geht nur dort, wo du selbst die KI-Wachen schon besiegt hast, und die
   Kämpfe darum sind die normalen Schlägereien. Offene Rechnungen gehen beim Neuladen verloren; ob ein Spieler
   bei der Durchsuchung ehrlich antwortet, prüft niemand.
+- **Begehbare Gebäude & Stadtleben – Grenzen:** Die Innenräume sind Vorlagen je Raumart: Ein Café sieht in
+  allen drei Städten ähnlich aus (Name, Farben, Personal und Gäste wechseln), und der Raum ist nicht so groß oder
+  so geschnitten wie das Haus von außen. Treppen nach oben gibt es nicht, die Büro-Aufzüge sind nur ein Gespräch.
+  Die Polizei folgt dir nicht hinein, darum lässt dich mit Fahndungsstern niemand rein. Personal und Gäste
+  drinnen kann man nicht angreifen; sie sprechen nur ihre Begrüßung und reagieren auf Überfälle mit erhobenen
+  Händen. Leute auf Bänken, an Café-Tischen und in Grüppchen sitzen nur in der Nähe des Spielers (außer Sicht
+  werden sie freigegeben) und lassen sich erst treffen, wenn sie aufgesprungen und weggerannt sind. Der Patient
+  im Krankenhaus sitzt im Bett (eine Liege-Haltung gibt es nicht). Andere Spieler im selben Gebäude sieht man,
+  Personal und Gäste werden aber bei jedem Spieler selbst erzeugt und sitzen bei jedem anders. Tauben und Möwen sind einfache Formen ohne Federn, und die Möwen
+  kreisen nur. Die vielen Leute kosten Leistung; auf schwachen Handys hilft die Grafikstufe „Niedrig“.
 - **Noch echtere Modelle:** Die Autos sind freie Sketchfab-Modelle mittlerer Detailstufe (je 3.000–6.000 Dreiecke).
   Fugen, Griffe und Kennzeichen werden darauf gelegt, die Fahrertür geht auf; die übrigen Türen, Haube und
   Kofferraum sind fest, und die Spiegel bleiben die einfachen aus dem Modell. Echte High-Poly-Autos kannst du als GLB nach `public/assets/models/`

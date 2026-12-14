@@ -12,6 +12,8 @@ import { Crew } from '../game/Crew';
 import { civilianOutfit } from '../game/Factions';
 import { Jobs } from '../game/Jobs';
 import { Pedestrians } from '../game/Pedestrians';
+import { Hangouts } from '../game/Hangouts';
+import { Birds } from '../world/Birds';
 import { Properties } from '../game/Properties';
 import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
@@ -36,6 +38,8 @@ import { Interior, type InteriorPointKind } from '../world/Interior';
 import { openForm } from '../ui/FormDialog';
 import { adminKey, saveAdminKey, answersComplete, JOB_TITLE, MAX_ANSWER, QUESTIONS, type StaffJob } from '../net/Staff';
 import { BUILDING_NAME, BUILDING_ROOM, PublicInterior, type BuildingKind } from '../world/PublicInterior';
+import { BuildingInterior, GREETING } from '../world/BuildingInterior';
+import type { BuildingDoor } from '../world/Doors';
 import { LightPool } from '../world/LightPool';
 import { Palms } from '../world/Palms';
 import { Sky, SkyPhotos } from '../world/Sky';
@@ -68,11 +72,11 @@ import { Chat } from '../ui/Chat';
 import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
 /** Menge an Verkehr/Passanten je Grafikstufe (CPU + Draw Calls) */
-const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: number }> = {
-  low: { cars: 7, peds: 10, drivers: 2 },
-  medium: { cars: 11, peds: 16, drivers: 4 },
-  high: { cars: 15, peds: 22, drivers: 6 },
-  ultra: { cars: 20, peds: 30, drivers: 8 },
+const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: number; hang: number }> = {
+  low: { cars: 7, peds: 12, drivers: 2, hang: 6 },
+  medium: { cars: 11, peds: 20, drivers: 4, hang: 12 },
+  high: { cars: 15, peds: 28, drivers: 6, hang: 18 },
+  ultra: { cars: 20, peds: 38, drivers: 8, hang: 26 },
 };
 
 /** Behandlung in der Klinik */
@@ -113,6 +117,9 @@ export class Game implements GameContext {
   private jobs: Jobs;
   private traffic: Traffic;
   private peds: Pedestrians;
+  /** Leute auf Bänken, an Haltestellen, vor Läden und in Straßencafés */
+  private hangouts: Hangouts;
+  private birds: Birds;
   private police: Police;
   private taxi: Taxi;
   /** Jobcenter-Touren und Angeln */
@@ -121,7 +128,9 @@ export class Game implements GameContext {
   private properties: Properties;
   private tuning: TuningShop;
   /** Innenraum der Wohnung, in der man gerade ist */
-  private interior: Interior | PublicInterior | null = null;
+  private interior: Interior | PublicInterior | BuildingInterior | null = null;
+  /** Tür, durch die man den Laden/das Haus betreten hat */
+  private visit: BuildingDoor | null = null;
   /** im Revier / Krankenhaus */
   private building: BuildingKind | null = null;
   private home: PropertyDef | null = null;
@@ -272,6 +281,10 @@ export class Game implements GameContext {
     this.jobs = new Jobs(this);
     this.traffic = new Traffic(this.scene, this.city, pop.cars, quality === 'low' ? 0.35 : 0.6);
     this.peds = new Pedestrians(this.scene, this.city, pop.peds);
+    this.hangouts = new Hangouts(this.scene, this.city, pop.hang, (c, at) => this.peds.adopt(c, at));
+    this.birds = new Birds(this.city.hangSpots, (x, z) => this.city.groundHeight(x, z), CITY.shore);
+    this.scene.add(this.birds.group);
+    this.peds.onPanic = (at, r) => { this.hangouts.panic(at, r); this.birds.scare(at, r); };
     this.police = new Police(this, this.city, this.traffic.graph);
     this.taxi = new Taxi(this);
     this.work = new WorkJobs(this.workHost());
@@ -406,6 +419,7 @@ export class Game implements GameContext {
     const pop = POPULATION[level];
     this.traffic?.setMaxCars(pop.cars);
     this.peds?.setMax(pop.peds);
+    this.hangouts?.setMax(pop.hang);
     if (this.drivers) this.drivers.max = pop.drivers;
   }
 
@@ -679,6 +693,9 @@ export class Game implements GameContext {
     if (this.car) otherCars.push(this.car);
     this.traffic.update(dt, pp, obstacles, otherCars);
     this.peds.update(dt, pp);
+    const hr = this.tod.hours % 24;
+    this.hangouts.update(dt, pp, hr >= 23 || hr < 6 ? 0.3 : hr >= 20 ? 0.7 : 1);
+    this.birds.update(dt, pp, this.traffic.moving, !this.interior && (hr >= 6 && hr < 20.5));
     const pol = this.police.update(dt, pp, this.car);
     this.drivers.update(dt, this.camera.position, this.traffic.moving, this.police.units.filter((u) => !u.deployed).map((u) => u.car));
     if (pol === 'busted' && this.player.alive) this.onBusted();
@@ -687,11 +704,15 @@ export class Game implements GameContext {
     this.gun.update(dt, !this.car && !this.riding);
     this.checkRedLight();
     this.vehicleCollisions(dt);
-    if (this.interior instanceof PublicInterior) this.interior.update(dt, this.tod, this.player.position);
+    if (this.interior instanceof PublicInterior || this.interior instanceof BuildingInterior) this.interior.update(dt, this.tod, this.player.position);
     else this.interior?.update(dt, this.tod);
+    if (this.interior instanceof BuildingInterior) {
+      const a = this.robbery.active;
+      this.interior.panic = !!a && !!this.visit?.rob && a.spot.id === this.visit.rob;
+    }
     this.properties.update(dt, !this.interior);
     this.checkTuningZone(dt);
-    separate([this.player, ...this.crew, ...this.rivals, ...walkers, ...remoteChars]);
+    separate([this.player, ...this.crew, ...this.rivals, ...walkers, ...remoteChars, ...this.hangouts.characters]);
 
     // Kamera, Licht und Umgebung folgen dem Spieler
     const look = this.input.consumeLook();
@@ -942,7 +963,7 @@ export class Game implements GameContext {
     if (pl.position.distanceTo(this.city.hqRecruitPoint) < 6) pl.heal(dt * 25);
     else pl.heal(dt * 1.5);
 
-    if (this.interior) pl.heal(dt * 20);
+    if (this.interior && (!this.visit || this.visit.type === 'home' || this.visit.type === 'motel')) pl.heal(dt * 20);
     pl.update(dt, this.ground());
     if (pl.hp < this.lastHp) this.rig.addShake(0.2);
     this.lastHp = pl.hp;
@@ -962,6 +983,7 @@ export class Game implements GameContext {
         const other = this.mp.nearestOnFoot(p, 2.6);
         return other ? { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) } : null;
       }
+      if (this.visit) return this.visitAction(this.visit, q);
       if (this.building) return this.buildingAction(this.building, q.kind);
       if (q.kind === 'exit') return { label: 'Wohnung verlassen', run: () => this.exitHome() };
       if (q.kind === 'bed') return { label: 'Schlafen', run: () => this.sleep() };
@@ -974,7 +996,10 @@ export class Game implements GameContext {
       if (svc.kind === 'police') return { label: solara ? 'Revier betreten' : 'Sheriff betreten', run: () => this.enterBuilding('police', svc) };
       if (svc.kind === 'hospital') return { label: solara ? 'Krankenhaus betreten' : 'Praxis betreten', run: () => this.enterBuilding('hospital', svc) };
       if (svc.kind === 'jobcenter') return { label: solara ? 'Jobcenter betreten' : 'Arbeitsamt betreten', run: () => this.enterBuilding('jobcenter', svc) };
-      if (svc.kind === 'gun') return { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
+      if (svc.kind === 'gun') {
+        const d = this.city.doors.byId('gun_' + svc.town);
+        return d ? this.doorAction(d) : { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
+      }
     }
     const work = this.car ? null : this.work.action(p);
     if (work) return work;
@@ -1001,7 +1026,11 @@ export class Game implements GameContext {
     }
     const giver = this.jobs.giverInRange(p);
     if (giver) return { label: 'Auftrag annehmen', run: () => this.jobs.accept(giver) };
+    const door = this.car ? null : this.city.doors.near(p.x, p.z, 1.7);
+    if (door) return this.doorAction(door);
     const shop = this.robbery.active ? null : this.robbery.near(p);
+    const shopDoor = shop ? this.city.doors.byId('rob_' + shop.id) : null;
+    if (shopDoor && !this.car) return this.doorAction(shopDoor);
     if (shop && !shop.bank) return { label: 'Einkaufen', run: () => this.openShop(shop) };
     if (shop && this.rp.job !== 'police') return { label: this.robbery.label(shop), run: () => this.robbery.act(shop) };
     const other = this.mp.nearestOnFoot(p, 2.6);
@@ -1394,7 +1423,8 @@ export class Game implements GameContext {
       get chat() { return g.chat; },
       get spots() { return g.city.robSpots; },
       get job() { return g.rp.job; },
-      get busy() { return !!g.car || !!g.riding || !!g.interior || g.rp.cuffed || g.rp.downed; },
+      get busy() { return !!g.car || !!g.riding || (!!g.interior && !g.visit) || g.rp.cuffed || g.rp.downed; },
+      get pos() { return g.visit ? g.visit.out : g.player.position; },
       toast: (text, kind = 'info') => g.bus.emit('toast', { text, kind }),
       reward: (xp, cash, at) => g.reward(xp, cash, at),
       alarm: (at) => {
@@ -1788,7 +1818,7 @@ export class Game implements GameContext {
   }
 
   /** gemeinsamer Teil beim Betreten eines Innenraums */
-  private openInterior(it: Interior | PublicInterior): void {
+  private openInterior(it: Interior | PublicInterior | BuildingInterior): void {
     this.scene.add(it.group);
     this.interior = it;
     this.jobs.cancel();
@@ -1817,6 +1847,7 @@ export class Game implements GameContext {
     this.interior = null;
     this.home = null;
     this.building = null;
+    this.visit = null;
     this.roomNow = '';
     for (const l of this.roomLights) l.intensity = 0;
     for (const c of this.crew) { c.inVehicle = false; c.object.visible = true; }
@@ -1846,6 +1877,157 @@ export class Game implements GameContext {
     });
   }
 
+  // ---------------------------------------------------------------- Läden, Bars, Häuser, Motels
+
+  /** Gäste/Kundschaft je Raum nach Grafikstufe */
+  private static readonly ROOM_PEOPLE: Record<QualityLevel, number> = { low: 2, medium: 4, high: 6, ultra: 8 };
+
+  private doorAction(d: BuildingDoor): { label: string; run: () => void } {
+    if (d.type === 'home') return { label: `Bei ${d.name} klingeln`, run: () => this.ringDoor(d) };
+    if (d.type === 'motel') return { label: `${d.name} · 40 $`, run: () => this.enterDoor(d) };
+    return { label: `${d.name} betreten`, run: () => this.enterDoor(d) };
+  }
+
+  private ringDoor(d: BuildingDoor): void {
+    const h = this.tod.hours % 24;
+    this.audio.click();
+    if (h >= 23 || h < 7) {
+      this.bus.emit('toast', { text: `🔔 Bei ${d.name} bleibt alles dunkel – die schlafen schon.`, kind: 'info' });
+      return;
+    }
+    this.bus.emit('toast', { text: `🔔 ${d.name} öffnet die Tür …`, kind: 'info' });
+    setTimeout(() => { if (!this.interior && this.player.position.distanceTo(d.out) < 4) this.enterDoor(d); }, 900);
+  }
+
+  private enterDoor(d: BuildingDoor): void {
+    if (this.police.active && this.rp.job !== 'police') {
+      this.bus.emit('toast', { text: 'Mit Fahndung lässt dich hier keiner rein – häng erst die Polizei ab!', kind: 'bad' });
+      return;
+    }
+    if (d.type === 'motel') {
+      if (this.state.cash < 40) { this.bus.emit('toast', { text: 'Ein Motelzimmer kostet 40 $ pro Nacht.', kind: 'bad' }); return; }
+      this.state.cash -= 40;
+      this.audio.cash();
+    }
+    this.audio.door();
+    this.fadeThen(() => {
+      const it = new BuildingInterior(d, Game.ROOM_PEOPLE[this.quality], this.tod.hours);
+      this.visit = d;
+      this.roomNow = 'b_' + d.id;
+      this.openInterior(it);
+      const g = GREETING[d.type];
+      const line = g[Math.floor(Math.random() * g.length)];
+      if (line) this.chat.add('sys', ` ${line}`, `💬 ${it.clerkName}`);
+      this.bus.emit('toast', { text: d.type === 'motel' ? `🛏️ ${d.name} – für heute Nacht deins` : `${d.name}`, kind: 'info' });
+    });
+  }
+
+  private exitVisit(): void {
+    const d = this.visit;
+    if (!d || !this.interior) return;
+    this.audio.door();
+    this.fadeThen(() => {
+      this.closeInterior();
+      this.placeOutside(d.out.clone(), d.heading);
+    });
+  }
+
+  private sitDown(q: { pos: THREE.Vector3; yaw?: number }): void {
+    this.player.position.set(q.pos.x, this.player.position.y, q.pos.z);
+    this.player.heading = q.yaw ?? 0;
+    this.rp.command({ kind: 'emote', pose: 'sit' });
+  }
+
+  private visitAction(d: BuildingDoor, q: { kind: InteriorPointKind; pos: THREE.Vector3; yaw?: number }): { label: string; run: () => void } | null {
+    const it = this.interior instanceof BuildingInterior ? this.interior : null;
+    switch (q.kind) {
+      case 'exit': return { label: d.type === 'home' ? 'Haus verlassen' : 'Nach draußen', run: () => this.exitVisit() };
+      case 'seat': return this.rp.pose === 'sit' ? null : { label: 'Hinsetzen', run: () => this.sitDown(q) };
+      case 'tv': return { label: 'Fernsehen', run: () => this.watchTv() };
+      case 'bed': return { label: 'Schlafen', run: () => this.sleep() };
+      case 'board':
+        if (d.type === 'bank') {
+          if (q.pos.x > (it?.group.position.x ?? 0) + 3 && q.pos.z < (it?.group.position.z ?? 0)) {
+            const spot = d.rob ? this.city.robSpots.find((r) => r.id === d.rob) : undefined;
+            return spot && this.rp.job !== 'police' ? { label: `🔐 ${this.robbery.label(spot)}`, run: () => this.robbery.act(spot) } : null;
+          }
+          return { label: 'Geldautomat', run: () => { this.audio.click(); this.bus.emit('toast', { text: `🏧 Bargeld: ${this.state.cash.toLocaleString('de-DE')} $ – Abheben kostet hier 3 $ Gebühr. Lieber nicht.`, kind: 'info' }); } };
+        }
+        if (d.type === 'office') return { label: 'Aufzug rufen', run: () => this.bus.emit('toast', { text: '🛗 „Zutritt nur mit Mitarbeiterkarte.“', kind: 'info' }) };
+        return null;
+      case 'desk': return { label: this.counterLabel(d), run: () => this.counterMenu(d) };
+      default: return null;
+    }
+  }
+
+  private counterLabel(d: BuildingDoor): string {
+    switch (d.type) {
+      case 'home': return 'Plaudern';
+      case 'office': return 'Empfang';
+      case 'bank': return 'Schalter';
+      case 'barber': return 'Neuer Haarschnitt';
+      case 'boutique': return 'Anprobieren';
+      case 'laundry': return 'Wäsche waschen';
+      default: return 'Theke';
+    }
+  }
+
+  private counterMenu(d: BuildingDoor): void {
+    const it = this.interior instanceof BuildingInterior ? this.interior : null;
+    const who = it?.clerkName ?? d.name;
+    const s = this.state;
+    const spot = d.rob ? this.city.robSpots.find((r) => r.id === d.rob) : undefined;
+    const sell = (ids: ItemId[]) => ids.map((id) => {
+      const itm = ITEMS[id];
+      const full = count(s.items, id) >= MAX_STACK;
+      return { label: `${itm.icon} ${itm.name} · ${itm.price} $${full ? ' (voll)' : ''}`, disabled: s.cash < itm.price || full, run: () => { this.buy(id); this.counterMenu(d); } };
+    });
+    const say = (lines: string[]) => () => { this.chat.add('sys', ` ${lines[Math.floor(Math.random() * lines.length)]}`, `💬 ${who}`); };
+    let items: MenuItem[] = [];
+    const sub = `${d.name} · Bargeld ${s.cash.toLocaleString('de-DE')} $`;
+    switch (d.type) {
+      case 'market': case 'liquor': case 'pawn':
+        if (spot) { this.openShop(spot); return; }
+        items = sell(d.type === 'pawn' ? ['lockpick', 'boombox', 'rod'] : ['drink', 'burger', 'beer', 'coffee']);
+        break;
+      case 'cafe': items = sell(['coffee', 'drink', 'burger']); break;
+      case 'bar': items = sell(['beer', 'cocktail', 'drink']); break;
+      case 'diner': items = sell(['burger', 'coffee', 'drink', 'beer']); break;
+      case 'pharmacy': items = sell(['medkit', 'drink']); break;
+      case 'florist': items = sell(['flowers']); break;
+      case 'electronics': items = sell(['boombox']); break;
+      case 'jeweler':
+        items = [{ label: '💍 Schmuck anprobieren (Aussehen)', run: () => this.openCreator() }];
+        break;
+      case 'barber': case 'boutique':
+        this.openCreator();
+        return;
+      case 'laundry':
+        items = [{ label: '🧺 Waschen & trocknen · 5 $', disabled: s.cash < 5, run: () => { s.cash -= 5; this.audio.cash(); this.bus.emit('toast', { text: '🧺 Frisch gewaschen – riecht nach Meeresbrise.', kind: 'good' }); } }];
+        break;
+      case 'gun': this.gun.openShop(); return;
+      case 'bank':
+        items = [{ label: '💬 Nach einem Kredit fragen', run: say(['Mit Ihrer Bonität? Leider nein.', 'Kommen Sie mit drei Gehaltsnachweisen wieder.', 'Unser Kreditberater ist gerade in der Mittagspause.']) }];
+        break;
+      case 'office':
+        items = [
+          { label: '💬 Nach einem Termin fragen', run: say(['Herr Direktor ist in einem Meeting.', 'Der nächste freie Termin ist in drei Wochen.', 'Bitte warten Sie dort drüben, man holt Sie ab.']) },
+          { label: '☕ Kaffee aus dem Automaten · gratis', run: () => { if (addItem(s.items, 'coffee')) { this.bus.emit('toast', { text: '☕ Kaffee mitgenommen', kind: 'good' }); this.save(); } } },
+        ];
+        break;
+      case 'home':
+        items = [
+          { label: '💬 Plaudern', run: say(['Die Nachbarn haben schon wieder ein neues Auto …', 'Hast du gehört? Unten am Strand soll heute Abend eine Party steigen.', 'Bei uns ist es ruhig – genau so, wie wir’s mögen.', 'Der Bus kommt hier auch nie pünktlich.', 'Willst du was trinken? Wir haben Limo im Kühlschrank.', 'Pass auf dich auf da draußen, die Gangs werden frecher.']) },
+          { label: '🥤 Glas Limo nehmen', run: () => { this.player.heal(25); this.bus.emit('toast', { text: '🥤 Danke! (+25 Leben)', kind: 'good' }); } },
+          { label: '👋 Verabschieden', run: () => this.exitVisit() },
+        ];
+        break;
+      default: break;
+    }
+    if (spot && this.rp.job !== 'police') items.push({ label: `🔫 ${this.robbery.label(spot)}`, danger: true, run: () => this.robbery.act(spot) });
+    this.chat.menu(`💬 ${who}`, sub, items);
+  }
+
   // ---------------------------------------------------------------- Revier & Krankenhaus
 
   /** Anlaufstelle, durch die man das Revier/die Praxis betreten hat */
@@ -1863,7 +2045,7 @@ export class Game implements GameContext {
       // jede Stadt hat ihren eigenen Raum (Spieler in Palmvale treffen sich nicht mit denen in Solara)
       this.roomNow = BUILDING_ROOM[kind] + (svc.town === 'solara' ? '' : '_' + svc.town);
       const style = svc.town === 'palmvale' ? 'suburb' : svc.town === 'sierra' ? 'desert' : 'city';
-      this.openInterior(new PublicInterior(kind, style, svc.name));
+      this.openInterior(new PublicInterior(kind, style, svc.name, Game.ROOM_PEOPLE[this.quality]));
       this.bus.emit('toast', { text: `${svc.name} – am Empfang wird dir geholfen`, kind: 'info' });
     });
   }
