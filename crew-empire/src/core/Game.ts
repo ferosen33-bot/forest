@@ -973,7 +973,7 @@ export class Game implements GameContext {
       const solara = svc.town === 'solara';
       if (svc.kind === 'police') return { label: solara ? 'Revier betreten' : 'Sheriff betreten', run: () => this.enterBuilding('police', svc) };
       if (svc.kind === 'hospital') return { label: solara ? 'Krankenhaus betreten' : 'Praxis betreten', run: () => this.enterBuilding('hospital', svc) };
-      if (svc.kind === 'jobcenter') return { label: solara ? 'Jobcenter' : 'Arbeitsamt', run: () => this.openJobcenter() };
+      if (svc.kind === 'jobcenter') return { label: solara ? 'Jobcenter betreten' : 'Arbeitsamt betreten', run: () => this.enterBuilding('jobcenter', svc) };
       if (svc.kind === 'gun') return { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
     }
     const work = this.car ? null : this.work.action(p);
@@ -1862,7 +1862,8 @@ export class Game implements GameContext {
       this.buildingSvc = svc;
       // jede Stadt hat ihren eigenen Raum (Spieler in Palmvale treffen sich nicht mit denen in Solara)
       this.roomNow = BUILDING_ROOM[kind] + (svc.town === 'solara' ? '' : '_' + svc.town);
-      this.openInterior(new PublicInterior(kind));
+      const style = svc.town === 'palmvale' ? 'suburb' : svc.town === 'sierra' ? 'desert' : 'city';
+      this.openInterior(new PublicInterior(kind, style, svc.name));
       this.bus.emit('toast', { text: `${svc.name} – am Empfang wird dir geholfen`, kind: 'info' });
     });
   }
@@ -1950,6 +1951,12 @@ export class Game implements GameContext {
   }
 
   private buildingAction(kind: BuildingKind, k: InteriorPointKind): { label: string; run: () => void } | null {
+    if (kind === 'jobcenter') {
+      if (k === 'exit') return { label: 'Gebäude verlassen', run: () => this.exitBuilding() };
+      if (k === 'desk') return { label: 'Info-Schalter: Jobs & Schichten', run: () => this.openJobcenter() };
+      if (k === 'board') return { label: 'Stellenangebote lesen', run: () => this.openJobcenter() };
+      return null;
+    }
     const job: StaffJob = kind === 'police' ? 'police' : 'medic';
     switch (k) {
       case 'exit': return { label: 'Gebäude verlassen', run: () => this.exitBuilding() };

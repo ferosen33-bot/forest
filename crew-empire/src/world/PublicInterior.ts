@@ -16,11 +16,13 @@ import { propObject } from './Props';
 import { neonSign } from './Textures';
 import type { TimeOfDay } from './TimeOfDay';
 
-export type BuildingKind = 'police' | 'hospital';
+export type BuildingKind = 'police' | 'hospital' | 'jobcenter';
+/** Bauweise: Großstadt (Solara Bay), Vorort im Grünen (Palmvale), Wüstenstadt (Sierra Rosa) */
+export type InteriorStyle = 'city' | 'suburb' | 'desert';
 
 /** Raum-Schlüssel im Netz (wer im selben Gebäude ist, sieht sich) */
-export const BUILDING_ROOM: Record<BuildingKind, string> = { police: 'pd', hospital: 'er' };
-export const BUILDING_NAME: Record<BuildingKind, string> = { police: 'Polizeirevier Solara Bay', hospital: 'St. Solara Klinik' };
+export const BUILDING_ROOM: Record<BuildingKind, string> = { police: 'pd', hospital: 'er', jobcenter: 'jc' };
+export const BUILDING_NAME: Record<BuildingKind, string> = { police: 'Polizeirevier Solara Bay', hospital: 'St. Solara Klinik', jobcenter: 'Jobcenter Solara Bay' };
 
 interface Def {
   w: number; d: number; h: number;
@@ -29,17 +31,27 @@ interface Def {
 const DEFS: Record<BuildingKind, Def> = {
   police: { w: 18, d: 14, h: 3.6, wall: '#dfe4ea', lower: '#1d3557', accent: '#2f6fd6', neon: 'POLIZEI', neonColor: '#4aa3ff' },
   hospital: { w: 18, d: 14, h: 3.6, wall: '#f2f5f4', lower: '#3aa39a', accent: '#d7263d', neon: 'NOTAUFNAHME', neonColor: '#ff4a5a' },
+  jobcenter: { w: 18, d: 14, h: 3.6, wall: '#eef1f4', lower: '#e07a2f', accent: '#e07a2f', neon: 'JOBCENTER', neonColor: '#ffb347' },
+};
+
+/** Empfangskräfte je Gebäude und Bauweise */
+const CLERK: Record<BuildingKind, Record<InteriorStyle, string>> = {
+  police: { city: 'Wachtmeisterin Ruiz', suburb: 'Deputy Hollis', desert: 'Deputy Ramírez' },
+  hospital: { city: 'Pfleger Okafor', suburb: 'Arzthelferin Becker', desert: 'Enfermera Lucía' },
+  jobcenter: { city: 'Herr Petersen', suburb: 'Frau Lindqvist', desert: 'Señor Ortega' },
 };
 
 /** Empfangskraft: Polizistin/Polizist bzw. Pflegekraft in Kasack */
-function staffOutfit(kind: BuildingKind): Outfit {
-  if (kind === 'police') return policeOutfit(7);
-  const o = civilianOutfit(31);
+function staffOutfit(kind: BuildingKind, style: InteriorStyle): Outfit {
+  // Sheriff-Uniform: khaki Hemd, braune Hose
+  if (kind === 'police') return style === 'city' ? policeOutfit(7) : { ...policeOutfit(style === 'desert' ? 13 : 9), jacket: '#c2a06a', pants: '#4e3b28', accent: '#e8c547' };
+  if (kind === 'jobcenter') return { ...civilianOutfit(style === 'city' ? 44 : style === 'desert' ? 52 : 47), jacket: '#3d4a5c', top: 'jacket', shirt: '#eef2f6', jeans: false, shorts: false, shortSleeves: false, pants: '#2a2f38', headwear: 'none', glasses: true };
+  const o = civilianOutfit(style === 'city' ? 31 : style === 'desert' ? 36 : 33);
   return { ...o, jacket: '#e9f4f2', top: 'uniform', jacketLeather: false, shortSleeves: true, pants: '#2f8f8a', jeans: false, shorts: false, shoes: '#f2f2f2', accent: '#2f8f8a', headwear: 'none', glasses: true };
 }
 
 /** gemalte Tafel (Aushänge) */
-function boardTexture(kind: BuildingKind): THREE.CanvasTexture {
+function boardTexture(kind: BuildingKind, style: InteriorStyle = 'city'): THREE.CanvasTexture {
   const W = 512, H = 320;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -51,9 +63,15 @@ function boardTexture(kind: BuildingKind): THREE.CanvasTexture {
     x.fillStyle = `rgba(${60 + Math.random() * 60},${40 + Math.random() * 30},20,${0.15 + Math.random() * 0.2})`;
     x.fillRect(Math.random() * W, Math.random() * H, 2, 2);
   }
-  const notes = kind === 'police'
-    ? [['GESUCHT', '#fff6d8', '#b3121f'], ['NOTRUF 110', '#e9f1ff', '#1d3557'], ['FUNDSACHEN', '#ffffff', '#333'], ['WIR SUCHEN DICH!', '#fff6d8', '#1d3557'], ['DIENSTPLAN', '#ffffff', '#333']]
-    : [['BLUT SPENDEN', '#ffecec', '#b3121f'], ['NOTRUF 112', '#ffffff', '#b3121f'], ['BESUCHSZEITEN', '#eafaf7', '#245d58'], ['SANITÄTER GESUCHT', '#fff6d8', '#245d58'], ['HÄNDE WASCHEN', '#ffffff', '#333']];
+  const notes = kind === 'jobcenter'
+    ? [['STELLEN', '#fff6d8', '#e07a2f'], ['FAHRER GESUCHT', '#ffffff', '#333'], ['LIEFERDIENST', '#eef6ff', '#1d3557'], ['MÜLLABFUHR', '#f0fff0', '#245d58'], ['TAXI-LIZENZ', '#fff6d8', '#333']]
+    : kind === 'police'
+      ? style === 'city'
+        ? [['GESUCHT', '#fff6d8', '#b3121f'], ['NOTRUF 110', '#e9f1ff', '#1d3557'], ['FUNDSACHEN', '#ffffff', '#333'], ['WIR SUCHEN DICH!', '#fff6d8', '#1d3557'], ['DIENSTPLAN', '#ffffff', '#333']]
+        : [['WANTED', '#f3e2b8', '#5a2a12'], ['BELOHNUNG', '#f3e2b8', '#5a2a12'], ['VIEHDIEBE', '#ffffff', '#333'], ['DEPUTY GESUCHT', '#fff6d8', '#5a3b22'], ['NOTRUF 110', '#ffffff', '#1d3557']]
+      : style === 'city'
+        ? [['BLUT SPENDEN', '#ffecec', '#b3121f'], ['NOTRUF 112', '#ffffff', '#b3121f'], ['BESUCHSZEITEN', '#eafaf7', '#245d58'], ['SANITÄTER GESUCHT', '#fff6d8', '#245d58'], ['HÄNDE WASCHEN', '#ffffff', '#333']]
+        : [['SPRECHZEITEN', '#ffffff', '#245d58'], ['IMPFTERMINE', '#eafaf7', '#245d58'], ['NOTRUF 112', '#ffffff', '#b3121f'], ['HAUSBESUCHE', '#fff6d8', '#5a3b22'], ['SONNENSCHUTZ!', '#fff6d8', '#b3121f']];
   const spots = [[20, 22, 150, 130], [186, 18, 140, 100], [346, 26, 146, 120], [40, 172, 200, 128], [270, 160, 210, 136]];
   notes.forEach(([t, bg, fg], i) => {
     const [px, py, pw, ph] = spots[i];
@@ -126,6 +144,7 @@ export class PublicInterior implements Ground {
   readonly collision = new CollisionWorld();
   readonly boxes: THREE.Box3[] = [];
   readonly points: InteriorPoint[] = [];
+  private readonly fans: THREE.Object3D[] = [];
   readonly spawn = new THREE.Vector3();
   readonly spawnHeading = Math.PI;
   readonly lights: { pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number }[] = [];
@@ -135,17 +154,30 @@ export class PublicInterior implements Ground {
   private screenMats: THREE.MeshBasicMaterial[] = [];
   private time = 0;
 
-  constructor(readonly kind: BuildingKind) {
+  constructor(readonly kind: BuildingKind, readonly style: InteriorStyle = 'city', title = '') {
     const D = DEFS[kind];
     const O = INTERIOR_ORIGIN;
     this.group.position.copy(O);
     const { w, d, h } = D;
     const hw = w / 2, hd = d / 2;
     const police = kind === 'police';
+    const jc = kind === 'jobcenter';
+    const rural = style !== 'city';
+    const desert = style === 'desert';
 
     // ---- Materialien
     let floorM: THREE.MeshStandardMaterial;
-    if (police) {
+    if (desert) {
+      // Terrakotta-Fliesen
+      const p = photoPbrRepeat('sidewalk', w / 2.2, d / 2.2);
+      floorM = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, color: '#f0a878', roughness: 0.6, envMapIntensity: 0.8 });
+      this.disposables.push(p.map, p.normalMap, p.roughnessMap);
+    } else if (rural) {
+      // Holzdielen
+      const p = photoPbrRepeat('wood', w / 3, d / 3);
+      floorM = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, color: '#e0b48a', roughness: 0.55, envMapIntensity: 0.8 });
+      this.disposables.push(p.map, p.normalMap, p.roughnessMap);
+    } else if (police) {
       const p = photoPbrRepeat('concrete', w / 2.4, d / 2.4);
       floorM = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, color: '#c9ccd2', roughness: 0.7, envMapIntensity: 1 });
       this.disposables.push(p.map, p.normalMap, p.roughnessMap);
@@ -160,16 +192,28 @@ export class PublicInterior implements Ground {
       this.disposables.push(m);
       return m;
     };
-    const wallM = mat(D.wall, 0.9);
-    const lowerM = mat(D.lower, 0.7);
-    const ceilM = mat('#f6f6f3', 0.95);
+    let wallM = mat(rural ? (desert ? '#ecd0a6' : '#efe5d2') : D.wall, 0.9);
+    if (desert) {
+      // Lehmputz
+      const st = photoPbrRepeat('stucco', 3, 1.2);
+      wallM = new THREE.MeshStandardMaterial({ map: st.map, normalMap: st.normalMap, color: '#f0d3ab', roughness: 0.95 });
+      this.disposables.push(st.map, st.normalMap, st.roughnessMap, wallM);
+    }
+    let lowerM = mat(rural ? (desert ? (police ? '#2f8f8a' : jc ? '#c0583a' : '#3a9c94') : '#6e4b2f') : D.lower, 0.7);
+    if (rural && !desert) {
+      // Holzvertäfelung
+      const wd = photoPbrRepeat('wood', 4, 0.6);
+      lowerM = new THREE.MeshStandardMaterial({ map: wd.map, normalMap: wd.normalMap, color: '#8a5f3c', roughness: 0.6 });
+      this.disposables.push(wd.map, wd.normalMap, wd.roughnessMap, lowerM);
+    }
+    const ceilM = mat(rural ? '#f1e8da' : '#f6f6f3', 0.95);
     const accentM = mat(D.accent, 0.45);
     const steelM = mat('#9aa3ad', 0.35, 0.8);
     const darkM = mat('#1b1e24', 0.45, 0.3);
-    const counterTopM = mat(police ? '#30343c' : '#e9ecef', 0.25, 0.1);
-    const seatM = mat(police ? '#2b3e63' : '#2f8f8a', 0.6);
+    const counterTopM = mat(rural ? '#5c3e26' : police ? '#30343c' : '#e9ecef', rural ? 0.45 : 0.25, 0.1);
+    const seatM = mat(rural ? (desert ? '#b8552f' : '#5d3a22') : police ? '#2b3e63' : jc ? '#e07a2f' : '#2f8f8a', 0.6);
     const whiteM = mat('#f7f7f5', 0.8);
-    const woodM = mat('#8a6a4a', 0.6);
+    const woodM = mat(rural ? '#6e4a2c' : '#8a6a4a', 0.6);
     this.disposables.push(floorM);
 
     const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, cast = true): THREE.Mesh => {
@@ -249,11 +293,12 @@ export class PublicInterior implements Ground {
 
     // ---- Empfangstheke (Anlaufstelle) in der Mitte, Front nach Süden
     const cz = -1.2, cl = 5.2;
-    rbox(cl, 1.08, 0.75, accentM, 0, 0, cz, true, 0.03);
+    rbox(cl, 1.08, 0.75, rural ? woodM : accentM, 0, 0, cz, true, 0.03);
     rbox(cl + 0.1, 0.05, 0.95, counterTopM, 0, 1.08, cz + 0.08, false, 0.015); // Thekenplatte
     rbox(cl - 0.4, 0.75, 0.5, counterTopM, 0, 0, cz - 0.62, false, 0.02); // Arbeitsfläche dahinter
     // Schrift an der Front
-    const labelM = basic({ map: labelTexture(police ? 'POLIZEI · EMPFANG' : 'EMPFANG · ANMELDUNG', '#ffffff', null, 1024, 128), transparent: true, toneMapped: false });
+    const deskLabel = jc ? 'INFO · ANMELDUNG' : police ? (rural ? 'SHERIFF · EMPFANG' : 'POLIZEI · EMPFANG') : rural ? 'ANMELDUNG' : 'EMPFANG · ANMELDUNG';
+    const labelM = basic({ map: labelTexture(deskLabel, rural ? '#f3e2b8' : '#ffffff', null, 1024, 128), transparent: true, toneMapped: false });
     plane(cl * 0.8, cl * 0.1, labelM, 0, 0.72, cz + 0.38);
     // Glasaufsatz (Spuckschutz) und Bildschirm
     add(new THREE.BoxGeometry(cl * 0.6, 0.45, 0.02), glassM, 0, 1.36, cz + 0.12, false);
@@ -270,17 +315,52 @@ export class PublicInterior implements Ground {
     plane(1.2, 0.22, waitM, 0, 0.005, cz + 1.6, 0).rotation.x = -Math.PI / 2;
 
     // Empfangskraft hinter der Theke
-    this.clerk = new Character('civilian', staffOutfit(kind), 100, null, police ? 'Wachtmeisterin Ruiz' : 'Pfleger Okafor');
+    this.clerk = new Character('civilian', staffOutfit(kind, style), 100, null, CLERK[kind][style]);
     this.clerk.heading = 0;
     this.clerk.object.position.set(0.4, 0, cz - 0.95); // lokal: die Gruppe liegt schon im Ursprung
     this.group.add(this.clerk.object);
 
     // Großes Wandzeichen hinter der Theke
-    const neonTex = neonSign(D.neon, D.neonColor);
-    const neonM = basic({ map: neonTex, color: new THREE.Color(1.8, 1.8, 1.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.disposables.push(neonTex);
-    plane(5.2, 1.3, neonM, 0, 2.6, -hd + 0.03);
-    if (police) {
+    if (rural) {
+      // geschnitztes Holzschild statt Leuchtschrift
+      const sign = (title || D.neon).toUpperCase();
+      rbox(5.6, 0.9, 0.08, woodM, 0, 2.15, -hd + 0.05, false, 0.04);
+      plane(5.3, 0.7, basic({ map: labelTexture(sign, '#f3e2b8', '#4a2f1b', 1024, 136) }), 0, 2.6, -hd + 0.1);
+    } else {
+      const neonTex = neonSign(D.neon, D.neonColor);
+      const neonM = basic({ map: neonTex, color: new THREE.Color(1.8, 1.8, 1.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.disposables.push(neonTex);
+      plane(5.2, 1.3, neonM, 0, 2.6, -hd + 0.03);
+    }
+    if (police && rural) {
+      // großer Sheriff-Stern und Gewehrständer
+      const star = new THREE.Shape();
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI / 2 + (i * Math.PI) / 6, r = i % 2 ? 0.28 : 0.6;
+        if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r); else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      const goldM = mat('#e8c547', 0.3, 0.9);
+      add(new THREE.ExtrudeGeometry(star, { depth: 0.05, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }), goldM, -4.6, 2.2, -hd + 0.04, false);
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 2 + (i * Math.PI) / 3;
+        add(new THREE.SphereGeometry(0.06, 10, 8), goldM, -4.6 + Math.cos(a) * 0.62, 2.2 + Math.sin(a) * 0.62, -hd + 0.1, false);
+      }
+      rbox(1.6, 1.5, 0.12, woodM, -hw + 0.1, 0.6, -1.0, false, 0.02).rotation.y = Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const z = -1.6 + i * 0.4;
+        add(new THREE.BoxGeometry(0.06, 1.15, 0.07), darkM, -hw + 0.24, 1.3, z, false);
+        add(new THREE.BoxGeometry(0.07, 0.35, 0.09), woodM, -hw + 0.24, 0.82, z, false);
+      }
+      // Arrestzelle aus Gitterstäben (Nordost-Ecke)
+      const barM = mat('#2b2f36', 0.4, 0.7);
+      for (let i = 0; i <= 14; i++) add(new THREE.CylinderGeometry(0.018, 0.018, h, 6), barM, 2.6 + i * 0.2, h / 2, -hd + 2.1, false);
+      for (let i = 1; i <= 9; i++) add(new THREE.CylinderGeometry(0.018, 0.018, h, 6), barM, 2.6, h / 2, -hd + 2.1 - i * 0.2, false);
+      add(new THREE.BoxGeometry(2.9, 0.06, 0.06), barM, 4.0, 1.1, -hd + 2.1, false);
+      add(new THREE.BoxGeometry(2.9, 0.06, 0.06), barM, 4.0, 2.4, -hd + 2.1, false);
+      rbox(1.8, 0.45, 0.6, woodM, 4.2, 0, -hd + 0.4, false, 0.02); // Pritsche
+      this.solid(2.5, -hd, 5.6, -hd + 2.2);
+      plane(1.0, 0.25, basic({ map: labelTexture('ARREST', '#f3e2b8', '#4a2f1b', 256, 64) }), 4.0, 2.75, -hd + 2.13);
+    } else if (police) {
       // Wappen: Stern auf Schild
       const shield = new THREE.Shape();
       shield.moveTo(-0.6, 0.7); shield.lineTo(0.6, 0.7); shield.lineTo(0.6, 0); shield.quadraticCurveTo(0.5, -0.6, 0, -0.85); shield.quadraticCurveTo(-0.5, -0.6, -0.6, 0); shield.closePath();
@@ -300,7 +380,7 @@ export class PublicInterior implements Ground {
         for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin((pos.getX(i) + 0.3) * 6) * 0.04);
         add(new THREE.CylinderGeometry(0.15, 0.18, 0.06, 12), darkM, fx, 0.03, -hd + 0.4, false);
       }
-    } else {
+    } else if (!jc) {
       // rotes Kreuz
       const crossM = basic({ color: new THREE.Color('#e3263c'), toneMapped: false });
       plane(0.9, 0.28, crossM, -4.6, 2.3, -hd + 0.02);
@@ -329,28 +409,30 @@ export class PublicInterior implements Ground {
     if (real('plant', hw - 0.6, hd - 0.6, 1, 1.1)) this.solid(hw - 0.9, hd - 0.9, hw - 0.3, hd - 0.3);
 
     // ---- Aushänge (Infotafel, Ostwand vorne)
-    const boardTex = boardTexture(kind);
+    const boardTex = boardTexture(kind, style);
     this.disposables.push(boardTex);
     rbox(0.06, 1.3, 2.1, woodM, hw - 0.04, 0.95, 3.4, false, 0.02);
     plane(2.0, 1.22, mat('#ffffff', 0.9), hw - 0.08, 1.6, 3.4, -Math.PI / 2);
     ((this.group.children[this.group.children.length - 1] as THREE.Mesh).material as THREE.MeshStandardMaterial).map = boardTex;
     this.points.push({ kind: 'board', pos: new THREE.Vector3(O.x + hw - 0.9, 0, O.z + 3.4) });
 
-    // ---- Spinde (Dienst antreten), Ostwand hinten
-    const lockerM = mat(police ? '#4a5a70' : '#7fb8b2', 0.45, 0.5);
-    for (let i = 0; i < 6; i++) {
-      const z = -hd + 0.6 + i * 0.62;
-      rbox(0.55, 1.95, 0.6, lockerM, hw - 0.3, 0, z, false, 0.01);
-      for (let v = 0; v < 4; v++) add(new THREE.BoxGeometry(0.01, 0.02, 0.36), darkM, hw - 0.575, 1.6 + v * 0.06, z, false); // Lüftungsschlitze
-      add(new THREE.BoxGeometry(0.03, 0.12, 0.03), steelM, hw - 0.59, 1.05, z + 0.2, false); // Griff
-      add(new THREE.BoxGeometry(0.01, 1.9, 0.01), darkM, hw - 0.58, 0.97, z + 0.31, false); // Fuge
+    if (!jc) {
+      // ---- Spinde (Dienst antreten), Ostwand hinten
+      const lockerM = mat(police ? '#4a5a70' : '#7fb8b2', 0.45, 0.5);
+      for (let i = 0; i < 6; i++) {
+        const z = -hd + 0.6 + i * 0.62;
+        rbox(0.55, 1.95, 0.6, lockerM, hw - 0.3, 0, z, false, 0.01);
+        for (let v = 0; v < 4; v++) add(new THREE.BoxGeometry(0.01, 0.02, 0.36), darkM, hw - 0.575, 1.6 + v * 0.06, z, false); // Lüftungsschlitze
+        add(new THREE.BoxGeometry(0.03, 0.12, 0.03), steelM, hw - 0.59, 1.05, z + 0.2, false); // Griff
+        add(new THREE.BoxGeometry(0.01, 1.9, 0.01), darkM, hw - 0.58, 0.97, z + 0.31, false); // Fuge
+      }
+      this.solid(hw - 0.6, -hd, hw, -hd + 0.6 + 6 * 0.62);
+      const lockLabel = basic({ map: labelTexture(police ? 'NUR DIENST' : 'PERSONAL', '#ffffff', '#b3121f', 256, 64), toneMapped: false });
+      plane(0.8, 0.2, lockLabel, hw - 0.02, 2.25, -hd + 2.1, -Math.PI / 2);
+      // Bank vor den Spinden
+      rbox(0.4, 0.45, 2.4, woodM, hw - 1.25, 0, -hd + 1.9, true, 0.03);
+      this.points.push({ kind: 'locker', pos: new THREE.Vector3(O.x + hw - 0.95, 0, O.z - hd + 3.6) });
     }
-    this.solid(hw - 0.6, -hd, hw, -hd + 0.6 + 6 * 0.62);
-    const lockLabel = basic({ map: labelTexture(police ? 'NUR DIENST' : 'PERSONAL', '#ffffff', '#b3121f', 256, 64), toneMapped: false });
-    plane(0.8, 0.2, lockLabel, hw - 0.02, 2.25, -hd + 2.1, -Math.PI / 2);
-    // Bank vor den Spinden
-    rbox(0.4, 0.45, 2.4, woodM, hw - 1.25, 0, -hd + 1.9, true, 0.03);
-    this.points.push({ kind: 'locker', pos: new THREE.Vector3(O.x + hw - 0.95, 0, O.z - hd + 3.6) });
 
     if (police) {
       // Büro-Schreibtische hinter dem Empfang (Westseite) mit Monitoren
@@ -366,16 +448,18 @@ export class PublicInterior implements Ground {
         add(new THREE.BoxGeometry(0.45, 0.5, 0.06), darkM, x, 0.8, z + 0.88, true);
         add(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6), steelM, x, 0.23, z + 0.65, false);
       }
-      // Arrestbereich-Tür mit Gitterfenster (Nordwand rechts)
+      // Arrestbereich-Tür mit Gitterfenster (Nordwand rechts) – auf dem Land steht die Zelle offen im Raum
+      if (!rural) {
       rbox(1.1, 2.2, 0.08, steelM, 4.2, 0, -hd + 0.05, false, 0.01);
       for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), darkM, 3.95 + i * 0.12, 1.65, -hd + 0.1, false);
       const cellM = basic({ map: labelTexture('ZELLENTRAKT', '#ffffff', '#1d3557', 256, 64), toneMapped: false });
       plane(1.0, 0.25, cellM, 4.2, 2.45, -hd + 0.02);
-    } else {
+      }
+    } else if (!jc) {
       // Behandlungsplätze mit Vorhängen (Nordwand links)
-      const curtainM = new THREE.MeshStandardMaterial({ color: '#9ad1cb', roughness: 0.9, side: THREE.DoubleSide });
+      const curtainM = new THREE.MeshStandardMaterial({ color: desert ? '#e9b98a' : rural ? '#bcd3a4' : '#9ad1cb', roughness: 0.9, side: THREE.DoubleSide });
       this.disposables.push(curtainM);
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < (rural ? 2 : 3); i++) {
         const bx = -7 + i * 2.4, bz = -hd + 1.4;
         rbox(0.95, 0.55, 2.0, steelM, bx, 0, bz, true, 0.03); // Gestell
         rbox(0.9, 0.14, 1.95, whiteM, bx, 0.55, bz, false, 0.06); // Matratze
@@ -403,6 +487,21 @@ export class PublicInterior implements Ground {
       for (let s = 0; s < 3; s++) for (let b = 0; b < 6; b++) {
         add(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 8), mat(['#e94f37', '#f6f7eb', '#44bba4', '#e6af2e'][(s + b) % 4], 0.4), 2.05 + b * 0.22, 1.08 + s * 0.32, -hd + 0.35, false);
       }
+      if (rural) {
+        // Sprechzimmer-Ecke: Schreibtisch der Ärztin, Bücherregal, Untersuchungsliege-Lampe
+        rbox(1.5, 0.75, 0.8, woodM, 5.2, 0, 0.6, true, 0.02);
+        rbox(0.42, 0.3, 0.32, darkM, 5.0, 0.75, 0.45, false, 0.01); // Laptop/Akten
+        add(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14), darkM, 5.2, 0.48, 1.35, true);
+        const shelfM = mat(desert ? '#7a4a2a' : '#5d3a22', 0.6);
+        rbox(0.38, 2.1, 1.6, shelfM, hw - 0.22, 0, 0.6, true, 0.02);
+        for (let sh = 0; sh < 4; sh++) {
+          for (let bk = 0; bk < 9; bk++) {
+            const bh2 = 0.26 + ((bk * 7 + sh * 3) % 5) * 0.025;
+            add(new THREE.BoxGeometry(0.24, bh2, 0.11), mat(['#8c2f39', '#1d3557', '#2a6f4e', '#d9a441', '#5b3a6b'][(bk + sh) % 5], 0.7), hw - 0.3, 0.12 + sh * 0.5 + bh2 / 2, -0.05 + bk * 0.14, false);
+          }
+          add(new THREE.BoxGeometry(0.36, 0.03, 1.5), shelfM, hw - 0.24, 0.1 + sh * 0.5, 0.6, false);
+        }
+      } else {
       // Rollstuhl (stilisiert)
       for (const s of [-0.28, 0.28]) {
         const wheel = add(new THREE.TorusGeometry(0.28, 0.025, 6, 20), darkM, 5.6 + s, 0.3, 1.0, false);
@@ -411,17 +510,116 @@ export class PublicInterior implements Ground {
       rbox(0.5, 0.06, 0.45, mat('#2b2f36', 0.6), 5.6, 0.45, 1.0, false, 0.02);
       rbox(0.5, 0.45, 0.05, mat('#2b2f36', 0.6), 5.6, 0.5, 0.78, false, 0.02);
       this.solid(5.25, 0.7, 5.95, 1.3);
+      }
+    } else {
+      // ---- Arbeitsamt: drei nummerierte Schalter, Aufrufanzeige, Wartemarken-Automat
+      for (let i = 0; i < 3; i++) {
+        const x = [-6.2, -3.4, 3.6][i], z = -4.9;
+        rbox(2.0, 0.76, 0.85, rural ? woodM : whiteM, x, 0, z, true, 0.02);
+        rbox(2.05, 0.04, 0.9, counterTopM, x, 0.76, z, false, 0.01);
+        // Sichtschutz-Seitenwände
+        for (const sx of [-1.15, 1.15]) rbox(0.05, 1.5, 1.2, rural ? woodM : accentM, x + sx, 0, z + 0.1, true, 0.01);
+        // Monitor
+        rbox(0.55, 0.34, 0.03, darkM, x - 0.2, 0.98, z - 0.15, false, 0.01);
+        const m = basic({ color: new THREE.Color(0.2, 0.38, 0.7) });
+        this.screenMats.push(m);
+        plane(0.5, 0.28, m, x - 0.2, 1.15, z - 0.13);
+        add(new THREE.BoxGeometry(0.05, 0.18, 0.05), darkM, x - 0.2, 0.86, z - 0.17, false);
+        add(new THREE.BoxGeometry(0.45, 0.02, 0.15), darkM, x - 0.2, 0.78, z + 0.12, false);
+        // Stuhl Sachbearbeiter (Norden) und Besucher (Süden)
+        for (const [cz2, back] of [[z - 0.8, z - 1.05], [z + 0.85, z + 1.1]] as const) {
+          add(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14), seatM, x, 0.48, cz2, false);
+          add(new THREE.BoxGeometry(0.45, 0.5, 0.06), seatM, x, 0.8, back, false);
+          add(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6), steelM, x, 0.23, cz2, false);
+        }
+        // Nummernschild über dem Schalter
+        const lab = basic({ map: labelTexture('SCHALTER ' + (i + 1), '#ffffff', rural ? '#5a3b22' : '#e07a2f', 512, 128), toneMapped: false });
+        plane(1.4, 0.35, lab, x, 2.55, -hd + 0.04);
+        add(new THREE.BoxGeometry(0.02, 1.0, 0.02), steelM, x - 0.6, 3.1, -hd + 0.04, false);
+      }
+      // Aufrufanzeige (rote LED-Schrift) an der Westwand über dem Wartebereich
+      const callTex = labelTexture('A-104 → 2   A-105 → 1', '#ff5a3a', '#14161a', 1024, 160);
+      const callM = basic({ map: callTex, toneMapped: false });
+      rbox(0.08, 0.5, 2.9, darkM, -hw + 0.05, 2.1, 2.6, false, 0.01);
+      plane(2.8, 0.42, callM, -hw + 0.1, 2.35, 2.6, Math.PI / 2);
+      // Wartemarken-Automat neben dem Eingang
+      rbox(0.55, 1.45, 0.45, rural ? woodM : accentM, 2.3, 0, hd - 1.5, true, 0.04);
+      rbox(0.42, 0.32, 0.03, darkM, 2.3, 1.05, hd - 1.27, false, 0.01);
+      const tm = basic({ color: new THREE.Color(0.85, 0.9, 1.0) });
+      this.screenMats.push(tm);
+      plane(0.36, 0.26, tm, 2.3, 1.21, hd - 1.255, 0);
+      add(new THREE.BoxGeometry(0.18, 0.02, 0.06), darkM, 2.3, 0.88, hd - 1.27, false); // Ausgabeschlitz
+      plane(0.5, 0.13, basic({ map: labelTexture('WARTEMARKE', '#ffffff', '#1f9d55', 384, 96), toneMapped: false }), 2.3, 1.52, hd - 1.27, 0);
     }
 
     // ---- Deckenleuchten (Rasterleuchten) + Punktlichter
-    const panelM = basic({ color: new THREE.Color(3, 3, 2.9) });
     const spots: [number, number][] = [[-5, -3], [0, -3], [5, -3], [-5, 2.5], [0, 2.5], [5, 2.5]];
-    for (const [x, z] of spots) {
-      add(new THREE.BoxGeometry(1.2, 0.04, 0.6), panelM, x, h - 0.02, z, false);
-      add(new THREE.BoxGeometry(1.26, 0.03, 0.66), steelM, x, h - 0.005, z, false);
+    if (!rural) {
+      const panelM = basic({ color: new THREE.Color(3, 3, 2.9) });
+      for (const [x, z] of spots) {
+        add(new THREE.BoxGeometry(1.2, 0.04, 0.6), panelM, x, h - 0.02, z, false);
+        add(new THREE.BoxGeometry(1.26, 0.03, 0.66), steelM, x, h - 0.005, z, false);
+      }
+    } else {
+      const beamM = mat(desert ? '#7a5234' : '#5d3a22', 0.75);
+      if (desert) {
+        // Vigas: runde Rundholz-Deckenbalken quer über den Raum
+        for (let z = -hd + 0.9; z < hd; z += 1.6) add(new THREE.CylinderGeometry(0.11, 0.12, w, 10).rotateZ(Math.PI / 2), beamM, 0, h - 0.14, z, false);
+      } else {
+        for (let z = -hd + 1.2; z < hd; z += 2.4) add(new THREE.BoxGeometry(w, 0.22, 0.2), beamM, 0, h - 0.11, z, false);
+        add(new THREE.BoxGeometry(0.22, 0.16, d), beamM, 0, h - 0.3, 0, false); // Unterzug
+      }
+      // Deckenventilatoren an zwei Stellen, Hängelampen an den übrigen
+      const bulbM = basic({ color: new THREE.Color(3, 2.6, 1.9) });
+      const shadeM = mat(desert ? '#2b2420' : '#2f3a2a', 0.5, 0.6);
+      shadeM.side = THREE.DoubleSide;
+      for (const [x, z] of spots) {
+        const fan = x !== 0;
+        if (fan && z > 0) continue; // vorne hängen Lampen (unten)
+        add(new THREE.CylinderGeometry(0.015, 0.015, fan ? 0.5 : 0.8, 6), darkM, x, h - (fan ? 0.25 : 0.4), z, false);
+        if (fan) {
+          const rot = new THREE.Group();
+          rot.position.set(x, h - 0.55, z);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.12, 14), woodM);
+          rot.add(hub);
+          this.disposables.push(hub.geometry);
+          for (let k = 0; k < 4; k++) {
+            const bl = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.015, 0.14), woodM);
+            bl.position.set(Math.cos((k * Math.PI) / 2) * 0.45, -0.01, Math.sin((k * Math.PI) / 2) * 0.45);
+            bl.rotation.y = -(k * Math.PI) / 2;
+            bl.rotation.x = 0.12;
+            rot.add(bl);
+            this.disposables.push(bl.geometry);
+          }
+          this.group.add(rot);
+          this.fans.push(rot);
+        } else {
+          add(new THREE.ConeGeometry(0.28, 0.24, 16, 1, true), shadeM, x, h - 0.9, z, false);
+          add(new THREE.SphereGeometry(0.08, 10, 8), bulbM, x, h - 0.98, z, false);
+        }
+      }
+      for (const [x, z] of [[-5, 2.5], [5, 2.5]] as const) {
+        add(new THREE.ConeGeometry(0.28, 0.24, 16, 1, true), shadeM, x, h - 0.9, z, false);
+        add(new THREE.SphereGeometry(0.08, 10, 8), bulbM, x, h - 0.98, z, false);
+        add(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 6), darkM, x, h - 0.4, z, false);
+      }
+      if (desert) {
+        // Kakteen in Terrakotta-Töpfen
+        const cactM = mat('#4f7d3a', 0.7);
+        const potM = mat('#b8623c', 0.8);
+        for (const [x, z] of [[-2.4, hd - 0.55], [hw - 0.6, hd - 2.0]] as const) {
+          rbox(0.5, 0.45, 0.5, potM, x, 0, z, true, 0.05);
+          add(new THREE.CapsuleGeometry(0.11, 0.9, 4, 10), cactM, x, 0.95, z);
+          for (const sgn of [-1, 1]) {
+            const arm = add(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), cactM, x + sgn * 0.2, 1.05 + sgn * 0.1, z);
+            arm.rotation.z = sgn * 0.15;
+            add(new THREE.CapsuleGeometry(0.06, 0.12, 4, 8), cactM, x + sgn * 0.11, 0.9 + sgn * 0.1, z).rotation.z = Math.PI / 2;
+          }
+        }
+      }
     }
-    const tint = police ? new THREE.Color('#eef3ff') : new THREE.Color('#f2fff9');
-    const li = police ? 6.5 : 4.6; // Betonboden und dunkle Sockelzone schlucken mehr Licht
+    const tint = rural ? new THREE.Color(desert ? '#ffdcae' : '#ffe6c2') : police ? new THREE.Color('#eef3ff') : new THREE.Color('#f2fff9');
+    const li = rural ? 5.6 : police ? 6.5 : 4.6; // Betonboden und dunkle Sockelzone schlucken mehr Licht
     this.lights.push(
       { pos: new THREE.Vector3(O.x - 4, h - 0.4, O.z - 2.5), color: tint, intensity: li, distance: 15 },
       { pos: new THREE.Vector3(O.x + 4, h - 0.4, O.z - 2.5), color: tint, intensity: li, distance: 15 },
@@ -467,6 +665,7 @@ export class PublicInterior implements Ground {
       c.object.rotation.y = c.heading;
     }
     c.model.update(dt, 0);
+    for (const f of this.fans) f.rotation.y += dt * 3.2;
     for (let i = 0; i < this.screenMats.length; i++) {
       const k = 0.85 + Math.sin(this.time * (1.3 + i * 0.4) + i) * 0.1;
       this.screenMats[i].color.setRGB(0.22 * k, 0.42 * k, 0.78 * k);
