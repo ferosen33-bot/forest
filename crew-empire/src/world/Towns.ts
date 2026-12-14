@@ -9,6 +9,7 @@ import { antiTile, photoPbr, photoPbrRepeat } from './Assets';
 import type { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import { canvasTexture, instanced, mergeTinted, placeYaw } from './MeshKit';
+import { pricePerLiter, type FuelGrade } from '../game/Fuel';
 import { Models, toFloat } from './Models';
 import { lineX, lineZ, NX, NZ, PITCH, SOLARA_I0, SOLARA_K0, type RoadMask, type TownDef, TOWNS, townAt, WORLD } from './WorldMap';
 
@@ -96,6 +97,53 @@ export class Towns {
   readonly plants: Plant[] = [];
   /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
   private natureTiles: { x: number; z: number; meshes: THREE.Object3D[]; far: number; lods: { mesh: THREE.Mesh; full: THREE.BufferGeometry; half: THREE.BufferGeometry }[] }[] = [];
+  /** Preistafeln der Tankstellen (Name → Leinwand + Material) */
+  private boards = new Map<string, { tex: THREE.CanvasTexture; mat: THREE.MeshBasicMaterial }>();
+  private boardHour = -1;
+
+  private priceBoard(station: string): THREE.MeshBasicMaterial {
+    let b = this.boards.get(station);
+    if (!b) {
+      const tex = canvasTexture(256, 256, () => { /* gemalt in drawBoards */ });
+      const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      b = { tex, mat };
+      this.boards.set(station, b);
+      this.drawBoard(station, 12);
+    }
+    return b.mat;
+  }
+
+  private drawBoard(station: string, hour: number): void {
+    const b = this.boards.get(station);
+    if (!b) return;
+    const c = (b.tex.image as HTMLCanvasElement).getContext('2d')!;
+    c.fillStyle = '#0d0f12';
+    c.fillRect(0, 0, 256, 256);
+    const rows: [string, FuelGrade][] = [['SUPER E10', 'super'], ['SUPER PLUS', 'plus'], ['DIESEL', 'diesel']];
+    rows.forEach(([label, g], i) => {
+      const y = 18 + i * 80;
+      c.fillStyle = '#f2f2f2';
+      c.font = 'bold 22px system-ui, sans-serif';
+      c.textAlign = 'left';
+      c.textBaseline = 'top';
+      c.fillText(label, 14, y);
+      const p = pricePerLiter(g, station, hour).toFixed(2).replace('.', ',');
+      c.fillStyle = g === 'diesel' ? '#ffcf3f' : '#ff4d3a';
+      c.font = 'bold 44px ui-monospace, monospace';
+      c.textAlign = 'right';
+      c.fillText(p, 242, y + 24);
+    });
+    b.tex.needsUpdate = true;
+  }
+
+  /** Preise an allen Tafeln auf die aktuelle Spielstunde setzen */
+  updatePrices(hour: number): void {
+    const h = Math.floor(hour);
+    if (h === this.boardHour) return;
+    this.boardHour = h;
+    for (const st of this.boards.keys()) this.drawBoard(st, h);
+  }
+
   /** Laub-Materialien: tagsüber scheint die Sonne durch die Blätter (Emissive mit dem Blattbild) */
   private leafMats = new Set<THREE.MeshStandardMaterial>();
   private cullTimer = 0;
@@ -661,15 +709,24 @@ export class Towns {
     trim.setColor(new THREE.Color('#5d636a'));
     trim.box(mx, y0, mz, 0.35, 6.5, 0.35, 2);
     trim.setColor(new THREE.Color('#202428'));
-    trim.box(mx, y0 + 6.5, mz, 2.6, 2.4, 0.4, 2);
+    trim.box(mx, y0 + 5.6, mz, 2.6, 3.4, 0.4, 2);
     this.h.collision.add({ minX: mx - 0.25, minZ: mz - 0.25, maxX: mx + 0.25, maxZ: mz + 0.25 });
-    const pylon = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.8), this.h.sign('GAS', '#ffcf3f'));
-    pylon.position.set(mx, y0 + 7.95, mz + 0.21);
+    const pylon = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.7), this.h.sign('GAS', '#ffcf3f'));
+    pylon.position.set(mx, y0 + 8.55, mz + 0.21);
     this.h.group.add(pylon);
     const pylon2 = pylon.clone();
     pylon2.position.z = mz - 0.21;
     pylon2.rotation.y = Math.PI;
     this.h.group.add(pylon2);
+    // Preistafel (LED-Ziffern, wird jede Spielstunde neu gemalt)
+    const board = this.priceBoard(names[0]);
+    const pb = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), board);
+    pb.position.set(mx, y0 + 7.0, mz + 0.205);
+    this.h.group.add(pb);
+    const pb2 = pb.clone();
+    pb2.position.z = mz - 0.205;
+    pb2.rotation.y = Math.PI;
+    this.h.group.add(pb2);
     this.h.dumpster(sx1 + 2.5, sz0 + 1.2);
     this.h.parking(sx0 - 3, sz1 + 2.5, 0);
   }

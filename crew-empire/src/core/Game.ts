@@ -55,7 +55,7 @@ import { MAX_TEXT, phoneNumber, type JobId, roomKey } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { adminOutfit, JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
-import { affordable, burn, fillCost, FUEL_LOW } from '../game/Fuel';
+import { affordable, burn, fillCost, FUEL_LOW, GRADE_NAME, gradesFor, litersTo, mixPlus, pricePerLiter, tankOf, type FuelGrade } from '../game/Fuel';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
 import { FENCE_PRICE, ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
@@ -712,6 +712,7 @@ export class Game implements GameContext {
     this.palms.update(dt);
     this.city.update(dt);
     this.city.towns.update(dt, this.camera.position, 1 - this.tod.night);
+    this.city.towns.updatePrices(this.tod.hours);
     this.updateSmoke(dt);
     this.updateWaypoint(dt);
     if (this.interior) this.waypointMarker.visible = false;
@@ -1309,6 +1310,7 @@ export class Game implements GameContext {
     v.ownedIndex = index;
     v.applyTune(data.tune ?? defaultTune(data.color));
     v.fuel = data.fuel ?? 1;
+    v.plus = data.plus ?? 0;
     const spot = this.freeSpotNear(near);
     v.position.copy(spot.pos);
     v.heading = spot.heading;
@@ -2146,27 +2148,51 @@ export class Game implements GameContext {
   }
 
   private openPump(v: Vehicle, station: string): void {
-    const full = fillCost(v.fuel);
+    const tank = tankOf(v.kind);
     const pct = Math.round(v.fuel * 100);
+    const hour = Math.floor(this.tod.hours);
+    const grades = gradesFor(tank.engine);
+    if (v.fuel >= 0.995) {
+      this.chat.menu(station, `Tank: ${pct} % · ${tank.liters} l`, [{ label: '✅ Der Tank ist voll', disabled: true, run: () => { /* Info */ } }]);
+      return;
+    }
+    const sorts: MenuItem[] = grades.map((g) => {
+      const pl = pricePerLiter(g, station, hour);
+      const full = fillCost(v.fuel, 1, tank.liters, pl);
+      return { label: `⛽ ${GRADE_NAME[g]} · ${pl.toFixed(2).replace('.', ',')} $/l · voll ${full} $`, run: () => this.pumpAmount(v, station, g, pl) };
+    });
+    const other: FuelGrade[] = (['super', 'plus', 'diesel'] as FuelGrade[]).filter((g) => !grades.includes(g));
+    const note = tank.engine === 'diesel' ? 'Dieser Wagen fährt Diesel' : 'Benziner – Super Plus gibt etwas mehr Leistung';
+    for (const g of other) sorts.push({ label: `🚫 ${GRADE_NAME[g]} (passt nicht)`, disabled: true, run: () => { /* falsche Sorte */ } });
+    this.chat.menu(station, `Tank: ${pct} % von ${tank.liters} l · ${note}`, sorts);
+  }
+
+  private pumpAmount(v: Vehicle, station: string, grade: FuelGrade, pl: number): void {
+    const tank = tankOf(v.kind);
     const pay = (target: number) => {
-      const cost = fillCost(v.fuel, target);
+      const cost = fillCost(v.fuel, target, tank.liters, pl);
       if (cost <= 0 || cost > this.state.cash) return;
+      const liters = litersTo(v.fuel, target, tank.liters);
       this.state.cash -= cost;
+      v.plus = mixPlus(v.fuel, v.plus, target, grade);
       v.fuel = target;
+      if (v.owned && v.ownedIndex >= 0) {
+        const data = this.state.ownedVehicles[v.ownedIndex];
+        if (data) { data.fuel = v.fuel; data.plus = v.plus; }
+      }
       this.fuelWarned = 0;
       this.audio.cash();
-      this.bus.emit('toast', { text: `⛽ Getankt für ${cost} $ – Tank ${Math.round(target * 100)} %`, kind: 'good' });
+      this.bus.emit('toast', { text: `⛽ ${liters.toFixed(1).replace('.', ',')} l ${GRADE_NAME[grade]} für ${cost} $ – Tank ${Math.round(target * 100)} %`, kind: 'good' });
       this.save();
     };
-    const items: MenuItem[] = [];
-    if (full <= 0) items.push({ label: '✅ Der Tank ist voll', disabled: true, run: () => { /* Info */ } });
-    else {
-      items.push({ label: `⛽ Volltanken · ${full} $`, disabled: full > this.state.cash, run: () => pay(1) });
-      const part = affordable(v.fuel, Math.min(20, this.state.cash));
-      if (full > 20 && part > v.fuel) items.push({ label: `⛽ Für ${fillCost(v.fuel, part)} $ tanken`, run: () => pay(part) });
-      if (full > this.state.cash && this.state.cash > 0) items.push({ label: `⛽ Für alles Geld tanken (${this.state.cash} $)`, run: () => pay(affordable(v.fuel, this.state.cash)) });
+    const full = fillCost(v.fuel, 1, tank.liters, pl);
+    const items: MenuItem[] = [{ label: `Volltanken · ${full} $`, disabled: full > this.state.cash, run: () => pay(1) }];
+    for (const amt of [10, 20, 40]) {
+      if (amt >= full) continue;
+      items.push({ label: `Für ${amt} $ tanken`, disabled: amt > this.state.cash, run: () => pay(affordable(v.fuel, amt, tank.liters, pl)) });
     }
-    this.chat.menu(station, `Tank: ${pct} %`, items);
+    if (full > this.state.cash && this.state.cash > 0) items.push({ label: `Für alles Geld tanken (${this.state.cash} $)`, run: () => pay(affordable(v.fuel, this.state.cash, tank.liters, pl)) });
+    this.chat.menu(`${station} · ${GRADE_NAME[grade]}`, `${pl.toFixed(2).replace('.', ',')} $ je Liter · Tank ${Math.round(v.fuel * 100)} %`, items);
   }
 
   private checkTuningZone(dt: number): void {
@@ -2289,6 +2315,7 @@ export class Game implements GameContext {
       get state() { return g.state; },
       city: g.city,
       clock: () => g.tod.clock,
+      hour: () => g.tod.hours,
       playerPos: () => g.player.position,
       playerHeading: () => (g.car ? g.car.heading : g.player.heading),
       spots: () => g.turf.spots,

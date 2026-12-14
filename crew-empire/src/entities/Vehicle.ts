@@ -1,6 +1,6 @@
 // Fahrzeuge: Modell (prozedural, glänzender Lack mit Klarlack-Schicht) + Arcade-Fahrphysik
 // mit Driften, Federung (Wanken/Nicken), lenkenden Vorderrädern, Bremslichtern und Blaulicht.
-import { EMPTY_CRAWL } from '../game/Fuel';
+import { EMPTY_CRAWL, PLUS_BOOST } from '../game/Fuel';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -772,6 +772,8 @@ export class Vehicle {
   owned = false;
   /** Tankinhalt 0..1 (Straßenautos unterschiedlich voll) */
   fuel = 0.35 + Math.random() * 0.55;
+  /** Anteil Super Plus im Tank (0..1) → etwas mehr Beschleunigung */
+  plus = 0;
   /** Dienst-/Firmenwagen: Tank zahlt der Arbeitgeber (kein Verbrauch) */
   fleet = false;
   siren = false;
@@ -1274,7 +1276,7 @@ export class Vehicle {
       if (this.speed < -0.5) { this.speed += 18 * t * dt; this.braking = true; }
       else {
         const k = 1 - Math.max(0, this.speed) / this.maxSpeed;
-        this.speed += this.accel * t * (0.35 + 0.65 * k) * dt;
+        this.speed += this.accel * (1 + PLUS_BOOST * this.plus) * t * (0.35 + 0.65 * k) * dt;
       }
     } else if (t < -0.05) {
       if (this.speed > 0.5) { this.speed += 22 * t * dt; this.braking = true; }

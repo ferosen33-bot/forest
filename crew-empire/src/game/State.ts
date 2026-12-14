@@ -28,7 +28,7 @@ export interface GameStateData {
   playerName: string;
   /** Aussehen aus dem Charakter-Editor (null = noch nicht erstellt) */
   outfit: Outfit | null;
-  ownedVehicles: { kind: VehicleKind; color: string; tune?: Tune; fuel?: number }[];
+  ownedVehicles: { kind: VehicleKind; color: string; tune?: Tune; fuel?: number; plus?: number }[];
   /** gekaufte Wohnungen (IDs aus City.properties) */
   ownedProperties: string[];
   hours: number;

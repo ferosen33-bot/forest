@@ -5,6 +5,7 @@ import type { Sms } from '../game/Messages';
 import { ago, type Post } from '../game/Feed';
 import type { Bill } from '../game/Bills';
 import { GANG_COLORS, GANG_PRICE, type Gang } from '../game/Gang';
+import { pricePerLiter } from '../game/Fuel';
 import type { ItemDef, ItemId } from '../game/Items';
 import type * as THREE from 'three';
 import { QUALITY_LABEL, QUALITY_ORDER, type QualityLevel } from '../config';
@@ -28,6 +29,8 @@ export interface PhoneHost {
   state: GameStateData;
   city: City;
   clock(): string;
+  /** Spielstunde 0..24 (für Spritpreise) */
+  hour(): number;
   playerPos(): THREE.Vector3;
   playerHeading(): number;
   spots(): Spot[];
@@ -368,7 +371,13 @@ export class Phone {
             <button class="pbtn${s.cash < o.price ? ' alt' : ''}" data-buy="${o.kind}" ${s.cash < o.price ? 'disabled' : ''}>Kaufen</button></div>
             <div class="swatches" style="margin-top:8px">${o.colors.map((c, i) => `<button class="sw${i === 0 ? ' on' : ''}" data-color="${o.kind}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
         }).join('');
-        return `${this.header('Garage')}<div class="card"><div class="row2"><div><h4>🔧 Neon Motors Tuning</h4><p>Lack, Motor, Neon, Felgen, Spoiler. Einfach in die Halle fahren und anhalten.</p></div><button class="pbtn" data-act="tuning">GPS</button></div></div><div class="card"><div class="row2"><div><h4>⛽ Tankstelle</h4><p>Eigene Autos verbrauchen Sprit. An die Zapfsäule fahren und anhalten – voll tanken kostet bis zu 60 $.</p></div><button class="pbtn" data-act="fuel">GPS</button></div></div>${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
+        const hr = Math.floor(h.hour());
+        const stations = [...new Set(h.city.pumps.map((p) => p.station))];
+        const eur = (n: number) => n.toFixed(2).replace('.', ',');
+        const cheapest = Math.min(...stations.map((st) => pricePerLiter('super', st, hr)));
+        const fuelCard = `<div class="card"><h4>⛽ Spritpreise (${hr} Uhr)</h4><p>Eigene Autos verbrauchen Sprit. Benziner tanken Super E10 oder Super Plus (etwas mehr Leistung), SUV, Lieferwagen und Taxi tanken Diesel. Morgens ist Sprit am teuersten, abends am günstigsten.</p>
+          ${stations.map((st, i) => `<div class="row2" style="margin-top:8px"><div><b>${esc(st)}</b>${pricePerLiter('super', st, hr) === cheapest ? ' <span style="color:#55ff9a">· am günstigsten</span>' : ''}<br><small>Super ${eur(pricePerLiter('super', st, hr))} · Plus ${eur(pricePerLiter('plus', st, hr))} · Diesel ${eur(pricePerLiter('diesel', st, hr))} $/l</small></div><button class="pbtn" data-gas="${i}">GPS</button></div>`).join('')}</div>`;
+        return `${this.header('Garage')}<div class="card"><div class="row2"><div><h4>🔧 Neon Motors Tuning</h4><p>Lack, Motor, Neon, Felgen, Spoiler. Einfach in die Halle fahren und anhalten.</p></div><button class="pbtn" data-act="tuning">GPS</button></div></div>${fuelCard}${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
       }
       case 'homes': {
         const list = h.properties().map(({ def, owned }, i) => `<div class="card"><div class="row2"><div><h4>${owned ? '✅' : '🏠'} ${esc(def.name)}</h4><p>${['Zimmer', 'Wohnung', 'Loft mit Meerblick', 'Penthouse mit Pool'][def.tier]} · ${owned ? 'Gehört dir' : `${def.price.toLocaleString('de-DE')} $`}</p></div><button class="pbtn${owned ? ' alt' : ''}" data-home="${i}">GPS</button></div></div>`).join('');
@@ -615,6 +624,12 @@ export class Phone {
     act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
     act('hq', () => route(h.city.hqRecruitPoint, 'GPS: HQ', ''));
     act('tuning', () => route(h.tuningPoint, 'GPS: nächste Werkstatt', ''));
+    scr.querySelectorAll<HTMLElement>('[data-gas]').forEach((b) => b.addEventListener('click', () => {
+      h.click();
+      const st = [...new Set(h.city.pumps.map((p) => p.station))][Number(b.dataset.gas)];
+      const pm = h.city.pumps.find((p) => p.station === st);
+      if (pm) route(h.playerPos().clone().set(pm.x, 0, pm.z), `GPS: ${st}`, '');
+    }));
     act('fuel', () => {
       const p = h.playerPos();
       let best: THREE.Vector3 | null = null;
