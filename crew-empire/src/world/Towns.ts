@@ -10,7 +10,7 @@ import type { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import { canvasTexture, instanced, mergeTinted, placeYaw } from './MeshKit';
 import { Models, toFloat } from './Models';
-import { lineX, lineZ, NX, NZ, PITCH, type RoadMask, type TownDef, TOWNS, townAt, WORLD } from './WorldMap';
+import { lineX, lineZ, NX, NZ, PITCH, SOLARA_I0, type RoadMask, type TownDef, TOWNS, townAt, WORLD } from './WorldMap';
 
 const ROAD = 14;
 const HALF = ROAD / 2;
@@ -120,15 +120,49 @@ export class Towns {
 
   // ------------------------------------------------------------------ Höhe
 
-  /** Bodenhöhe außerhalb von Solara Bay (Gehwege und Grundstücke in den Städten sind erhöht) */
+  /** Bodenhöhe außerhalb von Solara Bay: Gehwege/Grundstücke der Städte erhöht, dazwischen Hügel */
   groundHeight(x: number, z: number): number {
     const fi = (x - lineX(0)) / PITCH, fk = (z - lineZ(0)) / PITCH;
     const a = Math.floor(fi), b = Math.floor(fk);
     const ox = (fi - a) * PITCH, oz = (fk - b) * PITCH;
-    if (ox < HALF || ox > PITCH - HALF || oz < HALF || oz > PITCH - HALF) return 0;
+    const onRoadLine = ox < HALF || ox > PITCH - HALF || oz < HALF || oz > PITCH - HALF;
     const t = townAt(a, b);
-    if (!t || t.style === 'city' || a >= t.i1 || b >= t.k1) return 0;
-    return CURB;
+    if (t && t.style !== 'city' && a < t.i1 && b < t.k1) return onRoadLine ? 0 : CURB;
+    return this.terrainHeight(x, z);
+  }
+
+  /** Höhe des Gelände-Meshes an (x, z) – exakt wie dessen Dreiecke interpoliert */
+  terrainHeight(x: number, z: number): number {
+    const T = this.terr;
+    if (!T) return 0;
+    const fx = (x - T.x0) / T.step, fz = (z - T.z0) / T.step;
+    const ix = Math.floor(fx), iz = Math.floor(fz);
+    if (ix < 0 || iz < 0 || ix >= T.n || iz >= T.n) return 0;
+    const u = fx - ix, v = fz - iz, g = T.n + 1, H = T.h;
+    const ha = H[iz * g + ix], hb = H[(iz + 1) * g + ix], hc = H[(iz + 1) * g + ix + 1], hd = H[iz * g + ix + 1];
+    // gleiche Diagonale wie PlaneGeometry (b–d)
+    return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+  }
+
+  private terr: { x0: number; z0: number; step: number; n: number; h: Float32Array } | null = null;
+
+  /** Hügel innerhalb der Karte: nur abseits von Straßen und Städten (dort bleibt es flach) */
+  private hillMask(x: number, z: number, segs: [number, number, number, number][]): number {
+    if (x > lineX(SOLARA_I0) - 200) return 0; // Solara Bay und Küste
+    let dr = Infinity;
+    for (const [ax, az, bx, bz] of segs) {
+      const px = Math.min(Math.max(x, Math.min(ax, bx)), Math.max(ax, bx));
+      const pz = Math.min(Math.max(z, Math.min(az, bz)), Math.max(az, bz));
+      const d = Math.hypot(x - px, z - pz);
+      if (d < dr) dr = d;
+    }
+    let dt = Infinity;
+    for (const t of TOWNS) {
+      const ddx = Math.max(lineX(t.i0) - HALF - x, 0, x - lineX(t.i1) - HALF);
+      const ddz = Math.max(lineZ(t.k0) - HALF - z, 0, z - lineZ(t.k1) - HALF);
+      dt = Math.min(dt, Math.hypot(ddx, ddz));
+    }
+    return THREE.MathUtils.smoothstep(dr, 48, 130) * THREE.MathUtils.smoothstep(dt, 50, 150);
   }
 
   // ------------------------------------------------------------------ Gelände
@@ -136,9 +170,13 @@ export class Towns {
   private buildTerrain(): void {
     const cx = (WORLD.minX + WORLD.maxX) / 2, cz = (WORLD.minZ + WORLD.maxZ) / 2;
     const size = 4600;
-    const seg = this.h.lite ? 80 : 128;
+    // feines Raster (≈ 24 m), damit die Hügel zwischen den Städten rund wirken; auf schwachen Geräten gröber
+    const seg = this.h.lite ? 128 : 192;
     const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2).translate(cx, 0, cz);
     const pos = g.attributes.position as THREE.BufferAttribute;
+    const segs: [number, number, number, number][] = this.mask.segments().map(([i, k, d]) =>
+      [lineX(i), lineZ(k), lineX(i + (d === 0 ? 1 : 0)), lineZ(k + (d === 1 ? 1 : 0))]);
+    const heights = new Float32Array(pos.count);
     const noise = (x: number, z: number) => {
       // einfaches Wertrauschen aus Sinus-Summen (deterministisch)
       return 0.5 + 0.22 * Math.sin(x * 0.0061 + 1.3) * Math.cos(z * 0.0053 - 0.4) + 0.16 * Math.sin(x * 0.017 - z * 0.011 + 2.1)
@@ -152,9 +190,19 @@ export class Towns {
         const dx = Math.max(0, WORLD.minX + 60 - x), dzN = Math.max(0, WORLD.minZ + 60 - z), dzS = Math.max(0, z - (WORLD.maxZ - 60));
         const d = Math.hypot(dx, Math.max(dzN, dzS));
         if (d > 0) y = THREE.MathUtils.smoothstep(d, 0, 320) * (30 + 120 * noise(x, z)) * (x > 60 ? THREE.MathUtils.clamp((150 - x) / 90, 0, 1) : 1);
+        else {
+          // sanfte Hügel im Inneren (bis ~16 m), Straßen und Orte bleiben eben
+          const m = this.hillMask(x, z, segs);
+          if (m > 0) {
+            const n = 0.5 + 0.3 * Math.sin(x * 0.0123 + 0.7) * Math.sin(z * 0.0107 - 1.1) + 0.2 * Math.sin(x * 0.0071 - z * 0.0093 + 2.4);
+            y = Math.max(y, m * 16 * THREE.MathUtils.smoothstep(n, 0.42, 0.95));
+          }
+        }
       }
+      heights[i] = Math.max(0, y);
       pos.setY(i, y);
     }
+    this.terr = { x0: cx - size / 2, z0: cz - size / 2, step: size / seg, n: seg, h: heights };
     g.computeVertexNormals();
     const grass = photoPbr('grass');
     const dirt = photoPbr('dirt');
@@ -829,12 +877,12 @@ export class Towns {
       for (let tries = 0; placed < count * n && tries < count * 12; tries++) {
         const x = r.range(WORLD.minX + 30, 130), z = r.range(WORLD.minZ + 30, WORLD.maxZ - 30);
         if (!zone(z) || !free(x, z)) continue;
-        this.plants.push({ kind, x, z, y: 0, s: r.range(s[0], s[1]), yaw: r.range(0, 6.28) });
+        this.plants.push({ kind, x, z, y: this.groundHeight(x, z), s: r.range(s[0], s[1]), yaw: r.range(0, 6.28) });
         placed++;
         // kleine Gruppen
         for (let c = 0; c < cluster; c++) {
           const cx = x + r.range(-12, 12), cz = z + r.range(-12, 12);
-          if (free(cx, cz)) this.plants.push({ kind, x: cx, z: cz, y: 0, s: r.range(s[0], s[1]), yaw: r.range(0, 6.28) });
+          if (free(cx, cz)) this.plants.push({ kind, x: cx, z: cz, y: this.groundHeight(cx, cz), s: r.range(s[0], s[1]), yaw: r.range(0, 6.28) });
         }
       }
     };

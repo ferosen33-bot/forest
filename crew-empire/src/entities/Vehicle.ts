@@ -811,6 +811,8 @@ export class Vehicle {
   private wheelSpin = 0;
   private roll = 0;
   private pitch = 0;
+  private slopeP = 0;
+  private slopeR = 0;
   private lastSpeed = 0;
   /** Querrutschen in m/s (Drift, Vollbremsung) – für Reifenquietschen und Rauch */
   slip = 0;
@@ -1342,7 +1344,20 @@ export class Vehicle {
     this.position.y += (gy - this.position.y) * Math.min(1, dt * 12);
     this.group.position.copy(this.position);
     this.group.rotation.y = this.heading;
-    this.visual.rotation.set(this.pitch, 0, this.roll);
+    // Hangneigung: Höhe vorne/hinten und links/rechts (auf ebenem Boden 0)
+    const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
+    const L = this.spec.length * 0.4, W = 0.8;
+    const hf = city.groundHeight(this.position.x + sh * L, this.position.z + ch * L);
+    const hb = city.groundHeight(this.position.x - sh * L, this.position.z - ch * L);
+    const hr = city.groundHeight(this.position.x + ch * W, this.position.z - sh * W);
+    const hl = city.groundHeight(this.position.x - ch * W, this.position.z + sh * W);
+    const slopeP = hf === hb ? 0 : -Math.atan2(hf - hb, 2 * L);
+    const slopeR = hr === hl ? 0 : Math.atan2(hr - hl, 2 * W);
+    // in Städten gibt es nur Bordsteinkanten (≤ 0,2 m) – die nicht als Neigung zeigen
+    const hilly = Math.max(hf, hb, hr, hl) > 0.25;
+    this.slopeP += ((hilly ? slopeP : 0) - this.slopeP) * Math.min(1, dt * 8);
+    this.slopeR += ((hilly ? slopeR : 0) - this.slopeR) * Math.min(1, dt * 8);
+    this.visual.rotation.set(this.pitch + this.slopeP, 0, this.roll + this.slopeR);
     if (this.driverMesh) {
       const real = this.seatSlots[0]?.ch;
       this.driverMesh.visible = (this.occupied || !!this.driver || this.playerDriven) && !(real && real.model.seatBones());
