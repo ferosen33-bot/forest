@@ -55,4 +55,24 @@ describe('Gehwegnetz', () => {
     const [x, z] = cornerPos(c, g);
     expect(nearestCorner(x + 0.3, z - 0.2, g)).toEqual(c);
   });
+
+  it('rechteckiges Raster (Kleinstadt): Wege bleiben im Raster', () => {
+    const r: GridSpec = { centers: [0, 58, 116, 174, 232], zs: [0, 58, 116, 174], road };
+    for (let ix = 0; ix < 4; ix++) {
+      for (let iz = 0; iz < 3; iz++) {
+        for (const sx of [0, 1] as const) for (const sz of [0, 1] as const) {
+          for (const l of legsFrom({ ix, iz, sx, sz }, r)) {
+            expect(l.to.ix).toBeGreaterThanOrEqual(0);
+            expect(l.to.ix).toBeLessThan(4);
+            expect(l.to.iz).toBeGreaterThanOrEqual(0);
+            expect(l.to.iz).toBeLessThan(3);
+          }
+        }
+      }
+    }
+    const c = { ix: 3, iz: 2, sx: 1, sz: 1 } as const;
+    const [x, z] = cornerPos(c, r);
+    expect(z).toBeCloseTo(174 - road / 2 - 1.8);
+    expect(nearestCorner(x, z, r)).toEqual(c);
+  });
 });

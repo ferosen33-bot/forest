@@ -30,10 +30,14 @@ export interface Leg {
 }
 
 export interface GridSpec {
-  /** Mittellinien der Straßen (aufsteigend), Länge = Blöcke + 1 */
+  /** Mittellinien der Straßen in x (aufsteigend), Länge = Blöcke + 1 */
   centers: number[];
+  /** Mittellinien in z (fehlt = wie `centers`, quadratisches Raster) */
+  zs?: number[];
   road: number;
 }
+
+const zsOf = (g: GridSpec): number[] => g.zs ?? g.centers;
 
 export function sameCorner(a: Corner, b: Corner): boolean {
   return a.ix === b.ix && a.iz === b.iz && a.sx === b.sx && a.sz === b.sz;
@@ -43,13 +47,14 @@ export function sameCorner(a: Corner, b: Corner): boolean {
 export function cornerPos(c: Corner, g: GridSpec): [number, number] {
   const h = g.road / 2;
   const x = c.sx ? g.centers[c.ix + 1] - h - CORNER_INSET : g.centers[c.ix] + h + CORNER_INSET;
-  const z = c.sz ? g.centers[c.iz + 1] - h - CORNER_INSET : g.centers[c.iz] + h + CORNER_INSET;
+  const zs = zsOf(g);
+  const z = c.sz ? zs[c.iz + 1] - h - CORNER_INSET : zs[c.iz] + h + CORNER_INSET;
   return [x, z];
 }
 
 /** Alle Wege, die von einer Ecke ausgehen */
 export function legsFrom(c: Corner, g: GridSpec): Leg[] {
-  const n = g.centers.length - 1;
+  const n = g.centers.length - 1, nz = zsOf(g).length - 1;
   const out: Leg[] = [
     { to: { ...c, sx: (1 - c.sx) as 0 | 1 }, crossing: null },
     { to: { ...c, sz: (1 - c.sz) as 0 | 1 }, crossing: null },
@@ -57,7 +62,7 @@ export function legsFrom(c: Corner, g: GridSpec): Leg[] {
   const nix = c.ix + (c.sx ? 1 : -1);
   if (nix >= 0 && nix < n) out.push({ to: { ...c, ix: nix, sx: (1 - c.sx) as 0 | 1 }, crossing: { i: c.ix + c.sx, k: c.iz + c.sz, axis: 0 } });
   const niz = c.iz + (c.sz ? 1 : -1);
-  if (niz >= 0 && niz < n) out.push({ to: { ...c, iz: niz, sz: (1 - c.sz) as 0 | 1 }, crossing: { i: c.ix + c.sx, k: c.iz + c.sz, axis: 1 } });
+  if (niz >= 0 && niz < nz) out.push({ to: { ...c, iz: niz, sz: (1 - c.sz) as 0 | 1 }, crossing: { i: c.ix + c.sx, k: c.iz + c.sz, axis: 1 } });
   return out;
 }
 
@@ -81,11 +86,11 @@ export function crossingPoints(from: Corner, leg: Leg, g: GridSpec, lat: number)
 
 /** Nächste Ecke zu einem Punkt */
 export function nearestCorner(x: number, z: number, g: GridSpec): Corner {
-  const n = g.centers.length - 1;
+  const n = g.centers.length - 1, nz = zsOf(g).length - 1;
   let best: Corner = { ix: 0, iz: 0, sx: 0, sz: 0 };
   let bd = Infinity;
   for (let ix = 0; ix < n; ix++) {
-    for (let iz = 0; iz < n; iz++) {
+    for (let iz = 0; iz < nz; iz++) {
       for (const sx of [0, 1] as const) {
         for (const sz of [0, 1] as const) {
           const c = { ix, iz, sx, sz };

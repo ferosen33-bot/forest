@@ -57,4 +57,15 @@ describe('Großkarte', () => {
     const n = net.nearest(lineX(12) + 3, lineZ(4));
     expect(net.validDirs(n.i, n.k).length).toBeGreaterThan(0);
   });
+
+  it('Stoppschilder: nur außerhalb Solara, Vierer-Kreuzung alle, Einmündung nur der Seitenarm', () => {
+    const m = new RoadMask();
+    for (let i = 20; i <= 25; i++) for (let k = 12; k <= 17; k++) for (const d of [0, 1, 2, 3] as const) expect(m.stop(i, k, d)).toBe(false);
+    // Palmvale (4,4) ist eine Vierer-Kreuzung im Ort
+    for (const d of [0, 1, 2, 3] as const) expect(m.stop(4, 4, d)).toBe(true);
+    // Rand von Palmvale (4,3): Einmündung von Süden (Richtung Norden = 3) hält, Querverkehr nicht
+    expect(m.stop(4, 3, 3)).toBe(true);
+    expect(m.stop(4, 3, 0)).toBe(false);
+    expect(m.stop(4, 3, 2)).toBe(false);
+  });
 });

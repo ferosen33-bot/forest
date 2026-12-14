@@ -21,6 +21,8 @@ export interface TrafficCar {
   waiting: boolean;
   /** bei Gelb entschieden: durchfahren */
   goYellow: boolean;
+  /** Standzeit am Stoppschild (s) */
+  stopT: number;
 }
 
 const TRAFFIC_KINDS: VehicleKind[] = ['sedan', 'sedan', 'suv', 'sport', 'taxi', 'van', 'muscle', 'sedan', 'suv'];
@@ -84,7 +86,7 @@ export class Traffic {
       v.speed = cruise;
       v.velocity.copy(v.forward().multiplyScalar(cruise));
       this.scene.add(v.object);
-      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0, waiting: false, goYellow: false });
+      this.cars.push({ v, i, k, dir, path: [to], cruise, stuck: 0, ignore: 0, waiting: false, goYellow: false, stopT: 0 });
       return;
     }
   }
@@ -131,6 +133,7 @@ export class Traffic {
           c.k += DIRS[out][1];
           c.path.push(g.approach(c.i, c.k, out));
           c.goYellow = false;
+          c.stopT = 0;
           // Tempo passt sich an: Landstraße schnell, Stadt gemütlich
           const rural = this.city.roadMask.isRural(c.i, c.k);
           if (rural && c.cruise < 16) c.cruise += 7;
@@ -154,7 +157,17 @@ export class Traffic {
         const dist = (g.xs[c.i] - v.position.x) * D[0] + (g.zs[c.k] - v.position.z) * D[1];
         const stopAt = CITY.road / 2 + 3.75 + v.spec.length / 2;
         const light = this.city.signalState(c.i, c.k, c.dir);
-        if (light === 'green') c.goYellow = false;
+        if (this.city.roadMask.stop(c.i, c.k, c.dir) && !c.goYellow) {
+          // Stoppschild: an der Linie ganz anhalten, kurz schauen, dann weiter
+          const room = dist - (CITY.road / 2 + 3.75 + v.spec.length / 2);
+          const allowed = room < 0.3 ? 0 : Math.sqrt(2 * 4 * room);
+          if (allowed < targetSpeed) targetSpeed = allowed;
+          if (room < 1.2 && Math.abs(v.speed) < 0.6) {
+            c.stopT += dt;
+            if (c.stopT > 1.1) c.goYellow = true;
+          }
+          if (room < 20) c.waiting = true;
+        } else if (light === 'green') c.goYellow = false;
         else if (dist > stopAt - 0.8 && !c.goYellow) {
           const room = dist - stopAt;
           // Bremsweg bei Gelb gemütlich (6 m/s²), bei Rot notfalls kräftig (10 m/s²)

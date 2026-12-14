@@ -14,6 +14,8 @@ import { lineX, lineZ, NX, NZ, PITCH, type RoadMask, type TownDef, TOWNS, townAt
 
 const ROAD = 14;
 const HALF = ROAD / 2;
+/** Richtungen wie RoadGraph.DIRS: Osten, Süden, Westen, Norden */
+const STEP4: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const SIDEWALK = 3.5;
 const CURB = 0.18;
 
@@ -738,6 +740,7 @@ export class Towns {
     trim.box(x0 + 0.2, y0, (z0 + z1) / 2, 0.2, hgt - 0.1, z1 - z0 - 0.4, 1);
     trim.box(x1 - 0.2, y0, (z0 + z1) / 2, 0.2, hgt - 0.1, z1 - z0 - 0.4, 1);
     trim.box((x0 + x1) / 2, y0 + hgt - 0.15, (z0 + z1) / 2, x1 - x0 - 0.4, 0.1, z1 - z0 - 0.4, 1);
+    trim.box((x0 + x1) / 2, y0 + open, z0 + 0.15, x1 - x0, hgt - open, 0.3, 1);
     // Hallenboden und Hebebühne
     this.asphalt.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.4, z1 - z0 - 0.4, CURB + 0.014, 3.4);
     trim.setColor(new THREE.Color('#f2c230'));
@@ -950,6 +953,49 @@ export class Towns {
     ]);
     if (this.posts.length) instanced(g, post, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), this.posts, false, false, 'road-posts');
     this.buildSigns();
+    this.buildStops();
+  }
+
+  /** Stoppschilder und Haltelinien an Kreuzungen außerhalb von Solara Bay */
+  private buildStops(): void {
+    const signs: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [];
+    const lineM: THREE.Matrix4[] = [];
+    const X = new THREE.Vector3(1, 0, 0);
+    for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) {
+      for (let d = 0; d < 4; d++) {
+        if (!this.mask.stop(i, k, d as 0 | 1 | 2 | 3)) continue;
+        const D = STEP4[d], R = STEP4[(d + 1) % 4]; // rechts = wie RoadGraph.rightOf
+        const cx = lineX(i), cz = lineZ(k);
+        const yaw = Math.atan2(-D[0], -D[1]); // Schild schaut dem Verkehr entgegen
+        const town = !this.mask.isRural(i, k);
+        const back = HALF + 3.7, side = HALF + (town ? 1.0 : 1.6);
+        const sx = cx - D[0] * back + R[0] * side, sz = cz - D[1] * back + R[1] * side;
+        const y = town ? CURB : 0;
+        posts.push(placeYaw(sx, y, sz, yaw));
+        signs.push(placeYaw(sx, y + 2.15, sz, yaw));
+        this.h.collision.add({ minX: sx - 0.08, minZ: sz - 0.08, maxX: sx + 0.08, maxZ: sz + 0.08 });
+        // Haltelinie über die rechte Fahrspur
+        const lx = cx - D[0] * (HALF + 3.3) + R[0] * HALF / 2, lz = cz - D[1] * (HALF + 3.3) + R[1] * HALF / 2;
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(X, -Math.PI / 2));
+        lineM.push(new THREE.Matrix4().compose(new THREE.Vector3(lx, 0.022, lz), q, new THREE.Vector3(HALF - 0.6, 0.45, 1)));
+      }
+    }
+    if (!posts.length) return;
+    const g = this.h.group;
+    instanced(g, new THREE.CylinderGeometry(0.045, 0.045, 2.2, 6).translate(0, 1.1, 0), new THREE.MeshStandardMaterial({ color: '#a7acb1', roughness: 0.5, metalness: 0.6 }), posts, false, false, 'stop-posts');
+    const tex = canvasTexture(256, 256, (c) => {
+      c.translate(128, 128);
+      const oct = (r: number) => { c.beginPath(); for (let j = 0; j < 8; j++) { const a = Math.PI / 8 + j * Math.PI / 4; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); };
+      c.fillStyle = '#f4f4f4'; oct(126); c.fill();
+      c.fillStyle = '#c8191e'; oct(114); c.fill();
+      c.fillStyle = '#f8f8f8'; c.font = 'bold 74px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('STOP', 0, 4);
+    });
+    const face = new THREE.CircleGeometry(0.42, 8).rotateZ(Math.PI / 8).translate(0, 0, 0.03);
+    // UV der Kreisfläche passt zur quadratischen Textur
+    instanced(g, face, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, alphaTest: 0.5 }), signs, false, false, 'stop-signs');
+    instanced(g, new THREE.CircleGeometry(0.42, 8).rotateZ(Math.PI / 8).rotateY(Math.PI).translate(0, 0, 0.02), new THREE.MeshStandardMaterial({ color: '#8a8f94', roughness: 0.6 }), signs, false, false, 'stop-backs');
+    instanced(g, new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), lineM, false, true, 'stop-lines');
   }
 
   private mesh(b: GeometryBucket, m: THREE.Material, name: string, cast = false): void {

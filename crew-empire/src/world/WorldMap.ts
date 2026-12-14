@@ -96,6 +96,20 @@ export class RoadMask {
     return this.edges.has(key(i, k) * 4 + d);
   }
 
+  /**
+   * Stoppschild für Autos, die in Richtung d auf den Knoten (i, k) zufahren – nur außerhalb von
+   * Solara Bay (dort regeln Ampeln). Kreuzung mit vier Armen: alle halten; Einmündung: nur, wer nicht
+   * geradeaus weiterfahren kann.
+   */
+  stop(i: number, k: number, d: Dir): boolean {
+    if (townAt(i, k)?.id === 'solara') return false;
+    if (!this.has(i, k, ((d + 2) % 4) as Dir)) return false;
+    let deg = 0;
+    for (let dd = 0; dd < 4; dd++) if (this.has(i, k, dd as Dir)) deg++;
+    if (deg === 4) return true;
+    return deg === 3 && !this.has(i, k, d);
+  }
+
   isRural(i: number, k: number): boolean {
     return this.rural.has(key(i, k));
   }
