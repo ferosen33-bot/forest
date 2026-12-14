@@ -3,6 +3,7 @@
 // Köcherbäume, Felsen). Dazu Tankstellen, Läden (überfallbar), Wohnungen, Parkplätze, Bushaltestellen.
 // Natur-Modelle (Poly Haven, CC0) kommen aus nature.glb und werden nachgeladen.
 import * as THREE from 'three';
+import { COVER } from './Cover';
 import { atmosUniforms } from './Atmosphere';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
@@ -827,6 +828,7 @@ export class Towns {
     const cx = (x0 + x1) / 2 + 2, cz = (z0 + z1) / 2 + 6, cw = 16, cd = 10;
     trim.setColor(new THREE.Color('#f4f4f2'));
     trim.box(cx, y0 + 5.2, cz, cw, 0.7, cd, 2);
+    COVER.add(cx - cw / 2, cz - cd / 2, cx + cw / 2, cz + cd / 2, y0 + 4.9, y0 + 5.9, true);
     trim.setColor(new THREE.Color('#d63a2a'));
     trim.box(cx, y0 + 5.0, cz, cw + 0.1, 0.25, cd + 0.1, 2);
     trim.setColor(new THREE.Color('#c9ccd0'));

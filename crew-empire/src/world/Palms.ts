@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import * as Tex from './Textures';
-import { atmosUniforms } from './Atmosphere';
+import { ATMOS, atmosUniforms } from './Atmosphere';
 
 interface Variant {
   trunk: THREE.BufferGeometry;
@@ -139,19 +139,28 @@ export class Palms {
     const nutMat = new THREE.MeshStandardMaterial({ color: '#4a3a1c', roughness: 0.6 });
     // Wind: Wedel schwingen, stärker an den Spitzen (uv.y)
     leafMat.onBeforeCompile = (shader) => {
-      atmosUniforms(shader);
-      atmosUniforms(shader);
+      atmosUniforms(shader, leafMat);
       shader.uniforms.uTime = this.uniforms.uTime;
+      shader.uniforms.uWind = ATMOS.wind;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float ph = 0.0;
           #ifdef USE_INSTANCING
             ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.21;
           #endif
           float tip = uv.y * uv.y;
-          transformed.y += sin(uTime * 1.7 + ph + position.x) * 0.18 * tip;
-          transformed.x += sin(uTime * 1.1 + ph) * 0.12 * tip;`);
+          float ws = uWind.z;
+          float gust = 0.65 + 0.35 * sin(uTime * 0.9 + ph * 0.5) + 0.2 * sin(uTime * 2.3 + ph);
+          transformed.y += sin(uTime * (1.7 + ws * 2.5) + ph + position.x) * (0.18 + ws * 0.3) * tip;
+          transformed.x += sin(uTime * (1.1 + ws * 3.0) + ph) * (0.12 + ws * 0.25) * tip;
+          #ifdef USE_INSTANCING
+            // Sturm: alle Wedel biegen sich in dieselbe Richtung (Weltrichtung in Instanz-Koordinaten)
+            vec3 wl = transpose(mat3(instanceMatrix)) * vec3(uWind.x, 0.0, uWind.y);
+            wl /= max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-4);
+            transformed += wl * ws * gust * 2.2 * tip;
+            transformed.y -= ws * gust * 0.45 * tip;
+          #endif`);
     };
 
     const buckets: THREE.Matrix4[][] = [[], [], []];

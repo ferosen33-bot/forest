@@ -27,8 +27,13 @@ export class Fireworks {
   readonly group = new THREE.Group();
   private rockets: Rocket[] = [];
   private lastSlot = -1;
-  /** Licht der letzten Explosion (Position, Farbe, Stärke) – Game legt es auf ein freies Punktlicht */
-  readonly flash = { pos: new THREE.Vector3(), color: new THREE.Color(), k: 0 };
+  /** Licht der letzten drei Explosionen (Position, Farbe, Stärke) – Game legt sie auf freie Punktlichter */
+  readonly flashes = [0, 1, 2].map(() => ({ pos: new THREE.Vector3(), color: new THREE.Color(), k: 0 }));
+  private nextFlash = 0;
+  /** die stärkste (für Ton und Kompatibilität) */
+  get flash(): { pos: THREE.Vector3; color: THREE.Color; k: number } {
+    return this.flashes.reduce((a, b) => (b.k > a.k ? b : a));
+  }
   /** Abschuss/Knall-Ereignisse für den Ton */
   onLaunch: ((at: THREE.Vector3) => void) | null = null;
   onBurst: ((at: THREE.Vector3, big: boolean) => void) | null = null;
@@ -61,7 +66,7 @@ export class Fireworks {
         this.rockets.splice(i, 1);
       }
     }
-    this.flash.k *= Math.exp(-dt * 3.2);
+    for (const f of this.flashes) f.k *= Math.exp(-dt * 3.2);
     this.sparks.update(dt);
     this.trail.update(dt);
     this.group.visible = this.rockets.length > 0 || this.flash.k > 0.005 || on;
@@ -105,9 +110,11 @@ export class Fireworks {
       if (r.kind === 'willow') S.emit(r.x, r.top, r.z, v.x * sp * 0.6, v.y * sp * 0.6, v.z * sp * 0.6, 4, 2.6, 0.9, 3.8 + Math.random(), 3.5, 1.4, 0);
       else S.emit(r.x, r.top, r.z, v.x * sp, v.y * sp, v.z * sp, c[0], c[1], c[2], 2 + Math.random() * 0.8, 6, 1.6, r.kind === 'crackle' ? 1 : 0);
     }
-    this.flash.pos.set(r.x, r.top, r.z);
-    this.flash.color.setRGB(r.col[0], r.col[1], r.col[2]).multiplyScalar(0.25);
-    this.flash.k = 1;
-    this.onBurst?.(this.flash.pos.clone(), r.kind !== 'ring');
+    const f = this.flashes[this.nextFlash];
+    this.nextFlash = (this.nextFlash + 1) % this.flashes.length;
+    f.pos.set(r.x, r.top, r.z);
+    f.color.setRGB(r.col[0], r.col[1], r.col[2]).multiplyScalar(0.25);
+    f.k = 1;
+    this.onBurst?.(f.pos.clone(), r.kind !== 'ring');
   }
 }

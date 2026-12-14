@@ -28,6 +28,7 @@ const GradeShader = {
     uSun: { value: new THREE.Vector2(-1, -1) },
     uSunOn: { value: 0 },
     uAspect: { value: 1 },
+    uHit: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -35,7 +36,7 @@ const GradeShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain;
     uniform float uVibrance; uniform float uContrast; uniform float uNight; uniform float uAberration; uniform float uBars;
-    uniform float uRain; uniform float uSpeed; uniform vec2 uSun; uniform float uSunOn; uniform float uAspect;
+    uniform float uRain; uniform float uSpeed; uniform vec2 uSun; uniform float uSunOn; uniform float uAspect; uniform float uHit;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -58,6 +59,8 @@ const GradeShader = {
     void main() {
       vec2 d = vUv - 0.5;
       vec2 uv = vUv;
+      // Treffer: kurzer Ruck zur Bildmitte (statt Zeitlupe, die online nicht geht)
+      uv -= d * uHit * 0.035;
       float dropMask = 0.0;
       if (uRain > 0.01) {
         vec3 a = lensDrops(vUv, uTime, 7.0);
@@ -94,15 +97,18 @@ const GradeShader = {
         if (vis > 0.0) {
           vec2 asp = vec2(uAspect, 1.0);
           float ds = length((vUv - uSun) * asp);
-          c.rgb += vec3(1.0, 0.86, 0.62) * exp(-ds * 7.0) * 0.22 * vis;
-          c.rgb += vec3(1.0, 0.8, 0.55) * exp(-abs(vUv.y - uSun.y) * 120.0) * exp(-abs(vUv.x - uSun.x) * 2.5) * 0.14 * vis;
+          c.rgb += vec3(1.0, 0.86, 0.62) * exp(-ds * 7.0) * 0.3 * vis;
+          c.rgb += vec3(1.0, 0.8, 0.55) * exp(-abs(vUv.y - uSun.y) * 120.0) * exp(-abs(vUv.x - uSun.x) * 2.5) * 0.2 * vis;
+          // Strahlenkranz um die Sonne
+          float ang = atan(vUv.y - uSun.y, (vUv.x - uSun.x) * uAspect);
+          c.rgb += vec3(1.0, 0.9, 0.7) * pow(abs(sin(ang * 6.0 + 0.4)), 12.0) * exp(-ds * 9.0) * 0.12 * vis;
           vec2 sv = uSun - 0.5;
           for (int k = 0; k < 4; k++) {
             float f = k == 0 ? -0.35 : k == 1 ? -0.7 : k == 2 ? 0.45 : -1.15;
             float rad = k == 0 ? 0.05 : k == 1 ? 0.09 : k == 2 ? 0.03 : 0.14;
             vec3 tint = k == 0 ? vec3(0.4, 1.0, 0.6) : k == 1 ? vec3(0.5, 0.6, 1.0) : k == 2 ? vec3(1.0, 0.7, 0.4) : vec3(0.9, 0.5, 1.0);
             float gd = length((vUv - (0.5 + sv * f)) * asp);
-            c.rgb += tint * smoothstep(rad, rad * 0.55, gd) * 0.07 * vis;
+            c.rgb += tint * smoothstep(rad, rad * 0.55, gd) * 0.09 * vis;
           }
         }
       }
@@ -122,6 +128,14 @@ const GradeShader = {
       // Schwarz leicht ins Tiefblau anheben (filmischer als reines Schwarz)
       c.rgb = c.rgb * 0.975 + vec3(0.004, 0.008, 0.02);
       c.rgb *= 1.0 - dot(d, d) * uVignette * 2.2;
+      if (uHit > 0.001) {
+        // Treffer: entsättigt, roter Rand, etwas dunkler
+        float hl = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+        c.rgb = mix(c.rgb, vec3(hl), uHit * 0.65);
+        float rim = smoothstep(0.18, 0.55, length(d * vec2(uAspect * 0.8, 1.0)));
+        c.rgb = mix(c.rgb, vec3(0.45, 0.02, 0.02), rim * uHit * 0.55);
+        c.rgb *= 1.0 - uHit * 0.18;
+      }
       // Kino-Balken (Intro)
       float bar = step(abs(d.y), 0.5 - uBars);
       c.rgb *= bar;
@@ -260,6 +274,11 @@ export class Graphics {
     u.uSun.value.set(sunX, sunY);
     u.uSunOn.value = sunOn;
     u.uAspect.value = this.camera.aspect;
+  }
+
+  /** Treffer-Puls 0..1 (entsättigt, roter Rand, Ruck) */
+  set hit(v: number) {
+    this.gradePass.uniforms.uHit.value = v;
   }
 
   /** Kino-Balken oben und unten (0 = aus, 0.12 = breit) */

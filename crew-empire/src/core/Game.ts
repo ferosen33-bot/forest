@@ -18,6 +18,8 @@ import { forced, lightningIn, weatherAt, whash, WEATHER_ICON, WEATHER_NAME, type
 import { Rain } from '../world/Rain';
 import { Fireworks, fireworksOn } from '../world/Fireworks';
 import { Particles } from '../world/Particles';
+import { Mirror } from '../world/Mirror';
+import { COVER } from '../world/Cover';
 import { Properties } from '../game/Properties';
 import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
@@ -91,6 +93,8 @@ const TREAT_COST = 120;
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 const BOLT_SEGS = 110;
+const UMBRELLA_COLORS = ['#20242c', '#b8323a', '#2e5c9a', '#e2c044', '#3a7d5c', '#e8e2d6', '#7a3e8e', '#d9692b'];
+const tmpV2d = new THREE.Vector2();
 const UP = new THREE.Vector3(0, 1, 0);
 const circ = { x: 0, z: 0 };
 
@@ -136,9 +140,12 @@ export class Game implements GameContext {
   private rain!: Rain;
   private fireworks!: Fireworks;
   private fx = new Particles(700, 0.13);
+  private mirror = new Mirror();
   private boltSlot = -1;
   private boltAt = -1;
   private boltDist = 0;
+  /** Richtung zum letzten Blitz (für das Blitzlicht mit Schatten) */
+  private boltDir = new THREE.Vector3(0, 1, 0);
   private flashK = 0;
   private bolt!: THREE.Mesh;
   private umbrellaT = 0;
@@ -146,6 +153,9 @@ export class Game implements GameContext {
   private wPrevHours = 0;
   /** Zeitlupe (echte Sekunden, die noch übrig sind) */
   private slowmo = 0;
+  /** Treffer-Puls fürs Bild (K.o. eines Gegners, eigene Verletzung) */
+  private hitFx = 0;
+  private fxHp = 0;
   private police: Police;
   /** Polizei, die dem Spieler in Gebäude folgt */
   private raid!: IndoorRaid;
@@ -318,10 +328,11 @@ export class Game implements GameContext {
     this.hangouts = new Hangouts(this.scene, this.city, pop.hang, (c, at) => this.peds.adopt(c, at));
     this.birds = new Birds(this.city.hangSpots, (x, z) => this.city.groundHeight(x, z), CITY.shore);
     this.scene.add(this.birds.group);
-    this.rain = new Rain(quality === 'low' ? 1400 : 2600, (x, z) => this.city.groundHeight(x, z));
+    this.rain = new Rain(quality === 'low' ? 1400 : 2600, (x, z) => this.city.groundHeight(x, z), (x, z, g) => COVER.landing(x, z, g));
     this.scene.add(this.rain.group);
     this.fireworks = new Fireworks(CITY.shore);
     this.scene.add(this.fireworks.group, this.fx.points);
+    this.mirror.hide = [this.rain.group, this.fx.points];
     this.fireworks.onLaunch = (at) => this.audio.launch(at.distanceTo(this.camera.position));
     this.fireworks.onBurst = (at, big) => this.audio.firework(at.distanceTo(this.camera.position), big);
     {
@@ -433,6 +444,11 @@ export class Game implements GameContext {
     // eigene Autos vor dem HQ
     this.state.ownedVehicles.slice(0, 3).forEach((_, i) => this.spawnOwned(i, this.city.spawnPoint, true));
 
+    // Dächer für den Regen: Gebäude, Markisen, Vordächer, Haltestellen, Tankstellen, Sonnenschirme
+    for (const b of this.city.buildingBoxes) COVER.addBox(b, false);
+    COVER.collect(this.scene);
+    this.hangouts.covered = (h) => COVER.covered(h.x, h.y, h.z);
+
     this.applyQuality(quality);
     this.applyTimeOfDay(0, true);
 
@@ -523,6 +539,27 @@ export class Game implements GameContext {
         this.smoke.emit(v.position.x + x * ch + wz * sh, 0.25, v.position.z - x * sh + wz * ch, v.velocity.x, v.velocity.z, 0.4 + k);
       }
     }
+    // Gischt: auf nasser Straße wirbeln schnelle Autos feinen Sprühnebel hinter den Rädern auf
+    const wetK = this.interior ? 0 : this.weather.wet;
+    if (wetK > 0.25) {
+      const cp = this.camera.position;
+      const spray = (c: Vehicle) => {
+        const sp = Math.abs(c.speed);
+        if (sp < 7 || c.position.distanceToSquared(cp) > 70 * 70) return;
+        const k = Math.min(1, (sp - 7) / 20) * wetK;
+        const s = c.spec;
+        const wx = s.width / 2 - 0.15, ch = Math.cos(c.heading), sh = Math.sin(c.heading);
+        for (const wz of [-(s.length / 2 - s.wheelR - 0.35), s.length / 2 - s.wheelR - 0.45]) {
+          for (const x of [-wx, wx]) {
+            if (Math.random() > k * 0.7) continue;
+            const bx = c.position.x + x * ch + wz * sh, bz = c.position.z - x * sh + wz * ch;
+            this.smoke.emit(bx, c.position.y + 0.15, bz, c.velocity.x * 0.5, c.velocity.z * 0.5, 0.25 + k * 0.6, 0.35);
+          }
+        }
+      };
+      if (this.car) spray(this.car);
+      for (const c of this.traffic.moving) spray(c);
+    }
     this.smoke.setViewport(this.graphics.renderer.domElement.height);
     this.smoke.setLight(Math.max(0.2, 1 - this.tod.night * 0.8));
     this.smoke.update(dt);
@@ -541,9 +578,18 @@ export class Game implements GameContext {
     }
     if (!this.intro) this.lastWeather = w.kind;
     const outside = !this.interior;
-    this.rain.set(outside ? w.rain : 0, 0.05 + w.storm * 0.25, 0.02 + w.storm * 0.08);
+    // Wind: Grundbrise vom Meer, bei Sturm kräftig und böig (gemeinsame Uhr → alle sehen dasselbe)
+    const gustT = Date.now() / 1000;
+    const gust = 0.75 + 0.25 * Math.sin(gustT * 0.31) * Math.sin(gustT * 0.13 + 2);
+    const windK = Math.min(1, (0.12 + w.storm * 0.8 + w.rain * 0.15) * gust);
+    ATMOS.wind.value.set(-0.94, 0.34, windK);
+    this.rain.set(outside ? w.rain : 0, 0.05 + w.storm * 0.25 * gust, 0.02 + w.storm * 0.08 * gust);
     if (outside && w.rain > 0.01) this.rain.update(dt, this.camera.position);
     ATMOS.wet.value = outside ? w.wet : 0;
+    if (outside && w.wet > 0.01) COVER.bake(this.camera.position.x, this.camera.position.z);
+    this.hangouts.rain = w.rain;
+    ATMOS.rain.value = outside ? w.rain : 0;
+    ATMOS.time.value = (ATMOS.time.value + dt) % 1000;
     Sky.weather.overcast = THREE.MathUtils.smoothstep(w.cloud, 0.2, 0.9);
 
     // Blitze: feste Zeitfenster der echten Uhr → alle sehen denselben Blitz
@@ -572,18 +618,23 @@ export class Game implements GameContext {
     this.bolt.visible = outside && fk > 0.55;
     (this.bolt.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (fk - 0.55) * 4);
 
-    // Schirme: bei Regen spannen viele Passanten einen auf
+    // Schirme: bei Regen spannen viele einen auf – nicht unter Dächern; Polizei nie
     this.umbrellaT -= dt;
     if (this.umbrellaT <= 0) {
-      this.umbrellaT = 0.8;
+      this.umbrellaT = 0.5;
       const wet = outside && w.rain > 0.25;
-      const cols = ['#20242c', '#b8323a', '#2e5c9a', '#e2c044', '#3a7d5c', '#e8e2d6', '#7a3e8e'];
-      for (const c of this.peds.characters) {
+      const pick = (c: Character, share: number) => {
         let h = 0;
         for (let i = 0; i < c.name.length; i++) h = (h * 31 + c.name.charCodeAt(i)) | 0;
-        const r = whash(h, 5);
-        c.model.setUmbrella?.(wet && r < 0.7 ? cols[Math.floor(whash(h, 6) * cols.length)] : null);
-      }
+        const p = c.position;
+        const on = wet && whash(h, 5) < share && !c.inVehicle && !COVER.covered(p.x, p.y, p.z);
+        c.model.setUmbrella?.(on ? UMBRELLA_COLORS[Math.floor(whash(h, 6) * UMBRELLA_COLORS.length)] : null);
+      };
+      for (const c of this.peds.characters) pick(c, 0.7);
+      for (const c of this.crew) pick(c, 0.8);
+      for (const c of this.mp.characters()) pick(c, 0.9);
+      // eigener Schirm: automatisch bei Regen zu Fuß (Waffe, Emotes und Sitzen haben Vorrang)
+      pick(this.player, 1);
     }
   }
 
@@ -592,6 +643,7 @@ export class Game implements GameContext {
     const pos = this.bolt.geometry.getAttribute('position') as THREE.BufferAttribute;
     const cam = this.camera.position;
     const a = whash(seed, 8) * Math.PI * 2;
+    this.boltDir.set(Math.cos(a), 0.9, Math.sin(a)).normalize();
     // Pfad: Hauptstrahl von der Wolke bis zum Boden, ab und zu ein Seitenast
     const segs: number[][] = [];
     let x = cam.x + Math.cos(a) * this.boltDist, y = 380, z = cam.z + Math.sin(a) * this.boltDist;
@@ -628,27 +680,42 @@ export class Game implements GameContext {
     const outside = !this.interior;
     const hr = this.tod.hours % 24;
     this.fireworks.update(dt, outside && !this.intro && fireworksOn(hr, this.weather.rain), this.player.position);
-    // Licht der Explosion auf ein (draußen freies) Raumlicht legen
-    const fl = this.roomLights[0];
-    if (outside && this.fireworks.flash.k > 0.01) {
-      fl.position.copy(this.fireworks.flash.pos);
-      const c = this.fireworks.flash.color;
-      fl.color.copy(c).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-3));
+    // Licht der letzten drei Explosionen auf die (draußen freien) Raumlichter legen
+    this.fireworks.flashes.forEach((f, i) => {
+      const fl = this.roomLights[i];
+      if (!outside) return;
+      if (f.k < 0.01) { fl.intensity = 0; return; }
+      fl.position.copy(f.pos);
+      fl.color.copy(f.color).multiplyScalar(1 / Math.max(f.color.r, f.color.g, f.color.b, 1e-3));
       fl.distance = 0;
       fl.decay = 2; // physikalisch: aus 120 m Entfernung nur ein farbiger Schimmer
-      fl.intensity = this.fireworks.flash.k * 9000;
-    } else if (outside) fl.intensity = 0;
+      fl.intensity = f.k * 9000;
+    });
     this.fx.update(dt);
 
     // Linse: Tropfen nur draußen und nicht unter dem Schirm-Dach eines Autos (im Auto: Scheibe)
     const v = this.car ?? this.riding?.car ?? null;
-    const lensRain = outside ? this.weather.rain * (v ? 0.55 : 0.85) : 0;
+    const pp = this.player.position;
+    const dry = !v && (COVER.covered(pp.x, pp.y, pp.z) || COVER.covered(this.camera.position.x, this.camera.position.y - 1.5, this.camera.position.z));
+    const lensRain = outside && !dry ? this.weather.rain * (v ? 0.55 : 0.85) : 0;
     const speed = v ? THREE.MathUtils.clamp((Math.abs(v.speed) - 22) / 30, 0, 0.8) : 0;
     tmpV.copy(this.camera.position).addScaledVector(this.tod.sunDir, 1000).project(this.camera);
     const behind = tmpV.z > 1;
     const sunOn = outside && !behind && this.tod.elevation > -0.02
       ? (1 - Sky.weather.overcast) * Math.min(1, (this.tod.elevation + 0.02) * 12) * (1 - this.weather.fog) : 0;
     this.graphics.setLens(lensRain, speed, tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5, sunOn);
+  }
+
+  /** Spiegelbild für Pfützen (nur Hoch/Ultra, nur bei Nässe, nur draußen) */
+  private renderMirror(): void {
+    const s = this.graphics.settings;
+    if (!(s.reflections > 0) || this.interior || ATMOS.wet.value < 0.05 || this.crowdScale < 0.55) { this.mirror.off(); return; }
+    const r = this.graphics.renderer;
+    r.getDrawingBufferSize(tmpV2d);
+    this.mirror.setSize(tmpV2d.x * s.reflections, tmpV2d.y * s.reflections);
+    this.mirror.far = Math.min(260, s.viewDistance);
+    const cp = this.camera.position;
+    this.mirror.render(r, this.scene, this.camera, this.city.groundHeight(cp.x, cp.z));
   }
 
   /** Funken (Metall) oder Glassplitter */
@@ -660,7 +727,8 @@ export class Game implements GameContext {
 
   /** Zeitlupe nach einem K.o. (Kopfschuss länger) */
   private knockSlowmo(head: boolean): void {
-    if (this.mp.online) return; // im Mehrspieler würde die Zeitlupe nur bei einem selbst laufen
+    this.hitFx = Math.max(this.hitFx, head ? 1 : 0.75);
+    if (this.mp.online) { this.rig.addShake(0.25); return; } // online: nur Bildpuls, Zeitlupe ginge nur bei einem selbst
     this.slowmo = Math.max(this.slowmo, head ? 1.1 : 0.8);
     this.rig.addShake(0.2);
   }
@@ -688,7 +756,8 @@ export class Game implements GameContext {
     ATMOS.sunColor.value.copy(t.lightColor).multiplyScalar(t.glow * Math.max(0, Math.min(1, (t.elevation + 0.06) * 8)));
     this.city.setNight(t.night);
     this.graphics.setMood(t.night);
-    setHeadlights(t.night);
+    // bei Regen, Gewitter und Nebel fahren alle auch tagsüber mit Licht
+    setHeadlights(t.night, Math.max(t.night, this.interior ? 0 : Math.min(1, this.weather.rain * 1.2 + this.weather.fog * 1.5) * 0.85));
     if (this.lightPool) this.lightPool.strength = t.night;
     this.scene.environmentIntensity = 0.35 + (1 - t.night) * 0.55;
     if (this.interior) {
@@ -710,6 +779,12 @@ export class Game implements GameContext {
       this.fog.density *= 1 + 1.6 * w.rain + 4.5 * w.fog;
       const grey = (0.55 - 0.45 * t.night) * (0.85 + 0.15 * (1 - w.storm));
       this.fog.color.lerp(tmpColor.setRGB(grey * 0.92, grey * 0.97, grey * 1.04), Math.min(0.85, oc * 0.55 + w.fog * 0.5));
+      // Blitz: das Sonnenlicht kommt kurz kalt und hell aus der Richtung des Blitzes (mit echten Schatten)
+      const fl = ATMOS.flash.value;
+      if (fl > 0.02) {
+        this.sun.color.lerp(tmpColor.setRGB(0.8, 0.86, 1), Math.min(1, fl * 1.5));
+        this.sun.intensity += fl * 7;
+      }
       this.graphics.renderer.toneMappingExposure *= (1 - 0.12 * oc - 0.14 * w.storm) * (1 - t.night) + t.night * (1 - 0.1 * w.storm);
     }
     ATMOS.height.value = 34 + this.weather.fog * 60;
@@ -856,6 +931,7 @@ export class Game implements GameContext {
 
   private renderFrame(dt: number): void {
     this.gpuTimer.begin();
+    this.renderMirror();
     this.graphics.render(dt);
     this.gpuTimer.end();
   }
@@ -868,6 +944,12 @@ export class Game implements GameContext {
       this.slowmo = Math.max(0, this.slowmo - dt);
       dt *= 0.22 + 0.78 * Math.min(1, Math.max(0, (0.5 - this.slowmo) / 0.5) ** 2);
     }
+    this.hitFx = Math.max(0, this.hitFx - rawDt * 2.2);
+    // eigene Verletzung: Puls je nach Schaden
+    const hpNow = this.player.hp;
+    if (hpNow < this.fxHp - 0.5) this.hitFx = Math.max(this.hitFx, Math.min(0.85, 0.3 + (this.fxHp - hpNow) / 40));
+    this.fxHp = hpNow;
+    this.graphics.hit = this.hitFx * this.hitFx;
     this.trackFps(rawDt);
     if (this.paused) {
       this.renderFrame(0);
@@ -961,7 +1043,7 @@ export class Game implements GameContext {
     if (this.intro) this.updateIntro();
     // Schatten und Laternenlichter folgen dem, was man sieht (im Intro dem Blickpunkt der Kamera)
     const focus = this.intro ? this.introFocus : pp;
-    this.sun.position.copy(focus).addScaledVector(this.tod.lightDir, 150);
+    this.sun.position.copy(focus).addScaledVector(ATMOS.flash.value > 0.02 && !this.interior ? this.boltDir : this.tod.lightDir, 150);
     this.sun.target.position.copy(focus);
     this.lightPool?.update(focus);
     this.water.update(dt, this.tod, this.fog);
@@ -988,6 +1070,8 @@ export class Game implements GameContext {
       night: this.tod.night,
       indoor: !!this.interior,
       rain: this.weather.rain * (this.interior ? 0.35 : 1),
+      gust: Math.max(0, ATMOS.wind.value.z - 0.3) * 1.4,
+      wet: this.weather.wet,
     });
     // Schritte im Takt der Bewegung (Schrittlänge wächst beim Rennen)
     if (!this.car && this.player.alive && this.player.speed > 0.5) {

@@ -46,6 +46,11 @@ export class Hangouts {
   private timer = 0;
   /** Spielstunde (ganzzahlig) der aktuellen Belegung */
   private slot = -1;
+  /** Regenstärke (für alle gleich) und ob ein Platz ein Dach hat: bei Regen bleiben offene Plätze leer */
+  rain = 0;
+  covered: (h: HangSpot) => boolean = () => false;
+  private rainy = false;
+  private roof = new Map<HangSpot, boolean>();
 
   constructor(private scene: THREE.Scene, city: City, private max: number, private onFlee: (c: Character, from: THREE.Vector3) => void) {
     this.crowd = new Crowd(scene, city);
@@ -74,7 +79,16 @@ export class Hangouts {
 
   /** belegt dieser Platz zur Stunde `slot`? */
   private occupied(h: HangSpot, slot: number): boolean {
-    return hangHash(this.index.get(h) ?? 0, slot) / 4294967296 < hangChance(h.kind, slot);
+    return hangHash(this.index.get(h) ?? 0, slot) / 4294967296 < hangChance(h.kind, slot) * this.rainFactor(h);
+  }
+
+  /** bei Regen: unter freiem Himmel kaum jemand, an überdachten Plätzen wie sonst */
+  private rainFactor(h: HangSpot): number {
+    if (!this.rainy) return 1;
+    let r = this.roof.get(h);
+    if (r === undefined) { r = this.covered(h); this.roof.set(h, r); }
+    if (r) return 1;
+    return h.kind === 'wait' ? 0.6 : h.kind === 'cafe' ? 0.2 : 0.1;
   }
 
   private fill(h: HangSpot, slot: number): void {
@@ -163,6 +177,18 @@ export class Hangouts {
     }
     const slot = Math.floor(hours);
     this.timer -= dt;
+    // Regen setzt ein: wer draußen ohne Dach sitzt, steht auf und geht schnell weg
+    const rainy = this.rain > 0.3;
+    if (rainy !== this.rainy) {
+      this.rainy = rainy;
+      if (rainy) {
+        for (const [h, live] of [...this.active]) {
+          if (this.rainFactor(h) >= 1 || hangHash(this.index.get(h) ?? 0, slot) / 4294967296 < hangChance(h.kind, slot) * this.rainFactor(h)) continue;
+          this.scatter(h, live.people, new THREE.Vector3(h.x, h.y, h.z));
+        }
+      }
+      this.timer = 0;
+    }
     if (this.timer <= 0 || slot !== this.slot) {
       this.timer = 0.8;
       const hourChanged = slot !== this.slot;

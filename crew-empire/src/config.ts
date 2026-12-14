@@ -19,24 +19,26 @@ export interface QualitySettings {
   rainDrops: number;
   /** Sichtweite in Metern (Kamera-Far + Nebel). */
   viewDistance: number;
+  /** Echte Spiegelungen in Pfützen: Anteil der Bildauflösung (0 = aus, nur Umgebungs-Map) */
+  reflections: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
   low: {
     maxPixelRatio: 1, shadows: false, shadowMapSize: 512, ambientOcclusion: false,
-    bloom: false, smaa: false, dynamicLights: 2, rain: false, rainDrops: 0, viewDistance: 160,
+    bloom: false, smaa: false, dynamicLights: 2, rain: false, rainDrops: 0, viewDistance: 160, reflections: 0,
   },
   medium: {
     maxPixelRatio: 1.5, shadows: true, shadowMapSize: 1024, ambientOcclusion: false,
-    bloom: true, smaa: true, dynamicLights: 4, rain: true, rainDrops: 2500, viewDistance: 220,
+    bloom: true, smaa: true, dynamicLights: 4, rain: true, rainDrops: 2500, viewDistance: 220, reflections: 0,
   },
   high: {
     maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, ambientOcclusion: true,
-    bloom: true, smaa: true, dynamicLights: 6, rain: true, rainDrops: 5000, viewDistance: 300,
+    bloom: true, smaa: true, dynamicLights: 6, rain: true, rainDrops: 5000, viewDistance: 300, reflections: 0.33,
   },
   ultra: {
     maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, ambientOcclusion: true,
-    bloom: true, smaa: true, dynamicLights: 8, rain: true, rainDrops: 9000, viewDistance: 400,
+    bloom: true, smaa: true, dynamicLights: 8, rain: true, rainDrops: 9000, viewDistance: 400, reflections: 0.5,
   },
 };
 

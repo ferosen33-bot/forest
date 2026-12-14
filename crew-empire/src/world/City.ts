@@ -1813,6 +1813,7 @@ export class City {
       canopy.position.set(fx + ox * 0.9, CITY.curb + 3.3, fz + oz * 0.9);
       canopy.rotation.y = rot;
       canopy.castShadow = true;
+      canopy.name = 'entry-canopy';
       this.group.add(canopy);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), this.signMaterial(p.sign, p.color));
       sign.position.set(fx + ox * 1.81, CITY.curb + 3.95, fz + oz * 1.81);

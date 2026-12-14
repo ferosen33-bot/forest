@@ -45,7 +45,7 @@ const FRAG_DECL = 'varying vec2 vLampUv;\nvarying vec2 vLampSize;\nuniform float
 
 function inject(mat: THREE.MeshStandardMaterial, key: string, extraDecl: string, body: string, uniforms: Record<string, { value: unknown }>): void {
   mat.onBeforeCompile = (shader) => {
-    atmosUniforms(shader);
+    atmosUniforms(shader, mat);
     Object.assign(shader.uniforms, LAMP_UNIFORMS, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_DECL}`)

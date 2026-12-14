@@ -87,11 +87,11 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
     if (finish === 'chrome') Object.assign(p, { metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.6 });
     if (finish === 'pearl') Object.assign(p, { metalness: 0.4, roughness: 0.2, iridescence: 1, iridescenceIOR: 1.6, sheen: 1, sheenColor: new THREE.Color('#ffffff'), envMapIntensity: 1.8 });
     m = new THREE.MeshPhysicalMaterial(p);
+    m.userData.wet = 'car';
     // Sonnenspitzlicht im Klarlack begrenzen: realistischer kleiner Glanzpunkt statt überstrahlendem Fleck
     const flakes = finish === 'metallic' || finish === 'pearl';
     m.onBeforeCompile = (sh) => {
-      atmosUniforms(sh);
-      atmosUniforms(sh);
+      atmosUniforms(sh, m);
       if (flakes) {
         // Metallic-Flitter unter dem Klarlack: winzige, zufällig gekippte Plättchen, die einzeln in der Sonne
         // aufblitzen. Nur aus der Nähe (Zellen größer als ein Pixel), sonst flimmert es.
@@ -191,12 +191,13 @@ const M = {
   screen: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   farWheel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.45 }),
 };
+// Nässe bei Regen: Außenhaut bekommt Perlen und Glanz statt Pfützen (Atmosphere.ts)
+for (const k of ['glass', 'trim', 'rubber', 'rim', 'policeBlack', 'plate', 'grey', 'detail', 'chrome'] as const) M[k].userData.wet = 'car';
 // Scheiben: Sonnenreflex begrenzen (sonst ein riesiger, überstrahlender Fleck auf der Heckscheibe),
 // Spiegelung des Himmels bleibt
 function softGlint(m: THREE.MeshPhysicalMaterial): void {
   m.onBeforeCompile = (sh) => {
-    atmosUniforms(sh);
-    atmosUniforms(sh);
+    atmosUniforms(sh, m);
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
       reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.2));`);
   };
@@ -207,8 +208,7 @@ for (const t of tintMats) if (t) softGlint(t);
 
 M.seatInsert.onBeforeCompile = (sh) => {
 
-  atmosUniforms(sh);
-  atmosUniforms(sh);
+  atmosUniforms(sh, M.seatInsert);
   sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSP = position;');
   sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   {
@@ -224,8 +224,7 @@ M.seatInsert.customProgramCacheKey = () => 'car-seat';
 
 // Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
 M.detail.onBeforeCompile = (sh) => {
-  atmosUniforms(sh);
-  atmosUniforms(sh);
+  atmosUniforms(sh, M.detail);
   sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
     { float gap = 1.0 - smoothstep(0.03, 0.15, vColor.g);
       reflectedLight.indirectSpecular *= 1.0 - gap; reflectedLight.directSpecular *= 1.0 - gap; }`);
@@ -269,8 +268,7 @@ function treadTexture(): THREE.Texture {
 
 M.rubber.onBeforeCompile = (sh) => {
 
-  atmosUniforms(sh);
-  atmosUniforms(sh);
+  atmosUniforms(sh, M.rubber);
   sh.uniforms.tireText = { value: tireTexture() };
   sh.uniforms.treadTex = { value: treadTexture() };
   sh.vertexShader = 'attribute float tsw;\nattribute float tlat;\nvarying float vTsw;\nvarying float vTlat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader
@@ -305,8 +303,7 @@ M.rubber.customProgramCacheKey = () => 'car-tire-3';
 
 // Kühlergrill und Lufteinlässe: Wabengitter (dunkle Löcher, matt-metallische Stege), passend zur Flächenlage projiziert
 M.grey.onBeforeCompile = (sh) => {
-  atmosUniforms(sh);
-  atmosUniforms(sh);
+  atmosUniforms(sh, M.grey);
   sh.vertexShader = 'varying vec3 vGP;\nvarying vec3 vGN;\n' + sh.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGP = position; vGN = normal;');
   sh.fragmentShader = `varying vec3 vGP;
@@ -342,11 +339,11 @@ export function setCarDetail(level: number): void {
   carDetail = level;
 }
 
-/** Scheinwerfer an (nachts) / aus (tags) – für alle Autos gemeinsam. */
-export function setHeadlights(night: number): void {
-  M.head.color.setRGB(3, 3, 2.6).multiplyScalar(0.25 + night * 0.9);
-  LAMP_UNIFORMS.uLampNight.value = night;
-  nightLevel = night;
+/** Scheinwerfer an (nachts oder bei schlechtem Wetter) / aus – für alle Autos gemeinsam. */
+export function setHeadlights(night: number, lights = night): void {
+  M.head.color.setRGB(3, 3, 2.6).multiplyScalar(0.25 + lights * 0.9);
+  LAMP_UNIFORMS.uLampNight.value = lights;
+  nightLevel = lights;
   for (const n of neonMats) n.m.color.copy(n.c).multiplyScalar(0.5 + night * 2.5);
 }
 

@@ -170,9 +170,9 @@ export function capMaterials(color: string, a: number, h: number) {
   const light = c.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5;
   const thread = light ? new THREE.Color('#2b2f3a') : new THREE.Color('#f1ede4');
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide });
+  cloth.userData.wet = 'skin';
   cloth.onBeforeCompile = (sh) => {
-    atmosUniforms(sh);
-    atmosUniforms(sh);
+    atmosUniforms(sh, cloth);
     sh.uniforms.uLogo = { value: logoTexture() };
     sh.uniforms.uThread = { value: thread };
     sh.uniforms.uDim = { value: new THREE.Vector2(a, h) };
@@ -246,9 +246,9 @@ float cRough = 0.9;
   cloth.customProgramCacheKey = () => 'cap-crown-1';
 
   const brim = new THREE.MeshStandardMaterial({ color, roughness: 0.86 });
+  brim.userData.wet = 'skin';
   brim.onBeforeCompile = (sh) => {
-    atmosUniforms(sh);
-    atmosUniforms(sh);
+    atmosUniforms(sh, brim);
     sh.uniforms.uThread = { value: thread };
     sh.vertexShader = 'attribute float side;\nvarying vec2 vCU;\nvarying float vSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCU = uv; vSide = side;');
     sh.fragmentShader = `varying vec2 vCU;

@@ -1349,9 +1349,9 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
   // Aufdruck nur auf Baumwoll-Oberteilen ohne Knopfleiste (T-Shirt, Langarm, Hoodie)
   const pr = (top === 'tee' || top === 'longsleeve' || top === 'hoodie') ? printOf(o) : 0;
   if (pr > 0) { uniforms.uPrint.value = printAtlas(); uniforms.uPrintP.value.x = pr; }
+  m.userData.wet = 'skin';
   m.onBeforeCompile = (shader) => {
-    atmosUniforms(shader);
-    atmosUniforms(shader);
+    atmosUniforms(shader, m);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = rest; vBand = gband;');
     shader.fragmentShader = FRAG_HEAD + shader.fragmentShader

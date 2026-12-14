@@ -66,7 +66,8 @@ export class Smoke {
     this.mat.uniforms.uColor.value.setRGB(0.85, 0.84, 0.82).multiplyScalar(0.25 + k * 0.75);
   }
 
-  emit(x: number, y: number, z: number, vx: number, vz: number, strength: number): void {
+  /** `life` < 1: kurzlebig (Gischt von nassen Reifen) */
+  emit(x: number, y: number, z: number, vx: number, vz: number, strength: number, life = 1): void {
     const i = this.next;
     this.next = (this.next + 1) % MAX;
     this.pos[i * 3] = x + (Math.random() - 0.5) * 0.3;
@@ -76,7 +77,7 @@ export class Smoke {
     this.vel[i * 3 + 1] = 0.4 + Math.random() * 0.5;
     this.vel[i * 3 + 2] = vz * 0.25 + (Math.random() - 0.5) * 0.8;
     this.age[i] = 0;
-    this.life[i] = 1.2 + Math.random() * 1.2;
+    this.life[i] = (1.2 + Math.random() * 1.2) * life;
     this.size[i] = 0.6;
     this.alpha[i] = 0.32 * Math.min(1, strength);
   }

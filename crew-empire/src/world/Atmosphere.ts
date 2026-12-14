@@ -14,9 +14,29 @@ export const ATMOS = {
   wet: { value: 0 },
   /** Blitz: kurzer kalter Lichtschein auf allem 0..1 */
   flash: { value: 0 },
+  /** echte Spiegelung (Mirror.ts): Bild, Abbildung Welt→Bild, an/aus, Höhe der Spiegelebene */
+  reflMap: { value: null as THREE.Texture | null },
+  reflMat: { value: new THREE.Matrix4() },
+  reflOn: { value: 0 },
+  reflY: { value: 0 },
+  /** Zeit (s) und aktuelle Regenstärke für Kräuseln in Pfützen und Perlen auf Autos */
+  time: { value: 0 },
+  rain: { value: 0 },
+  /** Draufsicht der Vordächer um die Kamera (Höhe der Abdeckung, 0 = offen): darunter bleibt es trocken */
+  dryMap: { value: null as THREE.Texture | null },
+  dryOrigin: { value: new THREE.Vector2(0, 0) },
+  drySize: { value: 1 },
+  /** Wind: Richtung (x, z) und Stärke 0..1 – Palmen biegen sich, Regen fällt schräg */
+  wind: { value: new THREE.Vector3(1, 0, 0.15) },
 };
 
 let installed = false;
+{
+  const z = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  z.needsUpdate = true;
+  ATMOS.reflMap.value = z;
+  ATMOS.dryMap.value = z;
+}
 
 export function installAtmosphere(): void {
   if (installed) return;
@@ -44,6 +64,15 @@ export function installAtmosphere(): void {
   uniform float atmosHeight;
   uniform float atmosWet;
   uniform float atmosFlash;
+  uniform sampler2D atmosRefl;
+  uniform mat4 atmosReflMat;
+  uniform float atmosReflOn;
+  uniform float atmosReflY;
+  uniform float atmosTime;
+  uniform float atmosRain;
+  uniform sampler2D atmosDry;
+  uniform vec2 atmosDryOrigin;
+  uniform float atmosDrySize;
   float wetHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float wetNoise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -65,9 +94,28 @@ export function installAtmosphere(): void {
   #else
     float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
   #endif
+  #ifdef HAS_WET_MIRROR
+    // Pfützen und nasser Asphalt: echtes Spiegelbild (scharf in Pfützen, verwischt auf nassem Belag),
+    // bei Regen gekräuselt. Nur nahe der Spiegelebene, sonst passt das Bild nicht.
+    if (atmosReflOn > 0.5 && wetMirror > 0.01) {
+      float wetNear = 1.0 - smoothstep(0.35, 1.4, abs(vFogWorld.y - atmosReflY));
+      if (wetNear > 0.0) {
+        vec2 rip = vec2(wetNoise(vFogWorld.xz * 2.3 + atmosTime * 1.7), wetNoise(vFogWorld.xz * 2.3 - atmosTime * 1.3 + 5.0)) - 0.5;
+        vec4 rp = atmosReflMat * vec4(vFogWorld + vec3(rip.x, 0.0, rip.y) * (0.04 + atmosRain * 0.14), 1.0);
+        vec2 ruv = rp.xy / rp.w;
+        vec3 refl = textureLod(atmosRefl, ruv, mix(4.5, 0.3, wetPud)).rgb;
+        vec3 wetV = normalize(cameraPosition - vFogWorld);
+        float wetF = 0.04 + 0.96 * pow(1.0 - clamp(wetV.y, 0.0, 1.0), 5.0);
+        wetF = mix(wetF, max(wetF, 0.4), wetPud);
+        vec2 wetE = smoothstep(0.0, 0.04, ruv) * smoothstep(1.0, 0.96, ruv);
+        float wetK = wetMirror * wetNear * clamp(wetF * 1.4, 0.0, 1.0) * wetE.x * wetE.y * step(0.0, rp.w);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, refl, wetK);
+      }
+    }
+  #endif
   #ifndef FOG_ADDITIVE
     // Blitz: alles kurz kalt-weiß aufgehellt (draußen)
-    gl_FragColor.rgb += (gl_FragColor.rgb * 1.6 + vec3(0.03, 0.035, 0.05)) * atmosFlash * vec3(0.85, 0.9, 1.1);
+    gl_FragColor.rgb += (gl_FragColor.rgb * 0.5 + vec3(0.025, 0.03, 0.045)) * atmosFlash * vec3(0.85, 0.9, 1.1);
   #endif
   #ifdef FOG_ADDITIVE
     // Leuchtende (additive) Flächen verblassen im Dunst, statt Dunstfarbe aufzuaddieren
@@ -84,16 +132,42 @@ export function installAtmosphere(): void {
   // spiegelnden Pfützen (Rauheit fast 0, die Umgebung spiegelt sich: Himmel, nachts Neon), Wände nur dunkler.
   C.lights_physical_fragment = /* glsl */ `
 #ifdef USE_FOG
+  #if !defined(WET_CAR) && !defined(WET_SKIN)
+    #define HAS_WET_MIRROR
+    float wetMirror = 0.0;
+    float wetPud = 0.0;
+  #endif
   if (atmosWet > 0.001) {
+    // unter Vordächern, Markisen und Haltestellen bleibt es trocken
+    vec2 dryUv = (vFogWorld.xz - atmosDryOrigin) / atmosDrySize + 0.5;
+    float dryTop = texture2D(atmosDry, dryUv).r * 32.0;
+    float dry = step(0.05, dryTop) * (1.0 - smoothstep(dryTop - 0.3, dryTop - 0.05, vFogWorld.y));
+    float wk = atmosWet * (1.0 - dry);
     vec3 wetUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
     float wetUp = smoothstep(0.6, 0.92, dot(normal, wetUpV));
+  #if defined(WET_CAR)
+    // Lack und Glas: Wasserperlen (kleine Buckel im Glanzlicht), insgesamt glatter und etwas dunkler
+    vec2 bp = (vFogWorld.xz + vec2(vFogWorld.y * 0.7, -vFogWorld.y * 0.4)) * 11.0;
+    float b0 = wetNoise(bp), bx = wetNoise(bp + vec2(0.35, 0.0)), bz = wetNoise(bp + vec2(0.0, 0.35));
+    float bead = smoothstep(0.62, 0.8, b0) * wk;
+    normal = normalize(normal + (viewMatrix * vec4(b0 - bx, 0.0, b0 - bz, 0.0)).xyz * bead * 3.5);
+    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, wk);
+    diffuseColor.rgb *= 1.0 - 0.12 * wk;
+  #elif defined(WET_SKIN)
+    // Haut, Haare, Kleidung: dunkler und leicht glänzend (nass)
+    diffuseColor.rgb *= 1.0 - 0.2 * wk;
+    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.62, wk);
+  #else
     float wetN = wetNoise(vFogWorld.xz * 0.21) * 0.65 + wetNoise(vFogWorld.xz * 0.9 + 7.0) * 0.35;
-    float puddle = smoothstep(0.52 - atmosWet * 0.12, 0.62 - atmosWet * 0.1, wetN) * wetUp;
-    float damp = atmosWet * (0.45 + 0.55 * wetUp);
-    diffuseColor.rgb *= 1.0 - 0.32 * damp - 0.25 * puddle * atmosWet;
-    roughnessFactor = mix(roughnessFactor, mix(0.3, 0.035, puddle), atmosWet * wetUp);
-    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.7, atmosWet * (1.0 - wetUp));
-    metalnessFactor *= 1.0 - puddle * atmosWet;
+    float puddle = smoothstep(0.52 - wk * 0.12, 0.62 - wk * 0.1, wetN) * wetUp;
+    float damp = wk * (0.45 + 0.55 * wetUp);
+    diffuseColor.rgb *= 1.0 - 0.32 * damp - 0.25 * puddle * wk;
+    roughnessFactor = mix(roughnessFactor, mix(0.3, 0.035, puddle), wk * wetUp);
+    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.7, wk * (1.0 - wetUp));
+    metalnessFactor *= 1.0 - puddle * wk;
+    wetMirror = wk * wetUp * (0.22 + 0.78 * puddle);
+    wetPud = puddle;
+  #endif
   }
 #endif
 ` + C.lights_physical_fragment;
@@ -102,17 +176,30 @@ export function installAtmosphere(): void {
   // onBeforeCompile bekommen sie nicht – dann bleibt nur die Sonnenstreuung weg).
   const proto = THREE.Material.prototype;
   proto.onBeforeCompile = function (this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
-    atmosUniforms(shader);
+    atmosUniforms(shader, this);
     if (this.blending === THREE.AdditiveBlending) shader.fragmentShader = '#define FOG_ADDITIVE\n' + shader.fragmentShader;
   };
   // additive und normale Materialien dürfen sich kein Shader-Programm teilen
   proto.customProgramCacheKey = function (this: THREE.Material) {
-    return this.onBeforeCompile.toString() + (this.blending === THREE.AdditiveBlending ? '|add' : '');
+    return this.onBeforeCompile.toString() + (this.blending === THREE.AdditiveBlending ? '|add' : '') + (this.userData.wet ? '|' + this.userData.wet : '');
   };
 }
 
 /** Eigene onBeforeCompile-Hooks rufen das auf, damit die Atmosphäre auch dort wirkt. */
-export function atmosUniforms(shader: { uniforms: Record<string, THREE.IUniform> }): void {
+export function atmosUniforms(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader?: string }, mat?: THREE.Material): void {
+  const wet = mat?.userData.wet as 'car' | 'skin' | undefined;
+  if (wet && shader.fragmentShader && !shader.fragmentShader.startsWith('#define WET_')) {
+    shader.fragmentShader = (wet === 'car' ? '#define WET_CAR\n' : '#define WET_SKIN\n') + shader.fragmentShader;
+  }
+  shader.uniforms.atmosRefl = ATMOS.reflMap;
+  shader.uniforms.atmosReflMat = ATMOS.reflMat;
+  shader.uniforms.atmosReflOn = ATMOS.reflOn;
+  shader.uniforms.atmosReflY = ATMOS.reflY;
+  shader.uniforms.atmosTime = ATMOS.time;
+  shader.uniforms.atmosRain = ATMOS.rain;
+  shader.uniforms.atmosDry = ATMOS.dryMap;
+  shader.uniforms.atmosDryOrigin = ATMOS.dryOrigin;
+  shader.uniforms.atmosDrySize = ATMOS.drySize;
   shader.uniforms.atmosSunDir = ATMOS.sunDir;
   shader.uniforms.atmosSunColor = ATMOS.sunColor;
   shader.uniforms.atmosHeight = ATMOS.height;

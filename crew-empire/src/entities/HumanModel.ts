@@ -190,9 +190,9 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
     uL1: { value: new THREE.Vector4(L.waist, L.neck, L.ankle, o.shorts ? L.knee + 0.07 : L.ankle - 0.01) },
     uL2: { value: new THREE.Vector4(L.shoulder, o.shortSleeves ? L.shoulder + (L.elbow - L.shoulder) * 0.5 : L.wrist, L.wrist, 0) },
   };
+  m.userData.wet = 'skin';
   m.onBeforeCompile = (shader) => {
-    atmosUniforms(shader);
-    atmosUniforms(shader);
+    atmosUniforms(shader, m);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
     shader.fragmentShader = fragHead + shader.fragmentShader
@@ -242,9 +242,9 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
     m.roughness = 0.5;
     m.side = THREE.FrontSide;
     // Strähnen: feine Streifen in Laufrichtung der Haare mit wechselnder Helligkeit und Glanz
+    m.userData.wet = 'skin';
     m.onBeforeCompile = (shader) => {
-      atmosUniforms(shader);
-      atmosUniforms(shader);
+      atmosUniforms(shader, m);
       shader.vertexShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairP = position;\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
       shader.fragmentShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\nfloat hairH(float x) { return fract(sin(x * 0.37 + 1.7) * 43758.5453); }\n' + shader.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -272,9 +272,9 @@ function cardHairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE
     m.side = THREE.DoubleSide;
     m.alphaTest = 0.4;
     m.transparent = false;
+    m.userData.wet = 'skin';
     m.onBeforeCompile = (shader) => {
-      atmosUniforms(shader);
-      atmosUniforms(shader);
+      atmosUniforms(shader, m);
       shader.vertexShader = 'varying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
       shader.fragmentShader = 'varying vec3 vHairUp;\nfloat hA = 0.5, hB = 0.5;\n' + shader.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -292,9 +292,9 @@ function beardMaterial(color: string): THREE.MeshStandardMaterial {
   let m = hairMats.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.35), roughness: 0.85, metalness: 0 });
+    m.userData.wet = 'skin';
     m.onBeforeCompile = (shader) => {
-      atmosUniforms(shader);
-      atmosUniforms(shader);
+      atmosUniforms(shader, m);
       shader.vertexShader = 'attribute vec4 color;\nvarying vec3 vBP;\nvarying vec2 vBD;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBP = position; vBD = color.xy;');
       shader.fragmentShader = `varying vec3 vBP;
 varying vec2 vBD;
@@ -978,7 +978,9 @@ export class HumanModel implements CharacterRig {
     const p = umbrellaParts();
     const g = new THREE.Group();
     const shaft = new THREE.Mesh(p.shaft, p.dark);
-    const cloth = new THREE.Mesh(p.canopy, new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide }));
+    const clothMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide });
+    clothMat.userData.wet = 'car'; // Regenperlen auf dem Stoff
+    const cloth = new THREE.Mesh(p.canopy, clothMat);
     cloth.castShadow = true;
     g.add(shaft, cloth);
     g.rotation.x = 0.12;

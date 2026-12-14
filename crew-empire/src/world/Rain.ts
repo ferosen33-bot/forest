@@ -10,6 +10,8 @@ export class Rain {
   private lines: THREE.LineSegments;
   private positions: Float32Array;
   private speeds: Float32Array;
+  /** wo der Tropfen aufschlägt (Boden oder Dach darüber) */
+  private floor: Float32Array;
   private count: number;
   private area = 46;
   private top = 26;
@@ -26,10 +28,12 @@ export class Rain {
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
-  constructor(count: number, private ground: (x: number, z: number) => number) {
+  constructor(count: number, private ground: (x: number, z: number) => number,
+    private landing: (x: number, z: number, ground: number) => number = (_x, _z, g) => g) {
     this.count = count;
     this.positions = new Float32Array(count * 6);
     this.speeds = new Float32Array(count);
+    this.floor = new Float32Array(count).fill(-1e9);
     for (let i = 0; i < count; i++) this.respawn(i, true, 0, 0, 0);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
@@ -64,6 +68,12 @@ export class Rain {
     p[i * 6] = x; p[i * 6 + 1] = y; p[i * 6 + 2] = z;
     p[i * 6 + 3] = x + this.wind.x * len * 1.5; p[i * 6 + 4] = y + len; p[i * 6 + 5] = z + this.wind.y * len * 1.5;
     this.speeds[i] = 20 + Math.random() * 8;
+    // Aufschlagpunkt (etwas weiter in Windrichtung): Dächer, Markisen und Vordächer halten den Regen ab
+    if (!randomY || this.floor[i] < -1e8) {
+      const t = (y - cy) / 24;
+      const lx = x - this.wind.x * 24 * t, lz = z - this.wind.y * 24 * t;
+      this.floor[i] = this.landing(lx, lz, this.ground(lx, lz));
+    }
   }
 
   update(dt: number, center: THREE.Vector3): void {
@@ -77,7 +87,7 @@ export class Rain {
       p[i * 6 + 1] -= dy; p[i * 6 + 4] -= dy;
       p[i * 6] -= dy * wx; p[i * 6 + 3] -= dy * wx;
       p[i * 6 + 2] -= dy * wz; p[i * 6 + 5] -= dy * wz;
-      if (p[i * 6 + 1] < center.y - 8 || Math.abs(p[i * 6] - center.x) > half || Math.abs(p[i * 6 + 2] - center.z) > half) {
+      if (p[i * 6 + 1] < this.floor[i] || p[i * 6 + 1] < center.y - 8 || Math.abs(p[i * 6] - center.x) > half || Math.abs(p[i * 6 + 2] - center.z) > half) {
         this.respawn(i, false, center.x, center.y, center.z);
       }
     }
@@ -92,7 +102,7 @@ export class Rain {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 16;
       this.sx[i] = center.x + Math.cos(a) * r;
       this.sz[i] = center.z + Math.sin(a) * r;
-      this.sy[i] = this.ground(this.sx[i], this.sz[i]) + 0.02;
+      this.sy[i] = this.landing(this.sx[i], this.sz[i], this.ground(this.sx[i], this.sz[i])) + 0.02;
       this.st[i] = 0;
     }
     for (let i = 0; i < SPLASHES; i++) {

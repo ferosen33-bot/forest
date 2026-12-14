@@ -29,6 +29,10 @@ export interface AudioFrame {
   indoor: boolean;
   /** Regenstärke draußen 0..1 */
   rain?: number;
+  /** Sturm/Wind draußen 0..1 (Böen) */
+  gust?: number;
+  /** Boden nass (Schritte platschen) */
+  wet?: number;
 }
 
 export class GameAudio {
@@ -243,7 +247,10 @@ export class GameAudio {
     // --- Reifen + Fahrtwind
     const skid = p.driving ? Math.min(1, Math.max(0, (p.slip - 2.2) / 5)) * Math.min(1, p.speed / 6) : 0;
     this.setLoop('skid', skid * 0.75, 0.9 + skid * 0.2, 0.05);
-    const wind = p.driving ? Math.min(1, Math.max(0, (p.speed - 8) / 40)) : 0;
+    const drive = p.driving ? Math.min(1, Math.max(0, (p.speed - 8) / 40)) : 0;
+    // Sturmböen draußen: tiefes, an- und abschwellendes Rauschen
+    const gust = (p.gust ?? 0) * (p.indoor ? 0.25 : 1) * (0.6 + 0.4 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1));
+    const wind = Math.max(drive, gust);
     this.setLoop('wind', wind * 0.7, 0.8 + wind * 0.6, 0.3);
     const wl = this.loops.get('wind');
     if (wl) wl.filter.frequency.setTargetAtTime(400 + wind * 2200, t, 0.3);
@@ -257,6 +264,7 @@ export class GameAudio {
 
     // --- Regen: Rauschen + dumpferes Prasseln (drinnen gedämpft über den Umgebungsbus)
     this.updateRain(p.rain ?? 0, p.driving, t);
+    this.wetGround = p.indoor ? 0 : (p.wet ?? 0);
 
     // --- Umgebung
     const beach = Math.max(0, 1 - p.beachDist / 90);
@@ -287,6 +295,8 @@ export class GameAudio {
     src.start(c.currentTime + at);
     return true;
   }
+
+  private wetGround = 0;
 
   private burst(dur: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass'): void {
     const c = this.ctx;
@@ -497,6 +507,8 @@ export class GameAudio {
     if (k === this.lastStep) k = (k + 1) % 4;
     this.lastStep = k;
     this.play(`step${k + 1}` as SoundName, run ? 0.5 : 0.32, this.vary());
+    // auf nassem Boden: kurzes Platschen dazu
+    if (this.wetGround > 0.2) this.burst(0.07 + Math.random() * 0.04, 1800 + Math.random() * 900, (run ? 0.09 : 0.05) * this.wetGround, 'bandpass');
   }
 
   click(): void {
