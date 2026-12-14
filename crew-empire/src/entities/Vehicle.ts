@@ -250,20 +250,33 @@ function tireTexture(): THREE.CanvasTexture {
   return tireTex;
 }
 
+let treadTex: THREE.Texture | null = null;
+/** Laufflächen-Profil (Graustufen, 3× rundherum gekachelt), aus dem Poly-Haven-Scan „old_tyre“ zugeschnitten */
+function treadTexture(): THREE.Texture {
+  if (treadTex) return treadTex;
+  treadTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/tex/tread.webp`);
+  treadTex.wrapS = THREE.RepeatWrapping;
+  treadTex.colorSpace = THREE.NoColorSpace;
+  treadTex.anisotropy = 4;
+  return treadTex;
+}
+
 M.rubber.onBeforeCompile = (sh) => {
   atmosUniforms(sh);
   sh.uniforms.tireText = { value: tireTexture() };
-  sh.vertexShader = 'attribute float tsw;\nvarying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTsw = tsw; vTP = position; vTN = normal;');
-  sh.fragmentShader = 'uniform sampler2D tireText;\nvarying float vTsw;\nvarying vec3 vTP;\nvarying vec3 vTN;\nfloat tireRough = 0.82;\n' + sh.fragmentShader
+  sh.uniforms.treadTex = { value: treadTexture() };
+  sh.vertexShader = 'attribute float tsw;\nattribute float tlat;\nvarying float vTsw;\nvarying float vTlat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTsw = tsw; vTlat = tlat; vTP = position; vTN = normal;');
+  sh.fragmentShader = 'uniform sampler2D tireText;\nuniform sampler2D treadTex;\nvarying float vTsw;\nvarying float vTlat;\nvarying vec3 vTP;\nvarying vec3 vTN;\nfloat tireRough = 0.82;\n' + sh.fragmentShader
     .replace('#include <map_fragment>', `#include <map_fragment>
   {
     float ang = atan(vTP.z, vTP.y);
     float side = abs(vTN.x);
     float tread = 1.0 - smoothstep(0.35, 0.6, side);
-    // schräge Lamellen, links und rechts der Mitte versetzt
-    float s = fract(ang * 9.5493 + vTP.x * 6.0 * sign(vTP.x) + step(0.0, vTP.x) * 0.5);
-    float sipe = tread * (1.0 - smoothstep(0.0, 0.05, abs(s - 0.5) - 0.42));
+    // Profil aus einem echten Reifen-Scan (Poly Haven „old_tyre“, CC0): dunkle Rillen = Profiltiefe
+    vec2 tuv = vec2(ang / 6.2831853 * 3.0, clamp(vTlat * 0.5 + 0.5, 0.02, 0.98));
+    float groove = 1.0 - smoothstep(0.16, 0.5, texture2D(treadTex, tuv).r);
+    float sipe = tread * groove;
     float flank = smoothstep(0.55, 0.8, side) * step(0.03, vTsw) * step(vTsw, 1.02);
     float ring = 1.0 - smoothstep(0.0, 0.05, abs(fract(vTsw * 9.0) - 0.5) - 0.42);
     float band = smoothstep(0.38, 0.42, vTsw) * (1.0 - smoothstep(0.7, 0.74, vTsw));
@@ -280,7 +293,7 @@ M.rubber.onBeforeCompile = (sh) => {
   }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = tireRough;');
 };
-M.rubber.customProgramCacheKey = () => 'car-tire-2';
+M.rubber.customProgramCacheKey = () => 'car-tire-3';
 
 // Kühlergrill und Lufteinlässe: Wabengitter (dunkle Löcher, matt-metallische Stege), passend zur Flächenlage projiziert
 M.grey.onBeforeCompile = (sh) => {

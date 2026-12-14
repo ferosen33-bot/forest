@@ -54,8 +54,14 @@ export function wheelGeometry(style: RimStyle, R: number, width: number): WheelG
     const p = tire.attributes.position;
     const tsw = new Float32Array(p.count);
     const r0 = rr * 0.98, r1 = R * 0.94;
-    for (let i = 0; i < p.count; i++) tsw[i] = (Math.hypot(p.getY(i), p.getZ(i)) - r0) / (r1 - r0);
+    // Querlage auf der Lauffläche (-1 … 1) für das gescannte Profil
+    const tlat = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      tsw[i] = (Math.hypot(p.getY(i), p.getZ(i)) - r0) / (r1 - r0);
+      tlat[i] = p.getX(i) / (w * 0.97);
+    }
     tire.setAttribute('tsw', new THREE.BufferAttribute(tsw, 1));
+    tire.setAttribute('tlat', new THREE.BufferAttribute(tlat, 1));
   }
 
   // Felgenbett (dunkel, innen) + Lippe

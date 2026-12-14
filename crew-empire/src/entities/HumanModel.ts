@@ -17,7 +17,6 @@ import { chainGeometry, earringGeometry, goldJewelry, jewelryMaterials, jewelryO
 import { measureWrist, watchGeometry, watchMaterials, wearsWatch, type WristFit } from './Watch';
 
 // Mittlere Hautfarbe der Textur (linear) → Umfärben auf den gewünschten Hautton
-const SKIN_REF = new THREE.Color(0.395, 0.178, 0.08);
 
 // Kleidungsgrenzen aus der Ruhelage (T-Pose, Meter): Arme liegen entlang x, Beine unter der Taille.
 // uL1 = (Taille, Halsansatz, Knöchel, Hosenende), uL2 = (Schulter-x, Ärmelende-x, Handgelenk-x, -)
@@ -66,6 +65,7 @@ const vertexBody = /* glsl */ `
 `;
 const fragHead = /* glsl */ `
   uniform vec3 uSkin;
+  uniform vec4 uLip;
   uniform vec3 uTop;
   uniform vec3 uPants;
   uniform vec3 uShoes;
@@ -106,7 +106,7 @@ const fragMap = /* glsl */ `
     cloth = mix(cloth * (1.0 - 0.28 * cm.w), uBelt, belt * 0.85);
     // Lippen (liegen in der Textur bei UV ≈ 0.185/0.263): etwas satter und später glänzender
     #ifdef USE_MAP
-      vec2 ld = (vMapUv - vec2(0.186, 0.264)) / vec2(0.036, 0.017);
+      vec2 ld = (vMapUv - uLip.xy) / uLip.zw;
       float lr = (sampledDiffuseColor.r - 1.35 * sampledDiffuseColor.g) / (sampledDiffuseColor.r + 0.003);
       lipM = (1.0 - smoothstep(0.7, 1.0, dot(ld, ld))) * smoothstep(0.55, 0.66, lr) * (1.0 - clothM);
       diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 0.9, 0.9), lipM);
@@ -177,7 +177,8 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
   const lin = (hex: string) => new THREE.Color(hex);
   const skin = lin(o.skin);
   const uniforms = {
-    uSkin: { value: new THREE.Color(skin.r / SKIN_REF.r, skin.g / SKIN_REF.g, skin.b / SKIN_REF.b) },
+    uSkin: { value: new THREE.Color(skin.r / asset.skinRef.r, skin.g / asset.skinRef.g, skin.b / asset.skinRef.b) },
+    uLip: { value: asset.lipUv },
     uTop: { value: lin(o.jacket) },
     uPants: { value: lin(o.pants) },
     uShoes: { value: lin(o.shoes) },
@@ -526,7 +527,12 @@ export class HumanModel implements CharacterRig {
     for (const n of hairNames) {
       const h = Models.hair.get(n);
       if (!h) continue;
-      const fit = fitMatrix(Models.bodies[h.native]!.head, hb, h.native !== bodyType);
+      // Bart am ganzen Kopf ausrichten, Frisuren am Schädel (Gesichtsform spielt für sie keine Rolle)
+      const beard = n === 'Hair_Beard';
+      const nb = Models.bodies[h.native]!;
+      const nh = beard ? nb.head : nb.skull;
+      const own = beard ? hb : asset.skull;
+      const fit = fitMatrix(nh, own, nh.min.distanceTo(own.min) + nh.max.distanceTo(own.max) > 0.004);
       const hm = attach(h.geo, n === 'Hair_Beard' ? beardMaterial(h.material, o.hair) : hairMaterial(h.material, o.hair), fit);
       this.hairMeshes.push({ mesh: hm, full: h.geo });
       if (n !== 'Hair_Beard') hairTop = Math.max(hairTop, h.geo.boundingBox!.clone().applyMatrix4(fit).max.y);

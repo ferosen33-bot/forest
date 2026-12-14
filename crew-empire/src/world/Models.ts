@@ -3,6 +3,7 @@
 //  - Animationen: Quaternius „Universal Animation Library 1+2“ (gleiches Skelett)
 //  - Autos: Quaternius „Realistic Car Pack“
 //  - Requisiten: Poly Haven (Mülltonne, Hydrant, Bank, Pflanze, Sessel …)
+//  - Waffen: Poly Haven (Pistole, Baseballschläger) + Quaternius „Ultimate Gun Pack“
 // Alles CC0. Schlägt das Laden fehl, bleiben die prozeduralen Modelle im Einsatz.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -13,8 +14,10 @@ export type BodyType = 'm' | 'f';
 /** Vorverarbeitete Daten je Körper (einmal berechnet, von allen Figuren geteilt). */
 export interface BodyAsset {
   gltf: GLTF;
-  /** Kopf-Box im Figurenraum (für Mützen, Brillen, Frisuren) */
+  /** Kopf-Box im Figurenraum (für Mützen, Brillen, Bart) */
   head: THREE.Box3;
+  /** Schädel (Kopf oberhalb der Augen) im Figurenraum – daran werden die Frisuren angepasst */
+  skull: THREE.Box3;
   /** Augenhöhe/-mitte im Figurenraum */
   eyes: THREE.Vector3;
   /** Weltmatrix des Kopfknochens in Ruhelage */
@@ -27,6 +30,10 @@ export interface BodyAsset {
   feet: { bone: string; box: THREE.Box3; rest: THREE.Matrix4 }[];
   /** Kleidungsgrenzen im Figurenraum (T-Pose): Taille, Halsansatz, Knöchel, Knie (y) */
   lines: { waist: number; neck: number; ankle: number; knee: number; shoulder: number; elbow: number; wrist: number };
+  /** mittlere Hautfarbe der Textur (linear) – Bezug für die Hautton-Umfärbung */
+  skinRef: THREE.Color;
+  /** Lippen in der Textur: UV-Mitte und Halbachsen */
+  lipUv: THREE.Vector4;
 }
 
 export interface HairAsset {
@@ -41,12 +48,14 @@ export const Models = {
   hair: new Map<string, HairAsset>(),
   cars: null as GLTF | null,
   props: null as GLTF | null,
+  /** Waffen: je Waffe ein Knoten (Name = Waffen-ID), Ursprung = Griff, Kind `<id>_muzzle` = Mündung */
+  weapons: null as GLTF | null,
 };
 
 // Requisiten (Bänke, Mülltonnen, Möbel) sind nicht zum Start nötig → werden danach im Hintergrund geladen
 const FILES = ['char_m', 'char_f', 'hair', 'anims', 'cars'] as const;
 // ungefähre Größen in Bytes (für den Ladebalken, falls der Server keine Länge schickt)
-const SIZE: Record<(typeof FILES)[number], number> = { char_m: 470e3, char_f: 505e3, hair: 312e3, anims: 568e3, cars: 397e3 };
+const SIZE: Record<(typeof FILES)[number], number> = { char_m: 396e3, char_f: 404e3, hair: 311e3, anims: 568e3, cars: 397e3 };
 
 const base = `${import.meta.env.BASE_URL}assets/models/`;
 let urlMap: Promise<Record<string, string>> | null = null;
@@ -87,6 +96,8 @@ export async function loadModels(onProgress?: (f: number) => void): Promise<bool
   const l = loader();
   const total = Object.values(SIZE).reduce((a, b) => a + b, 0);
   const report = () => onProgress?.(Math.min(1, Object.values(done).reduce((a, b) => a + b, 0) / total));
+  // Waffen laden parallel; fehlen sie, bleiben die einfachen Waffenmodelle
+  const weapons = l.loadAsync(urlOf('weapons')).then((g) => { Models.weapons = g; }, (err) => console.warn('Waffenmodelle fehlen.', err));
   try {
     const [m, f, hair, anims, cars] = await Promise.all(FILES.map((name) => l.loadAsync(urlOf(name), (e) => {
       done[name] = e.lengthComputable ? (e.loaded / e.total) * SIZE[name] : Math.min(e.loaded, SIZE[name]);
@@ -98,6 +109,7 @@ export async function loadModels(onProgress?: (f: number) => void): Promise<bool
     Models.bodies.f = prepareBody(f, clips, animPelvis);
     prepareHair(hair);
     Models.cars = cars;
+    await weapons;
     Models.ready = true;
     return true;
   } catch (err) {
@@ -183,6 +195,14 @@ function prepareBody(gltf: GLTF, clips: THREE.AnimationClip[], animPelvis: THREE
   // Ruhelage je Vertex (Meter, T-Pose) → der Shader zieht damit pixelgenaue Kleidungsgrenzen
   g.setAttribute('rest', new THREE.BufferAttribute(rest, 3));
   const bx = (n: string) => Math.abs(new THREE.Vector3().setFromMatrixPosition(scene.getObjectByName(n)!.matrixWorld).x);
+  const skull = new THREE.Box3();
+  const skullY = head.min.y + (head.max.y - head.min.y) * 0.6;
+  for (let i = 0; i < pos.count; i++) {
+    if (ys[i] <= skullY) continue;
+    let hw = 0;
+    for (let k = 0; k < 4; k++) if (groups[si.getComponent(i, k)] === 'head') hw += sw.getComponent(i, k);
+    if (hw > 0.6) skull.expandByPoint(v.fromArray(rest, i * 3));
+  }
   const lines = {
     waist, neck: head.min.y - 0.035, ankle: height * 0.062, knee: height * 0.285,
     shoulder: bx('upperarm_l'), elbow: bx('lowerarm_l'), wrist: bx('hand_l') - 0.012,
@@ -212,7 +232,10 @@ function prepareBody(gltf: GLTF, clips: THREE.AnimationClip[], animPelvis: THREE
   body.castShadow = true;
   body.receiveShadow = true;
   const feet = (['l', 'r'] as const).map((side) => ({ bone: `foot_${side}`, box: footBox[side], rest: scene.getObjectByName(`foot_${side}`)!.matrixWorld.clone() }));
-  return { gltf, head, eyes, headRest: headBone.matrixWorld.clone(), clips: map, meshScale, feet, lines };
+  const ud = body.userData as { skinRef?: number[]; lipUv?: number[] };
+  const skinRef = ud.skinRef ? new THREE.Color().fromArray(ud.skinRef) : new THREE.Color(0.395, 0.178, 0.08);
+  const lipUv = ud.lipUv ? new THREE.Vector4().fromArray(ud.lipUv) : new THREE.Vector4(0.186, 0.264, 0.036, 0.017);
+  return { gltf, head, skull, eyes, headRest: headBone.matrixWorld.clone(), clips: map, meshScale, feet, lines, skinRef, lipUv };
 }
 
 /** Vertex-Positionen eines SkinnedMesh in Ruhelage, im Raum der Szene */

@@ -28,6 +28,7 @@ Umgerechnet von HDR in JPG (Reinhard + Gamma, Sonne entfernt; das Spiel zeichnet
 | wood_col/_nrm/_rgh.webp | [wood_floor](https://polyhaven.com/a/wood_floor) |
 | marble_col/_nrm/_rgh.webp | [marble_01](https://polyhaven.com/a/marble_01) |
 | concrete_col/_nrm/_rgh.webp | [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) |
+| tread.webp | Reifenprofil, aus dem Reifen-Scan [old_tyre](https://polyhaven.com/a/old_tyre) zugeschnitten |
 
 Der Sand ist auf hellen Strandsand umgefärbt.
 
@@ -65,11 +66,16 @@ Zugeschnitten, Lautstärke angeglichen, Loops nahtlos überblendet, Schritte aus
 
 | Datei | Inhalt | Quelle |
 | --- | --- | --- |
-| char_m.glb, char_f.glb | Grundfiguren Mann/Frau mit Skelett, Augen, Augenbrauen | [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) von Quaternius |
+| char_m.glb, char_f.glb | Grundfiguren Mann/Frau: realistischer Körper mit Haut-Textur, Augen, Augenbrauen und Wimpern | [MakeHuman](http://www.makehumancommunity.org) – Grundmodell, Körperformen (Makro-Targets), Spiel-Skelett mit Gewichten, Haut „young caucasian“, Augen „high-poly“/„brown“, Augenbrauen eyebrow001/eyebrow010, Wimpern eyelashes01 (alle CC0, aus den [MakeHuman-Systemassets](http://files.makehumancommunity.org/) und den Daten von [MPFB 2](https://extensions.blender.org/add-ons/mpfb/)). Skelett-Aufbau und Knochennamen wie bei den [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) von Quaternius, damit die Animationen passen |
 | hair.glb | Frisuren (kurz, Buzz, lang, Dutt), Vollbart, Augenbrauen | [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) von Quaternius |
 | anims.glb | 23 Animationen (Stehen, Gehen, Joggen, Sprinten, Schläge, Treffer, Umfallen, Aufstehen …) | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) und [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) von Quaternius |
 | cars.glb | 7 Autos: zwei Limousinen, zwei Sportwagen, SUV, Taxi, Streifenwagen | [Realistic Car Pack](https://quaternius.itch.io/lowpoly-cars) von Quaternius |
+| weapons.glb | Pistole, Baseballschläger, Maschinenpistole, Schrotflinte, Sturmgewehr | Poly Haven: [service_pistol](https://polyhaven.com/a/service_pistol), [baseball_bat](https://polyhaven.com/a/baseball_bat); Quaternius: [Ultimate Gun Pack](https://opengameart.org/content/low-poly-guns-pack) (SubmachineGun_4, Shotgun_ShortStock, AssaultRifle_2) |
 | props.glb | Müllsack, Mülltonne, Bank, Hydrant, Stromkasten, Topfpflanze, Sessel, Loungesessel, Couchtisch, Barhocker, Pflanzkasten | Poly Haven: [trashbag](https://polyhaven.com/a/trashbag), [metal_trash_can](https://polyhaven.com/a/metal_trash_can), [modular_street_seating](https://polyhaven.com/a/modular_street_seating), [fire_hydrant](https://polyhaven.com/a/fire_hydrant), [utility_box_01](https://polyhaven.com/a/utility_box_01), [potted_plant_02](https://polyhaven.com/a/potted_plant_02), [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01), [mid_century_lounge_chair](https://polyhaven.com/a/mid_century_lounge_chair), [coffee_table_round_01](https://polyhaven.com/a/coffee_table_round_01), [bar_chair_round_01](https://polyhaven.com/a/bar_chair_round_01), [planter_box_01](https://polyhaven.com/a/planter_box_01) |
+
+Die Figuren wurden mit einem eigenen Skript aus den MakeHuman-Daten gebaut: Körperform einstellen, in die T-Pose des
+Quaternius-Skeletts drehen, Kleidungs-Zuschnitt (Proxy) für Augen, Brauen und Wimpern anpassen. Die Hornhaut-Schale der
+Augen ist entfernt (die zeichnet der Augen-Shader). Die Pistole ist auf etwa 2900 Dreiecke reduziert.
 
 Für das Handy umgebaut mit [glTF-Transform](https://gltf-transform.dev): Polygone reduziert, Texturen als WebP verkleinert, Geometrie und Animationen mit Meshopt komprimiert, ungenutzte Animationskanäle entfernt. Die Autos wurden aus OBJ umgewandelt.
 Die Texturen in props.glb sind zusätzlich auf 256 px verkleinert. Im Spiel werden die Auto-Karosserien

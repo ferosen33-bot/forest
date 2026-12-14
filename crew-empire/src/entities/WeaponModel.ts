@@ -1,8 +1,40 @@
-// Waffen-Modelle (aus einfachen Formen) und Mündungsfeuer.
+// Waffen-Modelle und Mündungsfeuer.
+// Echte Modelle aus weapons.glb (Poly Haven + Quaternius, CC0); fehlt die Datei, einfache Formen.
 // Ursprung = Griff in der Hand, Lauf zeigt nach +z, Oberseite nach +y.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { WeaponId } from '../game/Weapons';
+import { Models } from '../world/Models';
+
+/** Vorlage aus weapons.glb: Knoten (Griff im Ursprung) + Mündung im Waffenraum */
+const assetCache = new Map<WeaponId, { node: THREE.Object3D; muzzle: THREE.Vector3 } | null>();
+function asset(id: WeaponId): { node: THREE.Object3D; muzzle: THREE.Vector3 } | null {
+  if (assetCache.has(id)) return assetCache.get(id)!;
+  const scene = Models.weapons?.scene;
+  const src = scene?.getObjectByName(id);
+  if (!scene || !src) return null; // noch nicht geladen → nicht merken, später erneut versuchen
+  const node = src.clone(true);
+  node.position.set(0, 0, 0);
+  node.quaternion.identity();
+  node.scale.setScalar(1);
+  node.updateMatrixWorld(true);
+  const m = node.getObjectByName(id + '_muzzle');
+  const muzzle = m ? node.worldToLocal(m.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(0, 0.05, 0.3);
+  m?.removeFromParent();
+  node.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    // Quaternius-Farben: Metallteile glänzend, Kunststoff matt
+    if (!mat.map && /metal/i.test(mat.name)) { mat.metalness = 0.85; mat.roughness = 0.34; }
+    else if (!mat.map && /black|grey|main/i.test(mat.name)) { mat.metalness = 0.15; mat.roughness = 0.55; }
+    else if (!mat.map && /wood/i.test(mat.name)) { mat.metalness = 0; mat.roughness = 0.5; }
+  });
+  const a = { node, muzzle };
+  assetCache.set(id, a);
+  return a;
+}
 
 interface Part { g: THREE.BufferGeometry; m: 'metal' | 'poly' | 'wood' | 'bat' | 'grip' }
 
@@ -110,6 +142,15 @@ function flashTexture(): THREE.Texture {
 /** Waffe als Gruppe; `userData.muzzle` = Mündung (lokal), `userData.flash` = Mündungsfeuer (Sprite) */
 export function createWeapon(id: WeaponId): THREE.Group | null {
   if (id === 'fists') return null;
+  const a = asset(id);
+  if (a) {
+    const grp = new THREE.Group();
+    grp.name = `weapon-${id}`;
+    grp.add(a.node.clone(true));
+    grp.userData.muzzle = a.muzzle.clone();
+    addFlash(grp, id, a.muzzle);
+    return grp;
+  }
   let c = geoCache.get(id);
   if (!c) {
     const { parts: ps, muzzle } = parts(id);
@@ -136,14 +177,17 @@ export function createWeapon(id: WeaponId): THREE.Group | null {
     grp.add(mesh);
   }
   grp.userData.muzzle = c.muzzle.clone();
-  if (id !== 'bat') {
-    flashMat ??= new THREE.SpriteMaterial({ map: flashTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    const f = new THREE.Sprite(flashMat);
-    f.position.copy(c.muzzle).add(new THREE.Vector3(0, 0, 0.05));
-    f.scale.setScalar(id === 'pistol' ? 0.28 : 0.42);
-    f.visible = false;
-    grp.add(f);
-    grp.userData.flash = f;
-  }
+  addFlash(grp, id, c.muzzle);
   return grp;
+}
+
+function addFlash(grp: THREE.Group, id: WeaponId, muzzle: THREE.Vector3): void {
+  if (id === 'bat') return;
+  flashMat ??= new THREE.SpriteMaterial({ map: flashTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const f = new THREE.Sprite(flashMat);
+  f.position.copy(muzzle).add(new THREE.Vector3(0, 0, 0.05));
+  f.scale.setScalar(id === 'pistol' ? 0.28 : 0.42);
+  f.visible = false;
+  grp.add(f);
+  grp.userData.flash = f;
 }
