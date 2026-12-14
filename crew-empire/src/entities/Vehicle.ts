@@ -1288,6 +1288,8 @@ export class Vehicle {
     }
     // Roll- und Luftwiderstand
     this.speed -= this.speed * (0.18 + Math.abs(this.speed) * 0.006) * dt;
+    // Hangabtrieb: bergauf langsamer, bergab schneller (slopeP < 0 heißt: vorne höher)
+    if (Math.abs(this.slopeP) > 0.004) this.speed += 9.81 * Math.sin(this.slopeP) * 0.85 * dt;
     if (Math.abs(t) < 0.05 && Math.abs(this.speed) < 0.3) this.speed = 0;
     // leerer Tank: nur noch Kriechtempo (bis zur nächsten Zapfsäule)
     const vmax = this.fuel <= 0 && !this.fleet ? Math.min(this.maxSpeed, EMPTY_CRAWL) : this.maxSpeed;

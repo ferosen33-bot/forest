@@ -59,6 +59,27 @@ export class GeometryBucket {
       x0 / tile, -z1 / tile, x1 / tile, -z0 / tile);
   }
 
+  /**
+   * Fläche, die einem Höhenverlauf folgt (Landstraße über Hügel): Raster aus Vierecken mit
+   * höchstens `step` Metern Kantenlänge, Höhe und Normale aus `y(x, z)`.
+   */
+  drape(x0: number, z0: number, x1: number, z1: number, tile: number, y: (x: number, z: number) => number, step = 4, lift = 0): void {
+    const nx = Math.max(1, Math.ceil((x1 - x0) / step)), nz = Math.max(1, Math.ceil((z1 - z0) / step));
+    const P = (x: number, z: number): [number, number, number] => [x, y(x, z) + lift, z];
+    const N = (x: number, z: number): [number, number, number] => {
+      const e = 1.5;
+      const dx = (y(x + e, z) - y(x - e, z)) / (2 * e), dz = (y(x, z + e) - y(x, z - e)) / (2 * e);
+      const l = Math.hypot(dx, 1, dz);
+      return [-dx / l, 1 / l, -dz / l];
+    };
+    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+      const xa = x0 + ((x1 - x0) * a) / nx, xb = x0 + ((x1 - x0) * (a + 1)) / nx;
+      const za = z0 + ((z1 - z0) * b) / nz, zb = z0 + ((z1 - z0) * (b + 1)) / nz;
+      this.quad(P(xa, zb), P(xb, zb), P(xb, za), P(xa, za), N((xa + xb) / 2, (za + zb) / 2),
+        xa / tile, -zb / tile, xb / tile, -za / tile);
+    }
+  }
+
   /** Waagerechte Fläche nach unten (Unterseite auskragender Platten). */
   bottom(cx: number, cz: number, w: number, d: number, y: number): void {
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;

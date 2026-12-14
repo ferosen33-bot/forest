@@ -234,6 +234,7 @@ export class Towns {
   private signs: { x: number; z: number; yaw: number; lines: string[]; color: string }[] = [];
 
   constructor(private h: TownHost, private mask: RoadMask) {
+    this.nodeH = this.nodeHeights();
     this.buildTerrain();
     this.buildHighways();
     this.highwayStation();
@@ -269,6 +270,52 @@ export class Towns {
   }
 
   private terr: { x0: number; z0: number; step: number; n: number; h: Float32Array } | null = null;
+  /** Höhe jedes Rasterknotens: Landstraßen laufen darüber, Städte und Solara Bay liegen auf 0 */
+  private nodeH: Float32Array;
+
+  /** Grundhöhe der Landschaft (bilinear zwischen den Rasterknoten) – auf ihr liegen die Landstraßen */
+  baseHeight(x: number, z: number): number {
+    const fi = THREE.MathUtils.clamp((x - lineX(0)) / PITCH, 0, NX - 1.0001);
+    const fk = THREE.MathUtils.clamp((z - lineZ(0)) / PITCH, 0, NZ - 1.0001);
+    const i = Math.floor(fi), k = Math.floor(fk), u = fi - i, v = fk - k, H = this.nodeH;
+    const a = H[i * NZ + k], b = H[(i + 1) * NZ + k], c = H[i * NZ + k + 1], d = H[(i + 1) * NZ + k + 1];
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+
+  /**
+   * Knotenhöhen: sanftes Rauschen bis ~15 m; flach bleiben Solara Bay mit Küste, ein Ring um jede
+   * Kleinstadt und Kreuzungen auf dem Land. Danach höchstens 4,5 m Unterschied je 58 m (≈ 8 % Steigung).
+   */
+  private nodeHeights(): Float32Array {
+    const H = new Float32Array(NX * NZ);
+    const flat = (i: number, k: number) => {
+      if (lineX(i) > lineX(SOLARA_I0) - 200) return true;
+      for (const t of TOWNS) if (i >= t.i0 - 1 && i <= t.i1 + 1 && k >= t.k0 - 1 && k <= t.k1 + 1) return true;
+      let deg = 0;
+      for (let d = 0; d < 4; d++) if (this.mask.has(i, k, d as 0 | 1 | 2 | 3)) deg++;
+      return deg >= 3;
+    };
+    for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) {
+      if (flat(i, k)) continue;
+      const x = lineX(i), z = lineZ(k);
+      const n = 0.5 + 0.3 * Math.sin(x * 0.0047 + 0.9) * Math.cos(z * 0.0051 - 0.3) + 0.22 * Math.sin(x * 0.011 - z * 0.008 + 1.7);
+      H[i * NZ + k] = Math.max(0, n - 0.2) * 19;
+    }
+    // Steigung begrenzen: so lange absenken, bis kein Nachbar mehr als 4,5 m tiefer liegt
+    for (let pass = 0; pass < 40; pass++) {
+      let changed = false;
+      for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) {
+        let m = H[i * NZ + k];
+        if (i > 0) m = Math.min(m, H[(i - 1) * NZ + k] + 4.5);
+        if (i < NX - 1) m = Math.min(m, H[(i + 1) * NZ + k] + 4.5);
+        if (k > 0) m = Math.min(m, H[i * NZ + k - 1] + 4.5);
+        if (k < NZ - 1) m = Math.min(m, H[i * NZ + k + 1] + 4.5);
+        if (m < H[i * NZ + k]) { H[i * NZ + k] = m; changed = true; }
+      }
+      if (!changed) break;
+    }
+    return H;
+  }
 
   /** Hügel innerhalb der Karte: nur abseits von Straßen und Städten (dort bleibt es flach) */
   private hillMask(x: number, z: number, segs: [number, number, number, number][]): number {
@@ -308,22 +355,24 @@ export class Towns {
     };
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      let y = -0.04;
+      const base = this.baseHeight(x, z);
+      let y = base - 0.04;
       if (x > 150) y = -Math.min(8, (x - 150) * 0.06);
       else {
         const dx = Math.max(0, WORLD.minX + 60 - x), dzN = Math.max(0, WORLD.minZ + 60 - z), dzS = Math.max(0, z - (WORLD.maxZ - 60));
         const d = Math.hypot(dx, Math.max(dzN, dzS));
-        if (d > 0) y = THREE.MathUtils.smoothstep(d, 0, 320) * (30 + 120 * noise(x, z)) * (x > 60 ? THREE.MathUtils.clamp((150 - x) / 90, 0, 1) : 1);
+        if (d > 0) y = base + THREE.MathUtils.smoothstep(d, 0, 320) * (30 + 120 * noise(x, z)) * (x > 60 ? THREE.MathUtils.clamp((150 - x) / 90, 0, 1) : 1);
         else {
           // sanfte Hügel im Inneren (bis ~16 m), Straßen und Orte bleiben eben
           const m = this.hillMask(x, z, segs);
           if (m > 0) {
             const n = 0.5 + 0.3 * Math.sin(x * 0.0123 + 0.7) * Math.sin(z * 0.0107 - 1.1) + 0.2 * Math.sin(x * 0.0071 - z * 0.0093 + 2.4);
-            y = Math.max(y, m * 16 * THREE.MathUtils.smoothstep(n, 0.42, 0.95));
+            y += m * 16 * THREE.MathUtils.smoothstep(n, 0.42, 0.95);
           }
         }
       }
-      heights[i] = Math.max(0, y);
+      // Fahr-/Laufhöhe: 4 cm über dem Gelände-Mesh (dort liegt der Asphalt)
+      heights[i] = Math.max(0, y + 0.04);
       pos.setY(i, y);
     }
     this.terr = { x0: cx - size / 2, z0: cz - size / 2, step: size / seg, n: seg, h: heights };
@@ -388,17 +437,18 @@ export class Towns {
       const x0 = ax + along[0] * s0, z0 = az + along[1] * s0, x1 = ax + along[0] * s1, z1 = az + along[1] * s1;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       const w = d === 0 ? x1 - x0 : ROAD, dd = d === 0 ? ROAD : z1 - z0;
-      this.asphalt.top(cx, cz, w, dd, 0, 3.4);
+      const gy = (x: number, z: number) => this.terrainHeight(x, z);
+      this.asphalt.drape(cx - w / 2, cz - dd / 2, cx + w / 2, cz + dd / 2, 3.4, gy, 4);
       // Bankett (Schotter) links und rechts – nicht an der Küste (dort ist Strand)
       const coast = ax > 140;
       const sw = 2.2;
       if (!coast) {
         if (d === 0) {
-          this.gravel.top(cx, cz - HALF - sw / 2, w, sw, 0, 3);
-          this.gravel.top(cx, cz + HALF + sw / 2, w, sw, 0, 3);
+          this.gravel.drape(cx - w / 2, cz - HALF - sw, cx + w / 2, cz - HALF, 3, gy, 4, -0.005);
+          this.gravel.drape(cx - w / 2, cz + HALF, cx + w / 2, cz + HALF + sw, 3, gy, 4, -0.005);
         } else {
-          this.gravel.top(cx - HALF - sw / 2, cz, sw, dd, 0, 3);
-          this.gravel.top(cx + HALF + sw / 2, cz, sw, dd, 0, 3);
+          this.gravel.drape(cx - HALF - sw, cz - dd / 2, cx - HALF, cz + dd / 2, 3, gy, 4, -0.005);
+          this.gravel.drape(cx + HALF, cz - dd / 2, cx + HALF + sw, cz + dd / 2, 3, gy, 4, -0.005);
         }
       }
       // Markierungen: gelbe Mittellinie (gestrichelt), weiße Randlinien
@@ -410,12 +460,19 @@ export class Towns {
       for (const side of [-1, 1]) {
         const ox = along[1] * side * (HALF - 0.45), oz = along[0] * side * (HALF - 0.45);
         const mx = ax + along[0] * (mFrom + mTo) / 2 + ox, mz = az + along[1] * (mFrom + mTo) / 2 + oz;
-        this.white.push(this.mark(mx, mz, d === 0 ? mTo - mFrom : 0.14, d === 0 ? 0.14 : mTo - mFrom));
+        // in Stücken von ≈ 4 m, damit die Linie der Steigung folgt
+        const pieces = Math.max(1, Math.round((mTo - mFrom) / 4)), pl = (mTo - mFrom) / pieces;
+        for (let q = 0; q < pieces; q++) {
+          const t = mFrom + (q + 0.5) * pl;
+          const qx = ax + along[0] * t + ox, qz = az + along[1] * t + oz;
+          this.white.push(this.mark(qx, qz, d === 0 ? pl + 0.02 : 0.14, d === 0 ? 0.14 : pl + 0.02));
+        }
+        void mx; void mz;
         // Leitpfosten alle 29 m
         if (!coast) for (const t of [mFrom + 4, (mFrom + mTo) / 2 + 4]) {
           if (t > mTo) continue;
           const px = ax + along[0] * t + along[1] * side * (HALF + 1.4), pz = az + along[1] * t + along[0] * side * (HALF + 1.4);
-          this.posts.push(placeYaw(px, 0, pz, Math.atan2(along[0], along[1]) + (side > 0 ? Math.PI : 0)));
+          this.posts.push(placeYaw(px, this.terrainHeight(px, pz), pz, Math.atan2(along[0], along[1]) + (side > 0 ? Math.PI : 0)));
         }
       }
     }
@@ -466,8 +523,15 @@ export class Towns {
     return null;
   }
 
+  /** Fahrbahnmarkierung, die der Neigung der Straße folgt */
   private mark(x: number, z: number, sx: number, sz: number): THREE.Matrix4 {
-    return new THREE.Matrix4().compose(new THREE.Vector3(x, 0.012, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), new THREE.Vector3(sx, sz, 1));
+    const e = 1.5, y = this.terrainHeight(x, z);
+    const dx = (this.terrainHeight(x + e, z) - this.terrainHeight(x - e, z)) / (2 * e);
+    const dz = (this.terrainHeight(x, z + e) - this.terrainHeight(x, z - e)) / (2 * e);
+    const n = new THREE.Vector3(-dx, 1, -dz).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+    return new THREE.Matrix4().compose(new THREE.Vector3(x, y + 0.012, z), q, new THREE.Vector3(sx, sz, 1));
   }
 
   // ------------------------------------------------------------------ Städte
@@ -1208,14 +1272,14 @@ export class Towns {
         const town = !this.mask.isRural(i, k);
         const back = HALF + 3.7, side = HALF + (town ? 1.0 : 1.6);
         const sx = cx - D[0] * back + R[0] * side, sz = cz - D[1] * back + R[1] * side;
-        const y = town ? CURB : 0;
+        const y = town ? CURB : this.terrainHeight(sx, sz);
         posts.push(placeYaw(sx, y, sz, yaw));
         signs.push(placeYaw(sx, y + 2.15, sz, yaw));
         this.h.collision.add({ minX: sx - 0.08, minZ: sz - 0.08, maxX: sx + 0.08, maxZ: sz + 0.08 });
         // Haltelinie über die rechte Fahrspur
         const lx = cx - D[0] * (HALF + 3.3) + R[0] * HALF / 2, lz = cz - D[1] * (HALF + 3.3) + R[1] * HALF / 2;
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(X, -Math.PI / 2));
-        lineM.push(new THREE.Matrix4().compose(new THREE.Vector3(lx, 0.022, lz), q, new THREE.Vector3(HALF - 0.6, 0.45, 1)));
+        lineM.push(new THREE.Matrix4().compose(new THREE.Vector3(lx, (town ? 0 : this.terrainHeight(lx, lz)) + 0.022, lz), q, new THREE.Vector3(HALF - 0.6, 0.45, 1)));
       }
     }
     if (!posts.length) return;
@@ -1272,7 +1336,8 @@ export class Towns {
         }
       });
       const board = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }));
-      board.position.set(s.x, 2.4 + hh / 2, s.z);
+      const sy = this.groundHeight(s.x, s.z);
+      board.position.set(s.x, sy + 2.4 + hh / 2, s.z);
       board.rotation.y = s.yaw;
       this.h.group.add(board);
       const back = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshStandardMaterial({ color: '#8a8f94', roughness: 0.6 }));
@@ -1281,7 +1346,7 @@ export class Towns {
       this.h.group.add(back);
       const sx = Math.cos(s.yaw), sz = -Math.sin(s.yaw);
       for (const o of [-w * 0.35, w * 0.35]) {
-        postGeos.push(new THREE.CylinderGeometry(0.06, 0.06, 2.4 + hh, 8).translate(s.x + sx * o, (2.4 + hh) / 2, s.z + sz * o));
+        postGeos.push(new THREE.CylinderGeometry(0.06, 0.06, 2.4 + hh + 0.3, 8).translate(s.x + sx * o, sy + (2.4 + hh) / 2 - 0.15, s.z + sz * o));
         this.h.collision.add({ minX: s.x + sx * o - 0.1, minZ: s.z + sz * o - 0.1, maxX: s.x + sx * o + 0.1, maxZ: s.z + sz * o + 0.1 });
       }
     }
