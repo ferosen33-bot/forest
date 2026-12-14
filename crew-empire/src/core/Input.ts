@@ -15,6 +15,11 @@ export class Input {
   /** Handbremse/Drift (Button oder Leertaste) */
   handbrake = false;
   runKey = false;
+  /** rechte Maustaste gehalten: Zielen (PC) */
+  aimMouse = false;
+  /** linke Maustaste beim Zielen: Schießen */
+  private fireMouse = false;
+  private carShootBtn = false;
 
   private keys = new Set<string>();
   private joyId: number | null = null;
@@ -44,15 +49,21 @@ export class Input {
       if (e.code === 'KeyR' && !e.repeat) this.radioQueued = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.aimMouse = this.fireMouse = false; });
 
     surface.addEventListener('mousedown', (e) => {
       if (e.button === 0 || e.button === 2) {
         this.mouseLook = true;
         this.lookLast = { x: e.clientX, y: e.clientY };
       }
+      if (e.button === 2) this.aimMouse = true;
+      if (e.button === 0 && this.aimMouse) this.fireMouse = true;
     });
-    window.addEventListener('mouseup', () => (this.mouseLook = false));
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.aimMouse = false;
+      if (e.button === 0) this.fireMouse = false;
+      if (!e.buttons) this.mouseLook = false;
+    });
     window.addEventListener('mousemove', (e) => {
       if (!this.mouseLook) return;
       this.look.x += e.clientX - this.lookLast.x;
@@ -68,6 +79,7 @@ export class Input {
     this.bindButton('btn-horn', (down) => { if (down) this.hornQueued = true; });
     this.bindButton('btn-radio', (down) => { if (down) this.radioQueued = true; });
     this.bindButton('btn-handbrake', (down) => (this.handbrakeBtn = down));
+    this.bindButton('btn-carshoot', (down) => (this.carShootBtn = down));
   }
 
   private bindButton(id: string, fn: (down: boolean) => void): void {
@@ -160,8 +172,13 @@ export class Input {
     }
     this.runKey = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     this.handbrake = this.handbrakeBtn || this.keys.has('Space');
-    if (this.keys.has('Space') || this.keys.has('KeyF')) this.attackHeld = true;
+    if (this.keys.has('Space') || this.keys.has('KeyF') || this.fireMouse) this.attackHeld = true;
     else if (!document.getElementById('btn-attack')?.classList.contains('pressed')) this.attackHeld = false;
+  }
+
+  /** Schießen aus dem Auto: F oder Knopf (Leertaste ist dort die Handbremse) */
+  get carShoot(): boolean {
+    return this.carShootBtn || this.keys.has('KeyF') || this.fireMouse;
   }
 
   consumeAction(): boolean {

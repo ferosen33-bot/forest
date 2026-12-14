@@ -61,6 +61,8 @@ export interface CharacterRig {
   setVisible(v: boolean): void;
   dispose(): void;
   punch(): void;
+  /** Schwung mit dem Schläger (Ersatzfigur: wie ein Schlag) */
+  swing(): void;
   hit(): void;
   setKnockedOut(v: boolean): void;
   /** Haltung / Emote (Rollenspiel): tanzen, sitzen, Hände hoch, Handschellen … */
@@ -258,6 +260,10 @@ export class CharacterModel implements CharacterRig {
   punch(): void {
     this.punchT = 0;
     this.punchSide = -this.punchSide;
+  }
+
+  swing(): void {
+    this.punch();
   }
 
   hit(): void {

@@ -27,7 +27,8 @@ export const KEY_HELP: readonly [string, string][] = [
   ['Shift', 'Rennen'],
   ['Maus ziehen · Mausrad', 'Kamera drehen · Zoom'],
   ['E', 'Aktion: Einsteigen, Aussteigen, Türen, Läden, Spieler'],
-  ['F · Leertaste', 'Schlagen / Schießen (im Auto: Leertaste = Drift)'],
+  ['F · Leertaste', 'Schlagen / Schießen (im Auto: F = aus dem Fenster schießen, Leertaste = Drift)'],
+  ['Rechtsklick', 'Zielen mit Fadenkreuz (gedrückt halten, Linksklick schießt)'],
   ['Q', 'Waffe wechseln'],
   ['H · R', 'Hupe / Sirene · Radio'],
   ['P', 'Handy'],
@@ -43,7 +44,7 @@ export const KEY_HELP: readonly [string, string][] = [
 
 const KEY_BADGES: Record<string, string> = {
   'btn-phone': 'P', 'btn-chat': 'T', 'btn-emote': 'G', 'btn-action': 'E', 'btn-attack': 'F', 'btn-weapon': 'Q',
-  'btn-exit': 'E', 'btn-horn': 'H', 'btn-radio': 'R', 'btn-handbrake': '␣',
+  'btn-carshoot': 'F', 'btn-exit': 'E', 'btn-horn': 'H', 'btn-radio': 'R', 'btn-handbrake': '␣',
 };
 
 export interface DesktopHost {

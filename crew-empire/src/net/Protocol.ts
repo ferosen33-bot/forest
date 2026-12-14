@@ -10,7 +10,7 @@ import { WEAPON_IDS } from '../game/Weapons';
 
 const WEAPON_COUNT = WEAPON_IDS.length;
 
-export const PROTO = 1;
+export const PROTO = 2; // 2: Schuss-Meldungen tragen Treffer statt Schaden
 
 export type JobId = 'civ' | 'police' | 'medic' | 'mech' | 'taxi';
 export const JOB_IDS: readonly JobId[] = ['civ', 'police', 'medic', 'mech', 'taxi'];
@@ -43,7 +43,7 @@ export type ActKind =
   | 'breath' // Polizei: Alkoholtest (Ziel antwortet selbst mit /do)
   | 'bill' | 'billPaid' | 'billNo' // Rechnung (n = Betrag × 16 + Grund, siehe Bills.ts), bezahlt (n = Betrag), abgelehnt
   | 'frisk' | 'friskRes' | 'seize' // Polizei: durchsuchen, Antwort (n = Anzahl verbotener Sachen), beschlagnahmen
-  | 'shot' // Schusstreffer (n = Schaden, gesammelt über höchstens ¼ s)
+  | 'shot' // Schusstreffer (n = Treffer + 64 × Kopftreffer; den Schaden rechnet der Getroffene)
   | 'offer' | 'buy' | 'sold' // Handel (n = Angebot, siehe encodeOffer): anbieten, bezahlt, Ware übergeben
   | 'knock' | 'invite' | 'letIn' | 'kick'; // Wohnung (n = Nummer der Wohnung): klingeln, einladen, Tür öffnen, hinausbitten
 export const ACTS: readonly ActKind[] = ['cash', 'cuff', 'uncuff', 'escort', 'release', 'fine', 'finePaid', 'fineNo', 'arrest', 'revive', 'heal', 'repair', 'hit', 'id', 'gift', 'free', 'knock', 'invite', 'letIn', 'kick', 'offer', 'buy', 'sold', 'breath', 'duel', 'duelRes', 'ring', 'pickup', 'hangup', 'wire', 'ginvite', 'gkick', 'bill', 'billPaid', 'billNo', 'frisk', 'friskRes', 'seize', 'shot'];
@@ -139,8 +139,8 @@ export const MAX_NAME = 20;
 export const MAX_EVENTS = 6;
 export const MAX_CASH = 10000;
 export const MAX_HIT = 30;
-/** höchster Schaden eines Schuss-Pakets (Schrot: alle Kugeln zusammen) */
-export const MAX_SHOT = 60;
+/** größte Treffermeldung: 63 Treffer, davon 63 am Kopf (siehe encodeHits) */
+export const MAX_SHOT = 4095;
 export const SHOT_WRAP = 10000;
 /** Koordinatengrenze – Innenräume liegen bei z ≈ -2600 (INTERIOR_ORIGIN) */
 const WORLD = 3000;

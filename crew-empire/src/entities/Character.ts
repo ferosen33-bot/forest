@@ -129,6 +129,12 @@ export class Character {
     this.aimT = 0;
   }
 
+  /** Nahkampf-Animation: mit Schläger ausholen, sonst Faustschlag */
+  strike(): void {
+    if (this.weapon === 'bat') this.model.swing();
+    else this.model.punch();
+  }
+
   /** Waffe für eine Weile anlegen (beim Schießen) */
   aim(seconds = 1.6): void {
     this.aimT = Math.max(this.aimT, seconds);
@@ -190,7 +196,7 @@ export class Character {
   attack(target: Character, damage: number, cooldown: number): boolean {
     this.attackCooldown = cooldown;
     this.faceTowards(target.position);
-    this.model.punch();
+    this.strike();
     return target.takeDamage(damage, this.position);
   }
 

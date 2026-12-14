@@ -140,6 +140,9 @@ export class Turf {
       (c as RivalCharacter).home = c.position.clone();
       (c as RivalCharacter).spot = spot;
       (c as RivalCharacter).idleTimer = this.rng.range(0, 3);
+      // je gefährlicher das Revier, desto mehr Pistolen (Stufe 1: manchmal eine, Stufe 3: zwei)
+      const armed = g < spot.tier - 1 || (g === 0 && spot.tier === 1 && this.rng.next() < 0.45);
+      if (armed) { (c as RivalCharacter).armed = true; c.setWeapon('pistol'); }
       spot.guards.push(c);
       this.ctx.rivals.push(c);
       this.ctx.scene.add(c.object);
@@ -183,6 +186,9 @@ export class Turf {
     return best;
   }
 
+  /** bewaffnete Wache hat geschossen (Leuchtspur, Knall) */
+  onShot: ((g: Character, to: THREE.Vector3, hit: boolean) => void) | null = null;
+
   /** Das Revier, in dessen Ring der Boss gerade steht (für die Fortschrittsanzeige). */
   activeCapture: Spot | null = null;
 
@@ -207,17 +213,37 @@ export class Turf {
           if (g.koTimer > 6) g.object.visible = Math.floor(g.koTimer * 8) % 2 === 0 && g.koTimer < 8;
           continue;
         }
+        // angeschossen: Wache wird aufmerksam und sucht den Schützen auch auf Abstand
+        if (g.lastHp !== undefined && g.hp < g.lastHp) g.alert = 12;
+        g.lastHp = g.hp;
+        g.alert = Math.max(0, (g.alert ?? 0) - dt);
+        const aggro = g.alert > 0 ? 34 : g.armed ? R.aggroRange + 6 : R.aggroRange;
+        const leash = g.alert > 0 ? R.leash + 20 : R.leash;
         let target: Character | null = null;
-        let best = R.aggroRange * R.aggroRange;
+        let best = aggro * aggro;
         for (const f of friends) {
           if (!f.alive || f.inVehicle) continue;
-          if (f.position.distanceToSquared(g.home) > R.leash * R.leash) continue;
+          if (f.position.distanceToSquared(g.home) > leash * leash) continue;
           const d = f.position.distanceToSquared(g.position);
           if (d < best) { best = d; target = f; }
         }
         const dmg = R.damage * (1 + (spot.tier - 1) * 0.35);
-        if (target) {
-          const d = Math.sqrt(best);
+        const dist = target ? Math.sqrt(best) : 0;
+        if (target && g.armed && dist > 3 && dist < 22 && !city.collision.blocked(g.position.x, g.position.z, target.position.x, target.position.z)) {
+          // Pistole: stehen bleiben (oder etwas näher), zielen, schießen
+          if (dist > 15) g.move(target.position.clone().sub(g.position), R.speed * 0.7, dt);
+          else g.speed = 0;
+          g.faceTowards(target.position);
+          g.aim(0.9);
+          if (g.canAttack()) {
+            g.attackCooldown = 1.1 + Math.random() * 0.8;
+            const hit = Math.random() < 0.55 - dist * 0.014;
+            if (hit) target.takeDamage(5 + spot.tier * 1.5, g.position);
+            g.flash();
+            this.onShot?.(g, target.position, hit);
+          }
+        } else if (target) {
+          const d = dist;
           if (d > R.attackRange) {
             g.move(target.position.clone().sub(g.position), R.speed * (1 + spot.tier * 0.05), dt);
           } else {
@@ -341,4 +367,10 @@ interface RivalCharacter extends Character {
   spot: Spot;
   idleTimer: number;
   rewarded?: boolean;
+  /** trägt eine Pistole und schießt zurück */
+  armed?: boolean;
+  /** zuletzt gesehene Lebenspunkte (angeschossen → wird aufmerksam) */
+  lastHp?: number;
+  /** Sekunden, die die Wache nach einem Treffer auf Abstand jagt */
+  alert?: number;
 }

@@ -14,6 +14,8 @@ export interface CameraOptions {
   dist?: number;
   height?: number;
   side?: number;
+  /** Zielen: Kamera dicht über der rechten Schulter, enger Blick */
+  aim?: boolean;
 }
 
 export class CameraRig {
@@ -59,9 +61,17 @@ export class CameraRig {
       dist = opt.dist ?? 3.4;
       side = opt.side ?? 0.85;
       this.yaw -= look.x * 0.006;
+    } else if (opt.aim && opt.mode === 'foot') {
+      // ruhiger zielen: etwas langsamer drehen, auch nach oben schauen
+      this.yaw -= look.x * 0.0042;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.0028, -0.5, 0.85);
+      height = 1.55;
+      dist = 2.3;
+      side = 0.62;
     } else {
       this.yaw -= look.x * 0.006;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.004, 0.08, 1.25);
+      if (this.pitch < 0.08) this.pitch += (0.08 - this.pitch) * Math.min(1, dt * 6);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + look.y * 0.004, Math.min(this.pitch, 0.08), 1.25);
       this.distance = THREE.MathUtils.clamp(this.distance + look.zoom * 0.8, 4.5, 18);
       dist = this.distance;
       if (opt.mode === 'drive') {
@@ -76,16 +86,16 @@ export class CameraRig {
         }
       }
     }
-    const fov = this.baseFov + (opt.mode === 'drive' ? Math.min(14, speed * 0.32) : 0);
+    const fov = this.baseFov + (opt.mode === 'drive' ? Math.min(14, speed * 0.32) : opt.aim ? -12 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
-      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 3));
+      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * (opt.aim ? 9 : 3)));
       this.camera.updateProjectionMatrix();
     }
 
     const goal = follow.clone();
     goal.y += height;
     if (side) goal.add(new THREE.Vector3(Math.cos(this.yaw) * side, 0, -Math.sin(this.yaw) * side));
-    this.target.lerp(goal, 1 - Math.exp(-dt * (opt.mode === 'drive' ? 14 : 10)));
+    this.target.lerp(goal, 1 - Math.exp(-dt * (opt.mode === 'drive' ? 14 : opt.aim ? 22 : 10)));
     if (this.target.distanceToSquared(goal) > 400) this.target.copy(goal);
 
     const dir = new THREE.Vector3(

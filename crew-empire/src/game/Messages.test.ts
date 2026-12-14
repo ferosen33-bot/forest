@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Inbox } from './Messages';
-import { phoneNumber, sanitizeState } from '../net/Protocol';
+import { phoneNumber, PROTO, sanitizeState } from '../net/Protocol';
 
 describe('Handy-Nachrichten', () => {
   it('führt Verläufe, zählt Ungelesenes und sortiert nach Neuestem', () => {
@@ -37,7 +37,7 @@ describe('Handy-Nachrichten', () => {
   });
 
   it('prüft fremde Nachrichten', () => {
-    const base = { v: 1, p: [0, 0, 0, 0, 0], n: 'A' };
+    const base = { v: PROTO, p: [0, 0, 0, 0, 0], n: 'A' };
     const s = sanitizeState({ ...base, ev: [
       { i: 1, k: 'pm', to: 'peer-9', tx: '  hallo\u0000 ' },
       { i: 2, k: 'pm', to: 'peer-9', tx: '' },

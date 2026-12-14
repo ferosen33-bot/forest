@@ -65,13 +65,18 @@ export class CollisionWorld {
 
   /** Steht an (x, z) eine Wand (Rechteck mit mindestens `minSize` m Kantenlänge)? */
   wallAt(x: number, z: number, minSize = 2.5): boolean {
+    return this.wallBox(x, z, minSize) !== null;
+  }
+
+  /** Die Wand an (x, z) (oder null) – für die Ausrichtung von Einschusslöchern */
+  wallBox(x: number, z: number, minSize = 2.5): Box2 | null {
     const cs = this.cellSize;
     const list = this.grid.get(`${Math.floor(x / cs)},${Math.floor(z / cs)}`);
-    if (!list) return false;
+    if (!list) return null;
     for (const b of list) {
-      if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) >= minSize) return true;
+      if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) >= minSize) return b;
     }
-    return false;
+    return null;
   }
 
   /**

@@ -52,7 +52,7 @@ describe('Protokoll', () => {
     expect(sanitizeState({ ...base(), sh: [12, 3.5, -4] })!.sh).toEqual([12, 3.5, -4]);
     expect(sanitizeState({ ...base(), sh: [99999, 0, 0] })!.sh![0]).toBe(9999);
     expect(sanitizeState({ ...base(), sh: [1, 'x', 0] })!.sh).toBeNull();
-    const ev = sanitizeState({ ...base(), ev: [{ i: 1, k: 'act', to: 'p2', a: 'shot', n: 500 }] })!.ev[0];
+    const ev = sanitizeState({ ...base(), ev: [{ i: 1, k: 'act', to: 'p2', a: 'shot', n: 99999 }] })!.ev[0];
     expect(ev).toEqual({ i: 1, k: 'act', to: 'p2', a: 'shot', n: MAX_SHOT });
   });
 

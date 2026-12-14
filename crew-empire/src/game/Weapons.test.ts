@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addAmmo, cleanArsenal, falloff, hitChance, newArsenal, nextWeapon, pelletHits, pickTarget,
+  addAmmo, allowedHits, canDriveBy, cleanArsenal, decodeHits, encodeHits, falloff, hitChance, newArsenal, nextWeapon, pelletHits, pickTarget, refillShots, SHOT_BURST, shotDamage,
   SHOP_WEAPONS, WEAPON_IDS, WEAPONS, weaponByIndex, weaponLocked,
 } from './Weapons';
 
@@ -67,5 +67,49 @@ describe('Waffen', () => {
     expect(nextWeapon(a)).toBe('smg');
     a.equipped = 'smg';
     expect(nextWeapon(a)).toBe('fists');
+  });
+});
+
+describe('Treffermeldung (Schaden rechnet der Getroffene)', () => {
+  it('kodiert Treffer und Kopftreffer verlustfrei und begrenzt', () => {
+    expect(decodeHits(encodeHits(3, 1))).toEqual({ hits: 3, heads: 1 });
+    expect(decodeHits(encodeHits(200, 500))).toEqual({ hits: 63, heads: 63 });
+    expect(decodeHits(encodeHits(2, 9))).toEqual({ hits: 2, heads: 2 });
+    expect(encodeHits(63, 63)).toBe(4095);
+    expect(decodeHits(-5)).toEqual({ hits: 0, heads: 0 });
+  });
+  it('rechnet den Schaden aus der eigenen Tabelle, Kopftreffer doppelt', () => {
+    expect(shotDamage('pistol', 1, 0, 5)).toBe(18);
+    expect(shotDamage('pistol', 1, 1, 5)).toBe(36);
+    expect(shotDamage('pistol', 1, 0, 30)).toBe(9);
+    expect(shotDamage('pistol', 1, 0, 40)).toBe(0);
+    expect(shotDamage('fists', 5, 0, 1)).toBe(0);
+    expect(shotDamage('shotgun', 7, 0, 3)).toBe(56);
+  });
+  it('glaubt nicht mehr Treffer als abgefeuert und als die Feuerrate hergibt', () => {
+    expect(allowedHits('pistol', 0, 3)).toBe(0);
+    expect(allowedHits('pistol', 1, 3)).toBe(1);
+    expect(allowedHits('pistol', 10, 3)).toBe(3);
+    expect(allowedHits('pistol', 10, 0.9)).toBe(0);
+    expect(allowedHits('shotgun', 1, 1)).toBe(7);
+    // Guthaben füllt sich mit der Feuerrate, höchstens SHOT_BURST
+    expect(refillShots('pistol', 0, 0.35)).toBeCloseTo(1.25);
+    expect(refillShots('pistol', 0, 100)).toBe(SHOT_BURST);
+    expect(refillShots('fists', 3, 1)).toBe(0);
+    // Schummler mit einer Meldung pro Bild (60/s): nicht schneller als die Waffe
+    let tokens: number = SHOT_BURST, total = 0;
+    for (let f = 0; f < 600; f++) {
+      tokens = refillShots('pistol', tokens, 1 / 60);
+      const ok = allowedHits('pistol', 1, tokens);
+      tokens -= ok;
+      total += ok;
+    }
+    expect(total).toBeLessThanOrEqual(Math.ceil((10 / 0.35) * 1.25) + SHOT_BURST);
+  });
+  it('Drive-by nur mit Pistole und MP', () => {
+    expect(canDriveBy('pistol')).toBe(true);
+    expect(canDriveBy('smg')).toBe(true);
+    expect(canDriveBy('rifle')).toBe(false);
+    expect(canDriveBy('bat')).toBe(false);
   });
 });

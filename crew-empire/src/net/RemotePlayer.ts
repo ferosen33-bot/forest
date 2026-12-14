@@ -146,7 +146,7 @@ export class RemotePlayer {
 
   /** Schlag-Animation (er hat jemanden geschlagen) */
   punch(): void {
-    if (!this.car) this.char.model.punch();
+    if (!this.car) this.char.strike();
   }
 
   update(dt: number, now: number, city: City, ground: Ground): void {

@@ -361,6 +361,14 @@ const ARM_POSES: Partial<Record<RigPose, ArmPose>> = {
 /** Zielen: Pistole (rechter Arm gestreckt, links stützt) und lange Waffen (Kolben an der Schulter) */
 const AIM_ONE: ArmPose = { r: [dirv(-0.16, 0.06, 1), dirv(-0.04, 0.05, 1)], l: [dirv(-0.42, -0.02, 0.9), dirv(-0.62, 0.06, 0.78)] };
 const AIM_TWO: ArmPose = { r: [dirv(-0.3, -0.62, 0.72), dirv(0.18, 0.12, 1)], l: [dirv(-0.24, -0.22, 0.95), dirv(-0.3, 0.08, 1)] };
+/** Schlägerschwung: Ausholen über der rechten Schulter → Treffpunkt vorn → Durchschwingen nach links */
+const SWING_KEYS: { t: number; p: ArmPose }[] = [
+  { t: 0, p: { r: [dirv(-0.62, 0.05, 0.25), dirv(0.05, 0.92, -0.38)], l: [dirv(-0.3, -0.35, 0.85), dirv(-0.55, 0.72, 0.1)] } },
+  { t: 0.32, p: { r: [dirv(-0.7, 0.2, 0.05), dirv(-0.1, 0.85, -0.5)], l: [dirv(-0.42, -0.2, 0.85), dirv(-0.62, 0.68, -0.1)] } },
+  { t: 0.55, p: { r: [dirv(-0.15, -0.3, 0.94), dirv(0.15, -0.02, 1)], l: [dirv(0.12, -0.32, 0.94), dirv(-0.12, -0.04, 1)] } },
+  { t: 1, p: { r: [dirv(0.48, -0.3, 0.82), dirv(0.94, 0.12, 0.1)], l: [dirv(0.62, -0.42, 0.5), dirv(0.85, 0.2, -0.38)] } },
+];
+const SWING_TIME = 0.5;
 const _wq = new THREE.Quaternion(), _wz = new THREE.Vector3(0, 0, 1);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _wu = new THREE.Vector3(), _wf = new THREE.Vector3(), _wx = new THREE.Vector3(), _wy = new THREE.Vector3(), _wm = new THREE.Matrix4();
@@ -413,6 +421,9 @@ export class HumanModel implements CharacterRig {
   private weapon: THREE.Object3D | null = null;
   private twoHanded = false;
   private aiming = false;
+  /** Schlägerschwung: Fortschritt 0..1 (≥ 1 = aus) */
+  private swingT = 1;
+  private swingPose: ArmPose = { r: [new THREE.Vector3(), new THREE.Vector3()], l: [new THREE.Vector3(), new THREE.Vector3()] };
   private asset: BodyAsset;
   private materials: THREE.Material[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
@@ -689,6 +700,28 @@ export class HumanModel implements CharacterRig {
     if (this.oneShot) this.oneShot.a.timeScale = 1.35;
   }
 
+  /** Schlag mit dem Baseballschläger: Oberkörper dreht mit (Haken), Arme folgen dem Schwung */
+  swing(): void {
+    if (this.knockedOut) return;
+    this.stopOneShot();
+    this.oneShot = this.play('Melee_Hook');
+    if (this.oneShot) this.oneShot.a.timeScale = 1.1;
+    this.swingT = 0;
+  }
+
+  private updateSwing(dt: number): void {
+    this.swingT = Math.min(1, this.swingT + dt / SWING_TIME);
+    const t = this.swingT;
+    let i = 0;
+    while (i < SWING_KEYS.length - 2 && t > SWING_KEYS[i + 1].t) i++;
+    const a = SWING_KEYS[i], b = SWING_KEYS[i + 1];
+    let k = THREE.MathUtils.clamp((t - a.t) / (b.t - a.t), 0, 1);
+    k = k * k * (3 - 2 * k);
+    for (const side of ['l', 'r'] as const) {
+      for (let j = 0; j < 2; j++) this.swingPose[side]![j].copy(a.p[side]![j]).lerp(b.p[side]![j], k).normalize();
+    }
+  }
+
   hit(): void {
     if (this.knockedOut || (this.oneShot && this.oneShot.t < 0.2)) return;
     this.stopOneShot();
@@ -835,11 +868,14 @@ export class HumanModel implements CharacterRig {
       this.poseOld.a.setEffectiveWeight(Math.max(0, this.poseOld.w));
       if (this.poseOld.w <= 0.01) { this.poseOld.a.stop(); this.mixer.uncacheAction(this.poseOld.a.getClip()); this.poseOld = null; }
     }
-    const aimNow = this.aiming && !this.knockedOut && !!this.weapon;
-    if (aimNow) this.armPose = this.twoHanded ? AIM_TWO : AIM_ONE;
+    const swinging = this.swingT < 1 && !this.knockedOut;
+    if (swinging) this.updateSwing(dt);
+    const aimNow = (this.aiming && !this.knockedOut && !!this.weapon) || swinging;
+    if (swinging) this.armPose = this.swingPose;
+    else if (aimNow) this.armPose = this.twoHanded ? AIM_TWO : AIM_ONE;
     else if (ARM_POSES[this.pose]) this.armPose = ARM_POSES[this.pose]!;
     const armOn = (aimNow || !!ARM_POSES[this.pose]) && !this.knockedOut;
-    this.armW += ((armOn ? 1 : 0) - this.armW) * Math.min(1, dt * (aimNow ? 14 : 5));
+    this.armW += ((armOn ? (swinging && this.swingT > 0.85 ? 0.4 : 1) : 0) - this.armW) * Math.min(1, dt * (swinging ? 22 : aimNow ? 14 : 5));
     const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0, this.poseAct ? this.poseW : 0, this.poseOld ? this.poseOld.w : 0);
     for (let i = 0; i < 4; i++) {
       const w = this.locoW[i] * (1 - busy);

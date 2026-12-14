@@ -8,7 +8,7 @@ import type { Character } from '../entities/Character';
 import type { Outfit } from '../entities/CharacterModel';
 import type { Vehicle, VehicleKind } from '../entities/Vehicle';
 import type { Multiplayer } from '../net/Multiplayer';
-import { hears, MAX_CASH, MAX_HIT, MAX_SHOT, phoneNumber, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
+import { hears, MAX_CASH, MAX_HIT, phoneNumber, SHOT_WRAP, type ActKind, type ChatChannel, type ChatCommand, type JobId, type Pose, chatRange } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import type { Chat, MenuItem } from '../ui/Chat';
 import { slur } from './Drunk';
@@ -17,7 +17,7 @@ import { BILL_AMOUNTS, BILL_REASONS, decodeBill, encodeBill, MAX_OPEN_BILLS, typ
 import { GANG_PRICE, gangName, sameGang } from './Gang';
 import { ILLEGAL, ITEMS, ITEM_IDS, count } from './Items';
 import type { GameStateData } from './State';
-import { WEAPONS, weaponByIndex } from './Weapons';
+import { allowedHits, canDriveBy, decodeHits, isGun, refillShots, SHOT_BURST, shotDamage, WEAPONS, weaponByIndex } from './Weapons';
 
 export interface JobDef {
   id: JobId;
@@ -97,8 +97,12 @@ export interface RpHost {
   /** Handel: Einträge „Verkaufen“ und eingehende Angebote/Zahlungen */
   tradeMenu(r: RemotePlayer): MenuItem[];
   tradeAct(from: RemotePlayer, a: 'offer' | 'buy' | 'sold', n: number, near: boolean): void;
-  /** Treffer von einem anderen Spieler (`shot` = Schuss statt Schlag) */
-  hitBy(dmg: number, from: THREE.Vector3, shot?: boolean): void;
+  /** Treffer von einem anderen Spieler (`shot` = Schuss statt Schlag, `head` = Kopftreffer) */
+  hitBy(dmg: number, from: THREE.Vector3, shot?: boolean, head?: boolean): void;
+  /** Wand zwischen zwei Punkten (draußen die Stadt, drinnen der Raum)? */
+  lineBlocked(ax: number, az: number, bx: number, bz: number): boolean;
+  /** Schusswaffen abnehmen (Polizei) – gibt die Namen zurück */
+  seizeWeapons(): string[];
   save(): void;
 }
 
@@ -122,6 +126,8 @@ export class Roleplay {
   private cuffT = 0;
   private salaryT = 0;
   private lastHit = new Map<string, number>();
+  /** je Spieler: Schusszähler bei der letzten angenommenen Treffermeldung, Zeit und Feuerraten-Guthaben */
+  private shotUsed = new Map<string, { n: number; t: number; tokens: number }>();
   private wantedSeen = new Map<string, number>();
   private callAt: { x: number; z: number } | null = null;
   private ownOutfit: Outfit | null = null;
@@ -153,6 +159,7 @@ export class Roleplay {
       h.chat.add('sys', ` hat die Stadt verlassen`, p.name);
       if (p.id === this.cuffedBy) this.uncuff();
       if (p.id === this.call?.id) this.endCall('Verbindung getrennt');
+      this.shotUsed.delete(p.id);
     };
     mp.onStaffNotice = (tx, k) => { h.toast(tx, k); h.sound(k === 'bad' ? 'bad' : 'sms'); };
     mp.onStaff = () => {
@@ -662,28 +669,35 @@ export class Roleplay {
         if (!near || from.state.job !== 'police' || !(this.cuffed || this.pose === 'handsup')) return;
         const bag = h.state.items;
         const found = ITEM_IDS.filter((id) => count(bag, id) > 0).map((id) => `${count(bag, id)}× ${ITEMS[id].name}`);
-        const bad = ILLEGAL.reduce((k, id) => k + count(bag, id), 0);
-        this.command({ kind: 'chat', ch: 'do', tx: `Durchsuchung: ${found.length ? found.join(', ') : 'nichts dabei'} · ${h.state.cash.toLocaleString('de-DE')} $ Bargeld${bad ? ' – Verbotenes!' : ''}` });
-        h.mp.act(from, 'friskRes', bad);
+        const ars = h.state.arsenal;
+        const guns = ars.owned.filter(isGun);
+        for (const id of ars.owned) found.push(`${WEAPONS[id].icon} ${WEAPONS[id].name}${isGun(id) ? ` (${ars.ammo[id] ?? 0} Schuss)` : ''}`);
+        const bad = Math.min(999, ILLEGAL.reduce((k, id) => k + count(bag, id), 0));
+        this.command({ kind: 'chat', ch: 'do', tx: `Durchsuchung${guns.length ? ' – WAFFEN' : ''}${bad ? ' – VERBOTENES' : ''}: ${found.length ? found.join(', ') : 'nichts dabei'} · ${h.state.cash.toLocaleString('de-DE')} $` });
+        h.mp.act(from, 'friskRes', bad + guns.length * 1000);
         return;
       }
-      case 'friskRes':
+      case 'friskRes': {
         if (this.job !== 'police' || !near) return;
-        if (n <= 0) { h.toast(`🔍 ${from.name}: nichts Verbotenes`, 'info'); return; }
-        h.chat.ask('🔍 Verbotenes gefunden', `${from.name} hat ${n} verbotene Sache${n === 1 ? '' : 'n'} dabei (Dietrich / Schmuggelware).`, 'Beschlagnahmen', 'Lassen', (ok) => {
+        const bad = n % 1000, guns = Math.floor(n / 1000);
+        if (n <= 0) { h.toast(`🔍 ${from.name}: nichts Verbotenes, keine Waffen`, 'info'); return; }
+        const what = [bad ? `${bad} verbotene Sache${bad === 1 ? '' : 'n'} (Dietrich / Schmuggelware)` : '', guns ? `${guns} Schusswaffe${guns === 1 ? '' : 'n'}` : ''].filter(Boolean).join(' und ');
+        h.chat.ask('🔍 Gefunden', `${from.name} hat ${what} dabei.`, 'Beschlagnahmen', 'Lassen', (ok) => {
           if (!ok || !h.mp.byId(from.id)) return;
           h.mp.act(from, 'seize');
-          h.chat.add('me', `* ${h.state.playerName} beschlagnahmt die verbotenen Sachen von ${from.name}.`);
-          h.reward(15 * n, 40 * Math.min(n, 10), from.position);
+          h.chat.add('me', `* ${h.state.playerName} beschlagnahmt ${guns ? 'die Waffen' : ''}${guns && bad ? ' und ' : ''}${bad ? 'die verbotenen Sachen' : ''} von ${from.name}.`);
+          h.reward(15 * (bad + guns * 2), 40 * Math.min(bad, 10) + 120 * guns, from.position);
         });
         return;
+      }
       case 'seize': {
         if (!near || from.state.job !== 'police' || !(this.cuffed || this.pose === 'handsup')) return;
         const bag = h.state.items;
         const gone = ILLEGAL.filter((id) => count(bag, id) > 0).map((id) => { const k = count(bag, id); delete bag[id]; return `${k}× ${ITEMS[id].name}`; });
+        gone.push(...h.seizeWeapons());
         if (!gone.length) return;
         this.command({ kind: 'chat', ch: 'do', tx: `Beschlagnahmt: ${gone.join(', ')}` });
-        h.toast('🔍 Die Polizei hat deine verbotenen Sachen beschlagnahmt', 'bad');
+        h.toast('🔍 Die Polizei hat deine verbotenen Sachen und Schusswaffen beschlagnahmt', 'bad');
         h.save();
         return;
       }
@@ -752,13 +766,26 @@ export class Roleplay {
         return;
       }
       case 'shot': {
-        // nur mit Schusswaffe in der Hand, zu Fuß, in Reichweite der Waffe
-        const wd = WEAPONS[weaponByIndex(from.state.wp)];
-        if (!from.sameRoom || from.car || wd.mag <= 0 || d > wd.range + 6 || !h.player.alive || h.indoors) return;
+        // Der Schütze meldet nur Treffer – Schaden, Reichweite, Sicht und Feuerrate prüfe ich selbst
+        const wid = weaponByIndex(from.state.wp);
+        const sh = from.state.sh;
+        const used = this.shotUsed.get(from.id);
+        if (!from.sameRoom || !isGun(wid) || !sh || !used || !h.player.alive) return;
+        if (from.car && !canDriveBy(wid)) return;
+        const fired = Math.min(60, (sh[0] - used.n + SHOT_WRAP) % SHOT_WRAP);
         const now = performance.now();
-        if (now - (this.lastHit.get(from.id) ?? 0) < 200) return;
-        this.lastHit.set(from.id, now);
-        h.hitBy(Math.min(MAX_SHOT, n), from.position, true);
+        const tokens = refillShots(wid, used.tokens, (now - used.t) / 1000);
+        used.t = now;
+        used.tokens = tokens;
+        const { hits, heads } = decodeHits(n);
+        const ok = Math.min(hits, allowedHits(wid, fired, tokens));
+        if (ok <= 0) return;
+        const fp = from.position, raw = from.state.p;
+        if (h.lineBlocked(fp.x, fp.z, me.x, me.z) && h.lineBlocked(raw[0], raw[2], me.x, me.z)) return;
+        used.n = sh[0];
+        used.tokens = tokens - Math.min(fired, Math.ceil(ok / WEAPONS[wid].pellets));
+        const dmg = shotDamage(wid, ok, Math.min(heads, ok), d);
+        if (dmg > 0) h.hitBy(dmg, fp, true, heads > 0);
         return;
       }
       case 'cuff':
@@ -858,6 +885,8 @@ export class Roleplay {
 
   update(dt: number): void {
     const h = this.h;
+    // Schusszähler neuer Spieler merken (Treffermeldungen zählen erst ab hier)
+    for (const r of h.mp.remotes.values()) if (!this.shotUsed.has(r.id)) this.shotUsed.set(r.id, { n: r.state.sh?.[0] ?? 0, t: performance.now(), tokens: SHOT_BURST });
     // kurze Gesten (Winken, Jubeln …) enden von selbst
     if (this.pose !== this.poseSeen) { this.poseSeen = this.pose; this.poseT = 0; }
     else this.poseT += dt;

@@ -337,6 +337,19 @@ export class GameAudio {
     this.tone(big ? 70 : 105, big ? 0.22 : 0.12, (big ? 0.55 : 0.4) * vol, 'sine', 0, 38);
   }
 
+  /** Einschlag: Glas (Klirren), Blech (Pling) oder Wand */
+  impact(kind: 'glass' | 'metal' | 'wall', vol = 1): void {
+    if (vol < 0.05) return;
+    if (kind === 'glass') {
+      this.burst(0.18, 6500, 0.35 * vol, 'highpass');
+      this.tone(3100, 0.12, 0.05 * vol, 'triangle', 0.01);
+      this.tone(4300, 0.09, 0.04 * vol, 'triangle', 0.03);
+    } else if (kind === 'metal') {
+      this.tone(1700, 0.1, 0.09 * vol, 'triangle', 0, 900);
+      this.burst(0.03, 4000, 0.15 * vol, 'bandpass');
+    } else this.burst(0.05, 1800, 0.18 * vol, 'bandpass');
+  }
+
   /** leeres Magazin */
   dryFire(): void {
     this.tone(2400, 0.03, 0.06, 'square');

@@ -57,6 +57,18 @@ export class Tracers {
     fx.life = LIFE + Math.min(0.08, len * 0.002);
   }
 
+  /** nur ein Lichtblitz (Mündungsfeuer am Autofenster) */
+  flash(at: THREE.Vector3, size = 0.5): void {
+    const fx = this.list[this.next];
+    this.next = (this.next + 1) % POOL;
+    fx.mesh.visible = false;
+    fx.spark.position.copy(at);
+    fx.spark.visible = true;
+    fx.spark.scale.setScalar(size);
+    fx.t = 0;
+    fx.life = 0.06;
+  }
+
   update(dt: number): void {
     for (const fx of this.list) {
       if (!fx.mesh.visible && !fx.spark.visible) continue;

@@ -156,3 +156,59 @@ export function nextWeapon(a: Arsenal): WeaponId {
   const i = list.indexOf(a.equipped);
   return list[(i + 1) % list.length];
 }
+
+// ---------------------------------------------------------------- Schüsse im Netz
+
+/** Kopftreffer zählen doppelt */
+export const HEAD_MULT = 2;
+/** höchstens so viele Treffer pro Meldung (je Feld 6 Bit) */
+export const MAX_HITS = 63;
+/** Aus dem Autofenster geht nur, was man mit einer Hand halten kann */
+export const DRIVE_BY: readonly WeaponId[] = ['pistol', 'smg'];
+export const canDriveBy = (id: WeaponId): boolean => DRIVE_BY.includes(id);
+
+/**
+ * Treffermeldung fürs Netz: Der Schütze meldet nur, WIE OFT er getroffen hat (davon Kopftreffer) –
+ * den Schaden rechnet der Getroffene selbst aus.
+ */
+export function encodeHits(hits: number, heads: number): number {
+  const h = Math.max(0, Math.min(MAX_HITS, Math.floor(hits)));
+  const k = Math.max(0, Math.min(h, Math.floor(heads)));
+  return h + k * 64;
+}
+
+export function decodeHits(n: number): { hits: number; heads: number } {
+  const v = Math.max(0, Math.floor(n)) & 4095;
+  const hits = v & 63;
+  return { hits, heads: Math.min(hits, v >> 6) };
+}
+
+/** Schaden aus Treffern: eigene Waffentabelle, eigene Entfernung, Kopftreffer doppelt */
+export function shotDamage(id: WeaponId, hits: number, heads: number, dist: number): number {
+  const def = WEAPONS[id];
+  if (def.mag <= 0 || dist > def.range + 6 || hits <= 0) return 0;
+  const per = def.damage * falloff(dist, def.range);
+  return Math.round(per * (hits + Math.min(heads, hits) * (HEAD_MULT - 1)));
+}
+
+/** Feuerraten-Guthaben beim Getroffenen: höchstens so viele Schüsse auf einmal */
+export const SHOT_BURST = 3;
+
+/** Guthaben an Schüssen auffüllen – genau so schnell, wie die Waffe schießen kann (+25 % Spielraum fürs Netz) */
+export function refillShots(id: WeaponId, tokens: number, elapsed: number): number {
+  const def = WEAPONS[id];
+  if (def.mag <= 0) return 0;
+  return Math.min(SHOT_BURST, Math.max(0, tokens) + (Math.max(0, elapsed) / def.rate) * 1.25);
+}
+
+/**
+ * Wie viele Treffer sind glaubhaft? Nicht mehr Kugeln, als der Schütze laut seinem Schusszähler
+ * seit der letzten Meldung abgefeuert hat, und nicht mehr, als das Feuerraten-Guthaben hergibt.
+ * @param fired Zähler-Fortschritt seit der letzten angenommenen Meldung
+ * @param tokens Guthaben aus refillShots
+ */
+export function allowedHits(id: WeaponId, fired: number, tokens: number): number {
+  const def = WEAPONS[id];
+  if (def.mag <= 0 || fired <= 0) return 0;
+  return Math.min(fired, Math.floor(tokens + 1e-9), def.mag) * def.pellets;
+}

@@ -108,6 +108,12 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Mit der Pistole angelegt: beidhändig gestreckt, Magazin und Reserve am Waffen-Knopf](docs/screenshot-93.png)
 ![Maschinenpistole: Dauerfeuer mit Leuchtspur und Mündungsfeuer](docs/screenshot-94.png)
 ![Ab 3 Sternen ziehen KI-Polizisten die Dienstwaffe – rote Zielmarkierung der Zielhilfe](docs/screenshot-95.png)
+![Zielen über die Schulter mit Fadenkreuz – das rote X zeigt einen Kopftreffer bei einem anderen Spieler](docs/screenshot-96.png)
+![Aus dem Autofenster schießen: Mündungsfeuer am Fenster, Leuchtspur, gesprungene Scheibe am anderen Auto](docs/screenshot-97.png)
+![Einschüsse bleiben sichtbar: hier der Sprung in der Seitenscheibe](docs/screenshot-98.png)
+![Bewaffnete Gang-Wachen schießen zurück](docs/screenshot-99.png)
+![Der Schläger hat einen eigenen beidhändigen Schwung](docs/screenshot-100.png)
+![Durchsuchung durch die Polizei: gefundene Waffen können beschlagnahmt werden](docs/screenshot-101.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -138,7 +144,7 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Überweisungen** | In der Konto-App Geld an jeden Spieler schicken, der gerade online ist – ohne nebeneinander stehen zu müssen (bis 10.000 $ pro Überweisung). Der Empfänger bekommt einen Hinweis |
 | **Birdy** | Handy-App 🐦 für Posts an die ganze Stadt („Party heute am Strand!“) und der anonyme **Dark**-Kanal für Schwarzmarkt, Gerüchte und Aufträge – dort steht kein Name. Neue Posts kommen als Hinweis, mit Zähler am Handy; auch per Chat `/birdy Text` und `/dark Text`. Ein Post alle 15 Sekunden |
 | **Jobcenter** | Ehrliche Arbeit mit eigenem Dienstfahrzeug. Am Schalter vor dem **Jobcenter** (südlich vom HQ, mit Betriebshof: Seecontainer, Wertstoffmulden, Paketpaletten, Ladezone auf der Straße) wählst du eine Schicht, der Wagen steht dann in der Ladezone. 📦 **Paketdienst** (ab Level 1): 6 Pakete, vor dem Haus parken, aussteigen und das Paket – du trägst es sichtbar – an die Haustür bringen; zu weit weg vom Wagen geht nicht. 55 $ pro Paket plus Wegzuschlag, 120 $ Tourbonus nach der Rückkehr. 🗑️ **Müllabfuhr** (ab Level 1): 6 Müllcontainer an den Straßen leeren (40 $ je Container), dann zum Wertstoffhof und abladen (150 $). 🚌 **Shuttle-Fahrer** (ab Level 2): 5 echte Bushaltestellen nach Fahrplan anfahren, anhalten, bis alle ein- und ausgestiegen sind; 70 $ pro Halt, +30 $ wenn pünktlich, 100 $ Linienbonus. 🚚 **Spedition** (ab Level 3): Fracht 200–600 m quer durch die Stadt, Lohn nach Strecke, +25 % pünktlich, Unfälle beschädigen die Ware (bis −60 %). 🎣 **Angeln** (ab Level 1): Angel kaufen (90 $, auch im Laden), ans Ende eines der vier **Angelstege** am Strand, auswerfen, warten, bis die Pose zuckt, und dann schnell ziehen (1,4 s). Fisch und großer Fang landen im Rucksack (max. 10) und werden am **Fischmarkt** auf der Promenade verkauft (45 $ / 160 $) – oder an andere Spieler. HUD zeigt Schritt, Entfernung und Zeit, das GPS führt dich. Polizei und Sanitäter im Dienst müssen sich erst abmelden. Handy-App **Jobs** zeigt alle Jobs, Level und Lohn |
-| **Waffen** | Im **Waffenladen** (rote Leuchtschrift „WAFFEN · MUNITION“, Zielscheibe, vergitterte Schaufenster; auf Karte und Minikarte rot) gibt es Waffen **erst ab einem bestimmten Level**: 🏏 Baseballschläger ab Level 2 (150 $, Nahkampf, fast doppelt so stark wie die Faust), 🔫 Pistole ab Level 4 (900 $, 12 Schuss), 💥 Schrotflinte ab Level 7 (2.200 $, 7 Schrotkugeln, verheerend auf kurze Distanz), 🔫 Maschinenpistole ab Level 10 (3.800 $, Dauerfeuer, 30 Schuss), 🎯 Sturmgewehr ab Level 14 (6.500 $, 45 m Reichweite). Gesperrte Waffen stehen mit 🔒 und Level im Menü. Munition kaufst du in Paketen (z. B. 24 Schuss Pistole für 60 $), jede Waffe hat ein Höchstmaß. **Wechseln** mit dem Waffen-Knopf über dem Angriffsknopf (zeigt Magazin/Reserve) oder Q. **Schießen** mit dem Angriffsknopf: Die Figur legt an (Pistole beidhändig gestreckt, lange Waffen an der Schulter), Mündungsfeuer, Leuchtspur, Einschlag-Funke und Knall. Die **Zielhilfe** fürs Handy nimmt das Ziel in Blickrichtung der Kamera (rote Markierung über dem Kopf), Wände halten Kugeln auf. Treffer sind nicht sicher: weiter weg und im Laufen ungenauer, ab halber Reichweite weniger Schaden. Leeres Magazin lädt automatisch nach. **Folgen:** Schüsse in der Stadt geben Fahndungssterne, Passanten flüchten, auf Polizisten schießen gibt mehr Sterne. **Ab 3 Sternen ziehen KI-Polizisten ihre Dienstwaffe** und schießen aus bis zu 20 m zurück, wenn sie freie Sicht haben. **Mit echten Spielern:** Alle sehen, welche Waffe du in der Hand hältst, und sehen und hören deine Schüsse; Treffer werden beim Getroffenen verrechnet (nur mit Schusswaffe, zu Fuß und in Reichweite der Waffe – sonst wird der Treffer verworfen). Waffen und Munition werden gespeichert |
+| **Waffen** | Im **Waffenladen** (rote Leuchtschrift „WAFFEN · MUNITION“, Zielscheibe, vergitterte Schaufenster; auf Karte und Minikarte rot) gibt es Waffen **erst ab einem bestimmten Level**: 🏏 Baseballschläger ab Level 2 (150 $, Nahkampf, fast doppelt so stark wie die Faust), 🔫 Pistole ab Level 4 (900 $, 12 Schuss), 💥 Schrotflinte ab Level 7 (2.200 $, 7 Schrotkugeln, verheerend auf kurze Distanz), 🔫 Maschinenpistole ab Level 10 (3.800 $, Dauerfeuer, 30 Schuss), 🎯 Sturmgewehr ab Level 14 (6.500 $, 45 m Reichweite). Gesperrte Waffen stehen mit 🔒 und Level im Menü. Munition kaufst du in Paketen (z. B. 24 Schuss Pistole für 60 $), jede Waffe hat ein Höchstmaß. **Wechseln** mit dem Waffen-Knopf über dem Angriffsknopf (zeigt Magazin/Reserve) oder Q. **Schießen** mit dem Angriffsknopf: Die Figur legt an (Pistole beidhändig gestreckt, lange Waffen an der Schulter), Mündungsfeuer, Leuchtspur, Einschlag-Funke und Knall. **Zwei Arten zu zielen:** Die **Zielhilfe** fürs Handy nimmt das Ziel in Blickrichtung der Kamera (rote Markierung über dem Kopf). Mit dem Knopf **🎯 Zielen** (PC: rechte Maustaste halten, Linksklick schießt) geht die Kamera dicht **über die Schulter**, ein **Fadenkreuz** steht in der Bildmitte, die Figur schaut mit der Kamera und geht nur noch. Dann trifft die Kugel genau dort, wo das Fadenkreuz hinzeigt (mit etwas Streuung je nach Waffe): **Kopftreffer zählen doppelt** (rotes Fadenkreuz, „Kopftreffer!“), über den Kopf hinweg geht daneben. **Kugeln treffen alles:** Figuren, **Autos** (Blechloch mit blankem Rand, Schaden am Wagen), **Autoscheiben** (Sprung im Glas, Klirren), **Wände** und den **Boden** (Einschusslöcher, die nach 90 s verblassen). Wände halten Kugeln auf. **Aus dem Auto (Drive-by):** Mit Pistole oder Maschinenpistole schießt du aus dem Seitenfenster in Blickrichtung der Kamera – Knopf **🔫 Feuer** im Auto oder F (Leertaste bleibt Drift). Ist gerade das Gewehr in der Hand, nimmt die Figur automatisch MP oder Pistole. Aus dem fahrenden Auto ist es ungenauer. **Drinnen:** Auch im Revier, im Krankenhaus und in Wohnungen kann geschossen werden (auf andere Spieler im selben Raum). Treffer mit der Zielhilfe sind nicht sicher: weiter weg und im Laufen ungenauer, ab halber Reichweite weniger Schaden. Leeres Magazin lädt automatisch nach. **Baseballschläger** mit eigenem Schwung: über der rechten Schulter ausholen, durchziehen bis nach links, der Oberkörper dreht mit. **Folgen:** Schüsse in der Stadt geben Fahndungssterne, Passanten flüchten, auf Polizisten schießen gibt mehr Sterne. **Ab 3 Sternen ziehen KI-Polizisten ihre Dienstwaffe** und schießen aus bis zu 20 m zurück, wenn sie freie Sicht haben. **Die KI-Gangs schießen zurück:** In jedem Revier tragen Wachen Pistolen (Stufe 1 manchmal eine, Stufe 3 zwei), sie bleiben auf Abstand stehen und feuern bei freier Sicht bis 22 m; wer eine Wache von weit weg anschießt, wird von ihr gesucht. **Polizei nimmt Waffen ab:** Beim **Durchsuchen** sieht der Polizist alle Waffen samt Munition und kann Schusswaffen zusammen mit Verbotenem **beschlagnahmen**; bei jeder **Festnahme** (KI-Polizei oder Polizei-Spieler) werden alle Schusswaffen und ihre Munition eingezogen (der Schläger bleibt). **Mit echten Spielern:** Alle sehen, welche Waffe du in der Hand hältst, und sehen und hören deine Schüsse – auch aus dem Autofenster. **Den Schaden rechnet der Getroffene selbst aus:** Der Schütze meldet nur, wie oft er getroffen hat (davon am Kopf); der Getroffene nimmt dafür seine eigene Waffentabelle und seine eigene Entfernung, prüft Waffe in der Hand, Reichweite, freie Sicht, den Schusszähler des Schützen (nicht mehr Treffer als abgefeuerte Kugeln) und ein Feuerraten-Guthaben (nicht schneller, als die Waffe schießen kann). Sitzt der Getroffene im Auto, trifft es das Blech. Waffen und Munition werden gespeichert |
 | **Weitere Aufträge** | 🚕 Taxi: Fahrgäste abholen, ans Ziel bringen, Trinkgeld für schnelle Fahrten. 📦 Kurier: Lieferungen von Telefonzellen. ⚑ Gang-Reviere: bringen Schutzgeld |
 | **Wohnungen** | 4 Immobilien zum Kaufen, direkt an der Haustür (Haus-Symbol): Motelzimmer (3.000 $), Apartment Midtown (9.000 $), Strandloft mit Meerblick (24.000 $), Penthouse mit Pool (60.000 $). Begehbare Innenräume, eingerichtet je nach Stufe, mit Fensterpanorama passend zur Tageszeit. Im Bett schlafen (Zeit vorspulen, voll heilen), Kleiderschrank (Outfit ändern), Fernsehen (Bay News). Nach einem K.O. wachst du zu Hause auf. **Mit anderen Spielern:** Lade jemanden über das Spielermenü in deine Wohnung ein, oder lass ihn an der Tür klingeln (🔔 – du entscheidest, ob du öffnest). Drinnen seht ihr euch, Chat, Emotes und Geschenke funktionieren wie draußen; wer nicht in derselben Wohnung ist, hört euch nicht. „Hinausbitten“ schickt Gäste vor die Tür, und wenn du gehst, gehen deine Gäste mit |
 | **Tuning** | Werkstatt „Neon Motors“: in die Halle fahren und anhalten. Lackfarbe, Finish (Glanz, Metallic, Matt, Perleffekt, Chrom), Motor (3 Stufen), Reifen und Fahrwerk, Unterbodenneon, Felgenfarbe, Scheibentönung, GT-Heckflügel, Reparatur. Vorschau live am Auto, die Werte (Leistung, Spitze, Grip) sieht man als Balken. Wird beim eigenen Auto gespeichert. Gestohlene Autos werden nur repariert und lackiert. Neu lackieren, ohne dass die Polizei zusieht, löscht die Fahndung |
@@ -164,6 +170,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | Laufen / Fahren | Joystick links (im Auto: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken) | WASD, Shift = rennen |
 | Kamera | rechts wischen, Pinch = Zoom | Maus ziehen, Mausrad |
 | Schlagen / Schießen | Angriffs-Button (mit Schusswaffe orange) | Leertaste / F |
+| Zielen mit Fadenkreuz | „🎯 Zielen“ (an/aus, nur mit Schusswaffe) | rechte Maustaste halten, Linksklick schießt |
+| Aus dem Auto schießen | „🔫 Feuer“ (mit Pistole oder MP) | F |
 | Waffe wechseln | Waffen-Button über dem Angriffs-Button | Q |
 | Einsteigen / Aktion | gelber Button | E |
 | Aussteigen | „Aussteigen“ | E |
@@ -294,6 +302,7 @@ src/
     PublicInterior.ts   begehbares Polizeirevier und Krankenhaus: Empfang mit Mitarbeiter, Spinde, Betten
     WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
     Tracers.ts          Leuchtspuren und Einschlag-Funken der Schüsse
+    Decals.ts           Einschusslöcher (Wand, Boden, Blech) und Sprünge in Autoscheiben
     RoadGraph.ts        Straßennetz für Verkehr und Polizei (getestet)
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
@@ -335,8 +344,11 @@ src/
     Race.ts             Straßenrennen: Strecke aus Saat + Straßennetz (getestet), Countdown, Rangliste
     Taxi.ts             Taxi-Job
     WorkJobs.ts         Jobcenter: Paketdienst, Müllabfuhr, Shuttle, Spedition, Angeln (Lohn/Route getestet)
-    Weapons.ts          Waffen: Level, Preise, Schaden, Trefferchance, Zielhilfe, Munition (getestet)
-    Gunplay.ts          Schießen, Nachladen, Waffenladen, Schüsse anderer Spieler
+    Weapons.ts          Waffen: Level, Preise, Schaden, Trefferchance, Zielhilfe, Munition, Treffermeldung,
+                        Schadensrechnung beim Getroffenen, Feuerraten-Prüfung (getestet)
+    Ballistics.ts       Kugelbahn gegen Figuren: Körper und Kopf (getestet)
+    Gunplay.ts          Schießen, freies Zielen, Drive-by, Einschläge, Nachladen, Waffenladen, Beschlagnahme,
+                        Schüsse anderer Spieler
     Properties.ts       Wohnungen: Kauf, Besitz, Markierungen
     Crew.ts, Turf.ts, Jobs.ts, Factions.ts, Progression.ts, State.ts
   net/
@@ -391,14 +403,17 @@ Dockerfile              Spiel + Server in einem Container
   Fahrgäste ein. Die Spedition fährt vorerst innerhalb der Stadt; mit der großen Karte (Etappe 4) kommen Fahrten
   zwischen Städten. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
   (noch) nicht mit dir zusammen dieselbe Tour fahren. Lohn trägt wie alles andere jeder Client selbst ein.
-- **Waffen – Grenzen:** Geschossen wird nur zu Fuß und draußen – aus dem Auto heraus (Drive-by) und in
-  Gebäuden geht es nicht. Die Zielhilfe wählt das Ziel selbst (in Blickrichtung der Kamera); freies Zielen
-  mit Fadenkreuz und Kopftreffer gibt es nicht. Kugeln treffen Figuren, aber keine Autos, Scheiben oder
-  Lampen, und Einschläge hinterlassen keine Spuren. Die KI-Gangs schießen (noch) nicht, nur die KI-Polizei ab
-  3 Sternen, und die nur mit Pistole. Der Baseballschläger nutzt die Schlag-Animation der Faust. Waffen sind
-  legal gekauft – die Polizei kann sie beim Durchsuchen nicht beschlagnahmen, und bei einer Festnahme bleiben
-  sie dir. Wie bei allem anderen rechnet jeder Client seinen Schaden selbst; der Empfänger prüft nur Waffe,
-  Reichweite und Takt.
+- **Waffen – Grenzen:** Aus dem Auto schießt nur der Fahrer, Mitfahrer nicht, und der Arm mit der Waffe ist
+  am Fenster nicht zu sehen (nur Mündungsfeuer und Leuchtspur). Andere Spieler, die im Auto sitzen, werden
+  nicht verletzt – die Kugeln treffen ihr Auto. Schüsse beschädigen Autos (das eigene bis zum Motorschaden), KI-Autos
+  fahren aber trotzdem weiter; nichts explodiert, Reifen platzen nicht, Lampen und Laternen gehen nicht kaputt. Treffer an Figuren richten sich nach
+  einer vereinfachten Körperform (Zylinder plus Kopf-Kugel), nicht nach den einzelnen Gliedmaßen. Das
+  Fadenkreuz gibt es nur zu Fuß; aus dem Auto hilft die Zielhilfe. Die KI-Gangs schießen nicht aus Autos und
+  zielen nicht auf Spieler in Autos. **Schummeln ist schwerer, aber nicht unmöglich:** Der Getroffene rechnet
+  den Schaden selbst und prüft Reichweite, Sicht, Schusszähler und Feuerrate – ein manipulierter Client kann
+  trotzdem behaupten, mit jeder Kugel den Kopf zu treffen, und eine Waffe tragen, die er nie gekauft hat (es gibt
+  keinen Server, der Level, Kauf und Treffer überprüft). Die Sicht-Prüfung nutzt die Position, die der
+  Getroffene vom Schützen kennt (etwa 0,1 s alt) – an Hausecken kann ein echter Treffer selten verworfen werden.
 - **Mehrspieler – Grenzen:** Jeder Client entscheidet über sich selbst (Geld, Leben, ob er einen Strafzettel
   zahlt). Das ist schnell und braucht keinen teuren Server, aber wer am Code herumspielt, kann schummeln –
   für einen öffentlichen Server mit Fremden bräuchte es Spiellogik auf dem Server (Konten, Geld, Inventar in
