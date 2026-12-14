@@ -711,7 +711,7 @@ export class Game implements GameContext {
     this.water.update(dt, this.tod, this.fog);
     this.palms.update(dt);
     this.city.update(dt);
-    this.city.towns.update(dt, this.camera.position);
+    this.city.towns.update(dt, this.camera.position, 1 - this.tod.night);
     this.updateSmoke(dt);
     this.updateWaypoint(dt);
     if (this.interior) this.waypointMarker.visible = false;

@@ -95,7 +95,9 @@ const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string
 export class Towns {
   readonly plants: Plant[] = [];
   /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
-  private natureTiles: { x: number; z: number; meshes: THREE.Object3D[]; far: number }[] = [];
+  private natureTiles: { x: number; z: number; meshes: THREE.Object3D[]; far: number; lods: { mesh: THREE.Mesh; full: THREE.BufferGeometry; half: THREE.BufferGeometry }[] }[] = [];
+  /** Laub-Materialien: tagsüber scheint die Sonne durch die Blätter (Emissive mit dem Blattbild) */
+  private leafMats = new Set<THREE.MeshStandardMaterial>();
   private cullTimer = 0;
   /** Häuserblöcke der Kleinstädte (für Taxi-Fahrgäste usw.) */
   readonly blocks: { town: string; x0: number; z0: number; x1: number; z1: number }[] = [];
@@ -934,14 +936,29 @@ export class Towns {
 
   /** Natur-Modelle einsetzen, sobald nature.glb geladen ist (in Kacheln für die Sichtprüfung). true = erledigt. */
   /** Natur-Kacheln nach Entfernung zur Kamera ein-/ausblenden (Bäume ~650 m, Kleinzeug ~450 m) */
-  update(dt: number, cam: THREE.Vector3): void {
+  update(dt: number, cam: THREE.Vector3, day = 1): void {
+    for (const m of this.leafMats) {
+      if (!m.emissiveMap) {
+        m.emissiveMap = m.map;
+        m.emissive.setRGB(0.9, 1.15, 0.55);
+        m.envMapIntensity = 0.3;
+        m.roughness = 0.9;
+        m.needsUpdate = true;
+      }
+      m.emissiveIntensity = 0.55 * day;
+    }
     this.cullTimer -= dt;
     if (this.cullTimer > 0 || !this.natureTiles.length) return;
     this.cullTimer = 0.5;
     const range = this.h.lite ? 480 : 650;
+    const near = this.h.lite ? 120 : 200;
     for (const t of this.natureTiles) {
-      const vis = Math.hypot(t.x - cam.x, t.z - cam.z) < range * t.far + 184;
+      const d = Math.hypot(t.x - cam.x, t.z - cam.z);
+      const vis = d < range * t.far + 184;
       if (t.meshes[0].visible !== vis) for (const m of t.meshes) m.visible = vis;
+      // Detailstufe: weiter weg nur jede zweite Blattkarte (Kachelmitte → +184 m bis zur Ecke)
+      const g = d < near + 184 ? 'full' : 'half';
+      for (const l of t.lods) if (l.mesh.geometry !== l[g]) l.mesh.geometry = l[g];
     }
   }
 
@@ -965,10 +982,12 @@ export class Towns {
     });
     for (const [kind, list] of byKind) {
       const holder = scene.getObjectByName('N_' + kind);
-      const parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+      const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; half?: THREE.BufferGeometry }[] = [];
       if (kind === 'shrub' || kind === 'shrub2') {
         if (!leafMat) continue;
-        parts.push(...bushParts(leafMat, kind === 'shrub' ? 11 : 29));
+        const bp = bushParts(leafMat, kind === 'shrub' ? 11 : 29);
+        for (const b of bp) if ((b.mat as THREE.MeshStandardMaterial).map) this.leafMats.add(b.mat as THREE.MeshStandardMaterial);
+        parts.push(...bp);
       } else if (!holder) continue;
       else holder.traverse((o: THREE.Object3D) => {
         const m = o as THREE.Mesh;
@@ -976,8 +995,15 @@ export class Towns {
         const mat = m.material as THREE.MeshStandardMaterial;
         mat.envMapIntensity = 0.7;
         // Laub: das Foto ist recht dunkel → etwas heller und grüner
-        if (mat.alphaTest > 0) mat.color.setRGB(...(kind === 'rooibos' ? [1.5, 1.45, 1.25] : [1.25, 1.4, 1.05]) as [number, number, number]);
-        parts.push({ geo: toFloat(m.geometry).applyMatrix4(m.matrixWorld), mat });
+        const geo = toFloat(m.geometry).applyMatrix4(m.matrixWorld);
+        if (mat.alphaTest > 0) {
+          mat.color.setRGB(...(kind === 'rooibos' ? [1.55, 1.5, 1.3] : kind === 'quiver' ? [1.25, 1.4, 1.05] : [1.45, 1.62, 1.2]) as [number, number, number]);
+          crownShade(geo, kind === 'tree' || kind === 'rooibos');
+          mat.vertexColors = true;
+          keepCardNormals(mat);
+          this.leafMats.add(mat);
+        }
+        parts.push({ geo, mat, half: mat.alphaTest > 0 && kind === 'tree' ? halfCards(geo) : undefined });
       });
       if (!parts.length) continue;
       const tiles = new Map<string, THREE.Matrix4[]>();
@@ -990,7 +1016,8 @@ export class Towns {
       for (const [key, mats] of tiles) {
         const [tx, tz] = key.split(',').map(Number);
         const meshes = parts.map((part) => instanced(this.h.group, part.geo, part.mat, mats, shadow, true, 'nature-' + kind));
-        this.natureTiles.push({ x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, meshes, far: kind === 'tree' || kind === 'quiver' ? 1 : 0.7 });
+        const lods = parts.flatMap((part, j) => (part.half ? [{ mesh: meshes[j], full: part.geo, half: part.half }] : []));
+        this.natureTiles.push({ x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, meshes, far: kind === 'tree' || kind === 'quiver' ? 1 : 0.7, lods });
       }
     }
     return true;
@@ -1136,6 +1163,82 @@ export class Towns {
  * als dichter Kern plus eine etwas größere, ausgestanzte Blatthülle aus der
  * Laub-Textur des Baums – wirkt aus der Nähe buschig, von weitem geschlossen.
  */
+/** Blattwerk als Volumen schattieren: innen und unten in der Krone dunkler (Selbstverschattung),
+ *  außen oben heller; dazu leichte Farbunterschiede je Blattbüschel (4 Ecken = ein Büschel) */
+function crownShade(geo: THREE.BufferGeometry, perCard: boolean): void {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+  const rx = Math.max(0.01, (bb.max.x - bb.min.x) / 2), rz = Math.max(0.01, (bb.max.z - bb.min.z) / 2);
+  const h = Math.max(0.01, bb.max.y - bb.min.y);
+  const cy = bb.min.y + h * 0.55, ry = h * 0.5;
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const r = new Random(77);
+  let tint = [1, 1, 1];
+  for (let i = 0; i < pos.count; i++) {
+    if (!perCard || i % 4 === 0) {
+      const v = r.range(-1, 1), w = r.range(0.88, 1.08);
+      // mal gelblicher, mal bläulich-dunkler
+      tint = [w * (1 + 0.1 * v), w * (1 + 0.03 * v), w * (1 - 0.12 * v)];
+    }
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const d = Math.min(1.2, Math.hypot((x - cx) / rx, (y - cy) / ry, (z - cz) / rz));
+    const up = (y - bb.min.y) / h;
+    const ao = 0.42 + 0.62 * THREE.MathUtils.smoothstep(d, 0.15, 1.0) * (0.7 + 0.3 * up) + 0.12 * up;
+    col[i * 3] = ao * tint[0];
+    col[i * 3 + 1] = ao * tint[1];
+    col[i * 3 + 2] = ao * tint[2];
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+/** Gleiche Geometrie mit nur jeder zweiten Blattkarte (eine Karte = zusammenhängende Dreiecke) */
+function halfCards(geo: THREE.BufferGeometry): THREE.BufferGeometry | undefined {
+  const idx = geo.index;
+  if (!idx) return undefined;
+  const n = geo.attributes.position.count;
+  const parent = new Int32Array(n).map((_, i) => i);
+  const find = (a: number): number => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+  const arr = idx.array;
+  for (let t = 0; t < arr.length; t += 3) {
+    const a = find(arr[t]);
+    parent[find(arr[t + 1])] = a;
+    parent[find(arr[t + 2])] = a;
+  }
+  const keep: number[] = [];
+  for (let t = 0; t < arr.length; t += 3) {
+    const r = find(arr[t]);
+    if (((Math.imul(r + 7, 0x9e3779b1) >>> 28) & 1) === 0) keep.push(arr[t], arr[t + 1], arr[t + 2]);
+  }
+  const h = new THREE.BufferGeometry();
+  for (const k of Object.keys(geo.attributes)) h.setAttribute(k, geo.attributes[k]);
+  h.setIndex(keep);
+  h.boundingSphere = geo.boundingSphere;
+  h.boundingBox = geo.boundingBox;
+  return h;
+}
+
+/** Beidseitige Blattkarten: three.js dreht die Normale auf der Rückseite um – bei Kronen-Normalen
+ *  (vom Kronenmittelpunkt nach außen) würde so jede zweite Karte wie von innen beleuchtet und fast schwarz.
+ *  Hier bleibt die Normale auf beiden Seiten gleich. */
+function keepCardNormals(mat: THREE.Material, cards = true): void {
+  mat.onBeforeCompile = (sh) => {
+    if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+    // Alpha-Test mit Mipmaps: weiter weg mittelt sich die Blatt-Maske aus und feine Blätter verschwinden
+    // → Alpha je Mip-Stufe anheben (hält die Krone aus der Entfernung dicht)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
+      #ifdef USE_MAP
+        vec2 lfx = dFdx(vMapUv * 512.0), lfy = dFdy(vMapUv * 512.0);
+        float lfLod = max(0.0, 0.5 * log2(max(dot(lfx, lfx), dot(lfy, lfy))));
+        diffuseColor.a *= 1.0 + lfLod * 0.3;
+      #endif
+      #include <alphatest_fragment>`);
+  };
+  mat.customProgramCacheKey = () => (cards ? 'leafcard' : 'leafshell');
+}
+
 function bushParts(leaf: THREE.MeshStandardMaterial, seed: number): { geo: THREE.BufferGeometry; mat: THREE.Material }[] {
   const r = new Random(seed);
   const blobs: [number, number, number, number][] = [[0, 0.62, 0, 0.78]];
@@ -1166,6 +1269,8 @@ function bushParts(leaf: THREE.MeshStandardMaterial, seed: number): { geo: THREE
     }))!;
   const core = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.2, 0.32, 0.1), roughness: 0.95 });
   const shell = leaf.clone();
+  shell.vertexColors = false;
+  keepCardNormals(shell, false);
   shell.side = THREE.DoubleSide;
   shell.color.setRGB(1.45, 1.6, 1.05);
   shell.map = leaf.map!.clone();
