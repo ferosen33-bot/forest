@@ -343,7 +343,7 @@ export class City {
       if (busy(ox, oz, 3)) continue;
       const id = `${d.kind}${Math.round(d.x * 10)}_${Math.round(d.z * 10)}`;
       const type: RoomType = d.kind === 'motel' ? 'motel' : 'home';
-      list.push({ id, out: new THREE.Vector3(ox, 0, oz), heading: Math.atan2(d.nx, d.nz), type, name: roomName(type, hashStr(id)), style: d.style, town: d.town });
+      list.push({ id, out: new THREE.Vector3(ox, 0, oz), heading: Math.atan2(d.nx, d.nz), type, name: roomName(type, hashStr(id)), style: d.style, town: d.town, size: d.w && d.d ? { w: d.w, d: d.d, floors: d.floors ?? 1 } : undefined });
     }
     for (const d of list) d.out.y = this.groundHeight(d.out.x, d.out.z);
     this.doors = new DoorIndex(list);

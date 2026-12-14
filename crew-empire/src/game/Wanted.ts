@@ -136,8 +136,18 @@ export class Police {
    * @param playerCar Fahrzeug des Spielers oder null
    * @returns 'busted' wenn der Spieler festgenommen wird
    */
-  update(dt: number, playerPos: THREE.Vector3, playerCar: Vehicle | null): 'busted' | 'escaped' | null {
+  update(dt: number, playerPos: THREE.Vector3, playerCar: Vehicle | null, indoors?: { seen: boolean }): 'busted' | 'escaped' | null {
     const stars = this.level.stars;
+    if (indoors) {
+      // Spieler ist in einem Gebäude: Streifen warten draußen, drinnen zählt nur, ob ein Beamter ihn sieht
+      const esc = this.level.update(dt, indoors.seen);
+      if (esc) {
+        this.ctx.bus.emit('toast', { text: 'Die Polizei hat die Suche aufgegeben!', kind: 'good' });
+        this.ctx.reward(25, 0);
+      }
+      if (this.level.stars === 0) this.clear();
+      return esc ? 'escaped' : null;
+    }
     // Wird der Spieler gesehen?
     let seen = false;
     for (const u of this.units) {

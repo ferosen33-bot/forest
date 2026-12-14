@@ -156,7 +156,7 @@ export class PublicInterior implements Ground {
   private time = 0;
 
   /** Wartende, Kolleginnen und Kollegen, Patienten */
-  private crowd: Crowd;
+  readonly crowd: Crowd;
 
   constructor(readonly kind: BuildingKind, readonly style: InteriorStyle = 'city', title = '', people = 4) {
     const D = DEFS[kind];
@@ -651,8 +651,8 @@ export class PublicInterior implements Ground {
       const ds = people >= 4 ? [-5, -2.6] : [-2.6];
       ds.forEach((x, i) => at(colleague(staffOutfit('police', style), i ? 'Kommissar Brandt' : 'Officer Lee'), x, -4.6 + 0.62, Math.PI, true, 0.52, 'staff'));
     } else if (!jc) {
-      // Patient sitzt auf dem zweiten Bett, Ärztin steht daneben
-      at(civ(), -7 + 2.4 + 0.25, -hd + 1.6, Math.PI / 2, true, 0.72);
+      // Patient liegt im zweiten Bett (Kopf auf dem Kissen), Ärztin steht daneben
+      this.crowd.add(civ(), 'guest', 'lie', O.x - 7 + 2.4, O.z - hd + 1.4 - 0.72, 0, 'lie', 0.69);
       if (people >= 4) at(colleague({ ...staffOutfit('hospital', style), jacket: '#f6f8f8', pants: '#3a4a5c' }, 'Dr. Weiss'), -7 + 2.4 + 1.25, -hd + 2.1, -Math.PI / 2 - 0.4, false, 0, 'staff');
     } else {
       // Sachbearbeiter an den Schaltern, Besucher davor

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Pose } from '../net/Protocol';
 
 /** Haltung einer Figur: RP-Emotes plus Sitzen im Auto (Fahrer / Mitfahrer) */
-export type RigPose = Pose | 'drive' | 'ride';
+export type RigPose = Pose | 'drive' | 'ride' | 'lie';
 
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
 export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly' | 'bob';

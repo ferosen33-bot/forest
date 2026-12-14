@@ -345,7 +345,7 @@ function hairFor(style: string, body: BodyType): string[] {
 const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
 /** Emotes mit eigener Schleifen-Animation (Hände hoch / Handschellen: Arme werden gezielt ausgerichtet) */
 const POSE_CLIPS: Partial<Record<RigPose, string>> = {
-  drive: 'Driving_Loop', ride: 'Sitting_Idle_Loop',
+  drive: 'Driving_Loop', ride: 'Sitting_Idle_Loop', lie: 'LayToIdle',
   dance: 'Dance_Loop', sit: 'Sitting_Idle_Loop', fold: 'Idle_FoldArms_Loop', phone: 'Idle_TalkingPhone_Loop',
   crouch: 'Crouch_Idle_Loop', talk: 'Idle_Talking_Loop', no: 'Idle_No_Loop', handsup: 'Idle_Loop', cuffed: 'Idle_Loop',
   wave: 'Idle_Loop', point: 'Idle_Loop', salute: 'Idle_Loop', cheer: 'Idle_Loop', facepalm: 'Idle_Loop', yes: 'Yes',
@@ -823,6 +823,8 @@ export class HumanModel implements CharacterRig {
       a.setLoop(THREE.LoopRepeat, Infinity);
       a.setEffectiveWeight(0);
       a.play();
+      // Liegen: erstes Bild von „Aufstehen aus dem Liegen“ festhalten
+      if (p === 'lie') { a.time = 0; a.timeScale = 0; }
       this.poseAct = a;
     }
     if (ARM_POSES[p]) this.armPose = ARM_POSES[p]!;
@@ -909,11 +911,11 @@ export class HumanModel implements CharacterRig {
       this.loco[i].setEffectiveWeight(w);
       this.loco[i].enabled = w > 0.002 || i === 0;
     }
-    // Animations-Detailstufe: nah jedes Bild, mittel jedes 2., fern jedes 4. (unsichtbar jedes 8.)
+    // Animations-Detailstufe: nah jedes Bild, mittel jedes 2., fern jedes 4., sehr fern und unsichtbar jedes 8.
     const e = this.root.matrixWorld.elements;
     const v = HumanModel.viewer;
     const d2 = (e[12] - v.x) ** 2 + (e[14] - v.z) ** 2;
-    const step = !this.root.parent?.visible ? 8 : d2 < 22 * 22 ? 1 : d2 < 48 * 48 ? 2 : 4;
+    const step = !this.root.parent?.visible || !this.root.visible ? 8 : d2 < 22 * 22 ? 1 : d2 < 48 * 48 ? 2 : d2 < 80 * 80 ? 4 : 8;
     this.setLod(this.lodFar ? d2 > 22 * 22 : d2 > 27 * 27);
     this.animAcc += dt;
     const mixed = ++this.animTick >= step;

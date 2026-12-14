@@ -156,6 +156,15 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Wartende an der Bushaltestelle](docs/screenshot-141.png)
 ![Grüppchen unterhält sich auf dem Gehweg](docs/screenshot-142.png)
 ![Tauben picken neben einer Bank auf dem Gehweg](docs/screenshot-143.png)
+![Büroetage im 1. OG mit Aufzug, Firmenschild und Schreibtischreihen](docs/screenshot-144.png)
+![Wohnhaus mit Treppe ins Obergeschoss](docs/screenshot-145.png)
+![Schlafzimmer im Obergeschoss](docs/screenshot-146.png)
+![Café mit Anbau hinter dem Durchgang](docs/screenshot-147.png)
+![Polizei kommt dir ins Café hinterher](docs/screenshot-148.png)
+![Patient liegt im Krankenhausbett](docs/screenshot-149.png)
+![Tauben mit schillerndem Hals, Flügelbinden und roten Füßen](docs/screenshot-150.png)
+![Möwe mit geknickten Flügeln und schwarzen Spitzen über dem Strand](docs/screenshot-151.png)
+![Nach einem Angriff flieht der Diner, das Personal duckt sich](docs/screenshot-152.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -206,8 +215,8 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | **Ladenüberfälle** | 8 Läden mit eigenem Leuchtschild (Quickstop 24/7, Bay Liquor, Coral Juwelier, Pier Pfandhaus …), auf der Minikarte gelb. Vor der Tür „ausrauben“, dann 24 s im Laden bleiben, bis die Kasse leer ist (wer weggeht, gefesselt wird oder umfällt, bricht ab). Die Alarmanlage schrillt, Passanten fliehen, es gibt 2 Fahndungssterne für die KI-Polizei, und **Polizei-Spieler im Dienst bekommen einen stillen Alarm mit GPS**, später auch die Meldung „Täter mit Beute auf der Flucht“. Beute je nach Laden 220–1.300 $. Danach ist die Kasse 8 Minuten leer – für alle Spieler. Im Polizeidienst kann man nicht rauben |
 | **Bankraub** | Die Bank „Solara Bay Savings“ (Leuchtschrift, Säulen, auf der Minikarte türkis) liegt mitten in der Stadt. Der Tresor braucht allein 80 s – andere Spieler in der Nähe bekommen die Aktion „Beim Bankraub helfen“, jeder Helfer und jedes Crew-Mitglied bohrt schneller. 4 Fahndungssterne, Großalarm an alle Polizei-Spieler mit GPS. Beute 4.000–7.000 $, gerecht geteilt unter allen, die am Ende noch dabei sind. Danach ist der Tresor 20 Minuten leer |
 | **Straßenrennen** | Am Steuer `/rennen` (oder Handy → Spieler → „Rennen ausschreiben“). Die Strecke (8 Kontrollpunkte über Kreuzungen) entsteht aus dem Straßennetz und einer Zufallszahl – bei allen Teilnehmern exakt gleich. Fahrer im Umkreis von 140 m werden gefragt, ob sie mitfahren. Nach 25 s (oder `/rennen start`) zählt der Veranstalter für alle 3-2-1 herunter, die Autos stehen bis „LOS!“. Leuchtende Säule am nächsten Kontrollpunkt, GPS, oben Kontrollpunkt, Platz und Zeit. Zieleinlauf mit Rangliste im Chat, Preisgeld 600/300/150 $. Allein fährst du gegen die Uhr. In der Claude-Version gibt es eine **Bestenliste** (Handy → Spieler): Siege, Podestplätze, Rennen und der schnellste Schnitt in km/h |
-| **Begehbare Gebäude** | **Fast jede Tür der drei Städte lässt sich betreten** (rund 770): Läden, Cafés, Bars, Diner, Friseure, Apotheken, Blumenläden, Boutiquen, Waschsalons, Elektronik-, Juwelier- und Pfandläden, Supermärkte, Waffenläden, Banken, Büro-Lobbys, Wohnhäuser im Vorort und in Sierra Rosa sowie die Motelzimmer. An der Tür steht „<Name> betreten“. Drinnen gibt es 18 eingerichtete Raumarten mit eigenem Boden, eigener Wandfarbe, Licht, Möbeln und Waren in offenen Regalen; Fenster folgen der Tageszeit, Bildschirme flimmern. Jeder Raum hat **Personal** mit Namen („Lena · Bedienung“), das sich dir zuwendet und dich begrüßt, und **Gäste**, die je nach Uhrzeit sitzen, stehen, stöbern oder herumgehen. Am Tresen: Supermarkt, Spirituosen- und Pfandladen öffnen den Laden, Café, Bar, Diner, Apotheke, Blumen- und Elektronikladen verkaufen ihre Ware, Juwelier, Friseur und Boutique öffnen den Charakter-Editor, im Waschsalon gibt es eine Wäsche für 5 $, im Waffenladen den Waffenladen, in Bank und Büro ein Gespräch (in der Bank auch Geldautomat bzw. Tresor). Freie Stühle, Sofas und Bänke: „Hinsetzen“. Wohnhäuser: „Bei X klingeln“ – nachts (23–7 Uhr) macht niemand auf, tagsüber wirst du hereingebeten und bekommst etwas zu trinken. Motelzimmer kosten 40 $ und heilen wie die eigene Wohnung. Die Läden zum Überfallen sind innen die echten Läden: Kasse leeren geht drinnen am Tresen, Personal und Gäste heben dann die Hände. Mit Fahndungsstern lässt dich niemand hinein. |
-| **Lebende Straßen** | Mehr Passanten (je nach Grafikstufe 12–38) und dazu Leute, die etwas **tun**: Vor Cafés, Bars und Diners stehen Tische mit Stühlen und Sonnenschirmen, an denen Gäste sitzen. Auf den Bänken sitzen ein bis zwei Leute, an den Bushaltestellen wird gewartet (mit Handy oder verschränkten Armen), auf dem Gehweg stehen Grüppchen und reden. Wie viele draußen sind, hängt von der Uhrzeit ab. Bei Schüssen oder Unfällen springen sie auf und rennen weg. **Tauben** picken neben Bänken und fliegen auf, wenn du oder ein Auto zu nahe kommt; über dem Strand kreisen **Möwen**. Revier, Krankenhaus und Jobcenter sind jetzt besetzt: Beamte sitzen an ihren Schreibtischen, im Krankenhaus liegt ein Patient im Bett und Dr. Weiss steht daneben, im Jobcenter sitzen Mitarbeiter an allen Schaltern, und in den Wartebereichen warten Leute. |
+| **Begehbare Gebäude** | **Fast jede Tür der drei Städte lässt sich betreten** (rund 770): Läden, Cafés, Bars, Diner, Friseure, Apotheken, Blumenläden, Boutiquen, Waschsalons, Elektronik-, Juwelier- und Pfandläden, Supermärkte, Waffenläden, Banken, Büro-Lobbys, Wohnhäuser im Vorort und in Sierra Rosa sowie die Motelzimmer. An der Tür steht „<Name> betreten“. Drinnen gibt es 18 eingerichtete Raumarten mit eigenem Boden, eigener Wandfarbe, Licht, Möbeln und Waren in offenen Regalen; Fenster folgen der Tageszeit, Bildschirme flimmern. Jeder Raum hat **Personal** mit Namen („Lena · Bedienung“), das sich dir zuwendet und dich begrüßt, und **Gäste**, die je nach Uhrzeit sitzen, stehen, stöbern oder herumgehen. Am Tresen: Supermarkt, Spirituosen- und Pfandladen öffnen den Laden, Café, Bar, Diner, Apotheke, Blumen- und Elektronikladen verkaufen ihre Ware, Juwelier, Friseur und Boutique öffnen den Charakter-Editor, im Waschsalon gibt es eine Wäsche für 5 $, im Waffenladen den Waffenladen, in der Bank ein Gespräch, Geldautomat und Tresor. Freie Stühle, Sofas und Bänke: „Hinsetzen“. Wohnhäuser: „Bei X klingeln“ – nachts (23–7 Uhr) macht niemand auf, tagsüber wirst du hereingebeten und bekommst etwas zu trinken. Motelzimmer kosten 40 $ und heilen wie die eigene Wohnung. Die Läden zum Überfallen sind innen die echten Läden: Kasse leeren geht drinnen am Tresen, Personal und Gäste heben dann die Hände. **Jeder Raum ist anders:** Grundriss gespiegelt oder nicht, Wandfarbe, Akzentfarbe und Boden aus mehreren Varianten, und bei vielen Läden, Cafés, Bars, Banken und Büros ein **Anbau** hinter einem Durchgang (Lounge, Dartecke, Umkleiden, Wartebereich, Besprechungsraum mit Tisch). Wohnhäuser in Vorort und Sierra Rosa haben die **Größe des Hauses von außen**, und zweistöckige Häuser eine **Treppe ins Obergeschoss** („Nach oben“) mit Schlafzimmer, Bad und Kinderzimmer. **Bürohäuser haben 3–8 Etagen**: Der Aufzug fragt nach der Etage, oben sitzt in jeder Etage eine andere Firma (Firmenschild, Schreibtischreihen, Glas-Besprechungsraum, Teeküche). **Personal und Gäste sind für alle Spieler gleich**: Wer wo sitzt und welchen Weg die Kundschaft geht, hängt nur vom Gebäude und von der gemeinsamen Uhrzeit ab. **Leute ansprechen:** Neben einer Figur steht „Mit Lena reden“ – sie dreht sich zu dir und sagt etwas, das zum Ort, zu ihrer Rolle und zur Uhrzeit passt. **Gewalt drinnen:** Personal und Gäste lassen sich schlagen und beschießen (wie Passanten, mit Fahndung); wer getroffen wird, geht zu Boden, die Gäste rennen hinaus, das Personal duckt sich. **Polizei folgt dir hinein:** Mit Fahndungsstern kommst du überall rein – hat die Polizei dich zuletzt gesehen (oder machst du drinnen Ärger), kommen nach einigen Sekunden Beamte durch die Tür, ab drei Sternen mit Waffe. Hände hoch neben einem Beamten = Festnahme. Wer unbemerkt hineinging, kann die Fahndung drinnen aussitzen; draußen warten die Streifen. |
+| **Lebende Straßen** | Mehr Passanten (je nach Grafikstufe 12–38) und dazu Leute, die etwas **tun**: Vor Cafés, Bars und Diners stehen Tische mit Stühlen und Sonnenschirmen, an denen Gäste sitzen. Auf den Bänken sitzen ein bis zwei Leute, an den Bushaltestellen wird gewartet (mit Handy oder verschränkten Armen), auf dem Gehweg stehen Grüppchen und reden. Wer an welchem Platz sitzt, hängt nur vom Platz und von der Spielstunde ab: **Alle Spieler sehen dieselben Leute**, und wer weggeht und wiederkommt, findet sie wieder; zur vollen Stunde wechseln Plätze außer Sicht. Man kann sie **sofort treffen** – wer getroffen wird, geht zu Boden, die anderen am Platz springen auf und rennen weg (auch bei Schüssen und Unfällen). **Tauben** (schillernder Hals, Flügelbinden, rote Füße) picken neben Bänken und fliegen mit schlagenden Flügeln auf, wenn du oder ein Auto zu nahe kommt; über dem Strand kreisen **Möwen** mit geknickten, schwarz gespitzten Flügeln. Revier, Krankenhaus und Jobcenter sind jetzt besetzt: Beamte sitzen an ihren Schreibtischen, im Krankenhaus liegt ein Patient im Bett (echte Liege-Haltung) und Dr. Weiss steht daneben, im Jobcenter sitzen Mitarbeiter an allen Schaltern, und in den Wartebereichen warten Leute. |
 | **Speichern** | Automatisch im Browser (Aussehen, Geld, Level, Autos, Reviere, Uhrzeit). Als Claude-Artefakt zusätzlich **in deinem Claude-Konto**: auf einem anderen Gerät öffnen und weiterspielen – der neuere Stand gewinnt. Diesen Spielstand sieht nur du. Ohne Anmeldung bleibt alles auf dem Gerät |
 
 ## Steuerung
@@ -347,8 +356,9 @@ src/
     Water.ts, Palms.ts  Meer-Shader, Palmen mit Wind
     Interior.ts         Innenräume der Wohnungen (4 Stufen, Panorama-Fenster)
     Doors.ts            alle betretbaren Türen der Städte: Raumart, Name, Stil, schnelle Suche
-    BuildingInterior.ts 18 eingerichtete Raumarten (Café, Bar, Bank, Wohnhaus …) mit Personal und Gästen
-    Crowd.ts            Menschen in Innenräumen: sitzen, stehen, stöbern, gehen, Hände hoch beim Überfall
+    BuildingInterior.ts 18 eingerichtete Raumarten (Café, Bar, Bank, Wohnhaus …): Varianten, Anbau, Obergeschoss, Büroetagen
+    Smalltalk.ts        Gesprächssätze nach Ort, Rolle und Uhrzeit (getestet)
+    Crowd.ts            Menschen in Innenräumen: feste Wege nach gemeinsamer Uhr, sitzen, liegen, reden, fliehen, ducken
     Birds.ts            Tauben auf den Gehwegen und Möwen über dem Strand
     PublicInterior.ts   begehbares Revier/Sheriff, Krankenhaus/Praxis und Jobcenter/Arbeitsamt in drei Stilen (Stadt, Vorort, Wüste): Empfang mit Mitarbeiter, Spinde, Betten, Schalter
     WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
@@ -381,7 +391,8 @@ src/
     StopRules.ts        Vorfahrt an Stoppschildern (Allweg-Stopp nach Ankunft, Einmündung: Nebenstraße wartet)
     Fuel.ts             Spritsorten, Tankgrößen, Literpreise je Tankstelle und Uhrzeit
     Pedestrians.ts      Passanten: Gehwege, Warten an der Ampel, Zebrastreifen
-    Hangouts.ts         Leute auf Bänken, an Café-Tischen, an Bushaltestellen und in Grüppchen (nur nahe beim Spieler)
+    Hangouts.ts         Leute auf Bänken, an Café-Tischen, an Bushaltestellen und in Grüppchen (fest nach Platz und Stunde)
+    IndoorRaid.ts       Polizei folgt in Gebäude: Beamte durch die Tür, Festnahme, Fahndung drinnen aussitzen
     Sidewalks.ts        Wegenetz der Passanten (Ecken, Übergänge; getestet)
     Wanted.ts           Fahndungssterne + Polizei-KI (getestet)
     Roleplay.ts         Dienste, Uniformen, Gehalt, Interaktionen zwischen Spielern, Notruf, Admin-Anzug
@@ -508,16 +519,19 @@ Dockerfile              Spiel + Server in einem Container
   der ältere Stand. Gang-Reviere einnehmen geht nur dort, wo du selbst die KI-Wachen schon besiegt hast, und die
   Kämpfe darum sind die normalen Schlägereien. Offene Rechnungen gehen beim Neuladen verloren; ob ein Spieler
   bei der Durchsuchung ehrlich antwortet, prüft niemand.
-- **Begehbare Gebäude & Stadtleben – Grenzen:** Die Innenräume sind Vorlagen je Raumart: Ein Café sieht in
-  allen drei Städten ähnlich aus (Name, Farben, Personal und Gäste wechseln), und der Raum ist nicht so groß oder
-  so geschnitten wie das Haus von außen. Treppen nach oben gibt es nicht, die Büro-Aufzüge sind nur ein Gespräch.
-  Die Polizei folgt dir nicht hinein, darum lässt dich mit Fahndungsstern niemand rein. Personal und Gäste
-  drinnen kann man nicht angreifen; sie sprechen nur ihre Begrüßung und reagieren auf Überfälle mit erhobenen
-  Händen. Leute auf Bänken, an Café-Tischen und in Grüppchen sitzen nur in der Nähe des Spielers (außer Sicht
-  werden sie freigegeben) und lassen sich erst treffen, wenn sie aufgesprungen und weggerannt sind. Der Patient
-  im Krankenhaus sitzt im Bett (eine Liege-Haltung gibt es nicht). Andere Spieler im selben Gebäude sieht man,
-  Personal und Gäste werden aber bei jedem Spieler selbst erzeugt und sitzen bei jedem anders. Tauben und Möwen sind einfache Formen ohne Federn, und die Möwen
-  kreisen nur. Die vielen Leute kosten Leistung; auf schwachen Handys hilft die Grafikstufe „Niedrig“.
+- **Begehbare Gebäude & Stadtleben – Grenzen:** Die Räume sind weiter aus Bausteinen je Raumart gebaut: Spiegelung,
+  Farben, Boden und Anbau wechseln, aber zwei Cafés teilen sich Theke und Tischordnung. Nur die Wohnhäuser in
+  Vorort und Sierra Rosa kennen ihre Größe von außen; Läden in den Häuserzeilen der Stadt haben eine feste
+  Raumgröße (plus Anbau). Obergeschosse gibt es in zweistöckigen Wohnhäusern und in Bürohäusern; Läden, Banken
+  und Bars sind eingeschossig. Die Büroetagen sind gleich aufgebaut (andere Firma, andere Belegung). Die Polizei
+  kommt nur durch die Eingangstür und nur zu dir: Spieler im selben Gebäude sehen die Beamten nicht (jeder
+  Spieler hat seine eigene KI-Polizei, wie draußen). Gespräche sind einzelne Sätze ohne Antwortauswahl. Wer
+  drinnen flieht, verschwindet an der Tür und taucht draußen nicht als Passant auf. Leute an Bänken und Tischen
+  werden nur in der Nähe gezeichnet; ist die Grenze der Grafikstufe erreicht, bleiben weiter entfernte Plätze leer
+  – dort kann es bei zwei Spielern verschieden aussehen. Wer sie umhaut oder wer aufgeschreckt wegrennt, ist nur bei
+  dir weg. Tauben und Möwen sind einfache Körper ohne einzelne Federn, die Möwen landen nicht. Bleibt die
+  Bildrate mehrere Sekunden unter 24, zeigt das Spiel von selbst weniger Passanten und Leute (bis 40 %) und ferne
+  Figuren bewegen sich seltener; reicht das nicht, hilft weiterhin die Grafikstufe „Niedrig“.
 - **Noch echtere Modelle:** Die Autos sind freie Sketchfab-Modelle mittlerer Detailstufe (je 3.000–6.000 Dreiecke).
   Fugen, Griffe und Kennzeichen werden darauf gelegt, die Fahrertür geht auf; die übrigen Türen, Haube und
   Kofferraum sind fest, und die Spiegel bleiben die einfachen aus dem Modell. Echte High-Poly-Autos kannst du als GLB nach `public/assets/models/`

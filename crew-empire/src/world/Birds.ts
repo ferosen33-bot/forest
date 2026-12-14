@@ -1,5 +1,5 @@
 // Tauben und Möwen: kleine Tauben-Schwärme picken neben Bänken und Cafés und flattern auf, wenn jemand
-// zu nahe kommt oder es knallt; Möwen kreisen über Strand und Hafen. Alles in vier Instanzen-Meshes.
+// zu nahe kommt oder es knallt; Möwen kreisen über Strand und Hafen. Tauben mit Hals-Schiller, Flügelbinden und roten Füßen, Möwen mit geknickten zweiteiligen Flügeln; alles instanziert.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HangSpot } from './City';
@@ -19,45 +19,125 @@ const FLOCKS = 4;
 const PER = 6;
 const GULLS = 7;
 
+/** Teil mit fester Farbe (Vertex-Farbe; die Instanzfarbe tönt das ganze Tier) */
+function part(g: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
+  const geo = g.index ? g.toNonIndexed() : g;
+  geo.deleteAttribute('uv');
+  const c = new THREE.Color(color);
+  const n = geo.getAttribute('position').count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
+}
+
+const sph = (r: number, sx: number, sy: number, sz: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 10, 7).scale(sx, sy, sz).translate(x, y, z);
+
+/** Taube (z nach vorn): grauer Körper, schillernder Hals, zwei dunkle Flügelbinden, roter Fuß, dunkle Schwanzbinde */
+function pigeonBody(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [
+    part(sph(0.1, 0.92, 0.74, 1.75, 0, 0.12, -0.01), '#8e939c'),
+    part(sph(0.068, 1, 1.1, 0.9, 0, 0.165, 0.085), '#5d7f70'), // Hals grün schillernd
+    part(sph(0.07, 1.05, 0.8, 0.8, 0, 0.13, 0.1), '#8b7f92'), // Brust violett-grau
+    part(sph(0.046, 1, 1, 1.1, 0, 0.222, 0.135), '#6d717b'),
+    part(new THREE.ConeGeometry(0.011, 0.04, 6).rotateX(Math.PI / 2).translate(0, 0.215, 0.192), '#35302f'),
+    part(sph(0.012, 1.2, 0.8, 1, 0, 0.228, 0.172), '#e6e1d8'), // Nasenhaut
+    part(sph(0.009, 1, 1, 1, 0.036, 0.232, 0.15), '#e8801c'),
+    part(sph(0.009, 1, 1, 1, -0.036, 0.232, 0.15), '#e8801c'),
+    // gefaltete Flügel an den Seiten, heller, mit zwei dunklen Binden
+    part(sph(0.07, 0.45, 0.6, 1.5, 0.07, 0.14, -0.03), '#a4a9b2'),
+    part(sph(0.07, 0.45, 0.6, 1.5, -0.07, 0.14, -0.03), '#a4a9b2'),
+    part(new THREE.BoxGeometry(0.008, 0.035, 0.012).translate(0.1, 0.145, -0.005), '#24262a'),
+    part(new THREE.BoxGeometry(0.008, 0.035, 0.012).translate(0.1, 0.145, -0.04), '#24262a'),
+    part(new THREE.BoxGeometry(0.008, 0.035, 0.012).translate(-0.1, 0.145, -0.005), '#24262a'),
+    part(new THREE.BoxGeometry(0.008, 0.035, 0.012).translate(-0.1, 0.145, -0.04), '#24262a'),
+    // Schwanz mit dunkler Endbinde
+    part(new THREE.BoxGeometry(0.085, 0.014, 0.12).rotateX(-0.25).translate(0, 0.125, -0.185), '#727782'),
+    part(new THREE.BoxGeometry(0.087, 0.016, 0.03).rotateX(-0.25).translate(0, 0.139, -0.24), '#2b2d32'),
+    // Beine und Zehen
+    part(new THREE.CylinderGeometry(0.007, 0.006, 0.06, 5).translate(0.03, 0.03, 0.01), '#c4474a'),
+    part(new THREE.CylinderGeometry(0.007, 0.006, 0.06, 5).translate(-0.03, 0.03, 0.01), '#c4474a'),
+    part(new THREE.BoxGeometry(0.03, 0.006, 0.04).translate(0.03, 0.003, 0.025), '#b23f42'),
+    part(new THREE.BoxGeometry(0.03, 0.006, 0.04).translate(-0.03, 0.003, 0.025), '#b23f42'),
+  ];
+  return mergeGeometries(parts)!;
+}
+
+/** ausgebreiteter Taubenflügel ab der Schulter (Seite `s` = ±1), mit dunkler Spitze */
+function pigeonWing(s: number): THREE.BufferGeometry {
+  return mergeGeometries([
+    part(new THREE.BoxGeometry(0.2, 0.01, 0.13).translate(s * 0.1, 0, -0.01), '#9aa0a9'),
+    part(new THREE.BoxGeometry(0.02, 0.012, 0.11).translate(s * 0.07, 0, -0.02), '#26282c'),
+    part(new THREE.BoxGeometry(0.02, 0.012, 0.11).translate(s * 0.11, 0, -0.02), '#26282c'),
+    part(new THREE.BoxGeometry(0.08, 0.009, 0.1).translate(s * 0.24, 0, -0.025), '#3b3e45'),
+  ])!;
+}
+
+/** Möwe: weiß, grauer Rücken, gelber Schnabel mit rotem Fleck */
+function gullBody(): THREE.BufferGeometry {
+  return mergeGeometries([
+    part(sph(0.12, 1, 0.88, 2.1, 0, 0, 0), '#f4f4f0'),
+    part(sph(0.11, 1.02, 0.5, 1.7, 0, 0.045, -0.02), '#b7bec7'),
+    part(sph(0.075, 1, 1, 1.15, 0, 0.05, 0.27), '#f6f6f2'),
+    part(new THREE.ConeGeometry(0.018, 0.09, 6).rotateX(Math.PI / 2).translate(0, 0.04, 0.38), '#f0c23a'),
+    part(sph(0.008, 1, 1, 1, 0, 0.03, 0.37), '#d0352a'),
+    part(sph(0.01, 1, 1, 1, 0.045, 0.07, 0.31), '#1c1c1c'),
+    part(sph(0.01, 1, 1, 1, -0.045, 0.07, 0.31), '#1c1c1c'),
+    part(new THREE.BoxGeometry(0.13, 0.02, 0.13).translate(0, 0.01, -0.3), '#f2f2ee'),
+  ])!;
+}
+
+/** Möwenflügel: innerer Teil (grau) und äußerer Teil (grau mit schwarzer Spitze und weißem Fleck) */
+function gullInner(s: number): THREE.BufferGeometry {
+  return part(new THREE.BoxGeometry(0.36, 0.016, 0.2).translate(s * 0.18, 0, 0), '#bfc6ce');
+}
+function gullOuter(s: number): THREE.BufferGeometry {
+  return mergeGeometries([
+    part(new THREE.BoxGeometry(0.24, 0.013, 0.16).translate(s * 0.12, 0, -0.02), '#bfc6ce'),
+    part(new THREE.BoxGeometry(0.14, 0.012, 0.12).translate(s * 0.31, 0, -0.035), '#1d1e21'),
+    part(new THREE.BoxGeometry(0.03, 0.014, 0.04).translate(s * 0.34, 0, -0.03), '#f2f2f2'),
+  ])!;
+}
+
 export class Birds {
   readonly group = new THREE.Group();
   private bodies: THREE.InstancedMesh;
-  private wings: THREE.InstancedMesh;
+  /** ausgebreitete Flügel links/rechts (nur im Flug sichtbar) */
+  private wingL: THREE.InstancedMesh;
+  private wingR: THREE.InstancedMesh;
   private gullBodies: THREE.InstancedMesh;
-  private gullWings: THREE.InstancedMesh;
+  /** Möwenflügel: innen/außen, links/rechts */
+  private gw: THREE.InstancedMesh[];
   private flocks: Flock[] = [];
   private time = 0;
   private relocate = 0;
   private m = new THREE.Matrix4();
+  private m2 = new THREE.Matrix4();
+  private m3 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private s = new THREE.Vector3();
   private p = new THREE.Vector3();
 
   constructor(private spots: readonly HangSpot[], private ground: (x: number, z: number) => number, private coastX: number) {
-    const body = mergeGeometries([
-      new THREE.SphereGeometry(0.11, 8, 6).scale(1, 0.85, 1.5),
-      new THREE.SphereGeometry(0.06, 8, 6).translate(0, 0.09, 0.15),
-      new THREE.ConeGeometry(0.015, 0.05, 5).rotateX(Math.PI / 2).translate(0, 0.08, 0.22),
-      new THREE.BoxGeometry(0.12, 0.02, 0.12).translate(0, 0.01, -0.2),
-    ])!.translate(0, 0.1, 0);
-    const wing = new THREE.BoxGeometry(0.5, 0.012, 0.14).translate(0, 0.14, -0.02);
-    const pm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 });
-    this.bodies = new THREE.InstancedMesh(body, pm, FLOCKS * PER);
-    this.wings = new THREE.InstancedMesh(wing, pm, FLOCKS * PER);
+    const pm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, vertexColors: true });
+    this.bodies = new THREE.InstancedMesh(pigeonBody(), pm, FLOCKS * PER);
+    this.wingL = new THREE.InstancedMesh(pigeonWing(-1), pm, FLOCKS * PER);
+    this.wingR = new THREE.InstancedMesh(pigeonWing(1), pm, FLOCKS * PER);
     const c = new THREE.Color();
     for (let i = 0; i < FLOCKS * PER; i++) {
-      const v = 0.45 + Math.random() * 0.25;
-      c.setRGB(v * 0.95, v, v * 1.08);
-      if (i % 7 === 3) c.set('#8a6a52');
+      // Tauben sind verschieden: hell, dunkel, manche bräunlich
+      const v = 0.82 + Math.random() * 0.36;
+      c.setRGB(v, v, v);
+      if (i % 7 === 3) c.setRGB(1.25, 0.95, 0.75);
+      if (i % 9 === 5) c.setRGB(0.55, 0.55, 0.6);
       this.bodies.setColorAt(i, c);
-      this.wings.setColorAt(i, c.multiplyScalar(0.85));
+      this.wingL.setColorAt(i, c);
+      this.wingR.setColorAt(i, c);
     }
-    const gb = new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.8, 2.2);
-    const gw = mergeGeometries([new THREE.BoxGeometry(0.75, 0.015, 0.22).translate(0.42, 0, 0), new THREE.BoxGeometry(0.75, 0.015, 0.22).translate(-0.42, 0, 0)])!;
-    this.gullBodies = new THREE.InstancedMesh(gb, new THREE.MeshStandardMaterial({ color: '#f6f6f2', roughness: 0.7 }), GULLS);
-    this.gullWings = new THREE.InstancedMesh(gw, new THREE.MeshStandardMaterial({ color: '#c9ced4', roughness: 0.7 }), GULLS);
-    for (const im of [this.bodies, this.wings, this.gullBodies, this.gullWings]) {
+    this.gullBodies = new THREE.InstancedMesh(gullBody(), pm, GULLS);
+    this.gw = [gullInner(-1), gullInner(1), gullOuter(-1), gullOuter(1)].map((g) => new THREE.InstancedMesh(g, pm, GULLS));
+    for (const im of [this.bodies, this.wingL, this.wingR, this.gullBodies, ...this.gw]) {
       im.frustumCulled = false;
       im.castShadow = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -139,28 +219,51 @@ export class Birds {
         }
         this.q.setFromEuler(this.e.set(pitch, b.yaw, 0));
         this.bodies.setMatrixAt(idx, this.m.compose(this.p.set(b.x, b.y, b.z), this.q, this.s.set(1, 1, 1)));
-        this.wings.setMatrixAt(idx, this.m.compose(this.p, this.q, this.s.set(Math.max(0.15, Math.abs(flap)), 1, 1)));
+        if (b.fly > 0) {
+          // Flügel schlagen um die Schulter auf und ab
+          this.m2.makeTranslation(0, 0.16, 0.01);
+          this.wingR.setMatrixAt(idx, this.m3.copy(this.m).multiply(this.m2).multiply(this.m2.makeRotationZ(flap)));
+          this.m2.makeTranslation(0, 0.16, 0.01);
+          this.wingL.setMatrixAt(idx, this.m3.copy(this.m).multiply(this.m2).multiply(this.m2.makeRotationZ(-flap)));
+        } else {
+          this.wingL.setMatrixAt(idx, this.m2.makeScale(0, 0, 0));
+          this.wingR.setMatrixAt(idx, this.m2);
+        }
         idx++;
       }
     }
     for (; idx < FLOCKS * PER; idx++) {
       this.bodies.setMatrixAt(idx, this.m.makeScale(0, 0, 0));
-      this.wings.setMatrixAt(idx, this.m);
+      this.wingL.setMatrixAt(idx, this.m);
+      this.wingR.setMatrixAt(idx, this.m);
     }
-    this.bodies.instanceMatrix.needsUpdate = this.wings.instanceMatrix.needsUpdate = true;
+    this.bodies.instanceMatrix.needsUpdate = this.wingL.instanceMatrix.needsUpdate = this.wingR.instanceMatrix.needsUpdate = true;
     // Möwen: kreisen über dem Wasser vor dem Strand, nahe beim Spieler
     const gx = this.coastX + 25, gz = THREE.MathUtils.clamp(player.z, -400, 400);
     const coast = player.x > this.coastX - 220;
+    const [inL, inR, outL, outR] = this.gw;
     for (let i = 0; i < GULLS; i++) {
-      if (!coast) { this.gullBodies.setMatrixAt(i, this.m.makeScale(0, 0, 0)); this.gullWings.setMatrixAt(i, this.m); continue; }
+      if (!coast) {
+        this.gullBodies.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+        for (const w of this.gw) w.setMatrixAt(i, this.m);
+        continue;
+      }
       const r = 14 + (i % 3) * 9, sp = 0.18 + (i % 4) * 0.04, a = this.time * sp + i * 1.7;
       const x = gx + Math.cos(a) * r - (i % 2) * 20, z = gz + Math.sin(a) * r + (i - 3) * 12, y = 13 + (i % 3) * 5 + Math.sin(this.time * 0.5 + i) * 1.5;
       const yaw = Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
       this.q.setFromEuler(this.e.set(0, yaw, 0.35));
       this.gullBodies.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q, this.s.set(1, 1, 1)));
-      const fl = 0.55 + Math.sin(this.time * 4 + i) * 0.45;
-      this.gullWings.setMatrixAt(i, this.m.compose(this.p.set(x, y + 0.05, z), this.q, this.s.set(0.55 + fl * 0.45, 1, 1)));
+      // Gleiten mit gelegentlichen Flügelschlägen; der äußere Teil schwingt nach (geknickter Möwenflügel)
+      const beat = Math.max(0, Math.sin(this.time * 0.6 + i * 2.1));
+      const w = Math.sin(this.time * 5.5 + i) * 0.5 * beat + 0.12;
+      const wo = w * 0.8 - 0.18;
+      for (const [im, s, outer] of [[inL, -1, false], [inR, 1, false], [outL, -1, true], [outR, 1, true]] as const) {
+        this.m3.copy(this.m).multiply(this.m2.makeTranslation(s * 0.08, 0.04, 0.02)).multiply(this.m2.makeRotationZ(s * w));
+        if (outer) this.m3.multiply(this.m2.makeTranslation(s * 0.36, 0, 0)).multiply(this.m2.makeRotationZ(s * wo));
+        im.setMatrixAt(i, this.m3);
+      }
     }
-    this.gullBodies.instanceMatrix.needsUpdate = this.gullWings.instanceMatrix.needsUpdate = true;
+    for (const w of this.gw) w.instanceMatrix.needsUpdate = true;
+    this.gullBodies.instanceMatrix.needsUpdate = true;
   }
 }

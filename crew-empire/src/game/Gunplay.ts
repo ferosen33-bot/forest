@@ -269,10 +269,9 @@ export class Gunplay {
     const h = this.h;
     const list: Target[] = [];
     const ok = (c: Character) => c.alive && !c.inVehicle;
-    if (!h.indoors) {
-      for (const c of h.rivals) if (ok(c)) list.push({ pos: c.position, char: c, remote: null });
-      for (const c of h.peds) if (ok(c)) list.push({ pos: c.position, char: c, remote: null });
-    }
+    // drinnen liefert der Host nur die Leute im Raum (und die Polizei, die hereinkommt)
+    for (const c of h.rivals) if (ok(c)) list.push({ pos: c.position, char: c, remote: null });
+    for (const c of h.peds) if (ok(c)) list.push({ pos: c.position, char: c, remote: null });
     for (const r of h.remotes) if (r.shown && r.sameRoom && !r.car && !r.state.ko && ok(r.char)) list.push({ pos: r.char.position, char: r.char, remote: r });
     return list;
   }

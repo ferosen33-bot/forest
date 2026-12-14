@@ -20,6 +20,8 @@ export interface BuildingDoor {
   town: string;
   /** Laden/Bank mit Überfall (Kennung des RobSpots) */
   rob?: string;
+  /** Grundfläche des Hauses (nur Wohnhäuser, in m) */
+  size?: { w: number; d: number; floors: number };
 }
 
 /** Zahl aus einer Zeichenkette (FNV-1a), für feste Zufallswahl je Tür */

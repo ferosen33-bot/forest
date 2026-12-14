@@ -39,13 +39,15 @@ const TIERS: TierDef[] = [
 ];
 
 /** bed = Schlafen (Wohnung) bzw. Behandlung (Krankenhaus); desk/locker/board nur in öffentlichen Gebäuden */
-export type InteriorPointKind = 'exit' | 'bed' | 'wardrobe' | 'tv' | 'desk' | 'locker' | 'board' | 'seat';
+export type InteriorPointKind = 'exit' | 'bed' | 'wardrobe' | 'tv' | 'desk' | 'locker' | 'board' | 'seat' | 'stairs' | 'elevator';
 
 export interface InteriorPoint {
   kind: InteriorPointKind;
   pos: THREE.Vector3;
   /** Sitzplatz: Blickrichtung beim Sitzen */
   yaw?: number;
+  /** Kennzeichen (z. B. 'vault' für die Tresortür) */
+  tag?: string;
 }
 
 // ---------------------------------------------------------------- Texturen

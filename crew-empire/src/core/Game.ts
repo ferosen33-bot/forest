@@ -38,7 +38,10 @@ import { Interior, type InteriorPointKind } from '../world/Interior';
 import { openForm } from '../ui/FormDialog';
 import { adminKey, saveAdminKey, answersComplete, JOB_TITLE, MAX_ANSWER, QUESTIONS, type StaffJob } from '../net/Staff';
 import { BUILDING_NAME, BUILDING_ROOM, PublicInterior, type BuildingKind } from '../world/PublicInterior';
-import { BuildingInterior, GREETING } from '../world/BuildingInterior';
+import { BuildingInterior, GREETING, companyName } from '../world/BuildingInterior';
+import { IndoorRaid } from '../game/IndoorRaid';
+import type { Crowd } from '../world/Crowd';
+import { chatLine } from '../world/Smalltalk';
 import type { BuildingDoor } from '../world/Doors';
 import { LightPool } from '../world/LightPool';
 import { Palms } from '../world/Palms';
@@ -121,6 +124,8 @@ export class Game implements GameContext {
   private hangouts: Hangouts;
   private birds: Birds;
   private police: Police;
+  /** Polizei, die dem Spieler in Gebäude folgt */
+  private raid!: IndoorRaid;
   private taxi: Taxi;
   /** Jobcenter-Touren und Angeln */
   private work!: WorkJobs;
@@ -204,6 +209,12 @@ export class Game implements GameContext {
   private autoQualityDone = false;
   private fpsEl = document.getElementById('fps')!;
   private fpsAcc = 0;
+  /** laufende Anpassung: Anteil der Passanten/Leute (1 = voll), sinkt bei dauerhaft niedriger Bildrate */
+  private crowdScale = 1;
+  private loadAcc = 0;
+  private loadFrames = 0;
+  private loadLow = 0;
+  private loadHigh = 0;
   private fpsFrames = 0;
   private cpuAcc = 0;
   private bench: Benchmark | null = null;
@@ -315,10 +326,29 @@ export class Game implements GameContext {
       this.gun.tracers.shot(from, new THREE.Vector3(to.x + (hit ? 0 : (Math.random() - 0.5) * 2), to.y + 1.1 + (hit ? 0 : Math.random() * 0.6), to.z + (hit ? 0 : (Math.random() - 0.5) * 2)), true);
       this.audio.gunshot('pistol', Math.max(0.2, 1 - o.position.distanceTo(this.player.position) / 80));
       if (hit && to.distanceTo(this.player.position) < 1) this.rig.addShake(0.15);
-      this.peds.panic(o.position, 30);
+      this.panicAt(o.position, 30);
     };
     this.police.onShot = npcShot;
     this.turf.onShot = npcShot;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const g = this;
+    this.raid = new IndoorRaid({
+      scene: this.scene,
+      get player() { return g.player; },
+      get rivals() { return g.rivals; },
+      police: this.police,
+      room: () => {
+        const it = g.interior;
+        if (!it) return null;
+        return { key: it, ground: it, collision: it.collision, entry: it.spawn };
+      },
+      surrendering: () => g.rp.pose === 'handsup' || g.rp.cuffed,
+      onDuty: () => g.rp.job === 'police',
+      busted: () => g.onBusted(),
+      toast: (text, kind) => g.bus.emit('toast', { text, kind }),
+      shot: npcShot,
+      siren: () => { g.audio.door(); g.roomCrowd()?.alarm(g.interior?.spawn); },
+    });
     this.mp.onPm = (from, tx) => {
       const open = this.phone.isOpen && this.phone.viewing('sms', from.id);
       this.inbox.received(from.id, from.name, tx, this.tod.clock, open);
@@ -416,10 +446,16 @@ export class Game implements GameContext {
     if (this.lightPool) this.scene.remove(this.lightPool.group);
     this.lightPool = new LightPool(this.city.lamps, s.dynamicLights);
     this.scene.add(this.lightPool.group);
-    const pop = POPULATION[level];
-    this.traffic?.setMaxCars(pop.cars);
-    this.peds?.setMax(pop.peds);
-    this.hangouts?.setMax(pop.hang);
+    this.applyCrowd();
+  }
+
+  /** Menschen und Autos nach Grafikstufe und laufender Last (`crowdScale`) */
+  private applyCrowd(): void {
+    const pop = POPULATION[this.graphics.quality];
+    const k = this.crowdScale;
+    this.traffic?.setMaxCars(Math.round(pop.cars * Math.max(0.6, k)));
+    this.peds?.setMax(Math.round(pop.peds * k));
+    this.hangouts?.setMax(Math.round(pop.hang * k));
     if (this.drivers) this.drivers.max = pop.drivers;
   }
 
@@ -694,9 +730,9 @@ export class Game implements GameContext {
     this.traffic.update(dt, pp, obstacles, otherCars);
     this.peds.update(dt, pp);
     const hr = this.tod.hours % 24;
-    this.hangouts.update(dt, pp, hr >= 23 || hr < 6 ? 0.3 : hr >= 20 ? 0.7 : 1);
+    this.hangouts.update(dt, pp, this.tod.hours);
     this.birds.update(dt, pp, this.traffic.moving, !this.interior && (hr >= 6 && hr < 20.5));
-    const pol = this.police.update(dt, pp, this.car);
+    const pol = this.police.update(dt, pp, this.car, this.interior && this.rp.job !== 'police' ? { seen: this.raid.active } : undefined);
     this.drivers.update(dt, this.camera.position, this.traffic.moving, this.police.units.filter((u) => !u.deployed).map((u) => u.car));
     if (pol === 'busted' && this.player.alive) this.onBusted();
     this.taxi.update(dt, this.car);
@@ -706,6 +742,7 @@ export class Game implements GameContext {
     this.vehicleCollisions(dt);
     if (this.interior instanceof PublicInterior || this.interior instanceof BuildingInterior) this.interior.update(dt, this.tod, this.player.position);
     else this.interior?.update(dt, this.tod);
+    this.raid.update(dt);
     if (this.interior instanceof BuildingInterior) {
       const a = this.robbery.active;
       this.interior.panic = !!a && !!this.visit?.rob && a.spot.id === this.visit.rob;
@@ -914,7 +951,7 @@ export class Game implements GameContext {
       const cool = bat ? bat.cooldown : P.attackCooldown;
       let target: Character | null = null;
       let best = (reach + 0.6) ** 2;
-      for (const r of [...this.rivals, ...this.peds.characters]) {
+      for (const r of [...this.rivals, ...this.bystanders()]) {
         if (!r.alive || r.inVehicle) continue;
         const d = r.position.distanceToSquared(pl.position);
         if (d < best) { best = d; target = r; }
@@ -937,11 +974,11 @@ export class Game implements GameContext {
         this.rig.addShake(0.12);
         if (target.team === 'civilian') {
           this.crime(ko ? 'ko' : 'assault');
-          this.peds.panic(target.position, 22);
+          this.panicAt(target.position, 22);
         } else if (target.team === 'police') {
           this.crime(ko ? 'koPolice' : 'hitPolice');
           if (ko) { this.state.totalKos++; this.reward(10, 0, target.position); }
-        } else this.peds.panic(target.position, 16);
+        } else this.panicAt(target.position, 16);
       } else {
         pl.attackCooldown = cool;
         pl.strike();
@@ -979,6 +1016,9 @@ export class Game implements GameContext {
     }
     if (this.interior) {
       const q = this.interior.pointNear(p);
+      const crowd = this.roomCrowd();
+      const npc = crowd && (!q || q.kind === 'seat') ? crowd.nearest(p, 1.6) : null;
+      if (npc && !(q && q.pos.distanceTo(p) < npc.ch.position.distanceTo(p))) return { label: `Mit ${npc.ch.name.split(' · ')[0]} reden`, run: () => this.talkTo(crowd!, npc) };
       if (!q) {
         const other = this.mp.nearestOnFoot(p, 2.6);
         return other ? { label: `${other.name}\u00A0…`, run: () => this.rp.openMenu(other) } : null;
@@ -1566,7 +1606,7 @@ export class Game implements GameContext {
       get state() { return g.state; },
       get player() { return g.player; },
       get rivals() { return g.rivals; },
-      get peds() { return g.peds.characters; },
+      get peds() { return g.bystanders(); },
       get remotes() { return [...g.mp.remotes.values()]; },
       get car() { return g.car; },
       get indoors() { return !!g.interior; },
@@ -1577,7 +1617,7 @@ export class Game implements GameContext {
       aimHeld: () => g.input.aimMouse,
       shake: (n) => g.rig.addShake(n),
       crime: (c) => g.crime(c),
-      panic: (at, r) => g.peds.panic(at, r),
+      panic: (at, r) => g.panicAt(at, r),
       sendShot: (r, n) => g.mp.act(r, 'shot', n),
       toast: (text, kind) => g.bus.emit('toast', { text, kind }),
       menu: (t, x, items) => g.chat.menu(t, x, items),
@@ -1799,10 +1839,6 @@ export class Game implements GameContext {
 
   /** Wohnung betreten – eigene oder als Gast (`guestKey` = Raum des Gastgebers) */
   private enterHome(def: PropertyDef, guestKey?: string): void {
-    if (this.police.active) {
-      this.bus.emit('toast', { text: 'Nicht mit Fahndung – häng erst die Polizei ab!', kind: 'bad' });
-      return;
-    }
     this.audio.door();
     this.fadeThen(() => {
       const it = new Interior(def.tier);
@@ -1899,27 +1935,61 @@ export class Game implements GameContext {
     setTimeout(() => { if (!this.interior && this.player.position.distanceTo(d.out) < 4) this.enterDoor(d); }, 900);
   }
 
-  private enterDoor(d: BuildingDoor): void {
-    if (this.police.active && this.rp.job !== 'police') {
-      this.bus.emit('toast', { text: 'Mit Fahndung lässt dich hier keiner rein – häng erst die Polizei ab!', kind: 'bad' });
-      return;
-    }
-    if (d.type === 'motel') {
+  /** Gebäude betreten (`level` = Etage; Treppe und Aufzug wechseln sie ohne Rausgehen) */
+  private enterDoor(d: BuildingDoor, level = 0): void {
+    const inside = this.visit === d && !!this.interior;
+    if (d.type === 'motel' && !inside) {
       if (this.state.cash < 40) { this.bus.emit('toast', { text: 'Ein Motelzimmer kostet 40 $ pro Nacht.', kind: 'bad' }); return; }
       this.state.cash -= 40;
       this.audio.cash();
     }
     this.audio.door();
     this.fadeThen(() => {
-      const it = new BuildingInterior(d, Game.ROOM_PEOPLE[this.quality], this.tod.hours);
+      if (inside) this.closeInterior();
+      const it = new BuildingInterior(d, Game.ROOM_PEOPLE[this.quality], this.tod.hours, level, () => (this.tod.hours % 24) * 60);
       this.visit = d;
-      this.roomNow = 'b_' + d.id;
+      this.roomNow = 'b_' + d.id + (level ? '_' + level : '');
       this.openInterior(it);
+      if (inside) {
+        this.bus.emit('toast', { text: level === 0 ? (d.type === 'office' ? 'Erdgeschoss · Empfang' : 'Erdgeschoss') : d.type === 'office' ? `${level}. OG · ${companyName(d.id, level)}` : 'Obergeschoss', kind: 'info' });
+        return;
+      }
       const g = GREETING[d.type];
       const line = g[Math.floor(Math.random() * g.length)];
       if (line) this.chat.add('sys', ` ${line}`, `💬 ${it.clerkName}`);
       this.bus.emit('toast', { text: d.type === 'motel' ? `🛏️ ${d.name} – für heute Nacht deins` : `${d.name}`, kind: 'info' });
     });
+  }
+
+  /** Leute im aktuellen Raum (Gebäude, Revier, Klinik, Jobcenter) */
+  private roomCrowd(): Crowd | null {
+    const it = this.interior;
+    return it instanceof BuildingInterior || it instanceof PublicInterior ? it.crowd : null;
+  }
+
+  /** Figuren, die man angreifen kann: drinnen die Leute im Raum, draußen Passanten und Leute an Bänken/Tischen */
+  private bystanders(): Character[] {
+    const c = this.roomCrowd();
+    if (this.interior) return c ? c.targets : [];
+    return [...this.peds.characters, ...this.hangouts.characters];
+  }
+
+  /** Gewalt bei `at`: drinnen flieht der Raum, draußen die Straße */
+  private panicAt(at: THREE.Vector3, r: number): void {
+    const c = this.roomCrowd();
+    if (this.interior) { c?.alarm(at); return; }
+    this.peds.panic(at, r); // ruft auch Bänke/Tische und Vögel auf
+  }
+
+  /** mit einer Figur im Raum reden */
+  private talkTo(c: Crowd, n: { ch: Character; role: 'staff' | 'guest' }): void {
+    this.audio.click();
+    const npc = c.npcs.find((x) => x.ch === n.ch);
+    if (npc) c.talk(npc, 7);
+    this.player.faceTowards(n.ch.position);
+    const type = this.visit?.type ?? (this.building ?? 'home');
+    const line = chatLine(type, n.role, this.tod.hours % 24, this.state.playerName, Math.floor(Math.random() * 1e9));
+    this.chat.add('sys', ` ${line}`, `💬 ${n.ch.name.split(' · ')[0]}`);
   }
 
   private exitVisit(): void {
@@ -1938,26 +2008,42 @@ export class Game implements GameContext {
     this.rp.command({ kind: 'emote', pose: 'sit' });
   }
 
-  private visitAction(d: BuildingDoor, q: { kind: InteriorPointKind; pos: THREE.Vector3; yaw?: number }): { label: string; run: () => void } | null {
+  private visitAction(d: BuildingDoor, q: { kind: InteriorPointKind; pos: THREE.Vector3; yaw?: number; tag?: string }): { label: string; run: () => void } | null {
     const it = this.interior instanceof BuildingInterior ? this.interior : null;
+    const lvl = it?.level ?? 0;
     switch (q.kind) {
+      case 'stairs': return { label: lvl === 0 ? 'Nach oben' : 'Nach unten', run: () => this.enterDoor(d, lvl === 0 ? 1 : 0) };
+      case 'elevator': return { label: '🛗 Aufzug', run: () => this.elevatorMenu(d, it?.floors ?? 1, lvl) };
       case 'exit': return { label: d.type === 'home' ? 'Haus verlassen' : 'Nach draußen', run: () => this.exitVisit() };
       case 'seat': return this.rp.pose === 'sit' ? null : { label: 'Hinsetzen', run: () => this.sitDown(q) };
       case 'tv': return { label: 'Fernsehen', run: () => this.watchTv() };
       case 'bed': return { label: 'Schlafen', run: () => this.sleep() };
       case 'board':
         if (d.type === 'bank') {
-          if (q.pos.x > (it?.group.position.x ?? 0) + 3 && q.pos.z < (it?.group.position.z ?? 0)) {
+          if (q.tag === 'vault') {
             const spot = d.rob ? this.city.robSpots.find((r) => r.id === d.rob) : undefined;
             return spot && this.rp.job !== 'police' ? { label: `🔐 ${this.robbery.label(spot)}`, run: () => this.robbery.act(spot) } : null;
           }
           return { label: 'Geldautomat', run: () => { this.audio.click(); this.bus.emit('toast', { text: `🏧 Bargeld: ${this.state.cash.toLocaleString('de-DE')} $ – Abheben kostet hier 3 $ Gebühr. Lieber nicht.`, kind: 'info' }); } };
         }
-        if (d.type === 'office') return { label: 'Aufzug rufen', run: () => this.bus.emit('toast', { text: '🛗 „Zutritt nur mit Mitarbeiterkarte.“', kind: 'info' }) };
         return null;
       case 'desk': return { label: this.counterLabel(d), run: () => this.counterMenu(d) };
       default: return null;
     }
+  }
+
+  /** Aufzug: Etage wählen */
+  private elevatorMenu(d: BuildingDoor, floors: number, now: number): void {
+    this.audio.click();
+    const items: MenuItem[] = [];
+    for (let L = 0; L < floors; L++) {
+      items.push({
+        label: L === 0 ? 'EG · Empfang' : `${L}. OG · ${companyName(d.id, L)}`,
+        disabled: L === now,
+        run: () => this.enterDoor(d, L),
+      });
+    }
+    this.chat.menu('🛗 Aufzug', `${d.name} · ${floors - 1} Etagen über dem Empfang`, items);
   }
 
   private counterLabel(d: BuildingDoor): string {
@@ -3181,12 +3267,34 @@ export class Game implements GameContext {
     this.rp.uncuff();
     const at = this.koReason === 'busted' ? this.city.policePoint : this.properties.nearestOwned(this.player.position)?.door ?? this.city.spawnPoint;
     if (this.koReason === 'busted') this.police.clear();
+    this.raid.clear();
+    this.closeInterior();
     this.player.position.copy(at);
     this.player.revive(1);
     this.lastHp = this.player.hp;
     this.crewSys.regroup(at);
     if (this.state.jail > 0) this.toJail();
     this.save();
+  }
+
+  /**
+   * Läuft das ganze Spiel über: Bleibt die Bildrate mehrere Sekunden unter 24, werden weniger Passanten
+   * und Leute an Bänken gezeigt (bis 40 %); läuft es wieder flüssig, kommen sie schrittweise zurück.
+   */
+  private adaptLoad(rawDt: number): void {
+    if (this.bench || this.paused) return;
+    this.loadAcc += Math.min(rawDt, 0.25);
+    this.loadFrames++;
+    if (this.loadAcc < 4) return;
+    const fps = this.loadFrames / this.loadAcc;
+    this.loadAcc = 0;
+    this.loadFrames = 0;
+    if (document.hidden) return;
+    if (fps < 24) { this.loadLow++; this.loadHigh = 0; } else if (fps > 45) { this.loadHigh++; this.loadLow = 0; } else { this.loadLow = 0; this.loadHigh = 0; }
+    const before = this.crowdScale;
+    if (this.loadLow >= 2 && this.crowdScale > 0.4) { this.crowdScale = Math.max(0.4, this.crowdScale - 0.2); this.loadLow = 0; }
+    else if (this.loadHigh >= 4 && this.crowdScale < 1) { this.crowdScale = Math.min(1, this.crowdScale + 0.2); this.loadHigh = 0; }
+    if (this.crowdScale !== before) this.applyCrowd();
   }
 
   /** Misst die Bildrate der ersten Sekunden und senkt bei Bedarf automatisch die Grafikstufe. */
@@ -3200,6 +3308,7 @@ export class Game implements GameContext {
       this.fpsFrames = 0;
       this.cpuAcc = 0;
     }
+    this.adaptLoad(rawDt);
     if (this.autoQualityDone || this.state.quality || this.bench) return;
     this.fpsSamples.push(rawDt);
     if (this.fpsSamples.length < 240) return;

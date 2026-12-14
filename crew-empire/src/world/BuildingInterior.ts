@@ -51,6 +51,53 @@ const DEFS: Record<RoomType, RoomDef> = {
   motel: { w: 6.5, d: 7, h: 2.8, floor: 'carpet', wall: '#d8c9a8', lower: '#6b5b3e', accent: '#b5651d', light: '#ffd9a0', li: 3.2, title: '' },
 };
 
+/** Raumarten, die manchmal einen Nebenraum haben (Leseecke, Lounge, Konferenzraum …) */
+const EXT_TYPES: readonly RoomType[] = ['cafe', 'bar', 'diner', 'market', 'liquor', 'boutique', 'office', 'bank', 'electronics', 'pharmacy', 'barber', 'pawn'];
+/** Wandfarben je Raumart (Stadt) – jede Tür wählt fest eine davon */
+const WALLS: Partial<Record<RoomType, string[]>> = {
+  cafe: ['#f1e6d6', '#e3ecdf', '#f4e0d2', '#dfe7ee', '#efe3c4'],
+  bar: ['#3a2a36', '#22303a', '#3b2a22', '#2c2440'],
+  diner: ['#f6efe2', '#e6f2f2', '#fbe9e4', '#eef0f6'],
+  boutique: ['#f7f3ef', '#efe9f2', '#f3ede4', '#e8eef0'],
+  florist: ['#eef3e6', '#f6efe6', '#e9f0ee'],
+  market: ['#eef1f4', '#f4f1ea', '#eaf2ee'],
+  barber: ['#e8e4dc', '#dfe6ea', '#efe4da', '#2f3a44'],
+  laundry: ['#e3f1f6', '#f1f1e3', '#ece6f4'],
+  pharmacy: ['#f5f8f6', '#eef4f8'],
+  electronics: ['#e6e9ee', '#2a2f38', '#eef0e8'],
+  jeweler: ['#f3ece0', '#efe6ea', '#2a2430'],
+  pawn: ['#d9cfbf', '#c9cfc2', '#dcc8b8'],
+  bank: ['#efe9df', '#e6ebee', '#f2ede2'],
+  gun: ['#cfc6b6', '#bfc6b4'],
+  office: ['#eef0f2', '#f1ede6', '#e6edf0', '#ece8f0'],
+  home: ['#f2ebe0', '#e8eee6', '#f3e6e0', '#e6ebf2', '#f4efd9'],
+};
+const ACCENTS: Partial<Record<RoomType, string[]>> = {
+  cafe: ['#3d7a5a', '#8a4a2a', '#2f5a7a', '#a8763e'],
+  diner: ['#c8283c', '#1f7a8c', '#e07a1f'],
+  boutique: ['#d4a373', '#9a7aa0', '#2a2a2a', '#c96f6f'],
+  barber: ['#b3121f', '#1d3557', '#2a6f4e'],
+  electronics: ['#2f6fd6', '#e63946', '#2a9d8f'],
+  office: ['#2f6fd6', '#2a9d8f', '#c9a24a', '#e07a2f'],
+  bank: ['#c9a24a', '#2b3e63'],
+  laundry: ['#38a3c7', '#e07a9a', '#4caf50'],
+};
+const RURAL_WALLS = ['#efe5d2', '#e8dcc4', '#f3e9d8', '#dfe6d8', '#f0dccb'];
+const FLOORS: Partial<Record<RoomType, Floor[]>> = {
+  cafe: ['wood', 'tiles', 'checker', 'wood'],
+  bar: ['wood', 'concrete', 'wood'],
+  diner: ['checker', 'lino', 'checker'],
+  boutique: ['marble', 'wood', 'concrete'],
+  barber: ['checker', 'wood', 'tiles'],
+  electronics: ['concrete', 'lino'],
+  office: ['marble', 'concrete', 'carpet'],
+  pharmacy: ['tiles', 'lino'],
+};
+/** Firmen in den Büroetagen */
+export const COMPANIES = ['Azur Consulting', 'Pelikan Versicherung', 'Brightwave Media', 'Solara Logistik', 'Kanzlei Ortega & Partner', 'Marina Software', 'Coral Design Studio', 'Bay Immobilien', 'Nordlicht Reisen', 'Pixelhafen Games', 'Sunline Energie', 'Steuerbüro Becker'];
+
+/** Namen der Gäste (zum Ansprechen) */
+const GUESTS = ['Jamal', 'Clara', 'Rico', 'Fatma', 'Oskar', 'Leonie', 'Hiro', 'Amira', 'Sven', 'Bianca', 'Tomás', 'Greta', 'Nico', 'Zoe', 'Ibrahim', 'Marta', 'Felix', 'Selin', 'Dario', 'Ella'];
 const FIRST = ['Lena', 'Marco', 'Aylin', 'Jonas', 'Sofia', 'Malik', 'Nina', 'Diego', 'Hanna', 'Tariq', 'Mia', 'Luca', 'Ines', 'Kofi', 'Elena', 'Ben', 'Yara', 'Paul', 'Rosa', 'Emil'];
 
 /** Begrüßung des Personals je Raumart */
@@ -198,13 +245,19 @@ export class BuildingInterior implements Ground {
   readonly boxes: THREE.Box3[] = [];
   readonly points: InteriorPoint[] = [];
   readonly spawn = new THREE.Vector3();
-  readonly spawnHeading = Math.PI;
+  spawnHeading = Math.PI;
+  /** Etage (0 = Erdgeschoss) und Zahl der Etagen (Bürohaus, Wohnhaus) */
+  readonly floors: number;
+  /** Einrichtung (bei gespiegelten Räumen in x gespiegelt) */
+  private furn = new THREE.Group();
+  /** -1 = Raum ist in x gespiegelt */
+  private mirror = 1;
   readonly lights: { pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number }[] = [];
   readonly type: RoomType;
   readonly style: RoomStyle;
   /** Name der Person an der Theke (für Menüs) */
   clerkName = '';
-  private crowd: Crowd;
+  readonly crowd: Crowd;
   /** Überfall läuft hier → alle heben die Hände */
   set panic(v: boolean) { this.crowd.panic = v; }
   get panic(): boolean { return this.crowd.panic; }
@@ -215,19 +268,40 @@ export class BuildingInterior implements Ground {
   private spinners: THREE.Mesh[] = [];
   private time = 0;
 
-  constructor(readonly door: BuildingDoor, budget: number, hour: number) {
+  /**
+   * @param level Etage (0 = Erdgeschoss mit Eingang)
+   * @param clock gemeinsame Uhr in Sekunden (alle Spieler sehen dieselben Wege der Kundschaft)
+   */
+  constructor(readonly door: BuildingDoor, budget: number, hour: number, readonly level = 0, clock?: () => number) {
     this.type = door.type;
     this.style = door.style;
     const type = door.type, style = door.style;
     const D = DEFS[type];
     const O = INTERIOR_ORIGIN;
-    const R = rnd(hashStr(door.id));
+    const R = rnd(hashStr(door.id + (level ? '@' + level : '')));
     this.group.position.copy(O);
-    this.crowd = new Crowd(this.group, this);
-    const { w, d, h } = D;
+    this.group.add(this.furn);
+    this.crowd = new Crowd(this.group, this, clock);
+    // Jede Tür baut ihren eigenen Raum: gespiegelt oder nicht, eigene Farben, manchmal ein Nebenraum
+    const V = hashStr(door.id + '#v');
+    const MX = type === 'motel' ? 1 : V & 1 ? -1 : 1;
+    this.furn.scale.x = MX;
+    this.mirror = MX;
+    this.floors = type === 'office' ? 3 + (V >>> 9) % 6 : type === 'home' ? door.size?.floors ?? 1 : 1;
+    const upper = level > 0;
+    let { w, d } = D;
+    const h = D.h;
+    // Wohnhäuser: so groß wie das Haus von außen
+    if (type === 'home' && door.size) { w = THREE.MathUtils.clamp(door.size.w - 0.6, 9, 13); d = THREE.MathUtils.clamp(door.size.d - 0.6, 7.5, 10); }
+    if (upper && type === 'office') { w = 16; d = 11; }
+    const ex = !upper && EXT_TYPES.includes(type) && (V >>> 3) % 5 < 2 ? 3.6 + ((V >>> 6) % 4) * 0.5 : 0;
     const hw = w / 2, hd = d / 2;
+    const xr = hw + ex;
     const rural = style !== 'city';
     const desert = style === 'desert';
+    const pick = <T,>(list: readonly T[] | undefined, fallback: T, salt: number): T => (list && list.length ? list[(V >>> salt) % list.length] : fallback);
+    const wallCol = rural ? (type === 'bar' ? D.wall : pick(RURAL_WALLS, D.wall, 12)) : pick(WALLS[type], D.wall, 12);
+    const accentCol = pick(ACCENTS[type], D.accent, 15);
 
     // ---------------------------------------------------------------- Materialien
     const mat = (color: string, roughness = 0.6, metalness = 0) => {
@@ -241,26 +315,27 @@ export class BuildingInterior implements Ground {
       return m;
     };
     const tex = <T extends THREE.Texture>(t: T) => { this.disposables.push(t); return t; };
-    let floorKind: Floor = D.floor;
+    let floorKind: Floor = pick(FLOORS[type], D.floor, 18);
+    const fw = w + ex;
     if (type === 'home' || type === 'motel') floorKind = desert ? 'terra' : type === 'motel' ? 'carpet' : 'wood';
     else if (desert && (floorKind === 'wood' || floorKind === 'lino' || floorKind === 'tiles')) floorKind = 'terra';
     let floorM: THREE.MeshStandardMaterial;
     if (floorKind === 'checker') {
       const t = tex(checkerTexture('#1c1c1f', '#f2efe8'));
-      t.repeat.set(w / 1.2, d / 1.2);
+      t.repeat.set(fw / 1.2, d / 1.2);
       floorM = new THREE.MeshStandardMaterial({ map: t, roughness: 0.3, envMapIntensity: 1.1 });
     } else if (floorKind === 'tiles' || floorKind === 'lino') {
       const t = tex(floorKind === 'lino' ? linoTexture() : tileTexture(type === 'florist' ? '#e9e4d6' : '#eef0ee'));
-      t.repeat.set(w / (floorKind === 'lino' ? 1.2 : 1.0), d / (floorKind === 'lino' ? 1.2 : 1.0));
+      t.repeat.set(fw / (floorKind === 'lino' ? 1.2 : 1.0), d / (floorKind === 'lino' ? 1.2 : 1.0));
       floorM = new THREE.MeshStandardMaterial({ map: t, roughness: 0.3, envMapIntensity: 1.1 });
     } else if (floorKind === 'carpet') {
       const t = tex(carpetTexture(type === 'jeweler' ? '#5a1e2a' : '#7a5a3a', type === 'motel'));
-      t.repeat.set(w / 2, d / 2);
+      t.repeat.set(fw / 2, d / 2);
       floorM = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
     } else {
       const name = floorKind === 'terra' ? 'sidewalk' : floorKind;
       const rep = floorKind === 'marble' ? 3 : floorKind === 'wood' ? 3 : 2.2;
-      const p = photoPbrRepeat(name, w / rep, d / rep);
+      const p = photoPbrRepeat(name, fw / rep, d / rep);
       const color = floorKind === 'terra' ? '#f0a878' : floorKind === 'wood' ? (rural ? '#e0b48a' : type === 'bar' ? '#8a5a3c' : '#d8b48e') : floorKind === 'concrete' ? '#bfc2c6' : '#ffffff';
       floorM = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, color, roughness: floorKind === 'marble' ? 0.25 : 0.6, envMapIntensity: 1 });
       this.disposables.push(p.map, p.normalMap, p.roughnessMap);
@@ -271,10 +346,10 @@ export class BuildingInterior implements Ground {
       const st = photoPbrRepeat('stucco', 3, 1.2);
       wallM = new THREE.MeshStandardMaterial({ map: st.map, normalMap: st.normalMap, color: type === 'bar' ? '#a8705a' : '#f0d3ab', roughness: 0.95 });
       this.disposables.push(st.map, st.normalMap, st.roughnessMap, wallM);
-    } else wallM = mat(rural && type !== 'bar' ? '#efe5d2' : D.wall, 0.9);
+    } else wallM = mat(wallCol, 0.9);
     const lowerM = D.lower ? mat(rural && type === 'home' ? '#8a5f3c' : D.lower, 0.7) : null;
     const ceilM = mat(type === 'bar' ? '#241a20' : '#f4f2ee', 0.95);
-    const accentM = mat(D.accent, 0.45);
+    const accentM = mat(accentCol, 0.45);
     const steelM = mat('#a3abb4', 0.3, 0.85);
     const darkM = mat('#1b1e24', 0.45, 0.3);
     const blackM = mat('#0d0e10', 0.35, 0.2);
@@ -292,11 +367,17 @@ export class BuildingInterior implements Ground {
       mesh.position.set(x, y, z);
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
-      this.group.add(mesh);
+      this.furn.add(mesh);
       this.disposables.push(geo);
       return mesh;
     };
-    const solid = (x0: number, z0: number, x1: number, z1: number) => this.collision.add({ minX: O.x + Math.min(x0, x1), minZ: O.z + Math.min(z0, z1), maxX: O.x + Math.max(x0, x1), maxZ: O.z + Math.max(z0, z1) });
+    /** feste Hindernisse (lokal, ungespiegelt) – für Durchgänge im Nebenraum */
+    const solids: { x0: number; z0: number; x1: number; z1: number }[] = [];
+    const solid = (x0: number, z0: number, x1: number, z1: number) => {
+      solids.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) });
+      const a = MX * x0, b = MX * x1;
+      this.collision.add({ minX: O.x + Math.min(a, b), minZ: O.z + Math.min(z0, z1), maxX: O.x + Math.max(a, b), maxZ: O.z + Math.max(z0, z1) });
+    };
     const rbox = (bw: number, bh: number, bd: number, m: THREE.Material, x: number, y: number, z: number, collide = false, r = 0.03) => {
       const mesh = add(new RoundedBoxGeometry(bw, bh, bd, 2, Math.min(r, bw / 2.01, bh / 2.01, bd / 2.01)), m, x, y + bh / 2, z);
       if (collide) solid(x - bw / 2, z - bd / 2, x + bw / 2, z + bd / 2);
@@ -315,7 +396,7 @@ export class BuildingInterior implements Ground {
       o.position.set(x, 0, z);
       o.rotation.y = yaw;
       o.scale.setScalar(scale);
-      this.group.add(o);
+      this.furn.add(o);
       return o;
     };
     /** bunte Kleinteile (Waren, Flaschen, Kleidung) als je eine Instanzen-Gruppe */
@@ -326,20 +407,24 @@ export class BuildingInterior implements Ground {
     const standSpots: (Spot & { pose: RigPose })[] = [];
     const browse: Spot[] = [];
     let walkZ = hd - 1.6;
+    let staffTitle = D.title;
 
     // Hülle
-    add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), floorM, 0, 0, 0, false);
+    add(new THREE.PlaneGeometry(w + ex, d).rotateX(-Math.PI / 2), floorM, ex / 2, 0, 0, false);
     const wallBox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: THREE.Material = wallM) => {
       add(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, false);
       this.boxes.push(new THREE.Box3(new THREE.Vector3(O.x + x0, y0, O.z + z0), new THREE.Vector3(O.x + x1, y1, O.z + z1)));
     };
     const t = 0.3;
-    wallBox(-hw - t, h, -hd - t, hw + t, h + 0.3, hd + t, ceilM);
-    wallBox(-hw - t, 0, hd, hw + t, h, hd + t);
-    wallBox(-hw - t, 0, -hd - t, hw + t, h, -hd);
+    wallBox(-hw - t, h, -hd - t, xr + t, h + 0.3, hd + t, ceilM);
+    wallBox(-hw - t, 0, hd, xr + t, h, hd + t);
+    wallBox(-hw - t, 0, -hd - t, xr + t, h, -hd);
     wallBox(-hw - t, 0, -hd, -hw, h, hd);
-    wallBox(hw, 0, -hd, hw + t, h, hd);
-    this.collision.bounds = { minX: O.x - hw + 0.05, minZ: O.z - hd + 0.05, maxX: O.x + hw - 0.05, maxZ: O.z + hd - 0.05 };
+    wallBox(xr, 0, -hd, xr + t, h, hd);
+    {
+      const a = MX * -hw, b = MX * xr;
+      this.collision.bounds = { minX: O.x + Math.min(a, b) + 0.05, minZ: O.z - hd + 0.05, maxX: O.x + Math.max(a, b) - 0.05, maxZ: O.z + hd - 0.05 };
+    }
     if (lowerM) {
       const lowH = type === 'bar' || type === 'diner' ? 1.0 : 0.9;
       const band = (len: number, x: number, z: number, ry: number) => {
@@ -360,7 +445,7 @@ export class BuildingInterior implements Ground {
 
     // Eingang mit Glastür (Läden) bzw. Holztür (Wohnungen) und Fenster links/rechts
     const homey = type === 'home' || type === 'motel';
-    if (homey) {
+    if (upper) { /* Obergeschoss: kein Eingang */ } else if (homey) {
       rbox(1.0, 2.15, 0.06, mat(desert ? '#6b3e26' : '#7a5236', 0.55), 0, 0, hd - 0.04, false, 0.01);
       cyl(0.03, 0.03, 0.1, goldM, -0.36, 1.0, hd - 0.1, 8, false);
     } else {
@@ -371,12 +456,14 @@ export class BuildingInterior implements Ground {
       }
       box(2.2, 0.08, 0.08, steelM, 0, 2.3, hd - 0.05);
     }
-    rbox(1.6, 0.012, 0.9, darkM, 0, 0, hd - 0.6, false, 0.004);
-    this.spawn.set(O.x, 0, O.z + hd - 1.3);
-    this.points.push({ kind: 'exit', pos: new THREE.Vector3(O.x, 0, O.z + hd - 0.6) });
+    if (!upper) {
+      rbox(1.6, 0.012, 0.9, darkM, 0, 0, hd - 0.6, false, 0.004);
+      this.spawn.set(O.x, 0, O.z + hd - 1.3);
+      this.points.push({ kind: 'exit', pos: new THREE.Vector3(O.x, 0, O.z + hd - 0.6) });
+    }
     // Fenster: Licht von draußen (Farbe folgt der Tageszeit)
     const winW = Math.min(2.6, hw - 1.8);
-    for (const sx of [-1, 1]) {
+    for (const sx of upper ? (type === 'office' ? [] : [-1, 0, 1]) : [-1, 1]) {
       const wx = sx * (1.3 + winW / 2 + 0.25);
       if (type === 'motel' && sx < 0) continue;
       const wm = basic({ color: new THREE.Color(1.4, 1.5, 1.6), toneMapped: false });
@@ -441,7 +528,7 @@ export class BuildingInterior implements Ground {
       }
       for (const c of g.children) { (c as THREE.Mesh).castShadow = true; (c as THREE.Mesh).receiveShadow = true; }
       this.disposables.push(seat.geometry, back.geometry);
-      this.group.add(g);
+      this.furn.add(g);
       seats.push({ x: x + Math.sin(yaw) * 0.02, z: z + Math.cos(yaw) * 0.02, y: 0.48, yaw, free });
     };
     const stool = (x: number, z: number, yaw: number) => {
@@ -501,7 +588,7 @@ export class BuildingInterior implements Ground {
         const s = Math.sin(yaw), co = Math.cos(yaw);
         seats.push({ x: x + lx * co + 0.08 * s, z: z - lx * s + 0.08 * co, y: 0.5, yaw, free: true });
       }
-      this.group.add(g);
+      this.furn.add(g);
       const hx = Math.abs(Math.cos(yaw)) * len / 2 + Math.abs(Math.sin(yaw)) * 0.43;
       const hz = Math.abs(Math.sin(yaw)) * len / 2 + Math.abs(Math.cos(yaw)) * 0.43;
       solid(x - hx, z - hz, x + hx, z + hz);
@@ -582,7 +669,202 @@ export class BuildingInterior implements Ground {
     const stand = (x: number, z: number, yaw: number, pose: RigPose = 'none') => standSpots.push({ x, z, yaw, pose });
 
     // ---------------------------------------------------------------- Einrichtung je Raumart
-    switch (type) {
+    const homeyTrim = rural ? woodM : whiteM;
+    /** Zwischenwand entlang x (z fest) oder z (x fest) mit Durchgang [g0, g1] */
+    const partWall = (ax: number, az: number, bx: number, bz: number, g0: number, g1: number, th = 0.12, m: THREE.Material = wallM) => {
+      const alongX = az === bz;
+      const a = alongX ? Math.min(ax, bx) : Math.min(az, bz), b = alongX ? Math.max(ax, bx) : Math.max(az, bz);
+      const seg = (s0: number, s1: number, y0: number, y1: number) => {
+        if (s1 - s0 < 0.02) return;
+        if (alongX) {
+          add(new THREE.BoxGeometry(s1 - s0, y1 - y0, th), m, (s0 + s1) / 2, (y0 + y1) / 2, az, false);
+          if (y0 === 0) solid(s0, az - th / 2, s1, az + th / 2);
+        } else {
+          add(new THREE.BoxGeometry(th, y1 - y0, s1 - s0), m, ax, (y0 + y1) / 2, (s0 + s1) / 2, false);
+          if (y0 === 0) solid(ax - th / 2, s0, ax + th / 2, s1);
+        }
+      };
+      seg(a, g0, 0, h); seg(g1, b, 0, h); seg(g0, g1, 2.15, h);
+      // Türzarge
+      const fm = homeyTrim;
+      for (const g of [g0, g1]) {
+        if (alongX) box(0.06, 2.15, th + 0.04, fm, g, 0, az);
+        else box(th + 0.04, 2.15, 0.06, fm, ax, 0, g);
+      }
+      if (alongX) box(g1 - g0 + 0.12, 0.08, th + 0.04, fm, (g0 + g1) / 2, 2.12, az);
+      else box(th + 0.04, 0.08, g1 - g0 + 0.12, fm, ax, 2.12, (g0 + g1) / 2);
+    };
+    /** Treppe von (zLow, Boden) nach (zHigh, Decke) zwischen x0 und x1 */
+    const stairs = (x0: number, x1: number, zLow: number, zHigh: number) => {
+      const n = 14, rise = h / n, run = (zHigh - zLow) / n;
+      const stepM = mat(desert ? '#8a5a3c' : '#9a7350', 0.55);
+      for (let i = 0; i < n; i++) {
+        const z = zLow + run * (i + 0.5);
+        box(x1 - x0, rise * (i + 1), Math.abs(run), i % 2 ? stepM : woodM, (x0 + x1) / 2, 0, z, true);
+        box(x1 - x0 + 0.02, 0.025, Math.abs(run) + 0.02, lightWoodM, (x0 + x1) / 2, rise * (i + 1), z);
+      }
+      // Geländer an der offenen Seite
+      const len = Math.hypot(zHigh - zLow, h);
+      const rail = add(new THREE.CylinderGeometry(0.025, 0.025, len, 8), woodM, x0 + 0.04, h / 2 + 0.9, (zLow + zHigh) / 2, false);
+      rail.rotation.x = Math.atan2(zHigh - zLow, h);
+      for (let i = 1; i < n; i += 3) {
+        const z = zLow + run * (i + 0.5);
+        cyl(0.018, 0.018, 0.9, whiteM, x0 + 0.04, rise * (i + 1), z, 6, false);
+      }
+      solid(x0, Math.min(zLow, zHigh), x1, Math.max(zLow, zHigh));
+      // Deckenöffnung über dem oberen Ende
+      const top = add(new THREE.PlaneGeometry(x1 - x0, 1.6).rotateX(Math.PI / 2), blackM, (x0 + x1) / 2, h - 0.01, zHigh - Math.sign(zHigh - zLow) * 0.8, false);
+      top.castShadow = false;
+    };
+    /** Bett entlang x; Kopfende bei `headX` (Wand) */
+    const bed = (cx: number, cz: number, len: number, wid: number, headSide: -1 | 1, duvet: string) => {
+      rbox(len, 0.32, wid, woodM, cx, 0, cz, true, 0.03);
+      rbox(len - 0.06, 0.18, wid - 0.06, whiteM, cx, 0.32, cz, false, 0.06);
+      rbox(len * 0.68, 0.07, wid - 0.02, fabric(duvet), cx - headSide * len * 0.15, 0.48, cz, false, 0.03);
+      const px = cx + headSide * (len / 2 - 0.28);
+      for (let i = 0; i < (wid > 1.2 ? 2 : 1); i++) rbox(0.34, 0.13, wid > 1.2 ? 0.6 : 0.62, whiteM, px, 0.5, cz + (wid > 1.2 ? (i - 0.5) * 0.7 : 0), false, 0.06);
+      rbox(0.08, 0.95, wid + 0.04, woodM, cx + headSide * (len / 2 + 0.02), 0, cz, false, 0.02);
+    };
+
+    if (upper && type === 'office') {
+      // ------------------------------------------------ Büroetage
+      const co = COMPANIES[hashStr(door.id + ':' + level) % COMPANIES.length];
+      staffTitle = 'Büro';
+      this.spawn.set(O.x, 0, O.z - hd + 1.6);
+      this.spawnHeading = 0;
+      for (const x of [-1.2, 1.2]) {
+        box(1.3, 2.4, 0.1, mat('#c9ced6', 0.2, 0.9), x, 0, -hd + 0.06);
+        box(0.02, 2.4, 0.12, darkM, x, 0, -hd + 0.07);
+        box(1.5, 0.12, 0.14, darkM, x, 2.4, -hd + 0.07);
+      }
+      plane(0.9, 0.3, basic({ map: tex(labelTexture(`${level}. OG`, '#ffcf6a', '#14161a', 256, 96)), toneMapped: false }), 0, 2.75, -hd + 0.03);
+      this.points.push({ kind: 'elevator', pos: new THREE.Vector3(O.x, 0, O.z - hd + 0.9) });
+      plane(4.2, 0.6, basic({ map: tex(labelTexture(co.toUpperCase(), '#ffffff', accentCol, 1024, 128)) }), -5.0, 2.7, -hd + 0.03);
+      // Fensterband an der Südwand, Fenster an der Westseite
+      for (const sx of [-6, -2, 2, 6]) {
+        const wm = basic({ color: new THREE.Color(1.4, 1.5, 1.6), toneMapped: false });
+        this.windowMats.push(wm);
+        plane(3.6, 2.2, wm, sx, 1.75, hd - 0.02, Math.PI);
+        box(0.08, 2.4, 0.1, darkM, sx + 1.85, 0.6, hd - 0.05);
+      }
+      box(w, 0.08, 0.12, darkM, 0, 0.62, hd - 0.06);
+      box(w, 0.08, 0.12, darkM, 0, 2.86, hd - 0.06);
+      {
+        const wm = basic({ color: new THREE.Color(1.4, 1.5, 1.6), toneMapped: false });
+        this.windowMats.push(wm);
+        plane(4.0, 2.0, wm, -hw + 0.02, 1.75, 1.0, Math.PI / 2);
+      }
+      // Schreibtisch-Inseln: je zwei Plätze gegenüber
+      const deskM = mat(pick(['#e9e6df', '#cfd6dc', '#d8c3a5'], '#e9e6df', 21), 0.45);
+      const chairM = fabric(pick(['#2b3448', '#3a3d42', '#4a2b3a', '#2f4a3a'], '#2b3448', 23));
+      const workDesk = (x: number, zDesk: number, dir: 1 | -1) => {
+        rbox(1.4, 0.04, 0.72, deskM, x, 0.72, zDesk, false, 0.01);
+        for (const lx of [-0.66, 0.66]) box(0.04, 0.72, 0.64, steelM, x + lx, 0, zDesk);
+        solid(x - 0.7, zDesk - 0.36, x + 0.7, zDesk + 0.36);
+        screen(0.55, 0.32, x, 1.05, zDesk + dir * 0.2, dir > 0 ? Math.PI : 0);
+        box(0.06, 0.25, 0.06, darkM, x, 0.76, zDesk + dir * 0.24);
+        box(0.45, 0.02, 0.15, darkM, x, 0.76, zDesk - dir * 0.08);
+        if (R() < 0.6) cyl(0.04, 0.035, 0.1, mat(['#ffffff', '#e63946', '#2a9d8f'][Math.floor(R() * 3)], 0.6), x + 0.45, 0.76, zDesk - dir * 0.12, 10, false);
+        chair(x, zDesk - dir * 0.66, dir > 0 ? 0 : Math.PI, chairM, false);
+        staffSpots.push({ x, z: zDesk - dir * 0.66, yaw: dir > 0 ? 0 : Math.PI, sit: seats.length - 1 });
+      };
+      const rows = [-1.0, 2.6];
+      // abwechselnd verteilen, damit bei wenig Personal nicht alle an einem Tisch sitzen
+      const order: [number, number, 1 | -1][] = [];
+      for (const cz of rows) for (const cx of [-5.4, -2.4, 0.6]) for (const sx of [-0.72, 0.72]) {
+        order.push([cx + sx, cz - 0.38, 1], [cx + sx, cz + 0.38, -1]);
+      }
+      order.sort((a, b) => hashStr(`${a[0]}|${a[1]}`) - hashStr(`${b[0]}|${b[1]}`));
+      for (const [x, z, dir] of order) workDesk(x, z, dir);
+      for (const cz of rows) for (const cx of [-5.4, -2.4, 0.6]) box(2.8, 0.35, 0.03, fabric('#5a6a7a'), cx, 0.74, cz);
+      // Besprechungsraum hinter Glas
+      const gx = 3.4, gz = 0.4;
+      add(new THREE.BoxGeometry(0.04, 2.7, -1.6 + hd), glassM, gx, 1.35, (-hd + -1.6) / 2, false);
+      solid(gx - 0.05, -hd, gx + 0.05, -1.6);
+      add(new THREE.BoxGeometry(0.04, 2.7, gz - -0.6), glassM, gx, 1.35, (-0.6 + gz) / 2, false);
+      solid(gx - 0.05, -0.6, gx + 0.05, gz);
+      box(0.06, 0.08, hd + gz, steelM, gx, 2.7, (-hd + gz) / 2);
+      add(new THREE.BoxGeometry(hw - gx, 2.7, 0.04), glassM, (gx + hw) / 2, 1.35, gz, false);
+      solid(gx, gz - 0.05, hw, gz + 0.05);
+      box(hw - gx, 0.08, 0.06, steelM, (gx + hw) / 2, 2.7, gz);
+      rbox(2.6, 0.05, 1.1, woodM, 5.9, 0.72, -2.6, false, 0.02);
+      for (const lx of [-1.1, 1.1]) box(0.08, 0.72, 0.9, darkM, 5.9 + lx, 0, -2.6);
+      solid(4.6, -3.15, 7.2, -2.05);
+      for (const x of [5.0, 5.9, 6.8]) { chair(x, -3.5, 0, chairM); chair(x, -1.7, Math.PI, chairM); }
+      screen(1.6, 0.9, hw - 0.06, 1.6, -2.6, -Math.PI / 2);
+      plane(1.8, 1.0, whiteM, 5.9, 1.6, -hd + 0.03);
+      browse.push({ x: 4.6, z: -0.9, yaw: Math.PI / 2 });
+      // Teeküche
+      rbox(0.65, 0.92, 2.6, whiteM, hw - 0.33, 0, 3.4, true, 0.02);
+      box(0.68, 0.04, 2.64, darkM, hw - 0.33, 0.92, 3.4);
+      rbox(0.4, 0.45, 0.4, steelM, hw - 0.35, 0.96, 2.6, false, 0.03);
+      rbox(0.7, 1.9, 0.7, steelM, hw - 0.36, 0, 1.4, true, 0.03);
+      cyl(0.4, 0.4, 0.04, whiteM, 5.4, 1.05, 3.2);
+      cyl(0.04, 0.05, 1.05, steelM, 5.4, 0, 3.2, 8, false);
+      solid(5.0, 2.8, 5.8, 3.6);
+      stand(5.4, 3.85, Math.PI, 'talk'); stand(4.85, 3.0, Math.PI / 2, 'phone');
+      browse.push({ x: hw - 1.1, z: 2.6, yaw: -Math.PI / 2 }, { x: 4.9, z: 3.5, yaw: Math.PI / 2 });
+      // Drucker, Pflanzen, Licht
+      rbox(0.6, 1.0, 0.5, whiteM, -hw + 0.45, 0, -hd + 0.45, true, 0.03);
+      browse.push({ x: -hw + 1.2, z: -hd + 1.0, yaw: -Math.PI / 2 }, { x: -1.6, z: -hd + 1.4, yaw: Math.PI });
+      plant(-hw + 0.5, hd - 0.5, 1.2); plant(2.9, hd - 0.5, 1.2); plant(-hw + 0.5, -0.6);
+      for (const x of [-5.4, -2.4, 0.6]) for (const z of [-1.0, 2.6]) box(2.2, 0.03, 0.6, basic({ color: new THREE.Color(3, 3, 2.9) }), x, h - 0.04, z);
+      walkZ = 0.8;
+    } else if (upper) {
+      // ------------------------------------------------ Obergeschoss im Wohnhaus
+      staffTitle = 'Bewohner';
+      const sx0 = hw - 1.1, sx1 = hw - 0.05, sz0 = 0.3, sz1 = hd - 1.1;
+      this.spawn.set(O.x + (sx0 + sx1) / 2, 0, O.z + sz0 - 0.6);
+      this.spawnHeading = Math.PI;
+      this.points.push({ kind: 'stairs', pos: new THREE.Vector3(O.x + (sx0 + sx1) / 2, 0, O.z + sz0 - 0.45) });
+      // Treppenloch mit Geländer
+      add(new THREE.PlaneGeometry(sx1 - sx0, sz1 - sz0).rotateX(-Math.PI / 2), blackM, (sx0 + sx1) / 2, 0.01, (sz0 + sz1) / 2, false);
+      for (let z = sz0 + 0.3; z < sz1; z += 0.45) cyl(0.02, 0.02, 0.9, whiteM, sx0, 0, z, 6, false);
+      box(0.06, 0.05, sz1 - sz0, woodM, sx0, 0.9, (sz0 + sz1) / 2);
+      box(sx1 - sx0, 0.05, 0.06, woodM, (sx0 + sx1) / 2, 0.9, sz1);
+      solid(sx0 - 0.05, sz0 + 0.2, sx1, sz1 + 0.05);
+      // Wände: Schlafzimmer (West), Bad (Nordost), Flur mit Kinderecke
+      partWall(-0.6, -hd, -0.6, hd, 0.3, 1.2);
+      partWall(-0.6, -1.0, hw, -1.0, 0.1, 1.0);
+      // Schlafzimmer
+      bed(-hw + 1.15, -0.3, 2.1, 1.7, -1, pick(['#8c2f39', '#2a4a6a', '#6a7d5a', '#d9a441'], '#8c2f39', 25));
+      for (const s of [-1.1, 1.1]) {
+        rbox(0.45, 0.5, 0.4, woodM, -hw + 0.3, 0, -0.3 + s, true, 0.02);
+        cyl(0.05, 0.07, 0.25, goldM, -hw + 0.3, 0.5, -0.3 + s, 10, false);
+        add(new THREE.ConeGeometry(0.15, 0.18, 12, 1, true), fabric('#f2e6c8'), -hw + 0.3, 0.86, -0.3 + s, false);
+      }
+      rbox(1.8, 2.1, 0.6, pick([woodM, whiteM], woodM, 27), -hw + 1.6, 0, -hd + 0.32, true, 0.02);
+      box(0.02, 1.9, 0.02, darkM, -hw + 1.6, 0.1, -hd + 0.63);
+      rug(-hw + 1.6, 1.4, 2.2, 1.4, pick(['#b8a48a', '#7a5a6a', '#5a6a8a'], '#b8a48a', 29));
+      art(-hw + 0.03, 1.7, -0.3, Math.PI / 2, '#5a6a8a', 1.2, 0.7);
+      rbox(1.0, 0.8, 0.45, woodM, -1.4, 0, hd - 0.25, true, 0.02);
+      chair(-1.4, hd - 0.85, 0, fabric('#b8a48a'));
+      // Bad
+      const bt = tex(tileTexture('#e8eef0'));
+      bt.repeat.set((hw + 0.6) / 0.6, (hd - 1.0) / 0.6);
+      add(new THREE.PlaneGeometry(hw + 0.6, hd - 1.0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.25 }), (hw - 0.6) / 2, 0.006, (-hd - 1.0) / 2, false);
+      rbox(1.7, 0.55, 0.75, whiteM, 0.4, 0, -hd + 0.4, true, 0.08);
+      add(new THREE.PlaneGeometry(1.5, 0.55).rotateX(-Math.PI / 2), mat('#8ecae6', 0.05), 0.4, 0.5, -hd + 0.4, false);
+      rbox(0.4, 0.42, 0.55, whiteM, hw - 0.5, 0, -hd + 0.35, true, 0.08);
+      rbox(0.42, 0.4, 0.18, whiteM, hw - 0.5, 0.42, -hd + 0.1, false, 0.04);
+      rbox(0.6, 0.85, 0.45, whiteM, hw - 0.25, 0, -1.65, true, 0.04);
+      plane(0.6, 0.8, mat('#cfe3ee', 0.02, 0.9), hw - 0.03, 1.5, -1.65, -Math.PI / 2);
+      cyl(0.015, 0.015, 0.7, steelM, 1.9, 1.2, -hd + 0.05, 6, false).rotation.z = Math.PI / 2;
+      add(new THREE.BoxGeometry(0.6, 0.5, 0.03), fabric('#e07a9a'), 1.9, 0.95, -hd + 0.06, false);
+      {
+        const wm = basic({ color: new THREE.Color(1.4, 1.5, 1.6), toneMapped: false });
+        this.windowMats.push(wm);
+        plane(0.9, 0.6, wm, 2.6, 1.9, -hd + 0.02);
+      }
+      // Kinderecke im Flur
+      bed(0.7, hd - 0.55, 1.9, 0.9, -1, pick(['#8ecae6', '#f4a261', '#90be6d'], '#8ecae6', 31));
+      rbox(1.1, 0.74, 0.55, lightWoodM, 2.4, 0, hd - 0.35, true, 0.02);
+      chair(2.4, hd - 1.0, 0, fabric('#e63946'));
+      staffSpots.push({ x: 2.4, z: hd - 1.0, yaw: 0, sit: seats.length - 1 });
+      rug(1.2, 1.5, 1.8, 1.2, '#8ecae6');
+      for (let i = 0; i < 6; i++) balls.push([0.5 + R() * 1.4, 0.1, 1.1 + R() * 0.8, 0.1, 0.1, 0.1, ['#e63946', '#f1c453', '#2a9d8f', '#457b9d'][i % 4]]);
+      plant(-0.25, -0.6, 0.8);
+    } else switch (type) {
       case 'cafe': {
         counter(2, -1.9, 5, rural ? woodM : mat('#3d5a4a', 0.5), lightWoodM);
         rbox(5, 0.9, 0.5, woodM, 2, 0, -hd + 0.25, true);
@@ -848,7 +1130,7 @@ export class BuildingInterior implements Ground {
           g.add(body, ring, drum, pane, panel);
           this.disposables.push(body.geometry, ring.geometry, drum.geometry, pane.geometry, panel.geometry);
           if (R() < 0.6) this.spinners.push(drum);
-          this.group.add(g);
+          this.furn.add(g);
         };
         for (let x = -hw + 0.45; x < 1.6; x += 0.72) machine(x, -hd + 0.35, 0, 0);
         solid(-hw, -hd, 1.6, -hd + 0.7);
@@ -986,7 +1268,7 @@ export class BuildingInterior implements Ground {
         const wheel = add(new THREE.TorusGeometry(0.35, 0.04, 8, 20), goldM, vx, 1.4, -hd + 0.35, false);
         this.spinners.push(wheel);
         for (let k = 0; k < 3; k++) { const sp = add(new THREE.BoxGeometry(0.7, 0.04, 0.04), goldM, vx, 1.4, -hd + 0.35, false); sp.rotation.z = (k * Math.PI) / 3; wheel.attach(sp); }
-        this.points.push({ kind: 'board', pos: new THREE.Vector3(O.x + vx, 0, O.z - hd + 1.2) });
+        this.points.push({ kind: 'board', pos: new THREE.Vector3(O.x + vx, 0, O.z - hd + 1.2), tag: 'vault' });
         // Absperrbänder
         for (let i = 0; i < 4; i++) cyl(0.03, 0.03, 0.95, goldM, -4.0 + i * 1.6, 0, 0.6, 8, false);
         for (let i = 0; i < 3; i++) { const r = add(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 6), fabric('#b3121f'), -3.2 + i * 1.6, 0.85, 0.6, false); r.rotation.z = Math.PI / 2; }
@@ -1049,7 +1331,7 @@ export class BuildingInterior implements Ground {
           this.screens.push(lm);
           plane(0.3, 0.1, lm, x, 2.6, -hd + 0.03);
         }
-        this.points.push({ kind: 'board', pos: new THREE.Vector3(O.x - 3.2, 0, O.z - hd + 0.9) });
+        this.points.push({ kind: 'elevator', pos: new THREE.Vector3(O.x - 3.2, 0, O.z - hd + 0.9) });
         backSign(0, 3.2, 4.0);
         // Sitzgruppen
         sofa(-hw + 0.6, 1.2, 2.4, Math.PI / 2, '#2b3448');
@@ -1099,9 +1381,17 @@ export class BuildingInterior implements Ground {
         this.windowMats.push(nw);
         plane(1.6, 1.2, nw, -1.6, 1.6, -hd + 0.02);
         box(1.7, 0.06, 0.1, whiteM, -1.6, 0.97, -hd + 0.05);
-        art(hw - 0.03, 1.7, 1.6, -Math.PI / 2, desert ? '#c0583a' : '#7a9e7e', 1.1, 0.75);
+        const twoFloors = this.floors > 1;
+        if (twoFloors) {
+          // Treppe ins Obergeschoss an der Ostwand (unten vorn, oben hinten)
+          stairs(hw - 1.1, hw - 0.05, hd - 1.1, 0.3);
+          this.points.push({ kind: 'stairs', pos: new THREE.Vector3(O.x + hw - 0.58, 0, O.z + hd - 0.55) });
+        } else {
+          art(hw - 0.03, 1.7, 1.6, -Math.PI / 2, desert ? '#c0583a' : '#7a9e7e', 1.1, 0.75);
+          plant(hw - 0.5, hd - 0.6);
+        }
         art(-hw + 0.03, 1.9, 2.4, Math.PI / 2, '#5a6a8a');
-        plant(hw - 0.5, hd - 0.6); plant(-hw + 0.5, hd - 0.6, 0.8);
+        plant(-hw + 0.5, hd - 0.6, 0.8);
         if (desert) {
           const potM = mat('#b8623c', 0.8);
           rbox(0.4, 0.35, 0.4, potM, 0.8, 0, hd - 0.6, true, 0.05);
@@ -1111,7 +1401,7 @@ export class BuildingInterior implements Ground {
         cyl(0.025, 0.025, 1.8, woodM, 1.4, 0, hd - 0.35, 8, false);
         for (let i = 0; i < 3; i++) add(new THREE.CapsuleGeometry(0.12, 0.4, 4, 8), fabric(['#2b3448', '#b3121f', '#d9a441'][i]), 1.35 + i * 0.05, 1.35, hd - 0.4 + (i - 1) * 0.12);
         staff(1.8, -hd + 1.1, Math.PI); desk(1.8, -hd + 1.9);
-        browse.push({ x: 0.2, z: 1.8, yaw: 0 }, { x: 4.2, z: 1.4, yaw: Math.PI / 2 }, { x: 2.8, z: 0.7, yaw: Math.PI });
+        browse.push({ x: 0.2, z: 1.8, yaw: 0 }, { x: hw - (this.floors > 1 ? 1.7 : 1.3), z: 1.4, yaw: Math.PI / 2 }, { x: 2.8, z: 0.7, yaw: Math.PI });
         walkZ = 1.8;
         break;
       }
@@ -1142,6 +1432,126 @@ export class BuildingInterior implements Ground {
       }
     }
 
+
+    // ---------------------------------------------------------------- Nebenraum (manche Läden, Bars, Büros, Banken)
+    if (ex > 0) {
+      const cx = (hw + xr) / 2, ew = ex;
+      // Durchgang in der Trennwand auf Höhe des Quergangs, frei von Möbeln
+      let oz0 = THREE.MathUtils.clamp(walkZ - 1.0, -hd + 0.4, hd - 2.4), oz1 = oz0 + 2.0;
+      for (const sl of solids) {
+        if (sl.x1 < hw - 0.8 || sl.x0 > hw + 0.05 || sl.z1 <= oz0 || sl.z0 >= oz1) continue;
+        if ((sl.z0 + sl.z1) / 2 < walkZ) oz0 = Math.max(oz0, sl.z1 + 0.05);
+        else oz1 = Math.min(oz1, sl.z0 - 0.05);
+      }
+      if (oz1 - oz0 < 1.0) { oz0 = walkZ - 0.55; oz1 = walkZ + 0.55; }
+      const pm = wallM;
+      const seg = (z0: number, z1: number, y0: number) => {
+        if (z1 - z0 < 0.02) return;
+        add(new THREE.BoxGeometry(0.2, h - y0, z1 - z0), pm, hw + 0.1, (y0 + h) / 2, (z0 + z1) / 2, false);
+        if (y0 === 0) {
+          solid(hw, z0, hw + 0.2, z1);
+          this.boxes.push(new THREE.Box3(new THREE.Vector3(O.x + hw, 0, O.z + z0), new THREE.Vector3(O.x + hw + 0.2, h, O.z + z1)));
+        }
+      };
+      seg(-hd, oz0, 0); seg(oz1, hd, 0); seg(oz0, oz1, 2.4);
+      for (const z of [oz0, oz1]) box(0.26, 2.4, 0.06, rural ? woodM : darkM, hw + 0.1, 0, z);
+      box(0.26, 0.08, oz1 - oz0 + 0.12, rural ? woodM : darkM, hw + 0.1, 2.36, (oz0 + oz1) / 2);
+      // Sockelleiste, Fenster zur Straße, Deckenlicht
+      for (const [len, x, z, ry] of [[ew, cx, hd - 0.02, 0], [ew, cx, -hd + 0.02, 0], [d, xr - 0.02, 0, Math.PI / 2]] as const) box(len, 0.1, 0.02, whiteM, x, 0, z).rotation.y = ry;
+      if (ew > 2.6) {
+        const wm = basic({ color: new THREE.Color(1.4, 1.5, 1.6), toneMapped: false });
+        this.windowMats.push(wm);
+        plane(Math.min(2.4, ew - 1.0), 1.5, wm, cx, 1.55, hd - 0.02, Math.PI);
+        box(Math.min(2.4, ew - 1.0) + 0.1, 0.06, 0.08, darkM, cx, 0.77, hd - 0.05);
+      }
+      for (const z of [-hd / 2, hd / 2]) box(1.2, 0.03, 0.5, basic({ color: new THREE.Color(3, 2.9, 2.7) }), cx, h - 0.04, z);
+      const inX0 = hw + 0.5;
+      switch (type) {
+        case 'cafe': case 'diner': {
+          sofa(xr - 0.5, 0, Math.min(d - 2.0, 3.2), -Math.PI / 2, pick(['#6a3a2a', '#2f4a3a', '#5a6a8a'], '#6a3a2a', 3));
+          for (const z of [-1.2, 1.2]) {
+            cyl(0.32, 0.32, 0.04, woodM, xr - 1.45, 0.5, z);
+            cyl(0.04, 0.05, 0.5, steelM, xr - 1.45, 0, z, 8, false);
+            solid(xr - 1.8, z - 0.35, xr - 1.1, z + 0.35);
+          }
+          if (ew >= 4) table(inX0 + 0.9, -hd + 1.7, type === 'cafe', 4, woodM, woodM);
+          wallShelf(inX0, Math.min(xr - 0.3, inX0 + 2.2), -hd + 0.28, 5, 'box', ['#8c2f39', '#1d3557', '#2a6f4e', '#d9a441', '#5b3a6b', '#f1faee']);
+          art(xr - 0.03, 1.9, 0, -Math.PI / 2, accentCol, 1.2, 0.8);
+          plant(xr - 0.45, hd - 0.5);
+          browse.push({ x: cx - 0.4, z: -hd + 1.1, yaw: Math.PI });
+          break;
+        }
+        case 'bar': {
+          sofa(xr - 0.5, -0.6, Math.min(d - 2.6, 3.0), -Math.PI / 2, '#5a1f3a');
+          rbox(0.7, 0.4, 1.3, darkM, xr - 1.5, 0, -0.6, true, 0.03);
+          sofa(cx, -hd + 0.55, Math.min(ew - 0.6, 2.6), 0, '#5a1f3a');
+          // Dartscheibe
+          cyl(0.25, 0.25, 0.04, fabric('#1d1d1d'), cx, 1.55, hd - 0.04, 24, false).rotation.x = Math.PI / 2;
+          add(new THREE.CircleGeometry(0.22, 24), basic({ map: tex(labelTexture('◎', '#b3121f', '#f3ead8', 128, 128)) }), cx, 1.75, hd - 0.07, false).rotation.y = Math.PI;
+          stand(cx, hd - 2.3, 0, 'talk');
+          pendant(cx, -0.6, '#5a1f3a');
+          browse.push({ x: cx, z: hd - 2.0, yaw: 0 });
+          break;
+        }
+        case 'market': case 'liquor': case 'pharmacy': case 'electronics': case 'pawn': {
+          wallShelf(inX0 - 0.2, xr - 0.1, -hd + 0.28, 5, type === 'liquor' ? 'bottle' : 'box');
+          if (ew >= 4) gondola(cx, -hd + 1.6, hd - 1.8, type === 'liquor');
+          // Kühlregal an der Außenwand
+          rbox(0.7, 2.0, Math.min(d - 3, 4.2), steelM, xr - 0.36, 0, 0.6, true, 0.02);
+          const fm = basic({ color: new THREE.Color(0.9, 1.3, 1.6), toneMapped: false });
+          plane(Math.min(d - 3, 4.2) - 0.2, 1.6, fm, xr - 0.72, 1.1, 0.6, -Math.PI / 2);
+          for (let i = 0; i < 24; i++) bottles.push([xr - 0.5, 0.3 + Math.floor(i / 8) * 0.55, 0.6 - 1.6 + (i % 8) * 0.42, 0.04, 0.25, 0.04, ['#e63946', '#2a9d8f', '#f1c453', '#ffffff'][i % 4]]);
+          browse.push({ x: xr - 1.3, z: 0.6, yaw: -Math.PI / 2 }, { x: inX0 + 0.3, z: -hd + 1.0, yaw: Math.PI });
+          break;
+        }
+        case 'boutique': case 'barber': {
+          // Umkleiden bzw. Wartelounge
+          if (type === 'boutique') {
+            for (const [i, z] of [-hd + 1.0, -hd + 2.4].entries()) {
+              box(1.1, 2.2, 0.06, woodM, xr - 0.6, 0, z + 0.6);
+              const cm = fabric(['#b3121f', '#2a4a6a'][i]);
+              cm.side = THREE.DoubleSide;
+              plane(1.0, 2.0, cm, xr - 1.15, 1.1, z, Math.PI / 2);
+              solid(xr - 1.15, z - 0.6, xr, z + 0.6);
+            }
+            for (const z of [0.8, 2.0]) {
+              cyl(0.015, 0.015, 1.5, steelM, cx - 0.6, 0, z, 6, false);
+              const bar = cyl(0.015, 0.015, 1.4, steelM, cx - 0.6, 1.45, z, 6, false);
+              bar.rotation.x = Math.PI / 2;
+              for (let k = 0; k < 6; k++) boxes.push([cx - 0.6, 0.65, z - 0.6 + k * 0.24, 0.42, 0.75, 0.04, ['#e63946', '#f1faee', '#457b9d', '#1d3557', '#d4a373', '#2a2a2a'][k]]);
+              solid(cx - 0.9, z - 0.7, cx - 0.3, z + 0.7);
+            }
+          } else {
+            sofa(xr - 0.5, 0.4, Math.min(d - 2.6, 2.6), -Math.PI / 2, '#3a3d42');
+            rbox(0.6, 0.4, 1.0, woodM, xr - 1.4, 0, 0.4, true, 0.03);
+            for (let i = 0; i < 4; i++) boxes.push([xr - 1.4, 0.4, 0.05 + i * 0.22, 0.22, 0.015, 0.3, ['#e63946', '#ffffff', '#f1c453', '#2a9d8f'][i]]);
+          }
+          plane(0.8, 1.6, mat('#cfe3ee', 0.02, 0.9), inX0 - 0.35, 1.2, -hd + 0.03);
+          plant(inX0 - 0.1, hd - 0.5);
+          browse.push({ x: cx - 0.2, z: -0.4, yaw: Math.PI / 2 });
+          break;
+        }
+        case 'office': case 'bank': {
+          // Besprechungs- bzw. Beratungsraum
+          const tl = Math.min(d - 3.4, 3.0);
+          rbox(1.1, 0.05, tl, woodM, cx, 0.72, -0.2, false, 0.02);
+          for (const lz of [-tl / 2 + 0.2, tl / 2 - 0.2]) box(0.9, 0.72, 0.06, darkM, cx, 0, -0.2 + lz);
+          solid(cx - 0.55, -0.2 - tl / 2, cx + 0.55, -0.2 + tl / 2);
+          const cm = fabric('#2b3448');
+          for (let k = 0; k < Math.floor(tl / 0.9); k++) {
+            const z = -0.2 - tl / 2 + 0.45 + k * 0.9;
+            chair(cx - 0.85, z, Math.PI / 2, cm); chair(cx + 0.85, z, -Math.PI / 2, cm);
+          }
+          if (type === 'bank') { staffSpots.push({ x: cx + 0.85, z: -0.2 - tl / 2 + 0.45, yaw: -Math.PI / 2, sit: seats.length - 1 }); }
+          screen(1.4, 0.8, cx, 1.6, -hd + 0.06, 0);
+          plant(xr - 0.45, hd - 0.5, 1.2); plant(xr - 0.45, -hd + 0.5, 1.2);
+          browse.push({ x: cx, z: hd - 1.2, yaw: Math.PI });
+          break;
+        }
+      }
+      if (walkZ < oz0 + 0.3 || walkZ > oz1 - 0.3) walkZ = (oz0 + oz1) / 2;
+    }
+
     // ---------------------------------------------------------------- Kleinteile instanziert
     const inst = (list: Bit[], geo: THREE.BufferGeometry, m: THREE.MeshStandardMaterial, lift: boolean) => {
       if (!list.length) return;
@@ -1155,7 +1565,7 @@ export class BuildingInterior implements Ground {
       });
       im.castShadow = false;
       im.receiveShadow = true;
-      this.group.add(im);
+      this.furn.add(im);
       this.disposables.push(geo, m);
     };
     inst(boxes, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.65 }), true);
@@ -1165,17 +1575,17 @@ export class BuildingInterior implements Ground {
     // ---------------------------------------------------------------- Licht
     const tint = new THREE.Color(D.light);
     const li = rural && type !== 'bar' ? D.li * 1.1 : D.li;
-    const lx = Math.min(3.2, hw * 0.5), lz = Math.min(2.4, hd * 0.5);
+    const lx = Math.min(3.2 + ex * 0.3, (w + ex) * 0.25), lz = Math.min(2.4, hd * 0.5), xc = ex / 2;
     this.lights.push(
-      { pos: new THREE.Vector3(O.x - lx, h - 0.4, O.z - lz), color: tint, intensity: li, distance: 13 },
-      { pos: new THREE.Vector3(O.x + lx, h - 0.4, O.z - lz), color: tint, intensity: li, distance: 13 },
-      { pos: new THREE.Vector3(O.x - lx, h - 0.4, O.z + lz), color: tint, intensity: li * 0.9, distance: 12 },
-      { pos: new THREE.Vector3(O.x + lx, h - 0.4, O.z + lz), color: tint, intensity: li * 0.9, distance: 12 },
+      { pos: new THREE.Vector3(O.x + xc - lx, h - 0.4, O.z - lz), color: tint, intensity: li, distance: 13 },
+      { pos: new THREE.Vector3(O.x + xc + lx, h - 0.4, O.z - lz), color: tint, intensity: li, distance: 13 },
+      { pos: new THREE.Vector3(O.x + xc - lx, h - 0.4, O.z + lz), color: tint, intensity: li * 0.9, distance: 12 },
+      { pos: new THREE.Vector3(O.x + xc + lx, h - 0.4, O.z + lz), color: tint, intensity: li * 0.9, distance: 12 },
     );
     if (type === 'bar') this.lights[3].color = new THREE.Color('#ffb36b');
     if (type !== 'market' && type !== 'liquor' && type !== 'office' && type !== 'home' && type !== 'motel' && type !== 'bar' && type !== 'cafe' && type !== 'diner') {
       // Deckenspots
-      for (const [x, z] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]] as const) {
+      for (const [x, z] of [[xc - lx, -lz], [xc + lx, -lz], [xc - lx, lz], [xc + lx, lz]] as const) {
         cyl(0.12, 0.12, 0.04, steelM, x, h - 0.04, z, 14, false);
         cyl(0.09, 0.09, 0.01, basic({ color: new THREE.Color(3, 2.9, 2.6) }), x, h - 0.05, z, 14, false);
       }
@@ -1184,62 +1594,100 @@ export class BuildingInterior implements Ground {
     }
 
     // ---------------------------------------------------------------- Menschen
+    // Alle Spieler sehen dieselben Leute: Der Plan hängt nur von Tür, Etage und Spielstunde ab.
+    // Schwächere Geräte zeigen davon nur die ersten (Personal zuerst).
     const hrs = ((hour % 24) + 24) % 24;
     const busy = type === 'bar' ? (hrs >= 18 || hrs < 3 ? 1 : 0.4)
       : type === 'cafe' ? (hrs >= 7 && hrs < 19 ? 1 : 0.35)
         : type === 'home' || type === 'motel' ? 1
-          : hrs >= 8 && hrs < 21 ? 1 : 0.5;
-    const seed = hashStr(door.id + ':' + Math.floor(hour));
+          : upper && type === 'office' ? (hrs >= 8 && hrs < 19 ? 1 : 0.15)
+            : hrs >= 8 && hrs < 21 ? 1 : 0.5;
+    const seed = hashStr(door.id + ':' + level + ':' + Math.floor(hrs));
     const PR = rnd(seed);
     const outfitSeed = () => 1000 + Math.floor(PR() * 100000);
-    const nStaff = Math.min(staffSpots.length, budget <= 2 ? 1 : budget <= 4 ? 2 : staffSpots.length);
-    const nGuests = type === 'motel' ? 0 : type === 'home' ? Math.min(2, Math.floor(budget / 3)) : Math.max(1, Math.round(budget * busy));
-    // Personal (Wohnung: Bewohner in der Küche)
-    for (let i = 0; i < nStaff; i++) {
+    const FULL = 8;
+    const cap = budget <= 2 ? 3 : budget <= 4 ? 6 : budget <= 6 ? 9 : 13;
+    let shown = 0;
+    const room = () => shown++ < cap;
+    const nStaff = upper && type === 'office' ? Math.max(1, Math.round(8 * busy)) : staffSpots.length;
+    const nGuests = type === 'motel' ? 0 : type === 'home' ? (upper ? 0 : 2) : upper && type === 'office' ? Math.round(3 * busy) : Math.max(1, Math.round(FULL * busy));
+    // Personal (Wohnung: Bewohner in der Küche, oben ein Kind am Schreibtisch)
+    for (let i = 0; i < Math.min(nStaff, staffSpots.length); i++) {
       const s = staffSpots[i];
       const first = FIRST[(seed + i * 7) % FIRST.length];
       const sd = (seed >>> 4) + i * 13;
       const outfit = type === 'home' ? civilianOutfit(sd) : staffOutfit(type, sd, s.guard);
-      const name = type === 'home' ? `${first} ${door.name.replace('Familie ', '')}` : s.guard ? `${first} · Sicherheit` : `${first} · ${D.title}`;
+      const name = type === 'home' ? `${first} ${door.name.replace('Familie ', '')}` : s.guard ? `${first} · Sicherheit` : `${first} · ${staffTitle}`;
       if (i === 0) this.clerkName = name;
+      if (s.sit !== undefined) seats[s.sit].free = false;
+      if (!room()) continue;
       if (s.sit !== undefined) {
         const seat = seats[s.sit];
-        seat.free = false;
         this.addNpc(new Character('civilian', outfit, 100, null, name), 'staff', 'sit', seat.x, seat.z, seat.yaw, 'sit', seat.y);
       } else this.addNpc(new Character('civilian', outfit, 100, null, name), 'staff', 'stand', s.x, s.z, s.yaw, s.guard ? 'fold' : 'none');
     }
-    if (!this.clerkName) this.clerkName = type === 'motel' ? 'Rezeption' : D.title || 'Personal';
+    if (!this.clerkName) this.clerkName = type === 'motel' ? 'Rezeption' : staffTitle || 'Personal';
     // Gäste: erst Sitzplätze, dann Stehplätze, dann Kundschaft, die herumläuft
     const freeSeats = seats.filter((s) => s.free || s.y > 0.55).sort(() => PR() - 0.5);
     let left = nGuests;
     const walkers = browse.length >= 2 ? Math.min(left, Math.max(type === 'market' || type === 'liquor' || type === 'boutique' || type === 'electronics' || type === 'pawn' || type === 'florist' ? Math.ceil(left * 0.6) : Math.floor(left * 0.3), left > 0 && (type === 'office' || type === 'bank') ? 1 : 0)) : 0;
     const sitters = Math.min(freeSeats.length, left - walkers);
+    let gi = 0;
+    const guest = () => new Character('civilian', civilianOutfit(outfitSeed()), 60, null, GUESTS[(seed + 3 + gi++ * 11) % GUESTS.length]);
     for (let i = 0; i < sitters; i++) {
       const s = freeSeats[i];
       s.free = false;
-      this.addNpc(new Character('civilian', civilianOutfit(outfitSeed()), 100, null, ''), 'guest', 'sit', s.x, s.z, s.yaw, 'sit', s.y);
+      const ch = guest();
+      if (room()) this.addNpc(ch, 'guest', 'sit', s.x, s.z, s.yaw, 'sit', s.y);
+      else ch.dispose();
     }
     left -= sitters;
     for (let i = 0; i < standSpots.length && left > walkers; i++, left--) {
       const s = standSpots[i];
-      this.addNpc(new Character('civilian', civilianOutfit(outfitSeed()), 100, null, ''), 'guest', 'stand', s.x, s.z, s.yaw, s.pose);
+      const ch = guest();
+      if (room()) this.addNpc(ch, 'guest', 'stand', s.x, s.z, s.yaw, s.pose);
+      else ch.dispose();
     }
     for (let i = 0; i < left; i++) {
       const b = browse[Math.floor(PR() * browse.length)];
-      const n = this.addNpc(new Character('civilian', civilianOutfit(outfitSeed()), 100, null, ''), 'guest', 'walk', b.x, b.z, b.yaw, 'none');
-      n.wait = 1 + PR() * 4;
+      const ch = guest();
+      const sd = Math.floor(PR() * 1e9);
+      if (!room()) { ch.dispose(); continue; }
+      const n = this.addNpc(ch, 'guest', 'walk', b.x, b.z, b.yaw, 'none');
+      n.seed = sd;
+      n.wait = 1 + (sd % 4);
     }
-    this.crowd.browse = browse.map((b) => ({ x: O.x + b.x, z: O.z + b.z, yaw: b.yaw }));
+    this.crowd.browse = browse.map((b) => ({ x: O.x + MX * b.x, z: O.z + b.z, yaw: MX * b.yaw }));
     this.crowd.walkZ = O.z + walkZ;
+    this.crowd.exit = upper ? { x: this.spawn.x, z: this.spawn.z } : { x: O.x, z: O.z + hd - 0.6 };
     // freie Sitzplätze für den Spieler (niedrige Stühle und Sofas)
     for (const s of seats) {
       if (!s.free || s.y > 0.55) continue;
       this.points.push({ kind: 'seat', pos: new THREE.Vector3(O.x + s.x, 0, O.z + s.z), yaw: s.yaw });
     }
+
+    // ---------------------------------------------------------------- Spiegelung
+    // Möbel stecken in `furn` (gespiegelt); Punkte, Lichter, Kamera-Hindernisse und Eintrittspunkt hier nachziehen
+    if (MX < 0) {
+      const flip = (v: THREE.Vector3) => { v.x = 2 * O.x - v.x; };
+      for (const q of this.points) { flip(q.pos); if (q.yaw !== undefined) q.yaw = -q.yaw; }
+      for (const l of this.lights) flip(l.pos);
+      flip(this.spawn);
+      this.spawnHeading = -this.spawnHeading;
+      if (upper) { this.crowd.exit.x = this.spawn.x; }
+      for (const bx of this.boxes) { const a0 = 2 * O.x - bx.max.x, a1 = 2 * O.x - bx.min.x; bx.min.x = a0; bx.max.x = a1; }
+      // Schrift (Schilder, Karten) wieder lesbar machen
+      this.furn.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !(m.geometry instanceof THREE.PlaneGeometry)) return;
+        const mm = m.material as THREE.MeshBasicMaterial;
+        if (!Array.isArray(mm) && mm.map instanceof THREE.CanvasTexture) m.scale.x *= -1;
+      });
+    }
   }
 
   private addNpc(ch: Character, role: Npc['role'], mode: Npc['mode'], lx: number, lz: number, yaw: number, pose: RigPose, y = 0): Npc {
-    return this.crowd.add(ch, role, mode, INTERIOR_ORIGIN.x + lx, INTERIOR_ORIGIN.z + lz, yaw, pose, y);
+    return this.crowd.add(ch, role, mode, INTERIOR_ORIGIN.x + this.mirror * lx, INTERIOR_ORIGIN.z + lz, this.mirror * yaw, pose, y);
   }
 
   /** Sitzplatz für den Spieler (Weltlage + Blickrichtung) */
@@ -1287,4 +1735,9 @@ export class BuildingInterior implements Ground {
     this.crowd.dispose();
     for (const d of this.disposables) d.dispose();
   }
+}
+
+/** Firma in Etage `level` eines Bürohauses (gleich für alle Spieler) */
+export function companyName(doorId: string, level: number): string {
+  return COMPANIES[hashStr(doorId + ':' + level) % COMPANIES.length];
 }

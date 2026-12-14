@@ -106,7 +106,7 @@ const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string
 export class Towns {
   readonly plants: Plant[] = [];
   /** Haustüren der Kleinstädte (Wohnhäuser, Lehmhäuser, Motelzimmer): Lage an der Fassade, Außen-Normale */
-  readonly doors: { x: number; z: number; nx: number; nz: number; kind: 'house' | 'adobe' | 'motel'; town: string; style: 'suburb' | 'desert' }[] = [];
+  readonly doors: { x: number; z: number; nx: number; nz: number; kind: 'house' | 'adobe' | 'motel'; town: string; style: 'suburb' | 'desert'; w?: number; d?: number; floors?: number }[] = [];
   private curTown: TownDef | null = null;
   /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
   private natureTiles: NatureTile[] = [];
@@ -687,7 +687,7 @@ export class Towns {
       if (Math.abs(sx - doorX) < 1.3) continue;
       this.plants.push({ kind: r.chance(0.5) ? 'shrub' : 'shrub2', x: sx, z: fz + fo * 1.1, y: CURB, s: r.range(0.55, 0.85), yaw: r.range(0, 6.28) });
     }
-    if (!sale && this.curTown) this.doors.push({ x: doorX, z: fz, nx: 0, nz: fo, kind: 'house', town: this.curTown.id, style: 'suburb' });
+    if (!sale && this.curTown) this.doors.push({ x: doorX, z: fz, nx: 0, nz: fo, kind: 'house', town: this.curTown.id, style: 'suburb', w, d: dpt, floors });
     if (sale) this.h.property(`house_${sale.id}`, `Landhaus ${sale.name}`, 32000, 2, doorX, fz + fo * 1.4, Math.atan2(0, fo));
   }
 
@@ -740,7 +740,7 @@ export class Towns {
       const kind: NatureKind = r.pick(['quiver', 'rooibos', 'rooibos', 'boulder']);
       this.plants.push({ kind, x: px, z: pz, y: CURB, s: kind === 'quiver' ? r.range(1.3, 1.9) : kind === 'boulder' ? r.range(0.4, 0.7) : r.range(1.4, 2.2), yaw: r.range(0, 6.28) });
     }
-    if (!sale && this.curTown) this.doors.push({ x: vx, z: fz, nx: 0, nz: fo, kind: 'adobe', town: this.curTown.id, style: 'desert' });
+    if (!sale && this.curTown) this.doors.push({ x: vx, z: fz, nx: 0, nz: fo, kind: 'adobe', town: this.curTown.id, style: 'desert', w, d: dpt, floors });
     if (sale) this.h.property(`adobe_${sale.id}`, `Lehmhaus ${sale.name}`, 14000, 1, vx, fz + fo * (vd + 0.6), Math.atan2(0, fo));
   }
 
