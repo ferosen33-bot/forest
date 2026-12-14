@@ -1,6 +1,6 @@
 # Quellen der Assets
 
-Alle Dateien in `public/assets/` stehen unter **CC0 1.0** (gemeinfrei). Eine Namensnennung ist nicht nötig, steht hier aber trotzdem. Die Dateien wurden für das Spiel zugeschnitten, umgerechnet und verkleinert.
+Fast alle Dateien in `public/assets/` stehen unter **CC0 1.0** (gemeinfrei); dort ist keine Namensnennung nötig, sie steht hier aber trotzdem. **Ausnahme: die Autos (`models/cars.glb`) stehen unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** – wer das Spiel weitergibt, muss den Urheber nennen (siehe unten). Die Dateien wurden für das Spiel zugeschnitten, umgerechnet und verkleinert.
 
 ## Himmel (`sky/`) – HDRIs von [Poly Haven](https://polyhaven.com) (CC0)
 
@@ -62,14 +62,14 @@ Der Sand ist auf hellen Strandsand umgefärbt.
 
 Zugeschnitten, Lautstärke angeglichen, Loops nahtlos überblendet, Schritte aus einer Gehaufnahme geschnitten.
 
-## 3D-Modelle (`models/`) – alle CC0
+## 3D-Modelle (`models/`) – CC0, Autos CC BY 4.0
 
 | Datei | Inhalt | Quelle |
 | --- | --- | --- |
 | char_m.glb, char_f.glb | Grundfiguren Mann/Frau: realistischer Körper mit Haut-Textur, Augen, Augenbrauen und Wimpern | [MakeHuman](http://www.makehumancommunity.org) – Grundmodell, Körperformen (Makro-Targets), Spiel-Skelett mit Gewichten, Haut „young caucasian“, Augen „high-poly“/„brown“, Augenbrauen eyebrow001/eyebrow010, Wimpern eyelashes01 (alle CC0, aus den [MakeHuman-Systemassets](http://files.makehumancommunity.org/) und den Daten von [MPFB 2](https://extensions.blender.org/add-ons/mpfb/)). Skelett-Aufbau und Knochennamen wie bei den [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) von Quaternius, damit die Animationen passen |
 | hair.glb | Frisuren (kurz, Buzz, lang, Dutt), Vollbart, Augenbrauen | [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) von Quaternius |
 | anims.glb | 23 Animationen (Stehen, Gehen, Joggen, Sprinten, Schläge, Treffer, Umfallen, Aufstehen …) | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) und [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) von Quaternius |
-| cars.glb | 7 Autos: zwei Limousinen, zwei Sportwagen, SUV, Taxi, Streifenwagen | [Realistic Car Pack](https://quaternius.itch.io/lowpoly-cars) von Quaternius |
+| cars.glb | 7 Autos: zwei Limousinen, Sportwagen, Muscle-Car, SUV, Taxi, Streifenwagen | **CC BY 4.0**, alle von [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) auf Sketchfab: [Kiri '10](https://sketchfab.com/3d-models/kiri-10-low-poly-model-7fd6e15785fa4aa9bfd6e31eb7c97ba6), [Illinois '90](https://sketchfab.com/3d-models/illinois-90-low-poly-model-d604871eee5b4181bb298163b0b675b7), [Saba V12 '95](https://sketchfab.com/3d-models/saba-v12-95-low-poly-model-3ab977050c334c13b6abb5de078b4957), [Phoenix 455 '71](https://sketchfab.com/3d-models/phoenix-455-71-low-poly-model-955edc733c6d44fabc0ad7c246a15896), [Urban '10](https://sketchfab.com/3d-models/urban-10-low-poly-model-2866efdfa943484391ef8313768e074d), [Illinois '90 Taxi #1](https://sketchfab.com/3d-models/illinois-90-taxi-1-low-poly-model-72d91f4bce814818b3cd1f2de60f8ef2), [Illinois '90 Police cruiser](https://sketchfab.com/3d-models/illinois-90-police-cruiser-low-poly-model-dc81625478a744649b210c7f248b0b6a). Geändert: Innenraum, Lenkrad, Fahrwerk, Bremssättel, Kennzeichen und Embleme entfernt, Räder durch eigene ersetzt, Teile nach Material (Lack, Glas, Lichter, Zierteile) neu gruppiert, Streifenwagen-Lackierung aus der Textur in Schwarz/Weiß übertragen, verkleinert |
 | weapons.glb | Pistole, Baseballschläger, Maschinenpistole, Schrotflinte, Sturmgewehr | Poly Haven: [service_pistol](https://polyhaven.com/a/service_pistol), [baseball_bat](https://polyhaven.com/a/baseball_bat); Quaternius: [Ultimate Gun Pack](https://opengameart.org/content/low-poly-guns-pack) (SubmachineGun_4, Shotgun_ShortStock, AssaultRifle_2) |
 | props.glb | Müllsack, Mülltonne, Bank, Hydrant, Stromkasten, Topfpflanze, Sessel, Loungesessel, Couchtisch, Barhocker, Pflanzkasten | Poly Haven: [trashbag](https://polyhaven.com/a/trashbag), [metal_trash_can](https://polyhaven.com/a/metal_trash_can), [modular_street_seating](https://polyhaven.com/a/modular_street_seating), [fire_hydrant](https://polyhaven.com/a/fire_hydrant), [utility_box_01](https://polyhaven.com/a/utility_box_01), [potted_plant_02](https://polyhaven.com/a/potted_plant_02), [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01), [mid_century_lounge_chair](https://polyhaven.com/a/mid_century_lounge_chair), [coffee_table_round_01](https://polyhaven.com/a/coffee_table_round_01), [bar_chair_round_01](https://polyhaven.com/a/bar_chair_round_01), [planter_box_01](https://polyhaven.com/a/planter_box_01) |
 
@@ -77,7 +77,7 @@ Die Figuren wurden mit einem eigenen Skript aus den MakeHuman-Daten gebaut: Kör
 Quaternius-Skeletts drehen, Kleidungs-Zuschnitt (Proxy) für Augen, Brauen und Wimpern anpassen. Die Hornhaut-Schale der
 Augen ist entfernt (die zeichnet der Augen-Shader). Die Pistole ist auf etwa 2900 Dreiecke reduziert.
 
-Für das Handy umgebaut mit [glTF-Transform](https://gltf-transform.dev): Polygone reduziert, Texturen als WebP verkleinert, Geometrie und Animationen mit Meshopt komprimiert, ungenutzte Animationskanäle entfernt. Die Autos wurden aus OBJ umgewandelt.
+Für das Handy umgebaut mit [glTF-Transform](https://gltf-transform.dev): Polygone reduziert, Texturen als WebP verkleinert, Geometrie und Animationen mit Meshopt komprimiert, ungenutzte Animationskanäle entfernt. Die Autos wurden aus den Sketchfab-GLB-Dateien mit einem eigenen Skript zerlegt und neu zusammengesetzt.
 Die Texturen in props.glb sind zusätzlich auf 256 px verkleinert. Im Spiel werden die Auto-Karosserien
 abgerundet (Loop-Unterteilung). Räder, Bremsen, Innenraum, Türfugen, Griffe, Kennzeichen, Kleidung,
 Laternen, Ampeln, Straßenschilder, Bushaltestellen, Parkuhren, Kanaldeckel, Feuertreppen, Türen,

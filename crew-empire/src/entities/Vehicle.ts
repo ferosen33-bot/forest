@@ -32,19 +32,19 @@ export interface VehicleSpec {
 }
 
 export const SPECS: Record<VehicleKind, VehicleSpec> = {
-  sedan: { label: 'Limousine', length: 4.5, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
+  sedan: { label: 'Limousine', length: 4.75, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
     colors: ['#e8e8ea', '#0c0c0e', '#8d9095', '#6e0d14', '#0f2147', '#3a3d42', '#c9b79c'] },
-  sport: { label: 'Sportwagen', length: 4.4, width: 2.0, bodyH: 0.52, cabinLen: 1.9, cabinH: 0.46, cabinZ: -0.35, wheelR: 0.37, maxSpeed: 55, accel: 15, grip: 8.5,
+  sport: { label: 'Sportwagen', length: 4.5, width: 2.0, bodyH: 0.52, cabinLen: 1.9, cabinH: 0.46, cabinZ: -0.35, wheelR: 0.37, maxSpeed: 55, accel: 15, grip: 8.5,
     colors: ['#ff2e63', '#08d9d6', '#ffffff', '#f9ed69', '#ff8a00', '#111111', '#b14aed'] },
-  muscle: { label: 'Muscle Car', length: 4.6, width: 2.0, bodyH: 0.62, cabinLen: 2.0, cabinH: 0.5, cabinZ: -0.45, wheelR: 0.38, maxSpeed: 48, accel: 13, grip: 6,
+  muscle: { label: 'Muscle Car', length: 4.9, width: 2.0, bodyH: 0.62, cabinLen: 2.0, cabinH: 0.5, cabinZ: -0.45, wheelR: 0.38, maxSpeed: 48, accel: 13, grip: 6,
     colors: ['#c1121f', '#003049', '#f77f00', '#111111', '#2a9d8f', '#ffffff'] },
-  suv: { label: 'SUV', length: 4.8, width: 2.05, bodyH: 0.85, cabinLen: 2.9, cabinH: 0.7, cabinZ: -0.2, wheelR: 0.42, maxSpeed: 36, accel: 8.5, grip: 6.5,
+  suv: { label: 'SUV', length: 4.4, width: 2.05, bodyH: 0.85, cabinLen: 2.9, cabinH: 0.7, cabinZ: -0.2, wheelR: 0.42, maxSpeed: 36, accel: 8.5, grip: 6.5,
     colors: ['#0c0c0e', '#e8e8ea', '#4a4e54', '#1e3a2a', '#5a4632'] },
   van: { label: 'Lieferwagen', length: 5.2, width: 2.1, bodyH: 1.0, cabinLen: 3.6, cabinH: 1.0, cabinZ: -0.55, wheelR: 0.4, maxSpeed: 30, accel: 6.5, grip: 5.5,
     colors: ['#f2f2f2', '#d9e4ec', '#f4d35e', '#7fb7be'] },
-  taxi: { label: 'Taxi', length: 4.6, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
+  taxi: { label: 'Taxi', length: 5.2, width: 1.9, bodyH: 0.62, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.36, maxSpeed: 38, accel: 9, grip: 7,
     colors: ['#ffc300'] },
-  police: { label: 'Streifenwagen', length: 4.6, width: 1.95, bodyH: 0.64, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.37, maxSpeed: 50, accel: 13, grip: 8,
+  police: { label: 'Streifenwagen', length: 5.2, width: 1.95, bodyH: 0.64, cabinLen: 2.4, cabinH: 0.58, cabinZ: -0.25, wheelR: 0.37, maxSpeed: 50, accel: 13, grip: 8,
     colors: ['#f5f5f5'] },
 };
 
@@ -526,7 +526,7 @@ const MODEL_OF: Record<VehicleKind, string[]> = {
 /** Zusätzliche Streckung (Lieferwagen = höherer, längerer SUV) */
 const STRETCH: Partial<Record<VehicleKind, [number, number, number]>> = { van: [1.06, 1.14, 1.1] };
 
-type Role = 'paint' | 'glass' | 'trim' | 'grey' | 'head' | 'tail' | 'plate' | 'policeBlack' | 'sirenRed' | 'sirenBlue' | 'sirenWhite';
+type Role = 'paint' | 'glass' | 'trim' | 'grey' | 'head' | 'tail' | 'plate' | 'policeBlack' | 'sirenRed' | 'sirenBlue' | 'sirenWhite' | 'sign';
 interface ModelWheel { center: THREE.Vector3; front: boolean; R: number; width: number }
 interface ModelParts {
   parts: Partial<Record<Role, THREE.BufferGeometry>>;
@@ -559,6 +559,8 @@ function roleOf(mat: string, model: string): Role {
   if (mat === 'BlueLights') return 'sirenBlue';
   if (mat === 'WhiteLights') return 'sirenWhite';
   if (mat === 'Grey') return 'grey';
+  if (mat === 'Trim') return 'trim';
+  if (mat === 'TaxiSign') return 'sign';
   if (mat === 'Material.007') return 'plate';
   if (mat === 'Black') return model === 'Cop' ? 'policeBlack' : 'trim';
   return 'paint';
@@ -572,9 +574,11 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert();
   const s = SPECS[kind];
+  // Fein modellierte Autos (Sketchfab) sind schon rund und in echter Größe: keine Unterteilung, kein Umskalieren
+  const fine = !!root.userData.noSubdiv;
   // Maßstab: Modell-Länge → Länge laut Datenblatt
   const box = new THREE.Box3().setFromObject(root);
-  const k = s.length / (box.max.z - box.min.z);
+  const k = fine ? 1 : s.length / (box.max.z - box.min.z);
   const st = STRETCH[kind] ?? [1, 1, 1];
   const scale = new THREE.Matrix4().makeScale(k * st[0], k * st[1], k * st[2]);
   const byRole = new Map<Role, THREE.BufferGeometry[]>();
@@ -625,7 +629,7 @@ function modelParts(kind: VehicleKind, variant: string): ModelParts | null {
     let merged = mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g; }))!;
     if (role === 'paint' || role === 'policeBlack') merged = removeCoveredFloors(merged, floorY);
     const extra = SMOOTH_ROLES[role];
-    const lv = extra === undefined ? 0 : Math.max(0, carDetail - extra);
+    const lv = extra === undefined || fine ? 0 : Math.max(0, carDetail - extra);
     if (lv > 0) {
       const body = role === 'paint' || role === 'policeBlack';
       parts[role] = loopSubdivide(merged, lv, 42, body ? 8 : role === 'glass' ? 4 : 0, body ? 28 : role === 'glass' ? 10 : 0);
@@ -871,6 +875,7 @@ export class Vehicle {
     if (mp.plate) near.push(mk(mp.plate.plate, plateMaterial(Math.floor(Math.random() * 32))), mk(mp.plate.holder, M.trim));
     if (P.head) { ensureLampUv(P.head); mk(P.head, headlightMaterial()); }
     if (P.tail) { ensureLampUv(P.tail); mk(P.tail, this.tailMat); }
+    if (P.sign) near.push(mk(P.sign, M.taxiSign));
     if (P.sirenRed || P.sirenBlue) {
       for (const [g, col] of [[P.sirenRed, [3, 0.1, 0.15]], [P.sirenBlue, [0.1, 0.4, 4]]] as const) {
         const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) });

@@ -207,6 +207,8 @@ button.danger { background: transparent; color: #ff6a7a; border: 1px solid rgba(
 label { font-size: 14px; opacity: 0.9; display: inline-flex; gap: 8px; align-items: center; }
 select { background: #141722; color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
 .hint { font-size: 12px; opacity: 0.5; margin-top: 18px; }
+.hint.credits { font-size: 10px; margin-top: 6px; }
+.hint.credits a { color: inherit; }
 #loading { position: absolute; bottom: 12%; font-weight: 700; opacity: 0.8; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { opacity: 0.3; } }
 

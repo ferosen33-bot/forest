@@ -1,7 +1,7 @@
 // Echte 3D-Modelle (GLB) – werden einmal beim Start geladen, danach synchron benutzt.
 //  - Figuren: Quaternius „Universal Base Characters“ (Mann/Frau, Skelett) + Frisuren
 //  - Animationen: Quaternius „Universal Animation Library 1+2“ (gleiches Skelett)
-//  - Autos: Quaternius „Realistic Car Pack“
+//  - Autos: Daniel Zhabotinsky (Sketchfab, CC BY 4.0) – Namensnennung im Startbildschirm und in CREDITS.md
 //  - Requisiten: Poly Haven (Mülltonne, Hydrant, Bank, Pflanze, Sessel …)
 //  - Waffen: Poly Haven (Pistole, Baseballschläger) + Quaternius „Ultimate Gun Pack“
 // Alles CC0. Schlägt das Laden fehl, bleiben die prozeduralen Modelle im Einsatz.
@@ -55,7 +55,7 @@ export const Models = {
 // Requisiten (Bänke, Mülltonnen, Möbel) sind nicht zum Start nötig → werden danach im Hintergrund geladen
 const FILES = ['char_m', 'char_f', 'hair', 'anims', 'cars'] as const;
 // ungefähre Größen in Bytes (für den Ladebalken, falls der Server keine Länge schickt)
-const SIZE: Record<(typeof FILES)[number], number> = { char_m: 396e3, char_f: 404e3, hair: 311e3, anims: 568e3, cars: 397e3 };
+const SIZE: Record<(typeof FILES)[number], number> = { char_m: 396e3, char_f: 404e3, hair: 311e3, anims: 568e3, cars: 250e3 };
 
 const base = `${import.meta.env.BASE_URL}assets/models/`;
 let urlMap: Promise<Record<string, string>> | null = null;
