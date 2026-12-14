@@ -33,7 +33,7 @@ export interface HudFrame {
   stars: number;
   /** Sterne blinken, solange die Polizei dich gerade nicht sieht */
   starsBlink: boolean;
-  vehicle: { kmh: number; label: string; health: number; radio: boolean } | null;
+  vehicle: { kmh: number; label: string; health: number; radio: boolean; /** Tank 0..1, -1 = Dienstwagen */ fuel: number } | null;
   /** GPS-Ziel (Taxi-Fahrgast, Wegpunkt …) */
   waypoint: THREE.Vector3 | { x: number; z: number } | null;
   /** Navi: Weg entlang der Straßen zum Ziel */
@@ -157,6 +157,10 @@ export class HUD {
       this.set('speed-num', String(Math.round(f.vehicle.kmh)));
       this.set('car-name', f.vehicle.label);
       this.set('car-health-fill', `${Math.round(f.vehicle.health * 100)}%`, 'width');
+      const fuel = f.vehicle.fuel;
+      this.set('car-fuel-fill', `${Math.round(Math.max(0, fuel) * 100)}%`, 'width');
+      const fk = fuel < 0 ? 'off' : fuel < 0.15 ? 'low' : 'ok';
+      if (this.last.get('fuel') !== fk) { this.last.set('fuel', fk); $('car-fuel').className = fk; }
       const rk = String(f.vehicle.radio);
       if (this.last.get('radio') !== rk) { this.last.set('radio', rk); $('btn-radio').classList.toggle('on', f.vehicle.radio); }
     }

@@ -1,5 +1,6 @@
 // Fahrzeuge: Modell (prozedural, glänzender Lack mit Klarlack-Schicht) + Arcade-Fahrphysik
 // mit Driften, Federung (Wanken/Nicken), lenkenden Vorderrädern, Bremslichtern und Blaulicht.
+import { EMPTY_CRAWL } from '../game/Fuel';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -769,6 +770,10 @@ export class Vehicle {
   driver: Character | null = null;
   playerDriven = false;
   owned = false;
+  /** Tankinhalt 0..1 (Straßenautos unterschiedlich voll) */
+  fuel = 0.35 + Math.random() * 0.55;
+  /** Dienst-/Firmenwagen: Tank zahlt der Arbeitgeber (kein Verbrauch) */
+  fleet = false;
   siren = false;
   /** 0..1, sinkt bei Unfällen */
   health = 1;
@@ -1282,7 +1287,9 @@ export class Vehicle {
     // Roll- und Luftwiderstand
     this.speed -= this.speed * (0.18 + Math.abs(this.speed) * 0.006) * dt;
     if (Math.abs(t) < 0.05 && Math.abs(this.speed) < 0.3) this.speed = 0;
-    this.speed = THREE.MathUtils.clamp(this.speed, -9, this.maxSpeed);
+    // leerer Tank: nur noch Kriechtempo (bis zur nächsten Zapfsäule)
+    const vmax = this.fuel <= 0 && !this.fleet ? Math.min(this.maxSpeed, EMPTY_CRAWL) : this.maxSpeed;
+    this.speed = THREE.MathUtils.clamp(this.speed, -Math.min(9, vmax), vmax);
 
     // Lenkung: bei hoher Geschwindigkeit weniger Einschlag
     const speedK = Math.min(1, Math.abs(this.speed) / this.maxSpeed);

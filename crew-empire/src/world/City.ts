@@ -185,6 +185,8 @@ export class City {
   readonly properties: PropertyDef[] = [];
   /** alle Anlaufstellen (Solara Bay zuerst) */
   readonly services: Service[] = [];
+  /** Haltepunkte an Zapfsäulen */
+  readonly pumps: { x: number; z: number; station: string }[] = [];
   /** Ampeln aller Kreuzungen (Phasen + Modelle) */
   signals!: TrafficSignals;
   /** Straßen im ganzen Land (Städte + Landstraßen) */
@@ -1044,6 +1046,7 @@ export class City {
         this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
       },
       robSpot: (id, name, x, z, nx, nz, loot, bank) => this.robSpots.push({ id, name, x, z, nx, nz, loot, bank }),
+      pump: (x, z, station) => { this.pumps.push({ x, z, station }); },
       service: (kind, name, x, z, heading) => { this.services.push({ kind, town: townOfPoint(x, z)?.id ?? 'land', name, pos: new THREE.Vector3(x, CITY.curb, z), heading }); },
       property: (id, name, price, tier, x, z, heading) => this.properties.push({ id, name, price, tier, door: new THREE.Vector3(x, CITY.curb, z), heading }),
       parking: (x, z, heading) => this.parkingSpots.push({ position: new THREE.Vector3(x, 0, z), heading }),

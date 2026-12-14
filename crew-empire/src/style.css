@@ -258,6 +258,13 @@ select { background: #141722; color: #fff; border: 1px solid rgba(255,255,255,0.
 #car-name { font-size: 11px; font-weight: 800; color: var(--aqua); letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
 #car-health { width: 120px; height: 4px; margin: 4px auto 0; background: rgba(0,0,0,0.5); border-radius: 3px; overflow: hidden; }
 #car-health-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3d5a, #55ff9a); }
+#car-fuel { display: flex; align-items: center; gap: 4px; width: 120px; margin: 4px auto 0; }
+#car-fuel.off { display: none; }
+#car-fuel i { font-style: normal; font-size: 11px; line-height: 1; }
+#car-fuel > div { flex: 1; height: 4px; background: rgba(0,0,0,0.5); border-radius: 3px; overflow: hidden; }
+#car-fuel-fill { height: 100%; width: 100%; background: #ffcf3f; }
+#car-fuel.low #car-fuel-fill { background: #ff3d5a; animation: fuelblink 0.8s steps(2) infinite; }
+@keyframes fuelblink { 50% { opacity: 0.3; } }
 
 #car-buttons .round-btn { background: rgba(14, 16, 26, 0.6); }
 #btn-handbrake {

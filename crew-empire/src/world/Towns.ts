@@ -10,7 +10,7 @@ import type { CollisionWorld } from './Collision';
 import { GeometryBucket } from './GeometryBucket';
 import { canvasTexture, instanced, mergeTinted, placeYaw } from './MeshKit';
 import { Models, toFloat } from './Models';
-import { lineX, lineZ, NX, NZ, PITCH, SOLARA_I0, type RoadMask, type TownDef, TOWNS, townAt, WORLD } from './WorldMap';
+import { lineX, lineZ, NX, NZ, PITCH, SOLARA_I0, SOLARA_K0, type RoadMask, type TownDef, TOWNS, townAt, WORLD } from './WorldMap';
 
 const ROAD = 14;
 const HALF = ROAD / 2;
@@ -38,6 +38,8 @@ export interface TownHost {
   robSpot(id: string, name: string, x: number, z: number, nx: number, nz: number, loot: [number, number], bank?: boolean): void;
   /** Anlaufstelle (Sheriff, Arzt, Arbeitsamt, Waffenladen, Werkstatt): Punkt vor der Tür, Blickrichtung nach draußen */
   service(kind: ServiceKind, name: string, x: number, z: number, heading: number): void;
+  /** Haltepunkt neben einer Zapfsäule */
+  pump(x: number, z: number, station: string): void;
   property(id: string, name: string, price: number, tier: number, x: number, z: number, heading: number): void;
   parking(x: number, z: number, heading: number): void;
   dumpster(x: number, z: number): void;
@@ -113,6 +115,7 @@ export class Towns {
   constructor(private h: TownHost, private mask: RoadMask) {
     this.buildTerrain();
     this.buildHighways();
+    this.highwayStation();
     for (const t of TOWNS) if (t.style !== 'city') this.buildTown(t);
     this.scatterNature();
     this.finalize();
@@ -580,14 +583,36 @@ export class Towns {
 
   // ------------------------------------------------------------------ Geschäfte
 
-  private gasStation(t: TownDef, x0: number, z0: number, x1: number, z1: number, desert: boolean): void {
+  /** Tankstellen direkt vor Solara Bay (in der dichten Stadt selbst ist kein Platz):
+   *  Raststätte an Route 1 im Westen und „Northshore“ am Nordrand an der Küstenstraße */
+  static readonly SOLARA_GAS: { i: number; k: number; names: [string, string]; id: string }[] = [
+    { i: SOLARA_I0 - 2, k: SOLARA_K0 + 1, names: ['Raststätte Route 1', 'RASTSTÄTTE'], id: 'r_route1_gas' },
+    { i: SOLARA_I0 + 4, k: SOLARA_K0 - 1, names: ['Northshore Tankstelle', 'NORTHSHORE FUEL'], id: 'r_north_gas' },
+  ];
+
+  private highwayStation(): void {
+    for (const g of Towns.SOLARA_GAS) this.oneStation(g.i, g.k, g.names, g.id);
+  }
+
+  private oneStation(i: number, k: number, names: [string, string], id: string): void {
+    const x0 = lineX(i) + HALF, x1 = lineX(i + 1) - HALF, z0 = lineZ(k) + HALF, z1 = lineZ(k + 1) - HALF;
+    this.gasStation(null, x0, z0, x1, z1, false, 0, { names, id });
+    // Leitpfosten vor der Einfahrt weg
+    for (let j = this.posts.length - 1; j >= 0; j--) {
+      const e = this.posts[j].elements;
+      if (e[12] > x0 && e[12] < x1 && e[14] > z0 && e[14] < z1 + 4) this.posts.splice(j, 1);
+    }
+  }
+
+  private gasStation(t: TownDef | null, x0: number, z0: number, x1: number, z1: number, desert: boolean, base = CURB, own?: { names: [string, string]; id: string }): void {
     const trim = this.h.trim, st = this.h.store;
-    const names = SHOP_NAMES[t.id]?.gas ?? ['Tankstelle', 'TANKE'];
+    const names = own?.names ?? (t && SHOP_NAMES[t.id]?.gas) ?? ['Tankstelle', 'TANKE'];
+    const robId = own?.id ?? `r_${t?.id}_gas`;
     // Vorplatz aus Beton über das ganze Grundstück
-    this.h.sidewalk.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 2 * SIDEWALK, z1 - z0 - 2 * SIDEWALK, CURB + 0.012, 4);
+    this.h.sidewalk.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 2 * SIDEWALK, z1 - z0 - 2 * SIDEWALK, base + 0.012, 4);
     // Shop hinten (Norden), Front nach Süden
     const sx0 = x0 + 6, sx1 = x1 - 14, sz0 = z0 + SIDEWALK + 1, sz1 = sz0 + 9;
-    const gf = 4.4, y0 = CURB;
+    const gf = 4.4, y0 = base;
     const col = new THREE.Color(desert ? '#e6c9a2' : '#f1efe9');
     this.h.facade.bucket.setColor(col);
     const f = this.h.facade;
@@ -604,7 +629,7 @@ export class Towns {
     this.h.group.add(sign);
     const doorX = sx0 + 3;
     this.h.entrance(doorX, y0, sz1, 0, 1.9, 2.6);
-    this.h.robSpot(`r_${t.id}_gas`, names[0], doorX, sz1 + 1.4, 0, 1, [320, 600]);
+    this.h.robSpot(robId, names[0], doorX, sz1 + 1.4, 0, 1, [320, 600]);
     // Tankdach mit Zapfsäulen
     const cx = (x0 + x1) / 2 + 2, cz = (z0 + z1) / 2 + 6, cw = 16, cd = 10;
     trim.setColor(new THREE.Color('#f4f4f2'));
@@ -626,6 +651,8 @@ export class Towns {
       trim.box(px, y0 + 1.6, cz - 1, 0.72, 0.3, 0.52, 1);
       trim.box(px, y0 + 1.6, cz + 1, 0.72, 0.3, 0.52, 1);
       this.h.collision.add({ minX: px - 0.6, minZ: cz - 2.1, maxX: px + 0.6, maxZ: cz + 2.1 });
+      this.h.pump(px - 2.4, cz, names[0]);
+      this.h.pump(px + 2.4, cz, names[0]);
     }
     // Preismast an der Ecke
     const mx = x1 - SIDEWALK - 1.2, mz = z1 - SIDEWALK - 1.2;
@@ -868,6 +895,7 @@ export class Towns {
     const free = (x: number, z: number) => {
       if (x > 135) return false; // Küste
       if (x > -175 && z > -175 && z < 175) return false; // Solara Bay
+      for (const g of Towns.SOLARA_GAS) if (x > lineX(g.i) - 4 && x < lineX(g.i + 1) + 4 && z > lineZ(g.k) - 4 && z < lineZ(g.k + 1)) return false; // Tankstellen
       for (const t of TOWNS) if (x > lineX(t.i0) - 18 && x < lineX(t.i1) + 18 && z > lineZ(t.k0) - 18 && z < lineZ(t.k1) + 18) return false;
       return !this.nearRoad(x, z, 4.5);
     };

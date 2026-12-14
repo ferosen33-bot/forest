@@ -368,7 +368,7 @@ export class Phone {
             <button class="pbtn${s.cash < o.price ? ' alt' : ''}" data-buy="${o.kind}" ${s.cash < o.price ? 'disabled' : ''}>Kaufen</button></div>
             <div class="swatches" style="margin-top:8px">${o.colors.map((c, i) => `<button class="sw${i === 0 ? ' on' : ''}" data-color="${o.kind}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
         }).join('');
-        return `${this.header('Garage')}<div class="card"><div class="row2"><div><h4>🔧 Neon Motors Tuning</h4><p>Lack, Motor, Neon, Felgen, Spoiler. Einfach in die Halle fahren und anhalten.</p></div><button class="pbtn" data-act="tuning">GPS</button></div></div>${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
+        return `${this.header('Garage')}<div class="card"><div class="row2"><div><h4>🔧 Neon Motors Tuning</h4><p>Lack, Motor, Neon, Felgen, Spoiler. Einfach in die Halle fahren und anhalten.</p></div><button class="pbtn" data-act="tuning">GPS</button></div></div><div class="card"><div class="row2"><div><h4>⛽ Tankstelle</h4><p>Eigene Autos verbrauchen Sprit. An die Zapfsäule fahren und anhalten – voll tanken kostet bis zu 60 $.</p></div><button class="pbtn" data-act="fuel">GPS</button></div></div>${owned || '<p>Noch keine Autos.</p>'}<div class="phone-title" style="font-size:16px;margin-top:16px">Autohaus „Bay Motors“</div>${shop}`;
       }
       case 'homes': {
         const list = h.properties().map(({ def, owned }, i) => `<div class="card"><div class="row2"><div><h4>${owned ? '✅' : '🏠'} ${esc(def.name)}</h4><p>${['Zimmer', 'Wohnung', 'Loft mit Meerblick', 'Penthouse mit Pool'][def.tier]} · ${owned ? 'Gehört dir' : `${def.price.toLocaleString('de-DE')} $`}</p></div><button class="pbtn${owned ? ' alt' : ''}" data-home="${i}">GPS</button></div></div>`).join('');
@@ -615,6 +615,15 @@ export class Phone {
     act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
     act('hq', () => route(h.city.hqRecruitPoint, 'GPS: HQ', ''));
     act('tuning', () => route(h.tuningPoint, 'GPS: nächste Werkstatt', ''));
+    act('fuel', () => {
+      const p = h.playerPos();
+      let best: THREE.Vector3 | null = null;
+      for (const pm of h.city.pumps) {
+        const v = p.clone().set(pm.x, 0, pm.z);
+        if (!best || v.distanceTo(p) < best.distanceTo(p)) best = v;
+      }
+      route(best, 'GPS: nächste Tankstelle', 'Keine Tankstelle gefunden');
+    });
     scr.querySelectorAll<HTMLElement>('[data-home]').forEach((b) => b.addEventListener('click', () => {
       h.click();
       const p = h.properties()[Number(b.dataset.home)];
@@ -830,6 +839,13 @@ export class Phone {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const sv of h.city.services) if (sv.kind === 'tuning') ctx.fillText('🔧', X(sv.pos.x), Z(sv.pos.z));
+    const seen = new Set<string>();
+    ctx.font = 'bold 13px system-ui';
+    for (const pm of h.city.pumps) {
+      if (seen.has(pm.station)) continue;
+      seen.add(pm.station);
+      ctx.fillText('⛽', X(pm.x), Z(pm.z));
+    }
     const hq = h.city.hqRecruitPoint;
     ctx.fillStyle = CREW_COLOR;
     ctx.fillRect(X(hq.x) - 7, Z(hq.z) - 7, 14, 14);

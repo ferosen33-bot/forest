@@ -55,6 +55,7 @@ import { MAX_TEXT, phoneNumber, type JobId, roomKey } from '../net/Protocol';
 import { JOB_INFO, type RemotePlayer } from '../net/RemotePlayer';
 import { adminOutfit, JOB_DEFS, Roleplay, type RpHost } from '../game/Roleplay';
 import { Robbery, type RobHost } from '../game/Robbery';
+import { affordable, burn, fillCost, FUEL_LOW } from '../game/Fuel';
 import { NpcDrivers } from '../game/Drivers';
 import { Race, formatTime, type RaceHost } from '../game/Race';
 import { FENCE_PRICE, ITEMS, ITEM_IDS, MAX_STACK, SHOP_ITEMS, addItem, bailFor, count, itemByIndex, jailTime, takeItem, type ItemId, decodeOffer, encodeOffer, offerPrices } from '../game/Items';
@@ -760,8 +761,8 @@ export class Game implements GameContext {
       clock: this.tod.clock,
       stars: this.police.level.stars,
       starsBlink: this.police.level.stars > 0 && this.police.level.hidden > 0.5,
-      vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio }
-        : this.riding?.car ? { kmh: this.riding.car.kmh, label: `Mitfahrer · ${this.riding.name}`, health: this.riding.car.health, radio: this.audio.radio } : null,
+      vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio, fuel: this.car.fleet || this.car.kind === 'police' ? -1 : this.car.fuel }
+        : this.riding?.car ? { kmh: this.riding.car.kmh, label: `Mitfahrer · ${this.riding.name}`, health: this.riding.car.health, radio: this.audio.radio, fuel: -1 } : null,
       waypoint: this.taxi.waypoint ?? this.work.waypoint ?? this.waypoint,
       route: this.gps.route,
       police: this.police.cars.map((c) => c.position),
@@ -1170,6 +1171,7 @@ export class Game implements GameContext {
     const hold = this.race.holding;
     const impact = v.drive(dt, hold ? { throttle: 0, steer: m.x, handbrake: true } : { throttle: m.y, steer: THREE.MathUtils.clamp(m.x + this.sway(1.1, 0.3), -1, 1), handbrake: this.input.handbrake }, this.city);
     v.updateVisual(dt, this.city);
+    this.updateFuel(dt, v);
     if (impact > 5) {
       this.audio.crash(Math.min(1, impact / 25));
       this.rig.addShake(Math.min(0.5, impact * 0.02));
@@ -1306,6 +1308,7 @@ export class Game implements GameContext {
     v.owned = true;
     v.ownedIndex = index;
     v.applyTune(data.tune ?? defaultTune(data.color));
+    v.fuel = data.fuel ?? 1;
     const spot = this.freeSpotNear(near);
     v.position.copy(spot.pos);
     v.heading = spot.heading;
@@ -1487,6 +1490,7 @@ export class Game implements GameContext {
     }
     const v = new Vehicle(kind, color);
     v.owned = true;
+    v.fleet = true;
     v.applyTune(defaultTune(color));
     const spot = this.freeSpotNear(this.player.position);
     v.position.copy(spot.pos);
@@ -1511,6 +1515,7 @@ export class Game implements GameContext {
     }
     const v = new Vehicle(kind, color);
     v.owned = true;
+    v.fleet = true;
     v.applyTune(defaultTune(color));
     v.position.copy(at);
     v.heading = heading;
@@ -2097,6 +2102,72 @@ export class Game implements GameContext {
   }
 
   // ---------------------------------------------------------------- Tuning
+
+  // ---------------------------------------------------------------- Tanken
+
+  private fuelWarned = 0;
+  private pumpLatch = false;
+  private pumpStop = 0;
+
+  /** nächste Zapfsäule (Haltepunkt) */
+  private nearestPump(x: number, z: number): { x: number; z: number; station: string; d: number } | null {
+    let best: { x: number; z: number; station: string; d: number } | null = null;
+    for (const p of this.city.pumps) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (!best || d < best.d) best = { ...p, d };
+    }
+    return best;
+  }
+
+  /** Verbrauch, Warnungen und Halt an der Zapfsäule */
+  private updateFuel(dt: number, v: Vehicle): void {
+    if (!v.fleet && v.kind !== 'police') v.fuel = burn(v.fuel, v.speed * dt);
+    if (v.owned && v.ownedIndex >= 0) {
+      const data = this.state.ownedVehicles[v.ownedIndex];
+      if (data) data.fuel = v.fuel;
+    }
+    if (v.fleet || v.kind === 'police') return;
+    const pump = this.nearestPump(v.position.x, v.position.z);
+    if (v.fuel > FUEL_LOW) this.fuelWarned = 0;
+    else if (pump && this.fuelWarned < 1 && v.fuel > 0) {
+      this.fuelWarned = 1;
+      this.bus.emit('toast', { text: `⛽ Tank fast leer – ${pump.station} ist ${Math.round(pump.d)} m entfernt`, kind: 'bad' });
+    } else if (pump && this.fuelWarned < 2 && v.fuel <= 0) {
+      this.fuelWarned = 2;
+      this.setWaypoint({ x: pump.x, z: pump.z }, `⛽ GPS: ${pump.station}`);
+      this.bus.emit('toast', { text: '⛽ Tank leer! Nur noch Schritttempo – GPS zur nächsten Tankstelle', kind: 'bad' });
+    }
+    // an der Zapfsäule anhalten → Tankmenü
+    if (!pump || pump.d > 8) this.pumpLatch = false;
+    if (pump && !this.pumpLatch && pump.d < 3.2 && Math.abs(v.speed) < 1) {
+      this.pumpStop += dt;
+      if (this.pumpStop > 0.5) { this.pumpLatch = true; this.pumpStop = 0; this.openPump(v, pump.station); }
+    } else this.pumpStop = 0;
+  }
+
+  private openPump(v: Vehicle, station: string): void {
+    const full = fillCost(v.fuel);
+    const pct = Math.round(v.fuel * 100);
+    const pay = (target: number) => {
+      const cost = fillCost(v.fuel, target);
+      if (cost <= 0 || cost > this.state.cash) return;
+      this.state.cash -= cost;
+      v.fuel = target;
+      this.fuelWarned = 0;
+      this.audio.cash();
+      this.bus.emit('toast', { text: `⛽ Getankt für ${cost} $ – Tank ${Math.round(target * 100)} %`, kind: 'good' });
+      this.save();
+    };
+    const items: MenuItem[] = [];
+    if (full <= 0) items.push({ label: '✅ Der Tank ist voll', disabled: true, run: () => { /* Info */ } });
+    else {
+      items.push({ label: `⛽ Volltanken · ${full} $`, disabled: full > this.state.cash, run: () => pay(1) });
+      const part = affordable(v.fuel, Math.min(20, this.state.cash));
+      if (full > 20 && part > v.fuel) items.push({ label: `⛽ Für ${fillCost(v.fuel, part)} $ tanken`, run: () => pay(part) });
+      if (full > this.state.cash && this.state.cash > 0) items.push({ label: `⛽ Für alles Geld tanken (${this.state.cash} $)`, run: () => pay(affordable(v.fuel, this.state.cash)) });
+    }
+    this.chat.menu(station, `Tank: ${pct} %`, items);
+  }
 
   private checkTuningZone(dt: number): void {
     const v = this.car;
