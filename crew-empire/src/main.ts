@@ -99,7 +99,7 @@ $('btn-play').addEventListener('click', async () => {
     if (cloud) game.attachCloud(cloud);
     else void cloudReady.then(() => { if (cloud && game) game.attachCloud(cloud); });
     void propsReady.then((ok) => { if (ok) game?.city.addPropModels(); });
-    void natureReady.then((ok) => { if (ok) game?.city.towns.addNature(); });
+    void natureReady.then((ok) => { if (ok && game && game.city.towns.addNature()) game.city.towns.buildImpostors(game.graphics.renderer); });
     // ?benchmark=1 → Leistungstest automatisch starten (z. B. zum Vergleichen von Handys)
     if (new URLSearchParams(location.search).has('benchmark')) setTimeout(() => game?.startBenchmark(), 4000);
     // Zum Ausprobieren in der Browser-Konsole: window.game

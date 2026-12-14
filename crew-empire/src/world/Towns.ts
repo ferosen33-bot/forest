@@ -70,6 +70,16 @@ const CIVIC: Record<string, Record<'police' | 'hospital' | 'tuning' | 'gun' | 'j
 
 /** Natur-Instanz */
 interface Plant { kind: NatureKind; x: number; z: number; y: number; s: number; yaw: number }
+interface NatureTile {
+  x: number;
+  z: number;
+  meshes: THREE.Object3D[];
+  far: number;
+  lods: { mesh: THREE.Mesh; full: THREE.BufferGeometry; half: THREE.BufferGeometry }[];
+  /** Ersatzbild-Fläche für große Entfernung */
+  imp?: THREE.Object3D;
+}
+
 type NatureKind = 'tree' | 'quiver' | 'shrub' | 'shrub2' | 'rooibos' | 'boulder' | 'rock' | 'log';
 
 const HOUSE_COLORS = ['#f4efe6', '#cfe3ee', '#f2d9c4', '#dfe8cf', '#f6e6b4', '#e7d6ef', '#fbfaf6', '#d6e6e0', '#f3d4d4'];
@@ -96,7 +106,68 @@ const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string
 export class Towns {
   readonly plants: Plant[] = [];
   /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
-  private natureTiles: { x: number; z: number; meshes: THREE.Object3D[]; far: number; lods: { mesh: THREE.Mesh; full: THREE.BufferGeometry; half: THREE.BufferGeometry }[] }[] = [];
+  private natureTiles: NatureTile[] = [];
+  /** Baumarten für Ersatzbilder: Teile und je Kachel die Platzierungen */
+  private impostorSrc = new Map<NatureKind, { parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[]; tiles: { tile: NatureTile; mats: THREE.Matrix4[] }[] }>();
+  private impostorsReady = false;
+
+  /** Ersatzbilder für ferne Bäume: jede Baumart einmal von der Seite rendern (Grundfarbe, ohne Licht)
+   *  und weit weg als zwei gekreuzte Bildflächen zeigen. Das spart viele Dreiecke. */
+  buildImpostors(renderer: THREE.WebGLRenderer): void {
+    if (this.impostorsReady || !this.impostorSrc.size) return;
+    const SIZE = 256;
+    for (const [kind, src] of this.impostorSrc) {
+      const scene = new THREE.Scene();
+      const box = new THREE.Box3();
+      for (const p of src.parts) {
+        const m = p.mat as THREE.MeshStandardMaterial;
+        const basic = new THREE.MeshBasicMaterial({ map: m.map ?? null, color: m.color.clone(), alphaTest: m.alphaTest > 0 ? 0.35 : 0, vertexColors: !!m.vertexColors && !!p.geo.attributes.color, side: THREE.DoubleSide });
+        // Laub: Licht und Durchscheinen grob mit einrechnen, Stamm etwas dunkler
+        if (m.alphaTest > 0) basic.color.multiplyScalar(1.15); else basic.color.multiplyScalar(0.75);
+        scene.add(new THREE.Mesh(p.geo, basic));
+        p.geo.computeBoundingBox();
+        box.union(p.geo.boundingBox!);
+      }
+      const size = box.getSize(new THREE.Vector3());
+      const w = Math.max(size.x, size.z), h = size.y;
+      const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+      const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, w * 4);
+      cam.position.set(cx, box.min.y + h / 2, cz + w * 2);
+      cam.lookAt(cx, box.min.y + h / 2, cz);
+      const rt = new THREE.WebGLRenderTarget(SIZE, Math.round(SIZE * Math.min(2, h / w)), { samples: 0 });
+      rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const prevTarget = renderer.getRenderTarget();
+      const prevClear = renderer.getClearColor(new THREE.Color());
+      const prevAlpha = renderer.getClearAlpha();
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClear, prevAlpha);
+      rt.texture.generateMipmaps = true;
+      rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+      for (const o of scene.children) ((o as THREE.Mesh).material as THREE.Material).dispose();
+      // zwei gekreuzte Flächen, Normale schräg nach oben (weich beleuchtet wie eine Krone)
+      const a = new THREE.PlaneGeometry(w, h).translate(cx, box.min.y + h / 2, 0);
+      const b = a.clone().rotateY(Math.PI / 2);
+      const geo = mergeGeometries([a, b])!;
+      const nrm = geo.attributes.normal as THREE.BufferAttribute;
+      for (let i = 0; i < nrm.count; i++) {
+        const n = new THREE.Vector3(nrm.getX(i), 0.9, nrm.getZ(i)).normalize();
+        nrm.setXYZ(i, n.x, n.y, n.z);
+      }
+      const mat = new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.4, side: THREE.DoubleSide });
+      keepCardNormals(mat);
+      for (const { tile, mats } of src.tiles) {
+        const im = instanced(this.h.group, geo, mat, mats, false, false, 'nature-far-' + kind);
+        im.visible = false;
+        tile.imp = im;
+      }
+    }
+    this.impostorsReady = true;
+  }
+
   /** Preistafeln der Tankstellen (Name → Leinwand + Material) */
   private boards = new Map<string, { tex: THREE.CanvasTexture; mat: THREE.MeshBasicMaterial }>();
   private boardHour = -1;
@@ -1007,12 +1078,14 @@ export class Towns {
     this.cullTimer -= dt;
     if (this.cullTimer > 0 || !this.natureTiles.length) return;
     this.cullTimer = 0.5;
-    const range = this.h.lite ? 480 : 650;
+    // mit Ersatzbildern reichen echte Bäume bis ~330 m, danach übernehmen die Bildflächen bis 1,8 km
+    const range = this.impostorsReady ? (this.h.lite ? 240 : 330) : this.h.lite ? 480 : 650;
     const near = this.h.lite ? 120 : 200;
     for (const t of this.natureTiles) {
       const d = Math.hypot(t.x - cam.x, t.z - cam.z);
       const vis = d < range * t.far + 184;
       if (t.meshes[0].visible !== vis) for (const m of t.meshes) m.visible = vis;
+      if (t.imp) t.imp.visible = !vis && d < 1800;
       // Detailstufe: weiter weg nur jede zweite Blattkarte (Kachelmitte → +184 m bis zur Ecke)
       const g = d < near + 184 ? 'full' : 'half';
       for (const l of t.lods) if (l.mesh.geometry !== l[g]) l.mesh.geometry = l[g];
@@ -1074,7 +1147,12 @@ export class Towns {
         const [tx, tz] = key.split(',').map(Number);
         const meshes = parts.map((part) => instanced(this.h.group, part.geo, part.mat, mats, shadow, true, 'nature-' + kind));
         const lods = parts.flatMap((part, j) => (part.half ? [{ mesh: meshes[j], full: part.geo, half: part.half }] : []));
-        this.natureTiles.push({ x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, meshes, far: kind === 'tree' || kind === 'quiver' ? 1 : 0.7, lods });
+        const tile: NatureTile = { x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, meshes, far: kind === 'tree' || kind === 'quiver' ? 1 : 0.7, lods };
+        this.natureTiles.push(tile);
+        if (kind === 'tree' || kind === 'quiver') {
+          if (!this.impostorSrc.has(kind)) this.impostorSrc.set(kind, { parts, tiles: [] });
+          this.impostorSrc.get(kind)!.tiles.push({ tile, mats });
+        }
       }
     }
     return true;
