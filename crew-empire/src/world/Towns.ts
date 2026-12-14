@@ -33,11 +33,35 @@ export interface TownHost {
   sign(text: string, color: string): THREE.Material;
   entrance(x: number, y: number, z: number, rot: number, w: number, h: number): void;
   busStop(cx: number, cz: number, ox: number, oz: number, dx: number, dz: number): void;
-  robSpot(id: string, name: string, x: number, z: number, nx: number, nz: number, loot: [number, number]): void;
+  robSpot(id: string, name: string, x: number, z: number, nx: number, nz: number, loot: [number, number], bank?: boolean): void;
+  /** Anlaufstelle (Sheriff, Arzt, Arbeitsamt, Waffenladen, Werkstatt): Punkt vor der Tür, Blickrichtung nach draußen */
+  service(kind: ServiceKind, name: string, x: number, z: number, heading: number): void;
   property(id: string, name: string, price: number, tier: number, x: number, z: number, heading: number): void;
   parking(x: number, z: number, heading: number): void;
   dumpster(x: number, z: number): void;
 }
+
+export type ServiceKind = 'police' | 'hospital' | 'jobcenter' | 'gun' | 'tuning';
+
+/** Namen der Anlaufstellen je Kleinstadt: [Name, Schild, Farbe] */
+const CIVIC: Record<string, Record<'police' | 'hospital' | 'tuning' | 'gun' | 'jobcenter' | 'bank', [string, string, string]>> = {
+  palmvale: {
+    police: ['Sheriff Palmvale', 'SHERIFF', '#4aa3ff'],
+    hospital: ['Landarzt Palmvale', 'PRAXIS · NOTDIENST', '#ff5a5a'],
+    tuning: ['Palmvale Garage', 'GARAGE · TUNING', '#ff3d8b'],
+    gun: ['Palmvale Jagd & Sport', 'JAGD · WAFFEN', '#ff4b3a'],
+    jobcenter: ['Arbeitsamt Palmvale', 'ARBEITSAMT', '#3dffa8'],
+    bank: ['Palmvale Credit Union', 'CREDIT UNION', '#3dffb0'],
+  },
+  sierra: {
+    police: ['Sheriff Sierra Rosa', 'SHERIFF', '#4aa3ff'],
+    hospital: ['Clínica Sierra Rosa', 'CLÍNICA · NOTDIENST', '#ff5a5a'],
+    tuning: ['Taller Rosa', 'TALLER · TUNING', '#ff3d8b'],
+    gun: ['Armería del Desierto', 'ARMERÍA', '#ff4b3a'],
+    jobcenter: ['Arbeitsamt Sierra Rosa', 'ARBEITSAMT', '#3dffa8'],
+    bank: ['Desert Savings', 'DESERT SAVINGS', '#3dffb0'],
+  },
+};
 
 /** Natur-Instanz */
 interface Plant { kind: NatureKind; x: number; z: number; y: number; s: number; yaw: number }
@@ -47,10 +71,10 @@ const HOUSE_COLORS = ['#f4efe6', '#cfe3ee', '#f2d9c4', '#dfe8cf', '#f6e6b4', '#e
 const ADOBE_COLORS = ['#d9a77c', '#c98b62', '#e3bf93', '#cf9d74', '#e8cfa9', '#b97a55', '#dcb48c'];
 
 /** Geschäfte je Stadt: Block (a, b) innerhalb der Stadt, Art */
-interface Lot { a: number; b: number; kind: 'gas' | 'shops' | 'motel' }
+interface Lot { a: number; b: number; kind: 'gas' | 'shops' | 'motel' | 'civic' }
 const COMMERCE: Record<string, Lot[]> = {
-  palmvale: [{ a: 2, b: 2, kind: 'gas' }, { a: 2, b: 1, kind: 'shops' }],
-  sierra: [{ a: 3, b: 0, kind: 'gas' }, { a: 2, b: 0, kind: 'shops' }, { a: 1, b: 1, kind: 'motel' }],
+  palmvale: [{ a: 2, b: 2, kind: 'gas' }, { a: 2, b: 1, kind: 'shops' }, { a: 1, b: 1, kind: 'civic' }],
+  sierra: [{ a: 3, b: 0, kind: 'gas' }, { a: 2, b: 0, kind: 'shops' }, { a: 1, b: 1, kind: 'motel' }, { a: 2, b: 1, kind: 'civic' }],
 };
 
 const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string, string, string][] }> = {
@@ -286,11 +310,12 @@ export class Towns {
         const bz0 = lineZ(t.k0 + b) + HALF, bz1 = lineZ(t.k0 + b + 1) - HALF;
         this.blockBase(bx0, bz0, bx1, bz1, desert);
         this.blocks.push({ town: t.id, x0: bx0, z0: bz0, x1: bx1, z1: bz1 });
-        this.streetFurniture(bx0, bz0, bx1, bz1, desert, a, b, t);
         const lot = commerce.find((c) => c.a === a && c.b === b);
+        this.streetFurniture(bx0, bz0, bx1, bz1, desert, a, b, t, lot?.kind === 'civic');
         if (lot?.kind === 'gas') this.gasStation(t, bx0, bz0, bx1, bz1, desert);
         else if (lot?.kind === 'shops') { this.shopRow(t, bx0, bz0, bx1, bz1, desert, shopIdx); shopIdx += 2; }
         else if (lot?.kind === 'motel') this.motel(t, bx0, bx1, bz1);
+        else if (lot?.kind === 'civic') this.civic(t, bx0, bz0, bx1, bz1, desert);
         else for (const [qa, qb] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
           const lx0 = bx0 + SIDEWALK + qa * (bx1 - bx0 - 2 * SIDEWALK) / 2, lz0 = bz0 + SIDEWALK + qb * (bz1 - bz0 - 2 * SIDEWALK) / 2;
           const lx1 = lx0 + (bx1 - bx0 - 2 * SIDEWALK) / 2, lz1 = lz0 + (bz1 - bz0 - 2 * SIDEWALK) / 2;
@@ -314,7 +339,7 @@ export class Towns {
   }
 
   /** Laternen, Hydranten, Bänke, Parkplätze am Straßenrand */
-  private streetFurniture(x0: number, z0: number, x1: number, z1: number, desert: boolean, a: number, b: number, t: TownDef): void {
+  private streetFurniture(x0: number, z0: number, x1: number, z1: number, desert: boolean, a: number, b: number, t: TownDef, civic = false): void {
     const edges = [
       { ax: x0, az: z0, bx: x1, bz: z0, ox: 0, oz: -1 },
       { ax: x1, az: z1, bx: x0, bz: z1, ox: 0, oz: 1 },
@@ -331,7 +356,8 @@ export class Towns {
         this.h.addLamp(lx, lz, Math.atan2(e.ox, e.oz));
       }
       // Palmen (Wüstenstadt) oder Straßenbäume (Kleinstadt) auf dem Gehweg
-      for (const u of [0.2, 0.8]) {
+      // am Dienst-Block nur an den Ecken (Einfahrt der Werkstatt und Türen frei)
+      for (const u of civic ? [0.06, 0.94] : [0.2, 0.8]) {
         const [px, pz] = at(len * u, 1.6);
         if (desert) this.h.palm(px, CURB, pz, this.rng.range(0.85, 1.15));
         else if (this.rng.chance(0.6)) this.plants.push({ kind: 'tree', x: px, z: pz, y: CURB, s: this.rng.range(0.2, 0.26), yaw: this.rng.range(0, 6.28) });
@@ -341,7 +367,7 @@ export class Towns {
         this.h.place('hydrant', hx, hz, Math.atan2(e.ox, e.oz), 0.25);
       }
       // Parkplatz am Fahrbahnrand (Bordstein rechts vom Auto)
-      if (this.rng.chance(0.4)) {
+      if (this.rng.chance(0.4) && !(civic && ei === 0)) {
         const [px, pz] = at(len * this.rng.range(0.3, 0.7), -1.4);
         this.h.parking(px, pz, Math.atan2(-e.oz, e.ox));
       }
@@ -614,6 +640,118 @@ export class Towns {
       if (this.rng.chance(0.3)) this.h.parking(x + 1.6, z0 + SIDEWALK + 5, Math.PI);
     }
     this.h.dumpster(x1 - SIDEWALK - 2, lz0 - 2);
+  }
+
+  /**
+   * Dienst-Block der Kleinstadt: vorne Sheriff und Arzt, hinten Werkstatt und Waffenladen,
+   * an den Seiten Arbeitsamt und Bankfiliale.
+   */
+  private civic(t: TownDef, x0: number, z0: number, x1: number, z1: number, desert: boolean): void {
+    const names = CIVIC[t.id];
+    if (!names) return;
+    const ix0 = x0 + SIDEWALK, ix1 = x1 - SIDEWALK, iz0 = z0 + SIDEWALK, iz1 = z1 - SIDEWALK;
+    const mid = (ix0 + ix1) / 2;
+    const col = (c: string) => new THREE.Color(desert ? this.rng.pick(ADOBE_COLORS) : c);
+    // Vorderseite (Süden): Sheriff und Arzt
+    let d = this.office(ix0 + 1, iz1 - 12, mid - 1, iz1, 's', 7, col('#e9eef3'), names.police, desert);
+    this.h.service('police', names.police[0], d.x, d.z, d.h);
+    d = this.office(mid + 1, iz1 - 12, ix1 - 1, iz1, 's', 6.2, col('#f6f3ee'), names.hospital, desert);
+    this.h.service('hospital', names.hospital[0], d.x, d.z, d.h);
+    // Rotes Kreuz über der Praxis
+    const trim = this.h.trim;
+    trim.setColor(new THREE.Color('#e23b3b'));
+    trim.box(ix1 - 3, CURB + 6.4, iz1 + 0.12, 1.6, 0.5, 0.12, 2);
+    trim.box(ix1 - 3, CURB + 5.85, iz1 + 0.12, 0.5, 1.6, 0.12, 2);
+    // Rückseite (Norden): Werkstatt mit offener Halle und Waffenladen
+    this.workshop(ix0 + 1, iz0, ix0 + 16, iz0 + 12, names.tuning, desert);
+    d = this.office(ix0 + 18, iz0, ix1 - 1, iz0 + 11, 'n', 5.2, col('#cfc8bc'), names.gun, desert);
+    this.h.service('gun', names.gun[0], d.x, d.z, d.h);
+    // Seiten: Arbeitsamt (Westen) und Bank (Osten)
+    const mz0 = iz0 + 13.5, mz1 = iz1 - 13.5;
+    d = this.office(ix0, mz0, ix0 + 9, mz1, 'w', 5, col('#e3ece6'), names.jobcenter, desert);
+    this.h.service('jobcenter', names.jobcenter[0], d.x, d.z, d.h);
+    d = this.office(ix1 - 9, mz0, ix1, mz1, 'e', 5.6, col('#efe6d2'), names.bank, desert);
+    this.h.robSpot(`bank_${t.id}`, names.bank[0], d.x, d.z, 1, 0, [2600, 4600], true);
+    // Säulen vor der Bank
+    trim.setColor(new THREE.Color('#f2efe8'));
+    for (const dz of [-3.2, 3.2]) {
+      trim.box(ix1 + 0.6, CURB, (mz0 + mz1) / 2 + dz, 0.45, 4.6, 0.45, 1);
+      this.h.collision.add({ minX: ix1 + 0.35, minZ: (mz0 + mz1) / 2 + dz - 0.25, maxX: ix1 + 0.85, maxZ: (mz0 + mz1) / 2 + dz + 0.25 });
+    }
+    // Hof in der Mitte: Parkplätze für Streifenwagen und Kunden
+    this.asphalt.top(mid, (mz0 + mz1) / 2, ix1 - ix0 - 22, mz1 - mz0 + 2, CURB + 0.012, 3.4);
+    this.h.parking(mid - 3, (mz0 + mz1) / 2, Math.PI / 2);
+    this.h.parking(mid + 3, (mz0 + mz1) / 2, -Math.PI / 2);
+  }
+
+  /**
+   * Einfacher Flachbau mit Schaufensterfront, Leuchtschild und Glastür.
+   * Gibt den Punkt vor der Tür (Gehweg) und die Blickrichtung nach draußen zurück.
+   */
+  private office(x0: number, z0: number, x1: number, z1: number, face: 's' | 'n' | 'e' | 'w', hgt: number, col: THREE.Color, sign: [string, string, string], desert: boolean): { x: number; z: number; h: number } {
+    const f = this.h.facade, st = this.h.store, trim = this.h.trim;
+    const y0 = CURB, gf = 4.2;
+    const walls: Record<'s' | 'e' | 'n' | 'w', [number, number, number, number]> = {
+      s: [x0, z1, x1, z1], e: [x1, z1, x1, z0], n: [x1, z0, x0, z0], w: [x0, z0, x0, z1],
+    };
+    f.bucket.setColor(col);
+    for (const k of ['s', 'e', 'n', 'w'] as const) {
+      const [ax, az, bx, bz] = walls[k];
+      if (k === face) {
+        st.bucket.wall(ax, az, bx, bz, y0, y0 + gf, st.tileW, st.tileH);
+        f.bucket.wall(ax, az, bx, bz, y0 + gf, y0 + hgt, f.tileW, f.tileH);
+      } else f.bucket.wall(ax, az, bx, bz, y0, y0 + hgt, f.tileW, f.tileH);
+    }
+    this.h.roof.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, y0 + hgt, 6);
+    this.h.collision.add({ minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
+    const rot = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[face];
+    const nx = Math.sin(rot), nz = Math.cos(rot);
+    const [ax, az, bx, bz] = walls[face];
+    const len = Math.hypot(bx - ax, bz - az);
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2;
+    // Gesims / Western-Front und Vordach
+    trim.setColor(col.clone().multiplyScalar(0.88));
+    trim.box(cx + nx * 0.15, y0 + hgt, cz + nz * 0.15, Math.abs(nz) * (len + 0.3) + Math.abs(nx) * 0.3, desert ? 1.1 : 0.4, Math.abs(nx) * (len + 0.3) + Math.abs(nz) * 0.3, 2);
+    trim.setColor(new THREE.Color(desert ? '#6b4a2e' : '#2c4f6e'));
+    trim.box(cx + nx * 0.9, y0 + gf + 0.1, cz + nz * 0.9, Math.abs(nz) * len + Math.abs(nx) * 1.8, 0.15, Math.abs(nx) * len + Math.abs(nz) * 1.8, 2);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len - 1.5, 8), 1.4), this.h.sign(sign[1], sign[2]));
+    plate.position.set(cx + nx * 0.06, y0 + gf + 0.95, cz + nz * 0.06);
+    plate.rotation.y = rot;
+    this.h.group.add(plate);
+    this.h.entrance(cx + nx * 0.01, y0, cz + nz * 0.01, rot, 2.2, 2.7);
+    return { x: cx + nx * 1.5, z: cz + nz * 1.5, h: rot };
+  }
+
+  /** Werkstatt: Halle nach Norden offen, man fährt hinein und hält zum Tunen/Reparieren */
+  private workshop(x0: number, z0: number, x1: number, z1: number, sign: [string, string, string], desert: boolean): void {
+    const f = this.h.facade, trim = this.h.trim;
+    const y0 = CURB, hgt = 5.4, open = 4.6;
+    f.bucket.setColor(new THREE.Color(desert ? '#c9a27a' : '#d8dde2'));
+    f.bucket.wall(x0, z1, x1, z1, y0, y0 + hgt, f.tileW, f.tileH);
+    f.bucket.wall(x1, z1, x1, z0, y0, y0 + hgt, f.tileW, f.tileH);
+    f.bucket.wall(x0, z0, x0, z1, y0, y0 + hgt, f.tileW, f.tileH);
+    // Sturz über dem Tor
+    f.bucket.wall(x1, z0, x0, z0, y0 + open, y0 + hgt, f.tileW, f.tileH);
+    // Innenwände (dunkler), damit man von vorne nicht durch die Halle schaut
+    trim.setColor(new THREE.Color('#3a3d42'));
+    trim.box((x0 + x1) / 2, y0, z1 - 0.2, x1 - x0 - 0.4, hgt - 0.1, 0.2, 1);
+    trim.box(x0 + 0.2, y0, (z0 + z1) / 2, 0.2, hgt - 0.1, z1 - z0 - 0.4, 1);
+    trim.box(x1 - 0.2, y0, (z0 + z1) / 2, 0.2, hgt - 0.1, z1 - z0 - 0.4, 1);
+    trim.box((x0 + x1) / 2, y0 + hgt - 0.15, (z0 + z1) / 2, x1 - x0 - 0.4, 0.1, z1 - z0 - 0.4, 1);
+    // Hallenboden und Hebebühne
+    this.asphalt.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.4, z1 - z0 - 0.4, CURB + 0.014, 3.4);
+    trim.setColor(new THREE.Color('#f2c230'));
+    trim.box(x0 + 2, y0, (z0 + z1) / 2 + 1, 0.3, 2.2, 0.3, 1);
+    trim.box(x1 - 2, y0, (z0 + z1) / 2 + 1, 0.3, 2.2, 0.3, 1);
+    this.h.roof.top((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, y0 + hgt, 6);
+    this.h.collision.add({ minX: x0, minZ: z1 - 0.3, maxX: x1, maxZ: z1 });
+    this.h.collision.add({ minX: x0, minZ: z0, maxX: x0 + 0.3, maxZ: z1 });
+    this.h.collision.add({ minX: x1 - 0.3, minZ: z0, maxX: x1, maxZ: z1 });
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 2, 1.0), this.h.sign(sign[1], sign[2]));
+    plate.position.set((x0 + x1) / 2, y0 + open + 0.45, z0 - 0.06);
+    plate.rotation.y = Math.PI;
+    this.h.group.add(plate);
+    this.h.service('tuning', sign[0], (x0 + x1) / 2, (z0 + z1) / 2 + 0.5, Math.PI);
   }
 
   /** Motel: langer, flacher Bau mit Zimmertüren und Leuchtschild */

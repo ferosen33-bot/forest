@@ -216,7 +216,7 @@ export class Robbery {
       if (spot.bank) this.others.set(from.id, spot);
       if (d < 90) h.alarm(spot);
       if (h.job === 'police') {
-        h.toast(spot.bank ? '🚨🚨 GROSSALARM: Bankraub bei Solara Bay Savings!' : `🚨 Stiller Alarm: Überfall auf ${spot.name}!`, 'bad');
+        h.toast(spot.bank ? `🚨🚨 GROSSALARM: Bankraub bei ${spot.name}!` : `🚨 Stiller Alarm: Überfall auf ${spot.name}!`, 'bad');
         h.chat.add('call', spot.bank ? ' Bankraub läuft – alle Einheiten, GPS gesetzt.' : ' Überfall läuft – GPS gesetzt.', `🚨 ALARM ${spot.name}`);
         h.setWaypoint(spot, `🚨 ${spot.bank ? 'Bankraub' : 'Überfall'}: ${spot.name}`);
       } else if (spot.bank && d < 120) {

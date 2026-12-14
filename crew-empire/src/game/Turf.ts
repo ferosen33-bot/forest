@@ -8,6 +8,7 @@ import * as Tex from '../world/Textures';
 import { CREW_COLOR, factionById, RIVALS, rivalOutfit } from './Factions';
 import type { GameContext } from './Context';
 import { sameGang } from './Gang';
+import { lineX, lineZ, TOWNS } from '../world/WorldMap';
 import { GANG_CLAIM_TIME, GANG_INCOME, TurfLedger } from './GangTurf';
 
 export interface Spot {
@@ -85,12 +86,20 @@ export class Turf {
         if (!nearHq && (i + k) % 2 === 0) candidates.push({ i, k });
       }
     }
-    candidates.forEach(({ i, k }, idx) => {
-      const pos = new THREE.Vector3(city.roadCenters[i], 0, city.roadCenters[k]);
+    const places: { pos: THREE.Vector3; name: string; faction?: number }[] = candidates.map(({ i, k }, idx) => ({
+      pos: new THREE.Vector3(city.roadCenters[i], 0, city.roadCenters[k]), name: STREET_NAMES[idx % STREET_NAMES.length],
+    }));
+    // je zwei Kreuzungen in den Kleinstädten (hinten angehängt, damit alte Spielstände passen)
+    for (const t of TOWNS) {
+      if (t.id === 'solara') continue;
+      const pts: [number, number, string][] = [[t.i0 + 1, t.k0 + 1, 'Nord'], [t.i1 - 1, t.k1 - 1, 'Süd']];
+      for (const [i, k, n] of pts) places.push({ pos: new THREE.Vector3(lineX(i), 0, lineZ(k)), name: `${t.name} ${n}`, faction: t.id === 'palmvale' ? 1 : 2 });
+    }
+    places.forEach(({ pos, name, faction: fi }, idx) => {
       // Fraktion nach Stadtviertel, Stärke nach Entfernung vom HQ
       const fx = pos.x < 0 ? 0 : 1;
       const fz = pos.z < 0 ? 0 : 1;
-      const faction = RIVALS[(fx + fz * 2) % RIVALS.length];
+      const faction = RIVALS[(fi ?? fx + fz * 2) % RIVALS.length];
       const dist = pos.distanceTo(city.spawnPoint);
       const tier = dist < 90 ? 1 : dist < 160 ? 2 : 3;
 
@@ -110,7 +119,7 @@ export class Turf {
       ctx.scene.add(beam);
 
       const spot: Spot = {
-        id: idx, name: STREET_NAMES[idx % STREET_NAMES.length], position: pos,
+        id: idx, name, position: pos,
         owner: ctx.state.ownedSpots.includes(idx) ? 0 : faction.id, tier, guards: [], progress: 0, gangProgress: 0, gangColor: null, respawnTimer: 0,
         ring, beam, ringMat, beamMat,
       };

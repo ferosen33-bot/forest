@@ -62,7 +62,7 @@ import { EmotePanel } from '../ui/Emotes';
 import { Boomboxes } from '../world/Boombox';
 import { drunkStage, DRUNK_MAX, SOBER_RATE } from '../game/Drunk';
 import type { MenuItem } from '../ui/Chat';
-import type { RobSpot } from '../world/City';
+import type { RobSpot, Service } from '../world/City';
 import { Chat } from '../ui/Chat';
 import { saveServerUrl, normalizeServer, serverUrl } from '../net/Transport';
 
@@ -966,11 +966,14 @@ export class Game implements GameContext {
       if (q.kind === 'wardrobe') return { label: 'Kleider\u00ADschrank', run: () => this.openCreator() };
       return { label: 'Fernsehen', run: () => this.watchTv() };
     }
-    for (const kind of ['police', 'hospital'] as const) {
-      if (!this.car && p.distanceTo(this.buildingDoor(kind)) < 2.6) return { label: kind === 'police' ? 'Revier betreten' : 'Krankenhaus betreten', run: () => this.enterBuilding(kind) };
+    const svc = this.car ? null : this.city.serviceAt(p.x, p.z);
+    if (svc) {
+      const solara = svc.town === 'solara';
+      if (svc.kind === 'police') return { label: solara ? 'Revier betreten' : 'Sheriff betreten', run: () => this.enterBuilding('police', svc) };
+      if (svc.kind === 'hospital') return { label: solara ? 'Krankenhaus betreten' : 'Praxis betreten', run: () => this.enterBuilding('hospital', svc) };
+      if (svc.kind === 'jobcenter') return { label: solara ? 'Jobcenter' : 'Arbeitsamt', run: () => this.openJobcenter() };
+      if (svc.kind === 'gun') return { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
     }
-    if (!this.car && p.distanceTo(this.city.jobcenterPoint) < 2.6) return { label: 'Jobcenter', run: () => this.openJobcenter() };
-    if (!this.car && p.distanceTo(this.city.gunShopPoint) < 2.6) return { label: 'Waffen\u00ADladen', run: () => this.gun.openShop() };
     const work = this.car ? null : this.work.action(p);
     if (work) return work;
     const home = this.properties.near(p);
@@ -1838,11 +1841,10 @@ export class Game implements GameContext {
 
   // ---------------------------------------------------------------- Revier & Krankenhaus
 
-  private buildingDoor(kind: BuildingKind): THREE.Vector3 {
-    return kind === 'police' ? this.city.policePoint : this.city.hospitalPoint;
-  }
+  /** Anlaufstelle, durch die man das Revier/die Praxis betreten hat */
+  private buildingSvc: Service | null = null;
 
-  private enterBuilding(kind: BuildingKind): void {
+  private enterBuilding(kind: BuildingKind, svc: Service): void {
     if (kind === 'police' && this.police.active && this.rp.job !== 'police') {
       this.bus.emit('toast', { text: 'Mit Fahndung ins Revier? Lieber nicht …', kind: 'bad' });
       return;
@@ -1850,9 +1852,11 @@ export class Game implements GameContext {
     this.audio.door();
     this.fadeThen(() => {
       this.building = kind;
-      this.roomNow = BUILDING_ROOM[kind];
+      this.buildingSvc = svc;
+      // jede Stadt hat ihren eigenen Raum (Spieler in Palmvale treffen sich nicht mit denen in Solara)
+      this.roomNow = BUILDING_ROOM[kind] + (svc.town === 'solara' ? '' : '_' + svc.town);
       this.openInterior(new PublicInterior(kind));
-      this.bus.emit('toast', { text: `${BUILDING_NAME[kind]} – am Empfang wird dir geholfen`, kind: 'info' });
+      this.bus.emit('toast', { text: `${svc.name} – am Empfang wird dir geholfen`, kind: 'info' });
     });
   }
 
@@ -1862,9 +1866,9 @@ export class Game implements GameContext {
     this.audio.door();
     this.fadeThen(() => {
       this.closeInterior();
-      // Eingang liegt an der Südseite: ein Stück vor die Tür, Blick zur Straße
-      const door = this.buildingDoor(kind).clone();
-      this.placeOutside(door, 0);
+      // ein Stück vor die Tür, Blick zur Straße
+      const svc = this.buildingSvc ?? this.city.nearestService(kind, this.player.position.x, this.player.position.z);
+      this.placeOutside(svc.pos.clone(), svc.heading);
     });
   }
 
@@ -1930,8 +1934,8 @@ export class Game implements GameContext {
         else g.bus.emit('toast', { text: 'Admin-Anzug gilt außerhalb des Dienstes', kind: 'info' });
       },
       gpsStation: (j) => {
-        const p = j === 'police' ? g.city.policePoint : g.city.hospitalPoint;
-        g.setWaypoint({ x: p.x, z: p.z }, j === 'police' ? 'GPS: Polizeirevier – Empfang' : 'GPS: St. Solara Klinik – Empfang');
+        const sv = g.city.nearestService(j === 'police' ? 'police' : 'hospital', g.player.position.x, g.player.position.z);
+        g.setWaypoint({ x: sv.pos.x, z: sv.pos.z }, `GPS: ${sv.name} – Empfang`);
       },
       get adminKey() { return adminKey(); },
       setAdminKey: (k) => { saveAdminKey(k); void g.mp.restart(); },
@@ -1967,7 +1971,7 @@ export class Game implements GameContext {
     items.push({ label: '❓ Hilfe & Infos', run: () => this.deskHelp(kind) });
     const clerk = this.interior instanceof PublicInterior ? this.interior.clerk.name : 'Empfang';
     const greet = app?.job === job && app.status === 'rejected' && !role ? 'Deine letzte Bewerbung wurde leider abgelehnt.' : 'Wie kann ich helfen?';
-    this.chat.menu(clerk, `${BUILDING_NAME[kind]} · ${greet}`, items);
+    this.chat.menu(clerk, `${this.buildingSvc?.name ?? BUILDING_NAME[kind]} · ${greet}`, items);
   }
 
   private applyForm(job: StaffJob): void {
@@ -1998,7 +2002,7 @@ export class Game implements GameContext {
         if (tx.length < 3) return 'Bitte kurz beschreiben, worum es geht.';
         const msg = kind === 'police' ? `[Anzeige] ${tx}` : `[Klinik] ${tx}`;
         this.chat.add('call', `: ${msg}`, `📞 NOTRUF von ${this.state.playerName}`);
-        this.mp.chat('call', msg, this.buildingDoor(kind));
+        this.mp.chat('call', msg, (this.buildingSvc ?? this.city.nearestService(kind, this.player.position.x, this.player.position.z)).pos);
         const on = [...this.mp.remotes.values()].filter((r) => r.state.job === (kind === 'police' ? 'police' : 'medic')).length;
         this.bus.emit('toast', { text: on ? `Weitergeleitet an ${on} im Dienst` : 'Aufgenommen – gerade ist niemand im Dienst', kind: on ? 'good' : 'info' });
         return null;
@@ -2097,7 +2101,7 @@ export class Game implements GameContext {
   private checkTuningZone(dt: number): void {
     const v = this.car;
     if (!v || this.tuning.isOpen) { this.tuningStop = 0; return; }
-    const tp = this.city.tuningPoint;
+    const tp = this.city.nearestService('tuning', v.position.x, v.position.z).pos;
     const d = Math.hypot(v.position.x - tp.x, v.position.z - tp.z);
     if (d > 9) this.tuningLatch = false;
     if (!this.tuningLatch && d < 3.6 && Math.abs(v.speed) < 1.5) {
@@ -2138,8 +2142,13 @@ export class Game implements GameContext {
   private pois(): { x: number; z: number; color: string }[] {
     if (this.interior) return [];
     const list = this.city.properties.map((d) => ({ x: d.door.x, z: d.door.z, color: this.properties.owned(d.id) ? '#55ff9a' : '#ffffff' }));
-    list.push({ x: this.city.tuningPoint.x, z: this.city.tuningPoint.z, color: '#ff3d8b' });
-    list.push({ x: this.city.gunShopPoint.x, z: this.city.gunShopPoint.z, color: '#ff4b3a' });
+    for (const sv of this.city.services) {
+      if (sv.kind === 'tuning') list.push({ x: sv.pos.x, z: sv.pos.z, color: '#ff3d8b' });
+      else if (sv.kind === 'gun') list.push({ x: sv.pos.x, z: sv.pos.z, color: '#ff4b3a' });
+      else if (sv.kind === 'police') list.push({ x: sv.pos.x, z: sv.pos.z, color: '#4aa3ff' });
+      else if (sv.kind === 'hospital') list.push({ x: sv.pos.x, z: sv.pos.z, color: '#ff5a5a' });
+      else list.push({ x: sv.pos.x, z: sv.pos.z, color: '#3dffa8' });
+    }
     // Läden zum Ausrauben (gelb; leer = grau) – nicht für Polizei im Dienst
     if (this.rp.job !== 'police') {
       for (const r of this.city.robSpots) list.push({ x: r.x, z: r.z, color: this.robbery.emptyFor(r.id) > 0 ? '#7a7a7a' : r.bank ? '#3dffb0' : '#ffcf3f' });
@@ -2248,7 +2257,7 @@ export class Game implements GameContext {
       toggleRadio: () => g.toggleRadio(),
       incomeInfo: () => `Einkommen: ${g.turf.incomePerTick()} $ alle ${BALANCE.turf.incomeInterval} s.`,
       properties: () => g.city.properties.map((d) => ({ def: d, owned: g.properties.owned(d.id) })),
-      tuningPoint: g.city.tuningPoint,
+      get tuningPoint() { return g.city.nearestService('tuning', g.player.position.x, g.player.position.z).pos; },
       reset: async () => {
         g.running = false;
         await g.cloud?.clear();

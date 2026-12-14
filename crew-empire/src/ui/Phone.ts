@@ -614,7 +614,7 @@ export class Phone {
     act('booth', () => route(h.nearestBooth(), 'GPS: Telefonzelle', 'Keine Telefonzelle frei'));
     act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
     act('hq', () => route(h.city.hqRecruitPoint, 'GPS: HQ', ''));
-    act('tuning', () => route(h.tuningPoint, 'GPS: Neon Motors Tuning', ''));
+    act('tuning', () => route(h.tuningPoint, 'GPS: nächste Werkstatt', ''));
     scr.querySelectorAll<HTMLElement>('[data-home]').forEach((b) => b.addEventListener('click', () => {
       h.click();
       const p = h.properties()[Number(b.dataset.home)];
@@ -812,10 +812,13 @@ export class Phone {
     };
     for (const s of h.spots()) dot(s.position.x, s.position.z, 7, s.owner === 0 ? CREW_COLOR : factionById(s.owner)?.color ?? '#ff4a5a');
     for (const b of h.booths()) dot(b.x, b.z, 4, '#5ce1ff');
-    dot(h.city.policePoint.x, h.city.policePoint.z, 6, '#4aa3ff');
-    dot(h.city.jobcenterPoint.x, h.city.jobcenterPoint.z, 6, '#3dffa8');
+    for (const sv of h.city.services) {
+      if (sv.kind === 'police') dot(sv.pos.x, sv.pos.z, 6, '#4aa3ff');
+      else if (sv.kind === 'hospital') dot(sv.pos.x, sv.pos.z, 6, '#ff5a5a');
+      else if (sv.kind === 'jobcenter') dot(sv.pos.x, sv.pos.z, 6, '#3dffa8');
+      else if (sv.kind === 'gun') dot(sv.pos.x, sv.pos.z, 6, '#ff4b3a');
+    }
     dot(h.city.fishMarketPoint.x, h.city.fishMarketPoint.z, 5, '#3dffa8');
-    dot(h.city.gunShopPoint.x, h.city.gunShopPoint.z, 6, '#ff4b3a');
     for (const { def, owned } of h.properties()) {
       ctx.fillStyle = '#111';
       ctx.fillRect(X(def.door.x) - 7, Z(def.door.z) - 7, 14, 14);
@@ -826,7 +829,7 @@ export class Phone {
     ctx.font = 'bold 15px system-ui';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🔧', X(h.tuningPoint.x), Z(h.tuningPoint.z));
+    for (const sv of h.city.services) if (sv.kind === 'tuning') ctx.fillText('🔧', X(sv.pos.x), Z(sv.pos.z));
     const hq = h.city.hqRecruitPoint;
     ctx.fillStyle = CREW_COLOR;
     ctx.fillRect(X(hq.x) - 7, Z(hq.z) - 7, 14, 14);

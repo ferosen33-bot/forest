@@ -15,8 +15,8 @@ import { addInteriors, INTERIOR_UNIFORMS } from './WindowInteriors';
 import { buildEntrance, buildGarageDoor } from './Entrances';
 import { TrafficSignals, type Light } from './TrafficLights';
 import { DIRS, RoadGraph, type Dir } from './RoadGraph';
-import { RoadMask, SOLARA_I0, SOLARA_K0, WORLD, XS, ZS } from './WorldMap';
-import { Towns } from './Towns';
+import { RoadMask, SOLARA_I0, SOLARA_K0, townOfPoint, WORLD, XS, ZS } from './WorldMap';
+import { Towns, type ServiceKind } from './Towns';
 import { StreetProps } from './StreetProps';
 import { BeachProps } from './BeachProps';
 import { buildFishMarket, buildJetty, buildYard, JETTY, JETTY_Y } from './WorkSites';
@@ -107,6 +107,17 @@ const ROB_SHOPS: { name: string; sign: string; color: string; loot: [number, num
   { name: 'Marina Tankshop', sign: 'TANKSHOP', color: '#ff5a3c', loot: [300, 560] },
 ];
 
+/** Anlaufstelle: Revier, Arzt, Arbeitsamt, Waffenladen, Werkstatt – in Solara Bay und in den Kleinstädten */
+export interface Service {
+  kind: ServiceKind;
+  town: string;
+  name: string;
+  /** Punkt vor der Tür (bzw. Mitte der Werkstatthalle) */
+  pos: THREE.Vector3;
+  /** Blickrichtung beim Hinausgehen */
+  heading: number;
+}
+
 export interface RobSpot {
   id: string;
   name: string;
@@ -172,6 +183,8 @@ export class City {
   /** Tuning-Werkstatt: Mitte der Halle (hier hält man zum Tunen) */
   readonly tuningPoint = new THREE.Vector3();
   readonly properties: PropertyDef[] = [];
+  /** alle Anlaufstellen (Solara Bay zuerst) */
+  readonly services: Service[] = [];
   /** Ampeln aller Kreuzungen (Phasen + Modelle) */
   signals!: TrafficSignals;
   /** Straßen im ganzen Land (Städte + Landstraßen) */
@@ -261,6 +274,13 @@ export class City {
     this.buildRoadMarkings();
     this.buildBeach();
     this.buildTowns();
+    this.services.unshift(
+      { kind: 'police', town: 'solara', name: 'Polizeirevier Solara Bay', pos: this.policePoint, heading: 0 },
+      { kind: 'hospital', town: 'solara', name: 'St. Solara Klinik', pos: this.hospitalPoint, heading: 0 },
+      { kind: 'jobcenter', town: 'solara', name: 'Jobcenter Solara Bay', pos: this.jobcenterPoint, heading: 0 },
+      { kind: 'gun', town: 'solara', name: 'Waffenladen Solara Bay', pos: this.gunShopPoint, heading: Math.atan2(this.gunShopNormal.x, this.gunShopNormal.z) },
+      { kind: 'tuning', town: 'solara', name: 'Neon Motors Tuning', pos: this.tuningPoint, heading: 0 },
+    );
     this.finalizeBuildings();
     this.finalizeLamps();
     this.finalizeProps();
@@ -271,6 +291,23 @@ export class City {
   }
 
   /** Bodenhöhe (Gehweg ist eine Bordsteinkante höher als die Straße). */
+  /** nächste Anlaufstelle einer Art (Luftlinie) */
+  nearestService(kind: ServiceKind, x: number, z: number): Service {
+    let best: Service | null = null, bd = Infinity;
+    for (const sv of this.services) {
+      if (sv.kind !== kind) continue;
+      const d = Math.hypot(sv.pos.x - x, sv.pos.z - z);
+      if (d < bd) { bd = d; best = sv; }
+    }
+    return best!;
+  }
+
+  /** Anlaufstelle in Reichweite (zu Fuß) */
+  serviceAt(x: number, z: number, r = 2.6): Service | null {
+    for (const sv of this.services) if (Math.hypot(sv.pos.x - x, sv.pos.z - z) < r) return sv;
+    return null;
+  }
+
   groundHeight(x: number, z: number): number {
     if (x >= CITY.half && x <= CITY.half + 6 && Math.abs(z) <= CITY.half) return CITY.curb; // Promenade
     if (x > CITY.half) {
@@ -1006,7 +1043,8 @@ export class City {
         const hx = Math.abs(dx) * 1.95 + Math.abs(ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(oz) * 0.82;
         this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
       },
-      robSpot: (id, name, x, z, nx, nz, loot) => this.robSpots.push({ id, name, x, z, nx, nz, loot }),
+      robSpot: (id, name, x, z, nx, nz, loot, bank) => this.robSpots.push({ id, name, x, z, nx, nz, loot, bank }),
+      service: (kind, name, x, z, heading) => { this.services.push({ kind, town: townOfPoint(x, z)?.id ?? 'land', name, pos: new THREE.Vector3(x, CITY.curb, z), heading }); },
       property: (id, name, price, tier, x, z, heading) => this.properties.push({ id, name, price, tier, door: new THREE.Vector3(x, CITY.curb, z), heading }),
       parking: (x, z, heading) => this.parkingSpots.push({ position: new THREE.Vector3(x, 0, z), heading }),
       dumpster: (x, z) => {
