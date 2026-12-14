@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Character } from '../entities/Character';
 import type { Vehicle } from '../entities/Vehicle';
-import { CITY } from '../world/City';
+import { townOfPoint } from '../world/WorldMap';
 import type { GameContext } from './Context';
 import { civilianOutfit } from './Factions';
 
@@ -39,10 +39,15 @@ export class Taxi {
     return null;
   }
 
-  private sidewalkSpot(minFrom: THREE.Vector3, minD: number, maxD: number): THREE.Vector3 {
+  /** Punkt am Gehwegrand eines Blocks (Solara Bay oder Kleinstadt) im Abstand minD..maxD */
+  private sidewalkSpot(minFrom: THREE.Vector3, minD: number, maxD: number, overland = false): THREE.Vector3 | null {
     const { city } = this.ctx;
-    for (let t = 0; t < 60; t++) {
-      const b = city.blocks[Math.floor(Math.random() * city.blocks.length)];
+    const pool: { x0: number; z0: number; x1: number; z1: number }[] = overland
+      ? [...city.blocks, ...city.towns.blocks].filter((b) => Math.hypot((b.x0 + b.x1) / 2 - minFrom.x, (b.z0 + b.z1) / 2 - minFrom.z) > minD)
+      : [...city.blocks, ...city.towns.blocks];
+    if (!pool.length) return null;
+    for (let t = 0; t < 80; t++) {
+      const b = pool[Math.floor(Math.random() * pool.length)];
       const side = Math.floor(Math.random() * 4);
       const u = 0.2 + Math.random() * 0.6;
       const p = new THREE.Vector3();
@@ -51,9 +56,9 @@ export class Taxi {
       else if (side === 2) p.set(b.x0 + (b.x1 - b.x0) * u, 0, b.z0 + 0.8);
       else p.set(b.x0 + 0.8, 0, b.z0 + (b.z1 - b.z0) * u);
       const d = p.distanceTo(minFrom);
-      if (d >= minD && d <= maxD) return p.setY(CITY.curb);
+      if (d >= minD && d <= maxD) return p.setY(city.groundHeight(p.x, p.z));
     }
-    return city.spawnPoint.clone();
+    return null;
   }
 
   update(dt: number, car: Vehicle | null): void {
@@ -67,7 +72,9 @@ export class Taxi {
     if (this.phase === 'idle') {
       this.cooldown -= dt;
       if (this.cooldown > 0) return;
-      this.pickupPos.copy(this.sidewalkSpot(p, 50, 160));
+      const spot = this.sidewalkSpot(p, 50, 160);
+      if (!spot) { this.cooldown = 4; return; } // auf freier Strecke wartet niemand
+      this.pickupPos.copy(spot);
       const c = new Character('civilian', civilianOutfit(Math.floor(Math.random() * 1e9)), 40, null, 'Fahrgast');
       c.position.copy(this.pickupPos);
       this.ctx.scene.add(c.object);
@@ -86,13 +93,15 @@ export class Taxi {
       if (p.distanceTo(this.pickupPos) < 7 && Math.abs(car!.speed) < 2.5) {
         c.dispose();
         this.passenger = null;
-        this.target.copy(this.sidewalkSpot(p, 120, 320));
+        // jede fünfte Fahrt geht über Land in eine andere Stadt
+        const far = Math.random() < 0.2 ? this.sidewalkSpot(p, 600, 2200, true) : null;
+        this.target.copy(far ?? this.sidewalkSpot(p, 120, 320) ?? this.sidewalkSpot(p, 60, 600) ?? p);
         this.startPos.copy(p);
         const dist = this.target.distanceTo(p);
-        this.timer = Math.round(dist / 9 + 20);
+        this.timer = Math.round(far ? dist / 15 + 40 : dist / 9 + 20);
         this.phase = 'ride';
         this.marker.position.copy(this.target);
-        this.ctx.bus.emit('toast', { text: `Fahrgast eingestiegen – ${Math.round(dist)} m, ${this.timer} s`, kind: 'good' });
+        this.ctx.bus.emit('toast', { text: far ? `Überlandfahrt! ${town(this.target)} – ${Math.round(dist)} m, ${this.timer} s` : `Fahrgast eingestiegen – ${Math.round(dist)} m, ${this.timer} s`, kind: 'good' });
       }
       return;
     }
@@ -101,7 +110,7 @@ export class Taxi {
       if (p.distanceTo(this.target) < 8 && Math.abs(car!.speed) < 3) {
         const dist = this.startPos.distanceTo(this.target);
         const fast = this.timer > 0;
-        const fare = Math.round(35 + dist * 0.55 + (fast ? 40 : 0));
+        const fare = Math.round(35 + Math.min(dist, 600) * 0.55 + Math.max(0, dist - 600) * 0.35 + (fast ? 40 : 0));
         const tip = fast ? Math.round(fare * 0.25) : 0;
         this.ctx.state.taxiFares++;
         this.ctx.bus.emit('toast', { text: fast ? `Fahrt bezahlt + ${tip} $ Trinkgeld!` : 'Fahrt bezahlt (zu spät, kein Trinkgeld)', kind: 'good' });
@@ -121,4 +130,8 @@ export class Taxi {
     this.marker.visible = false;
     this.cooldown = 2;
   }
+}
+
+function town(p: THREE.Vector3): string {
+  return 'nach ' + (townOfPoint(p.x, p.z)?.name ?? 'Solara Bay');
 }

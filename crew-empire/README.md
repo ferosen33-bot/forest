@@ -120,6 +120,11 @@ modernen Open-World-Spielen inspiriert, kopiert aber keins davon.
 ![Neue Autos (Sketchfab, CC BY 4.0, Daniel Zhabotinsky): Limousine, Sportwagen, Muscle-Car, SUV, Taxi](docs/screenshot-105.png)
 ![Taxi mit Dachschild und Streifenwagen mit Lichtbalken](docs/screenshot-106.png)
 ![Neue Haare und Bart: MakeHuman-Kurzhaar mit Fell-Bart, Seitenansicht, Zopf](docs/screenshot-107.png)
+![Palmvale von oben: Vorort mit Ziegeldächern, Tankstelle und Ladenzeile](docs/screenshot-108.png)
+![Palmvale: Straße mit Landhaus, Garage, Hecke und Jacaranda-Baum](docs/screenshot-109.png)
+![Sierra Rosa: Wüstenstadt mit Lehmhäusern, Palmen und Motel](docs/screenshot-110.png)
+![Land zwischen den Städten: Wiese mit Bäumen und Hügeln](docs/screenshot-111.png)
+![Handy-Karte „Ganzes Land“ mit GPS-Route nach Palmvale](docs/screenshot-112.png)
 
 Technik: **Three.js** (WebGL, PBR, HDR) + **TypeScript** + **Vite**. Das Spiel läuft im Handy-Browser
 und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
@@ -129,6 +134,7 @@ und lässt sich mit **Capacitor** als Android- oder iOS-App verpacken.
 | Bereich | Inhalt |
 | --- | --- |
 | **Stadt** | Prozedurales „Solara Bay“: 5×5 Blöcke, Downtown mit Glastürmen, pastellfarbene Art-déco-Häuser zum Strand hin, Läden mit Neonschildern, Polizeirevier, Krankenhaus mit Notaufnahme und Hubschrauber-Landeplatz, HQ. Gebäude mit 3D-Fensterrahmen, steinernen Stürzen (Backstein), Art-déco-„Augenbrauen“ über den Fenstern, Fensterläden, Balkonen, Feuertreppen mit Treppen und Leiter, Ladentüren mit Rahmen, Stufe und Wandleuchte sowie Drehtüren mit Vordach an Glastürmen. **Hinter jedem Fenster liegt ein echter Raum** (Interior Mapping im Shader, ohne zusätzliche Dreiecke), und die Fenster sitzen in einer Laibung: je nach Baustil 15–22 cm tief in der Wand, mit Seiten, Sturz und Fensterbank, die je nach Blickwinkel sichtbar werden und passend beleuchtet sind: Wohnungen mit Wänden, Holzdielen, Teppich, Tür, Bild, Regal, Sofa, Tisch mit Stehlampe oder Zimmerpflanze, dazu Vorhänge, Jalousien und Rollos an der Scheibe. Nachts brennt in einem Teil der Wohnungen Licht, in manchen flimmert ein Fernseher. Glastürme zeigen Großraumbüros mit Rasterdecke, Leuchtpaneelen, Schreibtischreihen und Bildschirmen. Läden haben Regalwände mit Waren, Theke mit Kasse, Warenständer und Lichtleisten; geschlossene Läden Alu-Rollläden. Eingänge (Crew-HQ, Polizei, Wohnungen) sind Glastüren mit Zarge, Griffstangen, Hausnummer und beleuchtetem Foyer, das HQ hat ein Sektionaltor mit Fensterreihe, Torkasten, Wandleuchten und Prallschutz-Pfosten. Auf der Straße: Ampeln an allen Kreuzungen (Mast mit Ausleger, Fußgängerampeln, beleuchtete Straßennamen wie „Ocean Drive“), Haltelinien, Kanaldeckel, Gullys mit Einlauf im Bordstein, Bushaltestellen mit leuchtender Werbung und Parkuhren. Dazu eine Strandpromenade mit Palmen (geringelte Stämme mit Normal Map, vertrocknete Wedel unter der Krone), Sonnenschirmen aus einzelnen Stoffbahnen mit Streben und Volant, Liegen mit Alurahmen, Holzlatten und Auflagen, Handtüchern, Strandtaschen und Kühlboxen, Rettungstürmen mit Geländer, Rampe, Fenstern, Fahne und Rettungsring, zwei Beachvolleyball-Feldern sowie ein Meer mit eigenem Wasser-Shader (Fresnel, Sonnenglitzern, Schaum) |
+| **Großkarte** | Neben Solara Bay gibt es jetzt zwei Kleinstädte: **Palmvale** im Grünen (Vorort mit Satteldach-Häusern, Garagen, Rasen, Hecken, Tankstelle, Markt und Diner) und **Sierra Rosa** in der Wüste (Lehmhäuser mit Flachdach, Holzbalken und Schattendach, Palmen, Tankstelle, Cantina, Trading Post und das „Motel Desierto“). Verbunden über vier Landstraßen (Route 1–3 und die Küstenstraße) mit Mittellinie, Leitpfosten, Ortsschildern und Wegweisern an den Kreuzungen. Die Karte ist rund 1,6 × 1,7 km groß statt 0,4 km. Dazwischen Wiesen, Hügel am Horizont und eine rote Wüste im Süden mit **echten Pflanzen- und Felsmodellen** (Poly Haven, CC0): Jacaranda-Bäume, Köcherbäume, Rooibos-Sträucher, Findlinge, Totholz. KI-Autos fahren auch über Land (schneller als in der Stadt). In den Kleinstädten gibt es Häuser zum Kaufen (Landhaus, Lehmhaus, Motelzimmer), Läden zum Überfallen und Bushaltestellen. **Navi:** Das GPS rechnet die Route über die Straßen und zeichnet sie auf Minikarte und Handy-Karte; die Handy-Karte hat die Ansichten „Solara Bay“ und „Ganzes Land“. Die Spedition fährt jede zweite Tour in eine andere Stadt (mehr Lohn), und im Taxi geht etwa jede fünfte Fahrt über Land. |
 | **Tag & Nacht** | Eine Spielstunde pro echter Minute. Der Himmel besteht aus 7 echten Himmelsfotos (HDRI): Mittag mit Quellwolken, Nachmittag, goldene Stunde, Sonnenuntergang, Nachglühen, Dämmerung und Sternenhimmel mit Milchstraße. Sie werden je nach Sonnenstand überblendet und so gedreht, dass ihre Sonne zur Spielsonne passt. Dunst und Spiegelungen übernehmen die Farben des Fotos. Fenster, Laternen, Neon und Scheinwerfer schalten sich passend ein |
 | **Grafik** | Echte Foto-Texturen (PBR mit Normal- und Rauheitskarten) für Asphalt mit Rissen, Gehwegplatten, Strandsand, Dächer und Böden der Wohnungen. Ein Shader bricht Kachelmuster auf großen Flächen auf, auf den Fassaden liegt eine feine Putzstruktur. Dazu HDR, AgX-Tone-Mapping, Schatten, Umgebungsverdeckung (N8AO), Bloom, SMAA und Farbkorrektur mit Vibrance (kräftige Florida-Farben statt grauem Dunst). Auf den Gehwegen stehen echte Modelle: Bänke, Hydranten, Mülltonnen, Müllsäcke und Stromkästen, in den Wohnungen Sessel, Loungesessel, Couchtisch, Barhocker und Pflanzen. Palmen wiegen im Wind, beim Driften qualmen die Reifen. Fassaden mit echten Balkonen, Fensterbänken, Klimageräten und Markisen, auf den Dächern Wassertanks, Lüftungsanlagen und Antennen, moderne Mastleuchten mit geschwungenem Ausleger. 4 Grafikstufen, die bei zu wenig FPS automatisch gesenkt werden |
 | **Look & Atmosphäre** | Eigene Art-Direction für Solara Bay: kräftige Küstenfarben (Flamingo, Mint, Lagune, Pfirsich, Lavendel) statt grauer Kästen, weiße Art-déco-Gesimse, weit auskragende „Augenbrauen“ über jeder Fensterreihe (werfen lange Schattenlinien), Zierbänder unter der Dachkante und senkrechte **Hotel-Schilder** mit erfundenen Namen (SOLARA, AZURINE, CORALINE …) samt gestufter Krone. Neonröhren an Dachkanten, Lichtkronen und LED-Kanten an Glastürmen und an der Skyline – tagsüber farbiges Glas, nachts gleißend. **Dunst mit Höhe und Sonne:** am Boden dicht, Turmspitzen ragen heraus, im Gegenlicht leuchtet der Dunst golden. Neue Lichtstimmung über den Tag (glühend orangefarbener Sonnenuntergang, pink-violette blaue Stunde, tiefblaue Nacht mit violettem Stadtschein), Farbkorrektur im Teal-&-Orange-Look mit leichter Objektiv-Aberration. Nachts glänzt der Asphalt wie nach einem Schauer und spiegelt Neon und Laternen. Zum Start ein **Kino-Intro**: 14 Sekunden Kameraflug vom Meer über Strand und Hotels die Allee entlang bis zur eigenen Figur, mit Kinobalken und Titel „SOLARA BAY“ (Tippen oder Taste überspringt, `?nointro` schaltet es ab) |
@@ -309,7 +315,9 @@ src/
     WorkSites.ts        Betriebshof am Jobcenter, Angelstege, Fischmarkt
     Tracers.ts          Leuchtspuren und Einschlag-Funken der Schüsse
     Decals.ts           Einschusslöcher (Wand, Boden, Blech) und Sprünge in Autoscheiben
-    RoadGraph.ts        Straßennetz für Verkehr und Polizei (getestet)
+    RoadGraph.ts        Straßennetz für Verkehr, Polizei und Navi, mit Wegsuche (getestet)
+    WorldMap.ts         Großkarte: Raster, Städte, Landstraßen, Straßenmaske (getestet)
+    Towns.ts            Kleinstädte Palmvale und Sierra Rosa, Landstraßen, Gelände, Natur
     Textures.ts, LightPool.ts, Collision.ts, GeometryBucket.ts
   entities/
     Character.ts        Bewegung, Leben, Nahkampf, Waffe in der Hand, Zielen
@@ -369,6 +377,7 @@ src/
     FormDialog.ts       Formular-Dialog (Bewerbungsfragen, Anzeige, Aushänge)
     Chat.ts             RP-Chat, Rückfragen (Strafzettel), Interaktionsmenü
     HUD.ts              Oberfläche, Tacho, Sterne, Minikarte
+    WorldMapImage.ts    vorgezeichnetes Kartenbild für Minikarte und Handy-Karte
     Phone.ts            Handy mit Apps
     CharacterCreator.ts Charakter-Editor
     TuningShop.ts       Tuning-Menü mit Preisen
@@ -401,9 +410,16 @@ Dockerfile              Spiel + Server in einem Container
   Müllauto, einen Bus oder einen Lkw gibt es noch nicht. Pakete tragen und Container leeren sind ein
   Knopfdruck ohne eigene Animation, die Container kippen nicht. Die Angel hält die Figur seitlich (keine
   eigene Angel-Haltung der Arme). Beim Shuttle steigen keine sichtbaren
-  Fahrgäste ein. Die Spedition fährt vorerst innerhalb der Stadt; mit der großen Karte (Etappe 4) kommen Fahrten
-  zwischen Städten. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
+  Fahrgäste ein. Die Spedition fährt jede zweite Tour in eine andere Stadt. Jobs sind Einzelspieler-Touren: andere Spieler sehen dich fahren und tragen, können aber
   (noch) nicht mit dir zusammen dieselbe Tour fahren. Lohn trägt wie alles andere jeder Client selbst ein.
+- **Großkarte – Grenzen:** Polizeirevier, Krankenhaus, Jobcenter, Waffenladen, Autohaus und Werkstatt gibt
+  es nur in Solara Bay; in den Kleinstädten wohnt, tankt und kauft man ein (Läden zum Überfallen, Häuser zum
+  Kaufen). Fußgänger laufen nur in Solara Bay, die Kleinstädte sind (bis auf KI-Autos und andere Spieler) leer.
+  Das Gelände innerhalb der Karte ist flach – die Hügel stehen nur am Rand. Bäume und Sträucher sind vereinfacht:
+  das Laub der Bäume besteht aus Blatt-Karten, die Büsche aus verbeulten Kugeln mit ausgestanzter Blatt-Textur;
+  aus der Nähe sieht man das. Pflanzen weiter als etwa 650 m werden ausgeblendet (liegen ohnehin im Dunst).
+  Ampeln gibt es nur in Solara Bay, Kreuzungen auf dem Land und in den Kleinstädten sind ungeregelt. Die
+  Tankstellen sind Kulisse (Tanken braucht man nicht). Gang-Reviere und Bankraub bleiben in Solara Bay.
 - **Waffen – Grenzen:** Aus dem Auto schießt nur der Fahrer, Mitfahrer nicht, und der Arm mit der Waffe ist
   am Fenster nicht zu sehen (nur Mündungsfeuer und Leuchtspur). Andere Spieler, die im Auto sitzen, werden
   nicht verletzt – die Kugeln treffen ihr Auto. Schüsse beschädigen Autos (das eigene bis zum Motorschaden), KI-Autos

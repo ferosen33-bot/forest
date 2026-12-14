@@ -66,6 +66,11 @@ const SHOP_NAMES: Record<string, { gas: [string, string]; shops: [string, string
 
 export class Towns {
   readonly plants: Plant[] = [];
+  /** Natur-Kacheln: weit entfernte werden ausgeblendet (liegen ohnehin im Dunst) */
+  private natureTiles: { x: number; z: number; meshes: THREE.Object3D[]; far: number }[] = [];
+  private cullTimer = 0;
+  /** Häuserblöcke der Kleinstädte (für Taxi-Fahrgäste usw.) */
+  readonly blocks: { town: string; x0: number; z0: number; x1: number; z1: number }[] = [];
   /** Asphalt (Städte + Landstraßen), Bankette, Rasen, Wüstenboden */
   private asphalt = new GeometryBucket();
   private gravel = new GeometryBucket();
@@ -280,6 +285,7 @@ export class Towns {
         const bx0 = lineX(t.i0 + a) + HALF, bx1 = lineX(t.i0 + a + 1) - HALF;
         const bz0 = lineZ(t.k0 + b) + HALF, bz1 = lineZ(t.k0 + b + 1) - HALF;
         this.blockBase(bx0, bz0, bx1, bz1, desert);
+        this.blocks.push({ town: t.id, x0: bx0, z0: bz0, x1: bx1, z1: bz1 });
         this.streetFurniture(bx0, bz0, bx1, bz1, desert, a, b, t);
         const lot = commerce.find((c) => c.a === a && c.b === b);
         if (lot?.kind === 'gas') this.gasStation(t, bx0, bz0, bx1, bz1, desert);
@@ -411,7 +417,7 @@ export class Towns {
     for (let i = 0; i < 3; i++) {
       const sx = r.range(hx0 + 0.5, hx1 - 0.5);
       if (Math.abs(sx - doorX) < 1.3) continue;
-      this.plants.push({ kind: r.chance(0.5) ? 'shrub' : 'shrub2', x: sx, z: fz + fo * 1.0, y: CURB, s: r.range(0.55, 0.8), yaw: r.range(0, 6.28) });
+      this.plants.push({ kind: r.chance(0.5) ? 'shrub' : 'shrub2', x: sx, z: fz + fo * 1.1, y: CURB, s: r.range(0.55, 0.85), yaw: r.range(0, 6.28) });
     }
     if (sale) this.h.property(`house_${sale.id}`, `Landhaus ${sale.name}`, 32000, 2, doorX, fz + fo * 1.4, Math.atan2(0, fo));
   }
@@ -694,8 +700,8 @@ export class Towns {
     const north = (z: number) => z < 60 + r.range(-80, 80);
     const south = (z: number) => z > 120 + r.range(-80, 80);
     put('tree', 150, [0.28, 0.42], north, 2);
-    put('shrub', 260, [0.7, 1.2], north);
-    put('shrub2', 200, [0.7, 1.2], north);
+    put('shrub', 260, [0.7, 1.5], north);
+    put('shrub2', 200, [0.7, 1.5], north);
     put('boulder', 80, [0.6, 1.6], north);
     put('log', 40, [0.8, 1.2], north);
     put('quiver', 140, [1.5, 2.4], south, 1);
@@ -710,6 +716,18 @@ export class Towns {
   }
 
   /** Natur-Modelle einsetzen, sobald nature.glb geladen ist (in Kacheln für die Sichtprüfung). true = erledigt. */
+  /** Natur-Kacheln nach Entfernung zur Kamera ein-/ausblenden (Bäume ~650 m, Kleinzeug ~450 m) */
+  update(dt: number, cam: THREE.Vector3): void {
+    this.cullTimer -= dt;
+    if (this.cullTimer > 0 || !this.natureTiles.length) return;
+    this.cullTimer = 0.5;
+    const range = this.h.lite ? 480 : 650;
+    for (const t of this.natureTiles) {
+      const vis = Math.hypot(t.x - cam.x, t.z - cam.z) < range * t.far + 184;
+      if (t.meshes[0].visible !== vis) for (const m of t.meshes) m.visible = vis;
+    }
+  }
+
   addNature(): boolean {
     if (this.natureAdded) return true;
     const scene = Models.nature?.scene;
@@ -722,18 +740,29 @@ export class Towns {
       if (!byKind.has(p.kind)) byKind.set(p.kind, []);
       byKind.get(p.kind)!.push(p);
     }
+    // Laub-Textur des Baums für die prozeduralen Büsche
+    let leafMat: THREE.MeshStandardMaterial | null = null;
+    scene.getObjectByName('N_tree')?.traverse((o: THREE.Object3D) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if ((o as THREE.Mesh).isMesh && m && m.alphaTest > 0) leafMat = m;
+    });
     for (const [kind, list] of byKind) {
       const holder = scene.getObjectByName('N_' + kind);
-      if (!holder) continue;
       const parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
-      holder.traverse((o: THREE.Object3D) => {
+      if (kind === 'shrub' || kind === 'shrub2') {
+        if (!leafMat) continue;
+        parts.push(...bushParts(leafMat, kind === 'shrub' ? 11 : 29));
+      } else if (!holder) continue;
+      else holder.traverse((o: THREE.Object3D) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         const mat = m.material as THREE.MeshStandardMaterial;
         mat.envMapIntensity = 0.7;
-        if (mat.alphaTest > 0) mat.alphaToCoverage = false;
+        // Laub: das Foto ist recht dunkel → etwas heller und grüner
+        if (mat.alphaTest > 0) mat.color.setRGB(...(kind === 'rooibos' ? [1.5, 1.45, 1.25] : [1.25, 1.4, 1.05]) as [number, number, number]);
         parts.push({ geo: toFloat(m.geometry).applyMatrix4(m.matrixWorld), mat });
       });
+      if (!parts.length) continue;
       const tiles = new Map<string, THREE.Matrix4[]>();
       for (const p of list) {
         const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
@@ -741,7 +770,11 @@ export class Towns {
         tiles.get(key)!.push(placeYaw(p.x, p.y, p.z, p.yaw, p.s, p.s, p.s));
       }
       const shadow = !this.h.lite && (kind === 'tree' || kind === 'quiver' || kind === 'boulder' || kind === 'rock');
-      for (const mats of tiles.values()) for (const part of parts) instanced(this.h.group, part.geo, part.mat, mats, shadow, true, 'nature-' + kind);
+      for (const [key, mats] of tiles) {
+        const [tx, tz] = key.split(',').map(Number);
+        const meshes = parts.map((part) => instanced(this.h.group, part.geo, part.mat, mats, shadow, true, 'nature-' + kind));
+        this.natureTiles.push({ x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE, meshes, far: kind === 'tree' || kind === 'quiver' ? 1 : 0.7 });
+      }
     }
     return true;
   }
@@ -836,4 +869,47 @@ export class Towns {
       this.h.group.add(m);
     }
   }
+}
+
+/**
+ * Prozeduraler Busch (Radius ≈ 1 m bei Maßstab 1): ein paar verbeulte Kugeln
+ * als dichter Kern plus eine etwas größere, ausgestanzte Blatthülle aus der
+ * Laub-Textur des Baums – wirkt aus der Nähe buschig, von weitem geschlossen.
+ */
+function bushParts(leaf: THREE.MeshStandardMaterial, seed: number): { geo: THREE.BufferGeometry; mat: THREE.Material }[] {
+  const r = new Random(seed);
+  const blobs: [number, number, number, number][] = [[0, 0.62, 0, 0.78]];
+  const n = 3 + r.int(0, 2);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.28 + r.range(-0.4, 0.4);
+    const d = r.range(0.35, 0.55);
+    blobs.push([Math.cos(a) * d, r.range(0.4, 0.6), Math.sin(a) * d, r.range(0.48, 0.66)]);
+  }
+  const blob = (scale: number, detail: number, rep: number, jitter = 0) =>
+    mergeGeometries(blobs.map(([x, y, z, rad]) => {
+      const g = new THREE.IcosahedronGeometry(rad * scale, detail);
+      const pos = g.attributes.position as THREE.BufferAttribute;
+      const nrm = g.attributes.normal as THREE.BufferAttribute;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        const l = Math.hypot(vx, vy, vz) || 1;
+        // Beulen, unten abgeflacht; Normale radial → weich schattiert
+        const k = 1 + 0.12 * Math.sin(vx * 7.1 + seed) * Math.sin(vz * 6.3) + 0.08 * Math.sin(vy * 9.7 + x * 5) + r.range(-jitter, jitter);
+        pos.setXYZ(i, vx * k + x, Math.max(vy * k * 0.82 + y, 0.02), vz * k + z);
+        nrm.setXYZ(i, vx / l, Math.max(vy / l, -0.2) + 0.25, vz / l);
+        uv[i * 2] = (Math.atan2(vz, vx) / 6.283 + 0.5) * rep + x;
+        uv[i * 2 + 1] = (vy / l * 0.5 + 0.5) * rep * 0.6 + z;
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      return g;
+    }))!;
+  const core = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.2, 0.32, 0.1), roughness: 0.95 });
+  const shell = leaf.clone();
+  shell.side = THREE.DoubleSide;
+  shell.color.setRGB(1.45, 1.6, 1.05);
+  shell.map = leaf.map!.clone();
+  shell.map.wrapS = shell.map.wrapT = THREE.RepeatWrapping;
+  shell.map.needsUpdate = true;
+  return [{ geo: blob(0.82, 1, 1), mat: core }, { geo: blob(0.98, 2, 7, 0.08), mat: shell }, { geo: blob(1.14, 2, 9, 0.22), mat: shell }];
 }
