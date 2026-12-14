@@ -27,7 +27,7 @@ export const PAY = {
   parcel: 55, parcelPerM: 0.2, parcelBonus: 120,
   bin: 40, unload: 150,
   stop: 70, punctual: 30, shuttleBonus: 100,
-  freightBase: 150, freightPerM: 1.1,
+  freightBase: 150, freightPerM: 1.1, freightFarPerM: 0.6,
   fish: 45, bigfish: 160, rod: 90,
 } as const;
 
@@ -42,8 +42,8 @@ export const WORK_DEFS: Record<WorkId, WorkDef> = {
     text: 'Linienfahrt: 5 Haltestellen nach Fahrplan. An jeder Haltestelle anhalten, bis alle ein- und ausgestiegen sind.',
     pay: `${PAY.stop} $ pro Halt + ${PAY.punctual} $ pünktlich · ${PAY.shuttleBonus} $ Linienbonus` },
   freight: { id: 'freight', name: 'Spedition', icon: '🚚', level: 3, car: { kind: 'van', color: '#3b3f46' },
-    text: 'Fracht quer durch die Stadt zum Kunden. Pünktlich gibt Bonus, Unfälle beschädigen die Ware.',
-    pay: `${PAY.freightBase} $ + ${PAY.freightPerM} $ pro Meter · +25 % pünktlich` },
+    text: 'Fracht zum Kunden – quer durch Solara Bay oder über Land nach Palmvale und Sierra Rosa. Pünktlich gibt Bonus, Unfälle beschädigen die Ware.',
+    pay: `${PAY.freightBase} $ + ${PAY.freightPerM} $ pro Meter (über Land ${PAY.freightFarPerM} $) · +25 % pünktlich` },
   fishing: { id: 'fishing', name: 'Angeln', icon: '🎣', level: 1, car: null,
     text: 'Angel kaufen, an einem Steg am Strand auswerfen und beim Biss schnell ziehen. Fang am Fischmarkt verkaufen.',
     pay: `Fisch ${PAY.fish} $ · großer Fang ${PAY.bigfish} $` },
@@ -96,7 +96,8 @@ export function pickSpread<T extends P>(pool: readonly T[], start: P, n: number,
 
 /** Fracht: Grundlohn + Strecke, pünktlich +25 %, Schaden (0..1 verlorene Fahrzeug-Gesundheit) kostet bis 60 % */
 export function freightPay(dist: number, onTime: boolean, damage: number): number {
-  let pay = PAY.freightBase + dist * PAY.freightPerM;
+  // ab 600 m (Überland) gibt es pro Meter etwas weniger
+  let pay = PAY.freightBase + Math.min(dist, 600) * PAY.freightPerM + Math.max(0, dist - 600) * PAY.freightFarPerM;
   if (onTime) pay *= 1.25;
   pay *= 1 - Math.min(0.6, Math.max(0, damage) * 2);
   return Math.round(pay);
@@ -336,6 +337,12 @@ export class WorkJobs {
     if (id === 'freight') {
       const pool: P[] = [];
       for (const b of c.blocks) for (const [x, z] of [[b.x0 + 2, b.z0 - 3], [b.x1 + 3, b.z1 - 2], [b.cx, b.z1 + 3], [b.x0 - 3, b.cz]]) pool.push({ x, z });
+      // jede zweite Fuhre geht über Land zu einem Laden in Palmvale oder Sierra Rosa
+      const land = c.robSpots.filter((r) => Math.hypot(r.x - depot.x, r.z - depot.z) > 700);
+      if (land.length && this.rnd() < 0.5) {
+        const r = land[Math.floor(this.rnd() * land.length)];
+        return [{ p: new THREE.Vector3(r.x + r.nx * 6, 0, r.z + r.nz * 6) }];
+      }
       const far = pickSpread(pool, depot, 1, 200, 600, 0, this.rnd);
       return far.map((p) => ({ p: new THREE.Vector3(p.x, 0, p.z) }));
     }

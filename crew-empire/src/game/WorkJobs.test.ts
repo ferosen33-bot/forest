@@ -37,6 +37,10 @@ describe('Jobcenter', () => {
     expect(freightPay(400, false, 0.1)).toBeLessThan(base);
     // Schaden kostet höchstens 60 %
     expect(freightPay(400, false, 5)).toBe(Math.round(base * 0.4));
+    // Überland: ab 600 m weniger pro Meter, aber immer mehr als in der Stadt
+    const far = freightPay(1400, false, 0);
+    expect(far).toBe(Math.round(PAY.freightBase + 600 * PAY.freightPerM + 800 * PAY.freightFarPerM));
+    expect(far).toBeGreaterThan(freightPay(600, false, 0));
   });
 
   it('bezahlt Pakete mit Wegzuschlag (gedeckelt)', () => {

@@ -13,7 +13,10 @@ import { addPropInstances, propParts } from './Props';
 import { FacadeDetails } from './Facades';
 import { addInteriors, INTERIOR_UNIFORMS } from './WindowInteriors';
 import { buildEntrance, buildGarageDoor } from './Entrances';
-import { TrafficSignals } from './TrafficLights';
+import { TrafficSignals, type Light } from './TrafficLights';
+import { DIRS, RoadGraph, type Dir } from './RoadGraph';
+import { RoadMask, SOLARA_I0, SOLARA_K0, WORLD, XS, ZS } from './WorldMap';
+import { Towns } from './Towns';
 import { StreetProps } from './StreetProps';
 import { BeachProps } from './BeachProps';
 import { buildFishMarket, buildJetty, buildYard, JETTY, JETTY_Y } from './WorkSites';
@@ -171,6 +174,12 @@ export class City {
   readonly properties: PropertyDef[] = [];
   /** Ampeln aller Kreuzungen (Phasen + Modelle) */
   signals!: TrafficSignals;
+  /** Straßen im ganzen Land (Städte + Landstraßen) */
+  readonly roadMask = new RoadMask();
+  /** Straßennetz des ganzen Landes (großes Raster, Solara Bay ab Linie SOLARA_I0/K0) */
+  readonly net = new RoadGraph(XS, 2.6, 9, ZS, this.roadMask);
+  /** Palmvale, Sierra Rosa, Landstraßen, Gelände */
+  towns!: Towns;
 
   private rng: Random;
   private flickerSigns: { mat: THREE.MeshBasicMaterial; base: THREE.Color; phase: number }[] = [];
@@ -241,6 +250,7 @@ export class City {
     this.signals = new TrafficSignals({
       centers: this.roadCenters, road: CITY.road, curb: CITY.curb, lite: this.lite,
       minX: -CITY.half, maxX: CITY.half + 6, minZ: -CITY.half, maxZ: CITY.half,
+      entry: (i, k, d) => this.roadMask.has(i + SOLARA_I0 - DIRS[d][0], k + SOLARA_K0 - DIRS[d][1], d),
     }, this.collision);
     this.group.add(this.signals.group);
     this.buildGround();
@@ -250,21 +260,20 @@ export class City {
     this.buildStreetExtras();
     this.buildRoadMarkings();
     this.buildBeach();
-    this.buildSkyline();
+    this.buildTowns();
     this.finalizeBuildings();
     this.finalizeLamps();
     this.finalizeProps();
     this.street.build(this.group, this.lite);
 
-    const h = CITY.half;
-    this.collision.bounds = { minX: -h, minZ: -h, maxX: CITY.shore + 6, maxZ: h };
+    this.collision.bounds = { minX: WORLD.minX, minZ: WORLD.minZ, maxX: CITY.shore + 6, maxZ: WORLD.maxZ };
     this.setNight(1);
   }
 
   /** Bodenhöhe (Gehweg ist eine Bordsteinkante höher als die Straße). */
   groundHeight(x: number, z: number): number {
-    if (x >= CITY.half && x <= CITY.half + 6) return CITY.curb; // Promenade
-    if (x > CITY.half + 6) {
+    if (x >= CITY.half && x <= CITY.half + 6 && Math.abs(z) <= CITY.half) return CITY.curb; // Promenade
+    if (x > CITY.half) {
       // Angelstege: begehbare Planken über dem Wasser
       if (x > CITY.shore + JETTY.from && x < CITY.shore + JETTY.to) {
         for (const f of this.fishSpots) if (Math.abs(z - f.z) < JETTY.half) return JETTY_Y;
@@ -272,6 +281,7 @@ export class City {
       return -Math.max(0, x - (CITY.shore - 4)) * 0.035; // Strand fällt ins Meer ab
     }
     const p = CITY.pitch;
+    if (x < -CITY.half || z < -CITY.half || z > CITY.half) return this.towns ? this.towns.groundHeight(x, z) : 0;
     const lx = x + CITY.half - CITY.road;
     const lz = z + CITY.half - CITY.road;
     if (lx < 0 || lz < 0) return 0;
@@ -279,6 +289,20 @@ export class City {
     const iz = Math.floor(lz / p);
     if (ix >= CITY.blocks || iz >= CITY.blocks) return 0;
     return lx - ix * p < CITY.block && lz - iz * p < CITY.block ? CITY.curb : 0;
+  }
+
+  /** Ampel an einer Kreuzung des großen Netzes (außerhalb von Solara Bay gibt es keine → grün) */
+  signalState(i: number, k: number, d: Dir): Light {
+    const li = i - SOLARA_I0, lk = k - SOLARA_K0, n = this.roadCenters.length;
+    if (li < 0 || lk < 0 || li >= n || lk >= n) return 'green';
+    // Zufahrten von außerhalb haben keine eigene Ampel → wie die Gegenrichtung schalten
+    return this.signals.state(li, lk, d);
+  }
+
+  /** Rotlichtblitzer an einer Kreuzung des großen Netzes? */
+  signalCamera(i: number, k: number): boolean {
+    const li = i - SOLARA_I0, lk = k - SOLARA_K0, n = this.roadCenters.length;
+    return li >= 0 && lk >= 0 && li < n && lk < n && this.signals.hasCamera(li, lk);
   }
 
   /** Block, in dem ein Punkt liegt (oder null auf der Straße). */
@@ -347,8 +371,9 @@ export class City {
   }
 
   private buildGround(): void {
-    const size = 900;
-    const width = size / 2 + CITY.half;
+    // Asphalt nur unter Solara Bay; drumherum liegt das Gelände (Towns)
+    const size = CITY.size;
+    const width = CITY.size;
     // echter Asphalt (Foto, 3 × 3 m pro Kachel), Wiederholungen per Shader aufgebrochen
     const a = photoPbrRepeat('asphalt', width / 3.4, size / 3.4);
     const mat = this.groundMat = new THREE.MeshStandardMaterial({
@@ -364,7 +389,6 @@ export class City {
     antiTile(mat, 0.45);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, size), mat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.x = CITY.half - width / 2;
     ground.receiveShadow = true;
     ground.name = 'ground';
     this.group.add(ground);
@@ -951,29 +975,46 @@ export class City {
     }
   }
 
-  /** Ferne Hochhäuser rund um die spielbare Stadt (Tiefe & Lichtermeer). */
-  private buildSkyline(): void {
-    const minR = CITY.half + 35;
-    for (let i = 0; i < 160; i++) {
-      const a = this.rng.range(0, Math.PI * 2);
-      const r = this.rng.range(minR, minR + 220);
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (x > CITY.half - 20) continue; // im Osten ist das Meer
-      const w = this.rng.range(14, 34), d = this.rng.range(14, 34);
-      const h = this.rng.range(25, 140) * (r < minR + 60 ? 0.7 : 1);
-      const style = this.rng.pick(['glass', 'concrete', 'stucco', 'glass'] as const);
-      const set = this.facadeSets.get(style)!;
-      const fb = this.facadeBuckets.get(style)!;
-      const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
-      fb.wall(x0, z1, x1, z1, 0, h, set.tileWidth, set.tileHeight);
-      fb.wall(x1, z1, x1, z0, 0, h, set.tileWidth, set.tileHeight);
-      fb.wall(x1, z0, x0, z0, 0, h, set.tileWidth, set.tileHeight);
-      fb.wall(x0, z0, x0, z1, 0, h, set.tileWidth, set.tileHeight);
-      this.roofBucket.top(x, z, w, d, h, 6);
-      if (h > 80 && this.rng.chance(0.5)) this.beacons.push(new THREE.Vector3(x, h + 0.5, z));
-      // Lichtkrone: leuchtende Dachkante, nachts die Silhouette der Skyline
-      if (this.artRng.chance(0.55)) this.neonRing(x0, z0, x1, z1, h - 0.4, this.artRng.pick(['#bff4ff', '#38e8ff', '#ff3fb4', '#ffffff', '#b56bff']), 0.35);
-    }
+  /** Das Land drumherum: Palmvale, Sierra Rosa, Landstraßen, Gelände */
+  private buildTowns(): void {
+    const stucco = this.facadeSets.get('stucco')!;
+    const Y = new THREE.Vector3(0, 1, 0);
+    this.towns = new Towns({
+      group: this.group,
+      collision: this.collision,
+      lite: this.lite,
+      facade: { bucket: this.facadeBuckets.get('stucco')!, tileW: stucco.tileWidth, tileH: stucco.tileHeight },
+      store: { bucket: this.storeBucket, tileW: this.storeSet.tileWidth, tileH: this.storeSet.tileHeight },
+      roof: this.roofBucket,
+      trim: this.trimBucket,
+      sidewalk: this.sidewalkBucket,
+      addLamp: (x, z, yaw) => {
+        this.lampMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, CITY.curb, z), new THREE.Quaternion().setFromAxisAngle(Y, yaw), new THREE.Vector3(1, 1, 1)));
+        this.lamps.push(new THREE.Vector3(x + Math.sin(yaw) * 1.75, 7.3, z + Math.cos(yaw) * 1.75));
+        this.collision.add({ minX: x - 0.2, minZ: z - 0.2, maxX: x + 0.2, maxZ: z + 0.2 });
+      },
+      place: (kind, x, z, yaw, r, hx, hz) => this.place(kind, x, z, yaw, r, hx, hz),
+      palm: (x, y, z, sc) => { this.palmSpots.push({ x, y, z, s: sc }); this.collision.add({ minX: x - 0.3, minZ: z - 0.3, maxX: x + 0.3, maxZ: z + 0.3 }); },
+      sign: (text, color) => this.signMaterial(text, color),
+      entrance: (x, y, z, rot, w, hh) => { this.doorMats.push(buildEntrance(this.group, x, y, z, rot, w, hh, 'dark')); },
+      busStop: (cx, cz, ox, oz, dx, dz) => {
+        const yaw = Math.atan2(ox, oz);
+        const sx = cx + dx * 2.5 + ox * (2.68 - 0.45), sz = cz + dz * 2.5 + oz * (2.68 - 0.45);
+        this.street.busStops.push(placeYawM(cx, CITY.curb, cz, yaw));
+        this.street.busSigns.push(placeYawM(sx, CITY.curb, sz, yaw));
+        this.busStopSpots.push({ x: cx + ox * (2.68 + 2.2), z: cz + oz * (2.68 + 2.2), heading: Math.atan2(-dx, -dz) });
+        const hx = Math.abs(dx) * 1.95 + Math.abs(ox) * 0.82, hz = Math.abs(dz) * 1.95 + Math.abs(oz) * 0.82;
+        this.collision.add({ minX: cx - hx, minZ: cz - hz, maxX: cx + hx, maxZ: cz + hz });
+      },
+      robSpot: (id, name, x, z, nx, nz, loot) => this.robSpots.push({ id, name, x, z, nx, nz, loot }),
+      property: (id, name, price, tier, x, z, heading) => this.properties.push({ id, name, price, tier, door: new THREE.Vector3(x, CITY.curb, z), heading }),
+      parking: (x, z, heading) => this.parkingSpots.push({ position: new THREE.Vector3(x, 0, z), heading }),
+      dumpster: (x, z) => {
+        this.dumpsters.push(placeYawM(x, CITY.curb, z, 0));
+        this.dumpsterSpots.push(new THREE.Vector3(x, CITY.curb, z + 1.5));
+        this.collision.add({ minX: x - 1, minZ: z - 0.65, maxX: x + 1, maxZ: z + 0.65 });
+      },
+    }, this.roadMask);
   }
 
   // ---------------------------------------------------------------- Meshes erzeugen
@@ -1620,10 +1661,10 @@ export class City {
 
   /** Promenade, Sandstrand mit Gefälle ins Meer, Sonnenschirme, Liegen, Rettungstürme, Palmen. */
   private buildBeach(): void {
-    const x0 = CITY.half, x1 = CITY.shore + 80, size = 900;
+    const x0 = CITY.half, x1 = CITY.shore + 80, size = WORLD.maxZ - WORLD.minZ + 400;
     const s = photoPbrRepeat('sand', 4, 4);
     const segX = 60;
-    const g = new THREE.PlaneGeometry(x1 - x0, size, segX, 1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, 0);
+    const g = new THREE.PlaneGeometry(x1 - x0, size, segX, 1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (WORLD.minZ + WORLD.maxZ) / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const uv = g.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {

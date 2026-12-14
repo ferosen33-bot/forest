@@ -34,7 +34,7 @@ export class Traffic {
   onHonk: ((v: Vehicle) => void) | null = null;
 
   constructor(private scene: THREE.Scene, private city: City, private maxCars: number, parkedFraction: number) {
-    this.graph = new RoadGraph(city.roadCenters, 2.6, 9);
+    this.graph = city.net;
     for (const spot of city.parkingSpots) {
       if (!this.rng.chance(parkedFraction)) continue;
       const v = new Vehicle(this.rng.pick(PARKED_KINDS));
@@ -57,14 +57,17 @@ export class Traffic {
 
   private spawn(near: THREE.Vector3): void {
     const g = this.graph;
+    // nur Kreuzungen in Reichweite (das Land ist groß, die meisten sind weit weg)
+    const cand = g.nodes.filter((nd) => Math.abs(g.xs[nd.i] - near.x) < 220 && Math.abs(g.zs[nd.k] - near.z) < 220);
+    if (!cand.length) return;
     for (let tries = 0; tries < 12; tries++) {
-      const i = this.rng.int(0, g.n - 1);
-      const k = this.rng.int(0, g.n - 1);
+      const { i, k } = this.rng.pick(cand);
       const dirs = g.validDirs(i, k);
+      if (!dirs.length) continue;
       const dir = this.rng.pick(dirs);
       // Start irgendwo auf dem Abschnitt VOR der Kreuzung (i,k), aus Richtung `dir` kommend
       const pi = i - DIRS[dir][0], pk = k - DIRS[dir][1];
-      if (!g.inGrid(pi, pk)) continue;
+      if (!g.has(pi, pk, dir)) continue;
       const from = g.exit(pi, pk, dir);
       const to = g.approach(i, k, dir);
       const t = this.rng.range(0.1, 0.9);
@@ -76,7 +79,8 @@ export class Traffic {
       v.position.copy(pos);
       v.heading = RoadGraph.heading(dir);
       v.occupied = true;
-      const cruise = this.rng.range(10, 14);
+      // Landstraße: schneller
+      const cruise = this.city.roadMask.isRural(i, k) ? this.rng.range(17, 22) : this.rng.range(10, 14);
       v.speed = cruise;
       v.velocity.copy(v.forward().multiplyScalar(cruise));
       this.scene.add(v.object);
@@ -127,6 +131,10 @@ export class Traffic {
           c.k += DIRS[out][1];
           c.path.push(g.approach(c.i, c.k, out));
           c.goYellow = false;
+          // Tempo passt sich an: Landstraße schnell, Stadt gemütlich
+          const rural = this.city.roadMask.isRural(c.i, c.k);
+          if (rural && c.cruise < 16) c.cruise += 7;
+          else if (!rural && c.cruise > 15) c.cruise -= 7;
         }
         target = c.path[0];
       }
@@ -143,9 +151,9 @@ export class Traffic {
       c.waiting = false;
       if (c.path.length === 1) {
         const D = DIRS[c.dir];
-        const dist = (g.centers[c.i] - v.position.x) * D[0] + (g.centers[c.k] - v.position.z) * D[1];
+        const dist = (g.xs[c.i] - v.position.x) * D[0] + (g.zs[c.k] - v.position.z) * D[1];
         const stopAt = CITY.road / 2 + 3.75 + v.spec.length / 2;
-        const light = this.city.signals.state(c.i, c.k, c.dir);
+        const light = this.city.signalState(c.i, c.k, c.dir);
         if (light === 'green') c.goYellow = false;
         else if (dist > stopAt - 0.8 && !c.goYellow) {
           const room = dist - stopAt;

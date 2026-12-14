@@ -14,6 +14,8 @@ import { rankTitle, xpToNext } from '../game/Progression';
 import type { GameStateData } from '../game/State';
 import type { Spot } from '../game/Turf';
 import { CITY, type City, type PropertyDef } from '../world/City';
+import { WORLD } from '../world/WorldMap';
+import { MAP_BOUNDS, townLabels, worldMapImage } from './WorldMapImage';
 import { JOB_DEFS } from '../game/Roleplay';
 import { JOB_IDS, type JobId } from '../net/Protocol';
 import { JOB_INFO } from '../net/RemotePlayer';
@@ -32,6 +34,8 @@ export interface PhoneHost {
   booths(): THREE.Vector3[];
   crewInfo(): { names: string[]; capacity: number; nextCost: number };
   waypoint: { x: number; z: number } | null;
+  /** Navi-Route entlang der Straßen */
+  gpsRoute: { x: number; z: number }[];
   setWaypoint(p: { x: number; z: number } | null, label?: string): void;
   nearestEnemySpot(): THREE.Vector3 | null;
   nearestBooth(): THREE.Vector3 | null;
@@ -214,13 +218,19 @@ const APPS: { id: App | 'style' | 'radio'; label: string; icon: string; bg: stri
   { id: 'settings', label: 'Einstellungen', icon: '⚙️', bg: 'linear-gradient(135deg,#8892a6,#3a4152)' },
 ];
 
-// Kartenausschnitt in Weltkoordinaten (ganze Stadt + Strand + etwas Meer)
-const MAP = { x0: -CITY.half - 12, x1: CITY.shore + 40, z0: 0, z1: 0 };
+// Kartenausschnitte in Weltkoordinaten: Solara Bay (Stadt + Strand) oder das ganze Land
+const CITY_VIEW = { x0: -CITY.half - 12, x1: CITY.shore + 40, z0: 0, z1: 0 };
 {
-  const w = MAP.x1 - MAP.x0;
-  MAP.z0 = -w / 2;
-  MAP.z1 = w / 2;
+  const w = CITY_VIEW.x1 - CITY_VIEW.x0;
+  CITY_VIEW.z0 = -w / 2;
+  CITY_VIEW.z1 = w / 2;
 }
+const LAND_VIEW = (() => {
+  const side = Math.max(CITY.shore + 60 - (WORLD.minX - 20), WORLD.maxZ - WORLD.minZ + 40);
+  const cx = (WORLD.minX - 20 + CITY.shore + 60) / 2, cz = (WORLD.minZ + WORLD.maxZ) / 2;
+  return { x0: cx - side / 2, x1: cx + side / 2, z0: cz - side / 2, z1: cz + side / 2 };
+})();
+let MAP = CITY_VIEW;
 
 export class Phone {
   private app: App = 'home';
@@ -331,6 +341,7 @@ export class Phone {
           <div class="apps">${APPS.filter((a) => a.id !== 'admin' || h.rp.staff.admin).map((a) => `<button class="app" data-app="${a.id}"><i style="background:${a.bg}">${a.icon}</i>${a.label}${a.id === 'radio' ? (h.radio ? ' ●' : '') : ''}${a.id === 'sms' && h.rp.sms.unread ? `<b class="badge">${h.rp.sms.unread}</b>` : ''}${a.id === 'birdy' && h.rp.feed.unread() ? `<b class="badge">${Math.min(99, h.rp.feed.unread())}</b>` : ''}${a.id === 'admin' && openApps(h) ? `<b class="badge">${openApps(h)}</b>` : ''}</button>`).join('')}</div>`;
       case 'map':
         return `${this.header('Karte')}
+          <div class="row2" style="margin-bottom:8px"><button class="pbtn${MAP === CITY_VIEW ? '' : ' alt'}" data-act="map-city">Solara Bay</button><button class="pbtn${MAP === LAND_VIEW ? '' : ' alt'}" data-act="map-land">Ganzes Land</button></div>
           <canvas id="phone-map" width="520" height="520"></canvas>
           <div class="legend"><span style="--c:#fff">Du</span><span style="--c:${CREW_COLOR}">HQ / deine Reviere</span><span style="--c:#ff4a5a">Feind-Revier</span><span style="--c:#5ce1ff">Telefonzelle</span><span style="--c:#4aa3ff">Polizei</span><span style="--c:#3dffa8">Jobcenter / Fischmarkt</span><span style="--c:#ff4b3a">Waffenladen</span><span style="--c:#ff3d8b">GPS / Tuning</span><span style="--c:#55ff9a">Wohnung</span></div>
           <div class="card" style="margin-top:10px"><div class="row2"><p>Tippe auf die Karte, um einen GPS-Wegpunkt zu setzen.</p><button class="pbtn alt" data-act="clear-wp">Löschen</button></div></div>`;
@@ -597,6 +608,8 @@ export class Phone {
       if (p) { h.setWaypoint({ x: p.x, z: p.z }, label); this.close(); } else h.setWaypoint(null, fail);
     };
     act('clear-wp', () => { h.setWaypoint(null); this.drawMap(); });
+    act('map-city', () => { MAP = CITY_VIEW; this.go('map'); });
+    act('map-land', () => { MAP = LAND_VIEW; this.go('map'); });
     act('taxi', () => route(h.nearestTaxi(), 'GPS: Taxi', 'Kein Taxi in der Nähe'));
     act('booth', () => route(h.nearestBooth(), 'GPS: Telefonzelle', 'Keine Telefonzelle frei'));
     act('turf', () => route(h.nearestEnemySpot(), 'GPS: Feind-Revier', 'Alle Reviere gehören dir!'));
@@ -779,19 +792,18 @@ export class Phone {
     const X = (x: number) => (x - MAP.x0) * k;
     const Z = (z: number) => (z - MAP.z0) * k;
     const h = this.host;
-    // Meer, Strand, Straßen
+    // Landkarte (Gelände, Meer, Straßen, Blöcke) als fertiges Bild
+    const land = MAP === LAND_VIEW;
     ctx.fillStyle = '#0f4c6e';
     ctx.fillRect(0, 0, W, W);
-    ctx.fillStyle = '#e8d3a2';
-    ctx.fillRect(X(CITY.half), Z(-CITY.half - 10), X(CITY.shore) - X(CITY.half), Z(CITY.half + 10) - Z(-CITY.half - 10));
-    ctx.fillStyle = '#3b3f4a';
-    ctx.fillRect(X(-CITY.half), Z(-CITY.half), X(CITY.half) - X(-CITY.half), Z(CITY.half) - Z(-CITY.half));
+    const img = worldMapImage(h.city);
+    const B = MAP_BOUNDS;
+    ctx.drawImage(img, X(B.x0), Z(B.z0), (B.x1 - B.x0) * k, (B.z1 - B.z0) * k);
     for (const b of h.city.blocks) {
-      ctx.fillStyle = b.hq ? '#5a4a1e' : b.police ? '#22355a' : '#1b1d24';
+      if (!b.hq && !b.police) continue;
+      ctx.fillStyle = b.hq ? '#5a4a1e' : '#22355a';
       ctx.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
     }
-    ctx.fillStyle = '#c9b48a';
-    ctx.fillRect(X(CITY.half), Z(-CITY.half), 6 * k, (CITY.half * 2) * k); // Promenade
     const dot = (x: number, z: number, r: number, c: string) => {
       ctx.fillStyle = c;
       ctx.beginPath();
@@ -824,25 +836,36 @@ export class Phone {
     ctx.textBaseline = 'middle';
     ctx.fillText('HQ', X(hq.x), Z(hq.z) + 1);
     // Texte
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.font = 'italic bold 14px system-ui';
-    ctx.save();
-    ctx.translate(X(CITY.shore + 22), W / 2);
-    ctx.rotate(Math.PI / 2);
-    ctx.fillText('S O L A R A   B A Y', 0, 0);
-    ctx.restore();
+    if (land) {
+      ctx.font = 'bold 15px system-ui';
+      for (const t of townLabels()) {
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        const w = ctx.measureText(t.name).width + 12;
+        ctx.fillRect(X(t.x) - w / 2, Z(t.z) - 11, w, 22);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(t.name, X(t.x), Z(t.z));
+      }
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.font = 'italic bold 14px system-ui';
+      ctx.save();
+      ctx.translate(X(CITY.shore + 22), W / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillText('S O L A R A   B A Y', 0, 0);
+      ctx.restore();
+    }
     // GPS
     const wp = h.waypoint;
     if (wp) {
       const p = h.playerPos();
       ctx.strokeStyle = '#ff3d8b';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(X(p.x), Z(p.z));
+      for (const q of h.gpsRoute) ctx.lineTo(X(q.x), Z(q.z));
       ctx.lineTo(X(wp.x), Z(wp.z));
       ctx.stroke();
-      ctx.setLineDash([]);
       dot(wp.x, wp.z, 8, '#ff3d8b');
       dot(wp.x, wp.z, 3, '#fff');
     }

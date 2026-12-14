@@ -50,6 +50,8 @@ export const Models = {
   props: null as GLTF | null,
   /** Waffen: je Waffe ein Knoten (Name = Waffen-ID), Ursprung = Griff, Kind `<id>_muzzle` = Mündung */
   weapons: null as GLTF | null,
+  /** Bäume, Büsche, Felsen fürs Land (Poly Haven, CC0): je Art ein Knoten `N_<art>` */
+  nature: null as GLTF | null,
 };
 
 // Requisiten (Bänke, Mülltonnen, Möbel) sind nicht zum Start nötig → werden danach im Hintergrund geladen
@@ -86,6 +88,22 @@ export function loadProps(): Promise<boolean> {
     }
   })();
   return propsPromise;
+}
+
+let naturePromise: Promise<boolean> | null = null;
+/** Natur-Modelle fürs Land nachladen (einmalig). true = geladen. */
+export function loadNature(): Promise<boolean> {
+  naturePromise ??= (async () => {
+    try {
+      const map = await urls();
+      Models.nature = await loader().loadAsync(typeof map.nature === 'string' ? map.nature : base + 'nature.glb');
+      return true;
+    } catch (err) {
+      console.warn('Natur-Modelle konnten nicht geladen werden.', err);
+      return false;
+    }
+  })();
+  return naturePromise;
 }
 
 /** Lädt Figuren, Animationen und Autos. `onProgress` bekommt 0..1. Gibt false zurück, wenn etwas fehlte. */

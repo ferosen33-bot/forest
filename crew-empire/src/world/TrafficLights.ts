@@ -75,6 +75,8 @@ export interface SignalOptions {
   minZ: number;
   maxZ: number;
   lite: boolean;
+  /** zusätzliche Zufahrten von außerhalb des Rasters (Landstraßen) */
+  entry?: (i: number, k: number, d: Dir) => boolean;
 }
 
 export class TrafficSignals {
@@ -180,7 +182,7 @@ export class TrafficSignals {
         const cx = centers[i], cz = centers[k];
         for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
           // Zufahrt nur, wenn von dort auch Autos kommen können
-          if (!g.inGrid(i - DIRS[d][0], k - DIRS[d][1])) continue;
+          if (!g.inGrid(i - DIRS[d][0], k - DIRS[d][1]) && !this.o.entry?.(i, k, d)) continue;
           const [Dx, Dz] = DIRS[d];
           const [Rx, Rz] = DIRS[RoadGraph.rightOf(d)];
           const axis = axisOf(d);

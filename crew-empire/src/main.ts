@@ -4,7 +4,7 @@ import { hasWebGL2, isDesktop, NO_WEBGL_TEXT } from './ui/Desktop';
 import { detectQuality, type QualityLevel } from './config';
 import { Game } from './core/Game';
 import { loadState, cleanState } from './game/State';
-import { loadModels, loadProps, Models } from './world/Models';
+import { loadModels, loadNature, loadProps, Models } from './world/Models';
 import { prewarmGarments } from './entities/Garments';
 import { Cloud } from './net/Cloud';
 
@@ -56,6 +56,8 @@ const modelsReady = loadModels((f) => {
 void modelsReady.then((ok) => { if (ok) prewarmGarments(Models.bodies); });
 // Requisiten (Bänke, Mülltonnen, Möbel) danach im Hintergrund – das Spiel wartet nicht darauf
 const propsReady = modelsReady.then(() => loadProps());
+// Bäume, Büsche, Felsen fürs Land (nach den Requisiten)
+const natureReady = propsReady.then(() => loadNature());
 
 async function goFullscreen(): Promise<void> {
   try {
@@ -97,6 +99,7 @@ $('btn-play').addEventListener('click', async () => {
     if (cloud) game.attachCloud(cloud);
     else void cloudReady.then(() => { if (cloud && game) game.attachCloud(cloud); });
     void propsReady.then((ok) => { if (ok) game?.city.addPropModels(); });
+    void natureReady.then((ok) => { if (ok) game?.city.towns.addNature(); });
     // ?benchmark=1 → Leistungstest automatisch starten (z. B. zum Vergleichen von Handys)
     if (new URLSearchParams(location.search).has('benchmark')) setTimeout(() => game?.startBenchmark(), 4000);
     // Zum Ausprobieren in der Browser-Konsole: window.game

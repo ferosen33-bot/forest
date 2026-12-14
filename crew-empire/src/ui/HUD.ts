@@ -6,7 +6,8 @@ import { CREW_COLOR, factionById } from '../game/Factions';
 import { rankTitle, xpToNext } from '../game/Progression';
 import type { GameStateData } from '../game/State';
 import type { Spot } from '../game/Turf';
-import { CITY, type City } from '../world/City';
+import { worldMapImage, MAP_BOUNDS, MAP_SCALE } from './WorldMapImage';
+import type { City } from '../world/City';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -35,6 +36,8 @@ export interface HudFrame {
   vehicle: { kmh: number; label: string; health: number; radio: boolean } | null;
   /** GPS-Ziel (Taxi-Fahrgast, Wegpunkt …) */
   waypoint: THREE.Vector3 | { x: number; z: number } | null;
+  /** Navi: Weg entlang der Straßen zum Ziel */
+  route: { x: number; z: number }[];
   police: THREE.Vector3[];
   /** andere echte Spieler (Farbe nach Dienst) */
   players: { x: number; z: number; color: string }[];
@@ -208,18 +211,12 @@ export class HUD {
     ctx.scale(scale, scale);
     ctx.translate(-p.x, -p.z);
 
-    // Straßen (Asphalt), Strand, Promenade
-    ctx.fillStyle = '#4a4e5a';
-    ctx.fillRect(-CITY.half, -CITY.half, CITY.half * 2, CITY.half * 2);
-    ctx.fillStyle = '#e8d3a2';
-    ctx.fillRect(CITY.half, -CITY.half - 20, CITY.shore - CITY.half, CITY.half * 2 + 40);
-    ctx.fillStyle = '#c9b48a';
-    ctx.fillRect(CITY.half, -CITY.half - 20, 6, CITY.half * 2 + 40);
-    ctx.fillStyle = '#1b1d24';
-    for (const b of this.city.blocks) {
-      if (Math.abs(b.cx - p.x) > 140 || Math.abs(b.cz - p.z) > 140) continue;
-      ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
-    }
+    // Landkarte (Gelände, Straßen, Blöcke) als fertiges Bild – nur der sichtbare Ausschnitt
+    const img = worldMapImage(this.city);
+    const B = MAP_BOUNDS, k = MAP_SCALE, r = 200;
+    const sx = Math.max(0, (p.x - r - B.x0) * k), sz = Math.max(0, (p.z - r - B.z0) * k);
+    const sw = Math.min(img.width - sx, 2 * r * k), sh = Math.min(img.height - sz, 2 * r * k);
+    if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sz, sw, sh, B.x0 + sx / k, B.z0 + sz / k, sw / k, sh / k);
     // HQ
     ctx.fillStyle = CREW_COLOR;
     ctx.fillRect(f.hq.x - 3, f.hq.z - 3, 6, 6);
@@ -273,13 +270,13 @@ export class HUD {
     // GPS-Ziel
     if (f.waypoint) {
       ctx.strokeStyle = '#ff3d8b';
-      ctx.lineWidth = 3 / scale;
-      ctx.setLineDash([6 / scale, 4 / scale]);
+      ctx.lineWidth = 3.5 / scale;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(p.x, p.z);
+      for (const q of f.route) ctx.lineTo(q.x, q.z);
       ctx.lineTo(f.waypoint.x, f.waypoint.z);
       ctx.stroke();
-      ctx.setLineDash([]);
       ctx.fillStyle = '#ff3d8b';
       ctx.beginPath();
       ctx.arc(f.waypoint.x, f.waypoint.z, 5, 0, Math.PI * 2);

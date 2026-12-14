@@ -115,8 +115,9 @@ export class Police {
 
   private spawnUnit(target: THREE.Vector3): void {
     const g = this.graph;
-    for (let tries = 0; tries < 20; tries++) {
-      const i = this.rng.int(0, g.n - 1), k = this.rng.int(0, g.n - 1);
+    const cand = g.nodes.filter((nd) => Math.abs(g.xs[nd.i] - target.x) < 160 && Math.abs(g.zs[nd.k] - target.z) < 160);
+    for (let tries = 0; tries < 20 && cand.length; tries++) {
+      const { i, k } = this.rng.pick(cand);
       const p = g.center(i, k);
       const d = p.distanceTo(target);
       if (d < 70 || d > 150) continue;

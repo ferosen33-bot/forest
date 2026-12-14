@@ -44,7 +44,7 @@ export function buildTrack(g: RoadGraph, sx: number, sz: number, seed: number, c
   const pts: { x: number; z: number }[] = [];
   let dir = g.validDirs(i, k)[Math.floor(r() * g.validDirs(i, k).length)] ?? 0;
   for (let c = 0; c < count; c++) {
-    const free = (d: Dir) => g.inGrid(i + DIRS[d][0], k + DIRS[d][1]) && !seen.has(`${i + DIRS[d][0]},${k + DIRS[d][1]}`);
+    const free = (d: Dir) => g.has(i, k, d) && !seen.has(`${i + DIRS[d][0]},${k + DIRS[d][1]}`);
     if (c > 0) {
       // abbiegen (links/rechts), sonst geradeaus, notfalls irgendwohin
       const back = ((dir + 2) % 4) as Dir;
@@ -58,11 +58,11 @@ export function buildTrack(g: RoadGraph, sx: number, sz: number, seed: number, c
     const steps = 1 + Math.floor(r() * 2);
     for (let s = 0; s < steps; s++) {
       const ni = i + DIRS[dir][0], nk = k + DIRS[dir][1];
-      if (!g.inGrid(ni, nk) || (s > 0 && seen.has(`${ni},${nk}`))) break;
+      if (!g.has(i, k, dir) || (s > 0 && seen.has(`${ni},${nk}`))) break;
       i = ni; k = nk;
       seen.add(`${i},${k}`);
     }
-    pts.push({ x: g.centers[i], z: g.centers[k] });
+    pts.push({ x: g.xs[i], z: g.zs[k] });
   }
   return pts;
 }

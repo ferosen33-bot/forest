@@ -762,6 +762,7 @@ export class Game implements GameContext {
       vehicle: this.car ? { kmh: this.car.kmh, label: this.car.spec.label, health: this.car.health, radio: this.audio.radio }
         : this.riding?.car ? { kmh: this.riding.car.kmh, label: `Mitfahrer · ${this.riding.name}`, health: this.riding.car.health, radio: this.audio.radio } : null,
       waypoint: this.taxi.waypoint ?? this.work.waypoint ?? this.waypoint,
+      route: this.gps.route,
       police: this.police.cars.map((c) => c.position),
       players: [...this.mp.remotes.values()].filter((r) => r.shown).map((r) => ({ x: r.position.x, z: r.position.z, color: r.state.job === 'civ' ? '#ffffff' : JOB_INFO_COLOR[r.state.job] })),
       cars: this.traffic.moving.map((c) => c.position),
@@ -1036,13 +1037,13 @@ export class Game implements GameContext {
     const f = v.forward(tmpV);
     const d = (Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 0 : 2) : (f.z > 0 ? 1 : 3)) as 0 | 1 | 2 | 3;
     const D = DIRS[d];
-    const dx = g.centers[i] - v.position.x, dz = g.centers[k] - v.position.z;
+    const dx = g.xs[i] - v.position.x, dz = g.zs[k] - v.position.z;
     const along = dx * D[0] + dz * D[1];
     const lateral = Math.abs(dx * D[1] - dz * D[0]);
-    const key = lateral < CITY.road / 2 ? (i * g.n + k) * 4 + d : -1;
+    const key = lateral < CITY.road / 2 ? (i * g.nz + k) * 4 + d : -1;
     const line = CITY.road / 2 + 3.4;
     if (key >= 0 && key === this.redLine.key && this.redLine.along > line && along <= line
-      && this.city.signals.hasCamera(i, k) && this.city.signals.state(i, k, d) === 'red') {
+      && this.city.signalCamera(i, k) && this.city.signalState(i, k, d) === 'red') {
       const fine = Math.min(this.state.cash, BALANCE.redLightFine);
       this.state.cash -= fine;
       this.bus.emit('toast', { text: `Geblitzt! Über Rot gefahren – ${fine} $ Bußgeld`, kind: 'bad' });
@@ -2152,8 +2153,29 @@ export class Game implements GameContext {
     if (label) this.bus.emit('toast', { text: label, kind: p ? 'info' : 'bad' });
   }
 
+  /** Navi-Route (über die Straßen), etwa jede Sekunde neu berechnet */
+  readonly gps = { route: [] as { x: number; z: number }[], timer: 0, key: '' };
+
+  private updateGps(dt: number, wp: { x: number; z: number } | null): void {
+    const g = this.gps;
+    if (!wp) { g.route = []; g.key = ''; return; }
+    const p = this.player.position;
+    const key = `${Math.round(wp.x)},${Math.round(wp.z)}`;
+    g.timer -= dt;
+    if (g.timer > 0 && key === g.key) return;
+    g.timer = 1;
+    g.key = key;
+    if (Math.hypot(wp.x - p.x, wp.z - p.z) < 70) { g.route = []; return; }
+    const r = this.city.net.route(p.x, p.z, wp.x, wp.z);
+    r.pop(); // Ziel selbst zeichnet die Karte
+    // erster Knoten hinter uns? → weglassen
+    if (r.length >= 2 && Math.hypot(r[1].x - p.x, r[1].z - p.z) < Math.hypot(r[1].x - r[0].x, r[1].z - r[0].z)) r.shift();
+    g.route = r.map((v) => ({ x: v.x, z: v.z }));
+  }
+
   private updateWaypoint(dt: number): void {
     const wp = this.taxi.waypoint ?? this.work.waypoint ?? this.waypoint;
+    this.updateGps(dt, wp);
     this.waypointMarker.visible = !!wp;
     if (!wp) return;
     this.waypointMarker.position.set(wp.x, 0, wp.z);
@@ -2192,6 +2214,7 @@ export class Game implements GameContext {
       booths: () => g.jobs.givers.map((x) => x.position),
       crewInfo: () => ({ names: g.crew.map((c) => c.name), capacity: g.crewSys.capacity, nextCost: g.crewSys.nextCost }),
       get waypoint() { return g.taxi.waypoint ?? g.work.waypoint ?? g.waypoint; },
+      get gpsRoute() { return g.gps.route; },
       setWaypoint: (p, label) => g.setWaypoint(p, label),
       nearestEnemySpot: () => g.turf.nearestEnemySpot(g.player.position)?.position ?? null,
       nearestBooth: () => (g.jobs.active ? null : nearest(g.jobs.givers.map((x) => x.position))),
