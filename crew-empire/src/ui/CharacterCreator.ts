@@ -15,7 +15,7 @@ const SHOES = ['#f2f2f2', '#141414', '#ff3d8b', '#3d8bff', '#ffc23d', '#7a4a2a']
 const ACCENT = ['#ffc23d', '#ff3d8b', '#38e8ff', '#7cff6b', '#b46bff', '#ff6a3d', '#ffffff', '#141414'];
 
 const EYE_CHOICES: [EyeColor, string][] = [['dark', 'Dunkelbraun'], ['brown', 'Braun'], ['hazel', 'Haselnuss'], ['green', 'Grün'], ['blue', 'Blau'], ['grey', 'Grau']];
-const HAIR_STYLES: [HairStyle, string][] = [['short', 'Kurz'], ['buzz', 'Buzz'], ['curly', 'Locken'], ['long', 'Lang'], ['bun', 'Dutt']];
+const HAIR_STYLES: [HairStyle, string][] = [['short', 'Kurz'], ['buzz', 'Buzz'], ['curly', 'Locken'], ['bob', 'Bob'], ['long', 'Lang'], ['bun', 'Zopf']];
 const HEADWEAR: [Headwear, string][] = [['none', 'Nichts'], ['cap', 'Cap'], ['beanie', 'Mütze'], ['bandana', 'Bandana']];
 type TopKind = 'tee' | 'longsleeve' | 'hoodie' | 'jacket';
 const TOP_KINDS: [TopKind, string][] = [['tee', 'T-Shirt'], ['longsleeve', 'Langarm'], ['hoodie', 'Hoodie'], ['jacket', 'Lederjacke']];

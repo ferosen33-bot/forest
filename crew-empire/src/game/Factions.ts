@@ -55,7 +55,7 @@ function topOf(top: NonNullable<Outfit['top']>): Pick<Outfit, 'top' | 'jacketLea
 
 /** Körper und Bart zufällig (Anteil Frauen = f) */
 function body(r: Random, f: number): Pick<Outfit, 'body' | 'beard' | 'hairStyle'> {
-  if (r.chance(f)) return { body: 'f', hairStyle: r.pick(['long', 'bun', 'long', 'short'] as const) };
+  if (r.chance(f)) return { body: 'f', hairStyle: r.pick(['long', 'bun', 'long', 'short', 'bob'] as const) };
   return { body: 'm', beard: r.chance(0.3), hairStyle: r.pick(['short', 'buzz', 'short'] as const) };
 }
 
@@ -85,7 +85,7 @@ export function rivalOutfit(f: Faction, seed: number): Outfit {
 
 const SUMMER_TOPS = ['#ffffff', '#ff6f91', '#2ec4b6', '#ffbf69', '#8ecae6', '#f4f1de', '#e63946', '#cdb4db', '#90be6d', '#1d3557', '#ffd166'];
 const SUMMER_BOTTOMS = ['#1d3557', '#f1faee', '#457b9d', '#2b2d42', '#c9ada7', '#6d597a', '#e9c46a', '#264653'];
-const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly'];
+const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly', 'bob'];
 
 /** Passanten im Sommer-Look: Shorts, T-Shirts, Sonnenbrillen. */
 export function civilianOutfit(seed: number): Outfit {

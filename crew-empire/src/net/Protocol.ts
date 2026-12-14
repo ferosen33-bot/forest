@@ -131,7 +131,7 @@ const FINISHES: readonly Finish[] = ['gloss', 'metallic', 'matte', 'chrome', 'pe
 const HEADWEAR: readonly Headwear[] = ['cap', 'beanie', 'bandana', 'police', 'none'];
 const JEWELRY: readonly Jewelry[] = ['none', 'chain', 'earrings', 'both'];
 const EYES: readonly EyeColor[] = ['dark', 'brown', 'hazel', 'green', 'blue', 'grey'];
-const HAIR: readonly HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly'];
+const HAIR: readonly HairStyle[] = ['short', 'long', 'bun', 'buzz', 'curly', 'bob'];
 const TOPS = ['tee', 'longsleeve', 'hoodie', 'jacket', 'uniform'] as const;
 
 export const MAX_TEXT = 140;

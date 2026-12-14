@@ -11,7 +11,7 @@ import type { Pose } from '../net/Protocol';
 export type RigPose = Pose | 'drive' | 'ride';
 
 export type Headwear = 'cap' | 'beanie' | 'bandana' | 'police' | 'none';
-export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly';
+export type HairStyle = 'short' | 'long' | 'bun' | 'buzz' | 'curly' | 'bob';
 
 export type Jewelry = 'none' | 'chain' | 'earrings' | 'both';
 export type EyeColor = 'dark' | 'brown' | 'hazel' | 'green' | 'blue' | 'grey';

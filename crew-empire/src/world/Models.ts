@@ -55,7 +55,7 @@ export const Models = {
 // Requisiten (Bänke, Mülltonnen, Möbel) sind nicht zum Start nötig → werden danach im Hintergrund geladen
 const FILES = ['char_m', 'char_f', 'hair', 'anims', 'cars'] as const;
 // ungefähre Größen in Bytes (für den Ladebalken, falls der Server keine Länge schickt)
-const SIZE: Record<(typeof FILES)[number], number> = { char_m: 396e3, char_f: 404e3, hair: 311e3, anims: 568e3, cars: 250e3 };
+const SIZE: Record<(typeof FILES)[number], number> = { char_m: 396e3, char_f: 404e3, hair: 757e3, anims: 568e3, cars: 250e3 };
 
 const base = `${import.meta.env.BASE_URL}assets/models/`;
 let urlMap: Promise<Record<string, string>> | null = null;
@@ -261,8 +261,8 @@ function findSkinned(root: THREE.Object3D, pred: (m: THREE.SkinnedMesh) => boole
 }
 
 const NATIVE: Record<string, BodyType> = {
-  Hair_Buzzed: 'm', Hair_SimpleParted: 'm', Hair_Beard: 'm', Eyebrows_Regular: 'm',
-  Hair_Long: 'f', Hair_Buns: 'f', Hair_BuzzedFemale: 'f', Eyebrows_Female: 'f',
+  Hair_Buzzed: 'm', Hair_Beard: 'm', Eyebrows_Regular: 'm', HairMH_short02_m: 'm', HairMH_afro01_m: 'm',
+  Hair_BuzzedFemale: 'f', Eyebrows_Female: 'f', HairMH_short03_f: 'f', HairMH_long01_f: 'f', HairMH_ponytail01_f: 'f', HairMH_bob02_f: 'f',
 };
 
 function prepareHair(gltf: GLTF): void {

@@ -258,53 +258,61 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
   }
   return m;
 }
-/** Bart: krauses, mattes Haar statt glatter Strähnen – kleine Locken als Relief, dunkle Zwischenräume */
-function beardMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
-  const key = `beard|${src.uuid}|${color}`;
+/** Haarkarten (MakeHuman): Strähnen kommen aus der Textur (Alpha-Maske), dazu der Haar-Glanz */
+function cardHairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
+  const key = `card|${src.uuid}|${color}`;
   let m = hairMats.get(key);
   if (!m) {
     m = src.clone();
-    m.color = new THREE.Color(color).multiplyScalar(2.4);
-    m.roughness = 0.82;
-    m.side = THREE.FrontSide;
+    m.color = new THREE.Color(color).multiplyScalar(2.2);
+    m.roughness = 0.55;
+    m.side = THREE.DoubleSide;
+    m.alphaTest = 0.4;
+    m.transparent = false;
     m.onBeforeCompile = (shader) => {
       atmosUniforms(shader);
-      shader.vertexShader = 'varying vec3 vBP;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBP = position;');
+      shader.vertexShader = 'varying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
+      shader.fragmentShader = 'varying vec3 vHairUp;\nfloat hA = 0.5, hB = 0.5;\n' + shader.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  hA = clamp(dot(diffuseColor.rgb, vec3(0.333)) / max(dot(diffuse, vec3(0.333)), 1e-3) * 1.6, 0.0, 1.0);`)
+        .replace('#include <opaque_fragment>', HAIR_SHEEN + '\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'hair-cards-1';
+    hairMats.set(key, m);
+  }
+  return m;
+}
+/** Bart: mehrere Fell-Lagen über der Haut; je Lage bleiben nur einzelne Haarpunkte stehen (Dichte zum Rand hin weniger) */
+function beardMaterial(color: string): THREE.MeshStandardMaterial {
+  const key = `beard2|${color}`;
+  let m = hairMats.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.35), roughness: 0.85, metalness: 0 });
+    m.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
+      shader.vertexShader = 'attribute vec4 color;\nvarying vec3 vBP;\nvarying vec2 vBD;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBP = position; vBD = color.xy;');
       shader.fragmentShader = `varying vec3 vBP;
+varying vec2 vBD;
 float bH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float bN(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(bH(i), bH(i + vec3(1,0,0)), f.x), mix(bH(i + vec3(0,1,0)), bH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(bH(i + vec3(0,0,1)), bH(i + vec3(1,0,1)), f.x), mix(bH(i + vec3(0,1,1)), bH(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
-float bHt = 0.0;
-` + shader.fragmentShader
-        .replace('#include <map_fragment>', `#include <map_fragment>
+` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   {
-    // Locken: zwei Rauschlagen, verdreht; Kämme hell, Täler dunkel
-    vec3 q = vBP * 1100.0;
-    float c1 = bN(q + vec3(0.0, bN(q * 0.35) * 4.0, 0.0));
-    float c2 = bN(q * 2.3 + 11.0);
-    float curl = c1 * 0.65 + c2 * 0.35;
-    float fade = clamp(1.6 - fwidth(q.x) * 0.9, 0.0, 1.0);
-    bHt = (curl - 0.5) * 0.00045 * fade;
-    diffuseColor.rgb *= mix(0.8, 0.5 + 0.75 * curl, fade);
-  }`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = 0.72 + 0.2 * bN(vBP * 700.0);`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    vec3 sp = -vViewPosition;
-    vec3 dpx = dFdx(sp), dpy = dFdy(sp);
-    vec2 dH = vec2(dFdx(bHt) / max(length(dpx), 1e-6), dFdy(bHt) / max(length(dpy), 1e-6));
-    vec3 sx = normalize(dpx), sy = normalize(dpy);
-    vec3 R1 = cross(sy, normal), R2 = cross(normal, sx);
-    float det = dot(sx, R1) * faceDirection;
-    vec3 grad = sign(det) * (dH.x * R1 + dH.y * R2);
-    normal = normalize(abs(det) * normal - grad);
+    float h = vBD.y, dens = vBD.x;
+    // feine Haarpunkte (≈0,6 mm), aus der Ferne weicher, damit nichts flimmert
+    vec3 q = vBP * 1600.0;
+    float far = clamp(fwidth(q.x) * 0.6, 0.0, 1.0);
+    float n = mix(bN(q) * 0.7 + bN(q * 2.7 + 5.0) * 0.3, 0.42 + 0.35 * bN(vBP * 420.0 + 3.0), far);
+    float thr = 0.22 + 0.5 * h + (1.0 - dens) * 0.75;
+    if (n < thr) discard;
+    // unten dunkler (Schatten zwischen den Haaren), Spitzen heller
+    diffuseColor.rgb *= 0.45 + 0.75 * h + 0.25 * (n - thr);
   }`);
     };
-    m.customProgramCacheKey = () => 'beard-curls-1';
+    m.customProgramCacheKey = () => 'beard-fur-3';
     hairMats.set(key, m);
   }
   return m;
@@ -320,19 +328,18 @@ function accMaterial(color: string, rough = 0.8, metal = 0): THREE.MeshStandardM
   return m;
 }
 
-/** Frisur je Stil und Körper */
+/** Frisur je Stil und Körper: kurze Schale als Ansatz (keine Kopfhaut zwischen den Strähnen), darüber Haarkarten */
+const CARD_HAIR: Record<string, [string, string]> = {
+  short: ['HairMH_short02_m', 'HairMH_short03_f'],
+  long: ['HairMH_long01_f', 'HairMH_long01_f'],
+  bun: ['HairMH_ponytail01_f', 'HairMH_ponytail01_f'],
+  curly: ['HairMH_afro01_m', 'HairMH_afro01_m'],
+  bob: ['HairMH_bob02_f', 'HairMH_bob02_f'],
+};
 function hairFor(style: string, body: BodyType): string[] {
-  if (body === 'm') {
-    if (style === 'buzz') return ['Hair_Buzzed'];
-    if (style === 'long') return ['Hair_Long'];
-    if (style === 'bun') return ['Hair_Buns'];
-    if (style === 'curly') return ['Hair_Buzzed'];
-    return ['Hair_SimpleParted'];
-  }
-  if (style === 'buzz') return ['Hair_BuzzedFemale'];
-  if (style === 'bun') return ['Hair_Buns'];
-  if (style === 'short') return ['Hair_BuzzedFemale'];
-  return ['Hair_Long'];
+  const cap = body === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale';
+  const card = CARD_HAIR[style];
+  return card ? [cap, card[body === 'm' ? 0 : 1]] : [cap];
 }
 
 const LOCO = ['Idle', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'] as const;
@@ -385,6 +392,8 @@ function aimBone(bone: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3
   bone.updateMatrixWorld(true);
 }
 
+/** Blick heben (Bogenmaß): Anteil Nacken und Kopf */
+const NECK_LIFT = 0.1, HEAD_LIFT = 0.12;
 const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Idle_Talking_Loop'];
 
 export class HumanModel implements CharacterRig {
@@ -398,7 +407,7 @@ export class HumanModel implements CharacterRig {
   private bodyFull: THREE.BufferGeometry | null = null;
   private garmentMesh: THREE.SkinnedMesh | null = null;
   private small: THREE.Object3D[] = [];
-  private hairMeshes: { mesh: THREE.Mesh; full: THREE.BufferGeometry }[] = [];
+  private hairMeshes: { mesh: THREE.Mesh; full: THREE.BufferGeometry; lod: boolean }[] = [];
   private underlay: { painted: [number, number, number, THREE.Color]; dressed: [number, number, number, THREE.Color] } | null = null;
   readonly root = new THREE.Group();
   private body = new THREE.Group();
@@ -417,6 +426,8 @@ export class HumanModel implements CharacterRig {
   private poseW = 0;
   private poseOld: { a: THREE.AnimationAction; w: number } | null = null;
   private arms: { l: THREE.Object3D[]; r: THREE.Object3D[] } | null = null;
+  private neckHead: [THREE.Object3D, THREE.Object3D] | null = null;
+  private fingers: Record<'l' | 'r', { bone: THREE.Object3D; rest: THREE.Quaternion; k: number }[]> = { l: [], r: [] };
   private armW = 0;
   private armPose: ArmPose | null = null;
   private weapon: THREE.Object3D | null = null;
@@ -533,8 +544,9 @@ export class HumanModel implements CharacterRig {
       const nh = beard ? nb.head : nb.skull;
       const own = beard ? hb : asset.skull;
       const fit = fitMatrix(nh, own, nh.min.distanceTo(own.min) + nh.max.distanceTo(own.max) > 0.004);
-      const hm = attach(h.geo, n === 'Hair_Beard' ? beardMaterial(h.material, o.hair) : hairMaterial(h.material, o.hair), fit);
-      this.hairMeshes.push({ mesh: hm, full: h.geo });
+      const hm = attach(h.geo, beard ? beardMaterial(o.hair) : n.startsWith('HairMH_') ? cardHairMaterial(h.material, o.hair) : hairMaterial(h.material, o.hair), fit);
+      // Bart-Lagen und Haarkarten nicht vereinfachen (Fern-Stufe würde Strähnen und Lagen zerreißen)
+      this.hairMeshes.push({ mesh: hm, full: h.geo, lod: !beard && !n.startsWith('HairMH_') });
       if (n !== 'Hair_Beard') hairTop = Math.max(hairTop, h.geo.boundingBox!.clone().applyMatrix4(fit).max.y);
     }
 
@@ -637,6 +649,15 @@ export class HumanModel implements CharacterRig {
     const arm = (side: 'l' | 'r') => ['upperarm_', 'lowerarm_', 'hand_'].map((n) => inst.getObjectByName(n + side)).filter((b): b is THREE.Object3D => !!b);
     const al = arm('l'), ar = arm('r');
     if (al.length === 3 && ar.length === 3) this.arms = { l: al, r: ar };
+    // Nacken/Kopf (Blick geradeaus) und Finger (lockere Hand statt Faust) für die Nachkorrektur
+    const neck = inst.getObjectByName('neck_01');
+    if (neck) this.neckHead = [neck, headBone];
+    for (const side of ['l', 'r'] as const) {
+      for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (const j of ['01', '02', '03']) {
+        const b = inst.getObjectByName(`${f}_${j}_${side}`);
+        if (b) this.fingers[side].push({ bone: b, rest: b.quaternion.clone(), k: f === 'thumb' ? 0.4 : j === '01' ? 0.6 : 0.75 });
+      }
+    }
 
     // Animationen
     this.mixer = new THREE.AnimationMixer(inst);
@@ -662,7 +683,7 @@ export class HumanModel implements CharacterRig {
       this.bodyMesh.geometry = low ?? this.bodyFull;
     }
     if (this.garmentMesh) this.garmentMesh.visible = !far;
-    for (const h of this.hairMeshes) h.mesh.geometry = (far ? lodGeometry(h.full, 0.3, 0.03) : null) ?? h.full;
+    for (const h of this.hairMeshes) h.mesh.geometry = (far && h.lod ? lodGeometry(h.full, 0.3, 0.03) : null) ?? h.full;
     const u = (this.bodyMesh?.material as THREE.MeshStandardMaterial | undefined)?.userData.u;
     if (u && this.underlay) {
       const [inf, shr, fz, top] = far ? this.underlay.painted : this.underlay.dressed;
@@ -900,9 +921,34 @@ export class HumanModel implements CharacterRig {
       this.mixer.update(this.animAcc);
       this.animAcc = 0;
       this.animTick = 0;
+      // Nachkorrektur nur in der Nähe (dort sieht man Gesicht und Hände) und im normalen Bewegungsablauf
+      const calm = (1 - busy) * (1 - this.armW) * (this.knockedOut ? 0 : 1);
+      if (step === 1 && calm > 0.01) this.relax(calm, !!this.weapon, this.twoHanded);
     }
     if (this.arms && this.armPose && this.armW > 0.01 && (mixed || this.armW < 0.99 || aimNow) && this.root.parent?.visible !== false) this.applyArms();
     if (this.weapon && this.root.visible) this.placeWeapon();
+  }
+
+  /** Kopf etwas anheben (die Stehanimation lässt den Blick nach unten sinken) und Finger lockern (Faust → leicht gekrümmt) */
+  private relax(w: number, armed: boolean, twoHanded: boolean): void {
+    if (this.neckHead) {
+      // um die Querachse der Figur: Nacken und Kopf teilen sich die Drehung
+      const [neck, head] = this.neckHead;
+      neck.parent!.updateWorldMatrix(true, false);
+      this.root.matrixWorld.decompose(_v1, _q1, _v2);
+      const across = _v3.set(1, 0, 0).applyQuaternion(_q1);
+      for (const [b, ang] of [[neck, NECK_LIFT], [head, HEAD_LIFT]] as const) {
+        b.parent!.matrixWorld.decompose(_v1, _qr, _v2);
+        _v1.copy(across).applyQuaternion(_qr.invert()).normalize();
+        b.quaternion.premultiply(_q2.setFromAxisAngle(_v1, -ang * w));
+        b.updateMatrixWorld(true);
+      }
+    }
+    for (const side of ['l', 'r'] as const) {
+      // Hand an der Waffe bleibt geschlossen
+      if (armed && (side === 'r' || twoHanded)) continue;
+      for (const f of this.fingers[side]) f.bone.quaternion.slerp(f.rest, f.k * w);
+    }
   }
 
   /** Arme nach der Animation in die Emote-Haltung drehen (Hände hoch, Hände auf dem Rücken) */
