@@ -14,6 +14,10 @@ import { Jobs } from '../game/Jobs';
 import { Pedestrians } from '../game/Pedestrians';
 import { Hangouts } from '../game/Hangouts';
 import { Birds } from '../world/Birds';
+import { forced, lightningIn, weatherAt, whash, WEATHER_ICON, WEATHER_NAME, type WeatherKind, type WeatherState } from '../world/Weather';
+import { Rain } from '../world/Rain';
+import { Fireworks, fireworksOn } from '../world/Fireworks';
+import { Particles } from '../world/Particles';
 import { Properties } from '../game/Properties';
 import { addXp, damageMultiplier, maxHpBonus } from '../game/Progression';
 import { clearState, saveState, type GameStateData } from '../game/State';
@@ -85,6 +89,8 @@ const POPULATION: Record<QualityLevel, { cars: number; peds: number; drivers: nu
 /** Behandlung in der Klinik */
 const TREAT_COST = 120;
 const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+const BOLT_SEGS = 110;
 const UP = new THREE.Vector3(0, 1, 0);
 const circ = { x: 0, z: 0 };
 
@@ -123,6 +129,23 @@ export class Game implements GameContext {
   /** Leute auf Bänken, an Haltestellen, vor Läden und in Straßencafés */
   private hangouts: Hangouts;
   private birds: Birds;
+  // Wetter (für alle gleich), Regen, Blitze, Feuerwerk, Funken
+  weather: WeatherState = forced('clear');
+  weatherForce: WeatherKind | null = null;
+  private lastWeather: WeatherKind | null = null;
+  private rain!: Rain;
+  private fireworks!: Fireworks;
+  private fx = new Particles(700, 0.13);
+  private boltSlot = -1;
+  private boltAt = -1;
+  private boltDist = 0;
+  private flashK = 0;
+  private bolt!: THREE.Mesh;
+  private umbrellaT = 0;
+  private wDay = 0;
+  private wPrevHours = 0;
+  /** Zeitlupe (echte Sekunden, die noch übrig sind) */
+  private slowmo = 0;
   private police: Police;
   /** Polizei, die dem Spieler in Gebäude folgt */
   private raid!: IndoorRaid;
@@ -295,6 +318,23 @@ export class Game implements GameContext {
     this.hangouts = new Hangouts(this.scene, this.city, pop.hang, (c, at) => this.peds.adopt(c, at));
     this.birds = new Birds(this.city.hangSpots, (x, z) => this.city.groundHeight(x, z), CITY.shore);
     this.scene.add(this.birds.group);
+    this.rain = new Rain(quality === 'low' ? 1400 : 2600, (x, z) => this.city.groundHeight(x, z));
+    this.scene.add(this.rain.group);
+    this.fireworks = new Fireworks(CITY.shore);
+    this.scene.add(this.fireworks.group, this.fx.points);
+    this.fireworks.onLaunch = (at) => this.audio.launch(at.distanceTo(this.camera.position));
+    this.fireworks.onBurst = (at, big) => this.audio.firework(at.distanceTo(this.camera.position), big);
+    {
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BOLT_SEGS * 6 * 3), 3));
+      // helles Band (HDR-Farbe → leuchtet im Bloom), immer zur Kamera gedreht
+      this.bolt = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.8, 3.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      this.bolt.frustumCulled = false;
+      this.bolt.visible = false;
+      this.scene.add(this.bolt);
+    }
+    const wq = new URLSearchParams(location.search).get('weather');
+    if (wq && wq in WEATHER_NAME) this.weatherForce = wq as WeatherKind;
     this.peds.onPanic = (at, r) => { this.hangouts.panic(at, r); this.birds.scare(at, r); };
     this.police = new Police(this, this.city, this.traffic.graph);
     this.taxi = new Taxi(this);
@@ -488,6 +528,143 @@ export class Game implements GameContext {
     this.smoke.update(dt);
   }
 
+  /** Wetter aus der gemeinsamen Uhr: Regen, Nässe, Wolken, Blitz und Donner, Schirme */
+  private updateWeather(dt: number): void {
+    // online: gemeinsame Uhr (wie die Uhrzeit); offline: eigene Spielzeit, Tage mitgezählt
+    if (this.tod.hours < this.wPrevHours - 12) this.wDay++;
+    this.wPrevHours = this.tod.hours;
+    const at = this.mp.online ? (Date.now() / 1000) * this.tod.speed + 9 : (this.wDay + Math.floor(Date.now() / 86400000)) * 24 + this.tod.hours;
+    const w = this.intro ? forced('clear') : this.weatherForce ? forced(this.weatherForce) : weatherAt(at);
+    this.weather = w;
+    if (this.lastWeather && w.kind !== this.lastWeather && !this.intro) {
+      this.bus.emit('toast', { text: `${WEATHER_ICON[w.kind]} Wetter: ${WEATHER_NAME[w.kind]}`, kind: 'info' });
+    }
+    if (!this.intro) this.lastWeather = w.kind;
+    const outside = !this.interior;
+    this.rain.set(outside ? w.rain : 0, 0.05 + w.storm * 0.25, 0.02 + w.storm * 0.08);
+    if (outside && w.rain > 0.01) this.rain.update(dt, this.camera.position);
+    ATMOS.wet.value = outside ? w.wet : 0;
+    Sky.weather.overcast = THREE.MathUtils.smoothstep(w.cloud, 0.2, 0.9);
+
+    // Blitze: feste Zeitfenster der echten Uhr → alle sehen denselben Blitz
+    const slot = Math.floor(Date.now() / 1600);
+    if (slot !== this.boltSlot) {
+      this.boltSlot = slot;
+      const off = this.intro ? -1 : lightningIn(slot, w.storm);
+      this.boltAt = off >= 0 ? slot * 1.6 + off : -1;
+    }
+    const now = Date.now() / 1000;
+    if (this.boltAt > 0 && now >= this.boltAt) {
+      const s0 = Math.floor(this.boltAt * 10);
+      this.boltAt = -1;
+      this.flashK = 1;
+      this.boltDist = 300 + whash(s0, 7) * 600;
+      if (outside) this.strike(s0);
+      this.audio.thunder(this.boltDist, !outside);
+    }
+    // doppeltes Flackern, dann schnell weg
+    this.flashK = Math.max(0, this.flashK - dt * 3.2);
+    const fk = this.flashK;
+    const flick = fk > 0 ? fk * (0.55 + 0.45 * Math.abs(Math.sin(fk * 23))) : 0;
+    const fl = outside ? flick * (1 - this.boltDist / 1400) : flick * 0.12;
+    ATMOS.flash.value = fl;
+    Sky.weather.flash = outside ? flick : 0;
+    this.bolt.visible = outside && fk > 0.55;
+    (this.bolt.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (fk - 0.55) * 4);
+
+    // Schirme: bei Regen spannen viele Passanten einen auf
+    this.umbrellaT -= dt;
+    if (this.umbrellaT <= 0) {
+      this.umbrellaT = 0.8;
+      const wet = outside && w.rain > 0.25;
+      const cols = ['#20242c', '#b8323a', '#2e5c9a', '#e2c044', '#3a7d5c', '#e8e2d6', '#7a3e8e'];
+      for (const c of this.peds.characters) {
+        let h = 0;
+        for (let i = 0; i < c.name.length; i++) h = (h * 31 + c.name.charCodeAt(i)) | 0;
+        const r = whash(h, 5);
+        c.model.setUmbrella?.(wet && r < 0.7 ? cols[Math.floor(whash(h, 6) * cols.length)] : null);
+      }
+    }
+  }
+
+  /** gezackter Blitz am Himmel (Richtung und Form aus dem Zeitfenster), als Band zur Kamera */
+  private strike(seed: number): void {
+    const pos = this.bolt.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const cam = this.camera.position;
+    const a = whash(seed, 8) * Math.PI * 2;
+    // Pfad: Hauptstrahl von der Wolke bis zum Boden, ab und zu ein Seitenast
+    const segs: number[][] = [];
+    let x = cam.x + Math.cos(a) * this.boltDist, y = 380, z = cam.z + Math.sin(a) * this.boltDist;
+    for (let i = 0; i < 90 && segs.length < BOLT_SEGS && y > 5; i++) {
+      const nx = x + (whash(seed, 20 + i) - 0.5) * 22, ny = y - 6 - whash(seed, 200 + i) * 8, nz = z + (whash(seed, 400 + i) - 0.5) * 22;
+      segs.push([x, y, z, nx, ny, nz, 1]);
+      if (whash(seed, 600 + i) < 0.12 && segs.length < BOLT_SEGS - 6) {
+        let bx = nx, by = ny, bz = nz;
+        const dx = (whash(seed, 800 + i) - 0.5) * 30, dz = (whash(seed, 900 + i) - 0.5) * 30;
+        for (let k = 0; k < 5; k++) {
+          const ex = bx + dx + (whash(seed, 1000 + i * 7 + k) - 0.5) * 14, ey = by - 7, ez = bz + dz + (whash(seed, 1500 + i * 7 + k) - 0.5) * 14;
+          segs.push([bx, by, bz, ex, ey, ez, 0.45]);
+          bx = ex; by = ey; bz = ez;
+        }
+      }
+      x = nx; y = ny; z = nz;
+    }
+    const d = new THREE.Vector3(), side = new THREE.Vector3(), mid = new THREE.Vector3();
+    let n = 0;
+    for (const s of segs) {
+      d.set(s[3] - s[0], s[4] - s[1], s[5] - s[2]);
+      mid.set((s[0] + s[3]) / 2 - cam.x, (s[1] + s[4]) / 2 - cam.y, (s[2] + s[5]) / 2 - cam.z);
+      side.crossVectors(d, mid).normalize().multiplyScalar(1.6 * s[6] * (this.boltDist / 500));
+      const q = [s[0] - side.x, s[1] - side.y, s[2] - side.z, s[0] + side.x, s[1] + side.y, s[2] + side.z,
+        s[3] + side.x, s[4] + side.y, s[5] + side.z, s[3] - side.x, s[4] - side.y, s[5] - side.z];
+      for (const k of [0, 1, 2, 0, 2, 3]) pos.setXYZ(n++, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]);
+    }
+    this.bolt.geometry.setDrawRange(0, n);
+    pos.needsUpdate = true;
+  }
+
+  /** Feuerwerk, Funken, Linsen-Effekte (Tropfen, Tempo, Sonnenreflex) */
+  private updateSky(dt: number): void {
+    const outside = !this.interior;
+    const hr = this.tod.hours % 24;
+    this.fireworks.update(dt, outside && !this.intro && fireworksOn(hr, this.weather.rain), this.player.position);
+    // Licht der Explosion auf ein (draußen freies) Raumlicht legen
+    const fl = this.roomLights[0];
+    if (outside && this.fireworks.flash.k > 0.01) {
+      fl.position.copy(this.fireworks.flash.pos);
+      const c = this.fireworks.flash.color;
+      fl.color.copy(c).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-3));
+      fl.distance = 0;
+      fl.decay = 2; // physikalisch: aus 120 m Entfernung nur ein farbiger Schimmer
+      fl.intensity = this.fireworks.flash.k * 9000;
+    } else if (outside) fl.intensity = 0;
+    this.fx.update(dt);
+
+    // Linse: Tropfen nur draußen und nicht unter dem Schirm-Dach eines Autos (im Auto: Scheibe)
+    const v = this.car ?? this.riding?.car ?? null;
+    const lensRain = outside ? this.weather.rain * (v ? 0.55 : 0.85) : 0;
+    const speed = v ? THREE.MathUtils.clamp((Math.abs(v.speed) - 22) / 30, 0, 0.8) : 0;
+    tmpV.copy(this.camera.position).addScaledVector(this.tod.sunDir, 1000).project(this.camera);
+    const behind = tmpV.z > 1;
+    const sunOn = outside && !behind && this.tod.elevation > -0.02
+      ? (1 - Sky.weather.overcast) * Math.min(1, (this.tod.elevation + 0.02) * 12) * (1 - this.weather.fog) : 0;
+    this.graphics.setLens(lensRain, speed, tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5, sunOn);
+  }
+
+  /** Funken (Metall) oder Glassplitter */
+  private spawnFx(kind: 'sparks' | 'glass', at: THREE.Vector3, dir: THREE.Vector3 | null, n = 14): void {
+    if (at.distanceToSquared(this.camera.position) > 70 * 70) return;
+    if (kind === 'glass') this.fx.glass(at, dir, n);
+    else this.fx.sparks(at, dir, n);
+  }
+
+  /** Zeitlupe nach einem K.o. (Kopfschuss länger) */
+  private knockSlowmo(head: boolean): void {
+    if (this.mp.online) return; // im Mehrspieler würde die Zeitlupe nur bei einem selbst laufen
+    this.slowmo = Math.max(this.slowmo, head ? 1.1 : 0.8);
+    this.rig.addShake(0.2);
+  }
+
   /** Himmel, Sonne, Nebel, Belichtung, Fenster/Laternen und Spiegelungen an die Uhrzeit anpassen */
   private applyTimeOfDay(dt: number, force = false): void {
     const t = this.tod;
@@ -520,7 +697,22 @@ export class Game implements GameContext {
       this.hemi.intensity *= 0.2;
       this.scene.environmentIntensity = 0.16;
       this.fog.density = 0.0004;
-    } else this.fog.density = (1.25 + 0.35 * t.night) * t.haze * (this.intro ? 0.5 : 1) / QUALITY[this.graphics.quality].viewDistance; // tagsüber klarere Luft
+    } else {
+      this.fog.density = (1.25 + 0.35 * t.night) * t.haze * (this.intro ? 0.5 : 1) / QUALITY[this.graphics.quality].viewDistance; // tagsüber klarere Luft
+      // Wetter: Wolken schlucken die Sonne, Regen und Nebel machen die Luft dicht und grau
+      const w = this.weather;
+      const oc = Sky.weather.overcast;
+      this.sun.intensity *= 1 - 0.82 * oc;
+      ATMOS.sunColor.value.multiplyScalar(1 - oc);
+      this.hemi.intensity *= 1 + 0.15 * oc;
+      this.hemi.color.lerp(tmpColor.setRGB(0.62, 0.66, 0.72), oc * 0.6);
+      this.scene.environmentIntensity *= 1 - 0.25 * oc;
+      this.fog.density *= 1 + 1.6 * w.rain + 4.5 * w.fog;
+      const grey = (0.55 - 0.45 * t.night) * (0.85 + 0.15 * (1 - w.storm));
+      this.fog.color.lerp(tmpColor.setRGB(grey * 0.92, grey * 0.97, grey * 1.04), Math.min(0.85, oc * 0.55 + w.fog * 0.5));
+      this.graphics.renderer.toneMappingExposure *= (1 - 0.12 * oc - 0.14 * w.storm) * (1 - t.night) + t.night * (1 - 0.1 * w.storm);
+    }
+    ATMOS.height.value = 34 + this.weather.fog * 60;
 
     this.envTimer -= dt;
     if (force || this.envTimer <= 0) {
@@ -670,7 +862,12 @@ export class Game implements GameContext {
 
   private frameInner(): number {
     const rawDt = this.timer.getDelta();
-    const dt = Math.min(0.05, rawDt);
+    let dt = Math.min(0.05, rawDt);
+    if (this.slowmo > 0) {
+      // Zeitlupe nach K.o./Kopfschuss: kurz stark gebremst, dann weich zurück
+      this.slowmo = Math.max(0, this.slowmo - dt);
+      dt *= 0.22 + 0.78 * Math.min(1, Math.max(0, (0.5 - this.slowmo) / 0.5) ** 2);
+    }
     this.trackFps(rawDt);
     if (this.paused) {
       this.renderFrame(0);
@@ -687,6 +884,7 @@ export class Game implements GameContext {
       this.tod.hours = sharedHours(this.tod.speed);
       this.tod.compute();
     } else this.tod.update(dt);
+    this.updateWeather(dt);
     this.applyTimeOfDay(dt);
 
     const inCreator = this.creator.isOpen;
@@ -772,6 +970,7 @@ export class Game implements GameContext {
     this.city.towns.update(dt, this.camera.position, 1 - this.tod.night);
     this.city.towns.updatePrices(this.tod.hours);
     this.updateSmoke(dt);
+    this.updateSky(dt);
     this.updateWaypoint(dt);
     if (this.interior) this.waypointMarker.visible = false;
 
@@ -788,6 +987,7 @@ export class Game implements GameContext {
       beachDist: this.interior ? 999 : Math.max(0, CITY.shore - pp.x),
       night: this.tod.night,
       indoor: !!this.interior,
+      rain: this.weather.rain * (this.interior ? 0.35 : 1),
     });
     // Schritte im Takt der Bewegung (Schrittlänge wächst beim Rennen)
     if (!this.car && this.player.alive && this.player.speed > 0.5) {
@@ -970,6 +1170,7 @@ export class Game implements GameContext {
         this.rp.pose = 'none';
       } else if (target) {
         const ko = pl.attack(target, dmg, cool);
+        if (ko && bat) this.knockSlowmo(false);
         this.audio.punch();
         this.rig.addShake(0.12);
         if (target.team === 'civilian') {
@@ -1245,6 +1446,9 @@ export class Game implements GameContext {
     if (impact > 5) {
       this.audio.crash(Math.min(1, impact / 25));
       this.rig.addShake(Math.min(0.5, impact * 0.02));
+      tmpV.set(Math.sin(v.heading), 0, Math.cos(v.heading));
+      this.spawnFx('sparks', tmpV2.copy(v.position).addScaledVector(tmpV, 2.1).setY(v.position.y + 0.5), tmpV.negate(), Math.min(40, 8 + impact * 1.2));
+      if (impact > 14) this.spawnFx('glass', tmpV2.setY(v.position.y + 1.1), null, 18);
       this.peds.panic(v.position, 14);
     }
     if (this.input.consumeHorn()) {
@@ -1289,6 +1493,7 @@ export class Game implements GameContext {
       // nur Unfälle in der Nähe des Spielers hörbar machen
       this.audio.crash(Math.min(1, impact / 20));
       this.rig.addShake(Math.min(0.5, impact * 0.025));
+      this.spawnFx('sparks', tmpV2.copy(this.car.position).setY(this.car.position.y + 0.6), null, Math.min(36, 6 + impact * 1.5));
     }
     for (const v of this.traffic.parked) if (near.includes(v) && v.velocity.lengthSq() > 0.01) v.collide(this.city);
 
@@ -1624,6 +1829,8 @@ export class Game implements GameContext {
       reward: (xp, cash, at) => g.reward(xp, cash, at),
       save: () => g.save(),
       canShoot: () => !g.car && !g.riding && !g.rp.cuffed && g.state.jail <= 0 && g.player.alive,
+      fx: (k, at, dir) => g.spawnFx(k, at, dir, k === 'glass' ? 22 : 12),
+      knockout: (head) => g.knockSlowmo(head),
     };
   }
 
@@ -1870,7 +2077,7 @@ export class Game implements GameContext {
     this.roomLights.forEach((l, i) => {
       const d = it.lights[i];
       l.intensity = d ? d.intensity : 0;
-      if (d) { l.position.copy(d.pos); l.color.copy(d.color); l.distance = d.distance; }
+      if (d) { l.position.copy(d.pos); l.color.copy(d.color); l.distance = d.distance; l.decay = 1.6; }
     });
     document.getElementById('hud')!.classList.add('indoor');
     this.applyTimeOfDay(0);

@@ -74,6 +74,8 @@ export interface CharacterRig {
   setWeapon(obj: THREE.Object3D | null, twoHanded: boolean): void;
   /** Waffe anlegen (Arme nach vorn) */
   setAim(on: boolean): void;
+  /** Regenschirm in der rechten Hand (Farbe) oder weg (null); nur echte Figuren */
+  setUmbrella?(color: string | null): void;
 }
 
 export function createCharacterModel(o: Outfit): CharacterRig {

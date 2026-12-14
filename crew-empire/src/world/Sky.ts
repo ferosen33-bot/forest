@@ -120,6 +120,8 @@ const frag = /* glsl */ `
   uniform vec2 uSunU;
   uniform vec3 uGainA;
   uniform vec3 uGainB;
+  uniform float uOvercast;
+  uniform float uFlash;
   varying vec3 vDir;
 
   // Foto-Kodierung: Reinhard + Gamma 2.2 → zurück in lineare HDR-Werte
@@ -186,10 +188,24 @@ const frag = /* glsl */ `
       col = mix(col, cloudCol, cover * uClouds);
     }
     if (uPhoto > 0.0) col = mix(col, photoSky(d), uPhoto);
+    // Wolkendecke bei schlechtem Wetter: graue, ziehende Schichten statt blauem Himmel
+    if (uOvercast > 0.001) {
+      vec2 ouv = d.xz / (max(d.y, 0.0) + 0.08) * 0.7 + vec2(uTime * 0.012, uTime * 0.004);
+      float on = fbm(ouv) * 0.7 + fbm(ouv * 2.7 + 4.0) * 0.3;
+      float lum = dot(uZenith + uHorizon, vec3(0.3, 0.5, 0.2)) * 0.5;
+      vec3 grey = vec3(0.78, 0.8, 0.84) * (0.35 + lum * 1.4) * (0.62 + on * 0.55);
+      grey = mix(grey, grey * vec3(0.55, 0.58, 0.68), uNight);
+      grey += uSunColor * pow(sd, 6.0) * 0.12 * sunUp * (1.0 - on) * (1.0 - uOvercast * 0.7);
+      float horizonMix = smoothstep(-0.05, 0.25, d.y);
+      col = mix(col, mix(col * 0.6 + grey * 0.4, grey, horizonMix), uOvercast);
+    }
+    // Blitz: der ganze Himmel leuchtet kurz auf, die Wolken heller als der Rest
+    if (uFlash > 0.001) col += vec3(0.75, 0.8, 1.05) * uFlash * (0.5 + fbm(d.xz / (max(d.y, 0.0) + 0.1) * 1.5) * 1.4);
+    float sunVis = (1.0 - uOvercast) * (1.0 - uOvercast);
     // Sonnenscheibe + enger Hof (das Foto liefert den weiten Schein)
-    col += uSunColor * pow(sd, 64.0) * 0.6 * sunUp;
-    col += uSunColor * pow(sd, 900.0) * 2.5 * sunUp;
-    col += uSunColor * smoothstep(0.9993, 0.9996, sd) * 18.0 * sunUp;
+    col += uSunColor * pow(sd, 64.0) * 0.6 * sunUp * sunVis;
+    col += uSunColor * pow(sd, 900.0) * 2.5 * sunUp * sunVis;
+    col += uSunColor * smoothstep(0.9993, 0.9996, sd) * 18.0 * sunUp * sunVis;
     float m = max(dot(d, normalize(uMoonDir)), 0.0);
     col += vec3(1.0, 0.97, 0.9) * smoothstep(0.9993, 0.9996, m) * 5.0 * uNight;
     col += vec3(0.45, 0.5, 0.7) * pow(m, 60.0) * 0.4 * uNight;
@@ -200,6 +216,8 @@ const frag = /* glsl */ `
 `;
 
 export class Sky {
+  /** Wetter für alle Himmel (auch den Spiegelungs-Himmel): Wolkendecke und Blitz */
+  static weather = { overcast: 0, flash: 0 };
   readonly mesh: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
 
@@ -224,6 +242,8 @@ export class Sky {
         uSunU: { value: new THREE.Vector2() },
         uGainA: { value: new THREE.Vector3(1, 1, 1) },
         uGainB: { value: new THREE.Vector3(1, 1, 1) },
+        uOvercast: { value: 0 },
+        uFlash: { value: 0 },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -251,6 +271,8 @@ export class Sky {
     u.uSunU.value.set(a.sunU, b.sunU);
     u.uGainA.value.set(...a.gain);
     u.uGainB.value.set(...b.gain);
+    u.uOvercast.value = Sky.weather.overcast;
+    u.uFlash.value = Sky.weather.flash;
   }
 
   update(dt: number, cameraPos: THREE.Vector3, tod: TimeOfDay): void {

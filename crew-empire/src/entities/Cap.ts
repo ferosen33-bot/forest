@@ -172,6 +172,7 @@ export function capMaterials(color: string, a: number, h: number) {
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide });
   cloth.onBeforeCompile = (sh) => {
     atmosUniforms(sh);
+    atmosUniforms(sh);
     sh.uniforms.uLogo = { value: logoTexture() };
     sh.uniforms.uThread = { value: thread };
     sh.uniforms.uDim = { value: new THREE.Vector2(a, h) };
@@ -246,6 +247,7 @@ float cRough = 0.9;
 
   const brim = new THREE.MeshStandardMaterial({ color, roughness: 0.86 });
   brim.onBeforeCompile = (sh) => {
+    atmosUniforms(sh);
     atmosUniforms(sh);
     sh.uniforms.uThread = { value: thread };
     sh.vertexShader = 'attribute float side;\nvarying vec2 vCU;\nvarying float vSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCU = uv; vSide = side;');

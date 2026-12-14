@@ -91,6 +91,7 @@ function paint(color: string, finish: Finish = 'gloss'): THREE.MeshPhysicalMater
     const flakes = finish === 'metallic' || finish === 'pearl';
     m.onBeforeCompile = (sh) => {
       atmosUniforms(sh);
+      atmosUniforms(sh);
       if (flakes) {
         // Metallic-Flitter unter dem Klarlack: winzige, zufällig gekippte Plättchen, die einzeln in der Sonne
         // aufblitzen. Nur aus der Nähe (Zellen größer als ein Pixel), sonst flimmert es.
@@ -195,6 +196,7 @@ const M = {
 function softGlint(m: THREE.MeshPhysicalMaterial): void {
   m.onBeforeCompile = (sh) => {
     atmosUniforms(sh);
+    atmosUniforms(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
       reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.2));`);
   };
@@ -204,6 +206,8 @@ softGlint(M.glass);
 for (const t of tintMats) if (t) softGlint(t);
 
 M.seatInsert.onBeforeCompile = (sh) => {
+
+  atmosUniforms(sh);
   atmosUniforms(sh);
   sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSP = position;');
   sh.fragmentShader = 'varying vec3 vSP;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -220,6 +224,7 @@ M.seatInsert.customProgramCacheKey = () => 'car-seat';
 
 // Fugen sind Spalte: keine Spiegelung (sonst leuchten sie bei flachem Blick weiß), Griffe glänzen weiter
 M.detail.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
   atmosUniforms(sh);
   sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
     { float gap = 1.0 - smoothstep(0.03, 0.15, vColor.g);
@@ -263,6 +268,8 @@ function treadTexture(): THREE.Texture {
 }
 
 M.rubber.onBeforeCompile = (sh) => {
+
+  atmosUniforms(sh);
   atmosUniforms(sh);
   sh.uniforms.tireText = { value: tireTexture() };
   sh.uniforms.treadTex = { value: treadTexture() };
@@ -298,6 +305,7 @@ M.rubber.customProgramCacheKey = () => 'car-tire-3';
 
 // Kühlergrill und Lufteinlässe: Wabengitter (dunkle Löcher, matt-metallische Stege), passend zur Flächenlage projiziert
 M.grey.onBeforeCompile = (sh) => {
+  atmosUniforms(sh);
   atmosUniforms(sh);
   sh.vertexShader = 'varying vec3 vGP;\nvarying vec3 vGN;\n' + sh.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGP = position; vGN = normal;');

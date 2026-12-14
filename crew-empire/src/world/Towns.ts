@@ -3,6 +3,7 @@
 // Köcherbäume, Felsen). Dazu Tankstellen, Läden (überfallbar), Wohnungen, Parkplätze, Bushaltestellen.
 // Natur-Modelle (Poly Haven, CC0) kommen aus nature.glb und werden nachgeladen.
 import * as THREE from 'three';
+import { atmosUniforms } from './Atmosphere';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../core/Random';
 import { antiTile, photoPbr, photoPbrRepeat } from './Assets';
@@ -385,6 +386,7 @@ export class Towns {
     const mat = new THREE.MeshStandardMaterial({ map: grass.map, roughness: 1, metalness: 0, color: new THREE.Color(1, 1, 1),
       polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
     mat.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
       shader.uniforms.dirtMap = { value: dirt.map };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTWP;')
@@ -1433,6 +1435,7 @@ function halfCards(geo: THREE.BufferGeometry): THREE.BufferGeometry | undefined 
  *  Hier bleibt die Normale auf beiden Seiten gleich. */
 function keepCardNormals(mat: THREE.Material, cards = true): void {
   mat.onBeforeCompile = (sh) => {
+    atmosUniforms(sh);
     if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
       THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     // Alpha-Test mit Mipmaps: weiter weg mittelt sich die Blatt-Maske aus und feine Blätter verschwinden

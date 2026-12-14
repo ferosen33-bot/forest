@@ -4,6 +4,7 @@
 // unter der Kleidung in Stofffarbe – so blitzt bei starken Posen nie nackte Haut durch).
 // Frisuren, Bart, Mützen und Brille hängen am Kopfknochen.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { lodGeometry } from '../world/Simplify';
 import { Models, type BodyAsset, type BodyType } from '../world/Models';
@@ -191,6 +192,7 @@ function outfitMaterial(src: THREE.MeshStandardMaterial, o: Outfit, asset: BodyA
   };
   m.onBeforeCompile = (shader) => {
     atmosUniforms(shader);
+    atmosUniforms(shader);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
     shader.fragmentShader = fragHead + shader.fragmentShader
@@ -242,6 +244,7 @@ function hairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE.Mes
     // Strähnen: feine Streifen in Laufrichtung der Haare mit wechselnder Helligkeit und Glanz
     m.onBeforeCompile = (shader) => {
       atmosUniforms(shader);
+      atmosUniforms(shader);
       shader.vertexShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairP = position;\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
       shader.fragmentShader = 'varying vec3 vHairP;\nvarying vec3 vHairUp;\nfloat hairH(float x) { return fract(sin(x * 0.37 + 1.7) * 43758.5453); }\n' + shader.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -271,6 +274,7 @@ function cardHairMaterial(src: THREE.MeshStandardMaterial, color: string): THREE
     m.transparent = false;
     m.onBeforeCompile = (shader) => {
       atmosUniforms(shader);
+      atmosUniforms(shader);
       shader.vertexShader = 'varying vec3 vHairUp;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHairUp = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));');
       shader.fragmentShader = 'varying vec3 vHairUp;\nfloat hA = 0.5, hB = 0.5;\n' + shader.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -289,6 +293,7 @@ function beardMaterial(color: string): THREE.MeshStandardMaterial {
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.35), roughness: 0.85, metalness: 0 });
     m.onBeforeCompile = (shader) => {
+      atmosUniforms(shader);
       atmosUniforms(shader);
       shader.vertexShader = 'attribute vec4 color;\nvarying vec3 vBP;\nvarying vec2 vBD;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBP = position; vBD = color.xy;');
       shader.fragmentShader = `varying vec3 vBP;
@@ -377,6 +382,29 @@ const SWING_KEYS: { t: number; p: ArmPose }[] = [
   { t: 1, p: { r: [dirv(0.48, -0.3, 0.82), dirv(0.94, 0.12, 0.1)], l: [dirv(0.62, -0.42, 0.5), dirv(0.85, 0.2, -0.38)] } },
 ];
 const SWING_TIME = 0.5;
+/** Schirm halten: Oberarm hängt leicht nach vorn, Unterarm schräg nach oben vor die Brust */
+const UMBRELLA: ArmPose = { r: [dirv(-0.2, -0.82, 0.36), dirv(0.12, 0.72, 0.62)] };
+let umbrellaGeo: { shaft: THREE.BufferGeometry; canopy: THREE.BufferGeometry; dark: THREE.MeshStandardMaterial } | null = null;
+function umbrellaParts() {
+  if (umbrellaGeo) return umbrellaGeo;
+  const shaft = mergeGeometries([
+    new THREE.CylinderGeometry(0.011, 0.011, 1.02, 6).translate(0, 0.45, 0),
+    new THREE.TorusGeometry(0.035, 0.012, 5, 8, Math.PI).rotateZ(Math.PI).translate(0.035, -0.06, 0),
+    new THREE.CylinderGeometry(0.016, 0.016, 0.1, 6).translate(0, -0.03, 0),
+    new THREE.ConeGeometry(0.012, 0.09, 6).translate(0, 1.0, 0),
+  ])!;
+  // Bespannung: achteckiger, leicht gewölbter Schirm mit Rippen-Falten
+  const canopy = new THREE.ConeGeometry(0.6, 0.24, 8, 2, true).translate(0, 0.86, 0);
+  const pos = canopy.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+    const r = Math.hypot(x, z);
+    pos.setY(i, y + Math.sin(Math.min(1, r / 0.6) * Math.PI) * 0.05);
+  }
+  canopy.computeVertexNormals();
+  umbrellaGeo = { shaft, canopy, dark: new THREE.MeshStandardMaterial({ color: '#1a1a1c', roughness: 0.4, metalness: 0.6 }) };
+  return umbrellaGeo;
+}
 const _wq = new THREE.Quaternion(), _wz = new THREE.Vector3(0, 0, 1);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _wu = new THREE.Vector3(), _wf = new THREE.Vector3(), _wx = new THREE.Vector3(), _wy = new THREE.Vector3(), _wm = new THREE.Matrix4();
@@ -431,6 +459,7 @@ export class HumanModel implements CharacterRig {
   private armW = 0;
   private armPose: ArmPose | null = null;
   private weapon: THREE.Object3D | null = null;
+  private umbrella: THREE.Group | null = null;
   private twoHanded = false;
   private aiming = false;
   /** Schlägerschwung: Fortschritt 0..1 (≥ 1 = aus) */
@@ -903,7 +932,10 @@ export class HumanModel implements CharacterRig {
     if (swinging) this.armPose = this.swingPose;
     else if (aimNow) this.armPose = this.twoHanded ? AIM_TWO : AIM_ONE;
     else if (ARM_POSES[this.pose]) this.armPose = ARM_POSES[this.pose]!;
-    const armOn = (aimNow || !!ARM_POSES[this.pose]) && !this.knockedOut;
+    const brolly = !!this.umbrella && !this.weapon && !this.knockedOut && this.pose === 'none';
+    if (brolly && !aimNow && !swinging) this.armPose = UMBRELLA;
+    if (this.umbrella) this.umbrella.visible = brolly;
+    const armOn = (aimNow || !!ARM_POSES[this.pose] || brolly) && !this.knockedOut;
     this.armW += ((armOn ? (swinging && this.swingT > 0.85 ? 0.4 : 1) : 0) - this.armW) * Math.min(1, dt * (swinging ? 22 : aimNow ? 14 : 5));
     const busy = Math.max(over, this.ko ? this.koW : 0, this.getUp ? Math.max(0, up) : 0, this.poseAct ? this.poseW : 0, this.poseOld ? this.poseOld.w : 0);
     for (let i = 0; i < 4; i++) {
@@ -929,6 +961,29 @@ export class HumanModel implements CharacterRig {
     }
     if (this.arms && this.armPose && this.armW > 0.01 && (mixed || this.armW < 0.99 || aimNow) && this.root.parent?.visible !== false) this.applyArms();
     if (this.weapon && this.root.visible) this.placeWeapon();
+    if (brolly && this.arms && this.root.visible) {
+      // Griff in der Hand, Schirm senkrecht (leicht nach vorn gegen den Regen)
+      const hand = this.arms.r[2];
+      this.umbrella!.position.copy(this.root.worldToLocal(hand.getWorldPosition(_v1)));
+    }
+  }
+
+  setUmbrella(color: string | null): void {
+    if (!color) {
+      if (this.umbrella) { this.umbrella.removeFromParent(); ((this.umbrella.children[1] as THREE.Mesh).material as THREE.Material).dispose(); }
+      this.umbrella = null;
+      return;
+    }
+    if (this.umbrella) return;
+    const p = umbrellaParts();
+    const g = new THREE.Group();
+    const shaft = new THREE.Mesh(p.shaft, p.dark);
+    const cloth = new THREE.Mesh(p.canopy, new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide }));
+    cloth.castShadow = true;
+    g.add(shaft, cloth);
+    g.rotation.x = 0.12;
+    this.root.add(g);
+    this.umbrella = g;
   }
 
   /** Kopf etwas anheben (die Stehanimation lässt den Blick nach unten sinken) und Finger lockern (Faust → leicht gekrümmt) */

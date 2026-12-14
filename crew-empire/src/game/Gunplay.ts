@@ -54,6 +54,10 @@ export interface GunHost {
   save(): void;
   /** darf hier gerade zu Fuß geschossen werden? (nicht gefesselt, nicht in Haft) */
   canShoot(): boolean;
+  /** Effekte: Funken (Metall) oder Glassplitter an `at`, fliegen Richtung `dir` */
+  fx?(kind: 'sparks' | 'glass', at: THREE.Vector3, dir: THREE.Vector3): void;
+  /** K.o. durch den Spieler (Kopfschuss = true): kurze Zeitlupe */
+  knockout?(head: boolean): void;
 }
 
 type Target = { pos: THREE.Vector3; char: Character; remote: RemotePlayer | null };
@@ -488,6 +492,7 @@ export class Gunplay {
     const h = this.h, v = r.car!;
     this.decals.add(v.object, r.local!, r.localN!, r.glass ? 'crack' : 'metal');
     h.audio.impact(r.glass ? 'glass' : 'metal', Math.max(0, 1 - r.point.distanceTo(h.player.position) / 45));
+    h.fx?.(r.glass ? 'glass' : 'sparks', r.point, from.clone().sub(r.point).normalize());
     const owner = h.remotes.find((x) => x.car === v);
     if (owner) {
       const e = this.pending.get(owner) ?? { hits: 0, heads: 0 };
@@ -513,6 +518,7 @@ export class Gunplay {
     }
     const c = t.char;
     const ko = c.takeDamage(shotDamage(id, hits, heads, dist), h.player.position);
+    if (ko) h.knockout?.(heads > 0);
     if (c.team === 'civilian') {
       h.crime(ko ? 'ko' : 'assault');
     } else if (c.team === 'police') {

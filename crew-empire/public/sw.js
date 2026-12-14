@@ -2,7 +2,7 @@
 // ersten Laden lokal gespeichert → der zweite Start lädt fast nichts mehr aus dem Netz.
 // Dateien mit Hash im Namen (assets/*-abc123.js) ändern sich nie → "erst Cache".
 // Die Startseite holt immer zuerst die neueste Version und fällt offline auf den Cache zurück.
-const CACHE = 'crew-empire-v8';
+const CACHE = 'crew-empire-v9';
 const MEDIA = /\.(glb|webp|jpg|png|svg|mp3|ogg|m4a|wav|js|css|woff2?)(\?|$)/i;
 
 self.addEventListener('install', () => self.skipWaiting());

@@ -140,6 +140,7 @@ export class Palms {
     // Wind: Wedel schwingen, stärker an den Spitzen (uv.y)
     leafMat.onBeforeCompile = (shader) => {
       atmosUniforms(shader);
+      atmosUniforms(shader);
       shader.uniforms.uTime = this.uniforms.uTime;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uTime;')

@@ -27,6 +27,8 @@ export interface AudioFrame {
   beachDist: number;
   night: number;
   indoor: boolean;
+  /** Regenstärke draußen 0..1 */
+  rain?: number;
 }
 
 export class GameAudio {
@@ -51,6 +53,8 @@ export class GameAudio {
   private nextNote = 0;
   private step = 0;
   muted = false;
+  /** Regenrauschen (aus weißem Rauschen gefiltert) */
+  private rainLoop: { gain: GainNode; filter: BiquadFilterNode; drops: GainNode } | null = null;
 
   /** Muss aus einem Klick heraus aufgerufen werden (Browser-Regel). */
   start(): void {
@@ -251,6 +255,9 @@ export class GameAudio {
     const sl = this.loops.get('siren');
     if (sl) sl.filter.frequency.setTargetAtTime(1500 + sg * 15000, t, 0.2);
 
+    // --- Regen: Rauschen + dumpferes Prasseln (drinnen gedämpft über den Umgebungsbus)
+    this.updateRain(p.rain ?? 0, p.driving, t);
+
     // --- Umgebung
     const beach = Math.max(0, 1 - p.beachDist / 90);
     const city = 1 - beach * 0.6;
@@ -298,6 +305,95 @@ export class GameAudio {
     g.connect(this.sfx);
     src.start(t, Math.random());
     src.stop(t + dur);
+  }
+
+  private updateRain(r: number, driving: boolean, t: number): void {
+    const c = this.ctx;
+    if (!c || !this.whiteBuf) return;
+    if (!this.rainLoop && r > 0.01) {
+      const src = c.createBufferSource();
+      src.buffer = this.whiteBuf;
+      src.loop = true;
+      const filter = c.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2600;
+      filter.Q.value = 0.35;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ambBus);
+      // tiefes Prasseln (Tropfen auf Dächern/Autoblech)
+      const src2 = c.createBufferSource();
+      src2.buffer = this.whiteBuf;
+      src2.loop = true;
+      src2.playbackRate.value = 0.37;
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 700;
+      const drops = c.createGain();
+      drops.gain.value = 0;
+      src2.connect(lp);
+      lp.connect(drops);
+      drops.connect(this.ambBus);
+      src.start();
+      src2.start();
+      this.rainLoop = { gain, filter, drops };
+    }
+    const l = this.rainLoop;
+    if (!l) return;
+    l.gain.gain.setTargetAtTime(r * 0.32, t, 1.2);
+    l.drops.gain.setTargetAtTime(r * (driving ? 0.55 : 0.22), t, 1.2);
+    l.filter.frequency.setTargetAtTime(driving ? 1500 : 2600, t, 0.5);
+  }
+
+  /** Rauschstoß (Donner, Knall): `freq` = Tiefpass, `dur` = Ausklingen */
+  private boom(at: number, dur: number, vol: number, freq: number, rate = 1): void {
+    const c = this.ctx;
+    if (!c || !this.whiteBuf || this.muted) return;
+    const t = c.currentTime + at;
+    const src = c.createBufferSource();
+    src.buffer = this.whiteBuf;
+    src.playbackRate.value = rate;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.25), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.sfx);
+    g.connect(this.reverbSend);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  /** Donner nach einem Blitz in `dist` Metern: nah ein scharfer Knall, fern ein langes Grollen */
+  thunder(dist: number, indoor: boolean): void {
+    const delay = Math.min(6, dist / 340);
+    const near = Math.max(0, 1 - dist / 1500);
+    const k = indoor ? 0.45 : 1;
+    if (near > 0.5) this.boom(delay, 0.5, 0.9 * near * k, 4000, 1);
+    this.boom(delay + 0.05, 2.6 + (1 - near) * 2.5, (0.35 + near * 0.5) * k, 380 + near * 500, 0.5);
+    this.boom(delay + 0.6 + Math.random() * 0.6, 2.2, 0.25 * k, 220, 0.35);
+  }
+
+  /** Feuerwerk: Abschuss-Pfeifen und Knall nach Entfernung */
+  firework(dist: number, big: boolean): void {
+    const delay = dist / 340;
+    const v = Math.max(0.05, 1 - dist / 900);
+    this.boom(delay, big ? 1.6 : 0.9, (big ? 0.8 : 0.5) * v, big ? 1800 : 2600, 0.8);
+    // Knistern
+    for (let i = 0; i < 6; i++) this.boom(delay + 0.25 + i * 0.09 + Math.random() * 0.05, 0.06, 0.15 * v, 9000, 1.5);
+  }
+
+  /** Abschuss: aufsteigendes Pfeifen */
+  launch(dist: number): void {
+    const v = Math.max(0.03, 1 - dist / 700) * 0.05;
+    this.tone(700, 1.1, v, 'sine', dist / 340, 2400);
   }
 
   private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'sine', at = 0, slideTo?: number): void {

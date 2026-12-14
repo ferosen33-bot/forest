@@ -1351,6 +1351,7 @@ export function garmentMaterial(o: Outfit, top: TopKind, bottom: BottomKind, ass
   if (pr > 0) { uniforms.uPrint.value = printAtlas(); uniforms.uPrintP.value.x = pr; }
   m.onBeforeCompile = (shader) => {
     atmosUniforms(shader);
+    atmosUniforms(shader);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = rest; vBand = gband;');
     shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
