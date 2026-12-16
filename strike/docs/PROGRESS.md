@@ -18,7 +18,7 @@ Stand: 16.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
 | `npm test` (Vitest) | 87 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 7/7 bestanden |
+| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (16.12., inkl. neuer Credits-Test) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -88,18 +88,21 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | 2 Zombie-Maps + Trainingsarena | ✅ | `maps.test.ts`, `zombie.test.ts` |
 | Minimap | 🔎 | Screenshots |
 | 13 Feuerwaffen + Messer + 3 Granaten (Splitter, Blend, Rauch) serverseitig | ✅ | `weapons.test.ts`, `sim.test.ts` |
-| Charaktere (2 Teams + Zombie-Typen), prozedurale Animationen | 🔎 | Screenshot; einfache Box-Modelle, keine Skelett-Assets. Teile je Knochen zusammengefasst (weniger Draw Calls) |
+| Charaktere: geriggte Körper (Quaternius Universal Base Characters, CC0, männlich/weiblich) mit Team-Kleidung und prozeduraler Ausrüstung (Weste, Helm, Stiefel …), Zombie-Varianten | 🔎 | Screenshots aller Teams/Varianten im Spiel und in einer Testszene, keine Konsolenfehler |
+| Animationen (Quaternius Universal Animation Library 1+2, CC0): Idle/Gehen/Rennen/Ducken/Springen/Sterben, Ober-/Unterkörper getrennt, Beine drehen in Laufrichtung, Arme per IK an der Waffe, Blick nach oben/unten, Bombe legen, Zombie-Gang/-Angriff | 🔎 | Standbilder je Zustand; Kopfhöhe stehend/geduckt gegen die Hitbox gemessen (1,65/1,2 m vs. 1,66/1,2 m). Flüssigkeit der Bewegung nicht automatisiert bewertbar |
 | Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
-| Waffenmodelle (Quaternius Ultimate Gun Pack, CC0) als GLB, 1. und 3. Person, Farben je Waffe | 🔎 | Screenshot-Bogen aller 14 Waffen (1. Person); 3. Person nur auf Bot-Screenshots gesehen |
+| Waffenmodelle: 13 realistische texturierte Modelle (Sketchfab-Autoren, CC BY 4.0, Namensnennung in `CREDITS.md` und im Menü „Credits“), ein Atlas-Material je Waffe; Messer Quaternius (CC0) | 🔎 | Screenshot-Bogen aller 14 Waffen, Erste-Person-Bilder von 8 Waffen, keine Konsolenfehler; E2E prüft die Credits-Seite |
 | Viewmodel: Feder-Rückstoß mit Überschwingen, Hülsenauswurf, Nachlade-Animation (Magazin raus/rein), Landen/Wechsel einfedern, Kamera-Punch (rein visuell) | 🔎 | Standbilder; das Bewegungsgefühl lässt sich automatisiert nicht bewerten |
 | Räumliches Audio mit echten Aufnahmen (CC0): Schüsse je Waffe in Nah-/Fernvariante, Nachladen, Ziehen, Leerklicken, Schritte je Untergrund; Rest synthetisch | 🔎 | Im Browser geprüft: alle 41 MP3-Dateien laden (HTTP 200) und dekodieren mit exakter Sprite-Länge. **Wie es klingt, ist nicht automatisiert prüfbar** |
+| Schuss-Sounddesign: Aufnahme + Tiefton-/Knall-Schichten, EQ, Slapback, Sättigung je Waffenklasse; Nachhall je Map (prozedurale Impulsantwort) | 🔎 | Spektralanalyse: vorher <1 % Energie unter 120 Hz und Stille nach 10 ms, jetzt z. B. Ravager 58 % unter 120 Hz, Ausklang 0,2–0,5 s. Klangeindruck nur per Gehör beurteilbar |
 
 ## UI
 
 | Funktion | Status | Nachweis |
 | --- | --- | --- |
-| Hauptmenü mit allen Punkten (Spielen, Ranked, Unranked, ZE, Loadouts, Profil, Rangliste, Statistiken, Einstellungen, Serverliste, Beenden) | ✅ | E2E (jeder Bereich öffnet und schließt) |
+| Hauptmenü mit allen Punkten (Spielen, Ranked, Unranked, ZE, Loadouts, Profil, Rangliste, Statistiken, Einstellungen, Serverliste, Credits, Beenden) | ✅ | E2E (jeder Bereich öffnet und schließt) |
 | Beenden | 🔎 | Browser können ihren Tab nicht selbst schließen – Hinweistext statt Scheinfunktion |
+| Credits (Autoren und Lizenzen der Assets, CC-BY-Namensnennung) | ✅ | E2E (13 Waffen-Einträge) |
 | HUD (Leben, Rüstung, Geld, Munition, Waffen, Runde/Zeit, Killfeed, Chat, Zentrumsmeldungen) | ✅ / 🔎 | E2E (Vitals sichtbar), Screenshots |
 | Kaufmenü + Schnellkauf aus Loadout | ✅ / 🔎 | E2E (Kauf), Loadout nicht E2E |
 | Punktetafel, Ergebnisbildschirm, Ranked-Ergebnis (Rang vorher/nachher) | 🔎 / 🟡 | Punktetafel per Screenshot; Ergebnisbildschirm nicht im Browser erreicht |
@@ -147,9 +150,13 @@ ohne Auto-Reset über einen Frame. Vergleich mit gleichem Skript, Build ohne die
 | ZE Last Train | – | 289 | 240 |
 | Training | – | 334 | 262 |
 
+Stand 16.12. (gleiches Skript, Bots im Bild): Figuren sind jetzt Skinned Meshes (Körper, Augen, Brauen,
+Ausrüstung = 4 Draw Calls je Figur statt ~13), Waffen ein Atlas-Material (1 Draw Call): **DUSTFRONT 150,
+ZE Outbreak 109** Draw Calls (vorher 319 bzw. 245). Die übrigen Maps wurden dabei nicht neu gemessen.
+
 **FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
-eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Der größte verbleibende Posten
-sind die Figuren: etwa 13 Teile je Figur, jeweils im Haupt- und im Schatten-Pass.
+eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
+Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 
 ## Bots
 
@@ -168,7 +175,7 @@ sind die Figuren: etwa 13 Teile je Figur, jeweils im Haupt- und im Schatten-Pass
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); Figuren als Skinned Mesh (1 Draw Call je Figur); echte Figurenmodelle (CC0) statt Box-Figuren.
+1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
 2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten, bessere Positionierung.

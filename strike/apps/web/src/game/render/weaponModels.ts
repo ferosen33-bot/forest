@@ -5,9 +5,11 @@ import { assetUrl, track } from './assets';
 
 /**
  * Waffenmodelle.
- * - Schusswaffen und Messer: Low-Poly-Modelle aus Quaternius' „Ultimate Gun Pack“ (CC0, siehe CREDITS.md),
- *   konvertiert von tools/assets/convert_guns.mjs (Länge 1, Lauf nach -Z, Ursprung am Griff, Knoten „muzzle“).
- *   Materialien werden hier nach Bauteil-Namen durch PBR-Materialien ersetzt.
+ * - Schusswaffen: texturierte Modelle von Sketchfab-Autoren (CC BY 4.0, siehe CREDITS.md), konvertiert von
+ *   tools/assets/convert_guns_textured.mjs (Länge 1, Lauf nach -Z, Ursprung am Griff, Knoten „muzzle“, ein
+ *   Atlas-Material je Waffe) – sie behalten ihre PBR-Materialien.
+ * - Messer: Quaternius „Ultimate Gun Pack“ (CC0), konvertiert von tools/assets/convert_guns.mjs; Materialien werden
+ *   hier nach Bauteil-Namen durch PBR-Materialien ersetzt.
  * - Granaten, Klauen und Rückfall (falls ein Modell nicht lädt): prozedural aus Grundkörpern.
  * Koordinaten: Lauf zeigt nach -Z, Ursprung am Griff; ein Objekt „muzzle“ markiert die Mündung.
  */
@@ -61,7 +63,7 @@ function partMaterial(src: THREE.MeshStandardMaterial, def: WeaponDef): THREE.Me
 }
 
 /** Größenkorrektur einzelner Modelle (kompakte/hohe Modelle wirken bei gleicher Länge zu wuchtig) */
-const MODEL_SCALE: Record<string, number> = { wasp: 0.66, mako: 0.9, tempest: 0.95 };
+const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 0.95 };
 
 const glbCache = new Map<string, THREE.Group>();
 let preload: Promise<void> | null = null;
@@ -76,6 +78,10 @@ export function preloadWeaponModels(): Promise<void> {
       track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
         .then((gltf) => {
           const root = gltf.scene;
+          // Texturierte Modelle (convert_guns_textured.mjs) behalten ihre eigenen PBR-Materialien
+          const extras = (gltf.parser.json as { asset?: { extras?: { textured?: boolean; scope?: number[] } } }).asset?.extras;
+          root.userData.textured = !!extras?.textured;
+          root.userData.scope = extras?.scope;
           glbCache.set(id, root);
           for (const cb of waiting.get(id) ?? []) cb(root);
           waiting.delete(id);
@@ -117,10 +123,24 @@ export async function loadGltfJson(loader: GLTFLoader, url: string) {
   dv.setUint32(bs, binLen, true);
   dv.setUint32(bs + 4, 0x004e4942, true); // 'BIN'
   for (let i = 0; i < raw.length; i++) u8[bs + 8 + i] = raw.charCodeAt(i);
-  return loader.parseAsync(out, '');
+  // Basis-Pfad für externe Texturdateien (weapons/<id>_<n>.jpg)
+  return loader.parseAsync(out, url.slice(0, url.lastIndexOf('/') + 1));
 }
 
 const waiting = new Map<string, ((root: THREE.Group) => void)[]>();
+
+/**
+ * Mindest-Rauheit für fremde Modelle: spiegelglatte Metallflächen (Rauheit ≈ 0) erzeugen Glanzpunkte jenseits des
+ * Half-Float-Bereichs (Inf), die der Bloom-Pass zu NaN über den ganzen Bildschirm verschmiert (schwarzes Bild).
+ */
+function clampRoughness(mt: THREE.MeshStandardMaterial) {
+  if (mt.userData.roughClamp) return;
+  mt.userData.roughClamp = true;
+  mt.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = max(roughnessFactor, 0.22);');
+  };
+  mt.customProgramCacheKey = () => 'roughClamp';
+}
 
 /** Fügt das geladene Modell (skaliert auf die Waffenlänge) in die Gruppe ein. */
 function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerson: boolean) {
@@ -128,7 +148,13 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
   const inst = root.clone(true);
   inst.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (mesh.isMesh) mesh.material = partMaterial(mesh.material as THREE.MeshStandardMaterial, def);
+    if (!mesh.isMesh) return;
+    const mt = mesh.material as THREE.MeshStandardMaterial;
+    if (root.userData.textured) {
+      mt.envMapIntensity = 0.85;
+      if (mt.map) mt.map.anisotropy = 8;
+      clampRoughness(mt);
+    } else mesh.material = partMaterial(mt, def);
   });
   const L = def.visual.length * (MODEL_SCALE[def.id] ?? 1);
   inst.scale.setScalar(L);
@@ -145,7 +171,67 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
     }
   });
   g.add(inst, muzzle);
+  // Modelle ohne Zielfernrohr (z. B. Kar98k als Scout): Fernrohr aus Grundkörpern ergänzen
+  const sc = root.userData.scope as number[] | undefined;
+  if (sc) g.add(buildScope(sc[0] * L, sc[1] * L, sc[2] * L, firstPerson));
   g.userData.glb = true;
+}
+
+/** Zielfernrohr (Tubus, Objektiv- und Okularglocke, Türme, Montageringe) zwischen z0 (hinten) und z1 (vorne) */
+function buildScope(y: number, z0: number, z1: number, firstPerson: boolean): THREE.Group {
+  const s = new THREE.Group();
+  const seg = firstPerson ? 24 : 10;
+  const body = m(0x1b1c1e, 0.42, 0.55);
+  const glass = m(0x0d1a2a, 0.05, 0.9);
+  const len = z0 - z1;
+  const lathe = (pts: [number, number][], z: number) => {
+    const geo = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, body);
+    mesh.position.set(0, y, z);
+    s.add(mesh);
+  };
+  const r = 0.015;
+  // Profil entlang der Achse (h von hinten nach vorne)
+  lathe(
+    [
+      [0.0, 0],
+      [0.02, 0],
+      [0.02, len * 0.16],
+      [r, len * 0.24],
+      [r, len * 0.7],
+      [0.025, len * 0.84],
+      [0.025, len],
+      [0.0, len],
+    ],
+    z0,
+  );
+  for (const [z, gl] of [
+    [z0 + 0.0005, 0.0185],
+    [z1 - 0.0005, 0.0235],
+  ]) {
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(gl, seg), glass);
+    lens.position.set(0, y, z);
+    if (z === z0 + 0.0005) lens.rotation.y = Math.PI;
+    s.add(lens);
+  }
+  // Türme
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, seg), body);
+  turret.position.set(0, y + r + 0.005, z0 - len * 0.47);
+  const turret2 = turret.clone();
+  turret2.rotation.z = Math.PI / 2;
+  turret2.position.set(r + 0.005, y, z0 - len * 0.47);
+  // Montageringe
+  for (const f of [0.3, 0.64]) {
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.024, 0.014), body);
+    ring.position.set(0, y - r - 0.01, z0 - len * f);
+    s.add(ring);
+  }
+  s.add(turret, turret2);
+  s.traverse((o) => {
+    o.castShadow = !firstPerson;
+  });
+  return s;
 }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();

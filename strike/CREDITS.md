@@ -1,13 +1,17 @@
 # Credits & Lizenzen der externen Assets
 
-Alle unten genannten Dateien stehen unter **CC0 1.0 (Public Domain)**. Eine Namensnennung ist nicht
-vorgeschrieben, wird hier aber trotzdem gemacht. Die Dateien liegen in `apps/web/public/assets/`. Sie wurden
+Die meisten unten genannten Dateien stehen unter **CC0 1.0 (Public Domain)**; dort ist eine Namensnennung nicht
+vorgeschrieben, wird hier aber trotzdem gemacht. **Ausnahme: die Schusswaffen-Modelle stehen unter CC BY 4.0** –
+die vorgeschriebene Namensnennung (Autor, Titel, Quelle, Lizenz, Hinweis auf Änderungen) steht im Abschnitt
+„Waffenmodelle“. Die Dateien liegen in `apps/web/public/assets/`. Sie wurden
 mit den Skripten in `tools/assets/` heruntergeladen bzw. aufbereitet: verkleinert, neu kodiert und
 geschnitten. Am Inhalt wurde nichts erfunden oder hinzugefügt.
 
 Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Dazu gehören:
 
-- Figuren, Granaten und die Zombie-Klauen
+- Ausrüstung der Figuren (Westen, Helme, Stiefel usw.), Granaten und die Zombie-Klauen
+- Kleidungs-/Tarnmuster der Figuren (über die Haut-Textur gemalt, siehe unten)
+- das Zielfernrohr des Swift Scout
 - Deko-Objekte
 - Glas-, Eis-, Neon-, Gitter- und Warnstreifen-Texturen
 - Explosionen, UI- und Zombie-Geräusche
@@ -54,14 +58,52 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | outbreak | Belfast Sunset (Pure Sky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
 | ruins | Overcast Soil (Pure Sky) | Jarod Guest, Sergej Majboroda |
 
-## Waffenmodelle – Quaternius „Ultimate Gun Pack“ (CC0)
+## Waffenmodelle – Sketchfab-Autoren (CC BY 4.0), über Objaverse
+
+Die Schusswaffen-Modelle stammen von Sketchfab und wurden über den Objaverse-Datensatz
+(https://huggingface.co/datasets/allenai/objaverse) bezogen. Lizenz jeweils
+**Creative Commons Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/).
+
+| Im Spiel (fiktiver Name) | Original-Titel | Autor | Quelle |
+|---|---|---|---|
+| Kestrel P9 | „USP“ | siixarn | https://sketchfab.com/3d-models/usp-ae3c1b7df3be411b81bd9e2945eac9a6 |
+| Vector .45 | „Hand Gun-M1911A1“ | vijoyanto | https://sketchfab.com/3d-models/hand-gun-m1911a1-6ec90b8d2093490e98cc03d302e039b8 |
+| Basilisk .50 | „Magnum 44. By RSC“ | Rubén Serrano | https://sketchfab.com/3d-models/magnum-44-by-rsc-38cd4b6c99b745d583bd35439e5fa1c5 |
+| Wasp SMG | „MAC 10“ | millermeln | https://sketchfab.com/3d-models/mac-10-59f5621c258e4b3f95120ee5dbf5bc7f |
+| Mako MP | „UMP45“ | salatis | https://sketchfab.com/3d-models/ump45-851d404f71e14d34b78996097928e126 |
+| Breacher 12 | „ShotGun“ | N-Div Normals | https://sketchfab.com/3d-models/shotgun-53dbac8a61d04cb9bfd49de672efe5b7 |
+| Tempest Auto-12 | „Shotgun“ | WillBourke | https://sketchfab.com/3d-models/shotgun-a5e6d96267c445ec8e62a61926086e66 |
+| Ravager AR | „HK416“ | KOH4RU | https://sketchfab.com/3d-models/hk416-de05cc497565470089d49299ce1bbabc |
+| Sentinel M7 | „M4a4“ | sfmisgod | https://sketchfab.com/3d-models/m4a4-90085243d2c342b49702e804d5a52767 |
+| Falcon Carbine | „Famas ver.2“ | salatis | https://sketchfab.com/3d-models/famas-ver2-3374f5a2ab214dfe9d5ad06c07076ea3 |
+| Lancer DMR | „scar-h“ | jj7123249 | https://sketchfab.com/3d-models/scar-h-9197ac88c5d14758952b9321a6ec420a |
+| Longbow .338 | „Bolt Action Sniper Rifle“ | CMArts | https://sketchfab.com/3d-models/bolt-action-sniper-rifle-d038036fecf34c5cb75c96ff51e0c04e |
+| Swift Scout | „free_Kar98k“ | kumeli1 | https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843 |
+
+**Änderungen** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung (Lauf nach −Z), Normierung auf Länge 1,
+Ursprung am Griff, Geometrie vereinfacht (Wasp, Breacher, Swift Scout), Materialien zu einem Textur-Atlas
+zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils entsättigt (Tempest) bzw. abgedunkelt (Wasp).
+Die untexturierten Modelle (Kestrel P9, Ravager AR, Sentinel M7) wurden einfarbig eingefärbt. Beim Swift Scout wird
+im Spiel ein prozedurales Zielfernrohr ergänzt. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
+Verbindung zu diesem Projekt.
+
+## Kampfmesser – Quaternius „Ultimate Gun Pack“ (CC0)
 
 - Quelle: https://quaternius.com bzw. der OpenGameArt-Spiegel
   https://opengameart.org/content/ultimate-gun-pack (OBJ/MTL).
-- Die Modelle wurden mit `tools/assets/convert_guns.mjs` in glTF konvertiert (JSON mit eingebettetem Puffer), ausgerichtet und auf Länge 1
-  normiert.
-- Die Materialien werden im Spiel durch PBR-Materialien ersetzt (`render/weaponModels.ts`).
-- Die Waffennamen im Spiel sind fiktiv.
+- Konvertiert mit `tools/assets/convert_guns.mjs`; die Materialien werden im Spiel durch PBR-Materialien ersetzt.
+  Die Schusswaffen dieses Pakets wurden durch die oben genannten CC-BY-Modelle ersetzt.
+
+## Spielfiguren und Animationen – Quaternius (CC0)
+
+| Verwendung | Quelle | Autor | Lizenz |
+|---|---|---|---|
+| Körpermodelle (männlich/weiblich), Skelett, Haut-/Normal-Texturen | „Universal Base Characters“, https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 |
+| Animationen (Idle, Gehen, Rennen, Ducken, Springen, Sterben, Zielen, Nachladen, Bombe legen, Werfen, Zombie-Bewegungen …) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
+
+Aufbereitet mit `tools/assets/prepare_characters.py`: Animationen auf die benötigten Clips gekürzt, Körper ohne
+Haare/Kleidung exportiert, Team-Kleidung (Tarnmuster, Falten, Sturmhaube, zerrissene Zombie-Kleidung, Blut)
+prozedural auf die Haut-Textur gemalt.
 
 ## Geräusche
 
@@ -80,5 +122,7 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | Schritte Holz | „Footsteps“, https://opengameart.org/content/footsteps-0 | GboxMikeFozzy | CC0 |
 
 Die Geräusche wurden mit `tools/assets/prepare_sounds.py` aufbereitet: einzelne Schüsse herausgeschnitten,
-normalisiert und als Mono-MP3 zu Sprites zusammengefasst. Die Zuordnung liegt in
+mit Equalizer, synthetischen Tiefton-/Knall-Schichten, Slapback und Raumanteil sowie Sättigung nachbearbeitet,
+normalisiert und als Mono-MP3 zu Sprites zusammengefasst. Der Nachhall je Map entsteht zur Laufzeit
+(prozedurale Impulsantwort in `audio.ts`). Die Zuordnung liegt in
 `apps/web/src/game/audio/soundManifest.gen.ts`.

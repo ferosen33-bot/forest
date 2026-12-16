@@ -1,0 +1,67 @@
+import { Panel } from '../common';
+import type { Nav } from '../App';
+
+/** Waffenmodelle unter CC BY 4.0 – Namensnennung ist Pflicht (siehe CREDITS.md im Repository). */
+const WEAPONS: [game: string, title: string, author: string, url: string][] = [
+  ['Kestrel P9', 'USP', 'siixarn', 'https://sketchfab.com/3d-models/usp-ae3c1b7df3be411b81bd9e2945eac9a6'],
+  ['Vector .45', 'Hand Gun-M1911A1', 'vijoyanto', 'https://sketchfab.com/3d-models/hand-gun-m1911a1-6ec90b8d2093490e98cc03d302e039b8'],
+  ['Basilisk .50', 'Magnum 44. By RSC', 'Rubén Serrano', 'https://sketchfab.com/3d-models/magnum-44-by-rsc-38cd4b6c99b745d583bd35439e5fa1c5'],
+  ['Wasp SMG', 'MAC 10', 'millermeln', 'https://sketchfab.com/3d-models/mac-10-59f5621c258e4b3f95120ee5dbf5bc7f'],
+  ['Mako MP', 'UMP45', 'salatis', 'https://sketchfab.com/3d-models/ump45-851d404f71e14d34b78996097928e126'],
+  ['Breacher 12', 'ShotGun', 'N-Div Normals', 'https://sketchfab.com/3d-models/shotgun-53dbac8a61d04cb9bfd49de672efe5b7'],
+  ['Tempest Auto-12', 'Shotgun', 'WillBourke', 'https://sketchfab.com/3d-models/shotgun-a5e6d96267c445ec8e62a61926086e66'],
+  ['Ravager AR', 'HK416', 'KOH4RU', 'https://sketchfab.com/3d-models/hk416-de05cc497565470089d49299ce1bbabc'],
+  ['Sentinel M7', 'M4a4', 'sfmisgod', 'https://sketchfab.com/3d-models/m4a4-90085243d2c342b49702e804d5a52767'],
+  ['Falcon Carbine', 'Famas ver.2', 'salatis', 'https://sketchfab.com/3d-models/famas-ver2-3374f5a2ab214dfe9d5ad06c07076ea3'],
+  ['Lancer DMR', 'scar-h', 'jj7123249', 'https://sketchfab.com/3d-models/scar-h-9197ac88c5d14758952b9321a6ec420a'],
+  ['Longbow .338', 'Bolt Action Sniper Rifle', 'CMArts', 'https://sketchfab.com/3d-models/bolt-action-sniper-rifle-d038036fecf34c5cb75c96ff51e0c04e'],
+  ['Swift Scout', 'free_Kar98k', 'kumeli1', 'https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843'],
+];
+
+export function CreditsScreen({ nav }: { nav: Nav }) {
+  return (
+    <Panel title="Credits & Lizenzen" wide onBack={() => nav.go('menu')}>
+      <div className="credits" data-testid="credits">
+        <h3>Waffenmodelle – CC BY 4.0</h3>
+        <p className="hint">
+          Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
+          ausgerichtet, skaliert, vereinfacht, Texturen zusammengefasst/verkleinert, teils eingefärbt; beim Swift Scout ein ergänztes Zielfernrohr. Die
+          Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Im Spiel</th>
+              <th>Original</th>
+              <th>Autor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {WEAPONS.map(([game, title, author, url]) => (
+              <tr key={game}>
+                <td>{game}</td>
+                <td>
+                  <a href={url} target="_blank" rel="noopener noreferrer">
+                    „{title}“
+                  </a>
+                </td>
+                <td>{author}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <h3>CC0 (Public Domain)</h3>
+        <ul>
+          <li>Spielfiguren und Animationen: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>
+          <li>Kampfmesser: Quaternius – „Ultimate Gun Pack“</li>
+          <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
+          <li>
+            Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
+            von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy (OpenGameArt)
+          </li>
+        </ul>
+        <p className="hint">Alles Übrige (Maps, Ausrüstung der Figuren, Effekte, UI) wird im Spiel prozedural erzeugt. Vollständige Liste: CREDITS.md im Quellcode.</p>
+      </div>
+    </Panel>
+  );
+}

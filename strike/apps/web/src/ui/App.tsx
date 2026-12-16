@@ -6,6 +6,7 @@ import { account, useAccount } from './account';
 import { Button } from './common';
 import { GameView } from './GameView';
 import { AccountBox } from './screens/AccountBox';
+import { CreditsScreen } from './screens/CreditsScreen';
 import { ExitScreen } from './screens/ExitScreen';
 import { LeaderboardScreen } from './screens/LeaderboardScreen';
 import { LoadoutScreen } from './screens/LoadoutScreen';
@@ -19,7 +20,7 @@ import { UnrankedScreen } from './screens/UnrankedScreen';
 import { MenuBackground } from './MenuBackground';
 import { OFFLINE_ONLY } from '../offline';
 
-export type Screen = 'menu' | 'play' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'exit';
+export type Screen = 'menu' | 'play' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'credits' | 'exit';
 
 export interface Nav {
   go(s: Screen): void;
@@ -102,6 +103,7 @@ export function App() {
         {screen === 'leaderboard' && <LeaderboardScreen nav={nav} />}
         {screen === 'stats' && <StatsScreen nav={nav} />}
         {screen === 'settings' && <SettingsScreen onBack={() => setScreen('menu')} />}
+        {screen === 'credits' && <CreditsScreen nav={nav} />}
         {screen === 'exit' && <ExitScreen nav={nav} />}
       </main>
       {toast && (
@@ -128,6 +130,7 @@ function MainMenu({ nav }: { nav: Nav }) {
     { id: 'stats', label: 'Statistiken', sub: 'Deine Leistungswerte' },
     { id: 'settings', label: 'Einstellungen', sub: 'Steuerung, Grafik, Audio' },
     { id: 'servers', label: 'Serverliste', sub: 'Laufende Server' },
+    { id: 'credits', label: 'Credits', sub: 'Lizenzen & Autoren der Assets' },
     { id: 'exit', label: 'Beenden', sub: '' },
   ];
   const items = all.filter((i) => !OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id));

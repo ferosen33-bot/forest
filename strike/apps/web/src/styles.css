@@ -1325,3 +1325,11 @@ h3 {
     grid-template-columns: 1fr;
   }
 }
+
+/* Credits */
+.credits table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 14px; }
+.credits th, .credits td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.credits th { opacity: 0.7; font-weight: 600; }
+.credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); }
+.credits h3 { margin: 12px 0 6px; }
+.credits ul { margin: 6px 0 12px; padding-left: 20px; line-height: 1.5; }
