@@ -17,6 +17,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { StatsScreen } from './screens/StatsScreen';
 import { UnrankedScreen } from './screens/UnrankedScreen';
 import { MenuBackground } from './MenuBackground';
+import { OFFLINE_ONLY } from '../offline';
 
 export type Screen = 'menu' | 'play' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'exit';
 
@@ -77,9 +78,9 @@ export function App() {
           <small>v{GAME.version}</small>
         </div>
         <div className={`server-state ${acc.server}`} title={acc.store ? `Speicher: ${acc.store}` : ''}>
-          {acc.server === 'online' ? 'Server online' : acc.server === 'offline' ? 'Server nicht erreichbar – Offline-Modi verfügbar' : 'Prüfe Server …'}
+          {OFFLINE_ONLY ? 'Offline-Testversion – ohne Gameserver' : acc.server === 'online' ? 'Server online' : acc.server === 'offline' ? 'Server nicht erreichbar – Offline-Modi verfügbar' : 'Prüfe Server …'}
         </div>
-        <AccountBox nav={nav} />
+        {!OFFLINE_ONLY && <AccountBox nav={nav} />}
       </header>
       {acc.me?.activeMatch && (
         <div className="banner">
@@ -112,9 +113,12 @@ export function App() {
   );
 }
 
+/** Menüpunkte, die einen Gameserver brauchen (im Offline-Build ausgeblendet). */
+const ONLINE_SCREENS = new Set<Screen>(['ranked', 'unranked', 'zombie', 'profile', 'leaderboard', 'stats', 'servers']);
+
 function MainMenu({ nav }: { nav: Nav }) {
-  const items: { id: Screen; label: string; sub: string }[] = [
-    { id: 'play', label: 'Spielen', sub: 'Training, Offline gegen Bots, Online' },
+  const all: { id: Screen; label: string; sub: string }[] = [
+    { id: 'play', label: 'Spielen', sub: OFFLINE_ONLY ? 'Training, Bots, Zombie Escape' : 'Training, Offline gegen Bots, Online' },
     { id: 'ranked', label: 'Ranked', sub: '5v5 · Matchmaking mit Wertung' },
     { id: 'unranked', label: 'Unranked', sub: '5v5 · lockeres Matchmaking' },
     { id: 'zombie', label: 'Zombie Escape', sub: 'Koop gegen die Horde' },
@@ -126,6 +130,7 @@ function MainMenu({ nav }: { nav: Nav }) {
     { id: 'servers', label: 'Serverliste', sub: 'Laufende Server' },
     { id: 'exit', label: 'Beenden', sub: '' },
   ];
+  const items = all.filter((i) => !OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id));
   return (
     <nav className="main-menu" data-testid="main-menu">
       {items.map((i) => (
@@ -134,6 +139,7 @@ function MainMenu({ nav }: { nav: Nav }) {
           {i.sub && <span className="mm-sub">{i.sub}</span>}
         </Button>
       ))}
+      {OFFLINE_ONLY && <p className="hint">Offline-Testversion: Ranked, Unranked, Serverliste, Konten und Ranglisten brauchen den Gameserver und sind hier ausgeblendet.</p>}
     </nav>
   );
 }

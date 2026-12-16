@@ -5,6 +5,7 @@ import { settings } from '../../settings';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Slider } from '../common';
 import type { Nav } from '../App';
+import { OFFLINE_ONLY } from '../../offline';
 
 const SKILLS = [
   { value: '0.3', label: 'Leicht' },
@@ -66,7 +67,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
             Flucht starten
           </Button>
         </section>
-        <section className="card">
+        {!OFFLINE_ONLY && <section className="card">
           <h3>Online</h3>
           <p>Autoritativer Gameserver mit Vorhersage, Interpolation und Lag-Kompensation.</p>
           {!online && <p className="error">Server nicht erreichbar – nur Offline-Modi verfügbar.</p>}
@@ -81,7 +82,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
               Zombie-Escape-Server
             </Button>
           </div>
-        </section>
+        </section>}
       </div>
     </Panel>
   );

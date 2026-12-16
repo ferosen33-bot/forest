@@ -40,6 +40,12 @@ ALLOW_MEMORY_STORE=1 npm start     # ohne DB; mit DATABASE_URL entfällt ALLOW_M
 # → http://localhost:2567
 ```
 
+### Offline-Testversion (ohne Gameserver)
+
+`npm run build:offline -w @strike/web` erzeugt `apps/web/dist-offline/`: eine rein statische Version mit Trainingsarena,
+Offline-Bots und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
+Online-Modi, Konten und Ranglisten sind dort ausgeblendet (nicht nur deaktiviert).
+
 ## Skripte
 
 | Befehl | Zweck |

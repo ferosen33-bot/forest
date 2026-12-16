@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api, session, type MeResponse } from '../net/api';
+import { OFFLINE_ONLY } from '../offline';
 
 /** Kontostatus (vom Server). `null` = nicht angemeldet; `undefined` = noch unbekannt. */
 interface AccountState {
@@ -22,6 +23,7 @@ export const account = {
     return () => listeners.delete(l);
   },
   async refresh() {
+    if (OFFLINE_ONLY) return emit({ server: 'offline', me: null });
     try {
       const h = await api.health();
       emit({ server: 'online', store: h.store });

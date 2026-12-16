@@ -4,8 +4,19 @@ import react from '@vitejs/plugin-react';
 // Im Entwicklungsmodus leitet Vite REST- und Matchmaking-Aufrufe an den Gameserver weiter (Standard: Port 2567).
 const target = process.env.STRIKE_SERVER ?? 'http://127.0.0.1:2567';
 
-export default defineConfig({
-  plugins: [react()],
+const SEARCH_META =
+  '<meta name="claude:search" content="Taktischer Browser-Shooter in 3D aus der Ich-Perspektive. Man trainiert in einer Trainingsarena, spielt 5v5-Bombenrunden gegen gekennzeichnete Bots oder flieht im Koop-Modus Zombie Escape vor einer Horde. Dunkle Menüs, prozedurale Maps, Kaufmenü und HUD wie in taktischen Team-Shootern." />';
+
+export default defineConfig(({ mode }) => ({
+  // Offline-Build: relative Pfade, damit die Seite unter beliebigem Pfad (z. B. als statische Datei) läuft
+  base: mode === 'offline' ? './' : '/',
+  plugins: [
+    react(),
+    {
+      name: 'strike-offline-meta',
+      transformIndexHtml: (html: string) => (mode === 'offline' ? html.replace('</title>', '</title>\n    ' + SEARCH_META) : html),
+    },
+  ],
   server: {
     port: 5173,
     host: true,
@@ -17,7 +28,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    sourcemap: true,
+    sourcemap: mode !== 'offline',
+    outDir: mode === 'offline' ? 'dist-offline' : 'dist',
     chunkSizeWarningLimit: 2500,
   },
-});
+}));
