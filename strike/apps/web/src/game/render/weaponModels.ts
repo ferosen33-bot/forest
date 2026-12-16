@@ -73,7 +73,7 @@ export function preloadWeaponModels(): Promise<void> {
   const ids = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws').map((w) => w.id);
   preload = Promise.all(
     ids.map((id) =>
-      track(loader.loadAsync(assetUrl(`weapons/${id}.glb`)), `weapons/${id}.glb`)
+      track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
         .then((gltf) => {
           const root = gltf.scene;
           glbCache.set(id, root);
@@ -85,6 +85,41 @@ export function preloadWeaponModels(): Promise<void> {
   ).then(() => undefined);
   return preload;
 }
+/**
+ * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (siehe tools/assets/convert_guns.mjs) und setzt daraus
+ * im Speicher wieder einen GLB-Container zusammen – so wird keine data:-URL nachgeladen (CSP-sicher).
+ */
+async function loadGltfJson(loader: GLTFLoader, url: string) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const json = (await r.json()) as { buffers?: { uri?: string; byteLength: number }[] };
+  const b0 = json.buffers?.[0];
+  const m = b0?.uri?.match(/^data:[^;]*;base64,(.*)$/);
+  if (!b0 || !m) throw new Error('glTF ohne eingebetteten Puffer');
+  const raw = atob(m[1]);
+  delete b0.uri;
+  const enc = new TextEncoder();
+  let js = enc.encode(JSON.stringify(json));
+  const pad = (n: number) => (4 - (n % 4)) % 4;
+  if (pad(js.length)) js = enc.encode(JSON.stringify(json) + ' '.repeat(pad(js.length)));
+  const binLen = raw.length + pad(raw.length);
+  const total = 12 + 8 + js.length + 8 + binLen;
+  const out = new ArrayBuffer(total);
+  const dv = new DataView(out);
+  const u8 = new Uint8Array(out);
+  dv.setUint32(0, 0x46546c67, true); // 'glTF'
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, total, true);
+  dv.setUint32(12, js.length, true);
+  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  u8.set(js, 20);
+  const bs = 20 + js.length;
+  dv.setUint32(bs, binLen, true);
+  dv.setUint32(bs + 4, 0x004e4942, true); // 'BIN'
+  for (let i = 0; i < raw.length; i++) u8[bs + 8 + i] = raw.charCodeAt(i);
+  return loader.parseAsync(out, '');
+}
+
 const waiting = new Map<string, ((root: THREE.Group) => void)[]>();
 
 /** Fügt das geladene Modell (skaliert auf die Waffenlänge) in die Gruppe ein. */

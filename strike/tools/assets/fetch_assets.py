@@ -14,6 +14,7 @@ Aufruf:  python3 tools/assets/fetch_assets.py [textures] [hdri]
 Benötigt: Python 3.10+, numpy, Pillow, Internetzugang.
 """
 import io
+import base64
 import json
 import os
 import struct
@@ -152,7 +153,7 @@ def read_hdr(data: bytes) -> np.ndarray:
     return img[..., :3].astype(np.float32) * f[..., None]
 
 
-def write_hdr(rgb: np.ndarray, path: str):
+def rgbe(rgb: np.ndarray) -> np.ndarray:
     h, w, _ = rgb.shape
     m = rgb.max(-1)
     mant, ex = np.frexp(m)
@@ -160,10 +161,16 @@ def write_hdr(rgb: np.ndarray, path: str):
     out = np.zeros((h, w, 4), np.uint8)
     out[..., :3] = np.clip(rgb * scale[..., None], 0, 255).astype(np.uint8)
     out[..., 3] = np.where(m > 1e-32, ex + 128, 0).astype(np.uint8)
-    with open(path, 'wb') as f:
-        f.write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n')
-        f.write(f'-Y {h} +X {w}\n'.encode())
-        f.write(out.tobytes())
+    return out
+
+
+def write_env_json(rgb: np.ndarray, path: str):
+    """Umgebungslicht als RGBE-Bytes (wie Radiance .hdr, unkomprimiert) in JSON/Base64 –
+    JSON lässt sich überall ausliefern (auch dort, wo .hdr nicht erlaubt ist)."""
+    h, w, _ = rgb.shape
+    data = base64.b64encode(rgbe(rgb).tobytes()).decode()
+    with open(path, 'w') as f:
+        json.dump({'format': 'rgbe', 'width': w, 'height': h, 'data': data}, f)
 
 
 def aces(x):
@@ -186,11 +193,11 @@ def hdris():
         exposure = float(np.clip(exposure, 0.2, 40))
         ldr = aces(rgb * exposure) ** (1 / 2.2)
         Image.fromarray((ldr * 255).astype(np.uint8)).resize((2048, 1024), Image.LANCZOS).save(os.path.join(out, f'{theme}.jpg'), 'JPEG', quality=84, optimize=True, progressive=True)
-        # Umgebungslicht: 256x128 HDR (lineare Werte, gleiche Belichtung wie der Hintergrund)
+        # Umgebungslicht: 256x128 RGBE (lineare Werte, gleiche Belichtung wie der Hintergrund)
         hh, ww = rgb.shape[:2]
         fy, fx = hh // 128, ww // 256
         env = rgb[: fy * 128, : fx * 256].reshape(128, fy, 256, fx, 3).mean((1, 3)) * exposure
-        write_hdr(env.astype(np.float32), os.path.join(out, f'{theme}_env.hdr'))
+        write_env_json(env.astype(np.float32), os.path.join(out, f'{theme}_env.json'))
         # Sonnenrichtung: hellster Bereich der (geglätteten) oberen Hälfte
         lumE = (env[:64] * [0.2126, 0.7152, 0.0722]).sum(-1)
         y, x = np.unravel_index(int(np.argmax(lumE)), lumE.shape)

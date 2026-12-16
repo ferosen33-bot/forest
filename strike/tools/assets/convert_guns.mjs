@@ -122,6 +122,19 @@ for (const [id, cfg] of Object.entries(GUNS)) {
   mz.position.copy(muzzleSrc);
   root.add(mz);
   const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
-  fs.writeFileSync(path.join(out, `${id}.glb`), Buffer.from(glb));
+  // Als glTF-JSON mit eingebettetem Puffer speichern (.json lässt sich überall ausliefern, .glb nicht)
+  fs.writeFileSync(path.join(out, `${id}.gltf.json`), glbToGltfJson(Buffer.from(glb)));
   console.log(id, cfg.file, `${Math.round(tris)} Dreiecke`, `${(glb.byteLength / 1024).toFixed(0)} KB`, 'Mündung', muzzleSrc.toArray().map((v) => v.toFixed(3)).join(','));
 }
+
+/** GLB-Container → glTF-JSON mit Base64-Datenpuffer (inhaltlich identisch) */
+function glbToGltfJson(buf) {
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binStart = 20 + jsonLen;
+  const binLen = buf.readUInt32LE(binStart);
+  const bin = buf.subarray(binStart + 8, binStart + 8 + binLen);
+  json.buffers[0].uri = 'data:application/octet-stream;base64,' + bin.toString('base64');
+  return JSON.stringify(json);
+}
+

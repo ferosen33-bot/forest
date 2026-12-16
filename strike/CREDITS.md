@@ -42,7 +42,7 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 
 - als tonegemapptes 2048×1024-JPG für den sichtbaren Himmel,
-- als 256×128-HDR für das Umgebungslicht.
+- als 256×128-RGBE-Daten (wie Radiance-HDR) in JSON für das Umgebungslicht.
 
 | Theme | HDRI | Autor(en) |
 |---|---|---|
@@ -58,7 +58,7 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 
 - Quelle: https://quaternius.com bzw. der OpenGameArt-Spiegel
   https://opengameart.org/content/ultimate-gun-pack (OBJ/MTL).
-- Die Modelle wurden mit `tools/assets/convert_guns.mjs` in GLB konvertiert, ausgerichtet und auf Länge 1
+- Die Modelle wurden mit `tools/assets/convert_guns.mjs` in glTF konvertiert (JSON mit eingebettetem Puffer), ausgerichtet und auf Länge 1
   normiert.
 - Die Materialien werden im Spiel durch PBR-Materialien ersetzt (`render/weaponModels.ts`).
 - Die Waffennamen im Spiel sind fiktiv.

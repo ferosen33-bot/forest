@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { ThemeDef } from './mapRenderer';
 import { SKIES } from './assetManifest.gen';
 import { assetUrl, track } from './assets';
@@ -100,17 +99,41 @@ export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
 }
 
 /** Umgebungslicht (PMREM) aus dem kleinen HDR-Bild des Himmels. */
+/**
+ * Lädt das Umgebungslicht (256×128, RGBE wie Radiance-HDR, als JSON/Base64 – siehe tools/assets/fetch_assets.py)
+ * und filtert es per PMREM für PBR-Reflexionen/Ambientlicht.
+ */
 export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: string): Promise<THREE.Texture> {
+  const path = `sky/${themeId}_env.json`;
   return track(
-    new HDRLoader().loadAsync(assetUrl(`sky/${themeId}_env.hdr`)).then((hdr) => {
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const rt = pmrem.fromEquirectangular(hdr);
-      pmrem.dispose();
-      hdr.dispose();
-      return rt.texture;
-    }),
-    `sky/${themeId}_env.hdr`,
+    fetch(assetUrl(path))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j: { format: string; width: number; height: number; data: string }) => {
+        if (j.format !== 'rgbe') throw new Error('unbekanntes Format');
+        const bin = atob(j.data);
+        const n = j.width * j.height;
+        const px = new Uint16Array(n * 4);
+        for (let i = 0; i < n; i++) {
+          const e = bin.charCodeAt(i * 4 + 3);
+          const f = e > 0 ? Math.pow(2, e - 136) : 0;
+          px[i * 4] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4) * f);
+          px[i * 4 + 1] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4 + 1) * f);
+          px[i * 4 + 2] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4 + 2) * f);
+          px[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+        }
+        const tex = new THREE.DataTexture(px, j.width, j.height, THREE.RGBAFormat, THREE.HalfFloatType);
+        tex.colorSpace = THREE.LinearSRGBColorSpace;
+        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        tex.flipY = true;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.needsUpdate = true;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const rt = pmrem.fromEquirectangular(tex);
+        pmrem.dispose();
+        tex.dispose();
+        return rt.texture;
+      }),
+    path,
   );
 }
 
