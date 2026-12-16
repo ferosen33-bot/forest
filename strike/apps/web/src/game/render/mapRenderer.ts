@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type ThemeId } from '@strike/shared';
-import { MAT_SPECS, surfaceMaterial, textTexture } from './textures';
+import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
+import { hasPhotoSky, photoSunDir } from './sky';
 
 export interface ThemeDef {
   skyTop: number;
@@ -159,6 +161,8 @@ export class MapRenderer {
   readonly hemi: THREE.HemisphereLight;
   readonly animated: ((t: number, dt: number) => void)[] = [];
   readonly pointLights: THREE.PointLight[] = [];
+  /** tatsächlich verwendete Sonnenrichtung (aus dem HDRI, falls vorhanden) */
+  sunDirection = new THREE.Vector3(0, 1, 0);
   private disposables: { dispose(): void }[] = [];
   /** Partikel (Schnee/Staub), folgen der Kamera */
   weather: THREE.Points | null = null;
@@ -173,12 +177,18 @@ export class MapRenderer {
     this.buildDoors();
     this.buildDecor();
     this.buildBackdrop();
+    this.batchStatic();
     // Licht
     const T = this.theme;
-    this.hemi = new THREE.HemisphereLight(T.hemiSky, T.hemiGround, T.hemiIntensity);
+    // Mit Foto-Himmel liefert die HDRI-Umgebung das indirekte Licht → Hemisphärenlicht nur noch als leichte Aufhellung
+    const photoSky = hasPhotoSky(map.theme);
+    this.hemi = new THREE.HemisphereLight(T.hemiSky, T.hemiGround, T.hemiIntensity * (photoSky ? 0.35 : 1));
     this.group.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(T.sunColor, T.sunIntensity);
-    const d = new THREE.Vector3(...T.sunDir).normalize();
+    const hdrSun = photoSunDir(map.theme);
+    // bedeckter Himmel ohne klare Sonne → weicheres, schwächeres Sonnenlicht
+    this.sun = new THREE.DirectionalLight(T.sunColor, T.sunIntensity * (photoSky && !hdrSun ? 0.55 : 1));
+    const d = hdrSun ?? new THREE.Vector3(...T.sunDir).normalize();
+    this.sunDirection = d.clone();
     const half = Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) / 2;
     const cx = (map.bounds.max.x + map.bounds.min.x) / 2,
       cz = (map.bounds.max.z + map.bounds.min.z) / 2;
@@ -209,7 +219,7 @@ export class MapRenderer {
     const bufs = new Map<MaterialId, GeoBuf>();
     const buf = (m: MaterialId) => {
       let b = bufs.get(m);
-      if (!b) bufs.set(m, (b = new GeoBuf(MAT_SPECS[m].scale)));
+      if (!b) bufs.set(m, (b = new GeoBuf(matScale(m))));
       return b;
     };
     const extras: THREE.Object3D[] = [];
@@ -240,6 +250,79 @@ export class MapRenderer {
       this.disposables.push(mesh.geometry);
     }
     for (const e of extras) this.group.add(e);
+  }
+
+  /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
+  batchStats = { before: 0, after: 0 };
+
+  /**
+   * Fasst alle statischen Meshes (Deko, Container-Details, Fässer, Hintergrund) mit gleichem Material
+   * zu je einem Mesh zusammen: aus Hunderten Draw Calls (plus Schatten-Pass) werden wenige.
+   * Ausgenommen: Türen (bewegt), animierte Teile (userData.dynamic), transparente Materialien
+   * (Sortierung) und bereits zusammengefasste Brush-Meshes.
+   */
+  private batchStatic() {
+    this.group.updateMatrixWorld(true);
+    const doorMeshes = new Set<THREE.Object3D>([...this.doors.values()].map((d) => d.mesh));
+    const groups = new Map<string, THREE.Mesh[]>();
+    let before = 0;
+    const visit = (o: THREE.Object3D) => {
+      if (o.userData.dynamic || doorMeshes.has(o)) return;
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !m.name.startsWith('brushes:')) {
+        before++;
+        const mat = m.material as THREE.Material;
+        if (!Array.isArray(m.material) && !mat.transparent && m.geometry.getAttribute('position')) {
+          const key = `${mat.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}`;
+          let l = groups.get(key);
+          if (!l) groups.set(key, (l = []));
+          l.push(m);
+        }
+      }
+      for (const c of o.children) visit(c);
+    };
+    for (const c of [...this.group.children]) visit(c);
+    let removed = 0,
+      added = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const mat = list[0].material as THREE.MeshStandardMaterial;
+      const needColor = !!mat.vertexColors;
+      const geos: THREE.BufferGeometry[] = [];
+      for (const m of list) {
+        let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        const n = g.getAttribute('position').count;
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+        if (needColor && !g.getAttribute('color')) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+        if (!needColor && g.getAttribute('color')) g.deleteAttribute('color');
+        g.morphAttributes = {};
+        g.clearGroups();
+        g.applyMatrix4(m.matrixWorld);
+        geos.push(g);
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.name = `static:${mat.name || mat.type}`;
+      mesh.castShadow = list[0].castShadow;
+      mesh.receiveShadow = list[0].receiveShadow;
+      mesh.matrixAutoUpdate = false;
+      for (const m of list) m.removeFromParent();
+      this.group.add(mesh);
+      this.disposables.push(merged);
+      removed += list.length;
+      added++;
+    }
+    // leer gewordene Gruppen entfernen
+    const prune = (o: THREE.Object3D): boolean => {
+      for (const c of [...o.children]) if (prune(c)) c.removeFromParent();
+      return o.type === 'Group' && o.children.length === 0 && o !== this.group;
+    };
+    prune(this.group);
+    this.batchStats = { before, after: before - removed + added };
   }
 
   private barrels(b: Brush): THREE.Object3D {
@@ -284,7 +367,7 @@ export class MapRenderer {
       const w = d.max.x - d.min.x,
         h = d.max.y - d.min.y,
         dd = d.max.z - d.min.z;
-      const buf = new GeoBuf(MAT_SPECS[d.mat].scale);
+      const buf = new GeoBuf(matScale(d.mat));
       addBox(buf, V(-w / 2, -h / 2, -dd / 2), V(w / 2, h / 2, dd / 2), new THREE.Color(0xffffff), false);
       const mesh = new THREE.Mesh(buf.build(), surfaceMaterial(d.mat, this.quality.textures));
       const closed = V((d.min.x + d.max.x) / 2, (d.min.y + d.max.y) / 2, (d.min.z + d.max.z) / 2);
@@ -432,6 +515,7 @@ export class MapRenderer {
         warn.position.set(0, h + 1.6, -26);
         warn.userData.noShadow = true;
         g.add(tower, boom, cab, counter, cable, hook, warn);
+        warn.userData.dynamic = true;
         this.animated.push((t) => (warn.visible = Math.sin(t * 3) > 0));
         break;
       }
@@ -450,6 +534,7 @@ export class MapRenderer {
         const hub = new THREE.Group();
         hub.add(rotor, rotor2);
         g.add(body, glass, tail, hub);
+        hub.userData.dynamic = true;
         this.animated.push((_t, dt) => (hub.rotation.y += dt * 2.5));
         break;
       }
@@ -536,6 +621,7 @@ export class MapRenderer {
         blink.position.y = 4.05;
         blink.userData.noShadow = true;
         g.add(pole, dish, blink);
+        blink.userData.dynamic = true;
         this.animated.push((t) => (blink.visible = Math.sin(t * 2 + d.pos.x) > 0.3));
         break;
       }
@@ -548,6 +634,7 @@ export class MapRenderer {
         head.add(dish);
         head.position.y = 1.6;
         g.add(base, head);
+        head.userData.dynamic = true;
         this.animated.push((_t, dt) => (head.rotation.y += dt * 0.5));
         break;
       }
@@ -588,6 +675,7 @@ export class MapRenderer {
         m.scale.y = 1.3;
         m.userData.noShadow = true;
         g.add(m);
+        m.userData.dynamic = true;
         this.animated.push((t) => (m.rotation.z = Math.sin(t * 1.3 + d.pos.z) * 0.08));
         break;
       }
@@ -664,14 +752,15 @@ export class MapRenderer {
       cz = (b.min.z + b.max.z) / 2;
     const half = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
     // Boden außerhalb der Spielfläche
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1, map: surfaceMaterial(T.outerMat, 'low').map }));
-    const tex = (outer.material as THREE.MeshStandardMaterial).map;
-    if (tex) {
-      const t2 = tex.clone();
-      t2.repeat.set(150, 150);
-      t2.needsUpdate = true;
-      (outer.material as THREE.MeshStandardMaterial).map = t2;
+    const og = new THREE.PlaneGeometry(900, 900, 1, 1);
+    {
+      const rep = 900 / matScale(T.outerMat);
+      const uv = og.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rep, uv.getY(i) * rep);
+      const c = new THREE.Color(0xffffff).multiplyScalar(0.82);
+      og.setAttribute('color', new THREE.Float32BufferAttribute(new Array(uv.count).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
     }
+    const outer = new THREE.Mesh(og, surfaceMaterial(T.outerMat, this.quality.textures));
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(cx, -0.25, cz);
     outer.receiveShadow = true;

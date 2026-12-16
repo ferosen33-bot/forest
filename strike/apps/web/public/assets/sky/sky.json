@@ -1,0 +1,92 @@
+{
+ "desert": {
+  "source": "kloofendal_48d_partly_cloudy_puresky",
+  "exposure": 0.522,
+  "sun": [
+   0.601,
+   0.847
+  ],
+  "sunPeak": 20738.0,
+  "authors": {
+   "Greg Zaal": "Original",
+   "Jarod Guest": "Sky edits"
+  }
+ },
+ "industrial": {
+  "source": "kloppenheim_06_puresky",
+  "exposure": 0.317,
+  "sun": [
+   0.675,
+   0.135
+  ],
+  "sunPeak": 22.2,
+  "authors": {
+   "Greg Zaal": "Original",
+   "Jarod Guest": "Sky edits"
+  }
+ },
+ "neon": {
+  "source": "rogland_clear_night",
+  "exposure": 0.619,
+  "sun": [
+   -0.184,
+   0.601
+  ],
+  "sunPeak": 9.7,
+  "authors": {
+   "Greg Zaal": "All"
+  }
+ },
+ "arctic": {
+  "source": "kloofendal_overcast_puresky",
+  "exposure": 0.2,
+  "sun": [
+   0.528,
+   0.405
+  ],
+  "sunPeak": 5.3,
+  "authors": {
+   "Greg Zaal": "All"
+  }
+ },
+ "training": {
+  "source": "autumn_field_puresky",
+  "exposure": 0.983,
+  "sun": [
+   0.626,
+   0.503
+  ],
+  "sunPeak": 87628.1,
+  "authors": {
+   "Jarod Guest": "Sky Edits",
+   "Sergej Majboroda": "Original"
+  }
+ },
+ "outbreak": {
+  "source": "belfast_sunset_puresky",
+  "exposure": 0.2,
+  "sun": [
+   0.65,
+   0.037
+  ],
+  "sunPeak": 25.2,
+  "authors": {
+   "Greg Zaal": "Processing",
+   "Dimitrios Savva": "Photography",
+   "Jarod Guest": "Sky edits"
+  }
+ },
+ "ruins": {
+  "source": "overcast_soil_puresky",
+  "exposure": 0.2,
+  "sun": [
+   -0.209,
+   0.601
+  ],
+  "sunPeak": 3.1,
+  "authors": {
+   "Jarod Guest": "Sky Edits",
+   "Sergej Majboroda": "Original"
+  }
+ }
+}

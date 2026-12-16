@@ -46,8 +46,10 @@ import { CharacterModel, type CharKind } from './render/characters';
 import { Effects } from './render/effects';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
-import { createEnvironment, createSky } from './render/sky';
-import { Viewmodel } from './render/viewmodel';
+import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment } from './render/sky';
+import { whenLoaded } from './render/assets';
+import { preloadWeaponModels } from './render/weaponModels';
+import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 
 interface Sample {
   t: number;
@@ -128,6 +130,8 @@ export class Game {
   private flashUntil = 0;
   private flashDur = 1;
   private shake = 0;
+  /** rein visuelle Kamerafedern (verändern die Zielrichtung der Schüsse nicht): Rollen/Nicken beim Schuss, Einfedern beim Landen */
+  private punch = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, wasGround: true, fallV: 0 };
   private spectateIdx = 0;
   private deadSince = 0;
   private s: Settings;
@@ -239,7 +243,10 @@ export class Game {
     if (mapChanged) this.loadMap(i.mapId, false);
   }
 
+  private mapLoadToken = 0;
+
   private loadMap(mapId: string, keepState: boolean) {
+    this.mapLoadToken++;
     this.hud.set({ loading: true });
     // Altes aufräumen
     if (this.mapR) {
@@ -277,14 +284,39 @@ export class Game {
     this.mapR = new MapRenderer(map, quality);
     this.scene.add(this.mapR.group);
     const theme = THEMES[map.theme];
-    this.scene.add(createSky(theme));
     this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1));
-    this.scene.environment = createEnvironment(this.rs.renderer, theme);
-    this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
+    this.scene.background = null;
+    if (hasPhotoSky(map.theme)) {
+      // Foto-Himmel (HDRI): Hintergrund + bildbasiertes Umgebungslicht; Nebelfarbe passend zum Horizont
+      const loadToken = this.mapLoadToken;
+      this.scene.environment = createEnvironment(this.rs.renderer, theme);
+      this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
+      void loadSkyBackground(map.theme)
+        .then((bg) => {
+          if (loadToken !== this.mapLoadToken) return bg.dispose();
+          this.scene.background = bg;
+          this.scene.backgroundIntensity = 1;
+          const hc = horizonColor(bg);
+          if (hc && this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(hc);
+        })
+        .catch(() => this.scene.add(createSky(theme)));
+      void loadSkyEnvironment(this.rs.renderer, map.theme)
+        .then((env) => {
+          if (loadToken !== this.mapLoadToken) return env.dispose();
+          this.scene.environment = env;
+          this.scene.environmentIntensity = theme.night ? 0.85 : 1.45;
+        })
+        .catch(() => undefined);
+    } else {
+      this.scene.add(createSky(theme));
+      this.scene.environment = createEnvironment(this.rs.renderer, theme);
+      this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
+    }
     this.effects = new Effects(s.effects);
     this.scene.add(this.effects.group);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
-    this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
+    this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
+      this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
     // Trainingsziele
     if (map.targets) {
@@ -310,7 +342,14 @@ export class Game {
     }
     this.camera.fov = hfovToV(s.fov);
     this.camera.updateProjectionMatrix();
-    this.hud.set({ loading: false });
+    // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
+    void preloadWeaponModels();
+    const token = this.mapLoadToken;
+    void whenLoaded().then((failed) => {
+      if (token !== this.mapLoadToken) return;
+      if (failed.length) console.warn('[assets] nicht geladen:', failed);
+      this.hud.set({ loading: false });
+    });
   }
 
   private estServerTick(now: number) {
@@ -919,6 +958,11 @@ export class Game {
     this.vm?.onShot(def);
     audio.gunshot(def, null, true);
     if (def.category === 'knife' || def.category === 'grenade') return;
+    {
+      const k = def.category === 'sniper' || def.category === 'shotgun' ? 1.8 : def.category === 'smg' ? 0.6 : def.category === 'pistol' ? 0.8 : 1;
+      this.punch.rollV += (Math.random() - 0.5) * 0.9 * k;
+      this.punch.pitchV += 0.35 * k;
+    }
     const dirs = shotDirections(shot);
     const eyeV = new THREE.Vector3(eye.x, eye.y, eye.z);
     // Tracer startet an der (Welt-)Position der Waffenmündung (rechts unten vor dem Auge)
@@ -994,8 +1038,25 @@ export class Game {
     // Erschütterung
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const sh = this.shake * 0.012;
+    // Kamerafedern (kritisch gedämpft, semi-implizit)
+    const P = this.punch;
+    if (pred.alive) {
+      if (pred.move.onGround && !P.wasGround) P.dipV -= Math.min(2.2, 0.35 + Math.abs(P.fallV) * 0.18);
+      P.wasGround = pred.move.onGround;
+      P.fallV = pred.move.vel.y;
+    }
+    for (let t = dt; t > 0; t -= 1 / 120) {
+      const h = Math.min(t, 1 / 120);
+      P.rollV += (-P.roll * 160 - P.rollV * 18) * h;
+      P.roll += P.rollV * h;
+      P.pitchV += (-P.pitch * 260 - P.pitchV * 26) * h;
+      P.pitch += P.pitchV * h;
+      P.dipV += (-P.dip * 120 - P.dipV * 14) * h;
+      P.dip += P.dipV * h;
+    }
     this.camera.position.copy(eye);
-    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh, yaw + (Math.random() - 0.5) * sh, 0, 'YXZ');
+    if (pred.alive) this.camera.position.y += P.dip * 0.06;
+    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + P.pitch * 0.006, yaw + (Math.random() - 0.5) * sh, P.roll * 0.012, 'YXZ');
     // Zoom
     const zoom = pred.alive && pred.gun.zoom >= 0 ? (activeWeapon(pred.gun).zoom?.[pred.gun.zoom] ?? 1) : 1;
     const baseV = hfovToV(this.s.fov, 16 / 9);
@@ -1232,7 +1293,9 @@ export class Game {
       this.vmTeam = this.team;
       const kind = this.info?.mode === 'zombie' ? (this.team === 2 ? 'zombie' : 'survivor') : this.team === 2 ? 'aegis' : 'raven';
       const theme = this.map ? THEMES[this.map.theme] : null;
+      this.vm.dispose();
       this.vm = new Viewmodel(this.s.viewmodelFov, theme, kind);
+      this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     }
     this.hud.flush();

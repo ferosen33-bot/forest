@@ -1,11 +1,42 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import type { ThemeDef } from './mapRenderer';
 
+/** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
+class Spring3 {
+  readonly v = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
+  constructor(
+    private k: number,
+    private damp: number,
+  ) {}
+  step(dt: number) {
+    // semi-implizit, in kleinen Schritten (stabil auch bei 30 FPS)
+    let t = dt;
+    while (t > 0) {
+      const h = Math.min(t, 1 / 240);
+      this.vel.addScaledVector(this.v, -this.k * h);
+      this.vel.multiplyScalar(Math.max(0, 1 - this.damp * h));
+      this.v.addScaledVector(this.vel, h);
+      t -= h;
+    }
+  }
+}
+
+interface Casing {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+  life: number;
+}
+
 /**
  * Erste-Person-Waffe mit Händen in eigener Szene (wird über die Welt gezeichnet, kein Clipping in Wände).
- * Animationen: Ziehen, Laufen/Wippen, Schwanken, Rückstoß, Nachladen, Ansehen, Messer, Granatenwurf.
+ * Animationen: Ziehen, Laufen/Wippen, Schwanken, Feder-Rückstoß, Nachladen (Magazin raus/rein), Landen,
+ * Ansehen, Messer, Granatenwurf; Hülsenauswurf und Mündungsfeuer.
  */
 export class Viewmodel {
   readonly scene = new THREE.Scene();
@@ -14,12 +45,15 @@ export class Viewmodel {
   private sway = new THREE.Group();
   private weapon: THREE.Group | null = null;
   private weaponId = '';
-  private arms = new THREE.Group();
+  private def: WeaponDef | null = null;
+  private rightArm: THREE.Group;
+  private leftArm: THREE.Group;
   private muzzleSprite: THREE.Sprite;
+  private muzzleSprite2: THREE.Sprite;
   private muzzleLight: THREE.PointLight;
   private flashT = 1;
-  private kick = 0;
-  private kickRot = 0;
+  private posSpring = new Spring3(210, 13);
+  private rotSpring = new Spring3(170, 11);
   private bobT = 0;
   private lastYaw = 0;
   private lastPitch = 0;
@@ -27,6 +61,13 @@ export class Viewmodel {
   private swayY = 0;
   private slash = 1;
   private throwT = 1;
+  private wasOnGround = true;
+  private lastReload = -1;
+  private casings: Casing[] = [];
+  private casingGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
+  private shellGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.05, 8);
+  private brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
+  private shellMat = new THREE.MeshStandardMaterial({ color: 0xa8261e, roughness: 0.5, metalness: 0.2 });
   inspectT = 1;
   visible = true;
 
@@ -35,37 +76,56 @@ export class Viewmodel {
     this.scene.add(this.camera);
     this.camera.add(this.sway);
     this.sway.add(this.holder);
-    const hemi = new THREE.HemisphereLight(theme?.hemiSky ?? 0xcfe0ff, theme?.hemiGround ?? 0x554433, (theme?.hemiIntensity ?? 0.9) * 1.1);
-    const key = new THREE.DirectionalLight(theme?.sunColor ?? 0xffffff, Math.min(2.4, (theme?.sunIntensity ?? 2) * 0.8 + 0.4));
+    // Himmel-/Bodenfarbe nur halb übernehmen (sonst färbt der Himmel die Waffe blau)
+    const hemiSky = new THREE.Color(theme?.hemiSky ?? 0xcfe0ff).lerp(new THREE.Color(0xe8e4dc), 0.55);
+    const hemi = new THREE.HemisphereLight(hemiSky, theme?.hemiGround ?? 0x554433, (theme?.hemiIntensity ?? 0.9) * 0.55);
+    const key = new THREE.DirectionalLight(theme?.sunColor ?? 0xffffff, Math.min(2.6, (theme?.sunIntensity ?? 2) * 0.75 + 0.5));
     key.position.set(0.6, 1, 0.4);
-    const rim = new THREE.DirectionalLight(0xaac8ff, 0.5);
+    const rim = new THREE.DirectionalLight(0xaac8ff, 0.6);
     rim.position.set(-1, 0.4, -0.6);
     this.scene.add(hemi, key, rim);
-    // Hände/Ärmel
-    const sleeve = new THREE.MeshStandardMaterial({ color: team === 'aegis' ? 0x2f394a : team === 'raven' ? 0x6e6048 : team === 'zombie' ? 0x5e6e5a : 0x45523a, roughness: 0.85 });
-    const glove = new THREE.MeshStandardMaterial({ color: team === 'zombie' ? 0x6a7a5a : 0x1c1c1c, roughness: 0.7 });
-    // Unterarme verlaufen von der Hand schräg nach hinten-unten aus dem Bild (nie durch die Kamera-Nahebene)
-    const mkArm = (x: number, y: number, z: number, rotY: number) => {
+    this.scene.environmentIntensity = theme?.night ? 0.35 : 0.55;
+    // Arme: Ärmel (Teamfarbe) + Handschuhe, abgerundet
+    const sleeve = new THREE.MeshStandardMaterial({ color: team === 'aegis' ? 0x2b3546 : team === 'raven' ? 0x6b5d44 : team === 'zombie' ? 0x56664f : 0x44513a, roughness: 0.9 });
+    const cuff = new THREE.MeshStandardMaterial({ color: team === 'aegis' ? 0x1d2430 : team === 'raven' ? 0x4a3f2d : 0x2d3328, roughness: 0.95 });
+    const glove = new THREE.MeshStandardMaterial({ color: team === 'zombie' ? 0x6f7f5c : 0x1b1c1e, roughness: 0.75, metalness: 0.05 });
+    const knuckle = new THREE.MeshStandardMaterial({ color: team === 'zombie' ? 0x5c6b4c : 0x2a2b2e, roughness: 0.6 });
+    const mkArm = () => {
       const a = new THREE.Group();
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.065, 0.36), sleeve);
-      s.position.z = 0.2;
-      const h = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.085), glove);
-      h.position.z = 0.0;
-      a.add(s, h);
-      a.position.set(x, y, z);
-      a.rotation.set(0.95, rotY, 0, 'YXZ');
+      // Hand (Ursprung = Griffpunkt), Finger um den Griff gelegt
+      const palm = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.062, 0.075, 3, 0.016), glove);
+      palm.position.set(0, -0.012, 0.012);
+      const fingers = new THREE.Mesh(new RoundedBoxGeometry(0.056, 0.026, 0.05, 3, 0.011), knuckle);
+      fingers.position.set(0, 0.004, -0.03);
+      const thumb = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.02, 0.05, 2, 0.008), glove);
+      thumb.position.set(-0.026, 0.02, -0.008);
+      thumb.rotation.y = 0.3;
+      // Unterarm: verjüngter Zylinder schräg nach hinten unten
+      const fore = new THREE.Group();
+      fore.position.set(0, -0.02, 0.05);
+      fore.rotation.x = 0.95;
+      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.05, 12), cuff);
+      wrist.rotation.x = Math.PI / 2;
+      wrist.position.z = 0.02;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.38, 14), sleeve);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.z = 0.23;
+      fore.add(wrist, arm);
+      a.add(palm, fingers, thumb, fore);
       return a;
     };
-    this.arms.add(mkArm(0.01, -0.06, 0.04, 0.35), mkArm(-0.04, -0.03, -0.3, -0.45));
-    this.holder.add(this.arms);
+    this.rightArm = mkArm();
+    this.leftArm = mkArm();
+    this.leftArm.scale.x = -1; // gespiegelt
+    this.holder.add(this.rightArm, this.leftArm);
     this.holder.scale.setScalar(0.85);
-    this.muzzleSprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }),
-    );
-    this.muzzleSprite.visible = false;
-    this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2, 2);
+    this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffb26a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
+    this.muzzleSprite.renderOrder = this.muzzleSprite2.renderOrder = 10;
+    this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2.5, 2);
     this.scene.add(this.muzzleLight);
-    this.holder.add(this.muzzleSprite);
+    this.holder.add(this.muzzleSprite, this.muzzleSprite2);
   }
 
   setFov(f: number) {
@@ -76,22 +136,31 @@ export class Viewmodel {
   private setWeapon(def: WeaponDef) {
     if (def.id === this.weaponId) return;
     this.weaponId = def.id;
+    this.def = def;
     if (this.weapon) this.holder.remove(this.weapon);
     this.weapon = buildWeaponModel(def, true);
     this.holder.add(this.weapon);
-    const knife = def.category === 'knife';
-    const nade = def.category === 'grenade';
-    this.arms.children[1].visible = !knife && !nade && def.category !== 'pistol' ? true : def.category === 'pistol';
-    this.arms.children[1].position.set(def.category === 'pistol' ? -0.025 : -0.035, def.category === 'pistol' ? -0.05 : -0.02, def.category === 'pistol' ? 0.03 : -def.visual.length * 0.5);
     this.slash = 1;
     this.throwT = 1;
+    // Waffenwechsel: kurzes Einfedern von unten
+    this.rotSpring.vel.x -= 4;
+    this.posSpring.vel.y -= 0.4;
   }
 
   onShot(def: WeaponDef) {
-    const strong = def.category === 'sniper' || def.category === 'shotgun' ? 1.8 : def.category === 'pistol' ? 0.9 : 1;
-    this.kick = Math.min(1.5, this.kick + 0.6 * strong);
-    this.kickRot = Math.min(1.5, this.kickRot + 0.5 * strong);
-    if (def.category !== 'knife' && def.category !== 'grenade') this.flashT = 0;
+    const cat = def.category;
+    if (cat === 'knife' || cat === 'grenade') return;
+    const strong = cat === 'sniper' ? 2.2 : cat === 'shotgun' ? 2 : cat === 'pistol' ? 1.1 : cat === 'smg' ? 0.75 : 1;
+    // Rückstoß: nach hinten, Mündung hoch, leicht zufällig seitlich (Feder kehrt mit Überschwingen zurück)
+    this.posSpring.vel.z += 0.55 * strong;
+    this.posSpring.vel.y += 0.08 * strong;
+    this.rotSpring.vel.x += 6.5 * strong;
+    this.rotSpring.vel.y += (Math.random() - 0.5) * 2.2 * strong;
+    this.rotSpring.vel.z += (Math.random() - 0.5) * 3 * strong;
+    this.flashT = 0;
+    this.muzzleSprite.material.rotation = Math.random() * Math.PI;
+    this.muzzleSprite2.material.rotation = Math.random() * Math.PI;
+    if (cat !== 'shotgun' || def.id === 'tempest') this.ejectCasing(cat === 'shotgun');
   }
   onMelee() {
     this.slash = 0;
@@ -103,48 +172,105 @@ export class Viewmodel {
     if (this.inspectT >= 1) this.inspectT = 0;
   }
 
-  /** Muzzle-Position in Weltkoordinaten der Viewmodel-Szene ist nicht die der Welt; für Tracer nutzt das Spiel die Augposition. */
+  /** Hülse aus dem Auswurffenster (rechts am Gehäuse) – im Kameraraum, fliegt nach rechts oben weg. */
+  private ejectCasing(shell: boolean) {
+    if (!this.weapon || !this.def) return;
+    let c = this.casings.find((x) => x.life <= 0);
+    if (!c) {
+      if (this.casings.length >= 14) c = this.casings[0];
+      else {
+        c = { mesh: new THREE.Mesh(this.casingGeo, this.brass), vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0 };
+        this.camera.add(c.mesh);
+        this.casings.push(c);
+      }
+    }
+    c.mesh.geometry = shell ? this.shellGeo : this.casingGeo;
+    c.mesh.material = shell ? this.shellMat : this.brass;
+    const port = new THREE.Vector3(0.018, 0.045, -0.14 * this.def.visual.length - 0.02);
+    this.holder.updateMatrix();
+    this.sway.updateMatrix();
+    port.applyMatrix4(this.holder.matrix).applyMatrix4(this.sway.matrix);
+    c.mesh.position.copy(port);
+    c.mesh.rotation.set(Math.random() * 3, 0, Math.PI / 2);
+    c.vel.set(1.1 + Math.random() * 0.5, 0.9 + Math.random() * 0.4, 0.25 + Math.random() * 0.2);
+    c.spin.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 20 + Math.random() * 15);
+    c.life = 0.7;
+    c.mesh.visible = true;
+  }
+
   update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean }) {
     const def: WeaponDef | null = activeWeapon(gun) ?? null;
     if (def) this.setWeapon(def);
     this.holder.visible = this.visible && !s.scoped && !!def;
-    // Grundposition
-    // Waffe rechts unten, Mündung leicht zur Bildmitte gedreht (Modelle sind in echter Größe gebaut)
-    const base = new THREE.Vector3(0.2, -0.2, -0.3);
-    if (def?.category === 'pistol') base.set(0.15, -0.15, -0.34);
-    if (def?.category === 'knife') base.set(0.17, -0.17, -0.3);
-    if (def?.category === 'grenade') base.set(0.16, -0.17, -0.28);
+    const cat = def?.category;
+    // Grundposition (rechts unten, Mündung leicht zur Bildmitte)
+    const base = new THREE.Vector3(0.19, -0.175, -0.33);
+    if (cat === 'pistol') base.set(0.15, -0.15, -0.36);
+    if (cat === 'sniper') base.set(0.18, -0.165, -0.3);
+    if (cat === 'knife') base.set(0.17, -0.17, -0.3);
+    if (cat === 'grenade') base.set(0.16, -0.17, -0.28);
     // Ziehen
     const draw = gun.drawEnd > gun.time ? clamp((gun.drawEnd - gun.time) / Math.max(0.1, def?.drawTime ?? 0.5), 0, 1) : 0;
-    // Nachladen
+    // Nachladen (0..1)
     const reloading = gun.reloadEnd > 0 && def ? clamp(1 - (gun.reloadEnd - gun.time) / def.reloadTime, 0, 1) : -1;
-    // Laufen
-    const sp = clamp(s.speed / 6.2, 0, 1.2) * (s.onGround ? 1 : 0.2);
-    this.bobT += dt * (6 + sp * 5) * (sp > 0.05 ? 1 : 0.25);
-    const bobAmp = s.bob ? 0.012 * sp + 0.002 : 0.002;
-    // Schwanken durch Mausbewegung
+    if (reloading >= 0 && this.lastReload >= 0 && this.lastReload < 0.62 && reloading >= 0.62) {
+      // Magazin rastet ein: kleiner Ruck
+      this.posSpring.vel.y += 0.35;
+      this.rotSpring.vel.x -= 2.5;
+    }
+    this.lastReload = reloading;
+    // Landen: Einfedern
+    if (s.onGround && !this.wasOnGround) {
+      this.posSpring.vel.y -= 0.7;
+      this.rotSpring.vel.x -= 3;
+    }
+    this.wasOnGround = s.onGround;
+    // Laufen: Achter-Bewegung
+    const sp = clamp(s.speed / 6.2, 0, 1.2) * (s.onGround ? 1 : 0.15);
+    this.bobT += dt * (5.5 + sp * 5.5) * (sp > 0.05 ? 1 : 0.2);
+    const bobAmp = s.bob ? 0.011 * sp : 0;
+    const breathe = Math.sin(t * 1.4) * 0.0025;
+    // Schwanken durch Mausbewegung (Waffe hängt der Blickrichtung nach)
     let dyaw = s.yaw - this.lastYaw;
     if (dyaw > Math.PI) dyaw -= Math.PI * 2;
     if (dyaw < -Math.PI) dyaw += Math.PI * 2;
     const dpitch = s.pitch - this.lastPitch;
     this.lastYaw = s.yaw;
     this.lastPitch = s.pitch;
-    this.swayX = THREE.MathUtils.lerp(this.swayX, clamp(dyaw * 2.2, -0.06, 0.06), 1 - Math.exp(-dt * 10));
-    this.swayY = THREE.MathUtils.lerp(this.swayY, clamp(dpitch * 2.2, -0.06, 0.06), 1 - Math.exp(-dt * 10));
-    this.kick = Math.max(0, this.kick - dt * 9);
-    this.kickRot = Math.max(0, this.kickRot - dt * 7);
+    this.swayX = THREE.MathUtils.lerp(this.swayX, clamp(dyaw * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
+    this.swayY = THREE.MathUtils.lerp(this.swayY, clamp(dpitch * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
+    this.posSpring.step(dt);
+    this.rotSpring.step(dt);
     const pos = base.clone();
-    pos.x += Math.sin(this.bobT) * bobAmp + this.swayX * 0.6;
-    pos.y += -Math.abs(Math.cos(this.bobT)) * bobAmp * 0.8 - this.swayY * 0.6 - draw * 0.25 - s.duck * 0.01;
-    pos.z += this.kick * 0.045;
-    let rx = this.kickRot * 0.09 + draw * -0.8,
-      ry = this.swayX * 1.4 + (def && def.category !== 'knife' ? 0.06 : 0),
-      rz = -this.swayX * 0.8;
-    if (reloading >= 0) {
-      const k = Math.sin(reloading * Math.PI);
-      rx -= k * 0.5;
-      rz += k * 0.6;
-      pos.y -= k * 0.06;
+    pos.x += Math.sin(this.bobT) * bobAmp + this.swayX * 0.5;
+    pos.y += Math.sin(this.bobT * 2) * bobAmp * 0.55 + breathe - this.swayY * 0.5 - draw * 0.25 - s.duck * 0.012;
+    pos.add(this.posSpring.v.clone().multiplyScalar(0.12));
+    let rx = this.rotSpring.v.x * 0.045 + draw * -0.8 + breathe * 2,
+      ry = this.swayX * 1.3 + this.rotSpring.v.y * 0.02 + (def && cat !== 'knife' ? 0.05 : 0),
+      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + Math.sin(this.bobT) * bobAmp * 1.5;
+    // linke Hand: am Vorderschaft (Gewehre) bzw. stützend am Griff (Pistolen)
+    const L = def?.visual.length ?? 0.5;
+    const mz = this.weapon?.getObjectByName('muzzle');
+    const leftBase = new THREE.Vector3();
+    if (cat === 'pistol') leftBase.set(-0.012, -0.03, 0.012);
+    else leftBase.set(0, (mz?.position.y ?? 0.04) - 0.04, (mz?.position.z ?? -L * 0.8) * (cat === 'sniper' ? 0.5 : cat === 'shotgun' ? 0.62 : 0.56));
+    const left = leftBase.clone();
+    let leftRot = cat === 'pistol' ? 0.15 : 0;
+    if (reloading >= 0 && def) {
+      // Phasen: kippen → Magazin raus (Hand nach unten) → neues rein → zurück
+      const tilt = Math.sin(clamp(reloading / 0.2, 0, 1) * Math.PI * 0.5) * (1 - clamp((reloading - 0.8) / 0.2, 0, 1));
+      rx += tilt * 0.18;
+      rz += tilt * 0.55;
+      ry -= tilt * 0.12;
+      pos.y -= tilt * 0.035;
+      pos.x -= tilt * 0.03;
+      const magZ = cat === 'pistol' ? 0.01 : -L * 0.16;
+      const toMag = clamp((reloading - 0.1) / 0.15, 0, 1);
+      const out = clamp((reloading - 0.25) / 0.17, 0, 1) - clamp((reloading - 0.45) / 0.17, 0, 1);
+      const back = clamp((reloading - 0.68) / 0.2, 0, 1);
+      left.lerp(new THREE.Vector3(0, -0.05, magZ), toMag * (1 - back));
+      left.y -= out * 0.22;
+      leftRot += out * 0.6;
     }
     if (this.slash < 1) {
       this.slash = Math.min(1, this.slash + dt * 3.5);
@@ -173,48 +299,95 @@ export class Viewmodel {
     }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
+    this.rightArm.position.set(0, 0, 0);
+    this.rightArm.visible = cat !== 'grenade' || true;
+    this.leftArm.visible = cat !== 'knife' && cat !== 'grenade';
+    this.leftArm.position.copy(left);
+    this.leftArm.rotation.set(leftRot, 0, cat === 'pistol' ? 0.25 : 0.35);
     // Mündungsfeuer
-    if (this.flashT < 1 && this.weapon) {
-      this.flashT += dt / 0.045;
-      const mz = this.weapon.getObjectByName('muzzle');
-      if (mz) {
-        this.muzzleSprite.position.copy(mz.position).add(this.weapon.position);
-        this.muzzleSprite.scale.setScalar(0.12 + Math.random() * 0.06);
-        this.muzzleSprite.material.rotation = Math.random() * Math.PI;
-        this.muzzleSprite.visible = this.holder.visible;
-        this.muzzleLight.intensity = 3 * (1 - this.flashT);
-        this.muzzleLight.position.set(0.1, -0.05, -0.6);
-      }
+    if (this.flashT < 1 && mz && this.holder.visible) {
+      this.flashT += dt / 0.05;
+      const big = cat === 'sniper' || cat === 'shotgun' ? 1.5 : cat === 'pistol' ? 0.8 : 1;
+      const k = 1 - this.flashT;
+      this.muzzleSprite.position.copy(mz.position).add(this.weapon!.position);
+      this.muzzleSprite.scale.setScalar((0.11 + Math.random() * 0.05) * big * (0.6 + k * 0.6));
+      this.muzzleSprite2.position.copy(this.muzzleSprite.position).add(new THREE.Vector3(0, 0, -0.05 * big));
+      this.muzzleSprite2.scale.set(0.07 * big, 0.07 * big, 1);
+      this.muzzleSprite.visible = this.muzzleSprite2.visible = true;
+      this.muzzleLight.intensity = 5 * k * big;
+      this.muzzleLight.position.set(0.12, -0.06, -0.55);
     } else {
-      this.muzzleSprite.visible = false;
+      this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
       this.muzzleLight.intensity = 0;
     }
-    void t;
+    // Hülsen
+    for (const c of this.casings) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      c.vel.y -= 9.8 * dt;
+      c.mesh.position.addScaledVector(c.vel, dt);
+      c.mesh.rotation.x += c.spin.x * dt;
+      c.mesh.rotation.y += c.spin.y * dt;
+      c.mesh.rotation.z += c.spin.z * dt;
+      c.mesh.visible = c.life > 0 && this.holder.visible;
+    }
   }
+
+  dispose() {
+    this.casingGeo.dispose();
+    this.shellGeo.dispose();
+  }
+}
+
+let vmEnv: THREE.Texture | null = null;
+/**
+ * Neutrale Studio-Umgebung für die Waffe in der Hand: Würde sie den (blauen) Himmel spiegeln,
+ * sähen dunkle Metalle bläulich-verchromt aus. Einmal erzeugt, für alle Viewmodels geteilt.
+ */
+export function viewmodelEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  if (vmEnv) return vmEnv;
+  const pm = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  vmEnv = pm.fromScene(room, 0.04).texture;
+  room.dispose();
+  pm.dispose();
+  return vmEnv;
 }
 
 let flare: THREE.Texture | null = null;
 function flareTexture() {
   if (flare) return flare;
-  const s = 64;
+  const s = 128;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const ctx = c.getContext('2d')!;
   const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  g.addColorStop(0, 'rgba(255,250,220,1)');
-  g.addColorStop(0.3, 'rgba(255,190,90,0.8)');
-  g.addColorStop(1, 'rgba(255,120,20,0)');
+  g.addColorStop(0, 'rgba(255,252,235,1)');
+  g.addColorStop(0.18, 'rgba(255,214,130,0.95)');
+  g.addColorStop(0.45, 'rgba(255,150,50,0.45)');
+  g.addColorStop(1, 'rgba(255,110,20,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, s, s);
-  // Strahlen
-  ctx.strokeStyle = 'rgba(255,220,150,0.7)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
+  // unregelmäßige Flammenzungen
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.random() * 0.4;
+    const len = s * (0.3 + Math.random() * 0.2);
+    const w = s * 0.05;
+    ctx.save();
+    ctx.translate(s / 2, s / 2);
+    ctx.rotate(a);
+    const lg = ctx.createLinearGradient(0, 0, len, 0);
+    lg.addColorStop(0, 'rgba(255,230,160,0.9)');
+    lg.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.moveTo(s / 2, s / 2);
-    ctx.lineTo(s / 2 + Math.cos(a) * s * 0.48, s / 2 + Math.sin(a) * s * 0.48);
-    ctx.stroke();
+    ctx.moveTo(0, -w);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, w);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
   flare = new THREE.CanvasTexture(c);
   flare.colorSpace = THREE.SRGBColorSpace;

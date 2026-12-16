@@ -1,8 +1,15 @@
 import { MATERIALS, type MaterialId, type SurfaceClass, type WeaponDef } from '@strike/shared';
 import { settings } from '../../settings';
+import { assetUrl } from '../render/assets';
+import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
 
 /**
- * Prozedurale Audio-Engine (WebAudio): alle Klänge werden zur Laufzeit synthetisiert – keine Fremd-Samples.
+ * Audio-Engine (WebAudio).
+ * - Schüsse, Nachladen, Ziehen, Leerklicken und Schritte: echte Aufnahmen (CC0, siehe CREDITS.md),
+ *   aufbereitet von tools/assets/prepare_sounds.py; Schüsse je Waffe in Nah- und Fernvariante,
+ *   je Klang mehrere Varianten + leichte Tonhöhenstreuung gegen Wiederholung.
+ * - Alles andere (Explosionen, UI, Zombies …) sowie der Rückfall, solange Samples nicht geladen sind:
+ *   prozedurale Synthese.
  * Räumlich über HRTF-Panner, Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
  */
 
@@ -20,6 +27,8 @@ export class AudioEngine {
   /** Verdeckungsprüfung (vom Spiel gesetzt) */
   occluded: (a: Vec, b: Vec) => boolean = () => false;
   private voices = 0;
+  private buffers = new Map<string, AudioBuffer>();
+  private samplesRequested = false;
 
   ensure() {
     if (this.ctx) {
@@ -45,6 +54,59 @@ export class AudioEngine {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.applyVolumes();
     settings.subscribe(() => this.applyVolumes());
+    this.loadSamples();
+  }
+
+  /** Lädt alle Sample-Sprites (einmalig, im Hintergrund; bis dahin wird synthetisiert). */
+  private loadSamples() {
+    if (this.samplesRequested || !this.ctx) return;
+    this.samplesRequested = true;
+    const files = new Set<string>();
+    for (const g of Object.values(SOUND_MANIFEST.guns)) files.add(g.near.file).add(g.far.file);
+    for (const c of Object.values(SOUND_MANIFEST.clips)) files.add(c.file);
+    for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
+    for (const f of files) {
+      void fetch(assetUrl(f))
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => this.ctx!.decodeAudioData(b))
+        .then((buf) => this.buffers.set(f, buf))
+        .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
+    }
+  }
+
+  /** Anzahl geladener Sample-Dateien (für Tests/Diagnose). */
+  get samplesLoaded() {
+    return this.buffers.size;
+  }
+
+  /** Spielt eine (zufällige oder bestimmte) Variante eines Sprites ab. false = nicht geladen. */
+  private sprite(sp: SoundSprite | undefined, dst: AudioNode, t: number, o: { gain?: number; rate?: number; variant?: number; filter?: number } = {}): boolean {
+    if (!sp || !this.ctx) return false;
+    const buf = this.buffers.get(sp.file);
+    if (!buf) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = o.rate ?? 1;
+    const g = this.ctx.createGain();
+    g.gain.value = o.gain ?? 1;
+    let last: AudioNode = src;
+    if (o.filter) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = o.filter;
+      src.connect(lp);
+      last = lp;
+    }
+    last.connect(g).connect(dst);
+    const v = o.variant ?? Math.floor(Math.random() * sp.count);
+    src.start(Math.max(t, this.ctx.currentTime), (v % sp.count) * sp.slot, sp.slot);
+    this.voices++;
+    src.onended = () => this.voices--;
+    return true;
+  }
+
+  private clip(name: string, dst: AudioNode, t: number, o: { gain?: number; rate?: number } = {}) {
+    return this.sprite(SOUND_MANIFEST.clips[name], dst, t, o);
   }
 
   applyVolumes() {
@@ -163,7 +225,7 @@ export class AudioEngine {
   // ------------------------------------------------------------------ Waffen
 
   gunshot(def: WeaponDef, pos: Vec | null, own: boolean) {
-    const o = this.out(pos, own ? 1 : 3, 200, own ? 0.55 : 0.9);
+    const o = this.out(pos, own ? 1 : 3, 220, own ? 0.6 : 1);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const S = def.sound;
@@ -172,6 +234,21 @@ export class AudioEngine {
       this.burst(o.node, t, { type: 'bandpass', freq: 2400, q: 1.2, peak: 0.4, decay: 0.12, attack: 0.02 });
       return;
     }
+    const gs = SOUND_MANIFEST.guns[def.id];
+    const rate = 0.97 + Math.random() * 0.06;
+    // Nah-/Fernaufnahme überblenden (ab ~15 m zunehmend die Fernaufnahme mit Hall der Umgebung)
+    const mix = own ? 0 : Math.min(1, Math.max(0, (far * 80 - 15) / 45));
+    const nearOk = mix < 1 && this.sprite(gs?.near, o.node, t, { gain: 1 - mix * 0.7, rate });
+    const farOk = mix > 0 && this.sprite(gs?.far, o.node, t, { gain: 0.35 + mix * 0.9, rate, filter: 12000 - mix * 7000 });
+    if (nearOk || farOk) {
+      if (own) {
+        // Körperschall am eigenen Ohr: kurzer tiefer Impuls (die Aufnahmen sind von vorn mikrofoniert)
+        this.tone(o.node, t, { type: 'sine', f0: 95 * S.pitch, f1: 38, peak: 0.55 * S.body, decay: 0.12 });
+        this.afterShot(def, o.node, t);
+      }
+      return;
+    }
+    // Rückfall: Synthese
     // Knall (nah hell, fern dumpf)
     this.burst(o.node, t, { type: 'highpass', freq: 1800 * S.pitch * (1 - far * 0.6), peak: 0.9 * S.crack * (1 - far * 0.5), decay: 0.05 });
     // Körper
@@ -179,10 +256,15 @@ export class AudioEngine {
     this.tone(o.node, t, { type: 'sine', f0: 140 * S.pitch, f1: 45, peak: 0.9 * S.body, decay: 0.16 });
     // Nachhall
     this.burst(o.node, t + 0.02, { type: 'bandpass', freq: 500 + 400 * S.pitch, q: 0.5, peak: 0.25 * S.tail * (0.6 + far), attack: 0.02, decay: 0.4 + S.tail * 0.6 });
-    if (own && (def.category === 'shotgun' || def.category === 'sniper')) {
-      // Repetiergeräusch
-      this.mechClick(o.node, t + def.fireInterval * 0.5, 2);
-    }
+    if (own) this.afterShot(def, o.node, t);
+  }
+
+  /** Repetieren nach dem Schuss (Pumpgun, Repetierer) */
+  private afterShot(def: WeaponDef, dst: AudioNode, t: number) {
+    if (def.category !== 'shotgun' && def.category !== 'sniper') return;
+    if (def.auto || def.fireInterval < 0.6) return;
+    const at = t + def.fireInterval * 0.35;
+    if (!this.clip(def.category === 'shotgun' ? 'rack' : 'bolt', dst, at, { gain: 0.7 })) this.mechClick(dst, at, 2);
   }
 
   private mechClick(dst: AudioNode, t: number, n: number) {
@@ -190,10 +272,27 @@ export class AudioEngine {
   }
 
   reload(def: WeaponDef, pos: Vec | null) {
-    const o = this.out(pos, 1, 20, 0.6);
+    const o = this.out(pos, 1, 20, 0.7);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const rt = def.reloadTime;
+    const c = def.category;
+    let ok: boolean;
+    if (c === 'pistol') {
+      ok = this.clip('pistol_out', o.node, t + rt * 0.22);
+      this.clip('pistol_in', o.node, t + rt * 0.56);
+    } else if (c === 'shotgun') {
+      const n = Math.max(2, Math.min(6, def.magSize));
+      ok = true;
+      for (let i = 0; i < n; i++) ok = this.clip('shell', o.node, t + rt * (0.12 + (0.62 * i) / n), { rate: 0.95 + Math.random() * 0.1 }) && ok;
+      this.clip('rack', o.node, t + rt * 0.84);
+    } else {
+      // Magazin raus – rein (passt zum Einrasten der Animation bei 62 %) – Durchladen
+      ok = this.clip('rifle_out', o.node, t + rt * 0.25);
+      this.clip('rifle_in', o.node, t + rt * 0.6);
+      this.clip(c === 'sniper' ? 'bolt' : 'rifle_bolt', o.node, t + rt * 0.8);
+    }
+    if (ok) return;
     this.mechClick(o.node, t + 0.15, 1);
     this.burst(o.node, t + rt * 0.35, { type: 'bandpass', freq: 1400, q: 2, peak: 0.3, decay: 0.06 }); // Magazin raus
     this.burst(o.node, t + rt * 0.7, { type: 'bandpass', freq: 1800, q: 3, peak: 0.35, decay: 0.05 }); // Magazin rein
@@ -201,13 +300,13 @@ export class AudioEngine {
   }
 
   dry(pos: Vec | null) {
-    const o = this.out(pos, 1, 10, 0.5);
-    if (o) this.burst(o.node, this.ctx!.currentTime, { type: 'bandpass', freq: 4000, q: 6, peak: 0.4, decay: 0.03 });
+    const o = this.out(pos, 1, 10, 0.6);
+    if (o && !this.clip('dry', o.node, this.ctx!.currentTime + o.delay)) this.burst(o.node, this.ctx!.currentTime, { type: 'bandpass', freq: 4000, q: 6, peak: 0.4, decay: 0.03 });
   }
 
   draw(pos: Vec | null) {
-    const o = this.out(pos, 1, 12, 0.35);
-    if (o) this.mechClick(o.node, this.ctx!.currentTime + 0.05, 2);
+    const o = this.out(pos, 1, 12, 0.45);
+    if (o && !this.clip('draw', o.node, this.ctx!.currentTime + o.delay + 0.02, { rate: 0.95 + Math.random() * 0.1 })) this.mechClick(o.node, this.ctx!.currentTime + 0.05, 2);
   }
 
   // ------------------------------------------------------------------ Bewegung
@@ -217,6 +316,8 @@ export class AudioEngine {
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const v = 0.85 + Math.random() * 0.3;
+    const map: Record<SurfaceClass, string> = { stone: 'stone', tile: 'stone', glass: 'stone', dirt: 'dirt', snow: 'snow', metal: 'metal', wood: 'wood' };
+    if (this.sprite(SOUND_MANIFEST.steps[map[surface]], o.node, t, { rate: (surface === 'tile' ? 1.12 : 1) * (0.94 + Math.random() * 0.12), gain: surface === 'metal' ? 0.8 : 1 })) return;
     switch (surface) {
       case 'metal':
         this.burst(o.node, t, { type: 'bandpass', freq: 900 * v, q: 6, peak: 0.6, decay: 0.12 });
@@ -253,6 +354,7 @@ export class AudioEngine {
     const o = this.out(own ? null : pos, 2, 30, own ? 0.3 : 0.7);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
+    this.sprite(SOUND_MANIFEST.steps.stone, o.node, t, { rate: 0.78, gain: hard ? 1 : 0.7, filter: 2500 });
     this.burst(o.node, t, { type: 'lowpass', freq: 320, q: 1.2, peak: hard ? 1 : 0.6, decay: 0.12 });
   }
 

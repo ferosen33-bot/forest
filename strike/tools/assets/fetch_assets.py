@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""
+Lädt die CC0-Assets für PROJECT STRIKE herunter und bereitet sie für den Browser auf.
+
+Quellen (alle CC0 / Public Domain):
+  - Texturen + HDRI-Himmel: Poly Haven (https://polyhaven.com), API api.polyhaven.com
+  - Waffenmodelle: Quaternius „Ultimate Gun Pack“ (via OpenGameArt) – Konvertierung: convert_guns.mjs
+  - Schusssounds: „The Free Firearm Sound Library“ (via OpenGameArt) – Aufbereitung: prepare_sounds.py
+
+Ergebnis landet in apps/web/public/assets/. Die fertigen Dateien sind eingecheckt; das Skript dient der
+Nachvollziehbarkeit (und zum erneuten Erzeugen in anderer Auflösung).
+
+Aufruf:  python3 tools/assets/fetch_assets.py [textures] [hdri]
+Benötigt: Python 3.10+, numpy, Pillow, Internetzugang.
+"""
+import io
+import json
+import os
+import struct
+import sys
+import urllib.request
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, 'apps', 'web', 'public', 'assets')
+CACHE = os.environ.get('STRIKE_ASSET_CACHE', os.path.join(ROOT, '.asset-cache'))
+UA = {'User-Agent': 'project-strike-asset-fetch/1.0'}
+
+# MaterialId -> Poly-Haven-Textur. Kachelgröße in Metern kommt aus den Metadaten (dimensions, mm).
+TEXTURES = {
+    'sandstone': 'seaworn_sandstone_brick',
+    'sandstone_dark': 'old_sandstone_02',
+    'plaster': 'beige_wall_001',
+    'plaster_white': 'white_plaster_02',
+    'concrete': 'concrete_wall_008',
+    'concrete_dark': 'concrete_floor_worn_001',
+    'asphalt': 'asphalt_02',
+    'tile': 'large_floor_tiles_02',
+    'brick': 'red_brick',
+    'wood': 'weathered_brown_planks',
+    'crate': 'brown_planks_03',
+    'metal': 'metal_plate',
+    'metal_dark': 'metal_plate_02',
+    'container': 'corrugated_iron_02',
+    'snow': 'snow_01',
+    'dirt': 'brown_mud_dry',
+    'sand': 'sand_01',
+    'rubber': 'rubber_tiles',
+}
+
+# Thema -> Poly-Haven-HDRI (Himmel)
+HDRIS = {
+    'desert': 'kloofendal_48d_partly_cloudy_puresky',
+    'industrial': 'kloppenheim_06_puresky',
+    'neon': 'rogland_clear_night',
+    'arctic': 'kloofendal_overcast_puresky',
+    'training': 'autumn_field_puresky',
+    'outbreak': 'belfast_sunset_puresky',
+    'ruins': 'overcast_soil_puresky',
+}
+
+
+def get(url: str) -> bytes:
+    os.makedirs(CACHE, exist_ok=True)
+    key = os.path.join(CACHE, url.split('/')[-1].split('?')[0])
+    if os.path.exists(key) and os.path.getsize(key) > 0:
+        with open(key, 'rb') as f:
+            return f.read()
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=300) as r:
+        data = r.read()
+    with open(key, 'wb') as f:
+        f.write(data)
+    return data
+
+
+def api(path: str):
+    req = urllib.request.Request(f'https://api.polyhaven.com/{path}', headers=UA)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())
+
+
+def save_jpg(img: Image.Image, path: str, size: int, q: int):
+    img = img.convert('RGB')
+    if img.width != size:
+        img = img.resize((size, size), Image.LANCZOS)
+    img.save(path, 'JPEG', quality=q, optimize=True, progressive=True)
+
+
+def textures(size=1024):
+    out = os.path.join(OUT, 'textures')
+    os.makedirs(out, exist_ok=True)
+    meta = {}
+    for mat, ph in TEXTURES.items():
+        files = api(f'files/{ph}')
+        info = api(f'info/{ph}')
+        dims = info.get('dimensions') or [2000, 2000]
+        res = '1k' if size <= 1024 else '2k'
+        diff = Image.open(io.BytesIO(get(files['Diffuse'][res]['jpg']['url'])))
+        nor = Image.open(io.BytesIO(get(files['nor_gl'][res]['jpg']['url'])))
+        arm = Image.open(io.BytesIO(get(files['arm'][res]['jpg']['url'])))
+        save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 82)
+        save_jpg(nor, os.path.join(out, f'{mat}_nrm.jpg'), size, 88)
+        save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
+        # Grundfarbe (Mittelwert) – für Vertex-Tönung/Fallback
+        avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
+        meta[mat] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
+        print('textur', mat, ph, meta[mat]['tile'])
+    with open(os.path.join(out, 'textures.json'), 'w') as f:
+        json.dump(meta, f, indent=1)
+    write_manifest()
+
+
+# ---------------------------------------------------------------- HDRI (Radiance .hdr lesen/schreiben)
+
+def read_hdr(data: bytes) -> np.ndarray:
+    pos = 0
+    lines = []
+    while True:
+        end = data.index(b'\n', pos)
+        line = data[pos:end]
+        pos = end + 1
+        if line.startswith(b'-Y') or line.startswith(b'+Y'):
+            parts = line.split()
+            h, w = int(parts[1]), int(parts[3])
+            break
+        lines.append(line)
+    img = np.zeros((h, w, 4), np.uint8)
+    for y in range(h):
+        if data[pos] == 2 and data[pos + 1] == 2:
+            pos += 4
+            for c in range(4):
+                x = 0
+                while x < w:
+                    n = data[pos]
+                    pos += 1
+                    if n > 128:
+                        n -= 128
+                        img[y, x:x + n, c] = data[pos]
+                        pos += 1
+                    else:
+                        img[y, x:x + n, c] = np.frombuffer(data, np.uint8, n, pos)
+                        pos += n
+                    x += n
+        else:
+            img[y] = np.frombuffer(data, np.uint8, w * 4, pos).reshape(w, 4)
+            pos += w * 4
+    e = img[..., 3].astype(np.int32)
+    f = np.where(e > 0, np.ldexp(1.0, e - 136), 0.0)
+    return img[..., :3].astype(np.float32) * f[..., None]
+
+
+def write_hdr(rgb: np.ndarray, path: str):
+    h, w, _ = rgb.shape
+    m = rgb.max(-1)
+    mant, ex = np.frexp(m)
+    scale = np.where(m > 1e-32, mant * 256.0 / np.maximum(m, 1e-32), 0)
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., :3] = np.clip(rgb * scale[..., None], 0, 255).astype(np.uint8)
+    out[..., 3] = np.where(m > 1e-32, ex + 128, 0).astype(np.uint8)
+    with open(path, 'wb') as f:
+        f.write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n')
+        f.write(f'-Y {h} +X {w}\n'.encode())
+        f.write(out.tobytes())
+
+
+def aces(x):
+    a, b, c, d, e = 2.51, 0.03, 2.43, 0.59, 0.14
+    return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0, 1)
+
+
+def hdris():
+    out = os.path.join(OUT, 'sky')
+    os.makedirs(out, exist_ok=True)
+    meta = {}
+    for theme, ph in HDRIS.items():
+        files = api(f'files/{ph}')
+        info = api(f'info/{ph}')
+        rgb = read_hdr(get(files['hdri']['2k']['hdr']['url']))
+        # Hintergrund: 2048x1024, Belichtung so, dass der Median des Himmels (obere Hälfte) ~0.45 erreicht
+        top = rgb[: rgb.shape[0] // 2]
+        lum = (top * [0.2126, 0.7152, 0.0722]).sum(-1)
+        exposure = 0.18 / max(1e-4, float(np.median(lum)))
+        exposure = float(np.clip(exposure, 0.2, 40))
+        ldr = aces(rgb * exposure) ** (1 / 2.2)
+        Image.fromarray((ldr * 255).astype(np.uint8)).resize((2048, 1024), Image.LANCZOS).save(os.path.join(out, f'{theme}.jpg'), 'JPEG', quality=84, optimize=True, progressive=True)
+        # Umgebungslicht: 256x128 HDR (lineare Werte, gleiche Belichtung wie der Hintergrund)
+        hh, ww = rgb.shape[:2]
+        fy, fx = hh // 128, ww // 256
+        env = rgb[: fy * 128, : fx * 256].reshape(128, fy, 256, fx, 3).mean((1, 3)) * exposure
+        write_hdr(env.astype(np.float32), os.path.join(out, f'{theme}_env.hdr'))
+        # Sonnenrichtung: hellster Bereich der (geglätteten) oberen Hälfte
+        lumE = (env[:64] * [0.2126, 0.7152, 0.0722]).sum(-1)
+        y, x = np.unravel_index(int(np.argmax(lumE)), lumE.shape)
+        peak = float(lumE[y, x] / max(1e-6, np.median(lumE)))
+        u = (x + 0.5) / 256
+        v = (y + 0.5) / 128
+        phi = (u - 0.5) * 2 * np.pi  # Azimut im Equirect-Bild (three.js-Konvention)
+        theta = (0.5 - v) * np.pi  # Elevation
+        meta[theme] = {'source': ph, 'exposure': round(exposure, 3), 'sun': [round(float(phi), 3), round(float(theta), 3)], 'sunPeak': round(peak, 1), 'authors': info.get('authors', {})}
+        print('himmel', theme, ph, round(exposure, 3))
+    with open(os.path.join(out, 'sky.json'), 'w') as f:
+        json.dump(meta, f, indent=1)
+    write_manifest()
+
+
+def write_manifest():
+    """Erzeugt apps/web/src/game/render/assetManifest.gen.ts aus textures.json und sky.json."""
+    def load(p):
+        try:
+            with open(os.path.join(OUT, p)) as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {}
+    tex = load('textures/textures.json')
+    sky = load('sky/sky.json')
+    lines = ['// Automatisch erzeugt von tools/assets/fetch_assets.py – nicht von Hand ändern.', '']
+    lines.append('/** Foto-Texturen (Poly Haven, CC0): Kachelgröße in Metern [u, v] */')
+    lines.append('export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, number] }> = {')
+    for k, v in tex.items():
+        lines.append(f"  {k}: {{ source: '{v['source']}', tile: [{v['tile'][0]}, {v['tile'][1]}] }},")
+    lines.append('};')
+    lines.append('')
+    lines.append('/** HDRI-Himmel (Poly Haven, CC0): Sonne als [Azimut, Elevation] im Bogenmaß, sunPeak = Helligkeit relativ zum Median */')
+    lines.append('export const SKIES: Record<string, { source: string; sun: [number, number]; sunPeak: number }> = {')
+    for k, v in sky.items():
+        lines.append(f"  {k}: {{ source: '{v['source']}', sun: [{v['sun'][0]}, {v['sun'][1]}], sunPeak: {v['sunPeak']} }},")
+    lines.append('};')
+    with open(os.path.join(ROOT, 'apps', 'web', 'src', 'game', 'render', 'assetManifest.gen.ts'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+
+
+if __name__ == '__main__':
+    what = sys.argv[1:] or ['textures', 'hdri']
+    if 'textures' in what:
+        textures()
+    if 'hdri' in what:
+        hdris()

@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 11.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 16.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -88,8 +88,11 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | 2 Zombie-Maps + Trainingsarena | ✅ | `maps.test.ts`, `zombie.test.ts` |
 | Minimap | 🔎 | Screenshots |
 | 13 Feuerwaffen + Messer + 3 Granaten (Splitter, Blend, Rauch) serverseitig | ✅ | `weapons.test.ts`, `sim.test.ts` |
-| Charaktere (2 Teams + Zombie-Typen), prozedurale Animationen | 🔎 | Screenshot; einfache Box-Modelle, keine Skelett-Assets |
-| Räumliches Audio (prozedural) | 🟡 | läuft ohne Fehler; Klang nicht automatisiert bewertbar |
+| Charaktere (2 Teams + Zombie-Typen), prozedurale Animationen | 🔎 | Screenshot; einfache Box-Modelle, keine Skelett-Assets. Teile je Knochen zusammengefasst (weniger Draw Calls) |
+| Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
+| Waffenmodelle (Quaternius Ultimate Gun Pack, CC0) als GLB, 1. und 3. Person, Farben je Waffe | 🔎 | Screenshot-Bogen aller 14 Waffen (1. Person); 3. Person nur auf Bot-Screenshots gesehen |
+| Viewmodel: Feder-Rückstoß mit Überschwingen, Hülsenauswurf, Nachlade-Animation (Magazin raus/rein), Landen/Wechsel einfedern, Kamera-Punch (rein visuell) | 🔎 | Standbilder; das Bewegungsgefühl lässt sich automatisiert nicht bewerten |
+| Räumliches Audio mit echten Aufnahmen (CC0): Schüsse je Waffe in Nah-/Fernvariante, Nachladen, Ziehen, Leerklicken, Schritte je Untergrund; Rest synthetisch | 🔎 | Im Browser geprüft: alle 41 MP3-Dateien laden (HTTP 200) und dekodieren mit exakter Sprite-Länge. **Wie es klingt, ist nicht automatisiert prüfbar** |
 
 ## UI
 
@@ -127,13 +130,26 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 
 | Szene | Auflösung | FPS | Draw Calls | Dreiecke |
 | --- | --- | --- | --- | --- |
-| Training, Balanced | 1280×720 | 4 | ~650 | 21k |
-| Training, Competitive, Renderskala 50 % | 960×540 | 8–12 | 14–620 | 3–21k |
-| DUSTFRONT, Ultra, 10 Spieler | 1280×720 | 4 | 470–680 | 17–22k |
+| Training, Balanced (Stand 11.12.) | 1280×720 | 4 | ~650 | 21k |
+| Training, Competitive, Renderskala 50 % (Stand 11.12.) | 960×540 | 8–12 | 14–620 | 3–21k |
 | Bewegungsschritt (`stepMove`, Node) | – | ~1 µs/Tick | – | – |
 
-Eine Messung auf realer GPU steht aus. Die Draw-Call-Zahl (400–700) ist der offensichtlichste Optimierungspunkt
-(Deko-Objekte und Charakterteile sind nicht instanziert).
+Draw Calls je Frame (Ultra, 1280×720, gleiche Startposition, Bots im Bild), gemessen über `renderer.info`
+ohne Auto-Reset über einen Frame. Vergleich mit gleichem Skript, Build ohne die neue Zusammenfassung:
+
+| Map | vorher | nach statischer Zusammenfassung | + Charakterteile je Knochen |
+| --- | --- | --- | --- |
+| DUSTFRONT | 487 | 391 | 319 |
+| IRONWORKS | 464 | 373 | 301 |
+| NEON DISTRICT | 367 | 344 | 272 |
+| FROSTLINE | 395 | 371 | 299 |
+| ZE Outbreak | – | 294 | 245 |
+| ZE Last Train | – | 289 | 240 |
+| Training | – | 334 | 262 |
+
+**FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
+eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Der größte verbleibende Posten
+sind die Figuren: etwa 13 Teile je Figur, jeweils im Haupt- und im Schatten-Pass.
 
 ## Bots
 
@@ -152,9 +168,9 @@ Eine Messung auf realer GPU steht aus. Die Draw-Call-Zahl (400–700) ist der of
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren) und Draw Calls senken (InstancedMesh für Deko/Charakterteile, statische Geometrie weiter zusammenführen).
+1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); Figuren als Skinned Mesh (1 Draw Call je Figur); echte Figurenmodelle (CC0) statt Box-Figuren.
 2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten, bessere Positionierung.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
-6. Optional: WebGPU-Pfad, GLTF-Asset-Pipeline sobald echte Modelle vorliegen, Redis für mehrere Serverprozesse.
+6. Optional: WebGPU-Pfad, weitere Deko-Modelle (z. B. Poly Haven Modelle), Redis für mehrere Serverprozesse.

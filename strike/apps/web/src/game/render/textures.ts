@@ -1,10 +1,46 @@
 import * as THREE from 'three';
 import type { MaterialId } from '@strike/shared';
+import { PHOTO_TEXTURES } from './assetManifest.gen';
+import { loadTexture } from './assets';
 
 /**
- * Prozedurale PBR-Texturen (Albedo, Normal, Rauheit) – zur Laufzeit erzeugt, keine externen Assets.
- * Alle Muster sind kachelbar (periodisches Rauschen), damit Weltkoordinaten-UVs nahtlos wiederholen.
+ * Oberflächen-Materialien.
+ * - Die meisten Materialien nutzen gescannte PBR-Foto-Texturen (Poly Haven, CC0; siehe CREDITS.md):
+ *   Albedo, Normal-Map und ARM (Ambient Occlusion / Rauheit / Metallizität).
+ * - Sonderfälle (Gitter, Glas, Eis, Neon, Warnstreifen) bleiben prozedural – zur Laufzeit erzeugt, kachelbar.
  */
+
+/** Foto-Textur je Material; `tint` färbt neutrale Texturen ein (z. B. Container), `dielectric` erzwingt Lack statt Metall. */
+const PHOTO: Partial<Record<MaterialId, { key: string; tint?: number; dielectric?: boolean; normal?: number }>> = {
+  sandstone: { key: 'sandstone' },
+  sandstone_dark: { key: 'sandstone_dark' },
+  plaster: { key: 'plaster' },
+  plaster_white: { key: 'plaster_white' },
+  concrete: { key: 'concrete' },
+  concrete_dark: { key: 'concrete_dark' },
+  asphalt: { key: 'asphalt' },
+  tile: { key: 'tile' },
+  brick: { key: 'brick' },
+  wood: { key: 'wood' },
+  crate: { key: 'crate' },
+  metal: { key: 'metal' },
+  metal_dark: { key: 'metal_dark' },
+  container_red: { key: 'container', tint: 0xb8382a, dielectric: true, normal: 1.4 },
+  container_blue: { key: 'container', tint: 0x2f6aa6, dielectric: true, normal: 1.4 },
+  container_green: { key: 'container', tint: 0x3b8a4c, dielectric: true, normal: 1.4 },
+  container_yellow: { key: 'container', tint: 0xe0ae2a, dielectric: true, normal: 1.4 },
+  snow: { key: 'snow' },
+  dirt: { key: 'dirt' },
+  sand: { key: 'sand' },
+  rubber: { key: 'rubber' },
+};
+
+/** Meter pro Texturkachel (für Weltkoordinaten-UVs) */
+export function matScale(id: MaterialId): number {
+  const p = PHOTO[id];
+  const t = p ? PHOTO_TEXTURES[p.key] : undefined;
+  return t ? t.tile[0] : MAT_SPECS[id].scale;
+}
 
 type Pattern = 'noise' | 'bricks' | 'tiles' | 'planks' | 'panels' | 'corrugated' | 'grate' | 'hazard' | 'snow' | 'asphalt' | 'concrete' | 'sand' | 'stucco' | 'glass' | 'emissive' | 'crate';
 
@@ -334,6 +370,28 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
   const key = `${id}:${quality}`;
   let m = matCache.get(key);
   if (m) return m;
+  const photo = PHOTO[id];
+  if (photo && PHOTO_TEXTURES[photo.key]) {
+    const an = quality === 'high' ? 8 : 4;
+    const arm = loadTexture(`textures/${photo.key}_arm.jpg`, false, an);
+    m = new THREE.MeshStandardMaterial({
+      map: loadTexture(`textures/${photo.key}_col.jpg`, true, an),
+      normalMap: loadTexture(`textures/${photo.key}_nrm.jpg`, false, an),
+      normalScale: new THREE.Vector2(photo.normal ?? 1, photo.normal ?? 1),
+      roughnessMap: arm,
+      metalnessMap: photo.dielectric ? null : arm,
+      aoMap: arm,
+      aoMapIntensity: 0.8,
+      roughness: 1,
+      metalness: photo.dielectric ? 0.15 : 1,
+      color: photo.tint !== undefined ? new THREE.Color(photo.tint).multiplyScalar(1.9) : 0xffffff,
+      vertexColors: true,
+      envMapIntensity: 1,
+    });
+    m.userData.scale = matScale(id);
+    matCache.set(key, m);
+    return m;
+  }
   const size = quality === 'high' ? 512 : 256;
   const tx = getTextures(id, size, quality === 'high' ? 8 : 4);
   const spec = tx.spec;

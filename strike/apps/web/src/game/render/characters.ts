@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, clamp, hullHeight, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 
@@ -35,6 +36,16 @@ function mat(color: number, rough = 0.85, metal = 0): THREE.MeshStandardMaterial
   const key = color * 1000 + Math.round(rough * 100) + metal * 7;
   let m = matCache.get(key);
   if (!m) matCache.set(key, (m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })));
+  return m;
+}
+
+/** Zusammengefasste Körperteile je Figurentyp+Knochen (geteilt zwischen allen Figuren gleichen Typs) */
+const mergedParts = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }[]>();
+const vcMats = new Map<string, THREE.MeshStandardMaterial>();
+function vcMat(rough: number, metal: number) {
+  const k = `${rough}|${metal}`;
+  let m = vcMats.get(k);
+  if (!m) vcMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal })));
   return m;
 }
 
@@ -184,6 +195,61 @@ export class CharacterModel {
     this.weaponHolder.position.set(0.12, 0.36, -0.32);
     this.spine.add(this.weaponHolder);
     this.root.scale.setScalar(scale);
+    this.mergeParts();
+  }
+
+  /**
+   * Performance: alle Teile eines Knochens (gleiche Rauheit/Metallizität) zu EINEM Mesh mit Vertex-Farben
+   * zusammenfassen – halbiert die Draw Calls je Figur (Haupt- und Schattenpass). Die zusammengefasste
+   * Geometrie wird je Figurentyp und Knochen geteilt. Leuchtende Teile (Zombie-Augen) bleiben einzeln.
+   */
+  private mergeParts() {
+    const bones: Record<string, THREE.Group> = {
+      pelvis: this.pelvis, spine: this.spine, head: this.head, legL: this.legL, legR: this.legR,
+      kneeL: this.kneeL, kneeR: this.kneeR, armL: this.armL, armR: this.armR, elbowL: this.elbowL, elbowR: this.elbowR,
+    };
+    for (const [name, bone] of Object.entries(bones)) {
+      const key = `${this.kind}:${name}`;
+      let parts = mergedParts.get(key);
+      const meshes = bone.children.filter((c): c is THREE.Mesh => {
+        const m = c as THREE.Mesh;
+        const mt = m.material as THREE.MeshStandardMaterial;
+        return !!m.isMesh && !Array.isArray(mt) && !(mt.emissiveIntensity > 0 && mt.emissive.getHex() !== 0);
+      });
+      if (meshes.length < 2) continue;
+      if (!parts) {
+        const byMat = new Map<string, THREE.BufferGeometry[]>();
+        for (const m of meshes) {
+          const mt = m.material as THREE.MeshStandardMaterial;
+          const k = `${mt.roughness}|${mt.metalness}`;
+          m.updateMatrix();
+          const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+          const n = g.getAttribute('position').count;
+          const col = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) col.set([mt.color.r, mt.color.g, mt.color.b], i * 3);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          let l = byMat.get(k);
+          if (!l) byMat.set(k, (l = []));
+          l.push(g);
+        }
+        parts = [];
+        for (const [k, geos] of byMat) {
+          const geo = mergeGeometries(geos, false);
+          for (const g of geos) g.dispose();
+          if (!geo) continue;
+          const [rough, metal] = k.split('|').map(Number);
+          parts.push({ geo, mat: vcMat(rough, metal) });
+        }
+        mergedParts.set(key, parts);
+      }
+      for (const m of meshes) bone.remove(m);
+      for (const pt of parts) {
+        const mesh = new THREE.Mesh(pt.geo, pt.mat);
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.name = `part:${name}`;
+        bone.add(mesh);
+      }
+    }
   }
 
   setWeapon(def: WeaponDef | null) {

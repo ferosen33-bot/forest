@@ -1,10 +1,117 @@
 import * as THREE from 'three';
-import type { WeaponDef } from '@strike/shared';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { WEAPONS, type WeaponDef } from '@strike/shared';
+import { assetUrl, track } from './assets';
 
 /**
- * Prozedurale Waffenmodelle (eigene Designs, aus Grundkörpern zusammengesetzt).
+ * Waffenmodelle.
+ * - Schusswaffen und Messer: Low-Poly-Modelle aus Quaternius' „Ultimate Gun Pack“ (CC0, siehe CREDITS.md),
+ *   konvertiert von tools/assets/convert_guns.mjs (Länge 1, Lauf nach -Z, Ursprung am Griff, Knoten „muzzle“).
+ *   Materialien werden hier nach Bauteil-Namen durch PBR-Materialien ersetzt.
+ * - Granaten, Klauen und Rückfall (falls ein Modell nicht lädt): prozedural aus Grundkörpern.
  * Koordinaten: Lauf zeigt nach -Z, Ursprung am Griff; ein Objekt „muzzle“ markiert die Mündung.
  */
+
+/** PBR-Werte je Bauteil-Material der Quaternius-Modelle */
+const PART: Record<string, { color?: number; rough: number; metal: number; clear?: boolean }> = {
+  // brünierter Stahl / Parkerisierung: dunkel, eher matt (sonst spiegelt der Himmel wie Chrom)
+  Metal: { color: 0x2e3033, rough: 0.48, metal: 0.75 },
+  DarkMetal: { color: 0x1f2022, rough: 0.55, metal: 0.65 },
+  LightMetal: { color: 0x585c61, rough: 0.46, metal: 0.8 },
+  Grey: { color: 0x3c3e41, rough: 0.6, metal: 0.35 },
+  Black: { color: 0x18191b, rough: 0.68, metal: 0.05 },
+  Black2: { color: 0x1e1f21, rough: 0.72, metal: 0.05 },
+  Wood: { rough: 0.62, metal: 0 },
+  DarkWood: { rough: 0.6, metal: 0 },
+  LightMetal2: { color: 0x7d8186, rough: 0.3, metal: 0.9 },
+  Main: { rough: 0.62, metal: 0.05 },
+  MainDark: { rough: 0.62, metal: 0.05 },
+  MainLight: { rough: 0.6, metal: 0.05 },
+  Green: { rough: 0.7, metal: 0.02 },
+  Glass: { color: 0x0b1626, rough: 0.08, metal: 0.6 },
+};
+
+const partMats = new Map<string, THREE.MeshStandardMaterial>();
+/** Material je Bauteil; „Main*“-Teile (Gehäuse/Schaft) bekommen die Farben der Waffe, damit jede Waffe erkennbar ist. */
+function partMaterial(src: THREE.MeshStandardMaterial, def: WeaponDef): THREE.MeshStandardMaterial {
+  const name = src.name || 'Default';
+  const main = name.startsWith('Main');
+  const key = main ? `${name}:${def.id}` : name;
+  let m = partMats.get(key);
+  if (m) return m;
+  const p = PART[name] ?? { rough: 0.6, metal: 0.2 };
+  let col: THREE.Color;
+  if (p.color !== undefined) col = new THREE.Color(p.color);
+  else if (name === 'MainLight') col = new THREE.Color(def.visual.accent);
+  else if (main) col = new THREE.Color(def.visual.color).multiplyScalar(name === 'MainDark' ? 0.6 : 1);
+  else {
+    // Die MTL-Farben der Quaternius-Modelle sind bereits linear, wurden beim Import aber nochmals als sRGB
+    // linearisiert (viel zu dunkel) – das hier macht die doppelte Umrechnung rückgängig.
+    col = src.color.clone().convertLinearToSRGB();
+    if (name.includes('Wood')) col.multiplyScalar(1.35);
+    else if (name !== 'Green') {
+      const hsl = { h: 0, s: 0, l: 0 };
+      col.getHSL(hsl);
+      col.setHSL(hsl.h, hsl.s * 0.4, hsl.l);
+    }
+  }
+  m = new THREE.MeshStandardMaterial({ name, color: col, roughness: p.rough, metalness: p.metal, envMapIntensity: 0.7 });
+  partMats.set(key, m);
+  return m;
+}
+
+/** Größenkorrektur einzelner Modelle (kompakte/hohe Modelle wirken bei gleicher Länge zu wuchtig) */
+const MODEL_SCALE: Record<string, number> = { wasp: 0.66, mako: 0.9, tempest: 0.95 };
+
+const glbCache = new Map<string, THREE.Group>();
+let preload: Promise<void> | null = null;
+
+/** Lädt alle Waffenmodelle (einmalig; der Ladebildschirm wartet darauf). */
+export function preloadWeaponModels(): Promise<void> {
+  if (preload) return preload;
+  const loader = new GLTFLoader();
+  const ids = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws').map((w) => w.id);
+  preload = Promise.all(
+    ids.map((id) =>
+      track(loader.loadAsync(assetUrl(`weapons/${id}.glb`)), `weapons/${id}.glb`)
+        .then((gltf) => {
+          const root = gltf.scene;
+          glbCache.set(id, root);
+          for (const cb of waiting.get(id) ?? []) cb(root);
+          waiting.delete(id);
+        })
+        .catch(() => undefined),
+    ),
+  ).then(() => undefined);
+  return preload;
+}
+const waiting = new Map<string, ((root: THREE.Group) => void)[]>();
+
+/** Fügt das geladene Modell (skaliert auf die Waffenlänge) in die Gruppe ein. */
+function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerson: boolean) {
+  g.clear();
+  const inst = root.clone(true);
+  inst.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) mesh.material = partMaterial(mesh.material as THREE.MeshStandardMaterial, def);
+  });
+  const L = def.visual.length * (MODEL_SCALE[def.id] ?? 1);
+  inst.scale.setScalar(L);
+  // Muzzle-Knoten in die äußere Gruppe übernehmen (Viewmodel/Charaktere suchen ihn dort)
+  const mz = inst.getObjectByName('muzzle');
+  const muzzle = new THREE.Object3D();
+  muzzle.name = 'muzzle';
+  if (mz) muzzle.position.copy(mz.position).multiplyScalar(L);
+  mz?.removeFromParent();
+  inst.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = !firstPerson;
+      o.receiveShadow = !firstPerson;
+    }
+  });
+  g.add(inst, muzzle);
+  g.userData.glb = true;
+}
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 function m(color: number, rough: number, metal: number) {
@@ -32,6 +139,21 @@ function cyl(g: THREE.Group, r: number, len: number, mat: THREE.Material, x: num
 export function buildWeaponModel(def: WeaponDef, firstPerson: boolean): THREE.Group {
   const g = new THREE.Group();
   g.name = `weapon:${def.id}`;
+  if (def.category !== 'grenade' && def.id !== 'claws') {
+    const hit = glbCache.get(def.id);
+    if (hit) {
+      attachGlb(g, def, hit, firstPerson);
+      return g;
+    }
+    // noch nicht geladen: Ersatzmodell anzeigen und austauschen, sobald das Modell da ist
+    const list = waiting.get(def.id) ?? [];
+    list.push((root) => attachGlb(g, def, root, firstPerson));
+    waiting.set(def.id, list);
+  }
+  return buildProcedural(g, def, firstPerson);
+}
+
+function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): THREE.Group {
   const body = m(def.visual.color, 0.45, 0.6);
   const acc = m(def.visual.accent, 0.5, 0.3);
   const dark = m(0x15171a, 0.35, 0.8);

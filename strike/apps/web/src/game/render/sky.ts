@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { ThemeDef } from './mapRenderer';
+import { SKIES } from './assetManifest.gen';
+import { assetUrl, track } from './assets';
 
 /** Prozeduraler Himmel (Verlauf, Sonne/Mond, Sterne) + daraus erzeugte Umgebungs-Reflexionen (PMREM). */
 export function createSky(theme: ThemeDef): THREE.Mesh {
@@ -65,4 +68,74 @@ export function createEnvironment(renderer: THREE.WebGLRenderer, theme: ThemeDef
   sky.geometry.dispose();
   (sky.material as THREE.Material).dispose();
   return rt.texture;
+}
+
+// ------------------------------------------------------------------ HDRI-Himmel (Poly Haven, CC0)
+
+
+export function hasPhotoSky(themeId: string): boolean {
+  return themeId in SKIES;
+}
+
+/** Sonnenrichtung aus dem HDRI (nur bei klar erkennbarer Sonne), Elevation begrenzt für brauchbare Schatten. */
+export function photoSunDir(themeId: string): THREE.Vector3 | null {
+  const s = SKIES[themeId];
+  if (!s || s.sunPeak < 8) return null;
+  const [phi, rawTheta] = s.sun;
+  const theta = Math.min(1.05, Math.max(0.38, rawTheta));
+  // three.js-Equirect-Konvention: u = atan2(z, x) / 2π + 0.5, v = asin(y) / π + 0.5
+  return new THREE.Vector3(Math.cos(theta) * Math.cos(phi), Math.sin(theta), Math.cos(theta) * Math.sin(phi)).normalize();
+}
+
+/** Hintergrundbild (2048×1024, tonemapped) als Equirect-Textur. */
+export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
+  return track(
+    new THREE.TextureLoader().loadAsync(assetUrl(`sky/${themeId}.jpg`)).then((t) => {
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }),
+    `sky/${themeId}.jpg`,
+  );
+}
+
+/** Umgebungslicht (PMREM) aus dem kleinen HDR-Bild des Himmels. */
+export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: string): Promise<THREE.Texture> {
+  return track(
+    new HDRLoader().loadAsync(assetUrl(`sky/${themeId}_env.hdr`)).then((hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const rt = pmrem.fromEquirectangular(hdr);
+      pmrem.dispose();
+      hdr.dispose();
+      return rt.texture;
+    }),
+    `sky/${themeId}_env.hdr`,
+  );
+}
+
+/** Mittlere Farbe knapp über dem Horizont – damit der Nebel nahtlos in den Himmel übergeht. */
+export function horizonColor(tex: THREE.Texture): THREE.Color | null {
+  const img = tex.image as HTMLImageElement | ImageBitmap | undefined;
+  if (!img) return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 32;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img as CanvasImageSource, 0, 0, 64, 32);
+    const d = ctx.getImageData(0, 14, 64, 2).data; // Zeilen knapp über der Bildmitte (= Horizont)
+    let r = 0,
+      g = 0,
+      b = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      r += d[i];
+      g += d[i + 1];
+      b += d[i + 2];
+    }
+    const n = d.length / 4;
+    return new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace);
+  } catch {
+    return null;
+  }
 }

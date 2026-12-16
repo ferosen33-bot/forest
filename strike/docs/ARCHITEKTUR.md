@@ -61,7 +61,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 | --- | --- | --- |
 | Rapier für Kollisionen | eigene deterministische Kollision (Achsen-Quader + Rampen, Kapsel-ähnlicher Spielerkörper, Stufen, Kopffreiheit) | Maps bestehen aus achsenparallelen Brushes; der identische Code läuft auf Server und Client ohne WASM-Initialisierung und ist bitgenau reproduzierbar (Determinismus-Test). Rapier bleibt Option für spätere komplexe Geometrie. |
 | WebGPU mit WebGL2-Fallback | **nur WebGL2** | Die eingesetzte Nachbearbeitung (pmndrs `postprocessing`, N8AO-SSAO) läuft nur mit dem WebGL-Renderer. Ein WebGPU-Pfad wurde nicht implementiert. |
-| GLTF/PBR-Assets | prozedurale Geometrie, Texturen (Albedo/Normal/Roughness/Metalness, Canvas-generiert) und Sounds (WebAudio-Synthese) | Es gibt keine lizenzierten Assets im Projekt; „Erfinde keine angeblich vorhandenen Assets“. Materialien sind PBR (`MeshStandardMaterial`). Ein GLTF-Import ist vorbereitet möglich, aber nicht eingebaut. |
+| GLTF/PBR-Assets | Externe CC0-Assets für Oberflächentexturen, Himmel, Waffenmodelle (GLB) und Schuss-, Nachlade- und Schrittgeräusche. Prozedural bleiben Map-Geometrie, Figuren, Deko und Sondertexturen (Glas, Neon …). | Alle externen Dateien sind real im Repo vorhanden und in `CREDITS.md` mit Quelle, Autor und Lizenz aufgeführt. Die Aufbereitung ist reproduzierbar über `tools/assets/`. |
 | Redis optional | nicht verwendet | Ein Prozess hält alle Räume. Horizontale Skalierung (Colyseus Redis-Presence/Driver) ist nicht umgesetzt. |
 | Spielerkollision | Spieler blockieren sich nicht gegenseitig | Vereinfachung; vermeidet Vorhersagefehler durch fremde Körper. |
 
@@ -79,12 +79,22 @@ Gegnergeld wird nicht an das andere Team übertragen, private Server erscheinen 
 
 ## Grafik
 
-- Three.js 0.187 (`WebGLRenderer`), PBR-Materialien, Schatten (PCF), Umgebungslicht über PMREM-Himmel, Nebel je Theme.
+- Three.js 0.187 (`WebGLRenderer`), PBR-Materialien, Schatten (PCF), Nebel je Theme.
+- Oberflächen: Poly-Haven-Fototexturen (Albedo, Normal, ARM; 1k) mit realen Kachelgrößen in Metern (`render/textures.ts`, `assetManifest.gen.ts`).
+- Himmel: HDRI je Theme. Das JPG ist der sichtbare Hintergrund, das kleine HDR wird per PMREM zum Umgebungslicht. Die Sonnenrichtung wird aus dem HDRI ermittelt (`render/sky.ts`). Die Nebelfarbe wird am Horizont abgegriffen. Der prozedurale Himmel dient als Rückfall.
+- Laden: `render/assets.ts` zählt alle Ladevorgänge. Der Ladebildschirm verschwindet erst danach, mit Zeitlimit; Fehler landen als Warnung in der Konsole.
+- Waffen: GLB-Modelle (`public/assets/weapons/`) mit PBR-Materialien je Bauteil. Das Viewmodel nutzt eine neutrale Studio-Umgebung (RoomEnvironment), damit Metall nicht den blauen Himmel spiegelt.
+- Draw Calls: Statische Deko und Hintergrund werden nach dem Aufbau je Material zu einem Mesh zusammengefasst (`MapRenderer.batchStatic`). Figurenteile werden je Knochen zusammengefasst und als Geometrie je Figurentyp geteilt.
 - Nachbearbeitung: N8AO (SSAO), Bloom, AgX-Tonemapping, Vignette, SMAA; Viewmodel in eigener Szene (kein Clipping in Wände).
 - Profile: Competitive / Balanced / Ultra; dynamische Auflösung (Ziel ~60 FPS, Skala 0,5–1), FPS-Limit.
 - Effekte: Mündungsfeuer mit Licht, Tracer, Einschläge je Material (Partikel + Decals), Blut, Explosionen, Blendgranate, volumetrisch wirkende Rauchwolken (Sprites).
 
 ## Audio
 
-Prozedurale Synthese (keine Samples): Schüsse je Waffenprofil, Schritte je Untergrund, Nachladen, Treffer, Explosionen,
-Zombies, UI. Räumlich per `PannerNode` (HRTF), Distanz-Tiefpass, Verdeckung per Sichtlinien-Test, Schallverzögerung.
+Echte Aufnahmen (CC0, `public/assets/sounds/`, aufbereitet mit `tools/assets/prepare_sounds.py`):
+
+- Schüsse je Waffe als Nah- und Fernaufnahme mit Überblendung nach Entfernung und mehreren Varianten.
+- Nachladen in Phasen, passend zur Animation; Ziehen, Leerklicken, Repetieren.
+- Schritte je Untergrund und Landen.
+
+Synthetisch bleiben Treffer, Explosionen, Zombies, UI sowie der Rückfall, solange Samples noch laden. Räumlich per `PannerNode` (HRTF), Distanz-Tiefpass, Verdeckung per Sichtlinien-Test, Schallverzögerung.
