@@ -45,7 +45,7 @@ export const SOUND_MANIFEST: {
     "wasp": {
       "near": {
         "file": "sounds/gun_wasp_near.mp3",
-        "slot": 0.85,
+        "slot": 0.75,
         "count": 3
       },
       "far": {
@@ -57,7 +57,7 @@ export const SOUND_MANIFEST: {
     "mako": {
       "near": {
         "file": "sounds/gun_mako_near.mp3",
-        "slot": 0.85,
+        "slot": 0.75,
         "count": 3
       },
       "far": {
@@ -69,7 +69,7 @@ export const SOUND_MANIFEST: {
     "breacher": {
       "near": {
         "file": "sounds/gun_breacher_near.mp3",
-        "slot": 0.85,
+        "slot": 1.1,
         "count": 2
       },
       "far": {
@@ -81,7 +81,7 @@ export const SOUND_MANIFEST: {
     "tempest": {
       "near": {
         "file": "sounds/gun_tempest_near.mp3",
-        "slot": 0.85,
+        "slot": 1.1,
         "count": 2
       },
       "far": {
@@ -129,7 +129,7 @@ export const SOUND_MANIFEST: {
     "marksman": {
       "near": {
         "file": "sounds/gun_marksman_near.mp3",
-        "slot": 0.85,
+        "slot": 1.2,
         "count": 2
       },
       "far": {
@@ -141,7 +141,7 @@ export const SOUND_MANIFEST: {
     "awm": {
       "near": {
         "file": "sounds/gun_awm_near.mp3",
-        "slot": 0.85,
+        "slot": 1.2,
         "count": 2
       },
       "far": {
@@ -153,7 +153,7 @@ export const SOUND_MANIFEST: {
     "scout": {
       "near": {
         "file": "sounds/gun_scout_near.mp3",
-        "slot": 0.85,
+        "slot": 1.2,
         "count": 2
       },
       "far": {

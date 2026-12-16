@@ -18,6 +18,17 @@ Ausgabe: apps/web/public/assets/sounds/*.mp3 (mono, 44.1 kHz) und
 
 Mehrere Varianten eines Klangs werden als „Sprite“ in EINE Datei gelegt (feste Slot-Länge);
 das Spiel wählt zufällig eine Variante. Benötigt ffmpeg (mit libmp3lame) und numpy.
+
+Schuss-Sounddesign (design_near/design_far): Die Nahaufnahmen der Bibliothek sind sehr trocken und
+dünn (Messung: <1 % Energie unter 120 Hz, ~70 % bei 400–1500 Hz, nach ~10 ms praktisch still). Daher wird
+jede Probe geschichtet wie in Spiele-Sounddesign üblich:
+  Aufnahme (EQ: Hochpass, weniger „Pappe“ bei 700 Hz, mehr Präsenz bei 3 kHz)
+  + Tiefton-„Punch“ (abfallender Sinus) + gefiltertes Rausch-„Boom“ (Körper)
+  + Überschall-Knall (kurzes Hochton-Rauschen; stärker bei Gewehren)
+  + die zeitgleiche Mitteldistanz-Aufnahme derselben Waffe (natürlicher Raum/Echo)
+  + kurzer Slapback und Rauschnachhall
+  → Sättigung (tanh) und Spitzenpegel-Normalisierung (weniger Crest-Faktor = mehr Druck).
+Alle Filter sind nullphasige FFT-EQs (nur numpy).
 """
 import json
 import os
@@ -46,6 +57,18 @@ GUNS = {
     'marksman': ('Savage 10 .300 Blackout/T_27P.wav', 'Savage 10 .300 Blackout/T_17P.wav'),
     'awm': ('1917/B_24P.wav', '1917/B_16P.wav'),
     'scout': ('Tikka/W_29P.wav', 'Tikka/W_24P.wav'),
+}
+
+# Waffe -> Klasse für das Sounddesign
+CAT = {'p9': 'pistol', 'vector45': 'pistol', 'magnum': 'pistol', 'wasp': 'smg', 'mako': 'smg', 'breacher': 'shotgun', 'tempest': 'shotgun',
+       'ak': 'rifle', 'm4': 'rifle', 'falcon': 'rifle', 'marksman': 'sniper', 'awm': 'sniper', 'scout': 'sniper'}
+# thump=(f0, f1, Abklingzeit, Pegel)  boom=(Grenzfrequenz, Abklingzeit, Pegel)  crack=(Abklingzeit, Pegel)  tail=(T60, Pegel)
+DESIGN = {
+    'pistol': dict(thump=(135, 55, 0.07, 0.55), boom=(240, 0.10, 0.35), crack=(0.008, 0.22), tail=(0.5, 0.05), far=0.32, slot=0.85),
+    'smg': dict(thump=(125, 52, 0.06, 0.5), boom=(230, 0.08, 0.3), crack=(0.008, 0.22), tail=(0.45, 0.045), far=0.28, slot=0.75),
+    'rifle': dict(thump=(108, 45, 0.10, 0.72), boom=(210, 0.13, 0.45), crack=(0.012, 0.4), tail=(0.65, 0.06), far=0.38, slot=0.85),
+    'shotgun': dict(thump=(92, 38, 0.15, 0.95), boom=(190, 0.22, 0.62), crack=(0.012, 0.25), tail=(0.85, 0.07), far=0.42, slot=1.1),
+    'sniper': dict(thump=(82, 34, 0.2, 1.0), boom=(170, 0.26, 0.65), crack=(0.016, 0.5), tail=(1.0, 0.08), far=0.48, slot=1.2),
 }
 
 # Einzelklänge: name -> (Datei relativ zu oga_dir, Start s, Ende s) ; Ende None = bis Dateiende
@@ -125,6 +148,69 @@ def shots(path: str, slot: float, count=3):
     return out
 
 
+def eq(x: np.ndarray, pts) -> np.ndarray:
+    """Nullphasiger EQ: pts = [(Hz, dB), …], dazwischen linear über log(f) interpoliert."""
+    n = 1 << int(np.ceil(np.log2(len(x) * 2)))
+    X = np.fft.rfft(x, n)
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1.0)
+    fs, db = zip(*pts)
+    g = np.interp(np.log10(f), np.log10(fs), db)
+    return np.fft.irfft(X * 10 ** (g / 20), n)[: len(x)].astype(np.float32)
+
+
+def env_exp(n: int, decay: float, attack=0.0005) -> np.ndarray:
+    t = np.arange(n) / SR
+    return (1 - np.exp(-t / attack)) * np.exp(-t / decay)
+
+
+def design_near(near: np.ndarray, far: np.ndarray, cat: str, seed: int) -> np.ndarray:
+    D = DESIGN[cat]
+    n = int(D['slot'] * SR)
+    rng = np.random.default_rng(seed)
+    x = np.zeros(n, np.float32)
+    rec = np.pad(near, (0, max(0, n - len(near))))[:n]
+    rec = eq(rec, [(20, -40), (55, -12), (90, 0), (400, 0), (700, -2.5), (1500, 0), (3000, 3), (8000, 2), (18000, -4)])
+    x += normalize(rec, 1.0)
+    t = np.arange(n) / SR
+    f0, f1, dec, g = D['thump']
+    fr = f1 + (f0 - f1) * np.exp(-t / 0.035)
+    x += 0.3 * g * np.sin(2 * np.pi * np.cumsum(fr) / SR) * env_exp(n, dec, 0.001)
+    fc, dec, g = D['boom']
+    boom = eq(rng.standard_normal(n).astype(np.float32), [(20, -30), (40, 0), (fc, 0), (fc * 2.5, -30), (20000, -60)])
+    x += 0.4 * g * normalize(boom * env_exp(n, dec, 0.001), 1.0)
+    dec, g = D['crack']
+    crack = eq(rng.standard_normal(n).astype(np.float32), [(20, -60), (1500, -30), (3500, 0), (9000, 0), (18000, -12)])
+    x += g * normalize(crack * env_exp(n, dec, 0.0002), 1.0)
+    fa = np.pad(far, (0, max(0, n - len(far))))[:n]
+    fa = eq(fa, [(20, -30), (60, 0), (5000, 0), (9000, -12), (20000, -40)])
+    x += 1.3 * D['far'] * normalize(fa, 1.0)
+    # Slapback (Reflexion ~85 ms) und Nachhall
+    d = int(0.085 * SR)
+    x[d:] += 0.12 * eq(rec, [(20, -30), (200, 0), (1800, 0), (5000, -24)])[: n - d]
+    t60, g = D['tail']
+    room = eq(rng.standard_normal(n).astype(np.float32), [(20, -30), (120, 0), (2500, 0), (7000, -24), (20000, -50)])
+    room *= 10 ** (-3 * t / t60) * (1 - np.exp(-t / 0.02))
+    x += g * normalize(room, 1.0)
+    # Sättigung + Pegel
+    x = normalize(x, 1.0)
+    x = np.tanh(2.4 * x) / np.tanh(2.4)
+    return normalize(fade(x, fin=0.0005, fout=0.35), 0.95)
+
+
+def design_far(far: np.ndarray, cat: str, seed: int, slot: float) -> np.ndarray:
+    D = DESIGN[cat]
+    n = int(slot * SR)
+    rng = np.random.default_rng(seed + 1000)
+    x = np.pad(far, (0, max(0, n - len(far))))[:n]
+    x = normalize(eq(x, [(20, -30), (50, 0), (150, 3), (1000, 0), (6000, -3), (16000, -18)]), 1.0)
+    fc, dec, g = D['boom']
+    boom = eq(rng.standard_normal(n).astype(np.float32), [(20, -30), (35, 0), (fc * 0.8, 0), (fc * 2, -30), (20000, -60)])
+    x += g * 0.6 * normalize(boom * env_exp(n, dec * 1.8, 0.004), 1.0)
+    x = normalize(x, 1.0)
+    x = np.tanh(1.6 * x) / np.tanh(1.6)
+    return normalize(fade(x, fin=0.001, fout=0.4), 0.9)
+
+
 def encode(name: str, x: np.ndarray, kbps=96):
     os.makedirs(OUT, exist_ok=True)
     dst = os.path.join(OUT, name + '.mp3')
@@ -148,11 +234,15 @@ def main():
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     total = 0
     for gid, (near, far) in GUNS.items():
-        n = shots(os.path.join(lib, near), 0.85)
+        cat = CAT[gid]
+        slot = DESIGN[cat]['slot']
+        n = shots(os.path.join(lib, near), slot)
         f = shots(os.path.join(lib, far), 1.5)
         if not n or not f:
             raise SystemExit(f'keine Schüsse gefunden: {gid}')
-        e1, s1 = sprite(f'gun_{gid}_near', n, 0.85, 112)
+        n = [design_near(v, f[i % len(f)], cat, i) for i, v in enumerate(n)]
+        f = [design_far(v, cat, i, 1.5) for i, v in enumerate(f)]
+        e1, s1 = sprite(f'gun_{gid}_near', n, slot, 112)
         e2, s2 = sprite(f'gun_{gid}_far', f, 1.5, 80)
         man['guns'][gid] = {'near': e1, 'far': e2}
         total += s1 + s2

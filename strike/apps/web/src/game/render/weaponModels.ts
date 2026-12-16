@@ -89,7 +89,7 @@ export function preloadWeaponModels(): Promise<void> {
  * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (siehe tools/assets/convert_guns.mjs) und setzt daraus
  * im Speicher wieder einen GLB-Container zusammen – so wird keine data:-URL nachgeladen (CSP-sicher).
  */
-async function loadGltfJson(loader: GLTFLoader, url: string) {
+export async function loadGltfJson(loader: GLTFLoader, url: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const json = (await r.json()) as { buffers?: { uri?: string; byteLength: number }[] };

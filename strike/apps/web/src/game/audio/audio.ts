@@ -28,6 +28,10 @@ export class AudioEngine {
   occluded: (a: Vec, b: Vec) => boolean = () => false;
   private voices = 0;
   private buffers = new Map<string, AudioBuffer>();
+  /** Hall der Umgebung (Faltungshall mit prozeduraler Impulsantwort je Map) */
+  private revIn!: GainNode;
+  private reverb!: ConvolverNode;
+  private room: [number, number] = [1.2, 0.55];
   private samplesRequested = false;
 
   ensure() {
@@ -48,6 +52,14 @@ export class AudioEngine {
     this.ui.connect(this.comp);
     this.comp.connect(this.master);
     this.master.connect(this.ctx.destination);
+    this.revIn = this.ctx.createGain();
+    this.reverb = this.ctx.createConvolver();
+    const revOut = this.ctx.createGain();
+    revOut.gain.value = 0.8;
+    this.revIn.connect(this.reverb);
+    this.reverb.connect(revOut);
+    revOut.connect(this.sfx);
+    this.buildReverb();
     const len = this.ctx.sampleRate * 2;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -55,6 +67,49 @@ export class AudioEngine {
     this.applyVolumes();
     settings.subscribe(() => this.applyVolumes());
     this.loadSamples();
+  }
+
+  /**
+   * Raumklang je Map: t60 = Nachhallzeit (s), bright = 0..1 (Höhen im Hall). Offene Wüste kurz und hell,
+   * Industrie lang und metallisch, Schnee trocken und dumpf.
+   */
+  setEnvironment(t60: number, bright: number) {
+    this.room = [t60, bright];
+    if (this.ctx) this.buildReverb();
+  }
+
+  private buildReverb() {
+    const ctx = this.ctx!;
+    const [t60, bright] = this.room;
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * Math.min(3, t60 + 0.1));
+    const ir = ctx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        // Höhen klingen schneller ab als Tiefen (einpoliger Tiefpass, der mit der Zeit schließt)
+        const a = Math.min(0.98, (1 - bright) * 0.5 + (t / t60) * 0.6);
+        lp = lp * a + (Math.random() * 2 - 1) * (1 - a);
+        d[i] = lp * Math.pow(10, (-3 * t) / t60) * Math.min(1, t / 0.012);
+      }
+      // frühe Reflexionen
+      for (const [ms, g] of [[11, 0.5], [23, 0.35], [37, 0.3], [61, 0.22], [89, 0.18]] as const) {
+        const k = Math.floor(((ms + ch * 3.7) / 1000) * sr);
+        if (k < len) d[k] += g * (ch ? -1 : 1);
+      }
+    }
+    this.reverb.buffer = ir;
+  }
+
+  /** Anteil eines Klangs in den Raumhall schicken */
+  private send(node: AudioNode, amount: number) {
+    if (!this.revIn || amount <= 0) return;
+    const g = this.ctx!.createGain();
+    g.gain.value = amount;
+    node.connect(g);
+    g.connect(this.revIn);
   }
 
   /** Lädt alle Sample-Sprites (einmalig, im Hintergrund; bis dahin wird synthetisiert). */
@@ -235,6 +290,7 @@ export class AudioEngine {
       return;
     }
     const gs = SOUND_MANIFEST.guns[def.id];
+    this.send(o.node, own ? 0.14 : 0.2 * (1 - far * 0.5));
     const rate = 0.97 + Math.random() * 0.06;
     // Nah-/Fernaufnahme überblenden (ab ~15 m zunehmend die Fernaufnahme mit Hall der Umgebung)
     const mix = own ? 0 : Math.min(1, Math.max(0, (far * 80 - 15) / 45));
@@ -243,7 +299,7 @@ export class AudioEngine {
     if (nearOk || farOk) {
       if (own) {
         // Körperschall am eigenen Ohr: kurzer tiefer Impuls (die Aufnahmen sind von vorn mikrofoniert)
-        this.tone(o.node, t, { type: 'sine', f0: 95 * S.pitch, f1: 38, peak: 0.55 * S.body, decay: 0.12 });
+        this.tone(o.node, t, { type: 'sine', f0: 95 * S.pitch, f1: 38, peak: 0.22 * S.body, decay: 0.1 });
         this.afterShot(def, o.node, t);
       }
       return;
@@ -399,6 +455,7 @@ export class AudioEngine {
   explosion(pos: Vec) {
     const o = this.out(pos, 8, 300, 1.4);
     if (!o) return;
+    this.send(o.node, 0.35);
     const t = this.ctx!.currentTime + o.delay;
     this.burst(o.node, t, { type: 'lowpass', freq: 600, q: 0.7, peak: 1.6, decay: 1.4 });
     this.tone(o.node, t, { type: 'sine', f0: 80, f1: 28, peak: 1.4, decay: 0.9 });

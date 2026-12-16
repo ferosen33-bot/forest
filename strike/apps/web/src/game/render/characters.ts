@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, clamp, hullHeight, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
+import { RigCharacter, onRigReady, rigReady, type BodyType, type LookOptions } from './rig';
 
 /**
- * Prozedurale Spielfiguren. Maße folgen den serverseitigen Hitboxen (Kopf 1.66 m, Brust 1.2–1.44 m,
+ * Spielfiguren. Bevorzugt geriggte, animierte Modelle (rig.ts); solange diese laden – oder falls sie nicht
+ * geladen werden können – zeigt die Figur die prozedurale Ersatzform. Maße folgen den serverseitigen Hitboxen (Kopf 1.66 m, Brust 1.2–1.44 m,
  * Bauch 0.9–1.12 m, Beine 0.08–0.86 m, Schultern ±0.27 m), damit Treffer dort landen, wo man hinsieht.
  */
 
@@ -94,7 +96,7 @@ export class CharacterModel {
   private armR = new THREE.Group();
   private elbowL = new THREE.Group();
   private elbowR = new THREE.Group();
-  private weaponHolder = new THREE.Group();
+  private weaponHolder: THREE.Object3D = new THREE.Group();
   private weaponId = '';
   private phase = 0;
   private deadT = -1;
@@ -104,11 +106,72 @@ export class CharacterModel {
   readonly scale: number;
   nameTag: THREE.Sprite | null = null;
 
+  private rig: RigCharacter | null = null;
+  private disposed = false;
+  private lastState: CharState | null = null;
+
   constructor(
     readonly kind: CharKind,
     scale = 1,
+    readonly seed = 0,
   ) {
     this.scale = scale;
+    this.root.add(this.body);
+    this.root.scale.setScalar(scale);
+    if (rigReady()) this.buildRig();
+    else {
+      this.buildBoxes();
+      onRigReady(() => {
+        if (!this.disposed) this.upgrade();
+      });
+    }
+  }
+
+  /** Körperbau/Look je Figurentyp */
+  private rigSpec(): { body: BodyType; look: LookOptions; accent: number } {
+    const k = this.kind;
+    const female = (Math.imul(this.seed + 7, 2654435761) >>> 0) % 3 === 1;
+    switch (k) {
+      case 'raven':
+        return { body: female ? 'female' : 'male', look: { look: 'raven' }, accent: 0xff7a1a };
+      case 'aegis':
+        return { body: female ? 'female' : 'male', look: { look: 'aegis' }, accent: 0x4cc3ff };
+      case 'survivor':
+        return { body: female ? 'female' : 'male', look: { look: 'survivor' }, accent: 0xffd166 };
+      case 'zombie_fast':
+        return { body: 'female', look: { look: 'zombie', glowEyes: 0xd8ff6a }, accent: 0 };
+      case 'zombie_heavy':
+        return { body: 'male', look: { look: 'zombie', tint: 0xa9aaa2, glowEyes: 0xd8ff6a }, accent: 0 };
+      case 'mother':
+        return { body: 'male', look: { look: 'zombie', tint: 0x9c7c78, glowEyes: 0xff2a1a }, accent: 0 };
+      default:
+        return { body: 'male', look: { look: 'zombie', glowEyes: 0xd8ff6a }, accent: 0 };
+    }
+  }
+
+  private buildRig() {
+    const sp = this.rigSpec();
+    this.rig = new RigCharacter(sp.body, sp.look, sp.accent, this.seed);
+    this.body.add(this.rig.object, this.rig.weaponHolder);
+    this.weaponHolder = this.rig.weaponHolder;
+  }
+
+  /** Ersatzfigur gegen das geriggte Modell tauschen, sobald es geladen ist */
+  private upgrade() {
+    this.body.clear();
+    this.body.rotation.set(0, 0, 0);
+    this.body.position.set(0, 0, 0);
+    const wid = this.weaponId;
+    this.weaponId = '';
+    this.buildRig();
+    if (this.lastState) {
+      this.setWeapon(this.lastState.weapon);
+      this.update(this.lastState, 0, 0);
+    } else if (wid) this.weaponId = '';
+  }
+
+  private buildBoxes() {
+    const kind = this.kind;
     const P = PALETTES[kind];
     const cloth = mat(P.cloth),
       cloth2 = mat(P.cloth2),
@@ -116,7 +179,6 @@ export class CharacterModel {
       skin = mat(P.skin, 0.75),
       accent = mat(P.accent, 0.5),
       boots = mat(P.boots, 0.9);
-    this.root.add(this.body);
     this.body.add(this.pelvis);
     this.pelvis.position.y = 0.9;
     // Becken
@@ -194,7 +256,6 @@ export class CharacterModel {
     }
     this.weaponHolder.position.set(0.12, 0.36, -0.32);
     this.spine.add(this.weaponHolder);
-    this.root.scale.setScalar(scale);
     this.mergeParts();
   }
 
@@ -259,16 +320,45 @@ export class CharacterModel {
     this.weaponHolder.clear();
     if (def && def.category !== 'knife' && def.id !== 'claws') {
       const m = buildWeaponModel(def, false);
-      m.scale.setScalar(0.85);
+      m.scale.setScalar(this.rig ? 0.9 : 0.85);
       m.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       this.weaponHolder.add(m);
     }
   }
 
   update(s: CharState, dt: number, t: number) {
+    this.lastState = s;
     this.root.position.set(s.x, s.y, s.z);
     this.body.rotation.y = s.yaw;
     const P = PALETTES[this.kind];
+    if (this.rig) {
+      if (s.alive) this.setWeapon(s.weapon);
+      const speed = Math.hypot(s.vx, s.vz);
+      const cat = s.weapon?.category;
+      const armed = P.zombie || !s.weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
+      const mz = this.weaponHolder.getObjectByName('muzzle');
+      if (mz) this.rig.muzzleLocal.copy(mz.position).multiplyScalar(0.9);
+      this.rig.update(
+        {
+          yaw: s.yaw,
+          pitch: s.pitch,
+          duck: s.duck,
+          alive: s.alive,
+          onGround: s.onGround,
+          fwd: s.vx * -Math.sin(s.yaw) + s.vz * -Math.cos(s.yaw),
+          side: s.vx * Math.cos(s.yaw) - s.vz * Math.sin(s.yaw),
+          speed,
+          armed,
+          firing: s.firing,
+          reloading: s.reloading,
+          planting: s.planting,
+          attack: s.attackAnim ?? 0,
+          zombie: P.zombie,
+        },
+        dt,
+      );
+      return;
+    }
     if (!s.alive) {
       if (this.deadT < 0) {
         this.deadT = 0;
@@ -387,6 +477,8 @@ export class CharacterModel {
   }
 
   dispose() {
+    this.disposed = true;
+    this.rig?.dispose();
     this.setNameTag(null);
     this.root.removeFromParent();
   }

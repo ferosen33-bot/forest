@@ -49,6 +49,7 @@ import { RenderSystem } from './render/renderSystem';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment } from './render/sky';
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
+import { preloadCharacters } from './render/rig';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 
 interface Sample {
@@ -284,6 +285,10 @@ export class Game {
     this.mapR = new MapRenderer(map, quality);
     this.scene.add(this.mapR.group);
     const theme = THEMES[map.theme];
+    // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
+    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45] };
+    const rv = REVERB[map.theme] ?? [1.2, 0.5];
+    audio.setEnvironment(rv[0], rv[1]);
     this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1));
     this.scene.background = null;
     if (hasPhotoSky(map.theme)) {
@@ -344,6 +349,7 @@ export class Game {
     this.camera.updateProjectionMatrix();
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     void preloadWeaponModels();
+    void preloadCharacters();
     const token = this.mapLoadToken;
     void whenLoaded().then((failed) => {
       if (token !== this.mapLoadToken) return;
@@ -408,7 +414,7 @@ export class Game {
       let v = this.npcs.get(n[0]);
       if (!v) {
         const kind: CharKind = n[1] === 1 ? 'zombie_fast' : n[1] === 2 ? 'zombie_heavy' : 'zombie';
-        const model = new CharacterModel(kind, ZOMBIE_TYPES[n[1]]?.scale ?? 1);
+        const model = new CharacterModel(kind, ZOMBIE_TYPES[n[1]]?.scale ?? 1, n[0]);
         this.scene.add(model.root);
         this.npcs.set(n[0], (v = { model, buf: [], attackT: 0 }));
       }
@@ -1122,7 +1128,7 @@ export class Game {
       const kind = this.charKind(team, cur[10]);
       if (!r.model || r.kind !== kind) {
         r.model?.dispose();
-        r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1);
+        r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
