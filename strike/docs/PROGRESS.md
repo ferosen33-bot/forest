@@ -16,7 +16,7 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 101 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
+| `npm test` (Vitest) | 109 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
 | `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12.) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
@@ -92,6 +92,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Animationen (Quaternius Universal Animation Library 1+2, CC0): Idle/Gehen/Rennen/Ducken/Springen/Sterben, Ober-/Unterkörper getrennt, Beine drehen in Laufrichtung, Arme per IK an der Waffe, Blick nach oben/unten, Bombe legen, Zombie-Gang/-Angriff | 🔎 | Standbilder je Zustand; Kopfhöhe stehend/geduckt gegen die Hitbox gemessen (1,65/1,2 m vs. 1,66/1,2 m). Flüssigkeit der Bewegung nicht automatisiert bewertbar |
 | Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
 | Waffenmodelle: 13 realistische texturierte Modelle (Sketchfab-Autoren, CC BY 4.0, Namensnennung in `CREDITS.md` und im Menü „Credits“), ein Atlas-Material je Waffe; Messer Quaternius (CC0) | 🔎 | Screenshot-Bogen aller 14 Waffen, Erste-Person-Bilder von 8 Waffen, keine Konsolenfehler; E2E prüft die Credits-Seite |
+| Map-Props: echte Modelle für alle Kisten (3 Varianten je nach Map-Thema), Fass-Gruppen (2 × 2 Ölfässer), Klimageräte und neu 13 Müllcontainer auf den 4 Bomben-Maps; Modelle füllen exakt die Kollisionsboxen (Fasshöhe dafür 1,2 → 0,92 m); ein Draw Call je Prop-Typ (Instancing); lädt ein Modell nicht, wird die Box gezeichnet (keine unsichtbaren Hindernisse) | 🔎 / ✅ | Kontrollbilder je Prop-Typ auf DUSTFRONT/IRONWORKS; `map-report` und `maps.test.ts` mit den neuen Kollisionen grün; `assets.test.ts` prüft die Prop-Dateien |
 | Waffendateien: Mündungspunkt vorhanden und vorne, Texturen vorhanden, keine Tangenten-Attribute (verursachten NaN-Bildfehler) | ✅ | `apps/web/test/assets.test.ts` (14 Waffen). Anlass: Version vom 16.12. hatte den Mündungspunkt verloren (Mündungsfeuer/Leuchtspur am Griff) |
 | Ego-Ansicht mit echten Armen: Arme des Spielermodells (Team-Ärmel), Handschuh ab dem Handgelenk mit glatter Bündchen-Kante (Shader), Zwei-Knochen-IK an Griff und Handschutz, eigene Haltung für Pistole/Messer/Granate | 🔎 | Erste-Person-Bilder von 11 Waffen + Messer + Granate, keine Konsolenfehler. Haltung per Augenmaß eingestellt |
 | Treffer-Reaktion der Figuren (Oberkörper/Kopf zucken je nach Schussrichtung und Schaden) | 🔎 | Im Browser gemessen: Kopftreffer neigt Oberkörper ~13°, Kopf ~27°, nach 1 s wieder in Ruhe. Im Match nur über E2E-Lauf ohne Fehler, nicht als Bild |
@@ -157,6 +158,9 @@ Stand 16.12. (gleiches Skript, Bots im Bild): Figuren sind jetzt Skinned Meshes 
 Ausrüstung = 4 Draw Calls je Figur statt ~13), Waffen ein Atlas-Material (1 Draw Call): **DUSTFRONT 150,
 ZE Outbreak 109** Draw Calls (vorher 319 bzw. 245). Die übrigen Maps wurden dabei nicht neu gemessen.
 
+Stand 17.12. (gleiches Skript, mit Prop-Modellen per Instancing): **DUSTFRONT 143, IRONWORKS 127, NEON DISTRICT 95,
+FROSTLINE 126** Draw Calls (DUSTFRONT vorher 150) bei 0,29–0,38 Mio. Dreiecken.
+
 **FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
 eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
 Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
@@ -183,4 +187,5 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten, bessere Positionierung.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
-6. Optional: WebGPU-Pfad, weitere Deko-Modelle (z. B. Poly Haven Modelle), Redis für mehrere Serverprozesse.
+6. Maps: Fassaden gliedern (Fenster, Türen, Rolltore, Rohre, Schilder) – große leere Wandflächen sind der auffälligste optische Mangel.
+7. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.

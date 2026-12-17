@@ -12,7 +12,7 @@ Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Daz
 - Ausrüstung der Figuren (Westen, Helme, Stiefel usw.), Granaten und die Zombie-Klauen
 - Kleidungs-/Tarnmuster der Figuren (über die Haut-Textur gemalt, siehe unten)
 - das Zielfernrohr des Swift Scout
-- Deko-Objekte
+- übrige Deko-Objekte (Lampen, Palmen, Markisen, Antennen usw.)
 - Glas-, Eis-, Neon-, Gitter- und Warnstreifen-Texturen
 - Explosionen, UI- und Zombie-Geräusche
 
@@ -86,6 +86,21 @@ zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils entsättigt 
 Die untexturierten Modelle (Kestrel P9, Ravager AR, Sentinel M7) wurden einfarbig eingefärbt. Beim Swift Scout wird
 im Spiel ein prozedurales Zielfernrohr ergänzt. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
 Verbindung zu diesem Projekt.
+
+## Map-Props – Poly Haven (CC0) und Sketchfab-Autoren (CC BY 4.0)
+
+Konvertiert mit `tools/assets/convert_props.mjs` (Ursprung unten mittig, ein Material, JPEG-Texturen,
+Klimagerät auf ~35 % der Dreiecke vereinfacht). Kisten werden auf ihre Kollisionsbox skaliert.
+
+| Im Spiel | Original-Titel | Autor | Lizenz | Quelle |
+|---|---|---|---|---|
+| Holzkiste (`crate_wood`) | „Crate_Low_new“ | zubairafzaltanoli | CC BY 4.0 | https://sketchfab.com/3d-models/crate-low-new-21b3bf90e25d4f07af3bea232fbc239e |
+| Kiste mit Metallkanten (`crate_metal`) | „Old Crate“ | Mr NISHKE | CC BY 4.0 | https://sketchfab.com/3d-models/old-crate-22d789c645db4f0b908b66e31240638e |
+| Helle Holzkiste (`crate_plain`) | „木箱Wooden box“ | luwenjun1016 | CC BY 4.0 | https://sketchfab.com/3d-models/wooden-box-a995a9edbbeb4adeb697417c0f330c5f |
+| Müllcontainer (`dumpster`) | „Dumpster“ | jmarcos28 | CC BY 4.0 | https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f |
+| Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
+| Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |
+| Klimagerät (`aircon`) | „Exterior Aircon Unit“ | Monsta3D | CC0 | https://polyhaven.com/a/exterior_aircon_unit |
 
 ## Kampfmesser – Quaternius „Ultimate Gun Pack“ (CC0)
 

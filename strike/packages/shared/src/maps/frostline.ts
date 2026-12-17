@@ -110,5 +110,8 @@ export function buildFrostline() {
   ])
     b.light(x, 4, z, 0xdff4ff, 7, 14, true);
   b.decor('pipe', 26, 3.8, -8, { to: { x: 54, y: 3.8, z: -8 } });
+  // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
+  b.decor('dumpster', 12, 0, -57.4, { yaw: 0 });
+  b.decor('dumpster', -31.4, 0, 54, { yaw: -Math.PI / 2 });
   return b.def;
 }

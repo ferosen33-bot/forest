@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { hash32, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { hasPhotoSky, photoSunDir } from './sky';
+import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 export interface ThemeDef {
   skyTop: number;
@@ -213,6 +214,126 @@ export class MapRenderer {
     this.group.add(this.sun);
     this.buildLights();
     this.buildWeather();
+    this.attachProps();
+  }
+
+  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[] };
+  private disposed = false;
+
+  /** Kisten-Variante je Theme, deterministisch aus der Position */
+  private crateVariant(b: Brush): PropId {
+    const pal: Record<ThemeId, PropId[]> = {
+      desert: ['crate_wood', 'crate_wood', 'crate_plain'],
+      industrial: ['crate_metal', 'crate_wood'],
+      neon: ['crate_metal', 'crate_plain'],
+      arctic: ['crate_wood', 'crate_metal'],
+      training: ['crate_wood', 'crate_plain'],
+      outbreak: ['crate_metal', 'crate_wood', 'crate_plain'],
+      ruins: ['crate_wood', 'crate_plain'],
+    };
+    const l = pal[this.map.theme];
+    return l[hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), Math.round(b.min.y * 100)) % l.length];
+  }
+
+  /**
+   * Setzt die Prop-Modelle ein, sobald sie geladen sind (der Ladebildschirm wartet darauf). Kisten füllen ihre
+   * Kollisionsbox exakt, Fässer stehen im Raster darin, Klimageräte hängen über Kopfhöhe an der Wand.
+   * Fehlt ein Modell, wird die bisherige Darstellung (Box/Zylinder/Grundkörper) verwendet.
+   */
+  private attachProps() {
+    void preloadProps().then(() => {
+      if (this.disposed) return;
+      const mats = new Map<PropId, THREE.Matrix4[]>();
+      const add = (id: PropId, m: THREE.Matrix4) => {
+        let l = mats.get(id);
+        if (!l) mats.set(id, (l = []));
+        l.push(m);
+      };
+      const q = new THREE.Quaternion();
+      const UP = new THREE.Vector3(0, 1, 0);
+      const fallback = new GeoBuf(matScale('crate'));
+      for (const b of this.propBrushes.crates) {
+        const id = this.crateVariant(b);
+        const w = b.max.x - b.min.x,
+          h = b.max.y - b.min.y,
+          d = b.max.z - b.min.z;
+        if (!getProp(id)) {
+          addBox(fallback, V(b.min.x, b.min.y, b.min.z), V(b.max.x, b.max.y, b.max.z), brushColor(b), b.min.y <= 0.02);
+          continue;
+        }
+        // Drehung in 90°-Schritten (quadratische Grundfläche) bzw. 180° – die Box bleibt exakt ausgefüllt
+        const r = hash32(Math.round(b.min.z * 100), Math.round(b.min.x * 100), 7) % 4;
+        const quarter = Math.abs(w - d) < 0.01 ? r : (r & 1) * 2;
+        q.setFromAxisAngle(UP, (quarter * Math.PI) / 2);
+        const sx = quarter % 2 ? d : w,
+          sz = quarter % 2 ? w : d;
+        add(id, new THREE.Matrix4().compose(V((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2), q, V(sx, h, sz)));
+      }
+      for (const b of this.propBrushes.barrels) {
+        const w = b.max.x - b.min.x,
+          h = b.max.y - b.min.y,
+          d = b.max.z - b.min.z;
+        const nx = Math.max(1, Math.round(w / 0.6)),
+          nz = Math.max(1, Math.round(d / 0.6));
+        const ok = getProp('barrel_blue') && getProp('barrel_red');
+        if (!ok) {
+          this.group.add(this.barrels(b));
+          continue;
+        }
+        for (let i = 0; i < nx; i++)
+          for (let j = 0; j < nz; j++) {
+            const hs = hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), i, j);
+            const red = this.map.theme === 'industrial' ? hs % 3 !== 0 : hs % 4 === 0;
+            const id: PropId = red ? 'barrel_red' : 'barrel_blue';
+            const sz = getProp(id)!.size;
+            const cw = w / nx,
+              cd = d / nz;
+            q.setFromAxisAngle(UP, ((hs >> 4) % 628) / 100);
+            add(id, new THREE.Matrix4().compose(V(b.min.x + cw * (i + 0.5), b.min.y, b.min.z + cd * (j + 0.5)), q, V((cw * 0.97) / sz.x, h / sz.y, (cd * 0.97) / sz.z)));
+          }
+      }
+      const ac = getProp('aircon');
+      for (const d of this.propBrushes.ac) {
+        if (!ac) {
+          const o = this.decorObject(d)!;
+          this.placeDecor(o, d);
+          continue;
+        }
+        // Rückseite an der Wand (lokal z = 0), vertikal um die Deko-Position zentriert
+        const s = 1.15;
+        const m = new THREE.Matrix4()
+          .makeTranslation(d.pos.x, d.pos.y, d.pos.z)
+          .multiply(new THREE.Matrix4().makeRotationY(d.yaw ?? 0))
+          .multiply(new THREE.Matrix4().makeTranslation(0, (-ac.size.y * s) / 2, (ac.size.z * s) / 2))
+          .multiply(new THREE.Matrix4().makeScale(s, s, s));
+        add('aircon', m);
+      }
+      const dump = getProp('dumpster');
+      for (const d of this.propBrushes.dumpsters) {
+        // Kollision: 2,0 × 1,4 × 1,08 m (builder.ts), Drehung in 90°-Schritten
+        const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
+        if (!dump) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 1.08), this.std(0x2f5a3a, 0.7, 0.4));
+          box.position.y = 0.7;
+          const g = new THREE.Group();
+          g.add(box);
+          this.placeDecor(g, { ...d, yaw });
+          continue;
+        }
+        q.setFromAxisAngle(UP, yaw);
+        add('dumpster', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(2.0 / dump.size.x, 1.4 / dump.size.y, 1.08 / dump.size.z)));
+      }
+      for (const [id, list] of mats) {
+        const o = instanceProp(id, list);
+        if (o) this.group.add(o);
+      }
+      if (fallback.pos.length) {
+        const mesh = new THREE.Mesh(fallback.build(), surfaceMaterial('crate', this.quality.textures));
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+        this.disposables.push(mesh.geometry);
+      }
+    });
   }
 
   private buildGeometry() {
@@ -229,8 +350,13 @@ export class MapRenderer {
         max = V(b.max.x, b.max.y, b.max.z);
       if (max.x - min.x < 1e-3 || max.y - min.y < 1e-3 || max.z - min.z < 1e-3) continue;
       const color = brushColor(b);
+      // Kisten und Fass-Gruppen bekommen Modelle (attachProps), Rückfall auf Boxen/Zylinder, falls sie nicht laden
       if (b.style === 'barrel_stack') {
-        extras.push(this.barrels(b));
+        this.propBrushes.barrels.push(b);
+        continue;
+      }
+      if (b.style === 'crate' && b.mat === 'crate') {
+        this.propBrushes.crates.push(b);
         continue;
       }
       addBox(buf(b.mat), min, max, color, min.y <= 0.02);
@@ -427,18 +553,30 @@ export class MapRenderer {
 
   private buildDecor() {
     for (const d of this.map.decor) {
+      if (d.kind === 'ac_unit') {
+        this.propBrushes.ac.push(d);
+        continue;
+      }
+      if (d.kind === 'dumpster') {
+        this.propBrushes.dumpsters.push(d);
+        continue;
+      }
       const o = this.decorObject(d);
       if (!o) continue;
-      o.position.set(d.pos.x, d.pos.y, d.pos.z);
-      o.rotation.y = d.yaw ?? 0;
-      o.traverse((c) => {
-        if ((c as THREE.Mesh).isMesh) {
-          c.castShadow = !c.userData.noShadow;
-          c.receiveShadow = true;
-        }
-      });
-      this.group.add(o);
+      this.placeDecor(o, d);
     }
+  }
+
+  private placeDecor(o: THREE.Object3D, d: Decor) {
+    o.position.set(d.pos.x, d.pos.y, d.pos.z);
+    o.rotation.y = d.yaw ?? 0;
+    o.traverse((c) => {
+      if ((c as THREE.Mesh).isMesh) {
+        c.castShadow = !c.userData.noShadow;
+        c.receiveShadow = true;
+      }
+    });
+    this.group.add(o);
   }
 
   private decorObject(d: Decor): THREE.Object3D | null {
@@ -832,9 +970,12 @@ export class MapRenderer {
   }
 
   dispose() {
+    this.disposed = true;
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry.dispose();
+      // Prop-Geometrien sind geteilt (props.ts) – nur die Instanzpuffer freigeben
+      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
+      else if (m.isMesh) m.geometry.dispose();
     });
     for (const d of this.disposables) d.dispose();
   }

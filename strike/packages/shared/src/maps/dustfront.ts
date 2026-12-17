@@ -128,5 +128,10 @@ export function buildDustfront() {
   // Tunnel-Lampen
   for (let z = 12; z <= 44; z += 8) b.light(-38, 3.2, z, 0xffb36b, 6, 11, true);
   b.light(-18, 3.0, -19, 0xffc890, 5, 12, true);
+  // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
+  b.decor('dumpster', 21.4, 0, 49, { yaw: -Math.PI / 2 });
+  b.decor('dumpster', 57.4, 0, 18, { yaw: -Math.PI / 2 });
+  b.decor('dumpster', -43.4, 0, -7, { yaw: Math.PI / 2 });
+  b.decor('dumpster', -14, 0, -59.4, { yaw: 0 });
   return b.def;
 }

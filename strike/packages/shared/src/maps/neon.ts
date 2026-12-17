@@ -132,5 +132,9 @@ export function buildNeonDistrict() {
   b.decor('ac_unit', -6, 2.6, 16, { yaw: Math.PI / 2 });
   b.decor('ac_unit', -30, 3.2, 40, { yaw: -Math.PI / 2 });
   b.decor('antenna', 20, 22, 0);
+  // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
+  b.decor('dumpster', -43.4, 0, 22, { yaw: Math.PI / 2 });
+  b.decor('dumpster', 24, 0, 51.4, { yaw: Math.PI });
+  b.decor('dumpster', -26, 0, -55.4, { yaw: 0 });
   return b.def;
 }

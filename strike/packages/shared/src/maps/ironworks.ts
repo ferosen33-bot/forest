@@ -119,5 +119,10 @@ export function buildIronworks() {
     b.light(x, 7.2, z, 0xfff1d6, 9, 16, true);
   for (let x = -12; x <= 18; x += 10) b.light(x, 3, 49, 0xffa45a, 5, 10, true);
   b.light(-19, 3, -32, 0x9fd7ff, 4, 8, true);
+  // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
+  b.decor('dumpster', -57.4, 0, 4, { yaw: Math.PI / 2 });
+  b.decor('dumpster', 40, 0, 39.4, { yaw: Math.PI });
+  b.decor('dumpster', 8, 0, -59.4, { yaw: 0 });
+  b.decor('dumpster', -35.4, 0, 58, { yaw: -Math.PI / 2 });
   return b.def;
 }

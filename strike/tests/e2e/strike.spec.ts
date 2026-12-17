@@ -35,14 +35,16 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
 });
 
-test('Credits nennen die CC-BY-Autoren der Waffenmodelle', async ({ page }) => {
+test('Credits nennen die CC-BY-Autoren der Waffen- und Prop-Modelle', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  await expect(c.locator('tbody tr')).toHaveCount(13);
+  // 13 Waffen + 4 Props
+  await expect(c.locator('tbody tr')).toHaveCount(17);
   await expect(c).toContainText('KOH4RU');
+  await expect(c).toContainText('jmarcos28');
   await page.click('[data-testid=back]');
   await expect(page.getByTestId('main-menu')).toBeVisible();
 });

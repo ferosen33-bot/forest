@@ -134,6 +134,8 @@ export class Game {
   /** rein visuelle Kamerafedern (verändern die Zielrichtung der Schüsse nicht): Rollen/Nicken beim Schuss, Einfedern beim Landen */
   private punch = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, wasGround: true, fallV: 0 };
   private spectateIdx = 0;
+  /** nur Entwicklungsmodus (Kontrollbilder): feste Kameraposition */
+  debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
   private deadSince = 0;
   private s: Settings;
   private unsub: () => void;
@@ -1069,6 +1071,11 @@ export class Game {
     this.camera.position.copy(eye);
     if (pred.alive) this.camera.position.y += P.dip * 0.06;
     this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + P.pitch * 0.006, yaw + (Math.random() - 0.5) * sh, P.roll * 0.012, 'YXZ');
+    // Nur im Entwicklungsmodus: freie Kamera für Kontrollbilder (im Produktions-Build entfernt)
+    if (import.meta.env.DEV && this.debugCam) {
+      this.camera.position.set(...this.debugCam.pos);
+      this.camera.rotation.set(this.debugCam.pitch, this.debugCam.yaw, 0, 'YXZ');
+    }
     // Zoom
     const zoom = pred.alive && pred.gun.zoom >= 0 ? (activeWeapon(pred.gun).zoom?.[pred.gun.zoom] ?? 1) : 1;
     const baseV = hfovToV(this.s.fov, 16 / 9);

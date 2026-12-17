@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl, track } from './assets';
+import { loadGltfJson } from './weaponModels';
+
+/**
+ * Deko-Modelle der Maps (Kisten, Fässer, Klimageräte, Müllcontainer), konvertiert von tools/assets/convert_props.mjs:
+ * Ursprung unten mittig, Kisten auf 1 × 1 × 1 normiert, sonst Originalmaße in Metern. Quellen: Poly Haven (CC0) und
+ * Sketchfab-Autoren (CC BY 4.0) – siehe CREDITS.md.
+ *
+ * Die Modelle werden nur dort eingesetzt, wo ihre Form die Kollisionsbox ausfüllt (Kisten, Fass-Gruppen) oder
+ * außerhalb der Reichweite der Spieler hängt (Klimageräte). Lädt ein Modell nicht, zeichnet der Map-Renderer die
+ * Kollisionsbox wie bisher – es entstehen nie unsichtbare Hindernisse.
+ */
+export const PROP_IDS = ['crate_wood', 'crate_metal', 'crate_plain', 'barrel_blue', 'barrel_red', 'aircon', 'dumpster'] as const;
+export type PropId = (typeof PROP_IDS)[number];
+
+export interface PropAsset {
+  /**
+   * Teilnetze (je Material eines) mit ihrer Knotenmatrix. Die Matrix wird nicht in die Geometrie gebacken: die
+   * Positionen sind quantisiert (int16, normiert auf ±1), Werte außerhalb würden abgeschnitten.
+   */
+  parts: { geometry: THREE.BufferGeometry; material: THREE.Material; matrix: THREE.Matrix4 }[];
+  size: THREE.Vector3;
+}
+
+const cache = new Map<PropId, PropAsset>();
+let preload: Promise<boolean> | null = null;
+
+/** Lädt alle Props einmalig; true, wenn alle verfügbar sind. Der Ladebildschirm wartet darauf (track). */
+export function preloadProps(): Promise<boolean> {
+  if (preload) return preload;
+  const loader = new GLTFLoader();
+  preload = Promise.all(
+    PROP_IDS.map((id) =>
+      track(loadGltfJson(loader, assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`)
+        .then((gltf) => {
+          const parts: PropAsset['parts'] = [];
+          gltf.scene.updateMatrixWorld(true);
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            parts.push({ geometry: m.geometry, material: m.material as THREE.MeshStandardMaterial, matrix: m.matrixWorld.clone() });
+          });
+          const ex = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size ?? [1, 1, 1];
+          cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
+          return true;
+        })
+        .catch(() => false),
+    ),
+  ).then((ok) => ok.every(Boolean));
+  return preload;
+}
+
+export function getProp(id: PropId): PropAsset | undefined {
+  return cache.get(id);
+}
+
+/** Ein InstancedMesh je Teilnetz (ein Draw Call je Prop-Typ und Material, unabhängig von der Anzahl). */
+export function instanceProp(id: PropId, matrices: THREE.Matrix4[]): THREE.Object3D | null {
+  const a = cache.get(id);
+  if (!a || !matrices.length) return null;
+  const g = new THREE.Group();
+  g.name = `props:${id}`;
+  for (const p of a.parts) {
+    const im = new THREE.InstancedMesh(p.geometry, p.material, matrices.length);
+    const tmp = new THREE.Matrix4();
+    matrices.forEach((m, i) => im.setMatrixAt(i, tmp.multiplyMatrices(m, p.matrix)));
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.castShadow = true;
+    im.receiveShadow = true;
+    im.name = `props:${id}`;
+    g.add(im);
+  }
+  return g;
+}

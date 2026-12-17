@@ -18,6 +18,41 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Swift Scout', 'free_Kar98k', 'kumeli1', 'https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843'],
 ];
 
+/** Map-Props unter CC BY 4.0 */
+const PROPS: [game: string, title: string, author: string, url: string][] = [
+  ['Holzkiste', 'Crate_Low_new', 'zubairafzaltanoli', 'https://sketchfab.com/3d-models/crate-low-new-21b3bf90e25d4f07af3bea232fbc239e'],
+  ['Kiste mit Metallkanten', 'Old Crate', 'Mr NISHKE', 'https://sketchfab.com/3d-models/old-crate-22d789c645db4f0b908b66e31240638e'],
+  ['Helle Holzkiste', '木箱Wooden box', 'luwenjun1016', 'https://sketchfab.com/3d-models/wooden-box-a995a9edbbeb4adeb697417c0f330c5f'],
+  ['Müllcontainer', 'Dumpster', 'jmarcos28', 'https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f'],
+];
+
+function CreditTable({ rows }: { rows: typeof WEAPONS }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Im Spiel</th>
+          <th>Original</th>
+          <th>Autor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([game, title, author, url]) => (
+          <tr key={game}>
+            <td>{game}</td>
+            <td>
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                „{title}“
+              </a>
+            </td>
+            <td>{author}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function CreditsScreen({ nav }: { nav: Nav }) {
   return (
     <Panel title="Credits & Lizenzen" wide onBack={() => nav.go('menu')}>
@@ -28,39 +63,22 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           ausgerichtet, skaliert, vereinfacht, Texturen zusammengefasst/verkleinert, teils eingefärbt; beim Swift Scout ein ergänztes Zielfernrohr. Die
           Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>Im Spiel</th>
-              <th>Original</th>
-              <th>Autor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {WEAPONS.map(([game, title, author, url]) => (
-              <tr key={game}>
-                <td>{game}</td>
-                <td>
-                  <a href={url} target="_blank" rel="noopener noreferrer">
-                    „{title}“
-                  </a>
-                </td>
-                <td>{author}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <CreditTable rows={WEAPONS} />
+        <h3>Map-Props – CC BY 4.0</h3>
+        <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert.</p>
+        <CreditTable rows={PROPS} />
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Spielfiguren und Animationen: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>
           <li>Kampfmesser: Quaternius – „Ultimate Gun Pack“</li>
           <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
+          <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>
           <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
             von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy (OpenGameArt)
           </li>
         </ul>
-        <p className="hint">Alles Übrige (Maps, Ausrüstung der Figuren, Effekte, UI) wird im Spiel prozedural erzeugt. Vollständige Liste: CREDITS.md im Quellcode.</p>
+        <p className="hint">Alles Übrige (Map-Geometrie, übrige Deko, Ausrüstung der Figuren, Effekte, UI) wird im Spiel prozedural erzeugt. Vollständige Liste: CREDITS.md im Quellcode.</p>
       </div>
     </Panel>
   );

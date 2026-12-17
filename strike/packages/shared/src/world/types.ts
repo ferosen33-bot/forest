@@ -134,7 +134,8 @@ export type DecorKind =
   | 'puddle'
   | 'lantern'
   | 'vent'
-  | 'target_stand';
+  | 'target_stand'
+  | 'dumpster';
 
 export interface Decor {
   kind: DecorKind;

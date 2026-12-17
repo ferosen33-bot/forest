@@ -156,8 +156,9 @@ export class MapBuilder {
     return this.box(x - W, y, z - L, x + W, y + H, z + L, mat, { style: 'container' });
   }
 
+  /** 2 × 2 Ölfässer (Höhe wie ein echtes 200-l-Fass, damit Modell und Kollision übereinstimmen). */
   barrels(x: number, z: number, y = 0) {
-    return this.box(x - 0.6, y, z - 0.6, x + 0.6, y + 1.2, z + 0.6, 'metal_dark', { style: 'barrel_stack' });
+    return this.box(x - 0.6, y, z - 0.6, x + 0.6, y + 0.92, z + 0.6, 'metal_dark', { style: 'barrel_stack' });
   }
 
   spawn(team: 1 | 2, x: number, z: number, yaw: number, y = 0) {
@@ -212,6 +213,12 @@ export class MapBuilder {
       case 'target_stand':
         solid(0.1, 0.9, 0.1, 'metal_dark');
         break;
+      case 'dumpster': {
+        // Müllcontainer 2,0 × 1,4 × 1,08 m (Maße des Modells), nur in 90°-Schritten drehbar
+        const q = Math.abs(Math.sin(extra.yaw ?? 0)) > 0.5;
+        solid(q ? 0.54 : 1.0, 1.4, q ? 1.0 : 0.54, 'metal');
+        break;
+      }
     }
   }
 
