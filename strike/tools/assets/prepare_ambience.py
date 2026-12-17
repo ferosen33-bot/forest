@@ -14,6 +14,10 @@ Quellen (alle CC0, siehe CREDITS.md) – Dateien in <src_dir> mit diesen Namen a
   Seagull_Ambient_{1,3..7}.wav https://opengameart.org/content/solo-seagull-sound-effects   (rango-mango)
   dark/dark_ambiences/ambience-{1..5}.wav
                                https://opengameart.org/content/dark-ambiences (ogrebane, Archiv dark_ambiences.zip)
+  sfx_zonec_largefanloop.wav   https://opengameart.org/content/sound-effect-large-fan-loop  (Kresiek The Furry)
+  loop_generator_1.mp3         https://opengameart.org/content/generator-loop               (YCbCr)
+  steam/steam hisses - Marker #{1..5}.wav
+                               https://opengameart.org/content/steam-release-sounds (bart, Archiv steam_hisses.zip)
 
 Aufruf:  python3 -I tools/assets/prepare_ambience.py <src_dir>
 Ausgabe: apps/web/public/assets/sounds/amb_*.mp3 und apps/web/src/game/audio/ambienceManifest.gen.ts
@@ -39,13 +43,16 @@ SR = 44100
 PAD = 0.5  # s periodische Fortsetzung vor/nach der Schleife
 XF = 2.0  # s Überblendung an der Schleifennaht
 
-# name -> (Datei, Start s, Länge s, Hochpass Hz, Tiefpass Hz oder None)
+# name -> (Datei, Start s, Länge s, Hochpass Hz, Tiefpass Hz oder None[, Überblendung s])
+# fan/motor sind Schleifen für Klangquellen an Map-Objekten (Klimageräte, Radar, Hubschrauber).
 BEDS = {
     'outdoor': ('amb_outdoor1_loop.ogg', 0.0, 26.0, 60, None),
     'birds': ('birds-isaiah658_0.ogg', 0.5, 26.0, 900, None),
     'hum': ('busy_cyberworld.ogg', 0.0, 26.0, 50, 6000),
     'traffic': ('gatve_Varniu_2.ogg', 2.0, 40.0, 45, 4500),
     'wind': ('wind_bg2.wav', 0.0, 40.0, 35, 9000),
+    'fan': ('sfx_zonec_largefanloop.wav', 1.0, 20.0, 40, 9000),
+    'motor': ('loop_generator_1.mp3', 0.1, 4.2, 30, 6000, 1.0),
 }
 BED_RMS_DB = -21.0
 
@@ -54,6 +61,7 @@ SPRITES = {
     'gull': (4.0, [('Seagull_Ambient_%d.wav' % i, 0.0, None) for i in (1, 3, 4, 5, 6, 7)], 320, None, -3.0),
     'siren': (5.0, None, 200, 3500, -4.0),  # Segmente werden automatisch erkannt
     'drone': (4.8, [('dark/dark_ambiences/ambience-%d.wav' % i, 0.0, None) for i in (1, 2, 3, 4, 5)], 30, 5000, -3.0),
+    'steam': (1.9, [('steam/steam hisses - Marker #%d.wav' % i, 0.0, None) for i in (1, 2, 3, 4, 5)], 150, None, -4.0),
 }
 
 
@@ -83,9 +91,9 @@ def rms_db(x):
     return 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-12)
 
 
-def make_loop(x, length):
+def make_loop(x, length, xf_s=XF):
     """Schleife der Länge `length` Samples: Ende wird mit gleicher Leistung in den Anfang überblendet."""
-    xf = int(XF * SR)
+    xf = int(xf_s * SR)
     assert len(x) >= length + xf, 'Quelle zu kurz für Schleife'
     t = np.linspace(0, 1, xf)
     fin, fout = np.sin(t * np.pi / 2), np.cos(t * np.pi / 2)
@@ -129,17 +137,21 @@ def main():
     src = sys.argv[1]
     os.makedirs(OUT, exist_ok=True)
     manifest = {'beds': {}, 'sprites': {}}
-    for name, (fn, start, dur, hp, lp) in BEDS.items():
+    for name, spec in BEDS.items():
+        fn, start, dur, hp, lp = spec[:5]
+        xf = spec[5] if len(spec) > 5 else XF
         length = int(dur * SR)
-        x = load(os.path.join(src, fn), start, dur + XF + 0.1)
+        x = load(os.path.join(src, fn), start, dur + xf + 0.1)
         x = fft_filter(x, hp, lp)
-        loop = make_loop(x, length)
+        loop = make_loop(x, length, xf)
         loop *= 10 ** ((BED_RMS_DB - rms_db(loop)) / 20)
         peak = np.abs(loop).max()
         if peak > 0.95:
             loop *= 0.95 / peak
         pad = int(PAD * SR)
-        y = np.concatenate([loop[-pad:], loop, loop[:pad]])
+        reps = int(np.ceil(pad / length)) + 1  # kurze Schleifen: Vor-/Nachlauf aus mehreren Durchgängen
+        tiled = np.tile(loop, reps)
+        y = np.concatenate([tiled[-pad:], loop, tiled[:pad]])
         size = encode(y, 'amb_%s.mp3' % name, 56)
         manifest['beds'][name] = {'file': 'sounds/amb_%s.mp3' % name, 'loopStart': PAD, 'loopEnd': round(PAD + length / SR, 6)}
         print('bed %-8s %5.1f s  rms %.1f dB  %d KB' % (name, length / SR, rms_db(loop), size // 1024))

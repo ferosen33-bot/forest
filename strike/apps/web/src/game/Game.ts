@@ -40,6 +40,7 @@ import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
 import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
+import { mapEmitters } from './audio/emitters';
 import { HudStore, type KillEntry } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { Predictor } from './predict';
@@ -145,7 +146,9 @@ export class Game {
   private alivePrev = false;
   private lastEye = new THREE.Vector3();
   private disposed = false;
-  /** Umgebungsatmo: geglättete Raumerkennung (0 draußen … 1 drinnen), Zeitpunkt der letzten Prüfung */
+  /** Audio-Engine (Diagnose/Tests: window.__strike.audio) */
+  readonly audio = audio;
+  /** Umgebungsatmo: geglättete Raumerkennung (0 draußen … 1 drinnen), Zeitpunkt der letzten Prüfung (s) */
   private ambEnc = -1;
   private ambCheck = 0;
 
@@ -213,6 +216,7 @@ export class Game {
     if (this.disposed) return;
     this.disposed = true;
     audio.setAmbience(null);
+    audio.setEmitters([]);
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.unsub();
@@ -297,6 +301,7 @@ export class Game {
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
+    audio.setEmitters(mapEmitters(map));
     this.ambEnc = -1;
     this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1));
     this.scene.background = null;
@@ -1095,8 +1100,8 @@ export class Game {
     this.lastEye.copy(eye);
     const fwd = dirFromAngles(yaw, pitch);
     audio.setListener({ x: eye.x, y: eye.y, z: eye.z }, fwd);
-    // Atmo: Raumerkennung (Dach/Wände) ~5× pro Sekunde, geglättet
-    if (now - this.ambCheck > 200 && this.world) {
+    // Atmo: Raumerkennung (Dach/Wände) ~5× pro Sekunde, geglättet (now in Sekunden)
+    if (now - this.ambCheck > 0.2 && this.world) {
       this.ambCheck = now;
       const e = enclosure(this.world, eye);
       this.ambEnc = this.ambEnc < 0 ? e : this.ambEnc + (e - this.ambEnc) * 0.5;

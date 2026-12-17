@@ -4,6 +4,18 @@ import { assetUrl } from '../render/assets';
 import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
 import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
+import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
+
+/** Eine gerade klingende Klangquelle an einem Map-Objekt */
+interface LiveEmitter {
+  panner: PannerNode;
+  lp: BiquadFilterNode;
+  stop: () => void;
+  occAt: number;
+  next: number;
+  /** Neon: Pegel des Knisterns (wird in updateEmitters() fortlaufend gepulst) */
+  crackle?: GainNode;
+}
 
 /**
  * Audio-Engine (WebAudio).
@@ -15,6 +27,8 @@ import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambienc
  * Räumlich über HRTF-Panner, Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
  * - Umgebungsatmo je Map (ambience.ts): CC0-Flächen als nahtlose Schleifen (Stereo durch zwei versetzte
  *   Abspielköpfe), prozedurales Windpfeifen, zufällige räumliche Einzelgeräusche; drinnen gedämpft.
+ * - Klangquellen an Map-Objekten (emitters.ts): Klimageräte, Neonschilder, Radar, Dampf aus Rohren, Hubschrauber.
+ * - Hall: Außenhall je Map und kurzer, heller Innenraumhall, überblendet nach der Raumerkennung.
  */
 
 type Vec = { x: number; y: number; z: number };
@@ -42,6 +56,16 @@ export class AudioEngine {
   /** Umgebungsatmo: Lautstärke (Einstellung) → Dämpfung drinnen (Tiefpass) → master */
   private amb!: GainNode;
   private ambLP!: BiquadFilterNode;
+  /** Dämpfung der Außenatmo drinnen (Pegel) – Klangquellen an Objekten laufen daran vorbei */
+  private ambOut!: GainNode;
+  private emitBus!: GainNode;
+  private emitters: Emitter[] = [];
+  private emitLive = new Map<Emitter, LiveEmitter>();
+  /** Innenraumhall und Mischung Außen/Innen */
+  private reverbIn!: ConvolverNode;
+  private revOutA!: GainNode;
+  private revOutB!: GainNode;
+  private encl = 0;
   private ambTheme: ThemeId | null = null;
   private ambStarted = false;
   private ambStop: (() => void)[] = [];
@@ -73,15 +97,20 @@ export class AudioEngine {
     this.ambLP.type = 'lowpass';
     this.ambLP.frequency.value = 14000;
     this.ambLP.Q.value = 0.5;
-    this.ambLP.connect(this.amb);
+    this.ambOut = this.ctx.createGain();
+    this.ambLP.connect(this.ambOut).connect(this.amb);
+    this.emitBus = this.ctx.createGain();
+    this.emitBus.connect(this.amb);
     this.amb.connect(this.master);
     this.revIn = this.ctx.createGain();
     this.reverb = this.ctx.createConvolver();
-    const revOut = this.ctx.createGain();
-    revOut.gain.value = 0.8;
-    this.revIn.connect(this.reverb);
-    this.reverb.connect(revOut);
-    revOut.connect(this.sfx);
+    this.reverbIn = this.ctx.createConvolver();
+    this.revOutA = this.ctx.createGain();
+    this.revOutA.gain.value = 0.8;
+    this.revOutB = this.ctx.createGain();
+    this.revOutB.gain.value = 0;
+    this.revIn.connect(this.reverb).connect(this.revOutA).connect(this.sfx);
+    this.revIn.connect(this.reverbIn).connect(this.revOutB).connect(this.sfx);
     this.buildReverb();
     const len = this.ctx.sampleRate * 2;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -103,8 +132,14 @@ export class AudioEngine {
   }
 
   private buildReverb() {
+    this.reverb.buffer = this.impulse(this.room[0], this.room[1], [[11, 0.5], [23, 0.35], [37, 0.3], [61, 0.22], [89, 0.18]]);
+    // Innenraum: kurz, hell, dichte frühe Reflexionen (Wände in wenigen Metern)
+    if (!this.reverbIn.buffer)
+      this.reverbIn.buffer = this.impulse(0.7, 0.7, [[4, 0.7], [7, 0.55], [11, 0.5], [16, 0.4], [21, 0.35], [29, 0.3], [37, 0.22], [48, 0.16]]);
+  }
+
+  private impulse(t60: number, bright: number, early: readonly (readonly [number, number])[]) {
     const ctx = this.ctx!;
-    const [t60, bright] = this.room;
     const sr = ctx.sampleRate;
     const len = Math.floor(sr * Math.min(3, t60 + 0.1));
     const ir = ctx.createBuffer(2, len, sr);
@@ -119,12 +154,21 @@ export class AudioEngine {
         d[i] = lp * Math.pow(10, (-3 * t) / t60) * Math.min(1, t / 0.012);
       }
       // frühe Reflexionen
-      for (const [ms, g] of [[11, 0.5], [23, 0.35], [37, 0.3], [61, 0.22], [89, 0.18]] as const) {
+      for (const [ms, g] of early) {
         const k = Math.floor(((ms + ch * 3.7) / 1000) * sr);
         if (k < len) d[k] += g * (ch ? -1 : 1);
       }
     }
-    this.reverb.buffer = ir;
+    return ir;
+  }
+
+  /** Raumerkennung 0 (draußen) … 1 (drinnen): mischt Außen- und Innenhall. */
+  private setEnclosure(e: number) {
+    if (Math.abs(e - this.encl) < 0.01) return;
+    this.encl = e;
+    const t = this.ctx!.currentTime;
+    this.revOutA.gain.setTargetAtTime(0.8 * (1 - 0.75 * e), t, 0.2);
+    this.revOutB.gain.setTargetAtTime(0.9 * e, t, 0.2);
   }
 
   /** Anteil eines Klangs in den Raumhall schicken */
@@ -263,12 +307,15 @@ export class AudioEngine {
    * enclosure 0..1 (siehe ambience.ts, enclosure()).
    */
   updateAmbience(enclosure: number) {
-    if (!this.ctx || !this.ambTheme || this.ctx.state !== 'running') return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.setEnclosure(enclosure);
+    this.updateEmitters();
+    if (!this.ambTheme) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const f = enclosureFilter(enclosure);
     this.ambLP.frequency.setTargetAtTime(f.lp, t, 0.25);
-    this.applyAmbGain(f.gain);
+    this.ambOut.gain.setTargetAtTime(f.gain, t, 0.3);
     const w = this.whistle;
     if (w && t >= w.next) {
       const gust = Math.random();
@@ -291,9 +338,215 @@ export class AudioEngine {
     }
   }
 
+  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. */
+  setEmitters(list: Emitter[]) {
+    for (const l of this.emitLive.values()) l.stop();
+    this.emitLive.clear();
+    this.emitters = list;
+  }
+
+  /** Zahl der gerade klingenden Objekt-Klangquellen je Art (für Tests/Diagnose). */
+  get emitterState() {
+    const r: Record<string, number> = {};
+    for (const e of this.emitLive.keys()) r[e.kind] = (r[e.kind] ?? 0) + 1;
+    return r;
+  }
+
+  private updateEmitters() {
+    if (!this.emitters.length && !this.emitLive.size) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const act = activeEmitters(this.emitters, this.listenerPos);
+    const keep = new Set(act.map((a) => a.e));
+    for (const [e, l] of this.emitLive) {
+      if (keep.has(e)) continue;
+      l.stop();
+      this.emitLive.delete(e);
+    }
+    for (const { e, point } of act) {
+      let l = this.emitLive.get(e);
+      if (!l) {
+        l = this.startEmitter(e) ?? undefined;
+        if (!l) continue;
+        this.emitLive.set(e, l);
+      }
+      if (e.to) {
+        // Rohr: Quelle wandert mit dem nächsten Punkt mit
+        l.panner.positionX?.setTargetAtTime(point.x, t, 0.05);
+        l.panner.positionY?.setTargetAtTime(point.y, t, 0.05);
+        l.panner.positionZ?.setTargetAtTime(point.z, t, 0.05);
+      }
+      if (t >= l.occAt) {
+        l.occAt = t + 0.5;
+        const occ = this.occluded(this.listenerPos, { x: point.x, y: point.y, z: point.z });
+        l.lp.frequency.setTargetAtTime(occ ? 650 : 16000, t, 0.15);
+      }
+      if (l.crackle && t >= l.next) {
+        // Neon: ein bis drei kurze Knackser, dann Pause
+        l.next = t + 0.6 + Math.random() * 3.5;
+        for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) {
+          const tt = t + i * (0.03 + Math.random() * 0.08);
+          l.crackle.gain.setValueAtTime(0.004 + Math.random() * 0.012, tt);
+          l.crackle.gain.setTargetAtTime(0, tt + 0.008, 0.012);
+        }
+      }
+      if (e.kind === 'steam' && t >= l.next) {
+        // Dampfstoß: zufällige Variante, leicht versetzt auf dem Rohr
+        l.next = t + 5 + Math.random() * 11;
+        const sp = AMBIENCE_MANIFEST.sprites.steam;
+        this.sprite(sp, l.panner, t, { gain: 0.5 + Math.random() * 0.4, rate: 0.85 + Math.random() * 0.3 });
+      }
+    }
+  }
+
+  /** Baut den Klang einer Objekt-Quelle; null, solange benötigte Aufnahmen noch laden. */
+  private startEmitter(e: Emitter): LiveEmitter | null {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const fan = this.buffers.get(AMBIENCE_MANIFEST.beds.fan?.file ?? '');
+    const motor = this.buffers.get(AMBIENCE_MANIFEST.beds.motor?.file ?? '');
+    if ((e.kind === 'ac' && !fan) || ((e.kind === 'radar' || e.kind === 'heli' || e.kind === 'steam') && !motor)) return null;
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : 1.5;
+    p.rolloffFactor = 1.3;
+    p.maxDistance = e.radius;
+    const pos = e.pos;
+    if (p.positionX) {
+      p.positionX.value = pos.x;
+      p.positionY.value = pos.y;
+      p.positionZ.value = pos.z;
+    } else p.setPosition(pos.x, pos.y, pos.z);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 16000;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    // Ein- und Ausblenden am Rand der Hörweite (keine harten Einsätze)
+    out.gain.setTargetAtTime(e.gain, t, 0.4);
+    p.connect(lp).connect(out).connect(this.emitBus);
+    const srcs: AudioScheduledSourceNode[] = [];
+    const loop = (buf: AudioBuffer, bed: { loopStart: number; loopEnd: number }, rate: number, gain: number, dst: AudioNode = p) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      s.loop = true;
+      s.loopStart = bed.loopStart;
+      s.loopEnd = bed.loopEnd;
+      s.playbackRate.value = rate;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      s.connect(g).connect(dst);
+      s.start(t, bed.loopStart + Math.random() * (bed.loopEnd - bed.loopStart));
+      srcs.push(s);
+    };
+    const osc = (type: OscillatorType, f: number, gain: number, filt?: { type: BiquadFilterType; f: number; q?: number }) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      if (filt) {
+        const b = ctx.createBiquadFilter();
+        b.type = filt.type;
+        b.frequency.value = filt.f;
+        b.Q.value = filt.q ?? 0.7;
+        o.connect(b).connect(g);
+      } else o.connect(g);
+      g.connect(p);
+      o.start(t);
+      srcs.push(o);
+      return { o, g };
+    };
+    const beds = AMBIENCE_MANIFEST.beds;
+    const k = 0.94 + e.seed * 0.12;
+    let crackleNode: GainNode | undefined;
+    switch (e.kind) {
+      case 'ac':
+        loop(fan!, beds.fan, k, 0.8);
+        if (motor) loop(motor, beds.motor, 1.7 * k, 0.18); // Kompressor
+        break;
+      case 'radar':
+        loop(motor!, beds.motor, 1.35, 0.55);
+        osc('sine', 118, 0.025); // Antriebs-Grundton
+        break;
+      case 'steam':
+        // leises Strömen im Rohr, die Dampfstöße kommen in updateEmitters()
+        loop(motor!, beds.motor, 0.55, 0.12, (() => {
+          const f = ctx.createBiquadFilter();
+          f.type = 'lowpass';
+          f.frequency.value = 280;
+          f.connect(p);
+          return f;
+        })());
+        break;
+      case 'neon': {
+        // Netzbrummen der Vorschaltgeräte (100 Hz + Oberwellen) mit gelegentlichem Knistern
+        osc('sawtooth', 100, 0.022, { type: 'bandpass', f: 1800, q: 0.6 });
+        osc('square', 200, 0.006, { type: 'highpass', f: 2500 });
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        n.loop = true;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 3500;
+        const crackle = ctx.createGain();
+        crackle.gain.value = 0;
+        n.connect(hp).connect(crackle).connect(p);
+        n.start(t);
+        srcs.push(n);
+        crackleNode = crackle;
+        break;
+      }
+      case 'heli': {
+        // Rotor im Leerlauf: gefiltertes Rauschen, im Takt der sichtbaren Blattdrehung gepulst; Turbine aus der Motoraufnahme
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        n.loop = true;
+        const lpf = ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.value = 420;
+        const amp = ctx.createGain();
+        amp.gain.value = 0.15;
+        const lfo = ctx.createOscillator();
+        // Pulsform: Summe der ersten Harmonischen (schmale „Wumm“-Stöße statt Sinus)
+        const H = 8;
+        const real = new Float32Array(H + 1),
+          imag = new Float32Array(H + 1);
+        for (let h = 1; h <= H; h++) real[h] = 1 - h / (H + 1);
+        lfo.setPeriodicWave(ctx.createPeriodicWave(real, imag, { disableNormalization: false }));
+        lfo.frequency.value = HELI_BLADE_HZ;
+        const depth = ctx.createGain();
+        depth.gain.value = 0.55;
+        lfo.connect(depth).connect(amp.gain);
+        n.connect(lpf).connect(amp).connect(p);
+        n.start(t);
+        lfo.start(t);
+        srcs.push(n, lfo);
+        loop(motor!, beds.motor, 2.3, 0.35); // Turbine
+        osc('sine', 3150, 0.004); // Turbinenpfeifen
+        break;
+      }
+    }
+    return {
+      panner: p,
+      lp,
+      occAt: 0,
+      next: t + 1 + Math.random() * 4,
+      crackle: crackleNode,
+      stop: () => {
+        const now = ctx.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setTargetAtTime(0, now, 0.25);
+        for (const s of srcs) s.stop(now + 1.2);
+        setTimeout(() => p.disconnect(), 1400);
+      },
+    };
+  }
+
   private ambGainTarget = -1;
-  private applyAmbGain(enc = 1) {
-    const v = AMB_LEVEL * settings.get().ambienceVolume * this.duck * enc;
+  private applyAmbGain() {
+    const v = AMB_LEVEL * settings.get().ambienceVolume * this.duck;
     if (Math.abs(v - this.ambGainTarget) < 0.005) return;
     this.ambGainTarget = v;
     this.amb.gain.setTargetAtTime(v, this.ctx!.currentTime, 0.3);
@@ -694,6 +947,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     if (amount <= 0.01) {
       this.duck = 1;
+      this.applyAmbGain();
       if (this.ringing) {
         this.ringing.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
         const r = this.ringing;
@@ -714,6 +968,7 @@ export class AudioEngine {
     this.ringing.gain.gain.setTargetAtTime(0.08 * amount, this.ctx.currentTime, 0.05);
     this.sfx.gain.setTargetAtTime(settings.get().sfxVolume * (1 - amount * 0.8), this.ctx.currentTime, 0.1);
     this.duck = 1 - amount * 0.8;
+    this.applyAmbGain();
   }
 
   beep(pos: Vec, urgent: boolean) {

@@ -27,6 +27,16 @@ export const AMBIENCE_MANIFEST: { beds: Record<string, AmbienceBed>; sprites: Re
       "file": "sounds/amb_wind.mp3",
       "loopStart": 0.5,
       "loopEnd": 40.5
+    },
+    "fan": {
+      "file": "sounds/amb_fan.mp3",
+      "loopStart": 0.5,
+      "loopEnd": 20.5
+    },
+    "motor": {
+      "file": "sounds/amb_motor.mp3",
+      "loopStart": 0.5,
+      "loopEnd": 4.7
     }
   },
   "sprites": {
@@ -43,6 +53,11 @@ export const AMBIENCE_MANIFEST: { beds: Record<string, AmbienceBed>; sprites: Re
     "drone": {
       "file": "sounds/amb_drone.mp3",
       "slot": 4.8,
+      "count": 5
+    },
+    "steam": {
+      "file": "sounds/amb_steam.mp3",
+      "slot": 1.9,
       "count": 5
     }
   }

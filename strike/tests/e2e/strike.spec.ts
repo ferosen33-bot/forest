@@ -89,6 +89,14 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   await expect(page.getByTestId('buy-menu')).toBeVisible();
   await page.click('[data-testid=buy-awm]');
   await expect.poll(async () => (await page.evaluate(() => (window as unknown as { __strike: { hud: { get(): { weaponId: string } } } }).__strike.hud.get().weaponId))).toBe('awm');
+  // Umgebungsatmo: Thema gesetzt und Raumerkennung läuft (Wert 0..1, nicht mehr der Startwert −1)
+  const amb = await page.evaluate(() => {
+    const g = (window as unknown as { __strike: { ambEnc: number; audio: { ambienceState: { theme: string | null } } } }).__strike;
+    return { enc: g.ambEnc, theme: g.audio.ambienceState.theme };
+  });
+  expect(amb.theme).toBe('training');
+  expect(amb.enc).toBeGreaterThanOrEqual(0);
+  expect(amb.enc).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 

@@ -38,7 +38,9 @@ describe('Umgebungsatmo: Daten', () => {
       const head = readFileSync(f).subarray(0, 3);
       expect(head.toString('latin1') === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0), name).toBe(true);
       expect(b.loopStart).toBeGreaterThan(0.2); // Vorlauf schützt vor Encoder-Verzögerung
-      expect(b.loopEnd - b.loopStart).toBeGreaterThanOrEqual(20); // lange Schleifen: Wiederholung fällt kaum auf
+      // Flächen: lange Schleifen, Wiederholung fällt kaum auf; Gerätegeräusche (fan/motor) dürfen kurz sein
+      const bedUsed = THEMES.some((t) => AMBIENCE_PRESETS[t].beds.some((m) => m.bed === name));
+      expect(b.loopEnd - b.loopStart, name).toBeGreaterThanOrEqual(bedUsed ? 20 : 3);
       // 56 kbit/s ⇒ Datei ≈ Dauer × 7 KB; muss mindestens bis loopEnd + Nachlauf reichen
       expect(statSync(f).size, name).toBeGreaterThan((b.loopEnd + 0.3) * 6000);
     }

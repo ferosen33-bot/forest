@@ -1,0 +1,91 @@
+import type { MapDef } from '@strike/shared';
+
+/**
+ * Klangquellen an Map-Objekten (positionsfest, räumlich): Klimageräte brummen, Neonschilder summen,
+ * das Radar surrt, aus Rohren zischt gelegentlich Dampf, der Rettungshubschrauber läuft im Leerlauf.
+ * Reine Daten/Geometrie – die Klangerzeugung steckt in AudioEngine (audio.ts).
+ */
+
+type Vec = { x: number; y: number; z: number };
+
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli';
+
+export interface Emitter {
+  kind: EmitterKind;
+  /** Position bzw. Startpunkt (Rohr) */
+  pos: Vec;
+  /** Endpunkt bei Rohren: Die Quelle sitzt am Punkt des Rohrs, der dem Hörer am nächsten ist. */
+  to?: Vec;
+  /** Hörweite in m: außerhalb wird die Quelle gar nicht erst erzeugt */
+  radius: number;
+  /** Grundpegel */
+  gain: number;
+  /** Zufallswert 0..1 je Quelle (Tonhöhenstreuung, damit gleiche Geräte nicht phasengleich klingen) */
+  seed: number;
+}
+
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9 };
+
+/** Rotordrehung im Renderer (mapRenderer.ts, 'vehicle'): 2,5 rad/s, zwei gekreuzte Rotorblätter = 4 Blätter. */
+export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
+
+function hash(x: number, z: number) {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Leitet alle Klangquellen deterministisch aus den Deko-Objekten einer Map ab. */
+export function mapEmitters(map: Pick<MapDef, 'decor'>): Emitter[] {
+  const out: Emitter[] = [];
+  const add = (kind: EmitterKind, pos: Vec, to?: Vec) => out.push({ kind, pos, to, radius: EMITTER_RADIUS[kind], gain: GAIN[kind], seed: hash(pos.x, pos.z) });
+  for (const d of map.decor) {
+    const p = d.pos;
+    switch (d.kind) {
+      case 'ac_unit':
+        add('ac', { x: p.x, y: p.y, z: p.z });
+        break;
+      case 'neon_sign':
+        add('neon', { x: p.x, y: p.y, z: p.z });
+        break;
+      case 'radar':
+        add('radar', { x: p.x, y: p.y + 1.6, z: p.z });
+        break;
+      case 'pipe':
+        if (d.to) add('steam', { ...p }, { ...d.to });
+        break;
+      case 'vehicle':
+        if (d.text === 'heli') add('heli', { x: p.x, y: p.y + 2.5, z: p.z });
+        break;
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+/** Punkt der Quelle, der für den Hörer zählt (bei Rohren: nächster Punkt auf der Strecke). */
+export function emitterPoint(e: Emitter, l: Vec): Vec {
+  if (!e.to) return e.pos;
+  const dx = e.to.x - e.pos.x,
+    dy = e.to.y - e.pos.y,
+    dz = e.to.z - e.pos.z;
+  const len2 = dx * dx + dy * dy + dz * dz;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((l.x - e.pos.x) * dx + (l.y - e.pos.y) * dy + (l.z - e.pos.z) * dz) / len2)) : 0;
+  return { x: e.pos.x + dx * t, y: e.pos.y + dy * t, z: e.pos.z + dz * t };
+}
+
+/**
+ * Welche Quellen sollen gerade klingen? Alle innerhalb ihrer Hörweite, die nächsten zuerst, höchstens `max`
+ * (Rechenaufwand: jede aktive Quelle hat einen HRTF-Panner).
+ */
+export function activeEmitters(list: readonly Emitter[], l: Vec, max = 6): { e: Emitter; point: Vec; dist: number }[] {
+  const r: { e: Emitter; point: Vec; dist: number }[] = [];
+  for (const e of list) {
+    const point = emitterPoint(e, l);
+    const dist = Math.hypot(point.x - l.x, point.y - l.y, point.z - l.z);
+    if (dist <= e.radius) r.push({ e, point, dist });
+  }
+  r.sort((a, b) => a.dist - b.dist);
+  return r.slice(0, max);
+}

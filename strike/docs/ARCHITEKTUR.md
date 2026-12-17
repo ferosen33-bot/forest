@@ -108,3 +108,5 @@ Umgebungsatmo (`game/audio/ambience.ts` + `AudioEngine.setAmbience/updateAmbienc
 - Schleifen liegen mit 0,5 s periodischem Vor-/Nachlauf in der Datei; gespielt wird nur `loopStart..loopEnd`, damit die Naht auch bei nicht entfernter MP3-Encoder-Verzögerung sauber bleibt.
 - `enclosure()` prüft ~5×/s per Strahlen (Decke nach oben, Wände seitlich), wie „drinnen“ der Hörer ist; die Atmo wird dann per Tiefpass und Pegel gedämpft. Gitter (shootThrough) zählen nicht.
 - Eigener Pfad am Kompressor vorbei direkt in den Master, Lautstärke über `settings.ambienceVolume`; Blendgranaten-Pfeifen dämpft auch die Atmo.
+- Klangquellen an Objekten (`game/audio/emitters.ts`): aus den Deko-Objekten der Map abgeleitet (ac_unit, neon_sign, radar, pipe, Hubschrauber). Pro Frame werden die höchstens 6 nächsten innerhalb ihrer Hörweite erzeugt bzw. ausgeblendet; je Quelle HRTF-Panner, Verdeckungs-Tiefpass (Sichtlinie, 2×/s), eigener Bus an der Außen-Dämpfung vorbei.
+- Hall: zwei Faltungshallgeräte (Außenhall je Map, Innenraumhall fest), Mischung nach `enclosure()`.

@@ -143,6 +143,9 @@ prozedural auf die Haut-Textur gemalt.
 | Atmo: ferne Sirenen (Neon, Outbreak) | „Sirens and Alarm Noise“, https://opengameart.org/content/sirens-and-alarm-noise | aquinn | CC0 |
 | Atmo: Möwen (Industrie/Hafen) | „Solo Seagull Sound Effects“, https://opengameart.org/content/solo-seagull-sound-effects | Rango Mango | CC0 |
 | Atmo: dunkle Drones (Outbreak) | „Dark Ambiences“, https://opengameart.org/content/dark-ambiences | Ogrebane | CC0 |
+| Klimageräte (Lüfter) | „Sound Effect - Large Fan Loop“, https://opengameart.org/content/sound-effect-large-fan-loop | Kresiek The Furry | CC0 |
+| Motoren: Klimakompressor, Radar, Hubschrauber-Turbine, Rohrströmung | „Generator Loop“, https://opengameart.org/content/generator-loop | YCbCr | CC0 |
+| Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
 
 Die Geräusche wurden mit `tools/assets/prepare_sounds.py` aufbereitet: einzelne Schüsse herausgeschnitten,
 mit Equalizer, synthetischen Tiefton-/Knall-Schichten, Slapback und Raumanteil sowie Sättigung nachbearbeitet,
@@ -153,4 +156,5 @@ normalisiert und als Mono-MP3 zu Sprites zusammengefasst. Der Nachhall je Map en
 Die Umgebungsatmo wurde mit `tools/assets/prepare_ambience.py` aufbereitet: Ausschnitte gefiltert, auf gleiche
 Lautheit gebracht und durch Überblendung zu nahtlosen Schleifen gemacht; Einzelgeräusche als Sprites
 (`ambienceManifest.gen.ts`). Das Windpfeifen (Frostline, Outbreak, Industrie, Wüste) ist prozedural
-(gefiltertes Rauschen) und stammt aus keiner Aufnahme.
+(gefiltertes Rauschen) und stammt aus keiner Aufnahme. Ebenfalls prozedural: Summen und Knistern der
+Neonschilder sowie das Rotor-Wummern des Hubschraubers (gepulstes, gefiltertes Rauschen).
