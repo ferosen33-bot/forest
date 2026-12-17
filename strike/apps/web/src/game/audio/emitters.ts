@@ -27,7 +27,7 @@ export interface Emitter {
 export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50 };
 const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9 };
 
-/** Rotordrehung im Renderer (mapRenderer.ts, 'vehicle'): 2,5 rad/s, zwei gekreuzte Rotorblätter = 4 Blätter. */
+/** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
 
 function hash(x: number, z: number) {

@@ -111,7 +111,8 @@ export function buildZeOutbreak() {
   }
   for (let z = -24; z <= 24; z += 12) b.light(62, 4.2, z, 0xd8ffd0, 5, 12, true);
   b.light(52, 3, -4, 0xff3030, 4, 8, true);
-  b.decor('vehicle', -72, 0, -46, { color: 0x2c3e50, text: 'heli' });
+  // Bug zur Hauswand (+z), Heck Richtung Landemarkierung – der Rotor (Ø 11,3 m) passt zwischen die Wände
+  b.decor('vehicle', -72, 0, -45.5, { color: 0x2c3e50, text: 'heli', yaw: Math.PI });
   b.decor('site_marker', -72, 0.02, -60, { text: 'H', size: { x: 4, y: 0, z: 0 } });
   b.decor('banner', 40.6, 6.8, 59, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0281c, text: 'QUARANTÄNE' });
   b.callout('Unterschlupf', -72, 48, -52, 72);

@@ -52,6 +52,17 @@ export interface FillStyle {
 /**
  * Hilfsklasse zum Aufbau von Maps. Alle Kollisionen entstehen aus denselben Brushes, die auch gerendert werden.
  */
+/**
+ * Kollision des Rettungshubschraubers (Deko 'vehicle'): Kabine, Heckausleger, Leitwerk in lokalen Achsen
+ * (Bug nach −Z, Ursprung Kabinenmitte am Boden). Werte = asset.extras von apps/web/public/assets/props/heli.gltf.json
+ * (tools/assets/convert_vehicle.mjs); apps/web/test/vehicle.test.ts prüft die Übereinstimmung.
+ */
+export const HELI_PARTS = [
+  { hx: 1.15, y0: 0, y1: 3.105, z0: -3.138, z1: 3.138 },
+  { hx: 0.837, y0: 1.595, y1: 3.099, z0: 3.145, z1: 5.845 },
+  { hx: 1.272, y0: 2.475, y1: 3.803, z0: 5.845, z1: 7.266 },
+] as const;
+
 export class MapBuilder {
   readonly def: MapDef;
 
@@ -202,9 +213,21 @@ export class MapBuilder {
       case 'crane':
         solid(1.2, extra.size?.y ?? 28, 1.2, 'metal');
         break;
-      case 'vehicle':
-        solid(3.4, 2.6, 1.3, 'metal_dark');
+      case 'vehicle': {
+        // Rettungshubschrauber: Kabine, Heckausleger und Leitwerk als eigene Kollisionskörper (Maße des Modells),
+        // Drehung nur in 90°-Schritten
+        const yaw = extra.yaw ?? 0;
+        const c = Math.round(Math.cos(yaw)),
+          s = Math.round(Math.sin(yaw));
+        for (const p of HELI_PARTS) {
+          const xs = [-p.hx, p.hx],
+            zs = [p.z0, p.z1];
+          const wx = xs.flatMap((lx) => zs.map((lz) => x + lx * c + lz * s));
+          const wz = xs.flatMap((lx) => zs.map((lz) => z - lx * s + lz * c));
+          this.box(Math.min(...wx), y + p.y0, Math.min(...wz), Math.max(...wx), y + p.y1, Math.max(...wz), 'metal_dark', { style: 'proxy' });
+        }
         break;
+      }
       case 'snowbank': {
         const sz = extra.size ?? V(2, 0.8, 1.2);
         solid(sz.x / 2, sz.y, sz.z / 2, 'snow');

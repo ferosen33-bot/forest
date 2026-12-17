@@ -24,6 +24,7 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Kiste mit Metallkanten', 'Old Crate', 'Mr NISHKE', 'https://sketchfab.com/3d-models/old-crate-22d789c645db4f0b908b66e31240638e'],
   ['Helle Holzkiste', '木箱Wooden box', 'luwenjun1016', 'https://sketchfab.com/3d-models/wooden-box-a995a9edbbeb4adeb697417c0f330c5f'],
   ['Müllcontainer', 'Dumpster', 'jmarcos28', 'https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f'],
+  ['Rettungshubschrauber (ZE Outbreak)', 'Rescue Helicopter free low poly model', 'blueskinrulez', 'https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f'],
 ];
 
 function CreditTable({ rows }: { rows: typeof WEAPONS }) {
@@ -65,7 +66,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         </p>
         <CreditTable rows={WEAPONS} />
         <h3>Map-Props – CC BY 4.0</h3>
-        <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert.</p>
+        <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert; beim Hubschrauber Rotor abgetrennt, Materialien umgestellt.</p>
         <CreditTable rows={PROPS} />
         <h3>CC0 (Public Domain)</h3>
         <ul>

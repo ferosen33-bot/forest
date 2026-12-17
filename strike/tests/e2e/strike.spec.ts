@@ -35,16 +35,17 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
 });
 
-test('Credits nennen die CC-BY-Autoren der Waffen- und Prop-Modelle', async ({ page }) => {
+test('Credits nennen die CC-BY-Autoren der Waffen-, Prop- und Fahrzeugmodelle', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 4 Props
-  await expect(c.locator('tbody tr')).toHaveCount(17);
+  // 13 Waffen + 4 Props + Rettungshubschrauber
+  await expect(c.locator('tbody tr')).toHaveCount(18);
   await expect(c).toContainText('KOH4RU');
   await expect(c).toContainText('jmarcos28');
+  await expect(c).toContainText('blueskinrulez');
   await page.click('[data-testid=back]');
   await expect(page.getByTestId('main-menu')).toBeVisible();
 });
@@ -176,7 +177,8 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
   for (const p of players) await expect(p.page.getByTestId('ready-check')).toBeVisible({ timeout: 20_000 });
   for (const p of players) await p.page.click('[data-testid=ready-accept]');
   for (const p of players) {
-    await p.page.waitForSelector('.game-canvas', { timeout: 20_000 });
+    // Zwei Software-WebGL-Seiten (SwiftShader) kompilieren gleichzeitig alle Shader: gemessen ~20 s bis zum Spielbild
+    await p.page.waitForSelector('.game-canvas', { timeout: 60_000 });
     await expect.poll(async () => (await hud(p.page)).mode, { timeout: 60_000 }).toBe('competitive');
     const h = await hud(p.page);
     expect(h.roster.length).toBe(2);

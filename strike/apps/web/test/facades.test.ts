@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, getMap, type Brush } from '@strike/shared';
-import { FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes } from '../src/game/render/facades';
+import { FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes, facadePlan, SIGN_GROUPS } from '../src/game/render/facades';
+import { roofReach } from '../src/game/render/roofs';
 
 /**
  * Fassaden sind reine Optik ohne Kollision. Diese Tests sichern ab, dass sie trotzdem keine Spielprobleme machen:
@@ -10,7 +11,8 @@ import { FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes } from '../src/ga
 describe('Fassaden-Details', () => {
   for (const info of MAPS) {
     const map = getMap(info.id);
-    const boxes = facadeBoxes(map);
+    const plan = facadePlan(map);
+    const boxes = plan.boxes;
     const solids: Brush[] = [...map.brushes.filter((b) => !b.noCollide), ...map.dynamics];
 
     it(`${info.id}: erzeugt Details und ist deterministisch`, () => {
@@ -60,8 +62,51 @@ describe('Fassaden-Details', () => {
           const oz = Math.min(b.max[2], s.max.z) - Math.max(b.min[2], s.min.z);
           return oy > 0 && ((ox > -0.085 && oz > 0) || (oz > -0.085 && ox > 0));
         });
-      const loose = boxes.filter((b) => !near(b));
+      // Dachaufbauten stehen auf dem Dach statt an einer Wand (eigener Test unten)
+      const loose = boxes.filter((b) => b.kind !== 'roof' && !near(b));
       expect(loose.length).toBe(0);
+    });
+
+    it(`${info.id}: Dachaufbauten nur auf unerreichbaren Dächern oberhalb jeder Augenhöhe`, () => {
+      const allowed = roofReach(map);
+      const roofs = map.brushes.filter((b) => !b.noCollide && allowed(b));
+      const parts = boxes.filter((b) => b.kind === 'roof');
+      expect(parts.length).toBeGreaterThan(0);
+      const bad: string[] = [];
+      for (const b of parts) {
+        // steht über der Augenhöhe aller Spieler …
+        if (b.min[1] < allowed.maxEye) bad.push(`zu tief ${b.min}`);
+        // … und vollständig über einem freigegebenen Dach (Abdeckung darf 5 cm überstehen)
+        const on = roofs.some(
+          (r) => b.min[1] >= r.max.y - 1e-6 && b.min[0] >= r.min.x - 0.05 && b.max[0] <= r.max.x + 0.05 && b.min[2] >= r.min.z - 0.05 && b.max[2] <= r.max.z + 0.05,
+        );
+        if (!on) bad.push(`nicht auf freigegebenem Dach ${b.min.map((v) => v.toFixed(2))}`);
+        if (bad.length > 5) break;
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it(`${info.id}: Ladenschilder: Schriftfeld liegt direkt vor einer Schildtafel`, () => {
+      expect(plan.signs.length).toBeGreaterThan(0);
+      expect(facadePlan(map).signs).toEqual(plan.signs);
+      const boards = boxes.filter((b) => b.kind === 'sign');
+      for (const q of plan.signs) {
+        expect(q.cell).toBeGreaterThanOrEqual(0);
+        expect(q.cell).toBeLessThan(SIGN_GROUPS.length * 8);
+        // Punkt 2 cm hinter dem Schriftfeld liegt in einer Tafel, Punkt 2 cm davor ist frei
+        const inBoard = (d: number) =>
+          boards.some((b) => {
+            const p = [q.c[0] - q.n[0] * d, q.c[1], q.c[2] - q.n[2] * d];
+            return p[0] >= b.min[0] && p[0] <= b.max[0] && p[1] >= b.min[1] && p[1] <= b.max[1] && p[2] >= b.min[2] && p[2] <= b.max[2];
+          });
+        expect(inBoard(0.02)).toBe(true);
+        expect(inBoard(-0.02)).toBe(false);
+        // Schriftfeld nicht breiter als die Tafel (Ecken liegen vor derselben Tafel)
+        for (const s of [-1, 1]) {
+          const p = [q.c[0] + q.u[0] * s - q.n[0] * 0.02, q.c[1] + q.v[1] * s, q.c[2] + q.u[2] * s - q.n[2] * 0.02];
+          expect(boards.some((b) => p[0] >= b.min[0] && p[0] <= b.max[0] && p[1] >= b.min[1] && p[1] <= b.max[1] && p[2] >= b.min[2] && p[2] <= b.max[2])).toBe(true);
+        }
+      }
     });
   }
 });

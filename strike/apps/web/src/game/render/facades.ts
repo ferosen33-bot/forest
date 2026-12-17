@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { matScale, surfaceMaterial } from './textures';
 import { loadTexture } from './assets';
+import { roofReach } from './roofs';
+import { signGeometry, signMaterial } from './signs';
 
 /**
  * Fassaden-Details für die Gebäudeblöcke der Maps: Fenster (mit Läden/Gittern/Licht), Türen, Rolltore,
@@ -15,8 +17,8 @@ import { loadTexture } from './assets';
  *   `buildFacades` macht daraus wenige zusammengefasste Meshes (ein Draw Call je Material).
  */
 
-export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'roll';
-export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam';
+export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
+export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof';
 
 export interface FacadeBox {
   min: [number, number, number];
@@ -123,14 +125,49 @@ export interface FacadeSpot {
   seed: number;
 }
 
+/** Schriftfeld eines Ladenschilds (Viereck vor der Schildtafel, Motiv aus dem Schild-Atlas, siehe signs.ts). */
+export interface SignQuad {
+  c: [number, number, number];
+  /** halbe Breite (nach „rechts“ aus Sicht des Betrachters) / halbe Höhe */
+  u: [number, number, number];
+  v: [number, number, number];
+  n: [number, number, number];
+  cell: number;
+  /** leuchtet (Neon bei Nacht) */
+  lit: boolean;
+}
+
+/** Texte der Ladenschilder je Gruppe (alle erfunden). Reihenfolge = Feld im Schild-Atlas. */
+export const SIGN_TEXTS = {
+  neon: ['RAMEN', 'KARAOKE', 'BAR 99', 'PFANDHAUS', 'KIOSK 24', 'NUDELBAR', 'TATTOO', 'SPIELHALLE'],
+  outbreak: ['APOTHEKE', 'BÄCKEREI', 'WÄSCHEREI', 'ELEKTRO', 'FRISEUR', 'METZGEREI', 'REISEBÜRO', 'CAFÉ'],
+  arctic: ['LAGER 3', 'WERKSTATT', 'LABOR B', 'FUNKRAUM', 'KANTINE', 'GENERATOR', 'TECHNIK', 'SANITÄT'],
+  med: ['SOUK', 'TEEHAUS', 'GEWÜRZE', 'BAZAR', 'SCHNEIDER', 'BÄCKER', 'TEPPICHE', 'BARBIER'],
+  ind: ['TOR 1', 'TOR 2', 'TOR 3', 'TOR 4', 'HALLE 5', 'VERSAND', 'LAGER', 'WERKSTATT'],
+} as const;
+export type SignGroup = keyof typeof SIGN_TEXTS;
+export const SIGN_GROUPS = Object.keys(SIGN_TEXTS) as SignGroup[];
+const SIGN_GROUP: Record<ThemeId, SignGroup> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'neon', outbreak: 'outbreak', arctic: 'arctic' };
+/** Hintergrundfarbe der Schildtafel je Gruppe (passend zum Atlas) */
+export const SIGN_BG: Record<SignGroup, RGB[]> = {
+  neon: [[0.05, 0.055, 0.07]],
+  outbreak: [[0.55, 0.2, 0.16], [0.2, 0.32, 0.45], [0.22, 0.4, 0.3], [0.75, 0.68, 0.5]],
+  arctic: [[0.92, 0.93, 0.94]],
+  med: [[0.16, 0.42, 0.42], [0.55, 0.36, 0.16], [0.2, 0.36, 0.2], [0.42, 0.18, 0.16]],
+  ind: [[0.85, 0.65, 0.13]],
+};
+export const signCell = (g: SignGroup, i: number) => SIGN_GROUPS.indexOf(g) * 8 + (i % 8);
+
 /** Plant alle Fassaden-Boxen einer Map (rein, deterministisch). */
 export function facadeBoxes(map: MapDef): FacadeBox[] {
   return facadePlan(map).boxes;
 }
 
 /** Fassaden-Boxen plus freie Wandstücke (für Wand-Decals). */
-export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[] } {
+export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[] } {
   const spots: FacadeSpot[] = [];
+  const signs: SignQuad[] = [];
+  const signGroup = SIGN_GROUP[map.theme];
   const style = STYLE[map.theme];
   const solidList = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   // Wandmontierte Deko (Klimageräte, Schilder, Markisen, Rohre, Kabel …) als Hindernis, damit nichts überlappt
@@ -271,7 +308,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     return true;
   };
 
-  const doorAt = (f: Face, uc: number, g: number, seed: number) => {
+  const doorAt = (f: Face, uc: number, g: number, seed: number, lamp = true) => {
     const double = (seed % 10) < 3;
     const dW = double ? 1.7 : 1.1,
       dH = double ? 2.45 : 2.2;
@@ -302,8 +339,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     const hu = double ? uc - 0.12 : ub - 0.16;
     box(f, hu - 0.02, hu + 0.02, g + 0.98, g + 1.12, 0.03, 0.07, 'metal', WHITE, 'door');
     // Lampe über der Tür (Nacht/Dämmerung: leuchtend)
-    if (night || dusk) box(f, uc - 0.12, uc + 0.12, g + dH + 0.32, g + dH + 0.46, 0, 0.12, 'lit', [1.6, 1.3, 0.8], 'door');
-    return [ua - 0.14, ub + 0.14] as const;
+    if (lamp && (night || dusk)) box(f, uc - 0.12, uc + 0.12, g + dH + 0.32, g + dH + 0.46, 0, 0.12, 'lit', [1.6, 1.3, 0.8], 'door');
+    return [ua - 0.14, ub + 0.14, g + dH + 0.18] as const;
   };
 
   const rollAt = (f: Face, uc: number, g: number, wR: number, seed: number) => {
@@ -319,7 +356,55 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     box(f, ua, ub, g, g + 0.08, 0.04, 0.07, 'metal_dark', WHITE, 'roll');
     // Warnstreifen-Ersatz: dunkle Bodenleiste; Industrie-Tore bekommen eine gelbe Kante
     if (style === 'ind') box(f, ua - 0.12, ub + 0.12, g + hR + 0.4, g + hR + 0.48, 0, 0.29, 'paint', [0.85, 0.66, 0.15], 'roll');
-    return [ua - 0.12, ub + 0.12] as const;
+    return [ua - 0.12, ub + 0.12, g + hR + (style === 'ind' ? 0.48 : 0.4)] as const;
+  };
+
+  /** Ladenschild: Tafel (Box) + Schriftfeld; Seitenverhältnis 4:1 wie die Felder im Schild-Atlas. */
+  const signAt = (f: Face, uc: number, w: number, va: number, seed: number) => {
+    const h = w / 4,
+      d = 0.08;
+    const ua = uc - w / 2,
+      ub = uc + w / 2;
+    if (!clear(f, ua - 0.05, ub + 0.05, va - 0.02, va + h + 0.05, d)) return false;
+    const bgs = SIGN_BG[signGroup];
+    const bg = bgs[(seed >>> 3) % bgs.length];
+    box(f, ua, ub, va, va + h, 0, d, signGroup === 'neon' ? 'metal_dark' : 'paint', bg, 'sign');
+    const n: [number, number, number] = f.axis === 'x' ? [f.sign, 0, 0] : [0, 0, f.sign];
+    const t: [number, number, number] = [n[2], 0, -n[0]];
+    signs.push({
+      c: pt(f, uc, va + h / 2, d + 0.004),
+      u: [(t[0] * w * 0.96) / 2, 0, (t[2] * w * 0.96) / 2],
+      v: [0, (h * 0.92) / 2, 0],
+      n,
+      cell: signCell(signGroup, hash32(seed, Math.round(uc * 10), 4099)),
+      lit: signGroup === 'neon',
+    });
+    return true;
+  };
+  /** Zusammenhängende Abschnitte einer Fläche, vor denen ein Band (va..vb, Tiefe) frei ist – auch bis zur Dachkante. */
+  const freeRuns = (f: Face, va: number, vb: number, depth: number, step = 0.5): [number, number][] => {
+    const runs: [number, number][] = [];
+    let start = -1;
+    const n = Math.max(2, Math.ceil((f.u1 - f.u0 - 0.1) / step) + 1);
+    const ok = (u: number) => {
+      for (const w of [0.03, depth + 0.05])
+        for (const v of [va + 0.01, (va + vb) / 2, vb - 0.01]) {
+          const [x, y, z] = pt(f, u, v, w);
+          if (!W.inBounds(x, z) || W.solid(x, y, z)) return false;
+        }
+      return true;
+    };
+    for (let i = 0; i < n; i++) {
+      const u = f.u0 + 0.05 + ((f.u1 - f.u0 - 0.1) * i) / (n - 1);
+      const good = ok(u);
+      if (good && start < 0) start = u;
+      if ((!good || i === n - 1) && start >= 0) {
+        const end = good ? u : u - (f.u1 - f.u0 - 0.1) / (n - 1);
+        if (end - start > 0.6) runs.push([start, end]);
+        start = -1;
+      }
+    }
+    return runs;
   };
 
   // ---------------------------------------------------------------- Flächen durchgehen
@@ -356,21 +441,30 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         const bh = hash32(fh, i, 5);
         const r = (bh % 1000) / 1000;
         const walk = clear(f, ua + 0.15, ub - 0.15, g + 0.05, g + 2.1, 0.3);
-        let gap: readonly [number, number] | null = null;
+        let gap: readonly [number, number, number] | null = null;
         if (walk) {
           let win = false,
             door = false;
+          // Läden: Schild über Tür bzw. Rolltor (Wahrscheinlichkeit je Stil)
+          const shopR = ((bh >>> 16) % 100) / 100;
+          const shopDoor = shopR < (style === 'med' ? 0.4 : style === 'urban' ? 0.45 : 0);
+          const shopRoll = shopR < (style === 'ind' ? 0.5 : 0.8);
+          const sw = Math.min(bw - 0.4, 2.8);
           if (style === 'med') {
-            if (r < 0.22) door = !!(gap = doorAt(f, uc, g, bh));
+            if (r < 0.22) door = !!(gap = doorAt(f, uc, g, bh, !shopDoor));
             else if (r < 0.62) win = windowAt(f, uc, g + 1.05, 1.0, 1.3, bh, true);
           } else if (style === 'ind') {
             if (r < 0.32 && bw >= 3.2) gap = rollAt(f, uc, g, Math.min(3.2, bw - 0.6), bh);
             else if (r < 0.48) door = !!(gap = doorAt(f, uc, g, bh));
             else if (r < 0.82) win = windowAt(f, uc, g + 1.15, 2.1, 1.3, bh, true);
           } else {
-            if (r < 0.2) door = !!(gap = doorAt(f, uc, g, bh));
+            if (r < 0.2) door = !!(gap = doorAt(f, uc, g, bh, !shopDoor));
             else if (r < 0.38 && bw >= 2.8) gap = rollAt(f, uc, g, Math.min(2.6, bw - 0.5), bh);
             else if (r < 0.85) win = windowAt(f, uc, g + 1.0, 1.15, 1.4, bh, true);
+          }
+          if (gap && sw >= 1.6) {
+            if (door && shopDoor) signAt(f, uc, sw, gap[2] + 0.14, bh);
+            else if (!door && shopRoll) signAt(f, uc, sw, gap[2] + 0.12, bh);
           }
           // freie Wandstücke und Türen merken (Plakate, Graffiti, Hausnummern; siehe decals.ts)
           const spot = (kind: FacadeSpot['kind'], u0: number, u1: number) => {
@@ -420,10 +514,255 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           box(f, u - 0.12, u + 0.12, vt - 0.12, vt, 0, 0.16, 'metal_dark', [0.8, 0.82, 0.84], 'pipe');
         }
       }
+      // Dachgesims: Band unter der Dachkante, nur wo die Fläche frei bis oben reicht (kein Anbau davor)
+      if (f.top - f.base >= 3.5) {
+        g0 = f.base;
+        const topV = f.top;
+        if (style === 'urban')
+          for (const [a, c] of freeRuns(f, topV - 0.45, topV, 0.17)) {
+            box(f, a, c, topV - 0.45, topV - 0.32, 0, 0.06, 'concrete', WHITE, 'cornice');
+            box(f, a, c, topV - 0.32, topV, 0, 0.16, 'concrete', WHITE, 'cornice');
+          }
+        else if (style === 'med')
+          for (const [a, c] of freeRuns(f, topV - 0.28, topV, 0.1)) box(f, a, c, topV - 0.28, topV, 0, 0.08, 'paint', [0.9, 0.84, 0.72], 'cornice');
+        else for (const [a, c] of freeRuns(f, topV - 0.22, topV, 0.06)) box(f, a, c, topV - 0.22, topV, 0, 0.05, 'metal_dark', [0.85, 0.86, 0.88], 'cornice');
+      }
     }
   }
-  return { boxes: out, spots };
+  roofDressing(map, style, W, out);
+  return { boxes: out, spots, signs };
 }
+
+// ------------------------------------------------------------------ Dächer: Brüstungen und Aufbauten
+
+/** Wandmaterial → Fassaden-Material (Brüstung in derselben Oberfläche wie die Wand darunter). */
+const WALL_FMAT: Partial<Record<MaterialId, FacadeMat>> = {
+  sandstone: 'sandstone',
+  sandstone_dark: 'sandstone_dark',
+  plaster: 'plaster',
+  plaster_white: 'paint',
+  concrete: 'concrete',
+  concrete_dark: 'concrete_dark',
+  brick: 'brick',
+  metal: 'metal',
+  metal_dark: 'metal_dark',
+};
+
+type RoofItem = 'ac' | 'tank' | 'vent' | 'antenna' | 'hatch' | 'skylight' | 'fan';
+/** Grundfläche (x, z) und Höhe der Dachaufbauten */
+const ROOF_ITEM: Record<RoofItem, [number, number, number]> = {
+  tank: [1.3, 1.3, 1.65],
+  ac: [1.15, 0.85, 0.95],
+  vent: [0.5, 0.5, 0.85],
+  antenna: [0.9, 0.9, 3.2],
+  hatch: [1, 1, 0.3],
+  skylight: [2.4, 1.4, 0.55],
+  fan: [1.4, 1.4, 0.8],
+};
+const ROOF_ITEMS: Record<Style, RoofItem[]> = {
+  urban: ['ac', 'ac', 'vent', 'tank', 'antenna', 'hatch', 'skylight', 'vent'],
+  ind: ['fan', 'fan', 'vent', 'skylight', 'skylight', 'ac', 'vent', 'hatch'],
+  med: ['tank', 'tank', 'antenna', 'hatch', 'vent', 'ac'],
+};
+
+/**
+ * Brüstungen entlang freier Dachkanten und Dachaufbauten (Klimageräte, Wassertanks, Lüfter, Antennen, Luken,
+ * Oberlichter). Nur auf Dächern, die laut roofReach kein Spieler erreicht und die höher als jedes Spielerauge
+ * liegen: Die Teile haben keine Kollision, stehen aber oberhalb jeder Sichtlinie zwischen zwei Spielern.
+ */
+function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[]) {
+  const allowed = roofReach(map);
+  const B = map.bounds;
+  const add = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: FacadeMat, color: RGB, ground: number, back = -1) =>
+    out.push({
+      min: [Math.max(x0, B.min.x), y0, Math.max(z0, B.min.z)],
+      max: [Math.min(x1, B.max.x), y1, Math.min(z1, B.max.z)],
+      mat,
+      color,
+      kind: 'roof',
+      ground,
+      depth: 0,
+      back,
+    });
+  const free = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k < 3; k++) {
+          const x = x0 + 0.02 + ((x1 - x0 - 0.04) * i) / 2,
+            y = y0 + 0.02 + ((y1 - y0 - 0.04) * j) / 2,
+            z = z0 + 0.02 + ((z1 - z0 - 0.04) * k) / 2;
+          if (!W.inBounds(x, z) || W.solid(x, y, z)) return false;
+        }
+    return true;
+  };
+  const pH = style === 'ind' ? 0.45 : style === 'med' ? 0.8 : 0.7;
+  const t = style === 'ind' ? 0.12 : 0.25;
+  const capMat: FacadeMat = style === 'ind' ? 'metal_dark' : style === 'med' ? 'paint' : 'concrete';
+  const capCol: RGB = style === 'med' ? [0.92, 0.86, 0.74] : style === 'ind' ? [0.8, 0.82, 0.84] : [0.95, 0.95, 0.95];
+  const items = ROOF_ITEMS[style];
+
+  for (const b of map.brushes) {
+    if (b.style || b.noCollide || b.id || !WALL_MATS.has(b.mat)) continue;
+    const wx = b.max.x - b.min.x,
+      wz = b.max.z - b.min.z,
+      top = b.max.y;
+    if (Math.min(wx, wz) < 2.5 || !allowed(b)) continue;
+    const wallMat = WALL_FMAT[b.mat] ?? 'concrete';
+    const tc = new THREE.Color(b.tint ?? 0xffffff);
+    const hv = hash32(Math.round(b.min.x * 10), Math.round(b.min.z * 10), Math.round(b.max.y * 10));
+    const v = 0.9 + ((hv % 1000) / 1000) * 0.16;
+    const wallCol: RGB = [tc.r * v, tc.g * v, tc.b * v];
+
+    // ---- Brüstung: je Kante die Abschnitte, an denen das Dach wirklich endet (außen frei, innen frei)
+    const edges = [
+      { axis: 'x' as const, at: b.max.x, s: 1, a: b.min.z, c: b.max.z },
+      { axis: 'x' as const, at: b.min.x, s: -1, a: b.min.z, c: b.max.z },
+      { axis: 'z' as const, at: b.max.z, s: 1, a: b.min.x + t, c: b.max.x - t },
+      { axis: 'z' as const, at: b.min.z, s: -1, a: b.min.x + t, c: b.max.x - t },
+    ];
+    for (const e of edges) {
+      const P = (along: number, off: number): [number, number] => (e.axis === 'x' ? [e.at + e.s * off, along] : [along, e.at + e.s * off]);
+      const good = (u: number) => {
+        const [ox, oz] = P(u, 0.15),
+          [ix, iz] = P(u, -t / 2);
+        // außen: innerhalb der Map, kein weiterführendes Dach / keine höhere Wand; innen: Platz für die Brüstung
+        if (!W.inBounds(ox, oz)) return false;
+        for (const y of [top - 0.05, top + 0.2, top + pH * 0.5, top + pH, top + pH + 0.06]) if (W.solid(ox, y, oz)) return false;
+        const [cx, cz] = P(u, 0.03);
+        for (const y of [top + pH * 0.5, top + pH + 0.06]) if (W.solid(cx, y, cz)) return false;
+        return !W.solid(ix, top + 0.05, iz) && !W.solid(ix, top + pH - 0.05, iz);
+      };
+      const n = Math.max(2, Math.ceil((e.c - e.a) / 0.5) + 1);
+      let start = -1;
+      for (let i = 0; i < n; i++) {
+        const u = e.a + ((e.c - e.a) * i) / (n - 1);
+        const ok = good(u);
+        if (ok && start < 0) start = u;
+        if ((!ok || i === n - 1) && start >= 0) {
+          const end = ok ? u : u - (e.c - e.a) / (n - 1);
+          if (end - start > 0.8) {
+            const lo = start,
+              hi = end;
+            const [px0, pz0] = P(lo, 0),
+              [px1, pz1] = P(hi, -t);
+            add(Math.min(px0, px1), top, Math.min(pz0, pz1), Math.max(px0, px1), top + pH, Math.max(pz0, pz1), wallMat, wallCol, top, 3);
+            // Abdeckung, außen und innen 4 cm überstehend
+            const [cx0, cz0] = P(lo, 0.04),
+              [cx1, cz1] = P(hi, -t - 0.04);
+            add(Math.min(cx0, cx1), top + pH, Math.min(cz0, cz1), Math.max(cx0, cx1), top + pH + 0.07, Math.max(cz0, cz1), capMat, capCol, top + pH);
+          }
+          start = -1;
+        }
+      }
+    }
+
+    // ---- Aufbauten
+    const inset = 0.7 + t;
+    const ix0 = b.min.x + inset,
+      ix1 = b.max.x - inset,
+      iz0 = b.min.z + inset,
+      iz1 = b.max.z - inset;
+    if (ix1 - ix0 < 1 || iz1 - iz0 < 1) continue;
+    const want = Math.max(1, Math.min(8, Math.round((wx * wz) / 30)));
+    const placed: [number, number, number, number][] = [];
+    for (let k = 0, got = 0; k < want * 6 && got < want; k++) {
+      const h = hash32(Math.round(b.min.x * 7) + k * 131, Math.round(b.min.z * 7) - k * 17, Math.round(top * 13) + 977);
+      const kind = items[h % items.length];
+      let [sx, sz, sy] = ROOF_ITEM[kind];
+      if ((h >>> 8) & 1) [sx, sz] = [sz, sx];
+      if (sx > ix1 - ix0 || sz > iz1 - iz0) continue;
+      const fx = ((h >>> 10) % 1000) / 999,
+        fz = ((h >>> 20) % 1000) / 999;
+      const x0 = ix0 + (ix1 - ix0 - sx) * fx,
+        z0 = iz0 + (iz1 - iz0 - sz) * fz;
+      const x1 = x0 + sx,
+        z1 = z0 + sz;
+      if (placed.some((p) => x0 < p[2] + 0.6 && x1 > p[0] - 0.6 && z0 < p[3] + 0.6 && z1 > p[1] - 0.6)) continue;
+      // Abstand zu vorhandener Deko (Radar, Antennen, Kabel …)
+      if (map.decor.some((d) => d.pos.x > x0 - 2 && d.pos.x < x1 + 2 && d.pos.z > z0 - 2 && d.pos.z < z1 + 2 && d.pos.y > top - 3 && d.pos.y < top + 8)) continue;
+      if (!free(x0, top + 0.03, z0, x1, top + sy, z1)) continue;
+      placed.push([x0, z0, x1, z1]);
+      got++;
+      roofItem(kind, x0, z0, x1, z1, top, sy, h, add);
+    }
+  }
+}
+
+type AddBox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: FacadeMat, color: RGB, ground: number, back?: number) => void;
+
+/** Ein Dachaufbau aus wenigen Boxen (steht auf dem Dach: Unterseite nicht gezeichnet). */
+function roofItem(kind: RoofItem, x0: number, z0: number, x1: number, z1: number, y: number, h: number, seed: number, add: AddBox) {
+  const cx = (x0 + x1) / 2,
+    cz = (z0 + z1) / 2;
+  const grey: RGB = [0.78, 0.79, 0.8];
+  const dark: RGB = [0.55, 0.56, 0.58];
+  switch (kind) {
+    case 'ac': {
+      // Sockelrahmen, Gehäuse, Lüfterabdeckung oben, Lamellen an einer Seite
+      add(x0, y, z0, x1, y + 0.12, z1, 'metal_dark', dark, y, 3);
+      add(x0 + 0.04, y + 0.12, z0 + 0.04, x1 - 0.04, y + h - 0.05, z1 - 0.04, 'metal', grey, y + 0.12, 3);
+      const r = Math.min(x1 - x0, z1 - z0) * 0.36;
+      add(cx - r, y + h - 0.05, cz - r, cx + r, y + h, cz + r, 'metal_dark', [0.3, 0.3, 0.32], y + h - 0.05, 3);
+      for (let v = y + 0.25; v < y + h - 0.15; v += 0.12) add(x0 + 0.1, v, z0 + 0.01, x1 - 0.1, v + 0.04, z0 + 0.04, 'metal_dark', dark, y);
+      break;
+    }
+    case 'tank': {
+      // Stelzen, Plattform, Tank mit Spannbändern, Deckel
+      const legH = 0.45;
+      for (const [lx, lz] of [[x0 + 0.1, z0 + 0.1], [x1 - 0.18, z0 + 0.1], [x0 + 0.1, z1 - 0.18], [x1 - 0.18, z1 - 0.18]] as const)
+        add(lx, y, lz, lx + 0.08, y + legH, lz + 0.08, 'metal_dark', dark, y, 3);
+      add(x0, y + legH, z0, x1, y + legH + 0.06, z1, 'metal_dark', dark, y);
+      const col: RGB = (seed >>> 4) & 1 ? [0.9, 0.9, 0.86] : [0.35, 0.42, 0.5];
+      add(x0 + 0.06, y + legH + 0.06, z0 + 0.06, x1 - 0.06, y + h - 0.08, z1 - 0.06, 'paint', col, y + legH + 0.06, 3);
+      for (const v of [y + legH + 0.35, y + h - 0.4]) add(x0 + 0.04, v, z0 + 0.04, x1 - 0.04, v + 0.05, z1 - 0.04, 'metal_dark', dark, y);
+      add(cx - 0.25, y + h - 0.08, cz - 0.25, cx + 0.25, y + h, cz + 0.25, 'metal_dark', dark, y + h - 0.08, 3);
+      break;
+    }
+    case 'vent': {
+      // Lüftungsrohr mit Hutze
+      add(cx - 0.16, y, cz - 0.16, cx + 0.16, y + h - 0.2, cz + 0.16, 'metal', grey, y, 3);
+      add(x0, y + h - 0.2, z0, x1, y + h - 0.12, z1, 'metal', grey, y);
+      add(x0 + 0.06, y + h - 0.12, z0 + 0.06, x1 - 0.06, y + h, z1 - 0.06, 'metal_dark', dark, y + h - 0.12, 3);
+      break;
+    }
+    case 'antenna': {
+      // Mast mit Fuß, Querstreben, Spitze
+      add(cx - 0.2, y, cz - 0.2, cx + 0.2, y + 0.08, cz + 0.2, 'metal_dark', dark, y, 3);
+      add(cx - 0.035, y + 0.08, cz - 0.035, cx + 0.035, y + h, cz + 0.035, 'metal_dark', dark, y + 0.08, 3);
+      for (const [v, r] of [[0.55, 0.45], [0.72, 0.32], [0.86, 0.2]] as const) {
+        if ((seed >>> 5) & 1) add(cx - r, y + h * v, cz - 0.015, cx + r, y + h * v + 0.03, cz + 0.015, 'metal_dark', dark, y);
+        else add(cx - 0.015, y + h * v, cz - r, cx + 0.015, y + h * v + 0.03, cz + r, 'metal_dark', dark, y);
+      }
+      break;
+    }
+    case 'hatch': {
+      add(x0, y, z0, x1, y + h - 0.05, z1, 'concrete', [0.85, 0.85, 0.85], y, 3);
+      add(x0 + 0.06, y + h - 0.05, z0 + 0.06, x1 - 0.06, y + h, z1 - 0.06, 'metal_dark', dark, y + h - 0.05, 3);
+      break;
+    }
+    case 'skylight': {
+      // Aufkantung und Glasfläche mit Sprossen
+      add(x0, y, z0, x1, y + h - 0.08, z1, 'concrete', [0.85, 0.85, 0.85], y, 3);
+      add(x0 + 0.08, y + h - 0.08, z0 + 0.08, x1 - 0.08, y + h - 0.02, z1 - 0.08, 'glass', WHITE, y + h - 0.08, 3);
+      const alongX = x1 - x0 >= z1 - z0;
+      const n = Math.max(1, Math.round((alongX ? x1 - x0 : z1 - z0) / 0.8));
+      for (let i = 1; i < n; i++) {
+        const f = i / n;
+        if (alongX) add(x0 + (x1 - x0) * f - 0.025, y + h - 0.08, z0 + 0.08, x0 + (x1 - x0) * f + 0.025, y + h, z1 - 0.08, 'metal_dark', dark, y + h - 0.08, 3);
+        else add(x0 + 0.08, y + h - 0.08, z0 + (z1 - z0) * f - 0.025, x1 - 0.08, y + h, z0 + (z1 - z0) * f + 0.025, 'metal_dark', dark, y + h - 0.08, 3);
+      }
+      break;
+    }
+    case 'fan': {
+      // Dachventilator: Sockel, Gehäuse, dunkles Gitter
+      add(x0 + 0.1, y, z0 + 0.1, x1 - 0.1, y + 0.3, z1 - 0.1, 'metal_dark', dark, y, 3);
+      add(x0, y + 0.3, z0, x1, y + h - 0.06, z1, 'metal', grey, y + 0.3);
+      add(x0 + 0.12, y + h - 0.06, z0 + 0.12, x1 - 0.12, y + h, z1 - 0.12, 'metal_dark', [0.25, 0.25, 0.27], y + h - 0.06, 3);
+      break;
+    }
+  }
+}
+
 
 // ------------------------------------------------------------------ Darstellung
 
@@ -475,7 +814,18 @@ class Buf {
   }
 }
 
-const SURF: Partial<Record<FacadeMat, MaterialId>> = { wood: 'wood', paint: 'plaster_white', concrete: 'concrete', metal_dark: 'metal_dark', metal: 'metal' };
+const SURF: Partial<Record<FacadeMat, MaterialId>> = {
+  wood: 'wood',
+  paint: 'plaster_white',
+  concrete: 'concrete',
+  metal_dark: 'metal_dark',
+  metal: 'metal',
+  sandstone: 'sandstone',
+  sandstone_dark: 'sandstone_dark',
+  plaster: 'plaster',
+  concrete_dark: 'concrete_dark',
+  brick: 'brick',
+};
 let glassMat: THREE.MeshStandardMaterial | null = null;
 let litMat: THREE.MeshBasicMaterial | null = null;
 const rollMats = new Map<string, THREE.MeshStandardMaterial>();
@@ -530,6 +880,19 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     mesh.name = `brushes:facade:${m}`;
     mesh.receiveShadow = m !== 'lit';
     mesh.castShadow = m !== 'lit' && m !== 'glass';
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+    geometries.push(geo);
+  }
+  // Schriftfelder der Ladenschilder (Schrift-Atlas, ein Draw Call je Art)
+  for (const lit of [false, true]) {
+    const quads = plan.signs.filter((q) => q.lit === lit);
+    if (!quads.length) continue;
+    const geo = signGeometry(quads);
+    const mesh = new THREE.Mesh(geo, signMaterial(lit));
+    mesh.name = `brushes:facade:sign${lit ? 'Lit' : ''}`;
+    mesh.receiveShadow = !lit;
+    mesh.renderOrder = 1;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     geometries.push(geo);

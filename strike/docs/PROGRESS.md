@@ -16,9 +16,9 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 175 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
+| `npm test` (Vitest) | 192 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., auch nach Fassaden, Decals, Umgebungsatmo und Objekt-Klangquellen); prüft auch, dass die Raumerkennung läuft |
+| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., nach Ladenschildern, Dächern und Hubschraubermodell). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -93,7 +93,10 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
 | Waffenmodelle: 13 realistische texturierte Modelle (Sketchfab-Autoren, CC BY 4.0, Namensnennung in `CREDITS.md` und im Menü „Credits“), ein Atlas-Material je Waffe; Messer Quaternius (CC0) | 🔎 | Screenshot-Bogen aller 14 Waffen, Erste-Person-Bilder von 8 Waffen, keine Konsolenfehler; E2E prüft die Credits-Seite |
 | Map-Props: echte Modelle für alle Kisten (3 Varianten je nach Map-Thema), Fass-Gruppen (2 × 2 Ölfässer), Klimageräte und neu 13 Müllcontainer auf den 4 Bomben-Maps; Modelle füllen exakt die Kollisionsboxen (Fasshöhe dafür 1,2 → 0,92 m); ein Draw Call je Prop-Typ (Instancing); lädt ein Modell nicht, wird die Box gezeichnet (keine unsichtbaren Hindernisse) | 🔎 / ✅ | Kontrollbilder je Prop-Typ auf DUSTFRONT/IRONWORKS; `map-report` und `maps.test.ts` mit den neuen Kollisionen grün; `assets.test.ts` prüft die Prop-Dateien |
-| Fassaden: Gebäudeblöcke bekommen automatisch Fenster (Läden, Sprossen, Vorhänge, Gitter; nachts/abends teils beleuchtet), Türen, Rolltore, Fallrohre, Sockel, Gesimse und Holzbalken – je Map-Thema eigener Stil; nur Optik, aber nur dort, wo vor der Wand freier Raum ist; Shader-Verwitterung (großflächige Farbvariation gegen Kachelmuster, Schmutzkante unten) | 🔎 / ✅ | Kontrollbilder von 6 Maps (Training nur per Test geprüft); `facades.test.ts` (28 Tests): deterministisch, keine Überschneidung mit Kollisionen/Türen/Deko, alles innerhalb der Map, unter Kopfhöhe ≤ 20 cm Ausladung, jedes Teil an einer Wand |
+| Fassaden: Gebäudeblöcke bekommen automatisch Fenster (Läden, Sprossen, Vorhänge, Gitter; nachts/abends teils beleuchtet), Türen, Rolltore, Fallrohre, Sockel, Gesimse und Holzbalken – je Map-Thema eigener Stil; nur Optik, aber nur dort, wo vor der Wand freier Raum ist; Shader-Verwitterung (großflächige Farbvariation gegen Kachelmuster, Schmutzkante unten) | 🔎 / ✅ | Kontrollbilder von 6 Maps (Training nur per Test geprüft); `facades.test.ts` (42 Tests): deterministisch, keine Überschneidung mit Kollisionen/Türen/Deko, alles innerhalb der Map, unter Kopfhöhe ≤ 20 cm Ausladung, jedes Teil an einer Wand (Dachaufbauten: auf einem freigegebenen Dach) |
+| Ladenschilder: Tafeln über Ladentüren und Rolltoren mit erfundenen Namen je Map-Thema (Leuchtschrift auf NEON mit Bloom, gemalte/verwitterte Schilder auf Outbreak und Wüste, Behördenschilder auf FROSTLINE, Schablonenschrift auf Industrie); Schrift-Atlas zur Laufzeit gezeichnet, ≤ 2 Draw Calls | 🔎 / ✅ | Nahaufnahmen auf NEON, DUSTFRONT, ZE Outbreak, FROSTLINE, IRONWORKS; `facades.test.ts`: Schriftfeld liegt direkt vor einer Tafel (2 cm dahinter Tafel, 2 cm davor frei), nicht breiter als die Tafel, deterministisch |
+| Dachkanten: Gesimse unter der Dachkante, Brüstungen mit Abdeckung entlang freier Dachränder (in Wandmaterial und -farbe), Dachaufbauten (Klimageräte, Wassertanks, Lüfter, Antennen, Luken, Oberlichter, Dachventilatoren) je Stil | 🔎 / ✅ | Luftbilder auf DUSTFRONT, NEON, ZE Outbreak; `facades.test.ts`: Teile nur auf Dächern, die laut Navigationsraster kein Spieler erreicht, und über der höchsten möglichen Augenhöhe (höchster erreichbarer Boden + 1,75 m + Sprunghöhe) – damit verdecken die kollisionsfreien Teile keine Sichtlinie zwischen Spielern; keine Überschneidung mit Kollisionen, alles innerhalb der Map. Kugeln/Granaten, die über die Dächer fliegen, gehen durch die Aufbauten hindurch (nur Optik) |
+| Rettungshubschrauber (ZE Outbreak): echtes Modell (CC BY 4.0, blueskinrulez) statt Kästen, Hauptrotor dreht sich passend zum Rotorgeräusch; Kollision aus Kabine, Heckausleger und Leitwerk (vorher ein Kasten); neu ausgerichtet, damit Heck und Rotor zwischen die Wände des Landeplatzes passen; lädt das Modell nicht, bleibt die Ersatzform in Kollisionsmaßen | 🔎 / ✅ | Bilder aus 5 Blickwinkeln; `vehicle.test.ts`: Kollision = Modellmaße aus der Konvertierung, 3 Kollisionskörper, Rotorkreis stößt nirgends an; `maps.test.ts`/`emitters.test.ts` weiterhin grün |
 | Decals: Ölflecken, Nässe, Risse, Kanaldeckel, Schmutz, Reifenspuren, Sandverwehungen/Schneereste am Wandfuß, Plakate (fiktive Veranstaltungen), Graffiti und Hausnummern; Motive zur Laufzeit gezeichnet (keine Dateien), 1 Draw Call | 🔎 / ✅ | Nahaufnahmen auf DUSTFRONT, IRONWORKS, NEON, FROSTLINE, ZE Outbreak; `decals.test.ts` (21 Tests): Bodendecals 3–12 mm über freier Fläche, Wanddecals vollflächig an einer Wand und davor frei, deterministisch |
 | Waffendateien: Mündungspunkt vorhanden und vorne, Texturen vorhanden, keine Tangenten-Attribute (verursachten NaN-Bildfehler) | ✅ | `apps/web/test/assets.test.ts` (14 Waffen). Anlass: Version vom 16.12. hatte den Mündungspunkt verloren (Mündungsfeuer/Leuchtspur am Griff) |
 | Ego-Ansicht mit echten Armen: Arme des Spielermodells (Team-Ärmel), Handschuh ab dem Handgelenk mit glatter Bündchen-Kante (Shader), Zwei-Knochen-IK an Griff und Handschutz, eigene Haltung für Pistole/Messer/Granate | 🔎 | Erste-Person-Bilder von 11 Waffen + Messer + Granate, keine Konsolenfehler. Haltung per Augenmaß eingestellt |
@@ -171,6 +174,9 @@ Stand 17.12., mit Fassaden (gleiches Skript; Wert ohne Fassaden in Klammern, dir
 Dreiecke 0,60 (0,38) / 0,48 (0,38) / 0,54 (0,32) / 0,43 (0,29) Mio. (Hauptbild + Schattenpass). Die Fassaden
 kosten also 7–14 Draw Calls und 0,1–0,23 Mio. Dreiecke; bei Detailstufe < 0,5 entfallen Lamellen, Sprossen und Gitter.
 Mit Decals: DUSTFRONT 152, IRONWORKS 142, NEON DISTRICT 111, FROSTLINE 141 Draw Calls (+2), Dreiecke praktisch unverändert.
+Mit Ladenschildern, Brüstungen und Dachaufbauten (gleiches Skript): DUSTFRONT 163, IRONWORKS 146, NEON DISTRICT 119,
+FROSTLINE 145, ZE Outbreak 129 Draw Calls; Dreiecke 0,66 / 0,51 / 0,59 / 0,48 / 0,54 Mio. Die Brüstungen nutzen das
+Material der Wand darunter – das kostet je Wandmaterial einen Draw Call (plus Schattenpass); die Schilder 1–2.
 
 **FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
 eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
@@ -198,6 +204,6 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten, bessere Positionierung.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
-6. Maps: Ladenschilder an Fassaden, Dachkanten mit Brüstungen und Dachaufbauten; Fahrzeug-Deko (ZE Outbreak) als Modell.
+6. Maps: weitere Fahrzeuge als Deckung (Autos/Transporter mit passender Kollision), Vegetation/Bodenbewuchs, begehbare Dächer mit echter Kollision.
 7. Audio: Hall je Raumgröße (statt ein Innenraumhall für alle), Material-abhängige Reflexionen.
 8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.

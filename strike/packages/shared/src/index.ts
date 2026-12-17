@@ -12,7 +12,7 @@ export * from './rating';
 export * from './world/types';
 export * from './world/collision';
 export * from './maps';
-export { MapBuilder } from './maps/builder';
+export { MapBuilder, HELI_PARTS } from './maps/builder';
 export * from './sim/types';
 export { Simulation, zombieSpeed } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';

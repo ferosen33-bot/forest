@@ -11,7 +11,7 @@ export function assetUrl(path: string): string {
   return `${import.meta.env.BASE_URL}assets/${path}`;
 }
 
-const pending = new Set<Promise<unknown>>();
+const pending = new Map<Promise<unknown>, string>();
 let failures: string[] = [];
 
 export function track<T>(p: Promise<T>, what: string): Promise<T> {
@@ -23,7 +23,7 @@ export function track<T>(p: Promise<T>, what: string): Promise<T> {
     () => undefined,
     () => undefined,
   );
-  pending.add(settled);
+  pending.set(settled, what);
   void settled.finally(() => pending.delete(settled));
   return q;
 }
@@ -32,8 +32,10 @@ export function track<T>(p: Promise<T>, what: string): Promise<T> {
 export async function whenLoaded(timeoutMs = 20000): Promise<string[]> {
   const t0 = performance.now();
   while (pending.size && performance.now() - t0 < timeoutMs) {
-    await Promise.race([Promise.all([...pending]), new Promise((r) => setTimeout(r, 250))]);
+    await Promise.race([Promise.all([...pending.keys()]), new Promise((r) => setTimeout(r, 250))]);
   }
+  // nach Ablauf der Wartezeit noch offene Ladevorgänge melden (Ladebildschirm geht trotzdem weg)
+  for (const what of pending.values()) failures.push(`${what}: Zeitüberschreitung`);
   const f = failures;
   failures = [];
   return f;

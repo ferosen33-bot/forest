@@ -6,6 +6,7 @@ import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 import { buildFacades } from './facades';
 import { buildDecals } from './decals';
+import { buildHeli } from './vehicles';
 
 export interface ThemeDef {
   skyTop: number;
@@ -679,22 +680,10 @@ export class MapRenderer {
         break;
       }
       case 'vehicle': {
-        // Evakuierungshubschrauber, Rumpf = Kollisionsbox 6.8 × 2.6 × 2.6
-        const body = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.6, 2.6), this.std(d.color ?? 0x2c3e50, 0.5, 0.4));
-        body.position.y = 1.3;
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 2.4), this.std(0x88aacc, 0.1, 0.3));
-        glass.position.set(-3.1, 1.7, 0);
-        const tail = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.6, 0.6), this.std(d.color ?? 0x2c3e50, 0.5, 0.4));
-        tail.position.set(5.8, 2.1, 0);
-        const rotor = new THREE.Mesh(new THREE.BoxGeometry(12, 0.08, 0.4), this.std(0x111111, 0.6));
-        rotor.position.set(0, 3.2, 0);
-        const rotor2 = rotor.clone();
-        rotor2.rotation.y = Math.PI / 2;
-        const hub = new THREE.Group();
-        hub.add(rotor, rotor2);
-        g.add(body, glass, tail, hub);
-        hub.userData.dynamic = true;
-        this.animated.push((_t, dt) => (hub.rotation.y += dt * 2.5));
+        // Rettungshubschrauber (Modell, siehe vehicles.ts); Kollision = HELI_PARTS
+        const h = buildHeli((c, r, m) => this.std(c, r, m), () => this.disposed);
+        g.add(h.group);
+        this.animated.push(h.animate);
         break;
       }
       case 'snowbank': {
@@ -996,7 +985,8 @@ export class MapRenderer {
       const m = o as THREE.Mesh;
       // Prop-Geometrien sind geteilt (props.ts) – nur die Instanzpuffer freigeben
       if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
-      else if (m.isMesh) m.geometry.dispose();
+      // geteilte Modell-Geometrien (vehicles.ts) bleiben im Zwischenspeicher
+      else if (m.isMesh && !m.userData.sharedGeo) m.geometry.dispose();
     });
     for (const d of this.disposables) d.dispose();
   }

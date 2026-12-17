@@ -1,9 +1,9 @@
 # Credits & Lizenzen der externen Assets
 
 Die meisten unten genannten Dateien stehen unter **CC0 1.0 (Public Domain)**; dort ist eine Namensnennung nicht
-vorgeschrieben, wird hier aber trotzdem gemacht. **Ausnahme: die Schusswaffen-Modelle stehen unter CC BY 4.0** –
-die vorgeschriebene Namensnennung (Autor, Titel, Quelle, Lizenz, Hinweis auf Änderungen) steht im Abschnitt
-„Waffenmodelle“. Die Dateien liegen in `apps/web/public/assets/`. Sie wurden
+vorgeschrieben, wird hier aber trotzdem gemacht. **Ausnahmen: die Schusswaffen-Modelle, einige Map-Props und der
+Rettungshubschrauber stehen unter CC BY 4.0** – die vorgeschriebene Namensnennung (Autor, Titel, Quelle, Lizenz,
+Hinweis auf Änderungen) steht in den Abschnitten „Waffenmodelle“ und „Map-Props“ (auch im Spiel unter „Credits“). Die Dateien liegen in `apps/web/public/assets/`. Sie wurden
 mit den Skripten in `tools/assets/` heruntergeladen bzw. aufbereitet: verkleinert, neu kodiert und
 geschnitten. Am Inhalt wurde nichts erfunden oder hinzugefügt.
 
@@ -101,6 +101,12 @@ Klimagerät auf ~35 % der Dreiecke vereinfacht). Kisten werden auf ihre Kollisio
 | Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
 | Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |
 | Klimagerät (`aircon`) | „Exterior Aircon Unit“ | Monsta3D | CC0 | https://polyhaven.com/a/exterior_aircon_unit |
+| Rettungshubschrauber (`heli`, ZE Outbreak) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
+
+**Änderungen am Hubschrauber** (mit `tools/assets/convert_vehicle.mjs`): auf 90 % skaliert, Ursprung in die
+Kabinenmitte verlegt, Hauptrotor als eigener Knoten (dreht sich im Spiel), Materialien von Spec/Gloss auf
+Metal/Rough umgestellt, Geometrie quantisiert. Die Kollision im Spiel folgt den Maßen von Kabine, Heckausleger und
+Leitwerk.
 
 ## Kampfmesser – Quaternius „Ultimate Gun Pack“ (CC0)
 
