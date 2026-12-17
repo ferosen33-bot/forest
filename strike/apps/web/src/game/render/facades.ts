@@ -69,7 +69,7 @@ interface Face {
 }
 
 /** Räumliche Abfrage gegen die Kollisionswelt (Raster-Buckets für Tempo). */
-class Solids {
+export class Solids {
   private readonly cell = 8;
   private readonly buckets = new Map<number, Brush[]>();
   constructor(
@@ -112,8 +112,25 @@ class Solids {
   }
 }
 
+/** Wandstück für Wand-Decals: `a`/`b` sind die Endpunkte am Boden auf der Wandfläche, `n` die Außennormale. */
+export interface FacadeSpot {
+  kind: 'free' | 'door';
+  a: [number, number, number];
+  b: [number, number, number];
+  n: [number, number, number];
+  ground: number;
+  top: number;
+  seed: number;
+}
+
 /** Plant alle Fassaden-Boxen einer Map (rein, deterministisch). */
 export function facadeBoxes(map: MapDef): FacadeBox[] {
+  return facadePlan(map).boxes;
+}
+
+/** Fassaden-Boxen plus freie Wandstücke (für Wand-Decals). */
+export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[] } {
+  const spots: FacadeSpot[] = [];
   const style = STYLE[map.theme];
   const solidList = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   // Wandmontierte Deko (Klimageräte, Schilder, Markisen, Rohre, Kabel …) als Hindernis, damit nichts überlappt
@@ -341,18 +358,27 @@ export function facadeBoxes(map: MapDef): FacadeBox[] {
         const walk = clear(f, ua + 0.15, ub - 0.15, g + 0.05, g + 2.1, 0.3);
         let gap: readonly [number, number] | null = null;
         if (walk) {
+          let win = false,
+            door = false;
           if (style === 'med') {
-            if (r < 0.22) gap = doorAt(f, uc, g, bh);
-            else if (r < 0.62) windowAt(f, uc, g + 1.05, 1.0, 1.3, bh, true);
+            if (r < 0.22) door = !!(gap = doorAt(f, uc, g, bh));
+            else if (r < 0.62) win = windowAt(f, uc, g + 1.05, 1.0, 1.3, bh, true);
           } else if (style === 'ind') {
             if (r < 0.32 && bw >= 3.2) gap = rollAt(f, uc, g, Math.min(3.2, bw - 0.6), bh);
-            else if (r < 0.48) gap = doorAt(f, uc, g, bh);
-            else if (r < 0.82) windowAt(f, uc, g + 1.15, 2.1, 1.3, bh, true);
+            else if (r < 0.48) door = !!(gap = doorAt(f, uc, g, bh));
+            else if (r < 0.82) win = windowAt(f, uc, g + 1.15, 2.1, 1.3, bh, true);
           } else {
-            if (r < 0.2) gap = doorAt(f, uc, g, bh);
+            if (r < 0.2) door = !!(gap = doorAt(f, uc, g, bh));
             else if (r < 0.38 && bw >= 2.8) gap = rollAt(f, uc, g, Math.min(2.6, bw - 0.5), bh);
-            else if (r < 0.85) windowAt(f, uc, g + 1.0, 1.15, 1.4, bh, true);
+            else if (r < 0.85) win = windowAt(f, uc, g + 1.0, 1.15, 1.4, bh, true);
           }
+          // freie Wandstücke und Türen merken (Plakate, Graffiti, Hausnummern; siehe decals.ts)
+          const spot = (kind: FacadeSpot['kind'], u0: number, u1: number) => {
+            const n: [number, number, number] = f.axis === 'x' ? [f.sign, 0, 0] : [0, 0, f.sign];
+            spots.push({ kind, a: pt(f, u0, g, 0), b: pt(f, u1, g, 0), n, ground: g, top: f.top, seed: bh });
+          };
+          if (!gap && !win) spot('free', Math.max(ua + 0.25, f.u0 + 0.6), Math.min(ub - 0.25, f.u1 - 0.6));
+          else if (door && gap) spot('door', gap[0], gap[1]);
           // Sockel (um Türen/Tore herum ausgespart)
           const pc: RGB = style === 'med' ? [0.62, 0.55, 0.46] : [0.7, 0.7, 0.7];
           const pm: FacadeMat = style === 'med' ? 'paint' : 'concrete';
@@ -396,7 +422,7 @@ export function facadeBoxes(map: MapDef): FacadeBox[] {
       }
     }
   }
-  return out;
+  return { boxes: out, spots };
 }
 
 // ------------------------------------------------------------------ Darstellung
@@ -483,10 +509,11 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
 }
 
 /** Baut die Fassaden einer Map als wenige zusammengefasste Meshes. */
-export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[] } {
+export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; spots: FacadeSpot[] } {
   const group = new THREE.Group();
   group.name = 'facades';
-  let boxes = facadeBoxes(map);
+  const plan = facadePlan(map);
+  let boxes = plan.boxes;
   // geringe Detailstufe: nur die großen Formen (keine Lamellen/Sprossen/Gitter)
   if (detail < 0.5) boxes = boxes.filter((b) => b.depth >= 0.03 || b.kind !== 'window' || b.mat === 'glass' || b.mat === 'lit');
   const bufs = new Map<FacadeMat, Buf>();
@@ -507,5 +534,5 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     group.add(mesh);
     geometries.push(geo);
   }
-  return { group, boxes: boxes.length, geometries };
+  return { group, boxes: boxes.length, geometries, spots: plan.spots };
 }

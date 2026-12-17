@@ -5,6 +5,7 @@ import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 import { buildFacades } from './facades';
+import { buildDecals } from './decals';
 
 export interface ThemeDef {
   skyTop: number;
@@ -380,14 +381,22 @@ export class MapRenderer {
     for (const e of extras) this.group.add(e);
   }
 
-  /** Anzahl Fassaden-Bauteile (Diagnose) */
+  /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
   facadeBoxes = 0;
+  decalCount = 0;
   /** Fenster, Türen, Rolltore, Fallrohre usw. auf den Gebäudeblöcken (nur Optik, siehe facades.ts) */
   private buildFacadeDetail() {
     const f = buildFacades(this.map, this.quality.textures, this.quality.decorDetail);
     this.facadeBoxes = f.boxes;
     this.group.add(f.group);
     this.disposables.push(...f.geometries);
+    // Flecken, Risse, Kanaldeckel, Plakate, Graffiti … (1 Draw Call)
+    const d = buildDecals(this.map, f.spots);
+    this.decalCount = d.count;
+    if (d.mesh) {
+      this.group.add(d.mesh);
+      this.disposables.push(d.mesh.geometry, d.mesh.material as THREE.Material);
+    }
   }
 
   /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
