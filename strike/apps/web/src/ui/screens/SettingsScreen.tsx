@@ -117,6 +117,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
           <>
             <Slider label="Gesamtlautstärke" value={s.masterVolume} min={0} max={1} step={0.01} onChange={(v) => set({ masterVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Spielgeräusche" value={s.sfxVolume} min={0} max={1} step={0.01} onChange={(v) => set({ sfxVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
+            <Slider label="Umgebung" value={s.ambienceVolume} min={0} max={1} step={0.01} onChange={(v) => set({ ambienceVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Oberfläche" value={s.uiVolume} min={0} max={1} step={0.01} onChange={(v) => set({ uiVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <p className="hint">Räumlicher Klang per HRTF. Kopfhörer empfohlen.</p>
           </>

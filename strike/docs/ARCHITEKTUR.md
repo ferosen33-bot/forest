@@ -101,3 +101,10 @@ Echte Aufnahmen (CC0, `public/assets/sounds/`, aufbereitet mit `tools/assets/pre
 - Schritte je Untergrund und Landen.
 
 Synthetisch bleiben Treffer, Explosionen, Zombies, UI sowie der Rückfall, solange Samples noch laden. Räumlich per `PannerNode` (HRTF), Distanz-Tiefpass, Verdeckung per Sichtlinien-Test, Schallverzögerung.
+
+Umgebungsatmo (`game/audio/ambience.ts` + `AudioEngine.setAmbience/updateAmbience`, Dateien aus `tools/assets/prepare_ambience.py`):
+
+- Je Map-Thema ein Preset aus Flächen (CC0-Schleifen, je zwei versetzte Abspielköpfe links/rechts für Stereo), prozeduralem Windpfeifen (Rauschen durch zwei wandernde Bandpässe) und zufälligen Einzelgeräuschen in 18–200 m Entfernung (HRTF).
+- Schleifen liegen mit 0,5 s periodischem Vor-/Nachlauf in der Datei; gespielt wird nur `loopStart..loopEnd`, damit die Naht auch bei nicht entfernter MP3-Encoder-Verzögerung sauber bleibt.
+- `enclosure()` prüft ~5×/s per Strahlen (Decke nach oben, Wände seitlich), wie „drinnen“ der Hörer ist; die Atmo wird dann per Tiefpass und Pegel gedämpft. Gitter (shootThrough) zählen nicht.
+- Eigener Pfad am Kompressor vorbei direkt in den Master, Lautstärke über `settings.ambienceVolume`; Blendgranaten-Pfeifen dämpft auch die Atmo.

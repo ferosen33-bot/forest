@@ -135,9 +135,22 @@ prozedural auf die Haut-Textur gemalt.
 | Schritte Schnee | „42 Snow and Gravel Footsteps“, https://opengameart.org/content/42-snow-and-gravel-footsteps | Corsica_S (hochgeladen von qubodup) | CC0 |
 | Schritte Metall | „Metal footsteps on concrete“, https://opengameart.org/content/metal-footsteps-on-concrete | Thimras | CC0 |
 | Schritte Holz | „Footsteps“, https://opengameart.org/content/footsteps-0 | GboxMikeFozzy | CC0 |
+| Atmo: Außenluft (Wüste, Neon, Training) | „AMB Outside 1“, https://opengameart.org/content/amb-outside-1 | Kresiek The Furry | CC0 |
+| Atmo: Vögel (Wüste, Training) | „Ambient Bird Sounds“, https://opengameart.org/content/ambient-bird-sounds | isaiah658 | CC0 |
+| Atmo: elektrisches Stadtbrummen | „Scifi City - Ambient Loop“, https://opengameart.org/content/scifi-city-ambient-loop | TinyWorlds | CC0 |
+| Atmo: Straßenverkehr (fern, gefiltert) | „High traffic road sounds“, https://opengameart.org/content/high-traffic-road-sounds | IgnasD | CC0 |
+| Atmo: Wind | „Mild Wind Background Noise“ (Datei „wind background noise 2.wav“), https://opengameart.org/content/mild-wind-background-noise | Bashar3A | CC0 |
+| Atmo: ferne Sirenen (Neon, Outbreak) | „Sirens and Alarm Noise“, https://opengameart.org/content/sirens-and-alarm-noise | aquinn | CC0 |
+| Atmo: Möwen (Industrie/Hafen) | „Solo Seagull Sound Effects“, https://opengameart.org/content/solo-seagull-sound-effects | Rango Mango | CC0 |
+| Atmo: dunkle Drones (Outbreak) | „Dark Ambiences“, https://opengameart.org/content/dark-ambiences | Ogrebane | CC0 |
 
 Die Geräusche wurden mit `tools/assets/prepare_sounds.py` aufbereitet: einzelne Schüsse herausgeschnitten,
 mit Equalizer, synthetischen Tiefton-/Knall-Schichten, Slapback und Raumanteil sowie Sättigung nachbearbeitet,
 normalisiert und als Mono-MP3 zu Sprites zusammengefasst. Der Nachhall je Map entsteht zur Laufzeit
 (prozedurale Impulsantwort in `audio.ts`). Die Zuordnung liegt in
 `apps/web/src/game/audio/soundManifest.gen.ts`.
+
+Die Umgebungsatmo wurde mit `tools/assets/prepare_ambience.py` aufbereitet: Ausschnitte gefiltert, auf gleiche
+Lautheit gebracht und durch Überblendung zu nahtlosen Schleifen gemacht; Einzelgeräusche als Sprites
+(`ambienceManifest.gen.ts`). Das Windpfeifen (Frostline, Outbreak, Industrie, Wüste) ist prozedural
+(gefiltertes Rauschen) und stammt aus keiner Aufnahme.

@@ -1,7 +1,9 @@
-import { MATERIALS, type MaterialId, type SurfaceClass, type WeaponDef } from '@strike/shared';
+import { MATERIALS, type MaterialId, type SurfaceClass, type ThemeId, type WeaponDef } from '@strike/shared';
 import { settings } from '../../settings';
 import { assetUrl } from '../render/assets';
 import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
+import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
+import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 
 /**
  * Audio-Engine (WebAudio).
@@ -11,9 +13,13 @@ import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
  * - Alles andere (Explosionen, UI, Zombies …) sowie der Rückfall, solange Samples nicht geladen sind:
  *   prozedurale Synthese.
  * Räumlich über HRTF-Panner, Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
+ * - Umgebungsatmo je Map (ambience.ts): CC0-Flächen als nahtlose Schleifen (Stereo durch zwei versetzte
+ *   Abspielköpfe), prozedurales Windpfeifen, zufällige räumliche Einzelgeräusche; drinnen gedämpft.
  */
 
 type Vec = { x: number; y: number; z: number };
+/** Grundpegel der Umgebungsatmo relativ zur Einstellung (gemessen: ≈ −34 dBFS RMS bei 70 %, draußen) */
+const AMB_LEVEL = 1.5;
 
 export class AudioEngine {
   ctx: AudioContext | null = null;
@@ -33,6 +39,16 @@ export class AudioEngine {
   private reverb!: ConvolverNode;
   private room: [number, number] = [1.2, 0.55];
   private samplesRequested = false;
+  /** Umgebungsatmo: Lautstärke (Einstellung) → Dämpfung drinnen (Tiefpass) → master */
+  private amb!: GainNode;
+  private ambLP!: BiquadFilterNode;
+  private ambTheme: ThemeId | null = null;
+  private ambStarted = false;
+  private ambStop: (() => void)[] = [];
+  private ambNext = new Map<AmbienceEvent, number>();
+  private whistle: { bp: BiquadFilterNode[]; gain: GainNode; level: number; next: number } | null = null;
+  private duck = 1;
+  private ambRestart: ReturnType<typeof setTimeout> | undefined;
 
   ensure() {
     if (this.ctx) {
@@ -52,6 +68,13 @@ export class AudioEngine {
     this.ui.connect(this.comp);
     this.comp.connect(this.master);
     this.master.connect(this.ctx.destination);
+    this.amb = this.ctx.createGain();
+    this.ambLP = this.ctx.createBiquadFilter();
+    this.ambLP.type = 'lowpass';
+    this.ambLP.frequency.value = 14000;
+    this.ambLP.Q.value = 0.5;
+    this.ambLP.connect(this.amb);
+    this.amb.connect(this.master);
     this.revIn = this.ctx.createGain();
     this.reverb = this.ctx.createConvolver();
     const revOut = this.ctx.createGain();
@@ -67,6 +90,7 @@ export class AudioEngine {
     this.applyVolumes();
     settings.subscribe(() => this.applyVolumes());
     this.loadSamples();
+    this.startAmbience();
   }
 
   /**
@@ -120,13 +144,192 @@ export class AudioEngine {
     for (const g of Object.values(SOUND_MANIFEST.guns)) files.add(g.near.file).add(g.far.file);
     for (const c of Object.values(SOUND_MANIFEST.clips)) files.add(c.file);
     for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
+    for (const c of Object.values(AMBIENCE_MANIFEST.beds)) files.add(c.file);
+    for (const c of Object.values(AMBIENCE_MANIFEST.sprites)) files.add(c.file);
+    const bedFiles = new Set(Object.values(AMBIENCE_MANIFEST.beds).map((b) => b.file));
     for (const f of files) {
       void fetch(assetUrl(f))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => this.ctx!.decodeAudioData(b))
-        .then((buf) => this.buffers.set(f, buf))
+        .then((buf) => {
+          this.buffers.set(f, buf);
+          // Atmo neu aufbauen, sobald eine weitere Fläche da ist (Flächen starten einzeln, sobald geladen)
+          if (bedFiles.has(f) && this.ambTheme) {
+            clearTimeout(this.ambRestart);
+            this.ambRestart = setTimeout(() => this.startAmbience(), 250);
+          }
+        })
         .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
     }
+  }
+
+  /**
+   * Umgebungsatmo für ein Map-Thema (null = aus). Darf vor ensure() aufgerufen werden;
+   * die Wiedergabe beginnt dann mit dem Audio-Kontext.
+   */
+  setAmbience(theme: ThemeId | null) {
+    if (theme === this.ambTheme && this.ambStarted) return;
+    this.ambTheme = theme;
+    this.ambNext.clear();
+    this.startAmbience();
+  }
+
+  /** Aktuelles Atmo-Thema und Zahl laufender Flächen (für Tests/Diagnose). */
+  get ambienceState() {
+    return { theme: this.ambTheme, layers: this.ambStop.length };
+  }
+
+  private stopAmbienceNodes() {
+    for (const s of this.ambStop) s();
+    this.ambStop = [];
+    this.whistle = null;
+    this.ambStarted = false;
+  }
+
+  private startAmbience() {
+    if (!this.ctx) return;
+    this.stopAmbienceNodes();
+    if (!this.ambTheme) return;
+    const ctx = this.ctx;
+    const preset = AMBIENCE_PRESETS[this.ambTheme];
+    const t = ctx.currentTime;
+    const fadeOut = (g: GainNode, nodes: AudioScheduledSourceNode[]) => () => {
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setTargetAtTime(0, now, 0.3);
+      for (const n of nodes) n.stop(now + 1.5);
+    };
+    for (const mix of preset.beds) {
+      const bed = AMBIENCE_MANIFEST.beds[mix.bed];
+      const buf = bed && this.buffers.get(bed.file);
+      if (!bed || !buf) continue;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(mix.gain * 0.75, t, 0.8);
+      let dst: AudioNode = this.ambLP;
+      if (mix.lp) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = mix.lp;
+        lp.connect(dst);
+        dst = lp;
+      }
+      g.connect(dst);
+      // Zwei Abspielköpfe mit halber Schleifenlänge Versatz, links/rechts → breites, unkorreliertes Stereobild
+      const srcs: AudioBufferSourceNode[] = [];
+      const len = bed.loopEnd - bed.loopStart;
+      const off0 = Math.random() * len;
+      for (const [side, off] of [[-0.65, off0], [0.65, (off0 + len / 2) % len]] as const) {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.loopStart = bed.loopStart;
+        src.loopEnd = bed.loopEnd;
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = side;
+        src.connect(pan).connect(g);
+        src.start(t, bed.loopStart + off);
+        srcs.push(src);
+      }
+      this.ambStop.push(fadeOut(g, srcs));
+    }
+    if (preset.whistle > 0) {
+      // Windpfeifen: Rauschen durch zwei schmale Bandpässe, Frequenz und Pegel wandern (Böen)
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const bp = [520, 910].map((f) => {
+        const b = ctx.createBiquadFilter();
+        b.type = 'bandpass';
+        b.frequency.value = f;
+        b.Q.value = 7;
+        src.connect(b).connect(gain);
+        return b;
+      });
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = 0.3;
+      gain.connect(pan).connect(this.ambLP);
+      src.start(t);
+      this.whistle = { bp, gain, level: preset.whistle, next: 0 };
+      this.ambStop.push(fadeOut(gain, [src]));
+    }
+    this.ambStarted = this.ambStop.length > 0;
+  }
+
+  /**
+   * Pro Frame aufrufen: Böen, zufällige Einzelgeräusche und Dämpfung drinnen.
+   * enclosure 0..1 (siehe ambience.ts, enclosure()).
+   */
+  updateAmbience(enclosure: number) {
+    if (!this.ctx || !this.ambTheme || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const f = enclosureFilter(enclosure);
+    this.ambLP.frequency.setTargetAtTime(f.lp, t, 0.25);
+    this.applyAmbGain(f.gain);
+    const w = this.whistle;
+    if (w && t >= w.next) {
+      const gust = Math.random();
+      const dur = 1.2 + Math.random() * 2.5;
+      w.gain.gain.setTargetAtTime(w.level * 0.05 * (0.15 + gust * gust), t, dur * 0.45);
+      w.bp[0].frequency.setTargetAtTime(420 + gust * 380, t, dur * 0.5);
+      w.bp[1].frequency.setTargetAtTime(760 + gust * 620 + Math.random() * 120, t, dur * 0.5);
+      w.next = t + dur;
+    }
+    for (const ev of AMBIENCE_PRESETS[this.ambTheme].events) {
+      const next = this.ambNext.get(ev);
+      const rnd = (r: [number, number]) => r[0] + Math.random() * (r[1] - r[0]);
+      if (next === undefined) {
+        this.ambNext.set(ev, t + rnd(ev.every) * 0.5);
+        continue;
+      }
+      if (t < next) continue;
+      this.ambNext.set(ev, t + rnd(ev.every));
+      this.ambEvent(ev, rnd);
+    }
+  }
+
+  private ambGainTarget = -1;
+  private applyAmbGain(enc = 1) {
+    const v = AMB_LEVEL * settings.get().ambienceVolume * this.duck * enc;
+    if (Math.abs(v - this.ambGainTarget) < 0.005) return;
+    this.ambGainTarget = v;
+    this.amb.gain.setTargetAtTime(v, this.ctx!.currentTime, 0.3);
+  }
+
+  private ambEvent(ev: AmbienceEvent, rnd: (r: [number, number]) => number) {
+    const sp = AMBIENCE_MANIFEST.sprites[ev.sprite];
+    if (!sp || !this.buffers.get(sp.file) || this.voices > 40) return;
+    const ctx = this.ctx!;
+    const a = Math.random() * Math.PI * 2;
+    const d = rnd(ev.dist);
+    const L = this.listenerPos;
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = d * 0.6; // ferne, laute Quelle: Pegel steckt in ev.gain, Panner liefert Richtung
+    p.rolloffFactor = 1;
+    const x = L.x + Math.cos(a) * d,
+      y = L.y + rnd(ev.height),
+      z = L.z + Math.sin(a) * d;
+    if (p.positionX) {
+      p.positionX.value = x;
+      p.positionY.value = y;
+      p.positionZ.value = z;
+    } else p.setPosition(x, y, z);
+    let dst: AudioNode = this.ambLP;
+    p.connect(dst);
+    dst = p;
+    if (ev.lp) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = ev.lp;
+      lp.connect(dst);
+      dst = lp;
+    }
+    this.sprite(sp, dst, ctx.currentTime, { gain: ev.gain, rate: rnd(ev.rate) });
   }
 
   /** Anzahl geladener Sample-Dateien (für Tests/Diagnose). */
@@ -170,6 +373,8 @@ export class AudioEngine {
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
     this.ui.gain.value = s.uiVolume;
+    this.ambGainTarget = -1;
+    this.applyAmbGain();
   }
 
   setListener(pos: Vec, fwd: Vec, up: Vec = { x: 0, y: 1, z: 0 }) {
@@ -488,6 +693,7 @@ export class AudioEngine {
   setRinging(amount: number) {
     if (!this.ctx) return;
     if (amount <= 0.01) {
+      this.duck = 1;
       if (this.ringing) {
         this.ringing.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
         const r = this.ringing;
@@ -507,6 +713,7 @@ export class AudioEngine {
     }
     this.ringing.gain.gain.setTargetAtTime(0.08 * amount, this.ctx.currentTime, 0.05);
     this.sfx.gain.setTargetAtTime(settings.get().sfxVolume * (1 - amount * 0.8), this.ctx.currentTime, 0.1);
+    this.duck = 1 - amount * 0.8;
   }
 
   beep(pos: Vec, urgent: boolean) {

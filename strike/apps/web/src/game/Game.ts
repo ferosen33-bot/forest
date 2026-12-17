@@ -39,6 +39,7 @@ import {
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
 import { audio } from './audio/audio';
+import { enclosure } from './audio/ambience';
 import { HudStore, type KillEntry } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { Predictor } from './predict';
@@ -144,6 +145,9 @@ export class Game {
   private alivePrev = false;
   private lastEye = new THREE.Vector3();
   private disposed = false;
+  /** Umgebungsatmo: geglättete Raumerkennung (0 draußen … 1 drinnen), Zeitpunkt der letzten Prüfung */
+  private ambEnc = -1;
+  private ambCheck = 0;
 
   constructor(
     readonly container: HTMLElement,
@@ -208,6 +212,7 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    audio.setAmbience(null);
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.unsub();
@@ -291,6 +296,8 @@ export class Game {
     const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45] };
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
+    audio.setAmbience(map.theme);
+    this.ambEnc = -1;
     this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1));
     this.scene.background = null;
     if (hasPhotoSky(map.theme)) {
@@ -1088,6 +1095,13 @@ export class Game {
     this.lastEye.copy(eye);
     const fwd = dirFromAngles(yaw, pitch);
     audio.setListener({ x: eye.x, y: eye.y, z: eye.z }, fwd);
+    // Atmo: Raumerkennung (Dach/Wände) ~5× pro Sekunde, geglättet
+    if (now - this.ambCheck > 200 && this.world) {
+      this.ambCheck = now;
+      const e = enclosure(this.world, eye);
+      this.ambEnc = this.ambEnc < 0 ? e : this.ambEnc + (e - this.ambEnc) * 0.5;
+    }
+    audio.updateAmbience(Math.max(0, this.ambEnc));
     // Viewmodel
     this.vm!.visible = pred.alive;
     this.vm!.update(dt, now, pred.gun, { speed: horizontalSpeed(pred.move), onGround: pred.move.onGround, yaw: this.input.yaw, pitch: this.input.pitch, duck: pred.move.duck, scoped: zoom < 1, bob: this.s.viewmodelBob });

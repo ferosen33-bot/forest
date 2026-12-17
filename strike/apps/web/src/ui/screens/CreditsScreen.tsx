@@ -75,7 +75,8 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>
           <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
-            von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy (OpenGameArt)
+            von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy; Umgebungsatmo (Wind, Verkehr,
+            Stadt, Vögel, Möwen, Sirenen, Drones) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango, Ogrebane (alle OpenGameArt)
           </li>
         </ul>
         <p className="hint">Alles Übrige (Map-Geometrie, übrige Deko, Ausrüstung der Figuren, Effekte, UI) wird im Spiel prozedural erzeugt. Vollständige Liste: CREDITS.md im Quellcode.</p>

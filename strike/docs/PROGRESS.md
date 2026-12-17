@@ -16,9 +16,9 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 158 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
+| `npm test` (Vitest) | 167 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., auch nach Fassaden und Decals) |
+| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., auch nach Fassaden, Decals und Umgebungsatmo) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -101,6 +101,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Viewmodel: Feder-Rückstoß mit Überschwingen, Hülsenauswurf, Nachlade-Animation (Magazin raus/rein), Landen/Wechsel einfedern, Kamera-Punch (rein visuell) | 🔎 | Standbilder; das Bewegungsgefühl lässt sich automatisiert nicht bewerten |
 | Räumliches Audio mit echten Aufnahmen (CC0): Schüsse je Waffe in Nah-/Fernvariante, Nachladen, Ziehen, Leerklicken, Schritte je Untergrund; Rest synthetisch | 🔎 | Im Browser geprüft: alle 41 MP3-Dateien laden (HTTP 200) und dekodieren mit exakter Sprite-Länge. **Wie es klingt, ist nicht automatisiert prüfbar** |
 | Schuss-Sounddesign: Aufnahme + Tiefton-/Knall-Schichten, EQ, Slapback, Sättigung je Waffenklasse; Nachhall je Map (prozedurale Impulsantwort) | 🔎 | Spektralanalyse: vorher <1 % Energie unter 120 Hz und Stille nach 10 ms, jetzt z. B. Ravager 58 % unter 120 Hz, Ausklang 0,2–0,5 s. Klangeindruck nur per Gehör beurteilbar |
+| Umgebungsatmo je Map: CC0-Aufnahmen (Wind, Außenluft, Vögel, fernen Verkehr, Stadtbrummen) als nahtlose Schleifen in Stereo, prozedurales Windpfeifen mit Böen, zufällige räumliche Einzelgeräusche (Möwen am Hafen, ferne Sirenen, Drones in der Quarantänezone); unter Dächern gedämpft (Raumerkennung per Strahlen); eigener Regler „Umgebung“ | 🔎 / ✅ | Headless-Chromium mit Analyser an der Ausgabe: Atmo hörbar auf DUSTFRONT, FROSTLINE, NEON, IRONWORKS, ZE Outbreak (Median ≈ −37 bis −41 dBFS bei 70 %), Regler auf 0 ⇒ −120 dBFS; Möwen/Sirenen/Drones werden ausgelöst. Schleifennaht nach MP3-Dekodierung ohne Sprung (mit und ohne Encoder-Verzögerung). `ambience.test.ts` (9 Tests): Presets/Dateien vollständig, Raumerkennung (Feld ≈ 0, Raum > 0,9, Gasse ohne Dach und Gitterdach draußen, überdachter ZE-Start drinnen). **Klangeindruck nur per Gehör beurteilbar** |
 
 ## UI
 
@@ -196,4 +197,5 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 4. Bots: Granaten, bessere Positionierung.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
 6. Maps: Ladenschilder an Fassaden, Dachkanten mit Brüstungen und Dachaufbauten; Fahrzeug-Deko (ZE Outbreak) als Modell.
-7. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.
+7. Audio: positionsfeste Klangquellen an Map-Objekten (Klimageräte, Neonröhren, Feuerfässer), Innenraum-Hall getrennt vom Außenhall.
+8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.

@@ -111,6 +111,8 @@ export interface Settings {
   masterVolume: number;
   sfxVolume: number;
   uiVolume: number;
+  /** Umgebungsatmo (Wind, Stadt, Möwen …) */
+  ambienceVolume: number;
   crosshair: CrosshairSettings;
   keys: Record<Action, string>;
   perfOverlay: boolean;
@@ -145,6 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 0.8,
   sfxVolume: 0.9,
   uiVolume: 0.6,
+  ambienceVolume: 0.7,
   crosshair: { style: 'cross', color: '#4dff88', size: 6, gap: 4, thickness: 2, outline: true, dynamic: true, opacity: 1 },
   keys: { ...DEFAULT_KEYS },
   perfOverlay: true,
