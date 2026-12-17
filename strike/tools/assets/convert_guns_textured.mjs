@@ -268,7 +268,8 @@ for (const [id, cfg] of Object.entries(GUNS)) {
   // Tangenten verwerfen: nach Vereinfachen/Verschweißen können sie parallel zur Normale liegen (Bitangente 0 → NaN);
   // three.js berechnet den Tangentenraum dann per Ableitung im Shader
   for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) prim.setAttribute('TANGENT', null);
-  await doc.transform(prune());
+  // keepLeaves: sonst entfernt prune den leeren Knoten „muzzle“
+  await doc.transform(prune({ keepLeaves: true }));
   // Vertex-Daten quantisieren (KHR_mesh_quantization, halbiert die Größe)
   await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }));
   root.getAsset().extras = cfg.scope ? { textured: true, scope: cfg.scope } : { textured: true };

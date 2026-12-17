@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 16.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -16,9 +16,9 @@ Stand: 16.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 87 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
+| `npm test` (Vitest) | 101 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (16.12., inkl. neuer Credits-Test) |
+| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12.) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -92,6 +92,9 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Animationen (Quaternius Universal Animation Library 1+2, CC0): Idle/Gehen/Rennen/Ducken/Springen/Sterben, Ober-/Unterkörper getrennt, Beine drehen in Laufrichtung, Arme per IK an der Waffe, Blick nach oben/unten, Bombe legen, Zombie-Gang/-Angriff | 🔎 | Standbilder je Zustand; Kopfhöhe stehend/geduckt gegen die Hitbox gemessen (1,65/1,2 m vs. 1,66/1,2 m). Flüssigkeit der Bewegung nicht automatisiert bewertbar |
 | Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
 | Waffenmodelle: 13 realistische texturierte Modelle (Sketchfab-Autoren, CC BY 4.0, Namensnennung in `CREDITS.md` und im Menü „Credits“), ein Atlas-Material je Waffe; Messer Quaternius (CC0) | 🔎 | Screenshot-Bogen aller 14 Waffen, Erste-Person-Bilder von 8 Waffen, keine Konsolenfehler; E2E prüft die Credits-Seite |
+| Waffendateien: Mündungspunkt vorhanden und vorne, Texturen vorhanden, keine Tangenten-Attribute (verursachten NaN-Bildfehler) | ✅ | `apps/web/test/assets.test.ts` (14 Waffen). Anlass: Version vom 16.12. hatte den Mündungspunkt verloren (Mündungsfeuer/Leuchtspur am Griff) |
+| Ego-Ansicht mit echten Armen: Arme des Spielermodells (Team-Ärmel), Handschuh ab dem Handgelenk mit glatter Bündchen-Kante (Shader), Zwei-Knochen-IK an Griff und Handschutz, eigene Haltung für Pistole/Messer/Granate | 🔎 | Erste-Person-Bilder von 11 Waffen + Messer + Granate, keine Konsolenfehler. Haltung per Augenmaß eingestellt |
+| Treffer-Reaktion der Figuren (Oberkörper/Kopf zucken je nach Schussrichtung und Schaden) | 🔎 | Im Browser gemessen: Kopftreffer neigt Oberkörper ~13°, Kopf ~27°, nach 1 s wieder in Ruhe. Im Match nur über E2E-Lauf ohne Fehler, nicht als Bild |
 | Viewmodel: Feder-Rückstoß mit Überschwingen, Hülsenauswurf, Nachlade-Animation (Magazin raus/rein), Landen/Wechsel einfedern, Kamera-Punch (rein visuell) | 🔎 | Standbilder; das Bewegungsgefühl lässt sich automatisiert nicht bewerten |
 | Räumliches Audio mit echten Aufnahmen (CC0): Schüsse je Waffe in Nah-/Fernvariante, Nachladen, Ziehen, Leerklicken, Schritte je Untergrund; Rest synthetisch | 🔎 | Im Browser geprüft: alle 41 MP3-Dateien laden (HTTP 200) und dekodieren mit exakter Sprite-Länge. **Wie es klingt, ist nicht automatisiert prüfbar** |
 | Schuss-Sounddesign: Aufnahme + Tiefton-/Knall-Schichten, EQ, Slapback, Sättigung je Waffenklasse; Nachhall je Map (prozedurale Impulsantwort) | 🔎 | Spektralanalyse: vorher <1 % Energie unter 120 Hz und Stille nach 10 ms, jetzt z. B. Ravager 58 % unter 120 Hz, Ausklang 0,2–0,5 s. Klangeindruck nur per Gehör beurteilbar |

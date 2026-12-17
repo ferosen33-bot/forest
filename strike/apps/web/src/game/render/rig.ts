@@ -471,6 +471,8 @@ export class RigCharacter {
   private recoil = 0;
   private wasFiring = false;
   private reloadT = 0;
+  /** Treffer-Zucken: Rückneigung (+ = nach hinten), Drehung um die Hochachse, Kopf */
+  private fl = { back: 0, twist: 0, head: 0 };
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
   readonly weaponHolder = new THREE.Group();
   muzzleLocal = new THREE.Vector3(0, 0.05, -0.7);
@@ -621,18 +623,30 @@ export class RigCharacter {
     this.object.updateMatrixWorld(true);
     const B = this.bones;
     if (legs !== 0) for (const n of ['spine_01', 'spine_02', 'spine_03']) rotateBoneAxis(B[n], UP, legs / 3);
+    // Treffer-Zucken klingt schnell ab (additiv auf die Blickneigung)
+    const F = this.fl;
+    const k = Math.exp(-dt * 9);
+    F.back *= k;
+    F.twist *= k;
+    F.head *= k;
+    const root = this.object.parent!;
+    const right = _v1.set(1, 0, 0).transformDirection(root.matrixWorld).clone();
     if (s.zombie || s.planting) {
       this.weaponHolder.visible = false;
+      if (s.alive) {
+        rotateBoneAxis(B.spine_03, right, F.back * 0.8);
+        rotateBoneAxis(B.Head, right, F.head);
+        if (F.twist) rotateBoneAxis(B.spine_03, UP, -F.twist);
+      }
       return;
     }
     // Blickneigung: Brust/Hals/Kopf nach rechts-Achse des Körpers drehen
-    const root = this.object.parent!;
-    const right = _v1.set(1, 0, 0).transformDirection(root.matrixWorld).clone();
     const p = s.pitch;
-    rotateBoneAxis(B.spine_02, right, p * 0.22);
-    rotateBoneAxis(B.spine_03, right, p * 0.25);
+    rotateBoneAxis(B.spine_02, right, p * 0.22 + F.back * 0.5);
+    rotateBoneAxis(B.spine_03, right, p * 0.25 + F.back * 0.6);
     rotateBoneAxis(B.neck_01, right, p * 0.18);
-    rotateBoneAxis(B.Head, right, p * 0.2);
+    rotateBoneAxis(B.Head, right, p * 0.2 + F.head);
+    if (F.twist) rotateBoneAxis(B.spine_03, UP, -F.twist);
     if (s.armed === 'none') {
       this.weaponHolder.visible = false;
       return;
@@ -678,6 +692,14 @@ export class RigCharacter {
 
   private deathClip = 'death';
 
+  /** Treffer: back = Anteil von vorne (+1) bis hinten (−1), side = von rechts (+1) / links (−1) */
+  flinch(back: number, side: number, head: boolean, strength: number) {
+    const a = Math.min(1, strength);
+    this.fl.back = Math.max(-0.5, Math.min(0.5, this.fl.back + back * 0.35 * a));
+    this.fl.twist = Math.max(-0.5, Math.min(0.5, this.fl.twist + side * 0.3 * a));
+    if (head) this.fl.head = Math.max(-0.7, Math.min(0.7, this.fl.head + (back >= 0 ? 0.55 : -0.45) * a));
+  }
+
   dispose() {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.object);
@@ -687,4 +709,214 @@ export class RigCharacter {
 function smooth(a: number, b: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
+}
+
+// ------------------------------------------------------------------ Erste-Person-Arme
+
+/** Pose einer Hand in Weltkoordinaten: Handgelenk, Richtung der Mittelhand (zu den Knöcheln) und Daumenseite */
+export interface HandPose {
+  pos: THREE.Vector3;
+  fingers: THREE.Vector3;
+  thumb: THREE.Vector3;
+}
+
+export interface ArmOptions {
+  scale: number;
+  rShoulder: number[];
+  lShoulder: number[];
+  rPole: number[];
+  lPole: number[];
+}
+
+const SLEEVE_BONE = /^(upperarm|lowerarm)_/;
+const HAND_BONE = /^(hand|index|middle|pinky|ring|thumb)_/;
+const armGeos = new Map<BodyType, THREE.BufferGeometry>();
+
+/**
+ * Nur die Arm-Dreiecke des Körpers (nach dominantem Knochen). Attribut `gloveT`: Abstand jedes Vertex hinter dem
+ * Handgelenk entlang des Unterarms (Bind-Pose, Meter); der Shader zieht daran eine glatte Bündchen-Kante, statt
+ * Handschuh und Ärmel dreiecksweise (gezackt) zu trennen.
+ */
+function armGeometry(bodyType: BodyType, body: THREE.SkinnedMesh): THREE.BufferGeometry {
+  const hit = armGeos.get(bodyType);
+  if (hit) return hit;
+  const g = body.geometry;
+  const si = g.getAttribute('skinIndex');
+  const sw = g.getAttribute('skinWeight');
+  const pos = g.getAttribute('position');
+  const sk = body.skeleton;
+  const bones = sk.bones;
+  // Gelenkpositionen in der Bind-Pose (Raum nach bindMatrix)
+  const joint = (name: string) => {
+    const i = bones.findIndex((b) => b.name === name);
+    return new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert());
+  };
+  const axes = (['l', 'r'] as const).map((sd) => {
+    const wrist = joint(`hand_${sd}`);
+    const elbow = joint(`lowerarm_${sd}`);
+    return { wrist, dir: wrist.clone().sub(elbow).normalize() };
+  });
+  const cls = new Int8Array(si.count);
+  const gloveT = new Float32Array(si.count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < si.count; i++) {
+    let best = 0,
+      bw = -1;
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k);
+      if (w > bw) (bw = w), (best = si.getComponent(i, k));
+    }
+    const n = bones[best]?.name ?? '';
+    cls[i] = HAND_BONE.test(n) ? 2 : SLEEVE_BONE.test(n) ? 1 : 0;
+    if (!cls[i]) continue;
+    v.fromBufferAttribute(pos, i).applyMatrix4(body.bindMatrix);
+    const ax = n.endsWith('_l') ? axes[0] : axes[1];
+    gloveT[i] = v.sub(ax.wrist).dot(ax.dir);
+  }
+  const idx = g.index;
+  const tri = idx ? idx.count : si.count;
+  const keep: number[] = [];
+  for (let t = 0; t < tri; t += 3) {
+    const a = idx ? idx.getX(t) : t,
+      b = idx ? idx.getX(t + 1) : t + 1,
+      c = idx ? idx.getX(t + 2) : t + 2;
+    if (cls[a] && cls[b] && cls[c]) keep.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
+  out.setAttribute('gloveT', new THREE.BufferAttribute(gloveT, 1));
+  out.setIndex(keep);
+  armGeos.set(bodyType, out);
+  return out;
+}
+
+/** Körpermaterial mit Handschuh ab dem Handgelenk (glatte Kante über das Vertex-Attribut `gloveT`) */
+function gloveMaterial(bodyType: BodyType, look: LookOptions): THREE.Material {
+  const base = bodyMaterial(bodyType, look);
+  if (look.look === 'zombie') return base;
+  return cached(`armglove:${bodyType}:${look.look}:${look.tint ?? 0}`, () => {
+    const m = (base as THREE.MeshStandardMaterial).clone();
+    const color = new THREE.Color(look.look === 'survivor' ? 0x3a2c20 : 0x1c1d1f);
+    m.userData.gloveColor = color;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.gloveColor = { value: color };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float gloveT;\nvarying float vGlove;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlove = gloveT;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 gloveColor;\nvarying float vGlove;')
+        // Bündchen 2,5 cm vor dem Handgelenk, schmaler Übergang
+        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat gk = smoothstep(-0.03, -0.022, vGlove);\ndiffuseColor.rgb = mix(diffuseColor.rgb, gloveColor, gk);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.78, gk);');
+    };
+    m.customProgramCacheKey = () => 'armGlove';
+    return m;
+  });
+}
+
+const _m1 = new THREE.Matrix4();
+const _m2 = new THREE.Matrix4();
+/** Dreht einen Knochen so, dass seine aktuelle Basis (f0, s0) auf die Zielbasis (f1, s1) fällt (Weltkoordinaten) */
+function orientBone(bone: THREE.Object3D, f0: THREE.Vector3, s0: THREE.Vector3, f1: THREE.Vector3, s1: THREE.Vector3) {
+  const basis = (m: THREE.Matrix4, f: THREE.Vector3, s: THREE.Vector3) => {
+    const x = f.clone().normalize();
+    const y = s.clone().addScaledVector(x, -s.dot(x)).normalize();
+    const z = new THREE.Vector3().crossVectors(x, y);
+    return m.makeBasis(x, y, z);
+  };
+  basis(_m1, f0, s0);
+  basis(_m2, f1, s1);
+  _m2.multiply(_m1.transpose());
+  _q1.setFromRotationMatrix(_m2);
+  bone.getWorldQuaternion(_q2);
+  _q2.premultiply(_q1);
+  bone.parent!.getWorldQuaternion(_q3);
+  bone.quaternion.copy(_q3.invert().multiply(_q2));
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * Arme für die Ego-Ansicht: derselbe Körper (Skelett, Team-Textur) wie die Spielfiguren, aber nur die
+ * Arm-Dreiecke; Hände als Handschuhe. Hände werden per IK an Griff/Vorderschaft gesetzt und ausgerichtet,
+ * die Finger nehmen die Greif-Pose aus der Animationsbibliothek an.
+ */
+export class FirstPersonArms {
+  readonly object: THREE.Object3D;
+  private bones: Record<string, THREE.Bone> = {};
+  private mixer: THREE.AnimationMixer;
+  private eye: THREE.Vector3;
+  /** letzte IK-Ziele (für Tests/Fehlersuche) */
+  readonly lastTarget: Record<'r' | 'l', THREE.Vector3 | null> = { r: null, l: null };
+
+  constructor(bodyType: BodyType, look: LookOptions) {
+    const asset = bodies[bodyType]!;
+    this.object = cloneSkinned(asset.scene);
+    this.object.rotation.y = Math.PI;
+    let body: THREE.SkinnedMesh | null = null;
+    const drop: THREE.Object3D[] = [];
+    this.object.traverse((o) => {
+      if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone;
+      if ((o as THREE.Mesh).isMesh) {
+        if (o.name === 'Body') body = o as THREE.SkinnedMesh;
+        drop.push(o);
+      }
+    });
+    const b = body as unknown as THREE.SkinnedMesh;
+    const arms = new THREE.SkinnedMesh(armGeometry(bodyType, b), gloveMaterial(bodyType, look));
+    arms.name = 'Arms';
+    arms.frustumCulled = false;
+    b.parent!.add(arms);
+    arms.bind(b.skeleton, b.bindMatrix);
+    for (const o of drop) o.removeFromParent();
+    this.mixer = new THREE.AnimationMixer(this.object);
+    const grip = asset.clips.get('grip');
+    if (grip) this.mixer.clipAction(grip).play();
+    this.eye = asset.anatomy.eye.clone();
+  }
+
+  /**
+   * Hände ohne Pose werden aus dem Bild nach unten genommen. Alle Angaben in Koordinaten des Elternobjekts
+   * (Kamera): Schultern werden auf `shoulder` versetzt (Anschlag-Haltung: linke Schulter vorne), `pole` gibt
+   * die Ellbogenrichtung an.
+   */
+  update(dt: number, right: HandPose | null, left: HandPose | null, o: ArmOptions) {
+    this.mixer.update(dt);
+    const sc = o.scale;
+    // Modell gedreht (π um Y): Modellpunkt (x,y,z) → (−x, y, −z); Augen grob an den Ursprung
+    this.object.scale.setScalar(sc);
+    this.object.position.set(this.eye.x * sc, -this.eye.y * sc, this.eye.z * sc + 0.05);
+    this.object.updateMatrixWorld(true);
+    const B = this.bones;
+    const par = this.object.parent!;
+    for (const [side, pose] of [
+      ['r', right],
+      ['l', left],
+    ] as const) {
+      const sp = side === 'r' ? o.rShoulder : o.lShoulder;
+      const pl = side === 'r' ? o.rPole : o.lPole;
+      // Schlüsselbein so verschieben, dass das Schultergelenk an der Wunschposition liegt
+      const cl = B[`clavicle_${side}`];
+      const up = B[`upperarm_${side}`];
+      const want = par.localToWorld(new THREE.Vector3(sp[0], sp[1], sp[2]));
+      const delta = want.sub(up.getWorldPosition(new THREE.Vector3()));
+      const cw = cl.getWorldPosition(new THREE.Vector3()).add(delta);
+      cl.position.copy(cl.parent!.worldToLocal(cw));
+      cl.updateMatrixWorld(true);
+      const target = pose?.pos ?? par.localToWorld(new THREE.Vector3(sp[0], sp[1] - 0.6, sp[2] + 0.1));
+      const pole = par.localToWorld(new THREE.Vector3(sp[0] + pl[0], sp[1] + pl[1], sp[2] + pl[2]));
+      solveArm(up, B[`lowerarm_${side}`], B[`hand_${side}`], target, pole);
+      this.lastTarget[side] = target;
+      if (!pose) continue;
+      const h = B[`hand_${side}`];
+      const hp = h.getWorldPosition(new THREE.Vector3());
+      const f0 = B[`middle_01_${side}`].getWorldPosition(new THREE.Vector3()).sub(hp);
+      const s0 = B[`index_01_${side}`].getWorldPosition(new THREE.Vector3()).sub(B[`pinky_01_${side}`].getWorldPosition(new THREE.Vector3()));
+      orientBone(h, f0, s0, pose.fingers, pose.thumb);
+    }
+  }
+
+  dispose() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.object);
+  }
 }

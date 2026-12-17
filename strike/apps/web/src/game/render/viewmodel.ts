@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
+import { FirstPersonArms, onRigReady, rigReady, type HandPose } from './rig';
 import type { ThemeDef } from './mapRenderer';
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
@@ -26,6 +27,40 @@ class Spring3 {
   }
 }
 
+/** Handposen für die Ego-Arme (Halter-Raum); per Augenmaß an den Waffenmodellen eingestellt */
+const ARM = {
+  /** Kontaktpunkt rechte Handfläche (unterhalb des Griff-Ursprungs) */
+  rContact: [0.0, -0.035, 0.012] as [number, number, number],
+  rFingers: [-0.3, -0.2, -0.93],
+  rThumb: [0, 0.95, -0.3],
+  /** relativ zum Vorderschaft-Punkt der alten Box-Hand */
+  lContact: [-0.015, -0.01, 0],
+  lFingers: [0.75, -0.6, -0.1],
+  lThumb: [0, 0.1, -1],
+  lPistolContact: [-0.01, -0.015, 0.0],
+  lPistolFingers: [0.45, -0.25, -0.85],
+  lPistolThumb: [0, 0.9, -0.3],
+  /** Handgelenk → Handflächenmitte entlang der Mittelhand, und Handdicke */
+  palm: 0.06,
+  thick: 0.028,
+  scale: 0.9,
+  /**
+   * Schultergelenke (Kamera-Raum). Wie bei Viewmodels üblich liegen sie unterhalb des Bildes und näher an der
+   * Waffe als am echten Körper (Armlänge bleibt unverändert, sonst verzerrt das Handgelenk).
+   */
+  rShoulder: [0.25, -0.3, 0.02],
+  lShoulder: [-0.03, -0.3, -0.24],
+  /** Ellbogenrichtung relativ zur Schulter */
+  rPole: [0.6, -0.8, 0.1],
+  lPole: [-0.6, -0.8, 0],
+  /** Pistole: beidhändiger Anschlag, Ellbogen nach außen */
+  lPistolShoulder: [-0.15, -0.3, -0.05],
+  lPistolPole: [-1, -0.5, 0.2],
+  rPistolPole: [0.9, -0.5, 0.2],
+};
+// nur im Entwicklungsmodus zum Feinjustieren erreichbar
+if (import.meta.env.DEV) (window as unknown as { __arm: typeof ARM }).__arm = ARM;
+
 interface Casing {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
@@ -48,6 +83,9 @@ export class Viewmodel {
   private def: WeaponDef | null = null;
   private rightArm: THREE.Group;
   private leftArm: THREE.Group;
+  /** echte Arme (Körpermodell); bis sie geladen sind, die einfachen Box-Arme */
+  private fpArms: FirstPersonArms | null = null;
+  private disposed = false;
   private muzzleSprite: THREE.Sprite;
   private muzzleSprite2: THREE.Sprite;
   private muzzleLight: THREE.PointLight;
@@ -119,6 +157,14 @@ export class Viewmodel {
     this.leftArm.scale.x = -1; // gespiegelt
     this.holder.add(this.rightArm, this.leftArm);
     this.holder.scale.setScalar(0.85);
+    const makeArms = () => {
+      if (this.disposed) return;
+      this.fpArms = new FirstPersonArms('male', { look: team });
+      this.camera.add(this.fpArms.object);
+      this.rightArm.visible = this.leftArm.visible = false;
+    };
+    if (rigReady()) makeArms();
+    else onRigReady(makeArms);
     this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffb26a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
@@ -126,6 +172,32 @@ export class Viewmodel {
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2.5, 2);
     this.scene.add(this.muzzleLight);
     this.holder.add(this.muzzleSprite, this.muzzleSprite2);
+  }
+
+  /**
+   * Hände per IK an die Waffe (Halter-Raum, Lauf nach −Z). Vorgegeben sind Kontaktpunkt der Handfläche,
+   * Richtung der Mittelhand und Daumenseite; das Handgelenk liegt dahinter (−Mittelhand) und zum Handrücken hin.
+   */
+  private updateArms(dt: number, cat: string | undefined, left: THREE.Vector3, useLeft: boolean) {
+    this.camera.updateMatrixWorld(true);
+    const M = this.holder.matrixWorld;
+    const S = ARM.scale;
+    const pose = (c: THREE.Vector3, f: number[], t: number[], rightHand: boolean): HandPose => {
+      const fingers = new THREE.Vector3(f[0], f[1], f[2]).normalize();
+      const thumb = new THREE.Vector3(t[0], t[1], t[2]).normalize();
+      const backN = new THREE.Vector3().crossVectors(fingers, thumb).normalize();
+      if (!rightHand) backN.negate();
+      const wrist = c.clone().addScaledVector(fingers, -ARM.palm * S).addScaledVector(backN, ARM.thick * S);
+      return { pos: wrist.applyMatrix4(M), fingers: fingers.transformDirection(M), thumb: thumb.transformDirection(M) };
+    };
+    const right = pose(new THREE.Vector3(...ARM.rContact), ARM.rFingers, ARM.rThumb, true);
+    const pistol = cat === 'pistol';
+    let leftPose: HandPose | null = null;
+    if (useLeft) {
+      const o = pistol ? ARM.lPistolContact : ARM.lContact;
+      leftPose = pose(new THREE.Vector3(left.x + o[0], left.y + o[1], left.z + o[2]), pistol ? ARM.lPistolFingers : ARM.lFingers, pistol ? ARM.lPistolThumb : ARM.lThumb, false);
+    }
+    this.fpArms!.update(dt, right, leftPose, pistol ? { ...ARM, lShoulder: ARM.lPistolShoulder, lPole: ARM.lPistolPole, rPole: ARM.rPistolPole } : ARM);
   }
 
   setFov(f: number) {
@@ -299,11 +371,17 @@ export class Viewmodel {
     }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
-    this.rightArm.position.set(0, 0, 0);
-    this.rightArm.visible = cat !== 'grenade' || true;
-    this.leftArm.visible = cat !== 'knife' && cat !== 'grenade';
-    this.leftArm.position.copy(left);
-    this.leftArm.rotation.set(leftRot, 0, cat === 'pistol' ? 0.25 : 0.35);
+    const useLeft = cat !== 'knife' && cat !== 'grenade';
+    if (this.fpArms) {
+      this.fpArms.object.visible = this.holder.visible;
+      if (this.holder.visible) this.updateArms(dt, cat, left, useLeft);
+    } else {
+      this.rightArm.position.set(0, 0, 0);
+      this.rightArm.visible = true;
+      this.leftArm.visible = useLeft;
+      this.leftArm.position.copy(left);
+      this.leftArm.rotation.set(leftRot, 0, cat === 'pistol' ? 0.25 : 0.35);
+    }
     // Mündungsfeuer
     if (this.flashT < 1 && mz && this.holder.visible) {
       this.flashT += dt / 0.05;
@@ -334,6 +412,8 @@ export class Viewmodel {
   }
 
   dispose() {
+    this.disposed = true;
+    this.fpArms?.dispose();
     this.casingGeo.dispose();
     this.shellGeo.dispose();
   }

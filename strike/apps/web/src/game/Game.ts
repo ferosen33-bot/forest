@@ -566,9 +566,15 @@ export class Game {
         case 'hit': {
           const p = new THREE.Vector3(e.x, e.y, e.z);
           const attacker = this.remotes.get(e.a)?.last;
-          const dir = attacker ? p.clone().sub(new THREE.Vector3(attacker[1], attacker[2] + 1.5, attacker[3])).normalize() : new THREE.Vector3(0, 0, 1);
+          // Schussrichtung: eigene Treffer von der Kamera aus, fremde von der letzten bekannten Position des Schützen
+          const src = e.a === this.you ? this.camera.position : attacker ? new THREE.Vector3(attacker[1], attacker[2] + 1.5, attacker[3]) : null;
+          const dir = src ? p.clone().sub(src).normalize() : new THREE.Vector3(0, 0, 1);
           const zombieVictim = !!e.npc || (this.remotes.get(e.v)?.last?.[10] ?? 0) > 0;
-          if (e.v !== this.you) this.effects?.blood(p, dir, e.r === 'head', zombieVictim);
+          if (e.v !== this.you) {
+            this.effects?.blood(p, dir, e.r === 'head', zombieVictim);
+            const victim = e.npc ? this.npcs.get(e.v)?.model : this.remotes.get(e.v)?.model;
+            victim?.flinch(dir, e.r === 'head', e.d);
+          }
           if (e.a === this.you && e.v !== this.you) {
             this.hud.patch({ hit: { t: now, hs: e.r === 'head', kill: e.k } });
             audio.hitmarker(e.r === 'head', e.k);

@@ -476,6 +476,16 @@ export class CharacterModel {
     this.root.add(s);
   }
 
+  /** Treffer-Reaktion; dir = Flugrichtung des Geschosses (Weltkoordinaten) */
+  flinch(dir: THREE.Vector3, head: boolean, damage: number) {
+    if (!this.rig || !this.lastState?.alive) return;
+    const yaw = this.lastState.yaw;
+    // Blickrichtung (-sin, -cos); ein Schuss von vorn fliegt entgegen der Blickrichtung
+    const fromFront = -(dir.x * -Math.sin(yaw) + dir.z * -Math.cos(yaw));
+    const fromRight = -(dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw));
+    this.rig.flinch(fromFront, fromRight, head, 0.35 + damage / 60);
+  }
+
   dispose() {
     this.disposed = true;
     this.rig?.dispose();
