@@ -16,9 +16,9 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 109 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
+| `npm test` (Vitest) | 137 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – mehrfach hintereinander stabil |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12.) |
+| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., auch nach den Fassaden) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -93,6 +93,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Echte Texturen (Poly Haven, CC0) und HDRI-Himmel/Umgebungslicht für alle 7 Themes | 🔎 | Screenshots aller 7 Maps; Quellen in `CREDITS.md` |
 | Waffenmodelle: 13 realistische texturierte Modelle (Sketchfab-Autoren, CC BY 4.0, Namensnennung in `CREDITS.md` und im Menü „Credits“), ein Atlas-Material je Waffe; Messer Quaternius (CC0) | 🔎 | Screenshot-Bogen aller 14 Waffen, Erste-Person-Bilder von 8 Waffen, keine Konsolenfehler; E2E prüft die Credits-Seite |
 | Map-Props: echte Modelle für alle Kisten (3 Varianten je nach Map-Thema), Fass-Gruppen (2 × 2 Ölfässer), Klimageräte und neu 13 Müllcontainer auf den 4 Bomben-Maps; Modelle füllen exakt die Kollisionsboxen (Fasshöhe dafür 1,2 → 0,92 m); ein Draw Call je Prop-Typ (Instancing); lädt ein Modell nicht, wird die Box gezeichnet (keine unsichtbaren Hindernisse) | 🔎 / ✅ | Kontrollbilder je Prop-Typ auf DUSTFRONT/IRONWORKS; `map-report` und `maps.test.ts` mit den neuen Kollisionen grün; `assets.test.ts` prüft die Prop-Dateien |
+| Fassaden: Gebäudeblöcke bekommen automatisch Fenster (Läden, Sprossen, Vorhänge, Gitter; nachts/abends teils beleuchtet), Türen, Rolltore, Fallrohre, Sockel, Gesimse und Holzbalken – je Map-Thema eigener Stil; nur Optik, aber nur dort, wo vor der Wand freier Raum ist; Shader-Verwitterung (großflächige Farbvariation gegen Kachelmuster, Schmutzkante unten) | 🔎 / ✅ | Kontrollbilder von 6 Maps (Training nur per Test geprüft); `facades.test.ts` (28 Tests): deterministisch, keine Überschneidung mit Kollisionen/Türen/Deko, alles innerhalb der Map, unter Kopfhöhe ≤ 20 cm Ausladung, jedes Teil an einer Wand |
 | Waffendateien: Mündungspunkt vorhanden und vorne, Texturen vorhanden, keine Tangenten-Attribute (verursachten NaN-Bildfehler) | ✅ | `apps/web/test/assets.test.ts` (14 Waffen). Anlass: Version vom 16.12. hatte den Mündungspunkt verloren (Mündungsfeuer/Leuchtspur am Griff) |
 | Ego-Ansicht mit echten Armen: Arme des Spielermodells (Team-Ärmel), Handschuh ab dem Handgelenk mit glatter Bündchen-Kante (Shader), Zwei-Knochen-IK an Griff und Handschutz, eigene Haltung für Pistole/Messer/Granate | 🔎 | Erste-Person-Bilder von 11 Waffen + Messer + Granate, keine Konsolenfehler. Haltung per Augenmaß eingestellt |
 | Treffer-Reaktion der Figuren (Oberkörper/Kopf zucken je nach Schussrichtung und Schaden) | 🔎 | Im Browser gemessen: Kopftreffer neigt Oberkörper ~13°, Kopf ~27°, nach 1 s wieder in Ruhe. Im Match nur über E2E-Lauf ohne Fehler, nicht als Bild |
@@ -161,6 +162,11 @@ ZE Outbreak 109** Draw Calls (vorher 319 bzw. 245). Die übrigen Maps wurden dab
 Stand 17.12. (gleiches Skript, mit Prop-Modellen per Instancing): **DUSTFRONT 143, IRONWORKS 127, NEON DISTRICT 95,
 FROSTLINE 126** Draw Calls (DUSTFRONT vorher 150) bei 0,29–0,38 Mio. Dreiecken.
 
+Stand 17.12., mit Fassaden (gleiches Skript; Wert ohne Fassaden in Klammern, direkt davor gemessen):
+**DUSTFRONT 150 (143), IRONWORKS 140 (127), NEON DISTRICT 109 (95), FROSTLINE 139 (126)** Draw Calls;
+Dreiecke 0,60 (0,38) / 0,48 (0,38) / 0,54 (0,32) / 0,43 (0,29) Mio. (Hauptbild + Schattenpass). Die Fassaden
+kosten also 7–14 Draw Calls und 0,1–0,23 Mio. Dreiecke; bei Detailstufe < 0,5 entfallen Lamellen, Sprossen und Gitter.
+
 **FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
 eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
 Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
@@ -187,5 +193,5 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten, bessere Positionierung.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
-6. Maps: Fassaden gliedern (Fenster, Türen, Rolltore, Rohre, Schilder) – große leere Wandflächen sind der auffälligste optische Mangel.
+6. Maps: Schilder/Beschriftungen an Fassaden, Dachkanten mit Brüstungen und Dachaufbauten; Fahrzeug-Deko (ZE Outbreak) als Modell.
 7. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.

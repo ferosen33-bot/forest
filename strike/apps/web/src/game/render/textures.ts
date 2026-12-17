@@ -365,6 +365,46 @@ export function getTextures(id: MaterialId, size = 256, anisotropy = 4): TexSet 
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 
+/**
+ * Verwitterung für Foto-Materialien (Shader-Ergänzung, keine Zusatztexturen):
+ * - großflächige Helligkeitsvariation in Weltkoordinaten (bricht das sichtbare Kachelmuster auf großen Flächen),
+ * - Schmutz-/Feuchtekante unten an senkrechten Flächen (dunkler, rauer), mit unregelmäßiger Oberkante.
+ * Bezugshöhe ist y = 0 (Straßenniveau der Maps); erhöhte Flächen bekommen die Kante dadurch nicht.
+ */
+function weathering(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);',
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWPos;
+varying vec3 vWNrm;
+float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float wNoise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(wHash(i + vec3(0,0,1)), wHash(i + vec3(1,0,1)), f.x), mix(wHash(i + vec3(0,1,1)), wHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+float wMacro = wNoise(vWPos * 0.13) * 0.6 + wNoise(vWPos * 0.47 + 7.3) * 0.4;
+float wVert = 1.0 - smoothstep(0.35, 0.65, abs(vWNrm.y));
+float wGrime = wVert * (1.0 - smoothstep(0.0, 0.7 + 0.45 * wNoise(vWPos * vec3(1.3, 0.0, 1.3)), vWPos.y));
+diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);`,
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, wGrime * 0.6);');
+  };
+  m.customProgramCacheKey = () => 'weathering';
+}
+
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */
 export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.MeshStandardMaterial {
   const key = `${id}:${quality}`;
@@ -389,6 +429,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
       envMapIntensity: 1,
     });
     m.userData.scale = matScale(id);
+    weathering(m);
     matCache.set(key, m);
     return m;
   }

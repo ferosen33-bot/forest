@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { MAPS, getMap, type Brush } from '@strike/shared';
+import { FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes } from '../src/game/render/facades';
+
+/**
+ * Fassaden sind reine Optik ohne Kollision. Diese Tests sichern ab, dass sie trotzdem keine Spielprobleme machen:
+ * nichts ragt in Gebäude, Türen oder Deko-Kollisionen, nichts liegt außerhalb der Map, und unterhalb von Kopfhöhe
+ * steht nichts so weit vor, dass Spieler sichtbar „hineinlaufen“ könnten.
+ */
+describe('Fassaden-Details', () => {
+  for (const info of MAPS) {
+    const map = getMap(info.id);
+    const boxes = facadeBoxes(map);
+    const solids: Brush[] = [...map.brushes.filter((b) => !b.noCollide), ...map.dynamics];
+
+    it(`${info.id}: erzeugt Details und ist deterministisch`, () => {
+      expect(boxes.length).toBeGreaterThan(500);
+      expect(facadeBoxes(map)).toEqual(boxes);
+      const kinds = new Set(boxes.map((b) => b.kind));
+      expect(kinds.has('window')).toBe(true);
+      expect(kinds.has('door')).toBe(true);
+    });
+
+    it(`${info.id}: keine Überschneidung mit Kollisionskörpern, alles innerhalb der Map`, () => {
+      const e = 0.002;
+      const bad: string[] = [];
+      for (const f of boxes) {
+        const B = map.bounds;
+        if (f.min[0] < B.min.x || f.max[0] > B.max.x || f.min[2] < B.min.z || f.max[2] > B.max.z) bad.push(`außerhalb ${f.kind} ${f.min}`);
+        for (const s of solids) {
+          if (
+            f.min[0] + e < s.max.x &&
+            f.max[0] - e > s.min.x &&
+            f.min[1] + e < s.max.y &&
+            f.max[1] - e > s.min.y &&
+            f.min[2] + e < s.max.z &&
+            f.max[2] - e > s.min.z
+          ) {
+            bad.push(`${f.kind} ${f.min.map((v) => v.toFixed(2))} in Brush ${s.mat}/${s.style ?? '-'} ${s.min.x},${s.min.y},${s.min.z}`);
+            break;
+          }
+        }
+        if (bad.length > 5) break;
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it(`${info.id}: unterhalb von Kopfhöhe höchstens ${FACADE_MAX_LOW_DEPTH * 100} cm Ausladung`, () => {
+      const low = boxes.filter((b) => b.min[1] < b.ground + FACADE_HEAD_HEIGHT);
+      expect(low.length).toBeGreaterThan(0);
+      for (const b of low) expect(b.depth).toBeLessThanOrEqual(FACADE_MAX_LOW_DEPTH + 1e-9);
+    });
+
+    it(`${info.id}: jedes Teil liegt an einer Gebäudewand an`, () => {
+      // Rückseite höchstens 8 cm vor einer Brush-Fläche (Lamellen, Gitter und Rohre sitzen auf Abstandshaltern)
+      const near = (b: (typeof boxes)[number]) =>
+        map.brushes.some((s) => {
+          const ox = Math.min(b.max[0], s.max.x) - Math.max(b.min[0], s.min.x);
+          const oy = Math.min(b.max[1], s.max.y) - Math.max(b.min[1], s.min.y);
+          const oz = Math.min(b.max[2], s.max.z) - Math.max(b.min[2], s.min.z);
+          return oy > 0 && ((ox > -0.085 && oz > 0) || (oz > -0.085 && ox > 0));
+        });
+      const loose = boxes.filter((b) => !near(b));
+      expect(loose.length).toBe(0);
+    });
+  }
+});

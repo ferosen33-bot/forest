@@ -4,6 +4,7 @@ import { hash32, type Brush, type Decor, type MapDef, type MaterialId, type Ramp
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
+import { buildFacades } from './facades';
 
 export interface ThemeDef {
   skyTop: number;
@@ -175,6 +176,7 @@ export class MapRenderer {
     this.theme = THEMES[map.theme];
     this.group.name = `map:${map.id}`;
     this.buildGeometry();
+    this.buildFacadeDetail();
     this.buildDoors();
     this.buildDecor();
     this.buildBackdrop();
@@ -376,6 +378,16 @@ export class MapRenderer {
       this.disposables.push(mesh.geometry);
     }
     for (const e of extras) this.group.add(e);
+  }
+
+  /** Anzahl Fassaden-Bauteile (Diagnose) */
+  facadeBoxes = 0;
+  /** Fenster, Türen, Rolltore, Fallrohre usw. auf den Gebäudeblöcken (nur Optik, siehe facades.ts) */
+  private buildFacadeDetail() {
+    const f = buildFacades(this.map, this.quality.textures, this.quality.decorDetail);
+    this.facadeBoxes = f.boxes;
+    this.group.add(f.group);
+    this.disposables.push(...f.geometries);
   }
 
   /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
