@@ -16,7 +16,7 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 197 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
+| `npm test` (Vitest) | 200 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
 | `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
@@ -189,6 +189,11 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | --- | --- | --- |
 | Bots mit Schwierigkeitsgrad (Reaktionszeit, Zielgenauigkeit), Navigation, Kaufen, Legen/Entschärfen | ✅ | `sim.test.ts` (Bot-Match endet) |
 | Immer als „BOT …“ gekennzeichnet, nie in Ranked | ✅ | `matchmaking.test.ts` (Name), `server.test.ts`, E2E |
+| Bot-Zielen (Stand 18.12.): meist Oberkörper, Kopf nur gelegentlich (pro Gefecht gewürfelt), Rückstoß nie perfekt gegengezogen, Einzelschüsse auf Distanz | ✅ | `bots.test.ts` (Kopfschussanteil < 45 %); Messung (4 Maps × 3 Seeds × 5 Runden, Normal): Kopfschussanteil 54 % → 31 %, Schüsse je Kill 20/10/75/35 → 10/7/15/10 |
+| Positionsspiel: Verteidiger teilen sich gleichmäßig auf beide Plätze auf (vorher standen alle am selben), halten den Anlaufweg im Blick, rotieren auf Sichtung eines Mitspielers; Angreifer teilen sich je Runde teils auf; in Unterzahl auf Distanz wird die Sichtlinie gebrochen; vorgezielte Winkel reagieren schneller | ✅ | Messung: Kills je Runde 5,5 → 6,8; Median-Gefechtsdistanz neon 52 m → 27 m; erster Kill (Median) 34–52 s → 15–20 s nach Rundenstart |
+| Bomben-Fehler behoben: Bombe wird auch vergeben, wenn Angreifer erst in der Kaufphase beitreten (vorher Runde 1 ohne Bombe); Angreifer verlassen den Explosionsradius (vorher starben sie an der eigenen Bombe); Verteidiger entschärfen nur, wenn die Zeit reicht | ✅ | `bots.test.ts` (Bombe vergeben, 0 Tode durch eigene Bombe in 8 Runden) |
+| Seitenbalance Bot gegen Bot | 🟡 | Angreifer gewinnen noch zu oft (Anteil der Kills durch Angreifer 54–77 % je Map). Ursachen u. a. lange Sichtlinien (dustfront: Kills auf 75 m nach 10 s), wird mit der Map-Überarbeitung angegangen |
+| Offline gegen Bots startet ohne 20-s-Aufwärmphase direkt in die Kaufphase | ✅ | Code (`connection.ts`), Bombenvergabe dafür in `bots.test.ts` geprüft |
 | Bots werfen Granaten | ❌ | |
 
 ## Deployment
@@ -205,7 +210,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
 2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
-4. Bots: Granaten, bessere Positionierung.
+4. Bots: Granaten; Seitenbalance (Retakes).
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
 6. Maps: weitere Fahrzeuge als Deckung (Autos/Transporter mit passender Kollision), Vegetation/Bodenbewuchs, begehbare Dächer mit echter Kollision.
 7. Audio: Hall je Raumgröße (statt ein Innenraumhall für alle), Material-abhängige Reflexionen.

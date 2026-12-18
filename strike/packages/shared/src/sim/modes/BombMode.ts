@@ -151,6 +151,15 @@ export class BombMode implements GameMode {
       }
       case 'freeze':
         if (left <= 0) {
+          // Niemand trägt die Bombe (z. B. Angreifer erst während der Kaufphase beigetreten) → zufälliger Angreifer
+          if (this.bomb.state === 0 && !this.bomb.carrier) {
+            const atk = [...this.sim.players.values()].filter((p) => p.team === 1 && p.alive);
+            if (atk.length) {
+              const c = atk[Math.floor(this.sim.rng() * atk.length)];
+              c.hasBomb = true;
+              this.bomb.carrier = c.id;
+            }
+          }
           this.roundStart = now;
           this.setPhase('live', this.rules.roundTime);
         }

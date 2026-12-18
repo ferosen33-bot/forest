@@ -86,7 +86,7 @@ export class LocalConnection implements GameConnection {
   private startedAt = Date.now();
 
   constructor(o: LocalOptions) {
-    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' });
+    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.label = o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.team });
     this.you = me.id;
