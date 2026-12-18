@@ -508,32 +508,35 @@ export class BotBrain {
     const p = this.p;
     const bp = mode.bomb.pos;
     const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
-    if (d > 32) return null;
+    if (d > 36) return null;
     const left = mode.bomb.timer;
     if (p.team === 2) {
       if (mode.bomb.defuser === p.id) return null;
       const need = (p.defuser ? 5 : 10) + d / (MOVEMENT.runSpeed * 0.9) + 0.6;
       return left < need ? bp : null;
     }
-    return left < 10 ? bp : null;
+    // Zeitbedarf bis außerhalb des Radius (≈ 36 m) bei aktueller Treffer-Verlangsamung, plus Puffer für Umwege
+    const tEsc = (36 - d) / (MOVEMENT.runSpeed * 0.85 * Math.max(0.5, p.move.velMod)) + 4;
+    return left < Math.max(10, tEsc) ? bp : null;
   }
 
-  /** Weg vom Punkt bp, bis außerhalb des tödlichen Explosionsradius: nächster erreichbarer Punkt in ≥30 m Abstand. */
+  /** Weg vom Punkt bp, bis außerhalb des tödlichen Explosionsradius: nächster erreichbarer Punkt in ≥35 m Abstand
+   * (Explosionsschaden 500·exp(−d²/162) ist erst ab ~33,6 m gerundet 0). */
   private flee(bp: Vec3) {
     const p = this.p;
     const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
-    if (d > 31) return { pos: null, walk: false, look: anglesFromDir({ x: bp.x - p.move.pos.x, y: 0, z: bp.z - p.move.pos.z }) };
+    if (d > 35) return { pos: null, walk: false, look: anglesFromDir({ x: bp.x - p.move.pos.x, y: 0, z: bp.z - p.move.pos.z }) };
     if (!this.fleeGoal || this.fleeFrom !== bp) {
       const nav = this.sim.nav;
       let best: Vec3 | null = null;
       let bestD = Infinity;
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2;
-        for (const r of [34, 42]) {
+        for (const r of [38, 46]) {
           const n = nav.nearest({ x: bp.x + Math.cos(a) * r, y: bp.y, z: bp.z + Math.sin(a) * r }, 6);
           if (n < 0) continue;
           const q = nav.pos(n);
-          if (Math.hypot(q.x - bp.x, q.z - bp.z) < 31) continue;
+          if (Math.hypot(q.x - bp.x, q.z - bp.z) < 35) continue;
           // Luftlinie als Schätzung; Punkte hinter der Bombe (Weg führt durch den Radius) bestrafen
           const away = (q.x - bp.x) * (p.move.pos.x - bp.x) + (q.z - bp.z) * (p.move.pos.z - bp.z);
           const cost = Math.hypot(q.x - p.move.pos.x, q.z - p.move.pos.z) + (away < 0 ? 40 : 0);

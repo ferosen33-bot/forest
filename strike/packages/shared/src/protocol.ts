@@ -66,6 +66,8 @@ export interface SelfState {
   onGround: boolean;
   duck: number;
   jumpHeld: boolean;
+  /** Bewegungszustand für die Vorhersage: [Ermüdung, Treffer-Verlangsamung, Duck-Geschwindigkeit, Ducktaste gehalten] */
+  mv?: [number, number, number, number];
   hp: number;
   armor: number;
   helmet: boolean;

@@ -34,14 +34,37 @@ export const MOVEMENT = {
   crouchFactor: 0.34,
   groundAccel: 5.5,
   airAccel: 12.0,
-  /** Maximale „Wunschgeschwindigkeit“ in der Luft (begrenzt Air-Strafing → kein unkontrolliertes Bhop). */
+  /**
+   * Maximale „Wunschgeschwindigkeit“ in der Luft (wie sv_air_max_wishspeed): Richtung lässt sich durch Strafen und
+   * Mausbewegung ändern (Air-Strafing), Tempo nur wenig gewinnen.
+   */
   airWishCap: 0.75,
+  /** Absprung-Grenze gegen Bunnyhop-Ketten (wie sv_enablebunnyhopping 0): höchstens 1,1 × Laufgeschwindigkeit. */
+  bhopCap: 1.1,
   friction: 5.2,
   /** Unterhalb dieser Geschwindigkeit greift die Reibung mit diesem Minimalwert (schnelles Stoppen). */
   stopSpeed: 1.9,
-  /** Nach der Landung wird die Geschwindigkeit kurz gedämpft (Anti-Bhop, reproduzierbar). */
-  landingSlowdown: 0.82,
-  landingSlowdownTime: 0.12,
+  /**
+   * Ausdauer („Stamina“, 0..1): Sprung und Landung ermüden. Ermüdung bremst am Boden, senkt den nächsten Sprung
+   * und macht Waffen nach der Landung kurz ungenau. Erholt sich mit `staminaRecovery` pro Sekunde.
+   */
+  staminaJumpCost: 0.25,
+  staminaLandCost: 0.2,
+  /** zusätzliche Ermüdung je m/s Aufprallgeschwindigkeit über 5 m/s (tiefe Stürze) */
+  staminaLandPerMs: 0.03,
+  staminaRecovery: 0.7,
+  /** Höchstgeschwindigkeit am Boden × (1 − staminaSlow · Ermüdung) */
+  staminaSlow: 1,
+  /** Sprung bei voller Ermüdung um diesen Anteil niedriger */
+  jumpFatigue: 0.28,
+  /** Treffer verlangsamen („Tagging“): Mindestfaktor der Laufgeschwindigkeit, Erholung pro Sekunde */
+  tagMin: 0.45,
+  tagPerDamage: 0.012,
+  tagRecovery: 0.6,
+  /** Ducken: Geschwindigkeit sinkt mit jedem Druck (Duck-Spam), erholt sich pro Sekunde */
+  duckSpamCost: 2,
+  duckSpeedMin: 1.5,
+  duckSpeedRecovery: 3,
   stepHeight: 0.46,
   hullRadius: 0.32,
   standHeight: 1.8,

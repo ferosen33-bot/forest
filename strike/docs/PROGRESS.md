@@ -16,10 +16,10 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 214 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
+| `npm test` (Vitest) | 219 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
 | `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
-| `npm run bench:movement` | 13/13 Prüfungen bestanden |
+| `npm run bench:movement` | 20/20 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
 
@@ -54,7 +54,8 @@ Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --stri
 
 | Funktion | Status | Nachweis |
 | --- | --- | --- |
-| Beschleunigung, Reibung, Counter-Strafe, Luftsteuerung, kein Bhop-Gewinn | ✅ | `movement.test.ts`, Bewegungstest |
+| Beschleunigung, Reibung, Counter-Strafe, Luftsteuerung | ✅ | `movement.test.ts`, Bewegungstest |
+| Stand 18.12. – angelehnt an CS2: Air-Strafing (Kurven in der Luft durch Strafen + Maus, Zuwachs je Tick wie in der Source-Engine begrenzt); Bunnyhop-Grenze beim Absprung (≤ 1,1 × Laufgeschwindigkeit); Ausdauer: Sprung und Landung ermüden – nach der Landung kurz langsamer (Tiefpunkt 80 %, nach 0,31 s wieder 97 %), Dauersprünge werden niedriger (0,86 → 0,63 m), Waffen kurz nach der Landung noch ungenau; Treffer verlangsamen („Tagging“, 27 Schaden → 71 %, nach 0,58 s wieder 97 %; nicht bei Zombies); Duck-Spam macht Ducken langsamer (0,125 s → 0,47 s nach 4×). Zustand wird mit dem Server abgeglichen (Client-Vorhersage) | ✅ | `movement.test.ts` (Bhop-Grenze + niedrigere Folgesprünge, Air-Strafing ≥ 25° Kurve bei ≥ 95 % Tempo, Landung, Tagging, Duck-Spam), `weapons.test.ts` (Lande-Ungenauigkeit), `npm run bench:movement` (7 neue Messungen). Werte sind eigene Abstimmung, nicht aus CS2 kopiert; das Spielgefühl selbst ist nicht automatisiert bewertbar |
 | Springen, Ducken, Duck-Sprung, Stufen, Treppen, Rampen, Kopffreiheit | ✅ | `movement.test.ts`, Bewegungstest (0,45/0,9/1,3 m, Treppe/Rampe 2,4 m) |
 | Wandkollision (auch bei hoher Geschwindigkeit) | ✅ | `movement.test.ts` |
 | Trainingsarena mit Geraden, Slalom, Sprüngen, Lücken, Zielen (statisch/bewegt), Distanzmarken | ✅ / 🔎 | `maps.test.ts`; Browser |
@@ -194,7 +195,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | Bot-Zielen (Stand 18.12.): meist Oberkörper, Kopf nur gelegentlich (pro Gefecht gewürfelt), Rückstoß nie perfekt gegengezogen, Einzelschüsse auf Distanz | ✅ | `bots.test.ts` (Kopfschussanteil < 45 %); Messung (4 Maps × 3 Seeds × 5 Runden, Normal): Kopfschussanteil 54 % → 31 %, Schüsse je Kill 20/10/75/35 → 10/7/15/10 |
 | Positionsspiel: Verteidiger teilen sich gleichmäßig auf beide Plätze auf (vorher standen alle am selben), halten den Anlaufweg im Blick, rotieren auf Sichtung eines Mitspielers; Angreifer teilen sich je Runde teils auf; in Unterzahl auf Distanz wird die Sichtlinie gebrochen; vorgezielte Winkel reagieren schneller | ✅ | Messung: Kills je Runde 5,5 → 6,8; Median-Gefechtsdistanz neon 52 m → 27 m; erster Kill (Median) 34–52 s → 15–20 s nach Rundenstart |
 | Bomben-Fehler behoben: Bombe wird auch vergeben, wenn Angreifer erst in der Kaufphase beitreten (vorher Runde 1 ohne Bombe); Angreifer verlassen den Explosionsradius (vorher starben sie an der eigenen Bombe); Verteidiger entschärfen nur, wenn die Zeit reicht | ✅ | `bots.test.ts` (Bombe vergeben, 0 Tode durch eigene Bombe in 8 Runden) |
-| Seitenbalance Bot gegen Bot | 🟡 | Angreifer gewinnen noch zu oft (Anteil der Kills durch Angreifer 54–77 % je Map). Ursachen u. a. lange Sichtlinien (dustfront: Kills auf 75 m nach 10 s), wird mit der Map-Überarbeitung angegangen |
+| Seitenbalance Bot gegen Bot | 🟡 | Angreifer gewinnen noch zu oft (Anteil der Kills durch Angreifer 52–80 % je Map, Bombe detoniert in den meisten Runden). Die Messung ist chaotisch: schon eine Änderung der Reibung um 0,01 verschiebt auf DUSTFRONT 5 Entschärfungen/15 Runden auf 0 – Einzelwerte daher nur als Tendenz lesen. Ursachen u. a. lange Sichtlinien (dustfront: Kills auf 75 m nach 10 s), wird mit der Map-Überarbeitung angegangen |
 | Offline gegen Bots startet ohne 20-s-Aufwärmphase direkt in die Kaufphase | ✅ | Code (`connection.ts`), Bombenvergabe dafür in `bots.test.ts` geprüft |
 | Bots werfen Granaten | ❌ | |
 

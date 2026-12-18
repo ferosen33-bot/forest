@@ -10,6 +10,14 @@ export interface MoveState {
   duck: number;
   /** Sprungtaste im letzten Tick gehalten (Sprung nur bei neuem Tastendruck). */
   jumpHeld: boolean;
+  /** Ermüdung durch Springen/Landen (0..1), siehe MOVEMENT.stamina* */
+  fatigue: number;
+  /** Verlangsamung durch Treffer (1 = normal) */
+  velMod: number;
+  /** Duck-Geschwindigkeit (1/s); sinkt bei Duck-Spam */
+  duckSpeed: number;
+  /** Ducktaste im letzten Tick gehalten */
+  crouchHeld: boolean;
 }
 
 export interface MoveInput {
@@ -36,6 +44,10 @@ export const newMoveState = (pos: Vec3): MoveState => ({
   onGround: false,
   duck: 0,
   jumpHeld: false,
+  fatigue: 0,
+  velMod: 1,
+  duckSpeed: 1 / MOVEMENT.duckTime + MOVEMENT.duckSpamCost,
+  crouchHeld: false,
 });
 
 export const cloneMoveState = (s: MoveState): MoveState => ({
@@ -44,7 +56,17 @@ export const cloneMoveState = (s: MoveState): MoveState => ({
   onGround: s.onGround,
   duck: s.duck,
   jumpHeld: s.jumpHeld,
+  fatigue: s.fatigue,
+  velMod: s.velMod,
+  duckSpeed: s.duckSpeed,
+  crouchHeld: s.crouchHeld,
 });
+
+/** Treffer-Verlangsamung („Tagging“) nach `damage` Schadenspunkten. */
+export function applyTagging(s: MoveState, damage: number, P: MovementParams = MOVEMENT) {
+  const m = Math.max(P.tagMin, 1 - damage * P.tagPerDamage);
+  s.velMod = Math.min(s.velMod, m);
+}
 
 export const hullHeight = (duck: number, P: MovementParams = MOVEMENT) => P.standHeight + (P.crouchHeight - P.standHeight) * duck;
 export const eyeHeight = (duck: number, P: MovementParams = MOVEMENT) => P.standEye + (P.crouchEye - P.standEye) * duck;
@@ -74,10 +96,20 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
   const ev: MoveEvents = { jumped: false, landed: 0, stepped: false };
   const r = P.hullRadius;
 
+  // --- Erholung (Ausdauer, Treffer-Verlangsamung, Duck-Geschwindigkeit) ---
+  // Ruhewert liegt um einen Tastendruck über 1/duckTime: einmaliges Ducken dauert genau duckTime
+  const idealDuck = 1 / P.duckTime + P.duckSpamCost;
+  if (s.fatigue > 0) s.fatigue = Math.max(0, s.fatigue - P.staminaRecovery * dt);
+  if (s.velMod < 1) s.velMod = Math.min(1, s.velMod + P.tagRecovery * dt);
+  if (s.duckSpeed < idealDuck) s.duckSpeed = Math.min(idealDuck, s.duckSpeed + P.duckSpeedRecovery * dt);
+
   // --- Ducken (mit Headroom-Prüfung beim Aufstehen) ---
   const oldH = hullHeight(s.duck, P);
   const target = inp.crouch ? 1 : 0;
-  const rate = dt / P.duckTime;
+  // Duck-Spam: jeder neue Tastendruck verlangsamt Ducken/Aufstehen, bis sich die Geschwindigkeit erholt hat
+  if (inp.crouch && !s.crouchHeld) s.duckSpeed = Math.max(P.duckSpeedMin, s.duckSpeed - P.duckSpamCost);
+  s.crouchHeld = inp.crouch;
+  const rate = dt * s.duckSpeed;
   let nd = s.duck < target ? Math.min(target, s.duck + rate) : Math.max(target, s.duck - rate);
   if (nd !== s.duck) {
     const newH = hullHeight(nd, P);
@@ -111,13 +143,21 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
     wx /= wl;
     wz /= wl;
   }
-  const wishSpeed = wl > 1e-6 ? maxGroundSpeed(inp, s.duck, P) : 0;
+  const wishSpeed = wl > 1e-6 ? maxGroundSpeed(inp, s.duck, P) * s.velMod : 0;
 
   // --- Sprung ---
   const jumpPressed = inp.jump && !s.jumpHeld;
   s.jumpHeld = inp.jump;
   if (s.onGround && jumpPressed && !world.hullOverlaps(s.pos.x, s.pos.y + 0.05, s.pos.z, r, h)) {
-    s.vel.y = P.jumpVelocity;
+    // Bunnyhop-Grenze beim Absprung (Source: sv_enablebunnyhopping 0)
+    const cap = P.bhopCap * P.runSpeed * inp.speedScale;
+    const hs0 = Math.hypot(s.vel.x, s.vel.z);
+    if (hs0 > cap) {
+      s.vel.x *= cap / hs0;
+      s.vel.z *= cap / hs0;
+    }
+    s.vel.y = P.jumpVelocity * (1 - P.jumpFatigue * s.fatigue);
+    s.fatigue = Math.min(1, s.fatigue + P.staminaJumpCost);
     s.onGround = false;
     ev.jumped = true;
   }
@@ -135,26 +175,23 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
       s.vel.z = 0;
     }
     if (wl > 1e-6) {
-      // Beschleunigung skaliert mit der Laufgeschwindigkeit der Waffe (nicht mit Ducken/Gehen) → schnelles Anlaufen
+      // Beschleunigung skaliert mit der Laufgeschwindigkeit der Waffe (nicht mit Ducken/Gehen) → schnelles Anlaufen.
+      // Ermüdung nach Sprung/Landung senkt kurz die Höchstgeschwindigkeit am Boden (Reibung bremst darauf herunter).
+      const tired = Math.max(0.3, 1 - P.staminaSlow * s.fatigue);
       const cur = s.vel.x * wx + s.vel.z * wz;
-      const add = wishSpeed - cur;
+      const add = wishSpeed * tired - cur;
       if (add > 0) {
-        const acc = Math.min(P.groundAccel * P.runSpeed * inp.speedScale * dt, add);
+        const acc = Math.min(P.groundAccel * P.runSpeed * inp.speedScale * s.velMod * dt, add);
         s.vel.x += acc * wx;
         s.vel.z += acc * wz;
       }
     }
     s.vel.y = 0;
   } else {
-    // Luftkontrolle: Richtung änderbar, aber kein Geschwindigkeitsgewinn über das Ausgangstempo hinaus.
-    const before = Math.hypot(s.vel.x, s.vel.z);
+    // Luftkontrolle wie Source: Beschleunigung mit voller Wunschgeschwindigkeit, Zuwachs entlang der Wunschrichtung
+    // höchstens airWishCap ⇒ Air-Strafing (Kurven in der Luft durch Strafen + Maus) funktioniert, gerades
+    // Vorwärtsdrücken bringt kaum Tempo. Ketten werden durch bhopCap und die Landungs-Ermüdung begrenzt.
     if (wl > 1e-6) accelerate(s.vel, wx, wz, wishSpeed, P.airAccel, dt, P.airWishCap);
-    const after = Math.hypot(s.vel.x, s.vel.z);
-    const limit = Math.max(before, P.airWishCap);
-    if (after > limit) {
-      s.vel.x *= limit / after;
-      s.vel.z *= limit / after;
-    }
     s.vel.y = Math.max(-P.maxFallSpeed, s.vel.y - P.gravity * dt);
   }
 
@@ -235,8 +272,7 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
 
   if (!wasGround && s.onGround && !ev.jumped) {
     ev.landed = Math.max(fallSpeed, 0.01);
-    s.vel.x *= P.landingSlowdown;
-    s.vel.z *= P.landingSlowdown;
+    s.fatigue = Math.min(1, s.fatigue + P.staminaLandCost + Math.max(0, fallSpeed - 5) * P.staminaLandPerMs);
   }
 
   // --- Sicherheitsnetz: niemals in Geometrie enden ---

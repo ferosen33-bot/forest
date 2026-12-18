@@ -13,7 +13,7 @@ import { playerHitboxes, rayHitboxes } from '../hitbox';
 import { BTN, cmdAxes, emptyCmd, type UserCmd } from '../input';
 import { getMap } from '../maps';
 import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from '../math';
-import { eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
+import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
 import { PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
@@ -368,7 +368,7 @@ export class Simulation {
     }
 
     // Waffe
-    const m = { speed: horizontalSpeed(p.move), maxSpeed: maxGroundSpeed(inp, p.move.duck), onGround: p.move.onGround, duck: p.move.duck };
+    const m = { speed: horizontalSpeed(p.move), maxSpeed: maxGroundSpeed(inp, p.move.duck), onGround: p.move.onGround, duck: p.move.duck, fatigue: p.move.fatigue };
     const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4 });
     for (const e of res.events) {
       if (e === 'reload' || e === 'draw' || e === 'dry')
@@ -664,6 +664,8 @@ export class Simulation {
       }
     }
     const killed = v.hp <= 0;
+    // Treffer verlangsamen („Tagging“), nicht bei Fallschaden und nicht bei Zombies (die haben Rückstoß)
+    if (attacker && !killed && weapon !== 'fall' && !v.zclass) applyTagging(v.move, real);
     this.events.push({
       e: 'hit',
       a: attacker?.id ?? 0,
@@ -821,6 +823,7 @@ export class Simulation {
               onGround: p.move.onGround,
               duck: p.move.duck,
               jumpHeld: p.move.jumpHeld,
+              mv: [p.move.fatigue, p.move.velMod, p.move.duckSpeed, p.move.crouchHeld ? 1 : 0],
               hp: Math.max(0, p.hp),
               armor: p.armor,
               helmet: p.helmet,

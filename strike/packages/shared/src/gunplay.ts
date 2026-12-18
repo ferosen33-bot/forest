@@ -147,6 +147,8 @@ export interface MotionContext {
   maxSpeed: number;
   onGround: boolean;
   duck: number;
+  /** Ermüdung durch Sprung/Landung (MoveState.fatigue): kurz nach der Landung noch ungenau */
+  fatigue?: number;
 }
 
 /** Aktuelle Streuung (Grad) – identisch für HUD-Fadenkreuz und Schusslogik. */
@@ -159,6 +161,7 @@ export function currentInaccuracy(g: GunState, def: WeaponDef, m: MotionContext)
   const mf = Math.max(0, Math.min(1, (m.speed - ref * 0.34) / (ref * 0.66)));
   let inacc = base + sp.move * mf + g.accum;
   if (!m.onGround) inacc += sp.air;
+  else if (m.fatigue) inacc += sp.air * 0.5 * Math.min(1, m.fatigue * 2.5);
   return inacc;
 }
 

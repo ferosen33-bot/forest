@@ -5,6 +5,7 @@ import {
   activeWeapon,
   cloneGunState,
   cloneMoveState,
+  MOVEMENT,
   cmdAxes,
   horizontalSpeed,
   maxGroundSpeed,
@@ -125,7 +126,7 @@ export class Predictor {
     const ev = stepMove(move, inp, this.world, TICK_DT);
     out.jumped = ev.jumped;
     out.landed = ev.landed;
-    const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck };
+    const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck, fatigue: move.fatigue };
     const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire });
     out.shots = res.shots;
     out.melee = !!res.melee;
@@ -150,7 +151,14 @@ export class Predictor {
     this.canFire = me.cf;
     this.buyFree = me.bf;
     this.speedFactor = me.zs || 1;
-    const server = { pos: { x: me.pos[0], y: me.pos[1], z: me.pos[2] }, vel: { x: me.vel[0], y: me.vel[1], z: me.vel[2] }, onGround: me.onGround, duck: me.duck, jumpHeld: me.jumpHeld };
+    const server = { pos: { x: me.pos[0], y: me.pos[1], z: me.pos[2] }, vel: { x: me.vel[0], y: me.vel[1], z: me.vel[2] }, onGround: me.onGround,
+      duck: me.duck,
+      jumpHeld: me.jumpHeld,
+      fatigue: me.mv?.[0] ?? 0,
+      velMod: me.mv?.[1] ?? 1,
+      duckSpeed: me.mv?.[2] ?? 1 / MOVEMENT.duckTime + MOVEMENT.duckSpamCost,
+      crouchHeld: (me.mv?.[3] ?? 0) === 1,
+    };
     while (this.pending.length && this.pending[0].seq < ack) this.pending.shift();
     const atAck = this.pending.length && this.pending[0].seq === ack ? this.pending.shift()! : null;
     const initializedBefore = this.initialized;

@@ -77,6 +77,15 @@ describe('Waffen', () => {
     expect(currentInaccuracy(g, def, { ...still, speed: 1.5 })).toBeLessThan(0.25);
   });
 
+  it('Kurz nach der Landung noch ungenau (Ermüdung), danach wieder präzise', () => {
+    const def = WEAPON_BY_ID.ak;
+    const g = gunWith('ak');
+    const landed = currentInaccuracy(g, def, { ...still, fatigue: 0.2 });
+    expect(landed).toBeGreaterThan(currentInaccuracy(g, def, still) + 2);
+    expect(landed).toBeLessThan(currentInaccuracy(g, def, { ...still, onGround: false }));
+    expect(currentInaccuracy(g, def, { ...still, fatigue: 0 })).toBeLessThan(0.25);
+  });
+
   it('Streuung ist reproduzierbar (Seed)', () => {
     const s = { weapon: WEAPON_BY_ID.breacher, yaw: 0, pitch: 0, inaccuracy: 3, seed: 42 };
     expect(shotDirections(s)).toEqual(shotDirections(s));

@@ -1276,7 +1276,7 @@ export class Game {
     }
     if (g.grenades.length) slots.push({ slot: 4, id: g.grenades[g.grenadeSel] ?? g.grenades[0], name: `${WEAPON_BY_ID[g.grenades[g.grenadeSel] ?? g.grenades[0]]?.name ?? 'Granate'} (${g.grenades.length})`, active: g.active === 4 });
     // Fadenkreuz-Spreizung: reale Streuung in Pixel umrechnen
-    const m = { speed: horizontalSpeed(pred.move), maxSpeed: maxGroundSpeed({ walk: false, speedScale: weaponSpeedScale(g) }, pred.move.duck), onGround: pred.move.onGround, duck: pred.move.duck };
+    const m = { speed: horizontalSpeed(pred.move), maxSpeed: maxGroundSpeed({ walk: false, speedScale: weaponSpeedScale(g) }, pred.move.duck), onGround: pred.move.onGround, duck: pred.move.duck, fatigue: pred.move.fatigue };
     const inacc = def.category === 'knife' || def.category === 'grenade' ? 0 : currentInaccuracy(g, def, m);
     const pxPerRad = this.canvas.clientHeight / 2 / Math.tan((this.camera.fov * DEG) / 2);
     const spread = Math.tan(inacc * DEG) * pxPerRad;

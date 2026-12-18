@@ -6,7 +6,7 @@
  *
  * Gibt Messwerte aus und beendet sich mit Code 1, wenn eine Prüfung fehlschlägt.
  */
-import { CollisionWorld, MOVEMENT, TICK_DT, getMap, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove, type MoveInput, type MoveState } from '../src/index';
+import { CollisionWorld, MOVEMENT, TICK_DT, applyTagging, getMap, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove, type MoveInput, type MoveState } from '../src/index';
 
 const world = new CollisionWorld(getMap('training'));
 const YAW_NEG_Z = 0; // Blick Richtung -Z
@@ -137,6 +137,60 @@ const vmax = maxGroundSpeed({ walk: false, speedScale: 1 }, 0);
   const ramp = sim({ x: 32, y: 0, z: -44 }, 320, () => ({ forward: 1, yaw: YAW_POS_Z }), stopAtGallery);
   check('Treppe hinauf (Endhöhe)', stairs.pos.y, 'm', Math.abs(stairs.pos.y - 2.4) < 0.03, '2,4 m');
   check('Rampe hinauf (Endhöhe)', ramp.pos.y, 'm', Math.abs(ramp.pos.y - 2.4) < 0.03, '2,4 m');
+}
+
+// 5b) Taktik-Shooter-Mechaniken: Landungs-Ermüdung, Bhop-Grenze, Duck-Spam, Treffer-Verlangsamung
+{
+  // Sprung aus vollem Lauf: Tempo-Tiefpunkt nach der Landung und Zeit bis wieder 97 %
+  let landed = -1,
+    low = Infinity,
+    back = -1;
+  sim({ x: 23, y: 0, z: 38 }, 64 + 128, (t) => ({ forward: 1, yaw: YAW_NEG_Z, jump: t === 64 }), (t, s) => {
+    if (t <= 64) return;
+    if (landed < 0 && s.onGround && t > 66) landed = t;
+    if (landed >= 0) {
+      low = Math.min(low, horizontalSpeed(s) / vmax);
+      if (back < 0 && t > landed + 2 && horizontalSpeed(s) >= vmax * 0.97) back = (t - landed) * TICK_DT;
+    }
+  });
+  check('Landung: Tempo-Tiefpunkt (Anteil v_max)', low, '', low > 0.7 && low < 0.9, '0,7–0,9');
+  check('Landung: wieder 97 % nach', back, 's', back > 0.1 && back < 0.5, '0,1–0,5 s');
+  // Dauersprung mit Strafen: Absprung nie über 1,1 × v_max
+  let maxTakeoff = 0,
+    wasGround = true;
+  sim({ x: 23, y: 0, z: 38 }, 64 + 64 * 4, (t) => ({ forward: t < 64 ? 1 : 0, side: t < 64 ? 0 : Math.floor(t / 20) % 2 ? 1 : -1, jump: t >= 64 && t % 2 === 0, yaw: YAW_NEG_Z + Math.sin(t / 20) * 0.5 }), (_t, s) => {
+    if (wasGround && !s.onGround) maxTakeoff = Math.max(maxTakeoff, horizontalSpeed(s) / vmax);
+    wasGround = s.onGround;
+  });
+  check('Bhop: höchstes Absprungtempo (Anteil v_max)', maxTakeoff, '', maxTakeoff <= MOVEMENT.bhopCap + 1e-6, `≤ ${MOVEMENT.bhopCap}`);
+  // Ducken einmalig vs. nach 4× Duck-Spam
+  const duckTime = (spam: number) => {
+    let n = 0,
+      started = -1;
+    sim({ x: 23, y: 0, z: 38 }, 200, (t) => ({ crouch: t < spam * 4 ? t % 4 < 2 : t >= spam * 4 + 6 }), (t, s) => {
+      if (t >= spam * 4 + 6) {
+        if (started < 0) started = t;
+        n = t - started + 1;
+        if (s.duck >= 1) return true;
+      }
+    });
+    return n * TICK_DT;
+  };
+  const d0 = duckTime(0),
+    d4 = duckTime(4);
+  check('Ducken (einmal)', d0, 's', Math.abs(d0 - MOVEMENT.duckTime) < 0.02, `≈ ${MOVEMENT.duckTime} s`);
+  check('Ducken nach 4× Duck-Spam', d4, 's', d4 > d0 * 2.5, '> 2,5 × einmal');
+  // Treffer (27 Schaden) im vollen Lauf: Tiefpunkt und Erholung
+  let tLow = Infinity,
+    tBack = -1;
+  sim({ x: 23, y: 0, z: 38 }, 64 + 128, () => ({ forward: 1, yaw: YAW_NEG_Z }), (t, s) => {
+    if (t === 63) applyTagging(s, 27);
+    if (t < 64) return;
+    tLow = Math.min(tLow, horizontalSpeed(s) / vmax);
+    if (tBack < 0 && t > 70 && horizontalSpeed(s) >= vmax * 0.97) tBack = (t - 63) * TICK_DT;
+  });
+  check('Treffer 27 HP: Tempo-Tiefpunkt (Anteil v_max)', tLow, '', tLow > 0.6 && tLow < 0.85, '0,6–0,85');
+  check('Treffer 27 HP: wieder 97 % nach', tBack, 's', tBack > 0.2 && tBack < 1, '0,2–1 s');
 }
 
 // 6) Determinismus: kompletter Parcours zweimal → bitgleiche Endzustände
