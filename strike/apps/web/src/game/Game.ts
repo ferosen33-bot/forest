@@ -46,6 +46,7 @@ import { InputManager, type UiAction } from './input';
 import { Predictor } from './predict';
 import { CharacterModel, type CharKind } from './render/characters';
 import { Effects } from './render/effects';
+import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment } from './render/sky';
@@ -105,7 +106,9 @@ export class Game {
   private npcs = new Map<number, NpcVis>();
   private nadeMeshes = new Map<number, THREE.Mesh>();
   private targetMeshes: THREE.Group[] = [];
-  private bombMesh: THREE.Group | null = null;
+  private bombV: BombVisual | null = null;
+  private bombMarker: HTMLDivElement | null = null;
+  private bombMarkerTarget: { x: number; y: number; z: number; label: string; color: string } | null = null;
   private nameOf = new Map<number, RosterEntry>();
   private lastSnap: Snapshot | null = null;
   private seq = 0;
@@ -225,6 +228,7 @@ export class Game {
     this.mapR?.dispose();
     this.rs.dispose();
     this.canvas.remove();
+    this.bombMarker?.remove();
     audio.setRinging(0);
   }
 
@@ -481,29 +485,73 @@ export class Game {
 
   private updateBomb(s: Snapshot) {
     const b = s.r.bomb;
-    const show = b && (b.state === 1 || b.state === 2);
-    if (!show) {
-      if (this.bombMesh) this.bombMesh.visible = false;
+    const st = !b ? 'hidden' : b.state === 1 ? 'dropped' : b.state === 2 ? 'planted' : b.state === 3 ? 'defused' : 'hidden';
+    if (!this.bombV) this.bombV = new BombVisual();
+    if (!this.bombV.group.parent) this.scene.add(this.bombV.group);
+    // Die Lichtsäule ragt über Mauern: bei einer fallengelassenen Bombe nur für Angreifer, sonst wüssten Verteidiger die Lage
+    this.bombV.set(st, b?.x ?? 0, b?.y ?? 0, b?.z ?? 0, st === 'planted' && b && b.defuser ? b.progress : 0, st !== 'dropped' || this.team !== 2);
+    // Bildschirm-Marker: Angreifer (und Zuschauer) sehen die genaue Lage, wenn die Bombe liegt oder gelegt ist.
+    // Verteidiger sehen nach dem Legen nur den Platz (Mitte der Zone), nicht die genaue Stelle.
+    this.bombMarkerTarget = null;
+    if (b && (st === 'dropped' || st === 'planted') && s.r.phase !== 'roundend') {
+      if (this.team !== 2) {
+        this.bombMarkerTarget = { x: b.x, y: b.y + 0.6, z: b.z, label: st === 'planted' ? `BOMBE ${b.site}` : 'BOMBE', color: st === 'planted' ? '#ff3b1f' : '#ff6a1a' };
+      } else if (st === 'planted') {
+        const site = this.map?.bombsites.find((x) => x.name === b.site);
+        if (site) {
+          const z = site.zone;
+          this.bombMarkerTarget = { x: (z.min.x + z.max.x) / 2, y: z.min.y + 2.4, z: (z.min.z + z.max.z) / 2, label: `PLATZ ${b.site}`, color: '#ff3b1f' };
+        }
+      }
+    }
+  }
+
+  private static readonly _mv = new THREE.Vector3();
+
+  /** Bomben-Licht/Animation und Bildschirm-Marker, jeden Frame */
+  private updateBombFrame(dt: number, t: number) {
+    this.bombV?.frame(dt, t);
+    const tg = this.bombMarkerTarget;
+    if (!tg) {
+      if (this.bombMarker) this.bombMarker.style.display = 'none';
       return;
     }
-    if (!this.bombMesh) {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a3f2e, roughness: 0.7 }));
-      body.position.y = 0.06;
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-      panel.position.set(0.05, 0.125, 0);
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2010, emissiveIntensity: 4 }));
-      led.position.set(-0.1, 0.13, 0.06);
-      led.name = 'led';
-      g.add(body, panel, led);
-      body.castShadow = true;
-      this.scene.add(g);
-      this.bombMesh = g;
+    if (!this.bombMarker) {
+      const el = document.createElement('div');
+      el.className = 'bomb-marker';
+      el.dataset.testid = 'bomb-marker';
+      el.innerHTML =
+        '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7 L17 12 L12 17 L7 12 Z" fill="currentColor"/></svg><b></b><span></span>';
+      this.container.appendChild(el);
+      this.bombMarker = el;
     }
-    this.bombMesh.visible = true;
-    this.bombMesh.position.set(b.x, b.y, b.z);
-    const led = this.bombMesh.getObjectByName('led');
-    if (led) led.visible = b.state === 2 ? Math.floor(performance.now() / (b.timer < 10 ? 150 : 500)) % 2 === 0 : false;
+    const el = this.bombMarker;
+    const v = Game._mv.set(tg.x, tg.y, tg.z);
+    const dist = v.distanceTo(this.camera.position);
+    v.project(this.camera);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const behind = v.z > 1;
+    let sx = (v.x * 0.5 + 0.5) * w;
+    let sy = (-v.y * 0.5 + 0.5) * h;
+    if (behind) {
+      sx = w - sx;
+      sy = h - 40;
+    }
+    const m = 36;
+    const edge = behind || sx < m || sx > w - m || sy < m || sy > h - m;
+    sx = Math.min(w - m, Math.max(m, sx));
+    sy = Math.min(h - m, Math.max(m, sy));
+    el.style.display = 'flex';
+    el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+    el.style.color = tg.color;
+    el.classList.toggle('edge', edge);
+    el.classList.toggle('near', dist < 6);
+    const label = el.children[1] as HTMLElement;
+    const d = el.children[2] as HTMLElement;
+    if (label.textContent !== tg.label) label.textContent = tg.label;
+    const ds = `${Math.round(dist)} m`;
+    if (d.textContent !== ds) d.textContent = ds;
   }
 
   private onRoster(r: RosterEntry[]) {
@@ -722,6 +770,7 @@ export class Game {
         break;
       case 'beep':
         audio.beep(p, (this.lastSnap?.r.bomb?.timer ?? 99) < 10);
+        this.bombV?.beep();
         break;
       case 'plant':
         audio.plant(p);
@@ -917,6 +966,7 @@ export class Game {
     this.updateCamera(alpha, dt, now / 1000);
     this.updateRemotes(now, dt);
     this.updateWorldBits(dt, now / 1000);
+    this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
     this.rs.render(dt, dtMs);
     this.updateHud(now);
@@ -1177,7 +1227,7 @@ export class Game {
       const flags = cur[7];
       const def = weaponByIndex(cur[8]) ?? null;
       r.model.update(
-        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reloading: (flags & PF.RELOAD) !== 0, planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def },
+        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reloading: (flags & PF.RELOAD) !== 0, planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0 },
         dt,
         nowS,
       );

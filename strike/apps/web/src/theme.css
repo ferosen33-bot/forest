@@ -554,3 +554,89 @@ select:focus {
   font-family: var(--display);
   letter-spacing: 0.1em;
 }
+
+/* ---------------------------------------------------------------- Bombe */
+.bomb-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  font-family: var(--display);
+  filter: drop-shadow(0 0 6px currentColor);
+  will-change: transform;
+}
+.bomb-marker svg {
+  animation: bomb-pulse 1s ease-in-out infinite;
+}
+.bomb-marker b {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+.bomb-marker span {
+  font-size: 11px;
+  color: #e9f1f7;
+  opacity: 0.85;
+}
+.bomb-marker.edge b,
+.bomb-marker.near span {
+  display: none;
+}
+.bomb-marker.near {
+  opacity: 0.55;
+}
+@keyframes bomb-pulse {
+  50% {
+    transform: scale(1.18);
+  }
+}
+.timer.planted .bomb-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ff3b1f;
+  text-shadow: 0 0 12px rgba(255, 59, 31, 0.8);
+}
+.timer.planted .bomb-icon small {
+  font-size: 0.7em;
+  letter-spacing: 0.1em;
+}
+.timer.planted {
+  box-shadow: inset 0 -2px 0 #ff3b1f, 0 0 22px rgba(255, 59, 31, 0.35);
+}
+.action-wrap {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 280px;
+  margin-left: -140px;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.action-wrap .action-bar {
+  position: static;
+  margin: 6px 0 0;
+  width: 100%;
+  height: 6px;
+}
+.action-wrap.plant {
+  color: var(--raven);
+}
+.action-wrap.plant .action-bar > div {
+  background: var(--raven);
+  box-shadow: 0 0 10px var(--raven);
+}
+.action-wrap.defuse {
+  color: var(--aegis);
+}
+.action-wrap.defuse .action-bar > div {
+  box-shadow: 0 0 10px var(--aegis);
+}

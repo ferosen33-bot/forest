@@ -459,6 +459,10 @@ export interface RigInput {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+const _attachM = new THREE.Matrix4();
+const _attachQ = new THREE.Quaternion();
+const _one = new THREE.Vector3(1, 1, 1);
+
 export class RigCharacter {
   readonly object: THREE.Object3D;
   readonly skeleton: THREE.Skeleton;
@@ -476,6 +480,8 @@ export class RigCharacter {
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
   readonly weaponHolder = new THREE.Group();
   muzzleLocal = new THREE.Vector3(0, 0.05, -0.7);
+  readonly anatomy: Anatomy;
+  private bindMatrix = new THREE.Matrix4();
 
   constructor(
     readonly bodyType: BodyType,
@@ -506,6 +512,8 @@ export class RigCharacter {
     });
     const b = body as unknown as THREE.SkinnedMesh;
     this.skeleton = b.skeleton;
+    this.anatomy = asset.anatomy;
+    this.bindMatrix.copy(b.bindMatrix);
     const gg = gearGeometry(bodyType, look.look, accent, b.skeleton, asset.anatomy, variant);
     if (gg) {
       const gear = new THREE.SkinnedMesh(gg, gearMat());
@@ -693,6 +701,21 @@ export class RigCharacter {
   private deathClip = 'death';
 
   /** Treffer: back = Anteil von vorne (+1) bis hinten (−1), side = von rechts (+1) / links (−1) */
+  /**
+   * Objekt an einen Knochen hängen. pos/rot sind im Modellraum der Bind-Pose angegeben
+   * (wie die Ausrüstung in gearGeometry), das Objekt folgt danach jeder Animation.
+   */
+  attach(obj: THREE.Object3D, boneName: string, pos: THREE.Vector3, rot = new THREE.Euler()): boolean {
+    const bone = this.bones[boneName];
+    const i = bone ? this.skeleton.bones.indexOf(bone) : -1;
+    if (!bone || i < 0) return false;
+    _attachM.compose(pos, _attachQ.setFromEuler(rot), _one);
+    obj.matrixAutoUpdate = false;
+    obj.matrix.copy(this.skeleton.boneInverses[i]!).multiply(this.bindMatrix).multiply(_attachM);
+    bone.add(obj);
+    return true;
+  }
+
   flinch(back: number, side: number, head: boolean, strength: number) {
     const a = Math.min(1, strength);
     this.fl.back = Math.max(-0.5, Math.min(0.5, this.fl.back + back * 0.35 * a));

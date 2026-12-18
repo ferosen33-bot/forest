@@ -48,7 +48,11 @@ function RoundBar({ game }: { game: Game }) {
         </div>
       )}
       <div className={`timer ${r.phase === 'planted' ? 'planted' : ''}`}>
-        {r.phase === 'planted' && b ? <span className="bomb-icon">◆</span> : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
+        {r.phase === 'planted' && b ? (
+          <span className="bomb-icon" data-testid="bomb-planted">
+            ◆<small>{b.site}</small>
+          </span>
+        ) : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
         <div className="phase">{PHASE_LABEL[r.phase] ?? r.phase}</div>
       </div>
       {mode !== 'practice' && (
@@ -248,8 +252,11 @@ function Center({ game }: { game: Game }) {
         </div>
       )}
       {action > 0 && (
-        <div className="action-bar">
-          <div style={{ width: `${action * 100}%` }} />
+        <div className={`action-wrap ${team === 1 ? 'plant' : 'defuse'}`}>
+          {team === 1 ? 'Bombe wird gelegt' : 'Bombe wird entschärft'} · {Math.round(action * 100)} %
+          <div className="action-bar">
+            <div style={{ width: `${action * 100}%` }} />
+          </div>
         </div>
       )}
       {!alive && !loading && team !== 0 && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}

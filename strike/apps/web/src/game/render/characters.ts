@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, clamp, hullHeight, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
@@ -80,6 +81,8 @@ export interface CharState {
   planting: boolean;
   weapon: WeaponDef | null;
   attackAnim?: number; // Zombies: 0..1
+  /** trägt die Bombe (auf dem Rücken sichtbar) */
+  bomb?: boolean;
 }
 
 export class CharacterModel {
@@ -109,6 +112,7 @@ export class CharacterModel {
   private rig: RigCharacter | null = null;
   private disposed = false;
   private lastState: CharState | null = null;
+  private carried: THREE.Object3D | null = null;
 
   constructor(
     readonly kind: CharKind,
@@ -159,6 +163,7 @@ export class CharacterModel {
   /** Ersatzfigur gegen das geriggte Modell tauschen, sobald es geladen ist */
   private upgrade() {
     this.body.clear();
+    this.carried = null;
     this.body.rotation.set(0, 0, 0);
     this.body.position.set(0, 0, 0);
     const wid = this.weaponId;
@@ -313,6 +318,18 @@ export class CharacterModel {
     }
   }
 
+  /** Bombe auf dem Rücken (am Rucksack) ein-/ausblenden */
+  private setCarriedBomb(on: boolean) {
+    if (!this.rig) return;
+    if (on && !this.carried) {
+      const A = this.rig.anatomy;
+      const g = createCarriedBomb();
+      // aufrecht am Rucksack, Oberseite nach hinten; Modellraum: hinten = -Z
+      if (this.rig.attach(g, 'spine_03', new THREE.Vector3(0, A.chestY - 0.05, A.chestBack - 0.2), new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2))) this.carried = g;
+    }
+    if (this.carried) this.carried.visible = on;
+  }
+
   setWeapon(def: WeaponDef | null) {
     const id = def?.id ?? '';
     if (id === this.weaponId) return;
@@ -333,6 +350,7 @@ export class CharacterModel {
     const P = PALETTES[this.kind];
     if (this.rig) {
       if (s.alive) this.setWeapon(s.weapon);
+      this.setCarriedBomb(!!s.bomb && s.alive);
       const speed = Math.hypot(s.vx, s.vz);
       const cat = s.weapon?.category;
       const armed = P.zombie || !s.weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
