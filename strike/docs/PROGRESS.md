@@ -16,9 +16,9 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 192 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
+| `npm test` (Vitest) | 197 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 8/8 bestanden (17.12., nach Ladenschildern, Dächern und Hubschraubermodell). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
+| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 13/13 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -78,6 +78,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Zombie Escape: Infektion, Mutterzombie, NPC-Horde (3 Typen), Etappen/Tore/Schalter, Evakuierung | ✅ | `zombie.test.ts` |
 | ZE-Serverbrowser: Liste, Map-Filter, Schnellbeitritt, privater Server (nicht gelistet), Beitritt per ID | ✅ / 🔎 | `server.test.ts`, E2E |
 | Offline-Modi (Training, gegen Bots, ZE) im Browser | ✅ / 🔎 | E2E (Training), Screenshots |
+| Mit Freunden im Claude-Artefakt (Host-Browser simuliert, Plattform-Kanal `room`/Presence, Lobby, Beitreten, Bots füllen auf, Wiederverbinden innerhalb 20 s) | ✅ / 🟡 | `friends.test.ts` (5 Tests: Beitritt, Eingaben bewegen den Spieler beim Host, Aussetzer/Wiederkehr, Paketgröße ≤ 4 KiB im vollen 5v5 – größtes 3,5 KB), E2E mit Kanal-Nachbildung (`?roommock`), Messung in zwei Browser-Tabs ohne 3D: 21 Snapshots/s, 400/400 Eingaben bestätigt, RTT 26 ms (0 ms Latenz) bzw. 155 ms (60 ms Latenz). **Nicht getestet: der echte Plattform-Kanal** (Latenz, Drosselung, Rechte von Gästen) – das geht nur im Artefakt mit zwei angemeldeten Personen |
 | Zuschauen nach dem Tod | 🟡 | implementiert, nicht getestet |
 
 ## Inhalte

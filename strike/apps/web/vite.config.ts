@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 const target = process.env.STRIKE_SERVER ?? 'http://127.0.0.1:2567';
 
 const SEARCH_META =
-  '<meta name="claude:search" content="Taktischer Browser-Shooter in 3D aus der Ich-Perspektive. Man trainiert in einer Trainingsarena, spielt 5v5-Bombenrunden gegen gekennzeichnete Bots oder flieht im Koop-Modus Zombie Escape vor einer Horde. Dunkle Menüs, prozedurale Maps, Kaufmenü und HUD wie in taktischen Team-Shootern." />';
+  '<meta name="claude:search" content="Taktischer Browser-Shooter in 3D aus der Ich-Perspektive. Man trainiert in einer Trainingsarena, spielt 5v5-Bombenrunden gegen gekennzeichnete Bots oder flieht im Koop-Modus Zombie Escape vor einer Horde. Über „Mit Freunden“ hostet einer ein Spiel und andere treten bei. Dunkle Menüs, prozedurale Maps, Kaufmenü und HUD wie in taktischen Team-Shootern." />';
 
 export default defineConfig(({ mode }) => ({
   // Offline-Build: relative Pfade, damit die Seite unter beliebigem Pfad (z. B. als statische Datei) läuft

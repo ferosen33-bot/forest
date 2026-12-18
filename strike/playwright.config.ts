@@ -15,7 +15,8 @@ export default defineConfig({
     viewport: { width: 960, height: 540 },
     // Ohne GPU (CI/Container): Software-WebGL über SwiftShader
     launchOptions: {
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      // Hintergrund-Drosselung aus: Der Freunde-Test braucht zwei Tabs im selben Kontext (BroadcastChannel)
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
       // Optional: vorinstalliertes Chromium verwenden (z. B. in Containern mit abweichender Playwright-Version)
       executablePath: process.env.STRIKE_CHROMIUM ?? (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
     },

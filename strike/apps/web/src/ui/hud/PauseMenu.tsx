@@ -3,6 +3,7 @@ import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { Button } from '../common';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { FriendsHost } from '../../net/friends';
 
 export function PauseMenu({ game }: { game: Game }) {
   const locked = useHud(game.hud, (s) => s.pointerLocked);
@@ -24,6 +25,7 @@ export function PauseMenu({ game }: { game: Game }) {
         <SettingsScreen onBack={() => setSettingsOpen(false)} inGame />
       </div>
     );
+  const isHost = game.conn instanceof FriendsHost;
   const roomId = (game.conn as { room?: { roomId: string } }).room?.roomId;
   const canSwitch = mode === 'casual' || (offline && mode !== 'zombie' && mode !== 'practice');
   return (
@@ -46,12 +48,16 @@ export function PauseMenu({ game }: { game: Game }) {
         )}
         <Button onClick={() => setSettingsOpen(true)}>Einstellungen</Button>
         {!confirmLeave ? (
-          <Button kind="danger" onClick={() => (ranked ? setConfirmLeave(true) : void game.leave())} testId="leave">
+          <Button kind="danger" onClick={() => (ranked || isHost ? setConfirmLeave(true) : void game.leave())} testId="leave">
             Match verlassen
           </Button>
         ) : (
           <div className="confirm">
-            <p className="warn">Ranked verlassen? Wenn du nicht innerhalb von 2 Minuten zurückkehrst, zählt das als Abbruch (Niederlage + Sperre).</p>
+            <p className="warn">
+              {isHost
+                ? 'Du bist Host: Wenn du gehst, endet das Spiel für alle Mitspieler.'
+                : 'Ranked verlassen? Wenn du nicht innerhalb von 2 Minuten zurückkehrst, zählt das als Abbruch (Niederlage + Sperre).'}
+            </p>
             <Button kind="danger" onClick={() => void game.leave()}>
               Trotzdem verlassen
             </Button>

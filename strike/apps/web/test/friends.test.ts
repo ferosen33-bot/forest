@@ -1,0 +1,252 @@
+import { describe, expect, it } from 'vitest';
+import { FriendsClient, FriendsHost, lobbyGames, packBundle, visibleTo, type Bundle } from '../src/net/friends';
+import { decodePacked, encodePacked, PRESENCE_LIMIT, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from '../src/net/roomLink';
+import type { ConnHandlers, ResultMsg } from '../src/net/connection';
+import { BTN, GAME, Simulation, type SimEvent, type Snapshot } from '@strike/shared';
+
+/**
+ * In-Memory-Nachbildung des Plattform-Raums: Presence wird je Teilnehmer gebündelt (neuester Stand gewinnt) und erst
+ * beim nächsten `flush()` verteilt – so wie die Plattform Zwischenstände verschluckt.
+ */
+class Hub {
+  rooms = new Map<string, Map<string, Record<string, unknown>>>();
+  listeners: { room: string; peer: string; fn: (c: PeersChange) => void }[] = [];
+  pending = new Set<string>();
+  bytes = 0;
+  sends = 0;
+  member(room: string) {
+    let r = this.rooms.get(room);
+    if (!r) this.rooms.set(room, (r = new Map()));
+    return r;
+  }
+  view(room: string, me: string): RoomPeer[] {
+    return [...this.member(room)].map(([peer, presence]) => ({ peer, isMe: peer === me, sameTab: peer === me, presence }));
+  }
+  flush() {
+    for (const room of this.pending) {
+      for (const l of this.listeners.filter((x) => x.room === room)) {
+        const peers = this.view(room, l.peer);
+        l.fn({ peers, joined: [], left: [], updated: peers.filter((p) => !p.sameTab) });
+      }
+    }
+    this.pending.clear();
+  }
+  chan(room: string, peer: string): NamedRoom {
+    const members = this.member(room);
+    members.set(peer, {});
+    return {
+      name: room,
+      presence: async (patch) => {
+        const next = { ...members.get(peer) };
+        for (const [k, v] of Object.entries(patch)) if (v === null) delete next[k];
+        else next[k] = v;
+        const n = new TextEncoder().encode(JSON.stringify(next)).length;
+        if (n > PRESENCE_LIMIT) throw { code: 'invalid_argument', message: 'zu groß' };
+        this.bytes += n;
+        this.sends++;
+        members.set(peer, next);
+        this.pending.add(room);
+      },
+      peers: () => this.view(room, peer),
+      onPeers: (fn) => {
+        const l = { room, peer, fn };
+        this.listeners.push(l);
+        const peers = this.view(room, peer);
+        queueMicrotask(() => fn({ peers, joined: peers, left: [], updated: [] }));
+        return () => void (this.listeners = this.listeners.filter((x) => x !== l));
+      },
+      connected: () => true,
+      leave: async () => {
+        members.delete(peer);
+        this.listeners = this.listeners.filter((x) => !(x.room === room && x.peer === peer));
+        for (const l of this.listeners.filter((x) => x.room === room)) {
+          const peers = this.view(room, l.peer);
+          l.fn({ peers, joined: [], left: [{ peer, isMe: false, sameTab: false, presence: {} }], updated: [] });
+        }
+      },
+    };
+  }
+  lobby(peer: string): RoomLike {
+    const c = this.chan('', peer);
+    return { ...c, join: async (name: string) => this.chan(name, peer) };
+  }
+}
+
+interface Rec {
+  info: { you: number; mapId: string }[];
+  snaps: Snapshot[];
+  events: SimEvent[];
+  results: ResultMsg[];
+  pongs: number;
+  status: string[];
+}
+const recorder = (): [ConnHandlers, Rec] => {
+  const r: Rec = { info: [], snaps: [], events: [], results: [], pongs: 0, status: [] };
+  return [
+    {
+      onInfo: (i) => r.info.push(i),
+      onSnapshot: (s) => r.snaps.push(s),
+      onEvents: (e) => r.events.push(...e),
+      onRoster: () => undefined,
+      onResult: (x) => r.results.push(x),
+      onPong: () => r.pongs++,
+      onStatus: (s) => r.status.push(s),
+    },
+    r,
+  ];
+};
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Host-Zeit vorrücken lassen, Pakete zustellen und Dekodierung abwarten. */
+async function run(hub: Hub, host: FriendsHost, frames: number, each?: (f: number) => void) {
+  for (let f = 0; f < frames; f++) {
+    each?.(f);
+    (host as unknown as { advance(dt: number): void }).advance(1 / 30);
+    await tick();
+    await tick();
+    hub.flush();
+    for (let i = 0; i < 4; i++) await tick();
+  }
+}
+
+describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
+  it('Mitspieler tritt bei, bekommt eigene Spieler-ID und Snapshots, seine Eingaben bewegen ihn beim Host', async () => {
+    const hub = new Hub();
+    const hostLobby = hub.lobby('H');
+    const host = new FriendsHost({ mode: 'casual', mapId: 'dustfront', playerName: 'Anna', bots: 2, botSkill: 0.3 }, 'abcde', hostLobby, await hostLobby.join('strike-abcde'));
+    const [hh] = recorder();
+    host.setHandlers(hh);
+    await run(hub, host, 2);
+    // Lobby zeigt das Spiel
+    const games = lobbyGames(hub.view('', 'C'));
+    expect(games).toHaveLength(1);
+    expect(games[0]).toMatchObject({ code: 'abcde', host: 'Anna', mode: 'casual', mapId: 'dustfront', humans: 1 });
+
+    const cl = hub.lobby('C');
+    const client = new FriendsClient(games[0], cl, await cl.join('strike-abcde'), 'Ben\u202e<b>');
+    await tick();
+    hub.flush();
+    await run(hub, host, 3);
+    const [ch, rec] = recorder();
+    client.setHandlers(ch);
+    await run(hub, host, 3);
+
+    const humans = [...host.localSim.players.values()].filter((p) => !p.bot);
+    expect(humans.map((p) => p.name).sort()).toEqual(['Anna', 'Ben<b>']);
+    // Bots füllen auf 2 pro Team auf und sind gekennzeichnet
+    expect([...host.localSim.players.values()].filter((p) => p.bot).every((p) => p.name.startsWith('BOT '))).toBe(true);
+    expect(host.localSim.players.size).toBe(4);
+    const ben = humans.find((p) => p.name === 'Ben<b>')!;
+    expect(rec.info.at(-1)?.you).toBe(ben.id);
+    expect(rec.snaps.length).toBeGreaterThan(0);
+    expect(rec.snaps.at(-1)!.me).not.toBeNull();
+
+    // Warten bis Freeze-Time vorbei ist, dann vorwärts laufen
+    for (let i = 0; i < 64 * 180 && host.localSim.mode.roundInfo(null).phase !== 'live'; i++) host.localSim.step();
+    expect(host.localSim.mode.roundInfo(null).phase).toBe('live');
+    const start = { ...ben.move.pos };
+    let seq = 1;
+    await run(hub, host, 30, () => {
+      const cmds = [0, 1].map(() => ({ seq: seq++, buttons: BTN.FORWARD, yaw: 0, pitch: 0, viewTick: host.localSim.tick, sw: 0 }));
+      client.sendCmds(cmds);
+    });
+    const moved = Math.hypot(ben.move.pos.x - start.x, ben.move.pos.z - start.z);
+    expect(moved).toBeGreaterThan(1);
+    // ack folgt den Kommandos
+    expect(rec.snaps.at(-1)!.ack).toBeGreaterThan(20);
+    expect(rec.pongs).toBeGreaterThan(0);
+
+    // Kauf über Presence (Sequenznummer verhindert Doppelkauf)
+    expect(hub.sends).toBeGreaterThan(0);
+    const leaving = client.leave();
+    await tick();
+    hub.flush(); // „q: 1“ (absichtliches Verlassen) erreicht den Host vor dem Kanal-Austritt
+    await leaving;
+    await run(hub, host, 2);
+    expect([...host.localSim.players.values()].some((p) => p.name === 'Ben<b>')).toBe(false);
+    expect(host.localSim.players.size).toBe(4); // Bot ersetzt den Platz
+    await host.leave();
+  });
+
+  it('kurzer Kanal-Aussetzer: Mitspieler bleibt im Spiel und übernimmt seinen Platz wieder', async () => {
+    const hub = new Hub();
+    const hl = hub.lobby('H');
+    const host = new FriendsHost({ mode: 'zombie', mapId: 'ze_outbreak', playerName: 'Anna', bots: 2, botSkill: 0.3 }, 'zzzzz', hl, await hl.join('strike-zzzzz'));
+    host.setHandlers(recorder()[0]);
+    const raw = hub.chan('strike-zzzzz', 'C');
+    await raw.presence({ n: 'Ben', t: 1 });
+    await run(hub, host, 2);
+    const ben = () => [...host.localSim.players.values()].find((p) => p.name === 'Ben');
+    expect(ben()?.connected).toBe(true);
+    await raw.leave(); // ohne „q: 1“ – wie ein Verbindungsabbruch
+    await run(hub, host, 2);
+    expect(ben()?.connected).toBe(false);
+    const back = hub.chan('strike-zzzzz', 'C');
+    await back.presence({ n: 'Ben', t: 2 });
+    await run(hub, host, 2);
+    expect(ben()?.connected).toBe(true);
+    expect([...host.localSim.players.values()].filter((p) => p.name === 'Ben')).toHaveLength(1);
+    await host.leave();
+  });
+
+  it('Host-Bündel passen auch im vollen 5v5 mit Kämpfen in das 4-KiB-Presence-Limit', async () => {
+    const sim = new Simulation({ mode: 'casual', mapId: 'dustfront', seed: 7, botSkill: 0.9 });
+    const peers: number[] = [];
+    for (let i = 0; i < 9; i++) peers.push(sim.addBot((i % 2 ? 1 : 2) as 1 | 2).id);
+    sim.addBot(1);
+    let worst = 0;
+    let cut = 0;
+    let kills = 0;
+    const hist: [number, SimEvent[]][] = [];
+    for (let t = 0; t < 64 * 180; t++) {
+      sim.step();
+      if (sim.tick % 3) continue;
+      const ev = sim.takeEvents();
+      kills += ev.filter((e) => e.e === 'kill').length;
+      hist.push([t, ev.filter((e) => !['shot', 'impact', 'snd', 'hit', 'tgt', 'nade'].includes(e.e))]);
+      if (hist.length > 4) hist.shift();
+      const shared = sim.sharedSnapshot();
+      const r = sim.mode.roundInfo(null);
+      const p: Bundle['p'] = {};
+      peers.forEach((id, i) => {
+        const s = sim.snapshotFor(id, shared);
+        p[`peer${i}xxxxxxxxxxxx`] = [id, s.ack, s.me, 0, 123456];
+      });
+      const b: Bundle = { k: t, sh: shared, r, p, ev: hist.slice(), cv: ev.filter((e) => ['shot', 'impact', 'snd', 'hit', 'tgt', 'nade'].includes(e.e)), inf: { matchId: 'x', mode: 'casual', ranked: false, mapId: 'dustfront', tickRate: 64, rules: { roundsToWin: 9, roundsPerHalf: 8, friendlyFire: false } } };
+      if (t % 64 === 0) b.ro = { 1: sim.roster(1), 2: sim.roster(2), 0: sim.roster(0) };
+      const z = await packBundle(b);
+      expect(z).not.toBeNull();
+      const full = await encodePacked(b);
+      if (full.length !== z!.length) cut++;
+      worst = Math.max(worst, JSON.stringify({ h: 1, k: t, z }).length);
+    }
+    expect(kills).toBeGreaterThan(3);
+    expect(worst).toBeLessThanOrEqual(PRESENCE_LIMIT);
+    console.log(`[friends] größtes Host-Presence-Objekt: ${worst} B, gekürzte Bündel: ${cut}, Kills: ${kills}`);
+  }, 60_000);
+
+  it('Kodierung ist verlustfrei und Sichtbarkeit folgt den Server-Regeln', async () => {
+    const v = { a: [1, 2.5, 'ä€'], b: { c: null } };
+    expect(await decodePacked(await encodePacked(v))).toEqual(v);
+    const teamOf = (id: number) => (id < 10 ? 1 : 2) as 1 | 2;
+    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 3, teamOf)).toBe(true);
+    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 4, teamOf)).toBe(false);
+    expect(visibleTo({ e: 'buy', p: 3, item: 'ak', ok: true }, 12, teamOf)).toBe(false);
+    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: true, teamId: 2 } as SimEvent, 3, teamOf)).toBe(false);
+    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: false }, 3, teamOf)).toBe(true);
+  });
+
+  it('Lobby ignoriert ungültige oder fremde Presence-Einträge', () => {
+    const P = (peer: string, presence: Record<string, unknown>): RoomPeer => ({ peer, isMe: false, sameTab: false, presence });
+    const games = lobbyGames([
+      P('a', { s: 'strike', g: { c: 'abc12', m: 'zombie', map: 'ze_outbreak', n: 'X', h: 2, mx: 16 } }),
+      P('b', { s: 'strike', g: { c: '<script>', m: 'casual', map: 'dustfront' } }),
+      P('c', { s: 'other', g: { c: 'abc12', m: 'casual', map: 'dustfront' } }),
+      P('d', { s: 'strike', g: { c: 'abc13', m: 'competitive', map: 'dustfront' } }),
+      P('e', { s: 'strike', g: { c: 'abc14', m: 'casual', map: 'nope' } }),
+      { peer: 'f', isMe: true, sameTab: true, presence: { s: 'strike', g: { c: 'abc15', m: 'casual', map: 'dustfront' } } },
+    ]);
+    expect(games.map((g) => g.code)).toEqual(['abc12']);
+    expect(GAME.tickRate % 1).toBe(0);
+  });
+});

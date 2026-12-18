@@ -186,3 +186,34 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
   }
   for (const p of players) await p.ctx.close();
 });
+
+test('Mit Freunden (Live-Kanal-Nachbildung): Hosten, Beitreten, gemeinsames Spiel', async ({ browser }) => {
+  test.setTimeout(300_000);
+  // Ein Kontext, zwei Tabs: die Nachbildung des Artefakt-Kanals läuft über BroadcastChannel (?roommock=40 → 40 ms Latenz)
+  const ctx = await browser.newContext();
+  const [A, B] = [await ctx.newPage(), await ctx.newPage()];
+  for (const p of [A, B]) {
+    await lowGraphics(p, { netOverlay: true });
+    await p.goto('/?roommock=40');
+    await p.click('[data-testid=menu-friends]');
+  }
+  await A.fill('[data-testid=friends-name]', 'Anna');
+  await B.fill('[data-testid=friends-name]', 'Ben');
+  await expect(B.getByTestId('friends-here')).toContainText('2 Personen');
+  await A.click('[data-testid=friends-host]');
+  await expect(B.getByTestId('friends-join')).toBeVisible({ timeout: 20_000 });
+  await expect(B.getByTestId('friends-games')).toContainText('Anna');
+  await B.click('[data-testid=friends-join]');
+  for (const p of [B, A]) {
+    await p.bringToFront();
+    await expect.poll(() => p.evaluate(() => !!document.querySelector('.game-canvas') && !document.querySelector('[data-testid=loading]')), { timeout: 150_000 }).toBe(true);
+  }
+  await B.bringToFront();
+  // Beide Menschen im Spiel, Bots gekennzeichnet, Daten kommen regelmäßig an
+  await expect.poll(async () => (await hud(B)).roster.filter((r) => !r.bot).map((r) => r.name).sort().join(','), { timeout: 20_000 }).toBe('Anna,Ben');
+  const h = await hud(B);
+  expect(h.roster.filter((r) => r.bot).every((r) => r.name.startsWith('BOT '))).toBe(true);
+  expect(h.status).toBe('connected');
+  await expect.poll(async () => (await B.evaluate(() => (window as unknown as { __strike: { hud: { get(): { net: { snapHz: number } } } } }).__strike.hud.get().net.snapHz)), { timeout: 20_000 }).toBeGreaterThan(3);
+  await ctx.close();
+});

@@ -18,9 +18,11 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { StatsScreen } from './screens/StatsScreen';
 import { UnrankedScreen } from './screens/UnrankedScreen';
 import { MenuBackground } from './MenuBackground';
+import { FriendsScreen } from './screens/FriendsScreen';
+import { roomPossible } from '../net/roomLink';
 import { OFFLINE_ONLY } from '../offline';
 
-export type Screen = 'menu' | 'play' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'credits' | 'exit';
+export type Screen = 'menu' | 'play' | 'friends' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'credits' | 'exit';
 
 export interface Nav {
   go(s: Screen): void;
@@ -94,6 +96,7 @@ export function App() {
       <main className="menu-main">
         {screen === 'menu' && <MainMenu nav={nav} />}
         {screen === 'play' && <PlayScreen nav={nav} />}
+        {screen === 'friends' && <FriendsScreen nav={nav} />}
         {screen === 'ranked' && <RankedScreen nav={nav} />}
         {screen === 'unranked' && <UnrankedScreen nav={nav} />}
         {screen === 'zombie' && <ServerBrowser nav={nav} mode="zombie" />}
@@ -121,6 +124,7 @@ const ONLINE_SCREENS = new Set<Screen>(['ranked', 'unranked', 'zombie', 'profile
 function MainMenu({ nav }: { nav: Nav }) {
   const all: { id: Screen; label: string; sub: string }[] = [
     { id: 'play', label: 'Spielen', sub: OFFLINE_ONLY ? 'Training, Bots, Zombie Escape' : 'Training, Offline gegen Bots, Online' },
+    { id: 'friends', label: 'Mit Freunden', sub: 'Gemeinsam in diesem Artefakt spielen' },
     { id: 'ranked', label: 'Ranked', sub: '5v5 · Matchmaking mit Wertung' },
     { id: 'unranked', label: 'Unranked', sub: '5v5 · lockeres Matchmaking' },
     { id: 'zombie', label: 'Zombie Escape', sub: 'Koop gegen die Horde' },
@@ -133,7 +137,8 @@ function MainMenu({ nav }: { nav: Nav }) {
     { id: 'credits', label: 'Credits', sub: 'Lizenzen & Autoren der Assets' },
     { id: 'exit', label: 'Beenden', sub: '' },
   ];
-  const items = all.filter((i) => !OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id));
+  // „Mit Freunden“ im Artefakt-Build immer (die Seite erklärt, falls kein Kanal kommt), sonst nur mit Live-Kanal
+  const items = all.filter((i) => (!OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id)) && (i.id !== 'friends' || OFFLINE_ONLY || roomPossible()));
   return (
     <nav className="main-menu" data-testid="main-menu">
       {items.map((i) => (

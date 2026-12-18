@@ -12,6 +12,7 @@
   "dependencies": {
     "@colyseus/sdk": "0.18.10",
     "@strike/shared": "*",
+    "fflate": "0.8.2",
     "n8ao": "2.1.1",
     "postprocessing": "6.39.6",
     "react": "19.3.1",

@@ -58,7 +58,7 @@ export function ResultScreen({ game }: { game: Game }) {
       <h1 className={draw ? '' : won ? 'win' : 'lose'}>{draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
       <div className="muted">
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} Runden · ` : ''}
-        {Math.round(res.durationSec / 60)} min · {res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.offline ? 'Offline' : 'Unranked'}
+        {Math.round(res.durationSec / 60)} min · {res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
       {res.ranked && (
         <div className="rank-change" data-testid="rank-change">
@@ -73,7 +73,7 @@ export function ResultScreen({ game }: { game: Game }) {
         </div>
       )}
       <div className="muted small">
-        {r.offline ? 'Offline-Match – wird nicht gespeichert.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
+        {r.friends ? 'Freunde-Spiel – wird nicht gespeichert.' : r.offline ? 'Offline-Match – wird nicht gespeichert.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
       </div>
       {table(1)}
       {table(2)}

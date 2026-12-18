@@ -384,7 +384,7 @@ export class Game {
     else this.serverTickOffset += (off - this.serverTickOffset) * (off > this.serverTickOffset ? 0.2 : 0.02);
     if (this.lastSnapArrival) {
       const dt = now - this.lastSnapArrival;
-      const expected = (1000 / GAME.tickRate) * GAME.snapshotEvery;
+      const expected = (1000 / GAME.tickRate) * (this.conn.snapEvery ?? GAME.snapshotEvery);
       this.jitter = this.jitter * 0.95 + Math.abs(dt - expected) * 0.05;
     }
     this.lastSnapArrival = now;
@@ -924,7 +924,9 @@ export class Game {
 
   private interpDelayTicks() {
     // 2 Snapshot-Intervalle + Jitter-Puffer
-    return GAME.snapshotEvery * 2 + Math.min(8, (this.jitter / (1000 / GAME.tickRate)) * 2);
+    const every = this.conn.snapEvery ?? GAME.snapshotEvery;
+    // Freunde-Spiel (Plattform-Kanal statt eigenem Server): mehr Jitter-Puffer zulassen
+    return every * 2 + Math.min(every > GAME.snapshotEvery ? 16 : 8, (this.jitter / (1000 / GAME.tickRate)) * 2);
   }
 
   private renderTick(now: number) {

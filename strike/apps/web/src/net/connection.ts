@@ -25,6 +25,8 @@ export interface ResultMsg {
   placement?: string;
   mmrChange?: 'up' | 'down' | 'same';
   offline?: boolean;
+  /** Freunde-Spiel im Artefakt (Host im Browser, nichts wird gespeichert) */
+  friends?: boolean;
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -42,6 +44,8 @@ export interface ConnHandlers {
 export interface GameConnection {
   readonly kind: 'local' | 'online';
   readonly label: string;
+  /** Ticks zwischen zwei Snapshots, falls abweichend von GAME.snapshotEvery (Freunde-Spiel). */
+  readonly snapEvery?: number;
   setHandlers(h: ConnHandlers): void;
   sendCmds(cmds: UserCmd[]): void;
   buy(item: string): void;

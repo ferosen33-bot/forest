@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react';
+import { MAPS } from '@strike/shared';
+import { hostFriendsGame, joinFriendsGame, lobbyGames, LOBBY_TAG, type LobbyGame } from '../../net/friends';
+import { getRoom, type RoomLike, type RoomPeer } from '../../net/roomLink';
+import { settings } from '../../settings';
+import { useSettings } from './LoadoutScreen';
+import { Button, Panel, Select, Slider, Spinner } from '../common';
+import type { Nav } from '../App';
+
+const SKILLS = [
+  { value: '0.3', label: 'Leicht' },
+  { value: '0.55', label: 'Normal' },
+  { value: '0.8', label: 'Schwer' },
+];
+
+/**
+ * Freunde-Spiel im Artefakt: zeigt nur echte Daten aus dem Live-Kanal (wer die Seite gerade offen hat, welche Spiele
+ * gehostet werden). Ohne Kanal wird erklärt, warum – es gibt keine Knöpfe, die nichts tun.
+ */
+export function FriendsScreen({ nav }: { nav: Nav }) {
+  const s = useSettings();
+  const [room, setRoom] = useState<RoomLike | null | undefined>(undefined);
+  const [peers, setPeers] = useState<readonly RoomPeer[]>([]);
+  const [mode, setMode] = useState<'casual' | 'zombie'>('casual');
+  const [map, setMap] = useState('dustfront');
+  const [zeMap, setZeMap] = useState('ze_outbreak');
+  const [size, setSize] = useState(3);
+  const [zeBots, setZeBots] = useState(6);
+  const [skill, setSkill] = useState('0.55');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let unsub = () => {};
+    void getRoom().then((r) => {
+      if (!alive) return;
+      setRoom(r);
+      if (!r) return;
+      unsub = r.onPeers((c) => setPeers(c.peers));
+      // Sich selbst im Raum als Spieler dieses Spiels zeigen (ohne offenes Spiel)
+      void r.presence({ s: LOBBY_TAG, n: settings.get().playerName || 'Spieler' }).catch(() => undefined);
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, []);
+
+  const name = s.playerName.trim() || 'Spieler';
+  const games = lobbyGames(peers);
+  const here = peers.filter((p) => (p.presence as { s?: unknown }).s === LOBBY_TAG).length;
+
+  const host = async () => {
+    setBusy('host');
+    try {
+      nav.start(await hostFriendsGame({ mode, mapId: mode === 'casual' ? map : zeMap, playerName: name, bots: mode === 'casual' ? size : zeBots, botSkill: +skill }));
+    } catch (e) {
+      nav.error(`Hosten fehlgeschlagen: ${(e as Error).message}`);
+      setBusy(null);
+    }
+  };
+  const join = async (g: LobbyGame) => {
+    setBusy(g.code);
+    try {
+      nav.start(await joinFriendsGame(g, name));
+    } catch (e) {
+      nav.error(`Beitreten fehlgeschlagen: ${(e as Error).message}`);
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Panel title="Mit Freunden spielen" onBack={() => nav.go('menu')} wide>
+      {room === undefined && (
+        <p className="muted">
+          <Spinner /> Verbinde mit dem Live-Kanal des Artefakts …
+        </p>
+      )}
+      {room === null && (
+        <div className="card">
+          <h3>Kein Live-Kanal in dieser Ansicht</h3>
+          <p>
+            Das Freunde-Spiel funktioniert nur, wenn das Spiel als Claude-Artefakt geöffnet ist und du dort angemeldet bist. Wer über einen öffentlichen Link
+            ohne Anmeldung kommt, bekommt keinen Live-Kanal. Die Offline-Modi unter „Spielen“ funktionieren trotzdem.
+          </p>
+        </div>
+      )}
+      {room && (
+        <>
+          <label className="row">
+            <span>Dein Name</span>
+            <input data-testid="friends-name" value={s.playerName} maxLength={16} placeholder="Spieler" onChange={(e) => settings.set({ playerName: e.target.value })} />
+          </label>
+          <p className="muted small" data-testid="friends-here">
+            Gerade auf dieser Seite: {here} {here === 1 ? 'Person (du)' : 'Personen'} · offene Spiele: {games.length}
+          </p>
+          <div className="cards">
+            <section className="card">
+              <h3>Spiel hosten</h3>
+              <Select
+                label="Modus"
+                value={mode}
+                options={[
+                  { value: 'casual', label: '5v5 Bombe (Bots füllen auf)' },
+                  { value: 'zombie', label: 'Zombie Escape' },
+                ]}
+                onChange={setMode}
+              />
+              {mode === 'casual' ? (
+                <>
+                  <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))} onChange={setMap} />
+                  <Slider label="Spieler pro Team" value={size} min={1} max={5} step={1} onChange={setSize} />
+                </>
+              ) : (
+                <>
+                  <Select label="Map" value={zeMap} options={MAPS.filter((m) => m.mode === 'zombie').map((m) => ({ value: m.id, label: m.name }))} onChange={setZeMap} />
+                  <Slider label="Bot-Überlebende" value={zeBots} min={0} max={12} step={1} onChange={setZeBots} />
+                </>
+              )}
+              <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+              <p className="tag">Dein Browser rechnet das Spiel für alle. Tab im Vordergrund lassen – im Hintergrund pausiert es.</p>
+              <Button kind="primary" onClick={host} disabled={!!busy} testId="friends-host">
+                {busy === 'host' ? 'Starte …' : 'Spiel hosten'}
+              </Button>
+            </section>
+            <section className="card" data-testid="friends-games">
+              <h3>Offene Spiele</h3>
+              {games.length === 0 && <p className="muted">Noch niemand hostet. Sobald ein Freund mit dieser Seite ein Spiel startet, erscheint es hier.</p>}
+              {games.map((g) => (
+                <div key={g.peer + g.code} className="row">
+                  <span>
+                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {g.mode === 'zombie' ? 'Zombie Escape' : '5v5'} · {g.humans}/{g.max}
+                  </span>
+                  <Button onClick={() => void join(g)} disabled={!!busy || g.humans >= g.max} testId="friends-join">
+                    {busy === g.code ? 'Verbinde …' : g.humans >= g.max ? 'Voll' : 'Beitreten'}
+                  </Button>
+                </div>
+              ))}
+              <p className="tag">So kommen Freunde dazu: Teile dieses Artefakt über „Teilen“ mit ihnen (sie brauchen ein Claude-Konto). Sie öffnen es, wählen „Mit Freunden“ und klicken auf „Beitreten“.</p>
+            </section>
+          </div>
+          <p className="muted small">
+            Ehrlicher Hinweis: Der Host hat volle Kontrolle über das Spiel (Schummeln ist möglich), alle Teilnehmer sehen die Spieldaten des Kanals, und nichts
+            wird gespeichert. Die Verzögerung hängt vom Kanal der Plattform ab und ist höher als auf einem eigenen Gameserver.
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
