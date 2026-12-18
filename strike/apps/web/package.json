@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@colyseus/sdk": "0.18.10",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@strike/shared": "*",
     "fflate": "0.8.2",
     "n8ao": "2.1.1",

@@ -96,11 +96,17 @@ function Vitals({ game }: { game: Game }) {
         <span className="v" data-testid="hp">
           {hp}
         </span>
+        <div className="vbar">
+          <i style={{ width: `${Math.max(0, Math.min(100, hp))}%` }} />
+        </div>
       </div>
       {!zombie && (
         <div className="armor">
           <span className="icon">{helmet ? '⛑' : '⛨'}</span>
           <span className="v">{armor}</span>
+          <div className="vbar">
+            <i style={{ width: `${Math.max(0, Math.min(100, armor))}%` }} />
+          </div>
         </div>
       )}
       {zombie && <div className="zclass">{ZOMBIE_TYPES[zclass]?.name ?? 'Zombie'}</div>}

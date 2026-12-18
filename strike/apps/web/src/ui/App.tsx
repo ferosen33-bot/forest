@@ -1,28 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
-import { GAME } from '@strike/shared';
-import type { GameConnection } from '../net/connection';
-import { online } from '../net/connection';
-import { account, useAccount } from './account';
-import { Button } from './common';
-import { GameView } from './GameView';
-import { AccountBox } from './screens/AccountBox';
-import { CreditsScreen } from './screens/CreditsScreen';
-import { ExitScreen } from './screens/ExitScreen';
-import { LeaderboardScreen } from './screens/LeaderboardScreen';
-import { LoadoutScreen } from './screens/LoadoutScreen';
-import { PlayScreen } from './screens/PlayScreen';
-import { ProfileScreen } from './screens/ProfileScreen';
-import { RankedScreen } from './screens/RankedScreen';
-import { ServerBrowser } from './screens/ServerBrowser';
-import { SettingsScreen } from './screens/SettingsScreen';
-import { StatsScreen } from './screens/StatsScreen';
-import { UnrankedScreen } from './screens/UnrankedScreen';
-import { MenuBackground } from './MenuBackground';
-import { FriendsScreen } from './screens/FriendsScreen';
-import { roomPossible } from '../net/roomLink';
-import { OFFLINE_ONLY } from '../offline';
+import { useCallback, useEffect, useState } from "react";
+import { GAME } from "@strike/shared";
+import type { GameConnection } from "../net/connection";
+import { online } from "../net/connection";
+import { account, useAccount } from "./account";
+import { Button } from "./common";
+import { GameView } from "./GameView";
+import { AccountBox } from "./screens/AccountBox";
+import { CreditsScreen } from "./screens/CreditsScreen";
+import { ExitScreen } from "./screens/ExitScreen";
+import { LeaderboardScreen } from "./screens/LeaderboardScreen";
+import { LoadoutScreen } from "./screens/LoadoutScreen";
+import { PlayScreen } from "./screens/PlayScreen";
+import { ProfileScreen } from "./screens/ProfileScreen";
+import { RankedScreen } from "./screens/RankedScreen";
+import { ServerBrowser } from "./screens/ServerBrowser";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { StatsScreen } from "./screens/StatsScreen";
+import { UnrankedScreen } from "./screens/UnrankedScreen";
+import { MenuBackground } from "./MenuBackground";
+import { BrandMark, Wordmark } from "./brand";
+import { FriendsScreen } from "./screens/FriendsScreen";
+import { roomPossible } from "../net/roomLink";
+import { OFFLINE_ONLY } from "../offline";
 
-export type Screen = 'menu' | 'play' | 'friends' | 'ranked' | 'unranked' | 'zombie' | 'loadout' | 'profile' | 'leaderboard' | 'stats' | 'settings' | 'servers' | 'credits' | 'exit';
+export type Screen =
+  | "menu"
+  | "play"
+  | "friends"
+  | "ranked"
+  | "unranked"
+  | "zombie"
+  | "loadout"
+  | "profile"
+  | "leaderboard"
+  | "stats"
+  | "settings"
+  | "servers"
+  | "credits"
+  | "exit";
 
 export interface Nav {
   go(s: Screen): void;
@@ -31,7 +46,7 @@ export interface Nav {
 }
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>('menu');
+  const [screen, setScreen] = useState<Screen>("menu");
   const [conn, setConn] = useState<GameConnection | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const acc = useAccount();
@@ -76,38 +91,51 @@ export function App() {
     <div className="menu-root">
       <MenuBackground />
       <header className="topbar">
-        <div className="logo" onClick={() => setScreen('menu')}>
-          {GAME.name}
+        <div className="logo" onClick={() => setScreen("menu")}>
+          <BrandMark size={34} />
+          <Wordmark />
           <small>v{GAME.version}</small>
         </div>
-        <div className={`server-state ${acc.server}`} title={acc.store ? `Speicher: ${acc.store}` : ''}>
-          {OFFLINE_ONLY ? 'Offline-Testversion – ohne Gameserver' : acc.server === 'online' ? 'Server online' : acc.server === 'offline' ? 'Server nicht erreichbar – Offline-Modi verfügbar' : 'Prüfe Server …'}
+        <div
+          className={`server-state ${acc.server}`}
+          title={acc.store ? `Speicher: ${acc.store}` : ""}
+        >
+          {OFFLINE_ONLY
+            ? "Offline-Testversion – ohne Gameserver"
+            : acc.server === "online"
+              ? "Server online"
+              : acc.server === "offline"
+                ? "Server nicht erreichbar – Offline-Modi verfügbar"
+                : "Prüfe Server …"}
         </div>
         {!OFFLINE_ONLY && <AccountBox nav={nav} />}
       </header>
       {acc.me?.activeMatch && (
         <div className="banner">
-          Du hast ein laufendes {acc.me.activeMatch.ranked ? 'Ranked-' : ''}Match.
+          Du hast ein laufendes {acc.me.activeMatch.ranked ? "Ranked-" : ""}
+          Match.
           <Button kind="primary" onClick={rejoin}>
             Wieder beitreten
           </Button>
         </div>
       )}
       <main className="menu-main">
-        {screen === 'menu' && <MainMenu nav={nav} />}
-        {screen === 'play' && <PlayScreen nav={nav} />}
-        {screen === 'friends' && <FriendsScreen nav={nav} />}
-        {screen === 'ranked' && <RankedScreen nav={nav} />}
-        {screen === 'unranked' && <UnrankedScreen nav={nav} />}
-        {screen === 'zombie' && <ServerBrowser nav={nav} mode="zombie" />}
-        {screen === 'servers' && <ServerBrowser nav={nav} mode="all" />}
-        {screen === 'loadout' && <LoadoutScreen nav={nav} />}
-        {screen === 'profile' && <ProfileScreen nav={nav} />}
-        {screen === 'leaderboard' && <LeaderboardScreen nav={nav} />}
-        {screen === 'stats' && <StatsScreen nav={nav} />}
-        {screen === 'settings' && <SettingsScreen onBack={() => setScreen('menu')} />}
-        {screen === 'credits' && <CreditsScreen nav={nav} />}
-        {screen === 'exit' && <ExitScreen nav={nav} />}
+        {screen === "menu" && <MainMenu nav={nav} />}
+        {screen === "play" && <PlayScreen nav={nav} />}
+        {screen === "friends" && <FriendsScreen nav={nav} />}
+        {screen === "ranked" && <RankedScreen nav={nav} />}
+        {screen === "unranked" && <UnrankedScreen nav={nav} />}
+        {screen === "zombie" && <ServerBrowser nav={nav} mode="zombie" />}
+        {screen === "servers" && <ServerBrowser nav={nav} mode="all" />}
+        {screen === "loadout" && <LoadoutScreen nav={nav} />}
+        {screen === "profile" && <ProfileScreen nav={nav} />}
+        {screen === "leaderboard" && <LeaderboardScreen nav={nav} />}
+        {screen === "stats" && <StatsScreen nav={nav} />}
+        {screen === "settings" && (
+          <SettingsScreen onBack={() => setScreen("menu")} />
+        )}
+        {screen === "credits" && <CreditsScreen nav={nav} />}
+        {screen === "exit" && <ExitScreen nav={nav} />}
       </main>
       {toast && (
         <div className="toast" role="alert" onClick={() => setToast(null)}>
@@ -119,35 +147,87 @@ export function App() {
 }
 
 /** Menüpunkte, die einen Gameserver brauchen (im Offline-Build ausgeblendet). */
-const ONLINE_SCREENS = new Set<Screen>(['ranked', 'unranked', 'zombie', 'profile', 'leaderboard', 'stats', 'servers']);
+const ONLINE_SCREENS = new Set<Screen>([
+  "ranked",
+  "unranked",
+  "zombie",
+  "profile",
+  "leaderboard",
+  "stats",
+  "servers",
+]);
 
 function MainMenu({ nav }: { nav: Nav }) {
   const all: { id: Screen; label: string; sub: string }[] = [
-    { id: 'play', label: 'Spielen', sub: OFFLINE_ONLY ? 'Training, Bots, Zombie Escape' : 'Training, Offline gegen Bots, Online' },
-    { id: 'friends', label: 'Mit Freunden', sub: 'Gemeinsam in diesem Artefakt spielen' },
-    { id: 'ranked', label: 'Ranked', sub: '5v5 · Matchmaking mit Wertung' },
-    { id: 'unranked', label: 'Unranked', sub: '5v5 · lockeres Matchmaking' },
-    { id: 'zombie', label: 'Zombie Escape', sub: 'Koop gegen die Horde' },
-    { id: 'loadout', label: 'Loadouts', sub: 'Schnellkauf je Team' },
-    { id: 'profile', label: 'Profil', sub: 'Konto, Rang, Verlauf' },
-    { id: 'leaderboard', label: 'Rangliste', sub: 'Aktuelle Saison' },
-    { id: 'stats', label: 'Statistiken', sub: 'Deine Leistungswerte' },
-    { id: 'settings', label: 'Einstellungen', sub: 'Steuerung, Grafik, Audio' },
-    { id: 'servers', label: 'Serverliste', sub: 'Laufende Server' },
-    { id: 'credits', label: 'Credits', sub: 'Lizenzen & Autoren der Assets' },
-    { id: 'exit', label: 'Beenden', sub: '' },
+    {
+      id: "play",
+      label: "Spielen",
+      sub: OFFLINE_ONLY
+        ? "Training, Bots, Zombie Escape"
+        : "Training, Offline gegen Bots, Online",
+    },
+    {
+      id: "friends",
+      label: "Mit Freunden",
+      sub: "Gemeinsam in diesem Artefakt spielen",
+    },
+    { id: "ranked", label: "Ranked", sub: "5v5 · Matchmaking mit Wertung" },
+    { id: "unranked", label: "Unranked", sub: "5v5 · lockeres Matchmaking" },
+    { id: "zombie", label: "Zombie Escape", sub: "Koop gegen die Horde" },
+    { id: "loadout", label: "Loadouts", sub: "Schnellkauf je Team" },
+    { id: "profile", label: "Profil", sub: "Konto, Rang, Verlauf" },
+    { id: "leaderboard", label: "Rangliste", sub: "Aktuelle Saison" },
+    { id: "stats", label: "Statistiken", sub: "Deine Leistungswerte" },
+    { id: "settings", label: "Einstellungen", sub: "Steuerung, Grafik, Audio" },
+    { id: "servers", label: "Serverliste", sub: "Laufende Server" },
+    { id: "credits", label: "Credits", sub: "Lizenzen & Autoren der Assets" },
+    { id: "exit", label: "Beenden", sub: "" },
   ];
   // „Mit Freunden“ im Artefakt-Build immer (die Seite erklärt, falls kein Kanal kommt), sonst nur mit Live-Kanal
-  const items = all.filter((i) => (!OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id)) && (i.id !== 'friends' || OFFLINE_ONLY || roomPossible()));
+  const items = all.filter(
+    (i) =>
+      (!OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id)) &&
+      (i.id !== "friends" || OFFLINE_ONLY || roomPossible()),
+  );
   return (
-    <nav className="main-menu" data-testid="main-menu">
-      {items.map((i) => (
-        <Button key={i.id} kind={i.id === 'play' ? 'primary' : undefined} onClick={() => nav.go(i.id)} testId={`menu-${i.id}`}>
-          <span className="mm-label">{i.label}</span>
-          {i.sub && <span className="mm-sub">{i.sub}</span>}
-        </Button>
-      ))}
-      {OFFLINE_ONLY && <p className="hint">Offline-Testversion: Ranked, Unranked, Serverliste, Konten und Ranglisten brauchen den Gameserver und sind hier ausgeblendet.</p>}
-    </nav>
+    <div className="menu-home">
+      <nav className="main-menu" data-testid="main-menu">
+        {items.map((i) => (
+          <Button
+            key={i.id}
+            kind={i.id === "play" ? "primary" : undefined}
+            onClick={() => nav.go(i.id)}
+            testId={`menu-${i.id}`}
+          >
+            <span className="mm-label">{i.label}</span>
+            {i.sub && <span className="mm-sub">{i.sub}</span>}
+          </Button>
+        ))}
+        {OFFLINE_ONLY && (
+          <p className="hint">
+            Offline-Testversion: Ranked, Unranked, Serverliste, Konten und
+            Ranglisten brauchen den Gameserver und sind hier ausgeblendet.
+          </p>
+        )}
+      </nav>
+      <section className="hero" aria-label="Spielvorstellung">
+        <div className="hero-mark">
+          <BrandMark size={110} />
+          <Wordmark big />
+        </div>
+        <div className="hero-line" />
+        <div className="hero-tag">Taktischer 5v5-Shooter · nahe Zukunft</div>
+        <div className="hero-teams">
+          <div className="team-chip raven">
+            <b>RAVEN</b>
+            <span>Angreifer · legen die Bombe</span>
+          </div>
+          <div className="team-chip aegis">
+            <b>AEGIS</b>
+            <span>Verteidiger · halten die Plätze</span>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

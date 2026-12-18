@@ -68,6 +68,14 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <h3>Map-Props – CC BY 4.0</h3>
         <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert; beim Hubschrauber Rotor abgetrennt, Materialien umgestellt.</p>
         <CreditTable rows={PROPS} />
+        <h3>Schriften – SIL Open Font License 1.1</h3>
+        <ul>
+          <li>„Chakra Petch“ – The Chakra Petch Project Authors (Cadson Demak), eingebunden über das npm-Paket @fontsource/chakra-petch</li>
+          <li>„Inter“ – The Inter Project Authors (Rasmus Andersson), eingebunden über das npm-Paket @fontsource/inter</li>
+        </ul>
+        <p className="hint">
+          Lizenz: <a href="https://openfontlicense.org" target="_blank" rel="noopener noreferrer">SIL Open Font License 1.1</a>. Unverändert, nur der lateinische Zeichensatz.
+        </p>
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Spielfiguren und Animationen: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>

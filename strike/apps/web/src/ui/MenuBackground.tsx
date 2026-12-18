@@ -7,6 +7,7 @@ export function MenuBackground() {
       <div className="menu-bg-skyline far" />
       <div className="menu-bg-skyline near" />
       <div className="menu-bg-grid" />
+      <div className="menu-bg-scan" />
       <div className="menu-bg-vignette" />
     </div>
   );

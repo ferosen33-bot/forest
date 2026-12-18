@@ -16,6 +16,16 @@ Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Daz
 - Glas-, Eis-, Neon-, Gitter- und Warnstreifen-Texturen
 - Explosionen, UI- und Zombie-Geräusche
 
+## Schriften (SIL Open Font License 1.1)
+
+| Schrift | Autor | Quelle | Lizenz |
+|---|---|---|---|
+| Chakra Petch (500/600/700) – Überschriften, Logo, HUD-Zahlen | The Chakra Petch Project Authors (Cadson Demak) | Google Fonts, eingebunden über npm `@fontsource/chakra-petch` | OFL 1.1 |
+| Inter (400–700) – Fließtext | The Inter Project Authors (Rasmus Andersson) | https://rsms.me/inter, eingebunden über npm `@fontsource/inter` | OFL 1.1 |
+
+Die Schriftdateien (woff2, nur lateinischer Zeichensatz) werden beim Build unverändert mitgeliefert.
+Lizenztext: https://openfontlicense.org
+
 ## Texturen – Poly Haven (https://polyhaven.com, CC0)
 
 Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs in `public/assets/textures/`.

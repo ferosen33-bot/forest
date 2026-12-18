@@ -1,0 +1,556 @@
+/*
+ * Near-Future-Identität („Signal“-Stil): helles Glas über dunklem Graphit, abgeschrägte Ecken als Formsprache,
+ * Teamfarben Signal-Orange (RAVEN/Angreifer) und Cyan (AEGIS/Verteidiger), Schrift Chakra Petch für Titel und
+ * Zahlen (OFL), Inter für Fließtext (OFL). Wird nach styles.css geladen und überschreibt dessen Grundwerte.
+ */
+:root {
+  --raven: #ff6a1a;
+  --raven-hi: #ff9a5c;
+  --aegis: #19d3ff;
+  --aegis-hi: #7fe6ff;
+  --signal: linear-gradient(90deg, var(--raven), #ffb36b 45%, var(--aegis-hi) 55%, var(--aegis));
+  --bg: #070a0e;
+  --panel: rgba(12, 17, 24, 0.72);
+  --panel2: rgba(22, 29, 39, 0.78);
+  --glass-hi: rgba(255, 255, 255, 0.06);
+  --line: rgba(190, 220, 255, 0.12);
+  --text: #eef3f8;
+  --muted: #8d9aab;
+  --accent: var(--raven);
+  --accent2: #ff4d0a;
+  --t1: var(--raven);
+  --t2: var(--aegis);
+  --display: 'Chakra Petch', 'Inter', system-ui, sans-serif;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --cut: 10px;
+  --chamfer: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  --chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+h1,
+h2,
+h3,
+.mm-label,
+.tscore,
+.timer,
+.vitals .v,
+.ammo .mag,
+.ammo .res,
+.center-msg,
+.big,
+.stat-v,
+.rank-name {
+  font-family: var(--display);
+}
+h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+h3 {
+  letter-spacing: 0.04em;
+}
+
+/* ------------------------------------------------------------------ Marke */
+.brand-mark.glow {
+  filter: drop-shadow(0 0 10px rgba(255, 106, 26, 0.35)) drop-shadow(0 0 18px rgba(25, 211, 255, 0.25));
+}
+.wordmark {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  display: inline-flex;
+  gap: 0.45em;
+  align-items: baseline;
+  line-height: 1;
+}
+.wordmark .wm-pre {
+  font-weight: 500;
+  color: #c9d4e0;
+}
+.wordmark .wm-main {
+  background: var(--signal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.wordmark.big {
+  font-size: clamp(34px, 5.2vw, 72px);
+  flex-direction: column;
+  gap: 0.12em;
+}
+.wordmark.big .wm-pre {
+  font-size: 0.42em;
+  letter-spacing: 0.5em;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+  background: none;
+  -webkit-text-fill-color: initial;
+  color: var(--text);
+}
+.logo small {
+  font-family: var(--display);
+  color: var(--muted);
+  letter-spacing: 0.1em;
+}
+
+/* ------------------------------------------------------------------ Buttons */
+.btn {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  background: var(--panel2);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  letter-spacing: 0.02em;
+}
+.btn:hover:not(:disabled) {
+  background: rgba(40, 52, 68, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(127, 230, 255, 0.45);
+}
+.btn.primary {
+  background: linear-gradient(100deg, var(--raven) 0%, #ff8a3d 100%);
+  color: #170800;
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  box-shadow: none;
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(100deg, #ff7f36 0%, #ffa35f 100%);
+  box-shadow: 0 0 24px rgba(255, 106, 26, 0.45);
+}
+.btn.danger {
+  background: rgba(140, 28, 22, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(255, 90, 77, 0.45);
+}
+input,
+select {
+  border-radius: 0;
+  border-color: var(--line);
+}
+input:focus,
+select:focus {
+  outline: 1px solid var(--aegis);
+}
+
+/* ------------------------------------------------------------------ Menü-Hintergrund: Stadt der nahen Zukunft in der Dämmerung */
+.menu-bg-sky {
+  background:
+    radial-gradient(ellipse 60% 40% at 70% 78%, rgba(255, 140, 70, 0.55), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(25, 211, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, #05080d 0%, #0b1622 38%, #163246 62%, #3d5a6a 76%, #e0905c 90%, #1a120e 100%);
+}
+.menu-bg-sun {
+  left: 66%;
+  top: 64%;
+  width: 340px;
+  height: 340px;
+  background: radial-gradient(circle, rgba(255, 220, 170, 0.95) 0%, rgba(255, 150, 80, 0.4) 30%, transparent 68%);
+}
+.menu-bg-skyline {
+  background-color: #0a1018;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(127, 230, 255, 0.09) 11px 12px),
+    repeating-linear-gradient(90deg, transparent 0 22px, rgba(0, 0, 0, 0.35) 22px 24px);
+  box-shadow: inset 0 2px 0 rgba(127, 230, 255, 0.25);
+}
+.menu-bg-skyline.far {
+  background-color: #162536;
+  opacity: 0.7;
+}
+.menu-bg-grid {
+  background:
+    repeating-linear-gradient(90deg, rgba(25, 211, 255, 0.16) 0 1px, transparent 1px 70px),
+    repeating-linear-gradient(0deg, rgba(25, 211, 255, 0.12) 0 1px, transparent 1px 46px),
+    linear-gradient(180deg, #0c141c, #05080c);
+}
+.menu-bg-vignette {
+  background:
+    linear-gradient(90deg, rgba(4, 7, 11, 0.9) 0%, rgba(4, 7, 11, 0.55) 30%, transparent 60%),
+    radial-gradient(ellipse at 60% 50%, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+}
+.menu-bg-scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 40%, rgba(127, 230, 255, 0.07) 50%, transparent 60%);
+  background-size: 250% 100%;
+  animation: scan 9s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+@keyframes scan {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* ------------------------------------------------------------------ Menü */
+.topbar {
+  background: linear-gradient(180deg, rgba(3, 5, 8, 0.8), transparent);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, rgba(255, 106, 26, 0.5), rgba(25, 211, 255, 0.5), transparent) 1;
+}
+.menu-home {
+  display: flex;
+  gap: 4vw;
+  align-items: flex-start;
+}
+.main-menu {
+  width: 330px;
+  gap: 4px;
+}
+.main-menu .btn {
+  background: rgba(8, 12, 18, 0.66);
+  backdrop-filter: blur(10px);
+  padding: 8px 16px 8px 18px;
+  position: relative;
+}
+@media (max-height: 820px) {
+  .main-menu .btn {
+    padding: 5px 16px 5px 18px;
+  }
+  .main-menu .mm-sub {
+    font-size: 11px;
+  }
+  .menu-main {
+    padding-top: 18px;
+  }
+}
+.main-menu .btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.main-menu .btn:hover:not(:disabled)::before {
+  background: var(--aegis);
+}
+.main-menu .btn.primary {
+  background: linear-gradient(100deg, var(--raven), #ff8a3d);
+}
+.mm-label {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.hero {
+  flex: 1;
+  min-width: 0;
+  margin-top: 6vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 640px;
+}
+.hero-mark {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.hero-tag {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  font-size: 13px;
+  color: #cfe9f5;
+}
+.hero-line {
+  height: 2px;
+  width: 220px;
+  background: var(--signal);
+}
+.hero-teams {
+  display: flex;
+  gap: 12px;
+}
+.team-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  clip-path: var(--chamfer);
+  min-width: 220px;
+}
+.team-chip b {
+  font-family: var(--display);
+  letter-spacing: 0.14em;
+  font-size: 16px;
+}
+.team-chip span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.team-chip.raven {
+  box-shadow: inset 3px 0 0 var(--raven);
+}
+.team-chip.raven b {
+  color: var(--raven);
+}
+.team-chip.aegis {
+  box-shadow: inset 3px 0 0 var(--aegis);
+}
+.team-chip.aegis b {
+  color: var(--aegis);
+}
+@media (max-width: 1000px) {
+  .hero {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Panels / Karten */
+.panel {
+  border-radius: 0;
+  border: none;
+  clip-path: var(--chamfer);
+  background: linear-gradient(180deg, var(--glass-hi), transparent 120px), var(--panel);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.panel-head {
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.panel-head::after {
+  content: '';
+  position: absolute;
+  left: 18px;
+  bottom: -1px;
+  width: 90px;
+  height: 2px;
+  background: var(--signal);
+}
+.card {
+  border-radius: 0;
+  border: none;
+  clip-path: var(--chamfer-sm);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 60px), var(--panel2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.card h3 {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.toast {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+}
+
+/* ------------------------------------------------------------------ HUD */
+.hud {
+  font-family: var(--font);
+}
+.minimap {
+  border-radius: 0;
+  border: none;
+  box-shadow: 0 0 0 1px rgba(127, 230, 255, 0.25);
+  clip-path: var(--chamfer-sm);
+}
+.roundbar {
+  gap: 0;
+}
+.roundbar .score,
+.timer {
+  border-radius: 0;
+  background: rgba(6, 9, 13, 0.72);
+  backdrop-filter: blur(6px);
+}
+.roundbar .score {
+  min-width: 160px;
+  padding: 4px 16px;
+}
+.roundbar .score.t1 {
+  clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 -3px 0 var(--raven);
+}
+.roundbar .score.t2 {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 -3px 0 var(--aegis);
+}
+.roundbar .score.mine .tname::after {
+  content: ' ◂';
+}
+.roundbar .score.t2.mine .tname::before {
+  content: '▸ ';
+}
+.roundbar .score.t2.mine .tname::after {
+  content: '';
+}
+.tname {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+.tscore {
+  font-size: 30px;
+  font-weight: 700;
+}
+.timer {
+  font-weight: 700;
+  min-width: 110px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 -3px 0 rgba(255, 255, 255, 0.35);
+}
+.timer.planted {
+  color: #ff3b2f;
+  box-shadow: inset 0 -3px 0 #ff3b2f;
+  text-shadow: 0 0 12px rgba(255, 59, 47, 0.8);
+}
+.timer .phase {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.objective {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  margin-top: 6px;
+  background: rgba(6, 9, 13, 0.72);
+  box-shadow: inset 3px 0 0 #ffd34d;
+}
+.vitals {
+  gap: 6px;
+  align-items: stretch;
+}
+.vitals > div {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  background: rgba(6, 9, 13, 0.7);
+  backdrop-filter: blur(6px);
+  padding: 6px 14px 8px;
+  position: relative;
+}
+.vitals .v {
+  font-size: 30px;
+  font-weight: 700;
+  min-width: 2.2ch;
+}
+.vitals .icon {
+  color: var(--aegis-hi);
+  opacity: 0.9;
+}
+.vbar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.vbar > i {
+  display: block;
+  height: 100%;
+  background: #eef3f8;
+  transition: width 0.2s;
+}
+.vitals .hp.low .vbar > i {
+  background: #ff3b2f;
+}
+.vitals .armor .vbar > i {
+  background: var(--aegis);
+}
+.vitals .money {
+  color: #9dffb0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 22px;
+}
+.badge {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+}
+.badge.bomb {
+  background: rgba(255, 59, 47, 0.85);
+  color: #fff;
+  animation: blink 1s steps(2) infinite;
+}
+.ammo .count {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  background: rgba(6, 9, 13, 0.7);
+  backdrop-filter: blur(6px);
+  padding: 4px 16px 6px;
+  box-shadow: inset 0 -3px 0 rgba(255, 255, 255, 0.35);
+}
+.ammo .mag {
+  font-weight: 700;
+  font-size: 38px;
+}
+.ammo .wname {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+}
+.ammo .slot .skey {
+  border-radius: 0;
+  font-family: var(--display);
+}
+.reload-bar > div,
+.bar > div,
+.action-bar > div {
+  background: var(--aegis);
+}
+.kill {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+  background: rgba(6, 9, 13, 0.72);
+}
+.kill.mine {
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 106, 26, 0.9);
+}
+.center-msg {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+.chat.open,
+.spectating,
+.pause-box,
+.buy-menu,
+.scoreboard,
+.result {
+  border-radius: 0;
+  clip-path: var(--chamfer);
+}
+.pause-box,
+.buy-menu,
+.scoreboard {
+  background: linear-gradient(180deg, var(--glass-hi), transparent 120px), rgba(10, 14, 20, 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sb-team.t1 h3 {
+  color: var(--raven);
+}
+.sb-team.t2 h3 {
+  color: var(--aegis);
+}
+.buy-item {
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+}
+.loading {
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+}
