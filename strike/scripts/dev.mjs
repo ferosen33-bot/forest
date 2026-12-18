@@ -8,7 +8,9 @@ const procs = [
 ];
 
 const children = procs.map((p) => {
-  const c = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', p.args, { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+  // Windows: npm.cmd lässt sich seit Node 20.12 nur noch über eine Shell starten
+  const win = process.platform === 'win32';
+  const c = spawn(win ? 'npm.cmd' : 'npm', p.args, { stdio: ['ignore', 'pipe', 'pipe'], env: process.env, shell: win });
   const tag = `\x1b[${p.color}m[${p.name}]\x1b[0m `;
   const pipe = (stream, out) => {
     let buf = '';

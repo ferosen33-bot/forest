@@ -9,6 +9,23 @@ Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel, Figuren/Anim
 und ob/wie sie getestet wurde. Architektur und Entscheidungen: [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md).
 Testplan: [`docs/TESTPLAN.md`](docs/TESTPLAN.md). Betrieb/Hosting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
+## Mit Freunden spielen (ein Befehl, Windows/macOS/Linux)
+
+Voraussetzungen: [Node.js](https://nodejs.org) ab Version 22 und [Git](https://git-scm.com). Die Befehle gehören in ein
+normales Terminal (Windows: PowerShell oder Eingabeaufforderung) – **nicht** in das Node-Fenster mit `>`-Eingabe.
+
+```bash
+git clone https://github.com/ferosen33-bot/forest.git
+cd forest/strike
+git checkout claude/festive-tesla-abmn6n
+npm ci --include=dev
+npm run host
+```
+
+`npm run host` baut beim ersten Mal den Client, startet den Gameserver ohne Datenbank und zeigt die Adressen an,
+die Mitspieler im Browser öffnen (z. B. `http://192.168.1.20:2567` im selben Netzwerk). Über das Internet braucht es
+eine Port-Weiterleitung oder einen Tunnel. Konten und Statistiken gehen beim Beenden verloren.
+
 ## Schnellstart (Entwicklung)
 
 Voraussetzungen: Node.js ≥ 22, npm ≥ 10. PostgreSQL ist optional (ohne `DATABASE_URL` nutzt der Server im
@@ -51,6 +68,7 @@ Online-Modi, Konten und Ranglisten sind dort ausgeblendet (nicht nur deaktiviert
 | Befehl | Zweck |
 | --- | --- |
 | `npm run dev` | Server + Client mit Hot Reload |
+| `npm run host` | Spiel für Freunde hosten: baut bei Bedarf, startet ohne Datenbank, zeigt die Adressen (auch unter Windows) |
 | `npm run build` | Typecheck (strict) + Produktions-Build des Clients |
 | `npm test` | Unit- und Integrationstests (Vitest; Server-Tests starten einen echten Gameserver) |
 | `npm run test:e2e` | Playwright-E2E im echten Chromium (baut Client, startet Server) |
