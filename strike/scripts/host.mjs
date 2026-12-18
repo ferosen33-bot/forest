@@ -4,6 +4,7 @@
  *
  *   npm run host            (Port 2567)
  *   npm run host -- 3000    (anderer Port)
+ *   npm run host -- --open  (öffnet das Spiel zusätzlich im Standardbrowser; so startet es Spiel-starten.bat)
  *
  * Baut den Client, falls noch nicht gebaut (oder mit --build erzwingen), startet den Gameserver ohne Datenbank
  * (Konten und Statistiken gehen beim Beenden verloren) und zeigt die Adressen, die Mitspieler im Browser öffnen.
@@ -48,7 +49,17 @@ setTimeout(() => {
   console.log('Über das Internet: Port-Weiterleitung am Router oder einen Tunnel einrichten (siehe docs/DEPLOYMENT.md).');
   console.log('Beenden mit Strg+C. Konten und Statistiken werden nicht gespeichert.');
   console.log('======================================================\n');
+  if (args.includes('--open')) openBrowser(`http://localhost:${port}`);
 }, 2500);
+
+function openBrowser(url) {
+  const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try {
+    spawn(cmd, a, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
+  } catch {
+    // kein Browser-Öffner vorhanden: Adresse steht oben
+  }
+}
 
 server.on('exit', (code) => process.exit(code ?? 0));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.kill(sig));

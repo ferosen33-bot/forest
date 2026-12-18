@@ -9,7 +9,19 @@ Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel, Figuren/Anim
 und ob/wie sie getestet wurde. Architektur und Entscheidungen: [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md).
 Testplan: [`docs/TESTPLAN.md`](docs/TESTPLAN.md). Betrieb/Hosting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-## Mit Freunden spielen (ein Befehl, Windows/macOS/Linux)
+## Mit Freunden spielen
+
+### Windows ohne Befehle (Doppelklick)
+
+1. [Node.js](https://nodejs.org) in der LTS-Version installieren (Standardeinstellungen reichen).
+2. [ZIP-Datei dieses Stands](https://github.com/ferosen33-bot/forest/archive/refs/heads/claude/festive-tesla-abmn6n.zip)
+   herunterladen und entpacken (Rechtsklick → „Alle extrahieren…“), z. B. in „Dokumente“.
+3. Im entpackten Ordner `strike` die Datei **`Spiel-starten.bat`** doppelklicken. Meldet Windows „Der Computer wurde
+   durch Windows geschützt“: „Weitere Informationen“ → „Trotzdem ausführen“.
+4. Beim ersten Start werden die Pakete installiert (einige Minuten). Fragt die Firewall nach Node.js, „Private
+   Netzwerke“ erlauben. Danach öffnet sich das Spiel im Browser; das schwarze Fenster zeigt die Adresse für Freunde.
+
+### Mit Befehl (Windows/macOS/Linux)
 
 Voraussetzungen: [Node.js](https://nodejs.org) ab Version 22 und [Git](https://git-scm.com). Die Befehle gehören in ein
 normales Terminal (Windows: PowerShell oder Eingabeaufforderung) – **nicht** in das Node-Fenster mit `>`-Eingabe.
@@ -22,7 +34,7 @@ npm ci --include=dev
 npm run host
 ```
 
-`npm run host` baut beim ersten Mal den Client, startet den Gameserver ohne Datenbank und zeigt die Adressen an,
+`npm run host` (oder `Spiel-starten.bat`) baut beim ersten Mal den Client, startet den Gameserver ohne Datenbank und zeigt die Adressen an,
 die Mitspieler im Browser öffnen (z. B. `http://192.168.1.20:2567` im selben Netzwerk). Über das Internet braucht es
 eine Port-Weiterleitung oder einen Tunnel. Konten und Statistiken gehen beim Beenden verloren.
 

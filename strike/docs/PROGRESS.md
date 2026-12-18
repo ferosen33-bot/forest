@@ -196,6 +196,8 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | --- | --- |
 | Produktions-Build, Server liefert Client aus, Umgebungsvariablen, Migrationen | ✅ (lokal ausgeführt) |
 | Hosting-Anleitung inkl. HTTPS/WSS hinter Reverse-Proxy | 🟡 dokumentiert in `DEPLOYMENT.md`, nicht auf echtem Host ausgeführt |
+| `npm run host` (Client bauen + Server ohne DB + LAN-Adressen, `--open` öffnet Browser) | ✅ unter Linux ausgeführt (Build, HTTP 200, Adressen); Windows nicht getestet |
+| `Spiel-starten.bat` (Doppelklick-Start für Windows: Node-Prüfung, Erstinstallation, Start) | 🟡 geschrieben, nicht auf Windows ausgeführt |
 
 ## Nächste Schritte (Priorität)
 
