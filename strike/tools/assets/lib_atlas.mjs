@@ -12,7 +12,7 @@ export function makeAtlas(sharp) {
    * Rauheit/Metall) werden in ein Raster-Atlas gepackt, UVs entsprechend umgerechnet, Faktoren eingebacken.
    * Ergebnis: höchstens 3 Bilddateien und ein Draw Call je Waffe. Unsichtbare (Alpha 0) Teile entfallen.
    */
-  async function atlas(doc, id) {
+  async function atlas(doc, id, opts = {}) {
     const root = doc.getRoot();
     const prims = [];
     for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) prims.push(prim);
@@ -24,7 +24,8 @@ export function makeAtlas(sharp) {
     const mats = [...new Set(live.map((p) => p.getMaterial()).filter(Boolean))].filter((m) => m.getAlphaMode() !== 'BLEND');
     if (mats.length < 2 && !mats.some((m) => m.getOcclusionTexture())) return;
     const g = Math.ceil(Math.sqrt(mats.length));
-    const S = g <= 2 ? 1024 : g === 3 ? 1536 : 2048;
+    // opts.detail: Ego-Ansicht (Waffen) – mehr Auflösung je Material, damit der Atlas die Quelltexturen nicht verkleinert
+    const S = opts.detail ? (g === 1 ? 1024 : 2048) : g <= 2 ? 1024 : g === 3 ? 1536 : 2048;
     const hasN = mats.some((m) => m.getNormalTexture());
     const lin2s = (c) => Math.round(255 * Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.2));
     async function build(size, cellImg, bg = { r: 128, g: 128, b: 128 }) {

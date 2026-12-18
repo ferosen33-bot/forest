@@ -25,22 +25,22 @@ const sharp = require('sharp');
 
 /**
  * muzzle: Richtung der Mündung im Quellmodell; grip: [Anteil der Länge von hinten, Anteil der Höhe von unten]
- * Quelle: Objaverse-UID (Sketchfab-Modell), Autor und Lizenz stehen in CREDITS.md.
+ * Quelle: Sketchfab (über Objaverse bzw. direkt über die Sketchfab-Download-API), Autor und Lizenz stehen in CREDITS.md.
  */
 const GUNS = {
   vector45: { muzzle: '+X', grip: [0.2, 0.42] },
   magnum: { muzzle: '+Z', grip: [0.12, 0.45] },
-  mako: { muzzle: '+X', grip: [0.4, 0.42] },
-  falcon: { muzzle: '+X', grip: [0.47, 0.38] },
+  mako: { muzzle: '-X', grip: [0.48, 0.42], opaque: true, detail: true }, // MP5 (so_O)
+  falcon: { muzzle: '+Z', grip: [0.44, 0.38], detail: true, simplify: 0.6 }, // FAMAS (Frostoise)
   awm: { muzzle: '+X', grip: [0.27, 0.45] },
   tempest: { muzzle: '+X', grip: [0.22, 0.45], saturation: 0.15 }, // Originaltextur hat violette Flächen
   marksman: { muzzle: '-Z', grip: [0.36, 0.45] },
   // Untexturierte Modelle bekommen PBR-Farben (Name des Quellmaterials → [Farbe sRGB, Rauheit, Metall])
-  p9: { muzzle: '-X', grip: [0.19, 0.55], paint: { default: [0x1c1d1f, 0.62, 0.05], Slider: [0x2a2c2f, 0.42, 0.7], Pipe: [0x3a3c40, 0.35, 0.85] } },
+  p9: { muzzle: '+Z', grip: [0.21, 0.5], opaque: true, detail: true }, // H&K USP (Urpo)
   wasp: { muzzle: '+X', grip: [0.32, 0.54], simplify: 0.25, brightness: 0.5 }, // Originaltextur fast weiß (Chrom)
   breacher: { muzzle: '+X', grip: [0.26, 0.4], simplify: 0.3 },
-  ak: { muzzle: '-X', grip: [0.31, 0.4], paint: { default: [0x6f5f45, 0.6, 0.15] } },
-  m4: { muzzle: '-Z', grip: [0.26, 0.43], paint: { default: [0x26272a, 0.5, 0.45] } },
+  ak: { muzzle: '+X', grip: [0.33, 0.4], detail: true }, // AK-47 (billyjackman3d)
+  m4: { muzzle: '-X', grip: [0.33, 0.42], detail: true }, // M4A1 (TORI106)
   // Kar98k ohne Zielfernrohr – das Fernrohr ergänzt weaponModels.ts (scope: [Höhe, hinten, vorne] in Längeneinheiten)
   scout: { muzzle: '+X', grip: [0.28, 0.45], simplify: 0.5, scope: [0.05, 0.02, -0.3] },
 };
@@ -83,7 +83,9 @@ for (const [id, cfg] of Object.entries(GUNS)) {
     }
     await doc.transform(dedup(), prune());
   }
-  await atlas(doc, id);
+  // Undurchsichtig erzwingen (manche Quellen markieren alles als BLEND → Sortierfehler in der Ego-Ansicht)
+  if (cfg.opaque) for (const m of root.listMaterials()) m.setAlphaMode('OPAQUE');
+  await atlas(doc, id, { detail: !!cfg.detail });
   await doc.transform(prune());
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
