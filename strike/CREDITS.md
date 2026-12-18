@@ -40,6 +40,7 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 | dirt | Brown Mud Dry | Rob Tuytel |
 | sand | Sand 01 | Rob Tuytel |
 | rubber | Rubber Tiles | Amal Kumar |
+| pavement (Gehwege) | Concrete Pavement | Charlotte Baglioni |
 
 ## Himmel / Umgebungslicht – Poly Haven HDRIs (CC0)
 
@@ -91,7 +92,8 @@ Verbindung zu diesem Projekt.
 ## Map-Props – Poly Haven (CC0) und Sketchfab-Autoren (CC BY 4.0)
 
 Konvertiert mit `tools/assets/convert_props.mjs` (Ursprung unten mittig, ein Material, JPEG-Texturen,
-Klimagerät auf ~35 % der Dreiecke vereinfacht). Kisten werden auf ihre Kollisionsbox skaliert.
+Klimagerät auf ~35 %, Laterne auf ~50 %, Barriere auf ~8 % und Hydrant auf ~15 % der Dreiecke vereinfacht;
+bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwendet). Kisten werden auf ihre Kollisionsbox skaliert.
 
 | Im Spiel | Original-Titel | Autor | Lizenz | Quelle |
 |---|---|---|---|---|
@@ -102,6 +104,12 @@ Klimagerät auf ~35 % der Dreiecke vereinfacht). Kisten werden auf ihre Kollisio
 | Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
 | Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |
 | Klimagerät (`aircon`) | „Exterior Aircon Unit“ | Monsta3D | CC0 | https://polyhaven.com/a/exterior_aircon_unit |
+| Straßenlaterne (`street_lamp`) | „Street Lamp 01“ | Josh Dean | CC0 | https://polyhaven.com/a/street_lamp_01 |
+| Betonbarriere (`barrier`) | „Concrete Road Barrier“ | Amal Kumar | CC0 | https://polyhaven.com/a/concrete_road_barrier |
+| Hydrant (`hydrant`, gealterte Variante) | „Fire Hydrant“ | Gonçalo Felício | CC0 | https://polyhaven.com/a/fire_hydrant |
+| Mülltonne (`trashcan`, rostige Variante) | „Metal Trash Can“ | GurJas Studios | CC0 | https://polyhaven.com/a/metal_trash_can |
+| Pflanzkübel (`planter`) | „Planter Box 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/planter_box_01 |
+| Stromkasten (`utility_box`) | „Utility Box 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/utility_box_01 |
 | Rettungshubschrauber (`heli`, ZE Outbreak) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 
 **Änderungen am Hubschrauber** (mit `tools/assets/convert_vehicle.mjs`): auf 90 % skaliert, Ursprung in die

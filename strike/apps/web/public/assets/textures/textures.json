@@ -273,5 +273,20 @@
   "authors": {
    "Amal Kumar": "All"
   }
+ },
+ "pavement": {
+  "source": "concrete_pavement",
+  "tile": [
+   1.8,
+   1.8
+  ],
+  "avg": [
+   127,
+   116,
+   102
+  ],
+  "authors": {
+   "Charlotte Baglioni": "All"
+  }
  }
 }

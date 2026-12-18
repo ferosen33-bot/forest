@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { hash32, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type ThemeId } from '@strike/shared';
+import { hash32, STREET_PROPS, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
+
+/** Höhe der Laternenglaskugel im Modell street_lamp (Meter, vor der Skalierung) */
+const LAMP_GLOW_Y = 3.5;
 import { buildFacades } from './facades';
 import { buildDecals } from './decals';
 import { buildHeli } from './vehicles';
@@ -32,7 +35,7 @@ export interface ThemeDef {
 export const THEMES: Record<ThemeId, ThemeDef> = {
   desert: { skyTop: 0x3d7fc4, skyHorizon: 0xe8d6b4, ground: 0xc8ad80, fog: 0xe3cfa8, fogDensity: 0.0045, sunColor: 0xfff0d6, sunIntensity: 3.4, sunDir: [0.45, 0.8, 0.35], hemiSky: 0xbcd4ef, hemiGround: 0xa8865a, hemiIntensity: 0.9, exposure: 1.0, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'sand' },
   industrial: { skyTop: 0x4e6a86, skyHorizon: 0xc9c2b4, ground: 0x6b6b68, fog: 0x9ea3a6, fogDensity: 0.006, sunColor: 0xffd9a8, sunIntensity: 2.4, sunDir: [-0.55, 0.5, 0.45], hemiSky: 0x9fb4c8, hemiGround: 0x5a554e, hemiIntensity: 0.85, exposure: 1.05, night: false, stars: false, snow: false, dust: false, backdrop: 'harbor', outerMat: 'concrete_dark' },
-  neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.55, exposure: 1.25, night: true, stars: true, snow: false, dust: false, backdrop: 'neon_city', outerMat: 'asphalt' },
+  neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.75, exposure: 1.35, night: true, stars: true, snow: false, dust: false, backdrop: 'neon_city', outerMat: 'asphalt' },
   arctic: { skyTop: 0x8fb2d4, skyHorizon: 0xe4eef6, ground: 0xe8eef4, fog: 0xdfe8f0, fogDensity: 0.009, sunColor: 0xffffff, sunIntensity: 2.2, sunDir: [-0.35, 0.55, -0.6], hemiSky: 0xd8e8f8, hemiGround: 0xb8c4d0, hemiIntensity: 1.1, exposure: 0.95, night: false, stars: false, snow: true, dust: false, backdrop: 'mountains', outerMat: 'snow' },
   training: { skyTop: 0x5a8cc0, skyHorizon: 0xd8e2ea, ground: 0x7a7a76, fog: 0xc8d2da, fogDensity: 0.004, sunColor: 0xfff4e0, sunIntensity: 3, sunDir: [0.4, 0.75, 0.5], hemiSky: 0xc4d6ea, hemiGround: 0x6a6660, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: false, backdrop: 'flat', outerMat: 'concrete' },
   outbreak: { skyTop: 0x2a2436, skyHorizon: 0xb5582e, ground: 0x4a3c34, fog: 0x6e4a3a, fogDensity: 0.011, sunColor: 0xff9a5a, sunIntensity: 1.6, sunDir: [0.75, 0.22, 0.3], hemiSky: 0x8a6a7a, hemiGround: 0x3a2a24, hemiIntensity: 0.7, exposure: 1.15, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'asphalt' },
@@ -221,7 +224,7 @@ export class MapRenderer {
     this.attachProps();
   }
 
-  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[] };
+  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
   private disposed = false;
 
   /** Kisten-Variante je Theme, deterministisch aus der Position */
@@ -326,6 +329,41 @@ export class MapRenderer {
         }
         q.setFromAxisAngle(UP, yaw);
         add('dumpster', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(2.0 / dump.size.x, 1.4 / dump.size.y, 1.08 / dump.size.z)));
+      }
+      // Straßenmobiliar: Modell füllt genau die Kollisionsbox (Maße STREET_PROPS), Drehung in 90°-Schritten
+      for (const d of this.propBrushes.street) {
+        const kind = d.kind as StreetPropKind;
+        const [sx, sy, sz] = STREET_PROPS[kind];
+        const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
+        const a = getProp(kind);
+        if (!a) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), this.std(kind === 'barrier' ? 0x9a9690 : 0x5a6068, 0.7, kind === 'barrier' ? 0 : 0.5));
+          box.position.y = sy / 2;
+          const g = new THREE.Group();
+          g.add(box);
+          this.placeDecor(g, { ...d, yaw });
+          continue;
+        }
+        q.setFromAxisAngle(UP, yaw);
+        add(kind, new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(sx / a.size.x, sy / a.size.y, sz / a.size.z)));
+      }
+      // Laternen: Mast steht in der Kollisionsbox (0,24 × 4,2 m), Modell gleichmäßig auf 4,2 m skaliert
+      const lamp = getProp('street_lamp');
+      for (const d of this.propBrushes.lamps) {
+        if (!lamp) {
+          this.placeDecor(this.decorObject(d)!, d);
+          continue;
+        }
+        const s = 4.2 / lamp.size.y;
+        q.setFromAxisAngle(UP, d.yaw ?? 0);
+        add('street_lamp', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(s, s, s)));
+        // Leuchtkörper in der Laterne (oberes Ende des Modells)
+        const glow = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.26, 0.17), this.glow(d.color ?? 0xffe2b0, 4));
+        glow.position.y = LAMP_GLOW_Y * s;
+        glow.userData.noShadow = true;
+        const g = new THREE.Group();
+        g.add(glow);
+        this.placeDecor(g, d);
       }
       for (const [id, list] of mats) {
         const o = instanceProp(id, list);
@@ -581,6 +619,14 @@ export class MapRenderer {
       }
       if (d.kind === 'dumpster') {
         this.propBrushes.dumpsters.push(d);
+        continue;
+      }
+      if (d.kind in STREET_PROPS) {
+        this.propBrushes.street.push(d);
+        continue;
+      }
+      if (d.kind === 'lamp') {
+        this.propBrushes.lamps.push(d);
         continue;
       }
       const o = this.decorObject(d);

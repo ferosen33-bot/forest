@@ -23,7 +23,7 @@ export function buildFrostline() {
     { x0: -32, z0: -58, x1: 28, z1: -50, mat: 'snow' }, // Ringstraße
     { x0: 8, z0: -50, x1: 20, z1: -24, mat: 'snow' }, // CT → Innenhof
   ];
-  b.layout(areas, { mats: ['concrete', 'concrete_dark', 'metal'], hMin: 6, hMax: 10, trim: 'snow' }, 'snow');
+  b.layout(areas, { mats: ['concrete', 'concrete_dark', 'metal'], hMin: 6, hMax: 10, trim: 'snow', sidewalk: { mat: 'pavement', curb: 'concrete_dark' } }, 'snow');
 
   // Auffahrt Grat → Plateau, Treppe Ringstraße → Plateau
   b.ramp(-58, -22, -44, -12, 0, 1.8, 'z', -1, 'concrete');
@@ -113,5 +113,7 @@ export function buildFrostline() {
   // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
   b.decor('dumpster', 12, 0, -57.4, { yaw: 0 });
   b.decor('dumpster', -31.4, 0, 54, { yaw: -Math.PI / 2 });
+  // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.streetFurniture(['trashcan', 'utility_box', 'hydrant']);
   return b.def;
 }

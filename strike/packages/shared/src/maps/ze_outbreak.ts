@@ -19,7 +19,7 @@ export function buildZeOutbreak() {
     { x0: -70, z0: -64, x1: -12, z1: -52, mat: 'concrete' }, // Brücke
     { x0: -78, z0: -78, x1: -66, z1: -40, mat: 'concrete_dark' }, // Helipad
   ];
-  b.layout(areas, { mats: ['brick', 'concrete', 'plaster', 'concrete_dark'], hMin: 10, hMax: 22, trim: 'metal_dark' }, 'asphalt');
+  b.layout(areas, { mats: ['brick', 'concrete', 'plaster', 'concrete_dark'], hMin: 10, hMax: 22, trim: 'metal_dark', sidewalk: { mat: 'pavement', curb: 'concrete' } }, 'asphalt');
 
   // Tore
   b.door('gate1', 40.1, 0, 50, 41, 6, 68, 'hazard', { x: 0, y: 6.2, z: 0 });
@@ -122,5 +122,7 @@ export function buildZeOutbreak() {
   b.callout('Marktplatz', -12, -72, 72, -30);
   b.callout('Brücke', -70, -64, -12, -52);
   b.callout('Helipad', -78, -78, -66, -40);
+  // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'barrier']);
   return b.def;
 }

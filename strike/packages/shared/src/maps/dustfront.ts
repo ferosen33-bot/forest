@@ -26,7 +26,7 @@ export function buildDustfront() {
     { x0: -58, z0: -44, x1: -30, z1: -12, mat: 'tile' }, // B-Platz
     { x0: -30, z0: -22, x1: -6, z1: -16, roof: 3.4, roofMat: 'sandstone_dark', mat: 'tile' }, // Connector
   ];
-  b.layout(areas, { mats: ['sandstone', 'plaster', 'sandstone', 'plaster_white'], hMin: 6, hMax: 11, trim: 'sandstone_dark' }, 'sand');
+  b.layout(areas, { mats: ['sandstone', 'plaster', 'sandstone', 'plaster_white'], hMin: 6, hMax: 11, trim: 'sandstone_dark', sidewalk: { mat: 'pavement', curb: 'sandstone_dark' } }, 'sand');
 
   // --- Engstellen / Türen ---
   b.wallX(46, 58, 12, 5.5, 0.8, 'sandstone_dark', [{ from: 50, to: 54.4, top: 3.2 }]); // Long Doors
@@ -133,5 +133,7 @@ export function buildDustfront() {
   b.decor('dumpster', 57.4, 0, 18, { yaw: -Math.PI / 2 });
   b.decor('dumpster', -43.4, 0, -7, { yaw: Math.PI / 2 });
   b.decor('dumpster', -14, 0, -59.4, { yaw: 0 });
+  // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.streetFurniture(['trashcan', 'utility_box', 'planter', 'hydrant']);
   return b.def;
 }

@@ -33,6 +33,13 @@ const PROPS = {
   // Das Poly-Haven-Modell enthält zwei Geräte nebeneinander; verwendet wird das verwitterte
   aircon: { src: 'exterior_aircon_unit/exterior_aircon_unit.gltf', fit: 'meters', node: 'exterior_aircon_unit_rusted', simplify: 0.35 },
   dumpster: { src: 'dump27_f80a2a0a.glb', fit: 'meters' },
+  // Straßenmobiliar (Poly Haven, CC0); `node` als RegExp wählt eine Variante, wenn die Datei mehrere enthält
+  street_lamp: { src: 'street_lamp_01/street_lamp_01.gltf', fit: 'meters', simplify: 0.5 },
+  barrier: { src: 'concrete_road_barrier/concrete_road_barrier.gltf', fit: 'meters', simplify: 0.08 },
+  hydrant: { src: 'fire_hydrant/fire_hydrant.gltf', fit: 'meters', node: /^fire_hydrant(_cap_0\d|_chain)?_aged$/, simplify: 0.15 },
+  trashcan: { src: 'metal_trash_can/metal_trash_can.gltf', fit: 'meters', node: /^metal_trash_can_rust(_handle_left|_handle_right)?$/ },
+  planter: { src: 'planter_box_01/planter_box_01.gltf', fit: 'meters' },
+  utility_box: { src: 'utility_box_01/utility_box_01.gltf', fit: 'meters' },
 };
 
 const srcDir = process.argv[2];
@@ -54,7 +61,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   await doc.transform(metalRough());
   for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'KHR_materials_specular' || ext.extensionName === 'KHR_materials_ior') ext.dispose();
   if (cfg.node) {
-    for (const node of root.listNodes()) if (node.getMesh() && node.getName() !== cfg.node) node.setMesh(null);
+    for (const node of root.listNodes()) if (node.getMesh() && !(cfg.node instanceof RegExp ? cfg.node.test(node.getName()) : node.getName() === cfg.node)) node.setMesh(null);
   }
   await doc.transform(dedup(), prune());
   await doc.transform(flatten());

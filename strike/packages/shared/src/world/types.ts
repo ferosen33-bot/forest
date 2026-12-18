@@ -26,6 +26,7 @@ export type MaterialId =
   | 'dirt'
   | 'sand'
   | 'rubber'
+  | 'pavement'
   | 'neon_pink'
   | 'neon_cyan'
   | 'neon_amber'
@@ -67,6 +68,7 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
   dirt: { surface: 'dirt', penetrationLoss: 1 },
   sand: { surface: 'dirt', penetrationLoss: 1 },
   rubber: { surface: 'dirt', penetrationLoss: 0.5 },
+  pavement: { surface: 'stone', penetrationLoss: 1 },
   neon_pink: { surface: 'glass', penetrationLoss: 0.3 },
   neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
   neon_amber: { surface: 'glass', penetrationLoss: 0.3 },
@@ -135,7 +137,18 @@ export type DecorKind =
   | 'lantern'
   | 'vent'
   | 'target_stand'
-  | 'dumpster';
+  | 'dumpster'
+  | StreetPropKind;
+
+/** Straßenmobiliar (Modelle von Poly Haven). Maße x × y × z in Metern = Modellmaße = Kollisionsbox. */
+export type StreetPropKind = 'hydrant' | 'trashcan' | 'utility_box' | 'planter' | 'barrier';
+export const STREET_PROPS: Record<StreetPropKind, readonly [number, number, number]> = {
+  hydrant: [0.28, 0.8, 0.32],
+  trashcan: [0.65, 0.91, 0.55],
+  utility_box: [0.52, 1.12, 0.43],
+  planter: [0.91, 0.43, 0.41],
+  barrier: [1.55, 0.83, 0.64],
+};
 
 export interface Decor {
   kind: DecorKind;

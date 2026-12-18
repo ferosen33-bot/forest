@@ -49,6 +49,7 @@ TEXTURES = {
     'dirt': 'brown_mud_dry',
     'sand': 'sand_01',
     'rubber': 'rubber_tiles',
+    'pavement': 'concrete_pavement',
 }
 
 # Thema -> Poly-Haven-HDRI (Himmel)
@@ -90,11 +91,17 @@ def save_jpg(img: Image.Image, path: str, size: int, q: int):
     img.save(path, 'JPEG', quality=q, optimize=True, progressive=True)
 
 
-def textures(size=1024):
+def textures(size=1024, only=None):
     out = os.path.join(OUT, 'textures')
     os.makedirs(out, exist_ok=True)
     meta = {}
+    if only:
+        # Nur einzelne Materialien neu holen, übrige Metadaten behalten
+        with open(os.path.join(out, 'textures.json')) as f:
+            meta = json.load(f)
     for mat, ph in TEXTURES.items():
+        if only and mat not in only:
+            continue
         files = api(f'files/{ph}')
         info = api(f'info/{ph}')
         dims = info.get('dimensions') or [2000, 2000]
@@ -242,6 +249,6 @@ def write_manifest():
 if __name__ == '__main__':
     what = sys.argv[1:] or ['textures', 'hdri']
     if 'textures' in what:
-        textures()
+        textures(only=[w.split('=', 1)[1] for w in what if w.startswith('only=')] or None)
     if 'hdri' in what:
         hdris()

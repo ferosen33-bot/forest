@@ -9,9 +9,11 @@ import type {
   MapDef,
   MaterialId,
   SpawnPoint,
+  StreetPropKind,
   ThemeId,
   Zone,
 } from '../world/types';
+import { STREET_PROPS } from '../world/types';
 
 const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 export const zone = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Zone => ({
@@ -36,6 +38,8 @@ export interface Area {
   y?: number;
   /** Deckenhöhe über dem Boden (überdachter Bereich / Tunnel) */
   roof?: number;
+  /** keine Gehwege in diesem Bereich (z. B. Sandflächen, Plätze) */
+  noSidewalk?: boolean;
   mat?: MaterialId;
   roofMat?: MaterialId;
 }
@@ -47,6 +51,12 @@ export interface FillStyle {
   /** Fassadendetails (Fenster etc.) */
   windows?: boolean;
   trim?: MaterialId;
+  /**
+   * Gehwege entlang der Gebäude: begehbare Bodenzellen (Bodenhöhe 0, ohne Dach) direkt an Gebäuden werden
+   * 12 cm angehoben (mit Kollision – Stufe wird automatisch genommen), dazu ein Bordstein zur Straße.
+   * Nur in Bereichen, die mindestens `minWidth` Meter breit sind (enge Gassen bleiben eben).
+   */
+  sidewalk?: { mat: MaterialId; curb: MaterialId; minWidth?: number };
 }
 
 /**
@@ -195,6 +205,51 @@ export class MapBuilder {
     this.def.callouts.push({ name, zone: zone(x0, y - 2, z0, x1, y + 8, z1) });
   }
 
+  /** Bordsteinkanten der Gehwege (aus layout), für streetFurniture() */
+  private curbs: { x: number; z: number; dx: number; dz: number; cell: number }[] = [];
+
+  /**
+   * Stellt Straßenmobiliar (Hydranten, Mülltonnen, Stromkästen …) an die Bordsteinkante der Gehwege. Aufruf am
+   * Ende des Map-Aufbaus: Gegenstände werden nur gesetzt, wo sie mit Abstand nichts anderes berühren (Wände,
+   * Kisten, Türen, Rampen), nicht nahe Spawns oder auf Bombenplätzen, und mindestens `spacing` Meter auseinander.
+   * Jeder Gegenstand hat eine Kollision in Modellgröße (decor()). Deterministisch (gleiche Map auf Server/Client).
+   */
+  streetFurniture(kinds: StreetPropKind[], opts: { every?: number; spacing?: number; seed?: number } = {}) {
+    const every = opts.every ?? 4,
+      spacing = opts.spacing ?? 9,
+      seed = opts.seed ?? 1;
+    const placed: { x: number; z: number }[] = [];
+    const spawns = [...this.def.spawns[1], ...this.def.spawns[2]];
+    const hits = (x0: number, z0: number, x1: number, z1: number) =>
+      this.def.brushes.some((b) => {
+        if (b.noCollide || b.max.y <= 0.2 || b.min.y > 2.2) return false;
+        const m = b.id ? 1.6 : 0.5; // Türen: Platz zum Öffnen
+        return b.min.x < x1 + m && b.max.x > x0 - m && b.min.z < z1 + m && b.max.z > z0 - m;
+      }) ||
+      this.def.ramps.some((r) => r.min.x < x1 + 0.8 && r.max.x > x0 - 0.8 && r.min.z < z1 + 0.8 && r.max.z > z0 - 0.8);
+    for (const c of this.curbs) {
+      const h = hash32(Math.round(c.x * 10) + 5000, Math.round(c.z * 10) + 5000, c.dx * 3 + c.dz + 7, seed);
+      if (h % every !== 0) continue;
+      const kind = kinds[(h >>> 8) % kinds.length];
+      const [sx, sy, sz] = STREET_PROPS[kind];
+      // Vorderseite (lokal +z) zur Straße; Achsen bei Drehung um 90° tauschen
+      const yaw = Math.atan2(c.dx, c.dz);
+      const off = c.cell / 2 - 0.3 - sz / 2;
+      const x = c.x + c.dx * off,
+        z = c.z + c.dz * off;
+      const hx = (c.dx ? sz : sx) / 2,
+        hz = (c.dx ? sx : sz) / 2;
+      if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < spacing)) continue;
+      if (spawns.some((s) => Math.hypot(s.pos.x - x, s.pos.z - z) < 5)) continue;
+      if (this.def.bombsites.some((s) => x > s.zone.min.x - 1 && x < s.zone.max.x + 1 && z > s.zone.min.z - 1 && z < s.zone.max.z + 1)) continue;
+      if (hits(x - hx, z - hz, x + hx, z + hz)) continue;
+      void sy;
+      this.decor(kind, x, 0.12, z, { yaw });
+      placed.push({ x, z });
+    }
+    return placed.length;
+  }
+
   decor(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor> = {}) {
     this.def.decor.push({ kind, pos: V(x, y, z), ...extra });
     // Deko auf Spielerhöhe bekommt eine passende Kollision (keine „Geisterobjekte“). Die Darstellung im Client
@@ -240,6 +295,17 @@ export class MapBuilder {
         // Müllcontainer 2,0 × 1,4 × 1,08 m (Maße des Modells), nur in 90°-Schritten drehbar
         const q = Math.abs(Math.sin(extra.yaw ?? 0)) > 0.5;
         solid(q ? 0.54 : 1.0, 1.4, q ? 1.0 : 0.54, 'metal');
+        break;
+      }
+      case 'hydrant':
+      case 'trashcan':
+      case 'utility_box':
+      case 'planter':
+      case 'barrier': {
+        // Modellmaße, Drehung in 90°-Schritten
+        const [sx, sy, sz] = STREET_PROPS[kind];
+        const q = Math.abs(Math.sin(extra.yaw ?? 0)) > 0.5;
+        solid((q ? sz : sx) / 2, sy, (q ? sx : sz) / 2, kind === 'planter' ? 'wood' : kind === 'barrier' ? 'concrete' : 'metal');
         break;
       }
     }
@@ -338,6 +404,71 @@ export class MapBuilder {
           if (proto.roof) this.box(X(i0), y + proto.roof, X(j0), X(i1), y + proto.roof + 0.6, X(j1), proto.roofMat ?? 'concrete_dark');
         },
       );
+    }
+    // Gehwege + Bordsteine
+    if (fill.sidewalk) {
+      const sw = fill.sidewalk;
+      const H = 0.12;
+      const isB = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && walk[idx(i, j)] < 0;
+      const ok = (i: number, j: number) => {
+        if (i < 0 || j < 0 || i >= n || j >= n) return false;
+        const a = walk[idx(i, j)];
+        if (a < 0) return false;
+        const ar = areas[a];
+        if ((ar.y ?? 0) > 0 || ar.roof || ar.noSidewalk) return false;
+        return Math.min(Math.abs(ar.x1 - ar.x0), Math.abs(ar.z1 - ar.z0)) >= (sw.minWidth ?? 10);
+      };
+      const side = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          if (!ok(i, j)) continue;
+          let near = false;
+          for (let dj = -1; dj <= 1 && !near; dj++) for (let di = -1; di <= 1 && !near; di++) if ((di || dj) && isB(i + di, j + dj)) near = true;
+          if (near) side[idx(i, j)] = 1;
+        }
+      const isS = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && side[idx(i, j)] === 1;
+      greedy(
+        (i, j) => isS(i, j),
+        (i0, j0, i1, j1) => {
+          this.box(X(i0), 0, X(j0), X(i1), H, X(j1), sw.mat);
+        },
+      );
+      // Bordstein (nur Optik, 1 cm über dem Gehweg gegen Z-Fighting): an Kanten zur Straße, zu Kanten-Läufen zusammengefasst
+      const street = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && walk[idx(i, j)] >= 0 && !isS(i, j) && (areas[walk[idx(i, j)]].y ?? 0) === 0;
+      const W = 0.18;
+      const runs = (dir: 0 | 1 | 2 | 3) => {
+        const [di, dj] = [[-1, 0], [1, 0], [0, -1], [0, 1]][dir];
+        const alongI = dir >= 2; // Kante parallel zu x
+        for (let a = 0; a < n; a++) {
+          let start = -1;
+          for (let b = 0; b <= n; b++) {
+            const i = alongI ? b : a,
+              j = alongI ? a : b;
+            const edge = b < n && isS(i, j) && street(i + di, j + dj);
+            if (edge && start < 0) start = b;
+            if (!edge && start >= 0) {
+              const c0 = X(start),
+                c1 = X(b);
+              if (alongI) {
+                const zE = dj < 0 ? X(a) : X(a + 1);
+                this.box(c0, 0, dj < 0 ? zE : zE - W, c1, H + 0.01, dj < 0 ? zE + W : zE, sw.curb, { noCollide: true });
+              } else {
+                const xE = di < 0 ? X(a) : X(a + 1);
+                this.box(di < 0 ? xE : xE - W, 0, c0, di < 0 ? xE + W : xE, H + 0.01, c1, sw.curb, { noCollide: true });
+              }
+              start = -1;
+            }
+          }
+        }
+      };
+      for (const d of [0, 1, 2, 3] as const) runs(d);
+      // Bordsteinkanten für streetFurniture(): Zellmitte + Richtung zur Straße
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          if (!isS(i, j)) continue;
+          for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const)
+            if (street(i + di, j + dj)) this.curbs.push({ x: X(i) + cell / 2, z: X(j) + cell / 2, dx: di, dz: dj, cell });
+        }
     }
     // Bodenbeläge (nur Optik: dünne Auflage auf y=0 für abweichende Materialien)
     for (const a of areas) {

@@ -75,6 +75,10 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
           <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>
           <li>
+            Straßenmobiliar: Poly Haven – Josh Dean („Street Lamp 01“), Amal Kumar („Concrete Road Barrier“), Gonçalo Felício („Fire Hydrant“), GurJas Studios
+            („Metal Trash Can“), James Ray Cock („Planter Box 01“, „Utility Box 01“)
+          </li>
+          <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
             von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy; Umgebungsatmo (Wind, Verkehr,
             Stadt, Vögel, Möwen, Sirenen, Drones, Lüfter, Motoren, Dampf) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango,

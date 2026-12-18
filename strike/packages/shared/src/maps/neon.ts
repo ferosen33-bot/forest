@@ -26,7 +26,7 @@ export function buildNeonDistrict() {
     { x0: -36, z0: -56, x1: -14, z1: -44, mat: 'asphalt' }, // CT → B
     { x0: -6, z0: -46, x1: 6, z1: -30, mat: 'asphalt' }, // CT-Mid
   ];
-  b.layout(areas, { mats: ['concrete', 'brick', 'concrete_dark', 'plaster'], hMin: 14, hMax: 30, trim: 'metal_dark' }, 'asphalt');
+  b.layout(areas, { mats: ['concrete', 'brick', 'concrete_dark', 'plaster'], hMin: 14, hMax: 30, trim: 'metal_dark', sidewalk: { mat: 'pavement', curb: 'concrete' } }, 'asphalt');
 
   // Treppen zur Dachterrasse (y=3)
   b.stairs(38, -16, 46, -10, 0, 3, 'z', -1, 'concrete', 10); // aus dem Treppenhof
@@ -136,5 +136,7 @@ export function buildNeonDistrict() {
   b.decor('dumpster', -43.4, 0, 22, { yaw: Math.PI / 2 });
   b.decor('dumpster', 24, 0, 51.4, { yaw: Math.PI });
   b.decor('dumpster', -26, 0, -55.4, { yaw: 0 });
+  // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'planter']);
   return b.def;
 }

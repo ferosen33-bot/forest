@@ -20,6 +20,7 @@ export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, num
   dirt: { source: 'brown_mud_dry', tile: [1.3, 1.3] },
   sand: { source: 'sand_01', tile: [1.5, 1.5] },
   rubber: { source: 'rubber_tiles', tile: [2.0, 2.0] },
+  pavement: { source: 'concrete_pavement', tile: [1.8, 1.8] },
 };
 
 /** HDRI-Himmel (Poly Haven, CC0): Sonne als [Azimut, Elevation] im Bogenmaß, sunPeak = Helligkeit relativ zum Median */

@@ -12,7 +12,21 @@ import { loadGltfJson } from './weaponModels';
  * außerhalb der Reichweite der Spieler hängt (Klimageräte). Lädt ein Modell nicht, zeichnet der Map-Renderer die
  * Kollisionsbox wie bisher – es entstehen nie unsichtbare Hindernisse.
  */
-export const PROP_IDS = ['crate_wood', 'crate_metal', 'crate_plain', 'barrel_blue', 'barrel_red', 'aircon', 'dumpster'] as const;
+export const PROP_IDS = [
+  'crate_wood',
+  'crate_metal',
+  'crate_plain',
+  'barrel_blue',
+  'barrel_red',
+  'aircon',
+  'dumpster',
+  'street_lamp',
+  'hydrant',
+  'trashcan',
+  'utility_box',
+  'planter',
+  'barrier',
+] as const;
 export type PropId = (typeof PROP_IDS)[number];
 
 export interface PropAsset {
