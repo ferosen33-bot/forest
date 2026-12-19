@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 19.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -16,9 +16,9 @@ Stand: 17.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 219 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) |
+| `npm test` (Vitest) | 218 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – Stand 19.12.; von 219 auf 218, weil der Datei-Test des entfernten Laternenmodells mit entfernt wurde |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
+| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (zuletzt 19.12. nach Map-Umbau; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -102,6 +102,9 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Dachkanten: Gesimse unter der Dachkante, Brüstungen mit Abdeckung entlang freier Dachränder (in Wandmaterial und -farbe), Dachaufbauten (Klimageräte, Wassertanks, Lüfter, Antennen, Luken, Oberlichter, Dachventilatoren) je Stil | 🔎 / ✅ | Luftbilder auf DUSTFRONT, NEON, ZE Outbreak; `facades.test.ts`: Teile nur auf Dächern, die laut Navigationsraster kein Spieler erreicht, und über der höchsten möglichen Augenhöhe (höchster erreichbarer Boden + 1,75 m + Sprunghöhe) – damit verdecken die kollisionsfreien Teile keine Sichtlinie zwischen Spielern; keine Überschneidung mit Kollisionen, alles innerhalb der Map. Kugeln/Granaten, die über die Dächer fliegen, gehen durch die Aufbauten hindurch (nur Optik) |
 | Rettungshubschrauber (ZE Outbreak): echtes Modell (CC BY 4.0, blueskinrulez) statt Kästen, Hauptrotor dreht sich passend zum Rotorgeräusch; Kollision aus Kabine, Heckausleger und Leitwerk (vorher ein Kasten); neu ausgerichtet, damit Heck und Rotor zwischen die Wände des Landeplatzes passen; lädt das Modell nicht, bleibt die Ersatzform in Kollisionsmaßen | 🔎 / ✅ | Bilder aus 5 Blickwinkeln; `vehicle.test.ts`: Kollision = Modellmaße aus der Konvertierung, 3 Kollisionskörper, Rotorkreis stößt nirgends an; `maps.test.ts`/`emitters.test.ts` weiterhin grün |
 | Decals: Ölflecken, Nässe, Risse, Kanaldeckel, Schmutz, Reifenspuren, Sandverwehungen/Schneereste am Wandfuß, Plakate (fiktive Veranstaltungen), Graffiti und Hausnummern; Motive zur Laufzeit gezeichnet (keine Dateien), 1 Draw Call | 🔎 / ✅ | Nahaufnahmen auf DUSTFRONT, IRONWORKS, NEON, FROSTLINE, ZE Outbreak; `decals.test.ts` (21 Tests): Bodendecals 3–12 mm über freier Fläche, Wanddecals vollflächig an einer Wand und davor frei, deterministisch |
+| Stand 19.12. – Near-Future-Stil (~2040) auf den Bomben-Maps: Sandstein/Ziegel werden zu hellem Sichtbeton bzw. neutralem dunklem Beton (nur Materialien mit ähnlicher Durchschlagsfestigkeit getauscht, Putz bleibt); Fassaden mit durchgehenden Glasbändern (Vorhangfassade mit Metallprofilen), vertikalen Lamellen, Lichtbändern, LED-Linien unter der Dachkante und an Ecken (Akzentfarbe je Map); Fenster mit Metallrahmen statt Holzläden (außer Ruinen-Thema) | 🔎 / ✅ | Ansichten von Spawns und Bombenplätzen auf allen 4 Bomben-Maps; `facades.test.ts` weiterhin grün (Glasband-Rahmen in der Freiraum-Prüfung; ein Testfehler auf FROSTLINE dadurch gefunden und behoben). Auf echter GPU nicht angesehen |
+| Stand 19.12. – Holo-Markierungen an den Bombenplätzen: leuchtendes Bodenemblem mit Platzbuchstabe, gestrichelte Zonenkontur (Cyan), orange Eckwinkel, schwebende Holo-Tafel mit Projektorstrahl (flackert leicht); prozedural gezeichnet, keine Dateien | 🔎 | Screenshots an beiden Plätzen aller 4 Bomben-Maps |
+| Stand 19.12. – Straßenmobiliar: Laternen jetzt prozedurale Lichtstelen mit LED-Ring (das bisherige Laternenmodell „Street Lamp 01“ entfernt, Credits angepasst); Pflanzkübel mit prozeduraler Buchsbaumhecke (ein Versuch mit einem Poly-Haven-Busch wurde verworfen: zu licht, Blätter nach Vereinfachung zerstört) | 🔎 | Nahaufnahmen auf DUSTFRONT; `streetFurniture.test.ts` grün |
 | Waffendateien: Mündungspunkt vorhanden und vorne, Texturen vorhanden, keine Tangenten-Attribute (verursachten NaN-Bildfehler) | ✅ | `apps/web/test/assets.test.ts` (14 Waffen). Anlass: Version vom 16.12. hatte den Mündungspunkt verloren (Mündungsfeuer/Leuchtspur am Griff) |
 | Ego-Ansicht mit echten Armen: Arme des Spielermodells (Team-Ärmel), Handschuh ab dem Handgelenk mit glatter Bündchen-Kante (Shader), Zwei-Knochen-IK an Griff und Handschutz, eigene Haltung für Pistole/Messer/Granate | 🔎 | Erste-Person-Bilder von 11 Waffen + Messer + Granate, keine Konsolenfehler. Haltung per Augenmaß eingestellt |
 | Treffer-Reaktion der Figuren (Oberkörper/Kopf zucken je nach Schussrichtung und Schaden) | 🔎 | Im Browser gemessen: Kopftreffer neigt Oberkörper ~13°, Kopf ~27°, nach 1 s wieder in Ruhe. Im Match nur über E2E-Lauf ohne Fehler, nicht als Bild |
@@ -117,6 +120,8 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Funktion | Status | Nachweis |
 | --- | --- | --- |
 | Hauptmenü mit allen Punkten (Spielen, Ranked, Unranked, ZE, Loadouts, Profil, Rangliste, Statistiken, Einstellungen, Serverliste, Credits, Beenden) | ✅ | E2E (jeder Bereich öffnet und schließt) |
+| Stand 19.12. – Eigene Identität: Teams RAVEN (Angreifer, Signal-Orange) und AEGIS (Verteidiger, Cyan), Logo-Zeichen und Wortmarke (SVG), Schriften Chakra Petch (Anzeige) und Inter (Text) lokal eingebunden (SIL OFL 1.1, in Credits), Glas-/Fasen-Stil in Menü und HUD, kompaktes Menü bei niedriger Fensterhöhe | 🔎 / ✅ | Screenshots Menü/Spielen/HUD/Punktetafel; E2E 9/9 |
+| Stand 19.12. – Bombe gut sichtbar: eigenes Bombenmodell (Display, Lauflicht, LED), getragen sichtbar auf dem Rücken des Trägers; liegend/gelegt mit Lichtsäule, Bodenring und Pulsring, Piepton lässt LED/Licht blinken; Farbe orange (liegt), rot (gelegt), cyan (wird entschärft/entschärft). Bildschirm-Marker „BOMBE“ mit Randführung: Angreifer und Zuschauer sehen die genaue Position; Verteidiger sehen eine liegende Bombe **nicht** (auch keine Lichtsäule) und bei gelegter Bombe nur „PLATZ A/B“ in der Platzmitte. HUD: gelegt-Timer mit Platzbuchstabe, Fortschrittsanzeige „Bombe wird gelegt/entschärft · NN %“ | 🔎 | Screenshots mit künstlichem Bombenzustand (Nähe/Ferne, beide Teams, getragene Bombe). Die HUD-Anzeigen beim **echten** Legen/Entschärfen wurden nicht im Bild geprüft. Hinweis: Der Server schickt die Bombenposition weiterhin an alle Clients – die Verteidiger-Einschränkung ist nur Darstellung, kein Schutz gegen manipulierte Clients |
 | Beenden | 🔎 | Browser können ihren Tab nicht selbst schließen – Hinweistext statt Scheinfunktion |
 | Credits (Autoren und Lizenzen der Assets, CC-BY-Namensnennung) | ✅ | E2E (13 Waffen-Einträge) |
 | HUD (Leben, Rüstung, Geld, Munition, Waffen, Runde/Zeit, Killfeed, Chat, Zentrumsmeldungen) | ✅ / 🔎 | E2E (Vitals sichtbar), Screenshots |
@@ -182,6 +187,11 @@ Mit Ladenschildern, Brüstungen und Dachaufbauten (gleiches Skript): DUSTFRONT 1
 FROSTLINE 145, ZE Outbreak 129 Draw Calls; Dreiecke 0,66 / 0,51 / 0,59 / 0,48 / 0,54 Mio. Die Brüstungen nutzen das
 Material der Wand darunter – das kostet je Wandmaterial einen Draw Call (plus Schattenpass); die Schilder 1–2.
 
+Stand 19.12. nach dem Near-Future-Umbau (Leistungs-Overlay, Startposition, SwiftShader – FPS bedeutungslos):
+**DUSTFRONT 227 Draw Calls / 1,22 Mio. Dreiecke** (direkt davor 221 / 1,58 Mio.), IRONWORKS 200 / 0,54 Mio.,
+NEON DISTRICT 196 / 1,19 Mio., FROSTLINE 201 / 0,93 Mio. Diese Overlay-Werte sind mit den älteren Tabellen oben
+nicht direkt vergleichbar (anderes Messverfahren und andere Kameraposition).
+
 **FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
 eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
 Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
@@ -211,7 +221,8 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 ## Nächste Schritte (Priorität)
 
 1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
-2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren.
+2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren – inkl. Bombenposition für Verteidiger.
+2a. In Arbeit (Reihenfolge laut Absprache): Signal-Ränge mit Emblemen und 5v5-Ablauf → Anti-Cheat → Voice-Chat → Zombie Escape.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten; Seitenbalance (Retakes).
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
