@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Server, matchMaker } from '@colyseus/core';
@@ -167,6 +168,20 @@ export function createGameServer(o: GameServerOptions) {
           res.json({ season: 1, entries: rows.map((r, i) => ({ pos: i + 1, name: r.name, rank: rankFor(r.mmr, r.matches), matches: r.matches, wins: r.wins })) });
         }),
       );
+      // Meldungen prüfen (nur Betreiber): aktiv nur mit ADMIN_TOKEN (mind. 24 Zeichen) in der Server-Umgebung
+      const adminToken = process.env.ADMIN_TOKEN ?? '';
+      if (adminToken.length >= 24) {
+        app.get(
+          '/api/admin/reports',
+          wrap(async (req, res) => {
+            const given = Buffer.from(bearer(req) ?? '');
+            const want = Buffer.from(adminToken);
+            if (given.length !== want.length || !timingSafeEqual(given, want)) throw new HttpError(401, 'Nicht berechtigt');
+            const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 100));
+            res.json({ reports: await ctx.store.reports(limit) });
+          }),
+        );
+      }
       app.get(
         '/api/servers',
         wrap(async (req, res) => {

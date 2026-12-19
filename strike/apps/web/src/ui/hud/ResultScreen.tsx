@@ -1,4 +1,5 @@
-import { MAPS, RANKS, RANK_TIERS, TEAM_NAMES, parseRank } from '@strike/shared';
+import { useState } from 'react';
+import { MAPS, RANKS, RANK_TIERS, REPORT_REASONS, TEAM_NAMES, parseRank, type ReportReasonId } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
 import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
@@ -7,7 +8,12 @@ import { Button } from '../common';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
+  // letzte Server-Rückmeldung (z. B. „wurde gemeldet“), damit Melden nicht ins Leere geht
+  const lastInfo = useHud(game.hud, (s) => [...s.chat].reverse().find((c) => !c.from && (c.kind === 'info' || c.kind === 'warn')));
+  const [reportFor, setReportFor] = useState<number | null>(null);
+  const [sent, setSent] = useState<Set<number>>(new Set());
   if (!r) return null;
+  const canReport = game.canReport;
   const res = r.result;
   const me = res.players.find((p) => p.id === r.you);
   const names = res.mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
@@ -29,6 +35,7 @@ export function ResultScreen({ game }: { game: Game }) {
             <th>Schaden</th>
             <th>Trefferquote</th>
             <th>MVP</th>
+            {canReport && <th />}
           </tr>
         </thead>
         <tbody>
@@ -49,6 +56,36 @@ export function ResultScreen({ game }: { game: Game }) {
                 <td>{p.damage}</td>
                 <td>{p.shots ? `${Math.round((p.hits / p.shots) * 100)} %` : '–'}</td>
                 <td>{p.mvps || ''}</td>
+                {canReport && (
+                  <td className="report-cell">
+                    {p.id === r.you || p.bot ? null : sent.has(p.id) ? (
+                      <span className="muted small">gemeldet</span>
+                    ) : reportFor === p.id ? (
+                      <span className="report-pick" data-testid="report-pick">
+                        {(Object.keys(REPORT_REASONS) as ReportReasonId[]).map((k) => (
+                          <button
+                            key={k}
+                            className="btn ghost small"
+                            onClick={() => {
+                              game.report(p.id, k);
+                              setSent(new Set(sent).add(p.id));
+                              setReportFor(null);
+                            }}
+                          >
+                            {REPORT_REASONS[k]}
+                          </button>
+                        ))}
+                        <button className="btn ghost small" onClick={() => setReportFor(null)}>
+                          ✕
+                        </button>
+                      </span>
+                    ) : (
+                      <button className="btn ghost small" data-testid={`report-${p.id}`} onClick={() => setReportFor(p.id)} title="Spieler melden">
+                        Melden
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
         </tbody>
@@ -68,6 +105,7 @@ export function ResultScreen({ game }: { game: Game }) {
       </div>
       {table(1)}
       {table(2)}
+      {canReport && sent.size > 0 && lastInfo && <div className={`report-info ${lastInfo.kind}`} data-testid="report-info">{lastInfo.text}</div>}
       <div className="row-actions">
         <Button kind="primary" onClick={() => void game.leave()} testId="result-leave">
           Zum Menü

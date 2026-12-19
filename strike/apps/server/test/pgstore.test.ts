@@ -17,7 +17,7 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
 
   it('Migration, Benutzer, Sitzungen, Match speichern, Statistik, Verlauf, Rangliste, Strafen', async () => {
     const admin = new pg.Pool({ connectionString: url });
-    await admin.query('DROP TABLE IF EXISTS match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
+    await admin.query('DROP TABLE IF EXISTS reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
     await admin.end();
     await store.init();
     await store.init(); // idempotent
@@ -70,5 +70,15 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect((await store.getPenalty(b.id))?.reason).toBe('test2');
     await store.recordAbandon(b.id);
     expect((await store.userById(b.id))?.abandons).toBe(1);
+  });
+
+  it('Meldungen speichern und neueste zuerst lesen (Migration 002)', async () => {
+    const a = await store.createUser('PgMelder', null, true);
+    const b = await store.createUser('PgZiel', null, true);
+    await store.saveReport({ matchId: 'm-r', reporterId: a.id, targetId: b.id, targetName: 'PgZiel', reason: 'aim', auto: false, metrics: null, at: Date.now() - 1000 });
+    await store.saveReport({ matchId: 'm-r', reporterId: null, targetId: b.id, targetName: 'PgZiel', reason: 'auto_aim', auto: true, metrics: { score: 71 }, at: Date.now() });
+    const rows = await store.reports(5);
+    expect(rows[0]).toMatchObject({ reason: 'auto_aim', auto: true, reporterId: null, targetId: b.id, metrics: { score: 71 } });
+    expect(rows[1]).toMatchObject({ reason: 'aim', auto: false, reporterId: a.id, metrics: null });
   });
 });

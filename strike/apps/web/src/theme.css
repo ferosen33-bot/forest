@@ -864,3 +864,27 @@ select:focus {
 .acc-rank .rank-badge {
   gap: 5px;
 }
+
+/* Melden im Ergebnisbildschirm */
+.result .report-cell {
+  white-space: nowrap;
+  text-align: right;
+}
+.result .report-pick {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.btn.small {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.result .report-info {
+  margin: 8px 0;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.result .report-info.warn {
+  color: var(--warn, #ffb020);
+}

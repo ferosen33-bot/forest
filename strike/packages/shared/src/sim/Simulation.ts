@@ -24,6 +24,7 @@ import { BombMode } from './modes/BombMode';
 import { PracticeMode } from './modes/PracticeMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { BotBrain } from './bots';
+import { VISIBILITY, VisibilityFilter } from './visibility';
 import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
 
 export interface Smoke {
@@ -51,6 +52,9 @@ const BOT_NAMES = ['Atlas', 'Brick', 'Cipher', 'Dune', 'Echo', 'Flint', 'Gale', 
 /** Tempo-Faktor für Zombie-Spieler (1 = Mensch). Von Server und Client-Vorhersage gleich verwendet. */
 export const zombieSpeed = (zclass: number) => (zclass ? (zclass === 1 ? 1.12 : 1.08) : 1);
 
+/** Hörweite (m) von Spielergeräuschen – entspricht den Reichweiten im Client-Audio. */
+export const SOUND_RANGE: Partial<Record<string, number>> = { step: VISIBILITY.stepRange, land: 30, jump: 25, reload: 20 };
+
 export class Simulation {
   readonly map: MapDef;
   readonly world: CollisionWorld;
@@ -71,6 +75,10 @@ export class Simulation {
   private readonly spawnCursor: Record<number, number> = { 1: 0, 2: 0 };
   /** Wird bei Match-Ende aufgerufen. */
   onMatchEnd?: (winner: Team) => void;
+  /** Treffer Spieler → Spieler (Server: Aim-Analyse). */
+  onPlayerHit?: (attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon: string, wallbang: boolean) => void;
+  /** Sichtbarkeitsfilter (nur Server, Bombenmodi) – siehe visibility.ts */
+  readonly vis: VisibilityFilter | null;
 
   constructor(opts: SimOptions) {
     this.opts = opts;
@@ -81,6 +89,7 @@ export class Simulation {
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
     else this.mode = new BombMode(this, opts);
+    this.vis = opts.visibilityFilter && this.mode instanceof BombMode ? new VisibilityFilter(this) : null;
     this.mode.start();
   }
 
@@ -664,6 +673,7 @@ export class Simulation {
       }
     }
     const killed = v.hp <= 0;
+    if (attacker && attacker !== v) this.onPlayerHit?.(attacker, v, region, killed, weapon, wallbang);
     // Treffer verlangsamen („Tagging“), nicht bei Fallschaden und nicht bei Zombies (die haben Rückstoß)
     if (attacker && !killed && weapon !== 'fall' && !v.zclass) applyTagging(v.move, real);
     this.events.push({
@@ -773,6 +783,16 @@ export class Simulation {
   takeEvents(): SimEvent[] {
     const e = this.events;
     this.events = [];
+    if (this.vis) {
+      // Hörbare Geräusche vormerken: solche Gegner werden auch ohne Sichtlinie übertragen (räumlicher Klang)
+      for (const ev of e) {
+        if (ev.e === 'shot') this.vis.noteNoise(ev.p, 150);
+        else if (ev.e === 'snd' && ev.p) {
+          const r = SOUND_RANGE[ev.s];
+          if (r) this.vis.noteNoise(ev.p, r);
+        }
+      }
+    }
     return e;
   }
 
@@ -812,8 +832,11 @@ export class Simulation {
     const p = this.players.get(pid) ?? null;
     const g = p?.gun;
     const s = (h: { id: string; mag: number; reserve: number } | null): [string, number, number] | null => (h ? [h.id, h.mag, h.reserve] : null);
+    const vis = this.vis;
+    const pl = vis && !p ? [] : vis && p ? shared.pl.filter((row) => row[0] === pid || (this.players.get(row[0]) ? vis.allows(p, this.players.get(row[0])!) : true)) : shared.pl;
     return {
       ...shared,
+      pl,
       ack: p?.lastSeq ?? -1,
       me:
         p && g
@@ -876,6 +899,7 @@ export class Simulation {
       t: this.tick,
       pl: this.playerSnaps(),
     };
+    this.vis?.update();
     if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, kinds.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
     if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
     this.decorateSnapshot?.(snap);

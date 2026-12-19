@@ -54,6 +54,18 @@ export interface SavedPlayer {
   mmrDelta?: number;
 }
 
+export type ReportReason = 'aim' | 'wall' | 'grief' | 'abuse' | 'auto_aim';
+export interface ReportRow {
+  matchId: string;
+  reporterId: string | null;
+  targetId: string | null;
+  targetName: string;
+  reason: ReportReason;
+  auto: boolean;
+  metrics: unknown;
+  at: number;
+}
+
 /** Persistenzschicht: PostgreSQL in Produktion, In-Memory für lokale Entwicklung ohne Datenbank. */
 export interface Store {
   readonly kind: 'postgres' | 'memory';
@@ -71,6 +83,9 @@ export interface Store {
   getPenalty(userId: string): Promise<{ until: number; reason: string; count: number } | null>;
   setPenalty(userId: string, until: number, reason: string): Promise<number>;
   recordAbandon(userId: string): Promise<void>;
+  saveReport(r: ReportRow): Promise<void>;
+  /** Neueste Meldungen zuerst (Prüfung durch Betreiber) */
+  reports(limit: number): Promise<ReportRow[]>;
 }
 
 const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0 });
@@ -195,6 +210,14 @@ export class MemoryStore implements Store {
   async recordAbandon(userId: string) {
     const u = this.users.get(userId);
     if (u) u.abandons++;
+  }
+  private reportRows: ReportRow[] = [];
+  async saveReport(r: ReportRow) {
+    this.reportRows.push({ ...r });
+    if (this.reportRows.length > 5000) this.reportRows.shift();
+  }
+  async reports(limit: number) {
+    return this.reportRows.slice(-limit).reverse();
   }
 }
 
@@ -340,6 +363,28 @@ export class PgStore implements Store {
   }
   async recordAbandon(userId: string) {
     await this.pool.query('UPDATE users SET abandons = abandons + 1 WHERE id = $1', [userId]);
+  }
+  async saveReport(r: ReportRow) {
+    await this.pool.query(
+      'INSERT INTO reports (match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8/1000.0))',
+      [r.matchId, r.reporterId, r.targetId, r.targetName, r.reason, r.auto, r.metrics === undefined ? null : JSON.stringify(r.metrics), r.at],
+    );
+  }
+  async reports(limit: number) {
+    const q = await this.pool.query(
+      'SELECT match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at FROM reports ORDER BY created_at DESC, id DESC LIMIT $1',
+      [limit],
+    );
+    return q.rows.map((x) => ({
+      matchId: x.match_id as string,
+      reporterId: (x.reporter_id as string | null) ?? null,
+      targetId: (x.target_id as string | null) ?? null,
+      targetName: x.target_name as string,
+      reason: x.reason as ReportReason,
+      auto: !!x.auto,
+      metrics: x.metrics ?? null,
+      at: new Date(x.created_at as string).getTime(),
+    }));
   }
   async close() {
     await this.pool.end();

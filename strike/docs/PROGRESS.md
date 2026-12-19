@@ -16,9 +16,9 @@ Stand: 19.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 223 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – Stand 19.12. nach Rängen/Verlängerung |
-| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (zuletzt 19.12. nach Rängen/Verlängerung; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
+| `npm test` (Vitest) | 238 bestanden, 2 übersprungen (die zwei PostgreSQL-Tests ohne `DATABASE_URL_TEST`) – Stand 19.12. nach Anti-Cheat |
+| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 2/2 bestanden (19.12., inkl. Meldungen/Migration 002) |
+| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (zuletzt 19.12. nach Anti-Cheat; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -141,7 +141,10 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | PostgreSQL: Benutzer, Sitzungen, Matches, Spielerstatistik, Strafen, Migrationen | ✅ | `pgstore.test.ts` |
 | Rate-Limits REST/Auth/Chat/Kauf | ✅ / 🟡 | Limiter getestet; Chat/Kauf-Limits nicht einzeln |
 | Gegnergeld/Käufe nicht an das andere Team, Team-Chat privat | ✅ / 🔎 | `server.test.ts` (Team-Chat), E2E (Geld = −1 für Gegner) |
-| Schutz vor Wallhacks/Aimbots | ❌ | siehe ARCHITEKTUR.md – wird ausdrücklich **nicht** behauptet |
+| Stand 19.12. – Sichtbarkeitsfilter gegen Wallhacks (Online-Bombenmodi): Gegner werden nur übertragen, wenn sie für den Spieler oder sein Team möglicherweise sichtbar sind (Vorlauf 0,25 s, Peek ±0,65 m, Haltezeit 0,6 s) oder hörbar sind; gegnerische Schritte nur in Hörweite; Träger/Lage der nicht gelegten Bombe für Verteidiger nur bei Sichtkontakt; Client versteckt ausgeblendete Gegner statt sie zu löschen | ✅ / 🔎 | `visibility.test.ts` (7 Tests: Wand blockiert, Haltezeit, Hören/Tote, Vorlauf/Peek an Testwand, Bombe, ohne Option unverändert, Messung **0,38 ms je Snapshot** bei 5v5), `anticheat.test.ts` (Schritt-Filter); E2E Online-Unranked mit Filter grün. Ob in echten Matches nie ein Gegner sichtbar „aufploppt“, wurde nicht mit Menschen getestet |
+| Stand 19.12. – Aim-Analyse (Kopfschussquote, Reaktionszeit, Snap-Kopftreffer, Treffer auf nie übertragene Ziele) → automatische Meldung zur Prüfung ab Wert 60, **keine automatische Sperre** | ✅ | `anticheat.test.ts`: menschenähnliche Testdaten bleiben unter der Schwelle, Aimbot-artige (60 ms, 95 % Kopf, Snaps) darüber, zu wenig Daten → kein Urteil, Granaten/Messer zählen nicht; Bot-Match 6 min zusammengefasst: 34 % Kopf, Reaktions-Median 656 ms (75 Messungen), Wert 0. Schwellen **nicht** an echten Spielerdaten kalibriert |
+| Stand 19.12. – Spieler melden (Ergebnisbildschirm online; Gründe Zielhilfe/Wallhack/Sabotage/Beleidigung; keine Selbst-, Bot- oder Doppelmeldung; Rückmeldung vom Server), Speicherung in `reports`, Betreiber-Abruf `GET /api/admin/reports` nur mit `ADMIN_TOKEN` | ✅ / 🔎 | `server.test.ts` (Meldung gespeichert, 4 Ablehnungen, Endpunkt ohne Token nicht vorhanden), `pgstore.test.ts` mit lokaler PostgreSQL 16 (2/2); Knöpfe per Screenshot. Eine Prüf-Oberfläche für Betreiber gibt es nicht (nur JSON-Endpunkt) |
+| Vollständiger Schutz vor Wallhacks/Aimbots | ❌ | wird ausdrücklich **nicht** behauptet – Grenzen siehe ARCHITEKTUR.md |
 | Redis / horizontale Skalierung | ❌ | ein Serverprozess |
 
 ## Grafik & Performance
@@ -224,8 +227,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 ## Nächste Schritte (Priorität)
 
 1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
-2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren – inkl. Bombenposition für Verteidiger.
-2a. In Arbeit (Reihenfolge laut Absprache): Anti-Cheat → Voice-Chat → Zombie Escape (Signal-Ränge und 5v5-Verlängerung erledigt).
+2. In Arbeit (Reihenfolge laut Absprache): Voice-Chat → Zombie Escape (Signal-Ränge, 5v5-Verlängerung, Anti-Cheat erledigt). Anti-Cheat danach: Schwellen der Aim-Analyse an echten Matches kalibrieren, Prüf-Oberfläche für Meldungen.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten; Seitenbalance (Retakes).
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.

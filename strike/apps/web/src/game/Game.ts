@@ -29,6 +29,7 @@ import {
   type MapDef,
   type NpcSnap,
   type PlayerSnap,
+  type ReportReasonId,
   type RosterEntry,
   type SimEvent,
   type Snapshot,
@@ -422,8 +423,17 @@ export class Game {
     }
     for (const [id, r] of this.remotes)
       if (!seen.has(id)) {
-        r.model?.dispose();
-        this.remotes.delete(id);
+        if (this.nameOf.has(id)) {
+          // Vom Server-Sichtbarkeitsfilter ausgeblendet (Gegner hinter Wänden): Modell behalten, aber verstecken.
+          // Beim Wiederauftauchen beginnt die Interpolation neu (kein Gleiten von der alten Position).
+          r.buf = [];
+          r.last = null;
+          r.lastPos = null;
+          if (r.model) r.model.root.visible = false;
+        } else {
+          r.model?.dispose();
+          this.remotes.delete(id);
+        }
       }
     // NPCs
     const npcSeen = new Set<number>();
@@ -485,7 +495,8 @@ export class Game {
 
   private updateBomb(s: Snapshot) {
     const b = s.r.bomb;
-    const st = !b ? 'hidden' : b.state === 1 ? 'dropped' : b.state === 2 ? 'planted' : b.state === 3 ? 'defused' : 'hidden';
+    // h = Server verbirgt Lage/Träger (Sichtbarkeitsfilter) → nichts zeichnen
+    const st = !b || b.h ? 'hidden' : b.state === 1 ? 'dropped' : b.state === 2 ? 'planted' : b.state === 3 ? 'defused' : 'hidden';
     if (!this.bombV) this.bombV = new BombVisual();
     if (!this.bombV.group.parent) this.scene.add(this.bombV.group);
     // Die Lichtsäule ragt über Mauern: bei einer fallengelassenen Bombe nur für Angreifer, sonst wüssten Verteidiger die Lage
@@ -911,6 +922,14 @@ export class Game {
     this.input.suspended = false;
     void this.input.lock();
   }
+  /** Melden ist nur online möglich (Offline/Freunde-Spiel: kein Server, der speichert) */
+  get canReport() {
+    return this.conn.kind === 'online' && typeof this.conn.report === 'function';
+  }
+  report(target: number, reason: ReportReasonId) {
+    this.conn.report?.(target, reason);
+  }
+
   sendChat(text: string, team: boolean) {
     if (text.trim()) this.conn.chat(text, team);
     this.closeChat();
@@ -1180,7 +1199,10 @@ export class Game {
     const rt = this.renderTick(now);
     const nowS = now / 1000;
     for (const r of this.remotes.values()) {
-      if (!r.buf.length) continue;
+      if (!r.buf.length) {
+        if (r.model) r.model.root.visible = false;
+        continue;
+      }
       // Samples um rt finden
       let a = r.buf[0],
         b = r.buf[0];

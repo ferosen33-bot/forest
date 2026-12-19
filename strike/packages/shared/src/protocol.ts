@@ -23,7 +23,7 @@ export interface RoundInfo {
   round: number;
   score: [number, number];
   /** Bombe: 0 = getragen, 1 = liegt, 2 = gelegt, 3 = entschärft, 4 = explodiert */
-  bomb?: { state: number; x: number; y: number; z: number; carrier: number; timer: number; site: string; defuser: number; progress: number };
+  bomb?: { state: number; x: number; y: number; z: number; carrier: number; timer: number; site: string; defuser: number; progress: number; /** 1 = Position/Träger für diesen Empfänger verborgen (Sichtbarkeitsfilter) */ h?: 1 };
   /** Zombie-Escape-Ziel */
   objective?: { label: string; progress: number; timer: number; stage: number; stages: number };
   /** Laufende Aktion des Empfängers (Legen/Entschärfen), 0..1 */
@@ -248,4 +248,9 @@ export const MSG = {
   DROP: 'd',
   /** Client → Server nach Reconnect: INFO + Roster erneut anfordern */
   RESYNC: 'y',
+  /** Client → Server: Spieler melden { target: pid, reason } */
+  REPORT: 'rp',
 } as const;
+
+export const REPORT_REASONS = { aim: 'Cheat: Zielhilfe', wall: 'Cheat: Wallhack', grief: 'Absichtliches Sabotieren', abuse: 'Beleidigung' } as const;
+export type ReportReasonId = keyof typeof REPORT_REASONS;

@@ -12,6 +12,10 @@ import {
 
   isMapId,
   rankFor,
+  REPORT_REASONS,
+  type ReportReasonId,
+  SOUND_RANGE,
+  type VisibilityFilter,
   rankInfo,
   sanitizeCmd,
   type MatchResult,
@@ -21,6 +25,7 @@ import {
   type SimPlayer,
   type Team,
 } from '@strike/shared';
+import { AimMonitor } from '../anticheat';
 import { getContext } from '../ctx';
 import { abandonPenaltySeconds } from '../matchmaking';
 import type { SavedPlayer } from '../store';
@@ -75,7 +80,7 @@ export interface ServerMeta {
 }
 
 /** Ereignisse, die nur der betroffene Spieler (bzw. dessen Team) sehen darf. */
-function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: Map<number, SimPlayer>): boolean {
+export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: Map<number, SimPlayer>, vis?: VisibilityFilter | null): boolean {
   switch (e.e) {
     case 'buy':
       return !!me && (e.p === me.id || players.get(e.p)?.team === me.team);
@@ -84,6 +89,17 @@ function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: Map<num
     case 'msg':
       if (e.kind === 'chat' && e.team) return !!me && (e as { teamId?: number }).teamId === me.team;
       return true;
+    case 'snd': {
+      // Geräusche gegnerischer Spieler (Schritte, Nachladen …) nur in Hörweite oder wenn der Gegner ohnehin übertragen wird
+      if (!vis || !e.p || !me) return true;
+      const src = players.get(e.p);
+      if (!src || src.team === me.team || src.team === 0) return true;
+      const range = SOUND_RANGE[e.s];
+      if (!range) return true;
+      if (vis.allows(me, src)) return true;
+      const d = Math.hypot(me.move.pos.x - e.x, me.move.pos.y - e.y, me.move.pos.z - e.z);
+      return d <= range * 1.4;
+    }
     default:
       return true;
   }
@@ -113,6 +129,9 @@ export class MatchRoom extends Room {
   private rotationMaps: string[] = [];
   private privateRoom = false;
   private metaAt = 0;
+  /** Aim-Analyse (nur Bombenmodi) und bereits abgegebene Meldungen „Melder:Ziel“ in diesem Match */
+  private aim: AimMonitor | null = null;
+  private reported = new Set<string>();
   private rosterAt = 0;
   private noShowChecked = false;
   private savedResult: MatchResult | null = null;
@@ -154,8 +173,16 @@ export class MatchRoom extends Room {
       seed: (Math.random() * 2 ** 31) | 0,
       expectedPlayers: this.ranked ? this.roster.length : undefined,
       botSkill: typeof botSkill === 'number' ? Math.max(0.1, Math.min(1, botSkill)) : 0.55,
+      // Anti-Wallhack: Gegner nur übertragen, wenn sie sichtbar/hörbar sein können (Bombenmodi)
+      visibilityFilter: process.env.VISIBILITY_FILTER !== '0',
     });
     this.sim.onMatchEnd = (w) => void this.handleMatchEnd(w);
+    this.aim = this.sim.vis ? new AimMonitor(this.sim) : null;
+    this.reported.clear();
+    if (this.aim) {
+      const aim = this.aim;
+      this.sim.onPlayerHit = (a, v, r, k, w) => aim.onHit(a, v, r, k, w);
+    }
     this.ended = false;
     this.savedResult = null;
     if (this.botFill) this.balanceBots();
@@ -371,6 +398,29 @@ export class MatchRoom extends Room {
       const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team } as SimEvent;
       this.sim.events.push(ev);
     });
+    this.onMessage(MSG.REPORT, (client, msg: { target?: unknown; reason?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      const reply = (text: string, kind: 'info' | 'warn' = 'info') => client.send(MSG.EVENTS, [{ e: 'msg', text, kind }]);
+      if (!d) return;
+      const reason = typeof msg?.reason === 'string' && msg.reason in REPORT_REASONS ? (msg.reason as ReportReasonId) : null;
+      const target = typeof msg?.target === 'number' ? this.sim.players.get(msg.target) : undefined;
+      if (!reason || !target) return reply('Meldung ungültig', 'warn');
+      if (target.id === d.pid) return reply('Du kannst dich nicht selbst melden', 'warn');
+      if (target.bot) return reply('Bots können nicht gemeldet werden – sie sind computergesteuert', 'warn');
+      if (!c.chatLimiter.take(`report:${d.userId}`, 1)) return reply('Zu viele Meldungen – bitte kurz warten', 'warn');
+      const key = `${d.userId}:${target.userId ?? target.id}`;
+      if (this.reported.has(key)) return reply(`${target.name} wurde von dir in diesem Match bereits gemeldet`);
+      this.reported.add(key);
+      const metrics = reason === 'aim' || reason === 'wall' ? (this.aim?.report(target.id) ?? null) : null;
+      void c.store
+        .saveReport({ matchId: this.matchId, reporterId: d.userId, targetId: target.userId ?? null, targetName: target.name, reason, auto: false, metrics, at: Date.now() })
+        .then(() => reply(`Danke – ${target.name} wurde gemeldet (${REPORT_REASONS[reason]}). Meldungen werden manuell geprüft.`))
+        .catch((e) => {
+          this.reported.delete(key);
+          console.error('[report] konnte nicht gespeichert werden', e);
+          reply('Meldung konnte nicht gespeichert werden', 'warn');
+        });
+    });
     this.onMessage(MSG.RESYNC, (client) => {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) return;
@@ -399,6 +449,7 @@ export class MatchRoom extends Room {
     let steps = 0;
     while (this.acc >= TICK_DT && steps < 8) {
       this.sim.step();
+      this.aim?.sample();
       this.acc -= TICK_DT;
       steps++;
       if (this.sim.tick % GAME.snapshotEvery === 0) this.sendSnapshots();
@@ -432,7 +483,7 @@ export class MatchRoom extends Room {
       if (!d) continue;
       const me = this.sim.players.get(d.pid);
       if (events.length) {
-        const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players));
+        const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players, this.sim.vis));
         if (mine.length) client.send(MSG.EVENTS, mine);
       }
       client.send(MSG.SNAP, this.sim.snapshotFor(d.pid, shared));
@@ -556,6 +607,14 @@ export class MatchRoom extends Room {
       client.send(MSG.RESULT, { result: { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) }, you: d.pid, saved, ...personal.get(d.pid) });
     }
     for (const p of result.players) if (p.userId) c.activeMatches.delete(p.userId);
+    // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)
+    for (const r of this.aim?.flagged() ?? []) {
+      try {
+        await c.store.saveReport({ matchId: this.matchId, reporterId: null, targetId: r.userId ?? null, targetName: r.name, reason: 'auto_aim', auto: true, metrics: r, at: Date.now() });
+      } catch (e) {
+        console.error('[report] automatische Meldung fehlgeschlagen', e);
+      }
+    }
     if (!this.ranked && this.modeId !== 'zombie') await this.lock();
   }
 

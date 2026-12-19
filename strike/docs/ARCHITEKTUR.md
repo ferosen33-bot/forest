@@ -68,14 +68,42 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 ## Sicherheit und Grenzen des Anti-Cheats
 
 Umgesetzt: autoritativer Server (Bewegung, Schüsse, Schaden, Munition, Käufe, Regeln), Eingabevalidierung,
-Kommandodrosselung, Rückspul-Limit, Rate-Limits für REST/Chat/Käufe, Passwort-Hashing (scrypt), Sitzungstoken nur gehasht
+Kommandodrosselung, Rückspul-Limit, Rate-Limits für REST/Chat/Käufe/Meldungen, Passwort-Hashing (scrypt), Sitzungstoken nur gehasht
 gespeichert, keine Geheimnisse im Frontend (das interne Raum-Geheimnis für Ranked-Räume existiert nur im Serverprozess),
 Gegnergeld wird nicht an das andere Team übertragen, private Server erscheinen nicht in der Liste.
 
+**Sichtbarkeitsfilter (Anti-Wallhack, `packages/shared/src/sim/visibility.ts`)** – in allen Online-Bombenmodi:
+- Ein lebender Gegner wird einem Spieler nur übertragen, wenn er für ihn **oder ein lebendes Teammitglied** möglicherweise
+  sichtbar ist (Tote/Zuschauer sehen damit, was ihr Team sieht). Die Prüfung ist absichtlich großzügig, damit niemand
+  „aus dem Nichts“ erscheint: Augenpunkte aktuell, um 0,25 s vorausberechnet und ±0,65 m seitlich (Peek); Zielpunkte
+  Kopf/Brust/Füße, ±0,45 m seitlich und vorausberechnet; unter 4 m immer; nach Sichtverlust noch 0,6 s.
+- Hörbare Gegner (Schritte/Landung/Sprung/Nachladen in Hörweite, Schüsse bis 150 m) werden ebenfalls übertragen, weil der
+  Client sie räumlich abspielt. Schrittgeräusche gegnerischer Spieler werden nur noch innerhalb der Hörweite zugestellt.
+- Die nicht gelegte Bombe: Verteidiger erfahren Träger und Lage nur bei Sichtkontakt (Marker `h`). Die gelegte Bombe
+  bleibt für alle bekannt – ihr Piepen ist ohnehin räumlich hörbar.
+- Gitter/Zäune blockieren die Sicht nicht, Rauch wird nicht berücksichtigt. Kosten: gemessen 0,38 ms je Snapshot bei
+  5 gegen 5 (≈ 1 100 Sichtlinien, Node, dieser Container).
+- Der Client versteckt ausgeblendete Gegner, statt ihr Modell zu verwerfen, und startet die Interpolation beim
+  Wiederauftauchen neu.
+
+**Aim-Analyse (`apps/server/src/anticheat.ts`)**: Kopfschussquote, Reaktionszeit (ab echter Sichtlinie im Blickfeld bis
+zum ersten Treffer), „Snap“-Kopftreffer (große Drehung in ≤ 3 Ticks aus ruhiger Maus) und Treffer auf Gegner, die dem
+Schützen gar nicht übertragen wurden. Ab einem Verdachtswert von 60/100 wird am Matchende eine **automatische Meldung zur
+manuellen Prüfung** gespeichert – es gibt **keine automatische Sperre**. Die Schwellen sind Schätzwerte und nicht an
+echten Spielerdaten kalibriert.
+
+**Melden**: Im Ergebnisbildschirm von Online-Matches (Gründe: Zielhilfe, Wallhack, Sabotage, Beleidigung). Eine Meldung
+je Melder und Ziel und Match, Bots können nicht gemeldet werden. Gespeichert in `reports` (Migration `002_reports.sql`),
+abrufbar für Betreiber über `GET /api/admin/reports` (nur mit `ADMIN_TOKEN`).
+
 **Nicht ausgeschlossen werden können** (und das wird auch nicht behauptet):
-- **Wallhacks/ESP**: Positionen aller Spieler werden an alle Clients gesendet (keine Sichtbarkeitsfilterung/PVS).
-- **Aimbots/Triggerbots**: Eingaben eines manipulierten Clients sind von menschlichen nicht sicher unterscheidbar.
+- **Wallhacks/ESP** sind erschwert, aber nicht unmöglich: übertragene Gegner (in Sicht-Nähe, hörbar) kann ein
+  manipulierter Client weiterhin hervorheben; Schussereignisse enthalten den Ursprung.
+- **Aimbots/Triggerbots**: Eingaben eines manipulierten Clients sind von menschlichen nicht sicher unterscheidbar; die
+  Aim-Analyse liefert nur Hinweise zur Prüfung.
 - **Client-Manipulation** allgemein: Browser-Code ist vollständig einsehbar und veränderbar.
+- Das Freunde-Spiel im Artefakt hat keinen Sichtbarkeitsfilter: Dort simuliert der Browser des Hosts das Spiel und kennt
+  ohnehin alle Positionen.
 
 ## Grafik
 

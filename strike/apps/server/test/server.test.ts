@@ -155,6 +155,35 @@ describe('Unranked-Raum', () => {
     await rb.room.leave();
   });
 
+  it('Melden: speichert Meldung mit Grund, lehnt Selbst-/Bot-/Doppelmeldungen ab', async () => {
+    const a = await api('/api/auth/guest', { name: 'Melder' });
+    const b = await api('/api/auth/guest', { name: 'Ziel' });
+    const ra = track(await sdk(a.data.token).joinOrCreate('casual', { mapId: 'ironworks' }));
+    const rb = track(await sdk(b.data.token).joinOrCreate('casual', { mapId: 'ironworks' }));
+    await until(() => ra.info && rb.info && ra.roster && ra.roster.some((p) => p.bot), 5000, 'Info/Roster');
+    const target = rb.info!.you;
+    const bot = ra.roster!.find((p) => p.bot)!;
+    const msgs = () => ra.events.filter((e) => e.e === 'msg').map((e) => (e as { text: string }).text);
+    ra.room.send(MSG.REPORT, { target, reason: 'aim' });
+    await until(() => msgs().some((t) => t.includes('wurde gemeldet')), 3000, 'Bestätigung');
+    const rows = await store.reports(10);
+    expect(rows[0]).toMatchObject({ reason: 'aim', auto: false, targetId: b.data.user.id, reporterId: a.data.user.id });
+    expect(rows[0].targetName.startsWith('Ziel')).toBe(true);
+    ra.room.send(MSG.REPORT, { target, reason: 'wall' });
+    ra.room.send(MSG.REPORT, { target: bot.id, reason: 'aim' });
+    ra.room.send(MSG.REPORT, { target: ra.info!.you, reason: 'aim' });
+    ra.room.send(MSG.REPORT, { target, reason: 'quatsch' });
+    await until(() => msgs().some((t) => t.includes('bereits gemeldet')) && msgs().some((t) => t.includes('Bots können nicht')) && msgs().some((t) => t.includes('nicht selbst')) && msgs().some((t) => t.includes('ungültig')), 3000, 'Ablehnungen');
+    expect((await store.reports(10)).filter((r) => r.targetId === b.data.user.id)).toHaveLength(1);
+    await ra.room.leave();
+    await rb.room.leave();
+  });
+
+  it('Betreiber-Endpunkt für Meldungen existiert nur mit ADMIN_TOKEN', async () => {
+    const r = await fetch(URL + '/api/admin/reports');
+    expect(r.status).toBe(404);
+  });
+
   it('Reconnect nach Verbindungsabbruch übernimmt denselben Spieler', async () => {
     const a = await api('/api/auth/guest', { name: 'Reco' });
     const client = sdk(a.data.token);

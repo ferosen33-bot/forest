@@ -7,6 +7,7 @@ import {
   type MatchInfo,
   type MatchResult,
   type ModeId,
+  type ReportReasonId,
   type RosterEntry,
   type SimEvent,
   type Snapshot,
@@ -52,6 +53,8 @@ export interface GameConnection {
   sendCmds(cmds: UserCmd[]): void;
   buy(item: string): void;
   chat(text: string, team: boolean): void;
+  /** Nur online: Spieler melden (Server speichert die Meldung zur manuellen Prüfung) */
+  report?(target: number, reason: ReportReasonId): void;
   team(t: Team): void;
   ping(rtt: number): void;
   /** Nur lokal: Simulation weiterlaufen lassen (wird vom Game-Loop aufgerufen). */
@@ -248,6 +251,9 @@ export class OnlineConnection implements GameConnection {
   }
   chat(text: string, team: boolean) {
     this.room.send(MSG.CHAT, { text, team });
+  }
+  report(target: number, reason: ReportReasonId) {
+    this.room.send(MSG.REPORT, { target, reason });
   }
   team(t: Team) {
     this.room.send(MSG.TEAM, { team: t });

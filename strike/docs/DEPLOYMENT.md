@@ -22,6 +22,8 @@
 | `TRUST_PROXY` | – | `1` hinter einem Reverse-Proxy (korrekte Client-IP für Rate-Limits) |
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
+| `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert `GET /api/admin/reports` (Header `Authorization: Bearer <Token>`) zum Prüfen von Spieler- und Automatik-Meldungen. Ohne Token existiert der Endpunkt nicht. Niemals im Frontend hinterlegen |
+| `VISIBILITY_FILTER` | an | `0` schaltet den serverseitigen Sichtbarkeitsfilter (Anti-Wallhack) aus – nur zur Fehlersuche |
 
 Client (Build-Zeit): `VITE_SERVER_URL` – nur nötig, wenn der Client **nicht** vom Gameserver selbst ausgeliefert wird
 (z. B. CDN). Enthält keine Geheimnisse. Es gibt keine Secrets im Frontend.

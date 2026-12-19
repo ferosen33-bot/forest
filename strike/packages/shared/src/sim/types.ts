@@ -97,6 +97,8 @@ export interface SimOptions {
   /** Erwartete Spielerzahl (Matchmaking): Warm-up endet früher, sobald alle verbunden sind. */
   expectedPlayers?: number;
   botSkill?: number;
+  /** Serverseitiger Sichtbarkeitsfilter für Snapshots (Anti-Wallhack). Nur Bombenmodi, nur auf dem Server sinnvoll. */
+  visibilityFilter?: boolean;
 }
 
 export interface GameMode {

@@ -375,6 +375,28 @@ export class BombMode implements GameMode {
     if (p.hasBomb) this.dropBomb(p);
   }
 
+  private seenTick = -1;
+  private seenVal = false;
+  private seenAt = -1e9;
+  /** Sieht irgendein lebender Verteidiger die liegende Bombe (mit kurzer Haltezeit)? Einmal je Tick berechnet. */
+  private droppedSeenByDefenders(): boolean {
+    if (this.seenTick === this.sim.tick) return this.seenVal;
+    this.seenTick = this.sim.tick;
+    const b = { x: this.bomb.pos.x, y: this.bomb.pos.y + 0.2, z: this.bomb.pos.z };
+    let seen = false;
+    for (const d of this.sim.players.values()) {
+      if (!d.alive || d.team !== 2) continue;
+      const eye = this.sim.eyePos(d);
+      if (Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z) < 4 || this.sim.world.lineOfSight(eye, b)) {
+        seen = true;
+        break;
+      }
+    }
+    if (seen) this.seenAt = this.sim.time;
+    this.seenVal = seen || this.sim.time - this.seenAt < 0.6;
+    return this.seenVal;
+  }
+
   private dropBomb(p: SimPlayer) {
     p.hasBomb = false;
     this.bomb.state = 1;
@@ -501,6 +523,13 @@ export class BombMode implements GameMode {
       halftimeIn: Math.max(0, this.limits().swapAt - total),
     };
     if (this.overtime > 0) info.overtime = this.overtime;
+    // Sichtbarkeitsfilter: Verteidiger erfahren Träger/Position der nicht gelegten Bombe nur bei Sichtkontakt
+    const vis = this.sim.vis;
+    if (vis && p && p.team === 2 && info.bomb && (this.bomb.state === 0 || this.bomb.state === 1)) {
+      const carrier = this.bomb.state === 0 ? this.sim.players.get(this.bomb.carrier) : undefined;
+      const shown = carrier ? vis.allows(p, carrier) : this.bomb.state === 1 && this.droppedSeenByDefenders();
+      if (!shown) info.bomb = { ...info.bomb, x: 0, y: 0, z: 0, carrier: 0, h: 1 };
+    }
     {
       const lim = this.limits();
       // Matchball: der nächste Rundensieg erreicht die Siegmarke (winAt = Hälfte der Höchstrunden + 1)
