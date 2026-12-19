@@ -16,9 +16,9 @@ Stand: 19.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 218 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – Stand 19.12.; von 219 auf 218, weil der Datei-Test des entfernten Laternenmodells mit entfernt wurde |
+| `npm test` (Vitest) | 223 bestanden, 1 übersprungen (PostgreSQL-Test ohne `DATABASE_URL_TEST`) – Stand 19.12. nach Rängen/Verlängerung |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 1/1 bestanden |
-| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (zuletzt 19.12. nach Map-Umbau; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
+| `npm run test:e2e` (Playwright, Chromium) | 9/9 bestanden (zuletzt 19.12. nach Rängen/Verlängerung; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden |
 | `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
 | `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
@@ -72,6 +72,9 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Bombe: Aufwärmen, Kauf, Runde, Legen/Entschärfen/Explosion, Halbzeit, Matchende, Wirtschaft | ✅ | `sim.test.ts` |
 | Ranked: Queue nur für registrierte Konten, MMR-Fenster mit Ausweitung, Teambalance | ✅ | `matchmaking.test.ts`, `server.test.ts` |
 | Ranked: Ready-Check, Dodge-Sperre, Abbruch → Niederlage + Strafe, Ergebnis gespeichert, Platzierungsspiele, Rang | ✅ | `server.test.ts`, `rating.test.ts` |
+| Stand 19.12. – Ranked-Ablauf MR12 mit Verlängerung: bei 12:12 Verlängerung über 2 × 3 Runden (erste Mannschaft mit 16 bzw. 19 Siegen), Startgeld 12 500 für alle, keine Seitenwechsel zu Beginn, Seitenwechsel zur Hälfte jeder Verlängerung; nach höchstens 2 Verlängerungen Unentschieden (eigene Festlegung, `ROUND.overtimeMax`). Unranked/Training ohne Verlängerung. Wiederverbinden nach Seitenwechseln setzt das richtige Team (`sidesSwapped`) | ✅ | `sim.test.ts` (2 neue Tests: Verlängerung mit Geld/Seitenwechsel/Sieg; Unentschieden nach `overtimeMax` bzw. ohne Verlängerung). Ein komplettes 24-Runden-Match mit echten Spielern wurde nicht gespielt |
+| Stand 19.12. – HUD: Rundennummer, „Verlängerung N“, pulsierender Matchball-Hinweis in der Teamfarbe, „Seitenwechsel/Halbzeit in N Runden“ | 🔎 / ✅ | Screenshot im Offline-Match (Matchball/Verlängerung dafür künstlich eingespeist); Matchball-Berechnung in `sim.test.ts` |
+| Stand 19.12. – Signal-Ränge: 15 Ränge Rekrut → Operator → Vanguard → Spectre → Apex (je I–III), MMR-Schwellen 0/750/850 … 2350, Start 1000 = Operator I; eigene SVG-Embleme je Stufe (Silhouette, Stufenfarbe, Unterstufe als Winkel, Glanz/Leuchten animiert, Apex/Spectre mit drehendem Ring; reduzierte Bewegung wird respektiert); Rangleiter und Fortschrittsbalken zur nächsten Unterstufe (nur Prozent, kein exakter MMR-Wert) im Ranked-Menü; Embleme in Profil, Kontoleiste, Rangliste und Punktetafel; Ergebnisbildschirm mit Emblem vorher → nachher, Banner „Rangaufstieg/-abstieg/Rang freigeschaltet“ und animiertem Fortschritt | ✅ / 🔎 | `rating.test.ts` (3 neue Tests: Schwellen, Fortschritt, Zuordnung); alle 16 Embleme, Rangleiter, Fortschritt und Ergebnisbildschirm (mit künstlichem Ergebnis) per Screenshot geprüft; E2E Ranked weiterhin grün („Unplatziert“). Der Ergebnisbildschirm nach einem **echten** Ranked-Match wurde nicht im Bild geprüft |
 | Ranked im Browser (Registrierung → Queue → Ready-Check → Match ohne Bots) | ✅ | E2E mit Teamgröße 1 (`RANKED_TEAM_SIZE=1`) |
 | Ranked mit 10 echten Clients gleichzeitig | 🟡 | Algorithmus getestet (`matchmaking.test.ts`), kein Lasttest mit 10 Verbindungen |
 | Saisons | 🟡 | Saison-Nummer wird gespeichert; Saisonwechsel/-reset ist **nicht** automatisiert |
@@ -222,7 +225,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 
 1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
 2. Sichtbarkeitsfilter (serverseitige Sichtlinie/PVS) für Snapshots, um Wallhacks zu erschweren – inkl. Bombenposition für Verteidiger.
-2a. In Arbeit (Reihenfolge laut Absprache): Signal-Ränge mit Emblemen und 5v5-Ablauf → Anti-Cheat → Voice-Chat → Zombie Escape.
+2a. In Arbeit (Reihenfolge laut Absprache): Anti-Cheat → Voice-Chat → Zombie Escape (Signal-Ränge und 5v5-Verlängerung erledigt).
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Granaten; Seitenbalance (Retakes).
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.

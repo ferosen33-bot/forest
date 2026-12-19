@@ -180,6 +180,64 @@ describe('Bombenmodus', () => {
     expect(ended).toBe(1);
   });
 
+  it('Verlängerung (Ranked): Gleichstand → Startgeld 12 500, Seitenwechsel zur Hälfte, Sieg mit Vorsprung', () => {
+    const fast = { freezeTime: 0.1, roundEndTime: 0.1, halftimeTime: 0.1 };
+    const { sim, mode, t1, c1 } = match({ ...fast, roundsPerHalf: 2, roundsToWin: 3, overtime: true, overtimeRounds: 1, overtimeMax: 1 });
+    let winner = -1;
+    sim.onMatchEnd = (w) => (winner = w);
+    // Runde gewinnen lassen und bis zur nächsten Kaufphase weiterlaufen
+    const win = (pl: typeof t1) => {
+      drive(sim, 10);
+      mode.endRound(pl.team as 1 | 2, 'test');
+      drive(sim, 40);
+    };
+    win(t1);
+    win(c1); // 1:1 → Halbzeit
+    expect(t1.team).toBe(2);
+    win(t1);
+    expect(mode.roundInfo(t1).matchPoint).toBe(t1.team); // 2:1 für t1 – nächster Sieg entscheidet
+    win(c1); // 2:2 → Verlängerung statt Ende
+    expect(mode.phase).not.toBe('matchend');
+    expect(mode.overtime).toBe(1);
+    expect(winner).toBe(-1);
+    expect(t1.money).toBe(12500);
+    expect(c1.money).toBe(12500);
+    expect(mode.roundInfo(t1).overtime).toBe(1);
+    // Keine Seitenwechsel zu Beginn der Verlängerung: t1 bleibt auf Seite 2
+    expect(t1.team).toBe(2);
+    win(t1); // 3:2, Hälfte der Verlängerung → Seitenwechsel
+    expect(t1.team).toBe(1);
+    expect(mode.score[t1.team as 1 | 2]).toBe(3);
+    expect(t1.money).toBe(12500);
+    drive(sim, 10);
+    mode.endRound(t1.team as 1 | 2, 'test'); // 4:2
+    expect(mode.phase).toBe('matchend');
+    expect(winner).toBe(t1.team);
+  });
+
+  it('Verlängerung: nach overtimeMax Gleichstand endet das Match unentschieden; ohne overtime sofort', () => {
+    const fast = { freezeTime: 0.1, roundEndTime: 0.1, halftimeTime: 0.1 };
+    for (const overtime of [true, false]) {
+      const { sim, mode, t1, c1 } = match({ ...fast, roundsPerHalf: 1, roundsToWin: 2, overtime, overtimeRounds: 1, overtimeMax: 1 });
+      let winner = -1;
+      sim.onMatchEnd = (w) => (winner = w);
+      const win = (pl: typeof t1) => {
+        drive(sim, 10);
+        mode.endRound(pl.team as 1 | 2, 'test');
+        drive(sim, 40);
+      };
+      win(t1);
+      win(c1); // 1:1
+      if (overtime) {
+        expect(mode.overtime).toBe(1);
+        win(t1);
+        win(c1); // 2:2 nach der einzigen Verlängerung
+      }
+      expect(mode.phase).toBe('matchend');
+      expect(winner).toBe(0);
+    }
+  });
+
   it('Verbindungsabbruch des Bombenträgers lässt die Bombe fallen', () => {
     const { sim, mode, t1, t2 } = match();
     const carrier = t1.hasBomb ? t1 : t2;

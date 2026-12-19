@@ -12,27 +12,67 @@ export const RATING = {
   abandonPenalty: 25,
 } as const;
 
-export const RANKS = [
-  { min: 0, name: 'Eisen I' },
-  { min: 700, name: 'Eisen II' },
-  { min: 800, name: 'Bronze I' },
-  { min: 900, name: 'Bronze II' },
-  { min: 1000, name: 'Silber I' },
-  { min: 1100, name: 'Silber II' },
-  { min: 1200, name: 'Gold I' },
-  { min: 1300, name: 'Gold II' },
-  { min: 1400, name: 'Platin' },
-  { min: 1550, name: 'Diamant' },
-  { min: 1700, name: 'Meister' },
-  { min: 1900, name: 'Großmeister' },
-  { min: 2100, name: 'Legende' },
+/**
+ * Signal-Ränge: 5 Stufen × 3 Unterstufen. Die Schwellen sind MMR-Werte; Start (1000) liegt in „Operator I“.
+ * Farben/Embleme sind reine Darstellung im Client (`RankBadge`).
+ */
+export const RANK_TIERS = [
+  { id: 'rekrut', name: 'Rekrut', color: '#9aa7b4' },
+  { id: 'operator', name: 'Operator', color: '#3fd8a2' },
+  { id: 'vanguard', name: 'Vanguard', color: '#19d3ff' },
+  { id: 'spectre', name: 'Spectre', color: '#b07cff' },
+  { id: 'apex', name: 'Apex', color: '#ff6a1a' },
 ] as const;
+export type RankTierId = (typeof RANK_TIERS)[number]['id'];
+
+const DIV = ['I', 'II', 'III'] as const;
+const THRESHOLDS = [0, 750, 850, 950, 1050, 1150, 1250, 1350, 1450, 1575, 1700, 1825, 1975, 2150, 2350];
+
+export const RANKS = THRESHOLDS.map((min, i) => ({
+  min,
+  tier: Math.floor(i / 3),
+  division: (i % 3) + 1,
+  name: `${RANK_TIERS[Math.floor(i / 3)].name} ${DIV[i % 3]}`,
+}));
+
+export interface RankInfo {
+  /** Index in RANKS (0..14), −1 während der Platzierung */
+  index: number;
+  name: string;
+  tier: number;
+  division: number;
+  /** Fortschritt zur nächsten Unterstufe (0..1); in der höchsten Stufe 1 */
+  progress: number;
+  next: string | null;
+  placement: { played: number; of: number } | null;
+}
+
+export function rankIndex(mmr: number): number {
+  let r = 0;
+  for (let i = 0; i < RANKS.length; i++) if (mmr >= RANKS[i].min) r = i;
+  return r;
+}
+
+export function rankInfo(mmr: number, matches: number): RankInfo {
+  if (matches < RATING.placementMatches) {
+    return { index: -1, name: 'Unplatziert', tier: -1, division: 0, progress: matches / RATING.placementMatches, next: null, placement: { played: matches, of: RATING.placementMatches } };
+  }
+  const i = rankIndex(mmr);
+  const r = RANKS[i];
+  const nx = RANKS[i + 1];
+  const progress = nx ? Math.max(0, Math.min(1, (mmr - r.min) / (nx.min - r.min))) : 1;
+  return { index: i, name: r.name, tier: r.tier, division: r.division, progress: Math.round(progress * 100) / 100, next: nx?.name ?? null, placement: null };
+}
 
 export function rankFor(mmr: number, matches: number): string {
   if (matches < RATING.placementMatches) return `Platzierung ${matches}/${RATING.placementMatches}`;
-  let r: string = RANKS[0].name;
-  for (const x of RANKS) if (mmr >= x.min) r = x.name;
-  return r;
+  return RANKS[rankIndex(mmr)].name;
+}
+
+/** Rangname (z. B. „Vanguard II“) → Index in RANKS; −1, wenn kein Signal-Rang (z. B. „Platzierung 2/5“). */
+export function parseRank(label: string | null | undefined): number {
+  if (!label) return -1;
+  return RANKS.findIndex((r) => r.name === label.trim());
 }
 
 export const expected = (a: number, b: number) => 1 / (1 + Math.pow(10, (b - a) / 400));

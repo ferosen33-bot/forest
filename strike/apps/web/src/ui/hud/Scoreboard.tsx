@@ -1,6 +1,8 @@
 import { TEAM_NAMES, type RosterEntry, type Team } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
+import { RankBadge } from '../RankBadge';
+import { parseRank } from '@strike/shared';
 
 export function TeamTable({ rows, team, label, you, showMoney }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean }) {
   const sorted = rows.filter((r) => r.team === team).sort((a, b) => b.score - a.score || b.kills - a.kills);
@@ -31,7 +33,7 @@ export function TeamTable({ rows, team, label, you, showMoney }: { rows: RosterE
                 {r.name}
                 {r.bot && <span className="badge">BOT</span>}
                 {!r.connected && <span className="badge warn">getrennt</span>}
-                {r.rank && <span className="muted"> {r.rank}</span>}
+                {r.rank && (parseRank(r.rank) >= 0 ? <RankBadge rank={r.rank} size={18} animated={false} className="sb-rank" /> : <span className="muted"> {r.rank}</span>)}
               </td>
               {showMoney && <td>{r.money >= 0 ? `$${r.money}` : ''}</td>}
               <td>{r.kills}</td>

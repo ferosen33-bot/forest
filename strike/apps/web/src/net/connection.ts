@@ -22,6 +22,8 @@ export interface ResultMsg {
   saved?: boolean;
   rankBefore?: string;
   rankAfter?: string;
+  progressBefore?: number;
+  progressAfter?: number;
   placement?: string;
   mmrChange?: 'up' | 'down' | 'same';
   offline?: boolean;

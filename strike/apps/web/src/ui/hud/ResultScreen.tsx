@@ -1,4 +1,6 @@
-import { MAPS, TEAM_NAMES } from '@strike/shared';
+import { MAPS, RANKS, RANK_TIERS, TEAM_NAMES, parseRank } from '@strike/shared';
+import type { ResultMsg } from '../../net/connection';
+import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { Button } from '../common';
@@ -60,18 +62,7 @@ export function ResultScreen({ game }: { game: Game }) {
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} Runden · ` : ''}
         {Math.round(res.durationSec / 60)} min · {res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
-      {res.ranked && (
-        <div className="rank-change" data-testid="rank-change">
-          {r.placement ? (
-            <div>{r.placement}</div>
-          ) : (
-            <div>
-              Rang: {r.rankBefore} {r.rankAfter && r.rankAfter !== r.rankBefore ? `→ ${r.rankAfter}` : ''}{' '}
-              <span className={r.mmrChange}>{r.mmrChange === 'up' ? '▲ Wertung gestiegen' : r.mmrChange === 'down' ? '▼ Wertung gesunken' : '• unverändert'}</span>
-            </div>
-          )}
-        </div>
-      )}
+      {res.ranked && <RankChange r={r} />}
       <div className="muted small">
         {r.friends ? 'Freunde-Spiel – wird nicht gespeichert.' : r.offline ? 'Offline-Match – wird nicht gespeichert.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
       </div>
@@ -83,6 +74,49 @@ export function ResultScreen({ game }: { game: Game }) {
         </Button>
         {res.mode === 'zombie' && !r.offline && <span className="muted">Nächste Runde startet in Kürze auf einer neuen Map …</span>}
       </div>
+    </div>
+  );
+}
+
+/** Rangänderung nach einem Ranked-Match: Emblem vorher → nachher, Banner bei Auf-/Abstieg, Fortschrittsbalken. */
+function RankChange({ r }: { r: ResultMsg }) {
+  if (r.placement) {
+    return (
+      <div className="rank-change signal" data-testid="rank-change">
+        <RankBadge rank={-1} size={64} />
+        <div>{r.placement}</div>
+      </div>
+    );
+  }
+  const before = parseRank(r.rankBefore);
+  const after = parseRank(r.rankAfter ?? r.rankBefore);
+  const changed = r.rankAfter && r.rankAfter !== r.rankBefore;
+  const up = changed && after > before;
+  const firstRank = before < 0 && after >= 0; // Platzierung gerade abgeschlossen
+  const color = after >= 0 ? RANK_TIERS[RANKS[after].tier].color : undefined;
+  const next = after >= 0 && after < RANKS.length - 1 ? RANKS[after + 1].name : null;
+  return (
+    <div className="rank-change signal" data-testid="rank-change" style={{ ['--rank-color' as string]: color }}>
+      {firstRank ? (
+        <div className="rc-banner up">Rang freigeschaltet</div>
+      ) : changed ? (
+        <div className={`rc-banner ${up ? 'up' : 'down'}`}>{up ? 'Rangaufstieg' : 'Rangabstieg'}</div>
+      ) : null}
+      <div className="rc-row">
+        {changed && !firstRank && (
+          <>
+            <RankBadge rank={before} size={56} animated={false} />
+            <span className="rc-arrow">→</span>
+          </>
+        )}
+        <span className={changed ? 'rc-new' : ''}>
+          <RankBadge rank={after >= 0 ? after : (r.rankAfter ?? r.rankBefore)} size={changed ? 84 : 64} showName />
+        </span>
+      </div>
+      {r.progressAfter !== undefined && (
+        <RankProgress value={r.progressAfter} from={changed || r.progressBefore === undefined ? (up || firstRank ? 0 : 1) : r.progressBefore} next={next} />
+      )}
+      <span className={r.mmrChange}>{r.mmrChange === 'up' ? '▲ Wertung gestiegen' : r.mmrChange === 'down' ? '▼ Wertung gesunken' : '• unverändert'}</span>
     </div>
   );
 }

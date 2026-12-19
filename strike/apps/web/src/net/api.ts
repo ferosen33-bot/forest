@@ -14,6 +14,9 @@ export interface PublicUser {
 export interface MeResponse {
   user: PublicUser;
   rank: string | null;
+  /** Fortschritt zur nächsten Unterstufe (0..1), null in der Platzierung */
+  rankProgress?: number | null;
+  rankNext?: string | null;
   placement: { played: number; of: number } | null;
   rankedMatches: number;
   abandons: number;

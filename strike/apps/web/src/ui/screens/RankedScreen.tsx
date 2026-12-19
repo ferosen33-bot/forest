@@ -7,6 +7,13 @@ import { account, useAccount } from '../account';
 import { Button, Panel, fmtTime, useAsync } from '../common';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
+import { RankBadge, RankLadder, RankProgress } from '../RankBadge';
+import { parseRank, RANKS, RANK_TIERS } from '@strike/shared';
+
+const rankColor = (r: string | null | undefined) => {
+  const i = parseRank(r);
+  return i >= 0 ? RANK_TIERS[RANKS[i].tier].color : undefined;
+};
 
 type QState =
   | { s: 'idle' }
@@ -94,16 +101,24 @@ export function RankedScreen({ nav }: { nav: Nav }) {
         </div>
       ) : (
         <div className="ranked">
-          <div className="rank-card">
+          <div className="rank-card signal">
             <div className="rank-label">Dein Rang</div>
-            <div className="rank-name" data-testid="rank-name">
+            <RankBadge rank={me.placement || !me.rank ? -1 : me.rank} size={104} />
+            <div className="rank-name" data-testid="rank-name" style={{ color: rankColor(me.placement ? null : me.rank) }}>
               {me.placement || !me.rank ? 'Unplatziert' : me.rank}
             </div>
-            {me.placement && (
+            {me.placement ? (
               <div className="muted">
-                Platzierungsspiele: {me.placement.played} / {me.placement.of}
+                Platzierungsspiele: {me.placement.played} / {me.placement.of} – danach wird dein Signal-Rang sichtbar
               </div>
+            ) : (
+              me.rankProgress != null && (
+                <div style={{ ['--rank-color' as string]: rankColor(me.rank) }} className="rank-progress-wrap">
+                  <RankProgress value={me.rankProgress} next={me.rankNext} />
+                </div>
+              )
             )}
+            <RankLadder current={me.placement ? -1 : parseRank(me.rank)} />
             <div className="muted">Ranked-Matches: {me.rankedMatches}</div>
             {me.abandons > 0 && <div className="warn">Abbrüche: {me.abandons}</div>}
           </div>

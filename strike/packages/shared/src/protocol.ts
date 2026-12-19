@@ -33,6 +33,10 @@ export interface RoundInfo {
   winner?: Team;
   reason?: string;
   halftimeIn?: number;
+  /** Laufende Verlängerung (1, 2 …); fehlt in der regulären Spielzeit */
+  overtime?: number;
+  /** Team, das mit der nächsten gewonnenen Runde das Match gewinnt (beide = 3) */
+  matchPoint?: 1 | 2 | 3;
   mvp?: number;
 }
 

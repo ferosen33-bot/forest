@@ -1,6 +1,7 @@
 import { api } from '../../net/api';
 import { Panel, Spinner, useAsync } from '../common';
 import type { Nav } from '../App';
+import { RankBadge } from '../RankBadge';
 
 export function LeaderboardScreen({ nav }: { nav: Nav }) {
   const lb = useAsync(() => api.leaderboard(), []);
@@ -31,7 +32,9 @@ export function LeaderboardScreen({ nav }: { nav: Nav }) {
               <tr key={e.pos}>
                 <td>{e.pos}</td>
                 <td>{e.name}</td>
-                <td>{e.rank}</td>
+                <td>
+                  <RankBadge rank={e.rank} size={26} showName animated={false} />
+                </td>
                 <td>{e.matches}</td>
                 <td>{e.wins}</td>
               </tr>

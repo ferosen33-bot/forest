@@ -12,6 +12,7 @@ import {
 
   isMapId,
   rankFor,
+  rankInfo,
   sanitizeCmd,
   type MatchResult,
   type ModeId,
@@ -196,7 +197,7 @@ export class MatchRoom extends Room {
       if (this.ranked && seat) {
         // Nach dem Seitenwechsel tauscht das Team – Startteam aus Roster nur vor Halbzeit
         const mode = this.sim.mode as BombMode;
-        if (mode.halftimeDone) team = seat.team === 1 ? 2 : 1;
+        if (mode.sidesSwapped) team = seat.team === 1 ? 2 : 1;
       }
       if (!team && this.modeId === 'casual') team = this.pickCasualTeam();
       if (team && this.botFill) this.removeBotFrom(team);
@@ -514,7 +515,7 @@ export class MatchRoom extends Room {
     const result = this.buildResult(winner);
     this.savedResult = result;
     const extra = new Map<number, SavedPlayer>();
-    const personal = new Map<number, { rankBefore?: string; rankAfter?: string; placement?: string; mmrChange?: 'up' | 'down' | 'same' }>();
+    const personal = new Map<number, { rankBefore?: string; rankAfter?: string; progressBefore?: number; progressAfter?: number; placement?: string; mmrChange?: 'up' | 'down' | 'same' }>();
     if (this.ranked) {
       const ps = result.players.filter((p) => !p.bot && p.userId && (p.team === 1 || p.team === 2));
       const teamDmg = (t: Team) => ps.filter((p) => p.team === t).reduce((s, p) => s + p.damage, 0) || 1;
@@ -532,6 +533,8 @@ export class MatchRoom extends Room {
         personal.set(p.id, {
           rankBefore: rankFor(seat.mmr, seat.matches),
           rankAfter: rankFor(seat.mmr + deltas[i], seat.matches + 1),
+          progressBefore: seat.matches >= RATING.placementMatches ? rankInfo(seat.mmr, seat.matches).progress : undefined,
+          progressAfter: seat.matches + 1 >= RATING.placementMatches ? rankInfo(seat.mmr + deltas[i], seat.matches + 1).progress : undefined,
           placement: seat.matches + 1 < RATING.placementMatches ? `Platzierungsspiel ${seat.matches + 1}/${RATING.placementMatches}` : undefined,
           mmrChange: deltas[i] > 0 ? 'up' : deltas[i] < 0 ? 'down' : 'same',
         });

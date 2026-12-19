@@ -54,6 +54,17 @@ function RoundBar({ game }: { game: Game }) {
           </span>
         ) : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
         <div className="phase">{PHASE_LABEL[r.phase] ?? r.phase}</div>
+        {mode !== 'practice' && mode !== 'zombie' && r.round > 0 && (
+          <div className="round-no" data-testid="round-no">
+            Runde {r.round}
+            {r.overtime ? ` · Verlängerung ${r.overtime}` : ''}
+          </div>
+        )}
+        {r.matchPoint && mode !== 'zombie' && (
+          <div className={`match-point mp${r.matchPoint}`} data-testid="match-point">
+            {r.matchPoint === 3 ? 'Matchball beide' : `Matchball ${names[r.matchPoint]}`}
+          </div>
+        )}
       </div>
       {mode !== 'practice' && (
         <div className={`score t2 ${team === 2 ? 'mine' : ''}`}>
@@ -75,7 +86,7 @@ function RoundBar({ game }: { game: Game }) {
           )}
         </div>
       )}
-      {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">Halbzeit in {r.halftimeIn} Runden</div>}
+      {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">{r.overtime ? 'Seitenwechsel' : 'Halbzeit'} in {r.halftimeIn} {r.halftimeIn === 1 ? 'Runde' : 'Runden'}</div>}
     </div>
   );
 }

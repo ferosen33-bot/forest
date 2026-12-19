@@ -4,6 +4,7 @@ import { useAccount } from '../account';
 import { Panel, Spinner, useAsync } from '../common';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
+import { RankBadge } from '../RankBadge';
 
 const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training' };
 
@@ -29,7 +30,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
               <div className="muted">{me.user.guest ? 'Gastkonto – Fortschritt nur in dieser Sitzung (Browser) abrufbar' : 'Registriertes Konto'}</div>
               {!me.user.guest && (
                 <div>
-                  Rang: <b>{me.placement || !me.rank ? 'Unplatziert' : me.rank}</b>
+                  Rang: <RankBadge rank={me.placement || !me.rank ? -1 : me.rank} size={30} showName animated={false} />
                   {me.placement && ` (Platzierung ${me.placement.played}/${me.placement.of})`}
                 </div>
               )}

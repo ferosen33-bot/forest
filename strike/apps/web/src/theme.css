@@ -640,3 +640,227 @@ select:focus {
 .action-wrap.defuse .action-bar > div {
   box-shadow: 0 0 10px var(--aegis);
 }
+
+/* Rundennummer / Matchball unter dem Timer */
+.roundbar .timer .round-no {
+  font-family: var(--display);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-top: 1px;
+}
+.roundbar .timer .match-point {
+  margin-top: 4px;
+  padding: 1px 8px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #0b0f15;
+  background: #fff;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  animation: mp-pulse 1.2s ease-in-out infinite;
+}
+.roundbar .timer .match-point.mp1 { background: var(--raven); }
+.roundbar .timer .match-point.mp2 { background: var(--aegis); }
+@keyframes mp-pulse {
+  50% { filter: brightness(1.35); }
+}
+
+/* ── Signal-Ränge ─────────────────────────────────────────── */
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+.rank-badge svg {
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rank-color) 55%, transparent));
+}
+.rank-badge.tier-none svg {
+  filter: none;
+}
+.rank-badge.anim svg {
+  animation: rb-glow 3.2s ease-in-out infinite;
+}
+.rank-badge.anim .rb-sheen {
+  animation: rb-sheen 3.2s ease-in-out infinite;
+}
+.rank-badge.anim .rb-ring {
+  transform-origin: 50px 50px;
+  animation: rb-spin 14s linear infinite;
+}
+.rank-badge.tier-apex.anim svg {
+  animation-duration: 2s;
+}
+.rank-badge .rb-name {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--rank-color);
+}
+@keyframes rb-glow {
+  50% {
+    filter: drop-shadow(0 0 12px color-mix(in srgb, var(--rank-color) 80%, transparent));
+  }
+}
+@keyframes rb-sheen {
+  0%,
+  55% {
+    transform: skewX(-18deg) translateX(0);
+  }
+  100% {
+    transform: skewX(-18deg) translateX(200px);
+  }
+}
+@keyframes rb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank-badge.anim svg,
+  .rank-badge.anim .rb-sheen,
+  .rank-badge.anim .rb-ring {
+    animation: none;
+  }
+}
+.rank-card.signal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.rank-card.signal .rank-name {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.rank-progress {
+  width: 100%;
+  max-width: 280px;
+}
+.rank-progress .rp-bar {
+  position: relative;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  overflow: hidden;
+}
+.rank-progress .rp-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.rank-progress .rp-from {
+  background: var(--rank-color, var(--aegis));
+}
+.rank-progress .rp-to.gain {
+  background: #fff;
+  animation: rp-grow 1.4s 0.4s ease-out both;
+  transform-origin: left;
+}
+.rank-progress .rp-to.loss {
+  background: var(--bad);
+  opacity: 0.8;
+  animation: rp-grow 1.4s 0.4s ease-out both;
+  transform-origin: right;
+}
+@keyframes rp-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.rank-progress .rp-label {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.rank-ladder {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 14px 0 4px;
+}
+.rank-ladder .rl-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.4;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.rank-ladder .rl-step small {
+  font-family: inherit;
+  font-size: 9px;
+  opacity: 0.7;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+.rank-ladder .rl-step.done {
+  opacity: 0.7;
+}
+.rank-ladder .rl-step.cur {
+  opacity: 1;
+}
+/* Ergebnis: Rangänderung */
+.rank-change.signal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.rank-change .rc-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rank-change .rc-arrow {
+  font-size: 22px;
+  opacity: 0.6;
+}
+.rank-change .rc-banner {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  padding: 3px 14px;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.rank-change .rc-banner.up {
+  color: #0b0f15;
+  background: var(--rank-color, var(--ok));
+  animation: rc-pop 0.6s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.rank-change .rc-banner.down {
+  color: #fff;
+  background: rgba(255, 80, 80, 0.35);
+}
+.rank-change .rc-new {
+  animation: rc-pop 0.7s 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes rc-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.sb-rank {
+  margin-left: 6px;
+}
+.acc-rank .rank-badge {
+  gap: 5px;
+}

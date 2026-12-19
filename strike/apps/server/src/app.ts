@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { BOMB_MAPS, GAME, MAPS, RATING, ZOMBIE_MAPS, rankFor } from '@strike/shared';
+import { BOMB_MAPS, GAME, MAPS, RATING, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { CasualRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
@@ -133,6 +133,9 @@ export function createGameServer(o: GameServerOptions) {
           res.json({
             user: publicUser(u),
             rank: u.guest ? null : rankFor(u.mmr, u.rankedMatches),
+            // Fortschritt innerhalb der Unterstufe (0..1) und nächster Rang – kein exakter MMR-Wert
+            rankProgress: u.guest || u.rankedMatches < RATING.placementMatches ? null : rankInfo(u.mmr, u.rankedMatches).progress,
+            rankNext: u.guest || u.rankedMatches < RATING.placementMatches ? null : rankInfo(u.mmr, u.rankedMatches).next,
             placement: u.rankedMatches < RATING.placementMatches ? { played: u.rankedMatches, of: RATING.placementMatches } : null,
             rankedMatches: u.rankedMatches,
             abandons: u.abandons,

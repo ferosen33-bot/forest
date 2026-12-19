@@ -38,7 +38,11 @@ export class BombMode implements GameMode {
   lastReason = '';
   mvp = 0;
   finished = false;
-  halftimeDone = false;
+  /** Seiten aktuell getauscht (nach Halbzeit; in der Verlängerung erneut umgeschaltet). */
+  sidesSwapped = false;
+  /** 0 = reguläre Spielzeit, sonst Nummer der laufenden Verlängerung */
+  overtime = 0;
+  private overtimePending = false;
   private beepAt = 0;
   private plantedBy = 0;
 
@@ -52,6 +56,8 @@ export class BombMode implements GameMode {
       ...ROUND,
       ...(casual ? { roundsPerHalf: 7, roundsToWin: 8, roundTime: 105, freezeTime: 8 } : {}),
       ...(opts.mode === 'practice' ? { roundsPerHalf: 7, roundsToWin: 8, freezeTime: 6, warmupTime: 0 } : {}),
+      // Ranked (competitive): Verlängerung MR3 bei 12:12 wie im kompetitiven Spiel üblich
+      ...(opts.mode === 'competitive' ? { overtime: true } : {}),
       ...opts.round,
     } as RoundConfig;
   }
@@ -263,7 +269,12 @@ export class BombMode implements GameMode {
     }
     for (const p of this.sim.players.values()) p.action = null;
     const total = this.score[1] + this.score[2];
-    const done = this.score[1] >= this.rules.roundsToWin || this.score[2] >= this.rules.roundsToWin || total >= this.rules.roundsPerHalf * 2;
+    const lim = this.limits();
+    let done = this.score[1] >= lim.winAt || this.score[2] >= lim.winAt || total >= lim.maxTotal;
+    if (done && this.score[1] === this.score[2] && this.rules.overtime && this.overtime < this.rules.overtimeMax) {
+      done = false;
+      this.overtimePending = true;
+    }
     this.sim.msg(`${winner === 1 ? 'Angreifer' : 'Verteidiger'} gewinnen die Runde – ${reason}`, 'round');
     if (done) {
       const w: Team = this.score[1] > this.score[2] ? 1 : this.score[2] > this.score[1] ? 2 : 0;
@@ -280,24 +291,55 @@ export class BombMode implements GameMode {
     p.money = Math.max(0, Math.min(ECONOMY.maxMoney, p.money + amount));
   }
 
+  /** Siegmarke, Rundenobergrenze und nächster Seitenwechsel für die aktuelle Spielzeit/Verlängerung. */
+  limits() {
+    const rph = this.rules.roundsPerHalf,
+      ot = this.rules.overtimeRounds;
+    const k = this.overtime;
+    const winAt = k === 0 ? this.rules.roundsToWin : rph + k * ot + 1;
+    const maxTotal = 2 * (rph + k * ot);
+    const swapAt = k === 0 ? rph : 2 * rph + 2 * (k - 1) * ot + ot;
+    return { winAt, maxTotal, swapAt };
+  }
+
+  private swapSides(money: number) {
+    for (const p of this.sim.players.values()) {
+      if (p.team === 1) p.team = 2;
+      else if (p.team === 2) p.team = 1;
+    }
+    this.score = { 1: this.score[2], 2: this.score[1] };
+    this.sidesSwapped = !this.sidesSwapped;
+    this.resetEconomy(money);
+  }
+
+  private resetEconomy(money: number) {
+    for (const p of this.sim.players.values()) {
+      if (p.team !== 1 && p.team !== 2) continue;
+      p.money = money;
+      p.gun = newGunState();
+      p.armor = 0;
+      p.helmet = false;
+      p.defuser = false;
+      p.alive = false;
+    }
+    this.lossStreak = { 1: 0, 2: 0 };
+  }
+
   private afterRound() {
     const total = this.score[1] + this.score[2];
-    if (total === this.rules.roundsPerHalf && !this.halftimeDone) {
-      this.halftimeDone = true;
+    if (this.overtimePending) {
+      // Verlängerung: gleiche Seiten wie zuletzt, alle starten mit Verlängerungsgeld
+      this.overtimePending = false;
+      this.overtime++;
+      this.resetEconomy(this.rules.overtimeMoney);
+      this.sim.msg(`Gleichstand – Verlängerung ${this.overtime} (erste Mannschaft mit ${this.limits().winAt} Runden gewinnt)`, 'round');
+      this.setPhase('halftime', this.rules.halftimeTime);
+      return;
+    }
+    if (total === this.limits().swapAt) {
       // Seitenwechsel: Spieler wechseln die Teams, Punktestände wandern mit den Spielern
-      for (const p of this.sim.players.values()) {
-        if (p.team === 1) p.team = 2;
-        else if (p.team === 2) p.team = 1;
-        p.money = ECONOMY.startMoney;
-        p.gun = newGunState();
-        p.armor = 0;
-        p.helmet = false;
-        p.defuser = false;
-        p.alive = false;
-      }
-      this.score = { 1: this.score[2], 2: this.score[1] };
-      this.lossStreak = { 1: 0, 2: 0 };
-      this.sim.msg('Halbzeit – Seitenwechsel', 'round');
+      this.swapSides(this.overtime > 0 ? this.rules.overtimeMoney : ECONOMY.startMoney);
+      this.sim.msg(this.overtime > 0 ? `Verlängerung ${this.overtime} – Seitenwechsel` : 'Halbzeit – Seitenwechsel', 'round');
       this.setPhase('halftime', this.rules.halftimeTime);
       return;
     }
@@ -456,8 +498,16 @@ export class BombMode implements GameMode {
       },
       canBuy: p ? this.canBuy(p) : false,
       buyTimeLeft: this.phase === 'live' ? Math.max(0, Math.round(this.rules.buyTime - (this.sim.time - this.roundStart))) : this.phase === 'freeze' ? this.rules.buyTime : 0,
-      halftimeIn: Math.max(0, this.rules.roundsPerHalf - total),
+      halftimeIn: Math.max(0, this.limits().swapAt - total),
     };
+    if (this.overtime > 0) info.overtime = this.overtime;
+    {
+      const lim = this.limits();
+      // Matchball: der nächste Rundensieg erreicht die Siegmarke (winAt = Hälfte der Höchstrunden + 1)
+      const decides = (t: 1 | 2) => this.score[t] + 1 >= lim.winAt;
+      const mp = (decides(1) ? 1 : 0) | (decides(2) ? 2 : 0);
+      if (mp && this.phase !== 'matchend' && this.phase !== 'warmup') info.matchPoint = mp as 1 | 2 | 3;
+    }
     if (p?.action) info.action = Math.round(p.action.progress * 100) / 100;
     if (this.phase === 'roundend' || this.phase === 'matchend') {
       info.winner = this.lastWinner;

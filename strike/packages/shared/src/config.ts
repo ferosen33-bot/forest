@@ -112,7 +112,12 @@ export const ROUND = {
   /** Gewinnrunden (MR12 → 13 Runden zum Sieg, Halbzeit nach 12). */
   roundsPerHalf: 12,
   roundsToWin: 13,
+  /** Verlängerung bei Gleichstand (nur Ranked): je 2 × overtimeRounds Runden, Startgeld overtimeMoney. */
   overtime: false,
+  overtimeRounds: 3,
+  overtimeMoney: 12500,
+  /** Höchstens so viele Verlängerungen – danach endet das Match unentschieden. */
+  overtimeMax: 2,
 } as const;
 
 export type RoundConfig = { -readonly [K in keyof typeof ROUND]: (typeof ROUND)[K] extends boolean ? boolean : number };

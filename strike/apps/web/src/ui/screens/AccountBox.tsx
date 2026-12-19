@@ -3,6 +3,7 @@ import { settings } from '../../settings';
 import { account, useAccount } from '../account';
 import { Button } from '../common';
 import type { Nav } from '../App';
+import { RankBadge } from '../RankBadge';
 
 export function AccountBox({ nav }: { nav: Nav }) {
   const acc = useAccount();
@@ -14,7 +15,7 @@ export function AccountBox({ nav }: { nav: Nav }) {
           {acc.me.user.name}
           {acc.me.user.guest && <em> (Gast)</em>}
         </span>
-        {!acc.me.user.guest && <span className="acc-rank">{acc.me.placement ? `Platzierung ${acc.me.placement.played}/${acc.me.placement.of}` : (acc.me.rank ?? '')}</span>}
+        {!acc.me.user.guest && <span className="acc-rank">{acc.me.placement ? `Platzierung ${acc.me.placement.played}/${acc.me.placement.of}` : acc.me.rank ? <RankBadge rank={acc.me.rank} size={22} showName animated={false} /> : ''}</span>}
         <Button kind="ghost" onClick={() => void account.logout()}>
           Abmelden
         </Button>
