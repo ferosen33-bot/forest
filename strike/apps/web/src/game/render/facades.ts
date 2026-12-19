@@ -18,7 +18,7 @@ import { signGeometry, signMaterial } from './signs';
  */
 
 export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
-export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof';
+export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin';
 
 export interface FacadeBox {
   min: [number, number, number];
@@ -147,6 +147,34 @@ export const SIGN_TEXTS = {
 } as const;
 export type SignGroup = keyof typeof SIGN_TEXTS;
 export const SIGN_GROUPS = Object.keys(SIGN_TEXTS) as SignGroup[];
+/**
+ * Near-Future-Lichtbänder je Theme: [Akzent, Grundlicht]. Werte über 1 leuchten (Bloom).
+ * Akzent orientiert sich an den Teamfarben (RAVEN-Orange, AEGIS-Cyan).
+ */
+const LED: Record<ThemeId, [RGB, RGB]> = {
+  desert: [[1.7, 0.72, 0.28], [1.35, 1.28, 1.15]],
+  ruins: [[1.7, 0.72, 0.28], [1.3, 1.25, 1.15]],
+  industrial: [[0.35, 1.25, 1.7], [1.25, 1.3, 1.35]],
+  training: [[0.35, 1.25, 1.7], [1.3, 1.3, 1.3]],
+  neon: [[1.6, 0.35, 1.35], [0.35, 1.25, 1.7]],
+  outbreak: [[1.6, 0.3, 0.2], [1.1, 1.15, 1.2]],
+  arctic: [[0.4, 1.2, 1.75], [1.3, 1.35, 1.45]],
+};
+
+/**
+ * Near-Future-Optik: Wandmaterialien je Theme optisch neu zuordnen (nur Darstellung, Kollision und
+ * Durchschuss bleiben beim Map-Material). Es wird nur auf ähnlich harte Materialien umgestellt
+ * (Sandstein 0.85 / Ziegel 0.9 → Beton 0.95), damit das Aussehen weiter zur Durchschlagskraft passt.
+ */
+export const NF_WALL: Partial<Record<ThemeId, Partial<Record<MaterialId, { mat: MaterialId; tint: number }>>>> = {
+  desert: { sandstone: { mat: 'concrete', tint: 0xf4e8d6 }, sandstone_dark: { mat: 'concrete', tint: 0xdccbb2 } },
+  industrial: { brick: { mat: 'concrete_dark', tint: 0xc8c8cc } },
+  neon: { brick: { mat: 'concrete_dark', tint: 0xb8aec4 } },
+};
+export function nfWall(theme: ThemeId, mat: MaterialId): MaterialId {
+  return NF_WALL[theme]?.[mat]?.mat ?? mat;
+}
+
 const SIGN_GROUP: Record<ThemeId, SignGroup> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'neon', outbreak: 'outbreak', arctic: 'arctic' };
 /** Hintergrundfarbe der Schildtafel je Gruppe (passend zum Atlas) */
 export const SIGN_BG: Record<SignGroup, RGB[]> = {
@@ -230,9 +258,11 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       va = sill,
       vb = sill + wH;
     const r = (seed % 1000) / 1000;
-    const frameMat: FacadeMat = style === 'med' ? 'wood' : style === 'urban' && map.theme !== 'neon' ? 'paint' : 'metal_dark';
-    const frameCol: RGB = style === 'med' ? [0.55, 0.42, 0.32] : frameMat === 'paint' ? [0.9, 0.9, 0.88] : WHITE;
-    const shutterMode = style === 'med' ? (r < 0.4 ? 'open' : r < 0.75 ? 'closed' : 'none') : 'none';
+    // Near-Future: schlanke Metallrahmen; Holzrahmen und Fensterläden nur noch in den Ruinen
+    const old = map.theme === 'ruins';
+    const frameMat: FacadeMat = old ? 'wood' : style === 'urban' && map.theme !== 'neon' ? 'paint' : 'metal_dark';
+    const frameCol: RGB = old ? [0.55, 0.42, 0.32] : frameMat === 'paint' ? [0.9, 0.9, 0.88] : WHITE;
+    const shutterMode = old ? (r < 0.4 ? 'open' : r < 0.75 ? 'closed' : 'none') : 'none';
     const needW = shutterMode === 'open' ? wW / 2 + 0.06 : 0;
     if (!clear(f, ua - 0.12 - needW, ub + 0.12 + needW, va - 0.1, vb + 0.18, ground ? 0.12 : 0.14)) return false;
     const paint = PAINT[(seed >>> 10) % PAINT.length];
@@ -430,6 +460,12 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const beams = style === 'med' && fh % 100 < 35;
       const pipeSide = style !== 'med' && (fh >>> 7) % 100 < 45 ? (fh >>> 3) & 1 : -1;
       const ledge = style === 'urban' && (fh >>> 11) % 100 < 70;
+      // Near-Future: Glasfassaden-Bänder, Stahl-Lisenen und Geschoss-Lichtband (je Fläche per Zufall, deterministisch)
+      const curtain = style !== 'ind' && L >= 8 && f.top - f.base >= 6.5 && (fh >>> 13) % 100 < 35;
+      const fins = style !== 'ind' && f.top - f.base >= 5.5 && (fh >>> 23) % 100 < 45;
+      const band = f.top - f.base >= 5 && (fh >>> 25) % 100 < 40;
+      const ledPal = LED[map.theme];
+      const ledCol = (fh >>> 17) % 100 < 40 ? ledPal[0] : ledPal[1];
       for (let i = 0; i < nb; i++) {
         const ua = f.u0 + i * bw,
           ub = ua + bw,
@@ -486,7 +522,37 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           const sill = g + 1.0 + k * 3.2;
           const wH = style === 'ind' ? 1.4 : 1.35;
           if (sill + wH + 0.5 > f.top) break;
+          if (curtain) {
+            // durchgehendes Glasband über die ganze Achse statt Einzelfenster
+            const va = sill - 0.3,
+              vb = Math.min(sill + wH + 0.4, f.top - 0.75);
+            const ca = Math.max(ua, f.u0 + 0.1),
+              cb = Math.min(ub, f.u1 - 0.1);
+            if (vb - va > 1 && clear(f, ca, cb, va - 0.07, vb + 0.07, 0.08)) {
+              const cs = hash32(bh, k, 13);
+              const lit = (night || dusk) && cs % 100 < (night ? 40 : 15);
+              const tint: RGB = map.theme === 'desert' || map.theme === 'ruins' ? [1.05, 0.95, 0.85] : [0.85, 0.95, 1.1];
+              box(f, ca, cb, va, vb, 0, 0.02, lit ? 'lit' : 'glass', lit ? [0.32, 0.4, 0.5] : tint, 'window');
+              const mc: RGB = [0.55, 0.58, 0.62];
+              box(f, ca, cb, va - 0.06, va, 0, 0.07, 'metal_dark', mc, 'window');
+              box(f, ca, cb, vb, vb + 0.06, 0, 0.07, 'metal_dark', mc, 'window');
+              for (const u of [ca + 0.03, (ca + cb) / 2, ...(i === nb - 1 ? [cb - 0.03] : [])]) box(f, u - 0.03, u + 0.03, va, vb, 0, 0.06, 'metal_dark', mc, 'window');
+              continue;
+            }
+          }
           windowAt(f, uc, sill, style === 'ind' ? 2.4 : style === 'med' ? 0.95 : 1.15, wH, hash32(bh, k, 9), false);
+        }
+        // Stahl-Lisene an der Achsgrenze (Obergeschosse)
+        if (fins && i > 0) {
+          const va = g + 3.3,
+            vb = f.top - 0.65;
+          if (vb - va > 1.2 && clear(f, ua - 0.05, ua + 0.05, va, vb, 0.14)) box(f, ua - 0.04, ua + 0.04, va, vb, 0, 0.13, 'metal_dark', [0.5, 0.53, 0.58], 'fin');
+        }
+        // Geschoss-Lichtband zwischen Erd- und Obergeschoss
+        if (band) {
+          const ba = Math.max(ua, f.u0 + 0.08),
+            bb = Math.min(ub, f.u1 - 0.08);
+          if (clear(f, ba, bb, g + 2.9, g + 2.96, 0.06)) box(f, ba, bb, g + 2.91, g + 2.95, 0, 0.04, 'lit', ledCol, 'led');
         }
         // Gesims zwischen Erdgeschoss und 1. OG
         const la = Math.max(ua, f.u0 + 0.06),
@@ -526,6 +592,23 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         else if (style === 'med')
           for (const [a, c] of freeRuns(f, topV - 0.28, topV, 0.1)) box(f, a, c, topV - 0.28, topV, 0, 0.08, 'paint', [0.9, 0.84, 0.72], 'cornice');
         else for (const [a, c] of freeRuns(f, topV - 0.22, topV, 0.06)) box(f, a, c, topV - 0.22, topV, 0, 0.05, 'metal_dark', [0.85, 0.86, 0.88], 'cornice');
+      }
+      // Near-Future: Lichtband unter der Dachkante und vertikale Lichtkante an einer Gebäudeecke
+      if (f.top - f.base >= 3.5) {
+        g0 = f.base;
+        const ledV = style === 'urban' ? f.top - 0.5 : style === 'med' ? f.top - 0.34 : f.top - 0.28;
+        if ((fh >>> 19) % 100 < 80)
+          for (const [a, c] of freeRuns(f, ledV - 0.05, ledV, 0.07)) if (c - a > 1.2) box(f, a + 0.1, c - 0.1, ledV - 0.045, ledV, 0, 0.045, 'lit', ledCol, 'led');
+        if ((fh >>> 21) % 100 < 35) {
+          const u = (fh >>> 2) & 1 ? f.u1 - 0.14 : f.u0 + 0.14;
+          const [px, , pz] = pt(f, u, 0, 0.4);
+          let g = W.ground(px, pz, f.base + 1.2);
+          if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+          g0 = g;
+          const va = g + 2.4,
+            vb = ledV - 0.15;
+          if (vb - va > 1.5 && clear(f, u - 0.05, u + 0.05, va, vb, 0.07)) box(f, u - 0.03, u + 0.03, va, vb, 0, 0.045, 'lit', ledPal[0], 'led');
+        }
       }
     }
   }
@@ -607,8 +690,10 @@ function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[]) {
       wz = b.max.z - b.min.z,
       top = b.max.y;
     if (Math.min(wx, wz) < 2.5 || !allowed(b)) continue;
-    const wallMat = WALL_FMAT[b.mat] ?? 'concrete';
+    const wallMat = WALL_FMAT[nfWall(map.theme, b.mat)] ?? 'concrete';
     const tc = new THREE.Color(b.tint ?? 0xffffff);
+    const nfT = NF_WALL[map.theme]?.[b.mat]?.tint;
+    if (nfT !== undefined) tc.multiply(new THREE.Color(nfT));
     const hv = hash32(Math.round(b.min.x * 10), Math.round(b.min.z * 10), Math.round(b.max.y * 10));
     const v = 0.9 + ((hv % 1000) / 1000) * 0.16;
     const wallCol: RGB = [tc.r * v, tc.g * v, tc.b * v];

@@ -20,7 +20,6 @@ export const PROP_IDS = [
   'barrel_red',
   'aircon',
   'dumpster',
-  'street_lamp',
   'hydrant',
   'trashcan',
   'utility_box',
@@ -56,7 +55,21 @@ export function preloadProps(): Promise<boolean> {
             if (!m.isMesh) return;
             parts.push({ geometry: m.geometry, material: m.material as THREE.MeshStandardMaterial, matrix: m.matrixWorld.clone() });
           });
-          const ex = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size ?? [1, 1, 1];
+          const extras = (gltf.parser.json as { asset?: { extras?: { size?: number[]; alpha?: string } } }).asset?.extras;
+          const ex = extras?.size ?? [1, 1, 1];
+          // Laub: Alpha-Maske als eigenes Graustufen-JPEG (siehe convert_props.mjs)
+          if (extras?.alpha) {
+            const tex = new THREE.TextureLoader().load(assetUrl(`props/${extras.alpha}`));
+            tex.flipY = false;
+            for (const p of parts) {
+              const mat = p.material as THREE.MeshStandardMaterial;
+              mat.alphaMap = tex;
+              mat.alphaTest = 0.5;
+              mat.transparent = false;
+              mat.side = THREE.DoubleSide;
+              mat.needsUpdate = true;
+            }
+          }
           cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
           return true;
         })

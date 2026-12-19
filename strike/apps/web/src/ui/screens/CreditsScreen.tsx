@@ -83,7 +83,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
           <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>
           <li>
-            Straßenmobiliar: Poly Haven – Josh Dean („Street Lamp 01“), Amal Kumar („Concrete Road Barrier“), Gonçalo Felício („Fire Hydrant“), GurJas Studios
+            Straßenmobiliar: Poly Haven – Amal Kumar („Concrete Road Barrier“), Gonçalo Felício („Fire Hydrant“), GurJas Studios
             („Metal Trash Can“), James Ray Cock („Planter Box 01“, „Utility Box 01“)
           </li>
           <li>

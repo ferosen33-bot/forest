@@ -40,6 +40,7 @@ const PROPS = {
   trashcan: { src: 'metal_trash_can/metal_trash_can.gltf', fit: 'meters', node: /^metal_trash_can_rust(_handle_left|_handle_right)?$/ },
   planter: { src: 'planter_box_01/planter_box_01.gltf', fit: 'meters' },
   utility_box: { src: 'utility_box_01/utility_box_01.gltf', fit: 'meters' },
+  // Begrünung (Poly Haven, CC0): Einzelvarianten aus den Sammeldateien
 };
 
 const srcDir = process.argv[2];
@@ -120,7 +121,8 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   await doc.transform(prune());
   await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }));
   const finalSize = cfg.fit === 'unit' ? [1, 1, 1] : size.map((x) => +x.toFixed(3));
-  root.getAsset().extras = { size: finalSize };
+  root.getAsset().extras = cfg.alpha ? { size: finalSize, alpha: `${id}_alpha.jpg` } : { size: finalSize };
+  if (cfg.alpha) await sharp(path.join(srcDir, cfg.alpha)).resize(1024, 1024).greyscale().jpeg({ quality: 85 }).toFile(path.join(out, `${id}_alpha.jpg`));
   let n = 0;
   for (const t of root.listTextures()) t.setURI(`${id}_${n++}.jpg`);
   const { json, resources } = await io.writeJSON(doc, { basename: id });

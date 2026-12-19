@@ -12,7 +12,9 @@ Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Daz
 - Ausrüstung der Figuren (Westen, Helme, Stiefel usw.), Granaten und die Zombie-Klauen
 - Kleidungs-/Tarnmuster der Figuren (über die Haut-Textur gemalt, siehe unten)
 - das Zielfernrohr des Swift Scout
-- übrige Deko-Objekte (Lampen, Palmen, Markisen, Antennen usw.)
+- übrige Deko-Objekte (Laternen-Stelen mit LED-Ring, Buchs-Hecken in den Pflanzkübeln, Palmen, Markisen, Antennen usw.)
+- Near-Future-Elemente: LED-Lichtbänder, Glasfassaden-Bänder und Stahl-Lisenen an den Fassaden, Holo-Markierungen
+  der Bombenplätze, die Bombe („Signal-Ladung“) mit Lichtsäule
 - Glas-, Eis-, Neon-, Gitter- und Warnstreifen-Texturen
 - Explosionen, UI- und Zombie-Geräusche
 
@@ -114,7 +116,6 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
 | Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |
 | Klimagerät (`aircon`) | „Exterior Aircon Unit“ | Monsta3D | CC0 | https://polyhaven.com/a/exterior_aircon_unit |
-| Straßenlaterne (`street_lamp`) | „Street Lamp 01“ | Josh Dean | CC0 | https://polyhaven.com/a/street_lamp_01 |
 | Betonbarriere (`barrier`) | „Concrete Road Barrier“ | Amal Kumar | CC0 | https://polyhaven.com/a/concrete_road_barrier |
 | Hydrant (`hydrant`, gealterte Variante) | „Fire Hydrant“ | Gonçalo Felício | CC0 | https://polyhaven.com/a/fire_hydrant |
 | Mülltonne (`trashcan`, rostige Variante) | „Metal Trash Can“ | GurJas Studios | CC0 | https://polyhaven.com/a/metal_trash_can |

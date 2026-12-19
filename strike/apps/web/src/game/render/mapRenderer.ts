@@ -5,11 +5,11 @@ import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
-/** Höhe der Laternenglaskugel im Modell street_lamp (Meter, vor der Skalierung) */
-const LAMP_GLOW_Y = 3.5;
-import { buildFacades } from './facades';
+import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
 import { buildHeli } from './vehicles';
+import { buildSiteHolo, holoFloorEmblem } from './holo';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export interface ThemeDef {
   skyTop: number;
@@ -142,6 +142,54 @@ function addRamp(buf: GeoBuf, r: Ramp, color: THREE.Color) {
   void sides;
 }
 
+let hedgeMat: THREE.MeshStandardMaterial | null = null;
+/** Buchs-Hecke: prozedurale Blatttextur (viele kleine Blätter in Grüntönen) mit passender Bump-Map */
+function hedgeMaterial(): THREE.MeshStandardMaterial {
+  if (hedgeMat) return hedgeMat;
+  const S = 256;
+  const col = document.createElement('canvas');
+  const bmp = document.createElement('canvas');
+  col.width = col.height = bmp.width = bmp.height = S;
+  const c = col.getContext('2d')!;
+  const b = bmp.getContext('2d')!;
+  c.fillStyle = '#1d3317';
+  c.fillRect(0, 0, S, S);
+  b.fillStyle = '#202020';
+  b.fillRect(0, 0, S, S);
+  let seed = 1234567;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * S,
+      y = rnd() * S,
+      r = 2 + rnd() * 3.2,
+      a = rnd() * Math.PI;
+    const l = rnd();
+    const g = Math.round(58 + l * 70),
+      rr = Math.round(34 + l * 42 + rnd() * 18),
+      bb = Math.round(22 + l * 26);
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      c.fillStyle = `rgb(${rr},${g},${bb})`;
+      c.beginPath();
+      c.ellipse(x + ox, y + oy, r, r * 0.55, a, 0, Math.PI * 2);
+      c.fill();
+      const v = Math.round(90 + l * 165);
+      b.fillStyle = `rgb(${v},${v},${v})`;
+      b.beginPath();
+      b.ellipse(x + ox, y + oy, r, r * 0.55, a, 0, Math.PI * 2);
+      b.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(col);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 1);
+  const bump = new THREE.CanvasTexture(bmp);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(2, 1);
+  hedgeMat = new THREE.MeshStandardMaterial({ name: 'hedge', map, bumpMap: bump, bumpScale: 3, roughness: 0.85 });
+  return hedgeMat;
+}
+
 function brushColor(b: Brush): THREE.Color {
   const base = new THREE.Color(b.tint ?? 0xffffff);
   // leichte Variation pro Brush gegen Kachel-Monotonie
@@ -184,6 +232,7 @@ export class MapRenderer {
     this.buildFacadeDetail();
     this.buildDoors();
     this.buildDecor();
+    this.buildSiteHolos();
     this.buildBackdrop();
     this.batchStatic();
     // Licht
@@ -331,6 +380,7 @@ export class MapRenderer {
         add('dumpster', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(2.0 / dump.size.x, 1.4 / dump.size.y, 1.08 / dump.size.z)));
       }
       // Straßenmobiliar: Modell füllt genau die Kollisionsbox (Maße STREET_PROPS), Drehung in 90°-Schritten
+      const hedges: THREE.Matrix4[] = [];
       for (const d of this.propBrushes.street) {
         const kind = d.kind as StreetPropKind;
         const [sx, sy, sz] = STREET_PROPS[kind];
@@ -346,24 +396,53 @@ export class MapRenderer {
         }
         q.setFromAxisAngle(UP, yaw);
         add(kind, new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(sx / a.size.x, sy / a.size.y, sz / a.size.z)));
+        // Pflanzkübel bepflanzen: geschnittene Buchs-Hecke (prozedural, rein optisch, 0,3 m über dem Kübelrand,
+        // damit Laub keine Spieler verdeckt, die man nicht treffen kann)
+        if (kind === 'planter') hedges.push(new THREE.Matrix4().compose(V(d.pos.x, d.pos.y + sy - 0.04, d.pos.z), q, V(sx - 0.1, 0.34, sz - 0.08)));
       }
-      // Laternen: Mast steht in der Kollisionsbox (0,24 × 4,2 m), Modell gleichmäßig auf 4,2 m skaliert
-      const lamp = getProp('street_lamp');
-      for (const d of this.propBrushes.lamps) {
-        if (!lamp) {
-          this.placeDecor(this.decorObject(d)!, d);
-          continue;
+      if (hedges.length) {
+        const im = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.12).translate(0, 0.5, 0), hedgeMaterial(), hedges.length);
+        hedges.forEach((m, i) => im.setMatrixAt(i, m));
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        im.castShadow = im.receiveShadow = true;
+        im.name = 'hedges';
+        this.group.add(im);
+        this.disposables.push(im.geometry);
+      }
+      // Laternen: Mast steht in der Kollisionsbox (0,24 × 4,2 m).
+      // Near-Future: schlanke Stele mit LED-Halo-Ring (prozedural, alle Laternen in wenigen Meshes)
+      {
+        const poles: THREE.BufferGeometry[] = [];
+        const rings = new Map<number, THREE.BufferGeometry[]>();
+        for (const d of this.propBrushes.lamps) {
+          const m = new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q.setFromAxisAngle(UP, d.yaw ?? 0), V(1, 1, 1));
+          const pole = new THREE.CylinderGeometry(0.045, 0.075, 4.05, 10).translate(0, 2.025, 0);
+          const foot = new THREE.CylinderGeometry(0.13, 0.15, 0.12, 12).translate(0, 0.06, 0);
+          const cap = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20).translate(0, 4.17, 0);
+          const stem = new THREE.CylinderGeometry(0.035, 0.035, 0.18, 8).translate(0, 4.07, 0);
+          for (const g of [pole, foot, cap, stem]) poles.push((g.index ? g.toNonIndexed() : g).applyMatrix4(m));
+          const col = d.color ?? 0xffe2b0;
+          const ring = new THREE.TorusGeometry(0.19, 0.022, 6, 28).rotateX(Math.PI / 2).translate(0, 4.11, 0);
+          const strip = new THREE.BoxGeometry(0.018, 1.6, 0.018).translate(0, 2.4, 0.06);
+          let list = rings.get(col);
+          if (!list) rings.set(col, (list = []));
+          for (const g of [ring, strip]) list.push((g.index ? g.toNonIndexed() : g).applyMatrix4(m));
         }
-        const s = 4.2 / lamp.size.y;
-        q.setFromAxisAngle(UP, d.yaw ?? 0);
-        add('street_lamp', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(s, s, s)));
-        // Leuchtkörper in der Laterne (oberes Ende des Modells)
-        const glow = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.26, 0.17), this.glow(d.color ?? 0xffe2b0, 4));
-        glow.position.y = LAMP_GLOW_Y * s;
-        glow.userData.noShadow = true;
-        const g = new THREE.Group();
-        g.add(glow);
-        this.placeDecor(g, d);
+        if (poles.length) {
+          const pm = new THREE.Mesh(mergeGeometries(poles)!, this.std(0x2c3138, 0.35, 0.85));
+          pm.castShadow = pm.receiveShadow = true;
+          pm.name = 'lamps';
+          this.group.add(pm);
+          this.disposables.push(pm.geometry);
+          for (const [col, list] of rings) {
+            const rm = new THREE.Mesh(mergeGeometries(list)!, this.glow(col, 5));
+            rm.name = 'lampLeds';
+            rm.userData.noShadow = true;
+            this.group.add(rm);
+            this.disposables.push(rm.geometry);
+          }
+        }
       }
       for (const [id, list] of mats) {
         const o = instanceProp(id, list);
@@ -401,7 +480,9 @@ export class MapRenderer {
         this.propBrushes.crates.push(b);
         continue;
       }
-      addBox(buf(b.mat), min, max, color, min.y <= 0.02);
+      const nf = NF_WALL[this.map.theme]?.[b.mat];
+      if (nf) color.multiply(new THREE.Color(nf.tint));
+      addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
       if (b.style === 'container') extras.push(this.containerDetail(b));
     }
     for (const r of this.map.ramps) addRamp(buf(r.mat), r, new THREE.Color(0xffffff));
@@ -609,6 +690,19 @@ export class MapRenderer {
     const m = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
     this.disposables.push(m);
     return m;
+  }
+
+  /** Umrandung und schwebende Schilder der Bombenplätze */
+  private buildSiteHolos() {
+    for (const site of this.map.bombsites) {
+      const mk = this.map.decor.find((d) => d.kind === 'site_marker' && d.text === site.name);
+      const cx = mk ? mk.pos.x : (site.zone.min.x + site.zone.max.x) / 2;
+      const cz = mk ? mk.pos.z : (site.zone.min.z + site.zone.max.z) / 2;
+      const gy = mk ? mk.pos.y - 0.02 : site.zone.min.y + 1;
+      const h = buildSiteHolo(site, gy, { x: cx, z: cz });
+      this.group.add(h.group);
+      this.animated.push(h.animate);
+    }
   }
 
   private buildDecor() {
@@ -874,12 +968,9 @@ export class MapRenderer {
         break;
       }
       case 'site_marker': {
+        // Holo-Emblem am Boden (Rahmen + Buchstabe, leuchtend)
         const s = Math.max(1.5, size.x || 3);
-        const tex = textTexture(d.text ?? '?', { color: 'rgba(230,70,40,0.9)', w: 256, h: 256, font: 'bold 220px "Segoe UI", sans-serif' });
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-        m.rotation.x = -Math.PI / 2;
-        m.userData.noShadow = true;
-        g.add(m);
+        g.add(holoFloorEmblem(d.text ?? '?', s * 1.15));
         break;
       }
       case 'puddle': {
