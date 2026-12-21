@@ -16,6 +16,10 @@ const INTEL = new WeakMap<Simulation, Record<number, { pos: Vec3; t: number } | 
 /** Geteilte Absprache zu Granaten je Runde und Team (nicht fünfmal Rauch auf denselben Punkt). */
 const UTIL = new WeakMap<Simulation, Map<string, number>>();
 /** Höchstabweichung des Zündpunkts vom Ziel, ab der ein Wurf verworfen wird (m) */
+/** Retake: Runde, in der die Verteidiger gemeinsam losgelaufen sind */
+const RETAKE_GO = new WeakMap<Simulation, number>();
+/** Retake-Sammelpunkt je gelegter Bombe */
+const RALLY_CACHE = new WeakMap<Simulation, { bp: Vec3; pos: Vec3 | null }>();
 const NADE_ERR: Record<GrenadeKind, number> = { smoke: 3.5, flash: 5, frag: 3.5 };
 /** Angesagte Blendgranaten („Flash!“): Bot-Mitspieler drehen sich bis zur Zündung weg. */
 const FLASH_CALLS = new WeakMap<Simulation, { team: number; pos: Vec3; until: number }[]>();
@@ -662,6 +666,15 @@ export class BotBrain {
       const d = Math.hypot(dx, dz);
       if (d < 8.5) return { pos: { x: p.move.pos.x + (dx / (d || 1)) * 6, y: p.move.pos.y, z: p.move.pos.z + (dz / (d || 1)) * 6 }, walk: false, direct: true };
     }
+    // Verteidiger vor dem Legen: Gegner gehört/gesehen → Position halten und den Winkel dorthin vorzielen,
+    // statt einzeln in die anrückende Gruppe zu laufen (der Angreifer muss den Winkel betreten)
+    if (this.lastKnown && now - this.lastKnownAt < 5 && p.team === 2 && this.holdsSite()) {
+      const dk = Math.hypot(this.lastKnown.x - p.move.pos.x, this.lastKnown.z - p.move.pos.z);
+      if (dk < 40) {
+        const a = anglesFromDir({ x: this.lastKnown.x - p.move.pos.x, y: 0, z: this.lastKnown.z - p.move.pos.z });
+        return { pos: null, walk: true, look: { yaw: a.yaw, pitch: 0 } };
+      }
+    }
     // Zuletzt gesehenen Gegner verfolgen
     if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie') return { pos: this.lastKnown, walk: false };
     if (sim.botGoal) {
@@ -677,9 +690,16 @@ export class BotBrain {
         const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
         const left = mode.bomb.timer;
         if (p.team === 2) {
-          // Retake gemeinsam: erst in ~20 m Abstand sammeln, alle starten zur selben Restzeit (Bot-übergreifend synchron)
-          const need = (p.defuser ? 5 : 10) + 20 / (MOVEMENT.runSpeed * 0.9);
-          if (left > need + 9 && mode.bomb.defuser !== p.id) return this.holdAround(bp, now, 23, bp, 18);
+          // Retake gemeinsam: auf der eigenen Seite (Weg vom Verteidiger-Spawn) ~20 m vor der Bombe sammeln,
+          // los geht es, sobald alle lebenden Verteidiger da sind – spätestens, wenn die Zeit knapp wird
+          const need = (p.defuser ? 5 : 10) + 22 / (MOVEMENT.runSpeed * 0.9);
+          const rally = this.retakeRally(bp);
+          const alive = [...sim.players.values()].filter((o) => o.team === 2 && o.alive && o.bot); // Menschen entscheiden selbst
+          const gathered = alive.every((o) => Math.hypot(o.move.pos.x - rally.x, o.move.pos.z - rally.z) < 9);
+          const go = RETAKE_GO.get(sim);
+          if (gathered && go !== mode.round) RETAKE_GO.set(sim, mode.round);
+          const started = RETAKE_GO.get(sim) === mode.round;
+          if (!started && left > need + 4 && mode.bomb.defuser !== p.id) return this.holdAround(rally, now, 4, bp);
           return { pos: bp, use: d < 1.2, walk: false };
         }
         return this.holdAround(bp, now, 11, bp, 7);
@@ -736,6 +756,13 @@ export class BotBrain {
     return this.wander(now);
   }
 
+  /** Bombenmodus vor dem Legen, Rundenphase läuft: Verteidiger halten ihre Plätze */
+  private holdsSite(): boolean {
+    const sim = this.sim;
+    if (sim.modeId !== 'competitive' && sim.modeId !== 'casual' && !(sim.modeId === 'practice' && sim.map.mode === 'bomb')) return false;
+    return (sim.mode as unknown as BombMode).phase === 'live';
+  }
+
   /**
    * Punkt im Bereich c (Radius r) beziehen und dort Winkel halten. Mit `focus` schaut der Bot in diese Richtung
    * (±35°) statt zufällig umher; `minR` hält Abstand zum Mittelpunkt (z. B. zur gelegten Bombe).
@@ -754,7 +781,8 @@ export class BotBrain {
     }
     const d = Math.hypot(this.wanderGoal.x - p.move.pos.x, this.wanderGoal.z - p.move.pos.z);
     if (d < 1.5) {
-      const jitter = ((hash32(p.id, Math.floor(now / 2.5)) % 100) / 100 - 0.5) * 70 * DEG;
+      // mit Fokus nur leicht pendeln (±15°), damit der vorgezielte Winkel auch wirklich gehalten wird
+      const jitter = ((hash32(p.id, Math.floor(now / 2.5)) % 100) / 100 - 0.5) * (focus ? 30 : 70) * DEG;
       if (focus) {
         const a = anglesFromDir({ x: focus.x - p.move.pos.x, y: 0, z: focus.z - p.move.pos.z });
         return { pos: null, walk: true, look: { yaw: a.yaw + jitter, pitch: 0 } };
@@ -817,6 +845,33 @@ export class BotBrain {
       this.fleeFrom = bp;
     }
     return { pos: this.fleeGoal, walk: false };
+  }
+
+  /** Sammelpunkt für den Retake: Wegpunkt ~20 m vor der Bombe auf dem Navigationspfad vom Verteidiger-Spawn */
+  private retakeRally(bp: Vec3): Vec3 {
+    let cache = RALLY_CACHE.get(this.sim);
+    if (!cache || cache.bp !== bp) RALLY_CACHE.set(this.sim, (cache = { bp, pos: null }));
+    if (cache.pos) return cache.pos;
+    const nav = this.sim.nav;
+    const sp = this.sim.map.spawns[2][0]?.pos;
+    let res: Vec3 = bp;
+    if (sp) {
+      const path = nav.path(nav.nearest(sp, 6), nav.nearest(bp, 6));
+      if (path && path.length > 1) {
+        let acc = 0;
+        res = nav.pos(path[0]);
+        for (let i = path.length - 1; i > 0; i--) {
+          const a = nav.pos(path[i]), b = nav.pos(path[i - 1]);
+          acc += Math.hypot(a.x - b.x, a.z - b.z);
+          if (acc >= 20) {
+            res = b;
+            break;
+          }
+        }
+      }
+    }
+    cache.pos = res;
+    return res;
   }
 
   /** Anlaufpunkt der Angreifer zu Bombenplatz si: Wegpunkt ~16 m vor dem Platz auf dem Navigationspfad vom Angreifer-Spawn. */

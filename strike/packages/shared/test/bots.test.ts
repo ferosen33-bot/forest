@@ -6,6 +6,7 @@ function runBots(mapId: string, seed: number, rounds: number) {
   const sim = new Simulation({ mode: 'casual', mapId, seed, botSkill: 0.55, skipWarmup: true });
   for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
   const kills: { aTeam: number; vTeam: number; hs: boolean; w: string }[] = [];
+  const results: { winner: number; reason: string }[] = [];
   let ended = 0;
   let carrierAtLive = 0;
   let phase = '';
@@ -13,13 +14,16 @@ function runBots(mapId: string, seed: number, rounds: number) {
     sim.step();
     for (const e of sim.takeEvents()) {
       if (e.e === 'kill') kills.push({ aTeam: sim.players.get(e.a)?.team ?? 0, vTeam: sim.players.get(e.v)?.team ?? 0, hs: !!e.hs, w: e.w });
-      if (e.e === 'round' && e.phase === 'roundend') ended++;
+      if (e.e === 'round' && e.phase === 'roundend') {
+        ended++;
+        results.push({ winner: e.winner ?? 0, reason: e.reason ?? '' });
+      }
     }
     const ph = sim.mode.roundInfo(null).phase;
     if (ph === 'live' && phase !== 'live' && [...sim.players.values()].some((p) => p.hasBomb)) carrierAtLive++;
     phase = ph;
   }
-  return { kills, ended, carrierAtLive };
+  return { kills, ended, carrierAtLive, results };
 }
 
 describe('Bots: Spielablauf', () => {
@@ -50,6 +54,19 @@ describe('Bots: Spielablauf', () => {
     expect(all.some((k) => k.aTeam === 1)).toBe(true);
     expect(all.some((k) => k.aTeam === 2)).toBe(true);
   });
+});
+
+describe('Bots: Seitenbalance', () => {
+  it('Angreifer gewinnen nicht fast alles; Verteidiger halten und holen gelegte Plätze gemeinsam zurück', () => {
+    const res: { winner: number; reason: string }[] = [];
+    for (const map of ['dustfront', 'ironworks', 'frostline']) res.push(...runBots(map, 11, 8).results);
+    expect(res.length).toBe(24);
+    const att = res.filter((r) => r.winner === 1).length / res.length;
+    // vorher (gemessen): 79–100 % je Map; Ziel ist eine offene Seite, keine exakte Quote
+    expect(att).toBeGreaterThan(0.25);
+    expect(att).toBeLessThan(0.75);
+    expect(res.filter((r) => r.reason === 'Bombe entschärft').length).toBeGreaterThan(0);
+  }, 180000);
 });
 
 describe('Bots: Granaten', () => {
