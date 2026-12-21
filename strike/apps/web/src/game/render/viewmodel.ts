@@ -79,7 +79,6 @@ export class Viewmodel {
   private holder = new THREE.Group();
   private sway = new THREE.Group();
   private weapon: THREE.Group | null = null;
-  private weaponId = '';
   private def: WeaponDef | null = null;
   private rightArm: THREE.Group;
   private leftArm: THREE.Group;
@@ -205,13 +204,19 @@ export class Viewmodel {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Skin je Waffe (eigene Auswahl aus den Einstellungen) */
+  skinOf: (weaponId: string) => string | undefined = () => undefined;
+  private weaponKey = '';
+
   private setWeapon(def: WeaponDef) {
-    if (def.id === this.weaponId) return;
-    this.weaponId = def.id;
+    const skin = this.skinOf(def.id);
+    const key = `${def.id}:${skin ?? ''}`;
+    if (key === this.weaponKey) return;
+    this.weaponKey = key;
     this.def = def;
     if (this.weapon) this.holder.remove(this.weapon);
     // Zombie-Klauen: keine Waffe in der Hand – die (infizierten) Hände selbst sind die Waffe
-    this.weapon = def.id === 'claws' ? new THREE.Group() : buildWeaponModel(def, true);
+    this.weapon = def.id === 'claws' ? new THREE.Group() : buildWeaponModel(def, true, skin);
     this.holder.add(this.weapon);
     this.slash = 1;
     this.throwT = 1;

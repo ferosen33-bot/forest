@@ -1481,3 +1481,62 @@ h3 {
   background: #5ee6a8;
   transition: width 0.2s;
 }
+
+/* Waffen-Skins */
+.skins-card {
+  margin-top: 14px;
+}
+.skins-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.skins-left {
+  flex: 1 1 320px;
+  min-width: 280px;
+}
+.skin-preview {
+  width: 100%;
+  height: 190px;
+  display: block;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 60%, rgba(94, 230, 168, 0.08), rgba(0, 0, 0, 0.25));
+}
+.skin-grid {
+  flex: 1 1 320px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.skin-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.skin-tile:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.skin-tile.active {
+  border-color: #5ee6a8;
+  box-shadow: 0 0 0 1px #5ee6a8 inset;
+}
+.skin-tile:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.skin-tile .sw {
+  width: 100%;
+  height: 34px;
+  border-radius: 4px;
+}

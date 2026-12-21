@@ -4,6 +4,7 @@ import {
   BombMode,
   GAME,
   MSG,
+  sanitizeSkins,
   RATING,
   Simulation,
   TICK_DT,
@@ -390,6 +391,12 @@ export class MatchRoom extends Room {
       if (!d || typeof msg?.item !== 'string' || msg.item.length > 16) return;
       if (!c.chatLimiter.take(`buy:${client.sessionId}`, 0.25)) return;
       this.sim.buy(d.pid, msg.item);
+    });
+    this.onMessage(MSG.SKINS, (client, msg: unknown) => {
+      const d = this.clientsBy.get(client.sessionId);
+      const p = d ? this.sim.players.get(d.pid) : undefined;
+      if (!p || !c.chatLimiter.take(`skins:${client.sessionId}`, 0.25)) return;
+      p.skins = sanitizeSkins(msg);
     });
     this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);

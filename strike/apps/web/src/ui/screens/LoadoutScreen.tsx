@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
-import { EQUIPMENT, WEAPONS } from '@strike/shared';
+import { useState, useSyncExternalStore } from 'react';
+import { EQUIPMENT, SKINS, WEAPONS } from '@strike/shared';
+import { SkinPreview } from '../SkinPreview';
 import { settings, type Loadout } from '../../settings';
 import { Panel, Select, Toggle } from '../common';
 import type { Nav } from '../App';
@@ -57,7 +58,63 @@ export function LoadoutScreen({ nav }: { nav: Nav }) {
           <Toggle label={`${EQUIPMENT.defuser.name} (nur Verteidiger) – $${EQUIPMENT.defuser.price}`} value={L.defuser} onChange={(v) => set({ defuser: v })} />
         </section>
       </div>
+      <SkinPicker />
     </Panel>
+  );
+}
+
+const SKINNABLE = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws');
+const SWATCH: Record<string, string> = {
+  camo: 'radial-gradient(circle at 30% 35%, B 0 22%, transparent 23%), radial-gradient(circle at 70% 65%, C 0 18%, transparent 19%), radial-gradient(circle at 75% 20%, B 0 12%, transparent 13%), A',
+  carbon: 'repeating-linear-gradient(45deg, A 0 3px, B 3px 6px)',
+  lines: 'linear-gradient(90deg, transparent 45%, B 45% 52%, transparent 52%), linear-gradient(0deg, transparent 60%, B 60% 66%, transparent 66%), A',
+  stripes: 'repeating-linear-gradient(110deg, A 0 7px, B 7px 11px)',
+  oxide: 'radial-gradient(circle at 60% 40%, B 0 30%, transparent 45%), linear-gradient(135deg, A, C)',
+  hex: 'radial-gradient(circle, A 0 55%, B 56% 62%, A 63%)',
+};
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+/** Waffen-Skins: frei wählbar, rein kosmetisch, für andere Spieler online sichtbar. */
+function SkinPicker() {
+  const s = useSettings();
+  const [weapon, setWeapon] = useState(s.loadout.primary[1] ?? 'ak');
+  const cur = s.skins[weapon];
+  const choose = (id: string | null) => {
+    const next = Object.fromEntries(Object.entries(s.skins).filter(([w]) => w !== weapon));
+    if (id) next[weapon] = id;
+    settings.set({ skins: next });
+  };
+  const count = Object.keys(s.skins).length;
+  return (
+    <section className="card skins-card" data-testid="skins">
+      <h3>Waffen-Skins</h3>
+      <p className="muted">Rein kosmetisch und frei wählbar – kein Shop, keine Kisten. Andere Spieler sehen deinen Skin online an deiner Waffe. Höchstens 8 Waffen mit eigenem Skin ({count}/8).</p>
+      <div className="skins-row">
+        <div className="skins-left">
+          <Select label="Waffe" value={weapon} options={SKINNABLE.map((w) => ({ value: w.id, label: `${w.name}${s.skins[w.id] ? ' ●' : ''}` }))} onChange={setWeapon} />
+          <SkinPreview weaponId={weapon} skin={cur} />
+        </div>
+        <div className="skin-grid">
+          <button className={`skin-tile ${!cur ? 'active' : ''}`} onClick={() => choose(null)} data-testid="skin-none">
+            <span className="sw" style={{ background: 'linear-gradient(135deg, #3a3d42, #1d1f22)' }} />
+            Werkszustand
+          </button>
+          {SKINS.map((k) => (
+            <button
+              key={k.id}
+              className={`skin-tile ${cur === k.id ? 'active' : ''}`}
+              disabled={!cur && count >= 8}
+              title={k.desc}
+              onClick={() => choose(k.id)}
+              data-testid={`skin-${k.id}`}
+            >
+              <span className="sw" style={{ background: SWATCH[k.pattern].replace(/\bA\b/g, hex(k.colors[0])).replace(/\bB\b/g, hex(k.colors[1])).replace(/\bC\b/g, hex(k.colors[2])) }} />
+              {k.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

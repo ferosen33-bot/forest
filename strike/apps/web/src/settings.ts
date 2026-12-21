@@ -1,3 +1,4 @@
+import { sanitizeSkins } from '@strike/shared';
 /** Lokal gespeicherte Einstellungen (localStorage). Keine Geheimnisse. */
 
 export type GraphicsProfile = 'competitive' | 'balanced' | 'ultra';
@@ -134,6 +135,8 @@ export interface Settings {
   viewmodelBob: boolean;
   showHitboxes: boolean;
   loadout: Loadout;
+  /** Waffen-Skins (Waffen-ID → Skin-ID), rein kosmetisch */
+  skins: Record<string, string>;
 }
 
 export const PROFILE_PRESETS: Record<GraphicsProfile, Partial<Settings>> = {
@@ -174,6 +177,7 @@ export const DEFAULT_SETTINGS: Settings = {
   viewmodelBob: true,
   showHitboxes: false,
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },
+  skins: {},
 };
 
 const KEY = 'strike.settings.v1';
@@ -193,7 +197,11 @@ function merge<T extends object>(base: T, over: unknown): T {
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    return merge(structuredClone(DEFAULT_SETTINGS), raw ? JSON.parse(raw) : null);
+    const parsed = raw ? JSON.parse(raw) : null;
+    const s = merge(structuredClone(DEFAULT_SETTINGS), parsed);
+    // freie Schlüssel (merge übernimmt nur bekannte): Skins einzeln prüfen
+    s.skins = sanitizeSkins(parsed?.skins);
+    return s;
   } catch {
     return structuredClone(DEFAULT_SETTINGS);
   }

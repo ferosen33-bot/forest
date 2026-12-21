@@ -43,6 +43,8 @@ export interface SimPlayer {
   skill: number;
   userId?: string;
   rankLabel?: string;
+  /** Waffen-Skins (kosmetisch), siehe skins.ts */
+  skins?: Record<string, string>;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
   spawnCount?: number;
   move: MoveState;

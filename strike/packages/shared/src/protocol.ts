@@ -197,6 +197,8 @@ export interface RosterEntry {
   alive: boolean;
   connected: boolean;
   rank?: string;
+  /** Waffen-Skins des Spielers (Waffen-ID → Skin-ID), nur abweichende */
+  sk?: Record<string, string>;
 }
 
 export interface MatchInfo {
@@ -269,6 +271,8 @@ export const MSG = {
   VOICE_PEERS: 'vp',
   /** beide Richtungen: WebRTC-Signalisierung { to | from, d } – der Server leitet nur innerhalb des Teams weiter */
   VOICE_SIGNAL: 'vs',
+  /** Client → Server: Waffen-Skins { Waffen-ID: Skin-ID } (geprüft mit sanitizeSkins) */
+  SKINS: 'sk',
 } as const;
 
 export const REPORT_REASONS = { aim: 'Cheat: Zielhilfe', wall: 'Cheat: Wallhack', grief: 'Absichtliches Sabotieren', abuse: 'Beleidigung' } as const;

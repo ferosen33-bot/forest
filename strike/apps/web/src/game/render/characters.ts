@@ -339,13 +339,17 @@ export class CharacterModel {
     if (this.carried) this.carried.visible = on;
   }
 
+  /** Skin je Waffe dieses Spielers (aus der Spielerliste) */
+  skinOf: (weaponId: string) => string | undefined = () => undefined;
+
   setWeapon(def: WeaponDef | null) {
-    const id = def?.id ?? '';
+    const skin = def ? this.skinOf(def.id) : undefined;
+    const id = def ? `${def.id}:${skin ?? ''}` : '';
     if (id === this.weaponId) return;
     this.weaponId = id;
     this.weaponHolder.clear();
     if (def && def.category !== 'knife' && def.id !== 'claws') {
-      const m = buildWeaponModel(def, false);
+      const m = buildWeaponModel(def, false, skin);
       m.scale.setScalar(this.rig ? 0.9 : 0.85);
       m.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       this.weaponHolder.add(m);

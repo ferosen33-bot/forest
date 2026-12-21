@@ -285,7 +285,9 @@ export class Game {
   private applySettings(s: Settings) {
     this.voice?.setOptions(this.voiceOptions(s));
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
+    const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
     this.s = s;
+    if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
     this.rs.applySettings(s);
     this.vm?.setFov(s.viewmodelFov);
     if (rebuildMap && this.info) this.loadMap(this.info.mapId, true);
@@ -298,6 +300,7 @@ export class Game {
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
     this.you = i.you;
+    this.conn.setSkins?.(this.s.skins);
     this.voice?.setMe(i.you);
     // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
     if (newMatch) {
@@ -394,6 +397,7 @@ export class Game {
     this.effects = new Effects(s.effects);
     this.scene.add(this.effects.group);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
+    this.vm.skinOf = (w) => this.s.skins[w];
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
@@ -1374,6 +1378,8 @@ export class Game {
       if (!r.model || r.kind !== kind) {
         r.model?.dispose();
         r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
+        const pid = r.id;
+        r.model.skinOf = (w) => this.nameOf.get(pid)?.sk?.[w];
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
@@ -1578,6 +1584,7 @@ export class Game {
       const theme = this.map ? THEMES[this.map.theme] : null;
       this.vm.dispose();
       this.vm = new Viewmodel(this.s.viewmodelFov, theme, kind);
+      this.vm.skinOf = (w) => this.s.skins[w];
       this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     }

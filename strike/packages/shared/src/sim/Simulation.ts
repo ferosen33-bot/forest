@@ -931,6 +931,7 @@ export class Simulation {
       alive: p.alive,
       connected: p.connected,
       rank: p.rankLabel,
+      ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
     }));
   }
 

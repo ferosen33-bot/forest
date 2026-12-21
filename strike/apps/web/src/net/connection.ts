@@ -2,6 +2,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import {
   GAME,
   MSG,
+  sanitizeSkins,
   Simulation,
   TICK_DT,
   type MatchInfo,
@@ -72,6 +73,8 @@ export interface GameConnection {
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
   readonly tutorial?: boolean;
+  /** Eigene Waffen-Skins mitteilen (online an den Server, lokal direkt in die Simulation) */
+  setSkins?(skins: Record<string, string>): void;
   leave(): Promise<void>;
 }
 
@@ -137,6 +140,11 @@ export class LocalConnection implements GameConnection {
     h.onStatus('connected');
     h.onInfo({ ...this.localSim.matchInfo(this.you, 'offline'), serverName: this.label });
     h.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
+  }
+
+  setSkins(skins: Record<string, string>) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.skins = sanitizeSkins(skins);
   }
 
   sendCmds(cmds: UserCmd[]) {
@@ -273,6 +281,10 @@ export class OnlineConnection implements GameConnection {
       else if (x.type === MSG.VOICE_SIGNAL) h.onVoiceSignal?.((x.msg as { from: number }).from, (x.msg as { d: VoiceSignal }).d);
     }
   }
+  setSkins(skins: Record<string, string>) {
+    this.room.send(MSG.SKINS, skins);
+  }
+
   sendCmds(cmds: UserCmd[]) {
     this.room.send(MSG.CMD, cmds);
   }

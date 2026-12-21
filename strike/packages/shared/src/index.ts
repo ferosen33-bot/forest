@@ -9,6 +9,7 @@ export * from './projectiles';
 export * from './nav';
 export * from './protocol';
 export * from './rating';
+export * from './skins';
 export * from './world/types';
 export * from './world/collision';
 export * from './maps';

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS, type WeaponDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
+import { applySkin } from './skins';
 
 /**
  * Waffenmodelle.
@@ -170,6 +171,7 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
       o.receiveShadow = !firstPerson;
     }
   });
+  applySkin(inst, g.userData.skin as string | undefined);
   g.add(inst, muzzle);
   // Modelle ohne Zielfernrohr (z. B. Kar98k als Scout): Fernrohr aus Grundkörpern ergänzen
   const sc = root.userData.scope as number[] | undefined;
@@ -257,9 +259,11 @@ function cyl(g: THREE.Group, r: number, len: number, mat: THREE.Material, x: num
   return mesh;
 }
 
-export function buildWeaponModel(def: WeaponDef, firstPerson: boolean): THREE.Group {
+/** `skin`: optionaler Waffen-Skin (siehe @strike/shared SKINS), wird auch auf das spät geladene Modell gelegt. */
+export function buildWeaponModel(def: WeaponDef, firstPerson: boolean, skin?: string): THREE.Group {
   const g = new THREE.Group();
   g.name = `weapon:${def.id}`;
+  g.userData.skin = skin;
   if (def.category !== 'grenade' && def.id !== 'claws') {
     const hit = glbCache.get(def.id);
     if (hit) {
@@ -271,7 +275,9 @@ export function buildWeaponModel(def: WeaponDef, firstPerson: boolean): THREE.Gr
     list.push((root) => attachGlb(g, def, root, firstPerson));
     waiting.set(def.id, list);
   }
-  return buildProcedural(g, def, firstPerson);
+  buildProcedural(g, def, firstPerson);
+  applySkin(g, skin, 1 / def.visual.length);
+  return g;
 }
 
 function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): THREE.Group {

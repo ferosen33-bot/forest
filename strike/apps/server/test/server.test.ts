@@ -185,6 +185,25 @@ describe('Unranked-Raum', () => {
     await rb.room.leave();
   });
 
+  it('Waffen-Skins: werden geprüft und erscheinen in der Spielerliste der Mitspieler', async () => {
+    const a = await api('/api/auth/guest', { name: 'Skinner' });
+    const b = await api('/api/auth/guest', { name: 'Zuschauer' });
+    const ra = track(await sdk(a.data.token).joinOrCreate('casual', { mapId: 'frostline' }));
+    const rb = track(await sdk(b.data.token).joinOrCreate('casual', { mapId: 'frostline' }));
+    await until(() => ra.info && rb.info, 5000, 'Info');
+    // gültige Einträge bleiben, unbekannte Waffen/Skins und Granaten fallen weg
+    ra.room.send(MSG.SKINS, { ak: 'tiger', m4: 'signal', frag: 'urban', nope: 'urban', awm: 'gibtsnicht' });
+    const me = () => rb.roster?.find((p) => p.id === ra.info!.you);
+    await until(() => !!me()?.sk, 4000, 'Skins in der Spielerliste');
+    expect(me()!.sk).toEqual({ ak: 'tiger', m4: 'signal' });
+    expect(rb.roster!.filter((p) => p.bot).every((p) => p.sk === undefined)).toBe(true);
+    // zurücksetzen: leere Auswahl → kein Feld mehr
+    ra.room.send(MSG.SKINS, {});
+    await until(() => me() !== undefined && me()!.sk === undefined, 4000, 'Skins entfernt');
+    await ra.room.leave();
+    await rb.room.leave();
+  });
+
   it('Voice-Signalisierung: nur zwischen Teammitgliedern, Partnerliste folgt Teamwechsel, ungültige Signale verworfen', async () => {
     const toks = await Promise.all(['Vox', 'Gegner', 'Funk'].map((n) => api('/api/auth/guest', { name: n })));
     const rs: Tracked[] = [];
