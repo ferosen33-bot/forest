@@ -418,7 +418,20 @@ export function buildGround(map: MapDef, detail: number) {
     const wetMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.5, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     const night = map.theme === 'neon';
     // Nachts: schwacher Abglanz des Himmels plus ein Hauch Neon-Dunst, damit die Pfütze nicht wie ein Loch wirkt
-    const waterMat = new THREE.MeshStandardMaterial({ color: 0x101218, roughness: 0.05, metalness: 0.1, envMapIntensity: night ? 0.3 : 0.9, emissive: night ? 0x1a1030 : 0x000000, polygonOffset: true, polygonOffsetFactor: -3 });
+    // Die Umgebungs-Spiegelung zeigt nur den Himmel, nicht die Straße: bei flachem Blick wurde daraus eine
+    // gleichmäßig farbige Fläche. Deshalb: dunkles, teils durchsichtiges Wasser (Boden scheint durch), wenig
+    // Himmelsspiegelung – Glanzpunkte kommen von Sonne und Lampen.
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x07080a,
+      roughness: night ? 0.12 : 0.06,
+      metalness: 0,
+      envMapIntensity: night ? 0.07 : 0.45,
+      transparent: true,
+      opacity: night ? 0.72 : 0.6,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    });
     for (const [g, mm, name] of [
       [wet, wetMat, 'puddleWet'],
       [water, waterMat, 'puddles'],

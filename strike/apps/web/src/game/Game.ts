@@ -53,7 +53,7 @@ import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
-import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment } from './render/sky';
+import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
@@ -387,7 +387,9 @@ export class Game {
         .then((env) => {
           if (loadToken !== this.mapLoadToken) return env.dispose();
           this.scene.environment = env;
-          this.scene.environmentIntensity = theme.night ? 0.85 : 1.45;
+          // Klarer Sonnenhimmel: weniger Umgebungslicht, damit Schatten Kontrast bekommen (Sonne entsprechend stärker,
+          // siehe MapRenderer); bedeckter Himmel bleibt weich ausgeleuchtet
+          this.scene.environmentIntensity = theme.night ? 0.85 : photoSunDir(map.theme) ? SUNNY_ENV : 1.45;
         })
         .catch(() => undefined);
     } else {

@@ -77,6 +77,10 @@ export function hasPhotoSky(themeId: string): boolean {
 }
 
 /** Sonnenrichtung aus dem HDRI (nur bei klar erkennbarer Sonne), Elevation begrenzt für brauchbare Schatten. */
+/** Klarer Sonnenhimmel (HDRI mit deutlicher Sonne): Sonnenlicht-Faktor und Umgebungslicht – mehr Schattenkontrast */
+export const SUNNY_SUN = 1.65;
+export const SUNNY_ENV = 0.62;
+
 export function photoSunDir(themeId: string): THREE.Vector3 | null {
   const s = SKIES[themeId];
   if (!s || s.sunPeak < 8) return null;

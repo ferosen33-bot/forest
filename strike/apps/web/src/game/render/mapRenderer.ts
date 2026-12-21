@@ -4,7 +4,7 @@ import { CAR_PARTS, hash32, INTERIOR_PROPS, STREET_PROPS, type InteriorKind, typ
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
-import { hasPhotoSky, photoSunDir } from './sky';
+import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 import { buildFacades, NF_WALL } from './facades';
@@ -52,7 +52,7 @@ export interface RenderQuality {
 }
 
 /** Geometrie-Puffer je Material (zum Zusammenführen vieler Brushes in wenige Draw Calls). */
-class GeoBuf {
+export class GeoBuf {
   pos: number[] = [];
   nor: number[] = [];
   uv: number[] = [];
@@ -114,6 +114,217 @@ function addBox(buf: GeoBuf, min: THREE.Vector3, max: THREE.Vector3, color: THRE
   // +Z / -Z
   buf.quad(V(x0, y0, z1), V(x1, y0, z1), V(x1, y1, z1), V(x0, y1, z1), NZ, color, [0, 1]);
   buf.quad(V(x1, y0, z0), V(x0, y0, z0), V(x0, y1, z0), V(x1, y1, z0), NNZ, color, [0, 1]);
+}
+
+const STONE_COVER = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'concrete', 'concrete_dark', 'plaster', 'plaster_white'] as MaterialId[]);
+const METAL_COVER = new Set<MaterialId>(['metal', 'metal_dark'] as MaterialId[]);
+
+/** Frei stehender, schlichter Deckungsblock am Boden (Platz-Deckung), der ein Detailmodell bekommt */
+function coverShape(b: Brush): 'stone' | 'metal' | null {
+  if (b.style && b.style !== 'plain') return null;
+  const kind = STONE_COVER.has(b.mat) ? 'stone' : METAL_COVER.has(b.mat) ? 'metal' : null;
+  if (!kind) return null;
+  const w = b.max.x - b.min.x,
+    h = b.max.y - b.min.y,
+    d = b.max.z - b.min.z;
+  if (h < 0.8 || h > 3.6 || Math.max(w, d) > 8.2 || Math.min(w, d) < 0.9) return null;
+  return kind;
+}
+
+export function coverKind(b: Brush, all: readonly Brush[]): 'stone' | 'metal' | null {
+  const kind = coverShape(b);
+  if (!kind) return null;
+  // steht auf dem Boden oder auf einer deutlich größeren Fläche (Plattform, Rampe oben) – nicht in der Luft/auf Dächern
+  if (b.min.y > 0.05) {
+    const cx = (b.min.x + b.max.x) / 2,
+      cz = (b.min.z + b.max.z) / 2;
+    const area = (b.max.x - b.min.x) * (b.max.z - b.min.z);
+    const onPlatform = all.some(
+      (o) => o !== b && Math.abs(o.max.y - b.min.y) < 0.03 && b.min.y < 3 && o.min.x <= cx && o.max.x >= cx && o.min.z <= cz && o.max.z >= cz && (o.max.x - o.min.x) * (o.max.z - o.min.z) > area * 6,
+    );
+    if (!onPlatform) return null;
+  }
+  // frei stehend – oder nur an andere Deckungsblöcke gestellt (zwei Boxen nebeneinander); an Wände gebaute Blöcke bleiben
+  const touches = all.some(
+    (o) =>
+      o !== b &&
+      o.mat !== 'clip' &&
+      o.max.y > b.min.y + 0.5 &&
+      o.min.y < b.max.y - 0.01 &&
+      o.min.x <= b.max.x + 0.05 &&
+      o.max.x >= b.min.x - 0.05 &&
+      o.min.z <= b.max.z + 0.05 &&
+      o.max.z >= b.min.z - 0.05 &&
+      !coverShape(o),
+  );
+  return touches ? null : kind;
+}
+
+/**
+ * Detailmodell eines Deckungsblocks aus Teilquadern (füllt die Kollisionsbox, ragt nirgends hinaus):
+ * Stein → gestapelte Betonblöcke im Verband mit Fugen, Abdeckplatte und Hebeösen;
+ * Metall → Stahl-Transportbox mit Rahmen, Eckpfosten, gerippten Wänden und Warnstreifen.
+ */
+export function addCover(kind: 'stone' | 'metal', b: Brush, buf: (m: MaterialId) => GeoBuf, mat: MaterialId, color: THREE.Color) {
+  // (mat wird für Metall durch eine Lackfarbe ersetzt)
+  const { min, max } = b;
+  const h = max.y - min.y;
+  const vary = (k: number) => 0.9 + ((hash32(Math.round(min.x * 10), Math.round(min.z * 10), k) % 1000) / 1000) * 0.16;
+  const box = (m: MaterialId, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: THREE.Color, skipBottom = false) =>
+    addBox(buf(m), V(x0, y0, z0), V(x1, y1, z1), c, skipBottom);
+  const alongX = max.x - min.x >= max.z - min.z;
+  if (kind === 'stone') {
+    // dunkler Kern füllt die Fugen
+    box(mat, min.x + 0.05, min.y, min.z + 0.05, max.x - 0.05, max.y - 0.08, max.z - 0.05, color.clone().multiplyScalar(0.42), true);
+    const cap = 0.1;
+    const rows = Math.max(1, Math.round((h - cap) / 0.72));
+    const rh = (h - cap) / rows;
+    const len = alongX ? max.x - min.x : max.z - min.z;
+    const gap = 0.045;
+    for (let r = 0; r < rows; r++) {
+      const y0 = min.y + r * rh,
+        y1 = y0 + rh - gap;
+      // Verband: gerade Reihen in Hälften, ungerade in Viertel–Hälfte–Viertel (bei kurzen Blöcken ein Stück)
+      const cuts = len < 1.8 ? [0, 1] : r % 2 === 0 ? [0, 0.5, 1] : [0, 0.25, 0.75, 1];
+      const inset = r % 2 ? 0.03 : 0.012;
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const a = cuts[k] * len + (k ? gap / 2 : 0),
+          e = cuts[k + 1] * len - (k + 2 < cuts.length ? gap / 2 : 0);
+        const c = color.clone().multiplyScalar(vary(r * 7 + k) * (r === 0 ? 0.82 : 1));
+        if (alongX) box(mat, min.x + a, y0, min.z + inset, min.x + e, y1, max.z - inset, c, r === 0);
+        else box(mat, min.x + inset, y0, min.z + a, max.x - inset, y1, min.z + e, c, r === 0);
+      }
+    }
+    // Abdeckplatte mit leichter Fase (zweistufig) und zwei Hebeösen
+    box(mat, min.x, max.y - cap, min.z, max.x, max.y - 0.025, max.z, color.clone().multiplyScalar(1.06));
+    box(mat, min.x + 0.025, max.y - 0.025, min.z + 0.025, max.x - 0.025, max.y, max.z - 0.025, color.clone().multiplyScalar(1.1));
+    const dark = new THREE.Color(0x8a8a8a);
+    for (const f of [0.25, 0.75]) {
+      const cx = alongX ? min.x + (max.x - min.x) * f : (min.x + max.x) / 2;
+      const cz = alongX ? (min.z + max.z) / 2 : min.z + (max.z - min.z) * f;
+      box('metal_dark', cx - 0.07, max.y - 0.01, cz - 0.015, cx + 0.07, max.y + 0.0, cz + 0.015, dark);
+    }
+    return;
+  }
+  // Metall-Transportbox: lackierte Wände (Farbe fest je Block), dunkler Stahlrahmen
+  const fr = 0.11;
+  const frameMat: MaterialId = 'metal_dark';
+  const fc = new THREE.Color(0x9a9a9a);
+  const paints: MaterialId[] = ['container_blue', 'container_green', 'container_red', 'container_yellow'];
+  mat = paints[hash32(Math.round(min.x * 10), Math.round(min.z * 10), 5) % paints.length];
+  const wc = new THREE.Color(0xffffff).multiplyScalar(vary(3));
+  box(mat, min.x + 0.06, min.y + fr, min.z + 0.06, max.x - 0.06, max.y - 0.02, max.z - 0.06, wc, true);
+  // Eckpfosten
+  for (const x of [min.x, max.x - fr]) for (const z of [min.z, max.z - fr]) box(frameMat, x, min.y, z, x + fr, max.y, z + fr, fc);
+  // Rahmen unten (Sockel) und oben
+  for (const [y0, y1] of [
+    [min.y, min.y + fr],
+    [max.y - fr * 0.8, max.y],
+  ]) {
+    box(frameMat, min.x + fr, y0, min.z, max.x - fr, y1, min.z + fr, fc);
+    box(frameMat, min.x + fr, y0, max.z - fr, max.x - fr, y1, max.z, fc);
+    box(frameMat, min.x, y0, min.z + fr, min.x + fr, y1, max.z - fr, fc);
+    box(frameMat, max.x - fr, y0, min.z + fr, max.x, y1, max.z - fr, fc);
+  }
+  // Rippen auf allen vier Wänden (Sicken), darüber ein Warnstreifen auf den langen Seiten
+  const band = h > 1.2 ? 0.16 : 0;
+  const ry0 = min.y + fr + 0.04,
+    ry1 = max.y - fr - 0.06 - (band ? band + 0.08 : 0);
+  const rc = wc.clone().multiplyScalar(0.86);
+  const ribs = (len: number, put: (t: number) => void) => {
+    const n = Math.max(2, Math.floor((len - 2 * fr) / 0.32));
+    for (let i = 1; i < n; i++) put(i / n);
+  };
+  ribs(max.x - min.x, (t) => {
+    const x = min.x + fr + (max.x - min.x - 2 * fr) * t;
+    box(mat, x - 0.035, ry0, min.z + 0.02, x + 0.035, ry1, min.z + 0.06, rc);
+    box(mat, x - 0.035, ry0, max.z - 0.06, x + 0.035, ry1, max.z - 0.02, rc);
+  });
+  ribs(max.z - min.z, (t) => {
+    const z = min.z + fr + (max.z - min.z - 2 * fr) * t;
+    box(mat, min.x + 0.02, ry0, z - 0.035, min.x + 0.06, ry1, z + 0.035, rc);
+    box(mat, max.x - 0.06, ry0, z - 0.035, max.x - 0.02, ry1, z + 0.035, rc);
+  });
+  if (band) {
+    const by1 = max.y - fr - 0.06,
+      by0 = by1 - band;
+    const white = new THREE.Color(0xffffff);
+    if (alongX) {
+      box('hazard', min.x + fr, by0, min.z + 0.045, max.x - fr, by1, min.z + 0.06, white);
+      box('hazard', min.x + fr, by0, max.z - 0.06, max.x - fr, by1, max.z - 0.045, white);
+    } else {
+      box('hazard', min.x + 0.045, by0, min.z + fr, min.x + 0.06, by1, max.z - fr, white);
+      box('hazard', max.x - 0.06, by0, min.z + fr, max.x - 0.045, by1, max.z - fr, white);
+    }
+  }
+}
+
+const bannerTexCache = new Map<string, THREE.CanvasTexture>();
+/** Webstoff-Banner: Grundfarbe mit Gewebe-Rauschen, goldene Bordüre, Sonnen-Emblem, Fransen-Andeutung unten */
+function bannerTexture(color: number, aspect: number): THREE.CanvasTexture {
+  const key = `${color}:${aspect.toFixed(2)}`;
+  const hit = bannerTexCache.get(key);
+  if (hit) return hit;
+  const w = 256,
+    h = Math.round(256 / Math.max(0.2, aspect));
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d')!;
+  const base = new THREE.Color(color);
+  c.fillStyle = '#' + base.getHexString();
+  c.fillRect(0, 0, w, h);
+  // Gewebe: feine helle/dunkle Fäden
+  for (let y = 0; y < h; y += 2) {
+    c.fillStyle = `rgba(0,0,0,${0.05 + ((y * 7919) % 13) / 260})`;
+    c.fillRect(0, y, w, 1);
+  }
+  for (let x = 0; x < w; x += 3) {
+    c.fillStyle = `rgba(255,255,255,${((x * 104729) % 11) / 400})`;
+    c.fillRect(x, 0, 1, h);
+  }
+  // Bordüre
+  const gold = '#d9b25a';
+  c.strokeStyle = gold;
+  c.lineWidth = 7;
+  c.strokeRect(12, 12, w - 24, h - 40);
+  c.lineWidth = 2;
+  c.strokeRect(24, 24, w - 48, h - 64);
+  // Sonnen-Emblem
+  const cx = w / 2,
+    cy = (h - 28) / 2 + 6,
+    r = Math.min(w, h) * 0.17;
+  c.fillStyle = gold;
+  c.beginPath();
+  c.arc(cx, cy, r, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = gold;
+  c.lineWidth = 5;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    c.beginPath();
+    c.moveTo(cx + Math.cos(a) * r * 1.3, cy + Math.sin(a) * r * 1.3);
+    c.lineTo(cx + Math.cos(a) * r * (k % 2 ? 1.6 : 1.85), cy + Math.sin(a) * r * (k % 2 ? 1.6 : 1.85));
+    c.stroke();
+  }
+  c.fillStyle = '#' + base.clone().multiplyScalar(0.7).getHexString();
+  c.beginPath();
+  c.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+  c.fill();
+  // Fransen
+  c.fillStyle = gold;
+  for (let x = 6; x < w - 6; x += 8) c.fillRect(x, h - 22, 3, 22);
+  // Verblassung/Schmutz
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(255,240,210,0.10)');
+  g.addColorStop(1, 'rgba(40,25,10,0.22)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h - 22);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  bannerTexCache.set(key, t);
+  return t;
 }
 
 function addRamp(buf: GeoBuf, r: Ramp, color: THREE.Color) {
@@ -247,7 +458,7 @@ export class MapRenderer {
     this.group.add(this.hemi);
     const hdrSun = photoSunDir(map.theme);
     // bedeckter Himmel ohne klare Sonne → weicheres, schwächeres Sonnenlicht
-    this.sun = new THREE.DirectionalLight(T.sunColor, T.sunIntensity * (photoSky && !hdrSun ? 0.55 : 1));
+    this.sun = new THREE.DirectionalLight(T.sunColor, T.sunIntensity * (photoSky && !hdrSun ? 0.55 : hdrSun && !T.night ? SUNNY_SUN : 1));
     const d = hdrSun ?? new THREE.Vector3(...T.sunDir).normalize();
     this.sunDirection = d.clone();
     const half = Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) / 2;
@@ -505,6 +716,12 @@ export class MapRenderer {
       }
       const nf = NF_WALL[this.map.theme]?.[b.mat];
       if (nf) color.multiply(new THREE.Color(nf.tint));
+      const cover = coverKind(b, this.map.brushes);
+      if (cover) {
+        addCover(cover, b, buf, nf ? nf.mat : b.mat, color);
+        this.coverCount++;
+        continue;
+      }
       addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
       if (b.style === 'container') extras.push(this.containerDetail(b));
     }
@@ -524,6 +741,8 @@ export class MapRenderer {
     for (const e of extras) this.group.add(e);
   }
 
+  /** Deckungsblöcke mit Detailmodell (Diagnose) */
+  coverCount = 0;
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
   facadeBoxes = 0;
   decalCount = 0;
@@ -837,34 +1056,82 @@ export class MapRenderer {
         break;
       }
       case 'crane': {
+        // Turmdrehkran als Fachwerk: dunkler, massiver Kern füllt die Kollisionsbox (2,4 × 2,4 m) – man sieht,
+        // dass man nicht hindurchschießen kann –, außen gelbe Eckstiele, Riegel und Diagonalen; Ausleger als Dreigurt
         const h = size.y;
         const col = d.color ?? 0xd9a21c;
-        const mat = this.std(col, 0.55, 0.5);
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(2.4, h, 2.4), mat);
-        tower.position.y = h / 2;
-        // Gitter-Andeutung durch dunkle Streben
-        const strutMat = this.std(0x222222, 0.6, 0.5);
-        for (let y = 2; y < h; y += 3) {
-          const s = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.15, 2.5), strutMat);
-          s.position.y = y;
-          g.add(s);
+        const yellow: THREE.BufferGeometry[] = [];
+        const dark: THREE.BufferGeometry[] = [];
+        const beam = (list: THREE.BufferGeometry[], a: THREE.Vector3, b: THREE.Vector3, t: number) => {
+          const len = a.distanceTo(b);
+          const geo = new THREE.BoxGeometry(t, t, len);
+          const m = new THREE.Matrix4().lookAt(b, a, Math.abs(b.y - a.y) > len * 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0));
+          m.setPosition(a.clone().add(b).multiplyScalar(0.5));
+          list.push(geo.applyMatrix4(m));
+        };
+        const hw = 1.2 - 0.09;
+        dark.push(new THREE.BoxGeometry(1.95, h, 1.95).translate(0, h / 2, 0));
+        const corners = [
+          [-hw, -hw],
+          [hw, -hw],
+          [hw, hw],
+          [-hw, hw],
+        ];
+        for (const [x, z] of corners) beam(yellow, V(x, 0, z), V(x, h, z), 0.18);
+        const seg = 2.4;
+        for (let y = 0; y + 0.01 < h; y += seg) {
+          const y1 = Math.min(h, y + seg);
+          for (let k = 0; k < 4; k++) {
+            const [x0, z0] = corners[k],
+              [x1, z1] = corners[(k + 1) % 4];
+            beam(yellow, V(x0, y1, z0), V(x1, y1, z1), 0.1);
+            const up = (Math.floor(y / seg) + k) % 2 === 0;
+            beam(yellow, V(x0, up ? y : y1, z0), V(x1, up ? y1 : y, z1), 0.08);
+          }
         }
-        const boom = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 34), mat);
-        boom.position.set(0, h + 0.7, -10);
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), this.std(0x2b2f36, 0.4, 0.6));
-        cab.position.set(0, h - 1.5, -2.2);
-        const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 4), this.std(0x555555, 0.8));
-        counter.position.set(0, h + 0.4, 6);
-        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h * 0.6, 4), strutMat);
-        cable.position.set(0, h - h * 0.3, -22);
-        const hook = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.6), strutMat);
-        hook.position.set(0, h * 0.4, -22);
+        // Ausleger (−z) und Gegenausleger (+z): zwei Untergurte, ein Obergurt, Diagonalen
+        const truss = (z0: number, z1: number, y0: number) => {
+          const top = y0 + 1.5;
+          for (const x of [-0.65, 0.65]) beam(yellow, V(x, y0, z0), V(x, y0, z1), 0.12);
+          beam(yellow, V(0, top, z0), V(0, top, z1 * 0.97), 0.12);
+          const n = Math.max(2, Math.round(Math.abs(z1 - z0) / 1.6));
+          for (let i = 0; i <= n; i++) {
+            const z = z0 + ((z1 - z0) * i) / n;
+            beam(yellow, V(-0.65, y0, z), V(0.65, y0, z), 0.07);
+            if (i < n) {
+              const zn = z0 + ((z1 - z0) * (i + 1)) / n;
+              for (const x of [-0.65, 0.65]) beam(yellow, V(x, y0, i % 2 ? z : zn), V(0, top, i % 2 ? zn : z), 0.07);
+            }
+          }
+        };
+        truss(-1.2, -27, h + 0.2);
+        truss(1.2, 10, h + 0.2);
+        // Turmspitze mit Abspannseilen
+        const apex = V(0, h + 6.5, 0);
+        for (const [x, z] of corners) beam(yellow, V(x * 0.6, h + 0.2, z * 0.6), apex, 0.12);
+        beam(dark, apex, V(0, h + 1.7, -26.5), 0.04);
+        beam(dark, apex, V(0, h + 1.7, 9.5), 0.04);
+        // Betongewichte am Gegenausleger, Kabine, Laufkatze mit Seil und Haken
+        for (let i = 0; i < 3; i++) dark.push(new THREE.BoxGeometry(2.2, 1.6, 0.9).translate(0, h - 0.7, 6.5 + i * 1.0));
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.4), this.std(0x2b2f36, 0.4, 0.6));
+        cab.position.set(1.6, h - 1.1, -1.6);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.24, 1.0, 0.04), this.std(0x9fc3d6, 0.08, 0.6));
+        glass.position.set(1.6, h - 0.6, -2.82);
+        const cableLen = h * 0.55;
+        beam(dark, V(0, h + 0.1, -20), V(0, h + 0.1 - cableLen, -20), 0.04);
+        yellow.push(new THREE.BoxGeometry(0.7, 0.9, 0.5).translate(0, h + 0.1 - cableLen - 0.45, -20));
+        dark.push(new THREE.BoxGeometry(1.4, 0.35, 1.4).translate(0, h + 0.05, -20));
+        const ym = new THREE.Mesh(mergeGeometries(yellow.map((q) => (q.index ? q.toNonIndexed() : q)))!, this.std(col, 0.5, 0.55));
+        const dm = new THREE.Mesh(mergeGeometries(dark.map((q) => (q.index ? q.toNonIndexed() : q)))!, this.std(0x3a3f46, 0.7, 0.4));
+        for (const m of [ym, dm]) this.disposables.push(m.geometry);
         const warn = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), this.glow(0xff2a1a, 6));
-        warn.position.set(0, h + 1.6, -26);
+        warn.position.set(0, h + 1.8, -27);
         warn.userData.noShadow = true;
-        g.add(tower, boom, cab, counter, cable, hook, warn);
-        warn.userData.dynamic = true;
-        this.animated.push((t) => (warn.visible = Math.sin(t * 3) > 0));
+        const warn2 = warn.clone();
+        warn2.position.set(0, h + 6.8, 0);
+        g.add(ym, dm, cab, glass, warn, warn2);
+        warn.userData.dynamic = warn2.userData.dynamic = true;
+        this.animated.push((t) => (warn.visible = warn2.visible = Math.sin(t * 3) > 0));
         break;
       }
       case 'vehicle': {
@@ -917,18 +1184,53 @@ export class MapRenderer {
         break;
       }
       case 'banner': {
-        const tex = d.text ? textTexture(d.text, { bg: '#' + (d.color ?? 0x20262e).toString(16).padStart(6, '0'), color: '#f2f2f2', w: 256, h: Math.max(64, Math.round((256 * size.y) / Math.max(0.1, size.x))) }) : null;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.y), new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : (d.color ?? 0x8a3a1c), map: tex ?? null, roughness: 0.9, side: THREE.DoubleSide }));
-        g.add(m);
-        if (!d.text) {
-          // Emblem
-          const emb = new THREE.Mesh(new THREE.CircleGeometry(Math.min(size.x, size.y) * 0.28, 24), this.std(0xe8c26a, 0.6, 0.3));
-          emb.position.z = 0.01;
-          g.add(emb);
-          const emb2 = emb.clone();
-          emb2.position.z = -0.01;
-          emb2.rotation.y = Math.PI;
-          g.add(emb2);
+        // Stoffbanner: Webstoff mit Bordüre und Emblem, leicht im Wind gewellt, an einer Stange,
+        // die mit Seilen an den nächsten Hauswänden links und rechts hängt (sonst schwebt es)
+        const tex = d.text
+          ? textTexture(d.text, { bg: '#' + (d.color ?? 0x20262e).toString(16).padStart(6, '0'), color: '#f2f2f2', w: 256, h: Math.max(64, Math.round((256 * size.y) / Math.max(0.1, size.x))) })
+          : bannerTexture(d.color ?? 0x8a3a1c, size.x / Math.max(0.1, size.y));
+        const geo = new THREE.PlaneGeometry(size.x, size.y, 12, 8);
+        const pa = geo.attributes.position as THREE.BufferAttribute;
+        for (let k = 0; k < pa.count; k++) {
+          const x = pa.getX(k),
+            y = pa.getY(k);
+          const hang = (size.y / 2 - y) / size.y; // 0 oben … 1 unten
+          pa.setZ(k, Math.sin((x / size.x) * Math.PI * 2.2 + 0.6) * 0.09 * (0.3 + hang) + hang * hang * 0.12);
+        }
+        geo.computeVertexNormals();
+        const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide }));
+        g.add(cloth);
+        const top = size.y / 2 + 0.05;
+        const metal = this.std(0x3a3d42, 0.45, 0.8);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, size.x + 0.3, 8).rotateZ(Math.PI / 2), metal);
+        rod.position.y = top;
+        g.add(rod);
+        for (const sx of [-1, 1]) {
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), metal);
+          cap.position.set((sx * (size.x + 0.3)) / 2, top, 0);
+          g.add(cap);
+        }
+        // Wände entlang der Bannerachse suchen (Weltkoordinaten), Seile dorthin spannen
+        const yaw = d.yaw ?? 0;
+        const ax = Math.cos(yaw),
+          az = -Math.sin(yaw);
+        const wy = d.pos.y + top + 0.6;
+        const solid = (x: number, z: number) => this.map.brushes.some((b) => b.mat !== 'clip' && x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && wy >= b.min.y && wy <= b.max.y);
+        const rope = this.std(0x2a2a2a, 0.9);
+        for (const sx of [-1, 1]) {
+          let t = size.x / 2 + 0.5;
+          while (t < 22 && !solid(d.pos.x + ax * t * sx, d.pos.z + az * t * sx)) t += 0.25;
+          if (t >= 22) t = size.x / 2 + 2.5; // keine Wand: kurzes Seil nach oben zu einem Mast-Ende
+          const a = V((sx * (size.x + 0.3)) / 2, top, 0),
+            b = V(sx * (t - 0.05), top + 0.6, 0);
+          const len = a.distanceTo(b);
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 4), rope);
+          c.position.copy(a).add(b).multiplyScalar(0.5);
+          c.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+          c.userData.noShadow = true;
+          const hook = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.12), metal);
+          hook.position.copy(b);
+          g.add(c, hook);
         }
         break;
       }
