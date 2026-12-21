@@ -7,6 +7,7 @@ import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
+import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
 import { buildHeli } from './vehicles';
@@ -58,6 +59,9 @@ export class GeoBuf {
   uv: number[] = [];
   col: number[] = [];
   idx: number[] = [];
+  /** Unter- und Oberkante des Bauteils je Ecke (Wand-Verwitterung im Shader: Schmutzkante unten, Regenspuren oben) */
+  ext: number[] = [];
+  extCur: [number, number] = [0, 0];
   constructor(readonly scale: number) {}
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number], uvOffset = 0) {
     const base = this.pos.length / 3;
@@ -67,6 +71,7 @@ export class GeoBuf {
       const arr = [p.x, p.y, p.z];
       this.uv.push(arr[uvAxes[0]] / this.scale + uvOffset, arr[uvAxes[1]] / this.scale);
       this.col.push(color.r, color.g, color.b);
+      this.ext.push(this.extCur[0], this.extCur[1]);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -78,6 +83,7 @@ export class GeoBuf {
       const arr = [p.x, p.y, p.z];
       this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
       this.col.push(color.r, color.g, color.b);
+      this.ext.push(this.extCur[0], this.extCur[1]);
     }
     this.idx.push(base, base + 1, base + 2);
   }
@@ -87,6 +93,7 @@ export class GeoBuf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('wext', new THREE.Float32BufferAttribute(this.ext, 2));
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -693,9 +700,11 @@ export class MapRenderer {
 
   private buildGeometry() {
     const bufs = new Map<MaterialId, GeoBuf>();
+    let curExt: [number, number] = [0, 0];
     const buf = (m: MaterialId) => {
       let b = bufs.get(m);
       if (!b) bufs.set(m, (b = new GeoBuf(matScale(m))));
+      b.extCur = curExt;
       return b;
     };
     const extras: THREE.Object3D[] = [];
@@ -716,6 +725,7 @@ export class MapRenderer {
       }
       const nf = NF_WALL[this.map.theme]?.[b.mat];
       if (nf) color.multiply(new THREE.Color(nf.tint));
+      curExt = [min.y, max.y];
       const cover = coverKind(b, this.map.brushes);
       if (cover) {
         addCover(cover, b, buf, nf ? nf.mat : b.mat, color);
@@ -725,6 +735,7 @@ export class MapRenderer {
       addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
       if (b.style === 'container') extras.push(this.containerDetail(b));
     }
+    curExt = [0, 0];
     for (const r of this.map.ramps) addRamp(buf(r.mat), r, new THREE.Color(0xffffff));
     for (const [m, b] of bufs) {
       if (!b.pos.length) continue;
@@ -746,12 +757,25 @@ export class MapRenderer {
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
   facadeBoxes = 0;
   decalCount = 0;
+  /** Lichtflecken bei Nacht (Diagnose) */
+  glowCount = 0;
   /** Fenster, Türen, Rolltore, Fallrohre usw. auf den Gebäudeblöcken (nur Optik, siehe facades.ts) */
   private buildFacadeDetail() {
     const f = buildFacades(this.map, this.quality.textures, this.quality.decorDetail);
     this.facadeBoxes = f.boxes;
     this.group.add(f.group);
     this.disposables.push(...f.geometries);
+    // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)
+    if (this.theme.night) {
+      const glow = buildGlow(planGlow(this.map, f.plan));
+      if (glow) {
+        this.glowCount = (glow.geometry.index?.count ?? 0) / 6;
+        this.group.add(glow);
+        const gm = glow.material as THREE.MeshBasicMaterial;
+        this.disposables.push(glow.geometry, gm);
+        if (gm.map) this.disposables.push(gm.map);
+      }
+    }
     // Flecken, Risse, Kanaldeckel, Plakate, Graffiti … (1 Draw Call)
     const d = buildDecals(this.map, f.spots);
     this.decalCount = d.count;

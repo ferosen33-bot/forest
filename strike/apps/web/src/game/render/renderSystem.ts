@@ -40,7 +40,7 @@ export class RenderSystem {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping; // Tone-Mapping erfolgt im Effekt-Pass
     // weiche Filterung: feine Schatten (Fugen, Kanten) treppen bei kräftiger Sonne sonst sichtbar ab
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
     const gl = this.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');

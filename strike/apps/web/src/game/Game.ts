@@ -53,7 +53,7 @@ import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
-import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, photoSunDir, SUNNY_ENV } from './render/sky';
+import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
@@ -377,9 +377,11 @@ export class Game {
       void loadSkyBackground(map.theme)
         .then((bg) => {
           if (loadToken !== this.mapLoadToken) return bg.dispose();
+          // Nacht: Himmel abgedunkelt/eingefärbt, Nebel in der Map-Farbe (statt des hellen Foto-Horizonts)
+          if (theme.night) bg = nightSky(bg);
           this.scene.background = bg;
           this.scene.backgroundIntensity = 1;
-          const hc = horizonColor(bg);
+          const hc = theme.night ? null : horizonColor(bg);
           if (hc && this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(hc);
         })
         .catch(() => this.scene.add(createSky(theme)));

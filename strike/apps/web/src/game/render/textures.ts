@@ -376,10 +376,10 @@ const matCache = new Map<string, THREE.MeshStandardMaterial>();
 function weathering(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 wext;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec2 vWExt;')
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);',
+        '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);\nvWExt = wext;',
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
@@ -387,6 +387,7 @@ function weathering(m: THREE.MeshStandardMaterial) {
         `#include <common>
 varying vec3 vWPos;
 varying vec3 vWNrm;
+varying vec2 vWExt;
 float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -399,12 +400,21 @@ float wNoise(vec3 x) {
         `#include <map_fragment>
 float wMacro = wNoise(vWPos * 0.13) * 0.6 + wNoise(vWPos * 0.47 + 7.3) * 0.4;
 float wVert = 1.0 - smoothstep(0.35, 0.65, abs(vWNrm.y));
-float wGrime = wVert * (1.0 - smoothstep(0.0, 0.7 + 0.45 * wNoise(vWPos * vec3(1.3, 0.0, 1.3)), vWPos.y));
-diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);`,
+// Bauteile mit bekannter Unter-/Oberkante (Attribut wext): Schmutzkante ab ihrer Unterkante, Regenspuren von der Oberkante
+float wTall = step(vWExt.x + 2.5, vWExt.y);
+float wBase = wTall > 0.5 ? vWExt.x : 0.0;
+float wGrime = wVert * (1.0 - smoothstep(0.0, 0.7 + 0.45 * wNoise(vWPos * vec3(1.3, 0.0, 1.3)), vWPos.y - wBase));
+float wU = vWPos.x * abs(vWNrm.z) + vWPos.z * abs(vWNrm.x);
+float wD = vWExt.y - vWPos.y;
+float wStreak = wNoise(vec3(wU * 4.2, wD * 0.18, 2.3)) * wNoise(vec3(wU * 0.85 + 3.1, wD * 0.08, 7.7));
+float wReach = 1.5 + 5.5 * wNoise(vec3(wU * 0.37, 0.0, 11.0));
+float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smoothstep(0.1, wReach, wD)), 0.55 * (1.0 - smoothstep(0.05, 0.45, wD)));
+diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, wGrime * 0.6);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain);');
   };
-  m.customProgramCacheKey = () => 'weathering';
+  m.customProgramCacheKey = () => 'weathering2';
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

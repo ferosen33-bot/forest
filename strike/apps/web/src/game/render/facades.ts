@@ -17,7 +17,7 @@ import { signGeometry, signMaterial } from './signs';
  *   `buildFacades` macht daraus wenige zusammengefasste Meshes (ein Draw Call je Material).
  */
 
-export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
+export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
 export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin';
 
 export interface FacadeBox {
@@ -283,8 +283,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     if (shutterMode !== 'closed') {
       if (lit) {
         const k = (seed >>> 14) % 3;
-        const c: RGB = k === 0 ? [1.35, 0.98, 0.56] : k === 1 ? [0.62, 0.88, 1.25] : [1.1, 0.72, 1.0];
-        box(f, ua, ub, va + t * 0.6, vb - t, 0, 0.012, 'lit', c, 'window');
+        const c: RGB = k === 0 ? [1.2, 0.86, 0.5] : k === 1 ? [0.62, 0.86, 1.15] : [1.0, 0.66, 0.92];
+        box(f, ua, ub, va + t * 0.6, vb - t, 0, 0.012, 'room', c, 'window');
       } else {
         const s = 0.85 + ((seed >>> 6) % 30) / 100;
         box(f, ua, ub, va + t * 0.6, vb - t, 0, 0.012, 'glass', [s, s, s], 'window');
@@ -459,7 +459,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const bw = L / nb;
       const beams = style === 'med' && fh % 100 < 35;
       const pipeSide = style !== 'med' && (fh >>> 7) % 100 < 45 ? (fh >>> 3) & 1 : -1;
-      const ledge = style === 'urban' && (fh >>> 11) % 100 < 70;
+      const ledge = style === 'urban' ? (fh >>> 11) % 100 < 70 : style === 'med' && (fh >>> 11) % 100 < 55;
       // Near-Future: Glasfassaden-Bänder, Stahl-Lisenen und Geschoss-Lichtband (je Fläche per Zufall, deterministisch)
       const curtain = style !== 'ind' && L >= 8 && f.top - f.base >= 6.5 && (fh >>> 13) % 100 < 35;
       const fins = style !== 'ind' && f.top - f.base >= 5.5 && (fh >>> 23) % 100 < 45;
@@ -478,6 +478,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         const r = (bh % 1000) / 1000;
         const walk = clear(f, ua + 0.15, ub - 0.15, g + 0.05, g + 2.1, 0.3);
         let gap: readonly [number, number, number] | null = null;
+        let signed = false;
         if (walk) {
           let win = false,
             door = false;
@@ -499,8 +500,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
             else if (r < 0.85) win = windowAt(f, uc, g + 1.0, 1.15, 1.4, bh, true);
           }
           if (gap && sw >= 1.6) {
-            if (door && shopDoor) signAt(f, uc, sw, gap[2] + 0.14, bh);
-            else if (!door && shopRoll) signAt(f, uc, sw, gap[2] + 0.12, bh);
+            if (door && shopDoor) signed = signAt(f, uc, sw, gap[2] + 0.14, bh);
+            else if (!door && shopRoll) signed = signAt(f, uc, sw, gap[2] + 0.12, bh);
           }
           // freie Wandstücke und Türen merken (Plakate, Graffiti, Hausnummern; siehe decals.ts)
           const spot = (kind: FacadeSpot['kind'], u0: number, u1: number) => {
@@ -532,7 +533,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
               const cs = hash32(bh, k, 13);
               const lit = (night || dusk) && cs % 100 < (night ? 40 : 15);
               const tint: RGB = map.theme === 'desert' || map.theme === 'ruins' ? [1.05, 0.95, 0.85] : [0.85, 0.95, 1.1];
-              box(f, ca, cb, va, vb, 0, 0.02, lit ? 'lit' : 'glass', lit ? [0.32, 0.4, 0.5] : tint, 'window');
+              box(f, ca, cb, va, vb, 0, 0.02, lit ? 'room' : 'glass', lit ? [0.78, 0.86, 1.0] : tint, 'window');
               const mc: RGB = [0.55, 0.58, 0.62];
               box(f, ca, cb, va - 0.06, va, 0, 0.07, 'metal_dark', mc, 'window');
               box(f, ca, cb, vb, vb + 0.06, 0, 0.07, 'metal_dark', mc, 'window');
@@ -557,12 +558,54 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         // Gesims zwischen Erdgeschoss und 1. OG
         const la = Math.max(ua, f.u0 + 0.06),
           lb = Math.min(ub, f.u1 - 0.06);
-        if (ledge && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
+        if (ledge && style === 'urban' && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
+        // Wüste: schlankes, hell gestrichenes Geschossband (nicht hinter einem Ladenschild)
+        if (ledge && style === 'med' && !signed && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.18, 0.07)) box(f, la, lb, g + 3.02, g + 3.16, 0, 0.05, 'paint', [0.9, 0.85, 0.74], 'ledge');
         // Holzbalken-Köpfe unter der Dachkante (Wüste)
         if (beams && f.top - g >= 3.5) {
           const v = f.top - 0.55;
           for (let u = ua + 0.5; u < ub - 0.3; u += 1.0)
             if (clear(f, u - 0.09, u + 0.09, v, v + 0.17, 0.32)) box(f, u - 0.09, u + 0.09, v, v + 0.17, 0, 0.32, 'wood', [0.62, 0.48, 0.36], 'beam');
+        }
+      }
+      // Eck-Lisenen: flacher Pfeiler in der Wandoberfläche an echten Gebäudeecken, vom Boden bis unter das Dachgesims
+      const wm = WALL_FMAT[b.mat];
+      if (wm && f.top - f.base >= 3.5 && L >= 4 && (fh >>> 27) % 100 < 80) {
+        const pw = style === 'ind' ? 0.46 : 0.38,
+          pd = 0.05;
+        const k = style === 'med' ? 0.84 : style === 'ind' ? 0.78 : 0.88;
+        for (const end of [0, 1]) {
+          const uEdge = end ? f.u1 : f.u0;
+          const dir = end ? -1 : 1;
+          const ua = end ? f.u1 - pw : f.u0 - pd,
+            ub = end ? f.u1 + pd : f.u0 + pw;
+          const [px, , pz] = pt(f, uEdge + dir * pw * 0.5, 0, 0.4);
+          let g = W.ground(px, pz, f.base + 1.2);
+          if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+          g0 = g;
+          const vb = f.top - (style === 'urban' ? 0.5 : style === 'med' ? 0.3 : 0.24);
+          if (vb - g < 2.5) continue;
+          // echte Ecke: hinter der Kante geht die Wand nicht weiter (kein anschließender Block in derselben Flucht)
+          const corner = [g + 1.2, (g + vb) / 2, vb - 0.3].every((v) => {
+            const [x, y, z] = pt(f, uEdge - dir * 0.12, v, -0.12);
+            return !W.solid(x, y, z);
+          });
+          if (!corner) continue;
+          let free = true;
+          for (const w of [0.02, pd + 0.04])
+            for (let j = 0, n = Math.ceil((vb - g) / 0.5); j <= n && free; j++)
+              for (const u of [ua + 0.01, (ua + ub) / 2, ub - 0.01]) {
+                const v = g + 0.05 + ((vb - g - 0.06) * j) / n;
+                const [x, y, z] = pt(f, u, v, w);
+                if (!W.inBounds(x, z) || W.solid(x, y, z)) {
+                  free = false;
+                  break;
+                }
+              }
+          if (!free) continue;
+          box(f, ua, ub, g, vb, 0, pd, wm, [k, k, k * 0.97], 'fin');
+          // Überstand um die Ecke: Rückseite kann sichtbar sein
+          out[out.length - 1].back = -1;
         }
       }
       // Fallrohr an einem Ende der Fläche
@@ -857,23 +900,34 @@ class Buf {
   uv: number[] = [];
   col: number[] = [];
   idx: number[] = [];
+  /** nur bei `local`: Breite/Höhe der Fläche in Metern (für den Zimmer-Shader) */
+  size: number[] = [];
   constructor(
     readonly scale: number,
     readonly rotUv: boolean,
+    /** UVs je Fläche 0..1 (von außen gesehen links unten → rechts oben) statt aus Weltkoordinaten */
+    readonly local = false,
   ) {}
   face(p: number[][], n: [number, number, number], c: RGB, ua: number, va: number) {
-    // p: 4 Ecken; UVs aus Weltkoordinaten
+    // p: 4 Ecken (von außen gesehen: links unten, rechts unten, rechts oben, links oben); UVs aus Weltkoordinaten
     const base = this.pos.length / 3;
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    for (const q of p) {
+    const w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
+      h = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]);
+    p.forEach((q, i) => {
       this.pos.push(q[0], q[1], q[2]);
       this.nor.push(n[0], n[1], n[2]);
-      const u = q[ua] / this.scale,
-        v = q[va] / this.scale;
-      if (this.rotUv) this.uv.push(v, u);
-      else this.uv.push(u, v);
+      if (this.local) {
+        this.uv.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0);
+        this.size.push(w, h);
+      } else {
+        const u = q[ua] / this.scale,
+          v = q[va] / this.scale;
+        if (this.rotUv) this.uv.push(v, u);
+        else this.uv.push(u, v);
+      }
       this.col.push(c[0], c[1], c[2]);
-    }
+    });
   }
   box(b: FacadeBox) {
     const [x0, y0, z0] = b.min,
@@ -892,6 +946,7 @@ class Buf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.local) g.setAttribute('rsize', new THREE.Float32BufferAttribute(this.size, 2));
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -915,12 +970,84 @@ let glassMat: THREE.MeshStandardMaterial | null = null;
 let litMat: THREE.MeshBasicMaterial | null = null;
 const rollMats = new Map<string, THREE.MeshStandardMaterial>();
 
+let roomMat: THREE.MeshBasicMaterial | undefined;
+/**
+ * Beleuchtete Fenster als „Zimmer“ statt flacher Leuchtfläche (nur Shader, keine Texturen):
+ * Deckenlicht oben heller, Möbel-Silhouetten unten, bei manchen Fenstern Jalousien oder Vorhänge,
+ * Helligkeit und Lichtfarbe je Fenster verschieden. Breite Glasbänder werden in Büro-Abschnitte von ~1,5 m
+ * geteilt, von denen nur ein Teil beleuchtet ist (der Rest bleibt dunkles Glas).
+ */
+function roomMaterial() {
+  const m = new THREE.MeshBasicMaterial({ name: 'facadeRoom', color: 0xffffff, vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 rsize;\nvarying vec2 vRUv;\nvarying vec2 vRSize;\nvarying vec3 vROrigin;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vRUv = uv; vRSize = rsize;
+vec3 rN = normalize(mat3(modelMatrix) * normal);
+vec3 rT = vec3(rN.z, 0.0, -rN.x);
+vROrigin = (modelMatrix * vec4(transformed, 1.0)).xyz - rT * uv.x * rsize.x - vec3(0.0, uv.y * rsize.y, 0.0);`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vRUv; varying vec2 vRSize; varying vec3 vROrigin;
+float rHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float cells = max(1.0, floor(vRSize.x / 1.5 + 0.5));
+  float ci = min(floor(vRUv.x * cells), cells - 1.0);
+  float cu = fract(vRUv.x * cells);
+  // hohe Glasflächen: je Geschoss (~3,2 m) ein eigener Raum
+  float floors = max(1.0, floor(vRSize.y / 3.2 + 0.5));
+  float fi = min(floor(vRUv.y * floors), floors - 1.0);
+  vec3 seedP = floor(vROrigin * 4.0 + 0.5) + vec3(ci * 7.0, fi * 13.0, ci * 3.0);
+  float h1 = rHash(seedP), h2 = rHash(seedP + 17.0), h3 = rHash(seedP + 41.0), h4 = rHash(seedP + 73.0);
+  float on = cells * floors > 1.5 ? step(0.45, h1) : 1.0;
+  float roomH = vRSize.y / floors;
+  float y = fract(vRUv.y * floors - 1e-4);
+  float ym = y * roomH;
+  // Deckenlicht: oben hell, nach unten abfallend; Lampe als heller Fleck
+  float lamp = exp(-pow((cu - (0.3 + 0.4 * h2)) * 3.2, 2.0)) * smoothstep(0.55, 1.0, y);
+  float room = mix(0.42, 1.0, smoothstep(0.05, 0.95, y)) + 0.35 * lamp;
+  // Möbel / Raumteiler: dunkle Rechtecke im unteren Drittel
+  float fx = floor(cu * (3.0 + floor(h3 * 3.0)));
+  float furn = step(rHash(seedP + fx * 5.0 + 3.0), 0.55) * step(ym, 0.3 + 0.55 * rHash(seedP + fx * 9.0));
+  room *= 1.0 - 0.65 * furn;
+  // Rückwand-Kante (Raumtiefe)
+  room *= mix(0.78, 1.0, smoothstep(0.0, 0.18, min(cu, 1.0 - cu)));
+  // Jalousien (horizontale Lamellen) oder seitliche Vorhänge
+  float blind = step(0.72, h4);
+  float slat = 0.55 + 0.45 * step(0.45, fract(ym / 0.055));
+  float blindDown = step(1.0 - (0.35 + 0.5 * h2), y);
+  room *= mix(1.0, slat * 0.75, blind * blindDown);
+  float curtain = step(h4, 0.25) * (1.0 - smoothstep(0.12, 0.2, min(cu, 1.0 - cu)));
+  room *= 1.0 - 0.55 * curtain;
+  // Helligkeit und Farbtemperatur je Fenster
+  float lvl = mix(0.45, 0.95, h2);
+  vec3 temp = mix(vec3(1.0, 0.82, 0.62), vec3(0.78, 0.9, 1.08), step(0.6, h3));
+  vec3 lit = diffuseColor.rgb * mix(vec3(1.0), temp, 0.35) * room * lvl;
+  diffuseColor.rgb = mix(vec3(0.012, 0.014, 0.02), lit, on);
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => 'facadeRoom2';
+  return m;
+}
+
 function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
   const s = SURF[m];
   if (s) return surfaceMaterial(s, quality);
   if (m === 'glass')
     return (glassMat ??= new THREE.MeshStandardMaterial({ name: 'facadeGlass', color: 0x161b1f, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.1, vertexColors: true }));
   if (m === 'lit') return (litMat ??= new THREE.MeshBasicMaterial({ name: 'facadeLit', color: 0xffffff, vertexColors: true }));
+  if (m === 'room') return (roomMat ??= roomMaterial());
   // Rolltor: Wellblech-Textur (Container-Scan), quer gelegt
   let r = rollMats.get(quality);
   if (!r) {
@@ -944,17 +1071,17 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
 }
 
 /** Baut die Fassaden einer Map als wenige zusammengefasste Meshes. */
-export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; spots: FacadeSpot[] } {
+export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; spots: FacadeSpot[]; plan: ReturnType<typeof facadePlan> } {
   const group = new THREE.Group();
   group.name = 'facades';
   const plan = facadePlan(map);
   let boxes = plan.boxes;
   // geringe Detailstufe: nur die großen Formen (keine Lamellen/Sprossen/Gitter)
-  if (detail < 0.5) boxes = boxes.filter((b) => b.depth >= 0.03 || b.kind !== 'window' || b.mat === 'glass' || b.mat === 'lit');
+  if (detail < 0.5) boxes = boxes.filter((b) => b.depth >= 0.03 || b.kind !== 'window' || b.mat === 'glass' || b.mat === 'lit' || b.mat === 'room');
   const bufs = new Map<FacadeMat, Buf>();
   for (const b of boxes) {
     let buf = bufs.get(b.mat);
-    if (!buf) bufs.set(b.mat, (buf = new Buf(b.mat === 'roll' ? matScale('container_red') : SURF[b.mat] ? matScale(SURF[b.mat]!) : 1, b.mat === 'roll')));
+    if (!buf) bufs.set(b.mat, (buf = new Buf(b.mat === 'roll' ? matScale('container_red') : SURF[b.mat] ? matScale(SURF[b.mat]!) : 1, b.mat === 'roll', b.mat === 'room')));
     buf.box(b);
   }
   const geometries: THREE.BufferGeometry[] = [];
@@ -963,8 +1090,8 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     const geo = buf.build();
     const mesh = new THREE.Mesh(geo, material(m, quality));
     mesh.name = `brushes:facade:${m}`;
-    mesh.receiveShadow = m !== 'lit';
-    mesh.castShadow = m !== 'lit' && m !== 'glass';
+    mesh.receiveShadow = m !== 'lit' && m !== 'room';
+    mesh.castShadow = m !== 'lit' && m !== 'room' && m !== 'glass';
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     geometries.push(geo);
@@ -982,5 +1109,5 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     group.add(mesh);
     geometries.push(geo);
   }
-  return { group, boxes: boxes.length, geometries, spots: plan.spots };
+  return { group, boxes: boxes.length, geometries, spots: plan.spots, plan };
 }
