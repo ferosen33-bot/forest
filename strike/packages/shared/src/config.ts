@@ -159,6 +159,9 @@ export const ZOMBIE = {
   respawnDelay: 4,
   /** Atempause nach gehaltenem Abschnitt: so lange keine neuen Horden-Zombies (s) */
   calmAfterHold: 10,
+  /** Kleine Gruppen: feste Horde-Anteile × clamp(Startgröße / smallGroupFull, smallGroupMin, 1) */
+  smallGroupFull: 8,
+  smallGroupMin: 0.4,
   /** Checkpoint-Nachschub: Heilung */
   checkpointHeal: 30,
 } as const;

@@ -425,7 +425,9 @@ export class ZombieMode implements GameMode {
     const st = this.stages[this.stage];
     const surge = this.stageStarted && st && st.action.kind !== 'switch' ? 6 : 0;
     const ramp = Math.min(1, 0.2 + (now - this.liveAt) / 90);
-    const base = (3 + humans.length * 1.8 + this.stage * 2 + surge) * ramp;
+    // Kleine Gruppen: die festen Anteile (Grundbestand, Etappenzuschlag, Welle) mit der Startgröße abschwächen
+    const small = Math.min(1, Math.max(ZOMBIE.smallGroupMin, this.startHumans / ZOMBIE.smallGroupFull));
+    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp;
     const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
     const alive = this.npcs.filter((n) => n.alive).length;
     if (alive < want && this.sim.tick % 24 === 0 && now >= this.calmUntil) this.spawnNpc(humans);

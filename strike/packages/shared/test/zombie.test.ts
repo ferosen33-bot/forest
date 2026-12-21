@@ -63,7 +63,8 @@ describe('Zombie Escape', () => {
     sim.spawnPlayer(p, { pos: { x: 30, y: 0, z: 58 }, yaw: 0 }, true);
     p.hp = 1e9; // für den Test praktisch unverwundbar
     drive(sim, 26 * 64);
-    expect(mode.npcs.length).toBeGreaterThan(3);
+    // allein: Horde bewusst klein (feste Anteile × ZOMBIE.smallGroupMin), aber sie kommt
+    expect(mode.npcs.length).toBeGreaterThanOrEqual(3);
     expect(sim.world.isEnabled('gate1')).toBe(false);
     expect(mode.stage).toBe(1);
   });
@@ -219,5 +220,30 @@ describe('Zombie Escape', () => {
     sim.spawnPlayer(z, { pos: { x: -60, y: 0, z: 60 }, yaw: 0 }, true);
     drive(sim, 30);
     expect(sim.botGoal!(h)!.direct).toBeFalsy();
+  });
+
+  it('Kleine Gruppen: Horde fällt kleiner aus (feste Anteile mit der Startgröße abgeschwächt)', () => {
+    // Gleiche Runde zweimal: einmal mit Abschwächung, einmal ohne (smallGroupMin = 1)
+    const peak = (min: number) => {
+      const z = ZOMBIE as unknown as { smallGroupMin: number };
+      const keep = z.smallGroupMin;
+      z.smallGroupMin = min;
+      try {
+        const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak', seed: 5, botSkill: 0.6 });
+        for (let i = 0; i < 3; i++) sim.addBot(1);
+        const mode = sim.mode as ZombieMode;
+        let max = 0;
+        for (let t = 0; t < 64 * 70; t++) {
+          sim.step();
+          sim.takeEvents();
+          max = Math.max(max, mode.npcs.filter((n) => n.alive).length);
+        }
+        return max;
+      } finally {
+        z.smallGroupMin = keep;
+      }
+    };
+    expect(ZOMBIE.smallGroupFull).toBeGreaterThan(3);
+    expect(peak(ZOMBIE.smallGroupMin)).toBeLessThan(peak(1));
   });
 });
