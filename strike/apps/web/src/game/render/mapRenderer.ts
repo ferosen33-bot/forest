@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, STREET_PROPS, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
+import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
@@ -230,6 +231,7 @@ export class MapRenderer {
     this.group.name = `map:${map.id}`;
     this.buildGeometry();
     this.buildFacadeDetail();
+    this.buildDressingDetail();
     this.buildDoors();
     this.buildDecor();
     this.buildSiteHolos();
@@ -517,6 +519,16 @@ export class MapRenderer {
       this.group.add(d.mesh);
       this.disposables.push(d.mesh.geometry, d.mesh.material as THREE.Material);
     }
+  }
+
+  /** Kontaktschatten und Deckeneinbauten (Diagnose) */
+  dressingStats: DressingStats = { aoQuads: 0, ceilings: 0, panels: 0 };
+  /** Kontaktschatten am Wandfuß, Deckenträger/Lüftung/Lichtpaneele in Innenräumen (nur Optik, siehe dressing.ts) */
+  private buildDressingDetail() {
+    const d = buildDressing(this.map, this.quality.textures, this.quality.decorDetail);
+    this.dressingStats = d.stats;
+    this.group.add(d.group);
+    this.disposables.push(...d.disposables);
   }
 
   /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
