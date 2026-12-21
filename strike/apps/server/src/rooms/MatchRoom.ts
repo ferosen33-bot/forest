@@ -486,13 +486,16 @@ export class MatchRoom extends Room {
     this.acc += Math.min(0.25, (now - this.lastNow) / 1000);
     this.lastNow = now;
     let steps = 0;
+    const metrics = getContext().metrics;
     while (this.acc >= TICK_DT && steps < 8) {
+      const t0 = performance.now();
       this.sim.step();
       this.aim?.sample();
       this.acc -= TICK_DT;
       steps++;
       if (this.sim.tick % GAME.snapshotEvery === 0) this.sendSnapshots();
       if (this.sim.tick % 8 === 0) this.syncVoice();
+      metrics.record(this.roomId, this.modeId, this.sim.map.id, performance.now() - t0);
     }
     if (steps >= 8) this.acc = 0; // Server überlastet: nicht unendlich aufholen
     const wall = Date.now();
@@ -561,6 +564,7 @@ export class MatchRoom extends Room {
       ranked: this.ranked,
       version: GAME.version,
     };
+    getContext().metrics.setPlayers(this.roomId, meta.humans, meta.bots);
     await this.setMetadata(meta);
   }
 
@@ -685,6 +689,7 @@ export class MatchRoom extends Room {
 
   override onDispose() {
     const c = getContext();
+    c.metrics.drop(this.roomId);
     for (const [uid, m] of c.activeMatches) if (m.roomId === this.roomId) c.activeMatches.delete(uid);
   }
 

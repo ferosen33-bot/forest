@@ -23,6 +23,8 @@
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
 | `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert `GET /api/admin/reports` (Header `Authorization: Bearer <Token>`) zum Prüfen von Spieler- und Automatik-Meldungen. Ohne Token existiert der Endpunkt nicht. Niemals im Frontend hinterlegen |
+| `METRICS` | – | `1` aktiviert `GET /api/metrics` (Tick-Zeiten je Raum, CPU-Anteil, Speicher; `?reset=1` setzt die Zähler zurück). Für Lasttests und interne Überwachung; ohne die Variable existiert der Endpunkt nicht. Öffentlich nicht nötig – am Reverse-Proxy sperren, wenn aktiviert |
+| `AUTH_BURST` | `10` | Anmeldeversuche je IP im Burst (danach 1 alle 6 s). Nur für Lasttests hochsetzen, bei denen alle Testkonten von einer IP kommen |
 | `VISIBILITY_FILTER` | an | `0` schaltet den serverseitigen Sichtbarkeitsfilter (Anti-Wallhack) aus – nur zur Fehlersuche |
 | `VOICE_STUN_URLS` | `stun:stun.l.google.com:19302` | STUN-Server für den Team-Sprachchat (kommagetrennt, leer = keiner). Über STUN erfährt der Browser seine öffentliche Adresse; der STUN-Betreiber sieht dabei die IP-Adresse der Spieler |
 | `TURN_URLS` | – | TURN-Server (z. B. coturn), kommagetrennt, z. B. `turn:turn.example.org:3478,turns:turn.example.org:5349`. Nötig, damit Voice auch hinter strengen Firewalls/NAT funktioniert |
@@ -91,5 +93,32 @@ server {
 - Herunterfahren mit SIGTERM: Colyseus schließt Räume geordnet.
 - Backups: reguläre PostgreSQL-Sicherung (`pg_dump`).
 - Migrationen sind idempotent (`schema_migrations`), neue Dateien in `apps/server/migrations/NNN_*.sql`.
-- Latenz: Den Server möglichst nah an den Spielern hosten; Snapshots mit 32 Hz an 10 Spieler benötigen grob einige
-  hundert kbit/s pro Client (nicht gemessen – vor dem Betrieb mit echten Spielern messen).
+- Latenz: Den Server möglichst nah an den Spielern hosten.
+
+## Lasttest
+
+```bash
+npm run loadtest -w @strike/server -- --ranked 10 --zombie 24 --seconds 60
+# gegen einen laufenden Server (mit METRICS=1 und AUTH_BURST=100 gestartet):
+npm run loadtest -w @strike/server -- --url https://spiel.example.org --ranked 10 --zombie 24 --json ergebnis.json
+```
+
+Das Skript (`apps/server/scripts/loadtest.ts`) startet ohne `--url` selbst einen Server in einem eigenen Prozess
+(In-Memory-Speicher). Jeder Client ist ein echter WebSocket-Client: Ranked über Registrierung, Warteschlange und
+Ready-Check, Zombie Escape als Gast im selben Raum. Er sendet Eingaben mit 64 Hz (laufen, springen, ducken, schießen
+zufällig) und misst die Bytes auf der WebSocket-Leitung, Snapshots/s und RTT; der Server liefert die Tick-Zeiten.
+Die Clients sind Lastgeneratoren, keine Spieler im Sinne von Ranglisten – das Skript nicht gegen einen
+Produktionsserver mit echter Datenbank laufen lassen (es legt Konten an).
+
+Gemessen am 21.12. (lokal, Container mit 4 Kernen, Server und Clients auf derselben Maschine, daher RTT ohne Netz):
+
+| Last | Tick Ø / p99 / max | ↓ je Client | ↑ je Client | Server-Ausgang | Server-CPU |
+| --- | --- | --- | --- | --- | --- |
+| 10 Ranked (ein Match, IRONWORKS) + 24 ZE (ein Raum, Outbreak), 60 s | Ranked 0,74 / 2,5 / 7,0 ms · ZE 1,03 / 5,4 / 8,9 ms | Ranked 257 kbit/s · ZE 615 kbit/s | 25 kbit/s | 17,3 Mbit/s | 18 % eines Kerns |
+| 40 Ranked (vier Matches) + 24 ZE, 30 s | Ranked 0,60–0,74 / 1,9–2,4 ms · ZE 0,85 / 2,9 ms | Ranked 294 kbit/s · ZE 670 kbit/s | 25 kbit/s | 27,8 Mbit/s | 32 % eines Kerns |
+
+Kein Tick überschritt das Budget von 15,6 ms; alle Clients erhielten 32 Snapshots/s. Der Speicher lag bei rund 300 MB RSS.
+Der größte Posten ist die Bandbreite im Zombie-Modus: ein Snapshot ist dort ~2,8 KB (Spielerliste ~1,1 KB,
+Horde ~1 KB, eigener Zustand ~0,4 KB, Rundeninfo ~0,3 KB), weil Positionen als 64-Bit-Gleitkommazahlen übertragen
+werden. Eine Quantisierung auf Zentimeter-Ganzzahlen würde das grob halbieren (noch nicht umgesetzt).
+Nicht gemessen: echte Internetverbindungen (Paketverlust, Jitter) und echte Browser als Clients.

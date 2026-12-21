@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Auth, RateLimiter } from './auth';
 import { DodgeTracker } from './matchmaking';
+import { TickMetrics } from './metrics';
 import type { Store } from './store';
 
 /** Prozessweiter Serverzustand (Store, Auth, Registries). Wird in index.ts bzw. Tests initialisiert. */
@@ -21,6 +22,8 @@ export interface ServerContext {
   readyCheckSec: number;
   /** Zeit, bis nicht erschienene Ranked-Spieler als Abbrecher gelten (s) */
   noShowSec: number;
+  /** Tick-Zeitmessung je Raum (Lasttest, /api/metrics bei METRICS=1) */
+  metrics: TickMetrics;
 }
 
 let ctx: ServerContext | null = null;
@@ -38,6 +41,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     reconnectCasual: 30,
     readyCheckSec: 15,
     noShowSec: 90,
+    metrics: new TickMetrics(),
     ...o,
   };
   return ctx;

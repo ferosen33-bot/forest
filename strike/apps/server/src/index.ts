@@ -16,6 +16,8 @@ async function main() {
     corsOrigins: process.env.CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === '1',
     logRequests: process.env.LOG_REQUESTS === '1',
+    metrics: process.env.METRICS === '1',
+    authBurst: process.env.AUTH_BURST ? Math.max(1, Number(process.env.AUTH_BURST) || 10) : undefined,
   });
   await server.listen(port, host);
   console.log(`[server] PROJECT STRIKE Gameserver auf http://${host}:${port}  (Speicher: ${store.kind}, Ranked-Teamgröße: ${ctx.rankedTeamSize})`);

@@ -21,6 +21,8 @@ export interface GameServerOptions {
   logRequests?: boolean;
   /** Anmeldeversuche pro IP (Burst) – Standard 10, danach 1 alle 6 s. */
   authBurst?: number;
+  /** GET /api/metrics (Tick-Zeiten je Raum, Prozess-CPU/Speicher) freischalten – nur für Lasttests/Betrieb intern. */
+  metrics?: boolean;
 }
 
 const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
@@ -89,6 +91,30 @@ export function createGameServer(o: GameServerOptions) {
       app.get('/api/health', (_req, res) => {
         res.json({ ok: true, store: ctx.store.kind, version: GAME.version });
       });
+      if (o.metrics) {
+        let cpu0 = process.cpuUsage();
+        let t0 = performance.now();
+        app.get('/api/metrics', (req, res) => {
+          res.setHeader('Cache-Control', 'no-store');
+          const now = performance.now();
+          const cpu = process.cpuUsage(cpu0);
+          const wall = Math.max(1, now - t0);
+          const body = {
+            rooms: ctx.metrics.snapshot(),
+            budgetMs: ctx.metrics.budgetMs,
+            /** CPU-Anteil des Prozesses seit Start bzw. letztem Reset (1 = ein Kern voll) */
+            cpu: +((cpu.user + cpu.system) / 1000 / wall).toFixed(3),
+            rssMb: Math.round(process.memoryUsage().rss / 2 ** 20),
+            heapMb: Math.round(process.memoryUsage().heapUsed / 2 ** 20),
+          };
+          if (req.query.reset === '1') {
+            ctx.metrics.reset();
+            cpu0 = process.cpuUsage();
+            t0 = now;
+          }
+          res.json(body);
+        });
+      }
       app.get('/api/ping', (_req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.json({ t: Date.now() });

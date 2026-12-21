@@ -76,7 +76,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Stand 19.12. – HUD: Rundennummer, „Verlängerung N“, pulsierender Matchball-Hinweis in der Teamfarbe, „Seitenwechsel/Halbzeit in N Runden“ | 🔎 / ✅ | Screenshot im Offline-Match (Matchball/Verlängerung dafür künstlich eingespeist); Matchball-Berechnung in `sim.test.ts` |
 | Stand 19.12. – Signal-Ränge: 15 Ränge Rekrut → Operator → Vanguard → Spectre → Apex (je I–III), MMR-Schwellen 0/750/850 … 2350, Start 1000 = Operator I; eigene SVG-Embleme je Stufe (Silhouette, Stufenfarbe, Unterstufe als Winkel, Glanz/Leuchten animiert, Apex/Spectre mit drehendem Ring; reduzierte Bewegung wird respektiert); Rangleiter und Fortschrittsbalken zur nächsten Unterstufe (nur Prozent, kein exakter MMR-Wert) im Ranked-Menü; Embleme in Profil, Kontoleiste, Rangliste und Punktetafel; Ergebnisbildschirm mit Emblem vorher → nachher, Banner „Rangaufstieg/-abstieg/Rang freigeschaltet“ und animiertem Fortschritt | ✅ / 🔎 | `rating.test.ts` (3 neue Tests: Schwellen, Fortschritt, Zuordnung); alle 16 Embleme, Rangleiter, Fortschritt und Ergebnisbildschirm (mit künstlichem Ergebnis) per Screenshot geprüft; E2E Ranked weiterhin grün („Unplatziert“). Der Ergebnisbildschirm nach einem **echten** Ranked-Match wurde nicht im Bild geprüft |
 | Ranked im Browser (Registrierung → Queue → Ready-Check → Match ohne Bots) | ✅ | E2E mit Teamgröße 1 (`RANKED_TEAM_SIZE=1`) |
-| Ranked mit 10 echten Clients gleichzeitig | 🟡 | Algorithmus getestet (`matchmaking.test.ts`), kein Lasttest mit 10 Verbindungen |
+| Ranked mit 10 echten Clients gleichzeitig | ✅ / 🟡 | Lasttest mit 10 (und 40) WebSocket-Clients über Warteschlange, Ready-Check und Match (siehe Deployment); mit echten Browsern über das Internet nicht getestet |
 | Saisons | 🟡 | Saison-Nummer wird gespeichert; Saisonwechsel/-reset ist **nicht** automatisiert |
 | Unranked: Join-in-Progress, Bot-Auffüllung (als BOT gekennzeichnet), Teambeschuss aus | ✅ | `server.test.ts`, `sim.test.ts`, E2E |
 | Zombie Escape: Infektion, Mutterzombie, NPC-Horde (3 Typen), Etappen/Tore/Schalter, Evakuierung | ✅ | `zombie.test.ts` |
@@ -231,12 +231,13 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | Hosting-Anleitung inkl. HTTPS/WSS hinter Reverse-Proxy | 🟡 dokumentiert in `DEPLOYMENT.md`, nicht auf echtem Host ausgeführt |
 | `npm run host` (Client bauen + Server ohne DB + LAN-Adressen, `--open` öffnet Browser) | ✅ unter Linux ausgeführt (Build, HTTP 200, Adressen); Windows nicht getestet |
 | `Spiel-starten.bat` (Doppelklick-Start für Windows: Node-Prüfung, Erstinstallation, Start) | 🟡 geschrieben, nicht auf Windows ausgeführt |
+| Stand 21.12. – Lasttest-Skript (`npm run loadtest -w @strike/server`): echte WebSocket-Clients für Ranked (Warteschlange + Ready-Check) und Zombie Escape, Server-Tick-Zeiten über `/api/metrics` (nur mit `METRICS=1`) | ✅ ausgeführt, lokal: 10 Ranked + 24 ZE → Tick Ø 0,74 / 1,03 ms, p99 2,5 / 5,4 ms, kein Tick über 15,6 ms; ↓ 257 / 615 kbit/s je Client; Server 18 % eines Kerns. 4 Ranked-Matches + ZE: 32 %. Werte in `DEPLOYMENT.md`. Über echtes Internet **nicht** gemessen; `metrics.test.ts` (2 Tests) |
 
 ## Nächste Schritte (Priorität)
 
 1. Leistungstest auf echter GPU ausführen (Spielen → Leistungstest) und die Werte hier eintragen – Kamerafahrt und Figuren-Detailstufe sind fertig, gemessen ist nur Software-Rendering.
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN-Server für den Betrieb aufsetzen, Test mit echten Mikrofonen über das Internet. Anti-Cheat danach: Schwellen der Aim-Analyse an echten Matches kalibrieren, Prüf-Oberfläche für Meldungen.
-3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
+3. Bandbreite Zombie Escape senken (gemessen ~615 kbit/s je Client): Positionen quantisieren, Rundeninfo nur bei Änderung senden. Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance – Angreifer-Bots gewinnen ~85 % der Runden (gemessen, mit und ohne Granaten); Verteidigung und Retake verbessern.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.
 6. Maps: weitere Fahrzeuge als Deckung (Autos/Transporter mit passender Kollision), Vegetation/Bodenbewuchs, begehbare Dächer mit echter Kollision.
