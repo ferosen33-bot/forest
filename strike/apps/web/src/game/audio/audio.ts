@@ -5,6 +5,7 @@ import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
 import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
+import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
 interface LiveEmitter {
@@ -44,8 +45,8 @@ export class AudioEngine {
   private noise!: AudioBuffer;
   private listenerPos: Vec = { x: 0, y: 0, z: 0 };
   private ringing: { osc: OscillatorNode; gain: GainNode } | null = null;
-  /** Verdeckungsprüfung (vom Spiel gesetzt) */
-  occluded: (a: Vec, b: Vec) => boolean = () => false;
+  /** Verdeckung zwischen Hörer und Quelle (vom Spiel gesetzt, siehe acoustics.ts) */
+  occlusion: (a: Vec, b: Vec) => Occlusion | null = () => null;
   private voices = 0;
   private buffers = new Map<string, AudioBuffer>();
   /** Hall der Umgebung (Faltungshall mit prozeduraler Impulsantwort je Map) */
@@ -65,6 +66,12 @@ export class AudioEngine {
   private reverbIn!: ConvolverNode;
   private revOutA!: GainNode;
   private revOutB!: GainNode;
+  /** zweiter Innenraumhall zum Überblenden, wenn sich der Raum ändert (siehe setRoom) */
+  private reverbIn2!: ConvolverNode;
+  private revMixB1!: GainNode;
+  private revMixB2!: GainNode;
+  private roomActive: 1 | 2 = 1;
+  private roomNow: RoomAcoustics | null = null;
   private encl = 0;
   private ambTheme: ThemeId | null = null;
   private ambStarted = false;
@@ -110,7 +117,13 @@ export class AudioEngine {
     this.revOutB = this.ctx.createGain();
     this.revOutB.gain.value = 0;
     this.revIn.connect(this.reverb).connect(this.revOutA).connect(this.sfx);
-    this.revIn.connect(this.reverbIn).connect(this.revOutB).connect(this.sfx);
+    this.reverbIn2 = this.ctx.createConvolver();
+    this.revMixB1 = this.ctx.createGain();
+    this.revMixB2 = this.ctx.createGain();
+    this.revMixB2.gain.value = 0;
+    this.revIn.connect(this.reverbIn).connect(this.revMixB1).connect(this.revOutB);
+    this.revIn.connect(this.reverbIn2).connect(this.revMixB2).connect(this.revOutB);
+    this.revOutB.connect(this.sfx);
     this.buildReverb();
     const len = this.ctx.sampleRate * 2;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -160,6 +173,36 @@ export class AudioEngine {
       }
     }
     return ir;
+  }
+
+  /**
+   * Innenhall an den Raum anpassen (Nachhallzeit, Klangfarbe, frühe Reflexionen aus der Geometrie, siehe
+   * acoustics.ts). Der neue Hall wird im zweiten Faltungshall aufgebaut und in 0,4 s übergeblendet – kein Knacken.
+   */
+  setRoom(r: RoomAcoustics) {
+    if (!this.ctx || !acousticsDiffer(this.roomNow, r)) return;
+    this.roomNow = r;
+    const next = this.roomActive === 1 ? 2 : 1;
+    const conv = next === 1 ? this.reverbIn : this.reverbIn2;
+    // Ein ConvolverNode nimmt nicht überall einen zweiten Puffer an: bei Bedarf neu anlegen
+    const ir = this.impulse(r.t60, r.bright, r.early.length ? r.early : [[8, 0.5]]);
+    const fresh = this.ctx.createConvolver();
+    fresh.buffer = ir;
+    const mix = next === 1 ? this.revMixB1 : this.revMixB2;
+    conv.disconnect();
+    this.revIn.disconnect(conv);
+    this.revIn.connect(fresh).connect(mix);
+    if (next === 1) this.reverbIn = fresh;
+    else this.reverbIn2 = fresh;
+    const t = this.ctx.currentTime;
+    mix.gain.setTargetAtTime(1, t, 0.13);
+    (next === 1 ? this.revMixB2 : this.revMixB1).gain.setTargetAtTime(0, t, 0.13);
+    this.roomActive = next;
+  }
+
+  /** Aktueller Innenraumklang (Diagnose/Tests) */
+  get roomAcoustics(): RoomAcoustics | null {
+    return this.roomNow;
   }
 
   /** Raumerkennung 0 (draußen) … 1 (drinnen): mischt Außen- und Innenhall. */
@@ -378,8 +421,8 @@ export class AudioEngine {
       }
       if (t >= l.occAt) {
         l.occAt = t + 0.5;
-        const occ = this.occluded(this.listenerPos, { x: point.x, y: point.y, z: point.z });
-        l.lp.frequency.setTargetAtTime(occ ? 650 : 16000, t, 0.15);
+        const occ = this.occlusion(this.listenerPos, { x: point.x, y: point.y, z: point.z });
+        l.lp.frequency.setTargetAtTime(occ && occ.kind !== 'clear' ? Math.min(16000, occ.lp) : 16000, t, 0.15);
       }
       if (l.crackle && t >= l.next) {
         // Neon: ein bis drei kurze Knackser, dann Pause
@@ -678,14 +721,17 @@ export class AudioEngine {
       p.positionZ.value = pos.z;
     } else p.setPosition(pos.x, pos.y, pos.z);
     let last: AudioNode = g;
-    const occ = dist > 1.5 && this.occluded(this.listenerPos, pos);
+    // Verdeckung: durch Wände (Dicke/Material) stark, um Kanten/über Hindernisse (Beugung) leicht gedämpft
+    const o = dist > 1.5 ? this.occlusion(this.listenerPos, pos) : null;
+    const occ = o && o.kind !== 'clear' ? o : null;
     if (occ || dist > 30) {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = occ ? 700 : Math.max(1500, 9000 - dist * 90);
+      const air = Math.max(1500, 9000 - dist * 90);
+      lp.frequency.value = occ ? Math.min(air, occ.lp) : air;
       g.connect(lp);
       last = lp;
-      if (occ) g.gain.value *= 0.55;
+      if (occ) g.gain.value *= occ.gain;
     }
     last.connect(p);
     p.connect(this.sfx);

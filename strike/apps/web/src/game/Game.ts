@@ -42,6 +42,7 @@ import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
 import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
+import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
 import { HudStore, type KillEntry } from './hudStore';
 import { InputManager, type UiAction } from './input';
@@ -147,6 +148,7 @@ export class Game {
   private punch = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, wasGround: true, fallV: 0 };
   private spectateIdx = 0;
   /** nur Entwicklungsmodus (Kontrollbilder): feste Kameraposition */
+  private roomCheckFlip = false;
   debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
   /** Leistungstest (nur offline): feste Kamerafahrt */
   private bench: Benchmark | null = null;
@@ -197,7 +199,7 @@ export class Game {
     this.scene.add(this.debugGroup);
     window.addEventListener('resize', this.onResize);
     audio.ensure();
-    audio.occluded = (a, b) => (this.world ? !this.world.lineOfSight(a, b) : false);
+    audio.occlusion = (a, b) => (this.world ? occlusion(this.world, a, b) : null);
     this.hud.set({ offline: conn.kind === 'local', connLabel: conn.label });
     if (conn.voiceSignal && VoiceChat.supported()) {
       const v = new VoiceChat(() => audio.ctx, (to, d) => conn.voiceSignal?.(to, d), this.voiceOptions(this.s));
@@ -1273,6 +1275,8 @@ export class Game {
       this.ambCheck = now;
       const e = enclosure(this.world, eye);
       this.ambEnc = this.ambEnc < 0 ? e : this.ambEnc + (e - this.ambEnc) * 0.5;
+      // Innenhall nach Raumgröße und Wandmaterial (nur drinnen, ~2,5× pro Sekunde)
+      if (this.ambEnc > 0.15 && (this.roomCheckFlip = !this.roomCheckFlip)) audio.setRoom(roomAcoustics(this.world, eye));
     }
     audio.updateAmbience(Math.max(0, this.ambEnc));
     // Viewmodel
