@@ -73,17 +73,20 @@ export function buildZeOutbreak() {
       {
         id: 's3',
         label: 'Marktplatz',
-        trigger: zone(10, -1, -62, 50, 6, -34),
-        action: { kind: 'hold', seconds: 30, opens: ['gate3'] },
+        // Haltepunkt am Westrand vor Tor 3: erst den Platz queren, dann mit dem Rücken zum Ausgang verteidigen
+        trigger: zone(-9, -1, -68, 14, 6, -44),
+        action: { kind: 'hold', seconds: 24, opens: ['gate3'] },
         closes: ['gate2'],
-        zombieSpawns: [sp(66, -68, Math.PI / 2), sp(60, -36, Math.PI / 2), sp(0, -68, 0)],
+        zombieSpawns: [sp(66, -68, Math.PI / 2), sp(60, -36, Math.PI / 2), sp(44, -70, Math.PI / 2)],
       },
       {
         id: 's4',
         label: 'Helikopter',
         trigger: zone(-60, -1, -64, -40, 6, -52),
-        action: { kind: 'evac', seconds: 22, zone: zone(-78, -2, -78, -66, 8, -40) },
-        zombieSpawns: [sp(0, -40, Math.PI / 2), sp(10, -70, Math.PI / 2)],
+        action: { kind: 'evac', seconds: 18, zone: zone(-78, -2, -78, -66, 8, -40) },
+        // Schleuse: Tor 3 schließt 8 s nach Erreichen der Brücke – wer bis dahin nicht durch ist (Mensch oder Zombie), bleibt draußen
+        seal: { door: 'gate3', after: 8 },
+        zombieSpawns: [sp(-4, -58, -Math.PI / 2), sp(-2, -62, -Math.PI / 2)],
       },
     ],
     npcSpawns: [sp(-44, 66), sp(-24, 52), sp(-2, 66), sp(16, 52), sp(60, 62), sp(70, 32), sp(62, 24), sp(60, 0), sp(70, -26), sp(62, -70), sp(22, -70), sp(2, -34), sp(42, -34), sp(-6, -70)],

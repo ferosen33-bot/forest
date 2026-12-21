@@ -630,7 +630,8 @@ export class Simulation {
 
   /** Hooks für Bots in Sondermodi */
   botNpcTargets?: () => import('./bots').BotTarget[];
-  botGoal?: (p: SimPlayer) => { pos: Vec3 | null; use?: boolean; walk: boolean; look?: { yaw: number; pitch: number } } | null;
+  /** direct: Ziel liegt in unmittelbarer, frei begehbarer Nähe (kein Pfad nötig) */
+  botGoal?: (p: SimPlayer) => { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } | null;
 
   npcExplosion?: (center: Vec3, radius: number, damage: number, by: SimPlayer | null) => void;
   npcFlash?: (center: Vec3) => void;

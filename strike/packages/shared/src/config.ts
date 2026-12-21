@@ -125,13 +125,13 @@ export type RoundConfig = { -readonly [K in keyof typeof ROUND]: (typeof ROUND)[
 export const ZOMBIE = {
   infectCountdown: 20,
   roundTime: 420,
-  motherZombieRatio: 0.2,
+  motherZombieRatio: 0.14,
   humanHealth: 100,
   /** Spielerzombies (Infizierte) – Lebenspunkte skalieren mit Anzahl Menschen. */
   playerZombieHealth: 2000,
   playerZombieSpeedFactor: 1.08,
   /** Rückstoß von Treffern auf Spielerzombies – die wichtigste Verteidigung der Überlebenden */
-  knockbackScale: 2.2,
+  knockbackScale: 5,
   /** Verlangsamung getroffener Spielerzombies: je Schadenspunkt, Untergrenze */
   slowPerDamage: 0.004,
   slowMin: 0.45,
@@ -151,7 +151,14 @@ export const ZOMBIE = {
   /** Starre der Mutterzombies nach dem Erwachen am Zombie-Spawn (s) */
   motherAwaken: 4,
   /** Verwandlungsstarre frisch Infizierter (s) */
-  turnSeconds: 2.5,
+  turnSeconds: 3.5,
+  /** Westen-Konter: Rückstoß und Taumeln des Zombies, wenn die Weste eine Infektion abfängt */
+  vestPush: 7,
+  vestStagger: 0.6,
+  /** Respawn-Verzögerung getöteter Zombie-Spieler (s) */
+  respawnDelay: 4,
+  /** Atempause nach gehaltenem Abschnitt: so lange keine neuen Horden-Zombies (s) */
+  calmAfterHold: 10,
   /** Checkpoint-Nachschub: Heilung */
   checkpointHeal: 30,
 } as const;

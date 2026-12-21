@@ -70,10 +70,11 @@ export function buildZeLastTrain() {
       {
         id: 'l3',
         label: 'Brücke',
-        trigger: zone(10, -1, 44, 30, 6, 58),
-        action: { kind: 'hold', seconds: 20, opens: ['platform_gate'] },
+        trigger: zone(10, -1, 41.5, 30, 6, 52), // Südende: ~22 m Abstand zum Zombie-Spawn am Nordende
+        action: { kind: 'hold', seconds: 26, opens: ['platform_gate'] },
         closes: ['bridge_gate'],
-        zombieSpawns: [sp(14, 72, Math.PI), sp(26, 72, Math.PI)],
+        // Verfolger kommen über die Gleistrasse nach (Brücke halten), nicht vom Nordende, an dem der Weg weitergeht
+        zombieSpawns: [sp(14, 22, 0), sp(26, 30, 0)],
       },
       {
         id: 'l4',
@@ -83,7 +84,7 @@ export function buildZeLastTrain() {
         zombieSpawns: [sp(20, 70, Math.PI / 2)],
       },
     ],
-    npcSpawns: [sp(-56, -46), sp(-30, -46), sp(-10, -72), sp(6, -46), sp(28, -72), sp(12, -40), sp(28, -30), sp(12, 0), sp(28, 20), sp(12, 36), sp(14, 72), sp(28, 66), sp(70, 58)],
+    npcSpawns: [sp(-56, -46), sp(-30, -46), sp(-10, -72), sp(6, -46), sp(28, -72), sp(12, -40), sp(28, -30), sp(12, 0), sp(28, 20), sp(12, 36), sp(70, 58)],
   };
 
   for (const [x, z] of [

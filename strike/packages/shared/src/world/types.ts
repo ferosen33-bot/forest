@@ -203,6 +203,8 @@ export interface ZeStage {
   closes?: string[];
   /** Respawnpunkte für Zombies, sobald dieser Abschnitt aktiv ist. */
   zombieSpawns?: SpawnPoint[];
+  /** Schleuse: diese Tür schließt `after` Sekunden nach Beginn des Abschnitts (wer zurückbleibt, ist ausgesperrt). */
+  seal?: { door: string; after: number };
 }
 
 export interface DynamicBrush extends Brush {

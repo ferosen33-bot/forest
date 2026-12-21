@@ -159,6 +159,15 @@ export class BotBrain {
         for (const sn of this.seen.values()) if (now - sn.last < 0.3) vis++;
         if (vis >= 3) this.retreatUntil = now + 1.6;
       }
+      // Zombie Escape: Überlebende schießen in der Bewegung und folgen dabei Route bzw. Ausweichpunkt (kein Stehenbleiben im Pulk)
+      if (this.sim.modeId === 'zombie' && p.zclass === 0 && this.sim.botGoal) {
+        this.retreatUntil = 0;
+        const g = this.sim.botGoal(p);
+        if (g?.use) holdUse = true;
+        const next = g?.pos ? (g.direct ? g.pos : this.followPath(g.pos, now)) : null;
+        if (next && g?.pos && Math.hypot(g.pos.x - p.move.pos.x, g.pos.z - p.move.pos.z) > 1.2) moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
+        else if (dist < 7) moveDir = { x: -d.x, y: 0, z: -d.z };
+      }
       if (now < this.retreatUntil) {
         const spawns = this.sim.map.spawns[p.team === 2 ? 2 : 1];
         const next = this.followPath(spawns[p.id % spawns.length].pos, now);
@@ -179,7 +188,7 @@ export class BotBrain {
       if (goal.use) holdUse = true;
       wantWalk = goal.walk;
       if (goal.pos) {
-        const next = this.followPath(goal.pos, now);
+        const next = goal.direct ? goal.pos : this.followPath(goal.pos, now);
         if (next) {
           moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
           const ang = anglesFromDir({ x: moveDir.x, y: 0, z: moveDir.z });
@@ -307,8 +316,10 @@ export class BotBrain {
       const sn = this.seen.get(t.id);
       if (!sn || now - sn.last > 2) this.seen.set(t.id, { first: now, last: now });
       else sn.last = now;
-      if (d < bestD) {
-        bestD = d;
+      // Zombie Escape: infizierende Spielerzombies sind gefährlicher als die Horde → bevorzugt bekämpfen
+      const score = this.sim.modeId === 'zombie' && !t.npc ? d * 0.4 : d;
+      if (score < bestD) {
+        bestD = score;
         best = t;
       }
     }
@@ -391,7 +402,7 @@ export class BotBrain {
   }
 
   /** Modusabhängiges Ziel. */
-  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; look?: { yaw: number; pitch: number } } {
+  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } {
     const p = this.p;
     const sim = this.sim;
     // Explosion steht bevor → raus aus dem Radius (vor allem anderen)

@@ -51,6 +51,14 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   letzten Überlebenden (150 LP, +40 % Schaden, +10 % Tempo), Checkpoint-Nachschub (Munition, Heilung, Blendgranate) und
   eine Rundenauswertung (bester Verteidiger, meiste Infektionen). Client: Zombie-Sicht, Herzschlag und Warnrand bei nahen
   Zombies, Nebel bei Stromausfall, Lage-Anzeige (Überlebende/Zombies/Mutation).
+  Balance-Runde (ebenfalls 21.12.): Westen-Konter (fängt die Weste eine Infektion ab, taumelt der Zombie 0,6 s zurück),
+  Atempause von 10 s ohne neue Horde nach jedem gehaltenen Abschnitt, Schleusentore (`ZeStage.seal`: Tor schließt N s
+  nach Abschnittsbeginn, z. B. Tor 3 vor dem Helikopter-Finale), Zombie-Respawns eines Abschnitts erst ab dessen Beginn,
+  Rückstoß ×5, Mutterzombie-Anteil 14 %, Verwandlungsstarre 3,5 s, kleinere Horde; Haltezonen so verlegt, dass sie
+  nicht neben Zombie-Spawns liegen. Bot-Überlebende nutzen zwei Hilfsfelder der Navigation: Wegkosten zum
+  Abschnittsziel und Abstand zur nächsten Bedrohung (alle 0,4 s, Reichweite 10). Bei Bedrohung auf kurzem Weg suchen
+  sie im Umkreis von 6 Feldern den Punkt mit dem meisten Abstand, bevorzugt in Routenrichtung und auf offener Fläche;
+  sonst schießen sie in der Bewegung und folgen der Route. Infizierende Spielerzombies haben Vorrang vor der Horde.
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 
 ## Ranked / Matchmaking

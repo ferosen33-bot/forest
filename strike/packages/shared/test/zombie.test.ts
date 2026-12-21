@@ -31,6 +31,10 @@ describe('Zombie Escape', () => {
     (mode as unknown as { clawHit(a: unknown, b: unknown, d: number): void }).clawHit(z, h, 0);
     expect(h.team).toBe(1);
     expect(h.armor).toBe(0);
+    // Westen-Konter: der Zombie taumelt kurz
+    expect(mode.canFire(z)).toBe(false);
+    drive(sim, Math.ceil(ZOMBIE.vestStagger * 64) + 2);
+    expect(mode.canFire(z)).toBe(true);
     // Zombie direkt vor den Menschen stellen und zuschlagen
     sim.spawnPlayer(z, { pos: { x: h.move.pos.x + 1.2, y: h.move.pos.y, z: h.move.pos.z }, yaw: 0 }, true);
     z.gun.drawEnd = 0;
@@ -157,5 +161,63 @@ describe('Zombie Escape', () => {
     (mode as unknown as { endRound(w: number, r: string): void }).endRound(1, 'Test');
     for (const e of sim.takeEvents() as SimEvent[]) if (e.e === 'msg') msgs.push(e.text);
     expect(msgs.some((m) => m.includes('Bester Verteidiger: Solo (777 Schaden)'))).toBe(true);
+  });
+
+  it('Atempause nach dem Halten, Schleusentor im Finale, Zombie-Spawns erst ab Abschnittsbeginn', () => {
+    const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak' });
+    const p = sim.addPlayer({ name: 'Solo' });
+    const mode = sim.mode as ZombieMode;
+    const priv = mode as unknown as { zombieSpawn(): { pos: { x: number; z: number } } };
+    drive(sim, ZOMBIE.infectCountdown * 64 + 2);
+    const stages = sim.map.ze!.stages;
+    // Marktplatz (Abschnitt 3) direkt ansteuern und halten
+    mode.stage = 2;
+    sim.spawnPlayer(p, { pos: { x: 2, y: 0, z: -56 }, yaw: 0 }, true);
+    p.hp = 1e9;
+    drive(sim, 2);
+    expect(mode.stageStarted).toBe(true);
+    drive(sim, (stages[2].action as { seconds: number }).seconds * 64);
+    expect(mode.stage).toBe(3);
+    expect(sim.world.isEnabled('gate3')).toBe(false);
+    // Atempause: keine neuen Horden-Zombies
+    const aliveAt = mode.npcs.filter((n) => n.alive).length;
+    const before = new Set(mode.npcs.map((n) => n.id));
+    drive(sim, (ZOMBIE.calmAfterHold - 1) * 64);
+    expect(mode.npcs.filter((n) => !before.has(n.id)).length).toBe(0);
+    expect(mode.npcs.filter((n) => n.alive).length).toBeLessThanOrEqual(aliveAt);
+    // Vor Beginn des Finales respawnen Infizierte noch an den Punkten des vorigen Abschnitts
+    const at = (sp: { pos: { x: number; z: number } }[]) => (q: { pos: { x: number; z: number } }) => sp.some((s) => s.pos.x === q.pos.x && s.pos.z === q.pos.z);
+    expect(at(stages[2].zombieSpawns!)(priv.zombieSpawn())).toBe(true);
+    // Finale: Brücke erreicht → Tor 3 schließt nach der Schleusenzeit
+    sim.spawnPlayer(p, { pos: { x: -50, y: 0, z: -58 }, yaw: 0 }, true);
+    p.hp = 1e9;
+    const msgs: string[] = [];
+    drive(sim, 2);
+    for (const e of sim.takeEvents() as SimEvent[]) if (e.e === 'msg') msgs.push(e.text);
+    expect(mode.stageStarted).toBe(true);
+    expect(msgs.some((m) => m.includes('schließt in 8 Sekunden'))).toBe(true);
+    expect(at(stages[3].zombieSpawns!)(priv.zombieSpawn())).toBe(true);
+    expect(sim.world.isEnabled('gate3')).toBe(false);
+    drive(sim, stages[3].seal!.after * 64 + 4);
+    expect(sim.world.isEnabled('gate3')).toBe(true);
+  });
+
+  it('Bot-Überlebende weichen nahen Zombies aus, statt stehen zu bleiben', () => {
+    const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak', seed: 2 });
+    const ps = [0, 1].map((i) => sim.addPlayer({ name: `P${i}` }));
+    drive(sim, ZOMBIE.infectCountdown * 64 + 2);
+    const z = ps.find((p) => p.team === 2)!;
+    const h = ps.find((p) => p.team === 1)!;
+    sim.spawnPlayer(h, { pos: { x: 0, y: 0, z: 59 }, yaw: 0 }, true);
+    sim.spawnPlayer(z, { pos: { x: 3, y: 0, z: 59 }, yaw: 0 }, true);
+    drive(sim, 30); // Bedrohungsfeld aktualisiert sich alle 0,4 s
+    const g = sim.botGoal!(h)!;
+    expect(g.direct).toBe(true);
+    const d0 = Math.hypot(h.move.pos.x - z.move.pos.x, h.move.pos.z - z.move.pos.z);
+    expect(Math.hypot(g.pos!.x - z.move.pos.x, g.pos!.z - z.move.pos.z)).toBeGreaterThan(d0 + 1.5);
+    // ohne Bedrohung: Ziel ist der nächste Abschnitt (Pfad, kein Direktziel)
+    sim.spawnPlayer(z, { pos: { x: -60, y: 0, z: 60 }, yaw: 0 }, true);
+    drive(sim, 30);
+    expect(sim.botGoal!(h)!.direct).toBeFalsy();
   });
 });
