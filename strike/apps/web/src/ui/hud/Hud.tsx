@@ -3,6 +3,7 @@ import { TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@stri
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
+import { benchText } from '../../game/benchmark';
 import { fmtTime } from '../common';
 import { useSettings } from '../screens/LoadoutScreen';
 import { BuyMenu } from './BuyMenu';
@@ -528,7 +529,19 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const result = useHud(game.hud, (x) => x.result);
   const loading = useHud(game.hud, (x) => x.loading);
   const mapName = useHud(game.hud, (x) => x.mapName);
+  const bench = useHud(game.hud, (x) => x.bench);
   const keys = s.keys;
+  if (bench)
+    return (
+      <div className="hud">
+        {loading && (
+          <div className="loading" data-testid="loading">
+            <div>Lade {mapName || 'Map'} …</div>
+          </div>
+        )}
+        <BenchOverlay game={game} bench={bench} />
+      </div>
+    );
   return (
     <div className="hud">
       {loading && (
@@ -563,6 +576,64 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
         {keyLabel(keys.buy)} Kaufen · {keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
       </div>
       {children}
+    </div>
+  );
+}
+
+function BenchOverlay({ game, bench }: { game: Game; bench: NonNullable<ReturnType<Game['hud']['get']>['bench']> }) {
+  const [copied, setCopied] = useState(false);
+  const r = bench.result;
+  if (!r)
+    return (
+      <div className="bench-run" data-testid="bench-run">
+        <div className="bench-label">{bench.phase === 'warmup' ? 'Leistungstest: Aufwärmen …' : `Leistungstest läuft · ${Math.round(bench.progress * 100)} %`}</div>
+        <div className="bench-bar">
+          <i style={{ width: `${bench.progress * 100}%` }} />
+        </div>
+      </div>
+    );
+  return (
+    <div className="bench-result" data-testid="bench-result">
+      <h2>Leistungstest – {r.map}</h2>
+      <div className="bench-grid">
+        <div>
+          <b>{r.avgFps}</b>
+          <span>Ø FPS</span>
+        </div>
+        <div>
+          <b>{r.low1Fps}</b>
+          <span>1 % low FPS</span>
+        </div>
+        <div>
+          <b>{r.p99Ms} ms</b>
+          <span>p99 Bildzeit</span>
+        </div>
+        <div>
+          <b>{r.maxMs} ms</b>
+          <span>längstes Bild</span>
+        </div>
+      </div>
+      <p className="muted small">
+        {r.frames} Bilder in {r.seconds} s · Ø {r.avgCalls} Draw Calls · Ø {(r.avgTris / 1000).toFixed(0)}k Dreiecke · Auflösung Ø {Math.round(r.avgScale * 100)} %
+        <br />
+        {r.gpu} · {r.viewport} · Profil {r.profile}
+      </p>
+      <div className="bench-actions">
+        <button
+          className="btn"
+          onClick={() => {
+            void navigator.clipboard?.writeText(benchText(r)).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            );
+          }}
+        >
+          {copied ? 'Kopiert' : 'Ergebnis kopieren'}
+        </button>
+        <button className="btn primary" onClick={() => void game.leave()} data-testid="bench-leave">
+          Zurück zum Menü
+        </button>
+      </div>
     </div>
   );
 }

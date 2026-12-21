@@ -157,6 +157,8 @@ abrufbar für Betreiber über `GET /api/admin/reports` (nur mit `ADMIN_TOKEN`).
 - Draw Calls: Statische Deko und Hintergrund werden nach dem Aufbau je Material zu einem Mesh zusammengefasst (`MapRenderer.batchStatic`). Figuren sind Skinned Meshes (`render/rig.ts`: Körper, Augen, Brauen und eine einzige Ausrüstungs-Geometrie, die an dasselbe Skelett gebunden ist); Animationen laufen über einen `AnimationMixer` mit getrennten Ober-/Unterkörper-Clips, Waffe und Hände werden per Zwei-Knochen-IK gehalten. Waffenmodelle haben je ein Atlas-Material (1 Draw Call).
 - Nachbearbeitung: N8AO (SSAO), Bloom, AgX-Tonemapping, Vignette, SMAA; Viewmodel in eigener Szene (kein Clipping in Wände).
 - Profile: Competitive / Balanced / Ultra; dynamische Auflösung (Ziel ~60 FPS, Skala 0,5–1), FPS-Limit.
+- Detailstufe der Figuren: `render/lod.ts` legt aus Kameraabstand und Sichtkegel fest, wie oft der `AnimationMixer` samt IK läuft (1/2/3/6 Bilder) und ab wann Figur und Waffe keinen Schatten mehr werfen; `Game.lodFor` setzt das je Figur vor `CharacterModel.update`.
+- Leistungstest: `game/benchmark.ts` baut aus dem Bot-Navigationsraster eine feste Kamerafahrt (geglättet, mit Sichtlinienprüfung gegen die Kollision) und wertet die ungedrosselten Bildzeiten aus; die Verbindung ist eine `LocalConnection` mit `benchmark: true` (Zuschauer in Team 0, 5 gegen 5 Bots).
 - Effekte: Mündungsfeuer mit Licht, Tracer, Einschläge je Material (Partikel + Decals), Blut, Explosionen, Blendgranate, volumetrisch wirkende Rauchwolken (Sprites).
 
 ## Audio

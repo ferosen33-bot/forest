@@ -30,6 +30,8 @@ export interface HudState {
   status: ConnStatus;
   statusMsg: string;
   loading: boolean;
+  /** Leistungstest: Fortschritt und Ergebnis (null = kein Test) */
+  bench: { progress: number; phase: 'warmup' | 'run' | 'done'; result: import('./benchmark').BenchResult | null } | null;
   offline: boolean;
   connLabel: string;
   mode: ModeId;
@@ -90,6 +92,7 @@ export const initialHud = (): HudState => ({
   status: 'connecting',
   statusMsg: '',
   loading: true,
+  bench: null,
   offline: false,
   connLabel: '',
   mode: 'practice',

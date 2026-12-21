@@ -1,3 +1,4 @@
+import { Benchmark, benchPath, type BenchResult } from './benchmark';
 import * as THREE from 'three';
 import {
   BTN,
@@ -79,6 +80,10 @@ interface NpcVis {
 }
 
 const tmpV = new THREE.Vector3();
+// Detailstufe der Figuren: Sichtkegel der Kamera (pro Bild einmal berechnet)
+const lodFrustum = new THREE.Frustum();
+const lodMat = new THREE.Matrix4();
+const lodSphere = new THREE.Sphere(new THREE.Vector3(), 1.3);
 
 function hfovToV(hfovDeg: number, aspect = 16 / 9) {
   return (2 * Math.atan(Math.tan((hfovDeg * DEG) / 2) / aspect)) / DEG;
@@ -143,6 +148,9 @@ export class Game {
   private spectateIdx = 0;
   /** nur Entwicklungsmodus (Kontrollbilder): feste Kameraposition */
   debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
+  /** Leistungstest (nur offline): feste Kamerafahrt */
+  private bench: Benchmark | null = null;
+  private benchMapId = '';
   private deadSince = 0;
   private s: Settings;
   private unsub: () => void;
@@ -319,6 +327,11 @@ export class Game {
 
     const map = getMap(mapId);
     this.map = map;
+    if (this.conn.benchmark && this.conn.localSim) {
+      this.bench = new Benchmark(benchPath(map, this.conn.localSim.nav, this.conn.localSim.world));
+      this.benchMapId = map.name ?? mapId;
+      this.hud.set({ bench: { progress: 0, phase: 'warmup', result: null } });
+    }
     if (!keepState || !this.world) {
       this.world = new CollisionWorld(map);
       this.pred = new Predictor(this.world);
@@ -999,15 +1012,50 @@ export class Game {
     void this.input.lock();
   }
 
+  // ------------------------------------------------------------------ Leistungstest
+
+  private benchFrame(dt: number) {
+    const b = this.bench!;
+    if (b.phase === 'done') return;
+    const pose = b.pose(dt);
+    this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+    this.camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ');
+    if (this.vm) this.vm.scene.visible = false;
+    if ((b.phase as string) === 'done') {
+      const r: BenchResult = b.result({
+        map: this.benchMapId,
+        gpu: this.rs.gpu,
+        viewport: `${this.canvas.clientWidth}×${this.canvas.clientHeight} @${window.devicePixelRatio || 1}x`,
+        profile: this.s.profile,
+      });
+      try {
+        const key = 'strike.bench.v1';
+        const prev = JSON.parse(localStorage.getItem(key) ?? '[]') as BenchResult[];
+        localStorage.setItem(key, JSON.stringify([r, ...prev].slice(0, 10)));
+      } catch {
+        /* Speicher voll/gesperrt – Ergebnis wird trotzdem angezeigt */
+      }
+      this.hud.patch({ bench: { progress: 1, phase: 'done', result: r } });
+      this.input.unlock?.();
+    } else if (Math.floor(b.progress() * 100) !== Math.floor((this.hud.get().bench?.progress ?? 0) * 100) || this.hud.get().bench?.phase !== b.phase) {
+      this.hud.patch({ bench: { progress: b.progress(), phase: b.phase, result: null } });
+    }
+  }
+
   // ------------------------------------------------------------------ Frame
 
   private frame(now: number) {
     const cap = this.s.fpsCap;
     if (cap > 0 && now - this.lastFrame < 1000 / cap - 0.6) return;
-    const dtMs = Math.min(250, now - this.lastFrame);
+    const rawMs = now - this.lastFrame;
+    const dtMs = Math.min(250, rawMs);
     this.lastFrame = now;
     const dt = dtMs / 1000;
     this.frameTimes.push(dtMs);
+    if (this.bench) {
+      const info = this.rs.renderer.info;
+      this.bench.record(rawMs, info.render.calls, info.render.triangles, this.rs.scale);
+    }
     if (!this.map || !this.pred || !this.world || !this.mapR || !this.effects || !this.vm) {
       this.hud.flush();
       return;
@@ -1201,6 +1249,8 @@ export class Game {
     this.camera.position.copy(eye);
     if (pred.alive) this.camera.position.y += P.dip * 0.06;
     this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + P.pitch * 0.006, yaw + (Math.random() - 0.5) * sh, P.roll * 0.012, 'YXZ');
+    // Leistungstest: Kamerafahrt erst nach dem Laden (Aufwärmphase inklusive)
+    if (this.bench && !this.hud.get().loading) this.benchFrame(dt);
     // Nur im Entwicklungsmodus: freie Kamera für Kontrollbilder (im Produktions-Build entfernt)
     if (import.meta.env.DEV && this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);
@@ -1242,9 +1292,18 @@ export class Game {
     return team === 2 ? 'aegis' : 'raven';
   }
 
+  /** Detailstufe nach Abstand zur Kamera und Sichtbarkeit setzen */
+  private lodFor(m: CharacterModel, x: number, y: number, z: number) {
+    const c = this.camera.position;
+    lodSphere.center.set(x, y + 0.9, z);
+    m.setLod(Math.hypot(x - c.x, y - c.y, z - c.z), lodFrustum.intersectsSphere(lodSphere));
+  }
+
   private updateRemotes(now: number, dt: number) {
     const rt = this.renderTick(now);
     const nowS = now / 1000;
+    this.camera.updateMatrixWorld();
+    lodFrustum.setFromProjectionMatrix(lodMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     for (const r of this.remotes.values()) {
       if (!r.buf.length) {
         if (r.model) r.model.root.visible = false;
@@ -1295,6 +1354,7 @@ export class Game {
       }
       const flags = cur[7];
       const def = weaponByIndex(cur[8]) ?? null;
+      this.lodFor(r.model, x, y, z);
       r.model.update(
         { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reloading: (flags & PF.RELOAD) !== 0, planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0 },
         dt,
@@ -1324,6 +1384,7 @@ export class Game {
       const vx = span > 0 ? ((B[2] - A[2]) / span) * GAME.tickRate : 0,
         vz = span > 0 ? ((B[4] - A[4]) / span) * GAME.tickRate : 0;
       n.attackT = Math.max(0, n.attackT - dt * 3);
+      this.lodFor(n.model, x, y, z);
       n.model.update({ x, y, z, yaw: lerpAngle(A[5], B[5], f), pitch: 0, duck: 0, alive: B[6] !== 2, onGround: true, vx, vz, firing: false, reloading: false, planting: false, weapon: null, attackAnim: n.attackT }, dt, nowS);
     }
   }

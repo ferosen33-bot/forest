@@ -1333,3 +1333,16 @@ h3 {
 .credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); }
 .credits h3 { margin: 12px 0 6px; }
 .credits ul { margin: 6px 0 12px; padding-left: 20px; line-height: 1.5; }
+
+/* Leistungstest */
+.bench-run { position: absolute; left: 50%; bottom: 6vh; transform: translateX(-50%); width: min(520px, 80vw); text-align: center; pointer-events: none; }
+.bench-label { font-weight: 600; letter-spacing: 0.04em; text-shadow: 0 1px 3px #000a; margin-bottom: 8px; }
+.bench-bar { height: 6px; border-radius: 3px; background: #ffffff22; overflow: hidden; }
+.bench-bar i { display: block; height: 100%; background: var(--accent, #3ee0c8); }
+.bench-result { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, 92vw); padding: 24px 28px; border-radius: 14px; background: #0b0f14ee; border: 1px solid #ffffff1a; pointer-events: auto; }
+.bench-result h2 { margin: 0 0 16px; }
+.bench-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.bench-grid div { background: #ffffff0d; border-radius: 10px; padding: 12px 8px; text-align: center; }
+.bench-grid b { display: block; font-size: 1.6em; }
+.bench-grid span { font-size: 0.8em; opacity: 0.7; }
+.bench-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }

@@ -161,6 +161,8 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Profile Competitive/Balanced/Ultra, Renderauflösung, dynamische Auflösung, FPS-Limit | 🔎 / 🟡 | Profile im Browser geladen; dynamische Auflösung nicht gemessen |
 | WebGPU | ❌ | nur WebGL2 (Begründung in ARCHITEKTUR.md) |
 | Leistungs-/Netz-Overlay (FPS, Frametime p99, Draw Calls, Dreiecke, Ping, Jitter, Vorhersagefehler) | 🔎 | Screenshots |
+| Stand 21.12. – **Leistungstest** (Spielen → „Leistungstest“): feste Kamerafahrt durch DUSTFRONT, IRONWORKS, NEON oder FROSTLINE (T-Spawn → beide Bombenplätze → CT-Spawn, aus dem Bot-Navigationsraster, geglättet ohne Wanddurchgang), währenddessen läuft ein 5-gegen-5-Bot-Match; nach 3 s Aufwärmen werden 30–60 s lang alle Bildzeiten ungedrosselt protokolliert. Ergebnis: Ø FPS, 1 % low, p99/max Bildzeit, Ø Draw Calls/Dreiecke/Renderauflösung, GPU-Name, Profil; Text zum Kopieren, die letzten 10 Ergebnisse im Browser gespeichert. Der Zuschauer ist kein Spieler (Team 0), die Bots sind als BOT gekennzeichnet | ✅ / 🔎 | `benchmark.test.ts` (5 Tests: Pfad je Map > 80 m, Abschnitte < 3 m, < 2 % der Abschnitte ohne Sichtlinie, Dauer 30–60 s; Statistik). Im Browser durchgelaufen (SwiftShader): Ergebnis erscheint, „Zurück zum Menü“ funktioniert, keine Seitenfehler. **Die FPS-Werte hier sind wertlos (Software-Rendering, ~2 FPS) – echte Zahlen kann nur ein Lauf auf eigener Hardware liefern** |
+| Stand 21.12. – Detailstufe für Figuren (`render/lod.ts`): bis 25 m jedes Bild animiert, bis 50 m jedes 2., darüber jedes 3., außerhalb des Sichtkegels jedes 6. Bild (übersprungene Zeit wird nachgeholt, Figuren gestaffelt; Tod und erster Schuss sofort); ab 38 m wirft eine Figur samt Waffe keinen Schatten mehr. Position und Blickrichtung laufen weiter jedes Bild | ✅ / 🔎 | `lod.test.ts` (4 Tests). **Gemessen** mit dem Leistungstest (IRONWORKS, SwiftShader, gleiche Fahrt): ohne Detailstufe Ø 177 Draw Calls / 555k Dreiecke, mit **Ø 152 / 360k** (der Rückgang stammt vor allem aus dem Schattenpass). Die Bildrate (1,8 vs. 1,9–2,0 FPS) ist in SwiftShader nicht aussagekräftig; die CPU-Ersparnis beim Animieren ist nicht separat gemessen |
 
 **Gemessene Werte (nur Container ohne GPU, Software-Rendering SwiftShader – nicht repräsentativ für echte Hardware):**
 
@@ -219,7 +221,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | Bomben-Fehler behoben: Bombe wird auch vergeben, wenn Angreifer erst in der Kaufphase beitreten (vorher Runde 1 ohne Bombe); Angreifer verlassen den Explosionsradius (vorher starben sie an der eigenen Bombe); Verteidiger entschärfen nur, wenn die Zeit reicht | ✅ | `bots.test.ts` (Bombe vergeben, 0 Tode durch eigene Bombe in 8 Runden) |
 | Seitenbalance Bot gegen Bot | 🟡 | Angreifer gewinnen noch zu oft (Anteil der Kills durch Angreifer 52–80 % je Map, Bombe detoniert in den meisten Runden). Die Messung ist chaotisch: schon eine Änderung der Reibung um 0,01 verschiebt auf DUSTFRONT 5 Entschärfungen/15 Runden auf 0 – Einzelwerte daher nur als Tendenz lesen. Ursachen u. a. lange Sichtlinien (dustfront: Kills auf 75 m nach 10 s), wird mit der Map-Überarbeitung angegangen |
 | Offline gegen Bots startet ohne 20-s-Aufwärmphase direkt in die Kaufphase | ✅ | Code (`connection.ts`), Bombenvergabe dafür in `bots.test.ts` geprüft |
-| Bots werfen Granaten | ❌ | |
+| Bots werfen Granaten | ✅ | siehe Eintrag „Bots werfen Granaten“ unter Spielmodi |
 
 ## Deployment
 
@@ -232,7 +234,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungsmessung auf echter GPU (Overlay-Werte über feste Kamerafahrt protokollieren); ggf. LOD für Figuren/Waffen in der Distanz.
+1. Leistungstest auf echter GPU ausführen (Spielen → Leistungstest) und die Werte hier eintragen – Kamerafahrt und Figuren-Detailstufe sind fertig, gemessen ist nur Software-Rendering.
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN-Server für den Betrieb aufsetzen, Test mit echten Mikrofonen über das Internet. Anti-Cheat danach: Schwellen der Aim-Analyse an echten Matches kalibrieren, Prüf-Oberfläche für Meldungen.
 3. Lasttest: 10 gleichzeitige Clients in Ranked und 24 in Zombie Escape (Tickzeit, Bandbreite).
 4. Bots: Seitenbalance – Angreifer-Bots gewinnen ~85 % der Runden (gemessen, mit und ohne Granaten); Verteidigung und Retake verbessern.

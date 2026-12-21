@@ -68,6 +68,8 @@ export interface GameConnection {
   pump?(dtSec: number): void;
   /** Nur lokal: Zugriff für Debug-Anzeigen (Server-Abweichung = 0, aber Hitboxen der Gegner) */
   readonly localSim?: Simulation;
+  /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
+  readonly benchmark?: boolean;
   leave(): Promise<void>;
 }
 
@@ -80,6 +82,8 @@ export interface LocalOptions {
   bots: number;
   botSkill: number;
   team?: Team;
+  /** Leistungstest: Spieler als Zuschauer, 5 gegen 5 Bots */
+  benchmark?: boolean;
 }
 
 /**
@@ -90,6 +94,7 @@ export class LocalConnection implements GameConnection {
   readonly kind = 'local' as const;
   readonly label: string;
   readonly localSim: Simulation;
+  readonly benchmark: boolean;
   private h: ConnHandlers | null = null;
   private acc = 0;
   private you: number;
@@ -99,10 +104,16 @@ export class LocalConnection implements GameConnection {
 
   constructor(o: LocalOptions) {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
-    this.label = o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
-    const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.team });
+    this.benchmark = !!o.benchmark;
+    this.label = o.benchmark ? 'Leistungstest (offline)' : o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
+    const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
-    if (o.mode === 'zombie') {
+    if (o.benchmark) {
+      for (let i = 0; i < 5; i++) {
+        this.localSim.addBot(1);
+        this.localSim.addBot(2);
+      }
+    } else if (o.mode === 'zombie') {
       for (let i = 0; i < o.bots; i++) this.localSim.addBot(1);
     } else if (o.mode !== 'practice') {
       const per = Math.max(0, o.bots);

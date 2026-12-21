@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MOVEMENT, clamp, hullHeight, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { RigCharacter, onRigReady, rigReady, type BodyType, type LookOptions } from './rig';
+import { AnimThrottle, LOD, animInterval } from './lod';
 
 /**
  * Spielfiguren. Bevorzugt geriggte, animierte Modelle (rig.ts); solange diese laden – oder falls sie nicht
@@ -113,6 +114,13 @@ export class CharacterModel {
   private disposed = false;
   private lastState: CharState | null = null;
   private carried: THREE.Object3D | null = null;
+  // Detailstufe (lod.ts)
+  private throttle: AnimThrottle;
+  private lodInterval = 1;
+  private shadowOn = true;
+  private shadowKey = '';
+  private lodAlive = true;
+  private lodFiring = false;
 
   constructor(
     readonly kind: CharKind,
@@ -120,6 +128,7 @@ export class CharacterModel {
     readonly seed = 0,
   ) {
     this.scale = scale;
+    this.throttle = new AnimThrottle(Math.abs(seed) % LOD.offscreen);
     this.root.add(this.body);
     this.root.scale.setScalar(scale);
     if (rigReady()) this.buildRig();
@@ -343,6 +352,31 @@ export class CharacterModel {
     }
   }
 
+  /** Detailstufe nach Kameraabstand setzen (vor update aufrufen). */
+  setLod(dist: number, onScreen: boolean) {
+    this.lodInterval = animInterval(dist, onScreen);
+    this.shadowOn = dist <= LOD.shadow;
+  }
+
+  /** Aktuelles Animationsintervall (für Tests/Diagnose) */
+  get animEvery(): number {
+    return this.lodInterval;
+  }
+
+  /** Schattenwurf an/aus; merkt sich, welche Teile ursprünglich Schatten werfen. */
+  private applyShadow() {
+    const key = `${this.shadowOn}|${this.weaponId}|${this.rig ? 1 : 0}|${this.carried ? 1 : 0}`;
+    if (key === this.shadowKey) return;
+    this.shadowKey = key;
+    const on = this.shadowOn;
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (m.userData.cs === undefined) m.userData.cs = m.castShadow;
+      m.castShadow = on && m.userData.cs;
+    });
+  }
+
   update(s: CharState, dt: number, t: number) {
     this.lastState = s;
     this.root.position.set(s.x, s.y, s.z);
@@ -356,6 +390,13 @@ export class CharacterModel {
       const armed = P.zombie || !s.weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
       const mz = this.weaponHolder.getObjectByName('muzzle');
       if (mz) this.rig.muzzleLocal.copy(mz.position).multiplyScalar(0.9);
+      this.applyShadow();
+      // Zustandswechsel (Tod, erster Schuss) sofort zeigen, sonst nach Detailstufe drosseln
+      const force = dt === 0 || s.alive !== this.lodAlive || (s.firing && !this.lodFiring);
+      this.lodAlive = s.alive;
+      this.lodFiring = s.firing;
+      const adt = this.throttle.step(dt, this.lodInterval, force);
+      if (adt === null) return;
       this.rig.update(
         {
           yaw: s.yaw,
@@ -373,7 +414,7 @@ export class CharacterModel {
           attack: s.attackAnim ?? 0,
           zombie: P.zombie,
         },
-        dt,
+        adt,
       );
       return;
     }

@@ -6,6 +6,7 @@ import { useAccount } from '../account';
 import { Button, Panel, Select, Slider } from '../common';
 import type { Nav } from '../App';
 import { OFFLINE_ONLY } from '../../offline';
+import { BENCH_MAPS } from '../../game/benchmark';
 
 const SKILLS = [
   { value: '0.3', label: 'Leicht' },
@@ -23,6 +24,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
   const [team, setTeam] = useState<'0' | '1' | '2'>('0');
   const [zeMap, setZeMap] = useState('ze_outbreak');
   const [zeBots, setZeBots] = useState(7);
+  const [benchMap, setBenchMap] = useState('ironworks');
 
   const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t }));
   const online = acc.server === 'online';
@@ -65,6 +67,15 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <p className="tag offline">Offline · Zombies werden von der Server-KI (lokal) gesteuert</p>
           <Button kind="primary" onClick={() => local('zombie', zeMap, zeBots)} testId="play-offline-ze">
             Flucht starten
+          </Button>
+        </section>
+        <section className="card">
+          <h3>Leistungstest</h3>
+          <p>Feste Kamerafahrt (30–60 s) über die Map, während 5 gegen 5 Bots spielen. Misst Bildrate, 1 % low, Bildzeit-Spitzen und Draw Calls mit deinen aktuellen Grafikeinstellungen.</p>
+          <Select label="Map" value={benchMap} options={MAPS.filter((m) => (BENCH_MAPS as readonly string[]).includes(m.id)).map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setBenchMap} />
+          <p className="tag offline">Offline · Ergebnis zum Kopieren, letzte 10 werden gespeichert</p>
+          <Button kind="primary" onClick={() => nav.start(new LocalConnection({ mode: 'casual', mapId: benchMap, playerName: name, bots: 5, botSkill: 0.6, benchmark: true }))} testId="play-bench">
+            Test starten
           </Button>
         </section>
         {!OFFLINE_ONLY && <section className="card">
