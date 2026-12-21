@@ -189,6 +189,33 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     await host.leave();
   });
 
+  it('Spielerliste kommt an, auch wenn der ausgelastete Host mehrere Bündel pro Zustellung erzeugt (neuestes gewinnt)', async () => {
+    const hub = new Hub();
+    const hl = hub.lobby('H');
+    const host = new FriendsHost({ mode: 'casual', mapId: 'dustfront', playerName: 'Anna', bots: 2, botSkill: 0.3 }, 'rrrrr', hl, await hl.join('strike-rrrrr'));
+    host.setHandlers(recorder()[0]);
+    await run(hub, host, 2);
+    const cl = hub.lobby('C');
+    const client = new FriendsClient(lobbyGames(hub.view('', 'C'))[0], cl, await cl.join('strike-rrrrr'), 'Ben');
+    const [ch] = recorder();
+    let roster: string[] = [];
+    client.setHandlers({ ...ch, onRoster: (r) => (roster = r.filter((e) => !e.bot).map((e) => e.name).sort()) });
+    // Pro Zustellung 0,2 s Spielzeit (≈ 4 Bündel): nur das jeweils letzte erreicht den Mitspieler
+    for (let f = 0; f < 6; f++) {
+      (host as unknown as { advance(dt: number): void }).advance(0.2);
+      for (let i = 0; i < 3; i++) await tick();
+      hub.flush();
+      for (let i = 0; i < 4; i++) await tick();
+    }
+    // Liste mit beiden Menschen ist angekommen und bestätigt – danach schickt der Host sie nicht mehr mit jedem Bündel
+    expect(roster).toEqual(['Anna', 'Ben']);
+    const last = decodePacked<Bundle>((hub.view('strike-rrrrr', 'C').find((p) => p.peer === 'H')!.presence as { z: string }).z);
+    expect(last.rv).toBeGreaterThan(0);
+    expect(last.ro).toBeUndefined();
+    await client.leave();
+    await host.leave();
+  });
+
   it('Host-Bündel passen auch im vollen 5v5 mit Kämpfen in das 4-KiB-Presence-Limit', async () => {
     const sim = new Simulation({ mode: 'casual', mapId: 'dustfront', seed: 7, botSkill: 0.9 });
     const peers: number[] = [];

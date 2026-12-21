@@ -17,8 +17,8 @@ import { signGeometry, signMaterial } from './signs';
  *   `buildFacades` macht daraus wenige zusammengefasste Meshes (ein Draw Call je Material).
  */
 
-export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
-export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin';
+export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'clear' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
+export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin' | 'balcony' | 'canopy';
 
 export interface FacadeBox {
   min: [number, number, number];
@@ -43,6 +43,11 @@ const WALL_DECOR = new Set(['ac_unit', 'awning', 'banner', 'neon_sign', 'lantern
 /** Höchste erlaubte Ausladung unterhalb von Kopfhöhe (Boden + 2,2 m). */
 export const FACADE_MAX_LOW_DEPTH = 0.2;
 export const FACADE_HEAD_HEIGHT = 2.2;
+/**
+ * Unterkante der Vordächer über dem Boden: höher als jeder Kopf im Sprung (Augenhöhe 1,75 m + Sprung ≈ 1 m + Kopf),
+ * damit niemand optisch durch das (kollisionsfreie) Glas springt.
+ */
+export const CANOPY_MIN_HEIGHT = 3.1;
 
 type RGB = [number, number, number];
 const PAINT: RGB[] = [
@@ -213,6 +218,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     });
   }
   const W = new Solids(map, [...solidList, ...map.dynamics, ...deco]);
+  const reach = roofReach(map);
   const out: FacadeBox[] = [];
   const night = map.theme === 'neon';
   const dusk = map.theme === 'outbreak';
@@ -374,8 +380,18 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     // Griff
     const hu = double ? uc - 0.12 : ub - 0.16;
     box(f, hu - 0.02, hu + 0.02, g + 0.98, g + 1.12, 0.03, 0.07, 'metal', WHITE, 'door');
-    // Lampe über der Tür (Nacht/Dämmerung: leuchtend)
-    if (lamp && (night || dusk)) box(f, uc - 0.12, uc + 0.12, g + dH + 0.32, g + dH + 0.46, 0, 0.12, 'lit', [1.6, 1.3, 0.8], 'door');
+    // Haustüren (ohne Ladenschild): oft mit Oberlicht und Glas-Vordach, die Lampe sitzt dann als Lichtleiste im Vordach
+    const fa = g + dH + 0.18,
+      fb = g + 2.86;
+    const entrance = lamp && (seed >>> 14) % 100 < 70 && fb - fa > 0.18 && clear(f, ua - 0.14, ub + 0.14, fa, fb + 0.02, 0.1) && canopyAt(f, ua - 0.14, ub + 0.14, g, seed);
+    if (entrance) {
+      // Oberlicht: Glas mit Rahmen und Sprossen zwischen Türsturz und Vordach
+      box(f, ua - 0.14, ua, fa, fb, 0, 0.08, frameMat, frameCol, 'door');
+      box(f, ub, ub + 0.14, fa, fb, 0, 0.08, frameMat, frameCol, 'door');
+      box(f, ua - 0.14, ub + 0.14, fb - 0.06, fb, 0, 0.08, frameMat, frameCol, 'door');
+      box(f, ua, ub, fa, fb - 0.06, 0, 0.015, (night || dusk) && (seed >>> 3) % 2 ? 'room' : 'glass', [0.95, 0.95, 0.95], 'door');
+      for (const u of double ? [uc] : [ua + (ub - ua) / 3, ua + ((ub - ua) * 2) / 3]) box(f, u - 0.02, u + 0.02, fa, fb - 0.06, 0, 0.04, frameMat, frameCol, 'door');
+    } else if (lamp && (night || dusk)) box(f, uc - 0.12, uc + 0.12, g + dH + 0.32, g + dH + 0.46, 0, 0.12, 'lit', [1.6, 1.3, 0.8], 'door');
     return [ua - 0.14, ub + 0.14, g + dH + 0.18] as const;
   };
 
@@ -441,6 +457,104 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       }
     }
     return runs;
+  };
+
+  /** Quader vor der Wand vollständig frei (dichte Abtastung, auch in der Tiefe)? */
+  const freeVol = (f: Face, ua: number, ub: number, va: number, vb: number, wa: number, wb: number) => {
+    if (ua < f.u0 + 0.05 || ub > f.u1 - 0.05) return false;
+    const n = (a: number, b: number) => Math.max(2, Math.ceil((b - a) / 0.3) + 1);
+    const nu = n(ua, ub),
+      nv = n(va, vb),
+      nw = n(wa, wb);
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++)
+        for (let k = 0; k < nw; k++) {
+          const [x, y, z] = pt(f, ua + ((ub - ua) * i) / (nu - 1), va + ((vb - va) * j) / (nv - 1), wa + ((wb - wa) * k) / (nw - 1));
+          if (!W.inBounds(x, z) || W.solid(x, y, z)) return false;
+        }
+    return true;
+  };
+
+  /** Hinter dem Rechteck steht durchgehend Wand (das Bauteil hängt nicht über eine Wandkante hinaus). */
+  const backed = (f: Face, ua: number, ub: number, va: number, vb: number) => {
+    for (const u of [ua + 0.02, (ua + ub) / 2, ub - 0.02])
+      for (const v of [va + 0.02, (va + vb) / 2, vb - 0.02]) {
+        const [x, y, z] = pt(f, u, v, -0.1);
+        if (!W.solid(x, y, z)) return false;
+      }
+    return true;
+  };
+
+  /**
+   * Glas-Vordach über einer Haustür: Scheibe in Stahlrahmen, zwei Kragträger obenauf, Wandschiene.
+   * Höher als jeder springende Kopf (CANOPY_MIN_HEIGHT) und durchsichtig – verdeckt also niemanden.
+   */
+  const canopyAt = (f: Face, ua: number, ub: number, g: number, seed: number) => {
+    const D = style === 'med' ? 0.95 : 1.1;
+    const v = g + 3.25;
+    const a = ua - 0.25,
+      c = ub + 0.25;
+    if (!backed(f, a, c, v - 0.06, v + 0.09) || !freeVol(f, a - 0.05, c + 0.05, v - 0.1, v + 0.12, 0.02, D + 0.1)) return false;
+    const fm: FacadeMat = 'metal_dark';
+    const fc: RGB = style === 'med' ? [0.62, 0.56, 0.5] : [0.55, 0.58, 0.62];
+    const tint: RGB = (seed >>> 9) % 3 === 0 ? [0.75, 0.9, 0.95] : [0.9, 0.95, 1.0];
+    box(f, a, c, v - 0.06, v + 0.04, 0, 0.06, fm, fc, 'canopy');
+    box(f, a + 0.03, c - 0.03, v, v + 0.02, 0.06, D - 0.04, 'clear', tint, 'canopy');
+    box(f, a, c, v - 0.03, v + 0.03, D - 0.04, D, fm, fc, 'canopy');
+    box(f, a, a + 0.03, v - 0.03, v + 0.03, 0.06, D - 0.04, fm, fc, 'canopy');
+    box(f, c - 0.03, c, v - 0.03, v + 0.03, 0.06, D - 0.04, fm, fc, 'canopy');
+    for (const u of [a + 0.25, c - 0.25]) box(f, u - 0.025, u + 0.025, v + 0.02, v + 0.09, 0.06, D - 0.04, fm, fc, 'canopy');
+    // Lichtleiste unter der Vorderkante (Nacht/Dämmerung)
+    if (night || dusk) box(f, a + 0.06, c - 0.06, v - 0.05, v - 0.03, D - 0.05, D - 0.01, 'lit', [1.6, 1.3, 0.8], 'canopy');
+    return true;
+  };
+
+  /**
+   * Balkon vor einer Obergeschoss-Tür: Bodenplatte, Brüstung (Stadt: Glas oder Stabgeländer, Wüste: gemauert mit
+   * Konsolen). Nur oberhalb jeder Spieler-Augenhöhe der Map (reach.maxEye): Jede Sichtlinie zwischen zwei Spielern
+   * verläuft darunter, der kollisionsfreie Balkon kann also niemanden verdecken.
+   */
+  const balconyFits = (f: Face, ua: number, ub: number, fl: number, D: number) => fl - 0.55 >= reach.maxEye + 0.05 && backed(f, ua, ub, fl - 0.55, fl + 1.0) && freeVol(f, ua - 0.05, ub + 0.05, fl - 0.55, fl + 1.08, 0.02, D + 0.1);
+  const balconyAt = (f: Face, ua: number, ub: number, fl: number, D: number, seed: number, led: RGB) => {
+    if (style === 'med') {
+      const wc: RGB = [0.93, 0.88, 0.78];
+      box(f, ua, ub, fl - 0.18, fl, 0, D, 'paint', wc, 'balcony');
+      box(f, ua, ub, fl, fl + 0.9, D - 0.12, D, 'paint', wc, 'balcony');
+      box(f, ua, ua + 0.12, fl, fl + 0.9, 0, D - 0.12, 'paint', wc, 'balcony');
+      box(f, ub - 0.12, ub, fl, fl + 0.9, 0, D - 0.12, 'paint', wc, 'balcony');
+      const cc: RGB = [0.97, 0.94, 0.88];
+      box(f, ua - 0.03, ub + 0.03, fl + 0.9, fl + 0.96, D - 0.15, D + 0.03, 'paint', cc, 'balcony');
+      box(f, ua - 0.03, ua + 0.15, fl + 0.9, fl + 0.96, 0, D - 0.15, 'paint', cc, 'balcony');
+      box(f, ub - 0.15, ub + 0.03, fl + 0.9, fl + 0.96, 0, D - 0.15, 'paint', cc, 'balcony');
+      // Konsolen unter der Platte: zwei gestufte Kragsteine
+      for (const u of [ua + 0.3, ub - 0.3]) {
+        box(f, u - 0.08, u + 0.08, fl - 0.36, fl - 0.18, 0, D * 0.7, 'paint', wc, 'balcony');
+        box(f, u - 0.08, u + 0.08, fl - 0.54, fl - 0.36, 0, D * 0.35, 'paint', wc, 'balcony');
+      }
+      return;
+    }
+    const mc: RGB = [0.5, 0.53, 0.58];
+    box(f, ua, ub, fl - 0.2, fl, 0, D, 'concrete', WHITE, 'balcony');
+    // Handlauf vorn und an den Seiten, Eckpfosten
+    box(f, ua, ub, fl + 0.95, fl + 1.0, D - 0.07, D, 'metal_dark', mc, 'balcony');
+    box(f, ua, ua + 0.05, fl + 0.95, fl + 1.0, 0, D - 0.07, 'metal_dark', mc, 'balcony');
+    box(f, ub - 0.05, ub, fl + 0.95, fl + 1.0, 0, D - 0.07, 'metal_dark', mc, 'balcony');
+    for (const u of [ua + 0.025, ub - 0.025]) box(f, u - 0.025, u + 0.025, fl, fl + 0.95, D - 0.06, D - 0.01, 'metal_dark', mc, 'balcony');
+    if ((seed >>> 5) % 100 < 55) {
+      // Glasbrüstung
+      const tint: RGB = [0.85, 0.95, 1.0];
+      box(f, ua + 0.05, ub - 0.05, fl + 0.06, fl + 0.92, D - 0.05, D - 0.03, 'clear', tint, 'balcony');
+      box(f, ua + 0.01, ua + 0.03, fl + 0.06, fl + 0.92, 0.04, D - 0.06, 'clear', tint, 'balcony');
+      box(f, ub - 0.03, ub - 0.01, fl + 0.06, fl + 0.92, 0.04, D - 0.06, 'clear', tint, 'balcony');
+    } else {
+      // Stabgeländer mit Fußleiste
+      for (let u = ua + 0.14; u < ub - 0.1; u += 0.13) box(f, u - 0.01, u + 0.01, fl, fl + 0.95, D - 0.05, D - 0.03, 'metal_dark', mc, 'balcony');
+      for (let w = 0.14; w < D - 0.1; w += 0.13)
+        for (const u of [ua + 0.025, ub - 0.025]) box(f, u - 0.01, u + 0.01, fl, fl + 0.95, w - 0.01, w + 0.01, 'metal_dark', mc, 'balcony');
+      box(f, ua, ub, fl, fl + 0.08, D - 0.06, D - 0.02, 'metal_dark', mc, 'balcony');
+    }
+    // Lichtleiste unter der Plattenkante (Nacht/Dämmerung)
+    if ((night || dusk) && (seed >>> 11) % 100 < 60) box(f, ua + 0.08, ub - 0.08, fl - 0.23, fl - 0.2, D - 0.12, D - 0.05, 'lit', led, 'balcony');
   };
 
   // ---------------------------------------------------------------- Flächen durchgehen
@@ -524,9 +638,23 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           for (const [a, c] of segs) if (c - a > 0.1 && clear(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0.03)) box(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0, 0.025, pm, pc, 'plinth');
         }
         // Obergeschosse
-        const maxUp = style === 'urban' ? 3 : 1;
+        const maxUp = style === 'urban' ? 3 : style === 'med' ? 2 : 1;
+        // Balkon-Achse: übereinanderliegende Balkone in derselben Achse (Stadt und Wüste)
+        const bD = style === 'med' ? 0.95 : 1.15;
+        const bwid = Math.min(bw - 0.6, style === 'med' ? 2.2 : 2.8);
+        const bA = uc - bwid / 2,
+          bB = uc + bwid / 2;
+        const balAxis = style !== 'ind' && !curtain && bwid >= 1.9 && bA >= f.u0 + 0.6 && bB <= f.u1 - 0.6 && hash32(bh, 77) % 100 < (style === 'med' ? 35 : 40);
         for (let k = 1; k <= maxUp; k++) {
           const sill = g + 1.0 + k * 3.2;
+          const fl = g + k * 3.2;
+          if (balAxis && fl + 2.6 < f.top - 0.6 && balconyFits(f, bA, bB, fl, bD)) {
+            const ws = hash32(bh, k, 9);
+            if (windowAt(f, uc, fl + 0.08, style === 'med' ? 0.95 : 1.1, 2.1, ws, false)) {
+              balconyAt(f, bA, bB, fl, bD, ws, ledCol);
+              continue;
+            }
+          }
           const wH = style === 'ind' ? 1.4 : 1.35;
           if (sill + wH + 0.5 > f.top) break;
           if (curtain) {
@@ -661,7 +789,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       }
     }
   }
-  roofDressing(map, style, W, out);
+  roofDressing(map, style, W, out, reach);
   return { boxes: out, spots, signs };
 }
 
@@ -702,8 +830,7 @@ const ROOF_ITEMS: Record<Style, RoofItem[]> = {
  * Oberlichter). Nur auf Dächern, die laut roofReach kein Spieler erreicht und die höher als jedes Spielerauge
  * liegen: Die Teile haben keine Kollision, stehen aber oberhalb jeder Sichtlinie zwischen zwei Spielern.
  */
-function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[]) {
-  const allowed = roofReach(map);
+function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], allowed: ReturnType<typeof roofReach>) {
   const B = map.bounds;
   const add = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: FacadeMat, color: RGB, ground: number, back = -1) =>
     out.push({
@@ -973,6 +1100,7 @@ const SURF: Partial<Record<FacadeMat, MaterialId>> = {
   brick: 'brick',
 };
 let glassMat: THREE.MeshStandardMaterial | null = null;
+let clearMat: THREE.MeshStandardMaterial | null = null;
 let litMat: THREE.MeshBasicMaterial | null = null;
 const rollMats = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -1052,6 +1180,19 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
   if (s) return surfaceMaterial(s, quality);
   if (m === 'glass')
     return (glassMat ??= new THREE.MeshStandardMaterial({ name: 'facadeGlass', color: 0x161b1f, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.1, vertexColors: true }));
+  // durchsichtiges Glas (Vordächer, Balkonbrüstungen)
+  if (m === 'clear')
+    return (clearMat ??= new THREE.MeshStandardMaterial({
+      name: 'facadeClear',
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.06,
+      metalness: 0.2,
+      envMapIntensity: 1.4,
+      depthWrite: false,
+    }));
   if (m === 'lit') return (litMat ??= new THREE.MeshBasicMaterial({ name: 'facadeLit', color: 0xffffff, vertexColors: true }));
   if (m === 'room') return (roomMat ??= roomMaterial());
   // Rolltor: Wellblech-Textur (Container-Scan), quer gelegt
@@ -1097,7 +1238,7 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     const mesh = new THREE.Mesh(geo, material(m, quality));
     mesh.name = `brushes:facade:${m}`;
     mesh.receiveShadow = m !== 'lit' && m !== 'room';
-    mesh.castShadow = m !== 'lit' && m !== 'room' && m !== 'glass';
+    mesh.castShadow = m !== 'lit' && m !== 'room' && m !== 'glass' && m !== 'clear';
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     geometries.push(geo);

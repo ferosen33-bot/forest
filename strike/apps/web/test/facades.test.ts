@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, getMap, type Brush } from '@strike/shared';
-import { FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes, facadePlan, SIGN_GROUPS } from '../src/game/render/facades';
+import { CANOPY_MIN_HEIGHT, FACADE_HEAD_HEIGHT, FACADE_MAX_LOW_DEPTH, facadeBoxes, facadePlan, SIGN_GROUPS } from '../src/game/render/facades';
 import { roofReach } from '../src/game/render/roofs';
 
 /**
@@ -62,8 +62,8 @@ describe('Fassaden-Details', () => {
           const oz = Math.min(b.max[2], s.max.z) - Math.max(b.min[2], s.min.z);
           return oy > 0 && ((ox > -0.085 && oz > 0) || (oz > -0.085 && ox > 0));
         });
-      // Dachaufbauten stehen auf dem Dach statt an einer Wand (eigener Test unten)
-      const loose = boxes.filter((b) => b.kind !== 'roof' && !near(b));
+      // Dachaufbauten stehen auf dem Dach, Balkone/Vordächer kragen aus (je eigener Test unten)
+      const loose = boxes.filter((b) => b.kind !== 'roof' && b.kind !== 'balcony' && b.kind !== 'canopy' && !near(b));
       expect(loose.length).toBe(0);
     });
 
@@ -81,6 +81,38 @@ describe('Fassaden-Details', () => {
           (r) => b.min[1] >= r.max.y - 1e-6 && b.min[0] >= r.min.x - 0.05 && b.max[0] <= r.max.x + 0.05 && b.min[2] >= r.min.z - 0.05 && b.max[2] <= r.max.z + 0.05,
         );
         if (!on) bad.push(`nicht auf freigegebenem Dach ${b.min.map((v) => v.toFixed(2))}`);
+        if (bad.length > 5) break;
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it(`${info.id}: Balkone nur oberhalb jeder Augenhöhe, Vordächer durchsichtig und über Sprunghöhe, beide an einer Wand`, () => {
+      const maxEye = roofReach(map).maxEye;
+      // horizontaler Abstand zur nächsten Brush-Fläche bei überlappender Höhe
+      const wallDist = (b: (typeof boxes)[number]) => {
+        let d = Infinity;
+        for (const s of map.brushes) {
+          if (Math.min(b.max[1], s.max.y) - Math.max(b.min[1], s.min.y) <= 0) continue;
+          const dx = Math.max(s.min.x - b.max[0], 0, b.min[0] - s.max.x),
+            dz = Math.max(s.min.z - b.max[2], 0, b.min[2] - s.max.z);
+          d = Math.min(d, Math.hypot(dx, dz));
+        }
+        return d;
+      };
+      const bad: string[] = [];
+      for (const b of boxes) {
+        if (b.kind === 'balcony') {
+          if (b.min[1] < maxEye) bad.push(`Balkon unter Augenhöhe ${b.min[1].toFixed(2)} < ${maxEye.toFixed(2)}`);
+          if (wallDist(b) > 1.25) bad.push(`Balkonteil frei schwebend ${b.min.map((v) => v.toFixed(2))}`);
+        } else if (b.kind === 'canopy') {
+          if (b.min[1] < b.ground + CANOPY_MIN_HEIGHT) bad.push(`Vordach zu tief ${(b.min[1] - b.ground).toFixed(2)}`);
+          if (wallDist(b) > 1.25) bad.push(`Vordachteil frei schwebend ${b.min.map((v) => v.toFixed(2))}`);
+          // undurchsichtige Teile sind schmale Profile (≤ 10 cm hoch und in einer Richtung ≤ 6 cm breit)
+          if (b.mat !== 'clear') {
+            const w = Math.min(b.max[0] - b.min[0], b.max[2] - b.min[2]);
+            if (b.max[1] - b.min[1] > 0.1 + 1e-9 || w > 0.06 + 1e-9) bad.push(`Vordach-Profil zu groß ${b.min.map((v) => v.toFixed(2))}`);
+          }
+        }
         if (bad.length > 5) break;
       }
       expect(bad).toEqual([]);
@@ -109,4 +141,10 @@ describe('Fassaden-Details', () => {
       }
     });
   }
+
+  it('Balkone und Vordächer kommen auf den Stadt-/Wüsten-Maps vor', () => {
+    const count = (id: string, kind: string) => facadeBoxes(getMap(id)).filter((b) => b.kind === kind).length;
+    for (const id of ['neon', 'frostline']) expect(count(id, 'balcony')).toBeGreaterThan(20);
+    for (const id of ['dustfront', 'neon', 'frostline']) expect(count(id, 'canopy')).toBeGreaterThan(10);
+  });
 });

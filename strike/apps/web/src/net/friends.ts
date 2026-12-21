@@ -55,6 +55,8 @@ export interface Bundle {
   /** kosmetische Ereignisse dieses Bündels */
   cv: SimEvent[];
   ro?: { 1: RosterEntry[]; 2: RosterEntry[]; 0: RosterEntry[] };
+  /** Version der Spielerliste; der Mitspieler bestätigt sie (Presence `rv`), bis dahin schickt der Host `ro` mit jedem Bündel */
+  rv?: number;
   inf: Omit<MatchInfo, 'you'>;
   res?: MatchResult;
 }
@@ -156,6 +158,8 @@ interface Remote {
   chat: number;
   team: number;
   clientT: number;
+  /** zuletzt bestätigte Version der Spielerliste */
+  rosterAck: number;
 }
 
 export class FriendsHost implements GameConnection {
@@ -172,6 +176,9 @@ export class FriendsHost implements GameConnection {
   private evHist: [number, SimEvent[]][] = [];
   private cosmetic: SimEvent[] = [];
   private rosterAt = 0;
+  private rosterSeq = 0;
+  private rosterSig = '';
+  private roster: Bundle['ro'] = undefined;
   private ownRosterAt = 0;
   private advertAt = 0;
   private result: MatchResult | null = null;
@@ -278,7 +285,7 @@ export class FriendsHost implements GameConnection {
         team = hum(1) <= hum(2) ? 1 : 2;
       }
       const pl = sim.addPlayer({ name: cleanName(pr.n), team });
-      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), clientT: 0 };
+      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), clientT: 0, rosterAck: 0 };
       this.remotes.set(p.peer, r);
       this.balanceBots();
       sim.msg(`${pl.name} ist beigetreten`);
@@ -296,6 +303,7 @@ export class FriendsHost implements GameConnection {
     }
     const t = num(pr.t, 0);
     if (t) r.clientT = t;
+    r.rosterAck = Math.max(r.rosterAck, num(pr.rv, 0));
     const rt = num(pr.rt, -1);
     if (rt >= 0) pl.ping = Math.min(999, Math.round(rt));
     const b = pr.ba;
@@ -408,10 +416,20 @@ export class FriendsHost implements GameConnection {
     const now = performance.now();
     const b: Bundle = { k: ++this.k, sh: shared, r, p, ev: this.evHist.slice(), cv: this.cosmetic, inf: this.info() };
     this.cosmetic = [];
+    // Spielerliste: höchstens 1×/s neu erstellen; mitsenden, solange ein Mitspieler die aktuelle Version nicht bestätigt hat.
+    // (Presence liefert nur den neuesten Stand – ein einzelnes Bündel mit Liste kann bei Last überschrieben werden.)
     if (now - this.rosterAt > ROSTER_EVERY_MS) {
       this.rosterAt = now;
-      b.ro = { 1: sim.roster(1), 2: sim.roster(2), 0: sim.roster(0) };
+      const ro = { 1: sim.roster(1), 2: sim.roster(2), 0: sim.roster(0) };
+      const sig = JSON.stringify(ro);
+      if (sig !== this.rosterSig) {
+        this.rosterSig = sig;
+        this.roster = ro;
+        this.rosterSeq++;
+      }
     }
+    b.rv = this.rosterSeq;
+    if (this.roster && [...this.remotes.values()].some((rem) => rem.rosterAck < this.rosterSeq)) b.ro = this.roster;
     if (this.result) b.res = this.result;
     friendsStats.built++;
     const t0 = performance.now();
@@ -537,6 +555,7 @@ export class FriendsClient implements GameConnection {
   private firstBundle!: Promise<void>;
   private resolveFirst!: () => void;
   private buffer: Bundle | null = null;
+  private rosterAck = 0;
 
   constructor(
     readonly game: LobbyGame,
@@ -648,6 +667,11 @@ export class FriendsClient implements GameConnection {
       const team = this.teams.get(pid) ?? 0;
       const list = (team === 1 ? b.ro[1] : team === 2 ? b.ro[2] : b.ro[0]).map((e) => ({ ...e, name: cleanRosterName(e) }));
       h.onRoster(list);
+      const rv = typeof b.rv === 'number' ? b.rv : 0;
+      if (rv > this.rosterAck) {
+        this.rosterAck = rv;
+        this.push({ rv });
+      }
     }
     const teamOf = (id: number) => this.teams.get(id);
     const evs: SimEvent[] = [];
