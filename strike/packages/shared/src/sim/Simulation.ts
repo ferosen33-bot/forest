@@ -1,3 +1,4 @@
+import { ZOMBIE } from '../config';
 import { GAME, MOVEMENT, TICK_DT } from '../config';
 import {
   activeHeld,
@@ -342,7 +343,7 @@ export class Simulation {
       }
       p.knock.x = p.knock.y = p.knock.z = 0;
     }
-    const speedScale = weaponSpeedScale(p.gun) * zombieSpeed(p.zclass);
+    const speedScale = weaponSpeedScale(p.gun) * zombieSpeed(p.zclass) * (p.speedBonus ?? 1);
     const inp = {
       forward: canMove ? ax.forward : 0,
       side: canMove ? ax.side : 0,
@@ -497,7 +498,7 @@ export class Simulation {
       this.applyDamage(v, h.hp, h.ap, p, def.id, h.region, h.wall);
       if (v.zclass && v.alive) {
         // Rückstoß auf Zombies
-        const k = (def.damage * def.pellets * 0.012 + 0.3) * (v.zclass === 1 ? 0.7 : 1);
+        const k = (def.damage * def.pellets * 0.012 + 0.3) * (v.zclass === 1 ? 0.7 : 1) * ZOMBIE.knockbackScale;
         v.knock.x += h.dir.x * k;
         v.knock.z += h.dir.z * k;
       }
@@ -676,6 +677,8 @@ export class Simulation {
     if (attacker && attacker !== v) this.onPlayerHit?.(attacker, v, region, killed, weapon, wallbang);
     // Treffer verlangsamen („Tagging“), nicht bei Fallschaden und nicht bei Zombies (die haben Rückstoß)
     if (attacker && !killed && weapon !== 'fall' && !v.zclass) applyTagging(v.move, real);
+    // Zombie Escape: Treffer bremsen Zombies spürbar und summieren sich (erholt sich über tagRecovery)
+    if (attacker && !killed && v.zclass) v.move.velMod = Math.max(ZOMBIE.slowMin, v.move.velMod - real * ZOMBIE.slowPerDamage);
     this.events.push({
       e: 'hit',
       a: attacker?.id ?? 0,
@@ -883,7 +886,7 @@ export class Simulation {
               cm: this.mode.canMove(p) && !p.action,
               cf: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4,
               bf: this.mode.buyFree(),
-              zs: zombieSpeed(p.zclass),
+              zs: zombieSpeed(p.zclass) * (p.speedBonus ?? 1),
               yaw: p.yaw,
               pitch: p.pitch,
               sp: p.spawnCount ?? 0,

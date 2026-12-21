@@ -210,7 +210,8 @@ export class Viewmodel {
     this.weaponId = def.id;
     this.def = def;
     if (this.weapon) this.holder.remove(this.weapon);
-    this.weapon = buildWeaponModel(def, true);
+    // Zombie-Klauen: keine Waffe in der Hand – die (infizierten) Hände selbst sind die Waffe
+    this.weapon = def.id === 'claws' ? new THREE.Group() : buildWeaponModel(def, true);
     this.holder.add(this.weapon);
     this.slash = 1;
     this.throwT = 1;

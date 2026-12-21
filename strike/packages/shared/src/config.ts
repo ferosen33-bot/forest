@@ -128,8 +128,41 @@ export const ZOMBIE = {
   motherZombieRatio: 0.2,
   humanHealth: 100,
   /** Spielerzombies (Infizierte) – Lebenspunkte skalieren mit Anzahl Menschen. */
-  playerZombieHealth: 2500,
+  playerZombieHealth: 2000,
   playerZombieSpeedFactor: 1.08,
-  knockbackScale: 1.0,
+  /** Rückstoß von Treffern auf Spielerzombies – die wichtigste Verteidigung der Überlebenden */
+  knockbackScale: 2.2,
+  /** Verlangsamung getroffener Spielerzombies: je Schadenspunkt, Untergrenze */
+  slowPerDamage: 0.004,
+  slowMin: 0.45,
   maxNpc: 64,
+  /** Schaden der NPC-Horde (Faktor auf ZOMBIE_TYPES.damage) */
+  npcDamageScale: 0.7,
+  /** Sprung der Spielerzombies (E): horizontale/vertikale Geschwindigkeit, Abklingzeit (Mutterzombie kürzer) */
+  leapSpeed: 8.5,
+  leapUp: 4.6,
+  leapCooldown: 7,
+  leapCooldownMother: 5,
+  /** Letztes Gefecht: ab so vielen Überlebenden zu Rundenbeginn, Schadens-/Tempobonus, Lebenspunkte */
+  lastStandMinHumans: 3,
+  lastStandDamage: 1.4,
+  lastStandSpeed: 1.1,
+  lastStandHealth: 150,
+  /** Starre der Mutterzombies nach dem Erwachen am Zombie-Spawn (s) */
+  motherAwaken: 4,
+  /** Verwandlungsstarre frisch Infizierter (s) */
+  turnSeconds: 2.5,
+  /** Checkpoint-Nachschub: Heilung */
+  checkpointHeal: 30,
 } as const;
+
+/** Zufällige Runden-Mutationen im Zombie Escape (Runde 1 immer Standard). */
+export const ZE_MUTATIONS = {
+  none: { label: 'Standard', desc: 'Normale Horde' },
+  sprinter: { label: 'Sprinter-Welle', desc: 'Die Horde besteht vor allem aus schnellen Sprintern' },
+  giants: { label: 'Kolosse', desc: 'Weniger, aber deutlich zähere Zombies' },
+  supply: { label: 'Nachschub', desc: 'Doppelte Munition und eine Blendgranate extra' },
+  frenzy: { label: 'Raserei', desc: 'Infizierte sind schneller, halten aber weniger aus' },
+  blackout: { label: 'Stromausfall', desc: 'Dichter Nebel – die Horde kommt aus dem Nichts' },
+} as const;
+export type ZeMutationId = keyof typeof ZE_MUTATIONS;

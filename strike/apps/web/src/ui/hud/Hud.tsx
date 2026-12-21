@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { TEAM_NAMES, WEAPON_BY_ID, ZOMBIE_TYPES } from '@strike/shared';
+import { TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
@@ -86,6 +86,18 @@ function RoundBar({ game }: { game: Game }) {
           )}
         </div>
       )}
+      {r.ze && (
+        <div className="ze-status" data-testid="ze-status">
+          <span className="ze-h">{r.ze.humans} Überlebende</span>
+          <span className="ze-z">{r.ze.zombies} Zombies</span>
+          {r.ze.mutation !== 'none' && (
+            <span className="ze-mut" title={ZE_MUTATIONS[r.ze.mutation as ZeMutationId]?.desc}>
+              ☣ {ZE_MUTATIONS[r.ze.mutation as ZeMutationId]?.label ?? r.ze.mutation}
+            </span>
+          )}
+          {r.ze.lastStand && <span className="ze-last">Letztes Gefecht</span>}
+        </div>
+      )}
       {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">{r.overtime ? 'Seitenwechsel' : 'Halbzeit'} in {r.halftimeIn} {r.halftimeIn === 1 ? 'Runde' : 'Runden'}</div>}
     </div>
   );
@@ -124,7 +136,7 @@ function Vitals({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {zombie && <div className="zclass">{ZOMBIE_TYPES[zclass]?.name ?? 'Zombie'}</div>}
+      {zombie && <ZombieAbility game={game} zclass={zclass} />}
       {mode !== 'zombie' && mode !== 'practice' && (
         <div className="money" data-testid="money">
           ${money}
@@ -133,6 +145,28 @@ function Vitals({ game }: { game: Game }) {
       {bomb && <div className="badge bomb">BOMBE</div>}
       {defuser && <div className="badge">ENTSCHÄRFER</div>}
     </div>
+  );
+}
+
+/** Klasse und Sprung-Fähigkeit des eigenen Zombies */
+function ZombieAbility({ game, zclass }: { game: Game; zclass: number }) {
+  const leap = useHud(game.hud, (s) => s.round?.ze?.leap);
+  const awaken = useHud(game.hud, (s) => s.round?.ze?.awaken);
+  const keys = useSettings().keys;
+  return (
+    <>
+      <div className={`zclass ${zclass === 1 ? 'mother' : ''}`}>{zclass === 1 ? 'Mutterzombie' : 'Infizierter'}</div>
+      {awaken !== undefined && (
+        <div className="zleap" data-testid="zawaken">
+          {zclass === 1 ? 'Erwachen' : 'Verwandlung'} … {Math.ceil(awaken)} s
+        </div>
+      )}
+      {leap !== undefined && awaken === undefined && (
+        <div className={`zleap ${leap <= 0 ? 'ready' : ''}`} data-testid="zleap">
+          Sprung ({keyLabel(keys.use)}) {leap <= 0 ? 'bereit' : `${Math.ceil(leap)} s`}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -351,8 +385,12 @@ function HitAndDamage({ game }: { game: Game }) {
 function Overlays({ game }: { game: Game }) {
   const flash = useHud(game.hud, (s) => s.flash);
   const scoped = useHud(game.hud, (s) => s.scoped);
+  const zNear = useHud(game.hud, (s) => s.zNear);
+  const zvision = useHud(game.hud, (s) => s.mode === 'zombie' && s.team === 2 && s.alive);
   return (
     <>
+      {zvision && <div className="zvision" data-testid="zvision" />}
+      {zNear > 0 && <div className="zdanger" style={{ opacity: 0.25 + zNear * 0.75 }} />}
       {scoped && (
         <div className="scope">
           <div className="scope-ring" />

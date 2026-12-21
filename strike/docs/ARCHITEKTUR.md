@@ -43,6 +43,14 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - `ZombieMode`: Countdown, Mutterzombie, Infektion durch Klauen, NPC-Horde (normal/schnell/schwer) mit serverseitiger
   Navigation, Etappen mit Halte-Zonen/Schaltern/zeitgesteuerten Toren, Etappen-Checkpoints (Zombie-Respawnpunkte rücken nach,
   Tore schließen hinter den Überlebenden), Evakuierungszone; Hordengröße und Zombie-Lebenspunkte skalieren mit der Zahl der Überlebenden.
+  Seit 21.12.: Mutterzombies erwachen am Zombie-Spawn der Etappe (4 s Starre), Überlebende tragen eine Schutzweste
+  (fängt den ersten Klauentreffer ab), frisch Infizierte verwandeln sich 2,5 s lang (keine Ketteninfektion im selben
+  Augenblick), Treffer stoßen Zombies stärker zurück und bremsen sie summierend, die Horde wächst über die Rundenzeit
+  (Start ≈ 20 %) mit Wellen in Halte-Abschnitten. Neu: Zombie-Sprung (E, Abklingzeit 7 s / Mutterzombie 5 s), zufällige
+  Runden-Mutationen ab Runde 2 (Sprinter-Welle, Kolosse, Nachschub, Raserei, Stromausfall), „Letztes Gefecht“ für den
+  letzten Überlebenden (150 LP, +40 % Schaden, +10 % Tempo), Checkpoint-Nachschub (Munition, Heilung, Blendgranate) und
+  eine Rundenauswertung (bester Verteidiger, meiste Infektionen). Client: Zombie-Sicht, Herzschlag und Warnrand bei nahen
+  Zombies, Nebel bei Stromausfall, Lage-Anzeige (Überlebende/Zombies/Mutation).
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 
 ## Ranked / Matchmaking

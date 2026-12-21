@@ -82,6 +82,8 @@ export interface HudState {
   serverName: string;
   /** Team-Sprachchat (nur online) */
   voice: VoiceStatus | null;
+  /** Zombie Escape: Nähe des nächsten Zombies 0 (weit) … 1 (direkt dran) – für Herzschlag und Warnrand */
+  zNear: number;
 }
 
 export const initialHud = (): HudState => ({
@@ -139,6 +141,7 @@ export const initialHud = (): HudState => ({
   speed: 0,
   serverName: '',
   voice: null,
+  zNear: 0,
 });
 
 export class HudStore {

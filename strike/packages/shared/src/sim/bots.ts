@@ -151,7 +151,8 @@ export class BotBrain {
       } else {
         moveDir = this.skill > 0.6 ? null : this.strafe(now);
       }
-      if (def.category !== 'knife' && dist < 3 && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
+      // Zombie Escape: Überlebende halten Abstand zu Zombies (jeder Treffer infiziert)
+      if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
       // In Unterzahl auf Distanz (≥3 Gegner gleichzeitig in Sicht): Sichtlinie brechen statt Duell
       if (p.zclass === 0 && def.category !== 'knife' && dist > 18 && now > this.retreatUntil - 3) {
         let vis = 0;

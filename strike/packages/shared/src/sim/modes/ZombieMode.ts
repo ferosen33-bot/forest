@@ -1,7 +1,7 @@
-import { TICK_DT, ZOMBIE } from '../../config';
+import { TICK_DT, ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { playerHitboxes } from '../../hitbox';
-import { anglesFromDir, hash32, q2, q3, type Vec3 } from '../../math';
+import { anglesFromDir, dirFromAngles, hash32, q2, q3, type Vec3 } from '../../math';
 import { newMoveState, stepMove, type MoveState } from '../../movement';
 import type { NpcSnap, Phase, RoundInfo } from '../../protocol';
 import type { HitRegion, WeaponDef } from '../../weapons';
@@ -62,6 +62,17 @@ export class ZombieMode implements GameMode {
   lastWinner: 0 | 1 | 2 = 0;
   lastReason = '';
   private stages: ZeStage[];
+  /** Mutation der laufenden Runde */
+  mutation: ZeMutationId = 'none';
+  /** Spieler-ID im „Letzten Gefecht“ (0 = keiner) */
+  lastStand = 0;
+  private startHumans = 0;
+  private dmgBase = new Map<number, number>();
+  private npcDmg = new Map<number, number>();
+  private infections = new Map<number, number>();
+  /** Mutterzombies erwachen erst nach kurzer Starre am Zombie-Spawn (fairer Start für die Überlebenden) */
+  private awakenUntil = new Map<number, number>();
+  private liveAt = 0;
 
   constructor(private sim: Simulation) {
     this.stages = sim.map.ze?.stages ?? [];
@@ -127,6 +138,10 @@ export class ZombieMode implements GameMode {
     this.evacStarted = false;
     this.npcs = [];
     this.closeAt = [];
+    this.lastStand = 0;
+    this.npcDmg.clear();
+    this.infections.clear();
+    this.mutation = this.pickMutation();
     for (const d of this.sim.map.dynamics) {
       this.openDoors.delete(d.id);
       this.sim.world.setEnabled(d.id, true);
@@ -142,11 +157,21 @@ export class ZombieMode implements GameMode {
     this.phaseEnd = this.sim.time + ZOMBIE.infectCountdown;
     this.sim.events.push({ e: 'round', phase: 'countdown' });
     this.sim.msg(`Runde ${this.round}: Die Infektion beginnt in ${ZOMBIE.infectCountdown} Sekunden – folgt der Route!`, 'round');
+    if (this.mutation !== 'none') this.sim.msg(`Mutation: ${ZE_MUTATIONS[this.mutation].label} – ${ZE_MUTATIONS[this.mutation].desc}`, 'warn');
+  }
+
+  /** Runde 1 immer Standard, danach eine zufällige Mutation, nie zweimal hintereinander dieselbe. */
+  private pickMutation(): ZeMutationId {
+    if (this.round <= 1) return 'none';
+    const ids = (Object.keys(ZE_MUTATIONS) as ZeMutationId[]).filter((m) => m !== 'none' && m !== this.mutation);
+    return ids[Math.floor(this.sim.rng() * ids.length) % ids.length];
   }
 
   private makeHuman(p: SimPlayer) {
     p.zclass = 0;
     p.maxHp = ZOMBIE.humanHealth;
+    p.speedBonus = 1;
+    p.leapReady = 0;
     this.sim.spawnPlayer(p, this.sim.pickSpawn(1));
     p.gun = newGunState();
     giveWeapon(p.gun, 'knife');
@@ -156,10 +181,12 @@ export class ZombieMode implements GameMode {
     // Begrenzte Ressourcen: Reserve halbiert, Nachschub an Checkpoints
     for (const s of [1, 2] as const) {
       const h = p.gun.slots[s];
-      if (h) h.reserve = Math.round(h.reserve * 1.5);
+      if (h) h.reserve = Math.round(h.reserve * (this.mutation === 'supply' ? 3 : 1.5));
     }
     p.gun.grenades.push('frag');
-    p.armor = 0;
+    if (this.mutation === 'supply') p.gun.grenades.push('flash');
+    // Schutzweste: fängt den ersten Zombietreffer ab (siehe clawHit)
+    p.armor = 100;
     p.helmet = false;
     selectBest(p.gun);
   }
@@ -168,7 +195,10 @@ export class ZombieMode implements GameMode {
     const humans = this.sim.teamCount(1, true);
     p.team = 2;
     p.zclass = mother ? 1 : 2;
-    p.maxHp = Math.round(ZOMBIE.playerZombieHealth * (mother ? 1.6 : 1) * (0.6 + Math.min(16, humans) * 0.06));
+    p.maxHp = Math.round(ZOMBIE.playerZombieHealth * (mother ? 1.25 : 1) * (0.6 + Math.min(16, humans) * 0.06) * (this.mutation === 'frenzy' ? 0.75 : 1));
+    p.speedBonus = this.mutation === 'frenzy' ? 1.12 : 1;
+    p.leapReady = this.sim.time + 2;
+    if (p.id === this.lastStand) this.lastStand = 0;
     const pos = at ?? { pos: { ...p.move.pos }, yaw: p.yaw };
     const wasAlive = p.alive;
     this.sim.spawnPlayer(p, pos);
@@ -199,14 +229,20 @@ export class ZombieMode implements GameMode {
         const humans = [...this.sim.players.values()].filter((p) => p.alive && p.team === 1);
         const count = humans.length >= 2 ? Math.max(1, Math.round(humans.length * ZOMBIE.motherZombieRatio)) : 0;
         const order = humans.sort((a, b) => hash32(a.id, this.round) - hash32(b.id, this.round));
+        this.awakenUntil.clear();
         for (let i = 0; i < count; i++) {
-          this.makeZombie(order[i], true);
+          this.makeZombie(order[i], true, this.zombieSpawn());
+          this.awakenUntil.set(order[i].id, now + ZOMBIE.motherAwaken);
           this.sim.events.push({ e: 'infect', v: order[i].id, a: 0 });
         }
+        this.startHumans = humans.length;
+        this.dmgBase.clear();
+        for (const p of this.sim.players.values()) this.dmgBase.set(p.id, p.stats.damage);
         this.phase = 'live';
+        this.liveAt = now;
         this.phaseEnd = now + ZOMBIE.roundTime;
         this.sim.events.push({ e: 'round', phase: 'live' });
-        this.sim.msg(count ? 'Die Infektion ist ausgebrochen!' : 'Die Horde kommt – haltet zusammen!', 'warn');
+        this.sim.msg(count ? `Die Infektion ist ausgebrochen! ${count === 1 ? 'Der Mutterzombie erwacht' : 'Die Mutterzombies erwachen'} in ${ZOMBIE.motherAwaken} s hinter euch – lauft!` : 'Die Horde kommt – haltet zusammen!', 'warn');
       }
     } else if (this.phase === 'live') {
       this.updateStages(now);
@@ -214,6 +250,7 @@ export class ZombieMode implements GameMode {
       // Zombie-Spieler respawnen
       for (const p of this.sim.players.values()) if (p.team === 2 && !p.alive && now >= p.respawnAt) this.makeZombie(p, false, this.zombieSpawn());
       const humansAlive = this.sim.teamCount(1, true);
+      if (humansAlive === 1 && !this.lastStand && this.startHumans >= ZOMBIE.lastStandMinHumans) this.beginLastStand();
       if (humansAlive === 0) this.endRound(2, 'Alle Überlebenden infiziert');
       else if (now >= this.phaseEnd) this.endRound(2, 'Zeit abgelaufen – Evakuierung verpasst');
     } else if (this.phase === 'roundend') {
@@ -229,6 +266,22 @@ export class ZombieMode implements GameMode {
     }
   }
 
+  /** Der letzte Überlebende bekommt mehr Lebenspunkte, Schaden und Tempo – ein Moment, auf den alle schauen. */
+  private beginLastStand() {
+    const h = [...this.sim.players.values()].find((p) => p.alive && p.team === 1);
+    if (!h) return;
+    this.lastStand = h.id;
+    h.maxHp = ZOMBIE.lastStandHealth;
+    h.hp = ZOMBIE.lastStandHealth;
+    h.speedBonus = ZOMBIE.lastStandSpeed;
+    for (const s of [1, 2] as const) {
+      const w = h.gun.slots[s];
+      if (w) w.reserve = Math.max(w.reserve, 90);
+    }
+    this.sim.msg(`Letztes Gefecht: ${h.name} ist der letzte Überlebende!`, 'round');
+    this.sim.events.push({ e: 'snd', s: 'alarm', x: q2(h.move.pos.x), y: q2(h.move.pos.y), z: q2(h.move.pos.z) });
+  }
+
   private updateStages(now: number) {
     const st = this.stages[this.stage];
     if (!st) return;
@@ -238,11 +291,15 @@ export class ZombieMode implements GameMode {
         this.stageStarted = true;
         this.switched = false;
         // Nachschub an Checkpoints
-        for (const h of humans)
+        for (const h of humans) {
           for (const s of [1, 2] as const) {
             const w = h.gun.slots[s];
             if (w) w.reserve = Math.max(w.reserve, 60);
           }
+          if (h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + ZOMBIE.checkpointHeal);
+          if (!h.gun.grenades.includes('flash')) h.gun.grenades.push('flash');
+        }
+        this.sim.msg(`Checkpoint ${st.label}: Munition, Verbandszeug und Blendgranate aufgefüllt`, 'info');
         if (st.action.kind === 'hold') {
           this.stageTimer = now + st.action.seconds;
           this.sim.msg(`${st.label}: Haltet ${st.action.seconds} Sekunden durch!`, 'warn');
@@ -282,6 +339,7 @@ export class ZombieMode implements GameMode {
   }
 
   onUse(p: SimPlayer, holding: boolean) {
+    if (holding && p.team === 2 && p.zclass && p.alive && this.phase === 'live') return this.leap(p);
     if (!holding || p.team !== 1 || this.phase !== 'live') return;
     const st = this.stages[this.stage];
     if (!st || !this.stageStarted || st.action.kind !== 'switch' || this.switched) return;
@@ -294,6 +352,36 @@ export class ZombieMode implements GameMode {
     }
   }
 
+  /** Zombie-Sprung (E): Satz nach vorn, Abklingzeit; nur vom Boden. */
+  private leap(p: SimPlayer) {
+    const now = this.sim.time;
+    if (now < (p.leapReady ?? 0) || !p.move.onGround) return;
+    const d = dirFromAngles(p.yaw, 0);
+    p.knock.x += d.x * ZOMBIE.leapSpeed;
+    p.knock.z += d.z * ZOMBIE.leapSpeed;
+    p.knock.y = ZOMBIE.leapUp;
+    p.leapReady = now + (p.zclass === 1 ? ZOMBIE.leapCooldownMother : ZOMBIE.leapCooldown);
+    this.sim.events.push({ e: 'snd', s: 'zgrowl', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 1 });
+  }
+
+  /** Rundenauswertung: bester Verteidiger (Schaden an Zombies) und meiste Infektionen */
+  private roundSummary(): string {
+    let def: SimPlayer | null = null,
+      dBest = 0,
+      inf: SimPlayer | null = null,
+      iBest = 0;
+    for (const p of this.sim.players.values()) {
+      const d = p.stats.damage - (this.dmgBase.get(p.id) ?? p.stats.damage) + (this.npcDmg.get(p.id) ?? 0);
+      if (d > dBest) (dBest = d), (def = p);
+      const i = this.infections.get(p.id) ?? 0;
+      if (i > iBest) (iBest = i), (inf = p);
+    }
+    const parts: string[] = [];
+    if (def) parts.push(`Bester Verteidiger: ${def.name} (${Math.round(dBest)} Schaden)`);
+    if (inf) parts.push(`Meiste Infektionen: ${inf.name} (${iBest})`);
+    return parts.join(' · ');
+  }
+
   private endRound(winner: 1 | 2, reason: string) {
     if (this.phase === 'roundend' || this.phase === 'matchend') return;
     this.score[winner - 1]++;
@@ -303,6 +391,9 @@ export class ZombieMode implements GameMode {
     this.phaseEnd = this.sim.time + 8;
     this.sim.events.push({ e: 'round', phase: 'roundend', winner, reason });
     this.sim.msg(`${winner === 1 ? 'Die Überlebenden' : 'Die Infizierten'} gewinnen – ${reason}`, 'round');
+    const sum = this.roundSummary();
+    if (sum) this.sim.msg(sum, 'info');
+    if (this.lastStand && winner === 1) this.sim.msg(`${this.sim.players.get(this.lastStand)?.name ?? 'Der letzte Überlebende'} hat das Letzte Gefecht überstanden!`, 'info');
     for (const p of this.sim.players.values()) if (p.team === winner) p.stats.score += 3;
   }
 
@@ -321,9 +412,14 @@ export class ZombieMode implements GameMode {
       this.field = nav.distanceField(humans.map((h) => nav.nearest(h.move.pos)), 160);
     }
     // Population
-    const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, 6 + humans.length * 5 + this.stage * 2) : 0;
+    // Horde wächst über die Rundenzeit (Startphase ≈ 30 %), in Halte-Abschnitten kommt eine Welle dazu
+    const st = this.stages[this.stage];
+    const surge = this.stageStarted && st && st.action.kind !== 'switch' ? 8 : 0;
+    const ramp = Math.min(1, 0.2 + (now - this.liveAt) / 90);
+    const base = (4 + humans.length * 2.5 + this.stage * 3 + surge) * ramp;
+    const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
     const alive = this.npcs.filter((n) => n.alive).length;
-    if (alive < want && this.sim.tick % 16 === 0) this.spawnNpc(humans);
+    if (alive < want && this.sim.tick % 24 === 0) this.spawnNpc(humans);
     this.npcs = this.npcs.filter((n) => n.alive || now - n.diedAt < 4);
 
     for (const n of this.npcs) {
@@ -365,7 +461,7 @@ export class ZombieMode implements GameMode {
         n.attacking = now + 0.4;
         forward = 0;
         this.sim.events.push({ e: 'snd', s: 'zattack', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z) });
-        this.sim.applyDamage(target, t.damage, 0, null, 'zombie', 'chest', false);
+        this.sim.applyDamage(target, Math.round(t.damage * ZOMBIE.npcDamageScale), 0, null, 'zombie', 'chest', false);
         if (!target.alive) {
           // getötet von der Horde → wird selbst zum Zombie (Tod bereits gezählt)
           this.sim.events.push({ e: 'infect', v: target.id, a: 0 });
@@ -399,8 +495,9 @@ export class ZombieMode implements GameMode {
     scored.sort((a, b) => a.dmin - b.dmin);
     const pick = scored[hash32(this.sim.tick, this.nextNpc) % Math.min(3, scored.length)].s;
     const roll = hash32(this.nextNpc, 5) % 100;
-    const type: 0 | 1 | 2 = roll < 62 ? 0 : roll < 88 ? 1 : 2;
-    const hpScale = 0.8 + Math.min(16, humans.length) * 0.05;
+    const [pNormal, pSprint] = this.mutation === 'sprinter' ? [25, 92] : this.mutation === 'giants' ? [40, 50] : [62, 88];
+    const type: 0 | 1 | 2 = roll < pNormal ? 0 : roll < pSprint ? 1 : 2;
+    const hpScale = 0.7 + Math.min(16, humans.length) * 0.035;
     const n: Npc = {
       id: this.nextNpc++,
       type,
@@ -422,8 +519,9 @@ export class ZombieMode implements GameMode {
   private damageNpc(id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) {
     const n = this.npcs.find((x) => x.id === id && x.alive);
     if (!n) return;
-    const dmg = computeDamage(def, region, dist, 0, false, power).health;
+    const dmg = computeDamage(def, region, dist, 0, false, power).health * (by.id === this.lastStand ? ZOMBIE.lastStandDamage : 1);
     by.stats.hits++;
+    this.npcDmg.set(by.id, (this.npcDmg.get(by.id) ?? 0) + Math.min(dmg, Math.max(0, n.hp)));
     n.move.vel.x += dir.x * 0.6;
     n.move.vel.z += dir.z * 0.6;
     this.hurtNpc(n, dmg, by, region === 'head');
@@ -460,11 +558,14 @@ export class ZombieMode implements GameMode {
     if (by) {
       by.stats.kills++;
       by.stats.score += 3;
+      this.infections.set(by.id, (this.infections.get(by.id) ?? 0) + 1);
     }
     this.sim.events.push({ e: 'infect', v: v.id, a: by?.id ?? 0 });
     this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: v.id, w: 'claws', hs: false, wb: false, as: 0 });
     v.stats.deaths++;
     this.makeZombie(v, false);
+    // kurze Verwandlung: verhindert Ketteninfektionen im selben Augenblick und gibt den Umstehenden eine Chance
+    this.awakenUntil.set(v.id, this.sim.time + ZOMBIE.turnSeconds);
   }
 
   onJoin(p: SimPlayer) {
@@ -477,11 +578,11 @@ export class ZombieMode implements GameMode {
     }
   }
   onLeave() {}
-  canMove() {
-    return this.phase !== 'matchend';
+  canMove(p: SimPlayer) {
+    return this.phase !== 'matchend' && !((this.awakenUntil.get(p.id) ?? 0) > this.sim.time);
   }
-  canFire() {
-    return this.phase !== 'matchend';
+  canFire(p: SimPlayer) {
+    return this.phase !== 'matchend' && !((this.awakenUntil.get(p.id) ?? 0) > this.sim.time);
   }
   canBuy(p: SimPlayer) {
     return this.phase === 'countdown' && p.team === 1;
@@ -500,7 +601,7 @@ export class ZombieMode implements GameMode {
   allowDamage(a: SimPlayer, v: SimPlayer) {
     if (a.team === v.team) return 0;
     if (a.team === 2) return 0; // Zombies infizieren über clawHit
-    return this.phase === 'live' ? 1 : 0;
+    return this.phase === 'live' ? (a.id === this.lastStand ? ZOMBIE.lastStandDamage : 1) : 0;
   }
 
   private botGoal(p: SimPlayer) {
@@ -515,7 +616,8 @@ export class ZombieMode implements GameMode {
           best = h;
         }
       }
-      return { pos: best ? best.move.pos : null, walk: false };
+      // Sprung, wenn ein Mensch in mittlerer Distanz ist
+      return { pos: best ? best.move.pos : null, walk: false, use: bd > 4 && bd < 12 && this.sim.time >= (p.leapReady ?? 0) };
     }
     const st = this.stages[this.stage];
     if (!st) return null;
@@ -529,7 +631,7 @@ export class ZombieMode implements GameMode {
     return { pos: c, walk: false };
   }
 
-  roundInfo(): RoundInfo {
+  roundInfo(p: SimPlayer | null = null): RoundInfo {
     const st = this.stages[this.stage];
     const now = this.sim.time;
     let label = '';
@@ -559,6 +661,14 @@ export class ZombieMode implements GameMode {
       objective: { label, progress: this.stage / Math.max(1, this.stages.length), timer: Math.round(timer * 10) / 10, stage: this.stage, stages: this.stages.length },
       bomb: markerPos ? { state: 5, x: q2(markerPos.x), y: q2(markerPos.y), z: q2(markerPos.z), carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 } : undefined,
       canBuy: this.phase === 'countdown',
+      ze: {
+        humans: this.sim.teamCount(1, true),
+        zombies: this.sim.teamCount(2, true) + this.npcs.filter((n) => n.alive).length,
+        mutation: this.mutation,
+        lastStand: this.lastStand || undefined,
+        leap: p && p.team === 2 && p.zclass ? Math.round(Math.max(0, (p.leapReady ?? 0) - now) * 10) / 10 : undefined,
+        awaken: p && (this.awakenUntil.get(p.id) ?? 0) > now ? Math.round(((this.awakenUntil.get(p.id) ?? 0) - now) * 10) / 10 : undefined,
+      },
       winner: this.phase === 'roundend' || this.phase === 'matchend' ? this.lastWinner : undefined,
       reason: this.phase === 'roundend' ? this.lastReason : undefined,
     };

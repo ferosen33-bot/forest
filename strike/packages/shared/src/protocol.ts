@@ -38,6 +38,19 @@ export interface RoundInfo {
   /** Team, das mit der nächsten gewonnenen Runde das Match gewinnt (beide = 3) */
   matchPoint?: 1 | 2 | 3;
   mvp?: number;
+  /** Zombie Escape: Lage und persönliche Fähigkeiten des Empfängers */
+  ze?: {
+    humans: number;
+    zombies: number;
+    /** Runden-Mutation (siehe ZE_MUTATIONS) */
+    mutation: string;
+    /** Spieler-ID des letzten Überlebenden im „Letzten Gefecht“ */
+    lastStand?: number;
+    /** nur für Zombies: Sekunden bis der Sprung (E) bereit ist, 0 = bereit */
+    leap?: number;
+    /** nur für Zombies: Sekunden bis Ende der Erwachens-/Verwandlungsstarre */
+    awaken?: number;
+  };
 }
 
 /** Kompakter Spielerzustand im Snapshot:

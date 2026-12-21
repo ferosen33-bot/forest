@@ -82,6 +82,10 @@ export interface SimPlayer {
   /** Spawnschutz bis (Simulationszeit) */
   protectUntil: number;
   afkTicks: number;
+  /** Zusätzlicher Geschwindigkeitsfaktor des Modus (Zombie Escape: Raserei, Letztes Gefecht). Fließt in die Vorhersage (me.zs). */
+  speedBonus?: number;
+  /** Zombie Escape: Sprung des Zombies wieder bereit ab (Simulationszeit) */
+  leapReady?: number;
   brain?: unknown;
 }
 

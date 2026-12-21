@@ -1052,6 +1052,18 @@ export class AudioEngine {
 
   // ------------------------------------------------------------------ UI / Ansagen
 
+  /** Herzschlag (Zombie Escape, Zombie in der Nähe): zwei dumpfe Schläge, lauter je näher */
+  heartbeat(intensity: number) {
+    this.ensure();
+    if (!this.ctx) return;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.25 + 0.55 * Math.max(0, Math.min(1, intensity));
+    g.connect(this.ui);
+    const t = this.ctx.currentTime;
+    this.tone(g, t, { type: 'sine', f0: 62, f1: 44, peak: 0.9, attack: 0.008, decay: 0.16 });
+    this.tone(g, t + 0.22, { type: 'sine', f0: 54, f1: 40, peak: 0.65, attack: 0.008, decay: 0.2 });
+  }
+
   uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' = 'click') {
     this.ensure();
     if (!this.ctx) return;

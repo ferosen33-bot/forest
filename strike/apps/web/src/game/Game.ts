@@ -158,6 +158,9 @@ export class Game {
   private ambCheck = 0;
   /** Team-Sprachchat – nur bei Online-Verbindungen (Server vermittelt, nur innerhalb des Teams) */
   readonly voice: VoiceChat | null = null;
+  /** Nebel-Grunddichte der Map (Stromausfall-Mutation verdichtet ihn) und nächster Herzschlag */
+  private fogBase = 0;
+  private hbAt = 0;
   private voiceWarned = '';
 
   constructor(
@@ -341,7 +344,8 @@ export class Game {
     audio.setAmbience(map.theme);
     audio.setEmitters(mapEmitters(map));
     this.ambEnc = -1;
-    this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1));
+    this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
+    this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
     this.scene.background = null;
     if (hasPhotoSky(map.theme)) {
       // Foto-Himmel (HDRI): Hintergrund + bildbasiertes Umgebungslicht; Nebelfarbe passend zum Horizont
@@ -716,7 +720,8 @@ export class Game {
             mine: e.a === this.you || e.v === this.you,
             t: now,
           };
-          if (!e.npc || e.a === this.you) this.hud.patch({ killfeed: [...this.hud.get().killfeed.filter((x) => now - x.t < 7).slice(-5), k] });
+          // Infektionen stehen bereits als „infiziert“ im Killfeed (eigenes Ereignis)
+          if (e.w !== 'claws' && (!e.npc || e.a === this.you)) this.hud.patch({ killfeed: [...this.hud.get().killfeed.filter((x) => now - x.t < 7).slice(-5), k] });
           if (e.v === this.you) this.deadSince = now;
           break;
         }
@@ -1323,7 +1328,37 @@ export class Game {
     }
   }
 
+  /** Zombie Escape: Nebel bei „Stromausfall“, Herzschlag und Warnrand, wenn ein Zombie nah ist. */
+  private updateZombieFx(dt: number, now: number) {
+    const h = this.hud.get();
+    if (h.mode !== 'zombie') return;
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (fog) {
+      const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1);
+      fog.density += (target - fog.density) * Math.min(1, dt * 1.5);
+    }
+    let near = 0;
+    if (h.alive && h.team === 1) {
+      const me = this.camera.position;
+      let d = Infinity;
+      for (const r of this.remotes.values())
+        if (r.last && r.last[10] > 0 && r.last[7] & PF.ALIVE && r.model?.root.visible) d = Math.min(d, r.model.root.position.distanceTo(me));
+      for (const n of this.npcs.values()) {
+        const last = n.buf[n.buf.length - 1];
+        if (last && last.s[6] !== 2) d = Math.min(d, n.model.root.position.distanceTo(me));
+      }
+      near = d < 10 ? 1 - d / 10 : 0;
+      if (near > 0.05 && now >= this.hbAt) {
+        audio.heartbeat(near);
+        this.hbAt = now + 1.15 - near * 0.55;
+      }
+    }
+    const q = Math.round(near * 20) / 20;
+    if (q !== h.zNear) this.hud.patch({ zNear: q });
+  }
+
   private updateWorldBits(dt: number, now: number) {
+    this.updateZombieFx(dt, now);
     this.mapR!.update(now, dt, this.camera.position);
     this.effects!.update(dt, now);
     for (const m of this.nadeMeshes.values()) {

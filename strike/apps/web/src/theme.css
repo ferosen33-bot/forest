@@ -988,3 +988,89 @@ select:focus {
   text-transform: uppercase;
   color: var(--aegis-hi);
 }
+
+/* ------------------------------------------------------------ Zombie Escape */
+.zclass.mother {
+  color: #b6ff5c;
+  text-shadow: 0 0 10px rgba(140, 255, 80, 0.6);
+}
+.zleap {
+  align-self: center;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border-radius: 3px;
+  color: #b9c3cc;
+  background: rgba(10, 16, 24, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.zleap.ready {
+  color: #0d1a08;
+  background: linear-gradient(90deg, #8aff4d, #c6ff7a);
+  border-color: transparent;
+  animation: zleap-pulse 1.4s ease-in-out infinite;
+}
+@keyframes zleap-pulse {
+  50% {
+    box-shadow: 0 0 14px rgba(138, 255, 77, 0.55);
+  }
+}
+.ze-status {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ze-status > span {
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgba(10, 16, 24, 0.72);
+}
+.ze-h {
+  color: var(--raven-hi);
+  border-bottom: 2px solid var(--raven);
+}
+.ze-z {
+  color: #b6ff5c;
+  border-bottom: 2px solid #6fd13a;
+}
+.ze-mut {
+  color: #ffd166;
+  border-bottom: 2px solid #ffb020;
+}
+.ze-last {
+  color: #fff;
+  background: linear-gradient(90deg, #ff4d2e, #ff8a3d) !important;
+  animation: zleap-pulse 1s ease-in-out infinite;
+}
+/* Zombie-Sicht: grünstichig, dunkler Rand – man fühlt sich als Jäger */
+.zvision {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(120, 255, 90, 0) 45%, rgba(20, 60, 10, 0.55) 100%),
+    linear-gradient(rgba(90, 200, 60, 0.1), rgba(90, 200, 60, 0.1));
+  mix-blend-mode: hard-light;
+}
+/* Warnrand für Überlebende, wenn ein Zombie nah ist */
+.zdanger {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0) 55%, rgba(200, 20, 20, 0.45) 100%);
+  animation: zdanger-beat 0.9s ease-in-out infinite;
+}
+@keyframes zdanger-beat {
+  0%,
+  100% {
+    filter: brightness(0.8);
+  }
+  20% {
+    filter: brightness(1.25);
+  }
+}
