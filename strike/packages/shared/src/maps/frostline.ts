@@ -116,5 +116,6 @@ export function buildFrostline() {
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
   b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant']);
+  b.furnishInteriors();
   return b.def;
 }

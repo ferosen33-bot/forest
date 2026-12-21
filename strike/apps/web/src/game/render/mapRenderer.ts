@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CAR_PARTS, hash32, STREET_PROPS, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { CAR_PARTS, hash32, INTERIOR_PROPS, STREET_PROPS, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
+import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
@@ -232,6 +233,7 @@ export class MapRenderer {
     this.buildGeometry();
     this.buildFacadeDetail();
     this.buildDressingDetail();
+    this.buildGroundDetail();
     this.buildDoors();
     this.buildDecor();
     this.buildSiteHolos();
@@ -548,6 +550,17 @@ export class MapRenderer {
     this.dressingStats = d.stats;
     this.group.add(d.group);
     this.disposables.push(...d.disposables);
+  }
+
+  /** Bewuchs, Pfützen, Schneeverwehungen (Diagnose) */
+  groundStats: GroundStats = { grass: 0, puddles: 0, drifts: 0 };
+  /** Bodendetails (nur Optik, siehe ground.ts) */
+  private buildGroundDetail() {
+    const g = buildGround(this.map, this.quality.decorDetail);
+    this.groundStats = g.stats;
+    this.group.add(g.group);
+    this.disposables.push(...g.disposables);
+    for (const a of g.animate) this.animated.push(a);
   }
 
   /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
@@ -1008,14 +1021,11 @@ export class MapRenderer {
         g.add(holoFloorEmblem(d.text ?? '?', s * 1.15));
         break;
       }
-      case 'puddle': {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(size.x || 1.5, 24), new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }));
-        m.rotation.x = -Math.PI / 2;
-        m.position.y = 0.015;
-        m.userData.noShadow = true;
-        g.add(m);
-        break;
-      }
+      case 'shelf':
+      case 'locker':
+      case 'workbench':
+        return this.interiorObject(d);
+      // 'puddle': gezeichnet in ground.ts (unregelmäßige, spiegelnde Pfützen)
       case 'vent': {
         const m = new THREE.Mesh(new THREE.BoxGeometry(size.x || 1, size.y || 0.6, size.z || 1), this.std(0x8a9096, 0.5, 0.7));
         g.add(m);
@@ -1023,6 +1033,74 @@ export class MapRenderer {
       }
       default:
         return null;
+    }
+    return g;
+  }
+
+  /**
+   * Einrichtung in Innenräumen (Regal, Spind, Werkbank), lokal: Breite x, Tiefe z, Vorderseite +z, Ursprung unten
+   * mittig. Füllt die Kollisionsbox aus builder.furnishInteriors (Regale mit Rückwand und vollen Böden, damit die
+   * Kollision nicht wie Luft aussieht).
+   */
+  private interiorObject(d: Decor): THREE.Object3D {
+    const [w0, h0, d0] = INTERIOR_PROPS[d.kind as InteriorKind];
+    const W = d.size?.x ?? w0,
+      H = d.size?.y ?? h0,
+      D = d.size?.z ?? d0;
+    const g = new THREE.Group();
+    const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 31);
+    const box = (w: number, h: number, dd: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), mat);
+      m.position.set(x, y + h / 2, z);
+      g.add(m);
+      return m;
+    };
+    const steel = this.std(0x5c6670, 0.45, 0.75);
+    const dark = this.std(0x22262b, 0.6, 0.5);
+    if (d.kind === 'shelf') {
+      const card = [this.std(0x9b7a50, 0.85), this.std(0x8a6a44, 0.85), this.std(0xb39268, 0.85), this.std(0x4f6a7f, 0.6, 0.2)];
+      box(W, H, 0.03, 0, 0, -D / 2 + 0.015, dark);
+      for (const sx of [-1, 1]) box(0.05, H, D, sx * (W / 2 - 0.025), 0, 0, steel);
+      const levels = Math.max(3, Math.round(H / 0.5));
+      for (let i = 0; i <= levels; i++) {
+        const y = (i / levels) * (H - 0.03);
+        box(W - 0.1, 0.03, D - 0.04, 0, y, 0.01, steel);
+        if (i === levels) break;
+        // Kartons/Kisten auf dem Boden des Fachs
+        const gap = H / levels - 0.06;
+        let x = -W / 2 + 0.08;
+        let k = 0;
+        while (x < W / 2 - 0.2) {
+          const r = hash32(seed, i, k++);
+          const bw = 0.22 + (r % 30) / 100,
+            bh = Math.min(gap, 0.18 + ((r >>> 5) % 25) / 100),
+            bd = D - 0.08 - ((r >>> 10) % 10) / 100;
+          if (x + bw > W / 2 - 0.08) break;
+          if ((r >>> 15) % 5 !== 0) box(bw, bh, bd, x + bw / 2, y + 0.03, 0.0, card[(r >>> 18) % card.length]);
+          x += bw + 0.03 + ((r >>> 20) % 6) / 100;
+        }
+      }
+    } else if (d.kind === 'locker') {
+      const tint = [0x50657a, 0x6d7a5a, 0x7a5a50, 0x5a5f66][seed % 4];
+      box(W, H, D, 0, 0, 0, this.std(tint, 0.5, 0.6));
+      const doors = Math.max(1, Math.round(W / 0.45));
+      for (let i = 1; i < doors; i++) box(0.012, H - 0.1, 0.01, -W / 2 + (i * W) / doors, 0.05, D / 2 + 0.004, dark);
+      for (let i = 0; i < doors; i++) {
+        const cx = -W / 2 + ((i + 0.5) * W) / doors;
+        box(0.02, 0.12, 0.02, cx + W / doors / 2 - 0.06, H * 0.52, D / 2 + 0.01, steel);
+        for (let v = 0; v < 3; v++) box(W / doors - 0.14, 0.012, 0.008, cx, H - 0.18 - v * 0.04, D / 2 + 0.004, dark);
+      }
+    } else {
+      const top = this.std(0x8a6a48, 0.7);
+      box(W, H - 0.05, D - 0.06, 0, 0, -0.03, this.std(0x3e464f, 0.55, 0.6));
+      box(W + 0.04, 0.05, D, 0, H - 0.05, 0, top);
+      for (let i = 0; i < 3; i++) box(W * 0.4, 0.012, 0.008, -W * 0.25, 0.25 + i * 0.22, D / 2 - 0.056, dark);
+      // Werkzeugkiste und Kabelrolle auf der Platte (über der Kollisionsbox → nur kleine Teile, höchstens 25 cm)
+      box(0.42, 0.2, 0.22, W * 0.28, H, -D * 0.15, this.std(0xa8322a, 0.5, 0.3));
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 14), this.std(0xd9a21b, 0.6));
+      reel.rotation.x = Math.PI / 2;
+      reel.position.set(-W * 0.3, H + 0.12, -D * 0.1);
+      g.add(reel);
     }
     return g;
   }

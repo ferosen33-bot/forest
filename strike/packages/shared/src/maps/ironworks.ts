@@ -124,5 +124,6 @@ export function buildIronworks() {
   b.decor('dumpster', 40, 0, 39.4, { yaw: Math.PI });
   b.decor('dumpster', 8, 0, -59.4, { yaw: 0 });
   b.decor('dumpster', -35.4, 0, 58, { yaw: -Math.PI / 2 });
+  b.furnishInteriors();
   return b.def;
 }

@@ -127,5 +127,6 @@ export function buildZeOutbreak() {
   b.callout('Helipad', -78, -78, -66, -40);
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'barrier']);
+  b.furnishInteriors();
   return b.def;
 }

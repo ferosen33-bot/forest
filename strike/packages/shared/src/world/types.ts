@@ -140,7 +140,16 @@ export type DecorKind =
   | 'dumpster'
   | 'car_sedan'
   | 'van'
+  | InteriorKind
   | StreetPropKind;
+
+/** Einrichtung in Innenräumen (prozedural gezeichnet). Maße Breite (an der Wand) × Höhe × Tiefe = Kollisionsbox. */
+export type InteriorKind = 'shelf' | 'locker' | 'workbench';
+export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
+  shelf: [1.8, 2.0, 0.5],
+  locker: [0.9, 1.9, 0.5],
+  workbench: [1.6, 0.95, 0.7],
+};
 
 /** Straßenmobiliar (Modelle von Poly Haven). Maße x × y × z in Metern = Modellmaße = Kollisionsbox. */
 export type StreetPropKind = 'hydrant' | 'trashcan' | 'utility_box' | 'planter' | 'barrier';

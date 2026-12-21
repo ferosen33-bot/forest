@@ -139,5 +139,6 @@ export function buildNeonDistrict() {
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
   b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'planter']);
+  b.furnishInteriors();
   return b.def;
 }

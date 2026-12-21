@@ -13,7 +13,7 @@ import type {
   ThemeId,
   Zone,
 } from '../world/types';
-import { STREET_PROPS } from '../world/types';
+import { INTERIOR_PROPS, STREET_PROPS, type InteriorKind } from '../world/types';
 
 const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 export const zone = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Zone => ({
@@ -236,6 +236,87 @@ export class MapBuilder {
     this.def.callouts.push({ name, zone: zone(x0, y - 2, z0, x1, y + 8, z1) });
   }
 
+  /** Überdachte Bereiche (aus layout), für furnishInteriors() */
+  private interiors: Area[] = [];
+
+  /**
+   * Richtet überdachte Räume ein: Regale, Spinde und Werkbänke an den Innenwänden (mit Kollision in Darstellungsgröße).
+   * Ein Gegenstand wird nur gesetzt, wo hinter ihm auf ganzer Breite Wand ist (keine Durchgänge zustellen), der Raum
+   * quer dazu mindestens 5 m misst, davor 0,9 m frei bleiben, kein Spawn näher als 6 m und kein Bombenplatz berührt
+   * wird. Aufruf am Ende des Map-Aufbaus. Deterministisch.
+   */
+  furnishInteriors(opts: { kinds?: InteriorKind[]; chance?: number; seed?: number } = {}) {
+    const kinds = opts.kinds ?? ['shelf', 'locker', 'workbench'],
+      chance = opts.chance ?? 0.35,
+      seed = opts.seed ?? 3;
+    const spawns = [...this.def.spawns[1], ...this.def.spawns[2]];
+    const solids = this.def.brushes.filter((b) => !b.noCollide && b.style !== 'proxy');
+    const wallAt = (x: number, y: number, z: number) => solids.some((b) => x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y && z > b.min.z && z < b.max.z);
+    const busy = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) =>
+      this.def.brushes.some((b) => !b.noCollide && b.max.y > y0 + 0.05 && b.min.y < y1 && b.min.x < x1 && b.max.x > x0 && b.min.z < z1 && b.max.z > z0) ||
+      this.def.ramps.some((r) => r.min.x < x1 + 0.5 && r.max.x > x0 - 0.5 && r.min.z < z1 + 0.5 && r.max.z > z0 - 0.5) ||
+      this.def.dynamics.some((d) => d.min.x < x1 + 1.5 && d.max.x > x0 - 1.5 && d.min.z < z1 + 1.5 && d.max.z > z0 - 1.5);
+    let n = 0;
+    for (const a of this.interiors) {
+      const y = a.y ?? 0;
+      const x0 = Math.min(a.x0, a.x1),
+        x1 = Math.max(a.x0, a.x1),
+        z0 = Math.min(a.z0, a.z1),
+        z1 = Math.max(a.z0, a.z1);
+      // Seiten: Wandlinie, Richtung entlang, Normale in den Raum, Raumtiefe quer
+      const sides = [
+        { o: [x0, z0], u: [1, 0], nrm: [0, 1], len: x1 - x0, depth: z1 - z0 },
+        { o: [x1, z1], u: [-1, 0], nrm: [0, -1], len: x1 - x0, depth: z1 - z0 },
+        { o: [x0, z1], u: [0, -1], nrm: [1, 0], len: z1 - z0, depth: x1 - x0 },
+        { o: [x1, z0], u: [0, 1], nrm: [-1, 0], len: z1 - z0, depth: x1 - x0 },
+      ];
+      for (const sd of sides) {
+        if (sd.depth < 5) continue;
+        let t = 0.6;
+        while (t < sd.len - 0.8) {
+          const h = hash32(Math.round(sd.o[0] * 10) + 9000, Math.round(sd.o[1] * 10) + 9000, Math.round(t * 10), seed);
+          const kind = kinds[(h >>> 6) % kinds.length];
+          const [w, hgt0, d] = INTERIOR_PROPS[kind];
+          const hgt = Math.min(hgt0, (a.roof ?? 4) - 0.6);
+          if ((h % 1000) / 1000 >= chance || t + w > sd.len - 0.4) {
+            t += 1;
+            continue;
+          }
+          // Eckpunkte der Grundfläche
+          const p0 = [sd.o[0] + sd.u[0] * t, sd.o[1] + sd.u[1] * t],
+            p1 = [p0[0] + sd.u[0] * w + sd.nrm[0] * d, p0[1] + sd.u[1] * w + sd.nrm[1] * d];
+          const fx0 = Math.min(p0[0], p1[0]),
+            fx1 = Math.max(p0[0], p1[0]),
+            fz0 = Math.min(p0[1], p1[1]),
+            fz1 = Math.max(p0[1], p1[1]);
+          const cx = (fx0 + fx1) / 2,
+            cz = (fz0 + fz1) / 2;
+          let ok = true;
+          // Wand hinter dem Gegenstand auf ganzer Breite (+0,3 m), 15 cm außerhalb des Raums
+          for (let s = -0.3; s <= w + 0.3 && ok; s += 0.3) {
+            const wx = sd.o[0] + sd.u[0] * (t + s) - sd.nrm[0] * 0.15,
+              wz = sd.o[1] + sd.u[1] * (t + s) - sd.nrm[1] * 0.15;
+            ok = wallAt(wx, y + 1, wz) && wallAt(wx, y + Math.min(2.2, hgt), wz);
+          }
+          // Fläche frei, davor 0,9 m frei
+          const fx = [fx0 - Math.abs(sd.u[0]) * 0.25 - (sd.nrm[0] < 0 ? 0.9 : 0), fx1 + Math.abs(sd.u[0]) * 0.25 + (sd.nrm[0] > 0 ? 0.9 : 0)];
+          const fz = [fz0 - Math.abs(sd.u[1]) * 0.25 - (sd.nrm[1] < 0 ? 0.9 : 0), fz1 + Math.abs(sd.u[1]) * 0.25 + (sd.nrm[1] > 0 ? 0.9 : 0)];
+          if (ok && busy(fx[0], y, fz[0], fx[1], y + hgt, fz[1])) ok = false;
+          if (ok && spawns.some((sp) => Math.hypot(sp.pos.x - cx, sp.pos.z - cz) < 6)) ok = false;
+          if (ok && this.def.bombsites.some((bs) => cx > bs.zone.min.x - 1 && cx < bs.zone.max.x + 1 && cz > bs.zone.min.z - 1 && cz < bs.zone.max.z + 1)) ok = false;
+          if (!ok) {
+            t += 0.5;
+            continue;
+          }
+          this.decor(kind, cx, y, cz, { yaw: Math.atan2(sd.nrm[0], sd.nrm[1]), size: V(w, hgt, d) });
+          n++;
+          t += w + 0.4 + ((h >>> 12) % 30) / 10;
+        }
+      }
+    }
+    return n;
+  }
+
   /** Bordsteinkanten der Gehwege (aus layout), für streetFurniture() */
   private curbs: { x: number; z: number; dx: number; dz: number; cell: number }[] = [];
 
@@ -319,6 +400,16 @@ export class MapBuilder {
         // Müllcontainer 2,0 × 1,4 × 1,08 m (Maße des Modells), nur in 90°-Schritten drehbar
         const q = Math.abs(Math.sin(extra.yaw ?? 0)) > 0.5;
         solid(q ? 0.54 : 1.0, 1.4, q ? 1.0 : 0.54, 'metal');
+        break;
+      }
+      case 'shelf':
+      case 'locker':
+      case 'workbench': {
+        // Breite an der Wand × Höhe × Tiefe (size), Drehung in 90°-Schritten
+        const [w, h0, dd] = INTERIOR_PROPS[kind];
+        const sz = extra.size ?? V(w, h0, dd);
+        const q = Math.abs(Math.sin(extra.yaw ?? 0)) > 0.5;
+        solid((q ? sz.z : sz.x) / 2, sz.y, (q ? sz.x : sz.z) / 2, kind === 'workbench' ? 'wood' : 'metal_dark');
         break;
       }
       case 'hydrant':
@@ -423,6 +514,7 @@ export class MapBuilder {
    * So entstehen geschlossene Maps ohne Löcher und ohne unsichtbare Wände.
    */
   layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
+    this.interiors.push(...areas.filter((a) => a.roof));
     const half = this.def.bounds.max.x;
     const n = Math.round((half * 2) / cell);
     const idx = (i: number, j: number) => j * n + i;

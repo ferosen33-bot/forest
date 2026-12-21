@@ -136,5 +136,6 @@ export function buildDustfront() {
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
   b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'planter', 'hydrant']);
+  b.furnishInteriors();
   return b.def;
 }

@@ -112,5 +112,6 @@ export function buildZeLastTrain() {
   b.callout('Stellwerk', 30, -20, 40, -8);
   b.callout('Brücke', 10, 40, 30, 74);
   b.callout('Bahnsteig', 30, 56, 74, 74);
+  b.furnishInteriors();
   return b.def;
 }
