@@ -58,6 +58,7 @@ import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
+import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 
 interface Sample {
   t: number;
@@ -179,6 +180,8 @@ export class Game {
     private opts: { onLeave: () => void },
   ) {
     this.s = settings.get();
+    this.tutorial = conn.tutorial ? new Tutorial() : null;
+    if (this.tutorial) this.hud.patch({ tutorial: this.tutorial.state() });
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'game-canvas';
     this.canvas.tabIndex = 0;
@@ -783,6 +786,11 @@ export class Game {
           this.hud.patch({ training: { ...tr, hits: tr.hits + 1, hs: tr.hs + (e.r === 'head' ? 1 : 0), last: { dist: e.dist, region: e.r, dmg: e.d } } });
           this.hud.patch({ hit: { t: now, hs: e.r === 'head', kill: false } });
           audio.hitmarker(e.r === 'head', false);
+          if (this.tutorial) {
+            const before = this.tutorial.index;
+            this.tutorial.onTargetHit(performance.now() / 1000, e.r === 'head');
+            this.tutorialChanged(before);
+          }
           break;
         }
         case 'infect': {
@@ -1116,6 +1124,26 @@ export class Game {
     const prevPos = { ...pred.move.pos };
     const wasGround = pred.move.onGround;
     const out = pred.step(cmd);
+    if (this.tutorial && pred.alive) {
+      const tu = this.tutorial;
+      const before = tu.index;
+      tu.sample({
+        t: nowSec,
+        yaw: this.input.yaw,
+        pitch: this.input.pitch,
+        x: pred.move.pos.x,
+        z: pred.move.pos.z,
+        onGround: pred.move.onGround,
+        duck: pred.move.duck,
+        speed: horizontalSpeed(pred.move),
+        reloading: pred.gun.reloadEnd > 0,
+        buyOpen: h.buyOpen,
+        weapons: [1, 2, 3].map((k) => pred.gun.slots[k as 1 | 2 | 3]?.id).filter((x): x is string => !!x),
+        grenades: pred.gun.grenades.length,
+        walking: (cmd.buttons & BTN.WALK) !== 0,
+      });
+      this.tutorialChanged(before);
+    }
     // Eigene Schritte/Sprünge lokal vorhersagen (sofortiges Audio-Feedback)
     if (pred.alive) {
       const moved = Math.hypot(pred.move.pos.x - prevPos.x, pred.move.pos.z - prevPos.z);
@@ -1178,6 +1206,7 @@ export class Game {
     if (this.recentLocalImpacts.length > 64) this.recentLocalImpacts.splice(0, this.recentLocalImpacts.length - 64);
     const tr = this.hud.get().training;
     if (this.info?.mode === 'practice') this.hud.patch({ training: { ...tr, shots: tr.shots + 1 } });
+    this.tutorial?.onShot(nowSec, horizontalSpeed(pred.move), MOVEMENT.runSpeed * def.speedFactor * 0.34);
   }
 
   private updateCamera(alpha: number, dt: number, now: number) {
@@ -1557,6 +1586,23 @@ export class Game {
     void this.lastHitT;
   }
   private vmTeam: Team = 0;
+
+  /** Grundkurs (nur Offline-Training mit tutorial) */
+  readonly tutorial: Tutorial | null;
+  private tutorialProg = -1;
+  private tutorialChanged(before: number) {
+    const tu = this.tutorial!;
+    const st = tu.state();
+    if (tu.index !== before) {
+      audio.uiClick(tu.done ? 'buy' : 'hover');
+      this.hud.patch({ center: { text: tu.done ? 'Grundkurs abgeschlossen' : `✓ ${TUTORIAL_STEPS[before].title}`, sub: tu.done ? 'Weiter geht es mit „Offline gegen Bots“' : undefined, t: performance.now(), color: '#5ee6a8' } });
+    }
+    const q = Math.round(st.progress * 20);
+    if (tu.index !== before || q !== this.tutorialProg) {
+      this.tutorialProg = q;
+      this.hud.patch({ tutorial: st });
+    }
+  }
 
   /** Zuschauerziel wechseln */
   cycleSpectate(dir: number) {

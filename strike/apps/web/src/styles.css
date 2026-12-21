@@ -1433,3 +1433,51 @@ h3 {
 .admin-season input {
   min-width: 220px;
 }
+
+/* Grundkurs */
+.tutorial {
+  position: absolute;
+  left: 16px;
+  top: 250px;
+  width: 250px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid rgba(94, 230, 168, 0.35);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.tutorial .tu-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.tutorial .tu-steps {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.45);
+}
+.tutorial .tu-steps li.done {
+  color: #5ee6a8;
+}
+.tutorial .tu-steps li.cur {
+  color: #fff;
+  font-weight: 600;
+}
+.tutorial .tu-hint {
+  color: #e8edf2;
+  line-height: 1.4;
+}
+.tutorial .tu-bar {
+  margin-top: 6px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.tutorial .tu-bar div {
+  height: 100%;
+  background: #5ee6a8;
+  transition: width 0.2s;
+}

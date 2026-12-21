@@ -70,6 +70,8 @@ export interface GameConnection {
   readonly localSim?: Simulation;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
+  /** Nur lokal: Grundkurs anzeigen */
+  readonly tutorial?: boolean;
   leave(): Promise<void>;
 }
 
@@ -84,6 +86,8 @@ export interface LocalOptions {
   team?: Team;
   /** Leistungstest: Spieler als Zuschauer, 5 gegen 5 Bots */
   benchmark?: boolean;
+  /** Grundkurs in der Trainingsarena (geführte Schritte) */
+  tutorial?: boolean;
 }
 
 /**
@@ -95,6 +99,7 @@ export class LocalConnection implements GameConnection {
   readonly label: string;
   readonly localSim: Simulation;
   readonly benchmark: boolean;
+  readonly tutorial: boolean;
   private h: ConnHandlers | null = null;
   private acc = 0;
   private you: number;
@@ -105,7 +110,8 @@ export class LocalConnection implements GameConnection {
   constructor(o: LocalOptions) {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
-    this.label = o.benchmark ? 'Leistungstest (offline)' : o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
+    this.tutorial = !!o.tutorial && o.mode === 'practice';
+    this.label = o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {

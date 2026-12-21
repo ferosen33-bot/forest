@@ -35,9 +35,14 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <h3>Trainingsarena</h3>
           <p>PROVING GROUNDS: Geraden, Kurven, Sprünge, Hindernisse, statische und bewegte Ziele, Distanzmarken. Anzeige von Tempo, Treffern und Rückstoß.</p>
           <p className="tag offline">Offline · läuft komplett im Browser</p>
-          <Button kind="primary" onClick={() => local('practice', 'training', 0)} testId="play-training">
-            Training starten
-          </Button>
+          <div className="row-actions">
+            <Button kind="primary" onClick={() => local('practice', 'training', 0)} testId="play-training">
+              Training starten
+            </Button>
+            <Button onClick={() => nav.start(new LocalConnection({ mode: 'practice', mapId: 'training', playerName: name, bots: 0, botSkill: +skill, tutorial: true }))} testId="play-tutorial">
+              Grundkurs (geführt)
+            </Button>
+          </div>
         </section>
         <section className="card">
           <h3>Offline gegen Bots (5v5 Bombe)</h3>

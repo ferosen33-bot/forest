@@ -101,6 +101,31 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('Grundkurs: Schritte werden durch echtes Spielen abgehakt', async ({ page }) => {
+  await lowGraphics(page);
+  await page.goto('/');
+  await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=play-tutorial]');
+  await enterGame(page);
+  const cur = page.getByTestId('tutorial-current');
+  await expect(cur).toHaveText('Umsehen');
+  // Umsehen: Blickrichtung über die Eingabe drehen (Pointer-Lock-Mausbewegungen lassen sich headless nicht zuverlässig erzeugen)
+  for (let i = 1; i <= 45; i++) {
+    await page.evaluate((y) => ((window as unknown as { __strike: { input: { yaw: number } } }).__strike.input.yaw = y), i * 0.15);
+    await page.waitForTimeout(30);
+  }
+  await expect(cur).toHaveText('Laufen');
+  await page.keyboard.down('KeyW');
+  await expect(cur).toHaveText('Springen', { timeout: 15_000 });
+  await page.keyboard.up('KeyW');
+  await page.keyboard.press('Space');
+  await expect(cur).toHaveText('Ducken');
+  await page.keyboard.down('ControlLeft');
+  await expect(cur).toHaveText('Schleichen', { timeout: 10_000 });
+  await page.keyboard.up('ControlLeft');
+  await expect(page.getByTestId('tutorial')).toContainText('5 / 11');
+});
+
 test('Online Unranked: Gast, Beitritt, Bots gekennzeichnet, Gegnergeld verborgen', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');

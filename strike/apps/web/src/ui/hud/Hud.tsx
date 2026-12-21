@@ -4,6 +4,7 @@ import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { benchText } from '../../game/benchmark';
+import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
 import { useSettings } from '../screens/LoadoutScreen';
 import { BuyMenu } from './BuyMenu';
@@ -503,6 +504,44 @@ function TrainingPanel({ game }: { game: Game }) {
   );
 }
 
+function TutorialPanel({ game }: { game: Game }) {
+  const t = useHud(game.hud, (s) => s.tutorial);
+  const s = useSettings();
+  if (!t) return null;
+  const k = (a: string) => `[${keyLabel(s.keys[a as keyof typeof s.keys] ?? a)}]`;
+  const step = TUTORIAL_STEPS[t.index];
+  return (
+    <div className="tutorial" data-testid="tutorial">
+      <div className="tu-head">
+        <b>Grundkurs</b>
+        <span className="muted">
+          {Math.min(t.index + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
+        </span>
+      </div>
+      <ol className="tu-steps">
+        {TUTORIAL_STEPS.map((x, i) => (
+          <li key={x.id} className={i < t.index ? 'done' : i === t.index ? 'cur' : ''} data-testid={i === t.index ? 'tutorial-current' : undefined}>
+            {i < t.index ? '✓ ' : ''}
+            {x.title}
+          </li>
+        ))}
+      </ol>
+      {t.done ? (
+        <div className="tu-hint" data-testid="tutorial-done">
+          Alle Grundlagen geschafft. Übe weiter frei hier oder starte im Menü „Offline gegen Bots“.
+        </div>
+      ) : (
+        <>
+          <div className="tu-hint">{step.hint(k)}</div>
+          <div className="tu-bar">
+            <div style={{ width: `${Math.round(t.progress * 100)}%` }} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ConnBanner({ game }: { game: Game }) {
   const st = useHud(game.hud, (s) => s.status);
   const msg = useHud(game.hud, (s) => s.statusMsg);
@@ -569,6 +608,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <PerfNet game={game} />
       <DebugPanel game={game} />
       <TrainingPanel game={game} />
+      <TutorialPanel game={game} />
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
