@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { hash32, STREET_PROPS, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { CAR_PARTS, hash32, STREET_PROPS, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
 import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir } from './sky';
@@ -275,7 +275,7 @@ export class MapRenderer {
     this.attachProps();
   }
 
-  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
+  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
   private disposed = false;
 
   /** Kisten-Variante je Theme, deterministisch aus der Position */
@@ -380,6 +380,25 @@ export class MapRenderer {
         }
         q.setFromAxisAngle(UP, yaw);
         add('dumpster', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(2.0 / dump.size.x, 1.4 / dump.size.y, 1.08 / dump.size.z)));
+      }
+      // Geparkte Autos: Modell in Originalmaßen (Kollision CAR_PARTS folgt seiner Silhouette), Drehung in 90°-Schritten.
+      // Ohne Modell werden die Kollisionskörper selbst gezeichnet.
+      for (const d of this.propBrushes.vehicles) {
+        const kind = d.kind as 'car_sedan' | 'van';
+        const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
+        if (!getProp(kind)) {
+          const g = new THREE.Group();
+          const mat = this.std(kind === 'van' ? 0xc9c6bd : 0x4a6a8a, 0.55, 0.5);
+          for (const p of CAR_PARTS[kind]) {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(p.hx * 2, p.y1 - p.y0, p.z1 - p.z0), mat);
+            box.position.set(0, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2);
+            g.add(box);
+          }
+          this.placeDecor(g, { ...d, yaw });
+          continue;
+        }
+        q.setFromAxisAngle(UP, yaw);
+        add(kind, new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(1, 1, 1)));
       }
       // Straßenmobiliar: Modell füllt genau die Kollisionsbox (Maße STREET_PROPS), Drehung in 90°-Schritten
       const hedges: THREE.Matrix4[] = [];
@@ -725,6 +744,10 @@ export class MapRenderer {
       }
       if (d.kind === 'dumpster') {
         this.propBrushes.dumpsters.push(d);
+        continue;
+      }
+      if (d.kind === 'car_sedan' || d.kind === 'van') {
+        this.propBrushes.vehicles.push(d);
         continue;
       }
       if (d.kind in STREET_PROPS) {

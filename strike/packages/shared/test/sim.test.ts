@@ -8,8 +8,9 @@ function liveDuel() {
   const sim = new Simulation({ mode: 'competitive', mapId: 'dustfront', skipWarmup: true });
   const a = sim.addPlayer({ name: 'Shooter', team: 1 });
   const v = sim.addPlayer({ name: 'Victim', team: 2 });
-  sim.spawnPlayer(a, { pos: { x: 3, y: 0, z: 14 }, yaw: 0 });
-  sim.spawnPlayer(v, { pos: { x: 3, y: 0, z: 0 }, yaw: Math.PI });
+  // Freie Linie in Mid (westliche Fahrspur; auf der östlichen parkt ein Transporter, siehe parkVehicles)
+  sim.spawnPlayer(a, { pos: { x: -2, y: 0, z: 14 }, yaw: 0 });
+  sim.spawnPlayer(v, { pos: { x: -2, y: 0, z: 0 }, yaw: Math.PI });
   arm(a, 'ak');
   const mode = sim.mode as BombMode;
   mode.phase = 'live';
@@ -27,7 +28,7 @@ describe('Trefferregistrierung', () => {
     const { sim, a, v } = liveDuel();
     drive(sim, 5);
     const eye = sim.eyePos(a);
-    const ang = aimAt(sim, eye, { x: 3, y: v.move.pos.y + 1.66, z: -0.02 });
+    const ang = aimAt(sim, eye, { x: -2, y: v.move.pos.y + 1.66, z: -0.02 });
     sim.queueCmd(a.id, cmd(sim, a, BTN.ATTACK, ang.yaw, ang.pitch));
     sim.step();
     const evs = sim.takeEvents();

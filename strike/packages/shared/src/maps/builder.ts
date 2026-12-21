@@ -73,6 +73,37 @@ export const HELI_PARTS = [
   { hx: 1.272, y0: 2.475, y1: 3.803, z0: 5.845, z1: 7.266 },
 ] as const;
 
+/** Kollisionskörper eines Fahrzeugs in lokalen Achsen: Front nach −Z, Ursprung unten mittig, Maße in Metern. */
+export interface VehiclePart {
+  hx: number;
+  y0: number;
+  y1: number;
+  z0: number;
+  z1: number;
+}
+
+/**
+ * Geparkte Autos als Deckung (Deko 'car_sedan' / 'van'). Die Körper folgen der Silhouette der Modelle
+ * (apps/web/public/assets/props/{car_sedan,van}.gltf.json, asset.extras.profile aus tools/assets/convert_props.mjs);
+ * apps/web/test/vehicle.test.ts prüft, dass sie nirgends über das Modell hinausragen und es abdecken.
+ */
+export const CAR_PARTS: Record<'car_sedan' | 'van', readonly VehiclePart[]> = {
+  car_sedan: [
+    { hx: 0.9, y0: 0, y1: 0.55, z0: -2.44, z1: -1.63 }, // Front (offener Motorraum)
+    { hx: 0.9, y0: 0, y1: 0.76, z0: -1.63, z1: 2.44 }, // Karosserie
+    { hx: 0.76, y0: 0.76, y1: 1.12, z0: -0.5, z1: 1.35 }, // Fahrgastzelle
+    { hx: 0.74, y0: 0.76, y1: 1.2, z0: -1.22, z1: -0.85 }, // aufgeklappte Motorhaube, unten
+    { hx: 0.74, y0: 1.2, y1: 1.66, z0: -1.78, z1: -1.3 }, // aufgeklappte Motorhaube, oben
+  ],
+  van: [
+    { hx: 1.12, y0: 0, y1: 1.3, z0: -2.65, z1: 2.65 }, // Unterbau mit Motorhaube
+    { hx: 1.08, y0: 1.3, y1: 2.12, z0: -1.3, z1: 2.43 }, // Laderaum
+    { hx: 1.08, y0: 1.3, y1: 1.9, z0: 2.43, z1: 2.65 }, // Hecktüren (abgerundet)
+    { hx: 1.08, y0: 1.3, y1: 1.7, z0: -1.77, z1: -1.3 }, // Windschutzscheibe, unten
+    { hx: 1.08, y0: 1.7, y1: 1.9, z0: -1.55, z1: -1.3 }, // Windschutzscheibe, oben
+  ],
+};
+
 export class MapBuilder {
   readonly def: MapDef;
 
@@ -268,21 +299,14 @@ export class MapBuilder {
       case 'crane':
         solid(1.2, extra.size?.y ?? 28, 1.2, 'metal');
         break;
-      case 'vehicle': {
-        // Rettungshubschrauber: Kabine, Heckausleger und Leitwerk als eigene Kollisionskörper (Maße des Modells),
-        // Drehung nur in 90°-Schritten
-        const yaw = extra.yaw ?? 0;
-        const c = Math.round(Math.cos(yaw)),
-          s = Math.round(Math.sin(yaw));
-        for (const p of HELI_PARTS) {
-          const xs = [-p.hx, p.hx],
-            zs = [p.z0, p.z1];
-          const wx = xs.flatMap((lx) => zs.map((lz) => x + lx * c + lz * s));
-          const wz = xs.flatMap((lx) => zs.map((lz) => z - lx * s + lz * c));
-          this.box(Math.min(...wx), y + p.y0, Math.min(...wz), Math.max(...wx), y + p.y1, Math.max(...wz), 'metal_dark', { style: 'proxy' });
-        }
+      case 'vehicle':
+        // Rettungshubschrauber: Kabine, Heckausleger und Leitwerk als eigene Kollisionskörper (Maße des Modells)
+        this.vehicleParts(HELI_PARTS, x, y, z, extra.yaw ?? 0, 'metal_dark');
         break;
-      }
+      case 'car_sedan':
+      case 'van':
+        this.vehicleParts(CAR_PARTS[kind], x, y, z, extra.yaw ?? 0, 'metal');
+        break;
       case 'snowbank': {
         const sz = extra.size ?? V(2, 0.8, 1.2);
         solid(sz.x / 2, sz.y, sz.z / 2, 'snow');
@@ -309,6 +333,79 @@ export class MapBuilder {
         break;
       }
     }
+  }
+
+  /** Kollisionskörper eines Fahrzeugs, Drehung nur in 90°-Schritten (achsparallele Boxen). */
+  private vehicleParts(parts: readonly VehiclePart[], x: number, y: number, z: number, yaw: number, mat: MaterialId) {
+    const c = Math.round(Math.cos(yaw)),
+      s = Math.round(Math.sin(yaw));
+    for (const p of parts) {
+      const xs = [-p.hx, p.hx],
+        zs = [p.z0, p.z1];
+      const wx = xs.flatMap((lx) => zs.map((lz) => x + lx * c + lz * s));
+      const wz = xs.flatMap((lx) => zs.map((lz) => z - lx * s + lz * c));
+      this.box(Math.min(...wx), y + p.y0, Math.min(...wz), Math.max(...wx), y + p.y1, Math.max(...wz), mat, { style: 'proxy' });
+    }
+  }
+
+  /**
+   * Parkt Autos als Deckung am Straßenrand (parallel zur Bordsteinkante, 0,4 m Abstand). Ein Platz wird nur genommen,
+   * wenn die Fahrzeugfläche mit Rand frei ist, daneben noch mindestens `lane` Meter Straße frei bleiben (kein
+   * zugestellter Durchgang), kein Spawn näher als 9 m liegt und kein Bombenplatz berührt wird. Aufruf nach dem
+   * Layout und vor streetFurniture(). Deterministisch (gleiche Map auf Server und Client).
+   */
+  parkVehicles(opts: { max?: number; spacing?: number; lane?: number; seed?: number; kinds?: ('car_sedan' | 'van')[] } = {}) {
+    const max = opts.max ?? 4,
+      spacing = opts.spacing ?? 22,
+      lane = opts.lane ?? 4,
+      seed = opts.seed ?? 1,
+      kinds = opts.kinds ?? ['car_sedan', 'van'];
+    const placed: { x: number; z: number }[] = [];
+    const spawns = [...this.def.spawns[1], ...this.def.spawns[2]];
+    const blocked = (x0: number, z0: number, x1: number, z1: number, m: number) =>
+      this.def.brushes.some((b) => {
+        if (b.noCollide || b.max.y <= 0.05 || b.min.y >= 2.5) return false;
+        // Gehwege (flach) dürfen nur nicht überlappt werden, alles Höhere braucht Abstand
+        const mm = b.max.y <= 0.3 ? 0 : m;
+        return b.min.x < x1 + mm && b.max.x > x0 - mm && b.min.z < z1 + mm && b.max.z > z0 - mm;
+      }) ||
+      this.def.ramps.some((r) => r.min.x < x1 + m && r.max.x > x0 - m && r.min.z < z1 + m && r.max.z > z0 - m) ||
+      this.def.dynamics.some((d) => d.min.x < x1 + 2 && d.max.x > x0 - 2 && d.min.z < z1 + 2 && d.max.z > z0 - 2);
+    const order = this.curbs
+      .map((c) => ({ c, h: hash32(Math.round(c.x * 10) + 7000, Math.round(c.z * 10) + 7000, c.dx * 3 + c.dz + 11, seed) }))
+      .sort((a, b) => a.h - b.h);
+    for (const { c, h } of order) {
+      if (placed.length >= max) break;
+      const kind = kinds[(h >>> 8) % kinds.length];
+      const parts = CAR_PARTS[kind];
+      const hw = Math.max(...parts.map((p) => p.hx)),
+        hl = Math.max(...parts.map((p) => Math.max(-p.z0, p.z1)));
+      // Bordsteinkante liegt cell/2 vor der Gehweg-Zellmitte; das Auto steht 0,4 m davor in der Straße
+      const off = c.cell / 2 + 0.4 + hw;
+      const x = c.x + c.dx * off,
+        z = c.z + c.dz * off;
+      const along = c.dx !== 0 ? 'z' : 'x';
+      const ex = along === 'z' ? hw : hl,
+        ez = along === 'z' ? hl : hw;
+      if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < spacing)) continue;
+      if (spawns.some((s) => Math.hypot(s.pos.x - x, s.pos.z - z) < 9)) continue;
+      if (this.def.bombsites.some((s) => x + ex > s.zone.min.x - 2 && x - ex < s.zone.max.x + 2 && z + ez > s.zone.min.z - 2 && z - ez < s.zone.max.z + 2)) continue;
+      if (blocked(x - ex, z - ez, x + ex, z + ez, 0.5)) continue;
+      // Freie Fahrspur neben dem Auto (auf der Straßenseite) über die ganze Länge
+      const fx0 = c.dx > 0 ? x + ex : c.dx < 0 ? x - ex - lane : x - ex,
+        fx1 = c.dx > 0 ? x + ex + lane : c.dx < 0 ? x - ex : x + ex,
+        fz0 = c.dz > 0 ? z + ez : c.dz < 0 ? z - ez - lane : z - ez,
+        fz1 = c.dz > 0 ? z + ez + lane : c.dz < 0 ? z - ez : z + ez;
+      if (blocked(fx0, fz0, fx1, fz1, 0)) continue;
+      // Liegt die Fläche vollständig in der Map?
+      const B = this.def.bounds;
+      if (fx0 < B.min.x + 1 || fx1 > B.max.x - 1 || fz0 < B.min.z + 1 || fz1 > B.max.z - 1) continue;
+      // Längsachse parallel zur Bordsteinkante; Front zufällig in eine der beiden Richtungen
+      const yaw = (along === 'z' ? 0 : Math.PI / 2) + ((h >>> 4) & 1 ? Math.PI : 0);
+      this.decor(kind, x, 0, z, { yaw });
+      placed.push({ x, z });
+    }
+    return placed.length;
   }
 
   light(x: number, y: number, z: number, color: number, intensity = 8, distance = 14, important = false) {

@@ -114,6 +114,7 @@ export function buildFrostline() {
   b.decor('dumpster', 12, 0, -57.4, { yaw: 0 });
   b.decor('dumpster', -31.4, 0, 54, { yaw: -Math.PI / 2 });
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant']);
   return b.def;
 }

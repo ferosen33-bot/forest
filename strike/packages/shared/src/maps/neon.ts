@@ -137,6 +137,7 @@ export function buildNeonDistrict() {
   b.decor('dumpster', 24, 0, 51.4, { yaw: Math.PI });
   b.decor('dumpster', -26, 0, -55.4, { yaw: 0 });
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'planter']);
   return b.def;
 }

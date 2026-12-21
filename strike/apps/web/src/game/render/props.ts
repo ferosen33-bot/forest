@@ -25,6 +25,8 @@ export const PROP_IDS = [
   'utility_box',
   'planter',
   'barrier',
+  'car_sedan',
+  'van',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 

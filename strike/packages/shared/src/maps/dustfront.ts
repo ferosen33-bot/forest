@@ -134,6 +134,7 @@ export function buildDustfront() {
   b.decor('dumpster', -43.4, 0, -7, { yaw: Math.PI / 2 });
   b.decor('dumpster', -14, 0, -59.4, { yaw: 0 });
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
+  b.parkVehicles();
   b.streetFurniture(['trashcan', 'utility_box', 'planter', 'hydrant']);
   return b.def;
 }

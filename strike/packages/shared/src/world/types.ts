@@ -138,6 +138,8 @@ export type DecorKind =
   | 'vent'
   | 'target_stand'
   | 'dumpster'
+  | 'car_sedan'
+  | 'van'
   | StreetPropKind;
 
 /** Straßenmobiliar (Modelle von Poly Haven). Maße x × y × z in Metern = Modellmaße = Kollisionsbox. */

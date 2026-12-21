@@ -41,6 +41,10 @@ const PROPS = {
   planter: { src: 'planter_box_01/planter_box_01.gltf', fit: 'meters' },
   utility_box: { src: 'utility_box_01/utility_box_01.gltf', fit: 'meters' },
   // Begrünung (Poly Haven, CC0): Einzelvarianten aus den Sammeldateien
+  // Fahrzeuge als Deckung (Sketchfab, CC BY 4.0 – Autoren in CREDITS.md). align: Längsachse auf Z drehen,
+  // length: Länge in Metern; profile: Höhe und halbe Breite je Abschnitt entlang Z (für die Kollisionsboxen in packages/shared)
+  car_sedan: { src: 'sedan.glb', fit: 'meters', align: true, length: 4.9, profile: true, simplify: 0.4 },
+  van: { src: 'van.glb', fit: 'meters', align: true, length: 5.3, profile: true },
 };
 
 const srcDir = process.argv[2];
@@ -71,6 +75,43 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     if (!mesh) continue;
     transformMesh(mesh, node.getWorldMatrix());
     node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  }
+  if (cfg.align || cfg.length) {
+    // Längsachse (Hauptachse der Grundfläche) auf Z drehen und auf die Ziellänge skalieren
+    const pts = [];
+    const v3 = [0, 0, 0];
+    for (const mesh of root.listMeshes())
+      for (const prim of mesh.listPrimitives()) {
+        const a = prim.getAttribute('POSITION');
+        for (let i = 0; i < a.getCount(); i++) pts.push((a.getElement(i, v3), [v3[0], v3[2]]));
+      }
+    let phi = 0;
+    if (cfg.align) {
+      const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length,
+        mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      let sxx = 0,
+        szz = 0,
+        sxz = 0;
+      for (const [x, z] of pts) (sxx += (x - mx) ** 2), (szz += (z - mz) ** 2), (sxz += (x - mx) * (z - mz));
+      const theta = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      phi = theta - Math.PI / 2;
+    }
+    const c = Math.cos(phi),
+      sn = Math.sin(phi);
+    let k = 1;
+    if (cfg.length) {
+      let z0 = Infinity,
+        z1 = -Infinity;
+      for (const [x, z] of pts) {
+        const zz = -x * sn + z * c;
+        z0 = Math.min(z0, zz);
+        z1 = Math.max(z1, zz);
+      }
+      k = cfg.length / (z1 - z0);
+    }
+    // Spaltenweise 4×4: Drehung um Y (x' = x·cos + z·sin, z' = −x·sin + z·cos), dann Skalierung
+    const M = [c * k, 0, -sn * k, 0, 0, k, 0, 0, sn * k, 0, c * k, 0, 0, 0, 0, 1];
+    for (const mesh of root.listMeshes()) transformMesh(mesh, M);
   }
   // Atlas nur bei mehreren Materialien (einzelne Materialien behalten ihre wiederholenden UVs)
   if (root.listMaterials().length > 1) await atlas(doc, id);
@@ -119,9 +160,41 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   // Okklusionskarten werden nicht verwendet (ein Kanal weniger zu laden)
   for (const m of root.listMaterials()) m.setOcclusionTexture(null);
   await doc.transform(prune());
+  let profile = null;
+  if (cfg.profile) {
+    // Höhenprofil: höchster Punkt und halbe Breite je 1/24 der Länge (nach dem Zentrieren). Die Dreiecke werden
+    // flächig abgetastet, nicht nur ihre Ecken – große Scheiben-Dreiecke hätten sonst Lücken im Profil.
+    const N = 24;
+    const top = new Array(N).fill(0),
+      half = new Array(N).fill(0);
+    const A = [0, 0, 0],
+      B = [0, 0, 0],
+      C = [0, 0, 0];
+    for (const mesh of root.listMeshes())
+      for (const prim of mesh.listPrimitives()) {
+        const a = prim.getAttribute('POSITION');
+        const idx = prim.getIndices();
+        const n = idx ? idx.getCount() : a.getCount();
+        for (let t = 0; t < n; t += 3) {
+          a.getElement(idx ? idx.getScalar(t) : t, A);
+          a.getElement(idx ? idx.getScalar(t + 1) : t + 1, B);
+          a.getElement(idx ? idx.getScalar(t + 2) : t + 2, C);
+          for (let u = 0; u <= 6; u++)
+            for (let w = 0; w <= 6 - u; w++) {
+              const p = [0, 1, 2].map((k) => A[k] + ((B[k] - A[k]) * u) / 6 + ((C[k] - A[k]) * w) / 6);
+              const bin = Math.min(N - 1, Math.max(0, Math.floor(((p[2] + size[2] / 2) / size[2]) * N)));
+              top[bin] = Math.max(top[bin], p[1]);
+              half[bin] = Math.max(half[bin], Math.abs(p[0]));
+            }
+        }
+      }
+    profile = { top: top.map((x) => +x.toFixed(3)), half: half.map((x) => +x.toFixed(3)) };
+    console.log(id, 'Profil Höhe', top.map((x) => x.toFixed(2)).join(' '), '| halbe Breite', half.map((x) => x.toFixed(2)).join(' '));
+  }
   await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }));
   const finalSize = cfg.fit === 'unit' ? [1, 1, 1] : size.map((x) => +x.toFixed(3));
   root.getAsset().extras = cfg.alpha ? { size: finalSize, alpha: `${id}_alpha.jpg` } : { size: finalSize };
+  if (profile) root.getAsset().extras.profile = profile;
   if (cfg.alpha) await sharp(path.join(srcDir, cfg.alpha)).resize(1024, 1024).greyscale().jpeg({ quality: 85 }).toFile(path.join(out, `${id}_alpha.jpg`));
   let n = 0;
   for (const t of root.listTextures()) t.setURI(`${id}_${n++}.jpg`);
