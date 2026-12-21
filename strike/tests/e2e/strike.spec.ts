@@ -284,3 +284,52 @@ test('Mit Freunden (Live-Kanal-Nachbildung): Hosten, Beitreten, gemeinsames Spie
   await expect.poll(async () => (await B.evaluate(() => (window as unknown as { __strike: { hud: { get(): { net: { snapHz: number } } } } }).__strike.hud.get().net.snapHz)), { timeout: 20_000 }).toBeGreaterThan(3);
   await ctx.close();
 });
+
+test('Prüf-Oberfläche: Meldung eines Spielers prüfen, Ranked-Sperre setzen, Kalibrierung', async ({ page, baseURL }) => {
+  const { Client } = await import('@colyseus/sdk');
+  const guest = async (name: string) => (await (await fetch(`${baseURL}/api/auth/guest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })).json()) as { token: string };
+  const join = async (token: string) => {
+    const c = new Client(baseURL!);
+    c.auth.token = token;
+    const room = await c.joinOrCreate('casual', { mapId: 'neon' });
+    let you = -1;
+    const msgs: string[] = [];
+    room.onMessage('*', () => {});
+    room.onMessage('i', (m: { you: number }) => (you = m.you));
+    room.onMessage('e', (es: { e: string; text?: string }[]) => es.forEach((e) => e.text && msgs.push(e.text)));
+    await expect.poll(() => you, { timeout: 10_000 }).toBeGreaterThan(0);
+    return { room, you: () => you, msgs };
+  };
+  const a = await join((await guest('Melder')).token);
+  const b = await join((await guest('Pruefling')).token);
+  a.room.send('rp', { target: b.you(), reason: 'abuse' });
+  await expect.poll(() => a.msgs.some((t) => t.includes('wurde gemeldet')), { timeout: 10_000 }).toBe(true);
+  await a.room.leave();
+  await b.room.leave();
+
+  await lowGraphics(page);
+  await page.goto('/#admin');
+  await page.fill('[data-testid=admin-token]', 'falsches-token-mit-genug-zeichen-xx');
+  await page.click('[data-testid=admin-login]');
+  await expect(page.locator('.panel .error')).toContainText('berechtigt');
+  await page.fill('[data-testid=admin-token]', 'e2e-nur-test-admin-token-000000');
+  await page.click('[data-testid=admin-login]');
+  const group = page.getByTestId('admin-group').filter({ hasText: 'Pruefling' });
+  await expect(group).toBeVisible();
+  await group.locator('.admin-head').click();
+  await expect(group).toContainText('Beleidigung');
+  await group.locator('.admin-review input').fill('Chat geprüft');
+  await group.getByTestId('admin-confirm').click();
+  // offen-Ansicht: Meldung verschwindet; bestätigt-Ansicht: mit Notiz
+  await expect(page.getByTestId('admin-group').filter({ hasText: 'Pruefling' })).toHaveCount(0);
+  await page.click('[data-testid=admin-tab-confirmed]');
+  const conf = page.getByTestId('admin-group').filter({ hasText: 'Pruefling' });
+  await conf.locator('.admin-head').click();
+  await expect(conf.locator('.admin-review input')).toHaveAttribute('placeholder', 'Chat geprüft');
+  await conf.getByRole('button', { name: '24 h' }).click();
+  await expect(conf).toContainText('Ranked gesperrt bis');
+  await conf.getByRole('button', { name: 'Aufheben' }).click();
+  await expect(conf).not.toContainText('Ranked gesperrt bis');
+  await page.click('[data-testid=admin-tab-calibration]');
+  await expect(page.getByTestId('admin-calibration')).toContainText('Schwelle');
+});

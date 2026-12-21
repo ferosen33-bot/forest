@@ -55,7 +55,14 @@ export interface SavedPlayer {
 }
 
 export type ReportReason = 'aim' | 'wall' | 'grief' | 'abuse' | 'auto_aim';
+export type ReportStatus = 'open' | 'confirmed' | 'dismissed';
 export interface ReportRow {
+  /** vom Speicher vergeben */
+  id?: number;
+  /** Prüfstatus (Standard offen) */
+  status?: ReportStatus;
+  note?: string | null;
+  reviewedAt?: number | null;
   matchId: string;
   reporterId: string | null;
   targetId: string | null;
@@ -85,7 +92,10 @@ export interface Store {
   recordAbandon(userId: string): Promise<void>;
   saveReport(r: ReportRow): Promise<void>;
   /** Neueste Meldungen zuerst (Prüfung durch Betreiber) */
-  reports(limit: number): Promise<ReportRow[]>;
+  /** Neueste Meldungen, optional nur mit einem Prüfstatus */
+  reports(limit: number, status?: ReportStatus): Promise<ReportRow[]>;
+  /** Prüfstatus setzen; false, wenn es die Meldung nicht gibt */
+  reviewReport(id: number, status: ReportStatus, note: string | null): Promise<boolean>;
 }
 
 const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0 });
@@ -212,12 +222,22 @@ export class MemoryStore implements Store {
     if (u) u.abandons++;
   }
   private reportRows: ReportRow[] = [];
+  private reportSeq = 0;
   async saveReport(r: ReportRow) {
-    this.reportRows.push({ ...r });
+    this.reportRows.push({ ...r, id: ++this.reportSeq, status: 'open', note: null, reviewedAt: null });
     if (this.reportRows.length > 5000) this.reportRows.shift();
   }
-  async reports(limit: number) {
-    return this.reportRows.slice(-limit).reverse();
+  async reports(limit: number, status?: ReportStatus) {
+    const rows = status ? this.reportRows.filter((r) => r.status === status) : this.reportRows;
+    return rows.slice(-limit).reverse().map((r) => ({ ...r }));
+  }
+  async reviewReport(id: number, status: ReportStatus, note: string | null) {
+    const r = this.reportRows.find((x) => x.id === id);
+    if (!r) return false;
+    r.status = status;
+    r.note = note;
+    r.reviewedAt = status === 'open' ? null : Date.now();
+    return true;
   }
 }
 
@@ -370,12 +390,17 @@ export class PgStore implements Store {
       [r.matchId, r.reporterId, r.targetId, r.targetName, r.reason, r.auto, r.metrics === undefined ? null : JSON.stringify(r.metrics), r.at],
     );
   }
-  async reports(limit: number) {
+  async reports(limit: number, status?: ReportStatus) {
     const q = await this.pool.query(
-      'SELECT match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at FROM reports ORDER BY created_at DESC, id DESC LIMIT $1',
-      [limit],
+      `SELECT id, match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at, status, note, reviewed_at FROM reports
+       ${status ? 'WHERE status = $2' : ''} ORDER BY created_at DESC, id DESC LIMIT $1`,
+      status ? [limit, status] : [limit],
     );
     return q.rows.map((x) => ({
+      id: Number(x.id),
+      status: x.status as ReportStatus,
+      note: (x.note as string | null) ?? null,
+      reviewedAt: x.reviewed_at ? new Date(x.reviewed_at as string).getTime() : null,
       matchId: x.match_id as string,
       reporterId: (x.reporter_id as string | null) ?? null,
       targetId: (x.target_id as string | null) ?? null,
@@ -385,6 +410,10 @@ export class PgStore implements Store {
       metrics: x.metrics ?? null,
       at: new Date(x.created_at as string).getTime(),
     }));
+  }
+  async reviewReport(id: number, status: ReportStatus, note: string | null) {
+    const r = await this.pool.query('UPDATE reports SET status = $2, note = $3, reviewed_at = CASE WHEN $2 = \'open\' THEN NULL ELSE now() END WHERE id = $1', [id, status, note]);
+    return (r.rowCount ?? 0) > 0;
   }
   async close() {
     await this.pool.end();

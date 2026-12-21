@@ -81,4 +81,20 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect(rows[0]).toMatchObject({ reason: 'auto_aim', auto: true, reporterId: null, targetId: b.id, metrics: { score: 71 } });
     expect(rows[1]).toMatchObject({ reason: 'aim', auto: false, reporterId: a.id, metrics: null });
   });
+
+  it('Prüfstatus von Meldungen setzen und filtern (Migration 003)', async () => {
+    const t = await store.createUser('PgPruef', null, true);
+    await store.saveReport({ matchId: 'm-p', reporterId: null, targetId: t.id, targetName: 'PgPruef', reason: 'auto_aim', auto: true, metrics: { score: 66 }, at: Date.now() });
+    const [row] = await store.reports(1);
+    expect(row).toMatchObject({ status: 'open', note: null, reviewedAt: null });
+    expect(typeof row.id).toBe('number');
+    expect(await store.reviewReport(row.id!, 'confirmed', 'geprüft')).toBe(true);
+    expect(await store.reviewReport(987654321, 'dismissed', null)).toBe(false);
+    const [c] = await store.reports(10, 'confirmed');
+    expect(c).toMatchObject({ id: row.id, status: 'confirmed', note: 'geprüft' });
+    expect(c.reviewedAt).toBeGreaterThan(0);
+    expect((await store.reports(50, 'open')).some((r) => r.id === row.id)).toBe(false);
+    expect(await store.reviewReport(row.id!, 'open', null)).toBe(true);
+    expect((await store.reports(1, 'open'))[0]).toMatchObject({ id: row.id, reviewedAt: null });
+  });
 });

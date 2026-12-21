@@ -112,6 +112,16 @@ echten Spielerdaten kalibriert.
 je Melder und Ziel und Match, Bots können nicht gemeldet werden. Gespeichert in `reports` (Migration `002_reports.sql`),
 abrufbar für Betreiber über `GET /api/admin/reports` (nur mit `ADMIN_TOKEN`).
 
+**Prüfen**: Die Prüf-Oberfläche unter `…/#admin` (nicht im Spielermenü) zeigt Meldungen je gemeldetem Konto mit den
+Kennzahlen der Aim-Analyse. Ein Admin bestätigt oder verwirft jede Meldung (mit Notiz, Migration `003_report_review.sql`)
+und kann eine Ranked-Sperre setzen oder aufheben – gesperrt wird nur durch diese menschliche Entscheidung. Das Token
+tippt der Admin selbst ein (nur `sessionStorage` des Tabs, nicht im Code/Build); die Admin-Endpunkte sind zusätzlich
+rate-limitiert und vergleichen das Token zeitkonstant.
+
+**Kalibrieren**: Der Reiter „Kalibrierung“ zählt aus den geprüften Aim-Meldungen je Schwelle Treffer, Fehlalarme und
+Übersehene (`calibrationTable`). `npm run aim-calibrate -w @strike/server` liefert vorab eine Messung mit
+simulierten Zielhilfen in Bot-Matches – sie ersetzt keine echten Fälle.
+
 **Nicht ausgeschlossen werden können** (und das wird auch nicht behauptet):
 - **Wallhacks/ESP** sind erschwert, aber nicht unmöglich: übertragene Gegner (in Sicht-Nähe, hörbar) kann ein
   manipulierter Client weiterhin hervorheben; Schussereignisse enthalten den Ursprung.

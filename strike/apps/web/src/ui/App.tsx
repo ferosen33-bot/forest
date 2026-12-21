@@ -20,6 +20,7 @@ import { UnrankedScreen } from "./screens/UnrankedScreen";
 import { MenuBackground } from "./MenuBackground";
 import { BrandMark, Wordmark } from "./brand";
 import { FriendsScreen } from "./screens/FriendsScreen";
+import { AdminScreen } from "./screens/AdminScreen";
 import { roomPossible } from "../net/roomLink";
 import { OFFLINE_ONLY } from "../offline";
 
@@ -37,6 +38,7 @@ export type Screen =
   | "settings"
   | "servers"
   | "credits"
+  | "admin"
   | "exit";
 
 export interface Nav {
@@ -46,7 +48,8 @@ export interface Nav {
 }
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>("menu");
+  // Prüf-Oberfläche für Betreiber: nur über die Adresse …/#admin erreichbar (nicht im Spielermenü)
+  const [screen, setScreen] = useState<Screen>(() => (location.hash === "#admin" ? "admin" : "menu"));
   const [conn, setConn] = useState<GameConnection | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const acc = useAccount();
@@ -136,6 +139,7 @@ export function App() {
         )}
         {screen === "credits" && <CreditsScreen nav={nav} />}
         {screen === "exit" && <ExitScreen nav={nav} />}
+        {screen === "admin" && <AdminScreen nav={nav} />}
       </main>
       {toast && (
         <div className="toast" role="alert" onClick={() => setToast(null)}>

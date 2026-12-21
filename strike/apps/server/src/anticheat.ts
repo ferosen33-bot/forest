@@ -234,3 +234,49 @@ export class AimMonitor {
     return this.reports().filter((r) => r.score >= AIM.flagScore);
   }
 }
+
+export interface CalibrationRow {
+  threshold: number;
+  /** bestätigte Fälle mit Verdachtswert ≥ Schwelle (richtig erkannt) */
+  hits: number;
+  /** verworfene Fälle ≥ Schwelle (Fehlalarme) */
+  falseAlarms: number;
+  /** bestätigte Fälle unter der Schwelle (übersehen) */
+  missed: number;
+  /** Anteil richtiger unter den Alarmen (null ohne Alarme) */
+  precision: number | null;
+  /** Anteil erkannter unter den bestätigten Fällen (null ohne bestätigte Fälle) */
+  recall: number | null;
+}
+
+/**
+ * Kalibrierung der Meldeschwelle an **geprüften** Fällen: Für jede Schwelle wird gezählt, wie viele bestätigte
+ * Cheater erkannt und wie viele verworfene Fälle (Fehlalarme) gemeldet worden wären. Aussagekräftig erst mit
+ * genügend echten, von Menschen geprüften Fällen beider Art – vorher bleibt `AIM.flagScore` ein Schätzwert.
+ */
+export function calibrationTable(cases: { score: number; verdict: 'confirmed' | 'dismissed' }[], thresholds = [20, 30, 40, 50, 60, 70, 80, 90]): CalibrationRow[] {
+  return thresholds.map((th) => {
+    let hits = 0,
+      falseAlarms = 0,
+      missed = 0;
+    for (const c of cases) {
+      const flagged = c.score >= th;
+      if (c.verdict === 'confirmed') flagged ? hits++ : missed++;
+      else if (flagged) falseAlarms++;
+    }
+    return {
+      threshold: th,
+      hits,
+      falseAlarms,
+      missed,
+      precision: hits + falseAlarms ? hits / (hits + falseAlarms) : null,
+      recall: hits + missed ? hits / (hits + missed) : null,
+    };
+  });
+}
+
+/** Verdachtswert aus den gespeicherten Kennzahlen einer Meldung (null, wenn keine Aim-Analyse anhängt). */
+export function scoreOf(metrics: unknown): number | null {
+  const s = (metrics as { score?: unknown } | null)?.score;
+  return typeof s === 'number' && Number.isFinite(s) ? s : null;
+}

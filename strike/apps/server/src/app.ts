@@ -9,7 +9,8 @@ import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { CasualRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
 import { QueueRoom } from './rooms/QueueRoom';
-import type { Store, User } from './store';
+import type { ReportStatus, Store, User } from './store';
+import { AIM, calibrationTable, scoreOf } from './anticheat';
 
 export interface GameServerOptions {
   store: Store;
@@ -197,14 +198,70 @@ export function createGameServer(o: GameServerOptions) {
       // Meldungen prüfen (nur Betreiber): aktiv nur mit ADMIN_TOKEN (mind. 24 Zeichen) in der Server-Umgebung
       const adminToken = process.env.ADMIN_TOKEN ?? '';
       if (adminToken.length >= 24) {
+        // Prüf-Oberfläche für Meldungen (Admins). Das Token tippt der Admin selbst ein; es steht nirgends im Frontend.
+        const adminLimit = new RateLimiter(20, 1);
+        const requireAdmin = (req: Request) => {
+          if (!adminLimit.take(ip(req))) throw new HttpError(429, 'Zu viele Anfragen');
+          const given = Buffer.from(bearer(req) ?? '');
+          const want = Buffer.from(adminToken);
+          if (given.length !== want.length || !timingSafeEqual(given, want)) throw new HttpError(401, 'Nicht berechtigt');
+        };
+        const statusOf = (v: unknown): ReportStatus | undefined => (v === 'open' || v === 'confirmed' || v === 'dismissed' ? v : undefined);
         app.get(
           '/api/admin/reports',
           wrap(async (req, res) => {
-            const given = Buffer.from(bearer(req) ?? '');
-            const want = Buffer.from(adminToken);
-            if (given.length !== want.length || !timingSafeEqual(given, want)) throw new HttpError(401, 'Nicht berechtigt');
+            requireAdmin(req);
             const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 100));
-            res.json({ reports: await ctx.store.reports(limit) });
+            const rows = await ctx.store.reports(limit, statusOf(req.query.status));
+            // aktuelle Sperren der gemeldeten Konten mitliefern
+            const ids = [...new Set(rows.map((r) => r.targetId).filter((x): x is string => !!x))];
+            const penalties: Record<string, { until: number; reason: string; count: number } | null> = {};
+            for (const id of ids) penalties[id] = await ctx.store.getPenalty(id);
+            res.json({ reports: rows, penalties, flagScore: AIM.flagScore });
+          }),
+        );
+        app.post(
+          '/api/admin/reports/:id/review',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const id = Number(req.params.id);
+            const status = statusOf(req.body?.status);
+            const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 500) : null;
+            if (!Number.isInteger(id) || id <= 0 || !status) throw new HttpError(400, 'Ungültige Anfrage');
+            if (!(await ctx.store.reviewReport(id, status, note))) throw new HttpError(404, 'Meldung nicht gefunden');
+            res.json({ ok: true });
+          }),
+        );
+        app.post(
+          '/api/admin/penalty',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const userId = typeof req.body?.userId === 'string' ? req.body.userId : '';
+            const hours = Number(req.body?.hours);
+            const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 120).trim() : '';
+            if (!userId || !Number.isFinite(hours) || hours < 0 || hours > 24 * 365 || !reason) throw new HttpError(400, 'Ungültige Anfrage');
+            const u = await ctx.store.userById(userId);
+            if (!u) throw new HttpError(404, 'Konto nicht gefunden');
+            // hours = 0 hebt eine Sperre auf (Ablauf sofort)
+            const count = await ctx.store.setPenalty(userId, Date.now() + hours * 3600_000, reason);
+            res.json({ ok: true, count });
+          }),
+        );
+        app.get(
+          '/api/admin/calibration',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const reviewed = [...(await ctx.store.reports(500, 'confirmed')), ...(await ctx.store.reports(500, 'dismissed'))];
+            const cases = reviewed
+              .filter((r) => r.reason === 'aim' || r.reason === 'auto_aim')
+              .map((r) => ({ score: scoreOf(r.metrics), verdict: r.status as 'confirmed' | 'dismissed' }))
+              .filter((c): c is { score: number; verdict: 'confirmed' | 'dismissed' } => c.score !== null);
+            res.json({
+              flagScore: AIM.flagScore,
+              confirmed: cases.filter((c) => c.verdict === 'confirmed').length,
+              dismissed: cases.filter((c) => c.verdict === 'dismissed').length,
+              table: calibrationTable(cases),
+            });
           }),
         );
       }

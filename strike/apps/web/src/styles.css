@@ -1346,3 +1346,64 @@ h3 {
 .bench-grid b { display: block; font-size: 1.6em; }
 .bench-grid span { font-size: 0.8em; opacity: 0.7; }
 .bench-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+
+/* Prüf-Oberfläche (#admin) */
+.admin-login {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+.admin-login input,
+.admin-review input {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 7px 9px;
+  border-radius: 4px;
+}
+.admin-tabs {
+  align-items: center;
+}
+.admin-tabs .btn {
+  margin-left: auto;
+}
+.admin-group {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: rgba(0, 0, 0, 0.2);
+}
+.admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: baseline;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.admin-head .warn,
+.admin-cal .warn {
+  color: #ff9a5c;
+}
+.admin-body {
+  padding: 0 12px 12px;
+}
+.admin-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.admin-review {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.admin-review input {
+  width: 160px;
+}
+.admin-cal tr.current td {
+  color: var(--accent);
+  font-weight: 600;
+}

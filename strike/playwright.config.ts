@@ -28,6 +28,7 @@ export default defineConfig({
     timeout: 180_000,
     reuseExistingServer: false,
     // Ranked-E2E mit 1v1, damit zwei Browser-Kontexte ein Match bilden können (Produktion: 5)
-    env: { RANKED_TEAM_SIZE: '1' },
+    // ADMIN_TOKEN: reiner Testwert für die Prüf-Oberfläche (kein echtes Geheimnis, nur in diesem Testserver)
+    env: { RANKED_TEAM_SIZE: '1', ADMIN_TOKEN: 'e2e-nur-test-admin-token-000000' },
   },
 });

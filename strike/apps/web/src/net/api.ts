@@ -164,3 +164,53 @@ export const api = {
   leaderboard: () => req<{ season: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
   servers: (mode: 'zombie' | 'casual') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };
+
+// ---------------------------------------------------------------- Admin (Prüf-Oberfläche)
+
+export type ReportStatus = 'open' | 'confirmed' | 'dismissed';
+export interface AdminReport {
+  id: number;
+  status: ReportStatus;
+  note: string | null;
+  reviewedAt: number | null;
+  matchId: string;
+  reporterId: string | null;
+  targetId: string | null;
+  targetName: string;
+  reason: 'aim' | 'wall' | 'grief' | 'abuse' | 'auto_aim';
+  auto: boolean;
+  metrics: { score?: number; kills?: number; hsRate?: number | null; reactionMedianMs?: number | null; snapRate?: number | null; blindRate?: number | null; samples?: Record<string, number> } | null;
+  at: number;
+}
+export interface CalibrationRow {
+  threshold: number;
+  hits: number;
+  falseAlarms: number;
+  missed: number;
+  precision: number | null;
+  recall: number | null;
+}
+
+/**
+ * Admin-Aufrufe mit dem Betreiber-Token, das der Admin selbst eingibt (nur in sessionStorage dieses Tabs,
+ * nicht im Code oder Build – es gibt keine Secrets im Frontend).
+ */
+async function adminReq<T>(token: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(serverBase() + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => null);
+  if (!r) throw new ApiError(0, 'Server nicht erreichbar');
+  const data = (await r.json().catch(() => null)) as T & { error?: string };
+  if (!r.ok) throw new ApiError(r.status, r.status === 404 ? 'Prüf-Endpunkt nicht vorhanden (ADMIN_TOKEN am Server nicht gesetzt)' : (data?.error ?? `HTTP ${r.status}`));
+  return data;
+}
+
+export const adminApi = {
+  reports: (token: string, status?: ReportStatus) =>
+    adminReq<{ reports: AdminReport[]; penalties: Record<string, { until: number; reason: string; count: number } | null>; flagScore: number }>(token, `/api/admin/reports?limit=500${status ? `&status=${status}` : ''}`),
+  review: (token: string, id: number, status: ReportStatus, note: string | null) => adminReq<{ ok: true }>(token, `/api/admin/reports/${id}/review`, { status, note }),
+  penalty: (token: string, userId: string, hours: number, reason: string) => adminReq<{ ok: true; count: number }>(token, '/api/admin/penalty', { userId, hours, reason }),
+  calibration: (token: string) => adminReq<{ flagScore: number; confirmed: number; dismissed: number; table: CalibrationRow[] }>(token, '/api/admin/calibration'),
+};
