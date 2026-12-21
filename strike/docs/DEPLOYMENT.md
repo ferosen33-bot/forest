@@ -52,7 +52,36 @@ DATABASE_URL=postgres://… TRUST_PROXY=1 npm start     # NODE_ENV=production, P
 ```
 
 Der Server nutzt `tsx` zur Laufzeit (TypeScript ohne separaten Kompilierschritt); `npm ci` installiert es mit.
-Für einen Dienst z. B. systemd-Unit oder Container mit `WORKDIR /app/strike` und `CMD ["npm","start"]`.
+Für einen Dienst z. B. eine systemd-Unit oder den Container aus dem nächsten Abschnitt.
+
+## Docker Compose (Server + PostgreSQL + TURN + optional HTTPS)
+
+Voraussetzung: ein Linux-Server mit Docker, eine Domain, die auf ihn zeigt, und offene Ports
+TCP 80/443 (Caddy), TCP/UDP 3478 und UDP 49160–49260 (TURN). Ohne Caddy zusätzlich TCP 2567.
+
+```bash
+cp deploy/.env.example deploy/.env      # DOMAIN, PUBLIC_IP, POSTGRES_PASSWORD, TURN_SECRET eintragen
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile proxy up -d --build
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f server
+```
+
+- `db`: PostgreSQL 16 mit Volume `pgdata`; `migrate` läuft einmalig (idempotent) vor dem Server.
+- `server`: Image aus dem `Dockerfile` (Typprüfung + Client-Build in der Build-Stufe), läuft als Benutzer `node`,
+  Health-Check über `/api/health`.
+- `turn`: coturn im Host-Netz mit `use-auth-secret`. Der Gameserver gibt jedem Client eigene, 6 h gültige
+  Zugangsdaten (HMAC aus `TURN_SECRET`); Weiterleitung in private Netze ist gesperrt, je Zugang höchstens 12 Allokationen.
+  Ohne TLS-Zertifikat für TURN läuft TURN über UDP/TCP 3478 – die Sprachdaten selbst sind trotzdem per DTLS-SRTP
+  Ende-zu-Ende verschlüsselt.
+- `caddy` (Profil `proxy`): HTTPS/WSS mit automatischem Zertifikat; sperrt `/api/metrics` nach außen.
+- Hinweis zum coturn-Image: Dessen Startskript wertet Argumente mit `eval` aus – im `TURN_SECRET` daher keine
+  `$`-Zeichen oder Anführungszeichen verwenden (`openssl rand -hex 32` erzeugt ein passendes Geheimnis).
+
+Lokal ausgeführt am 21.12. (Container ohne öffentliche Domain, `DOMAIN=localhost`): Image gebaut, `db` → `migrate` →
+`server` gestartet, `/api/health` meldet `store: postgres`, Registrierung landet in PostgreSQL, Web-Client wird
+ausgeliefert, `/api/metrics` ist ohne `METRICS=1` nicht vorhanden. Ein WebSocket-Client erhielt TURN-Zugangsdaten
+(kein Geheimnis im Client); mit genau diesen Zugangsdaten vergab coturn 4 Allokationen, ein falsches Passwort wurde
+abgewiesen. **Nicht getestet:** Betrieb auf einem echten Host mit Domain/Zertifikat (Caddy-Profil nur per
+`docker compose config` geprüft) und Sprachverbindung zweier Browser über das Internet via TURN.
 
 ## HTTPS/WSS hinter Caddy (Beispiel)
 

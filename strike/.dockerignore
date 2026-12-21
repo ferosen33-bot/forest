@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/dist-offline
+**/.vite
+**/.asset-cache
+test-results
+playwright-report
+.env
+**/.env
+deploy/.env
+*.log
+.git

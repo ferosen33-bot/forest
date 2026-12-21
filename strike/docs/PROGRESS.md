@@ -229,6 +229,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 | --- | --- |
 | Produktions-Build, Server liefert Client aus, Umgebungsvariablen, Migrationen | ✅ (lokal ausgeführt) |
 | Hosting-Anleitung inkl. HTTPS/WSS hinter Reverse-Proxy | 🟡 dokumentiert in `DEPLOYMENT.md`, nicht auf echtem Host ausgeführt |
+| Stand 21.12. – Docker: `Dockerfile` (Build-Stufe mit Typprüfung und Client-Build), `deploy/docker-compose.yml` (PostgreSQL, Migration, Server, coturn mit zeitlich begrenzten Zugangsdaten, Caddy für HTTPS), `deploy/.env.example` ohne echte Werte | ✅ lokal ausgeführt: Image gebaut, Stack gestartet, Health `postgres`, Registrierung in der DB, TURN-Allokation mit vom Server erzeugten Zugangsdaten erfolgreich, falsches Passwort abgewiesen. Dabei behoben: fehlendes git für die GitHub-Abhängigkeit im Lockfile, TURN-Quote zu klein für 5v5. Auf echtem Host mit Domain **nicht** ausgeführt |
 | `npm run host` (Client bauen + Server ohne DB + LAN-Adressen, `--open` öffnet Browser) | ✅ unter Linux ausgeführt (Build, HTTP 200, Adressen); Windows nicht getestet |
 | `Spiel-starten.bat` (Doppelklick-Start für Windows: Node-Prüfung, Erstinstallation, Start) | 🟡 geschrieben, nicht auf Windows ausgeführt |
 | Stand 21.12. – Lasttest-Skript (`npm run loadtest -w @strike/server`): echte WebSocket-Clients für Ranked (Warteschlange + Ready-Check) und Zombie Escape, Server-Tick-Zeiten über `/api/metrics` (nur mit `METRICS=1`) | ✅ ausgeführt, lokal: 10 Ranked + 24 ZE → Tick Ø 0,74 / 1,03 ms, p99 2,5 / 5,4 ms, kein Tick über 15,6 ms; ↓ 257 / 615 kbit/s je Client; Server 18 % eines Kerns. 4 Ranked-Matches + ZE: 32 %. Werte in `DEPLOYMENT.md`. Über echtes Internet **nicht** gemessen; `metrics.test.ts` (2 Tests) |
@@ -236,7 +237,7 @@ Vertex-Arbeit (Figuren ~12k Dreiecke); die Waffen haben 4k–34k Dreiecke.
 ## Nächste Schritte (Priorität)
 
 1. Leistungstest auf echter GPU ausführen (Spielen → Leistungstest) und die Werte hier eintragen – Kamerafahrt und Figuren-Detailstufe sind fertig, gemessen ist nur Software-Rendering.
-2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN-Server für den Betrieb aufsetzen, Test mit echten Mikrofonen über das Internet. Anti-Cheat danach: Schwellen der Aim-Analyse an echten Matches kalibrieren, Prüf-Oberfläche für Meldungen.
+2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN ist im Docker-Stack vorbereitet (lokal geprüft) – Test mit echten Mikrofonen über das Internet auf einem echten Host. Anti-Cheat danach: Schwellen der Aim-Analyse an echten Matches kalibrieren, Prüf-Oberfläche für Meldungen.
 3. Bandbreite Zombie Escape senken (gemessen ~615 kbit/s je Client): Positionen quantisieren, Rundeninfo nur bei Änderung senden. Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance – Angreifer-Bots gewinnen ~85 % der Runden (gemessen, mit und ohne Granaten); Verteidigung und Retake verbessern.
 5. Saisonwechsel (Reset/Soft-Reset der Wertung) und Ergebnisbildschirm-E2E.

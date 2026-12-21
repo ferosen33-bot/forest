@@ -1,0 +1,7 @@
+# HTTPS/WSS für PROJECT STRIKE; Zertifikat holt Caddy automatisch (Domain muss auf den Server zeigen).
+{$DOMAIN} {
+	encode zstd gzip
+	@metrics path /api/metrics
+	respond @metrics 404
+	reverse_proxy server:2567
+}
