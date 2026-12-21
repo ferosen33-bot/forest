@@ -9,6 +9,7 @@ import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 import { Rain } from './rain';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
+import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
 import { PlanarReflection, dominantFloorY } from './reflection';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
@@ -81,6 +82,19 @@ export class GeoBuf {
       this.ext.push(this.extCur[0], this.extCur[1]);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  /** konvexes Vieleck (Fächer-Triangulierung), Punkte gegen den Uhrzeigersinn um n */
+  poly(pts: THREE.Vector3[], n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number]) {
+    const base = this.pos.length / 3;
+    for (const p of pts) {
+      this.pos.push(p.x, p.y, p.z);
+      this.nor.push(n.x, n.y, n.z);
+      const arr = [p.x, p.y, p.z];
+      this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
+      this.col.push(color.r, color.g, color.b);
+      this.ext.push(this.extCur[0], this.extCur[1]);
+    }
+    for (let k = 1; k + 1 < pts.length; k++) this.idx.push(base, base + k, base + k + 1);
   }
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number]) {
     const base = this.pos.length / 3;
@@ -718,6 +732,8 @@ export class MapRenderer {
       return b;
     };
     const extras: THREE.Object3D[] = [];
+    // abgefaste Außenkanten ab mittlerer Effektstufe (bevel.ts)
+    const solid = this.quality.decorDetail >= 0.5 ? new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy')) : null;
     for (const b of this.map.brushes) {
       if (b.mat === 'clip' || b.style === 'proxy') continue;
       const min = V(b.min.x, b.min.y, b.min.z),
@@ -742,7 +758,13 @@ export class MapRenderer {
         this.coverCount++;
         continue;
       }
-      addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
+      const r = solid ? bevelSize(b) : 0;
+      const flags = r > 0 ? exposedEdges(b, solid!) : null;
+      if (flags && flags.some((f) => f)) {
+        const target = buf(nf ? nf.mat : b.mat);
+        for (const p of chamferedBox(min, max, flags, r, min.y <= 0.02)) target.poly(p.pts, p.n, color, p.uvAxes);
+        this.bevelCount++;
+      } else addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
       if (b.style === 'container') extras.push(this.containerDetail(b));
     }
     curExt = [0, 0];
@@ -764,6 +786,8 @@ export class MapRenderer {
 
   /** Deckungsblöcke mit Detailmodell (Diagnose) */
   coverCount = 0;
+  /** Blöcke mit abgefasten Kanten (Diagnose) */
+  bevelCount = 0;
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
   facadeBoxes = 0;
   decalCount = 0;

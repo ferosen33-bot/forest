@@ -270,7 +270,13 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     const sillMat: FacadeMat = style === 'med' ? 'paint' : 'concrete';
     const sillCol: RGB = style === 'med' ? [0.92, 0.89, 0.82] : WHITE;
     box(f, ua - 0.1, ub + 0.1, va - 0.07, va, 0, 0.12, sillMat, sillCol, 'window');
-    box(f, ua - 0.1, ub + 0.1, vb, vb + 0.14, 0, 0.05, sillMat, sillCol, 'window');
+    // Laibung: Sturz und seitliche Gewände stehen 12–13 cm vor, die Scheibe sitzt dadurch sichtbar in der Wand
+    const rd = ground ? 0.12 : 0.13;
+    box(f, ua - 0.12, ub + 0.12, vb, vb + 0.14, 0, rd, sillMat, sillCol, 'window');
+    if (shutterMode !== 'open') {
+      box(f, ua - 0.12, ua - 0.07, va, vb, 0, rd, sillMat, sillCol, 'window');
+      box(f, ub + 0.07, ub + 0.12, va, vb, 0, rd, sillMat, sillCol, 'window');
+    }
     // Rahmen
     const t = 0.07;
     box(f, ua - t, ua, va, vb, 0, 0.07, frameMat, frameCol, 'window');
