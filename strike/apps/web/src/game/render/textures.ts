@@ -373,8 +373,19 @@ const matCache = new Map<string, THREE.MeshStandardMaterial>();
  * - Schmutz-/Feuchtekante unten an senkrechten Flächen (dunkler, rauer), mit unregelmäßiger Oberkante.
  * Bezugshöhe ist y = 0 (Straßenniveau der Maps); erhöhte Flächen bekommen die Kante dadurch nicht.
  */
+/** Nässe der Böden (0 trocken … 1 Regen); geteilt von allen Foto-Materialien, gesetzt beim Laden der Map */
+export const WET = { value: 0 };
+/** Höhenkarte der obersten Flächen (rain.ts): nass ist nur, was unter freiem Himmel liegt */
+export const WET_H: { value: THREE.Texture | null } = { value: null };
+export const WET_MIN = { value: new THREE.Vector2() };
+export const WET_SIZE = { value: new THREE.Vector2(1, 1) };
+
 function weathering(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.wWet = WET;
+    sh.uniforms.wHTex = WET_H;
+    sh.uniforms.wHMin = WET_MIN;
+    sh.uniforms.wHSize = WET_SIZE;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 wext;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec2 vWExt;')
       .replace(
@@ -388,6 +399,10 @@ function weathering(m: THREE.MeshStandardMaterial) {
 varying vec3 vWPos;
 varying vec3 vWNrm;
 varying vec2 vWExt;
+uniform float wWet;
+uniform sampler2D wHTex;
+uniform vec2 wHMin;
+uniform vec2 wHSize;
 float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -410,11 +425,20 @@ float wStreak = wNoise(vec3(wU * 4.2, wD * 0.18, 2.3)) * wNoise(vec3(wU * 0.85 +
 float wReach = 1.5 + 5.5 * wNoise(vec3(wU * 0.37, 0.0, 11.0));
 float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smoothstep(0.1, wReach, wD)), 0.55 * (1.0 - smoothstep(0.05, 0.45, wD)));
 diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
-diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);`,
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);
+// Regen: nach oben zeigende Flächen dunkler und glänzend, in Pfützen fast spiegelnd
+float wUp = smoothstep(0.75, 0.95, vWNrm.y) * wWet;
+if (wUp > 0.0) {
+  vec2 wHuv = (vWPos.xz - wHMin) / wHSize;
+  float wTop = (wHuv.x < 0.0 || wHuv.y < 0.0 || wHuv.x > 1.0 || wHuv.y > 1.0) ? -0.25 : texture2D(wHTex, wHuv).r;
+  wUp *= step(wTop - 0.08, vWPos.y);
+}
+float wPud = smoothstep(0.5, 0.72, wNoise(vWPos * vec3(0.32, 0.0, 0.32)) * 0.7 + wNoise(vWPos * vec3(1.6, 0.0, 1.6) + 3.0) * 0.3);
+diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
   };
-  m.customProgramCacheKey = () => 'weathering2';
+  m.customProgramCacheKey = () => 'weathering4';
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BloomEffect, ClearPass, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, type Effect, type Pass } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { GRADES, GradeEffect, type Grade } from './grade';
 import type { Settings } from '../../settings';
 
 /**
@@ -19,6 +20,13 @@ export class RenderSystem {
     return this.aoPass !== null;
   }
   private effectPass!: EffectPass;
+  private grade: Grade = GRADES.training;
+  private gradeFx: GradeEffect | null = null;
+  /** Farbstimmung der aktuellen Map (wirkt sofort, ohne den Effekt-Pass neu zu bauen) */
+  setGrade(g: Grade) {
+    this.grade = g;
+    this.gradeFx?.set(g);
+  }
   private bloom: BloomEffect | null = null;
   scene: THREE.Scene | null = null;
   camera: THREE.PerspectiveCamera | null = null;
@@ -97,6 +105,8 @@ export class RenderSystem {
       effects.push(this.bloom);
     }
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
+    this.gradeFx = new GradeEffect(this.grade);
+    effects.push(this.gradeFx);
     if (s.effects !== 'low') effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
     effects.push(new SMAAEffect({ preset: s.effects === 'high' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM }));
     this.effectPass = new EffectPass(this.camera, ...effects);

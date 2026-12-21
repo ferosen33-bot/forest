@@ -34,6 +34,8 @@ export interface AmbiencePreset {
   beds: AmbienceBedMix[];
   /** Pegel des prozeduralen Windpfeifens (0 = aus) */
   whistle: number;
+  /** Pegel des prozeduralen Regenrauschens (0/fehlend = kein Regen) */
+  rain?: number;
   events: AmbienceEvent[];
 }
 
@@ -48,7 +50,7 @@ export const AMBIENCE_PRESETS: Record<ThemeId, AmbiencePreset> = {
   // Hafen/Industrie: Wind vom Wasser, ferner Verkehr, Möwen
   industrial: { beds: [{ bed: 'wind', gain: 0.3, lp: 3000 }, { bed: 'traffic', gain: 0.14, lp: 900 }, { bed: 'hum', gain: 0.06, lp: 400 }], whistle: 0.35, events: [gulls] },
   // Großstadt bei Nacht: Verkehr, elektrisches Brummen, ferne Sirenen
-  neon: { beds: [{ bed: 'traffic', gain: 0.3, lp: 2200 }, { bed: 'hum', gain: 0.12 }, { bed: 'outdoor', gain: 0.12 }], whistle: 0, events: [siren] },
+  neon: { beds: [{ bed: 'traffic', gain: 0.3, lp: 2200 }, { bed: 'hum', gain: 0.12 }, { bed: 'outdoor', gain: 0.12 }], whistle: 0, rain: 0.55, events: [siren] },
   // Arktis: kräftiger Wind mit Pfeifen
   arctic: { beds: [{ bed: 'wind', gain: 0.5 }], whistle: 1, events: [] },
   // Trainingsgelände: ruhig, Vögel

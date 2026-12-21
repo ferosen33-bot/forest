@@ -53,6 +53,7 @@ import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
+import { GRADES } from './render/grade';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
@@ -404,6 +405,7 @@ export class Game {
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
     this.vm.skinOf = (w) => this.s.skins[w];
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
+    this.rs.setGrade(GRADES[map.theme]);
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
     // Trainingsziele

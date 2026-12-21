@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR_PARTS, hash32, INTERIOR_PROPS, STREET_PROPS, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
-import { MAT_SPECS, matScale, surfaceMaterial, textTexture } from './textures';
+import { MAT_SPECS, matScale, surfaceMaterial, textTexture, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
+import { Rain } from './rain';
+import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
@@ -32,13 +34,15 @@ export interface ThemeDef {
   snow: boolean;
   dust: boolean;
   backdrop: 'city' | 'harbor' | 'mountains' | 'neon_city' | 'flat';
+  /** Regen (Tropfen, Spritzer, nasser Boden) */
+  rain?: boolean;
   outerMat: MaterialId;
 }
 
 export const THEMES: Record<ThemeId, ThemeDef> = {
   desert: { skyTop: 0x3d7fc4, skyHorizon: 0xe8d6b4, ground: 0xc8ad80, fog: 0xe3cfa8, fogDensity: 0.0045, sunColor: 0xfff0d6, sunIntensity: 3.4, sunDir: [0.45, 0.8, 0.35], hemiSky: 0xbcd4ef, hemiGround: 0xa8865a, hemiIntensity: 0.9, exposure: 1.0, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'sand' },
   industrial: { skyTop: 0x4e6a86, skyHorizon: 0xc9c2b4, ground: 0x6b6b68, fog: 0x9ea3a6, fogDensity: 0.006, sunColor: 0xffd9a8, sunIntensity: 2.4, sunDir: [-0.55, 0.5, 0.45], hemiSky: 0x9fb4c8, hemiGround: 0x5a554e, hemiIntensity: 0.85, exposure: 1.05, night: false, stars: false, snow: false, dust: false, backdrop: 'harbor', outerMat: 'concrete_dark' },
-  neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.75, exposure: 1.35, night: true, stars: true, snow: false, dust: false, backdrop: 'neon_city', outerMat: 'asphalt' },
+  neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.75, exposure: 1.35, night: true, stars: true, snow: false, dust: false, rain: true, backdrop: 'neon_city', outerMat: 'asphalt' },
   arctic: { skyTop: 0x8fb2d4, skyHorizon: 0xe4eef6, ground: 0xe8eef4, fog: 0xdfe8f0, fogDensity: 0.009, sunColor: 0xffffff, sunIntensity: 2.2, sunDir: [-0.35, 0.55, -0.6], hemiSky: 0xd8e8f8, hemiGround: 0xb8c4d0, hemiIntensity: 1.1, exposure: 0.95, night: false, stars: false, snow: true, dust: false, backdrop: 'mountains', outerMat: 'snow' },
   training: { skyTop: 0x5a8cc0, skyHorizon: 0xd8e2ea, ground: 0x7a7a76, fog: 0xc8d2da, fogDensity: 0.004, sunColor: 0xfff4e0, sunIntensity: 3, sunDir: [0.4, 0.75, 0.5], hemiSky: 0xc4d6ea, hemiGround: 0x6a6660, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: false, backdrop: 'flat', outerMat: 'concrete' },
   outbreak: { skyTop: 0x2a2436, skyHorizon: 0xb5582e, ground: 0x4a3c34, fog: 0x6e4a3a, fogDensity: 0.011, sunColor: 0xff9a5a, sunIntensity: 1.6, sunDir: [0.75, 0.22, 0.3], hemiSky: 0x8a6a7a, hemiGround: 0x3a2a24, hemiIntensity: 0.7, exposure: 1.15, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'asphalt' },
@@ -441,6 +445,7 @@ export class MapRenderer {
   private disposables: { dispose(): void }[] = [];
   /** Partikel (Schnee/Staub), folgen der Kamera */
   weather: THREE.Points | null = null;
+  rain: Rain | null = null;
 
   constructor(
     readonly map: MapDef,
@@ -952,6 +957,7 @@ export class MapRenderer {
       }
     }
     for (const a of this.animated) a(t, dt);
+    this.rain?.update(t, camPos);
     if (this.weather) {
       this.weather.position.set(camPos.x, camPos.y, camPos.z);
       const pos = this.weather.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1202,9 +1208,21 @@ export class MapRenderer {
         const w = size.x || 3,
           h = size.y || 1;
         const tex = textTexture(d.text ?? 'OPEN', { color: '#' + col.toString(16).padStart(6, '0'), glow: true, w: 512, h: Math.round((512 * h) / w), bg: 'rgba(8,8,14,0.92)' });
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.4 }));
+        const signMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.4 });
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signMat);
         sign.userData.noShadow = true;
         g.add(sign);
+        // jedes dritte Schild ist „defekt“: meist an, ab und zu kurze Aussetzer und Nachglimmen
+        const fs = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 77);
+        if (fs % 3 === 0) {
+          const ph = (fs % 1000) / 100;
+          this.animated.push((t) => {
+            const burst = (t * 0.17 + ph) % 1 < 0.07;
+            const n = Math.sin(Math.floor(t * 18) * 12.9898 + ph) * 43758.5453;
+            const on = !burst || n - Math.floor(n) > 0.45;
+            signMat.emissiveIntensity = on ? 2.2 : 0.25;
+          });
+        }
         break;
       }
       case 'banner': {
@@ -1451,6 +1469,17 @@ export class MapRenderer {
 
   private buildWeather() {
     const T = this.theme;
+    // nasse Oberflächen (geteilte Uniform der Foto-Materialien) nur bei Regen
+    WET.value = T.rain ? 1 : 0;
+    WET_H.value = null;
+    if (T.rain) {
+      this.rain = new Rain(this.map, this.quality.decorDetail);
+      WET_H.value = this.rain.heightTex;
+      WET_MIN.value.copy(this.rain.heightMin);
+      WET_SIZE.value.copy(this.rain.heightSize);
+      this.group.add(this.rain.group);
+      this.disposables.push(this.rain);
+    }
     if (!T.snow && !T.dust) return;
     const count = Math.round((T.snow ? 2600 : 900) * (0.4 + this.quality.decorDetail * 0.6));
     const arr = new Float32Array(count * 3);
@@ -1490,11 +1519,21 @@ export class MapRenderer {
     outer.receiveShadow = true;
     this.group.add(outer);
     const rnd = (i: number) => (hash32(i, this.map.id.length * 77) % 10000) / 10000;
+    // Wahrzeichen weit hinter der Begrenzung (reine Kulisse); dort keine Kulissenhäuser
+    const lm = buildLandmark(this.map.theme, cx, cz, T.fogDensity, T.sunDir, this.quality.decorDetail);
+    if (lm) {
+      this.group.add(lm.group);
+      this.disposables.push(lm);
+      this.animated.push(lm.animate);
+    }
     const ring = (count: number, rMin: number, rMax: number, mk: (i: number, x: number, z: number) => THREE.Object3D | null) => {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + rnd(i) * 0.2;
         const r = rMin + rnd(i + 999) * (rMax - rMin);
-        const o = mk(i, cx + Math.cos(a) * r, cz + Math.sin(a) * r);
+        const px = cx + Math.cos(a) * r,
+          pz = cz + Math.sin(a) * r;
+        if (lm && Math.hypot(px - lm.x, pz - lm.z) < lm.r + 25) continue;
+        const o = mk(i, px, pz);
         if (o) this.group.add(o);
       }
     };
@@ -1502,7 +1541,14 @@ export class MapRenderer {
     switch (T.backdrop) {
       case 'city':
       case 'neon_city': {
-        const winMat = T.night ? this.glow(0xffc27a, 1.2) : null;
+        let winMat: THREE.Material | null = null;
+        if (T.night) {
+          // Fensterraster statt durchgehend leuchtender Fassade
+          const wt = windowTexture();
+          this.disposables.push(wt);
+          winMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, emissive: 0xffffff, emissiveMap: wt, emissiveIntensity: 1.1 });
+          this.disposables.push(winMat);
+        }
         ring(64, half + 25, half + 70, (i, x, z) => {
           const w = 8 + rnd(i * 3) * 14,
             h = (T.backdrop === 'neon_city' ? 20 : 8) + rnd(i * 5) * (T.backdrop === 'neon_city' ? 60 : 18);
@@ -1511,7 +1557,11 @@ export class MapRenderer {
           m.lookAt(cx, h / 2, cz);
           m.castShadow = false;
           if (winMat && rnd(i * 7) > 0.3) {
-            const wins = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, h * 0.8), winMat);
+            const wg = new THREE.PlaneGeometry(w * 0.8, h * 0.8);
+            scaleUv(wg, (w * 0.8) / 48, (h * 0.8) / 140);
+            const uv = wg.getAttribute('uv') as THREE.BufferAttribute;
+            for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) + rnd(i * 13));
+            const wins = new THREE.Mesh(wg, winMat);
             wins.position.z = (w * (0.7 + rnd(i) * 0.6)) / 2 + 0.05;
             m.add(wins);
           }

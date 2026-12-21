@@ -342,6 +342,38 @@ export class AudioEngine {
       this.whistle = { bp, gain, level: preset.whistle, next: 0 };
       this.ambStop.push(fadeOut(gain, [src]));
     }
+    if (preset.rain) {
+      // Regen: breites Rauschen (Prasseln, hell) und eine dumpfe Schicht (Aufprall), je links/rechts versetzt
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(preset.rain * 0.09, t, 1.2);
+      const srcs: AudioBufferSourceNode[] = [];
+      const noiseLen = this.noise.duration;
+      for (const [side, hp, lp, k] of [
+        [-0.6, 1400, 9000, 1],
+        [0.6, 1500, 8500, 1],
+        [0, 250, 900, 0.7],
+      ] as const) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise;
+        src.loop = true;
+        const h = ctx.createBiquadFilter();
+        h.type = 'highpass';
+        h.frequency.value = hp;
+        const l = ctx.createBiquadFilter();
+        l.type = 'lowpass';
+        l.frequency.value = lp;
+        const lg = ctx.createGain();
+        lg.gain.value = k;
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = side;
+        src.connect(h).connect(l).connect(lg).connect(pan).connect(g);
+        src.start(t, Math.random() * noiseLen);
+        srcs.push(src);
+      }
+      g.connect(this.ambLP);
+      this.ambStop.push(fadeOut(g, srcs));
+    }
     this.ambStarted = this.ambStop.length > 0;
   }
 
