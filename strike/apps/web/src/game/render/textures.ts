@@ -379,6 +379,12 @@ export const WET = { value: 0 };
 export const WET_H: { value: THREE.Texture | null } = { value: null };
 export const WET_MIN = { value: new THREE.Vector2() };
 export const WET_SIZE = { value: new THREE.Vector2(1, 1) };
+/** Echte Spiegelung nasser Böden (reflection.ts): Textur, Projektionsmatrix, Ebenenhöhe, an/aus; Zeit für Regenkräusel */
+export const WET_REFL: { value: THREE.Texture | null } = { value: null };
+export const WET_RMAT = { value: new THREE.Matrix4() };
+export const WET_RY = { value: 0 };
+export const WET_RON = { value: 0 };
+export const WET_TIME = { value: 0 };
 
 function weathering(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
@@ -386,6 +392,11 @@ function weathering(m: THREE.MeshStandardMaterial) {
     sh.uniforms.wHTex = WET_H;
     sh.uniforms.wHMin = WET_MIN;
     sh.uniforms.wHSize = WET_SIZE;
+    sh.uniforms.wRefl = WET_REFL;
+    sh.uniforms.wRmat = WET_RMAT;
+    sh.uniforms.wRy = WET_RY;
+    sh.uniforms.wRon = WET_RON;
+    sh.uniforms.wTime = WET_TIME;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 wext;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec2 vWExt;')
       .replace(
@@ -403,6 +414,11 @@ uniform float wWet;
 uniform sampler2D wHTex;
 uniform vec2 wHMin;
 uniform vec2 wHSize;
+uniform sampler2D wRefl;
+uniform mat4 wRmat;
+uniform float wRy;
+uniform float wRon;
+uniform float wTime;
 float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -436,9 +452,24 @@ if (wUp > 0.0) {
 float wPud = smoothstep(0.5, 0.72, wNoise(vWPos * vec3(0.32, 0.0, 0.32)) * 0.7 + wNoise(vWPos * vec3(1.6, 0.0, 1.6) + 3.0) * 0.3);
 diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
       )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (wRon > 0.5 && wUp > 0.01 && abs(vWPos.y - wRy) < 0.08) {
+  // Spiegelbild der Szene: Fresnel, in Pfützen klar, auf nassem Belag verschwommen; Regentropfen kräuseln die Oberfläche
+  vec3 wV = normalize(cameraPosition - vWPos);
+  float wF = 0.04 + 0.96 * pow(1.0 - clamp(wV.y, 0.0, 1.0), 5.0);
+  vec2 wRip = vec2(wNoise(vec3(vWPos.xz * 5.0, wTime * 2.2)), wNoise(vec3(vWPos.xz * 5.0 + 9.1, wTime * 2.2))) - 0.5;
+  vec4 wRp = wRmat * vec4(vWPos.x, wRy, vWPos.z, 1.0);
+  vec2 wRuv = wRp.xy / wRp.w + wRip * mix(0.014, 0.004, wPud);
+  vec3 wRc = textureLod(wRefl, wRuv, mix(2.4, 0.0, wPud)).rgb;
+  float wK = wUp * mix(wF * 0.8, max(wF, 0.6), wPud);
+  outgoingLight = mix(outgoingLight, wRc, clamp(wK, 0.0, 0.92));
+}
+#include <opaque_fragment>`,
+      )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
   };
-  m.customProgramCacheKey = () => 'weathering4';
+  m.customProgramCacheKey = () => 'weathering5';
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

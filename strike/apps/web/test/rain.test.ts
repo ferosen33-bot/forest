@@ -35,3 +35,11 @@ describe('Regen-Höhenkarte (Neon)', () => {
     }
   });
 });
+
+describe('Spiegelebene', () => {
+  it('liegt auf der häufigsten freien Bodenhöhe (Neon: Straßenniveau 0)', async () => {
+    const { dominantFloorY } = await import('../src/game/render/reflection');
+    expect(dominantFloorY(new Float32Array([0, 0, 0, 3.2, -0.25, 0]))).toBe(0);
+    expect(dominantFloorY(rainHeightField(getMap('neon')).data)).toBe(0);
+  });
+});

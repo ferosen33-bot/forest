@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '@strike/shared';
+import { WET_TIME } from './textures';
 
 /**
  * Regen (nur Optik): Tropfen als kurze Schlieren und Spritzer auf dem Boden, vollständig auf der Grafikkarte
@@ -236,6 +237,7 @@ void main() {
 
   update(t: number, camPos: THREE.Vector3) {
     this.uniforms.uTime.value = t;
+    WET_TIME.value = t;
     (this.uniforms.uCam.value as THREE.Vector3).copy(camPos);
   }
 

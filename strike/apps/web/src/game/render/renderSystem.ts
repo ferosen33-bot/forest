@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { BloomEffect, ClearPass, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, type Effect, type Pass } from 'postprocessing';
+import { BloomEffect, ClearPass, DepthCopyPass, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, type Effect, type Pass } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
+import { RaysEffect, type RaysDef } from './rays';
 import type { Settings } from '../../settings';
 
 /**
@@ -28,6 +29,14 @@ export class RenderSystem {
     this.gradeFx?.set(g);
   }
   private bloom: BloomEffect | null = null;
+  private rays: RaysEffect | null = null;
+  private raysDef: RaysDef | null = null;
+  private sunDir: THREE.Vector3 | null = null;
+  /** Lichtstrahlen der aktuellen Map (null = keine) und Sonnenrichtung (zur Sonne hin) */
+  setSun(dir: THREE.Vector3 | null, def: RaysDef | null) {
+    this.sunDir = dir ? dir.clone().normalize() : null;
+    this.raysDef = def;
+  }
   scene: THREE.Scene | null = null;
   camera: THREE.PerspectiveCamera | null = null;
   vmScene: THREE.Scene | null = null;
@@ -79,6 +88,12 @@ export class RenderSystem {
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
+    // Tiefe vor dem Waffen-Pass sichern (der leert den Tiefenpuffer) – für die Lichtstrahlen
+    let depthCopy: DepthCopyPass | null = null;
+    if (s.effects === 'high') {
+      depthCopy = new DepthCopyPass({ depthPacking: THREE.BasicDepthPacking });
+      this.composer.addPass(depthCopy);
+    }
     this.aoPass = null;
     if (s.ssao) {
       const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
@@ -87,7 +102,7 @@ export class RenderSystem {
       ao.configuration.intensity = 2.2;
       ao.configuration.halfRes = s.effects !== 'high';
       ao.configuration.gammaCorrection = false;
-      ao.setQualityMode(s.effects === 'high' ? 'Medium' : 'Performance');
+      ao.setQualityMode(s.effects === 'high' ? 'High' : 'Performance');
       this.aoPass = ao;
       this.composer.addPass(ao as unknown as Pass);
     }
@@ -104,6 +119,8 @@ export class RenderSystem {
       this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7 });
       effects.push(this.bloom);
     }
+    this.rays = depthCopy ? new RaysEffect(depthCopy.texture) : null;
+    if (this.rays) effects.push(this.rays);
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
     this.gradeFx = new GradeEffect(this.grade);
     effects.push(this.gradeFx);
@@ -156,8 +173,11 @@ export class RenderSystem {
     }
   }
 
-  render(dt: number, frameMs: number) {
+  /** pre: Zusatz-Renderdurchgänge vor dem Bild (z. B. Spiegelung), zählen in die Statistik mit */
+  render(dt: number, frameMs: number, pre?: () => void) {
     this.renderer.info.reset();
+    pre?.();
+    if (this.rays && this.camera) this.rays.updateSun(this.camera, this.sunDir, this.raysDef);
     this.composer.render(dt);
     this.adapt(frameMs);
   }

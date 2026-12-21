@@ -54,6 +54,7 @@ import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
 import { GRADES } from './render/grade';
+import { RAYS } from './render/rays';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
@@ -356,6 +357,7 @@ export class Game {
       maxLights: s.profile === 'competitive' ? 2 : s.profile === 'balanced' ? 8 : 16,
       shadows: s.shadows,
       decorDetail: s.effects === 'high' ? 1 : s.effects === 'medium' ? 0.6 : 0.3,
+      reflections: s.effects === 'high',
     };
     this.mapR = new MapRenderer(map, quality);
     this.scene.add(this.mapR.group);
@@ -406,6 +408,7 @@ export class Game {
     this.vm.skinOf = (w) => this.s.skins[w];
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
     this.rs.setGrade(GRADES[map.theme]);
+    this.rs.setSun(this.mapR.sunDirection, THEMES[map.theme].night ? null : (RAYS[map.theme] ?? null));
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
     // Trainingsziele
@@ -1108,7 +1111,8 @@ export class Game {
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
-    this.rs.render(dt, dtMs);
+    const refl = this.mapR.reflection;
+    this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined);
     this.updateHud(now);
   }
 

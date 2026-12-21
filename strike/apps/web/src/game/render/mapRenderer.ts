@@ -9,6 +9,7 @@ import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 import { Rain } from './rain';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
+import { PlanarReflection, dominantFloorY } from './reflection';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
@@ -54,6 +55,8 @@ export interface RenderQuality {
   maxLights: number;
   shadows: 'off' | 'low' | 'high';
   decorDetail: number; // 0..1
+  /** echte Spiegelungen nasser Böden (zweiter Szenen-Render) */
+  reflections?: boolean;
 }
 
 /** Geometrie-Puffer je Material (zum Zusammenführen vieler Brushes in wenige Draw Calls). */
@@ -446,6 +449,8 @@ export class MapRenderer {
   /** Partikel (Schnee/Staub), folgen der Kamera */
   weather: THREE.Points | null = null;
   rain: Rain | null = null;
+  /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
+  reflection: PlanarReflection | null = null;
 
   constructor(
     readonly map: MapDef,
@@ -1474,6 +1479,10 @@ export class MapRenderer {
     WET_H.value = null;
     if (T.rain) {
       this.rain = new Rain(this.map, this.quality.decorDetail);
+      if (this.quality.reflections) {
+        this.reflection = new PlanarReflection(dominantFloorY((this.rain.heightTex.image as { data: Float32Array }).data));
+        this.disposables.push(this.reflection);
+      }
       WET_H.value = this.rain.heightTex;
       WET_MIN.value.copy(this.rain.heightMin);
       WET_SIZE.value.copy(this.rain.heightSize);
