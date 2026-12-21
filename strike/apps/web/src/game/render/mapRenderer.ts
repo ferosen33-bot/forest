@@ -8,6 +8,7 @@ import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 import { Rain } from './rain';
+import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
 import { PlanarReflection, dominantFloorY } from './reflection';
@@ -830,7 +831,7 @@ export class MapRenderer {
   }
 
   /** Bewuchs, Pfützen, Schneeverwehungen (Diagnose) */
-  groundStats: GroundStats = { grass: 0, puddles: 0, drifts: 0 };
+  groundStats: GroundStats = { grass: 0, puddles: 0, drifts: 0, litter: 0 };
   /** Bodendetails (nur Optik, siehe ground.ts) */
   private buildGroundDetail() {
     const g = buildGround(this.map, this.quality.decorDetail);
@@ -1623,14 +1624,22 @@ export class MapRenderer {
         break;
       }
       case 'mountains': {
-        const mat = this.std(0xdfe8f0, 0.95);
-        const rock = this.std(0x7a8490, 0.95);
-        ring(26, half + 70, half + 150, (i, x, z) => {
-          const h = 30 + rnd(i) * 60;
-          const m = new THREE.Mesh(new THREE.ConeGeometry(25 + rnd(i * 4) * 30, h, 7), rnd(i * 9) > 0.4 ? mat : rock);
-          m.position.set(x, h / 2 - 2, z);
-          return m;
+        // Bergkette als Höhenfeld-Ring; zum Wahrzeichen hin niedrig, damit der Blick darauf frei bleibt
+        const mt = buildMountains({
+          cx,
+          cz,
+          r0: half + 120,
+          r1: half + 520,
+          height: 300,
+          fogDensity: T.fogDensity,
+          seed: hash32(this.map.id.length, 4242),
+          openAt: lm ? Math.atan2(lm.z - cz, lm.x - cx) : undefined,
+          openWidth: 0.6,
+          segments: this.quality.decorDetail >= 0.5 ? 320 : 160,
+          rings: this.quality.decorDetail >= 0.5 ? 56 : 28,
         });
+        this.group.add(mt.mesh);
+        this.disposables.push(mt);
         break;
       }
       case 'flat':

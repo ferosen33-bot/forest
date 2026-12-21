@@ -13,6 +13,8 @@ import { MAT_SPECS } from './textures';
  * - Pfützen: unregelmäßige, spiegelnde Wasserflächen mit nassem Rand auf freiem, ebenem Boden unter freiem Himmel
  *   (Regen-Städte NEON/Outbreak, wenige in IRONWORKS). Die Pfützen-Deko der Maps wird ebenso gezeichnet.
  * - Schneeverwehungen (FROSTLINE): flache Schneekeile an Hauswänden, an der Wand höchstens 0,42 m hoch, nicht vor Türen.
+ * - Kleinkram: Papier, Laub, Steinchen, Dosen – vom Wind in Ecken und an Wandfüße getragen, vereinzelt auch auf freier
+ *   Fläche. Alles flach (höchstens 9 cm), keine Kollision, verdeckt nichts.
  *
  * `planGround` ist rein und deterministisch (getestet in test/ground.test.ts).
  */
@@ -26,16 +28,25 @@ interface GroundStyle {
   /** Pfützen je 100 m² freier Bodenfläche (Rasterproben) */
   puddles: number;
   drifts: boolean;
+  /** Kleinkram je Meter Wandfuß und Mischung der Sorten (Gewichte) */
+  litter: number;
+  mix: Partial<Record<LitterKind, number>>;
+  /** Laubfarben (Grundtöne) */
+  leaf: number[];
 }
 
+export type LitterKind = 'paper' | 'ball' | 'leaf' | 'stone' | 'can';
+/** Höhe über dem Boden je Sorte (bei Maßstab 1) – für Tests und als Obergrenze */
+export const LITTER_HEIGHT: Record<LitterKind, number> = { paper: 0.02, ball: 0.075, leaf: 0.012, stone: 0.045, can: 0.068 };
+
 const STYLES: Record<ThemeId, GroundStyle> = {
-  desert: { grass: 0.22, base: 0x6b5a32, tip: 0xc9b277, height: [0.22, 0.4], puddles: 0, drifts: false },
-  ruins: { grass: 0.3, base: 0x5b5a30, tip: 0xb5a868, height: [0.22, 0.42], puddles: 0, drifts: false },
-  industrial: { grass: 0.18, base: 0x34401f, tip: 0x7d8a45, height: [0.18, 0.36], puddles: 0.06, drifts: false },
-  neon: { grass: 0.12, base: 0x1f3320, tip: 0x557a3c, height: [0.16, 0.3], puddles: 0.35, drifts: false },
-  outbreak: { grass: 0.45, base: 0x2c3b1c, tip: 0x7a8c40, height: [0.25, 0.45], puddles: 0.2, drifts: false },
-  arctic: { grass: 0.05, base: 0x4c4636, tip: 0x9a8f6c, height: [0.15, 0.28], puddles: 0, drifts: true },
-  training: { grass: 0, base: 0, tip: 0, height: [0, 0], puddles: 0, drifts: false },
+  desert: { grass: 0.22, base: 0x6b5a32, tip: 0xc9b277, height: [0.22, 0.4], puddles: 0, drifts: false, litter: 0.55, mix: { stone: 5, leaf: 3, paper: 2, ball: 1, can: 1 }, leaf: [0x8a6a3a, 0xa88450, 0x6e5530] },
+  ruins: { grass: 0.3, base: 0x5b5a30, tip: 0xb5a868, height: [0.22, 0.42], puddles: 0, drifts: false, litter: 0.6, mix: { stone: 5, leaf: 4, paper: 1, ball: 1 }, leaf: [0x7d6a3a, 0x94783e, 0x5e5a2e] },
+  industrial: { grass: 0.18, base: 0x34401f, tip: 0x7d8a45, height: [0.18, 0.36], puddles: 0.06, drifts: false, litter: 0.7, mix: { stone: 4, paper: 3, leaf: 3, ball: 2, can: 2 }, leaf: [0x6b4a24, 0x8c5a22, 0x4e4a26] },
+  neon: { grass: 0.12, base: 0x1f3320, tip: 0x557a3c, height: [0.16, 0.3], puddles: 0.35, drifts: false, litter: 0.8, mix: { paper: 5, ball: 3, can: 3, leaf: 2, stone: 1 }, leaf: [0x4a3a1e, 0x5c4622, 0x3a3a1c] },
+  outbreak: { grass: 0.45, base: 0x2c3b1c, tip: 0x7a8c40, height: [0.25, 0.45], puddles: 0.2, drifts: false, litter: 1.1, mix: { paper: 5, leaf: 5, ball: 3, can: 3, stone: 2 }, leaf: [0x6b4a24, 0x8a5a26, 0x4a4a22] },
+  arctic: { grass: 0.05, base: 0x4c4636, tip: 0x9a8f6c, height: [0.15, 0.28], puddles: 0, drifts: true, litter: 0.25, mix: { stone: 4, leaf: 2, paper: 1, can: 1 }, leaf: [0x5a4426, 0x6e5230, 0x4a3c24] },
+  training: { grass: 0, base: 0, tip: 0, height: [0, 0], puddles: 0, drifts: false, litter: 0, mix: {}, leaf: [] },
 };
 
 export interface GrassTuft {
@@ -67,10 +78,22 @@ export interface Drift {
   d: number;
   seed: number;
 }
+export interface Litter {
+  kind: LitterKind;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  /** Maßstab 0,7..1,15 */
+  s: number;
+  /** Farbwahl/Helligkeit 0..1 */
+  shade: number;
+}
 export interface GroundPlan {
   grass: GrassTuft[];
   puddles: Puddle[];
   drifts: Drift[];
+  litter: Litter[];
 }
 
 const rnd = (...k: number[]) => (hash32(...k) % 10007) / 10007;
@@ -125,6 +148,22 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
   const grass: GrassTuft[] = [];
   const puddles: Puddle[] = [];
   const drifts: Drift[] = [];
+  const litter: Litter[] = [];
+  const mixKeys = Object.keys(st.mix) as LitterKind[];
+  const mixSum = mixKeys.reduce((a, k) => a + (st.mix[k] ?? 0), 0);
+  const pickKind = (r: number): LitterKind => {
+    let acc = 0;
+    for (const k of mixKeys) if ((acc += (st.mix[k] ?? 0) / mixSum) >= r) return k;
+    return mixKeys[mixKeys.length - 1];
+  };
+  /** Kleinkram nur auf freiem, ebenem Boden; die ganze Grundfläche (±0,15 m) muss frei sein */
+  const putLitter = (k: number[], x: number, z: number, y0: number, roofOk: boolean) => {
+    const g = s.ground(x, z, y0 + 0.3);
+    if (g === -Infinity || g < y0 - 0.02 || !freeFloor(s, x, g, z) || (!roofOk && roofs.over(x, g, z))) return;
+    for (const [ox, oz] of [[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]]) if (!freeFloor(s, x + ox, g, z + oz)) return;
+    const kind = pickKind(rnd(...k, 61));
+    litter.push({ kind, x, y: g, z, rot: rnd(...k, 62) * Math.PI * 2, s: 0.7 + rnd(...k, 63) * 0.45, shade: rnd(...k, 64) });
+  };
   const doors = map.dynamics;
   const nearDoor = (x: number, z: number, m: number) => doors.some((d) => x > d.min.x - m && x < d.max.x + m && z > d.min.z - m && z < d.max.z + m);
 
@@ -147,6 +186,7 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
   }
 
   const gMax = Math.round(2600 * detail);
+  const lMax = Math.round(3000 * detail);
   for (const e of edges) {
     const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
     if (len < 0.5) continue;
@@ -167,6 +207,22 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
           if (fy === null) continue;
           if (grass.length >= gMax) break;
           grass.push({ x, y: fy, z, h: st.height[0] + rnd(...k, 20 + i) * (st.height[1] - st.height[0]), rot: rnd(...k, 30 + i) * Math.PI * 2, shade: rnd(...k, 40 + i) });
+        }
+      }
+    // Kleinkram am Wandfuß: in Häufchen (2–5 Teile), an Wänden dichter als an Bordsteinen; unter Dächern seltener
+    if (st.litter > 0)
+      for (let t = 0.3; t < len - 0.2; t += 0.8) {
+        const k = [Math.round(e.a[0] * 10), Math.round(e.a[1] * 10), Math.round(t * 10), e.n[0] * 3 + e.n[1], 7];
+        const p = st.litter * detail * (e.curb ? 0.35 : 1) * 0.8;
+        if (rnd(...k, 1) > p) continue;
+        // in Ecken (Kantenende) sammelt sich mehr
+        const corner = t < 1.2 || t > len - 1.2;
+        const n = 1 + (hash32(...k, 2) % (corner ? 5 : 3));
+        for (let i = 0; i < n && litter.length < lMax; i++) {
+          const tt = t + (rnd(...k, 3 + i) - 0.5) * 0.9,
+            off = 0.12 + Math.pow(rnd(...k, 9 + i), 1.8) * 0.9;
+          if (tt < 0.15 || tt > len - 0.15) continue;
+          putLitter([...k, i], e.a[0] + dx * tt + e.n[0] * off, e.a[1] + dz * tt + e.n[1] * off, e.y, rnd(...k, 20 + i) < 0.3);
         }
       }
     // Schneeverwehungen: nur an Wänden (nicht an Bordsteinen), Stücke von 2–6 m, frei vor der Wand
@@ -208,8 +264,18 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
     }
   }
 
-  // Pfützen: Raster über die Map, nur auf weitem freiem Boden
   const B = map.bounds;
+  // Vereinzelter Kleinkram auf freier Fläche (Raster 2,5 m)
+  if (st.litter > 0)
+    for (let z = B.min.z + 1; z < B.max.z - 1; z += 2.5)
+      for (let x = B.min.x + 1; x < B.max.x - 1; x += 2.5) {
+        const k = [Math.round(x * 10), Math.round(z * 10), 91];
+        if (rnd(...k) > st.litter * detail * 0.12 || litter.length >= lMax) continue;
+        const px = x + (rnd(...k, 1) - 0.5) * 2.4,
+          pz = z + (rnd(...k, 2) - 0.5) * 2.4;
+        putLitter(k, px, pz, s.ground(px, pz, 30), true);
+      }
+  // Pfützen: Raster über die Map, nur auf weitem freiem Boden
   const want = (st.puddles * detail) / 100;
   const pMax = Math.round(60 * detail);
   if (want > 0)
@@ -237,7 +303,7 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
       const r = (d.size?.x || 3) / 2;
       puddles.push({ x: d.pos.x, y: d.pos.y - 0.015, z: d.pos.z, r, sx: (d.size?.x || 3) / (d.size?.z || 2), rot: d.yaw ?? 0, seed: hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 5) });
     }
-  return { grass, puddles, drifts };
+  return { grass, puddles, drifts, litter };
 }
 
 // ------------------------------------------------------------------ Geometrie
@@ -356,10 +422,69 @@ function driftGeometry(d: Drift) {
   return g;
 }
 
+/** Kleinkram-Formen, je mit Fuß auf y = 0 und Farbe aus der Instanzfarbe */
+function litterGeometry(kind: LitterKind): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry;
+  switch (kind) {
+    case 'paper': {
+      // Blatt mit Knick: zwei Dreiecke je Hälfte, Mittelfalz leicht angehoben, Ecken aufgebogen
+      const w = 0.21,
+        d = 0.28;
+      const v = [
+        [-w / 2, 0.012, -d / 2], [0, 0.004, -d / 2], [w / 2, 0.016, -d / 2],
+        [-w / 2, 0.002, 0], [0, 0.014, 0], [w / 2, 0.003, 0],
+        [-w / 2, 0.006, d / 2], [0, 0.003, d / 2], [w / 2, 0.02, d / 2],
+      ];
+      const idx = [0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5, 3, 6, 4, 4, 6, 7, 4, 7, 5, 5, 7, 8];
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+      g.setIndex(idx);
+      g = g.toNonIndexed();
+      break;
+    }
+    case 'ball': {
+      g = new THREE.IcosahedronGeometry(0.04, 0);
+      const p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const f = 0.75 + ((hash32(Math.round(p.getX(i) * 1000), Math.round(p.getY(i) * 1000), Math.round(p.getZ(i) * 1000)) % 100) / 100) * 0.5;
+        p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.85, p.getZ(i) * f);
+      }
+      g.translate(0, 0.032, 0);
+      break;
+    }
+    case 'leaf': {
+      // Rautenblatt mit hochgebogenen Spitzen
+      const v = [[0, 0.01, -0.08], [-0.045, 0.002, 0], [0, 0.004, 0], [0.045, 0.002, 0], [0, 0.012, 0.08]];
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+      g.setIndex([0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]);
+      g = g.toNonIndexed();
+      break;
+    }
+    case 'stone': {
+      g = new THREE.DodecahedronGeometry(0.04, 0);
+      g.scale(1, 0.55, 0.8);
+      g.translate(0, 0.012, 0);
+      break;
+    }
+    case 'can': {
+      // liegende Dose, leicht eingedrückt
+      g = new THREE.CylinderGeometry(0.033, 0.033, 0.12, 10, 1);
+      g.rotateZ(Math.PI / 2);
+      g.scale(1, 0.85, 1);
+      g.translate(0, 0.028, 0);
+      break;
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export interface GroundStats {
   grass: number;
   puddles: number;
   drifts: number;
+  litter: number;
 }
 
 export function buildGround(map: MapDef, detail: number) {
@@ -462,6 +587,44 @@ export function buildGround(map: MapDef, detail: number) {
     group.add(mesh);
     disposables.push(g, mat);
   }
-  const stats: GroundStats = { grass: plan.grass.length, puddles: plan.puddles.length, drifts: plan.drifts.length };
+  if (plan.litter.length) {
+    const kinds = [...new Set(plan.litter.map((l) => l.kind))];
+    const leafCols = st.leaf.map((c) => new THREE.Color(c));
+    const paperCols = [new THREE.Color(0.56, 0.54, 0.49), new THREE.Color(0.46, 0.45, 0.42), new THREE.Color(0.44, 0.33, 0.21), new THREE.Color(0.6, 0.57, 0.48)];
+    const canCols = [0xb3261e, 0x2a5db0, 0xc8ccd0, 0x2f8a3a, 0xd9a21b].map((c) => new THREE.Color(c));
+    const m = new THREE.Matrix4(),
+      q = new THREE.Quaternion(),
+      c = new THREE.Color(),
+      up = new THREE.Vector3(0, 1, 0);
+    for (const kind of kinds) {
+      const list = plan.litter.filter((l) => l.kind === kind);
+      const geo = litterGeometry(kind);
+      const mat =
+        kind === 'can'
+          ? new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.7 })
+          : new THREE.MeshStandardMaterial({ roughness: kind === 'stone' ? 0.9 : 0.85, side: kind === 'paper' || kind === 'leaf' ? THREE.DoubleSide : THREE.FrontSide, flatShading: kind === 'stone' || kind === 'ball' });
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((l, i) => {
+        q.setFromAxisAngle(up, l.rot);
+        const sc = kind === 'stone' ? l.s * 1.15 : l.s;
+        m.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(sc, sc, sc));
+        im.setMatrixAt(i, m);
+        // Papier: verschmutztes Weiß, Zeitungsgrau oder Karton – nie reines Weiß (leuchtete sonst in der Sonne)
+        if (kind === 'paper' || kind === 'ball') c.copy(paperCols[Math.floor(l.shade * paperCols.length) % paperCols.length]).multiplyScalar(0.8 + ((l.shade * 5) % 1) * 0.25);
+        else if (kind === 'leaf') c.copy(leafCols[Math.floor(l.shade * leafCols.length) % leafCols.length]).multiplyScalar(0.8 + (l.shade * 7) % 0.4);
+        else if (kind === 'can') c.copy(canCols[Math.floor(l.shade * canCols.length) % canCols.length]);
+        else c.setRGB(0.42, 0.4, 0.37).multiplyScalar(0.75 + l.shade * 0.5);
+        im.setColorAt(i, c);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.receiveShadow = true;
+      im.castShadow = false;
+      im.name = 'litter_' + kind;
+      group.add(im);
+      disposables.push(geo, mat);
+    }
+  }
+  const stats: GroundStats = { grass: plan.grass.length, puddles: plan.puddles.length, drifts: plan.drifts.length, litter: plan.litter.length };
   return { group, disposables, animate, stats };
 }

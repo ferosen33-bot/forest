@@ -32,7 +32,7 @@ export const VOICE_BITRATE = 40_000;
 /** Nachlaufzeit nach Loslassen der Taste bzw. Sprechende (s), damit Wortenden nicht abgeschnitten werden */
 const TAIL_SEC = 0.25;
 const SPEAK_RMS = 0.012;
-const SPEAK_HOLD = 0.3;
+const SPEAK_HOLD = 0.6;
 
 export interface MicChain {
   stream: MediaStream;
