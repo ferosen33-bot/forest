@@ -6,11 +6,27 @@ import { eyeHeight } from '../movement';
 import type { Simulation } from './Simulation';
 import type { SimPlayer } from './types';
 import type { BombMode } from './modes/BombMode';
+import { planThrow, type ThrowPlan } from './botNades';
+import { GRENADE_RULES, type GrenadeKind } from '../weapons';
 
 const HOLD_T = 0.5;
 const ENTRY_CACHE = new WeakMap<Simulation, Map<number, Vec3 | null>>();
 /** Geteiltes Team-Wissen (wie ein Callout): letzte Gegnersichtung je Team. */
 const INTEL = new WeakMap<Simulation, Record<number, { pos: Vec3; t: number } | undefined>>();
+/** Geteilte Absprache zu Granaten je Runde und Team (nicht fünfmal Rauch auf denselben Punkt). */
+const UTIL = new WeakMap<Simulation, Map<string, number>>();
+/** Höchstabweichung des Zündpunkts vom Ziel, ab der ein Wurf verworfen wird (m) */
+const NADE_ERR: Record<GrenadeKind, number> = { smoke: 3.5, flash: 5, frag: 3.5 };
+/** Angesagte Blendgranaten („Flash!“): Bot-Mitspieler drehen sich bis zur Zündung weg. */
+const FLASH_CALLS = new WeakMap<Simulation, { team: number; pos: Vec3; until: number }[]>();
+
+interface NadeIntent {
+  kind: GrenadeKind;
+  target: Vec3;
+  /** Absprache-Schlüssel (Runde/Team werden ergänzt) und Höchstzahl im Team */
+  key?: string;
+  max?: number;
+}
 
 export interface BotTarget {
   id: number;
@@ -28,12 +44,15 @@ export interface BotTarget {
  * Sie werden in allen Listen ausdrücklich als BOT gekennzeichnet.
  */
 export class BotBrain {
+  /** Für Auswertungen abschaltbar (Vergleich mit/ohne Granaten) */
+  static useGrenades = true;
   private seq = 0;
   private path: number[] = [];
   private pathIdx = 0;
   private pathGoal: Vec3 | null = null;
   private repathAt = 0;
-  private target: BotTarget | null = null;
+  /** aktuelles Ziel (null = kein Gegner in Sicht) */
+  target: BotTarget | null = null;
   private reactAt = 0;
   private lastKnown: Vec3 | null = null;
   private lastKnownAt = -10;
@@ -65,6 +84,12 @@ export class BotBrain {
   private fleeGoal: Vec3 | null = null;
   private fleeFrom: Vec3 | null = null;
   readonly seen = new Map<number, { first: number; last: number }>();
+  /** Laufender Granatenwurf: anhalten → zielen/auswählen → Stift ziehen → loslassen → (Blendgranate) wegschauen */
+  nade: (NadeIntent & { phase: 'stop' | 'aim' | 'release' | 'avert' | 'done'; plan: ThrowPlan | null; until: number; swAt: number }) | null = null;
+  private nadeCheckAt = 0;
+  private lastNadeAt = -99;
+  /** Würfe dieses Bots (für Tests/Auswertung) */
+  readonly thrown: { kind: GrenadeKind; target: Vec3; land: Vec3; t: number }[] = [];
 
   constructor(
     private sim: Simulation,
@@ -79,6 +104,7 @@ export class BotBrain {
     this.aimYaw = this.p.yaw;
     this.aimPitch = 0;
     this.lastKnown = null;
+    this.nade = null;
   }
 
   private get skill() {
@@ -104,7 +130,7 @@ export class BotBrain {
     const def = activeWeapon(p.gun);
     const held = activeHeld(p.gun);
 
-    if (this.target && !flashed) {
+    if (this.target && !flashed && this.nade?.phase !== 'avert') {
       const t = this.target;
       const aimPt = { x: t.pos.x, y: t.pos.y + (this.aimHead ? t.headHeight : t.aimHeight + this.aimOffY), z: t.pos.z };
       const d = { x: aimPt.x - eye.x, y: aimPt.y - eye.y, z: aimPt.z - eye.z };
@@ -181,8 +207,16 @@ export class BotBrain {
       }
       if (p.zclass) moveDir = { x: d.x, y: 0, z: d.z };
       if (p.zclass && dist < 2.2) cmd.buttons |= BTN.ATTACK;
+    } else if (this.nadeStep(now, dt, cmd)) {
+      moveDir = null;
     } else {
       // --- Navigation ---
+      // Ansage „Flash!“ eines Mitspielers: bis zur Zündung wegschauen (statt in Laufrichtung), weiterlaufen
+      const call = FLASH_CALLS.get(sim)?.find((c) => c.team === p.team && c.until > now && Math.hypot(c.pos.x - eye.x, c.pos.z - eye.z) < 34 && sim.world.lineOfSight(eye, c.pos));
+      const look = (yaw: number, pitch: number, mul: number) => {
+        if (call) this.turnTowards(anglesFromDir({ x: eye.x - call.pos.x, y: 0, z: eye.z - call.pos.z }).yaw, 0, dt, 3);
+        else this.turnTowards(yaw, pitch, dt, mul);
+      };
       const goal = this.chooseGoal(now);
       this.holding = !goal.pos && !!goal.look;
       if (goal.use) holdUse = true;
@@ -193,14 +227,15 @@ export class BotBrain {
           moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
           const ang = anglesFromDir({ x: moveDir.x, y: 0, z: moveDir.z });
           // Blick: in Laufrichtung, im Zielbereich umsehen
-          this.turnTowards(ang.yaw, 0, dt, 0.5);
+          look(ang.yaw, 0, 0.5);
         } else if (goal.look) {
-          this.turnTowards(goal.look.yaw, goal.look.pitch, dt, 0.25);
+          look(goal.look.yaw, goal.look.pitch, 0.25);
         }
       } else if (goal.look) {
         // Position bezogen: Winkel halten
-        this.turnTowards(goal.look.yaw, goal.look.pitch, dt, 0.25);
+        look(goal.look.yaw, goal.look.pitch, 0.25);
       }
+      if (call && !goal.pos && !goal.look) look(0, 0, 0);
       if (!this.target && held && held.mag < activeWeapon(p.gun).magSize * 0.4 && held.reserve > 0) cmd.buttons |= BTN.RELOAD;
       if (p.gun.zoom >= 0 && !this.target) cmd.buttons |= p.gun.attack2Held ? 0 : BTN.ATTACK2;
     }
@@ -210,7 +245,8 @@ export class BotBrain {
       moveDir = null;
     }
     // Waffe wählen: Primär > Sekundär > Messer; Zombies nur Klauen
-    if (!p.zclass) {
+    if (this.target && this.nade && this.nade.phase !== 'release' && this.nade.phase !== 'avert' && p.gun.pin === 0) this.nade = null;
+    if (!p.zclass && !this.nade) {
       if (p.gun.active !== 1 && p.gun.slots[1] && (p.gun.slots[1].mag > 0 || p.gun.slots[1].reserve > 0)) cmd.sw = 1;
       else if (p.gun.active === 3 && p.gun.slots[2]) cmd.sw = 2;
       else if (p.gun.active === 4) cmd.sw = p.gun.slots[1] ? 1 : 2;
@@ -250,6 +286,216 @@ export class BotBrain {
     cmd.yaw = ((this.aimYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     cmd.pitch = clamp(this.aimPitch, -1.5, 1.5);
     return cmd;
+  }
+
+  // ------------------------------------------------------------------ Granaten
+
+  private utilKey(key: string) {
+    const mode = this.sim.mode as unknown as BombMode;
+    return `${mode.round}:${this.p.team}:${key}`;
+  }
+
+  /** Wann lohnt sich welche Granate wohin? Nur Bombenmodi, nie mit Gegner in Sicht. */
+  private considerNade(now: number): NadeIntent | null {
+    const sim = this.sim,
+      p = this.p;
+    if (p.zclass || !(sim.modeId === 'competitive' || sim.modeId === 'casual' || (sim.modeId === 'practice' && sim.map.mode === 'bomb'))) return null;
+    if (!BotBrain.useGrenades || now - this.lastNadeAt < 5 || p.gun.grenades.length === 0) return null;
+    const mode = sim.mode as unknown as BombMode;
+    if (mode.phase !== 'live' && mode.phase !== 'planted') return null;
+    const has = (k: GrenadeKind) => p.gun.grenades.includes(k);
+    const pos = p.move.pos;
+    const d2 = (a: Vec3) => Math.hypot(a.x - pos.x, a.z - pos.z);
+    const matesNear = (a: Vec3, r: number) => [...sim.players.values()].some((o) => o !== p && o.alive && o.team === p.team && Math.hypot(o.move.pos.x - a.x, o.move.pos.z - a.z) < r);
+    // 1) Gegner kürzlich gesehen/gehört (selbst oder per Callout), aber gerade nicht in Sicht
+    const intel = INTEL.get(sim)?.[p.team];
+    const known = this.lastKnown && now - this.lastKnownAt < 3 ? this.lastKnown : intel && now - intel.t < 3 ? intel.pos : null;
+    // nur eine Blendgranate des Teams gleichzeitig in der Luft (sonst blenden sich die Werfer gegenseitig)
+    const flashBusy = (FLASH_CALLS.get(sim) ?? []).some((c) => c.team === p.team && c.until > now);
+    if (known && d2(known) >= 8 && d2(known) <= 28) {
+      if (has('frag') && !matesNear(known, 6)) return { kind: 'frag', target: { ...known } };
+      if (has('flash') && !flashBusy && !matesNear(known, 7)) {
+        // knapp vor dem Gegner und hoch: dort, wohin er vermutlich schaut (zu uns)
+        const l = d2(known) || 1;
+        return { kind: 'flash', target: { x: known.x + ((pos.x - known.x) / l) * 2.5, y: known.y + 2.2, z: known.z + ((pos.z - known.z) / l) * 2.5 } };
+      }
+    }
+    const sites = sim.map.bombsites;
+    const center = (i: number) => {
+      const z = sites[i].zone;
+      return { x: (z.min.x + z.max.x) / 2, y: z.min.y + 0.2, z: (z.min.z + z.max.z) / 2 };
+    };
+    // 2) Angreifer vor dem Platz: Rauch tief in den Platz (Richtung Verteidiger-Spawn), Blendgranate beim Betreten
+    if (p.team === 1 && mode.phase === 'live' && sites.length) {
+      let si = 0;
+      sites.forEach((_, i) => {
+        if (d2(center(i)) < d2(center(si))) si = i;
+      });
+      const c = center(si),
+        d = d2(c);
+      const z = sites[si].zone;
+      const inSite = pos.x > z.min.x && pos.x < z.max.x && pos.z > z.min.z && pos.z < z.max.z;
+      if (has('smoke') && d >= 14 && d <= 32) {
+        const ct = sim.map.spawns[2];
+        if (ct?.length) {
+          const sx = ct.reduce((a, s) => a + s.pos.x, 0) / ct.length,
+            sz = ct.reduce((a, s) => a + s.pos.z, 0) / ct.length;
+          const l = Math.hypot(sx - c.x, sz - c.z) || 1;
+          return { kind: 'smoke', target: { x: c.x + ((sx - c.x) / l) * 6, y: c.y, z: c.z + ((sz - c.z) / l) * 6 }, key: `smoke${si}`, max: 1 };
+        }
+      }
+      // Verteidiger halten den Zugang → Blitz zwischen Zugang und Platzmitte, hoch über Kopf (in ihrem Blickfeld)
+      if (has('flash') && !flashBusy && !inSite && d >= 7 && d <= 18)
+        return { kind: 'flash', target: { x: c.x + (pos.x - c.x) * 0.45, y: c.y + 2.6, z: c.z + (pos.z - c.z) * 0.45 }, key: `flash${si}`, max: 2 };
+    }
+    // 3) Verteidiger beim gemeinsamen Retake: Blendgranate über die gelegte Bombe
+    if (p.team === 2 && mode.phase === 'planted' && has('flash') && !flashBusy) {
+      const bp = mode.bomb.pos;
+      const d = d2(bp);
+      const need = (p.defuser ? 5 : 10) + 20 / (MOVEMENT.runSpeed * 0.9);
+      if (d >= 10 && d <= 24 && mode.bomb.timer <= need + 9) return { kind: 'flash', target: { x: bp.x, y: bp.y + 1.8, z: bp.z }, key: 'retakeflash', max: 2 };
+    }
+    return null;
+  }
+
+  /** Würde der Wurf Mitspieler treffen bzw. blenden? (Positionen und Blickrichtung des eigenen Teams sind bekannt.) */
+  private endangersMates(plan: ThrowPlan): boolean {
+    const sim = this.sim;
+    for (const o of sim.players.values()) {
+      if (o === this.p || !o.alive || o.team !== this.p.team) continue;
+      const eye = sim.eyePos(o);
+      const d = Math.hypot(eye.x - plan.land.x, eye.y - plan.land.y, eye.z - plan.land.z);
+      if (plan.kind === 'frag') {
+        if (d < 6) return true;
+        continue;
+      }
+      if (d > 28 || !sim.world.lineOfSight(plan.land, eye)) continue;
+      if (d < 4) return true;
+      // Bot-Mitspieler hören die Ansage und schauen weg (außer im Gefecht)
+      if (o.bot && !(o.brain as BotBrain | undefined)?.target && !(o.brain as BotBrain | undefined)?.nade) continue;
+      // Mitspieler blickt grob in Richtung Zündpunkt (oder läuft gerade dorthin) → würde geblendet
+      const look = dirFromAngles(o.yaw, o.pitch);
+      const dot = (look.x * (plan.land.x - eye.x) + look.y * (plan.land.y - eye.y) + look.z * (plan.land.z - eye.z)) / d;
+      if (dot > -0.3) return true;
+    }
+    return false;
+  }
+
+  /** Führt einen Wurf aus. true = dieser Tick gehört dem Wurf (keine Navigation). */
+  private nadeStep(now: number, dt: number, cmd: UserCmd): boolean {
+    const p = this.p,
+      sim = this.sim;
+    if (!this.nade) {
+      if (now < this.nadeCheckAt) return false;
+      this.nadeCheckAt = now + 0.5;
+      const want = this.considerNade(now);
+      if (!want) return false;
+      if (want.key) {
+        let u = UTIL.get(sim);
+        if (!u) UTIL.set(sim, (u = new Map()));
+        if ((u.get(this.utilKey(want.key)) ?? 0) >= (want.max ?? 1)) return false;
+      }
+      this.nade = { ...want, phase: 'stop', plan: null, until: now + 3.5, swAt: 0 };
+    }
+    const n = this.nade;
+    if (now > n.until || (n.phase !== 'avert' && n.phase !== 'done' && !p.gun.grenades.includes(n.kind) && n.phase !== 'release')) {
+      this.nade = null;
+      this.lastNadeAt = now;
+      return false;
+    }
+    // Ansage eines Mitspielers: eigenen Wurf kurz zurückstellen und wegschauen
+    if (n.phase === 'stop' || n.phase === 'aim') {
+      const eye = sim.eyePos(p);
+      const call = FLASH_CALLS.get(sim)?.find((c) => c.team === p.team && c.until > now && Math.hypot(c.pos.x - eye.x, c.pos.z - eye.z) < 34 && sim.world.lineOfSight(eye, c.pos));
+      if (call) {
+        this.turnTowards(anglesFromDir({ x: eye.x - call.pos.x, y: 0, z: eye.z - call.pos.z }).yaw, 0, dt, 3);
+        n.until = Math.max(n.until, call.until + 1.5);
+        return true;
+      }
+    }
+    switch (n.phase) {
+      case 'stop': {
+        if (Math.hypot(p.move.vel.x, p.move.vel.z) > 0.4) return true;
+        const eye = sim.eyePos(p);
+        const plan = planThrow(sim.world, eye, n.target, n.kind, NADE_ERR[n.kind]);
+        const friendly = plan && n.kind !== 'smoke' && this.endangersMates(plan);
+        // nicht in den eigenen Wirkungsbereich werfen (Splitter 7,5 m, Blitz direkt vor sich)
+        const own = plan ? Math.hypot(plan.land.x - p.move.pos.x, plan.land.z - p.move.pos.z) : 0;
+        const tooClose = plan && own < (n.kind === 'frag' ? 11 : n.kind === 'flash' ? 6 : 0);
+        if (!plan || friendly || tooClose) {
+          this.nade = null;
+          this.lastNadeAt = now - 2; // anderer Wurf erst später wieder prüfen
+          return false;
+        }
+        n.plan = plan;
+        n.phase = 'aim';
+        return true;
+      }
+      case 'aim': {
+        const plan = n.plan!;
+        this.turnTowards(plan.yaw, plan.pitch, dt, 1.4);
+        const g = p.gun;
+        if (g.active !== 4 || g.grenades[g.grenadeSel] !== n.kind) {
+          if (now >= n.swAt) {
+            cmd.sw = 4;
+            n.swAt = now + 0.3;
+          }
+          return true;
+        }
+        const aimed = Math.abs(angleDiff(this.aimYaw, plan.yaw)) < 0.015 && Math.abs(this.aimPitch - plan.pitch) < 0.015;
+        if (aimed && g.time >= g.drawEnd && g.time >= g.nextFire && g.pin === 0 && g.switchAt === 0) {
+          // unmittelbar vor dem Wurf erneut prüfen (Mitspieler können inzwischen in Sicht gelaufen sein)
+          if (n.kind !== 'smoke' && this.endangersMates(plan)) {
+            this.nade = null;
+            this.lastNadeAt = now - 2;
+            return false;
+          }
+          cmd.buttons |= plan.lob ? BTN.ATTACK2 : BTN.ATTACK;
+          n.phase = 'release';
+          if (n.kind === 'flash') {
+            let calls = FLASH_CALLS.get(sim);
+            if (!calls) FLASH_CALLS.set(sim, (calls = []));
+            for (let i = calls.length - 1; i >= 0; i--) if (calls[i].until < now) calls.splice(i, 1);
+            calls.push({ team: p.team, pos: plan.land, until: now + GRENADE_RULES.fuse.flash + 0.4 });
+          }
+        }
+        return true;
+      }
+      case 'release': {
+        const plan = n.plan!;
+        this.turnTowards(plan.yaw, plan.pitch, dt, 1.4);
+        if (p.gun.pin === 0) {
+          // Stift wurde nicht gezogen (z. B. Wechsel noch nicht fertig) → erneut
+          n.phase = 'aim';
+          return true;
+        }
+        // Taste nicht mehr gedrückt → die Granate fliegt in diesem Tick
+        this.thrown.push({ kind: n.kind, target: n.target, land: plan.land, t: now });
+        this.lastNadeAt = now;
+        if (n.key) {
+          const u = UTIL.get(sim)!;
+          const k = this.utilKey(n.key);
+          u.set(k, (u.get(k) ?? 0) + 1);
+        }
+        // Wurf erst im nächsten Tick abschließen: ein Waffenwechsel im selben Befehl würde den Wurf verhindern
+        if (n.kind === 'flash') {
+          n.phase = 'avert';
+          n.until = now + GRENADE_RULES.fuse.flash + 0.25;
+        } else {
+          n.phase = 'done';
+          if (n.kind === 'frag') this.lastKnownAt = Math.min(this.lastKnownAt, now - 3.5);
+        }
+        return true;
+      }
+      case 'done':
+        this.nade = null;
+        return false;
+      case 'avert': {
+        // von der eigenen Blendgranate wegschauen
+        this.turnTowards(n.plan!.yaw + Math.PI, 0, dt, 3);
+        return true;
+      }
+    }
   }
 
   private strafe(now: number): Vec3 {
@@ -408,6 +654,14 @@ export class BotBrain {
     // Explosion steht bevor → raus aus dem Radius (vor allem anderen)
     const danger = this.bombDanger();
     if (danger) return this.flee(danger);
+    // scharfe Splittergranate in der Nähe (gegnerisch oder eigene) → aus dem Radius
+    for (const g of sim.grenades) {
+      if (g.kind !== 'frag' || (g.team === p.team && g.owner !== p.id && !sim.friendlyFire)) continue;
+      const dx = p.move.pos.x - g.pos.x,
+        dz = p.move.pos.z - g.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 8.5) return { pos: { x: p.move.pos.x + (dx / (d || 1)) * 6, y: p.move.pos.y, z: p.move.pos.z + (dz / (d || 1)) * 6 }, walk: false, direct: true };
+    }
     // Zuletzt gesehenen Gegner verfolgen
     if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie') return { pos: this.lastKnown, walk: false };
     if (sim.botGoal) {

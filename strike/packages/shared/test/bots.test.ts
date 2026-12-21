@@ -51,3 +51,64 @@ describe('Bots: Spielablauf', () => {
     expect(all.some((k) => k.aTeam === 2)).toBe(true);
   });
 });
+
+describe('Bots: Granaten', () => {
+  it('Wurfplanung trifft das Ziel mit der echten Granatenphysik', async () => {
+    const { planThrow, simulateThrow } = await import('../src/sim/botNades');
+    const { getMap, CollisionWorld } = await import('../src');
+    const map = getMap('dustfront');
+    const world = new CollisionWorld(map);
+    const sp = map.spawns[1][0].pos;
+    const eye = { x: sp.x, y: sp.y + 1.62, z: sp.z };
+    let found = 0;
+    for (const [dx, dz] of [[0, -14], [12, 0], [-10, 8], [6, 16]]) {
+      const target = { x: sp.x + dx, y: sp.y, z: sp.z + dz };
+      const plan = planThrow(world, eye, target, 'smoke', 3.5);
+      if (!plan) continue;
+      found++;
+      // deterministisch: dieselbe Simulation landet am selben Punkt
+      const again = simulateThrow(world, eye, 'smoke', plan.yaw, plan.pitch, plan.lob);
+      expect(Math.hypot(again.x - plan.land.x, again.z - plan.land.z)).toBeLessThan(1e-9);
+      expect(Math.hypot(plan.land.x - target.x, plan.land.z - target.z)).toBeLessThanOrEqual(3.5);
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+
+  it('Bots werfen im Match alle drei Granatenarten, ohne das eigene Team zu treffen', async () => {
+    const { BotBrain } = await import('../src/sim/bots');
+    const sim = new Simulation({ mode: 'competitive', mapId: 'ironworks', seed: 3, botSkill: 0.6, skipWarmup: true });
+    for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
+    let ended = 0;
+    const detonated: Record<string, number> = {};
+    let fragTick = -1,
+      fragTeam = 0,
+      ownFragDmg = 0,
+      enemyFragDmg = 0;
+    for (let t = 0; t < 64 * 60 * 25 && ended < 8; t++) {
+      const prev = sim.grenades.map((g) => ({ kind: g.kind, team: g.team, x: g.pos.x, z: g.pos.z }));
+      sim.step();
+      for (const e of sim.takeEvents()) {
+        if (e.e === 'round' && e.phase === 'roundend') ended++;
+        if (e.e === 'nade') {
+          detonated[e.k] = (detonated[e.k] ?? 0) + 1;
+          if (e.k === 'frag') {
+            const g = prev.filter((q) => q.kind === 'frag').sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+            fragTick = sim.tick;
+            fragTeam = g?.team ?? 0;
+          }
+        }
+        if (e.e === 'hit' && sim.tick === fragTick) {
+          const v = sim.players.get(e.v);
+          if (v) v.team === fragTeam ? (ownFragDmg += e.d) : (enemyFragDmg += e.d);
+        }
+      }
+    }
+    expect(ended).toBe(8);
+    expect(detonated.smoke ?? 0).toBeGreaterThan(0);
+    expect(detonated.flash ?? 0).toBeGreaterThan(0);
+    expect(detonated.frag ?? 0).toBeGreaterThan(0);
+    // Wettkampf mit Eigenbeschuss: eigene Splitter dürfen das eigene Team (inkl. Werfer) nicht nennenswert treffen
+    expect(ownFragDmg).toBeLessThanOrEqual(enemyFragDmg * 0.25);
+    expect(BotBrain.useGrenades).toBe(true);
+  }, 120000);
+});
