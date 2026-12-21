@@ -22,6 +22,21 @@ export interface MeResponse {
   abandons: number;
   penalty: { until: number; reason: string } | null;
   activeMatch: { roomId: string; mode: string; ranked: boolean } | null;
+  season?: SeasonInfo;
+  /** Endränge vergangener Saisons (neueste zuerst) */
+  pastSeasons?: SeasonResult[];
+}
+
+export interface SeasonInfo {
+  id: number;
+  name: string;
+  startedAt: number;
+}
+export interface SeasonResult {
+  season: number;
+  name: string;
+  rank: string;
+  matches: number;
 }
 
 export interface ServerEntry {
@@ -161,7 +176,7 @@ export const api = {
   me: () => req<MeResponse>('/api/me'),
   stats: (mode: 'ranked' | 'casual' | 'zombie') => req<{ mode: string; stats: StatsRow }>(`/api/stats?mode=${mode}`),
   history: () => req<{ history: HistoryRow[] }>('/api/history'),
-  leaderboard: () => req<{ season: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
+  leaderboard: () => req<{ season: number; seasonName?: string; seasonStart?: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
   servers: (mode: 'zombie' | 'casual') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };
 
@@ -213,4 +228,7 @@ export const adminApi = {
   review: (token: string, id: number, status: ReportStatus, note: string | null) => adminReq<{ ok: true }>(token, `/api/admin/reports/${id}/review`, { status, note }),
   penalty: (token: string, userId: string, hours: number, reason: string) => adminReq<{ ok: true; count: number }>(token, '/api/admin/penalty', { userId, hours, reason }),
   calibration: (token: string) => adminReq<{ flagScore: number; confirmed: number; dismissed: number; table: CalibrationRow[] }>(token, '/api/admin/calibration'),
+  season: (token: string) => adminReq<{ season: SeasonInfo; activeRanked: number; keep: number }>(token, '/api/admin/season'),
+  rollover: (token: string, name: string | undefined, force: boolean) =>
+    adminReq<{ from: SeasonInfo; to: SeasonInfo; archived: number }>(token, '/api/admin/season/rollover', { name, force }),
 };

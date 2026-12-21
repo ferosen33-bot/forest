@@ -3,9 +3,25 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { RATING, type MatchResult } from '@strike/shared';
+import { RATING, rankInfo, softResetMmr, type MatchResult } from '@strike/shared';
 
-export const SEASON = 1;
+export interface SeasonInfo {
+  id: number;
+  name: string;
+  startedAt: string;
+}
+export interface SeasonResult {
+  season: number;
+  name: string;
+  rank: string;
+  matches: number;
+}
+export interface RolloverResult {
+  from: SeasonInfo;
+  to: SeasonInfo;
+  /** Spieler mit Ranked-Spielen in der alten Saison (Endstand archiviert, MMR zurückgesetzt) */
+  archived: number;
+}
 
 export interface User {
   id: string;
@@ -84,6 +100,7 @@ export interface Store {
   sessionUser(tokenHash: string): Promise<User | null>;
   deleteSession(tokenHash: string): Promise<void>;
   saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>, log: unknown): Promise<void>;
+  /** Statistik einer Saison (Standard: laufende) */
   stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number): Promise<PlayerStatsRow>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
   leaderboard(limit: number): Promise<{ name: string; mmr: number; matches: number; wins: number }[]>;
@@ -96,6 +113,12 @@ export interface Store {
   reports(limit: number, status?: ReportStatus): Promise<ReportRow[]>;
   /** Prüfstatus setzen; false, wenn es die Meldung nicht gibt */
   reviewReport(id: number, status: ReportStatus, note: string | null): Promise<boolean>;
+  /** Laufende Saison */
+  season(): Promise<SeasonInfo>;
+  /** Endränge eines Spielers in vergangenen Saisons (neueste zuerst) */
+  seasonResults(userId: string): Promise<SeasonResult[]>;
+  /** Saisonwechsel: Endstände archivieren, MMR weich zurücksetzen, Platzierung neu, neue Saison beginnen */
+  rolloverSeason(name?: string): Promise<RolloverResult>;
 }
 
 const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0 });
@@ -116,7 +139,32 @@ export class MemoryStore implements Store {
   private sessions = new Map<string, { userId: string; expires: number }>();
   private matches: { m: MemMatch; extra: Map<number, SavedPlayer> }[] = [];
   private penalties = new Map<string, { until: number; reason: string; count: number }>();
+  private seasons: SeasonInfo[] = [{ id: 1, name: 'Saison 1', startedAt: new Date().toISOString() }];
+  private results: (SeasonResult & { userId: string; mmr: number })[] = [];
   async init() {}
+  async season() {
+    return { ...this.seasons[this.seasons.length - 1] };
+  }
+  async seasonResults(userId: string) {
+    return this.results
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => b.season - a.season)
+      .map(({ season, name, rank, matches }) => ({ season, name, rank, matches }));
+  }
+  async rolloverSeason(name?: string) {
+    const from = await this.season();
+    let archived = 0;
+    for (const u of this.users.values()) {
+      if (u.guest || u.rankedMatches === 0) continue;
+      this.results.push({ userId: u.id, season: from.id, name: from.name, rank: rankInfo(u.mmr, u.rankedMatches).name, matches: u.rankedMatches, mmr: u.mmr });
+      u.mmr = softResetMmr(u.mmr);
+      u.rankedMatches = 0;
+      archived++;
+    }
+    const to: SeasonInfo = { id: from.id + 1, name: name?.trim() || `Saison ${from.id + 1}`, startedAt: new Date().toISOString() };
+    this.seasons.push(to);
+    return { from, to: { ...to }, archived };
+  }
   async createUser(name: string, passHash: string | null, guest: boolean) {
     if (await this.userByName(name)) throw new Error('Name bereits vergeben');
     const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash };
@@ -143,7 +191,7 @@ export class MemoryStore implements Store {
     this.sessions.delete(tokenHash);
   }
   async saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>) {
-    this.matches.push({ m: { ...r, season: SEASON, createdAt: new Date().toISOString() }, extra });
+    this.matches.push({ m: { ...r, season: (await this.season()).id, createdAt: new Date().toISOString() }, extra });
     for (const p of r.players) {
       const e = extra.get(p.id);
       if (!e?.userId) continue;
@@ -154,7 +202,8 @@ export class MemoryStore implements Store {
       }
     }
   }
-  async stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season = SEASON) {
+  async stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number) {
+    season ??= (await this.season()).id;
     const s = emptyStats();
     for (const { m, extra } of this.matches) {
       if (m.season !== season || !modeFilter(mode)(m)) continue;
@@ -254,6 +303,51 @@ export class PgStore implements Store {
     await migrate(this.pool);
   }
 
+  async season(): Promise<SeasonInfo> {
+    const r = await this.pool.query('SELECT id, name, started_at FROM seasons WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1');
+    const x = r.rows[0];
+    if (!x) throw new Error('Keine laufende Saison (Migration 004 fehlt?)');
+    return { id: x.id, name: x.name, startedAt: new Date(x.started_at).toISOString() };
+  }
+
+  async seasonResults(userId: string) {
+    const r = await this.pool.query(
+      'SELECT sr.season, s.name, sr.rank, sr.ranked_matches FROM season_results sr JOIN seasons s ON s.id = sr.season WHERE sr.user_id = $1 ORDER BY sr.season DESC',
+      [userId],
+    );
+    return r.rows.map((x) => ({ season: x.season as number, name: x.name as string, rank: x.rank as string, matches: x.ranked_matches as number }));
+  }
+
+  async rolloverSeason(name?: string): Promise<RolloverResult> {
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      // Zeile sperren: zwei gleichzeitige Wechsel können nicht beide durchlaufen
+      const cur = (await c.query('SELECT id, name, started_at FROM seasons WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE')).rows[0];
+      if (!cur) throw new Error('Keine laufende Saison');
+      const users = (await c.query('SELECT id, mmr, ranked_matches FROM users WHERE NOT guest AND ranked_matches > 0 FOR UPDATE')).rows;
+      for (const u of users) {
+        await c.query('INSERT INTO season_results (season, user_id, mmr, ranked_matches, rank) VALUES ($1,$2,$3,$4,$5)', [cur.id, u.id, u.mmr, u.ranked_matches, rankInfo(u.mmr, u.ranked_matches).name]);
+        await c.query('UPDATE users SET mmr = $2, ranked_matches = 0 WHERE id = $1', [u.id, softResetMmr(u.mmr)]);
+      }
+      await c.query('UPDATE seasons SET ended_at = now() WHERE id = $1', [cur.id]);
+      const next = cur.id + 1;
+      const nm = name?.trim() || `Saison ${next}`;
+      const ins = (await c.query('INSERT INTO seasons (id, name) VALUES ($1,$2) RETURNING started_at', [next, nm])).rows[0];
+      await c.query('COMMIT');
+      return {
+        from: { id: cur.id, name: cur.name, startedAt: new Date(cur.started_at).toISOString() },
+        to: { id: next, name: nm, startedAt: new Date(ins.started_at).toISOString() },
+        archived: users.length,
+      };
+    } catch (err) {
+      await c.query('ROLLBACK');
+      throw err;
+    } finally {
+      c.release();
+    }
+  }
+
   private row(r: Record<string, unknown> | undefined): User | null {
     if (!r) return null;
     return {
@@ -308,7 +402,7 @@ export class PgStore implements Store {
       await c.query('BEGIN');
       await c.query(
         'INSERT INTO matches (id, mode, ranked, map_id, season, winner, score1, score2, rounds, duration_sec, log) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING',
-        [r.matchId, r.mode, r.ranked, r.mapId, SEASON, r.winner, r.score[0], r.score[1], r.rounds, r.durationSec, JSON.stringify(log ?? null)],
+        [r.matchId, r.mode, r.ranked, r.mapId, (await this.season()).id, r.winner, r.score[0], r.score[1], r.rounds, r.durationSec, JSON.stringify(log ?? null)],
       );
       for (const p of r.players) {
         const e = extra.get(p.id);
@@ -326,7 +420,8 @@ export class PgStore implements Store {
       c.release();
     }
   }
-  async stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season = SEASON) {
+  async stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number) {
+    season ??= (await this.season()).id;
     const cond = mode === 'ranked' ? 'm.ranked' : mode === 'casual' ? "NOT m.ranked AND m.mode <> 'zombie'" : "m.mode = 'zombie'";
     const r = await this.pool.query(
       `SELECT count(*)::int matches, count(*) FILTER (WHERE mp.won)::int wins, count(*) FILTER (WHERE NOT mp.won AND m.winner <> 0)::int losses,

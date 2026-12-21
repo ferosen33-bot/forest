@@ -6,9 +6,14 @@ import { RankBadge } from '../RankBadge';
 export function LeaderboardScreen({ nav }: { nav: Nav }) {
   const lb = useAsync(() => api.leaderboard(), []);
   return (
-    <Panel title={`Rangliste${lb.data ? ` – Saison ${lb.data.season}` : ''}`} onBack={() => nav.go('menu')} wide>
+    <Panel title={`Rangliste${lb.data ? ` – ${lb.data.seasonName ?? `Saison ${lb.data.season}`}` : ''}`} onBack={() => nav.go('menu')} wide>
       {lb.loading && <Spinner />}
       {lb.error && <p className="error">{lb.error}</p>}
+      {lb.data?.seasonStart && (
+        <p className="muted" data-testid="season-info">
+          Läuft seit {new Date(lb.data.seasonStart).toLocaleDateString('de-DE')}. Zum Saisonwechsel werden die Endränge archiviert und die Wertung halb zur Mitte zurückgesetzt; danach sind wieder Platzierungsspiele nötig.
+        </p>
+      )}
       {lb.data && (
         <table className="table" data-testid="leaderboard">
           <thead>

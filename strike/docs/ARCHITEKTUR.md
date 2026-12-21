@@ -69,7 +69,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - Ready-Check (15 s). Ablehnen/Verpassen → eskalierende Matchmaking-Sperre (60 s … 1 h), Zurücksetzen nach 24 h.
 - Abbruch (Reconnect-Frist verstrichen) → Wertung als Niederlage mit Zusatzabzug und eskalierende Ranked-Sperre (10 min … 7 Tage).
 - Ranked-Matches enthalten **keine Bots**. Bots in anderen Modi tragen immer das Präfix „BOT“ und sind in Punktetafel/Ergebnis markiert.
-- Saisons: Spalte `season` in den Match-Daten, aktuelle Saison zentral in `store.ts` (`SEASON`).
+- Saisons: Tabelle `seasons` (aktuelle = höchste id ohne `ended_at`), Spalte `season` in den Match-Daten, Endränge in `season_results`. `Store.rolloverSeason()` archiviert und setzt die Wertung weich zurück (`softResetMmr` in `packages/shared/src/rating.ts`, Anteil `SEASON_RESET.keep`) – in PostgreSQL in einer Transaktion.
 
 ## Bewusste Abweichungen von der Vorgabe
 

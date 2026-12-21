@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { BOMB_MAPS, GAME, MAPS, RATING, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
+import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { CasualRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
@@ -169,6 +169,9 @@ export function createGameServer(o: GameServerOptions) {
             abandons: u.abandons,
             penalty: pen && pen.until > Date.now() ? { until: pen.until, reason: pen.reason } : null,
             activeMatch: active,
+            season: await ctx.store.season(),
+            // Endränge vergangener Saisons (nur Rangname und Spiele – kein MMR)
+            pastSeasons: u.guest ? [] : await ctx.store.seasonResults(u.id),
           });
         }),
       );
@@ -191,8 +194,9 @@ export function createGameServer(o: GameServerOptions) {
         '/api/leaderboard',
         wrap(async (_req, res) => {
           const rows = await ctx.store.leaderboard(100);
+          const season = await ctx.store.season();
           // Verstecktes MMR: nur Platz, Name, Rang, Spiele, Siege
-          res.json({ season: 1, entries: rows.map((r, i) => ({ pos: i + 1, name: r.name, rank: rankFor(r.mmr, r.matches), matches: r.matches, wins: r.wins })) });
+          res.json({ season: season.id, seasonName: season.name, seasonStart: season.startedAt, entries: rows.map((r, i) => ({ pos: i + 1, name: r.name, rank: rankFor(r.mmr, r.matches), matches: r.matches, wins: r.wins })) });
         }),
       );
       // Meldungen prüfen (nur Betreiber): aktiv nur mit ADMIN_TOKEN (mind. 24 Zeichen) in der Server-Umgebung
@@ -245,6 +249,31 @@ export function createGameServer(o: GameServerOptions) {
             // hours = 0 hebt eine Sperre auf (Ablauf sofort)
             const count = await ctx.store.setPenalty(userId, Date.now() + hours * 3600_000, reason);
             res.json({ ok: true, count });
+          }),
+        );
+        app.get(
+          '/api/admin/season',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const activeRanked = [...ctx.activeMatches.values()].filter((m) => m.ranked).length;
+            res.json({ season: await ctx.store.season(), activeRanked, keep: SEASON_RESET.keep });
+          }),
+        );
+        app.post(
+          '/api/admin/season/rollover',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const body = (req.body ?? {}) as { name?: unknown; force?: unknown };
+            const name = typeof body.name === 'string' ? body.name.slice(0, 40) : undefined;
+            // Laufende Ranked-Matches würden ihr Ergebnis schon in die neue Saison buchen → nur mit force
+            const activeRanked = [...ctx.activeMatches.values()].filter((m) => m.ranked).length;
+            if (activeRanked > 0 && body.force !== true) {
+              res.status(409).json({ error: `${activeRanked} Spieler sind in laufenden Ranked-Matches – später erneut versuchen oder erzwingen` });
+              return;
+            }
+            const r = await ctx.store.rolloverSeason(name);
+            console.log(`[admin] Saisonwechsel ${r.from.id} → ${r.to.id} (${r.archived} Spieler archiviert)`);
+            res.json(r);
           }),
         );
         app.get(

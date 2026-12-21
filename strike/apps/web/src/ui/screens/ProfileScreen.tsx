@@ -32,6 +32,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
                 <div>
                   Rang: <RankBadge rank={me.placement || !me.rank ? -1 : me.rank} size={30} showName animated={false} />
                   {me.placement && ` (Platzierung ${me.placement.played}/${me.placement.of})`}
+                  {me.season && <span className="muted"> · {me.season.name}</span>}
                 </div>
               )}
               {me.penalty && me.penalty.until > Date.now() && (
@@ -41,6 +42,23 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
               )}
             </div>
           </div>
+          {!me.user.guest && me.pastSeasons && me.pastSeasons.length > 0 && (
+            <>
+              <h3>Vergangene Saisons</h3>
+              <div className="past-seasons" data-testid="past-seasons">
+                {me.pastSeasons.map((s) => (
+                  <div key={s.season} className="past-season">
+                    <RankBadge rank={s.rank === 'Unplatziert' ? -1 : s.rank} size={40} animated={false} />
+                    <div>
+                      <b>{s.name}</b>
+                      <div>{s.rank}</div>
+                      <div className="muted">{s.matches} Ranked-Matches</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <h3>Match-Verlauf</h3>
           {hist.loading && <Spinner />}
           {hist.error && <p className="error">{hist.error}</p>}

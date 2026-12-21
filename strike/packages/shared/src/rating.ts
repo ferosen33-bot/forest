@@ -13,6 +13,16 @@ export const RATING = {
 } as const;
 
 /**
+ * Saisonwechsel (Soft-Reset): Das MMR wird zur Startwertung gezogen, die Hälfte des Abstands bleibt erhalten –
+ * starke Spieler starten oben, aber nicht an der Spitze. Die Platzierungsspiele beginnen neu (Rang bis dahin
+ * „Unplatziert“); der Endrang der alten Saison bleibt im Profil sichtbar.
+ */
+export const SEASON_RESET = { keep: 0.5 } as const;
+export function softResetMmr(mmr: number): number {
+  return Math.round(RATING.start + (mmr - RATING.start) * SEASON_RESET.keep);
+}
+
+/**
  * Signal-Ränge: 5 Stufen × 3 Unterstufen. Die Schwellen sind MMR-Werte; Start (1000) liegt in „Operator I“.
  * Farben/Embleme sind reine Darstellung im Client (`RankBadge`).
  */

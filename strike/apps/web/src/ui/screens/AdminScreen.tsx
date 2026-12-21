@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REPORT_REASONS } from '@strike/shared';
-import { adminApi, type AdminReport, type CalibrationRow, type ReportStatus } from '../../net/api';
+import { adminApi, type AdminReport, type CalibrationRow, type ReportStatus, type SeasonInfo } from '../../net/api';
 import { Button, Panel, Spinner } from '../common';
 import type { Nav } from '../App';
 import { OFFLINE_ONLY } from '../../offline';
@@ -21,11 +21,15 @@ type Penalty = { until: number; reason: string; count: number } | null;
 export function AdminScreen({ nav }: { nav: Nav }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [input, setInput] = useState('');
-  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration'>('open');
+  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season'>('open');
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [penalties, setPenalties] = useState<Record<string, Penalty>>({});
   const [flagScore, setFlagScore] = useState(60);
   const [cal, setCal] = useState<{ confirmed: number; dismissed: number; table: CalibrationRow[] } | null>(null);
+  const [season, setSeason] = useState<{ season: SeasonInfo; activeRanked: number; keep: number } | null>(null);
+  const [seasonName, setSeasonName] = useState('');
+  const [confirmRoll, setConfirmRoll] = useState(false);
+  const [rollMsg, setRollMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -37,6 +41,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
     setError(null);
     try {
       if (tab === 'calibration') setCal(await adminApi.calibration(token));
+      else if (tab === 'season') setSeason(await adminApi.season(token));
       else {
         const r = await adminApi.reports(token, tab === 'all' ? undefined : tab);
         setReports(r.reports);
@@ -132,7 +137,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
       }
     >
       <div className="tabs admin-tabs">
-        {(['open', 'confirmed', 'dismissed', 'all', 'calibration'] as const).map((t) => (
+        {(['open', 'confirmed', 'dismissed', 'all', 'calibration', 'season'] as const).map((t) => (
           <button
             key={t}
             className={tab === t ? 'active' : ''}
@@ -142,7 +147,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
             }}
             data-testid={`admin-tab-${t}`}
           >
-            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : STATUS[t]}
+            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : t === 'season' ? 'Saison' : STATUS[t]}
           </button>
         ))}
         <Button kind="ghost" onClick={() => void load()} disabled={busy}>
@@ -150,7 +155,57 @@ export function AdminScreen({ nav }: { nav: Nav }) {
         </Button>
       </div>
       {error && <p className="error">{error}</p>}
-      {busy && !reports && !cal && <Spinner />}
+      {busy && !reports && !cal && !season && <Spinner />}
+
+      {tab === 'season' && season && (
+        <div className="admin-season" data-testid="admin-season">
+          <p>
+            Aktuell: <b data-testid="admin-season-name">{season.season.name}</b> (Nr. {season.season.id}, seit {new Date(season.season.startedAt).toLocaleString('de-DE')})
+          </p>
+          <p className="muted">
+            Der Saisonwechsel archiviert für jedes registrierte Konto mit Ranked-Matches den Endrang, setzt die Wertung auf 1000 + (Wertung − 1000) × {season.keep} zurück und
+            verlangt wieder Platzierungsspiele. Er lässt sich nicht rückgängig machen.
+          </p>
+          {season.activeRanked > 0 && <p className="warn">{season.activeRanked} Spieler sind gerade in Ranked-Matches. Deren Ergebnis würde schon in die neue Saison gebucht.</p>}
+          <div className="row">
+            <input placeholder={`Saison ${season.season.id + 1}`} value={seasonName} maxLength={40} onChange={(e) => setSeasonName(e.target.value)} data-testid="admin-season-input" />
+            {!confirmRoll ? (
+              <Button kind="ghost" onClick={() => setConfirmRoll(true)} testId="admin-season-rollover">
+                Saison beenden …
+              </Button>
+            ) : (
+              <>
+                <Button
+                  kind="danger"
+                  disabled={busy}
+                  testId="admin-season-confirm"
+                  onClick={async () => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const r = await adminApi.rollover(token, seasonName.trim() || undefined, season.activeRanked > 0);
+                      setRollMsg(`${r.from.name} beendet, ${r.archived} Endränge archiviert. Neu: ${r.to.name}.`);
+                      setSeasonName('');
+                      setConfirmRoll(false);
+                      setSeason(await adminApi.season(token));
+                    } catch (e) {
+                      setError((e as Error).message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Wirklich beenden
+                </Button>
+                <Button kind="ghost" onClick={() => setConfirmRoll(false)}>
+                  Abbrechen
+                </Button>
+              </>
+            )}
+          </div>
+          {rollMsg && <p data-testid="admin-season-msg">{rollMsg}</p>}
+        </div>
+      )}
 
       {tab === 'calibration' && cal && (
         <div className="admin-cal" data-testid="admin-calibration">

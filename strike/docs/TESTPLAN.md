@@ -9,7 +9,7 @@
 | Unit | Vitest | `apps/web/test/predict.test.ts` | Client-Vorhersage gegen echte Simulation mit Latenz, Korrektur, Munition |
 | Integration | Vitest + echter Colyseus-Server | `apps/server/test/server.test.ts` | REST-Auth, zwei Clients mit Snapshots/BOT-Auffüllung, Team-Chat-Privatsphäre, Reconnect, ZE-Serverliste/privat, Ranked-Sperren, Queue → Ready-Check → Match → Abbruch → Strafe → gespeichertes Ergebnis, Dodge-Sperre |
 | Integration | Vitest + PostgreSQL | `apps/server/test/pgstore.test.ts` | Migration und kompletter Datenfluss (nur mit `DATABASE_URL_TEST`) |
-| E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, privater ZE-Server, Ranked-Gastsperre, Ranked 1v1 mit zwei Browsern |
+| E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, privater ZE-Server, Ranked-Gastsperre, Ranked 1v1 mit zwei Browsern, Ranked-Ergebnis nach Abbruch + Saisonwechsel über die Prüf-Oberfläche |
 | Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
 | Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
 

@@ -22,7 +22,7 @@
 | `TRUST_PROXY` | – | `1` hinter einem Reverse-Proxy (korrekte Client-IP für Rate-Limits) |
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
-| `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert die Prüf-Oberfläche `https://<domain>/#admin` und die Endpunkte `/api/admin/*` (Meldungen prüfen, Ranked-Sperren, Kalibrierung; Header `Authorization: Bearer <Token>`). Ohne Token existieren die Endpunkte nicht. Niemals im Frontend hinterlegen – der Admin tippt es in der Oberfläche selbst ein |
+| `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert die Prüf-Oberfläche `https://<domain>/#admin` und die Endpunkte `/api/admin/*` (Meldungen prüfen, Ranked-Sperren, Kalibrierung, Saisonwechsel; Header `Authorization: Bearer <Token>`). Ohne Token existieren die Endpunkte nicht. Niemals im Frontend hinterlegen – der Admin tippt es in der Oberfläche selbst ein |
 | `METRICS` | – | `1` aktiviert `GET /api/metrics` (Tick-Zeiten je Raum, CPU-Anteil, Speicher; `?reset=1` setzt die Zähler zurück). Für Lasttests und interne Überwachung; ohne die Variable existiert der Endpunkt nicht. Öffentlich nicht nötig – am Reverse-Proxy sperren, wenn aktiviert |
 | `AUTH_BURST` | `10` | Anmeldeversuche je IP im Burst (danach 1 alle 6 s). Nur für Lasttests hochsetzen, bei denen alle Testkonten von einer IP kommen |
 | `VISIBILITY_FILTER` | an | `0` schaltet den serverseitigen Sichtbarkeitsfilter (Anti-Wallhack) aus – nur zur Fehlersuche |
@@ -151,3 +151,15 @@ Der größte Posten ist die Bandbreite im Zombie-Modus: ein Snapshot ist dort ~2
 Horde ~1 KB, eigener Zustand ~0,4 KB, Rundeninfo ~0,3 KB), weil Positionen als 64-Bit-Gleitkommazahlen übertragen
 werden. Eine Quantisierung auf Zentimeter-Ganzzahlen würde das grob halbieren (noch nicht umgesetzt).
 Nicht gemessen: echte Internetverbindungen (Paketverlust, Jitter) und echte Browser als Clients.
+
+## Saisonwechsel
+
+Von Hand, entweder in der Prüf-Oberfläche (`/#admin` → Reiter „Saison“) oder per API:
+
+```bash
+curl -X POST https://<domain>/api/admin/season/rollover \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"Saison 2"}'
+```
+
+Antwort `409`, solange Ranked-Matches laufen (deren Ergebnis würde sonst schon in die neue Saison gebucht); mit `"force": true` trotzdem. Der Wechsel archiviert die Endränge und setzt die Wertung halb zur Mitte zurück; er lässt sich nicht rückgängig machen – vorher ein Datenbank-Backup ziehen.

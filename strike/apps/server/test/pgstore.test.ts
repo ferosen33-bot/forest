@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import type { MatchResult } from '@strike/shared';
 import { PgStore } from '../src/store';
+import { seasonScenario } from './seasonScenario';
 
 const url = process.env.DATABASE_URL_TEST;
 
@@ -17,7 +18,7 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
 
   it('Migration, Benutzer, Sitzungen, Match speichern, Statistik, Verlauf, Rangliste, Strafen', async () => {
     const admin = new pg.Pool({ connectionString: url });
-    await admin.query('DROP TABLE IF EXISTS reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
+    await admin.query('DROP TABLE IF EXISTS season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
     await admin.end();
     await store.init();
     await store.init(); // idempotent
@@ -96,5 +97,9 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect((await store.reports(50, 'open')).some((r) => r.id === row.id)).toBe(false);
     expect(await store.reviewReport(row.id!, 'open', null)).toBe(true);
     expect((await store.reports(1, 'open'))[0]).toMatchObject({ id: row.id, reviewedAt: null });
+  });
+
+  it('Saisonwechsel: Archiv, Soft-Reset, neue Saison (Migration 004)', async () => {
+    await seasonScenario(store, `pg${Date.now() % 100000}`);
   });
 });

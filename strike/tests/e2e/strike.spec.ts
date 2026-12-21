@@ -333,3 +333,78 @@ test('Prüf-Oberfläche: Meldung eines Spielers prüfen, Ranked-Sperre setzen, K
   await page.click('[data-testid=admin-tab-calibration]');
   await expect(page.getByTestId('admin-calibration')).toContainText('Schwelle');
 });
+
+test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnung, Platzierung, archivierter Endrang', async ({ browser, baseURL }) => {
+  const players = await Promise.all(
+    ['WinA', 'QuitB'].map(async (base) => {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      await lowGraphics(page);
+      await page.goto('/');
+      await page.click('[data-testid=login-open]');
+      await page.click('.login-form .tabs button:has-text("Registrieren")');
+      const name = `${base}${Date.now() % 100000}`;
+      await page.fill('[data-testid=login-name]', name);
+      const pw = page.locator('.login-form input[type=password]');
+      await pw.nth(0).fill('sicheres-passwort-1');
+      await pw.nth(1).fill('sicheres-passwort-1');
+      await page.click('[data-testid=login-submit]');
+      await expect(page.getByTestId('account-name')).toHaveText(name);
+      await page.click('[data-testid=menu-ranked]');
+      return { ctx, page, name };
+    }),
+  );
+  const [win, quit] = players;
+  for (const p of players) await p.page.click('[data-testid=ranked-queue]');
+  for (const p of players) await expect(p.page.getByTestId('ready-check')).toBeVisible({ timeout: 20_000 });
+  for (const p of players) await p.page.click('[data-testid=ready-accept]');
+  for (const p of players) {
+    await p.page.waitForSelector('.game-canvas', { timeout: 60_000 });
+    await expect.poll(async () => (await hud(p.page)).mode, { timeout: 90_000 }).toBe('competitive');
+  }
+
+  // B verlässt das Match bewusst über das Pausenmenü (mit Bestätigung) → sofortiger Abbruch, A gewinnt kampflos
+  await quit.page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  // ohne Zeiger-Fang ist das Pausenmenü offen
+  await quit.page.click('[data-testid=leave]');
+  await quit.page.getByRole('button', { name: 'Trotzdem verlassen' }).click();
+  // zurück im Ranked-Bereich: Abbruch gezählt, Sperre sichtbar
+  await expect(quit.page.locator('.panel')).toContainText('Abbrüche: 1', { timeout: 20_000 });
+  await expect(quit.page.locator('.panel')).toContainText('Ranked-Match verlassen – gesperrt bis');
+
+  const result = win.page.getByTestId('result');
+  await expect(result).toBeVisible({ timeout: 30_000 });
+  await expect(result.locator('h1')).toHaveText('Sieg');
+  await expect(result.locator('tr', { hasText: quit.name })).toContainText('Abbruch');
+  await expect(win.page.getByTestId('rank-change')).toContainText('Platzierungsspiel 1/5');
+  await expect(result).toContainText('Ergebnis gespeichert.');
+  await win.page.click('[data-testid=result-leave]');
+
+  // Saisonwechsel über die Prüf-Oberfläche (Testwert von ADMIN_TOKEN, siehe playwright.config)
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await lowGraphics(admin);
+  await admin.goto('/#admin');
+  await admin.fill('[data-testid=admin-token]', 'e2e-nur-test-admin-token-000000');
+  await admin.click('[data-testid=admin-login]');
+  await admin.click('[data-testid=admin-tab-season]');
+  const cur = Number((await (await fetch(`${baseURL}/api/leaderboard`)).json()).season);
+  await expect(admin.getByTestId('admin-season-name')).toHaveText(`Saison ${cur}`);
+  await admin.fill('[data-testid=admin-season-input]', 'E2E-Saison');
+  await admin.click('[data-testid=admin-season-rollover]');
+  await admin.click('[data-testid=admin-season-confirm]');
+  await expect(admin.getByTestId('admin-season-msg')).toContainText(`Saison ${cur} beendet`);
+  await expect(admin.getByTestId('admin-season-name')).toHaveText('E2E-Saison');
+
+  // Profil von A: Endrang der alten Saison archiviert, neue Saison aktiv
+  await win.page.goto('/');
+  await win.page.click('[data-testid=menu-profile]');
+  const past = win.page.getByTestId('past-seasons');
+  await expect(past).toContainText(`Saison ${cur}`);
+  await expect(past).toContainText('Unplatziert');
+  await expect(past).toContainText('1 Ranked-Matches');
+  await win.page.click('[data-testid=back]');
+  await win.page.click('[data-testid=menu-leaderboard]');
+  await expect(win.page.locator('.panel-head h2')).toHaveText('Rangliste – E2E-Saison');
+  for (const p of [...players.map((x) => x.ctx), ctx]) await p.close();
+});
