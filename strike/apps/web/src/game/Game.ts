@@ -44,6 +44,7 @@ import { enclosure } from './audio/ambience';
 import { mapEmitters } from './audio/emitters';
 import { HudStore, type KillEntry } from './hudStore';
 import { InputManager, type UiAction } from './input';
+import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { CharacterModel, type CharKind } from './render/characters';
 import { Effects } from './render/effects';
@@ -155,6 +156,9 @@ export class Game {
   /** Umgebungsatmo: geglättete Raumerkennung (0 draußen … 1 drinnen), Zeitpunkt der letzten Prüfung (s) */
   private ambEnc = -1;
   private ambCheck = 0;
+  /** Team-Sprachchat – nur bei Online-Verbindungen (Server vermittelt, nur innerhalb des Teams) */
+  readonly voice: VoiceChat | null = null;
+  private voiceWarned = '';
 
   constructor(
     readonly container: HTMLElement,
@@ -170,6 +174,7 @@ export class Game {
     this.input = new InputManager(this.canvas);
     this.input.onUi = (a) => this.onUi(a);
     this.input.onLockChange = (l) => {
+      if (!l) this.voice?.setPtt(false);
       this.hud.set({ pointerLocked: l, menuOpen: !l && !this.hud.get().buyOpen && !this.hud.get().chatOpen && !this.hud.get().result });
     };
     this.canvas.addEventListener('click', () => {
@@ -183,6 +188,24 @@ export class Game {
     audio.ensure();
     audio.occluded = (a, b) => (this.world ? !this.world.lineOfSight(a, b) : false);
     this.hud.set({ offline: conn.kind === 'local', connLabel: conn.label });
+    if (conn.voiceSignal && VoiceChat.supported()) {
+      const v = new VoiceChat(() => audio.ctx, (to, d) => conn.voiceSignal?.(to, d), this.voiceOptions(this.s));
+      v.onChange = (st) => {
+        this.hud.patch({ voice: st });
+        if ((st.mic === 'denied' || st.mic === 'unsupported' || st.mic === 'error') && this.voiceWarned !== st.mic) {
+          this.voiceWarned = st.mic;
+          const text =
+            st.mic === 'denied'
+              ? 'Mikrofon blockiert – erlaube den Zugriff in der Adressleiste, um im Team zu sprechen (Zuhören geht trotzdem)'
+              : st.mic === 'unsupported'
+                ? 'Dieser Browser/Kontext erlaubt kein Mikrofon (HTTPS nötig) – Zuhören geht trotzdem'
+                : 'Mikrofon konnte nicht geöffnet werden';
+          this.pushChat({ text, kind: 'warn' });
+        }
+      };
+      (this as { voice: VoiceChat | null }).voice = v;
+      if (this.s.voiceMode === 'open') void v.ensureMic();
+    }
     const h: ConnHandlers = {
       onInfo: (i) => this.onInfo(i),
       onSnapshot: (s) => this.onSnapshot(s),
@@ -191,6 +214,9 @@ export class Game {
       onResult: (r) => this.onResult(r),
       onPong: (t, st) => this.onPong(t, st),
       onStatus: (s, msg) => this.hud.set({ status: s, statusMsg: msg ?? '' }),
+      onVoiceCfg: (c) => this.voice?.setIce(Array.isArray(c?.ice) ? c.ice : []),
+      onVoicePeers: (p) => this.voice?.setAllowed(Array.isArray(p) ? p.filter((x) => typeof x === 'number') : []),
+      onVoiceSignal: (from, d) => void this.voice?.onSignal(from, d),
     };
     conn.setHandlers(h);
     this.start();
@@ -225,6 +251,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     this.unsub();
     this.input.dispose();
+    this.voice?.dispose();
     window.removeEventListener('resize', this.onResize);
     this.mapR?.dispose();
     this.rs.dispose();
@@ -235,7 +262,12 @@ export class Game {
 
   private onResize = () => this.rs.resize();
 
+  private voiceOptions(s: Settings) {
+    return { mode: s.voiceMode, volume: s.voiceVolume, micGain: s.micGain, threshold: s.voiceThreshold, deviceId: s.micDevice || undefined };
+  }
+
   private applySettings(s: Settings) {
+    this.voice?.setOptions(this.voiceOptions(s));
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     this.s = s;
     this.rs.applySettings(s);
@@ -250,6 +282,7 @@ export class Game {
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
     this.you = i.you;
+    this.voice?.setMe(i.you);
     // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
     if (newMatch) {
       this.sentCmds = [];
@@ -893,6 +926,15 @@ export class Game {
         break;
       case 'scoreboardUp':
         this.hud.set({ showScoreboard: false });
+        break;
+      case 'voiceDown':
+        if (!this.voice) {
+          if (this.conn.kind !== 'online') this.pushChat({ text: 'Sprachchat gibt es nur in Online-Matches', kind: 'warn' });
+        } else if (this.s.voiceMode === 'off') this.pushChat({ text: 'Sprachchat ist in den Einstellungen ausgeschaltet', kind: 'warn' });
+        else this.voice.setPtt(true);
+        break;
+      case 'voiceUp':
+        this.voice?.setPtt(false);
         break;
       case 'chat':
       case 'teamChat':

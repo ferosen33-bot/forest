@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { openMic, rms, type MicChain } from '../../net/voice';
 import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
@@ -120,6 +121,28 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Umgebung" value={s.ambienceVolume} min={0} max={1} step={0.01} onChange={(v) => set({ ambienceVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Oberfläche" value={s.uiVolume} min={0} max={1} step={0.01} onChange={(v) => set({ uiVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <p className="hint">Räumlicher Klang per HRTF. Kopfhörer empfohlen.</p>
+            <h3 className="settings-sub">Team-Voice</h3>
+            <Select
+              label="Sprachchat"
+              value={s.voiceMode}
+              options={[
+                { value: 'ptt', label: `Push-to-Talk (${keyLabel(s.keys.voice)} halten)` },
+                { value: 'open', label: 'Sprachaktivierung (offenes Mikrofon)' },
+                { value: 'off', label: 'Aus (weder sprechen noch hören)' },
+              ]}
+              onChange={(v) => set({ voiceMode: v })}
+            />
+            <Slider label="Lautstärke Mitspieler" value={s.voiceVolume} min={0} max={1} step={0.01} onChange={(v) => set({ voiceVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
+            <Slider label="Mikrofonverstärkung" value={s.micGain} min={0.25} max={2} step={0.05} onChange={(v) => set({ micGain: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
+            {s.voiceMode === 'open' && (
+              <Slider label="Aktivierungsschwelle" value={s.voiceThreshold} min={0.005} max={0.15} step={0.005} onChange={(v) => set({ voiceThreshold: v })} fmt={(v) => `${Math.round(v * 1000) / 10}`} />
+            )}
+            <MicTest device={s.micDevice} gain={s.micGain} threshold={s.voiceMode === 'open' ? s.voiceThreshold : null} onDevice={(d) => set({ micDevice: d })} />
+            <p className="hint">
+              Nur dein Team hört dich – der Server vermittelt die Verbindung ausschließlich zwischen Teammitgliedern. Echo- und Rauschunterdrückung des
+              Browsers sind aktiv, dazu Filter gegen Brummen und Trittschall. Die Sprache läuft direkt zwischen den Browsern; hinter strengen Firewalls
+              kann die Verbindung ohne TURN-Server des Betreibers scheitern. Im Offline- und Freunde-Spiel gibt es keinen Sprachchat.
+            </p>
           </>
         )}
         {tab === 'crosshair' && <CrosshairEditor c={s.crosshair} />}
@@ -219,6 +242,98 @@ function CrosshairEditor({ c }: { c: CrosshairSettings }) {
         <Toggle label="Umrandung" value={c.outline} onChange={(v) => set({ outline: v })} />
         <Toggle label="Dynamisch (zeigt aktuelle Streuung)" value={c.dynamic} onChange={(v) => set({ dynamic: v })} />
       </div>
+    </div>
+  );
+}
+
+/** Mikrofon auswählen und testen: Pegelanzeige mit derselben Aufbereitung wie im Spiel, optional eigene Stimme hören. */
+function MicTest({ device, gain, threshold, onDevice }: { device: string; gain: number; threshold: number | null; onDevice: (d: string) => void }) {
+  const [on, setOn] = useState(false);
+  const [listen, setListen] = useState(false);
+  const [err, setErr] = useState('');
+  const [level, setLevel] = useState(0);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const ref = useRef<{ ctx: AudioContext; mic: MicChain; raf: number } | null>(null);
+  const supported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+  const stop = () => {
+    const r = ref.current;
+    ref.current = null;
+    if (!r) return;
+    cancelAnimationFrame(r.raf);
+    r.mic.stop();
+    void r.ctx.close();
+    setLevel(0);
+  };
+  useEffect(() => stop, []);
+  useEffect(() => {
+    if (ref.current) ref.current.mic.gain.gain.value = gain;
+  }, [gain]);
+  useEffect(() => {
+    const r = ref.current;
+    if (!r) return;
+    // Mithören: Gate offen lassen und auf die Lautsprecher legen (Kopfhörer verwenden, sonst Rückkopplung)
+    r.mic.gate.gain.value = 1;
+    if (listen) r.mic.gate.connect(r.ctx.destination);
+    else
+      try {
+        r.mic.gate.disconnect(r.ctx.destination);
+      } catch {
+        /* war nicht verbunden */
+      }
+  }, [listen, on]);
+
+  const start = async () => {
+    setErr('');
+    try {
+      const ctx = new AudioContext();
+      const mic = await openMic(ctx, { deviceId: device || undefined, micGain: gain });
+      mic.gate.gain.value = 1;
+      const tick = () => {
+        if (!ref.current) return;
+        setLevel(rms(mic.analyser));
+        ref.current.raf = requestAnimationFrame(tick);
+      };
+      ref.current = { ctx, mic, raf: requestAnimationFrame(tick) };
+      setOn(true);
+      setDevices((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'));
+    } catch (e) {
+      const n = (e as Error).name;
+      setErr(n === 'NotAllowedError' ? 'Zugriff verweigert – in der Adressleiste erlauben.' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'Kein (ausgewähltes) Mikrofon gefunden.' : `Fehler: ${(e as Error).message}`);
+      setOn(false);
+    }
+  };
+
+  if (!supported) return <p className="hint warn">Dieser Browser bzw. diese Seite erlaubt keinen Mikrofonzugriff (HTTPS nötig).</p>;
+  // Pegel in dB (−60 … 0 dBFS) – entspricht dem Höreindruck besser als die lineare Amplitude
+  const db = (x: number) => Math.max(0, Math.min(1, (20 * Math.log10(Math.max(1e-6, x)) + 60) / 60));
+  const pct = db(level);
+  return (
+    <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+      <span>Mikrofontest</span>
+      {!on ? (
+        <Button onClick={() => void start()} testId="mic-test">
+          Mikrofon testen
+        </Button>
+      ) : (
+        <>
+          <div className="mic-meter" data-testid="mic-meter" data-level={level.toFixed(4)}>
+            <i style={{ width: `${pct * 100}%` }} />
+            {threshold !== null && <b style={{ left: `${db(threshold) * 100}%` }} title="Aktivierungsschwelle" />}
+          </div>
+          <Toggle label="Mithören (Kopfhörer!)" value={listen} onChange={setListen} />
+          <Button onClick={() => (setListen(false), stop(), setOn(false))}>Test beenden</Button>
+        </>
+      )}
+      {devices.length > 1 && (
+        <Select
+          label="Mikrofon"
+          value={device}
+          options={[{ value: '', label: 'Standard' }, ...devices.map((d, i) => ({ value: d.deviceId, label: d.label || `Mikrofon ${i + 1}` }))]}
+          onChange={(v) => (onDevice(v), stop(), setOn(false))}
+        />
+      )}
+      {err && <span className="warn small">{err}</span>}
     </div>
   );
 }

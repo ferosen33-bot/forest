@@ -24,6 +24,9 @@
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
 | `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert `GET /api/admin/reports` (Header `Authorization: Bearer <Token>`) zum Prüfen von Spieler- und Automatik-Meldungen. Ohne Token existiert der Endpunkt nicht. Niemals im Frontend hinterlegen |
 | `VISIBILITY_FILTER` | an | `0` schaltet den serverseitigen Sichtbarkeitsfilter (Anti-Wallhack) aus – nur zur Fehlersuche |
+| `VOICE_STUN_URLS` | `stun:stun.l.google.com:19302` | STUN-Server für den Team-Sprachchat (kommagetrennt, leer = keiner). Über STUN erfährt der Browser seine öffentliche Adresse; der STUN-Betreiber sieht dabei die IP-Adresse der Spieler |
+| `TURN_URLS` | – | TURN-Server (z. B. coturn), kommagetrennt, z. B. `turn:turn.example.org:3478,turns:turn.example.org:5349`. Nötig, damit Voice auch hinter strengen Firewalls/NAT funktioniert |
+| `TURN_SECRET` | – | Gemeinsames Geheimnis mit dem TURN-Server (coturn `use-auth-secret`/`static-auth-secret`, mind. 16 Zeichen). Der Gameserver erzeugt daraus zeitlich begrenzte Zugangsdaten (6 h); das Geheimnis selbst gelangt nie zum Browser |
 
 Client (Build-Zeit): `VITE_SERVER_URL` – nur nötig, wenn der Client **nicht** vom Gameserver selbst ausgeliefert wird
 (z. B. CDN). Enthält keine Geheimnisse. Es gibt keine Secrets im Frontend.

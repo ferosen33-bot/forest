@@ -105,6 +105,26 @@ abrufbar für Betreiber über `GET /api/admin/reports` (nur mit `ADMIN_TOKEN`).
 - Das Freunde-Spiel im Artefakt hat keinen Sichtbarkeitsfilter: Dort simuliert der Browser des Hosts das Spiel und kennt
   ohnehin alle Positionen.
 
+## Team-Sprachchat
+
+- **Aufbau:** WebRTC zwischen den Browsern der Teammitglieder (Vollvermaschung, bei 5v5 höchstens 4 Verbindungen je
+  Spieler). Der Gameserver leitet nur die Signalisierung weiter (`MSG.VOICE_SIGNAL`, `apps/server/src/voice.ts`): streng
+  geprüft (Format, Längen, Rate-Limit) und nur zwischen verbundenen menschlichen Spielern desselben Teams. Die Liste der
+  erlaubten Partner (`MSG.VOICE_PEERS`) folgt Teamwechseln und Infektionen (Zombie Escape) innerhalb von ≤ 0,125 s; Clients
+  bauen Verbindungen zu Nicht-Partnern sofort ab. Nur die kleinere Spieler-ID bietet an – keine Aushandlungskonflikte.
+- **Klang:** Echo-/Rauschunterdrückung und automatische Pegelanpassung des Browsers, danach Hochpass 95 Hz, Präsenz
+  +2,5 dB bei 3,2 kHz, Tiefpass 9,5 kHz, Kompressor (3,5:1) und weiches Gate. Opus mono mit 40 kbit/s Ziel und In-Band-FEC.
+  Wiedergabe über Audio-Elemente, damit die Browser-Echounterdrückung die Stimmen der Mitspieler aus dem eigenen Mikrofon
+  herausrechnen kann. Gemessen im E2E-Test (zwei Chromium, Test-Mikrofon, lokales Netz): 35 kbit/s Nutzlast beim
+  Sprechen, 1,4 kbit/s ohne Sprechen, Jitter 2–3 ms, kein Paketverlust.
+- **Bedienung:** Push-to-Talk (Standard **V**, belegbar), Sprachaktivierung mit einstellbarer Schwelle oder aus;
+  Lautstärke der Mitspieler, Mikrofonverstärkung, Mikrofonauswahl und Mikrofontest mit Pegelanzeige und Mithören.
+  Sprechende Teamkameraden erscheinen unter der Minimap, im Pausenmenü lassen sie sich einzeln stummschalten.
+- **Grenzen:** Ohne TURN-Server (`TURN_URLS`/`TURN_SECRET`) scheitern Verbindungen hinter symmetrischem NAT bzw. strengen
+  Firewalls – das wird als „keine Verbindung“ angezeigt. Bei Peer-to-Peer sehen sich Teammitglieder gegenseitig die
+  IP-Adressen (wie bei jedem P2P-Sprachchat; mit TURN-Pflicht vermeidbar, aber nicht umgesetzt). Keine Aufzeichnung, keine
+  Moderation von Sprache (melden über den Grund „Beleidigung“). Im Offline- und Freunde-Spiel gibt es keinen Sprachchat.
+
 ## Grafik
 
 - Three.js 0.187 (`WebGLRenderer`), PBR-Materialien, Schatten (PCF), Nebel je Theme.

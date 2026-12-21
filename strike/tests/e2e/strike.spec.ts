@@ -124,6 +124,73 @@ test('Online Unranked: Gast, Beitritt, Bots gekennzeichnet, Gegnergeld verborgen
   await expect(page.locator('.menu-root')).toBeVisible();
 });
 
+type VoiceSt = { transmitting: boolean; mic: string; peers: { pid: number; state: string; speaking: boolean; muted: boolean }[] } | null;
+const voice = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { hud: { get(): { voice: VoiceSt } } } }).__strike.hud.get().voice);
+type VStats = { codec: string; fmtp: string; sent: number; recv: number; lost: number; jitterMs: number; rttMs: number; local: string; remote: string }[];
+const vstats = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { voice: { stats(): Promise<VStats> } } }).__strike.voice.stats());
+
+test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, Sprechanzeige beim Partner', async ({ browser }) => {
+  const players = await Promise.all(
+    ['VoxA', 'VoxB'].map(async (base) => {
+      const ctx = await browser.newContext({ permissions: ['microphone'] });
+      const page = await ctx.newPage();
+      await lowGraphics(page);
+      await page.goto('/');
+      await page.click('[data-testid=login-open]');
+      await page.fill('[data-testid=login-name]', base);
+      await page.click('[data-testid=login-submit]');
+      await expect(page.getByTestId('account-name')).toContainText(`${base}#`);
+      return { ctx, page };
+    }),
+  );
+  const [A, B] = players.map((p) => p.page);
+  // nacheinander beitreten, damit beide sicher im selben Raum landen
+  await A.click('[data-testid=menu-unranked]');
+  await A.click('[data-testid=unranked-join]');
+  await A.waitForSelector('.game-canvas', { timeout: 60_000 });
+  await B.click('[data-testid=menu-unranked]');
+  await B.click('[data-testid=unranked-join]');
+  for (const p of [A, B]) await enterGame(p);
+  // B wechselt ins Team von A (Unranked erlaubt Teamwechsel)
+  const teamA = (await hud(A)).team;
+  if ((await hud(B)).team !== teamA) await B.evaluate((t) => (window as unknown as { __strike: { chooseTeam(t: number): void } }).__strike.chooseTeam(t), teamA);
+  await expect.poll(async () => (await hud(B)).team, { timeout: 10_000 }).toBe(teamA);
+  // WebRTC-Verbindung kommt zustande (Signalisierung über den Gameserver)
+  for (const p of [A, B]) await expect.poll(async () => (await voice(p))?.peers.map((x) => x.state).join(), { timeout: 30_000 }).toBe('connected');
+
+  // A hält die Sprechtaste (V) → A sendet, B sieht A sprechen
+  await A.keyboard.down('KeyV');
+  await expect.poll(async () => (await voice(A))?.transmitting, { timeout: 10_000 }).toBe(true);
+  expect((await voice(A))?.mic).toBe('ok');
+  await expect.poll(async () => (await voice(B))?.peers[0]?.speaking, { timeout: 15_000 }).toBe(true);
+  await expect(B.getByTestId('voice-speaking')).toBeVisible();
+  await expect(A.getByTestId('voice-tx')).toBeVisible();
+  const s0 = (await vstats(A))[0];
+  await A.waitForTimeout(3000);
+  const sa = (await vstats(A))[0];
+  const sb = (await vstats(B))[0];
+  console.log('[voice] A→B', JSON.stringify(sa), 'B empfängt', JSON.stringify(sb), `Nutzlast beim Senden: ${(((sa.sent - s0.sent) * 8) / 3000).toFixed(1)} kbit/s`);
+  expect(sa.codec).toBe('audio/opus');
+  expect(sa.fmtp).toContain('useinbandfec=1');
+  expect(sb.recv).toBeGreaterThan(2000);
+
+  // Taste los → A sendet nicht mehr, B sieht niemanden mehr sprechen
+  await A.keyboard.up('KeyV');
+  await expect.poll(async () => (await voice(A))?.transmitting, { timeout: 5_000 }).toBe(false);
+  await expect.poll(async () => (await voice(B))?.peers[0]?.speaking, { timeout: 5_000 }).toBe(false);
+  const q0 = (await vstats(A))[0];
+  await A.waitForTimeout(3000);
+  const q1 = (await vstats(A))[0];
+  console.log(`[voice] Nutzlast ohne Sprechen: ${(((q1.sent - q0.sent) * 8) / 3000).toFixed(1)} kbit/s`);
+  // B kann A stummschalten
+  await B.evaluate(() => {
+    const g = (window as unknown as { __strike: { voice: { mute(p: number, m: boolean): void }; hud: { get(): { voice: VoiceSt } } } }).__strike;
+    g.voice.mute(g.hud.get().voice!.peers[0].pid, true);
+  });
+  await expect.poll(async () => (await voice(B))?.peers[0]?.muted).toBe(true);
+  for (const p of players) await p.ctx.close();
+});
+
 test('Zombie Escape: privater Server erscheint nicht in der Liste', async ({ page, request }) => {
   await lowGraphics(page);
   await page.goto('/');

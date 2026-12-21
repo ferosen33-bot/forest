@@ -26,6 +26,7 @@ import {
   type Team,
 } from '@strike/shared';
 import { AimMonitor } from '../anticheat';
+import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } from '../voice';
 import { getContext } from '../ctx';
 import { abandonPenaltySeconds } from '../matchmaking';
 import type { SavedPlayer } from '../store';
@@ -58,6 +59,8 @@ interface ClientData {
   lastPing: number;
   /** Info/Roster beim nächsten Snapshot (erneut) senden – z. B. nach Reconnect. */
   resyncAt?: number;
+  /** zuletzt gesendete Sprachpartner (Änderungserkennung) */
+  voiceKey?: string;
 }
 
 interface AuthUser {
@@ -237,7 +240,28 @@ export class MatchRoom extends Room {
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
     this.sendInfo(client, p.id);
     client.send(MSG.ROSTER, this.sim.roster(p.team));
+    client.send(MSG.VOICE_CFG, { ice: iceServers() });
+    this.syncVoice();
     void this.updateMeta(true);
+  }
+
+  /** Sendet jedem Client die erlaubten Sprachpartner, sobald sich die Menge ändert (Teamwechsel, Infektion, Verbindung). */
+  private syncVoice() {
+    const all = [...this.sim.players.values()];
+    for (const client of this.clients) {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d) continue;
+      const peers = voicePeersOf(this.sim.players.get(d.pid), all);
+      const key = peers.join(',');
+      if (key === d.voiceKey) continue;
+      d.voiceKey = key;
+      client.send(MSG.VOICE_PEERS, peers);
+    }
+  }
+
+  private clientForPid(pid: number): Client | undefined {
+    for (const client of this.clients) if (this.clientsBy.get(client.sessionId)?.pid === pid) return client;
+    return undefined;
   }
 
   private sendInfo(client: Client, pid: number) {
@@ -429,6 +453,21 @@ export class MatchRoom extends Room {
       d.resyncAt = now;
       this.sendInfo(client, d.pid);
       client.send(MSG.ROSTER, this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0));
+      client.send(MSG.VOICE_CFG, { ice: iceServers() });
+      d.voiceKey = undefined;
+      this.syncVoice();
+    });
+    this.onMessage(MSG.VOICE_SIGNAL, (client, msg: { to?: unknown; d?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || !voiceLimiter.take(`${this.roomId}:${client.sessionId}`)) return;
+      const sig = sanitizeSignal(msg?.d);
+      const to = typeof msg?.to === 'number' ? msg.to : -1;
+      if (!sig) return;
+      const me = this.sim.players.get(d.pid);
+      const other = this.sim.players.get(to);
+      // Abbau („bye“) darf immer zugestellt werden, Aufbau nur zwischen Teammitgliedern
+      if (sig.t !== 'bye' ? !voiceAllowed(me, other) : !other) return;
+      this.clientForPid(to)?.send(MSG.VOICE_SIGNAL, { from: d.pid, d: sig });
     });
     this.onMessage(MSG.PING, (client, msg: { t?: unknown; rtt?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
@@ -453,6 +492,7 @@ export class MatchRoom extends Room {
       this.acc -= TICK_DT;
       steps++;
       if (this.sim.tick % GAME.snapshotEvery === 0) this.sendSnapshots();
+      if (this.sim.tick % 8 === 0) this.syncVoice();
     }
     if (steps >= 8) this.acc = 0; // Server überlastet: nicht unendlich aufholen
     const wall = Date.now();

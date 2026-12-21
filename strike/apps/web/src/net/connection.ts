@@ -15,6 +15,7 @@ import {
   type UserCmd,
 } from '@strike/shared';
 import { serverBase, session } from './api';
+import type { VoiceSignal } from './voice';
 
 export type InfoMsg = MatchInfo & { serverName?: string; roomId?: string };
 export interface ResultMsg {
@@ -41,6 +42,10 @@ export interface ConnHandlers {
   onResult(r: ResultMsg): void;
   onPong(clientT: number, serverTick: number): void;
   onStatus(s: ConnStatus, msg?: string): void;
+  /** Nur online: Sprachchat-Konfiguration, erlaubte Partner und Signalisierung */
+  onVoiceCfg?(c: { ice: RTCIceServer[] }): void;
+  onVoicePeers?(pids: number[]): void;
+  onVoiceSignal?(from: number, d: VoiceSignal): void;
 }
 
 /** Gemeinsame Schnittstelle für Online-Server und lokale (Offline-)Simulation. */
@@ -55,6 +60,8 @@ export interface GameConnection {
   chat(text: string, team: boolean): void;
   /** Nur online: Spieler melden (Server speichert die Meldung zur manuellen Prüfung) */
   report?(target: number, reason: ReportReasonId): void;
+  /** Nur online: WebRTC-Signal an einen Teamkameraden (der Server leitet nur innerhalb des Teams weiter) */
+  voiceSignal?(to: number, d: VoiceSignal): void;
   team(t: Team): void;
   ping(rtt: number): void;
   /** Nur lokal: Simulation weiterlaufen lassen (wird vom Game-Loop aufgerufen). */
@@ -218,6 +225,9 @@ export class OnlineConnection implements GameConnection {
     on(MSG.ROSTER, (m) => this.h!.onRoster(m));
     on(MSG.RESULT, (m) => this.h!.onResult(m));
     on(MSG.PONG, (m: { t: number; st: number }) => this.h!.onPong(m.t, m.st));
+    on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => this.h!.onVoiceCfg?.(m));
+    on(MSG.VOICE_PEERS, (m: number[]) => this.h!.onVoicePeers?.(m));
+    on(MSG.VOICE_SIGNAL, (m: { from: number; d: VoiceSignal }) => this.h!.onVoiceSignal?.(m.from, m.d));
     room.onDrop(() => this.h?.onStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
     room.onReconnect(() => {
       this.h?.onStatus('connected');
@@ -241,6 +251,9 @@ export class OnlineConnection implements GameConnection {
       else if (x.type === MSG.EVENTS) h.onEvents(x.msg as SimEvent[]);
       else if (x.type === MSG.ROSTER) h.onRoster(x.msg as RosterEntry[]);
       else if (x.type === MSG.RESULT) h.onResult(x.msg as ResultMsg);
+      else if (x.type === MSG.VOICE_CFG) h.onVoiceCfg?.(x.msg as { ice: RTCIceServer[] });
+      else if (x.type === MSG.VOICE_PEERS) h.onVoicePeers?.(x.msg as number[]);
+      else if (x.type === MSG.VOICE_SIGNAL) h.onVoiceSignal?.((x.msg as { from: number }).from, (x.msg as { d: VoiceSignal }).d);
     }
   }
   sendCmds(cmds: UserCmd[]) {
@@ -254,6 +267,9 @@ export class OnlineConnection implements GameConnection {
   }
   report(target: number, reason: ReportReasonId) {
     this.room.send(MSG.REPORT, { target, reason });
+  }
+  voiceSignal(to: number, d: VoiceSignal) {
+    this.room.send(MSG.VOICE_SIGNAL, { to, d });
   }
   team(t: Team) {
     this.room.send(MSG.TEAM, { team: t });

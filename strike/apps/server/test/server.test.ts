@@ -41,16 +41,22 @@ interface Tracked {
   roster?: RosterEntry[];
   events: SimEvent[];
   result?: any;
+  voiceCfg?: { ice: { urls: string[] }[] };
+  voicePeers?: number[];
+  voiceIn: { from: number; d: any }[];
 }
 
 function track(room: Room): Tracked {
-  const t: Tracked = { room, events: [] };
+  const t: Tracked = { room, events: [], voiceIn: [] };
   room.onMessage(MSG.INFO, (m: MatchInfo) => (t.info = m));
   room.onMessage(MSG.SNAP, (m: Snapshot) => (t.snap = m));
   room.onMessage(MSG.ROSTER, (m: RosterEntry[]) => (t.roster = m));
   room.onMessage(MSG.EVENTS, (m: SimEvent[]) => t.events.push(...m));
   room.onMessage(MSG.RESULT, (m: unknown) => (t.result = m));
   room.onMessage(MSG.PONG, () => {});
+  room.onMessage(MSG.VOICE_CFG, (m: Tracked['voiceCfg']) => (t.voiceCfg = m));
+  room.onMessage(MSG.VOICE_PEERS, (m: number[]) => (t.voicePeers = m));
+  room.onMessage(MSG.VOICE_SIGNAL, (m: { from: number; d: any }) => t.voiceIn.push(m));
   return t;
 }
 
@@ -177,6 +183,40 @@ describe('Unranked-Raum', () => {
     expect((await store.reports(10)).filter((r) => r.targetId === b.data.user.id)).toHaveLength(1);
     await ra.room.leave();
     await rb.room.leave();
+  });
+
+  it('Voice-Signalisierung: nur zwischen Teammitgliedern, Partnerliste folgt Teamwechsel, ungültige Signale verworfen', async () => {
+    const toks = await Promise.all(['Vox', 'Gegner', 'Funk'].map((n) => api('/api/auth/guest', { name: n })));
+    const rs: Tracked[] = [];
+    for (const t of toks) rs.push(track(await sdk(t.data.token).joinOrCreate('casual', { mapId: 'neon' })));
+    await until(() => rs.every((r) => r.info && r.roster && r.voicePeers && r.voiceCfg), 5000, 'Info/Voice');
+    expect(rs[0].voiceCfg!.ice[0].urls[0]).toMatch(/^stun:/);
+    const teamOf = (r: Tracked) => r.roster!.find((p) => p.id === r.info!.you)!.team;
+    await until(() => rs.every((r) => r.roster!.filter((p) => !p.bot).length === 3), 4000, 'Roster');
+    // zwei im selben Team suchen, einer im anderen
+    const [x, y, z] = rs[0] && teamOf(rs[0]) === teamOf(rs[1]) ? [rs[0], rs[1], rs[2]] : teamOf(rs[0]) === teamOf(rs[2]) ? [rs[0], rs[2], rs[1]] : [rs[1], rs[2], rs[0]];
+    expect(teamOf(x)).toBe(teamOf(y));
+    expect(teamOf(z)).not.toBe(teamOf(x));
+    await until(() => x.voicePeers!.join() === String(y.info!.you) && z.voicePeers!.length === 0, 3000, 'Partnerlisten');
+
+    const sdp = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\n';
+    x.room.send(MSG.VOICE_SIGNAL, { to: y.info!.you, d: { t: 'offer', sdp } });
+    x.room.send(MSG.VOICE_SIGNAL, { to: z.info!.you, d: { t: 'offer', sdp } }); // Gegner: wird nicht zugestellt
+    x.room.send(MSG.VOICE_SIGNAL, { to: y.info!.you, d: { t: 'offer', sdp: '<script>' } }); // ungültig
+    x.room.send(MSG.VOICE_SIGNAL, { to: y.info!.you, d: { t: 'ice', c: { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host', sdpMid: '0', sdpMLineIndex: 0, extra: 'x' } } });
+    await until(() => y.voiceIn.length >= 2, 3000, 'Signal an Teamkamerad');
+    await wait(300);
+    expect(y.voiceIn).toHaveLength(2);
+    expect(y.voiceIn[0]).toEqual({ from: x.info!.you, d: { t: 'offer', sdp } });
+    expect(y.voiceIn[1].d).toEqual({ t: 'ice', c: { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host', sdpMid: '0', sdpMLineIndex: 0 } });
+    expect(z.voiceIn).toHaveLength(0);
+
+    // Teamwechsel des Gegners → Partnerlisten werden aktualisiert, danach darf er signalisieren
+    z.room.send(MSG.TEAM, { team: teamOf(x) });
+    await until(() => x.voicePeers!.includes(z.info!.you) && z.voicePeers!.length === 2, 3000, 'Teamwechsel');
+    z.room.send(MSG.VOICE_SIGNAL, { to: x.info!.you, d: { t: 'answer', sdp } });
+    await until(() => x.voiceIn.some((m) => m.from === z.info!.you && m.d.t === 'answer'), 3000, 'Signal nach Teamwechsel');
+    for (const r of rs) await r.room.leave();
   });
 
   it('Betreiber-Endpunkt für Meldungen existiert nur mit ADMIN_TOKEN', async () => {

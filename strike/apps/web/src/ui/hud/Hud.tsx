@@ -196,6 +196,56 @@ function Killfeed({ game }: { game: Game }) {
   );
 }
 
+/** Team-Sprachchat: wer gerade spricht, eigener Sendestatus, Hinweis bei fehlendem Mikrofon. */
+function VoicePanel({ game }: { game: Game }) {
+  const v = useHud(game.hud, (s) => s.voice);
+  const roster = useHud(game.hud, (s) => s.roster);
+  const you = useHud(game.hud, (s) => s.you);
+  const team = useHud(game.hud, (s) => s.team);
+  const keys = useSettings().keys;
+  if (!v || v.mode === 'off') return null;
+  const name = (pid: number) => roster.find((r) => r.id === pid)?.name ?? `#${pid}`;
+  const speaking = v.peers.filter((p) => p.speaking);
+  const linked = v.peers.filter((p) => p.state === 'connected').length;
+  const failed = v.peers.filter((p) => p.state === 'failed').length;
+  return (
+    <div className={`voice-panel t${team}`} data-testid="voice-panel" data-linked={linked}>
+      {v.transmitting && (
+        <div className="voice-row me" data-testid="voice-tx">
+          <MicIcon level={v.level} />
+          <span>{name(you)}</span>
+          <span className="voice-tag">sendet</span>
+        </div>
+      )}
+      {speaking.map((p) => (
+        <div key={p.pid} className="voice-row" data-testid="voice-speaking">
+          <MicIcon level={0.08} />
+          <span>{name(p.pid)}</span>
+        </div>
+      ))}
+      {!v.transmitting && !speaking.length && v.peers.length > 0 && (
+        <div className="voice-idle muted small">
+          Team-Voice {linked}/{v.peers.length}
+          {v.mode === 'ptt' ? ` · ${keyLabel(keys.voice)} halten` : ' · Sprachaktivierung'}
+          {failed > 0 && <span className="warn"> · {failed} ohne Verbindung</span>}
+        </div>
+      )}
+      {v.mic === 'denied' && <div className="voice-idle warn small">Mikrofon blockiert</div>}
+    </div>
+  );
+}
+
+function MicIcon({ level }: { level: number }) {
+  const h = Math.max(0, Math.min(1, (20 * Math.log10(Math.max(1e-6, level)) + 50) / 44));
+  return (
+    <svg className="mic-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <rect x="5" y="1.5" width="6" height="9" rx="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <rect x="6.2" y={2.7 + 6.6 * (1 - h)} width="3.6" height={6.6 * h} rx="1.6" fill="currentColor" />
+      <path d="M3 8a5 5 0 0 0 10 0M8 13v2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function Chat({ game }: { game: Game }) {
   const now = useTicker(1000);
   const chat = useHud(game.hud, (s) => s.chat);
@@ -457,6 +507,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <HitAndDamage game={game} />
       <div className="tl">
         <Minimap game={game} />
+        <VoicePanel game={game} />
       </div>
       <RoundBar game={game} />
       <Killfeed game={game} />
@@ -471,7 +522,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
       <div className="keyhint muted small">
-        {keyLabel(keys.buy)} Kaufen · {keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat · {keyLabel(keys.debug)} Debug · Esc Menü
+        {keyLabel(keys.buy)} Kaufen · {keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
       </div>
       {children}
     </div>

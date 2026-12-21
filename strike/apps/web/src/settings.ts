@@ -23,6 +23,7 @@ export type Action =
   | 'chat'
   | 'teamChat'
   | 'quickBuy'
+  | 'voice'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -46,6 +47,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   chat: 'Chat (alle)',
   teamChat: 'Chat (Team)',
   quickBuy: 'Schnellkauf (Loadout)',
+  voice: 'Sprechen (Team-Voice, gedrückt halten)',
   debug: 'Debug-Overlay',
 };
 
@@ -70,6 +72,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   chat: 'KeyY',
   teamChat: 'KeyU',
   quickBuy: 'F3',
+  voice: 'KeyV',
   debug: 'F2',
 };
 
@@ -113,6 +116,16 @@ export interface Settings {
   uiVolume: number;
   /** Umgebungsatmo (Wind, Stadt, Möwen …) */
   ambienceVolume: number;
+  /** Team-Sprachchat: Push-to-Talk, Sprachaktivierung oder aus */
+  voiceMode: 'ptt' | 'open' | 'off';
+  /** Lautstärke der Mitspieler 0..1 */
+  voiceVolume: number;
+  /** Mikrofonverstärkung 0..2 */
+  micGain: number;
+  /** Schwelle der Sprachaktivierung (RMS) */
+  voiceThreshold: number;
+  /** gewähltes Mikrofon ('' = Standard) */
+  micDevice: string;
   crosshair: CrosshairSettings;
   keys: Record<Action, string>;
   perfOverlay: boolean;
@@ -148,6 +161,11 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxVolume: 0.9,
   uiVolume: 0.6,
   ambienceVolume: 0.7,
+  voiceMode: 'ptt',
+  voiceVolume: 0.9,
+  micGain: 1,
+  voiceThreshold: 0.03,
+  micDevice: '',
   crosshair: { style: 'cross', color: '#4dff88', size: 6, gap: 4, thickness: 2, outline: true, dynamic: true, opacity: 1 },
   keys: { ...DEFAULT_KEYS },
   perfOverlay: true,

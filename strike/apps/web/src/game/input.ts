@@ -5,7 +5,7 @@ import { settings, type Action } from '../settings';
 const M_YAW = 0.022;
 const PITCH_LIMIT = 89 * DEG;
 
-export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'chat' | 'teamChat' | 'quickBuy' | 'debug' | 'escape';
+export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'debug' | 'escape';
 
 /**
  * Tastatur/Maus-Eingabe. Blickwinkel werden pro Mausereignis (nicht pro Tick) aktualisiert,
@@ -101,6 +101,11 @@ export class InputManager {
       this.onUi('escape');
       return;
     }
+    // Loslassen der Sprechtaste immer melden – auch wenn inzwischen Chat/Menü offen ist
+    if (!isDown && this.keyToAction.get(e.code) === 'voice') {
+      this.onUi('voiceUp');
+      return;
+    }
     if (this.suspended) return;
     if (!this.locked && e.code !== 'Tab') return;
     const a = this.keyToAction.get(e.code);
@@ -121,6 +126,10 @@ export class InputManager {
   private action(a: Action, isDown: boolean) {
     if (a === 'scoreboard') {
       this.onUi(isDown ? 'scoreboardDown' : 'scoreboardUp');
+      return;
+    }
+    if (a === 'voice') {
+      this.onUi(isDown ? 'voiceDown' : 'voiceUp');
       return;
     }
     if (!isDown) return;

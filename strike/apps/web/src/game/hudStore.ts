@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ModeId, RosterEntry, RoundInfo, Team } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
+import type { VoiceStatus } from '../net/voice';
 
 export interface KillEntry {
   id: number;
@@ -79,6 +80,8 @@ export interface HudState {
   inaccuracy: number;
   speed: number;
   serverName: string;
+  /** Team-Sprachchat (nur online) */
+  voice: VoiceStatus | null;
 }
 
 export const initialHud = (): HudState => ({
@@ -135,6 +138,7 @@ export const initialHud = (): HudState => ({
   inaccuracy: 0,
   speed: 0,
   serverName: '',
+  voice: null,
 });
 
 export class HudStore {

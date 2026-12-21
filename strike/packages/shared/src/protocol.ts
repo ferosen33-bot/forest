@@ -250,6 +250,12 @@ export const MSG = {
   RESYNC: 'y',
   /** Client → Server: Spieler melden { target: pid, reason } */
   REPORT: 'rp',
+  /** Server → Client: Sprachchat-Konfiguration { ice: ICE-Server } */
+  VOICE_CFG: 'vc',
+  /** Server → Client: Spieler-IDs, mit denen eine Sprachverbindung erlaubt ist (Teammitglieder) */
+  VOICE_PEERS: 'vp',
+  /** beide Richtungen: WebRTC-Signalisierung { to | from, d } – der Server leitet nur innerhalb des Teams weiter */
+  VOICE_SIGNAL: 'vs',
 } as const;
 
 export const REPORT_REASONS = { aim: 'Cheat: Zielhilfe', wall: 'Cheat: Wallhack', grief: 'Absichtliches Sabotieren', abuse: 'Beleidigung' } as const;

@@ -46,6 +46,7 @@ export function PauseMenu({ game }: { game: Game }) {
             </Button>
           </div>
         )}
+        <VoiceMates game={game} />
         <Button onClick={() => setSettingsOpen(true)}>Einstellungen</Button>
         {!confirmLeave ? (
           <Button kind="danger" onClick={() => (ranked || isHost ? setConfirmLeave(true) : void game.leave())} testId="leave">
@@ -65,6 +66,39 @@ export function PauseMenu({ game }: { game: Game }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const STATE_LABEL: Record<string, string> = {
+  new: 'verbinde …',
+  connecting: 'verbinde …',
+  connected: 'verbunden',
+  disconnected: 'unterbrochen',
+  failed: 'keine Verbindung (Firewall/NAT)',
+  closed: 'getrennt',
+};
+
+/** Teamkameraden im Sprachchat: Verbindungsstatus und Stummschalten. */
+function VoiceMates({ game }: { game: Game }) {
+  const v = useHud(game.hud, (s) => s.voice);
+  const roster = useHud(game.hud, (s) => s.roster);
+  if (!game.voice || !v) return null;
+  if (v.mode === 'off') return <div className="muted small">Team-Voice ist ausgeschaltet (Einstellungen → Audio).</div>;
+  const name = (pid: number) => roster.find((r) => r.id === pid)?.name ?? `#${pid}`;
+  return (
+    <div className="voice-mates" data-testid="voice-mates">
+      <div className="muted small">Team-Voice{v.peers.length ? '' : ': keine menschlichen Teamkameraden verbunden'}</div>
+      {v.peers.map((p) => (
+        <div key={p.pid} className="voice-mate">
+          <span>
+            {name(p.pid)} <span className={`state ${p.state === 'failed' ? 'warn' : 'muted'}`}>{STATE_LABEL[p.state] ?? p.state}</span>
+          </span>
+          <Button onClick={() => game.voice?.mute(p.pid, !p.muted)} testId={`voice-mute-${p.pid}`}>
+            {p.muted ? 'Stumm aufheben' : 'Stummschalten'}
+          </Button>
+        </div>
+      ))}
     </div>
   );
 }
