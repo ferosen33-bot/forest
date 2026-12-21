@@ -336,6 +336,7 @@ function Center({ game }: { game: Game }) {
   const now = useTicker(250);
   const c = useHud(game.hud, (s) => s.center);
   const spectating = useHud(game.hud, (s) => s.spectating);
+  const kc = useHud(game.hud, (s) => s.killcam);
   const alive = useHud(game.hud, (s) => s.alive);
   const action = useHud(game.hud, (s) => s.action);
   const team = useHud(game.hud, (s) => s.team);
@@ -356,7 +357,7 @@ function Center({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {!alive && !loading && team !== 0 && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
+      {!alive && !loading && team !== 0 && !kc && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
     </>
   );
 }
@@ -504,6 +505,28 @@ function TrainingPanel({ game }: { game: Game }) {
   );
 }
 
+function KillcamOverlay({ game }: { game: Game }) {
+  const k = useHud(game.hud, (s) => s.killcam);
+  const s = useSettings();
+  if (!k) return null;
+  return (
+    <div className="killcam" data-testid="killcam">
+      <div className="kc-frame" />
+      <div className="kc-banner">
+        <span className="kc-tag">KILLCAM</span>
+        <span>
+          Getötet von <b>{k.killer}</b> · {k.weapon}
+          {k.hs ? ' · Kopfschuss' : ''}
+        </span>
+      </div>
+      <div className="kc-bar">
+        <div style={{ width: `${Math.round(k.progress * 100)}%` }} />
+      </div>
+      <div className="kc-skip muted small">[{keyLabel(s.keys.jump)}] überspringen · zeigt nur, was dein Team gesehen hat</div>
+    </div>
+  );
+}
+
 function TutorialPanel({ game }: { game: Game }) {
   const t = useHud(game.hud, (s) => s.tutorial);
   const s = useSettings();
@@ -609,6 +632,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <DebugPanel game={game} />
       <TrainingPanel game={game} />
       <TutorialPanel game={game} />
+      <KillcamOverlay game={game} />
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}

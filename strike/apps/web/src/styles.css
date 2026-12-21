@@ -1540,3 +1540,64 @@ h3 {
   height: 34px;
   border-radius: 4px;
 }
+
+/* Killcam */
+.killcam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.killcam .kc-frame {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 160px rgba(200, 30, 30, 0.35);
+  border: 2px solid rgba(255, 80, 80, 0.35);
+}
+.killcam .kc-banner {
+  position: absolute;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  background: rgba(10, 12, 16, 0.78);
+  border-radius: 6px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.killcam .kc-tag {
+  color: #ff5a5a;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.killcam .kc-bar {
+  position: absolute;
+  top: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.killcam .kc-bar div {
+  height: 100%;
+  background: #ff5a5a;
+}
+.killcam .kc-skip {
+  position: absolute;
+  top: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.xh-code {
+  margin-top: 10px;
+}
+.xh-code input {
+  font-family: ui-monospace, monospace;
+  min-width: 0;
+  flex: 1;
+}

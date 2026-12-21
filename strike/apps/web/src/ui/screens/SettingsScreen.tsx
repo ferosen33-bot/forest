@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { openMic, rms, type MicChain } from '../../net/voice';
-import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
+import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
 import { useSettings } from './LoadoutScreen';
@@ -90,6 +90,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Sichtfeld (horizontal, 16:9)" value={s.fov} min={80} max={110} step={1} onChange={(v) => set({ fov: v })} fmt={(v) => `${v}°`} />
             <Slider label="Waffen-Sichtfeld" value={s.viewmodelFov} min={50} max={80} step={1} onChange={(v) => set({ viewmodelFov: v })} fmt={(v) => `${v}°`} />
             <Toggle label="Waffe wippt beim Laufen" value={s.viewmodelBob} onChange={(v) => set({ viewmodelBob: v })} />
+            <Toggle label="Killcam nach dem Tod (Unranked/offline, Leertaste überspringt)" value={s.killcam} onChange={(v) => set({ killcam: v })} />
             <Select
               label="FPS-Limit"
               value={String(s.fpsCap)}
@@ -241,7 +242,52 @@ function CrosshairEditor({ c }: { c: CrosshairSettings }) {
         <Slider label="Deckkraft" value={c.opacity} min={0.2} max={1} step={0.05} onChange={(v) => set({ opacity: v })} />
         <Toggle label="Umrandung" value={c.outline} onChange={(v) => set({ outline: v })} />
         <Toggle label="Dynamisch (zeigt aktuelle Streuung)" value={c.dynamic} onChange={(v) => set({ dynamic: v })} />
+        <CrosshairCode c={c} />
       </div>
+    </div>
+  );
+}
+
+/** Fadenkreuz als Text-Code teilen bzw. einen Code übernehmen */
+function CrosshairCode({ c }: { c: CrosshairSettings }) {
+  const [input, setInput] = useState('');
+  const [msg, setMsg] = useState('');
+  const code = crosshairToCode(c);
+  return (
+    <div className="xh-code">
+      <label className="row">
+        <span>Code</span>
+        <input readOnly value={code} data-testid="xh-code" onFocus={(e) => e.target.select()} />
+        <button
+          className="btn ghost small"
+          onClick={() => {
+            void navigator.clipboard?.writeText(code).then(
+              () => setMsg('kopiert'),
+              () => setMsg('Kopieren nicht erlaubt – Code markieren und selbst kopieren'),
+            );
+          }}
+        >
+          Kopieren
+        </button>
+      </label>
+      <label className="row">
+        <span>Übernehmen</span>
+        <input value={input} placeholder="XH1_…" onChange={(e) => setInput(e.target.value)} data-testid="xh-import" />
+        <button
+          className="btn ghost small"
+          data-testid="xh-apply"
+          onClick={() => {
+            const x = codeToCrosshair(input);
+            if (!x) return setMsg('Ungültiger Code');
+            settings.set({ crosshair: x });
+            setInput('');
+            setMsg('übernommen');
+          }}
+        >
+          Übernehmen
+        </button>
+      </label>
+      {msg && <div className="muted small" data-testid="xh-msg">{msg}</div>}
     </div>
   );
 }

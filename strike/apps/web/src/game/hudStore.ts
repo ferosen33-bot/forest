@@ -80,6 +80,8 @@ export interface HudState {
   training: { shots: number; hits: number; hs: number; last: { dist: number; region: string; dmg: number } | null; speed: number; reactionMs: number | null };
   /** Grundkurs (nur Training mit tutorial) */
   tutorial: import('./tutorial').TutorialState | null;
+  /** Killcam läuft (Wiederholung aus Sicht des Gegners) */
+  killcam: { killer: string; weapon: string; hs: boolean; progress: number } | null;
   recoil: { pattern: [number, number][]; index: number; yaw: number; pitch: number } | null;
   inaccuracy: number;
   speed: number;
@@ -142,6 +144,7 @@ export const initialHud = (): HudState => ({
   perf: { fps: 0, frameMs: 0, p99: 0, worst: 0, calls: 0, tris: 0, scale: 1, gpu: '' },
   training: { shots: 0, hits: 0, hs: 0, last: null, speed: 0, reactionMs: null },
   tutorial: null,
+  killcam: null,
   recoil: null,
   inaccuracy: 0,
   speed: 0,

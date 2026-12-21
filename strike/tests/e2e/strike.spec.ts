@@ -65,6 +65,26 @@ test('Einstellungen werden lokal gespeichert', async ({ page }) => {
   expect(s.keys.reload).toBe('KeyT');
 });
 
+test('Fadenkreuz-Code übernehmen und Waffen-Skin wählen (bleibt nach Neuladen)', async ({ page }) => {
+  await lowGraphics(page);
+  await page.goto('/');
+  await page.click('[data-testid=menu-settings]');
+  await page.click('[data-testid=settings-tab-crosshair]');
+  await page.fill('[data-testid=xh-import]', 'XH1_1_ff00aa_7.5_-1_1.5_85_0_1');
+  await page.click('[data-testid=xh-apply]');
+  await expect(page.getByTestId('xh-code')).toHaveValue('XH1_1_ff00aa_7.5_-1_1.5_85_0_1');
+  await page.fill('[data-testid=xh-import]', 'Unsinn');
+  await page.click('[data-testid=xh-apply]');
+  await expect(page.getByTestId('xh-msg')).toHaveText('Ungültiger Code');
+  await page.click('[data-testid=back]');
+  await page.click('[data-testid=menu-loadout]');
+  await page.click('[data-testid=skin-carbon]');
+  await page.reload();
+  const s = await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1')!));
+  expect(s.crosshair).toMatchObject({ style: 'dot', color: '#ff00aa', gap: -1, opacity: 0.85, outline: false });
+  expect(s.skins).toEqual({ ak: 'carbon' });
+});
+
 test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

@@ -59,6 +59,7 @@ import { preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
+import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 interface Sample {
   t: number;
@@ -455,6 +456,7 @@ export class Game {
     this.snapTimes.push(now);
     while (this.snapTimes.length && now - this.snapTimes[0] > 1000) this.snapTimes.shift();
     this.lastSnap = s;
+    this.kcRec.push(s.t, s.pl);
     if (!this.world || !this.pred) return;
     // Türen (ZE)
     if (s.doors && this.map) {
@@ -660,6 +662,7 @@ export class Game {
     for (const e of list) {
       switch (e.e) {
         case 'shot': {
+          if (!this.killcam) this.kcRec.pushShot({ t: this.lastSnap?.t ?? 0, p: e.p, w: e.w, o: e.o, h: e.h });
           const def = weaponByIndex(e.w);
           const o = new THREE.Vector3(...e.o);
           if (e.p === this.you) {
@@ -744,7 +747,10 @@ export class Game {
           };
           // Infektionen stehen bereits als „infiziert“ im Killfeed (eigenes Ereignis)
           if (e.w !== 'claws' && (!e.npc || e.a === this.you)) this.hud.patch({ killfeed: [...this.hud.get().killfeed.filter((x) => now - x.t < 7).slice(-5), k] });
-          if (e.v === this.you) this.deadSince = now;
+          if (e.v === this.you) {
+            this.deadSince = now;
+            this.queueKillcam(e.a, e.w, e.hs, !!e.npc);
+          }
           break;
         }
         case 'snd':
@@ -1125,6 +1131,12 @@ export class Game {
       sw,
     };
     if (cmd.buttons & BTN.INSPECT && pred.alive) this.vm?.inspect();
+    if (this.killcam && (pred.alive || (cmd.buttons & BTN.JUMP && nowSec - this.killcam.startedAt / 1000 > 0.4))) this.endKillcam();
+    if (this.kcPending && (pred.alive || nowSec * 1000 >= this.kcPending.at)) {
+      const k = this.kcPending;
+      this.kcPending = null;
+      if (!pred.alive) this.startKillcam(k);
+    }
     const prevPos = { ...pred.move.pos };
     const wasGround = pred.move.onGround;
     const out = pred.step(cmd);
@@ -1220,7 +1232,12 @@ export class Game {
     let eye: THREE.Vector3;
     let yaw = this.input.yaw,
       pitch = this.input.pitch;
-    if (pred.alive) {
+    const kcv = !pred.alive && this.killcam ? this.killcamView() : null;
+    if (kcv) {
+      eye = kcv.eye;
+      yaw = kcv.yaw;
+      pitch = kcv.pitch;
+    } else if (pred.alive) {
       const p = pred.move.pos,
         q = pred.prevPos;
       eye = new THREE.Vector3(q.x + (p.x - q.x) * alpha + pred.smooth.x, q.y + (p.y - q.y) * alpha + pred.smooth.y + eyeHeight(pred.move.duck), q.z + (p.z - q.z) * alpha + pred.smooth.z);
@@ -1337,30 +1354,43 @@ export class Game {
   }
 
   private updateRemotes(now: number, dt: number) {
-    const rt = this.renderTick(now);
+    const kc = this.killcam;
+    const rt = kc ? this.killcamTick() : this.renderTick(now);
     const nowS = now / 1000;
     this.camera.updateMatrixWorld();
     lodFrustum.setFromProjectionMatrix(lodMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-    for (const r of this.remotes.values()) {
-      if (!r.buf.length) {
-        if (r.model) r.model.root.visible = false;
-        continue;
-      }
-      // Samples um rt finden
-      let a = r.buf[0],
-        b = r.buf[0];
-      for (let i = 0; i < r.buf.length; i++) {
-        if (r.buf[i].t <= rt) a = r.buf[i];
-        if (r.buf[i].t >= rt) {
-          b = r.buf[i];
-          break;
+    if (kc) this.killcamShots(rt);
+    for (const r of kc ? this.killcamRemotes() : this.remotes.values()) {
+      let A: PlayerSnap, B: PlayerSnap, f: number, span: number;
+      if (kc) {
+        // Killcam: Zustand aus der aufbewahrten Geschichte
+        const k = this.kcRec.sample(r.id, rt);
+        if (!k) {
+          if (r.model) r.model.root.visible = false;
+          continue;
         }
-        b = r.buf[i];
-      }
-      const span = b.t - a.t;
-      const f = span > 0 ? Math.min(1, Math.max(0, (rt - a.t) / span)) : 1;
-      const A = a.s,
+        ({ A, B, f, span } = k);
+      } else {
+        if (!r.buf.length) {
+          if (r.model) r.model.root.visible = false;
+          continue;
+        }
+        // Samples um rt finden
+        let a = r.buf[0],
+          b = r.buf[0];
+        for (let i = 0; i < r.buf.length; i++) {
+          if (r.buf[i].t <= rt) a = r.buf[i];
+          if (r.buf[i].t >= rt) {
+            b = r.buf[i];
+            break;
+          }
+          b = r.buf[i];
+        }
+        span = b.t - a.t;
+        f = span > 0 ? Math.min(1, Math.max(0, (rt - a.t) / span)) : 1;
+        A = a.s;
         B = b.s;
+      }
       // Teleport (Respawn) nicht interpolieren
       const jump = Math.hypot(B[1] - A[1], B[3] - A[3]) > 3;
       const ff = jump ? 1 : f;
@@ -1399,6 +1429,7 @@ export class Game {
         dt,
         nowS,
       );
+      if (kc && r.id === kc.plan.killer) r.model.root.visible = false;
     }
     // NPC-Zombies
     for (const n of this.npcs.values()) {
@@ -1593,6 +1624,102 @@ export class Game {
     void this.lastHitT;
   }
   private vmTeam: Team = 0;
+
+  // ------------------------------------------------------------------ Killcam
+
+  private kcRec = new KillcamRecorder(GAME.tickRate);
+  private kcPending: { plan: KillcamPlan; at: number; killer: string; weapon: string; hs: boolean } | null = null;
+  private killcam: { plan: KillcamPlan; startedAt: number; lastT: number; killer: string; weapon: string; hs: boolean } | null = null;
+  private kcSelf: Remote | null = null;
+
+  /** Killcam nur in Unranked/offline gegen Bots (nicht Ranked, nicht Zombie Escape, nicht Training) */
+  private killcamAllowed() {
+    return this.s.killcam && this.info?.mode === 'casual' && !this.bench;
+  }
+
+  private queueKillcam(killer: number, weapon: string, hs: boolean, npc: boolean) {
+    if (npc || !killer || killer === this.you || !this.killcamAllowed() || !this.lastSnap) return;
+    const plan = this.kcRec.plan(killer, this.you, this.lastSnap.t);
+    if (!plan) return;
+    // kurz den eigenen Tod zeigen, dann abspielen
+    this.kcPending = { plan, at: performance.now() + 1100, killer: this.name(killer), weapon: WEAPON_BY_ID[weapon]?.name ?? weapon, hs };
+  }
+
+  private startKillcam(k: NonNullable<Game['kcPending']>) {
+    this.killcam = { plan: k.plan, startedAt: performance.now(), lastT: k.plan.from, killer: k.killer, weapon: k.weapon, hs: k.hs };
+    this.hud.patch({ killcam: { killer: k.killer, weapon: k.weapon, hs: k.hs, progress: 0 } });
+  }
+
+  private endKillcam() {
+    this.killcam = null;
+    if (this.kcSelf?.model) {
+      this.kcSelf.model.dispose();
+      this.kcSelf.model = null;
+    }
+    this.kcSelf = null;
+    // Lebende Modelle wieder aus dem Live-Puffer setzen (nächstes Bild)
+    for (const r of this.remotes.values()) r.lastPos = null;
+    this.hud.patch({ killcam: null });
+  }
+
+  /** Abspielzeitpunkt (Server-Tick); am Ende kurz stehen bleiben, dann beenden */
+  private killcamTick() {
+    const k = this.killcam!;
+    const t = k.plan.from + ((performance.now() - k.startedAt) / 1000) * GAME.tickRate;
+    const prog = Math.min(1, (t - k.plan.from) / (k.plan.to - k.plan.from));
+    if (Math.abs(prog - (this.hud.get().killcam?.progress ?? 0)) > 0.02) this.hud.patch({ killcam: { ...this.hud.get().killcam!, progress: prog } });
+    if (t > k.plan.to + GAME.tickRate * 0.8) queueMicrotask(() => this.killcam === k && this.endKillcam());
+    return Math.min(t, k.plan.to);
+  }
+
+  /** Spieler, die in der Wiederholung vorkommen – einschließlich des eigenen (sonst nie gezeichneten) Körpers */
+  private killcamRemotes(): Remote[] {
+    const k = this.killcam!;
+    const out: Remote[] = [];
+    for (const id of this.kcRec.idsBetween(k.plan.from, k.plan.to)) {
+      if (id === this.you) {
+        if (!this.kcSelf) this.kcSelf = { id, model: null, kind: null, buf: [], last: null, vx: 0, vz: 0, stepAcc: 0, lastPos: null };
+        out.push(this.kcSelf);
+      } else {
+        const r = this.remotes.get(id);
+        if (r) out.push(r);
+      }
+    }
+    // Wer nicht in der Wiederholung vorkommt, ist ausgeblendet
+    for (const r of this.remotes.values()) if (!out.includes(r) && r.model) r.model.root.visible = false;
+    return out;
+  }
+
+  /** Mündungsfeuer, Leuchtspuren und Schussgeräusch des Gegners in der Wiederholung */
+  private killcamShots(rt: number) {
+    const k = this.killcam!;
+    for (const sh of this.kcRec.shotsBetween(k.lastT, rt)) {
+      const def = weaponByIndex(sh.w);
+      if (!def || def.category === 'knife' || def.category === 'grenade') continue;
+      const o = new THREE.Vector3(...sh.o);
+      const first = sh.h[0] ? new THREE.Vector3(...sh.h[0]) : o.clone();
+      const dir = first.clone().sub(o).normalize();
+      const muzzle = o.clone().addScaledVector(dir, 0.6);
+      muzzle.y -= 0.12;
+      if (sh.p !== k.plan.killer) this.effects?.muzzleFlash(muzzle, 0.5, this.s.effects !== 'low');
+      for (const h of sh.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
+      audio.gunshot(def, o, sh.p === k.plan.killer);
+    }
+    k.lastT = rt;
+  }
+
+  /** Kamera im Auge des Gegners */
+  private killcamView(): { eye: THREE.Vector3; yaw: number; pitch: number } | null {
+    const k = this.killcam!;
+    const s = this.kcRec.sample(k.plan.killer, this.killcamTick());
+    if (!s) return null;
+    const { A, B, f } = s;
+    const x = A[1] + (B[1] - A[1]) * f,
+      y = A[2] + (B[2] - A[2]) * f,
+      z = A[3] + (B[3] - A[3]) * f;
+    const duck = A[6] + (B[6] - A[6]) * f;
+    return { eye: new THREE.Vector3(x, y + eyeHeight(duck), z), yaw: lerpAngle(A[4], B[4], f), pitch: A[5] + (B[5] - A[5]) * f };
+  }
 
   /** Grundkurs (nur Offline-Training mit tutorial) */
   readonly tutorial: Tutorial | null;

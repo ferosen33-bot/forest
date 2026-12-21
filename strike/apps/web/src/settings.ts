@@ -88,6 +88,38 @@ export interface CrosshairSettings {
   opacity: number;
 }
 
+const XH_STYLES: CrosshairSettings['style'][] = ['cross', 'dot', 'cross_dot', 'circle'];
+const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Fadenkreuz-Code zum Teilen, z. B. „XH1_0_4dff88_6_4_2_100_1_1“ (Trenner „_“, weil der Abstand negativ sein kann)
+ * (Stil, Farbe, Länge, Abstand, Dicke, Deckkraft in %, Umrandung, dynamisch).
+ */
+export function crosshairToCode(c: CrosshairSettings): string {
+  const n = (v: number) => String(Math.round(v * 10) / 10);
+  return ['XH1', XH_STYLES.indexOf(c.style), c.color.replace('#', '').toLowerCase(), n(c.size), n(c.gap), n(c.thickness), Math.round(c.opacity * 100), c.outline ? 1 : 0, c.dynamic ? 1 : 0].join('_');
+}
+
+/** Liest einen Fadenkreuz-Code; ungültige Codes ergeben null (Werte werden auf die Reglerbereiche begrenzt). */
+export function codeToCrosshair(code: string): CrosshairSettings | null {
+  const p = code.trim().split('_');
+  if (p.length !== 9 || p[0].toUpperCase() !== 'XH1') return null;
+  const style = XH_STYLES[Number(p[1])];
+  if (!style || !/^[0-9a-fA-F]{6}$/.test(p[2])) return null;
+  const nums = [p[3], p[4], p[5], p[6]].map(Number);
+  if (nums.some((v) => !Number.isFinite(v)) || !/^[01]$/.test(p[7]) || !/^[01]$/.test(p[8])) return null;
+  return {
+    style,
+    color: `#${p[2].toLowerCase()}`,
+    size: clampNum(nums[0], 1, 20),
+    gap: clampNum(nums[1], -2, 12),
+    thickness: clampNum(nums[2], 0.5, 5),
+    opacity: clampNum(nums[3] / 100, 0.2, 1),
+    outline: p[7] === '1',
+    dynamic: p[8] === '1',
+  };
+}
+
 export interface Loadout {
   /** Bevorzugte Primärwaffe je Team (Schnellkauf) */
   primary: { 1: string; 2: string };
@@ -133,6 +165,8 @@ export interface Settings {
   netOverlay: boolean;
   viewmodelFov: number;
   viewmodelBob: boolean;
+  /** Killcam nach dem eigenen Tod (nur Unranked/offline) */
+  killcam: boolean;
   showHitboxes: boolean;
   loadout: Loadout;
   /** Waffen-Skins (Waffen-ID → Skin-ID), rein kosmetisch */
@@ -175,6 +209,7 @@ export const DEFAULT_SETTINGS: Settings = {
   netOverlay: false,
   viewmodelFov: 68,
   viewmodelBob: true,
+  killcam: true,
   showHitboxes: false,
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },
   skins: {},
