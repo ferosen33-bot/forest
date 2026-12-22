@@ -9,8 +9,7 @@ geschnitten. Am Inhalt wurde nichts erfunden oder hinzugefügt.
 
 Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Dazu gehören:
 
-- Ausrüstung der Figuren (Westen, Helme, Stiefel usw.), Granaten und die Zombie-Klauen
-- Kleidungs-/Tarnmuster der Figuren (über die Haut-Textur gemalt, siehe unten)
+- Team-Abzeichen der Figuren (AEGIS-Schild, RAVEN-Vogel)
 - das Zielfernrohr des Swift Scout
 - übrige Deko-Objekte (Laternen-Stelen mit LED-Ring, Buchs-Hecken in den Pflanzkübeln, Palmen, Markisen, Antennen usw.)
 - Near-Future-Elemente: LED-Lichtbänder, Glasfassaden-Bänder und Stahl-Lisenen an den Fassaden, Holo-Markierungen
@@ -159,16 +158,34 @@ by Colin.Greenall (https://sketchfab.com/Colin.Greenall) licensed under CC-BY-4.
 Änderungen (`tools/assets/prepare_zombie_arms.py`): Skelett und Hautgewichte ergänzt (das Original ist starr), Arm gestreckt und
 verlängert, rechter Arm gespiegelt, Texturen verkleinert, Haut fahler eingefärbt, Blut ergänzt.
 
-## Spielfiguren und Animationen – Quaternius (CC0)
+## Spielfiguren – Sketchfab (CC BY 4.0)
+
+Lizenz: http://creativecommons.org/licenses/by/4.0/
+
+| Verwendung | Werk | Autor |
+|---|---|---|
+| AEGIS, Überlebende (Kleidung) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
+| RAVEN, Überlebende (Kappe) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
+| Zombie im Schutzanzug | „Zombie Hazmat“, https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04 | LxNazarov (https://sketchfab.com/LxNazarov) |
+| Zombie (Mann) | „Zombie (Male 1)“, https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
+| Zombie (Frau) | „Zombie (Female 1)“, https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
+| Mutterzombie | „Zombie Mutant“, https://sketchfab.com/3d-models/zombie-mutant-795f6432ebcb4c39a2aa5039752be92a | L. (A2555) (https://sketchfab.com/A2555) |
+
+Änderungen (`tools/assets/prepare_figures.py`): in die Ruhehaltung und auf die Knochen unseres Skeletts umgerechnet (Modelle ohne
+Skelett: Gelenke und Hautgewichte ergänzt), Netze vereinfacht und um eine Fernstufe ergänzt, Texturen in einen Atlas je Figur
+zusammengefasst, je Team umgefärbt, Aufschriften und Hoheitszeichen entfernt, eigene Team-Abzeichen ergänzt. Der Mutterzombie trägt
+die Hose von „Zombie (Male 1)“, die Überlebenden kombinieren Teile beider Soldatenmodelle. Die Autoren stehen in keiner Verbindung zu
+diesem Projekt.
+
+## Skelett und Animationen der Figuren – Quaternius (CC0)
 
 | Verwendung | Quelle | Autor | Lizenz |
 |---|---|---|---|
-| Körpermodelle (männlich/weiblich), Skelett, Haut-/Normal-Texturen | „Universal Base Characters“, https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 |
+| Skelett und Hautgewichte des Grundkörpers (männlich) | „Universal Base Characters“, https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 |
 | Animationen (Idle, Gehen, Rennen, Ducken, Springen, Sterben, Zielen, Nachladen, Bombe legen, Werfen, Zombie-Bewegungen …) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
 
 Aufbereitet mit `tools/assets/prepare_characters.py`: Animationen auf die benötigten Clips gekürzt, Körper ohne
-Haare/Kleidung exportiert, Team-Kleidung (Tarnmuster, Falten, Sturmhaube, zerrissene Zombie-Kleidung, Blut)
-prozedural auf die Haut-Textur gemalt.
+Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber).
 
 ## Geräusche
 

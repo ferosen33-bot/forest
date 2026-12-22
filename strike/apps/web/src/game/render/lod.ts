@@ -8,6 +8,8 @@ export const LOD = {
   near: 25,
   /** bis hier jedes 2. Bild, darüber jedes 3. */
   mid: 50,
+  /** ab hier das vereinfachte Netz der Figur (Zielfernrohr verkürzt die Entfernung) */
+  mesh: 20,
   /** ab hier kein Schattenwurf mehr */
   shadow: 38,
   /** außerhalb des Sichtkegels: jedes 6. Bild (Position/Ausrichtung laufen weiter jedes Bild) */

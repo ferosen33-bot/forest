@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MOVEMENT, clamp, hullHeight, type ReloadInfo, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { CharGun, type DropPart } from './charGun';
-import { RigCharacter, onRigReady, rigReady, type BodyType, type LookOptions } from './rig';
+import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import { AnimThrottle, LOD, animInterval } from './lod';
 
 /**
@@ -118,6 +118,7 @@ export class CharacterModel {
   // Detailstufe (lod.ts)
   private throttle: AnimThrottle;
   private lodInterval = 1;
+  private lodFar = false;
   private shadowOn = true;
   private shadowKey = '';
   private lodAlive = true;
@@ -141,31 +142,28 @@ export class CharacterModel {
     }
   }
 
-  /** Körperbau/Look je Figurentyp */
-  private rigSpec(): { body: BodyType; look: LookOptions; accent: number } {
-    const k = this.kind;
-    const female = (Math.imul(this.seed + 7, 2654435761) >>> 0) % 3 === 1;
-    switch (k) {
+  /** Figur und Färbung je Typ; gewöhnliche Zombies wechseln je nach Spieler */
+  private rigSpec(): { figure: Figure; tint?: number; glow?: number } {
+    const n = Math.imul(this.seed + 7, 2654435761) >>> 0;
+    switch (this.kind) {
       case 'raven':
-        return { body: female ? 'female' : 'male', look: { look: 'raven' }, accent: 0xff7a1a };
       case 'aegis':
-        return { body: female ? 'female' : 'male', look: { look: 'aegis' }, accent: 0x4cc3ff };
       case 'survivor':
-        return { body: female ? 'female' : 'male', look: { look: 'survivor' }, accent: 0xffd166 };
+        return { figure: this.kind };
       case 'zombie_fast':
-        return { body: 'female', look: { look: 'zombie', glowEyes: 0xd8ff6a }, accent: 0 };
+        return { figure: 'zwoman', glow: 0xd8ff6a };
       case 'zombie_heavy':
-        return { body: 'male', look: { look: 'zombie', tint: 0xa9aaa2, glowEyes: 0xd8ff6a }, accent: 0 };
+        return { figure: 'hazmat', glow: 0xd8ff6a };
       case 'mother':
-        return { body: 'male', look: { look: 'zombie', tint: 0x9c7c78, glowEyes: 0xff2a1a }, accent: 0 };
+        return { figure: 'mutant', glow: 0xff2a1a };
       default:
-        return { body: 'male', look: { look: 'zombie', glowEyes: 0xd8ff6a }, accent: 0 };
+        return { figure: (['zman', 'zwoman', 'hazmat'] as const)[n % 3], glow: 0xd8ff6a };
     }
   }
 
   private buildRig() {
     const sp = this.rigSpec();
-    this.rig = new RigCharacter(sp.body, sp.look, sp.accent, this.seed);
+    this.rig = new RigCharacter(sp.figure, sp);
     this.body.add(this.rig.object, this.rig.weaponHolder);
     this.weaponHolder = this.rig.weaponHolder;
   }
@@ -332,10 +330,9 @@ export class CharacterModel {
   private setCarriedBomb(on: boolean) {
     if (!this.rig) return;
     if (on && !this.carried) {
-      const A = this.rig.anatomy;
       const g = createCarriedBomb();
-      // aufrecht am Rucksack, Oberseite nach hinten; Modellraum: hinten = -Z
-      if (this.rig.attach(g, 'spine_03', new THREE.Vector3(0, A.chestY - 0.05, A.chestBack - 0.2), new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2))) this.carried = g;
+      // aufrecht auf der Rückenplatte, Oberseite nach hinten; Modellraum: hinten = -Z
+      if (this.rig.attach(g, 'spine_03', new THREE.Vector3(0, 1.17, this.rig.backZ - 0.004), new THREE.Euler(-Math.PI / 2, -Math.PI / 2, 0))) this.carried = g;
     }
     if (this.carried) this.carried.visible = on;
   }
@@ -354,9 +351,10 @@ export class CharacterModel {
     this.weaponId = id;
     this.weaponHolder.clear();
     this.gun = null;
-    if (def && def.category !== 'knife' && def.id !== 'claws') {
+    if (def && def.id !== 'claws') {
       const m = buildWeaponModel(def, false, skin);
-      m.scale.setScalar(this.rig ? 0.9 : 0.85);
+      // Granaten etwas größer, damit man sie in der Hand erkennt
+      m.scale.setScalar(!this.rig ? 0.85 : def.category === 'grenade' ? 1.3 : 0.9);
       m.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       this.weaponHolder.add(m);
       if (this.rig) {
@@ -370,6 +368,7 @@ export class CharacterModel {
   setLod(dist: number, onScreen: boolean) {
     this.lodInterval = animInterval(dist, onScreen);
     this.shadowOn = dist <= LOD.shadow;
+    this.lodFar = dist > LOD.mesh;
   }
 
   /** Aktuelles Animationsintervall (für Tests/Diagnose) */
@@ -402,8 +401,7 @@ export class CharacterModel {
       const speed = Math.hypot(s.vx, s.vz);
       const cat = s.weapon?.category;
       const armed = P.zombie || !s.weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
-      const mz = this.weaponHolder.getObjectByName('muzzle');
-      if (mz) this.rig.muzzleLocal.copy(mz.position).multiplyScalar(0.9);
+      this.rig.setFar(this.lodFar);
       this.applyShadow();
       // Zustandswechsel (Tod, erster Schuss) sofort zeigen, sonst nach Detailstufe drosseln
       const shot = s.firing && !this.lodFiring;

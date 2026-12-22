@@ -1379,7 +1379,9 @@ export class Game {
   private lodFor(m: CharacterModel, x: number, y: number, z: number) {
     const c = this.camera.position;
     lodSphere.center.set(x, y + 0.9, z);
-    m.setLod(Math.hypot(x - c.x, y - c.y, z - c.z), lodFrustum.intersectsSphere(lodSphere));
+    // Durchs Zielfernrohr zählt die scheinbare Entfernung
+    const zoom = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / 0.62);
+    m.setLod(Math.hypot(x - c.x, y - c.y, z - c.z) * zoom, lodFrustum.intersectsSphere(lodSphere));
   }
 
   private updateRemotes(now: number, dt: number) {

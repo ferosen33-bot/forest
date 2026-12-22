@@ -3,6 +3,7 @@ import type { ReloadInfo, WeaponDef } from '@strike/shared';
 import { MAGS, MagRig, reloadPose } from './magazine';
 import { REVOLVER_RELOAD, RevolverRig, revolverPose } from './revolver';
 import { buildWeaponModel } from './weaponModels';
+import { ARM } from './grips';
 import { GRIPS } from './grips.gen';
 import type { Grip } from './fparms';
 
@@ -25,6 +26,8 @@ export interface GunHands {
 export interface Grasp {
   p: THREE.Vector3;
   q: THREE.Quaternion;
+  /** Fingerbeugung in Grad, Reihenfolge wie Grip.c */
+  c: number[];
 }
 /** Griffhaltung aus grips.gen.ts, wahlweise mit einem Waffenteil mitbewegt */
 function graspOf(g: Grip, move?: THREE.Matrix4): Grasp {
@@ -32,12 +35,20 @@ function graspOf(g: Grip, move?: THREE.Matrix4): Grasp {
   const x = y.clone().cross(new THREE.Vector3(...g.t)).normalize();
   const m = new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)).setPosition(...g.p);
   if (move) m.premultiply(move);
-  const out: Grasp = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+  const out: Grasp = { p: new THREE.Vector3(), q: new THREE.Quaternion(), c: g.c };
   m.decompose(out.p, out.q, new THREE.Vector3());
   return out;
 }
+/**
+ * Handgelenk → mittlerer Knöchel: Die Mittelhand der Figuren ist länger als die der Ego-Arme, für die die Griffe
+ * gelöst sind. Deshalb Knöchel statt Handgelenk zur Deckung bringen, sonst stehen die Finger über.
+ */
+const PALM = { fp: 0.0806 * (ARM.scale / ARM.holder), figure: 0.1165 };
+function toFigure(h: Grasp, scale: number) {
+  h.p.multiplyScalar(scale).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(h.q), PALM.fp * scale - PALM.figure);
+}
 const shift = (v: THREE.Vector3) => new THREE.Matrix4().makeTranslation(v.x, v.y, v.z);
-const mix = (a: Grasp, b: Grasp, k: number): Grasp => ({ p: a.p.clone().lerp(b.p, k), q: a.q.clone().slerp(b.q, k) });
+const mix = (a: Grasp, b: Grasp, k: number): Grasp => ({ p: a.p.clone().lerp(b.p, k), q: a.q.clone().slerp(b.q, k), c: k <= 0 ? a.c : a.c.map((v, i) => v + ((b.c[i] ?? 0) - v) * k) });
 /** Loses Teil (leeres Magazin, Hülse): Lage bereits in der Welt gesetzt */
 export type DropPart = (part: THREE.Object3D, vel: THREE.Vector3, life: number) => void;
 
@@ -100,8 +111,9 @@ export class CharGun {
     // Kleine Rücksprünge (ungleichmäßige Snapshots) gehören zum selben Nachladen, sonst fiele das Magazin zweimal
     if (!on || r < 0) this.lastR = -1;
     else if (r > this.lastR || r < this.lastR - 0.3) this.lastR = r;
-    hands.right.p.multiplyScalar(this.whole.scale.x);
-    hands.left?.p.multiplyScalar(this.whole.scale.x);
+    // Granate tiefer fassen, damit sie für andere sichtbar aus der Faust schaut
+    if (this.def.category === 'grenade') hands.right.p.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(hands.right.q), -0.028);
+    for (const h of [hands.right, hands.left]) if (h) toFigure(h, this.whole.scale.x);
     return hands;
   }
 

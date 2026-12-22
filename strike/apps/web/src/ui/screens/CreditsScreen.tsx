@@ -21,6 +21,16 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Rauchgranate', 'M18 Smoke Grenade', 'vanillatography', 'https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372'],
 ];
 
+/** Figuren unter CC BY 4.0 */
+const FIGURES: [game: string, title: string, author: string, url: string][] = [
+  ['AEGIS, Überlebende (Kleidung)', 'Soldier Full Tactical Gear (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9'],
+  ['RAVEN, Überlebende (Kappe)', 'Military tactical suit (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed'],
+  ['Zombie im Schutzanzug', 'Zombie Hazmat', 'LxNazarov', 'https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04'],
+  ['Zombie (Mann)', 'Zombie (Male 1)', 'LokitoBlu', 'https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763'],
+  ['Zombie (Frau)', 'Zombie (Female 1)', 'LokitoBlu', 'https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16'],
+  ['Mutterzombie', 'Zombie Mutant', 'L. (A2555)', 'https://sketchfab.com/3d-models/zombie-mutant-795f6432ebcb4c39a2aa5039752be92a'],
+];
+
 /** Arme der Ego-Ansicht unter CC BY 4.0 */
 const ARMS: [game: string, title: string, author: string, url: string][] = [
   ['Handschuhe und Ärmel (Ego-Ansicht)', 'Gloves for fps game', 'bobeer', 'https://sketchfab.com/3d-models/gloves-for-fps-game-3b321da343714e9597e3e86af8a0a7a6'],
@@ -76,6 +86,13 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
         </p>
         <CreditTable rows={WEAPONS} />
+        <h3>Spielfiguren – CC BY 4.0</h3>
+        <p className="hint">
+          Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
+          auf ein gemeinsames Skelett umgerechnet, vereinfacht, Texturen zusammengefasst und umgefärbt, Aufschriften und Hoheitszeichen entfernt, eigene
+          Team-Abzeichen ergänzt, Teile neu kombiniert. Die Autoren stehen in keiner Verbindung zu diesem Projekt.
+        </p>
+        <CreditTable rows={FIGURES} />
         <h3>Ego-Arme – CC BY 4.0</h3>
         <p className="hint">
           Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
@@ -95,7 +112,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         </p>
         <h3>CC0 (Public Domain)</h3>
         <ul>
-          <li>Spielfiguren und Animationen: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>
+          <li>Skelett und Animationen der Figuren: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>
           <li>Kampfmesser: Quaternius – „Ultimate Gun Pack“</li>
           <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
           <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>

@@ -1,60 +1,41 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
 import type { Grasp, GunHands } from './charGun';
+import { FINGERS } from './fparms';
 
 /**
- * Geriggte, animierte Spielfiguren: Quaternius „Universal Base Characters“ + „Universal Animation Library“
- * (CC0, siehe CREDITS.md; aufbereitet von tools/assets/prepare_characters.py).
+ * Geriggte, animierte Spielfiguren. Skelett und Animationen: Quaternius „Universal Base Characters“ + „Universal
+ * Animation Library“ (CC0). Körper: fertige Modelle von Sketchfab (CC-BY, siehe CREDITS.md), von
+ * tools/assets/prepare_figures.py auf dieses Skelett umgerechnet.
  *
- * - Kleidung ist auf die Textur gemalt (je Team ein Look), Ausrüstung (Weste, Helm, Taschen, Knieschoner …)
- *   wird hier prozedural erzeugt und als EIN zusätzliches Skinned-Mesh an dieselben Knochen gebunden
- *   → je Figur 4 Draw Calls (Körper, Augen, Brauen, Ausrüstung) plus Waffe.
+ * - Je Figur EIN Netz mit einem Material (Farbe, Normalen, Verdeckung/Rauheit/Metall) → ein Draw Call plus Waffe;
+ *   in der Ferne eine einfachere Fassung mit denselben Ecken.
  * - Animation: Unterkörper (Laufen/Ducken/Springen) und Oberkörper (Anschlag) getrennt gemischt;
  *   Arme greifen die Waffe per Zwei-Knochen-IK, der Oberkörper folgt Blick und Neigung.
  */
 
-export type BodyType = 'male' | 'female';
-export type Look = 'raven' | 'aegis' | 'survivor' | 'zombie';
+export const FIGURES = ['aegis', 'raven', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
+export type Figure = (typeof FIGURES)[number];
 
-interface Anatomy {
-  eye: THREE.Vector3;
-  headC: THREE.Vector3;
-  headR: number;
-  chestY: number;
-  chestFront: number;
-  chestBack: number;
-  chestHalfW: number;
-  waistY: number;
-  waistFront: number;
-  waistBack: number;
-  waistHalfW: number;
-  shoulderY: number;
-  kneeY: number;
-  kneeX: number;
-  kneeFront: number;
-  thighY: number;
-  thighX: number;
-  thighHalfW: number;
-  /** linker Fuß (+X im Modellraum; Modell schaut nach +Z, seine rechte Seite liegt bei −X) */
-  foot: { minX: number; maxX: number; minZ: number; maxZ: number; maxY: number };
-}
-
-interface BodyAsset {
-  scene: THREE.Object3D;
-  anatomy: Anatomy;
-  clips: Map<string, THREE.AnimationClip>;
+interface FigureAsset {
+  body: THREE.BufferGeometry;
+  far: THREE.BufferGeometry;
+  material: THREE.MeshStandardMaterial;
+  /** Rückenfläche in Brusthöhe (Modellraum, hinten = −Z), für getragene Dinge */
+  backZ: number;
+  /** Augenpunkte im Modellraum (nur Zombies, für das Leuchten) */
+  eyes: THREE.BufferGeometry | null;
 }
 
 const LOWER = new Set(['root', 'pelvis', 'spine_01', 'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r']);
 
-let bodies: Partial<Record<BodyType, BodyAsset>> = {};
-let rawClips: THREE.AnimationClip[] = [];
-let restPelvisZ = 0.9167;
+let skeletonScene: THREE.Object3D | null = null;
+let clips = new Map<string, THREE.AnimationClip>();
+const figures = new Map<Figure, FigureAsset>();
 export let animSpeeds: Record<string, number> = { walk: 0.975, run: 5.357, crouchWalk: 0.75, zWalk: 1.05 };
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -73,19 +54,15 @@ export function preloadCharacters(): Promise<void> {
   if (loading) return loading;
   const loader = new GLTFLoader();
   const get = (p: string) => track(loadGltfJson(loader, assetUrl(`characters/${p}`)), `characters/${p}`);
-  loading = Promise.all([get('anims.gltf.json'), get('body_male.gltf.json'), get('body_female.gltf.json')])
-    .then(([anims, male, female]) => {
-      rawClips = anims.animations;
+  loading = Promise.all([get('anims.gltf.json'), get('body_male.gltf.json'), ...FIGURES.map((f) => get(`fig_${f}.gltf.json`))])
+    .then(([anims, body, ...figs]) => {
       const ex = (anims.parser.json as { extras?: { speeds?: Record<string, number>; restPelvis?: number[] } }).extras;
       if (ex?.speeds) animSpeeds = { ...animSpeeds, ...ex.speeds };
-      if (ex?.restPelvis) restPelvisZ = ex.restPelvis[2];
-      bodies = { male: prepareBody(male.scene), female: prepareBody(female.scene) };
-      // Texturen vorladen (zählen für den Ladebildschirm)
-      for (const b of ['male', 'female'] as BodyType[]) {
-        bodyTex(`${b}_normal.jpg`, false);
-        for (const l of ['raven', 'aegis', 'survivor', 'zombie'] as Look[]) bodyTex(`${b}_${l}.jpg`, true);
-      }
-      bodyTex('eye.jpg', true);
+      skeletonScene = body.scene;
+      for (const n of ['Eyes', 'Brows']) skeletonScene.getObjectByName(n)?.removeFromParent();
+      clips = prepareClips(anims.animations, body.scene, ex?.restPelvis?.[2] ?? 0.9167);
+      const toWorld = (skeletonScene.getObjectByName('Body') as THREE.SkinnedMesh).matrixWorld;
+      FIGURES.forEach((f, i) => figures.set(f, prepareFigure(f, figs[i].scene, toWorld)));
       ready = true;
       for (const cb of readyCbs.splice(0)) cb();
     })
@@ -97,7 +74,7 @@ export function preloadCharacters(): Promise<void> {
 
 const texCache = new Map<string, THREE.Texture>();
 const texLoader = new THREE.TextureLoader();
-function bodyTex(file: string, srgb: boolean): THREE.Texture {
+function figTex(file: string, srgb: boolean): THREE.Texture {
   let t = texCache.get(file);
   if (t) return t;
   let resolve!: () => void, reject!: (e: unknown) => void;
@@ -110,76 +87,43 @@ function bodyTex(file: string, srgb: boolean): THREE.Texture {
   return t;
 }
 
-function prepareBody(scene: THREE.Object3D): BodyAsset {
-  scene.updateMatrixWorld(true);
-  const body = scene.getObjectByName('Body') as THREE.SkinnedMesh;
-  const eyes = scene.getObjectByName('Eyes') as THREE.Mesh | undefined;
-  const pos = body.geometry.getAttribute('position');
-  const P: THREE.Vector3[] = [];
-  for (let i = 0; i < pos.count; i++) P.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld));
-  const eye = new THREE.Vector3(0, 1.66, 0.07);
-  if (eyes) {
-    eyes.geometry.computeBoundingBox();
-    eyes.geometry.boundingBox!.getCenter(eye).applyMatrix4(eyes.matrixWorld);
+function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matrix4): FigureAsset {
+  const geo = (n: string) => (scene.getObjectByName(n) as THREE.Mesh).geometry;
+  const body = geo('Body');
+  const pos = body.getAttribute('position');
+  const v = new THREE.Vector3();
+  let backZ = 0;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(toWorld);
+    if (Math.abs(v.y - 1.25) < 0.12 && Math.abs(v.x) < 0.1) backZ = Math.min(backZ, v.z);
   }
-  const slice = (y: number, band: number, xmin: number, xmax: number) => {
-    let minZ = 9,
-      maxZ = -9,
-      minX = 9,
-      maxX = -9;
-    for (const p of P)
-      if (Math.abs(p.y - y) < band && p.x >= xmin && p.x <= xmax) {
-        minZ = Math.min(minZ, p.z);
-        maxZ = Math.max(maxZ, p.z);
-        minX = Math.min(minX, p.x);
-        maxX = Math.max(maxX, p.x);
-      }
-    return { minZ, maxZ, minX, maxX };
-  };
-  const chestY = eye.y - 0.42;
-  const waistY = eye.y - 0.64;
-  const hs = slice(eye.y + 0.03, 0.02, -0.15, 0.15);
-  const ch = slice(chestY, 0.025, -0.26, 0.26);
-  const wa = slice(waistY, 0.025, -0.26, 0.26);
-  const kneeY = eye.y * 0.29;
-  const kn = slice(kneeY, 0.025, 0.02, 0.25);
-  const thighY = eye.y * 0.45;
-  const th = slice(thighY, 0.02, 0.02, 0.3);
-  const foot = { minX: 9, maxX: -9, minZ: 9, maxZ: -9, maxY: 0 };
-  for (const p of P)
-    if (p.y < 0.13 && p.x > 0) {
-      foot.minX = Math.min(foot.minX, p.x);
-      foot.maxX = Math.max(foot.maxX, p.x);
-      foot.minZ = Math.min(foot.minZ, p.z);
-      foot.maxZ = Math.max(foot.maxZ, p.z);
-      foot.maxY = Math.max(foot.maxY, p.y);
-    }
-  const anatomy: Anatomy = {
-    eye,
-    headC: new THREE.Vector3(0, eye.y + 0.035, (hs.minZ + hs.maxZ) / 2),
-    headR: Math.max(hs.maxX, (hs.maxZ - hs.minZ) / 2),
-    chestY,
-    chestFront: ch.maxZ,
-    chestBack: ch.minZ,
-    chestHalfW: Math.max(-ch.minX, ch.maxX),
-    waistY,
-    waistFront: wa.maxZ,
-    waistBack: wa.minZ,
-    waistHalfW: Math.max(-wa.minX, wa.maxX),
-    shoulderY: eye.y - 0.2,
-    kneeY,
-    kneeX: (kn.minX + kn.maxX) / 2,
-    kneeFront: kn.maxZ,
-    thighY,
-    thighX: (th.minX + th.maxX) / 2,
-    thighHalfW: (th.maxX - th.minX) / 2,
-    foot,
-  };
-  // Clips für diesen Körper: Becken-Translation auf seine Beinlänge skalieren, in Unter-/Oberkörper teilen
-  const pelvis = scene.getObjectByName('pelvis')!;
-  const k = pelvis.position.z / restPelvisZ;
-  const clips = new Map<string, THREE.AnimationClip>();
-  for (const c of rawClips) {
+  const orm = figTex(`fig_${name}_orm.jpg`, false);
+  const material = new THREE.MeshStandardMaterial({
+    name: `fig_${name}`,
+    map: figTex(`fig_${name}_col.jpg`, true),
+    normalMap: figTex(`fig_${name}_nrm.jpg`, false),
+    aoMap: orm,
+    roughnessMap: orm,
+    metalnessMap: orm,
+    roughness: 1,
+    metalness: 1,
+  });
+  if (WITH_ALPHA.has(name)) {
+    // Haarsträhnen ausschneiden
+    material.alphaMap = figTex(`fig_${name}_alpha.jpg`, false);
+    material.alphaTest = 0.45;
+    material.side = THREE.DoubleSide;
+  }
+  const at = scene.userData.eyes as [number, number, number][] | undefined;
+  const eyes = at ? mergeGeometries(at.map((p) => new THREE.SphereGeometry(0.0125, 8, 6).translate(...p))) : null;
+  return { body, far: geo('BodyLod'), material, backZ, eyes };
+}
+
+/** Becken-Translation auf die Beinlänge des Körpers skalieren, jede Animation in Unter-/Oberkörper teilen */
+function prepareClips(raw: THREE.AnimationClip[], scene: THREE.Object3D, restPelvisZ: number) {
+  const k = scene.getObjectByName('pelvis')!.position.z / restPelvisZ;
+  const out = new Map<string, THREE.AnimationClip>();
+  for (const c of raw) {
     const tracks = c.tracks.map((t) => {
       if (t.name === 'pelvis.position') {
         const n = t.clone();
@@ -189,195 +133,32 @@ function prepareBody(scene: THREE.Object3D): BodyAsset {
       return t;
     });
     const bone = (t: THREE.KeyframeTrack) => t.name.slice(0, t.name.lastIndexOf('.'));
-    clips.set(c.name, new THREE.AnimationClip(c.name, c.duration, tracks));
-    clips.set(`${c.name}:lo`, new THREE.AnimationClip(`${c.name}:lo`, c.duration, tracks.filter((t) => LOWER.has(bone(t)))));
-    clips.set(`${c.name}:up`, new THREE.AnimationClip(`${c.name}:up`, c.duration, tracks.filter((t) => !LOWER.has(bone(t)))));
-    // Nur die Finger der Anschlagpose: Griffhaltung zu beliebigen Oberkörper-Animationen
-    if (c.name === 'aim') clips.set('grip', new THREE.AnimationClip('grip', c.duration, tracks.filter((t) => /^(index|middle|pinky|ring|thumb)_/.test(bone(t)))));
+    out.set(c.name, new THREE.AnimationClip(c.name, c.duration, tracks));
+    out.set(`${c.name}:lo`, new THREE.AnimationClip(`${c.name}:lo`, c.duration, tracks.filter((t) => LOWER.has(bone(t)))));
+    out.set(`${c.name}:up`, new THREE.AnimationClip(`${c.name}:up`, c.duration, tracks.filter((t) => !LOWER.has(bone(t)))));
   }
-  return { scene, anatomy, clips };
+  return out;
 }
 
-// ------------------------------------------------------------------ Materialien
-
-const matCache = new Map<string, THREE.Material>();
-function cached<T extends THREE.Material>(key: string, make: () => T): T {
-  let m = matCache.get(key) as T | undefined;
-  if (!m) matCache.set(key, (m = make()));
+const WITH_ALPHA = new Set<Figure>(['zman', 'zwoman', 'hazmat']);
+const glow = new Map<number, THREE.MeshStandardMaterial>();
+function glowMaterial(color: number) {
+  let m = glow.get(color);
+  if (!m) glow.set(color, (m = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: 2.6, roughness: 0.3 })));
   return m;
 }
 
-export interface LookOptions {
-  look: Look;
-  tint?: number;
-  glowEyes?: number;
-}
-
-function bodyMaterial(b: BodyType, o: LookOptions) {
-  return cached(`body:${b}:${o.look}:${o.tint ?? 0}`, () => {
-    const m = new THREE.MeshStandardMaterial({
-      map: bodyTex(`${b}_${o.look}.jpg`, true),
-      normalMap: bodyTex(`${b}_normal.jpg`, false),
-      roughness: o.look === 'zombie' ? 0.75 : 0.86,
-      metalness: 0,
-    });
-    if (o.tint !== undefined) m.color.setHex(o.tint);
-    return m;
-  });
-}
-function eyeMaterial(glow?: number) {
-  return cached(`eye:${glow ?? 0}`, () =>
-    glow !== undefined
-      ? new THREE.MeshStandardMaterial({ color: 0x111111, emissive: glow, emissiveIntensity: 2.6, roughness: 0.3 })
-      : new THREE.MeshStandardMaterial({ map: bodyTex('eye.jpg', true), roughness: 0.15 }),
-  );
-}
-const browMat = () => cached('brow', () => new THREE.MeshStandardMaterial({ color: 0x2a1d15, roughness: 0.95 }));
-const gearMat = () => cached('gear', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 }));
-
-// ------------------------------------------------------------------ Ausrüstung
-
-type Piece = { geo: THREE.BufferGeometry; color: number; bone: string };
-/** +X = linke Körperseite im Modellraum */
-const side = (s: number, bone: string) => `${bone}_${s > 0 ? 'l' : 'r'}`;
-
-function rbox(w: number, h: number, d: number, r = 0.01) {
-  return new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
-}
-
-const gearCache = new Map<string, THREE.BufferGeometry>();
-
-function gearGeometry(b: BodyType, look: Look, accent: number, skeleton: THREE.Skeleton, A: Anatomy, variant: number): THREE.BufferGeometry | null {
-  const key = `${b}:${look}:${variant}`;
-  const hit = gearCache.get(key);
-  if (hit) return hit;
-  if (look === 'zombie') return null;
-  const parts: Piece[] = [];
-  const add = (geo: THREE.BufferGeometry, color: number, bone: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-    parts.push({ geo: geo.applyMatrix4(m), color, bone });
-  };
-  const depth = A.chestFront - A.chestBack;
-  const midZ = (A.chestFront + A.chestBack) / 2;
-  const cw = A.chestHalfW;
-  const tac = look === 'aegis';
-  const carrier = tac ? 0x1d2631 : look === 'raven' ? 0x4b4231 : 0x3e3a2c;
-  const pouch = tac ? 0x252f3b : look === 'raven' ? 0x5c5039 : 0x4a4434;
-  const strap = 0x17181a;
-  const isSurv = look === 'survivor';
-
-  if (!isSurv) {
-    // Plattenträger: Front-/Rückenplatte, Kummerbund, Schulterriemen
-    const pw = cw * 1.62;
-    add(rbox(pw, 0.32, 0.05, 0.014), carrier, 'spine_03', 0, A.chestY - 0.01, A.chestFront + 0.012);
-    add(rbox(pw, 0.34, 0.05, 0.014), carrier, 'spine_03', 0, A.chestY - 0.005, A.chestBack - 0.012);
-    for (const s of [-1, 1]) {
-      add(rbox(0.05, 0.17, depth * 0.78, 0.01), carrier, 'spine_02', s * (cw + 0.012), A.chestY - 0.09, midZ);
-      add(rbox(0.065, 0.025, depth + 0.07, 0.008), carrier, 'spine_03', s * cw * 0.5, A.shoulderY - 0.012, midZ, 0, 0, s * -0.12);
-    }
-    // Magazintaschen
-    const nP = tac ? 3 : 3;
-    for (let i = 0; i < nP; i++) {
-      const x = (i - (nP - 1) / 2) * 0.085;
-      add(rbox(0.074, 0.12, 0.05, 0.008), pouch, 'spine_03', x, A.chestY - 0.1, A.chestFront + 0.055);
-      add(rbox(0.076, 0.03, 0.055, 0.006), 0x111214, 'spine_03', x, A.chestY - 0.035, A.chestFront + 0.056); // Klappe
-    }
-    // Funkgerät-Tasche + Antenne
-    add(rbox(0.07, 0.12, 0.045, 0.008), pouch, 'spine_03', -cw * 0.55, A.chestY + 0.06, A.chestBack - 0.045);
-    add(new THREE.CylinderGeometry(0.004, 0.006, 0.22, 5), strap, 'spine_03', -cw * 0.55, A.chestY + 0.22, A.chestBack - 0.05);
-    // Abzeichen in Teamfarbe (Schulter + Brust)
-    add(rbox(0.07, 0.03, 0.012, 0.004), accent, 'spine_03', cw * 0.48, A.chestY + 0.1, A.chestFront + 0.04);
-    add(rbox(0.05, 0.05, 0.01, 0.004), accent, 'upperarm_l', cw + 0.07, A.shoulderY - 0.035, 0, 0, 0, Math.PI / 2);
-    add(rbox(0.05, 0.05, 0.01, 0.004), accent, 'upperarm_r', -cw - 0.07, A.shoulderY - 0.035, 0, 0, 0, Math.PI / 2);
-    // Knieschoner
-    for (const s of [-1, 1]) add(rbox(0.1, 0.11, 0.035, 0.012), 0x1a1b1d, side(s, 'calf'), s * A.kneeX, A.kneeY + 0.02, A.kneeFront + 0.008, -0.15);
-    // Holster am rechten Oberschenkel (−X)
-    add(rbox(0.05, 0.17, 0.09, 0.008), 0x151618, 'thigh_r', -(A.thighX + A.thighHalfW + 0.02), A.thighY + 0.02, 0.0);
+const tinted = new Map<string, THREE.MeshStandardMaterial>();
+function figMaterial(f: Figure, tint?: number) {
+  const base = figures.get(f)!.material;
+  if (tint === undefined) return base;
+  const key = `${f}:${tint}`;
+  let m = tinted.get(key);
+  if (!m) {
+    tinted.set(key, (m = base.clone()));
+    m.color.setHex(tint);
   }
-  // Beintaschen (Cargo)
-  for (const s of [-1, 1]) if (!(s < 0 && !isSurv)) add(rbox(0.035, 0.13, 0.11, 0.01), isSurv ? 0x2e3a4e : look === 'raven' ? 0x6b5e45 : 0x27303b, side(s, 'thigh'), s * (A.thighX + A.thighHalfW + 0.008), A.thighY - 0.07, 0.01);
-  // Stiefel (verdecken die Zehen des Grundmodells)
-  {
-    const F = A.foot;
-    const fl = F.maxZ - F.minZ + 0.012,
-      fw = F.maxX - F.minX + 0.012;
-    const bootC = look === 'aegis' ? 0x15171a : look === 'raven' ? 0x3b2e22 : 0x4a3424;
-    for (const s of [-1, 1]) {
-      const cx = s * (F.minX + F.maxX) / 2;
-      add(rbox(fw, 0.1, fl, 0.03), bootC, side(s, 'foot'), cx, 0.055, (F.minZ + F.maxZ) / 2 + 0.005);
-      add(rbox(fw + 0.006, 0.025, fl + 0.01, 0.008), 0x0f0f10, side(s, 'foot'), cx, 0.0125, (F.minZ + F.maxZ) / 2 + 0.005);
-      add(new THREE.CylinderGeometry(0.052, 0.056, 0.16, 12), bootC, side(s, 'calf'), cx, 0.15, F.minZ + 0.065);
-    }
-  }
-  // Gürtel mit Taschen
-  {
-    const rx = A.waistHalfW + 0.012,
-      rz = (A.waistFront - A.waistBack) / 2 + 0.012;
-    const belt = new THREE.CylinderGeometry(1, 1, 0.045, 28, 1, true);
-    add(belt, 0x1b1a18, 'pelvis', 0, A.waistY - 0.035, (A.waistFront + A.waistBack) / 2, 0, 0, 0, rx, 1, rz);
-    add(rbox(0.06, 0.08, 0.04, 0.006), pouch, 'pelvis', -rx * 0.75, A.waistY - 0.06, A.waistBack - 0.01);
-    add(rbox(0.06, 0.08, 0.04, 0.006), pouch, 'pelvis', rx * 0.75, A.waistY - 0.06, A.waistBack - 0.01);
-  }
-  // Kopf
-  const hc = A.headC;
-  if (tac) {
-    // Helm mit Rand, NVG-Halterung und Gehörschutz; Schutzbrille
-    const helm = new THREE.SphereGeometry(A.headR + 0.028, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    add(helm, 0x26303b, 'Head', 0, hc.y + 0.005, hc.z - 0.008, -0.12, 0, 0, 1, 0.92, 1.1);
-    add(rbox(0.05, 0.04, 0.03, 0.008), 0x111214, 'Head', 0, hc.y + 0.075, hc.z + A.headR + 0.03, -0.3);
-    for (const s of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), 0x17191c, 'Head', s * (A.headR + 0.02), A.eye.y - 0.02, hc.z - 0.01, 0, 0, Math.PI / 2);
-      add(rbox(0.02, 0.06, 0.035, 0.006), 0x2f3a46, 'Head', s * (A.headR + 0.026), hc.y + 0.05, hc.z, 0, 0, s * 0.3); // Schienen
-    }
-    add(rbox(0.15, 0.038, 0.022, 0.012), 0x0e1012, 'Head', 0, A.eye.y + 0.002, A.eye.z + 0.03);
-  } else if (look === 'raven') {
-    // Gehörschutz-Headset über der Sturmhaube, je nach Variante Mütze
-    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), 0x2a2620, 'Head', s * (A.headR + 0.012), A.eye.y - 0.02, hc.z - 0.01, 0, 0, Math.PI / 2);
-    if (variant % 2 === 0) {
-      add(new THREE.SphereGeometry(A.headR + 0.016, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x3a352a, 'Head', 0, hc.y + 0.01, hc.z - 0.01, -0.1, 0, 0, 1, 0.9, 1.06);
-    } else {
-      const band = new THREE.TorusGeometry(A.headR + 0.02, 0.008, 6, 20, Math.PI);
-      add(band, 0x2a2620, 'Head', 0, A.eye.y - 0.005, hc.z - 0.01, 0, Math.PI / 2, 0);
-    }
-  } else {
-    // Überlebende: Kappe
-    add(new THREE.SphereGeometry(A.headR + 0.012, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), 0x5b4a33, 'Head', 0, hc.y + 0.02, hc.z - 0.01, -0.12, 0, 0, 1, 0.85, 1.05);
-    add(new THREE.CylinderGeometry(0.09, 0.09, 0.008, 16, 1, false, -Math.PI / 2, Math.PI), 0x4a3c29, 'Head', 0, hc.y + 0.035, hc.z + A.headR * 0.55, -0.12, 0, 0, 1, 1, 0.9);
-  }
-  // Rucksack
-  if (look === 'raven' || isSurv) {
-    add(rbox(0.3, 0.38, 0.15, 0.03), isSurv ? 0x4d4a3a : 0x3d3628, 'spine_03', 0, A.chestY - 0.03, A.chestBack - (isSurv ? 0.08 : 0.115));
-    add(rbox(0.22, 0.12, 0.06, 0.02), isSurv ? 0x3c3a2e : 0x302a20, 'spine_03', 0, A.chestY - 0.16, A.chestBack - (isSurv ? 0.17 : 0.2));
-    if (isSurv) for (const s of [-1, 1]) add(rbox(0.045, 0.02, depth + 0.05, 0.006), strap, 'spine_03', s * cw * 0.5, A.shoulderY - 0.015, midZ);
-  }
-
-  // Zu einer Skinned-Geometrie mit Vertex-Farben verschmelzen
-  const geos: THREE.BufferGeometry[] = [];
-  const col = new THREE.Color();
-  for (const p of parts) {
-    const bi = Math.max(0, skeleton.bones.findIndex((bn) => bn.name === p.bone));
-    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
-    g.deleteAttribute('uv');
-    const n = g.getAttribute('position').count;
-    const c = new Float32Array(n * 3);
-    const si = new Uint16Array(n * 4);
-    const sw = new Float32Array(n * 4);
-    col.setHex(p.color, THREE.SRGBColorSpace);
-    for (let i = 0; i < n; i++) {
-      c[i * 3] = col.r;
-      c[i * 3 + 1] = col.g;
-      c[i * 3 + 2] = col.b;
-      si[i * 4] = bi;
-      sw[i * 4] = 1;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-    geos.push(g);
-  }
-  const merged = mergeGeometries(geos, false);
-  if (merged) gearCache.set(key, merged);
-  return merged;
+  return m;
 }
 
 // ------------------------------------------------------------------ IK
@@ -464,8 +245,42 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _attachM = new THREE.Matrix4();
 const _attachQ = new THREE.Quaternion();
 const _one = new THREE.Vector3(1, 1, 1);
-/** Hand ohne sichtbare Waffe (Messer): Faust nach vorn */
-const KNIFE_GRASP: Grasp = { p: new THREE.Vector3(0.03, -0.01, 0.07), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)) };
+
+/**
+ * Fingergelenke so beugen wie bei den Ego-Armen (grips.gen.ts): Beide Skelette haben in Ruhe gestreckte Finger, dort
+ * hängt die Hand nach unten (Finger −Y, Handfläche zum Körper), hier zeigt sie in der T-Pose nach außen.
+ */
+interface FingerJoint {
+  bone: THREE.Bone;
+  rest: THREE.Quaternion;
+  axis: THREE.Vector3;
+  /** Index der Beugung in Grip.c */
+  i: number;
+  /** zusätzliche Drehung am Grundgelenk: Abspreizen des Zeigefingers bzw. Schwenk des Daumens */
+  extra?: { axis: THREE.Vector3; i: number };
+}
+function fingerJoints(bones: Record<string, THREE.Bone>, side: 'l' | 'r', toModel: THREE.Matrix4): FingerJoint[] {
+  const sg = side === 'l' ? 1 : -1;
+  const at = (n: string) => bones[`${n}_${side}`].getWorldPosition(new THREE.Vector3()).applyMatrix4(toModel);
+  const out: FingerJoint[] = [];
+  const dir = new THREE.Vector3(sg, 0, 0);
+  const palm = new THREE.Vector3(0, -1, 0);
+  FINGERS.forEach((f, n) => {
+    const d = at(`${f}_03`).sub(at(`${f}_01`)).normalize();
+    const to = f === 'thumb' ? palm.clone().add(new THREE.Vector3(0.35 * sg, 0, -0.9)) : palm;
+    const axis = new THREE.Vector3().crossVectors(d, to).normalize();
+    for (let k = 0; k < 3; k++) {
+      const bone = bones[`${f}_0${k + 1}_${side}`];
+      const inv = new THREE.Matrix4().multiplyMatrices(toModel, bone.parent!.matrixWorld).invert();
+      const local = (v: THREE.Vector3) => v.clone().transformDirection(inv);
+      const j: FingerJoint = { bone, rest: bone.quaternion.clone(), axis: local(axis), i: n * 3 + k };
+      if (k === 0 && f === 'index') j.extra = { axis: local(new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 0, 1))), i: 16 };
+      if (k === 0 && f === 'thumb') j.extra = { axis: local(new THREE.Vector3(1, 0, 0)), i: 15 };
+      out.push(j);
+    }
+  });
+  return out;
+}
 
 export class RigCharacter {
   readonly object: THREE.Object3D;
@@ -474,7 +289,7 @@ export class RigCharacter {
   private act = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private bones: Record<string, THREE.Bone> = {};
-  private fingers: [THREE.Bone, THREE.Bone][] = [];
+  private fingers: Record<'l' | 'r', FingerJoint[]>;
   private legYaw = 0;
   private deadT = -1;
   private recoil = 0;
@@ -483,52 +298,36 @@ export class RigCharacter {
   private fl = { back: 0, twist: 0, head: 0 };
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
   readonly weaponHolder = new THREE.Group();
-  muzzleLocal = new THREE.Vector3(0, 0.05, -0.7);
-  readonly anatomy: Anatomy;
+  /** Rückenfläche in Brusthöhe (Modellraum) */
+  readonly backZ: number;
+  private mesh: THREE.SkinnedMesh;
+  private far = false;
   private bindMatrix = new THREE.Matrix4();
 
   constructor(
-    readonly bodyType: BodyType,
-    look: LookOptions,
-    accent: number,
-    variant: number,
+    readonly figure: Figure,
+    look: { tint?: number; glow?: number } = {},
   ) {
-    const asset = bodies[bodyType]!;
-    this.object = cloneSkinned(asset.scene);
+    const fig = figures.get(figure)!;
+    this.object = cloneSkinned(skeletonScene!);
     this.object.rotation.y = Math.PI; // Modell schaut nach +Z, Spiel nach -Z
-    let body: THREE.SkinnedMesh | null = null;
     this.object.traverse((o) => {
-      const m = o as THREE.SkinnedMesh;
       if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone;
-      if (!m.isMesh) return;
-      m.castShadow = true;
-      m.receiveShadow = true;
-      if (m.name === 'Body') {
-        body = m;
-        m.material = bodyMaterial(bodyType, look);
-      } else if (m.name === 'Eyes') {
-        m.material = eyeMaterial(look.glowEyes);
-        m.castShadow = false;
-      } else {
-        m.material = browMat();
-        m.castShadow = false;
-      }
     });
-    for (const [n, bone] of Object.entries(this.bones)) if (/^(index|middle|pinky|ring|thumb)_.*_l$/.test(n)) this.fingers.push([bone, this.bones[n.replace('index', 'middle').slice(0, -1) + 'r']]);
-    const b = body as unknown as THREE.SkinnedMesh;
-    this.skeleton = b.skeleton;
-    this.anatomy = asset.anatomy;
-    this.bindMatrix.copy(b.bindMatrix);
-    const gg = gearGeometry(bodyType, look.look, accent, b.skeleton, asset.anatomy, variant);
-    if (gg) {
-      const gear = new THREE.SkinnedMesh(gg, gearMat());
-      gear.name = 'Gear';
-      gear.castShadow = gear.receiveShadow = true;
-      b.parent!.add(gear);
-      gear.bind(b.skeleton, b.bindMatrix);
-    }
+    // Drehachsen in der Ruhehaltung bestimmen (vor der ersten Animation, ohne die Drehung der Figur)
+    this.object.updateMatrixWorld(true);
+    const toModel = this.object.matrixWorld.clone().invert();
+    this.fingers = { l: fingerJoints(this.bones, 'l', toModel), r: fingerJoints(this.bones, 'r', toModel) };
+    this.mesh = this.object.getObjectByName('Body') as THREE.SkinnedMesh;
+    this.mesh.geometry = fig.body;
+    this.mesh.material = figMaterial(figure, look.tint);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.skeleton = this.mesh.skeleton;
+    this.bindMatrix.copy(this.mesh.bindMatrix);
+    this.backZ = fig.backZ;
+    if (fig.eyes && look.glow !== undefined) this.attach(new THREE.Mesh(fig.eyes, glowMaterial(look.glow)), 'Head', new THREE.Vector3());
     this.mixer = new THREE.AnimationMixer(this.object);
-    for (const [name, clip] of asset.clips) {
+    for (const [name, clip] of clips) {
       const a = this.mixer.clipAction(clip);
       a.enabled = true;
       a.setEffectiveWeight(0);
@@ -540,6 +339,14 @@ export class RigCharacter {
       this.act.set(name, a);
       this.w.set(name, 0);
     }
+  }
+
+  /** Einfachere Fassung für die Ferne */
+  setFar(on: boolean) {
+    if (on === this.far) return;
+    this.far = on;
+    const f = figures.get(this.figure)!;
+    this.mesh.geometry = on ? f.far : f.body;
   }
 
   /** Gewichte weich nachführen */
@@ -625,7 +432,6 @@ export class RigCharacter {
     if (!s.zombie && !s.planting) {
       // Oberkörper aus der Laufanimation (Atmen/Wippen); Arme greift danach die IK an die Waffe
       T[!s.onGround ? 'jump:up' : moving ? (s.speed > 2.2 ? 'run:up' : 'walk:up') : 'idle:up'] = 1;
-      if (s.armed !== 'none') T['grip'] = 1;
     }
     this.blend(T, dt);
     this.mixer.update(dt);
@@ -676,7 +482,7 @@ export class RigCharacter {
     root.worldToLocal(chest);
     const pistol = s.armed === 'pistol';
     const melee = s.armed === 'melee';
-    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? new THREE.Vector3(0.2, -0.08, -0.3) : new THREE.Vector3(0.1, 0.13, -0.24);
+    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? new THREE.Vector3(0.22, 0.0, -0.36) : new THREE.Vector3(0.1, 0.13, -0.24);
     off.z += this.recoil * 0.035 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
     if (tilt) off.add(_v2.copy(s.gun!.shift).multiplyScalar(tilt));
@@ -693,13 +499,16 @@ export class RigCharacter {
       const hand = B[`hand_${side}`];
       solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, this.weaponHolder.localToWorld(g.p.clone()), pole);
       hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(holdQ).multiply(g.q));
+      for (const j of this.fingers[side]) {
+        j.bone.quaternion.copy(j.rest).premultiply(_q1.setFromAxisAngle(j.axis, (g.c[j.i] * Math.PI) / 180));
+        if (j.extra) j.bone.quaternion.premultiply(_q1.setFromAxisAngle(j.extra.axis, ((g.c[j.extra.i] ?? 0) * Math.PI) / 180));
+      }
       hand.updateMatrixWorld(true);
     };
-    place('r', s.gun?.right ?? KNIFE_GRASP, bodyPt(chest.x + 0.6, chest.y - 1.2, chest.z + 0.4));
-    if (melee || !s.gun?.left) return;
+    if (!s.gun) return;
+    place('r', s.gun.right, bodyPt(chest.x + 0.6, chest.y - 1.2, chest.z + 0.4));
+    if (melee || !s.gun.left) return;
     place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
-    // Finger der linken Hand greifen wie die rechten (gespiegelt), ohne gestreckten Abzugsfinger
-    for (const [l, r] of this.fingers) l.quaternion.set(r.quaternion.x, -r.quaternion.y, -r.quaternion.z, r.quaternion.w);
   }
 
   private deathClip = 'death';
@@ -707,7 +516,7 @@ export class RigCharacter {
   /** Treffer: back = Anteil von vorne (+1) bis hinten (−1), side = von rechts (+1) / links (−1) */
   /**
    * Objekt an einen Knochen hängen. pos/rot sind im Modellraum der Bind-Pose angegeben
-   * (wie die Ausrüstung in gearGeometry), das Objekt folgt danach jeder Animation.
+   * (vorne = +Z), das Objekt folgt danach jeder Animation.
    */
   attach(obj: THREE.Object3D, boneName: string, pos: THREE.Vector3, rot = new THREE.Euler()): boolean {
     const bone = this.bones[boneName];

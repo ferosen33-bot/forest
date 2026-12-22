@@ -34,6 +34,7 @@ const same = (a: GunHands, b: GunHands, id: string) => {
   for (const k of ['left', 'right'] as const) {
     expect(a[k]!.p.distanceTo(b[k]!.p), `${id} ${k}`).toBeLessThan(1e-4);
     expect(a[k]!.q.angleTo(b[k]!.q), `${id} ${k}`).toBeLessThan(1e-2);
+    a[k]!.c.forEach((v, i) => expect(Math.abs(v - b[k]!.c[i]), `${id} ${k} Finger ${i}`).toBeLessThan(0.5));
   }
 };
 

@@ -12,11 +12,14 @@ import { CharacterModel, type CharKind, type CharState } from '../src/game/rende
 import { LooseParts } from '../src/game/render/looseParts';
 
 const Q = new URLSearchParams(location.search);
-const ids = (Q.get('ids') ?? 'ak,p9').split(',');
+// Zweite Ansicht: ?kinds=aegis,raven,…&poses=idle@0.4,run@1.5,… (Zeilen = Figuren, Spalten = Haltung@Blickwinkel)
+const kinds = Q.get('kinds')?.split(',') as CharKind[] | undefined;
+const poses = (Q.get('poses') ?? 'idle@0.4,idle@3,run@1.5,crouch@0.8,dead@1').split(',');
+const ids = kinds ? kinds.map(() => 'm4') : (Q.get('ids') ?? 'ak,p9').split(',');
 const shots = Q.get('shot')?.split(',').map(Number);
-const times = shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+const times = kinds ? poses.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
 const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
-const yaw = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
+const YAW = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.setSize(w * times.length, h * ids.length);
 r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -36,13 +39,29 @@ ids.forEach((id, row) =>
     sun.position.set(-2, 4, -3);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x777b80, roughness: 1 }));
     scene.add(sun, floor);
-    const c = new CharacterModel((Q.get('team') ?? 'aegis') as CharKind, 1, +(Q.get('seed') ?? 0));
+    const c = new CharacterModel(kinds?.[row] ?? ((Q.get('team') ?? 'aegis') as CharKind), 1, +(Q.get('seed') ?? 0));
     const loose = new LooseParts();
     c.onDrop = (part, vel, life) => loose.add(part, vel, 0, life);
     scene.add(c.root);
     const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch, duck: +(Q.get('duck') ?? 0), alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: def };
     const step = (dt: number) => (c.update(s, dt, 0), c.root.updateMatrixWorld(true), loose.update(dt));
+    const [pose, view] = kinds ? poses[col].split('@') : ['', ''];
+    if (/^z|mother/.test(kinds?.[row] ?? '')) s.weapon = WEAPONS.find((x) => x.id === 'claws') ?? null;
+    if (pose === 'run' || pose === 'walk') s.vz = pose === 'run' ? -5 : -1.2;
+    if (pose === 'side') s.vx = 4;
+    if (pose === 'crouch') s.duck = 1;
+    if (pose === 'jump') s.onGround = false;
+    if (pose === 'up' || pose === 'down') s.pitch = pose === 'up' ? 0.9 : -0.9;
+    if (pose === 'plant') s.planting = true;
+    if (pose === 'attack') s.attackAnim = 0.5;
+    if (pose === 'bomb') s.bomb = true;
+    if (pose === 'far') c.setLod(30, true);
     for (let k = 0; k < 40; k++) step(1 / 30);
+    if (pose === 'dead') {
+      s.alive = false;
+      for (let k = 0; k < 90; k++) step(1 / 30);
+    }
+    const yaw = view ? +view : YAW;
     if (shots) {
       s.firing = true;
       const n = Math.max(1, Math.round(t * 30));

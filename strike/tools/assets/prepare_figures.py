@@ -1,0 +1,808 @@
+#!/usr/bin/env python3
+"""
+Spielfiguren aus fertigen Sketchfab-Modellen (CC-BY, siehe CREDITS.md) auf unser Skelett bringen.
+
+Die Modelle kommen mit fremden Skeletten (Character Creator, Mixamo) und fremder Ruhehaltung. Hier wird jede Ecke
+in die Ruhehaltung unseres Skeletts (body_male.gltf.json) umgerechnet: je Knochen Drehung auf unsere Knochenrichtung,
+Streckung auf unsere Knochenlänge und Verschiebung auf unser Gelenk, gemischt nach den Originalgewichten. Danach passen
+alle vorhandenen Animationen, Griffe und Trefferzonen unverändert.
+
+Erzeugt in apps/web/public/assets/characters/:
+  fig_<name>.gltf.json    ein Netz („Body“) und eine Fernstufe („BodyLod“) mit gemeinsamen Ecken, gebunden an unsere Knochen
+  fig_<name>_{col,nrm,orm}.jpg   alle Materialien in einem Atlas, umgefärbt auf die Teamfarben (alpha: nur Haare)
+
+Modelle ohne Skelett (Zombies) erhalten von Hand abgelesene Gelenke und die Gewichte unseres Grundkörpers.
+
+Aufruf (aus strike/): python3 -I tools/assets/prepare_figures.py <Ordner mit <uid>/x/scene.gltf> [figur …]
+Benötigt numpy, Pillow, node (meshoptimizer).
+"""
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '../../apps/web/public/assets/characters')
+Image.MAX_IMAGE_PIXELS = None
+COMP = {5120: np.int8, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+FINGERS = ('thumb', 'index', 'middle', 'ring', 'pinky')
+
+
+def uid(prefix, root):
+    return next(os.path.join(root, d, 'x') for d in sorted(os.listdir(root)) if d.startswith(prefix))
+
+
+class Gltf:
+    def __init__(self, path):
+        self.g = json.load(open(path))
+        self.dir = os.path.dirname(path)
+        self.bufs = []
+        for b in self.g['buffers']:
+            u = b['uri']
+            self.bufs.append(base64.b64decode(u.split(',', 1)[1]) if u.startswith('data:') else open(os.path.join(self.dir, u), 'rb').read())
+        N = self.nodes = self.g['nodes']
+        self.par = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
+        self._w = {}
+
+    def acc(self, i):
+        a = self.g['accessors'][i]
+        v = self.g['bufferViews'][a['bufferView']]
+        t = np.dtype(COMP[a['componentType']])
+        n = NC[a['type']]
+        st = v.get('byteStride') or t.itemsize * n
+        raw = np.frombuffer(self.bufs[v['buffer']], np.uint8, offset=v.get('byteOffset', 0) + a.get('byteOffset', 0))
+        x = np.lib.stride_tricks.as_strided(raw, (a['count'], t.itemsize * n), (st, 1)).copy().view(t).reshape(a['count'], n)
+        return x.astype(np.float32) / np.iinfo(t).max if a.get('normalized') else x
+
+    def world(self, i):
+        if i not in self._w:
+            n = self.nodes[i]
+            if 'matrix' in n:
+                M = np.array(n['matrix'], float).reshape(4, 4).T
+            else:
+                x, y, z, w = n.get('rotation', [0, 0, 0, 1])
+                M = np.eye(4)
+                M[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * np.array(n.get('scale', [1, 1, 1]))
+                M[:3, 3] = n.get('translation', [0, 0, 0])
+            self._w[i] = (self.world(self.par[i]) if i in self.par else np.eye(4)) @ M
+        return self._w[i]
+
+
+# ---------------------------------------------------------------- Zielskelett
+
+class Target:
+    def __init__(self):
+        T = Gltf(os.path.join(OUT, 'body_male.gltf.json'))
+        s = T.g['skins'][0]
+        self.names = [T.nodes[j]['name'] for j in s['joints']]
+        ibm = T.acc(s['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float)
+        self.ibm = ibm
+        W = np.stack([T.world(j) for j in s['joints']])
+        self.pos = {n: W[i][:3, 3] for i, n in enumerate(self.names)}
+        # Netzraum → Welt in Ruhehaltung (für alle Knochen gleich)
+        self.toMesh = np.linalg.inv(W[0] @ ibm[0])
+
+
+# Kindknochen, der die Richtung vorgibt
+def child_of(n):
+    if n[-2:] in ('_l', '_r'):
+        b, s = n[:-2], n[-2:]
+        m = {'clavicle': 'upperarm', 'upperarm': 'lowerarm', 'lowerarm': 'hand', 'hand': 'middle_01', 'thigh': 'calf', 'calf': 'foot', 'foot': 'ball'}
+        if b in m:
+            return m[b] + s
+        f = re.match(r'(\w+)_0([12])$', b)
+        return f'{f[1]}_0{int(f[2]) + 1}{s}' if f else None
+    return {'pelvis': 'spine_01', 'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'neck_01', 'neck_01': 'Head'}.get(n)
+
+
+ORDER = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']
+PARENT = {'spine_01': 'pelvis', 'spine_02': 'spine_01', 'spine_03': 'spine_02', 'neck_01': 'spine_03', 'Head': 'neck_01'}
+for _s in ('_l', '_r'):
+    for _b, _p in (('clavicle', 'spine_03'), ('upperarm', 'clavicle'), ('lowerarm', 'upperarm'), ('hand', 'lowerarm'), ('thigh', 'pelvis'), ('calf', 'thigh'), ('foot', 'calf'), ('ball', 'foot')):
+        ORDER.append(_b + _s)
+        PARENT[_b + _s] = _p if _p in ('spine_03', 'pelvis') else _p + _s
+    for _f in FINGERS:
+        for _k in (1, 2, 3):
+            ORDER.append(f'{_f}_0{_k}{_s}')
+            PARENT[f'{_f}_0{_k}{_s}'] = 'hand' + _s if _k == 1 else f'{_f}_0{_k - 1}{_s}'
+
+
+def logical(name):
+    """Fremder Knochenname → unser Knochen"""
+    n = re.sub(r'_0*\d+$', '', name)
+    m = re.search(r'CC_Base_(?:([LR])_)?(\w+)', n)
+    if m:
+        s = {'L': '_l', 'R': '_r', None: ''}[m[1]]
+        b = m[2]
+        for pat, out in (('Hip|Pelvis', 'pelvis'), ('Waist', 'spine_01'), ('Spine01', 'spine_02'), ('Spine02', 'spine_03'), ('Neck', 'neck_01')):
+            if re.match(pat, b):
+                return out
+        if s:
+            for pat, out in (('Clavicle', 'clavicle'), ('Upperarm', 'upperarm'), ('Forearm|Elbow', 'lowerarm'), ('Hand', 'hand'), ('Thigh', 'thigh'), ('Calf|Knee', 'calf'), ('Foot', 'foot')):
+                if re.match(pat, b):
+                    return out + s
+            f = re.match(r'(Thumb|Index|Mid|Ring|Pinky)([123])$', b)
+            if f:
+                return f"{'middle' if f[1] == 'Mid' else f[1].lower()}_0{f[2]}{s}"
+            if 'Toe' in b:
+                return 'ball' + s
+            if re.match('Breast|Rib', b):
+                return 'spine_03'
+        return 'Head'
+    m = re.match(r'(Left|Right)_(Elbow|Knee)', name)
+    if m:
+        return ('lowerarm' if m[2] == 'Elbow' else 'calf') + ('_l' if m[1] == 'Left' else '_r')
+    m = re.match(r'mixamorig:?(Left|Right)?(\w*)', n)
+    if m:
+        s = {'Left': '_l', 'Right': '_r', None: ''}[m[1]]
+        b = m[2]
+        f = re.match(r'Hand(Thumb|Index|Middle|Ring|Pinky)([1-4])', b)
+        if f:
+            return f'{f[1].lower()}_0{min(3, int(f[2]))}{s}'
+        t = {'Hips': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_02', 'Spine2': 'spine_03', 'Neck': 'neck_01', 'Shoulder': 'clavicle', 'Arm': 'upperarm', 'ForeArm': 'lowerarm', 'Hand': 'hand', 'UpLeg': 'thigh', 'Leg': 'calf', 'Foot': 'foot'}
+        if b in t:
+            return t[b] + s
+        return 'ball' + s if b.startswith('Toe') else 'Head'
+    return 'pelvis'
+
+
+def unit(v):
+    return v / max(1e-9, np.linalg.norm(v))
+
+
+def minrot(a, b):
+    """kürzeste Drehung a → b"""
+    a, b = unit(a), unit(b)
+    v = np.cross(a, b)
+    c = float(a @ b)
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c) if c > -0.9999 else np.diag([1.0, -1, -1])
+
+
+def bone_maps(src, T, floor):
+    """Je Knochen (Matrix 3×3, Drehung, Quellpunkt, Zielpunkt)"""
+    s = T.pos['Head'][1] / (src['Head'][1] - floor)
+    R = {}
+    out = {}
+    for n in ORDER:
+        if n not in src:
+            R[n] = R[PARENT[n]]
+            continue
+        pr = R.get(PARENT.get(n), np.eye(3))
+        c = child_of(n)
+        torso = n in ORDER[:6] or n.startswith('clavicle')
+        k = 1.0
+        if n == 'Head' or c not in src or n.startswith(('foot', 'ball')):
+            r = np.eye(3) if n.startswith(('foot', 'ball')) or n == 'Head' else pr
+            d = None
+        else:
+            ds, dt = src[c] - src[n], T.pos[c] - T.pos[n]
+            d = unit(ds)
+            k = np.linalg.norm(dt) / (np.linalg.norm(ds) * s)
+            if torso:
+                r = np.eye(3)
+                d = None
+            elif n.startswith('hand') and 'index_01' + n[-2:] in src:
+                e = n[-2:]
+                fr = lambda P: (lambda x, y: np.stack([x, unit(np.cross(unit(np.cross(x, y)), x)), unit(np.cross(x, y))], 1))(unit(P['middle_01' + e] - P[n]), P['index_01' + e] - P['pinky_01' + e])
+                r = fr(T.pos) @ fr(src).T
+                k = min(1.08, max(0.92, k))
+            else:
+                r = minrot(pr @ ds, dt) @ pr
+            if n.split('_')[0] in FINGERS:
+                k = min(1.15, max(0.85, k))
+        A = np.eye(3) * s
+        if d is not None:
+            A = A + s * (k - 1) * np.outer(d, d)
+        tgt = T.pos[n].copy()
+        if n.startswith(('foot', 'ball')):
+            tgt[1] = s * (src[n][1] - floor)  # Sohle bleibt auf dem Boden
+        R[n] = r
+        out[n] = (r @ A, r, src[n], tgt)
+    return s, out
+
+
+# ---------------------------------------------------------------- Figuren
+
+def grade(im, tint=None, k=0.0, gain=1.0, gamma=1.0):
+    """k Anteil Umfärbung auf tint (Helligkeit bleibt), danach Aufhellung"""
+    a = np.asarray(im.convert('RGB'), np.float32) / 255
+    if tint is not None:
+        t = np.array([(tint >> 16) & 255, (tint >> 8) & 255, tint & 255], np.float32) / 255
+        w = np.array([0.3, 0.59, 0.11], np.float32)
+        a = a * (1 - k) + (a @ w)[..., None] * (t / (t @ w)) * k
+    a = np.clip(a * gain, 0, 1) ** gamma
+    return Image.fromarray((a * 255 + 0.5).astype(np.uint8))
+
+
+def patch(color, kind):
+    """Eigenes Team-Abzeichen auf dunklem Stoff"""
+    im = Image.new('RGB', (512, 512), (22, 25, 30))
+    d = ImageDraw.Draw(im)
+    c = ((color >> 16) & 255, (color >> 8) & 255, color & 255)
+    for y in range(0, 512, 6):
+        d.line([(0, y), (512, y)], fill=(27, 30, 36))
+    d.rectangle([14, 14, 497, 497], outline=c, width=14)
+    if kind == 'shield':
+        d.polygon([(256, 84), (404, 138), (396, 286), (256, 424), (116, 286), (108, 138)], fill=c)
+        d.polygon([(256, 150), (346, 184), (338, 268), (256, 350), (174, 268), (166, 184)], fill=(22, 25, 30))
+        d.rectangle([242, 120, 270, 390], fill=c)
+    else:  # fliegender Vogel
+        d.polygon([(60, 170), (190, 200), (256, 262), (322, 200), (452, 170), (372, 262), (300, 300), (256, 410), (212, 300), (140, 262)], fill=c)
+        d.polygon([(256, 150), (286, 200), (256, 236), (226, 200)], fill=c)
+    return im
+
+
+SOLDIER, FIGHTER, HAZMAT, ZMAN, ZWOMAN, MUTANT = '850593a8', 'ef698ce3', '49b3b430', 'f40dda49', 'ce037bf3', '795f6432'
+
+
+def landmarks(shoulder, elbow, wrist, middle, hip, knee, ankle, ball, neck=(0, 1.5, -0.02), head=(0, 1.58, 0)):
+    """Gelenke eines Modells ohne Skelett, auf 1,8 m Höhe bezogen (linke Seite = +X)"""
+    p = {'pelvis': (0, hip[1] + 0.02, hip[2]), 'spine_01': (0, 1.06, 0), 'spine_02': (0, 1.17, 0), 'spine_03': (0, 1.29, 0), 'neck_01': neck, 'Head': head}
+    for n, v in (('clavicle', (0.03, shoulder[1] + 0.03, 0)), ('upperarm', shoulder), ('lowerarm', elbow), ('hand', wrist), ('middle_01', middle), ('thigh', hip), ('calf', knee), ('foot', ankle), ('ball', ball)):
+        p[n + '_l'] = v
+        p[n + '_r'] = (-v[0], v[1], v[2])
+    return {k: np.array(v, float) for k, v in p.items()}
+
+
+LANDMARKS = {
+    ZMAN: landmarks((0.19, 1.43, -0.05), (0.43, 1.41, -0.06), (0.69, 1.405, -0.055), (0.80, 1.39, -0.05), (0.09, 0.93, 0), (0.09, 0.5, -0.02), (0.095, 0.09, -0.06), (0.1, 0.02, 0.07)),
+    ZWOMAN: landmarks((0.15, 1.43, -0.05), (0.39, 1.43, -0.06), (0.66, 1.425, -0.06), (0.76, 1.41, -0.05), (0.09, 0.95, -0.01), (0.085, 0.5, -0.04), (0.09, 0.09, -0.07), (0.09, 0.02, 0.05)),
+    MUTANT: landmarks((0.22, 1.42, -0.06), (0.42, 1.22, -0.06), (0.62, 1.09, 0.02), (0.68, 1.02, 0.05), (0.11, 0.93, 0), (0.165, 0.5, -0.02), (0.17, 0.09, -0.07), (0.2, 0.02, 0.07)),
+}
+
+
+def blank(im, boxes, ref):
+    """Aufschriften mit einem benachbarten Stück Stoff überdecken (Anteile 0..1)"""
+    im = im.convert('RGB')
+    W, H = im.size
+    col = tuple(int(x) for x in np.asarray(im.crop((int(ref[0] * W), int(ref[1] * H), int(ref[2] * W), int(ref[3] * H)))).reshape(-1, 3).mean(0))
+    d = ImageDraw.Draw(im)
+    for b in boxes:
+        d.rectangle([int(b[0] * W), int(b[1] * H), int(b[2] * W), int(b[3] * H)], fill=col)
+    return im
+
+
+def orange_stripes(im):
+    """blaue Streifen am Ärmel → Teamfarbe"""
+    a = np.asarray(im.convert('RGB'), np.float32)
+    H, W = a.shape[:2]
+    m = np.zeros((H, W), bool)
+    for x0, y0, x1, y1 in ((0.07, 0.205, 0.13, 0.27), (0.07, 0.32, 0.135, 0.375)):
+        b = (slice(int(y0 * H), int(y1 * H)), slice(int(x0 * W), int(x1 * W)))
+        g = np.asarray(Image.fromarray((np.clip(a[b][..., 2] - a[b][..., 1] + 30, 0, 60) * 4).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 400)), np.float32) / 4 - 30
+        m[b] = g > 0
+    k = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 1024)), np.float32)[..., None] / 255
+    return Image.fromarray((a * (1 - k) + np.array([232, 112, 30], np.float32) * k).astype(np.uint8))
+
+
+# Teil: (Quelle, Netz-Muster, Einstellungen). cell = Kantenlänge im 2048er-Atlas
+FIGS = {
+    'aegis': {
+        'lods': (26000, 7000),
+        'parts': [
+            (SOLDIER, r'Kitel', dict(cell=1024, tint=0x3a4d66, k=0.7, gain=0.95)),
+            (SOLDIER, r'Pants', dict(cell=1024, tint=0x36475d, k=0.7, gain=0.85)),
+            (SOLDIER, r'Plate', dict(cell=512, tint=0x2a323c, k=0.75, gain=0.7)),
+            (SOLDIER, r'Pouches', dict(cell=512, tint=0x2c343f, k=0.7, gain=0.72)),
+            (SOLDIER, r'Plane_020.*Helmet', dict(cell=512, tint=0x3b4b60, k=0.6, gain=0.95, blank=([(0.0, 0.8, 0.14, 1.0), (0.0, 0.725, 0.1, 0.79), (0.89, 0.56, 1.0, 0.7)], (0.5, 0.5, 0.75, 0.75)))),
+            (SOLDIER, r'HeadMasked', dict(cell=512, tint=0x2a3038, k=0.9, gain=0.8, skin=True)),
+            (SOLDIER, r'Gloves', dict(cell=512, tint=0x23272d, k=0.8, gain=1.0)),
+            (SOLDIER, r'Boots', dict(cell=512, tint=0x24272c, k=0.8, gain=0.75)),
+            (SOLDIER, r'SunGlusses', dict(cell=256, flat=(10, 14, 20), rough=0.12, metal=0.3)),
+            ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('shield', 0x35c4ff))),
+            ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('shield', 0x35c4ff), front=True)),
+        ],
+    },
+    'raven': {
+        'lods': (24000, 6500),
+        'parts': [
+            (FIGHTER, r'^Mil_Suit_R5(\.00[12])?_Mil', dict(cell=1024, tint=0xa08a62, k=0.55, gain=1.2, stripes=True)),
+            (FIGHTER, r'Gloves', dict(cell=1024, tint=0xa08a62, k=0.55, gain=1.2, stripes=True)),
+            (FIGHTER, r'^3$', dict(cell=512, tint=0x5e5138, k=0.6, gain=1.25)),
+            (FIGHTER, r'Puches', dict(cell=1024, tint=0x66573c, k=0.5, gain=1.25)),
+            (FIGHTER, r'Pads_(Leg|Hands)', dict(cell=512, tint=0x7a6846, k=0.4, gain=1.0)),
+            (FIGHTER, r'^[12]$', dict(cell=512, tint=0x4b4434, k=0.75, gain=0.75, skin=True)),
+            (FIGHTER, r'Cap_', dict(cell=512, tint=0x6a5638, k=0.6, gain=1.0)),
+            (FIGHTER, r'^4$', dict(cell=512, headset=True)),
+            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('bird', 0xff7a1a))),
+        ],
+    },
+    'survivor': {
+        'lods': (22000, 6000),
+        'parts': [
+            (SOLDIER, r'Kitel', dict(cell=1024, tint=0x75503c, k=0.75, gain=1.15)),
+            (SOLDIER, r'Pants', dict(cell=1024, tint=0x4c5668, k=0.7, gain=1.15)),
+            (SOLDIER, r'Pouches', dict(cell=1024, tint=0x6b5a3e, k=0.7, gain=1.15, only=r'014\.0(09|10|11|12|13|18)')),
+            (SOLDIER, r'HeadMasked', dict(cell=512, tint=0x7c7a6c, k=0.8, gain=0.9, skin=True)),
+            (SOLDIER, r'Gloves', dict(cell=512, tint=0x4b3a28, k=0.8, gain=1.2)),
+            (SOLDIER, r'Boots', dict(cell=512, tint=0x6a4c30, k=0.7, gain=0.95)),
+            (FIGHTER, r'Cap_', dict(cell=512, tint=0x4b4a40, k=0.7, gain=0.8, grow=(1.2, 0.0, 0.012))),
+        ],
+    },
+    'hazmat': {
+        'lods': (15000, 5000),
+        'parts': [
+            (HAZMAT, r'HazMatsuit', dict(cell=1024, alpha=True, gain=0.8, dry=0.35)),
+            (HAZMAT, r'ZombieHead', dict(cell=1024)),
+        ],
+        'eyes': (0.032, 1.655, 0.1),
+    },
+    'zman': {
+        'lods': (17000, 5000),
+        'parts': [
+            (ZMAN, r'Object_3', dict(cell=1024, dry=0.45)),
+            (ZMAN, r'Object_1', dict(cell=1024, gain=1.15, dry=0.8)),
+            (ZMAN, r'Object_0', dict(cell=1024, gain=1.15, dry=0.8)),
+            (ZMAN, r'Object_2', dict(cell=512, alpha=True, bone='Head', gain=2.4, dry=0.5)),
+        ],
+        'eyes': (0.031, 1.672, 0.112),
+    },
+    'zwoman': {
+        'lods': (17000, 5000),
+        'parts': [
+            (ZWOMAN, r'Object_3', dict(cell=1024, dry=0.45)),
+            (ZWOMAN, r'Object_1', dict(cell=1024, gain=0.9, dry=0.8)),
+            (ZWOMAN, r'Object_2', dict(cell=1024, gain=1.15, dry=0.8)),
+            (ZWOMAN, r'Object_0', dict(cell=512, alpha=True, bone='Head', gain=2.4, dry=0.5)),
+        ],
+        'eyes': (0.031, 1.667, 0.09),
+    },
+    # Das Original ist unbekleidet: es trägt die zerrissene Hose von zman, darunter entfällt der Körper
+    'mutant': {
+        'lods': (20000, 6000),
+        'parts': [
+            (MUTANT, r'male_zbrush', dict(cell=1024, hide=(0.16, 0.99), dry=0.35)),
+            (ZMAN, r'Object_0', dict(cell=1024, gain=0.8, dry=0.8, inflate=0.034)),
+        ],
+        'eyes': (0.031, 1.665, 0.115),
+        'eye_src': MUTANT,
+    },
+}
+
+
+def weld(P, tol):
+    _, inv = np.unique(np.round(P / tol).astype(np.int64), axis=0, return_inverse=True)
+    return inv.ravel()
+
+
+def components(n, E):
+    """Zusammenhängende Teile: kleinste Nummer entlang der Kanten ausbreiten"""
+    lab = np.arange(n)
+    while True:
+        old = lab.copy()
+        m = np.minimum(lab[E[:, 0]], lab[E[:, 1]])
+        np.minimum.at(lab, E[:, 0], m)
+        np.minimum.at(lab, E[:, 1], m)
+        lab = lab[lab]
+        if (lab == old).all():
+            return lab
+
+
+def smooth_shoulders(P, I, W, centers, radius, rounds=14):
+    """Harte Gewichtsgrenzen am Ärmelansatz glätten, sonst knickt der Stoff bei gehobenem Arm zu Ecken"""
+    f = np.max([np.clip(1.6 * (1 - np.linalg.norm(P - c, axis=1) / radius), 0, 1) for c in centers], 0)
+    if f.max() == 0:
+        return W
+    inv = weld(P, radius * 1e-4)
+    n = inv.max() + 1
+    cnt = np.bincount(inv, minlength=n)[:, None]
+    w = np.zeros((n, W.shape[1]))
+    np.add.at(w, inv, W)
+    w /= cnt
+    k = np.zeros(n)
+    k[inv] = f
+    E = inv[np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])]
+    E = np.unique(np.sort(E[E[:, 0] != E[:, 1]], 1), axis=0)
+    deg = np.maximum(1, np.bincount(E.ravel(), minlength=n))[:, None]
+    for _ in range(rounds):
+        a = np.zeros_like(w)
+        np.add.at(a, E[:, 0], w[E[:, 1]])
+        np.add.at(a, E[:, 1], w[E[:, 0]])
+        w += 0.6 * k[:, None] * (a / deg - w) * (np.bincount(E.ravel(), minlength=n) > 0)[:, None]
+    return w[inv]
+
+
+def unrigged(G, prefix, T):
+    """Modell ohne Skelett: Gelenke aus LANDMARKS, Gewichte vom nächstliegenden Punkt unseres Grundkörpers"""
+    meshes, verts = {}, {}
+    for i, n in enumerate(G.nodes):
+        if 'mesh' in n:
+            m = G.g['meshes'][n['mesh']]
+            p = m['primitives'][0]
+            M = G.world(i)
+            meshes[m['name']] = p
+            nm = G.acc(p['attributes']['NORMAL']) @ np.linalg.inv(M[:3, :3])
+            verts[m['name']] = [G.acc(p['attributes']['POSITION']) @ M[:3, :3].T + M[:3, 3], nm / np.maximum(1e-9, np.linalg.norm(nm, axis=1, keepdims=True))]
+    A = np.concatenate([v[0] for v in verts.values()])
+    lo, hi = A.min(0), A.max(0)
+    for v in verts.values():
+        v[0] = (v[0] - [(lo[0] + hi[0]) / 2, lo[1], 0]) / (hi[1] - lo[1]) * 1.8
+    pos = LANDMARKS[prefix]
+    scale, maps = bone_maps(pos, T, 0.0)
+    # Grundkörper in die Haltung dieses Modells bringen
+    B = Gltf(os.path.join(OUT, 'body_male.gltf.json'))
+    b = next(m for m in B.g['meshes'] if m['name'] == 'Body')['primitives'][0]['attributes']
+    bp = B.acc(b['POSITION']).astype(float)
+    inv = np.linalg.inv(T.toMesh)
+    bp = bp @ inv[:3, :3].T + inv[:3, 3]
+    idx = {n: i for i, n in enumerate(ORDER)}
+
+    def here(n):
+        while n not in idx or n not in maps:
+            n = PARENT.get(n) or ('pelvis' if n == 'root' else 'ball' + n[-2:] if n.startswith('ball') else 'hand' + n[-2:])
+        return idx[n]
+    lut = np.array([here(n) for n in T.names])
+    bw = np.zeros((len(bp), len(ORDER)))
+    J, W = B.acc(b['JOINTS_0']).astype(int), B.acc(b['WEIGHTS_0']).astype(float)
+    for c in range(4):
+        np.add.at(bw, (np.arange(len(bp)), lut[J[:, c]]), W[:, c])
+    q = np.zeros_like(bp)
+    for n, (A, R, ps, pt) in maps.items():
+        q += bw[:, idx[n]][:, None] * ((bp - pt) @ np.linalg.inv(A).T + ps)
+    weights = {}
+    for k, (P, _) in verts.items():
+        w = np.zeros((len(P), len(ORDER)))
+        for a in range(0, len(P), 1500):
+            d = ((P[a:a + 1500, None] - q[None]) ** 2).sum(-1)
+            near = np.argpartition(d, 8, 1)[:, :8]
+            f = 1 / (np.take_along_axis(d, near, 1) + 1e-5)
+            w[a:a + 1500] = (bw[near] * (f / f.sum(1, keepdims=True))[..., None]).sum(1)
+        # Hosenbeine: Seite nach zusammenhängendem Stoff unterhalb des Schritts, kein Einfluss des anderen Beins
+        I = G.acc(meshes[k]['indices']).reshape(-1, 3).astype(np.int64)
+        inv = weld(P, 1e-4)
+        T3 = inv[I[(P[I][..., 1] < 0.8).all(1)]]
+        x = np.where(P[:, 1] < 0.8, 0.0, P[:, 0])
+        if len(T3):
+            lab = components(inv.max() + 1, np.concatenate([T3[:, :2], T3[:, 1:]]))[inv]
+            low = P[:, 1] < 0.8
+            mx = np.bincount(lab[low], P[low, 0], len(P)) / np.maximum(1, np.bincount(lab[low], minlength=len(P)))
+            x[low] = np.where(np.abs(mx[lab[low]]) > 0.03, mx[lab[low]], P[low, 0])
+        for side, sg in (('_l', 1), ('_r', -1)):
+            other = (sg * x < -0.004).astype(float)
+            for b in ('thigh', 'calf', 'foot', 'ball'):
+                i0, i1 = idx[b + side], idx[b + ('_r' if side == '_l' else '_l')]
+                w[:, i1] += w[:, i0] * other
+                w[:, i0] *= 1 - other
+        weights[k] = w
+    return dict(G=G, meshes=meshes, maps=maps, scale=scale, pos=pos, verts=verts, weights=weights)
+
+
+def load_source(prefix, root, T):
+    G = Gltf(os.path.join(uid(prefix, root), 'scene.gltf'))
+    if prefix in LANDMARKS:
+        return unrigged(G, prefix, T)
+    s = G.g['skins'][0]
+    B = np.linalg.inv(G.acc(s['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float))
+    names = [G.nodes[j]['name'] for j in s['joints']]
+    lj = [logical(n) for n in names]
+    pos = {}
+    for k, l in enumerate(lj):
+        p = B[k][:3, 3]
+        if l not in pos and np.abs(p).sum() > 1e-9 and not re.search(r'Pads|ShareBone|_end|_End', names[k]):
+            pos[l] = p
+    meshes = {}
+    for i, n in enumerate(G.nodes):
+        if 'mesh' in n and 'skin' in n:
+            m = G.g['meshes'][n['mesh']]
+            meshes[m['name']] = m['primitives'][0]
+    floor = min(float(G.acc(p['attributes']['POSITION'])[:, 1].min()) for k, p in meshes.items() if re.search(r'Boots|R5\.002|HazMatsuit', k))
+    scale, maps = bone_maps(pos, T, floor)
+    return dict(G=G, lj=lj, meshes=meshes, maps=maps, scale=scale, pos=pos)
+
+
+def weights_of(S, n, J, W):
+    """Gewichte je Ecke und logischem Knochen"""
+    lj = S['lj']
+    acc = np.zeros((n, len(ORDER)), np.float64)
+    idx = {b: i for i, b in enumerate(ORDER)}
+    lut = np.array([idx[l] for l in lj])
+    for c in range(4):
+        np.add.at(acc, (np.arange(n), lut[J[:, c]]), W[:, c])
+    # Knochen ohne eigene Lage (z. B. fehlende Finger) auf den Elternknochen
+    for b in reversed(ORDER):
+        if b not in S['maps']:
+            acc[:, idx[PARENT[b]]] += acc[:, idx[b]]
+            acc[:, idx[b]] = 0
+    return acc / np.maximum(1e-9, acc.sum(1, keepdims=True))
+
+
+def blend(S, P, N, acc):
+    """Ecken in unsere Ruhehaltung"""
+    idx = {b: i for i, b in enumerate(ORDER)}
+    n = len(P)
+    o = np.zeros((n, 3))
+    q = np.zeros((n, 3))
+    for b, (A, R, ps, pt) in S['maps'].items():
+        w = acc[:, idx[b]][:, None]
+        o += w * ((P - ps) @ A.T + pt)
+        q += w * (N @ R.T)
+    return o, q / np.maximum(1e-9, np.linalg.norm(q, axis=1, keepdims=True)), acc
+
+
+def tex(G, t):
+    if t is None:
+        return None
+    im = Image.open(os.path.join(G.dir, G.g['images'][G.g['textures'][t['index']]['source']]['uri']))
+    return im.convert('RGB') if im.mode != 'RGB' else im
+
+
+def decal(P, I, box, front, n=6):
+    """Aufnäher auf Rücken oder Brust: Raster von außen auf die Oberfläche gelegt"""
+    if front:
+        q, uv, t = decal(P * [-1, 1, -1], I, box, False)
+        return q * [-1, 1, -1], uv, t
+    x0, x1, y0, y1 = box
+    A, B, C = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
+    q, uv = [], []
+    for j in range(n + 1):
+        for i in range(n + 1):
+            x, y = x1 + (x0 - x1) * i / n, y1 + (y0 - y1) * j / n
+            d = (B[:, 1] - C[:, 1]) * (A[:, 0] - C[:, 0]) + (C[:, 0] - B[:, 0]) * (A[:, 1] - C[:, 1])
+            d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+            u = ((B[:, 1] - C[:, 1]) * (x - C[:, 0]) + (C[:, 0] - B[:, 0]) * (y - C[:, 1])) / d
+            v = ((C[:, 1] - A[:, 1]) * (x - C[:, 0]) + (A[:, 0] - C[:, 0]) * (y - C[:, 1])) / d
+            hit = (u >= 0) & (v >= 0) & (u + v <= 1)
+            z = (u * A[:, 2] + v * B[:, 2] + (1 - u - v) * C[:, 2])[hit].min()
+            q.append((x, y, z)), uv.append((i / n, j / n))
+    q = np.array(q)
+    q[:, 2] = q[:, 2].min() * 0.35 + q[:, 2] * 0.65 - 0.006
+    t = []
+    for j in range(n):
+        for i in range(n):
+            a = j * (n + 1) + i
+            t += [(a, a + 1, a + n + 2), (a, a + n + 2, a + n + 1)]
+    t = np.array(t)
+    nz = np.cross(q[t[0, 1]] - q[t[0, 0]], q[t[0, 2]] - q[t[0, 0]])[2]
+    return q, np.array(uv), t if nz < 0 else t[:, ::-1]
+
+
+def build(name, root, T, cache):
+    F = FIGS[name]
+    SIZE = 2048
+    # Zellen: große zuerst, zeilenweise (Vierer-Raster)
+    cells = {}
+    free = [(0, 0, SIZE)]
+    parts = F['parts']
+    atlas = {k: Image.new('RGB', (SIZE, SIZE), c) for k, c in (('col', (60, 60, 60)), ('nrm', (128, 128, 255)), ('orm', (255, 200, 0)), ('alpha', (255, 255, 255)))}
+    has_alpha = any(o.get('alpha') for _, _, o in parts)
+    P_, N_, U_, W_, I_ = [], [], [], [], []
+    base = 0
+    # gleiche Quelltextur → gleiche Zelle
+    keyof = {}
+    for i, (sp, pat, o) in enumerate(parts):
+        if sp == 'decal':
+            keyof[i] = (sp, 0, True, [])
+            continue
+        S = cache.setdefault(sp, None) or load_source(sp, root, T)
+        cache[sp] = S
+        prims = [(k, p) for k, p in S['meshes'].items() if re.search(pat, k) and (not o.get('only') or re.search(o['only'], k))]
+        assert prims, (name, pat)
+        keyof[i] = (sp, prims[0][1]['material'], False, prims)
+    sizes = {}
+    for i, (sp, pat, o) in enumerate(parts):
+        sizes.setdefault(keyof[i][:3], o['cell'])
+    for key, size in sorted(sizes.items(), key=lambda e: -e[1]):
+        free.sort(key=lambda f: (f[2], f[1], f[0]))
+        x, y, s = next(f for f in free if f[2] >= size)
+        free.remove((x, y, s))
+        while s > size:
+            s //= 2
+            free += [(x + s, y, s), (x, y + s, s), (x + s, y + s, s)]
+        cells[key] = (x, y, s)
+    done = set()
+    for i, (sp, pat, o) in enumerate(parts):
+        if sp == 'decal':
+            x, y, s = cells[keyof[i][:3]]
+            atlas['col'].paste(patch(o['patch'][1], o['patch'][0]).resize((s, s), Image.LANCZOS), (x, y))
+            atlas['orm'].paste((255, 217, 0), (x, y, x + s, y + s))
+            q, uv, tri = decal(np.concatenate(P_), np.concatenate(I_), pat, o.get('front'))
+            w = np.zeros((len(q), len(ORDER)))
+            w[:, ORDER.index('spine_03')] = 1
+            P_.append(q), N_.append(np.tile([0.0, 0, 1 if o.get('front') else -1], (len(q), 1))), U_.append((np.array([x, y]) + s * (0.01 + uv * 0.98)) / SIZE), W_.append(w), I_.append(tri + base)
+            base += len(q)
+            continue
+        S = cache[sp]
+        G = S['G']
+        key, prims = keyof[i][:3], keyof[i][3]
+        # benutzter UV-Bereich über alle Netze dieser Zelle
+        uvs = [G.acc(p['attributes']['TEXCOORD_0']).astype(float) for k in keyof if keyof[k][:3] == key for _, p in keyof[k][3]]
+        lo = np.maximum(0, np.min([u.min(0) for u in uvs], 0) - 0.004)
+        hi = np.minimum(1, np.max([u.max(0) for u in uvs], 0) + 0.004)
+        x, y, s = cells[key]
+        if key not in done:
+            done.add(key)
+            m = G.g['materials'][key[1]]
+            pbr = m.get('pbrMetallicRoughness', {})
+            bg = None
+            if o.get('flat'):
+                col = Image.new('RGB', (64, 64), o['flat'])
+                bg = (o['metal'], o['rough'])
+            else:
+                col = tex(G, pbr.get('baseColorTexture'))
+                if o.get('blank'):
+                    col = blank(col, *o['blank'])
+                if o.get('stripes'):
+                    # hellgelbes Unterhemd zu gedecktem Braun
+                    a = np.asarray(col.convert('RGB'), np.float32)
+                    k = np.clip((a[..., 0] / np.maximum(1, a[..., 2]) - 1.35) / 0.3, 0, 1) * np.clip((a[..., 0] - 95) / 40, 0, 1)
+                    H, W0 = k.shape
+                    k[: int(H * 0.62), int(W0 * 0.24):] = 0
+                    col = Image.fromarray((a * (1 - k[..., None] * np.array([0.5, 0.47, 0.38]))).astype(np.uint8))
+                src = col
+                if o.get('tint') is not None or o.get('gain'):
+                    col = grade(col, o.get('tint'), o.get('k', 0), o.get('gain', 1))
+                if o.get('skin'):
+                    # Hautpartien (rötlich, hell) behalten ihre Farbe
+                    a = np.asarray(src.convert('RGB'), np.float32)
+                    k = np.clip((a[..., 0] - a[..., 1] - 18) / 22, 0, 1) * np.clip((a[..., 0] - 90) / 50, 0, 1)
+                    k = np.asarray(Image.fromarray((k * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32)[..., None] / 255
+                    col = Image.fromarray((np.asarray(col, np.float32) * (1 - k) + a * k).astype(np.uint8))
+                if o.get('stripes'):
+                    st = orange_stripes(src)
+                    a, b0, c0 = (np.asarray(z.convert('RGB'), np.float32) for z in (st, src, col))
+                    d = (np.abs(a - b0).sum(-1, keepdims=True) > 6)
+                    col = Image.fromarray(np.where(d, a, c0).astype(np.uint8))
+            nrm = tex(G, m.get('normalTexture')) if not o.get('flat') else None
+            mr = tex(G, pbr.get('metallicRoughnessTexture')) if bg is None else None
+
+            def put(kind, im):
+                W, H = im.size
+                box = (lo[0] * W, lo[1] * H, hi[0] * W, hi[1] * H)
+                atlas[kind].paste(im.resize((s, s), Image.LANCZOS, box=box), (x, y))
+            put('col', col)
+            if o.get('alpha'):
+                a = Image.open(os.path.join(G.dir, G.g['images'][G.g['textures'][pbr['baseColorTexture']['index']]['source']]['uri'])).getchannel('A')
+                put('alpha', Image.merge('RGB', (a, a, a)))
+            if nrm:
+                put('nrm', nrm)
+            if mr:
+                a = np.asarray(mr).copy()
+                occ = m.get('occlusionTexture')
+                if not occ or occ['index'] != pbr['metallicRoughnessTexture']['index']:
+                    a[..., 0] = 255
+                a[..., 1] = np.clip(a[..., 1] * pbr.get('roughnessFactor', 1), 60, 255)
+                a[..., 2] = a[..., 2] * pbr.get('metallicFactor', 1)
+                if o.get('dry'):
+                    # nasser Glanz der Vorlage: Rauheit Richtung 1 anheben
+                    a[..., 1] = 255 - (255 - a[..., 1].astype(float)) * (1 - o['dry'])
+                put('orm', Image.fromarray(a))
+            elif bg:
+                atlas['orm'].paste((255, int(bg[1] * 255), int(bg[0] * 255)), (x, y, x + s, y + s))
+            else:
+                atlas['orm'].paste((255, int(255 * min(0.9, pbr.get('roughnessFactor', 0.85))), 0), (x, y, x + s, y + s))
+        for k, p in prims:
+            A = p['attributes']
+            P, Nn = S['verts'][k] if 'verts' in S else (G.acc(A['POSITION']).astype(float), G.acc(A['NORMAL']).astype(float))
+            uv = G.acc(A['TEXCOORD_0']).astype(float)
+            if o.get('headset'):
+                # Headset liegt im Original über dem Kopf: Ohrmuscheln auf Ohrhöhe setzen, Bügel leicht nach hinten
+                h = S['pos']['Head']
+                u = (S['pos']['Head'][1] - S['pos']['pelvis'][1]) / 0.62  # etwa 1 m in Quelleinheiten
+                c = (P.min(0) + P.max(0)) / 2
+                P = (P - c) * np.array([0.86, 0.9, 0.9])
+                P += np.array([h[0], h[1] + 0.145 * u, h[2] + 0.055 * u])
+            if 'weights' in S:
+                w = S['weights'][k]
+                if o.get('bone'):
+                    w = np.zeros_like(w)
+                    w[:, ORDER.index(o['bone'])] = 1
+            else:
+                w = weights_of(S, len(P), G.acc(A['JOINTS_0']).astype(int), G.acc(A['WEIGHTS_0']).astype(float))
+            tri = G.acc(p['indices']).reshape(-1, 3).astype(np.int64)
+            if not o.get('bone'):
+                w = smooth_shoulders(P, tri, w, [S['pos']['upperarm_l'], S['pos']['upperarm_r']], 0.24 / S['scale'])
+            q, nn, acc = blend(S, P, Nn, w)
+            if o.get('grow'):
+                # Kappe eines anderen Kopfes: um den Kopfmittelpunkt vergrößern
+                c = np.array([0, 1.7, 0.0])
+                q = (q - c) * o['grow'][0] + c + np.array([0, o['grow'][1], -o['grow'][2]])
+            if o.get('inflate'):
+                q = q + nn * o['inflate']
+            if o.get('flat'):
+                uv = np.full_like(uv, 0.5)
+            else:
+                uv = (np.clip(uv, lo, hi) - lo) / (hi - lo)
+            pad = 1.5 / s
+            uv = (np.array([x, y]) + s * (pad + uv * (1 - 2 * pad))) / SIZE
+            idx = tri
+            if o.get('hide'):
+                y3 = q[idx][..., 1]
+                arm = np.abs(q[idx][..., 0]).min(1) > 0.3
+                idx = idx[arm | (y3.max(1) < o['hide'][0]) | (y3.min(1) > o['hide'][1])]
+            P_.append(q), N_.append(nn), U_.append(uv), W_.append(acc), I_.append(idx + base)
+            base += len(q)
+    P, N, U, W, I = np.concatenate(P_), np.concatenate(N_), np.concatenate(U_), np.concatenate(W_), np.concatenate(I_)
+    print(f'{name}: {len(I)} Dreiecke, {len(P)} Ecken, Höhe {P[:, 1].min():.3f}–{P[:, 1].max():.3f}, Breite {P[:, 0].min():.2f}–{P[:, 0].max():.2f}')
+    with tempfile.TemporaryDirectory() as d:
+        P.astype('<f4').tofile(d + '/pos.bin')
+        np.concatenate([N, U * 2], 1).astype('<f4').tofile(d + '/attr.bin')
+        I.astype('<u4').tofile(d + '/idx.bin')
+        subprocess.run(['node', os.path.join(HERE, 'simplify_mesh.mjs'), d, '5', *map(str, F['lods'])], check=True)
+        L = [np.fromfile(f'{d}/lod{i}.bin', '<u4') for i in range(2)]
+    used, inv = np.unique(L[0], return_inverse=True)
+    re_ = np.full(len(P), -1)
+    re_[used] = np.arange(len(used))
+    L = [re_[x].astype(np.uint16 if len(used) < 65536 else np.uint32) for x in L]
+    P, N, U, W = P[used], N[used], U[used], W[used]
+    top = np.argsort(-W, 1)[:, :4]
+    w4 = np.take_along_axis(W, top, 1)
+    w4 /= w4.sum(1, keepdims=True)
+    w8 = np.round(w4 * 255).astype(int)
+    w8[:, 0] += 255 - w8.sum(1)
+    jl = np.array([T.names.index(b) for b in ORDER])
+    j8 = np.where(w8 > 0, jl[top], 0)
+    M = T.toMesh
+    Pm = P @ M[:3, :3].T + M[:3, 3]
+    Nm = N @ (M[:3, :3] / np.cbrt(abs(np.linalg.det(M[:3, :3])))).T
+    Nm /= np.maximum(1e-9, np.linalg.norm(Nm, axis=1, keepdims=True))
+    extras = {}
+    if F.get('eyes'):
+        # Augenpunkte (1,8-m-Quellraum) in unseren Modellraum: der Kopf wird nur verschoben und skaliert
+        S = cache[F.get('eye_src', parts[0][0])]
+        A, _, ps, pt = S['maps']['Head']
+        e = np.array(F['eyes'])
+        extras['eyes'] = [np.round((np.array([sx * e[0], e[1], e[2]]) - ps) @ A.T + pt, 4).tolist() for sx in (1, -1)]
+    write(f'fig_{name}.gltf.json', Pm, Nm, U, j8, w8, L, extras)
+    if not has_alpha:
+        del atlas['alpha']
+    for k, im in atlas.items():
+        im = im.resize((1024, 1024), Image.LANCZOS) if k in ('orm', 'alpha') else im
+        im.save(os.path.join(OUT, f'fig_{name}_{k}.jpg'), quality={'col': 86, 'nrm': 86, 'orm': 82, 'alpha': 82}[k], subsampling=0 if k == 'nrm' else 2, optimize=True)
+
+
+def write(fn, P, N, U, J, W, L, extras):
+    buf = bytearray()
+    views, accs = [], []
+
+    def add(a, typ, comp, target, norm=False, mm=False):
+        while len(buf) % 4:
+            buf.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(buf), 'byteLength': a.nbytes, 'target': target})
+        buf.extend(a.tobytes())
+        e = {'bufferView': len(views) - 1, 'componentType': comp, 'count': len(a), 'type': typ}
+        if norm:
+            e['normalized'] = True
+        if mm:
+            e['min'], e['max'] = a.min(0).tolist(), a.max(0).tolist()
+        accs.append(e)
+        return len(accs) - 1
+    n8 = np.zeros((len(N), 4), np.int8)
+    n8[:, :3] = np.round(N * 127)
+    att = {
+        'POSITION': add(P.astype('<f4'), 'VEC3', 5126, 34962, mm=True),
+        'TEXCOORD_0': add(np.round(np.clip(U, 0, 1) * 65535).astype('<u2'), 'VEC2', 5123, 34962, True),
+        'JOINTS_0': add(J.astype(np.uint8), 'VEC4', 5121, 34962),
+        'WEIGHTS_0': add(W.astype(np.uint8), 'VEC4', 5121, 34962, True),
+    }
+    # Normalen als vec3/int8 mit Füllbyte
+    views.append({'buffer': 0, 'byteOffset': len(buf), 'byteLength': n8.nbytes, 'byteStride': 4, 'target': 34962})
+    buf.extend(n8.tobytes())
+    accs.append({'bufferView': len(views) - 1, 'componentType': 5120, 'count': len(n8), 'type': 'VEC3', 'normalized': True})
+    att['NORMAL'] = len(accs) - 1
+    ix = [add(l.reshape(-1, 1), 'SCALAR', 5123 if l.dtype == np.uint16 else 5125, 34963) for l in L]
+    g = {
+        'asset': {'version': '2.0', 'generator': 'strike prepare_figures.py'},
+        'buffers': [{'byteLength': len(buf), 'uri': 'data:application/octet-stream;base64,' + base64.b64encode(bytes(buf)).decode()}],
+        'bufferViews': views, 'accessors': accs,
+        'meshes': [{'name': n, 'primitives': [{'attributes': att, 'indices': i}]} for n, i in zip(('Body', 'BodyLod'), ix)],
+        'nodes': [{'name': 'Body', 'mesh': 0}, {'name': 'BodyLod', 'mesh': 1}], 'scenes': [{'nodes': [0, 1], 'extras': extras}], 'scene': 0,
+    }
+    json.dump(g, open(os.path.join(OUT, fn), 'w'), separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    root = sys.argv[1]
+    T = Target()
+    cache = {}
+    for f in sys.argv[2:] or FIGS:
+        build(f, root, T, cache)

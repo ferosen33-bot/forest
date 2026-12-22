@@ -35,14 +35,15 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
 });
 
-test('Credits nennen die CC-BY-Autoren der Waffen-, Prop- und Fahrzeugmodelle', async ({ page }) => {
+test('Credits nennen die CC-BY-Autoren der Waffen-, Figuren-, Prop- und Fahrzeugmodelle', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 3 Granaten + 2 Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + Rettungshubschrauber
-  await expect(c.locator('tbody tr')).toHaveCount(25);
+  // 13 Waffen + 3 Granaten + 6 Figuren + 2 Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + Rettungshubschrauber
+  await expect(c.locator('tbody tr')).toHaveCount(31);
+  for (const a of ['DanlyVostok', 'LxNazarov', 'LokitoBlu', 'A2555']) await expect(c).toContainText(a);
   await expect(c).toContainText('bobeer');
   await expect(c).toContainText('Colin.Greenall');
   await expect(c).toContainText('vanillatography');
