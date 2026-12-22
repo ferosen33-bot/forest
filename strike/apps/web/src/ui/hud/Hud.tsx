@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
-import { useHud } from '../../game/hudStore';
+import { MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { benchText } from '../../game/benchmark';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
@@ -342,6 +342,7 @@ function Center({ game }: { game: Game }) {
   const team = useHud(game.hud, (s) => s.team);
   const loading = useHud(game.hud, (s) => s.loading);
   const pickup = useHud(game.hud, (s) => s.pickup);
+  const mvp = useHud(game.hud, (s) => s.mvp);
   const keys = useSettings().keys;
   return (
     <>
@@ -364,8 +365,79 @@ function Center({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {!alive && !loading && team !== 0 && !kc && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
+      {!alive && !loading && team !== 0 && !kc && !(mvp && now > mvp.t) && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
     </>
+  );
+}
+
+/** Bestätigung für den eigenen Abschuss: Name, Kopfschuss, Zähler dieser Runde; darunter Vorlagen */
+function KillBanner({ game, now }: { game: Game; now: number }) {
+  const k = useHud(game.hud, (s) => s.myKill);
+  const a = useHud(game.hud, (s) => s.myAssist);
+  const mvp = useHud(game.hud, (s) => s.mvp);
+  if (mvp && now > mvp.t) return null;
+  const showK = k && now - k.t < 2.2,
+    showA = a && now - a.t < 1.8;
+  if (!showK && !showA) return null;
+  return (
+    <>
+      {showK && now - k.t < 0.5 && <div key={`f${k.t}`} className="kill-flash" />}
+      <div className="kill-banner" data-testid="kill-banner">
+        {showK && (
+          <div key={k.t} className={`kb-main ${k.hs ? 'hs' : ''} ${now - k.t > 1.8 ? 'out' : ''}`}>
+            <span className="kb-label">{k.hs ? 'Kopfschuss' : 'Ausgeschaltet'}</span>
+            <span className={`kb-name t${k.team}`}>{k.name}</span>
+            <span className="kb-pips" aria-label={`${k.n} Abschüsse`}>
+              {k.n <= 5 ? Array.from({ length: Math.max(1, k.n) }, (_, i) => <i key={i} />) : <b>×{k.n}</b>}
+            </span>
+          </div>
+        )}
+        {showA && (
+          <div key={`a${a.t}`} className="kb-assist">
+            Vorlage · {a.name}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Überschrift und Satz zur Leistung des besten Spielers */
+export function mvpText(m: Pick<NonNullable<HudState['mvp']>, 'why' | 'k' | 'n'>): { head: string; line: string } {
+  const kills = m.k === 1 ? '1 Abschuss' : `${m.k} Abschüsse`;
+  switch (m.why) {
+    case 'ace':
+      return { head: 'Ass!', line: `Alle ${m.n} Gegner allein ausgeschaltet` };
+    case 'clutch':
+      return { head: `1 gegen ${m.n} gewonnen`, line: m.k ? `Als Letzter übrig, ${kills}` : 'Als Letzter übrig' };
+    case 'defuse':
+      return { head: 'Bombe entschärft', line: m.k ? kills : 'Runde gerettet' };
+    case 'plant':
+      return { head: 'Bombe gelegt', line: m.k ? kills : 'Bis zur Detonation gehalten' };
+    default:
+      return { head: 'Bester Spieler', line: m.k ? kills : 'Meister Schaden im Team' };
+  }
+}
+
+function MvpPanel({ game }: { game: Game }) {
+  const now = useTicker(100);
+  const m = useHud(game.hud, (s) => s.mvp);
+  if (!m || now < m.t || now > m.t + MVP_SHOW) return null;
+  const { head, line } = mvpText(m);
+  const big = m.why === 'ace' || m.why === 'clutch';
+  return (
+    <div className={`mvp t${m.team} ${big ? 'big' : ''} ${now > m.t + MVP_SHOW - 0.3 ? 'out' : ''}`} data-testid="mvp">
+      <div className="mvp-pic" id="mvp-slot" />
+      <div className="mvp-body">
+        <span className="mvp-tag">★ MVP</span>
+        <span className="mvp-head">{head}</span>
+        <span className="mvp-name">{m.name}</span>
+        <span className="mvp-line">
+          {line}
+        </span>
+        <span className="mvp-line dim">{[m.d > 0 && `${m.d} Schaden`, m.k > 0 && m.weapon].filter(Boolean).join(' · ')}</span>
+      </div>
+    </div>
   );
 }
 
@@ -374,13 +446,15 @@ function HitAndDamage({ game }: { game: Game }) {
   const hit = useHud(game.hud, (s) => s.hit);
   const dmg = useHud(game.hud, (s) => s.damage);
   const age = now - hit.t;
+  const hold = hit.kill ? 0.5 : 0.25;
   return (
     <>
-      {age < 0.25 && (
-        <svg className={`hitmarker ${hit.hs ? 'hs' : ''} ${hit.kill ? 'kill' : ''}`} width="40" height="40" style={{ opacity: 1 - age / 0.25 }}>
-          <path d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26" strokeWidth="2.5" />
+      {age < hold && (
+        <svg className={`hitmarker ${hit.hs ? 'hs' : ''} ${hit.kill ? 'kill' : ''}`} width="40" height="40" style={{ opacity: 1 - age / hold, transform: hit.kill ? `scale(${1 + Math.min(1, age / 0.12) * 0.45})` : undefined }}>
+          <path d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26" strokeWidth={hit.kill ? 3.5 : 2.5} />
         </svg>
       )}
+      <KillBanner game={game} now={now} />
       {dmg
         .filter((d) => now - d.t < 1.2)
         .map((d, i) => (
@@ -625,6 +699,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
         </div>
       )}
       <HitAndDamage game={game} />
+      {!result && <MvpPanel game={game} />}
       <div className="tl">
         <Minimap game={game} />
         <VoicePanel game={game} />

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BloodDecals } from './bloodDecals';
 import { GRENADE_RULES, MATERIALS, type MaterialId } from '@strike/shared';
 
 /** Wiederverwendete (gepoolte) Effekte in der Welt: Tracer, Einschläge, Partikel, Rauch, Explosionen. */
@@ -325,6 +326,8 @@ export class Effects {
     this.holes.frustumCulled = false;
     this.holes.renderOrder = 1;
     this.group.add(this.holes);
+    this.gore = new BloodDecals(quality === 'high' ? 160 : quality === 'medium' ? 90 : 36);
+    this.group.add(this.gore.mesh);
     // Funken
     const nSp = quality === 'low' ? 60 : 200;
     for (let i = 0; i < nSp; i++) this.sparks.push({ alive: false, p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1 });
@@ -508,6 +511,7 @@ export class Effects {
     }
   }
 
+  readonly gore: BloodDecals;
   blood(pos: THREE.Vector3, dir: THREE.Vector3, heavy: boolean, zombie = false) {
     const n = heavy ? 14 : 7;
     const v = new THREE.Vector3();
@@ -592,6 +596,7 @@ export class Effects {
   }
 
   update(dt: number, now: number) {
+    this.gore.update(dt);
     for (const tr of this.tracers) {
       if (tr.t >= 1) continue;
       tr.t += dt * tr.speed;
@@ -710,6 +715,7 @@ export class Effects {
   }
 
   clearDecals() {
+    this.gore.clear();
     this.holeCount = 0;
     this.holes.count = 0;
   }

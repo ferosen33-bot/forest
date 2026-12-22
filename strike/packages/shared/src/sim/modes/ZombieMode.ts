@@ -528,6 +528,7 @@ export class ZombieMode implements GameMode {
   }
 
   private damageNpc(id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) {
+    const eye = this.sim.eyePos(by);
     const n = this.npcs.find((x) => x.id === id && x.alive);
     if (!n) return;
     const dmg = computeDamage(def, region, dist, 0, false, power).health * (by.id === this.lastStand ? ZOMBIE.lastStandDamage : 1);
@@ -536,7 +537,7 @@ export class ZombieMode implements GameMode {
     n.move.vel.x += dir.x * 0.6;
     n.move.vel.z += dir.z * 0.6;
     this.hurtNpc(n, dmg, by, region === 'head');
-    this.sim.events.push({ e: 'hit', a: by.id, v: -n.id, d: dmg, r: region, k: !n.alive, x: q2(n.move.pos.x), y: q2(n.move.pos.y + 1.4), z: q2(n.move.pos.z), npc: true });
+    this.sim.events.push({ e: 'hit', a: by.id, v: -n.id, d: dmg, r: region, k: !n.alive, x: q2(eye.x + dir.x * dist), y: q2(eye.y + dir.y * dist), z: q2(eye.z + dir.z * dist), npc: true, ...(def.category === 'knife' ? { c: 1 as const } : null) });
   }
 
   private hurtNpc(n: Npc, dmg: number, by: SimPlayer | null, hs: boolean) {

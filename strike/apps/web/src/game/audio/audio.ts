@@ -967,15 +967,33 @@ export class AudioEngine {
 
   // ------------------------------------------------------------------ Treffer / Feedback
 
-  hitmarker(headshot: boolean, kill: boolean) {
+  /**
+   * Trefferton. Kopfschuss: heller Metallton; Abschuss: tiefer Schlag plus Zweiklang, der mit jedem weiteren
+   * Abschuss der Runde (`streak`) eine Stufe höher klingt.
+   */
+  hitmarker(headshot: boolean, kill: boolean, streak = 0) {
     if (!this.ctx) return;
     const g = this.ctx.createGain();
     g.gain.value = 0.35;
     g.connect(this.ui);
     const t = this.ctx.currentTime;
-    if (headshot) this.tone(g, t, { type: 'triangle', f0: 1800, f1: 1500, peak: 0.6, decay: 0.12 });
-    else this.burst(g, t, { type: 'bandpass', freq: 2600, q: 3, peak: 0.6, decay: 0.03 });
-    if (kill) this.tone(g, t + 0.06, { type: 'sine', f0: 880, f1: 660, peak: 0.4, decay: 0.18 });
+    if (headshot) {
+      this.tone(g, t, { type: 'triangle', f0: 1800, f1: 1500, peak: 0.6, decay: 0.12 });
+      this.tone(g, t, { type: 'sine', f0: 4320, peak: 0.22, decay: 0.16 });
+      this.burst(g, t, { type: 'highpass', freq: 5000, peak: 0.35, decay: 0.02 });
+    } else this.burst(g, t, { type: 'bandpass', freq: 2600, q: 3, peak: 0.6, decay: 0.03 });
+    if (!kill) return;
+    if (!streak) {
+      this.tone(g, t + 0.06, { type: 'sine', f0: 880, f1: 660, peak: 0.4, decay: 0.18 });
+      return;
+    }
+    // Dur-Pentatonik aufwärts, ab dem 5. Abschuss gleichbleibend
+    const f = 523 * 2 ** ([0, 2, 4, 7, 12][Math.min(streak, 5) - 1] / 12);
+    this.tone(g, t + 0.01, { type: 'sine', f0: 170, f1: 46, peak: 1, decay: 0.2 });
+    this.burst(g, t + 0.01, { type: 'lowpass', freq: 900, peak: 0.5, decay: 0.05 });
+    this.tone(g, t + 0.07, { type: 'sine', f0: f, peak: 0.42, attack: 0.004, decay: 0.3 });
+    this.tone(g, t + 0.07, { type: 'triangle', f0: f * 2, peak: 0.12, attack: 0.004, decay: 0.2 });
+    this.tone(g, t + 0.14, { type: 'sine', f0: f * 1.5, peak: 0.36, attack: 0.004, decay: 0.42 });
   }
 
   hurt(heavy: boolean) {

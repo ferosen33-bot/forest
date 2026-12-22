@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import type { ModeId, RosterEntry, RoundInfo, Team } from '@strike/shared';
+import type { ModeId, RosterEntry, RoundInfo, RoundMvp, Team } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { VoiceStatus } from '../net/voice';
+
+/** Bester Spieler: so lange nach dem Rundenende erscheint die Einblendung, so lange bleibt sie (s) */
+export const MVP_DELAY = 1.3;
+export const MVP_SHOW = 4.7;
 
 export interface KillEntry {
   id: number;
@@ -58,8 +62,14 @@ export interface HudState {
   roster: RosterEntry[];
   killfeed: KillEntry[];
   chat: ChatEntry[];
+  /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
+  mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string }) | null;
   center: { text: string; sub?: string; t: number; color?: string } | null;
   hit: { t: number; hs: boolean; kill: boolean };
+  /** letzter eigener Abschuss (Einblendung); n = Abschüsse in dieser Runde bzw. in diesem Leben */
+  myKill: { t: number; name: string; team: Team; hs: boolean; n: number } | null;
+  /** letzte eigene Vorlage */
+  myAssist: { t: number; name: string } | null;
   damage: { angle: number; t: number; amount: number }[];
   flash: number;
   scoped: boolean;
@@ -125,8 +135,11 @@ export const initialHud = (): HudState => ({
   roster: [],
   killfeed: [],
   chat: [],
+  mvp: null,
   center: null,
   hit: { t: -10, hs: false, kill: false },
+  myKill: null,
+  myAssist: null,
   damage: [],
   flash: 0,
   scoped: false,

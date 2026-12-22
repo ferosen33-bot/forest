@@ -181,16 +181,31 @@ export interface Snapshot {
   r: RoundInfo;
 }
 
+/**
+ * Bester Spieler der Runde. `why`: Ass (alle Gegner allein ausgeschaltet), als Letzter gegen mehrere gewonnen,
+ * Bombe entschärft/gelegt oder die meisten Abschüsse. k = Abschüsse, d = Schaden, n = Zahl der Gegner (Ass, 1 gegen n).
+ */
+export interface RoundMvp {
+  p: number;
+  why: 'ace' | 'clutch' | 'defuse' | 'plant' | 'kills';
+  k: number;
+  d: number;
+  n?: number;
+}
+
 export type SimEvent =
   | { e: 'shot'; p: number; w: number; o: [number, number, number]; h: [number, number, number][] }
   | { e: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; m: MaterialId }
-  | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean }
+  /** c: 1 = Schnitt/Klaue, 2 = Explosion, 3 = Sturz (fehlt = Kugel); n = Schrotkugeln, wenn mehr als eine traf */
+  | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean; c?: 1 | 2 | 3; n?: number }
   | { e: 'kill'; a: number; v: number; w: string; hs: boolean; wb: boolean; as: number; npc?: boolean }
   | { e: 'snd'; s: SoundId; x: number; y: number; z: number; p?: number }
   | { e: 'nade'; k: GrenadeKind; x: number; y: number; z: number }
   | { e: 'flash'; p: number; amount: number; dur: number }
   | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean }
-  | { e: 'round'; phase: Phase; winner?: Team; reason?: string }
+  | { e: 'round'; phase: Phase; winner?: Team; reason?: string; mvp?: RoundMvp }
+  /** Spieler p ist der Letzte seines Teams gegen n Gegner */
+  | { e: 'clutch'; p: number; n: number }
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
   | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
   | { e: 'infect'; v: number; a: number }

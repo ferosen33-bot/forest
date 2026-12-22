@@ -62,8 +62,15 @@ ids.forEach((id, row) =>
     if (pose === 'attack') s.attackAnim = 0.5;
     if (pose === 'bomb') s.bomb = true;
     if (pose === 'far') c.setLod(30, true);
+    const hurt = pose.startsWith('hurt');
     for (let k = 0; k < 40 + (Q.get('phase') ? col * +Q.get('phase')! : 0); k++) step(1 / 30);
-    if (pose === 'dead') {
+    // hurt = Treffer von vorn an Bauch, Brust und Kopf, hurtdead = danach gefallen
+    if (hurt) {
+      const dir = new THREE.Vector3(0.12, -0.05, 1).normalize();
+      for (const [x, y, str] of [[0.05, 1.25, 0.6], [-0.1, 1.05, 0.5], [0.02, 1.66, 1.6], [0.12, 0.7, 0.4]]) c.wound(new THREE.Vector3(x, y, -0.2), dir, 'bullet', str);
+      for (let k = 0; k < 60; k++) step(1 / 30);
+    }
+    if (pose === 'dead' || pose === 'hurtdead') {
       s.alive = false;
       for (let k = 0; k < 90; k++) step(1 / 30);
     }

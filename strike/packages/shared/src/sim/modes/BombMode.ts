@@ -1,7 +1,7 @@
 import { ECONOMY, ROUND, type RoundConfig } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { q2, type Vec3 } from '../../math';
-import type { Phase, RoundInfo, Team } from '../../protocol';
+import type { Phase, RoundInfo, RoundMvp, Team } from '../../protocol';
 import { DEFAULT_PISTOL } from '../../weapons';
 import type { Zone } from '../../world/types';
 import type { Simulation } from '../Simulation';
@@ -36,7 +36,9 @@ export class BombMode implements GameMode {
   roundStart = 0;
   lastWinner: Team = 0;
   lastReason = '';
-  mvp = 0;
+  mvp: RoundMvp | null = null;
+  /** Letzter Überlebender je Team und wie viele Gegner da noch lebten (ab zwei) */
+  clutch: Record<1 | 2, { p: number; n: number } | null> = { 1: null, 2: null };
   finished = false;
   /** Seiten aktuell getauscht (nach Halbzeit; in der Verlängerung erneut umgeschaltet). */
   sidesSwapped = false;
@@ -73,7 +75,7 @@ export class BombMode implements GameMode {
   private setPhase(p: Phase, duration: number) {
     this.phase = p;
     this.phaseEnd = this.sim.time + duration;
-    this.sim.events.push({ e: 'round', phase: p, winner: p === 'roundend' || p === 'matchend' ? this.lastWinner : undefined, reason: p === 'roundend' ? this.lastReason : undefined });
+    this.sim.events.push({ e: 'round', phase: p, winner: p === 'roundend' || p === 'matchend' ? this.lastWinner : undefined, reason: p === 'roundend' ? this.lastReason : undefined, ...((p === 'roundend' || p === 'matchend') && this.mvp ? { mvp: this.mvp } : null) });
   }
 
   startMatch() {
@@ -97,6 +99,8 @@ export class BombMode implements GameMode {
     this.sim.drops?.clear();
     this.bomb = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
     this.plantedBy = 0;
+    this.clutch = { 1: null, 2: null };
+    this.mvp = null;
     for (const p of this.sim.players.values()) {
       p.roundDamage.clear();
       p.stats.roundKills = 0;
@@ -173,10 +177,12 @@ export class BombMode implements GameMode {
         break;
       case 'live':
         this.updateBombCarrier();
+        this.checkClutch();
         if (left <= 0) this.endRound(2, 'Zeit abgelaufen');
         else this.checkElimination();
         break;
       case 'planted': {
+        this.checkClutch();
         this.bomb.timer = Math.max(0, this.phaseEnd - now);
         if (now >= this.beepAt) {
           const frac = this.bomb.timer / this.rules.bombTimer;
@@ -259,15 +265,9 @@ export class BombMode implements GameMode {
         if (!timeoutSurvivor) this.addMoney(p, loss + (loser === 1 && this.plantedBy ? ECONOMY.plantedLossBonus : 0));
       }
     }
-    // MVP
-    let best: SimPlayer | null = null;
-    for (const p of this.sim.players.values()) if (p.team === winner && (!best || p.stats.roundKills > best.stats.roundKills)) best = p;
-    if (reason === 'Bombe entschärft' && this.bomb.defuser) best = this.sim.players.get(this.bomb.defuser) ?? best;
-    if (reason === 'Bombe detoniert' && this.plantedBy) best = this.sim.players.get(this.plantedBy) ?? best;
-    if (best) {
-      best.stats.mvps++;
-      this.mvp = best.id;
-    }
+    this.mvp = this.pickMvp(winner, reason);
+    const best = this.mvp && this.sim.players.get(this.mvp.p);
+    if (best) best.stats.mvps++;
     for (const p of this.sim.players.values()) p.action = null;
     const total = this.score[1] + this.score[2];
     const lim = this.limits();
@@ -286,6 +286,40 @@ export class BombMode implements GameMode {
       return;
     }
     this.setPhase('roundend', this.rules.roundEndTime);
+  }
+
+  /** Bester Spieler des Siegerteams; null, wenn niemand etwas beigetragen hat (Zeit abgelaufen ohne Abschuss) */
+  private pickMvp(winner: 1 | 2, reason: string): RoundMvp | null {
+    const foes = [...this.sim.players.values()].filter((p) => p.team && p.team !== winner);
+    const damage = (id: number) => Math.round(foes.reduce((s, f) => s + (f.roundDamage.get(id) ?? 0), 0));
+    const make = (p: SimPlayer, why: RoundMvp['why'], n?: number): RoundMvp => ({ p: p.id, why, k: p.stats.roundKills, d: damage(p.id), ...(n ? { n } : null) });
+    let best: SimPlayer | null = null;
+    for (const p of this.sim.players.values()) {
+      if (p.team !== winner) continue;
+      if (!best || p.stats.roundKills > best.stats.roundKills || (p.stats.roundKills === best.stats.roundKills && damage(p.id) > damage(best.id))) best = p;
+    }
+    if (best && foes.length >= 3 && best.stats.roundKills >= foes.length) return make(best, 'ace', foes.length);
+    const last = this.clutch[winner];
+    const hero = last && this.sim.players.get(last.p);
+    if (hero && hero.team === winner) return make(hero, 'clutch', last.n);
+    const defuser = reason === 'Bombe entschärft' ? this.sim.players.get(this.bomb.defuser) : undefined;
+    if (defuser) return make(defuser, 'defuse');
+    const planter = reason === 'Bombe detoniert' ? this.sim.players.get(this.plantedBy) : undefined;
+    if (planter) return make(planter, 'plant');
+    return best && (best.stats.roundKills > 0 || damage(best.id) > 0) ? make(best, 'kills') : null;
+  }
+
+  /** Nur noch einer übrig? Einmal je Team und Runde melden, wenn mindestens zwei Gegner leben. */
+  private checkClutch() {
+    for (const t of [1, 2] as const) {
+      if (this.clutch[t] || this.sim.teamCount(t) < 2 || this.sim.teamCount(t, true) !== 1) continue;
+      const n = this.sim.teamCount(t === 1 ? 2 : 1, true);
+      if (n < 2) continue;
+      const p = [...this.sim.players.values()].find((q) => q.team === t && q.alive);
+      if (!p) continue;
+      this.clutch[t] = { p: p.id, n };
+      this.sim.events.push({ e: 'clutch', p: p.id, n });
+    }
   }
 
   private addMoney(p: SimPlayer, amount: number) {
@@ -366,6 +400,7 @@ export class BombMode implements GameMode {
     this.score[w] = Math.max(this.score[w], this.rules.roundsToWin);
     this.lastWinner = w;
     this.lastReason = reason;
+    this.mvp = null;
     this.finished = true;
     this.sim.msg(`Match beendet – ${reason}`, 'round');
     this.setPhase('matchend', 9999);
@@ -542,7 +577,7 @@ export class BombMode implements GameMode {
     if (this.phase === 'roundend' || this.phase === 'matchend') {
       info.winner = this.lastWinner;
       info.reason = this.lastReason;
-      info.mvp = this.mvp;
+      info.mvp = this.mvp?.p;
     }
     return info;
   }

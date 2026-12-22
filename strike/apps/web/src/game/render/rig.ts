@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MOVEMENT, hullHeight } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
+import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
 import type { ActionPose } from './actions';
 import type { Grasp, GunHands } from './charGun';
 import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
@@ -106,7 +107,7 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
     if (Math.abs(v.y - 1.25) < 0.12 && Math.abs(v.x) < 0.1) backZ = Math.min(backZ, v.z);
   }
   const orm = figTex(`fig_${name}_orm.jpg`, false);
-  const material = new THREE.MeshStandardMaterial({
+  const material = woundable(new THREE.MeshStandardMaterial({
     name: `fig_${name}`,
     map: figTex(`fig_${name}_col.jpg`, true),
     normalMap: figTex(`fig_${name}_nrm.jpg`, false),
@@ -115,7 +116,7 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
     metalnessMap: orm,
     roughness: 1,
     metalness: 1,
-  });
+  }));
   if (WITH_ALPHA.has(name)) {
     // Haarsträhnen ausschneiden
     material.alphaMap = figTex(`fig_${name}_alpha.jpg`, false);
@@ -163,7 +164,7 @@ function figMaterial(f: Figure, tint?: number) {
   const key = `${f}:${tint}`;
   let m = tinted.get(key);
   if (!m) {
-    tinted.set(key, (m = base.clone()));
+    tinted.set(key, (m = woundable(base.clone())));
     m.color.setHex(tint);
   }
   return m;
@@ -171,6 +172,7 @@ function figMaterial(f: Figure, tint?: number) {
 
 // ------------------------------------------------------------------ IK
 
+const _woundP = new THREE.Vector3();
 const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
   _v3 = new THREE.Vector3(),
@@ -382,6 +384,7 @@ export class RigCharacter {
   readonly backZ: number;
   private mesh: THREE.SkinnedMesh;
   private readonly arms: ArmHelpers;
+  private readonly wounds: Wounds;
   private far = false;
   private bindMatrix = new THREE.Matrix4();
 
@@ -405,6 +408,7 @@ export class RigCharacter {
     this.mesh.geometry = fig.body;
     this.mesh.material = figMaterial(figure, look.tint);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.wounds = new Wounds(this.mesh, look.glow !== undefined);
     this.skeleton = this.mesh.skeleton;
     this.bindMatrix.copy(this.mesh.bindMatrix);
     this.backZ = fig.backZ;
@@ -456,6 +460,7 @@ export class RigCharacter {
   }
 
   update(s: RigInput, dt: number) {
+    this.wounds.update(dt);
     if (!s.alive && this.fall && this.rested) return;
     this.pose(s, dt);
     this.arms.update();
@@ -815,6 +820,37 @@ export class RigCharacter {
     S.radius = (1.25 * F.body.scale) / this.mesh.matrixWorld.getMaxScaleOnAxis();
   }
 
+  /**
+   * Treffer auf der Oberfläche: Einschuss an der Stelle, die ein Schuss durch `point` (Welt) trifft, bei starken
+   * Waffen auch der Austritt. Liefert die Stelle in der Welt.
+   */
+  wound(point: THREE.Vector3, dir: THREE.Vector3, kind: WoundKind, strength: number, count = 1): THREE.Vector3 | null {
+    this.object.updateWorldMatrix(true, true);
+    const at = woundSpot(this.mesh, point, dir);
+    if (!at) return null;
+    this.wounds.add(at.bind, kind, strength);
+    for (let i = 1; i < Math.min(count, 5); i++) {
+      const q = _woundP.copy(point);
+      q.x += (Math.random() - 0.5) * 0.3;
+      q.y += (Math.random() - 0.5) * 0.4;
+      q.z += (Math.random() - 0.5) * 0.3;
+      const s = woundSpot(this.mesh, q, dir, false, 0.15);
+      if (s) this.wounds.add(s.bind, kind, strength);
+    }
+    if (kind === 'bullet' && strength > 0.7) {
+      const out = woundSpot(this.mesh, point, dir, true);
+      if (out) this.wounds.add(out.bind, 'bullet', strength * 1.3);
+    }
+    return at.world;
+  }
+  /** Einmalig, sobald eine verwundete Figur liegen bleibt: Stelle für die Blutlache */
+  takeRest(): THREE.Vector3 | null {
+    if (!this.fall || !this.rested || this.restTaken || !this.wounds.count) return null;
+    this.restTaken = true;
+    return this.fall.body.at(P.waist, new THREE.Vector3()).lerp(this.fall.body.at(P.head, new THREE.Vector3()), 0.35);
+  }
+  private restTaken = false;
+
   /** Wieder aufstehen (nächste Runde): Knochen zurücksetzen, die der Mixer nicht von selbst neu schreibt */
   private revive() {
     const F = this.fall!;
@@ -823,6 +859,8 @@ export class RigCharacter {
     // null: three berechnet sie beim nächsten Bild neu
     this.mesh.boundingSphere = this.sphere as THREE.Sphere;
     this.fall = null;
+    this.restTaken = false;
+    this.wounds.clear();
     this.blow = null;
     this.kickX = this.kickV = this.leanF = this.leanS = 0;
     this.squatT = 9;
@@ -857,6 +895,7 @@ export class RigCharacter {
   }
 
   dispose() {
+    this.wounds.clear();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.object);
   }

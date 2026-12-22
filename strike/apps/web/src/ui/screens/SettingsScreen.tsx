@@ -90,6 +90,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Sichtfeld (horizontal, 16:9)" value={s.fov} min={80} max={110} step={1} onChange={(v) => set({ fov: v })} fmt={(v) => `${v}°`} />
             <Slider label="Waffen-Sichtfeld" value={s.viewmodelFov} min={50} max={80} step={1} onChange={(v) => set({ viewmodelFov: v })} fmt={(v) => `${v}°`} />
             <Toggle label="Waffe wippt beim Laufen" value={s.viewmodelBob} onChange={(v) => set({ viewmodelBob: v })} />
+            <Toggle label="Blut und Einschüsse zeigen" value={s.gore} onChange={(v) => set({ gore: v })} />
             <Toggle label="Killcam nach dem Tod (Unranked/offline, Leertaste überspringt)" value={s.killcam} onChange={(v) => set({ killcam: v })} />
             <Select
               label="FPS-Limit"

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { anglesFromDir, BombMode, ECONOMY, eyeHeight, Simulation, type SimEvent } from '../src';
+import { anglesFromDir, BombMode, ECONOMY, eyeHeight, Simulation, type SimEvent, type SimPlayer } from '../src';
 import { arm, BTN, cmd, drive, resetSeqs } from './simhelpers';
 
 beforeEach(() => resetSeqs());
@@ -34,6 +34,12 @@ describe('Trefferregistrierung', () => {
     const evs = sim.takeEvents();
     const kill = evs.find((e): e is Extract<SimEvent, { e: 'kill' }> => e.e === 'kill');
     expect(kill?.hs).toBe(true);
+    // Trefferpunkt liegt auf dem Kopf, auf der Seite des Schützen
+    const hit = evs.find((e): e is Extract<SimEvent, { e: 'hit' }> => e.e === 'hit')!;
+    const head = { x: v.move.pos.x, y: v.move.pos.y + 1.66, z: v.move.pos.z };
+    expect(Math.hypot(hit.x - head.x, hit.y - head.y, hit.z - head.z)).toBeLessThan(0.25);
+    expect(Math.hypot(hit.x - eye.x, hit.z - eye.z)).toBeLessThan(Math.hypot(head.x - eye.x, head.z - eye.z));
+    expect(hit.c).toBeUndefined();
     expect(v.alive).toBe(false);
     expect(a.stats.kills).toBe(1);
   });
@@ -151,6 +157,63 @@ describe('Bombenmodus', () => {
     drive(sim, 2 * 64 + 5);
     expect(mode.lastReason).toBe('Bombe detoniert');
     expect(mode.score[1]).toBe(1);
+  });
+
+  describe('Bester Spieler der Runde', () => {
+    /** 3 gegen 3, Runde läuft */
+    function live() {
+      const sim = new Simulation({ mode: 'casual', mapId: 'dustfront', skipWarmup: true });
+      const add = (team: 1 | 2) => [0, 1, 2].map((i) => sim.addPlayer({ name: `${team}-${i}`, team }));
+      const a = add(1),
+        d = add(2);
+      const mode = sim.mode as BombMode;
+      mode.startMatch();
+      drive(sim, Math.ceil(mode.rules.freezeTime * 64) + 2);
+      const evs: SimEvent[] = [];
+      const step = () => {
+        sim.step();
+        evs.push(...sim.events);
+      };
+      const kill = (v: SimPlayer, by: SimPlayer) => {
+        sim.applyDamage(v, 200, 0, by, 'ak', 'chest', false);
+        evs.push(...sim.events);
+        step();
+      };
+      return { sim, mode, a, d, evs, kill, step };
+    }
+
+    it('Ass: alle Gegner allein ausgeschaltet', () => {
+      const { mode, a, d, evs, kill } = live();
+      d.forEach((v) => kill(v, a[1]));
+      expect(mode.mvp).toMatchObject({ p: a[1].id, why: 'ace', k: 3, n: 3, d: 300 });
+      expect(a[1].stats.mvps).toBe(1);
+      expect(evs.find((e) => e.e === 'round' && e.phase === 'roundend')).toMatchObject({ mvp: { p: a[1].id } });
+    });
+
+    it('Als Letzter gegen zwei gewonnen: gemeldet und bester Spieler', () => {
+      const { mode, a, d, evs, kill } = live();
+      kill(d[0], a[0]);
+      kill(a[0], d[1]);
+      expect(evs.some((e) => e.e === 'clutch')).toBe(false);
+      kill(a[1], d[1]);
+      expect(evs.filter((e) => e.e === 'clutch')).toContainEqual({ e: 'clutch', p: a[2].id, n: 2 });
+      kill(d[1], a[2]);
+      kill(d[2], a[2]);
+      expect(mode.mvp).toMatchObject({ p: a[2].id, why: 'clutch', n: 2, k: 2 });
+    });
+
+    it('Gleich viele Abschüsse: mehr Schaden entscheidet; ohne jeden Beitrag niemand', () => {
+      const { sim, mode, a, d, kill } = live();
+      sim.applyDamage(d[2], 60, 0, a[1], 'ak', 'chest', false);
+      kill(d[0], a[0]);
+      kill(d[1], a[1]);
+      kill(d[2], a[2]);
+      expect(mode.mvp).toMatchObject({ p: a[1].id, why: 'kills', k: 1 });
+      const r = live();
+      r.mode.endRound(2, 'Zeit abgelaufen');
+      expect(r.mode.mvp).toBeNull();
+      expect([...r.sim.players.values()].every((p) => p.stats.mvps === 0)).toBe(true);
+    });
   });
 
   it('Legen nur im Bombenplatz', () => {

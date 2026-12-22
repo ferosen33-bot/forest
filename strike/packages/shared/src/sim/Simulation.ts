@@ -445,27 +445,27 @@ export class Simulation {
     const ends: [number, number, number][] = [];
     const rewind = p.bot ? this.tick - 1 : viewTick;
     // Kandidaten (zurückgespulte Posen)
-    const cands: { p: SimPlayer; boxes: ReturnType<typeof playerHitboxes> }[] = [];
+    const cands: { p: SimPlayer; boxes: ReturnType<typeof playerHitboxes>; pose: Vec3 }[] = [];
     for (const o of this.players.values()) {
       if (o === p || !o.alive) continue;
       if (o.team === p.team && !this.friendlyFire && this.opts.mode !== 'zombie') continue;
       if (o.team === p.team && this.opts.mode === 'zombie') continue;
       const pose = this.poseAt(o.id, rewind) ?? { x: o.move.pos.x, y: o.move.pos.y, z: o.move.pos.z, yaw: o.yaw, duck: o.move.duck, alive: true };
       if (!pose.alive) continue;
-      cands.push({ p: o, boxes: playerHitboxes(pose, pose.yaw, pose.duck) });
+      cands.push({ p: o, boxes: playerHitboxes(pose, pose.yaw, pose.duck), pose });
     }
     const npcTargets = this.npcHitTargets(p);
-    const hitDamage = new Map<SimPlayer, { hp: number; ap: number; region: HitRegion; wall: boolean; dist: number; dir: Vec3 }>();
+    const hitDamage = new Map<SimPlayer, { hp: number; ap: number; region: HitRegion; wall: boolean; dist: number; dir: Vec3; at: Vec3; n: number }>();
     for (const dir of dirs) {
       const worldHits = this.world.raycastAll(eye, dir, def.range);
       let power = 1;
       let wall = false;
       let end = def.range;
       // Spieler-/NPC-Treffer entlang des Strahls
-      let bestPlayer: { t: number; region: HitRegion; target: SimPlayer | null; npc: number } | null = null;
+      let bestPlayer: { t: number; region: HitRegion; target: SimPlayer | null; npc: number; pose?: Vec3 } | null = null;
       for (const c of cands) {
         const h = rayHitboxes(eye, dir, c.boxes, def.range);
-        if (h && (!bestPlayer || h.t < bestPlayer.t)) bestPlayer = { t: h.t, region: h.region, target: c.p, npc: -1 };
+        if (h && (!bestPlayer || h.t < bestPlayer.t)) bestPlayer = { t: h.t, region: h.region, target: c.p, npc: -1, pose: c.pose };
       }
       for (const n of npcTargets) {
         const h = rayHitboxes(eye, dir, n.boxes, def.range);
@@ -495,8 +495,15 @@ export class Simulation {
           if (prev) {
             prev.hp += dmg.health;
             prev.ap += dmg.armor;
+            prev.n++;
             if (bestPlayer.region === 'head') prev.region = 'head';
-          } else hitDamage.set(v, { hp: dmg.health, ap: dmg.armor, region: bestPlayer.region, wall, dist: bestPlayer.t, dir });
+          } else {
+            // Trefferpunkt vom zurückgespulten auf den heutigen Standort des Ziels übertragen (nur für die Darstellung)
+            const o = bestPlayer.pose!,
+              t = bestPlayer.t;
+            const at = { x: eye.x + dir.x * t - o.x + v.move.pos.x, y: eye.y + dir.y * t - o.y + v.move.pos.y, z: eye.z + dir.z * t - o.z + v.move.pos.z };
+            hitDamage.set(v, { hp: dmg.health, ap: dmg.armor, region: bestPlayer.region, wall, dist: bestPlayer.t, dir, at, n: 1 });
+          }
         } else this.damageNpc(bestPlayer.npc, p, def, bestPlayer.region, bestPlayer.t, power, dir);
       } else if (power > 0) {
         // Trainingsziele (kein Spieler getroffen)
@@ -506,7 +513,7 @@ export class Simulation {
     }
     for (const [v, h] of hitDamage) {
       p.stats.hits++;
-      this.applyDamage(v, h.hp, h.ap, p, def.id, h.region, h.wall);
+      this.applyDamage(v, h.hp, h.ap, p, def.id, h.region, h.wall, h.at, h.n);
       if (v.zclass && v.alive) {
         // Rückstoß auf Zombies
         const k = (def.damage * def.pellets * 0.012 + 0.3) * (v.zclass === 1 ? 0.7 : 1) * ZOMBIE.knockbackScale;
@@ -566,7 +573,7 @@ export class Simulation {
       const ap = v.armor > 0 ? Math.min(v.armor, dmg * 0.15) : 0;
       if (v.armor > 0) dmg = Math.round(dmg * def.armorPen);
       p.stats.hits++;
-      this.applyDamage(v, dmg, ap, p, def.id, best.region, false);
+      this.applyDamage(v, dmg, ap, p, def.id, best.region, false, { x: eye.x + dir.x * best.t, y: eye.y + dir.y * best.t, z: eye.z + dir.z * best.t });
     } else if (npcBest) {
       this.damageNpc(npcBest.id, p, def, npcBest.region, npcBest.t, heavy ? 1.6 : 1, dir);
     } else if (wh) {
@@ -669,7 +676,7 @@ export class Simulation {
     return false;
   }
 
-  applyDamage(v: SimPlayer, hp: number, ap: number, attacker: SimPlayer | null, weapon: string, region: HitRegion, wallbang: boolean) {
+  applyDamage(v: SimPlayer, hp: number, ap: number, attacker: SimPlayer | null, weapon: string, region: HitRegion, wallbang: boolean, at?: Vec3, pellets = 1) {
     if (!v.alive) return;
     if (this.time < v.protectUntil && attacker) return;
     let mult = 1;
@@ -700,9 +707,11 @@ export class Simulation {
       d: real,
       r: region,
       k: killed,
-      x: q2(v.move.pos.x),
-      y: q2(v.move.pos.y + (region === 'head' ? 1.65 : 1.1)),
-      z: q2(v.move.pos.z),
+      x: q2(at?.x ?? v.move.pos.x),
+      y: q2(at?.y ?? v.move.pos.y + (region === 'head' ? 1.65 : 1.1)),
+      z: q2(at?.z ?? v.move.pos.z),
+      ...(WEAPON_BY_ID[weapon]?.category === 'knife' || weapon === 'claws' || weapon === 'zombie' ? { c: 1 as const } : weapon === 'frag' || weapon === 'bomb' ? { c: 2 as const } : weapon === 'fall' ? { c: 3 as const } : null),
+      ...(pellets > 1 ? { n: pellets } : null),
     });
     if (killed) this.killPlayer(v, attacker, weapon, region === 'head', wallbang);
   }

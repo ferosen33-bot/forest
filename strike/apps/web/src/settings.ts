@@ -168,6 +168,8 @@ export interface Settings {
   netOverlay: boolean;
   viewmodelFov: number;
   viewmodelBob: boolean;
+  /** Einschüsse und Blut an Figuren, Spritzer und Lachen */
+  gore: boolean;
   /** Killcam nach dem eigenen Tod (nur Unranked/offline) */
   killcam: boolean;
   showHitboxes: boolean;
@@ -212,6 +214,7 @@ export const DEFAULT_SETTINGS: Settings = {
   netOverlay: false,
   viewmodelFov: 68,
   viewmodelBob: true,
+  gore: true,
   killcam: true,
   showHitboxes: false,
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },

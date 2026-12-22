@@ -34,6 +34,7 @@ import {
   type PlayerSnap,
   reloadBetween,
   type ReportReasonId,
+  type RoundMvp,
   type RosterEntry,
   type SimEvent,
   type Snapshot,
@@ -47,7 +48,7 @@ import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
-import { HudStore, type KillEntry } from './hudStore';
+import { HudStore, MVP_DELAY, MVP_SHOW, type KillEntry } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
@@ -68,6 +69,7 @@ import { preloadCharacters } from './render/rig';
 import { preloadFpArms } from './render/fparms';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
+import { MvpStage } from './render/mvpStage';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
@@ -107,6 +109,8 @@ function hfovToV(hfovDeg: number, aspect = 16 / 9) {
  * Spiel-Client: verbindet Eingabe, Vorhersage, Netzwerk-Snapshots, Interpolation, Rendering, Audio und HUD.
  * Die Simulation selbst (Treffer, Schaden, Regeln) entscheidet der Server bzw. die lokale Offline-Simulation.
  */
+const _hitV = new THREE.Vector3();
+
 export class Game {
   readonly hud = new HudStore();
   readonly canvas: HTMLCanvasElement;
@@ -167,6 +171,9 @@ export class Game {
   private bench: Benchmark | null = null;
   private benchMapId = '';
   private deadSince = 0;
+  /** eigene Abschüsse in dieser Runde bzw. seit dem letzten Einstieg */
+  private kills = 0;
+  private killKick = 0;
   private s: Settings;
   private unsub: () => void;
   private targetSpawnT = 0;
@@ -282,6 +289,7 @@ export class Game {
     this.voice?.dispose();
     window.removeEventListener('resize', this.onResize);
     this.mapR?.dispose();
+    this.mvpStage?.dispose();
     this.rs.dispose();
     this.canvas.remove();
     this.bombMarker?.remove();
@@ -462,6 +470,7 @@ export class Game {
       if (token !== this.mapLoadToken) return;
       if (failed.length) console.warn('[assets] nicht geladen:', failed);
       this.hud.set({ loading: false });
+      this.warmMvp();
     });
   }
 
@@ -737,8 +746,8 @@ export class Game {
           const dir = src ? p.clone().sub(src).normalize() : new THREE.Vector3(0, 0, 1);
           const zombieVictim = !!e.npc || (this.remotes.get(e.v)?.last?.[10] ?? 0) > 0;
           if (e.v !== this.you) {
-            this.effects?.blood(p, dir, e.r === 'head', zombieVictim);
             const victim = e.npc ? this.npcs.get(-e.v)?.model : this.remotes.get(e.v)?.model;
+            if (this.s.gore) this.woundVictim(e, p, dir, zombieVictim);
             victim?.flinch(dir, e.r === 'head', e.d);
           }
           if (e.k) {
@@ -747,7 +756,9 @@ export class Game {
           }
           if (e.a === this.you && e.v !== this.you) {
             this.hud.patch({ hit: { t: now, hs: e.r === 'head', kill: e.k } });
-            audio.hitmarker(e.r === 'head', e.k);
+            if (e.k && !e.npc) this.kills++;
+            audio.hitmarker(e.r === 'head', e.k, e.npc ? 0 : this.kills);
+            if (e.k && !e.npc) this.killKick = 1;
             this.lastHitT = now;
           }
           if (e.v === this.you) {
@@ -783,6 +794,10 @@ export class Game {
           };
           // Infektionen stehen bereits als „infiziert“ im Killfeed (eigenes Ereignis)
           if (e.w !== 'claws' && (!e.npc || e.a === this.you)) this.hud.patch({ killfeed: [...this.hud.get().killfeed.filter((x) => now - x.t < 7).slice(-5), k] });
+          if (e.a === this.you && e.v !== this.you && !e.npc && e.w !== 'claws')
+            this.hud.patch({ myKill: { t: now, name: k.victim, team: k.victimTeam, hs: e.hs, n: this.kills } });
+          if (e.a && e.a !== e.v && !e.npc && WEAPON_BY_ID[e.w]) this.killWeapon.set(e.a, e.w);
+          if (e.as === this.you) this.hud.patch({ myAssist: { t: now, name: k.victim } });
           if (e.v === this.you) {
             this.deadSince = now;
             this.queueKillcam(e.a, e.w, e.hs, !!e.npc);
@@ -818,6 +833,14 @@ export class Game {
           break;
         case 'round':
           this.onRoundEvent(e.phase, e.winner, e.reason);
+          if (e.mvp) this.showMvp(e.mvp);
+          break;
+        case 'clutch':
+          if (this.nameOf.get(e.p)?.team === this.team) {
+            const me = e.p === this.you;
+            this.hud.patch({ center: { text: me ? `Nur noch du – 1 gegen ${e.n}` : `1 gegen ${e.n}`, sub: me ? undefined : `${this.name(e.p)} ist allein`, t: performance.now() / 1000, color: '#ffd166' } });
+            if (me) audio.uiClick('round');
+          }
           break;
         case 'buy':
           if (e.p === this.you) {
@@ -855,6 +878,40 @@ export class Game {
           break;
       }
     }
+  }
+
+  /** Einschuss auf der Figur, Spritzer dahinter. Der Server nennt den Treffpunkt am heutigen Standort des Ziels. */
+  private woundVictim(e: Extract<SimEvent, { e: 'hit' }>, p: THREE.Vector3, dir: THREE.Vector3, zombie: boolean) {
+    if (!e.d || e.c === 3) return;
+    const r = e.npc ? this.npcs.get(-e.v) : this.remotes.get(e.v);
+    const m = r?.model;
+    // gezeichnet wird das Ziel leicht verzögert: Punkt um denselben Weg verschieben
+    const last = e.npc ? this.npcs.get(-e.v)?.buf.at(-1)?.s.slice(2, 5) : this.remotes.get(e.v)?.buf.at(-1)?.s.slice(1, 4);
+    if (m && last) p.add(m.root.position).sub(_hitV.set(...(last as [number, number, number])));
+    const kind = e.c === 1 ? 'cut' : e.c === 2 ? 'blast' : (e.n ?? 1) > 1 ? 'pellet' : 'bullet';
+    const at = m?.wound(p, dir, kind, e.d / 60, e.c === 2 ? 4 : e.n) ?? p;
+    this.effects?.blood(at, dir, e.r === 'head' || e.k, zombie);
+    if (!this.world || (!e.k && Math.random() > 0.6)) return;
+    const wall = this.world.raycast(at, dir, 3.2);
+    if (wall) this.effects?.gore.splat(_hitV.copy(at).addScaledVector(dir, wall.t), new THREE.Vector3(wall.nx, wall.ny, wall.nz), 0.35 + wall.t * 0.18 + (e.k ? 0.25 : 0), zombie);
+    const floor = this.world.raycast({ x: at.x + dir.x * 0.5, y: at.y, z: at.z + dir.z * 0.5 }, { x: 0, y: -1, z: 0 }, 2.5);
+    if (floor && (e.k || Math.random() < 0.4)) this.effects?.gore.splat(_hitV.set(at.x + dir.x * 0.5, at.y - floor.t, at.z + dir.z * 0.5), new THREE.Vector3(floor.nx, floor.ny, floor.nz), 0.4 + Math.random() * 0.3, zombie);
+  }
+
+  /** Lache unter einer liegenden Leiche (auf Kanten kleiner, damit nichts in der Luft hängt) */
+  private bloodPool(m: CharacterModel, zombie: boolean) {
+    const p = m.takeRest();
+    if (!p || !this.s.gore || !this.world) return;
+    const down = { x: 0, y: -1, z: 0 };
+    const hit = this.world.raycast({ x: p.x, y: p.y + 0.3, z: p.z }, down, 1.5);
+    if (!hit) return;
+    const y = p.y + 0.3 - hit.t;
+    let size = 0.95 + Math.random() * 0.4;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const h = this.world.raycast({ x: p.x + dx * size * 0.42, y: y + 0.4, z: p.z + dz * size * 0.42 }, down, 0.6);
+      if (!h || Math.abs(h.t - 0.4) > 0.04) size = Math.min(size, 0.4);
+    }
+    this.effects?.gore.pool(new THREE.Vector3(p.x, y, p.z), new THREE.Vector3(hit.nx, hit.ny, hit.nz), size, zombie);
   }
 
   private onSound(e: Extract<SimEvent, { e: 'snd' }>) {
@@ -971,16 +1028,60 @@ export class Game {
       audio.uiClick(mine ? 'win' : 'lose');
       this.hud.patch({ buyOpen: false });
     } else if (phase === 'freeze') {
+      this.kills = 0;
+      this.killWeapon.clear();
+      this.hideMvp();
       this.effects?.clearDecals();
       this.hud.patch({ center: { text: 'Kaufphase', sub: 'B – Kaufmenü', t: now } });
       audio.uiClick('round');
     } else if (phase === 'live') {
       this.hud.patch({ center: { text: 'Los!', t: now, color: '#ffd166' } });
     } else if (phase === 'halftime') {
+      this.hideMvp();
       this.hud.patch({ center: { text: 'Halbzeit – Seitenwechsel', t: now } });
     } else if (phase === 'countdown') {
       this.hud.patch({ center: { text: 'Infektion beginnt bald', sub: 'Folgt der Route zum Ausgang!', t: now, color: '#ffd166' } });
     }
+  }
+
+  // ------------------------------------------------------------------ Bester Spieler der Runde
+
+  private mvpStage: MvpStage | null = null;
+  /** Waffe des letzten Abschusses je Spieler in dieser Runde (für das Bild des besten Spielers) */
+  private killWeapon = new Map<number, string>();
+
+  /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
+  private warmMvp() {
+    if (this.info?.mode !== 'competitive' && this.info?.mode !== 'casual') return;
+    this.mvpStage ??= new MvpStage(this.rs.renderer);
+    this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, this.vm?.scene.environment ?? null);
+    this.mvpStage.render(0, { x: 0, y: 0, w: 4, h: 4 }, 0.004);
+    this.mvpStage.hide();
+  }
+
+  private showMvp(m: RoundMvp) {
+    const who = this.nameOf.get(m.p);
+    if (!who) return;
+    const held = m.p === this.you ? this.hud.get().weaponId : weaponByIndex(this.remotes.get(m.p)?.last?.[8] ?? -1)?.id;
+    const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
+    this.hud.patch({ mvp: { ...m, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
+    this.mvpStage ??= new MvpStage(this.rs.renderer);
+    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.s.skins[w] : who.sk?.[w]), this.vm?.scene.environment ?? null);
+  }
+
+  private hideMvp() {
+    this.mvpStage?.hide();
+    if (this.hud.get().mvp) this.hud.patch({ mvp: null });
+  }
+
+  private drawMvp(dt: number, now: number) {
+    const m = this.hud.get().mvp;
+    if (m && now > m.t + MVP_SHOW) return this.hideMvp();
+    const slot = m && now >= m.t ? document.getElementById('mvp-slot') : null;
+    if (!slot) return;
+    const a = slot.getBoundingClientRect(),
+      c = this.canvas.getBoundingClientRect();
+    this.mvpStage!.render(dt, { x: a.left - c.left, y: a.top - c.top, w: a.width, h: a.height }, (now - m!.t) / 0.25);
   }
 
   private pushChat(c: { from?: string; text: string; team?: boolean; kind: 'info' | 'warn' | 'round' | 'chat' }) {
@@ -1149,7 +1250,7 @@ export class Game {
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
     const refl = this.mapR.reflection;
-    this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined);
+    this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
     this.updateHud(now);
   }
 
@@ -1363,8 +1464,11 @@ export class Game {
     const zoom = pred.alive && pred.gun.zoom >= 0 ? (activeWeapon(pred.gun).zoom?.[pred.gun.zoom] ?? 1) : 1;
     const baseV = hfovToV(this.s.fov, 16 / 9);
     const target = zoom < 1 ? (2 * Math.atan(Math.tan((baseV * DEG) / 2) * zoom)) / DEG : baseV;
-    if (Math.abs(this.camera.fov - target) > 0.01) {
-      this.camera.fov += (target - this.camera.fov) * Math.min(1, dt * 25);
+    // Abschuss: das Bild zieht für einen Moment minimal an, die Zielrichtung bleibt unverändert
+    this.killKick = Math.max(0, this.killKick - dt * 5);
+    const aimed = target * (1 - 0.025 * this.killKick);
+    if (Math.abs(this.camera.fov - aimed) > 0.01) {
+      this.camera.fov += (aimed - this.camera.fov) * Math.min(1, dt * 25);
       this.camera.updateProjectionMatrix();
     }
     this.input.zoomFactor = zoom;
@@ -1503,7 +1607,8 @@ export class Game {
       }
       r.model.root.visible = true;
       // Geschwindigkeit für Animation
-      if (span > 0) {
+      if (jump) r.vx = r.vz = 0; // Respawn ist keine Bewegung, sonst schleudert ein früher Tod die Leiche weg
+      else if (span > 0) {
         r.vx = r.vx * 0.7 + (((B[1] - A[1]) / span) * GAME.tickRate) * 0.3;
         r.vz = r.vz * 0.7 + (((B[3] - A[3]) / span) * GAME.tickRate) * 0.3;
       }
@@ -1515,6 +1620,7 @@ export class Game {
         dt,
         nowS,
       );
+      if (!kc) this.bloodPool(r.model, cur[10] > 0);
       if (kc && r.id === kc.plan.killer) r.model.root.visible = false;
     }
     // NPC-Zombies
@@ -1542,6 +1648,7 @@ export class Game {
       n.attackT = Math.max(0, n.attackT - dt * 3);
       this.lodFor(n.model, x, y, z);
       n.model.update({ x, y, z, yaw: lerpAngle(A[5], B[5], f), pitch: 0, duck: 0, alive: B[6] !== 2, onGround: true, vx, vz, firing: false, reload: null, planting: false, weapon: null, attackAnim: n.attackT }, dt, nowS);
+      this.bloodPool(n.model, true);
     }
   }
 
@@ -1838,7 +1945,7 @@ export class Game {
     const st = tu.state();
     if (tu.index !== before) {
       audio.uiClick(tu.done ? 'buy' : 'hover');
-      this.hud.patch({ center: { text: tu.done ? 'Grundkurs abgeschlossen' : `✓ ${TUTORIAL_STEPS[before].title}`, sub: tu.done ? 'Weiter geht es mit „Offline gegen Bots“' : undefined, t: performance.now(), color: '#5ee6a8' } });
+      this.hud.patch({ center: { text: tu.done ? 'Grundkurs abgeschlossen' : `✓ ${TUTORIAL_STEPS[before].title}`, sub: tu.done ? 'Weiter geht es mit „Offline gegen Bots“' : undefined, t: performance.now() / 1000, color: '#5ee6a8' } });
     }
     const q = Math.round(st.progress * 20);
     if (tu.index !== before || q !== this.tutorialProg) {

@@ -5,6 +5,7 @@ import { MOVEMENT, clamp, hullHeight, type ActionInfo, type ReloadInfo, type Wea
 import { buildWeaponModel } from './weaponModels';
 import { ActionTrack } from './actions';
 import { CharGun, type DropPart } from './charGun';
+import type { WoundKind } from './wounds';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import type { Blow, SphereWorld } from './ragdoll';
 import { AnimThrottle, LOD, animInterval } from './lod';
@@ -665,6 +666,13 @@ export class CharacterModel {
     const fromFront = -(dir.x * -Math.sin(yaw) + dir.z * -Math.cos(yaw));
     const fromRight = -(dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw));
     this.rig.flinch(fromFront, fromRight, head, 0.35 + damage / 60);
+  }
+
+  wound(point: THREE.Vector3, dir: THREE.Vector3, kind: WoundKind, strength: number, count = 1) {
+    return this.rig?.wound(point, dir, kind, strength, count) ?? null;
+  }
+  takeRest() {
+    return this.rig?.takeRest() ?? null;
   }
 
   dispose() {

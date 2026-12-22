@@ -74,7 +74,7 @@ describe('Einschläge je Material', () => {
     const cap = I.holes.instanceMatrix.count;
     for (let i = 0; i < cap + 25; i++) hit(fx, 'brick');
     expect(I.holeStats().count).toBe(cap);
-    expect(fx.group.children.filter((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry instanceof THREE.PlaneGeometry).length).toBe(1);
+    expect(fx.group.children.filter((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry instanceof THREE.PlaneGeometry).length).toBe(2); // Einschusslöcher und Blutflecken
     fx.clearDecals();
     expect(I.holeStats().count).toBe(0);
   });
