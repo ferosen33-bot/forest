@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MOVEMENT, clamp, hullHeight, type WeaponDef } from '@strike/shared';
+import { MOVEMENT, clamp, hullHeight, type ReloadInfo, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
+import { CharGun, type DropPart } from './charGun';
 import { RigCharacter, onRigReady, rigReady, type BodyType, type LookOptions } from './rig';
 import { AnimThrottle, LOD, animInterval } from './lod';
 
@@ -78,7 +79,7 @@ export interface CharState {
   vx: number;
   vz: number;
   firing: boolean;
-  reloading: boolean;
+  reload: ReloadInfo | null;
   planting: boolean;
   weapon: WeaponDef | null;
   attackAnim?: number; // Zombies: 0..1
@@ -342,17 +343,26 @@ export class CharacterModel {
   /** Skin je Waffe dieses Spielers (aus der Spielerliste) */
   skinOf: (weaponId: string) => string | undefined = () => undefined;
 
+  /** Loses Magazin bzw. Hülse an die Welt übergeben */
+  onDrop: DropPart = (part) => part.removeFromParent();
+  private gun: CharGun | null = null;
+
   setWeapon(def: WeaponDef | null) {
     const skin = def ? this.skinOf(def.id) : undefined;
     const id = def ? `${def.id}:${skin ?? ''}` : '';
     if (id === this.weaponId) return;
     this.weaponId = id;
     this.weaponHolder.clear();
+    this.gun = null;
     if (def && def.category !== 'knife' && def.id !== 'claws') {
       const m = buildWeaponModel(def, false, skin);
       m.scale.setScalar(this.rig ? 0.9 : 0.85);
       m.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       this.weaponHolder.add(m);
+      if (this.rig) {
+        this.gun = new CharGun(def, skin, m);
+        this.gun.drop = (part, vel, life) => this.onDrop(part, vel, life);
+      }
     }
   }
 
@@ -369,7 +379,7 @@ export class CharacterModel {
 
   /** Schattenwurf an/aus; merkt sich, welche Teile ursprünglich Schatten werfen. */
   private applyShadow() {
-    const key = `${this.shadowOn}|${this.weaponId}|${this.rig ? 1 : 0}|${this.carried ? 1 : 0}`;
+    const key = `${this.shadowOn}|${this.weaponId}|${this.rig ? 1 : 0}|${this.carried ? 1 : 0}|${this.gun?.split ? 1 : 0}`;
     if (key === this.shadowKey) return;
     this.shadowKey = key;
     const on = this.shadowOn;
@@ -396,11 +406,13 @@ export class CharacterModel {
       if (mz) this.rig.muzzleLocal.copy(mz.position).multiplyScalar(0.9);
       this.applyShadow();
       // Zustandswechsel (Tod, erster Schuss) sofort zeigen, sonst nach Detailstufe drosseln
-      const force = dt === 0 || s.alive !== this.lodAlive || (s.firing && !this.lodFiring);
+      const shot = s.firing && !this.lodFiring;
+      const force = dt === 0 || s.alive !== this.lodAlive || shot;
       this.lodAlive = s.alive;
       this.lodFiring = s.firing;
       const adt = this.throttle.step(dt, this.lodInterval, force);
       if (adt === null) return;
+      const gun = s.alive && !P.zombie && !s.planting ? (this.gun?.update(adt, s.reload, shot, this.lodInterval < LOD.offscreen) ?? null) : null;
       this.rig.update(
         {
           yaw: s.yaw,
@@ -413,7 +425,7 @@ export class CharacterModel {
           speed,
           armed,
           firing: s.firing,
-          reloading: s.reloading,
+          gun,
           planting: s.planting,
           attack: s.attackAnim ?? 0,
           zombie: P.zombie,
@@ -495,12 +507,12 @@ export class CharacterModel {
       // Waffe im Anschlag
       const k = s.weapon?.category === 'pistol' ? 1 : 0;
       const rec = this.recoil * 0.12;
-      this.armR.rotation.set(-1.25 - rec + (s.reloading ? 0.5 : 0), 0, 0.05);
+      this.armR.rotation.set(-1.25 - rec + (s.reload ? 0.5 : 0), 0, 0.05);
       this.elbowR.rotation.x = -0.55 + k * 0.4;
-      this.armL.rotation.set(-1.15 - rec * 0.6 - (s.reloading ? Math.sin(t * 10) * 0.2 : 0), 0, -0.55 + k * 0.35);
+      this.armL.rotation.set(-1.15 - rec * 0.6 - (s.reload ? Math.sin(t * 10) * 0.2 : 0), 0, -0.55 + k * 0.35);
       this.elbowL.rotation.x = -0.9 + k * 0.5;
       this.weaponHolder.position.z = -0.32 + rec * 0.3;
-      this.weaponHolder.rotation.x = s.reloading ? 0.5 : 0;
+      this.weaponHolder.rotation.x = s.reload ? 0.5 : 0;
       if (s.planting) {
         this.armR.rotation.x = -0.4;
         this.armL.rotation.x = -0.4;

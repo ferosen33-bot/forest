@@ -30,6 +30,7 @@ import {
   type MapDef,
   type NpcSnap,
   type PlayerSnap,
+  reloadBetween,
   type ReportReasonId,
   type RosterEntry,
   type SimEvent,
@@ -49,6 +50,7 @@ import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { CharacterModel, type CharKind } from './render/characters';
+import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
 import { MapRenderer, THEMES } from './render/mapRenderer';
@@ -319,6 +321,8 @@ export class Game {
   }
 
   private mapLoadToken = 0;
+  /** fallengelassene Magazine und Hülsen der Figuren */
+  private loose = new LooseParts();
 
   private loadMap(mapId: string, keepState: boolean) {
     this.mapLoadToken++;
@@ -333,6 +337,7 @@ export class Game {
     this.remotes.clear();
     for (const n of this.npcs.values()) n.model.dispose();
     this.npcs.clear();
+    this.loose.clear();
     for (const m of this.nadeMeshes.values()) m.removeFromParent();
     this.nadeMeshes.clear();
     for (const t of this.targetMeshes) t.removeFromParent();
@@ -430,7 +435,7 @@ export class Game {
         const sil = new CharacterModel('raven', 1);
         sil.root.position.set(0, -1.2, -0.35);
         g.add(sil.root);
-        sil.update({ x: 0, y: -1.2, z: -0.35, yaw: 0, pitch: 0, duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reloading: false, planting: false, weapon: null }, 0, 0);
+        sil.update({ x: 0, y: -1.2, z: -0.35, yaw: 0, pitch: 0, duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: null }, 0, 0);
         g.position.set(t.pos.x, t.pos.y, t.pos.z);
         g.rotation.y = t.yaw;
         this.scene.add(g);
@@ -852,7 +857,11 @@ export class Game {
         if (own) return;
         const r = e.p ? this.remotes.get(e.p)?.last : null;
         const def = r ? weaponByIndex(r[8]) : null;
-        if (def) audio.reload(def, p);
+        if (!def) break;
+        // Patronenzahl aus dem neuesten Zustand: durchgeladen wird nur nach leergeschossenem Magazin
+        const row = this.remotes.get(e.p!)?.buf.at(-1)?.s;
+        const rl = row && reloadBetween(row, row, 1);
+        audio.reload(def, p, rl && !rl.empty ? Math.min(rl.n, def.magSize - 1) : def.magSize, rl?.n);
         break;
       }
       case 'draw':
@@ -1113,6 +1122,7 @@ export class Game {
     this.pred.decaySmoothing(dt);
     this.updateCamera(alpha, dt, now / 1000);
     this.updateRemotes(now, dt);
+    this.loose.update(dt);
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
@@ -1429,6 +1439,12 @@ export class Game {
         r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
         const pid = r.id;
         r.model.skinOf = (w) => this.nameOf.get(pid)?.sk?.[w];
+        r.model.onDrop = (part, vel, life) => {
+          const p = part.position;
+          const h = this.world?.raycast({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 }, 6);
+          if (h) this.loose.add(part, vel, p.y - h.t, life);
+          else part.removeFromParent();
+        };
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
@@ -1444,7 +1460,7 @@ export class Game {
       const def = weaponByIndex(cur[8]) ?? null;
       this.lodFor(r.model, x, y, z);
       r.model.update(
-        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reloading: (flags & PF.RELOAD) !== 0, planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0 },
+        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reload: reloadBetween(A, B, ff), planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0 },
         dt,
         nowS,
       );
@@ -1474,7 +1490,7 @@ export class Game {
         vz = span > 0 ? ((B[4] - A[4]) / span) * GAME.tickRate : 0;
       n.attackT = Math.max(0, n.attackT - dt * 3);
       this.lodFor(n.model, x, y, z);
-      n.model.update({ x, y, z, yaw: lerpAngle(A[5], B[5], f), pitch: 0, duck: 0, alive: B[6] !== 2, onGround: true, vx, vz, firing: false, reloading: false, planting: false, weapon: null, attackAnim: n.attackT }, dt, nowS);
+      n.model.update({ x, y, z, yaw: lerpAngle(A[5], B[5], f), pitch: 0, duck: 0, alive: B[6] !== 2, onGround: true, vx, vz, firing: false, reload: null, planting: false, weapon: null, attackAnim: n.attackT }, dt, nowS);
     }
   }
 

@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
+import type { Grasp, GunHands } from './charGun';
 
 /**
  * Geriggte, animierte Spielfiguren: Quaternius „Universal Base Characters“ + „Universal Animation Library“
@@ -451,7 +452,8 @@ export interface RigInput {
   speed: number;
   armed: 'gun' | 'pistol' | 'melee' | 'none';
   firing: boolean;
-  reloading: boolean;
+  /** Waffenneigung und Griffe beider Hände (null = keine Waffe zu sehen) */
+  gun: GunHands | null;
   planting: boolean;
   attack: number;
   zombie: boolean;
@@ -462,6 +464,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _attachM = new THREE.Matrix4();
 const _attachQ = new THREE.Quaternion();
 const _one = new THREE.Vector3(1, 1, 1);
+/** Hand ohne sichtbare Waffe (Messer): Faust nach vorn */
+const KNIFE_GRASP: Grasp = { p: new THREE.Vector3(0.03, -0.01, 0.07), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)) };
 
 export class RigCharacter {
   readonly object: THREE.Object3D;
@@ -470,11 +474,11 @@ export class RigCharacter {
   private act = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private bones: Record<string, THREE.Bone> = {};
+  private fingers: [THREE.Bone, THREE.Bone][] = [];
   private legYaw = 0;
   private deadT = -1;
   private recoil = 0;
   private wasFiring = false;
-  private reloadT = 0;
   /** Treffer-Zucken: Rückneigung (+ = nach hinten), Drehung um die Hochachse, Kopf */
   private fl = { back: 0, twist: 0, head: 0 };
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
@@ -510,6 +514,7 @@ export class RigCharacter {
         m.castShadow = false;
       }
     });
+    for (const [n, bone] of Object.entries(this.bones)) if (/^(index|middle|pinky|ring|thumb)_.*_l$/.test(n)) this.fingers.push([bone, this.bones[n.replace('index', 'middle').slice(0, -1) + 'r']]);
     const b = body as unknown as THREE.SkinnedMesh;
     this.skeleton = b.skeleton;
     this.anatomy = asset.anatomy;
@@ -664,38 +669,37 @@ export class RigCharacter {
     if (s.firing && !this.wasFiring) this.recoil = 1;
     this.wasFiring = s.firing;
     this.recoil = Math.max(0, this.recoil - dt * 9);
-    this.reloadT = s.reloading ? this.reloadT + dt : 0;
+    // Nachladen: Magazinschacht nach links zur Hand drehen, Waffe etwas heranziehen
+    const tilt = s.gun?.tilt ?? 0;
     // Waffe relativ zur Brust in Körperkoordinaten
     const chest = B.spine_03.getWorldPosition(new THREE.Vector3());
     root.worldToLocal(chest);
     const pistol = s.armed === 'pistol';
     const melee = s.armed === 'melee';
     const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? new THREE.Vector3(0.2, -0.08, -0.3) : new THREE.Vector3(0.1, 0.13, -0.24);
-    off.z += this.recoil * 0.035;
-    const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p - (s.reloading ? 0.5 : 0) + this.recoil * 0.06, 0, s.reloading ? 0.35 : 0));
+    off.z += this.recoil * 0.035 + tilt * (pistol ? 0.1 : 0.03);
+    off.y -= tilt * 0.03;
+    if (tilt) off.add(_v2.copy(s.gun!.shift).multiplyScalar(tilt));
+    const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + this.recoil * 0.06, tilt * 0.2, -tilt * 0.45));
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(_v2.set(1, 0, 0), p);
     off.applyQuaternion(pitchQ);
     this.weaponHolder.position.copy(chest).add(off);
     this.weaponHolder.quaternion.copy(aimQ);
     this.weaponHolder.updateMatrixWorld(true);
     // Hände an die Waffe (IK); Ellbogen nach unten/außen
-    const wp = (x: number, y: number, z: number) => this.weaponHolder.localToWorld(new THREE.Vector3(x, y, z));
     const bodyPt = (x: number, y: number, z: number) => root.localToWorld(new THREE.Vector3(x, y, z));
-    const rTarget = wp(0.01, -0.06, 0.07);
-    solveArm(B.upperarm_r, B.lowerarm_r, B.hand_r, rTarget, bodyPt(chest.x + 0.6, chest.y - 1.2, chest.z + 0.4));
-    if (melee) return;
-    let lTarget: THREE.Vector3;
-    if (pistol) lTarget = wp(-0.035, -0.07, 0.05);
-    else {
-      const fg = this.muzzleLocal.clone().multiplyScalar(0.48);
-      lTarget = wp(fg.x - 0.025, fg.y - 0.075, fg.z + 0.04);
-    }
-    if (s.reloading) {
-      // Hand zum Magazin und zurück
-      const ph = (Math.sin(this.reloadT * 5.5) + 1) / 2;
-      lTarget.lerp(wp(-0.02, -0.16, pistol ? 0.04 : -0.08), ph);
-    }
-    solveArm(B.upperarm_l, B.lowerarm_l, B.hand_l, lTarget, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
+    const holdQ = this.weaponHolder.getWorldQuaternion(new THREE.Quaternion());
+    const place = (side: 'l' | 'r', g: Grasp, pole: THREE.Vector3) => {
+      const hand = B[`hand_${side}`];
+      solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, this.weaponHolder.localToWorld(g.p.clone()), pole);
+      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(holdQ).multiply(g.q));
+      hand.updateMatrixWorld(true);
+    };
+    place('r', s.gun?.right ?? KNIFE_GRASP, bodyPt(chest.x + 0.6, chest.y - 1.2, chest.z + 0.4));
+    if (melee || !s.gun?.left) return;
+    place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
+    // Finger der linken Hand greifen wie die rechten (gespiegelt), ohne gestreckten Abzugsfinger
+    for (const [l, r] of this.fingers) l.quaternion.set(r.quaternion.x, -r.quaternion.y, -r.quaternion.z, r.quaternion.w);
   }
 
   private deathClip = 'death';

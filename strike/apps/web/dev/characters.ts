@@ -1,0 +1,64 @@
+/**
+ * Entwicklerwerkzeug (nicht Teil des Builds): Figuren beim Nachladen von außen.
+ *   http://localhost:5199/dev/characters.html?ids=ak,p9&reload=-1,0.2,0.4,0.55,0.8&w=320&yaw=-0.7&mag=0
+ *   Repetieren nach dem Schuss: ?ids=awm,breacher&shot=0.3,0.5 (Sekunden); mag=5: vor dem Nachladen sind noch 5 Schuss drin
+ */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { WEAPONS } from '@strike/shared';
+import { preloadWeaponModels } from '../src/game/render/weaponModels';
+import { preloadCharacters } from '../src/game/render/rig';
+import { CharacterModel, type CharKind, type CharState } from '../src/game/render/characters';
+import { LooseParts } from '../src/game/render/looseParts';
+
+const Q = new URLSearchParams(location.search);
+const ids = (Q.get('ids') ?? 'ak,p9').split(',');
+const shots = Q.get('shot')?.split(',').map(Number);
+const times = shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
+const yaw = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(w * times.length, h * ids.length);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.setClearColor(0x8d9299);
+r.setScissorTest(true);
+document.body.append(r.domElement);
+await Promise.all([preloadWeaponModels(), preloadCharacters()]);
+await new Promise((f) => setTimeout(f, 2500));
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const cam = new THREE.PerspectiveCamera(35, w / h, 0.05, 50);
+ids.forEach((id, row) =>
+  times.forEach((t, col) => {
+    const def = WEAPONS.find((x) => x.id === id)!;
+    const scene = new THREE.Scene();
+    scene.environment = env;
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(-2, 4, -3);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x777b80, roughness: 1 }));
+    scene.add(sun, floor);
+    const c = new CharacterModel((Q.get('team') ?? 'aegis') as CharKind, 1, +(Q.get('seed') ?? 0));
+    const loose = new LooseParts();
+    c.onDrop = (part, vel, life) => loose.add(part, vel, 0, life);
+    scene.add(c.root);
+    const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch, duck: +(Q.get('duck') ?? 0), alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: def };
+    const step = (dt: number) => (c.update(s, dt, 0), c.root.updateMatrixWorld(true), loose.update(dt));
+    for (let k = 0; k < 40; k++) step(1 / 30);
+    if (shots) {
+      s.firing = true;
+      const n = Math.max(1, Math.round(t * 30));
+      for (let k = 0; k < n; k++) step(t / n);
+    } else if (t >= 0) {
+      const n = Math.max(2, Math.round(t * def.reloadTime * 30));
+      for (let k = 0; k <= n; k++) {
+        s.reload = { r: (t * k) / n, empty: mag === 0, n: def.magSize - mag };
+        step((t * def.reloadTime) / n);
+      }
+    }
+    cam.position.set(Math.sin(yaw) * dist, look + 0.15, -Math.cos(yaw) * dist);
+    cam.lookAt(0, look, -0.15);
+    r.setViewport(col * w, (ids.length - 1 - row) * h, w, h);
+    r.setScissor(col * w, (ids.length - 1 - row) * h, w, h);
+    r.render(scene, cam);
+  }),
+);
+(window as unknown as { ok: number }).ok = 1;

@@ -184,6 +184,8 @@ export class MagRig {
   /** Lageänderung gegenüber der Ruhelage im Waffenraum: Hand am Magazin / am Verschluss */
   readonly magDelta = new THREE.Matrix4();
   readonly boltDelta = new THREE.Matrix4();
+  /** woher die Hand das neue Magazin holt (Versatz zur Waffe) */
+  readonly away = AWAY.clone();
 
   /** null, solange das Ersatzmodell angezeigt wird, und für Waffen ohne Magazin */
   static of(weapon: THREE.Group, def: WeaponDef): MagRig | null {
@@ -340,7 +342,7 @@ export class MagRig {
     }
     if (this.mag) {
       this.mag.visible = p.mag !== 'none' || r < 0;
-      this.mag.position.copy(this.pivot).addScaledVector(this.axis, p.pull * this.depth * 1.05).add(AWAY.clone().multiplyScalar(p.away));
+      this.mag.position.copy(this.pivot).addScaledVector(this.axis, p.pull * this.depth * 1.05).add(this.away.clone().multiplyScalar(p.away));
       // erst aushängen, dann ziehen; das neue wird ebenso schräg angesetzt
       this.mag.rotation.set((s.rock ?? 0.08) * Math.min(1, p.pull * 1.6) - p.away * 0.35, 0, p.away * 0.3);
       for (const m of this.rounds) m.visible = p.mag === 'new' || mag > 0;
@@ -350,9 +352,9 @@ export class MagRig {
       this.shell.visible = r >= 0 && p.shell >= 0 && p.shell < 0.97;
       const k = Math.max(0, p.shell);
       // Hand schiebt am Ende etwas nach
-      const hand = new THREE.Vector3(-0.006 * (1 - k), -0.044 + 0.03 * k, 0.03 - 0.04 * k).add(AWAY.clone().multiplyScalar(p.away));
+      const hand = new THREE.Vector3(-0.006 * (1 - k), -0.044 + 0.03 * k, 0.03 - 0.04 * k).add(this.away.clone().multiplyScalar(p.away));
       this.magDelta.makeTranslation(hand);
-      this.shell.position.copy(port).add(AWAY.clone().multiplyScalar(p.away)).add(new THREE.Vector3(-0.004 * (1 - k), -0.018 + 0.022 * k, 0.014 - 0.055 * k));
+      this.shell.position.copy(port).add(this.away.clone().multiplyScalar(p.away)).add(new THREE.Vector3(-0.004 * (1 - k), -0.018 + 0.022 * k, 0.014 - 0.055 * k));
       this.shell.rotation.x = 0.28 * (1 - k);
     }
   }

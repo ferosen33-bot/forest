@@ -168,10 +168,10 @@ export function joinParts(inst: THREE.Object3D) {
 }
 
 /** Fügt das geladene Modell (skaliert auf die Waffenlänge) in die Gruppe ein. */
-function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerson: boolean) {
+function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerson: boolean, parts = firstPerson) {
   g.clear();
   const inst = root.clone(true);
-  if (!firstPerson) joinParts(inst);
+  if (!parts) joinParts(inst);
   inst.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -295,20 +295,23 @@ function cyl(g: THREE.Group, r: number, len: number, mat: THREE.Material, x: num
   return mesh;
 }
 
-/** `skin`: optionaler Waffen-Skin (siehe @strike/shared SKINS), wird auch auf das spät geladene Modell gelegt. */
-export function buildWeaponModel(def: WeaponDef, firstPerson: boolean, skin?: string): THREE.Group {
+/**
+ * `skin`: optionaler Waffen-Skin (siehe @strike/shared SKINS), wird auch auf das spät geladene Modell gelegt.
+ * `parts`: Magazin, Verschluss usw. als einzelne bewegliche Teile (Figuren brauchen sie nur beim Nachladen).
+ */
+export function buildWeaponModel(def: WeaponDef, firstPerson: boolean, skin?: string, parts = firstPerson): THREE.Group {
   const g = new THREE.Group();
   g.name = `weapon:${def.id}`;
   g.userData.skin = skin;
   if (def.id !== 'claws') {
     const hit = glbCache.get(def.id);
     if (hit) {
-      attachGlb(g, def, hit, firstPerson);
+      attachGlb(g, def, hit, firstPerson, parts);
       return g;
     }
     // noch nicht geladen: Ersatzmodell anzeigen und austauschen, sobald das Modell da ist
     const list = waiting.get(def.id) ?? [];
-    list.push((root) => attachGlb(g, def, root, firstPerson));
+    list.push((root) => attachGlb(g, def, root, firstPerson, parts));
     waiting.set(def.id, list);
   }
   buildProcedural(g, def, firstPerson);

@@ -54,8 +54,25 @@ export interface RoundInfo {
 }
 
 /** Kompakter Spielerzustand im Snapshot:
- * [id, x, y, z, yaw, pitch, duck, flags, weaponIndex, hp, zombieClass] */
-export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number];
+ * [id, x, y, z, yaw, pitch, duck, flags, weaponIndex, hp, zombieClass]; nur beim Nachladen zusätzlich
+ * [Fortschritt 0..1, geladene Patronen (negativ, wenn die Waffe nicht leergeschossen war)] */
+export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number, number?, number?];
+
+export interface ReloadInfo {
+  /** Fortschritt 0..1 */
+  r: number;
+  /** leergeschossen: es wird durchgeladen */
+  empty: boolean;
+  /** Zahl der Patronen, die in die Waffe kommen */
+  n: number;
+}
+/** Sichtbarer Teil des Nachladens zwischen zwei Snapshots (null = lädt nicht nach) */
+export function reloadBetween(a: PlayerSnap, b: PlayerSnap, f: number): ReloadInfo | null {
+  const cur = f > 0.5 ? b : a;
+  if (cur[11] === undefined || !cur[12]) return null;
+  const same = a[8] === b[8] && a[11] !== undefined && b[11] !== undefined && b[11] >= a[11];
+  return { r: same ? a[11]! + (b[11]! - a[11]!) * f : cur[11], empty: cur[12] > 0, n: Math.abs(cur[12]) };
+}
 export const PF = {
   ALIVE: 1,
   GROUND: 2,

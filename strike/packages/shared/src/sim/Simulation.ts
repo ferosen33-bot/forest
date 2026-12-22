@@ -814,7 +814,7 @@ export class Simulation {
       if (p.action?.kind === 'plant') flags |= PF.PLANTING;
       if (p.gun.zoom >= 0) flags |= PF.ZOOM;
       if (p.walking) flags |= PF.WALK;
-      out.push([
+      const row: PlayerSnap = [
         p.id,
         q2(p.move.pos.x),
         q2(p.move.pos.y),
@@ -826,7 +826,14 @@ export class Simulation {
         WEAPON_INDEX[activeWeapon(p.gun).id] ?? 0,
         Math.max(0, Math.round(p.hp)),
         p.zclass,
-      ]);
+      ];
+      const held = p.gun.reloadEnd > 0 ? activeHeld(p.gun) : null;
+      if (held) {
+        const def = activeWeapon(p.gun);
+        const n = Math.max(1, Math.min(def.magSize - held.mag, held.reserve));
+        row.push(q3(Math.min(1, Math.max(0, 1 - (p.gun.reloadEnd - p.gun.time) / def.reloadTime))), held.mag > 0 ? -n : n);
+      }
+      out.push(row);
     }
     return out;
   }
