@@ -777,10 +777,28 @@ function armGeometry(bodyType: BodyType, body: THREE.SkinnedMesh): THREE.BufferG
   const axes = (['l', 'r'] as const).map((sd) => {
     const wrist = joint(`hand_${sd}`);
     const elbow = joint(`lowerarm_${sd}`);
-    return { wrist, dir: wrist.clone().sub(elbow).normalize() };
+    const dir = wrist.clone().sub(elbow).normalize();
+    // Bezugsrichtung „oben“ quer zum Unterarm (Bind-Pose: Handrücken oben) für Winkel um den Arm
+    const ref = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
+    const side = new THREE.Vector3().crossVectors(dir, ref);
+    // Fingergrundgelenke (Knöchel) und Handrichtung
+    const hand = joint(`hand_${sd}`);
+    const knuckles = ['index', 'middle', 'ring', 'pinky'].map((f) => joint(`${f}_01_${sd}`));
+    const fdir = knuckles[1].clone().sub(hand).normalize();
+    // Handrücken zeigt in der Bind-Pose dieses Modells nach unten (per Maskenbild geprüft)
+    const hup = new THREE.Vector3(0, -1, 0).addScaledVector(fdir, fdir.y).normalize();
+    return { wrist, dir, ref, side, knuckles, hup };
   });
   const cls = new Int8Array(si.count);
   const gloveT = new Float32Array(si.count);
+  /** Winkel um die Unterarmachse (für Stofffalten), Knöchelpolster 0..1, Handinnenfläche 0..1 */
+  const armA = new Float32Array(si.count);
+  const knuck = new Float32Array(si.count);
+  const palm = new Float32Array(si.count);
+  const nor = g.getAttribute('normal');
+  const nm = new THREE.Matrix3().getNormalMatrix(body.bindMatrix);
+  const nv = new THREE.Vector3();
+  const r = new THREE.Vector3();
   const v = new THREE.Vector3();
   for (let i = 0; i < si.count; i++) {
     let best = 0,
@@ -794,7 +812,22 @@ function armGeometry(bodyType: BodyType, body: THREE.SkinnedMesh): THREE.BufferG
     if (!cls[i]) continue;
     v.fromBufferAttribute(pos, i).applyMatrix4(body.bindMatrix);
     const ax = n.endsWith('_l') ? axes[0] : axes[1];
-    gloveT[i] = v.sub(ax.wrist).dot(ax.dir);
+    r.copy(v).sub(ax.wrist);
+    gloveT[i] = r.dot(ax.dir);
+    r.addScaledVector(ax.dir, -gloveT[i]);
+    armA[i] = Math.atan2(r.dot(ax.side), r.dot(ax.ref));
+    if (cls[i] === 2 && nor) {
+      nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      const up = nv.dot(ax.hup);
+      let dk = Infinity;
+      for (const k of ax.knuckles) dk = Math.min(dk, v.distanceTo(k));
+      const ss = (a: number, b: number, x: number) => {
+        const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
+      knuck[i] = ss(0.034, 0.014, dk) * ss(0.15, 0.55, up);
+      palm[i] = /^hand_/.test(n) ? ss(-0.15, -0.55, up) : 0;
+    }
   }
   const idx = g.index;
   const tri = idx ? idx.count : si.count;
@@ -808,31 +841,80 @@ function armGeometry(bodyType: BodyType, body: THREE.SkinnedMesh): THREE.BufferG
   const out = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
   out.setAttribute('gloveT', new THREE.BufferAttribute(gloveT, 1));
+  out.setAttribute('armA', new THREE.BufferAttribute(armA, 1));
+  out.setAttribute('knuck', new THREE.BufferAttribute(knuck, 1));
+  out.setAttribute('palm', new THREE.BufferAttribute(palm, 1));
   out.setIndex(keep);
   armGeos.set(bodyType, out);
   return out;
 }
 
-/** Körpermaterial mit Handschuh ab dem Handgelenk (glatte Kante über das Vertex-Attribut `gloveT`) */
+/** Ärmelfarbe je Team (Stoff; die Körpertextur liefert nur noch das Muster) */
+const SLEEVE: Record<Look, number> = { raven: 0x7a6a4c, aegis: 0x34435a, survivor: 0x5a4a36, zombie: 0x56664f };
+
+/**
+ * Körpermaterial für die Ego-Arme. Entlang `gloveT` (Meter vor/hinter dem Handgelenk):
+ * - Ärmel: Teamfarbe mit dem Muster der Körpertextur, Stofffalten (Ringe, um den Arm verdreht), Bündchen etwas
+ *   dicker (Vertex wird entlang der Normalen versetzt) mit Naht;
+ * - Handschuh-Stulpe über dem Handgelenk mit Klettriemen (dicker als der Arm);
+ * - Handschuh: Knöchelpolster (erhaben, dunkler, glatter), Innenfläche als hellere Griffzone.
+ */
 function gloveMaterial(bodyType: BodyType, look: LookOptions): THREE.Material {
   const base = bodyMaterial(bodyType, look);
   if (look.look === 'zombie') return base;
-  return cached(`armglove:${bodyType}:${look.look}:${look.tint ?? 0}`, () => {
+  return cached(`armglove2:${bodyType}:${look.look}:${look.tint ?? 0}`, () => {
     const m = (base as THREE.MeshStandardMaterial).clone();
-    const color = new THREE.Color(look.look === 'survivor' ? 0x3a2c20 : 0x1c1d1f);
+    const color = new THREE.Color(look.look === 'survivor' ? 0x33261b : 0x111214);
+    const sleeve = new THREE.Color(SLEEVE[look.look]);
+    const palmC = new THREE.Color(look.look === 'survivor' ? 0x5a4630 : 0x3d3a33);
     m.userData.gloveColor = color;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.gloveColor = { value: color };
+      sh.uniforms.sleeveColor = { value: sleeve };
+      sh.uniforms.palmColor = { value: palmC };
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float gloveT;\nvarying float vGlove;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlove = gloveT;');
+        .replace('#include <common>', '#include <common>\nattribute float gloveT;\nattribute float armA;\nattribute float knuck;\nattribute float palm;\nvarying float vGlove;\nvarying float vArmA;\nvarying float vKnuck;\nvarying float vPalm;\nvarying vec3 vBP;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vGlove = gloveT; vArmA = armA; vKnuck = knuck; vPalm = palm; vBP = position;
+          // Dicke: Ärmelbündchen 5 mm, Handschuh-Stulpe 4 mm, Knöchelpolster 3 mm
+          float cuffB = smoothstep(-0.112, -0.1, gloveT) * (1.0 - smoothstep(-0.05, -0.04, gloveT));
+          float gauntlet = smoothstep(-0.042, -0.034, gloveT) * (1.0 - smoothstep(0.012, 0.024, gloveT));
+          transformed += objectNormal * (cuffB * 0.005 + gauntlet * 0.004 + knuck * 0.003);`,
+        );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 gloveColor;\nvarying float vGlove;')
-        // Bündchen 2,5 cm vor dem Handgelenk, schmaler Übergang
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat gk = smoothstep(-0.03, -0.022, vGlove);\ndiffuseColor.rgb = mix(diffuseColor.rgb, gloveColor, gk);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.78, gk);');
+        .replace('#include <common>', '#include <common>\nuniform vec3 gloveColor;\nuniform vec3 sleeveColor;\nuniform vec3 palmColor;\nvarying float vGlove;\nvarying float vArmA;\nvarying float vKnuck;\nvarying float vPalm;\nvarying vec3 vBP;\nfloat armHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat armNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(armHash(i), armHash(i + vec3(1,0,0)), f.x), mix(armHash(i + vec3(0,1,0)), armHash(i + vec3(1,1,0)), f.x), f.y), mix(mix(armHash(i + vec3(0,0,1)), armHash(i + vec3(1,0,1)), f.x), mix(armHash(i + vec3(0,1,1)), armHash(i + vec3(1,1,1)), f.x), f.y), f.z); }')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          float gk = smoothstep(-0.042, -0.034, vGlove);
+          // Ärmel: Teamfarbe × Muster der Textur, Falten und Bündchen
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          vec3 cloth = sleeveColor * (0.55 + 0.9 * lum);
+          float fold = sin(vGlove * 55.0 + sin(vArmA * 2.0 + vGlove * 13.0) * 2.6 + vArmA * 0.9);
+          float fold2 = sin(vGlove * 31.0 - vArmA * 1.7 + 1.3);
+          float crease = pow(max(fold, 0.0), 5.0) * (0.6 + 0.4 * fold2) * smoothstep(-0.11, -0.16, vGlove);
+          cloth *= 1.0 - 0.35 * crease + 0.05 * max(-fold, 0.0);
+          float cuffB = smoothstep(-0.112, -0.1, vGlove) * (1.0 - smoothstep(-0.05, -0.04, vGlove));
+          float seam = 1.0 - smoothstep(0.0, 0.0035, abs(vGlove + 0.104)) * 0.45 - smoothstep(0.0, 0.003, abs(vGlove + 0.046)) * 0.35;
+          cloth *= mix(1.0, 0.82, cuffB) * seam;
+          // Handschuh: Stulpe mit Klettriemen, Knöchelpolster, Griffzone innen
+          // Leder-/Stoffmaserung (Bind-Pose-Koordinaten, wandert nicht mit der Bewegung)
+          float grain = armNoise(vBP * 900.0) * 0.6 + armNoise(vBP * 260.0) * 0.4;
+          vec3 gl = gloveColor * (0.8 + 0.4 * grain);
+          float strap = smoothstep(-0.03, -0.026, vGlove) * (1.0 - smoothstep(-0.008, -0.004, vGlove));
+          gl = mix(gl, vec3(0.05, 0.052, 0.056), strap * 0.8);
+          // Knöchelplatte aus grauem Gummi, Innenfläche aus hellerem Wildleder
+          float kn = smoothstep(0.25, 0.6, vKnuck);
+          gl = mix(gl, vec3(0.085, 0.09, 0.095) * (0.9 + 0.2 * grain), kn);
+          gl = mix(gl, palmColor * (0.75 + 0.5 * grain), smoothstep(0.3, 0.7, vPalm) * (1.0 - kn));
+          cloth *= 0.92 + 0.16 * armNoise(vBP * 420.0);
+          diffuseColor.rgb = mix(cloth, gl, gk);`,
+        )
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.92, mix(mix(0.62, 0.42, smoothstep(0.25, 0.6, vKnuck)), 0.9, vPalm), gk);');
     };
-    m.customProgramCacheKey = () => 'armGlove';
+    m.customProgramCacheKey = () => 'armGlove2';
     return m;
   });
 }

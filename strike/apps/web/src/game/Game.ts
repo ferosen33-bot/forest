@@ -403,6 +403,7 @@ export class Game {
       this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
     }
     this.effects = new Effects(s.effects);
+    this.effects.setLightLevel(theme.night, theme.sunIntensity);
     this.scene.add(this.effects.group);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
     this.vm.skinOf = (w) => this.s.skins[w];

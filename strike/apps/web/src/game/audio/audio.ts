@@ -977,13 +977,69 @@ export class AudioEngine {
     if (o) this.burst(o.node, this.ctx!.currentTime, { type: 'bandpass', freq: 3200, q: 2, peak: 0.5, attack: 0.01, decay: 0.06 });
   }
 
+  private impactBudget = { t: 0, n: 0 };
+  /**
+   * Geschoss-Einschlag je Material: Körper aus der passenden Schritt-Aufnahme (hoch gepitcht, kurz),
+   * dazu synthetischer Knall, Material-Schicht (Klingeln/Splittern/Knirschen), gelegentlich ein Querschläger
+   * und nachrieselnde Splitter. Schrotladungen erzeugen viele Treffer gleichzeitig: höchstens 4 pro 50 ms.
+   */
   impact(pos: Vec, surface: SurfaceClass) {
-    const o = this.out(pos, 1.5, 40, 0.35);
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.impactBudget.t > 0.05) this.impactBudget = { t: now, n: 0 };
+    if (++this.impactBudget.n > 4) return;
+    const o = this.out(pos, 1.5, 45, 0.42);
     if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    if (surface === 'metal') this.tone(o.node, t, { type: 'triangle', f0: 2400 + Math.random() * 1500, f1: 1800, peak: 0.25, decay: 0.15 });
-    else if (surface === 'glass') this.burst(o.node, t, { type: 'highpass', freq: 4000, peak: 0.5, decay: 0.2 });
-    else this.burst(o.node, t, { type: 'bandpass', freq: 1500, q: 1, peak: 0.4, decay: 0.05 });
+    const t = now + o.delay;
+    const r = Math.random;
+    const step = SOUND_MANIFEST.steps[surface === 'tile' ? 'stone' : surface === 'glass' ? 'stone' : surface] ?? SOUND_MANIFEST.steps.stone;
+    switch (surface) {
+      case 'metal':
+        this.sprite(step, o.node, t, { rate: 1.5 + r() * 0.4, gain: 0.8 });
+        this.burst(o.node, t, { type: 'highpass', freq: 3500, peak: 0.55, decay: 0.025 });
+        // Blech klingt nach (zwei leicht verstimmte Teiltöne)
+        this.tone(o.node, t, { type: 'triangle', f0: 1900 + r() * 1400, f1: 1500, peak: 0.22, decay: 0.22 });
+        this.tone(o.node, t, { type: 'sine', f0: 3100 + r() * 1800, peak: 0.12, decay: 0.14 });
+        if (r() < 0.3) this.ricochet(o.node, t + 0.01);
+        break;
+      case 'glass':
+        this.burst(o.node, t, { type: 'highpass', freq: 3000, peak: 0.6, decay: 0.05 });
+        // Splitter: mehrere kurze hohe Klänge, zeitlich gestreut
+        for (let i = 0; i < 6; i++) this.tone(o.node, t + 0.01 + r() * 0.25, { type: 'sine', f0: 4200 + r() * 4000, peak: 0.05 + r() * 0.06, decay: 0.05 + r() * 0.08 });
+        this.burst(o.node, t + 0.02, { type: 'bandpass', freq: 6000, q: 0.6, peak: 0.25, decay: 0.3 });
+        break;
+      case 'wood':
+        this.sprite(step, o.node, t, { rate: 1.35 + r() * 0.3, gain: 1 });
+        this.burst(o.node, t, { type: 'bandpass', freq: 900, q: 1.4, peak: 0.6, decay: 0.05 });
+        // Splitter-Knistern
+        this.burst(o.node, t + 0.008, { type: 'bandpass', freq: 3200, q: 2, peak: 0.25, decay: 0.07 });
+        break;
+      case 'snow':
+        this.sprite(step, o.node, t, { rate: 1.2 + r() * 0.3, gain: 0.9, filter: 5000 });
+        this.burst(o.node, t, { type: 'lowpass', freq: 900, peak: 0.45, decay: 0.08 });
+        break;
+      case 'dirt':
+        this.sprite(step, o.node, t, { rate: 1.25 + r() * 0.3, gain: 1 });
+        this.burst(o.node, t, { type: 'lowpass', freq: 1200, peak: 0.5, decay: 0.06 });
+        // nachrieselnde Erde
+        this.burst(o.node, t + 0.05, { type: 'bandpass', freq: 2500, q: 0.7, peak: 0.12, attack: 0.03, decay: 0.25 });
+        break;
+      default: {
+        // Stein, Beton, Fliesen: harter Knall, Absplitterungen, gelegentlich Querschläger
+        this.sprite(step, o.node, t, { rate: 1.6 + r() * 0.5, gain: 0.9 });
+        this.burst(o.node, t, { type: 'bandpass', freq: surface === 'tile' ? 2600 : 1700, q: 1.1, peak: 0.6, decay: 0.035 });
+        this.burst(o.node, t, { type: 'highpass', freq: 5000, peak: 0.3, decay: 0.02 });
+        for (let i = 0; i < 3; i++) this.burst(o.node, t + 0.03 + r() * 0.12, { type: 'bandpass', freq: 3000 + r() * 2500, q: 2, peak: 0.07, decay: 0.02 });
+        if (r() < 0.12) this.ricochet(o.node, t + 0.015);
+      }
+    }
+  }
+
+  /** Querschläger: sirrender, absinkender Ton mit Doppler-Eindruck */
+  private ricochet(dst: AudioNode, t: number) {
+    const f0 = 2600 + Math.random() * 1800;
+    this.tone(dst, t, { type: 'sine', f0, f1: f0 * 0.55, peak: 0.12, attack: 0.01, decay: 0.32 });
+    this.burst(dst, t, { type: 'bandpass', freq: f0, q: 8, peak: 0.1, attack: 0.01, decay: 0.25 });
   }
 
   // ------------------------------------------------------------------ Granaten / Ziel
