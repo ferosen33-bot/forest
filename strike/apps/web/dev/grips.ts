@@ -13,6 +13,7 @@ import { WEAPONS } from '@strike/shared';
 import { buildWeaponModel, preloadWeaponModels } from '../src/game/render/weaponModels';
 import { FINGERS, FpArms, gripToWorld, preloadFpArms, type Grip, type Side } from '../src/game/render/fparms';
 import { ARM, WEAPON_POSE } from '../src/game/render/grips';
+import { RevolverRig } from '../src/game/render/revolver';
 
 type V = [number, number, number];
 interface GripSpec { gc: V; gd: V; /** Eindrehung der Hand um die Griffachse (Grad) */ a: number; /** z des Griffrückens auf Höhe des Abzugs (dort sitzt die Daumengabel) */ bz: number; /** Tiefe der Daumengabel (Handschuhdicke) */ in?: number; tr?: V; /** Höhe des Zeigefinger-Knöchels über dem Abzug */ up?: number; th?: V }
@@ -287,7 +288,10 @@ function addHand(cloud: Cloud, s: Side) {
   }
 }
 
-const out: Record<string, { r: Grip; l?: Grip; m?: Grip }> = {};
+const out: Record<string, { r: Grip; l?: Grip; m?: Grip; e?: Grip; s?: Grip }> = {};
+/** Revolver mit ausgeschwenkter Trommel: Handballen vor der Ausstoßerstange; Schnelllader von links unten */
+const EJECT: HoldSpec = { at: [-0.032, 0.012, -0.136], f: [0.93, 0.05, -0.36], t: [0.05, 0.98, 0.2], along: 0 };
+const LOADER: HoldSpec = { at: [-0.03, 0.012, -0.045], f: [0.75, 0.25, -0.62], t: [-0.6, 0.1, -0.79], along: 0.02 };
 const only = new URLSearchParams(location.search).get('ids')?.split(',');
 for (const [id, sp] of Object.entries(SPEC)) {
   if (only && !only.includes(id)) continue;
@@ -311,7 +315,19 @@ for (const [id, sp] of Object.entries(SPEC)) {
     c2.mesh(w);
     m = solve('l', MAG[id], c2);
   }
-  out[id] = { r, ...(l && { l }), ...(m && { m }) };
+  let e: Grip | undefined, s: Grip | undefined;
+  const rig = RevolverRig.of(w);
+  if (rig) {
+    const open = (push: number, loader: THREE.Vector3 | null) => {
+      rig.update(9, 0, 30, 0.6, { swing: 1, push, loader, up: 0, down: 0, roll: 0 });
+      const c = new Cloud();
+      c.mesh(w);
+      return c;
+    };
+    e = solve('l', EJECT, open(1, null));
+    s = solve('l', LOADER, open(0, new THREE.Vector3()));
+  }
+  out[id] = { r, ...(l && { l }), ...(m && { m }), ...(e && { e }), ...(s && { s }) };
 }
 (window as unknown as { info: unknown }).info = out;
 

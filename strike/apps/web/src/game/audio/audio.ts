@@ -6,6 +6,7 @@ import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
 import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
+import { REVOLVER_RELOAD } from '../render/revolver';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
 interface LiveEmitter {
@@ -863,14 +864,23 @@ export class AudioEngine {
     for (let i = 0; i < n; i++) this.burst(dst, t + i * 0.09, { type: 'bandpass', freq: 3200 - i * 900, q: 4, peak: 0.25, decay: 0.03 });
   }
 
-  reload(def: WeaponDef, pos: Vec | null) {
+  /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
+  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize) {
     const o = this.out(pos, 1, 20, 0.7);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const rt = def.reloadTime;
     const c = def.category;
     let ok: boolean;
-    if (c === 'pistol') {
+    if (def.id === 'magnum') {
+      // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – Schnelllader hinein – Trommel zu
+      const E = REVOLVER_RELOAD;
+      ok = this.clip('dry', o.node, t + rt * (E.open - 0.03), { rate: 0.85 });
+      this.clip('pistol_out', o.node, t + rt * (E.eject - 0.03), { rate: 1.15, gain: 0.8 });
+      for (let i = 0; i < Math.min(6, spent); i++) this.burst(o.node, t + rt * E.eject + 0.42 + i * 0.045 + Math.random() * 0.04, { type: 'bandpass', freq: 5200 + Math.random() * 2600, q: 14, peak: 0.14, decay: 0.07 });
+      this.clip('pistol_in', o.node, t + rt * (E.insert - 0.03), { rate: 0.92 });
+      this.clip('dry', o.node, t + rt * (E.close - 0.02), { rate: 0.7, gain: 1.2 });
+    } else if (c === 'pistol') {
       ok = this.clip('pistol_out', o.node, t + rt * 0.22);
       this.clip('pistol_in', o.node, t + rt * 0.56);
     } else if (c === 'shotgun') {

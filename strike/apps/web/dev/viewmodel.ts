@@ -27,13 +27,22 @@ await Promise.all([preloadWeaponModels(), preloadFpArms(armModel(team))]);
 await new Promise((f) => setTimeout(f, 3000));
 const vm = new Viewmodel(+(Q.get('fov') ?? 68), null, team);
 vm.scene.environment = viewmodelEnvironment(r);
-// ?crop: nur der untere rechte Bildteil, doppelt so groß
-if (crop) vm.camera.setViewOffset(w * 2, h * 2, w * 0.72, h, w, h);
+// ?crop: nur der untere rechte Bildteil, doppelt so groß (?crop=0.4: linker Rand)
+if (crop) vm.camera.setViewOffset(w * 2, h * 2, w * (+Q.get('crop')! || 0.72), h, w, h);
 cells.forEach(([id, rel], i) => {
   const def = WEAPONS.find((x) => x.id === id)!;
-  const gun = { slots: [{ id, ammo: 1, reserve: 9 }], active: 0, time: 100, drawEnd: 0, reloadEnd: rel >= 0 && !slashes ? 100 + (1 - rel) * def.reloadTime : 0 } as unknown as GunState;
+  const gun = { slots: [{ id, mag: +(Q.get('mag') ?? 0), reserve: 90 }], active: 0, time: 100, drawEnd: 0, reloadEnd: 0 } as unknown as GunState;
   const step = (dt: number) => vm.update(dt, 0, gun, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
   for (let k = 0; k < 90; k++) step(1 / 60);
+  if (rel >= 0 && !slashes) {
+    // Nachladen von Anfang an durchspielen (fallende Hülsen)
+    gun.reloadEnd = 100 + def.reloadTime;
+    const n = Math.max(1, Math.round((rel * def.reloadTime) / (1 / 60)));
+    for (let k = 1; k <= n; k++) {
+      gun.time = 100 + (rel * def.reloadTime * k) / n;
+      step((rel * def.reloadTime) / n);
+    }
+  }
   if (slashes && rel >= 0) {
     vm.onMelee();
     for (let k = 0; k < 20; k++) step(rel / 2.2 / 20);

@@ -19,7 +19,7 @@ import { makeAtlas } from './lib_atlas.mjs';
 const require = createRequire(path.join(process.cwd(), 'x.js'));
 const { NodeIO } = require('@gltf-transform/core');
 const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
-const { metalRough, dedup, prune, flatten, join, weld, textureCompress, transformMesh, unpartition, quantize, simplify } = require('@gltf-transform/functions');
+const { metalRough, dedup, prune, flatten, join, weld, textureCompress, transformMesh, unpartition, quantize, simplify, joinPrimitives } = require('@gltf-transform/functions');
 const { MeshoptSimplifier } = require('meshoptimizer');
 const sharp = require('sharp');
 
@@ -30,7 +30,15 @@ const sharp = require('sharp');
 const GUNS = {
   vector45: { muzzle: '+X', grip: [0.2, 0.42] },
   // Colt Python (HYQQM): liegt im Original leicht verdreht; Wappen auf Rahmen und Griffmedaillon geglättet
-  magnum: { muzzle: '-Z', grip: [0.14, 0.45], roll: 19.2, detail: true, erase: { M_WP_Revolver: [[294, 281, 36, 34], [380, 262, 58, 62]] } },
+  // parts: bewegliche Teile bleiben eigene Knoten (Nachladen in der Ego-Ansicht, siehe render/revolver.ts)
+  magnum: {
+    muzzle: '-Z',
+    grip: [0.14, 0.45],
+    roll: 19.2,
+    detail: true,
+    erase: { M_WP_Revolver: [[294, 281, 36, 34], [380, 262, 58, 62]] },
+    parts: { cylinder: /^wheel_low/, ejector: /^(handle|wheel_pan)_low/, crane: /^wheel_rot/, hammer: /^hammer/i, trigger: /^trigger/ },
+  },
   mako: { muzzle: '-X', grip: [0.48, 0.42], opaque: true, detail: true }, // MP5 (so_O)
   falcon: { muzzle: '+Z', grip: [0.44, 0.38], detail: true, simplify: 0.6 }, // FAMAS (Frostoise)
   awm: { muzzle: '+X', grip: [0.27, 0.45] },
@@ -144,7 +152,26 @@ for (const [id, cfg] of Object.entries(GUNS)) {
   if (cfg.opaque) for (const m of root.listMaterials()) m.setAlphaMode('OPAQUE');
   await atlas(doc, id, { detail: !!cfg.detail });
   await doc.transform(prune());
-  await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
+  if (cfg.parts) {
+    const nodes = root.listNodes().filter((n) => n.getMesh());
+    for (const n of nodes) {
+      const part = Object.keys(cfg.parts).find((k) => cfg.parts[k].test(n.getName()));
+      n.setExtras({ part }).setName('');
+      n.getMesh().setName('');
+    }
+    for (const part of Object.keys(cfg.parts)) {
+      const own = nodes.filter((n) => n.getExtras().part === part);
+      if (!own.length) throw new Error(`${id}: Teil „${part}“ fehlt`);
+      const prims = own.flatMap((n) => n.getMesh().listPrimitives());
+      const mesh = doc.createMesh('').addPrimitive(prims.length > 1 ? joinPrimitives(prims) : prims[0]);
+      const node = doc.createNode(part).setMesh(mesh);
+      (root.getDefaultScene() ?? root.listScenes()[0]).addChild(node);
+      for (const n of own) n.dispose();
+    }
+    for (const n of nodes) if (!n.isDisposed()) n.setExtras({});
+    await doc.transform(prune());
+  }
+  await doc.transform(join({ keepNamed: !!cfg.parts }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
     await MeshoptSimplifier.ready;
     await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: cfg.simplify, error: 0.0008 }), prune());
@@ -238,7 +265,7 @@ for (const [id, cfg] of Object.entries(GUNS)) {
   // keepLeaves: sonst entfernt prune den leeren Knoten „muzzle“
   await doc.transform(prune({ keepLeaves: true }));
   // Vertex-Daten quantisieren (KHR_mesh_quantization, halbiert die Größe)
-  await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }));
+  await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14, quantizationVolume: cfg.parts ? 'scene' : 'mesh' }));
   root.getAsset().extras = cfg.scope ? { textured: true, scope: cfg.scope } : { textured: true };
   // Bilder als Dateien, Puffer eingebettet
   let n = 0;

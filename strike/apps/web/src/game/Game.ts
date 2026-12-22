@@ -1189,7 +1189,7 @@ export class Game {
       if (out.landed > 3 && !wasGround) audio.land(pred.move.pos, true, out.landed > 8);
       for (const ev of out.events) {
         const def = activeWeapon(pred.gun);
-        if (ev === 'reload') audio.reload(def, null);
+        if (ev === 'reload') audio.reload(def, null, def.magSize - (activeHeld(pred.gun)?.mag ?? 0));
         if (ev === 'draw') audio.draw(null);
         if (ev === 'dry') audio.dry(null);
       }

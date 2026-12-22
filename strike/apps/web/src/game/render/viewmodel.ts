@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
+import { activeHeld, activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
-import { FpArms, armModel, gripToWorld, mixTargets, onFpArmsReady, type Side } from './fparms';
+import { FpArms, armModel, gripToWorld, mixTargets, onFpArmsReady, type HandTarget, type Side } from './fparms';
 import { ARM as FP, WEAPON_POSE, ZOMBIE } from './grips';
 import { GRIPS } from './grips.gen';
+import { REVOLVER_RELOAD, RevolverRig, revolverPose } from './revolver';
 import type { ThemeDef } from './mapRenderer';
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
@@ -73,6 +74,8 @@ export class Viewmodel {
   private wasOnGround = true;
   private lastReload = -1;
   private casings: Casing[] = [];
+  /** bewegliche Teile des Revolvers; null bei allen anderen Waffen */
+  private revolver: RevolverRig | null = null;
   private casingGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
   private shellGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.05, 8);
   private brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
@@ -149,7 +152,7 @@ export class Viewmodel {
    * Hände per IK an die Waffe: Griffhaltung je Waffe aus grips.gen.ts. Beim Nachladen wandert die linke Hand
    * (`toMag` 0..1) an das Magazin und mit ihm um `magDrop` nach unten.
    */
-  private updateArms(toMag: number, magDrop: number) {
+  private updateArms(toMag: number, magDrop: number, revolver: number) {
     this.camera.updateMatrixWorld(true);
     const M = this.holder.matrixWorld;
     const g = GRIPS[this.def!.id] ?? GRIPS.p9;
@@ -159,9 +162,32 @@ export class Viewmodel {
       right.curl = [...right.curl];
       right.curl[1] += 9;
     }
+    if (revolver >= 0) {
+      // Zeigefinger vom Abzug, Daumen aus dem Weg der Hülsen
+      const k = revolverPose(revolver).roll;
+      const free = [-8, 12, 8, ...right.curl.slice(3, 12), -30, -8, -5, -20, right.curl[16]];
+      right.curl = right.curl.map((c, i) => c + (free[i] - c) * k);
+    }
     let left = g.l ? gripToWorld(g.l, 'l', M) : null;
     if (left && g.m && toMag > 0) left = mixTargets(left, gripToWorld(g.m, 'l', M, new THREE.Vector3(0, -magDrop, 0)), toMag);
+    if (left && revolver >= 0) left = this.revolverHand(left, revolver, M);
     this.fpArms!.update(right, left, this.def!.category === 'pistol' ? FP.pistol : FP.rifle);
+  }
+
+  /** Linke Hand beim Nachladen des Revolvers: Trommel öffnen → ausstoßen → Schnelllader holen und einsetzen → schließen */
+  private revolverHand(grip: HandTarget, r: number, M: THREE.Matrix4): HandTarget {
+    const g = GRIPS.magnum;
+    const p = revolverPose(r);
+    const e = (a: number, b: number) => THREE.MathUtils.smoothstep(r, a, b);
+    const cyl = gripToWorld(g.m!, 'l', M, this.revolver!.shift(p.swing));
+    const rod = gripToWorld(g.e!, 'l', M, new THREE.Vector3(0, 0, (p.push - 1) * this.revolver!.R));
+    const away = gripToWorld(g.s!, 'l', M, new THREE.Vector3(-0.08, -0.2, 0.1));
+    const load = p.loader ? gripToWorld(g.s!, 'l', M, p.loader) : r < 0.5 ? away : gripToWorld(g.s!, 'l', M);
+    let t = mixTargets(grip, cyl, e(0.01, 0.09));
+    t = mixTargets(t, rod, e(0.18, 0.265));
+    t = mixTargets(t, load, e(0.34, 0.44));
+    t = mixTargets(t, cyl, e(0.67, 0.76));
+    return mixTargets(t, grip, e(0.85, 0.97));
   }
 
   /** Beide Klauen vor dem Bild; beim Angriff holt eine Hand aus und reißt quer über das Bild */
@@ -213,6 +239,7 @@ export class Viewmodel {
     const pose = WEAPON_POSE[def.id];
     if (pose) this.weapon.rotation.set(...pose);
     this.holder.add(this.weapon);
+    this.revolver = null;
     this.slash = 1;
     this.throwT = 1;
     // Waffenwechsel: kurzes Einfedern von unten
@@ -235,6 +262,7 @@ export class Viewmodel {
     this.muzzleSprite2.material.rotation = Math.random() * Math.PI;
     // Pumpflinte wirft erst beim Repetieren aus, der Revolver (Basilisk) gar nicht
     if ((cat !== 'shotgun' || def.id === 'tempest') && def.id !== 'magnum') this.ejectCasing(cat === 'shotgun');
+    this.revolver?.onShot();
   }
   onMelee() {
     this.slash = 0;
@@ -247,9 +275,8 @@ export class Viewmodel {
     if (this.inspectT >= 1) this.inspectT = 0;
   }
 
-  /** Hülse aus dem Auswurffenster (rechts am Gehäuse) – im Kameraraum, fliegt nach rechts oben weg. */
-  private ejectCasing(shell: boolean) {
-    if (!this.weapon || !this.def) return;
+  /** freies Teil aus dem Vorrat (höchstens 14 gleichzeitig) */
+  private casing(geo: THREE.BufferGeometry, mat: THREE.Material): Casing {
     let c = this.casings.find((x) => x.life <= 0);
     if (!c) {
       if (this.casings.length >= 14) c = this.casings[0];
@@ -259,8 +286,30 @@ export class Viewmodel {
         this.casings.push(c);
       }
     }
-    c.mesh.geometry = shell ? this.shellGeo : this.casingGeo;
-    c.mesh.material = shell ? this.shellMat : this.brass;
+    c.mesh.geometry = geo;
+    c.mesh.material = mat;
+    c.mesh.scale.setScalar(1);
+    c.mesh.visible = true;
+    return c;
+  }
+
+  /** Teil des Revolvers löst sich an seiner aktuellen Stelle und fällt (Kameraraum) */
+  private dropPart(from: THREE.Mesh, geo: THREE.BufferGeometry, mat: THREE.Material, along: number) {
+    const c = this.casing(geo, mat);
+    from.updateWorldMatrix(true, false);
+    const m = this.camera.matrixWorld.clone().invert().multiply(from.matrixWorld);
+    m.decompose(c.mesh.position, c.mesh.quaternion, c.mesh.scale);
+    // Achse der Trommel nach hinten
+    c.vel.set(0, 0, 1).applyQuaternion(c.mesh.quaternion).multiplyScalar(along);
+    c.vel.x += (Math.random() - 0.5) * 0.16;
+    c.spin.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 9);
+    c.life = 0.8;
+  }
+
+  /** Hülse aus dem Auswurffenster (rechts am Gehäuse) – im Kameraraum, fliegt nach rechts oben weg. */
+  private ejectCasing(shell: boolean) {
+    if (!this.weapon || !this.def) return;
+    const c = this.casing(shell ? this.shellGeo : this.casingGeo, shell ? this.shellMat : this.brass);
     const port = new THREE.Vector3(0.018, 0.045, -0.14 * this.def.visual.length - 0.02);
     this.holder.updateMatrix();
     this.sway.updateMatrix();
@@ -270,7 +319,6 @@ export class Viewmodel {
     c.vel.set(1.1 + Math.random() * 0.5, 0.9 + Math.random() * 0.4, 0.25 + Math.random() * 0.2);
     c.spin.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 20 + Math.random() * 15);
     c.life = 0.7;
-    c.mesh.visible = true;
   }
 
   update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean }) {
@@ -290,6 +338,16 @@ export class Viewmodel {
     const draw = gun.drawEnd > gun.time ? clamp((gun.drawEnd - gun.time) / Math.max(0.1, def?.drawTime ?? 0.5), 0, 1) : 0;
     // Nachladen (0..1)
     const reloading = gun.reloadEnd > 0 && def ? clamp(1 - (gun.reloadEnd - gun.time) / def.reloadTime, 0, 1) : -1;
+    const isRevolver = def?.id === 'magnum';
+    if (isRevolver) {
+      this.revolver ??= RevolverRig.of(this.weapon!);
+      const held = activeHeld(gun);
+      // Beim Ausstoßen fallen die leeren Hülsen heraus, nach dem Einsetzen der leere Schnelllader
+      const passed = (x: number) => this.lastReload >= 0 && this.lastReload < x && reloading >= x;
+      if (this.revolver && passed(REVOLVER_RELOAD.eject)) for (const m of this.revolver.spentRounds()) this.dropPart(m, RevolverRig.spare.spent(), RevolverRig.spare.cartridgeMat, 0.3 + Math.random() * 0.2);
+      if (this.revolver && passed(0.66)) this.dropPart(this.revolver.loaderMesh, RevolverRig.spare.loader(), RevolverRig.spare.loaderMat, 0.45);
+      this.revolver?.update(dt, held?.mag ?? 0, held?.reserve ?? 0, reloading);
+    }
     if (reloading >= 0 && this.lastReload >= 0 && this.lastReload < 0.62 && reloading >= 0.62) {
       // Magazin rastet ein: kleiner Ruck
       this.posSpring.vel.y += 0.35;
@@ -335,7 +393,16 @@ export class Viewmodel {
     let leftRot = cat === 'pistol' ? 0.15 : 0;
     let atMag = 0,
       magDrop = 0;
-    if (reloading >= 0 && def) {
+    if (reloading >= 0 && this.revolver && isRevolver) {
+      const p = revolverPose(reloading);
+      // linke Seite zum Spieler drehen, etwas näher heran
+      rx += p.up * 0.6 - p.down * 0.2;
+      rz += p.roll * 0.1;
+      ry += p.roll * 0.6;
+      pos.x -= p.roll * 0.03;
+      pos.y += p.roll * 0.035 - p.up * 0.065;
+      pos.z += p.roll * 0.03;
+    } else if (reloading >= 0 && def) {
       // Phasen: kippen → Magazin raus (Hand nach unten) → neues rein → zurück
       const tilt = Math.sin(clamp(reloading / 0.2, 0, 1) * Math.PI * 0.5) * (1 - clamp((reloading - 0.8) / 0.2, 0, 1));
       rx += tilt * 0.18;
@@ -386,7 +453,7 @@ export class Viewmodel {
       this.fpArms.object.visible = this.holder.visible;
       if (this.holder.visible) {
         if (this.zombie) this.updateZombieArms(dt);
-        else this.updateArms(atMag, magDrop);
+        else this.updateArms(atMag, magDrop, isRevolver && this.revolver ? reloading : -1);
       }
     } else {
       this.rightArm.position.set(0, 0, 0);
