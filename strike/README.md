@@ -109,7 +109,7 @@ PostgreSQL-Integrationstest: `DATABASE_URL_TEST=postgres://… npx vitest run ap
 | Benutzen (Bombe legen/entschärfen, Waffe aufheben, Schalter) | E | Waffe ansehen / abwerfen | F / G |
 | Waffen 1–4, letzte Waffe | 1–4, Q, Mausrad | Kaufmenü / Schnellkauf | B / F3 |
 | Punktetafel | Tab | Chat alle / Team | Y / U |
-| Debug-Overlay | F2 | Menü | Esc |
+| Funkmenü (Ansagen ans Team, Auswahl mit 1–9, 0) | X | Debug-Overlay / Menü | F2 / Esc |
 
 ## Projektstruktur
 

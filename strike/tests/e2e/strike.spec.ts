@@ -86,10 +86,15 @@ test('Fadenkreuz-Code übernehmen und Waffen-Skin wählen (bleibt nach Neuladen)
   await page.click('[data-testid=back]');
   await page.click('[data-testid=menu-loadout]');
   await page.click('[data-testid=skin-carbon]');
+  // gesperrter Skin: nur Vorschau mit Ziel, die Auswahl bleibt; gesperrter Rahmen ist nicht wählbar
+  await page.click('[data-testid=skin-gold]');
+  await expect(page.getByTestId('skin-peek')).toContainText('150 Kopfschüsse');
+  await expect(page.getByTestId('frame-f_steel')).toBeDisabled();
   await page.reload();
   const s = await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1')!));
   expect(s.crosshair).toMatchObject({ style: 'dot', color: '#ff00aa', gap: -1, opacity: 0.85, outline: false });
   expect(s.skins).toEqual({ ak: 'carbon' });
+  expect(s.emblemFrame).toBe('');
 });
 
 test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => {
