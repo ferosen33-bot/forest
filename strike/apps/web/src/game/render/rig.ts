@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MOVEMENT, hullHeight } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
 import type { ActionPose } from './actions';
 import type { Grasp, GunHands } from './charGun';
 import { FINGERS } from './fparms';
+import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
 
 /**
  * Geriggte, animierte Spielfiguren. Skelett und Animationen: Quaternius „Universal Base Characters“ + „Universal
@@ -17,6 +19,7 @@ import { FINGERS } from './fparms';
  *   in der Ferne eine einfachere Fassung mit denselben Ecken.
  * - Animation: Unterkörper (Laufen/Ducken/Springen) und Oberkörper (Anschlag) getrennt gemischt;
  *   Arme greifen die Waffe per Zwei-Knochen-IK, der Oberkörper folgt Blick und Neigung.
+ * - Tod: Fallphysik (ragdoll.ts) aus der aktuellen Haltung statt fester Sturz-Animationen.
  */
 
 export const FIGURES = ['aegis', 'raven', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
@@ -243,10 +246,53 @@ export interface RigInput {
   /** Granate ist gerade aus der Hand */
   empty: boolean;
   zombie: boolean;
+  /** Sinkgeschwindigkeit beim Aufkommen (m/s), nur im Bild der Landung */
+  landed?: number;
 }
 
+/** Skelettknochen → Punkt bzw. Segment des fallenden Körpers */
+const POINT_BONES: Record<Exclude<PointName, 'head'>, string> = {
+  hipL: 'thigh_l', hipR: 'thigh_r', waist: 'spine_02', neck: 'neck_01', shL: 'upperarm_l', shR: 'upperarm_r', elL: 'lowerarm_l', elR: 'lowerarm_r',
+  haL: 'hand_l', haR: 'hand_r', knL: 'calf_l', knR: 'calf_r', ftL: 'foot_l', ftR: 'foot_r', toL: 'ball_l', toR: 'ball_r',
+};
+/** in Reihenfolge vom Becken nach außen: Knochen, übergeordneter Knochen, Segment, zweites Segment und Anteil */
+const FALL_BONES: [string, string | null, Segment, Segment?, number?][] = [
+  ['pelvis', null, 'pelvis'],
+  ['spine_01', 'pelvis', 'pelvis', 'chest', 0.2],
+  ['spine_02', 'spine_01', 'pelvis', 'chest', 0.88],
+  ['spine_03', 'spine_02', 'chest'],
+  ['neck_01', 'spine_03', 'chest', 'head', 0.5],
+  ['Head', 'neck_01', 'head'],
+  ...(['l', 'r'] as const).flatMap((s): [string, string, Segment][] => {
+    const S = s === 'l' ? 'L' : 'R';
+    return [
+      [`clavicle_${s}`, 'spine_03', 'chest'],
+      [`upperarm_${s}`, `clavicle_${s}`, `ua${S}`],
+      [`lowerarm_${s}`, `upperarm_${s}`, `fa${S}`],
+      [`hand_${s}`, `lowerarm_${s}`, `fa${S}`],
+      [`thigh_${s}`, 'pelvis', `th${S}`],
+      [`calf_${s}`, `thigh_${s}`, `ca${S}`],
+      [`foot_${s}`, `calf_${s}`, `fo${S}`],
+    ];
+  }),
+];
+/** Kopfmitte über dem Kopfgelenk */
+const SKULL = 0.1;
+interface Fall {
+  body: Ragdoll;
+  bones: { bone: THREE.Bone; parent: string | null; seg: Segment; seg2?: Segment; k: number; q0: THREE.Quaternion; local: THREE.Quaternion; now: THREE.Quaternion }[];
+  /** Becken-Ursprung zur Hüftmitte */
+  offset: THREE.Vector3;
+  pelvis: THREE.Vector3;
+  rootQ: THREE.Quaternion;
+}
+
+/** Schritt-Takt: beide Laufzyklen beginnen mit demselben Fuß */
+const WALK_OFFSET = 0.144;
+
 const UP = new THREE.Vector3(0, 1, 0);
-const POSED = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
+const _leanE = new THREE.Euler();
+const POSED = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`])];
 /** locker gekrümmte Finger der freien Hand (Reihenfolge wie Grip.c) */
 const RELAXED = [16, 24, 14, 22, 28, 18, 28, 32, 20, 34, 36, 22, 8, 14, 12, 0, 0];
 
@@ -301,9 +347,26 @@ export class RigCharacter {
   private legYaw = 0;
   /** nachträglich gedrehte Knochen mit ihrer Haltung aus der Animation */
   private posed: { bone: THREE.Bone; clean: THREE.Quaternion }[];
-  private deadT = -1;
-  private recoil = 0;
-  private wasFiring = false;
+  private fall: Fall | null = null;
+  private posedOnce = false;
+  /** Worauf Körper fallen (null = ebener Boden in Fußhöhe) */
+  ground: SphereWorld | null = null;
+  /** Rückstoß als gedämpfte Feder: Weg und Tempo */
+  private kickX = 0;
+  private kickV = 0;
+  private kickSide = 0;
+  /** Zeit seit dem letzten Schuss (Abzugsfinger) */
+  private pull = 9;
+  /** Takt von Gehen und Laufen (0..1) */
+  private stride = 0;
+  /** geglättetes Tempo und Neigung beim Anlaufen/Bremsen */
+  private vF = 0;
+  private vS = 0;
+  private leanF = 0;
+  private leanS = 0;
+  /** Abfedern nach der Landung */
+  private squat = 0;
+  private squatT = 9;
   /** Treffer-Zucken: Rückneigung (+ = nach hinten), Drehung um die Hochachse, Kopf */
   private fl = { back: 0, twist: 0, head: 0 };
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
@@ -339,10 +402,11 @@ export class RigCharacter {
     if (fig.eyes && look.glow !== undefined) this.attach(new THREE.Mesh(fig.eyes, glowMaterial(look.glow)), 'Head', new THREE.Vector3());
     this.mixer = new THREE.AnimationMixer(this.object);
     for (const [name, clip] of clips) {
+      if (name.startsWith('death')) continue;
       const a = this.mixer.clipAction(clip);
       a.enabled = true;
       a.setEffectiveWeight(0);
-      if (/^(death|death2|throw|melee|zAttack)/.test(name)) {
+      if (/^(throw|melee|zAttack)/.test(name)) {
         a.setLoop(THREE.LoopOnce, 1);
         a.clampWhenFinished = true;
       }
@@ -385,27 +449,13 @@ export class RigCharacter {
   update(s: RigInput, dt: number) {
     const T: Record<string, number> = {};
     if (!s.alive) {
-      if (this.deadT < 0) {
-        this.deadT = 0;
-        const name = Math.random() < 0.6 ? 'death' : 'death2';
-        const a = this.act.get(name)!;
-        a.reset().play();
-        this.deathClip = name;
-        // Tod sofort überblenden
-        for (const [n, x] of this.act) if (n !== name) (x.setEffectiveWeight(0), this.w.set(n, 0));
-      }
-      this.deadT += dt;
-      T[this.deathClip] = 1;
-      this.blend(T, dt, 30);
-      this.weaponHolder.visible = false;
-      this.object.rotation.y = Math.PI;
-      this.animate(dt);
+      if (!this.fall) this.die();
+      this.fall!.body.step(dt);
+      this.layDown();
       return;
     }
-    if (this.deadT >= 0) {
-      this.deadT = -1;
-      for (const n of ['death', 'death2']) (this.act.get(n)!.setEffectiveWeight(0), this.w.set(n, 0));
-    }
+    if (this.fall) this.revive();
+    this.posedOnce = true;
     // ---------------- Unterkörper
     const moving = s.speed > 0.35 && s.onGround;
     let ang = Math.atan2(s.side, Math.max(1e-3, Math.abs(s.fwd))) * (s.fwd < -0.1 ? -1 : 1);
@@ -443,10 +493,24 @@ export class RigCharacter {
       T['run:lo'] = run * (1 - crouch);
       T['crouch:lo'] = (moving ? 0 : 1) * crouch;
       T['crouchWalk:lo'] = (moving ? 1 : 0) * crouch;
-      this.act.get('walk:lo')!.timeScale = this.act.get('walk:up')!.timeScale = dir * Math.min(2.2, Math.max(0.6, s.speed / animSpeeds.walk));
-      this.act.get('run:lo')!.timeScale = this.act.get('run:up')!.timeScale = dir * Math.min(1.5, Math.max(0.55, s.speed / animSpeeds.run));
-      this.act.get('walk:up')!.time = this.act.get('walk:lo')!.time;
-      this.act.get('run:up')!.time = this.act.get('run:lo')!.time;
+      // Landung: kurz in die Knie
+      const dip = this.landing(s, dt) * (1 - crouch);
+      if (dip > 0) {
+        for (const n of ['idle:lo', 'walk:lo', 'run:lo']) T[n] *= 1 - dip;
+        T[moving ? 'crouchWalk:lo' : 'crouch:lo'] += dip;
+      }
+      // Gehen und Laufen im selben Takt, sonst verheddern sich die Beine beim Überblenden
+      const W = this.act.get('walk:lo')!,
+        R = this.act.get('run:lo')!;
+      const dw = W.getClip().duration,
+        dr = R.getClip().duration;
+      const rate = (1 - run) * (Math.min(2.2, Math.max(0.6, s.speed / animSpeeds.walk)) / dw) + run * (Math.min(1.5, Math.max(0.55, s.speed / animSpeeds.run)) / dr);
+      if (moving) this.stride = (this.stride + dir * rate * dt + 1) % 1;
+      for (const n of ['walk:lo', 'walk:up', 'run:lo', 'run:up']) {
+        const a = this.act.get(n)!;
+        a.timeScale = 0;
+        a.time = (n[0] === 'w' ? (this.stride + WALK_OFFSET) % 1 : this.stride) * a.getClip().duration;
+      }
       this.act.get('crouchWalk:lo')!.timeScale = dir * Math.min(2.4, Math.max(0.6, s.speed / animSpeeds.crouchWalk));
     }
     // ---------------- Oberkörper
@@ -455,11 +519,13 @@ export class RigCharacter {
       T[!s.onGround ? 'jump:up' : moving ? (s.speed > 2.2 ? 'run:up' : 'walk:up') : 'idle:up'] = 1;
     }
     this.blend(T, dt);
+    this.upright = this.w.get('run:lo')!;
     this.animate(dt);
 
     // ---------------- Nachbearbeitung: Beine in Laufrichtung, Oberkörper zum Ziel
     const legs = s.zombie || s.planting ? 0 : this.legYaw;
-    this.object.rotation.y = Math.PI - legs;
+    this.object.rotation.set(0, Math.PI - legs, 0);
+    this.lean(s, dt);
     this.object.updateMatrixWorld(true);
     const B = this.bones;
     if (legs !== 0) for (const n of ['spine_01', 'spine_02', 'spine_03']) rotateBoneAxis(B[n], UP, legs / 3);
@@ -477,16 +543,31 @@ export class RigCharacter {
         rotateBoneAxis(B.spine_03, right, F.back * 0.8);
         rotateBoneAxis(B.Head, right, F.head);
         if (F.twist) rotateBoneAxis(B.spine_03, UP, -F.twist);
+        if (s.zombie) this.fitHead(root, s, dt);
       }
       return;
     }
     // Blickneigung: Brust/Hals/Kopf nach rechts-Achse des Körpers drehen
     const p = s.pitch;
+    // Der Laufzyklus beugt sich weit vor: mit der Waffe im Anschlag aufrechter
+    if (this.upright > 0.01) {
+      rotateBoneAxis(B.spine_01, right, this.upright * 0.3);
+      rotateBoneAxis(B.neck_01, right, -this.upright * 0.15);
+    }
     rotateBoneAxis(B.spine_02, right, p * 0.22 + F.back * 0.5);
     rotateBoneAxis(B.spine_03, right, p * 0.25 + F.back * 0.6);
     rotateBoneAxis(B.neck_01, right, p * 0.18);
     rotateBoneAxis(B.Head, right, p * 0.2 + F.head);
     if (F.twist) rotateBoneAxis(B.spine_03, UP, -F.twist);
+    // Rückstoß drückt die rechte Schulter zurück; der Hals gleicht aus, der Kopf bleibt auf dem Ziel
+    this.recoil(dt);
+    const K = this.kickX;
+    if (Math.abs(K) > 1e-3) {
+      rotateBoneAxis(B.spine_03, right, K * 0.04);
+      rotateBoneAxis(B.spine_03, UP, -K * 0.055);
+      rotateBoneAxis(B.neck_01, right, -K * 0.034);
+      rotateBoneAxis(B.neck_01, UP, K * 0.055);
+    }
     // Schwung aus dem Oberkörper um die Achse durch den Kopf: Er bleibt an seinem Platz und auf dem Ziel
     const A = s.action;
     if (A.twist || A.lean) {
@@ -497,15 +578,12 @@ export class RigCharacter {
       rotateBoneAxis(B.neck_01, axis, -A.twist);
       rotateBoneAxis(B.neck_01, right, A.lean);
     }
+    this.fitHead(root, s, dt);
     if (s.armed === 'none') {
       this.weaponHolder.visible = false;
       return;
     }
     this.weaponHolder.visible = !s.empty;
-    // Rückstoß / Nachladen
-    if (s.firing && !this.wasFiring) this.recoil = 1;
-    this.wasFiring = s.firing;
-    this.recoil = Math.max(0, this.recoil - dt * 9);
     // Nachladen: Magazinschacht nach links zur Hand drehen, Waffe etwas heranziehen
     const tilt = s.gun?.tilt ?? 0;
     // Waffe relativ zur Brust in Körperkoordinaten
@@ -514,11 +592,11 @@ export class RigCharacter {
     const pistol = s.armed === 'pistol';
     const melee = s.armed === 'melee';
     const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.1, 0.13, -0.24);
-    off.z += this.recoil * 0.035 + tilt * (pistol ? 0.1 : 0.03);
+    off.z += K * 0.034 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
     if (tilt) off.add(_v2.copy(s.gun!.shift).multiplyScalar(tilt));
     if (A.dip) off.add(_v2.set(0, -0.26, 0.06).multiplyScalar(A.dip));
-    const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + this.recoil * 0.06, tilt * 0.2, -tilt * 0.45));
+    const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + K * (pistol ? 0.13 : 0.035), tilt * 0.2 + this.kickSide * K, -tilt * 0.45));
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(_v2.set(1, 0, 0), p);
     if (melee) aimQ.multiply(_q1.setFromEuler(A.rot));
     if (A.dip) aimQ.multiply(_q1.setFromAxisAngle(_v2.set(1, 0, 0), -0.6 * A.dip));
@@ -545,7 +623,8 @@ export class RigCharacter {
     if (!s.gun) return;
     // Zum Ausholen über Kopf zeigt der Ellbogen nach außen statt nach unten
     const over = melee ? Math.max(0, Math.min(1, A.off.y / 0.3)) : 0;
-    place('r', s.gun.right, bodyPt(chest.x + 0.6 + over * 0.6, chest.y - 1.2 + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
+    const grip = melee ? s.gun.right : { ...s.gun.right, c: this.trigger(s.gun.right.c) };
+    place('r', grip, bodyPt(chest.x + 0.6 + over * 0.6, chest.y - 1.2 + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
     if (melee) {
       curl('l', RELAXED, 1);
       // freie Hand: Stift ziehen, Gegengewicht beim Ausholen
@@ -560,7 +639,177 @@ export class RigCharacter {
     place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
   }
 
-  private deathClip = 'death';
+  /** Schuss: Stärke 1 = Sturmgewehr */
+  kick(strength: number) {
+    this.kickV += 55 * strength;
+    this.kickSide = (Math.random() - 0.5) * 0.03;
+    this.pull = 0;
+  }
+  private recoil(dt: number) {
+    this.pull += dt;
+    for (let t = Math.min(dt, 0.25); t > 1e-6; ) {
+      const h = Math.min(t, 1 / 120);
+      this.kickV += (-900 * this.kickX - 36 * this.kickV) * h;
+      this.kickX += this.kickV * h;
+      t -= h;
+    }
+  }
+  /** Zeigefinger: liegt locker am Abzug, krümmt sich beim Schuss */
+  private trigger(c: number[]): number[] {
+    const k = 1 - smooth(0.05, 0.16, this.pull);
+    const add = -11 + 17 * k;
+    return c.map((v, i) => (i < 3 ? v + add * (i === 2 ? 0.5 : 1) : v));
+  }
+
+  /**
+   * Kopf dorthin bringen, wo der Server ihn trifft (hitbox.ts): Figur waagerecht nachführen, Becken anheben oder
+   * senken, die Füße bleiben per Bein-IK auf ihrer Höhe. Ohne das läge der Kopf beim Rennen bis zu 25 cm zu tief.
+   */
+  private fitHead(root: THREE.Object3D, s: RigInput, dt: number) {
+    const B = this.bones;
+    const e = root.worldToLocal(B.Head.localToWorld(_v1.set(0, SKULL, 0)));
+    const y = 1.66 * (hullHeight(s.duck) / MOVEMENT.standHeight);
+    const k = dt <= 0 ? 1 : 1 - Math.exp(-9 * dt);
+    // object.position enthält schon die Neigung um den Kopf, die ihn nicht verschiebt
+    this.fit.x += (Math.max(-0.3, Math.min(0.3, -e.x)) - this.fit.x) * k;
+    this.fit.z += (Math.max(-0.3, Math.min(0.3, -0.02 - e.z)) - this.fit.z) * k;
+    const lift = Math.max(-0.12, Math.min(0.24, y - e.y)) * 0.9;
+    const legs = s.onGround ? (['l', 'r'] as const).map((n) => ({ n, to: B[`foot_${n}`].getWorldPosition(new THREE.Vector3()), q: B[`foot_${n}`].getWorldQuaternion(new THREE.Quaternion()) })) : [];
+    const move = new THREE.Vector3(this.fit.x, 0, this.fit.z);
+    this.object.position.add(move).y += lift;
+    this.object.updateMatrixWorld(true);
+    if (Math.abs(lift) < 0.004) return;
+    move.transformDirection(root.matrixWorld).multiplyScalar(Math.hypot(this.fit.x, this.fit.z) * root.getWorldScale(_v2).x);
+    const ahead = new THREE.Vector3(0, 0, 1).transformDirection(this.object.matrixWorld);
+    for (const { n, to, q } of legs) {
+      const foot = B[`foot_${n}`];
+      const knee = B[`calf_${n}`].getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.5);
+      solveArm(B[`thigh_${n}`], B[`calf_${n}`], foot, to.add(move), knee);
+      foot.quaternion.copy(foot.parent!.getWorldQuaternion(_q1).invert().multiply(q));
+      foot.updateMatrixWorld(true);
+    }
+  }
+  private readonly fit = { x: 0, z: 0 };
+  /** Anteil Laufzyklus */
+  private upright = 0;
+
+  /** Kurzes Einknicken nach dem Aufkommen, 0..~0,3 */
+  private landing(s: RigInput, dt: number) {
+    if (s.landed && s.landed > 2) {
+      this.squat = Math.min(0.42, (s.landed - 1) * 0.075);
+      this.squatT = 0;
+    } else this.squatT += dt;
+    return this.squat * smooth(0, 0.05, this.squatT + 0.02) * (1 - smooth(0.08, 0.34, this.squatT));
+  }
+
+  /** Anlaufen und Bremsen: Körper legt sich in die Bewegung, gedreht um den Kopf, damit er in seiner Trefferzone bleibt */
+  private lean(s: RigInput, dt: number) {
+    if (dt <= 0 || s.zombie || s.planting) {
+      this.vF = s.fwd;
+      this.vS = s.side;
+      this.leanF = this.leanS = 0;
+      this.object.position.set(0, 0, 0);
+      return;
+    }
+    const k = 1 - Math.exp(-6.5 * dt),
+      j = 1 - Math.exp(-14 * dt);
+    this.vF += (s.fwd - this.vF) * k;
+    this.vS += (s.side - this.vS) * k;
+    const lim = (v: number) => Math.max(-0.1, Math.min(0.1, v * 0.032)) * (1 - 0.6 * s.duck);
+    this.leanF += (lim(s.fwd - this.vF) - this.leanF) * j;
+    this.leanS += (lim(s.side - this.vS) - this.leanS) * j;
+    const h = 1.66 - 0.45 * s.duck;
+    _q1.setFromEuler(_leanE.set(-this.leanF, 0, -this.leanS));
+    this.object.quaternion.premultiply(_q1);
+    this.object.position.set(0, h, 0).sub(_v2.set(0, h, 0).applyQuaternion(_q1));
+  }
+
+  // ------------------------------------------------------------------ Tod
+
+  /** Vor dem ersten Bild als Leiche setzen: Tempo und tödlicher Treffer */
+  deathVel = new THREE.Vector3();
+  blow: Blow | null = null;
+
+  /** Fällt der Körper noch? */
+  get falling() {
+    return !!this.fall && !this.fall.body.asleep;
+  }
+  /** Tod nicht gesehen: gleich liegend zeigen */
+  get unseen() {
+    return !this.posedOnce;
+  }
+
+  private die() {
+    const seen = this.posedOnce;
+    if (!seen) {
+      this.object.rotation.set(0, Math.PI, 0);
+      this.blend({ 'idle:lo': 1, 'idle:up': 1 }, 0);
+      this.animate(0);
+    }
+    const B = this.bones;
+    this.object.updateWorldMatrix(true, true);
+    const pts = {} as Record<PointName, THREE.Vector3>;
+    for (const [k, n] of Object.entries(POINT_BONES)) pts[k as PointName] = B[n].getWorldPosition(new THREE.Vector3());
+    pts.head = B.Head.localToWorld(new THREE.Vector3(0, SKULL, 0));
+    const scale = this.object.getWorldScale(new THREE.Vector3()).y;
+    const ground = this.ground ?? flatGround(this.object.parent!.getWorldPosition(new THREE.Vector3()).y);
+    const mid = pts.hipL.clone().add(pts.hipR).multiplyScalar(0.5);
+    this.fall = {
+      body: new Ragdoll(pts, ground, scale, seen ? this.deathVel : undefined, seen ? this.blow : null),
+      bones: FALL_BONES.map(([n, parent, seg, seg2, k]) => ({ bone: B[n], parent, seg, seg2, k: k ?? 0, q0: B[n].getWorldQuaternion(new THREE.Quaternion()), local: B[n].quaternion.clone(), now: new THREE.Quaternion() })),
+      offset: B.pelvis.getWorldPosition(new THREE.Vector3()).sub(mid),
+      pelvis: B.pelvis.position.clone(),
+      rootQ: B.pelvis.parent!.getWorldQuaternion(new THREE.Quaternion()).invert(),
+    };
+    this.sphere = this.mesh.boundingSphere;
+    this.mesh.boundingSphere = new THREE.Sphere();
+    this.weaponHolder.visible = false;
+    this.rested = false;
+    if (!seen) this.fall.body.settle();
+  }
+  private sphere: THREE.Sphere | null = null;
+  private rested = false;
+
+  /** Skelett auf den fallenden Körper legen */
+  private layDown() {
+    const F = this.fall!;
+    if (this.rested) return;
+    this.rested = F.body.asleep;
+    const { turn } = F.body;
+    const world = new Map<string, THREE.Quaternion>();
+    for (const b of F.bones) {
+      _q1.copy(turn[b.seg]);
+      if (b.seg2) _q1.slerp(turn[b.seg2], b.k);
+      b.now.copy(_q1).multiply(b.q0);
+      b.bone.quaternion.copy(b.parent ? _q2.copy(world.get(b.parent)!).invert() : F.rootQ).multiply(b.now);
+      world.set(b.bone.name, b.now);
+    }
+    const mid = F.body.at(P.hipL, _v1).add(F.body.at(P.hipR, _v2)).multiplyScalar(0.5);
+    mid.add(_v2.copy(F.offset).applyQuaternion(turn.pelvis));
+    this.bones.pelvis.position.copy(this.bones.pelvis.parent!.worldToLocal(mid));
+    // Hüllkugel mitführen, sonst verschwindet die Leiche am Bildrand
+    const S = this.mesh.boundingSphere!;
+    S.center.copy(this.mesh.worldToLocal(F.body.at(P.waist, _v1)));
+    S.radius = (1.25 * F.body.scale) / this.mesh.matrixWorld.getMaxScaleOnAxis();
+  }
+
+  /** Wieder aufstehen (nächste Runde): Knochen zurücksetzen, die der Mixer nicht von selbst neu schreibt */
+  private revive() {
+    const F = this.fall!;
+    for (const b of F.bones) b.bone.quaternion.copy(b.local);
+    this.bones.pelvis.position.copy(F.pelvis);
+    // null: three berechnet sie beim nächsten Bild neu
+    this.mesh.boundingSphere = this.sphere as THREE.Sphere;
+    this.fall = null;
+    this.blow = null;
+    this.kickX = this.kickV = this.leanF = this.leanS = 0;
+    this.squatT = 9;
+  }
+  /** Leiche liegt plötzlich woanders (Karte/Runde gewechselt): beim nächsten Bild neu ablegen */
+  relocate() {
+    if (this.fall) this.revive();
+    this.posedOnce = false;
+  }
 
   /** Treffer: back = Anteil von vorne (+1) bis hinten (−1), side = von rechts (+1) / links (−1) */
   /**

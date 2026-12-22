@@ -50,7 +50,7 @@ function toFigure(h: Grasp, scale: number) {
 const shift = (v: THREE.Vector3) => new THREE.Matrix4().makeTranslation(v.x, v.y, v.z);
 const mix = (a: Grasp, b: Grasp, k: number): Grasp => ({ p: a.p.clone().lerp(b.p, k), q: a.q.clone().slerp(b.q, k), c: k <= 0 ? a.c : a.c.map((v, i) => v + ((b.c[i] ?? 0) - v) * k) });
 /** Loses Teil (leeres Magazin, Hülse): Lage bereits in der Welt gesetzt */
-export type DropPart = (part: THREE.Object3D, vel: THREE.Vector3, life: number) => void;
+export type DropPart = (part: THREE.Object3D, vel: THREE.Vector3, life: number, thick?: number) => void;
 
 const ss = THREE.MathUtils.smoothstep;
 /** Magazintasche an der Weste, vom Magazinschacht aus gesehen */

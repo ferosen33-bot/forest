@@ -51,6 +51,7 @@ import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { CharacterModel, type CharKind } from './render/characters';
+import { blowPower, type Blow } from './render/ragdoll';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
@@ -525,6 +526,7 @@ export class Game {
       if (!v) {
         const kind: CharKind = n[1] === 1 ? 'zombie_fast' : n[1] === 2 ? 'zombie_heavy' : 'zombie';
         const model = new CharacterModel(kind, ZOMBIE_TYPES[n[1]]?.scale ?? 1, n[0]);
+        this.equip(model, -n[0]);
         this.scene.add(model.root);
         this.npcs.set(n[0], (v = { model, buf: [], attackT: 0 }));
       }
@@ -682,6 +684,7 @@ export class Game {
     for (const e of list) {
       switch (e.e) {
         case 'shot': {
+          if (!this.killcam) this.remotes.get(e.p)?.model?.shot();
           if (!this.killcam) this.kcRec.pushShot({ t: this.lastSnap?.t ?? 0, p: e.p, w: e.w, o: e.o, h: e.h });
           const def = weaponByIndex(e.w);
           const o = new THREE.Vector3(...e.o);
@@ -727,8 +730,12 @@ export class Game {
           const zombieVictim = !!e.npc || (this.remotes.get(e.v)?.last?.[10] ?? 0) > 0;
           if (e.v !== this.you) {
             this.effects?.blood(p, dir, e.r === 'head', zombieVictim);
-            const victim = e.npc ? this.npcs.get(e.v)?.model : this.remotes.get(e.v)?.model;
+            const victim = e.npc ? this.npcs.get(-e.v)?.model : this.remotes.get(e.v)?.model;
             victim?.flinch(dir, e.r === 'head', e.d);
+          }
+          if (e.k) {
+            const w = e.a === this.you ? (this.pred ? activeWeapon(this.pred.gun) : null) : attacker ? weaponByIndex(attacker[8]) : null;
+            this.blows.set(e.v, { t: now, blow: { dir: src ? dir : new THREE.Vector3(), part: e.r, power: blowPower(w ?? null) } });
           }
           if (e.a === this.you && e.v !== this.you) {
             this.hud.patch({ hit: { t: now, hs: e.r === 'head', kill: e.k } });
@@ -753,6 +760,7 @@ export class Game {
         case 'kill': {
           const killer = e.a ? this.nameOf.get(e.a) : null;
           const victim = this.nameOf.get(e.v);
+          this.blastBlow(e.v, e.w, now);
           const k: KillEntry = {
             id: ++this.killId,
             killer: e.a ? this.name(e.a) : '',
@@ -779,6 +787,7 @@ export class Game {
         case 'nade': {
           const p = new THREE.Vector3(e.x, e.y, e.z);
           if (e.k === 'frag') {
+            this.blast = { p, t: now };
             this.effects?.explosion(p);
             audio.explosion(p);
             const d = this.lastEye.distanceTo(p);
@@ -894,6 +903,7 @@ export class Game {
       case 'explode':
         audio.explosion(p);
         this.effects?.explosion(new THREE.Vector3(p.x, p.y + 0.5, p.z));
+        this.blast = { p: new THREE.Vector3(p.x, p.y, p.z), t: performance.now() / 1000 };
         this.shake = 2;
         break;
       case 'zgrowl':
@@ -1376,6 +1386,37 @@ export class Game {
     return team === 2 ? 'aegis' : 'raven';
   }
 
+  /** Tödliche Treffer je Spieler (NPCs mit negativer Nummer): bestimmen, wie die Figur fällt */
+  private blows = new Map<number, { t: number; blow: Blow }>();
+  private blast: { p: THREE.Vector3; t: number } | null = null;
+
+  /** Von einer Explosion getötet: Der Körper fliegt vom Zentrum weg */
+  private blastBlow(v: number, weapon: string, now: number) {
+    const b = this.blast;
+    if (!b || now - b.t > 0.2 || !(weapon === 'frag' || weapon === 'bomb' || weapon === 'npc')) return;
+    const s = v < 0 ? this.npcs.get(-v)?.model.root.position : v === this.you ? this.pred?.move.pos : this.remotes.get(v)?.model?.root.position;
+    if (!s) return;
+    const dir = new THREE.Vector3(s.x, s.y + 1.1, s.z).sub(b.p);
+    const d = dir.length();
+    if (weapon === 'npc' && d > 9) return;
+    this.blows.set(v, { t: now, blow: { dir: dir.normalize(), part: 'blast', power: weapon === 'bomb' ? 1.5 : Math.max(0.45, 1.25 - d / 9) } });
+  }
+
+  /** Figur an Map-Kollision, tödliche Treffer und lose Teile anschließen */
+  private equip(m: CharacterModel, id: number) {
+    m.world = this.world;
+    m.blowOf = () => {
+      const b = this.blows.get(id);
+      return b && (this.killcam || performance.now() / 1000 - b.t < 1.5) ? b.blow : null;
+    };
+    m.onDrop = (part, vel, life, thick) => {
+      const p = part.position;
+      const h = this.world?.raycast({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 }, 8);
+      if (h) this.loose.add(part, vel, p.y - h.t, life, thick);
+      else part.removeFromParent();
+    };
+  }
+
   /** Detailstufe nach Abstand zur Kamera und Sichtbarkeit setzen */
   private lodFor(m: CharacterModel, x: number, y: number, z: number) {
     const c = this.camera.position;
@@ -1442,12 +1483,7 @@ export class Game {
         r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
         const pid = r.id;
         r.model.skinOf = (w) => this.nameOf.get(pid)?.sk?.[w];
-        r.model.onDrop = (part, vel, life) => {
-          const p = part.position;
-          const h = this.world?.raycast({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 }, 6);
-          if (h) this.loose.add(part, vel, p.y - h.t, life);
-          else part.removeFromParent();
-        };
+        this.equip(r.model, pid);
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
@@ -1702,7 +1738,10 @@ export class Game {
     }
     this.kcSelf = null;
     // Lebende Modelle wieder aus dem Live-Puffer setzen (nächstes Bild)
-    for (const r of this.remotes.values()) r.lastPos = null;
+    for (const r of this.remotes.values()) {
+      r.lastPos = null;
+      r.model?.jumpCut();
+    }
     this.hud.patch({ killcam: null });
   }
 
@@ -1740,6 +1779,7 @@ export class Game {
     for (const sh of this.kcRec.shotsBetween(k.lastT, rt)) {
       const def = weaponByIndex(sh.w);
       if (!def || def.category === 'knife' || def.category === 'grenade') continue;
+      (sh.p === this.you ? this.kcSelf : this.remotes.get(sh.p))?.model?.shot();
       const o = new THREE.Vector3(...sh.o);
       const first = sh.h[0] ? new THREE.Vector3(...sh.h[0]) : o.clone();
       const dir = first.clone().sub(o).normalize();

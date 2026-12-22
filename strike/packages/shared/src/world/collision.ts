@@ -313,6 +313,64 @@ export class CollisionWorld {
     return best;
   }
 
+  /**
+   * Schiebt eine Kugel aus allen Solids heraus (für fallende Körper). Verändert `p`; liefert die Normale der
+   * letzten Berührung in `n` und ob es eine gab.
+   */
+  pushSphere(p: Vec3, r: number, n: Vec3): boolean {
+    let hit = false;
+    this.query(p.x - r, p.z - r, p.x + r, p.z + r, (s) => {
+      if (p.x + r <= s.minx || p.x - r >= s.maxx || p.z + r <= s.minz || p.z - r >= s.maxz || p.y + r <= s.miny || p.y - r >= s.maxy) return;
+      if (s.kind === 1) {
+        // Rampe: nächste Fläche; Boden und Rückseite zählen nur, wenn die Kugel dort herausragt
+        let best = -Infinity,
+          k = -1;
+        for (let i = 0; i < s.planes.length; i += 4) {
+          const d = s.planes[i] * p.x + s.planes[i + 1] * p.y + s.planes[i + 2] * p.z - s.planes[i + 3];
+          if (d > best) (best = d), (k = i);
+        }
+        if (best >= r) return;
+        n.x = s.planes[k];
+        n.y = s.planes[k + 1];
+        n.z = s.planes[k + 2];
+        p.x += n.x * (r - best);
+        p.y += n.y * (r - best);
+        p.z += n.z * (r - best);
+        hit = true;
+        return;
+      }
+      const cx = Math.min(Math.max(p.x, s.minx), s.maxx),
+        cy = Math.min(Math.max(p.y, s.miny), s.maxy),
+        cz = Math.min(Math.max(p.z, s.minz), s.maxz);
+      const dx = p.x - cx,
+        dy = p.y - cy,
+        dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= r * r) return;
+      if (d2 > 1e-10) {
+        const d = Math.sqrt(d2);
+        n.x = dx / d;
+        n.y = dy / d;
+        n.z = dz / d;
+        p.x = cx + n.x * r;
+        p.y = cy + n.y * r;
+        p.z = cz + n.z * r;
+      } else {
+        // Mittelpunkt im Quader: auf dem kürzesten Weg hinaus
+        const out = [p.x - s.minx, s.maxx - p.x, p.y - s.miny, s.maxy - p.y, p.z - s.minz, s.maxz - p.z];
+        const i = out.indexOf(Math.min(...out));
+        n.x = i === 0 ? -1 : i === 1 ? 1 : 0;
+        n.y = i === 2 ? -1 : i === 3 ? 1 : 0;
+        n.z = i === 4 ? -1 : i === 5 ? 1 : 0;
+        p.x += n.x * (out[i] + r);
+        p.y += n.y * (out[i] + r);
+        p.z += n.z * (out[i] + r);
+      }
+      hit = true;
+    });
+    return hit;
+  }
+
   private static clip(s: Solid, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, out: RayHit, idx: number): boolean {
     let tEnter = 0,
       tExit = maxT,

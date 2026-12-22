@@ -6,6 +6,7 @@ import { buildWeaponModel } from './weaponModels';
 import { ActionTrack } from './actions';
 import { CharGun, type DropPart } from './charGun';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
+import type { Blow, SphereWorld } from './ragdoll';
 import { AnimThrottle, LOD, animInterval } from './lod';
 
 /**
@@ -66,6 +67,10 @@ function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
   mesh.receiveShadow = true;
   return mesh;
 }
+
+/** Rückstoß auf Schultern und Arme (1 = Sturmgewehr) */
+const KICK_BY: Record<string, number> = { pistol: 0.75, smg: 0.55, rifle: 0.9, dmr: 1.2, shotgun: 1.7, sniper: 1.9 };
+const KICK: Record<string, number> = { magnum: 1.6 };
 
 const NO_ACTION: ActionInfo = { pin: 0, thrown: 0, melee: 0 };
 
@@ -399,12 +404,83 @@ export class CharacterModel {
     });
   }
 
+  /** Tödlicher Treffer dieses Spielers, falls gerade gemeldet */
+  blowOf: () => Blow | null = () => null;
+  /** Kollision der Map für fallende Körper */
+  world: SphereWorld | null = null;
+  /** Ort und Richtung im Moment des Todes: Leichen bewegen sich nur noch durch ihre Fallphysik */
+  private grave: { x: number; y: number; z: number; yaw: number } | null = null;
+  private living = false;
+  private vy = 0;
+  private lastY = 0;
+  private landed = 0;
+  private lastShot = 9;
+
+  /** Schuss dieser Figur (Ereignis vom Server, im Takt mit Mündungsfeuer und Knall) */
+  shot() {
+    if (!this.rig || !this.held || !this.lastState?.alive) return;
+    this.lastShot = 0;
+    this.rig.kick(KICK[this.held.id] ?? KICK_BY[this.held.category] ?? 0);
+  }
+
+  /** Zeitsprung (Ende der Killcam): Wer tot ist, liegt schon – er fällt nicht noch einmal */
+  jumpCut() {
+    this.living = false;
+    this.grave = null;
+    this.rig?.relocate();
+  }
+
+  private dropWeapon(vel: THREE.Vector3) {
+    const m = this.weaponHolder.visible ? this.weaponHolder.children.find((c) => c.visible) : undefined;
+    if (m) {
+      m.updateWorldMatrix(true, false);
+      m.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+      this.root.parent?.add(m);
+      m.visible = true;
+      this.onDrop(m, vel.clone().multiplyScalar(0.6).add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.2, (Math.random() - 0.5) * 0.8)), 14, 0.028);
+    }
+    this.weaponHolder.clear();
+    this.weaponId = '';
+    this.gun = null;
+  }
+
   update(s: CharState, dt: number, t: number) {
+    const wasAlive = this.living;
+    this.living = s.alive;
     this.lastState = s;
-    this.root.position.set(s.x, s.y, s.z);
-    this.body.rotation.y = s.yaw;
+    if (this.rig && !s.alive) {
+      const G = this.grave;
+      if (G && Math.hypot(s.x - G.x, s.y - G.y, s.z - G.z) > 2.5) {
+        this.grave = null;
+        this.rig.relocate();
+      }
+      this.grave ??= { x: s.x, y: s.y, z: s.z, yaw: s.yaw };
+    } else this.grave = null;
+    const at = this.grave ?? s;
+    this.root.position.set(at.x, at.y, at.z);
+    this.body.rotation.y = at.yaw;
     const P = PALETTES[this.kind];
     if (this.rig) {
+      this.lastShot += dt;
+      if (s.alive && dt > 0) {
+        // Aufkommen nach einem Sprung oder Sturz
+        const v = Math.abs(s.y - this.lastY) > 2 ? 0 : (s.y - this.lastY) / dt;
+        if (!s.onGround) this.vy += (v - this.vy) * Math.min(1, dt * 25);
+        else {
+          if (this.vy < -1) this.landed = -this.vy;
+          this.vy = 0;
+        }
+      }
+      this.lastY = s.y;
+      if (!s.alive && wasAlive) {
+        const vel = new THREE.Vector3(s.vx, Math.max(-6, Math.min(3, this.vy)), s.vz).clampLength(0, 6.5);
+        this.rig.deathVel.copy(vel);
+        this.rig.blow = this.blowOf();
+        this.rig.ground = this.world;
+        this.root.updateMatrixWorld(true);
+        this.dropWeapon(vel);
+        this.vy = this.landed = 0;
+      } else if (!s.alive && this.rig.unseen) this.rig.ground = this.world;
       const act = s.action ?? NO_ACTION;
       let started = false;
       if (!s.alive) {
@@ -430,6 +506,7 @@ export class CharacterModel {
       this.applyShadow();
       // Zustandswechsel (Tod, erster Schuss) sofort zeigen, sonst nach Detailstufe drosseln
       const shot = s.firing && !this.lodFiring;
+      if (shot && this.lastShot > 0.3) this.shot();
       const force = dt === 0 || s.alive !== this.lodAlive || shot || started;
       this.lodAlive = s.alive;
       this.lodFiring = s.firing;
@@ -454,9 +531,11 @@ export class CharacterModel {
           action: this.track.update(adt),
           empty: act.thrown !== 0,
           zombie: P.zombie,
+          landed: this.landed,
         },
         adt,
       );
+      this.landed = 0;
       return;
     }
     if (!s.alive) {

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { WEAPONS, type ActionInfo } from '@strike/shared';
+import { CollisionWorld, WEAPONS, type ActionInfo } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadCharacters } from '../src/game/render/rig';
 import { CharacterModel, type CharKind, type CharState } from '../src/game/render/characters';
@@ -15,12 +15,15 @@ const Q = new URLSearchParams(location.search);
 // Zweite Ansicht: ?kinds=aegis,raven,…&poses=idle@0.4,run@1.5,… (Zeilen = Figuren, Spalten = Haltung@Blickwinkel)
 const kinds = Q.get('kinds')?.split(',') as CharKind[] | undefined;
 const poses = (Q.get('poses') ?? 'idle@0.4,idle@3,run@1.5,crouch@0.8,dead@1').split(',');
-const ids = kinds ? kinds.map(() => 'm4') : (Q.get('ids') ?? 'ak,p9').split(',');
+const die0 = Q.get('die')?.split(',');
+const ids = kinds ? kinds.map(() => 'm4') : die0 ? die0.map((_, i) => (Q.get('ids') ?? 'ak').split(',')[i % (Q.get('ids') ?? 'ak').split(',').length]) : (Q.get('ids') ?? 'ak,p9').split(',');
 // Dritte Ansicht: ?ids=frag,knife&act=throw,slash&at=0.05,0.1,… (cook, cooklob, throw, lob, slash, slash2, stab; Sekunden; next=ak: Waffe danach)
 const act = Q.get('act')?.split(',');
+// Vierte Ansicht: ?die=head:0,chest:1.57,legs:3.14,blast:0:1.5&at=0.1,0.3,… (Trefferstelle : Schuss kommt aus Winkel zur Blickrichtung : Wucht); run=5: im Laufen; wall=1: Wand dahinter
+const die = Q.get('die')?.split(',');
 const at = (Q.get('at') ?? '0,0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.6').split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
-const times = kinds ? poses.map(() => -1) : act ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+const times = kinds ? poses.map(() => -1) : act || die ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
 const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
 const YAW = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -59,12 +62,28 @@ ids.forEach((id, row) =>
     if (pose === 'attack') s.attackAnim = 0.5;
     if (pose === 'bomb') s.bomb = true;
     if (pose === 'far') c.setLod(30, true);
-    for (let k = 0; k < 40; k++) step(1 / 30);
+    for (let k = 0; k < 40 + (Q.get('phase') ? col * +Q.get('phase')! : 0); k++) step(1 / 30);
     if (pose === 'dead') {
       s.alive = false;
       for (let k = 0; k < 90; k++) step(1 / 30);
     }
     const yaw = view ? +view : YAW;
+    if (die) {
+      const [part, from, power] = die[row].split(':');
+      const run = +(Q.get('run') ?? 0);
+      if (Q.get('wall')) {
+        const box = { min: { x: -3, y: 0, z: 0.9 }, max: { x: 3, y: 2.5, z: 1.3 }, mat: 'concrete' as const };
+        c.world = new CollisionWorld({ bounds: { min: { x: -9, y: -2, z: -9 }, max: { x: 9, y: 5, z: 9 } }, brushes: [box, { min: { x: -9, y: -1, z: -9 }, max: { x: 9, y: 0, z: 9 }, mat: 'concrete' }], ramps: [], dynamics: [] });
+        const m = new THREE.Mesh(new THREE.BoxGeometry(6, 2.5, 0.4).translate(0, 1.25, 1.1), new THREE.MeshStandardMaterial({ color: 0x9a8f7c }));
+        scene.add(m);
+      }
+      s.vz = -run;
+      for (let k = 0; k < 40; k++) step(1 / 60);
+      const g = +from;
+      if (part !== 'none') c.blowOf = () => ({ part: part as 'head', dir: new THREE.Vector3(Math.sin(g), part === 'blast' ? 0.35 : -0.02, Math.cos(g)).normalize(), power: +(power ?? 1) });
+      s.alive = false;
+      for (let k = 0; k < Math.round(at[col] * 60); k++) step(1 / 60);
+    }
     if (shots) {
       s.firing = true;
       const n = Math.max(1, Math.round(t * 30));
@@ -93,7 +112,7 @@ ids.forEach((id, row) =>
         step((t * def.reloadTime) / n);
       }
     }
-    cam.position.set(Math.sin(yaw) * dist, look + 0.15, -Math.cos(yaw) * dist);
+    cam.position.set(Math.sin(yaw) * dist, look + +(Q.get('h') ?? 0.15), -Math.cos(yaw) * dist);
     cam.lookAt(0, look, -0.15);
     r.setViewport(col * w, (ids.length - 1 - row) * h, w, h);
     r.setScissor(col * w, (ids.length - 1 - row) * h, w, h);
