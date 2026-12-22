@@ -341,8 +341,15 @@ function Center({ game }: { game: Game }) {
   const action = useHud(game.hud, (s) => s.action);
   const team = useHud(game.hud, (s) => s.team);
   const loading = useHud(game.hud, (s) => s.loading);
+  const pickup = useHud(game.hud, (s) => s.pickup);
+  const keys = useSettings().keys;
   return (
     <>
+      {pickup && alive && action <= 0 && (
+        <div className="pickup-hint" data-testid="pickup-hint">
+          <kbd>{keyLabel(keys.use)}</kbd> {pickup} aufheben
+        </div>
+      )}
       {c && now - c.t < 3.5 && (
         <div className="center-msg" style={{ color: c.color }} data-testid="center-msg">
           <div>{c.text}</div>

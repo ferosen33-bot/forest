@@ -430,9 +430,11 @@ export class CharacterModel {
     this.rig?.relocate();
   }
 
+  /** false: Der Server legt die Waffe selbst in die Welt (groundWeapons.ts) */
+  dropsWeapon = true;
   private dropWeapon(vel: THREE.Vector3) {
     const m = this.weaponHolder.visible ? this.weaponHolder.children.find((c) => c.visible) : undefined;
-    if (m) {
+    if (m && this.dropsWeapon) {
       m.updateWorldMatrix(true, false);
       m.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       this.root.parent?.add(m);

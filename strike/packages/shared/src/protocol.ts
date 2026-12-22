@@ -109,6 +109,8 @@ export type NpcSnap = [number, number, number, number, number, number, number, n
 export type GrenadeSnap = [number, number, number, number, number];
 /** Rauch: [id, x, y, z, Restzeit] */
 export type SmokeSnap = [number, number, number, number, number];
+/** Waffe am Boden: [id, weaponIndex, x cm, y cm, z cm, Gierwinkel in Grad, Skin?] – ganze Zahlen, weil jede Zeile in jedem Snapshot steht */
+export type DropSnap = [number, number, number, number, number, number, string?];
 /** Trainingsziel: [index, x, y, z, hits] */
 export type TargetSnap = [number, number, number, number, number];
 
@@ -174,6 +176,7 @@ export interface Snapshot {
   gr?: GrenadeSnap[];
   sm?: SmokeSnap[];
   tg?: TargetSnap[];
+  dw?: DropSnap[];
   doors?: string[];
   r: RoundInfo;
 }

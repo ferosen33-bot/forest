@@ -68,6 +68,8 @@ export interface HudState {
   spectating: string | null;
   zclass: number;
   action: number; // Legen/Entschärfen 0..1
+  /** Name der Waffe am Boden, die gerade aufgehoben werden kann */
+  pickup: string | null;
   showScoreboard: boolean;
   buyOpen: boolean;
   chatOpen: null | 'all' | 'team';
@@ -133,6 +135,7 @@ export const initialHud = (): HudState => ({
   spectating: null,
   zclass: 0,
   action: 0,
+  pickup: null,
   showScoreboard: false,
   buyOpen: false,
   chatOpen: null,

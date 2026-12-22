@@ -212,6 +212,7 @@ export class InputManager {
       if (this.isDown('reload')) b |= BTN.RELOAD;
       if (this.isDown('use')) b |= BTN.USE;
       if (this.isDown('inspect')) b |= BTN.INSPECT;
+      if (this.isDown('drop')) b |= BTN.DROP;
     }
     this.pulsed.clear();
     const sw = this.pendingSlot;

@@ -12,6 +12,8 @@ export const BTN = {
   RELOAD: 1 << 9,
   USE: 1 << 10,
   INSPECT: 1 << 11,
+  /** Waffe in der Hand abwerfen */
+  DROP: 1 << 12,
 } as const;
 
 /**
@@ -54,7 +56,7 @@ export function sanitizeCmd(raw: unknown): UserCmd | null {
   if (!Number.isInteger(seq) || seq < 0) return null;
   return {
     seq,
-    buttons: buttons & 0xfff,
+    buttons: buttons & 0x1fff,
     yaw: ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
     pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch)),
     viewTick,

@@ -106,7 +106,7 @@ PostgreSQL-Integrationstest: `DATABASE_URL_TEST=postgres://… npx vitest run ap
 | --- | --- | --- | --- |
 | Bewegen | W A S D | Schießen / Zweitfunktion | Linke / rechte Maustaste |
 | Springen / Ducken / Gehen | Leertaste / Strg / Umschalt | Nachladen | R |
-| Benutzen (Bombe legen/entschärfen, Schalter) | E | Waffe ansehen | F |
+| Benutzen (Bombe legen/entschärfen, Waffe aufheben, Schalter) | E | Waffe ansehen / abwerfen | F / G |
 | Waffen 1–4, letzte Waffe | 1–4, Q, Mausrad | Kaufmenü / Schnellkauf | B / F3 |
 | Punktetafel | Tab | Chat alle / Team | Y / U |
 | Debug-Overlay | F2 | Menü | Esc |

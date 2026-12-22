@@ -19,6 +19,7 @@ import {
   angleDiff,
   currentInaccuracy,
   dirFromAngles,
+  aimedDrop,
   eyeHeight,
   getMap,
   horizontalSpeed,
@@ -52,6 +53,7 @@ import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { CharacterModel, type CharKind } from './render/characters';
 import { blowPower, type Blow } from './render/ragdoll';
+import { GroundWeapons } from './render/groundWeapons';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
@@ -325,6 +327,8 @@ export class Game {
   private mapLoadToken = 0;
   /** fallengelassene Magazine und Hülsen der Figuren */
   private loose = new LooseParts();
+  /** Aufhebbare Waffen am Boden (Bombenmodi) */
+  private ground: GroundWeapons | null = null;
 
   private loadMap(mapId: string, keepState: boolean) {
     this.mapLoadToken++;
@@ -340,6 +344,8 @@ export class Game {
     for (const n of this.npcs.values()) n.model.dispose();
     this.npcs.clear();
     this.loose.clear();
+    this.ground?.clear();
+    this.ground = null;
     for (const m of this.nadeMeshes.values()) m.removeFromParent();
     this.nadeMeshes.clear();
     for (const t of this.targetMeshes) t.removeFromParent();
@@ -558,6 +564,8 @@ export class Game {
         m.removeFromParent();
         this.nadeMeshes.delete(id);
       }
+    if (this.world && s.dw && !this.ground) this.ground = new GroundWeapons(this.scene, this.world);
+    this.ground?.sync(s.dw, s.t);
     this.effects?.syncSmokes(s.sm, now / 1000);
     // Trainingsziele (bewegte)
     for (const [i, x, y, z] of s.tg ?? []) {
@@ -934,7 +942,9 @@ export class Game {
         audio.growl(p, false);
         break;
       case 'pickup':
-        audio.pickup();
+        // Mit Spieler = Waffe aufgehoben (räumlich), ohne = Bombe
+        if (e.p && !own) audio.draw(p);
+        else audio.pickup();
         break;
       case 'door':
         audio.door(p);
@@ -1134,6 +1144,7 @@ export class Game {
     this.updateCamera(alpha, dt, now / 1000);
     this.updateRemotes(now, dt);
     this.loose.update(dt);
+    this.ground?.update(dt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
@@ -1405,6 +1416,7 @@ export class Game {
   /** Figur an Map-Kollision, tödliche Treffer und lose Teile anschließen */
   private equip(m: CharacterModel, id: number) {
     m.world = this.world;
+    m.dropsWeapon = this.info?.mode === 'zombie' || id < 0;
     m.blowOf = () => {
       const b = this.blows.get(id);
       return b && (this.killcam || performance.now() / 1000 - b.t < 1.5) ? b.blow : null;
@@ -1582,6 +1594,18 @@ export class Game {
     }
   }
 
+  /** Angesehene Waffe am Boden (dieselbe Regel wie auf dem Server) */
+  private pickupName(): string | null {
+    const p = this.pred;
+    if (!p?.alive || !this.ground || !this.world || this.killcam) return null;
+    // Auf dem Bombenplatz legt die Taste zuerst die Bombe
+    const pos = p.move.pos;
+    const inZone = (z: { min: { x: number; z: number }; max: { x: number; z: number } }) => pos.x >= z.min.x && pos.x <= z.max.x && pos.z >= z.min.z && pos.z <= z.max.z;
+    if (this.lastSnap?.me?.bomb && this.map?.bombsites.some((b) => inZone(b.zone))) return null;
+    const o = aimedDrop({ x: pos.x, y: pos.y + eyeHeight(p.move.duck), z: pos.z }, this.input.yaw, this.input.pitch, this.ground.current(), this.world);
+    return o ? WEAPON_BY_ID[o.weapon].name : null;
+  }
+
   private updateDebug(now: number) {
     const dbg = this.hud.get().debug;
     this.debugGroup.visible = dbg || this.s.showHitboxes;
@@ -1681,6 +1705,7 @@ export class Game {
       grenades: g.grenades,
       round: s?.r ?? null,
       action: s?.r.action ?? 0,
+      pickup: this.pickupName(),
       spread: Math.max(2, spread),
       inaccuracy: inacc,
       speed: horizontalSpeed(pred.move),

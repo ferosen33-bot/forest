@@ -14,6 +14,7 @@ export type Action =
   | 'reload'
   | 'use'
   | 'inspect'
+  | 'drop'
   | 'slot1'
   | 'slot2'
   | 'slot3'
@@ -36,8 +37,9 @@ export const ACTION_LABELS: Record<Action, string> = {
   crouch: 'Ducken',
   walk: 'Gehen (leise)',
   reload: 'Nachladen',
-  use: 'Benutzen / Bombe legen / entschärfen',
+  use: 'Benutzen / Bombe / Waffe aufheben',
   inspect: 'Waffe ansehen',
+  drop: 'Waffe abwerfen',
   slot1: 'Primärwaffe',
   slot2: 'Pistole',
   slot3: 'Messer',
@@ -63,6 +65,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   reload: 'KeyR',
   use: 'KeyE',
   inspect: 'KeyF',
+  drop: 'KeyG',
   slot1: 'Digit1',
   slot2: 'Digit2',
   slot3: 'Digit3',

@@ -7,6 +7,7 @@ import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
 import type { ActionPose } from './actions';
 import type { Grasp, GunHands } from './charGun';
+import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
 import { FINGERS } from './fparms';
 import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
 
@@ -65,8 +66,11 @@ export function preloadCharacters(): Promise<void> {
       skeletonScene = body.scene;
       for (const n of ['Eyes', 'Brows']) skeletonScene.getObjectByName(n)?.removeFromParent();
       clips = prepareClips(anims.animations, body.scene, ex?.restPelvis?.[2] ?? 0.9167);
-      const toWorld = (skeletonScene.getObjectByName('Body') as THREE.SkinnedMesh).matrixWorld;
+      const mesh = skeletonScene.getObjectByName('Body') as THREE.SkinnedMesh;
+      const toWorld = mesh.matrixWorld;
+      addArmHelpers(mesh);
       FIGURES.forEach((f, i) => figures.set(f, prepareFigure(f, figs[i].scene, toWorld)));
+      for (const f of figures.values()) for (const g of [f.body, f.far]) spreadArmWeights(g, mesh);
       ready = true;
       for (const cb of readyCbs.splice(0)) cb();
     })
@@ -198,6 +202,9 @@ function rotateBoneAxis(bone: THREE.Object3D, axis: THREE.Vector3, angle: number
   bone.updateMatrixWorld(true);
 }
 
+/** Anteil, mit dem das Schlüsselbein der Hand folgt */
+const SHRUG = 0.25;
+
 /** Analytische Zwei-Knochen-IK (Oberarm–Unterarm–Hand) mit Pol-Punkt für die Ellbogenrichtung. */
 function solveArm(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, target: THREE.Vector3, pole: THREE.Vector3) {
   const A = upper.getWorldPosition(_v1);
@@ -292,7 +299,7 @@ const WALK_OFFSET = 0.144;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _leanE = new THREE.Euler();
-const POSED = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`])];
+const POSED = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`clavicle_${s}`, `upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`])];
 /** locker gekrümmte Finger der freien Hand (Reihenfolge wie Grip.c) */
 const RELAXED = [16, 24, 14, 22, 28, 18, 28, 32, 20, 34, 36, 22, 8, 14, 12, 0, 0];
 
@@ -374,6 +381,7 @@ export class RigCharacter {
   /** Rückenfläche in Brusthöhe (Modellraum) */
   readonly backZ: number;
   private mesh: THREE.SkinnedMesh;
+  private readonly arms: ArmHelpers;
   private far = false;
   private bindMatrix = new THREE.Matrix4();
 
@@ -391,6 +399,7 @@ export class RigCharacter {
     this.object.updateMatrixWorld(true);
     const toModel = this.object.matrixWorld.clone().invert();
     this.fingers = { l: fingerJoints(this.bones, 'l', toModel), r: fingerJoints(this.bones, 'r', toModel) };
+    this.arms = new ArmHelpers(this.object);
     this.posed = POSED.map((n) => ({ bone: this.bones[n], clean: this.bones[n].quaternion.clone() }));
     this.mesh = this.object.getObjectByName('Body') as THREE.SkinnedMesh;
     this.mesh.geometry = fig.body;
@@ -447,6 +456,12 @@ export class RigCharacter {
   }
 
   update(s: RigInput, dt: number) {
+    if (!s.alive && this.fall && this.rested) return;
+    this.pose(s, dt);
+    this.arms.update();
+  }
+
+  private pose(s: RigInput, dt: number) {
     const T: Record<string, number> = {};
     if (!s.alive) {
       if (!this.fall) this.die();
@@ -591,7 +606,7 @@ export class RigCharacter {
     root.worldToLocal(chest);
     const pistol = s.armed === 'pistol';
     const melee = s.armed === 'melee';
-    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.1, 0.13, -0.24);
+    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.105, 0.12, -0.31);
     off.z += K * 0.034 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
     if (tilt) off.add(_v2.copy(s.gun!.shift).multiplyScalar(tilt));
@@ -615,7 +630,14 @@ export class RigCharacter {
     };
     const place = (side: 'l' | 'r', g: Grasp, pole: THREE.Vector3, grip = 1) => {
       const hand = B[`hand_${side}`];
-      solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, this.weaponHolder.localToWorld(g.p.clone()), pole);
+      const to = this.weaponHolder.localToWorld(g.p.clone());
+      // Das Schlüsselbein geht ein Stück mit zur Waffe
+      const cl = B[`clavicle_${side}`];
+      const from = B[`upperarm_${side}`].getWorldPosition(new THREE.Vector3()).sub(cl.getWorldPosition(_v5));
+      const reach = to.clone().sub(_v5).normalize().multiplyScalar(from.length());
+      rotateBoneWorld(cl, from, reach.lerp(from, 1 - SHRUG).clone());
+      solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, to, pole);
+      this.arms.align(side);
       hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(holdQ).multiply(g.q));
       curl(side, g.c, grip);
       hand.updateMatrixWorld(true);
@@ -624,7 +646,7 @@ export class RigCharacter {
     // Zum Ausholen über Kopf zeigt der Ellbogen nach außen statt nach unten
     const over = melee ? Math.max(0, Math.min(1, A.off.y / 0.3)) : 0;
     const grip = melee ? s.gun.right : { ...s.gun.right, c: this.trigger(s.gun.right.c) };
-    place('r', grip, bodyPt(chest.x + 0.6 + over * 0.6, chest.y - 1.2 + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
+    place('r', grip, bodyPt(chest.x + 0.75 + over * 0.45, chest.y - 1.2 + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
     if (melee) {
       curl('l', RELAXED, 1);
       // freie Hand: Stift ziehen, Gegengewicht beim Ausholen

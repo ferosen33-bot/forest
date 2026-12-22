@@ -94,6 +94,7 @@ export class BombMode implements GameMode {
 
   startRound() {
     this.round++;
+    this.sim.drops?.clear();
     this.bomb = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
     this.plantedBy = 0;
     for (const p of this.sim.players.values()) {

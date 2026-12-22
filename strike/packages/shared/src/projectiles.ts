@@ -16,7 +16,7 @@ export interface Grenade {
 }
 
 /** Bewegt eine Granate einen Tick weiter (Strahl-Sweep gegen die Welt, Reflexion an Flächen). Gibt true bei Aufprall zurück. */
-export function stepGrenade(g: Grenade, world: CollisionWorld, dt: number): boolean {
+export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' | 'bounces'>, world: CollisionWorld, dt: number): boolean {
   g.fuse -= dt;
   if (g.resting) return false;
   g.vel.y -= GRENADE_RULES.gravity * dt;

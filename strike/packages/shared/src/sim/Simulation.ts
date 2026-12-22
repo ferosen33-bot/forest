@@ -25,6 +25,7 @@ import { BombMode } from './modes/BombMode';
 import { PracticeMode } from './modes/PracticeMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { BotBrain } from './bots';
+import { DROPS, WeaponDrops } from './drops';
 import { VISIBILITY, VisibilityFilter } from './visibility';
 import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
 
@@ -82,6 +83,8 @@ export class Simulation {
   onPlayerHit?: (attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon: string, wallbang: boolean) => void;
   /** Sichtbarkeitsfilter (nur Server, Bombenmodi) – siehe visibility.ts */
   readonly vis: VisibilityFilter | null;
+  /** Waffen am Boden (nur Bombenmodi) – siehe drops.ts */
+  readonly drops: WeaponDrops | null;
 
   constructor(opts: SimOptions) {
     this.opts = opts;
@@ -93,6 +96,8 @@ export class Simulation {
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
     else this.mode = new BombMode(this, opts);
     this.vis = opts.visibilityFilter && this.mode instanceof BombMode ? new VisibilityFilter(this) : null;
+    const bomb = this.mode instanceof BombMode ? this.mode : null;
+    this.drops = bomb && new WeaponDrops(this, () => (bomb.phase === 'warmup' ? DROPS.warmupLife : Infinity));
     this.mode.start();
   }
 
@@ -315,6 +320,7 @@ export class Simulation {
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
     this.mode.update(dt);
+    this.drops?.step(dt);
     this.recordHistory();
     this.tick++;
   }
@@ -397,6 +403,7 @@ export class Simulation {
       if (h) h.reserve = activeWeapon(p.gun).reserve;
     }
     this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0);
+    this.drops?.input(p, cmd.buttons);
     p.lastButtons = cmd.buttons;
   }
 
@@ -729,6 +736,7 @@ export class Simulation {
         }
     }
     this.mode.onKill(killer, v, weapon);
+    this.drops?.dropBest(v);
     if (!silent) this.events.push({ e: 'kill', a: killer?.id ?? 0, v: v.id, w: weapon, hs, wb, as: assister });
   }
 
@@ -774,6 +782,7 @@ export class Simulation {
       if (def.category === 'grenade') p.gun.grenades.push(def.grenade!);
       else {
         const slot = def.slot as 1 | 2;
+        if (!free) this.drops?.dropSlot(p, slot);
         p.gun.slots[slot] = { id: def.id, mag: def.magSize, reserve: def.reserve };
         p.gun.active = 3;
         p.gun.slots[3] = p.gun.slots[3] ?? { id: 'knife', mag: 0, reserve: 0 };
@@ -858,6 +867,7 @@ export class Simulation {
     return {
       ...shared,
       pl,
+      ...(vis && shared.dw ? { dw: this.drops!.visibleTo(shared.dw, p?.team ?? 0) } : {}),
       ack: p?.lastSeq ?? -1,
       me:
         p && g
@@ -923,6 +933,7 @@ export class Simulation {
     this.vis?.update();
     if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, kinds.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
     if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
+    if (this.drops?.list.length) snap.dw = this.drops.snapshot();
     this.decorateSnapshot?.(snap);
     return snap;
   }
