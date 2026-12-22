@@ -15,6 +15,7 @@ import { PlanarReflection, dominantFloorY } from './reflection';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
+import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { buildSiteHolo, holoFloorEmblem } from './holo';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -592,12 +593,17 @@ export interface DoorVisual {
 }
 
 /** Baut die komplette Darstellung einer Map (Brushes, Rampen, Türen, Deko, Licht, Himmel, Hintergrund). */
+/** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
+const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14 };
+
 export class MapRenderer {
   readonly group = new THREE.Group();
   readonly theme: ThemeDef;
   readonly doors = new Map<string, DoorVisual>();
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  /** indirektes Licht vom Boden (nur Tag-Maps) */
+  bounce: THREE.DirectionalLight | null = null;
   readonly animated: ((t: number, dt: number) => void)[] = [];
   readonly pointLights: THREE.PointLight[] = [];
   /** tatsächlich verwendete Sonnenrichtung (aus dem HDRI, falls vorhanden) */
@@ -657,6 +663,17 @@ export class MapRenderer {
       this.sun.shadow.radius = 2;
     }
     this.group.add(this.sun);
+    // Indirektes Licht vom sonnigen Boden: von schräg unten aus der sonnenabgewandten Richtung, in Bodenfarbe.
+    // Hellt Schattenseiten von Wänden und Unterseiten (Vordächer, Balkone, Decken an Öffnungen) warm auf,
+    // den Boden selbst nicht (Licht kommt von unten). Ohne Schatten, nur bei Tag.
+    if (!T.night) {
+      const gc = new THREE.Color(T.ground).lerp(new THREE.Color(0xffffff), 0.25).multiply(new THREE.Color(T.sunColor));
+      this.bounce = new THREE.DirectionalLight(gc, this.sun.intensity * BOUNCE[map.theme]);
+      const bd = new THREE.Vector3(-d.x, -0.45, -d.z).normalize();
+      this.bounce.position.set(cx + bd.x * 100, bd.y * 100, cz + bd.z * 100);
+      this.bounce.target = this.sun.target;
+      this.group.add(this.bounce);
+    }
     this.buildLights();
     this.buildWeather();
     this.attachProps();
@@ -975,7 +992,20 @@ export class MapRenderer {
       this.group.add(d.mesh);
       this.disposables.push(d.mesh.geometry, d.mesh.material as THREE.Material);
     }
+    // Bewegung: Dampf aus Kanaldeckeln/Dachlüftern, Vogelschwärme (siehe ambient.ts)
+    const manholes = d.decals.filter((x) => x.cell === 'manhole').map((x) => x.c);
+    this.ambient = planAmbient(this.map, manholes, f.plan.vents, this.quality.decorDetail);
+    for (const m of [buildSteam(this.ambient, this.map.theme), buildBirds(this.ambient)]) {
+      if (!m) continue;
+      this.group.add(m);
+      const mat = m.material as THREE.ShaderMaterial;
+      this.disposables.push(m.geometry, mat);
+      if (mat.uniforms.uMap?.value) this.disposables.push(mat.uniforms.uMap.value as THREE.Texture);
+    }
   }
+
+  /** Dampfquellen und Vogelschwärme (Diagnose) */
+  ambient: AmbientPlan = { steam: [], flocks: [] };
 
   /** Kontaktschatten und Deckeneinbauten (Diagnose) */
   dressingStats: DressingStats = { aoQuads: 0, ceilings: 0, panels: 0 };
@@ -1143,6 +1173,7 @@ export class MapRenderer {
         d.mesh.position.copy(d.closedPos).addScaledVector(d.openOffset, d.open);
       }
     }
+    AMBIENT_TIME.value = t;
     for (const a of this.animated) a(t, dt);
     this.rain?.update(t, camPos);
     if (this.weather) {
@@ -1427,7 +1458,30 @@ export class MapRenderer {
           pa.setZ(k, Math.sin((x / size.x) * Math.PI * 2.2 + 0.6) * 0.09 * (0.3 + hang) + hang * hang * 0.12);
         }
         geo.computeVertexNormals();
-        const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide }));
+        const clothMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide });
+        // Wind: Wellen laufen über den Stoff, unten stärker als an der Stange (Normalen grob mitgeführt)
+        const ph = (hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 5) % 628) / 100;
+        clothMat.onBeforeCompile = (sh) => {
+          sh.uniforms.uWindT = AMBIENT_TIME;
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uWindT;')
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              float hangW = clamp((${(size.y / 2).toFixed(3)} - position.y) / ${Math.max(0.1, size.y).toFixed(3)}, 0.0, 1.0);
+              float gust = 0.6 + 0.4 * sin(uWindT * 0.37 + ${ph.toFixed(2)});
+              float wv = sin(position.x * 2.6 - uWindT * 3.1 + ${ph.toFixed(2)}) + 0.45 * sin(position.x * 5.3 - uWindT * 4.7 + position.y * 2.0);
+              transformed.z += wv * 0.075 * gust * (0.25 + hangW);`,
+            )
+            .replace(
+              '#include <beginnormal_vertex>',
+              `#include <beginnormal_vertex>
+              objectNormal.x -= cos(position.x * 2.6 - uWindT * 3.1 + ${ph.toFixed(2)}) * 0.2;`,
+            );
+        };
+        clothMat.customProgramCacheKey = () => 'bannerWind';
+        const cloth = new THREE.Mesh(geo, clothMat);
+        cloth.userData.dynamic = true;
         g.add(cloth);
         const top = size.y / 2 + 0.05;
         const metal = this.std(0x3a3d42, 0.45, 0.8);

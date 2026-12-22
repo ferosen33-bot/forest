@@ -544,9 +544,9 @@ export function decalAtlas(): THREE.CanvasTexture {
 }
 
 /** Baut alle Decals einer Map als ein Mesh. */
-export function buildDecals(map: MapDef, spots: FacadeSpot[]): { mesh: THREE.Mesh | null; count: number } {
+export function buildDecals(map: MapDef, spots: FacadeSpot[]): { mesh: THREE.Mesh | null; count: number; decals: Decal[] } {
   const decals = planDecals(map, spots);
-  if (!decals.length) return { mesh: null, count: 0 };
+  if (!decals.length) return { mesh: null, count: 0, decals };
   const pos: number[] = [],
     nor: number[] = [],
     uv: number[] = [],
@@ -609,5 +609,5 @@ export function buildDecals(map: MapDef, spots: FacadeSpot[]): { mesh: THREE.Mes
   mesh.castShadow = false;
   mesh.renderOrder = 1;
   mesh.matrixAutoUpdate = false;
-  return { mesh, count: decals.length };
+  return { mesh, count: decals.length, decals };
 }

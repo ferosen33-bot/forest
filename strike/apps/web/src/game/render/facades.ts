@@ -205,7 +205,7 @@ export interface FacadeHalo {
   color: RGB;
 }
 
-export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[]; halos: FacadeHalo[] } {
+export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[]; halos: FacadeHalo[]; vents: [number, number, number][] } {
   const spots: FacadeSpot[] = [];
   const signs: SignQuad[] = [];
   const halos: FacadeHalo[] = [];
@@ -950,8 +950,10 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       }
     }
   }
-  roofDressing(map, style, W, out, reach);
-  return { boxes: out, spots, signs, halos };
+  /** Öffnungen der Lüftungsrohre auf den Dächern (Dampf in ambient.ts) */
+  const vents: [number, number, number][] = [];
+  roofDressing(map, style, W, out, reach, vents);
+  return { boxes: out, spots, signs, halos, vents };
 }
 
 // ------------------------------------------------------------------ Dächer: Brüstungen und Aufbauten
@@ -991,7 +993,7 @@ const ROOF_ITEMS: Record<Style, RoofItem[]> = {
  * Oberlichter). Nur auf Dächern, die laut roofReach kein Spieler erreicht und die höher als jedes Spielerauge
  * liegen: Die Teile haben keine Kollision, stehen aber oberhalb jeder Sichtlinie zwischen zwei Spielern.
  */
-function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], allowed: ReturnType<typeof roofReach>) {
+function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], allowed: ReturnType<typeof roofReach>, vents: [number, number, number][] = []) {
   const B = map.bounds;
   const add = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: FacadeMat, color: RGB, ground: number, back = -1) =>
     out.push({
@@ -1106,6 +1108,7 @@ function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], al
       placed.push([x0, z0, x1, z1]);
       got++;
       roofItem(kind, x0, z0, x1, z1, top, sy, h, add);
+      if (kind === 'vent') vents.push([(x0 + x1) / 2, top + sy, (z0 + z1) / 2]);
     }
   }
 }
