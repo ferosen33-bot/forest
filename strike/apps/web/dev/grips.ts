@@ -14,6 +14,7 @@ import { buildWeaponModel, preloadWeaponModels } from '../src/game/render/weapon
 import { FINGERS, FpArms, gripToWorld, preloadFpArms, type Grip, type Side } from '../src/game/render/fparms';
 import { ARM, WEAPON_POSE } from '../src/game/render/grips';
 import { RevolverRig } from '../src/game/render/revolver';
+import { MagRig } from '../src/game/render/magazine';
 
 type V = [number, number, number];
 interface GripSpec { gc: V; gd: V; /** Eindrehung der Hand um die Griffachse (Grad) */ a: number; /** z des Griffrückens auf Höhe des Abzugs (dort sitzt die Daumengabel) */ bz: number; /** Tiefe der Daumengabel (Handschuhdicke) */ in?: number; tr?: V; /** Höhe des Zeigefinger-Knöchels über dem Abzug */ up?: number; th?: V }
@@ -25,7 +26,7 @@ const mag = (z: number, y: number): HoldSpec => ({ at: [0, y, z], f: [0.42, 0.2,
 /** Magazinboden bzw. Ladeöffnung von unten */
 const palmUp = (z: number, y: number): HoldSpec => ({ at: [0, y, z], f: [0.75, 0.1, -0.65], t: [-0.65, 0, -0.75], along: 0.01 });
 const MAG: Record<string, HoldSpec> = {
-  p9: palmUp(0, -0.07), vector45: palmUp(0, -0.055), magnum: mag(-0.08, 0.035), wasp: mag(0, -0.12), mako: mag(-0.12, -0.03), breacher: palmUp(-0.1, 0.02),
+  p9: palmUp(0, -0.07), vector45: palmUp(0, -0.055), magnum: mag(-0.08, 0.035), wasp: mag(0, -0.12), mako: mag(-0.137, -0.066), breacher: palmUp(-0.1, 0.02),
   tempest: palmUp(-0.13, 0.03), ak: mag(-0.15, -0.03), m4: mag(-0.125, -0.045), falcon: mag(0.13, -0.05), marksman: mag(-0.11, -0.05), awm: palmUp(-0.1, -0.055), scout: palmUp(-0.1, 0.03),
 };
 const SPEC: Record<string, Spec> = {
@@ -288,10 +289,18 @@ function addHand(cloud: Cloud, s: Side) {
   }
 }
 
-const out: Record<string, { r: Grip; l?: Grip; m?: Grip; e?: Grip; s?: Grip }> = {};
+const out: Record<string, { r: Grip; l?: Grip; m?: Grip; b?: Grip; e?: Grip; s?: Grip }> = {};
 /** Revolver mit ausgeschwenkter Trommel: Handballen vor der Ausstoßerstange; Schnelllader von links unten */
 const EJECT: HoldSpec = { at: [-0.032, 0.012, -0.136], f: [0.93, 0.05, -0.36], t: [0.05, 0.98, 0.2], along: 0 };
 const LOADER: HoldSpec = { at: [-0.03, 0.012, -0.045], f: [0.75, 0.25, -0.62], t: [-0.6, 0.1, -0.79], along: 0.02 };
+/** Durchladehebel: linke Hand, an Repetierern (r) die rechte */
+const over = (x: number, y: number, z: number): HoldSpec => ({ at: [x, y, z], f: [0.93, -0.12, -0.35], t: [0.3, 0.25, 0.92], along: 0.045 });
+const knob = (x: number, y: number, z: number): HoldSpec => ({ at: [x, y, z], f: [-0.75, 0.25, -0.6], t: [0.1, 0.95, 0.28], along: 0.035 });
+const BOLT: Record<string, HoldSpec & { r?: boolean }> = {
+  wasp: over(0, 0.128, -0.105), ak: over(0.012, 0.115, -0.15), m4: over(-0.006, 0.1, 0.01), falcon: { at: [-0.012, 0.106, -0.128], f: [0.72, -0.1, -0.68], t: [0.15, 0.97, 0.02], along: 0.062 },
+  marksman: { at: [-0.033, 0.082, -0.066], f: [0.45, 0.1, -0.88], t: [0.05, 0.98, 0.15], along: 0.05 },
+  awm: { ...knob(0.024, 0.031, -0.05), r: true }, scout: { ...knob(0.02, 0.066, -0.014), r: true },
+};
 const only = new URLSearchParams(location.search).get('ids')?.split(',');
 for (const [id, sp] of Object.entries(SPEC)) {
   if (only && !only.includes(id)) continue;
@@ -309,11 +318,17 @@ for (const [id, sp] of Object.entries(SPEC)) {
     void gd;
     l = solve('l', { at: [gc[0], gc[1] - 0.004, gc[2] - 0.012], f: [0.42, -0.42, -0.8], t: [0.1, 0.9, -0.42], along: 0.002 }, cloud);
   } else if (sp.l) l = solve('l', sp.l, cloud);
-  let m: Grip | undefined;
+  const mags = MagRig.of(w, WEAPONS.find((x) => x.id === id)!);
+  let m: Grip | undefined, b: Grip | undefined;
   if (MAG[id]) {
     const c2 = new Cloud();
     c2.mesh(w);
     m = solve('l', MAG[id], c2);
+  }
+  if (mags && BOLT[id]) {
+    const c2 = new Cloud();
+    c2.mesh(w);
+    b = solve(BOLT[id].r ? 'r' : 'l', BOLT[id], c2);
   }
   let e: Grip | undefined, s: Grip | undefined;
   const rig = RevolverRig.of(w);
@@ -327,7 +342,7 @@ for (const [id, sp] of Object.entries(SPEC)) {
     e = solve('l', EJECT, open(1, null));
     s = solve('l', LOADER, open(0, new THREE.Vector3()));
   }
-  out[id] = { r, ...(l && { l }), ...(m && { m }), ...(e && { e }), ...(s && { s }) };
+  out[id] = { r, ...(l && { l }), ...(m && { m }), ...(b && { b }), ...(e && { e }), ...(s && { s }) };
 }
 (window as unknown as { info: unknown }).info = out;
 
@@ -357,7 +372,9 @@ ids.forEach((id, row) => {
   holder.add(shown.object, wm);
   sc.add(holder);
   sc.updateMatrixWorld(true);
-  const g = Q.has('mag') && out[id].m ? { r: out[id].r, l: out[id].m } : out[id];
+  MagRig.of(wm, WEAPONS.find((x) => x.id === id)!);
+  const o = out[id];
+  const g = Q.has('mag') && o.m ? { r: o.r, l: o.m } : Q.has('bolt') && o.b ? (BOLT[id].r ? { r: o.b, l: o.l } : { r: o.r, l: o.b }) : o;
   const shoulder = { r: [0.12, -0.42, 0.42], l: [-0.26, -0.42, 0.25] };
   shown.update(gripToWorld(g.r, 'r', I4), g.l ? gripToWorld(g.l, 'l', I4) : null, { scale: S, shoulder, pole: ARM.rifle.pole });
   const two = g.l && Math.abs(g.l.p[2] - g.r.p[2]) > 0.09;

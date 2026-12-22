@@ -7,6 +7,7 @@ import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambienc
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
 import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
 import { REVOLVER_RELOAD } from '../render/revolver';
+import { RELOAD, shellTimes } from '../render/magazine';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
 interface LiveEmitter {
@@ -865,12 +866,13 @@ export class AudioEngine {
   }
 
   /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
-  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize) {
+  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent) {
     const o = this.out(pos, 1, 20, 0.7);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const rt = def.reloadTime;
     const c = def.category;
+    const empty = spent >= def.magSize;
     let ok: boolean;
     if (def.id === 'magnum') {
       // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – Schnelllader hinein – Trommel zu
@@ -881,18 +883,21 @@ export class AudioEngine {
       this.clip('pistol_in', o.node, t + rt * (E.insert - 0.03), { rate: 0.92 });
       this.clip('dry', o.node, t + rt * (E.close - 0.02), { rate: 0.7, gain: 1.2 });
     } else if (c === 'pistol') {
-      ok = this.clip('pistol_out', o.node, t + rt * 0.22);
-      this.clip('pistol_in', o.node, t + rt * 0.56);
+      const E = RELOAD.pistol;
+      ok = this.clip('pistol_out', o.node, t + rt * E.out);
+      this.clip('pistol_in', o.node, t + rt * E.in);
+      if (empty) this.clip('rifle_bolt', o.node, t + rt * E.bolt - 0.02, { rate: 1.45, gain: 0.7 }); // Schlitten schnellt vor
     } else if (c === 'shotgun') {
-      const n = Math.max(2, Math.min(6, def.magSize));
+      // eine Patrone je Klick, passend zur Hand
       ok = true;
-      for (let i = 0; i < n; i++) ok = this.clip('shell', o.node, t + rt * (0.12 + (0.62 * i) / n), { rate: 0.95 + Math.random() * 0.1 }) && ok;
-      this.clip('rack', o.node, t + rt * 0.84);
+      for (const at of shellTimes(Math.max(1, loaded))) ok = this.clip('shell', o.node, t + rt * at - 0.08, { rate: 0.95 + Math.random() * 0.1 }) && ok;
+      if (empty) this.clip('rack', o.node, t + rt * RELOAD.shells.bolt);
     } else {
-      // Magazin raus – rein (passt zum Einrasten der Animation bei 62 %) – Durchladen
-      ok = this.clip('rifle_out', o.node, t + rt * 0.25);
-      this.clip('rifle_in', o.node, t + rt * 0.6);
-      this.clip(c === 'sniper' ? 'bolt' : 'rifle_bolt', o.node, t + rt * 0.8);
+      // Magazin raus – rein – Durchladen (nur wenn leergeschossen)
+      const E = RELOAD.mag;
+      ok = this.clip('rifle_out', o.node, t + rt * E.out);
+      this.clip('rifle_in', o.node, t + rt * E.in);
+      if (empty) this.clip(c === 'sniper' ? 'bolt' : 'rifle_bolt', o.node, t + rt * E.bolt);
     }
     if (ok) return;
     this.mechClick(o.node, t + 0.15, 1);

@@ -26,6 +26,6 @@ const one = (h) => `{ p: ${arr(h.p)}, f: ${arr(h.f)}, t: ${arr(h.t)}, c: ${arr(h
 const body = Object.entries(g).map(([id, v]) => `  ${id}: {\n${Object.entries(v).map(([k, h]) => `    ${k}: ${one(h)},`).join('\n')}\n  },`);
 fs.writeFileSync(
   new URL('../../apps/web/src/game/render/grips.gen.ts', import.meta.url),
-  `import type { Grip } from './fparms';\n\n/** Erzeugt von tools/assets/write_grips.mjs (Löser: apps/web/dev/grips.ts) – nicht von Hand ändern.\n * r = rechte Hand am Griff, l = linke Hand am Vorderschaft bzw. stützend, m = linke Hand am Magazin\n * nur Revolver: e = Handballen am Ausstoßer, s = linke Hand mit Schnelllader */\nexport const GRIPS: Record<string, { r: Grip; l?: Grip; m?: Grip; e?: Grip; s?: Grip }> = {\n${body.join('\n')}\n};\n`,
+  `import type { Grip } from './fparms';\n\n/** Erzeugt von tools/assets/write_grips.mjs (Löser: apps/web/dev/grips.ts) – nicht von Hand ändern.\n * r = rechte Hand am Griff, l = linke Hand am Vorderschaft bzw. stützend, m = linke Hand am Magazin\n * b = Hand am Durchladehebel (links; bei awm und scout rechts)\n * nur Revolver: e = Handballen am Ausstoßer, s = linke Hand mit Schnelllader */\nexport const GRIPS: Record<string, { r: Grip; l?: Grip; m?: Grip; b?: Grip; e?: Grip; s?: Grip }> = {\n${body.join('\n')}\n};\n`,
 );
 console.log(Object.keys(g).length, 'Waffen geschrieben');

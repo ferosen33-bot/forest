@@ -99,10 +99,10 @@ wurden im Dezember 2026 direkt über die Sketchfab-Download-API bezogen, die üb
 
 **Änderungen** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung (Lauf nach −Z), Normierung auf Länge 1,
 Ursprung am Griff, Geometrie vereinfacht (Wasp, Breacher, Swift Scout, Falcon Carbine), Materialien zu einem Textur-Atlas
-zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils abgedunkelt (Wasp), Schriftzüge/Wappen aus den Texturen entfernt (Tempest, Basilisk, Rauchgranate),
+zusammengefasst, Magazin/Verschluss/Schlitten/Pumpgriff als eigene Teile abgetrennt (`tools/assets/split_parts.py`), Texturen verkleinert/neu kodiert, Grundfarbe teils abgedunkelt (Wasp), Schriftzüge/Wappen aus den Texturen entfernt (Tempest, Basilisk, Rauchgranate),
 oranger Vordergriff der Lancer DMR dunkelgrau eingefärbt.
 Bei Kestrel P9 und Mako MP wurden alle Materialien auf undurchsichtig gestellt. Beim Swift Scout wird
-im Spiel ein prozedurales Zielfernrohr ergänzt. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
+im Spiel ein prozedurales Zielfernrohr ergänzt; Swift Scout und Vector .45 bekommen ein prozedurales Magazin (im Original keines vorhanden). Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
 Verbindung zu diesem Projekt.
 
 ## Map-Props – Poly Haven (CC0) und Sketchfab-Autoren (CC BY 4.0)

@@ -2,6 +2,7 @@
  * Entwicklerwerkzeug (nicht Teil des Builds): alle Waffen in der Ego-Ansicht auf einem Blatt.
  *   http://localhost:5199/dev/viewmodel.html?ids=ak,m4&team=aegis&reload=0.4&w=640&cols=3&fov=68
  *   Zombie-Klauen: ?ids=claws&team=zombie&slash=-1,0.2,0.4,0.55 (Zeitpunkt im Schlag)
+ *   Nach dem Schuss (Schlitten, Repetieren): ?ids=awm,breacher&mag=4&shot=0.02,0.4,0.6 (Sekunden)
  */
 import * as THREE from 'three';
 import { WEAPONS, type GunState } from '@strike/shared';
@@ -12,7 +13,8 @@ import { Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 const Q = new URLSearchParams(location.search);
 const ids = (Q.get('ids') ?? 'p9,vector45,magnum,wasp,mako,breacher,tempest,ak,m4,falcon,marksman,awm,scout,knife,frag,flash').split(',');
 const slashes = Q.get('slash')?.split(',').map(Number);
-const reload = slashes ?? (Q.get('reload') ?? '-1').split(',').map(Number);
+const shots = Q.get('shot')?.split(',').map(Number);
+const reload = slashes ?? shots ?? (Q.get('reload') ?? '-1').split(',').map(Number);
 const team = (Q.get('team') ?? 'raven') as 'raven';
 const cols = +(Q.get('cols') ?? 4), w = +(Q.get('w') ?? 480), crop = Q.has('crop'), h = Math.round((w * 9) / 16);
 const cells = ids.flatMap((id) => reload.map((r) => [id, r] as const));
@@ -34,7 +36,10 @@ cells.forEach(([id, rel], i) => {
   const gun = { slots: [{ id, mag: +(Q.get('mag') ?? 0), reserve: 90 }], active: 0, time: 100, drawEnd: 0, reloadEnd: 0 } as unknown as GunState;
   const step = (dt: number) => vm.update(dt, 0, gun, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
   for (let k = 0; k < 90; k++) step(1 / 60);
-  if (rel >= 0 && !slashes) {
+  if (shots) {
+    vm.onShot(def);
+    for (let k = 0; k < 30; k++) step(rel / 30);
+  } else if (rel >= 0 && !slashes) {
     // Nachladen von Anfang an durchspielen (fallende Hülsen)
     gun.reloadEnd = 100 + def.reloadTime;
     const n = Math.max(1, Math.round((rel * def.reloadTime) / (1 / 60)));

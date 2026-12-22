@@ -143,10 +143,35 @@ function clampRoughness(mt: THREE.MeshStandardMaterial) {
   mt.customProgramCacheKey = () => 'roughClamp';
 }
 
+/**
+ * Bewegliche Teile (split_parts.py) teilen sich die Punktlisten mit dem Waffenkörper: für Figuren und Vorschau, wo sich
+ * nichts bewegt, wieder zu einem Mesh zusammenfassen (ein Draw Call statt drei).
+ */
+const joined = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, THREE.BufferGeometry>();
+export function joinParts(inst: THREE.Object3D) {
+  const meshes: THREE.Mesh[] = [];
+  inst.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
+  for (const body of meshes) {
+    const P = body.geometry.getAttribute('position');
+    const parts = meshes.filter((m) => m.geometry.getAttribute('position') === P && m.material === body.material);
+    if (parts[0] !== body || parts.length < 2) continue;
+    let g = joined.get(P);
+    if (!g) {
+      g = body.geometry.clone();
+      for (const [k, a] of Object.entries(body.geometry.attributes)) g.setAttribute(k, a);
+      g.setIndex(parts.flatMap((m) => Array.from(m.geometry.index!.array)));
+      joined.set(P, g);
+    }
+    body.geometry = g;
+    for (const m of parts.slice(1)) m.removeFromParent();
+  }
+}
+
 /** Fügt das geladene Modell (skaliert auf die Waffenlänge) in die Gruppe ein. */
 function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerson: boolean) {
   g.clear();
   const inst = root.clone(true);
+  if (!firstPerson) joinParts(inst);
   inst.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -197,24 +222,35 @@ function buildScope(y: number, z0: number, z1: number, firstPerson: boolean): TH
   // Profil entlang der Achse (h von hinten nach vorne)
   lathe(
     [
-      [0.0, 0],
-      [0.02, 0],
+      // Okular und Objektiv: Rand mit zurückgesetzter Linse
+      [0.0, 0.005],
+      [0.0168, 0.005],
+      [0.0172, 0.0046],
+      [0.0172, 0.0005],
+      [0.0177, 0],
+      [0.0195, 0],
+      [0.02, 0.0005],
       [0.02, len * 0.16],
       [r, len * 0.24],
       [r, len * 0.7],
       [0.025, len * 0.84],
-      [0.025, len],
-      [0.0, len],
+      [0.025, len - 0.0005],
+      [0.0245, len],
+      [0.0227, len],
+      [0.0222, len - 0.0005],
+      [0.0222, len - 0.0046],
+      [0.0218, len - 0.005],
+      [0.0, len - 0.005],
     ],
     z0,
   );
   for (const [z, gl] of [
-    [z0 + 0.0005, 0.0185],
-    [z1 - 0.0005, 0.0235],
+    [z0 - 0.0045, 0.0171],
+    [z1 + 0.0045, 0.0221],
   ]) {
     const lens = new THREE.Mesh(new THREE.CircleGeometry(gl, seg), glass);
     lens.position.set(0, y, z);
-    if (z === z0 + 0.0005) lens.rotation.y = Math.PI;
+    if (z < z0 - len / 2) lens.rotation.y = Math.PI; // Objektiv schaut nach vorn
     s.add(lens);
   }
   // Türme

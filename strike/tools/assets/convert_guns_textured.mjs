@@ -65,7 +65,7 @@ const GUNS = {
   ak: { muzzle: '+X', grip: [0.33, 0.4], detail: true }, // AK-47 (billyjackman3d)
   m4: { muzzle: '-X', grip: [0.33, 0.42], detail: true }, // M4A1 (TORI106)
   // Kar98k ohne Zielfernrohr – das Fernrohr ergänzt weaponModels.ts (scope: [Höhe, hinten, vorne] in Längeneinheiten)
-  scout: { muzzle: '+X', grip: [0.28, 0.45], simplify: 0.5, scope: [0.05, 0.02, -0.3] },
+  scout: { muzzle: '+X', grip: [0.28, 0.45], simplify: 0.5, scope: [0.114, 0.02, -0.3] },
 };
 
 const atlas = makeAtlas(sharp);
