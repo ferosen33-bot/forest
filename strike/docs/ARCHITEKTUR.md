@@ -63,6 +63,9 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   Abschnittsziel und Abstand zur nächsten Bedrohung (alle 0,4 s, Reichweite 10). Bei Bedrohung auf kurzem Weg suchen
   sie im Umkreis von 6 Feldern den Punkt mit dem meisten Abstand, bevorzugt in Routenrichtung und auf offener Fläche;
   sonst schießen sie in der Bewegung und folgen der Route. Infizierende Spielerzombies haben Vorrang vor der Horde.
+  Drei Maps (Outbreak, Last Train, Whiteout). Einstiegspunkte eines Abschnitts gelten schon, sobald der vorige geschafft ist:
+  Sie müssen hinter der Gruppe liegen, und der Ausgang eines Raums nicht hinter dem Zugang der Verfolger. `MapDef.storm`
+  (nur Optik) schaltet über `themeFor()` dichten Nebel und das Schneetreiben aus `snowstorm.ts` ein.
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 
 ## Ranked / Matchmaking

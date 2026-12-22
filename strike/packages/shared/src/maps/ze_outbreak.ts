@@ -75,7 +75,7 @@ export function buildZeOutbreak() {
         label: 'Marktplatz',
         // Haltepunkt am Westrand vor Tor 3: erst den Platz queren, dann mit dem Rücken zum Ausgang verteidigen
         trigger: zone(-9, -1, -68, 14, 6, -44),
-        action: { kind: 'hold', seconds: 24, opens: ['gate3'] },
+        action: { kind: 'hold', seconds: 26, opens: ['gate3'] },
         closes: ['gate2'],
         zombieSpawns: [sp(66, -68, Math.PI / 2), sp(60, -36, Math.PI / 2), sp(44, -70, Math.PI / 2)],
       },
@@ -83,7 +83,7 @@ export function buildZeOutbreak() {
         id: 's4',
         label: 'Helikopter',
         trigger: zone(-60, -1, -64, -40, 6, -52),
-        action: { kind: 'evac', seconds: 18, zone: zone(-78, -2, -78, -66, 8, -40) },
+        action: { kind: 'evac', seconds: 22, zone: zone(-78, -2, -78, -66, 8, -40) },
         // Schleuse: Tor 3 schließt 8 s nach Erreichen der Brücke – wer bis dahin nicht durch ist (Mensch oder Zombie), bleibt draußen
         seal: { door: 'gate3', after: 8 },
         zombieSpawns: [sp(-4, -58, -Math.PI / 2), sp(-2, -62, -Math.PI / 2)],

@@ -18,6 +18,7 @@ import { buildFacades, NF_WALL } from './facades';
 import { buildDecals } from './decals';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
+import { Snowstorm } from './snowstorm';
 import { buildSiteHolo, holoFloorEmblem } from './holo';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -41,6 +42,8 @@ export interface ThemeDef {
   backdrop: 'city' | 'harbor' | 'mountains' | 'neon_city' | 'flat';
   /** Regen (Tropfen, Spritzer, nasser Boden) */
   rain?: boolean;
+  /** Schneesturm (siehe themeFor) */
+  storm?: boolean;
   outerMat: MaterialId;
 }
 
@@ -53,6 +56,13 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
   outbreak: { skyTop: 0x2a2436, skyHorizon: 0xb5582e, ground: 0x4a3c34, fog: 0x6e4a3a, fogDensity: 0.011, sunColor: 0xff9a5a, sunIntensity: 1.6, sunDir: [0.75, 0.22, 0.3], hemiSky: 0x8a6a7a, hemiGround: 0x3a2a24, hemiIntensity: 0.7, exposure: 1.15, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'asphalt' },
   ruins: { skyTop: 0x5c6670, skyHorizon: 0xa8a6a0, ground: 0x6a645a, fog: 0x8a8880, fogDensity: 0.008, sunColor: 0xfff0e0, sunIntensity: 1.8, sunDir: [0.3, 0.6, 0.4], hemiSky: 0xa0a8b0, hemiGround: 0x5a544a, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'dirt' },
 };
+
+/** Umgebung einer Map; im Schneesturm trüber, kühler und mit kurzer Sicht (Berge und Wahrzeichen verschwinden im Weiß). */
+export function themeFor(map: Pick<MapDef, 'theme' | 'storm'>): ThemeDef {
+  const t = THEMES[map.theme];
+  if (!map.storm) return t;
+  return { ...t, fogDensity: 0.026, sunIntensity: t.sunIntensity * 0.35, hemiIntensity: t.hemiIntensity * 0.85, exposure: t.exposure * 0.86, backdrop: 'flat', storm: true };
+}
 
 export interface RenderQuality {
   textures: 'low' | 'high';
@@ -612,6 +622,7 @@ export class MapRenderer {
   private disposables: { dispose(): void }[] = [];
   /** Partikel (Schnee/Staub), folgen der Kamera */
   weather: THREE.Points | null = null;
+  storm: Snowstorm | null = null;
   rain: Rain | null = null;
   /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
   reflection: PlanarReflection | null = null;
@@ -620,7 +631,7 @@ export class MapRenderer {
     readonly map: MapDef,
     readonly quality: RenderQuality,
   ) {
-    this.theme = THEMES[map.theme];
+    this.theme = themeFor(map);
     this.group.name = `map:${map.id}`;
     this.buildGeometry();
     this.buildFacadeDetail();
@@ -1205,6 +1216,7 @@ export class MapRenderer {
     AMBIENT_TIME.value = t;
     for (const a of this.animated) a(t, dt);
     this.rain?.update(t, camPos);
+    this.storm?.update(t, camPos);
     if (this.weather) {
       this.weather.position.set(camPos.x, camPos.y, camPos.z);
       const pos = this.weather.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1724,6 +1736,12 @@ export class MapRenderer {
       this.group.add(this.rain.group);
       this.disposables.push(this.rain);
     }
+    if (T.storm) {
+      this.storm = new Snowstorm(this.map, this.quality.decorDetail);
+      this.group.add(this.storm.group);
+      this.disposables.push(this.storm);
+      return;
+    }
     if (!T.snow && !T.dust) return;
     const count = Math.round((T.snow ? 2600 : 900) * (0.4 + this.quality.decorDetail * 0.6));
     const arr = new Float32Array(count * 3);
@@ -1764,7 +1782,7 @@ export class MapRenderer {
     this.group.add(outer);
     const rnd = (i: number) => (hash32(i, this.map.id.length * 77) % 10000) / 10000;
     // Wahrzeichen weit hinter der Begrenzung (reine Kulisse); dort keine Kulissenhäuser
-    const lm = buildLandmark(this.map.theme, cx, cz, T.fogDensity, T.sunDir, this.quality.decorDetail);
+    const lm = T.storm ? null : buildLandmark(this.map.theme, cx, cz, T.fogDensity, T.sunDir, this.quality.decorDetail);
     if (lm) {
       this.landmarkSpot = lm;
       this.group.add(lm.group);

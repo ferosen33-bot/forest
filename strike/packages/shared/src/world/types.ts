@@ -231,6 +231,8 @@ export interface MapDef {
   subtitle: string;
   mode: 'bomb' | 'zombie' | 'training';
   theme: ThemeId;
+  /** Schneesturm: dichter Nebel und vom Wind getriebener Schnee (nur Optik) */
+  storm?: boolean;
   bounds: Zone;
   brushes: Brush[];
   ramps: Ramp[];

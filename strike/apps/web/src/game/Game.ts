@@ -61,7 +61,7 @@ import { GroundWeapons } from './render/groundWeapons';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
-import { MapRenderer, THEMES } from './render/mapRenderer';
+import { MapRenderer, themeFor } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
 import { GRADES } from './render/grade';
 import { RAYS } from './render/rays';
@@ -388,7 +388,7 @@ export class Game {
     };
     this.mapR = new MapRenderer(map, quality);
     this.scene.add(this.mapR.group);
-    const theme = THEMES[map.theme];
+    const theme = themeFor(map);
     // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
     const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45] };
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
@@ -436,7 +436,7 @@ export class Game {
     this.vm.skinOf = (w) => this.s.skins[w];
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
     this.rs.setGrade(GRADES[map.theme]);
-    this.rs.setSun(this.mapR.sunDirection, THEMES[map.theme].night ? null : (RAYS[map.theme] ?? null));
+    this.rs.setSun(this.mapR.sunDirection, theme.night ? null : (RAYS[map.theme] ?? null));
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
     // Trainingsziele
@@ -1852,7 +1852,7 @@ export class Game {
     if (this.vm && this.team && this.vmTeam !== this.team) {
       this.vmTeam = this.team;
       const kind = this.info?.mode === 'zombie' ? (this.team === 2 ? 'zombie' : 'survivor') : this.team === 2 ? 'aegis' : 'raven';
-      const theme = this.map ? THEMES[this.map.theme] : null;
+      const theme = this.map ? themeFor(this.map) : null;
       this.vm.dispose();
       this.vm = new Viewmodel(this.s.viewmodelFov, theme, kind);
       this.vm.skinOf = (w) => this.s.skins[w];

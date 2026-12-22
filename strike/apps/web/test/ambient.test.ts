@@ -14,7 +14,7 @@ const inputs = (id: string) => {
 };
 
 describe('Umgebungsbewegung (Dampf, Vögel)', () => {
-  const maps = ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'training'];
+  const maps = ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout', 'training'];
 
   it('deterministisch; Dampf nur an Kanaldeckeln und Dachlüftern, mit Obergrenzen', () => {
     for (const id of maps) {

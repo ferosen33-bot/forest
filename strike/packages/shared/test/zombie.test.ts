@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { anglesFromDir, Simulation, ZE_MUTATIONS, ZombieMode, ZOMBIE, type SimEvent } from '../src';
+import { anglesFromDir, Simulation, ZE_MUTATIONS, ZOMBIE_MAPS, ZombieMode, ZOMBIE, type SimEvent } from '../src';
 import { BTN, cmd, drive, resetSeqs } from './simhelpers';
 
 beforeEach(() => resetSeqs());
@@ -245,5 +245,34 @@ describe('Zombie Escape', () => {
     };
     expect(ZOMBIE.smallGroupFull).toBeGreaterThan(3);
     expect(peak(ZOMBIE.smallGroupMin)).toBeLessThan(peak(1));
+  });
+
+  it.each(ZOMBIE_MAPS.map((id) => [id]))('%s: Bot-Überlebende finden in jedem Abschnitt einen Weg zum Ziel (auch zur Evakuierung)', (id) => {
+    const sim = new Simulation({ mode: 'zombie', mapId: id, seed: 4 });
+    const bot = sim.addBot(1);
+    drive(sim, 21 * 64);
+    const mode = sim.mode as unknown as { stage: number; stageStarted: boolean; goalCache: Map<number, unknown>; routeAt: number };
+    const stages = sim.map.ze!.stages;
+    expect(stages[stages.length - 1].action.kind).toBe('evac');
+    for (let i = 0; i < stages.length; i++) {
+      mode.stage = i;
+      mode.stageStarted = stages[i].action.kind === 'evac';
+      mode.goalCache.clear();
+      mode.routeAt = -99;
+      const goal = sim.botGoal!(bot)!;
+      expect(goal.pos, stages[i].id).toBeTruthy();
+      expect(sim.nav.nearest(goal.pos!, 6), `${id} ${stages[i].id}`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('Der Rundenverlauf hängt vom Startwert ab (nicht jede erste Runde gleich)', () => {
+    const mothers = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak', seed });
+      for (let i = 0; i < 8; i++) sim.addBot(1);
+      drive(sim, 21 * 64);
+      for (const p of sim.players.values()) if (p.team === 2) mothers.add(p.id);
+    }
+    expect(mothers.size).toBeGreaterThan(2);
   });
 });

@@ -215,7 +215,13 @@ export class BotBrain {
         const next = g && this.followPath(g, now);
         if (next) moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
       }
-      if (p.zclass) moveDir = { x: d.x, y: 0, z: d.z };
+      if (p.zclass) {
+        // Zombies: geradeaus nur bei freier Bahn auf Kniehöhe, sonst um das Hindernis herum
+        const knee = { x: p.move.pos.x, y: p.move.pos.y + 0.55, z: p.move.pos.z };
+        const free = dist < 2.5 || (Math.abs(t.pos.y - p.move.pos.y) < 1 && sim.world.lineOfSight(knee, { x: t.pos.x, y: t.pos.y + 0.55, z: t.pos.z }));
+        const next = free ? null : this.followPath(t.pos, now);
+        moveDir = next ? { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z } : { x: d.x, y: 0, z: d.z };
+      }
       if (p.zclass && dist < 2.2) cmd.buttons |= BTN.ATTACK;
     } else if (this.nadeStep(now, dt, cmd)) {
       moveDir = null;

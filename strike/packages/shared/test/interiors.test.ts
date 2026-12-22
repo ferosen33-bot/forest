@@ -4,7 +4,7 @@ import { INTERIOR_PROPS, type InteriorKind } from '../src/world/types';
 
 /** Einrichtung überdachter Räume (MapBuilder.furnishInteriors): Regale, Spinde, Werkbänke */
 describe('Innenräume', () => {
-  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain']) {
+  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
     const m = getMap(id);
     const items = m.decor.filter((d) => d.kind in INTERIOR_PROPS);
     it(`${id}: eingerichtet, jeder Gegenstand mit genau einer Kollision in Darstellungsgröße, an einer Wand, unter Dach`, () => {

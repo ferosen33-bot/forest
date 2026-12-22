@@ -64,6 +64,8 @@ export class ZombieMode implements GameMode {
   private stages: ZeStage[];
   /** Mutation der laufenden Runde */
   mutation: ZeMutationId = 'none';
+  /** Zufall der Runde: wer Mutterzombie wird, Waffen, Zusammensetzung der Horde */
+  private salt = 0;
   /** Spieler-ID im „Letzten Gefecht“ (0 = keiner) */
   lastStand = 0;
   private startHumans = 0;
@@ -134,6 +136,7 @@ export class ZombieMode implements GameMode {
 
   startRound() {
     this.round++;
+    this.salt = Math.floor(this.sim.rng() * 1e9);
     this.stage = 0;
     this.stageStarted = false;
     this.switched = false;
@@ -181,7 +184,7 @@ export class ZombieMode implements GameMode {
     giveWeapon(p.gun, 'knife');
     giveWeapon(p.gun, 'p9');
     const prim = ['mako', 'falcon', 'breacher', 'wasp', 'tempest'];
-    giveWeapon(p.gun, prim[hash32(p.id, this.round) % prim.length]);
+    giveWeapon(p.gun, prim[hash32(p.id, this.salt) % prim.length]);
     // Begrenzte Ressourcen: Reserve halbiert, Nachschub an Checkpoints
     for (const s of [1, 2] as const) {
       const h = p.gun.slots[s];
@@ -233,7 +236,7 @@ export class ZombieMode implements GameMode {
       if (now >= this.phaseEnd) {
         const humans = [...this.sim.players.values()].filter((p) => p.alive && p.team === 1);
         const count = humans.length >= 2 ? Math.max(1, Math.round(humans.length * ZOMBIE.motherZombieRatio)) : 0;
-        const order = humans.sort((a, b) => hash32(a.id, this.round) - hash32(b.id, this.round));
+        const order = humans.sort((a, b) => hash32(a.id, this.salt) - hash32(b.id, this.salt));
         this.awakenUntil.clear();
         for (let i = 0; i < count; i++) {
           this.makeZombie(order[i], true, this.zombieSpawn());
@@ -509,8 +512,8 @@ export class ZombieMode implements GameMode {
       });
     if (!scored.length) return;
     scored.sort((a, b) => a.dmin - b.dmin);
-    const pick = scored[hash32(this.sim.tick, this.nextNpc) % Math.min(3, scored.length)].s;
-    const roll = hash32(this.nextNpc, 5) % 100;
+    const pick = scored[hash32(this.sim.tick, this.nextNpc, this.salt) % Math.min(3, scored.length)].s;
+    const roll = hash32(this.nextNpc, 5, this.salt) % 100;
     const [pNormal, pSprint] = this.mutation === 'sprinter' ? [25, 92] : this.mutation === 'giants' ? [40, 50] : [62, 88];
     const type: 0 | 1 | 2 = roll < pNormal ? 0 : roll < pSprint ? 1 : 2;
     const hpScale = 0.7 + Math.min(16, humans.length) * 0.035;
@@ -679,12 +682,13 @@ export class ZombieMode implements GameMode {
       cz = (z.min.z + z.max.z) / 2;
     const ox = ((hash32(p.id, 3) % 1000) / 1000 - 0.5) * (z.max.x - z.min.x) * spread * 2;
     const oz = ((hash32(p.id, 4) % 1000) / 1000 - 0.5) * (z.max.z - z.min.z) * spread * 2;
-    return { pos: { x: cx + ox, y: z.min.y + 0.5, z: cz + oz }, walk: false };
+    return { pos: { x: cx + ox, y: this.zoneFloor, z: cz + oz }, walk: false };
   }
 
   // Bot-Hilfsfelder (nur für Bots; Server-Kosten gemessen in scratch/ze): Weg zum Abschnittsziel, Abstand zur nächsten Bedrohung
   private routeField: Float32Array | null = null;
   private routeKey = '';
+  private zoneFloor = 0;
   private routeAt = 0;
   private threatField: Float32Array | null = null;
   private threatAt = -1;
@@ -695,7 +699,11 @@ export class ZombieMode implements GameMode {
     if (key !== this.routeKey || now - this.routeAt > 3) {
       this.routeKey = key;
       this.routeAt = now;
-      this.routeField = nav.distanceField(nav.nodesInZone(z), 400);
+      const nodes = nav.nodesInZone(z);
+      this.routeField = nav.distanceField(nodes, 400);
+      // Zonen beginnen unter dem Boden; mit deren Unterkante fände die Wegsuche kein Ziel und die Bots blieben stehen
+      const ys = nodes.map((n) => nav.ys[n]).sort((a, b) => a - b);
+      this.zoneFloor = ys[Math.floor(ys.length / 10)] ?? z.min.y + 1; // unterste Ebene, nicht Dach oder Kisten
     }
     if (now - this.threatAt >= 0.4) {
       this.threatAt = now;
