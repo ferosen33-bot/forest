@@ -96,7 +96,8 @@ wurden im Dezember 2026 direkt über die Sketchfab-Download-API bezogen, die üb
 
 **Änderungen** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung (Lauf nach −Z), Normierung auf Länge 1,
 Ursprung am Griff, Geometrie vereinfacht (Wasp, Breacher, Swift Scout, Falcon Carbine), Materialien zu einem Textur-Atlas
-zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils entsättigt (Tempest) bzw. abgedunkelt (Wasp).
+zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils entsättigt (Tempest) bzw. abgedunkelt (Wasp),
+oranger Vordergriff der Lancer DMR dunkelgrau eingefärbt.
 Bei Kestrel P9 und Mako MP wurden alle Materialien auf undurchsichtig gestellt. Beim Swift Scout wird
 im Spiel ein prozedurales Zielfernrohr ergänzt. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
 Verbindung zu diesem Projekt.
@@ -136,6 +137,16 @@ Leitwerk.
   https://opengameart.org/content/ultimate-gun-pack (OBJ/MTL).
 - Konvertiert mit `tools/assets/convert_guns.mjs`; die Materialien werden im Spiel durch PBR-Materialien ersetzt.
   Die Schusswaffen dieses Pakets wurden durch die oben genannten CC-BY-Modelle ersetzt.
+
+## Ego-Arme (Handschuhe und Ärmel) – bobeer (CC BY 4.0)
+
+This work is based on "Gloves for fps game" (https://sketchfab.com/3d-models/gloves-for-fps-game-3b321da343714e9597e3e86af8a0a7a6)
+by bobeer (https://sketchfab.com/bobeer) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+**Änderungen** (mit `tools/assets/prepare_fparms.py`): linker Arm gespiegelt als rechter Arm, Skelett umbenannt und
+Handgelenk verlegt, Netz einmal unterteilt, Texturen verkleinert, Stoff und Handschuhe je Team umgefärbt (Raven, Aegis;
+Survivor nutzt die Originalfarben). Griffhaltungen je Waffe sind eigene Arbeit (`apps/web/dev/grips.ts`).
+Der Autor steht in keiner Verbindung zu diesem Projekt.
 
 ## Spielfiguren und Animationen – Quaternius (CC0)
 

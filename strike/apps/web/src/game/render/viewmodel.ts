@@ -3,7 +3,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
-import { FirstPersonArms, onRigReady, rigReady, type HandPose } from './rig';
+import { FirstPersonArms, onRigReady, type HandPose } from './rig';
+import { FpArms, gripToWorld, mixTargets, onFpArmsReady } from './fparms';
+import { ARM as FP, WEAPON_POSE } from './grips';
+import { GRIPS } from './grips.gen';
 import type { ThemeDef } from './mapRenderer';
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
@@ -27,39 +30,20 @@ class Spring3 {
   }
 }
 
-/** Handposen für die Ego-Arme (Halter-Raum); per Augenmaß an den Waffenmodellen eingestellt */
-const ARM = {
-  /** Kontaktpunkt rechte Handfläche (unterhalb des Griff-Ursprungs) */
-  rContact: [0.0, -0.035, 0.012] as [number, number, number],
-  rFingers: [-0.3, -0.2, -0.93],
-  rThumb: [0, 0.95, -0.3],
-  /** relativ zum Vorderschaft-Punkt der alten Box-Hand */
-  lContact: [-0.015, -0.01, 0],
-  lFingers: [0.75, -0.6, -0.1],
-  lThumb: [0, 0.1, -1],
-  lPistolContact: [-0.01, -0.015, 0.0],
-  lPistolFingers: [0.45, -0.25, -0.85],
-  lPistolThumb: [0, 0.9, -0.3],
+/** Haltung der Zombie-Arme (Halter-Raum) */
+const CLAWS = {
+  contact: [0.0, -0.035, 0.012] as [number, number, number],
+  fingers: [-0.3, -0.2, -0.93],
+  thumb: [0, 0.95, -0.3],
   /** Handgelenk → Handflächenmitte entlang der Mittelhand, und Handdicke */
   palm: 0.06,
   thick: 0.028,
   scale: 0.9,
-  /**
-   * Schultergelenke (Kamera-Raum). Wie bei Viewmodels üblich liegen sie unterhalb des Bildes und näher an der
-   * Waffe als am echten Körper (Armlänge bleibt unverändert, sonst verzerrt das Handgelenk).
-   */
   rShoulder: [0.25, -0.3, 0.02],
   lShoulder: [-0.03, -0.3, -0.24],
-  /** Ellbogenrichtung relativ zur Schulter */
   rPole: [0.6, -0.8, 0.1],
   lPole: [-0.6, -0.8, 0],
-  /** Pistole: beidhändiger Anschlag, Ellbogen nach außen */
-  lPistolShoulder: [-0.15, -0.3, -0.05],
-  lPistolPole: [-1, -0.5, 0.2],
-  rPistolPole: [0.9, -0.5, 0.2],
 };
-// nur im Entwicklungsmodus zum Feinjustieren erreichbar
-if (import.meta.env.DEV) (window as unknown as { __arm: typeof ARM }).__arm = ARM;
 
 interface Casing {
   mesh: THREE.Mesh;
@@ -82,8 +66,9 @@ export class Viewmodel {
   private def: WeaponDef | null = null;
   private rightArm: THREE.Group;
   private leftArm: THREE.Group;
-  /** echte Arme (Körpermodell); bis sie geladen sind, die einfachen Box-Arme */
-  private fpArms: FirstPersonArms | null = null;
+  /** echte Arme; bis sie geladen sind, die einfachen Box-Arme */
+  private fpArms: FpArms | null = null;
+  private zombieArms: FirstPersonArms | null = null;
   private disposed = false;
   private muzzleSprite: THREE.Sprite;
   private muzzleSprite2: THREE.Sprite;
@@ -155,15 +140,16 @@ export class Viewmodel {
     this.leftArm = mkArm();
     this.leftArm.scale.x = -1; // gespiegelt
     this.holder.add(this.rightArm, this.leftArm);
-    this.holder.scale.setScalar(0.85);
+    this.holder.scale.setScalar(FP.holder);
     const makeArms = () => {
       if (this.disposed) return;
-      this.fpArms = new FirstPersonArms('male', { look: team });
-      this.camera.add(this.fpArms.object);
+      if (team === 'zombie') this.zombieArms = new FirstPersonArms('male', { look: team });
+      else this.fpArms = new FpArms(team);
+      this.camera.add((this.fpArms ?? this.zombieArms)!.object);
       this.rightArm.visible = this.leftArm.visible = false;
     };
-    if (rigReady()) makeArms();
-    else onRigReady(makeArms);
+    if (team === 'zombie') onRigReady(makeArms);
+    else onFpArmsReady(makeArms);
     this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffb26a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
@@ -174,29 +160,33 @@ export class Viewmodel {
   }
 
   /**
-   * Hände per IK an die Waffe (Halter-Raum, Lauf nach −Z). Vorgegeben sind Kontaktpunkt der Handfläche,
-   * Richtung der Mittelhand und Daumenseite; das Handgelenk liegt dahinter (−Mittelhand) und zum Handrücken hin.
+   * Hände per IK an die Waffe: Griffhaltung je Waffe aus grips.gen.ts. Beim Nachladen wandert die linke Hand
+   * (`toMag` 0..1) an das Magazin und mit ihm um `magDrop` nach unten.
    */
-  private updateArms(dt: number, cat: string | undefined, left: THREE.Vector3, useLeft: boolean) {
+  private updateArms(toMag: number, magDrop: number) {
     this.camera.updateMatrixWorld(true);
     const M = this.holder.matrixWorld;
-    const S = ARM.scale;
-    const pose = (c: THREE.Vector3, f: number[], t: number[], rightHand: boolean): HandPose => {
-      const fingers = new THREE.Vector3(f[0], f[1], f[2]).normalize();
-      const thumb = new THREE.Vector3(t[0], t[1], t[2]).normalize();
-      const backN = new THREE.Vector3().crossVectors(fingers, thumb).normalize();
-      if (!rightHand) backN.negate();
-      const wrist = c.clone().addScaledVector(fingers, -ARM.palm * S).addScaledVector(backN, ARM.thick * S);
-      return { pos: wrist.applyMatrix4(M), fingers: fingers.transformDirection(M), thumb: thumb.transformDirection(M) };
-    };
-    const right = pose(new THREE.Vector3(...ARM.rContact), ARM.rFingers, ARM.rThumb, true);
-    const pistol = cat === 'pistol';
-    let leftPose: HandPose | null = null;
-    if (useLeft) {
-      const o = pistol ? ARM.lPistolContact : ARM.lContact;
-      leftPose = pose(new THREE.Vector3(left.x + o[0], left.y + o[1], left.z + o[2]), pistol ? ARM.lPistolFingers : ARM.lFingers, pistol ? ARM.lPistolThumb : ARM.lThumb, false);
+    const g = GRIPS[this.def!.id] ?? GRIPS.p9;
+    const right = gripToWorld(g.r, 'r', M);
+    // Abzug: Zeigefinger krümmt sich kurz beim Schuss
+    if (this.flashT < 1 && right.curl[16]) {
+      right.curl = [...right.curl];
+      right.curl[1] += 9;
     }
-    this.fpArms!.update(dt, right, leftPose, pistol ? { ...ARM, lShoulder: ARM.lPistolShoulder, lPole: ARM.lPistolPole, rPole: ARM.rPistolPole } : ARM);
+    let left = g.l ? gripToWorld(g.l, 'l', M) : null;
+    if (left && g.m && toMag > 0) left = mixTargets(left, gripToWorld(g.m, 'l', M, new THREE.Vector3(0, -magDrop, 0)), toMag);
+    this.fpArms!.update(right, left, this.def!.category === 'pistol' ? FP.pistol : FP.rifle);
+  }
+
+  private updateZombieArms(dt: number) {
+    this.camera.updateMatrixWorld(true);
+    const M = this.holder.matrixWorld;
+    const fingers = new THREE.Vector3(...(CLAWS.fingers as [number, number, number])).normalize();
+    const thumb = new THREE.Vector3(...(CLAWS.thumb as [number, number, number])).normalize();
+    const back = new THREE.Vector3().crossVectors(fingers, thumb).normalize();
+    const pos = new THREE.Vector3(...CLAWS.contact).addScaledVector(fingers, -CLAWS.palm * CLAWS.scale).addScaledVector(back, CLAWS.thick * CLAWS.scale);
+    const right: HandPose = { pos: pos.applyMatrix4(M), fingers: fingers.transformDirection(M), thumb: thumb.transformDirection(M) };
+    this.zombieArms!.update(dt, right, null, CLAWS);
   }
 
   setFov(f: number) {
@@ -217,6 +207,8 @@ export class Viewmodel {
     if (this.weapon) this.holder.remove(this.weapon);
     // Zombie-Klauen: keine Waffe in der Hand – die (infizierten) Hände selbst sind die Waffe
     this.weapon = def.id === 'claws' ? new THREE.Group() : buildWeaponModel(def, true, skin);
+    const pose = WEAPON_POSE[def.id];
+    if (pose) this.weapon.rotation.set(...pose);
     this.holder.add(this.weapon);
     this.slash = 1;
     this.throwT = 1;
@@ -334,6 +326,8 @@ export class Viewmodel {
     else leftBase.set(0, (mz?.position.y ?? 0.04) - 0.04, (mz?.position.z ?? -L * 0.8) * (cat === 'sniper' ? 0.5 : cat === 'shotgun' ? 0.62 : 0.56));
     const left = leftBase.clone();
     let leftRot = cat === 'pistol' ? 0.15 : 0;
+    let atMag = 0,
+      magDrop = 0;
     if (reloading >= 0 && def) {
       // Phasen: kippen → Magazin raus (Hand nach unten) → neues rein → zurück
       const tilt = Math.sin(clamp(reloading / 0.2, 0, 1) * Math.PI * 0.5) * (1 - clamp((reloading - 0.8) / 0.2, 0, 1));
@@ -349,6 +343,9 @@ export class Viewmodel {
       left.lerp(new THREE.Vector3(0, -0.05, magZ), toMag * (1 - back));
       left.y -= out * 0.22;
       leftRot += out * 0.6;
+      const e = toMag * (1 - back);
+      atMag = e * e * (3 - 2 * e);
+      magDrop = out * 0.26;
     }
     if (this.slash < 1) {
       this.slash = Math.min(1, this.slash + dt * 3.5);
@@ -380,7 +377,10 @@ export class Viewmodel {
     const useLeft = cat !== 'knife' && cat !== 'grenade';
     if (this.fpArms) {
       this.fpArms.object.visible = this.holder.visible;
-      if (this.holder.visible) this.updateArms(dt, cat, left, useLeft);
+      if (this.holder.visible) this.updateArms(atMag, magDrop);
+    } else if (this.zombieArms) {
+      this.zombieArms.object.visible = this.holder.visible;
+      if (this.holder.visible) this.updateZombieArms(dt);
     } else {
       this.rightArm.position.set(0, 0, 0);
       this.rightArm.visible = true;
@@ -420,6 +420,7 @@ export class Viewmodel {
   dispose() {
     this.disposed = true;
     this.fpArms?.dispose();
+    this.zombieArms?.dispose();
     this.casingGeo.dispose();
     this.shellGeo.dispose();
   }

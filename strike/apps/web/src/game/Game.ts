@@ -59,6 +59,7 @@ import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackgro
 import { whenLoaded } from './render/assets';
 import { preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
+import { preloadFpArms } from './render/fparms';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
@@ -439,6 +440,7 @@ export class Game {
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     void preloadWeaponModels();
     void preloadCharacters();
+    void preloadFpArms();
     const token = this.mapLoadToken;
     void whenLoaded().then((failed) => {
       if (token !== this.mapLoadToken) return;

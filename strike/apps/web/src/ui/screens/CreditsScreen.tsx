@@ -18,6 +18,11 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Swift Scout', 'free_Kar98k', 'kumeli1', 'https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843'],
 ];
 
+/** Handschuhe und Ärmel der Ego-Ansicht unter CC BY 4.0 */
+const ARMS: [game: string, title: string, author: string, url: string][] = [
+  ['Handschuhe und Ärmel (Ego-Ansicht)', 'Gloves for fps game', 'bobeer', 'https://sketchfab.com/3d-models/gloves-for-fps-game-3b321da343714e9597e3e86af8a0a7a6'],
+];
+
 /** Map-Props unter CC BY 4.0 */
 const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Holzkiste', 'Crate_Low_new', 'zubairafzaltanoli', 'https://sketchfab.com/3d-models/crate-low-new-21b3bf90e25d4f07af3bea232fbc239e'],
@@ -67,6 +72,12 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
         </p>
         <CreditTable rows={WEAPONS} />
+        <h3>Ego-Arme – CC BY 4.0</h3>
+        <p className="hint">
+          Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
+          Skelett angepasst, gespiegelt, Netz unterteilt, Texturen verkleinert und je Team umgefärbt.
+        </p>
+        <CreditTable rows={ARMS} />
         <h3>Map-Props – CC BY 4.0</h3>
         <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert; beim Hubschrauber Rotor abgetrennt, Materialien umgestellt.</p>
         <CreditTable rows={PROPS} />
