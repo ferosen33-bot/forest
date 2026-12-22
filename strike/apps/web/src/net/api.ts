@@ -3,6 +3,8 @@
  * nur die eigene Sitzung; wird serverseitig nur gehasht gespeichert und kann per Logout widerrufen werden).
  */
 
+import type { Career } from '@strike/shared';
+
 const TOKEN_KEY = 'strike.session.v1';
 
 export interface PublicUser {
@@ -25,6 +27,8 @@ export interface MeResponse {
   season?: SeasonInfo;
   /** Endränge vergangener Saisons (neueste zuerst) */
   pastSeasons?: SeasonResult[];
+  /** Laufbahn über alle Saisons (Freischaltungen, siehe rewards.ts) */
+  career?: Career;
 }
 
 export interface SeasonInfo {

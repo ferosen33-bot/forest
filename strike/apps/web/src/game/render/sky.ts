@@ -146,7 +146,7 @@ export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: strin
  * Nacht-Maps: Das Himmelsfoto ist hell belichtet gespeichert (wirkt grau wie Dämmerung). Für eine dunkle,
  * blau-violette Stadtnacht wird es einmal beim Laden abgedunkelt und eingefärbt (Sterne bleiben sichtbar).
  */
-export function nightSky(tex: THREE.Texture, tint: [number, number, number] = [0.3, 0.34, 0.56]): THREE.Texture {
+export function nightSky(tex: THREE.Texture, tint: [number, number, number] = [0.3, 0.34, 0.56], cityGlow = true): THREE.Texture {
   const img = tex.image as HTMLImageElement | ImageBitmap | undefined;
   if (!img) return tex;
   try {
@@ -158,13 +158,15 @@ export function nightSky(tex: THREE.Texture, tint: [number, number, number] = [0
     ctx.globalCompositeOperation = 'multiply';
     ctx.fillStyle = `rgb(${Math.round(tint[0] * 255)},${Math.round(tint[1] * 255)},${Math.round(tint[2] * 255)})`;
     ctx.fillRect(0, 0, c.width, c.height);
-    // Lichtglocke der Stadt knapp über dem Horizont (violett)
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createLinearGradient(0, c.height * 0.3, 0, c.height * 0.52);
-    g.addColorStop(0, 'rgba(60,20,80,0)');
-    g.addColorStop(1, 'rgba(60,22,78,0.55)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, c.height * 0.3, c.width, c.height * 0.22);
+    if (cityGlow) {
+      // Lichtglocke der Stadt knapp über dem Horizont (violett)
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(0, c.height * 0.3, 0, c.height * 0.52);
+      g.addColorStop(0, 'rgba(60,20,80,0)');
+      g.addColorStop(1, 'rgba(60,22,78,0.55)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, c.height * 0.3, c.width, c.height * 0.22);
+    }
     const t = new THREE.CanvasTexture(c);
     t.mapping = tex.mapping;
     t.colorSpace = tex.colorSpace;

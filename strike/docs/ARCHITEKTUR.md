@@ -28,6 +28,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 | Eingaben | `UserCmd {seq, buttons, yaw, pitch, viewTick, sw}` je Tick; jedes Paket enthält die letzten 3 Kommandos (Redundanz gegen Verlust) |
 | Server-Validierung | `sanitizeCmd` (Typen, Wertebereiche, Winkel), Token-Bucket pro Spieler (`maxCmdBurst`) gegen Speedhacks/Flut, harte Geschwindigkeitsgrenze, Feuerrate/Munition/Nachladen/Kauf/Schaden ausschließlich serverseitig |
 | Snapshots | alle 2 Ticks (32 Hz), pro Client: eigener Zustand (`SelfState`) + kompakte Arrays aller Spieler/NPCs/Granaten/Rauch; Ereignisse gefiltert (Käufe nur fürs Team, Blendung nur für Betroffene, Team-Chat nur fürs Team) |
+| Leitungsformat | `packages/shared/src/wire.ts`: `SnapWriter`/`SnapReader` schreiben Positionen als Zentimeter und Winkel in 16 Bit in einen Byteblock; Rundeninfo, eigene Ausrüstung, Waffen am Boden, Türen und Ziele nur bei Änderung. Ereignisse laufen gebündelt (`packEvents`), die Spielerliste als Änderungen (`RosterWriter`). Eine Lücke in der Zählung erkennt der Client selbst und fordert per `MSG.RESYNC` einen vollständigen Stand an. „Mit Freunden“ nutzt ein eigenes Format (Pakete ≤ 4096 Bytes) |
 | Vorhersage | `Predictor` simuliert eigene Kommandos sofort; Abgleich bei jedem Snapshot über `ack` (letzte verarbeitete Sequenz), unbestätigte Kommandos werden nachgerechnet; kleine Abweichungen werden optisch geglättet, große (>1,5 m) sofort übernommen |
 | Respawn/Teleport | Spawn-Zähler `sp` im `SelfState` → harte Übernahme inkl. Spawn-Blickrichtung |
 | Interpolation | Darstellung anderer Spieler ~2 Snapshot-Intervalle + Jitter-Puffer in der Vergangenheit (Anzeige im Netz-Overlay) |
@@ -44,6 +45,13 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
 - `sim/radio.ts`: Funksprüche mit Wichtigkeit, Wiederholsperre und Mindestabstand je Team; eigener Zufallsgenerator, damit
   der Funk den Spielablauf nicht verändert. Zustellung nur ans eigene Team (`eventVisibleTo`, `visibleTo`).
+- `sim/orders.ts`: Funkmenü (Taste X). Ansagen je Modus, begrenzt durch `ORDER_LIMIT`; der Server prüft Absender, Modus und
+  Takt. Bots des eigenen Teams folgen, helfen, halten, ziehen sich zurück oder greifen den angesagten Platz an.
+- `fire.ts`: Brandfläche aus Bodenzellen (1 m), die Wände, Kanten und Höhenunterschiede beachtet. Server (Schaden) und Client
+  (Flammen) berechnen dieselben Zellen aus dem Aufschlagpunkt; übertragen werden nur Punkt und Maske. Rauch löscht das Feuer.
+- Halteposten der Verteidiger-Bots (`holdPosts` in `bots.ts`): Punkte am Platz, an denen ein Angreifer auf dem Anlaufweg erst
+  auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. Nur auf Maps mit `MapDef.botPosts`
+  (Dustfront, Frostline); auf Ironworks und Neon verschlechterte es die Seitenbalance.
 - `ZombieMode`: Countdown, Mutterzombie, Infektion durch Klauen, NPC-Horde (normal/schnell/schwer) mit serverseitiger
   Navigation, Etappen mit Halte-Zonen/Schaltern/zeitgesteuerten Toren, Etappen-Checkpoints (Zombie-Respawnpunkte rücken nach,
   Tore schließen hinter den Überlebenden), Evakuierungszone; Hordengröße und Zombie-Lebenspunkte skalieren mit der Zahl der Überlebenden.
@@ -65,7 +73,8 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   sonst schießen sie in der Bewegung und folgen der Route. Infizierende Spielerzombies haben Vorrang vor der Horde.
   Drei Maps (Outbreak, Last Train, Whiteout). Einstiegspunkte eines Abschnitts gelten schon, sobald der vorige geschafft ist:
   Sie müssen hinter der Gruppe liegen, und der Ausgang eines Raums nicht hinter dem Zugang der Verfolger. `MapDef.storm`
-  (nur Optik) schaltet über `themeFor()` dichten Nebel und das Schneetreiben aus `snowstorm.ts` ein.
+  (nur Optik) schaltet über `themeFor()` dichten Nebel und das Schneetreiben aus `snowstorm.ts` ein; `MapDef.ze.horde` stellt die
+  Hordengröße je Map ein.
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 
 ## Ranked / Matchmaking
@@ -77,6 +86,11 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - Abbruch (Reconnect-Frist verstrichen) → Wertung als Niederlage mit Zusatzabzug und eskalierende Ranked-Sperre (10 min … 7 Tage).
 - Ranked-Matches enthalten **keine Bots**. Bots in anderen Modi tragen immer das Präfix „BOT“ und sind in Punktetafel/Ergebnis markiert.
 - Saisons: Tabelle `seasons` (aktuelle = höchste id ohne `ended_at`), Spalte `season` in den Match-Daten, Endränge in `season_results`. `Store.rolloverSeason()` archiviert und setzt die Wertung weich zurück (`softResetMmr` in `packages/shared/src/rating.ts`, Anteil `SEASON_RESET.keep`) – in PostgreSQL in einer Transaktion.
+
+- Belohnungen (`packages/shared/src/rewards.ts`): 8 Skins und 6 Emblem-Rahmen, rein kosmetisch. Der Besitz wird nicht eigens
+  gespeichert, sondern folgt aus der Laufbahn (`Store.career()`: Zähler aus `match_players`, höchster Rang nach der Platzierung,
+  Saison-Endränge). Der Server verwirft alles, was nicht freigeschaltet ist (`ownedSkins`, `ownedFrame`), und meldet Neues im
+  Ergebnis. Offline und „Mit Freunden“ zählt das Gerät im `localStorage`; das gilt nie für Online-Matches.
 
 ## Bewusste Abweichungen von der Vorgabe
 

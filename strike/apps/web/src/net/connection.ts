@@ -16,7 +16,16 @@ import {
   type Snapshot,
   type Team,
   type UserCmd,
+  ownedFrame,
+  ownedSkins,
+  RosterReader,
+  SnapReader,
+  unpackEvents,
+  type WireEvent,
+  type WireRoster,
+  type WireSnap,
 } from '@strike/shared';
+import { deviceCareer } from '../career';
 import { serverBase, session } from './api';
 import type { VoiceSignal } from './voice';
 
@@ -34,6 +43,8 @@ export interface ResultMsg {
   offline?: boolean;
   /** Freunde-Spiel im Artefakt (Host im Browser, nichts wird gespeichert) */
   friends?: boolean;
+  /** durch dieses Match neu freigeschaltet (IDs aus rewards.ts) */
+  unlocks?: string[];
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -61,6 +72,8 @@ export interface GameConnection {
   sendCmds(cmds: UserCmd[]): void;
   buy(item: string): void;
   chat(text: string, team: boolean): void;
+  /** Ansage aus dem Funkmenü */
+  order(id: string): void;
   /** Nur online: Spieler melden (Server speichert die Meldung zur manuellen Prüfung) */
   report?(target: number, reason: ReportReasonId): void;
   /** Nur online: WebRTC-Signal an einen Teamkameraden (der Server leitet nur innerhalb des Teams weiter) */
@@ -77,6 +90,7 @@ export interface GameConnection {
   readonly tutorial?: boolean;
   /** Eigene Waffen-Skins mitteilen (online an den Server, lokal direkt in die Simulation) */
   setSkins?(skins: Record<string, string>): void;
+  setFrame?(id: string): void;
   leave(): Promise<void>;
 }
 
@@ -146,7 +160,11 @@ export class LocalConnection implements GameConnection {
 
   setSkins(skins: Record<string, string>) {
     const p = this.localSim.players.get(this.you);
-    if (p) p.skins = sanitizeSkins(skins);
+    if (p) p.skins = ownedSkins(sanitizeSkins(skins), deviceCareer.get());
+  }
+  setFrame(id: string) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.frame = ownedFrame(id, deviceCareer.get());
   }
 
   sendCmds(cmds: UserCmd[]) {
@@ -154,6 +172,10 @@ export class LocalConnection implements GameConnection {
   }
   buy(item: string) {
     this.localSim.buy(this.you, item);
+  }
+  order(id: string) {
+    const err = this.localSim.order(this.you, id);
+    if (err) this.h?.onEvents([{ e: 'msg', text: err, kind: 'warn' }]);
   }
   chat(text: string, team: boolean) {
     const p = this.localSim.players.get(this.you);
@@ -247,9 +269,28 @@ export class OnlineConnection implements GameConnection {
       this.label = m.serverName ?? 'Online';
       this.h!.onInfo(m);
     });
-    on(MSG.SNAP, (m) => this.h!.onSnapshot(m));
-    on(MSG.EVENTS, (m) => this.h!.onEvents(m));
-    on(MSG.ROSTER, (m) => this.h!.onRoster(m));
+    // Sofort entschlüsseln (jede Nachricht baut auf der vorigen auf), auch solange noch niemand zuhört
+    const reader = new SnapReader();
+    let asked = 0;
+    room.onMessage(MSG.SNAP, (m: WireSnap) => {
+      const s = reader.read(m);
+      if (!s) {
+        const now = performance.now();
+        if (now - asked > 1200) {
+          asked = now;
+          this.room.send(MSG.RESYNC);
+        }
+      } else if (this.h) this.h.onSnapshot(s);
+      else this.buffered.push({ type: MSG.SNAP, msg: s });
+    });
+    on(MSG.EVENTS, (m: WireEvent[]) => this.h!.onEvents(unpackEvents(m)));
+    const roster = new RosterReader();
+    room.onMessage(MSG.ROSTER, (m: WireRoster) => {
+      const r = roster.read(m);
+      if (!r) return;
+      if (this.h) this.h.onRoster(r);
+      else this.buffered.push({ type: MSG.ROSTER, msg: r });
+    });
     on(MSG.RESULT, (m) => this.h!.onResult(m));
     on(MSG.PONG, (m: { t: number; st: number }) => this.h!.onPong(m.t, m.st));
     on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => this.h!.onVoiceCfg?.(m));
@@ -275,7 +316,7 @@ export class OnlineConnection implements GameConnection {
       // erneut durch die Handler leiten
       if (x.type === MSG.INFO) h.onInfo(x.msg as InfoMsg);
       else if (x.type === MSG.SNAP) h.onSnapshot(x.msg as Snapshot);
-      else if (x.type === MSG.EVENTS) h.onEvents(x.msg as SimEvent[]);
+      else if (x.type === MSG.EVENTS) h.onEvents(unpackEvents(x.msg as WireEvent[]));
       else if (x.type === MSG.ROSTER) h.onRoster(x.msg as RosterEntry[]);
       else if (x.type === MSG.RESULT) h.onResult(x.msg as ResultMsg);
       else if (x.type === MSG.VOICE_CFG) h.onVoiceCfg?.(x.msg as { ice: RTCIceServer[] });
@@ -286,12 +327,18 @@ export class OnlineConnection implements GameConnection {
   setSkins(skins: Record<string, string>) {
     this.room.send(MSG.SKINS, skins);
   }
+  setFrame(id: string) {
+    this.room.send(MSG.FRAME, { id });
+  }
 
   sendCmds(cmds: UserCmd[]) {
     this.room.send(MSG.CMD, cmds);
   }
   buy(item: string) {
     this.room.send(MSG.BUY, { item });
+  }
+  order(id: string) {
+    this.room.send(MSG.ORDER, { id });
   }
   chat(text: string, team: boolean) {
     this.room.send(MSG.CHAT, { text, team });

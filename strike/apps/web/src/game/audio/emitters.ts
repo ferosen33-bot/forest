@@ -2,13 +2,13 @@ import type { MapDef } from '@strike/shared';
 
 /**
  * Klangquellen an Map-Objekten (positionsfest, räumlich): Klimageräte brummen, Neonschilder summen,
- * das Radar surrt, aus Rohren zischt gelegentlich Dampf, der Rettungshubschrauber läuft im Leerlauf.
+ * das Radar surrt, aus Rohren zischt gelegentlich Dampf, der Rettungshubschrauber läuft im Leerlauf, Feuer knistert.
  * Reine Daten/Geometrie – die Klangerzeugung steckt in AudioEngine (audio.ts).
  */
 
 type Vec = { x: number; y: number; z: number };
 
-export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli';
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire';
 
 export interface Emitter {
   kind: EmitterKind;
@@ -24,8 +24,8 @@ export interface Emitter {
   seed: number;
 }
 
-export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9 };
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
@@ -53,6 +53,10 @@ export function mapEmitters(map: Pick<MapDef, 'decor'>): Emitter[] {
         break;
       case 'pipe':
         if (d.to) add('steam', { ...p }, { ...d.to });
+        break;
+      case 'fire':
+        // nebeneinander brennende Fässer sind eine Quelle
+        if (!out.some((e) => e.kind === 'fire' && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 2.5)) add('fire', { x: p.x, y: p.y + 0.4, z: p.z });
         break;
       case 'vehicle':
         if (d.text === 'heli') add('heli', { x: p.x, y: p.y + 2.5, z: p.z });

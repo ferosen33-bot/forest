@@ -172,6 +172,8 @@ export function createGameServer(o: GameServerOptions) {
             season: await ctx.store.season(),
             // Endränge vergangener Saisons (nur Rangname und Spiele – kein MMR)
             pastSeasons: u.guest ? [] : await ctx.store.seasonResults(u.id),
+            // Laufbahn für Freischaltungen (Skins, Emblem-Rahmen)
+            career: await ctx.store.career(u.id),
           });
         }),
       );

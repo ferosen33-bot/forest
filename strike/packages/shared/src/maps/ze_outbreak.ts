@@ -14,7 +14,7 @@ export function buildZeOutbreak() {
     { x0: -52, z0: 50, x1: 40, z1: 68, mat: 'asphalt' }, // Straße
     { x0: 40, z0: 28, x1: 72, z1: 68, mat: 'asphalt' }, // Parkplatz
     { x0: 56, z0: -30, x1: 72, z1: 28, roof: 4.6, roofMat: 'concrete', mat: 'tile' }, // U-Bahn
-    { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete_dark', mat: 'metal_grate' }, // Stellwerk
+    { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
     { x0: -12, z0: -72, x1: 72, z1: -30, mat: 'tile' }, // Platz
     { x0: -70, z0: -64, x1: -12, z1: -52, mat: 'concrete' }, // Brücke
     { x0: -78, z0: -78, x1: -66, z1: -40, mat: 'concrete_dark' }, // Helipad
@@ -26,34 +26,82 @@ export function buildZeOutbreak() {
   b.door('gate2', 56, 0, -29.6, 72, 5, -28.8, 'hazard', { x: 0, y: 5.2, z: 0 });
   b.door('gate3', -11.8, 0, -64, -11, 6, -52, 'hazard', { x: 0, y: 6.2, z: 0 });
 
-  // Barrikaden & Deckung
+  // Straße: Betonsperren, Autowracks, Sanitätszelt und Ambulanz der Quarantäne
   b.crateStack(-40, 54, 1.3, 2);
-  b.block(-20, 60, -14, 62, 1.1, 'concrete'); // Betonsperre
-  b.block(4, 52, 8, 56, 1.4, 'metal_dark'); // Autowrack
-  b.block(20, 62, 26, 65, 1.4, 'metal'); // Autowrack
+  for (let i = 0; i < 4; i++) b.decor('barrier', -20.2 + i * 1.62, 0, 61, { yaw: 0 });
+  b.decor('car_sedan', 6, 0, 54.2, { yaw: 0.5 * Math.PI });
+  b.decor('fire', 4.35, 0.75, 54.2, { size: { x: 0.55, y: 1.5, z: 0.5 } });
+  b.decor('van', 23, 0, 63.5, { yaw: Math.PI / 2 });
   b.crateStack(34, 58, 1.3, 1);
-  b.block(50, 40, 54, 46, 1.5, 'metal_dark');
+  b.decor('tent', -31, 0, 63.6, { yaw: -Math.PI / 2 });
+  b.decor('generator', -25.4, 0, 65.2, { yaw: Math.PI / 2 });
+  b.decor('ambulance', 30.5, 0, 53.4, { yaw: Math.PI / 2 });
+  b.decor('covered_car', -8, 0, 53.4, { yaw: -Math.PI / 2 });
+  // Parkplatz
+  b.decor('ambulance', 52, 0, 43, { yaw: 0 });
   b.container(64, 50, 'z', 'container_red');
-  // U-Bahn: abgestellter Zug (als Hindernis) und Bahnsteigkante
-  b.block(66, -22, 70, 18, 3.2, 'metal', 0, { style: 'container' });
+  b.decor('covered_car', 66.6, 0, 37, { yaw: -Math.PI / 2 });
+  b.decor('car_sedan', 66.6, 0, 60.4, { yaw: Math.PI / 2 });
+  b.decor('tyres', 43.2, 0, 31.4, { yaw: 0 });
+  b.decor('tyres', 44.1, 0, 31.8, { yaw: Math.PI / 2 });
+  // U-Bahn: abgestellter Zug (Deckung) am Bahnsteig
+  b.decor('coach', 68.3, 0, -14.7, { yaw: 0 });
+  b.decor('coach', 68.3, 0, 0, { yaw: Math.PI });
   b.crateStack(60, 10, 1.2, 2);
   b.crate(58, -18, 1.2);
-  // Platz: Brunnen, Kioske
-  b.block(26, -54, 34, -46, 0.8, 'concrete');
+  b.crateStack(67.4, 13, 1.2, 2);
+  // Platz: Brunnen, Sanitätszelte, Sperren
+  for (const [x0, z0, x1, z1] of [
+    [26, -54, 34, -53.4],
+    [26, -46.6, 34, -46],
+    [26, -53.4, 26.6, -46.6],
+    [33.4, -53.4, 34, -46.6],
+  ])
+    b.block(x0, z0, x1, z1, 0.8, 'concrete');
+  b.block(26.6, -53.4, 33.4, -46.6, 0.45, 'concrete_dark');
+  b.decor('water', 26.6, 0.6, -53.4, { to: { x: 33.4, y: 0.6, z: -46.6 } });
   b.block(29, -51, 31, -49, 2.6, 'concrete');
-  b.block(4, -42, 8, -38, 2.4, 'plaster', 0);
-  b.block(50, -66, 56, -62, 2.4, 'plaster', 0);
+  b.decor('tent', 6, 0, -40, { yaw: Math.PI });
+  b.decor('tent', 53, 0, -63.6, { yaw: Math.PI / 2 });
+  b.decor('generator', 9.2, 0, -37.2, { yaw: 0 });
+  b.decor('ambulance', 41, 0, -57, { yaw: 0 });
   b.crateStack(16, -66, 1.3, 2);
-  // Brücke: Geländer (durchschießbar, nicht begehbar)
+  for (let i = 0; i < 3; i++) b.decor('barrier', 16 + i * 1.62, 0, -55, { yaw: 0 });
+  for (let i = 0; i < 3; i++) b.decor('barrier', 46, 0, -46 + i * 1.62, { yaw: Math.PI / 2 });
+  b.decor('floodlight', 11.6, 0, -34.6, { yaw: -0.6 });
+  b.decor('floodlight', 58.6, 0, -68.4, { yaw: 2.4 });
+  // Brücke: Geländer (durchschießbar, nicht begehbar), Autowrack
   b.box(-66, 0, -64.2, -12, 1.1, -64, 'metal_grate', { shootThrough: true });
   b.box(-66, 0, -52, -12, 1.1, -51.8, 'metal_grate', { shootThrough: true });
-  b.block(-40, -60, -36, -56, 1.3, 'metal_dark');
+  b.decor('van', -38, 0, -58.6, { yaw: 0 });
+  b.decor('tyres', -50, 0, -53.4, { yaw: 0 });
+  // Müll an den Hauswänden
+  for (const [x, z, yaw] of [
+    [-45, 51.3, 0],
+    [-12.4, 66.8, 1],
+    [14, 51.2, 2],
+    [37.2, 66.8, 3],
+    [41.4, 45, 1],
+    [70.8, 30.2, 2],
+    [-10.8, -33.4, 0],
+    [24, -31.2, 1],
+    [60, -31.2, 2],
+    [-55, -53, 3],
+  ])
+    b.decor('trashbags', x, 0.12, z, { yaw: (yaw * Math.PI) / 2 });
+  // Fahrbahnmarkierungen
+  b.decor('marking', -50, 0, 59, { to: { x: 39, y: 0, z: 59 }, size: { x: 0.16, y: 0, z: 3 } });
+  for (const x of [-48.6, 35.4]) for (let i = 0; i < 9; i++) b.decor('marking', x - 1.6, 0, 53.2 + i * 1.45, { to: { x: x + 1.6, y: 0, z: 53.2 + i * 1.45 }, size: { x: 0.55, y: 0, z: 0 } });
+  for (let i = 0; i < 11; i++) b.decor('marking', 64, 0, 32.4 + i * 3.05, { to: { x: 69.2, y: 0, z: 32.4 + i * 3.05 }, size: { x: 0.13, y: 0, z: 0 } });
+  b.decor('marking', 66.2, 0, -28, { to: { x: 66.2, y: 0, z: 26 }, size: { x: 0.22, y: 0, z: 0 }, color: 0xe0b020 });
+  b.decor('marking', -64, 0, -58, { to: { x: -14, y: 0, z: -58 }, size: { x: 0.16, y: 0, z: 3 } });
 
   // Spawns
   for (let i = 0; i < 16; i++) b.spawn(1, -68 + (i % 4) * 3.5, 52 + Math.floor(i / 4) * 4.5, -Math.PI / 2);
   for (let i = 0; i < 6; i++) b.spawn(2, -46 + i * 2, 66, -Math.PI / 2);
 
   b.def.ze = {
+    horde: 0.9,
     stages: [
       {
         id: 's1',
@@ -110,8 +158,11 @@ export function buildZeOutbreak() {
     [-24, -60],
   ]) {
     b.barrels(x, z);
+    b.decor('fire', x - 0.3, 0.86, z + 0.3, { size: { x: 0.3, y: 1.05, z: 0.3 } });
+    b.decor('fire', x + 0.3, 0.86, z - 0.3, { size: { x: 0.3, y: 0.9, z: 0.3 } });
     b.light(x, 1.8, z, 0xff6a1a, 6, 10, true);
   }
+  b.light(4.4, 1.9, 54.2, 0xff6a1a, 6, 10, true);
   for (let z = -24; z <= 24; z += 12) b.light(62, 4.2, z, 0xd8ffd0, 5, 12, true);
   b.light(52, 3, -4, 0xff3030, 4, 8, true);
   // Bug zur Hauswand (+z), Heck Richtung Landemarkierung – der Rotor (Ø 11,3 m) passt zwischen die Wände

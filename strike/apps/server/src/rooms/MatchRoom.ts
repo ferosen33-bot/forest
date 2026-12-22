@@ -26,6 +26,14 @@ import {
   type RosterEntry,
   type SimEvent,
   type SimPlayer,
+  emptyCareer,
+  newUnlocks,
+  ownedFrame,
+  ownedSkins,
+  type Career,
+  packEvents,
+  RosterWriter,
+  SnapWriter,
   type Team,
 } from '@strike/shared';
 import { AimMonitor } from '../anticheat';
@@ -64,6 +72,15 @@ interface ClientData {
   resyncAt?: number;
   /** zuletzt gesendete Sprachpartner (Änderungserkennung) */
   voiceKey?: string;
+  /** Leitungsformat der Snapshots (merkt sich den zuletzt gesendeten Stand) */
+  wire: SnapWriter;
+  rosterWire: RosterWriter;
+  /** Laufbahn aus der Datenbank; bis sie geladen ist, gelten nur freie Skins */
+  career: Career;
+  careerLoaded?: boolean;
+  /** gewünschte Skins und gewünschter Emblem-Rahmen, unabhängig davon, ob sie freigeschaltet sind */
+  wantSkins?: Record<string, string>;
+  wantFrame?: unknown;
 }
 
 interface AuthUser {
@@ -244,13 +261,37 @@ export class MatchRoom extends Room {
       this.byUser.set(auth.userId, pid);
       if (this.botFill) this.balanceBots();
     }
-    this.clientsBy.set(client.sessionId, { pid: p.id, userId: auth.userId, lastPing: Date.now() });
+    const data: ClientData = { pid: p.id, userId: auth.userId, lastPing: Date.now(), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer() };
+    this.clientsBy.set(client.sessionId, data);
+    void this.loadCareer(data);
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
     this.sendInfo(client, p.id);
-    client.send(MSG.ROSTER, this.sim.roster(p.team));
+    client.send(MSG.ROSTER, data.rosterWire.write(this.sim.roster(p.team)));
     client.send(MSG.VOICE_CFG, { ice: iceServers() });
     this.syncVoice();
     void this.updateMeta(true);
+  }
+
+  /** Skins und Rahmen des Spielers setzen – nur, was laut Laufbahn freigeschaltet ist */
+  private applyLook(d: ClientData) {
+    const p = this.sim.players.get(d.pid);
+    if (!p) return;
+    p.skins = ownedSkins(d.wantSkins ?? {}, d.career);
+    p.frame = ownedFrame(d.wantFrame, d.career);
+  }
+  /** Lädt die Laufbahn neu und liefert, was seit dem letzten Stand dazugekommen ist */
+  private async loadCareer(d: ClientData): Promise<string[]> {
+    try {
+      const next = await getContext().store.career(d.userId);
+      const fresh = d.careerLoaded ? newUnlocks(d.career, next) : [];
+      d.career = next;
+      d.careerLoaded = true;
+      this.applyLook(d);
+      return fresh;
+    } catch (e) {
+      console.error('[match] Laufbahn konnte nicht geladen werden', e);
+      return [];
+    }
   }
 
   /** Sendet jedem Client die erlaubten Sprachpartner, sobald sich die Menge ändert (Teamwechsel, Infektion, Verbindung). */
@@ -293,6 +334,8 @@ export class MatchRoom extends Room {
     const d = this.clientsBy.get(client.sessionId);
     if (!d) return;
     this.sim.setConnected(d.pid, true);
+    d.wire.reset();
+    d.rosterWire.reset();
     // INFO/Roster schickt der Server auf Anfrage (MSG.RESYNC), sobald der Client den Reconnect abgeschlossen hat –
     // während des Handshakes gesendete Nachrichten können verloren gehen.
   }
@@ -401,9 +444,15 @@ export class MatchRoom extends Room {
     });
     this.onMessage(MSG.SKINS, (client, msg: unknown) => {
       const d = this.clientsBy.get(client.sessionId);
-      const p = d ? this.sim.players.get(d.pid) : undefined;
-      if (!p || !c.chatLimiter.take(`skins:${client.sessionId}`, 0.25)) return;
-      p.skins = sanitizeSkins(msg);
+      if (!d || !c.chatLimiter.take(`skins:${client.sessionId}`, 0.25)) return;
+      d.wantSkins = sanitizeSkins(msg);
+      this.applyLook(d);
+    });
+    this.onMessage(MSG.FRAME, (client, msg: { id?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || !c.chatLimiter.take(`frame:${client.sessionId}`, 0.25)) return;
+      d.wantFrame = msg?.id;
+      this.applyLook(d);
     });
     this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
@@ -413,7 +462,7 @@ export class MatchRoom extends Room {
       if (!team || !p || p.team === team) return;
       const humans = (t: Team) => [...this.sim.players.values()].filter((x) => x.team === t && !x.bot).length;
       if (humans(team) >= this.targetPerTeam) {
-        client.send(MSG.EVENTS, [{ e: 'msg', text: 'Team ist voll', kind: 'warn' }]);
+        client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: 'Team ist voll', kind: 'warn' }]));
         return;
       }
       if (p.alive) this.sim.killPlayer(p, null, 'teamwechsel', false, false, true);
@@ -422,12 +471,19 @@ export class MatchRoom extends Room {
       this.balanceBots();
       this.sim.msg(`${p.name} wechselt das Team`);
     });
+    this.onMessage(MSG.ORDER, (client, msg: { id?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || typeof msg?.id !== 'string' || msg.id.length > 8) return;
+      if (!c.chatLimiter.take(`order:${client.sessionId}`, 0.25)) return;
+      const err = this.sim.order(d.pid, msg.id);
+      if (err) client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: err, kind: 'warn' }]));
+    });
     this.onMessage(MSG.CHAT, (client, msg: { text?: unknown; team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
       const p = d && this.sim.players.get(d.pid);
       if (!p || typeof msg?.text !== 'string') return;
       if (!c.chatLimiter.take(`chat:${d.userId}`)) {
-        client.send(MSG.EVENTS, [{ e: 'msg', text: 'Chat: zu viele Nachrichten', kind: 'warn' }]);
+        client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: 'Chat: zu viele Nachrichten', kind: 'warn' }]));
         return;
       }
       // Steuerzeichen entfernen, Länge begrenzen. Darstellung im Client ausschließlich als Text (kein HTML).
@@ -438,7 +494,7 @@ export class MatchRoom extends Room {
     });
     this.onMessage(MSG.REPORT, (client, msg: { target?: unknown; reason?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
-      const reply = (text: string, kind: 'info' | 'warn' = 'info') => client.send(MSG.EVENTS, [{ e: 'msg', text, kind }]);
+      const reply = (text: string, kind: 'info' | 'warn' = 'info') => client.send(MSG.EVENTS, packEvents([{ e: 'msg', text, kind }]));
       if (!d) return;
       const reason = typeof msg?.reason === 'string' && msg.reason in REPORT_REASONS ? (msg.reason as ReportReasonId) : null;
       const target = typeof msg?.target === 'number' ? this.sim.players.get(msg.target) : undefined;
@@ -465,8 +521,10 @@ export class MatchRoom extends Room {
       const now = Date.now();
       if (now - (d.resyncAt ?? 0) < 1000) return; // höchstens 1×/s
       d.resyncAt = now;
+      d.wire.reset();
+      d.rosterWire.reset();
       this.sendInfo(client, d.pid);
-      client.send(MSG.ROSTER, this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0));
+      client.send(MSG.ROSTER, d.rosterWire.write(this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0)));
       client.send(MSG.VOICE_CFG, { ice: iceServers() });
       d.voiceKey = undefined;
       this.syncVoice();
@@ -521,7 +579,8 @@ export class MatchRoom extends Room {
         const team: Team = (d ? this.sim.players.get(d.pid)?.team : 0) ?? 0;
         let r = byTeam.get(team);
         if (!r) byTeam.set(team, (r = this.sim.roster(team)));
-        client.send(MSG.ROSTER, r);
+        const w = d?.rosterWire.write(r);
+        if (w) client.send(MSG.ROSTER, w);
       }
     }
     if (wall - this.metaAt > 2000) void this.updateMeta();
@@ -541,9 +600,9 @@ export class MatchRoom extends Room {
       const me = this.sim.players.get(d.pid);
       if (events.length) {
         const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players, this.sim.vis));
-        if (mine.length) client.send(MSG.EVENTS, mine);
+        if (mine.length) client.send(MSG.EVENTS, packEvents(mine));
       }
-      client.send(MSG.SNAP, this.sim.snapshotFor(d.pid, shared));
+      client.send(MSG.SNAP, d.wire.write(this.sim.snapshotFor(d.pid, shared)));
     }
   }
 
@@ -658,11 +717,13 @@ export class MatchRoom extends Room {
       saved = false;
       console.error('[match] Ergebnis konnte nicht gespeichert werden', e);
     }
+    const fresh = new Map<ClientData, string[]>();
+    if (saved) await Promise.all([...this.clientsBy.values()].map(async (d) => fresh.set(d, await this.loadCareer(d))));
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) continue;
       // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
-      client.send(MSG.RESULT, { result: { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) }, you: d.pid, saved, ...personal.get(d.pid) });
+      client.send(MSG.RESULT, { result: { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) }, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [] });
     }
     for (const p of result.players) if (p.userId) c.activeMatches.delete(p.userId);
     // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)

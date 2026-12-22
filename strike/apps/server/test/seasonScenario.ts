@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { RATING, softResetMmr, type MatchResult } from '@strike/shared';
+import { RATING, rankIndex, softResetMmr, type MatchResult } from '@strike/shared';
 import type { Store } from '../src/store';
 
 /** Gemeinsamer Ablauf für MemoryStore und PgStore: Saisonwechsel mit Archiv und Soft-Reset. */
@@ -40,6 +40,10 @@ export async function seasonScenario(store: Store, tag: string) {
   const lb1 = (await store.leaderboard(100)).map((x) => x.name);
   expect(lb1).toContain(a.name);
 
+  // Laufbahn: höchster Rang erst nach der Platzierung (ab dem 5. Spiel: 1250, dann 1300), noch keine Saison beendet
+  expect(await store.career(a.id)).toEqual({ matches: 6, wins: 6, kills: 120, hs: 48, mvps: 18, zeWins: 0, peak: rankIndex(1300), seasons: 0, bestSeason: -1 });
+  expect(await store.career(b.id)).toMatchObject({ matches: 2, wins: 0, peak: -1 });
+
   const r = await store.rolloverSeason();
   expect(r.from.id).toBe(s1.id);
   expect(r.to.id).toBe(s1.id + 1);
@@ -74,5 +78,13 @@ export async function seasonScenario(store: Store, tag: string) {
   );
   expect((await store.stats(a.id, 'ranked')).matches).toBe(1);
   expect((await store.userById(a.id))!.mmr).toBe(1090);
+  // Laufbahn über den Saisonwechsel hinweg: höchster Rang bleibt, B war nicht platziert ⇒ keine Saison-Belohnung
+  expect(await store.career(a.id)).toMatchObject({ matches: 7, wins: 6, peak: rankIndex(1300), seasons: 1, bestSeason: rankIndex(1300) });
+  expect(await store.career(b.id)).toMatchObject({ seasons: 0, bestSeason: -1 });
+  // Zombie Escape zählt eigene Siege, abgebrochene Matches zählen nicht
+  const ze = (id: string, abandoned: boolean): MatchResult => ({ matchId: `${tag}-ze-${id}`, mode: 'zombie', ranked: false, mapId: 'ze_outbreak', winner: 1, score: [3, 1], rounds: 4, durationSec: 900, players: [{ id: 1, name: a.name, team: 1, bot: false, kills: 30, deaths: 1, assists: 0, hs: 10, shots: 300, hits: 200, damage: 4000, mvps: 0, abandoned }] });
+  await store.saveMatch(ze('1', false), new Map([[1, { userId: a.id }]]), null);
+  await store.saveMatch(ze('2', true), new Map([[1, { userId: a.id }]]), null);
+  expect(await store.career(a.id)).toMatchObject({ matches: 8, wins: 7, zeWins: 1, kills: 155 });
   return { a, b };
 }

@@ -26,6 +26,7 @@ export type Action =
   | 'teamChat'
   | 'quickBuy'
   | 'voice'
+  | 'radio'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -51,6 +52,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   teamChat: 'Chat (Team)',
   quickBuy: 'Schnellkauf (Loadout)',
   voice: 'Sprechen (Team-Voice, gedrückt halten)',
+  radio: 'Funkmenü (Ansagen ans Team)',
   debug: 'Debug-Overlay',
 };
 
@@ -77,6 +79,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   teamChat: 'KeyU',
   quickBuy: 'F3',
   voice: 'KeyV',
+  radio: 'KeyX',
   debug: 'F2',
 };
 
@@ -182,6 +185,8 @@ export interface Settings {
   loadout: Loadout;
   /** Waffen-Skins (Waffen-ID → Skin-ID), rein kosmetisch */
   skins: Record<string, string>;
+  /** gewählter Emblem-Rahmen ('' = keiner) */
+  emblemFrame: string;
 }
 
 export const PROFILE_PRESETS: Record<GraphicsProfile, Partial<Settings>> = {
@@ -228,6 +233,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showHitboxes: false,
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },
   skins: {},
+  emblemFrame: '',
 };
 
 const KEY = 'strike.settings.v1';

@@ -784,6 +784,54 @@ h3 {
 .radio-log .t2 {
   color: var(--t2);
 }
+.radio-menu {
+  position: absolute;
+  left: 18px;
+  /* unter der Minikarte (236 px), auf hohen Bildschirmen mittig */
+  top: max(244px, calc(50% - 155px));
+  width: 236px;
+  padding: 10px 14px 9px;
+  background: rgba(9, 13, 20, 0.84);
+  border-left: 3px solid var(--accent, #35d0ff);
+  font-size: 15px;
+  pointer-events: none;
+  animation: radio-in 0.12s ease-out;
+}
+@keyframes radio-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+.radio-menu h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.radio-menu ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.radio-menu li {
+  padding: 2.5px 0;
+}
+.radio-menu kbd {
+  display: inline-block;
+  width: 20px;
+  margin-right: 8px;
+  text-align: center;
+  font: inherit;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.13);
+}
+.radio-menu p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  opacity: 0.62;
+}
 /* Bester Spieler der Runde; das Bildfeld bleibt durchsichtig, dort zeichnet render/mvpStage.ts die Figur */
 .mvp {
   --c: #ff6a24;
@@ -934,6 +982,12 @@ h3 {
   .kill-flash {
     display: none;
   }
+}
+.burn-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, transparent 45%, rgba(255, 110, 20, 0.28) 78%, rgba(255, 70, 0, 0.55) 100%);
 }
 .dmg-ind {
   position: absolute;
@@ -1746,6 +1800,64 @@ h3 {
   border-radius: 4px;
 }
 
+.skin-tile.locked {
+  opacity: 0.78;
+}
+.skin-tile.locked .sw,
+.skin-tile.locked .rank-badge {
+  filter: grayscale(0.75) brightness(0.62);
+}
+.skin-tile.peek {
+  border-color: var(--raven-hi);
+  opacity: 1;
+}
+.skin-tile .goal {
+  font-size: 11.5px;
+  line-height: 1.35;
+  opacity: 0.92;
+  text-align: center;
+}
+.skin-tile .goal i {
+  display: block;
+  font-style: normal;
+  color: var(--aegis-hi);
+}
+.skin-tile .where {
+  font-size: 11px;
+  color: var(--raven-hi);
+}
+.frame-grid {
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+}
+.frame-grid .skin-tile {
+  justify-content: flex-start;
+}
+.unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
+  margin: 10px 0;
+  padding: 10px 16px;
+  background: rgba(25, 211, 255, 0.08);
+  border: 1px solid rgba(25, 211, 255, 0.35);
+}
+.unlocks .unlock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.unlocks small {
+  display: block;
+  opacity: 0.7;
+}
+.unlocks .chip {
+  width: 54px;
+  height: 30px;
+  border-radius: 4px;
+}
 /* Killcam */
 .killcam {
   position: absolute;

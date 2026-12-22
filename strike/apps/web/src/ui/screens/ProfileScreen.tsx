@@ -1,16 +1,19 @@
-import { MAPS } from '@strike/shared';
+import { emptyCareer, MAPS, ownedFrame } from '@strike/shared';
 import { api } from '../../net/api';
 import { useAccount } from '../account';
 import { Panel, Spinner, useAsync } from '../common';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 import { RankBadge } from '../RankBadge';
+import { useSettings } from './LoadoutScreen';
 
 const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training', deathmatch: 'Deathmatch', armsrace: 'Wettrüsten' };
 
 export function ProfileScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();
   const me = acc.me;
+  // im Profil zählt nur, was im Konto freigeschaltet ist
+  const frame = ownedFrame(useSettings().emblemFrame, me?.career ?? emptyCareer());
   const hist = useAsync(() => (me ? api.history() : Promise.resolve(null)), [me?.user.id]);
   return (
     <Panel title="Profil" onBack={() => nav.go('menu')} wide>
@@ -30,7 +33,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
               <div className="muted">{me.user.guest ? 'Gastkonto – Fortschritt nur in dieser Sitzung (Browser) abrufbar' : 'Registriertes Konto'}</div>
               {!me.user.guest && (
                 <div>
-                  Rang: <RankBadge rank={me.placement || !me.rank ? -1 : me.rank} size={30} showName animated={false} />
+                  Rang: <RankBadge rank={me.placement || !me.rank ? -1 : me.rank} size={frame ? 46 : 30} showName animated={false} frame={frame} />
                   {me.placement && ` (Platzierung ${me.placement.played}/${me.placement.of})`}
                   {me.season && <span className="muted"> · {me.season.name}</span>}
                 </div>

@@ -16,7 +16,7 @@ export interface Grenade {
 }
 
 /** Bewegt eine Granate einen Tick weiter (Strahl-Sweep gegen die Welt, Reflexion an Flächen). Gibt true bei Aufprall zurück. */
-export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' | 'bounces'>, world: CollisionWorld, dt: number): boolean {
+export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' | 'bounces'> & { kind?: GrenadeKind }, world: CollisionWorld, dt: number): boolean {
   g.fuse -= dt;
   if (g.resting) return false;
   g.vel.y -= GRENADE_RULES.gravity * dt;
@@ -52,6 +52,13 @@ export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' 
       g.vel.z *= f;
     }
     g.bounces++;
+    // Brandgranate: zerspringt am Boden
+    if (g.kind === 'fire' && hit.ny > 0.6) {
+      g.fuse = 0;
+      g.resting = true;
+      g.vel.x = g.vel.y = g.vel.z = 0;
+      return false;
+    }
     bounced = Math.abs(vn) > 1.2;
     if (hit.ny > 0.6 && Math.hypot(g.vel.x, g.vel.y, g.vel.z) < 0.6) {
       g.resting = true;

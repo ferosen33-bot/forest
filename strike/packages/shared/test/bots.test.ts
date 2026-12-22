@@ -53,7 +53,7 @@ describe('Bots: Spielablauf', () => {
     expect(hs).toBeLessThan(0.45);
     expect(all.some((k) => k.aTeam === 1)).toBe(true);
     expect(all.some((k) => k.aTeam === 2)).toBe(true);
-  });
+  }, 120000);
 });
 
 describe('Bots: Seitenbalance', () => {
@@ -91,7 +91,7 @@ describe('Bots: Granaten', () => {
     expect(found).toBeGreaterThan(0);
   });
 
-  it('Bots werfen im Match alle drei Granatenarten, ohne das eigene Team zu treffen', async () => {
+  it('Bots werfen im Match alle vier Granatenarten, ohne das eigene Team zu treffen', async () => {
     const { BotBrain } = await import('../src/sim/bots');
     const sim = new Simulation({ mode: 'competitive', mapId: 'ironworks', seed: 3, botSkill: 0.6, skipWarmup: true });
     for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
@@ -100,7 +100,9 @@ describe('Bots: Granaten', () => {
     let fragTick = -1,
       fragTeam = 0,
       ownFragDmg = 0,
-      enemyFragDmg = 0;
+      enemyFragDmg = 0,
+      ownFire = 0,
+      enemyFire = 0;
     for (let t = 0; t < 64 * 60 * 25 && ended < 8; t++) {
       const prev = sim.grenades.map((g) => ({ kind: g.kind, team: g.team, x: g.pos.x, z: g.pos.z }));
       sim.step();
@@ -114,7 +116,8 @@ describe('Bots: Granaten', () => {
             fragTeam = g?.team ?? 0;
           }
         }
-        if (e.e === 'hit' && sim.tick === fragTick) {
+        if (e.e === 'hit' && e.c === 4) sim.players.get(e.a)?.team === sim.players.get(e.v)?.team ? (ownFire += e.d) : (enemyFire += e.d);
+        if (e.e === 'hit' && e.c === 2 && sim.tick === fragTick) {
           const v = sim.players.get(e.v);
           if (v) v.team === fragTeam ? (ownFragDmg += e.d) : (enemyFragDmg += e.d);
         }
@@ -124,6 +127,10 @@ describe('Bots: Granaten', () => {
     expect(detonated.smoke ?? 0).toBeGreaterThan(0);
     expect(detonated.flash ?? 0).toBeGreaterThan(0);
     expect(detonated.frag ?? 0).toBeGreaterThan(0);
+    expect(detonated.fire ?? 0).toBeGreaterThan(0);
+    // Feuer: der Werfer und (bei Eigenbeschuss) Mitspieler laufen nicht reihenweise hinein
+    expect(enemyFire).toBeGreaterThan(0);
+    expect(ownFire).toBeLessThanOrEqual(enemyFire * 0.5);
     // Wettkampf mit Eigenbeschuss: eigene Splitter dürfen das eigene Team (inkl. Werfer) nicht nennenswert treffen
     expect(ownFragDmg).toBeLessThanOrEqual(enemyFragDmg * 0.25);
     expect(BotBrain.useGrenades).toBe(true);

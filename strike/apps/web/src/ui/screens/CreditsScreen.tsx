@@ -19,6 +19,7 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Splittergranate', 'M67 Fragmentation Grenade', 'FJH', 'https://sketchfab.com/3d-models/m67-fragmentation-grenade-26eda181849f4d188f69105302fd7b65'],
   ['Blendgranate', 'M84 Stun Grenade "Flashbang"', 'vanillatography', 'https://sketchfab.com/3d-models/m84-stun-grenade-flashbang-3dbda8fe68ff4efdbf59f7d414c5619c'],
   ['Rauchgranate', 'M18 Smoke Grenade', 'vanillatography', 'https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372'],
+  ['Brandgranate', 'Incendiary Grenade', 'R.Linden', 'https://sketchfab.com/3d-models/incendiary-grenade-74a5e9a18c1947118d1895dca900afb5'],
 ];
 
 /** Figuren unter CC BY 4.0 */
@@ -48,6 +49,14 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Dattelpalmen', 'Date Palm', 'evolveduk', 'https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f'],
   ['Verschneite Tannen', 'Snow Pine Tree and Bush Pack LOWPOLY', 'sixonetwo', 'https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500'],
   ['Rettungshubschrauber (ZE Outbreak)', 'Rescue Helicopter free low poly model', 'blueskinrulez', 'https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f'],
+  ['Kesselwagen (ZE Last Train)', 'Graffiti Railway Tank', 'Yaroslav Dubovikov', 'https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0'],
+  ['Güterwagen (ZE Last Train)', 'Freight train car', 'Вячеслав', 'https://sketchfab.com/models/ca2084ce43a64a809be5ba0a0ec6cfa8'],
+  ['Personenwagen (ZE Last Train, ZE Outbreak)', 'Passenger Car(Rail)', 'Lyskilde', 'https://sketchfab.com/models/1ec9ef29c1604487a2f498df7e744c88'],
+  ['Sanitätswagen (Zombie-Maps)', 'M725 Military Ambulance', 'Renafox', 'https://sketchfab.com/models/fbeafdb305114e4eb331d1b69d5fe094'],
+  ['Sanitätszelt (ZE Outbreak)', 'Tent_Military', 'Mehdi Shahsavan', 'https://sketchfab.com/models/e06d68ead08a4c44bfd5f826ecca4987'],
+  ['Öltank (ZE Whiteout)', 'Rusted Tank storage', 'Mkc', 'https://sketchfab.com/models/57be2eaf4d6b4d2980bcee4ccb35f780'],
+  ['Chemietanks (ZE Last Train, ZE Whiteout)', 'Chemical tank', 'Mkc', 'https://sketchfab.com/models/63c001e74ff5402fbcf1338479c9c0c5'],
+  ['Schneemobil (ZE Whiteout)', 'Ski Patrol Snowmobile MEDPOLY', 'sixonetwo', 'https://sketchfab.com/models/96eca5d1835441f39eae83cb67f80529'],
 ];
 
 function CreditTable({ rows }: { rows: typeof WEAPONS }) {
@@ -126,7 +135,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
             von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy; Umgebungsatmo (Wind, Verkehr,
             Stadt, Vögel, Möwen, Sirenen, Drones, Lüfter, Motoren, Dampf) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango,
-            Ogrebane, YCbCr, bart (alle OpenGameArt)
+            Ogrebane, YCbCr, bart, Feuer von StarNinjas (alle OpenGameArt)
           </li>
           <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
           <li>

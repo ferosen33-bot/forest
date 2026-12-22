@@ -64,7 +64,7 @@ function partMaterial(src: THREE.MeshStandardMaterial, def: WeaponDef): THREE.Me
 }
 
 /** Größenkorrektur einzelner Modelle (kompakte/hohe Modelle wirken bei gleicher Länge zu wuchtig) */
-const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 1.12, magnum: 1.05, frag: 0.95, flash: 1.3, smoke: 1.36 };
+const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 1.12, magnum: 1.05, frag: 0.95, flash: 1.3, smoke: 1.36, fire: 1.36 };
 
 const glbCache = new Map<string, THREE.Group>();
 let preload: Promise<void> | null = null;
@@ -403,7 +403,7 @@ function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): 
       break;
     }
     case 'grenade': {
-      const col = def.grenade === 'frag' ? 0x3c4a2e : def.grenade === 'flash' ? 0x9aa4ae : 0x5a5e64;
+      const col = def.grenade === 'frag' ? 0x3c4a2e : def.grenade === 'flash' ? 0x9aa4ae : def.grenade === 'fire' ? 0x9c2f22 : 0x5a5e64;
       const can = def.grenade === 'frag' ? new THREE.Mesh(new THREE.SphereGeometry(0.04, seg, seg / 2), m(col, 0.6, 0.3)) : new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.11, seg), m(col, 0.5, 0.5));
       g.add(can);
       b(g, 0.02, 0.025, 0.02, dark, 0, 0.065, 0);

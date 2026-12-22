@@ -64,7 +64,8 @@ describe('Zombie Escape', () => {
     p.hp = 1e9; // für den Test praktisch unverwundbar
     drive(sim, 26 * 64);
     // allein: Horde bewusst klein (feste Anteile × ZOMBIE.smallGroupMin), aber sie kommt
-    expect(mode.npcs.length).toBeGreaterThanOrEqual(3);
+    // allein: Horde bewusst klein (feste Anteile × smallGroupMin, dazu 0,9 für Outbreak ⇒ 2–3 zugleich), aber sie kommt
+    expect(mode.npcs.length).toBeGreaterThanOrEqual(2);
     expect(sim.world.isEnabled('gate1')).toBe(false);
     expect(mode.stage).toBe(1);
   });

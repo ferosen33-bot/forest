@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl, track } from './assets';
+import { isCoverProp, type MapDef } from '@strike/shared';
 import { loadGltfJson } from './weaponModels';
 
 /**
@@ -27,6 +28,19 @@ export const PROP_IDS = [
   'barrier',
   'car_sedan',
   'van',
+  // ab hier nur geladen, wenn die Map sie verwendet (propsFor)
+  'covered_car',
+  'ambulance',
+  'snowmobile',
+  'railtank',
+  'wagon',
+  'coach',
+  'tent',
+  'tank',
+  'tankpair',
+  'generator',
+  'tyre',
+  'trashbag',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 
@@ -40,14 +54,31 @@ export interface PropAsset {
 }
 
 const cache = new Map<PropId, PropAsset>();
-let preload: Promise<boolean> | null = null;
+const loading = new Map<PropId, Promise<boolean>>();
 
-/** Lädt alle Props einmalig; true, wenn alle verfügbar sind. Der Ladebildschirm wartet darauf (track). */
-export function preloadProps(): Promise<boolean> {
-  if (preload) return preload;
+/** Einzelmodelle, aus denen zusammengesetzte Deckungen bestehen */
+export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashbags: 'trashbag' };
+
+/** Modelle, die eine Map braucht: der gemeinsame Grundstock und die großen Deckungen, die auf ihr stehen. */
+export function propsFor(map: MapDef): PropId[] {
+  const ids = new Set<PropId>(PROP_IDS.slice(0, PROP_IDS.indexOf('car_sedan')));
+  for (const d of map.decor) if (isCoverProp(d.kind)) ids.add(PART_OF[d.kind] ?? (d.kind as PropId));
+  return [...ids];
+}
+
+/** Lädt die Props einer Map (jedes Modell nur einmal); true, wenn alle verfügbar sind. Der Ladebildschirm wartet darauf (track). */
+export function preloadProps(ids: readonly PropId[]): Promise<boolean> {
   const loader = new GLTFLoader();
-  preload = Promise.all(
-    PROP_IDS.map((id) =>
+  const load = (id: PropId) => {
+    let p = loading.get(id);
+    if (!p) loading.set(id, (p = loadProp(loader, id)));
+    return p;
+  };
+  return Promise.all(ids.map(load)).then((ok) => ok.every(Boolean));
+}
+
+function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
+  return (
       track(loadGltfJson(loader, assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`)
         .then((gltf) => {
           const parts: PropAsset['parts'] = [];
@@ -75,10 +106,8 @@ export function preloadProps(): Promise<boolean> {
           cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
           return true;
         })
-        .catch(() => false),
-    ),
-  ).then((ok) => ok.every(Boolean));
-  return preload;
+        .catch(() => false)
+  );
 }
 
 export function getProp(id: PropId): PropAsset | undefined {

@@ -22,6 +22,7 @@ const RULES: Record<RadioId, [0 | 1 | 2, number, number]> = {
   frag: [1, 0.9, 5],
   flash: [1, 0.9, 5],
   smoke: [1, 0.8, 8],
+  fire: [1, 0.9, 5],
   enemy: [1, 0.8, 9],
   enemyA: [1, 1, 9],
   enemyB: [1, 1, 9],
@@ -43,6 +44,16 @@ const RULES: Record<RadioId, [0 | 1 | 2, number, number]> = {
   zRun: [1, 0.9, 14],
   zMany: [1, 0.8, 30],
   zHold: [2, 1, 20],
+  // nur über das Funkmenü (`order`) bzw. als Antwort der Bots
+  help: [2, 1, 3],
+  cover: [2, 1, 3],
+  back: [2, 1, 3],
+  hold: [2, 1, 3],
+  follow: [2, 1, 3],
+  clear: [1, 1, 3],
+  yes: [1, 1, 1],
+  no: [1, 1, 1],
+  nice: [1, 1, 3],
 };
 
 interface Host {
@@ -69,6 +80,17 @@ export class Radio {
   /** Irgendein lebender Mitspieler meldet etwas (nach Möglichkeit ein Bot, denn Menschen sprechen selbst) */
   team(team: Team, id: RadioId, delay = 0) {
     if (team === 1 || team === 2) this.enqueue(team, id, 0, delay);
+  }
+
+  /** Von Hand ausgelöst (Funkmenü): geht sofort raus und hält den Funk kurz frei */
+  order(p: SimPlayer, id: RadioId) {
+    const team = p.team as 1 | 2;
+    const t = this.host.time;
+    this.queue = this.queue.filter((q) => q.team !== team || RULES[q.id][0] === 2);
+    this.said.set(`${team}${id}`, t);
+    this.spoke.set(p.id, t);
+    this.free[team] = t + RADIO.channelGap / 2;
+    this.host.events.push({ e: 'radio', p: p.id, m: id, v: Math.floor(this.rng() * 6), o: 1 });
   }
 
   private enqueue(team: 1 | 2, id: RadioId, who: number, delay: number) {

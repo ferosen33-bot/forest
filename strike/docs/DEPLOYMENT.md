@@ -147,9 +147,18 @@ Gemessen am 21.12. (lokal, Container mit 4 Kernen, Server und Clients auf dersel
 | 40 Ranked (vier Matches) + 24 ZE, 30 s | Ranked 0,60–0,74 / 1,9–2,4 ms · ZE 0,85 / 2,9 ms | Ranked 294 kbit/s · ZE 670 kbit/s | 25 kbit/s | 27,8 Mbit/s | 32 % eines Kerns |
 
 Kein Tick überschritt das Budget von 15,6 ms; alle Clients erhielten 32 Snapshots/s. Der Speicher lag bei rund 300 MB RSS.
-Der größte Posten ist die Bandbreite im Zombie-Modus: ein Snapshot ist dort ~2,8 KB (Spielerliste ~1,1 KB,
-Horde ~1 KB, eigener Zustand ~0,4 KB, Rundeninfo ~0,3 KB), weil Positionen als 64-Bit-Gleitkommazahlen übertragen
-werden. Eine Quantisierung auf Zentimeter-Ganzzahlen würde das grob halbieren (noch nicht umgesetzt).
+Diese Messung stammt aus der Zeit vor dem kompakten Netzformat. Seit dem 22.12. überträgt der Server Snapshots,
+Ereignisse und Punktetafel kompakt (`packages/shared/src/wire.ts`: Positionen als Zentimeter-Ganzzahlen, Rundeninfo,
+Ausrüstung und Punktetafel nur bei Änderung):
+
+| Last (gleiches Skript, 20 s) | ↓ je Client | davon Snapshots / Ereignisse / Punktetafel | Server-Ausgang | Server-CPU |
+| --- | --- | --- | --- | --- |
+| 10 Ranked (DUSTFRONT) | 79 kbit/s (vorher 257) | 70,5 / 6,5 / 0,6 | 0,8 Mbit/s | zusammen 24 % eines Kerns |
+| 24 ZE (Whiteout) | 206 kbit/s (vorher 615) | 154 / 49 / 0,9 | 5,0 Mbit/s | (nebenher liefen andere Messungen) |
+
+Die Maps wählt die Warteschlange, daher sind die Werte nicht auf denselben Maps gemessen; in der Simulation mit gleichem
+Startwert (`packages/shared/test/wire.test.ts`, `WIRE_LOG=1`) schrumpft ein Snapshot von 1053 auf 273 Bytes (Ranked) bzw.
+von 2569 auf 789 Bytes (Zombie Escape, 24 Spieler). Der Modus „Mit Freunden“ nutzt weiter sein eigenes Paketformat.
 Nicht gemessen: echte Internetverbindungen (Paketverlust, Jitter) und echte Browser als Clients.
 
 ## Saisonwechsel

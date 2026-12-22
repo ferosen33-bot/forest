@@ -65,6 +65,7 @@ export class AudioEngine {
   private emitBus!: GainNode;
   private emitters: Emitter[] = [];
   private emitLive = new Map<Emitter, LiveEmitter>();
+  private readonly fireLive = new Map<number, LiveEmitter>();
   /** Innenraumhall und Mischung Außen/Innen */
   private reverbIn!: ConvolverNode;
   private revOutA!: GainNode;
@@ -536,7 +537,33 @@ export class AudioEngine {
     return r;
   }
 
+  /** Brandflächen der Brandgranaten. Spielgeräusch: folgt der Effektlautstärke, nicht der Umgebungslautstärke. */
+  setFires(list: { id: number; pos: Vec }[]) {
+    if (!this.ctx) return;
+    for (const [id, l] of this.fireLive)
+      if (!list.some((f) => f.id === id)) {
+        l.stop();
+        this.fireLive.delete(id);
+      }
+    for (const f of list) {
+      if (this.fireLive.has(f.id)) continue;
+      const l = this.startEmitter({ kind: 'fire', pos: { x: f.pos.x, y: f.pos.y + 0.3, z: f.pos.z }, radius: 45, gain: 1.5, seed: (f.id % 7) / 7 }, this.sfx);
+      if (l) this.fireLive.set(f.id, l);
+    }
+  }
+
+  private updateFires() {
+    const t = this.ctx!.currentTime;
+    for (const l of this.fireLive.values()) {
+      if (t < l.occAt) continue;
+      l.occAt = t + 0.4;
+      const occ = this.occlusion(this.listenerPos, { x: l.panner.positionX?.value ?? 0, y: l.panner.positionY?.value ?? 0, z: l.panner.positionZ?.value ?? 0 });
+      l.lp.frequency.setTargetAtTime(occ && occ.kind !== 'clear' ? Math.min(16000, occ.lp) : 16000, t, 0.15);
+    }
+  }
+
   private updateEmitters() {
+    if (this.fireLive.size) this.updateFires();
     if (!this.emitters.length && !this.emitLive.size) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
@@ -584,16 +611,18 @@ export class AudioEngine {
   }
 
   /** Baut den Klang einer Objekt-Quelle; null, solange benötigte Aufnahmen noch laden. */
-  private startEmitter(e: Emitter): LiveEmitter | null {
+  private startEmitter(e: Emitter, bus: AudioNode = this.emitBus): LiveEmitter | null {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const fan = this.buffers.get(AMBIENCE_MANIFEST.beds.fan?.file ?? '');
     const motor = this.buffers.get(AMBIENCE_MANIFEST.beds.motor?.file ?? '');
+    const flame = this.buffers.get(AMBIENCE_MANIFEST.beds.fire?.file ?? '');
+    if (e.kind === 'fire' && !flame) return null;
     if ((e.kind === 'ac' && !fan) || ((e.kind === 'radar' || e.kind === 'heli' || e.kind === 'steam') && !motor)) return null;
     const p = ctx.createPanner();
     p.panningModel = 'HRTF';
     p.distanceModel = 'inverse';
-    p.refDistance = e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : 1.5;
+    p.refDistance = e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : e.kind === 'fire' ? 2.2 : 1.5;
     p.rolloffFactor = 1.3;
     p.maxDistance = e.radius;
     const pos = e.pos;
@@ -609,7 +638,7 @@ export class AudioEngine {
     out.gain.value = 0;
     // Ein- und Ausblenden am Rand der Hörweite (keine harten Einsätze)
     out.gain.setTargetAtTime(e.gain, t, 0.4);
-    p.connect(lp).connect(out).connect(this.emitBus);
+    p.connect(lp).connect(out).connect(bus);
     const srcs: AudioScheduledSourceNode[] = [];
     const loop = (buf: AudioBuffer, bed: { loopStart: number; loopEnd: number }, rate: number, gain: number, dst: AudioNode = p) => {
       const s = ctx.createBufferSource();
@@ -650,6 +679,23 @@ export class AudioEngine {
         loop(fan!, beds.fan, k, 0.8);
         if (motor) loop(motor, beds.motor, 1.7 * k, 0.18); // Kompressor
         break;
+      case 'fire': {
+        loop(flame!, beds.fire, k, 1.6);
+        // tiefes Fauchen unter dem Knistern
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        n.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 170;
+        f.Q.value = 0.5;
+        const g = ctx.createGain();
+        g.gain.value = 0.16;
+        n.connect(f).connect(g).connect(p);
+        n.start(t, Math.random());
+        srcs.push(n);
+        break;
+      }
       case 'radar':
         loop(motor!, beds.motor, 1.35, 0.55);
         osc('sine', 118, 0.025); // Antriebs-Grundton
@@ -1204,6 +1250,27 @@ export class AudioEngine {
     const t = this.ctx!.currentTime + o.delay;
     this.burst(o.node, t, { type: 'highpass', freq: 1200, peak: 1.4, decay: 0.3 });
     this.tone(o.node, t, { type: 'square', f0: 220, f1: 60, peak: 0.6, decay: 0.2 });
+  }
+
+  /** Brandgranate zerspringt und fängt Feuer */
+  ignite(pos: Vec) {
+    const o = this.out(pos, 5, 110, 1.1);
+    if (!o) return;
+    this.send(o.node, 0.2);
+    const t = this.ctx!.currentTime + o.delay;
+    this.burst(o.node, t, { type: 'highpass', freq: 2600, peak: 0.55, decay: 0.09 });
+    this.tone(o.node, t, { type: 'sine', f0: 120, f1: 45, peak: 0.7, decay: 0.35 });
+    this.burst(o.node, t + 0.03, { type: 'lowpass', freq: 520, q: 0.6, peak: 1.1, attack: 0.09, decay: 0.9 });
+    this.burst(o.node, t + 0.08, { type: 'bandpass', freq: 1300, q: 0.5, peak: 0.35, attack: 0.12, decay: 0.7 });
+  }
+
+  /** Rauch löscht das Feuer */
+  fireOut(pos: Vec) {
+    const o = this.out(pos, 3, 50, 0.8);
+    if (!o) return;
+    const t = this.ctx!.currentTime + o.delay;
+    this.burst(o.node, t, { type: 'highpass', freq: 3200, q: 0.4, peak: 0.5, attack: 0.05, decay: 1.3 });
+    this.burst(o.node, t, { type: 'bandpass', freq: 900, q: 0.5, peak: 0.25, attack: 0.08, decay: 0.8 });
   }
 
   smokePop(pos: Vec) {

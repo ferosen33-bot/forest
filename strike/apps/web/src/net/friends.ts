@@ -19,7 +19,9 @@ import {
   type Snapshot,
   type Team,
   type UserCmd,
+  ownedFrame,
 } from '@strike/shared';
+import { deviceCareer } from '../career';
 import type { ConnHandlers, GameConnection, ResultMsg } from './connection';
 import { PRESENCE_LIMIT, decodePacked, encodePacked, getRoom, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from './roomLink';
 
@@ -160,6 +162,7 @@ interface Remote {
   goneAt: number;
   buy: number;
   chat: number;
+  order: number;
   team: number;
   clientT: number;
   /** zuletzt bestätigte Version der Spielerliste */
@@ -289,7 +292,7 @@ export class FriendsHost implements GameConnection {
         team = hum(1) <= hum(2) ? 1 : 2;
       }
       const pl = sim.addPlayer({ name: cleanName(pr.n), team });
-      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), clientT: 0, rosterAck: 0 };
+      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), order: 0, clientT: 0, rosterAck: 0 };
       this.remotes.set(p.peer, r);
       this.balanceBots();
       sim.msg(`${pl.name} ist beigetreten`);
@@ -319,6 +322,11 @@ export class FriendsHost implements GameConnection {
     if (Array.isArray(ch) && typeof ch[0] === 'number' && ch[0] > r.chat && typeof ch[1] === 'string') {
       r.chat = ch[0];
       this.pushChat(pl.id, ch[1], !!ch[2]);
+    }
+    const od = pr.oa;
+    if (Array.isArray(od) && typeof od[0] === 'number' && od[0] > r.order && typeof od[1] === 'string' && od[1].length <= 8) {
+      r.order = od[0];
+      this.localSim.order(r.pid, od[1]);
     }
     const tm = pr.tma;
     if (Array.isArray(tm) && typeof tm[0] === 'number' && tm[0] > r.team && (tm[1] === 1 || tm[1] === 2)) {
@@ -357,6 +365,14 @@ export class FriendsHost implements GameConnection {
   }
   buy(item: string) {
     this.localSim.buy(this.you, item);
+  }
+  setFrame(id: string) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.frame = ownedFrame(id, deviceCareer.get());
+  }
+  order(id: string) {
+    const err = this.localSim.order(this.you, id);
+    if (err) this.h?.onEvents([{ e: 'msg', text: err, kind: 'warn' }]);
   }
   chat(text: string, team: boolean) {
     this.pushChat(this.you, text, team);
@@ -538,7 +554,7 @@ export class FriendsClient implements GameConnection {
   readonly snapEvery = FRIENDS_SNAP_EVERY;
   private h: ConnHandlers | null = null;
   private cmds: UserCmd[] = [];
-  private seqs = { b: 0, ch: 0, tm: 0 };
+  private seqs = { b: 0, ch: 0, tm: 0, o: 0 };
   private lastK = 0;
   private lastEv = 0;
   private you = -1;
@@ -721,6 +737,9 @@ export class FriendsClient implements GameConnection {
   }
   buy(item: string) {
     this.push({ ba: [++this.seqs.b, item] });
+  }
+  order(id: string) {
+    this.push({ oa: [++this.seqs.o, id.slice(0, 8)] });
   }
   chat(text: string, team: boolean) {
     this.push({ cha: [++this.seqs.ch, text.slice(0, 120), team ? 1 : 0] });

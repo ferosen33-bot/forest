@@ -47,6 +47,7 @@ const SPEC: Record<string, Spec> = {
   frag: { r: { at: [0, -0.02, 0], f: [-0.25, 0.3, -0.92], t: [-0.1, 0.9, 0.42], along: 0.012 } },
   flash: { r: { at: [0, -0.01, 0], f: [-0.3, 0.12, -0.95], t: [0, 0.99, 0.12], along: 0.004 } },
   smoke: { r: { at: [0, -0.01, 0], f: [-0.3, 0.12, -0.95], t: [0, 0.99, 0.12], along: 0.004 } },
+  fire: { r: { at: [0, -0.01, 0], f: [-0.3, 0.12, -0.95], t: [0, 0.99, 0.12], along: 0.004 } },
 };
 
 /** Punktwolke der Oberfläche mit Rasterindex: kleinster Abstand Strecke ↔ Oberfläche */

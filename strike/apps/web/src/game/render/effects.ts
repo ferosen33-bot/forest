@@ -1,3 +1,4 @@
+import { GroundFires } from './groundFire';
 import * as THREE from 'three';
 import { BloodDecals } from './bloodDecals';
 import { GRENADE_RULES, MATERIALS, type MaterialId } from '@strike/shared';
@@ -271,6 +272,7 @@ export class Effects {
   private lightLevel = new THREE.Color(1, 1, 1);
   private flashes: { light: THREE.PointLight; sprite: THREE.Sprite; t: number; dur: number }[] = [];
   readonly smokes = new Map<number, SmokeVisual>();
+  readonly fires: GroundFires;
   private smokeTex = smokeTexture();
   private flareTex = radialTexture('rgba(255,236,190,1)', 'rgba(255,140,40,0)');
   private maxParticles: number;
@@ -352,6 +354,8 @@ export class Effects {
       this.group.add(light, sprite);
       this.flashes.push({ light, sprite, t: 1, dur: 0.05 });
     }
+    this.fires = new GroundFires(quality, radialTexture('rgba(255,255,255,1)', 'rgba(0,0,0,0)'));
+    this.group.add(this.fires.group);
   }
 
   tracer(from: THREE.Vector3, to: THREE.Vector3) {
@@ -536,6 +540,28 @@ export class Effects {
     for (let i = 0; i < n / 3; i++) {
       v.set(Math.random() - 0.5, Math.random() * 0.6 + 0.2, Math.random() - 0.5).multiplyScalar(3);
       this.spawn(pos, v, 1.6 + Math.random(), 0.9 + Math.random() * 0.8, 0x2a2622, -0.6, 1.8);
+    }
+  }
+
+  /** Brandgranate zerspringt: Stichflamme und brennende Spritzer, das Feuer selbst zeichnet `fires` */
+  ignite(pos: THREE.Vector3) {
+    this.explosionFlash(pos);
+    const v = new THREE.Vector3();
+    const n = this.quality === 'low' ? 16 : 40;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2,
+        s = 1.5 + Math.random() * 3.5;
+      v.set(Math.cos(a) * s, 1.2 + Math.random() * 3, Math.sin(a) * s);
+      this.spawn(pos, v, 0.35 + Math.random() * 0.5, 0.07, i % 3 ? 0xff8a28 : 0xffd27a, 8, 1.2, 2);
+    }
+  }
+
+  /** Rauch löscht Feuer: Dampf steigt auf */
+  douse(pos: THREE.Vector3) {
+    const v = new THREE.Vector3();
+    for (let i = 0; i < (this.quality === 'low' ? 5 : 12); i++) {
+      v.set((Math.random() - 0.5) * 2, 0.8 + Math.random(), (Math.random() - 0.5) * 2);
+      this.spawn(pos, v, 1 + Math.random() * 0.8, 0.7 + Math.random() * 0.6, 0xc9ced2, -0.4, 1.4);
     }
   }
 

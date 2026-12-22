@@ -72,6 +72,7 @@ export function buildDustfront() {
   b.spawnGrid(1, 0, 52, 0, 5, 2, 1.8);
   b.spawnGrid(2, 0, -54, Math.PI, 5, 2, 1.8);
   b.site('A', 38, -42, 56, -20, 1.2);
+  b.def.botPosts = true;
   b.site('B', -56, -42, -34, -24, 0);
   b.buyzone(1, -22, 44, 22, 60);
   b.buyzone(2, -18, -60, 18, -46);

@@ -60,7 +60,7 @@ export function BuyMenu({ game }: { game: Game }) {
           </button>
         </div>
       </div>
-      <p className="hint">Waffen sind teamspezifisch. Graue Einträge: nicht genug Geld. Granatenlimit: 4 (max. 2 Blendgranaten).</p>
+      <p className="hint">Waffen sind teamspezifisch. Graue Einträge: nicht genug Geld. Granatenlimit: 4 (max. 2 Blendgranaten, sonst je eine).</p>
     </div>
   );
 }

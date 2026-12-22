@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARMS_LADDER, isFragMode, MODE_NAMES, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
+import { ARMS_LADDER, isFragMode, MODE_NAMES, ORDERS, parseRank, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
@@ -7,6 +7,7 @@ import { benchText } from '../../game/benchmark';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
 import { useSettings } from '../screens/LoadoutScreen';
+import { RankBadge } from '../RankBadge';
 import { BuyMenu } from './BuyMenu';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
@@ -437,6 +438,26 @@ export function mvpText(m: Pick<NonNullable<HudState['mvp']>, 'why' | 'k' | 'n'>
 }
 
 /** Untertitel der Funksprüche unter der Minimap */
+/** Funkmenü: Ziffer drücken, das Spiel läuft weiter */
+function RadioMenu({ game }: { game: Game }) {
+  const list = useHud(game.hud, (s) => s.radioMenu);
+  const keys = useSettings().keys;
+  if (!list) return null;
+  return (
+    <div className="radio-menu" data-testid="radio-menu">
+      <h3>Funk ans Team</h3>
+      <ol>
+        {list.map((id, i) => (
+          <li key={id}>
+            <kbd>{(i + 1) % 10}</kbd> {ORDERS[id]?.label}
+          </li>
+        ))}
+      </ol>
+      <p>{keyLabel(keys.radio)} schließt</p>
+    </div>
+  );
+}
+
 function RadioLog({ game }: { game: Game }) {
   const now = useTicker(250);
   const r = useHud(game.hud, (s) => s.radio).filter((x) => now - x.t < 4);
@@ -464,7 +485,9 @@ function MvpPanel({ game }: { game: Game }) {
       <div className="mvp-body">
         <span className="mvp-tag">★ MVP</span>
         <span className="mvp-head">{head}</span>
-        <span className="mvp-name">{m.name}</span>
+        <span className="mvp-name">
+          {(m.frame || (m.rank && parseRank(m.rank) >= 0)) && <RankBadge rank={m.rank && parseRank(m.rank) >= 0 ? m.rank : -1} size={34} frame={m.frame} animated={false} />} {m.name}
+        </span>
         <span className="mvp-line">
           {line}
         </span>
@@ -478,6 +501,7 @@ function HitAndDamage({ game }: { game: Game }) {
   const now = useTicker(50);
   const hit = useHud(game.hud, (s) => s.hit);
   const dmg = useHud(game.hud, (s) => s.damage);
+  const burn = now - useHud(game.hud, (s) => s.burnAt);
   const age = now - hit.t;
   const hold = hit.kill ? 0.5 : 0.25;
   return (
@@ -487,6 +511,7 @@ function HitAndDamage({ game }: { game: Game }) {
           <path d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26" strokeWidth={hit.kill ? 3.5 : 2.5} />
         </svg>
       )}
+      {burn < 0.7 && <div className="burn-edge" data-testid="burning" style={{ opacity: 1 - burn / 0.7 }} />}
       <KillBanner game={game} now={now} />
       {dmg
         .filter((d) => now - d.t < 1.2)
@@ -739,6 +764,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
         <VoicePanel game={game} />
         <RadioLog game={game} />
       </div>
+      <RadioMenu game={game} />
       <RoundBar game={game} />
       <Killfeed game={game} />
       <Center game={game} />
@@ -754,7 +780,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
       <div className="keyhint muted small">
-        {canShop ? `${keyLabel(keys.buy)} Kaufen · ` : ''}{keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
+        {canShop ? `${keyLabel(keys.buy)} Kaufen · ` : ''}{keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat · {keyLabel(keys.radio)} Funk ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
       </div>
       {children}
     </div>

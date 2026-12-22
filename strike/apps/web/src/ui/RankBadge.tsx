@@ -36,6 +36,82 @@ function Motif({ tier }: { tier: number }) {
   }
 }
 
+/** Emblem-Rahmen: gezeichnet um das Rangemblem (Mitte 50/50, Radius 56–70) */
+function Frame({ id, uid }: { id: string; uid: string }) {
+  const around = (n: number, f: (i: number) => React.ReactNode, from = 0) => Array.from({ length: n }, (_, i) => <g key={i} transform={`rotate(${from + (i * 360) / n} 50 50)`}>{f(i)}</g>);
+  switch (id) {
+    case 'f_steel':
+      return (
+        <g className="ef">
+          <circle cx="50" cy="50" r="61" fill="none" stroke={`url(#es${uid})`} strokeWidth="8" />
+          <Metal id={`es${uid}`} a="#eef3f8" b="#5d6975" />
+          {around(6, () => <circle cx="50" cy="-11" r="2.6" fill="#2a323b" />, 30)}
+        </g>
+      );
+    case 'f_blades':
+      return (
+        <g className="ef">
+          <Metal id={`es${uid}`} a="#ffd2c4" b="#c2331b" />
+          <circle cx="50" cy="50" r="57" fill="none" stroke="#c2331b" strokeWidth="2.5" />
+          {around(8, () => <path d="M50 -21 L56 -6 L50 -2 L44 -6 Z" fill={`url(#es${uid})`} />)}
+        </g>
+      );
+    case 'f_hazard':
+      return (
+        <g className="ef">
+          <circle cx="50" cy="50" r="61" fill="none" stroke="#15140f" strokeWidth="11" />
+          <circle cx="50" cy="50" r="61" fill="none" stroke="#f0c52c" strokeWidth="9" strokeDasharray="15.97 15.97" />
+        </g>
+      );
+    case 'f_laurel':
+      return (
+        <g className="ef">
+          <Metal id={`es${uid}`} a="#ffe9a8" b="#a8741c" />
+          {[-1, 1].map((s) => (
+            <g key={s} transform={`translate(50 50) scale(${s} 1)`}>
+              <path d="M6 64 A64 64 0 0 0 40 -50" fill="none" stroke="#a8741c" strokeWidth="2.5" />
+              {[150, 128, 106, 84, 62, 40].map((a) => (
+                <g key={a} transform={`rotate(${a - 90})`}>
+                  <path d="M64 6 C74 2 78 -8 74 -17 C64 -14 60 -6 64 6 Z" fill={`url(#es${uid})`} />
+                  <path d="M63 6 C54 2 51 -7 54 -15 C62 -12 66 -5 63 6 Z" fill={`url(#es${uid})`} />
+                </g>
+              ))}
+            </g>
+          ))}
+        </g>
+      );
+    case 'f_season':
+      return (
+        <g className="ef">
+          <Metal id={`es${uid}`} a="#9ff0ff" b="#ff6a1a" />
+          <circle cx="50" cy="50" r="66" fill="none" stroke={`url(#es${uid})`} strokeWidth="2.5" />
+          <circle className="rb-ring" cx="50" cy="50" r="59" fill="none" stroke={`url(#es${uid})`} strokeWidth="6" strokeDasharray="24.9 6" />
+        </g>
+      );
+    case 'f_crown':
+      return (
+        <g className="ef">
+          <Metal id={`es${uid}`} a="#fff0b8" b="#c07a12" />
+          <circle cx="50" cy="50" r="60" fill="none" stroke={`url(#es${uid})`} strokeWidth="5" />
+          <path d="M22 -4 L16 -20 L34 -12 L50 -24 L66 -12 L84 -20 L78 -4 Q50 -14 22 -4 Z" fill={`url(#es${uid})`} stroke="#7a4a08" strokeWidth="1.5" strokeLinejoin="round" />
+          {around(3, () => <path d="M50 104 L56 111 L50 118 L44 111 Z" fill={`url(#es${uid})`} stroke="#7a4a08" />, -40).slice(0, 3)}
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+function Metal({ id, a, b }: { id: string; a: string; b: string }) {
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stopColor={a} />
+      <stop offset="0.5" stopColor={b} />
+      <stop offset="0.75" stopColor={a} />
+      <stop offset="1" stopColor={b} />
+    </linearGradient>
+  );
+}
+
 function chevron(y: number) {
   return `M30 ${y + 12} L50 ${y} L70 ${y + 12} V${y + 20} L50 ${y + 8} L30 ${y + 20} Z`;
 }
@@ -48,9 +124,11 @@ export interface RankBadgeProps {
   showName?: boolean;
   animated?: boolean;
   className?: string;
+  /** freigeschalteter Emblem-Rahmen (rewards.ts) */
+  frame?: string;
 }
 
-export function RankBadge({ rank, size = 48, showName = false, animated = true, className = '' }: RankBadgeProps) {
+export function RankBadge({ rank, size = 48, showName = false, animated = true, className = '', frame: deco }: RankBadgeProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const index = typeof rank === 'number' ? rank : parseRank(rank);
   const r = index >= 0 ? RANKS[index] : null;
@@ -64,7 +142,7 @@ export function RankBadge({ rank, size = 48, showName = false, animated = true, 
   const tierId = r ? RANK_TIERS[tier].id : 'none';
   return (
     <span className={`rank-badge tier-${tierId} ${animated ? 'anim' : ''} ${className}`} title={name} data-rank={name} style={{ ['--rank-color' as string]: color }}>
-      <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden>
+      <svg width={size} height={size} viewBox={deco ? '-22 -22 144 144' : '0 0 100 100'} aria-hidden>
         <defs>
           <linearGradient id={`rg${uid}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={color} stopOpacity="1" />
@@ -79,7 +157,8 @@ export function RankBadge({ rank, size = 48, showName = false, animated = true, 
             <path d={frame} />
           </clipPath>
         </defs>
-        {tier >= 3 && <circle className="rb-ring" cx="50" cy="50" r="47" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="4 6" />}
+        {deco && <Frame id={deco} uid={uid} />}
+        {tier >= 3 && !deco && <circle className="rb-ring" cx="50" cy="50" r="47" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="4 6" />}
         <path d={frame} fill={r ? `url(#rg${uid})` : 'rgba(20,26,34,0.9)'} stroke={r ? '#fff' : color} strokeOpacity={r ? 0.85 : 1} strokeWidth="2.5" strokeLinejoin="round" />
         <path d={frame} transform="translate(50 50) scale(0.78) translate(-50 -50)" fill="rgba(8,12,18,0.82)" stroke={color} strokeWidth="2" strokeLinejoin="round" />
         {r ? (
@@ -91,7 +170,7 @@ export function RankBadge({ rank, size = 48, showName = false, animated = true, 
           </>
         ) : (
           <text x="50" y="62" textAnchor="middle" fontSize="34" fontWeight="700" fill={color} fontFamily="var(--display)">
-            ?
+            {typeof rank === 'string' && rank ? '?' : '★'}
           </text>
         )}
         {r && animated && (

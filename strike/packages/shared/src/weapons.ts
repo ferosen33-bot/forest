@@ -4,7 +4,9 @@
  */
 export type WeaponCategory = 'pistol' | 'smg' | 'rifle' | 'dmr' | 'shotgun' | 'sniper' | 'knife' | 'grenade';
 export type WeaponSlot = 1 | 2 | 3 | 4;
-export type GrenadeKind = 'smoke' | 'flash' | 'frag';
+export type GrenadeKind = 'smoke' | 'flash' | 'frag' | 'fire';
+/** Reihenfolge für die Übertragung (Granaten im Flug) */
+export const GRENADE_KINDS: readonly GrenadeKind[] = ['frag', 'flash', 'smoke', 'fire'];
 
 export interface WeaponDef {
   id: string;
@@ -557,6 +559,32 @@ export const WEAPONS: WeaponDef[] = [
     visual: { body: 'grenade', color: 0x5a6b7a, accent: 0xeeeeee, length: 0.1 },
     sound: { pitch: 1, body: 1, crack: 1, tail: 1 },
   }),
+  W({
+    id: 'fire',
+    name: 'Brandgranate',
+    blurb: 'Setzt den Boden 7 Sekunden in Brand. Rauch löscht das Feuer.',
+    category: 'grenade',
+    slot: 4,
+    price: 400,
+    damage: 40,
+    armorPen: 1,
+    falloff: 1,
+    range: 3,
+    fireInterval: 0.9,
+    auto: false,
+    magSize: 1,
+    reserve: 0,
+    reloadTime: 0,
+    drawTime: 0.5,
+    speedFactor: 1,
+    penetration: 0,
+    spread: { stand: 0, crouch: 0, move: 0, air: 0, perShot: 0, max: 0, recovery: 1 },
+    pattern: [[0, 0]],
+    recoilRecovery: 10,
+    grenade: 'fire',
+    visual: { body: 'grenade', color: 0x8c3b1e, accent: 0xffb070, length: 0.1 },
+    sound: { pitch: 1, body: 1, crack: 1, tail: 1 },
+  }),
 ];
 
 export const WEAPON_BY_ID: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
@@ -571,7 +599,7 @@ export const EQUIPMENT = {
 
 export const GRENADE_RULES = {
   maxTotal: 4,
-  maxPerKind: { frag: 1, flash: 2, smoke: 1 } as Record<GrenadeKind, number>,
+  maxPerKind: { frag: 1, flash: 2, smoke: 1, fire: 1 } as Record<GrenadeKind, number>,
   throwSpeed: 17,
   /** Rechtsklick: kurzer Unterhandwurf */
   lobSpeed: 8,
@@ -579,7 +607,8 @@ export const GRENADE_RULES = {
   restitution: 0.42,
   friction: 0.6,
   radius: 0.07,
-  fuse: { frag: 1.6, flash: 1.5, smoke: 1.5 } as Record<GrenadeKind, number>,
+  /** Brandgranate: zündet beim ersten Bodenkontakt, spätestens nach dieser Zeit */
+  fuse: { frag: 1.6, flash: 1.5, smoke: 1.5, fire: 2 } as Record<GrenadeKind, number>,
   smokeDuration: 18,
   smokeRadius: 4.2,
   flashMaxDuration: 4.5,

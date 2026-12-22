@@ -2,7 +2,8 @@ import { WEAPON_BY_ID } from './weapons';
 
 /**
  * Waffen-Skins: rein kosmetische Muster, die über die vorhandenen Waffentexturen gelegt werden (Shader im Client).
- * Alle Skins sind frei wählbar – es gibt keinen Shop, keine Kisten und keine Währung.
+ * Es gibt keinen Shop, keine Kisten und keine Währung: Die meisten sind frei wählbar, die übrigen schaltet man durch
+ * Ränge, Saisons und Spielziele frei (rewards.ts).
  */
 export interface SkinDef {
   id: string;
@@ -10,7 +11,7 @@ export interface SkinDef {
   desc: string;
   /** Farben des Musters (sRGB, 0xRRGGBB): Grund, zweite, dritte Farbe */
   colors: [number, number, number];
-  pattern: 'camo' | 'carbon' | 'lines' | 'stripes' | 'oxide' | 'hex';
+  pattern: 'camo' | 'carbon' | 'lines' | 'stripes' | 'oxide' | 'hex' | 'topo' | 'facet';
   /** Rauheit und Metallanteil der Lackierung */
   rough: number;
   metal: number;
@@ -25,6 +26,15 @@ export const SKINS: SkinDef[] = [
   { id: 'tiger', name: 'Tigerstreifen', desc: 'Orange mit schwarzen Streifen', colors: [0xc8641e, 0x17130f, 0xe08a3a], pattern: 'stripes', rough: 0.5, metal: 0.1 },
   { id: 'oxide', name: 'Patina', desc: 'Kupfer mit grünlicher Oxidschicht', colors: [0x8a4f2e, 0x3f7f6a, 0xb7794a], pattern: 'oxide', rough: 0.55, metal: 0.6 },
   { id: 'hive', name: 'Wabe', desc: 'Dunkles Wabenmuster mit roten Kanten', colors: [0x23262b, 0xd23a3a, 0x15171a], pattern: 'hex', rough: 0.45, metal: 0.35 },
+  // Freischaltbar (Bedingungen in rewards.ts)
+  { id: 'r_operator', name: 'Operator', desc: 'Dunkelgrün mit leuchtenden Höhenlinien', colors: [0x14251f, 0x3fd8a2, 0x1d3a30], pattern: 'topo', rough: 0.5, metal: 0.2 },
+  { id: 'r_vanguard', name: 'Vanguard', desc: 'Eisblaue Facetten', colors: [0x0f4a66, 0x19c3ee, 0xc9f3ff], pattern: 'facet', rough: 0.3, metal: 0.45 },
+  { id: 'r_spectre', name: 'Spectre', desc: 'Schwarz mit violetten Leiterbahnen', colors: [0x17121f, 0xb07cff, 0x0f0c14], pattern: 'lines', rough: 0.4, metal: 0.3 },
+  { id: 'r_apex', name: 'Apex', desc: 'Glühende Facetten in Orange und Gold', colors: [0x24100a, 0xff5a12, 0xffc04a], pattern: 'facet', rough: 0.28, metal: 0.55 },
+  { id: 'gold', name: 'Goldschliff', desc: 'Gebürstetes Gold mit dunklen Stellen', colors: [0xc9952f, 0x8a5f1a, 0xf0cc6a], pattern: 'oxide', rough: 0.24, metal: 0.9 },
+  { id: 'hazard', name: 'Quarantäne', desc: 'Gelb-schwarze Warnstreifen', colors: [0xe0b21c, 0x14130f, 0xf2cc3e], pattern: 'stripes', rough: 0.6, metal: 0.1 },
+  { id: 'nightwave', name: 'Nachtwelle', desc: 'Nachtblau mit pinken Linien', colors: [0x121735, 0xff3fa4, 0x27306b], pattern: 'topo', rough: 0.35, metal: 0.3 },
+  { id: 'vintage', name: 'Jahrgang', desc: 'Bordeaux mit Messing, für abgeschlossene Saisons', colors: [0x4d1220, 0x2a0a12, 0xb08a48], pattern: 'camo', rough: 0.4, metal: 0.35 },
 ];
 
 export const SKIN_BY_ID: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));

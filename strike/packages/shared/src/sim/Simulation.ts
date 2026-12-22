@@ -18,7 +18,9 @@ import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState,
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
 import { isFragMode, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
-import { GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
+import { ORDER_LIMIT, orderMenu } from './orders';
+import { FIRE, fireCells, inFire, type FireCell } from '../fire';
+import { GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
 import { CollisionWorld } from '../world/collision';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
@@ -35,6 +37,19 @@ export interface Smoke {
   id: number;
   pos: Vec3;
   until: number;
+}
+
+export interface Fire {
+  id: number;
+  pos: Vec3;
+  owner: number;
+  born: number;
+  until: number;
+  /** nächster Schadensschritt */
+  next: number;
+  cells: FireCell[];
+  /** Bitmaske der Felder, die noch brennen */
+  mask: number;
 }
 
 interface HistEntry {
@@ -69,6 +84,9 @@ export class Simulation {
   readonly players = new Map<number, SimPlayer>();
   readonly grenades: Grenade[] = [];
   readonly smokes: Smoke[] = [];
+  readonly fires: Fire[] = [];
+  /** Brennende Spieler: wie viele Schadensschritte in Folge, letzter Schritt */
+  private readonly burning = new Map<number, { n: number; at: number }>();
   events: SimEvent[] = [];
   tick = 0;
   time = 0;
@@ -323,6 +341,7 @@ export class Simulation {
       }
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
+    if (this.fires.length) this.burn();
     this.mode.update(dt);
     this.drops?.step(dt);
     this.radio.update();
@@ -601,7 +620,7 @@ export class Simulation {
     const hit = this.world.raycast(eye, dir, 0.45);
     if (hit) g.pos = { x: eye.x + dir.x * Math.max(0, hit.t - 0.12), y: eye.y + dir.y * Math.max(0, hit.t - 0.12), z: eye.z + dir.z * Math.max(0, hit.t - 0.12) };
     this.grenades.push(g);
-    if (kind === 'frag' || kind === 'flash' || kind === 'smoke') this.radio.say(p, kind);
+    this.radio.say(p, kind);
     this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
   }
 
@@ -611,6 +630,15 @@ export class Simulation {
     const owner = this.players.get(g.owner) ?? null;
     if (g.kind === 'smoke') {
       this.smokes.push({ id: g.id, pos, until: this.time + GRENADE_RULES.smokeDuration });
+      this.douse(pos);
+      return;
+    }
+    if (g.kind === 'fire') {
+      const cells = fireCells(this.world, pos);
+      if (!cells.length) return;
+      this.fires.push({ id: g.id, pos, owner: g.owner, born: this.time, until: this.time + FIRE.duration, next: this.time + 0.1, cells, mask: 2 ** cells.length - 1 });
+      // In stehendem Rauch zündet sie nicht
+      for (const s of this.smokes) this.douse(s.pos);
       return;
     }
     if (g.kind === 'frag') {
@@ -657,6 +685,78 @@ export class Simulation {
     }
   }
 
+  /** Neue Runde: fliegende Granaten, Rauch und Feuer der alten Runde verschwinden */
+  clearUtility() {
+    this.grenades.length = this.smokes.length = this.fires.length = 0;
+    this.burning.clear();
+  }
+
+  /** Ansage aus dem Funkmenü. Gibt einen Fehlertext zurück, wenn sie nicht möglich ist. */
+  order(pid: number, id: string): string | null {
+    const p = this.players.get(pid);
+    if (!p || p.team === 0) return 'Ohne Team kein Funk';
+    if (!p.alive || p.zclass > 0) return 'Funken geht nur, solange du lebst';
+    const m = orderMenu(this.modeId).find((x) => x === id);
+    if (!m) return 'Diese Ansage gibt es hier nicht';
+    const log = (this.orderLog.get(pid) ?? []).filter((t) => this.time - t < ORDER_LIMIT.window);
+    if (log.length >= ORDER_LIMIT.burst || (log.length && this.time - log[log.length - 1] < ORDER_LIMIT.gap)) return 'Funk: kurz warten';
+    log.push(this.time);
+    this.orderLog.set(pid, log);
+    this.radio.order(p, m);
+    if (this.mode.onOrder?.(p, m)) this.radio.team(p.team, 'yes', 0.3);
+    return null;
+  }
+  private readonly orderLog = new Map<number, number[]>();
+
+  /** Rauch löscht alle Felder, die er bedeckt. */
+  private douse(smoke: Vec3) {
+    const R = GRENADE_RULES.smokeRadius * 0.9;
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i];
+      f.cells.forEach((c, k) => {
+        if (Math.hypot(c.x - smoke.x, c.z - smoke.z) < R && Math.abs(c.y - smoke.y) < 3) f.mask &= ~(1 << k);
+      });
+      if (!f.mask) this.fires.splice(i, 1);
+    }
+  }
+
+  /** Brandflächen: Schaden in festen Schritten, steigt mit jedem Schritt ohne Pause. Mehrere Feuer zählen nur einmal. */
+  private burn() {
+    const hurt = new Set<number>();
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i];
+      if (f.until <= this.time) {
+        this.fires.splice(i, 1);
+        continue;
+      }
+      if (this.time < f.next) continue;
+      f.next += FIRE.tick;
+      const age = this.time - f.born;
+      const owner = this.players.get(f.owner) ?? null;
+      for (const v of this.players.values()) {
+        if (!v.alive || hurt.has(v.id)) continue;
+        if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
+        if (!inFire(f.cells, f.mask, age, v.move.pos)) continue;
+        hurt.add(v.id);
+        let b = this.burning.get(v.id);
+        // zweites Feuer im selben Takt: kein doppelter Schaden
+        if (b && this.time - b.at < FIRE.tick * 0.9) continue;
+        if (!b || this.time - b.at > 0.8) this.burning.set(v.id, (b = { n: 0, at: 0 }));
+        const dmg = Math.min(FIRE.damageMax, FIRE.damageStart + FIRE.damageStep * b.n) * (v.zclass ? FIRE.zombieFactor : 1);
+        b.n++;
+        b.at = this.time;
+        this.applyDamage(v, Math.round(dmg), 0, owner, 'fire', 'legs', false);
+      }
+      this.npcBurn?.((p) => inFire(f.cells, f.mask, age, p), FIRE.damageMax * FIRE.zombieFactor, owner);
+    }
+  }
+
+  /** Brennt es an dieser Stelle (oder gleich)? Für Bots; `margin` in m */
+  fireAt(p: Vec3, margin = 0): Fire | null {
+    for (const f of this.fires) if (inFire(f.cells, f.mask, this.time - f.born, p, margin)) return f;
+    return null;
+  }
+
   /** Hooks für Bots in Sondermodi */
   botNpcTargets?: () => import('./bots').BotTarget[];
   /** direct: Ziel liegt in unmittelbarer, frei begehbarer Nähe (kein Pfad nötig) */
@@ -664,6 +764,7 @@ export class Simulation {
 
   npcExplosion?: (center: Vec3, radius: number, damage: number, by: SimPlayer | null) => void;
   npcFlash?: (center: Vec3) => void;
+  npcBurn?: (hit: (p: Vec3) => boolean, damage: number, by: SimPlayer | null) => void;
 
   /** Blockiert eine aktive Rauchwolke die Strecke a–b? */
   smokeBlocks(a: Vec3, b: Vec3): boolean {
@@ -706,7 +807,7 @@ export class Simulation {
     const killed = v.hp <= 0;
     if (attacker && attacker !== v) this.onPlayerHit?.(attacker, v, region, killed, weapon, wallbang);
     // Treffer verlangsamen („Tagging“), nicht bei Fallschaden und nicht bei Zombies (die haben Rückstoß)
-    if (attacker && !killed && weapon !== 'fall' && !v.zclass) applyTagging(v.move, real);
+    if (attacker && !killed && weapon !== 'fall' && weapon !== 'fire' && !v.zclass) applyTagging(v.move, real);
     // Zombie Escape: Treffer bremsen Zombies spürbar und summieren sich (erholt sich über tagRecovery)
     if (attacker && !killed && v.zclass) v.move.velMod = Math.max(ZOMBIE.slowMin, v.move.velMod - real * ZOMBIE.slowPerDamage);
     this.events.push({
@@ -719,7 +820,7 @@ export class Simulation {
       x: q2(at?.x ?? v.move.pos.x),
       y: q2(at?.y ?? v.move.pos.y + (region === 'head' ? 1.65 : 1.1)),
       z: q2(at?.z ?? v.move.pos.z),
-      ...(WEAPON_BY_ID[weapon]?.category === 'knife' || weapon === 'claws' || weapon === 'zombie' ? { c: 1 as const } : weapon === 'frag' || weapon === 'bomb' ? { c: 2 as const } : weapon === 'fall' ? { c: 3 as const } : null),
+      ...(WEAPON_BY_ID[weapon]?.category === 'knife' || weapon === 'claws' || weapon === 'zombie' ? { c: 1 as const } : weapon === 'frag' || weapon === 'bomb' ? { c: 2 as const } : weapon === 'fall' ? { c: 3 as const } : weapon === 'fire' ? { c: 4 as const } : null),
       ...(pellets > 1 ? { n: pellets } : null),
     });
     if (attacker && !killed && v.hp < 40 && v.hp + real >= 40) this.radio.say(v, 'hurt');
@@ -944,14 +1045,14 @@ export class Simulation {
   }
 
   sharedSnapshot(): Omit<Snapshot, 'ack' | 'me' | 'r'> {
-    const kinds: GrenadeKind[] = ['frag', 'flash', 'smoke'];
     const snap: Omit<Snapshot, 'ack' | 'me' | 'r'> = {
       t: this.tick,
       pl: this.playerSnaps(),
     };
     this.vis?.update();
-    if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, kinds.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
+    if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, GRENADE_KINDS.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
     if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
+    if (this.fires.length) snap.fi = this.fires.map((f) => [f.id, Math.round(f.pos.x * 100), Math.round(f.pos.y * 100), Math.round(f.pos.z * 100), Math.round((f.until - this.time) * 20), f.mask]);
     if (this.drops?.list.length) snap.dw = this.drops.snapshot();
     this.decorateSnapshot?.(snap);
     return snap;
@@ -979,6 +1080,7 @@ export class Simulation {
       connected: p.connected,
       rank: p.rankLabel,
       ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
+      ...(p.frame ? { fr: p.frame } : {}),
     }));
   }
 

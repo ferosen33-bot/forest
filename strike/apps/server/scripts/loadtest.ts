@@ -18,7 +18,8 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, type Room } from '@colyseus/sdk';
-import { BTN, MSG, type Snapshot } from '@strike/shared';
+import { pack } from 'msgpackr';
+import { BTN, MSG, SnapReader, type WireSnap } from '@strike/shared';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name: string, def: string) => {
@@ -70,6 +71,11 @@ class Bot {
   room!: Room;
   bytesIn = 0;
   bytesOut = 0;
+  /** Empfangene Bytes je Nachrichtenart (neu gepackt, ohne Rahmen) */
+  byType: Record<string, number> = {};
+  private count(t: string, m: unknown) {
+    this.byType[t] = (this.byType[t] ?? 0) + pack(m).length;
+  }
   snaps = 0;
   rtts: number[] = [];
   private seq = 0;
@@ -93,7 +99,11 @@ class Bot {
       this.bytesOut += (d as ArrayBuffer | Uint8Array).byteLength ?? 0;
       send(d);
     };
-    room.onMessage(MSG.SNAP, (m: Snapshot) => {
+    const reader = new SnapReader();
+    room.onMessage(MSG.SNAP, (w: WireSnap) => {
+      this.count('Snapshots', w);
+      const m = reader.read(w);
+      if (!m) return;
       this.snaps++;
       this.viewTick = m.t;
     });
@@ -101,7 +111,7 @@ class Bot {
       this.rtt = performance.now() - m.t;
       this.rtts.push(this.rtt);
     });
-    for (const t of [MSG.INFO, MSG.EVENTS, MSG.ROSTER, MSG.RESULT, MSG.VOICE_CFG, MSG.VOICE_PEERS, MSG.VOICE_SIGNAL, MSG.CHAT, 'kicked', 'notice']) room.onMessage(t, () => {});
+    for (const t of [MSG.INFO, MSG.EVENTS, MSG.ROSTER, MSG.RESULT, MSG.VOICE_CFG, MSG.VOICE_PEERS, MSG.VOICE_SIGNAL, MSG.CHAT, 'kicked', 'notice']) room.onMessage(t, (m: unknown) => this.count(t === MSG.EVENTS ? 'Ereignisse' : t === MSG.ROSTER ? 'Punktetafel' : 'Übriges', m));
     room.onMessage('*', () => {});
     // Eingaben: 64 Hz Simulation, ein Paket mit 2 Kommandos alle 31,25 ms
     this.timers.push(
@@ -124,6 +134,7 @@ class Bot {
 
   resetStats() {
     this.bytesIn = this.bytesOut = this.snaps = 0;
+    this.byType = {};
     this.rtts = [];
   }
 
@@ -199,6 +210,8 @@ function stats(bots: Bot[], secs: number) {
     downKbitMax: +Math.max(...down).toFixed(1),
     upKbitAvg: +avg(up).toFixed(1),
     serverOutMbit: +((bots.reduce((s, b) => s + b.bytesIn, 0) * 8) / 1e6 / secs).toFixed(2),
+    /** kbit/s je Nachrichtenart */
+    byType: Object.fromEntries(Object.keys(bots[0].byType).map((t) => [t, +avg(bots.map((b) => ((b.byType[t] ?? 0) * 8) / 1000 / secs)).toFixed(1)])),
     snapsPerSec: +avg(bots.map((b) => b.snaps / secs)).toFixed(1),
     rttP50: q(0.5),
     rttP99: q(0.99),
@@ -225,6 +238,7 @@ async function main() {
   for (const [k, s] of [['Ranked', res.ranked], ['Zombie Escape', res.zombie]] as const) {
     if (!s) continue;
     console.log(`  ${k}: ${s.clients} Clients · ↓ Ø ${s.downKbitAvg} kbit/s (max ${s.downKbitMax}) · ↑ Ø ${s.upKbitAvg} kbit/s · Server-Ausgang gesamt ${s.serverOutMbit} Mbit/s · ${s.snapsPerSec} Snapshots/s · RTT p50 ${s.rttP50} ms / p99 ${s.rttP99} ms`);
+    console.log(`    davon ${Object.entries(s.byType).map(([t, v]) => `${t} ${v}`).join(' · ')} kbit/s`);
   }
   if (m) {
     console.log(`\nServer: CPU ${(m.cpu * 100).toFixed(0)} % eines Kerns · RSS ${m.rssMb} MB · Heap ${m.heapMb} MB · Tick-Budget ${m.budgetMs.toFixed(2)} ms`);

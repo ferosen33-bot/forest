@@ -10,21 +10,22 @@ const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y,
 export function buildZeWhiteout() {
   const b = new MapBuilder({ id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', theme: 'arctic', half: 80 });
   b.def.storm = true;
+  b.def.look = 'station';
   const areas: Area[] = [
     { x0: 50, z0: -74, x1: 74, z1: -52, roof: 4.4, roofMat: 'concrete_dark', mat: 'tile' }, // Wohnmodul
     { x0: -4, z0: -74, x1: 50, z1: -52, mat: 'snow' }, // Frachtfeld
     { x0: -42, z0: -74, x1: -4, z1: -46, mat: 'snow' }, // Weggabelung
-    { x0: -18, z0: -46, x1: -8, z1: 4, roof: 3.6, roofMat: 'concrete_dark', mat: 'metal_grate' }, // Versorgungstunnel
+    { x0: -18, z0: -46, x1: -8, z1: 4, roof: 3.6, roofMat: 'concrete_dark', mat: 'metal_dark' }, // Versorgungstunnel
     { x0: -42, z0: -46, x1: -30, z1: 4, mat: 'snow' }, // Eisschlucht
     { x0: -42, z0: 4, x1: -8, z1: 26, roof: 5.4, roofMat: 'metal_dark', mat: 'concrete' }, // Generatorhalle
-    { x0: -54, z0: 8, x1: -42, z1: 18, roof: 3.4, roofMat: 'concrete_dark', mat: 'metal_grate' }, // Schaltraum
+    { x0: -54, z0: 8, x1: -42, z1: 18, roof: 3.4, roofMat: 'concrete_dark', mat: 'metal_dark' }, // Schaltraum
     { x0: -28, z0: 26, x1: -20, z1: 32, mat: 'concrete' }, // Schleuse
     { x0: -28, z0: 32, x1: 4, z1: 42, mat: 'snow' }, // Windgasse
     { x0: 4, z0: -24, x1: 46, z1: 42, mat: 'snow' }, // Innenhof
     { x0: 46, z0: -24, x1: 56, z1: -8, mat: 'concrete' }, // Rampe
     { x0: 56, z0: -24, x1: 74, z1: 36, y: 2, mat: 'concrete' }, // Landeplatz
   ];
-  b.layout(areas, { mats: ['concrete', 'metal', 'concrete_dark'], hMin: 7, hMax: 13, trim: 'snow', sidewalk: { mat: 'pavement', curb: 'concrete_dark' } }, 'snow');
+  b.layout(areas, { mats: ['container_red', 'metal', 'container_blue', 'container_red'], hMin: 5.5, hMax: 9.5, trim: 'snow' }, 'snow');
   b.ramp(48, -24, 56, -8, 0, 2, 'x', 1, 'concrete');
 
   // Tore
@@ -46,6 +47,12 @@ export function buildZeWhiteout() {
   b.block(-42, -34, -37, -31, 2.2, 'ice');
   b.block(-35, -18, -30, -15, 2.2, 'ice');
   b.block(-42, -6, -38, -4, 1.0, 'ice');
+  for (const [x0, z0, x1, z1, y] of [
+    [-42, -34, -37, -31, 2.2],
+    [-35, -18, -30, -15, 2.2],
+    [-42, -6, -38, -4, 1.0],
+  ])
+    b.box(x0 + 0.05, y, z0 + 0.05, x1 - 0.05, y + 0.05, z1 - 0.05, 'snow', { noCollide: true });
   // Versorgungstunnel
   b.crateStack(-16.8, -28, 1.2, 2);
   b.crateStack(-9.2, -10, 1.2, 2);
@@ -62,20 +69,75 @@ export function buildZeWhiteout() {
   b.crateStack(43, 6, 1.3, 2);
   b.block(26, -20, 27, -15, 1.1, 'concrete');
   b.block(33, -7, 38, -6, 1.1, 'concrete');
-  // Radarmast auf Betonsockel, Tankstelle und abgestellte Fahrzeuge
-  b.block(17, -14, 21, -10, 2.4, 'concrete');
-  b.decor('radar', 19, 2.4, -12, { size: { x: 4, y: 4, z: 4 } });
-  b.decor('van', 9, 0, 14, { yaw: 0 });
-  b.decor('van', 38, 0, 12, { yaw: Math.PI / 2 });
-  b.decor('car_sedan', 28, 0, 34, { yaw: Math.PI / 2 });
-  b.decor('van', -34, 0, -56, { yaw: 0 });
-  b.decor('car_sedan', 34, 0, -66, { yaw: Math.PI });
+  // Radarkuppel auf Betonsockel, Tanklager, Aggregate, Schneemobile
+  b.block(16, -15, 22, -9, 1.2, 'concrete');
+  b.decor('dome', 19, 1.2, -12, { size: { x: 2.9, y: 0, z: 0 } });
+  b.decor('snowmobile', 8.4, 0, 13, { yaw: 0 });
+  b.decor('snowmobile', 10.2, 0, 14.2, { yaw: 0 });
+  b.decor('ambulance', 38, 0, 12, { yaw: Math.PI / 2 });
+  b.decor('tank', 29, 0, 1.4, { yaw: 0 });
+  b.decor('tankpair', 28, 0, 35, { yaw: Math.PI / 2 });
+  b.decor('generator', 32.2, 0, 2.6, { yaw: 0 });
+  b.decor('generator', 32.2, 0, 0.6, { yaw: 0 });
+  b.decor('tank', -36, 0, -55, { yaw: Math.PI });
+  b.decor('ambulance', 34, 0, -66.4, { yaw: Math.PI / 2 });
+  b.decor('snowmobile', 45.2, 0, -62.6, { yaw: Math.PI / 2 });
+  b.decor('snowmobile', -8.4, 0, -70.6, { yaw: Math.PI / 2 });
+  b.decor('tyres', 13.2, 0, -53, { yaw: 0 });
   b.barrels(24, 2);
   b.barrels(25.4, 2);
   b.barrels(24, 3.4);
-  b.block(27, 0, 31, 2.4, 1.6, 'metal_dark'); // Tank
   b.decor('snowbank', 14, 0, -20, { size: { x: 4.5, y: 1, z: 2.4 } });
   b.decor('snowbank', 37, 0, 30, { size: { x: 5, y: 1.1, z: 2.6 } });
+  // Fluter, Rohrbrücken an den Wänden, Fahrspuren im Schnee
+  for (const [x, z, yaw] of [
+    [5, -8, -Math.PI / 2],
+    [45, 34, Math.PI / 2],
+    [5, 28, -Math.PI / 2],
+    [12, -53, 0],
+    [-41, -58, -Math.PI / 2],
+  ])
+    b.decor('floodlight', x, 0, z, { yaw });
+  b.decor('pipe', 45.6, 3.3, -6, { to: { x: 45.6, y: 3.3, z: 40 }, color: 0x9aa4ac });
+  b.decor('pipe', 45.6, 3.9, -6, { to: { x: 45.6, y: 3.9, z: 40 }, color: 0xb0502a });
+  b.decor('pipe', -3, 3.4, -73.6, { to: { x: 48, y: 3.4, z: -73.6 }, color: 0x9aa4ac });
+  for (const [x0, z0, x1, z1] of [
+    [48, -62, -2, -62.5],
+    [-6, -62.5, -34, -62],
+    [-36, -48, -36, 2],
+    [2, 37, 12, 36],
+    [12, 36, 13, -4],
+    [13, -4, 30, -17],
+    [30, -17, 47, -16],
+    [24, 40, 24.5, 12],
+  ])
+    b.decor('marking', x0, 0, z0, { to: { x: x1, y: 0, z: z1 }, text: 'tyre', size: { x: 1.9, y: 0, z: 0 } });
+  // Fähnchen markieren den Weg bei schlechter Sicht
+  for (const [x, z] of [
+    [44, -59.4],
+    [32, -65],
+    [22, -61],
+    [10, -61.5],
+    [0.6, -64.6],
+    [-10, -60],
+    [-21, -64.5],
+    [-31, -52],
+    [-40.6, -40],
+    [-31.4, -26],
+    [-40.6, -13],
+    [-22, 38],
+    [-4, 38.5],
+    [6.4, 34],
+    [10.6, 22],
+    [10.6, 4],
+    [24, -19.6],
+    [37, -14],
+  ])
+    b.decor('flag', x, 0, z, { yaw: 0.6 + ((x * 7 + z * 3) % 10) * 0.05 });
+  // Windräder auf den Dächern
+  b.decor('turbine', -2, 5, 14, { size: { x: 3.2, y: 9, z: 0 } });
+  b.decor('turbine', 51, 5, 2, { size: { x: 3.2, y: 10, z: 0 } });
+  b.decor('turbine', 20, 5, -40, { size: { x: 3.2, y: 9, z: 0 } });
   // Landeplatz
   b.block(60, -4, 64, -3, 1.1, 'concrete', 2);
   b.crate(72.5, -10, 1.3, 2);
@@ -85,6 +147,7 @@ export function buildZeWhiteout() {
   for (let i = 0; i < 6; i++) b.spawn(2, 46 - i * 2, -72, Math.PI / 2);
 
   b.def.ze = {
+    horde: 0.94,
     stages: [
       {
         id: 'w1',
@@ -131,7 +194,7 @@ export function buildZeWhiteout() {
     [-31, -10],
     [-14, 41],
     [6, -22],
-    [44.5, 28],
+    [44.4, 20],
     [6, 20],
   ])
     b.decor('lamp', x, 0, z, { color: 0xffc98a });

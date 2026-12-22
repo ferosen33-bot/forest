@@ -95,6 +95,9 @@ export class ZombieMode implements GameMode {
         if (d < r) this.hurtNpc(n, dmg * (1 - d / r), by, false);
       }
     };
+    this.sim.npcBurn = (hit, dmg, by) => {
+      for (const n of this.npcs) if (n.alive && hit(n.move.pos)) this.hurtNpc(n, dmg, by, false);
+    };
     this.sim.npcFlash = (c) => {
       for (const n of this.npcs) if (n.alive && Math.hypot(n.move.pos.x - c.x, n.move.pos.z - c.z) < 12) n.stunUntil = this.sim.time + 2.5;
     };
@@ -435,7 +438,7 @@ export class ZombieMode implements GameMode {
     const ramp = Math.min(1, 0.2 + (now - this.liveAt) / 90);
     // Kleine Gruppen: die festen Anteile (Grundbestand, Etappenzuschlag, Welle) mit der Startgröße abschwächen
     const small = Math.min(1, Math.max(ZOMBIE.smallGroupMin, this.startHumans / ZOMBIE.smallGroupFull));
-    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp;
+    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp * (this.sim.map.ze?.horde ?? 1);
     const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
     const alive = this.npcs.filter((n) => n.alive).length;
     if (alive < want && this.sim.tick % 24 === 0 && now >= this.calmUntil) this.spawnNpc(humans);

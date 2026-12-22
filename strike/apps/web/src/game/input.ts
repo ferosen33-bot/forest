@@ -5,7 +5,7 @@ import { settings, type Action } from '../settings';
 const M_YAW = 0.022;
 const PITCH_LIMIT = 89 * DEG;
 
-export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'debug' | 'escape';
+export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'debug' | 'escape';
 
 /**
  * Tastatur/Maus-Eingabe. Blickwinkel werden pro Mausereignis (nicht pro Tick) aktualisiert,
@@ -25,6 +25,8 @@ export class InputManager {
   suspended = false;
   zoomFactor = 1;
   onUi: (a: UiAction) => void = () => {};
+  /** Gesetzt, solange das Funkmenü offen ist: bekommt die Zifferntasten statt der Waffenwahl */
+  onDigit: ((n: number) => void) | null = null;
   onLockChange: (locked: boolean) => void = () => {};
   private keyToAction = new Map<string, Action>();
   private cleanup: (() => void)[] = [];
@@ -111,6 +113,12 @@ export class InputManager {
     const a = this.keyToAction.get(e.code);
     if (a || e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('F')) e.preventDefault();
     if (e.repeat) return;
+    // Offenes Funkmenü: die Zifferntasten wählen eine Ansage statt einer Waffe
+    if (this.onDigit && isDown && /^(Digit|Numpad)\d$/.test(e.code)) {
+      e.preventDefault();
+      this.onDigit(Number(e.code.at(-1)));
+      return;
+    }
     this.press(e.code, isDown);
   }
 
@@ -154,6 +162,9 @@ export class InputManager {
         break;
       case 'quickBuy':
         this.onUi('quickBuy');
+        break;
+      case 'radio':
+        this.onUi('radio');
         break;
       case 'debug':
         this.onUi('debug');

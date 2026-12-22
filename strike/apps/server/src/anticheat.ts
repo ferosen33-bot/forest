@@ -141,7 +141,7 @@ export class AimMonitor {
   /** Treffer eines Spielers auf einen anderen (aus Simulation.onPlayerHit). */
   onHit(attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon = '') {
     // nur Schusswaffen: Granaten, Messer, Fall-/Bombenschaden sagen nichts über das Zielen
-    if (attacker.team === victim.team || weapon === 'frag' || weapon === 'knife' || weapon === 'claws') return;
+    if (attacker.team === victim.team || weapon === 'frag' || weapon === 'fire' || weapon === 'knife' || weapon === 'claws') return;
     const t = this.track(attacker);
     if (!t) return;
     const now = this.sim.time;

@@ -57,6 +57,7 @@ export function buildFrostline() {
   b.spawnGrid(1, -44, 50, 0, 5, 2, 1.8);
   b.spawnGrid(2, 42, -50, Math.PI, 5, 2, 1.8);
   b.site('A', -52, -48, -30, -26, 1.8);
+  b.def.botPosts = true;
   b.site('B', 28, -6, 52, 18, 0);
   b.buyzone(1, -58, 30, -30, 58);
   b.buyzone(2, 28, -58, 56, -40);

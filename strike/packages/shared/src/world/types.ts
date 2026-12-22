@@ -138,12 +138,36 @@ export type DecorKind =
   | 'vent'
   | 'target_stand'
   | 'dumpster'
-  | 'car_sedan'
-  | 'van'
+  | 'track'
+  | 'marking'
+  | 'water'
+  | 'fire'
+  | 'dome'
+  | 'floodlight'
+  | 'turbine'
+  | 'flag'
+  | CoverPropKind
   | InteriorKind
   | StreetPropKind;
 
 /** Einrichtung in Innenräumen (prozedural gezeichnet). Maße Breite (an der Wand) × Höhe × Tiefe = Kollisionsbox. */
+/** Große Deko-Modelle, die als Deckung dienen (Kollision: COVER_PARTS in maps/coverProps.ts, folgt der Silhouette). */
+export type CoverPropKind =
+  | 'car_sedan'
+  | 'van'
+  | 'covered_car'
+  | 'ambulance'
+  | 'snowmobile'
+  | 'railtank'
+  | 'wagon'
+  | 'coach'
+  | 'tent'
+  | 'tank'
+  | 'tankpair'
+  | 'generator'
+  | 'tyres'
+  | 'trashbags';
+
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
   shelf: [1.8, 2.0, 0.5],
@@ -233,6 +257,8 @@ export interface MapDef {
   theme: ThemeId;
   /** Schneesturm: dichter Nebel und vom Wind getriebener Schnee (nur Optik) */
   storm?: boolean;
+  /** Eigene Fassaden-Bauweise statt der des Themes, z. B. Blechmodule einer Polarstation (nur Optik) */
+  look?: 'station';
   bounds: Zone;
   brushes: Brush[];
   ramps: Ramp[];
@@ -242,9 +268,15 @@ export interface MapDef {
   /** Spawns: team 1 (Angreifer / Menschen), team 2 (Verteidiger / Zombies). */
   spawns: { 1: SpawnPoint[]; 2: SpawnPoint[] };
   bombsites: BombsiteDef[];
+  /**
+   * Verteidiger-Bots nutzen berechnete Halteposten mit mittlerer Kontaktentfernung (`holdPosts` in bots.ts) statt des
+   * Punkts zwischen Platz und Anlauf. Je Map nach Messung gewählt: Auf langen Gassen hilft es, auf engen nicht.
+   */
+  botPosts?: boolean;
   buyzones: { 1: Zone[]; 2: Zone[] };
   /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
   callouts: { name: string; zone: Zone }[];
   targets?: TrainingTarget[];
-  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[] };
+  /** `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance) */
+  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number };
 }

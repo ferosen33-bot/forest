@@ -45,6 +45,22 @@ const PROPS = {
   // length: Länge in Metern; profile: Höhe und halbe Breite je Abschnitt entlang Z (für die Kollisionsboxen in packages/shared)
   car_sedan: { src: 'sedan.glb', fit: 'meters', align: true, length: 4.9, profile: true, simplify: 0.4 },
   van: { src: 'van.glb', fit: 'meters', align: true, length: 5.3, profile: true },
+  // Zombie-Maps: Züge, Militärposten, Polarstation (Sketchfab CC BY 4.0 bzw. Poly Haven CC0, siehe CREDITS.md).
+  // drop: Teile weglassen (Netzname), tex: Kantenlänge der Farbtextur, atlas: false = Materialien getrennt lassen
+  // (wiederholende UVs), glass: Scheiben dunkel und undurchsichtig, doors: offene Schiebetüren des Güterwagens schließen,
+  // opaque: Glas undurchsichtig (Alpha-Texturen lassen sich nicht als JPEG speichern)
+  railtank: { src: 'railtank.glb', fit: 'meters', atlas: false, length: 12, profile: true, simplify: 0.22, error: 0.004, tex: 1536, drop: /Alpha/ },
+  wagon: { src: 'wagon.glb', fit: 'meters', atlas: false, length: 7.6, profile: true, simplify: 0.35, error: 0.004, doors: true },
+  coach: { src: 'coach.glb', fit: 'meters', atlas: false, length: 14.6, profile: true, simplify: 0.55, error: 0.004, tex: 1536, drop: /Bricks|Stairs|Marks/, glass: true },
+  ambulance: { src: 'ambulance.glb', fit: 'meters', opaque: true, align: true, length: 5.3, profile: true },
+  tent: { src: 'tent.glb', fit: 'meters', atlas: false, length: 7.2, profile: true, simplify: 0.3, error: 0.006, glass: true },
+  tank: { src: 'tank.glb', fit: 'meters', height: 5.2, simplify: 0.6 },
+  tankpair: { src: 'tankpair.glb', fit: 'meters', height: 4.6, simplify: 0.6 },
+  snowmobile: { src: 'snowmobile.glb', fit: 'meters', length: 3.1, profile: true, simplify: 0.25, error: 0.006, drop: /Glass|mirror_/ },
+  generator: { src: 'portable_generator/portable_generator.gltf', fit: 'meters', opaque: true, height: 0.95, simplify: 0.12, error: 0.006, node: /^portable_generator/ },
+  covered_car: { src: 'covered_car/covered_car.gltf', fit: 'meters', length: 4.6, profile: true, simplify: 0.5 },
+  tyre: { src: 'old_tyre/old_tyre.gltf', fit: 'meters', simplify: 0.35 },
+  trashbag: { src: 'trashbag/trashbag.gltf', fit: 'meters', simplify: 0.25 },
 };
 
 const srcDir = process.argv[2];
@@ -64,19 +80,35 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   for (const s of root.listSkins()) s.dispose();
   for (const a of root.listAnimations()) a.dispose();
   await doc.transform(metalRough());
+  if (cfg.opaque) for (const m of root.listMaterials()) m.setAlphaMode('OPAQUE');
   for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'KHR_materials_specular' || ext.extensionName === 'KHR_materials_ior') ext.dispose();
   if (cfg.node) {
     for (const node of root.listNodes()) if (node.getMesh() && !(cfg.node instanceof RegExp ? cfg.node.test(node.getName()) : node.getName() === cfg.node)) node.setMesh(null);
   }
+  if (cfg.glass)
+    for (const m of root.listMaterials())
+      if (/glass/i.test(m.getName())) m.setAlphaMode('OPAQUE').setBaseColorTexture(null).setBaseColorFactor([0.03, 0.038, 0.045, 1]).setMetallicRoughnessTexture(null).setNormalTexture(null).setRoughnessFactor(0.12).setMetallicFactor(0.1);
+  if (cfg.drop) for (const node of root.listNodes()) if (node.getMesh() && cfg.drop.test(node.getName())) node.setMesh(null);
   await doc.transform(dedup(), prune());
   await doc.transform(flatten());
+  // Mehrfach verwendete Netze (Räder, Kufen) je Knoten kopieren – sonst würden alle Knotenmatrizen auf dasselbe Netz wirken
+  const seen = new Set();
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    if (seen.has(mesh)) {
+      const copy = mesh.clone();
+      for (const prim of mesh.listPrimitives()) copy.removePrimitive(prim).addPrimitive(prim.clone());
+      node.setMesh(copy);
+    } else seen.add(mesh);
+  }
   for (const node of root.listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
     transformMesh(mesh, node.getWorldMatrix());
     node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   }
-  if (cfg.align || cfg.length) {
+  if (cfg.align || cfg.length || cfg.height) {
     // Längsachse (Hauptachse der Grundfläche) auf Z drehen und auf die Ziellänge skalieren
     const pts = [];
     const v3 = [0, 0, 0];
@@ -109,17 +141,27 @@ for (const [id, cfg] of Object.entries(PROPS)) {
       }
       k = cfg.length / (z1 - z0);
     }
+    if (cfg.height) {
+      let y0 = Infinity,
+        y1 = -Infinity;
+      for (const mesh of root.listMeshes())
+        for (const prim of mesh.listPrimitives()) {
+          const a = prim.getAttribute('POSITION');
+          for (let i = 0; i < a.getCount(); i++) (a.getElement(i, v3), (y0 = Math.min(y0, v3[1])), (y1 = Math.max(y1, v3[1])));
+        }
+      k = cfg.height / (y1 - y0);
+    }
     // Spaltenweise 4×4: Drehung um Y (x' = x·cos + z·sin, z' = −x·sin + z·cos), dann Skalierung
     const M = [c * k, 0, -sn * k, 0, 0, k, 0, 0, sn * k, 0, c * k, 0, 0, 0, 0, 1];
     for (const mesh of root.listMeshes()) transformMesh(mesh, M);
   }
   // Atlas nur bei mehreren Materialien (einzelne Materialien behalten ihre wiederholenden UVs)
-  if (root.listMaterials().length > 1) await atlas(doc, id);
+  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id);
   await doc.transform(prune());
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
     await MeshoptSimplifier.ready;
-    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: cfg.simplify, error: 0.002 }), prune());
+    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: cfg.simplify, error: cfg.error ?? 0.002 }), prune());
   }
   // Bounding-Box → Ursprung unten mittig, ggf. auf Einheitswürfel
   const min = [Infinity, Infinity, Infinity],
@@ -153,9 +195,30 @@ for (const [id, cfg] of Object.entries(PROPS)) {
       }
       prim.setAttribute('TANGENT', null);
     }
+  if (cfg.doors) {
+    // Brettertafel in beide Türöffnungen (z −0,30..1,49, y 1,0..3,05) mit den UVs der Bretterwand daneben
+    const prim = root.listMeshes().flatMap((m) => m.listPrimitives()).find((p) => p.getMaterial()?.getName() === 'DESK');
+    const pos = [...prim.getAttribute('POSITION').getArray()],
+      nor = [...prim.getAttribute('NORMAL').getArray()],
+      uv = [...prim.getAttribute('TEXCOORD_0').getArray()],
+      idx = [...prim.getIndices().getArray()];
+    for (const side of [1, -1]) {
+      const b = pos.length / 3;
+      for (const [z, y] of [[1.49, 1], [-0.3, 1], [-0.3, 3.05], [1.49, 3.05]]) {
+        pos.push(side * 1.305, y, z);
+        nor.push(side, 0, 0);
+        uv.push(0.82 - 0.768 * (z + 1.97), -0.41 + 0.7686 * (y - 1.04));
+      }
+      idx.push(...(side > 0 ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2]));
+    }
+    prim.getAttribute('POSITION').setArray(new Float32Array(pos));
+    prim.getAttribute('NORMAL').setArray(new Float32Array(nor));
+    prim.getAttribute('TEXCOORD_0').setArray(new Float32Array(uv));
+    prim.getIndices().setArray(new Uint32Array(idx));
+  }
   await doc.transform(
-    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [1024, 1024], slots: /^baseColor/, quality: 85 }),
-    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [512, 512], slots: /^(?!baseColor)/, quality: 85 }),
+    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [cfg.tex ?? 1024, cfg.tex ?? 1024], slots: /^baseColor/, quality: 85 }),
+    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [(cfg.tex ?? 1024) / 2, (cfg.tex ?? 1024) / 2], slots: /^(?!baseColor)/, quality: 85 }),
   );
   // Okklusionskarten werden nicht verwendet (ein Kanal weniger zu laden)
   for (const m of root.listMaterials()) m.setOcclusionTexture(null);

@@ -121,6 +121,8 @@ export type NpcSnap = [number, number, number, number, number, number, number, n
 export type GrenadeSnap = [number, number, number, number, number];
 /** Rauch: [id, x, y, z, Restzeit] */
 export type SmokeSnap = [number, number, number, number, number];
+/** Feuer: [id, x cm, y cm, z cm, Restzeit in 1/20 s, Bitmaske der brennenden Felder (fireCells)] – ganze Zahlen */
+export type FireSnap = [number, number, number, number, number, number];
 /** Waffe am Boden: [id, weaponIndex, x cm, y cm, z cm, Gierwinkel in Grad, Skin?] – ganze Zahlen, weil jede Zeile in jedem Snapshot steht */
 export type DropSnap = [number, number, number, number, number, number, string?];
 /** Trainingsziel: [index, x, y, z, hits] */
@@ -187,6 +189,7 @@ export interface Snapshot {
   npc?: NpcSnap[];
   gr?: GrenadeSnap[];
   sm?: SmokeSnap[];
+  fi?: FireSnap[];
   tg?: TargetSnap[];
   dw?: DropSnap[];
   doors?: string[];
@@ -199,6 +202,7 @@ export type RadioId =
   | 'frag'
   | 'flash'
   | 'smoke'
+  | 'fire'
   | 'enemy'
   | 'enemyA'
   | 'enemyB'
@@ -219,7 +223,16 @@ export type RadioId =
   | 'lose'
   | 'zRun'
   | 'zMany'
-  | 'zHold';
+  | 'zHold'
+  | 'help'
+  | 'cover'
+  | 'back'
+  | 'hold'
+  | 'follow'
+  | 'clear'
+  | 'yes'
+  | 'no'
+  | 'nice';
 
 /**
  * Bester Spieler der Runde. `why`: Ass (alle Gegner allein ausgeschaltet), als Letzter gegen mehrere gewonnen,
@@ -236,16 +249,16 @@ export interface RoundMvp {
 export type SimEvent =
   | { e: 'shot'; p: number; w: number; o: [number, number, number]; h: [number, number, number][] }
   | { e: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; m: MaterialId }
-  /** c: 1 = Schnitt/Klaue, 2 = Explosion, 3 = Sturz (fehlt = Kugel); n = Schrotkugeln, wenn mehr als eine traf */
-  | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean; c?: 1 | 2 | 3; n?: number }
+  /** c: 1 = Schnitt/Klaue, 2 = Explosion, 3 = Sturz, 4 = Feuer (fehlt = Kugel); n = Schrotkugeln, wenn mehr als eine traf */
+  | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean; c?: 1 | 2 | 3 | 4; n?: number }
   | { e: 'kill'; a: number; v: number; w: string; hs: boolean; wb: boolean; as: number; npc?: boolean }
   | { e: 'snd'; s: SoundId; x: number; y: number; z: number; p?: number }
   | { e: 'nade'; k: GrenadeKind; x: number; y: number; z: number }
   | { e: 'flash'; p: number; amount: number; dur: number }
   | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean }
   | { e: 'round'; phase: Phase; winner?: Team; reason?: string; mvp?: RoundMvp }
-  /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team) */
-  | { e: 'radio'; p: number; m: RadioId; v: number }
+  /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team); o = von Hand über das Funkmenü */
+  | { e: 'radio'; p: number; m: RadioId; v: number; o?: 1 }
   /** Spieler p ist der Letzte seines Teams gegen n Gegner */
   | { e: 'clutch'; p: number; n: number }
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
@@ -294,6 +307,8 @@ export interface RosterEntry {
   rank?: string;
   /** Waffen-Skins des Spielers (Waffen-ID → Skin-ID), nur abweichende */
   sk?: Record<string, string>;
+  /** freigeschalteter Emblem-Rahmen */
+  fr?: string;
 }
 
 export interface MatchInfo {
@@ -368,6 +383,10 @@ export const MSG = {
   VOICE_SIGNAL: 'vs',
   /** Client → Server: Waffen-Skins { Waffen-ID: Skin-ID } (geprüft mit sanitizeSkins) */
   SKINS: 'sk',
+  /** Client → Server: Emblem-Rahmen { id } (nur freigeschaltete, siehe rewards.ts) */
+  FRAME: 'ef',
+  /** Client → Server: Ansage aus dem Funkmenü { id } (geprüft in Simulation.order) */
+  ORDER: 'o',
 } as const;
 
 export const REPORT_REASONS = { aim: 'Cheat: Zielhilfe', wall: 'Cheat: Wallhack', grief: 'Absichtliches Sabotieren', abuse: 'Beleidigung' } as const;

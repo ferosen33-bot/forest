@@ -14,6 +14,7 @@ import type {
   Zone,
 } from '../world/types';
 import { INTERIOR_PROPS, STREET_PROPS, type InteriorKind } from '../world/types';
+import { CAR_PARTS, COVER_MAT, COVER_PARTS, isCoverProp, type VehiclePart } from './coverProps';
 
 const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 export const zone = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Zone => ({
@@ -72,37 +73,6 @@ export const HELI_PARTS = [
   { hx: 0.837, y0: 1.595, y1: 3.099, z0: 3.145, z1: 5.845 },
   { hx: 1.272, y0: 2.475, y1: 3.803, z0: 5.845, z1: 7.266 },
 ] as const;
-
-/** Kollisionskörper eines Fahrzeugs in lokalen Achsen: Front nach −Z, Ursprung unten mittig, Maße in Metern. */
-export interface VehiclePart {
-  hx: number;
-  y0: number;
-  y1: number;
-  z0: number;
-  z1: number;
-}
-
-/**
- * Geparkte Autos als Deckung (Deko 'car_sedan' / 'van'). Die Körper folgen der Silhouette der Modelle
- * (apps/web/public/assets/props/{car_sedan,van}.gltf.json, asset.extras.profile aus tools/assets/convert_props.mjs);
- * apps/web/test/vehicle.test.ts prüft, dass sie nirgends über das Modell hinausragen und es abdecken.
- */
-export const CAR_PARTS: Record<'car_sedan' | 'van', readonly VehiclePart[]> = {
-  car_sedan: [
-    { hx: 0.9, y0: 0, y1: 0.55, z0: -2.44, z1: -1.63 }, // Front (offener Motorraum)
-    { hx: 0.9, y0: 0, y1: 0.76, z0: -1.63, z1: 2.44 }, // Karosserie
-    { hx: 0.76, y0: 0.76, y1: 1.12, z0: -0.5, z1: 1.35 }, // Fahrgastzelle
-    { hx: 0.74, y0: 0.76, y1: 1.2, z0: -1.22, z1: -0.85 }, // aufgeklappte Motorhaube, unten
-    { hx: 0.74, y0: 1.2, y1: 1.66, z0: -1.78, z1: -1.3 }, // aufgeklappte Motorhaube, oben
-  ],
-  van: [
-    { hx: 1.12, y0: 0, y1: 1.3, z0: -2.65, z1: 2.65 }, // Unterbau mit Motorhaube
-    { hx: 1.08, y0: 1.3, y1: 2.12, z0: -1.3, z1: 2.43 }, // Laderaum
-    { hx: 1.08, y0: 1.3, y1: 1.9, z0: 2.43, z1: 2.65 }, // Hecktüren (abgerundet)
-    { hx: 1.08, y0: 1.3, y1: 1.7, z0: -1.77, z1: -1.3 }, // Windschutzscheibe, unten
-    { hx: 1.08, y0: 1.7, y1: 1.9, z0: -1.55, z1: -1.3 }, // Windschutzscheibe, oben
-  ],
-};
 
 export class MapBuilder {
   readonly def: MapDef;
@@ -384,9 +354,18 @@ export class MapBuilder {
         // Rettungshubschrauber: Kabine, Heckausleger und Leitwerk als eigene Kollisionskörper (Maße des Modells)
         this.vehicleParts(HELI_PARTS, x, y, z, extra.yaw ?? 0, 'metal_dark');
         break;
-      case 'car_sedan':
-      case 'van':
-        this.vehicleParts(CAR_PARTS[kind], x, y, z, extra.yaw ?? 0, 'metal');
+      case 'dome': {
+        // Radarkuppel: gestufte Körper im Innern der Kugel (Radius size.x, Mittelpunkt 0,55 r über dem Sockel)
+        const r = extra.size?.x ?? 2.6;
+        for (const [k, a, b] of [
+          [0.72, 0, 1.2],
+          [0.55, 1.2, 1.42],
+        ])
+          this.box(x - r * k, y + r * a, z - r * k, x + r * k, y + r * b, z + r * k, 'metal', { style: 'proxy' });
+        break;
+      }
+      case 'floodlight':
+        solid(0.16, 5.2, 0.16, 'metal_dark');
         break;
       case 'snowbank': {
         const sz = extra.size ?? V(2, 0.8, 1.2);
@@ -412,6 +391,10 @@ export class MapBuilder {
         solid((q ? sz.z : sz.x) / 2, sz.y, (q ? sz.x : sz.z) / 2, kind === 'workbench' ? 'wood' : 'metal_dark');
         break;
       }
+      default:
+        // Fahrzeuge, Wagen, Zelte, Tanks …: Kollision folgt der Silhouette des Modells
+        if (isCoverProp(kind)) this.vehicleParts(COVER_PARTS[kind], x, y, z, extra.yaw ?? 0, COVER_MAT[kind]);
+        break;
       case 'hydrant':
       case 'trashcan':
       case 'utility_box':

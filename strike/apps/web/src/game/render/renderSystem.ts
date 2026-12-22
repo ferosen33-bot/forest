@@ -127,6 +127,8 @@ export class RenderSystem {
     if (s.effects !== 'low') effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
     effects.push(new SMAAEffect({ preset: s.effects === 'high' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM }));
     this.effectPass = new EffectPass(this.camera, ...effects);
+    // feines Rauschen gegen sichtbare Farbstufen in dunklen Verläufen (8-Bit-Ausgabe)
+    this.effectPass.dithering = true;
     this.composer.addPass(this.effectPass);
     this.resize();
   }

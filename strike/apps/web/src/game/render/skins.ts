@@ -7,7 +7,7 @@ import { SKIN_BY_ID, type SkinDef } from '@strike/shared';
  * Teile (Lauf, Griffstücke) bleiben unverändert, damit die Waffe als Metall erkennbar bleibt.
  */
 
-const PATTERN_ID: Record<SkinDef['pattern'], number> = { camo: 0, carbon: 1, lines: 2, stripes: 3, oxide: 4, hex: 5 };
+const PATTERN_ID: Record<SkinDef['pattern'], number> = { camo: 0, carbon: 1, lines: 2, stripes: 3, oxide: 4, hex: 5, topo: 6, facet: 7 };
 
 const GLSL_HEAD = /* glsl */ `
 varying vec3 vSkinPos;
@@ -61,6 +61,24 @@ vec4 skinPattern(vec3 p) {
   if (pat == 4) { // Patina
     vec3 c = mix(uSkinA, uSkinC, smoothstep(0.35, 0.75, skF(p * 7.0)));
     return vec4(mix(c, uSkinB, smoothstep(0.58, 0.68, skF(p * 3.0 + 5.0))), 0.0);
+  }
+  if (pat == 6) { // Höhenlinien
+    float h = skF(p * 2.6 + 3.7) * 11.0;
+    float w = fwidth(h);
+    float d = abs(fract(h) - 0.5);
+    float line = 1.0 - smoothstep(0.05, 0.05 + max(0.06, w * 1.5), 0.5 - d);
+    line *= 1.0 - smoothstep(0.5, 1.2, w); // aus der Ferne ruhig statt flimmernd
+    vec3 c = mix(uSkinA, uSkinC, clamp(floor(h) / 11.0 * 1.6 - 0.2, 0.0, 1.0));
+    return vec4(mix(c, uSkinB, line), line * 0.6);
+  }
+  if (pat == 7) { // Facetten: gekippte Ebenen schneiden sich zu unregelmäßigen Dreiecken
+    vec3 q = p * 9.0;
+    float a = floor(dot(q, vec3(0.31, 0.9, 1.0)));
+    float b = floor(dot(q, vec3(-0.42, 1.25, -0.72)));
+    float c3 = floor(dot(q, vec3(0.7, -0.35, 0.86)));
+    float t = skH(vec3(a, b, c3));
+    vec3 c = t < 0.5 ? mix(uSkinA, uSkinB, t * 2.0) : mix(uSkinB, uSkinC, (t - 0.5) * 1.3);
+    return vec4(c, 0.0);
   }
   // Wabe (Sechseck-Gitter auf Lauf-/Höhenachse)
   vec2 q = vec2(p.z, p.y) * 18.0;

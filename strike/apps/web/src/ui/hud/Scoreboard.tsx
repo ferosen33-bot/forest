@@ -33,7 +33,7 @@ export function TeamTable({ rows, team, label, you, showMoney, points = 'Punkte'
                 {r.name}
                 {r.bot && <span className="badge">BOT</span>}
                 {!r.connected && <span className="badge warn">getrennt</span>}
-                {r.rank && (parseRank(r.rank) >= 0 ? <RankBadge rank={r.rank} size={18} animated={false} className="sb-rank" /> : <span className="muted"> {r.rank}</span>)}
+                {r.fr ? <RankBadge rank={r.rank && parseRank(r.rank) >= 0 ? r.rank : -1} size={26} animated={false} className="sb-rank" frame={r.fr} /> : r.rank && (parseRank(r.rank) >= 0 ? <RankBadge rank={r.rank} size={18} animated={false} className="sb-rank" /> : <span className="muted"> {r.rank}</span>)}
               </td>
               {showMoney && <td>{r.money >= 0 ? `$${r.money}` : ''}</td>}
               <td>{r.kills}</td>

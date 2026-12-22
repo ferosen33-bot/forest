@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
-import { BTN, MSG, type MatchInfo, type RosterEntry, type SimEvent, type Snapshot } from '@strike/shared';
+import { BTN, MSG, RosterReader, SnapReader, unpackEvents, type MatchInfo, type RosterEntry, type SimEvent, type Snapshot, type WireEvent, type WireRoster, type WireSnap } from '@strike/shared';
 import { createGameServer } from '../src/app';
 import { MemoryStore } from '../src/store';
 
@@ -49,9 +49,11 @@ interface Tracked {
 function track(room: Room): Tracked {
   const t: Tracked = { room, events: [], voiceIn: [] };
   room.onMessage(MSG.INFO, (m: MatchInfo) => (t.info = m));
-  room.onMessage(MSG.SNAP, (m: Snapshot) => (t.snap = m));
-  room.onMessage(MSG.ROSTER, (m: RosterEntry[]) => (t.roster = m));
-  room.onMessage(MSG.EVENTS, (m: SimEvent[]) => t.events.push(...m));
+  const reader = new SnapReader();
+  room.onMessage(MSG.SNAP, (m: WireSnap) => (t.snap = reader.read(m) ?? t.snap));
+  const roster = new RosterReader();
+  room.onMessage(MSG.ROSTER, (m: WireRoster) => (t.roster = roster.read(m) ?? t.roster));
+  room.onMessage(MSG.EVENTS, (m: WireEvent[]) => t.events.push(...unpackEvents(m)));
   room.onMessage(MSG.RESULT, (m: unknown) => (t.result = m));
   room.onMessage(MSG.PONG, () => {});
   room.onMessage(MSG.VOICE_CFG, (m: Tracked['voiceCfg']) => (t.voiceCfg = m));
@@ -212,9 +214,33 @@ describe('Unranked-Raum', () => {
     await until(() => !!me()?.sk, 4000, 'Skins in der Spielerliste');
     expect(me()!.sk).toEqual({ ak: 'tiger', m4: 'signal' });
     expect(rb.roster!.filter((p) => p.bot).every((p) => p.sk === undefined)).toBe(true);
+    // Freischaltbares: ohne Laufbahn verworfen, mit passender Laufbahn sichtbar
+    ra.room.send(MSG.FRAME, { id: 'f_steel' });
+    await new Promise((r) => setTimeout(r, 300));
+    ra.room.send(MSG.SKINS, { ak: 'gold', m4: 'signal' });
+    await until(() => me()?.sk?.ak === undefined, 4000, 'gesperrter Skin entfernt');
+    expect(me()!.sk).toEqual({ m4: 'signal' });
+    expect(me()!.fr).toBeUndefined();
+    for (let i = 0; i < 10; i++)
+      await store.saveMatch(
+        { matchId: `lauf-${i}`, mode: 'casual', ranked: false, mapId: 'neon', winner: 1, score: [8, 2], rounds: 10, durationSec: 600, players: [{ id: 1, name: 'Skinner', team: 1, bot: false, kills: 20, deaths: 5, assists: 1, hs: 15, shots: 100, hits: 60, damage: 2000, mvps: 1, abandoned: false }] },
+        new Map([[1, { userId: a.data.user.id }]]),
+      );
+    expect((await api('/api/me', undefined, a.data.token)).data.career).toMatchObject({ matches: 10, hs: 150 });
+    await ra.room.leave();
+    const rc = track(await sdk(a.data.token).joinOrCreate('casual', { mapId: 'frostline' }));
+    await until(() => rc.info, 5000, 'Info');
+    rc.room.send(MSG.SKINS, { ak: 'gold', m4: 'r_apex' });
+    rc.room.send(MSG.FRAME, { id: 'f_steel' });
+    const again = () => rb.roster?.find((p) => p.id === rc.info!.you);
+    await until(() => !!again()?.sk && !!again()?.fr, 4000, 'freigeschalteter Skin');
+    expect(again()!.sk).toEqual({ ak: 'gold' });
+    expect(again()!.fr).toBe('f_steel');
+    ra.room = rc.room;
+    const meNow = again;
     // zurücksetzen: leere Auswahl → kein Feld mehr
     ra.room.send(MSG.SKINS, {});
-    await until(() => me() !== undefined && me()!.sk === undefined, 4000, 'Skins entfernt');
+    await until(() => meNow() !== undefined && meNow()!.sk === undefined, 4000, 'Skins entfernt');
     await ra.room.leave();
     await rb.room.leave();
   });

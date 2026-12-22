@@ -16,6 +16,7 @@ Quellen (alle CC0, siehe CREDITS.md) – Dateien in <src_dir> mit diesen Namen a
                                https://opengameart.org/content/dark-ambiences (ogrebane, Archiv dark_ambiences.zip)
   sfx_zonec_largefanloop.wav   https://opengameart.org/content/sound-effect-large-fan-loop  (Kresiek The Furry)
   loop_generator_1.mp3         https://opengameart.org/content/generator-loop               (YCbCr)
+  fire.wav                     https://opengameart.org/content/fireplace-sound-loop         (StarNinjas)
   steam/steam hisses - Marker #{1..5}.wav
                                https://opengameart.org/content/steam-release-sounds (bart, Archiv steam_hisses.zip)
 
@@ -44,7 +45,7 @@ PAD = 0.5  # s periodische Fortsetzung vor/nach der Schleife
 XF = 2.0  # s Überblendung an der Schleifennaht
 
 # name -> (Datei, Start s, Länge s, Hochpass Hz, Tiefpass Hz oder None[, Überblendung s])
-# fan/motor sind Schleifen für Klangquellen an Map-Objekten (Klimageräte, Radar, Hubschrauber).
+# fan/motor sind Schleifen für Klangquellen an Map-Objekten (Klimageräte, Radar, Hubschrauber, Feuer).
 BEDS = {
     'outdoor': ('amb_outdoor1_loop.ogg', 0.0, 26.0, 60, None),
     'birds': ('birds-isaiah658_0.ogg', 0.5, 26.0, 900, None),
@@ -53,6 +54,7 @@ BEDS = {
     'wind': ('wind_bg2.wav', 0.0, 40.0, 35, 9000),
     'fan': ('sfx_zonec_largefanloop.wav', 1.0, 20.0, 40, 9000),
     'motor': ('loop_generator_1.mp3', 0.1, 4.2, 30, 6000, 1.0),
+    'fire': ('fire.wav', 0.5, 24.0, 140, None),
 }
 BED_RMS_DB = -21.0
 

@@ -2,7 +2,7 @@ import type { GunState } from '../gunplay';
 import type { UserCmd } from '../input';
 import type { Vec3 } from '../math';
 import type { MoveState } from '../movement';
-import type { ModeId, RoundInfo, Team } from '../protocol';
+import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
 
 export interface PlayerStats {
@@ -45,6 +45,8 @@ export interface SimPlayer {
   rankLabel?: string;
   /** Waffen-Skins (kosmetisch), siehe skins.ts */
   skins?: Record<string, string>;
+  /** Emblem-Rahmen (kosmetisch), siehe rewards.ts */
+  frame?: string;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
   spawnCount?: number;
   move: MoveState;
@@ -126,6 +128,8 @@ export interface GameMode {
   /** Darf a dem Spieler v Schaden zufügen? */
   allowDamage(a: SimPlayer, v: SimPlayer): number;
   onUse(p: SimPlayer, holding: boolean): void;
+  /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
+  onOrder?(p: SimPlayer, id: RadioId): boolean;
   roundInfo(forPlayer: SimPlayer | null): RoundInfo;
   readonly finished: boolean;
 }

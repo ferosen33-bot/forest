@@ -61,7 +61,9 @@ const BUCKET = 8;
 
 /** Plant alle Decals einer Map (rein, deterministisch). */
 export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
-  const style = STYLE[map.theme];
+  // Polarstation: technische Flächen ohne Plakate und Graffiti
+  const station = map.look === 'station';
+  const style = station ? 'ind' : STYLE[map.theme];
   const out: Decal[] = [];
   const solids = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   const W = new Solids(map, [...solids, ...map.dynamics]);
@@ -166,6 +168,12 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
       continue;
     }
     if (L < 0.9) continue;
+    if (station) {
+      // Modulnummer in Augenhöhe
+      const q = (s.seed >>> 3) % 4;
+      wall('plate', 0.42, s.ground + 1.95, 0.4, 0.4, [1, 1, 1, 1], [(q % 2) * 0.5, Math.floor(q / 2) * 0.5, (q % 2) * 0.5 + 0.5, Math.floor(q / 2) * 0.5 + 0.5]);
+      continue;
+    }
     const posterP = map.theme === 'neon' ? 0.55 : style === 'urban' ? 0.35 : style === 'med' ? 0.25 : 0.2;
     const graffP = style === 'med' ? 0.08 : map.theme === 'arctic' ? 0.12 : 0.3;
     if (r < graffP && L >= 2.0) {

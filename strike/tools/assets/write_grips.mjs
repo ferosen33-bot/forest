@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const base = process.argv[2] ?? 'http://localhost:5199/dev/grips.html';
-const ids = 'p9,vector45,magnum,wasp,mako,breacher,tempest,ak,m4,falcon,marksman,awm,scout,knife,frag,flash,smoke'.split(',');
+const ids = 'p9,vector45,magnum,wasp,mako,breacher,tempest,ak,m4,falcon,marksman,awm,scout,knife,frag,flash,smoke,fire'.split(',');
 const JOBS = 4;
 const parts = await Promise.all(
   Array.from({ length: JOBS }, async (_, k) => {

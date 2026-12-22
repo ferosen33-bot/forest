@@ -17,7 +17,7 @@ import { signGeometry, signMaterial } from './signs';
  *   `buildFacades` macht daraus wenige zusammengefasste Meshes (ein Draw Call je Material).
  */
 
-export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'clear' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
+export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'clear' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick' | 'snow';
 export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin' | 'balcony' | 'canopy' | 'interior';
 
 export interface FacadeBox {
@@ -34,9 +34,14 @@ export interface FacadeBox {
   back: number;
 }
 
-type Style = 'med' | 'ind' | 'urban';
+type Style = 'med' | 'ind' | 'urban' | 'station';
 const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban' };
 const WALL_MATS = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'concrete', 'concrete_dark', 'brick', 'metal', 'metal_dark']);
+
+/** Bauweise einer Map: normal aus dem Theme, bei `look: 'station'` Blechmodule einer Polarstation */
+const styleOf = (map: MapDef): Style => (map.look === 'station' ? 'station' : STYLE[map.theme]);
+/** Wellblech-Module gelten nur bei der Polarstation als Wand (sonst sind es Container) */
+const STATION_MATS = new Set<MaterialId>([...WALL_MATS, 'container_red', 'container_blue', 'container_green', 'container_yellow']);
 
 const WALL_DECOR = new Set(['ac_unit', 'awning', 'banner', 'neon_sign', 'lantern', 'light_strip', 'vent', 'pipe', 'cable', 'antenna']);
 
@@ -210,7 +215,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
   const signs: SignQuad[] = [];
   const halos: FacadeHalo[] = [];
   const signGroup = SIGN_GROUP[map.theme];
-  const style = STYLE[map.theme];
+  const style = styleOf(map);
+  const wallMats = style === 'station' ? STATION_MATS : WALL_MATS;
   const solidList = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   // Wandmontierte Deko (Klimageräte, Schilder, Markisen, Rohre, Kabel …) als Hindernis, damit nichts überlappt
   const deco: Brush[] = [];
@@ -650,9 +656,159 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     }
   };
 
+  // ---------------------------------------------------------------- Polarstation
+  /**
+   * Blechmodul: dunkler Sockel, helle Stoßleisten, weißes Geschossband, kleine Bullaugen mit Schneehaube, schwere
+   * Luken, Rolltore, isolierte Rohre über Kopfhöhe, Leitern und Lüftungshauben. Innenräume wie überall (interiorAt).
+   */
+  const stationFace = (f: Face, fh: number) => {
+    const L = f.u1 - f.u0;
+    const nb = Math.max(1, Math.round(L / 2.8));
+    const bw = L / nb;
+    const white: RGB = [0.92, 0.93, 0.94];
+    const orange: RGB = [0.86, 0.36, 0.08];
+    const dark: RGB = [0.2, 0.22, 0.25];
+    const snow: RGB = [1.0, 1.0, 1.0];
+    const piped = (fh >>> 9) % 100 < 45;
+    const ladderBay = L > 5 && (fh >>> 15) % 100 < 45 ? 1 + ((fh >>> 5) % Math.max(1, nb - 1)) : -1;
+    let gFace = f.base;
+    for (let i = 0; i < nb; i++) {
+      const ua = f.u0 + i * bw,
+        ub = ua + bw,
+        uc = (ua + ub) / 2;
+      const [px, , pz] = pt(f, uc, 0, 0.4);
+      let g = W.ground(px, pz, f.base + 1.2);
+      if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+      g0 = gFace = g;
+      const bh = hash32(fh, i, 5);
+      const r = (bh % 1000) / 1000;
+      const a1 = Math.max(ua, f.u0 + 0.05),
+        b1 = Math.min(ub, f.u1 - 0.05);
+      const walk = clear(f, ua + 0.15, ub - 0.15, g + 0.05, g + 2.1, 0.3);
+      const ceil = ceilingAt(f, uc, g);
+      let gap: readonly [number, number, number] | null = null;
+      let win = false;
+      const portAt = (sill: number, w: number, h: number, seed: number, low: boolean) => {
+        const pa = uc - w / 2,
+          pb = uc + w / 2;
+        if (!clear(f, pa - 0.14, pb + 0.14, sill - 0.14, sill + h + 0.2, 0.16)) return false;
+        const lit = (seed >>> 4) % 100 < 55;
+        // Rahmen mit abgeschrägten Ecken: vier Leisten und vier kurze Eckstücke
+        const t = 0.1,
+          d = 0.1;
+        box(f, pa - t, pb + t, sill - t, sill, 0, d, 'paint', white, 'window');
+        box(f, pa - t, pb + t, sill + h, sill + h + t, 0, d, 'paint', white, 'window');
+        box(f, pa - t, pa, sill, sill + h, 0, d, 'paint', white, 'window');
+        box(f, pb, pb + t, sill, sill + h, 0, d, 'paint', white, 'window');
+        for (const [ca, cb] of [[pa, pa + 0.09], [pb - 0.09, pb]] as const) for (const [va, vb] of [[sill, sill + 0.09], [sill + h - 0.09, sill + h]] as const) box(f, ca, cb, va, vb, 0, d * 0.8, 'paint', white, 'window');
+        box(f, pa, pb, sill, sill + h, 0, 0.012, lit ? 'room' : 'glass', lit ? ((seed >>> 14) % 3 ? [1.25, 0.88, 0.5] : [0.75, 0.95, 1.15]) : [1, 1, 1], 'window');
+        if (w > 1.2) box(f, uc - 0.03, uc + 0.03, sill, sill + h, 0, 0.05, 'metal_dark', dark, 'window');
+        // Wetterblende mit Schneehaube
+        const vd = low ? 0.15 : 0.24;
+        box(f, pa - t - 0.04, pb + t + 0.04, sill + h + t, sill + h + t + 0.04, 0, vd, 'metal_dark', dark, 'window');
+        box(f, pa - t, pb + t, sill + h + t + 0.04, sill + h + t + 0.09, 0, vd - 0.03, 'snow', snow, 'window');
+        return true;
+      };
+      if (walk && ceil === null) {
+        if (r < 0.2) {
+          // Luke: orange Stahltür in dunkler Zarge mit Sichtfenster, Handrad und Leuchte
+          const dW = 1.15,
+            dH = 2.12;
+          const da = uc - dW / 2,
+            db = uc + dW / 2;
+          if (clear(f, da - 0.2, db + 0.2, g + 0.02, g + dH + 0.62, 0.17)) {
+            box(f, da - 0.16, da, g, g + dH, 0, 0.12, 'metal_dark', dark, 'door');
+            box(f, db, db + 0.16, g, g + dH, 0, 0.12, 'metal_dark', dark, 'door');
+            box(f, da - 0.16, db + 0.16, g + dH, g + dH + 0.16, 0, 0.12, 'metal_dark', dark, 'door');
+            box(f, da, db, g, g + 0.14, 0, 0.1, 'metal_dark', dark, 'door');
+            box(f, da, db, g + 0.14, g + dH, 0, 0.05, 'paint', orange, 'door');
+            const k: RGB = [orange[0] * 0.75, orange[1] * 0.75, orange[2] * 0.75];
+            box(f, da + 0.1, db - 0.1, g + 0.26, g + 0.92, 0.05, 0.07, 'paint', k, 'door');
+            box(f, da + 0.28, db - 0.28, g + 1.42, g + 1.86, 0.05, 0.075, 'metal_dark', dark, 'door');
+            box(f, da + 0.33, db - 0.33, g + 1.47, g + 1.81, 0.075, 0.08, 'glass', WHITE, 'door');
+            for (const v of [0.55, 1.15, 1.75]) box(f, da - 0.05, da + 0.1, g + v, g + v + 0.1, 0.05, 0.14, 'metal', WHITE, 'door');
+            box(f, db - 0.3, db - 0.08, g + 1.08, g + 1.12, 0.05, 0.13, 'metal', WHITE, 'door');
+            box(f, db - 0.21, db - 0.17, g + 0.99, g + 1.21, 0.05, 0.13, 'metal', WHITE, 'door');
+            box(f, uc - 0.16, uc + 0.16, g + dH + 0.26, g + dH + 0.38, 0, 0.13, 'lit', [1.7, 0.75, 0.25], 'door');
+            gap = [da - 0.16, db + 0.16, g + dH + 0.42];
+          }
+        } else if (r < 0.34 && bw >= 2.6) gap = rollAt(f, uc, g, Math.min(2.4, bw - 0.4), bh);
+        else if (r < 0.74) win = portAt(g + 1.25, (bh >>> 9) & 1 ? 0.8 : 1.5, 0.7, bh, true);
+        if (gap && (bh >>> 16) % 100 < 75) signAt(f, uc, Math.min(bw - 0.4, 2.2), gap[2] + 0.06, bh);
+        else if (!gap && !win && (bh >>> 12) % 100 < 40) {
+          // Verteilerkasten mit Kabelrohr nach oben
+          if (clear(f, uc - 0.4, uc + 0.4, g + 0.9, g + 2.6, 0.19)) {
+            box(f, uc - 0.36, uc + 0.36, g + 1.0, g + 1.9, 0, 0.18, 'metal', [0.8, 0.82, 0.84], 'interior');
+            box(f, uc - 0.32, uc + 0.32, g + 1.04, g + 1.86, 0.18, 0.19, 'paint', [0.92, 0.76, 0.12], 'interior');
+            box(f, uc - 0.03, uc + 0.03, g + 1.9, g + 2.6, 0.02, 0.08, 'metal_dark', dark, 'interior');
+          }
+        }
+      }
+      if (walk && ceil !== null) {
+        if (r < 0.16) gap = doorAt(f, uc, g, bh);
+        const segs: [number, number][] = gap ? [[ua, gap[0]], [gap[1], ub]] : [[ua, ub]];
+        interiorAt(f, ua, ub, g, ceil, segs, !gap, gap, hash32(bh, 31));
+        continue;
+      }
+      {
+        // freie Wandstücke und Luken für Modulnummern (decals.ts)
+        const n: [number, number, number] = f.axis === 'x' ? [f.sign, 0, 0] : [0, 0, f.sign];
+        if (gap) spots.push({ kind: 'door', a: pt(f, gap[0], g, 0), b: pt(f, gap[1], g, 0), n, ground: g, top: f.top, seed: bh });
+        else if (walk && !win) spots.push({ kind: 'free', a: pt(f, ua + 0.2, g, 0), b: pt(f, ub - 0.2, g, 0), n, ground: g, top: f.top, seed: bh });
+      }
+      // Sockel (Stelzen-Schürze) und weiße Linie darüber
+      const segs: [number, number][] = gap ? [[a1, gap[0]], [gap[1], b1]] : [[a1, b1]];
+      for (const [a, c] of segs)
+        if (c - a > 0.1 && clear(f, a, c, g, g + 0.62, 0.05)) {
+          box(f, a, c, g, g + 0.5, 0, 0.045, 'metal_dark', [0.3, 0.32, 0.35], 'plinth');
+          box(f, a, c, g + 0.5, g + 0.58, 0, 0.03, 'paint', white, 'plinth');
+        }
+      // Stoßleiste zwischen den Modulen
+      if (i > 0 && clear(f, ua - 0.06, ua + 0.06, g + 0.6, f.top - 0.32, 0.07)) box(f, ua - 0.05, ua + 0.05, g + 0.58, f.top - 0.32, 0, 0.055, 'paint', white, 'fin');
+      // Geschossband
+      if (f.top > g + 4 && clear(f, a1, b1, g + 3.05, g + 3.4, 0.06)) box(f, a1, b1, g + 3.1, g + 3.34, 0, 0.05, 'paint', white, 'ledge');
+      // Obergeschoss-Bullaugen, Lüftungshauben
+      for (let k = 1; k <= 2; k++) {
+        const sill = g + 1.0 + k * 3.1;
+        if (sill + 1.3 > f.top) break;
+        const ws = hash32(bh, k, 9);
+        if (ws % 100 < 58) portAt(sill, (ws >>> 9) & 1 ? 0.8 : 1.5, 0.75, ws, false);
+        else if (ws % 100 < 74 && clear(f, uc - 0.45, uc + 0.45, sill, sill + 0.7, 0.35)) {
+          box(f, uc - 0.4, uc + 0.4, sill + 0.05, sill + 0.65, 0, 0.32, 'metal', [0.82, 0.84, 0.86], 'interior');
+          for (let v = sill + 0.12; v < sill + 0.6; v += 0.11) box(f, uc - 0.36, uc + 0.36, v, v + 0.05, 0.32, 0.34, 'metal_dark', dark, 'interior');
+          box(f, uc - 0.4, uc + 0.4, sill + 0.65, sill + 0.71, 0, 0.3, 'snow', snow, 'interior');
+        }
+      }
+      // isolierte Versorgungsrohre mit Schellen über Kopfhöhe
+      if (piped && clear(f, a1, b1, g + 2.62, g + 3.0, 0.32) && !gap) {
+        for (const [v, rr, c] of [
+          [2.88, 0.1, [0.78, 0.8, 0.83]],
+          [2.68, 0.06, orange],
+        ] as const)
+          box(f, a1, b1, g + v - rr, g + v + rr, 0.06, 0.06 + rr * 2, c === orange ? 'paint' : 'metal', c as RGB, 'pipe');
+        box(f, uc - 0.04, uc + 0.04, g + 2.58, g + 3.02, 0, 0.29, 'metal_dark', dark, 'pipe');
+      }
+      // Leiter zum Dach
+      if (i === ladderBay && !gap && !win) {
+        const vb = f.top - 0.1;
+        if (clear(f, ua + 0.2, ua + 0.75, g + 0.4, vb - 0.06, 0.2)) {
+          for (const u of [ua + 0.24, ua + 0.68]) box(f, u - 0.025, u + 0.025, g + 0.45, vb, 0.03, 0.18, 'metal', [0.9, 0.78, 0.2], 'pipe');
+          for (let v = g + 0.6; v < vb - 0.1; v += 0.3) box(f, ua + 0.24, ua + 0.68, v - 0.015, v + 0.015, 0.06, 0.17, 'metal', [0.75, 0.77, 0.8], 'pipe');
+        }
+      }
+    }
+    // Dachkante: weiße Attika mit dicker Schneelippe, an manchen Seiten Positionslichter
+    g0 = gFace;
+    for (const [a, c] of freeRuns(f, f.top - 0.32, f.top, 0.17)) {
+      box(f, a, c, f.top - 0.32, f.top - 0.1, 0, 0.09, 'paint', white, 'cornice');
+      box(f, a, c, f.top - 0.1, f.top, 0, 0.15, 'snow', snow, 'cornice');
+      if ((fh >>> 19) % 100 < 45) for (let u = a + 0.6; u < c - 0.3; u += 5.6) box(f, u - 0.07, u + 0.07, f.top - 0.29, f.top - 0.15, 0.07, 0.15, 'lit', [1.8, 0.35, 0.18], 'interior');
+    }
+  };
+
   // ---------------------------------------------------------------- Flächen durchgehen
   for (const b of map.brushes) {
-    if (b.style || b.noCollide || !WALL_MATS.has(b.mat)) continue;
+    if (b.style || b.noCollide || !wallMats.has(b.mat)) continue;
     const h = b.max.y - b.min.y,
       wx = b.max.x - b.min.x,
       wz = b.max.z - b.min.z;
@@ -667,6 +823,10 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const L = f.u1 - f.u0;
       if (L < 2.4) continue;
       const fh = hash32(Math.round(f.plane * 10), Math.round(f.u0 * 10), f.axis === 'x' ? 11 + f.sign : 23 + f.sign);
+      if (style === 'station') {
+        stationFace(f, fh);
+        continue;
+      }
       const bayW = style === 'ind' ? 3.6 : 3;
       const nb = Math.max(1, Math.round(L / bayW));
       const bw = L / nb;
@@ -981,6 +1141,7 @@ const ROOF_ITEMS: Record<Style, RoofItem[]> = {
   urban: ['ac', 'ac', 'vent', 'tank', 'antenna', 'hatch', 'skylight', 'vent'],
   ind: ['fan', 'fan', 'vent', 'skylight', 'skylight', 'ac', 'vent', 'hatch'],
   med: ['tank', 'tank', 'antenna', 'hatch', 'vent', 'ac'],
+  station: ['vent', 'ac', 'antenna', 'tank', 'vent', 'hatch', 'antenna'],
 };
 
 /**
@@ -1258,6 +1419,7 @@ const SURF: Partial<Record<FacadeMat, MaterialId>> = {
   plaster: 'plaster',
   concrete_dark: 'concrete_dark',
   brick: 'brick',
+  snow: 'snow',
 };
 let glassMat: THREE.MeshStandardMaterial | null = null;
 let clearMat: THREE.MeshStandardMaterial | null = null;

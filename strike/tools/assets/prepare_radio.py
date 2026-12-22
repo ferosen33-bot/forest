@@ -34,6 +34,7 @@ LINES = {
     'frag': ['Achtung, Granate!', 'Ich werfe eine Granate!'],
     'flash': ['Achtung, Blendgranate!', 'Nicht hinsehen, Blendgranate!'],
     'smoke': ['Ich werfe Rauch!', 'Rauchgranate ist unterwegs!'],
+    'fire': ['Achtung, Brandgranate!', 'Ich lege Feuer!'],
     'enemy': ['Gegner gesichtet!', 'Feindkontakt!', 'Da vorne ist einer!'],
     'enemyA': ['Gegner bei Alpha!', 'Sie kommen über Alpha!'],
     'enemyB': ['Gegner bei Bravo!', 'Sie kommen über Bravo!'],
@@ -55,8 +56,18 @@ LINES = {
     'zRun': ['Lauft weiter!', 'Nicht stehen bleiben!'],
     'zMany': ['Es werden immer mehr!', 'Sie kommen von hinten!'],
     'zHold': ['Stellung halten!', 'Haltet sie auf!'],
+    # Funkmenü (von Hand ausgelöst) und Antworten der Bots
+    'help': ['Ich brauche Hilfe!', 'Brauche sofort Unterstützung!'],
+    'cover': ['Gebt mir Deckung!'],
+    'back': ['Rückzug, sofort zurück!', 'Alle zurück!'],
+    'hold': ['Position halten!', 'Bleibt, wo ihr seid!'],
+    'follow': ['Folgt mir!', 'Mir nach!'],
+    'clear': ['Hier ist niemand.', 'Bereich ist sicher.'],
+    'yes': ['Verstanden!', 'Alles klar!'],
+    'no': ['Negativ, geht nicht!'],
+    'nice': ['Guter Schuss!', 'Stark gemacht!'],
 }
-CALM = {'goA', 'goB', 'bombUp', 'win', 'lose'}
+CALM = {'goA', 'goB', 'bombUp', 'win', 'lose', 'clear', 'yes', 'no', 'nice'}
 
 # Name → (Datei, Start s, Länge s, Einblenden, Ausblenden, Tempo, Schleifen-Überblendung oder 0, Kanäle, kbit/s, LUFS-Ziel dB RMS)
 MUSIC = {

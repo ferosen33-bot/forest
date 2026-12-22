@@ -68,7 +68,7 @@ export class PracticeMode implements GameMode {
     giveWeapon(p.gun, 'p9');
     giveWeapon(p.gun, p.bot ? (this.sim.rng() < 0.5 ? 'ak' : 'm4') : 'ak');
     if (!p.bot) {
-      p.gun.grenades.push('frag', 'flash', 'smoke');
+      p.gun.grenades.push('frag', 'flash', 'smoke', 'fire');
     }
     p.armor = 100;
     p.helmet = true;

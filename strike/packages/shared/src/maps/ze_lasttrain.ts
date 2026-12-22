@@ -13,8 +13,8 @@ export function buildZeLastTrain() {
     { x0: -74, z0: -74, x1: -50, z1: -50, roof: 6, roofMat: 'metal_dark', mat: 'concrete' }, // Lagerhalle
     { x0: -50, z0: -74, x1: 10, z1: -44, mat: 'asphalt' }, // Containerhof
     { x0: 10, z0: -74, x1: 30, z1: 40, mat: 'dirt' }, // Gleistrasse
-    { x0: 30, z0: -20, x1: 40, z1: -8, roof: 3.4, roofMat: 'concrete_dark', mat: 'metal_grate' }, // Stellwerk
-    { x0: 10, z0: 40, x1: 30, z1: 74, mat: 'metal_grate' }, // Brücke
+    { x0: 30, z0: -20, x1: 40, z1: -8, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
+    { x0: 10, z0: 40, x1: 30, z1: 74, mat: 'concrete_dark' }, // Brücke
     { x0: 30, z0: 56, x1: 74, z1: 74, mat: 'concrete' }, // Bahnsteig
   ];
   b.layout(areas, { mats: ['brick', 'metal', 'metal_dark', 'concrete'], hMin: 9, hMax: 16, trim: 'metal_dark' }, 'concrete');
@@ -29,28 +29,55 @@ export function buildZeLastTrain() {
   b.container(-36, -66, 'x', 'container_red');
   b.container(-36, -66, 'x', 'container_blue', 2.6);
   b.container(-20, -52, 'z', 'container_green');
+  b.container(-20, -52, 'z', 'container_blue', 2.6);
+  b.container(-40.5, -46.02, 'x', 'container_blue');
+  b.container(4.2, -72.6, 'x', 'container_green');
+  b.container(4.2, -72.6, 'x', 'container_red', 2.6);
   b.container(-6, -66, 'x', 'container_yellow');
   b.crateStack(2, -50, 1.3, 2);
-  // Gleistrasse: Waggons
-  b.block(22, -60, 26, -44, 3.4, 'metal_dark', 0, { style: 'container' });
-  b.block(14, -26, 18, -6, 3.4, 'container_red' as const, 0, { style: 'container' });
-  b.block(22, 8, 26, 26, 3.4, 'metal_dark', 0, { style: 'container' });
-  b.crateStack(16, 32, 1.2, 1);
-  for (let z = -72; z <= 72; z += 2) {
-    b.decor('light_strip', 18.5, 0.03, z, { size: { x: 0.12, y: 0, z: 1.6 }, color: 0x5a4a3c });
-    b.decor('light_strip', 21.5, 0.03, z, { size: { x: 0.12, y: 0, z: 1.6 }, color: 0x5a4a3c });
-  }
+  b.decor('tankpair', -28, 0, -46.2, { yaw: Math.PI / 2 });
+  b.decor('ambulance', -44.6, 0, -53, { yaw: 0 });
+  b.decor('tyres', -11.6, 0, -45.2, { yaw: Math.PI / 2 });
+  b.decor('tyres', -10.8, 0, -45.9, { yaw: 0 });
+  b.decor('generator', -13.4, 0, -72.9, { yaw: 0 });
+  b.decor('floodlight', -48.6, 0, -73, { yaw: 2.4 });
+  // Fahrspuren und Stellflächen auf dem Asphalt
+  b.decor('marking', -49, 0, -58.5, { to: { x: 9, y: 0, z: -58.5 }, size: { x: 0.16, y: 0, z: 2 }, color: 0xe0b020 });
+  for (const x of [-34, -31.4, -28.8, -26.2]) b.decor('marking', x, 0, -57, { to: { x, y: 0, z: -49.4 }, size: { x: 0.12, y: 0, z: 0 } });
+  for (const [x, z, yaw] of [
+    [-49.2, -46, 0],
+    [9.2, -45, 1],
+    [-24.8, -73.2, 2],
+  ])
+    b.decor('trashbags', x, 0, z, { yaw: (yaw * Math.PI) / 2 });
+  // Gleistrasse: zwei Gleise mit abgestellten Wagen, das westliche führt über die Brücke
+  b.decor('track', 16, 0, -73.4, { to: { x: 16, y: 0, z: 73.4 } });
+  b.decor('track', 24, 0, -73.4, { to: { x: 24, y: 0, z: 39.6 } });
+  b.decor('railtank', 24, 0, -52, { yaw: 0 });
+  b.decor('wagon', 16, 0, -20.3, { yaw: 0 });
+  b.decor('wagon', 16, 0, -12.6, { yaw: Math.PI });
+  b.decor('railtank', 24, 0, 17, { yaw: 0 });
+  b.crateStack(19.8, 32, 1.2, 1);
+  b.crateStack(28.4, -38, 1.3, 2);
+  b.decor('floodlight', 29, 0, 3, { yaw: Math.PI / 2 });
+  b.decor('floodlight', 11, 0, -34, { yaw: -Math.PI / 2 });
+  b.decor('tyres', 28.9, 0, 34.4, { yaw: 0 });
   // Brücke: Geländer (durchschießbar)
   b.box(9.8, 0, 42, 10, 1.1, 74, 'metal_grate', { shootThrough: true });
-  b.block(16, 50, 20, 54, 1.2, 'concrete');
+  b.block(19.4, 50, 23.4, 54, 1.2, 'concrete');
   // Bahnsteig mit Zug (Evakuierung)
-  b.block(40, 70, 74, 74, 3.6, 'metal', 0, { style: 'container' });
+  b.decor('track', 31, 0, 72.2, { to: { x: 73.6, y: 0, z: 72.2 } });
+  b.decor('coach', 47.7, 0, 72.2, { yaw: Math.PI / 2 });
+  b.decor('coach', 62.4, 0, 72.2, { yaw: -Math.PI / 2 });
+  b.decor('marking', 32, 0, 70, { to: { x: 73, y: 0, z: 70 }, size: { x: 0.22, y: 0, z: 0 }, color: 0xe0b020 });
   b.crateStack(44, 60, 1.2, 1);
+  b.decor('generator', 71.6, 0, 57.4, { yaw: 0 });
 
   for (let i = 0; i < 16; i++) b.spawn(1, -71 + (i % 4) * 3.5, -71 + Math.floor(i / 4) * 4.5, -Math.PI / 2);
   for (let i = 0; i < 6; i++) b.spawn(2, -46 + i * 2, -70, -Math.PI / 2);
 
   b.def.ze = {
+    horde: 1.28,
     stages: [
       {
         id: 'l1',
@@ -94,7 +121,7 @@ export function buildZeLastTrain() {
     [0, -72],
     [20, -36],
     [20, 0],
-    [20, 36],
+    [20, 37.6],
     [50, 58],
     [70, 58],
   ])

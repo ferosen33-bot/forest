@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ModeId, RosterEntry, RoundInfo, RoundMvp, Team } from '@strike/shared';
+import type { ModeId, RadioId, RosterEntry, RoundInfo, RoundMvp, Team } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { VoiceStatus } from '../net/voice';
 
@@ -65,7 +65,7 @@ export interface HudState {
   /** Letzte Funksprüche des Teams (Untertitel) */
   radio: { id: number; name: string; team: Team; text: string; t: number }[];
   /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
-  mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string }) | null;
+  mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string; rank?: string; frame?: string }) | null;
   center: { text: string; sub?: string; t: number; color?: string } | null;
   hit: { t: number; hs: boolean; kill: boolean };
   /** letzter eigener Abschuss (Einblendung); n = Abschüsse in dieser Runde bzw. in diesem Leben */
@@ -73,6 +73,10 @@ export interface HudState {
   /** letzte eigene Vorlage */
   myAssist: { t: number; name: string } | null;
   damage: { angle: number; t: number; amount: number }[];
+  /** zuletzt vom Feuer verletzt (s) */
+  burnAt: number;
+  /** Funkmenü offen (Ansagen in Tastenreihenfolge 1–9, 0) */
+  radioMenu: readonly RadioId[] | null;
   flash: number;
   scoped: boolean;
   zoom: number;
@@ -144,6 +148,8 @@ export const initialHud = (): HudState => ({
   myKill: null,
   myAssist: null,
   damage: [],
+  burnAt: -9,
+  radioMenu: null,
   flash: 0,
   scoped: false,
   zoom: 1,

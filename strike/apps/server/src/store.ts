@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { RATING, rankInfo, softResetMmr, type MatchResult } from '@strike/shared';
+import { emptyCareer, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type MatchResult } from '@strike/shared';
 
 export interface SeasonInfo {
   id: number;
@@ -102,6 +102,8 @@ export interface Store {
   saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>, log: unknown): Promise<void>;
   /** Statistik einer Saison (Standard: laufende) */
   stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number): Promise<PlayerStatsRow>;
+  /** Laufbahn über alle Saisons und Modi (Grundlage für Freischaltungen); abgebrochene Matches zählen nicht */
+  career(userId: string): Promise<Career>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
   leaderboard(limit: number): Promise<{ name: string; mmr: number; matches: number; wins: number }[]>;
   getPenalty(userId: string): Promise<{ until: number; reason: string; count: number } | null>;
@@ -125,6 +127,12 @@ const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kill
 
 const modeFilter = (mode: 'ranked' | 'casual' | 'zombie') => (m: { mode: string; ranked: boolean }) =>
   mode === 'ranked' ? m.ranked : mode === 'casual' ? !m.ranked && m.mode === 'casual' : m.mode === 'zombie';
+
+/** Saison-Anteile der Laufbahn aus den archivierten Endrängen */
+function seasonCareer(rows: SeasonResult[]) {
+  const done = rows.filter((r) => r.matches >= RATING.placementMatches);
+  return { seasons: done.length, bestSeason: Math.max(-1, ...done.map((r) => parseRank(r.rank))) };
+}
 
 // ---------------------------------------------------------------- Memory
 
@@ -223,6 +231,29 @@ export class MemoryStore implements Store {
       }
     }
     return s;
+  }
+  async career(userId: string) {
+    const c = { ...emptyCareer(), ...seasonCareer(await this.seasonResults(userId)) };
+    const placed = new Map<number, number>();
+    for (const { m, extra } of this.matches)
+      for (const p of m.players) {
+        const e = extra.get(p.id);
+        if (p.bot || e?.userId !== userId) continue;
+        if (m.ranked) {
+          const n = (placed.get(m.season) ?? 0) + 1;
+          placed.set(m.season, n);
+          if (n >= RATING.placementMatches && e.mmrBefore !== undefined) c.peak = Math.max(c.peak, rankIndex(e.mmrBefore + (e.mmrDelta ?? 0)));
+        }
+        if (p.abandoned) continue;
+        const won = m.winner === p.team;
+        c.matches++;
+        c.wins += +won;
+        c.zeWins += +(won && m.mode === 'zombie');
+        c.kills += p.kills;
+        c.hs += p.hs;
+        c.mvps += p.mvps;
+      }
+    return c;
   }
   async history(userId: string, limit: number) {
     const out: HistoryRow[] = [];
@@ -431,6 +462,26 @@ export class PgStore implements Store {
       [userId, season],
     );
     return { ...emptyStats(), ...r.rows[0] } as PlayerStatsRow;
+  }
+  async career(userId: string) {
+    const [sum, peak, seasons] = await Promise.all([
+      this.pool.query(
+        `SELECT count(*)::int matches, count(*) FILTER (WHERE mp.won)::int wins, count(*) FILTER (WHERE mp.won AND m.mode = 'zombie')::int "zeWins",
+          coalesce(sum(kills),0)::int kills, coalesce(sum(hs),0)::int hs, coalesce(sum(mvps),0)::int mvps
+         FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE mp.user_id = $1 AND NOT mp.bot AND NOT mp.abandoned`,
+        [userId],
+      ),
+      // höchster Stand nach einem Ranked-Match, Platzierungsspiele jeder Saison ausgenommen
+      this.pool.query(
+        `SELECT max(mmr) mmr FROM (
+           SELECT mp.mmr_before + mp.mmr_delta mmr, row_number() OVER (PARTITION BY m.season ORDER BY m.created_at, m.id) n
+           FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE mp.user_id = $1 AND m.ranked) x WHERE n >= $2`,
+        [userId, RATING.placementMatches],
+      ),
+      this.seasonResults(userId),
+    ]);
+    const mmr = peak.rows[0]?.mmr as number | null | undefined;
+    return { ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr) };
   }
   async history(userId: string, limit: number) {
     const r = await this.pool.query(

@@ -29,6 +29,12 @@ describe('Straßenmobiliar', () => {
           (b) => !b.noCollide && b.max.y > 0.2 && b.min.y < 2.2 && !(b.min.x <= d.pos.x && b.max.x >= d.pos.x && b.min.z <= d.pos.z && b.max.z >= d.pos.z && b.style === 'proxy'),
         );
         for (const b of others) {
+          // Betonsperren stehen absichtlich dicht an dicht (Straßensperre) – dort zählt nur echte Überschneidung
+          const nb = d.kind === 'barrier' && items.find((o) => o !== d && o.kind === 'barrier' && Math.abs((b.min.x + b.max.x) / 2 - o.pos.x) < 0.01 && Math.abs((b.min.z + b.max.z) / 2 - o.pos.z) < 0.01);
+          if (nb) {
+            expect(Math.hypot(nb.pos.x - d.pos.x, nb.pos.z - d.pos.z)).toBeGreaterThanOrEqual(sx);
+            continue;
+          }
           const overlap = b.min.x < d.pos.x + r + 0.3 && b.max.x > d.pos.x - r - 0.3 && b.min.z < d.pos.z + r + 0.3 && b.max.z > d.pos.z - r - 0.3;
           expect(overlap, `${d.kind} @ ${d.pos.x.toFixed(1)},${d.pos.z.toFixed(1)} vs ${b.mat}`).toBe(false);
         }

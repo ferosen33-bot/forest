@@ -30,6 +30,11 @@ export const GRADES: Record<ThemeId, Grade> = {
   ruins: { shadows: [0.97, 0.99, 1.02], highlights: [1.03, 1.0, 0.95], saturation: 0.88, contrast: 1.03 },
 };
 
+/** Schneesturm: blaue Dämmerung, warme Lampen und farbige Module heben sich ab */
+const STORM: Grade = { shadows: [0.92, 0.99, 1.12], highlights: [1.05, 1.0, 0.95], saturation: 1.16, contrast: 1.12 };
+
+export const gradeFor = (map: { theme: ThemeId; storm?: boolean }): Grade => (map.storm ? STORM : GRADES[map.theme]);
+
 const frag = /* glsl */ `
 uniform vec3 shadowTint;
 uniform vec3 highTint;

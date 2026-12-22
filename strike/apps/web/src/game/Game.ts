@@ -42,9 +42,17 @@ import {
   type UserCmd,
   type WeaponDef,
   ARMS_LADDER,
+  addToCareer,
+  GRENADE_KINDS,
+  newUnlocks,
+  ORDER_LIMIT,
+  unlocked,
+  orderMenu,
   isFragMode,
   MODE_NAMES,
 } from '@strike/shared';
+import { deviceCareer, serverCareer } from '../career';
+import { account } from '../ui/account';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
 import { audio } from './audio/audio';
@@ -63,7 +71,7 @@ import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
 import { MapRenderer, themeFor } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
-import { GRADES } from './render/grade';
+import { gradeFor } from './render/grade';
 import { RAYS } from './render/rays';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
@@ -180,6 +188,7 @@ export class Game {
   private s: Settings;
   private unsub: () => void;
   private targetSpawnT = 0;
+  private burnCry = -9;
   private lastHitT = 0;
   private alivePrev = false;
   private lastEye = new THREE.Vector3();
@@ -285,9 +294,11 @@ export class Game {
     this.disposed = true;
     audio.setAmbience(null);
     audio.setEmitters([]);
+    audio.setFires([]);
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.unsub();
+    clearTimeout(this.radioTimer);
     this.input.dispose();
     this.voice?.dispose();
     window.removeEventListener('resize', this.onResize);
@@ -309,8 +320,10 @@ export class Game {
     this.voice?.setOptions(this.voiceOptions(s));
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
+    const frameChanged = s.emblemFrame !== this.s.emblemFrame;
     this.s = s;
     if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
+    if (frameChanged && this.info) this.conn.setFrame?.(s.emblemFrame);
     this.rs.applySettings(s);
     this.vm?.setFov(s.viewmodelFov);
     if (rebuildMap && this.info) this.loadMap(this.info.mapId, true);
@@ -324,6 +337,7 @@ export class Game {
     this.info = i;
     this.you = i.you;
     this.conn.setSkins?.(this.s.skins);
+    this.conn.setFrame?.(this.s.emblemFrame);
     this.voice?.setMe(i.you);
     // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
     if (newMatch) {
@@ -409,6 +423,7 @@ export class Game {
           if (loadToken !== this.mapLoadToken) return bg.dispose();
           // Nacht: Himmel abgedunkelt/eingefärbt, Nebel in der Map-Farbe (statt des hellen Foto-Horizonts)
           if (theme.night) bg = nightSky(bg);
+          else if (theme.storm) bg = nightSky(bg, [0.5, 0.61, 0.8], false); // Polardämmerung
           this.scene.background = bg;
           this.scene.backgroundIntensity = 1;
           const hc = theme.night ? null : horizonColor(bg);
@@ -421,7 +436,7 @@ export class Game {
           this.scene.environment = env;
           // Klarer Sonnenhimmel: weniger Umgebungslicht, damit Schatten Kontrast bekommen (Sonne entsprechend stärker,
           // siehe MapRenderer); bedeckter Himmel bleibt weich ausgeleuchtet
-          this.scene.environmentIntensity = theme.night ? 0.85 : photoSunDir(map.theme) ? SUNNY_ENV : 1.45;
+          this.scene.environmentIntensity = theme.night ? 0.85 : theme.storm ? 0.95 : photoSunDir(map.theme) ? SUNNY_ENV : 1.45;
         })
         .catch(() => undefined);
     } else {
@@ -433,9 +448,9 @@ export class Game {
     this.effects.setLightLevel(theme.night, theme.sunIntensity);
     this.scene.add(this.effects.group);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
-    this.vm.skinOf = (w) => this.s.skins[w];
+    this.vm.skinOf = (w) => this.mySkin(w);
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
-    this.rs.setGrade(GRADES[map.theme]);
+    this.rs.setGrade(gradeFor(map));
     this.rs.setSun(this.mapR.sunDirection, theme.night ? null : (RAYS[map.theme] ?? null));
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
@@ -562,7 +577,7 @@ export class Game {
       gSeen.add(id);
       let m = this.nadeMeshes.get(id);
       if (!m) {
-        m = buildWeaponModel(WEAPON_BY_ID[kind === 0 ? 'frag' : kind === 1 ? 'flash' : 'smoke'], false);
+        m = buildWeaponModel(WEAPON_BY_ID[GRENADE_KINDS[kind] ?? 'smoke'], false);
         // etwas größer als in der Hand, damit man die Granate im Flug erkennt
         m.scale.setScalar(1.25);
         this.scene.add(m);
@@ -579,6 +594,13 @@ export class Game {
     if (this.world && s.dw && !this.ground) this.ground = new GroundWeapons(this.scene, this.world);
     this.ground?.sync(s.dw, s.t);
     this.effects?.syncSmokes(s.sm, now / 1000);
+    if (this.effects && this.world && (s.fi || this.effects.fires.burns.size)) {
+      for (const p of this.effects.fires.sync(s.fi, this.world).doused) {
+        this.effects.douse(p);
+        audio.fireOut(p);
+      }
+      audio.setFires([...this.effects.fires.burns.values()]);
+    }
     // Trainingsziele (bewegte)
     for (const [i, x, y, z] of s.tg ?? []) {
       const g = this.targetMeshes[i];
@@ -676,7 +698,27 @@ export class Game {
     this.hud.patch({ roster: r, team: this.team });
   }
 
+  /** Spiel auf dem Server mit Konto (nicht offline, nicht „Mit Freunden“) */
+  private get onServer() {
+    return typeof this.conn.report === 'function';
+  }
+  /** Eigener Skin, soweit er in diesem Match freigeschaltet ist (der Server prüft dasselbe) */
+  private mySkin(w: string) {
+    const id = this.s.skins[w];
+    return id && unlocked(id, this.onServer ? serverCareer() : deviceCareer.get()) ? id : undefined;
+  }
+
   private onResult(r: ResultMsg) {
+    if (this.onServer) void account.refresh();
+    else if (r.result.mode !== 'practice' && this.hud.get().result?.result !== r.result) {
+      const p = r.result.players.find((x) => x.id === r.you);
+      if (p) {
+        const before = deviceCareer.get();
+        const after = addToCareer(before, { mode: r.result.mode, won: r.result.winner !== 0 && r.result.winner === p.team, kills: p.kills, hs: p.hs, mvps: p.mvps });
+        deviceCareer.set(after);
+        r = { ...r, unlocks: newUnlocks(before, after) };
+      }
+    }
     this.input.unlock();
     const won = r.result.winner !== 0 && r.result.winner === r.result.players.find((p) => p.id === r.you)?.team;
     audio.uiClick(won ? 'win' : 'lose');
@@ -751,13 +793,15 @@ export class Game {
           if (e.v !== this.you) {
             const victim = e.npc ? this.npcs.get(-e.v)?.model : this.remotes.get(e.v)?.model;
             if (this.s.gore) this.woundVictim(e, p, dir, zombieVictim);
-            victim?.flinch(dir, e.r === 'head', e.d);
+            if (e.c !== 4) victim?.flinch(dir, e.r === 'head', e.d);
           }
           if (e.k) {
             const w = e.a === this.you ? (this.pred ? activeWeapon(this.pred.gun) : null) : attacker ? weaponByIndex(attacker[8]) : null;
-            this.blows.set(e.v, { t: now, blow: { dir: src ? dir : new THREE.Vector3(), part: e.r, power: blowPower(w ?? null) } });
+            // im Feuer sackt die Figur zusammen, statt von einer Kugel umgerissen zu werden
+            this.blows.set(e.v, { t: now, blow: e.c === 4 ? { dir: new THREE.Vector3(), part: e.r, power: 0.2 } : { dir: src ? dir : new THREE.Vector3(), part: e.r, power: blowPower(w ?? null) } });
           }
-          if (e.a === this.you && e.v !== this.you) {
+          // Feuer trifft viermal je Sekunde: nur der Abschuss wird bestätigt
+          if (e.a === this.you && e.v !== this.you && (e.c !== 4 || e.k)) {
             this.hud.patch({ hit: { t: now, hs: e.r === 'head', kill: e.k } });
             if (e.k && !e.npc) this.kills++;
             audio.hitmarker(e.r === 'head', e.k, e.npc ? 0 : this.kills);
@@ -773,8 +817,11 @@ export class Game {
               const yawTo = Math.atan2(-ax, -az);
               angle = angleDiff(this.input.yaw, yawTo);
             }
-            this.hud.patch({ damage: [...this.hud.get().damage.filter((d) => now - d.t < 1.5), { angle, t: now, amount: e.d }] });
-            audio.hurt(e.d > 40);
+            if (e.c === 4) this.hud.patch({ burnAt: now });
+            else this.hud.patch({ damage: [...this.hud.get().damage.filter((d) => now - d.t < 1.5), { angle, t: now, amount: e.d }] });
+            // im Feuer nicht bei jedem Schadensschritt aufschreien
+            if (e.c !== 4 || now - this.burnCry > 0.9) audio.hurt(e.d > 40);
+            if (e.c === 4 && now - this.burnCry > 0.9) this.burnCry = now;
             this.shake = Math.min(1, this.shake + e.d / 60);
           }
           break;
@@ -803,6 +850,7 @@ export class Game {
           if (e.as === this.you) this.hud.patch({ myAssist: { t: now, name: k.victim } });
           if (e.v === this.you) {
             this.deadSince = now;
+            this.closeRadio();
             // ohne Runden zählt die Serie bis zum eigenen Tod
             if (isFragMode(this.info?.mode)) this.kills = 0;
             this.queueKillcam(e.a, e.w, e.hs, !!e.npc);
@@ -823,6 +871,9 @@ export class Game {
           } else if (e.k === 'flash') {
             this.effects?.flashbang(p);
             audio.flashbang(p);
+          } else if (e.k === 'fire') {
+            this.effects?.ignite(p);
+            audio.ignite(p);
           } else audio.smokePop(p);
           break;
         }
@@ -843,7 +894,7 @@ export class Game {
         case 'radio': {
           const who = this.nameOf.get(e.p);
           // eigene Meldungen hört nur das Team
-          if (!who || e.p === this.you || who.team !== this.team) break;
+          if (!who || (e.p === this.you && !e.o) || who.team !== this.team) break;
           const text = audio.radio(e.m, e.p, e.v);
           if (this.s.radioText) this.hud.patch({ radio: [...this.hud.get().radio.slice(-2), { id: ++this.chatId, name: who.name, team: who.team, text, t: now }] });
           break;
@@ -895,7 +946,7 @@ export class Game {
 
   /** Einschuss auf der Figur, Spritzer dahinter. Der Server nennt den Treffpunkt am heutigen Standort des Ziels. */
   private woundVictim(e: Extract<SimEvent, { e: 'hit' }>, p: THREE.Vector3, dir: THREE.Vector3, zombie: boolean) {
-    if (!e.d || e.c === 3) return;
+    if (!e.d || e.c === 3 || e.c === 4) return;
     const r = e.npc ? this.npcs.get(-e.v) : this.remotes.get(e.v);
     const m = r?.model;
     // gezeichnet wird das Ziel leicht verzögert: Punkt um denselben Weg verschieben
@@ -1083,9 +1134,9 @@ export class Game {
     if (!who) return;
     const held = m.p === this.you ? this.hud.get().weaponId : weaponByIndex(this.remotes.get(m.p)?.last?.[8] ?? -1)?.id;
     const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
-    this.hud.patch({ mvp: { ...m, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
+    this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.s.skins[w] : who.sk?.[w]), this.vm?.scene.environment ?? null);
+    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), this.vm?.scene.environment ?? null);
   }
 
   private hideMvp() {
@@ -1147,14 +1198,55 @@ export class Game {
       case 'quickBuy':
         this.quickBuy();
         break;
+      case 'radio':
+        if (h.radioMenu) this.closeRadio();
+        else this.openRadio();
+        break;
       case 'debug':
         this.hud.set({ debug: !h.debug });
         break;
       case 'escape':
         if (h.chatOpen) this.closeChat();
         else if (h.buyOpen) this.closeBuy();
+        else if (h.radioMenu) this.closeRadio();
         break;
     }
+  }
+
+  /** Funkmenü: Laufen und Zielen gehen weiter, nur die Zifferntasten wählen jetzt eine Ansage */
+  private openRadio() {
+    const h = this.hud.get();
+    const list = this.info ? orderMenu(this.info.mode) : [];
+    if (!list.length || !h.alive || h.zclass) {
+      audio.uiClick('error');
+      this.pushChat({ text: list.length ? 'Funken geht nur, solange du lebst' : 'Hier gibt es kein Team zum Anfunken', kind: 'warn' });
+      return;
+    }
+    this.hud.set({ radioMenu: list });
+    this.input.onDigit = (n) => this.order(n === 0 ? 9 : n - 1);
+    clearTimeout(this.radioTimer);
+    this.radioTimer = window.setTimeout(() => this.closeRadio(), 7000);
+  }
+  closeRadio() {
+    clearTimeout(this.radioTimer);
+    this.input.onDigit = null;
+    if (this.hud.get().radioMenu) this.hud.set({ radioMenu: null });
+  }
+  private radioTimer = 0;
+  private orderTimes: number[] = [];
+  private order(i: number) {
+    const id = this.hud.get().radioMenu?.[i];
+    if (!id) return;
+    this.closeRadio();
+    // gleiche Regel wie im Server – so kommt der Hinweis sofort und auch im Freunde-Spiel an
+    const now = performance.now() / 1000;
+    this.orderTimes = this.orderTimes.filter((t) => now - t < ORDER_LIMIT.window);
+    if (this.orderTimes.length >= ORDER_LIMIT.burst || now - (this.orderTimes.at(-1) ?? -99) < ORDER_LIMIT.gap) {
+      this.pushChat({ text: 'Funk: kurz warten', kind: 'warn' });
+      return;
+    }
+    this.orderTimes.push(now);
+    this.conn.order(id);
   }
 
   closeBuy() {
@@ -1704,6 +1796,7 @@ export class Game {
     this.updateZombieFx(dt, now);
     this.mapR!.update(now, dt, this.camera.position);
     this.effects!.update(dt, now);
+    this.effects!.fires.update(this.camera.position);
     for (const m of this.nadeMeshes.values()) {
       const t = m.userData.target as THREE.Vector3 | undefined;
       if (!t) continue;
@@ -1855,7 +1948,7 @@ export class Game {
       const theme = this.map ? themeFor(this.map) : null;
       this.vm.dispose();
       this.vm = new Viewmodel(this.s.viewmodelFov, theme, kind);
-      this.vm.skinOf = (w) => this.s.skins[w];
+      this.vm.skinOf = (w) => this.mySkin(w);
       this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
       this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     }

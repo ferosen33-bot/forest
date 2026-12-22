@@ -37,6 +37,11 @@ export const AMBIENCE_MANIFEST: { beds: Record<string, AmbienceBed>; sprites: Re
       "file": "sounds/amb_motor.mp3",
       "loopStart": 0.5,
       "loopEnd": 4.7
+    },
+    "fire": {
+      "file": "sounds/amb_fire.mp3",
+      "loopStart": 0.5,
+      "loopEnd": 24.5
     }
   },
   "sprites": {

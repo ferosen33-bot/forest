@@ -1,3 +1,4 @@
+import { EMBLEM_FRAMES, REWARD_BY_ID, SKIN_BY_ID } from '@strike/shared';
 import { useState } from 'react';
 import { isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REPORT_REASONS, TEAM_NAMES, parseRank, type ReportReasonId } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
@@ -100,8 +101,9 @@ export function ResultScreen({ game }: { game: Game }) {
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
       {res.ranked && <RankChange r={r} />}
+      <Unlocks ids={r.unlocks ?? []} offline={!!r.offline} />
       <div className="muted small">
-        {r.friends ? 'Freunde-Spiel – wird nicht gespeichert.' : r.offline ? 'Offline-Match – wird nicht gespeichert.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
+        {r.friends ? 'Freunde-Spiel – zählt nur auf diesem Gerät für Freischaltungen.' : r.offline ? 'Offline-Match – zählt nur auf diesem Gerät für Freischaltungen.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
       </div>
       {table(1)}
       {table(2)}
@@ -112,6 +114,29 @@ export function ResultScreen({ game }: { game: Game }) {
         </Button>
         {res.mode === 'zombie' && !r.offline && <span className="muted">Nächste Runde startet in Kürze auf einer neuen Map …</span>}
       </div>
+    </div>
+  );
+}
+
+/** Durch dieses Match freigeschaltete Skins und Rahmen */
+function Unlocks({ ids, offline }: { ids: string[]; offline: boolean }) {
+  if (!ids.length) return null;
+  return (
+    <div className="unlocks" data-testid="unlocks">
+      <b>Freigeschaltet{offline ? ' (auf diesem Gerät)' : ''}</b>
+      {ids.map((id) => {
+        const skin = SKIN_BY_ID[id];
+        const frame = EMBLEM_FRAMES.find((f) => f.id === id);
+        return (
+          <span key={id} className="unlock">
+            {frame ? <RankBadge rank={-1} size={44} frame={id} animated={false} /> : <i className="chip" style={{ background: `linear-gradient(135deg, ${(skin?.colors ?? []).map((c) => `#${c.toString(16).padStart(6, '0')}`).join(', ')})` }} />}
+            <span>
+              {frame ? `Rahmen „${frame.name}“` : `Skin „${skin?.name}“`}
+              <small>{REWARD_BY_ID[id]?.goal}</small>
+            </span>
+          </span>
+        );
+      })}
     </div>
   );
 }

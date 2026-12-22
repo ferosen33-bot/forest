@@ -57,6 +57,7 @@ const GUNS = {
   frag: { upright: true, nodes: /^(?!.*\.001)/, detail: true }, // M67 (FJH)
   flash: { upright: true, nodes: /low\.001/, detail: true }, // M84 (vanillatography)
   smoke: { upright: true, nodes: /PainterExport_Smoke/, detail: true, erase: { SmokeGrenade: [[130, 217, 157, 60, 130, 285]] } }, // M18 (vanillatography), Aufdruck „RED“ entfernt
+  fire: { upright: true, detail: true }, // Incendiary Grenade (R.Linden)
   marksman: { muzzle: '-Z', grip: [0.36, 0.45] },
   // Untexturierte Modelle bekommen PBR-Farben (Name des Quellmaterials → [Farbe sRGB, Rauheit, Metall])
   p9: { muzzle: '+Z', grip: [0.21, 0.5], opaque: true, detail: true }, // H&K USP (Urpo)

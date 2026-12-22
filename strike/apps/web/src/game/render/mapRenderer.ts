@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CAR_PARTS, hash32, INTERIOR_PROPS, STREET_PROPS, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { COVER_PARTS, hash32, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
 import { buildTrees, planTrees } from './trees';
-import { getProp, instanceProp, preloadProps, type PropId } from './props';
-
+import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
+import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Rain } from './rain';
 import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
@@ -57,11 +57,11 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
   ruins: { skyTop: 0x5c6670, skyHorizon: 0xa8a6a0, ground: 0x6a645a, fog: 0x8a8880, fogDensity: 0.008, sunColor: 0xfff0e0, sunIntensity: 1.8, sunDir: [0.3, 0.6, 0.4], hemiSky: 0xa0a8b0, hemiGround: 0x5a544a, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'dirt' },
 };
 
-/** Umgebung einer Map; im Schneesturm trüber, kühler und mit kurzer Sicht (Berge und Wahrzeichen verschwinden im Weiß). */
+/** Umgebung einer Map; im Schneesturm Polardämmerung mit kurzer Sicht (Berge und Wahrzeichen verschwinden im Dunst). */
 export function themeFor(map: Pick<MapDef, 'theme' | 'storm'>): ThemeDef {
   const t = THEMES[map.theme];
   if (!map.storm) return t;
-  return { ...t, fogDensity: 0.026, sunIntensity: t.sunIntensity * 0.35, hemiIntensity: t.hemiIntensity * 0.85, exposure: t.exposure * 0.86, backdrop: 'flat', storm: true };
+  return { ...t, fog: 0x7f94ad, fogDensity: 0.0165, sunIntensity: t.sunIntensity * 0.4, sunColor: 0xcfe0ff, hemiIntensity: t.hemiIntensity * 0.9, hemiSky: 0xa9c4e8, exposure: t.exposure * 1.02, backdrop: 'flat', storm: true };
 }
 
 export interface RenderQuality {
@@ -603,6 +603,30 @@ export interface DoorVisual {
   target: number;
 }
 
+/** Lage der Einzelmodelle einer Deckung (lokal): Reifenstapel und Müllsäcke bestehen aus mehreren gleichen Modellen. */
+function assembly(kind: CoverPropKind, seed: number): THREE.Matrix4[] {
+  const out: THREE.Matrix4[] = [];
+  const put = (x: number, y: number, z: number, rx: number, ry: number, k = 1) =>
+    out.push(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), V(k, k, k)));
+  const r = (i: number) => (hash32(seed, i) % 1000) / 1000;
+  if (kind === 'tyres') {
+    // liegende Reifen (Achse z → hoch), Ursprung des Modells unten mittig: um die Mitte drehen
+    let i = 0;
+    for (const [z, n] of [[-0.32, 5], [0.32, 3]] as const)
+      for (let k = 0; k < n; k++, i++) {
+        const m = new THREE.Matrix4().makeTranslation((r(i) - 0.5) * 0.05, 0.0825 + k * 0.165, z + (r(i + 20) - 0.5) * 0.04);
+        m.multiply(new THREE.Matrix4().makeRotationY(r(i + 40) * 6.28)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(0, -0.3, 0));
+        out.push(m);
+      }
+  } else if (kind === 'trashbags') {
+    put(-0.22, 0, -0.2, 0, r(1) * 6.28);
+    put(0.24, 0, -0.14, 0, r(2) * 6.28, 0.92);
+    put(-0.08, 0, 0.26, 0, r(3) * 6.28, 0.96);
+    put(0.3, 0, 0.3, 0.1, r(4) * 6.28, 0.8);
+  } else out.push(new THREE.Matrix4());
+  return out;
+}
+
 /** Baut die komplette Darstellung einer Map (Brushes, Rampen, Türen, Deko, Licht, Himmel, Hintergrund). */
 /** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
 const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14 };
@@ -743,7 +767,7 @@ export class MapRenderer {
    */
   private landmarkSpot: { x: number; z: number; r: number } | null = null;
   private attachProps() {
-    void preloadProps().then(() => {
+    void preloadProps(propsFor(this.map)).then(() => {
       if (this.disposed) return;
       const mats = new Map<PropId, THREE.Matrix4[]>();
       const add = (id: PropId, m: THREE.Matrix4) => {
@@ -825,15 +849,16 @@ export class MapRenderer {
         q.setFromAxisAngle(UP, yaw);
         add('dumpster', new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(2.0 / dump.size.x, 1.4 / dump.size.y, 1.08 / dump.size.z)));
       }
-      // Geparkte Autos: Modell in Originalmaßen (Kollision CAR_PARTS folgt seiner Silhouette), Drehung in 90°-Schritten.
-      // Ohne Modell werden die Kollisionskörper selbst gezeichnet.
+      // Große Deckungen (Autos, Wagen, Zelte, Tanks …): Modell in Originalmaßen (Kollision COVER_PARTS folgt seiner
+      // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
       for (const d of this.propBrushes.vehicles) {
-        const kind = d.kind as 'car_sedan' | 'van';
+        const kind = d.kind as CoverPropKind;
         const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
-        if (!getProp(kind)) {
+        const id = PART_OF[kind] ?? (kind as PropId);
+        if (!getProp(id)) {
           const g = new THREE.Group();
-          const mat = this.std(kind === 'van' ? 0xc9c6bd : 0x4a6a8a, 0.55, 0.5);
-          for (const p of CAR_PARTS[kind]) {
+          const mat = this.std(kind === 'van' ? 0xc9c6bd : kind === 'tent' ? 0x5d6248 : kind === 'wagon' ? 0x6b4a34 : 0x4a6a8a, 0.55, 0.3);
+          for (const p of COVER_PARTS[kind]) {
             const box = new THREE.Mesh(new THREE.BoxGeometry(p.hx * 2, p.y1 - p.y0, p.z1 - p.z0), mat);
             box.position.set(0, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2);
             g.add(box);
@@ -842,7 +867,8 @@ export class MapRenderer {
           continue;
         }
         q.setFromAxisAngle(UP, yaw);
-        add(kind, new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(1, 1, 1)));
+        const base = new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(1, 1, 1));
+        for (const l of assembly(kind, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 17))) add(id, base.clone().multiply(l));
       }
       // Straßenmobiliar: Modell füllt genau die Kollisionsbox (Maße STREET_PROPS), Drehung in 90°-Schritten
       const hedges: THREE.Matrix4[] = [];
@@ -951,6 +977,11 @@ export class MapRenderer {
       }
       const nf = NF_WALL[this.map.theme]?.[b.mat];
       if (nf) color.multiply(new THREE.Color(nf.tint));
+      // Polarstation: lackierte Blechmodule kräftiger als die verwitterten Container
+      if (this.map.look === 'station' && !b.style) {
+        if (b.mat === 'container_red') color.setRGB(color.r * 1.9, color.g * 1.75, color.b * 1.7);
+        else if (b.mat === 'container_blue') color.multiplyScalar(1.7);
+      }
       curExt = [min.y, max.y];
       const cover = coverKind(b, this.map.brushes);
       if (cover) {
@@ -1016,7 +1047,7 @@ export class MapRenderer {
     // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)
     // Tag-Maps: nur die Lichthöfe der Innenwand-Leuchten
     {
-      const glow = buildGlow(planGlow(this.map, f.plan, !!this.theme.night));
+      const glow = buildGlow(planGlow(this.map, f.plan, !!this.theme.night || !!this.theme.storm));
       if (glow) {
         this.glowCount = (glow.geometry.index?.count ?? 0) / 6;
         this.group.add(glow);
@@ -1183,6 +1214,10 @@ export class MapRenderer {
       const w = d.max.x - d.min.x,
         h = d.max.y - d.min.y,
         dd = d.max.z - d.min.z;
+      if (d.mat === 'hazard' && Math.max(w, dd) > 4) {
+        this.buildGate(d, w, h, dd);
+        continue;
+      }
       const buf = new GeoBuf(matScale(d.mat));
       addBox(buf, V(-w / 2, -h / 2, -dd / 2), V(w / 2, h / 2, dd / 2), new THREE.Color(0xffffff), false);
       const mesh = new THREE.Mesh(buf.build(), surfaceMaterial(d.mat, this.quality.textures));
@@ -1199,6 +1234,86 @@ export class MapRenderer {
       mesh.position.addScaledVector(v.openOffset, open);
       this.doors.set(d.id, v);
     }
+  }
+
+  /**
+   * Großes Hubtor: Stahlplatten mit Rippen und Rahmen, Warnstreifen nur unten und als Griffleiste, seitliche
+   * Führungsschienen bis zur Endlage, oben ein Querträger mit Signalleuchten (rot = zu, grün = offen).
+   * Die Torfläche füllt genau die Kollisionsbox.
+   */
+  private buildGate(d: MapDef['dynamics'][number], w: number, h: number, dd: number) {
+    const alongX = w >= dd;
+    const L = alongX ? w : dd,
+      T = alongX ? dd : w;
+    const panel = new GeoBuf(matScale('plaster_white')),
+      dark = new GeoBuf(matScale('plaster_white')),
+      stripe = new GeoBuf(matScale('hazard')),
+      fixed = new GeoBuf(matScale('plaster_white'));
+    // lackierter Stahl: matte Fläche statt Metall – blankes Metall wäre im Schatten schwarz
+    // lokale Achsen: u entlang des Tors, t quer dazu
+    const box = (buf: GeoBuf, u0: number, u1: number, y0: number, y1: number, t0: number, t1: number, c: THREE.Color) =>
+      alongX ? addBox(buf, V(u0, y0, t0), V(u1, y1, t1), c, false) : addBox(buf, V(t0, y0, u0), V(t1, y1, u1), c, false);
+    const paint = new THREE.Color(this.map.look === 'station' ? 0xd9622a : this.map.theme === 'industrial' ? 0x86a0b0 : 0x7d8878);
+    const edge = new THREE.Color(0x3c434b),
+      white = new THREE.Color(0xffffff);
+    const hy = h / 2,
+      hl = L / 2,
+      ht = T / 2;
+    const n = Math.max(2, Math.round(L / 2.6));
+    const g = 0.045;
+    // Plattenfelder zwischen Pfosten und Riegeln (zurückgesetzt), in drei Reihen
+    const rows = [-hy + 0.55, -hy + 0.55 + (h - 0.8) / 3, -hy + 0.55 + ((h - 0.8) * 2) / 3, hy - 0.25];
+    for (let i = 0; i < n; i++)
+      for (let r = 0; r < 3; r++) {
+        const v = 0.9 + ((hash32(i, r, Math.round(d.min.x + d.min.z)) % 100) / 100) * 0.16;
+        box(panel, -hl + (L * i) / n, -hl + (L * (i + 1)) / n, rows[r], rows[r + 1], -ht + 0.09, ht - 0.09, paint.clone().multiplyScalar(v));
+      }
+    for (let i = 0; i <= n; i++) {
+      const u = Math.min(hl - 0.09, Math.max(-hl + 0.09, -hl + (L * i) / n));
+      box(dark, u - 0.09, u + 0.09, -hy + 0.45, hy, -ht, ht, edge);
+    }
+    for (const y of [rows[1], rows[2], hy - 0.12]) box(dark, -hl, hl, y - 0.07, y + 0.07, -ht + 0.02, ht - 0.02, edge);
+    // Sicken in den Feldern
+    for (let y = -hy + 0.85; y < hy - 0.35; y += 0.42) box(panel, -hl, hl, y, y + 0.1, -ht + 0.09 - g, ht - 0.09 + g, paint);
+    // Warnstreifen unten und Griffleiste
+    box(stripe, -hl, hl, -hy, -hy + 0.45, -ht, ht, white);
+    box(stripe, -hl, hl, rows[1] - 0.05, rows[1] + 0.05, -ht - 0.004, ht + 0.004, white);
+    const closed = V((d.min.x + d.max.x) / 2, (d.min.y + d.max.y) / 2, (d.min.z + d.max.z) / 2);
+    const mesh = new THREE.Mesh(panel.build(), surfaceMaterial('plaster_white', this.quality.textures));
+    for (const [buf, id] of [[dark, 'plaster_white'], [stripe, 'hazard']] as const) {
+      const m = new THREE.Mesh(buf.build(), surfaceMaterial(id, this.quality.textures));
+      m.castShadow = m.receiveShadow = true;
+      mesh.add(m);
+    }
+    mesh.castShadow = mesh.receiveShadow = true;
+    // Führungsschienen und Querträger (fest, 14 cm breit an der Wand)
+    const top = hy + Math.abs(d.openOffset.y) + 0.35;
+    for (const s of [-1, 1]) box(fixed, s < 0 ? -hl - 0.02 : hl - 0.14, s < 0 ? -hl + 0.14 : hl + 0.02, hy, top, -ht - 0.12, ht + 0.12, edge);
+    box(fixed, -hl, hl, top - 0.4, top, -ht - 0.1, ht + 0.1, edge);
+    const frame = new THREE.Mesh(fixed.build(), surfaceMaterial('plaster_white', this.quality.textures));
+    frame.position.copy(closed);
+    frame.castShadow = frame.receiveShadow = true;
+    // Signalleuchten beidseitig auf Augenhöhe neben dem Tor
+    const lamp = this.glow(0xff2a1a, 6);
+    for (const u of [-hl + 0.07, hl - 0.07])
+      for (const t of [-ht - 0.03, ht + 0.03]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.12 : 0.06, 0.34, alongX ? 0.06 : 0.12), lamp);
+        b.position.set(alongX ? u : t, hy + 0.35, alongX ? t : u);
+        b.userData.dynamic = b.userData.noShadow = true;
+        frame.add(b);
+      }
+    this.group.add(mesh, frame);
+    const open = d.startOpen ? 1 : 0;
+    const v: DoorVisual = { id: d.id, mesh, closedPos: closed, openOffset: V(d.openOffset.x, d.openOffset.y, d.openOffset.z), open, target: open };
+    mesh.position.copy(closed).addScaledVector(v.openOffset, open);
+    this.doors.set(d.id, v);
+    const red = new THREE.Color(0xff2a1a),
+      green = new THREE.Color(0x35ff6a);
+    this.animated.push((t) => {
+      const moving = v.open !== v.target;
+      lamp.emissive.copy(moving ? red : v.open > 0.5 ? green : red);
+      lamp.emissiveIntensity = moving ? (Math.sin(t * 14) > 0 ? 8 : 1) : 5;
+    });
   }
 
   setDoorOpen(id: string, open: boolean) {
@@ -1267,7 +1382,7 @@ export class MapRenderer {
         this.propBrushes.dumpsters.push(d);
         continue;
       }
-      if (d.kind === 'car_sedan' || d.kind === 'van') {
+      if (isCoverProp(d.kind)) {
         this.propBrushes.vehicles.push(d);
         continue;
       }
@@ -1283,6 +1398,11 @@ export class MapRenderer {
       const o = this.decorObject(d);
       if (!o) continue;
       this.placeDecor(o, d);
+    }
+    const zone = buildZoneDecor(this.map, (id) => surfaceMaterial(id, this.quality.textures), this.quality.decorDetail);
+    if (zone) {
+      this.group.add(zone.group);
+      this.disposables.push(zone);
     }
   }
 
@@ -1621,6 +1741,12 @@ export class MapRenderer {
       case 'locker':
       case 'workbench':
         return this.interiorObject(d);
+      case 'dome':
+      case 'floodlight':
+      case 'turbine':
+      case 'flag':
+        return stationObject(d, { std: (c, r, m) => this.std(c, r, m), glow: (c, i) => this.glow(c, i), animate: (f) => this.animated.push(f) });
+      // 'track', 'marking', 'fire': zusammengefasst in zoneDecor.ts
       // 'puddle': gezeichnet in ground.ts (unregelmäßige, spiegelnde Pfützen)
       case 'vent': {
         const m = new THREE.Mesh(new THREE.BoxGeometry(size.x || 1, size.y || 0.6, size.z || 1), this.std(0x8a9096, 0.5, 0.7));

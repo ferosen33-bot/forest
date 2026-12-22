@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CAR_PARTS, HELI_PARTS, getMap } from '@strike/shared';
+import { CAR_PARTS, COVER_PARTS, HELI_PARTS, getMap, isCoverProp, type CoverPropKind } from '@strike/shared';
+import { PART_OF, propsFor } from '../src/game/render/props';
 
 /**
  * Rettungshubschrauber (ZE Outbreak): Die Kollision (HELI_PARTS in packages/shared) muss zu den Maßen des Modells
@@ -56,8 +57,8 @@ describe('Rettungshubschrauber', () => {
  * dieser Stelle (sonst unsichtbare Wand) und müssen das Modell abdecken (sonst schießt/läuft man durch Blech).
  * Grundlage ist das Profil, das convert_props.mjs aus den Dreiecken des Modells in asset.extras schreibt.
  */
-describe('Geparkte Autos', () => {
-  for (const kind of ['car_sedan', 'van'] as const) {
+describe('Große Deckungen: Kollision folgt dem Modell', () => {
+  for (const kind of ['car_sedan', 'van', 'covered_car', 'ambulance', 'snowmobile', 'railtank', 'wagon', 'coach', 'tent'] as const) {
     const ex = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${kind}.gltf.json`), 'utf8')).asset.extras as {
       size: [number, number, number];
       profile: { top: number[]; half: number[] };
@@ -65,7 +66,7 @@ describe('Geparkte Autos', () => {
     const N = ex.profile.top.length;
     const len = ex.size[2];
     const binZ = (i: number) => [-len / 2 + (i * len) / N, -len / 2 + ((i + 1) * len) / N];
-    const parts = CAR_PARTS[kind];
+    const parts = COVER_PARTS[kind];
 
     it(`${kind}: Körper ragen nicht über das Modell hinaus`, () => {
       for (const p of parts) {
@@ -88,12 +89,60 @@ describe('Geparkte Autos', () => {
     it(`${kind}: Modell ist überall abgedeckt (höchstens 0,25 m Luft nach oben)`, () => {
       for (let i = 0; i < N; i++) {
         const [a, b] = binZ(i);
-        const m = (a + b) / 2;
-        const top = Math.max(0, ...parts.filter((p) => p.z0 <= m && p.z1 >= m).map((p) => p.y1));
+        // nur dünne Teile: Abspannseile des Zelts vor und hinter dem Zeltkörper, Kupplung des Güterwagens
+        if ((kind === 'tent' && (b < -3.25 || a > 2.55)) || (kind === 'wagon' && a > 3.3)) continue;
+        const top = Math.max(0, ...parts.filter((p) => p.z0 <= b && p.z1 >= a).map((p) => p.y1));
         expect(ex.profile.top[i] - top, `${kind} Abschnitt ${i}`).toBeLessThanOrEqual(0.25);
       }
     });
   }
+
+  it('Tanks, Aggregat, Reifen, Müllsäcke: Körper bleiben innerhalb der Modellmaße', () => {
+    const size = (id: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${id}.gltf.json`), 'utf8')).asset.extras.size as number[];
+    for (const kind of ['tank', 'tankpair', 'generator'] as const) {
+      const [sx, sy, sz] = size(kind);
+      for (const p of COVER_PARTS[kind]) {
+        expect(p.hx, kind).toBeLessThanOrEqual(sx / 2 + 0.01);
+        expect(p.y1, kind).toBeLessThanOrEqual(sy);
+        expect(Math.max(-p.z0, p.z1), kind).toBeLessThanOrEqual(sz / 2 + 0.01);
+      }
+    }
+    // Stapel: fünf bzw. drei liegende Reifen
+    const tyre = size('tyre');
+    expect(COVER_PARTS.tyres[0].y1).toBeLessThanOrEqual(tyre[2] * 5 + 0.01);
+    expect(COVER_PARTS.tyres[1].y1).toBeLessThanOrEqual(tyre[2] * 3 + 0.01);
+    for (const p of COVER_PARTS.tyres) expect(p.hx).toBeLessThanOrEqual(tyre[0] / 2 + 0.01);
+    expect(COVER_PARTS.trashbags[0].y1).toBeLessThanOrEqual(size('trashbag')[1]);
+  });
+
+  it('Zombie-Maps: Deckungen stecken nicht in anderen Körpern, nur benötigte Modelle werden geladen', () => {
+    for (const id of ['ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
+      const map = getMap(id);
+      const covers = map.decor.filter((d) => isCoverProp(d.kind) && d.kind !== 'trashbags');
+      expect(covers.length, id).toBeGreaterThanOrEqual(8);
+      for (const d of covers) {
+        expect(Math.abs(Math.sin(2 * (d.yaw ?? 0))), `${id} ${d.kind}`).toBeLessThan(1e-9);
+        const parts = COVER_PARTS[d.kind as CoverPropKind];
+        const c = Math.round(Math.cos(d.yaw ?? 0)),
+          s = Math.round(Math.sin(d.yaw ?? 0));
+        for (const p of parts) {
+          const xs = [-p.hx * c + p.z0 * s, p.hx * c + p.z1 * s, -p.hx * c + p.z1 * s, p.hx * c + p.z0 * s].map((x) => x + d.pos.x);
+          const zs = [p.hx * s + p.z0 * c, -p.hx * s + p.z1 * c, p.hx * s + p.z1 * c, -p.hx * s + p.z0 * c].map((z) => z + d.pos.z);
+          const a = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), y0: d.pos.y + p.y0, y1: d.pos.y + p.y1 };
+          const own = map.brushes.some((b) => b.style === 'proxy' && Math.abs(b.min.x - a.x0) < 1e-6 && Math.abs(b.max.x - a.x1) < 1e-6 && Math.abs(b.min.z - a.z0) < 1e-6 && Math.abs(b.max.y - a.y1) < 1e-6);
+          expect(own, `${id} ${d.kind} bei ${d.pos.x},${d.pos.z}: Kollision fehlt`).toBe(true);
+          for (const b of map.brushes) {
+            if (b.noCollide || b.style === 'proxy' || b.max.y < 0.2) continue;
+            const e = 0.02;
+            const hit = b.min.x < a.x1 - e && b.max.x > a.x0 + e && b.min.z < a.z1 - e && b.max.z > a.z0 + e && b.min.y < a.y1 - e && b.max.y > a.y0 + e;
+            expect(hit, `${id}: ${b.mat} ${b.style ?? ''} (${b.min.x},${b.min.z}..${b.max.x},${b.max.z}) in ${d.kind} bei ${d.pos.x},${d.pos.z}`).toBe(false);
+          }
+        }
+        expect(propsFor(map)).toContain(PART_OF[d.kind] ?? d.kind);
+      }
+    }
+    expect(propsFor(getMap('dustfront'))).not.toContain('railtank');
+  });
 
   it('Bomben-Maps: Autos stehen auf der Straße, frei von Spawns, Bombenplätzen und anderen Körpern', () => {
     let total = 0;
