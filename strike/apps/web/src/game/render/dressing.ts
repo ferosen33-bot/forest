@@ -19,7 +19,7 @@ import { MAT_SPECS, surfaceMaterial } from './textures';
 /** Ohne Kontaktschatten: durchsichtig, leuchtend, Gitter/Zäune, Hilfsflächen */
 const NO_AO = new Set<MaterialId>(['glass', 'metal_grate', 'clip', 'neon_pink', 'neon_cyan', 'neon_amber']);
 const AO_STRENGTH: Record<ThemeId, number> = { desert: 0.5, ruins: 0.5, industrial: 0.55, training: 0.45, neon: 0.58, outbreak: 0.55, arctic: 0.42 };
-const PANEL_COLOR: Record<ThemeId, number> = {
+export const PANEL_COLOR: Record<ThemeId, number> = {
   desert: 0xffe2b8,
   ruins: 0xffe2b8,
   industrial: 0xfff1d6,

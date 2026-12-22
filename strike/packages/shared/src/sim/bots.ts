@@ -824,8 +824,7 @@ export class BotBrain {
           if (!started && left > need + 4 && mode.bomb.defuser !== p.id) return this.holdAround(rally, now, 4, bp);
           return { pos: bp, use: d < 1.2, walk: false };
         }
-        // Bombe sichern: Zwei von drei schauen dorthin, wo der Retake herkommt, der dritte auf die Bombe selbst
-        return this.holdAround(bp, now, 11, p.id % 3 ? this.retakeRally(bp) : bp, 7);
+        return this.holdAround(bp, now, 11, bp, 7);
       }
       if (p.team === 1) {
         if (mode.bomb.state === 1) {

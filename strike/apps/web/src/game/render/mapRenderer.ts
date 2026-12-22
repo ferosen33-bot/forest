@@ -4,7 +4,8 @@ import { COVER_PARTS, hash32, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type Co
 import { MAT_SPECS, matScale, surfaceMaterial, textTexture, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
-import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
+import { lightSetup, themeFor, type ThemeDef } from './themes';
+import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
@@ -22,47 +23,7 @@ import { Snowstorm } from './snowstorm';
 import { buildSiteHolo, holoFloorEmblem } from './holo';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-export interface ThemeDef {
-  skyTop: number;
-  skyHorizon: number;
-  ground: number;
-  fog: number;
-  fogDensity: number;
-  sunColor: number;
-  sunIntensity: number;
-  sunDir: [number, number, number];
-  hemiSky: number;
-  hemiGround: number;
-  hemiIntensity: number;
-  exposure: number;
-  night: boolean;
-  stars: boolean;
-  snow: boolean;
-  dust: boolean;
-  backdrop: 'city' | 'harbor' | 'mountains' | 'neon_city' | 'flat';
-  /** Regen (Tropfen, Spritzer, nasser Boden) */
-  rain?: boolean;
-  /** Schneesturm (siehe themeFor) */
-  storm?: boolean;
-  outerMat: MaterialId;
-}
-
-export const THEMES: Record<ThemeId, ThemeDef> = {
-  desert: { skyTop: 0x3d7fc4, skyHorizon: 0xe8d6b4, ground: 0xc8ad80, fog: 0xe3cfa8, fogDensity: 0.0045, sunColor: 0xfff0d6, sunIntensity: 3.4, sunDir: [0.45, 0.8, 0.35], hemiSky: 0xbcd4ef, hemiGround: 0xa8865a, hemiIntensity: 0.9, exposure: 1.0, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'sand' },
-  industrial: { skyTop: 0x4e6a86, skyHorizon: 0xc9c2b4, ground: 0x6b6b68, fog: 0x9ea3a6, fogDensity: 0.006, sunColor: 0xffd9a8, sunIntensity: 2.4, sunDir: [-0.55, 0.5, 0.45], hemiSky: 0x9fb4c8, hemiGround: 0x5a554e, hemiIntensity: 0.85, exposure: 1.05, night: false, stars: false, snow: false, dust: false, backdrop: 'harbor', outerMat: 'concrete_dark' },
-  neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.75, exposure: 1.35, night: true, stars: true, snow: false, dust: false, rain: true, backdrop: 'neon_city', outerMat: 'asphalt' },
-  arctic: { skyTop: 0x8fb2d4, skyHorizon: 0xe4eef6, ground: 0xe8eef4, fog: 0xdfe8f0, fogDensity: 0.009, sunColor: 0xffffff, sunIntensity: 2.2, sunDir: [-0.35, 0.55, -0.6], hemiSky: 0xd8e8f8, hemiGround: 0xb8c4d0, hemiIntensity: 1.1, exposure: 0.95, night: false, stars: false, snow: true, dust: false, backdrop: 'mountains', outerMat: 'snow' },
-  training: { skyTop: 0x5a8cc0, skyHorizon: 0xd8e2ea, ground: 0x7a7a76, fog: 0xc8d2da, fogDensity: 0.004, sunColor: 0xfff4e0, sunIntensity: 3, sunDir: [0.4, 0.75, 0.5], hemiSky: 0xc4d6ea, hemiGround: 0x6a6660, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: false, backdrop: 'flat', outerMat: 'concrete' },
-  outbreak: { skyTop: 0x2a2436, skyHorizon: 0xb5582e, ground: 0x4a3c34, fog: 0x6e4a3a, fogDensity: 0.011, sunColor: 0xff9a5a, sunIntensity: 1.6, sunDir: [0.75, 0.22, 0.3], hemiSky: 0x8a6a7a, hemiGround: 0x3a2a24, hemiIntensity: 0.7, exposure: 1.15, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'asphalt' },
-  ruins: { skyTop: 0x5c6670, skyHorizon: 0xa8a6a0, ground: 0x6a645a, fog: 0x8a8880, fogDensity: 0.008, sunColor: 0xfff0e0, sunIntensity: 1.8, sunDir: [0.3, 0.6, 0.4], hemiSky: 0xa0a8b0, hemiGround: 0x5a544a, hemiIntensity: 0.9, exposure: 1, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'dirt' },
-};
-
-/** Umgebung einer Map; im Schneesturm Polardämmerung mit kurzer Sicht (Berge und Wahrzeichen verschwinden im Dunst). */
-export function themeFor(map: Pick<MapDef, 'theme' | 'storm'>): ThemeDef {
-  const t = THEMES[map.theme];
-  if (!map.storm) return t;
-  return { ...t, fog: 0x7f94ad, fogDensity: 0.0165, sunIntensity: t.sunIntensity * 0.4, sunColor: 0xcfe0ff, hemiIntensity: t.hemiIntensity * 0.9, hemiSky: 0xa9c4e8, exposure: t.exposure * 1.02, backdrop: 'flat', storm: true };
-}
+export { THEMES, themeFor, type ThemeDef } from './themes';
 
 export interface RenderQuality {
   textures: 'low' | 'high';
@@ -629,6 +590,8 @@ function assembly(kind: CoverPropKind, seed: number): THREE.Matrix4[] {
 
 /** Baut die komplette Darstellung einer Map (Brushes, Rampen, Türen, Deko, Licht, Himmel, Hintergrund). */
 /** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
+/** Anteil der Lampen, der neben dem Lichtvolumen als echte Lichtquelle bleibt */
+const LAMP_REST = 0.3;
 const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14 };
 
 export class MapRenderer {
@@ -668,14 +631,11 @@ export class MapRenderer {
     this.batchStatic();
     // Licht
     const T = this.theme;
-    // Mit Foto-Himmel liefert die HDRI-Umgebung das indirekte Licht → Hemisphärenlicht nur noch als leichte Aufhellung
-    const photoSky = hasPhotoSky(map.theme);
-    this.hemi = new THREE.HemisphereLight(T.hemiSky, T.hemiGround, T.hemiIntensity * (photoSky ? 0.35 : 1));
+    const L = lightSetup(map);
+    this.hemi = new THREE.HemisphereLight(T.hemiSky, T.hemiGround, L.hemiIntensity);
     this.group.add(this.hemi);
-    const hdrSun = photoSunDir(map.theme);
-    // bedeckter Himmel ohne klare Sonne → weicheres, schwächeres Sonnenlicht
-    this.sun = new THREE.DirectionalLight(T.sunColor, T.sunIntensity * (photoSky && !hdrSun ? 0.55 : hdrSun && !T.night ? SUNNY_SUN : 1));
-    const d = hdrSun ?? new THREE.Vector3(...T.sunDir).normalize();
+    this.sun = new THREE.DirectionalLight(T.sunColor, L.sunIntensity);
+    const d = new THREE.Vector3(...L.sunDir);
     this.sunDirection = d.clone();
     const half = Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) / 2;
     const cx = (map.bounds.max.x + map.bounds.min.x) / 2,
@@ -718,6 +678,19 @@ export class MapRenderer {
 
   private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
   private disposed = false;
+
+  /** vorberechnetes indirektes Licht; null, solange es lädt oder wenn die Datei fehlt */
+  gi: GiVolume | null = null;
+
+  /** Ersetzt Hemisphären- und Gegenlicht durch das Lichtvolumen; Lampen bleiben schwach für Glanz und Oberflächenrelief */
+  setGi(v: GiVolume) {
+    this.gi = v;
+    this.disposables.push(v);
+    this.group.add(v);
+    this.group.remove(this.hemi);
+    if (this.bounce) this.group.remove(this.bounce);
+    for (const p of this.pointLights) p.intensity *= LAMP_REST;
+  }
 
   /** Kisten-Variante je Theme, deterministisch aus der Position */
   private crateVariant(b: Brush): PropId {

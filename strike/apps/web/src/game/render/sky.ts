@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import type { ThemeDef } from './mapRenderer';
-import { SKIES } from './assetManifest.gen';
+import type { ThemeDef } from './themes';
 import { assetUrl, track } from './assets';
 
 /** Prozeduraler Himmel (Verlauf, Sonne/Mond, Sterne) + daraus erzeugte Umgebungs-Reflexionen (PMREM). */
@@ -71,24 +70,6 @@ export function createEnvironment(renderer: THREE.WebGLRenderer, theme: ThemeDef
 
 // ------------------------------------------------------------------ HDRI-Himmel (Poly Haven, CC0)
 
-
-export function hasPhotoSky(themeId: string): boolean {
-  return themeId in SKIES;
-}
-
-/** Sonnenrichtung aus dem HDRI (nur bei klar erkennbarer Sonne), Elevation begrenzt für brauchbare Schatten. */
-/** Klarer Sonnenhimmel (HDRI mit deutlicher Sonne): Sonnenlicht-Faktor und Umgebungslicht – mehr Schattenkontrast */
-export const SUNNY_SUN = 1.65;
-export const SUNNY_ENV = 0.62;
-
-export function photoSunDir(themeId: string): THREE.Vector3 | null {
-  const s = SKIES[themeId];
-  if (!s || s.sunPeak < 8) return null;
-  const [phi, rawTheta] = s.sun;
-  const theta = Math.min(1.05, Math.max(0.38, rawTheta));
-  // three.js-Equirect-Konvention: u = atan2(z, x) / 2π + 0.5, v = asin(y) / π + 0.5
-  return new THREE.Vector3(Math.cos(theta) * Math.cos(phi), Math.sin(theta), Math.cos(theta) * Math.sin(phi)).normalize();
-}
 
 /** Hintergrundbild (2048×1024, tonemapped) als Equirect-Textur. */
 export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {

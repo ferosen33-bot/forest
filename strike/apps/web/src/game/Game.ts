@@ -73,7 +73,9 @@ import { MapRenderer, themeFor } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
 import { gradeFor } from './render/grade';
 import { RAYS } from './render/rays';
-import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
+import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky } from './render/sky';
+import { hasPhotoSky, lightSetup } from './render/themes';
+import { installGiShaders, loadGi } from './render/gi/volume';
 import { whenLoaded } from './render/assets';
 import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
@@ -84,6 +86,9 @@ import { MvpStage } from './render/mvpStage';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
+const _giA = new THREE.Color();
+/** Anpassung der Augen an dunkle und helle Orte: Exponent und Grenzen der Belichtung */
+const EYE = { power: 0.3, min: 0.92, max: 1.9 };
 
 interface Sample {
   t: number;
@@ -403,8 +408,14 @@ export class Game {
       decorDetail: s.effects === 'high' ? 1 : s.effects === 'medium' ? 0.6 : 0.3,
       reflections: s.effects === 'high',
     };
-    this.mapR = new MapRenderer(map, quality);
+    installGiShaders();
+    const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
+    this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
+    void loadGi(map).then(
+      (v) => (mapR === this.mapR ? mapR.setGi(v) : v.dispose()),
+      () => undefined, // ohne Datei bleibt das einfache Umgebungslicht; gemeldet wird es über whenLoaded()
+    );
     const theme = themeFor(map);
     // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
     const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45] };
@@ -437,9 +448,7 @@ export class Game {
         .then((env) => {
           if (loadToken !== this.mapLoadToken) return env.dispose();
           this.scene.environment = env;
-          // Klarer Sonnenhimmel: weniger Umgebungslicht, damit Schatten Kontrast bekommen (Sonne entsprechend stärker,
-          // siehe MapRenderer); bedeckter Himmel bleibt weich ausgeleuchtet
-          this.scene.environmentIntensity = theme.night ? 0.85 : theme.storm ? 0.95 : photoSunDir(map.theme) ? SUNNY_ENV : 1.45;
+          this.scene.environmentIntensity = lightSetup(map).envIntensity;
         })
         .catch(() => undefined);
     } else {
@@ -1432,6 +1441,31 @@ export class Game {
 
   // ------------------------------------------------------------------ Frame
 
+  /** Licht an der Kamera, geglättet; `exposure` = Anpassung der Augen */
+  private eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
+
+  /** Licht der Umgebung auf Waffe und Arme übertragen und die Helligkeit langsam anpassen (dunkle Räume heller) */
+  private updateEyeLight(dt: number) {
+    const gi = this.mapR?.gi;
+    if (!gi || !this.world || !this.vm) return;
+    const p = this.camera.position,
+      L = this.eyeLight,
+      s = this.mapR!.sunDirection;
+    const k = L.fresh ? 1 : 1 - Math.exp(-dt * 9);
+    L.up.lerp(gi.at(p, [0, 1, 0], _giA), k);
+    L.down.lerp(gi.at(p, [0, -1, 0], _giA), k);
+    const lum = (L.up.r * 0.2126 + L.up.g * 0.7152 + L.up.b * 0.0722 + L.down.r * 0.2126 + L.down.g * 0.7152 + L.down.b * 0.0722) / 2;
+    L.level = lum / gi.open;
+    const lit = this.world.lineOfSight(p, { x: p.x + s.x * 70, y: p.y + s.y * 70, z: p.z + s.z * 70 });
+    L.sun += ((lit ? 1 : 0) - L.sun) * k;
+    this.vm.setLight(L.up, L.down, L.level, L.sun);
+    // Augen: folgen der Helligkeit nur zum Teil, sonst sähen Räume aus wie draußen
+    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, L.level), -EYE.power)));
+    L.exposure += (target - L.exposure) * (L.fresh ? 1 : 1 - Math.exp(-dt * (target > L.exposure ? 1.6 : 3.2)));
+    this.rs.renderer.toneMappingExposure = L.exposure;
+    L.fresh = false;
+  }
+
   private frame(now: number) {
     const cap = this.s.fpsCap;
     if (cap > 0 && now - this.lastFrame < 1000 / cap - 0.6) return;
@@ -1466,6 +1500,7 @@ export class Game {
     const alpha = this.acc / TICK_DT;
     this.pred.decaySmoothing(dt);
     this.updateCamera(alpha, dt, now / 1000);
+    this.updateEyeLight(dt);
     this.updateRemotes(now, dt);
     this.input.seen = { back: 2 - alpha, view: this.renderTick(now) };
     this.loose.update(dt);

@@ -8,7 +8,7 @@ import { ARM as FP, WEAPON_POSE, ZOMBIE } from './grips';
 import { GRIPS } from './grips.gen';
 import { REVOLVER_RELOAD, RevolverRig, revolverPose } from './revolver';
 import { MagRig, RELOAD, reloadPose, spareShell } from './magazine';
-import type { ThemeDef } from './mapRenderer';
+import type { ThemeDef } from './themes';
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
 class Spring3 {
@@ -101,6 +101,24 @@ export class Viewmodel {
   inspectT = 1;
   visible = true;
 
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly key: THREE.DirectionalLight;
+  private readonly keyBase: number;
+  private readonly envBase: number;
+
+  /**
+   * Licht an der Kameraposition auf Waffe und Arme übertragen: Einstrahlung von oben und unten (aus dem Lichtvolumen),
+   * `level` = Helligkeit im Verhältnis zum Freien, `sun` = Anteil direkter Sonne (0 im Schatten).
+   */
+  setLight(up: THREE.Color, down: THREE.Color, level: number, sun: number) {
+    this.hemi.intensity = 1;
+    this.hemi.color.copy(up);
+    this.hemi.groundColor.copy(down);
+    // Spiegelungen bleiben etwas heller als der Raum, sonst wird Metall im Dunkeln zur schwarzen Fläche
+    this.scene.environmentIntensity = this.envBase * Math.min(1.15, 0.22 + 0.78 * level);
+    this.key.intensity = this.keyBase * (0.12 + 0.88 * sun);
+  }
+
   constructor(fov: number, theme: ThemeDef | null, team: 'raven' | 'aegis' | 'zombie' | 'survivor') {
     this.camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.01, 10);
     this.scene.add(this.camera);
@@ -108,13 +126,14 @@ export class Viewmodel {
     this.sway.add(this.holder);
     // Himmel-/Bodenfarbe nur halb übernehmen (sonst färbt der Himmel die Waffe blau)
     const hemiSky = new THREE.Color(theme?.hemiSky ?? 0xcfe0ff).lerp(new THREE.Color(0xe8e4dc), 0.55);
-    const hemi = new THREE.HemisphereLight(hemiSky, theme?.hemiGround ?? 0x554433, (theme?.hemiIntensity ?? 0.9) * 0.55);
-    const key = new THREE.DirectionalLight(theme?.sunColor ?? 0xffffff, Math.min(2.6, (theme?.sunIntensity ?? 2) * 0.75 + 0.5));
+    const hemi = (this.hemi = new THREE.HemisphereLight(hemiSky, theme?.hemiGround ?? 0x554433, (theme?.hemiIntensity ?? 0.9) * 0.55));
+    const key = (this.key = new THREE.DirectionalLight(theme?.sunColor ?? 0xffffff, Math.min(2.6, (theme?.sunIntensity ?? 2) * 0.75 + 0.5)));
+    this.keyBase = key.intensity;
     key.position.set(0.6, 1, 0.4);
     const rim = new THREE.DirectionalLight(0xaac8ff, 0.6);
     rim.position.set(-1, 0.4, -0.6);
     this.scene.add(hemi, key, rim);
-    this.scene.environmentIntensity = theme?.night ? 0.35 : 0.55;
+    this.scene.environmentIntensity = this.envBase = theme?.night ? 0.35 : 0.55;
     // Arme: Ärmel (Teamfarbe) + Handschuhe, abgerundet
     const sleeve = new THREE.MeshStandardMaterial({ color: team === 'aegis' ? 0x2b3546 : team === 'raven' ? 0x6b5d44 : team === 'zombie' ? 0x56664f : 0x44513a, roughness: 0.9 });
     const cuff = new THREE.MeshStandardMaterial({ color: team === 'aegis' ? 0x1d2430 : team === 'raven' ? 0x4a3f2d : 0x2d3328, roughness: 0.95 });

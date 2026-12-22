@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import type { MapDef } from '@strike/shared';
+import { assetUrl, track } from '../assets';
+import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
+
+/**
+ * Bindet das vorberechnete Lichtvolumen (siehe `format.ts`, `tools/gi/bake.ts`) in alle beleuchteten Materialien ein.
+ * three.js reicht Lichtraster (`isLightProbeGrid`) an jedes Material der Szene weiter; hier werden nur die Shader-Teile
+ * ausgetauscht: eigenes, kleineres Format (4 statt 7 Zugriffe), Punkte in Wänden zählen nicht mit, und das Raster
+ * ersetzt das Umgebungslicht, statt sich dazu zu addieren. Spiegelungen des Himmels werden an derselben Stelle
+ * gedämpft, damit in Räumen kein Himmel auf dem Boden glänzt.
+ */
+
+const PARS = /* glsl */ `
+#if NUM_LIGHT_PROBE_GRIDS > 0
+uniform highp sampler3D probesSH[ NUM_LIGHT_PROBE_GRIDS ];
+uniform vec3 probesMin[ NUM_LIGHT_PROBE_GRIDS ];
+uniform vec3 probesMax[ NUM_LIGHT_PROBE_GRIDS ];
+uniform vec3 probesResolution[ NUM_LIGHT_PROBE_GRIDS ];
+struct GiSample { vec3 e; vec3 dx; vec3 dy; vec3 dz; float inside; };
+// Raster: x → u, Höhe → v, z → w; vier Blöcke hintereinander in w (Mittel und drei Richtungen), je mit Randschicht
+GiSample giFetch( vec3 pos, vec3 n ) {
+  vec3 res = probesResolution[ 0 ];
+  vec3 cell = ( probesMax[ 0 ] - probesMin[ 0 ] ) / res;
+  vec3 g = ( pos + n * 0.65 - probesMin[ 0 ] ) / cell;
+  GiSample s;
+  vec2 edge = min( g.xz, res.xz - g.xz );
+  s.inside = clamp( min( edge.x, edge.y ) * 0.5, 0.0, 1.0 );
+  g = clamp( g, vec3( 0.5 ), res - 0.5 );
+  float layers = res.z + 2.0;
+  vec3 uvw = vec3( g.xy / res.xy, ( g.z + 1.0 ) / ( 4.0 * layers ) );
+  vec4 a = texture( probesSH[ 0 ], uvw );
+  float iw = 1.0 / max( a.w, 1e-4 );
+  s.e = max( a.rgb * iw, vec3( 1e-5 ) );
+  s.dx = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.25 ) ).rgb * iw;
+  s.dy = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.5 ) ).rgb * iw;
+  s.dz = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.75 ) ).rgb * iw;
+  return s;
+}
+// Einstrahlung für eine Richtung (nichtlineares L1 nach Geomerics; gleiche Formel wie giEval)
+vec3 giIrradiance( GiSample s, vec3 n ) {
+  vec3 len = max( sqrt( s.dx * s.dx + s.dy * s.dy + s.dz * s.dz ), vec3( 1e-6 ) );
+  vec3 r = min( len / s.e, vec3( 0.999 ) );
+  vec3 q = clamp( 0.5 + 0.5 * ( s.dx * n.x + s.dy * n.y + s.dz * n.z ) / len, 0.0, 1.0 );
+  vec3 p = 1.0 + 2.0 * r;
+  vec3 a = ( 1.0 - r ) / ( 1.0 + r );
+  return s.e * ( a + ( 1.0 - a ) * ( p + 1.0 ) * pow( q, p ) );
+}
+#endif
+`;
+
+let patched = false;
+
+/** Tauscht die Shader-Bausteine einmalig aus. Szenen ohne Lichtvolumen verhalten sich wie vorher. */
+export function installGiShaders() {
+  if (patched) return;
+  patched = true;
+  const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  const swap = (chunk: string, from: string | RegExp, to: string) => {
+    const next = C[chunk].replace(from, to);
+    // three.js hat den Baustein umgebaut: lieber laut scheitern als still falsch beleuchten
+    if (next === C[chunk]) throw new Error(`Lichtvolumen: Shader-Baustein ${chunk} passt nicht mehr`);
+    C[chunk] = next;
+  };
+  C.lightprobes_pars_fragment = PARS;
+  // Zugriff einmal je Bildpunkt, vor allen Verbrauchern
+  swap(
+    'lights_fragment_begin',
+    /#if NUM_LIGHT_PROBE_GRIDS > 0[\s\S]*?#endif\s*(?=#endif\s*#if defined\( RE_IndirectSpecular \))/,
+    /* glsl */ `#if NUM_LIGHT_PROBE_GRIDS > 0
+    vec3 giNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
+    GiSample gi = giFetch( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, giNormal );
+    vec3 giE = giIrradiance( gi, giNormal );
+    #ifndef USE_ENVMAP
+      irradiance += giE * gi.inside;
+    #endif
+  #endif
+`,
+  );
+  swap(
+    'lights_fragment_maps',
+    'iblIrradiance += getIBLIrradiance( geometryNormal );',
+    /* glsl */ `#if NUM_LIGHT_PROBE_GRIDS > 0
+      iblIrradiance += mix( getIBLIrradiance( geometryNormal ), giE, gi.inside );
+    #else
+      iblIrradiance += getIBLIrradiance( geometryNormal );
+    #endif`,
+  );
+  // Spiegelung: so weit abdunkeln, wie aus der Spiegelrichtung weniger Licht kommt als vom freien Himmel
+  swap(
+    'lights_fragment_maps',
+    'radiance += iblRadiance;',
+    /* glsl */ `#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( RE_IndirectDiffuse ) && defined( ENVMAP_TYPE_PMREM )
+      vec3 giR = reflect( - geometryViewDir, geometryNormal );
+      vec3 giSky = getIBLIrradiance( giR );
+      vec3 giHere = giIrradiance( gi, transformDirectionByInverseViewMatrix( giR, viewMatrix ) );
+      const vec3 GI_LUM = vec3( 0.2126, 0.7152, 0.0722 );
+      float giOcc = min( dot( giHere, GI_LUM ) / max( dot( giSky, GI_LUM ), 1e-3 ), 1.0 );
+      // was der Himmel nicht liefert, kommt aus der Umgebung – unscharf, in deren Farbe
+      iblRadiance = mix( iblRadiance, iblRadiance * giOcc + giHere * RECIPROCAL_PI * ( 1.0 - giOcc ) * 0.6, gi.inside );
+    #endif
+    radiance += iblRadiance;`,
+  );
+}
+
+/** Lichtraster als Szenenobjekt: three.js erkennt es an `isLightProbeGrid` */
+export class GiVolume extends THREE.Object3D {
+  readonly isLight = true;
+  readonly isLightProbeGrid = true;
+  readonly priority = 0;
+  readonly color = new THREE.Color(0xffffff);
+  readonly intensity = 1;
+  readonly boundingBox = new THREE.Box3();
+  readonly resolution = new THREE.Vector3();
+  readonly texture: THREE.Data3DTexture;
+  /** übliche Helligkeit im Freien (oberes Fünftel der Punkte in Augenhöhe) */
+  readonly open: number;
+
+  constructor(readonly data: GiData) {
+    super();
+    this.name = 'gi';
+    const { nx, ny, nz, min, valid, e, d } = data;
+    this.resolution.set(nx, ny, nz);
+    this.boundingBox.min.set(...min);
+    this.boundingBox.max.set(min[0] + nx * GI_CELL, min[1] + ny * GI_CELL_Y, min[2] + nz * GI_CELL);
+    const layers = nz + 2;
+    const px = new Uint16Array(nx * ny * layers * 4 * 4);
+    const half = THREE.DataUtils.toHalfFloat;
+    for (let l = 0; l < layers; l++) {
+      const z = Math.min(nz - 1, Math.max(0, l - 1));
+      for (let y = 0; y < ny; y++)
+        for (let x = 0; x < nx; x++) {
+          const i = (y * nz + z) * nx + x;
+          const w = valid[i] ? 1 : GI_SOLID_W;
+          const o = ((l * ny + y) * nx + x) * 4;
+          const step = layers * ny * nx * 4;
+          for (let c = 0; c < 3; c++) {
+            const v = e[c][i] * w;
+            px[o + c] = half(v);
+            px[o + step + c] = half(d[0][c][i] * v);
+            px[o + 2 * step + c] = half(d[1][c][i] * v);
+            px[o + 3 * step + c] = half(d[2][c][i] * v);
+          }
+          px[o + 3] = half(w);
+        }
+    }
+    const t = new THREE.Data3DTexture(px, nx, ny, layers * 4);
+    t.format = THREE.RGBAFormat;
+    t.type = THREE.HalfFloatType;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.unpackAlignment = 2;
+    t.needsUpdate = true;
+    this.texture = t;
+    const lum: number[] = [];
+    for (let i = nx * nz; i < 2 * nx * nz; i++) if (valid[i]) lum.push(e[0][i] * 0.2126 + e[1][i] * 0.7152 + e[2][i] * 0.0722);
+    lum.sort((a, b) => a - b);
+    this.open = lum[Math.floor(lum.length * 0.8)] || 1;
+  }
+
+  /** Einstrahlung an einer Stelle für eine Richtung (für die Waffe in der Hand und die Anpassung der Helligkeit) */
+  at(p: { x: number; y: number; z: number }, n: [number, number, number], out: THREE.Color): THREE.Color {
+    const g = this.data,
+      b = this.boundingBox;
+    const cx = GI_CELL,
+      cy = GI_CELL_Y;
+    const gx = (p.x - b.min.x) / cx - 0.5,
+      gy = Math.min(g.ny - 1, Math.max(0, (p.y - b.min.y) / cy - 0.5)),
+      gz = (p.z - b.min.z) / cx - 0.5;
+    const x0 = Math.floor(gx),
+      y0 = Math.floor(gy),
+      z0 = Math.floor(gz);
+    const rgb = [0, 0, 0];
+    let W = 0;
+    for (let k = 0; k < 8; k++) {
+      const x = Math.min(g.nx - 1, Math.max(0, x0 + (k & 1))),
+        y = Math.min(g.ny - 1, y0 + ((k >> 1) & 1)),
+        z = Math.min(g.nz - 1, Math.max(0, z0 + (k >> 2)));
+      const i = (y * g.nz + z) * g.nx + x;
+      const w = Math.abs(k & 1 ? gx - x0 : 1 - gx + x0) * Math.abs((k >> 1) & 1 ? gy - y0 : 1 - gy + y0) * Math.abs(k >> 2 ? gz - z0 : 1 - gz + z0) * (g.valid[i] ? 1 : GI_SOLID_W);
+      if (w <= 0) continue;
+      W += w;
+      for (let c = 0; c < 3; c++) rgb[c] += w * giEval(g.e[c][i], [g.d[0][c][i], g.d[1][c][i], g.d[2][c][i]], n);
+    }
+    return W > 0 ? out.setRGB(rgb[0] / W, rgb[1] / W, rgb[2] / W) : out.setRGB(0, 0, 0);
+  }
+
+  override dispose() {
+    this.texture.dispose();
+  }
+}
+
+/** Lädt das Lichtvolumen einer Map */
+export function loadGi(map: MapDef): Promise<GiVolume> {
+  const path = `gi/${map.id}.json`;
+  return track(
+    fetch(assetUrl(path))
+      .then((r) => (r.ok ? (r.json() as Promise<GiFile>) : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((f) => new GiVolume(decodeGi(fromFile(f)))),
+    path,
+  );
+}
