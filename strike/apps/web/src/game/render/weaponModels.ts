@@ -64,7 +64,7 @@ function partMaterial(src: THREE.MeshStandardMaterial, def: WeaponDef): THREE.Me
 }
 
 /** Größenkorrektur einzelner Modelle (kompakte/hohe Modelle wirken bei gleicher Länge zu wuchtig) */
-const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 0.95 };
+const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 1.12, magnum: 1.05, frag: 0.95, flash: 1.3, smoke: 1.36 };
 
 const glbCache = new Map<string, THREE.Group>();
 let preload: Promise<void> | null = null;
@@ -73,7 +73,7 @@ let preload: Promise<void> | null = null;
 export function preloadWeaponModels(): Promise<void> {
   if (preload) return preload;
   const loader = new GLTFLoader();
-  const ids = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws').map((w) => w.id);
+  const ids = WEAPONS.filter((w) => w.id !== 'claws').map((w) => w.id);
   preload = Promise.all(
     ids.map((id) =>
       track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
@@ -264,7 +264,7 @@ export function buildWeaponModel(def: WeaponDef, firstPerson: boolean, skin?: st
   const g = new THREE.Group();
   g.name = `weapon:${def.id}`;
   g.userData.skin = skin;
-  if (def.category !== 'grenade' && def.id !== 'claws') {
+  if (def.id !== 'claws') {
     const hit = glbCache.get(def.id);
     if (hit) {
       attachGlb(g, def, hit, firstPerson);

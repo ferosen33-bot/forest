@@ -57,12 +57,14 @@ import { GRADES } from './render/grade';
 import { RAYS } from './render/rays';
 import { createEnvironment, createSky, hasPhotoSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky, photoSunDir, SUNNY_ENV } from './render/sky';
 import { whenLoaded } from './render/assets';
-import { preloadWeaponModels } from './render/weaponModels';
+import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { preloadFpArms } from './render/fparms';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
+
+const _nade = new THREE.Vector3();
 
 interface Sample {
   t: number;
@@ -117,7 +119,7 @@ export class Game {
   private team: Team = 0;
   private remotes = new Map<number, Remote>();
   private npcs = new Map<number, NpcVis>();
-  private nadeMeshes = new Map<number, THREE.Mesh>();
+  private nadeMeshes = new Map<number, THREE.Group>();
   private targetMeshes: THREE.Group[] = [];
   private bombV: BombVisual | null = null;
   private bombMarker: HTMLDivElement | null = null;
@@ -441,6 +443,7 @@ export class Game {
     void preloadWeaponModels();
     void preloadCharacters();
     void preloadFpArms();
+    if (map.mode === 'zombie') void preloadFpArms('zombiearms');
     const token = this.mapLoadToken;
     void whenLoaded().then((failed) => {
       if (token !== this.mapLoadToken) return;
@@ -533,9 +536,9 @@ export class Game {
       gSeen.add(id);
       let m = this.nadeMeshes.get(id);
       if (!m) {
-        const col = kind === 0 ? 0x3c4a2e : kind === 1 ? 0x9aa4ae : 0x5a5e64;
-        m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.4 }));
-        m.castShadow = true;
+        m = buildWeaponModel(WEAPON_BY_ID[kind === 0 ? 'frag' : kind === 1 ? 'flash' : 'smoke'], false);
+        // etwas größer als in der Hand, damit man die Granate im Flug erkennt
+        m.scale.setScalar(1.25);
         this.scene.add(m);
         this.nadeMeshes.set(id, m);
         m.position.set(x, y, z);
@@ -545,7 +548,6 @@ export class Game {
     for (const [id, m] of this.nadeMeshes)
       if (!gSeen.has(id)) {
         m.removeFromParent();
-        m.geometry.dispose();
         this.nadeMeshes.delete(id);
       }
     this.effects?.syncSmokes(s.sm, now / 1000);
@@ -1507,7 +1509,13 @@ export class Game {
     this.effects!.update(dt, now);
     for (const m of this.nadeMeshes.values()) {
       const t = m.userData.target as THREE.Vector3 | undefined;
-      if (t) m.position.lerp(t, Math.min(1, dt * 20));
+      if (!t) continue;
+      const from = _nade.copy(m.position);
+      m.position.lerp(t, Math.min(1, dt * 20));
+      // überschlägt sich im Flug und rollt aus: Drehachse quer zur Bewegung
+      const d = from.sub(m.position).negate();
+      const len = d.length();
+      if (len > 1e-4) m.rotateOnWorldAxis(d.set(d.z, 0.15 * len, -d.x).normalize(), Math.min(0.5, len * 5));
     }
     for (const g of this.targetMeshes) {
       const t = g.userData.target as THREE.Vector3 | undefined;

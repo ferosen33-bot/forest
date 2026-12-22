@@ -3,9 +3,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
-import { FirstPersonArms, onRigReady, type HandPose } from './rig';
-import { FpArms, gripToWorld, mixTargets, onFpArmsReady } from './fparms';
-import { ARM as FP, WEAPON_POSE } from './grips';
+import { FpArms, armModel, gripToWorld, mixTargets, onFpArmsReady, type Side } from './fparms';
+import { ARM as FP, WEAPON_POSE, ZOMBIE } from './grips';
 import { GRIPS } from './grips.gen';
 import type { ThemeDef } from './mapRenderer';
 
@@ -30,21 +29,6 @@ class Spring3 {
   }
 }
 
-/** Haltung der Zombie-Arme (Halter-Raum) */
-const CLAWS = {
-  contact: [0.0, -0.035, 0.012] as [number, number, number],
-  fingers: [-0.3, -0.2, -0.93],
-  thumb: [0, 0.95, -0.3],
-  /** Handgelenk → Handflächenmitte entlang der Mittelhand, und Handdicke */
-  palm: 0.06,
-  thick: 0.028,
-  scale: 0.9,
-  rShoulder: [0.25, -0.3, 0.02],
-  lShoulder: [-0.03, -0.3, -0.24],
-  rPole: [0.6, -0.8, 0.1],
-  lPole: [-0.6, -0.8, 0],
-};
-
 interface Casing {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
@@ -68,7 +52,10 @@ export class Viewmodel {
   private leftArm: THREE.Group;
   /** echte Arme; bis sie geladen sind, die einfachen Box-Arme */
   private fpArms: FpArms | null = null;
-  private zombieArms: FirstPersonArms | null = null;
+  /** Zombie: Schlag wechselt zwischen rechter und linker Hand */
+  private readonly zombie: boolean;
+  private slashSide: Side = 'l';
+  private twitchT = 0;
   private disposed = false;
   private muzzleSprite: THREE.Sprite;
   private muzzleSprite2: THREE.Sprite;
@@ -143,13 +130,12 @@ export class Viewmodel {
     this.holder.scale.setScalar(FP.holder);
     const makeArms = () => {
       if (this.disposed) return;
-      if (team === 'zombie') this.zombieArms = new FirstPersonArms('male', { look: team });
-      else this.fpArms = new FpArms(team);
-      this.camera.add((this.fpArms ?? this.zombieArms)!.object);
+      this.fpArms = new FpArms(team);
+      this.camera.add(this.fpArms.object);
       this.rightArm.visible = this.leftArm.visible = false;
     };
-    if (team === 'zombie') onRigReady(makeArms);
-    else onFpArmsReady(makeArms);
+    this.zombie = team === 'zombie';
+    onFpArmsReady(makeArms, armModel(team));
     this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffb26a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
@@ -178,15 +164,32 @@ export class Viewmodel {
     this.fpArms!.update(right, left, this.def!.category === 'pistol' ? FP.pistol : FP.rifle);
   }
 
+  /** Beide Klauen vor dem Bild; beim Angriff holt eine Hand aus und reißt quer über das Bild */
   private updateZombieArms(dt: number) {
     this.camera.updateMatrixWorld(true);
+    this.twitchT += dt;
     const M = this.holder.matrixWorld;
-    const fingers = new THREE.Vector3(...(CLAWS.fingers as [number, number, number])).normalize();
-    const thumb = new THREE.Vector3(...(CLAWS.thumb as [number, number, number])).normalize();
-    const back = new THREE.Vector3().crossVectors(fingers, thumb).normalize();
-    const pos = new THREE.Vector3(...CLAWS.contact).addScaledVector(fingers, -CLAWS.palm * CLAWS.scale).addScaledVector(back, CLAWS.thick * CLAWS.scale);
-    const right: HandPose = { pos: pos.applyMatrix4(M), fingers: fingers.transformDirection(M), thumb: thumb.transformDirection(M) };
-    this.zombieArms!.update(dt, right, null, CLAWS);
+    const T = this.twitchT;
+    const hand = (s: Side) => {
+      const m = s === 'r' ? 1 : -1;
+      const ph = s === 'r' ? 0 : 2.1;
+      const at = (h: (typeof ZOMBIE)['idle' | 'raise' | 'strike']) => {
+        // Finger zucken unabhängig voneinander
+        const c = Array.from({ length: 17 }, (_, i) => {
+          if (i > 14) return 0;
+          const f = Math.floor(i / 3);
+          const w = Math.sin(T * (1.3 + f * 0.37) + f * 1.9 + ph) * 3 + Math.max(0, Math.sin(T * 0.9 + f * 0.5 + ph) - 0.85) * 60;
+          return h.curl * (f === 4 ? 0.4 : 1) + w * (f === 4 ? 0.4 : 1);
+        });
+        return gripToWorld({ p: [h.p[0] * m, h.p[1], h.p[2]], f: [h.f[0] * m, h.f[1], h.f[2]], t: [h.t[0] * m, h.t[1], h.t[2]], c }, s, M, undefined, 'zombiearms');
+      };
+      const idle = at(ZOMBIE.idle);
+      idle.pos.y += Math.sin(T * 1.6 + ph) * 0.004;
+      if (this.slash >= 1 || s !== this.slashSide) return idle;
+      const e = (a: number, b: number) => THREE.MathUtils.smoothstep(this.slash, a, b);
+      return mixTargets(mixTargets(mixTargets(idle, at(ZOMBIE.raise), e(0, 0.22)), at(ZOMBIE.strike), e(0.22, 0.5)), idle, e(0.6, 1));
+    };
+    this.fpArms!.update(hand('r'), hand('l'), ZOMBIE.arm);
   }
 
   setFov(f: number) {
@@ -230,10 +233,12 @@ export class Viewmodel {
     this.flashT = 0;
     this.muzzleSprite.material.rotation = Math.random() * Math.PI;
     this.muzzleSprite2.material.rotation = Math.random() * Math.PI;
-    if (cat !== 'shotgun' || def.id === 'tempest') this.ejectCasing(cat === 'shotgun');
+    // Pumpflinte wirft erst beim Repetieren aus, der Revolver (Basilisk) gar nicht
+    if ((cat !== 'shotgun' || def.id === 'tempest') && def.id !== 'magnum') this.ejectCasing(cat === 'shotgun');
   }
   onMelee() {
     this.slash = 0;
+    this.slashSide = this.slashSide === 'r' ? 'l' : 'r';
   }
   onThrow() {
     this.throwT = 0;
@@ -278,7 +283,9 @@ export class Viewmodel {
     if (cat === 'pistol') base.set(0.15, -0.15, -0.36);
     if (cat === 'sniper') base.set(0.18, -0.165, -0.3);
     if (cat === 'knife') base.set(0.17, -0.17, -0.3);
-    if (cat === 'grenade') base.set(0.16, -0.17, -0.28);
+    if (cat === 'grenade') base.set(0.13, -0.115, -0.3);
+    // Zombie-Hände: Angaben direkt im Kameraraum
+    if (this.zombie) base.set(0, 0, 0);
     // Ziehen
     const draw = gun.drawEnd > gun.time ? clamp((gun.drawEnd - gun.time) / Math.max(0.1, def?.drawTime ?? 0.5), 0, 1) : 0;
     // Nachladen (0..1)
@@ -348,8 +355,8 @@ export class Viewmodel {
       magDrop = out * 0.26;
     }
     if (this.slash < 1) {
-      this.slash = Math.min(1, this.slash + dt * 3.5);
-      const k = Math.sin(this.slash * Math.PI);
+      this.slash = Math.min(1, this.slash + dt * (this.zombie ? 2.2 : 3.5));
+      const k = Math.sin(this.slash * Math.PI) * (this.zombie ? 0.08 : 1);
       ry += k * 1.1;
       rx -= k * 0.4;
       pos.x -= k * 0.12;
@@ -377,10 +384,10 @@ export class Viewmodel {
     const useLeft = cat !== 'knife' && cat !== 'grenade';
     if (this.fpArms) {
       this.fpArms.object.visible = this.holder.visible;
-      if (this.holder.visible) this.updateArms(atMag, magDrop);
-    } else if (this.zombieArms) {
-      this.zombieArms.object.visible = this.holder.visible;
-      if (this.holder.visible) this.updateZombieArms(dt);
+      if (this.holder.visible) {
+        if (this.zombie) this.updateZombieArms(dt);
+        else this.updateArms(atMag, magDrop);
+      }
     } else {
       this.rightArm.position.set(0, 0, 0);
       this.rightArm.visible = true;
@@ -420,7 +427,6 @@ export class Viewmodel {
   dispose() {
     this.disposed = true;
     this.fpArms?.dispose();
-    this.zombieArms?.dispose();
     this.casingGeo.dispose();
     this.shellGeo.dispose();
   }

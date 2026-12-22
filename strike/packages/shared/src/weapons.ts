@@ -133,7 +133,7 @@ export const WEAPONS: WeaponDef[] = [
   W({
     id: 'magnum',
     name: 'Basilisk .50',
-    blurb: 'Hochkalibriger Revolver-Ersatz. Ein Kopftreffer – eine Entscheidung.',
+    blurb: 'Hochkalibriger Revolver. Ein Kopftreffer – eine Entscheidung.',
     category: 'pistol',
     slot: 2,
     price: 700,

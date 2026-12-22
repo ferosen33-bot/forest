@@ -41,9 +41,11 @@ test('Credits nennen die CC-BY-Autoren der Waffen-, Prop- und Fahrzeugmodelle', 
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + Rettungshubschrauber
-  await expect(c.locator('tbody tr')).toHaveCount(21);
+  // 13 Waffen + 3 Granaten + 2 Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + Rettungshubschrauber
+  await expect(c.locator('tbody tr')).toHaveCount(25);
   await expect(c).toContainText('bobeer');
+  await expect(c).toContainText('Colin.Greenall');
+  await expect(c).toContainText('vanillatography');
   await expect(c).toContainText('Rashad Ibrahimli');
   await expect(c).toContainText('Renafox');
   await expect(c).toContainText('Billy Jackman');

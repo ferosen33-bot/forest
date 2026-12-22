@@ -29,11 +29,26 @@ const sharp = require('sharp');
  */
 const GUNS = {
   vector45: { muzzle: '+X', grip: [0.2, 0.42] },
-  magnum: { muzzle: '+Z', grip: [0.12, 0.45] },
+  // Colt Python (HYQQM): liegt im Original leicht verdreht; Wappen auf Rahmen und Griffmedaillon geglättet
+  magnum: { muzzle: '-Z', grip: [0.14, 0.45], roll: 19.2, detail: true, erase: { M_WP_Revolver: [[294, 281, 36, 34], [380, 262, 58, 62]] } },
   mako: { muzzle: '-X', grip: [0.48, 0.42], opaque: true, detail: true }, // MP5 (so_O)
   falcon: { muzzle: '+Z', grip: [0.44, 0.38], detail: true, simplify: 0.6 }, // FAMAS (Frostoise)
   awm: { muzzle: '+X', grip: [0.27, 0.45] },
-  tempest: { muzzle: '+X', grip: [0.22, 0.45], saturation: 0.15 }, // Originaltextur hat violette Flächen
+  // M4 Super 90 (haoliu95): Schriftzüge auf Gehäuse, Lauf und Patronen entfernt
+  tempest: {
+    muzzle: '-Z',
+    grip: [0.3, 0.42],
+    detail: true,
+    erase: {
+      TTI_Benelli_M4: [[755, 37, 44, 66], [773, 92, 18, 86], [786, 204, 17, 64], [374, 691, 44, 66], [392, 600, 18, 88], [407, 493, 17, 64], [257, 852, 11, 74],
+        [500, 5, 24, 137], [645, 333, 23, 150], [394, 470, 12, 105], [773, 184, 10, 18], [773, 276, 10, 30]],
+      '12gauge': [[445, 176, 224, 160, 180, 176]],
+    },
+  },
+  // Granaten stehen aufrecht (Höhe 1, Ursprung in der Mitte); die Quellen enthalten mehrere Exemplare → nur eins davon
+  frag: { upright: true, nodes: /^(?!.*\.001)/, detail: true }, // M67 (FJH)
+  flash: { upright: true, nodes: /low\.001/, detail: true }, // M84 (vanillatography)
+  smoke: { upright: true, nodes: /PainterExport_Smoke/, detail: true, erase: { SmokeGrenade: [[130, 217, 157, 60, 130, 285]] } }, // M18 (vanillatography), Aufdruck „RED“ entfernt
   marksman: { muzzle: '-Z', grip: [0.36, 0.45] },
   // Untexturierte Modelle bekommen PBR-Farben (Name des Quellmaterials → [Farbe sRGB, Rauheit, Metall])
   p9: { muzzle: '+Z', grip: [0.21, 0.5], opaque: true, detail: true }, // H&K USP (Urpo)
@@ -46,6 +61,42 @@ const GUNS = {
 };
 
 const atlas = makeAtlas(sharp);
+
+/**
+ * Entfernt Aufdrucke/Gravuren in allen Texturen eines Materials. Rechteck in Pixeln bei 1024er Textur:
+ * [x, y, b, h] füllt zeilenweise zwischen linkem und rechtem Rand, [x, y, b, h, qx, qy] kopiert die Stelle ab (qx, qy).
+ */
+async function erase(mat, rects) {
+  for (const tex of new Set([mat.getBaseColorTexture(), mat.getMetallicRoughnessTexture(), mat.getNormalTexture(), mat.getOcclusionTexture()])) {
+    if (!tex) continue;
+    const { data, info } = await sharp(tex.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width: w, channels: c } = info;
+    const k = w / 1024;
+    const orig = Buffer.from(data);
+    for (const rect of rects) {
+      const [x, y, b, h, qx, qy] = rect.map((v) => v !== undefined && Math.round(v * k));
+      // Randfarbe: Mittel aus 3×5 Pixeln, damit einzelne Kratzer keine Streifen ziehen
+      const edge = (ex, ey, ch) => {
+        let sum = 0,
+          n = 0;
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const yy = Math.min(info.height - 1, Math.max(0, ey + dy));
+            (sum += orig[(yy * w + Math.min(w - 1, Math.max(0, ex + dx))) * c + ch]), n++;
+          }
+        return sum / n;
+      };
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < b; i++)
+          for (let ch = 0; ch < c; ch++) {
+            const t = (i + 0.5) / b;
+            const v = qx !== undefined ? orig[((qy + j) * w + qx + i) * c + ch] : edge(x - 2, y + j, ch) * (1 - t) + edge(x + b + 1, y + j, ch) * t;
+            data[((y + j) * w + x + i) * c + ch] = Math.round(v);
+          }
+    }
+    tex.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
+  }
+}
 
 const src = process.argv[2];
 if (!src) {
@@ -62,6 +113,8 @@ for (const [id, cfg] of Object.entries(GUNS)) {
   const root = doc.getRoot();
   for (const s of root.listSkins()) s.dispose();
   for (const a of root.listAnimations()) a.dispose();
+  if (cfg.nodes) for (const n of root.listNodes()) if (n.getMesh() && !cfg.nodes.test(n.getName())) n.setMesh(null);
+  for (const mat of root.listMaterials()) if (cfg.erase?.[mat.getName()]) await erase(mat, cfg.erase[mat.getName()]);
   await doc.transform(metalRough());
   // Spiegelungs-Erweiterungen (aus der Spec/Gloss-Umrechnung) nicht nötig – entfernen
   for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'KHR_materials_specular' || ext.extensionName === 'KHR_materials_ior') ext.dispose();
@@ -72,6 +125,10 @@ for (const [id, cfg] of Object.entries(GUNS)) {
     const mesh = node.getMesh();
     if (!mesh) continue;
     transformMesh(mesh, node.getWorldMatrix());
+    if (cfg.roll) {
+      const [cr, sr] = [Math.cos((cfg.roll * Math.PI) / 180), Math.sin((cfg.roll * Math.PI) / 180)];
+      transformMesh(mesh, [cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    }
     node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   }
   // Untexturierte Modelle einfärben (vor join, damit die Teile ihre Farben behalten)
@@ -106,11 +163,13 @@ for (const [id, cfg] of Object.entries(GUNS)) {
       }
     }
   // Achse: Mündungsrichtung → -Z
-  const ax = cfg.muzzle[1] === 'X' ? 0 : 2;
-  const sgn = cfg.muzzle[0] === '+' ? 1 : -1;
-  const len = max[ax] - min[ax];
+  // Granaten: keine Drehung, Höhe 1, Ursprung in der Mitte
+  if (cfg.upright) cfg.grip = [0.5, 0.5];
+  const ax = cfg.muzzle?.[1] === 'X' ? 0 : 2;
+  const sgn = cfg.muzzle?.[0] === '+' ? 1 : -1;
+  const len = cfg.upright ? max[1] - min[1] : max[ax] - min[ax];
   const rear = sgn > 0 ? min[ax] : max[ax];
-  const gA = rear + sgn * len * cfg.grip[0];
+  const gA = cfg.upright ? (min[ax] + max[ax]) / 2 : rear + sgn * len * cfg.grip[0];
   const gY = min[1] + (max[1] - min[1]) * cfg.grip[1];
   const other = ax === 0 ? 2 : 0;
   const mid = (min[other] + max[other]) / 2;
@@ -154,7 +213,7 @@ for (const [id, cfg] of Object.entries(GUNS)) {
         }
       }
     }
-  const muzzle = [0, mzN ? (mzY / mzN - gY) / len : 0.05, -(1 - cfg.grip[0])];
+  const muzzle = cfg.upright ? [0, 0.5, 0] : [0, mzN ? (mzY / mzN - gY) / len : 0.05, -(1 - cfg.grip[0])];
   const scene = root.listScenes()[0] ?? root.getDefaultScene();
   const mzNode = doc.createNode('muzzle').setTranslation(muzzle);
   scene.addChild(mzNode);

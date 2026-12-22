@@ -15,14 +15,14 @@ interface Gltf {
 
 /** Prüft die ausgelieferten Waffenmodelle (Ausgabe von tools/assets/convert_guns*.mjs). */
 describe('Waffenmodelle', () => {
-  const ids = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws').map((w) => w.id);
+  const ids = WEAPONS.filter((w) => w.id !== 'claws').map((w) => w.id);
   for (const id of ids) {
     it(`${id}: Mündungspunkt, eingebetteter Puffer, vorhandene Texturen`, () => {
       const j = JSON.parse(fs.readFileSync(path.join(dir, `${id}.gltf.json`), 'utf8')) as Gltf;
       const mz = j.nodes.find((n) => n.name === 'muzzle');
       expect(mz, 'Knoten „muzzle“ fehlt').toBeTruthy();
       // Lauf zeigt nach −Z, Länge 1: die Mündung liegt deutlich vor dem Griff
-      if (id !== 'knife') expect(mz!.translation?.[2] ?? 0).toBeLessThan(-0.3);
+      if (!['knife', 'frag', 'flash', 'smoke'].includes(id)) expect(mz!.translation?.[2] ?? 0).toBeLessThan(-0.3);
       expect(j.buffers[0].uri?.startsWith('data:')).toBe(true);
       for (const img of j.images ?? []) expect(fs.existsSync(path.join(dir, img.uri!)), img.uri).toBe(true);
       // Tangenten-Attribute verursachten NaN-Bildfehler (siehe convert_guns_textured.mjs)

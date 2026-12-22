@@ -6,10 +6,14 @@ import { loadGltfJson } from './weaponModels';
 
 /**
  * Ego-Arme (Handschuhe + Kampfhemd): „Gloves for fps game“ von bobeer (CC-BY 4.0, siehe CREDITS.md), aufbereitet von
- * tools/assets/prepare_fparms.py. Alle Knochen sind in der Bind-Pose achsparallel (Einheitsdrehung), der linke Arm
+ * tools/assets/prepare_fparms.py. Zombies: „ZOMBIE HAND“ von Colin.Greenall (CC-BY 4.0), aufbereitet von
+ * tools/assets/prepare_zombie_arms.py, mit denselben Knochen. Alle Knochen sind in der Bind-Pose achsparallel (Einheitsdrehung), der linke Arm
  * liegt bei +X, die Arme hängen nach −Y, Daumen zeigen nach +Z.
  */
-export type ArmLook = 'raven' | 'aegis' | 'survivor';
+export type ArmLook = 'raven' | 'aegis' | 'survivor' | 'zombie';
+/** Armmodelle: Handschuhe + Kampfhemd bzw. verweste Zombie-Arme */
+export type ArmModel = 'fparms' | 'zombiearms';
+export const armModel = (look: ArmLook): ArmModel => (look === 'zombie' ? 'zombiearms' : 'fparms');
 export type Side = 'l' | 'r';
 export const FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'] as const;
 
@@ -49,34 +53,39 @@ interface Rest {
   axis: THREE.Vector3[];
 }
 
-let source: { scene: THREE.Object3D; rest: Record<Side, Rest> } | null = null;
-let loading: Promise<void> | null = null;
-const cbs: (() => void)[] = [];
+const sources = new Map<ArmModel, { scene: THREE.Object3D; rest: Record<Side, Rest> }>();
+const loading = new Map<ArmModel, Promise<void>>();
+const waiting: [ArmModel, () => void][] = [];
+const LOOKS: Record<ArmModel, ArmLook[]> = { fparms: ['raven', 'aegis', 'survivor'], zombiearms: ['zombie'] };
 
-export const fpArmsReady = () => !!source;
-export function onFpArmsReady(cb: () => void) {
-  if (source) cb();
-  else cbs.push(cb);
+export const fpArmsReady = (model: ArmModel = 'fparms') => sources.has(model);
+/** Ruft `cb`, sobald das Modell da ist (lädt es bei Bedarf nach) */
+export function onFpArmsReady(cb: () => void, model: ArmModel = 'fparms') {
+  if (sources.has(model)) return cb();
+  waiting.push([model, cb]);
+  void preloadFpArms(model);
 }
 
 /** Modell übernehmen und Ruhemaße bestimmen */
-export function initFpArms(scene: THREE.Object3D) {
+export function initFpArms(scene: THREE.Object3D, model: ArmModel = 'fparms') {
   scene.updateMatrixWorld(true);
-  source = { scene, rest: { l: measure(scene, 'l'), r: measure(scene, 'r') } };
+  sources.set(model, { scene, rest: { l: measure(scene, 'l'), r: measure(scene, 'r') } });
 }
 
-export function preloadFpArms(): Promise<void> {
-  if (loading) return loading;
-  const f = 'characters/fparms.gltf.json';
-  loading = track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
+export function preloadFpArms(model: ArmModel = 'fparms'): Promise<void> {
+  const running = loading.get(model);
+  if (running) return running;
+  const f = `characters/${model}.gltf.json`;
+  const p = track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
     .then((g) => {
-      initFpArms(g.scene);
+      initFpArms(g.scene, model);
       // Texturen vorladen (zählen für den Ladebildschirm)
-      for (const l of ['raven', 'aegis', 'survivor'] as const) material(l);
-      for (const cb of cbs.splice(0)) cb();
+      for (const l of LOOKS[model]) material(l);
+      for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i][0] === model) waiting.splice(i, 1)[0][1]();
     })
     .catch((e: unknown) => console.warn('Ego-Arme konnten nicht geladen werden – nutze Ersatzarme', e));
-  return loading;
+  loading.set(model, p);
+  return p;
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -131,16 +140,19 @@ function material(look: ArmLook) {
     texs.set(n, t);
     return t;
   };
-  const orm = tex('fparms_orm.jpg', false);
+  const md = armModel(look);
+  const orm = tex(`${md}_orm.jpg`, false);
   m = new THREE.MeshStandardMaterial({
-    map: tex(`fparms_${look}.jpg`, true),
-    normalMap: tex('fparms_normal.jpg', false),
+    map: tex(look === 'zombie' ? 'zombiearms_col.jpg' : `fparms_${look}.jpg`, true),
+    normalMap: tex(`${md}_normal.jpg`, false),
     roughnessMap: orm,
     aoMap: orm,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,
   });
+  // Die Poren der Zombie-Haut sind im Original deutlich schwächer eingestellt
+  if (look === 'zombie') m.normalScale.setScalar(0.6);
   mats.set(look, m);
   return m;
 }
@@ -148,11 +160,11 @@ function material(look: ArmLook) {
 const _q = new THREE.Quaternion();
 
 /** Handhaltung aus dem Waffenraum in die Welt */
-export function gripToWorld(g: Grip, s: Side, m: THREE.Matrix4, off?: THREE.Vector3): HandTarget {
+export function gripToWorld(g: Grip, s: Side, m: THREE.Matrix4, off?: THREE.Vector3, model: ArmModel = 'fparms'): HandTarget {
   const v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
   const pos = v(g.p);
   if (off) pos.add(off);
-  const rot = basisQuat(v(g.f).transformDirection(m), v(g.t).transformDirection(m)).multiply(source!.rest[s].handInv);
+  const rot = basisQuat(v(g.f).transformDirection(m), v(g.t).transformDirection(m)).multiply(sources.get(model)!.rest[s].handInv);
   return { pos: pos.applyMatrix4(m), rot, curl: g.c };
 }
 
@@ -165,10 +177,12 @@ export function mixTargets(a: HandTarget, b: HandTarget, k: number): HandTarget 
 export class FpArms {
   readonly object: THREE.Object3D;
   readonly bones: Record<string, THREE.Object3D> = {};
-  private rest = source!.rest;
+  private rest: Record<Side, Rest>;
 
   constructor(look: ArmLook, mat: THREE.Material = material(look)) {
-    this.object = cloneSkinned(source!.scene);
+    const src = sources.get(armModel(look))!;
+    this.rest = src.rest;
+    this.object = cloneSkinned(src.scene);
     // Modell schaut nach +Z, die Kamera nach −Z
     this.object.rotation.y = Math.PI;
     this.object.traverse((o) => {

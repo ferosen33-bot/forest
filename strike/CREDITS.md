@@ -82,21 +82,24 @@ wurden im Dezember 2026 direkt über die Sketchfab-Download-API bezogen, die üb
 |---|---|---|---|
 | Kestrel P9 | „Heckler & Koch USP Pistol“ | Urpo | https://sketchfab.com/3d-models/heckler-koch-usp-pistol-972e3643000246e8959a6df509557bcc |
 | Vector .45 | „Hand Gun-M1911A1“ | vijoyanto | https://sketchfab.com/3d-models/hand-gun-m1911a1-6ec90b8d2093490e98cc03d302e039b8 |
-| Basilisk .50 | „Magnum 44. By RSC“ | Rubén Serrano | https://sketchfab.com/3d-models/magnum-44-by-rsc-38cd4b6c99b745d583bd35439e5fa1c5 |
+| Basilisk .50 | „GameReady: Colt Python Revolver“ | HYQQM | https://sketchfab.com/3d-models/gameready-colt-python-revolver-3def6e3980e64dfa832f298004ce1b94 |
 | Wasp SMG | „MAC 10“ | millermeln | https://sketchfab.com/3d-models/mac-10-59f5621c258e4b3f95120ee5dbf5bc7f |
 | Mako MP | „HK MP5 (9mm submachine gun)“ | quick_loop (so_O) | https://sketchfab.com/3d-models/hk-mp5-9mm-submachine-gun-c503d96157614fb78b5953d49e643b78 |
 | Breacher 12 | „ShotGun“ | N-Div Normals | https://sketchfab.com/3d-models/shotgun-53dbac8a61d04cb9bfd49de672efe5b7 |
-| Tempest Auto-12 | „Shotgun“ | WillBourke | https://sketchfab.com/3d-models/shotgun-a5e6d96267c445ec8e62a61926086e66 |
+| Tempest Auto-12 | „M4 Super 90 (JW2) Brand-Friendly version“ | haoliu95 | https://sketchfab.com/3d-models/m4-super-90-jw2-brand-friendly-version-7e472e24152246708cac8b6f1613c7a8 |
 | Ravager AR | „AK-47 - Game Ready Assault Rifle Weapon“ | Billy Jackman (billyjackman3d) | https://sketchfab.com/3d-models/ak-47-game-ready-assault-rifle-weapon-dc58144409534abbb60970638d171f9f |
 | Sentinel M7 | „M4A1“ | TORI106 | https://sketchfab.com/3d-models/m4a1-33107f38b23c45cc8103768c0e961cdf |
 | Falcon Carbine | „FAMAS“ | Frostoise | https://sketchfab.com/3d-models/famas-7d35e14ad8874d148ce9cc46e5765a6b |
 | Lancer DMR | „scar-h“ | jj7123249 | https://sketchfab.com/3d-models/scar-h-9197ac88c5d14758952b9321a6ec420a |
 | Longbow .338 | „Bolt Action Sniper Rifle“ | CMArts | https://sketchfab.com/3d-models/bolt-action-sniper-rifle-d038036fecf34c5cb75c96ff51e0c04e |
 | Swift Scout | „free_Kar98k“ | kumeli1 | https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843 |
+| Splittergranate | „M67 Fragmentation Grenade“ | FJH | https://sketchfab.com/3d-models/m67-fragmentation-grenade-26eda181849f4d188f69105302fd7b65 |
+| Blendgranate | „M84 Stun Grenade "Flashbang"“ | vanillatography | https://sketchfab.com/3d-models/m84-stun-grenade-flashbang-3dbda8fe68ff4efdbf59f7d414c5619c |
+| Rauchgranate | „M18 Smoke Grenade“ | vanillatography | https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372 |
 
 **Änderungen** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung (Lauf nach −Z), Normierung auf Länge 1,
 Ursprung am Griff, Geometrie vereinfacht (Wasp, Breacher, Swift Scout, Falcon Carbine), Materialien zu einem Textur-Atlas
-zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils entsättigt (Tempest) bzw. abgedunkelt (Wasp),
+zusammengefasst, Texturen verkleinert/neu kodiert, Grundfarbe teils abgedunkelt (Wasp), Schriftzüge/Wappen aus den Texturen entfernt (Tempest, Basilisk, Rauchgranate),
 oranger Vordergriff der Lancer DMR dunkelgrau eingefärbt.
 Bei Kestrel P9 und Mako MP wurden alle Materialien auf undurchsichtig gestellt. Beim Swift Scout wird
 im Spiel ein prozedurales Zielfernrohr ergänzt. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
@@ -147,6 +150,14 @@ by bobeer (https://sketchfab.com/bobeer) licensed under CC-BY-4.0 (http://creati
 Handgelenk verlegt, Netz einmal unterteilt, Texturen verkleinert, Stoff und Handschuhe je Team umgefärbt (Raven, Aegis;
 Survivor nutzt die Originalfarben). Griffhaltungen je Waffe sind eigene Arbeit (`apps/web/dev/grips.ts`).
 Der Autor steht in keiner Verbindung zu diesem Projekt.
+
+## Ego-Arme der Zombies – Colin.Greenall (CC BY 4.0)
+
+This work is based on "ZOMBIE HAND" (https://sketchfab.com/3d-models/zombie-hand-66ca5bfb6aeb421a8cbccd6db0ae1458)
+by Colin.Greenall (https://sketchfab.com/Colin.Greenall) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Änderungen (`tools/assets/prepare_zombie_arms.py`): Skelett und Hautgewichte ergänzt (das Original ist starr), Arm gestreckt und
+verlängert, rechter Arm gespiegelt, Texturen verkleinert, Haut fahler eingefärbt, Blut ergänzt.
 
 ## Spielfiguren und Animationen – Quaternius (CC0)
 
