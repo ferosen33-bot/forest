@@ -386,7 +386,32 @@ export const WET_RY = { value: 0 };
 export const WET_RON = { value: 0 };
 export const WET_TIME = { value: 0 };
 
-function weathering(m: THREE.MeshStandardMaterial) {
+/**
+ * Boden-Optionen je Material (nur nach oben zeigende Flächen):
+ * anti – zweite, gedrehte Texturprobe per Rauschen eingeblendet (bricht sichtbare Kachelwiederholung; nur bei
+ *        Materialien ohne Fugenraster, sonst kreuzen sich die Fugen);
+ * dirt – Stärke großflächiger Schmutzflecken und heller Laufspuren;
+ * joints – Raster der Schnittfugen in Metern (Betonböden), 0 = keine.
+ */
+interface FloorOpts {
+  anti: boolean;
+  dirt: number;
+  joints: number;
+}
+const FLOOR: Partial<Record<MaterialId, FloorOpts>> = {
+  concrete: { anti: true, dirt: 1, joints: 6 },
+  concrete_dark: { anti: true, dirt: 1, joints: 6 },
+  asphalt: { anti: true, dirt: 0.8, joints: 0 },
+  sand: { anti: true, dirt: 0.5, joints: 0 },
+  dirt: { anti: true, dirt: 0.5, joints: 0 },
+  snow: { anti: true, dirt: 0.25, joints: 0 },
+  tile: { anti: false, dirt: 0.8, joints: 0 },
+  pavement: { anti: false, dirt: 0.8, joints: 0 },
+};
+
+function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'low' | 'high' = 'high') {
+  // Bodendetails nur ab hoher Effektstufe (niedrige Stufe = schwache Hardware: keine zusätzliche Texturprobe/Rauschen)
+  const fl: FloorOpts = quality === 'high' ? (id && FLOOR[id]) || { anti: false, dirt: 0.4, joints: 0 } : { anti: false, dirt: 0, joints: 0 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.wWet = WET;
     sh.uniforms.wHTex = WET_H;
@@ -407,6 +432,10 @@ function weathering(m: THREE.MeshStandardMaterial) {
       .replace(
         '#include <common>',
         `#include <common>
+${fl.anti ? '#define W_ANTI' : ''}
+${fl.dirt > 0 || fl.joints > 0 ? '#define W_FLOOR' : ''}
+#define W_DIRT ${fl.dirt.toFixed(2)}
+#define W_JOINTS ${fl.joints.toFixed(1)}
 varying vec3 vWPos;
 varying vec3 vWNrm;
 varying vec2 vWExt;
@@ -428,7 +457,20 @@ float wNoise(vec3 x) {
       )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `#ifdef USE_MAP
+vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+#ifdef W_ANTI
+// Kachelwiederholung brechen: gedrehte, anders skalierte zweite Probe in großen Rauschflecken
+if (vWNrm.y > 0.7) {
+  float wAb = smoothstep(0.38, 0.62, wNoise(vWPos * vec3(0.085, 0.0, 0.085) + 3.7));
+  if (wAb > 0.002) {
+    vec2 wRuv = mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.73 + vec2(0.37, 0.11);
+    sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, wRuv), wAb);
+  }
+}
+#endif
+diffuseColor *= sampledDiffuseColor;
+#endif
 float wMacro = wNoise(vWPos * 0.13) * 0.6 + wNoise(vWPos * 0.47 + 7.3) * 0.4;
 float wVert = 1.0 - smoothstep(0.35, 0.65, abs(vWNrm.y));
 // Bauteile mit bekannter Unter-/Oberkante (Attribut wext): Schmutzkante ab ihrer Unterkante, Regenspuren von der Oberkante
@@ -449,6 +491,26 @@ if (wUp > 0.0) {
   float wTop = (wHuv.x < 0.0 || wHuv.y < 0.0 || wHuv.x > 1.0 || wHuv.y > 1.0) ? -0.25 : texture2D(wHTex, wHuv).r;
   wUp *= step(wTop - 0.08, vWPos.y);
 }
+// Boden: großflächige Schmutzflecken (bräunlich-dunkel) und hellere, abgelaufene Stellen; Schnittfugen im Beton
+#ifdef W_FLOOR
+float wFloor = smoothstep(0.75, 0.95, vWNrm.y);
+if (wFloor > 0.0) {
+  float wDn = wNoise(vWPos * vec3(0.045, 0.0, 0.045) + 1.3) * 0.65 + wNoise(vWPos * vec3(0.23, 0.0, 0.23) + 5.1) * 0.35;
+  float wDirt = smoothstep(0.52, 0.78, wDn) * W_DIRT * wFloor;
+  float wWorn = smoothstep(0.6, 0.85, wNoise(vWPos * vec3(0.07, 0.0, 0.07) + 9.4)) * W_DIRT * wFloor * (1.0 - wDirt);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.7, 0.64), wDirt);
+  diffuseColor.rgb *= 1.0 + 0.1 * wWorn;
+  if (W_JOINTS > 0.0) {
+    vec2 wJg = abs(fract(vWPos.xz / W_JOINTS + 0.5) - 0.5) * W_JOINTS;
+    float wJl = min(wJg.x, wJg.y);
+    float wJa = fwidth(wJl) * 1.5;
+    // Fugenbreite leicht unregelmäßig (ausgebrochene Kanten)
+    float wJw = 0.008 + 0.008 * wNoise(vWPos * vec3(3.1, 0.0, 3.1));
+    float wJ = (1.0 - smoothstep(wJw, wJw + wJa + 0.004, wJl)) * wFloor;
+    diffuseColor.rgb *= 1.0 - 0.5 * wJ;
+  }
+}
+#endif
 float wPud = smoothstep(0.5, 0.72, wNoise(vWPos * vec3(0.32, 0.0, 0.32)) * 0.7 + wNoise(vWPos * vec3(1.6, 0.0, 1.6) + 3.0) * 0.3);
 diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
       )
@@ -469,7 +531,7 @@ diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
   };
-  m.customProgramCacheKey = () => 'weathering5';
+  m.customProgramCacheKey = () => `weathering6:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */
@@ -496,7 +558,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
       envMapIntensity: 1,
     });
     m.userData.scale = matScale(id);
-    weathering(m);
+    weathering(m, id, quality);
     matCache.set(key, m);
     return m;
   }

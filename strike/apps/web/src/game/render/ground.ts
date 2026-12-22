@@ -186,7 +186,8 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
   }
 
   const gMax = Math.round(2600 * detail);
-  const lMax = Math.round(3000 * detail);
+  // Kleinkram erst ab mittlerer Effektstufe (niedrige Stufe: schwache Hardware)
+  const lMax = detail >= 0.5 ? Math.round(3000 * detail) : 0;
   for (const e of edges) {
     const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
     if (len < 0.5) continue;

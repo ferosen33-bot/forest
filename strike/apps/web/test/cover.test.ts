@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getMap, type MaterialId } from '@strike/shared';
-import { addCover, coverKind, GeoBuf } from '../src/game/render/mapRenderer';
+import { addCover, addPillar, coverKind, GeoBuf } from '../src/game/render/mapRenderer';
 
 describe('Deckungsblöcke mit Detailmodell', () => {
   it('erkennt nur frei stehende, schlichte Blöcke an den Plätzen (je Map gezählt)', () => {
@@ -48,5 +48,38 @@ describe('Deckungsblöcke mit Detailmodell', () => {
         expect(hi.y - lo.y).toBeCloseTo(b.max.y - b.min.y, 2);
       }
     }
+  });
+
+  it('Stützen-Detailmodell (Ironworks Stahl, Neon Beton) füllt die Kollisionsbox und ragt nicht hinaus', () => {
+    let count = 0;
+    for (const id of ['ironworks', 'neon']) {
+      const m = getMap(id);
+      for (const b of m.brushes) {
+        if (b.style !== 'pillar') continue;
+        count++;
+        const bufs = new Map<MaterialId, GeoBuf>();
+        addPillar(b, (k) => bufs.get(k) ?? (bufs.set(k, new GeoBuf(1)), bufs.get(k)!), b.mat, new THREE.Color(1, 1, 1));
+        const lo = [Infinity, Infinity, Infinity],
+          hi = [-Infinity, -Infinity, -Infinity];
+        for (const g of bufs.values())
+          for (let i = 0; i < g.pos.length; i += 3)
+            for (let a = 0; a < 3; a++) {
+              lo[a] = Math.min(lo[a], g.pos[i + a]);
+              hi[a] = Math.max(hi[a], g.pos[i + a]);
+            }
+        const eps = 1e-6;
+        const bmin = [b.min.x, b.min.y, b.min.z],
+          bmax = [b.max.x, b.max.y, b.max.z];
+        for (let a = 0; a < 3; a++) {
+          expect(lo[a]).toBeGreaterThanOrEqual(bmin[a] - eps);
+          expect(hi[a]).toBeLessThanOrEqual(bmax[a] + eps);
+          // Sockel und Kopf reichen bis an die Kollisionskanten: keine unsichtbare Wand neben der Stütze
+          expect(lo[a]).toBeCloseTo(bmin[a], 3);
+          expect(hi[a]).toBeCloseTo(bmax[a], 3);
+        }
+        expect(bufs.has('hazard')).toBe(true);
+      }
+    }
+    expect(count).toBeGreaterThan(8);
   });
 });

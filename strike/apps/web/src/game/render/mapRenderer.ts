@@ -288,6 +288,87 @@ export function addCover(kind: 'stone' | 'metal', b: Brush, buf: (m: MaterialId)
   }
 }
 
+/**
+ * Detailmodell einer Stütze (style 'pillar'), füllt die Kollisionsbox und ragt nirgends hinaus (Schaft 2,5 cm eingerückt):
+ * Stahl (Halle) → Betonsockel, gelb-schwarzer Anfahrschutz, Stahlmanschetten, senkrechte Flanschleisten;
+ * Beton (Tiefgarage/Unterführung) → dunkler Sockel, farbiger Anstrich mit weißer Linie, Kantenschutz-Winkel, Kopfplatte.
+ */
+export function addPillar(b: Brush, buf: (m: MaterialId) => GeoBuf, mat: MaterialId, color: THREE.Color) {
+  const { min, max } = b;
+  const h = max.y - min.y;
+  const box = (m: MaterialId, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: THREE.Color, skipBottom = false) =>
+    addBox(buf(m), V(x0, y0, z0), V(x1, y1, z1), c, skipBottom);
+  const full = (m: MaterialId, y0: number, y1: number, c: THREE.Color, skipBottom = false) => box(m, min.x, y0, min.z, max.x, y1, max.z, c, skipBottom);
+  const ins = 0.025;
+  const shaft = (m: MaterialId, y0: number, y1: number, c: THREE.Color) => box(m, min.x + ins, y0, min.z + ins, max.x - ins, y1, max.z - ins, c);
+  const steel = METAL_COVER.has(mat);
+  if (steel) {
+    const base = Math.min(0.45, h * 0.1);
+    full('concrete_dark', min.y, min.y + base, new THREE.Color(0xb8b4ac), min.y <= 0.02);
+    // Sockel-Abschlusskante (Fase)
+    box('concrete_dark', min.x + 0.012, min.y + base, min.z + 0.012, max.x - 0.012, min.y + base + 0.02, max.z - 0.012, new THREE.Color(0xc8c4bc));
+    const guard = Math.min(0.9, h * 0.2);
+    const gy0 = min.y + base + 0.02,
+      gy1 = gy0 + guard;
+    full('hazard', gy0, gy1, new THREE.Color(0xffffff));
+    const collar = new THREE.Color(0x8c8c8c);
+    full(mat, gy1, gy1 + 0.07, collar);
+    const top = max.y - Math.min(0.3, h * 0.06);
+    full(mat, top, max.y, collar);
+    shaft(mat, gy1 + 0.07, top, color);
+    // Flanschleisten: je Seite zwei senkrechte Profile bis an die Kollisionskante (Stahlträger in Blechummantelung)
+    const fc = color.clone().multiplyScalar(0.78);
+    const w = max.x - min.x,
+      d = max.z - min.z;
+    for (const f of [0.14, 0.86]) {
+      const x = min.x + w * f,
+        z = min.z + d * f;
+      box(mat, x - 0.03, gy1 + 0.07, min.z, x + 0.03, top, min.z + ins, fc);
+      box(mat, x - 0.03, gy1 + 0.07, max.z - ins, x + 0.03, top, max.z, fc);
+      box(mat, min.x, gy1 + 0.07, z - 0.03, min.x + ins, top, z + 0.03, fc);
+      box(mat, max.x - ins, gy1 + 0.07, z - 0.03, max.x, top, z + 0.03, fc);
+    }
+    return;
+  }
+  // Beton
+  const base = Math.min(0.22, h * 0.07);
+  full(mat, min.y, min.y + base, color.clone().multiplyScalar(0.62), min.y <= 0.02);
+  const paintTop = min.y + Math.min(1.15, h * 0.35);
+  const paint = new THREE.Color(hash32(Math.round(min.x * 10), Math.round(min.z * 10), 9) % 2 ? 0x6fb3c0 : 0x9aa6c2);
+  // Anstrich um die Winkelstärke eingerückt (Kantenschutz liegt davor, kein Z-Flackern)
+  const pi = 0.012;
+  box('plaster', min.x + pi, min.y + base, min.z + pi, max.x - pi, paintTop, max.z - pi, paint);
+  box('plaster', min.x + pi, paintTop, min.z + pi, max.x - pi, paintTop + 0.06, max.z - pi, new THREE.Color(0xf2f2ee));
+  const cap = Math.min(0.28, h * 0.08);
+  shaft(mat, paintTop + 0.06, max.y - cap, color);
+  full(mat, max.y - cap, max.y, color.clone().multiplyScalar(1.06));
+  // Kantenschutz-Winkel (gelb-schwarz) an den vier Ecken im Anfahrbereich
+  const g = 0.09,
+    t = 0.012,
+    gy0 = min.y + base,
+    gy1 = paintTop + 0.2;
+  const white = new THREE.Color(0xffffff);
+  for (const [x, sx] of [
+    [min.x, 1],
+    [max.x, -1],
+  ] as const)
+    for (const [z, sz] of [
+      [min.z, 1],
+      [max.z, -1],
+    ] as const) {
+      const xa = Math.min(x, x + sx * g),
+        xb = Math.max(x, x + sx * g),
+        za = Math.min(z, z + sz * t),
+        zb = Math.max(z, z + sz * t);
+      box('hazard', xa, gy0, za, xb, gy1, zb, white);
+      const xc = Math.min(x, x + sx * t),
+        xd = Math.max(x, x + sx * t),
+        zc = Math.min(z, z + sz * g),
+        zd = Math.max(z, z + sz * g);
+      box('hazard', xc, gy0, zc, xd, gy1, zd, white);
+    }
+}
+
 const bannerTexCache = new Map<string, THREE.CanvasTexture>();
 /** Webstoff-Banner: Grundfarbe mit Gewebe-Rauschen, goldene Bordüre, Sonnen-Emblem, Fransen-Andeutung unten */
 function bannerTexture(color: number, aspect: number): THREE.CanvasTexture {
@@ -759,6 +840,11 @@ export class MapRenderer {
         this.coverCount++;
         continue;
       }
+      if (b.style === 'pillar') {
+        addPillar(b, buf, nf ? nf.mat : b.mat, color);
+        this.pillarCount++;
+        continue;
+      }
       const r = solid ? bevelSize(b) : 0;
       const flags = r > 0 ? exposedEdges(b, solid!) : null;
       if (flags && flags.some((f) => f)) {
@@ -787,6 +873,8 @@ export class MapRenderer {
 
   /** Deckungsblöcke mit Detailmodell (Diagnose) */
   coverCount = 0;
+  /** Stützen mit Detailmodell (Diagnose) */
+  pillarCount = 0;
   /** Blöcke mit abgefasten Kanten (Diagnose) */
   bevelCount = 0;
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */

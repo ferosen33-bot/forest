@@ -62,6 +62,7 @@ describe('Bodendetails', () => {
   it('weniger Details bei niedriger Effektstufe', () => {
     const map = getMap('ze_outbreak');
     expect(planGround(map, 0.3).grass.length).toBeLessThan(planGround(map, 1).grass.length);
-    expect(planGround(map, 0.3).litter.length).toBeLessThan(planGround(map, 1).litter.length);
+    expect(planGround(map, 0.6).litter.length).toBeLessThan(planGround(map, 1).litter.length);
+    expect(planGround(map, 0.3).litter.length).toBe(0);
   });
 });
