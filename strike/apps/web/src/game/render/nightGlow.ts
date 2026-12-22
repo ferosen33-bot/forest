@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash32, type MapDef } from '@strike/shared';
-import { Solids, type FacadeBox, type SignQuad } from './facades';
+import { Solids, type FacadeBox, type FacadeHalo, type SignQuad } from './facades';
 
 /**
  * Nacht-Atmosphäre (nur Optik, keine Kollision, keine Lichtquellen):
@@ -44,8 +44,11 @@ function outward(back: number): [number, number] | null {
   }
 }
 
-export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; signs: readonly SignQuad[] }): GlowQuad[] {
+export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; signs: readonly SignQuad[]; halos?: readonly FacadeHalo[] }, night = true): GlowQuad[] {
   const out: GlowQuad[] = [];
+  // Lichthöfe der Innenwand-Leuchten (auch auf Tag-Maps: Hallen, Unterführungen)
+  for (const h of facade.halos ?? []) out.push({ c: h.c, u: h.u, v: h.v, color: [h.color[0], h.color[1], h.color[2]], kind: 'halo' });
+  if (!night) return out;
   const solids = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   const W = new Solids(map, solids);
   const groundAt = (x: number, z: number, y: number) => {

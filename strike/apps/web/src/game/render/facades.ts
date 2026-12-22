@@ -18,7 +18,7 @@ import { signGeometry, signMaterial } from './signs';
  */
 
 export type FacadeMat = 'wood' | 'paint' | 'concrete' | 'metal_dark' | 'metal' | 'glass' | 'clear' | 'lit' | 'room' | 'roll' | 'sandstone' | 'sandstone_dark' | 'plaster' | 'concrete_dark' | 'brick';
-export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin' | 'balcony' | 'canopy';
+export type FacadeKind = 'plinth' | 'window' | 'door' | 'roll' | 'pipe' | 'ledge' | 'beam' | 'sign' | 'cornice' | 'roof' | 'led' | 'fin' | 'balcony' | 'canopy' | 'interior';
 
 export interface FacadeBox {
   min: [number, number, number];
@@ -197,9 +197,18 @@ export function facadeBoxes(map: MapDef): FacadeBox[] {
 }
 
 /** Fassaden-Boxen plus freie Wandstücke (für Wand-Decals). */
-export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[] } {
+/** Lichthof einer Innenwand-Leuchte auf der Wand (Mitte, halbe Achsen u/v, Farbe) – gezeichnet in nightGlow.ts */
+export interface FacadeHalo {
+  c: [number, number, number];
+  u: [number, number, number];
+  v: [number, number, number];
+  color: RGB;
+}
+
+export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[]; halos: FacadeHalo[] } {
   const spots: FacadeSpot[] = [];
   const signs: SignQuad[] = [];
+  const halos: FacadeHalo[] = [];
   const signGroup = SIGN_GROUP[map.theme];
   const style = STYLE[map.theme];
   const solidList = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
@@ -557,6 +566,95 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     if ((night || dusk) && (seed >>> 11) % 100 < 60) box(f, ua + 0.08, ub - 0.08, fl - 0.23, fl - 0.2, D - 0.12, D - 0.05, 'lit', led, 'balcony');
   };
 
+  /** Decke über dem Raum vor der Wand (1 m davor, ab 2,7 m über dem Boden bis 14 m): Unterkante oder null (im Freien) */
+  const ceilingAt = (f: Face, u: number, g: number): number | null => {
+    const [x, , z] = pt(f, u, 0, 1.0);
+    for (let y = g + 2.7; y < g + 14; y += 0.25) if (W.solid(x, y, z)) return y;
+    return null;
+  };
+  /** Innenwand: Anstrich-Sockel mit Linie, Kabeltrasse unter der Decke, Wandgeräte in freien Achsen, Fluchtwegschild über Türen */
+  const interiorAt = (f: Face, ua: number, ub: number, g: number, ceil: number, segs: [number, number][], free: boolean, door: readonly [number, number, number] | null, seed: number) => {
+    const ind = style === 'ind';
+    const dado: RGB = ind ? [0.42, 0.5, 0.46] : night ? [0.36, 0.44, 0.58] : [0.62, 0.6, 0.56];
+    const stripe: RGB = ind ? [0.95, 0.75, 0.15] : night ? [0.3, 0.85, 0.95] : [0.85, 0.82, 0.76];
+    for (const [a, c] of segs) {
+      const a1 = Math.max(a, f.u0 + 0.05),
+        c1 = Math.min(c, f.u1 - 0.05);
+      if (c1 - a1 < 0.1) continue;
+      if (clear(f, a1, c1, g, g + 0.95, 0.03)) {
+        box(f, a1, c1, g, g + 0.12, 0, 0.03, 'paint', [dado[0] * 0.55, dado[1] * 0.55, dado[2] * 0.55], 'interior');
+        box(f, a1, c1, g + 0.12, g + 0.9, 0, 0.012, 'paint', dado, 'interior');
+        box(f, a1, c1, g + 0.9, g + 0.95, 0, 0.016, 'paint', stripe, 'interior');
+      }
+    }
+    // Kabeltrasse (Gitterrinne) unter der Decke, nur deutlich über Kopfhöhe
+    const ty = ceil - 0.38;
+    const ta = Math.max(ua, f.u0 + 0.08),
+      tb = Math.min(ub, f.u1 - 0.08);
+    if (ty > g + FACADE_HEAD_HEIGHT + 0.5 && tb - ta > 0.4 && clear(f, ta, tb, ty - 0.06, ty + 0.12, 0.34)) {
+      const mc: RGB = [0.62, 0.64, 0.66];
+      box(f, ta, tb, ty - 0.02, ty, 0.04, 0.32, 'metal', mc, 'interior');
+      box(f, ta, tb, ty, ty + 0.08, 0.3, 0.32, 'metal', mc, 'interior');
+      box(f, ta, tb, ty, ty + 0.06, 0.04, 0.06, 'metal', mc, 'interior');
+      // Kabelbündel in der Rinne
+      box(f, ta, tb, ty, ty + 0.05, 0.08, 0.26, 'metal_dark', [0.18, 0.18, 0.2], 'interior');
+      for (let u = ta + 0.3; u < tb - 0.1; u += 1.5) box(f, u - 0.02, u + 0.02, ty - 0.06, ty + 0.12, 0, 0.32, 'metal_dark', [0.45, 0.46, 0.48], 'interior');
+      // Nacht-Stadt: Lichtleiste unter der Rinne (Wandfluter)
+      if (night) {
+        box(f, ta, tb, ty - 0.05, ty - 0.02, 0.06, 0.1, 'lit', stripe, 'interior');
+        halos.push({ c: pt(f, (ta + tb) / 2, ty - 0.55, 0.025), u: f.axis === 'x' ? [0, 0, (tb - ta) / 2 + 0.3] : [(tb - ta) / 2 + 0.3, 0, 0], v: [0, 0.75, 0], color: [stripe[0] * 0.16, stripe[1] * 0.16, stripe[2] * 0.16] });
+      }
+    }
+    // Wandleuchte (Schiffsarmatur) über Kopfhöhe in jeder zweiten Achse
+    const ly = Math.min(g + 2.75, ceil - 0.6);
+    const lu = (ua + ub) / 2 + 0.6;
+    if ((seed >>> 4) % 2 === 0 && ly > g + FACADE_HEAD_HEIGHT + 0.25 && clear(f, lu - 0.2, lu + 0.2, ly - 0.14, ly + 0.14, 0.16)) {
+      box(f, lu - 0.18, lu + 0.18, ly - 0.12, ly + 0.12, 0, 0.06, 'metal_dark', [0.3, 0.31, 0.33], 'interior');
+      box(f, lu - 0.15, lu + 0.15, ly - 0.09, ly + 0.09, 0.06, 0.13, 'lit', night ? [0.75, 0.95, 1.2] : [1.25, 1.12, 0.9], 'interior');
+      for (const v of [ly - 0.03, ly + 0.03]) box(f, lu - 0.16, lu + 0.16, v - 0.008, v + 0.008, 0.13, 0.14, 'metal_dark', [0.25, 0.25, 0.27], 'interior');
+      // Lichtkegel auf der Wand (nach unten breiter)
+      const hc: RGB = night ? [0.07, 0.09, 0.12] : [0.11, 0.095, 0.07];
+      // hoch-ovaler Fleck, Mitte unter der Leuchte: oben knapp über der Armatur, unten bis kurz über den Sockel
+      const hv = Math.min(1.35, (ly - g - 0.4) / 2 + 0.25);
+      halos.push({ c: pt(f, lu, ly + 0.45 - hv, 0.025), u: f.axis === 'x' ? [0, 0, 0.95] : [0.95, 0, 0], v: [0, hv, 0], color: hc });
+    }
+    const uc = (ua + ub) / 2;
+    if (door && clear(f, uc - 0.2, uc + 0.2, door[2] + 0.12, door[2] + 0.34, 0.06)) {
+      const dc = (door[0] + door[1]) / 2;
+      if (clear(f, dc - 0.2, dc + 0.2, door[2] + 0.12, door[2] + 0.34, 0.06)) {
+        box(f, dc - 0.2, dc + 0.2, door[2] + 0.12, door[2] + 0.34, 0, 0.04, 'metal_dark', [0.85, 0.85, 0.85], 'interior');
+        box(f, dc - 0.18, dc + 0.18, door[2] + 0.14, door[2] + 0.32, 0.04, 0.05, 'lit', [0.25, 1.4, 0.55], 'interior');
+      }
+    }
+    if (!free) return;
+    const r = seed % 100;
+    if (r < 30) {
+      // Verteilerkasten mit Leerrohr nach oben
+      const u = uc + (((seed >>> 8) % 100) / 100 - 0.5) * 0.8;
+      if (clear(f, u - 0.32, u + 0.32, g + 1.15, g + 2.0, 0.16)) {
+        box(f, u - 0.3, u + 0.3, g + 1.2, g + 1.95, 0, 0.15, 'metal', [0.78, 0.8, 0.8], 'interior');
+        box(f, u - 0.28, u + 0.28, g + 1.22, g + 1.93, 0.15, 0.16, 'metal_dark', [0.62, 0.64, 0.66], 'interior');
+        box(f, u + 0.18, u + 0.24, g + 1.5, g + 1.62, 0.15, 0.18, 'paint', [0.9, 0.75, 0.1], 'interior');
+        const top = Math.min(ceil - 0.05, ty > g + 2.7 ? ty - 0.02 : ceil - 0.05);
+        if (clear(f, u - 0.03, u + 0.03, g + 1.95, top, 0.06)) box(f, u - 0.025, u + 0.025, g + 1.95, top, 0.02, 0.07, 'metal', [0.7, 0.72, 0.72], 'interior');
+      }
+    } else if (r < 48) {
+      // Feuerlöscher-Schrank mit Schild darüber
+      if (clear(f, uc - 0.26, uc + 0.26, g + 0.75, g + 1.95, 0.14)) {
+        box(f, uc - 0.24, uc + 0.24, g + 0.8, g + 1.55, 0, 0.13, 'paint', [0.78, 0.08, 0.06], 'interior');
+        box(f, uc - 0.2, uc + 0.2, g + 0.86, g + 1.49, 0.13, 0.135, 'glass', [0.9, 0.9, 0.9], 'interior');
+        box(f, uc - 0.15, uc + 0.15, g + 1.65, g + 1.9, 0, 0.012, 'paint', [0.85, 0.1, 0.08], 'interior');
+        box(f, uc - 0.12, uc + 0.12, g + 1.68, g + 1.87, 0.012, 0.016, 'paint', [0.95, 0.95, 0.92], 'interior');
+      }
+    } else if (r < 58) {
+      // Brandmelder (roter Handtaster)
+      if (clear(f, uc - 0.1, uc + 0.1, g + 1.3, g + 1.55, 0.08)) {
+        box(f, uc - 0.08, uc + 0.08, g + 1.33, g + 1.51, 0, 0.06, 'paint', [0.8, 0.07, 0.05], 'interior');
+        box(f, uc - 0.05, uc + 0.05, g + 1.37, g + 1.47, 0.06, 0.065, 'paint', [0.95, 0.95, 0.92], 'interior');
+      }
+    }
+  };
+
   // ---------------------------------------------------------------- Flächen durchgehen
   for (const b of map.brushes) {
     if (b.style || b.noCollide || !WALL_MATS.has(b.mat)) continue;
@@ -635,7 +733,10 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           const pm: FacadeMat = style === 'med' ? 'paint' : 'concrete';
           const ph = style === 'med' ? 0.5 : 0.4;
           const segs: [number, number][] = gap ? [[ua, gap[0]], [gap[1], ub]] : [[ua, ub]];
-          for (const [a, c] of segs) if (c - a > 0.1 && clear(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0.03)) box(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0, 0.025, pm, pc, 'plinth');
+          const ceil = ceilingAt(f, uc, g);
+          if (ceil !== null) interiorAt(f, ua, ub, g, ceil, segs, !gap && !win, door ? gap : null, hash32(bh, 31));
+          else
+            for (const [a, c] of segs) if (c - a > 0.1 && clear(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0.03)) box(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0, 0.025, pm, pc, 'plinth');
         }
         // Obergeschosse
         const maxUp = style === 'urban' ? 3 : style === 'med' ? 2 : 1;
@@ -789,8 +890,68 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       }
     }
   }
+  // ---------------------------------------------------------------- freistehende dünne Mauern (Durchgänge, Hofmauern)
+  // Sockel, Pfeilervorlagen an den Enden und alle ~3 m, Abschlussband oben; freie Felder als Plakat-/Graffiti-Flächen.
+  // Stürze über Öffnungen (schweben über dem Boden) bekommen nur das Abschlussband.
+  for (const b of map.brushes) {
+    if (b.style || b.noCollide || !WALL_MATS.has(b.mat)) continue;
+    const h = b.max.y - b.min.y,
+      wx = b.max.x - b.min.x,
+      wz = b.max.z - b.min.z;
+    if (h < 2 || Math.min(wx, wz) >= 1.5 || Math.max(wx, wz) < 1.2) continue;
+    const ax: 'x' | 'z' = wx < wz ? 'x' : 'z';
+    const faces: Face[] =
+      ax === 'x'
+        ? [
+            { axis: 'x', sign: 1, plane: b.max.x, u0: b.min.z, u1: b.max.z, base: b.min.y, top: b.max.y },
+            { axis: 'x', sign: -1, plane: b.min.x, u0: b.min.z, u1: b.max.z, base: b.min.y, top: b.max.y },
+          ]
+        : [
+            { axis: 'z', sign: 1, plane: b.max.z, u0: b.min.x, u1: b.max.x, base: b.min.y, top: b.max.y },
+            { axis: 'z', sign: -1, plane: b.min.z, u0: b.min.x, u1: b.max.x, base: b.min.y, top: b.max.y },
+          ];
+    for (const f of faces) {
+      const L = f.u1 - f.u0;
+      const uc = (f.u0 + f.u1) / 2;
+      const [px, , pz] = pt(f, uc, 0, 0.4);
+      const gr = W.ground(px, pz, f.base + 1.2);
+      const lintel = Number.isFinite(gr) && f.base > gr + 0.3;
+      const g = !Number.isFinite(gr) || gr < f.base - 0.05 || lintel ? f.base : gr;
+      g0 = g;
+      const fh = hash32(Math.round(f.plane * 10), Math.round(f.u0 * 10), f.axis === 'x' ? 41 + f.sign : 53 + f.sign);
+      const cop: RGB = style === 'med' ? [0.9, 0.84, 0.72] : [0.78, 0.78, 0.78];
+      const copM: FacadeMat = style === 'med' ? 'paint' : 'concrete';
+      // Abschlussband oben (über Kopfhöhe, darf etwas weiter vorstehen)
+      if (f.top - g >= 2.6) for (const [a, c] of freeRuns(f, f.top - 0.22, f.top, 0.08)) box(f, a, c, f.top - 0.22, f.top, 0, 0.06, copM, cop, 'cornice');
+      if (lintel || f.top - g < 2.4) continue;
+      // Sockel
+      const pc: RGB = style === 'med' ? [0.62, 0.55, 0.46] : [0.7, 0.7, 0.7];
+      const pm: FacadeMat = style === 'med' ? 'paint' : 'concrete';
+      for (const [a, c] of freeRuns(f, g, g + 0.4, 0.03)) box(f, a, c, g, g + 0.4, 0, 0.025, pm, pc, 'plinth');
+      // Pfeilervorlagen: an beiden Enden und gleichmäßig dazwischen
+      const n = Math.max(1, Math.round(L / 3));
+      const pw = 0.32;
+      const vt = f.top - (f.top - g >= 2.6 ? 0.22 : 0);
+      const fins: number[] = [];
+      for (let i = 0; i <= n; i++) {
+        const u = Math.min(f.u1 - pw / 2 - 0.05, Math.max(f.u0 + pw / 2 + 0.05, f.u0 + (L * i) / n));
+        if (clear(f, u - pw / 2, u + pw / 2, g + 0.4, vt, 0.08)) {
+          box(f, u - pw / 2, u + pw / 2, g + 0.4, vt, 0, 0.05, copM, pc, 'fin');
+          fins.push(u);
+        }
+      }
+      // Felder zwischen den Vorlagen: Plakate, Graffiti, Flecken (Decal-System)
+      for (let i = 0; i + 1 < fins.length; i++) {
+        const a = fins[i] + pw / 2 + 0.25,
+          c = fins[i + 1] - pw / 2 - 0.25;
+        if (c - a < 1) continue;
+        const n3: [number, number, number] = f.axis === 'x' ? [f.sign, 0, 0] : [0, 0, f.sign];
+        spots.push({ kind: 'free', a: pt(f, a, g, 0), b: pt(f, c, g, 0), n: n3, ground: g, top: f.top, seed: hash32(fh, i, 7) });
+      }
+    }
+  }
   roofDressing(map, style, W, out, reach);
-  return { boxes: out, spots, signs };
+  return { boxes: out, spots, signs, halos };
 }
 
 // ------------------------------------------------------------------ Dächer: Brüstungen und Aufbauten

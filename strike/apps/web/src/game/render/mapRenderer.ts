@@ -289,6 +289,67 @@ export function addCover(kind: 'stone' | 'metal', b: Brush, buf: (m: MaterialId)
 }
 
 /**
+ * Undurchsichtige, senkrechte Wand aus „Gitter“-Material (blockiert Sicht und Kugeln): Gitteroptik würde Durchsicht
+ * vortäuschen und wirkt auf großen Flächen wie Fliesen. Deshalb Blechwand; niedrige Trennwände (bis 3,6 m) zusätzlich mit
+ * Stahlpfosten, Handlauf oben und Betonsockel. Alles innerhalb der Kollisionsbox.
+ */
+export function solidGrate(b: Brush): boolean {
+  return b.mat === 'metal_grate' && !b.shootThrough && !b.noCollide && b.max.y - b.min.y >= 1.5 && (!b.style || b.style === 'plain');
+}
+export function addPartition(b: Brush, buf: (m: MaterialId) => GeoBuf, color: THREE.Color, night = false) {
+  const { min, max } = b;
+  const h = max.y - min.y;
+  const box = (m: MaterialId, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: THREE.Color, skipBottom = false) =>
+    addBox(buf(m), V(x0, y0, z0), V(x1, y1, z1), c, skipBottom);
+  const sheet = color.clone().multiply(new THREE.Color(0xb8c0c8));
+  if (h > 3.6) {
+    box('metal', min.x, min.y, min.z, max.x, max.y, max.z, sheet, min.y <= 0.02);
+    return;
+  }
+  const alongX = max.x - min.x >= max.z - min.z;
+  const len = alongX ? max.x - min.x : max.z - min.z;
+  const base = 0.18,
+    cap = 0.08,
+    ins = 0.03;
+  const dark = new THREE.Color(0x8c9096);
+  // Betonsockel und Handlauf über die volle Tiefe
+  box('concrete_dark', min.x, min.y, min.z, max.x, min.y + base, max.z, new THREE.Color(0xb0aca4), min.y <= 0.02);
+  box('metal_dark', min.x, max.y - cap, min.z, max.x, max.y, max.z, dark);
+  // Blechfelder (eingerückt) zwischen den Pfosten
+  if (alongX) box('metal', min.x, min.y + base, min.z + ins, max.x, max.y - cap, max.z - ins, sheet);
+  else box('metal', min.x + ins, min.y + base, min.z, max.x - ins, max.y - cap, max.z, sheet);
+  const n = Math.max(1, Math.round(len / 2.2));
+  const pw = 0.1;
+  for (let i = 0; i <= n; i++) {
+    const t = Math.min(len - pw, Math.max(0, (len * i) / n - pw / 2));
+    if (alongX) box('metal_dark', min.x + t, min.y + base, min.z, min.x + t + pw, max.y - cap, max.z, dark);
+    else box('metal_dark', min.x, min.y + base, min.z + t, max.x, max.y - cap, min.z + t + pw, dark);
+  }
+  // Nacht-Stadt: Lichtleiste unter dem Handlauf auf beiden Längsseiten (bündig, in der Einrückung)
+  if (night) {
+    const ly0 = max.y - cap - 0.07,
+      ly1 = max.y - cap - 0.03;
+    const lc = new THREE.Color(0xffffff);
+    if (alongX) {
+      box('neon_cyan', min.x, ly0, min.z, max.x, ly1, min.z + ins, lc);
+      box('neon_cyan', min.x, ly0, max.z - ins, max.x, ly1, max.z, lc);
+    } else {
+      box('neon_cyan', min.x, ly0, min.z, min.x + ins, ly1, max.z, lc);
+      box('neon_cyan', max.x - ins, ly0, min.z, max.x, ly1, max.z, lc);
+    }
+  }
+  // Querriegel auf halber Höhe (beidseitig, bündig mit der Kollisionskante)
+  const ry = min.y + base + (h - base - cap) * 0.5;
+  if (alongX) {
+    box('metal_dark', min.x, ry - 0.03, min.z, max.x, ry + 0.03, min.z + ins, dark);
+    box('metal_dark', min.x, ry - 0.03, max.z - ins, max.x, ry + 0.03, max.z, dark);
+  } else {
+    box('metal_dark', min.x, ry - 0.03, min.z, min.x + ins, ry + 0.03, max.z, dark);
+    box('metal_dark', max.x - ins, ry - 0.03, min.z, max.x, ry + 0.03, max.z, dark);
+  }
+}
+
+/**
  * Detailmodell einer Stütze (style 'pillar'), füllt die Kollisionsbox und ragt nirgends hinaus (Schaft 2,5 cm eingerückt):
  * Stahl (Halle) → Betonsockel, gelb-schwarzer Anfahrschutz, Stahlmanschetten, senkrechte Flanschleisten;
  * Beton (Tiefgarage/Unterführung) → dunkler Sockel, farbiger Anstrich mit weißer Linie, Kantenschutz-Winkel, Kopfplatte.
@@ -840,6 +901,11 @@ export class MapRenderer {
         this.coverCount++;
         continue;
       }
+      if (solidGrate(b)) {
+        addPartition(b, buf, color, !!this.theme.night);
+        this.partitionCount++;
+        continue;
+      }
       if (b.style === 'pillar') {
         addPillar(b, buf, nf ? nf.mat : b.mat, color);
         this.pillarCount++;
@@ -875,6 +941,8 @@ export class MapRenderer {
   coverCount = 0;
   /** Stützen mit Detailmodell (Diagnose) */
   pillarCount = 0;
+  /** Blech-Trennwände statt undurchsichtiger Gitterwände (Diagnose) */
+  partitionCount = 0;
   /** Blöcke mit abgefasten Kanten (Diagnose) */
   bevelCount = 0;
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
@@ -889,8 +957,9 @@ export class MapRenderer {
     this.group.add(f.group);
     this.disposables.push(...f.geometries);
     // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)
-    if (this.theme.night) {
-      const glow = buildGlow(planGlow(this.map, f.plan));
+    // Tag-Maps: nur die Lichthöfe der Innenwand-Leuchten
+    {
+      const glow = buildGlow(planGlow(this.map, f.plan, !!this.theme.night));
       if (glow) {
         this.glowCount = (glow.geometry.index?.count ?? 0) / 6;
         this.group.add(glow);

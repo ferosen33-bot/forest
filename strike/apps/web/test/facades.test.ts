@@ -63,7 +63,15 @@ describe('Fassaden-Details', () => {
           return oy > 0 && ((ox > -0.085 && oz > 0) || (oz > -0.085 && ox > 0));
         });
       // Dachaufbauten stehen auf dem Dach, Balkone/Vordächer kragen aus (je eigener Test unten)
-      const loose = boxes.filter((b) => b.kind !== 'roof' && b.kind !== 'balcony' && b.kind !== 'canopy' && !near(b));
+      // Innenwand-Teile dürfen auch auf einem anderen, selbst an der Wand befestigten Innenteil sitzen (Fronttür eines
+      // Kastens, Rand einer Kabelrinne auf ihrem Halter)
+      const touch = (a: (typeof boxes)[number], b: (typeof boxes)[number]) => {
+        const o = [0, 1, 2].map((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]));
+        return o.every((v) => v > -0.005) && o.filter((v) => v > 0).length >= 2;
+      };
+      const wallInt = boxes.filter((b) => b.kind === 'interior' && near(b));
+      const attached = (b: (typeof boxes)[number]) => near(b) || (b.kind === 'interior' && wallInt.some((w) => w !== b && touch(b, w)));
+      const loose = boxes.filter((b) => b.kind !== 'roof' && b.kind !== 'balcony' && b.kind !== 'canopy' && !attached(b));
       expect(loose.length).toBe(0);
     });
 

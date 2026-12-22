@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getMap, type MaterialId } from '@strike/shared';
-import { addCover, addPillar, coverKind, GeoBuf } from '../src/game/render/mapRenderer';
+import { addCover, addPartition, addPillar, coverKind, GeoBuf, solidGrate } from '../src/game/render/mapRenderer';
 
 describe('Deckungsblöcke mit Detailmodell', () => {
   it('erkennt nur frei stehende, schlichte Blöcke an den Plätzen (je Map gezählt)', () => {
@@ -81,5 +81,36 @@ describe('Deckungsblöcke mit Detailmodell', () => {
       }
     }
     expect(count).toBeGreaterThan(8);
+  });
+
+  it('undurchsichtige Gitterwände werden Blechwände innerhalb der Kollisionsbox; durchschießbare Gitter bleiben Gitter', () => {
+    let n = 0;
+    for (const id of ['ironworks', 'frostline', 'neon']) {
+      const m = getMap(id);
+      for (const b of m.brushes) {
+        if (b.mat === 'metal_grate' && b.shootThrough) expect(solidGrate(b)).toBe(false);
+        if (!solidGrate(b)) continue;
+        n++;
+        const bufs = new Map<MaterialId, GeoBuf>();
+        addPartition(b, (k) => bufs.get(k) ?? (bufs.set(k, new GeoBuf(1)), bufs.get(k)!), new THREE.Color(1, 1, 1));
+        expect(bufs.has('metal_grate')).toBe(false);
+        const lo = [Infinity, Infinity, Infinity],
+          hi = [-Infinity, -Infinity, -Infinity];
+        for (const g of bufs.values())
+          for (let i = 0; i < g.pos.length; i += 3)
+            for (let a = 0; a < 3; a++) {
+              lo[a] = Math.min(lo[a], g.pos[i + a]);
+              hi[a] = Math.max(hi[a], g.pos[i + a]);
+            }
+        const bmin = [b.min.x, b.min.y, b.min.z],
+          bmax = [b.max.x, b.max.y, b.max.z];
+        for (let a = 0; a < 3; a++) {
+          expect(lo[a]).toBeCloseTo(bmin[a], 3);
+          expect(hi[a]).toBeCloseTo(bmax[a], 3);
+        }
+      }
+    }
+    // Ironworks: Block in der Mitte; Neon: Unterbau der Skybridge
+    expect(n).toBe(2);
   });
 });
