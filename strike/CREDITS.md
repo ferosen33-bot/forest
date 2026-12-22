@@ -118,6 +118,8 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Müllcontainer (`dumpster`) | „Dumpster“ | jmarcos28 | CC BY 4.0 | https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f |
 | Geparkte Limousine (`car_sedan`, verkleinert auf 4,9 m, vereinfacht auf 40 % der Dreiecke) | „Abandoned Generic Sedan 2 - Game Ready“ | Rashad Ibrahimli (rashad-brahimli) | CC BY 4.0 | https://sketchfab.com/3d-models/abandoned-generic-sedan-2-game-ready-db2df46c49f9441286c84c66208ef7ac |
 | Geparkter Transporter (`van`, skaliert auf 5,3 m) | „Graffiti Van Template“ | Renafox (kryik1023) | CC BY 4.0 | https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2 |
+| Dattelpalme (`palm`, Stamm verdickt; `tools/assets/convert_trees.mjs`) | „Date Palm“ | evolveduk | CC BY 4.0 | https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f |
+| Verschneite Tannen (`pine_a`, `pine_b`, Stamm verlängert und verdickt, ohne Boden und Büsche) | „Snow Pine Tree and Bush Pack LOWPOLY“ | sixonetwo (evan4129) | CC BY 4.0 | https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500 |
 | Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
 | Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |
 | Klimagerät (`aircon`) | „Exterior Aircon Unit“ | Monsta3D | CC0 | https://polyhaven.com/a/exterior_aircon_unit |

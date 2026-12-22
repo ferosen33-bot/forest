@@ -45,6 +45,8 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Müllcontainer', 'Dumpster', 'jmarcos28', 'https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f'],
   ['Geparkte Limousine', 'Abandoned Generic Sedan 2 - Game Ready', 'Rashad Ibrahimli', 'https://sketchfab.com/3d-models/abandoned-generic-sedan-2-game-ready-db2df46c49f9441286c84c66208ef7ac'],
   ['Geparkter Transporter', 'Graffiti Van Template', 'Renafox', 'https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2'],
+  ['Dattelpalmen', 'Date Palm', 'evolveduk', 'https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f'],
+  ['Verschneite Tannen', 'Snow Pine Tree and Bush Pack LOWPOLY', 'sixonetwo', 'https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500'],
   ['Rettungshubschrauber (ZE Outbreak)', 'Rescue Helicopter free low poly model', 'blueskinrulez', 'https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f'],
 ];
 

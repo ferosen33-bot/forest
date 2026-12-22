@@ -5,6 +5,7 @@ import { MAT_SPECS, matScale, surfaceMaterial, textTexture, WET, WET_H, WET_MIN,
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { hasPhotoSky, photoSunDir, SUNNY_SUN } from './sky';
+import { buildTrees, planTrees } from './trees';
 import { getProp, instanceProp, preloadProps, type PropId } from './props';
 
 import { Rain } from './rain';
@@ -677,6 +678,7 @@ export class MapRenderer {
     this.buildLights();
     this.buildWeather();
     this.attachProps();
+    this.plantTrees();
   }
 
   private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
@@ -697,11 +699,38 @@ export class MapRenderer {
     return l[hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), Math.round(b.min.y * 100)) % l.length];
   }
 
+  /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
+  private plantTrees() {
+    const spots = planTrees(this.map, this.quality.decorDetail, this.landmarkSpot);
+    if (!spots.length) return;
+    buildTrees(spots).then(
+      (t) => {
+        if (this.disposed) return t.dispose();
+        this.group.add(t.group);
+        this.disposables.push(t);
+        this.animated.push(t.animate);
+      },
+      () => {
+        if (this.disposed) return;
+        for (const d of this.map.decor) {
+          if (d.kind !== 'palm' && d.kind !== 'pine') continue;
+          const h = d.kind === 'palm' ? 3.2 : 2.4;
+          const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.5, h, 0.5), this.std(0x7a5a3a, 0.9));
+          trunk.position.y = h / 2;
+          const g = new THREE.Group();
+          g.add(trunk);
+          this.placeDecor(g, d);
+        }
+      },
+    );
+  }
+
   /**
    * Setzt die Prop-Modelle ein, sobald sie geladen sind (der Ladebildschirm wartet darauf). Kisten füllen ihre
    * Kollisionsbox exakt, Fässer stehen im Raster darin, Klimageräte hängen über Kopfhöhe an der Wand.
    * Fehlt ein Modell, wird die bisherige Darstellung (Box/Zylinder/Grundkörper) verwendet.
    */
+  private landmarkSpot: { x: number; z: number; r: number } | null = null;
   private attachProps() {
     void preloadProps().then(() => {
       if (this.disposed) return;
@@ -1238,6 +1267,7 @@ export class MapRenderer {
         this.propBrushes.lamps.push(d);
         continue;
       }
+      if (d.kind === 'palm' || d.kind === 'pine') continue; // plantTrees
       const o = this.decorObject(d);
       if (!o) continue;
       this.placeDecor(o, d);
@@ -1270,37 +1300,6 @@ export class MapRenderer {
         head.position.set(0, 4.05, -1.2);
         head.userData.noShadow = true;
         g.add(pole, arm, head);
-        break;
-      }
-      case 'palm': {
-        const h = size.y;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, h, 8), this.std(0x7a5a3a, 0.9));
-        trunk.position.y = h / 2;
-        g.add(trunk);
-        const leafMat = this.std(0x3f7a32, 0.8);
-        leafMat.side = THREE.DoubleSide;
-        for (let i = 0; i < 8; i++) {
-          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 3.2), leafMat);
-          leaf.position.set(0, h, 0);
-          leaf.rotation.set(-1.0 + Math.sin(i) * 0.2, (i / 8) * Math.PI * 2, 0, 'YXZ');
-          leaf.translateY(1.4);
-          g.add(leaf);
-        }
-        break;
-      }
-      case 'pine': {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 2.4, 8), this.std(0x5a4030, 0.9));
-        trunk.position.y = 1.2;
-        g.add(trunk);
-        const mat = this.std(0x2d4a3a, 0.9);
-        const snowMat = this.std(0xeef3f8, 0.7);
-        for (let i = 0; i < 4; i++) {
-          const r = 2.0 - i * 0.42,
-            h = 2.2;
-          const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), i % 2 ? snowMat : mat);
-          cone.position.y = 2.6 + i * 1.15;
-          g.add(cone);
-        }
         break;
       }
       case 'crane': {
@@ -1767,6 +1766,7 @@ export class MapRenderer {
     // Wahrzeichen weit hinter der Begrenzung (reine Kulisse); dort keine Kulissenhäuser
     const lm = buildLandmark(this.map.theme, cx, cz, T.fogDensity, T.sunDir, this.quality.decorDetail);
     if (lm) {
+      this.landmarkSpot = lm;
       this.group.add(lm.group);
       this.disposables.push(lm);
       this.animated.push(lm.animate);

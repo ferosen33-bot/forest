@@ -41,8 +41,9 @@ test('Credits nennen die CC-BY-Autoren der Waffen-, Figuren-, Prop- und Fahrzeug
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 3 Granaten + 6 Figuren + 2 Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + Rettungshubschrauber
-  await expect(c.locator('tbody tr')).toHaveCount(31);
+  // 13 Waffen + 3 Granaten + 6 Figuren + 2 Ego-Arme + 4 Props + 2 geparkte Fahrzeuge + 2 Bäume + Rettungshubschrauber
+  await expect(c.locator('tbody tr')).toHaveCount(33);
+  await expect(c).toContainText('evolveduk');
   for (const a of ['DanlyVostok', 'LxNazarov', 'LokitoBlu', 'A2555']) await expect(c).toContainText(a);
   await expect(c).toContainText('bobeer');
   await expect(c).toContainText('Colin.Greenall');

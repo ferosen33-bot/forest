@@ -307,13 +307,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         const c: RGB = k === 0 ? [1.2, 0.86, 0.5] : k === 1 ? [0.62, 0.86, 1.15] : [1.0, 0.66, 0.92];
         box(f, ua, ub, va + t * 0.6, vb - t, 0, 0.012, 'room', c, 'window');
       } else {
-        const s = 0.85 + ((seed >>> 6) % 30) / 100;
+        const s = 0.9 + ((seed >>> 6) % 20) / 100;
         box(f, ua, ub, va + t * 0.6, vb - t, 0, 0.012, 'glass', [s, s, s], 'window');
-        // Vorhang in manchen Fenstern
-        if ((seed >>> 18) % 4 === 0) {
-          const cc = PAINT[(seed >>> 20) % PAINT.length];
-          box(f, ua + 0.02, ua + (ub - ua) * 0.38, va + t, vb - t - 0.02, 0, 0.022, 'paint', [cc[0] * 0.9 + 0.1, cc[1] * 0.9 + 0.1, cc[2] * 0.9 + 0.1], 'window');
-        }
       }
       // Sprossen
       if (style === 'ind') {
@@ -1197,7 +1192,7 @@ class Buf {
   uv: number[] = [];
   col: number[] = [];
   idx: number[] = [];
-  /** nur bei `local`: Breite/Höhe der Fläche in Metern (für den Zimmer-Shader) */
+  /** nur bei `local`: Breite/Höhe der Fläche in Metern und eine feste Nummer 0..255 (für den Zimmer-Shader) */
   size: number[] = [];
   constructor(
     readonly scale: number,
@@ -1211,12 +1206,13 @@ class Buf {
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     const w = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
       h = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]);
+    const no = this.local ? hash32(Math.round(p[0][0] * 100), Math.round(p[0][1] * 100), Math.round(p[0][2] * 100)) % 256 : 0;
     p.forEach((q, i) => {
       this.pos.push(q[0], q[1], q[2]);
       this.nor.push(n[0], n[1], n[2]);
       if (this.local) {
         this.uv.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0);
-        this.size.push(w, h);
+        this.size.push(w, h, no);
       } else {
         const u = q[ua] / this.scale,
           v = q[va] / this.scale;
@@ -1243,7 +1239,7 @@ class Buf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.local) g.setAttribute('rsize', new THREE.Float32BufferAttribute(this.size, 2));
+    if (this.local) g.setAttribute('rsize', new THREE.Float32BufferAttribute(this.size, 3));
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -1270,72 +1266,143 @@ const rollMats = new Map<string, THREE.MeshStandardMaterial>();
 
 let roomMat: THREE.MeshBasicMaterial | undefined;
 /**
- * Beleuchtete Fenster als „Zimmer“ statt flacher Leuchtfläche (nur Shader, keine Texturen):
- * Deckenlicht oben heller, Möbel-Silhouetten unten, bei manchen Fenstern Jalousien oder Vorhänge,
- * Helligkeit und Lichtfarbe je Fenster verschieden. Breite Glasbänder werden in Büro-Abschnitte von ~1,5 m
- * geteilt, von denen nur ein Teil beleuchtet ist (der Rest bleibt dunkles Glas).
+ * Fenster mit echter Raumtiefe (nur Shader, keine Geometrie): Der Sichtstrahl wird hinter der Scheibe in einem
+ * gedachten Raum weiterverfolgt („Interior Mapping“) und trifft Vorhang, Möbel, Seitenwände, Boden, Decke oder Rückwand.
+ * Breite Glasbänder werden in Büro-Abschnitte von ~2 m geteilt, hohe Flächen in Geschosse. Jeder Raum hat eigene Farben,
+ * Tiefe, Möbel, Bilder, Vorhänge oder Jalousien.
  */
+const ROOM_VERTEX = (sh: { vertexShader: string }) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 rsize;\nvarying vec2 vRUv;\nvarying vec3 vRSize;\nvarying vec3 vRView;\nvarying vec3 vRNormal;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+vRUv = uv; vRSize = rsize;
+vec3 rN = normalize(mat3(modelMatrix) * normal);
+vec3 rP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vRView = rP - cameraPosition; vRNormal = rN;`,
+    );
+};
+const ROOM_GLSL = /* glsl */ `
+varying vec2 vRUv; varying vec3 vRSize; varying vec3 vRView; varying vec3 vRNormal;
+float rHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+// Farbe hinter der Scheibe. lampOn: 1 = Zimmerlicht, 0 = nur Tageslicht von draußen. Liefert auch die Raumnummer-Streuung.
+vec3 roomColor(float lampOn, out vec4 rnd) {
+  float cells = max(1.0, floor(vRSize.x / 2.0 + 0.513)), floors = max(1.0, floor(vRSize.y / 3.2 + 0.513));
+  float ci = min(floor(vRUv.x * cells), cells - 1.0), fi = min(floor(vRUv.y * floors), floors - 1.0);
+  vec2 cell = vec2(vRSize.x / cells, vRSize.y / floors);
+  vec2 p = vec2(vRUv.x * vRSize.x - ci * cell.x, vRUv.y * vRSize.y - fi * cell.y);
+  vec3 seed = vec3(floor(vRSize.z + 0.5), fi * 13.0, ci * 7.0) + vec3(3.0, 5.0, 11.0);
+  rnd = vec4(rHash(seed), rHash(seed + 17.0), rHash(seed + 41.0), rHash(seed + 73.0));
+  vec3 n = normalize(vRNormal), v = normalize(vRView);
+  vec3 d = vec3(dot(v, vec3(n.z, 0.0, -n.x)), v.y, max(0.02, -dot(v, n)));
+  // Raum ist etwas größer als das Fenster: seitlich, unter der Brüstung, über dem Sturz
+  float side = 0.25 + 0.5 * rnd.x, below = cell.y > 2.4 ? 0.05 : 0.85, above = 0.35, depth = 2.6 + 2.4 * rnd.y;
+  vec3 lo = vec3(-side, -below, 0.0), hi = vec3(cell.x + side, cell.y + above, depth);
+  vec3 o = vec3(p, 0.0);
+  // Beträge statt Vorzeichen: bei genau waagerechtem Blick darf t nie negativ werden (exp() liefe sonst über → schwarzes Bild)
+  float tx = (d.x > 0.0 ? hi.x - o.x : o.x - lo.x) / max(abs(d.x), 1e-4);
+  float ty = (d.y > 0.0 ? hi.y - o.y : o.y - lo.y) / max(abs(d.y), 1e-4);
+  float tz = depth / d.z;
+  int hitFace = tz <= tx && tz <= ty ? 0 : ty <= tx ? 1 : 2; // Rückwand, Boden/Decke, Seitenwand
+  float t = hitFace == 0 ? tz : hitFace == 1 ? ty : tx;
+  vec3 h = o + d * t;
+  float w = hi.x - lo.x, u = (h.x - lo.x) / w;
+  vec3 wall = mix(vec3(0.62, 0.55, 0.45), mix(vec3(0.45, 0.55, 0.58), vec3(0.62, 0.42, 0.34), step(0.5, rnd.z)), 0.75 * rnd.w);
+  vec3 c = wall;
+  float ao = 1.0;
+  if (hitFace == 0) {
+    // Rückwand: Tür oder Bild oder Regal, Sockelleiste
+    float hy = h.y - lo.y;
+    float a = abs(u - (0.25 + 0.5 * rnd.w)) * w;
+    if (rnd.x < 0.35) c = mix(c, vec3(0.26, 0.18, 0.12), step(a, 0.45) * step(hy, 2.05));
+    else if (rnd.x < 0.7) { float pic = step(a, 0.42) * step(abs(hy - 1.65), 0.3); c = mix(c, mix(vec3(0.12), vec3(rnd.y, 0.4, rnd.z), step(a, 0.36) * step(abs(hy - 1.65), 0.24)), pic); }
+    else { float sh = step(a, 0.7) * step(hy, 2.0); float row = fract(hy / 0.38); vec3 book = mix(vec3(0.42, 0.24, 0.16), vec3(0.2, 0.3, 0.42), mix(rHash(seed + floor(h.x * 14.0) + floor(hy / 0.38) * 9.0), 0.5, smoothstep(0.02, 0.05, length(fwidth(vRUv * vRSize.xy))))); c = mix(c, row < 0.12 ? vec3(0.3, 0.2, 0.13) : book, sh); }
+    c *= 1.0 - 0.45 * step(hy, 0.09);
+    ao = smoothstep(0.0, 0.5, min(u, 1.0 - u) * w) * 0.35 + 0.65;
+  } else if (hitFace == 1) {
+    if (d.y > 0.0) {
+      c = vec3(0.74);
+      vec2 l = vec2(h.x - (lo.x + hi.x) * 0.5, h.z - depth * 0.5);
+      c = mix(c, vec3(3.2), lampOn * step(max(abs(l.x) * 0.5, abs(l.y) * 2.2), 0.3));
+    } else {
+      float pl = floor(h.x * 6.0);
+      c = mix(vec3(0.32, 0.21, 0.13), vec3(0.4, 0.38, 0.36), step(0.6, rnd.w)) * (0.8 + 0.3 * rHash(seed + pl));
+      vec2 rg = abs(vec2(h.x - (lo.x + hi.x) * 0.5, h.z - depth * 0.5));
+      c = mix(c, vec3(0.45, 0.16, 0.12) * (0.7 + 0.6 * rnd.z), step(rg.x, w * 0.28) * step(rg.y, 0.7) * step(0.4, rnd.y));
+    }
+    ao = 0.8;
+  } else c *= 0.82;
+  // Möbel: zwei Ebenen im Raum mit Umrissen (Schrank, Tisch, Sofa, Topfpflanze)
+  float hz = h.z;
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float z = depth * (0.42 + 0.33 * fk) , tf = z / d.z;
+    if (tf < t) {
+      vec3 q = o + d * tf;
+      float r1 = rHash(seed + 5.0 + fk * 11.0), r2 = rHash(seed + 6.0 + fk * 23.0);
+      float cx = lo.x + w * (0.18 + 0.64 * r1), qy = q.y - lo.y, qx = abs(q.x - cx);
+      float in1 = 0.0; vec3 fc = mix(vec3(0.2, 0.13, 0.08), vec3(0.3, 0.32, 0.36), r2);
+      if (r2 < 0.3) in1 = step(qx, 0.45) * step(qy, 1.75);
+      else if (r2 < 0.55) in1 = max(step(qx, 0.7) * step(abs(qy - 0.74), 0.035), step(abs(qx - 0.62), 0.03) * step(qy, 0.74));
+      else if (r2 < 0.8) in1 = max(step(qx, 0.85) * step(qy, 0.45), step(qx, 0.85) * step(qy, 0.82) * step(0.72, qx + 0.3 * fk));
+      else { in1 = max(step(qx, 0.16) * step(qy, 0.4), step(length(vec2(q.x - cx, (qy - 0.95) * 0.8)), 0.34 + 0.08 * sin(atan(qy - 0.95, q.x - cx) * 9.0))); fc = qy > 0.42 ? vec3(0.1, 0.22, 0.08) : vec3(0.45, 0.24, 0.15); }
+      if (in1 > 0.5) { c = fc; ao = 0.9; hz = z; t = tf; }
+    }
+  }
+  // Tageslicht fällt mit der Tiefe ab; mit Zimmerlicht bleibt der Raum gleichmäßig hell
+  c *= ao * mix(0.07 + 0.93 * exp(-hz * 0.75), 0.75 + 0.25 * smoothstep(lo.y, hi.y, h.y), lampOn);
+  // Vorhänge oder Jalousie dicht hinter der Scheibe; feine Muster laufen mit der Entfernung in ihren Mittelwert (kein Flimmern)
+  float px = max(length(fwidth(vRUv * vRSize.xy)), 1e-5), fine = smoothstep(0.012, 0.035, px);
+  vec3 q = o + d * (0.07 / d.z);
+  float edge = min(q.x, cell.x - q.x);
+  if (rnd.w < 0.42) {
+    float cw = cell.x * (0.12 + 0.2 * rnd.z) + 0.02 * sin(q.y * 3.0);
+    vec3 cloth = mix(vec3(0.78, 0.74, 0.66), mix(vec3(0.55, 0.24, 0.17), vec3(0.3, 0.4, 0.5), step(0.5, rnd.y)), step(0.45, rnd.x));
+    c = mix(c, cloth * (0.62 + 0.3 * (1.0 - smoothstep(0.02, 0.06, px)) * sin(q.x * 62.0 + 1.5 * sin(q.x * 17.0))), smoothstep(cw + 0.012, cw - 0.012, edge) * 0.96);
+  } else if (rnd.w > 0.74) {
+    float down = cell.y * (1.0 - (0.25 + 0.6 * rnd.x));
+    float s = mix(smoothstep(0.32, 0.42, abs(fract(q.y / 0.05) - 0.5) * 2.0), 0.63, fine);
+    c = mix(c, vec3(0.7, 0.69, 0.65) * (0.75 + 0.25 * s), step(down, q.y) * (0.35 + 0.65 * s));
+  }
+  return clamp(c, 0.0, 4.0);
+}`;
+
+/** Beleuchtete Räume bei Nacht und Dämmerung (selbst leuchtend) */
 function roomMaterial() {
   const m = new THREE.MeshBasicMaterial({ name: 'facadeRoom', color: 0xffffff, vertexColors: true });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 rsize;\nvarying vec2 vRUv;\nvarying vec2 vRSize;\nvarying vec3 vROrigin;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-vRUv = uv; vRSize = rsize;
-vec3 rN = normalize(mat3(modelMatrix) * normal);
-vec3 rT = vec3(rN.z, 0.0, -rN.x);
-vROrigin = (modelMatrix * vec4(transformed, 1.0)).xyz - rT * uv.x * rsize.x - vec3(0.0, uv.y * rsize.y, 0.0);`,
-      );
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec2 vRUv; varying vec2 vRSize; varying vec3 vROrigin;
-float rHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+    ROOM_VERTEX(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ROOM_GLSL}`).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
 {
-  float cells = max(1.0, floor(vRSize.x / 1.5 + 0.5));
-  float ci = min(floor(vRUv.x * cells), cells - 1.0);
-  float cu = fract(vRUv.x * cells);
-  // hohe Glasflächen: je Geschoss (~3,2 m) ein eigener Raum
-  float floors = max(1.0, floor(vRSize.y / 3.2 + 0.5));
-  float fi = min(floor(vRUv.y * floors), floors - 1.0);
-  vec3 seedP = floor(vROrigin * 4.0 + 0.5) + vec3(ci * 7.0, fi * 13.0, ci * 3.0);
-  float h1 = rHash(seedP), h2 = rHash(seedP + 17.0), h3 = rHash(seedP + 41.0), h4 = rHash(seedP + 73.0);
-  float on = cells * floors > 1.5 ? step(0.45, h1) : 1.0;
-  float roomH = vRSize.y / floors;
-  float y = fract(vRUv.y * floors - 1e-4);
-  float ym = y * roomH;
-  // Deckenlicht: oben hell, nach unten abfallend; Lampe als heller Fleck
-  float lamp = exp(-pow((cu - (0.3 + 0.4 * h2)) * 3.2, 2.0)) * smoothstep(0.55, 1.0, y);
-  float room = mix(0.42, 1.0, smoothstep(0.05, 0.95, y)) + 0.35 * lamp;
-  // Möbel / Raumteiler: dunkle Rechtecke im unteren Drittel
-  float fx = floor(cu * (3.0 + floor(h3 * 3.0)));
-  float furn = step(rHash(seedP + fx * 5.0 + 3.0), 0.55) * step(ym, 0.3 + 0.55 * rHash(seedP + fx * 9.0));
-  room *= 1.0 - 0.65 * furn;
-  // Rückwand-Kante (Raumtiefe)
-  room *= mix(0.78, 1.0, smoothstep(0.0, 0.18, min(cu, 1.0 - cu)));
-  // Jalousien (horizontale Lamellen) oder seitliche Vorhänge
-  float blind = step(0.72, h4);
-  float slat = 0.55 + 0.45 * step(0.45, fract(ym / 0.055));
-  float blindDown = step(1.0 - (0.35 + 0.5 * h2), y);
-  room *= mix(1.0, slat * 0.75, blind * blindDown);
-  float curtain = step(h4, 0.25) * (1.0 - smoothstep(0.12, 0.2, min(cu, 1.0 - cu)));
-  room *= 1.0 - 0.55 * curtain;
-  // Helligkeit und Farbtemperatur je Fenster
-  float lvl = mix(0.45, 0.95, h2);
-  vec3 temp = mix(vec3(1.0, 0.82, 0.62), vec3(0.78, 0.9, 1.08), step(0.6, h3));
-  vec3 lit = diffuseColor.rgb * mix(vec3(1.0), temp, 0.35) * room * lvl;
-  diffuseColor.rgb = mix(vec3(0.012, 0.014, 0.02), lit, on);
+  vec4 rr;
+  vec3 room = roomColor(1.0, rr);
+  // breite Glasbänder: nur ein Teil der Büros ist beleuchtet
+  float on = vRSize.x > 3.0 || vRSize.y > 4.8 ? step(0.45, rHash(vec3(rr.x * 91.0, rr.y * 37.0, rr.z * 53.0))) : 1.0;
+  vec3 temp = mix(vec3(1.0, 0.82, 0.62), vec3(0.78, 0.9, 1.08), step(0.6, rr.z));
+  vec3 lit = diffuseColor.rgb * mix(vec3(1.0), temp, 0.35) * room * mix(0.7, 1.35, rr.y);
+  diffuseColor.rgb = mix(vec3(0.012, 0.014, 0.02) + 0.03 * room, lit, on);
 }`,
-      );
+    );
   };
-  m.customProgramCacheKey = () => 'facadeRoom2';
+  m.customProgramCacheKey = () => 'facadeRoom3';
+  return m;
+}
+
+/** Fensterglas: spiegelt den Himmel (flach betrachtet stärker), dahinter ist der Raum im Tageslicht zu sehen */
+function glassMaterial() {
+  const m = new THREE.MeshStandardMaterial({ name: 'facadeGlass', color: 0xffffff, roughness: 0.05, metalness: 0, envMapIntensity: 1.25, vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    ROOM_VERTEX(sh);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${ROOM_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 rr; diffuseColor.rgb *= 0.46 * roomColor(0.0, rr); }')
+      // Doppelscheibe spiegelt senkrecht rund 10 % statt 4 %
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.13); material.specularColorBlended = vec3(0.13);');
+  };
+  m.customProgramCacheKey = () => 'facadeGlass2';
   return m;
 }
 
@@ -1343,7 +1410,7 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
   const s = SURF[m];
   if (s) return surfaceMaterial(s, quality);
   if (m === 'glass')
-    return (glassMat ??= new THREE.MeshStandardMaterial({ name: 'facadeGlass', color: 0x161b1f, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.1, vertexColors: true }));
+    return (glassMat ??= glassMaterial());
   // durchsichtiges Glas (Vordächer, Balkonbrüstungen)
   if (m === 'clear')
     return (clearMat ??= new THREE.MeshStandardMaterial({
@@ -1392,7 +1459,7 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
   const bufs = new Map<FacadeMat, Buf>();
   for (const b of boxes) {
     let buf = bufs.get(b.mat);
-    if (!buf) bufs.set(b.mat, (buf = new Buf(b.mat === 'roll' ? matScale('container_red') : SURF[b.mat] ? matScale(SURF[b.mat]!) : 1, b.mat === 'roll', b.mat === 'room')));
+    if (!buf) bufs.set(b.mat, (buf = new Buf(b.mat === 'roll' ? matScale('container_red') : SURF[b.mat] ? matScale(SURF[b.mat]!) : 1, b.mat === 'roll', b.mat === 'room' || b.mat === 'glass')));
     buf.box(b);
   }
   const geometries: THREE.BufferGeometry[] = [];
