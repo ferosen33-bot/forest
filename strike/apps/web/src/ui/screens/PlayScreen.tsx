@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAPS, type ModeId, type Team } from '@strike/shared';
+import { ARMS_LADDER, FRAG, MAPS, type ModeId, type Team } from '@strike/shared';
 import { LocalConnection } from '../../net/connection';
 import { settings } from '../../settings';
 import { useAccount } from '../account';
@@ -22,6 +22,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
   const [bots, setBots] = useState(5);
   const [skill, setSkill] = useState('0.55');
   const [team, setTeam] = useState<'0' | '1' | '2'>('0');
+  const [fragMode, setFragMode] = useState<'deathmatch' | 'armsrace'>('deathmatch');
   const [zeMap, setZeMap] = useState('ze_outbreak');
   const [zeBots, setZeBots] = useState(7);
   const [benchMap, setBenchMap] = useState('ironworks');
@@ -65,6 +66,30 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           </Button>
         </section>
         <section className="card">
+          <h3>Offline Deathmatch und Wettrüsten</h3>
+          <Select
+            label="Modus"
+            value={fragMode}
+            options={[
+              { value: 'deathmatch', label: 'Deathmatch' },
+              { value: 'armsrace', label: 'Wettrüsten' },
+            ]}
+            onChange={setFragMode}
+          />
+          <p>
+            {fragMode === 'deathmatch'
+              ? `Team gegen Team mit sofortigem Wiedereinstieg und freier Waffenwahl. Wer zuerst ${FRAG.dmLimit} Abschüsse hat, gewinnt.`
+              : `Jeder Abschuss gibt dir die nächste Waffe, ${ARMS_LADDER.length} Stufen. Wer am Ende mit dem Messer trifft, gewinnt. Ein Messertreffer wirft den Gegner eine Stufe zurück.`}
+          </p>
+          <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setMap} />
+          <Slider label="Spieler pro Team" value={bots} min={1} max={5} step={1} onChange={setBots} />
+          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+          <p className="tag offline">Offline · alle Mitspieler sind als BOT gekennzeichnete Bots</p>
+          <Button kind="primary" onClick={() => local(fragMode, map, bots)} testId="play-offline-frag">
+            {fragMode === 'deathmatch' ? 'Deathmatch starten' : 'Wettrüsten starten'}
+          </Button>
+        </section>
+        <section className="card">
           <h3>Offline Zombie Escape</h3>
           <Select label="Map" value={zeMap} options={MAPS.filter((m) => m.mode === 'zombie').map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setZeMap} />
           <Slider label="Bot-Überlebende" value={zeBots} min={0} max={15} step={1} onChange={setZeBots} />
@@ -92,7 +117,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
               Ranked 5v5
             </Button>
             <Button onClick={() => nav.go('unranked')} disabled={!online}>
-              Unranked 5v5
+              Unranked, Deathmatch, Wettrüsten
             </Button>
             <Button onClick={() => nav.go('zombie')} disabled={!online}>
               Zombie-Escape-Server

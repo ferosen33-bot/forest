@@ -177,7 +177,7 @@ export const api = {
   stats: (mode: 'ranked' | 'casual' | 'zombie') => req<{ mode: string; stats: StatsRow }>(`/api/stats?mode=${mode}`),
   history: () => req<{ history: HistoryRow[] }>('/api/history'),
   leaderboard: () => req<{ season: number; seasonName?: string; seasonStart?: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
-  servers: (mode: 'zombie' | 'casual') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
+  servers: (mode: 'zombie' | 'casual' | 'deathmatch' | 'armsrace') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };
 
 // ---------------------------------------------------------------- Admin (Prüf-Oberfläche)

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
+import { isFragMode } from '@strike/shared';
 import { Button } from '../common';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { FriendsHost } from '../../net/friends';
@@ -27,7 +28,8 @@ export function PauseMenu({ game }: { game: Game }) {
     );
   const isHost = game.conn instanceof FriendsHost;
   const roomId = (game.conn as { room?: { roomId: string } }).room?.roomId;
-  const canSwitch = mode === 'casual' || (offline && mode !== 'zombie' && mode !== 'practice');
+  const frag = isFragMode(mode);
+  const canSwitch = mode === 'casual' || frag || (offline && mode !== 'zombie' && mode !== 'practice');
   return (
     <div className="pause" data-testid="pause">
       <div className="pause-box">
@@ -39,10 +41,10 @@ export function PauseMenu({ game }: { game: Game }) {
         {canSwitch && (
           <div className="row-actions">
             <Button onClick={() => (game.chooseTeam(1), game.resume())} disabled={team === 1}>
-              Zu den Angreifern
+              {frag ? 'Zu RAVEN' : 'Zu den Angreifern'}
             </Button>
             <Button onClick={() => (game.chooseTeam(2), game.resume())} disabled={team === 2}>
-              Zu den Verteidigern
+              {frag ? 'Zu AEGIS' : 'Zu den Verteidigern'}
             </Button>
           </div>
         )}

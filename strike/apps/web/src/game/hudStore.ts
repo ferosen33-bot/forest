@@ -62,6 +62,8 @@ export interface HudState {
   roster: RosterEntry[];
   killfeed: KillEntry[];
   chat: ChatEntry[];
+  /** Letzte Funksprüche des Teams (Untertitel) */
+  radio: { id: number; name: string; team: Team; text: string; t: number }[];
   /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
   mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string }) | null;
   center: { text: string; sub?: string; t: number; color?: string } | null;
@@ -135,6 +137,7 @@ export const initialHud = (): HudState => ({
   roster: [],
   killfeed: [],
   chat: [],
+  radio: [],
   mvp: null,
   center: null,
   hit: { t: -10, hs: false, kill: false },

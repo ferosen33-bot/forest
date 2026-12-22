@@ -1,6 +1,6 @@
 # PROJECT STRIKE
 
-Browserbasierter taktischer Competitive-Shooter (5v5 Bombe, Unranked, Zombie Escape) mit autoritativem Gameserver.
+Browserbasierter taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Wettrüsten, Zombie Escape) mit autoritativem Gameserver.
 Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel, Animationen und Geräusche stammen aus CC0-Quellen, Figuren und Waffenmodelle von Sketchfab-Autoren unter CC BY 4.0 (Namensnennung im Menü „Credits“); die vollständige Liste steht in [CREDITS.md](CREDITS.md).
 
 > Der Name ist ein Arbeitstitel und zentral in `packages/shared/src/config.ts` (`GAME.name`) konfigurierbar.
@@ -60,7 +60,7 @@ npm run dev          # Gameserver (http://localhost:2567) + Vite-Client (http://
 ```
 
 Dann `http://localhost:5173` öffnen. Ohne laufenden Server funktionieren die **Offline-Modi** (Training, Offline gegen
-Bots, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
+Bots, Deathmatch, Wettrüsten, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
 
 Mit PostgreSQL:
 

@@ -117,6 +117,7 @@ export class ZombieMode implements GameMode {
     this.sim.world.setEnabled(id, !open);
     for (const n of this.doorNodes.get(id) ?? []) this.sim.nav.blocked[n] = open ? 0 : 1;
     this.sim.events.push({ e: 'door', id, open });
+    if (open) this.sim.radio.team(1, 'zRun', 0.5);
     const d = this.sim.map.dynamics.find((x) => x.id === id);
     if (d) this.sim.events.push({ e: 'snd', s: 'door', x: q2((d.min.x + d.max.x) / 2), y: q2(d.min.y), z: q2((d.min.z + d.max.z) / 2) });
     // Spieler, die in einer schließenden Tür stehen, werden herausgeschoben
@@ -144,6 +145,7 @@ export class ZombieMode implements GameMode {
     this.npcDmg.clear();
     this.infections.clear();
     this.mutation = this.pickMutation();
+    this.sim.radio.clear();
     for (const d of this.sim.map.dynamics) {
       this.openDoors.delete(d.id);
       this.sim.world.setEnabled(d.id, true);
@@ -310,6 +312,8 @@ export class ZombieMode implements GameMode {
         if (st.action.kind === 'hold') {
           this.stageTimer = now + st.action.seconds;
           this.sim.msg(`${st.label}: Haltet ${st.action.seconds} Sekunden durch!`, 'warn');
+          this.sim.radio.team(1, 'zHold', 0.4);
+          if (st.action.seconds >= 15) this.sim.radio.team(1, 'zMany', 8);
           this.sim.events.push({ e: 'snd', s: 'alarm', x: q2(humans[0].move.pos.x), y: q2(humans[0].move.pos.y), z: q2(humans[0].move.pos.z) });
         } else if (st.action.kind === 'switch') this.sim.msg(`${st.label}: Schalter aktivieren (E)!`, 'warn');
         else {
@@ -402,6 +406,7 @@ export class ZombieMode implements GameMode {
     this.sim.msg(`${winner === 1 ? 'Die Überlebenden' : 'Die Infizierten'} gewinnen – ${reason}`, 'round');
     const sum = this.roundSummary();
     if (sum) this.sim.msg(sum, 'info');
+    if (winner === 1) this.sim.radio.team(1, 'win', 1.2);
     if (this.lastStand && winner === 1) this.sim.msg(`${this.sim.players.get(this.lastStand)?.name ?? 'Der letzte Überlebende'} hat das Letzte Gefecht überstanden!`, 'info');
     for (const p of this.sim.players.values()) if (p.team === winner) p.stats.score += 3;
   }

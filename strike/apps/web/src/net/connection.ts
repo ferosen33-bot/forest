@@ -8,6 +8,8 @@ import {
   type MatchInfo,
   type MatchResult,
   type ModeId,
+  isFragMode,
+  MODE_NAMES,
   type ReportReasonId,
   type RosterEntry,
   type SimEvent,
@@ -114,7 +116,7 @@ export class LocalConnection implements GameConnection {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
-    this.label = o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.mode === 'practice' ? 'Offline-Training' : 'Offline gegen Bots';
+    this.label = o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {
@@ -160,7 +162,7 @@ export class LocalConnection implements GameConnection {
   }
   team(t: Team) {
     const p = this.localSim.players.get(this.you);
-    if (!p || p.team === t || this.localSim.modeId !== 'casual') return;
+    if (!p || p.team === t || !(this.localSim.modeId === 'casual' || isFragMode(this.localSim.modeId))) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
     p.team = t;
   }
@@ -318,9 +320,12 @@ export class OnlineConnection implements GameConnection {
   }
 }
 
+/** Offene Online-Modi mit Bot-Auffüllung */
+export type OpenMode = 'casual' | 'deathmatch' | 'armsrace';
+
 export const online = {
-  async casual(mapId?: string) {
-    return new OnlineConnection(await colyseus().joinOrCreate('casual', mapId ? { mapId } : {}));
+  async casual(mapId?: string, mode: OpenMode = 'casual') {
+    return new OnlineConnection(await colyseus().joinOrCreate(mode, mapId ? { mapId } : {}));
   },
   async createZombie(o: { serverName: string; mapId: string; maxClients: number; private: boolean }) {
     return new OnlineConnection(await colyseus().create('zombie', o));

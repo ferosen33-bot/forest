@@ -21,6 +21,8 @@ import {
   sanitizeCmd,
   type MatchResult,
   type ModeId,
+  isFragMode,
+  MODE_NAMES,
   type RosterEntry,
   type SimEvent,
   type SimPlayer,
@@ -90,6 +92,8 @@ export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: 
       return !!me && (e.p === me.id || players.get(e.p)?.team === me.team);
     case 'flash':
       return !!me && e.p === me.id;
+    case 'radio':
+      return !!me && me.team !== 0 && players.get(e.p)?.team === me.team;
     case 'msg':
       if (e.kind === 'chat' && e.team) return !!me && (e as { teamId?: number }).teamId === me.team;
       return true;
@@ -116,6 +120,8 @@ export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: 
  */
 export class MatchRoom extends Room {
   protected modeId: ModeId = 'casual';
+  /** Offenes 5 gegen 5 mit Bot-Auffüllung und freier Teamwahl (Unranked, Deathmatch, Wettrüsten) */
+  private teams5 = false;
   protected ranked = false;
   sim!: Simulation;
   matchId = '';
@@ -148,14 +154,15 @@ export class MatchRoom extends Room {
       this.roster = options.roster;
     }
     let mapId = options.mapId && isMapId(options.mapId) ? options.mapId : '';
+    this.teams5 = this.modeId === 'casual' || isFragMode(this.modeId);
     const allowed = this.modeId === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
     if (!allowed.includes(mapId as never)) mapId = allowed[Math.floor(Math.random() * allowed.length)];
     this.rotationMaps = [...allowed];
     this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
     this.serverName = (typeof options.serverName === 'string' ? options.serverName : '').replace(/[^\p{L}\p{N} _\-.#!?'()]/gu, '').slice(0, 32).trim();
-    if (!this.serverName) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'zombie' ? 'Zombie Escape' : 'Unranked 5v5';
+    if (!this.serverName) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'casual' ? 'Unranked 5v5' : MODE_NAMES[this.modeId];
     this.privateRoom = !!options.private;
-    this.botFill = this.modeId === 'casual' ? options.botFill !== false : this.modeId === 'zombie' ? options.botFill !== false : false;
+    this.botFill = (this.teams5 || this.modeId === 'zombie') && options.botFill !== false;
     this.targetPerTeam = this.ranked ? c.rankedTeamSize : 5;
     const defMax = this.ranked ? this.roster.length : this.modeId === 'zombie' ? 20 : 10;
     this.maxClients = Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
@@ -230,7 +237,7 @@ export class MatchRoom extends Room {
         const mode = this.sim.mode as BombMode;
         if (mode.sidesSwapped) team = seat.team === 1 ? 2 : 1;
       }
-      if (!team && this.modeId === 'casual') team = this.pickCasualTeam();
+      if (!team && this.teams5) team = this.pickCasualTeam();
       if (team && this.botFill) this.removeBotFrom(team);
       p = this.sim.addPlayer({ name: auth.name, userId: auth.userId, team, rankLabel: seat ? rankFor(seat.mmr, seat.matches) : undefined });
       pid = p.id;
@@ -355,7 +362,7 @@ export class MatchRoom extends Room {
   }
 
   private balanceBots() {
-    if (this.modeId === 'casual') {
+    if (this.teams5) {
       for (const t of [1, 2] as const) {
         const list = [...this.sim.players.values()].filter((p) => p.team === t);
         const humans = list.filter((p) => !p.bot).length;
@@ -400,7 +407,7 @@ export class MatchRoom extends Room {
     });
     this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
-      if (!d || this.ranked || this.modeId !== 'casual') return;
+      if (!d || !this.teams5) return;
       const team = msg?.team === 1 || msg?.team === 2 ? msg.team : null;
       const p = this.sim.players.get(d.pid);
       if (!team || !p || p.team === team) return;
@@ -707,6 +714,12 @@ export class MatchRoom extends Room {
 
 export class CasualRoom extends MatchRoom {
   protected override modeId: ModeId = 'casual';
+}
+export class DeathmatchRoom extends MatchRoom {
+  protected override modeId: ModeId = 'deathmatch';
+}
+export class ArmsRaceRoom extends MatchRoom {
+  protected override modeId: ModeId = 'armsrace';
 }
 export class ZombieRoom extends MatchRoom {
   protected override modeId: ModeId = 'zombie';

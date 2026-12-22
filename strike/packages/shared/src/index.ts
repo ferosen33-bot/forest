@@ -17,6 +17,8 @@ export { MapBuilder, HELI_PARTS, CAR_PARTS } from './maps/builder';
 export type { VehiclePart } from './maps/builder';
 export * from './sim/types';
 export * from './sim/visibility';
+export { Radio, RADIO } from './sim/radio';
+export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';
 export { Simulation, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';

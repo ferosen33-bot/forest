@@ -5,7 +5,17 @@
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
-export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice';
+export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace';
+/** Modi ohne Runden und Bombe, mit sofortigem Wiedereinstieg */
+export const isFragMode = (m: string | undefined): m is 'deathmatch' | 'armsrace' => m === 'deathmatch' || m === 'armsrace';
+export const MODE_NAMES: Record<ModeId, string> = {
+  competitive: 'Ranked 5v5',
+  casual: '5v5 Bombe',
+  zombie: 'Zombie Escape',
+  practice: 'Training',
+  deathmatch: 'Deathmatch',
+  armsrace: 'Wettrüsten',
+};
 export type Team = 0 | 1 | 2;
 
 export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
@@ -38,6 +48,8 @@ export interface RoundInfo {
   /** Team, das mit der nächsten gewonnenen Runde das Match gewinnt (beide = 3) */
   matchPoint?: 1 | 2 | 3;
   mvp?: number;
+  /** Deathmatch/Wettrüsten: Ziel (Abschüsse bzw. Stufen), eigene Stufe, Führender */
+  frag?: { limit: number; level?: number; lead?: number; leadLevel?: number };
   /** Zombie Escape: Lage und persönliche Fähigkeiten des Empfängers */
   ze?: {
     humans: number;
@@ -181,6 +193,34 @@ export interface Snapshot {
   r: RoundInfo;
 }
 
+/** Funksprüche (Texte und Aufnahmen: tools/assets/prepare_radio.py, Regeln: sim/radio.ts) */
+export type RadioId =
+  | 'reload'
+  | 'frag'
+  | 'flash'
+  | 'smoke'
+  | 'enemy'
+  | 'enemyA'
+  | 'enemyB'
+  | 'goA'
+  | 'goB'
+  | 'go'
+  | 'plant'
+  | 'plantedA'
+  | 'plantedB'
+  | 'defuse'
+  | 'bombDown'
+  | 'bombUp'
+  | 'kill'
+  | 'manDown'
+  | 'hurt'
+  | 'last'
+  | 'win'
+  | 'lose'
+  | 'zRun'
+  | 'zMany'
+  | 'zHold';
+
 /**
  * Bester Spieler der Runde. `why`: Ass (alle Gegner allein ausgeschaltet), als Letzter gegen mehrere gewonnen,
  * Bombe entschärft/gelegt oder die meisten Abschüsse. k = Abschüsse, d = Schaden, n = Zahl der Gegner (Ass, 1 gegen n).
@@ -204,6 +244,8 @@ export type SimEvent =
   | { e: 'flash'; p: number; amount: number; dur: number }
   | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean }
   | { e: 'round'; phase: Phase; winner?: Team; reason?: string; mvp?: RoundMvp }
+  /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team) */
+  | { e: 'radio'; p: number; m: RadioId; v: number }
   /** Spieler p ist der Letzte seines Teams gegen n Gegner */
   | { e: 'clutch'; p: number; n: number }
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }

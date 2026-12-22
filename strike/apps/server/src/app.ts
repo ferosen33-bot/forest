@@ -7,7 +7,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
-import { CasualRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
+import { ArmsRaceRoom, CasualRoom, DeathmatchRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
 import { QueueRoom } from './rooms/QueueRoom';
 import type { ReportStatus, Store, User } from './store';
 import { AIM, calibrationTable, scoreOf } from './anticheat';
@@ -297,7 +297,7 @@ export function createGameServer(o: GameServerOptions) {
       app.get(
         '/api/servers',
         wrap(async (req, res) => {
-          const mode = req.query.mode === 'casual' ? 'casual' : 'zombie';
+          const mode = ['casual', 'deathmatch', 'armsrace'].find((m) => m === req.query.mode) ?? 'zombie';
           const rooms = await matchMaker.query({ name: mode });
           res.setHeader('Cache-Control', 'no-store');
           res.json({
@@ -333,6 +333,8 @@ export function createGameServer(o: GameServerOptions) {
   });
 
   server.define('casual', CasualRoom).filterBy(['mapId']);
+  server.define('deathmatch', DeathmatchRoom).filterBy(['mapId']);
+  server.define('armsrace', ArmsRaceRoom).filterBy(['mapId']);
   server.define('zombie', ZombieRoom);
   server.define('ranked', RankedRoom);
   server.define('ranked_queue', QueueRoom);

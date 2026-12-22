@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAPS, RANKS, RANK_TIERS, REPORT_REASONS, TEAM_NAMES, parseRank, type ReportReasonId } from '@strike/shared';
+import { isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REPORT_REASONS, TEAM_NAMES, parseRank, type ReportReasonId } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
 import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
@@ -97,7 +97,7 @@ export function ResultScreen({ game }: { game: Game }) {
       <h1 className={draw ? '' : won ? 'win' : 'lose'}>{draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
       <div className="muted">
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} Runden · ` : ''}
-        {Math.round(res.durationSec / 60)} min · {res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
+        {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
       {res.ranked && <RankChange r={r} />}
       <div className="muted small">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { GAME } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
 import { online } from "../net/connection";
+import { audio } from "../game/audio/audio";
 import { account, useAccount } from "./account";
 import { Button } from "./common";
 import { GameView } from "./GameView";
@@ -59,6 +60,20 @@ export function App() {
     const t = setInterval(() => void account.refresh(), 30000);
     return () => clearInterval(t);
   }, []);
+
+  // Menümusik: Browser erlauben Ton erst nach der ersten Eingabe
+  const inGame = conn !== null;
+  useEffect(() => {
+    audio.setMenuMusic(!inGame);
+    if (inGame) return;
+    const wake = () => audio.ensure();
+    window.addEventListener("pointerdown", wake, { once: true });
+    window.addEventListener("keydown", wake, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [inGame]);
 
   useEffect(() => {
     if (!toast) return;

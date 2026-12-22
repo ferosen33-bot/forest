@@ -214,6 +214,8 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Atmo: dunkle Drones (Outbreak) | „Dark Ambiences“, https://opengameart.org/content/dark-ambiences | Ogrebane | CC0 |
 | Klimageräte (Lüfter) | „Sound Effect - Large Fan Loop“, https://opengameart.org/content/sound-effect-large-fan-loop | Kresiek The Furry | CC0 |
 | Motoren: Klimakompressor, Radar, Hubschrauber-Turbine, Rohrströmung | „Generator Loop“, https://opengameart.org/content/generator-loop | YCbCr | CC0 |
+| Musik: Menü, Runde gewonnen/verloren | „Dark Sci-Fi Audio Pack“, https://opengameart.org/content/dark-sci-fi-audio-pack | SRG774 | CC0 |
+| Funksprüche (synthetische Stimme) | Stimmen „Thorsten-Voice“, https://github.com/thorstenMueller/Thorsten-Voice, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller | CC0 (Datensatz) |
 | Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
 
 Die Geräusche wurden mit `tools/assets/prepare_sounds.py` aufbereitet: einzelne Schüsse herausgeschnitten,
@@ -227,3 +229,8 @@ Lautheit gebracht und durch Überblendung zu nahtlosen Schleifen gemacht; Einzel
 (`ambienceManifest.gen.ts`). Das Windpfeifen (Frostline, Outbreak, Industrie, Wüste) ist prozedural
 (gefiltertes Rauschen) und stammt aus keiner Aufnahme. Ebenfalls prozedural: Summen und Knistern der
 Neonschilder sowie das Rotor-Wummern des Hubschraubers (gepulstes, gefiltertes Rauschen).
+
+Die Funksprüche sind **keine Aufnahmen eines Sprechers**, sondern mit `tools/assets/prepare_radio.py` künstlich erzeugt
+(Sprachsynthese „Piper“ mit den Stimmen „Thorsten-Voice“) und durch einen Funkfilter geschickt; je Spruch wird aus
+mehreren Versuchen der verständlichste genommen (geprüft mit Spracherkennung). Dasselbe Skript kürzt die Musik und
+macht aus dem Menüstück eine nahtlose Schleife. Das Syntheseprogramm selbst wird nicht mit ausgeliefert.

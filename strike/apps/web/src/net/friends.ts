@@ -31,7 +31,9 @@ const EVENT_HISTORY = 4;
 const CMD_WINDOW = 12;
 const ROSTER_EVERY_MS = 1000;
 /** Ereignisse, deren Verlust nur Effekte kostet – sie werden nicht wiederholt gesendet. */
-const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade']);
+export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'zombie'] as const;
+export type FriendsMode = (typeof FRIENDS_MODES)[number];
+const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio']);
 
 export interface LobbyGame {
   code: string;
@@ -84,7 +86,7 @@ export function lobbyGames(peers: readonly RoomPeer[]): LobbyGame[] {
     if (p.sameTab || pr.s !== LOBBY_TAG || !pr.g || typeof pr.g !== 'object') continue;
     const g = pr.g;
     const code = typeof g.c === 'string' && /^[a-z0-9]{3,12}$/.test(g.c) ? g.c : null;
-    const mode = g.m === 'casual' || g.m === 'zombie' ? g.m : null;
+    const mode = FRIENDS_MODES.find((m) => m === g.m) ?? null;
     const mapId = typeof g.map === 'string' && MAPS.some((m) => m.id === g.map) ? g.map : null;
     if (!code || !mode || !mapId) continue;
     out.push({ code, host: cleanName(g.n), mode, mapId, humans: Math.max(0, Math.min(64, Number(g.h) | 0)), max: Math.max(1, Math.min(64, Number(g.mx) | 0)), peer: p.peer });
@@ -99,6 +101,8 @@ export function visibleTo(e: SimEvent, me: number, teamOf: (id: number) => Team 
       return e.p === me || teamOf(e.p) === teamOf(me);
     case 'flash':
       return e.p === me;
+    case 'radio':
+      return teamOf(e.p) !== undefined && teamOf(e.p) === teamOf(me);
     case 'msg':
       if (e.kind === 'chat' && e.team) return (e as { teamId?: number }).teamId === teamOf(me);
       return true;
@@ -139,7 +143,7 @@ export function packBundle(b: Bundle): string | null {
 // ------------------------------------------------------------------ Host
 
 export interface HostOptions {
-  mode: 'casual' | 'zombie';
+  mode: FriendsMode;
   mapId: string;
   playerName: string;
   /** Bomben-Modus: Spieler pro Team (mit Bots aufgefüllt). Zombie: Bot-Überlebende. */
@@ -209,7 +213,7 @@ export class FriendsHost implements GameConnection {
   /** Bots an die Zahl der Menschen anpassen (Bots tragen immer das Präfix „BOT“). */
   private balanceBots() {
     const sim = this.localSim;
-    if (this.o.mode === 'casual') {
+    if (this.o.mode !== 'zombie') {
       for (const t of [1, 2] as const) {
         const list = [...sim.players.values()].filter((p) => p.team === t);
         const humans = list.filter((p) => !p.bot).length;
@@ -228,7 +232,7 @@ export class FriendsHost implements GameConnection {
   }
 
   private maxHumans() {
-    return this.o.mode === 'casual' ? Math.max(2, this.o.bots * 2) : 16;
+    return this.o.mode !== 'zombie' ? Math.max(2, this.o.bots * 2) : 16;
   }
 
   private humans() {
@@ -280,7 +284,7 @@ export class FriendsHost implements GameConnection {
       if (this.humans() >= this.maxHumans() || this.ended) return;
       const sim = this.localSim;
       let team: Team | undefined;
-      if (this.o.mode === 'casual') {
+      if (this.o.mode !== 'zombie') {
         const hum = (t: Team) => [...sim.players.values()].filter((x) => x.team === t && !x.bot).length;
         team = hum(1) <= hum(2) ? 1 : 2;
       }
@@ -331,7 +335,7 @@ export class FriendsHost implements GameConnection {
 
   private switchTeam(pid: number, t: Team) {
     const p = this.localSim.players.get(pid);
-    if (!p || p.team === t || this.o.mode !== 'casual') return;
+    if (!p || p.team === t || this.o.mode === 'zombie') return;
     const humans = [...this.localSim.players.values()].filter((x) => x.team === t && !x.bot).length;
     if (humans >= this.o.bots) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);

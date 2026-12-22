@@ -1,6 +1,6 @@
 import { ECONOMY, ROUND, type RoundConfig } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
-import { q2, type Vec3 } from '../../math';
+import { hash32, q2, type Vec3 } from '../../math';
 import type { Phase, RoundInfo, RoundMvp, Team } from '../../protocol';
 import { DEFAULT_PISTOL } from '../../weapons';
 import type { Zone } from '../../world/types';
@@ -8,6 +8,9 @@ import type { Simulation } from '../Simulation';
 import type { GameMode, SimOptions, SimPlayer } from '../types';
 
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y && p.y <= z.max.y;
+
+/** Bombenplatz, den die Bots als Angreifer in dieser Runde nehmen */
+export const botSite = (round: number, sites: number) => hash32(round, 991) % Math.max(1, sites);
 
 export interface BombState {
   state: 0 | 1 | 2 | 3 | 4;
@@ -101,6 +104,7 @@ export class BombMode implements GameMode {
     this.plantedBy = 0;
     this.clutch = { 1: null, 2: null };
     this.mvp = null;
+    this.sim.radio.clear();
     for (const p of this.sim.players.values()) {
       p.roundDamage.clear();
       p.stats.roundKills = 0;
@@ -172,6 +176,7 @@ export class BombMode implements GameMode {
             }
           }
           this.roundStart = now;
+          this.callPlan();
           this.setPhase('live', this.rules.roundTime);
         }
         break;
@@ -218,6 +223,7 @@ export class BombMode implements GameMode {
           p.hasBomb = true;
           this.bomb.state = 0;
           this.bomb.carrier = p.id;
+          this.sim.radio.say(p, 'bombUp');
           this.sim.events.push({ e: 'snd', s: 'pickup', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
           break;
         }
@@ -268,6 +274,9 @@ export class BombMode implements GameMode {
     this.mvp = this.pickMvp(winner, reason);
     const best = this.mvp && this.sim.players.get(this.mvp.p);
     if (best) best.stats.mvps++;
+    this.sim.radio.clear();
+    this.sim.radio.team(winner, 'win', 1.8);
+    this.sim.radio.team(loser, 'lose', 1.8);
     for (const p of this.sim.players.values()) p.action = null;
     const total = this.score[1] + this.score[2];
     const lim = this.limits();
@@ -437,6 +446,7 @@ export class BombMode implements GameMode {
     p.hasBomb = false;
     this.bomb.state = 1;
     this.bomb.carrier = 0;
+    this.sim.radio.team(1, 'bombDown', 0.8);
     this.bomb.pos = { x: p.move.pos.x, y: p.move.pos.y, z: p.move.pos.z };
   }
 
@@ -462,6 +472,7 @@ export class BombMode implements GameMode {
 
   onKill(killer: SimPlayer | null, victim: SimPlayer) {
     if (victim.hasBomb) this.dropBomb(victim);
+    this.callKill(killer, victim);
     victim.respawnAt = this.sim.time + 2;
     if (this.phase === 'warmup' || !killer || killer === victim) return;
     if (killer.team === victim.team) {
@@ -471,6 +482,30 @@ export class BombMode implements GameMode {
     const def = killer.gun.slots[killer.gun.active as 1 | 2 | 3];
     const reward = def ? (killer.gun.active === 3 ? 1500 : this.killReward(def.id)) : 300;
     this.addMoney(killer, reward);
+  }
+
+  /** Funk zu Rundenbeginn: Trägt ein Bot die Bombe, sagt er, wohin es geht */
+  private callPlan() {
+    const c = this.sim.players.get(this.bomb.carrier);
+    const site = this.sim.map.bombsites[botSite(this.round, this.sim.map.bombsites.length)];
+    if (c?.bot && site) this.sim.radio.say(c, site.name === 'A' ? 'goA' : 'goB', 0.6);
+    else this.sim.radio.team(1, 'go', 0.6);
+  }
+
+  private callKill(killer: SimPlayer | null, victim: SimPlayer) {
+    if (this.phase !== 'live' && this.phase !== 'planted') return;
+    const r = this.sim.radio;
+    r.team(victim.team, 'manDown', 0.5);
+    if (!killer || killer === victim || killer.team === victim.team) return;
+    if (this.sim.teamCount(victim.team, true) === 1) r.team(killer.team, 'last', 0.7);
+    else r.say(killer, 'kill', 0.4);
+  }
+
+  /** Bot hat einen Gegner entdeckt: Ort dazu, wenn der bei einem Bombenplatz steht */
+  callContact(p: SimPlayer, at: Vec3) {
+    if (this.phase !== 'live' && this.phase !== 'planted') return;
+    const near = this.sim.map.bombsites.find(({ zone: z }) => at.x > z.min.x - 5 && at.x < z.max.x + 5 && at.z > z.min.z - 5 && at.z < z.max.z + 5);
+    this.sim.radio.say(p, near ? (near.name === 'A' ? 'enemyA' : 'enemyB') : 'enemy');
   }
 
   private killReward(id: string) {
@@ -507,6 +542,9 @@ export class BombMode implements GameMode {
         this.beepAt = this.sim.time;
         this.sim.events.push({ e: 'snd', s: 'planted', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 1 });
         this.sim.msg(`Bombe an Platz ${site.name} gelegt!`, 'warn');
+        const call = site.name === 'A' ? 'plantedA' : 'plantedB';
+        this.sim.radio.say(p, call, 0.3);
+        this.sim.radio.team(2, call, 0.8);
         this.setPhase('planted', this.rules.bombTimer);
       }
       return;
@@ -521,6 +559,7 @@ export class BombMode implements GameMode {
       if (!p.action) {
         p.action = { kind: 'defuse', progress: 0 };
         this.bomb.defuser = p.id;
+        this.sim.radio.say(p, 'defuse');
         this.sim.events.push({ e: 'snd', s: 'defuse', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
       }
       p.action.progress += dt / (p.defuser ? this.rules.defuseTimeKit : this.rules.defuseTime);

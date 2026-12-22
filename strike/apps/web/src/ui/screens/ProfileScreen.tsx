@@ -6,7 +6,7 @@ import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 import { RankBadge } from '../RankBadge';
 
-const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training' };
+const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training', deathmatch: 'Deathmatch', armsrace: 'Wettrüsten' };
 
 export function ProfileScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();

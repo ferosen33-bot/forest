@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
+import { ARMS_LADDER, isFragMode, MODE_NAMES, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
@@ -38,6 +38,8 @@ function RoundBar({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.round);
   const mode = useHud(game.hud, (s) => s.mode);
   const team = useHud(game.hud, (s) => s.team);
+  const you = useHud(game.hud, (s) => s.you);
+  const leader = useHud(game.hud, (s) => s.roster.find((p) => p.id === s.round?.frag?.lead)?.name ?? '');
   if (!r) return null;
   const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
   const b = r.bomb;
@@ -55,7 +57,7 @@ function RoundBar({ game }: { game: Game }) {
             ◆<small>{b.site}</small>
           </span>
         ) : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
-        <div className="phase">{PHASE_LABEL[r.phase] ?? r.phase}</div>
+        <div className="phase">{r.frag ? (r.phase === 'freeze' ? 'Gleich geht es los' : r.phase === 'live' ? MODE_NAMES[mode] : 'Ende') : (PHASE_LABEL[r.phase] ?? r.phase)}</div>
         {mode !== 'practice' && mode !== 'zombie' && r.round > 0 && (
           <div className="round-no" data-testid="round-no">
             Runde {r.round}
@@ -72,6 +74,21 @@ function RoundBar({ game }: { game: Game }) {
         <div className={`score t2 ${team === 2 ? 'mine' : ''}`}>
           <span className="tscore">{r.score[1]}</span>
           <span className="tname">{names[2]}</span>
+        </div>
+      )}
+      {r.frag && (
+        <div className="frag-goal" data-testid="frag-goal">
+          {r.frag.level ? (
+            <>
+              <b>
+                Stufe {r.frag.level}/{r.frag.limit}
+              </b>
+              <span>{r.frag.level < r.frag.limit ? `Danach: ${WEAPON_BY_ID[ARMS_LADDER[r.frag.level]]?.name}` : 'Triff mit dem Messer!'}</span>
+              {r.frag.lead !== undefined && <span className="muted">{r.frag.lead === you ? 'Du führst' : `Vorn: ${leader} (${r.frag.leadLevel})`}</span>}
+            </>
+          ) : (
+            <span>Ziel: {r.frag.limit} Abschüsse</span>
+          )}
         </div>
       )}
       {r.objective && (
@@ -139,7 +156,7 @@ function Vitals({ game }: { game: Game }) {
         </div>
       )}
       {zombie && <ZombieAbility game={game} zclass={zclass} />}
-      {mode !== 'zombie' && mode !== 'practice' && (
+      {mode !== 'zombie' && mode !== 'practice' && !isFragMode(mode) && (
         <div className="money" data-testid="money">
           ${money}
         </div>
@@ -419,6 +436,22 @@ export function mvpText(m: Pick<NonNullable<HudState['mvp']>, 'why' | 'k' | 'n'>
   }
 }
 
+/** Untertitel der Funksprüche unter der Minimap */
+function RadioLog({ game }: { game: Game }) {
+  const now = useTicker(250);
+  const r = useHud(game.hud, (s) => s.radio).filter((x) => now - x.t < 4);
+  if (!r.length) return null;
+  return (
+    <div className="radio-log" data-testid="radio-log">
+      {r.map((x) => (
+        <div key={x.id} className={now - x.t > 3.5 ? 'out' : ''}>
+          <b className={`t${x.team}`}>{x.name}</b> {x.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MvpPanel({ game }: { game: Game }) {
   const now = useTicker(100);
   const m = useHud(game.hud, (s) => s.mvp);
@@ -663,6 +696,7 @@ function ConnBanner({ game }: { game: Game }) {
 }
 
 export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
+  const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
   const s = useSettings();
   const spread = useHud(game.hud, (x) => x.spread);
   const alive = useHud(game.hud, (x) => x.alive);
@@ -703,6 +737,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <div className="tl">
         <Minimap game={game} />
         <VoicePanel game={game} />
+        <RadioLog game={game} />
       </div>
       <RoundBar game={game} />
       <Killfeed game={game} />
@@ -719,7 +754,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
       <div className="keyhint muted small">
-        {keyLabel(keys.buy)} Kaufen · {keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
+        {canShop ? `${keyLabel(keys.buy)} Kaufen · ` : ''}{keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
       </div>
       {children}
     </div>

@@ -1,7 +1,8 @@
-import { MATERIALS, type MaterialId, type SurfaceClass, type ThemeId, type WeaponDef } from '@strike/shared';
+import { MATERIALS, type MaterialId, type RadioId, type SurfaceClass, type ThemeId, type WeaponDef } from '@strike/shared';
 import { settings } from '../../settings';
 import { assetUrl } from '../render/assets';
 import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
+import { MUSIC, RADIO_TEXT, RADIO_VOICES } from './radioManifest.gen';
 import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
@@ -111,6 +112,10 @@ export class AudioEngine {
     this.emitBus = this.ctx.createGain();
     this.emitBus.connect(this.amb);
     this.amb.connect(this.master);
+    this.radioBus = this.ctx.createGain();
+    this.radioBus.connect(this.comp);
+    this.musicBus = this.ctx.createGain();
+    this.musicBus.connect(this.master);
     this.revIn = this.ctx.createGain();
     this.reverb = this.ctx.createConvolver();
     this.reverbIn = this.ctx.createConvolver();
@@ -135,6 +140,106 @@ export class AudioEngine {
     settings.subscribe(() => this.applyVolumes());
     this.loadSamples();
     this.startAmbience();
+    document.addEventListener('visibilitychange', () => this.applyMusicGain());
+    this.startMusic();
+  }
+
+  // ------------------------------------------------------------------ Funk und Musik
+
+  private radioBus!: GainNode;
+  private musicBus!: GainNode;
+  private radioBusy = 0;
+  private menuWanted = false;
+  private menu: { gain: GainNode; src: AudioBufferSourceNode } | null = null;
+  private menuLoading = false;
+
+  /**
+   * Funkspruch eines Mitspielers. Jeder Spieler behält seine Stimme (Aufnahme und Tonhöhe hängen an der Nummer).
+   * Liefert den gesprochenen Text für die Einblendung.
+   */
+  radio(id: RadioId, player: number, variant: number): string {
+    const set = RADIO_VOICES[player % RADIO_VOICES.length];
+    const v = variant % RADIO_TEXT[id].length;
+    const buf = this.ctx && this.buffers.get(set.file);
+    if (this.ctx && buf && settings.get().radioVolume > 0) {
+      const rate = 0.93 + ((player * 7) % 5) * 0.035;
+      const [start, len] = set.lines[id][v];
+      const t = Math.max(this.ctx.currentTime + 0.02, this.radioBusy);
+      // Der Server lässt Abstand; staut es sich trotzdem (schlechtes Netz), lieber nur den Text zeigen
+      if (t - this.ctx.currentTime < 1.5) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        src.connect(this.radioBus);
+        src.start(t, start, len);
+        this.radioBusy = t + len / rate;
+      }
+    }
+    return RADIO_TEXT[id][v];
+  }
+
+  /** Menümusik an/aus; darf vor ensure() gerufen werden (Browser erlauben Ton erst nach einer Eingabe) */
+  setMenuMusic(on: boolean) {
+    this.menuWanted = on;
+    this.startMusic();
+  }
+
+  get menuMusicPlaying() {
+    return this.menu !== null;
+  }
+
+  private startMusic() {
+    if (!this.ctx) return;
+    const want = this.menuWanted && settings.get().musicVolume > 0;
+    if (!want) {
+      if (!this.menu) return;
+      const { gain, src } = this.menu;
+      this.menu = null;
+      gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
+      src.stop(this.ctx.currentTime + 2);
+      // rund 30 MB Rohdaten nicht im Match mitschleppen
+      this.buffers.delete(MUSIC.menu.file);
+      return;
+    }
+    if (this.menu || this.menuLoading) return;
+    this.menuLoading = true;
+    void fetch(assetUrl(MUSIC.menu.file))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => this.ctx!.decodeAudioData(b))
+      .then((buf) => {
+        this.menuLoading = false;
+        if (!this.menuWanted || this.menu || !this.ctx) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        [src.loopStart, src.loopEnd] = MUSIC.menu.loop ?? [0, buf.duration];
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        gain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.9);
+        src.connect(gain).connect(this.musicBus);
+        src.start(0, src.loopStart);
+        this.menu = { gain, src };
+      })
+      .catch((e: unknown) => {
+        this.menuLoading = false;
+        console.warn('Musik nicht geladen:', e);
+      });
+  }
+
+  private applyMusicGain() {
+    if (!this.ctx) return;
+    this.musicBus.gain.setTargetAtTime(document.hidden ? 0 : settings.get().musicVolume, this.ctx.currentTime, 0.05);
+  }
+
+  /** Kurzes Stück am Rundenende; false = nicht geladen oder Musik aus */
+  private roundMusic(kind: 'win' | 'lose'): boolean {
+    const buf = this.buffers.get(MUSIC[kind].file);
+    if (!this.ctx || !buf || settings.get().musicVolume <= 0) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.musicBus);
+    src.start();
+    return true;
   }
 
   /**
@@ -233,6 +338,8 @@ export class AudioEngine {
     for (const g of Object.values(SOUND_MANIFEST.guns)) files.add(g.near.file).add(g.far.file);
     for (const c of Object.values(SOUND_MANIFEST.clips)) files.add(c.file);
     for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
+    for (const c of RADIO_VOICES) files.add(c.file);
+    files.add(MUSIC.win.file).add(MUSIC.lose.file);
     for (const c of Object.values(AMBIENCE_MANIFEST.beds)) files.add(c.file);
     for (const c of Object.values(AMBIENCE_MANIFEST.sprites)) files.add(c.file);
     const bedFiles = new Set(Object.values(AMBIENCE_MANIFEST.beds).map((b) => b.file));
@@ -703,6 +810,9 @@ export class AudioEngine {
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
     this.ui.gain.value = s.uiVolume;
+    this.radioBus.gain.value = s.radioVolume;
+    this.applyMusicGain();
+    this.startMusic();
     this.ambGainTarget = -1;
     this.applyAmbGain();
   }
@@ -1262,6 +1372,7 @@ export class AudioEngine {
         break;
       case 'win':
       case 'lose': {
+        if (this.roundMusic(kind)) break;
         g.gain.value = 0.3;
         const notes = kind === 'win' ? [523, 659, 784, 1046] : [392, 349, 311, 262];
         notes.forEach((f, i) => this.tone(g, t + i * 0.12, { type: 'triangle', f0: f, peak: 0.45, decay: 0.3 }));

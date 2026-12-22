@@ -3,9 +3,10 @@ import { activeHeld, activeWeapon } from '../gunplay';
 import { BTN, type UserCmd } from '../input';
 import { anglesFromDir, angleDiff, clamp, DEG, dirFromAngles, hash32, type Vec3 } from '../math';
 import { eyeHeight } from '../movement';
+import { isFragMode } from '../protocol';
 import type { Simulation } from './Simulation';
 import type { SimPlayer } from './types';
-import type { BombMode } from './modes/BombMode';
+import { BombMode, botSite } from './modes/BombMode';
 import { planThrow, type ThrowPlan } from './botNades';
 import { GRENADE_RULES, type GrenadeKind } from '../weapons';
 
@@ -189,7 +190,7 @@ export class BotBrain {
       // Zombie Escape: Überlebende halten Abstand zu Zombies (jeder Treffer infiziert)
       if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
       // In Unterzahl auf Distanz (≥3 Gegner gleichzeitig in Sicht): Sichtlinie brechen statt Duell
-      if (p.zclass === 0 && def.category !== 'knife' && dist > 18 && now > this.retreatUntil - 3) {
+      if (p.zclass === 0 && def.category !== 'knife' && dist > 18 && now > this.retreatUntil - 3 && !isFragMode(sim.modeId)) {
         let vis = 0;
         for (const sn of this.seen.values()) if (now - sn.last < 0.3) vis++;
         if (vis >= 3) this.retreatUntil = now + 1.6;
@@ -623,6 +624,7 @@ export class BotBrain {
       if (!best.npc) {
         let intel = INTEL.get(this.sim);
         if (!intel) INTEL.set(this.sim, (intel = {}));
+        if (now - (intel[p.team]?.t ?? -99) > 6 && this.sim.mode instanceof BombMode) this.sim.mode.callContact(p, best.pos);
         intel[p.team] = { pos: { ...best.pos }, t: now };
       }
       this.lastKnown = { ...best.pos };
@@ -702,7 +704,7 @@ export class BotBrain {
     if (sim.modeId === 'competitive' || sim.modeId === 'casual' || (sim.modeId === 'practice' && sim.map.mode === 'bomb')) {
       const mode = sim.mode as unknown as BombMode;
       const sites = sim.map.bombsites;
-      const siteIdx = hash32(mode.round, 991) % Math.max(1, sites.length);
+      const siteIdx = botSite(mode.round, sites.length);
       if (mode.phase === 'planted') {
         const bp = mode.bomb.pos;
         const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
@@ -934,7 +936,7 @@ export class BotBrain {
 
   private maybeBuy() {
     const sim = this.sim;
-    if (sim.modeId === 'zombie' || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
+    if (sim.modeId === 'zombie' || isFragMode(sim.modeId) || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
     const mode = sim.mode as unknown as BombMode;
     if (mode.phase !== 'freeze' || this.boughtRound === mode.round) return;
     this.boughtRound = mode.round;

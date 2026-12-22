@@ -152,6 +152,12 @@ export interface Settings {
   uiVolume: number;
   /** Umgebungsatmo (Wind, Stadt, Möwen …) */
   ambienceVolume: number;
+  /** Funksprüche der Mitspieler (0 = aus) */
+  radioVolume: number;
+  /** Funksprüche als Text einblenden */
+  radioText: boolean;
+  /** Musik im Menü und am Rundenende (0 = aus) */
+  musicVolume: number;
   /** Team-Sprachchat: Push-to-Talk, Sprachaktivierung oder aus */
   voiceMode: 'ptt' | 'open' | 'off';
   /** Lautstärke der Mitspieler 0..1 */
@@ -203,6 +209,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxVolume: 0.9,
   uiVolume: 0.6,
   ambienceVolume: 0.7,
+  radioVolume: 0.7,
+  radioText: true,
+  musicVolume: 0.45,
   voiceMode: 'ptt',
   voiceVolume: 0.9,
   micGain: 1,

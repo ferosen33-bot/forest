@@ -124,7 +124,7 @@ export interface Store {
 const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0 });
 
 const modeFilter = (mode: 'ranked' | 'casual' | 'zombie') => (m: { mode: string; ranked: boolean }) =>
-  mode === 'ranked' ? m.ranked : mode === 'casual' ? !m.ranked && m.mode !== 'zombie' : m.mode === 'zombie';
+  mode === 'ranked' ? m.ranked : mode === 'casual' ? !m.ranked && m.mode === 'casual' : m.mode === 'zombie';
 
 // ---------------------------------------------------------------- Memory
 
@@ -422,7 +422,7 @@ export class PgStore implements Store {
   }
   async stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number) {
     season ??= (await this.season()).id;
-    const cond = mode === 'ranked' ? 'm.ranked' : mode === 'casual' ? "NOT m.ranked AND m.mode <> 'zombie'" : "m.mode = 'zombie'";
+    const cond = mode === 'ranked' ? 'm.ranked' : mode === 'casual' ? "NOT m.ranked AND m.mode = 'casual'" : "m.mode = 'zombie'";
     const r = await this.pool.query(
       `SELECT count(*)::int matches, count(*) FILTER (WHERE mp.won)::int wins, count(*) FILTER (WHERE NOT mp.won AND m.winner <> 0)::int losses,
         coalesce(sum(kills),0)::int kills, coalesce(sum(deaths),0)::int deaths, coalesce(sum(assists),0)::int assists, coalesce(sum(hs),0)::int hs,

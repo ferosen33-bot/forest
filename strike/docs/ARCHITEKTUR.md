@@ -40,6 +40,10 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - `BombMode`: Aufwärmen, Kaufphase, Runde, Bombe (2 Zonen je Map, Legen 3,2 s, Timer 40 s, Entschärfen 10 s / 5 s mit Set),
   Rundenende, Halbzeit mit Seitenwechsel (Ranked MR12 → 13 Siegrunden; Unranked 8), Wirtschaft (Siegesprämie, Verlustserie,
   Kill-Belohnung je Waffe), Matchende. Bei Abbruch eines kompletten Teams: Aufgabe (`forfeit`).
+- `FragMode` (Deathmatch, Wettrüsten): keine Runden. Einstiegspunkte werden aus dem Navigationsraster über die Map verteilt
+  (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
+- `sim/radio.ts`: Funksprüche mit Wichtigkeit, Wiederholsperre und Mindestabstand je Team; eigener Zufallsgenerator, damit
+  der Funk den Spielablauf nicht verändert. Zustellung nur ans eigene Team (`eventVisibleTo`, `visibleTo`).
 - `ZombieMode`: Countdown, Mutterzombie, Infektion durch Klauen, NPC-Horde (normal/schnell/schwer) mit serverseitiger
   Navigation, Etappen mit Halte-Zonen/Schaltern/zeitgesteuerten Toren, Etappen-Checkpoints (Zombie-Respawnpunkte rücken nach,
   Tore schließen hinter den Überlebenden), Evakuierungszone; Hordengröße und Zombie-Lebenspunkte skalieren mit der Zahl der Überlebenden.

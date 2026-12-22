@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { MAPS } from '@strike/shared';
-import { hostFriendsGame, joinFriendsGame, lobbyGames, LOBBY_TAG, type LobbyGame } from '../../net/friends';
+import { MAPS, MODE_NAMES } from '@strike/shared';
+import { hostFriendsGame, joinFriendsGame, lobbyGames, LOBBY_TAG, type FriendsMode, type LobbyGame } from '../../net/friends';
 import { getRoom, type RoomLike, type RoomPeer } from '../../net/roomLink';
 import { settings } from '../../settings';
 import { useSettings } from './LoadoutScreen';
@@ -21,7 +21,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const s = useSettings();
   const [room, setRoom] = useState<RoomLike | null | undefined>(undefined);
   const [peers, setPeers] = useState<readonly RoomPeer[]>([]);
-  const [mode, setMode] = useState<'casual' | 'zombie'>('casual');
+  const [mode, setMode] = useState<FriendsMode>('casual');
   const [map, setMap] = useState('dustfront');
   const [zeMap, setZeMap] = useState('ze_outbreak');
   const [size, setSize] = useState(3);
@@ -53,7 +53,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const host = async () => {
     setBusy('host');
     try {
-      nav.start(await hostFriendsGame({ mode, mapId: mode === 'casual' ? map : zeMap, playerName: name, bots: mode === 'casual' ? size : zeBots, botSkill: +skill }));
+      nav.start(await hostFriendsGame({ mode, mapId: mode === 'zombie' ? zeMap : map, playerName: name, bots: mode === 'zombie' ? zeBots : size, botSkill: +skill }));
     } catch (e) {
       nav.error(`Hosten fehlgeschlagen: ${(e as Error).message}`);
       setBusy(null);
@@ -102,11 +102,13 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                 value={mode}
                 options={[
                   { value: 'casual', label: '5v5 Bombe (Bots füllen auf)' },
+                  { value: 'deathmatch', label: 'Deathmatch (Bots füllen auf)' },
+                  { value: 'armsrace', label: 'Wettrüsten (Bots füllen auf)' },
                   { value: 'zombie', label: 'Zombie Escape' },
                 ]}
                 onChange={setMode}
               />
-              {mode === 'casual' ? (
+              {mode !== 'zombie' ? (
                 <>
                   <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))} onChange={setMap} />
                   <Slider label="Spieler pro Team" value={size} min={1} max={5} step={1} onChange={setSize} />
@@ -129,7 +131,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
               {games.map((g) => (
                 <div key={g.peer + g.code} className="row">
                   <span>
-                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {g.mode === 'zombie' ? 'Zombie Escape' : '5v5'} · {g.humans}/{g.max}
+                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {MODE_NAMES[g.mode]} · {g.humans}/{g.max}
                   </span>
                   <Button onClick={() => void join(g)} disabled={!!busy || g.humans >= g.max} testId="friends-join">
                     {busy === g.code ? 'Verbinde …' : g.humans >= g.max ? 'Voll' : 'Beitreten'}

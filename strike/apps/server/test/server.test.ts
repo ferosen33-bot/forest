@@ -106,6 +106,21 @@ describe('REST-API', () => {
 });
 
 describe('Unranked-Raum', () => {
+  it.each(['deathmatch', 'armsrace'] as const)('%s: eigener Raum, Bots füllen auf, Funk nur fürs eigene Team', async (mode) => {
+    const u = await api('/api/auth/guest', { name: 'Dana' });
+    const r = track(await sdk(u.data.token).joinOrCreate(mode, { mapId: 'neon' }));
+    await until(() => r.info && r.roster?.length === 10 && r.snap?.r.phase === 'live', 9000, 'Start');
+    expect(r.info!.mode).toBe(mode);
+    expect(r.snap!.r.frag!.limit).toBeGreaterThan(10);
+    expect(r.snap!.r.canBuy).toBe(mode === 'deathmatch');
+    const mine = r.roster!.find((p) => p.id === r.info!.you)!.team;
+    await until(() => r.events.some((e) => e.e === 'radio'), 25000, 'Funkspruch');
+    for (const e of r.events) if (e.e === 'radio') expect(r.roster!.find((p) => p.id === e.p)!.team).toBe(mine);
+    const list = await api(`/api/servers?mode=${mode}`);
+    expect(list.data.servers.map((x: any) => x.roomId)).toContain(r.room.roomId);
+    await r.room.leave();
+  }, 45000);
+
   it('zwei Clients: Snapshots, BOT-Auffüllung, serverseitige Bewegung, Team-Chat nur fürs Team', async () => {
     const a = await api('/api/auth/guest', { name: 'Anna' });
     const b = await api('/api/auth/guest', { name: 'Ben' });

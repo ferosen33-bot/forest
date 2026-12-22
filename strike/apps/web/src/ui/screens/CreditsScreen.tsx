@@ -128,6 +128,11 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
             Stadt, Vögel, Möwen, Sirenen, Drones, Lüfter, Motoren, Dampf) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango,
             Ogrebane, YCbCr, bart (alle OpenGameArt)
           </li>
+          <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
+          <li>
+            Funksprüche: künstlich erzeugte Stimme (Sprachsynthese Piper mit den Stimmen „Thorsten-Voice“ von Thorsten Müller), mit Funkfilter bearbeitet –
+            keine echten Aufnahmen
+          </li>
         </ul>
         <p className="hint">Alles Übrige (Map-Geometrie, übrige Deko, Ausrüstung der Figuren, Effekte, UI) wird im Spiel prozedural erzeugt. Vollständige Liste: CREDITS.md im Quellcode.</p>
       </div>

@@ -41,6 +41,9 @@ import {
   type Team,
   type UserCmd,
   type WeaponDef,
+  ARMS_LADDER,
+  isFragMode,
+  MODE_NAMES,
 } from '@strike/shared';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
@@ -800,6 +803,8 @@ export class Game {
           if (e.as === this.you) this.hud.patch({ myAssist: { t: now, name: k.victim } });
           if (e.v === this.you) {
             this.deadSince = now;
+            // ohne Runden zählt die Serie bis zum eigenen Tod
+            if (isFragMode(this.info?.mode)) this.kills = 0;
             this.queueKillcam(e.a, e.w, e.hs, !!e.npc);
           }
           break;
@@ -835,6 +840,14 @@ export class Game {
           this.onRoundEvent(e.phase, e.winner, e.reason);
           if (e.mvp) this.showMvp(e.mvp);
           break;
+        case 'radio': {
+          const who = this.nameOf.get(e.p);
+          // eigene Meldungen hört nur das Team
+          if (!who || e.p === this.you || who.team !== this.team) break;
+          const text = audio.radio(e.m, e.p, e.v);
+          if (this.s.radioText) this.hud.patch({ radio: [...this.hud.get().radio.slice(-2), { id: ++this.chatId, name: who.name, team: who.team, text, t: now }] });
+          break;
+        }
         case 'clutch':
           if (this.nameOf.get(e.p)?.team === this.team) {
             const me = e.p === this.you;
@@ -1021,9 +1034,15 @@ export class Game {
     const now = performance.now() / 1000;
     const mode = this.info?.mode;
     const teamNames = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+    if (isFragMode(mode) && phase !== 'roundend' && phase !== 'matchend') {
+      const dm = mode === 'deathmatch';
+      if (phase === 'freeze') this.hud.patch({ center: { text: MODE_NAMES[mode], sub: dm ? 'B – Waffen frei wählen' : 'Jeder Abschuss gibt die nächste Waffe', t: now, color: '#ffd166' } });
+      else if (phase === 'live') this.hud.patch({ center: { text: 'Los!', t: now, color: '#ffd166' } });
+      return;
+    }
     if (phase === 'roundend' || phase === 'matchend') {
       const mine = winner === this.team;
-      const text = winner ? `${teamNames[winner as 1 | 2]} gewinnt${phase === 'matchend' ? ' das Match' : ' die Runde'}` : 'Unentschieden';
+      const text = winner ? `${teamNames[winner as 1 | 2]} gewinnt${phase === 'matchend' || isFragMode(mode) ? ' das Match' : ' die Runde'}` : 'Unentschieden';
       this.hud.patch({ center: { text, sub: reason, t: now, color: winner ? (mine ? '#4dff88' : '#ff5a4d') : '#fff' } });
       audio.uiClick(mine ? 'win' : 'lose');
       this.hud.patch({ buyOpen: false });
@@ -1052,7 +1071,7 @@ export class Game {
 
   /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
   private warmMvp() {
-    if (this.info?.mode !== 'competitive' && this.info?.mode !== 'casual') return;
+    if (this.info?.mode === 'zombie' || this.info?.mode === 'practice') return;
     this.mvpStage ??= new MvpStage(this.rs.renderer);
     this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, this.vm?.scene.environment ?? null);
     this.mvpStage.render(0, { x: 0, y: 0, w: 4, h: 4 }, 0.004);
@@ -1520,7 +1539,7 @@ export class Game {
   /** Figur an Map-Kollision, tödliche Treffer und lose Teile anschließen */
   private equip(m: CharacterModel, id: number) {
     m.world = this.world;
-    m.dropsWeapon = this.info?.mode === 'zombie' || id < 0;
+    m.dropsWeapon = this.info?.mode === 'zombie' || isFragMode(this.info?.mode) || id < 0;
     m.blowOf = () => {
       const b = this.blows.get(id);
       return b && (this.killcam || performance.now() / 1000 - b.t < 1.5) ? b.blow : null;
@@ -1795,6 +1814,15 @@ export class Game {
       });
     }
     const def2 = def;
+    // Wettrüsten: neue Stufe kurz ansagen
+    const lv = s?.r.frag?.level ?? 0;
+    if (lv !== this.fragLevel) {
+      if (lv > this.fragLevel && this.fragLevel > 0 && s?.r.phase === 'live') {
+        this.hud.patch({ center: { text: WEAPON_BY_ID[ARMS_LADDER[lv - 1]]?.name ?? '', sub: `Stufe ${lv} von ${ARMS_LADDER.length}`, t: performance.now() / 1000, color: '#7fe7ff' } });
+        audio.uiClick('buy');
+      }
+      this.fragLevel = lv;
+    }
     this.hud.patch({
       alive: pred.alive,
       hp: me ? Math.round(me.hp) : 0,
@@ -1836,6 +1864,7 @@ export class Game {
     void this.lastHitT;
   }
   private vmTeam: Team = 0;
+  private fragLevel = 0;
 
   // ------------------------------------------------------------------ Killcam
 

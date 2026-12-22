@@ -17,15 +17,17 @@ import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
-import { PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
+import { isFragMode, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
 import { CollisionWorld } from '../world/collision';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
 import { PracticeMode } from './modes/PracticeMode';
+import { FragMode } from './modes/FragMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { BotBrain } from './bots';
 import { DROPS, WeaponDrops } from './drops';
+import { Radio } from './radio';
 import { VISIBILITY, VisibilityFilter } from './visibility';
 import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
 
@@ -85,6 +87,7 @@ export class Simulation {
   readonly vis: VisibilityFilter | null;
   /** Waffen am Boden (nur Bombenmodi) – siehe drops.ts */
   readonly drops: WeaponDrops | null;
+  readonly radio = new Radio(this);
 
   constructor(opts: SimOptions) {
     this.opts = opts;
@@ -94,8 +97,9 @@ export class Simulation {
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
+    else if (isFragMode(opts.mode)) this.mode = new FragMode(this, opts.mode, opts.fragLimit);
     else this.mode = new BombMode(this, opts);
-    this.vis = opts.visibilityFilter && this.mode instanceof BombMode ? new VisibilityFilter(this) : null;
+    this.vis = opts.visibilityFilter && (this.mode instanceof BombMode || this.mode instanceof FragMode) ? new VisibilityFilter(this) : null;
     const bomb = this.mode instanceof BombMode ? this.mode : null;
     this.drops = bomb && new WeaponDrops(this, () => (bomb.phase === 'warmup' ? DROPS.warmupLife : Infinity));
     this.mode.start();
@@ -321,6 +325,7 @@ export class Simulation {
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
     this.mode.update(dt);
     this.drops?.step(dt);
+    this.radio.update();
     this.recordHistory();
     this.tick++;
   }
@@ -394,7 +399,10 @@ export class Simulation {
       if (e === 'reload' || e === 'draw' || e === 'dry')
         this.events.push({ e: 'snd', s: e, x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     }
+    if (res.events.includes('reload')) this.radio.say(p, 'reload');
     for (const shot of res.shots) this.fireShot(p, shot, cmd.viewTick);
+    // Wer schießt, gibt den Einstiegsschutz auf
+    if (isFragMode(this.modeId) && (res.shots.length || res.melee)) p.protectUntil = Math.min(p.protectUntil, this.time);
     if (res.melee) this.melee(p, res.melee.heavy, cmd.viewTick);
     if (res.throwGrenade) this.throwGrenade(p, res.throwGrenade.kind, res.throwGrenade.lob);
     // Unendliche Reserve im Trainingsmodus
@@ -593,6 +601,7 @@ export class Simulation {
     const hit = this.world.raycast(eye, dir, 0.45);
     if (hit) g.pos = { x: eye.x + dir.x * Math.max(0, hit.t - 0.12), y: eye.y + dir.y * Math.max(0, hit.t - 0.12), z: eye.z + dir.z * Math.max(0, hit.t - 0.12) };
     this.grenades.push(g);
+    if (kind === 'frag' || kind === 'flash' || kind === 'smoke') this.radio.say(p, kind);
     this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
   }
 
@@ -713,6 +722,7 @@ export class Simulation {
       ...(WEAPON_BY_ID[weapon]?.category === 'knife' || weapon === 'claws' || weapon === 'zombie' ? { c: 1 as const } : weapon === 'frag' || weapon === 'bomb' ? { c: 2 as const } : weapon === 'fall' ? { c: 3 as const } : null),
       ...(pellets > 1 ? { n: pellets } : null),
     });
+    if (attacker && !killed && v.hp < 40 && v.hp + real >= 40) this.radio.say(v, 'hurt');
     if (killed) this.killPlayer(v, attacker, weapon, region === 'head', wallbang);
   }
 

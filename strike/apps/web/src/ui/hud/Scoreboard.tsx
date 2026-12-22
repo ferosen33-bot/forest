@@ -1,10 +1,10 @@
-import { TEAM_NAMES, type RosterEntry, type Team } from '@strike/shared';
+import { isFragMode, TEAM_NAMES, type RosterEntry, type Team } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { RankBadge } from '../RankBadge';
 import { parseRank } from '@strike/shared';
 
-export function TeamTable({ rows, team, label, you, showMoney }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean }) {
+export function TeamTable({ rows, team, label, you, showMoney, points = 'Punkte' }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean; points?: string }) {
   const sorted = rows.filter((r) => r.team === team).sort((a, b) => b.score - a.score || b.kills - a.kills);
   return (
     <div className={`sb-team t${team}`}>
@@ -22,7 +22,7 @@ export function TeamTable({ rows, team, label, you, showMoney }: { rows: RosterE
             <th>HS</th>
             <th>Schaden</th>
             <th>MVP</th>
-            <th>Punkte</th>
+            <th>{points}</th>
             <th>Ping</th>
           </tr>
         </thead>
@@ -61,6 +61,8 @@ export function Scoreboard({ game }: { game: Game }) {
   const mapName = useHud(game.hud, (s) => s.mapName);
   const server = useHud(game.hud, (s) => s.serverName || s.connLabel);
   const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+  const money = mode !== 'zombie' && !isFragMode(mode);
+  const points = mode === 'armsrace' ? 'Stufe' : undefined;
   const spect = roster.filter((r) => r.team === 0);
   return (
     <div className="scoreboard" data-testid="scoreboard">
@@ -71,8 +73,8 @@ export function Scoreboard({ game }: { game: Game }) {
         </span>
         <span className="muted">{server}</span>
       </div>
-      <TeamTable rows={roster} team={1} label={names[1]} you={you} showMoney={myTeam === 1 && mode !== 'zombie'} />
-      <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && mode !== 'zombie'} />
+      <TeamTable rows={roster} team={1} label={names[1]} you={you} showMoney={myTeam === 1 && money} points={points} />
+      <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && money} points={points} />
       {spect.length > 0 && <div className="muted">Zuschauer: {spect.map((s) => s.name).join(', ')}</div>}
     </div>
   );

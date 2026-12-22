@@ -122,6 +122,9 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Spielgeräusche" value={s.sfxVolume} min={0} max={1} step={0.01} onChange={(v) => set({ sfxVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Umgebung" value={s.ambienceVolume} min={0} max={1} step={0.01} onChange={(v) => set({ ambienceVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Oberfläche" value={s.uiVolume} min={0} max={1} step={0.01} onChange={(v) => set({ uiVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
+            <Slider label="Musik (Menü, Rundenende)" value={s.musicVolume} min={0} max={1} step={0.01} onChange={(v) => set({ musicVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
+            <Slider label="Funksprüche der Mitspieler" value={s.radioVolume} min={0} max={1} step={0.01} onChange={(v) => set({ radioVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
+            <Toggle label="Funksprüche als Text zeigen" value={s.radioText} onChange={(v) => set({ radioText: v })} />
             <p className="hint">Räumlicher Klang per HRTF. Kopfhörer empfohlen.</p>
             <h3 className="settings-sub">Team-Voice</h3>
             <Select

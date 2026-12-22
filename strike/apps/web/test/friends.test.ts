@@ -230,7 +230,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
       if (sim.tick % 3) continue;
       const ev = sim.takeEvents();
       kills += ev.filter((e) => e.e === 'kill').length;
-      hist.push([t, ev.filter((e) => !['shot', 'impact', 'snd', 'hit', 'tgt', 'nade'].includes(e.e))]);
+      hist.push([t, ev.filter((e) => !['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio'].includes(e.e))]);
       if (hist.length > 4) hist.shift();
       const shared = sim.sharedSnapshot();
       const r = sim.mode.roundInfo(null);
@@ -239,7 +239,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
         const s = sim.snapshotFor(id, shared);
         p[`peer${i}xxxxxxxxxxxx`] = [id, s.ack, s.me, 0, 123456];
       });
-      const b: Bundle = { k: t, sh: shared, r, p, ev: hist.slice(), cv: ev.filter((e) => ['shot', 'impact', 'snd', 'hit', 'tgt', 'nade'].includes(e.e)), inf: { matchId: 'x', mode: 'casual', ranked: false, mapId: 'dustfront', tickRate: 64, rules: { roundsToWin: 9, roundsPerHalf: 8, friendlyFire: false } } };
+      const b: Bundle = { k: t, sh: shared, r, p, ev: hist.slice(), cv: ev.filter((e) => ['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio'].includes(e.e)), inf: { matchId: 'x', mode: 'casual', ranked: false, mapId: 'dustfront', tickRate: 64, rules: { roundsToWin: 9, roundsPerHalf: 8, friendlyFire: false } } };
       if (t % 64 === 0) b.ro = { 1: sim.roster(1), 2: sim.roster(2), 0: sim.roster(0) };
       const z = await packBundle(b);
       expect(z).not.toBeNull();

@@ -13,7 +13,8 @@ const GROUPS: { label: string; cats: WeaponCategory[] }[] = [
 export function BuyMenu({ game }: { game: Game }) {
   const money = useHud(game.hud, (s) => s.money);
   const team = useHud(game.hud, (s) => s.team);
-  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie');
+  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie' || s.mode === 'deathmatch');
+  const bombMode = useHud(game.hud, (s) => s.mode !== 'deathmatch');
   const buyLeft = useHud(game.hud, (s) => s.round?.buyTimeLeft);
   const canBuy = useHud(game.hud, (s) => s.round?.canBuy);
   useEffect(() => {
@@ -53,7 +54,7 @@ export function BuyMenu({ game }: { game: Game }) {
           <h3>Ausrüstung</h3>
           {item('kevlar', EQUIPMENT.kevlar.name, EQUIPMENT.kevlar.price, true)}
           {item('helmet', EQUIPMENT.helmet.name, EQUIPMENT.helmet.price, true)}
-          {team === 2 && item('defuser', EQUIPMENT.defuser.name, EQUIPMENT.defuser.price, true)}
+          {bombMode && team === 2 && item('defuser', EQUIPMENT.defuser.name, EQUIPMENT.defuser.price, true)}
           <button className="buy-item quick" onClick={() => game.quickBuy()}>
             <span className="bi-name">Schnellkauf (Loadout)</span>
           </button>

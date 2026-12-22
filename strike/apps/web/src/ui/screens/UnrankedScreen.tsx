@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { MAPS } from '@strike/shared';
-import { online } from '../../net/connection';
+import { MAPS, MODE_NAMES } from '@strike/shared';
+import { online, type OpenMode } from '../../net/connection';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Spinner } from '../common';
 import type { Nav } from '../App';
@@ -10,11 +10,12 @@ import { ServerList } from './ServerBrowser';
 export function UnrankedScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();
   const [map, setMap] = useState('');
+  const [mode, setMode] = useState<OpenMode>('casual');
   const [busy, setBusy] = useState(false);
   const join = async () => {
     setBusy(true);
     try {
-      nav.start(await online.casual(map || undefined));
+      nav.start(await online.casual(map || undefined, mode));
     } catch (e) {
       nav.error(`Beitritt fehlgeschlagen: ${(e as Error).message}`);
     } finally {
@@ -22,7 +23,7 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
     }
   };
   return (
-    <Panel title="Unranked 5v5" onBack={() => nav.go('menu')} wide>
+    <Panel title="Unranked" onBack={() => nav.go('menu')} wide>
       {acc.server !== 'online' ? (
         <p className="error">Server nicht erreichbar.</p>
       ) : !acc.me ? (
@@ -34,16 +35,26 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
         <>
           <p>
             Lockeres Matchmaking: Du landest in einem laufenden Match mit freiem Platz (Join-in-Progress) oder es wird ein neues erstellt. Leere Plätze werden mit klar gekennzeichneten
-            Bots („BOT …“) aufgefüllt, die beim Beitritt echter Spieler Platz machen. Teambeschuss ist aus. Eigene Statistik, keine Wertung.
+            Bots („BOT …“) aufgefüllt, die beim Beitritt echter Spieler Platz machen. Teambeschuss ist aus. Keine Wertung; nur 5v5 Bombe zählt in die Unranked-Statistik.
           </p>
           <div className="row-actions">
+            <Select
+              label="Modus"
+              value={mode}
+              options={[
+                { value: 'casual', label: '5v5 Bombe' },
+                { value: 'deathmatch', label: 'Deathmatch' },
+                { value: 'armsrace', label: 'Wettrüsten' },
+              ]}
+              onChange={setMode}
+            />
             <Select label="Map" value={map} options={[{ value: '', label: 'Beliebig' }, ...MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))]} onChange={setMap} />
             <Button kind="primary" onClick={join} disabled={busy} testId="unranked-join">
               {busy ? <Spinner /> : 'Match suchen'}
             </Button>
           </div>
-          <h3>Laufende Unranked-Server</h3>
-          <ServerList mode="casual" nav={nav} />
+          <h3>Laufende Server: {MODE_NAMES[mode]}</h3>
+          <ServerList key={mode} mode={mode} nav={nav} />
         </>
       )}
     </Panel>

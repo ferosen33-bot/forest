@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MAPS } from '@strike/shared';
 import { api, type ServerEntry } from '../../net/api';
-import { online } from '../../net/connection';
+import { online, type OpenMode } from '../../net/connection';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Slider, Spinner, Toggle } from '../common';
 import type { Nav } from '../App';
@@ -9,7 +9,7 @@ import { LoginForm } from './AccountBox';
 
 const PHASE: Record<string, string> = {
   warmup: 'Aufwärmen',
-  freeze: 'Kaufphase',
+  freeze: 'Vorbereitung',
   live: 'Läuft',
   planted: 'Bombe gelegt',
   roundend: 'Rundenende',
@@ -43,7 +43,7 @@ function useServerPing() {
   return ping;
 }
 
-export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mode: 'zombie' | 'casual'; nav: Nav; mapFilter?: string; hideFull?: boolean }) {
+export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mode: 'zombie' | OpenMode; nav: Nav; mapFilter?: string; hideFull?: boolean }) {
   const [list, setList] = useState<ServerEntry[] | null>(null);
   const [err, setErr] = useState('');
   const ping = useServerPing();
@@ -104,7 +104,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
             <td>{ping === null ? '–' : `${ping} ms`}</td>
             <td>
               {PHASE[s.phase] ?? s.phase}
-              {mode === 'casual' && <span className="muted"> {s.score[0]}:{s.score[1]}</span>}
+              {mode !== 'zombie' && <span className="muted"> {s.score[0]}:{s.score[1]}</span>}
             </td>
             <td>
               <Button onClick={() => join(s.roomId)} disabled={s.locked || s.humans >= s.max}>
