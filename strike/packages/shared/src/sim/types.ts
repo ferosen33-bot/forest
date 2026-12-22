@@ -74,6 +74,9 @@ export interface SimPlayer {
   hasBomb: boolean;
   action: { kind: 'plant' | 'defuse'; progress: number } | null;
   lastFireTick: number;
+  /** letzter Schlag mit Messer/Klauen und letzte Granate (für die Bewegung der Figur) */
+  lastMelee: { tick: number; heavy: boolean };
+  lastLob: boolean;
   walking: boolean;
   stepDist: number;
   knock: Vec3;

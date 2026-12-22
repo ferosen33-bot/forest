@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MOVEMENT, clamp, hullHeight, type ReloadInfo, type WeaponDef } from '@strike/shared';
+import { MOVEMENT, clamp, hullHeight, type ActionInfo, type ReloadInfo, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
+import { ActionTrack } from './actions';
 import { CharGun, type DropPart } from './charGun';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import { AnimThrottle, LOD, animInterval } from './lod';
@@ -66,6 +67,8 @@ function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
   return mesh;
 }
 
+const NO_ACTION: ActionInfo = { pin: 0, thrown: 0, melee: 0 };
+
 export interface CharState {
   x: number;
   y: number;
@@ -82,7 +85,9 @@ export interface CharState {
   reload: ReloadInfo | null;
   planting: boolean;
   weapon: WeaponDef | null;
-  attackAnim?: number; // Zombies: 0..1
+  attackAnim?: number; // NPC-Zombies: 0..1
+  /** Stift gezogen, geworfen, zugeschlagen (aus dem Snapshot) */
+  action?: ActionInfo;
   /** trägt die Bombe (auf dem Rücken sichtbar) */
   bomb?: boolean;
 }
@@ -343,6 +348,10 @@ export class CharacterModel {
   /** Loses Magazin bzw. Hülse an die Welt übergeben */
   onDrop: DropPart = (part) => part.removeFromParent();
   private gun: CharGun | null = null;
+  private readonly track = new ActionTrack();
+  private held: WeaponDef | null = null;
+  /** Schlag eines Spieler-Zombies, klingt ab 1..0 */
+  private strike = 0;
 
   setWeapon(def: WeaponDef | null) {
     const skin = def ? this.skinOf(def.id) : undefined;
@@ -396,16 +405,32 @@ export class CharacterModel {
     this.body.rotation.y = s.yaw;
     const P = PALETTES[this.kind];
     if (this.rig) {
-      if (s.alive) this.setWeapon(s.weapon);
+      const act = s.action ?? NO_ACTION;
+      let started = false;
+      if (!s.alive) {
+        this.track.reset();
+        this.held = null;
+      } else if (P.zombie) {
+        started = this.track.input(act);
+        this.strike = started ? 1 : Math.max(0, this.strike - dt * 1.9);
+      } else {
+        started = this.track.input(act);
+        // Beim Wurf ist die Hand leer: Der Server meldet schon die nächste Waffe, gezeigt wird sie erst danach
+        const next = act.thrown && this.held?.category === 'grenade' ? this.held : s.weapon;
+        if (this.held && next && next.id !== this.held.id && !act.thrown) this.track.draw();
+        this.held = next;
+      }
+      const weapon = P.zombie ? s.weapon : this.held;
+      if (s.alive) this.setWeapon(weapon);
       this.setCarriedBomb(!!s.bomb && s.alive);
       const speed = Math.hypot(s.vx, s.vz);
-      const cat = s.weapon?.category;
-      const armed = P.zombie || !s.weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
+      const cat = weapon?.category;
+      const armed = P.zombie || !weapon ? 'none' : cat === 'pistol' ? 'pistol' : cat === 'knife' || cat === 'grenade' ? 'melee' : 'gun';
       this.rig.setFar(this.lodFar);
       this.applyShadow();
       // Zustandswechsel (Tod, erster Schuss) sofort zeigen, sonst nach Detailstufe drosseln
       const shot = s.firing && !this.lodFiring;
-      const force = dt === 0 || s.alive !== this.lodAlive || shot;
+      const force = dt === 0 || s.alive !== this.lodAlive || shot || started;
       this.lodAlive = s.alive;
       this.lodFiring = s.firing;
       const adt = this.throttle.step(dt, this.lodInterval, force);
@@ -425,7 +450,9 @@ export class CharacterModel {
           firing: s.firing,
           gun,
           planting: s.planting,
-          attack: s.attackAnim ?? 0,
+          attack: Math.max(s.attackAnim ?? 0, this.strike),
+          action: this.track.update(adt),
+          empty: act.thrown !== 0,
           zombie: P.zombie,
         },
         adt,

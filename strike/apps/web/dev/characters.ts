@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { WEAPONS } from '@strike/shared';
+import { WEAPONS, type ActionInfo } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadCharacters } from '../src/game/render/rig';
 import { CharacterModel, type CharKind, type CharState } from '../src/game/render/characters';
@@ -16,8 +16,11 @@ const Q = new URLSearchParams(location.search);
 const kinds = Q.get('kinds')?.split(',') as CharKind[] | undefined;
 const poses = (Q.get('poses') ?? 'idle@0.4,idle@3,run@1.5,crouch@0.8,dead@1').split(',');
 const ids = kinds ? kinds.map(() => 'm4') : (Q.get('ids') ?? 'ak,p9').split(',');
+// Dritte Ansicht: ?ids=frag,knife&act=throw,slash&at=0.05,0.1,… (cook, cooklob, throw, lob, slash, slash2, stab; Sekunden; next=ak: Waffe danach)
+const act = Q.get('act')?.split(',');
+const at = (Q.get('at') ?? '0,0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.6').split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
-const times = kinds ? poses.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+const times = kinds ? poses.map(() => -1) : act ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
 const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
 const YAW = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -66,6 +69,23 @@ ids.forEach((id, row) =>
       s.firing = true;
       const n = Math.max(1, Math.round(t * 30));
       for (let k = 0; k < n; k++) step(t / n);
+    } else if (act) {
+      const name = act[row % act.length], now = at[col], next = WEAPONS.find((x) => x.id === (Q.get('next') ?? 'ak'))!;
+      const set = (a: Partial<ActionInfo>) => (s.action = { pin: 0, thrown: 0, melee: 0, ...a });
+      const run = (sec: number, f: (e: number) => void) => {
+        for (let k = 1; k <= Math.round(sec * 60); k++) (f(k / 60), step(1 / 60));
+      };
+      const lob = /lob/.test(name);
+      if (name === 'slash2') run(0.45, (e) => set({ melee: e < 0.18 ? 1 : 0 }));
+      if (name === 'throw' || name === 'lob') run(0.5, () => set({ pin: lob ? 2 : 1 }));
+      run(now, (e) => {
+        if (/^cook/.test(name)) set({ pin: lob ? 2 : 1 });
+        else if (/slash|stab/.test(name)) set({ melee: e < 0.18 ? (name === 'stab' ? 2 : 1) : 0 });
+        else {
+          set({ thrown: e < 0.45 ? (lob ? 2 : 1) : 0 });
+          s.weapon = next;
+        }
+      });
     } else if (t >= 0) {
       const n = Math.max(2, Math.round(t * def.reloadTime * 30));
       for (let k = 0; k <= n; k++) {

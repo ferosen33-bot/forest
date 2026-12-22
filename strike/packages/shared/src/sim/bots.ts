@@ -41,6 +41,9 @@ export interface BotTarget {
   npc: boolean;
 }
 
+/** So lange holt ein Bot sichtbar aus (s) */
+const COOK_TIME = 0.3;
+
 /**
  * Bot-KI: Wahrnehmung (Sichtlinie, Sichtfeld, Rauch, Blendung, Gehör), Reaktionszeit, begrenzte Drehrate,
  * Rückstoßkontrolle nach Skill, Navigation über das NavGrid, Ziele je Spielmodus.
@@ -89,7 +92,7 @@ export class BotBrain {
   private fleeFrom: Vec3 | null = null;
   readonly seen = new Map<number, { first: number; last: number }>();
   /** Laufender Granatenwurf: anhalten → zielen/auswählen → Stift ziehen → loslassen → (Blendgranate) wegschauen */
-  nade: (NadeIntent & { phase: 'stop' | 'aim' | 'release' | 'avert' | 'done'; plan: ThrowPlan | null; until: number; swAt: number }) | null = null;
+  nade: (NadeIntent & { phase: 'stop' | 'aim' | 'release' | 'avert' | 'done'; plan: ThrowPlan | null; until: number; swAt: number; cookEnd: number }) | null = null;
   private nadeCheckAt = 0;
   private lastNadeAt = -99;
   /** Würfe dieses Bots (für Tests/Auswertung) */
@@ -134,7 +137,9 @@ export class BotBrain {
     const def = activeWeapon(p.gun);
     const held = activeHeld(p.gun);
 
-    if (this.target && !flashed && this.nade?.phase !== 'avert') {
+    // Stift gezogen: den Wurf zu Ende bringen, sonst flöge die Granate irgendwohin
+    const cooking = this.nade?.phase === 'release' && p.gun.pin !== 0;
+    if (this.target && !flashed && this.nade?.phase !== 'avert' && !cooking) {
       const t = this.target;
       const aimPt = { x: t.pos.x, y: t.pos.y + (this.aimHead ? t.headHeight : t.aimHeight + this.aimOffY), z: t.pos.z };
       const d = { x: aimPt.x - eye.x, y: aimPt.y - eye.y, z: aimPt.z - eye.z };
@@ -399,7 +404,7 @@ export class BotBrain {
         if (!u) UTIL.set(sim, (u = new Map()));
         if ((u.get(this.utilKey(want.key)) ?? 0) >= (want.max ?? 1)) return false;
       }
-      this.nade = { ...want, phase: 'stop', plan: null, until: now + 3.5, swAt: 0 };
+      this.nade = { ...want, phase: 'stop', plan: null, until: now + 3.5, swAt: 0, cookEnd: 0 };
     }
     const n = this.nade;
     if (now > n.until || (n.phase !== 'avert' && n.phase !== 'done' && !p.gun.grenades.includes(n.kind) && n.phase !== 'release')) {
@@ -456,11 +461,13 @@ export class BotBrain {
           }
           cmd.buttons |= plan.lob ? BTN.ATTACK2 : BTN.ATTACK;
           n.phase = 'release';
+          n.cookEnd = now + COOK_TIME;
+          n.until = Math.max(n.until, n.cookEnd + 0.1);
           if (n.kind === 'flash') {
             let calls = FLASH_CALLS.get(sim);
             if (!calls) FLASH_CALLS.set(sim, (calls = []));
             for (let i = calls.length - 1; i >= 0; i--) if (calls[i].until < now) calls.splice(i, 1);
-            calls.push({ team: p.team, pos: plan.land, until: now + GRENADE_RULES.fuse.flash + 0.4 });
+            calls.push({ team: p.team, pos: plan.land, until: now + COOK_TIME + GRENADE_RULES.fuse.flash + 0.4 });
           }
         }
         return true;
@@ -471,6 +478,17 @@ export class BotBrain {
         if (p.gun.pin === 0) {
           // Stift wurde nicht gezogen (z. B. Wechsel noch nicht fertig) → erneut
           n.phase = 'aim';
+          return true;
+        }
+        if (now < n.cookEnd) {
+          cmd.buttons |= plan.lob ? BTN.ATTACK2 : BTN.ATTACK;
+          return true;
+        }
+        // Ist inzwischen ein Mitspieler in Gefahr, Waffe wechseln statt werfen
+        if (n.kind !== 'smoke' && this.endangersMates(plan)) {
+          cmd.sw = p.gun.slots[1] ? 1 : p.gun.slots[2] ? 2 : 3;
+          this.nade = null;
+          this.lastNadeAt = now - 2;
           return true;
         }
         // Taste nicht mehr gedrückt → die Granate fliegt in diesem Tick

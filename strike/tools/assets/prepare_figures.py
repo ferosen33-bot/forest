@@ -536,14 +536,14 @@ def tex(G, t):
     return im.convert('RGB') if im.mode != 'RGB' else im
 
 
-def decal(P, I, box, front, n=6):
-    """Aufnäher auf Rücken oder Brust: Raster von außen auf die Oberfläche gelegt"""
+def decal(P, I, W, box, front, n=6):
+    """Aufnäher auf Rücken oder Brust: Raster von außen auf die Oberfläche gelegt, bewegt sich mit ihr"""
     if front:
-        q, uv, t = decal(P * [-1, 1, -1], I, box, False)
-        return q * [-1, 1, -1], uv, t
+        q, uv, t, w = decal(P * [-1, 1, -1], I, W, box, False)
+        return q * [-1, 1, -1], uv, t, w
     x0, x1, y0, y1 = box
     A, B, C = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
-    q, uv = [], []
+    q, uv, w = [], [], []
     for j in range(n + 1):
         for i in range(n + 1):
             x, y = x1 + (x0 - x1) * i / n, y1 + (y0 - y1) * j / n
@@ -552,7 +552,11 @@ def decal(P, I, box, front, n=6):
             u = ((B[:, 1] - C[:, 1]) * (x - C[:, 0]) + (C[:, 0] - B[:, 0]) * (y - C[:, 1])) / d
             v = ((C[:, 1] - A[:, 1]) * (x - C[:, 0]) + (A[:, 0] - C[:, 0]) * (y - C[:, 1])) / d
             hit = (u >= 0) & (v >= 0) & (u + v <= 1)
-            z = (u * A[:, 2] + v * B[:, 2] + (1 - u - v) * C[:, 2])[hit].min()
+            z = np.where(hit, u * A[:, 2] + v * B[:, 2] + (1 - u - v) * C[:, 2], np.inf)
+            k = int(z.argmin())
+            z = z[k]
+            assert np.isfinite(z)
+            w.append(np.array([u[k], v[k], 1 - u[k] - v[k]]) @ W[I[k]])
             q.append((x, y, z)), uv.append((i / n, j / n))
     q = np.array(q)
     q[:, 2] = q[:, 2].min() * 0.35 + q[:, 2] * 0.65 - 0.006
@@ -563,7 +567,7 @@ def decal(P, I, box, front, n=6):
             t += [(a, a + 1, a + n + 2), (a, a + n + 2, a + n + 1)]
     t = np.array(t)
     nz = np.cross(q[t[0, 1]] - q[t[0, 0]], q[t[0, 2]] - q[t[0, 0]])[2]
-    return q, np.array(uv), t if nz < 0 else t[:, ::-1]
+    return q, np.array(uv), (t if nz < 0 else t[:, ::-1]), np.array(w)
 
 
 def build(name, root, T, cache):
@@ -605,9 +609,7 @@ def build(name, root, T, cache):
             x, y, s = cells[keyof[i][:3]]
             atlas['col'].paste(patch(o['patch'][1], o['patch'][0]).resize((s, s), Image.LANCZOS), (x, y))
             atlas['orm'].paste((255, 217, 0), (x, y, x + s, y + s))
-            q, uv, tri = decal(np.concatenate(P_), np.concatenate(I_), pat, o.get('front'))
-            w = np.zeros((len(q), len(ORDER)))
-            w[:, ORDER.index('spine_03')] = 1
+            q, uv, tri, w = decal(np.concatenate(P_), np.concatenate(I_), np.concatenate(W_), pat, o.get('front'))
             P_.append(q), N_.append(np.tile([0.0, 0, 1 if o.get('front') else -1], (len(q), 1))), U_.append((np.array([x, y]) + s * (0.01 + uv * 0.98)) / SIZE), W_.append(w), I_.append(tri + base)
             base += len(q)
             continue

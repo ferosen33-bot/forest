@@ -44,6 +44,8 @@ interface HistEntry {
 }
 
 const HIST = 64;
+/** So viele Ticks steht ein Messerhieb im Snapshot (kürzer als der Abstand zweier Hiebe, damit jeder einzeln zu sehen ist) */
+const MELEE_SHOW = 12;
 const BOT_NAMES = ['Atlas', 'Brick', 'Cipher', 'Dune', 'Echo', 'Flint', 'Gale', 'Havoc', 'Ion', 'Jinx', 'Kilo', 'Lynx', 'Mirage', 'Nomad', 'Onyx', 'Pike', 'Quill', 'Rook', 'Sable', 'Tango'];
 
 /**
@@ -150,6 +152,8 @@ export class Simulation {
       hasBomb: false,
       action: null,
       lastFireTick: -100,
+      lastMelee: { tick: -100, heavy: false },
+      lastLob: false,
       walking: false,
       stepDist: 0,
       knock: { x: 0, y: 0, z: 0 },
@@ -517,6 +521,7 @@ export class Simulation {
   damageNpc: (id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) => void = () => {};
 
   private melee(p: SimPlayer, heavy: boolean, viewTick: number) {
+    p.lastMelee = { tick: this.tick, heavy };
     const eye = this.eyePos(p);
     const dir = dirFromAngles(p.yaw, p.pitch);
     const def = activeWeapon(p.gun);
@@ -566,6 +571,7 @@ export class Simulation {
   infectOrDamage: (z: SimPlayer, v: SimPlayer, dmg: number) => void = (z, v, dmg) => this.applyDamage(v, dmg, 0, z, 'claws', 'chest', false);
 
   private throwGrenade(p: SimPlayer, kind: GrenadeKind, lob: boolean) {
+    p.lastLob = lob;
     const eye = this.eyePos(p);
     const dir = dirFromAngles(p.yaw, p.pitch);
     const g = makeGrenade(this.nextEnt++, kind, p.id, p.team, eye, dir, p.move.vel, lob);
@@ -814,6 +820,10 @@ export class Simulation {
       if (p.action?.kind === 'plant') flags |= PF.PLANTING;
       if (p.gun.zoom >= 0) flags |= PF.ZOOM;
       if (p.walking) flags |= PF.WALK;
+      // Reihenfolge wichtig: ALT gehört immer zu der einen laufenden Bewegung
+      if (this.tick - p.lastMelee.tick < MELEE_SHOW) flags |= PF.MELEE | (p.lastMelee.heavy ? PF.ALT : 0);
+      else if (p.gun.active === 4 && p.gun.switchAt > 0) flags |= PF.THROWN | (p.lastLob ? PF.ALT : 0);
+      else if (p.gun.active === 4 && p.gun.pin) flags |= PF.PIN | (p.gun.pin === 2 ? PF.ALT : 0);
       const row: PlayerSnap = [
         p.id,
         q2(p.move.pos.x),

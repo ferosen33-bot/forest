@@ -83,7 +83,25 @@ export const PF = {
   PLANTING: 64,
   ZOOM: 128,
   WALK: 256,
+  /** Granate: Stift gezogen / gerade geworfen */
+  PIN: 512,
+  THROWN: 1024,
+  /** Messer oder Klauen: gerade zugeschlagen */
+  MELEE: 2048,
+  /** Zweite Art: Unterhandwurf bzw. schwerer Stich */
+  ALT: 4096,
 } as const;
+
+/** Sichtbare Armbewegung eines Spielers (0 = nichts, 1 = normal, 2 = Unterhandwurf bzw. Stich) */
+export interface ActionInfo {
+  pin: 0 | 1 | 2;
+  thrown: 0 | 1 | 2;
+  melee: 0 | 1 | 2;
+}
+export function actionOf(flags: number): ActionInfo {
+  const kind = flags & PF.ALT ? 2 : 1;
+  return { pin: flags & PF.PIN ? kind : 0, thrown: flags & PF.THROWN ? kind : 0, melee: flags & PF.MELEE ? kind : 0 };
+}
 
 /** NPC-Zombie: [id, type(0 normal,1 schnell,2 schwer), x, y, z, yaw, state(0 lauf,1 angriff,2 tot), hpFrac] */
 export type NpcSnap = [number, number, number, number, number, number, number, number];

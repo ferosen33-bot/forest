@@ -9,6 +9,7 @@ import {
   MAPS,
   MOVEMENT,
   PF,
+  actionOf,
   TEAM_NAMES,
   TICK_DT,
   WEAPON_BY_ID,
@@ -1462,7 +1463,7 @@ export class Game {
       const def = weaponByIndex(cur[8]) ?? null;
       this.lodFor(r.model, x, y, z);
       r.model.update(
-        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reload: reloadBetween(A, B, ff), planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0 },
+        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reload: reloadBetween(A, B, ff), planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0, action: actionOf(flags) },
         dt,
         nowS,
       );
