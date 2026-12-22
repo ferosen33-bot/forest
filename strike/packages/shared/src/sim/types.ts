@@ -66,6 +66,12 @@ export interface SimPlayer {
   lastButtons: number;
   stats: PlayerStats;
   roundDamage: Map<number, number>;
+  /** In dieser Runde an Gegner ausgeteilt: Gegner → [Schaden, Treffer] (Schadensbericht) */
+  dealt: Map<number, [number, number]>;
+  /** In dieser Runde gekauft (für die Rückgabe) */
+  bought: { item: string; price: number; armor: number }[];
+  /** Wer zuletzt geblendet hat (Vorlage durch Blendgranate) */
+  flashBy?: number;
   flashUntil: number;
   flashDur: number;
   connected: boolean;

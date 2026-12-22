@@ -102,6 +102,7 @@ export function visibleTo(e: SimEvent, me: number, teamOf: (id: number) => Team 
     case 'buy':
       return e.p === me || teamOf(e.p) === teamOf(me);
     case 'flash':
+    case 'report':
       return e.p === me;
     case 'radio':
       return teamOf(e.p) !== undefined && teamOf(e.p) === teamOf(me);

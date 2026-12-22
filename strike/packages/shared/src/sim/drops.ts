@@ -3,7 +3,7 @@ import { activeWeapon, giveWeapon, selectBest, switchTo, type HeldWeapon } from 
 import { dirFromAngles, q2, type Vec3 } from '../math';
 import { stepGrenade } from '../projectiles';
 import type { DropSnap } from '../protocol';
-import { WEAPON_BY_ID, WEAPON_INDEX, WEAPONS } from '../weapons';
+import { WEAPON_BY_ID, WEAPON_INDEX, WEAPONS, type WeaponDef } from '../weapons';
 import type { CollisionWorld } from '../world/collision';
 import type { SimEvent } from '../protocol';
 import type { SimPlayer } from './types';
@@ -124,6 +124,17 @@ export class WeaponDrops {
   dropSlot(p: SimPlayer, slot: 1 | 2) {
     const d = dirFromAngles(p.yaw, 0);
     this.put(p, slot, { x: d.x * 1.2, y: 0.6, z: d.z * 1.2 }, 1.0);
+  }
+
+  /** Für Mitspieler gekaufte Waffe vor die Füße legen */
+  gift(p: SimPlayer, def: WeaponDef) {
+    const slot = def.slot as 1 | 2;
+    const own = p.gun.slots[slot];
+    p.gun.slots[slot] = { id: def.id, mag: def.magSize, reserve: def.reserve };
+    const d = dirFromAngles(p.yaw, 0);
+    this.put(p, slot, { x: d.x * 3.2, y: 1.6, z: d.z * 3.2 }, 1.2);
+    p.gun.slots[slot] = own;
+    this.sound(p, 'draw');
   }
 
   /** Waffe in der Hand wegwerfen */

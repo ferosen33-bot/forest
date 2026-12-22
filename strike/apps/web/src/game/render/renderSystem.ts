@@ -3,6 +3,7 @@ import { BloomEffect, ClearPass, DepthCopyPass, EffectComposer, EffectPass, Rend
 import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
+import { SmokePass, type SmokeClouds } from './smoke';
 import type { Settings } from '../../settings';
 
 /**
@@ -36,6 +37,14 @@ export class RenderSystem {
   setSun(dir: THREE.Vector3 | null, def: RaysDef | null) {
     this.sunDir = dir ? dir.clone().normalize() : null;
     this.raysDef = def;
+  }
+  private depthCopy: DepthCopyPass | null = null;
+  private smokePass: SmokePass | null = null;
+  private smokes: SmokeClouds | null = null;
+  /** Rauchwolken der aktuellen Map */
+  setSmokes(c: SmokeClouds | null) {
+    this.smokes = c;
+    if (this.smokePass) this.smokePass.clouds = c;
   }
   scene: THREE.Scene | null = null;
   camera: THREE.PerspectiveCamera | null = null;
@@ -88,12 +97,10 @@ export class RenderSystem {
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    // Tiefe vor dem Waffen-Pass sichern (der leert den Tiefenpuffer) – für die Lichtstrahlen
-    let depthCopy: DepthCopyPass | null = null;
-    if (s.effects === 'high') {
-      depthCopy = new DepthCopyPass({ depthPacking: THREE.BasicDepthPacking });
-      this.composer.addPass(depthCopy);
-    }
+    // Tiefe vor dem Waffen-Pass sichern (der leert den Tiefenpuffer) – für Lichtstrahlen und Rauch
+    const depthCopy = new DepthCopyPass({ depthPacking: THREE.BasicDepthPacking });
+    this.composer.addPass(depthCopy);
+    this.depthCopy = depthCopy;
     this.aoPass = null;
     if (s.ssao) {
       const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
@@ -106,6 +113,9 @@ export class RenderSystem {
       this.aoPass = ao;
       this.composer.addPass(ao as unknown as Pass);
     }
+    this.smokePass = new SmokePass(depthCopy.texture, this.camera, s.effects);
+    this.smokePass.clouds = this.smokes;
+    this.composer.addPass(this.smokePass);
     if (this.vmScene && this.vmCamera) {
       this.composer.addPass(new ClearPass(false, true, false));
       this.vmPass = new RenderPass(this.vmScene, this.vmCamera);
@@ -119,7 +129,7 @@ export class RenderSystem {
       this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7 });
       effects.push(this.bloom);
     }
-    this.rays = depthCopy ? new RaysEffect(depthCopy.texture) : null;
+    this.rays = s.effects === 'high' ? new RaysEffect(depthCopy.texture) : null;
     if (this.rays) effects.push(this.rays);
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
     this.gradeFx = new GradeEffect(this.grade);
@@ -180,6 +190,10 @@ export class RenderSystem {
     this.renderer.info.reset();
     pre?.();
     if (this.rays && this.camera) this.rays.updateSun(this.camera, this.sunDir, this.raysDef);
+    // Tiefenkopie und Rauch nur, wenn sie gebraucht werden
+    const smoke = this.smokes?.active ?? false;
+    if (this.smokePass) this.smokePass.enabled = smoke;
+    if (this.depthCopy) this.depthCopy.enabled = smoke || this.rays !== null;
     this.composer.render(dt);
     post?.();
     this.adapt(frameMs);

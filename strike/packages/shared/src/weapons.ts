@@ -610,7 +610,6 @@ export const GRENADE_RULES = {
   /** Brandgranate: zündet beim ersten Bodenkontakt, spätestens nach dieser Zeit */
   fuse: { frag: 1.6, flash: 1.5, smoke: 1.5, fire: 2 } as Record<GrenadeKind, number>,
   smokeDuration: 18,
-  smokeRadius: 4.2,
   flashMaxDuration: 4.5,
 } as const;
 

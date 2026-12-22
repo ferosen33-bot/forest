@@ -134,6 +134,8 @@ export class BombMode implements GameMode {
     this.sim.radio.clear();
     for (const p of this.sim.players.values()) {
       p.roundDamage.clear();
+      p.dealt.clear();
+      p.bought = [];
       p.stats.roundKills = 0;
       p.hasBomb = false;
       if (p.team === 0) continue;
@@ -283,6 +285,7 @@ export class BombMode implements GameMode {
     if (this.phase === 'roundend' || this.phase === 'matchend') return;
     this.lastWinner = winner;
     this.lastReason = reason;
+    for (const p of this.sim.players.values()) if (!p.bot) this.sim.damageReport(p);
     this.score[winner]++;
     const loser: 1 | 2 = winner === 1 ? 2 : 1;
     // Wirtschaft
@@ -625,6 +628,7 @@ export class BombMode implements GameMode {
       halftimeIn: Math.max(0, this.limits().swapAt - total),
     };
     if (this.overtime > 0) info.overtime = this.overtime;
+    if (p && info.canBuy && p.bought.length) info.refund = this.sim.refundable(p);
     // Sichtbarkeitsfilter: Verteidiger erfahren Träger/Position der nicht gelegten Bombe nur bei Sichtkontakt
     const vis = this.sim.vis;
     if (vis && p && p.team === 2 && info.bomb && (this.bomb.state === 0 || this.bomb.state === 1)) {

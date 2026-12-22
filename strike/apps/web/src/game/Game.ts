@@ -59,7 +59,7 @@ import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
-import { HudStore, MVP_DELAY, MVP_SHOW, type KillEntry } from './hudStore';
+import { HudStore, MVP_DELAY, MVP_SHOW, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
@@ -363,7 +363,10 @@ export class Game {
       this.scene.remove(this.mapR.group);
       this.mapR.dispose();
     }
-    if (this.effects) this.scene.remove(this.effects.group);
+    if (this.effects) {
+      this.scene.remove(this.effects.group);
+      this.effects.smokes.dispose();
+    }
     for (const r of this.remotes.values()) r.model?.dispose();
     this.remotes.clear();
     for (const n of this.npcs.values()) n.model.dispose();
@@ -447,6 +450,10 @@ export class Game {
     this.effects = new Effects(s.effects);
     this.effects.setLightLevel(theme.night, theme.sunIntensity);
     this.scene.add(this.effects.group);
+    this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
+    this.rs.setSmokes(this.effects.smokes);
+    // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
+    if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
     this.vm.skinOf = (w) => this.mySkin(w);
     this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
@@ -593,7 +600,7 @@ export class Game {
       }
     if (this.world && s.dw && !this.ground) this.ground = new GroundWeapons(this.scene, this.world);
     this.ground?.sync(s.dw, s.t);
-    this.effects?.syncSmokes(s.sm, now / 1000);
+    this.effects?.smokes.sync(s.sm, now / 1000, this.world);
     if (this.effects && this.world && (s.fi || this.effects.fires.burns.size)) {
       for (const p of this.effects.fires.sync(s.fi, this.world).doused) {
         this.effects.douse(p);
@@ -750,6 +757,7 @@ export class Game {
           if (!this.killcam) this.kcRec.pushShot({ t: this.lastSnap?.t ?? 0, p: e.p, w: e.w, o: e.o, h: e.h });
           const def = weaponByIndex(e.w);
           const o = new THREE.Vector3(...e.o);
+          if (def) this.effects?.smokes.shot(o, e.h, def, now);
           if (e.p === this.you) {
             if (this.hud.get().debug) for (const h of e.h) this.serverShotMarks.push({ from: o.clone(), to: new THREE.Vector3(...h), t: now });
             break;
@@ -841,7 +849,10 @@ export class Game {
             wb: e.wb,
             mine: e.a === this.you || e.v === this.you,
             t: now,
+            f: e.f,
+            ...(e.as ? { assist: this.name(e.as), assistTeam: this.nameOf.get(e.as)?.team ?? 0 } : null),
           };
+          if (!e.npc) this.diedAt.set(e.v, now);
           // Infektionen stehen bereits als „infiziert“ im Killfeed (eigenes Ereignis)
           if (e.w !== 'claws' && (!e.npc || e.a === this.you)) this.hud.patch({ killfeed: [...this.hud.get().killfeed.filter((x) => now - x.t < 7).slice(-5), k] });
           if (e.a === this.you && e.v !== this.you && !e.npc && e.w !== 'claws')
@@ -857,6 +868,9 @@ export class Game {
           }
           break;
         }
+        case 'report':
+          if (e.p === this.you) this.hud.patch({ report: { t: now, rows: this.reportRows(e.g, e.t) } });
+          break;
         case 'snd':
           this.onSound(e);
           break;
@@ -865,6 +879,7 @@ export class Game {
           if (e.k === 'frag') {
             this.blast = { p, t: now };
             this.effects?.explosion(p);
+            this.effects?.smokes.blast({ x: e.x, y: e.y + 0.2, z: e.z }, now);
             audio.explosion(p);
             const d = this.lastEye.distanceTo(p);
             if (d < 15) this.shake = Math.min(1.5, this.shake + (15 - d) / 10);
@@ -1081,6 +1096,41 @@ export class Game {
     return audio.surfaceOf(h?.mat ?? null);
   }
 
+  /** Zeitpunkt des letzten Todes je Spieler: Die Punktetafel kommt nur einmal je Sekunde */
+  private diedAt = new Map<number, number>();
+  private vitKey = '';
+  /** Teamleiste: Leben der Mitspieler aus dem Snapshot, bei Gegnern nur „lebt“ oder „tot“ */
+  private updateVit(now: number) {
+    if (!this.lastSnap) return;
+    const vit: Record<number, number> = {};
+    const rows = new Map(this.lastSnap.pl.map((p) => [p[0], p]));
+    for (const r of this.nameOf.values()) {
+      if (r.team === 0) continue;
+      const row = rows.get(r.id);
+      if (row && r.team === this.team) vit[r.id] = row[7] & PF.ALIVE ? Math.max(1, row[9]) : 0;
+      else vit[r.id] = r.alive && now - (this.diedAt.get(r.id) ?? -9) > 2.5 ? 1 : 0;
+    }
+    const key = JSON.stringify(vit);
+    if (key === this.vitKey) return;
+    this.vitKey = key;
+    this.hud.patch({ vit });
+  }
+
+  private reportRows(given: [number, number, number][], taken: [number, number, number][]): ReportRow[] {
+    const rows = new Map<number, ReportRow>();
+    const row = (id: number) => {
+      let r = rows.get(id);
+      if (!r) {
+        const e = this.nameOf.get(id);
+        rows.set(id, (r = { name: this.name(id), team: e?.team ?? 0, bot: !!e?.bot, alive: (this.hud.get().vit[id] ?? 0) > 0 && !(this.diedAt.get(id)! > performance.now() / 1000 - 2.5), given: [0, 0], taken: [0, 0] }));
+      }
+      return r;
+    };
+    for (const [id, d, n] of given) row(id).given = [d, n];
+    for (const [id, d, n] of taken) row(id).taken = [d, n];
+    return [...rows.values()].sort((a, b) => b.given[0] + b.taken[0] - a.given[0] - a.taken[0]);
+  }
+
   private onRoundEvent(phase: string, winner?: Team, reason?: string) {
     const now = performance.now() / 1000;
     const mode = this.info?.mode;
@@ -1100,6 +1150,8 @@ export class Game {
     } else if (phase === 'freeze') {
       this.kills = 0;
       this.killWeapon.clear();
+      this.diedAt.clear();
+      this.hud.patch({ report: null });
       this.hideMvp();
       this.effects?.clearDecals();
       this.hud.patch({ center: { text: 'Kaufphase', sub: 'B – Kaufmenü', t: now } });
@@ -1272,6 +1324,14 @@ export class Game {
   }
   buy(item: string) {
     this.conn.buy(item);
+  }
+  /** in dieser Runde Gekauftes zurückgeben */
+  refund(item: string) {
+    this.conn.buy(`-${item}`);
+  }
+  /** Waffe für Mitspieler kaufen und hinlegen */
+  gift(item: string) {
+    this.conn.buy(`>${item}`);
   }
   quickBuy() {
     const L = this.s.loadout;
@@ -1795,7 +1855,8 @@ export class Game {
   private updateWorldBits(dt: number, now: number) {
     this.updateZombieFx(dt, now);
     this.mapR!.update(now, dt, this.camera.position);
-    this.effects!.update(dt, now);
+    this.effects!.update(dt);
+    this.effects!.smokes.update(now, this.world);
     this.effects!.fires.update(this.camera.position);
     for (const m of this.nadeMeshes.values()) {
       const t = m.userData.target as THREE.Vector3 | undefined;
@@ -1877,7 +1938,7 @@ export class Game {
       const h = g.slots[k];
       if (h) slots.push({ slot: k, id: h.id, name: WEAPON_BY_ID[h.id]?.name ?? h.id, active: g.active === k });
     }
-    if (g.grenades.length) slots.push({ slot: 4, id: g.grenades[g.grenadeSel] ?? g.grenades[0], name: `${WEAPON_BY_ID[g.grenades[g.grenadeSel] ?? g.grenades[0]]?.name ?? 'Granate'} (${g.grenades.length})`, active: g.active === 4 });
+    g.grenades.forEach((k, i) => slots.push({ slot: 4, id: k, name: WEAPON_BY_ID[k]?.name ?? 'Granate', active: g.active === 4 && i === Math.min(g.grenadeSel, g.grenades.length - 1) }));
     // Fadenkreuz-Spreizung: reale Streuung in Pixel umrechnen
     const m = { speed: horizontalSpeed(pred.move), maxSpeed: maxGroundSpeed({ walk: false, speedScale: weaponSpeedScale(g) }, pred.move.duck), onGround: pred.move.onGround, duck: pred.move.duck, fatigue: pred.move.fatigue };
     const inacc = def.category === 'knife' || def.category === 'grenade' ? 0 : currentInaccuracy(g, def, m);
@@ -1916,6 +1977,7 @@ export class Game {
       }
       this.fragLevel = lv;
     }
+    this.updateVit(now / 1000);
     this.hud.patch({
       alive: pred.alive,
       hp: me ? Math.round(me.hp) : 0,

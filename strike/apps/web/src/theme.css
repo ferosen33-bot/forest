@@ -1099,3 +1099,549 @@ select:focus {
     filter: brightness(1.25);
   }
 }
+
+/* ── Symbole ─────────────────────────────────────────────── */
+.wico {
+  display: inline-block;
+  width: auto;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  user-select: none;
+}
+.sym {
+  flex: none;
+  vertical-align: middle;
+}
+.wico-text {
+  font-size: 12px;
+}
+
+/* ── Kill-Feed ───────────────────────────────────────────── */
+.kill {
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  font-weight: 600;
+  font-size: 13.5px;
+  background: rgba(6, 9, 13, 0.78);
+  animation: kill-in 0.16s ease-out;
+  transition: opacity 0.45s;
+}
+.kill.out {
+  opacity: 0;
+}
+.kill .sym-hs {
+  color: #ff6b57;
+}
+.kill .plus {
+  opacity: 0.55;
+  margin: 0 -2px;
+}
+.kill .weapon {
+  margin: 0 3px;
+}
+.kill.mine {
+  background: rgba(38, 14, 4, 0.86);
+  box-shadow: inset 0 0 0 2px var(--raven);
+}
+@keyframes kill-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* ── Teamleiste neben dem Spielstand ─────────────────────── */
+.roundbar {
+  max-width: none;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.roundbar .score {
+  min-width: 128px;
+  height: 54px;
+}
+.roundbar > .objective,
+.roundbar > .ze-status,
+.roundbar > .frag-goal,
+.roundbar > .muted {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.roundbar > .ze-status {
+  top: calc(100% + 58px);
+}
+.tiles {
+  display: flex;
+  gap: 4px;
+  margin: 0 8px;
+}
+.tile {
+  position: relative;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.tile-pic {
+  width: 44px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 9, 13, 0.72);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  font-family: var(--display);
+  font-size: 13px;
+}
+.tiles.t1 .tile-pic {
+  color: var(--raven-hi);
+  box-shadow: inset 0 3px 0 var(--raven);
+}
+.tiles.t2 .tile-pic {
+  color: var(--aegis-hi);
+  box-shadow: inset 0 3px 0 var(--aegis);
+}
+.tile.me .tile-pic {
+  background: rgba(255, 255, 255, 0.2);
+}
+.tile.dead .tile-pic {
+  color: rgba(255, 255, 255, 0.38);
+  background: rgba(6, 9, 13, 0.5);
+  box-shadow: none;
+}
+.tile.dc .tile-pic {
+  opacity: 0.4;
+}
+.tile-hp {
+  width: 44px;
+  height: 5px;
+  margin-top: 2px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.tile-hp > i {
+  display: block;
+  height: 100%;
+  background: #7dffa0;
+  transition: width 0.15s;
+}
+.tile-hp.low > i {
+  background: #ff3b2f;
+}
+.tile-eq {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9dffb0;
+}
+.tile-eq .wico {
+  max-width: 42px;
+  height: auto !important;
+  max-height: 13px;
+  object-fit: contain;
+}
+@media (max-width: 1180px) {
+  .tile,
+  .tile-pic,
+  .tile-hp {
+    width: 32px;
+  }
+  .tile-pic {
+    height: 32px;
+    font-size: 10px;
+  }
+  .tile-eq {
+    display: none;
+  }
+  .roundbar .score {
+    min-width: 96px;
+    padding: 4px 10px;
+  }
+}
+@media (max-width: 900px) {
+  .tiles {
+    display: none;
+  }
+}
+
+/* ── Waffenleiste unten rechts ───────────────────────────── */
+.ammo .slots {
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.ammo .slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.5;
+  transition: opacity 0.12s;
+}
+.ammo .slot.active {
+  opacity: 1;
+}
+.ammo .slot .wico {
+  opacity: 0.75;
+}
+.ammo .slot.active .wico.on {
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(127, 230, 255, 0.65)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+.ammo .slot .skey {
+  width: 17px;
+  height: 17px;
+  line-height: 17px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* ── Schadensbericht ─────────────────────────────────────── */
+.dmg-report {
+  position: absolute;
+  right: 16px;
+  top: 44%;
+  padding: 10px 14px 12px;
+  min-width: 270px;
+  background: linear-gradient(180deg, var(--glass-hi), transparent 60px), rgba(8, 12, 17, 0.8);
+  clip-path: var(--chamfer);
+  font-size: 13px;
+  animation: kill-in 0.2s ease-out;
+}
+.dmg-report h4 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+.dmg-report table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dmg-report th {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: right;
+  padding: 0 0 3px 14px;
+}
+.dmg-report td {
+  padding: 3px 0 3px 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dmg-report td:first-child {
+  text-align: left;
+  padding-left: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dmg-report tr.dead td:first-child {
+  opacity: 0.65;
+}
+.badge.bomb,
+.badge.kit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Kaufmenü ────────────────────────────────────────────── */
+.buy-menu {
+  color: var(--text);
+  width: min(1320px, 97vw);
+  max-height: 94vh;
+  padding: 16px 20px 12px;
+}
+.buy-head {
+  gap: 20px;
+}
+.buy-menu .sym {
+  color: #fff;
+}
+.buy-head .money {
+  font-family: var(--display);
+  font-size: 28px;
+  color: #9dffb0;
+}
+.buy-head .buy-quick {
+  margin-left: auto;
+  padding: 8px 14px;
+  border: 0;
+  clip-path: var(--chamfer-sm);
+  background: var(--raven);
+  color: #180a02;
+  font: 700 13px var(--display);
+  cursor: pointer;
+}
+.buy-menu.t2 .buy-head .buy-quick {
+  background: var(--aegis);
+  color: #021218;
+}
+.buy-head .close {
+  margin-left: 0;
+}
+.buy-body {
+  display: grid;
+  grid-template-columns: 1fr 258px;
+  gap: 16px;
+}
+.buy-cols {
+  gap: 8px;
+}
+.buy-col {
+  transition: opacity 0.12s;
+}
+.buy-col.dim {
+  opacity: 0.4;
+}
+.buy-col h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.buy-col.sel h3 {
+  color: #fff;
+}
+.buy-menu kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font: 700 11px var(--display);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.buy-card {
+  position: relative;
+  margin-bottom: 6px;
+}
+.buy-card .buy-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 2px 6px;
+  margin: 0;
+  height: 78px;
+  padding: 8px 10px 7px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.055);
+}
+.buy-card.small .buy-item {
+  height: 66px;
+}
+.buy-card .bi-pic {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  height: 36px;
+}
+.buy-card .bi-pic .wico {
+  max-width: 100%;
+  object-fit: contain;
+}
+.buy-card.small .buy-item {
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+}
+.buy-card.small .bi-pic {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  height: 44px;
+}
+.buy-card.small .bi-name {
+  align-self: end;
+}
+.buy-card.small .bi-price {
+  align-self: start;
+  text-align: left;
+}
+.buy-card .bi-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  color: #fff;
+}
+.buy-card .bi-price {
+  font-family: var(--display);
+  font-size: 13px;
+}
+.buy-card .buy-item:hover,
+.buy-card .buy-item:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+}
+.buy-card.disabled .buy-item {
+  opacity: 0.36;
+  cursor: default;
+}
+.buy-card.have .buy-item {
+  opacity: 1;
+  box-shadow: inset 3px 0 0 #7dffa0;
+  background: rgba(125, 255, 160, 0.1);
+}
+.bc-act {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: none;
+  gap: 2px;
+}
+.buy-card:hover .bc-act,
+.buy-card:focus-within .bc-act {
+  display: flex;
+}
+.bc-act button {
+  border: 0;
+  padding: 4px 7px;
+  font: 600 11px var(--font);
+  color: #fff;
+  background: rgba(30, 40, 54, 0.96);
+  cursor: pointer;
+}
+.bc-act button:hover {
+  background: #3a4d66;
+}
+.bc-act .ref {
+  background: #1d6b3a;
+}
+.bc-act .ref:hover {
+  background: #27904e;
+}
+.buy-info {
+  padding: 12px 14px;
+  background: rgba(0, 0, 0, 0.32);
+  clip-path: var(--chamfer);
+  font-size: 12.5px;
+}
+.buy-info.empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--muted);
+}
+.buy-info .bi-big {
+  display: grid;
+  place-items: center;
+  height: 92px;
+}
+.buy-info .bi-big .wico {
+  max-width: 100%;
+  object-fit: contain;
+}
+.buy-info h3 {
+  margin: 4px 0 2px;
+  font-size: 19px;
+}
+.buy-info p {
+  margin: 0 0 10px;
+  min-height: 34px;
+  line-height: 1.4;
+  color: #b7c2cf;
+}
+.bs-row {
+  display: grid;
+  grid-template-columns: 76px 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  height: 21px;
+}
+.bs-row > span {
+  color: #b7c2cf;
+}
+.bs-row > b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bs-bar {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.bs-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--raven);
+}
+.buy-menu.t2 .bs-bar > i {
+  background: var(--aegis);
+}
+.bs-kill {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 2px 16px;
+  margin-top: 10px;
+  font: 700 17px var(--display);
+}
+.bs-kill span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bs-kill small {
+  grid-column: 1 / -1;
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.bs-foot {
+  margin-top: 8px;
+  color: #b7c2cf;
+}
+.buy-team {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.bt-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 12.5px;
+}
+.bt-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bt-name .badge {
+  margin-left: 6px;
+}
+.bt-money {
+  font-family: var(--display);
+  font-weight: 700;
+  color: #9dffb0;
+}
+.bt-eq {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 17px;
+}
+.buy-menu .hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .buy-body {
+    grid-template-columns: 1fr;
+  }
+  .buy-info {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .buy-team {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

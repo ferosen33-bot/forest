@@ -7,6 +7,7 @@ export * from './gunplay';
 export * from './hitbox';
 export * from './projectiles';
 export * from './fire';
+export * from './smoke';
 export * from './nav';
 export * from './protocol';
 export * from './wire';

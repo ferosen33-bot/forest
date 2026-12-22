@@ -161,9 +161,8 @@ function SkinPicker() {
             <button
               key={k.id}
               className={`skin-tile ${cur === k.id ? 'active' : ''} ${where === null ? 'locked' : ''} ${peek === k.id ? 'peek' : ''}`}
-              aria-disabled={where === null}
               disabled={where !== null && !cur && count >= 8}
-              title={k.desc}
+              title={where === null ? `${k.desc} (gesperrt – Klick zeigt eine Vorschau)` : k.desc}
               onClick={() => (where === null ? setPeek(peek === k.id ? null : k.id) : choose(k.id))}
               data-testid={`skin-${k.id}`}
             >

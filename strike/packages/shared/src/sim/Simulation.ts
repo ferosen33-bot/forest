@@ -1,5 +1,5 @@
 import { ZOMBIE } from '../config';
-import { GAME, MOVEMENT, TICK_DT } from '../config';
+import { ECONOMY, GAME, MOVEMENT, TICK_DT } from '../config';
 import {
   activeHeld,
   activeWeapon,
@@ -17,10 +17,11 @@ import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
-import { isFragMode, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
+import { isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
-import { GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
+import { SMOKE, SmokeVolume, smokeTunnel } from '../smoke';
+import { DEFAULT_PISTOL, GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
 import { CollisionWorld } from '../world/collision';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
@@ -29,6 +30,7 @@ import { FragMode } from './modes/FragMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { BotBrain } from './bots';
 import { DROPS, WeaponDrops } from './drops';
+import { giveWeapon, selectBest } from '../gunplay';
 import { Radio } from './radio';
 import { VISIBILITY, VisibilityFilter } from './visibility';
 import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
@@ -37,6 +39,7 @@ export interface Smoke {
   id: number;
   pos: Vec3;
   until: number;
+  vol: SmokeVolume;
 }
 
 export interface Fire {
@@ -75,6 +78,9 @@ export const zombieSpeed = (zclass: number) => (zclass ? (zclass === 1 ? 1.12 : 
 
 /** Hörweite (m) von Spielergeräuschen – entspricht den Reichweiten im Client-Audio. */
 export const SOUND_RANGE: Partial<Record<string, number>> = { step: VISIBILITY.stepRange, land: 30, jump: 25, reload: 20 };
+
+/** Ausrüstung für die Teamanzeige (Gegenstück: parseEquipment) */
+const equipmentOf = (p: SimPlayer) => [p.armor > 0 ? (p.helmet ? 2 : 1) : 0, p.gun.slots[1]?.id ?? '', p.gun.slots[2]?.id ?? '', p.gun.grenades.join(','), p.defuser ? 1 : 0].join(';');
 
 export class Simulation {
   readonly map: MapDef;
@@ -170,6 +176,8 @@ export class Simulation {
       lastButtons: 0,
       stats: newStats(),
       roundDamage: new Map(),
+      dealt: new Map(),
+      bought: [],
       flashUntil: 0,
       flashDur: 0,
       connected: true,
@@ -536,6 +544,7 @@ export class Simulation {
         // Trainingsziele (kein Spieler getroffen)
       }
       ends.push([q2(eye.x + dir.x * end), q2(eye.y + dir.y * end), q2(eye.z + dir.z * end)]);
+      for (const s of this.smokes) s.vol.shot(eye, { x: eye.x + dir.x * end, y: eye.y + dir.y * end, z: eye.z + dir.z * end }, smokeTunnel(def), this.time);
       this.hitTrainingTargets(p, eye, dir, end, def);
     }
     for (const [v, h] of hitDamage) {
@@ -629,8 +638,11 @@ export class Simulation {
     this.events.push({ e: 'nade', k: g.kind, x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) });
     const owner = this.players.get(g.owner) ?? null;
     if (g.kind === 'smoke') {
-      this.smokes.push({ id: g.id, pos, until: this.time + GRENADE_RULES.smokeDuration });
-      this.douse(pos);
+      // wie übertragen gerundet, damit Server und Client dieselben Zellen füllen
+      const at = { x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) };
+      const vol = new SmokeVolume(this.world, at);
+      this.smokes.push({ id: g.id, pos: at, until: this.time + GRENADE_RULES.smokeDuration, vol });
+      this.douse(vol);
       return;
     }
     if (g.kind === 'fire') {
@@ -638,12 +650,13 @@ export class Simulation {
       if (!cells.length) return;
       this.fires.push({ id: g.id, pos, owner: g.owner, born: this.time, until: this.time + FIRE.duration, next: this.time + 0.1, cells, mask: 2 ** cells.length - 1 });
       // In stehendem Rauch zündet sie nicht
-      for (const s of this.smokes) this.douse(s.pos);
+      for (const s of this.smokes) this.douse(s.vol);
       return;
     }
     if (g.kind === 'frag') {
       const def = WEAPON_BY_ID.frag;
       const center = { x: pos.x, y: pos.y + 0.2, z: pos.z };
+      for (const s of this.smokes) s.vol.blast(center, this.time);
       for (const v of this.players.values()) {
         if (!v.alive) continue;
         if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
@@ -679,6 +692,7 @@ export class Simulation {
         if (dur < 0.25) continue;
         v.flashUntil = this.time + dur;
         v.flashDur = dur;
+        v.flashBy = g.owner;
         this.events.push({ e: 'flash', p: v.id, amount: q2(angF * distF), dur: q2(dur) });
       }
       this.npcFlash?.(center);
@@ -709,12 +723,11 @@ export class Simulation {
   private readonly orderLog = new Map<number, number[]>();
 
   /** Rauch löscht alle Felder, die er bedeckt. */
-  private douse(smoke: Vec3) {
-    const R = GRENADE_RULES.smokeRadius * 0.9;
+  private douse(smoke: SmokeVolume) {
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
       f.cells.forEach((c, k) => {
-        if (Math.hypot(c.x - smoke.x, c.z - smoke.z) < R && Math.abs(c.y - smoke.y) < 3) f.mask &= ~(1 << k);
+        if (smoke.body(c.x, c.y + 0.35, c.z, 1) > 0.5) f.mask &= ~(1 << k);
       });
       if (!f.mask) this.fires.splice(i, 1);
     }
@@ -766,22 +779,13 @@ export class Simulation {
   npcFlash?: (center: Vec3) => void;
   npcBurn?: (hit: (p: Vec3) => boolean, damage: number, by: SimPlayer | null) => void;
 
-  /** Blockiert eine aktive Rauchwolke die Strecke a–b? */
+  /** Verdeckt Rauch die Strecke a–b? Löcher durch Explosionen und Schüsse zählen als frei. */
   smokeBlocks(a: Vec3, b: Vec3): boolean {
+    let depth = 0;
     for (const s of this.smokes) {
-      const age = this.time - (s.until - GRENADE_RULES.smokeDuration);
-      const r = GRENADE_RULES.smokeRadius * Math.min(1, age / 1.2);
-      if (r < 0.5) continue;
-      const c = { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z };
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
-        dz = b.z - a.z;
-      const len2 = dx * dx + dy * dy + dz * dz;
-      const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / (len2 || 1)));
-      const px = a.x + dx * t - c.x,
-        py = a.y + dy * t - c.y,
-        pz = a.z + dz * t - c.z;
-      if (px * px + py * py * 2 + pz * pz < r * r) return true;
+      const left = s.until - this.time;
+      depth += s.vol.depth(a, b, this.time, GRENADE_RULES.smokeDuration - left, left, SMOKE.blockDepth - depth);
+      if (depth >= SMOKE.blockDepth) return true;
     }
     return false;
   }
@@ -802,6 +806,9 @@ export class Simulation {
       else {
         attacker.stats.damage += real;
         v.roundDamage.set(attacker.id, (v.roundDamage.get(attacker.id) ?? 0) + real);
+        const d = attacker.dealt.get(v.id);
+        if (d) (d[0] += real), d[1]++;
+        else attacker.dealt.set(v.id, [real, 1]);
       }
     }
     const killed = v.hp <= 0;
@@ -833,6 +840,7 @@ export class Simulation {
     v.action = null;
     v.stats.deaths++;
     let assister = 0;
+    let flags = killer && killer !== v ? this.killFlags(killer, v, WEAPON_BY_ID[weapon]) : 0;
     if (killer && killer !== v) {
       if (killer.team === v.team) {
         killer.stats.teamKills++;
@@ -854,14 +862,54 @@ export class Simulation {
           }
           break;
         }
+      // keine Vorlage durch Schaden: hat ein Mitspieler das Opfer geblendet, zählt das
+      const fl = !assister && v.flashUntil > this.time ? this.players.get(v.flashBy ?? 0) : undefined;
+      if (fl && fl !== killer && fl.team === killer.team && fl.team !== v.team) {
+        fl.stats.assists++;
+        fl.stats.score += 1;
+        assister = fl.id;
+        flags |= KF.FLASH_ASSIST;
+      }
     }
     this.mode.onKill(killer, v, weapon);
     this.drops?.dropBest(v);
-    if (!silent) this.events.push({ e: 'kill', a: killer?.id ?? 0, v: v.id, w: weapon, hs, wb, as: assister });
+    if (!silent) this.events.push({ e: 'kill', a: killer?.id ?? 0, v: v.id, w: weapon, hs, wb, as: assister, ...(flags ? { f: flags } : null) });
+    if (!silent && !v.bot && this.drops) this.damageReport(v);
+  }
+
+  /** Umstände eines Abschusses mit Schusswaffe (Bits KF) */
+  private killFlags(k: SimPlayer, v: SimPlayer, def: WeaponDef | undefined): number {
+    if (!def || def.category === 'knife' || def.category === 'grenade') return 0;
+    let f = 0;
+    if (k.flashUntil - this.time > 0.4) f |= KF.BLIND;
+    if (def.category === 'sniper' && k.gun.zoom < 0) f |= KF.NOSCOPE;
+    if (!k.move.onGround) f |= KF.AIR;
+    const a = this.eyePos(k),
+      b = this.eyePos(v);
+    let smoke = 0;
+    // Löcher zählen hier nicht: Auch durch den eigenen Schusstunnel ging es durch den Rauch
+    for (const s of this.smokes) smoke += s.vol.depth(a, b, -1, GRENADE_RULES.smokeDuration - (s.until - this.time), s.until - this.time, 0.6);
+    if (smoke >= 0.6) f |= KF.SMOKE;
+    return f;
+  }
+
+  /** Schadensbericht dieser Runde an Spieler p schicken (nach dem Tod und am Rundenende) */
+  damageReport(p: SimPlayer) {
+    const g = [...p.dealt].map(([id, [d, n]]): [number, number, number] => [id, d, n]);
+    const t: [number, number, number][] = [];
+    for (const o of this.players.values()) {
+      const d = o.dealt.get(p.id);
+      if (d) t.push([o.id, d[0], d[1]]);
+    }
+    if (g.length || t.length) this.events.push({ e: 'report', p: p.id, g, t });
   }
 
   // ------------------------------------------------------------------ Kaufen
 
+  /**
+   * Kaufwunsch. `item` mit Vorzeichen: „-ak“ gibt einen in dieser Runde gekauften, unbenutzten Gegenstand zurück,
+   * „>ak“ kauft eine Waffe für Mitspieler und legt sie vor die Füße.
+   */
   buy(pid: number, item: string): boolean {
     const p = this.players.get(pid);
     if (!p || !p.alive) return false;
@@ -871,6 +919,22 @@ export class Simulation {
     };
     if (!this.mode.canBuy(p)) return fail('Kaufen ist hier oder jetzt nicht möglich');
     const free = this.mode.buyFree();
+    if (item[0] === '-') {
+      const why = free ? 'Hier gibt es nichts zurückzugeben' : this.sellBack(p, item.slice(1));
+      if (why) return fail(why);
+      this.events.push({ e: 'buy', p: pid, item, ok: true });
+      return true;
+    }
+    if (item[0] === '>') {
+      const def = Object.hasOwn(WEAPON_BY_ID, item.slice(1)) ? WEAPON_BY_ID[item.slice(1)] : undefined;
+      if (free || !this.drops || !def || def.category === 'knife' || def.category === 'grenade') return fail('Das lässt sich nicht weitergeben');
+      if (!def.teams.includes(p.team as 1 | 2)) return fail('Für dein Team nicht verfügbar');
+      if (p.money < def.price) return fail('Nicht genug Geld');
+      p.money -= def.price;
+      this.drops.gift(p, def);
+      this.events.push({ e: 'buy', p: pid, item, ok: true });
+      return true;
+    }
     let price = 0;
     const def = WEAPON_BY_ID[item];
     if (item === 'kevlar' || item === 'helmet') {
@@ -892,7 +956,10 @@ export class Simulation {
       }
     } else return fail('Unbekannter Gegenstand');
     if (!free && p.money < price) return fail('Nicht genug Geld');
-    if (!free) p.money -= price;
+    if (!free) {
+      p.money -= price;
+      p.bought.push({ item, price, armor: p.armor });
+    }
     if (item === 'kevlar') p.armor = 100;
     else if (item === 'helmet') {
       p.armor = 100;
@@ -902,7 +969,8 @@ export class Simulation {
       if (def.category === 'grenade') p.gun.grenades.push(def.grenade!);
       else {
         const slot = def.slot as 1 | 2;
-        if (!free) this.drops?.dropSlot(p, slot);
+        // Die kostenlose Startpistole verschwindet einfach (sonst ließen sich mit Kauf und Rückgabe Pistolen stapeln)
+        if (!free && p.gun.slots[slot]?.id !== DEFAULT_PISTOL[p.team as 1 | 2]) this.drops?.dropSlot(p, slot);
         p.gun.slots[slot] = { id: def.id, mag: def.magSize, reserve: def.reserve };
         p.gun.active = 3;
         p.gun.slots[3] = p.gun.slots[3] ?? { id: 'knife', mag: 0, reserve: 0 };
@@ -915,6 +983,51 @@ export class Simulation {
     }
     this.events.push({ e: 'buy', p: pid, item, ok: true });
     return true;
+  }
+
+  /** Noch unbenutzt und deshalb zurückzugeben? */
+  private canReturn(p: SimPlayer, b: { item: string; armor: number }): boolean {
+    const def = WEAPON_BY_ID[b.item];
+    if (b.item === 'helmet') return p.helmet && p.armor >= 100;
+    if (b.item === 'kevlar') return p.armor >= 100 && !p.bought.some((x) => x.item === 'helmet');
+    if (b.item === 'defuser') return p.defuser;
+    if (!def) return false;
+    if (def.category === 'grenade') return p.gun.grenades.includes(def.grenade!) && !p.gun.pin;
+    const h = p.gun.slots[def.slot as 1 | 2];
+    return !!h && h.id === def.id && h.mag === def.magSize && h.reserve === def.reserve;
+  }
+
+  /** Kauf rückgängig machen; liefert einen Fehlertext, wenn es nicht geht */
+  private sellBack(p: SimPlayer, item: string): string | null {
+    const i = p.bought.map((b) => b.item).lastIndexOf(item);
+    if (i < 0) return 'Nicht in dieser Runde gekauft';
+    const b = p.bought[i];
+    if (!this.canReturn(p, b)) return 'Schon benutzt oder nicht mehr vorhanden';
+    const def = WEAPON_BY_ID[item];
+    if (item === 'helmet') {
+      p.helmet = false;
+      p.armor = b.armor;
+    } else if (item === 'kevlar') p.armor = b.armor;
+    else if (item === 'defuser') p.defuser = false;
+    else if (def.category === 'grenade') {
+      p.gun.grenades.splice(p.gun.grenades.lastIndexOf(def.grenade!), 1);
+      p.gun.grenadeSel = 0;
+      if (p.gun.active === 4 && !p.gun.grenades.length) selectBest(p.gun);
+    } else {
+      const slot = def.slot as 1 | 2;
+      p.gun.slots[slot] = null;
+      if (slot === 2) giveWeapon(p.gun, DEFAULT_PISTOL[p.team as 1 | 2]);
+      p.gun.active = 3;
+      selectBest(p.gun);
+    }
+    p.bought.splice(i, 1);
+    p.money = Math.min(ECONOMY.maxMoney, p.money + b.price);
+    return null;
+  }
+
+  /** Was der Spieler gerade zurückgeben kann (für das Kaufmenü) */
+  refundable(p: SimPlayer): string[] {
+    return p.bought.filter((b) => this.canReturn(p, b)).map((b) => b.item);
   }
 
   // ------------------------------------------------------------------ Snapshots
@@ -1081,6 +1194,7 @@ export class Simulation {
       rank: p.rankLabel,
       ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
       ...(p.frame ? { fr: p.frame } : {}),
+      ...(p.alive && p.team !== 0 && this.drops && (viewerTeam === undefined || viewerTeam === p.team) ? { eq: equipmentOf(p) } : {}),
     }));
   }
 

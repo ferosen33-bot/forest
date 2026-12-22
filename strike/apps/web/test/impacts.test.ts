@@ -82,7 +82,7 @@ describe('Einschläge je Material', () => {
   it('Funken, Splitter und Staub klingen vollständig ab', () => {
     const fx = new Effects('high');
     for (const m of ['metal', 'concrete', 'sand', 'snow', 'glass', 'wood'] as MaterialId[]) hit(fx, m);
-    for (let t = 0; t < 4; t += 1 / 30) fx.update(1 / 30, t);
+    for (let t = 0; t < 4; t += 1 / 30) fx.update(1 / 30);
     const a = alive(fx as unknown as FxInternals);
     expect(a).toEqual({ sparks: 0, chips: 0, puffs: 0, glints: 0 });
   });

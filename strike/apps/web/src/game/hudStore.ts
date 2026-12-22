@@ -19,6 +19,22 @@ export interface KillEntry {
   mine: boolean;
   t: number;
   infect?: boolean;
+  /** besondere Umstände (KF) */
+  f?: number;
+  /** Vorlage */
+  assist?: string;
+  assistTeam?: Team;
+}
+
+/** Schadensbericht: eine Zeile je Gegner */
+export interface ReportRow {
+  name: string;
+  team: Team;
+  bot: boolean;
+  alive: boolean;
+  /** ausgeteilt / eingesteckt: [Schaden, Treffer] */
+  given: [number, number];
+  taken: [number, number];
 }
 
 export interface ChatEntry {
@@ -61,6 +77,10 @@ export interface HudState {
   round: RoundInfo | null;
   roster: RosterEntry[];
   killfeed: KillEntry[];
+  /** Leben der Mitspieler (0 = tot) und Zustand der Gegner (1 = lebt, 0 = tot) für die Teamleiste */
+  vit: Record<number, number>;
+  /** Schadensbericht nach dem Tod bzw. am Rundenende */
+  report: { t: number; rows: ReportRow[] } | null;
   chat: ChatEntry[];
   /** Letzte Funksprüche des Teams (Untertitel) */
   radio: { id: number; name: string; team: Team; text: string; t: number }[];
@@ -140,6 +160,8 @@ export const initialHud = (): HudState => ({
   round: null,
   roster: [],
   killfeed: [],
+  vit: {},
+  report: null,
   chat: [],
   radio: [],
   mvp: null,

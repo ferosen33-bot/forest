@@ -40,6 +40,8 @@ export interface RoundInfo {
   action?: number;
   canBuy?: boolean;
   buyTimeLeft?: number;
+  /** In dieser Runde gekauft und noch unbenutzt: kann in der Kaufzeit zurückgegeben werden */
+  refund?: string[];
   winner?: Team;
   reason?: string;
   halftimeIn?: number;
@@ -85,6 +87,20 @@ export function reloadBetween(a: PlayerSnap, b: PlayerSnap, f: number): ReloadIn
   const same = a[8] === b[8] && a[11] !== undefined && b[11] !== undefined && b[11] >= a[11];
   return { r: same ? a[11]! + (b[11]! - a[11]!) * f : cur[11], empty: cur[12] > 0, n: Math.abs(cur[12]) };
 }
+/** Umstände eines Abschusses (Bits in kill.f) */
+export const KF = {
+  /** durch Rauch */
+  SMOKE: 1,
+  /** Schütze war geblendet */
+  BLIND: 2,
+  /** Scharfschützengewehr ohne Zielfernrohr */
+  NOSCOPE: 4,
+  /** Schütze war in der Luft */
+  AIR: 8,
+  /** Vorlage durch Blendgranate (as = Werfer) */
+  FLASH_ASSIST: 16,
+} as const;
+
 export const PF = {
   ALIVE: 1,
   GROUND: 2,
@@ -251,7 +267,10 @@ export type SimEvent =
   | { e: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; m: MaterialId }
   /** c: 1 = Schnitt/Klaue, 2 = Explosion, 3 = Sturz, 4 = Feuer (fehlt = Kugel); n = Schrotkugeln, wenn mehr als eine traf */
   | { e: 'hit'; a: number; v: number; d: number; r: HitRegion; k: boolean; x: number; y: number; z: number; npc?: boolean; c?: 1 | 2 | 3 | 4; n?: number }
-  | { e: 'kill'; a: number; v: number; w: string; hs: boolean; wb: boolean; as: number; npc?: boolean }
+  /** f = besondere Umstände (KF) */
+  | { e: 'kill'; a: number; v: number; w: string; hs: boolean; wb: boolean; as: number; npc?: boolean; f?: number }
+  /** Schadensbericht nur für Spieler p: an Gegner ausgeteilt und von ihnen eingesteckt, je [Gegner, Schaden, Treffer] */
+  | { e: 'report'; p: number; g: [number, number, number][]; t: [number, number, number][] }
   | { e: 'snd'; s: SoundId; x: number; y: number; z: number; p?: number }
   | { e: 'nade'; k: GrenadeKind; x: number; y: number; z: number }
   | { e: 'flash'; p: number; amount: number; dur: number }
@@ -261,6 +280,7 @@ export type SimEvent =
   | { e: 'radio'; p: number; m: RadioId; v: number; o?: 1 }
   /** Spieler p ist der Letzte seines Teams gegen n Gegner */
   | { e: 'clutch'; p: number; n: number }
+  /** item mit Vorzeichen: „-“ = zurückgegeben, „>“ = für Mitspieler gekauft und hingelegt */
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
   | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
   | { e: 'infect'; v: number; a: number }
@@ -309,6 +329,20 @@ export interface RosterEntry {
   sk?: Record<string, string>;
   /** freigeschalteter Emblem-Rahmen */
   fr?: string;
+  /** Ausrüstung, nur für das eigene Team: Panzerung (0, 1, 2 = mit Helm); Hauptwaffe; Pistole; Granaten; Entschärfer – mit „;“ getrennt */
+  eq?: string;
+}
+export interface Equipment {
+  armor: 0 | 1 | 2;
+  primary: string;
+  pistol: string;
+  nades: GrenadeKind[];
+  defuser: boolean;
+}
+export function parseEquipment(eq: string | undefined): Equipment | null {
+  if (!eq) return null;
+  const [a, w, q, g, d] = eq.split(';');
+  return { armor: Number(a) as 0 | 1 | 2, primary: w ?? '', pistol: q ?? '', nades: (g ? g.split(',') : []) as GrenadeKind[], defuser: d === '1' };
 }
 
 export interface MatchInfo {

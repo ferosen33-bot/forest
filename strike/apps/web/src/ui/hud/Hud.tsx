@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARMS_LADDER, isFragMode, MODE_NAMES, ORDERS, parseRank, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type ZeMutationId } from '@strike/shared';
+import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
@@ -8,6 +8,7 @@ import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
 import { useSettings } from '../screens/LoadoutScreen';
 import { RankBadge } from '../RankBadge';
+import { Sym, WeaponIcon } from '../icons';
 import { BuyMenu } from './BuyMenu';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
@@ -44,8 +45,10 @@ function RoundBar({ game }: { game: Game }) {
   if (!r) return null;
   const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
   const b = r.bomb;
+  const tiles = mode === 'casual' || mode === 'competitive';
   return (
     <div className="roundbar" data-testid="roundbar">
+      {tiles && <TeamTiles game={game} side={1} />}
       {mode !== 'practice' && (
         <div className={`score t1 ${team === 1 ? 'mine' : ''}`}>
           <span className="tname">{names[1]}</span>
@@ -77,6 +80,7 @@ function RoundBar({ game }: { game: Game }) {
           <span className="tname">{names[2]}</span>
         </div>
       )}
+      {tiles && <TeamTiles game={game} side={2} />}
       {r.frag && (
         <div className="frag-goal" data-testid="frag-goal">
           {r.frag.level ? (
@@ -123,6 +127,49 @@ function RoundBar({ game }: { game: Game }) {
   );
 }
 
+/** Spieler eines Teams neben dem Spielstand: Mitspieler mit Leben, in der Kaufphase auch Waffe und Geld; Gegner nur „lebt“ oder „tot“ */
+function TeamTiles({ game, side }: { game: Game; side: 1 | 2 }) {
+  const roster = useHud(game.hud, (s) => s.roster);
+  const vit = useHud(game.hud, (s) => s.vit);
+  const team = useHud(game.hud, (s) => s.team);
+  const you = useHud(game.hud, (s) => s.you);
+  const freeze = useHud(game.hud, (s) => s.round?.phase === 'freeze');
+  const rows = roster.filter((r) => r.team === side).sort((a, b) => a.id - b.id);
+  const mine = side === team;
+  // zur Mitte hin beginnt die Reihe mit dem ersten Spieler
+  if (side === 1) rows.reverse();
+  return (
+    <div className={`tiles t${side} ${mine ? 'mine' : ''}`} data-testid={`tiles-${side}`}>
+      {rows.map((r) => (
+        <TeamTile key={r.id} r={r} hp={vit[r.id] ?? (r.alive ? 100 : 0)} mine={mine} me={r.id === you} freeze={freeze} />
+      ))}
+    </div>
+  );
+}
+
+function TeamTile({ r, hp, mine, me, freeze }: { r: RosterEntry; hp: number; mine: boolean; me: boolean; freeze: boolean }) {
+  const eq = mine && freeze && hp > 0 ? parseEquipment(r.eq) : null;
+  const ranked = !!r.rank && parseRank(r.rank) >= 0;
+  return (
+    <div className={`tile ${hp > 0 ? '' : 'dead'} ${me ? 'me' : ''} ${r.connected ? '' : 'dc'}`} title={`${r.name}${r.bot ? ' (Bot)' : ''}`}>
+      <div className="tile-pic">
+        {hp <= 0 ? <Sym id="skull" size={20} /> : ranked || r.fr ? <RankBadge rank={ranked ? r.rank! : -1} size={28} frame={r.fr} animated={false} /> : <b>{r.bot ? 'BOT' : r.name.slice(0, 2).toUpperCase()}</b>}
+      </div>
+      {mine && (
+        <div className={`tile-hp ${hp <= 25 ? 'low' : ''}`}>
+          <i style={{ width: `${hp}%` }} />
+        </div>
+      )}
+      {eq && (
+        <div className="tile-eq">
+          <WeaponIcon id={eq.primary || eq.pistol} h={11} />
+          <span>${r.money}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Vitals({ game }: { game: Game }) {
   const hp = useHud(game.hud, (s) => s.hp);
   const armor = useHud(game.hud, (s) => s.armor);
@@ -139,7 +186,7 @@ function Vitals({ game }: { game: Game }) {
   return (
     <div className="vitals" data-testid="vitals">
       <div className={`hp ${hp <= 25 ? 'low' : ''}`}>
-        <span className="icon">✚</span>
+        <Sym id="heart" size={20} className="icon" />
         <span className="v" data-testid="hp">
           {hp}
         </span>
@@ -149,7 +196,7 @@ function Vitals({ game }: { game: Game }) {
       </div>
       {!zombie && (
         <div className="armor">
-          <span className="icon">{helmet ? '⛑' : '⛨'}</span>
+          <Sym id={helmet ? 'helmet' : 'kevlar'} size={22} className="icon" />
           <span className="v">{armor}</span>
           <div className="vbar">
             <i style={{ width: `${Math.max(0, Math.min(100, armor))}%` }} />
@@ -162,8 +209,16 @@ function Vitals({ game }: { game: Game }) {
           ${money}
         </div>
       )}
-      {bomb && <div className="badge bomb">BOMBE</div>}
-      {defuser && <div className="badge">ENTSCHÄRFER</div>}
+      {bomb && (
+        <div className="badge bomb">
+          <Sym id="bomb" size={20} /> Bombe
+        </div>
+      )}
+      {defuser && (
+        <div className="badge kit">
+          <Sym id="defuser" size={20} />
+        </div>
+      )}
     </div>
   );
 }
@@ -204,11 +259,18 @@ function Ammo({ game }: { game: Game }) {
   return (
     <div className="ammo" data-testid="ammo">
       <div className="slots">
-        {slots.map((s) => (
-          <div key={s.slot} className={`slot ${s.active ? 'active' : ''}`}>
-            <span className="skey">{s.slot}</span> {s.name}
-          </div>
-        ))}
+        {[1, 2, 3, 4].map((n) => {
+          const list = slots.filter((s) => s.slot === n);
+          if (!list.length) return null;
+          return (
+            <div key={n} className={`slot s${n} ${list.some((s) => s.active) ? 'active' : ''}`}>
+              {list.map((s, i) => (
+                <WeaponIcon key={i} id={s.id} h={n === 1 ? 26 : n === 3 ? 13 : 20} className={s.active ? 'on' : ''} />
+              ))}
+              <span className="skey">{n}</span>
+            </div>
+          );
+        })}
       </div>
       <div className="wname">{name}</div>
       {showAmmo && (
@@ -236,16 +298,59 @@ function Killfeed({ game }: { game: Game }) {
       {feed
         .filter((k) => now - k.t < 7)
         .map((k) => (
-          <div key={k.id} className={`kill ${k.mine ? 'mine' : ''}`}>
+          <div key={k.id} className={`kill ${k.mine ? 'mine' : ''} ${now - k.t > 6.5 ? 'out' : ''}`}>
+            {!!((k.f ?? 0) & KF.BLIND) && <Sym id="blind" />}
             {k.killer && <span className={`t${k.killerTeam}`}>{k.killer}</span>}
-            <span className="weapon">
-              {k.infect ? 'infiziert' : (WEAPON_BY_ID[k.weapon]?.name ?? k.weapon)}
-              {k.wb && ' ⟂'}
-              {k.hs && ' ◎'}
-            </span>
+            {k.assist && (
+              <>
+                <span className="plus">+</span>
+                {!!((k.f ?? 0) & KF.FLASH_ASSIST) && <Sym id="flash" size={14} />}
+                <span className={`t${k.assistTeam}`}>{k.assist}</span>
+              </>
+            )}
+            {!!((k.f ?? 0) & KF.AIR) && <Sym id="air" />}
+            {k.infect ? <span className="weapon">infiziert</span> : ['fall', 'world', 'bomb'].includes(k.weapon) ? <Sym id={k.weapon === 'bomb' ? 'bomb' : 'skull'} /> : <WeaponIcon id={k.weapon} h={WEAPON_BY_ID[k.weapon]?.category === 'grenade' ? 18 : 16} className="weapon" />}
+            {!!((k.f ?? 0) & KF.NOSCOPE) && <Sym id="noscope" />}
+            {!!((k.f ?? 0) & KF.SMOKE) && <Sym id="smoke" />}
+            {k.wb && <Sym id="wall" />}
+            {k.hs && <Sym id="hs" size={19} />}
             <span className={`t${k.victimTeam}`}>{k.victim}</span>
           </div>
         ))}
+    </div>
+  );
+}
+
+/** Nach dem Tod und am Rundenende: wem man wie viel Schaden gemacht hat und umgekehrt */
+function DamageReport({ game }: { game: Game }) {
+  const now = useTicker(500);
+  const r = useHud(game.hud, (s) => s.report);
+  const mvp = useHud(game.hud, (s) => s.mvp);
+  if (!r || now - r.t > 9 || (mvp && now > mvp.t)) return null;
+  const cell = ([d, n]: [number, number]) => (n ? `${d} in ${n}` : '–');
+  return (
+    <div className="dmg-report" data-testid="damage-report">
+      <h4>Schadensbericht</h4>
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th>ausgeteilt</th>
+            <th>eingesteckt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.rows.map((x) => (
+            <tr key={x.name} className={x.alive ? '' : 'dead'}>
+              <td className={`t${x.team}`}>
+                {!x.alive && <Sym id="skull" size={13} />} {x.name}
+              </td>
+              <td>{cell(x.given)}</td>
+              <td>{cell(x.taken)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -767,6 +872,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <RadioMenu game={game} />
       <RoundBar game={game} />
       <Killfeed game={game} />
+      <DamageReport game={game} />
       <Center game={game} />
       <Chat game={game} />
       <Vitals game={game} />

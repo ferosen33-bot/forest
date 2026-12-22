@@ -108,6 +108,7 @@ export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: 
     case 'buy':
       return !!me && (e.p === me.id || players.get(e.p)?.team === me.team);
     case 'flash':
+    case 'report':
       return !!me && e.p === me.id;
     case 'radio':
       return !!me && me.team !== 0 && players.get(e.p)?.team === me.team;

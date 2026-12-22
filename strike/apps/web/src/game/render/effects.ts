@@ -1,7 +1,8 @@
 import { GroundFires } from './groundFire';
 import * as THREE from 'three';
 import { BloodDecals } from './bloodDecals';
-import { GRENADE_RULES, MATERIALS, type MaterialId } from '@strike/shared';
+import { MATERIALS, type MaterialId } from '@strike/shared';
+import { SmokeClouds } from './smoke';
 
 /** Wiederverwendete (gepoolte) Effekte in der Welt: Tracer, Einschläge, Partikel, Rauch, Explosionen. */
 
@@ -14,26 +15,6 @@ function radialTexture(inner: string, outer: string, size = 64) {
   g.addColorStop(1, outer);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function smokeTexture() {
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const ctx = c.getContext('2d')!;
-  for (let i = 0; i < 26; i++) {
-    const x = s / 2 + (Math.random() - 0.5) * s * 0.45,
-      y = s / 2 + (Math.random() - 0.5) * s * 0.45,
-      r = s * (0.18 + Math.random() * 0.22);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.22)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, s, s);
-  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -242,15 +223,6 @@ const SURFACE_COLORS: Record<string, number> = { stone: 0xb8a890, metal: 0xffd27
 const _o = new THREE.Object3D();
 const _v = new THREE.Vector3();
 
-export interface SmokeVisual {
-  id: number;
-  group: THREE.Group;
-  sprites: THREE.Sprite[];
-  born: number;
-  until: number;
-  seen: number;
-}
-
 export class Effects {
   readonly group = new THREE.Group();
   private tracers: { mesh: THREE.Mesh; t: number; from: THREE.Vector3; to: THREE.Vector3; len: number; speed: number }[] = [];
@@ -271,9 +243,9 @@ export class Effects {
   private holeCount = 0;
   private lightLevel = new THREE.Color(1, 1, 1);
   private flashes: { light: THREE.PointLight; sprite: THREE.Sprite; t: number; dur: number }[] = [];
-  readonly smokes = new Map<number, SmokeVisual>();
+  /** Rauchwolken (gezeichnet vom SmokePass, nicht Teil der Szene) */
+  readonly smokes = new SmokeClouds();
   readonly fires: GroundFires;
-  private smokeTex = smokeTexture();
   private flareTex = radialTexture('rgba(255,236,190,1)', 'rgba(255,140,40,0)');
   private maxParticles: number;
   private tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -578,50 +550,7 @@ export class Effects {
     f.light.intensity = 80;
   }
 
-  /** Rauchwolken aus dem Snapshot synchronisieren (Server ist maßgeblich). */
-  syncSmokes(list: [number, number, number, number, number][] | undefined, now: number) {
-    const seen = new Set<number>();
-    for (const [id, x, y, z, left] of list ?? []) {
-      seen.add(id);
-      let s = this.smokes.get(id);
-      if (!s) {
-        s = this.makeSmoke(id, new THREE.Vector3(x, y, z), now, now + left);
-        this.smokes.set(id, s);
-      }
-      s.until = now + left;
-      s.seen = now;
-    }
-    for (const [id, s] of this.smokes)
-      if (!seen.has(id) && now - s.seen > 0.5) {
-        s.group.removeFromParent();
-        for (const sp of s.sprites) sp.material.dispose();
-        this.smokes.delete(id);
-      }
-  }
-
-  private makeSmoke(id: number, pos: THREE.Vector3, now: number, until: number): SmokeVisual {
-    const g = new THREE.Group();
-    g.position.copy(pos);
-    const R = GRENADE_RULES.smokeRadius;
-    const count = this.quality === 'low' ? 26 : this.quality === 'medium' ? 40 : 60;
-    const sprites: THREE.Sprite[] = [];
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.SpriteMaterial({ map: this.smokeTex, color: 0xb9bcc0, transparent: true, depthWrite: false, opacity: 0 });
-      const s = new THREE.Sprite(m);
-      const a = Math.random() * Math.PI * 2,
-        r = Math.sqrt(Math.random()) * R * 0.8;
-      s.position.set(Math.cos(a) * r, Math.random() * R * 0.75 - 0.3, Math.sin(a) * r);
-      s.userData.base = s.position.clone();
-      s.userData.spin = (Math.random() - 0.5) * 0.3;
-      s.scale.setScalar(R * (0.9 + Math.random() * 0.7));
-      g.add(s);
-      sprites.push(s);
-    }
-    this.group.add(g);
-    return { id, group: g, sprites, born: now, until, seen: now };
-  }
-
-  update(dt: number, now: number) {
+  update(dt: number) {
     this.gore.update(dt);
     for (const tr of this.tracers) {
       if (tr.t >= 1) continue;
@@ -722,18 +651,6 @@ export class Effects {
     geo.attributes.alpha.needsUpdate = true;
     geo.attributes.kind.needsUpdate = true;
     void n;
-    for (const s of this.smokes.values()) {
-      const age = now - s.born;
-      const left = s.until - now;
-      const fade = Math.min(1, age / 1.2) * Math.min(1, Math.max(0, left / 2));
-      for (const sp of s.sprites) {
-        const b = sp.userData.base as THREE.Vector3;
-        const grow = Math.min(1, age / 1.5);
-        sp.position.set(b.x * (0.3 + grow * 0.7), b.y * (0.3 + grow * 0.7) + Math.sin(now * 0.3 + b.x) * 0.1, b.z * (0.3 + grow * 0.7));
-        sp.material.rotation += sp.userData.spin * dt;
-        sp.material.opacity = 0.62 * fade;
-      }
-    }
   }
 
   setPixelScale(heightPx: number, fovDeg: number) {
