@@ -98,6 +98,32 @@ test('Fadenkreuz-Code übernehmen und Waffen-Skin wählen (bleibt nach Neuladen)
   expect(s.emblemFrame).toBe('');
 });
 
+test('Menü-Figur folgt Team und Loadout; Team-Vorstellung zum Matchstart gegen Bots', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Die Vorstellung gibt es erst ab Effektstufe „mittel“
+  await lowGraphics(page, { effects: 'medium', playerName: 'Vorsteller' });
+  await page.goto('/');
+  const stage = page.getByTestId('menu-stage');
+  await expect(stage).toHaveClass(/ready/, { timeout: 60_000 });
+  await expect(stage).toContainText('Ravager AR');
+  await page.click('[data-testid=stage-team-2]');
+  await expect(stage).not.toContainText('Ravager AR');
+  await expect(page.getByTestId('stage-team-2')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=play-offline-bots]');
+  const intro = page.getByTestId('team-intro');
+  await expect(intro).toBeVisible({ timeout: 90_000 });
+  const names = await intro.locator('.intro-names b').allTextContents();
+  expect(names).toHaveLength(5);
+  expect(names.filter((n) => n.startsWith('BOT '))).toHaveLength(4);
+  expect(names[2]).toBe('Vorsteller');
+  // Sie räumt das Bild von selbst wieder frei
+  await expect(intro).toHaveCount(0, { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
 test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

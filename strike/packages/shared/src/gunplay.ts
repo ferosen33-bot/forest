@@ -133,6 +133,8 @@ export interface ShotRequest {
   /** Streuungsradius (Grad) zum Schusszeitpunkt */
   inaccuracy: number;
   seed: number;
+  /** Augpunkt so viele Ticks vor der Position nach dem Kommando (Klick zwischen zwei Ticks), sonst 0 */
+  back: number;
 }
 
 export interface WeaponStepResult {
@@ -176,7 +178,7 @@ export const weaponSpeedScale = (g: GunState) => {
  * Ein Tick der Waffenlogik. Feuerrate, Magazin, Nachladen und Wechsel werden hier erzwungen –
  * der Server nutzt exakt diese Funktion, daher sind manipulierte Schussfrequenzen wirkungslos.
  */
-export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionContext, playerSeed: number, opts?: { canFire?: boolean }): WeaponStepResult {
+export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionContext, playerSeed: number, opts?: { canFire?: boolean; aim?: { yaw: number; pitch: number } }): WeaponStepResult {
   const res: WeaponStepResult = { shots: [], throwGrenade: null, melee: null, events: [] };
   g.time += dt;
   const canFire = opts?.canFire ?? true;
@@ -220,7 +222,8 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
   // Rückstoß- und Streuungserholung
   const sinceShot = g.time - g.lastShot;
   g.accum = Math.max(0, g.accum - def.spread.recovery * dt);
-  if (sinceShot > def.fireInterval * 1.15) {
+  // erst wenn eine Gelegenheit zum Weiterschießen ausgelassen wurde (bei Dauerfeuer liegt der nächste Schuss höchstens einen Tick später)
+  if (sinceShot > Math.max(def.fireInterval * 1.15, def.fireInterval + dt)) {
     const k = Math.exp(-def.recoilRecovery * dt);
     g.recoilPitch *= k;
     g.recoilYaw *= k;
@@ -293,12 +296,15 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
     const idx = Math.min(Math.floor(g.shotsFired), def.pattern.length - 1);
     const [py, pp] = def.pattern[idx];
     // Schuss geht in aktuelle Blickrichtung inkl. bisherigem Rückstoß; danach steigt der Rückstoß.
+    const clicked = attackPressed && !!cmd.click;
+    const aim = clicked && opts?.aim ? opts.aim : cmd;
     const shot: ShotRequest = {
       weapon: def,
-      yaw: cmd.yaw - g.recoilYaw * DEG,
-      pitch: cmd.pitch + g.recoilPitch * DEG,
+      yaw: aim.yaw - g.recoilYaw * DEG,
+      pitch: aim.pitch + g.recoilPitch * DEG,
       inaccuracy: inacc,
       seed: hash32(playerSeed, g.shotCounter, cmd.seq),
+      back: clicked ? cmd.click![0] : 0,
     };
     res.shots.push(shot);
     g.shotCounter++;
@@ -308,7 +314,8 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
     g.shotsFired += 1;
     g.accum = Math.min(def.spread.max, g.accum + def.spread.perShot);
     g.lastShot = g.time;
-    g.nextFire = g.time + def.fireInterval;
+    // Dauerfeuer: Die Feuerrate zählt ab dem Zeitpunkt, an dem der Schuss fällig war – sonst rundet jeder Tick sie nach unten
+    g.nextFire = (attackPressed ? g.time : Math.max(g.nextFire, g.drawEnd, g.time - dt)) + def.fireInterval;
     if (def.category === 'sniper') g.zoom = g.zoom >= 0 ? g.zoom : -1;
   }
   return res;

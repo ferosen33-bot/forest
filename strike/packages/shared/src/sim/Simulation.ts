@@ -11,7 +11,7 @@ import {
   type ShotRequest,
 } from '../gunplay';
 import { playerHitboxes, rayHitboxes } from '../hitbox';
-import { BTN, cmdAxes, emptyCmd, type UserCmd } from '../input';
+import { BTN, clickAim, cmdAxes, emptyCmd, trailPoint, type UserCmd } from '../input';
 import { getMap } from '../maps';
 import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from '../math';
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
@@ -172,6 +172,7 @@ export class Simulation {
       gun: newGunState(),
       queue: [],
       lastSeq: -1,
+      trail: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }],
       tokens: GAME.maxCmdBurst,
       lastButtons: 0,
       stats: newStats(),
@@ -367,6 +368,8 @@ export class Simulation {
   /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
   processCmd(p: SimPlayer, cmd: UserCmd) {
     p.lastSeq = Math.max(p.lastSeq, cmd.seq);
+    const aim = cmd.click ? clickAim(cmd, p.yaw, p.pitch) : undefined;
+    p.trail = [this.eyePos(p), p.trail[0]];
     p.yaw = cmd.yaw;
     p.pitch = cmd.pitch;
     if (!p.alive) {
@@ -421,7 +424,7 @@ export class Simulation {
 
     // Waffe
     const m = { speed: horizontalSpeed(p.move), maxSpeed: maxGroundSpeed(inp, p.move.duck), onGround: p.move.onGround, duck: p.move.duck, fatigue: p.move.fatigue };
-    const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4 });
+    const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4, aim });
     for (const e of res.events) {
       if (e === 'reload' || e === 'draw' || e === 'dry')
         this.events.push({ e: 'snd', s: e, x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
@@ -474,7 +477,7 @@ export class Simulation {
   private fireShot(p: SimPlayer, shot: ShotRequest, viewTick: number) {
     p.stats.shots++;
     p.lastFireTick = this.tick;
-    const eye = this.eyePos(p);
+    const eye = shot.back > 0 ? trailPoint(this.eyePos(p), p.trail[0], p.trail[1], shot.back) : this.eyePos(p);
     const def = shot.weapon;
     const dirs = shotDirections(shot);
     const ends: [number, number, number][] = [];

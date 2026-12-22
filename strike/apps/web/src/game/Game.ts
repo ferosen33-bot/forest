@@ -59,7 +59,7 @@ import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
-import { HudStore, MVP_DELAY, MVP_SHOW, type KillEntry, type ReportRow } from './hudStore';
+import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
@@ -1192,18 +1192,69 @@ export class Game {
   }
 
   private hideMvp() {
-    this.mvpStage?.hide();
+    if (!this.hud.get().intro) this.mvpStage?.hide();
     if (this.hud.get().mvp) this.hud.patch({ mvp: null });
   }
 
+  /** Zu Beginn der ersten Runde einmal das eigene Team zeigen (nicht im sparsamen Grafikprofil) */
+  private introDone = false;
+  private introDrawn = false;
+  private checkIntro(now: number) {
+    if (this.introDone) return;
+    const { round: r, loading } = this.hud.get();
+    if (!r || loading || !this.nameOf.size || r.phase === 'warmup') return;
+    this.introDone = true;
+    if ((this.info?.mode !== 'casual' && this.info?.mode !== 'competitive') || this.bench || this.s.effects === 'low') return;
+    if (r.phase !== 'freeze' || r.round !== 1 || r.timeLeft < 4 || (this.team !== 1 && this.team !== 2)) return;
+    const team = this.team;
+    // man selbst steht in der Mitte
+    const mates = [...this.nameOf.values()].filter((p) => p.team === team && p.id !== this.you).slice(0, 4);
+    const me = this.nameOf.get(this.you);
+    const row = me ? [...mates.slice(0, Math.floor(mates.length / 2)), me, ...mates.slice(Math.floor(mates.length / 2))] : mates;
+    if (!row.length) return;
+    const arms = team === 1 ? ['ak', 'awm', 'mako', 'falcon'] : ['m4', 'awm', 'mako', 'm4'];
+    this.mvpStage ??= new MvpStage(this.rs.renderer);
+    this.introDrawn = false;
+    this.mvpStage.showLine(
+      this.charKind(team, 0),
+      row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id })),
+      this.vm?.scene.environment ?? null,
+    );
+    this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr })) } });
+  }
+  hideIntro() {
+    if (!this.hud.get().intro) return;
+    this.mvpStage?.hide();
+    this.hud.patch({ intro: null });
+  }
+
   private drawMvp(dt: number, now: number) {
+    const intro = this.hud.get().intro;
+    if (intro) {
+      // Die Zeit läuft erst ab dem ersten fertigen Bild (Figuren aufbauen dauert auf schwachen Rechnern)
+      if (!this.introDrawn) {
+        if (!document.getElementById('intro-slot')) return;
+        this.introDrawn = true;
+        this.drawStage(0, 'intro-slot', 0.01);
+        this.hud.patch({ intro: { ...intro, t: performance.now() / 1000 } });
+        return;
+      }
+      if (now > intro.t + INTRO_SHOW) return this.hideIntro();
+      this.drawStage(dt, 'intro-slot', Math.max(0.01, Math.min((now - intro.t) / 0.35, (intro.t + INTRO_SHOW - now) / 0.35)));
+      return;
+    }
     const m = this.hud.get().mvp;
     if (m && now > m.t + MVP_SHOW) return this.hideMvp();
-    const slot = m && now >= m.t ? document.getElementById('mvp-slot') : null;
+    if (m && now >= m.t) this.drawStage(dt, 'mvp-slot', (now - m.t) / 0.25);
+  }
+
+  /** Kleine Szene genau in das Bildfeld der Einblendung zeichnen */
+  private drawStage(dt: number, slotId: string, fade: number) {
+    const slot = document.getElementById(slotId);
     if (!slot) return;
     const a = slot.getBoundingClientRect(),
       c = this.canvas.getBoundingClientRect();
-    this.mvpStage!.render(dt, { x: a.left - c.left, y: a.top - c.top, w: a.width, h: a.height }, (now - m!.t) / 0.25);
+    this.mvpStage!.render(dt, { x: a.left - c.left, y: a.top - c.top, w: a.width, h: a.height }, fade);
   }
 
   private pushChat(c: { from?: string; text: string; team?: boolean; kind: 'info' | 'warn' | 'round' | 'chat' }) {
@@ -1222,6 +1273,7 @@ export class Game {
           this.pushChat({ text: 'Kaufen ist hier oder jetzt nicht möglich', kind: 'warn' });
           return;
         }
+        this.hideIntro();
         this.hud.set({ buyOpen: !h.buyOpen });
         if (!h.buyOpen) this.input.unlock();
         break;
@@ -1415,6 +1467,7 @@ export class Game {
     this.pred.decaySmoothing(dt);
     this.updateCamera(alpha, dt, now / 1000);
     this.updateRemotes(now, dt);
+    this.input.seen = { back: 2 - alpha, view: this.renderTick(now) };
     this.loose.update(dt);
     this.ground?.update(dt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
     this.updateWorldBits(dt, now / 1000);
@@ -1438,7 +1491,7 @@ export class Game {
 
   private tick(nowSec: number) {
     const pred = this.pred!;
-    const { buttons, sw } = this.input.sampleButtons();
+    const { buttons, sw, click } = this.input.sampleButtons();
     const h = this.hud.get();
     const blocked = h.buyOpen || h.chatOpen || !!h.result;
     const cmd: UserCmd = {
@@ -1449,6 +1502,11 @@ export class Game {
       viewTick: Number.isNaN(this.serverTickOffset) ? 0 : Math.max(0, this.renderTick(performance.now())),
       sw,
     };
+    // Klick zwischen zwei Ticks: Blickrichtung und Bild dieses Augenblicks mitschicken
+    if (click && cmd.buttons & BTN.ATTACK && !Number.isNaN(this.serverTickOffset)) {
+      cmd.click = [click.back, ((click.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), click.pitch];
+      cmd.viewTick = Math.max(0, click.view);
+    }
     if (cmd.buttons & BTN.INSPECT && pred.alive) this.vm?.inspect();
     if (this.killcam && (pred.alive || (cmd.buttons & BTN.JUMP && nowSec - this.killcam.startedAt / 1000 > 0.4))) this.endKillcam();
     if (this.kcPending && (pred.alive || nowSec * 1000 >= this.kcPending.at)) {
@@ -1515,7 +1573,7 @@ export class Game {
   private localShot(shot: ReturnType<typeof shotDirections> extends never ? never : Parameters<typeof shotDirections>[0], nowSec: number) {
     const pred = this.pred!;
     const def: WeaponDef = shot.weapon;
-    const eye = { x: pred.move.pos.x, y: pred.move.pos.y + eyeHeight(pred.move.duck), z: pred.move.pos.z };
+    const eye = pred.shotEye(shot.back);
     this.vm?.onShot(def);
     audio.gunshot(def, null, true);
     if (def.category === 'knife' || def.category === 'grenade') return;
@@ -1978,6 +2036,7 @@ export class Game {
       this.fragLevel = lv;
     }
     this.updateVit(now / 1000);
+    this.checkIntro(now / 1000);
     this.hud.patch({
       alive: pred.alive,
       hp: me ? Math.round(me.hp) : 0,

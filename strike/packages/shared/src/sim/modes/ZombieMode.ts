@@ -35,6 +35,14 @@ interface Npc {
   stunUntil: number;
 }
 
+/** Hordenfaktor einer Map; ein Paar gilt für bis zu 6 bzw. ab 14 Überlebende beim Start, dazwischen gleitend */
+export function hordeFactor(h: number | [number, number] | undefined, humans: number): number {
+  if (h === undefined) return 1;
+  if (typeof h === 'number') return h;
+  const t = Math.min(1, Math.max(0, (humans - 6) / 8));
+  return h[0] + (h[1] - h[0]) * t;
+}
+
 /**
  * Zombie Escape: Überlebende (Team 1) folgen einer Fluchtroute aus Abschnitten (Halten, Schalter, Evakuierung),
  * Zombies (Team 2 – Spieler & serverseitige NPC-Horde) infizieren sie. Infizierte wechseln sofort die Seite.
@@ -438,7 +446,7 @@ export class ZombieMode implements GameMode {
     const ramp = Math.min(1, 0.2 + (now - this.liveAt) / 90);
     // Kleine Gruppen: die festen Anteile (Grundbestand, Etappenzuschlag, Welle) mit der Startgröße abschwächen
     const small = Math.min(1, Math.max(ZOMBIE.smallGroupMin, this.startHumans / ZOMBIE.smallGroupFull));
-    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp * (this.sim.map.ze?.horde ?? 1);
+    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp * hordeFactor(this.sim.map.ze?.horde, this.startHumans);
     const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
     const alive = this.npcs.filter((n) => n.alive).length;
     if (alive < want && this.sim.tick % 24 === 0 && now >= this.calmUntil) this.spawnNpc(humans);

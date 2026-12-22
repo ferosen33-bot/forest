@@ -62,6 +62,8 @@ export interface SimPlayer {
   gun: GunState;
   queue: UserCmd[];
   lastSeq: number;
+  /** Augpunkte nach den beiden vorigen Kommandos (für Klicks zwischen zwei Ticks) */
+  trail: [Vec3, Vec3];
   tokens: number;
   lastButtons: number;
   stats: PlayerStats;

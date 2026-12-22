@@ -1,13 +1,10 @@
-/** Rein CSS-basierter, animierter Hintergrund (keine Fremd-Assets, kaum GPU-Last im Menü). */
-export function MenuBackground() {
+import street from '../assets/menu/street.jpg';
+
+/** Hintergrund: eigene Aufnahme der Map Neon (im Spiel erzeugt, Tiefenunschärfe nachträglich); auf Unterseiten abgedunkelt */
+export function MenuBackground({ home }: { home: boolean }) {
   return (
-    <div className="menu-bg" aria-hidden>
-      <div className="menu-bg-sky" />
-      <div className="menu-bg-sun" />
-      <div className="menu-bg-skyline far" />
-      <div className="menu-bg-skyline near" />
-      <div className="menu-bg-grid" />
-      <div className="menu-bg-scan" />
+    <div className={`menu-bg ${home ? 'home' : ''}`} aria-hidden>
+      <img className="menu-bg-pic" src={street} alt="" />
       <div className="menu-bg-vignette" />
     </div>
   );

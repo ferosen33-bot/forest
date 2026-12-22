@@ -19,6 +19,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { StatsScreen } from "./screens/StatsScreen";
 import { UnrankedScreen } from "./screens/UnrankedScreen";
 import { MenuBackground } from "./MenuBackground";
+import { MenuStage } from "./MenuStage";
 import { BrandMark, Wordmark } from "./brand";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { AdminScreen } from "./screens/AdminScreen";
@@ -107,7 +108,7 @@ export function App() {
 
   return (
     <div className="menu-root">
-      <MenuBackground />
+      <MenuBackground home={screen === "menu"} />
       <header className="topbar">
         <div className="logo" onClick={() => setScreen("menu")}>
           <BrandMark size={34} />
@@ -231,21 +232,11 @@ function MainMenu({ nav }: { nav: Nav }) {
       </nav>
       <section className="hero" aria-label="Spielvorstellung">
         <div className="hero-mark">
-          <BrandMark size={110} />
           <Wordmark big />
+          <div className="hero-line" />
+          <div className="hero-tag">Taktischer 5v5-Shooter · nahe Zukunft</div>
         </div>
-        <div className="hero-line" />
-        <div className="hero-tag">Taktischer 5v5-Shooter · nahe Zukunft</div>
-        <div className="hero-teams">
-          <div className="team-chip raven">
-            <b>RAVEN</b>
-            <span>Angreifer · legen die Bombe</span>
-          </div>
-          <div className="team-chip aegis">
-            <b>AEGIS</b>
-            <span>Verteidiger · halten die Plätze</span>
-          </div>
-        </div>
+        <MenuStage />
       </section>
     </div>
   );

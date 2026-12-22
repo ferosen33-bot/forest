@@ -87,7 +87,7 @@ describe('Waffen', () => {
   });
 
   it('Streuung ist reproduzierbar (Seed)', () => {
-    const s = { weapon: WEAPON_BY_ID.breacher, yaw: 0, pitch: 0, inaccuracy: 3, seed: 42 };
+    const s = { weapon: WEAPON_BY_ID.breacher, yaw: 0, pitch: 0, inaccuracy: 3, seed: 42, back: 0 };
     expect(shotDirections(s)).toEqual(shotDirections(s));
     expect(shotDirections(s)).toHaveLength(9);
   });

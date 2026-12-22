@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { anglesFromDir, Simulation, ZE_MUTATIONS, ZOMBIE_MAPS, ZombieMode, ZOMBIE, type SimEvent } from '../src';
+import { anglesFromDir, hordeFactor, Simulation, ZE_MUTATIONS, ZOMBIE_MAPS, ZombieMode, ZOMBIE, type SimEvent } from '../src';
 import { BTN, cmd, drive, resetSeqs } from './simhelpers';
 
 beforeEach(() => resetSeqs());
 
 describe('Zombie Escape', () => {
+  it('Hordenfaktor: fester Wert oder gleitend von kleinen zu großen Gruppen', () => {
+    expect(hordeFactor(undefined, 9)).toBe(1);
+    expect(hordeFactor(1.28, 3)).toBe(1.28);
+    expect([2, 6, 10, 14, 20].map((n) => +hordeFactor([1, 0.8], n).toFixed(3))).toEqual([1, 1, 0.9, 0.8, 0.8]);
+  });
+
   it('Countdown → Mutterzombie → Klauentreffer infiziert', () => {
     const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak' });
     const ps = [0, 1, 2, 3, 4].map((i) => sim.addPlayer({ name: `P${i}` }));

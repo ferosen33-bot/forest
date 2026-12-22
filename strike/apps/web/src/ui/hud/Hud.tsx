@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
+import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
-import { MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
+import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { benchText } from '../../game/benchmark';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
@@ -578,6 +578,35 @@ function RadioLog({ game }: { game: Game }) {
   );
 }
 
+/** Vorstellung des eigenen Teams zu Beginn der ersten Runde; die Figuren zeichnet render/mvpStage.ts in das Bildfeld */
+function TeamIntro({ game }: { game: Game }) {
+  const now = useTicker(100);
+  const m = useHud(game.hud, (s) => s.intro);
+  const mapName = useHud(game.hud, (s) => s.mapName);
+  const mode = useHud(game.hud, (s) => s.mode);
+  if (!m) return null; // Game.ts nimmt die Einblendung wieder weg
+  return (
+    <div className={`intro t${m.team} ${now > m.t + INTRO_SHOW - 0.35 ? 'out' : ''}`} data-testid="team-intro">
+      <div className="intro-head">
+        <span>
+          {mapName} · {MODE_NAMES[mode]}
+        </span>
+        <h2>{TEAM_NAMES.bomb[m.team]}</h2>
+        <span>{TEAM_ROLE[m.team]}: {m.team === 1 ? 'Legt die Bombe auf Platz A oder B' : 'Haltet die Plätze A und B'}</span>
+      </div>
+      <div className="intro-pic" id="intro-slot" />
+      <div className="intro-names">
+        {m.players.map((p) => (
+          <div key={p.id} className={p.me ? 'me' : ''}>
+            {(p.frame || (p.rank && parseRank(p.rank) >= 0)) && <RankBadge rank={p.rank && parseRank(p.rank) >= 0 ? p.rank : -1} size={34} frame={p.frame} animated={false} />}
+            <b>{p.name}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function MvpPanel({ game }: { game: Game }) {
   const now = useTicker(100);
   const m = useHud(game.hud, (s) => s.mvp);
@@ -864,6 +893,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       )}
       <HitAndDamage game={game} />
       {!result && <MvpPanel game={game} />}
+      {!result && <TeamIntro game={game} />}
       <div className="tl">
         <Minimap game={game} />
         <VoicePanel game={game} />

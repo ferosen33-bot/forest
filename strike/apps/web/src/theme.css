@@ -138,56 +138,44 @@ select:focus {
   outline: 1px solid var(--aegis);
 }
 
-/* ------------------------------------------------------------------ Menü-Hintergrund: Stadt der nahen Zukunft in der Dämmerung */
-.menu-bg-sky {
-  background:
-    radial-gradient(ellipse 60% 40% at 70% 78%, rgba(255, 140, 70, 0.55), transparent 70%),
-    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(25, 211, 255, 0.16), transparent 70%),
-    linear-gradient(180deg, #05080d 0%, #0b1622 38%, #163246 62%, #3d5a6a 76%, #e0905c 90%, #1a120e 100%);
-}
-.menu-bg-sun {
-  left: 66%;
-  top: 64%;
-  width: 340px;
-  height: 340px;
-  background: radial-gradient(circle, rgba(255, 220, 170, 0.95) 0%, rgba(255, 150, 80, 0.4) 30%, transparent 68%);
-}
-.menu-bg-skyline {
-  background-color: #0a1018;
-  background-image:
-    repeating-linear-gradient(0deg, transparent 0 11px, rgba(127, 230, 255, 0.09) 11px 12px),
-    repeating-linear-gradient(90deg, transparent 0 22px, rgba(0, 0, 0, 0.35) 22px 24px);
-  box-shadow: inset 0 2px 0 rgba(127, 230, 255, 0.25);
-}
-.menu-bg-skyline.far {
-  background-color: #162536;
-  opacity: 0.7;
-}
-.menu-bg-grid {
-  background:
-    repeating-linear-gradient(90deg, rgba(25, 211, 255, 0.16) 0 1px, transparent 1px 70px),
-    repeating-linear-gradient(0deg, rgba(25, 211, 255, 0.12) 0 1px, transparent 1px 46px),
-    linear-gradient(180deg, #0c141c, #05080c);
-}
-.menu-bg-vignette {
-  background:
-    linear-gradient(90deg, rgba(4, 7, 11, 0.9) 0%, rgba(4, 7, 11, 0.55) 30%, transparent 60%),
-    radial-gradient(ellipse at 60% 50%, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
-}
-.menu-bg-scan {
+/* ------------------------------------------------------------------ Menü-Hintergrund: Straße aus der Map Neon */
+.menu-bg-pic {
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 40%, rgba(127, 230, 255, 0.07) 50%, transparent 60%);
-  background-size: 250% 100%;
-  animation: scan 9s ease-in-out infinite;
-  mix-blend-mode: screen;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 60%;
+  animation: menu-drift 48s ease-in-out infinite alternate;
 }
-@keyframes scan {
+.menu-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.72);
+  transition: opacity 0.4s;
+}
+.menu-bg.home::after {
+  opacity: 0;
+}
+.menu-bg-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(4, 7, 11, 0.94) 0%, rgba(4, 7, 11, 0.72) 26%, rgba(4, 7, 11, 0.12) 52%, transparent 70%),
+    linear-gradient(0deg, rgba(4, 7, 11, 0.75) 0%, transparent 26%, transparent 80%, rgba(4, 7, 11, 0.7) 100%);
+}
+@keyframes menu-drift {
   from {
-    background-position: 120% 0;
+    transform: scale(1.03);
   }
   to {
-    background-position: -120% 0;
+    transform: scale(1.1) translateX(-1%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-bg-pic {
+    animation: none;
   }
 }
 
@@ -246,18 +234,24 @@ select:focus {
   letter-spacing: 0.08em;
 }
 .hero {
+  position: relative;
   flex: 1;
   min-width: 0;
-  margin-top: 6vh;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 640px;
+  align-self: stretch;
+  min-height: calc(100vh - 112px);
 }
 .hero-mark {
+  position: absolute;
+  left: 0;
+  top: 5vh;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 22px;
+  flex-direction: column;
+  gap: 16px;
+  pointer-events: none;
+}
+.hero-mark .wordmark.big {
+  font-size: clamp(30px, 4vw, 60px);
 }
 .hero-tag {
   font-family: var(--display);
@@ -271,40 +265,70 @@ select:focus {
   width: 220px;
   background: var(--signal);
 }
-.hero-teams {
-  display: flex;
-  gap: 12px;
+/* Eigene Figur im Hauptmenü */
+.stage {
+  position: absolute;
+  inset: -18px -28px -28px 0;
 }
-.team-chip {
+.stage-pic {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.5s,
+    transform 0.5s;
+}
+.stage.ready .stage-pic {
+  opacity: 1;
+  transform: none;
+}
+.stage-pic:active {
+  cursor: grabbing;
+}
+.stage-pic canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stage-bar {
+  position: absolute;
+  right: 28px;
+  bottom: 30px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.stage-teams {
+  display: flex;
+}
+.stage-teams button {
+  border: 0;
+  padding: 10px 20px;
+  font: 700 14px var(--display);
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  background: rgba(8, 12, 18, 0.72);
+  cursor: pointer;
+}
+.stage-teams button.t1.on {
+  color: #180a02;
+  background: var(--raven);
+}
+.stage-teams button.t2.on {
+  color: #021218;
+  background: var(--aegis);
+}
+.stage-gun {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--panel);
-  backdrop-filter: blur(10px);
-  clip-path: var(--chamfer);
-  min-width: 220px;
-}
-.team-chip b {
-  font-family: var(--display);
-  letter-spacing: 0.14em;
-  font-size: 16px;
-}
-.team-chip span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.team-chip.raven {
-  box-shadow: inset 3px 0 0 var(--raven);
-}
-.team-chip.raven b {
-  color: var(--raven);
-}
-.team-chip.aegis {
-  box-shadow: inset 3px 0 0 var(--aegis);
-}
-.team-chip.aegis b {
-  color: var(--aegis);
+  gap: 12px;
+  padding: 0 16px;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(8, 12, 18, 0.72);
 }
 @media (max-width: 1000px) {
   .hero {
@@ -1643,5 +1667,91 @@ select:focus {
 @media (max-width: 900px) {
   .buy-team {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ── Team-Vorstellung zum Matchstart ─────────────────────── */
+.intro {
+  --c: var(--raven);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -52%);
+  width: min(1120px, 88vw);
+  color: var(--text);
+  pointer-events: none;
+  animation: intro-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: opacity 0.35s;
+}
+.intro.t2 {
+  --c: var(--aegis);
+}
+.intro.out {
+  opacity: 0;
+}
+/* solange nur die Vorstellung zeigen, Minimap und Fadenkreuz lägen darüber */
+.hud:has(.intro) .minimap,
+.hud:has(.intro) .xh-wrap {
+  opacity: 0;
+}
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%);
+  }
+}
+.intro-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 24px;
+  background: rgba(6, 9, 13, 0.9);
+  border-top: 3px solid var(--c);
+  font-size: 14px;
+  color: #c9d4e0;
+}
+.intro-head > span {
+  flex: 1;
+}
+.intro-head > span:last-child {
+  text-align: right;
+}
+.intro-head h2 {
+  margin: 0;
+  font-size: 34px;
+  letter-spacing: 0.2em;
+  color: var(--c);
+}
+.intro-pic {
+  height: min(50vh, 460px);
+}
+.intro-names {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  background: rgba(6, 9, 13, 0.9);
+  border-bottom: 3px solid var(--c);
+}
+.intro-names > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  min-width: 0;
+  font-size: 15px;
+}
+.intro-names b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.intro-names .me {
+  background: color-mix(in srgb, var(--c) 26%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    animation: none;
   }
 }

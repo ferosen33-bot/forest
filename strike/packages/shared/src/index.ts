@@ -28,6 +28,6 @@ export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';
 export { Simulation, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
-export { ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
+export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';
 export { BotBrain } from './sim/bots';

@@ -304,8 +304,8 @@ export class FriendsHost implements GameConnection {
     if (Array.isArray(pr.c)) {
       for (const raw of (pr.c as unknown[]).slice(-CMD_WINDOW)) {
         if (!Array.isArray(raw)) continue;
-        const [seq, buttons, yaw, pitch, viewTick, sw] = raw as number[];
-        const cmd = sanitizeCmd({ seq, buttons, yaw, pitch, viewTick, sw });
+        const [seq, buttons, yaw, pitch, viewTick, sw, ...click] = raw as number[];
+        const cmd = sanitizeCmd({ seq, buttons, yaw, pitch, viewTick, sw, click });
         if (cmd) this.localSim.queueCmd(r.pid, cmd);
       }
     }
@@ -734,7 +734,7 @@ export class FriendsClient implements GameConnection {
     for (const c of cmds) if (!this.cmds.length || c.seq > this.cmds[this.cmds.length - 1].seq) this.cmds.push(c);
     while (this.cmds.length > CMD_WINDOW) this.cmds.shift();
     const q = (v: number, f: number) => Math.round(v * f) / f;
-    this.push({ c: this.cmds.map((c) => [c.seq, c.buttons, q(c.yaw, 1e4), q(c.pitch, 1e4), q(c.viewTick, 100), c.sw]), t: Math.round(performance.now()) || 1 });
+    this.push({ c: this.cmds.map((c) => [c.seq, c.buttons, q(c.yaw, 1e4), q(c.pitch, 1e4), q(c.viewTick, 100), c.sw, ...(c.click ?? []).map((v) => q(v, 1e4))]), t: Math.round(performance.now()) || 1 });
   }
   buy(item: string) {
     this.push({ ba: [++this.seqs.b, item] });

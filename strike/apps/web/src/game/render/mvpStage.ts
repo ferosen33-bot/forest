@@ -4,6 +4,22 @@ import { CharacterModel, type CharKind } from './characters';
 
 const NO_WEAPON_IDS = new Set(['claws']);
 
+/** Eine Figur der Aufstellung */
+export interface StageFigure {
+  weapon: WeaponDef | null;
+  skinOf: (w: string) => string | undefined;
+  seed: number;
+}
+interface Placed {
+  model: CharacterModel;
+  weapon: WeaponDef | null;
+  x: number;
+  yaw: number;
+}
+/** Abstand der Figuren in der Aufstellung (m) */
+const LINE_GAP = 0.92;
+const LINE_FOV = 20;
+
 /**
  * Bild des besten Spielers am Rundenende: die echte Figur mit ihrer Waffe in eigener kleiner Szene. Sie wird in
  * ein eigenes, geglättetes Ziel gezeichnet und danach über das fertige Spielbild gelegt – genau dort, wo in der
@@ -17,28 +33,38 @@ export class MvpStage {
   private readonly quadScene = new THREE.Scene();
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly rim: THREE.DirectionalLight;
-  private model: CharacterModel | null = null;
-  private weapon: WeaponDef | null = null;
+  private readonly key: THREE.DirectionalLight;
+  private readonly fill: THREE.DirectionalLight;
+  private figures: Placed[] = [];
+  /** Aufstellung des Teams statt einer einzelnen Figur */
+  private line = false;
   private t = 0;
   private readonly size = new THREE.Vector2();
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
-    const key = new THREE.DirectionalLight(0xfff1dc, 2.6);
-    key.position.set(1.6, 2.2, 2.4);
+    this.key = new THREE.DirectionalLight(0xfff1dc, 2.6);
     this.rim = new THREE.DirectionalLight(0xffffff, 4);
     this.rim.position.set(-1.8, 1.8, -2);
-    this.scene.add(key, this.rim);
+    this.fill = new THREE.DirectionalLight(0x9fc4ff, 0);
+    this.fill.position.set(2.6, 1.4, -1.8);
+    this.scene.add(this.key, this.rim, this.fill);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: this.rt.texture }, tint: { value: new THREE.Color() }, fade: { value: 0 } },
+      uniforms: { map: { value: this.rt.texture }, tint: { value: new THREE.Color() }, fade: { value: 0 }, wide: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
-        uniform sampler2D map; uniform vec3 tint; uniform float fade; varying vec2 vUv;
+        uniform sampler2D map; uniform vec3 tint; uniform float fade, wide; varying vec2 vUv;
         void main(){
           vec4 c = texture2D(map, vUv);
           // Hintergrund: Schein in der Teamfarbe hinter Kopf und Schultern
-          float glow = exp(-dot((vUv - vec2(0.5, 0.62)) * vec2(1.5, 1.9), (vUv - vec2(0.5, 0.62)) * vec2(1.5, 1.9)) * 3.2);
-          vec3 back = vec3(0.012, 0.017, 0.026) + tint * glow * 0.42;
+          vec2 g = (vUv - vec2(0.5, 0.62)) * vec2(1.5, 1.9);
+          float glow = exp(-dot(g, g) * 3.2) * 0.42;
+          // Aufstellung (wide = Zahl der Figuren): je Figur ein schmaler Lichtkegel von oben, sonst dunkel
+          if (wide > 0.5) {
+            float x = (fract(vUv.x * wide) - 0.5) / (0.55 - 0.3 * vUv.y);
+            glow = exp(-x * x * 2.6) * (0.03 + 0.11 * vUv.y * vUv.y);
+          }
+          vec3 back = vec3(0.012, 0.017, 0.026) + tint * glow;
           gl_FragColor = vec4(mix(back, c.rgb / max(c.a, 1e-4), c.a), fade);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -53,20 +79,40 @@ export class MvpStage {
   }
 
   get active() {
-    return this.model !== null;
+    return this.figures.length > 0;
   }
 
+  /** Eine Figur groß (bester Spieler der Runde) */
   show(kind: CharKind, weapon: WeaponDef | null, skinOf: (w: string) => string | undefined, environment: THREE.Texture | null) {
+    this.setup(kind, [{ weapon, skinOf, seed: 3 }], environment, false);
+  }
+
+  /** Das ganze Team nebeneinander (Vorstellung zum Matchstart); jede Figur steht mittig in ihrer Spalte des Bildfelds */
+  showLine(kind: CharKind, figures: StageFigure[], environment: THREE.Texture | null) {
+    this.setup(kind, figures, environment, true);
+  }
+
+  private setup(kind: CharKind, figures: StageFigure[], environment: THREE.Texture | null, line: boolean) {
     this.hide();
     const tint = kind === 'aegis' ? 0x2fb7ff : kind === 'raven' ? 0xff6a24 : kind === 'survivor' ? 0x5ee6a8 : 0x9bd13c;
     this.quad.material.uniforms.tint.value.set(tint);
+    this.quad.material.uniforms.wide.value = line ? figures.length : 0;
+    // Aufstellung: Licht mehr von der Seite, kräftige Kanten – sonst wirken fünf gleiche Figuren flach
+    this.key.position.set(line ? 2.6 : 1.6, line ? 2.9 : 2.2, line ? 1.5 : 2.4);
+    this.key.intensity = line ? 2.3 : 2.6;
+    this.rim.intensity = line ? 8 : 4;
+    this.fill.intensity = line ? 3 : 0;
     this.rim.color.set(tint).lerp(new THREE.Color(0xffffff), 0.35);
     this.scene.environment = environment;
-    this.scene.environmentIntensity = 0.55;
-    this.weapon = weapon && !NO_WEAPON_IDS.has(weapon.id) && weapon.category !== 'grenade' ? weapon : null;
-    this.model = new CharacterModel(kind, 1, 3);
-    this.model.skinOf = skinOf;
-    this.scene.add(this.model.root);
+    this.scene.environmentIntensity = line ? 0.26 : 0.55;
+    this.line = line;
+    this.figures = figures.map((f, i) => {
+      const model = new CharacterModel(kind, 1, f.seed);
+      model.skinOf = f.skinOf;
+      this.scene.add(model.root);
+      const side = i - (figures.length - 1) / 2;
+      return { model, weapon: f.weapon && !NO_WEAPON_IDS.has(f.weapon.id) && f.weapon.category !== 'grenade' ? f.weapon : null, x: side * LINE_GAP - 0.1, yaw: line ? 0.72 - side * 0.09 + ((f.seed * 0.37) % 0.16) : 0 };
+    });
     this.t = 0;
     this.pose(0);
   }
@@ -74,26 +120,38 @@ export class MvpStage {
   private pose(dt: number) {
     // langsam zur Kamera eindrehen, Blick in die Kamera
     const k = 1 - Math.pow(1 - Math.min(1, this.t / 2.6), 3);
-    this.model!.update(
-      { x: 0, y: 0, z: 0, yaw: Math.PI + 0.95 - 0.5 * k, pitch: -0.1 - 0.12 * (1 - k), duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: this.weapon },
-      dt,
-      this.t,
+    this.figures.forEach((f, i) =>
+      f.model.update(
+        { x: f.x, y: 0, z: 0, yaw: Math.PI + (this.line ? f.yaw + 0.25 * (1 - k) : 0.95 - 0.5 * k), pitch: -0.1 - 0.12 * (1 - k), duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: f.weapon },
+        dt,
+        this.t + i * 0.7,
+      ),
     );
-    this.camera.position.set(0.1 - 0.12 * k, 1.5, 2.75 - 0.25 * k);
-    this.camera.lookAt(0, 1.4, 0);
+    if (this.line) {
+      // Breite des Bildfelds = Zahl der Figuren × Abstand
+      const w = this.figures.length * LINE_GAP;
+      const d = w / (2 * Math.tan((LINE_FOV * Math.PI) / 360) * this.camera.aspect);
+      this.camera.fov = LINE_FOV;
+      this.camera.position.set(0, 1.3, d * (1.05 - 0.05 * k));
+      this.camera.lookAt(0, 1.12, 0);
+    } else {
+      this.camera.fov = 24;
+      this.camera.position.set(0.1 - 0.12 * k, 1.5, 2.75 - 0.25 * k);
+      this.camera.lookAt(0, 1.4, 0);
+    }
   }
 
   /** `at`: Bildfeld in CSS-Pixeln, bezogen auf die Zeichenfläche; `fade` 0..1 wie die Einblendung */
   render(dt: number, at: { x: number; y: number; w: number; h: number }, fade: number) {
-    if (!this.model || at.w < 2 || at.h < 2 || fade <= 0) return;
+    if (!this.active || at.w < 2 || at.h < 2 || fade <= 0) return;
     this.t += dt;
+    this.camera.aspect = at.w / at.h;
     this.pose(dt);
     const r = this.renderer;
     const ratio = r.getPixelRatio();
     const w = Math.max(2, Math.round(at.w * Math.max(1, ratio))),
       h = Math.max(2, Math.round(at.h * Math.max(1, ratio)));
     if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
-    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const old = { target: r.getRenderTarget(), auto: r.autoClear, tone: r.toneMapping, alpha: r.getClearAlpha(), color: r.getClearColor(new THREE.Color()), shadow: r.shadowMap.autoUpdate };
     r.shadowMap.autoUpdate = false;
@@ -117,10 +175,11 @@ export class MvpStage {
   }
 
   hide() {
-    if (!this.model) return;
-    this.scene.remove(this.model.root);
-    this.model.dispose();
-    this.model = null;
+    for (const f of this.figures) {
+      this.scene.remove(f.model.root);
+      f.model.dispose();
+    }
+    this.figures = [];
   }
 
   dispose() {

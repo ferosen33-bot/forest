@@ -147,7 +147,8 @@ export function buildZeWhiteout() {
   for (let i = 0; i < 6; i++) b.spawn(2, 46 - i * 2, -72, Math.PI / 2);
 
   b.def.ze = {
-    horde: 0.94,
+    // lange, offene Wege: Große Gruppen ziehen sich auseinander, kleine bleiben zusammen (gemessen)
+    horde: [1.02, 0.76],
     stages: [
       {
         id: 'w1',

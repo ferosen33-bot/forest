@@ -14,7 +14,8 @@ function runBots(mapId: string, seed: number, rounds: number) {
     sim.step();
     for (const e of sim.takeEvents()) {
       if (e.e === 'kill') kills.push({ aTeam: sim.players.get(e.a)?.team ?? 0, vTeam: sim.players.get(e.v)?.team ?? 0, hs: !!e.hs, w: e.w });
-      if (e.e === 'round' && e.phase === 'roundend') {
+      // Die letzte Runde eines Matches meldet sich als „matchend“ (nach einem 8:0 schon nach acht Runden)
+      if (e.e === 'round' && (e.phase === 'roundend' || e.phase === 'matchend')) {
         ended++;
         results.push({ winner: e.winner ?? 0, reason: e.reason ?? '' });
       }

@@ -17,6 +17,10 @@ export class InputManager {
   private down = new Set<string>();
   /** Tasten, die seit dem letzten Tick kurz gedrückt wurden (damit kurze Klicks nicht verloren gehen) */
   private pulsed = new Set<string>();
+  /** Klick seit dem letzten Tick: Blickrichtung und das Bild, das dabei zu sehen war */
+  private click: { yaw: number; pitch: number; back: number; view: number } | null = null;
+  /** Vom Spiel nach jedem Bild gesetzt: Rückstand der eigenen Position (Ticks) und dargestellter Server-Tick */
+  seen: { back: number; view: number } | null = null;
   private pendingSlot = 0;
   private lastSlot = 2;
   private curSlot = 2;
@@ -43,6 +47,7 @@ export class InputManager {
     on('mousemove', (e) => this.mouse(e));
     on('mousedown', (e) => {
       if (!this.locked) return;
+      if (e.button === 0 && !this.click && this.seen && !this.down.has('Mouse0')) this.click = { yaw: this.yaw, pitch: this.pitch, ...this.seen };
       this.press(`Mouse${e.button}`, true);
       e.preventDefault();
     });
@@ -208,8 +213,10 @@ export class InputManager {
   }
 
   /** Tasten-Bitmaske für den aktuellen Tick; setzt kurzzeitige Tastendrücke zurück. */
-  sampleButtons(): { buttons: number; sw: number } {
+  sampleButtons(): { buttons: number; sw: number; click: { yaw: number; pitch: number; back: number; view: number } | null } {
     let b = 0;
+    const click = this.click;
+    this.click = null;
     if (!this.suspended && this.locked) {
       if (this.isDown('forward')) b |= BTN.FORWARD;
       if (this.isDown('back')) b |= BTN.BACK;
@@ -228,6 +235,6 @@ export class InputManager {
     this.pulsed.clear();
     const sw = this.pendingSlot;
     this.pendingSlot = 0;
-    return { buttons: b, sw };
+    return { buttons: b, sw, click: b & BTN.ATTACK ? click : null };
   }
 }

@@ -7,6 +7,9 @@ import type { VoiceStatus } from '../net/voice';
 export const MVP_DELAY = 1.3;
 export const MVP_SHOW = 4.7;
 
+/** Team-Vorstellung zum Matchstart: Dauer (s) */
+export const INTRO_SHOW = 5.5;
+
 export interface KillEntry {
   id: number;
   killer: string;
@@ -86,6 +89,8 @@ export interface HudState {
   radio: { id: number; name: string; team: Team; text: string; t: number }[];
   /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
   mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string; rank?: string; frame?: string }) | null;
+  /** Team-Vorstellung zu Beginn der ersten Runde */
+  intro: { t: number; team: 1 | 2; players: { id: number; name: string; bot: boolean; me: boolean; rank?: string; frame?: string }[] } | null;
   center: { text: string; sub?: string; t: number; color?: string } | null;
   hit: { t: number; hs: boolean; kill: boolean };
   /** letzter eigener Abschuss (Einblendung); n = Abschüsse in dieser Runde bzw. in diesem Leben */
@@ -165,6 +170,7 @@ export const initialHud = (): HudState => ({
   chat: [],
   radio: [],
   mvp: null,
+  intro: null,
   center: null,
   hit: { t: -10, hs: false, kill: false },
   myKill: null,

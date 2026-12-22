@@ -7,6 +7,8 @@ import {
   cloneMoveState,
   MOVEMENT,
   cmdAxes,
+  eyeHeight,
+  trailPoint,
   horizontalSpeed,
   maxGroundSpeed,
   newGunState,
@@ -100,8 +102,19 @@ export class Predictor {
     this.initialized = false;
   }
 
+  /** Augpunkte vor den letzten beiden Kommandos; gleiche Rechnung wie der Server (Klick zwischen zwei Ticks) */
+  private trail: [Vec3, Vec3] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
+  private eye(): Vec3 {
+    return { x: this.move.pos.x, y: this.move.pos.y + eyeHeight(this.move.duck), z: this.move.pos.z };
+  }
+  /** Augpunkt eines eben ausgelösten Schusses */
+  shotEye(back: number): Vec3 {
+    return trailPoint(this.eye(), this.trail[0], this.trail[1], back);
+  }
+
   /** Simuliert einen Tick für ein neues Kommando (mit Effekt-Ausgabe). */
   step(cmd: UserCmd): PredictionOutput {
+    this.trail = [this.eye(), this.trail[0]];
     this.prevPos = { ...this.move.pos };
     const out = this.simulate(this.move, this.gun, cmd);
     this.pending.push({ seq: cmd.seq, cmd, move: cloneMoveState(this.move), gun: cloneGunState(this.gun) });
@@ -127,7 +140,7 @@ export class Predictor {
     out.jumped = ev.jumped;
     out.landed = ev.landed;
     const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck, fatigue: move.fatigue };
-    const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire });
+    const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire, aim: cmd.click ? { yaw: cmd.click[1], pitch: cmd.click[2] } : undefined });
     out.shots = res.shots;
     out.melee = !!res.melee;
     out.thrown = !!res.throwGrenade;

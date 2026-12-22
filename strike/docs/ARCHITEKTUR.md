@@ -25,7 +25,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 | Element | Umsetzung |
 | --- | --- |
 | Tickrate | fest 64 Hz (`GAME.tickRate`), Server-Loop mit Akkumulator (max. 8 Nachhol-Ticks) |
-| Eingaben | `UserCmd {seq, buttons, yaw, pitch, viewTick, sw}` je Tick; jedes Paket enthält die letzten 3 Kommandos (Redundanz gegen Verlust) |
+| Eingaben | `UserCmd {seq, buttons, yaw, pitch, viewTick, sw, click?}` je Tick; jedes Paket enthält die letzten 3 Kommandos (Redundanz gegen Verlust) |
 | Server-Validierung | `sanitizeCmd` (Typen, Wertebereiche, Winkel), Token-Bucket pro Spieler (`maxCmdBurst`) gegen Speedhacks/Flut, harte Geschwindigkeitsgrenze, Feuerrate/Munition/Nachladen/Kauf/Schaden ausschließlich serverseitig |
 | Snapshots | alle 2 Ticks (32 Hz), pro Client: eigener Zustand (`SelfState`) + kompakte Arrays aller Spieler/NPCs/Granaten/Rauch; Ereignisse gefiltert (Käufe nur fürs Team, Blendung nur für Betroffene, Team-Chat nur fürs Team) |
 | Leitungsformat | `packages/shared/src/wire.ts`: `SnapWriter`/`SnapReader` schreiben Positionen als Zentimeter und Winkel in 16 Bit in einen Byteblock; Rundeninfo, eigene Ausrüstung, Waffen am Boden, Türen und Ziele nur bei Änderung. Ereignisse laufen gebündelt (`packEvents`), die Spielerliste als Änderungen (`RosterWriter`). Eine Lücke in der Zählung erkennt der Client selbst und fordert per `MSG.RESYNC` einen vollständigen Stand an. „Mit Freunden“ nutzt ein eigenes Format (Pakete ≤ 4096 Bytes) |
@@ -33,6 +33,8 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 | Respawn/Teleport | Spawn-Zähler `sp` im `SelfState` → harte Übernahme inkl. Spawn-Blickrichtung |
 | Interpolation | Darstellung anderer Spieler ~2 Snapshot-Intervalle + Jitter-Puffer in der Vergangenheit (Anzeige im Netz-Overlay) |
 | Lag Compensation | Ringpuffer der Spielerposen (64 Ticks); Treffer werden zum `viewTick` des Schützen zurückgespult, begrenzt auf 250 ms (`GAME.maxRewind`) |
+| Schüsse zwischen den Ticks | Beim Klick merkt sich `input.ts` Blickwinkel und Bildzeitpunkt; `UserCmd.click = [back, yaw, pitch]` sagt, wie viele Ticks hinter der Position nach dem Kommando das Bild lag, `viewTick` ist dann der Tick des gesehenen Bildes. Der Server schießt aus der dazu passenden Augenposition (`trailPoint` über die letzten drei Positionen). Gegen unsichtbares Zielen („Silent Aim“) nimmt er den Klickwinkel nur an, wenn er auf dem Mausweg zwischen zwei Kommandos liegt (`clickAim`, höchstens 1,5° Umweg), sonst gilt der Winkel des Kommandos |
+| Feuerrate | `stepWeapon` zählt den nächsten Schuss vom geplanten statt vom tatsächlichen Zeitpunkt weiter. Vorher rundete der Tick jede Pause auf (AK 549 statt 600 Schuss/min) |
 | Reconnect | Colyseus `allowReconnection` (Ranked 120 s, sonst 30 s); Client fordert danach per `MSG.RESYNC` INFO/Roster an |
 | Uhrabgleich | Server-Tick-Schätzung aus Snapshot-Ankunft (schnell nach oben, langsam nach unten) |
 
@@ -198,7 +200,10 @@ simulierten Zielhilfen in Bot-Matches – sie ersetzt keine echten Fälle.
 - Waffen am Boden: `packages/shared/src/sim/drops.ts` (nur Bombenmodi). `aimedDrop` ist die gemeinsame Regel für „angesehene Waffe“ – der Server entscheidet damit, der Client zeigt damit den Hinweis. Snapshot-Feld `dw` (Zentimeter, ganze Zahlen), je Team gefiltert über `seen`. `render/groundWeapons.ts` zeigt sie mit derselben Verzögerung wie die Figuren. Das Aufheben wird im Client nicht vorhergesagt, sondern kommt mit dem nächsten Snapshot.
 - Detailstufe der Figuren: `render/lod.ts` legt aus Kameraabstand und Sichtkegel fest, wie oft der `AnimationMixer` samt IK läuft (1/2/3/6 Bilder) ab wann das einfachere Netz gezeigt wird (20 m, durchs Zielfernrohr zählt die scheinbare Entfernung) und ab wann Figur und Waffe keinen Schatten mehr werfen; `Game.lodFor` setzt das je Figur vor `CharacterModel.update`.
 - Leistungstest: `game/benchmark.ts` baut aus dem Bot-Navigationsraster eine feste Kamerafahrt (geglättet, mit Sichtlinienprüfung gegen die Kollision) und wertet die ungedrosselten Bildzeiten aus; die Verbindung ist eine `LocalConnection` mit `benchmark: true` (Zuschauer in Team 0, 5 gegen 5 Bots).
-- Effekte: Mündungsfeuer mit Licht, Tracer, Einschläge je Material (Partikel + Decals), Blut, Explosionen, Blendgranate, volumetrisch wirkende Rauchwolken (Sprites).
+- Effekte: Mündungsfeuer mit Licht, Tracer, Einschläge je Material (Partikel + Decals), Blut, Explosionen, Blendgranate, Rauch als Volumen (siehe unten).
+- Rauch: `packages/shared/src/smoke.ts` füllt von der Granate aus 740 Zellen (0,6 m) durch freien Raum – durch Türen und um Ecken, nicht durch Wände. Splittergranaten reißen ein Loch (4,4 m), Schüsse schneiden für Sekundenbruchteile einen Tunnel. Server (Sicht der Bots, Blendgranaten) und Client rechnen aus Ort und Alter dieselbe Dichte; übertragen wird nur der Ort. `render/smoke.ts` tastet das Volumen halb aufgelöst mit Strahlen ab und legt es tiefenrichtig über das Bild. Dichte und Löcher sind auf jeder Grafikstufe gleich, damit niemand über die Einstellungen hindurchsieht.
+- Waffensymbole: `tools/assets/weapon_icons.py` rendert die eigenen Waffenmodelle zu weißen Umrissbildern (`src/assets/icons`); Kill-Feed, Waffenleiste, Teamleiste und Kaufmenü nutzen dieselben Bilder.
+- Aufstellung und MVP: `render/mvpStage.ts` zeichnet eine bis fünf Figuren in ein eigenes Ziel und legt es an die Stelle eines HTML-Platzhalters. Das Hauptmenü hat mit `ui/MenuStage.tsx` eine eigene kleine Szene (Figur mit Waffe und Skin aus dem Loadout, drehbar; ohne Grafikkarte nur ein Standbild).
 
 ## Audio
 

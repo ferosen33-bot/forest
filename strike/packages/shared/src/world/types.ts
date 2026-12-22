@@ -277,6 +277,9 @@ export interface MapDef {
   /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
   callouts: { name: string; zone: Zone }[];
   targets?: TrainingTarget[];
-  /** `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance) */
-  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number };
+  /**
+   * `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance).
+   * Als Paar: Wert für kleine und für große Gruppen, dazwischen gleitend (`hordeFactor`).
+   */
+  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number | [small: number, large: number] };
 }
