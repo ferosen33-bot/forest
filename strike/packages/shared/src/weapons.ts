@@ -134,7 +134,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.35, crouch: 0.25, move: 2.6, air: 6, perShot: 0.55, max: 4.5, recovery: 9 },
     pattern: pattern(15, 1.35, 4, 0.5, 6, 0.3),
     recoilRecovery: 9,
-    visual: { body: 'pistol', color: 0x2a2d31, accent: 0x8a6a3a, length: 0.2 },
+    visual: { body: 'pistol', color: 0x2a2d31, accent: 0x8a6a3a, length: 0.215 },
     sound: { pitch: 1.25, body: 0.5, crack: 0.8, tail: 0.35 },
   }),
   W({
@@ -159,7 +159,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.45, crouch: 0.35, move: 3, air: 7, perShot: 0.9, max: 5, recovery: 7 },
     pattern: pattern(8, 2.6, 3, 0.8, 4, -0.4),
     recoilRecovery: 7.5,
-    visual: { body: 'pistol', color: 0x55524c, accent: 0x1b1b1b, length: 0.23 },
+    visual: { body: 'pistol', color: 0x55524c, accent: 0x1b1b1b, length: 0.262 },
     sound: { pitch: 0.95, body: 0.8, crack: 0.9, tail: 0.5 },
   }),
   W({
@@ -184,7 +184,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.4, crouch: 0.3, move: 4, air: 9, perShot: 2.2, max: 6, recovery: 5 },
     pattern: pattern(6, 4.2, 2, 1, 3, 0.6),
     recoilRecovery: 5.5,
-    visual: { body: 'pistol', color: 0xb8b8b0, accent: 0x2d2d2d, length: 0.27 },
+    visual: { body: 'pistol', color: 0xb8b8b0, accent: 0x2d2d2d, length: 0.297 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.1, tail: 0.8 },
   }),
   // ---------------- Maschinenpistolen ----------------
@@ -211,7 +211,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.55, crouch: 0.45, move: 1.4, air: 5, perShot: 0.22, max: 3.2, recovery: 8 },
     pattern: spray(30, [[1, 0.1, 0.4], [3, 0.2, 1.3], [5, 0.1, 2.3], [7, -0.2, 3.2], [9, -0.6, 3.9], [11, -0.9, 4.3], [14, 0, 4.7], [17, 1.2, 4.9], [20, 1.6, 5], [24, 0.2, 5.2], [27, -1.2, 5.2], [30, -1.5, 5.2]]),
     recoilRecovery: 8.5,
-    visual: { body: 'smg', color: 0x2c2f33, accent: 0xc9a227, length: 0.42 },
+    visual: { body: 'smg', color: 0x2c2f33, accent: 0xc9a227, length: 0.39 },
     sound: { pitch: 1.3, body: 0.45, crack: 0.6, tail: 0.3 },
   }),
   W({
@@ -237,7 +237,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.45, crouch: 0.35, move: 1.6, air: 5, perShot: 0.2, max: 3, recovery: 8 },
     pattern: spray(30, [[1, -0.1, 0.45], [3, -0.3, 1.5], [5, -0.2, 2.6], [7, 0.3, 3.6], [9, 0.9, 4.4], [11, 1.2, 4.9], [14, 0.3, 5.3], [17, -1.3, 5.5], [20, -2, 5.6], [24, -0.4, 5.8], [27, 1.3, 5.8], [30, 1.9, 5.8]]),
     recoilRecovery: 8.5,
-    visual: { body: 'smg', color: 0x3c4148, accent: 0x7a8c99, length: 0.46 },
+    visual: { body: 'smg', color: 0x3c4148, accent: 0x7a8c99, length: 0.588 },
     sound: { pitch: 1.15, body: 0.55, crack: 0.7, tail: 0.35 },
   }),
   // ---------------- Schrotflinten ----------------
@@ -265,7 +265,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 3.2, crouch: 3.0, move: 1, air: 3, perShot: 0, max: 4, recovery: 6 },
     pattern: pattern(6, 4, 1, 0.5, 2, 0),
     recoilRecovery: 5,
-    visual: { body: 'shotgun', color: 0x3a2f25, accent: 0x222222, length: 0.72 },
+    visual: { body: 'shotgun', color: 0x3a2f25, accent: 0x222222, length: 0.82 },
     sound: { pitch: 0.65, body: 1.3, crack: 0.6, tail: 0.9 },
   }),
   W({
@@ -292,7 +292,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 3.6, crouch: 3.4, move: 1, air: 3, perShot: 0.3, max: 4.5, recovery: 6 },
     pattern: pattern(8, 2.8, 2, 0.7, 3, 0),
     recoilRecovery: 5.5,
-    visual: { body: 'shotgun', color: 0x24272b, accent: 0x6b6f75, length: 0.68 },
+    visual: { body: 'shotgun', color: 0x24272b, accent: 0x6b6f75, length: 0.69 },
     sound: { pitch: 0.75, body: 1.1, crack: 0.6, tail: 0.8 },
   }),
   // ---------------- Sturmgewehre ----------------
@@ -319,7 +319,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.18, crouch: 0.12, move: 5.5, air: 9, perShot: 0.42, max: 3.6, recovery: 6.5 },
     pattern: spray(30, [[1, 0.15, 0.75], [2, 0.1, 1.9], [3, -0.1, 3.3], [4, 0, 4.7], [5, 0.35, 5.9], [6, 0.65, 6.9], [7, 0.7, 7.7], [8, 0.25, 8.2], [9, -0.7, 8.4], [10, -1.7, 8.4], [12, -2.9, 8.5], [14, -2.5, 8.8], [16, -0.9, 9.1], [18, 1.1, 9], [20, 2.7, 8.9], [23, 3.2, 9.2], [26, 1.9, 9.5], [28, 0.2, 9.6], [30, -1.1, 9.5]]),
     recoilRecovery: 7.5,
-    visual: { body: 'rifle', color: 0x3b3126, accent: 0x9a6b3a, length: 0.78 },
+    visual: { body: 'rifle', color: 0x3b3126, accent: 0x9a6b3a, length: 0.861 },
     sound: { pitch: 0.85, body: 1.0, crack: 1.0, tail: 0.65 },
   }),
   W({
@@ -345,7 +345,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.15, crouch: 0.1, move: 5.2, air: 9, perShot: 0.36, max: 3.2, recovery: 7 },
     pattern: spray(30, [[1, -0.1, 0.6], [2, -0.15, 1.4], [3, 0.05, 2.5], [4, 0.25, 3.6], [5, 0.1, 4.6], [6, -0.35, 5.4], [7, -0.7, 6.1], [8, -0.6, 6.6], [9, 0.1, 6.9], [10, 1, 7], [12, 2.1, 7.1], [14, 2.3, 7.3], [16, 1.2, 7.5], [18, -0.5, 7.5], [20, -1.9, 7.4], [23, -2.5, 7.6], [26, -1.3, 7.8], [30, 0.8, 7.8]]),
     recoilRecovery: 8,
-    visual: { body: 'rifle', color: 0x2b2e33, accent: 0x4b5a3a, length: 0.8 },
+    visual: { body: 'rifle', color: 0x2b2e33, accent: 0x4b5a3a, length: 0.788 },
     sound: { pitch: 1.0, body: 0.85, crack: 0.9, tail: 0.55 },
   }),
   W({
@@ -370,7 +370,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0.3, crouch: 0.22, move: 4.2, air: 8, perShot: 0.38, max: 3.4, recovery: 7 },
     pattern: spray(30, [[1, 0.2, 0.6], [2, 0.35, 1.5], [3, 0.5, 2.5], [4, 0.4, 3.5], [5, 0, 4.4], [6, -0.5, 5.1], [7, -0.9, 5.7], [8, -0.9, 6.2], [10, 0.2, 6.6], [12, 1.6, 6.7], [15, 2.4, 6.9], [18, 0.9, 7.2], [21, -1.4, 7.1], [24, -2.2, 7.2], [27, -0.8, 7.4], [30, 1.2, 7.4]]),
     recoilRecovery: 8,
-    visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.72 },
+    visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.922 },
     sound: { pitch: 1.05, body: 0.8, crack: 0.85, tail: 0.5 },
   }),
   // ---------------- Präzisionsgewehre ----------------
@@ -398,7 +398,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilRecovery: 6.5,
     zoom: [0.5],
     zoomSpread: 0.06,
-    visual: { body: 'dmr', color: 0x2f3236, accent: 0x8d7b5a, length: 0.9 },
+    visual: { body: 'dmr', color: 0x2f3236, accent: 0x8d7b5a, length: 1.139 },
     sound: { pitch: 0.8, body: 1.05, crack: 1.1, tail: 0.75 },
   }),
   // ---------------- Scharfschützengewehre ----------------
@@ -427,7 +427,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilRecovery: 5,
     zoom: [0.4, 0.15],
     zoomSpread: 0.02,
-    visual: { body: 'sniper', color: 0x3b4532, accent: 0x1b1d1a, length: 1.05 },
+    visual: { body: 'sniper', color: 0x3b4532, accent: 0x1b1d1a, length: 1.197 },
     sound: { pitch: 0.55, body: 1.4, crack: 1.4, tail: 1.2 },
   }),
   W({
@@ -454,7 +454,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilRecovery: 5.5,
     zoom: [0.35, 0.15],
     zoomSpread: 0.03,
-    visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.95 },
+    visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.952 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.3, tail: 0.9 },
   }),
   // ---------------- Messer ----------------
@@ -481,7 +481,7 @@ export const WEAPONS: WeaponDef[] = [
     spread: { stand: 0, crouch: 0, move: 0, air: 0, perShot: 0, max: 0, recovery: 1 },
     pattern: [[0, 0]],
     recoilRecovery: 10,
-    visual: { body: 'knife', color: 0x9aa0a6, accent: 0x202020, length: 0.3 },
+    visual: { body: 'knife', color: 0x9aa0a6, accent: 0x202020, length: 0.268 },
     sound: { pitch: 1.6, body: 0.2, crack: 0.2, tail: 0.1 },
   }),
   W({

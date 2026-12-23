@@ -6,7 +6,7 @@ https://sketchfab.com/3d-models/zombie-hand-66ca5bfb6aeb421a8cbccd6db0ae1458
     python3 prepare_zombie_arms.py <Ordner mit scene.gltf, scene.bin, textures/>
 
 Das Original ist ein einzelner, starrer Arm ohne Skelett. Änderungen:
-- Skelett mit denselben Knochennamen wie fparms.gltf.json eingesetzt (Gelenke entlang der Mittellinien der Finger),
+- Skelett eingesetzt (Knochennamen: src/game/render/zombieArms.ts) (Gelenke entlang der Mittellinien der Finger),
   Hautgewichte berechnet; die Bind-Pose behält die gekrümmten Finger des Originals;
 - Ellbogen gestreckt, Unter- und Oberarm verlängert (der Unterarm war kürzer als die Hand), auf Meter gebracht;
 - rechter Arm = Spiegelbild des linken;

@@ -9,7 +9,7 @@ import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
 import type { ActionPose } from './actions';
 import type { Grasp, GunHands } from './charGun';
 import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
-import { FINGERS } from './fparms';
+import { FINGERS } from './fpanim';
 import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
 
 /**
@@ -315,7 +315,7 @@ const _attachQ = new THREE.Quaternion();
 const _one = new THREE.Vector3(1, 1, 1);
 
 /**
- * Fingergelenke so beugen wie bei den Ego-Armen (grips.gen.ts): Beide Skelette haben in Ruhe gestreckte Finger, dort
+ * Fingergelenke so beugen wie bei den Ego-Armen (fpanim.ts): Beide Skelette haben in Ruhe gestreckte Finger, dort
  * hängt die Hand nach unten (Finger −Y, Handfläche zum Körper), hier zeigt sie in der T-Pose nach außen.
  */
 interface FingerJoint {
@@ -627,7 +627,6 @@ export class RigCharacter {
     const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.105, 0.12, -0.31);
     off.z += K * 0.034 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
-    if (tilt) off.add(_v2.copy(s.gun!.shift).multiplyScalar(tilt));
     if (A.dip) off.add(_v2.set(0, -0.26, 0.06).multiplyScalar(A.dip));
     const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + K * (pistol ? 0.13 : 0.035), tilt * 0.2 + this.kickSide * K, -tilt * 0.45));
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(_v2.set(1, 0, 0), p);

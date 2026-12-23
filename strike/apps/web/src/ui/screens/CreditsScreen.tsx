@@ -3,19 +3,20 @@ import type { Nav } from '../App';
 
 /** Waffenmodelle unter CC BY 4.0 – Namensnennung ist Pflicht (siehe CREDITS.md im Repository). */
 const WEAPONS: [game: string, title: string, author: string, url: string][] = [
-  ['Kestrel P9', 'Heckler & Koch USP Pistol', 'Urpo', 'https://sketchfab.com/3d-models/heckler-koch-usp-pistol-972e3643000246e8959a6df509557bcc'],
-  ['Vector .45', 'Hand Gun-M1911A1', 'vijoyanto', 'https://sketchfab.com/3d-models/hand-gun-m1911a1-6ec90b8d2093490e98cc03d302e039b8'],
-  ['Basilisk .50', 'GameReady: Colt Python Revolver', 'HYQQM', 'https://sketchfab.com/3d-models/gameready-colt-python-revolver-3def6e3980e64dfa832f298004ce1b94'],
-  ['Wasp SMG', 'MAC 10', 'millermeln', 'https://sketchfab.com/3d-models/mac-10-59f5621c258e4b3f95120ee5dbf5bc7f'],
-  ['Mako MP', 'HK MP5 (9mm submachine gun)', 'quick_loop (so_O)', 'https://sketchfab.com/3d-models/hk-mp5-9mm-submachine-gun-c503d96157614fb78b5953d49e643b78'],
-  ['Breacher 12', 'ShotGun', 'N-Div Normals', 'https://sketchfab.com/3d-models/shotgun-53dbac8a61d04cb9bfd49de672efe5b7'],
-  ['Tempest Auto-12', 'M4 Super 90 (JW2) Brand-Friendly version', 'haoliu95', 'https://sketchfab.com/3d-models/m4-super-90-jw2-brand-friendly-version-7e472e24152246708cac8b6f1613c7a8'],
-  ['Ravager AR', 'AK-47  - Game Ready Assault Rifle Weapon', 'Billy Jackman (billyjackman3d)', 'https://sketchfab.com/3d-models/ak-47-game-ready-assault-rifle-weapon-dc58144409534abbb60970638d171f9f'],
-  ['Sentinel M7', 'M4A1', 'TORI106', 'https://sketchfab.com/3d-models/m4a1-33107f38b23c45cc8103768c0e961cdf'],
-  ['Falcon Carbine', 'FAMAS', 'Frostoise', 'https://sketchfab.com/3d-models/famas-7d35e14ad8874d148ce9cc46e5765a6b'],
-  ['Lancer DMR', 'scar-h', 'jj7123249', 'https://sketchfab.com/3d-models/scar-h-9197ac88c5d14758952b9321a6ec420a'],
-  ['Longbow .338', 'Bolt Action Sniper Rifle', 'CMArts', 'https://sketchfab.com/3d-models/bolt-action-sniper-rifle-d038036fecf34c5cb75c96ff51e0c04e'],
-  ['Swift Scout', 'free_Kar98k', 'kumeli1', 'https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843'],
+  ['Kestrel P9', 'fps pistol Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-pistol-animated-a8cdd6c2e936484aaf67e1786c8320d9'],
+  ['Vector .45', 'heavy pistol animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavy-pistol-animated-b7c78c533ced40cd986c44594b778ed6'],
+  ['Basilisk .50', 'revolver animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/revolver-animated-a34b6d0ddc774744bc3567d6afc0878f'],
+  ['Wasp SMG', 'fps smg9 animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-smg9-animated-e77e2cd81dc048b998fd4652da644eb0'],
+  ['Mako MP', 'fps animated smg', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579'],
+  ['Breacher 12', 'shotgun animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/shotgun-animated-c3d3cf425869463a84d650c15e3af0d2'],
+  ['Tempest Auto-12', 'shotgun animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/shotgun-animated-226237e0f49c4f69a9fc5a78df6a236c'],
+  ['Ravager AR', 'fps AK animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-ak-animated-b0b1bae40337449189483f6187cf7af7'],
+  ['Sentinel M7', 'fps animated carbine', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87'],
+  ['Falcon Carbine', 'heavyrifle Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavyrifle-animated-0f0f27acdcb94ba5bd94a04a927ae850'],
+  ['Lancer DMR', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-04f3b1160fb84c159030bec4e21b3780'],
+  ['Longbow .338', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27'],
+  ['Swift Scout', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-b48999a250b2433da59f705c371a49b2'],
+  ['Kampfmesser', 'knife Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8'],
   ['Splittergranate', 'M67 Fragmentation Grenade', 'FJH', 'https://sketchfab.com/3d-models/m67-fragmentation-grenade-26eda181849f4d188f69105302fd7b65'],
   ['Blendgranate', 'M84 Stun Grenade "Flashbang"', 'vanillatography', 'https://sketchfab.com/3d-models/m84-stun-grenade-flashbang-3dbda8fe68ff4efdbf59f7d414c5619c'],
   ['Rauchgranate', 'M18 Smoke Grenade', 'vanillatography', 'https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372'],
@@ -36,7 +37,9 @@ const FIGURES: [game: string, title: string, author: string, url: string][] = [
 
 /** Arme der Ego-Ansicht unter CC BY 4.0 */
 const ARMS: [game: string, title: string, author: string, url: string][] = [
-  ['Handschuhe und Ärmel (Ego-Ansicht)', 'Gloves for fps game', 'bobeer', 'https://sketchfab.com/3d-models/gloves-for-fps-game-3b321da343714e9597e3e86af8a0a7a6'],
+  ['Arme, Handschuhe und Ärmel (Ego-Ansicht)', 'knife Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8'],
+  ['Bloße Hände der Überlebenden (Ego-Ansicht)', 'heavy pistol animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavy-pistol-animated-b7c78c533ced40cd986c44594b778ed6'],
+  ['Wurfbewegung (Ego-Ansicht)', 'Arms throwing', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/arms-throwing-1f9a5c717aae4d0f9b77232b7da4b875'],
   ['Zombie-Arme (Ego-Ansicht)', 'ZOMBIE HAND', 'Colin.Greenall', 'https://sketchfab.com/3d-models/zombie-hand-66ca5bfb6aeb421a8cbccd6db0ae1458'],
 ];
 
@@ -121,11 +124,11 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
   return (
     <Panel title="Credits & Lizenzen" wide onBack={() => nav.go('menu')}>
       <div className="credits" data-testid="credits">
-        <h3>Waffenmodelle – CC BY 4.0</h3>
+        <h3>Waffenmodelle und ihre Bewegungen – CC BY 4.0</h3>
         <p className="hint">
           Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
-          ausgerichtet, skaliert, vereinfacht, Texturen zusammengefasst/verkleinert, teils eingefärbt; beim Swift Scout ein ergänztes Zielfernrohr. Die
-          Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
+          ausgerichtet, skaliert, Texturen verkleinert, teils eingefärbt, einzelne Anbauteile weggelassen; Bewegungen neu geschnitten und auf ein gemeinsames
+          Armskelett übertragen. Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
         </p>
         <CreditTable rows={WEAPONS} />
         <h3>Spielfiguren – CC BY 4.0</h3>
@@ -138,7 +141,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <h3>Ego-Arme – CC BY 4.0</h3>
         <p className="hint">
           Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
-          Skelett angepasst, gespiegelt, Netz unterteilt, Texturen verkleinert und je Team umgefärbt.
+          Texturen verkleinert und je Team umgefärbt, Wurfbewegung auf das gemeinsame Skelett übertragen; Zombie-Arme mit neuem Skelett, gespiegelt.
         </p>
         <CreditTable rows={ARMS} />
         <h3>Map-Props – CC BY 4.0</h3>
@@ -162,7 +165,6 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Skelett und Animationen der Figuren: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>
-          <li>Kampfmesser: Quaternius – „Ultimate Gun Pack“</li>
           <li>Texturen und HDRI-Himmel: Poly Haven (polyhaven.com)</li>
           <li>Fässer und Klimagerät: Poly Haven – Serhii Khromov („Barrel 03“), Jorge Camacho („Barrel_01“), Monsta3D („Exterior Aircon Unit“)</li>
           <li>

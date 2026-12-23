@@ -7,8 +7,7 @@ import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
 import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
-import { REVOLVER_RELOAD } from '../render/revolver';
-import { RELOAD, shellTimes } from '../render/magazine';
+import { cycleTime, reloadPlan } from '../render/fpanim';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
 interface LiveEmitter {
@@ -1090,10 +1089,10 @@ export class AudioEngine {
   /** Nach dem eigenen Schuss: Repetieren (Pumpgun, Repetierer) und die Hülse, die neben einem aufschlägt */
   private afterShot(def: WeaponDef, t: number) {
     const shotgun = def.category === 'shotgun';
-    const manual = (shotgun || def.category === 'sniper') && !def.auto && def.fireInterval >= 0.6;
+    const manual = cycleTime(def.id, def.fireInterval);
     let drop = t + 0.36 + Math.random() * 0.12;
-    if (manual) {
-      const at = t + def.fireInterval * 0.35 - PRE;
+    if (manual !== null) {
+      const at = t + manual - PRE;
       this.play(shotgun ? 'rack' : 'bolt', null, { gain: 0.95, at });
       drop = at + 0.62;
     }
@@ -1111,30 +1110,29 @@ export class AudioEngine {
     const c = def.category;
     const empty = spent >= def.magSize;
     const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + rt * k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
+    // Zeitpunkte kommen aus der Bewegung der Waffe (fpanim.ts)
+    const E = reloadPlan(def.id, empty, Math.max(1, loaded));
     if (def.id === 'magnum') {
-      // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – Schnelllader hinein – Trommel zu
-      const E = REVOLVER_RELOAD;
-      at('dry', E.open, { rate: 0.82, gain: 1.9 });
-      at('pistol_out', E.eject, { rate: 1.12, gain: 0.9 });
-      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + rt * E.eject + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
-      at('pistol_in', E.insert, { rate: 0.92 });
-      at('dry', E.close, { rate: 0.68, gain: 2.6 });
+      // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – sechs Patronen hinein – Trommel zu
+      at('dry', E.open!, { rate: 0.82, gain: 1.9 });
+      at('pistol_out', E.out!, { rate: 1.12, gain: 0.9 });
+      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + rt * E.out! + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
+      at('pistol_in', E.in[0], { rate: 0.92 });
+      at('dry', E.bolt!, { rate: 0.68, gain: 2.6 });
     } else if (c === 'pistol') {
-      const E = RELOAD.pistol;
-      at('pistol_out', E.out);
-      at('pistol_in', E.in);
-      if (empty) at('pistol_slide', E.bolt);
+      at('pistol_out', E.out!);
+      at('pistol_in', E.in[0]);
+      if (E.bolt) at('pistol_slide', E.bolt);
     } else if (c === 'shotgun') {
       // eine Patrone je Klick, passend zur Hand
-      for (const k of shellTimes(Math.max(1, loaded))) this.clip('shell', o.node, t0 + rt * k, { rate: 0.95 + Math.random() * 0.1 });
-      if (empty) at('rack', RELOAD.shells.bolt);
+      for (const k of E.in) this.clip('shell', o.node, t0 + rt * k, { rate: 0.95 + Math.random() * 0.1 });
+      if (E.bolt) at('rack', E.bolt);
     } else {
-      // Magazin raus – rein – Durchladen (nur wenn leergeschossen)
-      const E = RELOAD.mag;
+      // Magazin raus – rein – Durchladen
       const rate = c === 'smg' ? 1.08 : c === 'sniper' ? 0.93 : def.id === 'ak' ? 0.96 : 1;
-      at('rifle_out', E.out, { rate });
-      at('rifle_in', E.in, { rate });
-      if (empty) at(c === 'sniper' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
+      at('rifle_out', E.out!, { rate });
+      at('rifle_in', E.in[0], { rate });
+      if (E.bolt) at(c === 'sniper' || def.id === 'marksman' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
     }
   }
 

@@ -4,7 +4,6 @@ Lädt die CC0-Assets für PROJECT STRIKE herunter und bereitet sie für den Brow
 
 Quellen (alle CC0 / Public Domain):
   - Texturen + HDRI-Himmel: Poly Haven (https://polyhaven.com), API api.polyhaven.com
-  - Waffenmodelle: Quaternius „Ultimate Gun Pack“ (via OpenGameArt) – Konvertierung: convert_guns.mjs
   - Schusssounds: „The Free Firearm Sound Library“ (via OpenGameArt) – Aufbereitung: prepare_sounds.py
 
 Ergebnis landet in apps/web/public/assets/. Die fertigen Dateien sind eingecheckt; das Skript dient der

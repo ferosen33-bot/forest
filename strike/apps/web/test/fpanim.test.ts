@@ -1,0 +1,180 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { WEAPONS } from '@strike/shared';
+import { ARM_JOINTS, FpPlayer, cycleTime, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, turnHands, type Clip } from '../src/game/render/fpanim';
+import { initFpHands, FpHands } from '../src/game/render/fphands';
+import { inspectView, verticalFov } from '../src/game/render/viewmodel';
+import { loadWeapon, readModel } from './weaponFile';
+
+const all = WEAPONS.filter((w) => w.id !== 'claws');
+const guns = all.filter((w) => w.magSize > 0 && w.reloadTime > 0);
+const models: Record<string, THREE.Group> = {};
+
+beforeAll(async () => {
+  await Promise.all(all.map(async (w) => (models[w.id] = await loadWeapon(w.id))));
+  initFpHands((await readModel('characters/fphands')).scene);
+});
+
+/** Spieler mit Armen, Waffe und Teilen wie in der Ego-Ansicht */
+function setup(id: string) {
+  const P = new FpPlayer(fpData(id)!), hands = new FpHands('raven', new THREE.MeshBasicMaterial());
+  const gun = models[id].clone(true), rig = new THREE.Group();
+  rig.add(hands.object, gun);
+  const parts = P.d.meta.parts.map((n) => gun.getObjectByName(n) ?? null);
+  const at = (j: string) => hands.bones[ARM_JOINTS.indexOf(j)].getWorldPosition(new THREE.Vector3());
+  const show = (frame: number) => {
+    P.update(1, { key: `${Math.random()}`, frame, fade: 0 });
+    P.apply(hands.bones, gun, parts);
+    rig.updateMatrixWorld(true);
+  };
+  return { P, m: P.d.meta, hands, gun, parts, rig, at, show };
+}
+
+describe('Bewegungen der Ego-Ansicht', () => {
+  it('jede Waffe hat vollständige Daten: Ruhe, Ziehen und je nach Art Schuss, Nachladen, Schlag oder Wurf', () => {
+    for (const w of all) {
+      const d = fpData(w.id)!;
+      expect(d, w.id).toBeTruthy();
+      expect(d.data.length, w.id).toBe(d.meta.frames * d.meta.stride);
+      const need: Clip[] = w.category === 'knife' ? ['slash', 'slash2', 'stab'] : w.category === 'grenade' ? ['hold', 'throw'] : ['fire', ...((w.category === 'shotgun' ? ['start', 'shell', 'end'] : ['reload']) as Clip[])];
+      for (const c of ['idle', 'draw', ...need] as Clip[]) expect(d.meta.clips[c], `${w.id} ${c}`).toBeTruthy();
+      for (const [c, [a, b]] of Object.entries(d.meta.clips)) expect(a >= 0 && b >= a && b < d.meta.frames, `${w.id} ${c}`).toBe(true);
+    }
+  });
+
+  it('alle beweglichen Teile gibt es im Modell', () => {
+    for (const w of all) {
+      const { parts, m } = setup(w.id);
+      m.parts.forEach((n, i) => expect(parts[i], `${w.id} ${n}`).toBeTruthy());
+    }
+  });
+
+  it('Größe: die Waffe ist im Bild genau so lang wie eingestellt und liegt in der rechten Hand', () => {
+    for (const w of guns) {
+      const { m, show, at, gun } = setup(w.id);
+      expect(Math.abs((m.len * m.unit) / w.visual.length - 1), w.id).toBeLessThan(0.02);
+      show(m.clips.idle![0]);
+      // Ursprung der Waffe = Griff; Mittelfinger liegt höchstens 6 cm daneben
+      const d = at('R_middle1').distanceTo(gun.getWorldPosition(new THREE.Vector3())) * m.unit;
+      expect(d, w.id).toBeLessThan(0.075);
+    }
+  });
+
+  it('nichts springt: von Bild zu Bild bewegen sich Hände und Waffe höchstens 25 cm (Schläge und Würfe 50 cm)', () => {
+    for (const w of all) {
+      const { m, show, at, gun } = setup(w.id);
+      for (const [c, [a, b]] of Object.entries(m.clips)) {
+        const max = /slash|stab|throw/.test(c) ? 0.5 : 0.25;
+        let last: THREE.Vector3[] | null = null;
+        for (let f = a; f <= b; f++) {
+          show(f);
+          const now = [at('R_wrist'), at('L_wrist'), gun.getWorldPosition(new THREE.Vector3())];
+          if (last) now.forEach((p, i) => expect(p.distanceTo(last![i]) * m.unit, `${w.id} ${c} Bild ${f} ${i}`).toBeLessThan(max));
+          last = now;
+        }
+      }
+    }
+  });
+
+  it('Nachladen beginnt und endet in der Ruhehaltung', () => {
+    for (const w of guns) {
+      const { P, m, show, at } = setup(w.id);
+      show(m.clips.idle![0]);
+      const rest = [at('R_wrist'), at('L_wrist')];
+      for (const empty of [true, false])
+        for (const r of [0, 1]) {
+          show(reloadFrame(P.d, r, empty, w.magSize).frame);
+          [at('R_wrist'), at('L_wrist')].forEach((p, i) => expect(p.distanceTo(rest[i]) * m.unit, `${w.id} leer=${empty} r=${r} Hand ${i}`).toBeLessThan(0.06));
+        }
+    }
+  });
+});
+
+describe('Ablauf für Ton und Anzeige', () => {
+  it('Zeiten liegen in der richtigen Reihenfolge; Schrotflinten laden Patrone für Patrone', () => {
+    for (const w of guns)
+      for (const empty of [true, false])
+        for (const n of [1, w.magSize]) {
+          const p = reloadPlan(w.id, empty, n), t = [p.open ?? 0, p.out ?? 0, ...p.in, p.bolt ?? 0.999];
+          for (let i = 1; i < t.length; i++) if (t[i] && t[i - 1]) expect(t[i], `${w.id} ${JSON.stringify(p)}`).toBeGreaterThan(t[i - 1]);
+          expect(p.in.length, w.id).toBe(w.category === 'shotgun' ? n : 1);
+          expect(Math.max(...p.in, p.bolt ?? 0)).toBeLessThan(1);
+        }
+  });
+
+  it('Schuss und Repetieren sind vor dem nächsten Schuss fertig; der Verschluss klackt dazwischen', () => {
+    for (const w of guns) {
+      const d = fpData(w.id)!;
+      expect(shotFrame(d, 0, w.fireInterval, false)!.key).toBe('fire');
+      if (!d.meta.clips.cycle) {
+        expect(cycleTime(w.id, w.fireInterval), w.id).toBeNull();
+        continue;
+      }
+      expect(shotFrame(d, w.fireInterval, w.fireInterval, false), w.id).toBeNull();
+      const t = cycleTime(w.id, w.fireInterval)!;
+      expect(t, w.id).toBeGreaterThan(0.1);
+      expect(t, w.id).toBeLessThan(w.fireInterval);
+      // letzter Schuss: nicht repetieren, gleich nachladen
+      expect(shotFrame(d, w.fireInterval * 0.6, w.fireInterval, true), w.id).toBeNull();
+    }
+    expect(['awm', 'scout', 'breacher'].every((id) => fpData(id)!.meta.clips.cycle)).toBe(true);
+  });
+
+  it('Basilisk: beim Nachladen fallen alle sechs Hülsen heraus und sechs neue kommen hinein', () => {
+    const { P, m, show, parts } = setup('magnum');
+    const bullets = m.parts.flatMap((n, i) => (n.startsWith('bullet') ? [parts[i]!] : []));
+    expect(bullets).toHaveLength(6);
+    const cylinder = parts[m.parts.indexOf('cylinder')]!;
+    const off = (r: number) => {
+      show(reloadFrame(P.d, r, true, 6).frame);
+      return bullets.map((b) => b.position.distanceTo(cylinder.position));
+    };
+    const plan = reloadPlan('magnum', true, 6);
+    for (const d of off(0)) expect(d).toBeLessThan(0.02);
+    for (const d of off(plan.out! + 0.1)) expect(d).toBeGreaterThan(0.2);
+    for (const d of off(1)) expect(d).toBeLessThan(0.02);
+  });
+});
+
+describe('Waffe ansehen', () => {
+  const PI2 = new THREE.Matrix4().makeRotationY(Math.PI);
+  it('Hände bleiben am Griff, Schultern unten; danach ist alles wieder wie vorher', () => {
+    for (const w of guns) {
+      const { m, show, at, gun, hands, rig } = setup(w.id);
+      show(m.clips.idle![0]);
+      const rel = (j: string) => gun.worldToLocal(at(j));
+      const before = [rel('R_wrist'), rel('L_wrist')], sh = at('L_arm').y, low = [at('R_wrist'), at('L_wrist')];
+      for (const x of [0.2, 0.42, 0.62, 0.82]) {
+        show(m.clips.idle![0]);
+        const [rx, ry, rz, px, py, pz] = inspectView(x, w.category);
+        const T = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px / m.unit, py / m.unit, pz / m.unit);
+        turnHands(hands.bones, gun, T.premultiply(PI2).multiply(PI2), true);
+        rig.updateMatrixWorld(true);
+        [rel('R_wrist'), rel('L_wrist')].forEach((p, i) => expect(p.distanceTo(before[i]) * w.visual.length, `${w.id} ${x} Hand ${i}`).toBeLessThan(0.002));
+        expect(at('L_arm').y, w.id).toBeLessThan(sh);
+      }
+      show(m.clips.idle![0]);
+      [at('R_wrist'), at('L_wrist')].forEach((p, i) => expect(p.distanceTo(low[i])).toBeLessThan(1e-3));
+    }
+  });
+});
+
+describe('Sichtfeld der Waffe', () => {
+  it('68 bedeutet wie in CS waagerecht bei 4:3, also 54 Grad senkrecht', () => {
+    expect(verticalFov(68)).toBeCloseTo(53.7, 1);
+    expect(verticalFov(54)).toBeLessThan(verticalFov(68));
+  });
+});
+
+describe('Mischen von Haltungen', () => {
+  it('Zwischenbilder haben gültige Drehungen; Überblenden startet bei der gezeigten Haltung', () => {
+    const d = fpData('ak')!, o = new Float32Array(d.meta.stride);
+    samplePose(d, 20.4, o);
+    for (let i = 0; i < ARM_JOINTS.length * 4; i += 4) expect(Math.hypot(o[i], o[i + 1], o[i + 2], o[i + 3])).toBeCloseTo(1, 3);
+    const P = new FpPlayer(d);
+    P.update(0.016, { key: 'a', frame: 0, fade: 0 });
+    const a = P.pose.slice();
+    P.update(0.001, { key: 'b', frame: 40, fade: 0.2 });
+    for (let i = 0; i < a.length; i++) expect(Math.abs(P.pose[i] - a[i])).toBeLessThan(0.1);
+  });
+});

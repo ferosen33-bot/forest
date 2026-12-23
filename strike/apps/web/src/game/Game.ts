@@ -89,12 +89,12 @@ import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyE
 import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
 import { whenLoaded } from './render/assets';
-import { reloadMaterials } from './render/magazine';
-import { cartridgeMat } from './render/revolver';
+import { brass, shell } from './render/casings';
 import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
-import { preloadFpArms } from './render/fparms';
+import { preloadZombieArms } from './render/zombieArms';
+import { preloadFpHands } from './render/fphands';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
@@ -537,8 +537,8 @@ export class Game {
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     void preloadWeaponModels();
     void preloadCharacters();
-    void preloadFpArms();
-    if (map.mode === 'zombie') void preloadFpArms('zombiearms');
+    void preloadFpHands();
+    if (map.mode === 'zombie') void preloadZombieArms();
     const token = this.mapLoadToken;
     void whenLoaded().then(async (failed) => {
       if (token !== this.mapLoadToken) return;
@@ -1275,7 +1275,7 @@ export class Game {
     const held = new THREE.Group();
     for (const w of WEAPONS) if (w.id !== 'claws') held.add(buildWeaponModel(w, true, this.mySkin(w.id)));
     const box = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-    for (const m of [cartridgeMat, ...reloadMaterials]) held.add(new THREE.Mesh(box, m));
+    for (const m of [brass, shell.mat]) held.add(new THREE.Mesh(box, m));
     try {
       // Arme beider Teams: die der Gegner erscheinen in der Killcam
       await this.rs.precompile(held, [this.vmOf(this.vmKind(1)), this.vmOf(this.vmKind(2))]);
@@ -1715,7 +1715,7 @@ export class Game {
         if (ev === 'dry') audio.dry(null);
       }
       if (out.melee) {
-        this.vm?.onMelee();
+        this.vm?.onMelee(out.melee.heavy);
         audio.gunshot(WEAPON_BY_ID.knife, null, true);
       }
       if (out.thrown) {
@@ -2037,7 +2037,7 @@ export class Game {
     } else if (row) reload = this.reloadOf.get(id) ?? null;
     if (!row) return null;
     const v = this.viewGun.update(id, row, reload, now, this.killcam ? undefined : this.mate(id));
-    if (v.melee) this.vm?.onMelee();
+    if (v.melee) this.vm?.onMelee(v.melee === 2);
     if (v.thrown) this.vm?.onThrow();
     return v.gun;
   }

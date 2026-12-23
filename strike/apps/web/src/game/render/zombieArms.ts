@@ -2,23 +2,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetUrl, track } from './assets';
+import { FINGERS } from './fpanim';
 import { loadGltfJson } from './weaponModels';
 
 /**
- * Ego-Arme (Handschuhe + Kampfhemd): „Gloves for fps game“ von bobeer (CC-BY 4.0, siehe CREDITS.md), aufbereitet von
- * tools/assets/prepare_fparms.py. Zombies: „ZOMBIE HAND“ von Colin.Greenall (CC-BY 4.0), aufbereitet von
- * tools/assets/prepare_zombie_arms.py, mit denselben Knochen. Alle Knochen sind in der Bind-Pose achsparallel (Einheitsdrehung), der linke Arm
- * liegt bei +X, die Arme hängen nach −Y, Daumen zeigen nach +Z.
+ * Klauen der Zombies in der Ego-Ansicht: „ZOMBIE HAND“ von Colin.Greenall (CC-BY 4.0, siehe CREDITS.md), aufbereitet von
+ * tools/assets/prepare_zombie_arms.py, bewegt mit Zwei-Knochen-IK. Alle Knochen sind in der Bind-Pose achsparallel
+ * (Einheitsdrehung), der linke Arm liegt bei +X, die Arme hängen nach −Y, Daumen zeigen nach +Z.
  */
-export type ArmLook = 'raven' | 'aegis' | 'survivor' | 'zombie';
-/** Armmodelle: Handschuhe + Kampfhemd bzw. verweste Zombie-Arme */
-export type ArmModel = 'fparms' | 'zombiearms';
-export const armModel = (look: ArmLook): ArmModel => (look === 'zombie' ? 'zombiearms' : 'fparms');
 export type Side = 'l' | 'r';
-export const FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'] as const;
 
 /**
- * Haltung einer Hand im Raum der Waffe: Handgelenk, Richtung der Mittelhand (Handgelenk → mittlerer Knöchel),
+ * Haltung einer Hand im Kameraraum: Handgelenk, Richtung der Mittelhand (Handgelenk → mittlerer Knöchel),
  * Richtung kleiner Finger → Zeigefinger und Beugung in Grad (je Finger 3 Gelenke, Reihenfolge wie FINGERS;
  * danach Schwenk des Daumens zur Handfläche und Abspreizen des Zeigefingers).
  */
@@ -53,39 +48,35 @@ interface Rest {
   axis: THREE.Vector3[];
 }
 
-const sources = new Map<ArmModel, { scene: THREE.Object3D; rest: Record<Side, Rest> }>();
-const loading = new Map<ArmModel, Promise<void>>();
-const waiting: [ArmModel, () => void][] = [];
-const LOOKS: Record<ArmModel, ArmLook[]> = { fparms: ['raven', 'aegis', 'survivor'], zombiearms: ['zombie'] };
+let source: { scene: THREE.Object3D; rest: Record<Side, Rest> } | null = null;
+let loading: Promise<void> | null = null;
+let waiting: (() => void)[] = [];
 
-export const fpArmsReady = (model: ArmModel = 'fparms') => sources.has(model);
 /** Ruft `cb`, sobald das Modell da ist (lädt es bei Bedarf nach) */
-export function onFpArmsReady(cb: () => void, model: ArmModel = 'fparms') {
-  if (sources.has(model)) return cb();
-  waiting.push([model, cb]);
-  void preloadFpArms(model);
+export function onZombieArmsReady(cb: () => void) {
+  if (source) return cb();
+  waiting.push(cb);
+  void preloadZombieArms();
 }
 
 /** Modell übernehmen und Ruhemaße bestimmen */
-export function initFpArms(scene: THREE.Object3D, model: ArmModel = 'fparms') {
+export function initZombieArms(scene: THREE.Object3D) {
   scene.updateMatrixWorld(true);
-  sources.set(model, { scene, rest: { l: measure(scene, 'l'), r: measure(scene, 'r') } });
+  source = { scene, rest: { l: measure(scene, 'l'), r: measure(scene, 'r') } };
 }
 
-export function preloadFpArms(model: ArmModel = 'fparms'): Promise<void> {
-  const running = loading.get(model);
-  if (running) return running;
-  const f = `characters/${model}.gltf.json`;
-  const p = track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
+export function preloadZombieArms(): Promise<void> {
+  const f = 'characters/zombiearms.gltf.json';
+  return (loading ??= track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
     .then((g) => {
-      initFpArms(g.scene, model);
+      initZombieArms(g.scene);
       // Texturen vorladen (zählen für den Ladebildschirm)
-      for (const l of LOOKS[model]) material(l);
-      for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i][0] === model) waiting.splice(i, 1)[0][1]();
+      material();
+      const w = waiting;
+      waiting = [];
+      for (const cb of w) cb();
     })
-    .catch((e: unknown) => console.warn('Ego-Arme konnten nicht geladen werden – nutze Ersatzarme', e));
-  loading.set(model, p);
-  return p;
+    .catch((e: unknown) => console.warn('Zombie-Arme konnten nicht geladen werden', e)));
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -121,15 +112,11 @@ function measure(scene: THREE.Object3D, s: Side): Rest {
   };
 }
 
-const mats = new Map<ArmLook, THREE.MeshStandardMaterial>();
-const texs = new Map<string, THREE.Texture>();
-function material(look: ArmLook) {
-  let m = mats.get(look);
-  if (m) return m;
+let mat: THREE.MeshStandardMaterial | null = null;
+function material() {
+  if (mat) return mat;
   const loader = new THREE.TextureLoader();
   const tex = (n: string, srgb: boolean) => {
-    const hit = texs.get(n);
-    if (hit) return hit;
     let done!: () => void, fail!: (e: unknown) => void;
     void track(new Promise<void>((a, b) => ((done = a), (fail = b))), `characters/${n}`).catch(() => undefined);
     const t = loader.load(assetUrl(`characters/${n}`), () => done(), undefined, fail);
@@ -137,34 +124,30 @@ function material(look: ArmLook) {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = 8;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    texs.set(n, t);
     return t;
   };
-  const md = armModel(look);
-  const orm = tex(`${md}_orm.jpg`, false);
-  m = new THREE.MeshStandardMaterial({
-    map: tex(look === 'zombie' ? 'zombiearms_col.jpg' : `fparms_${look}.jpg`, true),
-    normalMap: tex(`${md}_normal.jpg`, false),
+  const orm = tex('zombiearms_orm.jpg', false);
+  mat = new THREE.MeshStandardMaterial({
+    map: tex('zombiearms_col.jpg', true),
+    normalMap: tex('zombiearms_normal.jpg', false),
     roughnessMap: orm,
     aoMap: orm,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,
   });
-  // Die Poren der Zombie-Haut sind im Original deutlich schwächer eingestellt
-  if (look === 'zombie') m.normalScale.setScalar(0.6);
-  mats.set(look, m);
-  return m;
+  // Die Poren der Haut sind im Original deutlich schwächer eingestellt
+  mat.normalScale.setScalar(0.6);
+  return mat;
 }
 
 const _q = new THREE.Quaternion();
 
-/** Handhaltung aus dem Waffenraum in die Welt */
-export function gripToWorld(g: Grip, s: Side, m: THREE.Matrix4, off?: THREE.Vector3, model: ArmModel = 'fparms'): HandTarget {
+/** Handhaltung aus dem Raum `m` in die Welt */
+export function gripToWorld(g: Grip, s: Side, m: THREE.Matrix4): HandTarget {
   const v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
   const pos = v(g.p);
-  if (off) pos.add(off);
-  const rot = basisQuat(v(g.f).transformDirection(m), v(g.t).transformDirection(m)).multiply(sources.get(model)!.rest[s].handInv);
+  const rot = basisQuat(v(g.f).transformDirection(m), v(g.t).transformDirection(m)).multiply(source!.rest[s].handInv);
   return { pos: pos.applyMatrix4(m), rot, curl: g.c };
 }
 
@@ -174,13 +157,28 @@ export function mixTargets(a: HandTarget, b: HandTarget, k: number): HandTarget 
   return { pos: a.pos.clone().lerp(b.pos, k), rot: a.rot.clone().slerp(b.rot, k), curl: a.curl.map((c, i) => c + (b.curl[i] - c) * k) };
 }
 
-export class FpArms {
+/**
+ * Zombie-Hände (Kameraraum, rechte Hand; links gespiegelt): Ruhehaltung, Ausholen und Ende des Schlags.
+ * Die Finger sind schon in der Bind-Pose gekrümmt, `curl` ist die zusätzliche Beugung in Grad.
+ */
+export const ZOMBIE = {
+  arm: {
+    scale: 0.8,
+    shoulder: { r: [0.27, -0.33, 0.06], l: [-0.27, -0.33, 0.06] },
+    pole: { r: [0.8, -0.6, 0.1], l: [-0.8, -0.6, 0.1] },
+  } satisfies ArmFrame,
+  idle: { p: [0.17, -0.165, -0.31], f: [-0.2, 0.55, -0.81], t: [-0.93, 0.15, 0.33], curl: -3 },
+  raise: { p: [0.27, 0.0, -0.33], f: [0.05, 0.85, -0.5], t: [-0.95, 0.1, 0.25], curl: -10 },
+  strike: { p: [-0.05, -0.12, -0.46], f: [-0.75, -0.1, -0.65], t: [-0.3, 0.9, 0.25], curl: 22 },
+} as const;
+
+export class ZombieArms {
   readonly object: THREE.Object3D;
   readonly bones: Record<string, THREE.Object3D> = {};
   private rest: Record<Side, Rest>;
 
-  constructor(look: ArmLook, mat: THREE.Material = material(look)) {
-    const src = sources.get(armModel(look))!;
+  constructor(mat: THREE.Material = material()) {
+    const src = source!;
     this.rest = src.rest;
     this.object = cloneSkinned(src.scene);
     // Modell schaut nach +Z, die Kamera nach −Z

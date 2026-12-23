@@ -42,10 +42,13 @@ describe('Zuschauen: Waffe in der Hand', () => {
 
   it('Messerstich und Wurf lösen genau einmal aus, nicht schon beim Umschalten', () => {
     const v = new ViewGun();
-    expect(v.update(4, row('knife', PF.MELEE), null, 1).melee).toBe(false);
-    expect(v.update(4, row('knife'), null, 2).melee).toBe(false);
-    expect(v.update(4, row('knife', PF.MELEE), null, 3).melee).toBe(true);
-    expect(v.update(4, row('knife', PF.MELEE), null, 4).melee).toBe(false);
+    expect(v.update(4, row('knife', PF.MELEE), null, 1).melee).toBe(0);
+    expect(v.update(4, row('knife'), null, 2).melee).toBe(0);
+    expect(v.update(4, row('knife', PF.MELEE), null, 3).melee).toBe(1);
+    expect(v.update(4, row('knife', PF.MELEE), null, 4).melee).toBe(0);
+    // schwerer Angriff
+    expect(v.update(4, row('knife'), null, 5).melee).toBe(0);
+    expect(v.update(4, row('knife', PF.MELEE | PF.ALT), null, 6).melee).toBe(2);
   });
 
   it('Granate in der Hand, ohne Angaben zum Magazin gilt ein volles', () => {

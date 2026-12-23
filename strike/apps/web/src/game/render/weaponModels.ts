@@ -3,68 +3,19 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS, type WeaponDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { applySkin } from './skins';
+import { setFpData, type FpMeta } from './fpanim';
 
 /**
  * Waffenmodelle.
- * - Schusswaffen: texturierte Modelle von Sketchfab-Autoren (CC BY 4.0, siehe CREDITS.md), konvertiert von
- *   tools/assets/convert_guns_textured.mjs (Länge 1, Lauf nach -Z, Ursprung am Griff, Knoten „muzzle“, ein
- *   Atlas-Material je Waffe) – sie behalten ihre PBR-Materialien.
- * - Messer: Quaternius „Ultimate Gun Pack“ (CC0), konvertiert von tools/assets/convert_guns.mjs; Materialien werden
- *   hier nach Bauteil-Namen durch PBR-Materialien ersetzt.
- * - Granaten, Klauen und Rückfall (falls ein Modell nicht lädt): prozedural aus Grundkörpern.
+ * - Schusswaffen und Messer: texturierte Modelle von DJMaesen (CC BY 4.0, siehe CREDITS.md) samt Bewegungen der
+ *   Ego-Ansicht, konvertiert von tools/assets/convert_fp.py (Länge 1, Lauf nach -Z, Ursprung am Griff, Knoten „muzzle“).
+ * - Granaten: convert_guns_textured.mjs, Haltung und Wurf ebenfalls aus convert_fp.py.
+ * - Klauen und Rückfall (falls ein Modell nicht lädt): prozedural aus Grundkörpern.
  * Koordinaten: Lauf zeigt nach -Z, Ursprung am Griff; ein Objekt „muzzle“ markiert die Mündung.
  */
 
-/** PBR-Werte je Bauteil-Material der Quaternius-Modelle */
-const PART: Record<string, { color?: number; rough: number; metal: number; clear?: boolean }> = {
-  // brünierter Stahl / Parkerisierung: dunkel, eher matt (sonst spiegelt der Himmel wie Chrom)
-  Metal: { color: 0x2e3033, rough: 0.48, metal: 0.75 },
-  DarkMetal: { color: 0x1f2022, rough: 0.55, metal: 0.65 },
-  LightMetal: { color: 0x585c61, rough: 0.46, metal: 0.8 },
-  Grey: { color: 0x3c3e41, rough: 0.6, metal: 0.35 },
-  Black: { color: 0x18191b, rough: 0.68, metal: 0.05 },
-  Black2: { color: 0x1e1f21, rough: 0.72, metal: 0.05 },
-  Wood: { rough: 0.62, metal: 0 },
-  DarkWood: { rough: 0.6, metal: 0 },
-  LightMetal2: { color: 0x7d8186, rough: 0.3, metal: 0.9 },
-  Main: { rough: 0.62, metal: 0.05 },
-  MainDark: { rough: 0.62, metal: 0.05 },
-  MainLight: { rough: 0.6, metal: 0.05 },
-  Green: { rough: 0.7, metal: 0.02 },
-  Glass: { color: 0x0b1626, rough: 0.08, metal: 0.6 },
-};
-
-const partMats = new Map<string, THREE.MeshStandardMaterial>();
-/** Material je Bauteil; „Main*“-Teile (Gehäuse/Schaft) bekommen die Farben der Waffe, damit jede Waffe erkennbar ist. */
-function partMaterial(src: THREE.MeshStandardMaterial, def: WeaponDef): THREE.MeshStandardMaterial {
-  const name = src.name || 'Default';
-  const main = name.startsWith('Main');
-  const key = main ? `${name}:${def.id}` : name;
-  let m = partMats.get(key);
-  if (m) return m;
-  const p = PART[name] ?? { rough: 0.6, metal: 0.2 };
-  let col: THREE.Color;
-  if (p.color !== undefined) col = new THREE.Color(p.color);
-  else if (name === 'MainLight') col = new THREE.Color(def.visual.accent);
-  else if (main) col = new THREE.Color(def.visual.color).multiplyScalar(name === 'MainDark' ? 0.6 : 1);
-  else {
-    // Die MTL-Farben der Quaternius-Modelle sind bereits linear, wurden beim Import aber nochmals als sRGB
-    // linearisiert (viel zu dunkel) – das hier macht die doppelte Umrechnung rückgängig.
-    col = src.color.clone().convertLinearToSRGB();
-    if (name.includes('Wood')) col.multiplyScalar(1.35);
-    else if (name !== 'Green') {
-      const hsl = { h: 0, s: 0, l: 0 };
-      col.getHSL(hsl);
-      col.setHSL(hsl.h, hsl.s * 0.4, hsl.l);
-    }
-  }
-  m = new THREE.MeshStandardMaterial({ name, color: col, roughness: p.rough, metalness: p.metal, envMapIntensity: 0.7 });
-  partMats.set(key, m);
-  return m;
-}
-
-/** Größenkorrektur einzelner Modelle (kompakte/hohe Modelle wirken bei gleicher Länge zu wuchtig) */
-const MODEL_SCALE: Record<string, number> = { wasp: 0.72, mako: 0.9, tempest: 1.12, magnum: 1.05, frag: 0.95, flash: 1.3, smoke: 1.36, fire: 1.36 };
+/** Granaten: Höhe des Modells im Verhältnis zur eingestellten Länge; Schusswaffen haben ihre wirkliche Größe */
+const MODEL_SCALE: Record<string, number> = { frag: 0.95, flash: 1.3, smoke: 1.36, fire: 1.36 };
 
 const glbCache = new Map<string, THREE.Group>();
 let preload: Promise<void> | null = null;
@@ -77,12 +28,11 @@ export function preloadWeaponModels(): Promise<void> {
   preload = Promise.all(
     ids.map((id) =>
       track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
-        .then((gltf) => {
+        .then(async (gltf) => {
           const root = gltf.scene;
-          // Texturierte Modelle (convert_guns_textured.mjs) behalten ihre eigenen PBR-Materialien
-          const extras = (gltf.parser.json as { asset?: { extras?: { textured?: boolean; scope?: number[] } } }).asset?.extras;
-          root.userData.textured = !!extras?.textured;
-          root.userData.scope = extras?.scope;
+          const extras = (gltf.parser.json as { asset?: { extras?: { fp?: FpMeta & { view: number } } } }).asset?.extras;
+          // Bewegungen der Ego-Ansicht liegen in derselben Datei
+          if (extras?.fp) setFpData(id, extras.fp, (await gltf.parser.getDependency('bufferView', extras.fp.view)) as ArrayBuffer);
           glbCache.set(id, root);
           for (const cb of waiting.get(id) ?? []) cb(root);
           waiting.delete(id);
@@ -93,7 +43,7 @@ export function preloadWeaponModels(): Promise<void> {
   return preload;
 }
 /**
- * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (siehe tools/assets/convert_guns.mjs) und setzt daraus
+ * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (so schreiben es alle Umwandler in tools/assets) und setzt daraus
  * im Speicher wieder einen GLB-Container zusammen – so wird keine data:-URL nachgeladen (CSP-sicher).
  */
 export async function loadGltfJson(loader: GLTFLoader, url: string) {
@@ -144,7 +94,7 @@ function clampRoughness(mt: THREE.MeshStandardMaterial) {
 }
 
 /**
- * Bewegliche Teile (split_parts.py) teilen sich die Punktlisten mit dem Waffenkörper: für Figuren und Vorschau, wo sich
+ * Bewegliche Teile teilen sich die Punktlisten mit dem Waffenkörper: für Figuren und Vorschau, wo sich
  * nichts bewegt, wieder zu einem Mesh zusammenfassen (ein Draw Call statt drei).
  */
 const joined = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, THREE.BufferGeometry>();
@@ -176,13 +126,12 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mt = mesh.material as THREE.MeshStandardMaterial;
-    if (root.userData.textured) {
-      mt.envMapIntensity = 0.85;
-      if (mt.map) mt.map.anisotropy = 8;
-      clampRoughness(mt);
-    } else mesh.material = partMaterial(mt, def);
+    mt.envMapIntensity = 0.85;
+    if (mt.map) mt.map.anisotropy = 8;
+    clampRoughness(mt);
   });
   const L = def.visual.length * (MODEL_SCALE[def.id] ?? 1);
+  g.userData.length = L;
   inst.scale.setScalar(L);
   // Muzzle-Knoten in die äußere Gruppe übernehmen (Viewmodel/Charaktere suchen ihn dort)
   const mz = inst.getObjectByName('muzzle');
@@ -198,78 +147,7 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
   });
   applySkin(inst, g.userData.skin as string | undefined);
   g.add(inst, muzzle);
-  // Modelle ohne Zielfernrohr (z. B. Kar98k als Scout): Fernrohr aus Grundkörpern ergänzen
-  const sc = root.userData.scope as number[] | undefined;
-  if (sc) g.add(buildScope(sc[0] * L, sc[1] * L, sc[2] * L, firstPerson));
   g.userData.glb = true;
-}
-
-/** Zielfernrohr (Tubus, Objektiv- und Okularglocke, Türme, Montageringe) zwischen z0 (hinten) und z1 (vorne) */
-function buildScope(y: number, z0: number, z1: number, firstPerson: boolean): THREE.Group {
-  const s = new THREE.Group();
-  const seg = firstPerson ? 24 : 10;
-  const body = m(0x1b1c1e, 0.42, 0.55);
-  const glass = m(0x0d1a2a, 0.05, 0.9);
-  const len = z0 - z1;
-  const lathe = (pts: [number, number][], z: number) => {
-    const geo = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
-    geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, body);
-    mesh.position.set(0, y, z);
-    s.add(mesh);
-  };
-  const r = 0.015;
-  // Profil entlang der Achse (h von hinten nach vorne)
-  lathe(
-    [
-      // Okular und Objektiv: Rand mit zurückgesetzter Linse
-      [0.0, 0.005],
-      [0.0168, 0.005],
-      [0.0172, 0.0046],
-      [0.0172, 0.0005],
-      [0.0177, 0],
-      [0.0195, 0],
-      [0.02, 0.0005],
-      [0.02, len * 0.16],
-      [r, len * 0.24],
-      [r, len * 0.7],
-      [0.025, len * 0.84],
-      [0.025, len - 0.0005],
-      [0.0245, len],
-      [0.0227, len],
-      [0.0222, len - 0.0005],
-      [0.0222, len - 0.0046],
-      [0.0218, len - 0.005],
-      [0.0, len - 0.005],
-    ],
-    z0,
-  );
-  for (const [z, gl] of [
-    [z0 - 0.0045, 0.0171],
-    [z1 + 0.0045, 0.0221],
-  ]) {
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(gl, seg), glass);
-    lens.position.set(0, y, z);
-    if (z < z0 - len / 2) lens.rotation.y = Math.PI; // Objektiv schaut nach vorn
-    s.add(lens);
-  }
-  // Türme
-  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, seg), body);
-  turret.position.set(0, y + r + 0.005, z0 - len * 0.47);
-  const turret2 = turret.clone();
-  turret2.rotation.z = Math.PI / 2;
-  turret2.position.set(r + 0.005, y, z0 - len * 0.47);
-  // Montageringe
-  for (const f of [0.3, 0.64]) {
-    const ring = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.024, 0.014), body);
-    ring.position.set(0, y - r - 0.01, z0 - len * f);
-    s.add(ring);
-  }
-  s.add(turret, turret2);
-  s.traverse((o) => {
-    o.castShadow = !firstPerson;
-  });
-  return s;
 }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();

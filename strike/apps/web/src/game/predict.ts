@@ -36,7 +36,7 @@ export interface PredictedFrame {
 
 export interface PredictionOutput {
   shots: ShotRequest[];
-  melee: boolean;
+  melee: { heavy: boolean } | null;
   thrown: boolean;
   jumped: boolean;
   landed: number;
@@ -150,7 +150,7 @@ export class Predictor {
   }
 
   private simulate(move: MoveState, gun: GunState, cmd: UserCmd, age: number): PredictionOutput {
-    const out: PredictionOutput = { shots: [], melee: false, thrown: false, jumped: false, landed: 0, events: [] };
+    const out: PredictionOutput = { shots: [], melee: null, thrown: false, jumped: false, landed: 0, events: [] };
     if (!this.alive || !this.initialized) return out;
     const ax = cmdAxes(cmd.buttons);
     const cm = this.canMove;
@@ -169,7 +169,7 @@ export class Predictor {
     const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck, fatigue: move.fatigue };
     const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire, aim: cmd.click ? { yaw: cmd.click[1], pitch: cmd.click[2] } : undefined });
     out.shots = res.shots;
-    out.melee = !!res.melee;
+    out.melee = res.melee;
     out.thrown = !!res.throwGrenade;
     out.events = res.events;
     if (this.buyFree) {

@@ -13,7 +13,7 @@ interface Gltf {
   meshes: { primitives: { attributes: Record<string, number> }[] }[];
 }
 
-/** Prüft die ausgelieferten Waffenmodelle (Ausgabe von tools/assets/convert_guns*.mjs). */
+/** Prüft die ausgelieferten Waffenmodelle (Ausgabe von tools/assets/convert_fp.py und convert_guns_textured.mjs). */
 describe('Waffenmodelle', () => {
   const ids = WEAPONS.filter((w) => w.id !== 'claws').map((w) => w.id);
   for (const id of ids) {

@@ -23,7 +23,7 @@ export class ViewGun {
   private weapon = -1;
   private flags = 0;
 
-  update(who: number, row: PlayerSnap, reload: ReloadInfo | null, now: number, mate?: MateState): { gun: GunState; melee: boolean; thrown: boolean } {
+  update(who: number, row: PlayerSnap, reload: ReloadInfo | null, now: number, mate?: MateState): { gun: GunState; /** 1 = Schlag, 2 = Stich */ melee: 0 | 1 | 2; thrown: boolean } {
     const g = this.gun;
     const def = weaponByIndex(row[8]) ?? WEAPON_BY_ID.knife;
     const fresh = who !== this.who;
@@ -49,6 +49,6 @@ export class ViewGun {
     const before = fresh ? row[7] : this.flags;
     this.flags = row[7];
     const rose = (bit: number) => !(before & bit) && !!(row[7] & bit);
-    return { gun: g, melee: rose(PF.MELEE), thrown: rose(PF.THROWN) };
+    return { gun: g, melee: rose(PF.MELEE) ? (row[7] & PF.ALT ? 2 : 1) : 0, thrown: rose(PF.THROWN) };
   }
 }

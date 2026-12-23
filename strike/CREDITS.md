@@ -1,7 +1,7 @@
 # Credits & Lizenzen der externen Assets
 
 Die meisten unten genannten Dateien stehen unter **CC0 1.0 (Public Domain)**; dort ist eine Namensnennung nicht
-vorgeschrieben, wird hier aber trotzdem gemacht. **Ausnahmen: die Schusswaffen-Modelle, einige Map-Props und der
+vorgeschrieben, wird hier aber trotzdem gemacht. **Ausnahmen: die Waffenmodelle samt Bewegungen, die Ego-Arme, die Figuren, einige Map-Props und der
 Rettungshubschrauber stehen unter CC BY 4.0** – die vorgeschriebene Namensnennung (Autor, Titel, Quelle, Lizenz,
 Hinweis auf Änderungen) steht in den Abschnitten „Waffenmodelle“ und „Map-Props“ (auch im Spiel unter „Credits“). Die Dateien liegen in `apps/web/public/assets/`. Sie wurden
 mit den Skripten in `tools/assets/` heruntergeladen bzw. aufbereitet: verkleinert, neu kodiert und
@@ -10,7 +10,6 @@ geschnitten. Am Inhalt wurde nichts erfunden oder hinzugefügt.
 Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Dazu gehören:
 
 - Team-Abzeichen der Figuren (AEGIS-Schild, RAVEN-Vogel)
-- das Zielfernrohr des Swift Scout
 - übrige Deko-Objekte (Laternen-Stelen mit LED-Ring, Buchs-Hecken in den Pflanzkübeln, Palmen, Markisen, Antennen usw.)
 - Near-Future-Elemente: LED-Lichtbänder, Glasfassaden-Bänder und Stahl-Lisenen an den Fassaden, Holo-Markierungen
   der Bombenplätze, die Bombe („Signal-Ladung“) mit Lichtsäule
@@ -83,38 +82,43 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 
 ## Waffenmodelle – Sketchfab-Autoren (CC BY 4.0)
 
-Die Schusswaffen-Modelle stammen von Sketchfab. Kestrel P9, Mako MP, Ravager AR, Sentinel M7 und Falcon Carbine
-wurden im Dezember 2026 direkt über die Sketchfab-Download-API bezogen, die übrigen über den Objaverse-Datensatz
-(https://huggingface.co/datasets/allenai/objaverse). Lizenz jeweils
+Schusswaffen, Kampfmesser und ihre Bewegungen in der Ego-Ansicht (Ziehen, Schuss, Repetieren, Nachladen, Schläge) stammen
+von **DJMaesen** (https://sketchfab.com/bumstrum), bezogen im Dezember 2026 über die Sketchfab-Download-API. Die Granaten
+kommen aus dem Objaverse-Datensatz (https://huggingface.co/datasets/allenai/objaverse). Lizenz jeweils
 **Creative Commons Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/).
 
 | Im Spiel (fiktiver Name) | Original-Titel | Autor | Quelle |
 |---|---|---|---|
-| Kestrel P9 | „Heckler & Koch USP Pistol“ | Urpo | https://sketchfab.com/3d-models/heckler-koch-usp-pistol-972e3643000246e8959a6df509557bcc |
-| Vector .45 | „Hand Gun-M1911A1“ | vijoyanto | https://sketchfab.com/3d-models/hand-gun-m1911a1-6ec90b8d2093490e98cc03d302e039b8 |
-| Basilisk .50 | „GameReady: Colt Python Revolver“ | HYQQM | https://sketchfab.com/3d-models/gameready-colt-python-revolver-3def6e3980e64dfa832f298004ce1b94 |
-| Wasp SMG | „MAC 10“ | millermeln | https://sketchfab.com/3d-models/mac-10-59f5621c258e4b3f95120ee5dbf5bc7f |
-| Mako MP | „HK MP5 (9mm submachine gun)“ | quick_loop (so_O) | https://sketchfab.com/3d-models/hk-mp5-9mm-submachine-gun-c503d96157614fb78b5953d49e643b78 |
-| Breacher 12 | „ShotGun“ | N-Div Normals | https://sketchfab.com/3d-models/shotgun-53dbac8a61d04cb9bfd49de672efe5b7 |
-| Tempest Auto-12 | „M4 Super 90 (JW2) Brand-Friendly version“ | haoliu95 | https://sketchfab.com/3d-models/m4-super-90-jw2-brand-friendly-version-7e472e24152246708cac8b6f1613c7a8 |
-| Ravager AR | „AK-47 - Game Ready Assault Rifle Weapon“ | Billy Jackman (billyjackman3d) | https://sketchfab.com/3d-models/ak-47-game-ready-assault-rifle-weapon-dc58144409534abbb60970638d171f9f |
-| Sentinel M7 | „M4A1“ | TORI106 | https://sketchfab.com/3d-models/m4a1-33107f38b23c45cc8103768c0e961cdf |
-| Falcon Carbine | „FAMAS“ | Frostoise | https://sketchfab.com/3d-models/famas-7d35e14ad8874d148ce9cc46e5765a6b |
-| Lancer DMR | „scar-h“ | jj7123249 | https://sketchfab.com/3d-models/scar-h-9197ac88c5d14758952b9321a6ec420a |
-| Longbow .338 | „Bolt Action Sniper Rifle“ | CMArts | https://sketchfab.com/3d-models/bolt-action-sniper-rifle-d038036fecf34c5cb75c96ff51e0c04e |
-| Swift Scout | „free_Kar98k“ | kumeli1 | https://sketchfab.com/3d-models/free-kar98k-3a9b06df08664f2eafe1ba02b5eda843 |
+| Kestrel P9 | „fps pistol Animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-pistol-animated-a8cdd6c2e936484aaf67e1786c8320d9 |
+| Vector .45 | „heavy pistol animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/heavy-pistol-animated-b7c78c533ced40cd986c44594b778ed6 |
+| Basilisk .50 | „revolver animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/revolver-animated-a34b6d0ddc774744bc3567d6afc0878f |
+| Wasp SMG | „fps smg9 animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-smg9-animated-e77e2cd81dc048b998fd4652da644eb0 |
+| Mako MP | „fps animated smg“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579 |
+| Breacher 12 | „shotgun animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/shotgun-animated-c3d3cf425869463a84d650c15e3af0d2 |
+| Tempest Auto-12 | „shotgun animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/shotgun-animated-226237e0f49c4f69a9fc5a78df6a236c |
+| Ravager AR | „fps AK animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-ak-animated-b0b1bae40337449189483f6187cf7af7 |
+| Sentinel M7 | „fps animated carbine“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87 |
+| Falcon Carbine | „heavyrifle Animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/heavyrifle-animated-0f0f27acdcb94ba5bd94a04a927ae850 |
+| Lancer DMR | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-04f3b1160fb84c159030bec4e21b3780 |
+| Longbow .338 | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27 |
+| Swift Scout | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-b48999a250b2433da59f705c371a49b2 |
+| Kampfmesser | „knife Animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8 |
 | Splittergranate | „M67 Fragmentation Grenade“ | FJH | https://sketchfab.com/3d-models/m67-fragmentation-grenade-26eda181849f4d188f69105302fd7b65 |
 | Blendgranate | „M84 Stun Grenade "Flashbang"“ | vanillatography | https://sketchfab.com/3d-models/m84-stun-grenade-flashbang-3dbda8fe68ff4efdbf59f7d414c5619c |
 | Rauchgranate | „M18 Smoke Grenade“ | vanillatography | https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372 |
 | Brandgranate | „Incendiary Grenade“ | R.Linden | https://sketchfab.com/3d-models/incendiary-grenade-74a5e9a18c1947118d1895dca900afb5 |
 
-**Änderungen** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung (Lauf nach −Z), Normierung auf Länge 1,
-Ursprung am Griff, Geometrie vereinfacht (Wasp, Breacher, Swift Scout, Falcon Carbine), Materialien zu einem Textur-Atlas
-zusammengefasst, Magazin/Verschluss/Schlitten/Pumpgriff als eigene Teile abgetrennt (`tools/assets/split_parts.py`), Texturen verkleinert/neu kodiert, Grundfarbe teils abgedunkelt (Wasp), Schriftzüge/Wappen aus den Texturen entfernt (Tempest, Basilisk, Rauchgranate),
-oranger Vordergriff der Lancer DMR dunkelgrau eingefärbt.
-Bei Kestrel P9 und Mako MP wurden alle Materialien auf undurchsichtig gestellt. Beim Swift Scout wird
-im Spiel ein prozedurales Zielfernrohr ergänzt; Swift Scout und Vector .45 bekommen ein prozedurales Magazin (im Original keines vorhanden). Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner
-Verbindung zu diesem Projekt.
+**Änderungen an Schusswaffen und Messer** (mit `tools/assets/convert_fp.py`): Ausrichtung (Lauf nach −Z), Normierung auf
+Länge 1, Ursprung am Griff, Texturen neu kodiert und zum Teil verkleinert; Bewegungen in Abschnitte geschnitten, von drei verschiedenen
+Armskeletten auf ein gemeinsames übertragen und als 30 Bilder/s gespeichert. Weggelassen: Mündungsaufsatz (Kestrel P9),
+Schalldämpfer (Swift Scout), Projektor- und Absehen-Flächen (Lancer, Longbow). Eigene Ergänzungen: selbsttätiger Verschluss
+der Lancer DMR, Hülsenfall und gemeinsames Laden aller sechs Patronen beim Basilisk; Holz und Messing der Lancer zu
+olivgrünem Kunststoff und Stahl umgefärbt, Linsen des Swift Scout abgedunkelt.
+
+**Änderungen an den Granaten** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung, Normierung, Materialien zu einem
+Textur-Atlas zusammengefasst, Schriftzüge auf der Rauchgranate entfernt.
+
+Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
 
 ## Map-Props – Poly Haven (CC0) und Sketchfab-Autoren (CC BY 4.0)
 
@@ -183,22 +187,16 @@ Kabinenmitte verlegt, Hauptrotor als eigener Knoten (dreht sich im Spiel), Mater
 Metal/Rough umgestellt, Geometrie quantisiert. Die Kollision im Spiel folgt den Maßen von Kabine, Heckausleger und
 Leitwerk.
 
-## Kampfmesser – Quaternius „Ultimate Gun Pack“ (CC0)
+## Ego-Arme (Handschuhe, Ärmel, Hände) und Wurfbewegung – DJMaesen (CC BY 4.0)
 
-- Quelle: https://quaternius.com bzw. der OpenGameArt-Spiegel
-  https://opengameart.org/content/ultimate-gun-pack (OBJ/MTL).
-- Konvertiert mit `tools/assets/convert_guns.mjs`; die Materialien werden im Spiel durch PBR-Materialien ersetzt.
-  Die Schusswaffen dieses Pakets wurden durch die oben genannten CC-BY-Modelle ersetzt.
+This work is based on "knife Animated" (https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8),
+"heavy pistol animated" (https://sketchfab.com/3d-models/heavy-pistol-animated-b7c78c533ced40cd986c44594b778ed6) and
+"Arms throwing" (https://sketchfab.com/3d-models/arms-throwing-1f9a5c717aae4d0f9b77232b7da4b875)
+by DJMaesen (https://sketchfab.com/bumstrum) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-## Ego-Arme (Handschuhe und Ärmel) – bobeer (CC BY 4.0)
-
-This work is based on "Gloves for fps game" (https://sketchfab.com/3d-models/gloves-for-fps-game-3b321da343714e9597e3e86af8a0a7a6)
-by bobeer (https://sketchfab.com/bobeer) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
-
-**Änderungen** (mit `tools/assets/prepare_fparms.py`): linker Arm gespiegelt als rechter Arm, Skelett umbenannt und
-Handgelenk verlegt, Netz einmal unterteilt, Texturen verkleinert, Stoff und Handschuhe je Team umgefärbt (Raven, Aegis;
-Survivor nutzt die Originalfarben). Griffhaltungen je Waffe sind eigene Arbeit (`apps/web/dev/grips.ts`).
-Der Autor steht in keiner Verbindung zu diesem Projekt.
+**Änderungen** (mit `tools/assets/convert_fp.py`): Texturen verkleinert, Ärmel und Handschuhe je Team umgefärbt (Raven, Aegis;
+Survivor mit bloßen Händen), Wurfbewegung auf das gemeinsame Skelett übertragen; Halten, Stiftziehen und Ausholen mit
+Granaten sind daraus und aus dem Pistolengriff zusammengesetzt. Der Autor steht in keiner Verbindung zu diesem Projekt.
 
 ## Ego-Arme der Zombies – Colin.Greenall (CC BY 4.0)
 

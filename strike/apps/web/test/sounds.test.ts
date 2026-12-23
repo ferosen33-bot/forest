@@ -55,7 +55,7 @@ describe('Spielklänge', () => {
   it('jeder im Code abgespielte Klangname ist vorhanden', () => {
     const names = [...src.matchAll(/(?:\bplay|\bclip|\bat)\(([^;{]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]));
     expect(names.length).toBeGreaterThan(35);
-    for (const n of new Set(names)) if (!['knife', 'shotgun', 'sniper', 'grenade', 'magnum', 'metal', 'ak', 'smg'].includes(n)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
+    for (const n of new Set(names)) if (!['knife', 'shotgun', 'sniper', 'grenade', 'magnum', 'metal', 'ak', 'smg', 'marksman'].includes(n)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
     for (const s of ['stone', 'tile', 'wood', 'metal', 'dirt', 'snow', 'glass']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
     for (const s of ['hover', 'click', 'error', 'buy', 'round', 'ready']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
   });

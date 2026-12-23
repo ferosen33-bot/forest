@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WEAPONS } from '@strike/shared';
-import { GRIPS } from '../src/game/render/grips.gen';
 
 /** Figurendateien aus tools/assets/prepare_figures.py: passen sie auf das gemeinsame Skelett und die Trefferzonen? */
 const DIR = path.resolve(__dirname, '../public/assets/characters');
@@ -53,11 +51,7 @@ describe('Figuren', () => {
     for (const k of ['col', 'nrm', 'orm']) expect(fs.existsSync(path.join(DIR, `fig_${name}_${k}.jpg`))).toBe(true);
   });
 
-  it('alle Fingerglieder sind vorhanden und jede Waffe hat eine vollständige Fingerhaltung', () => {
+  it('alle Fingerglieder sind vorhanden', () => {
     for (const s of ['l', 'r']) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const k of [1, 2, 3]) expect(joints).toContain(`${f}_0${k}_${s}`);
-    for (const w of WEAPONS) {
-      if (w.id === 'claws') continue;
-      for (const g of Object.values(GRIPS[w.id])) expect(g.c.length, w.id).toBe(17);
-    }
   });
 });

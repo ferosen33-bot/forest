@@ -53,8 +53,8 @@ describe('Waffen der Figuren', () => {
       expect(onlyParts, w.id).toBe(true);
       expect(moved, w.id).toBeGreaterThan(0.08);
       const shells = w.category === 'shotgun';
-      // Revolver: sechs Hülsen und der leere Schnelllader; Schrotflinten verlieren nichts
-      expect(drops.length, w.id).toBe(w.id === 'magnum' ? 7 : shells ? 0 : 1);
+      // Revolver: sechs Hülsen; Schrotflinten verlieren nichts
+      expect(drops.length, w.id).toBe(w.id === 'magnum' ? 6 : shells ? 0 : 1);
       for (const d of drops) expect(d.parent, w.id).toBe(scene);
       same(gun.update(0.016, null, false, true), rest, w.id);
       expect([whole.visible, holder.children[1].visible], w.id).toEqual([true, false]);
@@ -92,6 +92,8 @@ describe('Waffen der Figuren', () => {
       const n = Math.ceil(WEAPON_BY_ID[id].fireInterval / 0.016) + 1;
       for (let i = 0; i < n; i++) far = Math.max(far, gun.update(0.016, null, i === 0, true)[side]!.p.distanceTo(rest[side]!.p));
       expect(far, id).toBeGreaterThan(0.04);
+      // weich zurück in die Ruhehaltung
+      for (let i = 0; i < 14; i++) gun.update(0.016, null, false, true);
       same(gun.update(0.016, null, false, true), rest, id);
       expect(whole.visible, id).toBe(true);
     }
