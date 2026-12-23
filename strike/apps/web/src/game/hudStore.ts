@@ -45,6 +45,8 @@ export interface ChatEntry {
   from?: string;
   text: string;
   team?: boolean;
+  /** Ort des Absenders (nur Team-Chat) */
+  at?: string;
   kind: 'info' | 'warn' | 'round' | 'chat';
   t: number;
 }
@@ -86,7 +88,7 @@ export interface HudState {
   report: { t: number; rows: ReportRow[] } | null;
   chat: ChatEntry[];
   /** Letzte Funksprüche des Teams (Untertitel) */
-  radio: { id: number; name: string; team: Team; text: string; t: number }[];
+  radio: { id: number; name: string; team: Team; text: string; at?: string; t: number }[];
   /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
   mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string; rank?: string; frame?: string }) | null;
   /** Team-Vorstellung zu Beginn der ersten Runde */

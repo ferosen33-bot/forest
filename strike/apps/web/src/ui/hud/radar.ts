@@ -52,12 +52,6 @@ export function radarShapes(map: MapDef, level: 0 | 1): RadarShape[] {
   return out;
 }
 
-/** Name des Orts an einer Position (erster passender Eintrag, obere Orte stehen in den Maps vorn) */
-export function placeName(map: MapDef, p: { x: number; y: number; z: number }): string {
-  for (const { name, zone: z } of map.callouts) if (p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y && p.y <= z.max.y) return name;
-  return '';
-}
-
 export function drawLevel(map: MapDef, level: 0 | 1): HTMLCanvasElement {
   const k = RADAR_PPM;
   const { min, max } = map.bounds;

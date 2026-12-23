@@ -129,6 +129,20 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Mülltonne (`trashcan`, rostige Variante) | „Metal Trash Can“ | GurJas Studios | CC0 | https://polyhaven.com/a/metal_trash_can |
 | Pflanzkübel (`planter`) | „Planter Box 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/planter_box_01 |
 | Stromkasten (`utility_box`) | „Utility Box 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/utility_box_01 |
+| Runder Holztisch (`table_round`) | „Round Wooden Table 02“ | Ulan Cabanilla | CC0 | https://polyhaven.com/a/round_wooden_table_02 |
+| Hocker (`stool`) | „Wooden Table 02“ | Fran Calvente | CC0 | https://polyhaven.com/a/WoodenTable_02 |
+| Sitzbank (`bench`) | „Painted Wooden Sofa“ | Kirill Sannikov | CC0 | https://polyhaven.com/a/painted_wooden_sofa |
+| Tagesbett (`daybed`) | „Vintage Day Bed“ | Aron Łyczek | CC0 | https://polyhaven.com/a/vintage_day_bed |
+| Anrichte (`cabinet`) | „Painted Wooden Cabinet“ | Kirill Sannikov | CC0 | https://polyhaven.com/a/painted_wooden_cabinet |
+| Tontopf (`pot`) | „Planter Pot Clay“ | Amal Kumar | CC0 | https://polyhaven.com/a/planter_pot_clay |
+| Korb (`basket`) | „Wicker Basket 02“ | Kuutti Siitonen | CC0 | https://polyhaven.com/a/wicker_basket_02 |
+| Weinfass (`winebarrel`) | „Wine Barrel 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/wine_barrel_01 |
+| Schreibtisch (`desk`) | „Metal Office Desk“ | Ulan Cabanilla | CC0 | https://polyhaven.com/a/metal_office_desk |
+| Sessel (`armchair`) | „Modern Arm Chair 01“ | Vibrant Nordic | CC0 | https://polyhaven.com/a/modern_arm_chair_01 |
+| Sofa (`sofa`) | „Sofa 02“ | Kirill Sannikov | CC0 | https://polyhaven.com/a/sofa_02 |
+| Werkzeugkasten (`toolchest`) | „Metal Tool Chest“ | John Hutcheson, Yann Kervran | CC0 | https://polyhaven.com/a/metal_tool_chest |
+| Munitionskiste (`milcrate`) | „Old Military Crate“ | Jack Mavar | CC0 | https://polyhaven.com/a/old_military_crate |
+| Couchtisch (`coffeetable`) | „Modern Coffee Table 01“ | Amin | CC0 | https://polyhaven.com/a/modern_coffee_table_01 |
 | Rettungshubschrauber (`heli`, ZE Outbreak) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 | Kesselwagen (`railtank`, ZE Last Train) | „Graffiti Railway Tank“ | Yaroslav Dubovikov | CC BY 4.0 | https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0 |
 | Güterwagen (`wagon`, ZE Last Train; Türöffnungen mit Brettern geschlossen) | „Freight train car“ | Вячеслав | CC BY 4.0 | https://sketchfab.com/models/ca2084ce43a64a809be5ba0a0ec6cfa8 |

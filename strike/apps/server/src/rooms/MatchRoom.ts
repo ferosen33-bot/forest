@@ -35,6 +35,7 @@ import {
   RosterWriter,
   SnapWriter,
   type Team,
+  placeName,
 } from '@strike/shared';
 import { AimMonitor } from '../anticheat';
 import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } from '../voice';
@@ -490,7 +491,7 @@ export class MatchRoom extends Room {
       // Steuerzeichen entfernen, Länge begrenzen. Darstellung im Client ausschließlich als Text (kein HTML).
       const text = msg.text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
       if (!text) return;
-      const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team } as SimEvent;
+      const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team, ...(!!msg.team && p.alive && { at: placeName(this.sim.map, p.move.pos) }) } as SimEvent;
       this.sim.events.push(ev);
     });
     this.onMessage(MSG.REPORT, (client, msg: { target?: unknown; reason?: unknown }) => {

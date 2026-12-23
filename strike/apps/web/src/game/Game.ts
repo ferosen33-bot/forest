@@ -1,4 +1,3 @@
-import { placeName } from '../ui/hud/radar';
 import { Benchmark, benchPath, type BenchResult } from './benchmark';
 import * as THREE from 'three';
 import {
@@ -51,6 +50,7 @@ import {
   orderMenu,
   isFragMode,
   MODE_NAMES,
+  placeName,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
 import { account } from '../ui/account';
@@ -911,7 +911,7 @@ export class Game {
           }
           break;
         case 'msg':
-          this.pushChat({ from: e.from, text: e.text, team: e.team, kind: e.kind ?? 'info' });
+          this.pushChat({ from: e.from, text: e.text, team: e.team, at: e.at, kind: e.kind ?? 'info' });
           if (e.kind === 'round') this.hud.patch({ center: { text: e.text, t: now } });
           break;
         case 'round':
@@ -923,7 +923,7 @@ export class Game {
           // eigene Meldungen hört nur das Team
           if (!who || (e.p === this.you && !e.o) || who.team !== this.team) break;
           const text = audio.radio(e.m, e.p, e.v);
-          if (this.s.radioText) this.hud.patch({ radio: [...this.hud.get().radio.slice(-2), { id: ++this.chatId, name: who.name, team: who.team, text, t: now }] });
+          if (this.s.radioText) this.hud.patch({ radio: [...this.hud.get().radio.slice(-2), { id: ++this.chatId, name: who.name, team: who.team, text, at: e.at, t: now }] });
           break;
         }
         case 'clutch':
@@ -1269,7 +1269,7 @@ export class Game {
     this.mvpStage!.render(dt, { x: a.left - c.left, y: a.top - c.top, w: a.width, h: a.height }, fade);
   }
 
-  private pushChat(c: { from?: string; text: string; team?: boolean; kind: 'info' | 'warn' | 'round' | 'chat' }) {
+  private pushChat(c: { from?: string; text: string; team?: boolean; at?: string; kind: 'info' | 'warn' | 'round' | 'chat' }) {
     const now = performance.now() / 1000;
     this.hud.patch({ chat: [...this.hud.get().chat.slice(-30), { id: ++this.chatId, ...c, t: now }] });
   }

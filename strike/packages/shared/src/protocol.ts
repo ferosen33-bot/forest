@@ -274,10 +274,11 @@ export type SimEvent =
   | { e: 'snd'; s: SoundId; x: number; y: number; z: number; p?: number }
   | { e: 'nade'; k: GrenadeKind; x: number; y: number; z: number }
   | { e: 'flash'; p: number; amount: number; dur: number }
-  | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean }
+  /** at = Ort des Absenders, nur im Team-Chat */
+  | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; team?: boolean; at?: string }
   | { e: 'round'; phase: Phase; winner?: Team; reason?: string; mvp?: RoundMvp }
-  /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team); o = von Hand über das Funkmenü */
-  | { e: 'radio'; p: number; m: RadioId; v: number; o?: 1 }
+  /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team); o = von Hand über das Funkmenü; at = Ort, um den es geht */
+  | { e: 'radio'; p: number; m: RadioId; v: number; o?: 1; at?: string }
   /** Spieler p ist der Letzte seines Teams gegen n Gegner */
   | { e: 'clutch'; p: number; n: number }
   /** item mit Vorzeichen: „-“ = zurückgegeben, „>“ = für Mitspieler gekauft und hingelegt */

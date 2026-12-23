@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOMB_MAPS, CollisionWorld, getMap, NavGrid, ZOMBIE_MAPS } from '@strike/shared';
-import { placeName, radarShapes, UPPER_Y } from '../src/ui/hud/radar';
+import { BOMB_MAPS, CollisionWorld, getMap, NavGrid, placeName, ZOMBIE_MAPS } from '@strike/shared';
+import { radarShapes, UPPER_Y } from '../src/ui/hud/radar';
 
 describe('Minimap', () => {
   it.each([...BOMB_MAPS])('%s: hat zwei Ebenen, alle Flächen liegen in der Map', (id) => {
@@ -32,7 +32,7 @@ describe('Minimap', () => {
         names.add(name);
       }
     }
-    expect(named / all).toBeGreaterThan(0.85);
+    expect(named / all).toBeGreaterThan(0.99);
     expect(names.size).toBeGreaterThan(12);
   });
 

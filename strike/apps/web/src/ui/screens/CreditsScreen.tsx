@@ -132,6 +132,12 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
             („Metal Trash Can“), James Ray Cock („Planter Box 01“, „Utility Box 01“)
           </li>
           <li>
+            Möbel: Poly Haven – Ulan Cabanilla („Round Wooden Table 02“, „Metal Office Desk“), Fran Calvente („Wooden Table 02“), Kirill Sannikov („Painted
+            Wooden Sofa“, „Painted Wooden Cabinet“, „Sofa 02“), Aron Łyczek („Vintage Day Bed“), Amal Kumar („Planter Pot Clay“), Kuutti Siitonen („Wicker
+            Basket 02“), James Ray Cock („Wine Barrel 01“), Vibrant Nordic („Modern Arm Chair 01“), John Hutcheson und Yann Kervran („Metal Tool Chest“), Jack
+            Mavar („Old Military Crate“), Amin („Modern Coffee Table 01“)
+          </li>
+          <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
             von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy; Umgebungsatmo (Wind, Verkehr,
             Stadt, Vögel, Möwen, Sirenen, Drones, Lüfter, Motoren, Dampf) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango,

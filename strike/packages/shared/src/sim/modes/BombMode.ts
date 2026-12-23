@@ -3,6 +3,7 @@ import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { hash32, q2, type Vec3 } from '../../math';
 import type { Phase, RadioId, RoundInfo, RoundMvp, Team } from '../../protocol';
 import { DEFAULT_PISTOL } from '../../weapons';
+import { placeName } from '../../world/places';
 import type { Zone } from '../../world/types';
 import { ORDERS } from '../orders';
 import type { Simulation } from '../Simulation';
@@ -476,7 +477,7 @@ export class BombMode implements GameMode {
     p.hasBomb = false;
     this.bomb.state = 1;
     this.bomb.carrier = 0;
-    this.sim.radio.team(1, 'bombDown', 0.8);
+    this.sim.radio.team(1, 'bombDown', 0.8, placeName(this.sim.map, p.move.pos));
     this.bomb.pos = { x: p.move.pos.x, y: p.move.pos.y, z: p.move.pos.z };
   }
 
@@ -535,7 +536,7 @@ export class BombMode implements GameMode {
   callContact(p: SimPlayer, at: Vec3) {
     if (this.phase !== 'live' && this.phase !== 'planted') return;
     const near = this.sim.map.bombsites.find(({ zone: z }) => at.x > z.min.x - 5 && at.x < z.max.x + 5 && at.z > z.min.z - 5 && at.z < z.max.z + 5);
-    this.sim.radio.say(p, near ? (near.name === 'A' ? 'enemyA' : 'enemyB') : 'enemy');
+    this.sim.radio.say(p, near ? (near.name === 'A' ? 'enemyA' : 'enemyB') : 'enemy', 0, placeName(this.sim.map, at));
   }
 
   private killReward(id: string) {

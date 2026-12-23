@@ -711,6 +711,15 @@ h3 {
   border-left: 2px solid rgba(255, 255, 255, 0.35);
   transition: opacity 0.4s;
 }
+.radio-log .at {
+  margin-left: 7px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat .at {
+  color: var(--accent);
+  font-weight: 500;
+}
 .radio-log .out {
   opacity: 0;
 }

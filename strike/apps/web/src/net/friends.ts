@@ -20,6 +20,7 @@ import {
   type Team,
   type UserCmd,
   ownedFrame,
+  placeName,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
 import type { ConnHandlers, GameConnection, ResultMsg } from './connection';
@@ -339,7 +340,7 @@ export class FriendsHost implements GameConnection {
   private pushChat(pid: number, raw: string, team: boolean) {
     const p = this.localSim.players.get(pid);
     const text = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
-    if (p && text) this.localSim.events.push({ e: 'msg', text, kind: 'chat', from: p.name, team, teamId: p.team } as SimEvent);
+    if (p && text) this.localSim.events.push({ e: 'msg', text, kind: 'chat', from: p.name, team, teamId: p.team, ...(team && p.alive && { at: placeName(this.localSim.map, p.move.pos) }) } as SimEvent);
   }
 
   private switchTeam(pid: number, t: Team) {

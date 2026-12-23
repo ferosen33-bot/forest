@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BombMode, ORDER_LIMIT, orderMenu, ORDERS, RADIO, Simulation, type SimEvent } from '../src';
+import { BombMode, ORDER_LIMIT, orderMenu, ORDERS, placeName, RADIO, Simulation, type SimEvent } from '../src';
 import { drive } from './simhelpers';
 
 type Call = Extract<SimEvent, { e: 'radio' }> & { t: number; team: number };
@@ -26,6 +26,26 @@ describe('Funksprüche', () => {
       const t = calls.filter((c) => c.team === team).map((c) => c.t);
       for (let i = 1; i < t.length; i++) expect(t[i] - t[i - 1]).toBeGreaterThanOrEqual(RADIO.channelGap / 2 - 0.02);
     }
+  });
+
+  it('Sichtmeldungen, liegende Bombe und Hilferufe nennen den Ort', () => {
+    const { sim, calls } = botMatch(100, 3);
+    const places = new Set(sim.map.callouts.map((c) => c.name));
+    const seen = calls.filter((c) => c.m === 'enemy' || c.m === 'enemyA' || c.m === 'enemyB');
+    expect(seen.length).toBeGreaterThan(0);
+    // fast der ganze Boden der Map gehört zu einem benannten Ort
+    expect(seen.filter((c) => c.at && places.has(c.at)).length / seen.length).toBe(1);
+    for (const c of calls) if (c.at) expect(places.has(c.at)).toBe(true);
+    // „Lade nach“ oder „Einer weniger“ brauchen keinen Ort
+    expect(calls.some((c) => (c.m === 'reload' || c.m === 'kill') && c.at)).toBe(false);
+
+    const s2 = new Simulation({ mode: 'casual', mapId: 'dustfront', skipWarmup: true });
+    const p = s2.addPlayer({ name: 'A', team: 1 });
+    s2.takeEvents();
+    expect(s2.order(p.id, 'help')).toBeNull();
+    const help = s2.takeEvents().find((e) => e.e === 'radio') as Call;
+    expect(help.at).toBe(placeName(s2.map, p.move.pos));
+    expect(places.has(help.at!)).toBe(true);
   });
 
   it('Tote funken nicht, Wartendes verfällt', () => {

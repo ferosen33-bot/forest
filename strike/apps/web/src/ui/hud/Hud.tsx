@@ -425,7 +425,8 @@ function Chat({ game }: { game: Game }) {
           {c.from && (
             <b>
               {c.team ? '(Team) ' : ''}
-              {c.from}:{' '}
+              {c.from}
+              {c.at && <span className="at"> · {c.at}</span>}:{' '}
             </b>
           )}
           {c.text}
@@ -572,6 +573,7 @@ function RadioLog({ game }: { game: Game }) {
       {r.map((x) => (
         <div key={x.id} className={now - x.t > 3.5 ? 'out' : ''}>
           <b className={`t${x.team}`}>{x.name}</b> {x.text}
+          {x.at && <span className="at">{x.at}</span>}
         </div>
       ))}
     </div>

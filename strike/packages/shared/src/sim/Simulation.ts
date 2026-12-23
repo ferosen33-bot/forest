@@ -23,6 +23,7 @@ import { FIRE, fireCells, inFire, type FireCell } from '../fire';
 import { SMOKE, SmokeVolume, smokeTunnel } from '../smoke';
 import { DEFAULT_PISTOL, GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
 import { CollisionWorld } from '../world/collision';
+import { placeName } from '../world/places';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
 import { PracticeMode } from './modes/PracticeMode';
@@ -723,7 +724,8 @@ export class Simulation {
     if (log.length >= ORDER_LIMIT.burst || (log.length && this.time - log[log.length - 1] < ORDER_LIMIT.gap)) return 'Funk: kurz warten';
     log.push(this.time);
     this.orderLog.set(pid, log);
-    this.radio.order(p, m);
+    // „Brauche Hilfe“, „Alles klar“, „Position halten“: dazu gehört, wo man steht
+    this.radio.order(p, m, m === 'help' || m === 'clear' || m === 'hold' || m === 'follow' ? placeName(this.map, p.move.pos) : '');
     if (this.mode.onOrder?.(p, m)) this.radio.team(p.team, 'yes', 0.3);
     return null;
   }

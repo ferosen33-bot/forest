@@ -24,6 +24,7 @@ import {
   type WireEvent,
   type WireRoster,
   type WireSnap,
+  placeName,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
 import { serverBase, session } from './api';
@@ -180,7 +181,7 @@ export class LocalConnection implements GameConnection {
   chat(text: string, team: boolean) {
     const p = this.localSim.players.get(this.you);
     const t = text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
-    if (p && t) this.localSim.events.push({ e: 'msg', text: t, kind: 'chat', from: p.name, team });
+    if (p && t) this.localSim.events.push({ e: 'msg', text: t, kind: 'chat', from: p.name, team, ...(team && p.alive && { at: placeName(this.localSim.map, p.move.pos) }) });
   }
   team(t: Team) {
     const p = this.localSim.players.get(this.you);

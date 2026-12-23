@@ -55,8 +55,15 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - `fire.ts`: Brandfläche aus Bodenzellen (1 m), die Wände, Kanten und Höhenunterschiede beachtet. Server (Schaden) und Client
   (Flammen) berechnen dieselben Zellen aus dem Aufschlagpunkt; übertragen werden nur Punkt und Maske. Rauch löscht das Feuer.
 - Halteposten der Verteidiger-Bots (`holdPosts` in `bots.ts`): Punkte am Platz, an denen ein Angreifer auf dem Anlaufweg erst
-  auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. Nur auf Maps mit `MapDef.botPosts`
-  (Dustfront, Frostline); auf Ironworks und Neon verschlechterte es die Seitenbalance.
+  auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. `MapDef.botPosts` ist der Anteil der
+  Runden, in denen sie gelten (derzeit nur Ironworks, 0,3); sonst Haltepunkt nach `botHold`. Die Wahl hängt an Startwert und Runde.
+- Angriffswege (`sim/routes.ts`): `siteRoutes` sucht je Bombenplatz bis zu vier verschiedene Wege (kürzesten nehmen, seine Mitte
+  verteuern, neu suchen). Wege über obere Ebenen gibt die Map mit `b.attackVia(platz, …punkte)` vor. Die Gruppe sammelt sich
+  am Punkt `stage` (~24 m vor dem Platz), wirft Rauch und geht gemeinsam.
+- Mehrere Ebenen (`maps/builder.ts`): `Area.y`/`base` für Obergeschosse, `deck()` für Brücken und Galerien (darunter begehbar),
+  `facadeWall()` für Innenwände mit Fenstern und Türen, `smooth` für Wohnräume ohne Industriedecke. `MapDef.floors` listet alle
+  Böden für Minimap, Fassaden und Decken. Im Navigationsraster sind Sprünge nach unten auf Bomben-Maps bis 4,3 m erlaubt (kostet
+  gut 10 Leben, daher teuer), sonst bis 3,2 m.
 - `ZombieMode`: Countdown, Mutterzombie, Infektion durch Klauen, NPC-Horde (normal/schnell/schwer) mit serverseitiger
   Navigation, Etappen mit Halte-Zonen/Schaltern/zeitgesteuerten Toren, Etappen-Checkpoints (Zombie-Respawnpunkte rücken nach,
   Tore schließen hinter den Überlebenden), Evakuierungszone; Hordengröße und Zombie-Lebenspunkte skalieren mit der Zahl der Überlebenden.

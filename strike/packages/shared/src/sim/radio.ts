@@ -67,40 +67,40 @@ export class Radio {
   private readonly free: Record<1 | 2, number> = { 1: 0, 2: 0 };
   private readonly spoke = new Map<number, number>();
   private readonly said = new Map<string, number>();
-  private queue: { team: 1 | 2; id: RadioId; who: number; from: number; until: number }[] = [];
+  private queue: { team: 1 | 2; id: RadioId; who: number; from: number; until: number; at: string }[] = [];
 
   constructor(private readonly host: Host) {}
 
-  /** Spieler `p` meldet etwas. `delay`: erst nach so vielen Sekunden */
-  say(p: SimPlayer, id: RadioId, delay = 0) {
+  /** Spieler `p` meldet etwas. `delay`: erst nach so vielen Sekunden, `at`: Ort, um den es geht */
+  say(p: SimPlayer, id: RadioId, delay = 0, at = '') {
     if (p.team === 0 || p.zclass > 0) return;
-    this.enqueue(p.team as 1 | 2, id, p.id, delay);
+    this.enqueue(p.team as 1 | 2, id, p.id, delay, at);
   }
 
   /** Irgendein lebender Mitspieler meldet etwas (nach Möglichkeit ein Bot, denn Menschen sprechen selbst) */
-  team(team: Team, id: RadioId, delay = 0) {
-    if (team === 1 || team === 2) this.enqueue(team, id, 0, delay);
+  team(team: Team, id: RadioId, delay = 0, at = '') {
+    if (team === 1 || team === 2) this.enqueue(team, id, 0, delay, at);
   }
 
   /** Von Hand ausgelöst (Funkmenü): geht sofort raus und hält den Funk kurz frei */
-  order(p: SimPlayer, id: RadioId) {
+  order(p: SimPlayer, id: RadioId, at = '') {
     const team = p.team as 1 | 2;
     const t = this.host.time;
     this.queue = this.queue.filter((q) => q.team !== team || RULES[q.id][0] === 2);
     this.said.set(`${team}${id}`, t);
     this.spoke.set(p.id, t);
     this.free[team] = t + RADIO.channelGap / 2;
-    this.host.events.push({ e: 'radio', p: p.id, m: id, v: Math.floor(this.rng() * 6), o: 1 });
+    this.host.events.push({ e: 'radio', p: p.id, m: id, v: Math.floor(this.rng() * 6), o: 1, ...(at && { at }) });
   }
 
-  private enqueue(team: 1 | 2, id: RadioId, who: number, delay: number) {
+  private enqueue(team: 1 | 2, id: RadioId, who: number, delay: number, at: string) {
     const [prio, chance, block] = RULES[id];
     const t = this.host.time;
     const key = `${team}${id}`;
     if (t < (this.said.get(key) ?? -1e9) + block || this.rng() > chance) return;
     if (prio === 0 && !delay && (t < this.free[team] || this.queue.some((q) => q.team === team))) return;
     this.said.set(key, t);
-    this.queue.push({ team, id, who, from: t + delay, until: t + delay + (prio === 2 ? RADIO.patience * 2 : RADIO.patience) });
+    this.queue.push({ team, id, who, at, from: t + delay, until: t + delay + (prio === 2 ? RADIO.patience * 2 : RADIO.patience) });
   }
 
   /** Neue Runde: Altes verwerfen */
@@ -132,7 +132,7 @@ export class Radio {
       if (q.who && prio < 2 && t < (this.spoke.get(p.id) ?? -1e9) + RADIO.speakerGap) return false;
       this.spoke.set(p.id, t);
       this.free[q.team] = t + RADIO.channelGap;
-      this.host.events.push({ e: 'radio', p: p.id, m: q.id, v: Math.floor(this.rng() * 6) });
+      this.host.events.push({ e: 'radio', p: p.id, m: q.id, v: Math.floor(this.rng() * 6), ...(q.at && { at: q.at }) });
       return false;
     });
   }
