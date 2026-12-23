@@ -218,8 +218,9 @@ export class MapBuilder {
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) this.spawn(team, x + (c - (cols - 1) / 2) * gap, z + r * gap * Math.sign(Math.cos(yaw) || 1), yaw, y);
   }
 
-  site(name: 'A' | 'B', x0: number, z0: number, x1: number, z1: number, y = 0) {
-    this.def.bombsites.push({ name, zone: zone(x0, y - 1, z0, x1, y + 4, z1) });
+  /** `h`: bis zu dieser Höhe über dem Platz lässt sich die Bombe legen (auf Kisten ja, im Stockwerk darüber nicht) */
+  site(name: 'A' | 'B', x0: number, z0: number, x1: number, z1: number, y = 0, h = 3.2) {
+    this.def.bombsites.push({ name, zone: zone(x0, y - 1, z0, x1, y + h, z1) });
     this.callout(`Bombenplatz ${name}`, x0, z0, x1, z1, y);
     this.decor('site_marker', (x0 + x1) / 2, y + 0.02, (z0 + z1) / 2, { text: name, size: V(Math.min(4, (x1 - x0) * 0.3), 0, 0) });
   }

@@ -39,6 +39,22 @@ describe('Obere Ebenen und Angriffswege', () => {
       expect(bad).toEqual([]);
     });
 
+    it(`${id}: Bombe legen geht nur auf der Ebene des Platzes, nicht im Stockwerk darüber`, () => {
+      for (const { name, zone: z } of map.bombsites) {
+        const base = z.min.y + 1;
+        let on = 0;
+        for (let n = 0; n < nav.size; n++) {
+          const p = nav.pos(n);
+          if (p.x > z.min.x && p.x < z.max.x && p.z > z.min.z && p.z < z.max.z && Math.abs(p.y - base) < 0.3) on++;
+        }
+        expect(on, `Platz ${name}`).toBeGreaterThan(100);
+        for (const f of map.floors) {
+          const inside = f.x0 < z.max.x && f.x1 > z.min.x && f.z0 < z.max.z && f.z1 > z.min.z;
+          if (inside && f.y > base + 1.5) expect(f.y, `Boden über Platz ${name}`).toBeGreaterThan(z.max.y);
+        }
+      }
+    });
+
     for (const si of [0, 1])
       it(`${id} ${'AB'[si]}: mindestens drei Wege, darunter jeder vorgegebene über die obere Ebene`, () => {
         const routes = siteRoutes(map, nav, si);

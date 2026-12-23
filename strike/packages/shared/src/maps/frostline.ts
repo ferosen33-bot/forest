@@ -149,7 +149,7 @@ export function buildFrostline() {
 
   b.spawnGrid(1, -44, 50, 0, 5, 2, 1.8);
   b.spawnGrid(2, 42, -50, Math.PI, 5, 2, 1.8);
-  b.site('A', -52, -48, -30, -26, 1.8);
+  b.site('A', -52, -48, -30, -26, 1.8, 2);
   b.def.botHold = 0;
   b.attackVia(0, [-37, UP, 12], [-38, UP, -16], [-40.6, UP, -23.4]); // Quartier → Balkon über dem Plateau
   b.attackVia(1, [-37, UP, 12], [-23, UP, -3], [0, UP, -3], [28, UP, 3]); // Quartier → Brücke → Laborgalerie

@@ -868,7 +868,7 @@ export class BotBrain {
         if (!site) return { pos: null, walk: false };
         const c = { x: (site.zone.min.x + site.zone.max.x) / 2, y: site.zone.min.y + 1, z: (site.zone.min.z + site.zone.max.z) / 2 };
         if (p.hasBomb) {
-          const inSite = p.move.pos.x > site.zone.min.x + 1 && p.move.pos.x < site.zone.max.x - 1 && p.move.pos.z > site.zone.min.z + 1 && p.move.pos.z < site.zone.max.z - 1;
+          const inSite = p.move.pos.x > site.zone.min.x + 1 && p.move.pos.x < site.zone.max.x - 1 && p.move.pos.z > site.zone.min.z + 1 && p.move.pos.z < site.zone.max.z - 1 && p.move.pos.y < site.zone.max.y;
           if (inSite) this.attackGo(mode.round);
           const way = inSite ? null : this.attackWay(siteIdx, mode, 0, now);
           return way ?? { pos: c, use: inSite && p.move.onGround, walk: false };
