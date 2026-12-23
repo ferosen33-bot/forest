@@ -13,6 +13,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
+      // Offline-Fassung: Der Ablageort nimmt höchstens 512 Dateien an. Alle unterstützten Browser (WebGL 2) laden .woff2,
+      // die älteren .woff-Dateien derselben Schriften entfallen.
+      name: 'strike-offline-fonts',
+      enforce: 'pre',
+      transform: (css: string, id: string) => (mode === 'offline' && id.includes('@fontsource') ? css.replace(/,\s*url\([^)]*\.woff\) format\('woff'\)/g, '') : null),
+    },
+    {
       name: 'strike-offline-meta',
       transformIndexHtml: (html: string) => (mode === 'offline' ? html.replace('</title>', '</title>\n    ' + SEARCH_META) : html),
     },
@@ -30,6 +37,8 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     sourcemap: mode !== 'offline',
     outDir: mode === 'offline' ? 'dist-offline' : 'dist',
+    // Offline: kleine Waffensymbole einbetten (spart Dateien, siehe oben)
+    assetsInlineLimit: mode === 'offline' ? 8192 : 4096,
     chunkSizeWarningLimit: 2500,
   },
 }));
