@@ -355,7 +355,8 @@ void main() {
 }
 
 interface ObjTools {
-  std: (color: number, rough?: number, metal?: number) => THREE.MeshStandardMaterial;
+  /** gemeinsam genutztes Material – nicht nachträglich ändern, Besonderheiten über `extra` */
+  std: (color: number, rough?: number, metal?: number, extra?: 'flat' | 'double') => THREE.MeshStandardMaterial;
   glow: (color: number, intensity?: number) => THREE.MeshStandardMaterial;
   animate: (f: (t: number, dt: number) => void) => void;
 }
@@ -375,8 +376,7 @@ export function stationObject(d: Decor, T: ObjTools): THREE.Object3D | null {
       const r = d.size?.x || 2.6;
       const shell = new THREE.IcosahedronGeometry(r, 2);
       shell.computeVertexNormals();
-      const white = T.std(0xe9edf0, 0.55, 0.05);
-      white.flatShading = true;
+      const white = T.std(0xe9edf0, 0.55, 0.05, 'flat');
       const cy = r * 0.55;
       add(shell, white, 0, cy, 0);
       const seams = new THREE.EdgesGeometry(shell, 1);
@@ -468,8 +468,7 @@ export function stationObject(d: Decor, T: ObjTools): THREE.Object3D | null {
     case 'flag': {
       // Routenmarkierung: dünne Bambusstange mit orangem Wimpel (ohne Kollision, 3 cm dick)
       add(new THREE.CylinderGeometry(0.014, 0.018, 1.9, 6), T.std(0xb08a4a, 0.8), 0, 0.95, 0);
-      const cloth = T.std(d.color ?? 0xff5a14, 0.8);
-      cloth.side = THREE.DoubleSide;
+      const cloth = T.std(d.color ?? 0xff5a14, 0.8, 0, 'double');
       const geo = new THREE.PlaneGeometry(0.5, 0.3, 8, 1);
       const p = geo.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {

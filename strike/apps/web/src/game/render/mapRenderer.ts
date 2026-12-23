@@ -8,6 +8,7 @@ import { lightSetup, themeFor, type ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
+import { batchMeshes } from './batch';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Rain, rainHeightField } from './rain';
@@ -744,6 +745,7 @@ export class MapRenderer {
   private attachProps() {
     void preloadProps(propsFor(this.map)).then(() => {
       if (this.disposed) return;
+      const before = new Set(this.group.children);
       const mats = new Map<PropId, THREE.Matrix4[]>();
       const add = (id: PropId, m: THREE.Matrix4) => {
         let l = mats.get(id);
@@ -826,32 +828,31 @@ export class MapRenderer {
       }
       // Große Deckungen (Autos, Wagen, Zelte, Tanks …): Modell in Originalmaßen (Kollision COVER_PARTS folgt seiner
       // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
-      let stallMat: THREE.Material | null = null,
-        canopy: THREE.BufferGeometry | null = null;
+      let canopy: THREE.BufferGeometry | null = null;
       for (const d of this.propBrushes.vehicles) {
         const kind = d.kind as CoverPropKind;
         const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
         if (kind === 'stall') {
           const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 23);
-          const goods = new THREE.Mesh(stallGeometry(seed), (stallMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
-          const cloth = new THREE.Mesh((canopy ??= canopyGeometry()), new THREE.MeshStandardMaterial({ map: canopyTexture(d.color ?? 0xa8422e), roughness: 0.95, side: THREE.DoubleSide }));
+          const goods = new THREE.Mesh(stallGeometry(seed), this.shared('stall', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+          const cloth = new THREE.Mesh((canopy ??= canopyGeometry()), this.shared(`canopy:${d.color ?? 0xa8422e}`, () => new THREE.MeshStandardMaterial({ map: canopyTexture(d.color ?? 0xa8422e), roughness: 0.95, side: THREE.DoubleSide })));
           goods.castShadow = goods.receiveShadow = cloth.castShadow = cloth.receiveShadow = true;
           const g = new THREE.Group();
           g.add(goods, cloth);
-          this.disposables.push(goods.geometry, cloth.material as THREE.Material);
+          this.disposables.push(goods.geometry);
           this.placeDecor(g, { ...d, yaw });
           continue;
         }
         if (kind === 'arcade' || kind === 'vending') {
           // Automaten: Gehäuse mit Eckfarben, Front leuchtet selbst (kein Licht auf der Umgebung)
           const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 29);
-          const body = new THREE.Mesh(machineGeometry(kind, d.color ?? [0x7a1f5c, 0x1f4a7a, 0x7a4a14, 0x2a2f3a][seed % 4]), (stallMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
+          const body = new THREE.Mesh(machineGeometry(kind, d.color ?? [0x7a1f5c, 0x1f4a7a, 0x7a4a14, 0x2a2f3a][seed % 4]), this.shared('machine', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
           const tex = machineTexture(kind, seed);
-          const screen = new THREE.Mesh(machineScreen(kind), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: kind === 'arcade' ? 1.5 : 1.15, roughness: 0.25 }));
+          const screen = new THREE.Mesh(machineScreen(kind), this.shared(`screen:${tex.uuid}`, () => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: kind === 'arcade' ? 1.5 : 1.15, roughness: 0.25 })));
           body.castShadow = body.receiveShadow = true;
           const g = new THREE.Group();
           g.add(body, screen);
-          this.disposables.push(body.geometry, screen.geometry, screen.material as THREE.Material);
+          this.disposables.push(body.geometry, screen.geometry);
           this.placeDecor(g, { ...d, yaw });
           continue;
         }
@@ -946,6 +947,8 @@ export class MapRenderer {
         this.group.add(mesh);
         this.disposables.push(mesh.geometry);
       }
+      // Marktstände, Automaten und Ersatzkörper ebenfalls zusammenfassen
+      this.batchStatic(this.group.children.filter((c) => !before.has(c)));
     });
   }
 
@@ -1103,74 +1106,14 @@ export class MapRenderer {
   /** Anzahl Meshes vor/nach dem Zusammenfassen (Diagnose, Perf-Overlay/Tests) */
   batchStats = { before: 0, after: 0 };
 
-  /**
-   * Fasst alle statischen Meshes (Deko, Container-Details, Fässer, Hintergrund) mit gleichem Material
-   * zu je einem Mesh zusammen: aus Hunderten Draw Calls (plus Schatten-Pass) werden wenige.
-   * Ausgenommen: Türen (bewegt), animierte Teile (userData.dynamic), transparente Materialien
-   * (Sortierung) und bereits zusammengefasste Brush-Meshes.
-   */
-  private batchStatic() {
-    this.group.updateMatrixWorld(true);
-    const doorMeshes = new Set<THREE.Object3D>([...this.doors.values()].map((d) => d.mesh));
-    const groups = new Map<string, THREE.Mesh[]>();
-    let before = 0;
-    const visit = (o: THREE.Object3D) => {
-      if (o.userData.dynamic || doorMeshes.has(o)) return;
-      const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !m.name.startsWith('brushes:')) {
-        before++;
-        const mat = m.material as THREE.Material;
-        if (!Array.isArray(m.material) && !mat.transparent && m.geometry.getAttribute('position')) {
-          const key = `${mat.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}`;
-          let l = groups.get(key);
-          if (!l) groups.set(key, (l = []));
-          l.push(m);
-        }
-      }
-      for (const c of o.children) visit(c);
-    };
-    for (const c of [...this.group.children]) visit(c);
-    let removed = 0,
-      added = 0;
-    for (const list of groups.values()) {
-      if (list.length < 2) continue;
-      const mat = list[0].material as THREE.MeshStandardMaterial;
-      const needColor = !!mat.vertexColors;
-      const geos: THREE.BufferGeometry[] = [];
-      for (const m of list) {
-        let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-        for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
-        if (!g.getAttribute('normal')) g.computeVertexNormals();
-        const n = g.getAttribute('position').count;
-        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
-        if (needColor && !g.getAttribute('color')) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-        if (!needColor && g.getAttribute('color')) g.deleteAttribute('color');
-        g.morphAttributes = {};
-        g.clearGroups();
-        g.applyMatrix4(m.matrixWorld);
-        geos.push(g);
-      }
-      const merged = mergeGeometries(geos, false);
-      for (const g of geos) g.dispose();
-      if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.name = `static:${mat.name || mat.type}`;
-      mesh.castShadow = list[0].castShadow;
-      mesh.receiveShadow = list[0].receiveShadow;
-      mesh.matrixAutoUpdate = false;
-      for (const m of list) m.removeFromParent();
-      this.group.add(mesh);
-      this.disposables.push(merged);
-      removed += list.length;
-      added++;
-    }
-    // leer gewordene Gruppen entfernen
-    const prune = (o: THREE.Object3D): boolean => {
-      for (const c of [...o.children]) if (prune(c)) c.removeFromParent();
-      return o.type === 'Group' && o.children.length === 0 && o !== this.group;
-    };
-    prune(this.group);
-    this.batchStats = { before, after: before - removed + added };
+  /** Fasst Deko-Teile zusammen (batch.ts); einmal beim Aufbau und noch einmal über die nachträglich geladenen Props (`roots`) */
+  private batchStatic(roots: THREE.Object3D[] = [...this.group.children]) {
+    const r = batchMeshes(this.group, roots, new Set([...this.doors.values()].map((d) => d.mesh)), (rough, metal) =>
+      this.shared(`plain:${rough}:${metal}`, () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal })),
+    );
+    this.disposables.push(...r.geometries);
+    this.batchStats.before += r.before;
+    this.batchStats.after += r.after;
   }
 
   private barrels(b: Brush): THREE.Object3D {
@@ -1295,7 +1238,8 @@ export class MapRenderer {
     frame.position.copy(closed);
     frame.castShadow = frame.receiveShadow = true;
     // Signalleuchten beidseitig auf Augenhöhe neben dem Tor
-    const lamp = this.glow(0xff2a1a, 6);
+    const lamp = this.glow(0xff2a1a, 6).clone(); // eigene Kopie: Farbe und Helligkeit wechseln mit dem Tor
+    this.disposables.push(lamp);
     for (const u of [-hl + 0.07, hl - 0.07])
       for (const t of [-ht - 0.03, ht + 0.03]) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.12 : 0.06, 0.34, alongX ? 0.06 : 0.12), lamp);
@@ -1350,15 +1294,26 @@ export class MapRenderer {
 
   // ------------------------------------------------------------------ Deko
 
-  private std(color: number, rough = 0.7, metal = 0): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
-    this.disposables.push(m);
+  /** Gleiche Materialien gibt es je Map nur einmal, damit `batchStatic` die Teile zusammenfassen kann (nicht nachträglich ändern!) */
+  private readonly matCache = new Map<string, THREE.Material>();
+  private shared<T extends THREE.Material>(key: string, make: () => T): T {
+    let m = this.matCache.get(key) as T | undefined;
+    if (!m) {
+      this.matCache.set(key, (m = make()));
+      this.disposables.push(m);
+    }
     return m;
   }
+  private std(color: number, rough = 0.7, metal = 0, extra?: 'flat' | 'double'): THREE.MeshStandardMaterial {
+    return this.shared(`std:${color}:${rough}:${metal}:${extra ?? ''}`, () => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, flatShading: extra === 'flat', side: extra === 'double' ? THREE.DoubleSide : THREE.FrontSide });
+      // einfarbig: beim Zusammenfassen wandert die Farbe in die Eckpunkte, ein Material reicht dann für alle Farben
+      if (!extra) m.userData.plain = `${rough}:${metal}`;
+      return m;
+    });
+  }
   private glow(color: number, intensity = 3): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
-    this.disposables.push(m);
-    return m;
+    return this.shared(`glow:${color}:${intensity}`, () => new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: intensity, roughness: 0.4 }));
   }
 
   /** Umrandung und schwebende Schilder der Bombenplätze */
@@ -1731,7 +1686,9 @@ export class MapRenderer {
       }
       case 'rug': {
         // Teppich: liegt 1,2 cm auf bzw. hängt an der Wand (size.y > 0,5), ohne Kollision
-        const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshStandardMaterial({ map: rugTexture(d.color ?? 0x7a2a22, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10))), roughness: 1 }));
+        const tex = rugTexture(d.color ?? 0x7a2a22, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10)));
+        const rug = this.shared(`rug:${tex.uuid}`, () => new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+        const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), rug);
         m.position.y = size.y / 2;
         m.receiveShadow = true;
         g.add(m);
@@ -1745,7 +1702,7 @@ export class MapRenderer {
       case 'floodlight':
       case 'turbine':
       case 'flag':
-        return stationObject(d, { std: (c, r, m) => this.std(c, r, m), glow: (c, i) => this.glow(c, i), animate: (f) => this.animated.push(f) });
+        return stationObject(d, { std: (c, r, m, x) => this.std(c, r, m, x), glow: (c, i) => this.glow(c, i), animate: (f) => this.animated.push(f) });
       // 'track', 'marking', 'fire': zusammengefasst in zoneDecor.ts
       // 'puddle': gezeichnet in ground.ts (unregelmäßige, spiegelnde Pfützen)
       case 'vent': {
