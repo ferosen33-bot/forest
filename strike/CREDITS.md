@@ -214,8 +214,10 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 
 | Verwendung | Werk | Autor |
 |---|---|---|
-| AEGIS, Überlebende (Kleidung) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
-| RAVEN, Überlebende (Kappe) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
+| AEGIS | „S.W.A.T. Operator- 4k Followers Special Remaster“, https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268 – laut Autor mit CC-BY-Teilen von bobeer (Handschuhe, https://skfb.ly/6TICP), VassKacsoHunor (Nachtsichtgerät, https://skfb.ly/6XssB), Simon Coenen (Helm, https://skfb.ly/JEny), Bzovius (Uniform, https://skfb.ly/6VM8q), Albin (Stiefel, https://blendswap.com/blend/18191) und Shedmon (Sturmhaube, https://skfb.ly/6R8CW) | Mateusz Woliński (https://sketchfab.com/jeandiz) |
+| RAVEN | „Polish soldier“, https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00 | buh (https://sketchfab.com/inobi_ll) |
+| Überlebende (Kleidung) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
+| Überlebende (Kappe) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
 | Zombie im Schutzanzug | „Zombie Hazmat“, https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04 | LxNazarov (https://sketchfab.com/LxNazarov) |
 | Zombie (Mann) | „Zombie (Male 1)“, https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
 | Zombie (Frau) | „Zombie (Female 1)“, https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |

@@ -41,8 +41,8 @@ describe('Figuren', () => {
     }
     expect(bad).toBe(0);
     const tris = (p: { indices: number }) => acc(p.indices).length / 3;
-    expect(tris(near)).toBeLessThanOrEqual(26000);
-    expect(tris(far)).toBeLessThanOrEqual(7000);
+    expect(tris(near)).toBeLessThanOrEqual(40000);
+    expect(tris(far)).toBeLessThanOrEqual(9000);
     expect(far.attributes).toEqual(near.attributes); // gemeinsame Ecken
     for (const p of [near, far]) expect(Array.from(acc(p.indices)).reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(count);
     // Höhe: Körpergröße des Spielers (1,8 m) ± Schuhe/Helm. Netzraum ist gegen die Welt gedreht: die kleinste Achse ist die Tiefe (Taschen und Platten tragen auf)

@@ -31,6 +31,7 @@ uniform vec4 uWound[${MAX_WOUNDS}];
 uniform float uWoundHole[${MAX_WOUNDS}];
 uniform int uWoundN;
 uniform vec3 uWoundCol;
+uniform vec2 uFigLight;
 float woundWet = 0.0;
 float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x) {
@@ -40,12 +41,37 @@ float wNoise(vec3 x) {
 }
 `;
 
+/**
+ * Aufhellung der Figuren, damit man sie überall vom Hintergrund unterscheidet: eine Untergrenze für das Umgebungslicht
+ * (in dunklen Räumen spürbar, im Freien fast null) und ein weicher Lichtsaum an den Rändern. x = Untergrenze
+ * (Bruchteil der Helligkeit im Freien, je Map gesetzt), y = Stärke des Saums.
+ */
+export const FIGURE_LIGHT = { value: new THREE.Vector2(0.3, 0.5) };
+
+const LIGHT_GLSL = /* glsl */ `
+#if defined( RE_IndirectDiffuse ) && NUM_LIGHT_PROBE_GRIDS > 0
+{
+  const vec3 FIG_LUM = vec3( 0.2126, 0.7152, 0.0722 );
+  vec3 figE = irradiance + iblIrradiance;
+  float figY = dot( figE, FIG_LUM );
+  vec3 figTint = mix( vec3( 1.0 ), figE / max( figY, 1e-4 ), 0.6 );
+  float figFill = uFigLight.x * uFigLight.x / ( figY + uFigLight.x );
+  irradiance += figTint * figFill;
+  // Lichtsaum: von oben stärker, in der Farbe der Umgebung
+  vec3 figN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
+  float figRim = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 ) * ( 0.55 + 0.45 * figN.y );
+  reflectedLight.indirectSpecular += figTint * ( figY + figFill ) * RECIPROCAL_PI * figRim * uFigLight.y * ( 0.12 + 0.6 * diffuseColor.rgb );
+}
+#endif
+#include <lights_fragment_end>
+`;
+
 /** Macht ein Figuren-Material verwundbar. Alle teilen sich ein Shader-Programm, die Werte gehören zum Material. */
 export function woundable(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial & { wounds: WoundUniforms } {
   const u = makeUniforms();
   const w = Object.assign(m, { wounds: u });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { uFigLight: FIGURE_LIGHT });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWoundP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWoundP = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL}`)
@@ -71,10 +97,11 @@ if (uWoundN > 0) {
   woundWet *= 1.0 - hole;
 }`,
       )
+      .replace('#include <lights_fragment_end>', LIGHT_GLSL)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, woundWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - woundWet;');
   };
-  m.customProgramCacheKey = () => 'figWounds';
+  m.customProgramCacheKey = () => 'figWounds2';
   return w;
 }
 
@@ -117,8 +144,9 @@ export function woundSpot(mesh: THREE.SkinnedMesh, point: THREE.Vector3, dir: TH
   let best = exit ? 1 : maxOff * maxOff,
     at = -1;
   const world = new THREE.Vector3();
-  // jede zweite Ecke reicht (Abstand der Ecken 1–3 cm)
-  for (let i = 0; i < pos.count; i += 2) {
+  // jede zweite Ecke reicht (Abstand der Ecken 1–3 cm), bei feinen Netzen entsprechend weniger
+  const every = Math.max(2, Math.round(pos.count / 9000));
+  for (let i = 0; i < pos.count; i += every) {
     const b = main[i];
     const M = (mats[b] ??= new THREE.Matrix4().multiplyMatrices(sk.bones[b].matrixWorld, _m.multiplyMatrices(sk.boneInverses[b], mesh.bindMatrix)));
     _p.fromBufferAttribute(pos, i).applyMatrix4(M);

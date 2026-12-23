@@ -255,11 +255,11 @@ mask = np.asarray(im).astype(np.float64)[..., None] / 255
 lum = lambda c: (c @ np.array([0.3, 0.59, 0.11]))[..., None]
 hx = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)]) / 255
 
-# Die vier Farben des Original-Tarnmusters und ihr Ersatz je Team; Falten und Gewebe bleiben als Helligkeitsverhältnis
+# Die vier Farben des Original-Tarnmusters und ihr Ersatz je Team (Uniformfarben der Spielfiguren); Falten und Gewebe bleiben als Helligkeitsverhältnis
 SRC_PAL = np.array([hx('6b5d4f'), hx('5d7a55'), hx('9a977f'), hx('37352f')])
 PAL = {
-    'raven': [hx('8d7656'), hx('74603f'), hx('b7a27c'), hx('4d3f2e')],
-    'aegis': [hx('343b45'), hx('232a35'), hx('565f6a'), hx('15191f')],
+    'raven': [hx('594d38'), hx('453d2b'), hx('a88b60'), hx('2d261b')],
+    'aegis': [hx('49586b'), hx('323d4b'), hx('7c8da2'), hx('1f262f')],
 }
 smooth = np.asarray(Image.fromarray((col * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2))).astype(np.float64) / 255
 d2 = ((smooth[:, :, None, :] - SRC_PAL) ** 2).sum(-1)
@@ -276,7 +276,7 @@ def save(name, c):
 gl = lum(col)
 glove = {
     # Raven: Coyote-Leder, Aegis: anthrazit mit kühlem Stich
-    'raven': np.clip(gl + (col - gl) * 1.15, 0, 1) * np.array([1.12, 1.0, 0.86]),
+    'raven': np.clip(gl + (col - gl) * 0.35, 0, 1) * np.array([1.05, 0.88, 0.68]),
     'aegis': (gl + (col - gl) * 0.12) * np.array([0.6, 0.64, 0.7]),
 }
 for team, pal in PAL.items():

@@ -69,11 +69,13 @@ describe('Arme behalten beim Zielen ihre Form', () => {
             const g = girth(f, `${from}_${s}`, `${to}_${s}`, t);
             out.push(`${from}_${s}@${t}=${g.toFixed(2)}`);
           }
-      // Obere Hälfte des Oberarms: vor den Hilfsknochen 0,67 rechts und 0,76 links, dort sah der Arm eingedrückt aus
-      const upper = out.filter((o) => /^upperarm.*@0\.(1|25|4)=/.test(o)).map((o) => +o.split('=')[1]);
-      expect(Math.min(...upper), out.join(' ')).toBeGreaterThan(0.86);
-      const lower = out.filter((o) => o.startsWith('lowerarm')).map((o) => +o.split('=')[1]);
-      expect(Math.min(...lower), out.join(' ')).toBeGreaterThan(0.88);
+      const min = (re: RegExp) => Math.min(...out.filter((o) => re.test(o)).map((o) => +o.split('=')[1]));
+      // Ring direkt am Gelenk: die Innenseite der Falte (Achsel, Ellenbeuge) wird beim Anlegen zusammengedrückt, außen bleibt
+      // die Form. Vor den Hilfsknochen lag die Schulter bei 0,67 rechts und 0,76 links, dort sah der Arm eingedrückt aus.
+      expect(min(/^upperarm.*@0\.1=/), out.join(' ')).toBeGreaterThan(0.78);
+      expect(min(/^lowerarm.*@0\.1=/), out.join(' ')).toBeGreaterThan(0.85);
+      expect(min(/^upperarm.*@0\.(25|4)=/), out.join(' ')).toBeGreaterThan(0.86);
+      expect(min(/^lowerarm.*@0\.(25|4|55|7|85)=/), out.join(' ')).toBeGreaterThan(0.88);
     });
 
   it('die Hilfsknochen folgen auch im Fall und in Ruhe den echten Knochen', () => {

@@ -116,8 +116,26 @@ for _s in ('_l', '_r'):
             PARENT[f'{_f}_0{_k}{_s}'] = 'hand' + _s if _k == 1 else f'{_f}_0{_k - 1}{_s}'
 
 
+# „Polish soldier“: durchnummerierte Knochen ohne sprechende Namen
+NUMBERED = {0: 'pelvis', 1: 'pelvis', 2: 'spine_02', 3: 'spine_03', 4: 'neck_01', 5: 'Head'}
+for _s, _leg, _arm, _fin in (('_l', 7, 6, (16, 17, 18, 19)), ('_r', 10, 35, (40, 41, 42, 43))):
+    NUMBERED.update({_leg: 'thigh' + _s, _leg + 1: 'calf' + _s, _leg + 2: 'foot' + _s})
+    _c = (6, 13, 14, 15) if _s == '_l' else (35, 36, 37, 38)
+    NUMBERED.update(zip(_c, ('clavicle' + _s, 'upperarm' + _s, 'lowerarm' + _s, 'hand' + _s)))
+    _t = (16, 17, 18) if _s == '_l' else (39, 40, 41)
+    NUMBERED.update(zip(_t, ('hand' + _s, 'thumb_02' + _s, 'thumb_03' + _s)))
+    _m = 19 if _s == '_l' else 42
+    for _i, _f in enumerate(FINGERS[1:]):
+        NUMBERED[_m + _i] = 'hand' + _s
+        for _k in (1, 2, 3):
+            NUMBERED[_m + 4 * _k + _i] = f'{_f}_0{_k}{_s}'
+
+
 def logical(name):
     """Fremder Knochenname → unser Knochen"""
+    m = re.match(r'Bone(?:\.(\d+))?_base_soldier1', name)
+    if m:
+        return NUMBERED[int(m[1] or 0)]
     n = re.sub(r'_0*\d+$', '', name)
     m = re.search(r'CC_Base_(?:([LR])_)?(\w+)', n)
     if m:
@@ -213,14 +231,18 @@ def bone_maps(src, T, floor):
 
 # ---------------------------------------------------------------- Figuren
 
-def grade(im, tint=None, k=0.0, gain=1.0, gamma=1.0):
-    """k Anteil Umfärbung auf tint (Helligkeit bleibt), danach Aufhellung"""
+def grade(im, tint=None, k=0.0, gain=1.0, gamma=1.0, contrast=1.0):
+    """k Anteil Umfärbung auf tint (Helligkeit bleibt), danach Aufhellung und Kontrast um die mittlere Helligkeit"""
     a = np.asarray(im.convert('RGB'), np.float32) / 255
     if tint is not None:
         t = np.array([(tint >> 16) & 255, (tint >> 8) & 255, tint & 255], np.float32) / 255
         w = np.array([0.3, 0.59, 0.11], np.float32)
         a = a * (1 - k) + (a @ w)[..., None] * (t / (t @ w)) * k
     a = np.clip(a * gain, 0, 1) ** gamma
+    if contrast != 1:
+        lum = a @ np.array([0.3, 0.59, 0.11], np.float32)
+        a = a * (np.maximum(lum, 1e-3) / max(1e-3, float(np.median(lum[lum > 0.02])))).clip(0.2, 5)[..., None] ** (contrast - 1)
+        a = a.clip(0, 1)
     return Image.fromarray((a * 255 + 0.5).astype(np.uint8))
 
 
@@ -243,6 +265,18 @@ def patch(color, kind):
 
 
 SOLDIER, FIGHTER, HAZMAT, ZMAN, ZWOMAN, MUTANT = '850593a8', 'ef698ce3', '49b3b430', 'f40dda49', 'ce037bf3', '795f6432'
+SWAT, GASMASK = 'f6923917', 'fb96a663'
+
+# Eigenheiten einzelner Quellen: Achsen (Netzraum → Y oben, +Z vorn), Gelenke, die im Original anders sitzen,
+# starr an einem Knochen hängende Teile (Helm, Maske)
+SOURCES = {
+    SWAT: {'joints': {'spine_02': None, 'spine_03': (-0.02, 1.232, -0.001)}},
+    GASMASK: {
+        'axes': np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]]),
+        'joints': {'pelvis': (0, -0.26, 0.29)},
+        'rigid': (r'pol (helmet|gas mask|filter)|n e h', 'Head'),
+    },
+}
 
 
 def landmarks(shoulder, elbow, wrist, middle, hip, knee, ankle, ball, neck=(0, 1.5, -0.02), head=(0, 1.58, 0)):
@@ -261,6 +295,39 @@ LANDMARKS = {
 }
 
 
+def even(im, k, r=60):
+    """Eingebackene Schatten großer Flächen zurücknehmen (k = Anteil), feine Falten bleiben"""
+    a = np.asarray(im.convert('RGB'), np.float32)
+    lum = a.max(-1)
+    H = lum.shape[0]
+    used = (np.asarray(Image.fromarray(np.clip(lum * 4, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 200)), np.float32) > 24).astype(np.float32)
+    bl = lambda x: np.asarray(Image.fromarray(x.clip(0, 255).astype(np.uint8)).resize((512, 512), Image.BOX).filter(ImageFilter.GaussianBlur(512 / r)).resize(lum.shape[::-1], Image.BILINEAR), np.float32)
+    m = bl(lum * used) / np.maximum(0.05, bl(used * 255) / 255)
+    ref = float(np.median(m[used > 0]))
+    return Image.fromarray((a * (np.clip(ref / np.maximum(4, m), 1, 6) ** k)[..., None]).clip(0, 255).astype(np.uint8))
+
+
+def zoned(im, zones):
+    """Farbzonen einer Sammeltextur: (Maske oder Kasten in Anteilen, grade-Einstellungen), spätere überdecken frühere.
+    Masken: 'all', 'warm' (Tarnstoff, Leder), 'dark' (Weste), 'violet' (Linsen)"""
+    src = np.asarray(im.convert('RGB'), np.float32)
+    H, W = src.shape[:2]
+    out = src.copy()
+    soft = np.asarray(im.convert('RGB').filter(ImageFilter.GaussianBlur(H / 340)), np.float32)
+    for where, o in zones:
+        box, kind = (where if isinstance(where, tuple) else (0, 0, 1, 1)), (where if isinstance(where, str) else 'all')
+        if len(box) == 5:
+            box, kind = box[:4], box[4]
+        r = (slice(int(box[1] * H), int(box[3] * H)), slice(int(box[0] * W), int(box[2] * W)))
+        q = soft[r]
+        warm = np.clip((q[..., 0] - q[..., 2] - 9) / 8, 0, 1)
+        k = {'all': np.ones_like(warm), 'warm': warm, 'dark': 1 - warm, 'violet': np.clip((q[..., 2] - q[..., 1] - 18) / 20, 0, 1),
+             'light': np.clip((q.max(-1) - 120) / 60, 0, 1), 'olive': np.clip((q[..., 1] - q[..., 2] - 10) / 10, 0, 1)}[kind][..., None]
+        c = np.asarray(grade(Image.fromarray(src[r].astype(np.uint8)), **o), np.float32)
+        out[r] = out[r] * (1 - k) + c * k
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8))
+
+
 def blank(im, boxes, ref):
     """Aufschriften mit einem benachbarten Stück Stoff überdecken (Anteile 0..1)"""
     im = im.convert('RGB')
@@ -270,6 +337,21 @@ def blank(im, boxes, ref):
     for b in boxes:
         d.rectangle([int(b[0] * W), int(b[1] * H), int(b[2] * W), int(b[3] * H)], fill=col)
     return im
+
+
+def badges(col, src, boxes):
+    """Hoheitszeichen (rot-weiß) → zwei Streifen in Teamfarbe und Schwarz"""
+    a, b = np.asarray(col.convert('RGB'), np.float32).copy(), np.asarray(src.convert('RGB'), np.float32)
+    H, W = a.shape[:2]
+    for x0, y0, x1, y1 in boxes:
+        r = (slice(int(y0 * H), int(y1 * H)), slice(int(x0 * W), int(x1 * W)))
+        q = b[r]
+        red = np.clip((q[..., 0] - q[..., 1] - 30) / 25, 0, 1)[..., None]
+        white = (np.clip((q.min(-1) - 118) / 18, 0, 1))[..., None]
+        shade = (q.max(-1) / 150).clip(0.6, 1.15)[..., None]
+        a[r] = a[r] * (1 - red) + np.array([226, 104, 24]) * shade * red
+        a[r] = a[r] * (1 - white) + np.array([34, 31, 28]) * white
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 
 
 def orange_stripes(im):
@@ -288,33 +370,41 @@ def orange_stripes(im):
 # Teil: (Quelle, Netz-Muster, Einstellungen). cell = Kantenlänge im 2048er-Atlas
 FIGS = {
     'aegis': {
-        'lods': (26000, 7000),
+        'lods': (40000, 9000),
+        'wide': 2,
         'parts': [
-            (SOLDIER, r'Kitel', dict(cell=1024, tint=0x3a4d66, k=0.7, gain=0.95)),
-            (SOLDIER, r'Pants', dict(cell=1024, tint=0x36475d, k=0.7, gain=0.85)),
-            (SOLDIER, r'Plate', dict(cell=512, tint=0x2a323c, k=0.75, gain=0.7)),
-            (SOLDIER, r'Pouches', dict(cell=512, tint=0x2c343f, k=0.7, gain=0.72)),
-            (SOLDIER, r'Plane_020.*Helmet', dict(cell=512, tint=0x3b4b60, k=0.6, gain=0.95, blank=([(0.0, 0.8, 0.14, 1.0), (0.0, 0.725, 0.1, 0.79), (0.89, 0.56, 1.0, 0.7)], (0.5, 0.5, 0.75, 0.75)))),
-            (SOLDIER, r'HeadMasked', dict(cell=512, tint=0x2a3038, k=0.9, gain=0.8, skin=True)),
-            (SOLDIER, r'Gloves', dict(cell=512, tint=0x23272d, k=0.8, gain=1.0)),
-            (SOLDIER, r'Boots', dict(cell=512, tint=0x24272c, k=0.8, gain=0.75)),
-            (SOLDIER, r'SunGlusses', dict(cell=256, flat=(10, 14, 20), rough=0.12, metal=0.3)),
+            (SWAT, r'^Object_0$', dict(cell=2048, ao=0.6, floor=(33, 35, 40), covered=0.07, refine=(0.035, 0.022), zones=[
+                ('warm', dict(tint=0x5a6d86, k=0.84, gain=0.95, contrast=1.2)),
+                ('dark', dict(tint=0x242a33, k=0.6, gain=0.95)),
+                ((0.28, 0.25, 0.51, 0.43), dict(tint=0x343b45, k=0.8, gain=1.15)),
+                ((0.8, 0.72, 1.0, 1.0), dict(tint=0x2c2f35, k=0.88, gain=0.6))])),
+            (SWAT, r'^Object_1$', dict(cell=1024, zones=[
+                ('all', dict(tint=0x3a4656, k=0.8, gain=0.85)),
+                ((0.0, 0.0, 0.4, 0.5), dict(tint=0x272c34, k=0.7, gain=0.9)),
+                ((0.58, 0.0, 1.0, 0.48, 'warm'), dict()),
+                ((0.0, 0.49, 0.505, 1.0), dict(tint=0x2a2e35, k=0.88, gain=0.55)),
+                ((0.0, 0.49, 0.505, 1.0, 'violet'), dict(tint=0x38b6ff, k=1.0, gain=1.9))])),
             ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('shield', 0x35c4ff))),
             ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('shield', 0x35c4ff), front=True)),
         ],
     },
     'raven': {
-        'lods': (24000, 6500),
+        'lods': (36000, 9000),
+        'wide': 2,
         'parts': [
-            (FIGHTER, r'^Mil_Suit_R5(\.00[12])?_Mil', dict(cell=1024, tint=0xa08a62, k=0.55, gain=1.2, stripes=True)),
-            (FIGHTER, r'Gloves', dict(cell=1024, tint=0xa08a62, k=0.55, gain=1.2, stripes=True)),
-            (FIGHTER, r'^3$', dict(cell=512, tint=0x5e5138, k=0.6, gain=1.25)),
-            (FIGHTER, r'Puches', dict(cell=1024, tint=0x66573c, k=0.5, gain=1.25)),
-            (FIGHTER, r'Pads_(Leg|Hands)', dict(cell=512, tint=0x7a6846, k=0.4, gain=1.0)),
-            (FIGHTER, r'^[12]$', dict(cell=512, tint=0x4b4434, k=0.75, gain=0.75, skin=True)),
-            (FIGHTER, r'Cap_', dict(cell=512, tint=0x6a5638, k=0.6, gain=1.0)),
-            (FIGHTER, r'^4$', dict(cell=512, headset=True)),
-            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('bird', 0xff7a1a))),
+            (GASMASK, r'^pol jaket$', dict(cell=2048, floor=(58, 47, 34), covered=0.06, even=0.5, tint=0xa38460, k=0.62, gain=1.25, contrast=1.05, flags=((0.145, 0.62, 0.182, 0.666), (0.896, 0.725, 0.932, 0.77)))),
+            (GASMASK, r'^pol pants$', dict(cell=1024, floor=(50, 41, 30), even=0.75, tint=0x9a7c58, k=0.62, gain=1.05, contrast=1.05)),
+            (GASMASK, r'^pol bproof$', dict(cell=1024, floor=(30, 25, 19), blank=([(0.762, 0.882, 0.812, 0.922)], (0.70, 0.80, 0.75, 0.83)), zones=[('light', dict(tint=0x54432f, k=1.0, gain=0.45))], tint=0x54432f, k=0.6, gain=1.2)),
+            (GASMASK, r'^pol helmet', dict(cell=512, tint=0x6d5a3e, k=0.55, gain=1.25)),
+            (GASMASK, r'^n e h', dict(cell=512, tint=0x7a6444, k=0.55, gain=1.1)),
+            (GASMASK, r'^pol head$', dict(cell=256, tint=0x2c2824, k=0.6, gain=1.0)),
+            (GASMASK, r'^pol gas mask_0$', dict(cell=512, tint=0x2f2c2a, k=0.5, gain=1.25)),
+            (GASMASK, r'^pol gas mask_1$', dict(cell=256, flat=(12, 10, 8), rough=0.08, metal=0.4)),
+            (GASMASK, r'^pol filter', dict(cell=256, tint=0x3a3630, k=0.5, gain=1.2)),
+            (GASMASK, r'^pol hand$', dict(cell=512, tint=0x4a3a28, k=0.6, gain=1.5)),
+            (GASMASK, r'^magb', dict(cell=512, tint=0x8c7048, k=0.6, gain=1.5)),
+            (GASMASK, r'^boot', dict(cell=512, tint=0x5a4028, k=0.7, gain=1.5)),
+            ('decal', (-0.05, 0.05, 1.35, 1.45), dict(cell=256, patch=('bird', 0xff7a1a))),
         ],
     },
     'survivor': {
@@ -386,6 +476,85 @@ def components(n, E):
         lab = lab[lab]
         if (lab == old).all():
             return lab
+
+
+def uncovered(P, I, reach, rings=1, need=4):
+    """Flächen, die ganz unter einer anderen Lage liegen (Jacke unter der Weste), entfallen: sie drücken sich sonst bei
+    gehobenem Arm durch. Verdeckt = `need` von 5 Strahlen nach außen (gerade und schräg) treffen kurz darüber eine nach außen zeigende
+    Fläche. Ein Rand von `rings` Dreiecken bleibt stehen."""
+    A, E1, E2 = P[I[:, 0]], P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]
+    N = np.cross(E1, E2)
+    N /= np.maximum(1e-12, np.linalg.norm(N, axis=1, keepdims=True))
+    C = A + (E1 + E2) / 3
+    up = np.array([0.0, 1, 0])
+    side = np.cross(N, up)
+    side /= np.maximum(1e-9, np.linalg.norm(side, axis=1, keepdims=True))
+    dirs = [N, N + 0.5 * up, N - 0.5 * up, N + 0.5 * side, N - 0.5 * side]
+    hits = np.zeros(len(I), int)
+    g = np.floor(C / (reach * 2.5)).astype(int)
+    order = np.lexsort((g[:, 0], g[:, 2], g[:, 1]))
+    big = np.linalg.norm(P[I] - C[:, None], axis=2).max(1)
+    for a in range(0, len(I), 150):
+        t = order[a:a + 150]
+        lo, hi = C[t].min(0) - reach, C[t].max(0) + reach
+        near = np.nonzero(((C > lo - big[:, None]) & (C < hi + big[:, None])).all(1))[0]
+        O = C[t] + N[t] * reach * 0.02
+        for D in dirs:
+            d = D[t] / np.linalg.norm(D[t], axis=1, keepdims=True)
+            h = np.cross(d[:, None], E2[None, near])
+            det = (E1[None, near] * h).sum(-1)
+            det = np.where(np.abs(det) < 1e-14, 1e-14, det)
+            s = O[:, None] - A[None, near]
+            u = (s * h).sum(-1) / det
+            q = np.cross(s, E1[None, near])
+            v = (d[:, None] * q).sum(-1) / det
+            w = (E2[None, near] * q).sum(-1) / det
+            hits[t] += ((u >= 0) & (v >= 0) & (u + v <= 1) & (w > 0) & (w < reach) & ((d @ N[near].T) > 0.2)).any(1)
+    hidden = hits >= need
+    inv = weld(P, reach * 0.002)
+    for _ in range(rings):
+        free = np.zeros(inv.max() + 1, bool)
+        free[inv[I[~hidden]].ravel()] = True
+        hidden &= ~free[inv[I]].any(1)
+    return ~hidden
+
+
+def refine(P, N, U, W, I, longest, bulge=0.55):
+    """Kanten über `longest` halbieren und nach den Normalen wölben: runde Ärmel und Hosenbeine statt Kanten"""
+    inv = weld(P, longest * 1e-3)
+    m = inv.max() + 1
+    n = np.zeros((m, 3))
+    np.add.at(n, inv, N)
+    n /= np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+    ed = np.stack([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]], 1)
+    L = np.linalg.norm(P[ed[..., 0]] - P[ed[..., 1]], axis=-1)
+    split = L > longest
+    key = np.sort(ed, -1)
+    k1 = key[..., 0].astype(np.int64) * len(P) + key[..., 1]
+    uk, at = np.unique(k1[split], return_inverse=True)
+    a, b = uk // len(P), uk % len(P)
+    mid = (P[a] + P[b]) / 2
+    na, nb = n[inv[a]], n[inv[b]]
+    flat = np.clip(((na * nb).sum(1) - 0.2) / 0.5, 0, 1)[:, None]  # an harten Kanten nicht wölben
+    pr = mid - (((mid - P[a]) * na).sum(1)[:, None] * na + ((mid - P[b]) * nb).sum(1)[:, None] * nb) / 2
+    q = mid + (pr - mid) * bulge * flat
+    nn = N[a] + N[b]
+    nn /= np.maximum(1e-9, np.linalg.norm(nn, axis=1, keepdims=True))
+    new = np.full(split.shape, -1)
+    new[split] = len(P) + at.ravel()
+    T = []
+    c = split.sum(1)
+    T.append(I[c == 0])
+    for r in range(3):
+        o = [r, (r + 1) % 3, (r + 2) % 3]
+        i, e = I[:, o], new[:, o]
+        s1 = (c == 1) & split[:, r]
+        T += [np.stack([i[s1, 0], e[s1, 0], i[s1, 2]], 1), np.stack([e[s1, 0], i[s1, 1], i[s1, 2]], 1)]
+        s2 = (c == 2) & ~split[:, r]  # Kante r bleibt, die beiden anderen werden geteilt
+        T += [np.stack([i[s2, 2], e[s2, 2], e[s2, 1]], 1), np.stack([e[s2, 2], i[s2, 0], i[s2, 1]], 1), np.stack([e[s2, 2], i[s2, 1], e[s2, 1]], 1)]
+    f = c == 3
+    T += [np.stack([I[f, 0], new[f, 0], new[f, 2]], 1), np.stack([new[f, 0], I[f, 1], new[f, 1]], 1), np.stack([new[f, 2], new[f, 1], I[f, 2]], 1), new[f]]
+    return np.concatenate([P, q]), np.concatenate([N, nn]), np.concatenate([U, (U[a] + U[b]) / 2]), np.concatenate([W, (W[a] + W[b]) / 2]), np.concatenate(T)
 
 
 def smooth_shoulders(P, I, W, centers, radius, rounds=14):
@@ -485,9 +654,14 @@ def load_source(prefix, root, T):
     B = np.linalg.inv(G.acc(s['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float))
     names = [G.nodes[j]['name'] for j in s['joints']]
     lj = [logical(n) for n in names]
+    cfg = SOURCES.get(prefix, {})
+    if prefix == SWAT:  # nur zwei Wirbel: der obere trägt Brust und Schultern
+        lj = ['spine_03' if l == 'spine_02' else l for l in lj]
+    X = np.eye(4)
+    X[:3, :3] = cfg.get('axes', np.eye(3))
     pos = {}
     for k, l in enumerate(lj):
-        p = B[k][:3, 3]
+        p = (X @ B[k])[:3, 3]
         if l not in pos and np.abs(p).sum() > 1e-9 and not re.search(r'Pads|ShareBone|_end|_End', names[k]):
             pos[l] = p
     meshes = {}
@@ -495,9 +669,33 @@ def load_source(prefix, root, T):
         if 'mesh' in n and 'skin' in n:
             m = G.g['meshes'][n['mesh']]
             meshes[m['name']] = m['primitives'][0]
-    floor = min(float(G.acc(p['attributes']['POSITION'])[:, 1].min()) for k, p in meshes.items() if re.search(r'Boots|R5\.002|HazMatsuit', k))
+    verts, weights = {}, {}
+
+    def turned(p, M):
+        A = p['attributes']
+        n = G.acc(A['NORMAL']) @ np.linalg.inv(M[:3, :3])
+        return G.acc(A['POSITION']) @ M[:3, :3].T + M[:3, 3], n / np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+    if 'axes' in cfg:
+        for k, p in meshes.items():
+            verts[k] = turned(p, X)
+    if 'rigid' in cfg:
+        pat, bone = cfg['rigid']
+        j = lj.index(bone)
+        for i, n in enumerate(G.nodes):
+            if 'mesh' in n and 'skin' not in n and re.search(pat, n['name']):
+                name, p = n['name'], G.g['meshes'][n['mesh']]['primitives'][0]
+                meshes[name] = p
+                verts[name] = turned(p, X @ B[j] @ np.linalg.inv(G.world(s['joints'][j])) @ G.world(i))
+                weights[name] = np.zeros((len(verts[name][0]), len(ORDER)))
+                weights[name][:, ORDER.index(bone)] = 1
+    for b, v in cfg.get('joints', {}).items():
+        pos.pop(b, None)
+        if v is not None:
+            pos[b] = np.array(v, float)
+    foot = r'Boots|R5\.002|HazMatsuit|^boot|^Object_0$'
+    floor = min(float((verts[k][0] if k in verts else G.acc(p['attributes']['POSITION']))[:, 1].min()) for k, p in meshes.items() if re.search(foot, k))
     scale, maps = bone_maps(pos, T, floor)
-    return dict(G=G, lj=lj, meshes=meshes, maps=maps, scale=scale, pos=pos)
+    return dict(G=G, lj=lj, meshes=meshes, maps=maps, scale=scale, pos=pos, verts=verts, weights=weights)
 
 
 def weights_of(S, n, J, W):
@@ -572,12 +770,15 @@ def decal(P, I, W, box, front, n=6):
 
 def build(name, root, T, cache):
     F = FIGS[name]
+    # Atlas: 2048 hoch, auf Wunsch doppelt so breit
     SIZE = 2048
+    WIDE = SIZE * F.get('wide', 1)
+    DIM = np.array([WIDE, SIZE])
     # Zellen: große zuerst, zeilenweise (Vierer-Raster)
     cells = {}
-    free = [(0, 0, SIZE)]
+    free = [(x, 0, SIZE) for x in range(0, WIDE, SIZE)]
     parts = F['parts']
-    atlas = {k: Image.new('RGB', (SIZE, SIZE), c) for k, c in (('col', (60, 60, 60)), ('nrm', (128, 128, 255)), ('orm', (255, 200, 0)), ('alpha', (255, 255, 255)))}
+    atlas = {k: Image.new('RGB', (WIDE, SIZE), c) for k, c in (('col', (60, 60, 60)), ('nrm', (128, 128, 255)), ('orm', (255, 200, 0)), ('alpha', (255, 255, 255)))}
     has_alpha = any(o.get('alpha') for _, _, o in parts)
     P_, N_, U_, W_, I_ = [], [], [], [], []
     base = 0
@@ -610,7 +811,7 @@ def build(name, root, T, cache):
             atlas['col'].paste(patch(o['patch'][1], o['patch'][0]).resize((s, s), Image.LANCZOS), (x, y))
             atlas['orm'].paste((255, 217, 0), (x, y, x + s, y + s))
             q, uv, tri, w = decal(np.concatenate(P_), np.concatenate(I_), np.concatenate(W_), pat, o.get('front'))
-            P_.append(q), N_.append(np.tile([0.0, 0, 1 if o.get('front') else -1], (len(q), 1))), U_.append((np.array([x, y]) + s * (0.01 + uv * 0.98)) / SIZE), W_.append(w), I_.append(tri + base)
+            P_.append(q), N_.append(np.tile([0.0, 0, 1 if o.get('front') else -1], (len(q), 1))), U_.append((np.array([x, y]) + s * (0.01 + uv * 0.98)) / DIM), W_.append(w), I_.append(tri + base)
             base += len(q)
             continue
         S = cache[sp]
@@ -640,9 +841,21 @@ def build(name, root, T, cache):
                     H, W0 = k.shape
                     k[: int(H * 0.62), int(W0 * 0.24):] = 0
                     col = Image.fromarray((a * (1 - k[..., None] * np.array([0.5, 0.47, 0.38]))).astype(np.uint8))
+                if o.get('even'):
+                    col = even(col, o['even'])
+                if o.get('zones'):
+                    col = zoned(col, o['zones'])
                 src = col
                 if o.get('tint') is not None or o.get('gain'):
-                    col = grade(col, o.get('tint'), o.get('k', 0), o.get('gain', 1))
+                    col = grade(col, o.get('tint'), o.get('k', 0), o.get('gain', 1), 1.0, o.get('contrast', 1.0))
+                if o.get('floor'):
+                    # schwarz gebackener Stoff unter anderen Lagen: mindestens diese Farbe
+                    a = np.asarray(col.convert('RGB'), np.float32)
+                    f = np.array(o['floor'], np.float32)
+                    k = np.clip(1 - a.max(-1) / f.max(), 0, 1)[..., None]
+                    col = Image.fromarray((a * (1 - k) + f * k).clip(0, 255).astype(np.uint8))
+                if o.get('flags'):
+                    col = badges(col, src, o['flags'])
                 if o.get('skin'):
                     # Hautpartien (rötlich, hell) behalten ihre Farbe
                     a = np.asarray(src.convert('RGB'), np.float32)
@@ -672,6 +885,9 @@ def build(name, root, T, cache):
                 occ = m.get('occlusionTexture')
                 if not occ or occ['index'] != pbr['metallicRoughnessTexture']['index']:
                     a[..., 0] = 255
+                elif o.get('ao'):
+                    # gebackene Verdeckung nie ganz schwarz: sie gilt nur für die Ruhehaltung
+                    a[..., 0] = 255 * o['ao'] + a[..., 0].astype(float) * (1 - o['ao'])
                 a[..., 1] = np.clip(a[..., 1] * pbr.get('roughnessFactor', 1), 60, 255)
                 a[..., 2] = a[..., 2] * pbr.get('metallicFactor', 1)
                 if o.get('dry'):
@@ -684,7 +900,7 @@ def build(name, root, T, cache):
                 atlas['orm'].paste((255, int(255 * min(0.9, pbr.get('roughnessFactor', 0.85))), 0), (x, y, x + s, y + s))
         for k, p in prims:
             A = p['attributes']
-            P, Nn = S['verts'][k] if 'verts' in S else (G.acc(A['POSITION']).astype(float), G.acc(A['NORMAL']).astype(float))
+            P, Nn = S['verts'][k] if k in S.get('verts', {}) else (G.acc(A['POSITION']).astype(float), G.acc(A['NORMAL']).astype(float))
             uv = G.acc(A['TEXCOORD_0']).astype(float)
             if o.get('headset'):
                 # Headset liegt im Original über dem Kopf: Ohrmuscheln auf Ohrhöhe setzen, Bügel leicht nach hinten
@@ -693,7 +909,7 @@ def build(name, root, T, cache):
                 c = (P.min(0) + P.max(0)) / 2
                 P = (P - c) * np.array([0.86, 0.9, 0.9])
                 P += np.array([h[0], h[1] + 0.145 * u, h[2] + 0.055 * u])
-            if 'weights' in S:
+            if k in S.get('weights', {}):
                 w = S['weights'][k]
                 if o.get('bone'):
                     w = np.zeros_like(w)
@@ -701,6 +917,12 @@ def build(name, root, T, cache):
             else:
                 w = weights_of(S, len(P), G.acc(A['JOINTS_0']).astype(int), G.acc(A['WEIGHTS_0']).astype(float))
             tri = G.acc(p['indices']).reshape(-1, 3).astype(np.int64)
+            if o.get('covered'):
+                keep = uncovered(P, tri, o['covered'])
+                print(f'  {k}: {(~keep).sum()} von {len(keep)} Dreiecken verdeckt')
+                tri = tri[keep]
+            for L in o.get('refine', ()):
+                P, Nn, uv, w, tri = refine(P, Nn, uv, w, tri, L)
             if not o.get('bone'):
                 w = smooth_shoulders(P, tri, w, [S['pos']['upperarm_l'], S['pos']['upperarm_r']], 0.24 / S['scale'])
             q, nn, acc = blend(S, P, Nn, w)
@@ -715,7 +937,7 @@ def build(name, root, T, cache):
             else:
                 uv = (np.clip(uv, lo, hi) - lo) / (hi - lo)
             pad = 1.5 / s
-            uv = (np.array([x, y]) + s * (pad + uv * (1 - 2 * pad))) / SIZE
+            uv = (np.array([x, y]) + s * (pad + uv * (1 - 2 * pad))) / DIM
             idx = tri
             if o.get('hide'):
                 y3 = q[idx][..., 1]
@@ -758,7 +980,7 @@ def build(name, root, T, cache):
     if not has_alpha:
         del atlas['alpha']
     for k, im in atlas.items():
-        im = im.resize((1024, 1024), Image.LANCZOS) if k in ('orm', 'alpha') else im
+        im = im.resize((WIDE // 2, SIZE // 2), Image.LANCZOS) if k in ('orm', 'alpha') else im
         im.save(os.path.join(OUT, f'fig_{name}_{k}.jpg'), quality={'col': 86, 'nrm': 86, 'orm': 82, 'alpha': 82}[k], subsampling=0 if k == 'nrm' else 2, optimize=True)
 
 

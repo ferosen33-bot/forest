@@ -24,8 +24,10 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
 
 /** Figuren unter CC BY 4.0 */
 const FIGURES: [game: string, title: string, author: string, url: string][] = [
-  ['AEGIS, Überlebende (Kleidung)', 'Soldier Full Tactical Gear (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9'],
-  ['RAVEN, Überlebende (Kappe)', 'Military tactical suit (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed'],
+  ['AEGIS', 'S.W.A.T. Operator- 4k Followers Special Remaster (mit CC-BY-Teilen von bobeer, VassKacsoHunor, Simon Coenen, Bzovius, Albin, Shedmon)', 'Mateusz Woliński', 'https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268'],
+  ['RAVEN', 'Polish soldier', 'buh', 'https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00'],
+  ['Überlebende (Kleidung)', 'Soldier Full Tactical Gear (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9'],
+  ['Überlebende (Kappe)', 'Military tactical suit (LowPolyGameReady)', 'DanlyVostok', 'https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed'],
   ['Zombie im Schutzanzug', 'Zombie Hazmat', 'LxNazarov', 'https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04'],
   ['Zombie (Mann)', 'Zombie (Male 1)', 'LokitoBlu', 'https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763'],
   ['Zombie (Frau)', 'Zombie (Female 1)', 'LokitoBlu', 'https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16'],
