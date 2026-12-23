@@ -437,7 +437,8 @@ export class ZombieMode implements GameMode {
     // Distanzfeld alle 0.4 s neu
     if (now - this.fieldAt > 0.4 || !this.field) {
       this.fieldAt = now;
-      this.field = nav.distanceField(humans.map((h) => nav.nearest(h.move.pos)), 160);
+      // Ziel ist immer der Boden daneben: sonst fände die Horde niemanden, der auf einer Kiste steht
+      this.field = nav.distanceField(humans.map((h) => nav.nearest(h.move.pos, 4, true)), 160);
     }
     // Population
     // Horde wächst über die Rundenzeit (Startphase ≈ 30 %), in Halte-Abschnitten kommt eine Welle dazu

@@ -72,6 +72,7 @@ export class BotBrain {
   private pathIdx = 0;
   private pathGoal: Vec3 | null = null;
   private repathAt = 0;
+  private noPath = false;
   /** aktuelles Ziel (null = kein Gegner in Sicht) */
   target: BotTarget | null = null;
   private reactAt = 0;
@@ -738,14 +739,16 @@ export class BotBrain {
     const p = this.p;
     const nav = this.sim.nav;
     const goalMoved = !this.pathGoal || Math.hypot(goal.x - this.pathGoal.x, goal.z - this.pathGoal.z) > 2.5;
-    if (goalMoved || now > this.repathAt || this.pathIdx >= this.path.length) {
+    // ohne Weg erst nach einer Pause neu suchen (jede vergebliche Suche läuft über die ganze Map)
+    if (goalMoved || now > this.repathAt || (this.pathIdx >= this.path.length && !this.noPath)) {
       const s = nav.nearest(p.move.pos);
-      const t = nav.nearest(goal, 6);
+      const t = nav.nearest(goal, 6, true);
       const path = nav.path(s, t);
       this.path = path ?? [];
+      this.noPath = !path;
       this.pathIdx = 0;
       this.pathGoal = { ...goal };
-      this.repathAt = now + 2.5 + (p.id % 5) * 0.2;
+      this.repathAt = now + (path ? 2.5 : 0.8) + (p.id % 5) * 0.2;
       if (!path) return null;
     }
     while (this.pathIdx < this.path.length) {
@@ -880,7 +883,8 @@ export class BotBrain {
         const post = posts[(hash32(mode.round, 71 + si) + Math.floor(ord / Math.max(1, sites.length)) + (si === ord % Math.max(1, sites.length) ? 0 : 2)) % posts.length];
         return this.holdAround(post.pos, now, 1, post.look);
       }
-      const hold = entry ? { x: c.x + (entry.x - c.x) * HOLD_T, y: c.y, z: c.z + (entry.z - c.z) * HOLD_T } : c;
+      const t = sim.map.botHold ?? HOLD_T;
+      const hold = entry ? { x: c.x + (entry.x - c.x) * t, y: c.y, z: c.z + (entry.z - c.z) * t } : c;
       return this.holdAround(hold, now, 4, entry);
     }
     // Training / sonst: herumstreifen
@@ -950,7 +954,7 @@ export class BotBrain {
       const ang = ((h % 628) / 100);
       const rr = minR + (((h >>> 10) % 100) / 100) * Math.max(0.5, r - minR);
       let g = { x: c.x + Math.cos(ang) * rr, y: c.y, z: c.z + Math.sin(ang) * rr };
-      const n = this.sim.nav.nearest(g, 4);
+      const n = this.sim.nav.nearest(g, 4, true);
       if (n >= 0) g = this.sim.nav.pos(n);
       this.wanderGoal = g;
       this.holdLook = now + 6;
@@ -1003,7 +1007,7 @@ export class BotBrain {
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2;
         for (const r of [38, 46]) {
-          const n = nav.nearest({ x: bp.x + Math.cos(a) * r, y: bp.y, z: bp.z + Math.sin(a) * r }, 6);
+          const n = nav.nearest({ x: bp.x + Math.cos(a) * r, y: bp.y, z: bp.z + Math.sin(a) * r }, 6, true);
           if (n < 0) continue;
           const q = nav.pos(n);
           if (Math.hypot(q.x - bp.x, q.z - bp.z) < 35) continue;
@@ -1032,7 +1036,7 @@ export class BotBrain {
     const sp = this.sim.map.spawns[2][0]?.pos;
     let res: Vec3 = bp;
     if (sp) {
-      const path = nav.path(nav.nearest(sp, 6), nav.nearest(bp, 6));
+      const path = nav.path(nav.nearest(sp, 6), nav.nearest(bp, 6, true));
       if (path && path.length > 1) {
         let acc = 0;
         res = nav.pos(path[0]);
@@ -1059,7 +1063,7 @@ export class BotBrain {
     const nav = sim.nav;
     const sp = sim.map.spawns[1][0]?.pos;
     const res: HoldPost[] = [];
-    const path = sp ? nav.path(nav.nearest(sp, 6), nav.nearest(c, 6)) : null;
+    const path = sp ? nav.path(nav.nearest(sp, 6), nav.nearest(c, 6, true)) : null;
     if (path && path.length > 1) {
       // Anlaufweg auf ~1,8 m ausdünnen
       const way: Vec3[] = [];
@@ -1072,7 +1076,7 @@ export class BotBrain {
       const seen = new Set<number>();
       for (let dx = -15; dx <= 15; dx += 2.5)
         for (let dz = -15; dz <= 15; dz += 2.5) {
-          const n = nav.nearest({ x: c.x + dx, y: c.y, z: c.z + dz }, 2);
+          const n = nav.nearest({ x: c.x + dx, y: c.y, z: c.z + dz }, 2, true);
           if (n < 0 || seen.has(n)) continue;
           seen.add(n);
           const pos = nav.pos(n);
@@ -1099,7 +1103,7 @@ export class BotBrain {
     const sp = this.sim.map.spawns[1][0]?.pos;
     let res: Vec3 | null = null;
     if (sp) {
-      const path = nav.path(nav.nearest(sp, 6), nav.nearest(c, 6));
+      const path = nav.path(nav.nearest(sp, 6), nav.nearest(c, 6, true));
       if (path && path.length > 1) {
         let acc = 0;
         res = nav.pos(path[0]);
@@ -1123,7 +1127,7 @@ export class BotBrain {
       // zufälliger erreichbarer Knoten in der Nähe des eigenen Spawnbereichs
       const spawns = this.sim.map.spawns[this.p.team === 2 ? 2 : 1];
       const base = spawns[hash32(this.p.id, Math.floor(now / 9)) % spawns.length].pos;
-      const n = nav.nearest({ x: base.x + ((hash32(this.p.id, Math.floor(now)) % 24) - 12), y: base.y, z: base.z + ((hash32(Math.floor(now), this.p.id) % 40) - 20) }, 8);
+      const n = nav.nearest({ x: base.x + ((hash32(this.p.id, Math.floor(now)) % 24) - 12), y: base.y, z: base.z + ((hash32(Math.floor(now), this.p.id) % 40) - 20) }, 8, true);
       this.wanderGoal = n >= 0 ? nav.pos(n) : base;
       this.holdLook = now + 9;
     }

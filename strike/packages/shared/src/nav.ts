@@ -23,6 +23,15 @@ export class NavGrid {
   readonly cost: number[][] = [];
   /** Zur Laufzeit gesperrte Knoten (geschlossene Türen) */
   blocked: Uint8Array = new Uint8Array(0);
+  /** 1 = zu Fuß von einem Einstieg aus erreichbar (0: Tischplatten, Kisten, Dächer) */
+  readonly ground: Uint8Array;
+  // Arbeitsspeicher der Wegsuche: `mark` gleich `run` = Knoten in dieser Suche schon gesehen, `done` = abgeschlossen
+  private readonly g: Float64Array;
+  private readonly came: Int32Array;
+  private readonly mark: Uint32Array;
+  private readonly done: Uint32Array;
+  private readonly open = new MinHeap();
+  private run = 0;
 
   constructor(map: MapDef, world: CollisionWorld) {
     const r = MOVEMENT.hullRadius;
@@ -101,7 +110,16 @@ export class NavGrid {
           }
         }
       }
-    this.blocked = new Uint8Array(this.xs.length);
+    const size = this.xs.length;
+    this.blocked = new Uint8Array(size);
+    this.g = new Float64Array(size);
+    this.came = new Int32Array(size);
+    this.mark = new Uint32Array(size);
+    this.done = new Uint32Array(size);
+    this.ground = new Uint8Array(size);
+    const starts = [...map.spawns[1], ...map.spawns[2]].map((s) => this.nearest(s.pos)).filter((n) => n >= 0);
+    for (const s of starts) if (!this.ground[s]) this.reachable(s, this.ground);
+    if (!starts.length) this.ground.fill(1);
   }
 
   /** Knoten, deren Spielerhülle einen Quader schneidet (für Türen). */
@@ -129,8 +147,8 @@ export class NavGrid {
     return { x: this.xs[n], y: this.ys[n], z: this.zs[n] };
   }
 
-  /** Nächster Knoten zu einer Position (gleiche Ebene bevorzugt, Suche im Umkreis). */
-  nearest(p: Vec3, radius = 3): number {
+  /** Nächster Knoten zu einer Position (gleiche Ebene bevorzugt, Suche im Umkreis). `ground`: nur Punkte, die man zu Fuß erreicht – für Ziele. */
+  nearest(p: Vec3, radius = 3, ground = false): number {
     const ci = Math.floor(p.x - this.ox),
       cj = Math.floor(p.z - this.oz);
     let best = -1,
@@ -143,6 +161,7 @@ export class NavGrid {
             j = cj + dj;
           if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) continue;
           for (const n of this.columns[j * this.nx + i]) {
+            if (ground && !this.ground[n]) continue;
             const dy = this.ys[n] - p.y;
             if (dy > 1.0) continue;
             const d = Math.hypot(this.xs[n] - p.x, this.zs[n] - p.z) + Math.abs(dy) * 2;
@@ -161,34 +180,38 @@ export class NavGrid {
   path(s: number, t: number, maxExpand = 40000): number[] | null {
     if (s < 0 || t < 0) return null;
     if (s === t) return [s];
-    const g = new Map<number, number>();
-    const came = new Map<number, number>();
-    const heap = new MinHeap();
-    const h = (n: number) => Math.hypot(this.xs[n] - this.xs[t], this.zs[n] - this.zs[t]);
-    g.set(s, 0);
+    if (this.ground[s] && !this.ground[t]) return null; // vom Boden kommt man zu Fuß nur an Boden-Punkte
+    const { g, came, mark, done, open: heap } = this;
+    const run = ++this.run;
+    const tx = this.xs[t],
+      tz = this.zs[t];
+    const h = (n: number) => Math.hypot(this.xs[n] - tx, this.zs[n] - tz);
+    g[s] = 0;
+    came[s] = -1;
+    mark[s] = run;
+    heap.clear();
     heap.push(s, h(s));
     let expanded = 0;
     while (heap.size > 0 && expanded++ < maxExpand) {
       const cur = heap.pop();
       if (cur === t) {
-        const out = [t];
-        let c = t;
-        while (came.has(c)) {
-          c = came.get(c)!;
-          out.push(c);
-        }
+        const out: number[] = [];
+        for (let c = t; c >= 0; c = came[c]) out.push(c);
         return out.reverse();
       }
-      const gc = g.get(cur)!;
+      if (done[cur] === run) continue;
+      done[cur] = run;
+      const gc = g[cur];
       const adj = this.adj[cur],
         cost = this.cost[cur];
       for (let k = 0; k < adj.length; k++) {
         const nb = adj[k];
         if (this.blocked[nb]) continue;
         const ng = gc + cost[k];
-        if (ng < (g.get(nb) ?? Infinity)) {
-          g.set(nb, ng);
-          came.set(nb, cur);
+        if (mark[nb] !== run || ng < g[nb]) {
+          mark[nb] = run;
+          g[nb] = ng;
+          came[nb] = cur;
           heap.push(nb, ng + h(nb));
         }
       }
@@ -196,9 +219,8 @@ export class NavGrid {
     return null;
   }
 
-  /** Erreichbare Knoten ab s (gerichtete Kanten). */
-  reachable(s: number): Uint8Array {
-    const seen = new Uint8Array(this.size);
+  /** Erreichbare Knoten ab s (gerichtete Kanten), auf Wunsch in ein vorhandenes Feld ergänzt. */
+  reachable(s: number, seen: Uint8Array = new Uint8Array(this.size)): Uint8Array {
     const stack = [s];
     seen[s] = 1;
     while (stack.length) {
@@ -282,6 +304,9 @@ class MinHeap {
   get size() {
     return this.ids.length;
   }
+  clear() {
+    this.ids.length = this.pri.length = 0;
+  }
   push(id: number, p: number) {
     this.ids.push(id);
     this.pri.push(p);
@@ -315,7 +340,11 @@ class MinHeap {
     return top;
   }
   private swap(a: number, b: number) {
-    [this.ids[a], this.ids[b]] = [this.ids[b], this.ids[a]];
-    [this.pri[a], this.pri[b]] = [this.pri[b], this.pri[a]];
+    const id = this.ids[a],
+      p = this.pri[a];
+    this.ids[a] = this.ids[b];
+    this.pri[a] = this.pri[b];
+    this.ids[b] = id;
+    this.pri[b] = p;
   }
 }

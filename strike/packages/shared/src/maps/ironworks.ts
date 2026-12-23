@@ -77,6 +77,7 @@ export function buildIronworks() {
 
   b.spawnGrid(1, -46, 56, 0, 5, 2, 1.8);
   b.spawnGrid(2, 44, -56, Math.PI, 5, 2, 1.8);
+  b.def.botHold = 0.35;
   b.site('A', -46, -50, -26, -30);
   b.site('B', 26, 14, 50, 36);
   b.buyzone(1, -58, 36, -34, 60);

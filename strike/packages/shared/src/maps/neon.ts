@@ -67,6 +67,7 @@ export function buildNeonDistrict() {
 
   b.spawnGrid(1, 0, 53, 0, 5, 2, 1.8);
   b.spawnGrid(2, 0, -53, Math.PI, 5, 2, 1.8);
+  b.def.botHold = 0;
   b.site('A', 30, -42, 54, -18, 3);
   b.site('B', -54, -42, -36, -16, 0);
   b.buyzone(1, -14, 46, 14, 60);

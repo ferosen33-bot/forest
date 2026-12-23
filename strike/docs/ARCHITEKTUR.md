@@ -45,6 +45,9 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   Kill-Belohnung je Waffe), Matchende. Bei Abbruch eines kompletten Teams: Aufgabe (`forfeit`).
 - `FragMode` (Deathmatch, Wettrüsten): keine Runden. Einstiegspunkte werden aus dem Navigationsraster über die Map verteilt
   (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
+- `nav.ts`: Navigationsraster (1 m) für Bots und Horde. `ground` markiert, was zu Fuß ab einem Einstieg erreichbar ist; Ziele immer mit
+  `nearest(p, r, true)` suchen, sonst landen sie auf Tischen oder Kisten. Vergebliche Suchen wiederholt `followPath` erst nach einer Pause.
+  Haltepunkte der Verteidiger je Map: `MapDef.botHold` oder berechnete Posten (`botPosts`), beides nach Messung gewählt.
 - `sim/radio.ts`: Funksprüche mit Wichtigkeit, Wiederholsperre und Mindestabstand je Team; eigener Zufallsgenerator, damit
   der Funk den Spielablauf nicht verändert. Zustellung nur ans eigene Team (`eventVisibleTo`, `visibleTo`).
 - `sim/orders.ts`: Funkmenü (Taste X). Ansagen je Modus, begrenzt durch `ORDER_LIMIT`; der Server prüft Absender, Modus und

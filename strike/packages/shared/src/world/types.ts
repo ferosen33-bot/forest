@@ -273,6 +273,8 @@ export interface MapDef {
    * Punkts zwischen Platz und Anlauf. Je Map nach Messung gewählt: Auf langen Gassen hilft es, auf engen nicht.
    */
   botPosts?: boolean;
+  /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1), je Map gemessen. Standard 0,5 */
+  botHold?: number;
   buyzones: { 1: Zone[]; 2: Zone[] };
   /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
   callouts: { name: string; zone: Zone }[];
