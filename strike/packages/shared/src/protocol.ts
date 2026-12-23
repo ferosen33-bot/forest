@@ -167,6 +167,8 @@ export interface SelfState {
     time: number;
     nextFire: number;
     reloadEnd: number;
+    /** laufendes Nachladen: Patronen, davon noch offen, leergeschossen */
+    ld: [number, number, 0 | 1];
     drawEnd: number;
     shotsFired: number;
     rY: number;

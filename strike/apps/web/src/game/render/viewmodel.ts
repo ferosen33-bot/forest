@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { activeHeld, activeWeapon, clamp, type GunState, type WeaponDef } from '@strike/shared';
+import { activeHeld, activeWeapon, canReload, clamp, reloadSeconds, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Side } from './zombieArms';
 import { FpHands, onFpHandsReady } from './fphands';
-import { FpPlayer, fpData, reloadFrame, reloadPlan, shotFrame, turnHands, type Clip, type Frame } from './fpanim';
+import { FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, turnHands, type Clip, type Frame } from './fpanim';
 import { brass, casingGeo, shell } from './casings';
 import type { ThemeDef } from './themes';
 import { flashAtlas, shuffleFlash } from './flash';
@@ -122,10 +122,17 @@ export class Viewmodel {
   private pinT = 0;
   private wasOnGround = true;
   private wasMoving = 0;
-  private lastReload = -1;
+  private duck = 0;
   /** zählt Bewegungen, damit dieselbe zweimal hintereinander neu beginnt */
   private serial = 0;
-  private loads = 1;
+  /** Ziehen: Sekunden seit Beginn, Dauer der Sperre laut Spiellogik */
+  private drawT = new SoftClock();
+  private drawLock = 0;
+  /** Nachladen: Sekunden seit Beginn; läuft nach dem Ende der Sperre noch kurz weiter */
+  private loadT = new SoftClock();
+  private load = { len: 0, empty: false, n: 1, before: 0 };
+  /** Waffe beim Nachladen ins Bild gehoben (0…1) */
+  private lift = 0;
   private idleT = 0;
   private casings: Casing[] = [];
   /** Sekunden seit Beginn des Ansehens */
@@ -246,7 +253,9 @@ export class Viewmodel {
     this.slash = this.throwT = this.sinceShot = 9;
     this.inspectT = 99;
     this.cycled = true;
-    this.lastReload = -1;
+    this.lift = 0;
+    this.loadT.stop();
+    this.drawT.stop();
     for (const k of Object.values(this.kick)) k.v = k.vel = 0;
   }
 
@@ -293,9 +302,8 @@ export class Viewmodel {
     K.yaw.hit(k.yaw * side());
     K.roll.hit(k.roll * side());
     this.heat = Math.min(1, this.heat + (def.auto ? 0.2 : 0));
+    this.act();
     this.sinceShot = 0;
-    this.serial++;
-    this.inspectT = 99;
     this.cycled = !this.player?.clip('cycle');
     this.flashSize = k.flash;
     this.flashT = 0;
@@ -320,15 +328,22 @@ export class Viewmodel {
   }
   /** Schlag mit Messer oder Klauen, abwechselnd von beiden Seiten; `heavy` = Stich von oben */
   onMelee(heavy = false) {
+    this.act();
     this.slash = 0;
-    this.serial++;
-    this.inspectT = 99;
     this.stab = heavy;
     if (!heavy || this.zombie) this.slashSide = this.slashSide === 'r' ? 'l' : 'r';
   }
   onThrow() {
+    this.act();
     this.throwT = 0;
+  }
+  /** Eine neue Handlung beginnt: alles andere bricht ab (der Übergang bleibt weich) */
+  private act() {
     this.serial++;
+    this.sinceShot = this.slash = this.throwT = 9;
+    this.inspectT = 99;
+    this.drawT.stop();
+    this.loadT.stop();
   }
   inspect() {
     if (this.inspectT > INSPECT) {
@@ -371,31 +386,28 @@ export class Viewmodel {
   }
 
   /** Welche Bewegung läuft gerade, und bei welchem Bild steht sie? */
-  private pick(dt: number, def: WeaponDef, gun: GunState, r: number, drawing: number): Frame {
-    const P = this.player!, held = activeHeld(gun), mag = held?.mag ?? 0;
+  private pick(dt: number, def: WeaponDef, gun: GunState): Frame {
+    const P = this.player!, m = P.d.meta, mag = activeHeld(gun)?.mag ?? 0;
     // `serial`: dieselbe Bewegung zweimal hintereinander beginnt neu (weich aus der gezeigten Haltung)
     const own = (f: Frame): Frame => ({ ...f, key: f.key + this.serial });
-    const play = (c: Clip, x: number, fade: number): Frame => {
-      const [a, b] = P.clip(c)!;
-      return own({ key: c, frame: a + (b - a) * clamp(x, 0, 1), fade });
-    };
-    if (r >= 0) {
-      if (this.lastReload < 0) {
-        this.serial++;
-        this.loads = Math.max(1, Math.min(def.magSize - mag, held?.reserve ?? 0));
-      }
-      return own(reloadFrame(P.d, r, mag === 0, this.loads));
+    const play = (c: Clip, t: number, len: number, fade: number) => own(clipFrame(m, c, t, len, fade));
+    const load = def.magSize > 0 ? reloadFrame(P.d, def, this.loadT.t, this.load.empty, this.load.n) : null;
+    if (load) return own(load);
+    if (P.clip('draw')) {
+      const len = drawLength(m, def.drawTime);
+      if (this.drawT.t < len) return play('draw', this.drawT.t, len, 0);
     }
-    if (drawing < 1 && P.clip('draw')) return play('draw', drawing, 0);
     if (def.category === 'knife') {
       const c: Clip = this.stab ? 'stab' : this.slashSide === 'r' ? 'slash' : 'slash2', k = this.stab ? 1 : SLASH;
-      if (this.slash * k < P.length(c)) return play(c, (this.slash * k) / P.length(c), 0.04);
+      // Stich: das Messer dreht sich am Ende in einem einzigen Bild zurück in den Vorwärtsgriff → dort langsamer
+      const turn = 0.8 * P.length(c), t = this.slash * k, x = this.stab && t > turn ? turn + (t - turn) / 2.4 : t;
+      if (x < P.length(c)) return play(c, x, P.length(c), 0.05);
     }
     if (def.category === 'grenade' && P.clip('throw')) {
-      if (this.throwT < P.length('throw')) return play('throw', this.throwT / P.length('throw'), 0.05);
+      if (this.throwT < P.length('throw')) return play('throw', this.throwT, P.length('throw'), 0.06);
       // Stift ziehen, ausholen und so bleiben, bis losgelassen wird
       this.pinT = gun.pin ? this.pinT + dt : 0;
-      if (gun.pin) return play('hold', this.pinT / P.length('hold'), 0.08);
+      if (gun.pin) return play('hold', this.pinT, P.length('hold'), 0.1);
     }
     const shot = this.sinceShot < 9 && P.clip('fire') ? shotFrame(P.d, this.sinceShot, def.fireInterval, mag === 0) : null;
     if (shot) {
@@ -407,42 +419,62 @@ export class Viewmodel {
     }
     // Verschluss bleibt nach dem letzten Schuss offen
     const last = P.clip('fireLast');
-    if (mag === 0 && last) return { key: 'open', frame: last[1], fade: 0.1 };
+    if (mag === 0 && last) return stillFrame('open', last[1], 0.1);
     this.idleT += dt;
     // Ruhe: leises Atmen der Hände, langsam hin und her
     const A = P.clip('ambient');
     if (A && this.wasMoving < 0.1) {
       const len = P.length('ambient'), x = 0.5 - 0.5 * Math.cos((this.idleT / (len * 5)) * Math.PI);
-      return { key: 'idle', frame: A[0] + (A[1] - A[0]) * 0.5 * x, fade: 0.2 };
+      return { key: 'idle', frame: A[0] + (A[1] - A[0]) * 0.5 * x, fade: 0.25, range: A, rate: 0 };
     }
-    return { key: 'still', frame: P.clip('idle')![0], fade: 0.2 };
+    return stillFrame('still', P.clip('idle')![0], 0.25);
   }
 
-  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean }) {
+  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
+    const ahead = s.ahead ?? 0;
+    const lock = gun.drawEnd - gun.time - ahead;
     // Der geworfene Typ ist schon aus dem Inventar, sein Wurf läuft aber noch zu Ende
-    const throwing = !!this.def && this.def.category === 'grenade' && this.throwT < (this.player?.length('throw') ?? 0) && gun.active === 4;
+    const throwing = !!this.def && this.def.category === 'grenade' && this.throwT < (this.player?.length('throw') ?? 0) && gun.active === 4 && lock <= 0;
     const def: WeaponDef | null = throwing ? this.def : (activeWeapon(gun) ?? null);
     if (def && !throwing) this.setWeapon(def);
     if (def && !this.player && !this.zombie) this.attach();
     this.holder.visible = this.visible && !s.scoped && !!def && (this.zombie || !!this.player);
-    // Ziehen und Nachladen (Fortschritt 0..1)
-    const drawing = gun.drawEnd > gun.time && def ? clamp(1 - (gun.drawEnd - gun.time) / Math.max(0.1, def.drawTime), 0, 1) : 1;
-    const reloading = gun.reloadEnd > 0 && def ? clamp(1 - (gun.reloadEnd - gun.time) / def.reloadTime, 0, 1) : -1;
-    if (reloading >= 0 || drawing < 1) this.inspectT = 99;
     this.sinceShot += dt;
     this.slash += dt;
     this.throwT += dt;
     this.inspectT += dt;
-    if (this.player && def) this.player.update(dt, this.pick(dt, def, gun, reloading, drawing));
-    const ev = def && reloading >= 0 ? reloadPlan(def.id, activeHeld(gun)?.mag === 0, this.loads) : null;
-    if (ev && this.lastReload >= 0)
-      for (const [x, f] of [...ev.in.map((x) => [x, 1]), [ev.bolt ?? 9, 0.7]])
-        if (this.lastReload < x && reloading >= x) {
+    // Ziehen: beginnt, sobald die Sperre länger ist als der Rest des laufenden Ziehens
+    if (def && lock > 0.02 && lock > this.drawLock - this.drawT.t + 0.12) {
+      this.act();
+      this.drawT.t = 0;
+      this.drawLock = lock;
+    } else if (this.drawT.t < this.drawLock) this.drawT.follow(dt, this.drawLock - lock);
+    else this.drawT.run(dt);
+    // Nachladen
+    const L = this.load;
+    L.before = this.loadT.t;
+    if (gun.reloadEnd > 0 && def && canReload(def)) {
+      const len = reloadSeconds(def, gun.loadEmpty, gun.loads);
+      if (this.loadT.follow(dt, len - (gun.reloadEnd - gun.time) + ahead)) {
+        const t = this.loadT.t;
+        this.act();
+        L.before = this.loadT.t = t;
+      }
+      L.len = len;
+      L.empty = gun.loadEmpty;
+      L.n = gun.loads;
+    } else if (this.loadT.t < L.len - 0.1) this.loadT.stop();
+    else this.loadT.run(dt);
+    const now = this.loadT.t, loading = now < L.len;
+    if (this.player && def) this.player.update(dt, this.pick(dt, def, gun));
+    const ev = def && loading ? reloadPlan(def, L.empty, L.n) : null;
+    if (ev)
+      for (const [x, f] of [...ev.in.map((x) => [x, 1]), [ev.bolt ?? 99, 0.7]])
+        if (L.before < x && now >= x) {
           // Magazin rastet ein, Verschluss schnellt vor: kleiner Ruck
           this.posSpring.vel.y += 0.3 * f;
           this.rotSpring.vel.x -= 2 * f;
         }
-    this.lastReload = reloading;
     // Landen: Einfedern
     if (s.onGround && !this.wasOnGround) {
       this.posSpring.vel.y -= 0.7;
@@ -450,8 +482,9 @@ export class Viewmodel {
     }
     this.wasOnGround = s.onGround;
     // Laufen: Achter-Bewegung
-    const sp = clamp(s.speed / 6.2, 0, 1.2) * (s.onGround ? 1 : 0.15);
-    this.wasMoving = sp;
+    // (Tempo und Ducken ändern sich nur je Tick, deshalb weich nachgeführt)
+    const sp = (this.wasMoving += (clamp(s.speed / 6.2, 0, 1.2) * (s.onGround ? 1 : 0.15) - this.wasMoving) * (1 - Math.exp(-dt * 22)));
+    this.duck += (s.duck - this.duck) * (1 - Math.exp(-dt * 22));
     this.bobT += dt * (5.5 + sp * 5.5) * (sp > 0.05 ? 1 : 0.2);
     const bobAmp = s.bob ? 0.0105 * sp : 0;
     const breathe = Math.sin(t * 1.4) * 0.0016;
@@ -472,7 +505,7 @@ export class Viewmodel {
     this.held += (this.heat - this.held) * (1 - Math.exp(-dt / 0.05));
     const pos = this.zombie ? new THREE.Vector3() : this.pivot.clone().add(this.offset);
     pos.x += Math.sin(this.bobT) * bobAmp + this.swayX * 0.4;
-    pos.y += Math.sin(this.bobT * 2) * bobAmp * 0.55 + breathe - this.swayY * 0.4 - s.duck * 0.012;
+    pos.y += Math.sin(this.bobT * 2) * bobAmp * 0.55 + breathe - this.swayY * 0.4 - this.duck * 0.012;
     pos.addScaledVector(this.posSpring.v, 0.12);
     pos.z += K.back.v + this.held * 0.012 + sp * 0.012;
     pos.y += K.up.v - this.held * 0.004;
@@ -480,7 +513,11 @@ export class Viewmodel {
       ry = this.swayX * 0.9 + this.rotSpring.v.y * 0.02 + K.yaw.v,
       rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + Math.sin(this.bobT) * bobAmp * 1.6 + K.roll.v;
     // Nachladen: Waffe etwas ins Bild heben, damit das Magazin zu sehen ist
-    if (reloading >= 0) pos.y += 0.022 * smoothstep(reloading, 0, 0.2) * (1 - smoothstep(reloading, 0.75, 0.95));
+    // Ziehen: von unten ins Bild, nie schon im ersten Bild sichtbar
+    const rise = def?.category === 'grenade' ? 0 : Math.max(0, 1 - this.drawT.t / 0.16);
+    pos.y -= 0.12 * rise * rise;
+    this.lift += ((loading && now < L.len * 0.8 ? 1 : 0) - this.lift) * (1 - Math.exp(-dt * 9));
+    pos.y += 0.022 * smoothstep(this.lift, 0, 1);
     if (this.zombie && this.slash < 0.45) {
       const k = Math.sin((this.slash / 0.45) * Math.PI) * 0.08;
       ry += k * 1.1;
@@ -514,7 +551,7 @@ export class Viewmodel {
       this.weapon.visible = this.throwT < RELEASE || this.throwT >= 9 || def?.category !== 'grenade';
       // leeres Magazin: keine Patrone obenauf, bis das neue da ist
       const top = this.parts[this.player.d.meta.parts.indexOf('bullet')];
-      if (top) top.visible = (activeHeld(gun)?.mag ?? 0) > 0 || (!!ev && reloading > ((ev.out ?? 0) + ev.in[0]) / 2);
+      if (top) top.visible = (activeHeld(gun)?.mag ?? 0) > 0 || (!!ev && now > ((ev.out ?? 0) + ev.in[0]) / 2);
     }
     this.camera.updateMatrixWorld(true);
     // Mündungsfeuer

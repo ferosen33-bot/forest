@@ -54,6 +54,9 @@ export function gunFromSelf(s: SelfState): GunState {
   g.time = s.gun.time;
   g.nextFire = s.gun.nextFire;
   g.reloadEnd = s.gun.reloadEnd;
+  g.loads = s.gun.ld[0];
+  g.loadsLeft = s.gun.ld[1];
+  g.loadEmpty = s.gun.ld[2] === 1;
   g.drawEnd = s.gun.drawEnd;
   g.shotsFired = s.gun.shotsFired;
   g.recoilYaw = s.gun.rY;
@@ -81,6 +84,7 @@ export class Predictor {
   prevPos: Vec3 = { x: 0, y: 0, z: 0 };
   /** Rückstoß vor dem letzten Tick (Grad) – fürs weiche Bild zwischen den Ticks */
   prevRecoil = { yaw: 0, pitch: 0 };
+  prevDuck = 0;
   alive = false;
   canMove = true;
   canFire = true;
@@ -120,6 +124,7 @@ export class Predictor {
   step(cmd: UserCmd): PredictionOutput {
     this.trail = [this.eye(), this.trail[0]];
     this.prevPos = { ...this.move.pos };
+    this.prevDuck = this.move.duck;
     this.prevRecoil = { yaw: this.gun.recoilYaw, pitch: this.gun.recoilPitch };
     const out = this.simulate(this.move, this.gun, cmd, ++this.age);
     this.pending.push({ seq: cmd.seq, cmd, move: cloneMoveState(this.move), gun: cloneGunState(this.gun) });
@@ -209,6 +214,7 @@ export class Predictor {
       this.move = server;
       this.gun = gunFromSelf(me);
       this.prevPos = { ...server.pos };
+      this.prevDuck = server.duck;
       this.smooth = { x: 0, y: 0, z: 0 };
       this.initialized = true;
       if (ack < 0) this.pending = [];

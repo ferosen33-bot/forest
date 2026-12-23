@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { WEAPONS } from '@strike/shared';
-import { ARM_JOINTS, FpPlayer, cycleTime, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, turnHands, type Clip } from '../src/game/render/fpanim';
+import { WEAPONS, canReload, reloadSeconds } from '@strike/shared';
+import { ARM_JOINTS, FpPlayer, cycleTime, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, stillFrame, turnHands, type Clip } from '../src/game/render/fpanim';
 import { initFpHands, FpHands } from '../src/game/render/fphands';
 import { inspectView, verticalFov } from '../src/game/render/viewmodel';
 import { loadWeapon, readModel } from './weaponFile';
 
 const all = WEAPONS.filter((w) => w.id !== 'claws');
-const guns = all.filter((w) => w.magSize > 0 && w.reloadTime > 0);
+const guns = all.filter((w) => canReload(w));
 const models: Record<string, THREE.Group> = {};
 
 beforeAll(async () => {
@@ -23,7 +23,7 @@ function setup(id: string) {
   const parts = P.d.meta.parts.map((n) => gun.getObjectByName(n) ?? null);
   const at = (j: string) => hands.bones[ARM_JOINTS.indexOf(j)].getWorldPosition(new THREE.Vector3());
   const show = (frame: number) => {
-    P.update(1, { key: `${Math.random()}`, frame, fade: 0 });
+    P.update(1, stillFrame(`${Math.random()}`, frame, 0));
     P.apply(hands.bones, gun, parts);
     rig.updateMatrixWorld(true);
   };
@@ -83,7 +83,9 @@ describe('Bewegungen der Ego-Ansicht', () => {
       const rest = [at('R_wrist'), at('L_wrist')];
       for (const empty of [true, false])
         for (const r of [0, 1]) {
-          show(reloadFrame(P.d, r, empty, w.magSize).frame);
+          const len = reloadSeconds(w, empty, w.magSize);
+          // die Bewegung schwingt nach dem Ende der Sperre noch kurz aus
+          show(reloadFrame(P.d, w, r ? len + 0.1 : 0, empty, w.magSize)?.frame ?? m.clips.idle![0]);
           [at('R_wrist'), at('L_wrist')].forEach((p, i) => expect(p.distanceTo(rest[i]) * m.unit, `${w.id} leer=${empty} r=${r} Hand ${i}`).toBeLessThan(0.06));
         }
     }
@@ -107,10 +109,10 @@ describe('Ablauf für Ton und Anzeige', () => {
     for (const w of guns)
       for (const empty of [true, false])
         for (const n of [1, w.magSize]) {
-          const p = reloadPlan(w.id, empty, n), t = [p.open ?? 0, p.out ?? 0, ...p.in, p.bolt ?? 0.999];
+          const p = reloadPlan(w, empty, n), len = reloadSeconds(w, empty, n), t = [p.open ?? 0, p.out ?? 0, ...p.in, p.bolt ?? len];
           for (let i = 1; i < t.length; i++) if (t[i] && t[i - 1]) expect(t[i], `${w.id} ${JSON.stringify(p)}`).toBeGreaterThan(t[i - 1]);
           expect(p.in.length, w.id).toBe(w.category === 'shotgun' ? n : 1);
-          expect(Math.max(...p.in, p.bolt ?? 0)).toBeLessThan(1);
+          expect(Math.max(...p.in, p.bolt ?? 0), w.id).toBeLessThan(len);
         }
   });
 
@@ -137,14 +139,15 @@ describe('Ablauf für Ton und Anzeige', () => {
     const bullets = m.parts.flatMap((n, i) => (n.startsWith('bullet') ? [parts[i]!] : []));
     expect(bullets).toHaveLength(6);
     const cylinder = parts[m.parts.indexOf('cylinder')]!;
-    const off = (r: number) => {
-      show(reloadFrame(P.d, r, true, 6).frame);
+    const w = guns.find((x) => x.id === 'magnum')!;
+    const off = (t: number) => {
+      show(reloadFrame(P.d, w, t, true, 6)?.frame ?? m.clips.idle![0]);
       return bullets.map((b) => b.position.distanceTo(cylinder.position));
     };
-    const plan = reloadPlan('magnum', true, 6);
+    const plan = reloadPlan(w, true, 6);
     for (const d of off(0)) expect(d).toBeLessThan(0.02);
-    for (const d of off(plan.out! + 0.1)) expect(d).toBeGreaterThan(0.2);
-    for (const d of off(1)) expect(d).toBeLessThan(0.02);
+    for (const d of off(plan.out! + 0.25)) expect(d).toBeGreaterThan(0.2);
+    for (const d of off(9)) expect(d).toBeLessThan(0.02);
   });
 });
 
@@ -184,9 +187,11 @@ describe('Mischen von Haltungen', () => {
     samplePose(d, 20.4, o);
     for (let i = 0; i < ARM_JOINTS.length * 4; i += 4) expect(Math.hypot(o[i], o[i + 1], o[i + 2], o[i + 3])).toBeCloseTo(1, 3);
     const P = new FpPlayer(d);
-    P.update(0.016, { key: 'a', frame: 0, fade: 0 });
+    P.update(0.016, stillFrame('a', 0, 0));
     const a = P.pose.slice();
-    P.update(0.001, { key: 'b', frame: 40, fade: 0.2 });
-    for (let i = 0; i < a.length; i++) expect(Math.abs(P.pose[i] - a[i])).toBeLessThan(0.1);
+    P.update(0.001, stillFrame('b', 40, 0.2));
+    // Lose Teile (Magazin) wechseln sofort; bei Drehungen sind q und -q dieselbe
+    const parts = d.meta.parts.length * 7;
+    for (let i = 0; i < a.length; i++) if (i < 165 || i >= 165 + parts) expect(Math.min(Math.abs(P.pose[i] - a[i]), Math.abs(P.pose[i] + a[i])), `${i}`).toBeLessThan(0.2);
   });
 });

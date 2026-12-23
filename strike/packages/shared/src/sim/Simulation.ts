@@ -2,6 +2,7 @@ import { ZOMBIE } from '../config';
 import { ECONOMY, GAME, MOVEMENT, TICK_DT } from '../config';
 import {
   activeHeld,
+  reloadProgress,
   activeWeapon,
   computeDamage,
   newGunState,
@@ -1102,12 +1103,7 @@ export class Simulation {
         Math.max(0, Math.round(p.hp)),
         p.zclass,
       ];
-      const held = p.gun.reloadEnd > 0 ? activeHeld(p.gun) : null;
-      if (held) {
-        const def = activeWeapon(p.gun);
-        const n = Math.max(1, Math.min(def.magSize - held.mag, held.reserve));
-        row.push(q3(Math.min(1, Math.max(0, 1 - (p.gun.reloadEnd - p.gun.time) / def.reloadTime))), held.mag > 0 ? -n : n);
-      }
+      if (p.gun.reloadEnd > 0) row.push(q3(reloadProgress(p.gun)), p.gun.loadEmpty ? p.gun.loads : -p.gun.loads);
       out.push(row);
     }
     return out;
@@ -1149,6 +1145,7 @@ export class Simulation {
                 time: g.time,
                 nextFire: g.nextFire,
                 reloadEnd: g.reloadEnd,
+                ld: [g.loads, g.loadsLeft, g.loadEmpty ? 1 : 0],
                 drawEnd: g.drawEnd,
                 shotsFired: g.shotsFired,
                 rY: g.recoilYaw,

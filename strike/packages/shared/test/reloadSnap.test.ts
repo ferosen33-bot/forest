@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PF, Simulation, reloadBetween, type PlayerSnap } from '../src';
+import { BTN, emptyCmd, PF, Simulation, stepWeapon, TICK_DT, reloadBetween, type PlayerSnap } from '../src';
 
 const row = (weapon: number, ...rl: number[]) => [1, 0, 0, 0, 0, 0, 0, PF.ALIVE, weapon, 100, 0, ...rl] as unknown as PlayerSnap;
 
@@ -15,15 +15,20 @@ describe('Nachladen im Snapshot', () => {
     const mine = () => sim.playerSnaps().find((r) => r[0] === p.id)!;
     expect(mine()).toHaveLength(11);
     const full = held.mag;
-    held.mag = 0;
-    g.reloadEnd = g.time + 0.5;
+    const load = (mag: number, reserve = 90) => {
+      Object.assign(held, { mag, reserve });
+      Object.assign(g, { reloadEnd: 0, drawEnd: 0 });
+      stepWeapon(g, { ...emptyCmd(0), buttons: BTN.RELOAD }, TICK_DT, { speed: 0, maxSpeed: 5, onGround: true, duck: 0 }, 1);
+      g.time += 1.5;
+    };
+    load(0);
     const a = reloadBetween(mine(), mine(), 1)!;
     expect(a).toMatchObject({ empty: true, n: full });
     expect(a.r).toBeGreaterThan(0.5);
     expect(a.r).toBeLessThan(1);
-    held.mag = full - 3;
+    load(full - 3);
     expect(reloadBetween(mine(), mine(), 1)).toMatchObject({ empty: false, n: 3 });
-    held.reserve = 2;
+    load(full - 3, 2);
     expect(reloadBetween(mine(), mine(), 1)).toMatchObject({ empty: false, n: 2 });
     g.reloadEnd = 0;
     expect(mine()).toHaveLength(11);

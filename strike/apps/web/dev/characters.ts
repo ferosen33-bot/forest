@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CollisionWorld, WEAPONS, type ActionInfo } from '@strike/shared';
+import { CollisionWorld, WEAPONS, reloadSeconds, type ActionInfo } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadCharacters } from '../src/game/render/rig';
 import { CharacterModel, type CharKind, type CharState } from '../src/game/render/characters';
@@ -114,10 +114,10 @@ ids.forEach((id, row) =>
         }
       });
     } else if (t >= 0) {
-      const n = Math.max(2, Math.round(t * def.reloadTime * 30));
+      const len = reloadSeconds(def, mag === 0, def.magSize - mag), n = Math.max(2, Math.round(t * len * 30));
       for (let k = 0; k <= n; k++) {
         s.reload = { r: (t * k) / n, empty: mag === 0, n: def.magSize - mag };
-        step((t * def.reloadTime) / n);
+        step((t * len) / n);
       }
     }
     cam.position.set(Math.sin(yaw) * dist, look + +(Q.get('h') ?? 0.15), -Math.cos(yaw) * dist);

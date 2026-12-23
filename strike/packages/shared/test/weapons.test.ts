@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, computeDamage, currentInaccuracy, giveWeapon, newGunState, selectBest, shotDirections, stepWeapon, TICK_DT, WEAPON_BY_ID, WEAPONS, emptyCmd } from '../src';
+import { BTN, canReload, computeDamage, reloadProgress, reloadSeconds, currentInaccuracy, giveWeapon, newGunState, selectBest, shotDirections, stepWeapon, TICK_DT, WEAPON_BY_ID, WEAPONS, emptyCmd } from '../src';
 
 const still = { speed: 0, maxSpeed: 5, onGround: true, duck: 0 };
 
@@ -51,6 +51,50 @@ describe('Waffen', () => {
     for (let i = 0; i < 64 * 3; i++) stepWeapon(g, emptyCmd(i + 2), TICK_DT, still, 1);
     expect(g.slots[2]!.mag).toBe(15);
     expect(g.slots[2]!.reserve).toBe(30);
+  });
+
+  it('Nachladen mit Patrone im Lauf ist kürzer als leergeschossen; Dauer passt zur Anzeige', () => {
+    for (const w of WEAPONS.filter(canReload)) {
+      const n = Math.max(1, Math.floor(w.magSize / 2));
+      expect(reloadSeconds(w, true, n), w.id).toBeGreaterThanOrEqual(reloadSeconds(w, false, n));
+      for (const mag of [0, w.magSize - n]) {
+        const g = gunWith(w.id), h = g.slots[g.active as 1]!;
+        h.mag = mag;
+        stepWeapon(g, { ...emptyCmd(0), buttons: BTN.RELOAD }, TICK_DT, still, 1);
+        const len = reloadSeconds(w, mag === 0, w.magSize - mag);
+        let t = 0, last = 0;
+        while (g.reloadEnd > 0 && t < 10) {
+          stepWeapon(g, emptyCmd(1), TICK_DT, still, 1);
+          t += TICK_DT;
+          const r = reloadProgress(g);
+          if (r >= 0) expect(r, w.id).toBeGreaterThanOrEqual(last), (last = r);
+        }
+        expect(Math.abs(t - len), w.id).toBeLessThan(2 * TICK_DT);
+        expect(h.mag, w.id).toBe(w.magSize);
+        expect(reloadProgress(g)).toBe(-1);
+      }
+    }
+  });
+
+  it('Schrotflinten laden Patrone für Patrone; Abdrücken bricht ab und schießt sofort', () => {
+    for (const id of ['breacher', 'tempest']) {
+      const g = gunWith(id), h = g.slots[1]!, def = WEAPON_BY_ID[id], total = h.reserve;
+      h.mag = 0;
+      stepWeapon(g, { ...emptyCmd(0), buttons: BTN.RELOAD }, TICK_DT, still, 1);
+      // vor der ersten Patrone passiert beim Abdrücken nichts
+      expect(stepWeapon(g, { ...emptyCmd(1), buttons: BTN.ATTACK }, TICK_DT, still, 1).shots).toHaveLength(0);
+      expect(g.reloadEnd).toBeGreaterThan(0);
+      const seen: number[] = [0];
+      const until = def.shells!.start + 2.9 * def.shells!.each;
+      for (let t = 0; t < until; t += TICK_DT) {
+        stepWeapon(g, emptyCmd(2), TICK_DT, still, 1);
+        if (h.mag !== seen.at(-1)) seen.push(h.mag);
+      }
+      expect(seen, id).toEqual([0, 1, 2, 3]);
+      const r = stepWeapon(g, { ...emptyCmd(3), buttons: BTN.ATTACK }, TICK_DT, still, 1);
+      expect([r.shots.length, h.mag, h.reserve, g.reloadEnd], id).toEqual([1, 2, total - 3, 0]);
+      expect(r.events).toContain('reloadStop');
+    }
   });
 
   it('Rückstoßmuster ist deterministisch und steigt nach oben', () => {

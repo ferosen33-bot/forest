@@ -1,4 +1,4 @@
-import { newGunState, PF, weaponByIndex, WEAPON_BY_ID, type GunState, type PlayerSnap, type ReloadInfo, type SelfState } from '@strike/shared';
+import { newGunState, PF, reloadSeconds, weaponByIndex, WEAPON_BY_ID, type GunState, type PlayerSnap, type ReloadInfo, type SelfState } from '@strike/shared';
 
 export type MateState = NonNullable<SelfState['mates']>[number];
 
@@ -41,7 +41,9 @@ export class ViewGun {
     g.active = slot;
     const mag = mate ? mate[1] : reload ? (reload.empty ? 0 : Math.max(1, def.magSize - reload.n)) : def.magSize;
     if (slot !== 4) g.slots[slot] = { id: def.id, mag, reserve: mate ? mate[2] : def.reserve };
-    g.reloadEnd = reload ? now + (1 - reload.r) * def.reloadTime : 0;
+    g.loadEmpty = reload?.empty ?? false;
+    g.loads = reload?.n ?? 0;
+    g.reloadEnd = reload ? now + (1 - reload.r) * reloadSeconds(def, reload.empty, reload.n) : 0;
     g.zoom = row[7] & PF.ZOOM ? Math.max(0, mate?.[5] ?? 0) : -1;
     g.pin = row[7] & PF.PIN ? (row[7] & PF.ALT ? 2 : 1) : 0;
     g.recoilYaw = mate?.[6] ?? 0;

@@ -1101,22 +1101,32 @@ export class AudioEngine {
     this.play(shotgun ? 'casing_shell' : small ? 'casing' : 'casing_rifle', null, { gain: 0.5 + Math.random() * 0.25, rate: 0.94 + Math.random() * 0.12, at: drop });
   }
 
+  /** laufende Nachladegeräusche je Spieler (eigene: -1) */
+  private reloads = new Map<number, GainNode>();
+  /** Nachladen abgebrochen (Schuss, Waffenwechsel, Tod): schon geplante Geräusche verstummen */
+  stopReload(who = -1) {
+    const g = this.reloads.get(who);
+    if (!g || !this.ctx) return;
+    this.reloads.delete(who);
+    g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
+  }
   /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
-  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent) {
+  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent, who = -1) {
+    this.stopReload(who);
     const o = this.out(pos, 1.6, 26, pos ? 1.3 : 0.85);
     if (!o) return;
+    this.reloads.set(who, o.node as GainNode);
     const t0 = this.ctx!.currentTime + o.delay - PRE;
-    const rt = def.reloadTime;
     const c = def.category;
     const empty = spent >= def.magSize;
-    const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + rt * k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
+    const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
     // Zeitpunkte kommen aus der Bewegung der Waffe (fpanim.ts)
-    const E = reloadPlan(def.id, empty, Math.max(1, loaded));
+    const E = reloadPlan(def, empty, Math.max(1, loaded));
     if (def.id === 'magnum') {
       // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – sechs Patronen hinein – Trommel zu
       at('dry', E.open!, { rate: 0.82, gain: 1.9 });
       at('pistol_out', E.out!, { rate: 1.12, gain: 0.9 });
-      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + rt * E.out! + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
+      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + E.out! + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
       at('pistol_in', E.in[0], { rate: 0.92 });
       at('dry', E.bolt!, { rate: 0.68, gain: 2.6 });
     } else if (c === 'pistol') {
@@ -1125,7 +1135,7 @@ export class AudioEngine {
       if (E.bolt) at('pistol_slide', E.bolt);
     } else if (c === 'shotgun') {
       // eine Patrone je Klick, passend zur Hand
-      for (const k of E.in) this.clip('shell', o.node, t0 + rt * k, { rate: 0.95 + Math.random() * 0.1 });
+      for (const k of E.in) this.clip('shell', o.node, t0 + k, { rate: 0.95 + Math.random() * 0.1 });
       if (E.bolt) at('rack', E.bolt);
     } else {
       // Magazin raus – rein – Durchladen

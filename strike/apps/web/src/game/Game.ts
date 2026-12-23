@@ -44,6 +44,7 @@ import {
   type Snapshot,
   type Team,
   type GunState,
+  reloadProgress,
   type ReloadInfo,
   type UserCmd,
   type WeaponDef,
@@ -857,6 +858,7 @@ export class Game {
             else this.effects?.muzzleFlash(muzzle, def.category === 'sniper' ? 0.8 : 0.5, this.s.effects !== 'low');
             if (Math.random() < (def.pellets > 1 ? 0.6 : 0.5)) for (const h of e.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
           }
+          audio.stopReload(e.p);
           audio.gunshot(def, mine ? null : o, mine);
           // Vorbeifliegende Kugel
           const eye = this.lastEye;
@@ -929,6 +931,7 @@ export class Game {
           const killer = e.a ? this.nameOf.get(e.a) : null;
           const victim = this.nameOf.get(e.v);
           this.blastBlow(e.v, e.w, now);
+          if (!e.npc) audio.stopReload(e.v === this.you ? undefined : e.v);
           const k: KillEntry = {
             id: ++this.killId,
             killer: e.a ? this.name(e.a) : '',
@@ -1106,11 +1109,13 @@ export class Game {
         // Patronenzahl aus dem neuesten Zustand: durchgeladen wird nur nach leergeschossenem Magazin
         const row = this.remotes.get(e.p!)?.buf.at(-1)?.s;
         const rl = row && reloadBetween(row, row, 1);
-        audio.reload(def, p, rl && !rl.empty ? Math.min(rl.n, def.magSize - 1) : def.magSize, rl?.n);
+        audio.reload(def, p, rl && !rl.empty ? Math.min(rl.n, def.magSize - 1) : def.magSize, rl?.n, e.p);
         break;
       }
       case 'draw':
-        if (!own) audio.draw(p);
+        if (own) break;
+        if (e.p) audio.stopReload(e.p);
+        audio.draw(p);
         break;
       case 'dry':
         if (!own) audio.dry(p);
@@ -1713,6 +1718,7 @@ export class Game {
           const spent = def.magSize - (held?.mag ?? 0);
           audio.reload(def, null, spent, Math.min(spent, held?.reserve ?? spent));
         }
+        if (ev === 'draw' || ev === 'reloadStop') audio.stopReload();
         if (ev === 'draw') audio.draw(null, def);
         if (ev === 'dry') audio.dry(null);
       }
@@ -1824,7 +1830,8 @@ export class Game {
     } else if (pred.alive) {
       const p = pred.move.pos,
         q = pred.prevPos;
-      eye = new THREE.Vector3(q.x + (p.x - q.x) * alpha + pred.smooth.x, q.y + (p.y - q.y) * alpha + pred.smooth.y + eyeHeight(pred.move.duck), q.z + (p.z - q.z) * alpha + pred.smooth.z);
+      const duck = pred.prevDuck + (pred.move.duck - pred.prevDuck) * alpha;
+      eye = new THREE.Vector3(q.x + (p.x - q.x) * alpha + pred.smooth.x, q.y + (p.y - q.y) * alpha + pred.smooth.y + eyeHeight(duck), q.z + (p.z - q.z) * alpha + pred.smooth.z);
       // Rückstoß zwischen den letzten beiden Ticks, weich nachgeführt
       const r0 = pred.prevRecoil,
         g = pred.gun;
@@ -2097,6 +2104,7 @@ export class Game {
       duck: r?.last ? r.last[6] : pred.move.duck,
       scoped: zoom < 1,
       bob: this.s.viewmodelBob,
+      ahead: id === null ? this.acc : 0,
     });
     this.hud.patch({ scoped: zoom < 1 && activeWeapon(gun).category === 'sniper', zoom });
   }
@@ -2448,7 +2456,7 @@ export class Game {
       weaponName: def2.name,
       mag: held?.mag ?? 0,
       reserve: held?.reserve ?? 0,
-      reloading: g.reloadEnd > 0 ? Math.min(1, Math.max(0, 1 - (g.reloadEnd - g.time) / def2.reloadTime)) : -1,
+      reloading: reloadProgress(g),
       slots,
       grenades: g.grenades,
       round: s?.r ?? null,

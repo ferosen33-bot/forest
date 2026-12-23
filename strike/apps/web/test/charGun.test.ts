@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { WEAPONS, WEAPON_BY_ID, type WeaponDef } from '@strike/shared';
+import { WEAPONS, WEAPON_BY_ID, canReload, reloadSeconds, type WeaponDef } from '@strike/shared';
 import { loadWeapon } from './weaponFile';
 
 const files: Record<string, THREE.Group> = {};
@@ -14,7 +14,7 @@ vi.mock('../src/game/render/weaponModels', () => ({
 import { CharGun, type GunHands } from '../src/game/render/charGun';
 import { LOOSE_MAX, LooseParts } from '../src/game/render/looseParts';
 
-const guns = WEAPONS.filter((w) => w.magSize > 0 && w.reloadTime > 0);
+const guns = WEAPONS.filter((w) => canReload(w));
 beforeAll(async () => {
   await Promise.all(guns.map(async (g) => (files[g.id] = await loadWeapon(g.id))));
 });
@@ -46,7 +46,7 @@ describe('Waffen der Figuren', () => {
       expect([gun.split, whole.visible], w.id).toEqual([false, true]);
       let moved = 0, onlyParts = true;
       for (let i = 0; i <= 200; i++) {
-        const h = gun.update(w.reloadTime / 200, { r: i / 200, empty: true, n: w.magSize }, false, true);
+        const h = gun.update(reloadSeconds(w, true, w.magSize) / 200, { r: i / 200, empty: true, n: w.magSize }, false, true);
         moved = Math.max(moved, h.left!.p.distanceTo(rest.left!.p));
         onlyParts &&= !whole.visible && holder.children[1].visible;
       }
@@ -56,6 +56,8 @@ describe('Waffen der Figuren', () => {
       // Revolver: sechs Hülsen; Schrotflinten verlieren nichts
       expect(drops.length, w.id).toBe(w.id === 'magnum' ? 6 : shells ? 0 : 1);
       for (const d of drops) expect(d.parent, w.id).toBe(scene);
+      // weich zurück in die Ruhehaltung
+      for (let i = 0; i < 14; i++) gun.update(0.016, null, false, true);
       same(gun.update(0.016, null, false, true), rest, w.id);
       expect([whole.visible, holder.children[1].visible], w.id).toEqual([true, false]);
     }

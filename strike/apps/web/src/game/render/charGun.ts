@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { ReloadInfo, WeaponDef } from '@strike/shared';
-import { FpPlayer, fpData, reloadFrame, reloadPlan, shotFrame, type Frame, type ReloadPlan } from './fpanim';
+import { reloadSeconds, type ReloadInfo, type WeaponDef } from '@strike/shared';
+import { FpPlayer, SoftClock, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, type Frame, type ReloadPlan } from './fpanim';
 import { buildWeaponModel } from './weaponModels';
 
 /**
@@ -42,7 +42,9 @@ export class CharGun {
   private player: FpPlayer | null = null;
   private rest: { right: Grasp; left: Grasp | null } | null = null;
   private shotAge = 9;
-  private lastR = -1;
+  /** Sekunden seit Beginn des Nachladens (im Snapshot steht nur der Anteil, 32-mal je Sekunde) */
+  private clock = new SoftClock();
+  private lastT = -1;
   /** Ausblenden der letzten Bewegung (s) */
   private settle = 0;
   drop: DropPart = () => undefined;
@@ -85,19 +87,22 @@ export class CharGun {
     const on = active && !!this.parts;
     this.whole.visible = !on;
     if (this.parts) this.parts.visible = on;
-    const r = reload ? reload.r : -1;
+    const len = reload ? reloadSeconds(def, reload.empty, reload.n) : 0;
+    if (reload) this.clock.follow(dt, reload.r * len);
+    else this.clock.stop();
+    const t = this.clock.t, r = reload ? Math.min(1, t / len) : -1;
     let hands = this.rest!;
     if (active || this.settle > 0) {
-      const f: Frame = reload ? reloadFrame(P.d, r, reload.empty, reload.n) : (cycle ?? { key: 'idle', frame: m.clips.idle![0], fade: 0.15 });
+      const f: Frame = (reload && reloadFrame(P.d, def, t, reload.empty, reload.n)) || cycle || stillFrame('idle', m.clips.idle![0], 0.15);
       P.update(dt, f);
       this.settle = active ? 0.2 : this.settle - dt;
       hands = this.hands();
       if (on) this.move();
     }
-    if (reload && on) this.fall(reloadPlan(def.id, reload.empty, reload.n), r);
+    if (reload && on) this.fall(reloadPlan(def, reload.empty, reload.n), t);
     // Kleine Rücksprünge (ungleichmäßige Snapshots) gehören zum selben Nachladen, sonst fiele das Magazin zweimal
-    if (!on || r < 0) this.lastR = -1;
-    else if (r > this.lastR || r < this.lastR - 0.3) this.lastR = r;
+    if (!on || !reload) this.lastT = -1;
+    else if (t > this.lastT || t < this.lastT - 0.6) this.lastT = t;
     const copy = (g: Grasp | null) => g && { p: g.p.clone(), q: g.q.clone(), c: g.c };
     return { tilt: r < 0 ? 0 : ss(r, 0, 0.15) * (1 - ss(r, 0.85, 1)), right: copy(hands.right)!, left: copy(hands.left) };
   }
@@ -120,12 +125,12 @@ export class CharGun {
   }
 
   /** Altes Magazin bzw. leere Hülsen lösen sich, wenn die Hand unten ist */
-  private fall(plan: ReloadPlan, r: number) {
+  private fall(plan: ReloadPlan, t: number) {
     if (plan.out === undefined) return;
     const names = this.player!.d.meta.parts;
     const revolver = names.includes('cylinder');
     const at = revolver ? plan.out : plan.out + (plan.in[0] - plan.out) * 0.45;
-    if (this.lastR < 0 || this.lastR >= at || r < at) return;
+    if (this.lastT < 0 || this.lastT >= at || t < at) return;
     let world: THREE.Object3D | null = this.whole;
     while (world.parent) world = world.parent;
     if (world === this.whole) return;

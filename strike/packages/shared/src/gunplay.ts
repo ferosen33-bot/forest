@@ -24,6 +24,10 @@ export interface GunState {
   time: number;
   nextFire: number;
   reloadEnd: number;
+  /** Laufendes Nachladen: Patronen insgesamt, davon noch nicht in der Waffe, war sie leergeschossen? */
+  loads: number;
+  loadsLeft: number;
+  loadEmpty: boolean;
   drawEnd: number;
   /** Fortlaufender Schusszähler (Float, baut sich ab) – Index ins Rückstoßmuster. */
   shotsFired: number;
@@ -51,6 +55,9 @@ export const newGunState = (): GunState => ({
   time: 0,
   nextFire: 0,
   reloadEnd: 0,
+  loads: 0,
+  loadsLeft: 0,
+  loadEmpty: false,
   drawEnd: 0,
   shotsFired: 0,
   recoilYaw: 0,
@@ -146,7 +153,7 @@ export interface WeaponStepResult {
   shots: ShotRequest[];
   throwGrenade: { kind: GrenadeKind; lob: boolean } | null;
   melee: { heavy: boolean } | null;
-  events: ('reload' | 'reloaded' | 'dry' | 'draw' | 'zoom' | 'pin')[];
+  events: ('reload' | 'reloaded' | 'reloadStop' | 'dry' | 'draw' | 'zoom' | 'pin')[];
 }
 
 export interface MotionContext {
@@ -171,6 +178,21 @@ export function currentInaccuracy(g: GunState, def: WeaponDef, m: MotionContext)
   else if (m.fatigue) inacc += sp.air * 0.5 * Math.min(1, m.fatigue * 2.5);
   return inacc;
 }
+
+/** Dauer des Nachladens (s) für `n` Patronen */
+export function reloadSeconds(def: WeaponDef, empty: boolean, n: number): number {
+  const s = def.shells;
+  if (s) return s.start + Math.max(1, n) * s.each + s.end + (empty ? s.pump : 0);
+  return empty ? (def.reloadEmpty ?? def.reloadTime) : def.reloadTime;
+}
+export const canReload = (def: WeaponDef) => def.magSize > 0 && (def.reloadTime > 0 || !!def.shells);
+/** Fortschritt des laufenden Nachladens 0…1, sonst -1 */
+export function reloadProgress(g: GunState): number {
+  if (g.reloadEnd <= 0) return -1;
+  return Math.min(1, Math.max(0, 1 - (g.reloadEnd - g.time) / reloadSeconds(activeWeapon(g), g.loadEmpty, g.loads)));
+}
+/** So weit (Anteil) ist die Hand mit einer Patrone, wenn sie im Röhrenmagazin verschwindet */
+const SHELL_IN = 0.72;
 
 export const weaponSpeedScale = (g: GunState) => {
   const def = activeWeapon(g);
@@ -214,10 +236,22 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
   g.attackHeld = attack;
   g.attack2Held = attack2;
 
+  // Schrotflinte: Patrone für Patrone; wer mit geladener Waffe abdrückt, bricht ab und schießt sofort
+  if (g.reloadEnd > 0 && held && def.shells) {
+    const last = g.reloadEnd - def.shells.end - (g.loadEmpty ? def.shells.pump : 0);
+    while (g.loadsLeft > 0 && held.reserve > 0 && g.time >= last - (g.loadsLeft - SHELL_IN) * def.shells.each) {
+      held.mag++;
+      held.reserve--;
+      g.loadsLeft--;
+    }
+    if (attackPressed && canFire && held.mag > 0) {
+      g.reloadEnd = 0;
+      res.events.push('reloadStop');
+    }
+  }
   // Nachladen abschließen
   if (g.reloadEnd > 0 && g.time >= g.reloadEnd && held) {
-    const need = def.magSize - held.mag;
-    const take = Math.min(need, held.reserve);
+    const take = Math.min(def.shells ? g.loadsLeft : def.magSize - held.mag, held.reserve);
     held.mag += take;
     held.reserve -= take;
     g.reloadEnd = 0;
@@ -286,7 +320,9 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
   // Nachladen starten
   const wantReload = (cmd.buttons & BTN.RELOAD) !== 0 || (attack && held.mag === 0 && ready);
   if (wantReload && g.reloadEnd === 0 && held.mag < def.magSize && held.reserve > 0 && g.time >= g.drawEnd) {
-    g.reloadEnd = g.time + def.reloadTime;
+    g.loads = g.loadsLeft = Math.min(def.magSize - held.mag, held.reserve);
+    g.loadEmpty = held.mag === 0;
+    g.reloadEnd = g.time + reloadSeconds(def, g.loadEmpty, g.loads);
     g.zoom = -1;
     g.shotsFired = 0;
     res.events.push('reload');
