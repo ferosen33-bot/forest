@@ -19,6 +19,10 @@ export class InputManager {
   private pulsed = new Set<string>();
   /** Klick seit dem letzten Tick: Blickrichtung und das Bild, das dabei zu sehen war */
   private click: { yaw: number; pitch: number; back: number; view: number } | null = null;
+  /** Es wurde geklickt, der nächste Tick hat es noch nicht verarbeitet */
+  get clickPending() {
+    return this.click !== null;
+  }
   /** Vom Spiel nach jedem Bild gesetzt: Rückstand der eigenen Position (Ticks) und dargestellter Server-Tick */
   seen: { back: number; view: number } | null = null;
   private pendingSlot = 0;

@@ -67,6 +67,47 @@ describe('Waffen', () => {
     expect(a.recoilYaw).toBe(b.recoilYaw);
   });
 
+  it('Rückstoß kehrt nach dem Loslassen in einer Viertelsekunde zurück, auch bei langsamen Waffen', () => {
+    const rest = (id: string, hold: number) => {
+      const g = gunWith(id);
+      let seq = 0;
+      for (let i = 0; i < hold; i++) {
+        const c = emptyCmd(++seq);
+        c.buttons = BTN.ATTACK;
+        stepWeapon(g, c, TICK_DT, still, 3);
+      }
+      const top = Math.hypot(g.recoilPitch, g.recoilYaw);
+      let n = 0;
+      while (Math.hypot(g.recoilPitch, g.recoilYaw) > 0.2 && n < 300) {
+        stepWeapon(g, emptyCmd(++seq), TICK_DT, still, 3);
+        n++;
+      }
+      return { top, s: n * TICK_DT };
+    };
+    const spray = rest('ak', 128);
+    expect(spray.top).toBeGreaterThan(8);
+    expect(spray.s).toBeLessThan(0.45);
+    // einzelne Schüsse: Bild steht nicht bis zum nächsten möglichen Schuss schief
+    for (const id of ['awm', 'breacher', 'magnum', 'marksman']) expect(rest(id, 2).s, id).toBeLessThan(0.65);
+    expect(rest('ak', 2).s).toBeLessThan(0.2);
+  });
+
+  it('Dauerfeuer verliert durch die frühe Erholung keinen Rückstoß', () => {
+    for (const id of ['ak', 'm4', 'falcon', 'wasp', 'mako']) {
+      const g = gunWith(id);
+      const def = WEAPON_BY_ID[id];
+      let max = 0;
+      for (let i = 0; i < 64 * 2.4 && g.slots[1]!.mag > 0; i++) {
+        const c = emptyCmd(i + 1);
+        c.buttons = BTN.ATTACK;
+        stepWeapon(g, c, TICK_DT, still, 5);
+        max = Math.max(max, g.recoilPitch);
+      }
+      const sum = def.pattern.reduce((s, p) => s + p[1], 0);
+      expect(max, id).toBeGreaterThan(sum * 0.95);
+    }
+  });
+
   it('Erster Schuss im Stand präzise, Laufen/Springen ungenau', () => {
     const def = WEAPON_BY_ID.ak;
     const g = gunWith('ak');

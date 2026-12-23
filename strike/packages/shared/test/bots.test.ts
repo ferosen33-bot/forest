@@ -103,8 +103,9 @@ describe('Bots: Granaten', () => {
       ownFire = 0,
       enemyFire = 0;
     // unabhängige Matches, bis die Stichprobe reicht: ein einzelner Verlauf enthält nicht sicher jede Granatenart mit Treffer
-    for (const seed of [7, 3, 5, 9]) {
-    if (ended >= 10 && enemyFire && enemyFragDmg && ['smoke', 'flash', 'frag', 'fire'].every((k) => detonated[k])) break;
+    // (Feuer mindestens 40 Punkte, sonst entscheidet ein einziger Schritt in die Flammen; gemessen über 160 Runden: 571 Gegner, 120 eigenes Team)
+    for (const seed of [7, 3, 5, 9, 11, 12]) {
+    if (ended >= 10 && enemyFire >= 40 && enemyFragDmg && ['smoke', 'flash', 'frag', 'fire'].every((k) => detonated[k])) break;
     const sim = new Simulation({ mode: 'competitive', mapId: 'ironworks', seed, botSkill: 0.6, skipWarmup: true });
     for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
     const until = ended + 5;

@@ -73,6 +73,36 @@ function pattern(n: number, climb: number, settle: number, sway: number, swayPer
   return out;
 }
 
+/**
+ * Sprühmuster aus Stützpunkten [Schuss, rechts, hoch] in Grad: So weit liegt der nächste Treffer nach diesem Schuss neben
+ * dem Zielpunkt. Immer gleich, also lernbar: erst steil nach oben, dann erkennbare Bögen zur Seite.
+ */
+function spray(n: number, keys: [number, number, number][]): [number, number][] {
+  const at = (i: number): [number, number] => {
+    if (i <= 0) return [0, 0];
+    let a: [number, number, number] = [0, 0, 0];
+    for (const b of keys) {
+      if (i <= b[0]) {
+        const t = (i - a[0]) / (b[0] - a[0]);
+        return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      }
+      a = b;
+    }
+    return [a[1], a[2]];
+  };
+  return Array.from({ length: n }, (_, i) => {
+    const p = at(i),
+      q = at(i + 1);
+    return [+(q[0] - p[0]).toFixed(3), +(q[1] - p[1]).toFixed(3)];
+  });
+}
+
+/**
+ * Anteil des Rückstoßes, den die Kamera mitmacht. Der Rest geht nur in die Kugeln: Das Bild bleibt ruhig genug zum Zielen,
+ * die Treffer wandern über das Fadenkreuz hinaus und werden mit der Maus ausgeglichen.
+ */
+export const VIEW_RECOIL = 0.45;
+
 const W = (d: Omit<WeaponDef, 'pellets' | 'killReward' | 'teams'> & Partial<Pick<WeaponDef, 'pellets' | 'killReward' | 'teams'>>): WeaponDef => ({
   pellets: 1,
   killReward: 300,
@@ -102,8 +132,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.98,
     penetration: 0.25,
     spread: { stand: 0.35, crouch: 0.25, move: 2.6, air: 6, perShot: 0.55, max: 4.5, recovery: 9 },
-    pattern: pattern(15, 1.6, 4, 0.6, 6, 0.3),
-    recoilRecovery: 7,
+    pattern: pattern(15, 1.35, 4, 0.5, 6, 0.3),
+    recoilRecovery: 9,
     visual: { body: 'pistol', color: 0x2a2d31, accent: 0x8a6a3a, length: 0.2 },
     sound: { pitch: 1.25, body: 0.5, crack: 0.8, tail: 0.35 },
   }),
@@ -128,7 +158,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 0.35,
     spread: { stand: 0.45, crouch: 0.35, move: 3, air: 7, perShot: 0.9, max: 5, recovery: 7 },
     pattern: pattern(8, 2.6, 3, 0.8, 4, -0.4),
-    recoilRecovery: 6,
+    recoilRecovery: 7.5,
     visual: { body: 'pistol', color: 0x55524c, accent: 0x1b1b1b, length: 0.23 },
     sound: { pitch: 0.95, body: 0.8, crack: 0.9, tail: 0.5 },
   }),
@@ -153,7 +183,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 0.8,
     spread: { stand: 0.4, crouch: 0.3, move: 4, air: 9, perShot: 2.2, max: 6, recovery: 5 },
     pattern: pattern(6, 4.2, 2, 1, 3, 0.6),
-    recoilRecovery: 4.5,
+    recoilRecovery: 5.5,
     visual: { body: 'pistol', color: 0xb8b8b0, accent: 0x2d2d2d, length: 0.27 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.1, tail: 0.8 },
   }),
@@ -179,8 +209,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.97,
     penetration: 0.3,
     spread: { stand: 0.55, crouch: 0.45, move: 1.4, air: 5, perShot: 0.22, max: 3.2, recovery: 8 },
-    pattern: pattern(30, 0.75, 7, 0.55, 10, 0.2),
-    recoilRecovery: 6,
+    pattern: spray(30, [[1, 0.1, 0.4], [3, 0.2, 1.3], [5, 0.1, 2.3], [7, -0.2, 3.2], [9, -0.6, 3.9], [11, -0.9, 4.3], [14, 0, 4.7], [17, 1.2, 4.9], [20, 1.6, 5], [24, 0.2, 5.2], [27, -1.2, 5.2], [30, -1.5, 5.2]]),
+    recoilRecovery: 8.5,
     visual: { body: 'smg', color: 0x2c2f33, accent: 0xc9a227, length: 0.42 },
     sound: { pitch: 1.3, body: 0.45, crack: 0.6, tail: 0.3 },
   }),
@@ -205,8 +235,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.95,
     penetration: 0.35,
     spread: { stand: 0.45, crouch: 0.35, move: 1.6, air: 5, perShot: 0.2, max: 3, recovery: 8 },
-    pattern: pattern(30, 0.85, 8, 0.7, 12, -0.25),
-    recoilRecovery: 6,
+    pattern: spray(30, [[1, -0.1, 0.45], [3, -0.3, 1.5], [5, -0.2, 2.6], [7, 0.3, 3.6], [9, 0.9, 4.4], [11, 1.2, 4.9], [14, 0.3, 5.3], [17, -1.3, 5.5], [20, -2, 5.6], [24, -0.4, 5.8], [27, 1.3, 5.8], [30, 1.9, 5.8]]),
+    recoilRecovery: 8.5,
     visual: { body: 'smg', color: 0x3c4148, accent: 0x7a8c99, length: 0.46 },
     sound: { pitch: 1.15, body: 0.55, crack: 0.7, tail: 0.35 },
   }),
@@ -234,7 +264,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 0.1,
     spread: { stand: 3.2, crouch: 3.0, move: 1, air: 3, perShot: 0, max: 4, recovery: 6 },
     pattern: pattern(6, 4, 1, 0.5, 2, 0),
-    recoilRecovery: 3.5,
+    recoilRecovery: 5,
     visual: { body: 'shotgun', color: 0x3a2f25, accent: 0x222222, length: 0.72 },
     sound: { pitch: 0.65, body: 1.3, crack: 0.6, tail: 0.9 },
   }),
@@ -261,7 +291,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 0.1,
     spread: { stand: 3.6, crouch: 3.4, move: 1, air: 3, perShot: 0.3, max: 4.5, recovery: 6 },
     pattern: pattern(8, 2.8, 2, 0.7, 3, 0),
-    recoilRecovery: 4,
+    recoilRecovery: 5.5,
     visual: { body: 'shotgun', color: 0x24272b, accent: 0x6b6f75, length: 0.68 },
     sound: { pitch: 0.75, body: 1.1, crack: 0.6, tail: 0.8 },
   }),
@@ -287,8 +317,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.86,
     penetration: 0.9,
     spread: { stand: 0.18, crouch: 0.12, move: 5.5, air: 9, perShot: 0.42, max: 3.6, recovery: 6.5 },
-    pattern: pattern(30, 1.45, 9, 1.2, 14, 0.35),
-    recoilRecovery: 5.5,
+    pattern: spray(30, [[1, 0.15, 0.75], [2, 0.1, 1.9], [3, -0.1, 3.3], [4, 0, 4.7], [5, 0.35, 5.9], [6, 0.65, 6.9], [7, 0.7, 7.7], [8, 0.25, 8.2], [9, -0.7, 8.4], [10, -1.7, 8.4], [12, -2.9, 8.5], [14, -2.5, 8.8], [16, -0.9, 9.1], [18, 1.1, 9], [20, 2.7, 8.9], [23, 3.2, 9.2], [26, 1.9, 9.5], [28, 0.2, 9.6], [30, -1.1, 9.5]]),
+    recoilRecovery: 7.5,
     visual: { body: 'rifle', color: 0x3b3126, accent: 0x9a6b3a, length: 0.78 },
     sound: { pitch: 0.85, body: 1.0, crack: 1.0, tail: 0.65 },
   }),
@@ -313,8 +343,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.88,
     penetration: 0.8,
     spread: { stand: 0.15, crouch: 0.1, move: 5.2, air: 9, perShot: 0.36, max: 3.2, recovery: 7 },
-    pattern: pattern(30, 1.2, 9, 0.9, 13, -0.3),
-    recoilRecovery: 6,
+    pattern: spray(30, [[1, -0.1, 0.6], [2, -0.15, 1.4], [3, 0.05, 2.5], [4, 0.25, 3.6], [5, 0.1, 4.6], [6, -0.35, 5.4], [7, -0.7, 6.1], [8, -0.6, 6.6], [9, 0.1, 6.9], [10, 1, 7], [12, 2.1, 7.1], [14, 2.3, 7.3], [16, 1.2, 7.5], [18, -0.5, 7.5], [20, -1.9, 7.4], [23, -2.5, 7.6], [26, -1.3, 7.8], [30, 0.8, 7.8]]),
+    recoilRecovery: 8,
     visual: { body: 'rifle', color: 0x2b2e33, accent: 0x4b5a3a, length: 0.8 },
     sound: { pitch: 1.0, body: 0.85, crack: 0.9, tail: 0.55 },
   }),
@@ -338,8 +368,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.9,
     penetration: 0.6,
     spread: { stand: 0.3, crouch: 0.22, move: 4.2, air: 8, perShot: 0.38, max: 3.4, recovery: 7 },
-    pattern: pattern(30, 1.1, 8, 1.1, 10, 0.4),
-    recoilRecovery: 6,
+    pattern: spray(30, [[1, 0.2, 0.6], [2, 0.35, 1.5], [3, 0.5, 2.5], [4, 0.4, 3.5], [5, 0, 4.4], [6, -0.5, 5.1], [7, -0.9, 5.7], [8, -0.9, 6.2], [10, 0.2, 6.6], [12, 1.6, 6.7], [15, 2.4, 6.9], [18, 0.9, 7.2], [21, -1.4, 7.1], [24, -2.2, 7.2], [27, -0.8, 7.4], [30, 1.2, 7.4]]),
+    recoilRecovery: 8,
     visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.72 },
     sound: { pitch: 1.05, body: 0.8, crack: 0.85, tail: 0.5 },
   }),
@@ -364,8 +394,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.82,
     penetration: 1.2,
     spread: { stand: 0.6, crouch: 0.45, move: 7, air: 12, perShot: 1.1, max: 4, recovery: 5 },
-    pattern: pattern(15, 1.9, 3, 0.8, 5, 0.3),
-    recoilRecovery: 4.5,
+    pattern: pattern(15, 1.7, 3, 0.7, 5, 0.3),
+    recoilRecovery: 6.5,
     zoom: [0.5],
     zoomSpread: 0.06,
     visual: { body: 'dmr', color: 0x2f3236, accent: 0x8d7b5a, length: 0.9 },
@@ -394,7 +424,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 2.2,
     spread: { stand: 4.5, crouch: 4, move: 10, air: 16, perShot: 0, max: 16, recovery: 3 },
     pattern: pattern(5, 3.5, 1, 0.4, 2, 0),
-    recoilRecovery: 3.5,
+    recoilRecovery: 5,
     zoom: [0.4, 0.15],
     zoomSpread: 0.02,
     visual: { body: 'sniper', color: 0x3b4532, accent: 0x1b1d1a, length: 1.05 },
@@ -421,7 +451,7 @@ export const WEAPONS: WeaponDef[] = [
     penetration: 1.5,
     spread: { stand: 2.8, crouch: 2.4, move: 6, air: 4, perShot: 0, max: 8, recovery: 4 },
     pattern: pattern(10, 2.5, 1, 0.3, 2, 0),
-    recoilRecovery: 4,
+    recoilRecovery: 5.5,
     zoom: [0.35, 0.15],
     zoomSpread: 0.03,
     visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.95 },

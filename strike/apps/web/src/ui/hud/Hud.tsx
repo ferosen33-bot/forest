@@ -689,6 +689,31 @@ function Overlays({ game }: { game: Game }) {
   );
 }
 
+/** Platz des Fadenkreuzes; mit `follow` bei jedem Bild um den Rückstoß versetzt */
+function CrosshairSlot({ game, follow, children }: { game: Game; follow: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!follow || !el) return;
+    let id = 0;
+    const loop = () => {
+      const [x, y] = game.aimShift();
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      id = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => {
+      cancelAnimationFrame(id);
+      el.style.transform = '';
+    };
+  }, [game, follow]);
+  return (
+    <div className="xh-wrap" ref={ref}>
+      {children}
+    </div>
+  );
+}
+
 function PerfNet({ game }: { game: Game }) {
   const s = useSettings();
   const perf = useHud(game.hud, (x) => x.perf);
@@ -947,9 +972,9 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       )}
       <Overlays game={game} />
       {aims && !scoped && (
-        <div className="xh-wrap">
+        <CrosshairSlot game={game} follow={!!s.crosshair.follow}>
           <Crosshair c={s.crosshair} spread={spread} />
-        </div>
+        </CrosshairSlot>
       )}
       <HitAndDamage game={game} />
       {!result && <MvpPanel game={game} />}

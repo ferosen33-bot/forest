@@ -9,6 +9,8 @@ import { GRIPS } from './grips.gen';
 import { REVOLVER_RELOAD, RevolverRig, revolverPose } from './revolver';
 import { MagRig, RELOAD, reloadPose, spareShell } from './magazine';
 import type { ThemeDef } from './themes';
+import { flashAtlas, shuffleFlash } from './flash';
+import { kickOf, Shock } from '../recoil';
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
 class Spring3 {
@@ -83,6 +85,13 @@ export class Viewmodel {
   private flashT = 1;
   private posSpring = new Spring3(210, 13);
   private rotSpring = new Spring3(170, 11);
+  /** Rückstoß der Waffe in der Hand: zurück, hoch, Mündung hoch, seitlich, verkantet */
+  private kick = { back: new Shock(48, 0.6), up: new Shock(48, 0.7), pitch: new Shock(48, 0.55), yaw: new Shock(40, 0.5), roll: new Shock(36, 0.45) };
+  /** Dauerfeuer drückt die Waffe zusätzlich nach hinten (0…1), `held` folgt weich */
+  private heat = 0;
+  private held = 0;
+  private sinceShot = 9;
+  private flashSize = 1;
   private bobT = 0;
   private lastYaw = 0;
   private lastPitch = 0;
@@ -182,8 +191,8 @@ export class Viewmodel {
     };
     this.zombie = team === 'zombie';
     onFpArmsReady(makeArms, armModel(team));
-    this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-    this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color: 0xffb26a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashAtlas(), color: new THREE.Color(0xffe2b8).multiplyScalar(2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.muzzleSprite2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashAtlas(), color: new THREE.Color(0xffb26a).multiplyScalar(1.6), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
     this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
     this.muzzleSprite.renderOrder = this.muzzleSprite2.renderOrder = 10;
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2.5, 2);
@@ -302,20 +311,42 @@ export class Viewmodel {
   onShot(def: WeaponDef) {
     const cat = def.category;
     if (cat === 'knife' || cat === 'grenade') return;
-    const strong = cat === 'sniper' ? 2.2 : cat === 'shotgun' ? 2 : cat === 'pistol' ? 1.1 : cat === 'smg' ? 0.75 : 1;
-    // Rückstoß: nach hinten, Mündung hoch, leicht zufällig seitlich (Feder kehrt mit Überschwingen zurück)
-    this.posSpring.vel.z += 0.55 * strong;
-    this.posSpring.vel.y += 0.08 * strong;
-    this.rotSpring.vel.x += 6.5 * strong;
-    this.rotSpring.vel.y += (Math.random() - 0.5) * 2.2 * strong;
-    this.rotSpring.vel.z += (Math.random() - 0.5) * 3 * strong;
+    // Harter Ruck nach hinten, der schon im nächsten Bild zu sehen ist und vor dem nächsten Schuss abklingt
+    const k = kickOf(def),
+      K = this.kick;
+    K.back.w = K.up.w = K.pitch.w = k.w;
+    K.yaw.w = k.w * 0.85;
+    K.roll.w = k.w * 0.75;
+    const side = () => (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.55);
+    K.back.hit(k.back * (0.9 + Math.random() * 0.2));
+    K.up.hit(k.up);
+    K.pitch.hit(k.pitch * (0.85 + Math.random() * 0.3));
+    K.yaw.hit(k.yaw * side());
+    K.roll.hit(k.roll * side());
+    this.heat = Math.min(1, this.heat + (def.auto ? 0.2 : 0));
+    this.sinceShot = 0;
+    this.flashSize = k.flash;
     this.flashT = 0;
-    this.muzzleSprite.material.rotation = Math.random() * Math.PI;
-    this.muzzleSprite2.material.rotation = Math.random() * Math.PI;
+    shuffleFlash(this.muzzleSprite.material);
+    shuffleFlash(this.muzzleSprite2.material);
     // Repetierer und Pumpflinte werfen erst beim Durchladen aus, der Revolver (Basilisk) gar nicht
     if (!this.magRig?.spec.manual && def.id !== 'magnum') this.ejectCasing(cat === 'shotgun');
     this.revolver?.onShot();
     this.magRig?.onShot();
+  }
+  /**
+   * Mündung in Weltkoordinaten der Spielkamera, genau dort, wo sie im Bild zu sehen ist (die Waffe hat ein eigenes
+   * Sichtfeld). null, wenn keine Waffe zu sehen ist (Zielfernrohr).
+   */
+  muzzleIn(cam: THREE.PerspectiveCamera, out: THREE.Vector3): THREE.Vector3 | null {
+    const mz = this.holder.visible ? this.weapon?.getObjectByName('muzzle') : undefined;
+    if (!mz) return null;
+    mz.getWorldPosition(out).applyMatrix4(this.camera.matrixWorldInverse);
+    const f = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360);
+    out.x *= f;
+    out.y *= f;
+    cam.updateMatrixWorld();
+    return out.applyMatrix4(cam.matrixWorld);
   }
   onMelee() {
     this.slash = 0;
@@ -444,13 +475,20 @@ export class Viewmodel {
     this.swayY = THREE.MathUtils.lerp(this.swayY, clamp(dpitch * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
     this.posSpring.step(dt);
     this.rotSpring.step(dt);
+    const K = this.kick;
+    for (const s of [K.back, K.up, K.pitch, K.yaw, K.roll]) s.step(dt);
+    this.sinceShot += dt;
+    if (this.sinceShot > 0.13) this.heat *= Math.exp(-dt * 9);
+    this.held += (this.heat - this.held) * (1 - Math.exp(-dt / 0.05));
     const pos = base.clone();
     pos.x += Math.sin(this.bobT) * bobAmp + this.swayX * 0.5;
     pos.y += Math.sin(this.bobT * 2) * bobAmp * 0.55 + breathe - this.swayY * 0.5 - draw * 0.25 - s.duck * 0.012;
     pos.add(this.posSpring.v.clone().multiplyScalar(0.12));
-    let rx = this.rotSpring.v.x * 0.045 + draw * -0.8 + breathe * 2,
-      ry = this.swayX * 1.3 + this.rotSpring.v.y * 0.02 + (def && cat !== 'knife' ? 0.05 : 0),
-      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + Math.sin(this.bobT) * bobAmp * 1.5;
+    pos.z += K.back.v + this.held * 0.014;
+    pos.y += K.up.v - this.held * 0.004;
+    let rx = this.rotSpring.v.x * 0.045 + draw * -0.8 + breathe * 2 + K.pitch.v + this.held * 0.018,
+      ry = this.swayX * 1.3 + this.rotSpring.v.y * 0.02 + (def && cat !== 'knife' ? 0.05 : 0) + K.yaw.v,
+      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + Math.sin(this.bobT) * bobAmp * 1.5 + K.roll.v;
     // linke Hand: am Vorderschaft (Gewehre) bzw. stützend am Griff (Pistolen)
     const L = def?.visual.length ?? 0.5;
     const mz = this.weapon?.getObjectByName('muzzle');
@@ -538,16 +576,20 @@ export class Viewmodel {
     }
     // Mündungsfeuer
     if (this.flashT < 1 && mz && this.holder.visible) {
-      this.flashT += dt / 0.05;
-      const big = cat === 'sniper' || cat === 'shotgun' ? 1.5 : cat === 'pistol' ? 0.8 : 1;
+      this.flashT += dt / 0.042;
+      const big = this.flashSize;
       const k = flashLevel(this.flashT);
-      this.muzzleSprite.position.copy(mz.position).add(this.weapon!.position);
-      this.muzzleSprite.scale.setScalar((0.11 + Math.random() * 0.05) * big * (0.6 + k * 0.6));
-      this.muzzleSprite2.position.copy(this.muzzleSprite.position).add(new THREE.Vector3(0, 0, -0.05 * big));
-      this.muzzleSprite2.scale.set(0.07 * big, 0.07 * big, 1);
+      this.holder.worldToLocal(mz.getWorldPosition(this.muzzleSprite.position));
+      this.muzzleSprite.scale.setScalar(0.24 * big * (0.75 + k * 0.35));
+      this.muzzleSprite2.position.copy(this.muzzleSprite.position).add(new THREE.Vector3(0, 0, -0.07 * big));
+      this.muzzleSprite2.scale.setScalar(0.17 * big);
+      this.muzzleSprite.material.opacity = Math.min(1, k * 1.6);
+      this.muzzleSprite2.material.opacity = k * 0.7;
       this.muzzleSprite.visible = this.muzzleSprite2.visible = true;
-      this.muzzleLight.intensity = 5 * k * big;
-      this.muzzleLight.position.set(0.12, -0.06, -0.55);
+      // sitzt vor der Mündung: ein warmer Schimmer auf Lauf und Hand, keine überstrahlten Arme
+      this.muzzleLight.intensity = 0.32 * k * big;
+      this.muzzleLight.position.copy(this.muzzleSprite.position).setZ(this.muzzleSprite.position.z - 0.04);
+      this.holder.localToWorld(this.muzzleLight.position);
     } else {
       this.muzzleSprite.visible = this.muzzleSprite2.visible = false;
       this.muzzleLight.intensity = 0;
@@ -610,44 +652,4 @@ export function viewmodelEnvironment(renderer: THREE.WebGLRenderer): THREE.Textu
   room.dispose();
   pm.dispose();
   return vmEnv;
-}
-
-let flare: THREE.Texture | null = null;
-function flareTexture() {
-  if (flare) return flare;
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  g.addColorStop(0, 'rgba(255,252,235,1)');
-  g.addColorStop(0.18, 'rgba(255,214,130,0.95)');
-  g.addColorStop(0.45, 'rgba(255,150,50,0.45)');
-  g.addColorStop(1, 'rgba(255,110,20,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, s, s);
-  // unregelmäßige Flammenzungen
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + Math.random() * 0.4;
-    const len = s * (0.3 + Math.random() * 0.2);
-    const w = s * 0.05;
-    ctx.save();
-    ctx.translate(s / 2, s / 2);
-    ctx.rotate(a);
-    const lg = ctx.createLinearGradient(0, 0, len, 0);
-    lg.addColorStop(0, 'rgba(255,230,160,0.9)');
-    lg.addColorStop(1, 'rgba(255,140,40,0)');
-    ctx.fillStyle = lg;
-    ctx.beginPath();
-    ctx.moveTo(0, -w);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, w);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-  flare = new THREE.CanvasTexture(c);
-  flare.colorSpace = THREE.SRGBColorSpace;
-  return flare;
 }

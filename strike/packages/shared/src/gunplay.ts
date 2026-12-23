@@ -3,6 +3,11 @@ import { BTN, type UserCmd } from './input';
 import { MOVEMENT } from './config';
 import { HIT_MULT, WEAPON_BY_ID, type GrenadeKind, type HitRegion, type WeaponDef, type WeaponSlot } from './weapons';
 
+/** Fester Anteil der Rückstoß-Erholung (Grad je Sekunde) */
+const RECOIL_SETTLE = 12;
+/** Spätestens so lange nach einem Schuss beginnt die Erholung (s) */
+const RECOIL_WAIT = 0.12;
+
 export interface HeldWeapon {
   id: string;
   mag: number;
@@ -222,9 +227,13 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
   // Rückstoß- und Streuungserholung
   const sinceShot = g.time - g.lastShot;
   g.accum = Math.max(0, g.accum - def.spread.recovery * dt);
-  // erst wenn eine Gelegenheit zum Weiterschießen ausgelassen wurde (bei Dauerfeuer liegt der nächste Schuss höchstens einen Tick später)
-  if (sinceShot > Math.max(def.fireInterval * 1.15, def.fireInterval + dt)) {
-    const k = Math.exp(-def.recoilRecovery * dt);
+  // Automatik: erst wenn eine Gelegenheit zum Weiterschießen ausgelassen wurde (der nächste Schuss liegt höchstens einen Tick
+  // später). Langsame Waffen kehren schon vor dem nächsten Schuss zurück, sonst stünde das Bild sekundenlang schief.
+  const wait = Math.min(def.fireInterval, RECOIL_WAIT);
+  if (sinceShot > Math.max(wait * 1.15, wait + dt)) {
+    // exponentiell plus ein fester Anteil: schnell zurück und ohne langes Nachkriechen auf dem letzten Grad
+    const size = Math.hypot(g.recoilPitch, g.recoilYaw);
+    const k = size > 0 ? Math.max(0, Math.exp(-def.recoilRecovery * dt) - (RECOIL_SETTLE * dt) / size) : 0;
     g.recoilPitch *= k;
     g.recoilYaw *= k;
     g.shotsFired = Math.max(0, g.shotsFired - def.recoilRecovery * 2.2 * dt);

@@ -79,6 +79,8 @@ export class Predictor {
   move: MoveState = newMoveState({ x: 0, y: 0, z: 0 });
   gun: GunState = newGunState();
   prevPos: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Rückstoß vor dem letzten Tick (Grad) – fürs weiche Bild zwischen den Ticks */
+  prevRecoil = { yaw: 0, pitch: 0 };
   alive = false;
   canMove = true;
   canFire = true;
@@ -118,6 +120,7 @@ export class Predictor {
   step(cmd: UserCmd): PredictionOutput {
     this.trail = [this.eye(), this.trail[0]];
     this.prevPos = { ...this.move.pos };
+    this.prevRecoil = { yaw: this.gun.recoilYaw, pitch: this.gun.recoilPitch };
     const out = this.simulate(this.move, this.gun, cmd, ++this.age);
     this.pending.push({ seq: cmd.seq, cmd, move: cloneMoveState(this.move), gun: cloneGunState(this.gun) });
     if (this.pending.length > 256) this.pending.shift();

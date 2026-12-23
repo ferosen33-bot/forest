@@ -110,7 +110,7 @@ export class BotBrain {
   /** Pro Sichtung gewürfelt: vertikaler Versatz des Zielpunkts am Körper (m) */
   private aimOffY = 0;
   /** Pro Sichtung gewürfelt: wie stark der Rückstoß gegengezogen wird (unter 1 = Spray wandert hoch, über 1 = tief) */
-  private comp = 0.8;
+  private comp = 0.6;
   /** Hält gerade einen Winkel (steht, Blick vorgerichtet) */
   private holding = false;
   /** Sichtungen je Gegner (erste/letzte Sichtung) – für Analysewerkzeuge */
@@ -788,7 +788,7 @@ export class BotBrain {
         // Zielpunkt dieses Gefechts: meist Oberkörper, gelegentlich Kopf (mehr bei starken Bots)
         this.aimHead = r(3) < 0.06 + this.skill * 0.22;
         this.aimOffY = (r(4) * 2 - 1) * 0.14 - 0.04;
-        this.comp = 0.5 + this.skill * 0.42 + (r(5) * 2 - 1) * 0.22;
+        this.comp = 0.34 + this.skill * 0.42 + (r(5) * 2 - 1) * 0.22;
       }
       this.target = best;
       if (!best.npc) {

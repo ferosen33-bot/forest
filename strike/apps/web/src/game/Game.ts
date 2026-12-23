@@ -67,6 +67,7 @@ import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
 import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
+import { kickOf, Shock, ViewRecoil } from './recoil';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { pickMate, ViewGun } from './spectate';
@@ -91,6 +92,7 @@ import { reloadMaterials } from './render/magazine';
 import { cartridgeMat } from './render/revolver';
 import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
+import { FIGURE_LIGHT } from './render/wounds';
 import { preloadFpArms } from './render/fparms';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
@@ -194,7 +196,10 @@ export class Game {
   private flashDur = 1;
   private shake = 0;
   /** rein visuelle Kamerafedern (verändern die Zielrichtung der Schüsse nicht): Rollen/Nicken beim Schuss, Einfedern beim Landen */
-  private punch = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, wasGround: true, fallV: 0 };
+  private punch = { dip: 0, dipV: 0, wasGround: true, fallV: 0 };
+  /** Rückstoß im Bild und kurzer Ruck je Schuss (Grad) */
+  private viewRecoil = new ViewRecoil();
+  private jolt = { pitch: new Shock(42, 0.6), roll: new Shock(34, 0.5) };
   /** Wem man nach dem Tod zuschaut, ob durch dessen Augen, und die gerade gezeigte fremde Ich-Ansicht */
   private specId: number | null = null;
   private specFirst = true;
@@ -437,7 +442,11 @@ export class Game {
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
     this.rs.renderer.toneMappingExposure = 1;
     const gi = loadGi(map).then(
-      (v) => (mapR === this.mapR ? mapR.setGi(v) : v.dispose()),
+      (v) => {
+        if (mapR !== this.mapR) return v.dispose();
+        mapR.setGi(v);
+        FIGURE_LIGHT.value.x = 0.35 + v.open * 0.2; // Nachtkarten: dunkle Uniform vor dunkler Wand braucht anteilig mehr
+      },
       () => undefined, // ohne Datei bleibt das einfache Umgebungslicht; gemeldet wird es über whenLoaded()
     );
     const theme = themeFor(map);
@@ -825,9 +834,12 @@ export class Game {
           const muzzle = o.clone().addScaledVector(dir, 0.6);
           muzzle.y -= 0.12;
           const mine = e.p === this.viewId && !this.killcam;
-          if (mine) this.vm?.onShot(def);
+          if (mine) {
+            this.vm?.onShot(def);
+            this.jolt.pitch.hit(kickOf(def).view);
+          }
           if (def.category !== 'knife' && def.category !== 'grenade') {
-            if (mine) muzzle.copy(this.viewMuzzle(o, dir));
+            if (mine) this.effects?.ownShot(muzzle.copy(this.ownMuzzle(o, dir)), dir, kickOf(def).flash);
             else this.effects?.muzzleFlash(muzzle, def.category === 'sniper' ? 0.8 : 0.5, this.s.effects !== 'low');
             if (Math.random() < (def.pellets > 1 ? 0.6 : 0.5)) for (const h of e.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
           }
@@ -1576,6 +1588,7 @@ export class Game {
     }
     if (ticks >= 6) this.acc = 0;
     const alpha = this.acc / TICK_DT;
+    this.eagerShot(now / 1000);
     this.pred.decaySmoothing(dt);
     this.updateCamera(alpha, dt, now / 1000);
     this.updateEyeLight(dt);
@@ -1687,25 +1700,64 @@ export class Game {
     this.input.setCurrentSlot(pred.gun.active);
   }
 
+  /** Wohin der nächste Schuss gegenüber der Bildmitte geht (Pixel): „Fadenkreuz folgt dem Rückstoß“ */
+  aimShift(): [number, number] {
+    const g = this.pred?.alive ? this.pred.gun : null;
+    if (!g) return [0, 0];
+    const f = this.canvas.clientHeight / 2 / Math.tan((this.camera.fov * DEG) / 2);
+    return [Math.tan((g.recoilYaw - this.viewRecoil.yaw) * DEG) * f, -Math.tan((g.recoilPitch - this.viewRecoil.pitch) * DEG) * f];
+  }
+
+  /** Beim Klick schon gezeigter Schuss, dessen Rechnung noch auf den nächsten Tick wartet */
+  private eager: { id: string; until: number } | null = null;
+
+  /**
+   * Klick zwischen zwei Ticks: Knall, Ruck und Mündungsfeuer beginnen sofort, nicht erst beim nächsten Tick (bis 15,6 ms
+   * später). Nur wenn die Waffe sicher schießen wird; Treffer rechnen weiter Tick und Server.
+   */
+  private eagerShot(nowSec: number) {
+    const pred = this.pred!,
+      g = pred.gun;
+    if (this.eager && nowSec >= this.eager.until) this.eager = null;
+    if (this.eager || !this.input.clickPending || !pred.alive || !pred.canFire || g.attackHeld) return;
+    const h = this.hud.get();
+    if (h.buyOpen || h.chatOpen || h.result) return;
+    const def = activeWeapon(g),
+      held = activeHeld(g);
+    if (def.category === 'knife' || def.category === 'grenade' || !held || held.mag <= 0 || g.reloadEnd > 0) return;
+    if (g.time + TICK_DT < Math.max(g.nextFire, g.drawEnd)) return;
+    this.eager = { id: def.id, until: nowSec + 0.05 };
+    this.shotFeel(def);
+  }
+
+  /** Alles, was man vom eigenen Schuss sofort spürt */
+  private shotFeel(def: WeaponDef) {
+    this.vm?.onShot(def);
+    audio.gunshot(def, null, true);
+    if (def.category === 'knife' || def.category === 'grenade') return;
+    const k = kickOf(def);
+    this.jolt.pitch.hit(k.view);
+    this.jolt.roll.hit(k.view * 0.8 * (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.6));
+  }
+
+  /** Mündung der eigenen (oder beobachteten) Waffe in der Welt; durchs Zielfernrohr knapp unter dem Auge */
+  private ownMuzzle(eye: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 {
+    return this.vm?.muzzleIn(this.camera, new THREE.Vector3()) ?? eye.clone().addScaledVector(dir, 1.2).add(new THREE.Vector3(0, -0.09, 0));
+  }
+
   private localShot(shot: ReturnType<typeof shotDirections> extends never ? never : Parameters<typeof shotDirections>[0], nowSec: number) {
     const pred = this.pred!;
     const def: WeaponDef = shot.weapon;
     const eye = pred.shotEye(shot.back);
-    this.vm?.onShot(def);
-    audio.gunshot(def, null, true);
+    // Knall und Ruck liefen beim Klick schon an (eagerShot)
+    if (this.eager && this.eager.id === def.id && nowSec < this.eager.until) this.eager = null;
+    else this.shotFeel(def);
     if (def.category === 'knife' || def.category === 'grenade') return;
-    {
-      const k = def.category === 'sniper' || def.category === 'shotgun' ? 1.8 : def.category === 'smg' ? 0.6 : def.category === 'pistol' ? 0.8 : 1;
-      this.punch.rollV += (Math.random() - 0.5) * 0.9 * k;
-      this.punch.pitchV += 0.35 * k;
-    }
     const dirs = shotDirections(shot);
     const eyeV = new THREE.Vector3(eye.x, eye.y, eye.z);
-    // Tracer startet an der (Welt-)Position der Waffenmündung (rechts unten vor dem Auge)
-    const right = new THREE.Vector3(Math.cos(this.input.yaw), 0, -Math.sin(this.input.yaw));
-    const fwd0 = dirFromAngles(this.input.yaw, this.input.pitch);
-    const muzzle = eyeV.clone().addScaledVector(right, 0.12).add(new THREE.Vector3(fwd0.x, fwd0.y, fwd0.z).multiplyScalar(0.5));
-    muzzle.y -= 0.1;
+    const first = new THREE.Vector3(dirs[0].x, dirs[0].y, dirs[0].z);
+    const muzzle = this.ownMuzzle(eyeV, first);
+    this.effects!.ownShot(muzzle, first, kickOf(def).flash);
     for (let i = 0; i < dirs.length; i++) {
       const d = dirs[i];
       const hit = this.world!.raycast(eye, d, def.range);
@@ -1714,7 +1766,7 @@ export class Game {
         this.effects!.impact(end, new THREE.Vector3(hit.nx, hit.ny, hit.nz), hit.mat);
         this.recentLocalImpacts.push({ p: end.clone(), t: nowSec });
       }
-      if (i < 3 && (def.pellets > 1 ? i === 0 : true) && Math.random() < 0.65) this.effects!.tracer(muzzle, end);
+      if (i < 3) this.effects!.tracer(muzzle, end);
       if (this.hud.get().debug) this.localShotMarks.push({ from: eyeV.clone(), to: end, t: nowSec });
     }
     if (this.recentLocalImpacts.length > 64) this.recentLocalImpacts.splice(0, this.recentLocalImpacts.length - 64);
@@ -1740,8 +1792,12 @@ export class Game {
       const p = pred.move.pos,
         q = pred.prevPos;
       eye = new THREE.Vector3(q.x + (p.x - q.x) * alpha + pred.smooth.x, q.y + (p.y - q.y) * alpha + pred.smooth.y + eyeHeight(pred.move.duck), q.z + (p.z - q.z) * alpha + pred.smooth.z);
-      yaw -= pred.gun.recoilYaw * DEG;
-      pitch += pred.gun.recoilPitch * DEG;
+      // Rückstoß zwischen den letzten beiden Ticks, weich nachgeführt
+      const r0 = pred.prevRecoil,
+        g = pred.gun;
+      this.viewRecoil.update(dt, r0.yaw + (g.recoilYaw - r0.yaw) * alpha, r0.pitch + (g.recoilPitch - r0.pitch) * alpha);
+      yaw -= this.viewRecoil.yaw * DEG;
+      pitch += this.viewRecoil.pitch * DEG;
       this.alivePrev = true;
       this.body = this.lastSpec = null;
     } else {
@@ -1758,8 +1814,9 @@ export class Game {
         if (this.specFirst) {
           const mate = this.mate(r.id);
           eye = head;
-          yaw = l[4] - (mate?.[6] ?? 0) * DEG;
-          pitch = l[5] + (mate?.[7] ?? 0) * DEG;
+          this.viewRecoil.update(dt, mate?.[6] ?? 0, mate?.[7] ?? 0);
+          yaw = l[4] - this.viewRecoil.yaw * DEG;
+          pitch = l[5] + this.viewRecoil.pitch * DEG;
           this.viewId = r.id;
         } else {
           // Schulterblick: Die Maus dreht die Kamera um den Mitspieler, Wände halten sie auf
@@ -1792,18 +1849,16 @@ export class Game {
       P.wasGround = pred.move.onGround;
       P.fallV = pred.move.vel.y;
     }
+    this.jolt.pitch.step(dt);
+    this.jolt.roll.step(dt);
     for (let t = dt; t > 0; t -= 1 / 120) {
       const h = Math.min(t, 1 / 120);
-      P.rollV += (-P.roll * 160 - P.rollV * 18) * h;
-      P.roll += P.rollV * h;
-      P.pitchV += (-P.pitch * 260 - P.pitchV * 26) * h;
-      P.pitch += P.pitchV * h;
       P.dipV += (-P.dip * 120 - P.dipV * 14) * h;
       P.dip += P.dipV * h;
     }
     this.camera.position.copy(eye);
-    if (pred.alive) this.camera.position.y += P.dip * 0.06;
-    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + P.pitch * 0.006, yaw + (Math.random() - 0.5) * sh, P.roll * 0.012, 'YXZ');
+    if (pred.alive) this.camera.position.y += P.dip * 0.3;
+    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + this.jolt.pitch.v * DEG, yaw + (Math.random() - 0.5) * sh, this.jolt.roll.v * DEG, 'YXZ');
     // Leistungstest: Kamerafahrt erst nach dem Laden (Aufwärmphase inklusive)
     if (this.bench && !this.hud.get().loading) this.benchFrame(dt);
     // Nur im Entwicklungsmodus: freie Kamera für Kontrollbilder (im Produktions-Build entfernt)
@@ -1890,16 +1945,6 @@ export class Game {
         this.input.pitch = Math.max(-0.5, Math.min(0.2, l[5] - 0.12));
       }
     }
-  }
-
-  /** Mündung der eigenen Ansicht in der Welt: rechts unten vor dem Auge */
-  private viewMuzzle(eye: THREE.Vector3, dir: THREE.Vector3) {
-    const m = eye.clone().addScaledVector(dir, 0.5);
-    const l = Math.hypot(dir.x, dir.z) || 1;
-    m.x += (-dir.z / l) * 0.12;
-    m.z += (dir.x / l) * 0.12;
-    m.y -= 0.1;
-    return m;
   }
 
   /** Zuletzt beobachteter Mitspieler */
@@ -2474,7 +2519,7 @@ export class Game {
       if (sh.p !== k.plan.killer) this.effects?.muzzleFlash(muzzle, 0.5, this.s.effects !== 'low');
       else {
         this.vm?.onShot(def);
-        muzzle.copy(this.viewMuzzle(o, dir));
+        muzzle.copy(this.ownMuzzle(o, dir));
       }
       for (const h of sh.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
       audio.gunshot(def, o, sh.p === k.plan.killer);

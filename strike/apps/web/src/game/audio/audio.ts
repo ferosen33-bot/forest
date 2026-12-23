@@ -39,6 +39,17 @@ type Vec = { x: number; y: number; z: number };
 /** Grundpegel der Umgebungsatmo relativ zur Einstellung (gemessen: ≈ −34 dBFS RMS bei 70 %, draußen) */
 const AMB_LEVEL = 1.5;
 
+/** Weiche Kennlinie: bis etwa halbe Aussteuerung unverändert, darüber sanft begrenzt */
+function softClip() {
+  const n = 2048;
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    c[i] = Math.tanh(x * 1.35) / Math.tanh(1.35);
+  }
+  return c;
+}
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -103,6 +114,17 @@ export class AudioEngine {
     this.ui.connect(this.comp);
     this.comp.connect(this.master);
     this.master.connect(this.ctx.destination);
+    // Schüsse laufen am Kompressor vorbei: Der verzögert um 6 ms, drückt den Knall und jedes andere Geräusch weg.
+    // Spitzen begrenzt stattdessen eine weiche Kennlinie ohne Verzögerung.
+    this.gunBus = this.ctx.createGain();
+    const air = this.ctx.createBiquadFilter();
+    air.type = 'highshelf';
+    air.frequency.value = 2600;
+    air.gain.value = 6;
+    this.shotClip = this.ctx.createWaveShaper();
+    this.shotClip.curve = softClip();
+    this.gunOut = this.ctx.createGain();
+    this.gunBus.connect(air).connect(this.shotClip).connect(this.gunOut).connect(this.master);
     this.amb = this.ctx.createGain();
     this.ambLP = this.ctx.createBiquadFilter();
     this.ambLP.type = 'lowpass';
@@ -855,6 +877,7 @@ export class AudioEngine {
     const s = settings.get();
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
+    this.gunOut.gain.value = s.sfxVolume * 0.42;
     this.ui.gain.value = s.uiVolume;
     this.radioBus.gain.value = s.radioVolume;
     this.applyMusicGain();
@@ -885,13 +908,14 @@ export class AudioEngine {
   }
 
   /** Ausgangskette für einen Klang an Position pos (null = nicht räumlich, z. B. eigene Waffe). */
-  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1): { node: AudioNode; delay: number; far: number } | null {
+  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1, shot = false): { node: AudioNode; delay: number; far: number } | null {
     if (!this.ctx) return null;
-    if (this.voices > 48) return null;
+    // Eigene Geräusche fallen nie weg, auch nicht im größten Gefecht
+    if (pos && this.voices > 48) return null;
     const g = this.ctx.createGain();
     g.gain.value = gain;
     if (!pos) {
-      g.connect(this.sfx);
+      g.connect(shot ? this.gunBus : this.sfx);
       return { node: g, delay: 0, far: 0 };
     }
     const dx = pos.x - this.listenerPos.x,
@@ -924,7 +948,7 @@ export class AudioEngine {
       if (occ) g.gain.value *= occ.gain;
     }
     last.connect(p);
-    p.connect(this.sfx);
+    p.connect(shot ? this.shotClip : this.sfx);
     return { node: g, delay: dist / 343, far: Math.min(1, dist / 80) };
   }
 
@@ -943,6 +967,11 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
+
+  /** eigene Schüsse; fremde gehen hinter der Höhenanhebung direkt in `shotClip` */
+  private gunBus!: GainNode;
+  private shotClip!: WaveShaperNode;
+  private gunOut!: GainNode;
 
   private burst(dst: AudioNode, t: number, o: { type: BiquadFilterType; freq: number; q?: number; peak: number; attack?: number; decay: number }) {
     const ctx = this.ctx!;
@@ -974,7 +1003,7 @@ export class AudioEngine {
   // ------------------------------------------------------------------ Waffen
 
   gunshot(def: WeaponDef, pos: Vec | null, own: boolean) {
-    const o = this.out(pos, own ? 1 : 3, 220, own ? 0.6 : 1);
+    const o = this.out(pos, own ? 1 : 3, 220, own ? 0.85 : 1.5, true);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const S = def.sound;
@@ -994,6 +1023,13 @@ export class AudioEngine {
       if (own) {
         // Körperschall am eigenen Ohr: kurzer tiefer Impuls (die Aufnahmen sind von vorn mikrofoniert)
         this.tone(o.node, t, { type: 'sine', f0: 95 * S.pitch, f1: 38, peak: 0.22 * S.body, decay: 0.1 });
+        // Peitschender Anriss und der Verschluss, der vor und zurück schlägt: das Trockene, Mechanische am eigenen Schuss
+        this.burst(o.node, t, { type: 'highpass', freq: 2800, peak: 0.55 * S.crack, attack: 0.0004, decay: 0.022 });
+        if (def.id !== 'magnum' && !(def.fireInterval > 0.6)) {
+          const k = Math.min(1, def.fireInterval / 0.1);
+          this.burst(o.node, t + 0.028 * k, { type: 'bandpass', freq: 3600, q: 3.5, peak: 0.42, attack: 0.0005, decay: 0.016 });
+          this.burst(o.node, t + 0.058 * k, { type: 'bandpass', freq: 2300, q: 3, peak: 0.36, attack: 0.0005, decay: 0.022 });
+        }
         this.afterShot(def, o.node, t);
       }
       return;

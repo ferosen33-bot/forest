@@ -251,6 +251,7 @@ function CrosshairEditor({ c }: { c: CrosshairSettings }) {
         <Slider label="Deckkraft" value={c.opacity} min={0.2} max={1} step={0.05} onChange={(v) => set({ opacity: v })} />
         <Toggle label="Umrandung" value={c.outline} onChange={(v) => set({ outline: v })} />
         <Toggle label="Dynamisch (zeigt aktuelle Streuung)" value={c.dynamic} onChange={(v) => set({ dynamic: v })} />
+        <Toggle label="Folgt dem Rückstoß (zeigt, wohin Dauerfeuer trifft)" value={!!c.follow} onChange={(v) => set({ follow: v })} />
         <CrosshairCode c={c} />
       </div>
     </div>

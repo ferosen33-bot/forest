@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BloodDecals } from './bloodDecals';
 import { MATERIALS, type MaterialId } from '@strike/shared';
 import { SmokeClouds } from './smoke';
+import { flashAtlas, shuffleFlash } from './flash';
 
 /** Wiederverwendete (gepoolte) Effekte in der Welt: Tracer, Einschläge, Partikel, Rauch, Explosionen. */
 
@@ -222,6 +223,17 @@ const SURFACE_COLORS: Record<string, number> = { stone: 0xb8a890, metal: 0xffd27
 
 const _o = new THREE.Object3D();
 const _v = new THREE.Vector3();
+const _p = new THREE.Vector3();
+
+/** Leuchtspur: vorn hell, nach hinten auslaufend */
+function tracerGeometry() {
+  const g = new THREE.CylinderGeometry(0.0065, 0.002, 1, 5, 1, true).rotateX(Math.PI / 2);
+  const p = g.getAttribute('position');
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) c.fill(p.getZ(i) > 0 ? 1 : 0.04, i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -242,14 +254,15 @@ export class Effects {
   private holeCell: THREE.InstancedBufferAttribute;
   private holeCount = 0;
   private lightLevel = new THREE.Color(1, 1, 1);
-  private flashes: { light: THREE.PointLight; sprite: THREE.Sprite; t: number; dur: number }[] = [];
+  private flashes: { light: THREE.PointLight; sprite: THREE.Sprite; flame: THREE.Texture; t: number; dur: number }[] = [];
+  private smokeTint = new THREE.Color(0xc4c0b8);
   /** Rauchwolken (gezeichnet vom SmokePass, nicht Teil der Szene) */
   readonly smokes = new SmokeClouds();
   readonly fires: GroundFires;
   private flareTex = radialTexture('rgba(255,236,190,1)', 'rgba(255,140,40,0)');
   private maxParticles: number;
-  private tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-  private tracerGeo = new THREE.CylinderGeometry(0.008, 0.008, 1, 4, 1, true).rotateX(Math.PI / 2);
+  private tracerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd08a).multiplyScalar(1.8), vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private tracerGeo = tracerGeometry();
 
   constructor(
     private quality: 'low' | 'medium' | 'high',
@@ -324,7 +337,7 @@ export class Effects {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flareTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       sprite.visible = false;
       this.group.add(light, sprite);
-      this.flashes.push({ light, sprite, t: 1, dur: 0.05 });
+      this.flashes.push({ light, sprite, flame: flashAtlas(), t: 1, dur: 0.05 });
     }
     this.fires = new GroundFires(quality, radialTexture('rgba(255,255,255,1)', 'rgba(0,0,0,0)'));
     this.group.add(this.fires.group);
@@ -345,17 +358,37 @@ export class Effects {
     const f = this.flashes.find((x) => x.t >= x.dur) ?? this.flashes[0];
     f.t = 0;
     f.dur = 0.05;
+    f.sprite.material.map = f.flame;
+    shuffleFlash(f.sprite.material);
+    f.sprite.material.color.setRGB(2, 1.75, 1.4);
     f.sprite.position.copy(pos);
-    f.sprite.scale.setScalar(size);
+    f.sprite.scale.setScalar(size * 1.5);
     f.sprite.visible = true;
     f.light.position.copy(pos);
     f.light.intensity = withLight ? 6 : 0;
+  }
+
+  /** Eigener Schuss: Flamme zeigt die Waffe selbst, hier nur das Licht auf der Umgebung und ein Hauch Rauch */
+  ownShot(pos: THREE.Vector3, dir: THREE.Vector3, size: number) {
+    if (this.quality !== 'low') {
+      const f = this.flashes.find((x) => x.t >= x.dur) ?? this.flashes[0];
+      f.t = 0;
+      f.dur = 0.05;
+      f.sprite.visible = false;
+      f.light.position.copy(pos);
+      f.light.intensity = 5 * size;
+    }
+    _v.copy(dir).multiplyScalar(1.6 + Math.random() * 1.2);
+    _v.y += 0.35;
+    this.spawn(_p.copy(pos).addScaledVector(dir, 0.12), _v, 0.35 + Math.random() * 0.25, 0.1 * size, this.smokeTint, -0.3, 4, 1, 0.1);
   }
 
   explosionFlash(pos: THREE.Vector3) {
     const f = this.flashes.find((x) => x.t >= x.dur) ?? this.flashes[0];
     f.t = 0;
     f.dur = 0.25;
+    f.sprite.material.map = this.flareTex;
+    f.sprite.material.color.setHex(0xffffff);
     f.sprite.position.copy(pos);
     f.sprite.scale.setScalar(4.5);
     f.sprite.visible = true;
@@ -541,6 +574,8 @@ export class Effects {
     const f = this.flashes.find((x) => x.t >= x.dur) ?? this.flashes[0];
     f.t = 0;
     f.dur = 0.18;
+    f.sprite.material.map = this.flareTex;
+    f.sprite.material.color.setHex(0xffffff);
     f.sprite.position.copy(pos);
     f.sprite.scale.setScalar(6);
     f.sprite.visible = true;
