@@ -19,7 +19,7 @@ import { makeAtlas } from './lib_atlas.mjs';
 const require = createRequire(path.join(process.cwd(), 'x.js'));
 const { NodeIO } = require('@gltf-transform/core');
 const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
-const { metalRough, dedup, prune, flatten, join, weld, textureCompress, transformMesh, unpartition, quantize, simplify } = require('@gltf-transform/functions');
+const { metalRough, dedup, prune, flatten, join, weld, textureCompress, transformMesh, unpartition, quantize, simplify, unweld, normals } = require('@gltf-transform/functions');
 const { MeshoptSimplifier } = require('meshoptimizer');
 const sharp = require('sharp');
 const atlas = makeAtlas(sharp);
@@ -78,12 +78,12 @@ const PROPS = {
   coffeetable: { src: 'modern_coffee_table_01/modern_coffee_table_01.gltf', fit: 'meters', tex: 512, simplify: 0.6 },
   // Regale, Spinde und Werkbänke an den Innenwänden (furniture.ts) samt Inhalt
   locker: { src: 'locker.glb', fit: 'meters', tex: 1024 },
-  rack: { src: 'worn_metal_rack/worn_metal_rack.gltf', fit: 'meters', tex: 512, simplify: 0.2, error: 0.004 },
-  worktable: { src: 'WoodenTable_03/WoodenTable_03.gltf', fit: 'meters', tex: 1024, simplify: 0.7 },
+  rack: { src: 'worn_metal_rack/worn_metal_rack.gltf', fit: 'meters', tex: 512, simplify: 0.055, error: 0.012, flat: true },
+  worktable: { src: 'WoodenTable_03/WoodenTable_03.gltf', fit: 'meters', tex: 1024, simplify: 0.35, error: 0.01, flat: true },
   carton: { src: 'cardboard_box_01/cardboard_box_01.gltf', fit: 'meters', tex: 512, simplify: 0.022, error: 0.03 },
-  tote: { src: 'industrial_pastic_container/industrial_pastic_container.gltf', fit: 'meters', tex: 512, simplify: 0.12, error: 0.02 },
-  toolbox: { src: 'metal_toolbox/metal_toolbox.gltf', fit: 'meters', tex: 512, simplify: 0.09, error: 0.02 },
-  vice: { src: 'bench_vice_01/bench_vice_01.gltf', fit: 'meters', tex: 256, simplify: 0.4, error: 0.02 },
+  tote: { src: 'industrial_pastic_container/industrial_pastic_container.gltf', fit: 'meters', tex: 512, simplify: 0.035, error: 0.03, flat: true },
+  toolbox: { src: 'metal_toolbox/metal_toolbox.gltf', fit: 'meters', tex: 512, simplify: 0.035, error: 0.03, flat: true },
+  vice: { src: 'bench_vice_01/bench_vice_01.gltf', fit: 'meters', tex: 256, simplify: 0.2, error: 0.03 },
 };
 
 const srcDir = process.argv[2];
@@ -184,7 +184,14 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
     await MeshoptSimplifier.ready;
+    // `flat`: kantige Teile aus Blech und Kunststoff. Ihre harten Kanten trennen die Punkte und blockieren das Zusammenfassen;
+    // also Normalen weglassen, vereinfachen und danach je Fläche neu berechnen (die Normal-Map liefert die Feinheiten).
+    if (cfg.flat) {
+      for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null).setAttribute('TANGENT', null);
+      await doc.transform(weld());
+    }
     await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: cfg.simplify, error: cfg.error ?? 0.002 }), prune());
+    if (cfg.flat) await doc.transform(unweld(), normals({ overwrite: true }), weld());
   }
   // Bounding-Box → Ursprung unten mittig, ggf. auf Einheitswürfel
   const min = [Infinity, Infinity, Infinity],

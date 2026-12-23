@@ -2183,7 +2183,7 @@ export class Game {
 
   private updateWorldBits(dt: number, now: number) {
     this.updateZombieFx(dt, now);
-    this.mapR!.update(now, dt, this.camera.position);
+    this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     this.effects!.smokes.update(now, this.world);
     this.effects!.fires.update(this.camera.position);

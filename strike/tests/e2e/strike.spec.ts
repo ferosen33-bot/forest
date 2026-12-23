@@ -41,8 +41,9 @@ test('Credits nennen die CC-BY-Autoren der Waffen-, Figuren-, Prop- und Fahrzeug
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 4 Granaten, 6 Figuren, 2 Ego-Arme, 17 Props (davon 8 nur auf den Zombie-Maps)
-  await expect(c.locator('tbody tr')).toHaveCount(42);
+  // 13 Waffen + 4 Granaten, 6 Figuren, 2 Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps)
+  await expect(c.locator('tbody tr')).toHaveCount(43);
+  await expect(c).toContainText('Berk Gedik');
   for (const a of ['R.Linden', 'Yaroslav Dubovikov', 'Вячеслав', 'Lyskilde', 'Mehdi Shahsavan', 'Mkc', 'sixonetwo']) await expect(c).toContainText(a);
   await expect(c).toContainText('evolveduk');
   for (const a of ['DanlyVostok', 'LxNazarov', 'LokitoBlu', 'A2555']) await expect(c).toContainText(a);

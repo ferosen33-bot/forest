@@ -9,6 +9,7 @@ import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
+import { InstanceCull } from './instanceCull';
 import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
@@ -644,6 +645,8 @@ function assembly(kind: CoverPropKind, seed: number): THREE.Matrix4[] {
 const LAMP_REST = 0.3;
 const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14 };
 
+const SMALL_PARTS = new Set<PropId>(['carton', 'tote', 'toolbox', 'vice']);
+
 export class MapRenderer {
   readonly group = new THREE.Group();
   readonly theme: ThemeDef;
@@ -1006,7 +1009,13 @@ export class MapRenderer {
       }
       for (const [id, list] of mats) {
         const o = instanceProp(id, list);
-        if (o) this.group.add(o);
+        if (!o) continue;
+        this.group.add(o);
+        for (const im of o.children as THREE.InstancedMesh[]) {
+          // Kleinteile in Regalen und auf Werkbänken: das Regal wirft den Schatten
+          if (SMALL_PARTS.has(id)) im.castShadow = false;
+          if (list.length > 3) this.culled.push(new InstanceCull(im));
+        }
       }
       if (fallback.pos.length) {
         const mesh = new THREE.Mesh(fallback.build(), surfaceMaterial('crate', this.quality.textures));
@@ -1393,7 +1402,17 @@ export class MapRenderer {
     if (d) d.target = open ? 1 : 0;
   }
 
-  update(t: number, dt: number, camPos: THREE.Vector3) {
+  private culled: InstanceCull[] = [];
+  private frustum = new THREE.Frustum();
+  private viewProj = new THREE.Matrix4();
+
+  update(t: number, dt: number, cam: THREE.PerspectiveCamera) {
+    const camPos = cam.position;
+    if (this.culled.length) {
+      cam.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      for (const c of this.culled) c.update(this.frustum);
+    }
     for (const d of this.doors.values()) {
       if (d.open !== d.target) {
         d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt / 1.2);
