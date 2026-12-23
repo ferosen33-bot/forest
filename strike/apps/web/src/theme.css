@@ -1278,15 +1278,36 @@ select:focus {
   max-height: 13px;
   object-fit: contain;
 }
-@media (max-width: 1180px) {
+/* Die Leiste muss neben der Minimap (bis 236 px) Platz haben */
+@media (max-width: 1400px) {
   .tile,
   .tile-pic,
   .tile-hp {
-    width: 32px;
+    width: 34px;
   }
   .tile-pic {
-    height: 32px;
+    height: 34px;
+    font-size: 11px;
+  }
+  .tile-eq {
     font-size: 10px;
+  }
+  .tile-eq .wico {
+    max-width: 33px;
+  }
+}
+@media (max-width: 1250px) {
+  .tiles {
+    gap: 3px;
+  }
+  .tile,
+  .tile-pic,
+  .tile-hp {
+    width: 28px;
+  }
+  .tile-pic {
+    height: 28px;
+    font-size: 9px;
   }
   .tile-eq {
     display: none;
@@ -1296,7 +1317,7 @@ select:focus {
     padding: 4px 10px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1130px) {
   .tiles {
     display: none;
   }
