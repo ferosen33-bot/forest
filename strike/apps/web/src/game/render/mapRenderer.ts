@@ -1650,19 +1650,9 @@ export class MapRenderer {
         this.animated.push((t) => (blink.visible = Math.sin(t * 2 + d.pos.x) > 0.3));
         break;
       }
-      case 'radar': {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 1.2, 10), this.std(0x8a9096, 0.5, 0.6));
-        base.position.y = 0.6;
-        const head = new THREE.Group();
-        const dish = new THREE.Mesh(new THREE.SphereGeometry(size.x / 2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.6), this.std(0xeef0f2, 0.4, 0.2));
-        dish.rotation.x = -Math.PI / 2 + 0.4;
-        head.add(dish);
-        head.position.y = 1.6;
-        g.add(base, head);
-        head.userData.dynamic = true;
-        this.animated.push((_t, dt) => (head.rotation.y += dt * 0.5));
+      case 'radar':
+        g.add(this.searchRadar(size.x));
         break;
-      }
       case 'pipe':
       case 'cable': {
         if (!d.to) return null;
@@ -1729,6 +1719,78 @@ export class MapRenderer {
       default:
         return null;
     }
+    return g;
+  }
+
+  /** Drehendes Suchradar: Sockel mit Drehkranz, Motorgehäuse, gewölbter Reflektor mit Rippen, Speisearm. `w` = Breite des Reflektors */
+  private searchRadar(w: number): THREE.Object3D {
+    const g = new THREE.Group(),
+      head = new THREE.Group();
+    const pale = this.std(0xd9dee2, 0.5, 0.25),
+      steel = this.std(0x6d757c, 0.45, 0.7),
+      dark = this.std(0x2b3036, 0.6, 0.5),
+      warn = this.std(0xb0502a, 0.6, 0.3);
+    const put = (to: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+      const o = new THREE.Mesh(geo, m);
+      o.position.set(x, y, z);
+      to.add(o);
+      return o;
+    };
+    put(g, new THREE.CylinderGeometry(0.95, 1.05, 0.18, 20), dark, 0, 0.09);
+    put(g, new THREE.CylinderGeometry(0.42, 0.62, 1, 16), steel, 0, 0.68);
+    put(g, new THREE.CylinderGeometry(0.6, 0.6, 0.12, 20), warn, 0, 1.22);
+    // Drehkopf
+    head.position.y = 1.28;
+    put(head, new THREE.CylinderGeometry(0.5, 0.5, 0.14, 20), dark, 0, 0.07);
+    put(head, new THREE.BoxGeometry(0.8, 0.6, 0.95), pale, 0, 0.44, -0.2);
+    put(head, new THREE.BoxGeometry(0.5, 0.36, 0.3), dark, 0, 0.4, -0.8);
+    const h = w * 0.42,
+      cy = 0.75 + h / 2;
+    const depth = (x: number, y: number) => 0.3 * (x / (w / 2)) ** 2 * (w / 4) + 0.22 * (y / (h / 2)) ** 2;
+    const bent = (off: number, flip: boolean) => {
+      const q = new THREE.PlaneGeometry(w, h, 20, 6),
+        a = q.getAttribute('position');
+      // Ecken abgerundet: außen wird die Fläche niedriger
+      for (let i = 0; i < a.count; i++) {
+        const x = a.getX(i),
+          y = a.getY(i) * (1 - 0.38 * Math.abs(x / (w / 2)) ** 3);
+        a.setXYZ(i, x, y, depth(x, y) + off);
+      }
+      if (flip) q.setIndex([...q.getIndex()!.array].reverse());
+      q.computeVertexNormals();
+      return q;
+    };
+    const tilt = new THREE.Group();
+    tilt.position.y = cy;
+    tilt.rotation.x = -0.12;
+    put(tilt, bent(0, false), pale);
+    put(tilt, bent(-0.05, true), steel);
+    // Rippen und Längsträger auf der Rückseite
+    const curve = (pts: [number, number][], r: number, off: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y]) => V(x, y, depth(x, y) + off))), 12, r, 5);
+    const bars: THREE.BufferGeometry[] = [];
+    for (let i = -4; i <= 4; i++) {
+      const x = (i / 4.4) * (w / 2),
+        e = (h / 2) * (1 - 0.38 * Math.abs(i / 4.4) ** 3);
+      bars.push(curve([-1, -0.5, 0, 0.5, 1].map((f) => [x, f * e] as [number, number]), 0.028, -0.09));
+    }
+    for (const f of [-0.45, 0.45]) bars.push(curve([-1, -0.5, 0, 0.5, 1].map((u) => [(u * w) / 2.1, (f * h) / 2] as [number, number]), 0.045, -0.13));
+    put(tilt, mergeGeometries(bars)!, dark);
+    // Speisearm mit Horn vor dem Reflektor
+    const reach = w * 0.36;
+    const arm = put(tilt, new THREE.CylinderGeometry(0.035, 0.05, Math.hypot(reach, h / 2), 6), steel, 0, -h / 4, reach / 2);
+    arm.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, h / 2, reach).normalize());
+    put(tilt, new THREE.BoxGeometry(0.34, 0.2, 0.3), dark, 0, 0, reach);
+    head.add(tilt);
+    // Tragarme vom Gehäuse zum Reflektor
+    for (const x of [-0.42, 0.42]) {
+      const o = put(head, new THREE.BoxGeometry(0.08, h * 0.95, 0.1), steel, x, cy - h * 0.12, -0.18);
+      o.rotation.x = -0.12;
+    }
+    const lamp = put(head, new THREE.SphereGeometry(0.08, 8, 6), this.glow(0xff2a1a, 6), 0, cy + h / 2 + 0.12, 0);
+    lamp.userData.noShadow = true;
+    g.add(head);
+    head.userData.dynamic = true;
+    this.animated.push((_t, dt) => (head.rotation.y += dt * 0.5));
     return g;
   }
 

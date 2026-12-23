@@ -34,19 +34,19 @@ export function buildFrostline() {
   b.crateStack(-50, -30, 1.3, 2);
   b.block(-34, -46, -32, -40, 1.2, 'concrete', 1.8);
   b.crate(-30, -26, 1.2, 1.8);
-  // Deckung gegen die Treppe der Ringstraße: Mauerstück und Schneewall
+  // Deckung gegen die Treppe der Ringstraße: zwei Mauerstücke
   b.block(-40.4, -49.2, -39.2, -45, 2.2, 'concrete', 1.8);
-  b.block(-50, -45.4, -46, -44.2, 1.2, 'ice', 1.8);
+  b.block(-50, -45.4, -46, -44.2, 1.2, 'concrete', 1.8);
   b.block(-37, -33, -33, -31.8, 1.4, 'metal_dark', 1.8);
-  // Gratweg: Container und Wall teilen die lange Sicht
+  // Gratweg: Container und Mauer teilen die lange Sicht
   b.container(-48, -5, 'z', 'container_blue');
-  b.block(-56, 2, -53, 3.2, 1.2, 'ice');
+  b.block(-56, 2, -53, 3.2, 1.2, 'concrete');
   // Innenhof: Generatoren, Container, Schneewehen
   b.container(-6, 8, 'z', 'container_red');
   b.block(4, -14, 8, -10, 1.6, 'metal_dark'); // Generator
   b.crateStack(10, 14, 1.3, 2);
   b.crate(-12, -18, 1.2);
-  b.block(-14, 18, -10, 20, 0.9, 'ice');
+  b.block(-14, 18, -10, 20, 0.9, 'concrete');
   // Labor: Tische, Geräte, Glaswand
   b.block(32, 4, 36, 6, 1.0, 'metal');
   b.block(44, 4, 48, 6, 1.0, 'metal');

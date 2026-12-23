@@ -101,7 +101,7 @@ export function buildZeOutbreak() {
   for (let i = 0; i < 6; i++) b.spawn(2, -46 + i * 2, 66, -Math.PI / 2);
 
   b.def.ze = {
-    horde: 0.9,
+    horde: [0.87, 1],
     stages: [
       {
         id: 's1',

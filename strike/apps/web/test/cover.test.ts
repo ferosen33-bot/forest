@@ -12,7 +12,7 @@ describe('Deckungsblöcke mit Detailmodell', () => {
       // Kisten, Container, Treppen, Stellvertreter und an Wände gebaute Blöcke bleiben unberührt
       for (const b of m.brushes) if (b.style && b.style !== 'plain') expect(coverKind(b, m.brushes)).toBeNull();
     }
-    expect(counts).toEqual({ dustfront: 4, ironworks: 1, neon: 2, frostline: 9 });
+    expect(counts).toEqual({ dustfront: 4, ironworks: 1, neon: 2, frostline: 12 });
   });
 
   it('Detailmodell bleibt innerhalb der Kollisionsbox (keine Optik ohne Kollision, keine unsichtbaren Wände)', () => {
