@@ -1,3 +1,4 @@
+import { placeName } from '../ui/hud/radar';
 import { Benchmark, benchPath, type BenchResult } from './benchmark';
 import * as THREE from 'three';
 import {
@@ -2245,29 +2246,29 @@ export class Game {
   /** Minimap-Daten (für die HUD-Komponente) */
   minimapData() {
     const pred = this.pred;
-    const out: { x: number; z: number; yaw: number; kind: 'me' | 'mate' | 'enemy' | 'npc' | 'bomb'; name?: string }[] = [];
-    if (pred?.alive) out.push({ x: pred.move.pos.x, z: pred.move.pos.z, yaw: this.input.yaw, kind: 'me' });
+    const out: { x: number; y: number; z: number; yaw: number; kind: 'me' | 'mate' | 'enemy' | 'npc' | 'bomb'; name?: string }[] = [];
+    if (pred?.alive) out.push({ x: pred.move.pos.x, y: pred.move.pos.y, z: pred.move.pos.z, yaw: this.input.yaw, kind: 'me' });
     const eye = this.lastEye;
     for (const r of this.remotes.values()) {
       if (!r.last || !(r.last[7] & PF.ALIVE)) continue;
       const team = this.nameOf.get(r.id)?.team ?? 0;
-      if (team === this.team) out.push({ x: r.last[1], z: r.last[3], yaw: r.last[4], kind: 'mate', name: this.name(r.id) });
+      if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: 'mate', name: this.name(r.id) });
       else if (this.world && pred?.alive) {
         // Gegner nur, wenn gerade direkt sichtbar (keine zusätzlichen Informationen)
         const target = { x: r.last[1], y: r.last[2] + 1.5, z: r.last[3] };
         const dx = target.x - eye.x,
           dz = target.z - eye.z;
         const ang = Math.abs(angleDiff(this.input.yaw, Math.atan2(-dx, -dz)));
-        if (ang < 1.2 && this.world.lineOfSight({ x: eye.x, y: eye.y, z: eye.z }, target)) out.push({ x: r.last[1], z: r.last[3], yaw: r.last[4], kind: 'enemy' });
+        if (ang < 1.2 && this.world.lineOfSight({ x: eye.x, y: eye.y, z: eye.z }, target)) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: 'enemy' });
       }
     }
     for (const n of this.npcs.values()) {
       const l = n.buf[n.buf.length - 1]?.s;
-      if (l && l[6] !== 2 && pred && Math.hypot(l[2] - pred.move.pos.x, l[4] - pred.move.pos.z) < 30) out.push({ x: l[2], z: l[4], yaw: l[5], kind: 'npc' });
+      if (l && l[6] !== 2 && pred && Math.hypot(l[2] - pred.move.pos.x, l[4] - pred.move.pos.z) < 30) out.push({ x: l[2], y: l[3], z: l[4], yaw: l[5], kind: 'npc' });
     }
     const b = this.lastSnap?.r.bomb;
-    if (b && (b.state === 1 || b.state === 2) && this.team === 1) out.push({ x: b.x, z: b.z, yaw: 0, kind: 'bomb' });
-    return { map: this.map, points: out };
+    if (b && (b.state === 1 || b.state === 2) && this.team === 1) out.push({ x: b.x, y: b.y, z: b.z, yaw: 0, kind: 'bomb' });
+    return { map: this.map, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : '' };
   }
 
   get mapDef() {

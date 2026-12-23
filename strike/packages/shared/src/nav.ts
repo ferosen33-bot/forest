@@ -96,6 +96,8 @@ export class NavGrid {
               }
               const drop = dy < 0 && dy >= -3.2;
               if (!walk && !drop) continue;
+              // Hinunterspringen nur, wo über dem Landepunkt kein Boden liegt (nicht durch Balkone und Brücken hindurch)
+              if (!walk && world.hullOverlaps(this.xs[b], this.ys[b] + 0.05, this.zs[b], 0.1, this.ys[a] - this.ys[b] + MOVEMENT.standHeight - 0.05)) continue;
               if (di !== 0 && dj !== 0) {
                 // keine Ecken schneiden: beide Orthogonalnachbarn müssen passierbar sein
                 if (!this.hasNear(i + di, j, this.ys[a]) || !this.hasNear(i, j + dj, this.ys[a])) continue;
@@ -171,13 +173,24 @@ export class NavGrid {
             }
           }
         }
-      if (best >= 0) return best;
+      // Treffer auf einer anderen Ebene (Brücke, Balkonkante): weiter außen kann die richtige liegen
+      if (best >= 0 && bestD < rr + 2) return best;
     }
     return best;
   }
 
-  /** A* von Knoten s nach t. Liefert Knotenliste oder null. */
-  path(s: number, t: number, maxExpand = 40000): number[] | null {
+  /** Knoten im Umkreis von `r` Zellen auf derselben Ebene (±1,5 m) */
+  around(n: number, r: number): number[] {
+    const ci = Math.floor(this.xs[n] - this.ox),
+      cj = Math.floor(this.zs[n] - this.oz);
+    const out: number[] = [];
+    for (let j = Math.max(0, cj - r); j <= Math.min(this.nz - 1, cj + r); j++)
+      for (let i = Math.max(0, ci - r); i <= Math.min(this.nx - 1, ci + r); i++) for (const m of this.columns[j * this.nx + i]) if (Math.abs(this.ys[m] - this.ys[n]) < 1.5) out.push(m);
+    return out;
+  }
+
+  /** A* von Knoten s nach t. Liefert Knotenliste oder null. `extra`: Aufschlag je Knoten (1 = doppelte Kosten). */
+  path(s: number, t: number, maxExpand = 40000, extra?: Float32Array): number[] | null {
     if (s < 0 || t < 0) return null;
     if (s === t) return [s];
     if (this.ground[s] && !this.ground[t]) return null; // vom Boden kommt man zu Fuß nur an Boden-Punkte
@@ -207,7 +220,7 @@ export class NavGrid {
       for (let k = 0; k < adj.length; k++) {
         const nb = adj[k];
         if (this.blocked[nb]) continue;
-        const ng = gc + cost[k];
+        const ng = gc + (extra ? cost[k] * (1 + extra[nb]) : cost[k]);
         if (mark[nb] !== run || ng < g[nb]) {
           mark[nb] = run;
           g[nb] = ng;

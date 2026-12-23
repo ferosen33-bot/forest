@@ -1,3 +1,4 @@
+import { siteRoutes } from './routes';
 import { MOVEMENT } from '../config';
 import { activeHeld, activeWeapon } from '../gunplay';
 import { BTN, type UserCmd } from '../input';
@@ -24,7 +25,6 @@ interface HoldPost {
 }
 /** je Map und Platz einmal berechnet (Geometrie der Bomben-Maps ändert sich nicht) */
 const POSTS = new Map<string, HoldPost[]>();
-const ENTRY_CACHE = new WeakMap<Simulation, Map<number, Vec3 | null>>();
 /** Geteiltes Team-Wissen (wie ein Callout): letzte Gegnersichtung je Team. */
 const INTEL = new WeakMap<Simulation, Record<number, { pos: Vec3; t: number } | undefined>>();
 /** Geteilte Absprache zu Granaten je Runde und Team (nicht fünfmal Rauch auf denselben Punkt). */
@@ -32,6 +32,12 @@ const UTIL = new WeakMap<Simulation, Map<string, number>>();
 /** Höchstabweichung des Zündpunkts vom Ziel, ab der ein Wurf verworfen wird (m) */
 /** Retake: Runde, in der die Verteidiger gemeinsam losgelaufen sind */
 const RETAKE_GO = new WeakMap<Simulation, number>();
+/** Zugriff der Angreifer: wann war der erste am Sammelpunkt, läuft der Angriff schon? */
+const ATTACK = new WeakMap<Simulation, { round: number; since: number; go: boolean }>();
+/** So lange warten die Ersten höchstens auf die anderen (s) */
+const STAGE_WAIT = 7;
+/** solange warten Angreifer am Sammelpunkt mindestens, wenn noch jemand Rauch werfen kann (s) */
+const STAGE_UTIL = 3;
 /** Retake-Sammelpunkt je gelegter Bombe */
 const RALLY_CACHE = new WeakMap<Simulation, { bp: Vec3; pos: Vec3 | null }>();
 const NADE_ERR: Record<GrenadeKind, number> = { smoke: 3.5, flash: 5, frag: 3.5, fire: 2 };
@@ -73,6 +79,8 @@ export class BotBrain {
   private pathGoal: Vec3 | null = null;
   private repathAt = 0;
   private noPath = false;
+  /** Angriffsweg dieser Runde: Schlüssel (Runde/Platz/Weg), Wegpunkte, nächster Wegpunkt */
+  private route: { key: string; way: Vec3[]; i: number; stage: number } | null = null;
   /** aktuelles Ziel (null = kein Gegner in Sicht) */
   target: BotTarget | null = null;
   private reactAt = 0;
@@ -107,6 +115,8 @@ export class BotBrain {
   private fleeFrom: Vec3 | null = null;
   readonly seen = new Map<number, { first: number; last: number }>();
   /** Laufender Granatenwurf: anhalten → zielen/auswählen → Stift ziehen → loslassen → (Blendgranate) wegschauen */
+  /** Zähler für das nächste Rauchziel (considerNade) */
+  private smokeTry = 0;
   nade: (NadeIntent & { phase: 'stop' | 'aim' | 'release' | 'avert' | 'done'; plan: ThrowPlan | null; until: number; swAt: number; cookEnd: number }) | null = null;
   private nadeCheckAt = 0;
   private lastNadeAt = -99;
@@ -127,6 +137,7 @@ export class BotBrain {
     this.aimPitch = 0;
     this.lastKnown = null;
     this.nade = null;
+    this.route = null;
   }
 
   private get skill() {
@@ -383,13 +394,28 @@ export class BotBrain {
       const z = sites[si].zone;
       const inSite = pos.x > z.min.x && pos.x < z.max.x && pos.z > z.min.z && pos.z < z.max.z;
       if (has('smoke') && d >= 14 && d <= 32) {
+        // Ziele: Seite der Verteidiger, danach ihre besten Halteposten gegen den eigenen Angriffsweg. Je Ziel ein Rauch;
+        // ist ein Ziel von hier nicht erreichbar (Dach, Wand), ist beim nächsten Versuch das nächste dran.
+        const targets: Vec3[] = [];
         const ct = sim.map.spawns[2];
         if (ct?.length) {
           const sx = ct.reduce((a, s) => a + s.pos.x, 0) / ct.length,
             sz = ct.reduce((a, s) => a + s.pos.z, 0) / ct.length;
           const l = Math.hypot(sx - c.x, sz - c.z) || 1;
-          return { kind: 'smoke', target: { x: c.x + ((sx - c.x) / l) * 6, y: c.y, z: c.z + ((sz - c.z) / l) * 6 }, key: `smoke${si}`, max: 1 };
+          targets.push({ x: c.x + ((sx - c.x) / l) * 6, y: c.y, z: c.z + ((sz - c.z) / l) * 6 });
         }
+        const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
+        for (const h of this.holdPosts(si, c, ri).slice(0, 2)) targets.push({ x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z });
+        if (targets.length) {
+          const k = this.smokeTry % targets.length;
+          return { kind: 'smoke', target: targets[k], key: `smoke${si}/${k}`, max: 1 };
+        }
+      }
+      // Splitter auf den wahrscheinlichsten Halteposten, bevor die Gruppe hineingeht
+      if (has('frag') && d >= 12 && d <= 32 && !inSite) {
+        const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
+        const h = this.holdPosts(si, c, ri)[0];
+        if (h && !matesNear(h.pos, 7)) return { kind: 'frag', target: { x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z }, key: `frag${si}`, max: 1 };
       }
       // Verteidiger halten den Zugang → Blitz zwischen Zugang und Platzmitte, hoch über Kopf (in ihrem Blickfeld)
       if (has('flash') && !flashBusy && !inSite && d >= 7 && d <= 18)
@@ -444,7 +470,10 @@ export class BotBrain {
       if (want.key) {
         let u = UTIL.get(sim);
         if (!u) UTIL.set(sim, (u = new Map()));
-        if ((u.get(this.utilKey(want.key)) ?? 0) >= (want.max ?? 1)) return false;
+        if ((u.get(this.utilKey(want.key)) ?? 0) >= (want.max ?? 1)) {
+          if (want.kind === 'smoke') this.smokeTry++;
+          return false;
+        }
       }
       this.nade = { ...want, phase: 'stop', plan: null, until: now + 3.5, swAt: 0, cookEnd: 0 };
     }
@@ -475,7 +504,8 @@ export class BotBrain {
         const tooClose = plan && own < (n.kind === 'frag' ? 11 : n.kind === 'flash' || n.kind === 'fire' ? 6 : 0);
         if (!plan || friendly || tooClose) {
           this.nade = null;
-          this.lastNadeAt = now - 2; // anderer Wurf erst später wieder prüfen
+          this.lastNadeAt = now - (n.kind === 'smoke' ? 4 : 2); // anderer Wurf erst später wieder prüfen
+          if (n.kind === 'smoke') this.smokeTry++;
           return false;
         }
         n.plan = plan;
@@ -839,7 +869,9 @@ export class BotBrain {
         const c = { x: (site.zone.min.x + site.zone.max.x) / 2, y: site.zone.min.y + 1, z: (site.zone.min.z + site.zone.max.z) / 2 };
         if (p.hasBomb) {
           const inSite = p.move.pos.x > site.zone.min.x + 1 && p.move.pos.x < site.zone.max.x - 1 && p.move.pos.z > site.zone.min.z + 1 && p.move.pos.z < site.zone.max.z - 1;
-          return { pos: c, use: inSite && p.move.onGround, walk: false };
+          if (inSite) this.attackGo(mode.round);
+          const way = inSite ? null : this.attackWay(siteIdx, mode, 0, now);
+          return way ?? { pos: c, use: inSite && p.move.onGround, walk: false };
         }
         // Begleiter: meist mit der Bombe, je nach Runde drücken 1–2 den anderen Platz (bindet Verteidiger)
         const split = hash32(mode.round, 313) % 3; // 0: alle zusammen, 1: einer, 2: zwei am anderen Platz
@@ -849,7 +881,10 @@ export class BotBrain {
         const tgt = lurk ? sites[(siteIdx + 1) % sites.length] : site;
         const tc = { x: (tgt.zone.min.x + tgt.zone.max.x) / 2, y: tgt.zone.min.y + 1, z: (tgt.zone.min.z + tgt.zone.max.z) / 2 };
         const off = ((p.id * 37) % 7) - 3;
-        return { pos: { x: tc.x + off, y: tc.y, z: tc.z - off }, walk: false };
+        // Zange: in zwei von drei Runden kommen zwei der Begleiter auf einem anderen Weg zum selben Platz
+        const flank = !lurk && hash32(mode.round, 577) % 3 > 0 && oi >= others.length - 2;
+        const way = this.attackWay(lurk ? (siteIdx + 1) % sites.length : siteIdx, mode, flank ? 1 : 0, now, lurk);
+        return way ?? { pos: { x: tc.x + off, y: tc.y, z: tc.z - off }, walk: false };
       }
       // Verteidiger: gleichmäßig auf die Plätze aufteilen, in Anlaufrichtung der Angreifer schauen
       const mates = [...sim.players.values()].filter((o) => o.team === 2 && o.bot).sort((a, b) => a.id - b.id);
@@ -876,11 +911,15 @@ export class BotBrain {
       if (!site) return { pos: null, walk: false };
       const c = { x: (site.zone.min.x + site.zone.max.x) / 2, y: site.zone.min.y + 1, z: (site.zone.min.z + site.zone.max.z) / 2 };
       // Haltepunkt: vom Platzzentrum ein Stück Richtung Anlauf (Engstelle im Blick, Angreifer kommen einzeln)
-      const entry = this.siteEntry(si, c);
-      const posts = sim.map.botPosts ? this.holdPosts(si, c) : [];
+      // Mitspieler am selben Platz bewachen verschiedene Zugänge, jede Runde anders verteilt
+      const routes = siteRoutes(sim.map, sim.nav, si);
+      const slot = Math.floor(ord / Math.max(1, sites.length)) + (si === ord % Math.max(1, sites.length) ? 0 : 2);
+      const ri = routes.length ? (slot + hash32(mode.round, 71 + si)) % Math.min(routes.length, 3) : 0;
+      const entry = routes[ri]?.entry ?? null;
+      const posts = sim.map.botPosts ? this.holdPosts(si, c, ri) : [];
       if (posts.length) {
         // jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
-        const post = posts[(hash32(mode.round, 71 + si) + Math.floor(ord / Math.max(1, sites.length)) + (si === ord % Math.max(1, sites.length) ? 0 : 2)) % posts.length];
+        const post = posts[(hash32(mode.round, 71 + si) + slot) % posts.length];
         return this.holdAround(post.pos, now, 1, post.look);
       }
       const t = sim.map.botHold ?? HOLD_T;
@@ -964,8 +1003,10 @@ export class BotBrain {
       // mit Fokus nur leicht pendeln (±15°), damit der vorgezielte Winkel auch wirklich gehalten wird
       const jitter = ((hash32(p.id, Math.floor(now / 2.5)) % 100) / 100 - 0.5) * (focus ? 30 : 70) * DEG;
       if (focus) {
-        const a = anglesFromDir({ x: focus.x - p.move.pos.x, y: 0, z: focus.z - p.move.pos.z });
-        return { pos: null, walk: true, look: { yaw: a.yaw + jitter, pitch: 0 } };
+        // Höhe nur bei Zugängen auf einer anderen Ebene (Balkon, Rampe), sonst Blick waagerecht
+        const dy = focus.y - p.move.pos.y;
+        const a = anglesFromDir({ x: focus.x - p.move.pos.x, y: Math.abs(dy) > 1.5 ? dy : 0, z: focus.z - p.move.pos.z });
+        return { pos: null, walk: true, look: { yaw: a.yaw + jitter, pitch: a.pitch } };
       }
       const ang = (hash32(p.id, Math.floor(now / 2.5)) % 628) / 100;
       return { pos: null, walk: true, look: { yaw: ang, pitch: 0 } };
@@ -1054,23 +1095,86 @@ export class BotBrain {
     return res;
   }
 
-  /** Halteposten an Bombenplatz si: Punkte mit Deckung vor weiten Sichtlinien des Anlaufwegs, beste zuerst, ≥ 3,5 m auseinander */
-  private holdPosts(si: number, c: Vec3): HoldPost[] {
+  private attackGo(round: number) {
+    ATTACK.set(this.sim, { round, since: this.sim.time, go: true });
+  }
+
+  /**
+   * Nächstes Ziel auf dem Angriffsweg zu Platz `si`. Jede Runde nimmt das Team einen anderen Weg, kurze Wege öfter
+   * als lange. `alt` = 1: ein anderer Weg als die Hauptgruppe. Vor dem Platz sammeln sich alle Gruppen und gehen
+   * gemeinsam hinein (wer allein unterwegs ist, `lone`, wartet nicht). null = am Platz oder kein Umweg nötig.
+   */
+  private attackWay(si: number, mode: BombMode, alt: number, now: number, lone = false): { pos: Vec3 | null; walk: boolean; look?: { yaw: number; pitch: number } } | null {
+    const sim = this.sim,
+      pos = this.p.move.pos,
+      round = mode.round;
+    const routes = siteRoutes(sim.map, sim.nav, si);
+    if (!routes.length) return null;
+    const pick = (salt: number, skip: number) => {
+      const w = routes.map((r, k) => (k === skip ? 0 : (routes[0].length / r.length) ** 4));
+      let x = ((hash32(round, salt, si) % 1000) / 1000) * w.reduce((a, b) => a + b, 0);
+      for (let k = 0; k < w.length; k++) if ((x -= w[k]) < 0) return k;
+      return skip === 0 ? w.length - 1 : 0;
+    };
+    let ri = pick(911, -1);
+    if (alt && routes.length > 1) ri = pick(647, ri);
+    const key = `${round}/${si}/${ri}`;
+    const d = (q: Vec3) => Math.hypot(q.x - pos.x, q.z - pos.z) + (Math.abs(q.y - pos.y) > 2.2 ? 12 : 0);
+    if (this.route?.key !== key) {
+      const { way, stage } = routes[ri];
+      let i = 0;
+      for (let k = 1; k < way.length; k++) if (d(way[k]) < d(way[i])) i = k;
+      this.route = { key, way, i, stage };
+    }
+    const r = this.route;
+    // Am Sammelpunkt: warten, bis alle lebenden Mitspieler dieses Angriffs da sind, Kontakt gemeldet wird oder die Zeit reicht
+    let st = ATTACK.get(sim);
+    if (st?.round !== round) ATTACK.set(sim, (st = { round, since: -1, go: false }));
+    if (!lone && !st.go && r.i > r.stage) {
+      if (st.since < 0) st.since = now;
+      const group = [...sim.players.values()].filter((o) => o.team === 1 && o.bot && o.alive);
+      const ready = group.every((o) => {
+        const q = (o.brain as BotBrain | undefined)?.route;
+        return !q || !q.key.startsWith(`${round}/${si}/`) || q.i > q.stage;
+      });
+      const intel = INTEL.get(sim)?.[1];
+      // wer noch Rauch hat, bekommt vor dem gemeinsamen Vorstoß Zeit für den Wurf
+      const util = group.some((o) => !!(o.brain as BotBrain | undefined)?.nade || (now - st.since < STAGE_UTIL && o.gun.grenades.includes('smoke')));
+      if ((ready && !util) || now - st.since > STAGE_WAIT || (intel && intel.t > st.since && now - intel.t < 2) || now - mode.roundStart > 60) st.go = true;
+      else {
+        const next = r.way[Math.min(r.i, r.way.length - 1)];
+        const a = anglesFromDir({ x: next.x - pos.x, y: 0, z: next.z - pos.z });
+        return { pos: null, walk: true, look: { yaw: a.yaw, pitch: 0 } };
+      }
+    }
+    // erreichte und durch Verfolgung übersprungene Wegpunkte abhaken
+    for (let k = Math.min(r.way.length - 1, r.i + 3); k >= r.i; k--)
+      if (d(r.way[k]) < 4) {
+        r.i = k + 1;
+        break;
+      }
+    // letzter Wegpunkt = Platzmitte (dorthin führt das eigentliche Ziel); weit abgekommen → direkter Weg
+    if (r.i >= r.way.length - 1 || d(r.way[r.i]) > 30) return null;
+    return { pos: r.way[r.i], walk: false };
+  }
+
+  /** Halteposten an Bombenplatz si gegen Angriffsweg ri: Punkte mit Deckung vor weiten Sichtlinien des Anlaufwegs, beste zuerst, ≥ 3,5 m auseinander */
+  private holdPosts(si: number, c: Vec3, ri: number): HoldPost[] {
     const { sim } = this;
-    const key = `${sim.map.id}/${si}`;
+    const key = `${sim.map.id}/${si}/${ri}`;
     const had = POSTS.get(key);
     if (had) return had;
     const nav = sim.nav;
-    const sp = sim.map.spawns[1][0]?.pos;
     const res: HoldPost[] = [];
-    const path = sp ? nav.path(nav.nearest(sp, 6), nav.nearest(c, 6, true)) : null;
-    if (path && path.length > 1) {
-      // Anlaufweg auf ~1,8 m ausdünnen
+    const wp = siteRoutes(sim.map, nav, si)[ri]?.way ?? [];
+    if (wp.length > 1) {
+      // Anlaufweg auf ~1,8 m verdichten
       const way: Vec3[] = [];
-      for (const n of path) {
-        const q = nav.pos(n),
-          l = way[way.length - 1];
-        if (!l || Math.hypot(q.x - l.x, q.z - l.z) >= 1.8) way.push(q);
+      for (let i = 0; i < wp.length; i++) {
+        const a = wp[Math.max(0, i - 1)],
+          b = wp[i];
+        const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 1.8));
+        for (let k = 1; k <= n; k++) way.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
       }
       const found: (HoldPost & { cost: number })[] = [];
       const seen = new Set<number>();
@@ -1091,33 +1195,6 @@ export class BotBrain {
       for (const f of found) if (res.length < 6 && res.every((o) => Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z) >= 3.5)) res.push({ pos: f.pos, look: f.look });
     }
     POSTS.set(key, res);
-    return res;
-  }
-
-  /** Anlaufpunkt der Angreifer zu Bombenplatz si: Wegpunkt ~16 m vor dem Platz auf dem Navigationspfad vom Angreifer-Spawn. */
-  private siteEntry(si: number, c: Vec3): Vec3 | null {
-    let cache = ENTRY_CACHE.get(this.sim);
-    if (!cache) ENTRY_CACHE.set(this.sim, (cache = new Map()));
-    if (cache.has(si)) return cache.get(si)!;
-    const nav = this.sim.nav;
-    const sp = this.sim.map.spawns[1][0]?.pos;
-    let res: Vec3 | null = null;
-    if (sp) {
-      const path = nav.path(nav.nearest(sp, 6), nav.nearest(c, 6, true));
-      if (path && path.length > 1) {
-        let acc = 0;
-        res = nav.pos(path[0]);
-        for (let i = path.length - 1; i > 0; i--) {
-          const a = nav.pos(path[i]), b = nav.pos(path[i - 1]);
-          acc += Math.hypot(a.x - b.x, a.z - b.z);
-          if (acc >= 16) {
-            res = b;
-            break;
-          }
-        }
-      }
-    }
-    cache.set(si, res);
     return res;
   }
 

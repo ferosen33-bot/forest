@@ -50,7 +50,7 @@ function floorAt(W: Solids, buckets: Map<number, Brush[]>, x: number, z: number)
   for (const t of tops) {
     if (t.overlay && t.y > 0.05) continue; // nur dünne Bodenbeläge zählen als Oberfläche
     const y = t.y;
-    if (W.solid(x, y + 0.08, z) || W.solid(x, y + 0.9, z) || W.solid(x, y + 1.75, z)) continue;
+    if (W.solid(x, y + 0.08, z) || W.solid(x, y + 0.45, z) || W.solid(x, y + 0.9, z) || W.solid(x, y + 1.0, z) || W.solid(x, y + 1.75, z)) continue;
     // Bodenbelag knapp darüber (0,012) hat Vorrang vor der Grundplatte darunter
     return { y, mat: t.mat };
   }

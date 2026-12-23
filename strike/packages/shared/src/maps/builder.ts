@@ -22,6 +22,15 @@ export const zone = (x0: number, y0: number, z0: number, x1: number, y1: number,
   max: V(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)),
 });
 
+const floorOf = (x0: number, z0: number, x1: number, z1: number, y: number, roof?: number) => ({
+  x0: Math.min(x0, x1),
+  z0: Math.min(z0, z1),
+  x1: Math.max(x0, x1),
+  z1: Math.max(z0, z1),
+  y,
+  ...(roof ? { roof } : {}),
+});
+
 export interface Opening {
   from: number;
   to: number;
@@ -43,6 +52,15 @@ export interface Area {
   noSidewalk?: boolean;
   mat?: MaterialId;
   roofMat?: MaterialId;
+  /**
+   * Obergeschoss: Material des Baukörpers unter dem Boden und über dem Dach. Von der Straße aus wirkt der Bereich
+   * damit wie ein Stück Haus (Bodenbelag `mat` nur innen, 0,1 m dick).
+   */
+  base?: MaterialId;
+  /** Mit `base`: Höhe des Aufbaus über der Dachplatte (Standard 1,2 m) */
+  cap?: number;
+  /** Mindesthöhe der Nachbarhäuser über Boden/Dach dieses Bereichs (Standard 4,5 m) */
+  rise?: number;
 }
 
 export interface FillStyle {
@@ -95,6 +113,7 @@ export class MapBuilder {
       bombsites: [],
       buyzones: { 1: [], 2: [] },
       callouts: [],
+      floors: [],
     };
   }
 
@@ -202,8 +221,55 @@ export class MapBuilder {
     this.def.buyzones[team].push(zone(x0, y - 2, z0, x1, y + 6, z1));
   }
 
-  callout(name: string, x0: number, z0: number, x1: number, z1: number, y = 0) {
-    this.def.callouts.push({ name, zone: zone(x0, y - 2, z0, x1, y + 8, z1) });
+  /** `h`: Höhe des Bereichs. Übereinander liegende Orte bekommen eine kleine Höhe, der obere steht zuerst. */
+  callout(name: string, x0: number, z0: number, x1: number, z1: number, y = 0, h = 8) {
+    this.def.callouts.push({ name, zone: zone(x0, y - (h < 8 ? 0.6 : 2), z0, x1, y + h, z1) });
+  }
+
+  /**
+   * Begehbare Platte über einem anderen Weg (Brücke, Balkon, Galerie). `y` = Oberkante. Höhe darunter: y − t.
+   */
+  deck(x0: number, z0: number, x1: number, z1: number, y: number, mat: MaterialId, t = 0.35, under?: MaterialId) {
+    if (under) {
+      this.box(x0, y - t, z0, x1, y - 0.06, z1, under);
+      this.box(x0, y - 0.06, z0, x1, y, z1, mat);
+    } else this.box(x0, y - t, z0, x1, y, z1, mat);
+    this.def.floors.push(floorOf(x0, z0, x1, z1, y));
+  }
+
+  /** Brüstung mit Handlauf entlang einer Achse, 1 m hoch: davor stehend sieht man darüber, geduckt nicht. */
+  parapet(axis: 'x' | 'z', a0: number, a1: number, c: number, y: number, mat: MaterialId, rail: MaterialId = 'sandstone_dark', h = 1, t = 0.18) {
+    const p0 = Math.min(a0, a1),
+      p1 = Math.max(a0, a1);
+    if (axis === 'x') {
+      this.box(p0, y, c - t / 2, p1, y + h - 0.08, c + t / 2, mat);
+      this.box(p0, y + h - 0.08, c - t / 2 - 0.04, p1, y + h, c + t / 2 + 0.04, rail);
+    } else {
+      this.box(c - t / 2, y, p0, c + t / 2, y + h - 0.08, p1, mat);
+      this.box(c - t / 2 - 0.04, y + h - 0.08, p0, c + t / 2 + 0.04, y + h, p1, rail);
+    }
+  }
+
+  /**
+   * Wand mit gerahmten Öffnungen (Fenster/Türen): wie wallX/wallZ, dazu Laibung und Fensterbank, die 5 cm vorstehen.
+   * Der Rahmen kollidiert, damit Optik und Schusslinie übereinstimmen.
+   */
+  facadeWall(axis: 'x' | 'z', a0: number, a1: number, c: number, h: number, t: number, mat: MaterialId, openings: Opening[], y0 = 0, frame: MaterialId = 'sandstone_dark') {
+    if (axis === 'x') this.wallX(a0, a1, c, h, t, mat, openings, y0);
+    else this.wallZ(a0, a1, c, h, t, mat, openings, y0);
+    const w = 0.12,
+      d = t / 2 + 0.05;
+    const put = (s0: number, s1: number, yb: number, yt: number) => {
+      if (axis === 'x') this.box(s0, y0 + yb, c - d, s1, y0 + yt, c + d, frame);
+      else this.box(c - d, y0 + yb, s0, c + d, y0 + yt, s1, frame);
+    };
+    for (const o of openings) {
+      const bot = o.bottom ?? 0;
+      put(o.from - w, o.from, bot, o.top + w);
+      put(o.to, o.to + w, bot, o.top + w);
+      put(o.from, o.to, o.top, o.top + w);
+      if (o.bottom) put(o.from - w, o.to + w, bot - w, bot);
+    }
   }
 
   /** Überdachte Bereiche (aus layout), für furnishInteriors() */
@@ -226,6 +292,8 @@ export class MapBuilder {
       this.def.brushes.some((b) => !b.noCollide && b.max.y > y0 + 0.05 && b.min.y < y1 && b.min.x < x1 && b.max.x > x0 && b.min.z < z1 && b.max.z > z0) ||
       this.def.ramps.some((r) => r.min.x < x1 + 0.5 && r.max.x > x0 - 0.5 && r.min.z < z1 + 0.5 && r.max.z > z0 - 0.5) ||
       this.def.dynamics.some((d) => d.min.x < x1 + 1.5 && d.max.x > x0 - 1.5 && d.min.z < z1 + 1.5 && d.max.z > z0 - 1.5);
+    // Wandteppiche nicht zustellen
+    const rugs = this.def.decor.filter((d) => d.kind === 'rug' && d.size && d.size.y > 0.5);
     let n = 0;
     for (const a of this.interiors) {
       const y = a.y ?? 0;
@@ -272,6 +340,7 @@ export class MapBuilder {
           const fx = [fx0 - Math.abs(sd.u[0]) * 0.25 - (sd.nrm[0] < 0 ? 0.9 : 0), fx1 + Math.abs(sd.u[0]) * 0.25 + (sd.nrm[0] > 0 ? 0.9 : 0)];
           const fz = [fz0 - Math.abs(sd.u[1]) * 0.25 - (sd.nrm[1] < 0 ? 0.9 : 0), fz1 + Math.abs(sd.u[1]) * 0.25 + (sd.nrm[1] > 0 ? 0.9 : 0)];
           if (ok && busy(fx[0], y, fz[0], fx[1], y + hgt, fz[1])) ok = false;
+          if (ok && rugs.some((r) => Math.abs(r.pos.y - y) < 3 && r.pos.x > fx0 - 0.9 && r.pos.x < fx1 + 0.9 && r.pos.z > fz0 - 0.9 && r.pos.z < fz1 + 0.9)) ok = false;
           if (ok && spawns.some((sp) => Math.hypot(sp.pos.x - cx, sp.pos.z - cz) < 6)) ok = false;
           if (ok && this.def.bombsites.some((bs) => cx > bs.zone.min.x - 1 && cx < bs.zone.max.x + 1 && cz > bs.zone.min.z - 1 && cz < bs.zone.max.z + 1)) ok = false;
           if (!ok) {
@@ -498,6 +567,8 @@ export class MapBuilder {
    */
   layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
     this.interiors.push(...areas.filter((a) => a.roof));
+    // Laufflächen für die Minimap; spätere Bereiche überdecken frühere
+    for (const a of areas) this.def.floors.push(floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof));
     const half = this.def.bounds.max.x;
     const n = Math.round((half * 2) / cell);
     const idx = (i: number, j: number) => j * n + i;
@@ -543,14 +614,14 @@ export class MapBuilder {
             const hsh = hash32(bi, bj, 77);
             const h = fill.hMin + ((hsh % 1000) / 1000) * (fill.hMax - fill.hMin);
             // Höhe muss benachbarte erhöhte Flächen deutlich überragen
-            let nearY = 0;
+            let nearY = 4.5;
             for (let j = Math.max(0, bj - 1); j < Math.min(n, ej + 1); j++)
               for (let i = Math.max(0, bi - 1); i < Math.min(n, ei + 1); i++) {
                 const a = walk[idx(i, j)];
-                if (a >= 0) nearY = Math.max(nearY, (areas[a].y ?? 0) + (areas[a].roof ?? 0));
+                if (a >= 0) nearY = Math.max(nearY, (areas[a].y ?? 0) + (areas[a].roof ?? 0) + (areas[a].rise ?? 4.5));
               }
             const mat = fill.mats[(hsh >>> 10) % fill.mats.length];
-            const top = Math.max(h, nearY + 4.5);
+            const top = Math.max(h, nearY);
             const b = this.box(X(bi), 0, X(bj), X(ei), Math.round(top * 2) / 2, X(ej), mat);
             if (fill.trim) this.box(X(bi) - 0.12, b.max.y, X(bj) - 0.12, X(ei) + 0.12, b.max.y + 0.35, X(ej) + 0.12, fill.trim, { style: 'trim', noCollide: true });
           }
@@ -558,22 +629,34 @@ export class MapBuilder {
     );
 
     // Erhöhte Plattformen & Dächer
+    const levelKey = (a: Area) => [a.y ?? 0, a.roof ?? 0, a.mat ?? '', a.roofMat ?? '', a.base ?? '', a.cap ?? ''].join('|');
     const levels = new Map<string, Area>();
     areas.forEach((a) => {
-      if ((a.y ?? 0) > 0 || a.roof) levels.set(`${a.y ?? 0}|${a.roof ?? 0}|${a.mat ?? ''}|${a.roofMat ?? ''}`, a);
+      if ((a.y ?? 0) > 0 || a.roof) levels.set(levelKey(a), a);
     });
     for (const [key, proto] of levels) {
       greedy(
         (i, j) => {
           const a = walk[idx(i, j)];
           if (a < 0) return false;
-          const ar = areas[a];
-          return `${ar.y ?? 0}|${ar.roof ?? 0}|${ar.mat ?? ''}|${ar.roofMat ?? ''}` === key;
+          return levelKey(areas[a]) === key;
         },
         (i0, j0, i1, j1) => {
           const y = proto.y ?? 0;
-          if (y > 0) this.box(X(i0), 0, X(j0), X(i1), y, X(j1), proto.mat ?? fill.mats[0]);
-          if (proto.roof) this.box(X(i0), y + proto.roof, X(j0), X(i1), y + proto.roof + 0.6, X(j1), proto.roofMat ?? 'concrete_dark');
+          const base = proto.base;
+          if (y > 0 && base) {
+            this.box(X(i0), 0, X(j0), X(i1), y - 0.1, X(j1), base);
+            this.box(X(i0), y - 0.1, X(j0), X(i1), y, X(j1), proto.mat ?? base);
+          } else if (y > 0) this.box(X(i0), 0, X(j0), X(i1), y, X(j1), proto.mat ?? fill.mats[0]);
+          if (proto.roof) {
+            const top = y + proto.roof;
+            this.box(X(i0), top, X(j0), X(i1), top + 0.6, X(j1), proto.roofMat ?? 'concrete_dark');
+            if (base) {
+              const cap = top + 0.6 + (proto.cap ?? 1.2);
+              this.box(X(i0), top + 0.6, X(j0), X(i1), cap, X(j1), base);
+              if (fill.trim) this.box(X(i0) - 0.12, cap, X(j0) - 0.12, X(i1) + 0.12, cap + 0.35, X(j1) + 0.12, fill.trim, { style: 'trim', noCollide: true });
+            }
+          }
         },
       );
     }

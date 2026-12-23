@@ -393,6 +393,16 @@ select:focus {
   box-shadow: 0 0 0 1px rgba(127, 230, 255, 0.25);
   clip-path: var(--chamfer-sm);
 }
+/* Ortsname unter der Minimap */
+.place {
+  min-height: 18px;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #dff6ff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
 .roundbar {
   gap: 0;
 }
@@ -1720,6 +1730,7 @@ select:focus {
 }
 /* solange nur die Vorstellung zeigen, Minimap und Fadenkreuz lägen darüber */
 .hud:has(.intro) .minimap,
+.hud:has(.intro) .place,
 .hud:has(.intro) .xh-wrap {
   opacity: 0;
 }

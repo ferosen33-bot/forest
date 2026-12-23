@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOMB_MAPS, NavGrid, Simulation, ZOMBIE_MAPS } from '../src';
+import { BOMB_MAPS, CollisionWorld, getMap, NavGrid, Simulation, ZOMBIE_MAPS } from '../src';
 
 describe('Wegsuche', () => {
   it('Ziele liegen auf begehbarem Boden, nicht auf Tischen oder Kisten (alle Bombenmaps, beide Plätze)', () => {
@@ -79,4 +79,25 @@ describe('Wegsuche', () => {
       expect(reached, mapId).toBeGreaterThan(100);
     }
   }, 30000);
+});
+
+describe('Navigation über mehrere Ebenen', () => {
+  for (const id of [...BOMB_MAPS, ...ZOMBIE_MAPS]) {
+    it(`${id}: kein Sprung nach unten durch einen Boden hindurch`, () => {
+      const map = getMap(id);
+      const nav = new NavGrid(map, new CollisionWorld(map));
+      const solids = map.brushes.filter((b) => !b.noCollide);
+      const bad: string[] = [];
+      for (let a = 0; a < nav.size; a++) {
+        const p = nav.pos(a);
+        for (const b of nav.adj[a]) {
+          const q = nav.pos(b);
+          if (p.y - q.y < 1.2) continue;
+          const f = solids.find((s) => q.x > s.min.x && q.x < s.max.x && q.z > s.min.z && q.z < s.max.z && s.max.y > q.y + 0.1 && s.min.y < p.y + 1.5);
+          if (f) bad.push(`${p.x},${p.y},${p.z} → ${q.x},${q.y},${q.z} durch ${f.mat}`);
+        }
+      }
+      expect(bad.slice(0, 5)).toEqual([]);
+    });
+  }
 });

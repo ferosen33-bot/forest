@@ -196,6 +196,52 @@ export const SIGN_BG: Record<SignGroup, RGB[]> = {
 };
 export const signCell = (g: SignGroup, i: number) => SIGN_GROUPS.indexOf(g) * 8 + (i % 8);
 
+/**
+ * Bauteile, die in eine quer stehende Wand, Brüstung oder Decke ragen (Treppenhäuser, Galerien), enden an deren
+ * Oberfläche: abgeschnitten wird auf der Achse, auf der am wenigsten verloren geht.
+ */
+function trimToSolids(boxes: FacadeBox[], solids: Pick<Brush, 'min' | 'max'>[]): FacadeBox[] {
+  const e = 0.002,
+    cell = 8;
+  const grid = new Map<number, number[]>();
+  const key = (i: number, j: number) => (i + 64) * 4096 + j + 64;
+  solids.forEach((s, n) => {
+    for (let i = Math.floor(s.min.x / cell); i <= Math.floor(s.max.x / cell); i++)
+      for (let j = Math.floor(s.min.z / cell); j <= Math.floor(s.max.z / cell); j++) {
+        const k = key(i, j);
+        grid.get(k)?.push(n) ?? grid.set(k, [n]);
+      }
+  });
+  const res: FacadeBox[] = [];
+  next: for (const b of boxes) {
+    const min = [...b.min] as FacadeBox['min'],
+      max = [...b.max] as FacadeBox['max'];
+    let cut = false;
+    for (let i = Math.floor(b.min[0] / cell); i <= Math.floor(b.max[0] / cell); i++)
+      for (let j = Math.floor(b.min[2] / cell); j <= Math.floor(b.max[2] / cell); j++)
+        for (const n of grid.get(key(i, j)) ?? []) {
+          const lo = [solids[n].min.x, solids[n].min.y, solids[n].min.z],
+            hi = [solids[n].max.x, solids[n].max.y, solids[n].max.z];
+          if (![0, 1, 2].every((a) => min[a] + e < hi[a] && max[a] - e > lo[a])) continue;
+          let best = 0,
+            axis = 0,
+            low = false;
+          for (const a of [0, 1, 2]) {
+            const len = max[a] - min[a];
+            if ((hi[a] - min[a]) / len < 1 - best) (best = 1 - (hi[a] - min[a]) / len), (axis = a), (low = true);
+            if ((max[a] - lo[a]) / len < 1 - best) (best = 1 - (max[a] - lo[a]) / len), (axis = a), (low = false);
+          }
+          if (best <= 0) continue next; // steckt ganz drin
+          if (low) min[axis] = hi[axis];
+          else max[axis] = lo[axis];
+          if (max[axis] - min[axis] < 0.02) continue next;
+          cut = true;
+        }
+    res.push(cut ? { ...b, min, max } : b);
+  }
+  return res;
+}
+
 /** Plant alle Fassaden-Boxen einer Map (rein, deterministisch). */
 export function facadeBoxes(map: MapDef): FacadeBox[] {
   return facadePlan(map).boxes;
@@ -221,6 +267,12 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
   // Wandmontierte Deko (Klimageräte, Schilder, Markisen, Rohre, Kabel …) als Hindernis, damit nichts überlappt
   const deco: Brush[] = [];
   for (const d of map.decor) {
+    if (d.kind === 'rug' && d.size && d.size.y > 0.5) {
+      // Wandteppich (Position = Unterkante)
+      const r = d.size.x / 2 + 0.1;
+      deco.push({ min: { x: d.pos.x - r, y: d.pos.y - 0.1, z: d.pos.z - r }, max: { x: d.pos.x + r, y: d.pos.y + d.size.y + 0.1, z: d.pos.z + r }, mat: 'clip' });
+      continue;
+    }
     if (!WALL_DECOR.has(d.kind)) continue;
     const s = d.size ?? { x: 1.2, y: 1.2, z: 1.2 };
     const r = Math.max(s.x, s.z) / 2 + 0.35;
@@ -1108,7 +1160,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
   /** Öffnungen der Lüftungsrohre auf den Dächern (Dampf in ambient.ts) */
   const vents: [number, number, number][] = [];
   roofDressing(map, style, W, out, reach, vents);
-  return { boxes: out, spots, signs, halos, vents };
+  return { boxes: trimToSolids(out, [...solidList, ...map.dynamics]), spots, signs, halos, vents };
 }
 
 // ------------------------------------------------------------------ Dächer: Brüstungen und Aufbauten

@@ -146,6 +146,7 @@ export type DecorKind =
   | 'floodlight'
   | 'turbine'
   | 'flag'
+  | 'rug'
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -166,7 +167,23 @@ export type CoverPropKind =
   | 'tankpair'
   | 'generator'
   | 'tyres'
-  | 'trashbags';
+  | 'trashbags'
+  // Einrichtung (Möbel, Marktstand)
+  | 'table_round'
+  | 'stool'
+  | 'bench'
+  | 'daybed'
+  | 'cabinet'
+  | 'pot'
+  | 'basket'
+  | 'winebarrel'
+  | 'desk'
+  | 'armchair'
+  | 'sofa'
+  | 'toolchest'
+  | 'milcrate'
+  | 'coffeetable'
+  | 'stall';
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
@@ -249,6 +266,15 @@ export interface DynamicBrush extends Brush {
   startOpen?: boolean;
 }
 
+export interface MapFloor {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  y: number;
+  roof?: number;
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -278,6 +304,8 @@ export interface MapDef {
   buyzones: { 1: Zone[]; 2: Zone[] };
   /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
   callouts: { name: string; zone: Zone }[];
+  /** Laufflächen (Boden in Höhe y, optional überdacht) für die Minimap; spätere Einträge liegen über früheren */
+  floors: MapFloor[];
   targets?: TrainingTarget[];
   /**
    * `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance).

@@ -61,6 +61,21 @@ const PROPS = {
   covered_car: { src: 'covered_car/covered_car.gltf', fit: 'meters', length: 4.6, profile: true, simplify: 0.5 },
   tyre: { src: 'old_tyre/old_tyre.gltf', fit: 'meters', simplify: 0.35 },
   trashbag: { src: 'trashbag/trashbag.gltf', fit: 'meters', simplify: 0.25 },
+  // Einrichtung der Obergeschosse und Hallen (Poly Haven, CC0).
+  table_round: { src: 'round_wooden_table_02/round_wooden_table_02.gltf', fit: 'meters', tex: 512 },
+  stool: { src: 'WoodenTable_02/WoodenTable_02.gltf', fit: 'meters', tex: 512 },
+  bench: { src: 'painted_wooden_sofa/painted_wooden_sofa.gltf', fit: 'meters', tex: 512, simplify: 0.5 },
+  daybed: { src: 'vintage_day_bed/vintage_day_bed.gltf', fit: 'meters', tex: 512 },
+  cabinet: { src: 'painted_wooden_cabinet/painted_wooden_cabinet.gltf', fit: 'meters', tex: 512 },
+  pot: { src: 'planter_pot_clay/planter_pot_clay.gltf', fit: 'meters', tex: 512, height: 0.42 },
+  basket: { src: 'wicker_basket_02/wicker_basket_02.gltf', fit: 'meters', tex: 512, simplify: 0.3 },
+  winebarrel: { src: 'wine_barrel_01/wine_barrel_01.gltf', fit: 'meters', tex: 512, simplify: 0.4 },
+  desk: { src: 'metal_office_desk/metal_office_desk.gltf', fit: 'meters', tex: 512, simplify: 0.5 },
+  armchair: { src: 'modern_arm_chair_01/modern_arm_chair_01.gltf', fit: 'meters', tex: 512, simplify: 0.5 },
+  sofa: { src: 'sofa_02/sofa_02.gltf', fit: 'meters', tex: 512 },
+  toolchest: { src: 'metal_tool_chest/metal_tool_chest.gltf', fit: 'meters', tex: 512, simplify: 0.4 },
+  milcrate: { src: 'old_military_crate/old_military_crate.gltf', fit: 'meters', tex: 512, simplify: 0.5 },
+  coffeetable: { src: 'modern_coffee_table_01/modern_coffee_table_01.gltf', fit: 'meters', tex: 512, simplify: 0.6 },
 };
 
 const srcDir = process.argv[2];

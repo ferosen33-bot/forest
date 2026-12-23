@@ -205,7 +205,8 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
           const x = e.a[0] + dx * tt + e.n[0] * off,
             z = e.a[1] + dz * tt + e.n[1] * off;
           const fy = floorAt(x, z, e.y);
-          if (fy === null) continue;
+          // nichts wächst auf Brücken, Balkonen und Galerien (darunter ist Luft)
+          if (fy === null || (fy > 1.5 && !s.solid(x, fy - 0.8, z))) continue;
           if (grass.length >= gMax) break;
           grass.push({ x, y: fy, z, h: st.height[0] + rnd(...k, 20 + i) * (st.height[1] - st.height[0]), rot: rnd(...k, 30 + i) * Math.PI * 2, shade: rnd(...k, 40 + i) });
         }

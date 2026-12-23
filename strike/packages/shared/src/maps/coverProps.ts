@@ -95,6 +95,40 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
     { hx: 0.28, y0: 0, y1: 0.49, z0: 0.04, z1: 0.6 },
   ],
   trashbags: [{ hx: 0.42, y0: 0, y1: 0.42, z0: -0.42, z1: 0.42 }],
+  // Einrichtung: Rückenlehnen liegen auf der Seite −Z, Schränke und Tische sind voll
+  table_round: [{ hx: 0.38, y0: 0, y1: 0.746, z0: -0.38, z1: 0.38 }],
+  stool: [{ hx: 0.15, y0: 0, y1: 0.418, z0: -0.15, z1: 0.15 }],
+  bench: [
+    { hx: 1.2, y0: 0, y1: 0.56, z0: -0.39, z1: 0.38 },
+    { hx: 1.2, y0: 0.56, y1: 1.02, z0: -0.39, z1: -0.28 },
+  ],
+  daybed: [
+    { hx: 0.97, y0: 0, y1: 0.52, z0: -0.42, z1: 0.42 },
+    { hx: 0.8, y0: 0.52, y1: 1.02, z0: -0.42, z1: -0.3 },
+  ],
+  cabinet: [{ hx: 0.59, y0: 0, y1: 1.18, z0: -0.3, z1: 0.3 }],
+  pot: [{ hx: 0.23, y0: 0, y1: 0.42, z0: -0.23, z1: 0.23 }],
+  basket: [{ hx: 0.17, y0: 0, y1: 0.2, z0: -0.12, z1: 0.12 }],
+  winebarrel: [{ hx: 0.34, y0: 0, y1: 0.87, z0: -0.34, z1: 0.34 }],
+  desk: [{ hx: 0.99, y0: 0, y1: 0.785, z0: -0.46, z1: 0.46 }],
+  armchair: [
+    { hx: 0.38, y0: 0, y1: 0.5, z0: -0.45, z1: 0.46 },
+    { hx: 0.3, y0: 0.5, y1: 0.96, z0: -0.45, z1: -0.2 },
+  ],
+  sofa: [
+    { hx: 0.88, y0: 0, y1: 0.44, z0: -0.4, z1: 0.38 },
+    { hx: 0.8, y0: 0.44, y1: 0.69, z0: -0.4, z1: -0.16 },
+  ],
+  toolchest: [
+    { hx: 0.33, y0: 0, y1: 0.4, z0: -0.2, z1: 0.2 },
+    { hx: 0.33, y0: 0.4, y1: 0.63, z0: -0.2, z1: -0.1 },
+  ],
+  milcrate: [{ hx: 0.88, y0: 0, y1: 0.27, z0: -0.42, z1: 0.42 }],
+  coffeetable: [{ hx: 0.29, y0: 0, y1: 0.39, z0: -0.59, z1: 0.59 }],
+  stall: [
+    { hx: 1.2, y0: 0, y1: 0.9, z0: -0.44, z1: 0.44 }, // Tisch mit Auslage
+    { hx: 1.3, y0: 2.2, y1: 2.42, z0: -0.8, z1: 0.7 }, // Stoffdach
+  ],
 };
 
 /** Oberflächenmaterial der Kollisionskörper (Einschläge, Durchschlag, Schritte). */
@@ -113,6 +147,21 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   generator: 'metal',
   tyres: 'rubber',
   trashbags: 'rubber',
+  table_round: 'wood',
+  stool: 'wood',
+  bench: 'wood',
+  daybed: 'wood',
+  cabinet: 'wood',
+  pot: 'brick',
+  basket: 'wood',
+  winebarrel: 'wood',
+  desk: 'metal',
+  armchair: 'wood',
+  sofa: 'wood',
+  toolchest: 'metal',
+  milcrate: 'wood',
+  coffeetable: 'wood',
+  stall: 'wood',
 };
 
 /** Geparkte Autos (siehe MapBuilder.parkVehicles). */

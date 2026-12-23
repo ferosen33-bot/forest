@@ -173,6 +173,10 @@ export interface Settings {
   micDevice: string;
   crosshair: CrosshairSettings;
   keys: Record<Action, string>;
+  /** Minimap: Ausschnitt um den Spieler (1 = ganze Map) */
+  radarZoom: number;
+  /** Minimap dreht mit der Blickrichtung */
+  radarRotate: boolean;
   perfOverlay: boolean;
   netOverlay: boolean;
   viewmodelFov: number;
@@ -224,6 +228,8 @@ export const DEFAULT_SETTINGS: Settings = {
   micDevice: '',
   crosshair: { style: 'cross', color: '#4dff88', size: 6, gap: 4, thickness: 2, outline: true, dynamic: true, opacity: 1 },
   keys: { ...DEFAULT_KEYS },
+  radarZoom: 1.9,
+  radarRotate: true,
   perfOverlay: true,
   netOverlay: false,
   viewmodelFov: 68,

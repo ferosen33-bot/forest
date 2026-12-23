@@ -31,3 +31,4 @@ export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';
 export { BotBrain } from './sim/bots';
+export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route } from './sim/routes';

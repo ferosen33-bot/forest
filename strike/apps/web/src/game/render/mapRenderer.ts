@@ -7,6 +7,7 @@ import { buildDressing, type DressingStats } from './dressing';
 import { lightSetup, themeFor, type ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
+import { canopyGeometry, canopyTexture, rugTexture, stallGeometry } from './market';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Rain } from './rain';
@@ -824,9 +825,22 @@ export class MapRenderer {
       }
       // Große Deckungen (Autos, Wagen, Zelte, Tanks …): Modell in Originalmaßen (Kollision COVER_PARTS folgt seiner
       // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
+      let stallMat: THREE.Material | null = null,
+        canopy: THREE.BufferGeometry | null = null;
       for (const d of this.propBrushes.vehicles) {
         const kind = d.kind as CoverPropKind;
         const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
+        if (kind === 'stall') {
+          const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 23);
+          const goods = new THREE.Mesh(stallGeometry(seed), (stallMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+          const cloth = new THREE.Mesh((canopy ??= canopyGeometry()), new THREE.MeshStandardMaterial({ map: canopyTexture(d.color ?? 0xa8422e), roughness: 0.95, side: THREE.DoubleSide }));
+          goods.castShadow = goods.receiveShadow = cloth.castShadow = cloth.receiveShadow = true;
+          const g = new THREE.Group();
+          g.add(goods, cloth);
+          this.disposables.push(goods.geometry, cloth.material as THREE.Material);
+          this.placeDecor(g, { ...d, yaw });
+          continue;
+        }
         const id = PART_OF[kind] ?? (kind as PropId);
         if (!getProp(id)) {
           const g = new THREE.Group();
@@ -1698,6 +1712,14 @@ export class MapRenderer {
         // Holo-Emblem am Boden (Rahmen + Buchstabe, leuchtend)
         const s = Math.max(1.5, size.x || 3);
         g.add(holoFloorEmblem(d.text ?? '?', s * 1.15));
+        break;
+      }
+      case 'rug': {
+        // Teppich: liegt 1,2 cm auf bzw. hängt an der Wand (size.y > 0,5), ohne Kollision
+        const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshStandardMaterial({ map: rugTexture(d.color ?? 0x7a2a22, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10))), roughness: 1 }));
+        m.position.y = size.y / 2;
+        m.receiveShadow = true;
+        g.add(m);
         break;
       }
       case 'shelf':
