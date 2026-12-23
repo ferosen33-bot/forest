@@ -90,7 +90,7 @@ import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
 import { whenLoaded } from './render/assets';
 import { brass, shell } from './render/casings';
-import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
+import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
 import { preloadZombieArms } from './render/zombieArms';
@@ -355,6 +355,7 @@ export class Game {
 
   private applySettings(s: Settings) {
     this.voice?.setOptions(this.voiceOptions(s));
+    setWeaponDetail(s.profile !== 'competitive');
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
     const frameChanged = s.emblemFrame !== this.s.emblemFrame;
@@ -535,6 +536,7 @@ export class Game {
     this.camera.fov = hfovToV(s.fov);
     this.camera.updateProjectionMatrix();
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
+    setWeaponDetail(s.profile !== 'competitive');
     void preloadWeaponModels();
     void preloadCharacters();
     void preloadFpHands();

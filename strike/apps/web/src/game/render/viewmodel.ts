@@ -54,6 +54,10 @@ type Place = [number, number, number, number?, number?, number?];
 const RIFLE: Place = [8.6, 15.4, 17.5, 0, 1.5];
 const PISTOL: Place = [5.8, 12.2, 26.5, 0, 1.5];
 export const PLACE: Record<string, Place> = {
+  // große Zielfernrohre etwas tiefer: sie sollen neben dem Fadenkreuz nichts verdecken
+  awm: [8.8, 18, 20, 0, 1.5],
+  scout: [8.8, 17.4, 19, 0, 1.5],
+  m4: [8.6, 17, 19.5, 0, 1.5],
   mako: [8.6, 15.8, 23, 0, 1.5],
   wasp: [8.4, 15, 20, 0, 1.5],
   falcon: [8.8, 15.8, 19, 0, 1.5],

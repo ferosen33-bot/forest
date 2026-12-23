@@ -34,6 +34,7 @@ export function preloadWeaponModels(): Promise<void> {
           // Bewegungen der Ego-Ansicht liegen in derselben Datei
           if (extras?.fp) setFpData(id, extras.fp, (await gltf.parser.getDependency('bufferView', extras.fp.view)) as ArrayBuffer);
           glbCache.set(id, root);
+          if (!fine) await resizeMaps(id, root);
           for (const cb of waiting.get(id) ?? []) cb(root);
           waiting.delete(id);
         })
@@ -42,6 +43,41 @@ export function preloadWeaponModels(): Promise<void> {
   ).then(() => undefined);
   return preload;
 }
+
+/** Größte Kantenlänge der Waffentexturen im Profil „Wettkampf“ (sonst volle 2048, je Waffe rund 50 MB Grafikspeicher) */
+const COARSE = 1024;
+let fine = true;
+/** Volle oder halbierte Texturauflösung; wirkt auch auf bereits geladene Waffen */
+export function setWeaponDetail(full: boolean) {
+  if (full === fine) return;
+  fine = full;
+  for (const [id, root] of glbCache) void resizeMaps(id, root);
+}
+async function resizeMaps(id: string, root: THREE.Group) {
+  if (typeof createImageBitmap === 'undefined') return;
+  const maps = new Map<THREE.Texture, number>();
+  root.traverse((o) => {
+    const mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    [mt?.map, mt?.normalMap, mt?.roughnessMap].forEach((t, i) => t && maps.set(t, i));
+  });
+  const opts: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  await Promise.all(
+    [...maps].map(async ([t, i]) => {
+      const now = t.image as ImageBitmap, want = fine;
+      if (want ? !t.userData.coarse : now.width <= COARSE) return;
+      const from = want ? await (await fetch(assetUrl(`weapons/${id}_${i}.jpg`))).blob() : now;
+      const next = await createImageBitmap(from, want ? opts : { ...opts, resizeWidth: COARSE, resizeHeight: COARSE, resizeQuality: 'high' });
+      if (want !== fine) return next.close();
+      // Neue Größe braucht einen neuen Speicherplatz auf der Grafikkarte
+      t.dispose();
+      t.image = next;
+      t.userData.coarse = !want;
+      t.needsUpdate = true;
+      now.close();
+    }),
+  ).catch((e: unknown) => console.warn('Waffentexturen konnten nicht angepasst werden', id, e));
+}
+
 /**
  * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (so schreiben es alle Umwandler in tools/assets) und setzt daraus
  * im Speicher wieder einen GLB-Container zusammen – so wird keine data:-URL nachgeladen (CSP-sicher).

@@ -62,7 +62,7 @@ def olive_stock(base, orm):
     steel = np.array([0.2, 0.205, 0.215], np.float32) * np.clip(lum / 0.55, 0.4, 1.3)[..., None]
     new = wood * (1 - brass[..., None]) + steel * brass[..., None]
     a = a * (1 - w[..., None]) + new * w[..., None]
-    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), orm
 
 
 def dark_lens(base, orm):
@@ -75,7 +75,17 @@ def dark_lens(base, orm):
         d = np.hypot(x / w - u, y / h - v)
         sel = (d < 0.036) & (a[..., 0] > a[..., 2].astype(int) + 30)
         a[sel] = np.round(np.array([18, 50, 58]) * (0.7 + 0.6 * (d[sel] / 0.036))[:, None])
-    return Image.fromarray(a)
+    return Image.fromarray(a), orm
+
+
+def brushed_steel(base, orm):
+    """Vector .45: spiegelblanker Stahl wirkt im Spiel wie Chrom → matt gebürstet und etwas dunkler"""
+    from PIL import Image
+    o = np.asarray(orm).astype(np.float32).copy()
+    metal = np.asarray(Image.fromarray(o[..., 2].astype(np.uint8)).resize(base.size), np.float32)[..., None] / 255
+    o[..., 1] = np.clip(128 + o[..., 1] * 0.5, 0, 255)
+    b = np.asarray(base).astype(np.float32) * (1 - 0.38 * metal)
+    return Image.fromarray(np.round(b).astype(np.uint8)), Image.fromarray(np.round(o).astype(np.uint8))
 
 
 GUNS = {
@@ -83,9 +93,11 @@ GUNS = {
         'tex': 'Mat_0', 'drop': ['muzzlebreak'], 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag'}, 'rest': 225,
         'clips': {'idle': (225, 225), 'fire': (225, 234), 'fireLast': (0, 9), 'reload': (9, 64), 'empty': (65, 130), 'draw': (143, 177), 'ambient': (179, 204)},
         'ev': {'reload': {'out': 17, 'in': 41}, 'empty': {'out': 73, 'in': 97, 'bolt': 118}},
+        # einhändige Vorlage: linke Hand stützt wie bei der Vector; Bilder, in denen sie loslässt und wieder zugreift
+        'support': 'vector45', 'free': {'reload': ((0, 7), (40, 54)), 'empty': ((0, 7), (52, 64)), 'draw': (None, (12, 28))},
     },
     'vector45': {
-        'tex': 'talon', 'drop': ['bullet2'], 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag'},
+        'tex': 'talon', 'recolor': brushed_steel, 'drop': ['bullet2'], 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag'},
         'clips': {'idle': (0, 0), 'fire': (0, 13), 'fireLast': (86, 98), 'reload': (98, 150), 'draw': (161, 193), 'ambient': (194, 220)},
         'ev': {'reload': {'out': 109, 'in': 135, 'bolt': 138}},
     },

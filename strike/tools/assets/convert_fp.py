@@ -354,15 +354,23 @@ def timeline(g):
 
 def curls(H, s, f, t):
     """Beugung der Finger in Grad (Zeige-, Mittel-, Ring-, kleiner Finger, Daumen; je 3), für die Hände der Figuren"""
-    n = np.cross(f, t) * (1 if s == 'L' else -1)  # aus der Handfläche heraus
-    n = unit(n)
+    n = unit(np.cross(f, t) * (1 if s == 'L' else -1))  # aus der Handfläche heraus
+    at = lambda j: H[f'{s}_{j}'][:3, 3]
     out = []
     for fn in FING:
-        d = [f] + [-rot(H[f'{s}_{fn}{k}'])[:, 2] for k in (1, 2, 3)]
-        h = unit(np.cross(d[1] if fn != 'thumb' else d[1], n)) if fn != 'thumb' else unit(np.cross(d[1], d[3]) + 1e-6)
-        for k in (0, 1, 2):
-            a, b = (v - h * (v @ h) for v in (d[k], d[k + 1]))
-            out.append(np.degrees(np.arctan2(np.cross(a, b) @ h, a @ b)))
+        d = [unit(at(f'{fn}2') - at(f'{fn}1')), unit(at(f'{fn}3') - at(f'{fn}2')), -rot(H[f'{s}_{fn}3'])[:, 2]]
+        if fn == 'thumb':
+            h = unit(np.cross(d[0], d[2]) + 1e-6)
+            x, y = d[0], np.cross(h, d[0])
+        else:
+            x, y = f, n
+        # Richtung jedes Glieds in der Beugeebene; fortlaufend, damit auch die geschlossene Faust (über 180°) stimmt
+        last = 0.0
+        for v in d:
+            w = np.degrees(np.arctan2(v @ y, v @ x))
+            w += 360 * round((last + 40 - w) / 360)
+            out.append(w - last)
+            last = w
     out[12] = 0
     return np.clip([*out, 25, 0], -30, 110)
 
@@ -492,8 +500,9 @@ def convert(root, wid, A):
     tr = [m for m in parts if moves[m]]
     tn = [rename.get(m, m) for m in tr]
     inside = {m: next(x for x in parts if rename.get(x, x) == child[m]) for m in tr if m in child}
+    arm = support(root, g, order, clips, world) if 'support' in g else lambda i, p: p
     data = np.array([
-        frame(world(f)[1], S @ world(f)[0][base] @ C, [np.linalg.inv(parts[inside[m]][i]) @ parts[m][i] if m in inside else parts[m][i] for m in tr], A)
+        frame(arm(i, world(f)[1]), S @ world(f)[0][base] @ C, [np.linalg.inv(parts[inside[m]][i]) @ parts[m][i] if m in inside else parts[m][i] for m in tr], A)
         for i, (f, _, _) in enumerate(order)], np.int16)
     G0 = S @ W0[base] @ C
     ev = {}
@@ -514,6 +523,28 @@ GLASS = {
     'clear': {'pbrMetallicRoughness': {'baseColorFactor': [0.35, 0.5, 0.6, 0.16], 'metallicFactor': 0, 'roughnessFactor': 0.04}, 'alphaMode': 'BLEND', 'doubleSided': True},
     'lens': {'pbrMetallicRoughness': {'baseColorFactor': [0.012, 0.03, 0.035, 1], 'metallicFactor': 0.6, 'roughnessFactor': 0.07}, 'doubleSided': True},
 }
+
+
+def support(root, g, order, clips, world):
+    """Zweite Hand an die Pistole: Griff der linken Hand von einer anderen Pistole, nur beim Nachladen ist sie frei"""
+    other = Src(f"{root}/{g['support']}")
+    W = other.world(0)
+    v = {x: W[other.node(x)] for x in JOINTS}
+    rel = {x: np.linalg.inv(v['R_wrist']) @ v[x] for x in JOINTS if x[0] == 'L'}
+    ease = lambda x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, x)))
+    free = g['free']
+
+    def arm(i, p):
+        c = order[i][1]
+        a, b = clips[c]
+        if c in free:
+            off, on = free[c]
+            w = max(1 - ease((i - a - off[0]) / (off[1] - off[0])) if off else 0.0, ease((i - a - on[0]) / (on[1] - on[0])))
+        else:
+            w = 1.0
+        q = {**p, **{x: p['R_wrist'] @ m for x, m in rel.items()}}
+        return blend(p, q, w, 'L')
+    return arm
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -636,7 +667,7 @@ def textures(src, g, wid):
     t = g['tex']
     base, nor, orm = (src.tex(f'{t}_{x}') for x in ('baseColor', 'normal', 'metallicRoughness'))
     if 'recolor' in g:
-        base = g['recolor'](base, orm)
+        base, orm = g['recolor'](base, orm)
     base.save(f'{OUT}/weapons/{wid}_0.jpg', quality=87, subsampling=0, optimize=True)
     nor.save(f'{OUT}/weapons/{wid}_1.jpg', quality=88, subsampling=0, optimize=True)
     orm.resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/weapons/{wid}_2.jpg', quality=88, subsampling=0, optimize=True)
