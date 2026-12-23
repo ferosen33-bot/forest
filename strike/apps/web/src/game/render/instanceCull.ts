@@ -39,6 +39,14 @@ export class InstanceCull {
     };
   }
 
+  /** Alle Exemplare zeichnen, gleich wohin geschaut wird (Spiegelaufnahmen); die nächste Prüfung sortiert wieder aus */
+  showAll() {
+    this.seen.fill(1);
+    (this.mesh.instanceMatrix.array as Float32Array).set(this.all);
+    this.mesh.count = this.total;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /** `frustum` der aktuellen Kamera; der Puffer wird nur neu geschrieben, wenn sich die Auswahl ändert */
   update(frustum: THREE.Frustum) {
     const [a, b] = frustum.planes; // rechts, links

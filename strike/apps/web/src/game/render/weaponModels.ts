@@ -180,8 +180,7 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
   mz?.removeFromParent();
   inst.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = !firstPerson;
-      o.receiveShadow = !firstPerson;
+      o.castShadow = o.receiveShadow = true;
     }
   });
   applySkin(inst, g.userData.skin as string | undefined);

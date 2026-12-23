@@ -87,6 +87,7 @@ export class FpHands {
       if (!mesh.isSkinnedMesh) return;
       mesh.material = mat;
       mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = true;
     });
     this.bones = ARM_JOINTS.map((n) => this.object.getObjectByName(n)!);
   }

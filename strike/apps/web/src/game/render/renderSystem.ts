@@ -7,7 +7,7 @@ import { SmokePass, type SmokeClouds } from './smoke';
 import { GpuTimer } from './gpuTimer';
 import { ResolutionPilot } from './resolutionPilot';
 import { showAll } from './warmDraw';
-import { TexPacker } from './texPack';
+import { isSoftware, TexPacker } from './texPack';
 import { refreshMeter } from '../refreshRate';
 import type { Settings } from '../../settings';
 
@@ -62,6 +62,10 @@ export class RenderSystem {
   readonly timer: GpuTimer;
   private s: Settings;
   readonly gpu: string;
+  /** Spiegelaufnahmen beim Laden machen? Ohne echte Grafikkarte dauerte das zu lange (`?probes` erzwingt es) */
+  get canCapture() {
+    return !isSoftware(this.gpu) || new URLSearchParams(location.search).has('probes');
+  }
   /** packt Texturen beim Laden (siehe texPack.ts) */
   readonly packer: TexPacker;
 

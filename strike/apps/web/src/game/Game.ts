@@ -486,7 +486,7 @@ export class Game {
           const hc = theme.night ? null : horizonColor(bg);
           if (hc && this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(hc);
         })
-        .catch(() => this.scene.add(createSky(theme)));
+        .catch(() => this.scene.add(Object.assign(createSky(theme), { name: 'sky' })));
       void loadSkyEnvironment(this.rs.renderer, skyKey(map))
         .then((env) => {
           if (loadToken !== this.mapLoadToken) return env.dispose();
@@ -495,7 +495,7 @@ export class Game {
         })
         .catch(() => undefined);
     } else {
-      this.scene.add(createSky(theme));
+      this.scene.add(Object.assign(createSky(theme), { name: 'sky' }));
       this.scene.environment = createEnvironment(this.rs.renderer, theme);
       this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
     }
@@ -1284,6 +1284,8 @@ export class Game {
   /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
   private async warmShaders() {
     this.mapR?.settle(this.rs.renderer, this.scene);
+    // Lampen der Waffenansicht stehen fest, bevor ihre Shader entstehen
+    for (const vm of this.vms.values()) this.lightVm(vm);
     const held = new THREE.Group();
     for (const w of WEAPONS) if (w.id !== 'claws') held.add(buildWeaponModel(w, true, this.mySkin(w.id)));
     const box = new THREE.BoxGeometry(0.01, 0.01, 0.01);
@@ -1295,6 +1297,31 @@ export class Game {
       // ohne Vorwärmen läuft das Spiel auch, nur mit kurzem Stocken beim ersten Auftauchen
       console.warn('[shader] Vorwärmen fehlgeschlagen:', e);
     }
+    await this.captureProbes();
+  }
+
+  /** Spiegelungen des wirklichen Ortes aufnehmen (Ausgewogen und Ultra, nur mit echter Grafikkarte) */
+  private async captureProbes() {
+    const mapR = this.mapR,
+      token = this.mapLoadToken;
+    if (!mapR || !this.world || this.s.profile === 'competitive' || !this.rs.canCapture) return;
+    const q = this.s.profile === 'ultra' ? { count: 24, size: 256 } : { count: 16, size: 128 };
+    const n = Number(new URLSearchParams(location.search).get('probes'));
+    if (n > 0) q.count = Math.min(32, n);
+    try {
+      await mapR.captureProbes(this.rs.renderer, this.scene, this.world, q, () => token === this.mapLoadToken);
+    } catch (e) {
+      // ohne Aufnahmen spiegelt sich wie bisher der Himmel
+      console.warn('[spiegelung] Aufnahme fehlgeschlagen:', e);
+    }
+  }
+
+  /** Waffe und Arme bekommen das Licht der Map, sobald deren Lichtvolumen da ist */
+  private lightVm(vm: Viewmodel) {
+    const m = this.mapR;
+    if (!m?.gi) return;
+    const shadow = this.s.shadows === 'high' ? 1024 : this.s.shadows === 'off' ? 0 : 512;
+    vm.setPlace({ gi: m.gi, sun: m.sun, dir: m.sunDirection, shadow });
   }
 
   private warmMvp() {
@@ -2078,6 +2105,7 @@ export class Game {
       vm.skinOf = (w) => (this.viewId === null ? this.mySkin(w) : this.nameOf.get(this.viewId)?.sk?.[w]);
       vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
       this.placeVm(vm);
+      this.lightVm(vm);
       this.vms.set(kind, vm);
     }
     return vm;
@@ -2097,6 +2125,7 @@ export class Game {
     const id = this.viewId;
     const team = id === null ? this.team : ((this.nameOf.get(id)?.team ?? this.team) as Team);
     if (team) this.useVm(this.vmKind(team));
+    this.vm!.follow(this.camera, this.scene);
     const gun = id === null ? pred.gun : this.viewGun.gun;
     const r = id === null ? null : this.remotes.get(id);
     const alive = id === null ? pred.alive : !!r?.last && (this.killcam !== null || (r.last[7] & PF.ALIVE) !== 0);

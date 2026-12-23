@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { MapDef } from '@strike/shared';
 import { assetUrl, track } from '../assets';
+import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
+import type { ProbePlan } from './probePlan';
 import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
 
 /**
@@ -18,6 +20,14 @@ uniform vec3 probesMin[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesMax[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesResolution[ NUM_LIGHT_PROBE_GRIDS ];
 struct GiSample { vec3 e; vec3 dx; vec3 dy; vec3 dz; float inside; };
+${PROBE_PARS}
+// welche zwei Spiegelaufnahmen hier gelten (freie Kanäle der Richtungsblöcke, 0 = keine)
+vec2 giPickAt( vec3 pos, vec3 n ) {
+  ivec3 res = ivec3( probesResolution[ 0 ] );
+  ivec3 c = clamp( ivec3( floor( ( pos + n * 0.5 - probesMin[ 0 ] ) / ( probesMax[ 0 ] - probesMin[ 0 ] ) * probesResolution[ 0 ] ) ), ivec3( 0 ), res - 1 );
+  int l = res.z + 2;
+  return vec2( texelFetch( probesSH[ 0 ], ivec3( c.xy, c.z + 1 + l ), 0 ).w, texelFetch( probesSH[ 0 ], ivec3( c.xy, c.z + 1 + 2 * l ), 0 ).w );
+}
 // Raster: x → u, Höhe → v, z → w; vier Blöcke hintereinander in w (Mittel und drei Richtungen), je mit Randschicht
 GiSample giFetch( vec3 pos, vec3 n ) {
   vec3 res = probesResolution[ 0 ];
@@ -55,6 +65,7 @@ let patched = false;
 export function installGiShaders() {
   if (patched) return;
   patched = true;
+  installProbes();
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
   const swap = (chunk: string, from: string | RegExp, to: string) => {
     const next = C[chunk].replace(from, to);
@@ -69,7 +80,8 @@ export function installGiShaders() {
     /#if NUM_LIGHT_PROBE_GRIDS > 0[\s\S]*?#endif\s*(?=#endif\s*#if defined\( RE_IndirectSpecular \))/,
     /* glsl */ `#if NUM_LIGHT_PROBE_GRIDS > 0
     vec3 giNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
-    GiSample gi = giFetch( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, giNormal );
+    vec3 giPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
+    GiSample gi = giFetch( giPos, giNormal );
     vec3 giE = giIrradiance( gi, giNormal );
     #ifndef USE_ENVMAP
       irradiance += giE * gi.inside;
@@ -93,11 +105,16 @@ export function installGiShaders() {
     /* glsl */ `#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( RE_IndirectDiffuse ) && defined( ENVMAP_TYPE_PMREM )
       vec3 giR = reflect( - geometryViewDir, geometryNormal );
       vec3 giSky = getIBLIrradiance( giR );
-      vec3 giHere = giIrradiance( gi, transformDirectionByInverseViewMatrix( giR, viewMatrix ) );
+      vec3 giRw = transformDirectionByInverseViewMatrix( giR, viewMatrix );
+      vec3 giHere = giIrradiance( gi, giRw );
       const vec3 GI_LUM = vec3( 0.2126, 0.7152, 0.0722 );
       float giOcc = min( dot( giHere, GI_LUM ) / max( dot( giSky, GI_LUM ), 1e-3 ), 1.0 );
       // was der Himmel nicht liefert, kommt aus der Umgebung – unscharf, in deren Farbe
       iblRadiance = mix( iblRadiance, iblRadiance * giOcc + giHere * RECIPROCAL_PI * ( 1.0 - giOcc ) * 0.6, gi.inside );
+      #ifdef STANDARD
+      vec2 giPick = giPickAt( giPos, giNormal );
+      ${PROBE_APPLY}
+      #endif
     #endif
     radiance += iblRadiance;`,
   );
@@ -157,6 +174,32 @@ export class GiVolume extends THREE.Object3D {
     for (let i = nx * nz; i < 2 * nx * nz; i++) if (valid[i]) lum.push(e[0][i] * 0.2126 + e[1][i] * 0.7152 + e[2][i] * 0.0722);
     lum.sort((a, b) => a - b);
     this.open = lum[Math.floor(lum.length * 0.8)] || 1;
+  }
+
+  /** Trägt ein, welche Spiegelaufnahmen wo gelten (freie Kanäle der Richtungsblöcke) */
+  setProbes(plan: ProbePlan | null) {
+    const { nx, ny, nz } = this.data,
+      layers = nz + 2,
+      px = this.texture.image.data as Uint16Array,
+      half = THREE.DataUtils.toHalfFloat,
+      step = layers * ny * nx * 4;
+    for (let l = 0; l < layers; l++) {
+      const z = Math.min(nz - 1, Math.max(0, l - 1));
+      for (let y = 0; y < ny; y++)
+        for (let x = 0; x < nx; x++) {
+          const i = (y * nz + z) * nx + x,
+            o = ((l * ny + y) * nx + x) * 4 + 3;
+          px[o + step] = half(plan?.a[i] ?? 0);
+          px[o + 2 * step] = half(plan?.b[i] ?? 0);
+        }
+    }
+    this.texture.needsUpdate = true;
+  }
+
+  /** Dasselbe Licht für eine zweite Szene (Waffe in der Hand) */
+  share(): THREE.Object3D {
+    const o = new THREE.Object3D();
+    return Object.assign(o, { isLight: true, isLightProbeGrid: true, priority: 0, color: this.color, intensity: 1, boundingBox: this.boundingBox, resolution: this.resolution, texture: this.texture });
   }
 
   /** Einstrahlung an einer Stelle für eine Richtung (für die Waffe in der Hand und die Anpassung der Helligkeit) */

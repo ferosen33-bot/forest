@@ -6,8 +6,21 @@ import { FpHands, onFpHandsReady } from './fphands';
 import { FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, turnHands, type Clip, type Frame } from './fpanim';
 import { brass, casingGeo, shell } from './casings';
 import type { ThemeDef } from './themes';
+import type { GiVolume } from './gi/volume';
 import { flashAtlas, shuffleFlash } from './flash';
 import { kickOf, Shock } from '../recoil';
+
+/** Halbe Kantenlänge des Bereichs um Hände und Waffe, der sich selbst beschattet (m) */
+const SHADE = 0.55;
+
+export interface PlaceLight {
+  gi: GiVolume;
+  sun: THREE.DirectionalLight;
+  /** Richtung zur Sonne */
+  dir: THREE.Vector3;
+  /** Kantenlänge der Schattenkarte, 0 = ohne */
+  shadow: number;
+}
 
 /** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
 class Spring3 {
@@ -153,6 +166,12 @@ export class Viewmodel {
    * `level` = Helligkeit im Verhältnis zum Freien, `sun` = Anteil direkter Sonne (0 im Schatten).
    */
   setLight(up: THREE.Color, down: THREE.Color, level: number, sun: number) {
+    if (this.place) {
+      this.key.intensity = this.place.sun.intensity * sun;
+      // im Schatten der Häuser braucht die Waffe keinen eigenen Schatten
+      this.key.shadow.autoUpdate = sun > 0.02;
+      return;
+    }
     // Rest kommt aus der (gedämpften) Umgebungsspiegelung
     this.hemi.intensity = 0.68;
     this.hemi.color.copy(up);
@@ -160,6 +179,49 @@ export class Viewmodel {
     // Spiegelungen bleiben etwas heller als der Raum, sonst wird Metall im Dunkeln zur schwarzen Fläche
     this.scene.environmentIntensity = this.envBase * Math.min(1.15, 0.22 + 0.78 * level);
     this.key.intensity = this.keyBase * (0.12 + 0.88 * sun);
+  }
+
+  private place: PlaceLight | null = null;
+  private readonly rim: THREE.DirectionalLight;
+
+  /**
+   * Licht des wirklichen Ortes: dasselbe Lichtvolumen, derselbe Himmel und dieselben Spiegelaufnahmen wie in der Map, die
+   * Sonne aus ihrer echten Richtung und ein eigener kleiner Schatten, damit Hände und Waffe sich gegenseitig beschatten.
+   * Die Kamera der Waffe steht dafür an der Stelle der Spielkamera (`follow`). Muss vor dem Übersetzen der Shader gesetzt sein.
+   */
+  setPlace(p: PlaceLight) {
+    if (this.place) return;
+    this.place = p;
+    this.scene.remove(this.hemi);
+    this.scene.add(p.gi.share(), this.key.target);
+    // Kantenlicht bleibt im Bild, wo es ist, nur schwächer
+    this.camera.add(this.rim, this.rim.target);
+    this.rim.intensity = 0.16;
+    this.key.color.copy(p.sun.color);
+    if (!p.shadow) return;
+    const k = this.key,
+      c = k.shadow.camera;
+    k.castShadow = true;
+    k.shadow.mapSize.set(p.shadow, p.shadow);
+    c.left = c.bottom = -SHADE;
+    c.right = c.top = SHADE;
+    c.near = 0.05;
+    c.far = 2 + SHADE;
+    k.shadow.bias = -0.0006;
+    k.shadow.normalBias = 0.0012;
+    k.shadow.radius = 2.5;
+  }
+
+  /** Waffenkamera an die Stelle der Spielkamera setzen (nur mit `setPlace`) */
+  follow(cam: THREE.Camera, scene: THREE.Scene) {
+    const p = this.place;
+    if (!p) return;
+    this.camera.position.copy(cam.position);
+    this.camera.quaternion.copy(cam.quaternion);
+    this.scene.environment = scene.environment;
+    this.scene.environmentIntensity = scene.environmentIntensity;
+    this.key.target.position.set(0.05, -0.1, -SHADE * 0.75).applyQuaternion(cam.quaternion).add(cam.position);
+    this.key.position.copy(this.key.target.position).addScaledVector(p.dir, 1 + SHADE);
   }
 
   constructor(fov: number, theme: ThemeDef | null, team: 'raven' | 'aegis' | 'zombie' | 'survivor') {
@@ -174,7 +236,7 @@ export class Viewmodel {
     const key = (this.key = new THREE.DirectionalLight(theme?.sunColor ?? 0xffffff, Math.min(2.6, (theme?.sunIntensity ?? 2) * 0.75 + 0.5)));
     this.keyBase = key.intensity;
     key.position.set(0.6, 1, 0.4);
-    const rim = new THREE.DirectionalLight(0xe6ebf2, 0.45);
+    const rim = (this.rim = new THREE.DirectionalLight(0xe6ebf2, 0.45));
     rim.position.set(-1, 0.4, -0.6);
     this.scene.add(hemi, key, rim);
     this.scene.environmentIntensity = this.envBase = theme?.night ? 0.35 : 0.55;

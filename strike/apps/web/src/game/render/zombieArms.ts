@@ -191,6 +191,7 @@ export class ZombieArms {
       if (mesh.isSkinnedMesh) {
         mesh.material = mat;
         mesh.frustumCulled = false;
+        mesh.castShadow = mesh.receiveShadow = true;
       }
     });
   }

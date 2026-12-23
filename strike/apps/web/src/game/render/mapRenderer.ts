@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COVER_PARTS, hash32, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
-import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
+import { COVER_PARTS, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_RON, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { lightSetup, themeFor, type ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
+import { ProbeMaps } from './gi/probes';
+import { planProbes } from './gi/probePlan';
 import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
@@ -752,6 +754,55 @@ export class MapRenderer {
     if (this.quality.shadows === 'off') return;
     this.shadowCache = new ShadowCache(renderer, scene, this.group, this.sun);
     this.disposables.push(this.shadowCache);
+  }
+
+  /** Spiegelaufnahmen der Map (gi/probes.ts); null ohne echte Grafikkarte und im Profil „Wettkampf“ */
+  probes: ProbeMaps | null = null;
+
+  /**
+   * Nimmt die fertige Map für Spiegelungen auf. Läuft hinter dem Ladebildschirm und gibt nach jeder Aufnahme Zeit ab.
+   * Nur die Map selbst zählt: Spieler, Waffen und Effekte bleiben draußen (`leave`).
+   */
+  async captureProbes(renderer: THREE.WebGLRenderer, scene: THREE.Scene, world: CollisionWorld, q: { count: number; size: number }, alive: () => boolean) {
+    const gi = this.gi;
+    if (!gi || !q.count || this.probes) return;
+    const maps = new ProbeMaps(renderer, planProbes(world, gi.data, q.count), q.size);
+    const pm = new THREE.PMREMGenerator(renderer),
+      sm = renderer.shadowMap,
+      auto = sm.autoUpdate;
+    try {
+      for (let k = 0; k < maps.plan.probes.length; k++) {
+        const hidden: THREE.Object3D[] = [];
+        for (const c of scene.children) {
+          if (c === this.group || c.name === 'sky') continue;
+          c.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine) && hidden.push(o));
+        }
+        // Lichter bleiben an, sonst übersetzt three.js alle Shader neu
+        const layers = hidden.map((o) => o.layers.mask);
+        for (const o of hidden) o.layers.mask = 0;
+        for (const c of this.culled) c.showAll();
+        const wet = WET_RON.value;
+        WET_RON.value = 0;
+        // Schatten der Sonne stimmen für alle sechs Seiten: nur einmal je Aufnahme
+        sm.autoUpdate = false;
+        sm.needsUpdate = k === 0;
+        try {
+          maps.capture(k, scene, pm, 400);
+        } finally {
+          hidden.forEach((o, i) => (o.layers.mask = layers[i]));
+          sm.autoUpdate = auto;
+          WET_RON.value = wet;
+        }
+        await new Promise((r) => setTimeout(r));
+        if (!alive() || this.disposed) return maps.dispose();
+      }
+      maps.finish();
+      gi.setProbes(maps.plan);
+      this.probes = maps;
+      this.disposables.push(maps);
+    } finally {
+      pm.dispose();
+    }
   }
 
   /** vorberechnetes indirektes Licht; null, solange es lädt oder wenn die Datei fehlt */

@@ -150,6 +150,8 @@ export interface PackStats {
 }
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+/** Zeichnet der Prozessor statt einer Grafikkarte? */
+export const isSoftware = (gpu: string) => SOFTWARE.test(gpu);
 /** Zum Messen ohne Grafikkarte: `?pack` packt trotzdem, `?hd` lädt die volle Auflösung ungepackt */
 const forced = (what: 'pack' | 'hd') => typeof location !== 'undefined' && new URLSearchParams(location.search).has(what);
 
@@ -174,7 +176,7 @@ export class TexPacker {
   ) {
     this.gl = r.getContext() as WebGL2RenderingContext;
     // Ohne echte Grafikkarte rechnet der Prozessor: Das Packen dauerte dort länger, als es bringt
-    this.fmt = SOFTWARE.test(gpu) && !forced('pack') ? null : packFormats(this.gl);
+    this.fmt = isSoftware(gpu) && !forced('pack') ? null : packFormats(this.gl);
   }
   /** Lohnt sich die volle Texturauflösung? Ungepackt bräuchte sie viermal so viel Speicher */
   get able() {
