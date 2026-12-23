@@ -299,8 +299,8 @@ export interface MapDef {
   spawns: { 1: SpawnPoint[]; 2: SpawnPoint[] };
   bombsites: BombsiteDef[];
   /**
-   * Verteidiger-Bots nutzen berechnete Halteposten mit mittlerer Kontaktentfernung (`holdPosts` in bots.ts) statt des
-   * Punkts zwischen Platz und Anlauf. Je Map nach Messung gewählt: Auf langen Gassen hilft es, auf engen nicht.
+   * Anteil der Runden (0–1), in denen Verteidiger-Bots berechnete Halteposten mit mittlerer Kontaktentfernung
+   * nutzen (`holdPosts` in bots.ts) statt des Punkts zwischen Platz und Anlauf. Je Map gemessen. Standard 0
    */
   botPosts?: number;
   /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1), je Map gemessen. Standard 0,5 */

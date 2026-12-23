@@ -364,8 +364,11 @@ test('Mit Freunden (Live-Kanal-Nachbildung): Hosten, Beitreten, gemeinsames Spie
   await expect.poll(async () => (await hud(B)).roster.filter((r) => !r.bot).map((r) => r.name).sort().join(','), { timeout: 20_000 }).toBe('Anna,Ben');
   const h = await hud(B);
   expect(h.roster.filter((r) => r.bot).every((r) => r.name.startsWith('BOT '))).toBe(true);
-  expect(h.status).toBe('connected');
-  await expect.poll(async () => (await B.evaluate(() => (window as unknown as { __strike: { hud: { get(): { net: { snapHz: number } } } } }).__strike.hud.get().net.snapHz)), { timeout: 20_000 }).toBeGreaterThan(3);
+  // Der Gast verarbeitet höchstens ein Update je gezeichnetem Bild. Ohne GPU sind das hier nur 4–8 je Sekunde, der Wert mäße also die
+  // Renderleistung. Für die Messung der Verbindung wird das Zeichnen abgeschaltet; Soll: 64 Ticks / 3 = 21 Updates je Sekunde.
+  for (const p of [A, B]) await p.evaluate(() => void ((window as unknown as { __strike: { rs: { render(): void } } }).__strike.rs.render = () => {}));
+  await expect.poll(async () => (await B.evaluate(() => (window as unknown as { __strike: { hud: { get(): { net: { snapHz: number } } } } }).__strike.hud.get().net.snapHz)), { timeout: 30_000 }).toBeGreaterThan(15);
+  expect((await hud(B)).status).toBe('connected');
   await ctx.close();
 });
 
