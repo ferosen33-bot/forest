@@ -67,6 +67,15 @@ export const WALL_SKINS: Partial<Record<ThemeId, Partial<Record<MaterialId, Wall
   },
 };
 
+/** Innenanstrich je Umgebung: hell, damit Räume freundlich wirken und man Gegner vor der Wand erkennt */
+const INDOOR: Partial<Record<ThemeId, number[]>> = {
+  desert: [0xe4d8c0, 0xd9cdb8, 0xdcd3c4],
+  industrial: [0xb6bab8, 0xc2bdb0, 0xa9b2b4],
+  neon: [0xb3aeb8, 0xa4b4b8, 0xbcaea2],
+  arctic: [0xcfd2d0, 0xc8c4b8, 0xbfc9cc],
+  outbreak: [0xb4ab9c, 0xa8a69e],
+};
+
 /** Meter pro Kachel der Verkleidung */
 export const skinScale = (s: WallSkin) => PHOTO_TEXTURES[s.tex].tile[0];
 
@@ -106,6 +115,8 @@ export interface WallPlan {
   base: THREE.Color;
   /** Vertexfarbe: bringt die Textur auf die Zielfarbe */
   color: THREE.Color;
+  /** Vertexfarbe der Seiten in Räumen */
+  indoor: THREE.Color;
   bandColor: THREE.Color;
   /** Seiten +x, −x, +z, −z */
   faces: WallFace[];
@@ -113,7 +124,7 @@ export interface WallPlan {
 
 const rnd = (...k: number[]) => (hash32(...(k as [number, number, number])) % 10000) / 10000;
 
-export function planWall(b: Brush, skin: WallSkin, index: SolidIndex, mapSeed = 0): WallPlan {
+export function planWall(b: Brush, skin: WallSkin, index: SolidIndex, theme: ThemeId): WallPlan {
   const w = b.max.x - b.min.x,
     d = b.max.z - b.min.z;
   const cx = (b.min.x + b.max.x) / 2,
@@ -124,7 +135,7 @@ export function planWall(b: Brush, skin: WallSkin, index: SolidIndex, mapSeed = 
   const id: [number, number, number] = thin
     ? [Math.round((alongX ? cz : cx) * 4) + (alongX ? 4000 : 9000), Math.floor((alongX ? cx : cz) / 48) + 50, b.min.y > 3.2 ? 1 : 0]
     : [Math.round(b.min.x * 2) + 500, Math.round(b.min.z * 2) + 500, 7];
-  const r = (k: number) => rnd(id[0] + mapSeed * 131, id[1], id[2] * 17 + k);
+  const r = (k: number) => rnd(id[0], id[1], id[2] * 17 + k);
   const pick = (l: number[], k: number) => l[Math.floor(r(k) * l.length) % l.length];
   const avg = PHOTO_TEXTURES[skin.tex].avg;
   const color = paint(pick(skin.palette, 1), avg).multiplyScalar(0.94 + r(2) * 0.12);
@@ -160,5 +171,12 @@ export function planWall(b: Brush, skin: WallSkin, index: SolidIndex, mapSeed = 
         ax === 0 ? [edge(0, 2, s, -1), edge(0, 2, s, 1), edge(0, 1, s, 1)] : [edge(0, 2, -1, s), edge(0, 2, 1, s), edge(1, 2, 1, s)],
     });
   }
-  return { base: new THREE.Color(pick(skin.palette, 1)), color, bandColor, faces };
+  // Blech und Ziegel bleiben erkennbar und werden nur aufgehellt, Putz und Beton bekommen den Innenanstrich
+  const base = new THREE.Color(pick(skin.palette, 1)),
+    room = new THREE.Color(pick(INDOOR[theme] ?? skin.palette, 9));
+  if (skin.tex === 'wall_sheet' || skin.tex === 'wall_brick') room.lerp(base, 0.55);
+  const indoor = new THREE.Color(color.r * (room.r / base.r), color.g * (room.g / base.g), color.b * (room.b / base.b));
+  // Rückstrahlung in der Vorberechnung: Mittel aus Außen- und Innenseite, wo es eine gibt
+  const mean = base.clone().lerp(room, faces.filter((f) => f.inside).length / 4);
+  return { base: mean, color, indoor, bandColor, faces };
 }

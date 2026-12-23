@@ -30,11 +30,11 @@ describe('Wandverkleidungen', () => {
       b = box(5.5, 0, 0, 9, 3, 0.3),
       lintel = box(4, 2.3, 0, 5.5, 3, 0.3);
     const ix = new SolidIndex([a, b, lintel]);
-    const [pa, pb, pl] = [a, b, lintel].map((x) => planWall(x, skin, ix));
+    const [pa, pb, pl] = [a, b, lintel].map((x) => planWall(x, skin, ix, 'desert'));
     expect(pa.color.getHex()).toBe(pb.color.getHex());
     expect(pa.faces[2].seed).toBe(pl.faces[2].seed);
     const seen = new Set<number>();
-    for (let i = 0; i < 30; i++) seen.add(planWall(box(i * 20, 0, 0, i * 20 + 10, 8, 10), skin, ix).base.getHex());
+    for (let i = 0; i < 30; i++) seen.add(planWall(box(i * 20, 0, 0, i * 20 + 10, 8, 10), skin, ix, 'desert').base.getHex());
     expect(seen.size).toBeGreaterThan(2);
   });
 
@@ -44,7 +44,7 @@ describe('Wandverkleidungen', () => {
       side = box(6, 0, -4, 6.3, 3, 0.3),
       roof = box(0, 3, -4, 6.3, 3.3, 0.3),
       floor = box(-20, -0.2, -20, 20, 0, 20, 'concrete');
-    const p = planWall(wall, skin, new SolidIndex([wall, side, roof, floor]));
+    const p = planWall(wall, skin, new SolidIndex([wall, side, roof, floor]), 'desert');
     const out = p.faces[2],
       inn = p.faces[3];
     expect(out.open[0]).toBe(true); // linke Ecke steht frei

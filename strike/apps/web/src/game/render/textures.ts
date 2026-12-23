@@ -447,6 +447,7 @@ varying vec4 vWEdge;
 varying vec3 vWBand;
 uniform sampler2D wUMap;
 uniform sampler2D wUNr;
+uniform float wRatio;
 float wM = 0.0;
 float wRim = 0.0;
 float wPit = 0.0;
@@ -481,7 +482,8 @@ vec3 wRelief(vec3 pos, vec3 n, float h, float face) {
 
 function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'low' | 'high' = 'high', under?: UnderLayer) {
   // Bodendetails nur ab hoher Effektstufe (niedrige Stufe = schwache Hardware: keine zusätzliche Texturprobe/Rauschen)
-  const fl: FloorOpts = quality === 'high' ? (id && FLOOR[id]) || { anti: false, dirt: 0.4, joints: 0 } : { anti: false, dirt: 0, joints: 0 };
+  // Wände brauchen keine Bodendetails: alle Verkleidungen teilen sich so höchstens zwei Shader (weich/hart)
+  const fl: FloorOpts = quality === 'high' && !under ? (id && FLOOR[id]) || { anti: false, dirt: 0.4, joints: 0 } : { anti: false, dirt: 0, joints: 0 };
   const drift = quality === 'high' && !under;
   m.onBeforeCompile = (sh) => {
     if (drift)
@@ -501,6 +503,7 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
     if (under) {
       sh.uniforms.wUMap = { value: under.map };
       sh.uniforms.wUNr = { value: under.nr };
+      sh.uniforms.wRatio = { value: under.ratio };
     }
     sh.uniforms.wWet = WET;
     sh.uniforms.wHTex = WET_H;
@@ -523,7 +526,7 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
         `#include <common>
 ${fl.anti ? '#define W_ANTI' : ''}
 ${fl.dirt > 0 || fl.joints > 0 ? '#define W_FLOOR' : ''}
-${under ? `#define W_LAYER\n#define W_RATIO ${under.ratio.toFixed(4)}` : ''}
+${under ? `#define W_LAYER` : ''}
 ${under?.soft ? '#define W_SOFT' : ''}
 #define W_DIRT ${fl.dirt.toFixed(2)}
 #define W_JOINTS ${fl.joints.toFixed(1)}
@@ -580,7 +583,7 @@ float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smooth
 diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);
 #ifdef W_LAYER
-wUv2 = vMapUv * W_RATIO + vWLay.x * vec2(3.7, 1.3);
+wUv2 = vMapUv * wRatio + vWLay.x * vec2(3.7, 1.3);
 wDx = dFdx(wUv2);
 wDy = dFdy(wUv2);
 if (vWLay.x > 0.0 && wVert > 0.0) {
@@ -728,7 +731,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering8:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? `${under.ratio.toFixed(4)}${under.soft ? 's' : ''}` : ''}`;
+  m.customProgramCacheKey = () => `weathering8:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

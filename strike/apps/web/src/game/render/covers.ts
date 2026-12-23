@@ -409,66 +409,148 @@ export function kioskMaterial() {
     c.fillRect(x + 12, y + 8, w - 24, 5);
     c.fillRect(x + 12, y + h - 13, w - 24, 5);
   });
-  // Auslagen: warm bzw. kühl beleuchtete Regale mit Ware
-  for (const v of [0, 1]) {
-    const [x, y, w, h] = AREA.shop(v);
-    const g = c.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, v ? '#cfeff5' : '#ffe2ae');
-    g.addColorStop(1, v ? '#4d7c8a' : '#a4622c');
+  // Ware: Dose/Flasche mit Glanzkante und Etikett, Schachtel mit Aufdruck, Schale mit Dampf
+  const shade = (x: number, y: number, w: number, h: number, hue: number, sat: number, light: number) => {
+    const g = c.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, `hsl(${hue} ${sat}% ${light * 0.45}%)`);
+    g.addColorStop(0.3, `hsl(${hue} ${sat}% ${light * 1.25}%)`);
+    g.addColorStop(0.55, `hsl(${hue} ${sat}% ${light}%)`);
+    g.addColorStop(1, `hsl(${hue} ${sat}% ${light * 0.35}%)`);
     c.fillStyle = g;
     c.fillRect(x, y, w, h);
-    const rows = 4;
-    for (let r = 0; r < rows; r++) {
-      const by = y + 92 + r * 104;
-      c.fillStyle = 'rgba(20,16,14,0.75)';
-      c.fillRect(x, by, w, 9);
-      let px = x + 10;
-      for (let i = 0; px < x + w - 26; i++) {
-        const k = hash32(v, r, i);
-        const bw = 16 + (k % 26),
-          bh = 34 + ((k >>> 6) % 36);
-        c.fillStyle = `hsl(${(k >>> 3) % 360} ${45 + ((k >>> 9) % 35)}% ${30 + ((k >>> 12) % 30)}%)`;
-        if ((k >>> 15) % 3 === 0) {
-          c.beginPath();
-          c.arc(px + bw / 2, by - bh * 0.35, bh * 0.35, 0, 7);
-          c.fill();
-        } else c.fillRect(px, by - bh, bw, bh);
-        c.fillStyle = 'rgba(255,255,255,0.55)';
-        c.fillRect(px + 3, by - bh * 0.6, bw - 6, 6);
-        px += bw + 7;
-      }
+  };
+  const can = (x: number, base: number, w: number, h: number, k: number) => {
+    const hue = [4, 208, 36, 148, 276, 190, 48, 330][k % 8];
+    shade(x, base - h, w, h, hue, 62, 42);
+    shade(x + 1, base - h - 3, w - 2, 4, 210, 6, 70);
+    c.fillStyle = 'rgba(255,255,255,0.82)';
+    c.fillRect(x + w * 0.18, base - h * 0.66, w * 0.5, h * 0.2);
+    c.fillStyle = `hsl(${(hue + 170) % 360} 60% 32%)`;
+    c.fillRect(x + w * 0.18, base - h * 0.4, w * 0.36, h * 0.07);
+  };
+  const bottle = (x: number, base: number, w: number, h: number, k: number) => {
+    const hue = [110, 30, 200, 350][k % 4];
+    shade(x, base - h * 0.68, w, h * 0.68, hue, 45, 30);
+    shade(x + w * 0.32, base - h, w * 0.36, h * 0.34, hue, 45, 30);
+    shade(x + w * 0.3, base - h - 3, w * 0.4, 5, 40, 20, 60);
+    c.fillStyle = 'rgba(250,240,220,0.85)';
+    c.fillRect(x + 1, base - h * 0.48, w - 2, h * 0.24);
+  };
+  const carton = (x: number, base: number, w: number, h: number, k: number) => {
+    const hue = (k * 47) % 360;
+    c.fillStyle = `hsl(${hue} 38% 46%)`;
+    c.fillRect(x, base - h, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.22)';
+    c.fillRect(x + w * 0.82, base - h, w * 0.18, h);
+    c.fillStyle = 'rgba(255,250,240,0.85)';
+    c.fillRect(x + w * 0.1, base - h * 0.78, w * 0.58, h * 0.3);
+    c.fillStyle = `hsl(${hue} 60% 25%)`;
+    c.fillRect(x + w * 0.16, base - h * 0.7, w * 0.4, h * 0.07);
+    c.fillRect(x + w * 0.16, base - h * 0.58, w * 0.28, h * 0.05);
+  };
+  const glass = (x: number, y: number, w: number, h: number) => {
+    const g = c.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, 'rgba(255,255,255,0.22)');
+    g.addColorStop(0.28, 'rgba(255,255,255,0.03)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0)');
+    g.addColorStop(0.75, 'rgba(255,255,255,0.1)');
+    g.addColorStop(0.8, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(x, y, w, h);
+  };
+  /** Regalfach: Rückwand mit Lichtverlauf von der Leuchte darüber, Brett mit Schattenkante und Preisschildern */
+  const shelf = (x: number, top: number, w: number, base: number, warm: boolean) => {
+    const g = c.createLinearGradient(0, top, 0, base);
+    g.addColorStop(0, warm ? '#ffdca0' : '#d6f4fb');
+    g.addColorStop(0.5, warm ? '#c98a48' : '#7fb0bd');
+    g.addColorStop(1, warm ? '#6b4020' : '#38606c');
+    c.fillStyle = g;
+    c.fillRect(x, top, w, base - top);
+    c.fillStyle = '#23201f';
+    c.fillRect(x, base, w, 9);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.fillRect(x, base, w, 1.5);
+    for (let i = 0; i * 46 < w - 20; i++) {
+      c.fillStyle = '#f4efe2';
+      c.fillRect(x + 12 + i * 46, base + 1.5, 20, 6.5);
     }
-    // Preistafel oben
-    c.fillStyle = 'rgba(8,10,16,0.88)';
-    c.fillRect(x + 8, y + 6, w - 16, 30);
+  };
+  for (const v of [0, 1]) {
+    const [x, y, w, h] = AREA.shop(v);
+    c.save();
+    c.beginPath();
+    c.rect(x, y, w, h);
+    c.clip();
+    const rows = 4,
+      head = 40,
+      rh = (h - head) / rows;
+    for (let r = 0; r < rows; r++) {
+      const base = y + head + rh * (r + 1) - 10;
+      shelf(x, base - rh + 10, w, base, v === 0);
+      let px = x + 8;
+      for (let i = 0; px < x + w - 20; ) {
+        const k = hash32(v, r, i);
+        const type = (k >>> 4) % 3;
+        const n = 2 + ((k >>> 8) % 3); // gleiche Ware steht in Gruppen
+        const bw = type === 0 ? 20 : type === 1 ? 17 : 34,
+          bh = type === 0 ? 40 : type === 1 ? 68 : 44 + (k % 18);
+        for (let q = 0; q < n && px < x + w - bw - 4; q++, px += bw + 3) (type === 0 ? can : type === 1 ? bottle : carton)(px, base, bw, bh, k >>> 12);
+        px += 9;
+        i++;
+      }
+      // Schatten unter dem Brett darüber
+      const sh = c.createLinearGradient(0, base - rh + 19, 0, base - rh + 44);
+      sh.addColorStop(0, 'rgba(0,0,0,0.4)');
+      sh.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = sh;
+      c.fillRect(x, base - rh + 19, w, 25);
+    }
+    c.fillStyle = '#0a0c12';
+    c.fillRect(x, y, w, head - 2);
     c.fillStyle = v ? '#8ff3ff' : '#ffcf6a';
     c.font = '700 20px system-ui, sans-serif';
-    c.fillText(v ? 'KABEL 4 · AKKU 12 · TEE 3' : 'RAMEN 6 · UDON 7 · TEE 2', x + w / 2, y + 22, w - 30);
+    c.fillText(v ? 'KABEL 4 · AKKU 12 · TEE 3' : 'RAMEN 6 · UDON 7 · TEE 2', x + w / 2, y + 20, w - 30);
+    glass(x, y, w, h);
+    c.restore();
   }
   {
     const [x, y, w, h] = AREA.vend();
-    c.fillStyle = '#e8f6ff';
+    c.fillStyle = '#1a2230';
     c.fillRect(x, y, w, h);
-    c.fillStyle = '#d0245a';
-    c.fillRect(x, y, w, 74);
+    const g = c.createLinearGradient(0, y, 0, y + 78);
+    g.addColorStop(0, '#e23a6c');
+    g.addColorStop(1, '#8e1540');
+    c.fillStyle = g;
+    c.fillRect(x, y, w, 78);
     c.fillStyle = '#fff';
     c.font = '900 50px system-ui, sans-serif';
-    c.fillText('KALT', x + w / 2, y + 40);
-    for (let r = 0; r < 5; r++)
-      for (let i = 0; i < 6; i++) {
-        const k = hash32(9, r, i);
-        c.fillStyle = `hsl(${(k % 14) * 26} 75% 45%)`;
-        c.fillRect(x + 16 + i * 38, y + 92 + r * 72, 26, 50);
-        c.fillStyle = 'rgba(255,255,255,0.7)';
-        c.fillRect(x + 19 + i * 38, y + 108 + r * 72, 20, 10);
-      }
+    c.fillText('KALT', x + w / 2, y + 42);
+    const pw = w - 62;
     for (let r = 0; r < 5; r++) {
-      c.fillStyle = 'rgba(30,40,56,0.8)';
-      c.fillRect(x, y + 146 + r * 72, w, 7);
+      const base = y + 146 + r * 66;
+      shelf(x + 6, base - 57, pw, base, false);
+      for (let i = 0; i < 7; i++) (hash32(9, r, i >> 1) % 3 ? can : bottle)(x + 14 + i * 26, base, 19, 44, hash32(9, r, i >> 1));
     }
+    // Bedienfeld und Ausgabefach
+    c.fillStyle = '#0d1118';
+    c.fillRect(x + w - 50, y + 96, 42, 250);
+    c.fillStyle = '#59f0b0';
+    c.fillRect(x + w - 46, y + 104, 34, 18);
+    for (let i = 0; i < 12; i++) {
+      c.fillStyle = '#8892a4';
+      c.fillRect(x + w - 45 + (i % 3) * 12, y + 134 + Math.floor(i / 3) * 14, 9, 10);
+    }
+    c.fillStyle = '#c9a24a';
+    c.fillRect(x + w - 34, y + 214, 10, 26);
+    c.fillStyle = '#06080c';
+    c.fillRect(x + 20, y + h - 52, w - 40, 38);
+    c.strokeStyle = '#4b566a';
+    c.lineWidth = 3;
+    c.strokeRect(x + 20, y + h - 52, w - 40, 38);
+    glass(x, y + 80, pw + 10, h - 140);
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return (kioskMat = new THREE.MeshStandardMaterial({ color: 0x101010, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.25, roughness: 0.25 }));
+  return (kioskMat = new THREE.MeshStandardMaterial({ color: 0x101010, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.05, roughness: 0.25 }));
 }

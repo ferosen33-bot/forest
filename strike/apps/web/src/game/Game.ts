@@ -88,8 +88,8 @@ import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
 const _giA = new THREE.Color();
-/** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung und Gewicht der direkten Sonne */
-const EYE = { power: 0.3, min: 0.92, max: 1.9, sun: 0.35 };
+/** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung, Gewicht der direkten Sonne, Zuschlag bei Nacht */
+const EYE = { power: 0.3, min: 0.92, max: 1.9, sun: 0.35, night: 1.3 };
 
 interface Sample {
   t: number;
@@ -1466,7 +1466,7 @@ export class Game {
     const sun = this.mapR!.sun,
       direct = sun ? sun.intensity * (sun.color.r * 0.2126 + sun.color.g * 0.7152 + sun.color.b * 0.0722) * EYE.sun : 0;
     const seen = (lum + direct * L.sun) / (gi.open + direct);
-    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)));
+    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)) * (this.mapR!.theme.night ? EYE.night : 1));
     L.exposure += (target - L.exposure) * (L.fresh ? 1 : 1 - Math.exp(-dt * (target > L.exposure ? 1.6 : 3.2)));
     this.rs.renderer.toneMappingExposure = L.exposure;
     L.fresh = false;

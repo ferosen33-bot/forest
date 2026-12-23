@@ -16,7 +16,7 @@ import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
-import { isWall, planWall, skinScale, WALL_SKINS, type WallPlan } from './walls';
+import { isWall, planWall, skinScale, WALL_SKINS, type WallFace, type WallPlan } from './walls';
 import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
@@ -59,6 +59,13 @@ export class GeoBuf {
     readonly scale: number,
     readonly walls = false,
   ) {}
+  private face(n: THREE.Vector3): WallFace {
+    return this.wallCur!.plan.faces[Math.abs(n.x) >= Math.abs(n.z) ? (n.x > 0 ? 0 : 1) : n.z > 0 ? 2 : 3];
+  }
+  /** Wandseiten in Räumen bekommen den Innenanstrich */
+  private tone(n: THREE.Vector3, color: THREE.Color) {
+    return this.wallCur && Math.abs(n.y) <= 0.75 && this.face(n).inside ? this.wallCur.plan.indoor : color;
+  }
   private pushWall(p: THREE.Vector3, n: THREE.Vector3) {
     if (!this.walls) return;
     const w = this.wallCur;
@@ -69,7 +76,7 @@ export class GeoBuf {
       return;
     }
     const ax = Math.abs(n.x) >= Math.abs(n.z);
-    const f = w.plan.faces[ax ? (n.x > 0 ? 0 : 1) : n.z > 0 ? 2 : 3];
+    const f = this.face(n);
     const lo = ax ? p.z - w.min.z : p.x - w.min.x,
       hi = ax ? w.max.z - p.z : w.max.x - p.x;
     this.lay.push(f.seed, f.damage, f.band, f.floor);
@@ -78,12 +85,13 @@ export class GeoBuf {
   }
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number], uvOffset = 0) {
     const base = this.pos.length / 3;
+    const tone = this.tone(n, color);
     for (const p of [a, b, c, d]) {
       this.pos.push(p.x, p.y, p.z);
       this.nor.push(n.x, n.y, n.z);
       const arr = [p.x, p.y, p.z];
       this.uv.push(arr[uvAxes[0]] / this.scale + uvOffset, arr[uvAxes[1]] / this.scale);
-      this.col.push(color.r, color.g, color.b);
+      this.col.push(tone.r, tone.g, tone.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
       this.pushWall(p, n);
     }
@@ -92,12 +100,13 @@ export class GeoBuf {
   /** konvexes Vieleck (Fächer-Triangulierung), Punkte gegen den Uhrzeigersinn um n */
   poly(pts: THREE.Vector3[], n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number]) {
     const base = this.pos.length / 3;
+    const tone = this.tone(n, color);
     for (const p of pts) {
       this.pos.push(p.x, p.y, p.z);
       this.nor.push(n.x, n.y, n.z);
       const arr = [p.x, p.y, p.z];
       this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
-      this.col.push(color.r, color.g, color.b);
+      this.col.push(tone.r, tone.g, tone.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
       this.pushWall(p, n);
     }
@@ -105,12 +114,13 @@ export class GeoBuf {
   }
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number]) {
     const base = this.pos.length / 3;
+    const tone = this.tone(n, color);
     for (const p of [a, b, c]) {
       this.pos.push(p.x, p.y, p.z);
       this.nor.push(n.x, n.y, n.z);
       const arr = [p.x, p.y, p.z];
       this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
-      this.col.push(color.r, color.g, color.b);
+      this.col.push(tone.r, tone.g, tone.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
       this.pushWall(p, n);
     }
@@ -1070,10 +1080,10 @@ export class MapRenderer {
         side = wallBufs.get(b.mat) ?? new GeoBuf(skinScale(skin), true);
         wallBufs.set(b.mat, side);
         side.extCur = curExt;
-        const plan = planWall(b, skin, wallIndex);
+        const plan = planWall(b, skin, wallIndex, this.map.theme);
         side.wallCur = { plan, min, max };
         sideColor = plan.color;
-        if (b.tint !== undefined) sideColor.multiply(new THREE.Color(b.tint));
+        if (b.tint !== undefined) for (const c of [sideColor, plan.indoor]) c.multiply(new THREE.Color(b.tint));
         this.wallCount++;
       }
       // Ober- und Unterseiten (Böden, Dächer) behalten das Material der Map

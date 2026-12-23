@@ -99,7 +99,7 @@ function buildScene(map: MapDef): Scene {
     if (b.mat === 'clip' || b.mat === 'glass' || b.mat === 'metal_grate' || b.shootThrough || b.id) continue;
     if (b.max.x - b.min.x < 0.02 || b.max.y - b.min.y < 0.02 || b.max.z - b.min.z < 0.02) continue;
     const skin = skins[b.mat];
-    const base = skin && isWall(b) ? planWall(b, skin, solid).base : null;
+    const base = skin && isWall(b) ? planWall(b, skin, solid, map.theme).base : null;
     add(b.min, b.max, b.mat, b.tint, base ? [base.r, base.g, base.b] : undefined);
   }
   for (const r of map.ramps) {
