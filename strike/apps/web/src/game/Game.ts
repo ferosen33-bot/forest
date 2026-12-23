@@ -15,7 +15,7 @@ import {
   softBodies,
   TEAM_NAMES,
   TICK_DT,
-  WEAPON_BY_ID,
+  WEAPONS, WEAPON_BY_ID,
   ZOMBIE_TYPES,
   activeHeld,
   activeWeapon,
@@ -85,6 +85,8 @@ import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyE
 import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
 import { whenLoaded } from './render/assets';
+import { reloadMaterials } from './render/magazine';
+import { cartridgeMat } from './render/revolver';
 import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
 import { preloadFpArms } from './render/fparms';
@@ -429,7 +431,7 @@ export class Game {
     this.scene.add(this.mapR.group);
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
     this.rs.renderer.toneMappingExposure = 1;
-    void loadGi(map).then(
+    const gi = loadGi(map).then(
       (v) => (mapR === this.mapR ? mapR.setGi(v) : v.dispose()),
       () => undefined, // ohne Datei bleibt das einfache Umgebungslicht; gemeldet wird es über whenLoaded()
     );
@@ -476,6 +478,9 @@ export class Game {
     this.effects = new Effects(s.effects);
     this.effects.setLightLevel(theme.night, theme.sunIntensity);
     this.scene.add(this.effects.group);
+    // vor dem Übersetzen der Shader anlegen (Licht zählt mit)
+    this.bombV ??= new BombVisual();
+    this.scene.add(this.bombV.group);
     this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
     this.rs.setSmokes(this.effects.smokes);
     this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
@@ -516,11 +521,15 @@ export class Game {
     void preloadFpArms();
     if (map.mode === 'zombie') void preloadFpArms('zombiearms');
     const token = this.mapLoadToken;
-    void whenLoaded().then((failed) => {
+    void whenLoaded().then(async (failed) => {
       if (token !== this.mapLoadToken) return;
       if (failed.length) console.warn('[assets] nicht geladen:', failed);
-      this.hud.set({ loading: false });
+      // Szene der besten Spieler und alle Shader noch hinter dem Ladebildschirm, höchstens 8 s
       this.warmMvp();
+      // Licht und Gegenstände müssen in der Szene stehen: Lampenzahl und Lichtraster gehören zum Shader
+      const ready = Promise.allSettled([gi, mapR.ready]).then(() => (token === this.mapLoadToken ? this.warmShaders() : undefined));
+      await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
+      if (token === this.mapLoadToken) this.hud.set({ loading: false });
     });
   }
 
@@ -673,8 +682,7 @@ export class Game {
     const b = s.r.bomb;
     // h = Server verbirgt Lage/Träger (Sichtbarkeitsfilter) → nichts zeichnen
     const st = !b || b.h ? 'hidden' : b.state === 1 ? 'dropped' : b.state === 2 ? 'planted' : b.state === 3 ? 'defused' : 'hidden';
-    if (!this.bombV) this.bombV = new BombVisual();
-    if (!this.bombV.group.parent) this.scene.add(this.bombV.group);
+    if (!this.bombV) return;
     // Die Lichtsäule ragt über Mauern: bei einer fallengelassenen Bombe nur für Angreifer, sonst wüssten Verteidiger die Lage
     this.bombV.set(st, b?.x ?? 0, b?.y ?? 0, b?.z ?? 0, st === 'planted' && b && b.defuser ? b.progress : 0, st !== 'dropped' || this.team !== 2);
     // Bildschirm-Marker: Angreifer (und Zuschauer) sehen die genaue Lage, wenn die Bombe liegt oder gelegt ist.
@@ -1220,6 +1228,20 @@ export class Game {
   private killWeapon = new Map<number, string>();
 
   /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
+  private async warmShaders() {
+    const held = new THREE.Group();
+    for (const w of WEAPONS) if (w.id !== 'claws') held.add(buildWeaponModel(w, true, this.mySkin(w.id)));
+    const box = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    for (const m of [cartridgeMat, ...reloadMaterials]) held.add(new THREE.Mesh(box, m));
+    try {
+      // Arme beider Teams: die der Gegner erscheinen in der Killcam
+      await this.rs.precompile(held, [this.vmOf(this.vmKind(1)), this.vmOf(this.vmKind(2))]);
+    } catch (e) {
+      // ohne Vorwärmen läuft das Spiel auch, nur mit kurzem Stocken beim ersten Auftauchen
+      console.warn('[shader] Vorwärmen fehlgeschlagen:', e);
+    }
+  }
+
   private warmMvp() {
     if (this.info?.mode === 'zombie' || this.info?.mode === 'practice') return;
     this.mvpStage ??= new MvpStage(this.rs.renderer);
@@ -1935,6 +1957,13 @@ export class Game {
   }
   /** Arme und Waffe des Teams, dessen Augen man gerade benutzt */
   private useVm(kind: VmKind) {
+    const vm = this.vmOf(kind);
+    if (vm === this.vm) return;
+    this.vm = vm;
+    this.eyeLight.fresh = true;
+    this.rs.setScenes(this.scene, this.camera, vm.scene, vm.camera);
+  }
+  private vmOf(kind: VmKind): Viewmodel {
     let vm = this.vms.get(kind);
     if (!vm) {
       vm = new Viewmodel(this.s.viewmodelFov, this.map ? themeFor(this.map) : null, kind);
@@ -1943,10 +1972,7 @@ export class Game {
       this.placeVm(vm);
       this.vms.set(kind, vm);
     }
-    if (vm === this.vm) return;
-    this.vm = vm;
-    this.eyeLight.fresh = true;
-    this.rs.setScenes(this.scene, this.camera, vm.scene, vm.camera);
+    return vm;
   }
   private placeVm(vm: Viewmodel) {
     vm.setFov(this.s.viewmodelFov);

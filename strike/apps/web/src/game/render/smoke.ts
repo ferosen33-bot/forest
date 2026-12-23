@@ -237,13 +237,22 @@ export class SmokeClouds {
     for (const [id, c] of this.clouds) if (now - c.seen > 0.5) this.remove(id, c);
   }
 
-  /** Unsichtbar dünne Wolke für ein paar Bilder: übersetzt Shader und lädt Texturen während des Ladebildschirms */
+  /**
+   * Musterwolke, die nie gezeichnet wird: Mit ihr wird der Shader im Ladebildschirm übersetzt. Sie bleibt bis zum Ende der
+   * Map bestehen – three.js verwirft einen Shader, sobald das letzte Material damit freigegeben ist, und müsste ihn sonst
+   * bei jeder einzelnen Rauchgranate neu übersetzen.
+   */
+  private pattern: Cloud | null = null;
+  readonly patternScene = new THREE.Scene();
+
   warm(world: CollisionWorld, p: Vec3, now: number) {
-    const c = this.make(-1, new SmokeVolume(world, { x: p.x, y: p.y + 0.1, z: p.z }), now - SMOKE.spread);
-    c.mesh.frustumCulled = false;
-    c.until = now + 0.12;
-    c.seen = now;
-    this.clouds.set(-1, c);
+    this.pattern = this.make(-1, new SmokeVolume(world, { x: p.x, y: p.y + 0.1, z: p.z }), now);
+    this.patternScene.add(this.pattern.mesh);
+  }
+
+  precompile(r: THREE.WebGLRenderer, camera: THREE.Camera) {
+    r.initTexture(this.noiseTex);
+    return r.compileAsync(this.patternScene, camera);
   }
 
   /** Splittergranate bei `p` */
@@ -428,6 +437,8 @@ export class SmokeClouds {
 
   dispose() {
     this.clear();
+    if (this.pattern) this.remove(-1, this.pattern);
+    this.pattern = null;
     this.geo.dispose();
     this.noiseTex.dispose();
   }
@@ -464,6 +475,11 @@ export class SmokePass extends Pass {
       uniforms: { tSmoke: { value: this.target.texture }, tDepth: { value: depth }, low: { value: new THREE.Vector2(1, 1) }, camNear: { value: 0.1 }, camFar: { value: 100 } },
     });
     this.fullscreenMaterial = this.quad;
+  }
+
+  /** Shader der Wolken und des Überlagerns vorab übersetzen */
+  precompile(r: THREE.WebGLRenderer) {
+    return Promise.all([this.clouds?.precompile(r, this.view), r.compileAsync(this.scene, this.camera)]);
   }
 
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget) {

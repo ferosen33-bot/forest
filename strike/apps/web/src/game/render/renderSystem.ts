@@ -74,10 +74,20 @@ export class RenderSystem {
   }
 
   setScenes(scene: THREE.Scene, camera: THREE.PerspectiveCamera, vmScene: THREE.Scene | null, vmCamera: THREE.PerspectiveCamera | null) {
+    const same = scene === this.scene && camera === this.camera;
     this.scene = scene;
     this.camera = camera;
     this.vmScene = vmScene;
     this.vmCamera = vmCamera;
+    // Nur andere Arme (Zuschauen, Killcam): Szene des Waffen-Passes tauschen. Ein Neuaufbau übersetzt alle
+    // Nachbearbeitungs-Shader neu und ließ das Bild bei jedem Tod stocken.
+    if (same && this.composer && this.vmPass && vmScene && vmCamera) {
+      this.vmPass.mainScene = vmScene;
+      this.vmPass.mainCamera = vmCamera;
+      vmCamera.aspect = camera.aspect;
+      vmCamera.updateProjectionMatrix();
+      return;
+    }
     this.rebuild();
   }
 
@@ -183,6 +193,24 @@ export class RenderSystem {
       this.dynScale = next;
       this.resize();
     }
+  }
+
+  /**
+   * Übersetzt alle Shader der Szene, auch für Dinge, die gerade nicht zu sehen sind (Feuer, Rauch, andere Waffen).
+   * Sonst geschieht das beim ersten Auftauchen mitten im Spiel, und das Bild stockt. `held`: Waffen für die Hand.
+   */
+  async precompile(held: THREE.Object3D, hands: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }[]) {
+    if (!this.composer || !this.scene || !this.camera) return;
+    const r = this.renderer,
+      prev = r.getRenderTarget();
+    // Zielpuffer wie beim Zeichnen: Farbraum und Tone-Mapping gehören zum Shader
+    r.setRenderTarget(this.composer.inputBuffer);
+    const jobs: Promise<unknown>[] = [r.compileAsync(this.scene, this.camera)];
+    for (const h of hands) jobs.push(r.compileAsync(h.scene, h.camera));
+    if (hands[0]) jobs.push(r.compileAsync(held, hands[0].camera, hands[0].scene));
+    if (this.smokePass) jobs.push(this.smokePass.precompile(r));
+    r.setRenderTarget(prev);
+    await Promise.all(jobs);
   }
 
   /** pre/post: Zusatz-Renderdurchgänge vor bzw. nach dem Bild (Spiegelung, bester Spieler), zählen in die Statistik mit */

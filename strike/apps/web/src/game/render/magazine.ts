@@ -155,6 +155,9 @@ function geometries() {
 }
 /** Schrotpatrone (Meter), auch als ausgeworfene Hülse */
 const SHELL_LEN = 0.058;
+/** Materialien, die erst beim Nachladen auftauchen (Shader vorab übersetzen) */
+export const reloadMaterials: THREE.Material[] = [metal, steel, plastic, shiny];
+
 export const spareShell = { geo: () => geometries().shell, mat: plastic, len: SHELL_LEN };
 
 /** Grenzen der tatsächlich gezeichneten Punkte im Raum `inv` (die Teile teilen sich die Punktliste der ganzen Waffe) */

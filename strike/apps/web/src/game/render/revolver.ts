@@ -84,7 +84,7 @@ function cartridge(spent: boolean) {
   return mergeGeometries(parts);
 }
 
-const cartridgeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.95, side: THREE.DoubleSide });
+export const cartridgeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.95, side: THREE.DoubleSide });
 const loaderMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 });
 let geos: { live: THREE.BufferGeometry; spent: THREE.BufferGeometry; loader: THREE.BufferGeometry } | null = null;
 function geometries() {

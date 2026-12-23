@@ -726,12 +726,14 @@ export class MapRenderer {
     }
     this.buildLights();
     this.buildWeather();
-    this.attachProps();
-    this.plantTrees();
+    this.ready = Promise.all([this.attachProps(), this.plantTrees()]);
   }
 
   private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[], interior: [] as Decor[] };
   private disposed = false;
+
+  /** erfüllt, sobald nachgeladene Gegenstände und Bäume in der Szene stehen */
+  readonly ready: Promise<unknown>;
 
   /** vorberechnetes indirektes Licht; null, solange es lädt oder wenn die Datei fehlt */
   gi: GiVolume | null = null;
@@ -762,10 +764,10 @@ export class MapRenderer {
   }
 
   /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
-  private plantTrees() {
+  private plantTrees(): Promise<void> | undefined {
     const spots = planTrees(this.map, this.quality.decorDetail, this.landmarkSpot);
     if (!spots.length) return;
-    buildTrees(spots).then(
+    return buildTrees(spots).then(
       (t) => {
         if (this.disposed) return t.dispose();
         this.group.add(t.group);
@@ -793,8 +795,8 @@ export class MapRenderer {
    * Fehlt ein Modell, wird die bisherige Darstellung (Box/Zylinder/Grundkörper) verwendet.
    */
   private landmarkSpot: { x: number; z: number; r: number } | null = null;
-  private attachProps() {
-    void preloadProps(propsFor(this.map)).then(() => {
+  private attachProps(): Promise<void> {
+    return preloadProps(propsFor(this.map)).then(() => {
       if (this.disposed) return;
       const before = new Set(this.group.children);
       const mats = new Map<PropId, THREE.Matrix4[]>();

@@ -159,7 +159,12 @@ function ringTexture(): THREE.CanvasTexture {
 export type BombVisualState = 'hidden' | 'dropped' | 'planted' | 'defused';
 
 export class BombVisual {
+  /**
+   * Immer sichtbar, denn das Licht darin darf nie aus der Szene verschwinden: three.js baut die Lampenzahl in jeden
+   * Shader ein. Taucht eine Lampe erst beim Fallen oder Legen der Bombe auf, werden alle Materialien der Map neu übersetzt.
+   */
   readonly group = new THREE.Group();
+  private body = new THREE.Group();
   private model = createBombModel();
   private light = new THREE.PointLight(0xff4a1a, 0, 7, 2);
   private beam: THREE.Mesh;
@@ -209,8 +214,9 @@ export class BombVisual {
     this.pulse.rotation.x = -Math.PI / 2;
     this.pulse.position.y = 0.025;
     this.pulse.renderOrder = 5;
-    this.group.add(this.model, this.light, this.beam, this.beamCore, this.ring, this.pulse);
-    this.group.visible = false;
+    this.body.add(this.model, this.beam, this.beamCore, this.ring, this.pulse);
+    this.body.visible = false;
+    this.group.add(this.body, this.light);
     this.group.name = 'bomb';
   }
 
@@ -218,7 +224,8 @@ export class BombVisual {
   set(state: BombVisualState, x: number, y: number, z: number, defuseProgress: number, showBeam = true) {
     this.state = state;
     this.defuse = defuseProgress;
-    this.group.visible = state !== 'hidden';
+    this.body.visible = state !== 'hidden';
+    if (state === 'hidden') this.light.intensity = 0;
     this.group.position.set(x, y, z);
     this.beam.visible = this.beamCore.visible = showBeam;
   }
@@ -230,7 +237,7 @@ export class BombVisual {
   }
 
   frame(dt: number, t: number, eye?: THREE.Vector3) {
-    if (!this.group.visible) return;
+    if (!this.body.visible) return;
     this.flashT = Math.max(0, this.flashT - dt * 6);
     this.pulseT = Math.min(1, this.pulseT + dt * 1.6);
     const beamMat = this.beam.material as THREE.MeshBasicMaterial;

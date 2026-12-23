@@ -58,7 +58,11 @@ export function App() {
 
   useEffect(() => {
     void account.refresh();
-    const t = setInterval(() => void account.refresh(), 30000);
+    // Ohne Verbindung öfter nachsehen: Nach einem kurzen Aussetzer soll das Menü nicht 30 s lang gesperrt bleiben
+    let n = 0;
+    const t = setInterval(() => {
+      if (++n % 6 === 0 || account.get().server === "offline") void account.refresh();
+    }, 5000);
     return () => clearInterval(t);
   }, []);
 

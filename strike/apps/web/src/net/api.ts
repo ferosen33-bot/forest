@@ -3,6 +3,7 @@
  * nur die eigene Sitzung; wird serverseitig nur gehasht gespeichert und kann per Logout widerrufen werden).
  */
 
+import { patientTimeout } from './patience';
 import type { Career } from '@strike/shared';
 
 const TOKEN_KEY = 'strike.session.v1';
@@ -122,7 +123,7 @@ export const session = {
 
 async function req<T>(path: string, body?: unknown, timeoutMs = 8000): Promise<T> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const done = patientTimeout(timeoutMs, () => ctl.abort());
   try {
     const t = session.token();
     const r = await fetch(serverBase() + path, {
@@ -143,7 +144,7 @@ async function req<T>(path: string, body?: unknown, timeoutMs = 8000): Promise<T
     if (e instanceof ApiError) throw e;
     throw new ApiError(0, 'Server nicht erreichbar');
   } finally {
-    clearTimeout(timer);
+    done();
   }
 }
 
