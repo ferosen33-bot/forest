@@ -103,6 +103,8 @@ export function planDressing(map: MapDef, detail = 1): DressingPlan {
           if (b.min.y > 0.05 || !solids.inBounds(ox, oz)) continue;
           g = 0;
         }
+        // Körper endet über dem Boden (Brüstung, Vordach, Galerie): kein Schatten auf der Straße darunter
+        if (b.min.y - g > 0.3) continue;
         // vergraben, oder direkt angrenzender Körper (Wand an Wand) → nichts zu sehen
         if (b.max.y - g < 0.2 || solids.solid(ox, g + 0.3, oz) || solids.solid(ox, g + 1.2, oz)) continue;
         const y = g + 0.012;

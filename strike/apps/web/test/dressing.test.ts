@@ -60,6 +60,22 @@ describe('Map-Ausstattung (Kontaktschatten, Decken)', () => {
     });
   }
 
+  for (const info of MAPS) {
+    it(`${info.id}: kein Kontaktschatten hängt frei in der Luft`, () => {
+      const map = getMap(info.id);
+      const wall = planDressing(map).ao.filter((q) => new Set(q.p.map((v) => v[1])).size > 1);
+      expect(wall.length).toBeGreaterThan(20);
+      // Jeder Wandstreifen braucht dicht hinter sich einen Körper, der (fast) bis zum Boden des Streifens reicht
+      const loose = wall.filter((q) => {
+        const x = (q.p[0][0] + q.p[2][0]) / 2,
+          z = (q.p[0][2] + q.p[2][2]) / 2,
+          y = Math.min(q.p[0][1], q.p[1][1]);
+        return !map.brushes.some((b) => x > b.min.x - 0.02 && x < b.max.x + 0.02 && z > b.min.z - 0.02 && z < b.max.z + 0.02 && b.min.y <= y + 0.31 && b.max.y > y + 0.19);
+      });
+      expect(loose.map((q) => q.p[0])).toEqual([]);
+    });
+  }
+
   it('wenig Details → keine Decken, Kontaktschatten bleiben', () => {
     const plan = planDressing(getMap('ironworks'), 0);
     expect(plan.ceilings).toHaveLength(0);
