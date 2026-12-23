@@ -215,6 +215,8 @@ type VStats = { codec: string; fmtp: string; sent: number; recv: number; lost: n
 const vstats = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { voice: { stats(): Promise<VStats> } } }).__strike.voice.stats());
 
 test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, Sprechanzeige beim Partner', async ({ browser }) => {
+  // Zwei Browser mit Software-WebGL auf einer Maschine: 1,9 min im Gesamtlauf gemessen, die üblichen 2 min sind zu knapp
+  test.setTimeout(200_000);
   const players = await Promise.all(
     ['VoxA', 'VoxB'].map(async (base) => {
       const ctx = await browser.newContext({ permissions: ['microphone'] });
@@ -224,7 +226,7 @@ test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, S
       await page.click('[data-testid=login-open]');
       await page.fill('[data-testid=login-name]', base);
       await page.click('[data-testid=login-submit]');
-      await expect(page.getByTestId('account-name')).toContainText(`${base}#`);
+      await expect(page.getByTestId('account-name')).toContainText(`${base}#`, { timeout: 20_000 });
       return { ctx, page };
     }),
   );
