@@ -432,6 +432,15 @@ def convert(root, wid, A):
             off += len(src.acc(q['attributes']['POSITION']))
         M = np.linalg.inv(B0) @ S @ W0[i]
         geo[m] = [(np.c_[P, np.ones(len(P))] @ M.T)[:, :3], N @ np.linalg.inv(M[:3, :3]), U, np.concatenate(I), glass.get(m)]
+    # Linsen, die nur als Fläche im Textur-Atlas stecken, bekommen eigenes Glas
+    for (u, v), r in g.get('lens_uv', []):
+        for m in [m for m in geo if '#' not in m]:
+            p, nn, uv, idx, gl = geo[m]
+            t = idx.reshape(-1, 3)
+            sel = (np.hypot(uv[t][..., 0] % 1 - u, uv[t][..., 1] % 1 - v) < r).all(1)
+            if sel.any():
+                geo[m][3] = t[~sel].reshape(-1)
+                geo[f'{m}#{u}'] = [p, nn, uv, t[sel].reshape(-1), 'lens']
     # Achsen: Lauf nach −Z, oben +Y
     T = np.array(g['axes'], float).T if 'axes' in g else np.diag([-1.0, 1, -1])
     allp = np.concatenate([v[0] for v in geo.values()]) @ T
@@ -511,10 +520,10 @@ def convert(root, wid, A):
         ev[name] = {x: round(fr.index(v) / (len(fr) - 1), 4) for x, v in e.items()}
     fp = {'fps': FPS, 'frames': n, 'stride': data.shape[1], 'pos': POS, 'unit': round(UNIT, 7), 'len': round(float(L), 4), 'parts': tn, 'clips': clips, 'ev': ev,
           'grip': [round(float(v), 3) for v in G0[:3, 3]], 'view': out.view(data.tobytes())}
-    out.j['asset']['extras'] = {'textured': True, 'fp': fp}
     os.makedirs(f'{OUT}/weapons', exist_ok=True)
-    out.save(f'{OUT}/weapons/{wid}.gltf.json')
     textures(src, g, wid)
+    out.j['asset']['extras'] = {'textured': True, 'tone': tone(P, U, inv.reshape(-1)[np.concatenate([np.concatenate(v) for (_, gl), v in I.items() if gl == 'atlas'])], wid), 'fp': fp}
+    out.save(f'{OUT}/weapons/{wid}.gltf.json')
     print(f'{wid}: {L * UNIT * 100:.1f} cm, {sum(len(np.concatenate(v)) for v in I.values()) // 3} Dreiecke, {len(P)} Punkte, {n} Bilder, Teile {tn}, Skelett {rig} x{k:.3f}')
 
 
@@ -659,6 +668,18 @@ def grenade(root, wid, A):
         'grip': [round(float(v), 3) for v in body[:3, 3]], 'view': len(j['bufferViews']) - 1}
     json.dump(j, open(path, 'w'), separators=(',', ':'))
     print(f'{wid}: {len(seq)} Bilder, {clips}')
+
+
+def tone(P, U, idx, wid):
+    """Grundhelligkeit der Oberfläche (linear, nach Fläche gewichteter Median): daran richten sich die Skins aus"""
+    a = np.asarray(Image.open(f'{OUT}/weapons/{wid}_0.jpg').convert('RGB')).astype(np.float32) / 255
+    lum = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4) @ [0.299, 0.587, 0.114]
+    t = idx.reshape(-1, 3)
+    area = np.linalg.norm(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]), axis=1)
+    uv = U[t].mean(1) % 1
+    v = lum[np.minimum((uv[:, 1] * a.shape[0]).astype(int), a.shape[0] - 1), np.minimum((uv[:, 0] * a.shape[1]).astype(int), a.shape[1] - 1)]
+    o = np.argsort(v)
+    return round(float(v[o][np.searchsorted(np.cumsum(area[o]), area.sum() / 2)]), 4)
 
 
 def textures(src, g, wid):

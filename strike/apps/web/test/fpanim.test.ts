@@ -90,6 +90,18 @@ describe('Bewegungen der Ego-Ansicht', () => {
   });
 });
 
+describe('Skins auf den Modellen', () => {
+  it('jede Waffe kennt ihre Grundhelligkeit; Linsen sind eigenes Glas', async () => {
+    for (const w of all) {
+      if (w.category === 'grenade') continue;
+      const { json } = await readModel(`weapons/${w.id}`);
+      expect(json.asset.extras.tone, w.id).toBeGreaterThan(0.001);
+      expect(json.asset.extras.tone, w.id).toBeLessThan(0.3);
+      if (['scout', 'awm', 'marksman'].includes(w.id)) expect(json.materials.map((m: { name: string }) => m.name), w.id).toContain('lens');
+    }
+  });
+});
+
 describe('Ablauf für Ton und Anzeige', () => {
   it('Zeiten liegen in der richtigen Reihenfolge; Schrotflinten laden Patrone für Patrone', () => {
     for (const w of guns)

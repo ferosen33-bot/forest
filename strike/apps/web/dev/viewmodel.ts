@@ -37,6 +37,7 @@ await new Promise((f) => setTimeout(f, 3000));
 // ?at=8,15,15,0,1.5: Lage im Bild ausprobieren (gilt für alle gezeigten Waffen)
 if (Q.has('at')) for (const id of ids) PLACE[id] = Q.get('at')!.split(',').map(Number) as (typeof PLACE)[string];
 const vm = new Viewmodel(+(Q.get('fov') ?? 68), null, team);
+if (Q.has('skin')) vm.skinOf = () => Q.get('skin')!;
 vm.scene.environment = viewmodelEnvironment(r);
 // ?crop: nur der untere rechte Bildteil, doppelt so groß (?crop=0.4: linker Rand)
 if (crop) vm.camera.setViewOffset(w * 2, h * 2, w * (+Q.get('crop')! || 0.72), h, w, h);

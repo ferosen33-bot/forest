@@ -65,19 +65,6 @@ def olive_stock(base, orm):
     return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), orm
 
 
-def dark_lens(base, orm):
-    """Swift Scout: orange Linsenscheiben im Atlas wie vergütetes Glas dunkel färben"""
-    from PIL import Image
-    a = np.asarray(base).copy()
-    h, w = a.shape[:2]
-    y, x = np.mgrid[0:h, 0:w]
-    for u, v in ((0.525, 0.075), (0.858, 0.175)):
-        d = np.hypot(x / w - u, y / h - v)
-        sel = (d < 0.036) & (a[..., 0] > a[..., 2].astype(int) + 30)
-        a[sel] = np.round(np.array([18, 50, 58]) * (0.7 + 0.6 * (d[sel] / 0.036))[:, None])
-    return Image.fromarray(a), orm
-
-
 def brushed_steel(base, orm):
     """Vector .45: spiegelblanker Stahl wirkt im Spiel wie Chrom → matt gebürstet und etwas dunkler"""
     from PIL import Image
@@ -143,7 +130,7 @@ GUNS = {
         'ev': {'cycle': {'bolt': 22}, 'reload': {'out': 75, 'in': 96, 'bolt': 22}},
     },
     'scout': {
-        'tex': 'sniper', 'recolor': dark_lens, 'drop': ['silencer'], 'glass': {'glass': 'lens'}, 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag', 'bolt': 'boltrear'},
+        'tex': 'sniper', 'lens_uv': [((0.525, 0.075), 0.04), ((0.858, 0.175), 0.04)], 'drop': ['silencer'], 'glass': {'glass': 'lens'}, 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag', 'bolt': 'boltrear'},
         'clips': {'idle': (0, 0), 'fire': (0, 10), 'cycle': (10, 48), 'reload': [(49, 97), (10, 48)], 'draw': (109, 147), 'ambient': (152, 176)},
         'ev': {'cycle': {'bolt': 22}, 'reload': {'out': 64, 'in': 80, 'bolt': 22}},
     },

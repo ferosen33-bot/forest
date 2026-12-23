@@ -3,8 +3,8 @@ import { SKIN_BY_ID, type SkinDef } from '@strike/shared';
 
 /**
  * Waffen-Skins: Das Muster wird im Shader über die vorhandene Textur gelegt (Objektraum, kein UV-Bedarf).
- * Die Helligkeit der Originaltextur bleibt als Detail erhalten (Kanten, Gravuren, Abnutzung); fast schwarze
- * Teile (Lauf, Griffstücke) bleiben unverändert, damit die Waffe als Metall erkennbar bleibt.
+ * Die Helligkeit der Originaltextur bleibt als Detail erhalten (Kanten, Gravuren, Abnutzung); deutlich dunklere
+ * Teile (Fugen, Gummi, Lauf) bleiben unverändert, damit die Waffe als Metall erkennbar bleibt.
  */
 
 const PATTERN_ID: Record<SkinDef['pattern'], number> = { camo: 0, carbon: 1, lines: 2, stripes: 3, oxide: 4, hex: 5, topo: 6, facet: 7 };
@@ -18,6 +18,7 @@ uniform float uSkinPat;
 uniform float uSkinScale;
 uniform float uSkinRough;
 uniform float uSkinMetal;
+uniform float uSkinTone;
 float skH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skN(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -111,6 +112,8 @@ function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.
     uSkinScale: { value: scale },
     uSkinRough: { value: skin.rough },
     uSkinMetal: { value: skin.metal },
+    // Grundhelligkeit der Waffe: auf dunklen Modellen greift das Muster früher
+    uSkinTone: { value: (src.userData.tone as number | undefined) ?? 0.12 },
   };
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
@@ -125,9 +128,9 @@ function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.
         '#include <map_fragment>',
         `#include <map_fragment>
 	float skLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-	float skMask = smoothstep(0.012, 0.05, skLuma) * 0.94;
+	float skMask = smoothstep(0.0, uSkinTone * 0.7, skLuma) * 0.94;
 	vec4 skPat = skinPattern(vSkinPos * uSkinScale);
-	float skDetail = clamp(sqrt(skLuma / 0.18), 0.55, 1.3);
+	float skDetail = clamp(pow(skLuma / uSkinTone, 0.35), 0.6, 1.35);
 	diffuseColor.rgb = mix(diffuseColor.rgb, skPat.rgb * skDetail, skMask);`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix(roughnessFactor, uSkinRough, skMask * 0.8);')
@@ -152,6 +155,8 @@ export function applySkin(group: THREE.Object3D, skinId: string | undefined, sca
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || mesh.userData.noSkin) return;
     const mat = mesh.material;
+    // Linsen der Visiere bleiben Glas
+    if (!Array.isArray(mat) && (mat.name === 'lens' || mat.name === 'clear')) return;
     if (Array.isArray(mat)) mesh.material = mat.map((x) => ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial ? skinMaterial(x, skin, scale) : x));
     else if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) mesh.material = skinMaterial(mat, skin, scale);
   });

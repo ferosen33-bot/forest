@@ -30,9 +30,10 @@ export function preloadWeaponModels(): Promise<void> {
       track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
         .then(async (gltf) => {
           const root = gltf.scene;
-          const extras = (gltf.parser.json as { asset?: { extras?: { fp?: FpMeta & { view: number } } } }).asset?.extras;
+          const extras = (gltf.parser.json as { asset?: { extras?: { tone?: number; fp?: FpMeta & { view: number } } } }).asset?.extras;
           // Bewegungen der Ego-Ansicht liegen in derselben Datei
           if (extras?.fp) setFpData(id, extras.fp, (await gltf.parser.getDependency('bufferView', extras.fp.view)) as ArrayBuffer);
+          if (extras?.tone) root.traverse((o) => (o as THREE.Mesh).isMesh && (((o as THREE.Mesh).material as THREE.Material).userData.tone = extras.tone));
           glbCache.set(id, root);
           if (!fine) await resizeMaps(id, root);
           for (const cb of waiting.get(id) ?? []) cb(root);
