@@ -77,6 +77,8 @@ import { GroundWeapons } from './render/groundWeapons';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { BombVisual } from './render/bomb';
+import { refreshMeter } from './refreshRate';
+import { installLightRange } from './render/lightRange';
 import { MapRenderer, themeFor } from './render/mapRenderer';
 import { RenderSystem } from './render/renderSystem';
 import { gradeFor } from './render/grade';
@@ -427,6 +429,7 @@ export class Game {
       reflections: s.effects === 'high',
     };
     installGiShaders();
+    installLightRange();
     const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
@@ -1229,6 +1232,7 @@ export class Game {
 
   /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
   private async warmShaders() {
+    this.mapR?.settle(this.rs.renderer, this.scene);
     const held = new THREE.Group();
     for (const w of WEAPONS) if (w.id !== 'claws') held.add(buildWeaponModel(w, true, this.mySkin(w.id)));
     const box = new THREE.BoxGeometry(0.01, 0.01, 0.01);
@@ -1484,6 +1488,7 @@ export class Game {
         gpu: this.rs.gpu,
         viewport: `${this.canvas.clientWidth}×${this.canvas.clientHeight} @${window.devicePixelRatio || 1}x`,
         profile: this.s.profile,
+        hz: refreshMeter.hz,
       });
       try {
         const key = 'strike.bench.v1';
@@ -1529,6 +1534,9 @@ export class Game {
     L.fresh = false;
   }
 
+  /** Rechenzeiten des letzten Bildes (Leistungstest) */
+  private work = { cpu: 0, sim: 0, draw: 0 };
+
   private frame(now: number) {
     const cap = this.s.fpsCap;
     if (cap > 0 && now - this.lastFrame < 1000 / cap - 0.6) return;
@@ -1538,14 +1546,19 @@ export class Game {
     const dt = dtMs / 1000;
     this.frameTimes.push(dtMs);
     if (this.bench) {
-      const info = this.rs.renderer.info;
-      this.bench.record(rawMs, info.render.calls, info.render.triangles, this.rs.scale);
+      const info = this.rs.renderer.info,
+        w = this.work;
+      const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0;
+      this.bench.record(rawMs, info.render.calls, info.render.triangles, this.rs.scale, { ...w, gpu: this.rs.timer.ms, programs: info.programs?.length ?? 0, textures: info.memory.textures, geometries: info.memory.geometries, heap });
     }
+    refreshMeter.note(rawMs);
+    const t0 = performance.now();
     if (!this.map || !this.pred || !this.world || !this.mapR || !this.effects || !this.vm) {
       this.hud.flush();
       return;
     }
     this.conn.pump?.(dt);
+    const t1 = performance.now();
     // Ping alle 2 s
     if (now - this.pingSentAt > 2000) {
       this.pingSentAt = now;
@@ -1572,8 +1585,11 @@ export class Game {
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
     const refl = this.mapR.reflection;
+    const t2 = performance.now();
     this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    const t3 = performance.now();
     this.updateHud(now);
+    this.work = { cpu: performance.now() - t0, sim: t1 - t0, draw: t3 - t2 };
   }
 
   private interpDelayTicks() {

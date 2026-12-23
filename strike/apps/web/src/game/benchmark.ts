@@ -18,10 +18,67 @@ export interface BenchResult {
   avgCalls: number;
   avgTris: number;
   avgScale: number;
+  /** Arbeit im Browser je Bild (Spielcode, ohne Warten) */
+  cpuAvgMs: number;
+  cpuP99Ms: number;
+  /** Arbeit der Grafikkarte je Bild; null, wenn der Browser sie nicht verrät */
+  gpuAvgMs: number | null;
+  gpuP99Ms: number | null;
+  /** erkannte Bildwiederholrate des Bildschirms */
+  hz: number;
+  /** die auffälligsten Aussetzer mit Hinweis auf die Ursache */
+  stalls: Stall[];
+  stallCount: number;
   gpu: string;
   viewport: string;
   profile: string;
   when: string;
+}
+
+/** Zustand während eines Bildes, um Aussetzer einordnen zu können */
+export interface FrameNote {
+  /** Rechenzeit gesamt, davon Bots/Spielregeln und Zeichnen */
+  cpu: number;
+  sim: number;
+  draw: number;
+  gpu: number | null;
+  /** Bestand an Shadern, Texturen, Netzen und belegtem Speicher (Bytes) */
+  programs: number;
+  textures: number;
+  geometries: number;
+  heap: number;
+}
+
+export interface Stall {
+  at: number;
+  ms: number;
+  why: string;
+}
+
+/** Aussetzer: mehr als das 2,5-Fache des üblichen Bildes und mindestens 20 ms */
+export function findStalls(frames: number[], notes: FrameNote[]): Stall[] {
+  if (!frames.length) return [];
+  const mid = [...frames].sort((a, b) => a - b)[frames.length >> 1];
+  const out: Stall[] = [];
+  let t = 0;
+  frames.forEach((ms, i) => {
+    t += ms;
+    if (ms < Math.max(20, mid * 2.5)) return;
+    // der Abstand zum vorigen Bild enthält dessen Arbeit
+    const n = notes[Math.max(0, i - 1)],
+      p = notes[Math.max(0, i - 2)];
+    const why: string[] = [];
+    if (n && p) {
+      if (n.cpu > ms * 0.5) why.push(n.sim > n.cpu * 0.5 ? `Spielregeln ${n.sim.toFixed(0)} ms` : n.draw > n.cpu * 0.5 ? `Zeichnen ${n.draw.toFixed(0)} ms` : `Spielcode ${n.cpu.toFixed(0)} ms`);
+      if (n.gpu !== null && n.gpu > ms * 0.5) why.push(`Grafikkarte ${n.gpu.toFixed(0)} ms`);
+      if (n.programs > p.programs) why.push(`${n.programs - p.programs} neue Shader`);
+      if (n.textures > p.textures) why.push(`${n.textures - p.textures} neue Texturen`);
+      if (n.geometries > p.geometries) why.push(`${n.geometries - p.geometries} neue Netze`);
+      if (p.heap - n.heap > 2e6 || (notes[i] && n.heap - notes[i].heap > 2e6)) why.push('Speicher aufgeräumt');
+    }
+    out.push({ at: +(t / 1000).toFixed(1), ms: +ms.toFixed(0), why: why.join(', ') || 'außerhalb des Spiels' });
+  });
+  return out;
 }
 
 export const BENCH_MAPS = ['dustfront', 'ironworks', 'neon', 'frostline'] as const;
@@ -83,6 +140,7 @@ export class Benchmark {
   private calls = 0;
   private tris = 0;
   private scale = 0;
+  private notes: FrameNote[] = [];
 
   constructor(
     private path: Vec3[],
@@ -136,23 +194,39 @@ export class Benchmark {
     return this.phase === 'warmup' ? 0 : this.phase === 'done' ? 1 : Math.min(1, this.t / this.duration);
   }
 
-  record(dtMs: number, calls: number, tris: number, scale: number) {
+  record(dtMs: number, calls: number, tris: number, scale: number, note?: FrameNote) {
     if (this.phase !== 'run') return;
     this.frames.push(dtMs);
+    if (note) this.notes.push(note);
     this.calls += calls;
     this.tris += tris;
     this.scale += scale;
   }
 
-  result(meta: { map: string; gpu: string; viewport: string; profile: string }): BenchResult {
+  result(meta: { map: string; gpu: string; viewport: string; profile: string; hz?: number }): BenchResult {
     const n = Math.max(1, this.frames.length);
     const sorted = [...this.frames].sort((a, b) => a - b);
     const total = this.frames.reduce((a, b) => a + b, 0);
     // 1 % low: mittlere Bildrate der langsamsten 1 % Bilder
     const worst = sorted.slice(Math.floor(sorted.length * 0.99));
     const worstAvg = worst.length ? worst.reduce((a, b) => a + b, 0) / worst.length : 0;
+    const stat = (a: number[]) => {
+      const s = [...a].sort((x, y) => x - y);
+      return { avg: +(s.reduce((x, y) => x + y, 0) / Math.max(1, s.length)).toFixed(1), p99: +(s[Math.floor(s.length * 0.99)] ?? 0).toFixed(1) };
+    };
+    const cpu = stat(this.notes.map((x) => x.cpu));
+    const gpuMs = this.notes.flatMap((x) => (x.gpu === null ? [] : [x.gpu]));
+    const gpu = gpuMs.length ? stat(gpuMs) : null;
+    const stalls = findStalls(this.frames, this.notes);
     return {
       ...meta,
+      hz: meta.hz ?? 60,
+      cpuAvgMs: cpu.avg,
+      cpuP99Ms: cpu.p99,
+      gpuAvgMs: gpu?.avg ?? null,
+      gpuP99Ms: gpu?.p99 ?? null,
+      stalls: [...stalls].sort((a, b) => b.ms - a.ms).slice(0, 6),
+      stallCount: stalls.length,
       seconds: +(total / 1000).toFixed(1),
       frames: this.frames.length,
       avgFps: total > 0 ? +((this.frames.length * 1000) / total).toFixed(1) : 0,
@@ -173,6 +247,8 @@ export function benchText(r: BenchResult) {
     `PROJECT STRIKE Leistungstest – ${r.map}`,
     `Ø ${r.avgFps} FPS · 1 % low ${r.low1Fps} FPS · p99 ${r.p99Ms} ms · max ${r.maxMs} ms`,
     `${r.frames} Bilder in ${r.seconds} s · Ø ${r.avgCalls} Draw Calls · Ø ${(r.avgTris / 1000).toFixed(0)}k Dreiecke · Auflösung Ø ${Math.round(r.avgScale * 100)} %`,
+    `Spielcode Ø ${r.cpuAvgMs} ms (p99 ${r.cpuP99Ms}) · Grafikkarte ${r.gpuAvgMs === null ? 'nicht messbar' : `Ø ${r.gpuAvgMs} ms (p99 ${r.gpuP99Ms})`} · Bildschirm ${r.hz} Hz`,
+    r.stallCount ? `Aussetzer: ${r.stallCount} – ${r.stalls.map((s) => `${s.ms} ms bei ${s.at} s (${s.why})`).join('; ')}` : 'Aussetzer: keine',
     `Grafik: ${r.gpu} · Fenster ${r.viewport} · Profil ${r.profile}`,
     `Zeitpunkt: ${r.when}`,
   ].join('\n');

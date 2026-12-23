@@ -4,6 +4,10 @@ import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
 import { SmokePass, type SmokeClouds } from './smoke';
+import { GpuTimer } from './gpuTimer';
+import { ResolutionPilot } from './resolutionPilot';
+import { showAll } from './warmDraw';
+import { refreshMeter } from '../refreshRate';
 import type { Settings } from '../../settings';
 
 /**
@@ -52,8 +56,9 @@ export class RenderSystem {
   vmCamera: THREE.PerspectiveCamera | null = null;
   /** effektive Auflösungsskalierung (inkl. dynamischer Anpassung) */
   scale = 1;
-  private dynScale = 1;
-  private frameTimes: number[] = [];
+  private pilot = new ResolutionPilot();
+  /** Rechenzeit der Grafikkarte (null, wenn der Browser sie nicht verrät) */
+  readonly timer: GpuTimer;
   private s: Settings;
   readonly gpu: string;
 
@@ -69,6 +74,7 @@ export class RenderSystem {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
     const gl = this.renderer.getContext();
+    this.timer = new GpuTimer(gl as WebGL2RenderingContext);
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'WebGL2';
   }
@@ -114,12 +120,18 @@ export class RenderSystem {
     this.aoPass = null;
     if (s.ssao) {
       const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
+      // Sonst zeichnet der Durchgang alles Durchsichtige (Flecken, Staub, Schilder) samt Schatten zwei weitere Male
+      (ao as unknown as { autoDetectTransparency: boolean }).autoDetectTransparency = false;
+      (ao.configuration as unknown as { transparencyAware: boolean }).transparencyAware = false;
       ao.configuration.aoRadius = 1.6;
       ao.configuration.distanceFalloff = 0.8;
       ao.configuration.intensity = 2.2;
-      ao.configuration.halfRes = s.effects !== 'high';
       ao.configuration.gammaCorrection = false;
       ao.setQualityMode(s.effects === 'high' ? 'High' : 'Performance');
+      // Halbe Auflösung, tiefengenau hochgerechnet: weniger als 0,1 % der Bildpunkte weichen sichtbar von voller
+      // Auflösung mit 64 Proben ab, bei rund einem Achtel der Kosten
+      ao.configuration.halfRes = true;
+      if (s.effects === 'high') ao.configuration.aoSamples = 32;
       this.aoPass = ao;
       this.composer.addPass(ao as unknown as Pass);
     }
@@ -157,7 +169,7 @@ export class RenderSystem {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     const base = Math.min(window.devicePixelRatio || 1, 2);
-    this.scale = Math.max(0.35, Math.min(2, base * this.s.renderScale * this.dynScale));
+    this.scale = Math.max(0.35, Math.min(2, base * this.s.renderScale * this.pilot.scale));
     this.renderer.setPixelRatio(this.scale);
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h, false);
@@ -171,28 +183,18 @@ export class RenderSystem {
     }
   }
 
-  /** Dynamische Auflösung: hält die Bildzeit nahe am Ziel (60 FPS), ohne unter 50 % zu fallen. */
+  /** Dynamische Auflösung, siehe resolutionPilot.ts */
   private adapt(frameMs: number) {
+    const fresh = this.timer.poll();
     if (!this.s.dynamicResolution) {
-      if (this.dynScale !== 1) {
-        this.dynScale = 1;
+      if (this.pilot.scale !== 1) {
+        this.pilot.reset();
         this.resize();
       }
       return;
     }
-    this.frameTimes.push(frameMs);
-    if (this.frameTimes.length < 45) return;
-    const sorted = [...this.frameTimes].sort((a, b) => a - b);
-    this.frameTimes = [];
-    const p75 = sorted[Math.floor(sorted.length * 0.75)];
-    const target = 1000 / 62;
-    let next = this.dynScale;
-    if (p75 > target * 1.12) next = Math.max(0.5, this.dynScale * 0.9);
-    else if (p75 < target * 0.75) next = Math.min(1, this.dynScale * 1.06);
-    if (Math.abs(next - this.dynScale) > 0.01) {
-      this.dynScale = next;
-      this.resize();
-    }
+    const hz = this.s.fpsCap > 0 ? Math.min(this.s.fpsCap, refreshMeter.hz) : refreshMeter.hz;
+    if (this.pilot.frame(frameMs, fresh ? this.timer.ms : null, hz, Math.min(1, 1 / this.s.renderScale))) this.resize();
   }
 
   /**
@@ -211,11 +213,52 @@ export class RenderSystem {
     if (this.smokePass) jobs.push(this.smokePass.precompile(r));
     r.setRenderTarget(prev);
     await Promise.all(jobs);
+    await this.warmDraw(held, hands);
+  }
+
+  /** Alles einmal wirklich zeichnen (siehe warmDraw.ts) und warten, bis die Grafikkarte damit fertig ist */
+  private async warmDraw(held: THREE.Object3D, hands: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }[]) {
+    const r = this.renderer,
+      scene = this.scene!,
+      vm = this.vmPass;
+    const restore = [showAll(scene)];
+    try {
+      for (const h of hands.length ? hands : [null]) {
+        if (h) {
+          restore.push(showAll(h.scene), showAll(held));
+          h.scene.add(held);
+          vm.mainScene = h.scene;
+          vm.mainCamera = h.camera;
+        }
+        if (this.smokePass) this.smokePass.enabled = this.smokes?.active ?? false;
+        this.composer.render(0.001);
+        held.removeFromParent();
+      }
+    } finally {
+      held.removeFromParent();
+      // mainScene/mainCamera lassen sich nur setzen, nicht lesen (postprocessing)
+      if (vm && this.vmScene && this.vmCamera) {
+        vm.mainScene = this.vmScene;
+        vm.mainCamera = this.vmCamera;
+      }
+      for (const f of restore.reverse()) f();
+    }
+    const gl = r.getContext() as WebGL2RenderingContext;
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (!done) return;
+    for (const t0 = performance.now(); performance.now() - t0 < 4000; ) {
+      const s = gl.clientWaitSync(done, 0, 0);
+      if (s !== gl.TIMEOUT_EXPIRED) break;
+      await new Promise((x) => setTimeout(x, 20));
+    }
+    gl.deleteSync(done);
   }
 
   /** pre/post: Zusatz-Renderdurchgänge vor bzw. nach dem Bild (Spiegelung, bester Spieler), zählen in die Statistik mit */
   render(dt: number, frameMs: number, pre?: () => void, post?: () => void) {
     this.renderer.info.reset();
+    this.timer.begin();
     pre?.();
     if (this.rays && this.camera) this.rays.updateSun(this.camera, this.sunDir, this.raysDef);
     // Tiefenkopie und Rauch nur, wenn sie gebraucht werden
@@ -224,15 +267,17 @@ export class RenderSystem {
     if (this.depthCopy) this.depthCopy.enabled = smoke || this.rays !== null;
     this.composer.render(dt);
     post?.();
+    this.timer.end();
     this.adapt(frameMs);
   }
 
   get dynamicScale() {
-    return this.dynScale;
+    return this.pilot.scale;
   }
 
   dispose() {
     this.composer?.dispose();
+    this.timer.dispose();
     this.renderer.dispose();
   }
 }

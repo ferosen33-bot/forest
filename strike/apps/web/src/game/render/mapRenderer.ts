@@ -9,6 +9,8 @@ import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
+import { buildDepthFill } from './depthFill';
+import { ShadowCache } from './shadowCache';
 import { InstanceCull } from './instanceCull';
 import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
@@ -734,6 +736,22 @@ export class MapRenderer {
 
   /** erfüllt, sobald nachgeladene Gegenstände und Bäume in der Szene stehen */
   readonly ready: Promise<unknown>;
+
+  /** Schatten der festen Teile (null ohne Schatten oder bevor die Map fertig steht) */
+  shadowCache: ShadowCache | null = null;
+
+  /** Die Map steht vollständig: Tiefe der Mauern und Schatten der festen Teile vorbereiten */
+  settle(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+    if (this.disposed || this.shadowCache) return;
+    const fill = buildDepthFill(this.group);
+    if (fill) {
+      this.group.add(fill);
+      this.disposables.push(fill.material as THREE.Material);
+    }
+    if (this.quality.shadows === 'off') return;
+    this.shadowCache = new ShadowCache(renderer, scene, this.group, this.sun);
+    this.disposables.push(this.shadowCache);
+  }
 
   /** vorberechnetes indirektes Licht; null, solange es lädt oder wenn die Datei fehlt */
   gi: GiVolume | null = null;

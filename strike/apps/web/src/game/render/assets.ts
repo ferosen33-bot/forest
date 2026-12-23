@@ -13,6 +13,7 @@ export function assetUrl(path: string): string {
 
 const pending = new Map<Promise<unknown>, string>();
 let failures: string[] = [];
+let settledCount = 0;
 
 export function track<T>(p: Promise<T>, what: string): Promise<T> {
   const q = p.catch((e: unknown) => {
@@ -24,14 +25,26 @@ export function track<T>(p: Promise<T>, what: string): Promise<T> {
     () => undefined,
   );
   pending.set(settled, what);
-  void settled.finally(() => pending.delete(settled));
+  void settled.finally(() => {
+    pending.delete(settled);
+    settledCount++;
+  });
   return q;
 }
 
-/** Wartet, bis alle bisher gestarteten (und währenddessen nachgereichten) Ladevorgänge fertig sind. */
-export async function whenLoaded(timeoutMs = 20000): Promise<string[]> {
-  const t0 = performance.now();
-  while (pending.size && performance.now() - t0 < timeoutMs) {
+/**
+ * Wartet, bis alle bisher gestarteten (und währenddessen nachgereichten) Ladevorgänge fertig sind. Bei langsamer
+ * Leitung wird weiter gewartet, solange noch etwas ankommt; aufgegeben wird erst nach `quietMs` ohne Fortschritt.
+ */
+export async function whenLoaded(quietMs = 20000, maxMs = 120000): Promise<string[]> {
+  const start = performance.now();
+  let last = start,
+    seen = settledCount;
+  while (pending.size && performance.now() - last < quietMs && performance.now() - start < maxMs) {
+    if (seen !== settledCount) {
+      seen = settledCount;
+      last = performance.now();
+    }
     await Promise.race([Promise.all([...pending.keys()]), new Promise((r) => setTimeout(r, 250))]);
   }
   // nach Ablauf der Wartezeit noch offene Ladevorgänge melden (Ladebildschirm geht trotzdem weg)

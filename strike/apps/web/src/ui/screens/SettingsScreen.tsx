@@ -64,7 +64,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
               onChange={(v: GraphicsProfile) => set({ profile: v, ...PROFILE_PRESETS[v] })}
             />
             <Slider label="Renderauflösung" value={s.renderScale} min={0.5} max={1.5} step={0.05} onChange={(v) => set({ renderScale: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
-            <Toggle label="Dynamische Auflösung (hält ~60 FPS)" value={s.dynamicResolution} onChange={(v) => set({ dynamicResolution: v })} />
+            <Toggle label="Dynamische Auflösung (weniger Schärfe statt Ruckeln)" value={s.dynamicResolution} onChange={(v) => set({ dynamicResolution: v })} />
             <Select
               label="Schatten"
               value={s.shadows}

@@ -1035,7 +1035,12 @@ function BenchOverlay({ game, bench }: { game: Game; bench: NonNullable<ReturnTy
       <p className="muted small">
         {r.frames} Bilder in {r.seconds} s · Ø {r.avgCalls} Draw Calls · Ø {(r.avgTris / 1000).toFixed(0)}k Dreiecke · Auflösung Ø {Math.round(r.avgScale * 100)} %
         <br />
+        Spielcode Ø {r.cpuAvgMs} ms · Grafikkarte {r.gpuAvgMs === null ? 'nicht messbar' : `Ø ${r.gpuAvgMs} ms`} · Bildschirm {r.hz} Hz
+        <br />
         {r.gpu} · {r.viewport} · Profil {r.profile}
+      </p>
+      <p className="muted small" data-testid="bench-stalls">
+        {r.stallCount ? `Aussetzer: ${r.stallCount} – ${r.stalls.map((s) => `${s.ms} ms bei ${s.at} s (${s.why})`).join('; ')}` : 'Keine Aussetzer'}
       </p>
       <div className="bench-actions">
         <button

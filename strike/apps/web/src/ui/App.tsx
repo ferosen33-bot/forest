@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { watchRefresh } from "../game/refreshRate";
 import { GAME } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
 import { online } from "../net/connection";
@@ -71,12 +72,14 @@ export function App() {
   useEffect(() => {
     audio.setMenuMusic(!inGame);
     if (inGame) return;
+    const stopWatch = watchRefresh();
     const wake = () => audio.ensure();
     window.addEventListener("pointerdown", wake, { once: true });
     window.addEventListener("keydown", wake, { once: true });
     return () => {
       window.removeEventListener("pointerdown", wake);
       window.removeEventListener("keydown", wake);
+      stopWatch();
     };
   }, [inGame]);
 
