@@ -41,7 +41,7 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 4 Granaten, 8 Figuren, 2 Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
+  // 13 Schusswaffen + Messer + 4 Granaten, 8 Figuren, 4 Zeilen Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
   await expect(c.locator('tbody tr')).toHaveCount(72);
   for (const a of ['CGEffex', 'IlDucci', 'InspectorJ', 'tberger2168', 'Nanashi', 'CC BY 3.0', 'FSD50K']) await expect(c).toContainText(a);
   await expect(c).toContainText('Berk Gedik');
@@ -54,7 +54,7 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   await expect(c).toContainText('vanillatography');
   await expect(c).toContainText('Rashad Ibrahimli');
   await expect(c).toContainText('Renafox');
-  await expect(c).toContainText('Billy Jackman');
+  for (const a of ['DJMaesen', 'fps AK animated', 'Arms throwing']) await expect(c).toContainText(a);
   await expect(c).toContainText('jmarcos28');
   await expect(c).toContainText('blueskinrulez');
   await page.click('[data-testid=back]');

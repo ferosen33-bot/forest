@@ -113,7 +113,7 @@ Länge 1, Ursprung am Griff, Texturen neu kodiert und zum Teil verkleinert; Bewe
 Armskeletten auf ein gemeinsames übertragen und als 30 Bilder/s gespeichert. Weggelassen: Mündungsaufsatz (Kestrel P9),
 Schalldämpfer (Swift Scout), Projektor- und Absehen-Flächen (Lancer, Longbow). Eigene Ergänzungen: selbsttätiger Verschluss
 der Lancer DMR, Hülsenfall und gemeinsames Laden aller sechs Patronen beim Basilisk; Holz und Messing der Lancer zu
-olivgrünem Kunststoff und Stahl umgefärbt, Linsen des Swift Scout abgedunkelt, Stahl der Vector .45 mattiert, zweite Hand
+olivgrünem Kunststoff und Stahl umgefärbt, Linsen des Swift Scout als eigenes Glas, Stahl der Vector .45 mattiert, zweite Hand
 an der Kestrel P9 (Griff der Vector .45).
 
 **Änderungen an den Granaten** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung, Normierung, Materialien zu einem
