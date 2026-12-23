@@ -813,6 +813,7 @@ export class MapRenderer {
     this.gi = v;
     this.disposables.push(v);
     this.group.add(v);
+    v.useTiles();
     this.group.remove(this.hemi);
     if (this.bounce) this.group.remove(this.bounce);
     for (const p of this.pointLights) p.intensity *= LAMP_REST;
@@ -1272,7 +1273,7 @@ export class MapRenderer {
       }
     }
     // Flecken, Risse, Kanaldeckel, Plakate, Graffiti … (1 Draw Call)
-    const d = buildDecals(this.map, f.spots);
+    const d = buildDecals(this.map, f.spots, f.plan.boxes);
     this.decalCount = d.count;
     if (d.mesh) {
       this.group.add(d.mesh);

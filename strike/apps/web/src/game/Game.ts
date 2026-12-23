@@ -1327,7 +1327,7 @@ export class Game {
   private warmMvp() {
     if (this.info?.mode === 'zombie' || this.info?.mode === 'practice') return;
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, this.vm?.scene.environment ?? null);
+    this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, viewmodelEnvironment(this.rs.renderer));
     this.mvpStage.render(0, { x: 0, y: 0, w: 4, h: 4 }, 0.004);
     this.mvpStage.hide();
   }
@@ -1339,7 +1339,7 @@ export class Game {
     const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
     this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), this.vm?.scene.environment ?? null);
+    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), viewmodelEnvironment(this.rs.renderer));
   }
 
   private hideMvp() {
@@ -1369,7 +1369,7 @@ export class Game {
     this.mvpStage.showLine(
       this.charKind(team, 0),
       row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id })),
-      this.vm?.scene.environment ?? null,
+      viewmodelEnvironment(this.rs.renderer),
     );
     this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr })) } });
   }

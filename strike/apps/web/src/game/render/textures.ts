@@ -485,6 +485,7 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
   // Wände brauchen keine Bodendetails: alle Verkleidungen teilen sich so höchstens zwei Shader (weich/hart)
   const fl: FloorOpts = quality === 'high' && !under ? (id && FLOOR[id]) || { anti: false, dirt: 0.4, joints: 0 } : { anti: false, dirt: 0, joints: 0 };
   const drift = quality === 'high' && !under;
+  const steel = under ? 0 : id === 'metal' ? 1 : id === 'metal_dark' ? 2 : 0;
   m.onBeforeCompile = (sh) => {
     if (drift)
       Object.assign(sh.uniforms, {
@@ -528,6 +529,7 @@ ${fl.anti ? '#define W_ANTI' : ''}
 ${fl.dirt > 0 || fl.joints > 0 ? '#define W_FLOOR' : ''}
 ${under ? `#define W_LAYER` : ''}
 ${under?.soft ? '#define W_SOFT' : ''}
+${steel ? `#define W_STEEL ${steel}` : ''}
 #define W_DIRT ${fl.dirt.toFixed(2)}
 #define W_JOINTS ${fl.joints.toFixed(1)}
 varying vec3 vWPos;
@@ -564,6 +566,19 @@ if (vWNrm.y > 0.7) {
   }
 }
 #endif
+#ifdef W_STEEL
+// Riffelblech und Blechplatten nur, wo man darauf steht; Rahmen, Rohre und Träger sind glatter Stahl:
+// das helle Metall verzinkt, das dunkle lackiert mit den Gebrauchsspuren aus dem Foto
+float wSteel = 1.0 - smoothstep(0.5, 0.8, vWNrm.y);
+float wSp = max(length(dFdx(vWPos)), length(dFdy(vWPos)));
+float wSn = wNoise(vWPos * 1.7) * 0.5 + mix(0.5, wNoise(vWPos * 13.0), 1.0 - smoothstep(0.015, 0.05, wSp)) * 0.3 + mix(0.5, wNoise(vWPos * 61.0), 1.0 - smoothstep(0.003, 0.01, wSp)) * 0.2;
+#if W_STEEL == 1
+vec3 wSc = vec3(0.16, 0.166, 0.172) * (0.72 + 0.56 * wSn);
+#else
+vec3 wSc = vec3(0.046, 0.048, 0.051) * mix(1.0, dot(sampledDiffuseColor.rgb, vec3(4.6)), 0.45) * (0.85 + 0.3 * wSn);
+#endif
+sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, wSc, wSteel);
+#endif
 diffuseColor *= sampledDiffuseColor;
 #endif
 // Breite eines Bildpunkts auf der Fläche (m). Muster, die feiner sind, würden bei jeder Kamerabewegung flimmern:
@@ -589,13 +604,18 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);
 wUv2 = vMapUv * wRatio + vWLay.x * vec2(3.7, 1.3);
 wDx = dFdx(wUv2);
 wDy = dFdy(wUv2);
+float wAbove = max(vWPos.y - vWLay.w, 0.0), wN = 0.0, wN3 = 0.5, wK3 = 0.0, wK4 = 0.0;
 if (vWLay.x > 0.0 && wVert > 0.0) {
-  float wAbove = max(vWPos.y - vWLay.w, 0.0);
   vec3 wQ = vWPos + vWLay.x * vec3(37.0, 11.0, 53.0);
+  wK3 = 1.0 - smoothstep(0.03, 0.09, wPix);
+  wK4 = 1.0 - smoothstep(0.01, 0.032, wPix);
+  wN3 = mix(0.5, wNoise(wQ * 6.1), wK3);
+  wN = wNoise(wQ * 0.42) * 0.44 + wNoise(wQ * 1.55) * 0.28 + wN3 * 0.18 + mix(0.5, wNoise(wQ * 17.0), wK4) * 0.1;
+}
+// Anstieg des Rauschens je Meter: damit werden aus Rauschwerten Abstände zur Bruchkante, überall gleich scharf
+float wGr = length(vec2(dFdx(wN) / max(length(dFdx(vWPos)), 1e-5), dFdy(wN) / max(length(dFdy(vWPos)), 1e-5)));
+if (vWLay.x > 0.0 && wVert > 0.0) {
   float wFar = length(vViewPosition);
-  float wK3 = 1.0 - smoothstep(0.03, 0.09, wPix), wK4 = 1.0 - smoothstep(0.01, 0.032, wPix);
-  float wN3 = mix(0.5, wNoise(wQ * 6.1), wK3);
-  float wN = wNoise(wQ * 0.42) * 0.44 + wNoise(wQ * 1.55) * 0.28 + wN3 * 0.18 + mix(0.5, wNoise(wQ * 17.0), wK4) * 0.1;
   // so stark ändert sich das Rauschen von einem Bildpunkt zum nächsten
   float wStep = wPix * (0.45 + 0.7 * wK3 + 1.0 * wK4);
   float wCorner = min(vWEdge.x, vWEdge.y);
@@ -616,13 +636,17 @@ if (vWLay.x > 0.0 && wVert > 0.0) {
   float wRun = wNoise(vec3(wU * 7.0, wAbove * 0.35, 4.0)) * 0.05;
   wM = smoothstep(wT - 0.035, wT + 0.05, wN + wRun) * 0.92;
 #else
-  float wAw = 0.004 + wStep;
-  wM = smoothstep(wT - wAw, wT + wAw, wN);
+  // Abstand zur Bruchkante in Metern (innen positiv)
+  float wDist = (wN - wT) / max(wGr, 0.15);
+  float wAw = 0.001 + 0.75 * wPix;
+  wM = smoothstep(-wAw, wAw, wDist);
   float wClose = 1.0 - smoothstep(18.0, 45.0, wFar);
-  wRim = smoothstep(wT - 0.03 - wStep, wT - 0.004, wN) * (1.0 - wM) * wClose * min(1.0, 0.02 / (wStep + 1e-4));
-  wPit = wM * (1.0 - smoothstep(wT + 0.006, wT + 0.05 + wStep, wN)) * mix(0.5, 1.0, wClose) * min(1.0, 0.035 / (wStep + 1e-4));
+  // Bruchkante: rund 1 cm rohes Material, dahinter der Schatten der überstehenden Putzschicht
+  wRim = smoothstep(-0.011 - wAw, -0.004, wDist) * (1.0 - wM) * wClose * min(1.0, 0.01 / wAw);
+  wPit = wM * (1.0 - smoothstep(0.004, 0.03 + wAw, wDist)) * wClose * min(1.0, 0.03 / wAw);
   // Tiefe als Rampe über mindestens drei Bildpunkte: Das Relief entsteht aus dem Unterschied zum Nachbarpunkt
-  wHgt = -0.016 * smoothstep(wT - 0.012 - 1.6 * wStep, wT + 0.012 + 1.6 * wStep, wN) * wClose * (1.0 - smoothstep(0.02, 0.05, wPix));
+  float wRamp = max(0.005, 1.6 * wPix);
+  wHgt = -0.011 * smoothstep(-wRamp, wRamp, wDist) * wClose * (1.0 - smoothstep(0.006, 0.02, wPix));
 #endif
   wM *= wVert;
   if (wM > 0.002) {
@@ -631,7 +655,7 @@ if (vWLay.x > 0.0 && wVert > 0.0) {
     wUc *= mix(0.86, 1.08, wMacro) * (1.0 - 0.3 * wGrime) * (1.0 - 0.55 * wPit) / max(vColor.rgb, vec3(0.04));
     diffuseColor.rgb = mix(diffuseColor.rgb, wUc, wM);
   }
-  diffuseColor.rgb *= 1.0 + 0.22 * wRim;
+  diffuseColor.rgb *= 1.0 + 0.14 * wRim;
 }
 #endif
 // Regen: nach oben zeigende Flächen dunkler und glänzend, in Pfützen fast spiegelnd
@@ -704,6 +728,12 @@ diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
 #include <opaque_fragment>`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
+    if (steel)
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38 + 0.24 * wSn, wSteel);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, W_STEEL == 1 ? 0.35 : 0.0, wSteel);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, wSteel));')
+        .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/(float ambientOcclusion = )(.*);/, '$1mix($2, 1.0, wSteel);'));
     if (drift)
       sh.fragmentShader = sh.fragmentShader
         .replace(
@@ -739,7 +769,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering9:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
+  m.customProgramCacheKey = () => `weathering10:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

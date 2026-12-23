@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, getMap } from '@strike/shared';
 import { facadePlan } from '../src/game/render/facades';
-import { planDecals } from '../src/game/render/decals';
+import { planDecals, uncovered } from '../src/game/render/decals';
 
 /** Decals sind flache Optik ohne Kollision: Sie müssen auf freien, begehbaren Flächen bzw. an Wänden liegen. */
 describe('Boden- und Wand-Decals', () => {
   for (const info of MAPS) {
     const map = getMap(info.id);
-    const spots = facadePlan(map).spots;
+    const plan = facadePlan(map),
+      spots = plan.spots;
     const decals = planDecals(map, spots);
     const solids = [...map.brushes.filter((b) => !b.noCollide), ...map.dynamics];
     const inSolid = (x: number, y: number, z: number) =>
@@ -31,6 +32,17 @@ describe('Boden- und Wand-Decals', () => {
           expect(inSolid(x, d.c[1] + 1.0, z)).toBe(false);
         }
       }
+    });
+
+    it(`${info.id}: hinter Schaltkästen, Rohren und Leuchten klebt nichts; das meiste bleibt`, () => {
+      const boxes = plan.boxes,
+        left = uncovered(decals, boxes);
+      const walls = (l: typeof decals) => l.filter((d) => d.n[1] === 0);
+      expect(left.length - walls(left).length).toBe(decals.length - walls(decals).length);
+      expect(walls(left).length).toBeGreaterThan(walls(decals).length * 0.6);
+const parts = boxes.filter((b) => b.depth > 0.012);
+      const hidden = walls(left).filter((d) => parts.some((b) => [0, 1, 2].every((k) => d.c[k] + Math.abs(d.n[k]) * 0.02 > b.min[k] && d.c[k] - Math.abs(d.n[k]) * 0.02 < b.max[k])));
+      expect(hidden).toEqual([]);
     });
 
     it(`${info.id}: Wanddecals liegen 4 mm vor einer Wand, im Freien`, () => {

@@ -74,8 +74,13 @@ export function giSize(map: MapDef): { nx: number; ny: number; nz: number; min: 
 /** Dateiform: Base64 in JSON – lädt überall, auch dort, wo nur Textdateien ausgeliefert werden (Artefakt) */
 export interface GiFile {
   data: string;
+  /** feines Licht auf den Flächen (tiles.ts): Tabelle, Bild mit allen Kacheln (JPEG) und Kennung der Map dazu */
+  tiles?: string;
+  light?: string;
+  lit?: number;
 }
-export const fromFile = (f: GiFile): Uint8Array => Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+export const fromBase64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const fromFile = (f: GiFile): Uint8Array => fromBase64(f.data);
 
 /** Kopf (JSON) + verkettete, gepackte Ebenen mit je einem Byte pro Messpunkt */
 export function encodeGi(g: GiData): Uint8Array {

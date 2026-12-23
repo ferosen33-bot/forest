@@ -198,6 +198,17 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
   return out;
 }
 
+/** Lässt Plakate, Graffiti und Schilder weg, über denen ein Bauteil sitzt (Schaltkasten, Rohr, Leuchte) */
+export function uncovered(decals: Decal[], boxes: { min: [number, number, number]; max: [number, number, number]; depth: number }[]): Decal[] {
+  const parts = boxes.filter((b) => b.depth > 0.012);
+  return decals.filter((d) => {
+    if (d.n[1] !== 0) return true;
+    const lo = [0, 1, 2].map((k) => d.c[k] - Math.abs(d.u[k]) - Math.abs(d.v[k]) - Math.abs(d.n[k]) * 0.03),
+      hi = [0, 1, 2].map((k) => d.c[k] + Math.abs(d.u[k]) + Math.abs(d.v[k]) + Math.abs(d.n[k]) * 0.03);
+    return !parts.some((b) => [0, 1, 2].every((k) => b.min[k] < hi[k] - 0.002 && b.max[k] > lo[k] + 0.002));
+  });
+}
+
 /** Nächste Wand (senkrechte Brush-Fläche) innerhalb von 0,7 m bei Fußhöhe. */
 function wallNear(W: Solids, x: number, y: number, z: number): { axis: 'x' | 'z'; sign: 1 | -1; plane: number } | null {
   const yy = y + 0.5;
@@ -257,11 +268,14 @@ function valueNoise(seed: number) {
 
 /** Deckkraft eines Feldes mit Rauschen ausfransen (weiche, unregelmäßige Ränder). */
 function erode(ctx: CanvasRenderingContext2D, x0: number, y0: number, S: number, seed: number, amount: number, edge = true) {
-  const img = ctx.getImageData(x0, y0, S, S);
+  const P = S * Q;
+  const img = ctx.getImageData(x0 * Q, y0 * Q, P, P);
   const n = valueNoise(seed);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const i = (y * S + x) * 4;
+  for (let py = 0; py < P; py++)
+    for (let px = 0; px < P; px++) {
+      const i = (py * P + px) * 4,
+        x = px / Q,
+        y = py / Q;
       const v = n(x / 18, y / 18) * 0.6 + n(x / 5 + 40, y / 5 + 40) * 0.4;
       let a = img.data[i + 3] / 255;
       a *= Math.min(1, Math.max(0, (v - amount) * 3 + 0.5));
@@ -272,16 +286,49 @@ function erode(ctx: CanvasRenderingContext2D, x0: number, y0: number, S: number,
       }
       img.data[i + 3] = a * 255;
     }
-  ctx.putImageData(img, x0, y0);
+  ctx.putImageData(img, x0 * Q, y0 * Q);
 }
 
-/** 1024² Textur mit 16 Motiven. */
+/** Papier an der Wand: scharf abgerissene Ränder und Löcher, Falten und Knicke, an Rissen das helle Papierinnere. */
+function tear(ctx: CanvasRenderingContext2D, x0: number, y0: number, S: number, seed: number, amount: number) {
+  const P = S * Q;
+  const img = ctx.getImageData(x0 * Q, y0 * Q, P, P);
+  const n = valueNoise(seed),
+    d = img.data;
+  for (let py = 0; py < P; py++)
+    for (let px = 0; px < P; px++) {
+      const i = (py * P + px) * 4,
+        x = px / Q,
+        y = py / Q;
+      const fine = n(x / 2.6 + 9, y / 2.6 + 9);
+      const v = n(x / 24, y / 24) * 0.62 + n(x / 7 + 40, y / 7 + 40) * 0.28 + fine * 0.1;
+      // Abstand zum Papierrand, an Ecken stärker eingerissen
+      const ex = Math.min(x, S - x) - 8,
+        ey = Math.min(y, S - y) - 8,
+        corner = Math.max(0, 1 - Math.hypot(ex, ey) / 46);
+      const keep = Math.min((v - amount - corner * 0.3) * 40, (Math.min(ex, ey) - 5 * Math.max(0, n(x / 11 + 70, y / 11 + 70) - 0.55) * 4) * 1.4);
+      // Wellen vom Kleister (senkrecht länger) und ein paar scharfe Knicke
+      const wave = n(x / 9 + 20, y / 34 + 20) - 0.5,
+        crease = Math.max(0, 1 - Math.abs(n(x / 46 + 5, y / 46 + 5) - 0.5) * 26);
+      const k = 1 + wave * 0.16 - crease * 0.1 + (fine - 0.5) * 0.05,
+        torn = Math.max(0, 1 - Math.max(0, keep) / 1.6) * 0.75;
+      for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, d[i + c] * k * (1 - torn) + 226 * torn);
+      d[i + 3] *= Math.min(1, Math.max(0, keep));
+    }
+  ctx.putImageData(img, x0 * Q, y0 * Q);
+}
+
+/** Bildpunkte je Zeicheneinheit: gezeichnet wird in 256er-Feldern, gespeichert doppelt so fein */
+const Q = 2;
+
+/** 2048² Textur mit 16 Motiven. */
 export function decalAtlas(): THREE.CanvasTexture {
   if (atlasTex) return atlasTex;
   const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = S * 4;
+  cv.width = cv.height = S * 4 * Q;
   const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+  ctx.scale(Q, Q);
   const cellXY = (name: DecalCell) => {
     const i = DECAL_CELLS.indexOf(name);
     return [(i % 4) * S, Math.floor(i / 4) * S] as const;
@@ -487,7 +534,7 @@ export function decalAtlas(): THREE.CanvasTexture {
     ctx.fillText(sub, x0 + S / 2, y0 + S * 0.86, S - 30);
     // Alterung: Flecken, ausgefranste Ränder
     blob(x0, y0, name.charCodeAt(6), '120,110,90', 0.18, 5, 0.6);
-    erode(ctx, x0, y0, S, name.charCodeAt(6) * 3, 0.12);
+    tear(ctx, x0, y0, S, name.charCodeAt(6) * 3, 0.24);
   }
   // Graffiti (frei erfundener Schriftzug)
   {
@@ -556,8 +603,8 @@ export function decalAtlas(): THREE.CanvasTexture {
 }
 
 /** Baut alle Decals einer Map als ein Mesh. */
-export function buildDecals(map: MapDef, spots: FacadeSpot[]): { mesh: THREE.Mesh | null; count: number; decals: Decal[] } {
-  const decals = planDecals(map, spots);
+export function buildDecals(map: MapDef, spots: FacadeSpot[], boxes: Parameters<typeof uncovered>[1] = []): { mesh: THREE.Mesh | null; count: number; decals: Decal[] } {
+  const decals = uncovered(planDecals(map, spots), boxes);
   if (!decals.length) return { mesh: null, count: 0, decals };
   const pos: number[] = [],
     nor: number[] = [],

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MapDef } from '@strike/shared';
 import { assetUrl, track } from '../assets';
+import { installLightTiles, readLightTiles, TILE_PARS, useLightTiles, type LightTiles } from './lightTiles';
 import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
 import type { ProbePlan } from './probePlan';
 import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
@@ -21,6 +22,9 @@ uniform vec3 probesMax[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesResolution[ NUM_LIGHT_PROBE_GRIDS ];
 struct GiSample { vec3 e; vec3 dx; vec3 dy; vec3 dz; float inside; };
 ${PROBE_PARS}
+#ifdef STANDARD
+${TILE_PARS}
+#endif
 // welche zwei Spiegelaufnahmen hier gelten (freie Kanäle der Richtungsblöcke, 0 = keine)
 vec2 giPickAt( vec3 pos, vec3 n ) {
   ivec3 res = ivec3( probesResolution[ 0 ] );
@@ -66,6 +70,7 @@ export function installGiShaders() {
   if (patched) return;
   patched = true;
   installProbes();
+  installLightTiles();
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
   const swap = (chunk: string, from: string | RegExp, to: string) => {
     const next = C[chunk].replace(from, to);
@@ -83,6 +88,10 @@ export function installGiShaders() {
     vec3 giPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
     GiSample gi = giFetch( giPos, giNormal );
     vec3 giE = giIrradiance( gi, giNormal );
+    #ifdef STANDARD
+      vec3 giFineK = giFine( giPos, transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) );
+      giE *= giFineK;
+    #endif
     #ifndef USE_ENVMAP
       irradiance += giE * gi.inside;
     #endif
@@ -108,6 +117,10 @@ export function installGiShaders() {
       vec3 giRw = transformDirectionByInverseViewMatrix( giR, viewMatrix );
       vec3 giHere = giIrradiance( gi, giRw );
       const vec3 GI_LUM = vec3( 0.2126, 0.7152, 0.0722 );
+      #ifdef STANDARD
+        // in Ecken und unter Möbeln glänzt es auch weniger
+        giHere *= mix( 1.0, min( dot( giFineK, GI_LUM ), 1.0 ), 0.6 );
+      #endif
       float giOcc = min( dot( giHere, GI_LUM ) / max( dot( giSky, GI_LUM ), 1e-3 ), 1.0 );
       // was der Himmel nicht liefert, kommt aus der Umgebung – unscharf, in deren Farbe
       iblRadiance = mix( iblRadiance, iblRadiance * giOcc + giHere * RECIPROCAL_PI * ( 1.0 - giOcc ) * 0.6, gi.inside );
@@ -135,7 +148,11 @@ export class GiVolume extends THREE.Object3D {
   /** übliche Helligkeit im Freien (oberes Fünftel der Punkte in Augenhöhe) */
   readonly open: number;
 
-  constructor(readonly data: GiData) {
+  constructor(
+    readonly data: GiData,
+    /** feines Licht auf Wänden und Böden, falls die Datei es enthält */
+    readonly tiles: LightTiles | null = null,
+  ) {
     super();
     this.name = 'gi';
     const { nx, ny, nz, min, valid, e, d } = data;
@@ -237,6 +254,11 @@ export class GiVolume extends THREE.Object3D {
     return y / 2 / this.open;
   }
 
+  /** Schaltet das feine Licht dieser Map ein (gilt für alle Materialien) */
+  useTiles() {
+    useLightTiles(this.tiles);
+  }
+
   override dispose() {
     this.texture.dispose();
   }
@@ -248,7 +270,11 @@ export function loadGi(map: MapDef): Promise<GiVolume> {
   return track(
     fetch(assetUrl(path))
       .then((r) => (r.ok ? (r.json() as Promise<GiFile>) : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((f) => new GiVolume(decodeGi(fromFile(f)))),
+      .then(async (f) => {
+        const g = decodeGi(fromFile(f));
+        // fehlt das feine Licht oder ist es beschädigt, bleibt das Volumen allein
+        return new GiVolume(g, await readLightTiles(f, g).catch(() => null));
+      }),
     path,
   );
 }

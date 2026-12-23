@@ -1625,11 +1625,11 @@ function glassMaterial() {
     ROOM_VERTEX(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROOM_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 rr; diffuseColor.rgb *= 0.46 * roomColor(0.0, rr); }')
-      // Doppelscheibe spiegelt senkrecht rund 10 % statt 4 %
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.13); material.specularColorBlended = vec3(0.13);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 rr; diffuseColor.rgb *= 0.3 * roomColor(0.0, rr); }')
+      // Am Tag ist es drinnen viel dunkler als draußen; die Doppelscheibe spiegelt senkrecht rund 16 % (wärmegedämmtes Glas)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.16); material.specularColorBlended = vec3(0.16);');
   };
-  m.customProgramCacheKey = () => 'facadeGlass2';
+  m.customProgramCacheKey = () => 'facadeGlass3';
   return m;
 }
 
