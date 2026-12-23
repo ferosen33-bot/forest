@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { matScale, surfaceMaterial } from './textures';
 import { loadTexture } from './assets';
+import { declash } from './declash';
 import { roofReach } from './roofs';
 import { signGeometry, signMaterial } from './signs';
 
@@ -1682,6 +1683,10 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
   let boxes = plan.boxes;
   // geringe Detailstufe: nur die großen Formen (keine Lamellen/Sprossen/Gitter)
   if (detail < 0.5) boxes = boxes.filter((b) => b.depth >= 0.03 || b.kind !== 'window' || b.mat === 'glass' || b.mat === 'lit' || b.mat === 'room');
+  // Bauteile in derselben Ebene wie die Wand oder ein anderes Bauteil treten ein paar Millimeter hervor (sonst Flackern)
+  const solid = map.brushes.filter((b) => b.mat !== 'clip' && b.style !== 'proxy').map((b) => ({ min: [b.min.x, b.min.y, b.min.z] as [number, number, number], max: [b.max.x, b.max.y, b.max.z] as [number, number, number] }));
+  const sides = declash(boxes.map((b) => ({ min: b.min, max: b.max, look: `${b.mat}:${b.color}` })), 0.004, { grow: true, fixed: solid });
+  boxes = boxes.map((b, i) => ({ ...b, min: sides[i].min, max: sides[i].max }));
   const bufs = new Map<FacadeMat, Buf>();
   for (const b of boxes) {
     let buf = bufs.get(b.mat);

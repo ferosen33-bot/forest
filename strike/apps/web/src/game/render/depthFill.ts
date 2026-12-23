@@ -6,7 +6,9 @@ import * as THREE from 'three';
  * Die Map besteht aus wenigen großen Netzen, die three.js nicht nach Entfernung sortieren kann. Jeder Bildpunkt wurde
  * deshalb im Schnitt gut zweimal voll berechnet (Texturen, Licht, Schatten), meist für Wände, die gleich darauf eine
  * nähere Wand überdeckt. Steht die Tiefe schon fest, verwirft die Grafikkarte das Verdeckte ohne Berechnung.
- * Die Tiefe liegt eine Spur weiter hinten (polygonOffset), damit das sichtbare Bild immer gewinnt.
+ * Die Tiefe liegt deutlich weiter hinten (polygonOffset), damit das sichtbare Bild immer gewinnt: Grafikkarten runden die
+ * beiden Rechenwege verschieden, zu wenig Abstand ließe einzelne Bildpunkte der Wand aufblitzen. Mehr Abstand kostet nur, dass
+ * Flächen knapp hinter einer Wand doch berechnet werden.
  */
 export function canFill(o: THREE.Object3D): o is THREE.Mesh {
   const mesh = o as THREE.Mesh;
@@ -46,7 +48,7 @@ export function buildDepthFill(root: THREE.Object3D): THREE.Mesh | null {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'depthFill', colorWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'depthFill', colorWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 48 }));
   mesh.name = 'depthFill';
   mesh.renderOrder = -1000; // vor allem anderen
   mesh.frustumCulled = false;

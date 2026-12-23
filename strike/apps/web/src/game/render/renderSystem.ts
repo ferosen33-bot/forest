@@ -257,6 +257,8 @@ export class RenderSystem {
 
   /** pre/post: Zusatz-Renderdurchgänge vor bzw. nach dem Bild (Spiegelung, bester Spieler), zählen in die Statistik mit */
   render(dt: number, frameMs: number, pre?: () => void, post?: () => void) {
+    // Eine neue Auflösung leert das Bild: nur vor dem Zeichnen ändern, danach bliebe der Schirm bis zum nächsten Bild leer
+    this.adapt(frameMs);
     this.renderer.info.reset();
     this.timer.begin();
     pre?.();
@@ -268,7 +270,6 @@ export class RenderSystem {
     this.composer.render(dt);
     post?.();
     this.timer.end();
-    this.adapt(frameMs);
   }
 
   get dynamicScale() {

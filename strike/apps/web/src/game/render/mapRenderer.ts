@@ -10,6 +10,7 @@ import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
 import { buildDepthFill } from './depthFill';
+import { declash } from './declash';
 import { ShadowCache } from './shadowCache';
 import { InstanceCull } from './instanceCull';
 import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
@@ -1068,10 +1069,13 @@ export class MapRenderer {
     let paint: GeoBuf | null = null;
     // abgefaste Außenkanten ab mittlerer Effektstufe (bevel.ts)
     const solid = this.quality.decorDetail >= 0.5 ? new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy')) : null;
-    for (const b of this.map.brushes) {
-      if (b.mat === 'clip' || b.style === 'proxy') continue;
-      const min = V(b.min.x, b.min.y, b.min.z),
-        max = V(b.max.x, b.max.y, b.max.z);
+    // deckungsgleiche Außenflächen verschiedener Blöcke auseinanderrücken, sonst flackern sie (declash.ts)
+    const shown = this.map.brushes.filter((b) => b.mat !== 'clip' && b.style !== 'proxy');
+    const looks = (b: Brush) => (skins[b.mat] && isWall(b) ? undefined : `${b.mat}:${b.style ?? ''}:${brushColor(b).getHexString()}`);
+    const sides = declash(shown.map((b) => ({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z], look: looks(b) })), 0.004);
+    for (const [i, b] of shown.entries()) {
+      const min = V(...sides[i].min),
+        max = V(...sides[i].max);
       if (max.x - min.x < 1e-3 || max.y - min.y < 1e-3 || max.z - min.z < 1e-3) continue;
       const color = brushColor(b);
       // Kisten und Fass-Gruppen bekommen Modelle (attachProps), Rückfall auf Boxen/Zylinder, falls sie nicht laden
@@ -1343,7 +1347,8 @@ export class MapRenderer {
    */
   private buildGate(d: MapDef['dynamics'][number], w: number, h: number, dd: number) {
     const alongX = w >= dd;
-    const L = alongX ? w : dd,
+    // 4 mm Luft an den Enden: sonst lägen die Stirnseiten auf der Wand daneben (Flackern)
+    const L = (alongX ? w : dd) - 0.008,
       T = alongX ? dd : w;
     const panel = new GeoBuf(matScale('plaster_white')),
       dark = new GeoBuf(matScale('plaster_white')),
@@ -1844,7 +1849,8 @@ export class MapRenderer {
         const tex = rugTexture(d.color ?? 0x7a2a22, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10)));
         const rug = this.shared(`rug:${tex.uuid}`, () => new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
         const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), rug);
-        m.position.y = size.y / 2;
+        // liegend etwas anheben: sonst auf gleicher Höhe wie der Belag darunter (Flackern)
+        m.position.y = size.y / 2 + (size.y < 0.5 ? 0.008 : 0);
         m.receiveShadow = true;
         g.add(m);
         break;

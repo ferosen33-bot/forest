@@ -146,7 +146,9 @@ export class Game {
   readonly canvas: HTMLCanvasElement;
   private rs: RenderSystem;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 1500);
+  // Nahgrenze so weit vorn wie möglich: Doppelter Abstand heißt doppelte Tiefengenauigkeit in der Ferne (kein Flackern).
+  // Der Kopf kommt Wänden auf 0,32 m, Decken auf 0,16 m nahe.
+  private camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 1500);
   private vm: Viewmodel | null = null;
   private mapR: MapRenderer | null = null;
   private effects: Effects | null = null;

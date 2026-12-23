@@ -326,7 +326,7 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     kit.add(rust, new THREE.CylinderGeometry(7, 9.5, 40, 22), [0, 20, 0]);
     kit.add(rust, new THREE.CylinderGeometry(3.2, 7, 10, 22), [0, 45, 0]);
     kit.add(steel, new THREE.CylinderGeometry(10.5, 10.5, 1, 22), [0, 30, 0]);
-    kit.add(steel, new THREE.CylinderGeometry(8.6, 8.6, 1, 22), [0, 40.5, 0]);
+    kit.add(steel, new THREE.CylinderGeometry(8.6, 8.6, 1, 22), [0, 40.2, 0]);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const x = Math.cos(a) * 2.2,
@@ -452,7 +452,7 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     m2.position.y = 192;
     group.add(m1, m2);
     const dark = std(0x14161d, 0.5, 0.6);
-    kit.add(dark, new THREE.BoxGeometry(30, 3, 30), [0, 171.5, 0]);
+    kit.add(dark, new THREE.BoxGeometry(30, 3, 30), [0, 171.3, 0]);
     kit.add(dark, new THREE.CylinderGeometry(0.6, 1.2, 34, 6), [0, 231, 0]);
     // LED-Kanten (cyan) und Bänder (magenta)
     const cyan = M(glowMat(0x19e0ff, 3.2, fogK));

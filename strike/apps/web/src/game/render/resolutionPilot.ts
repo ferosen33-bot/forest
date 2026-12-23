@@ -10,6 +10,8 @@
  */
 const WINDOW = 45;
 const STEP = 0.05;
+/** So lange bleibt eine gesenkte Auflösung mindestens bestehen (ms) */
+const HOLD = 20000;
 export const MIN_SCALE = 0.5;
 /** Anteil der Bildzeit, den die Grafikkarte nutzen darf (Rest: Browser, Anzeige, Schwankungen) */
 const SHARE = 0.82;
@@ -21,12 +23,14 @@ export class ResolutionPilot {
   scale = 1;
   private frames: number[] = [];
   private gpu: number[] = [];
-  private count = 0;
+  private time = 0;
   private loweredAt = -1e9;
+  private raisedAt = -1e9;
+  private hold = HOLD;
 
   /** `hz` = angestrebte Bildrate, `native` = Faktor, bei dem genau die Bildschirmauflösung erreicht ist (höchstens 1). True bei Änderung. */
   frame(frameMs: number, gpuMs: number | null, hz: number, native: number): boolean {
-    this.count++;
+    this.time += Math.min(frameMs, 250);
     this.frames.push(frameMs);
     if (gpuMs !== null) this.gpu.push(gpuMs);
     if (this.frames.length < WINDOW) return false;
@@ -35,9 +39,15 @@ export class ResolutionPilot {
     this.gpu = [];
     const s = Math.min(1, Math.max(MIN_SCALE, snap(next)));
     if (Math.abs(s - this.scale) < STEP / 2) return false;
-    if (s < this.scale) this.loweredAt = this.count;
-    // nach dem Senken erst nach einer Weile wieder erhöhen, sonst pendelt das Bild
-    else if (this.count - this.loweredAt < WINDOW * 14) return false;
+    // Jeder Wechsel ist als kurzes Zucken der Schärfe zu sehen: nach dem Senken lange warten, und wenn die höhere
+    // Stufe schon beim letzten Versuch nicht zu halten war, noch länger
+    if (s < this.scale) {
+      this.hold = this.time - this.raisedAt < HOLD * 2 ? Math.min(this.hold * 2, HOLD * 16) : HOLD;
+      this.loweredAt = this.time;
+    } else {
+      if (this.time - this.loweredAt < this.hold) return false;
+      this.raisedAt = this.time;
+    }
     this.scale = s;
     return true;
   }
@@ -64,6 +74,7 @@ export class ResolutionPilot {
     this.scale = 1;
     this.frames = [];
     this.gpu = [];
-    this.loweredAt = -1e9;
+    this.loweredAt = this.raisedAt = -1e9;
+    this.hold = HOLD;
   }
 }

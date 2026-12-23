@@ -40,6 +40,20 @@ describe('Dynamische Auflösung', () => {
   it('pendelt nicht', () => {
     for (const full of [5.6, 6, 7, 8, 9, 12, 20, 30]) expect(settle(full, 144, 0.8).changes).toBeLessThanOrEqual(4);
   });
+  it('wechselt bei schwankender Last höchstens alle 20 Sekunden wieder nach oben', () => {
+    // Blick abwechselnd auf eine schwere und eine leichte Szene, alle 3 Sekunden, 3 Minuten lang bei 144 Hz
+    const p = new ResolutionPilot();
+    const ups: number[] = [];
+    let t = 0;
+    for (let i = 0; i < 180 * 144; i++) {
+      const full = Math.floor(t / 3000) % 2 ? 4 : 9;
+      const before = p.scale;
+      if (p.frame(1000 / 144, full * p.scale * p.scale, 144, 0.8) && p.scale > before) ups.push(t);
+      t += 1000 / 144;
+    }
+    for (let i = 1; i < ups.length; i++) expect(ups[i] - ups[i - 1]).toBeGreaterThan(20000);
+    expect(ups.length).toBeLessThanOrEqual(5);
+  });
   it('hält ohne Messung der Grafikkarte wie bisher etwa 60 FPS', () => {
     const p = new ResolutionPilot();
     for (let i = 0; i < 3000; i++) p.frame(30 * p.scale * p.scale, null, 60, 1);

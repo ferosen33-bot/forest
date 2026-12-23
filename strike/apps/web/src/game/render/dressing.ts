@@ -367,7 +367,7 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
       const lx = p.along === 'x' ? 1.3 : 0.34,
         lz = p.along === 'x' ? 0.34 : 1.3;
       housingGeos.push(new THREE.BoxGeometry(lx + 0.08, 0.06, lz + 0.08).translate(x, y - 0.0, z));
-      panelGeos.push(new THREE.PlaneGeometry(lx, lz).rotateX(Math.PI / 2).translate(x, y - 0.032, z));
+      panelGeos.push(new THREE.PlaneGeometry(lx, lz).rotateX(Math.PI / 2).translate(x, y - 0.037, z));
       // Lichtfleck auf dem Boden
       const pl = Math.min(4.2, (c.y - c.floor) * 1.05);
       const pool = new THREE.PlaneGeometry(p.along === 'x' ? pl * 1.25 : pl, p.along === 'x' ? pl : pl * 1.25).rotateX(-Math.PI / 2);
