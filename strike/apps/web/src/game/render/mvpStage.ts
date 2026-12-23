@@ -153,7 +153,7 @@ export class MvpStage {
       h = Math.max(2, Math.round(at.h * Math.max(1, ratio)));
     if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     this.camera.updateProjectionMatrix();
-    const old = { target: r.getRenderTarget(), auto: r.autoClear, tone: r.toneMapping, alpha: r.getClearAlpha(), color: r.getClearColor(new THREE.Color()), shadow: r.shadowMap.autoUpdate };
+    const old = { target: r.getRenderTarget(), auto: r.autoClear, tone: r.toneMapping, exposure: r.toneMappingExposure, alpha: r.getClearAlpha(), color: r.getClearColor(new THREE.Color()), shadow: r.shadowMap.autoUpdate };
     r.shadowMap.autoUpdate = false;
     r.setClearColor(0x000000, 0);
     r.autoClear = true;
@@ -162,12 +162,14 @@ export class MvpStage {
     r.setRenderTarget(null);
     r.autoClear = false;
     r.toneMapping = THREE.AgXToneMapping;
+    r.toneMappingExposure = 1; // eigene Beleuchtung: Anpassung an dunkle Räume gilt hier nicht
     r.getSize(this.size);
     r.setViewport(at.x, this.size.y - at.y - at.h, at.w, at.h);
     this.quad.material.uniforms.fade.value = Math.min(1, fade);
     r.render(this.quadScene, this.quadCam);
     r.setViewport(0, 0, this.size.x, this.size.y);
     r.toneMapping = old.tone;
+    r.toneMappingExposure = old.exposure;
     r.autoClear = old.auto;
     r.shadowMap.autoUpdate = old.shadow;
     r.setClearColor(old.color, old.alpha);

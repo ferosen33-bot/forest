@@ -87,8 +87,8 @@ import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
 const _giA = new THREE.Color();
-/** Anpassung der Augen an dunkle und helle Orte: Exponent und Grenzen der Belichtung */
-const EYE = { power: 0.3, min: 0.92, max: 1.9 };
+/** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung und Gewicht der direkten Sonne */
+const EYE = { power: 0.3, min: 0.92, max: 1.9, sun: 0.35 };
 
 interface Sample {
   t: number;
@@ -412,6 +412,7 @@ export class Game {
     const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
+    this.rs.renderer.toneMappingExposure = 1;
     void loadGi(map).then(
       (v) => (mapR === this.mapR ? mapR.setGi(v) : v.dispose()),
       () => undefined, // ohne Datei bleibt das einfache Umgebungslicht; gemeldet wird es über whenLoaded()
@@ -1461,7 +1462,10 @@ export class Game {
     L.sun += ((lit ? 1 : 0) - L.sun) * k;
     this.vm.setLight(L.up, L.down, L.level, L.sun);
     // Augen: folgen der Helligkeit nur zum Teil, sonst sähen Räume aus wie draußen
-    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, L.level), -EYE.power)));
+    const sun = this.mapR!.sun,
+      direct = sun ? sun.intensity * (sun.color.r * 0.2126 + sun.color.g * 0.7152 + sun.color.b * 0.0722) * EYE.sun : 0;
+    const seen = (lum + direct * L.sun) / (gi.open + direct);
+    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)));
     L.exposure += (target - L.exposure) * (L.fresh ? 1 : 1 - Math.exp(-dt * (target > L.exposure ? 1.6 : 3.2)));
     this.rs.renderer.toneMappingExposure = L.exposure;
     L.fresh = false;
