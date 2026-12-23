@@ -195,6 +195,9 @@ export interface SelfState {
   pitch: number;
   /** Spawn-Zähler */
   sp: number;
+  /** Nur für Tote: lebende Mitspieler zum Zuschauen
+   * [id, Magazin, Reserve, Rüstung, Helm 1 + Entschärfer 2, Zielfernrohr-Stufe (-1 = aus), Rückstoß seitlich, hoch (Grad)] */
+  mates?: [number, number, number, number, number, number, number, number][];
 }
 
 export interface Snapshot {

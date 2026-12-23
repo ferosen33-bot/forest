@@ -666,15 +666,7 @@ select:focus {
   border-radius: 4px;
 }
 .pickup-hint kbd {
-  display: inline-block;
-  min-width: 18px;
   margin-right: 6px;
-  padding: 0 4px;
-  text-align: center;
-  font: inherit;
-  color: #0a0f16;
-  background: #fff;
-  border-radius: 3px;
 }
 .action-wrap {
   position: absolute;
@@ -1245,6 +1237,30 @@ select:focus {
 .tiles.t2 .tile-pic {
   color: var(--aegis-hi);
   box-shadow: inset 0 3px 0 var(--aegis);
+}
+.tile-pic {
+  position: relative;
+}
+.tile-pic > small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  font-size: 8.5px;
+  line-height: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.72);
+}
+.tile-pic > small ~ *,
+.tile-pic:has(> small) > b,
+.tile-pic:has(> small) > svg {
+  margin-bottom: 7px;
+}
+.tile.watched .tile-pic {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
 }
 .tile.me .tile-pic {
   background: rgba(255, 255, 255, 0.2);

@@ -1,4 +1,5 @@
 import { siteRoutes } from './routes';
+import { BODY } from '../bodies';
 import { MOVEMENT } from '../config';
 import { activeHeld, activeWeapon } from '../gunplay';
 import { BTN, type UserCmd } from '../input';
@@ -95,6 +96,9 @@ export class BotBrain {
   private stuckCheck = 0;
   private stuckPos: Vec3 = { x: 0, y: 0, z: 0 };
   private jumpNext = false;
+  /** Wer gerade im Weg steht (-1 = niemand) und bis wann dieser Bot Platz macht */
+  private blockedBy = -1;
+  private yieldUntil = 0;
   private boughtRound = -1;
   private wanderGoal: Vec3 | null = null;
   private holdLook = 0;
@@ -305,6 +309,7 @@ export class BotBrain {
       else if (p.gun.active === 4) cmd.sw = p.gun.slots[1] ? 1 : 2;
     }
 
+    if (moveDir) moveDir = this.around(moveDir, now);
     if (moveDir) {
       const l = Math.hypot(moveDir.x, moveDir.z);
       if (l > 0.05) {
@@ -323,7 +328,10 @@ export class BotBrain {
       if (now > this.stuckCheck) {
         const moved = Math.hypot(p.move.pos.x - this.stuckPos.x, p.move.pos.z - this.stuckPos.z);
         if (moved < 0.35 && !this.target) {
-          this.jumpNext = true;
+          // Steht jemand im Weg, tritt einer der beiden kurz zurück; sonst hilft ein Sprung
+          if (this.blockedBy >= 0) {
+            if (p.id > this.blockedBy) this.yieldUntil = now + 0.7;
+          } else this.jumpNext = true;
           this.repathAt = 0;
           this.path = [];
         }
@@ -339,6 +347,37 @@ export class BotBrain {
     cmd.yaw = ((this.aimYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     cmd.pitch = clamp(this.aimPitch, -1.5, 1.5);
     return cmd;
+  }
+
+  /** Laufrichtung um andere Spieler herum; bei Gegenverkehr hält sich jeder rechts */
+  private around(dir: Vec3, now: number): Vec3 {
+    const p = this.p;
+    this.blockedBy = -1;
+    const l = Math.hypot(dir.x, dir.z);
+    if (l < 0.05) return dir;
+    const dx = dir.x / l,
+      dz = dir.z / l;
+    if (now < this.yieldUntil) return { x: -dx - dz * 0.8, y: 0, z: -dz + dx * 0.8 };
+    let near = 1.5,
+      side = 0;
+    for (const b of this.sim.bodiesFor(p)) {
+      if (b.soft || Math.abs(b.y - p.move.pos.y) > 1.2) continue;
+      const bx = b.x - p.move.pos.x,
+        bz = b.z - p.move.pos.z;
+      const ahead = bx * dx + bz * dz;
+      // Abstand quer zur Laufrichtung, positiv = Hindernis rechts
+      const off = -bx * dz + bz * dx;
+      if (ahead <= 0 || ahead > near || Math.abs(off) > BODY.gap) continue;
+      near = ahead;
+      side = off < -0.12 ? 1 : off > 0.12 ? -1 : 1;
+      this.blockedBy = b.id;
+    }
+    if (!side) return dir;
+    const free = (s: number) => !this.sim.world.hullOverlaps(p.move.pos.x + (dx * 0.3 - dz * s) * 0.55, p.move.pos.y + 0.3, p.move.pos.z + (dz * 0.3 + dx * s) * 0.55, MOVEMENT.hullRadius, 1.2);
+    if (!free(side)) side = free(-side) ? -side : 0;
+    if (!side) return dir;
+    const k = near < 0.9 ? 1.6 : 0.8;
+    return { x: dx - dz * side * k, y: 0, z: dz + dx * side * k };
   }
 
   // ------------------------------------------------------------------ Granaten

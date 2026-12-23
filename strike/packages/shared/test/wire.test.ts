@@ -1,6 +1,6 @@
 import { pack, unpack } from 'msgpackr';
 import { describe, expect, it } from 'vitest';
-import { BombMode, packEvents, RosterReader, RosterWriter, Simulation, SnapReader, SnapWriter, unpackEvents, type SimEvent, type Snapshot, type WireSnap } from '../src';
+import { BombMode, packEvents, RosterReader, RosterWriter, Simulation, SnapReader, SnapWriter, unpackEvents, type SimEvent, type SimPlayer, type Snapshot, type WireSnap } from '../src';
 
 /** Rundet wie die Leitung und vergleicht zwei Snapshots; Winkel modulo 2π */
 function expectSame(got: Snapshot, want: Snapshot) {
@@ -83,7 +83,11 @@ describe('Leitungsformat der Snapshots', () => {
       after = 0,
       snaps = 0;
     const seen = new Set<string>();
+    // Eine Rauchgranate fliegt in jedem Fall – ob die Bots im Zeitfenster selbst eine werfen, hängt vom Rundenverlauf ab
+    const smoke = (p: SimPlayer) => (sim as unknown as { throwGrenade(p: SimPlayer, kind: 'smoke', lob: boolean): void }).throwGrenade(p, 'smoke', false);
+    let mates = 0;
     for (let t = 0; t < 64 * 100; t++) {
+      if (!zombie && t === 64 * 40) smoke([...sim.players.values()].find((p) => p.alive)!);
       sim.step();
       const ev = sim.takeEvents();
       if (ev.length) {
@@ -110,6 +114,7 @@ describe('Leitungsformat der Snapshots', () => {
       ids.forEach((id, i) => {
         const s = sim.snapshotFor(id, shared);
         for (const k of ['gr', 'sm', 'fi', 'dw', 'npc'] as const) if (s[k]?.length) seen.add(k);
+        mates += s.me?.mates?.length ? 1 : 0;
         const msg = w[i].write(s);
         const got = r[i].read(line(msg));
         // jede Nachricht lesen, aber nur einen Teil ausführlich vergleichen (Laufzeit)
@@ -124,7 +129,11 @@ describe('Leitungsformat der Snapshots', () => {
     expect(evAfter).toBeLessThan(evBefore * 0.6);
     expect(roAfter).toBeLessThan(roBefore * 0.6);
     if (zombie) expect(seen).toContain('npc');
-    else for (const k of ['gr', 'sm', 'dw']) expect(seen).toContain(k);
+    else {
+      for (const k of ['gr', 'sm', 'dw']) expect(seen).toContain(k);
+      // Tote sehen Waffe und Leben ihrer Mitspieler, auch das ist oben mitverglichen
+      expect(mates).toBeGreaterThan(0);
+    }
     expect(after).toBeLessThan(before * 0.5);
   });
 

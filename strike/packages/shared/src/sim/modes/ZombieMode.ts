@@ -2,6 +2,7 @@ import { TICK_DT, ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { playerHitboxes } from '../../hitbox';
 import { anglesFromDir, dirFromAngles, hash32, q2, q3, type Vec3 } from '../../math';
+import { bodyHeight, bodyNear, type Body } from '../../bodies';
 import { newMoveState, stepMove, type MoveState } from '../../movement';
 import type { NpcSnap, Phase, RoundInfo } from '../../protocol';
 import type { HitRegion, WeaponDef } from '../../weapons';
@@ -499,10 +500,19 @@ export class ZombieMode implements GameMode {
           this.makeZombie(target, false);
         }
       }
-      stepMove(n.move, { forward, side: 0, jump: false, crouch: false, walk: false, yaw: n.yaw, speedScale: t.speed }, this.sim.world, TICK_DT);
+      stepMove(n.move, { forward, side: 0, jump: false, crouch: false, walk: false, yaw: n.yaw, speedScale: t.speed }, this.sim.world, TICK_DT, undefined, this.npcBodies(n), -n.id);
       if (this.sim.tick % 160 === n.id % 160 && this.sim.rng() < 0.3)
         this.sim.events.push({ e: 'snd', s: 'zgrowl', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z), p: n.type });
     }
+  }
+
+  /** Die Horde läuft nicht ineinander und nicht in Spieler hinein */
+  private npcBodies(n: Npc): Body[] {
+    const out: Body[] = [];
+    const c = n.move.pos;
+    for (const m of this.npcs) if (m !== n && m.alive && bodyNear(c, m.move.pos.x, m.move.pos.y, m.move.pos.z)) out.push({ ...m.move.pos, h: bodyHeight(m.move.duck), id: -m.id, soft: true });
+    for (const p of this.sim.players.values()) if (p.alive && bodyNear(c, p.move.pos.x, p.move.pos.y, p.move.pos.z)) out.push({ ...p.move.pos, h: bodyHeight(p.move.duck), id: p.id, soft: true });
+    return out;
   }
 
   private spawnNpc(humans: SimPlayer[]) {

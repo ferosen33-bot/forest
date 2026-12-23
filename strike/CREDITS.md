@@ -154,6 +154,13 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Werkzeugkasten (`toolchest`) | „Metal Tool Chest“ | John Hutcheson, Yann Kervran | CC0 | https://polyhaven.com/a/metal_tool_chest |
 | Munitionskiste (`milcrate`) | „Old Military Crate“ | Jack Mavar | CC0 | https://polyhaven.com/a/old_military_crate |
 | Couchtisch (`coffeetable`) | „Modern Coffee Table 01“ | Amin | CC0 | https://polyhaven.com/a/modern_coffee_table_01 |
+| Regal (`rack`) | „Worn Metal Rack“ | Luca B | CC0 | https://polyhaven.com/a/worn_metal_rack |
+| Werkbank (`worktable`) | „Wooden Table 03“ | Gabriel Radić | CC0 | https://polyhaven.com/a/WoodenTable_03 |
+| Karton (`carton`) | „Cardboard Box 01“ | Rahul Chaudhary | CC0 | https://polyhaven.com/a/cardboard_box_01 |
+| Lagerbox (`tote`) | „Industrial Plastic Container“ | Galo Benivegna | CC0 | https://polyhaven.com/a/industrial_pastic_container |
+| Werkzeugkiste (`toolbox`) | „Metal Toolbox“ | Mateusz Sadek | CC0 | https://polyhaven.com/a/metal_toolbox |
+| Schraubstock (`vice`) | „Bench Vice 01“ | Yann Kervran, Antanas Kep | CC0 | https://polyhaven.com/a/bench_vice_01 |
+| Metallspind (`locker`) | „Metal Cabinet (Low Poly)“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/metal-cabinet-low-poly-1053729ad9d24d71a578622251f76deb |
 | Rettungshubschrauber (`heli`, ZE Outbreak) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 | Kesselwagen (`railtank`, ZE Last Train) | „Graffiti Railway Tank“ | Yaroslav Dubovikov | CC BY 4.0 | https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0 |
 | Güterwagen (`wagon`, ZE Last Train; Türöffnungen mit Brettern geschlossen) | „Freight train car“ | Вячеслав | CC BY 4.0 | https://sketchfab.com/models/ca2084ce43a64a809be5ba0a0ec6cfa8 |

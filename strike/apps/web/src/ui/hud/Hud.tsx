@@ -4,6 +4,7 @@ import type { Game } from '../../game/Game';
 import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { benchText } from '../../game/benchmark';
+import { initials } from '../../game/teamColors';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
 import { useSettings } from '../screens/LoadoutScreen';
@@ -134,6 +135,7 @@ function TeamTiles({ game, side }: { game: Game; side: 1 | 2 }) {
   const team = useHud(game.hud, (s) => s.team);
   const you = useHud(game.hud, (s) => s.you);
   const freeze = useHud(game.hud, (s) => s.round?.phase === 'freeze');
+  const watched = useHud(game.hud, (s) => s.spec?.id);
   const rows = roster.filter((r) => r.team === side).sort((a, b) => a.id - b.id);
   const mine = side === team;
   // zur Mitte hin beginnt die Reihe mit dem ersten Spieler
@@ -141,19 +143,20 @@ function TeamTiles({ game, side }: { game: Game; side: 1 | 2 }) {
   return (
     <div className={`tiles t${side} ${mine ? 'mine' : ''}`} data-testid={`tiles-${side}`}>
       {rows.map((r) => (
-        <TeamTile key={r.id} r={r} hp={vit[r.id] ?? (r.alive ? 100 : 0)} mine={mine} me={r.id === you} freeze={freeze} />
+        <TeamTile key={r.id} r={r} hp={vit[r.id] ?? (r.alive ? 100 : 0)} mine={mine} me={r.id === you} freeze={freeze} color={mine ? game.mateColor(r.id) : null} watched={r.id === watched} />
       ))}
     </div>
   );
 }
 
-function TeamTile({ r, hp, mine, me, freeze }: { r: RosterEntry; hp: number; mine: boolean; me: boolean; freeze: boolean }) {
+function TeamTile({ r, hp, mine, me, freeze, color, watched }: { r: RosterEntry; hp: number; mine: boolean; me: boolean; freeze: boolean; color: string | null; watched: boolean }) {
   const eq = mine && freeze && hp > 0 ? parseEquipment(r.eq) : null;
   const ranked = !!r.rank && parseRank(r.rank) >= 0;
   return (
-    <div className={`tile ${hp > 0 ? '' : 'dead'} ${me ? 'me' : ''} ${r.connected ? '' : 'dc'}`} title={`${r.name}${r.bot ? ' (Bot)' : ''}`}>
-      <div className="tile-pic">
-        {hp <= 0 ? <Sym id="skull" size={20} /> : ranked || r.fr ? <RankBadge rank={ranked ? r.rank! : -1} size={28} frame={r.fr} animated={false} /> : <b>{r.bot ? 'BOT' : r.name.slice(0, 2).toUpperCase()}</b>}
+    <div className={`tile ${hp > 0 ? '' : 'dead'} ${me ? 'me' : ''} ${watched ? 'watched' : ''} ${r.connected ? '' : 'dc'}`} title={`${r.name}${r.bot ? ' (Bot)' : ''}`}>
+      <div className="tile-pic" style={color && hp > 0 ? { boxShadow: `inset 0 3px 0 ${color}`, color } : undefined}>
+        {hp <= 0 ? <Sym id="skull" size={20} /> : ranked || r.fr ? <RankBadge rank={ranked ? r.rank! : -1} size={28} frame={r.fr} animated={false} /> : <b>{initials(r.name, r.bot)}</b>}
+        {r.bot && <small>BOT</small>}
       </div>
       {mine && (
         <div className={`tile-hp ${hp <= 25 ? 'low' : ''}`}>
@@ -326,7 +329,11 @@ function DamageReport({ game }: { game: Game }) {
   const now = useTicker(500);
   const r = useHud(game.hud, (s) => s.report);
   const mvp = useHud(game.hud, (s) => s.mvp);
-  if (!r || now - r.t > 9 || (mvp && now > mvp.t)) return null;
+  const kc = useHud(game.hud, (s) => !!s.killcam);
+  // Während der Wiederholung bleibt das Bild frei, danach steht der Bericht noch ein paar Sekunden
+  const seen = useRef(0);
+  if (kc) seen.current = now;
+  if (!r || kc || now - Math.max(r.t, seen.current - 3) > 9 || (mvp && now > mvp.t)) return null;
   const cell = ([d, n]: [number, number]) => (n ? `${d} in ${n}` : '–');
   return (
     <div className="dmg-report" data-testid="damage-report">
@@ -459,13 +466,14 @@ function Chat({ game }: { game: Game }) {
 function Center({ game }: { game: Game }) {
   const now = useTicker(250);
   const c = useHud(game.hud, (s) => s.center);
-  const spectating = useHud(game.hud, (s) => s.spectating);
+  const spec = useHud(game.hud, (s) => s.spec);
   const kc = useHud(game.hud, (s) => s.killcam);
   const alive = useHud(game.hud, (s) => s.alive);
   const action = useHud(game.hud, (s) => s.action);
   const team = useHud(game.hud, (s) => s.team);
   const loading = useHud(game.hud, (s) => s.loading);
   const pickup = useHud(game.hud, (s) => s.pickup);
+  const rounds = useHud(game.hud, (s) => s.mode === 'casual' || s.mode === 'competitive');
   const mvp = useHud(game.hud, (s) => s.mvp);
   const keys = useSettings().keys;
   return (
@@ -489,7 +497,7 @@ function Center({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {!alive && !loading && team !== 0 && !kc && !(mvp && now > mvp.t) && <div className="spectating">{spectating ? `Zuschauer: ${spectating}` : 'Du bist tot – warte auf die nächste Runde'}</div>}
+      {!alive && !loading && team !== 0 && !kc && !spec && !(mvp && now > mvp.t) && <div className="spectating">{rounds ? 'Ausgeschaltet – in der nächsten Runde bist du wieder dabei' : 'Ausgeschaltet – gleich geht es weiter'}</div>}
     </>
   );
 }
@@ -780,6 +788,52 @@ function TrainingPanel({ game }: { game: Game }) {
   );
 }
 
+/** Nach dem Tod: wem man zuschaut, mit dessen Leben, Rüstung und Waffe */
+function SpecCard({ game }: { game: Game }) {
+  const p = useHud(game.hud, (s) => s.spec);
+  const mvp = useHud(game.hud, (s) => s.mvp);
+  const now = useTicker(250);
+  const keys = useSettings().keys;
+  if (!p || (mvp && now > mvp.t)) return null;
+  const def = WEAPON_BY_ID[p.weapon];
+  const ammo = def && def.category !== 'knife' && def.category !== 'grenade';
+  const ranked = !!p.rank && parseRank(p.rank) >= 0;
+  const color = game.mateColor(p.id);
+  return (
+    <div className="spec" data-testid="spectate">
+      <div className={`spec-card t${p.team}`} style={color ? { borderLeftColor: color } : undefined}>
+        {(ranked || p.frame) && <RankBadge rank={ranked ? p.rank! : -1} size={38} frame={p.frame} animated={false} />}
+        <div className="spec-who">
+          <small>{p.hp > 0 ? 'Du siehst zu' : 'Ausgeschaltet'}</small>
+          <b data-testid="spectate-name">{p.name}</b>
+        </div>
+        <div className={`spec-v ${p.hp <= 25 ? 'low' : ''}`}>
+          <Sym id="heart" size={17} /> {p.hp}
+        </div>
+        <div className="spec-v">
+          <Sym id={p.helmet ? 'helmet' : 'kevlar'} size={18} /> {p.armor}
+        </div>
+        {p.kit && (
+          <div className="spec-v">
+            <Sym id="defuser" size={18} />
+          </div>
+        )}
+        <div className="spec-gun">
+          <WeaponIcon id={p.weapon} h={22} />
+          {ammo && (
+            <span>
+              <b>{p.mag}</b> / {p.reserve}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="spec-keys">
+        <kbd>Linksklick</kbd> nächster <kbd>Rechtsklick</kbd> voriger <kbd>{keyLabel(keys.jump)}</kbd> {p.first ? 'Schulterblick' : 'Ich-Ansicht'}
+      </div>
+    </div>
+  );
+}
+
 function KillcamOverlay({ game }: { game: Game }) {
   const k = useHud(game.hud, (s) => s.killcam);
   const s = useSettings();
@@ -793,11 +847,13 @@ function KillcamOverlay({ game }: { game: Game }) {
           Getötet von <b>{k.killer}</b> · {k.weapon}
           {k.hs ? ' · Kopfschuss' : ''}
         </span>
+        <span className="kc-skip">
+          <kbd>{keyLabel(s.keys.jump)}</kbd> überspringen
+        </span>
+        <div className="kc-bar">
+          <div style={{ width: `${Math.round(k.progress * 100)}%` }} />
+        </div>
       </div>
-      <div className="kc-bar">
-        <div style={{ width: `${Math.round(k.progress * 100)}%` }} />
-      </div>
-      <div className="kc-skip muted small">[{keyLabel(s.keys.jump)}] überspringen · zeigt nur, was dein Team gesehen hat</div>
     </div>
   );
 }
@@ -860,8 +916,10 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
   const s = useSettings();
   const spread = useHud(game.hud, (x) => x.spread);
-  const alive = useHud(game.hud, (x) => x.alive);
   const scoped = useHud(game.hud, (x) => x.scoped);
+  const aims = useHud(game.hud, (x) => x.alive || !!x.killcam || !!(x.spec?.first && x.spec.hp > 0));
+  // Tastenhilfe nur, wenn Zeit zum Lesen ist
+  const calm = useHud(game.hud, (x) => x.mode === 'practice' || (x.alive && ['warmup', 'freeze', 'countdown'].includes(x.round?.phase ?? '')));
   const sb = useHud(game.hud, (x) => x.showScoreboard);
   const buy = useHud(game.hud, (x) => x.buyOpen);
   const result = useHud(game.hud, (x) => x.result);
@@ -888,7 +946,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
         </div>
       )}
       <Overlays game={game} />
-      {alive && !scoped && (
+      {aims && !scoped && (
         <div className="xh-wrap">
           <Crosshair c={s.crosshair} spread={spread} />
         </div>
@@ -914,12 +972,28 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <TrainingPanel game={game} />
       <TutorialPanel game={game} />
       <KillcamOverlay game={game} />
+      <SpecCard game={game} />
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
-      <div className="keyhint muted small">
-        {canShop ? `${keyLabel(keys.buy)} Kaufen · ` : ''}{keyLabel(keys.scoreboard)} Punktetafel · {keyLabel(keys.chat)}/{keyLabel(keys.teamChat)} Chat · {keyLabel(keys.radio)} Funk ·{game.voice ? ` ${keyLabel(keys.voice)} Sprechen ·` : ''} {keyLabel(keys.debug)} Debug · Esc Menü
-      </div>
+      {calm && !buy && !sb && (
+        <div className="keyhint">
+          {[
+            canShop && [keyLabel(keys.buy), 'Kaufen'],
+            [keyLabel(keys.scoreboard), 'Punktetafel'],
+            [`${keyLabel(keys.chat)} / ${keyLabel(keys.teamChat)}`, 'Chat'],
+            [keyLabel(keys.radio), 'Funk'],
+            game.voice && [keyLabel(keys.voice), 'Sprechen'],
+            ['Esc', 'Menü'],
+          ]
+            .filter((x): x is string[] => !!x)
+            .map(([k, t]) => (
+              <span key={t}>
+                <kbd>{k}</kbd> {t}
+              </span>
+            ))}
+        </div>
+      )}
       {children}
     </div>
   );

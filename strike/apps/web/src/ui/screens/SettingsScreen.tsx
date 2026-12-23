@@ -89,6 +89,9 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Toggle label="Bloom" value={s.bloom} onChange={(v) => set({ bloom: v })} />
             <Slider label="Sichtfeld (horizontal, 16:9)" value={s.fov} min={80} max={110} step={1} onChange={(v) => set({ fov: v })} fmt={(v) => `${v}°`} />
             <Slider label="Waffen-Sichtfeld" value={s.viewmodelFov} min={50} max={80} step={1} onChange={(v) => set({ viewmodelFov: v })} fmt={(v) => `${v}°`} />
+            <Slider label="Waffe seitlich" value={s.viewmodelX} min={-6} max={6} step={0.5} onChange={(v) => set({ viewmodelX: v })} fmt={(v) => (v ? `${Math.abs(v)} cm ${v > 0 ? 'rechts' : 'links'}` : 'normal')} />
+            <Slider label="Waffe hoch/tief" value={s.viewmodelY} min={-5} max={3} step={0.5} onChange={(v) => set({ viewmodelY: v })} fmt={(v) => (v ? `${Math.abs(v)} cm ${v > 0 ? 'höher' : 'tiefer'}` : 'normal')} />
+            <Slider label="Waffe nah/fern" value={s.viewmodelZ} min={-4} max={8} step={0.5} onChange={(v) => set({ viewmodelZ: v })} fmt={(v) => (v ? `${Math.abs(v)} cm ${v > 0 ? 'weiter weg' : 'näher'}` : 'normal')} />
             <Toggle label="Waffe wippt beim Laufen" value={s.viewmodelBob} onChange={(v) => set({ viewmodelBob: v })} />
             <Slider label="Minimap: Ausschnitt" value={s.radarZoom} min={1} max={3} step={0.1} onChange={(v) => set({ radarZoom: v })} fmt={(v) => (v > 1.05 ? `${v.toFixed(1)}×` : 'ganze Map')} />
             {s.radarZoom > 1.05 && <Toggle label="Minimap dreht mit" value={s.radarRotate} onChange={(v) => set({ radarRotate: v })} />}

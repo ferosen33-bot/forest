@@ -43,6 +43,7 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Holzkiste', 'Crate_Low_new', 'zubairafzaltanoli', 'https://sketchfab.com/3d-models/crate-low-new-21b3bf90e25d4f07af3bea232fbc239e'],
   ['Kiste mit Metallkanten', 'Old Crate', 'Mr NISHKE', 'https://sketchfab.com/3d-models/old-crate-22d789c645db4f0b908b66e31240638e'],
   ['Helle Holzkiste', '木箱Wooden box', 'luwenjun1016', 'https://sketchfab.com/3d-models/wooden-box-a995a9edbbeb4adeb697417c0f330c5f'],
+  ['Metallspind', 'Metal Cabinet (Low Poly)', 'Berk Gedik', 'https://sketchfab.com/3d-models/metal-cabinet-low-poly-1053729ad9d24d71a578622251f76deb'],
   ['Müllcontainer', 'Dumpster', 'jmarcos28', 'https://sketchfab.com/3d-models/dumpster-f80a2a0af6924562be10be7354b7a72f'],
   ['Geparkte Limousine', 'Abandoned Generic Sedan 2 - Game Ready', 'Rashad Ibrahimli', 'https://sketchfab.com/3d-models/abandoned-generic-sedan-2-game-ready-db2df46c49f9441286c84c66208ef7ac'],
   ['Geparkter Transporter', 'Graffiti Van Template', 'Renafox', 'https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2'],
@@ -136,6 +137,10 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
             Wooden Sofa“, „Painted Wooden Cabinet“, „Sofa 02“), Aron Łyczek („Vintage Day Bed“), Amal Kumar („Planter Pot Clay“), Kuutti Siitonen („Wicker
             Basket 02“), James Ray Cock („Wine Barrel 01“), Vibrant Nordic („Modern Arm Chair 01“), John Hutcheson und Yann Kervran („Metal Tool Chest“), Jack
             Mavar („Old Military Crate“), Amin („Modern Coffee Table 01“)
+          </li>
+          <li>
+            Regale und Werkbänke: Poly Haven – Luca B („Worn Metal Rack“), Gabriel Radić („Wooden Table 03“), Rahul Chaudhary („Cardboard Box 01“), Galo
+            Benivegna („Industrial Plastic Container“), Mateusz Sadek („Metal Toolbox“), Yann Kervran und Antanas Kep („Bench Vice 01“)
           </li>
           <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche

@@ -250,6 +250,10 @@ export function facadeBoxes(map: MapDef): FacadeBox[] {
 /** Fassaden-Boxen plus freie Wandstücke (für Wand-Decals). */
 /** Lichthof einer Innenwand-Leuchte auf der Wand (Mitte, halbe Achsen u/v, Farbe) – gezeichnet in nightGlow.ts */
 export interface FacadeHalo {
+  /** Höhe der Leuchte im Lichthof (−1 unten … 1 oben): dort ist die Wand am hellsten */
+  lamp?: number;
+  /** Lichtleiste statt einzelner Leuchte */
+  line?: boolean;
   c: [number, number, number];
   u: [number, number, number];
   v: [number, number, number];
@@ -664,7 +668,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       // Nacht-Stadt: Lichtleiste unter der Rinne (Wandfluter)
       if (night) {
         box(f, ta, tb, ty - 0.05, ty - 0.02, 0.06, 0.1, 'lit', stripe, 'interior');
-        halos.push({ c: pt(f, (ta + tb) / 2, ty - 0.55, 0.025), u: f.axis === 'x' ? [0, 0, (tb - ta) / 2 + 0.3] : [(tb - ta) / 2 + 0.3, 0, 0], v: [0, 0.75, 0], color: [stripe[0] * 0.16, stripe[1] * 0.16, stripe[2] * 0.16] });
+        halos.push({ c: pt(f, (ta + tb) / 2, ty - 0.55, 0.025), u: f.axis === 'x' ? [0, 0, (tb - ta) / 2 + 0.3] : [(tb - ta) / 2 + 0.3, 0, 0], v: [0, 0.75, 0], color: [stripe[0] * 0.16, stripe[1] * 0.16, stripe[2] * 0.16], lamp: 0.51 / 0.75, line: true });
       }
     }
     // Wandleuchte (Schiffsarmatur) über Kopfhöhe in jeder zweiten Achse
@@ -675,10 +679,10 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       box(f, lu - 0.15, lu + 0.15, ly - 0.09, ly + 0.09, 0.06, 0.13, 'lit', night ? [0.75, 0.95, 1.2] : [1.25, 1.12, 0.9], 'interior');
       for (const v of [ly - 0.03, ly + 0.03]) box(f, lu - 0.16, lu + 0.16, v - 0.008, v + 0.008, 0.13, 0.14, 'metal_dark', [0.25, 0.25, 0.27], 'interior');
       // Lichtkegel auf der Wand (nach unten breiter)
-      const hc: RGB = night ? [0.07, 0.09, 0.12] : [0.11, 0.095, 0.07];
-      // hoch-ovaler Fleck, Mitte unter der Leuchte: oben knapp über der Armatur, unten bis kurz über den Sockel
+      const hc: RGB = night ? [0.13, 0.17, 0.22] : [0.2, 0.17, 0.125];
+      // am hellsten an der Leuchte, darüber schnell, nach unten langsam auslaufend bis kurz über den Sockel
       const hv = Math.min(1.35, (ly - g - 0.4) / 2 + 0.25);
-      halos.push({ c: pt(f, lu, ly + 0.45 - hv, 0.025), u: f.axis === 'x' ? [0, 0, 0.95] : [0.95, 0, 0], v: [0, hv, 0], color: hc });
+      halos.push({ c: pt(f, lu, ly + 0.45 - hv, 0.025), u: f.axis === 'x' ? [0, 0, 0.95] : [0.95, 0, 0], v: [0, hv, 0], color: hc, lamp: (hv - 0.45) / hv });
     }
     const uc = (ua + ub) / 2;
     if (door && clear(f, uc - 0.2, uc + 0.2, door[2] + 0.12, door[2] + 0.34, 0.06)) {

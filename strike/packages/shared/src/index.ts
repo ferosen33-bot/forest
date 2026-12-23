@@ -1,6 +1,7 @@
 export * from './config';
 export * from './math';
 export * from './input';
+export * from './bodies';
 export * from './movement';
 export * from './weapons';
 export * from './gunplay';

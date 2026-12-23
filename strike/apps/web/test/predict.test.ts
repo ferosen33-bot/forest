@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, CollisionWorld, GAME, Simulation, getMap, type Snapshot, type UserCmd } from '@strike/shared';
+import { BTN, CollisionWorld, GAME, PF, Simulation, TICK_DT, bodyHeight, getMap, type Snapshot, type UserCmd } from '@strike/shared';
 import { Predictor } from '../src/game/predict';
 
 /**
@@ -18,6 +18,7 @@ function run(o: ReturnType<typeof setup>, ticks: number, latencyTicks: number, b
   const inflightCmds: { at: number; cmd: UserCmd }[] = [];
   const inflightSnaps: { at: number; s: Snapshot }[] = [];
   let seq = 0;
+  let prev: Snapshot | null = null;
   // Erster Zustand
   o.pred.reconcile(o.sim.snapshotFor(o.p.id, o.sim.sharedSnapshot()).me, -1);
   for (let t = 0; t < ticks; t++) {
@@ -30,6 +31,16 @@ function run(o: ReturnType<typeof setup>, ticks: number, latencyTicks: number, b
     if (o.sim.tick % GAME.snapshotEvery === 0) inflightSnaps.push({ at: t + latencyTicks, s: o.sim.snapshotFor(o.p.id, o.sim.sharedSnapshot()) });
     while (inflightSnaps.length && inflightSnaps[0].at <= t) {
       const s = inflightSnaps.shift()!.s;
+      o.pred.setBodies(
+        s.pl
+          .filter((p) => p[0] !== o.p.id && p[7] & PF.ALIVE)
+          .map((p) => {
+            const l = prev?.pl.find((q) => q[0] === p[0]);
+            const v = l ? 1 / ((s.t - prev!.t) * TICK_DT) : 0;
+            return { x: p[1], y: p[2], z: p[3], h: bodyHeight(p[6]), id: p[0], vx: l ? (p[1] - l[1]) * v : 0, vz: l ? (p[3] - l[3]) * v : 0 };
+          }),
+      );
+      prev = s;
       o.pred.reconcile(s.me, s.ack);
     }
   }
@@ -63,6 +74,26 @@ describe('Client-Vorhersage', () => {
     // Nach Stillstand müssen Client und Server wieder exakt übereinstimmen
     expect(Math.abs(o.pred.move.pos.x - o.p.move.pos.x)).toBeLessThan(1e-6);
     expect(Math.abs(o.pred.move.pos.z - o.p.move.pos.z)).toBeLessThan(1e-6);
+  });
+
+  it('läuft gegen einen laufenden Mitspieler, ohne dass der Server spürbar korrigiert (100 ms Latenz)', () => {
+    const o = setup('practice', 'training');
+    const mate = o.sim.addPlayer({ name: 'Mate' });
+    run(o, 8, 0, () => 0);
+    mate.move.pos = { ...o.p.move.pos, z: o.p.move.pos.z - 5 };
+    let seq = 0,
+      min = Infinity;
+    const err: number[] = [];
+    run(o, 220, 6, () => BTN.FORWARD, () => 0, () => {
+      // Der Mitspieler kommt entgegen, bleibt stehen und geht wieder zurück
+      const b = seq < 40 ? BTN.FORWARD : seq < 120 ? 0 : BTN.BACK;
+      o.sim.queueCmd(mate.id, { seq: seq++, buttons: b, yaw: Math.PI, pitch: 0, viewTick: o.sim.tick, sw: 0 });
+      min = Math.min(min, Math.hypot(o.p.move.pos.x - mate.move.pos.x, o.p.move.pos.z - mate.move.pos.z));
+      err.push(o.pred.lastError);
+    });
+    expect(min).toBeGreaterThan(0.58);
+    // Ohne Körper in der Vorhersage liefe man bis zu 0,5 m in ihn hinein und würde zurückgerissen
+    expect(Math.max(...err)).toBeLessThan(0.2);
   });
 
   it('Waffe: vorhergesagte Munition entspricht dem Server nach Dauerfeuer', () => {

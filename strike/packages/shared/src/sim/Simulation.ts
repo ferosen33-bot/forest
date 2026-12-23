@@ -14,10 +14,11 @@ import { playerHitboxes, rayHitboxes } from '../hitbox';
 import { BTN, clickAim, cmdAxes, emptyCmd, trailPoint, type UserCmd } from '../input';
 import { getMap } from '../maps';
 import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from '../math';
+import { bodyHeight, bodyMatters, bodyNear, softBodies, type Body } from '../bodies';
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
-import { isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
+import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
 import { SMOKE, SmokeVolume, smokeTunnel } from '../smoke';
@@ -367,7 +368,20 @@ export class Simulation {
     const cmd = emptyCmd(p.lastSeq);
     cmd.yaw = p.yaw;
     cmd.pitch = p.pitch;
-    stepMove(p.move, { forward: 0, side: 0, jump: false, crouch: p.move.duck > 0.5, walk: false, yaw: p.yaw, speedScale: 1 }, this.world, TICK_DT);
+    stepMove(p.move, { forward: 0, side: 0, jump: false, crouch: p.move.duck > 0.5, walk: false, yaw: p.yaw, speedScale: 1 }, this.world, TICK_DT, undefined, this.bodiesFor(p), p.id);
+  }
+
+  /** Körper in Reichweite, an denen dieser Spieler hängen bleibt (siehe bodies.ts) */
+  bodiesFor(p: SimPlayer): Body[] {
+    const out: Body[] = [];
+    const soft = softBodies(this.modeId);
+    const c = p.move.pos;
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive || !bodyMatters(soft, p.zclass > 0, q.zclass > 0)) continue;
+      const v = q.move.pos;
+      if (bodyNear(c, v.x, v.y, v.z)) out.push({ x: v.x, y: v.y, z: v.z, h: bodyHeight(q.move.duck), id: q.id, soft });
+    }
+    return out;
   }
 
   /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
@@ -405,7 +419,7 @@ export class Simulation {
     };
     p.walking = inp.walk;
     const before = { ...p.move.pos };
-    const ev = stepMove(p.move, inp, this.world, TICK_DT);
+    const ev = stepMove(p.move, inp, this.world, TICK_DT, undefined, this.bodiesFor(p), p.id);
     if (ev.jumped) this.events.push({ e: 'snd', s: 'jump', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     if (ev.landed > 3) this.events.push({ e: 'snd', s: 'land', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     if (ev.landed > MOVEMENT.fallDamageSpeed) {
@@ -1160,10 +1174,22 @@ export class Simulation {
               yaw: p.yaw,
               pitch: p.pitch,
               sp: p.spawnCount ?? 0,
+              ...(!p.alive && !isFragMode(this.modeId) ? { mates: this.matesOf(p) } : {}),
             }
           : null,
       r: this.mode.roundInfo(p),
     } as Snapshot;
+  }
+
+  /** Lebende Mitspieler, denen ein Toter zuschauen kann (nur das eigene Team) */
+  private matesOf(p: SimPlayer): NonNullable<SelfState['mates']> {
+    const out: NonNullable<SelfState['mates']> = [];
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive || q.team !== p.team) continue;
+      const h = activeHeld(q.gun);
+      out.push([q.id, h?.mag ?? 0, h?.reserve ?? 0, Math.round(q.armor), (q.helmet ? 1 : 0) + (q.defuser ? 2 : 0), q.gun.zoom, q2(q.gun.recoilYaw), q2(q.gun.recoilPitch)]);
+    }
+    return out;
   }
 
   sharedSnapshot(): Omit<Snapshot, 'ack' | 'me' | 'r'> {

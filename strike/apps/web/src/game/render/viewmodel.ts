@@ -99,6 +99,8 @@ export class Viewmodel {
   private casingGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
   private brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
   inspectT = 1;
+  /** Lage der Waffe im Bild laut Einstellungen: rechts, hoch, vor (m) */
+  readonly offset = new THREE.Vector3();
   visible = true;
 
   private readonly hemi: THREE.HemisphereLight;
@@ -376,13 +378,15 @@ export class Viewmodel {
     this.holder.visible = this.visible && !s.scoped && !!def;
     const cat = def?.category;
     // Grundposition (rechts unten, Mündung leicht zur Bildmitte)
-    const base = new THREE.Vector3(0.19, -0.175, -0.33);
+    // Gewehre etwas weiter weg und tiefer: Ärmel und Schaft lassen mehr vom Bild frei
+    const base = new THREE.Vector3(0.205, -0.195, -0.375);
     if (cat === 'pistol') base.set(0.15, -0.15, -0.36);
-    if (cat === 'sniper') base.set(0.18, -0.165, -0.3);
+    if (cat === 'sniper') base.set(0.195, -0.18, -0.335);
     if (cat === 'knife') base.set(0.17, -0.17, -0.3);
     if (cat === 'grenade') base.set(0.13, -0.115, -0.3);
     // Zombie-Hände: Angaben direkt im Kameraraum
     if (this.zombie) base.set(0, 0, 0);
+    else base.add(this.offset);
     // Ziehen
     const draw = gun.drawEnd > gun.time ? clamp((gun.drawEnd - gun.time) / Math.max(0.1, def?.drawTime ?? 0.5), 0, 1) : 0;
     // Nachladen (0..1)

@@ -98,6 +98,8 @@ export interface CharState {
   bomb?: boolean;
 }
 
+const _tag = new THREE.Vector3();
+
 export class CharacterModel {
   readonly root = new THREE.Group();
   private body = new THREE.Group(); // dreht mit yaw, enthält alles
@@ -121,6 +123,7 @@ export class CharacterModel {
   private wasFiring = false;
   readonly scale: number;
   nameTag: THREE.Sprite | null = null;
+  private marker: THREE.Sprite | null = null;
 
   private rig: RigCharacter | null = null;
   private disposed = false;
@@ -629,33 +632,75 @@ export class CharacterModel {
   }
 
   setNameTag(text: string | null, color = '#cfe8ff') {
-    if (this.nameTag) {
-      this.root.remove(this.nameTag);
-      this.nameTag.material.map?.dispose();
-      this.nameTag.material.dispose();
-      this.nameTag = null;
-    }
+    for (const t of [this.nameTag, this.marker])
+      if (t) {
+        this.root.remove(t);
+        t.material.map?.dispose();
+        t.material.dispose();
+      }
+    this.nameTag = this.marker = null;
     if (!text) return;
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 48;
-    const ctx = c.getContext('2d')!;
-    ctx.font = 'bold 26px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    const w = Math.min(250, ctx.measureText(text).width + 20);
-    ctx.fillRect(128 - w / 2, 6, w, 36);
-    ctx.fillStyle = color;
-    ctx.fillText(text, 128, 25);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    s.scale.set(1.1, 0.2, 1);
-    s.position.y = 2.15;
-    s.renderOrder = 10;
-    this.nameTag = s;
-    this.root.add(s);
+    // Beide in fester Bildschirmgröße: nah wird nichts riesig, fern bleibt es lesbar
+    const sprite = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d')!);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false, fog: false }));
+      s.position.y = 2.02;
+      s.renderOrder = 10;
+      s.visible = false;
+      this.root.add(s);
+      return s;
+    };
+    this.nameTag = sprite(256, 48, (g) => {
+      g.font = '600 25px "Segoe UI", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 6;
+      g.strokeStyle = 'rgba(0,0,0,0.75)';
+      g.strokeText(text, 128, 24, 244);
+      g.fillStyle = color;
+      g.fillText(text, 128, 24, 244);
+    });
+    this.nameTag.scale.set(0.176, 0.033, 1);
+    this.nameTag.center.set(0.5, -0.45);
+    this.marker = sprite(32, 32, (g) => {
+      g.beginPath();
+      g.moveTo(5, 8);
+      g.lineTo(27, 8);
+      g.lineTo(16, 25);
+      g.closePath();
+      g.lineWidth = 5;
+      g.strokeStyle = 'rgba(0,0,0,0.75)';
+      g.stroke();
+      g.fillStyle = color;
+      g.fill();
+    });
+    this.marker.scale.set(0.015, 0.015, 1);
+    this.marker.center.set(0.5, 0);
+  }
+
+  /**
+   * Markierung über Mitspielern: ein kleines Dreieck, der Name nur beim Hinsehen. Verschwindet dicht vor der Kamera und
+   * hinter der Anzeige am oberen Bildrand.
+   */
+  updateNameTag(camera: THREE.Camera, dist: number, wide: number) {
+    const tag = this.nameTag,
+      mark = this.marker;
+    if (!tag || !mark) return;
+    const alive = !!this.lastState?.alive;
+    _tag.set(this.root.position.x, this.root.position.y + 2.02, this.root.position.z).project(camera);
+    const show = alive && dist > 1.6 && _tag.z < 1 && !(_tag.y > 0.72 && Math.abs(_tag.x) < 0.62);
+    // Abstand zur Bildmitte in halben Bildhöhen
+    const off = Math.hypot(_tag.x * wide, _tag.y + (1.1 / Math.max(2, dist)) * 0.9);
+    const near = off < 0.3 ? 1 : 0;
+    mark.visible = show;
+    tag.visible = show && near > 0;
+    mark.material.opacity = near ? 0.95 : dist > 40 ? 0.35 : 0.6;
   }
 
   /** Treffer-Reaktion; dir = Flugrichtung des Geschosses (Weltkoordinaten) */

@@ -3,6 +3,7 @@ import {
   TICK_DT,
   activeHeld,
   activeWeapon,
+  bodyNear,
   cloneGunState,
   cloneMoveState,
   MOVEMENT,
@@ -16,6 +17,7 @@ import {
   stepMove,
   stepWeapon,
   weaponSpeedScale,
+  type Body,
   type CollisionWorld,
   type GunState,
   type MoveState,
@@ -116,13 +118,35 @@ export class Predictor {
   step(cmd: UserCmd): PredictionOutput {
     this.trail = [this.eye(), this.trail[0]];
     this.prevPos = { ...this.move.pos };
-    const out = this.simulate(this.move, this.gun, cmd);
+    const out = this.simulate(this.move, this.gun, cmd, ++this.age);
     this.pending.push({ seq: cmd.seq, cmd, move: cloneMoveState(this.move), gun: cloneGunState(this.gun) });
     if (this.pending.length > 256) this.pending.shift();
     return out;
   }
 
-  private simulate(move: MoveState, gun: GunState, cmd: UserCmd): PredictionOutput {
+  /** Andere Spieler laut letztem Snapshot mit ihrer Geschwindigkeit (m/s); siehe setBodies */
+  private others: (Body & { vx: number; vz: number })[] = [];
+  /** Kommandos seit dem letzten Snapshot (Alter von `others` in Ticks) */
+  private age = 0;
+
+  /** Körper der anderen aus dem neuesten Snapshot; vor reconcile() aufrufen. */
+  setBodies(list: (Body & { vx: number; vz: number })[]) {
+    this.others = list;
+  }
+
+  /** Körper `ticks` nach dem Snapshot: geradeaus weitergerechnet, höchstens 1/8 s */
+  private bodiesAt(ticks: number, near: Vec3): Body[] {
+    const t = Math.min(8, ticks) * TICK_DT;
+    const out: Body[] = [];
+    for (const o of this.others) {
+      const x = o.x + o.vx * t,
+        z = o.z + o.vz * t;
+      if (bodyNear(near, x, o.y, z)) out.push({ x, y: o.y, z, h: o.h, id: o.id, soft: o.soft });
+    }
+    return out;
+  }
+
+  private simulate(move: MoveState, gun: GunState, cmd: UserCmd, age: number): PredictionOutput {
     const out: PredictionOutput = { shots: [], melee: false, thrown: false, jumped: false, landed: 0, events: [] };
     if (!this.alive || !this.initialized) return out;
     const ax = cmdAxes(cmd.buttons);
@@ -136,7 +160,7 @@ export class Predictor {
       yaw: cmd.yaw,
       speedScale: weaponSpeedScale(gun) * this.speedFactor,
     };
-    const ev = stepMove(move, inp, this.world, TICK_DT);
+    const ev = stepMove(move, inp, this.world, TICK_DT, undefined, this.bodiesAt(age, move.pos), this.pid);
     out.jumped = ev.jumped;
     out.landed = ev.landed;
     const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck, fatigue: move.fatigue };
@@ -200,8 +224,9 @@ export class Predictor {
     const before = { ...this.move.pos };
     const move = server;
     const gun = gunFromSelf(me);
+    this.age = 0;
     for (const f of this.pending) {
-      this.simulate(move, gun, f.cmd);
+      this.simulate(move, gun, f.cmd, ++this.age);
       f.move = cloneMoveState(move);
       f.gun = cloneGunState(gun);
     }

@@ -9,6 +9,7 @@ import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
+import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Rain, rainHeightField } from './rain';
@@ -726,7 +727,7 @@ export class MapRenderer {
     this.plantTrees();
   }
 
-  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[] };
+  private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[], interior: [] as Decor[] };
   private disposed = false;
 
   /** vorberechnetes indirektes Licht; null, solange es lädt oder wenn die Datei fehlt */
@@ -918,6 +919,25 @@ export class MapRenderer {
         q.setFromAxisAngle(UP, yaw);
         const base = new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(1, 1, 1));
         for (const l of assembly(kind, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 17))) add(id, base.clone().multiply(l));
+      }
+      // Regale, Spinde, Werkbänke an den Innenwänden; fehlt ein Modell, zeichnet interiorObject eine einfache Fassung
+      for (const d of this.propBrushes.interior) {
+        const kind = d.kind as InteriorKind;
+        if (!FURNITURE_PARTS[kind].every((id) => getProp(id))) {
+          this.placeDecor(this.interiorObject(d), d);
+          continue;
+        }
+        const base = new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q.setFromAxisAngle(UP, d.yaw ?? 0), V(1, 1, 1));
+        for (const part of furnish(d)) add(part.id, base.clone().multiply(part.m));
+        if (kind === 'shelf') {
+          // Rückwand aus Blech: das Regal hält Kugeln auf, also sieht man nicht hindurch
+          const [w, h, dd] = INTERIOR_PROPS.shelf;
+          const g = new THREE.Group();
+          const back = new THREE.Mesh(new THREE.BoxGeometry((d.size?.x ?? w) - 0.03, (d.size?.y ?? h) - 0.04, 0.015), this.std(0x4a5148, 0.7, 0.35));
+          back.position.set(0, (d.size?.y ?? h) / 2 - 0.01, -(d.size?.z ?? dd) / 2 + 0.01);
+          g.add(back);
+          this.placeDecor(g, d);
+        }
       }
       // Straßenmobiliar: Modell füllt genau die Kollisionsbox (Maße STREET_PROPS), Drehung in 90°-Schritten
       const hedges: THREE.Matrix4[] = [];
@@ -1454,6 +1474,10 @@ export class MapRenderer {
         this.propBrushes.street.push(d);
         continue;
       }
+      if (isInterior(d.kind)) {
+        this.propBrushes.interior.push(d);
+        continue;
+      }
       if (d.kind === 'lamp') {
         this.propBrushes.lamps.push(d);
         continue;
@@ -1786,10 +1810,6 @@ export class MapRenderer {
         g.add(m);
         break;
       }
-      case 'shelf':
-      case 'locker':
-      case 'workbench':
-        return this.interiorObject(d);
       case 'dome':
       case 'floodlight':
       case 'turbine':

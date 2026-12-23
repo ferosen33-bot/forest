@@ -1,4 +1,5 @@
 import { MOVEMENT, type MovementParams } from './config';
+import { blockBodies, bodySupport, type Body } from './bodies';
 import type { Vec3 } from './math';
 import type { CollisionWorld } from './world/collision';
 
@@ -79,6 +80,8 @@ export function maxGroundSpeed(input: Pick<MoveInput, 'walk' | 'speedScale'>, du
   return s * (1 + (P.crouchFactor - 1) * duck);
 }
 
+const NO_BODIES: readonly Body[] = [];
+
 function accelerate(vel: Vec3, wx: number, wz: number, wishSpeed: number, accel: number, dt: number, capForAdd = Infinity) {
   const cur = vel.x * wx + vel.z * wz;
   const add = Math.min(wishSpeed, capForAdd) - cur;
@@ -92,7 +95,7 @@ function accelerate(vel: Vec3, wx: number, wz: number, wishSpeed: number, accel:
  * Ein fester Simulationsschritt der Spielerbewegung. Deterministisch: gleicher Zustand + gleiche Eingabe
  * ⇒ gleiches Ergebnis (Grundlage für Client Prediction / Server Reconciliation).
  */
-export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt: number, P: MovementParams = MOVEMENT): MoveEvents {
+export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt: number, P: MovementParams = MOVEMENT, bodies: readonly Body[] = NO_BODIES, self = 0): MoveEvents {
   const ev: MoveEvents = { jumped: false, landed: 0, stepped: false };
   const r = P.hullRadius;
 
@@ -202,6 +205,19 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
     s.vel.z *= P.hardSpeedCap / hs;
   }
 
+  // --- Andere Spieler ---
+  if (bodies.length) {
+    const push = blockBodies(s.pos, s.vel, h, dt, bodies, self);
+    for (const axis of ['x', 'z'] as const) if (push[axis]) s.pos[axis] = world.clampAxis(s.pos.x, s.pos.y, s.pos.z, r, h, axis, push[axis]).value;
+  }
+  /** Boden unter den Füßen: Karte oder der Kopf eines anderen (nur wenn darüber Platz ist) */
+  const support = (lo: number, hi: number) => {
+    const w = world.supportHeight(s.pos.x, s.pos.z, r, lo, hi);
+    if (!bodies.length) return w;
+    const b = bodySupport(s.pos.x, s.pos.z, lo, hi, bodies);
+    return b > w && !world.hullOverlaps(s.pos.x, b, s.pos.z, r, h) ? b : w;
+  };
+
   // --- Bewegung mit Kollision (Teilschritte <= 0.2 m, Hüllenbreite 0.64 m ⇒ kein Tunneln) ---
   const prev = { ...s.pos };
   const wasGround = s.onGround;
@@ -240,7 +256,7 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
     }
     const vy = dy / n;
     if (vy < 0) {
-      const sup = world.supportHeight(s.pos.x, s.pos.z, r, s.pos.y + vy, s.pos.y + 1e-3);
+      const sup = support(s.pos.y + vy, s.pos.y + 1e-3);
       if (sup > -Infinity) {
         fallSpeed = -s.vel.y;
         s.pos.y = sup;
@@ -259,13 +275,13 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
   // --- Bodenhaftung: Treppen/Rampen abwärts folgen ---
   if (s.vel.y <= 0) {
     if (wasGround && !ev.jumped) {
-      const sup = world.supportHeight(s.pos.x, s.pos.z, r, s.pos.y - P.stepHeight, s.pos.y + 1e-3);
+      const sup = support(s.pos.y - P.stepHeight, s.pos.y + 1e-3);
       if (sup > -Infinity && !world.hullOverlaps(s.pos.x, sup, s.pos.z, r, h)) {
         s.pos.y = sup;
         s.onGround = true;
       } else s.onGround = false;
     } else if (!s.onGround) {
-      const sup = world.supportHeight(s.pos.x, s.pos.z, r, s.pos.y - 2e-3, s.pos.y + 1e-3);
+      const sup = support(s.pos.y - 2e-3, s.pos.y + 1e-3);
       if (sup > -Infinity) s.onGround = true;
     }
   } else s.onGround = false;

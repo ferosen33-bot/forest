@@ -76,6 +76,14 @@ const PROPS = {
   toolchest: { src: 'metal_tool_chest/metal_tool_chest.gltf', fit: 'meters', tex: 512, simplify: 0.4 },
   milcrate: { src: 'old_military_crate/old_military_crate.gltf', fit: 'meters', tex: 512, simplify: 0.5 },
   coffeetable: { src: 'modern_coffee_table_01/modern_coffee_table_01.gltf', fit: 'meters', tex: 512, simplify: 0.6 },
+  // Regale, Spinde und Werkbänke an den Innenwänden (furniture.ts) samt Inhalt
+  locker: { src: 'locker.glb', fit: 'meters', tex: 1024 },
+  rack: { src: 'worn_metal_rack/worn_metal_rack.gltf', fit: 'meters', tex: 512, simplify: 0.2, error: 0.004 },
+  worktable: { src: 'WoodenTable_03/WoodenTable_03.gltf', fit: 'meters', tex: 1024, simplify: 0.7 },
+  carton: { src: 'cardboard_box_01/cardboard_box_01.gltf', fit: 'meters', tex: 512, simplify: 0.022, error: 0.03 },
+  tote: { src: 'industrial_pastic_container/industrial_pastic_container.gltf', fit: 'meters', tex: 512, simplify: 0.12, error: 0.02 },
+  toolbox: { src: 'metal_toolbox/metal_toolbox.gltf', fit: 'meters', tex: 512, simplify: 0.09, error: 0.02 },
+  vice: { src: 'bench_vice_01/bench_vice_01.gltf', fit: 'meters', tex: 256, simplify: 0.4, error: 0.02 },
 };
 
 const srcDir = process.argv[2];

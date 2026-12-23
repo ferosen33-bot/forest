@@ -108,7 +108,23 @@ export interface HudState {
   scoped: boolean;
   zoom: number;
   spread: number; // Pixel-Abstand fürs dynamische Fadenkreuz
-  spectating: string | null;
+  /** Mitspieler, dem man nach dem Tod zuschaut */
+  spec: {
+    id: number;
+    name: string;
+    team: Team;
+    bot: boolean;
+    rank?: string;
+    frame?: string;
+    first: boolean;
+    hp: number;
+    armor: number;
+    helmet: boolean;
+    kit: boolean;
+    weapon: string;
+    mag: number;
+    reserve: number;
+  } | null;
   zclass: number;
   action: number; // Legen/Entschärfen 0..1
   /** Name der Waffe am Boden, die gerade aufgehoben werden kann */
@@ -184,7 +200,7 @@ export const initialHud = (): HudState => ({
   scoped: false,
   zoom: 1,
   spread: 4,
-  spectating: null,
+  spec: null,
   zclass: 0,
   action: 0,
   pickup: null,

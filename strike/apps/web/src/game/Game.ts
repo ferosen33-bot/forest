@@ -10,6 +10,9 @@ import {
   MOVEMENT,
   PF,
   actionOf,
+  bodyHeight,
+  bodyMatters,
+  softBodies,
   TEAM_NAMES,
   TICK_DT,
   WEAPON_BY_ID,
@@ -39,6 +42,8 @@ import {
   type SimEvent,
   type Snapshot,
   type Team,
+  type GunState,
+  type ReloadInfo,
   type UserCmd,
   type WeaponDef,
   ARMS_LADDER,
@@ -60,10 +65,12 @@ import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { mapEmitters } from './audio/emitters';
-import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type KillEntry, type ReportRow } from './hudStore';
+import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
+import { pickMate, ViewGun } from './spectate';
+import { mateColor } from './teamColors';
 import { CharacterModel, type CharKind } from './render/characters';
 import { blowPower, type Blow } from './render/ragdoll';
 import { GroundWeapons } from './render/groundWeapons';
@@ -87,6 +94,8 @@ import { MvpStage } from './render/mvpStage';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
+const _head = new THREE.Vector3();
+type VmKind = 'raven' | 'aegis' | 'zombie' | 'survivor';
 const _giA = new THREE.Color();
 /** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung, Gewicht der direkten Sonne, Zuschlag bei Nacht */
 const EYE = { power: 0.3, min: 0.92, max: 1.9, sun: 0.35, night: 1.3 };
@@ -180,7 +189,13 @@ export class Game {
   private shake = 0;
   /** rein visuelle Kamerafedern (verändern die Zielrichtung der Schüsse nicht): Rollen/Nicken beim Schuss, Einfedern beim Landen */
   private punch = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, wasGround: true, fallV: 0 };
-  private spectateIdx = 0;
+  /** Wem man nach dem Tod zuschaut, ob durch dessen Augen, und die gerade gezeigte fremde Ich-Ansicht */
+  private specId: number | null = null;
+  private specFirst = true;
+  private specHeld = 0;
+  private specGone = 0;
+  private viewId: number | null = null;
+  private viewGun = new ViewGun();
   /** nur Entwicklungsmodus (Kontrollbilder): feste Kameraposition */
   private roomCheckFlip = false;
   debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
@@ -331,7 +346,7 @@ export class Game {
     if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
     if (frameChanged && this.info) this.conn.setFrame?.(s.emblemFrame);
     this.rs.applySettings(s);
-    this.vm?.setFov(s.viewmodelFov);
+    for (const v of this.vms.values()) this.placeVm(v);
     if (rebuildMap && this.info) this.loadMap(this.info.mapId, true);
   }
 
@@ -466,12 +481,10 @@ export class Game {
     this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
     // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
     if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
-    this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');
-    this.vm.skinOf = (w) => this.mySkin(w);
-    this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
+    this.dropVms();
+    this.useVm('aegis');
     this.rs.setGrade(gradeFor(map));
     this.rs.setSun(this.mapR.sunDirection, theme.night ? null : (RAYS[map.theme] ?? null));
-      this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
     this.rs.applySettings(s);
     // Trainingsziele
     if (map.targets) {
@@ -511,6 +524,21 @@ export class Game {
     });
   }
 
+  /** Körper der anderen für die Vorhersage; Geschwindigkeit aus den letzten beiden Snapshots */
+  private bodiesOf(s: Snapshot) {
+    const soft = softBodies(this.info?.mode ?? 'casual');
+    const mine = (s.pl.find((p) => p[0] === this.you)?.[10] ?? 0) > 0;
+    const out: Parameters<Predictor['setBodies']>[0] = [];
+    for (const p of s.pl) {
+      if (p[0] === this.you || !(p[7] & PF.ALIVE) || !bodyMatters(soft, mine, p[10] > 0)) continue;
+      const last = this.remotes.get(p[0])?.buf.at(-1);
+      const dt = last && last.s[7] & PF.ALIVE ? (s.t - last.t) * TICK_DT : 0;
+      const v = dt > 0 && dt < 0.2 ? 1 / dt : 0;
+      out.push({ x: p[1], y: p[2], z: p[3], h: bodyHeight(p[6]), id: p[0], soft, vx: v && (p[1] - last!.s[1]) * v, vz: v && (p[3] - last!.s[3]) * v });
+    }
+    return out;
+  }
+
   private estServerTick(now: number) {
     return now * 0.001 * GAME.tickRate + this.serverTickOffset;
   }
@@ -542,6 +570,7 @@ export class Game {
       }
     }
     this.pred.pid = this.you;
+    this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
     // Interpolationspuffer
     const seen = new Set<number>();
@@ -779,16 +808,19 @@ export class Game {
           const dir = first.clone().sub(o).normalize();
           const muzzle = o.clone().addScaledVector(dir, 0.6);
           muzzle.y -= 0.12;
+          const mine = e.p === this.viewId && !this.killcam;
+          if (mine) this.vm?.onShot(def);
           if (def.category !== 'knife' && def.category !== 'grenade') {
-            this.effects?.muzzleFlash(muzzle, def.category === 'sniper' ? 0.8 : 0.5, this.s.effects !== 'low');
+            if (mine) muzzle.copy(this.viewMuzzle(o, dir));
+            else this.effects?.muzzleFlash(muzzle, def.category === 'sniper' ? 0.8 : 0.5, this.s.effects !== 'low');
             if (Math.random() < (def.pellets > 1 ? 0.6 : 0.5)) for (const h of e.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
           }
-          audio.gunshot(def, o, false);
+          audio.gunshot(def, mine ? null : o, mine);
           // Vorbeifliegende Kugel
           const eye = this.lastEye;
           const toEye = eye.clone().sub(o);
           const along = toEye.dot(dir);
-          if (along > 2 && along < first.distanceTo(o)) {
+          if (!mine && along > 2 && along < first.distanceTo(o)) {
             const closest = o.clone().addScaledVector(dir, along);
             if (closest.distanceTo(eye) < 2) audio.bulletBy(closest);
           }
@@ -1555,6 +1587,7 @@ export class Game {
       this.kcPending = null;
       if (!pred.alive) this.startKillcam(k);
     }
+    this.spectateKeys(cmd.buttons, nowSec);
     const prevPos = { ...pred.move.pos };
     const wasGround = pred.move.onGround;
     const out = pred.step(cmd);
@@ -1650,8 +1683,8 @@ export class Game {
   private updateCamera(alpha: number, dt: number, now: number) {
     const pred = this.pred!;
     const s = this.lastSnap;
-    let spectating: string | null = null;
     let eye: THREE.Vector3;
+    this.viewId = null;
     let yaw = this.input.yaw,
       pitch = this.input.pitch;
     const kcv = !pred.alive && this.killcam ? this.killcamView() : null;
@@ -1659,6 +1692,7 @@ export class Game {
       eye = kcv.eye;
       yaw = kcv.yaw;
       pitch = kcv.pitch;
+      this.viewId = this.killcam!.plan.killer;
     } else if (pred.alive) {
       const p = pred.move.pos,
         q = pred.prevPos;
@@ -1671,21 +1705,21 @@ export class Game {
         this.alivePrev = false;
         this.deadSince = now;
       }
-      // Zuschauen: lebende Teammitglieder (nach 1.5 s), sonst Übersicht
-      const mates = [...this.remotes.values()].filter((r) => r.last && r.last[7] & PF.ALIVE && (this.nameOf.get(r.id)?.team ?? -1) === this.team);
-      if (now - this.deadSince > 1.5 && mates.length && s?.me !== undefined) {
-        const r = mates[((this.spectateIdx % mates.length) + mates.length) % mates.length];
-        const l = r.model?.root.position ?? new THREE.Vector3(r.last![1], r.last![2], r.last![3]);
-        eye = new THREE.Vector3(l.x, l.y + eyeHeight(r.last![6]), l.z);
-        yaw = r.last![4];
-        pitch = r.last![5];
-        spectating = this.name(r.id);
-        // Kamera leicht hinter dem Spieler
-        const back = dirFromAngles(yaw, pitch);
-        eye.addScaledVector(new THREE.Vector3(back.x, back.y, back.z), -2.2);
-        eye.y += 0.4;
-        const hit = this.world!.raycast({ x: l.x, y: l.y + 1.6, z: l.z }, { x: -back.x, y: -back.y, z: -back.z }, 2.4);
-        if (hit) eye.set(l.x - back.x * (hit.t - 0.2), l.y + 1.6 - back.y * (hit.t - 0.2), l.z - back.z * (hit.t - 0.2));
+      // Zuschauen: lebende Teammitglieder (nach 1,5 s), sonst Übersicht
+      const r = now - this.deadSince > 1.5 && s?.me !== undefined ? this.spectated(now) : null;
+      if (r) {
+        const l = r.last!;
+        const head = new THREE.Vector3(l[1], l[2] + eyeHeight(l[6]), l[3]);
+        if (this.specFirst) {
+          const mate = this.mate(r.id);
+          eye = head;
+          yaw = l[4] - (mate?.[6] ?? 0) * DEG;
+          pitch = l[5] + (mate?.[7] ?? 0) * DEG;
+          this.viewId = r.id;
+        } else {
+          // Schulterblick: Die Maus dreht die Kamera um den Mitspieler, Wände halten sie auf
+          eye = this.shoulderCam(head, yaw, pitch);
+        }
       } else if (pred.move.pos.x !== 0 || pred.move.pos.z !== 0) {
         // Todeskamera: an Ort des Todes, leicht erhöht
         const p = pred.move.pos;
@@ -1731,7 +1765,8 @@ export class Game {
       this.camera.rotation.set(this.debugCam.pitch, this.debugCam.yaw, 0, 'YXZ');
     }
     // Zoom
-    const zoom = pred.alive && pred.gun.zoom >= 0 ? (activeWeapon(pred.gun).zoom?.[pred.gun.zoom] ?? 1) : 1;
+    const vg = pred.alive ? pred.gun : this.viewId !== null ? this.updateViewGun(now) : null;
+    const zoom = vg && vg.zoom >= 0 ? (activeWeapon(vg).zoom?.[vg.zoom] ?? 1) : 1;
     const baseV = hfovToV(this.s.fov, 16 / 9);
     const target = zoom < 1 ? (2 * Math.atan(Math.tan((baseV * DEG) / 2) * zoom)) / DEG : baseV;
     // Abschuss: das Bild zieht für einen Moment minimal an, die Zielrichtung bleibt unverändert
@@ -1741,7 +1776,7 @@ export class Game {
       this.camera.fov += (aimed - this.camera.fov) * Math.min(1, dt * 25);
       this.camera.updateProjectionMatrix();
     }
-    this.input.zoomFactor = zoom;
+    this.input.zoomFactor = pred.alive ? zoom : 1;
     this.lastEye.copy(eye);
     const fwd = dirFromAngles(yaw, pitch);
     audio.setListener({ x: eye.x, y: eye.y, z: eye.z }, fwd);
@@ -1754,16 +1789,163 @@ export class Game {
       if (this.ambEnc > 0.15 && (this.roomCheckFlip = !this.roomCheckFlip)) audio.setRoom(roomAcoustics(this.world, eye));
     }
     audio.updateAmbience(Math.max(0, this.ambEnc));
-    // Viewmodel
-    this.vm!.visible = pred.alive;
-    this.vm!.update(dt, now, pred.gun, { speed: horizontalSpeed(pred.move), onGround: pred.move.onGround, yaw: this.input.yaw, pitch: this.input.pitch, duck: pred.move.duck, scoped: zoom < 1, bob: this.s.viewmodelBob });
-    this.hud.patch({ spectating, scoped: zoom < 1 && activeWeapon(pred.gun).category === 'sniper', zoom });
+    this.updateViewmodel(dt, now, yaw, pitch, zoom);
     // Blendung + Ohrenpfeifen
     const fl = Math.max(0, this.flashUntil - now);
     const flash = fl > 0 ? Math.min(1, fl / Math.max(0.3, this.flashDur * 0.35)) : 0;
     audio.setRinging(flash * 0.8);
     this.hud.patch({ flash });
     this.effects!.setPixelScale(this.canvas.clientHeight * this.rs.scale, this.camera.fov);
+  }
+
+  // ------------------------------------------------------------------ Zuschauen
+
+  /** Ausrüstung eines Mitspielers laut Server (nur solange man tot ist) */
+  private mate(id: number) {
+    return this.lastSnap?.me?.mates?.find((m) => m[0] === id);
+  }
+
+  /** Beobachteter Mitspieler; stirbt er, bleibt das Bild kurz stehen und springt dann zum nächsten */
+  private spectated(now: number): Remote | null {
+    const alive: number[] = [];
+    for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE && (this.nameOf.get(r.id)?.team ?? -1) === this.team) alive.push(r.id);
+    if (this.specId !== null && !alive.includes(this.specId)) {
+      if (!this.specGone) this.specGone = now;
+      const body = this.remotes.get(this.specId);
+      if (now - this.specGone < 1.2 && body?.last) return body;
+    }
+    this.specGone = 0;
+    this.specId = pickMate(alive, this.specId);
+    return this.specId === null ? null : (this.remotes.get(this.specId) ?? null);
+  }
+
+  /** Zum nächsten (1) oder vorigen (-1) Mitspieler */
+  cycleSpectate(dir: number) {
+    const alive: number[] = [];
+    for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE && (this.nameOf.get(r.id)?.team ?? -1) === this.team) alive.push(r.id);
+    this.specGone = 0;
+    this.specId = pickMate(alive, this.specId, dir);
+  }
+
+  /** Tasten beim Zuschauen: Maus 1/2 = nächster/voriger, Springen = Ich-Ansicht oder Schulterblick */
+  private spectateKeys(buttons: number, now: number) {
+    const hit = buttons & ~this.specHeld;
+    this.specHeld = buttons;
+    if (this.pred!.alive || this.killcam || this.kcPending || now - this.deadSince < 1.5) return;
+    if (hit & BTN.ATTACK) this.cycleSpectate(1);
+    if (hit & BTN.ATTACK2) this.cycleSpectate(-1);
+    if (hit & BTN.JUMP) {
+      this.specFirst = !this.specFirst;
+      const l = this.specId === null ? null : this.remotes.get(this.specId)?.last;
+      if (l && !this.specFirst) {
+        this.input.yaw = l[4];
+        this.input.pitch = Math.max(-0.5, Math.min(0.2, l[5] - 0.12));
+      }
+    }
+  }
+
+  /** Mündung der eigenen Ansicht in der Welt: rechts unten vor dem Auge */
+  private viewMuzzle(eye: THREE.Vector3, dir: THREE.Vector3) {
+    const m = eye.clone().addScaledVector(dir, 0.5);
+    const l = Math.hypot(dir.x, dir.z) || 1;
+    m.x += (-dir.z / l) * 0.12;
+    m.z += (dir.x / l) * 0.12;
+    m.y -= 0.1;
+    return m;
+  }
+
+  private shoulderCam(head: THREE.Vector3, yaw: number, pitch: number): THREE.Vector3 {
+    const f = dirFromAngles(yaw, pitch);
+    // schräg hinter dem Kopf: Der Mitspieler steht links neben der Bildmitte und verdeckt nichts
+    const off = new THREE.Vector3(-f.x * 2.3 + Math.cos(yaw) * 0.5, -f.y * 2.3 + 0.22, -f.z * 2.3 - Math.sin(yaw) * 0.5);
+    const len = off.length();
+    off.divideScalar(len);
+    const hit = this.world!.raycast(head, off, len + 0.25);
+    return head.clone().addScaledVector(off, hit ? Math.max(0, hit.t - 0.25) : len);
+  }
+
+  /** Waffenzustand des Spielers, durch dessen Augen man gerade sieht (Zuschauen oder Killcam) */
+  private updateViewGun(now: number): GunState | null {
+    const id = this.viewId!;
+    let row = this.remotes.get(id)?.last ?? null,
+      reload: ReloadInfo | null = null;
+    if (this.killcam) {
+      const s = this.kcRec.sample(id, this.killcamTick());
+      if (!s) return null;
+      row = s.f > 0.5 ? s.B : s.A;
+      reload = reloadBetween(s.A, s.B, s.f);
+    } else if (row) reload = this.reloadOf.get(id) ?? null;
+    if (!row) return null;
+    const v = this.viewGun.update(id, row, reload, now, this.killcam ? undefined : this.mate(id));
+    if (v.melee) this.vm?.onMelee();
+    if (v.thrown) this.vm?.onThrow();
+    return v.gun;
+  }
+  /** Nachladestand der Mitspieler zum dargestellten Zeitpunkt */
+  private reloadOf = new Map<number, ReloadInfo | null>();
+
+  private vms = new Map<VmKind, Viewmodel>();
+  private vmKind(team: Team): VmKind {
+    if (this.info?.mode === 'zombie') return team === 2 ? 'zombie' : 'survivor';
+    return team === 2 ? 'aegis' : 'raven';
+  }
+  /** Arme und Waffe des Teams, dessen Augen man gerade benutzt */
+  private useVm(kind: VmKind) {
+    let vm = this.vms.get(kind);
+    if (!vm) {
+      vm = new Viewmodel(this.s.viewmodelFov, this.map ? themeFor(this.map) : null, kind);
+      vm.skinOf = (w) => (this.viewId === null ? this.mySkin(w) : this.nameOf.get(this.viewId)?.sk?.[w]);
+      vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
+      this.placeVm(vm);
+      this.vms.set(kind, vm);
+    }
+    if (vm === this.vm) return;
+    this.vm = vm;
+    this.eyeLight.fresh = true;
+    this.rs.setScenes(this.scene, this.camera, vm.scene, vm.camera);
+  }
+  private placeVm(vm: Viewmodel) {
+    vm.setFov(this.s.viewmodelFov);
+    vm.offset.set(this.s.viewmodelX, this.s.viewmodelY, -this.s.viewmodelZ).multiplyScalar(0.01);
+  }
+  private dropVms() {
+    for (const v of this.vms.values()) v.dispose();
+    this.vms.clear();
+    this.vm = null;
+  }
+
+  private updateViewmodel(dt: number, now: number, yaw: number, pitch: number, zoom: number) {
+    const pred = this.pred!;
+    const id = this.viewId;
+    const team = id === null ? this.team : ((this.nameOf.get(id)?.team ?? this.team) as Team);
+    if (team) this.useVm(this.vmKind(team));
+    const gun = id === null ? pred.gun : this.viewGun.gun;
+    const r = id === null ? null : this.remotes.get(id);
+    const alive = id === null ? pred.alive : !!r?.last && (this.killcam !== null || (r.last[7] & PF.ALIVE) !== 0);
+    this.vm!.visible = alive;
+    this.vm!.update(dt, now, gun, {
+      speed: r ? Math.hypot(r.vx, r.vz) : horizontalSpeed(pred.move),
+      onGround: r ? !r.last || (r.last[7] & PF.GROUND) !== 0 : pred.move.onGround,
+      yaw: id === null ? this.input.yaw : yaw,
+      pitch: id === null ? this.input.pitch : pitch,
+      duck: r?.last ? r.last[6] : pred.move.duck,
+      scoped: zoom < 1,
+      bob: this.s.viewmodelBob,
+    });
+    this.hud.patch({ scoped: zoom < 1 && activeWeapon(gun).category === 'sniper', zoom });
+  }
+
+  /** Anzeige für den beobachteten Spieler */
+  private specInfo(): HudState['spec'] {
+    const pred = this.pred!;
+    if (pred.alive || this.killcam || this.kcPending || this.specId === null || performance.now() / 1000 - this.deadSince < 1.5) return null;
+    const r = this.remotes.get(this.specId);
+    const ent = this.nameOf.get(this.specId);
+    if (!r?.last || !ent) return null;
+    const m = this.mate(this.specId);
+    const def = weaponByIndex(r.last[8]);
+    const dead = !(r.last[7] & PF.ALIVE);
+    return { id: r.id, name: ent.name, team: ent.team as Team, bot: !!ent.bot, rank: ent.rank, frame: ent.fr, first: this.specFirst, hp: dead ? 0 : r.last[9], armor: m?.[3] ?? 0, helmet: !!((m?.[4] ?? 0) & 1), kit: !!((m?.[4] ?? 0) & 2), weapon: def?.id ?? 'knife', mag: m?.[1] ?? 0, reserve: m?.[2] ?? 0 };
   }
 
   private charKind(team: Team, zclass: number): CharKind {
@@ -1873,7 +2055,7 @@ export class Game {
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
-        if (team === this.team && ent) r.model.setNameTag(ent.name, team === 2 ? '#9fd8ff' : '#ffc89a');
+        if (team === this.team && ent) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
       }
       r.model.root.visible = true;
       // Geschwindigkeit für Animation
@@ -1891,7 +2073,10 @@ export class Game {
         nowS,
       );
       if (!kc) this.bloodPool(r.model, cur[10] > 0);
-      if (kc && r.id === kc.plan.killer) r.model.root.visible = false;
+      r.model.updateNameTag(this.camera, kc ? 0 : Math.hypot(x - this.camera.position.x, y + 1.6 - this.camera.position.y, z - this.camera.position.z), this.camera.aspect);
+      if (!kc) this.reloadOf.set(r.id, reloadBetween(A, B, ff));
+      // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
+      if (r.id === this.viewId || (!kc && !this.pred!.alive && r.id === this.specId && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
     }
     // NPC-Zombies
     for (const n of this.npcs.values()) {
@@ -2032,6 +2217,7 @@ export class Game {
     const def = activeWeapon(g);
     const held = activeHeld(g);
     const me = s?.me;
+    const watch = this.viewId === null ? null : this.remotes.get(this.viewId);
     const slots: { slot: number; id: string; name: string; active: boolean }[] = [];
     for (const k of [1, 2, 3] as const) {
       const h = g.slots[k];
@@ -2040,7 +2226,12 @@ export class Game {
     g.grenades.forEach((k, i) => slots.push({ slot: 4, id: k, name: WEAPON_BY_ID[k]?.name ?? 'Granate', active: g.active === 4 && i === Math.min(g.grenadeSel, g.grenades.length - 1) }));
     // Fadenkreuz-Spreizung: reale Streuung in Pixel umrechnen
     const m = { speed: horizontalSpeed(pred.move), maxSpeed: maxGroundSpeed({ walk: false, speedScale: weaponSpeedScale(g) }, pred.move.duck), onGround: pred.move.onGround, duck: pred.move.duck, fatigue: pred.move.fatigue };
-    const inacc = def.category === 'knife' || def.category === 'grenade' ? 0 : currentInaccuracy(g, def, m);
+    let inacc = def.category === 'knife' || def.category === 'grenade' ? 0 : currentInaccuracy(g, def, m);
+    if (watch?.last) {
+      const vg = this.viewGun.gun,
+        vd = activeWeapon(vg);
+      inacc = vd.category === 'knife' || vd.category === 'grenade' ? 0 : currentInaccuracy(vg, vd, { ...m, speed: Math.hypot(watch.vx, watch.vz), onGround: (watch.last[7] & PF.GROUND) !== 0, duck: watch.last[6], fatigue: 0 });
+    }
     const pxPerRad = this.canvas.clientHeight / 2 / Math.tan((this.camera.fov * DEG) / 2);
     const spread = Math.tan(inacc * DEG) * pxPerRad;
     // Leistung (gleitend über 1 s)
@@ -2096,6 +2287,7 @@ export class Game {
       round: s?.r ?? null,
       action: s?.r.action ?? 0,
       pickup: this.pickupName(),
+      spec: this.specInfo(),
       spread: Math.max(2, spread),
       inaccuracy: inacc,
       speed: horizontalSpeed(pred.move),
@@ -2104,21 +2296,10 @@ export class Game {
       recoil: def2.pattern.length ? { pattern: def2.pattern, index: g.shotsFired, yaw: g.recoilYaw, pitch: g.recoilPitch } : null,
       training: { ...this.hud.get().training, speed: horizontalSpeed(pred.move) },
     });
-    if (this.vm && this.team && this.vmTeam !== this.team) {
-      this.vmTeam = this.team;
-      const kind = this.info?.mode === 'zombie' ? (this.team === 2 ? 'zombie' : 'survivor') : this.team === 2 ? 'aegis' : 'raven';
-      const theme = this.map ? themeFor(this.map) : null;
-      this.vm.dispose();
-      this.vm = new Viewmodel(this.s.viewmodelFov, theme, kind);
-      this.vm.skinOf = (w) => this.mySkin(w);
-      this.vm.scene.environment = viewmodelEnvironment(this.rs.renderer);
-      this.rs.setScenes(this.scene, this.camera, this.vm.scene, this.vm.camera);
-    }
     this.hud.flush();
     void this.targetSpawnT;
     void this.lastHitT;
   }
-  private vmTeam: Team = 0;
   private fragLevel = 0;
 
   // ------------------------------------------------------------------ Killcam
@@ -2202,6 +2383,10 @@ export class Game {
       const muzzle = o.clone().addScaledVector(dir, 0.6);
       muzzle.y -= 0.12;
       if (sh.p !== k.plan.killer) this.effects?.muzzleFlash(muzzle, 0.5, this.s.effects !== 'low');
+      else {
+        this.vm?.onShot(def);
+        muzzle.copy(this.viewMuzzle(o, dir));
+      }
       for (const h of sh.h.slice(0, 3)) this.effects?.tracer(muzzle, new THREE.Vector3(...h));
       audio.gunshot(def, o, sh.p === k.plan.killer);
     }
@@ -2238,21 +2423,22 @@ export class Game {
     }
   }
 
-  /** Zuschauerziel wechseln */
-  cycleSpectate(dir: number) {
-    this.spectateIdx += dir;
+  /** Farbe eines Mitspielers in den Fünferteams (sonst null: Teamfarbe) */
+  mateColor(id: number): string | null {
+    const m = this.info?.mode;
+    return m === 'casual' || m === 'competitive' ? mateColor([...this.nameOf.values()], id) : null;
   }
 
   /** Minimap-Daten (für die HUD-Komponente) */
   minimapData() {
     const pred = this.pred;
-    const out: { x: number; y: number; z: number; yaw: number; kind: 'me' | 'mate' | 'enemy' | 'npc' | 'bomb'; name?: string }[] = [];
+    const out: { x: number; y: number; z: number; yaw: number; kind: 'me' | 'mate' | 'enemy' | 'npc' | 'bomb'; name?: string; color?: string }[] = [];
     if (pred?.alive) out.push({ x: pred.move.pos.x, y: pred.move.pos.y, z: pred.move.pos.z, yaw: this.input.yaw, kind: 'me' });
     const eye = this.lastEye;
     for (const r of this.remotes.values()) {
       if (!r.last || !(r.last[7] & PF.ALIVE)) continue;
       const team = this.nameOf.get(r.id)?.team ?? 0;
-      if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: 'mate', name: this.name(r.id) });
+      if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
       else if (this.world && pred?.alive) {
         // Gegner nur, wenn gerade direkt sichtbar (keine zusätzlichen Informationen)
         const target = { x: r.last[1], y: r.last[2] + 1.5, z: r.last[3] };
@@ -2266,9 +2452,10 @@ export class Game {
       const l = n.buf[n.buf.length - 1]?.s;
       if (l && l[6] !== 2 && pred && Math.hypot(l[2] - pred.move.pos.x, l[4] - pred.move.pos.z) < 30) out.push({ x: l[2], y: l[3], z: l[4], yaw: l[5], kind: 'npc' });
     }
+    const watched = this.specId === null ? null : this.remotes.get(this.specId)?.last;
     const b = this.lastSnap?.r.bomb;
     if (b && (b.state === 1 || b.state === 2) && this.team === 1) out.push({ x: b.x, y: b.y, z: b.z, yaw: 0, kind: 'bomb' });
-    return { map: this.map, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : '' };
+    return { map: this.map, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : this.map && watched ? placeName(this.map, { x: watched[1], y: watched[2], z: watched[3] }) : '' };
   }
 
   get mapDef() {

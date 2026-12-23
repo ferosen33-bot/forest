@@ -117,7 +117,7 @@ export function Minimap({ game }: { game: Game }) {
         g.save();
         g.translate(x, z);
         g.globalAlpha = other ? 0.72 : 1;
-        g.fillStyle = COLOR[p.kind];
+        g.fillStyle = p.kind === 'me' ? COLOR.me : (p.color ?? COLOR[p.kind]);
         if (other) {
           // Pfeil nach oben/unten, immer aufrecht
           g.save();

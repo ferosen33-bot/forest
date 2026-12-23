@@ -180,6 +180,10 @@ export interface Settings {
   perfOverlay: boolean;
   netOverlay: boolean;
   viewmodelFov: number;
+  /** Lage der Waffe im Bild (cm): weiter rechts, höher, weiter weg */
+  viewmodelX: number;
+  viewmodelY: number;
+  viewmodelZ: number;
   viewmodelBob: boolean;
   /** Einschüsse und Blut an Figuren, Spritzer und Lachen */
   gore: boolean;
@@ -233,6 +237,9 @@ export const DEFAULT_SETTINGS: Settings = {
   perfOverlay: true,
   netOverlay: false,
   viewmodelFov: 68,
+  viewmodelX: 0,
+  viewmodelY: 0,
+  viewmodelZ: 0,
   viewmodelBob: true,
   gore: true,
   killcam: true,

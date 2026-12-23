@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl, track } from './assets';
 import { isCoverProp, type MapDef } from '@strike/shared';
+import { FURNITURE_PARTS, isInterior } from './furniture';
 import { loadGltfJson } from './weaponModels';
 
 /**
@@ -55,6 +56,13 @@ export const PROP_IDS = [
   'toolchest',
   'milcrate',
   'coffeetable',
+  'locker',
+  'rack',
+  'worktable',
+  'carton',
+  'tote',
+  'toolbox',
+  'vice',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 
@@ -80,6 +88,7 @@ export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashba
 export function propsFor(map: MapDef): PropId[] {
   const ids = new Set<PropId>(PROP_IDS.slice(0, PROP_IDS.indexOf('car_sedan')));
   for (const d of map.decor) if (isCoverProp(d.kind) && !PROCEDURAL.has(d.kind)) ids.add(PART_OF[d.kind] ?? (d.kind as PropId));
+  for (const d of map.decor) if (isInterior(d.kind)) for (const id of FURNITURE_PARTS[d.kind]) ids.add(id);
   return [...ids];
 }
 

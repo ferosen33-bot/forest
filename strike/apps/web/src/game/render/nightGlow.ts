@@ -18,6 +18,9 @@ export interface GlowQuad {
   v: [number, number, number];
   color: [number, number, number];
   kind: 'pool' | 'halo';
+  /** siehe FacadeHalo */
+  lamp?: number;
+  line?: boolean;
 }
 
 const rgb = (hex: number, k: number): [number, number, number] => {
@@ -47,7 +50,7 @@ function outward(back: number): [number, number] | null {
 export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; signs: readonly SignQuad[]; halos?: readonly FacadeHalo[] }, night = true): GlowQuad[] {
   const out: GlowQuad[] = [];
   // Lichthöfe der Innenwand-Leuchten (auch auf Tag-Maps: Hallen, Unterführungen)
-  for (const h of facade.halos ?? []) out.push({ c: h.c, u: h.u, v: h.v, color: [h.color[0], h.color[1], h.color[2]], kind: 'halo' });
+  for (const h of facade.halos ?? []) out.push({ c: h.c, u: h.u, v: h.v, color: [h.color[0], h.color[1], h.color[2]], kind: 'halo', lamp: h.lamp, line: h.line });
   if (!night) return out;
   const solids = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   const W = new Solids(map, solids);
@@ -167,7 +170,8 @@ export function buildGlow(quads: readonly GlowQuad[]): THREE.Mesh | null {
       pos.push(q.c[0] + q.u[0] * a + q.v[0] * b, q.c[1] + q.u[1] * a + q.v[1] * b, q.c[2] + q.u[2] * a + q.v[2] * b);
       uv.push((a + 1) / 2, (b + 1) / 2);
       col.push(...q.color);
-      wet.push(q.kind === 'pool' ? 1 : 0);
+      // > 0 Bodenfleck, 0 runder Lichthof, < 0 Licht einer Wandleuchte (−1 − Höhe) bzw. Lichtleiste (−4 − Höhe)
+      wet.push(q.kind === 'pool' ? 1 : q.lamp === undefined ? 0 : (q.line ? -4 : -1) - q.lamp);
     }
     // Bodenflecken nach oben sichtbar, Lichthöfe zur Wand-Außenseite (Reihenfolge so, dass die Vorderseite stimmt)
     idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
@@ -206,9 +210,21 @@ float gNoise(vec2 x) { vec2 i = floor(x); vec2 f = fract(x); f = f * f * (3.0 - 
       )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `if (vWet < -0.001) {
+  // Abstand zur Leuchte: darüber eng, darunter weit; an der Leiste nur in der Höhe
+  bool strip = vWet < -2.5;
+  float h0 = -vWet - (strip ? 4.0 : 1.0);
+  vec2 p = vMapUv * 2.0 - 1.0;
+  float dv = p.y > h0 ? (p.y - h0) / (1.0 - h0) : (h0 - p.y) / (1.0 + h0);
+  float r = min(1.0, strip ? dv : length(vec2(p.x, dv)));
+  float f = (1.0 / (1.0 + 7.0 * r * r) - 0.125) / 0.875;
+  if (strip) f *= smoothstep(1.0, 0.9, abs(p.x));
+  diffuseColor.rgb *= f;
+} else {
+#include <map_fragment>
+}
 float gWet = 0.35 + 0.65 * smoothstep(0.3, 0.75, gNoise(vGPos.xz * 0.55) * 0.65 + gNoise(vGPos.xz * 2.1 + 5.0) * 0.35);
-diffuseColor.rgb *= mix(1.0, gWet, vWet);`,
+diffuseColor.rgb *= mix(1.0, gWet, max(vWet, 0.0));`,
       )
       // additiv: Nebel dämpft statt einzufärben
       .replace(
@@ -222,7 +238,7 @@ diffuseColor.rgb *= mix(1.0, gWet, vWet);`,
 #endif`,
       );
   };
-  m.customProgramCacheKey = () => 'nightGlow1';
+  m.customProgramCacheKey = () => 'nightGlow2';
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'nightGlow';
   mesh.renderOrder = 3;
