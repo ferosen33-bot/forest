@@ -86,8 +86,8 @@ describe('Zombie Escape', () => {
     drive(sim, 26 * 64);
     sim.takeEvents();
     const [a, b] = mode.npcs.filter((n) => n.alive);
-    sim.npcExplosion({ x: a.move.pos.x, y: a.move.pos.y + 1, z: a.move.pos.z }, 0.5, 1e6, p);
-    sim.npcBurn((q) => q === b.move.pos, 1e6, p);
+    sim.npcExplosion!({ x: a.move.pos.x, y: a.move.pos.y + 1, z: a.move.pos.z }, 0.5, 1e6, p);
+    sim.npcBurn!((q) => q === b.move.pos, 1e6, p);
     const kills = sim.takeEvents().filter((e) => e.e === 'kill' && e.npc);
     expect(kills.map((k) => k.e === 'kill' && k.w)).toEqual(['frag', 'fire']);
   });
