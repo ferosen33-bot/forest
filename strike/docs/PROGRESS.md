@@ -218,7 +218,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Stand 23.12. – Fehler behoben: Bei jedem Schuss wurde das Mündungslicht für ein Bild negativ und färbte Arme und Waffe blau-schwarz | ✅ | `viewmodelFlash.test.ts` |
 | Stand 23.12. – Waffe sitzt näher und tiefer im Bild; Position einstellbar (Einstellungen → Waffe seitlich, hoch/tief, nah/fern) | 🔎 | Vergleichsbilder |
 | PBR, Schatten, SSAO, Bloom, Tonemapping, SMAA, Nebel, Himmel/Umgebung | 🔎 | Screenshot Ultra (keine Fehler in der Konsole) |
-| Profile Competitive/Balanced/Ultra, Renderauflösung, dynamische Auflösung, FPS-Limit | 🔎 / 🟡 | Profile im Browser geladen; dynamische Auflösung nicht gemessen |
+| Profile Competitive/Balanced/Ultra, Renderauflösung, dynamische Auflösung, FPS-Limit | 🔎 / 🟡 | Profile im Browser geladen; Regler der dynamischen Auflösung in `performance.test.ts` simuliert, nicht auf echter Grafikkarte |
 | WebGPU | ❌ | nur WebGL2 (Begründung in ARCHITEKTUR.md) |
 | Leistungs-/Netz-Overlay (FPS, Frametime p99, Draw Calls, Dreiecke, Ping, Jitter, Vorhersagefehler) | 🔎 | Screenshots |
 | Stand 21.12. – **Leistungstest** (Spielen → „Leistungstest“): feste Kamerafahrt durch DUSTFRONT, IRONWORKS, NEON oder FROSTLINE (T-Spawn → beide Bombenplätze → CT-Spawn, aus dem Bot-Navigationsraster, geglättet ohne Wanddurchgang), währenddessen läuft ein 5-gegen-5-Bot-Match; nach 3 s Aufwärmen werden 30–60 s lang alle Bildzeiten ungedrosselt protokolliert. Ergebnis: Ø FPS, 1 % low, p99/max Bildzeit, Ø Draw Calls/Dreiecke/Renderauflösung, GPU-Name, Profil; Text zum Kopieren, die letzten 10 Ergebnisse im Browser gespeichert. Der Zuschauer ist kein Spieler (Team 0), die Bots sind als BOT gekennzeichnet | ✅ / 🔎 | `benchmark.test.ts` (5 Tests: Pfad je Map > 80 m, Abschnitte < 3 m, < 2 % der Abschnitte ohne Sichtlinie, Dauer 30–60 s; Statistik). Im Browser durchgelaufen (SwiftShader): Ergebnis erscheint, „Zurück zum Menü“ funktioniert, keine Seitenfehler. **Die FPS-Werte hier sind wertlos (Software-Rendering, ~2 FPS) – echte Zahlen kann nur ein Lauf auf eigener Hardware liefern** |
@@ -276,8 +276,22 @@ Stand 19.12. nach dem Near-Future-Umbau (Leistungs-Overlay, Startposition, Swift
 NEON DISTRICT 196 / 1,19 Mio., FROSTLINE 201 / 0,93 Mio. Diese Overlay-Werte sind mit den älteren Tabellen oben
 nicht direkt vergleichbar (anderes Messverfahren und andere Kameraposition).
 
-**FPS auf einer echten Grafikkarte wurden weiterhin nicht gemessen.** Hier gibt es keine GPU. Bitte auf
-eigener Hardware das Leistungs-Overlay (Einstellungen → HUD) ablesen. Skinning kostet zusätzlich
+**Erste Messung auf echter Grafikkarte (23.12., vom Auftraggeber, NVIDIA RTX 2070, Fenster 1632×915, Ultra, DUSTFRONT):**
+Ø 77,1 FPS, 1 % low 35 FPS, p99 20,8 ms, max 90,3 ms, Ø 241 Draw Calls, Ø 1783k Dreiecke, Auflösung 125 %. Die Bildzeiten
+sind Vielfache von 6,9 ms, also vermutlich ein 144-Hz-Bildschirm. Daraufhin folgte die Leistungsrunde (nächste Tabelle).
+**Der Stand danach ist auf der RTX 2070 noch nicht gemessen.**
+
+| Dustfront, Ultra, gleiche Kamera, Software-WebGL | vorher | nachher |
+| --- | --- | --- |
+| Arbeit je Bild (0,52 Mpx, auf jeden Durchgang gewartet) | 1842 ms | 859–903 ms |
+| davon Szene ohne Schatten / Schatten / Umgebungsverdeckung | 940 / 334 / 604 ms | 538 / 73 / 135 ms |
+| Spielcode je Bild (Median, ohne Zeichenaufrufe) | 8,5 ms | 3,7–4,1 ms |
+| Draw Calls / Dreiecke Dustfront | 224 / 1734k | 130 / 1008k |
+| Ironworks | 200 / 823k | 123 / 511k |
+| Neon | 221 / 1360k | 126 / 817k |
+| Frostline | 219 / 1168k | 135 / 705k |
+
+Skinning kostet zusätzlich
 Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k–34k Dreiecke.
 
 ## Bots
@@ -293,6 +307,7 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 | Stand 23.12. – Wegsuche der Bots: Bots wählten Ziele oben auf Tischen und Kisten, fanden keinen Weg, blieben stehen und suchten jeden Tick neu über die ganze Map (gemessen je Map 9–31 Bot-Sekunden Stillstand in 5 Spielminuten). Jetzt liegen Ziele immer auf begehbarem Boden, vergebliche Suchen warten 0,8 s, die Suche selbst ist schneller. Gleicher Fehler bei Zombies: Standen alle Überlebenden auf Kisten, fand die Horde niemanden und es kam kein Nachschub – behoben | ✅ | `nav.test.ts` (4 Tests, zwei davon scheitern nachweislich am alten Code). Gemessen (10 Bots, 5 Spielminuten): Stillstand 0 s; Ticks über 15,6 ms auf Ironworks 497 → 8, Dustfront 23 → 10, Neon 29 → 15, Frostline 32 → 9 von 19.200 |
 | Stand 23.12. – Gesamtprüfung nach dem Map-Umbau | ✅ | Unit- und Integrationstests 684 bestanden, 11 übersprungen (reine Messläufe), davon 4 gegen echtes PostgreSQL. Browsertests 14 von 15 im Gesamtlauf, der fünfzehnte („Mit Freunden“) nach Korrektur des Tests 3 von 3. Lasttest lokal, 20 s: 10 Ranked ↓ 63 kbit/s, 24 Zombie Escape ↓ 200 kbit/s je Client, Tick Ø 0,90 / 0,84 ms, p99 2,8 / 2,4 ms, kein Tick über 15,6 ms. Zombie Escape, nur Bots, je 32 Runden: Überlebende gewinnen mit 8 bzw. 12 Bots auf Outbreak 15 / 14, Last Train 24 / 13, Whiteout 24 / 17 Runden |
 | Stand 23.12. – Ruckler durch spät übersetzte Shader (`RenderSystem.precompile`, `Game.warmShaders`): Fiel die Bombe zum ersten Mal oder wurde sie gelegt, stieg die Lampenzahl von 25 auf 26 und 37 Shader wurden mitten im Spiel neu übersetzt (in Software-WebGL 8,9 s). Der Wechsel in die Killcam baute die Nachbearbeitung neu auf (10 Shader), der erste Rauch brauchte 2, das erste Feuer 1–2, einzelne Waffen 1–2. Jetzt entsteht alles hinter dem Ladebildschirm (höchstens 8 s), das Bombenlicht bleibt mit Stärke 0 in der Szene | ✅ / 🟡 | Gemessen auf Ironworks: Rauch, Feuer, Splitter, Blend, alle Waffen, Bombe gefallen/gelegt/entschärft/explodiert und bester Spieler je 0 neue Shader; rund um den eigenen Tod bleibt 1. Auf Neon nur Laden und Granaten geprüft (0). `lightCount.test.ts`. **Nicht gemessen:** Wirkung auf einer echten Grafikkarte |
+| Stand 23.12. – **Leistungsrunde nach der Messung auf der RTX 2070**: (1) `shadowCache.ts`: Schatten der festen Map entstehen einmal, je Bild kommt nur Bewegliches dazu; Tore und Lüfter werden selbst erkannt. (2) `depthFill.ts`: Tiefe der Mauern vorab in einem Aufruf, vorher wurde jeder Bildpunkt im Schnitt 2,2-mal voll berechnet. (3) `lightRange.ts`: Lampen zählen nur in Reichweite, vorher alle 26 für jeden Bildpunkt. (4) Umgebungsverdeckung zeichnet Durchsichtiges nicht mehr doppelt und rechnet in halber Auflösung. (5) `resolutionPilot.ts`, `refreshRate.ts`: dynamische Auflösung nach Bildschirmtakt und Grafikkartenzeit. (6) `warmDraw.ts`: alles einmal hinter dem Ladebildschirm zeichnen. (7) Leistungstest nennt Spielcode- und Grafikkartenzeit, Bildschirmtakt und Ursachen der Aussetzer. (8) Laden gibt auf langsamen Leitungen erst nach 20 s ohne Fortschritt auf | ✅ / 🔎 / 🟡 | `performance.test.ts` (18 Tests), `whenLoaded.test.ts`; Vorher-Nachher-Bilder an 9 Stellen auf vier Maps (mittlere Abweichung 0,01–1,5 von 255, sichtbar nur bei bewegten Teilen und etwas anderen Kontaktschatten am Boden). Wirkung auf echter Grafikkarte, GPU-Zeitmessung und Auflösungsregler unter Windows nicht getestet |
 | Stand 23.12. – Nur sichtbare Gegenstände zeichnen (`instanceCull.ts`), Möbelmodelle vereinfacht: Die neuen Möbel hatten die Dreiecke im Profil Competitive auf Ironworks von 421k auf 810k fast verdoppelt | ✅ | Gemessen an 6 Punkten, Competitive, vor der Möbelrunde → jetzt: Ironworks 421k → 386k Dreiecke, 106 → 104 Draw Calls, 137 → 144 ms; Neon 714k → 604k, 121 → 118, 159 → 155 ms (Software-WebGL). `instanceCull.test.ts`, Bildvergleich ohne Unterschied |
 | Stand 23.12. – „Server nicht erreichbar“ trotz laufendem Server: Beim Aufbau der Menüfigur stand die Seite 3,5 s still, die Zeitüberschreitung lief weiter und brach die fertige Antwort ab. Jetzt zählt nur Zeit, in der die Seite arbeiten konnte (`net/patience.ts`); ohne Verbindung prüft das Menü alle 5 statt 30 s | ✅ | `patience.test.ts`, E2E (Voice-Test, der genau daran scheiterte) |
 | Stand 23.12. – Angriffswege: Bots nahmen in jeder Runde denselben kürzesten Weg. Jetzt berechnet das Spiel je Bombenplatz drei bis sechs verschiedene Wege, darunter die über Obergeschosse und Brücken. Die Gruppe sammelt sich vor dem Platz und geht gemeinsam. Bots springen von Balkonen, wenn es sich lohnt | ✅ | `routes.test.ts` (16 Tests), `bots.test.ts` |
@@ -317,7 +332,7 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungstest auf echter GPU ausführen (Spielen → Leistungstest) und die Werte hier eintragen – Kamerafahrt und Figuren-Detailstufe sind fertig, gemessen ist nur Software-Rendering.
+1. Leistungstest auf der RTX 2070 wiederholen (Ausgangswert 77 FPS, 1 % low 35 auf Dustfront Ultra) und nach dem Ergebnis entscheiden: begrenzt die Grafikkarte, der Spielcode oder bleiben einzelne Aussetzer? Auch NEON messen (Spiegelungen zeichnen die Szene zusätzlich).
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN ist im Docker-Stack vorbereitet (lokal geprüft) – Test mit echten Mikrofonen über das Internet auf einem echten Host. Anti-Cheat danach: Prüf-Oberfläche und Kalibrierwerkzeug sind da – Schwelle an geprüften echten Fällen festlegen, Kennzahlen je Konto über mehrere Matches sammeln (in einem Match reichen die Daten selten).
 3. Bandbreite ist gesenkt (Zombie Escape ~202, Ranked ~64–79 kbit/s je Client, lokal gemessen): Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance je Map liegt bei 41–55 % Angreifersiegen (nur Bots). Mit Menschen testen.
