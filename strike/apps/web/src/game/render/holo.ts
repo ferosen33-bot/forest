@@ -105,6 +105,9 @@ export function holoFloorEmblem(letter: string, size: number): THREE.Mesh {
   return m;
 }
 
+/** Warnlampe: Helligkeit 0,12–1, die weich an- und abschwillt. Hartes An/Aus wirkt im Augenwinkel wie ein Bildfehler */
+export const softPulse = (phase: number) => 0.12 + 0.88 * THREE.MathUtils.smoothstep(Math.sin(phase), -0.5, 0.8);
+
 export interface SiteHolo {
   group: THREE.Group;
   animate: (t: number) => void;
@@ -188,10 +191,10 @@ export function buildSiteHolo(site: BombsiteDef, groundY: number, center: { x: n
   return {
     group: g,
     animate: (t: number) => {
-      const fl = Math.sin(t * 23.0) * Math.sin(t * 7.3) > 0.92 ? 0.55 : 0.9;
-      (sprite.material as THREE.SpriteMaterial).opacity = fl;
+      // ruhiges Leuchten: Sprünge in der Helligkeit sehen im Spiel wie ein Darstellungsfehler aus
+      (sprite.material as THREE.SpriteMaterial).opacity = 0.88 + Math.sin(t * 1.1) * 0.04;
       sprite.position.y = panelY + Math.sin(t * 1.4) * 0.06;
-      cornerMat.opacity = 0.75 + Math.sin(t * 2.2) * 0.2;
+      cornerMat.opacity = 0.8 + Math.sin(t * 1.4) * 0.08;
     },
   };
 }

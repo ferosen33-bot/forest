@@ -566,6 +566,9 @@ if (vWNrm.y > 0.7) {
 #endif
 diffuseColor *= sampledDiffuseColor;
 #endif
+// Breite eines Bildpunkts auf der Fläche (m). Muster, die feiner sind, würden bei jeder Kamerabewegung flimmern:
+// Sie werden ausgeblendet, Kanten mindestens so breit gezeichnet wie ein Bildpunkt.
+float wPix = max(length(dFdx(vWPos)), length(dFdy(vWPos)));
 float wMacro = wNoise(vWPos * 0.13) * 0.6 + wNoise(vWPos * 0.47 + 7.3) * 0.4;
 float wVert = 1.0 - smoothstep(0.35, 0.65, abs(vWNrm.y));
 // Bauteile mit bekannter Unter-/Oberkante (Attribut wext): Schmutzkante ab ihrer Unterkante, Regenspuren von der Oberkante
@@ -590,8 +593,11 @@ if (vWLay.x > 0.0 && wVert > 0.0) {
   float wAbove = max(vWPos.y - vWLay.w, 0.0);
   vec3 wQ = vWPos + vWLay.x * vec3(37.0, 11.0, 53.0);
   float wFar = length(vViewPosition);
-  float wN3 = wNoise(wQ * 6.1);
-  float wN = wNoise(wQ * 0.42) * 0.44 + wNoise(wQ * 1.55) * 0.28 + wN3 * 0.18 + wNoise(wQ * 17.0) * 0.1;
+  float wK3 = 1.0 - smoothstep(0.03, 0.09, wPix), wK4 = 1.0 - smoothstep(0.01, 0.032, wPix);
+  float wN3 = mix(0.5, wNoise(wQ * 6.1), wK3);
+  float wN = wNoise(wQ * 0.42) * 0.44 + wNoise(wQ * 1.55) * 0.28 + wN3 * 0.18 + mix(0.5, wNoise(wQ * 17.0), wK4) * 0.1;
+  // so stark ändert sich das Rauschen von einem Bildpunkt zum nächsten
+  float wStep = wPix * (0.45 + 0.7 * wK3 + 1.0 * wK4);
   float wCorner = min(vWEdge.x, vWEdge.y);
   // öfter kaputt: am Sockel (Spritzwasser), an freien Ecken (Stöße) und unter der Dachkante
   float wBias = 0.13 * exp(-wAbove * 1.3) + 0.24 * exp(-wCorner * 4.5) + 0.09 * exp(-vWEdge.z * 2.2);
@@ -599,9 +605,9 @@ if (vWLay.x > 0.0 && wVert > 0.0) {
   // Farbband: an der Oberkante leicht unruhig, vor den Schadstellen abgerieben
   if (vWLay.z > 0.0) {
     float wEdge = vWLay.z + (wN3 - 0.5) * 0.012;
-    float wAa = 0.002 + wFar * 0.0008;
+    float wAa = 0.002 + wPix;
     float wIn = 1.0 - smoothstep(wEdge - wAa, wEdge + wAa, wAbove);
-    float wWear = smoothstep(wT - 0.085, wT - 0.06, wN + (wN3 - 0.5) * 0.05);
+    float wWear = smoothstep(wT - 0.085 - wStep, wT - 0.06 + wStep, wN + (wN3 - 0.5) * 0.05);
     diffuseColor.rgb *= mix(vec3(1.0), vWBand, wIn * (1.0 - 0.85 * wWear));
     diffuseColor.rgb *= 1.0 - 0.35 * wIn * (1.0 - smoothstep(0.0, 0.03 + wAa, wEdge - wAbove));
   }
@@ -610,12 +616,13 @@ if (vWLay.x > 0.0 && wVert > 0.0) {
   float wRun = wNoise(vec3(wU * 7.0, wAbove * 0.35, 4.0)) * 0.05;
   wM = smoothstep(wT - 0.035, wT + 0.05, wN + wRun) * 0.92;
 #else
-  float wAw = 0.004 + min(wFar * 0.0012, 0.03);
+  float wAw = 0.004 + wStep;
   wM = smoothstep(wT - wAw, wT + wAw, wN);
   float wClose = 1.0 - smoothstep(18.0, 45.0, wFar);
-  wRim = smoothstep(wT - 0.03, wT - 0.004, wN) * (1.0 - wM) * wClose;
-  wPit = wM * (1.0 - smoothstep(wT + 0.006, wT + 0.05, wN)) * mix(0.5, 1.0, wClose);
-  wHgt = -0.016 * smoothstep(wT - 0.012, wT + 0.012, wN) * wClose;
+  wRim = smoothstep(wT - 0.03 - wStep, wT - 0.004, wN) * (1.0 - wM) * wClose * min(1.0, 0.02 / (wStep + 1e-4));
+  wPit = wM * (1.0 - smoothstep(wT + 0.006, wT + 0.05 + wStep, wN)) * mix(0.5, 1.0, wClose) * min(1.0, 0.035 / (wStep + 1e-4));
+  // Tiefe als Rampe über mindestens drei Bildpunkte: Das Relief entsteht aus dem Unterschied zum Nachbarpunkt
+  wHgt = -0.016 * smoothstep(wT - 0.012 - 1.6 * wStep, wT + 0.012 + 1.6 * wStep, wN) * wClose * (1.0 - smoothstep(0.02, 0.05, wPix));
 #endif
   wM *= wVert;
   if (wM > 0.002) {
@@ -661,7 +668,7 @@ if (wFloor > 0.0) {
     if (wDrOn < 1.5 && vWExt.y - vWExt.x > 0.5 && vWPos.y > 0.4) wOpen *= 0.3;
     if (wOpen > 0.0) {
       float wLum = dot(sampledDiffuseColor.rgb, vec3(0.333));
-      float wDv = wNoise(vWPos * vec3(0.31, 0.0, 0.31) + 21.0) * 0.45 + wNoise(vWPos * vec3(1.05, 0.0, 1.05) + 4.0) * 0.3 + wNoise(vWPos * vec3(3.7, 0.0, 3.7)) * 0.17 + wNoise(vWPos * vec3(13.0, 0.0, 13.0)) * 0.08;
+      float wDv = wNoise(vWPos * vec3(0.31, 0.0, 0.31) + 21.0) * 0.45 + wNoise(vWPos * vec3(1.05, 0.0, 1.05) + 4.0) * 0.3 + mix(0.5, wNoise(vWPos * vec3(3.7, 0.0, 3.7)), 1.0 - smoothstep(0.05, 0.14, wPix)) * 0.17 + mix(0.5, wNoise(vWPos * vec3(13.0, 0.0, 13.0)), 1.0 - smoothstep(0.013, 0.04, wPix)) * 0.08;
       float wDe = wDv + wDrPar.y * exp(-wDf.r / wDrPar.z) + (0.35 - wLum) * 0.12;
       wF = smoothstep(wDrPar.x - wDrPar.w, wDrPar.x + wDrPar.w, wDe) * wOpen;
       wHgt = wDrH * smoothstep(wDrPar.x - wDrPar.w, wDrPar.x + wDrPar.w * 2.0, wDe) * wOpen;
@@ -708,7 +715,7 @@ if (wDrOn > 0.5) {
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(wDn2.x, wDn2.z, -wDn2.y, 0.0)).xyz), wF));
     roughnessFactor = mix(roughnessFactor, 0.93, wF * (1.0 - wUp));
   }
-  if (wHgt > 0.0) normal = wRelief(-vViewPosition, normal, wHgt * (1.0 - smoothstep(14.0, 40.0, length(vViewPosition))), faceDirection);
+  if (wHgt > 0.0) normal = wRelief(-vViewPosition, normal, wHgt * (1.0 - smoothstep(14.0, 40.0, length(vViewPosition))) * (1.0 - smoothstep(0.015, 0.05, wPix)), faceDirection);
 }`,
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wF;');
@@ -731,7 +738,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering8:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
+  m.customProgramCacheKey = () => `weathering9:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

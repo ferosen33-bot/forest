@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Decor, type MapDef, type MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
+import { softPulse } from './holo';
 import { FireField, type FireSource } from './fire';
 
 /**
@@ -401,7 +402,7 @@ export function stationObject(d: Decor, T: ObjTools): THREE.Object3D | null {
       add(new THREE.CylinderGeometry(rr + 0.12, rr + 0.18, 0.28, 24), T.std(0xb0502a, 0.6, 0.3), 0, 0.14, 0);
       const lamp = add(new THREE.SphereGeometry(0.1, 8, 6), T.glow(0xff2a1a, 6), 0, cy + r + 0.08, 0);
       lamp.userData.noShadow = lamp.userData.dynamic = true;
-      T.animate((t) => (lamp.visible = Math.sin(t * 2.6) > 0));
+      T.animate((t) => lamp.scale.setScalar(softPulse(t * 2.6)));
       break;
     }
     case 'floodlight': {
@@ -461,7 +462,7 @@ export function stationObject(d: Decor, T: ObjTools): THREE.Object3D | null {
       const ph = d.pos.x;
       T.animate((t, dt) => {
         rotor.rotation.z += dt * 3.4;
-        lamp.visible = Math.sin(t * 2.6 + ph) > 0;
+        lamp.scale.setScalar(softPulse(t * 2.6 + ph));
       });
       break;
     }

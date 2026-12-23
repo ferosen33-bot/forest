@@ -66,10 +66,18 @@ function leaf(m: THREE.MeshStandardMaterial, alpha: string) {
 #endif
 #include <project_vertex>`,
     );
+    // Verkleinerte Texturen mitteln feine Blätter unter die Schwelle: Laub würde in der Ferne ausdünnen und an den Kanten blinken
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `vec2 ld = vAlphaMapUv * vec2(textureSize(alphaMap, 0));
+float lmip = max(0.0, 0.5 * log2(max(dot(dFdx(ld), dFdx(ld)), dot(dFdy(ld), dFdy(ld))) + 1e-8));
+diffuseColor.a *= 1.0 + lmip * 0.25;
+#include <alphatest_fragment>`,
+    );
     // Laub lässt Licht durch: Rückseiten nicht fast schwarz
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + vec3(0.0, 0.35, 0.0));');
   };
-  m.customProgramCacheKey = () => 'treeLeaf';
+  m.customProgramCacheKey = () => 'treeLeaf2';
 }
 
 export interface TreeSpot {

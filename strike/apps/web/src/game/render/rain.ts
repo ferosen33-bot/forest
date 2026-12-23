@@ -151,14 +151,15 @@ void main() {
   vCut = a.y - rainGround(a.xz);
   vEnd = corner.y;
   vec4 mv = viewMatrix * vec4(a, 1.0);
-  vA = (1.0 - smoothstep(uBox.x * 0.25, uBox.x * 0.5, length(a.xz - uCam.xz))) * smoothstep(0.4, 2.5, -mv.z);
+  vA = (1.0 - smoothstep(uBox.x * 0.25, uBox.x * 0.5, length(a.xz - uCam.xz))) * smoothstep(1.2, 5.0, -mv.z);
   gl_Position = projectionMatrix * mv;
 }`,
         fragmentShader: /* glsl */ `
 varying float vA; varying float vEnd; varying float vCut;
 void main() {
   if (vCut < 0.0) discard;
-  float a = vA * sin(3.14159 * vEnd) * 0.26;
+  // nah am Auge gar nicht, sonst blitzen dicke Schlieren für einzelne Bilder auf
+  float a = vA * sin(3.14159 * vEnd) * 0.19;
   gl_FragColor = vec4(vec3(0.62, 0.68, 0.8) * a, a);
 }`,
       });

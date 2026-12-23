@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ThemeId } from '@strike/shared';
+import { softPulse } from './holo';
 
 /**
  * Wahrzeichen je Map: ein großes, prozedurales Bauwerk weit außerhalb der Spielfläche,
@@ -268,7 +269,8 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     const wg = new THREE.Group();
     wk.build(wg);
     group.add(wg);
-    anims.push((t) => (wg.visible = Math.sin(t * 2.2) > 0.2));
+    const warnBase = warn.color.clone();
+    anims.push((t) => warn.color.copy(warnBase).multiplyScalar(softPulse(t * 2.2)));
     // Spiegelfeld: Heliostate, jeweils zum Receiver gekippt (zwei Instanz-Meshes)
     const mirrorMat = M(
       farFog(
@@ -388,10 +390,11 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     const wg = new THREE.Group();
     wk.build(wg);
     group.add(wg);
-    const emberBase = (ember.color as THREE.Color).clone();
+    const emberBase = (ember.color as THREE.Color).clone(),
+      warnBase = warn.color.clone();
     anims.push((t) => {
-      wg.visible = Math.sin(t * 2.4) > 0.1;
-      const f = 0.8 + 0.2 * Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1.2);
+      warn.color.copy(warnBase).multiplyScalar(softPulse(t * 2.4));
+      const f = 0.85 + 0.15 * Math.sin(t * 2.3) * Math.sin(t * 1.1 + 1.2);
       ember.color.copy(emberBase).multiplyScalar(f);
     });
     // Rauch aus Schloten und Gicht
@@ -497,8 +500,9 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
       group.add(pivot);
       beams.push(pivot);
     }
+    const warnBase = warn.color.clone();
     anims.push((t) => {
-      wg.visible = Math.sin(t * 1.9) > 0.3;
+      warn.color.copy(warnBase).multiplyScalar(softPulse(t * 1.9));
       holo.uniforms.uTime.value = t;
       beams.forEach((p, i) => {
         const ph = t * 0.23 + i * 2.6;
@@ -608,7 +612,8 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     const lk = new Kit();
     lk.add(lit, new THREE.PlaneGeometry(3, 1.2), [-16.9, 26.2, 4], [0, Math.PI / 2, 0]);
     lk.build(sg);
-    anims.push((t) => (wg.visible = (t * 0.7) % 1 < 0.12));
+    const warnBase = warn.color.clone();
+    anims.push((t) => warn.color.copy(warnBase).multiplyScalar(softPulse(t * 1.6)));
   }
   kit.build(group);
   group.traverse((o) => {
@@ -752,13 +757,8 @@ function holoMaterial(tex: THREE.Texture, fogK: number) {
       #include <fog_pars_fragment>
       uniform float uTime; uniform sampler2D uTex;
       varying vec2 vUv;
-      float h(float x) { return fract(sin(x * 91.7) * 43758.5); }
       void main() {
         vec2 uv = vUv;
-        // seltene Glitch-Streifen: Zeilen springen seitlich
-        float slot = floor(uTime * 6.0);
-        float band = step(0.93, h(slot)) * step(abs(uv.y - h(slot + 3.0)), 0.04);
-        uv.x += band * (h(slot + 7.0) - 0.5) * 0.12;
         // langsames Atmen und Farbwechsel cyan <-> magenta
         float cyc = 0.5 + 0.5 * sin(uTime * 0.35);
         vec3 col = mix(vec3(0.1, 0.9, 1.0), vec3(1.0, 0.25, 0.85), cyc);
@@ -767,12 +767,12 @@ function holoMaterial(tex: THREE.Texture, fogK: number) {
         float b = texture2D(uTex, uv - vec2(0.004, 0.0)).a;
         vec3 img = vec3(r, g, b) * col * 2.6;
         // Rasterlinien, wandernder Lichtbalken, Rand
-        float scan = 0.72 + 0.28 * sin(uv.y * 900.0);
+        // Linien nur zeigen, solange sie mehrere Bildpunkte breit sind – feiner aufgelöst flimmern sie bei jeder Bewegung
+        float scan = 0.72 + 0.28 * sin(uv.y * 900.0) * (1.0 - smoothstep(0.6, 1.6, fwidth(uv.y) * 900.0));
         float sweep = smoothstep(0.06, 0.0, abs(fract(uv.y - uTime * 0.08) - 0.5));
         float edge = smoothstep(0.0, 0.03, uv.x) * smoothstep(1.0, 0.97, uv.x) * smoothstep(0.0, 0.03, uv.y) * smoothstep(1.0, 0.97, uv.y);
         float frame = (1.0 - smoothstep(0.004, 0.012, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)))) * 0.9;
-        float flick = 0.9 + 0.1 * sin(uTime * 37.0) * sin(uTime * 11.0);
-        vec3 c = (img * scan + col * (sweep * 0.25 + 0.05 + frame)) * edge * flick;
+        vec3 c = (img * scan + col * (sweep * 0.25 + 0.05 + frame)) * edge * 0.9;
         gl_FragColor = vec4(c, 1.0);
         #ifdef FOG_EXP2
           gl_FragColor.rgb *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);

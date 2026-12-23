@@ -54,6 +54,7 @@ ids.forEach((id, row) =>
     const [pose, view] = kinds ? poses[col].split('@') : ['', ''];
     if (/^z|mother/.test(kinds?.[row] ?? '')) s.weapon = WEAPONS.find((x) => x.id === 'claws') ?? null;
     if (pose === 'run' || pose === 'walk') s.vz = pose === 'run' ? -5 : -1.2;
+    if (pose === 'step') s.vz = -2.8;
     if (pose === 'side') s.vx = 4;
     if (pose === 'crouch') s.duck = 1;
     if (pose === 'jump') s.onGround = false;

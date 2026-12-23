@@ -298,6 +298,11 @@ interface Fall {
 
 /** Schritt-Takt: beide Laufzyklen beginnen mit demselben Fuß */
 const WALK_OFFSET = 0.144;
+/** Schritte je Sekunde beim Laufen (5,4 m/s: 2,8 – passt zum Abstand der Schrittgeräusche) */
+export const stepsPerSecond = (speed: number) => 1.7 + 0.21 * speed;
+const LEGS = ['l', 'r'].map((s) => [`thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `ball_leaf_${s}`]);
+/** Höhe des tieferen Fußes: Aufsetzen unverändert, in der Luft höchstens 5–8 cm */
+const soleHeight = (h: number, reach: number) => (h <= 0.03 ? h : 0.03 + (0.02 + 0.03 * reach) * (1 - Math.exp(-(h - 0.03) / (0.02 + 0.03 * reach))));
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _leanE = new THREE.Euler();
@@ -378,6 +383,8 @@ export class RigCharacter {
   private squatT = 9;
   /** Treffer-Zucken: Rückneigung (+ = nach hinten), Drehung um die Hochachse, Kopf */
   private fl = { back: 0, twist: 0, head: 0 };
+  /** Schrittlänge gegenüber der Aufnahme (1 = unverändert) */
+  private reach = 1;
   /** Waffenhalter im Körper-Raum (vorne = -Z); wird von update() platziert */
   readonly weaponHolder = new THREE.Group();
   /** Rückenfläche in Brusthöhe (Modellraum) */
@@ -524,7 +531,12 @@ export class RigCharacter {
         R = this.act.get('run:lo')!;
       const dw = W.getClip().duration,
         dr = R.getClip().duration;
-      const rate = (1 - run) * (Math.min(2.2, Math.max(0.6, s.speed / animSpeeds.walk)) / dw) + run * (Math.min(1.5, Math.max(0.55, s.speed / animSpeeds.run)) / dr);
+      // Die Aufnahme macht beim Laufen nur 2,1 weite Sprünge je Sekunde und wird bei kleinem Tempo zur Zeitlupe.
+      // Hier: Schrittzahl wie beim echten Laufen, die Schritte dafür im selben Verhältnis kürzer (legs), damit die Füße nicht rutschen.
+      const own = s.speed / animSpeeds.run / dr;
+      const cadence = Math.max(own, stepsPerSecond(s.speed) / 2);
+      this.reach = 1 - run * (1 - (0.88 * own) / cadence); // 0,88: in der Aufnahme läuft der Standfuß schneller, als ihr Tempo angibt
+      const rate = (1 - run) * (Math.min(2.2, Math.max(0.6, s.speed / animSpeeds.walk)) / dw) + run * cadence;
       if (moving) this.stride = (this.stride + dir * rate * dt + 1) % 1;
       for (const n of ['walk:lo', 'walk:up', 'run:lo', 'run:up']) {
         const a = this.act.get(n)!;
@@ -547,6 +559,7 @@ export class RigCharacter {
     this.object.rotation.set(0, Math.PI - legs, 0);
     this.lean(s, dt);
     this.object.updateMatrixWorld(true);
+    if (this.upright > 0.01) this.legs(this.upright, s.zombie ? 1 : this.reach);
     const B = this.bones;
     if (legs !== 0) for (const n of ['spine_01', 'spine_02', 'spine_03']) rotateBoneAxis(B[n], UP, legs / 3);
     // Treffer-Zucken klingt schnell ab (additiv auf die Blickneigung)
@@ -749,6 +762,33 @@ export class RigCharacter {
     _q1.setFromEuler(_leanE.set(-this.leanF, 0, -this.leanS));
     this.object.quaternion.premultiply(_q1);
     this.object.position.set(0, h, 0).sub(_v2.set(0, h, 0).applyQuaternion(_q1));
+  }
+
+  /**
+   * Beine beim Laufen: In der Aufnahme schweben zwei Drittel der Zeit beide Füße bis zu 30 cm über dem Boden,
+   * das sah im Spiel nach Gleiten aus. Füße näher an den Boden und Schritte auf `reach` kürzen (w = Anteil Laufen).
+   */
+  private legs(w: number, reach: number) {
+    const B = this.bones,
+      ground = this.object.parent!.getWorldPosition(_v1).y;
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(this.object.matrixWorld).setY(0).normalize();
+    const L = LEGS.map(([thigh, calf, foot, ball, leaf]) => {
+      const f = B[foot].getWorldPosition(new THREE.Vector3());
+      const sole = Math.min(f.y - 0.07, B[ball].getWorldPosition(_v1).y, B[leaf].getWorldPosition(_v1).y) - ground;
+      return { thigh: B[thigh], calf: B[calf], foot: B[foot], f, sole, q: B[foot].getWorldQuaternion(new THREE.Quaternion()) };
+    });
+    const low = Math.min(L[0].sole, L[1].sole);
+    for (const l of L) {
+      const hip = l.thigh.getWorldPosition(new THREE.Vector3());
+      const y = soleHeight(low, reach) + (l.sole - low) * Math.sqrt(reach);
+      l.f.y += (y - l.sole) * w;
+      l.f.addScaledVector(fwd, _v1.subVectors(l.f, hip).dot(fwd) * (reach - 1));
+      const knee = l.calf.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, 0.15);
+      solveArm(l.thigh, l.calf, l.foot, l.f, knee);
+      // Fuß behält seine Neigung (Abrollen)
+      l.foot.quaternion.copy(l.calf.getWorldQuaternion(_q3).invert().multiply(l.q));
+      l.foot.updateMatrixWorld(true);
+    }
   }
 
   // ------------------------------------------------------------------ Tod

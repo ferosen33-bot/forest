@@ -16,7 +16,8 @@ import { InstanceCull } from './instanceCull';
 import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
-import { Rain, rainHeightField } from './rain';
+import { Motes } from './motes';
+import { Rain } from './rain';
 import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
@@ -31,7 +32,7 @@ import { buildDecals } from './decals';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { Snowstorm } from './snowstorm';
-import { buildSiteHolo, holoFloorEmblem } from './holo';
+import { buildSiteHolo, holoFloorEmblem, softPulse } from './holo';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export { THEMES, themeFor, type ThemeDef } from './themes';
@@ -664,8 +665,7 @@ export class MapRenderer {
   sunDirection = new THREE.Vector3(0, 1, 0);
   private disposables: { dispose(): void }[] = [];
   /** Partikel (Schnee/Staub), folgen der Kamera */
-  weather: THREE.Points | null = null;
-  private weatherCam: THREE.Vector3 | null = null;
+  private motes: Motes | null = null;
   storm: Snowstorm | null = null;
   rain: Rain | null = null;
   /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
@@ -1418,7 +1418,7 @@ export class MapRenderer {
     this.animated.push((t) => {
       const moving = v.open !== v.target;
       lamp.emissive.copy(moving ? red : v.open > 0.5 ? green : red);
-      lamp.emissiveIntensity = moving ? (Math.sin(t * 14) > 0 ? 8 : 1) : 5;
+      lamp.emissiveIntensity = moving ? 1.5 + 6 * softPulse(t * 7) : 5;
     });
   }
 
@@ -1448,19 +1448,7 @@ export class MapRenderer {
     for (const a of this.animated) a(t, dt);
     this.rain?.update(t, camPos);
     this.storm?.update(t, camPos);
-    if (this.weather) {
-      this.weather.position.set(camPos.x, camPos.y, camPos.z);
-      this.weatherCam?.set(camPos.x, camPos.y, camPos.z);
-      const pos = this.weather.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const arr = pos.array as Float32Array;
-      const fall = this.theme.snow ? 1.2 : 0.25;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= fall * dt;
-        arr[i] += Math.sin(t * 0.7 + i) * dt * 0.3;
-        if (arr[i + 1] < -180) arr[i + 1] += 180;
-      }
-      pos.needsUpdate = true;
-    }
+    this.motes?.update(t, camPos);
   }
 
   // ------------------------------------------------------------------ Deko
@@ -1642,7 +1630,10 @@ export class MapRenderer {
         warn2.position.set(0, h + 6.8, 0);
         g.add(ym, dm, cab, glass, warn, warn2);
         warn.userData.dynamic = warn2.userData.dynamic = true;
-        this.animated.push((t) => (warn.visible = warn2.visible = Math.sin(t * 3) > 0));
+        this.animated.push((t) => {
+          warn.scale.setScalar(softPulse(t * 3));
+          warn2.scale.copy(warn.scale);
+        });
         break;
       }
       case 'vehicle': {
@@ -1678,17 +1669,6 @@ export class MapRenderer {
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signMat);
         sign.userData.noShadow = true;
         g.add(sign);
-        // jedes dritte Schild ist „defekt“: meist an, ab und zu kurze Aussetzer und Nachglimmen
-        const fs = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 77);
-        if (fs % 3 === 0) {
-          const ph = (fs % 1000) / 100;
-          this.animated.push((t) => {
-            const burst = (t * 0.17 + ph) % 1 < 0.07;
-            const n = Math.sin(Math.floor(t * 18) * 12.9898 + ph) * 43758.5453;
-            const on = !burst || n - Math.floor(n) > 0.45;
-            signMat.emissiveIntensity = on ? 2.2 : 0.25;
-          });
-        }
         break;
       }
       case 'banner': {
@@ -1791,7 +1771,7 @@ export class MapRenderer {
         blink.userData.noShadow = true;
         g.add(pole, dish, blink);
         blink.userData.dynamic = true;
-        this.animated.push((t) => (blink.visible = Math.sin(t * 2 + d.pos.x) > 0.3));
+        this.animated.push((t) => blink.scale.setScalar(softPulse(t * 2 + d.pos.x)));
         break;
       }
       case 'radar':
@@ -2058,44 +2038,9 @@ export class MapRenderer {
     }
     if (!T.snow && !T.dust) return;
     // klarer Wintertag: nur vereinzelt glitzernder Pulverschnee
-    const count = Math.round((T.snow ? 700 : 900) * (0.4 + this.quality.decorDetail * 0.6));
-    const arr = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 40;
-      arr[i * 3 + 1] = Math.random() * 18 - 6;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 40;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.PointsMaterial({ color: T.snow ? 0xffffff : 0xd8c29a, size: T.snow ? 0.028 : 0.035, transparent: true, opacity: T.snow ? 0.7 : 0.35, depthWrite: false });
-    // Teilchen stehen fest in der Welt und wiederholen sich in einem Kasten um die Kamera; Schnee endet an Dächern und Böden
-    const cam = { value: new THREE.Vector3() };
-    const hf = T.snow ? rainHeightField(this.map) : null;
-    const heights = hf ? new THREE.DataTexture(hf.data, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType) : null;
-    if (heights) {
-      heights.magFilter = heights.minFilter = THREE.NearestFilter;
-      heights.needsUpdate = true;
-      this.disposables.push(heights);
-    }
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uCam = cam;
-      if (hf) Object.assign(sh.uniforms, { uH: { value: heights }, uHMin: { value: new THREE.Vector2(...hf.min) }, uHSize: { value: new THREE.Vector2(...hf.size) } });
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>\nuniform vec3 uCam;${hf ? '\nuniform sampler2D uH;\nuniform vec2 uHMin;\nuniform vec2 uHSize;' : ''}`)
-        .replace('#include <begin_vertex>', 'vec3 transformed = mod(position - uCam + vec3(20.0, 6.0, 20.0), vec3(40.0, 18.0, 40.0)) - vec3(20.0, 6.0, 20.0);');
-      if (hf)
-        sh.vertexShader = sh.vertexShader.replace(
-          '#include <fog_vertex>',
-          `#include <fog_vertex>
-          vec3 flake = transformed + uCam;
-          vec2 huv = (flake.xz - uHMin) / uHSize;
-          if (all(greaterThan(huv, vec2(0.0))) && all(lessThan(huv, vec2(1.0))) && flake.y < texture2D(uH, huv).r) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`,
-        );
-    };
-    this.weatherCam = cam.value;
-    this.weather = new THREE.Points(geo, mat);
-    this.weather.frustumCulled = false;
-    this.group.add(this.weather);
+    this.motes = new Motes(this.map, !!T.snow, Math.round((T.snow ? 700 : 900) * (0.4 + this.quality.decorDetail * 0.6)));
+    this.group.add(this.motes.points);
+    this.disposables.push(this.motes);
   }
 
   // ------------------------------------------------------------------ Hintergrund
