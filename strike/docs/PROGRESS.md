@@ -18,7 +18,7 @@ Stand: 23.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (23.12.) |
 | `npm test` (Vitest) | 705 bestanden, 11 übersprungen (reine Messläufe) – Stand aa996b3, 23.12. |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (23.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | Gesamtlauf auf 7cf51c4: 14/15 (8,0 min). „Mit Freunden“ fiel durch, weil der Test die Renderleistung statt der Verbindung maß (4 Bilder/s ohne GPU, ein Update je Bild). Test korrigiert (Zeichnen für die Messung aus, Schwelle 3 → 15 Updates/s), danach einzeln 3/3 bestanden; der Gesamtlauf wurde danach nicht wiederholt |
+| `npm run test:e2e` (Playwright, Chromium) | 15/15 bestanden in einem Gesamtlauf (7,9 min) – Stand aa996b3, 23.12. |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
 | `npm run build` | erfolgreich (23.12., Offline-Build: JS-Bundle 2,49 MB, gzip 859 kB) |
