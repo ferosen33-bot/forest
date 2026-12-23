@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HELI_PARTS } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
+import { packModel } from './texPack';
 
 /**
  * Rettungshubschrauber (Deko 'vehicle', ZE Outbreak): Modell „Rescue Helicopter (low poly)“ von blueskinrulez,
@@ -13,7 +14,10 @@ let template: Promise<THREE.Object3D | null> | null = null;
 
 function loadHeli(): Promise<THREE.Object3D | null> {
   return (template ??= track(loadGltfJson(new GLTFLoader(), assetUrl('props/heli.gltf.json')), 'props/heli.gltf.json')
-    .then((gltf) => gltf.scene as THREE.Object3D)
+    .then((gltf) => {
+      packModel(gltf.scene);
+      return gltf.scene as THREE.Object3D;
+    })
     .catch(() => null));
 }
 

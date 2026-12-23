@@ -4,6 +4,7 @@ import { assetUrl, track } from './assets';
 import { isCoverProp, type MapDef } from '@strike/shared';
 import { FURNITURE_PARTS, isInterior } from './furniture';
 import { loadGltfJson } from './weaponModels';
+import { packModel } from './texPack';
 
 /**
  * Deko-Modelle der Maps (Kisten, Fässer, Klimageräte, Müllcontainer), konvertiert von tools/assets/convert_props.mjs:
@@ -129,6 +130,7 @@ function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
               mat.needsUpdate = true;
             }
           }
+          packModel(gltf.scene);
           cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
           return true;
         })

@@ -4,6 +4,7 @@ import { WEAPONS, type WeaponDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { applySkin } from './skins';
 import { setFpData, type FpMeta } from './fpanim';
+import { packModel } from './texPack';
 
 /**
  * Waffenmodelle.
@@ -35,6 +36,7 @@ export function preloadWeaponModels(): Promise<void> {
           if (extras?.fp) setFpData(id, extras.fp, (await gltf.parser.getDependency('bufferView', extras.fp.view)) as ArrayBuffer);
           if (extras?.tone) root.traverse((o) => (o as THREE.Mesh).isMesh && (((o as THREE.Mesh).material as THREE.Material).userData.tone = extras.tone));
           glbCache.set(id, root);
+          packModel(root);
           if (!fine) await resizeMaps(id, root);
           for (const cb of waiting.get(id) ?? []) cb(root);
           waiting.delete(id);

@@ -7,6 +7,7 @@ import { SmokePass, type SmokeClouds } from './smoke';
 import { GpuTimer } from './gpuTimer';
 import { ResolutionPilot } from './resolutionPilot';
 import { showAll } from './warmDraw';
+import { TexPacker } from './texPack';
 import { refreshMeter } from '../refreshRate';
 import type { Settings } from '../../settings';
 
@@ -61,6 +62,8 @@ export class RenderSystem {
   readonly timer: GpuTimer;
   private s: Settings;
   readonly gpu: string;
+  /** packt Texturen beim Laden (siehe texPack.ts) */
+  readonly packer: TexPacker;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -77,6 +80,7 @@ export class RenderSystem {
     this.timer = new GpuTimer(gl as WebGL2RenderingContext);
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'WebGL2';
+    this.packer = new TexPacker(this.renderer, this.gpu);
   }
 
   setScenes(scene: THREE.Scene, camera: THREE.PerspectiveCamera, vmScene: THREE.Scene | null, vmCamera: THREE.PerspectiveCamera | null) {
@@ -279,6 +283,7 @@ export class RenderSystem {
   dispose() {
     this.composer?.dispose();
     this.timer.dispose();
+    this.packer.dispose();
     this.renderer.dispose();
   }
 }

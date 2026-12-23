@@ -11,6 +11,7 @@ import type { Grasp, GunHands } from './charGun';
 import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
 import { FINGERS } from './fpanim';
 import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
+import { packLater } from './texPack';
 
 /**
  * Geriggte, animierte Spielfiguren. Skelett und Animationen: Quaternius „Universal Base Characters“ + „Universal
@@ -92,6 +93,7 @@ function figTex(file: string, srgb: boolean): THREE.Texture {
   t.flipY = false; // glTF-UV-Konvention
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 4;
+  packLater(t, file.endsWith('_nrm.jpg') ? 'normal' : 'color');
   texCache.set(file, t);
   return t;
 }

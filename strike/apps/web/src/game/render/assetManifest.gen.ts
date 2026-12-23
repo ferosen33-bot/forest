@@ -13,7 +13,7 @@ export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, num
   brick: { source: 'red_brick', tile: [1.4, 1.4], avg: [142, 102, 80] },
   wood: { source: 'weathered_brown_planks', tile: [1.8, 1.8], avg: [95, 75, 57] },
   crate: { source: 'brown_planks_03', tile: [1.0, 1.0], avg: [107, 99, 89] },
-  metal: { source: 'metal_plate', tile: [0.5, 0.5], avg: [61, 49, 27] },
+  metal: { source: 'metal_plate', tile: [0.5, 0.5], avg: [61, 49, 28] },
   metal_dark: { source: 'metal_plate_02', tile: [2.0, 2.0], avg: [84, 72, 61] },
   container: { source: 'corrugated_iron_02', tile: [2.7, 2.7], avg: [88, 87, 81] },
   snow: { source: 'snow_01', tile: [2.0, 2.0], avg: [184, 182, 181] },

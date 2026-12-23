@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { assetUrl, track } from './assets';
 import { FINGERS } from './fpanim';
 import { loadGltfJson } from './weaponModels';
+import { packLater } from './texPack';
 
 /**
  * Klauen der Zombies in der Ego-Ansicht: „ZOMBIE HAND“ von Colin.Greenall (CC-BY 4.0, siehe CREDITS.md), aufbereitet von
@@ -124,6 +125,7 @@ function material() {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = 8;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    packLater(t, n.endsWith('_normal.jpg') ? 'normal' : 'color');
     return t;
   };
   const orm = tex('zombiearms_orm.jpg', false);

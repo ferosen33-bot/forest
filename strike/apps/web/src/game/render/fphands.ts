@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { assetUrl, track } from './assets';
 import { ARM_JOINTS } from './fpanim';
 import { loadGltfJson } from './weaponModels';
+import { packLater } from './texPack';
 
 /**
  * Arme der Ego-Ansicht (Handschuhe oder bloße Hände, Ärmel in Teamfarbe): Modell und Skelett von bumstrum (CC BY 4.0,
@@ -55,6 +56,7 @@ function material(look: HandsLook) {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = 8;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    packLater(t, n.endsWith('_n.jpg') ? 'normal' : 'color');
     texs.set(n, t);
     return t;
   };

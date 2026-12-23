@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { packLater } from './texPack';
 
 /**
  * Laden externer Assets (CC0, siehe CREDITS.md) aus `public/assets/`.
@@ -57,7 +58,38 @@ export async function whenLoaded(quietMs = 20000, maxMs = 120000): Promise<strin
 const texLoader = new THREE.TextureLoader();
 const texCache = new Map<string, THREE.Texture>();
 
-/** Kachelbare Textur (wird sofort zurückgegeben und füllt sich, sobald das Bild geladen ist). */
+/** Kantenlänge der Flächentexturen im Profil „Wettkampf“ und auf Grafikkarten ohne gepackte Texturen (sonst 2048) */
+const COARSE = 1024;
+let fine = true;
+/** Volle oder halbierte Auflösung der Flächentexturen; wirkt auch auf bereits geladene */
+export function setTextureDetail(full: boolean) {
+  if (full === fine) return;
+  fine = full;
+  for (const t of texCache.values()) {
+    const from = t.userData.full as HTMLImageElement | undefined;
+    if (!from) continue;
+    // Neue Größe braucht einen neuen Speicherplatz auf der Grafikkarte
+    t.dispose();
+    fit(t, from);
+  }
+}
+function fit(t: THREE.Texture, img: HTMLImageElement) {
+  if (!img) return;
+  t.userData.full = img.width > COARSE ? img : undefined;
+  if (fine || img.width <= COARSE) t.image = img;
+  else {
+    const c = document.createElement('canvas');
+    c.width = COARSE;
+    c.height = Math.round((COARSE * img.height) / img.width);
+    const x = c.getContext('2d')!;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, c.width, c.height);
+    t.image = c;
+  }
+  t.needsUpdate = true;
+}
+
+/** Kachelbare Textur (wird sofort zurückgegeben und füllt sich, sobald das Bild geladen ist). Dateien auf `_nrm` sind Normalen. */
 export function loadTexture(path: string, srgb: boolean, anisotropy = 8): THREE.Texture {
   const key = `${path}:${srgb}`;
   const hit = texCache.get(key);
@@ -73,7 +105,8 @@ export function loadTexture(path: string, srgb: boolean, anisotropy = 8): THREE.
     }),
     path,
   ).catch(() => undefined);
-  const t = texLoader.load(assetUrl(path), () => resolve(), undefined, (e) => reject(e));
+  const t = texLoader.load(assetUrl(path), (x) => (fit(x, x.image as HTMLImageElement), resolve()), undefined, (e) => reject(e));
+  packLater(t, path.endsWith('_nrm.jpg') ? 'normal' : 'color');
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = anisotropy;

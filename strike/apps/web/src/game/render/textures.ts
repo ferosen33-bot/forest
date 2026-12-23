@@ -711,7 +711,8 @@ diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
           `#include <normal_fragment_maps>
 if (wDrOn > 0.5) {
   if (wF > 0.002) {
-    vec3 wDn2 = texture2D(wDrNrm, vWPos.xz * wDrScale).xyz * 2.0 - 1.0;
+    vec3 wDn2 = vec3(texture2D(wDrNrm, vWPos.xz * wDrScale).xy * 2.0 - 1.0, 0.0);
+    wDn2.z = sqrt(max(1.0 - dot(wDn2.xy, wDn2.xy), 0.0));
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(wDn2.x, wDn2.z, -wDn2.y, 0.0)).xyz), wF));
     roughnessFactor = mix(roughnessFactor, 0.93, wF * (1.0 - wUp));
   }

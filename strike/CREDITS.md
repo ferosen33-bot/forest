@@ -60,7 +60,8 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 | under_rust (Rost unter Lack) | Rust Coarse 01 | Dimitrios Savva, Rico Cilliers |
 | under_crack (rissiger Beton) | Cracked Concrete Wall | Dimitrios Savva, Rico Cilliers |
 
-Die vier `under_`-Texturen liegen als Farbe und als gepacktes Bild (Normale x/y, Rauheit) vor.
+Die vier `under_`-Texturen liegen als Farbe und als gepacktes Bild (Normale x/y, Rauheit) vor. **Änderungen:** auf 2048 bzw. 1024 Bildpunkte
+gebracht, neu als JPEG gespeichert; Normalen enthalten nur x und y (z rechnet der Shader aus).
 
 ## Himmel / Umgebungslicht – Poly Haven HDRIs (CC0)
 

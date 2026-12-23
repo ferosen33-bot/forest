@@ -102,14 +102,31 @@ def api(path: str):
         return json.loads(r.read())
 
 
-def save_jpg(img: Image.Image, path: str, size: int, q: int):
+def save_jpg(img: Image.Image, path: str, size: int, q: int, full_color=False):
     img = img.convert('RGB')
     if img.width != size:
         img = img.resize((size, size), Image.LANCZOS)
-    img.save(path, 'JPEG', quality=q, optimize=True, progressive=True)
+    img.save(path, 'JPEG', quality=q, optimize=True, progressive=True, subsampling=0 if full_color else 2)
 
 
-def textures(size=1024, only=None):
+# Mindestens rund 700 Bildpunkte je Meter: 2048, sobald eine Kachel mehr als 1,3 m misst (selten gebrauchte ausgenommen).
+# Im Spiel belegt das gepackt nicht mehr Grafikspeicher als 1024 ungepackt (render/texPack.ts).
+RARE = {'rubber'}
+
+
+def edge(name: str, tile_m: float) -> int:
+    return 2048 if tile_m >= 1.3 and name not in RARE else 1024
+
+
+def save_normal(rgb: np.ndarray, path: str, size: int, third: np.ndarray | None = None):
+    """Normale: nur x und y zählen (z rechnet der Shader aus), im dritten Kanal liegt nichts oder die Rauheit.
+    Volle Farbauflösung, sonst verwischt JPEG gerade die beiden Kanäle, auf die es ankommt."""
+    rgb = rgb.copy()
+    rgb[..., 2] = 128 if third is None else third
+    save_jpg(Image.fromarray(rgb), path, size, 80 if size > 1024 else 86, full_color=True)
+
+
+def textures(only=None):
     out = os.path.join(OUT, 'textures')
     os.makedirs(out, exist_ok=True)
     meta = {}
@@ -123,7 +140,8 @@ def textures(size=1024, only=None):
         files = api(f'files/{ph}')
         info = api(f'info/{ph}')
         dims = info.get('dimensions') or [2000, 2000]
-        res = '1k' if size <= 1024 else '2k'
+        size = edge(mat, dims[0] / 1000)
+        res = '2k'
         diff = Image.open(io.BytesIO(get(files['Diffuse'][res]['jpg']['url'])))
         nor = Image.open(io.BytesIO(get(files['nor_gl'][res]['jpg']['url'])))
         arm = Image.open(io.BytesIO(get(files['arm'][res]['jpg']['url'])))
@@ -131,8 +149,8 @@ def textures(size=1024, only=None):
             a = np.asarray(diff.convert('RGB')).astype(np.float32).max(-1)
             a = np.clip(a / max(1.0, float(np.percentile(a, 60))) * 168, 0, 255).astype(np.uint8)
             diff = Image.fromarray(np.stack([a, a, a], -1))
-        save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 82)
-        save_jpg(nor, os.path.join(out, f'{mat}_nrm.jpg'), size, 88)
+        save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 80)
+        save_normal(np.asarray(nor.convert('RGB')), os.path.join(out, f'{mat}_nrm.jpg'), size)
         save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
         # Grundfarbe (Mittelwert) – für Vertex-Tönung/Fallback
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
@@ -144,11 +162,12 @@ def textures(size=1024, only=None):
         files = api(f'files/{ph}')
         info = api(f'info/{ph}')
         dims = info.get('dimensions') or [2000, 2000]
-        diff = Image.open(io.BytesIO(get(files['Diffuse']['1k']['jpg']['url'])))
-        nor = np.asarray(Image.open(io.BytesIO(get(files['nor_gl']['1k']['jpg']['url']))).convert('RGB').resize((size, size), Image.LANCZOS))
-        arm = np.asarray(Image.open(io.BytesIO(get(files['arm']['1k']['jpg']['url']))).convert('RGB').resize((size, size), Image.LANCZOS))
-        save_jpg(diff, os.path.join(out, f'{name}_col.jpg'), size, 82)
-        save_jpg(Image.fromarray(np.stack([nor[..., 0], nor[..., 1], arm[..., 1]], -1)), os.path.join(out, f'{name}_nr.jpg'), size, 88)
+        size = edge(name, dims[0] / 1000)
+        diff = Image.open(io.BytesIO(get(files['Diffuse']['2k']['jpg']['url'])))
+        nor = np.asarray(Image.open(io.BytesIO(get(files['nor_gl']['2k']['jpg']['url']))).convert('RGB'))
+        arm = np.asarray(Image.open(io.BytesIO(get(files['arm']['2k']['jpg']['url']))).convert('RGB').resize(nor.shape[1::-1], Image.LANCZOS))
+        save_jpg(diff, os.path.join(out, f'{name}_col.jpg'), size, 80)
+        save_normal(nor, os.path.join(out, f'{name}_nr.jpg'), size, arm[..., 1])
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
         meta[name] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
         print('untergrund', name, ph, meta[name]['tile'])

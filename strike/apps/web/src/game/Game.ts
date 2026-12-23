@@ -89,7 +89,8 @@ import { RAYS } from './render/rays';
 import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky } from './render/sky';
 import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
-import { whenLoaded } from './render/assets';
+import { setTextureDetail, whenLoaded } from './render/assets';
+import { installPackedNormals } from './render/texPack';
 import { brass, shell } from './render/casings';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
 import { preloadCharacters } from './render/rig';
@@ -442,8 +443,10 @@ export class Game {
       decorDetail: s.effects === 'high' ? 1 : s.effects === 'medium' ? 0.6 : 0.3,
       reflections: s.effects === 'high',
     };
+    installPackedNormals();
     installGiShaders();
     installLightRange();
+    setTextureDetail(s.profile !== 'competitive' && this.rs.packer.able);
     const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
@@ -546,6 +549,8 @@ export class Game {
     void whenLoaded().then(async (failed) => {
       if (token !== this.mapLoadToken) return;
       if (failed.length) console.warn('[assets] nicht geladen:', failed);
+      await this.rs.packer.run(() => token === this.mapLoadToken);
+      if (token !== this.mapLoadToken) return;
       // Szene der besten Spieler und alle Shader noch hinter dem Ladebildschirm, höchstens 8 s
       this.warmMvp();
       // Licht und Gegenstände müssen in der Szene stehen: Lampenzahl und Lichtraster gehören zum Shader

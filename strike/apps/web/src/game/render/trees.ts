@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Decor, MapDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
+import { packModel } from './texPack';
 
 /**
  * Bäume: Dattelpalmen (Wüste) und verschneite Tannen (Arktis) aus tools/assets/convert_trees.mjs (Sketchfab, CC BY 4.0).
@@ -35,6 +36,7 @@ function load(id: string): Promise<Tree> {
       if (mat.userData.alpha) leaf(mat, String(mat.userData.alpha));
       parts.push({ geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
     });
+    packModel(gltf.scene);
     const size = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size;
     return { parts, height: size?.[1] ?? 7 };
   });
