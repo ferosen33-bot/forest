@@ -441,7 +441,8 @@ test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnun
       await pw.nth(0).fill('sicheres-passwort-1');
       await pw.nth(1).fill('sicheres-passwort-1');
       await page.click('[data-testid=login-submit]');
-      await expect(page.getByTestId('account-name')).toHaveText(name);
+      // zwei Browser zeichnen gleichzeitig das Menü ohne Grafikkarte
+      await expect(page.getByTestId('account-name')).toHaveText(name, { timeout: 20_000 });
       await page.click('[data-testid=menu-ranked]');
       return { ctx, page, name };
     }),
