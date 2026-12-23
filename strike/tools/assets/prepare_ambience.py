@@ -40,7 +40,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'apps/web/public/assets/sounds')
 GEN = os.path.join(ROOT, 'apps/web/src/game/audio/ambienceManifest.gen.ts')
-SR = 44100
+SR = 48000
 PAD = 0.5  # s periodische Fortsetzung vor/nach der Schleife
 XF = 2.0  # s Überblendung an der Schleifennaht
 
@@ -49,11 +49,11 @@ XF = 2.0  # s Überblendung an der Schleifennaht
 BEDS = {
     'outdoor': ('amb_outdoor1_loop.ogg', 0.0, 26.0, 60, None),
     'birds': ('birds-isaiah658_0.ogg', 0.5, 26.0, 900, None),
-    'hum': ('busy_cyberworld.ogg', 0.0, 26.0, 50, 6000),
-    'traffic': ('gatve_Varniu_2.ogg', 2.0, 40.0, 45, 4500),
-    'wind': ('wind_bg2.wav', 0.0, 40.0, 35, 9000),
-    'fan': ('sfx_zonec_largefanloop.wav', 1.0, 20.0, 40, 9000),
-    'motor': ('loop_generator_1.mp3', 0.1, 4.2, 30, 6000, 1.0),
+    'hum': ('busy_cyberworld.ogg', 0.0, 26.0, 50, 11000),
+    'traffic': ('gatve_Varniu_2.ogg', 2.0, 40.0, 45, 7000),
+    'wind': ('wind_bg2.wav', 0.0, 40.0, 35, 16000),
+    'fan': ('sfx_zonec_largefanloop.wav', 1.0, 20.0, 40, 14000),
+    'motor': ('loop_generator_1.mp3', 0.1, 4.2, 30, 10000, 1.0),
     'fire': ('fire.wav', 0.5, 24.0, 140, None),
 }
 BED_RMS_DB = -21.0
@@ -61,8 +61,8 @@ BED_RMS_DB = -21.0
 # Sprite -> (Slot-Länge s, [(Datei, Start, Ende|None)], Hochpass, Tiefpass, Spitzenpegel dBFS)
 SPRITES = {
     'gull': (4.0, [('Seagull_Ambient_%d.wav' % i, 0.0, None) for i in (1, 3, 4, 5, 6, 7)], 320, None, -3.0),
-    'siren': (5.0, None, 200, 3500, -4.0),  # Segmente werden automatisch erkannt
-    'drone': (4.8, [('dark/dark_ambiences/ambience-%d.wav' % i, 0.0, None) for i in (1, 2, 3, 4, 5)], 30, 5000, -3.0),
+    'siren': (5.0, None, 200, 6000, -4.0),  # Segmente werden automatisch erkannt
+    'drone': (4.8, [('dark/dark_ambiences/ambience-%d.wav' % i, 0.0, None) for i in (1, 2, 3, 4, 5)], 30, 9000, -3.0),
     'steam': (1.9, [('steam/steam hisses - Marker #%d.wav' % i, 0.0, None) for i in (1, 2, 3, 4, 5)], 150, None, -4.0),
 }
 
@@ -154,7 +154,7 @@ def main():
         reps = int(np.ceil(pad / length)) + 1  # kurze Schleifen: Vor-/Nachlauf aus mehreren Durchgängen
         tiled = np.tile(loop, reps)
         y = np.concatenate([tiled[-pad:], loop, tiled[:pad]])
-        size = encode(y, 'amb_%s.mp3' % name, 56)
+        size = encode(y, 'amb_%s.mp3' % name, 160)
         manifest['beds'][name] = {'file': 'sounds/amb_%s.mp3' % name, 'loopStart': PAD, 'loopEnd': round(PAD + length / SR, 6)}
         print('bed %-8s %5.1f s  rms %.1f dB  %d KB' % (name, length / SR, rms_db(loop), size // 1024))
     for name, (slot, clips, hp, lp, peak_db) in SPRITES.items():
@@ -172,7 +172,7 @@ def main():
             x[-fo:] *= np.linspace(1, 0, fo)
             x *= 10 ** (peak_db / 20) / (np.abs(x).max() + 1e-12)
             out[k * n:k * n + len(x)] = x
-        size = encode(out, 'amb_%s.mp3' % name, 64)
+        size = encode(out, 'amb_%s.mp3' % name, 160)
         manifest['sprites'][name] = {'file': 'sounds/amb_%s.mp3' % name, 'slot': slot, 'count': len(clips)}
         print('sprite %-6s %d × %.1f s  %d KB' % (name, len(clips), slot, size // 1024))
     with open(GEN, 'w') as f:

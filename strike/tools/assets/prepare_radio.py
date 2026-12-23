@@ -26,7 +26,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'apps/web/public/assets/sounds')
 GEN = os.path.join(ROOT, 'apps/web/src/game/audio/radioManifest.gen.ts')
-SR = 22050
+SR = 48000
+VOICE_SR = 22050  # Ausgabe der Sprachsynthese
 
 # Kennung → Varianten (die Kennungen stehen als RadioId in packages/shared/src/protocol.ts)
 LINES = {
@@ -71,9 +72,9 @@ CALM = {'goA', 'goB', 'bombUp', 'win', 'lose', 'clear', 'yes', 'no', 'nice'}
 
 # Name → (Datei, Start s, Länge s, Einblenden, Ausblenden, Tempo, Schleifen-Überblendung oder 0, Kanäle, kbit/s, LUFS-Ziel dB RMS)
 MUSIC = {
-    'menu': ('z_title.ogg', 0.0, 94.0, 0, 0, 1.0, 4.0, 2, 80, -21.0),
-    'win': ('z_victory.ogg', 0.0, 5.4, 0.01, 1.6, 1.0, 0, 1, 80, -17.0),
-    'lose': ('z_transmission.ogg', 6.6, 5.4, 0.25, 2.6, 0.84, 0, 1, 80, -19.0),
+    'menu': ('z_title.ogg', 0.0, 94.0, 0, 0, 1.0, 4.0, 2, 192, -21.0),
+    'win': ('z_victory.ogg', 0.0, 5.4, 0.01, 1.6, 1.0, 0, 2, 192, -17.0),
+    'lose': ('z_transmission.ogg', 6.6, 5.4, 0.25, 2.6, 0.84, 0, 2, 192, -19.0),
 }
 
 
@@ -91,27 +92,35 @@ def filt(x, af, sr=SR):
     return np.frombuffer(r.stdout, np.float32).copy()
 
 
+def up(x):
+    """Sprachsynthese auf die Ausgaberate bringen"""
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(VOICE_SR), '-ac', '1', '-i', '-', '-af', f'aresample={SR}:filter_size=64:cutoff=0.97', '-f', 'f32le', '-'],
+                       input=x.astype(np.float32).tobytes(), capture_output=True)
+    return np.frombuffer(r.stdout, np.float32).astype(np.float64)
+
+
 def trim(x, thr=0.012):
     i = np.nonzero(np.abs(x) > thr * np.abs(x).max() / 0.5)[0]
-    return x[max(0, i[0] - 200): i[-1] + 900]
+    return x[max(0, i[0] - 430): i[-1] + 1950]
 
 
 def radio(x, rng):
-    """Funkgerät: Sprechband, Kompression, leichte Übersteuerung, Rauschteppich, Tastenklick vorn und Rauschfahne hinten"""
-    x = filt(x / np.abs(x).max() * 0.8, 'highpass=f=270:p=2,acompressor=threshold=0.1:ratio=3.5:attack=5:release=80:makeup=2.5,lowpass=f=4200:p=2,equalizer=f=2300:t=q:w=0.9:g=5')
-    x = np.tanh(x / np.abs(x).max() * 1.3) / np.tanh(1.3)
+    """Digitales Headset-Funkgerät: breites Sprechband, Kompression, etwas Sättigung, Tastenklick vorn, kurze Rauschfahne hinten"""
+    x = filt(x / np.abs(x).max() * 0.8, 'highpass=f=170:p=2,acompressor=threshold=0.1:ratio=3:attack=4:release=90:makeup=2.5,equalizer=f=420:t=q:w=1:g=-3,equalizer=f=2700:t=q:w=0.8:g=5,equalizer=f=6000:t=q:w=1:g=3,lowpass=f=8500:p=2')
+    x = np.tanh(x / np.abs(x).max() * 1.15) / np.tanh(1.15)
     pre, post = int(0.05 * SR), int(0.13 * SR)
-    n = filt(rng.standard_normal(len(x) + pre + post) * 0.3, 'highpass=f=700,lowpass=f=3800')[: len(x) + pre + post]
+    n = filt(rng.standard_normal(len(x) + pre + post) * 0.3, 'highpass=f=900,lowpass=f=7000')[: len(x) + pre + post]
     y = np.zeros(len(n))
     y[pre:pre + len(x)] = x
-    env = np.full(len(n), 0.028)
-    env[-post:] = 0.3 * np.exp(-np.linspace(0, 3.5, post))
-    env[:pre] = np.linspace(0.03, 0.12, pre)
+    env = np.full(len(n), 0.010)
+    env[-post:] = 0.15 * np.exp(-np.linspace(0, 3.5, post))
+    env[:pre] = np.linspace(0.01, 0.06, pre)
     y = y + n / np.abs(n).max() * env
-    click = np.exp(-np.arange(90) / 14) * np.sin(np.arange(90) * 0.9) * 0.35
-    y[:90] += click
-    y[-post:-post + 90] += click * 0.8
-    y[-60:] *= np.linspace(1, 0, 60)
+    k = np.arange(200)
+    click = np.exp(-k / 30) * np.sin(k * 0.41) * 0.3
+    y[:200] += click
+    y[-post:-post + 200] += click * 0.7
+    y[-130:] *= np.linspace(1, 0, 130)
     y = np.tanh(y * 1.05)
     return y / np.sqrt(np.mean(y[pre:pre + len(x)] ** 2)) * 0.17
 
@@ -147,7 +156,7 @@ def voice_set(job):
             for k in range(6):
                 # ab dem dritten Versuch die neutrale Sprechweise zulassen
                 x = np.concatenate([c.audio_float_array for c in model.synthesize(t, syn_config=cfg(key in CALM or k >= 3))])
-                y = radio(trim(np.asarray(x, np.float64)), rng)
+                y = radio(trim(up(np.asarray(x, np.float64))), rng)
                 c, got = clarity(ear, y, t)
                 if c > best[0]:
                     best = (c, got, y)
@@ -160,7 +169,7 @@ def voice_set(job):
             gap = np.zeros(int(0.12 * SR))
             parts += [y, gap]
             pos += len(y) + len(gap)
-    encode(np.concatenate(parts), SR, f'radio_{v}.mp3', 40)
+    encode(np.concatenate(parts), SR, f'radio_{v}.mp3', 128)
     return v, {'file': f'sounds/radio_{v}.mp3', 'lines': table}
 
 
