@@ -203,6 +203,9 @@ export class SmokeClouds {
   private readonly amb = new THREE.Color(0.4, 0.4, 0.4);
   private readonly fog = { color: new THREE.Color(0.7, 0.7, 0.7), density: 0 };
 
+  /** Helligkeit an einer Stelle im Verhältnis zum Freien und Farbton des Lichts dort (`tint`, Helligkeit 1); ohne Volumen null */
+  lightAt: ((p: Vec3, tint: THREE.Color) => number) | null = null;
+
   /** Licht der Map: Sonne (Richtung zur Sonne, Lichtfarbe × Stärke) und Dunst */
   setLight(theme: ThemeId, sunDir: THREE.Vector3, sun: THREE.DirectionalLight | null, fog: THREE.Scene['fog']) {
     const L = LIGHT[theme];
@@ -255,6 +258,16 @@ export class SmokeClouds {
     for (const c of this.clouds.values()) for (const [x, y, z] of ends) c.vol.shot(o, { x, y, z }, r, now);
   }
 
+  /** Grundlicht der Wolke: draußen die Farbe des Themas, in Räumen dunkler und in der Farbe der Lampen */
+  private ambientAt(p: Vec3): THREE.Color {
+    const c = this.amb.clone();
+    const tint = new THREE.Color();
+    const level = this.lightAt?.({ x: p.x, y: p.y + 1, z: p.z }, tint);
+    if (level === undefined) return c;
+    const y = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+    return c.lerp(tint.multiplyScalar(y), 0.6).multiplyScalar(Math.min(1.15, 0.3 + 0.7 * level));
+  }
+
   private make(id: number, vol: SmokeVolume, born: number): Cloud {
     const data = new Uint8Array(vol.grid.length * 2);
     for (let i = 0; i < vol.grid.length; i++) {
@@ -294,7 +307,7 @@ export class SmokeClouds {
         camFar: { value: 100 },
         sunDir: { value: this.sun },
         sunCol: { value: this.sunCol },
-        ambCol: { value: this.amb },
+        ambCol: { value: this.ambientAt(vol.origin) },
         fogCol: { value: this.fog.color },
         fogDensity: { value: 0 },
         edge: { value: 1 },

@@ -111,7 +111,8 @@ export class Viewmodel {
    * `level` = Helligkeit im Verhältnis zum Freien, `sun` = Anteil direkter Sonne (0 im Schatten).
    */
   setLight(up: THREE.Color, down: THREE.Color, level: number, sun: number) {
-    this.hemi.intensity = 1;
+    // Rest kommt aus der (gedämpften) Umgebungsspiegelung
+    this.hemi.intensity = 0.68;
     this.hemi.color.copy(up);
     this.hemi.groundColor.copy(down);
     // Spiegelungen bleiben etwas heller als der Raum, sonst wird Metall im Dunkeln zur schwarzen Fläche

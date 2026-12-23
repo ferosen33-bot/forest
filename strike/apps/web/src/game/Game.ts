@@ -461,6 +461,7 @@ export class Game {
     this.scene.add(this.effects.group);
     this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
     this.rs.setSmokes(this.effects.smokes);
+    this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
     // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
     if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
     this.vm = new Viewmodel(s.viewmodelFov, theme, 'aegis');

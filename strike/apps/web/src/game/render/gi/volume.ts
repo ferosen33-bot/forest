@@ -103,6 +103,8 @@ export function installGiShaders() {
   );
 }
 
+const _down = new THREE.Color();
+
 /** Lichtraster als Szenenobjekt: three.js erkennt es an `isLightProbeGrid` */
 export class GiVolume extends THREE.Object3D {
   readonly isLight = true;
@@ -182,6 +184,14 @@ export class GiVolume extends THREE.Object3D {
       for (let c = 0; c < 3; c++) rgb[c] += w * giEval(g.e[c][i], [g.d[0][c][i], g.d[1][c][i], g.d[2][c][i]], n);
     }
     return W > 0 ? out.setRGB(rgb[0] / W, rgb[1] / W, rgb[2] / W) : out.setRGB(0, 0, 0);
+  }
+
+  /** Helligkeit an einer Stelle im Verhältnis zum Freien; `tint` = Farbton des Lichts dort (Helligkeit 1) */
+  level(p: { x: number; y: number; z: number }, tint: THREE.Color): number {
+    this.at(p, [0, 1, 0], tint).add(this.at(p, [0, -1, 0], _down));
+    const y = tint.r * 0.2126 + tint.g * 0.7152 + tint.b * 0.0722;
+    tint.multiplyScalar(1 / Math.max(1e-4, y));
+    return y / 2 / this.open;
   }
 
   override dispose() {

@@ -275,6 +275,8 @@ select:focus {
   inset: 0;
   cursor: grab;
   touch-action: none;
+  /* Leuchtring läuft am Rand weich aus */
+  mask-image: linear-gradient(90deg, transparent, #000 90px);
   opacity: 0;
   transform: translateY(10px);
   transition:
@@ -330,7 +332,13 @@ select:focus {
   color: var(--text);
   background: rgba(8, 12, 18, 0.72);
 }
+/* Schmales Fenster: Schriftzug weg, Figur bleibt; ganz schmal nur noch das Menü */
 @media (max-width: 1000px) {
+  .hero > :not(.stage) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
   .hero {
     display: none;
   }
