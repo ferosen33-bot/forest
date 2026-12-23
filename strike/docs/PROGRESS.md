@@ -16,11 +16,12 @@ Stand: 23.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (23.12.) |
-| `npm test` (Vitest) | 705 bestanden, 11 übersprungen (reine Messläufe) – Stand aa996b3, 23.12. |
+| `npm test` (Vitest) | 747 bestanden, 11 übersprungen (reine Messläufe), mit PostgreSQL – Stand b5d3559, 23.12. |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (23.12.) |
 | `npm run test:e2e` (Playwright, Chromium) | 15/15 bestanden in einem Gesamtlauf (7,9 min) – Stand aa996b3, 23.12. |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
+| Lasttest lokal, 20 s, mit fester Spieler-Kollision | 10 Ranked ↓ 64 kbit/s, 24 Zombie Escape ↓ 201 kbit/s je Client; Tick Ø 0,94 / 1,10 ms, p99 2,5 / 3,2 ms, kein Tick über 15,6 ms (23.12.) |
 | `npm run build` | erfolgreich (23.12., Offline-Build: JS-Bundle 2,49 MB, gzip 859 kB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
@@ -212,7 +213,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 
 | Funktion | Status | Nachweis |
 | --- | --- | --- |
-| Stand 23.12. – Regale, Spinde und Werkbänke bestehen aus echten Modellen (Poly Haven CC0, Spind von Berk Gedik CC BY 4.0) mit wechselnder Füllung statt aus einfarbigen Kästen | ✅ / 🔎 | `furniture.test.ts` (Maße passen zur Kollision, Fronten frei), Bilder von sechs Maps |
+| Stand 23.12. – Regale, Spinde und Werkbänke bestehen aus echten Modellen (Poly Haven CC0, Spind von Berk Gedik CC BY 4.0) mit wechselnder Füllung statt aus einfarbigen Kästen | ✅ / 🔎 | `furniture.test.ts` (Maße passen zur Kollision, Fronten frei), Bilder von sechs Maps (Ironworks, Neon, Frostline, Dustfront, Outbreak, Whiteout) |
 | Stand 23.12. – Licht: Wandlampen leuchten an der Lampe am hellsten und laufen nach unten aus; Feuer neben einer Wand überstrahlt sie nicht mehr; der Bombenstrahl färbt nicht mehr das ganze Bild, wenn man an der Bombe steht | 🔎 | Vorher-Nachher-Bilder |
 | Stand 23.12. – Fehler behoben: Bei jedem Schuss wurde das Mündungslicht für ein Bild negativ und färbte Arme und Waffe blau-schwarz | ✅ | `viewmodelFlash.test.ts` |
 | Stand 23.12. – Waffe sitzt näher und tiefer im Bild; Position einstellbar (Einstellungen → Waffe seitlich, hoch/tief, nah/fern) | 🔎 | Vergleichsbilder |
