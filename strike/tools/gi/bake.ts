@@ -12,7 +12,9 @@ import * as THREE from 'three';
 import { getMap, MAPS, type MapDef, type MaterialId } from '../../packages/shared/src/index';
 import { PANEL_COLOR, planDressing } from '../../apps/web/src/game/render/dressing';
 import { facadePlan } from '../../apps/web/src/game/render/facades';
-import { hasPhotoSky, lightSetup, themeFor } from '../../apps/web/src/game/render/themes';
+import { hasPhotoSky, lightSetup, skyKey, themeFor } from '../../apps/web/src/game/render/themes';
+import { isWall, planWall, WALL_SKINS } from '../../apps/web/src/game/render/walls';
+import { SolidIndex } from '../../apps/web/src/game/render/bevel';
 import { encodeGi, GI_CELL, GI_CELL_Y, giHash, giSize, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
 
 const ROOT = fileURLToPath(new URL('../../apps/web/public/assets/', import.meta.url));
@@ -81,9 +83,12 @@ function buildScene(map: MapDef): Scene {
   const box: number[] = [],
     alb: number[] = [],
     emi: number[] = [];
-  const add = (mn: { x: number; y: number; z: number }, mx: { x: number; y: number; z: number }, mat: MaterialId, tint?: number) => {
+  // Wandverkleidungen (walls.ts): Rückstrahlung in der Farbe des Gebäudes
+  const skins = WALL_SKINS[map.theme] ?? {};
+  const solid = new SolidIndex(map.brushes.filter((o) => o.style !== 'proxy' && !o.noCollide));
+  const add = (mn: { x: number; y: number; z: number }, mx: { x: number; y: number; z: number }, mat: MaterialId, tint?: number, wall?: readonly [number, number, number]) => {
     box.push(mn.x, mn.y, mn.z, mx.x, mx.y, mx.z);
-    const a = ALBEDO[mat] ?? [0.2, 0.2, 0.2];
+    const a = wall ?? ALBEDO[mat] ?? [0.2, 0.2, 0.2];
     const t = lin(tint ?? 0xffffff);
     alb.push(...a.map((v, i) => Math.min(0.8, v * t[i] * ALBEDO_GAIN)));
     const glow = mat === 'neon_pink' ? 0xff2fa0 : mat === 'neon_cyan' ? 0x29e6ff : mat === 'neon_amber' ? 0xffb02e : 0;
@@ -93,7 +98,9 @@ function buildScene(map: MapDef): Scene {
     // durchsichtig oder unsichtbar; Tore bewegen sich und bleiben außen vor
     if (b.mat === 'clip' || b.mat === 'glass' || b.mat === 'metal_grate' || b.shootThrough || b.id) continue;
     if (b.max.x - b.min.x < 0.02 || b.max.y - b.min.y < 0.02 || b.max.z - b.min.z < 0.02) continue;
-    add(b.min, b.max, b.mat, b.tint);
+    const skin = skins[b.mat];
+    const base = skin && isWall(b) ? planWall(b, skin, solid).base : null;
+    add(b.min, b.max, b.mat, b.tint, base ? [base.r, base.g, base.b] : undefined);
   }
   for (const r of map.ramps) {
     const N = 8,
@@ -153,8 +160,8 @@ function buildScene(map: MapDef): Scene {
   const w = 64,
     h = 32;
   const px = new Float32Array(w * h * 3);
-  if (hasPhotoSky(map.theme)) {
-    const j = JSON.parse(readFileSync(`${ROOT}sky/${map.theme}_env.json`, 'utf8')) as { width: number; height: number; data: string };
+  if (hasPhotoSky(skyKey(map))) {
+    const j = JSON.parse(readFileSync(`${ROOT}sky/${skyKey(map)}_env.json`, 'utf8')) as { width: number; height: number; data: string };
     const raw = Buffer.from(j.data, 'base64');
     const fx = j.width / w,
       fy = j.height / h;

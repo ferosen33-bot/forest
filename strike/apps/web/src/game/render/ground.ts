@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Brush, type MapDef, type ThemeId } from '@strike/shared';
 import { Solids } from './facades';
-import { MAT_SPECS } from './textures';
+import { snowAttributes } from './snow';
+import { MAT_SPECS, surfaceMaterial } from './textures';
 
 /**
  * Bodendetails, die jede Map automatisch bekommt (reine Optik, keine Kollision):
@@ -383,21 +384,25 @@ function driftGeometry(d: Drift) {
   const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
   const dx = (d.b[0] - d.a[0]) / len,
     dz = (d.b[1] - d.a[1]) / len;
-  const nu = Math.max(4, Math.round(len / 0.35)),
-    nv = 5;
+  const nu = Math.max(8, Math.round(len / 0.22)),
+    nv = 9;
   const pos: number[] = [],
     idx: number[] = [];
   for (let i = 0; i <= nu; i++) {
     const u = i / nu;
     const taper = Math.sin(Math.PI * u) ** 0.6;
-    const wav = 1 + 0.15 * Math.sin(u * 9 + (d.seed % 7));
+    const s = d.seed % 7;
+    const wav = 1 + 0.15 * Math.sin(u * 9 + s);
+    // unregelmäßiger Auslauf statt gerader Kante
+    const spill = 1 + 0.16 * Math.sin(u * len * 2.1 + s) + 0.1 * Math.sin(u * len * 5.3 + s * 2);
     for (let j = 0; j <= nv; j++) {
       const v = j / nv;
-      const h = d.h * taper * wav * (1 - v) ** 1.7;
-      const depth = d.d * (0.6 + 0.4 * taper);
+      const lump = 0.03 * Math.sin(u * len * 7 + v * 9 + s) * Math.sin(v * 13 + s) * (1 - v);
+      const h = Math.max(0, d.h * taper * (wav * (1 - v) ** 1.7 + lump));
+      const depth = d.d * (0.6 + 0.4 * taper) * spill;
       // 2 cm in die Wand hinein beginnen (keine Lücke am Wandfuß)
       const off = -0.02 + depth * v;
-      pos.push(d.a[0] + dx * u * len + d.n[0] * off, d.y + h + 0.005, d.a[1] + dz * u * len + d.n[1] * off);
+      pos.push(d.a[0] + dx * u * len + d.n[0] * off, d.y + h + (j === nv ? -0.01 : 0.004), d.a[1] + dz * u * len + d.n[1] * off);
     }
   }
   for (let i = 0; i < nu; i++)
@@ -423,7 +428,7 @@ function driftGeometry(d: Drift) {
     }
     g.computeVertexNormals();
   }
-  return g;
+  return snowAttributes(g);
 }
 
 /** Kleinkram-Formen, je mit Fuß auf y = 0 und Farbe aus der Instanzfarbe */
@@ -584,12 +589,12 @@ export function buildGround(map: MapDef, detail: number) {
 
   if (plan.drifts.length) {
     const g = mergeGeometries(plan.drifts.map(driftGeometry));
-    const mat = new THREE.MeshStandardMaterial({ color: 0xe6edf6, roughness: 0.62 });
-    const mesh = new THREE.Mesh(g, mat);
+    // gleiches Material wie der Boden (geteilt): die Verwehung geht ohne Farbkante in den Schnee über
+    const mesh = new THREE.Mesh(g, surfaceMaterial('snow', detail >= 1 ? 'high' : 'low'));
     mesh.name = 'snowDrifts';
     mesh.receiveShadow = true;
     group.add(mesh);
-    disposables.push(g, mat);
+    disposables.push(g);
   }
   if (plan.litter.length) {
     const kinds = [...new Set(plan.litter.map((l) => l.kind))];

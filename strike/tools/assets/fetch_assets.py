@@ -50,18 +50,37 @@ TEXTURES = {
     'sand': 'sand_01',
     'rubber': 'rubber_tiles',
     'pavement': 'concrete_pavement',
+    # Wandverkleidungen (themes/walls.ts): Putz, Trapezblech, Fabrikziegel, Schalbeton
+    'wall_plaster': 'painted_plaster_wall',
+    'wall_sheet': 'box_profile_metal_sheet',
+    'wall_brick': 'factory_brick',
+    'wall_board': 'concrete_layers_02',
+}
+
+# Lackierte Vorlagen, die je Gebäude eingefärbt werden: Farbe herausrechnen, nur die Helligkeit bleibt
+NEUTRAL = {'wall_sheet'}
+
+# Untergrund unter Schadstellen (zweite Schicht im Wand-Shader): Farbe + ein gepacktes Bild (Normale x/y, Rauheit)
+LAYERS = {
+    'under_brick_tan': 'brick_wall_02',
+    'under_brick_old': 'red_brick_plaster_patch_02',
+    'under_rust': 'rust_coarse_01',
+    'under_crack': 'cracked_concrete_wall',
 }
 
 # Thema -> Poly-Haven-HDRI (Himmel)
 HDRIS = {
     'desert': 'kloofendal_48d_partly_cloudy_puresky',
-    'industrial': 'kloppenheim_06_puresky',
+    'industrial': 'kloofendal_38d_partly_cloudy_puresky',
     'neon': 'rogland_clear_night',
-    'arctic': 'kloofendal_overcast_puresky',
+    'arctic': 'rustig_koppie_puresky',
+    'storm': 'kloofendal_overcast_puresky',
     'training': 'autumn_field_puresky',
     'outbreak': 'belfast_sunset_puresky',
     'ruins': 'overcast_soil_puresky',
 }
+# Azimut der Sonne (Bogenmaß): Himmel so gedreht, dass gut die Hälfte der Laufwege in der Sonne liegt
+SUN_AZIMUTH = {'industrial': 1.05, 'arctic': 1.22}
 
 
 def get(url: str) -> bytes:
@@ -109,6 +128,10 @@ def textures(size=1024, only=None):
         diff = Image.open(io.BytesIO(get(files['Diffuse'][res]['jpg']['url'])))
         nor = Image.open(io.BytesIO(get(files['nor_gl'][res]['jpg']['url'])))
         arm = Image.open(io.BytesIO(get(files['arm'][res]['jpg']['url'])))
+        if mat in NEUTRAL:
+            a = np.asarray(diff.convert('RGB')).astype(np.float32).max(-1)
+            a = np.clip(a / max(1.0, float(np.percentile(a, 60))) * 168, 0, 255).astype(np.uint8)
+            diff = Image.fromarray(np.stack([a, a, a], -1))
         save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 82)
         save_jpg(nor, os.path.join(out, f'{mat}_nrm.jpg'), size, 88)
         save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
@@ -116,6 +139,20 @@ def textures(size=1024, only=None):
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
         meta[mat] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
         print('textur', mat, ph, meta[mat]['tile'])
+    for name, ph in LAYERS.items():
+        if only and name not in only:
+            continue
+        files = api(f'files/{ph}')
+        info = api(f'info/{ph}')
+        dims = info.get('dimensions') or [2000, 2000]
+        diff = Image.open(io.BytesIO(get(files['Diffuse']['1k']['jpg']['url'])))
+        nor = np.asarray(Image.open(io.BytesIO(get(files['nor_gl']['1k']['jpg']['url']))).convert('RGB').resize((size, size), Image.LANCZOS))
+        arm = np.asarray(Image.open(io.BytesIO(get(files['arm']['1k']['jpg']['url']))).convert('RGB').resize((size, size), Image.LANCZOS))
+        save_jpg(diff, os.path.join(out, f'{name}_col.jpg'), size, 82)
+        save_jpg(Image.fromarray(np.stack([nor[..., 0], nor[..., 1], arm[..., 1]], -1)), os.path.join(out, f'{name}_nr.jpg'), size, 88)
+        avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
+        meta[name] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
+        print('untergrund', name, ph, meta[name]['tile'])
     with open(os.path.join(out, 'textures.json'), 'w') as f:
         json.dump(meta, f, indent=1)
     write_manifest()
@@ -185,14 +222,23 @@ def aces(x):
     return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0, 1)
 
 
-def hdris():
+def hdris(only=None):
     out = os.path.join(OUT, 'sky')
     os.makedirs(out, exist_ok=True)
     meta = {}
+    if only:
+        with open(os.path.join(out, 'sky.json')) as f:
+            meta = json.load(f)
     for theme, ph in HDRIS.items():
+        if only and theme not in only:
+            continue
         files = api(f'files/{ph}')
         info = api(f'info/{ph}')
         rgb = read_hdr(get(files['hdri']['2k']['hdr']['url']))
+        if theme in SUN_AZIMUTH:
+            l0 = rgb[: rgb.shape[0] // 2].sum(-1)
+            x0 = int(np.unravel_index(int(np.argmax(l0)), l0.shape)[1])
+            rgb = np.roll(rgb, int(round((SUN_AZIMUTH[theme] / (2 * np.pi) + 0.5) * rgb.shape[1])) - x0, axis=1)
         # Hintergrund: 2048x1024, Belichtung so, dass der Median des Himmels (obere Hälfte) ~0.45 erreicht
         top = rgb[: rgb.shape[0] // 2]
         lum = (top * [0.2126, 0.7152, 0.0722]).sum(-1)
@@ -231,10 +277,10 @@ def write_manifest():
     tex = load('textures/textures.json')
     sky = load('sky/sky.json')
     lines = ['// Automatisch erzeugt von tools/assets/fetch_assets.py – nicht von Hand ändern.', '']
-    lines.append('/** Foto-Texturen (Poly Haven, CC0): Kachelgröße in Metern [u, v] */')
-    lines.append('export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, number] }> = {')
+    lines.append('/** Foto-Texturen (Poly Haven, CC0): Kachelgröße in Metern [u, v], mittlere Farbe (sRGB 0–255) */')
+    lines.append('export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, number]; avg: [number, number, number] }> = {')
     for k, v in tex.items():
-        lines.append(f"  {k}: {{ source: '{v['source']}', tile: [{v['tile'][0]}, {v['tile'][1]}] }},")
+        lines.append(f"  {k}: {{ source: '{v['source']}', tile: [{v['tile'][0]}, {v['tile'][1]}], avg: [{v['avg'][0]}, {v['avg'][1]}, {v['avg'][2]}] }},")
     lines.append('};')
     lines.append('')
     lines.append('/** HDRI-Himmel (Poly Haven, CC0): Sonne als [Azimut, Elevation] im Bogenmaß, sunPeak = Helligkeit relativ zum Median */')
@@ -251,4 +297,4 @@ if __name__ == '__main__':
     if 'textures' in what:
         textures(only=[w.split('=', 1)[1] for w in what if w.startswith('only=')] or None)
     if 'hdri' in what:
-        hdris()
+        hdris(only=[w.split('=', 1)[1] for w in what if w.startswith('only=')] or None)

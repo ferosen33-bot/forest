@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COVER_PARTS, hash32, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
-import { MAT_SPECS, matScale, surfaceMaterial, textTexture, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
+import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
 import { lightSetup, themeFor, type ThemeDef } from './themes';
@@ -14,7 +14,11 @@ import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Rain, rainHeightField } from './rain';
 import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
+import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
+import { isWall, planWall, skinScale, WALL_SKINS, type WallPlan } from './walls';
+import { setupDrift } from './drift';
+import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL } from './facades';
@@ -46,7 +50,32 @@ export class GeoBuf {
   /** Unter- und Oberkante des Bauteils je Ecke (Wand-Verwitterung im Shader: Schmutzkante unten, Regenspuren oben) */
   ext: number[] = [];
   extCur: [number, number] = [0, 0];
-  constructor(readonly scale: number) {}
+  /** Wandverkleidung (walls.ts): je Ecke Startwert, Schäden, Farbband, Boden; Kantenabstände; Bandfarbe */
+  private lay: number[] = [];
+  private edge: number[] = [];
+  private band: number[] = [];
+  wallCur: { plan: WallPlan; min: THREE.Vector3; max: THREE.Vector3 } | null = null;
+  constructor(
+    readonly scale: number,
+    readonly walls = false,
+  ) {}
+  private pushWall(p: THREE.Vector3, n: THREE.Vector3) {
+    if (!this.walls) return;
+    const w = this.wallCur;
+    if (!w || Math.abs(n.y) > 0.75) {
+      this.lay.push(0, 0, 0, 0);
+      this.edge.push(100, 100, 100, 0);
+      this.band.push(1, 1, 1);
+      return;
+    }
+    const ax = Math.abs(n.x) >= Math.abs(n.z);
+    const f = w.plan.faces[ax ? (n.x > 0 ? 0 : 1) : n.z > 0 ? 2 : 3];
+    const lo = ax ? p.z - w.min.z : p.x - w.min.x,
+      hi = ax ? w.max.z - p.z : w.max.x - p.x;
+    this.lay.push(f.seed, f.damage, f.band, f.floor);
+    this.edge.push(f.open[0] ? lo : 100, f.open[1] ? hi : 100, f.open[2] ? w.max.y - p.y : 100, f.inside ? 1 : 0);
+    this.band.push(w.plan.bandColor.r, w.plan.bandColor.g, w.plan.bandColor.b);
+  }
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number], uvOffset = 0) {
     const base = this.pos.length / 3;
     for (const p of [a, b, c, d]) {
@@ -56,6 +85,7 @@ export class GeoBuf {
       this.uv.push(arr[uvAxes[0]] / this.scale + uvOffset, arr[uvAxes[1]] / this.scale);
       this.col.push(color.r, color.g, color.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
+      this.pushWall(p, n);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -69,6 +99,7 @@ export class GeoBuf {
       this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
       this.col.push(color.r, color.g, color.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
+      this.pushWall(p, n);
     }
     for (let k = 1; k + 1 < pts.length; k++) this.idx.push(base, base + k, base + k + 1);
   }
@@ -81,6 +112,7 @@ export class GeoBuf {
       this.uv.push(arr[uvAxes[0]] / this.scale, arr[uvAxes[1]] / this.scale);
       this.col.push(color.r, color.g, color.b);
       this.ext.push(this.extCur[0], this.extCur[1]);
+      this.pushWall(p, n);
     }
     this.idx.push(base, base + 1, base + 2);
   }
@@ -91,6 +123,11 @@ export class GeoBuf {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('wext', new THREE.Float32BufferAttribute(this.ext, 2));
+    if (this.walls) {
+      g.setAttribute('wlay', new THREE.Float32BufferAttribute(this.lay, 4));
+      g.setAttribute('wedge', new THREE.Float32BufferAttribute(this.edge, 4));
+      g.setAttribute('wband', new THREE.Float32BufferAttribute(this.band, 3));
+    }
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -106,12 +143,12 @@ const NX = V(1, 0, 0),
   NZ = V(0, 0, 1),
   NNZ = V(0, 0, -1);
 
-function addBox(buf: GeoBuf, min: THREE.Vector3, max: THREE.Vector3, color: THREE.Color, skipBottom: boolean) {
+function addBox(buf: GeoBuf, min: THREE.Vector3, max: THREE.Vector3, color: THREE.Color, skipBottom: boolean, flat = buf, flatColor = color) {
   const [x0, y0, z0] = [min.x, min.y, min.z];
   const [x1, y1, z1] = [max.x, max.y, max.z];
   // +Y
-  buf.quad(V(x0, y1, z1), V(x1, y1, z1), V(x1, y1, z0), V(x0, y1, z0), NY, color, [0, 2]);
-  if (!skipBottom) buf.quad(V(x0, y0, z0), V(x1, y0, z0), V(x1, y0, z1), V(x0, y0, z1), NNY, color, [0, 2]);
+  flat.quad(V(x0, y1, z1), V(x1, y1, z1), V(x1, y1, z0), V(x0, y1, z0), NY, flatColor, [0, 2]);
+  if (!skipBottom) flat.quad(V(x0, y0, z0), V(x1, y0, z0), V(x1, y0, z1), V(x0, y0, z1), NNY, flatColor, [0, 2]);
   // +X / -X
   buf.quad(V(x1, y0, z1), V(x1, y0, z0), V(x1, y1, z0), V(x1, y1, z1), NX, color, [2, 1]);
   buf.quad(V(x0, y0, z0), V(x0, y0, z1), V(x0, y1, z1), V(x0, y1, z0), NNX, color, [2, 1]);
@@ -961,7 +998,15 @@ export class MapRenderer {
       b.extCur = curExt;
       return b;
     };
+    // Wandverkleidungen (walls.ts): eigene Puffer, nur senkrechte Seiten
+    const skins = WALL_SKINS[this.map.theme] ?? {};
+    const wallBufs = new Map<MaterialId, GeoBuf>();
+    const wallIndex = new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy' && !o.noCollide));
     const extras: THREE.Object3D[] = [];
+    const hescos: THREE.BufferGeometry[] = [];
+    const kioskLights = new KioskLights();
+    let kiosks = 0;
+    let paint: GeoBuf | null = null;
     // abgefaste Außenkanten ab mittlerer Effektstufe (bevel.ts)
     const solid = this.quality.decorDetail >= 0.5 ? new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy')) : null;
     for (const b of this.map.brushes) {
@@ -987,9 +1032,21 @@ export class MapRenderer {
         else if (b.mat === 'container_blue') color.multiplyScalar(1.7);
       }
       curExt = [min.y, max.y];
+      const put: BoxFn = (m, x0, y0, z0, x1, y1, z1, c, skipBottom = false) => addBox(m === 'paint' ? ((paint ??= new GeoBuf(2)), (paint.extCur = curExt), paint) : buf(m), V(x0, y0, z0), V(x1, y1, z1), c, skipBottom);
+      if (b.style === 'kiosk') {
+        kiosk(b, put, kioskLights, kiosks++);
+        this.coverCount++;
+        continue;
+      }
       const cover = coverKind(b, this.map.brushes);
       if (cover) {
-        addCover(cover, b, buf, nf ? nf.mat : b.mat, color);
+        const kit = coverKit(cover, this.map.theme);
+        if (kit === 'hesco') {
+          hescos.push(hescoGeometry(b, new THREE.Color(HESCO_TINT[this.map.theme] ?? 0xffffff)));
+          hescoDetails(b, buf, put, this.map.theme === 'arctic' ? 'snow' : this.map.theme === 'desert' ? 'sand' : 'dirt');
+        } else if (kit === 'ledBlock') ledBlock(b, put, this.map.theme);
+        else if (kit === 'powerUnit') powerUnit(b, put);
+        else addCover(cover, b, buf, nf ? nf.mat : b.mat, color);
         this.coverCount++;
         continue;
       }
@@ -1005,20 +1062,58 @@ export class MapRenderer {
       }
       const r = solid ? bevelSize(b) : 0;
       const flags = r > 0 ? exposedEdges(b, solid!) : null;
+      const flat = buf(nf ? nf.mat : b.mat);
+      const skin = skins[b.mat];
+      let side = flat,
+        sideColor = color;
+      if (skin && isWall(b)) {
+        side = wallBufs.get(b.mat) ?? new GeoBuf(skinScale(skin), true);
+        wallBufs.set(b.mat, side);
+        side.extCur = curExt;
+        const plan = planWall(b, skin, wallIndex);
+        side.wallCur = { plan, min, max };
+        sideColor = plan.color;
+        if (b.tint !== undefined) sideColor.multiply(new THREE.Color(b.tint));
+        this.wallCount++;
+      }
+      // Ober- und Unterseiten (Böden, Dächer) behalten das Material der Map
       if (flags && flags.some((f) => f)) {
-        const target = buf(nf ? nf.mat : b.mat);
-        for (const p of chamferedBox(min, max, flags, r, min.y <= 0.02)) target.poly(p.pts, p.n, color, p.uvAxes);
+        for (const p of chamferedBox(min, max, flags, r, min.y <= 0.02)) {
+          const up = Math.abs(p.n.y) > 0.75;
+          (up ? flat : side).poly(p.pts, p.n, up ? color : sideColor, p.uvAxes);
+        }
         this.bevelCount++;
-      } else addBox(buf(nf ? nf.mat : b.mat), min, max, color, min.y <= 0.02);
+      } else addBox(side, min, max, sideColor, min.y <= 0.02, flat, color);
       if (b.style === 'container') extras.push(this.containerDetail(b));
     }
     curExt = [0, 0];
     for (const r of this.map.ramps) addRamp(buf(r.mat), r, new THREE.Color(0xffffff));
-    for (const [m, b] of bufs) {
+    if (hescos.length) {
+      const mesh = new THREE.Mesh(mergeGeometries(hescos), hescoMaterial());
+      mesh.name = 'brushes:hesco';
+      mesh.castShadow = mesh.receiveShadow = true;
+      extras.push(mesh);
+      this.disposables.push(mesh.geometry);
+    }
+    if (paint) {
+      const mesh = new THREE.Mesh((paint as GeoBuf).build(), paintMaterial(this.quality.textures));
+      mesh.name = 'brushes:paint';
+      mesh.castShadow = mesh.receiveShadow = true;
+      extras.push(mesh);
+      this.disposables.push(mesh.geometry);
+    }
+    const lit = kioskLights.build();
+    if (lit) {
+      const mesh = new THREE.Mesh(lit, kioskMaterial());
+      mesh.name = 'brushes:kiosk';
+      extras.push(mesh);
+      this.disposables.push(lit);
+    }
+    for (const [m, b, wall] of [...[...bufs].map(([m, b]) => [m, b, false] as const), ...[...wallBufs].map(([m, b]) => [m, b, true] as const)]) {
       if (!b.pos.length) continue;
-      const mat = surfaceMaterial(m, this.quality.textures);
+      const mat = wall ? wallMaterial(this.map.theme, m, skins[m]!, this.quality.textures) : surfaceMaterial(m, this.quality.textures);
       const mesh = new THREE.Mesh(b.build(), mat);
-      mesh.name = `brushes:${m}`;
+      mesh.name = wall ? `brushes:wall:${m}` : `brushes:${m}`;
       mesh.receiveShadow = true;
       mesh.castShadow = !MAT_SPECS[m].transparent && !MAT_SPECS[m].emissive;
       mesh.matrixAutoUpdate = false;
@@ -1035,6 +1130,8 @@ export class MapRenderer {
   pillarCount = 0;
   /** Blech-Trennwände statt undurchsichtiger Gitterwände (Diagnose) */
   partitionCount = 0;
+  /** Blöcke mit Wandverkleidung (Diagnose) */
+  wallCount = 0;
   /** Blöcke mit abgefasten Kanten (Diagnose) */
   bevelCount = 0;
   /** Anzahl Fassaden-Bauteile und Decals (Diagnose) */
@@ -1478,22 +1575,7 @@ export class MapRenderer {
         break;
       }
       case 'snowbank': {
-        // Form = Kollisionsbox, mit abgerundeter Oberkante
-        const geo = new THREE.BoxGeometry(size.x, size.y, size.z, 4, 2, 4);
-        const p = geo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < p.count; i++) {
-          const y = p.getY(i);
-          if (y > 0) {
-            const fx = Math.abs(p.getX(i)) / (size.x / 2),
-              fz = Math.abs(p.getZ(i)) / (size.z / 2);
-            p.setY(i, y - Math.max(fx, fz) ** 3 * size.y * 0.25);
-          }
-        }
-        geo.computeVertexNormals();
-        const m = new THREE.Mesh(geo, surfaceMaterial('snow', this.quality.textures));
-        // Vertex-Farben erwartet → eigenes Material ohne vertexColors
-        m.material = this.std(0xeef3f8, 0.8);
-        m.position.y = size.y / 2;
+        const m = new THREE.Mesh(snowPile(size, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 31), new THREE.Vector3(d.pos.x, 0, d.pos.z)), surfaceMaterial('snow', this.quality.textures));
         g.add(m);
         break;
       }
@@ -1876,6 +1958,8 @@ export class MapRenderer {
 
   private buildWeather() {
     const T = this.theme;
+    const drift = setupDrift(this.map, this.quality.textures === 'high');
+    if (drift) this.disposables.push(drift);
     // nasse Oberflächen (geteilte Uniform der Foto-Materialien) nur bei Regen
     WET.value = T.rain ? 1 : 0;
     WET_H.value = null;
@@ -1898,7 +1982,8 @@ export class MapRenderer {
       return;
     }
     if (!T.snow && !T.dust) return;
-    const count = Math.round((T.snow ? 2600 : 900) * (0.4 + this.quality.decorDetail * 0.6));
+    // klarer Wintertag: nur vereinzelt glitzernder Pulverschnee
+    const count = Math.round((T.snow ? 700 : 900) * (0.4 + this.quality.decorDetail * 0.6));
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       arr[i * 3] = (Math.random() - 0.5) * 40;
@@ -1907,7 +1992,7 @@ export class MapRenderer {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.PointsMaterial({ color: T.snow ? 0xffffff : 0xd8c29a, size: T.snow ? 0.06 : 0.035, transparent: true, opacity: T.snow ? 0.85 : 0.35, depthWrite: false });
+    const mat = new THREE.PointsMaterial({ color: T.snow ? 0xffffff : 0xd8c29a, size: T.snow ? 0.028 : 0.035, transparent: true, opacity: T.snow ? 0.7 : 0.35, depthWrite: false });
     // Teilchen stehen fest in der Welt und wiederholen sich in einem Kasten um die Kamera; Schnee endet an Dächern und Böden
     const cam = { value: new THREE.Vector3() };
     const hf = T.snow ? rainHeightField(this.map) : null;

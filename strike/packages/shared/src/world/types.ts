@@ -77,7 +77,7 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
 };
 
 /** Darstellungsvariante eines Brushes (Kollision bleibt immer die AABB). */
-export type BrushStyle = 'plain' | 'container' | 'crate' | 'barrel_stack' | 'window' | 'pillar' | 'trim' | 'stairs' | 'proxy';
+export type BrushStyle = 'plain' | 'container' | 'crate' | 'barrel_stack' | 'window' | 'pillar' | 'trim' | 'stairs' | 'proxy' | 'kiosk';
 // 'proxy': Kollisionskörper eines Deko-Objekts – wird vom Deko-Renderer in identischen Maßen dargestellt.
 
 export interface Brush {

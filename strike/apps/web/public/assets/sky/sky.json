@@ -13,13 +13,13 @@
   }
  },
  "industrial": {
-  "source": "kloppenheim_06_puresky",
-  "exposure": 0.317,
+  "source": "kloofendal_38d_partly_cloudy_puresky",
+  "exposure": 0.879,
   "sun": [
-   0.675,
-   0.135
+   1.043,
+   0.65
   ],
-  "sunPeak": 22.2,
+  "sunPeak": 12697.9,
   "authors": {
    "Greg Zaal": "Original",
    "Jarod Guest": "Sky edits"
@@ -38,15 +38,16 @@
   }
  },
  "arctic": {
-  "source": "kloofendal_overcast_puresky",
-  "exposure": 0.2,
+  "source": "rustig_koppie_puresky",
+  "exposure": 1.493,
   "sun": [
-   0.528,
-   0.405
+   1.215,
+   0.503
   ],
-  "sunPeak": 5.3,
+  "sunPeak": 237140.4,
   "authors": {
-   "Greg Zaal": "All"
+   "Greg Zaal": "Original",
+   "Jarod Guest": "Sky edits"
   }
  },
  "training": {
@@ -87,6 +88,18 @@
   "authors": {
    "Jarod Guest": "Sky Edits",
    "Sergej Majboroda": "Original"
+  }
+ },
+ "storm": {
+  "source": "kloofendal_overcast_puresky",
+  "exposure": 0.2,
+  "sun": [
+   0.528,
+   0.405
+  ],
+  "sunPeak": 5.3,
+  "authors": {
+   "Greg Zaal": "All"
   }
  }
 }

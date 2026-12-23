@@ -75,7 +75,7 @@ import { RenderSystem } from './render/renderSystem';
 import { gradeFor } from './render/grade';
 import { RAYS } from './render/rays';
 import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky } from './render/sky';
-import { hasPhotoSky, lightSetup } from './render/themes';
+import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
 import { whenLoaded } from './render/assets';
 import { buildWeaponModel, preloadWeaponModels } from './render/weaponModels';
@@ -429,12 +429,12 @@ export class Game {
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
     this.scene.background = null;
-    if (hasPhotoSky(map.theme)) {
+    if (hasPhotoSky(skyKey(map))) {
       // Foto-Himmel (HDRI): Hintergrund + bildbasiertes Umgebungslicht; Nebelfarbe passend zum Horizont
       const loadToken = this.mapLoadToken;
       this.scene.environment = createEnvironment(this.rs.renderer, theme);
       this.scene.environmentIntensity = theme.night ? 0.35 : 0.7;
-      void loadSkyBackground(map.theme)
+      void loadSkyBackground(skyKey(map))
         .then((bg) => {
           if (loadToken !== this.mapLoadToken) return bg.dispose();
           // Nacht: Himmel abgedunkelt/eingefärbt, Nebel in der Map-Farbe (statt des hellen Foto-Horizonts)
@@ -446,7 +446,7 @@ export class Game {
           if (hc && this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(hc);
         })
         .catch(() => this.scene.add(createSky(theme)));
-      void loadSkyEnvironment(this.rs.renderer, map.theme)
+      void loadSkyEnvironment(this.rs.renderer, skyKey(map))
         .then((env) => {
           if (loadToken !== this.mapLoadToken) return env.dispose();
           this.scene.environment = env;

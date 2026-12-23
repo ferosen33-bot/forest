@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { MaterialId } from '@strike/shared';
+import type { MaterialId, ThemeId } from '@strike/shared';
+import type { WallSkin } from './walls';
 import { PHOTO_TEXTURES } from './assetManifest.gen';
 import { loadTexture } from './assets';
 
@@ -385,6 +386,20 @@ export const WET_RMAT = { value: new THREE.Matrix4() };
 export const WET_RY = { value: 0 };
 export const WET_RON = { value: 0 };
 export const WET_TIME = { value: 0 };
+/** Zweite Bodenschicht (drift.ts): 0 aus, 1 Sand/Erde, 2 Schnee; Wandabstand + Höhe, Texturen, Werte der Umgebung */
+export const DRIFT = {
+  on: { value: 0 },
+  field: { value: null as THREE.Texture | null },
+  min: { value: new THREE.Vector2() },
+  size: { value: new THREE.Vector2(1, 1) },
+  map: { value: null as THREE.Texture | null },
+  nrm: { value: null as THREE.Texture | null },
+  scale: { value: 1 },
+  tint: { value: new THREE.Color() },
+  trod: { value: new THREE.Color() },
+  par: { value: new THREE.Vector4() },
+  height: { value: 0 },
+};
 
 /**
  * Boden-Optionen je Material (nur nach oben zeigende Flächen):
@@ -409,10 +424,84 @@ const FLOOR: Partial<Record<MaterialId, FloorOpts>> = {
   pavement: { anti: false, dirt: 0.8, joints: 0 },
 };
 
-function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'low' | 'high' = 'high') {
+/** Zweite Schicht einer Wand (walls.ts): Farbe, gepackte Normale/Rauheit, Verhältnis der Kachelgrößen */
+export interface UnderLayer {
+  map: THREE.Texture;
+  nr: THREE.Texture;
+  ratio: number;
+  soft: boolean;
+}
+
+const LAYER_VERT = /* glsl */ `
+attribute vec4 wlay;
+attribute vec4 wedge;
+attribute vec3 wband;
+varying vec4 vWLay;
+varying vec4 vWEdge;
+varying vec3 vWBand;`;
+
+/** Schadstellen einer Wand: wM = Anteil Untergrund, wRim = heller Bruchrand davor, wPit = Schatten dahinter */
+const LAYER_GLSL = /* glsl */ `
+varying vec4 vWLay;
+varying vec4 vWEdge;
+varying vec3 vWBand;
+uniform sampler2D wUMap;
+uniform sampler2D wUNr;
+float wM = 0.0;
+float wRim = 0.0;
+float wPit = 0.0;
+vec2 wUv2 = vec2(0.0);
+vec2 wDx = vec2(0.0);
+vec2 wDy = vec2(0.0);`;
+
+/** Boden: wF = Anteil der losen Schicht (Sand, Erde, Schnee) */
+const DRIFT_GLSL = /* glsl */ `
+uniform float wDrOn;
+uniform sampler2D wDrField;
+uniform vec2 wDrMin;
+uniform vec2 wDrSize;
+uniform sampler2D wDrMap;
+uniform sampler2D wDrNrm;
+uniform float wDrScale;
+uniform vec3 wDrTint;
+uniform vec3 wDrTrod;
+uniform vec4 wDrPar;
+uniform float wDrH;
+float wF = 0.0;`;
+
+const RELIEF_GLSL = /* glsl */ `
+float wHgt = 0.0;
+vec3 wRelief(vec3 pos, vec3 n, float h, float face) {
+  vec3 sx = dFdx(pos), sy = dFdy(pos);
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * face;
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g);
+}`;
+
+function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'low' | 'high' = 'high', under?: UnderLayer) {
   // Bodendetails nur ab hoher Effektstufe (niedrige Stufe = schwache Hardware: keine zusätzliche Texturprobe/Rauschen)
   const fl: FloorOpts = quality === 'high' ? (id && FLOOR[id]) || { anti: false, dirt: 0.4, joints: 0 } : { anti: false, dirt: 0, joints: 0 };
+  const drift = quality === 'high' && !under;
   m.onBeforeCompile = (sh) => {
+    if (drift)
+      Object.assign(sh.uniforms, {
+        wDrOn: DRIFT.on,
+        wDrField: DRIFT.field,
+        wDrMin: DRIFT.min,
+        wDrSize: DRIFT.size,
+        wDrMap: DRIFT.map,
+        wDrNrm: DRIFT.nrm,
+        wDrScale: DRIFT.scale,
+        wDrTint: DRIFT.tint,
+        wDrTrod: DRIFT.trod,
+        wDrPar: DRIFT.par,
+        wDrH: DRIFT.height,
+      });
+    if (under) {
+      sh.uniforms.wUMap = { value: under.map };
+      sh.uniforms.wUNr = { value: under.nr };
+    }
     sh.uniforms.wWet = WET;
     sh.uniforms.wHTex = WET_H;
     sh.uniforms.wHMin = WET_MIN;
@@ -423,10 +512,10 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
     sh.uniforms.wRon = WET_RON;
     sh.uniforms.wTime = WET_TIME;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 wext;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec2 vWExt;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 wext;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec2 vWExt;' + (under ? LAYER_VERT : ''))
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);\nvWExt = wext;',
+        '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);\nvWExt = wext;' + (under ? '\nvWLay = wlay;\nvWEdge = wedge;\nvWBand = wband;' : ''),
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
@@ -434,6 +523,8 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
         `#include <common>
 ${fl.anti ? '#define W_ANTI' : ''}
 ${fl.dirt > 0 || fl.joints > 0 ? '#define W_FLOOR' : ''}
+${under ? `#define W_LAYER\n#define W_RATIO ${under.ratio.toFixed(4)}` : ''}
+${under?.soft ? '#define W_SOFT' : ''}
 #define W_DIRT ${fl.dirt.toFixed(2)}
 #define W_JOINTS ${fl.joints.toFixed(1)}
 varying vec3 vWPos;
@@ -453,7 +544,8 @@ float wNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(wHash(i + vec3(0,0,1)), wHash(i + vec3(1,0,1)), f.x), mix(wHash(i + vec3(0,1,1)), wHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}`,
+}
+${under ? LAYER_GLSL : ''}${drift ? `#define W_DRIFT\n${id === 'sand' || id === 'snow' || id === 'dirt' ? '#define W_LOOSE\n' : ''}${DRIFT_GLSL}` : ''}${under || drift ? RELIEF_GLSL : ''}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -476,6 +568,9 @@ float wVert = 1.0 - smoothstep(0.35, 0.65, abs(vWNrm.y));
 // Bauteile mit bekannter Unter-/Oberkante (Attribut wext): Schmutzkante ab ihrer Unterkante, Regenspuren von der Oberkante
 float wTall = step(vWExt.x + 2.5, vWExt.y);
 float wBase = wTall > 0.5 ? vWExt.x : 0.0;
+#ifdef W_LAYER
+if (vWLay.x > 0.0) wBase = vWLay.w;
+#endif
 float wGrime = wVert * (1.0 - smoothstep(0.0, 0.7 + 0.45 * wNoise(vWPos * vec3(1.3, 0.0, 1.3)), vWPos.y - wBase));
 float wU = vWPos.x * abs(vWNrm.z) + vWPos.z * abs(vWNrm.x);
 float wD = vWExt.y - vWPos.y;
@@ -484,6 +579,51 @@ float wReach = 1.5 + 5.5 * wNoise(vec3(wU * 0.37, 0.0, 11.0));
 float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smoothstep(0.1, wReach, wD)), 0.55 * (1.0 - smoothstep(0.05, 0.45, wD)));
 diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);
+#ifdef W_LAYER
+wUv2 = vMapUv * W_RATIO + vWLay.x * vec2(3.7, 1.3);
+wDx = dFdx(wUv2);
+wDy = dFdy(wUv2);
+if (vWLay.x > 0.0 && wVert > 0.0) {
+  float wAbove = max(vWPos.y - vWLay.w, 0.0);
+  vec3 wQ = vWPos + vWLay.x * vec3(37.0, 11.0, 53.0);
+  float wFar = length(vViewPosition);
+  float wN3 = wNoise(wQ * 6.1);
+  float wN = wNoise(wQ * 0.42) * 0.44 + wNoise(wQ * 1.55) * 0.28 + wN3 * 0.18 + wNoise(wQ * 17.0) * 0.1;
+  float wCorner = min(vWEdge.x, vWEdge.y);
+  // öfter kaputt: am Sockel (Spritzwasser), an freien Ecken (Stöße) und unter der Dachkante
+  float wBias = 0.13 * exp(-wAbove * 1.3) + 0.24 * exp(-wCorner * 4.5) + 0.09 * exp(-vWEdge.z * 2.2);
+  float wT = mix(0.9, 0.655, vWLay.y) - wBias * mix(0.45, 1.0, vWLay.y);
+  // Farbband: an der Oberkante leicht unruhig, vor den Schadstellen abgerieben
+  if (vWLay.z > 0.0) {
+    float wEdge = vWLay.z + (wN3 - 0.5) * 0.012;
+    float wAa = 0.002 + wFar * 0.0008;
+    float wIn = 1.0 - smoothstep(wEdge - wAa, wEdge + wAa, wAbove);
+    float wWear = smoothstep(wT - 0.085, wT - 0.06, wN + (wN3 - 0.5) * 0.05);
+    diffuseColor.rgb *= mix(vec3(1.0), vWBand, wIn * (1.0 - 0.85 * wWear));
+    diffuseColor.rgb *= 1.0 - 0.35 * wIn * (1.0 - smoothstep(0.0, 0.03 + wAa, wEdge - wAbove));
+  }
+#ifdef W_SOFT
+  // Rost: weicher Rand, darunter Laufspuren
+  float wRun = wNoise(vec3(wU * 7.0, wAbove * 0.35, 4.0)) * 0.05;
+  wM = smoothstep(wT - 0.035, wT + 0.05, wN + wRun) * 0.92;
+#else
+  float wAw = 0.004 + min(wFar * 0.0012, 0.03);
+  wM = smoothstep(wT - wAw, wT + wAw, wN);
+  float wClose = 1.0 - smoothstep(18.0, 45.0, wFar);
+  wRim = smoothstep(wT - 0.03, wT - 0.004, wN) * (1.0 - wM) * wClose;
+  wPit = wM * (1.0 - smoothstep(wT + 0.006, wT + 0.05, wN)) * mix(0.5, 1.0, wClose);
+  wHgt = -0.016 * smoothstep(wT - 0.012, wT + 0.012, wN) * wClose;
+#endif
+  wM *= wVert;
+  if (wM > 0.002) {
+    vec3 wUc = textureGrad(wUMap, wUv2, wDx, wDy).rgb;
+    // Gebäudefarbe (Vertexfarbe) gilt nur für die Oberfläche
+    wUc *= mix(0.86, 1.08, wMacro) * (1.0 - 0.3 * wGrime) * (1.0 - 0.55 * wPit) / max(vColor.rgb, vec3(0.04));
+    diffuseColor.rgb = mix(diffuseColor.rgb, wUc, wM);
+  }
+  diffuseColor.rgb *= 1.0 + 0.22 * wRim;
+}
+#endif
 // Regen: nach oben zeigende Flächen dunkler und glänzend, in Pfützen fast spiegelnd
 float wUp = smoothstep(0.75, 0.95, vWNrm.y) * wWet;
 if (wUp > 0.0) {
@@ -509,6 +649,30 @@ if (wFloor > 0.0) {
     float wJ = (1.0 - smoothstep(wJw, wJw + wJa + 0.004, wJl)) * wFloor;
     diffuseColor.rgb *= 1.0 - 0.5 * wJ;
   }
+#ifdef W_DRIFT
+  if (wDrOn > 0.5) {
+    // lose Schicht: an Wänden und Deckungen dicht, auf freier Fläche nur Flecken, im Trockenen (unter Dächern) keine
+    vec2 wDf = texture2D(wDrField, (vWPos.xz - wDrMin) / wDrSize).rg;
+    float wOpen = smoothstep(wDf.g - 0.5, wDf.g - 0.3, vWPos.y) * wFloor;
+    // Kistendeckel und Brüstungen: Schnee bleibt liegen, Sand kaum
+    if (wDrOn < 1.5 && vWExt.y - vWExt.x > 0.5 && vWPos.y > 0.4) wOpen *= 0.3;
+    if (wOpen > 0.0) {
+      float wLum = dot(sampledDiffuseColor.rgb, vec3(0.333));
+      float wDv = wNoise(vWPos * vec3(0.31, 0.0, 0.31) + 21.0) * 0.45 + wNoise(vWPos * vec3(1.05, 0.0, 1.05) + 4.0) * 0.3 + wNoise(vWPos * vec3(3.7, 0.0, 3.7)) * 0.17 + wNoise(vWPos * vec3(13.0, 0.0, 13.0)) * 0.08;
+      float wDe = wDv + wDrPar.y * exp(-wDf.r / wDrPar.z) + (0.35 - wLum) * 0.12;
+      wF = smoothstep(wDrPar.x - wDrPar.w, wDrPar.x + wDrPar.w, wDe) * wOpen;
+      wHgt = wDrH * smoothstep(wDrPar.x - wDrPar.w, wDrPar.x + wDrPar.w * 2.0, wDe) * wOpen;
+#ifdef W_LOOSE
+      diffuseColor.rgb *= mix(vec3(1.0), wDrTrod, (1.0 - wF) * smoothstep(0.6, 2.0, wDf.r));
+      wF *= wDrOn > 1.5 ? 0.85 : 0.0;
+#endif
+      if (wF > 0.002) {
+        vec3 wDc = texture2D(wDrMap, vWPos.xz * wDrScale).rgb * wDrTint * mix(0.9, 1.08, wMacro);
+        diffuseColor.rgb = mix(diffuseColor.rgb, wDc / max(vColor.rgb, vec3(0.04)), wF);
+      }
+    }
+  }
+#endif
 }
 #endif
 float wPud = smoothstep(0.5, 0.72, wNoise(vWPos * vec3(0.32, 0.0, 0.32)) * 0.7 + wNoise(vWPos * vec3(1.6, 0.0, 1.6) + 3.0) * 0.3);
@@ -530,8 +694,41 @@ diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
 #include <opaque_fragment>`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
+    if (drift)
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+if (wDrOn > 0.5) {
+  if (wF > 0.002) {
+    vec3 wDn2 = texture2D(wDrNrm, vWPos.xz * wDrScale).xyz * 2.0 - 1.0;
+    normal = normalize(mix(normal, normalize((viewMatrix * vec4(wDn2.x, wDn2.z, -wDn2.y, 0.0)).xyz), wF));
+    roughnessFactor = mix(roughnessFactor, 0.93, wF * (1.0 - wUp));
+  }
+  if (wHgt > 0.0) normal = wRelief(-vViewPosition, normal, wHgt * (1.0 - smoothstep(14.0, 40.0, length(vViewPosition))), faceDirection);
+}`,
+        )
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wF;');
+    if (under)
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+vec4 wUn = vec4(0.5, 0.5, 0.9, 1.0);
+if (wM > 0.002) {
+  wUn = textureGrad(wUNr, wUv2, wDx, wDy);
+  vec3 wNn = vec3(wUn.xy * 2.0 - 1.0, 0.0);
+  wNn.z = sqrt(max(1.0 - dot(wNn.xy, wNn.xy), 0.0));
+  normal = normalize(mix(normal, normalize(tbn * wNn), wM));
+  roughnessFactor = mix(roughnessFactor, wUn.b, wM);
+}
+#ifndef W_SOFT
+normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
+#endif`,
+        )
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering6:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}`;
+  m.customProgramCacheKey = () => `weathering8:${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? `${under.ratio.toFixed(4)}${under.soft ? 's' : ''}` : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */
@@ -585,6 +782,61 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
     m.toneMapped = true;
   }
   m.userData.scale = spec.scale;
+  matCache.set(key, m);
+  return m;
+}
+
+/** Lackiertes Blech in der Vertexfarbe (Schaltschränke, Kioske): nicht metallisch, sonst ist es nachts schwarz */
+export function paintMaterial(quality: 'low' | 'high'): THREE.MeshStandardMaterial {
+  const key = `paint:${quality}`;
+  let m = matCache.get(key);
+  if (m) return m;
+  const an = quality === 'high' ? 8 : 4;
+  m = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(2.6, 2.8, 2.85),
+    map: loadTexture('textures/wall_plaster_col.jpg', true, an),
+    normalMap: loadTexture('textures/wall_plaster_nrm.jpg', false, an),
+    normalScale: new THREE.Vector2(0.25, 0.25),
+    roughness: 0.48,
+    metalness: 0.1,
+    vertexColors: true,
+  });
+  weathering(m, undefined, quality);
+  matCache.set(key, m);
+  return m;
+}
+
+/** Material einer Wandverkleidung (walls.ts); ohne zweite Schicht auf niedriger Texturstufe */
+export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, quality: 'low' | 'high'): THREE.MeshStandardMaterial {
+  const key = `wall:${theme}:${id}:${quality}`;
+  let m = matCache.get(key);
+  if (m) return m;
+  const an = quality === 'high' ? 8 : 4;
+  const arm = loadTexture(`textures/${skin.tex}_arm.jpg`, false, an);
+  const n = skin.normal ?? 1;
+  m = new THREE.MeshStandardMaterial({
+    map: loadTexture(`textures/${skin.tex}_col.jpg`, true, an),
+    normalMap: loadTexture(`textures/${skin.tex}_nrm.jpg`, false, an),
+    normalScale: new THREE.Vector2(n, n),
+    roughnessMap: arm,
+    aoMap: arm,
+    aoMapIntensity: 0.8,
+    roughness: 1,
+    metalness: skin.dielectric ? 0.12 : 0,
+    vertexColors: true,
+  });
+  const scale = PHOTO_TEXTURES[skin.tex].tile[0];
+  m.userData.scale = scale;
+  const under =
+    quality === 'high' && skin.under
+      ? {
+          map: loadTexture(`textures/${skin.under}_col.jpg`, true, an),
+          nr: loadTexture(`textures/${skin.under}_nr.jpg`, false, an),
+          ratio: scale / PHOTO_TEXTURES[skin.under].tile[0],
+          soft: !!skin.soft,
+        }
+      : undefined;
+  weathering(m, id, quality, under);
   matCache.set(key, m);
   return m;
 }

@@ -52,6 +52,16 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 | sand | Sand 01 | Rob Tuytel |
 | rubber | Rubber Tiles | Amal Kumar |
 | pavement (Gehwege) | Concrete Pavement | Charlotte Baglioni |
+| wall_plaster (Putzfassaden) | Painted Plaster Wall | Amal Kumar |
+| wall_sheet (Blechfassaden, entfärbt) | Box Profile Metal Sheet | Amal Kumar |
+| wall_brick (Ziegelfassaden) | Factory Brick | Rob Tuytel |
+| wall_board (Sichtbeton) | Concrete Layers 02 | Rob Tuytel |
+| under_brick_tan (Mauerwerk unter Putz) | Brick Wall 02 | Dimitrios Savva |
+| under_brick_old (Mauerwerk unter Putz) | Red Brick Plaster Patch 02 | Rob Tuytel |
+| under_rust (Rost unter Lack) | Rust Coarse 01 | Dimitrios Savva, Rico Cilliers |
+| under_crack (rissiger Beton) | Cracked Concrete Wall | Dimitrios Savva, Rico Cilliers |
+
+Die vier `under_`-Texturen liegen als Farbe und als gepacktes Bild (Normale x/y, Rauheit) vor.
 
 ## Himmel / Umgebungslicht – Poly Haven HDRIs (CC0)
 
@@ -63,9 +73,10 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | Theme | HDRI | Autor(en) |
 |---|---|---|
 | desert (DUSTFRONT) | Kloofendal 48d Partly Cloudy (Pure Sky) | Greg Zaal, Jarod Guest |
-| industrial (IRONWORKS) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest |
+| industrial (IRONWORKS) | Kloofendal 38d Partly Cloudy (Pure Sky), gedreht | Greg Zaal, Jarod Guest |
 | neon (NEON DISTRICT) | Rogland Clear Night | Greg Zaal |
-| arctic (FROSTLINE) | Kloofendal Overcast (Pure Sky) | Greg Zaal |
+| arctic (FROSTLINE) | Rustig Koppie (Pure Sky), gedreht | Greg Zaal, Jarod Guest |
+| storm (WHITEOUT) | Kloofendal Overcast (Pure Sky) | Greg Zaal |
 | training | Autumn Field (Pure Sky) | Jarod Guest, Sergej Majboroda |
 | outbreak | Belfast Sunset (Pure Sky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
 | ruins | Overcast Soil (Pure Sky) | Jarod Guest, Sergej Majboroda |

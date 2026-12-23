@@ -288,5 +288,127 @@
   "authors": {
    "Charlotte Baglioni": "All"
   }
+ },
+ "wall_plaster": {
+  "source": "painted_plaster_wall",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   170,
+   162,
+   159
+  ],
+  "authors": {
+   "Amal Kumar": "All"
+  }
+ },
+ "wall_sheet": {
+  "source": "box_profile_metal_sheet",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   164,
+   164,
+   164
+  ],
+  "authors": {
+   "Amal Kumar": "All"
+  }
+ },
+ "wall_brick": {
+  "source": "factory_brick",
+  "tile": [
+   1.5,
+   1.5
+  ],
+  "avg": [
+   134,
+   108,
+   86
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "wall_board": {
+  "source": "concrete_layers_02",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   125,
+   122,
+   116
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "under_brick_tan": {
+  "source": "brick_wall_02",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   161,
+   142,
+   117
+  ],
+  "authors": {
+   "Dimitrios Savva": "All"
+  }
+ },
+ "under_brick_old": {
+  "source": "red_brick_plaster_patch_02",
+  "tile": [
+   1.5,
+   1.5
+  ],
+  "avg": [
+   128,
+   94,
+   64
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "under_rust": {
+  "source": "rust_coarse_01",
+  "tile": [
+   2.2,
+   2.2
+  ],
+  "avg": [
+   98,
+   57,
+   31
+  ],
+  "authors": {
+   "Dimitrios Savva": "Photography",
+   "Rico Cilliers": "Processing"
+  }
+ },
+ "under_crack": {
+  "source": "cracked_concrete_wall",
+  "tile": [
+   1.0,
+   1.0
+  ],
+  "avg": [
+   187,
+   174,
+   154
+  ],
+  "authors": {
+   "Dimitrios Savva": "Photography, processing",
+   "Rico Cilliers": "Guidance"
+  }
  }
 }

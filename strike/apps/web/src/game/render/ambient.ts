@@ -223,14 +223,16 @@ export function buildSteam(plan: AmbientPlan, theme: ThemeId): THREE.Mesh | null
         vec3 wind = vec3(0.55, 0.0, 0.3) * mix(0.6, 1.4, vent);
         vec3 p = origin + vec3(0.0, age * mix(2.6, 3.6, vent) + 0.1, 0.0) + wind * age * age * 2.5;
         p.xz += (vec2(h, fract(h * 7.3)) - 0.5) * age * 0.9;
-        float size = mix(mix(0.55, 0.35, vent), mix(2.2, 2.6, vent), sqrt(age));
+        float size = mix(mix(0.45, 0.3, vent), mix(1.5, 1.9, vent), sqrt(age));
         float ang = h * 6.2832 + age * (h - 0.5) * 2.0;
         vec2 q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * position.xy * size;
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         mvPosition.xy += q;
         gl_Position = projectionMatrix * mvPosition;
         vUv = uv;
-        vAlpha = smoothstep(0.0, 0.12, age) * (1.0 - age) * (1.0 - age) * params.z * 0.55;
+        // Spiel vor Optik: durch den Dampf muss man Gegner sehen, und direkt vor der Kamera verschwindet er
+        float dist = -mvPosition.z;
+        vAlpha = smoothstep(0.0, 0.12, age) * (1.0 - age) * (1.0 - age) * params.z * 0.24 * smoothstep(1.5, 7.0, dist);
         #include <fog_vertex>
       }
     `,

@@ -18,12 +18,12 @@ export interface Grade {
 export const GRADES: Record<ThemeId, Grade> = {
   // warm, sonnig; Schatten leicht kühl für Tiefe
   desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.06, 1.0, 0.9], saturation: 1.08, contrast: 1.07 },
-  // kühl und stählern, etwas entsättigt
-  industrial: { shadows: [0.94, 0.99, 1.07], highlights: [1.0, 1.0, 0.97], saturation: 0.9, contrast: 1.08 },
+  // stählern kühle Schatten gegen warme Nachmittagssonne
+  industrial: { shadows: [0.94, 0.99, 1.07], highlights: [1.05, 1.0, 0.92], saturation: 0.99, contrast: 1.09 },
   // Magenta/Cyan, kräftig
   neon: { shadows: [1.0, 0.9, 1.14], highlights: [0.98, 1.03, 1.07], saturation: 1.16, contrast: 1.08 },
-  // blass blau, weich
-  arctic: { shadows: [0.94, 1.0, 1.08], highlights: [0.98, 1.0, 1.03], saturation: 0.86, contrast: 1.0 },
+  // klarer Wintertag: blaue Schatten, leicht warme Lichter
+  arctic: { shadows: [0.92, 0.99, 1.1], highlights: [1.02, 1.0, 0.99], saturation: 1.0, contrast: 1.06 },
   training: { shadows: [1, 1, 1], highlights: [1, 1, 1], saturation: 1, contrast: 1 },
   // Abendrot: warme Lichter, violette Schatten
   outbreak: { shadows: [0.97, 0.93, 1.04], highlights: [1.08, 0.98, 0.88], saturation: 1.02, contrast: 1.07 },

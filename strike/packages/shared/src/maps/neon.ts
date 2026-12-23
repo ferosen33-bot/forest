@@ -157,8 +157,8 @@ export function buildNeonDistrict() {
   b.crateStack(4, 12, 1.2, 2);
   b.barrels(-4, -12);
   // Kioske und Sichtschutz: die Gasse ist nicht mehr von Spawn zu Spawn einsehbar
-  b.block(-6, 1, -1.2, 4, 2.7, 'metal_dark');
-  b.block(1.4, -6, 6, -3.2, 2.7, 'metal_dark');
+  b.block(-6, 1, -1.2, 4, 2.7, 'metal_dark', 0, { style: 'kiosk' });
+  b.block(1.4, -6, 6, -3.2, 2.7, 'metal_dark', 0, { style: 'kiosk' });
   b.block(-2.6, -36.4, 2.6, -35.8, 2.6, 'concrete');
   b.crate(46, 28, 1.2);
   b.crate(38, 8, 1.1);

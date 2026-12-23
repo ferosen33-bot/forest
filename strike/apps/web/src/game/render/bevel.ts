@@ -36,6 +36,19 @@ export class SolidIndex {
     }
     return false;
   }
+  private at(x: number, z: number) {
+    return this.cells.get(Math.floor(x / this.cs) * 73856093 + Math.floor(z / this.cs) * 19349663) ?? [];
+  }
+  /** Oberkante des höchsten Blocks an dieser Stelle, der nicht über `y` reicht (Boden vor einer Wand) */
+  floorBelow(x: number, y: number, z: number): number | null {
+    let best: number | null = null;
+    for (const b of this.at(x, z)) if (b.max.y <= y && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && (best === null || b.max.y > best)) best = b.max.y;
+    return best;
+  }
+  /** Liegt höchstens `h` Meter über dem Punkt eine Decke? */
+  covered(x: number, y: number, z: number, h: number): boolean {
+    return this.at(x, z).some((b) => b.min.y >= y && b.min.y <= y + h && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z);
+  }
 }
 
 /** Die 12 Kanten: Achsenpaar (a < b) und Vorzeichen der beiden angrenzenden Seiten */
