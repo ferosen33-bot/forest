@@ -1,0 +1,79 @@
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { WEAPONS } from '@strike/shared';
+import { BOMB_BEEP } from '../src/game/audio/audio';
+import { SOUND_MANIFEST, type SoundSprite } from '../src/game/audio/soundManifest.gen';
+
+const PUB = join(__dirname, '../public/assets');
+const src = readFileSync(join(__dirname, '../src/game/audio/audio.ts'), 'utf8');
+const all: [string, SoundSprite][] = [
+  ...Object.entries(SOUND_MANIFEST.guns).flatMap(([k, g]) => [[`${k} nah`, g.near], [`${k} fern`, g.far]] as [string, SoundSprite][]),
+  ...Object.entries(SOUND_MANIFEST.clips),
+  ...Object.entries(SOUND_MANIFEST.steps),
+];
+
+/** Kopf des ersten MP3-Rahmens: Abtastrate, Bitrate, Kanäle */
+function mp3(file: string) {
+  const b = readFileSync(join(PUB, file));
+  let i = b.subarray(0, 3).toString() === 'ID3' ? 10 + ((b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9]) : 0;
+  while (!(b[i] === 0xff && (b[i + 1] & 0xe0) === 0xe0)) i++;
+  const kbps = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320][b[i + 2] >> 4];
+  return { rate: [44100, 48000, 32000][(b[i + 2] >> 2) & 3], kbps, mono: b[i + 3] >> 6 === 3, mpeg1: ((b[i + 1] >> 3) & 3) === 3, seconds: (b.length * 8) / (kbps * 1000) };
+}
+
+describe('Spielklänge', () => {
+  it('liegen in 48 kHz mit mindestens 160 kbit/s vor, eigene Schüsse in Stereo mit 256', () => {
+    for (const file of new Set(all.map(([, s]) => s.file))) {
+      const h = mp3(file);
+      expect(h.mpeg1, file).toBe(true);
+      expect(h.rate, file).toBe(48000);
+      expect(h.kbps, file).toBeGreaterThanOrEqual(160);
+    }
+    for (const g of Object.values(SOUND_MANIFEST.guns)) expect(mp3(g.near.file)).toMatchObject({ mono: false, kbps: 256 });
+  });
+
+  it('passen in ihre Datei und überschneiden sich nicht', () => {
+    const used = new Map<string, [number, number, string][]>();
+    for (const [name, s] of all) {
+      const a = s.start ?? 0,
+        e = a + s.slot * s.count;
+      expect(e, name).toBeLessThanOrEqual(mp3(s.file).seconds + 0.1);
+      for (const [b, f, other] of used.get(s.file) ?? []) expect(e <= b + 0.001 || a >= f - 0.001, `${name} überschneidet ${other}`).toBe(true);
+      used.set(s.file, [...(used.get(s.file) ?? []), [a, e, name]]);
+    }
+  });
+
+  it('jede Schusswaffe hat eigene Aufnahmen in mehreren Varianten', () => {
+    for (const w of WEAPONS) {
+      if (w.category === 'knife' || w.category === 'grenade') continue;
+      expect(SOUND_MANIFEST.guns[w.id]?.near.count, w.id).toBeGreaterThanOrEqual(4);
+      expect(SOUND_MANIFEST.guns[w.id]?.far.count, w.id).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('jeder im Code abgespielte Klangname ist vorhanden', () => {
+    const names = [...src.matchAll(/(?:\bplay|\bclip|\bat)\(([^;{]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]));
+    expect(names.length).toBeGreaterThan(35);
+    for (const n of new Set(names)) if (!['knife', 'shotgun', 'sniper', 'grenade', 'magnum', 'metal', 'ak', 'smg'].includes(n)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
+    for (const s of ['stone', 'tile', 'wood', 'metal', 'dirt', 'snow', 'glass']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
+    for (const s of ['hover', 'click', 'error', 'buy', 'round', 'ready']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
+  });
+
+  it('zusammen unter 12 MB', () => {
+    const sum = [...new Set(all.map(([, s]) => s.file))].reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
+    expect(sum).toBeLessThan(12e6);
+  });
+});
+
+describe('Piepsen der Bombe', () => {
+  /** Dämpfung in dB wie im Panner (inverse, rolloff 1,1) und in out() bei Verdeckung */
+  const level = (dist: number, wallGain: number) => 20 * Math.log10(BOMB_BEEP.gain * (BOMB_BEEP.ref / (BOMB_BEEP.ref + 1.1 * Math.max(0, dist - BOMB_BEEP.ref))) * wallGain ** BOMB_BEEP.occ);
+  it('bleibt auf dem ganzen Platz laut, auch hinter dicken Wänden', () => {
+    expect(level(20, 1)).toBeGreaterThan(0);
+    expect(level(20, 0.55)).toBeGreaterThan(0);
+    expect(level(40, 0.15)).toBeGreaterThan(-8); // vorher −23 dB
+    expect(BOMB_BEEP.max).toBeGreaterThan(120);
+    expect(BOMB_BEEP.prio).toBe(true);
+  });
+});

@@ -561,7 +561,7 @@ export class BombMode implements GameMode {
       if (!site) return;
       if (!p.action) {
         p.action = { kind: 'plant', progress: 0 };
-        this.sim.events.push({ e: 'snd', s: 'plant', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z) });
+        this.sim.events.push({ e: 'snd', s: 'plant', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
       }
       p.action.progress += dt / this.rules.plantTime;
       if (p.action.progress >= 1) {

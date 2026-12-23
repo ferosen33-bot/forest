@@ -35,14 +35,15 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
 });
 
-test('Credits nennen die CC-BY-Autoren der Waffen-, Figuren-, Prop- und Fahrzeugmodelle', async ({ page }) => {
+test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Waffen + 4 Granaten, 8 Figuren, 2 Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps)
-  await expect(c.locator('tbody tr')).toHaveCount(45);
+  // 13 Waffen + 4 Granaten, 8 Figuren, 2 Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
+  await expect(c.locator('tbody tr')).toHaveCount(69);
+  for (const a of ['CGEffex', 'IlDucci', 'InspectorJ', 'tberger2168', 'Nanashi', 'CC BY 3.0', 'FSD50K']) await expect(c).toContainText(a);
   await expect(c).toContainText('Berk Gedik');
   for (const a of ['R.Linden', 'Yaroslav Dubovikov', 'Вячеслав', 'Lyskilde', 'Mehdi Shahsavan', 'Mkc', 'sixonetwo']) await expect(c).toContainText(a);
   await expect(c).toContainText('evolveduk');

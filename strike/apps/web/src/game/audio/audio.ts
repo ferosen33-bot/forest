@@ -23,11 +23,10 @@ interface LiveEmitter {
 
 /**
  * Audio-Engine (WebAudio).
- * - Schüsse, Nachladen, Ziehen, Leerklicken und Schritte: echte Aufnahmen (CC0, siehe CREDITS.md),
- *   aufbereitet von tools/assets/prepare_sounds.py; Schüsse je Waffe in Nah- und Fernvariante,
- *   je Klang mehrere Varianten + leichte Tonhöhenstreuung gegen Wiederholung.
- * - Alles andere (Explosionen, UI, Zombies …) sowie der Rückfall, solange Samples nicht geladen sind:
- *   prozedurale Synthese.
+ * - Alle Spielklänge sind fertig gemischte Aufnahmen in 48 kHz (Quellen: CREDITS.md), aufbereitet von
+ *   tools/assets/prepare_sounds.py; Schüsse je Waffe in Nah- (Stereo) und Fernvariante, je Klang mehrere
+ *   Varianten + leichte Tonhöhenstreuung gegen Wiederholung. play() spielt einen Klang nach Namen.
+ * - Synthese nur noch für Klangquellen der Map (Brummen, Knistern) und bis die Aufnahmen geladen sind.
  * Räumlich über HRTF-Panner, Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
  * - Umgebungsatmo je Map (ambience.ts): CC0-Flächen als nahtlose Schleifen (Stereo durch zwei versetzte
  *   Abspielköpfe), prozedurales Windpfeifen, zufällige räumliche Einzelgeräusche; drinnen gedämpft.
@@ -38,6 +37,32 @@ interface LiveEmitter {
 type Vec = { x: number; y: number; z: number };
 /** Grundpegel der Umgebungsatmo relativ zur Einstellung (gemessen: ≈ −34 dBFS RMS bei 70 %, draußen) */
 const AMB_LEVEL = 1.5;
+
+/** Vorlauf der Mechanik-Klänge: das Hauptereignis (Einrasten, Klick) sitzt so viele Sekunden nach dem Anfang */
+const PRE = 0.03;
+/** Tiefpass „offenes Ohr“ (Hz) */
+const OPEN_EAR = 22000;
+
+export interface PlayOpts {
+  gain?: number;
+  rate?: number;
+  variant?: number;
+  /** Zeitpunkt (Audio-Uhr); ohne = sofort */
+  at?: number;
+  /** Abstand voller Lautstärke und größter Hörabstand (m) */
+  ref?: number;
+  max?: number;
+  /** nicht dem Stimmenlimit opfern */
+  prio?: boolean;
+  /** wie stark Wände dämpfen: 1 = wie gerechnet, 0 = gar nicht */
+  occ?: number;
+  /** Anteil in den Raumhall */
+  send?: number;
+  bus?: 'sfx' | 'ui';
+}
+
+/** Die Bombe muss über den ganzen Platz und durch Wände zu orten sein */
+export const BOMB_BEEP = { gain: 1.5, ref: 20, max: 200, prio: true, occ: 0.22, send: 0.12 } as const;
 
 /** Weiche Kennlinie: bis etwa halbe Aussteuerung unverändert, darüber sanft begrenzt */
 function softClip() {
@@ -50,6 +75,18 @@ function softClip() {
   return c;
 }
 
+/** Begrenzer-Kennlinie für Eingang × 0,25 (also bis zum Vierfachen der Vollaussteuerung) */
+function ceiling() {
+  const n = 8193;
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * 4,
+      a = Math.abs(x);
+    c[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+  }
+  return c;
+}
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -58,7 +95,10 @@ export class AudioEngine {
   private comp!: DynamicsCompressorNode;
   private noise!: AudioBuffer;
   private listenerPos: Vec = { x: 0, y: 0, z: 0 };
-  private ringing: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private ringing: { osc: OscillatorNode[]; gain: GainNode } | null = null;
+  /** Gehör: Tiefpass über allem, schließt nach Blendgranaten und nahen Explosionen */
+  private muffle!: BiquadFilterNode;
+  private safety!: WaveShaperNode;
   /** Verdeckung zwischen Hörer und Quelle (vom Spiel gesetzt, siehe acoustics.ts) */
   occlusion: (a: Vec, b: Vec) => Occlusion | null = () => null;
   private voices = 0;
@@ -113,14 +153,23 @@ export class AudioEngine {
     this.sfx.connect(this.comp);
     this.ui.connect(this.comp);
     this.comp.connect(this.master);
-    this.master.connect(this.ctx.destination);
+    this.muffle = this.ctx.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = OPEN_EAR;
+    this.muffle.Q.value = 0.4;
+    // Letzte Sicherung ohne Verzögerung: bis 0,7 unverändert, darüber weich gegen 1 – nie hartes Übersteuern
+    const half = this.ctx.createGain();
+    half.gain.value = 0.25;
+    this.safety = this.ctx.createWaveShaper();
+    this.safety.curve = ceiling();
+    this.master.connect(this.muffle).connect(half).connect(this.safety).connect(this.ctx.destination);
     // Schüsse laufen am Kompressor vorbei: Der verzögert um 6 ms, drückt den Knall und jedes andere Geräusch weg.
     // Spitzen begrenzt stattdessen eine weiche Kennlinie ohne Verzögerung.
     this.gunBus = this.ctx.createGain();
     const air = this.ctx.createBiquadFilter();
     air.type = 'highshelf';
     air.frequency.value = 2600;
-    air.gain.value = 6;
+    air.gain.value = 1.5;
     this.shotClip = this.ctx.createWaveShaper();
     this.shotClip.curve = softClip();
     this.gunOut = this.ctx.createGain();
@@ -862,14 +911,23 @@ export class AudioEngine {
     }
     last.connect(g).connect(dst);
     const v = o.variant ?? Math.floor(Math.random() * sp.count);
-    src.start(Math.max(t, this.ctx.currentTime), (v % sp.count) * sp.slot, sp.slot);
+    src.start(Math.max(t, this.ctx.currentTime), (sp.start ?? 0) + (v % sp.count) * sp.slot, sp.slot);
     this.voices++;
     src.onended = () => this.voices--;
     return true;
   }
 
-  private clip(name: string, dst: AudioNode, t: number, o: { gain?: number; rate?: number } = {}) {
+  private clip(name: string, dst: AudioNode, t: number, o: { gain?: number; rate?: number; variant?: number } = {}) {
     return this.sprite(SOUND_MANIFEST.clips[name], dst, t, o);
+  }
+
+  /** Einen Klang nach Namen abspielen, an einem Ort (pos) oder direkt am Ohr (null). false = nicht geladen oder zu weit weg. */
+  play(name: string, pos: Vec | null, o: PlayOpts = {}): boolean {
+    if (!this.ctx) return false;
+    const n = this.out(pos, o.ref ?? 1.6, o.max ?? 30, o.gain ?? 1, o);
+    if (!n) return false;
+    if (o.send) this.send(n.node, o.send * n.wet);
+    return this.clip(name, n.node, Math.max(o.at ?? 0, this.ctx.currentTime) + n.delay, o);
   }
 
   applyVolumes() {
@@ -877,7 +935,7 @@ export class AudioEngine {
     const s = settings.get();
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
-    this.gunOut.gain.value = s.sfxVolume * 0.42;
+    this.gunOut.gain.value = s.sfxVolume * 0.58;
     this.ui.gain.value = s.uiVolume;
     this.radioBus.gain.value = s.radioVolume;
     this.applyMusicGain();
@@ -908,15 +966,15 @@ export class AudioEngine {
   }
 
   /** Ausgangskette für einen Klang an Position pos (null = nicht räumlich, z. B. eigene Waffe). */
-  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1, shot = false): { node: AudioNode; delay: number; far: number } | null {
+  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1, { shot = false, prio = false, occ: wall = 1, bus = 'sfx' }: { shot?: boolean; prio?: boolean; occ?: number; bus?: 'sfx' | 'ui' } = {}): { node: AudioNode; delay: number; far: number; wet: number } | null {
     if (!this.ctx) return null;
     // Eigene Geräusche fallen nie weg, auch nicht im größten Gefecht
-    if (pos && this.voices > 48) return null;
+    if (pos && !prio && this.voices > 56) return null;
     const g = this.ctx.createGain();
     g.gain.value = gain;
     if (!pos) {
-      g.connect(shot ? this.gunBus : this.sfx);
-      return { node: g, delay: 0, far: 0 };
+      g.connect(shot ? this.gunBus : this[bus]);
+      return { node: g, delay: 0, far: 0, wet: 1 };
     }
     const dx = pos.x - this.listenerPos.x,
       dy = pos.y - this.listenerPos.y,
@@ -928,7 +986,7 @@ export class AudioEngine {
     p.distanceModel = 'inverse';
     p.refDistance = refDist;
     p.maxDistance = maxDist;
-    p.rolloffFactor = 1.1;
+    p.rolloffFactor = shot ? 0.65 : 1.1; // Schüsse tragen weiter
     if (p.positionX) {
       p.positionX.value = pos.x;
       p.positionY.value = pos.y;
@@ -942,14 +1000,17 @@ export class AudioEngine {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
       const air = Math.max(1500, 9000 - dist * 90);
-      lp.frequency.value = occ ? Math.min(air, occ.lp) : air;
+      // `wall` < 1: durchdringende Klänge verlieren weniger Höhen und Pegel
+      lp.frequency.value = occ ? Math.min(air, occ.lp * Math.pow(9000 / Math.min(9000, occ.lp), 1 - wall)) : air;
       g.connect(lp);
       last = lp;
-      if (occ) g.gain.value *= occ.gain;
+      if (occ) g.gain.value *= Math.pow(occ.gain, wall);
     }
     last.connect(p);
     p.connect(shot ? this.shotClip : this.sfx);
-    return { node: g, delay: dist / 343, far: Math.min(1, dist / 80) };
+    // Hall fällt langsamer ab als der direkte Schall
+    const wet = Math.sqrt(refDist / (refDist + 1.1 * Math.max(0, dist - refDist)));
+    return { node: g, delay: dist / 343, far: Math.min(1, dist / 80), wet };
   }
 
   private noiseSrc(t: number, dur: number) {
@@ -1003,431 +1064,321 @@ export class AudioEngine {
   // ------------------------------------------------------------------ Waffen
 
   gunshot(def: WeaponDef, pos: Vec | null, own: boolean) {
-    const o = this.out(pos, own ? 1 : 3, 220, own ? 0.85 : 1.5, true);
+    if (def.category === 'knife') {
+      this.play('knife_swing', pos, { gain: own ? 0.85 : 1, ref: 2, max: 25 });
+      return;
+    }
+    const o = this.out(pos, own ? 1 : 6, 260, own ? 0.9 : 0.95, { shot: true });
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
-    const S = def.sound;
     const far = o.far;
-    if (def.category === 'knife') {
-      this.burst(o.node, t, { type: 'bandpass', freq: 2400, q: 1.2, peak: 0.4, decay: 0.12, attack: 0.02 });
-      return;
-    }
     const gs = SOUND_MANIFEST.guns[def.id];
-    this.send(o.node, own ? 0.14 : 0.2 * (1 - far * 0.5));
-    const rate = 0.97 + Math.random() * 0.06;
+    this.send(o.node, own ? 0.1 : 0.22 * o.wet);
+    const rate = 0.985 + Math.random() * 0.03;
     // Nah-/Fernaufnahme überblenden (ab ~15 m zunehmend die Fernaufnahme mit Hall der Umgebung)
     const mix = own ? 0 : Math.min(1, Math.max(0, (far * 80 - 15) / 45));
-    const nearOk = mix < 1 && this.sprite(gs?.near, o.node, t, { gain: 1 - mix * 0.7, rate });
-    const farOk = mix > 0 && this.sprite(gs?.far, o.node, t, { gain: 0.35 + mix * 0.9, rate, filter: 12000 - mix * 7000 });
-    if (nearOk || farOk) {
-      if (own) {
-        // Körperschall am eigenen Ohr: kurzer tiefer Impuls (die Aufnahmen sind von vorn mikrofoniert)
-        this.tone(o.node, t, { type: 'sine', f0: 95 * S.pitch, f1: 38, peak: 0.22 * S.body, decay: 0.1 });
-        // Peitschender Anriss und der Verschluss, der vor und zurück schlägt: das Trockene, Mechanische am eigenen Schuss
-        this.burst(o.node, t, { type: 'highpass', freq: 2800, peak: 0.55 * S.crack, attack: 0.0004, decay: 0.022 });
-        if (def.id !== 'magnum' && !(def.fireInterval > 0.6)) {
-          const k = Math.min(1, def.fireInterval / 0.1);
-          this.burst(o.node, t + 0.028 * k, { type: 'bandpass', freq: 3600, q: 3.5, peak: 0.42, attack: 0.0005, decay: 0.016 });
-          this.burst(o.node, t + 0.058 * k, { type: 'bandpass', freq: 2300, q: 3, peak: 0.36, attack: 0.0005, decay: 0.022 });
-        }
-        this.afterShot(def, o.node, t);
-      }
-      return;
+    // eigene Schüsse: nie zweimal dieselbe Aufnahme hintereinander
+    const n = gs?.near.count ?? 1;
+    if (own) this.lastShotVar = (this.lastShotVar + 1 + Math.floor(Math.random() * Math.max(1, n - 1))) % n;
+    const nearOk = mix < 1 && this.sprite(gs?.near, o.node, t, { gain: 1 - mix * 0.7, rate, variant: own ? this.lastShotVar : undefined });
+    const farOk = mix > 0 && this.sprite(gs?.far, o.node, t, { gain: 0.6 + mix * 1.3, rate, filter: 13000 - mix * 7000 });
+    if (!nearOk && !farOk) this.burst(o.node, t, { type: 'lowpass', freq: 2400, q: 0.7, peak: 0.9, decay: 0.22 }); // Aufnahmen laden noch
+    if (own) this.afterShot(def, t);
+  }
+  private lastShotVar = 0;
+
+  /** Nach dem eigenen Schuss: Repetieren (Pumpgun, Repetierer) und die Hülse, die neben einem aufschlägt */
+  private afterShot(def: WeaponDef, t: number) {
+    const shotgun = def.category === 'shotgun';
+    const manual = (shotgun || def.category === 'sniper') && !def.auto && def.fireInterval >= 0.6;
+    let drop = t + 0.36 + Math.random() * 0.12;
+    if (manual) {
+      const at = t + def.fireInterval * 0.35 - PRE;
+      this.play(shotgun ? 'rack' : 'bolt', null, { gain: 0.95, at });
+      drop = at + 0.62;
     }
-    // Rückfall: Synthese
-    // Knall (nah hell, fern dumpf)
-    this.burst(o.node, t, { type: 'highpass', freq: 1800 * S.pitch * (1 - far * 0.6), peak: 0.9 * S.crack * (1 - far * 0.5), decay: 0.05 });
-    // Körper
-    this.burst(o.node, t, { type: 'lowpass', freq: 900 * S.pitch, q: 1.4, peak: 1.1 * S.body, decay: 0.12 + S.body * 0.08 });
-    this.tone(o.node, t, { type: 'sine', f0: 140 * S.pitch, f1: 45, peak: 0.9 * S.body, decay: 0.16 });
-    // Nachhall
-    this.burst(o.node, t + 0.02, { type: 'bandpass', freq: 500 + 400 * S.pitch, q: 0.5, peak: 0.25 * S.tail * (0.6 + far), attack: 0.02, decay: 0.4 + S.tail * 0.6 });
-    if (own) this.afterShot(def, o.node, t);
-  }
-
-  /** Repetieren nach dem Schuss (Pumpgun, Repetierer) */
-  private afterShot(def: WeaponDef, dst: AudioNode, t: number) {
-    if (def.category !== 'shotgun' && def.category !== 'sniper') return;
-    if (def.auto || def.fireInterval < 0.6) return;
-    const at = t + def.fireInterval * 0.35;
-    if (!this.clip(def.category === 'shotgun' ? 'rack' : 'bolt', dst, at, { gain: 0.7 })) this.mechClick(dst, at, 2);
-  }
-
-  private mechClick(dst: AudioNode, t: number, n: number) {
-    for (let i = 0; i < n; i++) this.burst(dst, t + i * 0.09, { type: 'bandpass', freq: 3200 - i * 900, q: 4, peak: 0.25, decay: 0.03 });
+    if (def.id === 'magnum') return; // die Hülsen bleiben in der Trommel (siehe reload)
+    const small = def.category === 'pistol' || def.category === 'smg';
+    this.play(shotgun ? 'casing_shell' : small ? 'casing' : 'casing_rifle', null, { gain: 0.5 + Math.random() * 0.25, rate: 0.94 + Math.random() * 0.12, at: drop });
   }
 
   /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
   reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent) {
-    const o = this.out(pos, 1, 20, 0.7);
+    const o = this.out(pos, 1.6, 26, pos ? 1.3 : 0.85);
     if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
+    const t0 = this.ctx!.currentTime + o.delay - PRE;
     const rt = def.reloadTime;
     const c = def.category;
     const empty = spent >= def.magSize;
-    let ok: boolean;
+    const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + rt * k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
     if (def.id === 'magnum') {
       // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – Schnelllader hinein – Trommel zu
       const E = REVOLVER_RELOAD;
-      ok = this.clip('dry', o.node, t + rt * (E.open - 0.03), { rate: 0.85 });
-      this.clip('pistol_out', o.node, t + rt * (E.eject - 0.03), { rate: 1.15, gain: 0.8 });
-      for (let i = 0; i < Math.min(6, spent); i++) this.burst(o.node, t + rt * E.eject + 0.42 + i * 0.045 + Math.random() * 0.04, { type: 'bandpass', freq: 5200 + Math.random() * 2600, q: 14, peak: 0.14, decay: 0.07 });
-      this.clip('pistol_in', o.node, t + rt * (E.insert - 0.03), { rate: 0.92 });
-      this.clip('dry', o.node, t + rt * (E.close - 0.02), { rate: 0.7, gain: 1.2 });
+      at('dry', E.open, { rate: 0.82, gain: 1.9 });
+      at('pistol_out', E.eject, { rate: 1.12, gain: 0.9 });
+      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + rt * E.eject + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
+      at('pistol_in', E.insert, { rate: 0.92 });
+      at('dry', E.close, { rate: 0.68, gain: 2.6 });
     } else if (c === 'pistol') {
       const E = RELOAD.pistol;
-      ok = this.clip('pistol_out', o.node, t + rt * E.out);
-      this.clip('pistol_in', o.node, t + rt * E.in);
-      if (empty) this.clip('rifle_bolt', o.node, t + rt * E.bolt - 0.02, { rate: 1.45, gain: 0.7 }); // Schlitten schnellt vor
+      at('pistol_out', E.out);
+      at('pistol_in', E.in);
+      if (empty) at('pistol_slide', E.bolt);
     } else if (c === 'shotgun') {
       // eine Patrone je Klick, passend zur Hand
-      ok = true;
-      for (const at of shellTimes(Math.max(1, loaded))) ok = this.clip('shell', o.node, t + rt * at - 0.08, { rate: 0.95 + Math.random() * 0.1 }) && ok;
-      if (empty) this.clip('rack', o.node, t + rt * RELOAD.shells.bolt);
+      for (const k of shellTimes(Math.max(1, loaded))) this.clip('shell', o.node, t0 + rt * k, { rate: 0.95 + Math.random() * 0.1 });
+      if (empty) at('rack', RELOAD.shells.bolt);
     } else {
       // Magazin raus – rein – Durchladen (nur wenn leergeschossen)
       const E = RELOAD.mag;
-      ok = this.clip('rifle_out', o.node, t + rt * E.out);
-      this.clip('rifle_in', o.node, t + rt * E.in);
-      if (empty) this.clip(c === 'sniper' ? 'bolt' : 'rifle_bolt', o.node, t + rt * E.bolt);
+      const rate = c === 'smg' ? 1.08 : c === 'sniper' ? 0.93 : def.id === 'ak' ? 0.96 : 1;
+      at('rifle_out', E.out, { rate });
+      at('rifle_in', E.in, { rate });
+      if (empty) at(c === 'sniper' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
     }
-    if (ok) return;
-    this.mechClick(o.node, t + 0.15, 1);
-    this.burst(o.node, t + rt * 0.35, { type: 'bandpass', freq: 1400, q: 2, peak: 0.3, decay: 0.06 }); // Magazin raus
-    this.burst(o.node, t + rt * 0.7, { type: 'bandpass', freq: 1800, q: 3, peak: 0.35, decay: 0.05 }); // Magazin rein
-    this.mechClick(o.node, t + rt * 0.88, 2); // Durchladen
   }
 
   dry(pos: Vec | null) {
-    const o = this.out(pos, 1, 10, 0.6);
-    if (o && !this.clip('dry', o.node, this.ctx!.currentTime + o.delay)) this.burst(o.node, this.ctx!.currentTime, { type: 'bandpass', freq: 4000, q: 6, peak: 0.4, decay: 0.03 });
+    this.play('dry', pos, { gain: 1.1, max: 12 });
   }
 
-  draw(pos: Vec | null) {
-    const o = this.out(pos, 1, 12, 0.45);
-    if (o && !this.clip('draw', o.node, this.ctx!.currentTime + o.delay + 0.02, { rate: 0.95 + Math.random() * 0.1 })) this.mechClick(o.node, this.ctx!.currentTime + 0.05, 2);
+  /** Waffe ziehen; Messer und Granaten klingen anders als eine Schusswaffe */
+  draw(pos: Vec | null, def?: WeaponDef | null) {
+    const name = def?.category === 'knife' ? 'knife_draw' : def?.category === 'grenade' ? 'pin' : 'draw';
+    this.play(name, pos, { gain: 0.85, rate: (def?.category === 'pistol' ? 1.1 : 1) * (0.96 + Math.random() * 0.08), max: 14 });
+  }
+
+  throwNade(pos: Vec | null) {
+    this.play('throw', pos, { gain: 0.9, max: 14 });
   }
 
   // ------------------------------------------------------------------ Bewegung
 
+  private stepNo = 0;
   footstep(pos: Vec, surface: SurfaceClass, own: boolean, loudness = 1) {
-    const o = this.out(own ? null : pos, 2, 40, (own ? 0.18 : 0.7) * loudness);
+    const o = this.out(own ? null : pos, 2.4, 42, (own ? 0.33 : 1.6) * loudness);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
-    const v = 0.85 + Math.random() * 0.3;
-    const map: Record<SurfaceClass, string> = { stone: 'stone', tile: 'stone', glass: 'stone', dirt: 'dirt', snow: 'snow', metal: 'metal', wood: 'wood' };
-    if (this.sprite(SOUND_MANIFEST.steps[map[surface]], o.node, t, { rate: (surface === 'tile' ? 1.12 : 1) * (0.94 + Math.random() * 0.12), gain: surface === 'metal' ? 0.8 : 1 })) return;
-    switch (surface) {
-      case 'metal':
-        this.burst(o.node, t, { type: 'bandpass', freq: 900 * v, q: 6, peak: 0.6, decay: 0.12 });
-        this.burst(o.node, t, { type: 'highpass', freq: 3000, peak: 0.25, decay: 0.04 });
-        break;
-      case 'wood':
-        this.burst(o.node, t, { type: 'lowpass', freq: 500 * v, q: 2, peak: 0.7, decay: 0.08 });
-        break;
-      case 'snow':
-        this.burst(o.node, t, { type: 'bandpass', freq: 2200 * v, q: 0.6, peak: 0.35, attack: 0.015, decay: 0.12 });
-        break;
-      case 'glass':
-      case 'tile':
-        this.burst(o.node, t, { type: 'bandpass', freq: 1600 * v, q: 3, peak: 0.5, decay: 0.05 });
-        break;
-      case 'dirt':
-        this.burst(o.node, t, { type: 'bandpass', freq: 1100 * v, q: 0.7, peak: 0.45, attack: 0.008, decay: 0.09 });
-        break;
-      default:
-        this.burst(o.node, t, { type: 'bandpass', freq: 1300 * v, q: 1.2, peak: 0.55, decay: 0.06 });
-        this.burst(o.node, t, { type: 'lowpass', freq: 220, q: 1, peak: 0.35, decay: 0.05 });
-    }
+    const sp = SOUND_MANIFEST.steps[surface === 'glass' ? 'tile' : surface] ?? SOUND_MANIFEST.steps.stone;
+    // linker und rechter Fuß leicht verschieden, nie zweimal derselbe Schritt
+    this.stepNo++;
+    this.sprite(sp, o.node, t, { rate: (this.stepNo % 2 ? 0.98 : 1.03) * (0.96 + Math.random() * 0.08), gain: 0.88 + Math.random() * 0.24, variant: own ? this.stepNo * 3 + (this.stepNo >> 3) : undefined });
+    if (own && this.stepNo % 2) this.clip('gear', o.node, t + 0.02, { gain: 1.1, rate: 0.95 + Math.random() * 0.1 });
   }
 
   surfaceOf(mat: MaterialId | null): SurfaceClass {
     return mat ? (MATERIALS[mat]?.surface ?? 'stone') : 'stone';
   }
 
-  jump(pos: Vec, own: boolean) {
-    const o = this.out(own ? null : pos, 2, 25, own ? 0.15 : 0.4);
-    if (o) this.burst(o.node, this.ctx!.currentTime + o.delay, { type: 'bandpass', freq: 700, q: 1, peak: 0.4, decay: 0.07 });
+  jump(pos: Vec, own: boolean, surface: SurfaceClass = 'stone') {
+    this.play('gear', own ? null : pos, { gain: own ? 0.7 : 1.4, ref: 2, max: 25 });
+    this.footstep(pos, surface, own, 0.7);
   }
-  land(pos: Vec, own: boolean, hard: boolean) {
-    const o = this.out(own ? null : pos, 2, 30, own ? 0.3 : 0.7);
+
+  land(pos: Vec, own: boolean, hard: boolean, surface: SurfaceClass = 'stone') {
+    const o = this.out(own ? null : pos, 2.4, 40, own ? 0.55 : 1.8);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
-    this.sprite(SOUND_MANIFEST.steps.stone, o.node, t, { rate: 0.78, gain: hard ? 1 : 0.7, filter: 2500 });
-    this.burst(o.node, t, { type: 'lowpass', freq: 320, q: 1.2, peak: hard ? 1 : 0.6, decay: 0.12 });
+    const sp = SOUND_MANIFEST.steps[surface === 'glass' ? 'tile' : surface] ?? SOUND_MANIFEST.steps.stone;
+    this.sprite(sp, o.node, t, { rate: 0.82, gain: hard ? 1.2 : 0.85 });
+    this.sprite(sp, o.node, t + 0.035, { rate: 0.95, gain: 0.6 });
+    this.clip('gear', o.node, t, { gain: 1.2 });
+    if (hard) this.clip('bodyfall', o.node, t, { gain: 0.5, rate: 1.25 });
+  }
+
+  /** Körper schlägt auf dem Boden auf */
+  bodyFall(pos: Vec, delay = 0.55) {
+    if (this.ctx) this.play('bodyfall', pos, { gain: 1.1, ref: 2.5, max: 35, at: this.ctx.currentTime + delay, rate: 0.95 + Math.random() * 0.1 });
   }
 
   // ------------------------------------------------------------------ Treffer / Feedback
 
   /**
-   * Trefferton. Kopfschuss: heller Metallton; Abschuss: tiefer Schlag plus Zweiklang, der mit jedem weiteren
+   * Trefferton. Kopfschuss: heller Helmtreffer; Abschuss: tiefer Schlag plus Zweiklang, der mit jedem weiteren
    * Abschuss der Runde (`streak`) eine Stufe höher klingt.
    */
   hitmarker(headshot: boolean, kill: boolean, streak = 0) {
-    if (!this.ctx) return;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.35;
-    g.connect(this.ui);
-    const t = this.ctx.currentTime;
-    if (headshot) {
-      this.tone(g, t, { type: 'triangle', f0: 1800, f1: 1500, peak: 0.6, decay: 0.12 });
-      this.tone(g, t, { type: 'sine', f0: 4320, peak: 0.22, decay: 0.16 });
-      this.burst(g, t, { type: 'highpass', freq: 5000, peak: 0.35, decay: 0.02 });
-    } else this.burst(g, t, { type: 'bandpass', freq: 2600, q: 3, peak: 0.6, decay: 0.03 });
+    this.play(headshot ? 'headshot' : 'hit', null, { gain: headshot ? 1 : 0.95, bus: 'ui' });
     if (!kill) return;
-    if (!streak) {
-      this.tone(g, t + 0.06, { type: 'sine', f0: 880, f1: 660, peak: 0.4, decay: 0.18 });
-      return;
-    }
-    // Dur-Pentatonik aufwärts, ab dem 5. Abschuss gleichbleibend
-    const f = 523 * 2 ** ([0, 2, 4, 7, 12][Math.min(streak, 5) - 1] / 12);
-    this.tone(g, t + 0.01, { type: 'sine', f0: 170, f1: 46, peak: 1, decay: 0.2 });
-    this.burst(g, t + 0.01, { type: 'lowpass', freq: 900, peak: 0.5, decay: 0.05 });
-    this.tone(g, t + 0.07, { type: 'sine', f0: f, peak: 0.42, attack: 0.004, decay: 0.3 });
-    this.tone(g, t + 0.07, { type: 'triangle', f0: f * 2, peak: 0.12, attack: 0.004, decay: 0.2 });
-    this.tone(g, t + 0.14, { type: 'sine', f0: f * 1.5, peak: 0.36, attack: 0.004, decay: 0.42 });
+    if (streak) this.play('kill', null, { gain: 0.72, bus: 'ui', variant: Math.min(streak, 5) - 1 });
+    else this.play('assist', null, { gain: 0.8, bus: 'ui' });
+  }
+
+  /** Kugel trifft einen Körper; Messer schneidet hörbar anders */
+  flesh(pos: Vec, knife = false) {
+    this.play(knife ? 'knife_hit' : 'flesh', pos, { gain: knife ? 1.2 : 1.5, ref: 2.5, max: 45, rate: 0.95 + Math.random() * 0.1 });
   }
 
   hurt(heavy: boolean) {
-    if (!this.ctx) return;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.5;
-    g.connect(this.sfx);
-    const t = this.ctx.currentTime;
-    this.burst(g, t, { type: 'lowpass', freq: 380, q: 2, peak: heavy ? 1 : 0.6, decay: 0.15 });
+    this.play('hurt', null, { gain: heavy ? 0.85 : 0.55, rate: heavy ? 0.92 : 1.02 });
   }
 
   bulletBy(pos: Vec) {
-    const o = this.out(pos, 1, 6, 0.4);
-    if (o) this.burst(o.node, this.ctx!.currentTime, { type: 'bandpass', freq: 3200, q: 2, peak: 0.5, attack: 0.01, decay: 0.06 });
+    this.play('flyby', pos, { gain: 1, ref: 1.4, max: 8, rate: 0.95 + Math.random() * 0.12 });
   }
 
   private impactBudget = { t: 0, n: 0 };
-  /**
-   * Geschoss-Einschlag je Material: Körper aus der passenden Schritt-Aufnahme (hoch gepitcht, kurz),
-   * dazu synthetischer Knall, Material-Schicht (Klingeln/Splittern/Knirschen), gelegentlich ein Querschläger
-   * und nachrieselnde Splitter. Schrotladungen erzeugen viele Treffer gleichzeitig: höchstens 4 pro 50 ms.
-   */
+  /** Geschoss-Einschlag je Material, gelegentlich mit Querschläger. Schrotladungen treffen vielfach: höchstens 4 pro 50 ms. */
   impact(pos: Vec, surface: SurfaceClass) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (now - this.impactBudget.t > 0.05) this.impactBudget = { t: now, n: 0 };
     if (++this.impactBudget.n > 4) return;
-    const o = this.out(pos, 1.5, 45, 0.42);
-    if (!o) return;
-    const t = now + o.delay;
-    const r = Math.random;
-    const step = SOUND_MANIFEST.steps[surface === 'tile' ? 'stone' : surface === 'glass' ? 'stone' : surface] ?? SOUND_MANIFEST.steps.stone;
-    switch (surface) {
-      case 'metal':
-        this.sprite(step, o.node, t, { rate: 1.5 + r() * 0.4, gain: 0.8 });
-        this.burst(o.node, t, { type: 'highpass', freq: 3500, peak: 0.55, decay: 0.025 });
-        // Blech klingt nach (zwei leicht verstimmte Teiltöne)
-        this.tone(o.node, t, { type: 'triangle', f0: 1900 + r() * 1400, f1: 1500, peak: 0.22, decay: 0.22 });
-        this.tone(o.node, t, { type: 'sine', f0: 3100 + r() * 1800, peak: 0.12, decay: 0.14 });
-        if (r() < 0.3) this.ricochet(o.node, t + 0.01);
-        break;
-      case 'glass':
-        this.burst(o.node, t, { type: 'highpass', freq: 3000, peak: 0.6, decay: 0.05 });
-        // Splitter: mehrere kurze hohe Klänge, zeitlich gestreut
-        for (let i = 0; i < 6; i++) this.tone(o.node, t + 0.01 + r() * 0.25, { type: 'sine', f0: 4200 + r() * 4000, peak: 0.05 + r() * 0.06, decay: 0.05 + r() * 0.08 });
-        this.burst(o.node, t + 0.02, { type: 'bandpass', freq: 6000, q: 0.6, peak: 0.25, decay: 0.3 });
-        break;
-      case 'wood':
-        this.sprite(step, o.node, t, { rate: 1.35 + r() * 0.3, gain: 1 });
-        this.burst(o.node, t, { type: 'bandpass', freq: 900, q: 1.4, peak: 0.6, decay: 0.05 });
-        // Splitter-Knistern
-        this.burst(o.node, t + 0.008, { type: 'bandpass', freq: 3200, q: 2, peak: 0.25, decay: 0.07 });
-        break;
-      case 'snow':
-        this.sprite(step, o.node, t, { rate: 1.2 + r() * 0.3, gain: 0.9, filter: 5000 });
-        this.burst(o.node, t, { type: 'lowpass', freq: 900, peak: 0.45, decay: 0.08 });
-        break;
-      case 'dirt':
-        this.sprite(step, o.node, t, { rate: 1.25 + r() * 0.3, gain: 1 });
-        this.burst(o.node, t, { type: 'lowpass', freq: 1200, peak: 0.5, decay: 0.06 });
-        // nachrieselnde Erde
-        this.burst(o.node, t + 0.05, { type: 'bandpass', freq: 2500, q: 0.7, peak: 0.12, attack: 0.03, decay: 0.25 });
-        break;
-      default: {
-        // Stein, Beton, Fliesen: harter Knall, Absplitterungen, gelegentlich Querschläger
-        this.sprite(step, o.node, t, { rate: 1.6 + r() * 0.5, gain: 0.9 });
-        this.burst(o.node, t, { type: 'bandpass', freq: surface === 'tile' ? 2600 : 1700, q: 1.1, peak: 0.6, decay: 0.035 });
-        this.burst(o.node, t, { type: 'highpass', freq: 5000, peak: 0.3, decay: 0.02 });
-        for (let i = 0; i < 3; i++) this.burst(o.node, t + 0.03 + r() * 0.12, { type: 'bandpass', freq: 3000 + r() * 2500, q: 2, peak: 0.07, decay: 0.02 });
-        if (r() < 0.12) this.ricochet(o.node, t + 0.015);
-      }
-    }
-  }
-
-  /** Querschläger: sirrender, absinkender Ton mit Doppler-Eindruck */
-  private ricochet(dst: AudioNode, t: number) {
-    const f0 = 2600 + Math.random() * 1800;
-    this.tone(dst, t, { type: 'sine', f0, f1: f0 * 0.55, peak: 0.12, attack: 0.01, decay: 0.32 });
-    this.burst(dst, t, { type: 'bandpass', freq: f0, q: 8, peak: 0.1, attack: 0.01, decay: 0.25 });
+    const gain = (surface === 'metal' ? 1.25 : 0.85) / (1 + 0.35 * (this.impactBudget.n - 1));
+    this.play(surface, pos, { gain, ref: 2, max: 50, rate: 0.93 + Math.random() * 0.16 });
+    if (Math.random() < (surface === 'metal' ? 0.28 : surface === 'stone' ? 0.12 : 0)) this.play('ricochet', pos, { gain: 0.7, ref: 3, max: 50, at: now + 0.02, rate: 0.9 + Math.random() * 0.2 });
   }
 
   // ------------------------------------------------------------------ Granaten / Ziel
 
   explosion(pos: Vec) {
-    const o = this.out(pos, 8, 300, 1.4);
-    if (!o) return;
-    this.send(o.node, 0.35);
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'lowpass', freq: 600, q: 0.7, peak: 1.6, decay: 1.4 });
-    this.tone(o.node, t, { type: 'sine', f0: 80, f1: 28, peak: 1.4, decay: 0.9 });
-    this.burst(o.node, t, { type: 'highpass', freq: 2000, peak: 0.7, decay: 0.12 });
-    this.burst(o.node, t + 0.1, { type: 'bandpass', freq: 300, q: 0.4, peak: 0.4, attack: 0.1, decay: 2.2 });
+    this.play('explosion', pos, { gain: 1.1, ref: 11, max: 300, prio: true, send: 0.22, rate: 0.96 + Math.random() * 0.08 });
+    this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 9, 1.6);
+  }
+
+  /** Die Bombe geht hoch: auf der ganzen Map zu hören, Wände schlucken nur wenig */
+  bombExplosion(pos: Vec) {
+    this.play('bomb_explosion', pos, { gain: 0.9, ref: 34, max: 500, prio: true, occ: 0.3, send: 0.25 });
+    this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 24, 2.6);
   }
 
   flashbang(pos: Vec) {
-    const o = this.out(pos, 6, 120, 1.1);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'highpass', freq: 1200, peak: 1.4, decay: 0.3 });
-    this.tone(o.node, t, { type: 'square', f0: 220, f1: 60, peak: 0.6, decay: 0.2 });
+    this.play('flashbang', pos, { gain: 1.1, ref: 8, max: 140, prio: true, send: 0.2 });
   }
 
   /** Brandgranate zerspringt und fängt Feuer */
   ignite(pos: Vec) {
-    const o = this.out(pos, 5, 110, 1.1);
-    if (!o) return;
-    this.send(o.node, 0.2);
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'highpass', freq: 2600, peak: 0.55, decay: 0.09 });
-    this.tone(o.node, t, { type: 'sine', f0: 120, f1: 45, peak: 0.7, decay: 0.35 });
-    this.burst(o.node, t + 0.03, { type: 'lowpass', freq: 520, q: 0.6, peak: 1.1, attack: 0.09, decay: 0.9 });
-    this.burst(o.node, t + 0.08, { type: 'bandpass', freq: 1300, q: 0.5, peak: 0.35, attack: 0.12, decay: 0.7 });
+    this.play('ignite', pos, { gain: 0.95, ref: 6, max: 110, prio: true, send: 0.15 });
   }
 
   /** Rauch löscht das Feuer */
   fireOut(pos: Vec) {
-    const o = this.out(pos, 3, 50, 0.8);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'highpass', freq: 3200, q: 0.4, peak: 0.5, attack: 0.05, decay: 1.3 });
-    this.burst(o.node, t, { type: 'bandpass', freq: 900, q: 0.5, peak: 0.25, attack: 0.08, decay: 0.8 });
+    this.play('fire_out', pos, { gain: 1.1, ref: 3, max: 50 });
   }
 
   smokePop(pos: Vec) {
-    const o = this.out(pos, 4, 60, 0.8);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'lowpass', freq: 800, peak: 0.6, decay: 0.15 });
-    this.burst(o.node, t + 0.1, { type: 'bandpass', freq: 3000, q: 0.5, peak: 0.25, attack: 0.3, decay: 2.5 });
+    this.play('smoke', pos, { gain: 1.1, ref: 4, max: 70, prio: true });
   }
 
   bounce(pos: Vec) {
-    const o = this.out(pos, 2, 30, 0.6);
-    if (o) this.tone(o.node, this.ctx!.currentTime + o.delay, { type: 'triangle', f0: 1400, f1: 900, peak: 0.25, decay: 0.08 });
+    this.play('bounce', pos, { gain: 0.9, ref: 2.2, max: 35, rate: 0.94 + Math.random() * 0.12 });
   }
 
-  /** Ohrenpfeifen nach Blendgranate */
+  /** Dumpfes Gehör nach einer nahen Explosion: a = 0 … 1, klingt in `sec` Sekunden ab */
+  private deafen(a: number, sec: number) {
+    if (!this.ctx || a <= 0) return;
+    const f = this.muffle.frequency,
+      t = this.ctx.currentTime + 0.09;
+    f.cancelScheduledValues(t);
+    f.setTargetAtTime(9000 * Math.pow(0.07, Math.min(1, a)), t, 0.03);
+    f.setTargetAtTime(OPEN_EAR, t + sec * 0.35, sec * 0.3);
+  }
+
+  /** Ohrenpfeifen und dumpfes Gehör nach einer Blendgranate */
   setRinging(amount: number) {
     if (!this.ctx) return;
+    const t = this.ctx.currentTime;
     if (amount <= 0.01) {
+      if (!this.ringing) return;
       this.duck = 1;
       this.applyAmbGain();
-      if (this.ringing) {
-        this.ringing.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
-        const r = this.ringing;
-        setTimeout(() => r.osc.stop(), 800);
-        this.ringing = null;
-      }
+      this.muffle.frequency.setTargetAtTime(OPEN_EAR, t, 0.35);
+      this.sfx.gain.setTargetAtTime(settings.get().sfxVolume, t, 0.2);
+      const r = this.ringing;
+      r.gain.gain.setTargetAtTime(0, t, 0.3);
+      for (const o of r.osc) o.stop(t + 1.6);
+      this.ringing = null;
       return;
     }
     if (!this.ringing) {
-      const osc = this.ctx.createOscillator();
-      osc.frequency.value = 3600;
       const gain = this.ctx.createGain();
       gain.gain.value = 0;
-      osc.connect(gain).connect(this.sfx);
-      osc.start();
+      gain.connect(this.ctx.destination);
+      // zwei dicht nebeneinander liegende Töne schweben: klingt nach Ohr statt nach Testton
+      const osc = [4180, 4197, 6260].map((f, i) => {
+        const o = this.ctx!.createOscillator(),
+          g = this.ctx!.createGain();
+        o.frequency.value = f;
+        g.gain.value = i === 2 ? 0.25 : 0.5;
+        o.connect(g).connect(gain);
+        o.start();
+        return o;
+      });
       this.ringing = { osc, gain };
     }
-    this.ringing.gain.gain.setTargetAtTime(0.08 * amount, this.ctx.currentTime, 0.05);
-    this.sfx.gain.setTargetAtTime(settings.get().sfxVolume * (1 - amount * 0.8), this.ctx.currentTime, 0.1);
+    const s = settings.get();
+    this.ringing.gain.gain.setTargetAtTime(0.05 * amount * s.sfxVolume * s.masterVolume, t, 0.05);
+    this.muffle.frequency.setTargetAtTime(9000 * Math.pow(0.06, amount), t, 0.04);
+    this.sfx.gain.setTargetAtTime(s.sfxVolume * (1 - amount * 0.55), t, 0.1);
     this.duck = 1 - amount * 0.8;
     this.applyAmbGain();
   }
 
+  /**
+   * Piepsen der gelegten Bombe. Muss man auf dem ganzen Platz und in den Zugängen hören und orten können: große
+   * Reichweite, Wände dämpfen nur gering, fällt nie dem Stimmenlimit zum Opfer.
+   */
   beep(pos: Vec, urgent: boolean) {
-    const o = this.out(pos, 4, 70, 0.6);
-    if (o) this.tone(o.node, this.ctx!.currentTime + o.delay, { type: 'square', f0: urgent ? 1900 : 1600, peak: 0.25, decay: 0.07 });
+    if (this.play(urgent ? 'beep_urgent' : 'beep', pos, BOMB_BEEP)) return;
+    const o = this.out(pos, BOMB_BEEP.ref, BOMB_BEEP.max, 0.5, BOMB_BEEP);
+    if (o) this.tone(o.node, this.ctx!.currentTime + o.delay, { type: 'square', f0: urgent ? 2637 : 2093, peak: 0.5, decay: 0.09 }); // Aufnahmen laden noch
   }
-  plant(pos: Vec) {
-    const o = this.out(pos, 2, 40, 0.5);
+  /** letzte Sekunde: ansteigendes Trillern */
+  bombFinal(pos: Vec) {
+    this.play('last_second', pos, BOMB_BEEP);
+  }
+  private plantOut: GainNode | null = null;
+  /** Zahlencode eintippen, über die Legezeit verteilt; plantStop() bricht ab */
+  plant(pos: Vec, seconds: number) {
+    this.plantStop();
+    const o = this.out(pos, 3, 60, 0.95, { prio: true, occ: 0.6 });
     if (!o) return;
-    const t = this.ctx!.currentTime;
-    for (let i = 0; i < 6; i++) this.tone(o.node, t + i * 0.18, { type: 'square', f0: 900 + (i % 3) * 200, peak: 0.15, decay: 0.05 });
+    this.plantOut = o.node as GainNode;
+    const t = this.ctx!.currentTime + o.delay;
+    const n = SOUND_MANIFEST.clips.plant_key.count;
+    for (let i = 0; i < n; i++) this.clip('plant_key', o.node, t + 0.35 + ((seconds - 0.75) * i) / n + Math.random() * 0.05, { variant: i });
+  }
+  plantStop() {
+    if (!this.plantOut || !this.ctx) return;
+    this.plantOut.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    this.plantOut = null;
+  }
+  /** Bombe scharf */
+  planted(pos: Vec) {
+    this.plantOut = null;
+    this.play('armed', pos, { ...BOMB_BEEP, gain: 1 });
   }
   defuse(pos: Vec) {
-    const o = this.out(pos, 2, 30, 0.5);
-    if (o) this.mechClick(o.node, this.ctx!.currentTime, 3);
+    this.play('defuse', pos, { gain: 0.8, ref: 3, max: 45, prio: true });
+  }
+  defused(pos: Vec) {
+    this.play('defused', pos, { ...BOMB_BEEP, gain: 1 });
   }
   pickup() {
-    if (!this.ctx) return;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.3;
-    g.connect(this.ui);
-    this.tone(g, this.ctx.currentTime, { type: 'sine', f0: 660, f1: 990, peak: 0.4, decay: 0.1 });
+    this.play('pickup', null, { gain: 0.8 });
   }
 
   // ------------------------------------------------------------------ Zombies / Welt
 
   growl(pos: Vec, heavy = false) {
-    const o = this.out(pos, 3, 50, heavy ? 1 : 0.7);
-    if (!o) return;
-    const ctx = this.ctx!;
-    const t = ctx.currentTime + o.delay;
-    const osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    const base = (heavy ? 70 : 110) * (0.85 + Math.random() * 0.3);
-    osc.frequency.setValueAtTime(base, t);
-    osc.frequency.linearRampToValueAtTime(base * 0.7, t + 0.8);
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 7 + Math.random() * 5;
-    const lfoG = ctx.createGain();
-    lfoG.gain.value = base * 0.15;
-    lfo.connect(lfoG).connect(osc.frequency);
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = heavy ? 400 : 700;
-    f.Q.value = 2;
-    const g = ctx.createGain();
-    this.env(g, t, 0.5, 0.08, 0.8);
-    osc.connect(f).connect(g).connect(o.node);
-    osc.start(t);
-    lfo.start(t);
-    osc.stop(t + 1);
-    lfo.stop(t + 1);
-    this.voices++;
-    osc.onended = () => this.voices--;
-    this.burst(o.node, t, { type: 'bandpass', freq: 900, q: 0.8, peak: 0.2, attack: 0.1, decay: 0.6 });
+    this.play(heavy ? 'growl_heavy' : 'growl', pos, { gain: heavy ? 1.5 : 1.1, ref: 3.2, max: 55, rate: 0.88 + Math.random() * 0.26 });
   }
 
   zombieAttack(pos: Vec) {
-    const o = this.out(pos, 2, 30, 0.8);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    this.burst(o.node, t, { type: 'bandpass', freq: 1800, q: 1, peak: 0.6, attack: 0.02, decay: 0.12 });
-    this.burst(o.node, t + 0.05, { type: 'lowpass', freq: 300, q: 1, peak: 0.6, decay: 0.15 });
+    this.play('zattack', pos, { gain: 1.1, ref: 2.4, max: 32, rate: 0.94 + Math.random() * 0.14 });
+  }
+
+  zombieDie(pos: Vec) {
+    this.play('zdie', pos, { gain: 1, ref: 3, max: 45, rate: 0.9 + Math.random() * 0.2 });
+    this.bodyFall(pos, 0.6);
   }
 
   door(pos: Vec) {
-    const o = this.out(pos, 6, 120, 1);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    this.tone(o.node, t, { type: 'sawtooth', f0: 55, f1: 48, peak: 0.35, attack: 0.3, decay: 2.2 });
-    this.burst(o.node, t, { type: 'lowpass', freq: 250, peak: 0.4, attack: 0.3, decay: 2 });
-    this.burst(o.node, t + 2.3, { type: 'lowpass', freq: 400, peak: 0.8, decay: 0.3 });
+    this.play('door', pos, { gain: 1.3, ref: 6, max: 120, prio: true, send: 0.15 });
   }
 
   alarm(pos: Vec | null) {
-    const o = this.out(pos, 10, 300, 0.7);
-    if (!o) return;
-    const t = this.ctx!.currentTime + o.delay;
-    for (let i = 0; i < 4; i++) this.tone(o.node, t + i * 0.6, { type: 'square', f0: 700, f1: 1000, peak: 0.18, attack: 0.05, decay: 0.5 });
+    this.play('alarm', pos, { gain: 0.9, ref: 10, max: 300, prio: true });
   }
 
   // ------------------------------------------------------------------ UI / Ansagen
@@ -1435,57 +1386,16 @@ export class AudioEngine {
   /** Herzschlag (Zombie Escape, Zombie in der Nähe): zwei dumpfe Schläge, lauter je näher */
   heartbeat(intensity: number) {
     this.ensure();
-    if (!this.ctx) return;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.25 + 0.55 * Math.max(0, Math.min(1, intensity));
-    g.connect(this.ui);
-    const t = this.ctx.currentTime;
-    this.tone(g, t, { type: 'sine', f0: 62, f1: 44, peak: 0.9, attack: 0.008, decay: 0.16 });
-    this.tone(g, t + 0.22, { type: 'sine', f0: 54, f1: 40, peak: 0.65, attack: 0.008, decay: 0.2 });
+    this.play('heartbeat', null, { gain: 0.35 + 0.75 * Math.max(0, Math.min(1, intensity)), bus: 'ui' });
   }
 
   uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' = 'click') {
     this.ensure();
-    if (!this.ctx) return;
-    const g = this.ctx.createGain();
-    g.connect(this.ui);
-    const t = this.ctx.currentTime;
-    switch (kind) {
-      case 'hover':
-        g.gain.value = 0.08;
-        this.tone(g, t, { type: 'sine', f0: 1200, peak: 0.5, decay: 0.03 });
-        break;
-      case 'click':
-        g.gain.value = 0.2;
-        this.tone(g, t, { type: 'triangle', f0: 900, f1: 700, peak: 0.6, decay: 0.05 });
-        break;
-      case 'error':
-        g.gain.value = 0.25;
-        this.tone(g, t, { type: 'square', f0: 220, peak: 0.4, decay: 0.15 });
-        break;
-      case 'buy':
-        g.gain.value = 0.25;
-        this.tone(g, t, { type: 'sine', f0: 1046, peak: 0.5, decay: 0.08 });
-        this.tone(g, t + 0.06, { type: 'sine', f0: 1568, peak: 0.4, decay: 0.1 });
-        break;
-      case 'round':
-        g.gain.value = 0.3;
-        this.tone(g, t, { type: 'sawtooth', f0: 330, peak: 0.25, decay: 0.4, attack: 0.05 });
-        this.tone(g, t, { type: 'sine', f0: 660, peak: 0.3, decay: 0.5, attack: 0.05 });
-        break;
-      case 'win':
-      case 'lose': {
-        if (this.roundMusic(kind)) break;
-        g.gain.value = 0.3;
-        const notes = kind === 'win' ? [523, 659, 784, 1046] : [392, 349, 311, 262];
-        notes.forEach((f, i) => this.tone(g, t + i * 0.12, { type: 'triangle', f0: f, peak: 0.45, decay: 0.3 }));
-        break;
-      }
-      case 'ready':
-        g.gain.value = 0.35;
-        for (let i = 0; i < 3; i++) this.tone(g, t + i * 0.25, { type: 'square', f0: 880, peak: 0.3, decay: 0.15 });
-        break;
+    if (kind === 'win' || kind === 'lose') {
+      if (!this.roundMusic(kind)) this.play('round', null, { gain: 0.8, bus: 'ui', rate: kind === 'win' ? 1.12 : 0.84 });
+      return;
     }
+    this.play(kind, null, { gain: kind === 'ready' ? 1.3 : 1, bus: 'ui' });
   }
 }
 

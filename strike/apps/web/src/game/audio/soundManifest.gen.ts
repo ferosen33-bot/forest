@@ -1,5 +1,6 @@
 // Automatisch erzeugt von tools/assets/prepare_sounds.py – nicht von Hand bearbeiten.
-export interface SoundSprite { file: string; slot: number; count: number }
+/** `count` Varianten zu je `slot` Sekunden, ab `start` in der Datei */
+export interface SoundSprite { file: string; start?: number; slot: number; count: number }
 export const SOUND_MANIFEST: {
   guns: Record<string, { near: SoundSprite; far: SoundSprite }>;
   clips: Record<string, SoundSprite>;
@@ -9,237 +10,608 @@ export const SOUND_MANIFEST: {
     "p9": {
       "near": {
         "file": "sounds/gun_p9_near.mp3",
-        "slot": 0.85,
-        "count": 3
+        "start": 0.0,
+        "slot": 1.18,
+        "count": 5
       },
       "far": {
         "file": "sounds/gun_p9_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.18,
+        "count": 3
       }
     },
     "vector45": {
       "near": {
         "file": "sounds/gun_vector45_near.mp3",
-        "slot": 0.85,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.18,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_vector45_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.18,
+        "count": 3
       }
     },
     "magnum": {
       "near": {
         "file": "sounds/gun_magnum_near.mp3",
-        "slot": 0.85,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.62,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_magnum_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.62,
+        "count": 3
       }
     },
     "wasp": {
       "near": {
         "file": "sounds/gun_wasp_near.mp3",
-        "slot": 0.75,
-        "count": 3
+        "start": 0.0,
+        "slot": 1.02,
+        "count": 5
       },
       "far": {
         "file": "sounds/gun_wasp_far.mp3",
-        "slot": 1.5,
+        "start": 0.0,
+        "slot": 2.02,
         "count": 3
       }
     },
     "mako": {
       "near": {
         "file": "sounds/gun_mako_near.mp3",
-        "slot": 0.75,
-        "count": 3
+        "start": 0.0,
+        "slot": 1.02,
+        "count": 5
       },
       "far": {
         "file": "sounds/gun_mako_far.mp3",
-        "slot": 1.5,
+        "start": 0.0,
+        "slot": 2.02,
         "count": 3
       }
     },
     "breacher": {
       "near": {
         "file": "sounds/gun_breacher_near.mp3",
-        "slot": 1.1,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.72,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_breacher_far.mp3",
-        "slot": 1.5,
+        "start": 0.0,
+        "slot": 2.72,
         "count": 3
       }
     },
     "tempest": {
       "near": {
         "file": "sounds/gun_tempest_near.mp3",
-        "slot": 1.1,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.72,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_tempest_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.72,
+        "count": 3
       }
     },
     "ak": {
       "near": {
         "file": "sounds/gun_ak_near.mp3",
-        "slot": 0.85,
-        "count": 3
+        "start": 0.0,
+        "slot": 1.38,
+        "count": 5
       },
       "far": {
         "file": "sounds/gun_ak_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.38,
+        "count": 3
       }
     },
     "m4": {
       "near": {
         "file": "sounds/gun_m4_near.mp3",
-        "slot": 0.85,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.38,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_m4_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.38,
+        "count": 3
       }
     },
     "falcon": {
       "near": {
         "file": "sounds/gun_falcon_near.mp3",
-        "slot": 0.85,
-        "count": 3
+        "start": 0.0,
+        "slot": 1.38,
+        "count": 5
       },
       "far": {
         "file": "sounds/gun_falcon_far.mp3",
-        "slot": 1.5,
+        "start": 0.0,
+        "slot": 2.38,
         "count": 3
       }
     },
     "marksman": {
       "near": {
         "file": "sounds/gun_marksman_near.mp3",
-        "slot": 1.2,
-        "count": 2
+        "start": 0.0,
+        "slot": 1.62,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_marksman_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.62,
+        "count": 3
       }
     },
     "awm": {
       "near": {
         "file": "sounds/gun_awm_near.mp3",
-        "slot": 1.2,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.42,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_awm_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 3.42,
+        "count": 3
       }
     },
     "scout": {
       "near": {
         "file": "sounds/gun_scout_near.mp3",
-        "slot": 1.2,
-        "count": 2
+        "start": 0.0,
+        "slot": 2.42,
+        "count": 4
       },
       "far": {
         "file": "sounds/gun_scout_far.mp3",
-        "slot": 1.5,
-        "count": 2
+        "start": 0.0,
+        "slot": 3.42,
+        "count": 3
       }
     }
   },
   "clips": {
-    "rifle_out": {
-      "file": "sounds/fx_rifle_out.mp3",
-      "slot": 0.7234013605442177,
+    "alarm": {
+      "file": "sounds/fx_world.mp3",
+      "start": 41.48,
+      "slot": 3.62,
       "count": 1
     },
-    "rifle_in": {
-      "file": "sounds/fx_rifle_in.mp3",
-      "slot": 0.19773242630385487,
+    "armed": {
+      "file": "sounds/fx_world.mp3",
+      "start": 32.2,
+      "slot": 1.3,
       "count": 1
     },
-    "rifle_bolt": {
-      "file": "sounds/fx_rifle_bolt.mp3",
-      "slot": 0.5400453514739229,
+    "assist": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 7.18,
+      "slot": 0.52,
       "count": 1
     },
-    "pistol_out": {
-      "file": "sounds/fx_pistol_out.mp3",
-      "slot": 0.42306122448979594,
+    "beep": {
+      "file": "sounds/fx_world.mp3",
+      "start": 27.86,
+      "slot": 0.5,
       "count": 1
     },
-    "pistol_in": {
-      "file": "sounds/fx_pistol_in.mp3",
-      "slot": 0.5665986394557823,
+    "beep_urgent": {
+      "file": "sounds/fx_world.mp3",
+      "start": 28.36,
+      "slot": 0.48,
       "count": 1
     },
-    "shell": {
-      "file": "sounds/fx_shell.mp3",
-      "slot": 0.5498639455782313,
-      "count": 1
-    },
-    "rack": {
-      "file": "sounds/fx_rack.mp3",
-      "slot": 0.5187755102040816,
-      "count": 1
+    "bodyfall": {
+      "file": "sounds/fx_creature.mp3",
+      "start": 22.3,
+      "slot": 0.78,
+      "count": 3
     },
     "bolt": {
-      "file": "sounds/fx_bolt.mp3",
-      "slot": 0.6900453514739229,
+      "file": "sounds/fx_weapon.mp3",
+      "start": 12.86,
+      "slot": 0.84,
+      "count": 1
+    },
+    "bomb_explosion": {
+      "file": "sounds/fx_world.mp3",
+      "start": 10.86,
+      "slot": 6.52,
+      "count": 1
+    },
+    "bounce": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 29.62,
+      "slot": 0.38,
+      "count": 4
+    },
+    "buy": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 10.28,
+      "slot": 0.48,
+      "count": 1
+    },
+    "casing": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 26.1199,
+      "slot": 1.42,
+      "count": 6
+    },
+    "casing_rifle": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 34.6399,
+      "slot": 1.82,
+      "count": 4
+    },
+    "casing_shell": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 41.9199,
+      "slot": 1.98,
+      "count": 2
+    },
+    "click": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 9.72,
+      "slot": 0.18,
+      "count": 1
+    },
+    "defuse": {
+      "file": "sounds/fx_world.mp3",
+      "start": 34.86,
+      "slot": 1.12,
+      "count": 1
+    },
+    "defused": {
+      "file": "sounds/fx_world.mp3",
+      "start": 35.98,
+      "slot": 1.4,
+      "count": 1
+    },
+    "dirt": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 16.1,
+      "slot": 0.58,
+      "count": 5
+    },
+    "door": {
+      "file": "sounds/fx_world.mp3",
+      "start": 38.06,
+      "slot": 3.42,
       "count": 1
     },
     "draw": {
-      "file": "sounds/fx_draw.mp3",
-      "slot": 0.6145804988662131,
-      "count": 1
+      "file": "sounds/fx_weapon.mp3",
+      "start": 14.44,
+      "slot": 1.18,
+      "count": 2
     },
     "dry": {
-      "file": "sounds/fx_dry.mp3",
-      "slot": 0.1635374149659864,
+      "file": "sounds/fx_weapon.mp3",
+      "start": 13.7,
+      "slot": 0.74,
       "count": 1
+    },
+    "error": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 9.9,
+      "slot": 0.38,
+      "count": 1
+    },
+    "explosion": {
+      "file": "sounds/fx_world.mp3",
+      "start": 0.0,
+      "slot": 3.62,
+      "count": 3
+    },
+    "fire_out": {
+      "file": "sounds/fx_world.mp3",
+      "start": 25.94,
+      "slot": 1.92,
+      "count": 1
+    },
+    "flashbang": {
+      "file": "sounds/fx_world.mp3",
+      "start": 17.38,
+      "slot": 1.62,
+      "count": 1
+    },
+    "flesh": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 20.92,
+      "slot": 0.4,
+      "count": 5
+    },
+    "flyby": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 27.42,
+      "slot": 0.44,
+      "count": 5
+    },
+    "gear": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 45.8799,
+      "slot": 1.18,
+      "count": 6
+    },
+    "glass": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 12.18,
+      "slot": 0.98,
+      "count": 4
+    },
+    "growl": {
+      "file": "sounds/fx_creature.mp3",
+      "start": 0.0,
+      "slot": 1.92,
+      "count": 5
+    },
+    "growl_heavy": {
+      "file": "sounds/fx_creature.mp3",
+      "start": 9.6,
+      "slot": 2.24,
+      "count": 3
+    },
+    "headshot": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 0.72,
+      "slot": 0.52,
+      "count": 3
+    },
+    "heartbeat": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 8.84,
+      "slot": 0.78,
+      "count": 1
+    },
+    "hit": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 0.0,
+      "slot": 0.18,
+      "count": 4
+    },
+    "hover": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 9.62,
+      "slot": 0.1,
+      "count": 1
+    },
+    "hurt": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 7.7,
+      "slot": 0.38,
+      "count": 3
+    },
+    "ignite": {
+      "file": "sounds/fx_world.mp3",
+      "start": 23.52,
+      "slot": 2.42,
+      "count": 1
+    },
+    "kill": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 2.28,
+      "slot": 0.98,
+      "count": 5
+    },
+    "knife_draw": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 16.7999,
+      "slot": 1.18,
+      "count": 1
+    },
+    "knife_hit": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 22.7799,
+      "slot": 0.54,
+      "count": 3
+    },
+    "knife_swing": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 17.9799,
+      "slot": 1.2,
+      "count": 4
+    },
+    "last_second": {
+      "file": "sounds/fx_world.mp3",
+      "start": 33.5,
+      "slot": 1.36,
+      "count": 1
+    },
+    "metal": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 5.68,
+      "slot": 0.78,
+      "count": 5
+    },
+    "pickup": {
+      "file": "sounds/fx_world.mp3",
+      "start": 37.38,
+      "slot": 0.68,
+      "count": 1
+    },
+    "pin": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 24.3999,
+      "slot": 0.64,
+      "count": 1
+    },
+    "pistol_in": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 6.74,
+      "slot": 0.4,
+      "count": 1
+    },
+    "pistol_out": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 5.52,
+      "slot": 1.22,
+      "count": 1
+    },
+    "pistol_slide": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 7.14,
+      "slot": 0.48,
+      "count": 1
+    },
+    "plant_key": {
+      "file": "sounds/fx_world.mp3",
+      "start": 28.84,
+      "slot": 0.48,
+      "count": 7
+    },
+    "rack": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 12.18,
+      "slot": 0.68,
+      "count": 1
+    },
+    "ready": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 12.28,
+      "slot": 1.14,
+      "count": 1
+    },
+    "ricochet": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 22.92,
+      "slot": 1.5,
+      "count": 3
+    },
+    "rifle_bolt": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 4.76,
+      "slot": 0.76,
+      "count": 1
+    },
+    "rifle_in": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 2.4,
+      "slot": 1.18,
+      "count": 2
+    },
+    "rifle_out": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 0.0,
+      "slot": 1.2,
+      "count": 2
+    },
+    "round": {
+      "file": "sounds/fx_ui.mp3",
+      "start": 10.76,
+      "slot": 1.52,
+      "count": 1
+    },
+    "shell": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 7.62,
+      "slot": 1.14,
+      "count": 4
+    },
+    "smoke": {
+      "file": "sounds/fx_world.mp3",
+      "start": 19.0,
+      "slot": 4.52,
+      "count": 1
+    },
+    "snow": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 19.0,
+      "slot": 0.48,
+      "count": 4
+    },
+    "stone": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 0.0,
+      "slot": 0.64,
+      "count": 5
+    },
+    "throw": {
+      "file": "sounds/fx_weapon.mp3",
+      "start": 25.0399,
+      "slot": 1.08,
+      "count": 1
+    },
+    "tile": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 3.2,
+      "slot": 0.62,
+      "count": 4
+    },
+    "wood": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 9.58,
+      "slot": 0.52,
+      "count": 5
+    },
+    "zattack": {
+      "file": "sounds/fx_creature.mp3",
+      "start": 16.32,
+      "slot": 0.78,
+      "count": 3
+    },
+    "zdie": {
+      "file": "sounds/fx_creature.mp3",
+      "start": 18.66,
+      "slot": 1.82,
+      "count": 2
     }
   },
   "steps": {
-    "stone": {
-      "file": "sounds/step_stone.mp3",
-      "slot": 0.42,
-      "count": 6
-    },
     "dirt": {
       "file": "sounds/step_dirt.mp3",
-      "slot": 0.42,
-      "count": 6
-    },
-    "snow": {
-      "file": "sounds/step_snow.mp3",
-      "slot": 0.42,
-      "count": 6
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
     },
     "metal": {
       "file": "sounds/step_metal.mp3",
-      "slot": 0.42,
-      "count": 6
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
+    },
+    "snow": {
+      "file": "sounds/step_snow.mp3",
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
+    },
+    "stone": {
+      "file": "sounds/step_stone.mp3",
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
+    },
+    "tile": {
+      "file": "sounds/step_tile.mp3",
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
     },
     "wood": {
       "file": "sounds/step_wood.mp3",
-      "slot": 0.42,
-      "count": 6
+      "start": 0.0,
+      "slot": 0.38,
+      "count": 8
     }
   }
 };

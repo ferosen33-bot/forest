@@ -62,6 +62,34 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Schneemobil (ZE Whiteout)', 'Ski Patrol Snowmobile MEDPOLY', 'sixonetwo', 'https://sketchfab.com/models/96eca5d1835441f39eae83cb67f80529'],
 ];
 
+/** Geräusche unter CC BY 3.0 (Freesound, bezogen aus dem Datensatz FSD50K) */
+const SOUNDS: [game: string, title: string, author: string, url: string][] = [
+  ['Verschluss, Magazin und Ladehebel der Gewehre', 'Airsoft GBB-r M4', 'IlDucci', 'https://freesound.org/s/198952/'],
+  ['Hülsen auf hartem Boden', 'Shell_9mm_luger_03.wav (+9)', 'CGEffex', 'https://freesound.org/s/159008/'],
+  ['Querschläger', 'Ricochet metal2.wav (+2)', 'CGEffex', 'https://freesound.org/s/96630/'],
+  ['Schritte auf Fliesen und Erde', 'Footstep_Tile.wav (+1)', 'FallujahQc', 'https://freesound.org/s/403167/'],
+  ['Einschlag in Glas', 'Breaking Glass 14.mp3 (+1)', 'FunWithSound', 'https://freesound.org/s/390706/'],
+  ['Einschlag in Glas, zerspringende Flasche', 'Glass Smash 12 (+1)', 'MysteryPancake', 'https://freesound.org/s/434437/'],
+  ['Einschlag in Erde und Schnee', 'Guns & Explosions Album - Bullet Impact 21.wav', 'OGsoundFX', 'https://freesound.org/s/423106/'],
+  ['Einschlag in Stein, Trümmer, Brandgranate', 'Chipping Large Ice Block 2.wav (+2)', 'kev_durr', 'https://freesound.org/s/426204/'],
+  ['Einschlag in Holz', 'Snapping, Wooden Fence, D.wav (+2)', 'InspectorJ', 'https://freesound.org/s/352178/'],
+  ['Einschlag in Holz (Knacken)', 'Breaking Stick 2', 'theshaggyfreak', 'https://freesound.org/s/278875/'],
+  ['Explosionen', 'M224 Mortar Firing Close 03', 'Nanashi', 'https://freesound.org/s/426161/'],
+  ['Explosionen (Druckwelle)', 'explosion_high_to_low_2.wav (+1)', 'eardeer', 'https://freesound.org/s/402005/'],
+  ['Brandgranate', 'Designed Fire - Impacts - Complex', 'GregorQuendel', 'https://freesound.org/s/421881/'],
+  ['Rauchgranate, Feuer löschen', 'Hissing.m4a', 'TheScarlettWitch89', 'https://freesound.org/s/415287/'],
+  ['Treffer am Körper', 'Impacts_Splatter_Pineapple_001.wav', 'duckduckpony', 'https://freesound.org/s/204026/'],
+  ['Messertreffer, Zombie-Hieb', 'Flesh Bite.wav', 'jgriffie919', 'https://freesound.org/s/400174/'],
+  ['Kopfschuss', '23) Sword impact', 'GET_Accel', 'https://freesound.org/s/427257/'],
+  ['Kopfschuss (Knirschen)', 'Bone Break 1b', 'XRTdumper', 'https://freesound.org/s/362967/'],
+  ['Vorbeifliegende Geschosse, Zombie-Hieb', 'Swinging staff whoosh (strong) 01.wav (+1)', 'Nightflame', 'https://freesound.org/s/422506/'],
+  ['Leerklicken, Entschärfen', 'Gear Clink', 'nebyoolae', 'https://freesound.org/s/318067/'],
+  ['Zombie-Knurren', 'BEARGrowl_02.wav (+2)', 'tberger2168', 'https://freesound.org/s/416860/'],
+  ['Schwerer Zombie', 'SRSFX_LargeBeast_LongGrunts.wav', 'StephenSaldanha', 'https://freesound.org/s/186673/'],
+  ['Zombie-Knurren (hoch)', 'Creature2.mp3', 't000lish', 'https://freesound.org/s/126731/'],
+  ['Zombie stirbt', 'Dying Breath', 'qubodup', 'https://freesound.org/s/169747/'],
+];
+
 function CreditTable({ rows }: { rows: typeof WEAPONS }) {
   return (
     <table>
@@ -116,6 +144,13 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <h3>Map-Props – CC BY 4.0</h3>
         <p className="hint">Geändert: skaliert, neu ausgerichtet, Texturen verkleinert; beim Hubschrauber Rotor abgetrennt, Materialien umgestellt.</p>
         <CreditTable rows={PROPS} />
+        <h3>Geräusche – CC BY 3.0</h3>
+        <p className="hint">
+          Lizenz: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 3.0</a>. Aufnahmen
+          von freesound.org aus dem Datensatz FSD50K (Fonseca, Favory, Pons, Font, Serra; CC BY 4.0). (+n) = n weitere Aufnahmen derselben Person, einzeln in
+          CREDITS.md. Geändert: geschnitten, gefiltert, Tonhöhe und Lautheit angepasst, mit anderen Aufnahmen gemischt.
+        </p>
+        <CreditTable rows={SOUNDS} />
         <h3>Schriften – SIL Open Font License 1.1</h3>
         <ul>
           <li>„Chakra Petch“ – The Chakra Petch Project Authors (Cadson Demak), eingebunden über das npm-Paket @fontsource/chakra-petch</li>
@@ -145,10 +180,13 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
             Benivegna („Industrial Plastic Container“), Mateusz Sadek („Metal Toolbox“), Yann Kervran und Antanas Kep („Bench Vice 01“)
           </li>
           <li>
-            Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade-, Schritt- und Ausrüstungsgeräusche
-            von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, LFA, Fantozzi, Corsica_S, Thimras, GboxMikeFozzy; Umgebungsatmo (Wind, Verkehr,
+            Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade- und Schrittgeräusche
+            von Joaken/SpringySpringo, BMacZero, zer0_sol, StarNinjas, Fantozzi, Corsica_S, Thimras; Umgebungsatmo (Wind, Verkehr,
             Stadt, Vögel, Möwen, Sirenen, Drones, Lüfter, Motoren, Dampf) von Kresiek The Furry, isaiah658, TinyWorlds, IgnasD, Bashar3A, aquinn, Rango Mango,
             Ogrebane, YCbCr, bart, Feuer von StarNinjas (alle OpenGameArt)
+          </li>
+          <li>
+            Einschläge, Schritte, Explosionen, Ausrüstung, Menüklicks (freesound.org aus FSD50K): Anthousai, Bini_trns, coolguy244e, derjuli, eardeer, Ephisus, giddster, GiocoSound, hintringer, ihitokage, KieranKeegan, kyles, ldezem, lensflare8642, meggiepie, monte32, morganpurkis, newagesoup, nicktermer, Ownederd, qubodup, s-cheremisinov, SpeedY, sturmankin, Timmeh515, waxsocks, XiiiSamples
           </li>
           <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
           <li>

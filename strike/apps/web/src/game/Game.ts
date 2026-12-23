@@ -9,6 +9,7 @@ import {
   MAPS,
   MOVEMENT,
   PF,
+  ROUND,
   actionOf,
   bodyHeight,
   bodyMatters,
@@ -166,6 +167,10 @@ export class Game {
   private nadeMeshes = new Map<number, THREE.Group>();
   private targetMeshes: THREE.Group[] = [];
   private bombV: BombVisual | null = null;
+  /** Trillern der letzten Sekunde schon ausgelöst */
+  private bombLast = false;
+  /** wer gerade legt: bricht er ab, verstummt das Tippen */
+  private planter: { id: number; t: number } | null = null;
   private bombMarker: HTMLDivElement | null = null;
   private bombMarkerTarget: { x: number; y: number; z: number; label: string; color: string } | null = null;
   private nameOf = new Map<number, RosterEntry>();
@@ -595,6 +600,13 @@ export class Game {
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
+    if (this.planter && performance.now() / 1000 - this.planter.t > 0.25) {
+      const row = s.pl.find((p) => p[0] === this.planter!.id);
+      if (row && !(row[7] & PF.PLANTING)) {
+        audio.plantStop();
+        this.planter = null;
+      }
+    }
     // Interpolationspuffer
     const seen = new Set<number>();
     for (const p of s.pl) {
@@ -873,7 +885,12 @@ export class Game {
           if (e.v !== this.you) {
             const victim = e.npc ? this.npcs.get(-e.v)?.model : this.remotes.get(e.v)?.model;
             if (this.s.gore) this.woundVictim(e, p, dir, zombieVictim);
-            if (e.c !== 4) victim?.flinch(dir, e.r === 'head', e.d);
+            if (e.c !== 4) {
+              victim?.flinch(dir, e.r === 'head', e.d);
+              const held = e.a === this.you ? (this.pred ? activeWeapon(this.pred.gun) : null) : attacker ? weaponByIndex(attacker[8]) : null;
+              audio.flesh(p, held?.category === 'knife');
+            }
+            if (e.k && !e.npc) audio.bodyFall(p);
           }
           if (e.k) {
             const w = e.a === this.you ? (this.pred ? activeWeapon(this.pred.gun) : null) : attacker ? weaponByIndex(attacker[8]) : null;
@@ -1074,10 +1091,10 @@ export class Game {
         audio.footstep(p, this.surfaceAt(p), false);
         break;
       case 'jump':
-        if (!own) audio.jump(p, false);
+        if (!own) audio.jump(p, false, this.surfaceAt(p));
         break;
       case 'land':
-        if (!own) audio.land(p, false, false);
+        if (!own) audio.land(p, false, false, this.surfaceAt(p));
         break;
       case 'reload': {
         if (own) return;
@@ -1100,24 +1117,32 @@ export class Game {
         audio.bounce(p);
         break;
       case 'beep':
-        audio.beep(p, (this.lastSnap?.r.bomb?.timer ?? 99) < 10);
+        {
+          const left = this.lastSnap?.r.bomb?.timer ?? 99;
+          if (left > 1.15) audio.beep(p, left < 10);
+          else if (!this.bombLast) audio.bombFinal(p);
+          this.bombLast = left <= 1.15;
+        }
         this.bombV?.beep();
         break;
       case 'plant':
-        audio.plant(p);
+        audio.plant(p, ROUND.plantTime);
+        this.planter = e.p ? { id: e.p, t: performance.now() / 1000 } : null;
         break;
       case 'planted':
         this.hud.patch({ center: { text: 'Die Bombe wurde gelegt', t: performance.now() / 1000, color: '#ff6a4d' } });
+        audio.planted(p);
         audio.uiClick('round');
+        this.bombLast = false;
         break;
       case 'defuse':
         audio.defuse(p);
         break;
       case 'defused':
-        audio.uiClick('round');
+        audio.defused(p);
         break;
       case 'explode':
-        audio.explosion(p);
+        audio.bombExplosion(p);
         this.effects?.explosion(new THREE.Vector3(p.x, p.y + 0.5, p.z));
         this.blast = { p: new THREE.Vector3(p.x, p.y, p.z), t: performance.now() / 1000 };
         this.shake = 2;
@@ -1147,7 +1172,7 @@ export class Game {
         if (!own) audio.gunshot(WEAPON_BY_ID.knife, p, false);
         break;
       case 'zdie':
-        audio.growl(p, false);
+        audio.zombieDie(p);
         break;
       case 'pickup':
         // Mit Spieler = Waffe aufgehoben (räumlich), ohne = Bombe
@@ -1677,8 +1702,8 @@ export class Game {
           if (horizontalSpeed(pred.move) > MOVEMENT.runSpeed * 0.55) audio.footstep(pred.move.pos, this.surfaceAt(pred.move.pos), true);
         }
       }
-      if (out.jumped) audio.jump(pred.move.pos, true);
-      if (out.landed > 3 && !wasGround) audio.land(pred.move.pos, true, out.landed > 8);
+      if (out.jumped) audio.jump(pred.move.pos, true, this.surfaceAt(pred.move.pos));
+      if (out.landed > 3 && !wasGround) audio.land(pred.move.pos, true, out.landed > 8, this.surfaceAt(pred.move.pos));
       for (const ev of out.events) {
         const def = activeWeapon(pred.gun);
         if (ev === 'reload') {
@@ -1686,11 +1711,17 @@ export class Game {
           const spent = def.magSize - (held?.mag ?? 0);
           audio.reload(def, null, spent, Math.min(spent, held?.reserve ?? spent));
         }
-        if (ev === 'draw') audio.draw(null);
+        if (ev === 'draw') audio.draw(null, def);
         if (ev === 'dry') audio.dry(null);
       }
-      if (out.melee) this.vm?.onMelee();
-      if (out.thrown) this.vm?.onThrow();
+      if (out.melee) {
+        this.vm?.onMelee();
+        audio.gunshot(WEAPON_BY_ID.knife, null, true);
+      }
+      if (out.thrown) {
+        this.vm?.onThrow();
+        audio.throwNade(null);
+      }
       for (const shot of out.shots) this.localShot(shot, nowSec);
     }
     // Senden: aktuelles + 2 vorige Kommandos (Redundanz gegen Paketverlust)

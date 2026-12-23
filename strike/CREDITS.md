@@ -249,11 +249,9 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Pistole nachladen | „Handgun Reload Sound Effect“, https://opengameart.org/content/handgun-reload-sound-effect | zer0_sol | CC0 |
 | Schrotpatronen, Pumpen | „Shotgun Reload Sound effects“, https://opengameart.org/content/shotgun-reload-sound-effects | zer0_sol | CC0 |
 | Repetieren (Scharfschützengewehr) | „2 Gun Reloads“, https://opengameart.org/content/2-gun-reloads | StarNinjas | CC0 |
-| Waffe ziehen | „Equipment Clicks II“, https://opengameart.org/content/equipment-clicks-ii | LFA | CC0 |
-| Schritte Stein/Fliesen, Sand/Erde | „Fantozzi's Footsteps (Grass/Sand & Stone)“, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | Fantozzi (hochgeladen von qubodup) | CC0 |
+| Schritte Stein | „Fantozzi's Footsteps (Grass/Sand & Stone)“, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | Fantozzi (hochgeladen von qubodup) | CC0 |
 | Schritte Schnee | „42 Snow and Gravel Footsteps“, https://opengameart.org/content/42-snow-and-gravel-footsteps | Corsica_S (hochgeladen von qubodup) | CC0 |
 | Schritte Metall | „Metal footsteps on concrete“, https://opengameart.org/content/metal-footsteps-on-concrete | Thimras | CC0 |
-| Schritte Holz | „Footsteps“, https://opengameart.org/content/footsteps-0 | GboxMikeFozzy | CC0 |
 | Atmo: Außenluft (Wüste, Neon, Training) | „AMB Outside 1“, https://opengameart.org/content/amb-outside-1 | Kresiek The Furry | CC0 |
 | Atmo: Vögel (Wüste, Training) | „Ambient Bird Sounds“, https://opengameart.org/content/ambient-bird-sounds | isaiah658 | CC0 |
 | Atmo: elektrisches Stadtbrummen | „Scifi City - Ambient Loop“, https://opengameart.org/content/scifi-city-ambient-loop | TinyWorlds | CC0 |
@@ -269,11 +267,70 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
 | Feuer (Brandgranate, brennende Fässer) | „Fireplace Sound loop“, https://opengameart.org/content/fireplace-sound-loop | StarNinjas | CC0 |
 
-Die Geräusche wurden mit `tools/assets/prepare_sounds.py` aufbereitet: einzelne Schüsse herausgeschnitten,
-mit Equalizer, synthetischen Tiefton-/Knall-Schichten, Slapback und Raumanteil sowie Sättigung nachbearbeitet,
-normalisiert und als Mono-MP3 zu Sprites zusammengefasst. Der Nachhall je Map entsteht zur Laufzeit
-(prozedurale Impulsantwort in `audio.ts`). Die Zuordnung liegt in
-`apps/web/src/game/audio/soundManifest.gen.ts`.
+### Einzelaufnahmen aus FSD50K (freesound.org)
+
+Bezogen aus dem Datensatz „FSD50K“ (Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font, Xavier Serra; CC BY 4.0),
+https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Lizenz; Fundstelle: `https://freesound.org/s/<Nummer>/`.
+
+| Verwendung | Aufnahmen (Nummer) | Autor | Lizenz |
+|---|---|---|---|
+| Verschluss, Magazin und Ladehebel der Gewehre | „Airsoft GBB-r M4“ (198952) | IlDucci | CC BY 3.0 |
+| Hülsen auf hartem Boden | „Shell_9mm_luger_03.wav“ (159008); „Shell_9mm_luger_02.wav“ (159003); „Shell_9mm_luger_06.wav“ (159002); „Shell_9mm_luger_04.wav“ (159005); „Shell_9mm_luger_07.wav“ (159004); „Shell_9mm_luger_09.wav“ (159007); „Shell_.30-06_Winchester_01.wav“ (158993); „Shell_.30-06_Winchester_03.wav“ (158997); „Shell_.22_Remington_02.wav“ (158991); „Shell_.22_Remington_05.wav“ (158995) | CGEffex | CC BY 3.0 |
+| Querschläger | „Ricochet metal2.wav“ (96630); „Ricochet wood2.wav“ (96635); „Ricochet wood3.wav“ (96636) | CGEffex | CC BY 3.0 |
+| Schritte auf Fliesen und Erde | „Footstep_Tile.wav“ (403167); „Footstep_Dirt.wav“ (403164) | FallujahQc | CC BY 3.0 |
+| Einschlag in Glas | „Breaking Glass 14.mp3“ (390706); „Breaking Glass 2.mp3“ (390721) | FunWithSound | CC BY 3.0 |
+| Einschlag in Glas, zerspringende Flasche | „Glass Smash 12“ (434437); „Glass Smash 3“ (434446) | MysteryPancake | CC BY 3.0 |
+| Einschlag in Erde und Schnee | „Guns & Explosions Album - Bullet Impact 21.wav“ (423106) | OGsoundFX | CC BY 3.0 |
+| Einschlag in Stein, Trümmer, Brandgranate | „Chipping Large Ice Block 2.wav“ (426204); „Chipping large Ice Block 1.wav“ (426205); „Torch_Swinging_ medium speed 1.wav“ (426207) | kev_durr | CC BY 3.0 |
+| Einschlag in Holz | „Snapping, Wooden Fence, D.wav“ (352178); „Snapping, Wooden Fence, H.wav“ (352182); „Snapping, Wooden Fence, V.wav“ (352191) | InspectorJ | CC BY 3.0 |
+| Einschlag in Holz (Knacken) | „Breaking Stick 2“ (278875) | theshaggyfreak | CC BY 3.0 |
+| Explosionen | „M224 Mortar Firing Close 03“ (426161) | Nanashi | CC BY 3.0 |
+| Explosionen (Druckwelle) | „explosion_high_to_low_2.wav“ (402005); „explosion_mid_fuse_1.wav“ (402011) | eardeer | CC BY 3.0 |
+| Brandgranate | „Designed Fire - Impacts - Complex“ (421881) | GregorQuendel | CC BY 3.0 |
+| Rauchgranate, Feuer löschen | „Hissing.m4a“ (415287) | TheScarlettWitch89 | CC BY 3.0 |
+| Treffer am Körper | „Impacts_Splatter_Pineapple_001.wav“ (204026) | duckduckpony | CC BY 3.0 |
+| Messertreffer, Zombie-Hieb | „Flesh Bite.wav“ (400174) | jgriffie919 | CC BY 3.0 |
+| Kopfschuss | „23) Sword impact“ (427257) | GET_Accel | CC BY 3.0 |
+| Kopfschuss (Knirschen) | „Bone Break 1b“ (362967) | XRTdumper | CC BY 3.0 |
+| Vorbeifliegende Geschosse, Zombie-Hieb | „Swinging staff whoosh (strong) 01.wav“ (422506); „Swinging staff whoosh (strong) 06.wav“ (422511) | Nightflame | CC BY 3.0 |
+| Leerklicken, Entschärfen | „Gear Clink“ (318067) | nebyoolae | CC BY 3.0 |
+| Zombie-Knurren | „BEARGrowl_02.wav“ (416860); „BEARGrowl_01.wav“ (416861); „BEARGrowl_05.wav“ (416862) | tberger2168 | CC BY 3.0 |
+| Schwerer Zombie | „SRSFX_LargeBeast_LongGrunts.wav“ (186673) | StephenSaldanha | CC BY 3.0 |
+| Zombie-Knurren (hoch) | „Creature2.mp3“ (126731) | t000lish | CC BY 3.0 |
+| Zombie stirbt | „Dying Breath“ (169747) | qubodup | CC BY 3.0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „splitting an old tree trunk, close up, one single crack, H6.wav“ (354104) | Bini_trns | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Bullet Hit Metal“ (267893) | coolguy244e | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „zombie breath“ (426229) | derjuli | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „metallic thumps.wav“ (400866) | eardeer | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Running with leather bag filled with rocks“ (391882) | Ephisus | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Metal sound 9 (knife unsheathed)“ (387957) | giddster | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „SFX_Steps_Gravel_Run.wav“ (401346); „Footstep_Metal_1.wav“ (421134); „Jump_Metal_1.wav“ (421141); „Footstep_Metal_Crouch_1.wav“ (421147) | GiocoSound | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „pressing a light toggle switch“ (249931) | hintringer | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Bone break/crack 4“ (395423) | ihitokage | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Footsteps_Stone_2.wav“ (422756); „Footsteps_Stone_4.wav“ (422762) | KieranKeegan | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac“ (405043) | kyles | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Anvil - Lokomo A 100 kg - Hammer on back 1 time short“ (386100); „Anvil - Lokomo A 100 kg - Hammer on back 1 time short and bright“ (386106); „Anvil - Lokomo 125 kg - Hammer on 16mm steel 1 times short“ (386109); „Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time“ (386111); „Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short v2“ (386114); „Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time“ (386129); „Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time short“ (386130) | ldezem | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „shotgun sounds“ (145209) | lensflare8642 | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Tiny Hammer on Stone.wav“ (389692) | meggiepie | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „WoodType_1_Footstep_LeatherBoot.wav“ (405112) | monte32 | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Explosion.wav“ (388329) | morganpurkis | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „VSH-04-fist-thump-concrete wall-short.wav“ (369073); „VSH-14-fist-slam-concrete wall-short.wav“ (369109); „VSH-38-pop-concrete wall-med.wav“ (369138) | newagesoup | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „small metal object fall“ (259553) | nicktermer | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „jacket zipping and rustling“ (208689) | Ownederd | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „swosh-03.flac“ (59990); „Swosh Sword Swing“ (59992); „Swipe Whoosh“ (60007); „Clean Whoosh Sound“ (60013) | qubodup | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Live Swoosh_28.wav“ (402262) | s-cheremisinov | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Dist_Chr_G_rock_pm.wav“ (12000) | SpeedY | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „wood_10c_startassneakers_run.wav“ (273407) | sturmankin | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Fist Hitting Hand“ (413292) | Timmeh515 | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Roar.wav“ (410343) | waxsocks | CC0 |
+| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Footsteps in snow.wav“ (382275) | XiiiSamples | CC0 |
+
+Aufbereitet mit `tools/assets/prepare_sounds.py` (48 kHz): Nahaufnahme, tiefer gestimmter Körper, die Mitteldistanz-Aufnahme
+derselben Waffe mit ihrem echten Nachhall und ein Verschlussgeräusch werden zu Stereo-Schüssen gemischt, dazu Fernvarianten;
+Nachladen, Einschläge, Explosionen, Schritte und Zombies sind Mischungen aus mehreren der genannten Aufnahmen. Rein errechnet
+sind das Piepsen der Bombe, Menü- und Treffertöne, Sirene, Tor-Motor, Überschallknall und die Hallräume. Der Nachhall je Map
+entsteht zur Laufzeit (Impulsantwort in `audio.ts`). Zuordnung: `apps/web/src/game/audio/soundManifest.gen.ts`.
 
 Die Umgebungsatmo wurde mit `tools/assets/prepare_ambience.py` aufbereitet: Ausschnitte gefiltert, auf gleiche
 Lautheit gebracht und durch Überblendung zu nahtlosen Schleifen gemacht; Einzelgeräusche als Sprites
