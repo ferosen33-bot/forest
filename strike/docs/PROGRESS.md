@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 19.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 23.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -15,13 +15,13 @@ Stand: 19.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei |
-| `npm test` (Vitest) | 271 bestanden, 2 übersprungen (die zwei PostgreSQL-Tests ohne `DATABASE_URL_TEST`) – Stand 21.12. nach ZE-Gruppengröße |
-| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 2/2 bestanden (19.12., inkl. Meldungen/Migration 002) |
-| `npm run test:e2e` (Playwright, Chromium) | 10/10 bestanden (zuletzt 21.12. nach Voice-Chat, inkl. neuem Voice-Test; davor 18.12., inkl. neuem Freunde-Test mit Kanal-Nachbildung). Der Ranked-Test schlug zuvor in diesem Container auch **ohne** die neuen Änderungen fehl (3 von 3 Läufen): Zwei Software-WebGL-Seiten brauchen gleichzeitig ~20 s bis zum Spielbild (CPU-Profil: ~8 s natives Shader-Kompilieren, ~2 s Shader-Linking; Map-Aufbau < 0,3 s), die Wartezeit lag bei genau 20 s. Sie ist jetzt 60 s. Außerdem meldet der Ladebildschirm hängende Ladevorgänge jetzt mit Namen (`whenLoaded.test.ts`) |
-| `npm run bench:movement` | 20/20 Prüfungen bestanden |
-| `map-report` | alle 7 Maps OK (Spawns, Erreichbarkeit, Bombsites) |
-| `npm run build` | erfolgreich (JS-Bundle 1,62 MB, gzip 537 kB) |
+| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (23.12.) |
+| `npm test` (Vitest) | 626 bestanden, 11 übersprungen (reine Messläufe) – Stand 23.12. |
+| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (23.12.) |
+| `npm run test:e2e` (Playwright, Chromium) | 15/15 bestanden (23.12., 7,4 min). „Team-Voice“ und „Mit Freunden“ können auf langsamen Rechnern in Zeitlimits laufen |
+| `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
+| `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
+| `npm run build` | erfolgreich (23.12., JS-Bundle 2,41 MB, gzip 831 kB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
 
