@@ -308,6 +308,15 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       back: wa <= 0.05 ? back(f) : -1,
     });
   };
+  /** Boden vor der Wand; steht dort ein Baukörper mit Obergeschoss, dessen untersten freien Fußboden */
+  const groundOf = (f: Face, px: number, pz: number) => {
+    let g = W.ground(px, pz, f.base + 1.2);
+    if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+    if (!W.solid(px, g + 1, pz)) return g;
+    let up = Infinity;
+    for (const r of map.floors) if (r.y > g + 1 && r.y < up && r.y < f.top - 2 && px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && !W.solid(px, r.y + 1, pz)) up = r.y;
+    return Number.isFinite(up) ? up : g;
+  };
   /** Rechteck vor der Wand frei (Raster-Abtastung in zwei Tiefen)? */
   const clear = (f: Face, ua: number, ub: number, va: number, vb: number, depth: number) => {
     if (ua < f.u0 + 0.05 || ub > f.u1 - 0.05 || va < f.base - 1e-3 || vb > f.top - 0.15) return false;
@@ -729,8 +738,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         ub = ua + bw,
         uc = (ua + ub) / 2;
       const [px, , pz] = pt(f, uc, 0, 0.4);
-      let g = W.ground(px, pz, f.base + 1.2);
-      if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+      const g = groundOf(f, px, pz);
       g0 = gFace = g;
       const bh = hash32(fh, i, 5);
       const r = (bh % 1000) / 1000;
@@ -896,12 +904,12 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           ub = ua + bw,
           uc = (ua + ub) / 2;
         const [px, , pz] = pt(f, uc, 0, 0.4);
-        let g = W.ground(px, pz, f.base + 1.2);
-        if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+        const g = groundOf(f, px, pz);
         g0 = g;
         const bh = hash32(fh, i, 5);
         const r = (bh % 1000) / 1000;
         const walk = clear(f, ua + 0.15, ub - 0.15, g + 0.05, g + 2.1, 0.3);
+        const upstairs = g > f.base + 2; // Innenwand im Obergeschoss: keine Rolltore
         let gap: readonly [number, number, number] | null = null;
         let signed = false;
         if (walk) {
@@ -916,12 +924,12 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
             if (r < 0.22) door = !!(gap = doorAt(f, uc, g, bh, !shopDoor));
             else if (r < 0.62) win = windowAt(f, uc, g + 1.05, 1.0, 1.3, bh, true);
           } else if (style === 'ind') {
-            if (r < 0.32 && bw >= 3.2) gap = rollAt(f, uc, g, Math.min(3.2, bw - 0.6), bh);
+            if (r < 0.32 && bw >= 3.2 && !upstairs) gap = rollAt(f, uc, g, Math.min(3.2, bw - 0.6), bh);
             else if (r < 0.48) door = !!(gap = doorAt(f, uc, g, bh));
             else if (r < 0.82) win = windowAt(f, uc, g + 1.15, 2.1, 1.3, bh, true);
           } else {
             if (r < 0.2) door = !!(gap = doorAt(f, uc, g, bh, !shopDoor));
-            else if (r < 0.38 && bw >= 2.8) gap = rollAt(f, uc, g, Math.min(2.6, bw - 0.5), bh);
+            else if (r < 0.38 && bw >= 2.8 && !upstairs) gap = rollAt(f, uc, g, Math.min(2.6, bw - 0.5), bh);
             else if (r < 0.85) win = windowAt(f, uc, g + 1.0, 1.15, 1.4, bh, true);
           }
           if (gap && sw >= 1.6) {
@@ -954,8 +962,11 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           bB = uc + bwid / 2;
         const balAxis = style !== 'ind' && !curtain && bwid >= 1.9 && bA >= f.u0 + 0.6 && bB <= f.u1 - 0.6 && hash32(bh, 77) % 100 < (style === 'med' ? 35 : 40);
         for (let k = 1; k <= maxUp; k++) {
-          const sill = g + 1.0 + k * 3.2;
-          const fl = g + k * 3.2;
+          let fl = g + k * 3.2;
+          // Galerie oder Deck vor der Wand: Fenster auf Höhe dieses Bodens ausrichten
+          const deck = W.ground(px, pz, fl + 1.6);
+          if (deck > g + 2 && Math.abs(deck - fl) < 1.6) fl = deck;
+          const sill = fl + 1.0;
           if (balAxis && fl + 2.6 < f.top - 0.6 && balconyFits(f, bA, bB, fl, bD)) {
             const ws = hash32(bh, k, 9);
             if (windowAt(f, uc, fl + 0.08, style === 'med' ? 0.95 : 1.1, 2.1, ws, false)) {
@@ -1022,8 +1033,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           const ua = end ? f.u1 - pw : f.u0 - pd,
             ub = end ? f.u1 + pd : f.u0 + pw;
           const [px, , pz] = pt(f, uEdge + dir * pw * 0.5, 0, 0.4);
-          let g = W.ground(px, pz, f.base + 1.2);
-          if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+          const g = groundOf(f, px, pz);
           g0 = g;
           const vb = f.top - (style === 'urban' ? 0.5 : style === 'med' ? 0.3 : 0.24);
           if (vb - g < 2.5) continue;
@@ -1054,8 +1064,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       if (pipeSide >= 0 && f.top - f.base >= 3.5) {
         const u = pipeSide ? f.u1 - 0.3 : f.u0 + 0.3;
         const [px, , pz] = pt(f, u, 0, 0.4);
-        let g = W.ground(px, pz, f.base + 1.2);
-        if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+        const g = groundOf(f, px, pz);
         g0 = g;
         const vt = f.top - 0.25;
         if (clear(f, u - 0.08, u + 0.08, g, vt, 0.2)) {
@@ -1087,8 +1096,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         if ((fh >>> 21) % 100 < 35) {
           const u = (fh >>> 2) & 1 ? f.u1 - 0.14 : f.u0 + 0.14;
           const [px, , pz] = pt(f, u, 0, 0.4);
-          let g = W.ground(px, pz, f.base + 1.2);
-          if (!Number.isFinite(g) || g < f.base - 0.05) g = f.base;
+          const g = groundOf(f, px, pz);
           g0 = g;
           const va = g + 2.4,
             vb = ledV - 0.15;

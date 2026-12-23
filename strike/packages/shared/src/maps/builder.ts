@@ -59,6 +59,8 @@ export interface Area {
   base?: MaterialId;
   /** Mit `base`: Höhe des Aufbaus über der Dachplatte (Standard 1,2 m) */
   cap?: number;
+  /** Wohnraum: glatte Decke ohne Träger und Lüftungskanal */
+  smooth?: boolean;
   /** Mindesthöhe der Nachbarhäuser über Boden/Dach dieses Bereichs (Standard 4,5 m) */
   rise?: number;
 }
@@ -183,9 +185,9 @@ export class MapBuilder {
   }
 
   /** Stapel aus Kisten (versetzt), höchstens 2 Ebenen. */
-  crateStack(x: number, z: number, s = 1.2, levels = 2, mat: MaterialId = 'crate') {
-    this.crate(x, z, s, 0, mat);
-    if (levels > 1) this.crate(x + s * 0.05, z - s * 0.04, s * 0.9, s, mat);
+  crateStack(x: number, z: number, s = 1.2, levels = 2, y = 0, mat: MaterialId = 'crate') {
+    this.crate(x, z, s, y, mat);
+    if (levels > 1) this.crate(x + s * 0.05, z - s * 0.04, s * 0.9, y + s, mat);
   }
 
   /** Schiffscontainer 6.1 × 2.6 × 2.44 m. */
@@ -204,6 +206,11 @@ export class MapBuilder {
 
   spawn(team: 1 | 2, x: number, z: number, yaw: number, y = 0) {
     this.def.spawns[team].push({ pos: V(x, y, z), yaw } as SpawnPoint);
+  }
+
+  /** Angriffsweg der Bots über obere Ebenen: Zwischenpunkte [x, y, z] in Laufrichtung (Bombenplatz 0 = A, 1 = B) */
+  attackVia(site: 0 | 1, ...via: [number, number, number][]) {
+    (this.def.attackVia ??= []).push({ site, via: via.map(([x, y, z]) => V(x, y, z)) });
   }
 
   /** Mehrere Spawns in einem Raster ab (x,z) in Blickrichtung yaw. */
@@ -568,7 +575,7 @@ export class MapBuilder {
   layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
     this.interiors.push(...areas.filter((a) => a.roof));
     // Laufflächen für die Minimap; spätere Bereiche überdecken frühere
-    for (const a of areas) this.def.floors.push(floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof));
+    for (const a of areas) this.def.floors.push({ ...floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof), ...(a.smooth ? { smooth: true } : {}) });
     const half = this.def.bounds.max.x;
     const n = Math.round((half * 2) / cell);
     const idx = (i: number, j: number) => j * n + i;
@@ -629,7 +636,7 @@ export class MapBuilder {
     );
 
     // Erhöhte Plattformen & Dächer
-    const levelKey = (a: Area) => [a.y ?? 0, a.roof ?? 0, a.mat ?? '', a.roofMat ?? '', a.base ?? '', a.cap ?? ''].join('|');
+    const levelKey = (a: Area) => [a.y ?? 0, a.roof ?? 0, a.mat ?? '', a.roofMat ?? '', a.base ?? '', a.cap ?? '', a.smooth ? 's' : ''].join('|');
     const levels = new Map<string, Area>();
     areas.forEach((a) => {
       if ((a.y ?? 0) > 0 || a.roof) levels.set(levelKey(a), a);

@@ -215,3 +215,104 @@ export function rugTexture(color: number, seed: number) {
     }
   });
 }
+
+/** Gehäuse von Spielautomat bzw. Getränkeautomat (Eckfarben), Vorderseite +Z; Maße wie COVER_PARTS */
+export function machineGeometry(kind: 'arcade' | 'vending', color: number): THREE.BufferGeometry {
+  const c = new THREE.Color(color),
+    main: RGB = [c.r, c.g, c.b],
+    dark: RGB = [0.03, 0.03, 0.04],
+    steel: RGB = [0.35, 0.36, 0.38];
+  const out: THREE.BufferGeometry[] = [];
+  if (kind === 'arcade') {
+    for (const s of [-1, 1]) {
+      // Seitenwangen in Farbe
+      out.push(box(s * 0.34, 0.5, 0, 0.04, 1.0, 0.8, main), box(s * 0.34, 1.425, -0.13, 0.04, 0.85, 0.54, main));
+      out.push(box(s * 0.34, 1.05, 0.2, 0.05, 0.1, 0.36, steel));
+    }
+    out.push(box(0, 0.46, -0.02, 0.64, 0.92, 0.74, dark), box(0, 1.4, -0.16, 0.64, 0.86, 0.46, dark));
+    out.push(tint(new THREE.BoxGeometry(0.64, 0.05, 0.36).rotateX(0.12).translate(0, 0.96, 0.2), dark, 2));
+    // Hebel und Knöpfe
+    out.push(tint(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6).translate(-0.17, 1.02, 0.2), steel), tint(new THREE.SphereGeometry(0.024, 8, 6).translate(-0.17, 1.075, 0.2), [0.7, 0.03, 0.03]));
+    for (let i = 0; i < 6; i++) out.push(tint(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 10).translate(0.03 + (i % 3) * 0.075, 0.99, 0.15 + Math.floor(i / 3) * 0.075), i % 2 ? [0.05, 0.4, 0.7] : [0.7, 0.55, 0.05]));
+    out.push(box(0, 0.42, 0.355, 0.24, 0.34, 0.02, steel, 0.5));
+  } else {
+    out.push(box(0, 0.96, -0.02, 1.0, 1.88, 0.72, main), box(0, 0.04, 0, 0.96, 0.08, 0.7, dark));
+    out.push(box(0, 0.3, 0.345, 0.7, 0.2, 0.02, dark), box(0.37, 1.0, 0.35, 0.14, 0.34, 0.02, steel));
+  }
+  const g = mergeGeometries(out)!;
+  out.forEach((p) => p.dispose());
+  return g;
+}
+
+/** Leuchtende Front: Spielbildschirm mit Kopfzeile bzw. Regal mit Dosen hinter Glas */
+export function machineScreen(kind: 'arcade' | 'vending'): THREE.BufferGeometry {
+  const parts =
+    kind === 'arcade'
+      ? [new THREE.PlaneGeometry(0.6, 0.5).rotateX(-0.12).translate(0, 1.36, 0.1), new THREE.PlaneGeometry(0.62, 0.17).translate(0, 1.74, 0.132)]
+      : [new THREE.PlaneGeometry(0.72, 1.2).translate(-0.08, 1.12, 0.352), new THREE.PlaneGeometry(0.94, 0.12).translate(0, 1.81, 0.352)];
+  // Bildschirm nutzt den unteren, Kopfzeile den oberen Teil der Textur
+  parts.forEach((p, k) => {
+    const uv = p.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, k ? 0.82 + uv.getY(i) * 0.18 : uv.getY(i) * 0.8);
+  });
+  const g = mergeGeometries(parts)!;
+  parts.forEach((p) => p.dispose());
+  return g;
+}
+
+export function machineTexture(kind: 'arcade' | 'vending', seed: number) {
+  const v = seed % 4;
+  return canvasTex(`${kind}:${v}`, 256, 320, (c) => {
+    const hue = [320, 190, 45, 130][v];
+    const hsl = (h: number, s: number, l: number) => `hsl(${h} ${s}% ${l}%)`;
+    // Kopfzeile
+    const head = c.createLinearGradient(0, 0, 256, 0);
+    head.addColorStop(0, hsl(hue, 90, 45));
+    head.addColorStop(1, hsl(hue + 50, 90, 50));
+    c.fillStyle = head;
+    c.fillRect(0, 0, 256, 58);
+    c.fillStyle = '#fff';
+    c.font = 'bold 34px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(kind === 'arcade' ? ['STAR 88', 'KAZE X', 'NOVA GO', 'DRIFT'][v] : ['SODA', 'KOLA', 'TEE', 'ISO'][v], 128, 31);
+    c.fillStyle = kind === 'arcade' ? hsl(hue + 200, 70, 8) : hsl(hue, 30, 82);
+    c.fillRect(0, 64, 256, 256);
+    if (kind === 'arcade') {
+      // Weltraumspiel: Sterne, Gegnerreihen, Schiff
+      for (let i = 0; i < 70; i++) {
+        const h = hash32(seed, i, 3);
+        c.fillStyle = `rgba(255,255,255,${0.2 + (h % 60) / 100})`;
+        c.fillRect(h % 256, 64 + ((h >>> 8) % 256), 2, 2);
+      }
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 6; i++) {
+          if (hash32(seed, i, j) % 5 === 0) continue;
+          c.fillStyle = hsl(hue + j * 40, 95, 60);
+          const x = 28 + i * 34,
+            y = 96 + j * 28;
+          c.fillRect(x, y, 18, 10);
+          c.fillRect(x + 4, y - 5, 10, 20);
+        }
+      c.fillStyle = '#eaffff';
+      c.beginPath();
+      c.moveTo(128, 268);
+      c.lineTo(144, 298);
+      c.lineTo(112, 298);
+      c.fill();
+      c.fillRect(126, 220, 4, 34);
+    } else {
+      for (let j = 0; j < 5; j++) {
+        for (let i = 0; i < 8; i++) {
+          const h = hash32(seed, i, j, 9);
+          c.fillStyle = hsl((h % 12) * 30, 75, 42 + (h % 20));
+          c.fillRect(12 + i * 30, 72 + j * 49, 20, 34);
+          c.fillStyle = 'rgba(255,255,255,0.75)';
+          c.fillRect(14 + i * 30, 84 + j * 49, 16, 9);
+        }
+        c.fillStyle = 'rgba(40,46,60,0.8)';
+        c.fillRect(0, 107 + j * 49, 256, 6);
+      }
+    }
+  });
+}

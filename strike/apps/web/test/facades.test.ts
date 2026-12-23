@@ -152,7 +152,8 @@ describe('Fassaden-Details', () => {
 
   it('Balkone und Vordächer kommen auf den Stadt-/Wüsten-Maps vor', () => {
     const count = (id: string, kind: string) => facadeBoxes(getMap(id)).filter((b) => b.kind === kind).length;
-    for (const id of ['neon', 'frostline']) expect(count(id, 'balcony')).toBeGreaterThan(20);
+    // Zierbalkone nur über der höchsten erreichbaren Augenhöhe; Frostline hat seit den Obergeschossen begehbare statt gemalter
+    expect(count('neon', 'balcony')).toBeGreaterThan(20);
     for (const id of ['dustfront', 'neon', 'frostline']) expect(count(id, 'canopy')).toBeGreaterThan(10);
   });
 });

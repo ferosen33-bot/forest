@@ -22,7 +22,7 @@ describe('Klangquellen an Map-Objekten', () => {
 
   it('erwartete Quellen je Map: Klimageräte, Neonschilder, Radar, Rohre, Hubschrauber', () => {
     expect(count('dustfront').ac).toBe(3);
-    expect(count('neon').neon).toBe(10);
+    expect(count('neon').neon).toBe(12);
     expect(count('neon').ac).toBe(3);
     expect(count('frostline').radar).toBe(1);
     expect(count('ironworks').steam).toBe(3);

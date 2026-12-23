@@ -113,11 +113,15 @@ export class Simulation {
   readonly drops: WeaponDrops | null;
   readonly radio = new Radio(this);
 
+  /** Startwert dieses Matches (für Entscheidungen, die je Runde gleich bleiben, aber je Match verschieden sein sollen) */
+  readonly seed: number;
+
   constructor(opts: SimOptions) {
     this.opts = opts;
     this.map = getMap(opts.mapId);
     this.world = new CollisionWorld(this.map);
-    this.rng = mulberry32(opts.seed ?? 12345);
+    this.seed = opts.seed ?? 12345;
+    this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);

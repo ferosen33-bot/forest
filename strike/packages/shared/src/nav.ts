@@ -71,6 +71,8 @@ export class NavGrid {
       [-1, 1],
       [-1, -1],
     ];
+    // Bis 3,2 m springt man ohne Schaden; von den Balkonen der Bomben-Maps (gut 4 m) kostet es rund 10 Leben – erlaubt, aber teuer
+    const maxDrop = map.mode === 'bomb' ? 4.3 : 3.2;
     for (let j = 0; j < this.nz; j++)
       for (let i = 0; i < this.nx; i++) {
         for (const a of this.columns[j * this.nx + i]) {
@@ -94,7 +96,7 @@ export class NavGrid {
                 }
                 if (walk && Math.abs(this.ys[b] - prev) > MOVEMENT.stepHeight) walk = false;
               }
-              const drop = dy < 0 && dy >= -3.2;
+              const drop = dy < 0 && dy >= -maxDrop;
               if (!walk && !drop) continue;
               // Hinunterspringen nur, wo über dem Landepunkt kein Boden liegt (nicht durch Balkone und Brücken hindurch)
               if (!walk && world.hullOverlaps(this.xs[b], this.ys[b] + 0.05, this.zs[b], 0.1, this.ys[a] - this.ys[b] + MOVEMENT.standHeight - 0.05)) continue;
@@ -107,7 +109,7 @@ export class NavGrid {
               const my = Math.max(this.ys[a], this.ys[b]) + 0.02;
               if (world.hullOverlaps(mx, my, mz, r, MOVEMENT.standHeight)) continue;
               this.adj[a].push(b);
-              this.cost[a].push(Math.hypot(di, dj) + Math.abs(dy) * 0.5 + (walk ? 0 : 1.5));
+              this.cost[a].push(Math.hypot(di, dj) + Math.abs(dy) * 0.5 + (walk ? 0 : dy < -3.2 ? 8 : 1.5));
             }
           }
         }

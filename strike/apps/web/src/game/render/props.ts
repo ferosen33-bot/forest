@@ -71,12 +71,15 @@ const cache = new Map<PropId, PropAsset>();
 const loading = new Map<PropId, Promise<boolean>>();
 
 /** Einzelmodelle, aus denen zusammengesetzte Deckungen bestehen */
+/** prozedural gezeichnete Gegenstände (market.ts), ohne Modelldatei */
+export const PROCEDURAL = new Set<string>(['stall', 'arcade', 'vending']);
+
 export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashbags: 'trashbag' };
 
 /** Modelle, die eine Map braucht: der gemeinsame Grundstock und die großen Deckungen, die auf ihr stehen. */
 export function propsFor(map: MapDef): PropId[] {
   const ids = new Set<PropId>(PROP_IDS.slice(0, PROP_IDS.indexOf('car_sedan')));
-  for (const d of map.decor) if (isCoverProp(d.kind) && d.kind !== 'stall') ids.add(PART_OF[d.kind] ?? (d.kind as PropId));
+  for (const d of map.decor) if (isCoverProp(d.kind) && !PROCEDURAL.has(d.kind)) ids.add(PART_OF[d.kind] ?? (d.kind as PropId));
   return [...ids];
 }
 

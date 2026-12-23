@@ -1,3 +1,4 @@
+import { heightAt, rainHeightField } from './rain';
 import * as THREE from 'three';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { Solids, type FacadeSpot } from './facades';
@@ -78,6 +79,8 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
         l.push(b);
       }
   }
+  // Schnee liegt nur unter freiem Himmel, nicht in Innenräumen und unter Brücken
+  const sky = map.theme === 'arctic' ? rainHeightField(map) : null;
   const rnd = (h: number, k: number) => (hash32(h, k, 31) % 10000) / 10000;
   const onRamp = (x: number, z: number, r: number) => map.ramps.some((q) => x > q.min.x - r && x < q.max.x + r && z > q.min.z - r && z < q.max.z + r);
 
@@ -85,6 +88,7 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
   const floor = (cellName: DecalCell, x: number, z: number, w: number, h: number, rot: number, color: Decal['color']) => {
     const f = floorAt(W, buckets, x, z);
     if (!f || onRamp(x, z, Math.max(w, h))) return false;
+    if (cellName === 'snow' && sky && heightAt(sky, x, z) > f.y + 1.5) return false;
     const cu = Math.cos(rot),
       su = Math.sin(rot);
     const u: [number, number, number] = [(cu * w) / 2, 0, (su * w) / 2];

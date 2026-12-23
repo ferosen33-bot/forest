@@ -26,7 +26,7 @@ describe('Straßenmobiliar', () => {
         const [sx, , sz] = STREET_PROPS[d.kind as StreetPropKind];
         const r = Math.max(sx, sz) / 2;
         const others = m.brushes.filter(
-          (b) => !b.noCollide && b.max.y > 0.2 && b.min.y < 2.2 && !(b.min.x <= d.pos.x && b.max.x >= d.pos.x && b.min.z <= d.pos.z && b.max.z >= d.pos.z && b.style === 'proxy'),
+          (b) => !b.noCollide && b.max.y > d.pos.y + 0.2 && b.min.y < d.pos.y + 2.2 && !(b.min.x <= d.pos.x && b.max.x >= d.pos.x && b.min.z <= d.pos.z && b.max.z >= d.pos.z && b.style === 'proxy'),
         );
         for (const b of others) {
           // Betonsperren stehen absichtlich dicht an dicht (Straßensperre) – dort zählt nur echte Überschneidung
@@ -39,6 +39,8 @@ describe('Straßenmobiliar', () => {
           expect(overlap, `${d.kind} @ ${d.pos.x.toFixed(1)},${d.pos.z.toFixed(1)} vs ${b.mat}`).toBe(false);
         }
         for (const s of spawns) expect(Math.hypot(s.pos.x - d.pos.x, s.pos.z - d.pos.z)).toBeGreaterThanOrEqual(5);
+        // Pflanzkübel auf der Dachterrasse (Neon, von Hand gestellt) stehen am Rand des Platzes und zählen als Deckung
+        if (d.pos.y > 1) continue;
         for (const s of m.bombsites) expect(d.pos.x > s.zone.min.x - 1 && d.pos.x < s.zone.max.x + 1 && d.pos.z > s.zone.min.z - 1 && d.pos.z < s.zone.max.z + 1).toBe(false);
       }
     });

@@ -198,7 +198,8 @@ export function planDressing(map: MapDef, detail = 1): DressingPlan {
       const shortLen = alongX ? wz : wx;
       // Querträger alle ~3,2 m (nur wenn die Decke hoch genug ist)
       const beamH = 0.22;
-      if (r.min.y - beamH - floor >= HEAD_CLEAR + 0.3) {
+      const smooth = map.floors.some((f) => f.smooth && Math.abs(f.y - floor) < 0.2 && cx > f.x0 && cx < f.x1 && cz > f.z0 && cz < f.z1);
+      if (!smooth && r.min.y - beamH - floor >= HEAD_CLEAR + 0.3) {
         const nb = Math.max(1, Math.floor(longLen / 3.2));
         for (let i = 1; i <= nb; i++) {
           const t = (alongX ? r.min.x : r.min.z) + (longLen * i) / (nb + 1);
@@ -214,7 +215,7 @@ export function planDressing(map: MapDef, detail = 1): DressingPlan {
       }
       // Lüftungskanal in Längsrichtung, seitlich versetzt
       const dr = 0.2;
-      if (r.min.y - 0.12 - 2 * dr - floor >= HEAD_CLEAR + 0.25 && shortLen >= 4) {
+      if (!smooth && r.min.y - 0.12 - 2 * dr - floor >= HEAD_CLEAR + 0.25 && shortLen >= 4) {
         const off = (alongX ? r.min.z : r.min.x) + shortLen * (hash32(Math.round(cx * 10), Math.round(cz * 10)) % 2 ? 0.28 : 0.72);
         const y = r.min.y - 0.12 - dr;
         const inset = 0.6;

@@ -12,7 +12,7 @@ describe('Deckungsblöcke mit Detailmodell', () => {
       // Kisten, Container, Treppen, Stellvertreter und an Wände gebaute Blöcke bleiben unberührt
       for (const b of m.brushes) if (b.style && b.style !== 'plain') expect(coverKind(b, m.brushes)).toBeNull();
     }
-    expect(counts).toEqual({ dustfront: 4, ironworks: 1, neon: 2, frostline: 12 });
+    expect(counts).toEqual({ dustfront: 4, ironworks: 1, neon: 7, frostline: 12 });
   });
 
   it('Detailmodell bleibt innerhalb der Kollisionsbox (keine Optik ohne Kollision, keine unsichtbaren Wände)', () => {
@@ -110,7 +110,7 @@ describe('Deckungsblöcke mit Detailmodell', () => {
         }
       }
     }
-    // Ironworks: Block in der Mitte; Neon: Unterbau der Skybridge
-    expect(n).toBe(2);
+    // Neon: Unterbau der Skybridge
+    expect(n).toBe(1);
   });
 });

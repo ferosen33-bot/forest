@@ -129,6 +129,11 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
     { hx: 1.2, y0: 0, y1: 0.9, z0: -0.44, z1: 0.44 }, // Tisch mit Auslage
     { hx: 1.3, y0: 2.2, y1: 2.42, z0: -0.8, z1: 0.7 }, // Stoffdach
   ],
+  arcade: [
+    { hx: 0.36, y0: 0, y1: 1.0, z0: -0.4, z1: 0.4 }, // Gehäuse mit Bedienpult
+    { hx: 0.36, y0: 1.0, y1: 1.85, z0: -0.4, z1: 0.14 }, // Bildschirm
+  ],
+  vending: [{ hx: 0.5, y0: 0, y1: 1.9, z0: -0.38, z1: 0.38 }],
 };
 
 /** Oberflächenmaterial der Kollisionskörper (Einschläge, Durchschlag, Schritte). */
@@ -162,6 +167,8 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   milcrate: 'wood',
   coffeetable: 'wood',
   stall: 'wood',
+  arcade: 'metal',
+  vending: 'metal',
 };
 
 /** Geparkte Autos (siehe MapBuilder.parkVehicles). */

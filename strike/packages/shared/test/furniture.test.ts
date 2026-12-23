@@ -3,7 +3,7 @@ import { getMap } from '../src/maps';
 import { COVER_PARTS, isCoverProp } from '../src/maps/coverProps';
 
 /** Von Hand gestellte Einrichtung: Möbel, Marktstände, Fässer (Fahrzeuge usw. prüft apps/web/test/vehicle.test.ts) */
-const KINDS = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', 'pot', 'basket', 'winebarrel', 'desk', 'armchair', 'sofa', 'toolchest', 'milcrate', 'coffeetable', 'stall'];
+const KINDS = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', 'pot', 'basket', 'winebarrel', 'desk', 'armchair', 'sofa', 'toolchest', 'milcrate', 'coffeetable', 'stall', 'arcade', 'vending'];
 
 describe('Einrichtung', () => {
   for (const id of ['dustfront', 'ironworks', 'neon', 'frostline']) {

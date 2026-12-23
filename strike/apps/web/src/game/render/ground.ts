@@ -148,6 +148,7 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
   const grass: GrassTuft[] = [];
   const puddles: Puddle[] = [];
   const drifts: Drift[] = [];
+  const grates = map.brushes.filter((b) => b.mat === 'metal_grate');
   const litter: Litter[] = [];
   const mixKeys = Object.keys(st.mix) as LitterKind[];
   const mixSum = mixKeys.reduce((a, k) => a + (st.mix[k] ?? 0), 0);
@@ -245,7 +246,8 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
               const fy = floorAt(x, z, e.y);
               if (fy0 === null) fy0 = fy;
               // durchgehend gleiche Bodenhöhe (keine Verwehung über Gehwegkanten), nicht vor Türen
-              if (fy === null || Math.abs(fy - (fy0 ?? fy)) > 0.03 || nearDoor(x, z, 1.2)) {
+              // … und nicht auf Gitterrosten (Brücken, Balkone)
+              if (fy === null || Math.abs(fy - (fy0 ?? fy)) > 0.03 || nearDoor(x, z, 1.2) || (fy > 1 && grates.some((q) => Math.abs(q.max.y - fy) < 0.05 && x > q.min.x && x < q.max.x && z > q.min.z && z < q.max.z))) {
                 ok = false;
                 break;
               }

@@ -7,10 +7,10 @@ import { buildDressing, type DressingStats } from './dressing';
 import { lightSetup, themeFor, type ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
 import { buildTrees, planTrees } from './trees';
-import { canopyGeometry, canopyTexture, rugTexture, stallGeometry } from './market';
+import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
-import { Rain } from './rain';
+import { Rain, rainHeightField } from './rain';
 import { buildMountains } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
@@ -143,7 +143,7 @@ export function coverKind(b: Brush, all: readonly Brush[]): 'stone' | 'metal' | 
       cz = (b.min.z + b.max.z) / 2;
     const area = (b.max.x - b.min.x) * (b.max.z - b.min.z);
     const onPlatform = all.some(
-      (o) => o !== b && Math.abs(o.max.y - b.min.y) < 0.03 && b.min.y < 3 && o.min.x <= cx && o.max.x >= cx && o.min.z <= cz && o.max.z >= cz && (o.max.x - o.min.x) * (o.max.z - o.min.z) > area * 6,
+      (o) => o !== b && Math.abs(o.max.y - b.min.y) < 0.03 && b.min.y < 5 && o.min.x <= cx && o.max.x >= cx && o.min.z <= cz && o.max.z >= cz && (o.max.x - o.min.x) * (o.max.z - o.min.z) > area * 6,
     );
     if (!onPlatform) return null;
   }
@@ -610,6 +610,7 @@ export class MapRenderer {
   private disposables: { dispose(): void }[] = [];
   /** Partikel (Schnee/Staub), folgen der Kamera */
   weather: THREE.Points | null = null;
+  private weatherCam: THREE.Vector3 | null = null;
   storm: Snowstorm | null = null;
   rain: Rain | null = null;
   /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
@@ -838,6 +839,19 @@ export class MapRenderer {
           const g = new THREE.Group();
           g.add(goods, cloth);
           this.disposables.push(goods.geometry, cloth.material as THREE.Material);
+          this.placeDecor(g, { ...d, yaw });
+          continue;
+        }
+        if (kind === 'arcade' || kind === 'vending') {
+          // Automaten: Gehäuse mit Eckfarben, Front leuchtet selbst (kein Licht auf der Umgebung)
+          const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 29);
+          const body = new THREE.Mesh(machineGeometry(kind, d.color ?? [0x7a1f5c, 0x1f4a7a, 0x7a4a14, 0x2a2f3a][seed % 4]), (stallMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
+          const tex = machineTexture(kind, seed);
+          const screen = new THREE.Mesh(machineScreen(kind), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: kind === 'arcade' ? 1.5 : 1.15, roughness: 0.25 }));
+          body.castShadow = body.receiveShadow = true;
+          const g = new THREE.Group();
+          g.add(body, screen);
+          this.disposables.push(body.geometry, screen.geometry, screen.material as THREE.Material);
           this.placeDecor(g, { ...d, yaw });
           continue;
         }
@@ -1321,13 +1335,14 @@ export class MapRenderer {
     this.storm?.update(t, camPos);
     if (this.weather) {
       this.weather.position.set(camPos.x, camPos.y, camPos.z);
+      this.weatherCam?.set(camPos.x, camPos.y, camPos.z);
       const pos = this.weather.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
       const fall = this.theme.snow ? 1.2 : 0.25;
       for (let i = 0; i < arr.length; i += 3) {
         arr[i + 1] -= fall * dt;
         arr[i] += Math.sin(t * 0.7 + i) * dt * 0.3;
-        if (arr[i + 1] < -6) arr[i + 1] += 18;
+        if (arr[i + 1] < -180) arr[i + 1] += 180;
       }
       pos.needsUpdate = true;
     }
@@ -1936,6 +1951,31 @@ export class MapRenderer {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     const mat = new THREE.PointsMaterial({ color: T.snow ? 0xffffff : 0xd8c29a, size: T.snow ? 0.06 : 0.035, transparent: true, opacity: T.snow ? 0.85 : 0.35, depthWrite: false });
+    // Teilchen stehen fest in der Welt und wiederholen sich in einem Kasten um die Kamera; Schnee endet an Dächern und Böden
+    const cam = { value: new THREE.Vector3() };
+    const hf = T.snow ? rainHeightField(this.map) : null;
+    const heights = hf ? new THREE.DataTexture(hf.data, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType) : null;
+    if (heights) {
+      heights.magFilter = heights.minFilter = THREE.NearestFilter;
+      heights.needsUpdate = true;
+      this.disposables.push(heights);
+    }
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uCam = cam;
+      if (hf) Object.assign(sh.uniforms, { uH: { value: heights }, uHMin: { value: new THREE.Vector2(...hf.min) }, uHSize: { value: new THREE.Vector2(...hf.size) } });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>\nuniform vec3 uCam;${hf ? '\nuniform sampler2D uH;\nuniform vec2 uHMin;\nuniform vec2 uHSize;' : ''}`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = mod(position - uCam + vec3(20.0, 6.0, 20.0), vec3(40.0, 18.0, 40.0)) - vec3(20.0, 6.0, 20.0);');
+      if (hf)
+        sh.vertexShader = sh.vertexShader.replace(
+          '#include <fog_vertex>',
+          `#include <fog_vertex>
+          vec3 flake = transformed + uCam;
+          vec2 huv = (flake.xz - uHMin) / uHSize;
+          if (all(greaterThan(huv, vec2(0.0))) && all(lessThan(huv, vec2(1.0))) && flake.y < texture2D(uH, huv).r) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`,
+        );
+    };
+    this.weatherCam = cam.value;
     this.weather = new THREE.Points(geo, mat);
     this.weather.frustumCulled = false;
     this.group.add(this.weather);

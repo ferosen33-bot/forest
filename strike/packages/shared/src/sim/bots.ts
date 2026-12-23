@@ -916,7 +916,8 @@ export class BotBrain {
       const slot = Math.floor(ord / Math.max(1, sites.length)) + (si === ord % Math.max(1, sites.length) ? 0 : 2);
       const ri = routes.length ? (slot + hash32(mode.round, 71 + si)) % Math.min(routes.length, 3) : 0;
       const entry = routes[ri]?.entry ?? null;
-      const posts = sim.map.botPosts ? this.holdPosts(si, c, ri) : [];
+      // Aufstellung wechselt von Runde zu Runde: mal Halteposten hinter Deckung, mal Vorstoß Richtung Anlauf
+      const posts = hash32(sim.seed, mode.round, 97) % 100 < (sim.map.botPosts ?? 0) * 100 ? this.holdPosts(si, c, ri) : [];
       if (posts.length) {
         // jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
         const post = posts[(hash32(mode.round, 71 + si) + slot) % posts.length];

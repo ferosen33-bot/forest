@@ -25,31 +25,58 @@ const NEAR = 5;
 export const ROUTE_MAX_DETOUR = 1.5;
 /** So viel eines neuen Wegs darf höchstens auf schon bekannten Wegen liegen (Anfang und Ende zählen nicht mit) */
 export const ROUTE_MAX_SHARED = 0.6;
+/** Vorgegebene Wege entfallen nur, wenn die Suche denselben Weg schon gefunden hat */
+const PLANNED_MAX_SHARED = 0.8;
 const ENTRY = 16;
 const STAGE = 24;
 
-export function findRoutes(nav: NavGrid, from: Vec3, to: Vec3, max = 4): Route[] {
+export function findRoutes(nav: NavGrid, from: Vec3, to: Vec3, max = 4, via: Vec3[][] = []): Route[] {
   const s = nav.nearest(from, 6),
     t = nav.nearest(to, 6, true);
   if (s < 0 || t < 0) return [];
   const extra = new Float32Array(nav.size);
   const found: { nodes: number[]; mid: number[]; length: number }[] = [];
   const dist = (n: number, p: Vec3) => Math.hypot(nav.xs[n] - p.x, nav.zs[n] - p.z);
+  const lengthOf = (nodes: number[]) => {
+    let length = 0;
+    for (let i = 1; i < nodes.length; i++) length += Math.hypot(nav.xs[nodes[i]] - nav.xs[nodes[i - 1]], nav.zs[nodes[i]] - nav.zs[nodes[i - 1]]);
+    return length;
+  };
+  // Nur die Mitte unterscheidet Wege: am Spawn und am Platz laufen alle zusammen
+  const midOf = (nodes: number[]) => nodes.filter((n) => dist(n, from) > 14 && dist(n, to) > 12);
+  // Wege über vorgegebene Zwischenpunkte (obere Ebenen)
+  const planned: typeof found = [];
+  for (const points of via) {
+    const stops = [s, ...points.map((p) => nav.nearest(p, 3)), t];
+    const nodes: number[] = [s];
+    for (let i = 1; i < stops.length; i++) {
+      const leg = stops[i] < 0 ? null : nav.path(stops[i - 1], stops[i]);
+      if (!leg) {
+        nodes.length = 0;
+        break;
+      }
+      nodes.push(...leg.slice(1));
+    }
+    if (nodes.length > 1) planned.push({ nodes, mid: midOf(nodes), length: lengthOf(nodes) });
+  }
+  /** Anteil eines Wegs, der auf schon gefundenen Wegen liegt */
+  const sharedWith = (mid: number[]) => {
+    const known = (n: number) => found.some((f) => f.mid.some((m) => Math.abs(nav.xs[m] - nav.xs[n]) < NEAR && Math.abs(nav.zs[m] - nav.zs[n]) < NEAR && Math.abs(nav.ys[m] - nav.ys[n]) < 2));
+    return mid.length ? mid.filter(known).length / mid.length : 1;
+  };
   for (let tries = 0; tries < 8 && found.length < max; tries++) {
     const nodes = nav.path(s, t, undefined, extra);
     if (!nodes || nodes.length < 2) break;
-    let length = 0;
-    for (let i = 1; i < nodes.length; i++) length += Math.hypot(nav.xs[nodes[i]] - nav.xs[nodes[i - 1]], nav.zs[nodes[i]] - nav.zs[nodes[i - 1]]);
-    // Nur die Mitte unterscheidet Wege: am Spawn und am Platz laufen alle zusammen
-    const mid = nodes.filter((n) => dist(n, from) > 14 && dist(n, to) > 12);
-    const known = (n: number) => found.some((f) => f.mid.some((m) => Math.abs(nav.xs[m] - nav.xs[n]) < NEAR && Math.abs(nav.zs[m] - nav.zs[n]) < NEAR && Math.abs(nav.ys[m] - nav.ys[n]) < 2));
-    const shared = mid.length ? mid.filter(known).length / mid.length : 1;
+    const length = lengthOf(nodes);
+    const mid = midOf(nodes);
+    const shared = sharedWith(mid);
     if (!found.length || (shared <= ROUTE_MAX_SHARED && length <= found[0].length * ROUTE_MAX_DETOUR)) found.push({ nodes, mid, length });
     // Umgebung dieses Wegs verteuern, damit die nächste Suche ausweicht
     const near = new Set<number>();
     for (const m of mid) for (const n of nav.around(m, 3)) near.add(n);
     for (const n of near) extra[n] += 1;
   }
+  for (const p of planned) if (sharedWith(p.mid) <= PLANNED_MAX_SHARED) found.push(p);
   return found.map(({ nodes, length }) => {
     const way: Vec3[] = [];
     let acc = 0;
@@ -83,7 +110,7 @@ export function siteRoutes(map: MapDef, nav: NavGrid, si: number): Route[] {
   if (!r) {
     const z = map.bombsites[si]?.zone,
       sp = map.spawns[1][0]?.pos;
-    r = z && sp ? findRoutes(nav, sp, { x: (z.min.x + z.max.x) / 2, y: z.min.y + 1, z: (z.min.z + z.max.z) / 2 }) : [];
+    r = z && sp ? findRoutes(nav, sp, { x: (z.min.x + z.max.x) / 2, y: z.min.y + 1, z: (z.min.z + z.max.z) / 2 }, 4, (map.attackVia ?? []).filter((v) => v.site === si).map((v) => v.via)) : [];
     CACHE.set(key, r);
   }
   return r;

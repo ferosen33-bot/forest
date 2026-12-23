@@ -183,7 +183,9 @@ export type CoverPropKind =
   | 'toolchest'
   | 'milcrate'
   | 'coffeetable'
-  | 'stall';
+  | 'stall'
+  | 'arcade'
+  | 'vending';
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
@@ -273,6 +275,8 @@ export interface MapFloor {
   z1: number;
   y: number;
   roof?: number;
+  /** Wohnraum: glatte Decke ohne Träger und Lüftungskanal */
+  smooth?: boolean;
 }
 
 export interface MapDef {
@@ -298,9 +302,14 @@ export interface MapDef {
    * Verteidiger-Bots nutzen berechnete Halteposten mit mittlerer Kontaktentfernung (`holdPosts` in bots.ts) statt des
    * Punkts zwischen Platz und Anlauf. Je Map nach Messung gewählt: Auf langen Gassen hilft es, auf engen nicht.
    */
-  botPosts?: boolean;
+  botPosts?: number;
   /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1), je Map gemessen. Standard 0,5 */
   botHold?: number;
+  /**
+   * Angriffswege über bestimmte Zwischenpunkte (obere Ebenen), die die Wegsuche von allein selten wählt, weil der Weg
+   * am Boden kürzer ist. Je Eintrag: Index des Bombenplatzes und die Punkte in Laufrichtung.
+   */
+  attackVia?: { site: number; via: Vec3[] }[];
   buyzones: { 1: Zone[]; 2: Zone[] };
   /** Grobe Bereichsnamen für Callouts (Minimap/HUD). */
   callouts: { name: string; zone: Zone }[];
