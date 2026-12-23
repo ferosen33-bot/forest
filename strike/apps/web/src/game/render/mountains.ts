@@ -1,7 +1,12 @@
 import * as THREE from 'three';
+import { assetUrl, track } from './assets';
+import { packLater } from './texPack';
 
 /**
- * Bergkette als Kulisse (Frostline): ringförmiges Höhenfeld um die Map statt einzelner Kegel.
+ * Bergkette als Kulisse (Frostline).
+ * - `loadMountains`: vorab berechnete Berge (tools/backdrop/mountains.ts): vom Wasser zerschnittenes Gebirge, Schnee, Fels,
+ *   Sonne, Schatten und Himmelslicht stecken fertig im Bild. Im Spiel rechnet dafür niemand mehr Licht.
+ * - `buildMountains`: einfache Fassung aus Rauschen, zu sehen, bis die Datei da ist (oder wenn sie fehlt):
  * - Gratrauschen (ridged fBm) für scharfe Kämme und Rinnen, Hüllkurve: innen flach auslaufend, Gipfel im mittleren Band.
  * - Farbe je Ecke nach Hangneigung und Höhe: flache Hänge verschneit, steile Flanken und Grate felsig.
  * - Reine Kulisse ohne Kollision und Schatten; Nebel wird wie bei den Wahrzeichen abgeschwächt, damit die Kette
@@ -26,7 +31,7 @@ export interface MountainOptions {
 }
 
 // ---- 2D-Gradientenrauschen (Perlin), deterministisch je Seed
-function makeNoise(seed: number) {
+export function makeNoise(seed: number) {
   const perm = new Uint8Array(512);
   const p = new Uint8Array(256);
   for (let i = 0; i < 256; i++) p[i] = i;
@@ -117,6 +122,15 @@ export function mountainHeightFn(o: MountainOptions) {
   };
 }
 
+/** Nebel abschwächen: aus ~450 m etwa zur Hälfte im Dunst */
+function softFog(mat: THREE.Material, fogDensity: number) {
+  const k = Math.min(1, 0.8 / (450 * Math.max(1e-4, fogDensity))).toFixed(3);
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `#ifdef USE_FOG\n  vFogDepth = - mvPosition.z * ${k};\n#endif`);
+  };
+  mat.customProgramCacheKey = () => 'mountains' + k;
+}
+
 export function buildMountains(o: MountainOptions): { mesh: THREE.Mesh; dispose(): void } {
   const N = o.segments ?? 320,
     M = o.rings ?? 56;
@@ -143,7 +157,8 @@ export function buildMountains(o: MountainOptions): { mesh: THREE.Mesh; dispose(
         b = a + 1,
         c = a + N + 1,
         d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      // Vorderseite nach oben (vorher sah man nur die Rückseiten der Berge)
+      idx.push(a, b, c, b, d, c);
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -186,12 +201,7 @@ export function buildMountains(o: MountainOptions): { mesh: THREE.Mesh; dispose(
   g.translate(o.cx, 0, o.cz);
   g.computeBoundingSphere();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  // Nebel abschwächen: aus ~450 m etwa zur Hälfte im Dunst
-  const k = Math.min(1, 0.8 / (450 * Math.max(1e-4, o.fogDensity))).toFixed(3);
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `#ifdef USE_FOG\n  vFogDepth = - mvPosition.z * ${k};\n#endif`);
-  };
-  mat.customProgramCacheKey = () => 'mountains' + k;
+  softFog(mat, o.fogDensity);
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'backdrop:mountains';
   mesh.castShadow = false;
@@ -201,6 +211,108 @@ export function buildMountains(o: MountainOptions): { mesh: THREE.Mesh; dispose(
     mesh,
     dispose() {
       g.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+// ---- vorab berechnete Berge
+
+/** Ring um die Map: Abstand vom Map-Rand in Metern, Auflösung des Höhengitters */
+export const MOUNTAIN_RING = { inner: 120, outer: 640, segments: 1024, rings: 120 };
+/** Helligkeit eines voll weißen Bildpunkts */
+export const MOUNTAIN_LIGHT = 1.35;
+
+export interface MountainFile {
+  v: 1;
+  segments: number;
+  rings: number;
+  r0: number;
+  r1: number;
+  /** Richtung, in der die Kette für das Wahrzeichen niedrig bleibt */
+  open: number | null;
+  /** Höhen in Zentimetern (Int16, Base64), Ring für Ring von innen nach außen */
+  heights: string;
+  /** JPEG (Base64): Spalte = Winkel, Zeile = Abstand */
+  image: string;
+}
+
+const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+/** In so viele Stücke zerfällt der Ring, damit nur der Teil im Blickfeld gezeichnet wird */
+const SECTORS = 8;
+
+/** Gitter eines Stücks; `skip` = nur jeden so vielten Punkt nehmen */
+export function mountainSector(f: Pick<MountainFile, 'segments' | 'rings' | 'r0' | 'r1'>, h: Int16Array, part: number, skip: number) {
+  const n = f.segments / SECTORS / skip,
+    m = f.rings / skip,
+    i0 = (part * f.segments) / SECTORS;
+  const pos = new Float32Array((n + 1) * (m + 1) * 3),
+    uv = new Float32Array((n + 1) * (m + 1) * 2);
+  const idx: number[] = [];
+  for (let j = 0; j <= m; j++)
+    for (let i = 0; i <= n; i++) {
+      const k = j * (n + 1) + i,
+        gi = i0 + i * skip,
+        gj = j * skip;
+      const a = (gi / f.segments) * Math.PI * 2,
+        r = f.r0 + ((f.r1 - f.r0) * gj) / f.rings;
+      pos.set([Math.cos(a) * r, h[gj * (f.segments + 1) + gi] / 100, Math.sin(a) * r], k * 3);
+      uv.set([gi / f.segments, gj / f.rings], k * 2);
+      if (i === n || j === m) continue;
+      // kürzere Diagonale im Höhenverlauf: Grate brechen nicht treppenförmig
+      const b = k + 1,
+        c = k + n + 1,
+        d = c + 1;
+      const at = (q: number, w: number) => h[(gj + q * skip) * (f.segments + 1) + gi + w * skip];
+      if (Math.abs(at(0, 0) - at(1, 1)) < Math.abs(at(0, 1) - at(1, 0))) idx.push(k, d, c, k, b, d);
+      else idx.push(k, b, c, b, d, c);
+    }
+  return { pos, uv, idx };
+}
+
+/** Lädt die Berge einer Map; `null`, wenn es keine gibt. */
+export async function loadMountains(mapId: string, o: { cx: number; cz: number; fogDensity: number; skip: 1 | 2 }): Promise<{ group: THREE.Group; dispose(): void } | null> {
+  const path = `backdrop/${mapId}.json`;
+  const f = await track(
+    fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<MountainFile>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
+    path,
+  );
+  const h = new Int16Array(bytes(f.heights).buffer);
+  const url = URL.createObjectURL(new Blob([bytes(f.image)], { type: 'image/jpeg' }));
+  const map = await track(
+    new THREE.TextureLoader().loadAsync(url).finally(() => URL.revokeObjectURL(url)),
+    `${path}#image`,
+  );
+  map.flipY = false;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  packLater(map, 'color');
+  const mat = new THREE.MeshBasicMaterial({ name: 'mountains', map, color: new THREE.Color(MOUNTAIN_LIGHT, MOUNTAIN_LIGHT, MOUNTAIN_LIGHT) });
+  softFog(mat, o.fogDensity);
+  const group = new THREE.Group();
+  group.name = 'backdrop:mountains';
+  const geos: THREE.BufferGeometry[] = [];
+  for (let p = 0; p < SECTORS; p++) {
+    const s = mountainSector(f, h, p, o.skip);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(s.uv, 2));
+    g.setIndex(s.idx);
+    g.translate(o.cx, 0, o.cz);
+    g.computeBoundingSphere();
+    geos.push(g);
+    const m = new THREE.Mesh(g, mat);
+    m.name = 'backdrop:mountains';
+    m.matrixAutoUpdate = false;
+    m.userData.noShadow = true;
+    group.add(m);
+  }
+  return {
+    group,
+    dispose() {
+      for (const g of geos) g.dispose();
+      map.dispose();
       mat.dispose();
     },
   };

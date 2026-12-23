@@ -278,6 +278,7 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
     g.computeBoundingSphere();
     // Multiplikativ abdunkeln (Ziel × (1 − Stärke × Verlauf)): unabhängig von Licht, Farbe und Tonemapping
     const mat = new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 1 } },
       vertexShader: `
         #include <common>
         #include <logdepthbuf_pars_vertex>
@@ -295,11 +296,12 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
         #include <logdepthbuf_pars_fragment>
         varying vec2 vUv;
         varying float vK;
+        uniform float uK;
         void main() {
           #include <logdepthbuf_fragment>
           // Verlauf analytisch: u < 0.5 linear über v (Streifen), sonst Viertelkreis um die Ecke (RAD_U0, 0)
           float d = vUv.x < ${RAD_U0.toFixed(2)} ? vUv.y : length(vec2((vUv.x - ${RAD_U0.toFixed(2)}) / ${(1 - RAD_U0).toFixed(2)}, vUv.y));
-          float m = pow(max(0.0, 1.0 - d), 1.7) * vK;
+          float m = pow(max(0.0, 1.0 - d), 1.7) * vK * uK;
           // im linearen Puffer: Faktor so wählen, dass die Abdunklung nach der sRGB-Ausgabe wahrnehmbar (1 − m) ist
           gl_FragColor = vec4(vec3(pow(1.0 - m, 2.2)), 1.0);
         }`,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash32, type MapDef } from '@strike/shared';
+import { hash32, type Brush, type MapDef } from '@strike/shared';
 import { Solids, type FacadeBox, type FacadeHalo, type SignQuad } from './facades';
 
 /**
@@ -21,6 +21,118 @@ export interface GlowQuad {
   /** siehe FacadeHalo */
   lamp?: number;
   line?: boolean;
+  /** Bodenflecken: nur diese Stücke werden gezeichnet (Boden vorhanden, von der Lampe aus erreichbar) */
+  parts?: GlowPart[];
+}
+
+/** Stück eines Bodenflecks in dessen Achsen (−1 … 1), Höhe und Helligkeit an den Ecken (−−, +−, ++, −+) */
+export interface GlowPart {
+  a0: number;
+  b0: number;
+  a1: number;
+  b1: number;
+  y: number;
+  k: [number, number, number, number];
+}
+
+const LIFT = 0.025;
+/** So viel höher oder tiefer (Bordstein, Stufe) darf der Boden liegen; darunter hört der Fleck auf. */
+const STEP = 0.3;
+
+/**
+ * Schneidet einen Bodenfleck auf den Boden zu, den das Licht erreicht. Ohne das ragt er als leuchtende Scheibe über
+ * Galeriekanten und Treppenlöcher hinaus und scheint durch Wände in den Nachbarraum.
+ */
+function clipPool(W: Solids, L: Solids, solids: readonly Brush[], q: GlowQuad, from: [number, number, number]): GlowPart[] {
+  const ra = Math.hypot(q.u[0], q.u[2]),
+    rb = Math.hypot(q.v[0], q.v[2]);
+  const y0 = q.c[1] - LIFT;
+  const at = (a: number, b: number): [number, number] => [q.c[0] + q.u[0] * a + q.v[0] * b, q.c[2] + q.u[2] * a + q.v[2] * b];
+  // Schnittlinien: gleichmäßig, dazu alle Kanten von Böden und Wänden (nur wenn der Fleck an den Achsen liegt)
+  const cutsA = new Set<number>(),
+    cutsB = new Set<number>();
+  const grid = (cuts: Set<number>, r: number, step: number) => {
+    const n = Math.max(2, Math.ceil((2 * r) / step));
+    for (let i = 0; i <= n; i++) cuts.add(-1 + (2 * i) / n);
+  };
+  const ux = Math.abs(q.u[0]) > 1e-4,
+    uz = Math.abs(q.u[2]) > 1e-4;
+  const straight = ux !== uz;
+  grid(cutsA, ra, straight ? 0.6 : 0.25);
+  grid(cutsB, rb, straight ? 0.6 : 0.25);
+  if (straight) {
+    const ex = ux ? ra : rb,
+      ez = ux ? rb : ra;
+    for (const s of solids) {
+      if (s.max.x < q.c[0] - ex || s.min.x > q.c[0] + ex || s.max.z < q.c[2] - ez || s.min.z > q.c[2] + ez || s.max.y < y0 - STEP || s.min.y > y0 + 2) continue;
+      for (const x of [s.min.x, s.max.x]) (ux ? cutsA : cutsB).add((x - q.c[0]) / (ux ? q.u[0] : q.v[0]));
+      for (const z of [s.min.z, s.max.z]) (ux ? cutsB : cutsA).add((z - q.c[2]) / (ux ? q.v[2] : q.u[2]));
+    }
+  }
+  const sorted = (cuts: Set<number>, r: number) => {
+    const l = [...cuts].filter((v) => v > -1 && v < 1).sort((x, y) => x - y);
+    const o = [-1];
+    for (const v of l) if ((v - o[o.length - 1]) * r > 0.012) o.push(v);
+    o.push(1);
+    return o;
+  };
+  const A = sorted(cutsA, ra),
+    B = sorted(cutsB, rb);
+  // Sicht von der Lampe in Augenhöhe: Wände halten das Licht auf, Kisten und Geländer nicht
+  const eye = y0 + Math.min(1.9, Math.max(0.4, from[1] - y0 - 0.1));
+  const seen = (x: number, z: number) => {
+    const dx = x - from[0],
+      dz = z - from[2],
+      n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.12));
+    for (let i = 1; i <= n; i++) if (L.solid(from[0] + (dx * i) / n, eye, from[2] + (dz * i) / n)) return 0;
+    return 1;
+  };
+  const rows: (GlowPart | null)[][] = [];
+  for (let j = 0; j + 1 < B.length; j++) {
+    const row: (GlowPart | null)[] = [];
+    for (let i = 0; i + 1 < A.length; i++) {
+      const [a0, a1, b0, b1] = [A[i], A[i + 1], B[j], B[j + 1]];
+      const am = (a0 + a1) / 2,
+        bm = (b0 + b1) / 2;
+      row.push(null);
+      // die Ecken des Rechtecks sind ohnehin schwarz (runder Fleck)
+      if (Math.hypot(Math.max(0, Math.abs(am) - (a1 - a0) / 2), Math.max(0, Math.abs(bm) - (b1 - b0) / 2)) >= 1) continue;
+      const [x, z] = at(am, bm);
+      const g = W.ground(x, z, y0 + STEP),
+        y = Number.isFinite(g) ? g : 0;
+      if (Math.abs(y - y0) > STEP || W.solid(x, y + 0.06, z)) continue;
+      // Sicht an den Ecken, knapp innerhalb des Stücks gemessen (sonst auf der Wandfläche mehrdeutig)
+      const ia = Math.min(0.04 / ra, (a1 - a0) / 3),
+        ib = Math.min(0.04 / rb, (b1 - b0) / 3);
+      const k = [
+        [a0 + ia, b0 + ib],
+        [a1 - ia, b0 + ib],
+        [a1 - ia, b1 - ib],
+        [a0 + ia, b1 - ib],
+      ].map(([a, b]) => seen(...at(a, b))) as GlowPart['k'];
+      if (k.some((v) => v > 0)) row[i] = { a0, b0, a1, b1, y: y + LIFT, k };
+    }
+    rows.push(row);
+  }
+  // gleichmäßig beleuchtete Stücke zu großen Rechtecken zusammenfassen
+  const full = (p: GlowPart | null, y: number) => p !== null && p.y === y && p.k.every((v) => v === 1);
+  const out: GlowPart[] = [];
+  for (let j = 0; j < rows.length; j++)
+    for (let i = 0; i < rows[j].length; i++) {
+      const p = rows[j][i];
+      if (!p) continue;
+      if (!full(p, p.y)) {
+        out.push(p);
+        continue;
+      }
+      let i1 = i;
+      while (i1 + 1 < rows[j].length && full(rows[j][i1 + 1], p.y)) i1++;
+      let j1 = j;
+      while (j1 + 1 < rows.length && rows[j1 + 1].slice(i, i1 + 1).every((c) => full(c, p.y))) j1++;
+      out.push({ ...p, a1: rows[j][i1]!.a1, b1: rows[j1][i]!.b1 });
+      for (let n = j; n <= j1; n++) rows[n].fill(null, i, i1 + 1);
+    }
+  return out;
 }
 
 const rgb = (hex: number, k: number): [number, number, number] => {
@@ -53,16 +165,34 @@ export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; sig
   for (const h of facade.halos ?? []) out.push({ c: h.c, u: h.u, v: h.v, color: [h.color[0], h.color[1], h.color[2]], kind: 'halo', lamp: h.lamp, line: h.line });
   if (!night) return out;
   const solids = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
-  const W = new Solids(map, solids);
+  const W = new Solids(map, solids),
+    L = new Solids({ ...map, ramps: [] }, solids);
   const groundAt = (x: number, z: number, y: number) => {
     const g = W.ground(x, z, y);
     return Number.isFinite(g) ? g : 0;
   };
-  /** Bodenfleck: Ellipse mit Halbachsen ra (entlang n) und rb (quer) */
-  const pool = (x: number, z: number, yFrom: number, n: [number, number], ra: number, rb: number, color: [number, number, number]) => {
+  /** Bodenhöhe des Flecks: die häufigste in seiner Fläche, sonst läge er oben auf Möbeln, die gerade in der Mitte stehen */
+  const level = (x: number, z: number, y: number, r: number) => {
+    const n = new Map<number, number>();
+    for (let i = -4; i <= 4; i++)
+      for (let j = -4; j <= 4; j++) {
+        if (i * i + j * j > 16) continue;
+        const h = Math.round(groundAt(x + (i * r) / 5, z + (j * r) / 5, y) * 1000) / 1000;
+        n.set(h, (n.get(h) ?? 0) + 1);
+      }
+    const mid = Math.round(groundAt(x, z, y) * 1000) / 1000;
+    let best = mid;
+    for (const [h, k] of n) if (k > (n.get(best) ?? 0) || (k === n.get(best) && h !== mid && h < best && best !== mid)) best = h;
+    return best;
+  };
+  /** Bodenfleck: Ellipse mit Halbachsen ra (entlang n) und rb (quer); `reach` = Abstand der Mitte von der Lampe */
+  const pool = (x: number, z: number, yFrom: number, n: [number, number], ra: number, rb: number, color: [number, number, number], reach = 0) => {
     if (!W.inBounds(x, z)) return;
-    const y = groundAt(x, z, yFrom) + 0.025;
-    out.push({ c: [x, y, z], u: [n[0] * ra, 0, n[1] * ra], v: [-n[1] * rb, 0, n[0] * rb], color, kind: 'pool' });
+    const y = level(x, z, yFrom, Math.min(ra, rb)) + LIFT;
+    const q: GlowQuad = { c: [x, y, z], u: [n[0] * ra, 0, n[1] * ra], v: [-n[1] * rb, 0, n[0] * rb], color, kind: 'pool' };
+    const back = Math.max(0, reach - 0.15);
+    q.parts = clipPool(W, L, solids, q, [x - n[0] * back, yFrom, z - n[1] * back]);
+    if (q.parts.length) out.push(q);
   };
 
   // Neonschilder (Deko): Fleck davor auf dem Boden, Lichthof auf der Wand dahinter
@@ -74,7 +204,7 @@ export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; sig
         h = d.size?.y || 1;
       const col = d.color ?? 0xff3ea8;
       const reach = Math.min(5, 1.6 + d.pos.y * 0.35);
-      pool(d.pos.x + n[0] * reach, d.pos.z + n[1] * reach, d.pos.y - 0.5, n, reach + 0.6, w * 0.55 + 1.4, rgb(col, 0.55));
+      pool(d.pos.x + n[0] * reach, d.pos.z + n[1] * reach, d.pos.y - 0.5, n, reach + 0.6, w * 0.55 + 1.4, rgb(col, 0.55), reach);
       out.push({
         c: [d.pos.x - n[0] * 0.015, d.pos.y, d.pos.z - n[1] * 0.015],
         u: [n[1] * (w * 1.15), 0, -n[0] * (w * 1.15)],
@@ -98,7 +228,7 @@ export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; sig
     const n: [number, number] = [s.n[0], s.n[2]];
     const halfW = Math.hypot(s.u[0], s.u[2]);
     const reach = 1.8;
-    pool(s.c[0] + n[0] * reach, s.c[2] + n[1] * reach, s.c[1] - 0.5, n, reach + 0.4, halfW + 1.1, rgb(SIGN_TINT[s.cell % SIGN_TINT.length], 0.4));
+    pool(s.c[0] + n[0] * reach, s.c[2] + n[1] * reach, s.c[1] - 0.5, n, reach + 0.4, halfW + 1.1, rgb(SIGN_TINT[s.cell % SIGN_TINT.length], 0.4), reach);
   }
   // Türlampen und tief hängende Lichtbänder
   for (const b of facade.boxes) {
@@ -111,12 +241,12 @@ export function planGlow(map: MapDef, facade: { boxes: readonly FacadeBox[]; sig
     const col: [number, number, number] = [b.color[0], b.color[1], b.color[2]];
     if (b.kind === 'door') {
       const r = 1.7;
-      pool(cx + n[0] * 1.2, cz + n[1] * 1.2, b.min[1], n, r, r * 1.1, [col[0] * 0.13, col[1] * 0.11, col[2] * 0.08]);
+      pool(cx + n[0] * 1.2, cz + n[1] * 1.2, b.min[1], n, r, r * 1.1, [col[0] * 0.13, col[1] * 0.11, col[2] * 0.08], 1.2);
     } else if (b.kind === 'led' && hgt < 3.4) {
       const len = Math.abs(n[0]) > 0 ? b.max[2] - b.min[2] : b.max[0] - b.min[0];
       if (len < 1) continue;
       const reach = 1.1;
-      pool(cx + n[0] * reach, cz + n[1] * reach, b.min[1], n, reach + 0.3, len / 2 + 0.5, [col[0] * 0.16, col[1] * 0.16, col[2] * 0.16]);
+      pool(cx + n[0] * reach, cz + n[1] * reach, b.min[1], n, reach + 0.3, len / 2 + 0.5, [col[0] * 0.16, col[1] * 0.16, col[2] * 0.16], reach);
     }
   }
   // deterministische leichte Streuung der Helligkeit (Fleck für Fleck)
@@ -158,24 +288,26 @@ export function buildGlow(quads: readonly GlowQuad[]): THREE.Mesh | null {
     col: number[] = [],
     wet: number[] = [],
     idx: number[] = [];
-  for (const q of quads) {
-    const base = pos.length / 3;
-    const corners: [number, number][] = [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ];
-    for (const [a, b] of corners) {
-      pos.push(q.c[0] + q.u[0] * a + q.v[0] * b, q.c[1] + q.u[1] * a + q.v[1] * b, q.c[2] + q.u[2] * a + q.v[2] * b);
-      uv.push((a + 1) / 2, (b + 1) / 2);
-      col.push(...q.color);
-      // > 0 Bodenfleck, 0 runder Lichthof, < 0 Licht einer Wandleuchte (−1 − Höhe) bzw. Lichtleiste (−4 − Höhe)
-      wet.push(q.kind === 'pool' ? 1 : q.lamp === undefined ? 0 : (q.line ? -4 : -1) - q.lamp);
+  const whole: GlowPart = { a0: -1, b0: -1, a1: 1, b1: 1, y: 0, k: [1, 1, 1, 1] };
+  for (const q of quads)
+    for (const p of q.parts ?? [whole]) {
+      const base = pos.length / 3;
+      const corners: [number, number][] = [
+        [p.a0, p.b0],
+        [p.a1, p.b0],
+        [p.a1, p.b1],
+        [p.a0, p.b1],
+      ];
+      corners.forEach(([a, b], i) => {
+        pos.push(q.c[0] + q.u[0] * a + q.v[0] * b, q.parts ? p.y : q.c[1] + q.u[1] * a + q.v[1] * b, q.c[2] + q.u[2] * a + q.v[2] * b);
+        uv.push((a + 1) / 2, (b + 1) / 2);
+        col.push(q.color[0] * p.k[i], q.color[1] * p.k[i], q.color[2] * p.k[i]);
+        // > 0 Bodenfleck, 0 runder Lichthof, < 0 Licht einer Wandleuchte (−1 − Höhe) bzw. Lichtleiste (−4 − Höhe)
+        wet.push(q.kind === 'pool' ? 1 : q.lamp === undefined ? 0 : (q.line ? -4 : -1) - q.lamp);
+      });
+      // Bodenflecken nach oben sichtbar, Lichthöfe zur Wand-Außenseite (Reihenfolge so, dass die Vorderseite stimmt)
+      idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
-    // Bodenflecken nach oben sichtbar, Lichthöfe zur Wand-Außenseite (Reihenfolge so, dass die Vorderseite stimmt)
-    idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

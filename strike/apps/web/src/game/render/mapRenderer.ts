@@ -20,7 +20,7 @@ import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } f
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Motes } from './motes';
 import { Rain } from './rain';
-import { buildMountains } from './mountains';
+import { buildMountains, loadMountains, MOUNTAIN_RING } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
@@ -814,6 +814,8 @@ export class MapRenderer {
     this.disposables.push(v);
     this.group.add(v);
     v.useTiles();
+    // Das feine Licht enthält die weichen Schatten am Wandfuß schon; der aufgemalte Verlauf bleibt nur als Ansatz
+    if (v.tiles) this.group.traverse((o) => o.name === 'contactShadows' && (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uK.value = 0.35));
     this.group.remove(this.hemi);
     if (this.bounce) this.group.remove(this.bounce);
     for (const p of this.pointLights) p.intensity *= LAMP_REST;
@@ -2194,7 +2196,7 @@ export class MapRenderer {
         const mt = buildMountains({
           cx,
           cz,
-          r0: half + 120,
+          r0: half + MOUNTAIN_RING.inner,
           r1: half + 520,
           height: 300,
           fogDensity: T.fogDensity,
@@ -2206,6 +2208,16 @@ export class MapRenderer {
         });
         this.group.add(mt.mesh);
         this.disposables.push(mt);
+        // Die vorab berechneten Berge ersetzen sie, sobald die Datei da ist (noch hinter dem Ladebildschirm)
+        void loadMountains(this.map.id, { cx, cz, fogDensity: T.fogDensity, skip: this.quality.decorDetail >= 0.5 ? 1 : 2 })
+          .then((fine) => {
+            if (!fine) return;
+            if (this.disposed) return fine.dispose();
+            this.group.remove(mt.mesh);
+            this.group.add(fine.group);
+            this.disposables.push(fine);
+          })
+          .catch(() => undefined);
         break;
       }
       case 'flat':

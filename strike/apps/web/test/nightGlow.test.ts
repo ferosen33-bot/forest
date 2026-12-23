@@ -29,6 +29,36 @@ describe('Nacht-Lichtflecken (Neon)', () => {
     }
   });
 
+  it('jedes gezeichnete Stück liegt auf Boden: nichts schwebt über Treppenlöchern, nichts steckt in Wänden', () => {
+    const solids = map.brushes.filter((b) => !b.noCollide);
+    let n = 0;
+    for (const p of pools)
+      for (const s of p.parts!) {
+        const a = (s.a0 + s.a1) / 2,
+          b = (s.b0 + s.b1) / 2;
+        const x = p.c[0] + p.u[0] * a + p.v[0] * b,
+          z = p.c[2] + p.u[2] * a + p.v[2] * b,
+          y = s.y - 0.025;
+        const over = solids.filter((t) => x > t.min.x - 1e-6 && x < t.max.x + 1e-6 && z > t.min.z - 1e-6 && z < t.max.z + 1e-6);
+        expect(Math.abs(y) < 1e-6 || over.some((t) => Math.abs(t.max.y - y) < 1e-6)).toBe(true);
+        expect(over.some((t) => x > t.min.x + 0.01 && x < t.max.x - 0.01 && z > t.min.z + 0.01 && z < t.max.z - 0.01 && t.min.y < y + 0.05 && t.max.y > y + 0.07)).toBe(false);
+        expect(Math.abs(s.y - p.c[1])).toBeLessThanOrEqual(0.301);
+        n++;
+      }
+    // zusammengefasst: höchstens ein paar tausend Rechtecke
+    expect(n).toBeGreaterThan(pools.length);
+    expect(n).toBeLessThan(6000);
+  });
+
+  it('Flecken liegen auf dem Fußboden, nicht oben auf Automaten und Kisten; an Kanten sind sie abgeschnitten', () => {
+    // Lampe über dem Spielautomaten bei (−20 | 21): Fleck gehört auf den Hallenboden
+    const lamp = pools.find((p) => Math.abs(p.c[0] + 20) < 0.01 && Math.abs(p.c[2] - 21) < 0.01 && p.u[0] > 3.5 && p.c[1] < 3)!;
+    expect(lamp.c[1]).toBeLessThan(0.3);
+    const share = (p: (typeof pools)[number]) => p.parts!.reduce((s, q) => s + (q.a1 - q.a0) * (q.b1 - q.b0), 0) / 4;
+    expect(pools.filter((p) => p.c[1] > 2 && share(p) < 0.75).length).toBeGreaterThan(0);
+    for (const p of pools) expect(share(p)).toBeLessThanOrEqual(1.0001);
+  });
+
   it('Helligkeit bleibt gedämpft (keine weißen Flächen)', () => {
     for (const q of glow) for (const c of q.color) expect(c).toBeLessThanOrEqual(0.7);
   });
