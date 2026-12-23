@@ -16,12 +16,12 @@ Stand: 23.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (23.12.) |
-| `npm test` (Vitest) | 684 bestanden, 11 übersprungen (reine Messläufe) – Stand 7cf51c4, 23.12. |
+| `npm test` (Vitest) | 705 bestanden, 11 übersprungen (reine Messläufe) – Stand aa996b3, 23.12. |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (23.12.) |
 | `npm run test:e2e` (Playwright, Chromium) | Gesamtlauf auf 7cf51c4: 14/15 (8,0 min). „Mit Freunden“ fiel durch, weil der Test die Renderleistung statt der Verbindung maß (4 Bilder/s ohne GPU, ein Update je Bild). Test korrigiert (Zeichnen für die Messung aus, Schwelle 3 → 15 Updates/s), danach einzeln 3/3 bestanden; der Gesamtlauf wurde danach nicht wiederholt |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
-| `npm run build` | erfolgreich (23.12., Offline-Build: JS-Bundle 2,46 MB, gzip 847 kB) |
+| `npm run build` | erfolgreich (23.12., Offline-Build: JS-Bundle 2,49 MB, gzip 859 kB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
 
@@ -214,6 +214,16 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Leistungs-/Netz-Overlay (FPS, Frametime p99, Draw Calls, Dreiecke, Ping, Jitter, Vorhersagefehler) | 🔎 | Screenshots |
 | Stand 21.12. – **Leistungstest** (Spielen → „Leistungstest“): feste Kamerafahrt durch DUSTFRONT, IRONWORKS, NEON oder FROSTLINE (T-Spawn → beide Bombenplätze → CT-Spawn, aus dem Bot-Navigationsraster, geglättet ohne Wanddurchgang), währenddessen läuft ein 5-gegen-5-Bot-Match; nach 3 s Aufwärmen werden 30–60 s lang alle Bildzeiten ungedrosselt protokolliert. Ergebnis: Ø FPS, 1 % low, p99/max Bildzeit, Ø Draw Calls/Dreiecke/Renderauflösung, GPU-Name, Profil; Text zum Kopieren, die letzten 10 Ergebnisse im Browser gespeichert. Der Zuschauer ist kein Spieler (Team 0), die Bots sind als BOT gekennzeichnet | ✅ / 🔎 | `benchmark.test.ts` (5 Tests: Pfad je Map > 80 m, Abschnitte < 3 m, < 2 % der Abschnitte ohne Sichtlinie, Dauer 30–60 s; Statistik). Im Browser durchgelaufen (SwiftShader): Ergebnis erscheint, „Zurück zum Menü“ funktioniert, keine Seitenfehler. **Die FPS-Werte hier sind wertlos (Software-Rendering, ~2 FPS) – echte Zahlen kann nur ein Lauf auf eigener Hardware liefern** |
 | Stand 21.12. – Detailstufe für Figuren (`render/lod.ts`): bis 25 m jedes Bild animiert, bis 50 m jedes 2., darüber jedes 3., außerhalb des Sichtkegels jedes 6. Bild (übersprungene Zeit wird nachgeholt, Figuren gestaffelt; Tod und erster Schuss sofort); ab 38 m wirft eine Figur samt Waffe keinen Schatten mehr. Position und Blickrichtung laufen weiter jedes Bild | ✅ / 🔎 | `lod.test.ts` (4 Tests). **Gemessen** mit dem Leistungstest (IRONWORKS, SwiftShader, gleiche Fahrt): ohne Detailstufe Ø 177 Draw Calls / 555k Dreiecke, mit **Ø 152 / 360k** (der Rückgang stammt vor allem aus dem Schattenpass). Die Bildrate (1,8 vs. 1,9–2,0 FPS) ist in SwiftShader nicht aussagekräftig; die CPU-Ersparnis beim Animieren ist nicht separat gemessen |
+| Stand 23.12. – **Wände in Schichten** (`render/walls.ts`): Putz, Trapezblech, Ziegel und Sichtbeton (Poly Haven) je Umgebung, Farbe je Gebäude, Farbband, abgeplatzte Stellen zeigen die Schicht darunter (Mauerwerk, Rost, Risse) mit Kante; Innenseiten bekommen einen hellen Anstrich, damit man Gegner vor der Wand erkennt | ✅ / 🔎 | `surfaces.test.ts`; Bilder aller vier 5v5-Maps an festen Punkten der Laufwege, vorher/nachher |
+| Stand 23.12. – **Zweite Bodenschicht** (`render/drift.ts`): Sand, Erde oder Schnee sammelt sich nach Abstand zur nächsten Wand, in der Mitte bleiben Laufspuren | ✅ / 🔎 | `surfaces.test.ts` (Abstandsfeld), Bilder |
+| Stand 23.12. – **Erkennbare Deckungen** (`render/covers.ts`, `render/snow.ts`): Schüttkörbe, Lichtsperren, Schaltschränke, Kioske mit Auslage und Automat, geformte Schneehaufen statt schlichter Quader; alles bleibt innerhalb des Kollisionskörpers | ✅ / 🔎 | `surfaces.test.ts` (Maße gegen Kollisionskörper), Bilder |
+| Stand 23.12. – **Licht**: neue Himmel und tiefere Sonne auf IRONWORKS und FROSTLINE, eigener Sturmhimmel für WHITEOUT, Licht aller acht Maps neu berechnet; nachts höhere Belichtung. Mittlere Bildhelligkeit (0–255) an je sechs Punkten: DUSTFRONT 101 → 122, IRONWORKS 75 → 85, NEON 46 → 67, FROSTLINE 95 → 122 | 🔎 | Messung an den Vergleichsbildern |
+| Stand 23.12. – Dampf ist durchsichtiger und blendet in Kameranähe aus, nimmt also nicht mehr die Sicht | 🔎 | Bilder |
+| Stand 23.12. – Behoben: Brüstungen, Vordächer und Galerien warfen ihren Kontaktschatten auf den Boden mehrere Meter darunter (2155 von 16 824 Schattenflächen auf acht Maps) | ✅ | `dressing.test.ts` („kein Kontaktschatten hängt frei in der Luft“) |
+
+Draw Calls Stand 23.12. (Profil Ultra, sechs Punkte der Laufwege, ohne Bots; vorher = fd9254c, mit demselben Skript
+gemessen): DUSTFRONT 153 → 156, IRONWORKS 151 → 157, NEON DISTRICT 257 → 273, FROSTLINE 165 → 172. Dreiecke in Tausend:
+572 → 546, 429 → 377, 950 → 962, 474 → 503. Höchstens 14 Texturen je Shader (WebGL2 garantiert 16).
 
 **Gemessene Werte (nur Container ohne GPU, Software-Rendering SwiftShader – nicht repräsentativ für echte Hardware):**
 
