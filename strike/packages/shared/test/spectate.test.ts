@@ -8,7 +8,7 @@ const setup = (mode: ModeId) => {
   if (sim.mode instanceof BombMode) sim.mode.startMatch();
   sim.step();
   const mates = (p = a) => sim.snapshotFor(p.id, sim.sharedSnapshot()).me!.mates;
-  const kill = (p: typeof a) => sim.applyDamage(p, 500, d.id, null, 'ak', 'chest', false);
+  const kill = (p: typeof a) => sim.applyDamage(p, 500, 0, null, 'ak', 'chest', false);
   return { sim, a, b, c, d, mates, kill };
 };
 

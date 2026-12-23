@@ -53,6 +53,9 @@ const RELOAD_VIEW: Record<string, { rot: [number, number, number]; pos: [number,
   ak: { rot: [0.24, 0.26, -0.5], pos: [-0.03, 0.035, 0] },
 };
 
+/** Stärke des Mündungsfeuers (t = 0…1). Nie unter 0: Eine negative Lichtstärke färbt Arme und Waffe ein Bild lang blau-schwarz. */
+export const flashLevel = (t: number) => Math.max(0, 1 - t);
+
 /**
  * Erste-Person-Waffe mit Händen in eigener Szene (wird über die Welt gezeichnet, kein Clipping in Wände).
  * Animationen: Ziehen, Laufen/Wippen, Schwanken, Feder-Rückstoß, Nachladen (Magazin raus/rein), Landen,
@@ -537,7 +540,7 @@ export class Viewmodel {
     if (this.flashT < 1 && mz && this.holder.visible) {
       this.flashT += dt / 0.05;
       const big = cat === 'sniper' || cat === 'shotgun' ? 1.5 : cat === 'pistol' ? 0.8 : 1;
-      const k = 1 - this.flashT;
+      const k = flashLevel(this.flashT);
       this.muzzleSprite.position.copy(mz.position).add(this.weapon!.position);
       this.muzzleSprite.scale.setScalar((0.11 + Math.random() * 0.05) * big * (0.6 + k * 0.6));
       this.muzzleSprite2.position.copy(this.muzzleSprite.position).add(new THREE.Vector3(0, 0, -0.05 * big));

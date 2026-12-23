@@ -644,6 +644,11 @@ select:focus {
   color: #ff3b1f;
   text-shadow: 0 0 12px rgba(255, 59, 31, 0.8);
 }
+.timer.planted .phase,
+.timer.planted .round-no {
+  color: #ffd9d3;
+  text-shadow: none;
+}
 .timer.planted .bomb-icon small {
   font-size: 0.7em;
   letter-spacing: 0.1em;

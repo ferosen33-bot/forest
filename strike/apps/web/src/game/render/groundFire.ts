@@ -47,7 +47,7 @@ export class GroundFires {
       this.group.add(m);
     }
     // immer in der Szene (Stärke 0), damit beim ersten Feuer keine Shader neu übersetzt werden
-    this.light = quality === 'low' ? null : new THREE.PointLight(0xff8a3a, 0, 11, 1.8);
+    this.light = quality === 'low' ? null : new THREE.PointLight(0xff8a3a, 0, 11, 1);
     if (this.light) this.group.add(this.light);
     this.group.add(this.field.mesh);
   }
@@ -120,8 +120,13 @@ export class GroundFires {
     for (; i < MAX_FIRES; i++) this.glows[i].visible = false;
     if (!this.light) return;
     if (near) {
-      this.light.position.set(near.pos.x + 0.12 * Math.sin(t * 7), (near.cells[0]?.y ?? near.pos.y) + 0.9, near.pos.z + 0.12 * Math.cos(t * 9));
-      this.light.intensity = strength(near, t) * (26 + 5 * Math.sin(t * 19) + 4 * Math.sin(t * 31.7));
+      // Ein Feuer ist eine Fläche, keine Punktlampe: Das Licht sitzt über der Mitte der brennenden Felder (an einer
+      // Wand also davor) und fällt langsam ab – sonst überstrahlt es die Wand daneben und fehlt ein paar Meter weiter.
+      const lit = near.cells.filter((_, i) => near.mask & (1 << i));
+      const n = Math.max(1, lit.length);
+      const mid = (k: 'x' | 'y' | 'z') => (lit.length ? lit.reduce((s, c) => s + c[k], 0) / n : near.pos[k]);
+      this.light.position.set(mid('x') + 0.12 * Math.sin(t * 7), mid('y') + 1.3, mid('z') + 0.12 * Math.cos(t * 9));
+      this.light.intensity = strength(near, t) * (6 + 0.9 * Math.sin(t * 19) + 0.7 * Math.sin(t * 31.7));
     } else this.light.intensity = 0;
   }
 

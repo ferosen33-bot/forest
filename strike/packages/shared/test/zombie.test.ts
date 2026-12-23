@@ -76,6 +76,22 @@ describe('Zombie Escape', () => {
     expect(mode.stage).toBe(1);
   });
 
+  it('Abschussliste nennt die Waffe, mit der ein Hordenzombie fiel', () => {
+    const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak' });
+    const p = sim.addPlayer({ name: 'Solo' });
+    const mode = sim.mode as ZombieMode;
+    drive(sim, ZOMBIE.infectCountdown * 64 + 2);
+    sim.spawnPlayer(p, { pos: { x: 30, y: 0, z: 58 }, yaw: 0 }, true);
+    p.hp = 1e9;
+    drive(sim, 26 * 64);
+    sim.takeEvents();
+    const [a, b] = mode.npcs.filter((n) => n.alive);
+    sim.npcExplosion({ x: a.move.pos.x, y: a.move.pos.y + 1, z: a.move.pos.z }, 0.5, 1e6, p);
+    sim.npcBurn((q) => q === b.move.pos, 1e6, p);
+    const kills = sim.takeEvents().filter((e) => e.e === 'kill' && e.npc);
+    expect(kills.map((k) => k.e === 'kill' && k.w)).toEqual(['frag', 'fire']);
+  });
+
   it('Zombie-Sprung (E): Satz nach vorn, danach Abklingzeit; Anzeige im Rundenstatus', () => {
     const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak', seed: 3 });
     const ps = [0, 1, 2].map((i) => sim.addPlayer({ name: `P${i}` }));

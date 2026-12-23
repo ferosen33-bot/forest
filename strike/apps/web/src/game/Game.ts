@@ -578,6 +578,9 @@ export class Game {
       seen.add(p[0]);
       if (p[0] === this.you) {
         this.team = (this.nameOf.get(this.you)?.team ?? this.team) as Team;
+        this.ownBody ??= { id: this.you, model: null, kind: null, buf: [], last: null, vx: 0, vz: 0, stepAcc: 0, lastPos: null };
+        this.ownBody.buf.push({ t: s.t, s: p });
+        if (this.ownBody.buf.length > 40) this.ownBody.buf.shift();
         continue;
       }
       let r = this.remotes.get(p[0]);
@@ -694,7 +697,7 @@ export class Game {
 
   /** Bomben-Licht/Animation und Bildschirm-Marker, jeden Frame */
   private updateBombFrame(dt: number, t: number) {
-    this.bombV?.frame(dt, t);
+    this.bombV?.frame(dt, t, this.camera.position);
     const tg = this.bombMarkerTarget;
     if (!tg) {
       if (this.bombMarker) this.bombMarker.style.display = 'none';
@@ -1700,13 +1703,15 @@ export class Game {
       yaw -= pred.gun.recoilYaw * DEG;
       pitch += pred.gun.recoilPitch * DEG;
       this.alivePrev = true;
+      this.body = this.lastSpec = null;
     } else {
       if (this.alivePrev) {
         this.alivePrev = false;
         this.deadSince = now;
       }
       // Zuschauen: lebende Teammitglieder (nach 1,5 s), sonst Übersicht
-      const r = now - this.deadSince > 1.5 && s?.me !== undefined ? this.spectated(now) : null;
+      // (mit sofortigem Wiedereinstieg bleibt das Bild beim eigenen Körper)
+      const r = now - this.deadSince > 1.5 && s?.me !== undefined && !isFragMode(this.info?.mode) ? this.spectated(now) : null;
       if (r) {
         const l = r.last!;
         const head = new THREE.Vector3(l[1], l[2] + eyeHeight(l[6]), l[3]);
@@ -1721,10 +1726,12 @@ export class Game {
           eye = this.shoulderCam(head, yaw, pitch);
         }
       } else if (pred.move.pos.x !== 0 || pred.move.pos.z !== 0) {
-        // Todeskamera: an Ort des Todes, leicht erhöht
+        // Todeskamera: schräg hinter dem eigenen Körper; lebt vom Team niemand mehr, beim zuletzt beobachteten Mitspieler
+        const l = this.lastSpec === null ? null : this.remotes.get(this.lastSpec)?.last;
         const p = pred.move.pos;
-        eye = new THREE.Vector3(p.x, p.y + 2.2, p.z);
-        pitch = Math.max(pitch, -0.6);
+        eye = l ? this.bodyCam(now, this.lastSpec!, new THREE.Vector3(l[1], l[2], l[3])) : this.bodyCam(now, this.you, new THREE.Vector3(p.x, p.y, p.z), eyeHeight(pred.move.duck));
+        yaw = this.input.yaw;
+        pitch = this.input.pitch;
       } else {
         const b = this.map!.bounds;
         const cx = (b.min.x + b.max.x) / 2,
@@ -1816,6 +1823,7 @@ export class Game {
     }
     this.specGone = 0;
     this.specId = pickMate(alive, this.specId);
+    if (this.specId !== null) this.lastSpec = this.specId;
     return this.specId === null ? null : (this.remotes.get(this.specId) ?? null);
   }
 
@@ -1831,7 +1839,7 @@ export class Game {
   private spectateKeys(buttons: number, now: number) {
     const hit = buttons & ~this.specHeld;
     this.specHeld = buttons;
-    if (this.pred!.alive || this.killcam || this.kcPending || now - this.deadSince < 1.5) return;
+    if (this.pred!.alive || this.killcam || this.kcPending || isFragMode(this.info?.mode) || now - this.deadSince < 1.5) return;
     if (hit & BTN.ATTACK) this.cycleSpectate(1);
     if (hit & BTN.ATTACK2) this.cycleSpectate(-1);
     if (hit & BTN.JUMP) {
@@ -1852,6 +1860,42 @@ export class Game {
     m.z += (dir.x / l) * 0.12;
     m.y -= 0.1;
     return m;
+  }
+
+  /** Zuletzt beobachteter Mitspieler */
+  private lastSpec: number | null = null;
+  /** Kamera hinter einem gefallenen Körper: Schwenk vom Auge dorthin (`done` = schon gedrehter Anteil) */
+  private body: { id: number; at: number; yaw: number; pitch: number; done: number } | null = null;
+
+  /** Kamera hinter dem Gefallenen, in seiner Blickrichtung. Steht dort eine Wand, wird eine freie Richtung in der Nähe gewählt. */
+  private bodyCam(now: number, id: number, feet: THREE.Vector3, from?: number): THREE.Vector3 {
+    const c = feet.clone();
+    c.y += 0.8;
+    const LEN = 3.2,
+      TILT = -0.34;
+    const free = (yaw: number, pitch: number) => {
+      const f = dirFromAngles(yaw, pitch);
+      const hit = this.world!.raycast(c, { x: -f.x, y: -f.y, z: -f.z }, LEN + 0.25);
+      return hit ? Math.max(0.25, hit.t - 0.25) : LEN;
+    };
+    if (this.body?.id !== id) {
+      let best = 0,
+        score = -Infinity;
+      for (let i = 0; i < 16; i++) {
+        const turn = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8);
+        const v = free(this.input.yaw + turn, TILT) - 0.35 * Math.abs(turn);
+        if (v > score) (score = v), (best = turn);
+      }
+      this.body = { id, at: now, yaw: best, pitch: TILT - this.input.pitch, done: 0 };
+    }
+    const b = this.body!;
+    const k = THREE.MathUtils.smoothstep(now - b.at, 0, 0.7);
+    this.input.yaw += b.yaw * (k - b.done);
+    this.input.pitch = THREE.MathUtils.clamp(this.input.pitch + b.pitch * (k - b.done), -1.2, 0.3);
+    b.done = k;
+    const f = dirFromAngles(this.input.yaw, this.input.pitch);
+    const eye = c.addScaledVector(new THREE.Vector3(f.x, f.y, f.z), -free(this.input.yaw, this.input.pitch));
+    return from !== undefined && k < 1 ? new THREE.Vector3(feet.x, feet.y + from, feet.z).lerp(eye, k) : eye;
   }
 
   private shoulderCam(head: THREE.Vector3, yaw: number, pitch: number): THREE.Vector3 {
@@ -1960,12 +2004,11 @@ export class Game {
   /** Von einer Explosion getötet: Der Körper fliegt vom Zentrum weg */
   private blastBlow(v: number, weapon: string, now: number) {
     const b = this.blast;
-    if (!b || now - b.t > 0.2 || !(weapon === 'frag' || weapon === 'bomb' || weapon === 'npc')) return;
+    if (!b || now - b.t > 0.2 || !(weapon === 'frag' || weapon === 'bomb')) return;
     const s = v < 0 ? this.npcs.get(-v)?.model.root.position : v === this.you ? this.pred?.move.pos : this.remotes.get(v)?.model?.root.position;
     if (!s) return;
     const dir = new THREE.Vector3(s.x, s.y + 1.1, s.z).sub(b.p);
     const d = dir.length();
-    if (weapon === 'npc' && d > 9) return;
     this.blows.set(v, { t: now, blow: { dir: dir.normalize(), part: 'blast', power: weapon === 'bomb' ? 1.5 : Math.max(0.45, 1.25 - d / 9) } });
   }
 
@@ -2001,7 +2044,9 @@ export class Game {
     this.camera.updateMatrixWorld();
     lodFrustum.setFromProjectionMatrix(lodMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (kc) this.killcamShots(rt);
-    for (const r of kc ? this.killcamRemotes() : this.remotes.values()) {
+    const own = !this.pred!.alive && this.ownBody;
+    if (!own && this.ownBody?.model) this.dropOwnBody();
+    for (const r of kc ? this.killcamRemotes() : own ? [...this.remotes.values(), own] : this.remotes.values()) {
       let A: PlayerSnap, B: PlayerSnap, f: number, span: number;
       if (kc) {
         // Killcam: Zustand aus der aufbewahrten Geschichte
@@ -2050,12 +2095,12 @@ export class Game {
         r.model?.dispose();
         r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
         const pid = r.id;
-        r.model.skinOf = (w) => this.nameOf.get(pid)?.sk?.[w];
+        r.model.skinOf = (w) => (pid === this.you ? this.mySkin(w) : this.nameOf.get(pid)?.sk?.[w]);
         this.equip(r.model, pid);
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
-        if (team === this.team && ent) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
+        if (team === this.team && ent && pid !== this.you) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
       }
       r.model.root.visible = true;
       // Geschwindigkeit für Animation
@@ -2076,7 +2121,7 @@ export class Game {
       r.model.updateNameTag(this.camera, kc ? 0 : Math.hypot(x - this.camera.position.x, y + 1.6 - this.camera.position.y, z - this.camera.position.z), this.camera.aspect);
       if (!kc) this.reloadOf.set(r.id, reloadBetween(A, B, ff));
       // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
-      if (r.id === this.viewId || (!kc && !this.pred!.alive && r.id === this.specId && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
+      if (r.id === this.viewId || (!kc && !this.pred!.alive && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
     }
     // NPC-Zombies
     for (const n of this.npcs.values()) {
@@ -2307,7 +2352,12 @@ export class Game {
   private kcRec = new KillcamRecorder(GAME.tickRate);
   private kcPending: { plan: KillcamPlan; at: number; killer: string; weapon: string; hs: boolean } | null = null;
   private killcam: { plan: KillcamPlan; startedAt: number; lastT: number; killer: string; weapon: string; hs: boolean } | null = null;
-  private kcSelf: Remote | null = null;
+  /** Eigene Figur: nur nach dem Tod und in der Killcam zu sehen */
+  private ownBody: Remote | null = null;
+  private dropOwnBody() {
+    this.ownBody?.model?.dispose();
+    if (this.ownBody) this.ownBody.model = null;
+  }
 
   /** Killcam nur in Unranked/offline gegen Bots (nicht Ranked, nicht Zombie Escape, nicht Training) */
   private killcamAllowed() {
@@ -2329,11 +2379,7 @@ export class Game {
 
   private endKillcam() {
     this.killcam = null;
-    if (this.kcSelf?.model) {
-      this.kcSelf.model.dispose();
-      this.kcSelf.model = null;
-    }
-    this.kcSelf = null;
+    this.dropOwnBody();
     // Lebende Modelle wieder aus dem Live-Puffer setzen (nächstes Bild)
     for (const r of this.remotes.values()) {
       r.lastPos = null;
@@ -2358,8 +2404,7 @@ export class Game {
     const out: Remote[] = [];
     for (const id of this.kcRec.idsBetween(k.plan.from, k.plan.to)) {
       if (id === this.you) {
-        if (!this.kcSelf) this.kcSelf = { id, model: null, kind: null, buf: [], last: null, vx: 0, vz: 0, stepAcc: 0, lastPos: null };
-        out.push(this.kcSelf);
+        if (this.ownBody) out.push(this.ownBody);
       } else {
         const r = this.remotes.get(id);
         if (r) out.push(r);
@@ -2376,7 +2421,7 @@ export class Game {
     for (const sh of this.kcRec.shotsBetween(k.lastT, rt)) {
       const def = weaponByIndex(sh.w);
       if (!def || def.category === 'knife' || def.category === 'grenade') continue;
-      (sh.p === this.you ? this.kcSelf : this.remotes.get(sh.p))?.model?.shot();
+      (sh.p === this.you ? this.ownBody : this.remotes.get(sh.p))?.model?.shot();
       const o = new THREE.Vector3(...sh.o);
       const first = sh.h[0] ? new THREE.Vector3(...sh.h[0]) : o.clone();
       const dir = first.clone().sub(o).normalize();

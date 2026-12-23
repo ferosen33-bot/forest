@@ -101,11 +101,11 @@ export class ZombieMode implements GameMode {
       for (const n of this.npcs) {
         if (!n.alive) continue;
         const d = Math.hypot(n.move.pos.x - c.x, n.move.pos.y + 1 - c.y, n.move.pos.z - c.z);
-        if (d < r) this.hurtNpc(n, dmg * (1 - d / r), by, false);
+        if (d < r) this.hurtNpc(n, dmg * (1 - d / r), by, false, 'frag');
       }
     };
     this.sim.npcBurn = (hit, dmg, by) => {
-      for (const n of this.npcs) if (n.alive && hit(n.move.pos)) this.hurtNpc(n, dmg, by, false);
+      for (const n of this.npcs) if (n.alive && hit(n.move.pos)) this.hurtNpc(n, dmg, by, false, 'fire');
     };
     this.sim.npcFlash = (c) => {
       for (const n of this.npcs) if (n.alive && Math.hypot(n.move.pos.x - c.x, n.move.pos.z - c.z) < 12) n.stunUntil = this.sim.time + 2.5;
@@ -566,11 +566,11 @@ export class ZombieMode implements GameMode {
     this.npcDmg.set(by.id, (this.npcDmg.get(by.id) ?? 0) + Math.min(dmg, Math.max(0, n.hp)));
     n.move.vel.x += dir.x * 0.6;
     n.move.vel.z += dir.z * 0.6;
-    this.hurtNpc(n, dmg, by, region === 'head');
+    this.hurtNpc(n, dmg, by, region === 'head', def.id);
     this.sim.events.push({ e: 'hit', a: by.id, v: -n.id, d: dmg, r: region, k: !n.alive, x: q2(eye.x + dir.x * dist), y: q2(eye.y + dir.y * dist), z: q2(eye.z + dir.z * dist), npc: true, ...(def.category === 'knife' ? { c: 1 as const } : null) });
   }
 
-  private hurtNpc(n: Npc, dmg: number, by: SimPlayer | null, hs: boolean) {
+  private hurtNpc(n: Npc, dmg: number, by: SimPlayer | null, hs: boolean, weapon: string) {
     if (!n.alive) return;
     n.hp -= dmg;
     if (n.hp <= 0) {
@@ -581,7 +581,7 @@ export class ZombieMode implements GameMode {
         by.money += 50;
       }
       this.sim.events.push({ e: 'snd', s: 'zdie', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z) });
-      this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: 'npc', hs, wb: false, as: 0, npc: true });
+      this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: weapon, hs, wb: false, as: 0, npc: true });
     }
   }
 

@@ -229,7 +229,7 @@ export class BombVisual {
     this.pulseT = 0;
   }
 
-  frame(dt: number, t: number) {
+  frame(dt: number, t: number, eye?: THREE.Vector3) {
     if (!this.group.visible) return;
     this.flashT = Math.max(0, this.flashT - dt * 6);
     this.pulseT = Math.min(1, this.pulseT + dt * 1.6);
@@ -270,6 +270,8 @@ export class BombVisual {
     // Entschärfen: Ring füllt sich mit dem Fortschritt
     this.ring.scale.setScalar(this.state === 'planted' && this.defuse > 0 ? 0.6 + this.defuse * 0.6 : 1);
     this.ring.rotation.z += dt * (this.state === 'planted' ? 1.2 : 0.4);
+    // Wer an der Bombe steht (legen, entschärfen), schaut nicht durch den Strahl, sonst wäre das ganze Bild rot
+    if (eye) beamMat.opacity *= THREE.MathUtils.smoothstep(Math.hypot(eye.x - this.group.position.x, eye.z - this.group.position.z), 0.8, 3.5);
     const coreMat = this.beamCore.material as THREE.MeshBasicMaterial;
     coreMat.opacity = Math.min(1, beamMat.opacity * 2.2);
     coreMat.color.copy(color).lerp(WHITE, 0.35);

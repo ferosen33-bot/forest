@@ -819,8 +819,8 @@ function SpecCard({ game }: { game: Game }) {
           </div>
         )}
         <div className="spec-gun">
-          <WeaponIcon id={p.weapon} h={22} />
-          {ammo && (
+          {p.hp > 0 && <WeaponIcon id={p.weapon} h={22} />}
+          {ammo && p.hp > 0 && (
             <span>
               <b>{p.mag}</b> / {p.reserve}
             </span>
