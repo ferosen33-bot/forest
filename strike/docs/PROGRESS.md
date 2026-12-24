@@ -18,7 +18,7 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
 | `npm test` (Vitest) | 899 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12.) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 15/15 bestanden (11,4 min), Stand 73c0b01, 24.12. Der Voice-Test (zwei Browser mit Software-WebGL) hat ein eigenes Limit von 200 s |
+| `npm run test:e2e` (Playwright, Chromium) | Gesamtlauf 14/15 (13,4 min), Stand 4978894, 24.12. Der Voice-Test scheiterte beim Teamwechsel des zweiten Browsers, weil dessen Verbindung beim Laden abriss (siehe offene Punkte); einzeln direkt danach bestanden (2,9 min bei einem Limit von 200 s) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
 | Lasttest lokal, 20 s, mit fester Spieler-Kollision | 10 Ranked ↓ 64 kbit/s, 24 Zombie Escape ↓ 201 kbit/s je Client; Tick Ø 0,94 / 1,10 ms, p99 2,5 / 3,2 ms, kein Tick über 15,6 ms (23.12.) |
@@ -373,3 +373,4 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 6. Maps: Bäume/Hecken in größerer Zahl; Autos auch auf IRONWORKS (dort fehlen Gehwege für die automatische Platzierung).
 7. Audio: Hall und Verdeckung mit Kopfhörern anhören und die Pegel nach Gehör nachstellen (hier nur gemessen, nicht gehört).
 8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.
+9. Online-Beitritt auf sehr langsamen Rechnern: Der Server trennt nach 15–20 s ohne Antwort auf Pings (`app.ts`: 5 s × 3). Bleibt der Browser beim Laden so lange stehen und reißt die Verbindung beim Wiederverbinden noch einmal ab, bevor der Beitritt bestätigt ist, lehnt Colyseus einen weiteren Versuch ab (`not joined`), und der Spieler muss neu beitreten. Einmal im Gesamtlauf der Browsertests aufgetreten (zwei Browser mit Software-WebGL); Ursache aus Serverprotokoll und Code erschlossen, nicht gezielt nachgestellt.
