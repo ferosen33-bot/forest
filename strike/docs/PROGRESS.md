@@ -16,11 +16,11 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
-| `npm test` (Vitest) | 963 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12., Stand 71f1e43) |
+| `npm test` (Vitest) | 967 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12., Stand 4bff894) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | Gesamtlauf 15/16 (13,7 min), Stand 3b16d5e, 24.12., darunter der neue Test „Stillstehende Seite“ und der Voice-Test. „Ranked (1v1)“ scheiterte an 5 s Wartezeit bei der Anmeldung (zwei Browser ohne Grafikkarte; die Geschwistertests hatten schon 20 s); nach dem Angleichen 2/2 bestanden, der Gesamtlauf wurde danach nicht wiederholt |
-| `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
-| `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
+| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (20,9 min, Stand 4bff894, 24.12.). Davor waren am selben Tag drei Gesamtläufe nicht grün (16/18, 16/18, 17/18). Ursachen: Untätigkeitsregel beim Laden, zu kurze Wartezeit im Freunde-Spiel und zu enges Hörfenster der Sprechanzeige (im Code behoben) sowie zwei zu knappe Zeitgrenzen in den Tests |
+| `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
+| `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 24.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
 | `npm run build` | erfolgreich (24.12., Offline-Build: JS-Bundle 2,55 MB) |
 
