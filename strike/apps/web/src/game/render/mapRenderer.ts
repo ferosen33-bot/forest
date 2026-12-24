@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COVER_PARTS, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { COVER_PARTS, CRANE, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_RON, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
@@ -8,7 +8,9 @@ import { lightSetup, themeFor, type ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
 import { ProbeMaps } from './gi/probes';
 import { planProbes } from './gi/probePlan';
-import { buildTrees, planTrees } from './trees';
+import { buildTrees, isTree, planTrees } from './trees';
+import { LINING, planLinings } from './roomWalls';
+import { buildContainers, isContainer } from './containers';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
 import { buildDepthFill } from './depthFill';
@@ -642,8 +644,67 @@ function assembly(kind: CoverPropKind, seed: number): THREE.Matrix4[] {
     put(0.24, 0, -0.14, 0, r(2) * 6.28, 0.92);
     put(-0.08, 0, 0.26, 0, r(3) * 6.28, 0.96);
     put(0.3, 0, 0.3, 0.1, r(4) * 6.28, 0.8);
+  } else if (kind === 'pallets') {
+    // sechs leere Paletten, leicht verschoben
+    for (let k = 0; k < 6; k++) put((r(k) - 0.5) * 0.05, k * 0.145, (r(k + 10) - 0.5) * 0.05, 0, (r(k + 20) - 0.5) * 0.06 + (r(k + 30) > 0.5 ? Math.PI : 0), 0.97);
   } else out.push(new THREE.Matrix4());
   return out;
+}
+
+/** Seitenaufschrift der Lastwagen: Streifen in Firmenfarbe, Name, Zusatz, Schmutz von unten */
+function truckSign(n: number): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 470;
+  const g = c.getContext('2d')!;
+  const [name, sub, col, col2] = [
+    ['NORDKAI', 'SPEDITION · LAGER · ZOLL', '#1f5f86', '#e0912c'],
+    ['STAHLWERK 7', 'IRONWORKS LOGISTIK', '#8f3224', '#3a4248'],
+    ['HALVARD', 'EXPRESS · 24 H', '#2e6b4c', '#d8b13c'],
+  ][n];
+  g.fillStyle = col;
+  g.beginPath();
+  g.moveTo(0, 330);
+  g.lineTo(1024, 250);
+  g.lineTo(1024, 350);
+  g.lineTo(0, 410);
+  g.fill();
+  g.fillStyle = col2;
+  g.beginPath();
+  g.moveTo(0, 418);
+  g.lineTo(1024, 360);
+  g.lineTo(1024, 384);
+  g.lineTo(0, 436);
+  g.fill();
+  g.fillStyle = col;
+  g.textBaseline = 'alphabetic';
+  g.font = 'italic 900 150px "Arial Narrow", Arial, sans-serif';
+  const w = g.measureText(name).width;
+  g.save();
+  g.translate(60, 180);
+  g.scale(Math.min(1.3, 800 / w), 1);
+  g.fillText(name, 0, 0);
+  g.restore();
+  g.font = '700 44px Arial, sans-serif';
+  g.fillText(sub, 66, 244);
+  // Kratzer und Schmutz
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 260; i++) {
+    const h = hash32(i, n, 5);
+    g.globalAlpha = 0.25 + ((h >> 5) % 60) / 100;
+    g.fillRect(h % 1024, (h >> 10) % 470, 1 + ((h >> 3) % 22), 1 + ((h >> 7) % 2));
+  }
+  g.globalCompositeOperation = 'destination-over';
+  g.globalAlpha = 1;
+  const d = g.createLinearGradient(0, 200, 0, 470);
+  d.addColorStop(0, 'rgba(70,60,48,0)');
+  d.addColorStop(1, 'rgba(70,60,48,0.42)');
+  g.fillStyle = d;
+  g.fillRect(0, 200, 1024, 270);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 /** Baut die komplette Darstellung einer Map (Brushes, Rampen, Türen, Deko, Licht, Himmel, Hintergrund). */
@@ -857,8 +918,8 @@ export class MapRenderer {
       () => {
         if (this.disposed) return;
         for (const d of this.map.decor) {
-          if (d.kind !== 'palm' && d.kind !== 'pine') continue;
-          const h = d.kind === 'palm' ? 3.2 : 2.4;
+          if (!isTree(d.kind)) continue;
+          const h = d.kind === 'palm' ? 3.2 : 2.2;
           const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.5, h, 0.5), this.std(0x7a5a3a, 0.9));
           trunk.position.y = h / 2;
           const g = new THREE.Group();
@@ -1003,6 +1064,41 @@ export class MapRenderer {
         }
         q.setFromAxisAngle(UP, yaw);
         const base = new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(1, 1, 1));
+        if (kind === 'pallet_load') {
+          // drei Lagen Kartons (3 × 2) auf der Palette, einzelne fehlen in der obersten Lage nie: Die Kollision ist ein voller Block
+          const c = getProp('carton');
+          const seed = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 41);
+          if (c) {
+            const nx = 3,
+              nz = 2,
+              ny = 3,
+              w = 1.2 / nx,
+              dz = 1.12 / nz,
+              h = (1.16 - 0.146) / ny;
+            for (let iy = 0; iy < ny; iy++)
+              for (let ix = 0; ix < nx; ix++)
+                for (let iz = 0; iz < nz; iz++) {
+                  const n = hash32(seed, ix + iz * 3 + iy * 7);
+                  const l = new THREE.Matrix4().compose(V(-0.6 + (ix + 0.5) * w, 0.146 + iy * h, -0.56 + (iz + 0.5) * dz), new THREE.Quaternion().setFromAxisAngle(UP, (n & 1 ? Math.PI : 0) + (((n >> 3) % 9) - 4) * 0.006), V((w * 0.985) / c.size.x, h / c.size.y, (dz * 0.985) / c.size.z));
+                  add('carton', base.clone().multiply(l));
+                }
+          }
+        }
+        if (kind === 'boxtruck') {
+          // Firmenaufschrift auf beiden Seiten des Koffers
+          const n = hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 43) % 3;
+          const g = new THREE.Group();
+          for (const s of [1, -1]) {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.7), this.shared(`lkw:${n}`, () => new THREE.MeshStandardMaterial({ map: truckSign(n), transparent: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 })));
+            m.position.set(s * 1.066, 1.82, -0.95);
+            m.rotation.y = (s * Math.PI) / 2;
+            m.receiveShadow = true;
+            m.userData.noShadow = true;
+            g.add(m);
+            this.disposables.push(m.geometry);
+          }
+          this.placeDecor(g, { ...d, yaw });
+        }
         for (const l of assembly(kind, hash32(Math.round(d.pos.x * 10), Math.round(d.pos.z * 10), 17))) add(id, base.clone().multiply(l));
       }
       // Regale, Spinde, Werkbänke an den Innenwänden; fehlt ein Modell, zeichnet interiorObject eine einfache Fassung
@@ -1124,6 +1220,7 @@ export class MapRenderer {
     const wallBufs = new Map<MaterialId, GeoBuf>();
     const wallIndex = new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy' && !o.noCollide));
     const extras: THREE.Object3D[] = [];
+    const containers: Brush[] = [];
     const hescos: THREE.BufferGeometry[] = [];
     const kioskLights = new KioskLights();
     let kiosks = 0;
@@ -1142,6 +1239,10 @@ export class MapRenderer {
       // Kisten und Fass-Gruppen bekommen Modelle (attachProps), Rückfall auf Boxen/Zylinder, falls sie nicht laden
       if (b.style === 'barrel_stack') {
         this.propBrushes.barrels.push(b);
+        continue;
+      }
+      if (isContainer(b)) {
+        containers.push(b);
         continue;
       }
       if (b.style === 'crate' && b.mat === 'crate') {
@@ -1208,8 +1309,35 @@ export class MapRenderer {
         }
         this.bevelCount++;
       } else addBox(side, min, max, sideColor, min.y <= 0.02, flat, color);
-      if (b.style === 'container') extras.push(this.containerDetail(b));
     }
+    // Innenputz der Räume (roomWalls.ts)
+    const lining = LINING[this.map.theme];
+    if (lining && skins[lining]) {
+      const side = wallBufs.get(lining) ?? new GeoBuf(skinScale(skins[lining]!), true);
+      wallBufs.set(lining, side);
+      for (const l of planLinings(this.map.brushes, wallIndex, this.map.theme)) {
+        side.extCur = [l.floor, l.top];
+        side.wallCur = { plan: l.plan, min: V(-1e3, l.floor, -1e3), max: V(1e3, l.top, 1e3) };
+        side.quad(...l.quad, l.n, l.plan.color, Math.abs(l.n.x) > 0.5 ? [2, 1] : [0, 1]);
+        this.liningCount++;
+      }
+    }
+    // Ballast der Kräne: gestapelte Betonplatten in der Kollisionsbox
+    for (const d of this.map.decor) {
+      if (d.kind !== 'crane') continue;
+      const n = 5,
+        e = CRANE.base / n;
+      curExt = [d.pos.y, d.pos.y + CRANE.base];
+      const all = new Array(12).fill(true);
+      for (let i = 0; i < n; i++) {
+        const y0 = d.pos.y + i * e;
+        for (const p of chamferedBox(V(d.pos.x - 1.2, y0 + (i ? 0.012 : 0), d.pos.z - 1.2), V(d.pos.x + 1.2, y0 + e - 0.012, d.pos.z + 1.2), all, 0.035, i === 0)) buf('concrete').poly(p.pts, p.n, new THREE.Color(0xffffff).multiplyScalar(0.86 + 0.06 * (hash32(Math.round(d.pos.x), Math.round(d.pos.z), i) % 4)), p.uvAxes);
+        addBox(buf('concrete_dark'), V(d.pos.x - 1.15, y0 - 0.02, d.pos.z - 1.15), V(d.pos.x + 1.15, y0 + 0.03, d.pos.z + 1.15), new THREE.Color(0x555555), true);
+      }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(buf('metal_dark'), V(d.pos.x + sx * 1.0 - 0.2, d.pos.y + CRANE.base - 0.02, d.pos.z + sz * 1.0 - 0.2), V(d.pos.x + sx * 1.0 + 0.2, d.pos.y + CRANE.base + 0.03, d.pos.z + sz * 1.0 + 0.2), new THREE.Color(0xffffff), true);
+    }
+    const boxes = buildContainers(containers, this.map.theme);
+    if (boxes) this.group.add(boxes);
     curExt = [0, 0];
     for (const r of this.map.ramps) addRamp(buf(r.mat), r, new THREE.Color(0xffffff));
     if (hescos.length) {
@@ -1255,6 +1383,8 @@ export class MapRenderer {
   pillarCount = 0;
   /** Blech-Trennwände statt undurchsichtiger Gitterwände (Diagnose) */
   partitionCount = 0;
+  /** Innenputz-Flächen (Diagnose) */
+  liningCount = 0;
   /** Blöcke mit Wandverkleidung (Diagnose) */
   wallCount = 0;
   /** Blöcke mit abgefasten Kanten (Diagnose) */
@@ -1360,23 +1490,6 @@ export class MapRenderer {
       m.castShadow = m.receiveShadow = true;
       g.add(m);
     }
-    return g;
-  }
-
-  private containerDetail(b: Brush): THREE.Object3D {
-    // Eckpfosten und Türgriffe für Schiffscontainer
-    const g = new THREE.Group();
-    const mat = surfaceMaterial('metal_dark', this.quality.textures);
-    const post = 0.12;
-    const h = b.max.y - b.min.y;
-    const geo = new THREE.BoxGeometry(post, h, post);
-    for (const x of [b.min.x + post / 2 - 0.01, b.max.x - post / 2 + 0.01])
-      for (const z of [b.min.z + post / 2 - 0.01, b.max.z - post / 2 + 0.01]) {
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(x, b.min.y + h / 2, z);
-        m.castShadow = true;
-        g.add(m);
-      }
     return g;
   }
 
@@ -1581,7 +1694,7 @@ export class MapRenderer {
         this.propBrushes.lamps.push(d);
         continue;
       }
-      if (d.kind === 'palm' || d.kind === 'pine') continue; // plantTrees
+      if (isTree(d.kind)) continue; // plantTrees
       const o = this.decorObject(d);
       if (!o) continue;
       this.placeDecor(o, d);
@@ -1622,8 +1735,8 @@ export class MapRenderer {
         break;
       }
       case 'crane': {
-        // Turmdrehkran als Fachwerk: dunkler, massiver Kern füllt die Kollisionsbox (2,4 × 2,4 m) – man sieht,
-        // dass man nicht hindurchschießen kann –, außen gelbe Eckstiele, Riegel und Diagonalen; Ausleger als Dreigurt
+        // Turmdrehkran als Fachwerk: Ballastblock (buildGeometry, 2,4 × 2,4 × 2,4 m), darauf der offene Mast aus Eckstielen,
+        // Riegeln und Diagonalen mit Leiter; Ausleger als Dreigurt. Der Mast steht wie seine Kollision achsparallel.
         const h = size.y;
         const col = d.color ?? 0xd9a21c;
         const yellow: THREE.BufferGeometry[] = [];
@@ -1635,17 +1748,16 @@ export class MapRenderer {
           m.setPosition(a.clone().add(b).multiplyScalar(0.5));
           list.push(geo.applyMatrix4(m));
         };
-        const hw = 1.2 - 0.09;
-        dark.push(new THREE.BoxGeometry(1.95, h, 1.95).translate(0, h / 2, 0));
+        const hw = 1.2 - CRANE.post / 2;
         const corners = [
           [-hw, -hw],
           [hw, -hw],
           [hw, hw],
           [-hw, hw],
         ];
-        for (const [x, z] of corners) beam(yellow, V(x, 0, z), V(x, h, z), 0.18);
+        for (const [x, z] of corners) beam(yellow, V(x, CRANE.base, z), V(x, h, z), CRANE.post);
         const seg = 2.4;
-        for (let y = 0; y + 0.01 < h; y += seg) {
+        for (let y = CRANE.base; y + 0.01 < h; y += seg) {
           const y1 = Math.min(h, y + seg);
           for (let k = 0; k < 4; k++) {
             const [x0, z0] = corners[k],
@@ -1654,7 +1766,14 @@ export class MapRenderer {
             const up = (Math.floor(y / seg) + k) % 2 === 0;
             beam(yellow, V(x0, up ? y : y1, z0), V(x1, up ? y1 : y, z1), 0.08);
           }
+          // Podest mit Leiterdurchstieg in jedem zweiten Schuss
+          if (Math.round((y - CRANE.base) / seg) % 2) dark.push(new THREE.BoxGeometry(1.3, 0.05, 2.0).translate(-0.35, y, 0));
         }
+        // Steigleiter im Mast
+        for (const z of [-0.24, 0.24]) beam(dark, V(0.72, CRANE.base, z), V(0.72, h, z), 0.05);
+        for (let y = CRANE.base + 0.3; y < h; y += 0.3) dark.push(new THREE.BoxGeometry(0.03, 0.03, 0.46).translate(0.72, y, 0));
+        const back = new THREE.Matrix4().makeRotationY(-(d.yaw ?? 0));
+        for (const q of [...yellow, ...dark]) q.applyMatrix4(back);
         // Ausleger (−z) und Gegenausleger (+z): zwei Untergurte, ein Obergurt, Diagonalen
         const truss = (z0: number, z1: number, y0: number) => {
           const top = y0 + 1.5;

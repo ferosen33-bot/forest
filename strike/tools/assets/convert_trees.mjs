@@ -3,7 +3,9 @@
  * Laub behält seine Transparenz: Farbe als JPEG, Alpha-Maske als eigenes Graustufen-JPEG (`<id>_<n>_a.jpg`).
  *
  *   node <repo>/strike/tools/assets/convert_trees.mjs <Quellordner>   (Module aus dem aktuellen Verzeichnis)
- * Quellordner: palm.glb („Date Palm“, evolveduk), pine.glb („Snow Pine Tree and Bush Pack LOWPOLY“, evan4129)
+ * Weitere Argumente: nur diese Bäume umwandeln.
+ * Quellordner: palm.glb („Date Palm“, evolveduk), pine.glb („Snow Pine Tree and Bush Pack LOWPOLY“, evan4129),
+ *   sakura.glb („Sakura Tree 01 - Low Poly Model“, Jogoss), acacia.glb („Acacia tree“, evolveduk), birch.glb („Birch tree“, evolveduk)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,12 +23,25 @@ const TREES = {
   // Äste beginnen erst über Kopfhöhe, damit niemand im Laub unsichtbar steht (der Server sieht hindurch)
   pine_a: { src: 'pine.glb', keep: /^SnowTree1_/, lift: 1.5, thick: { test: /Trunk/, k: 1.6 } },
   pine_b: { src: 'pine.glb', keep: /^SnowTree2_/, lift: 1.5, thick: { test: /Trunk/, k: 1.25 }, sameTextures: 'pine_a' },
+  // height: auf diese Höhe skalieren; embed: Bilder (auch die Alpha-Maske) in der .gltf.json statt daneben
+  sakura: { src: 'sakura.glb', keep: /./, height: 6.6, lift: 0.35, thick: { test: /Bark/, k: 1.0 }, embed: true, leafTex: 512, blossom: true },
+  acacia: { src: 'acacia.glb', keep: /./, height: 6.4, thick: { test: /bark/, k: 1.5 }, embed: true },
+  birch: { src: 'birch.glb', keep: /./, height: 9, lift: 0.8, thick: { test: /bark/, k: 1.6 }, embed: true },
 };
+const only = process.argv.slice(3);
+/** GLB in JSON und Puffer zerlegen: So liegen die Bilder im Puffer der .gltf.json */
+function glbParts(glb) {
+  const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const len = dv.getUint32(12, true);
+  return { json: JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + len))), resources: { 'embed.bin': glb.slice(28 + len, 28 + len + dv.getUint32(20 + len, true)) } };
+}
+
 const srcDir = process.argv[2];
 const out = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../apps/web/public/assets/props');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 for (const [id, cfg] of Object.entries(TREES)) {
+  if (only.length && !only.includes(id)) continue;
   const doc = await io.read(path.join(srcDir, cfg.src));
   const root = doc.getRoot();
   for (const n of root.listNodes()) if (n.getMesh() && !cfg.keep.test(n.getName())) n.setMesh(null);
@@ -51,6 +66,13 @@ for (const [id, cfg] of Object.entries(TREES)) {
         for (let i = 0; i < a.getCount(); i++) (a.getElement(i, v), fn(v, mesh) !== false && a.setElement(i, v));
       }
   };
+  if (cfg.height) {
+    let lo = Infinity,
+      hi = -Infinity;
+    each((p) => ((lo = Math.min(lo, p[1])), (hi = Math.max(hi, p[1])), false));
+    const k = cfg.height / (hi - lo);
+    each((p) => void ((p[0] *= k), (p[1] *= k), (p[2] *= k)));
+  }
   each((p) => ((y0 = Math.min(y0, p[1])), false), thick);
   each((p) => (p[1] < y0 + 0.35 && ((base[0] += p[0]), (base[2] += p[2]), cnt++), false), thick);
   base = [base[0] / cnt, y0, base[2] / cnt];
@@ -65,7 +87,8 @@ for (const [id, cfg] of Object.entries(TREES)) {
     }
     if (cfg.lift && p[1] > 0.12) p[1] += cfg.lift;
   });
-  const alphas = [];
+  const alphas = [],
+    masks = [];
   let n = 0;
   for (const m of root.listMaterials()) {
     m.setMetallicRoughnessTexture(null).setOcclusionTexture(null).setMetallicFactor(0).setRoughnessFactor(0.85);
@@ -74,10 +97,12 @@ for (const [id, cfg] of Object.entries(TREES)) {
     const map = m.getBaseColorTexture();
     if (map) {
       const img = sharp(map.getImage());
-      const max = leaf ? 1024 : 512;
+      const max = leaf ? (cfg.leafTex ?? 1024) : 512;
       if (leaf) {
-        fs.writeFileSync(path.join(out, `${id}_${n}_a.jpg`), await img.clone().ensureAlpha().extractChannel(3).resize(max, max, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer());
-        m.setExtras({ alpha: `${id}_${n}_a.jpg` });
+        const mask = await img.clone().ensureAlpha().extractChannel(3).resize(max, max, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer();
+        if (cfg.embed) masks.push(mask);
+        else fs.writeFileSync(path.join(out, `${id}_${n}_a.jpg`), mask);
+        m.setExtras(cfg.embed ? { alphaImage: masks.length - 1 } : { alpha: `${id}_${n}_a.jpg` });
         alphas.push(n);
       }
       // Farbe unter durchsichtigen Stellen auffüllen, sonst gibt es dunkle Ränder am Laub
@@ -109,7 +134,21 @@ for (const [id, cfg] of Object.entries(TREES)) {
   each((p) => (p.forEach((x, k) => ((hi[k] = Math.max(hi[k], x)), (lo[k] = Math.min(lo[k], x)))), false));
   await doc.transform(prune(), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }));
   root.getAsset().extras = { size: hi.map((x, k) => +(x - (k === 1 ? 0 : lo[k])).toFixed(3)) };
-  const { json, resources } = await io.writeJSON(doc, { basename: id });
+  const { json, resources } = cfg.embed ? glbParts(await io.writeBinary(doc)) : await io.writeJSON(doc, { basename: id });
+  if (cfg.embed) {
+    // Alpha-Masken hinten an den Puffer; extras.alphaView nennt den bufferView
+    let bin = Buffer.from(resources['embed.bin']);
+    const views = masks.map((mask) => {
+      bin = Buffer.concat([bin, Buffer.alloc((4 - (bin.length % 4)) % 4)]);
+      json.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: mask.length });
+      bin = Buffer.concat([bin, mask]);
+      return json.bufferViews.length - 1;
+    });
+    for (const m of json.materials)
+      if (m.extras?.alphaImage !== undefined) m.extras = { alphaView: views[m.extras.alphaImage] };
+    json.buffers[0] = { byteLength: bin.length, uri: 'embed.bin' };
+    resources['embed.bin'] = bin;
+  }
   let bytes = 0;
   for (const [uri, data] of Object.entries(resources)) if (!uri.endsWith('.bin')) (fs.writeFileSync(path.join(out, uri), data), (bytes += data.byteLength));
   if (cfg.sameTextures) {

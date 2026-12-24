@@ -58,7 +58,7 @@ describe('Rettungshubschrauber', () => {
  * Grundlage ist das Profil, das convert_props.mjs aus den Dreiecken des Modells in asset.extras schreibt.
  */
 describe('Große Deckungen: Kollision folgt dem Modell', () => {
-  for (const kind of ['car_sedan', 'van', 'covered_car', 'ambulance', 'snowmobile', 'railtank', 'wagon', 'coach', 'tent'] as const) {
+  for (const kind of ['car_sedan', 'van', 'covered_car', 'ambulance', 'snowmobile', 'railtank', 'wagon', 'coach', 'tent', 'boxtruck'] as const) {
     const ex = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${kind}.gltf.json`), 'utf8')).asset.extras as {
       size: [number, number, number];
       profile: { top: number[]; half: number[] };
@@ -99,7 +99,7 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
 
   it('Tanks, Aggregat, Reifen, Müllsäcke: Körper bleiben innerhalb der Modellmaße', () => {
     const size = (id: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${id}.gltf.json`), 'utf8')).asset.extras.size as number[];
-    for (const kind of ['tank', 'tankpair', 'generator'] as const) {
+    for (const kind of ['tank', 'tankpair', 'generator', 'forklift', 'palletjack'] as const) {
       const [sx, sy, sz] = size(kind);
       for (const p of COVER_PARTS[kind]) {
         expect(p.hx, kind).toBeLessThanOrEqual(sx / 2 + 0.01);
@@ -112,6 +112,10 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
     expect(COVER_PARTS.tyres[0].y1).toBeLessThanOrEqual(tyre[2] * 5 + 0.01);
     expect(COVER_PARTS.tyres[1].y1).toBeLessThanOrEqual(tyre[2] * 3 + 0.01);
     for (const p of COVER_PARTS.tyres) expect(p.hx).toBeLessThanOrEqual(tyre[0] / 2 + 0.01);
+    // Paletten: sechs leere übereinander bzw. eine unter der Ladung
+    const pallet = size('pallet');
+    for (const k of ['pallets', 'pallet_load'] as const) for (const p of COVER_PARTS[k]) expect(p.hx, k).toBeLessThanOrEqual(pallet[0] / 2 + 0.01);
+    expect(COVER_PARTS.pallets[0].y1).toBeLessThanOrEqual(pallet[1] * 6 + 0.01);
     expect(COVER_PARTS.trashbags[0].y1).toBeLessThanOrEqual(size('trashbag')[1]);
   });
 

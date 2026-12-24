@@ -11,10 +11,15 @@ export const GAME = {
   tickRate: 64,
   /** Snapshots pro Sekunde an die Clients (jeder 2. Tick). */
   snapshotEvery: 2,
-  /** Maximale Rückspulzeit der Lag Compensation in Sekunden. */
-  maxRewind: 0.25,
-  /** Wie viele Eingaben pro Tick ein Client maximal „nachholen“ darf (Jitter-Puffer). */
-  maxCmdBurst: 6,
+  /** Maximale Rückspulzeit der Lag Compensation in Sekunden: deckt rund 150 ms Ping samt Puffer ab (test/netsim.ts). */
+  maxRewind: 0.3,
+  /**
+   * Wie viele Eingaben ein Client nach einer Stockung auf einmal nachholen darf (250 ms). Auf Dauer gilt immer eine
+   * Eingabe je Tick; wer schneller sendet, gewinnt nichts.
+   */
+  maxCmdBurst: 16,
+  /** So viele Eingaben dürfen danach noch warten. Mehr würde die Verzögerung nach jeder Stockung dauerhaft erhöhen. */
+  cmdBacklog: 2,
   /** Spieler pro Team in den 5v5-Modi. */
   teamSize: 5,
 } as const;

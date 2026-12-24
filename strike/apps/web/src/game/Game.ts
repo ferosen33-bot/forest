@@ -75,6 +75,7 @@ import { InputManager, type UiAction } from './input';
 import { kickOf, Shock, ViewRecoil } from './recoil';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
+import { SnapClock } from './snapClock';
 import { pickMate, ViewGun } from './spectate';
 import { mateColor } from './teamColors';
 import { CharacterModel, type CharKind } from './render/characters';
@@ -189,10 +190,8 @@ export class Game {
   private lastFrame = 0;
   private running = false;
   private raf = 0;
-  private serverTickOffset = Number.NaN;
+  private clock = new SnapClock();
   private snapTimes: number[] = [];
-  private jitter = 0;
-  private lastSnapArrival = 0;
   private ping = 0;
   private pingSentAt = 0;
   private killId = 0;
@@ -610,23 +609,9 @@ export class Game {
     return out;
   }
 
-  private estServerTick(now: number) {
-    if (this.conn.replay) return this.conn.replay.tick;
-    return now * 0.001 * GAME.tickRate + this.serverTickOffset;
-  }
-
   private onSnapshot(s: Snapshot) {
     const now = performance.now();
-    // Uhrabgleich: Offset folgt schnell nach oben (neueste Daten), langsam nach unten
-    const off = s.t - now * 0.001 * GAME.tickRate;
-    if (Number.isNaN(this.serverTickOffset) || Math.abs(off - this.serverTickOffset) > 32) this.serverTickOffset = off;
-    else this.serverTickOffset += (off - this.serverTickOffset) * (off > this.serverTickOffset ? 0.2 : 0.02);
-    if (this.lastSnapArrival) {
-      const dt = now - this.lastSnapArrival;
-      const expected = (1000 / GAME.tickRate) * (this.conn.snapEvery ?? GAME.snapshotEvery);
-      this.jitter = this.jitter * 0.95 + Math.abs(dt - expected) * 0.05;
-    }
-    this.lastSnapArrival = now;
+    this.clock.arrive(s.t, now, this.conn.snapEvery ?? GAME.snapshotEvery);
     this.snapTimes.push(now);
     while (this.snapTimes.length && now - this.snapTimes[0] > 1000) this.snapTimes.shift();
     this.lastSnap = s;
@@ -1777,15 +1762,13 @@ export class Game {
   }
 
   private interpDelayTicks() {
-    // 2 Snapshot-Intervalle + Jitter-Puffer
     const every = this.conn.snapEvery ?? GAME.snapshotEvery;
-    if (this.conn.replay) return every * 2;
-    // Freunde-Spiel (Plattform-Kanal statt eigenem Server): mehr Jitter-Puffer zulassen
-    return every * 2 + Math.min(every > GAME.snapshotEvery ? 16 : 8, (this.jitter / (1000 / GAME.tickRate)) * 2);
+    return this.conn.replay ? every * 2 : this.clock.delay(every);
   }
 
   private renderTick(now: number) {
-    return this.estServerTick(now) - this.interpDelayTicks();
+    if (this.conn.replay) return this.conn.replay.tick - this.interpDelayTicks();
+    return this.clock.view(now, this.conn.snapEvery ?? GAME.snapshotEvery);
   }
 
   private tick(nowSec: number) {
@@ -1798,11 +1781,11 @@ export class Game {
       buttons: blocked ? buttons & (BTN.FORWARD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH | BTN.WALK | BTN.JUMP) : buttons,
       yaw: ((this.input.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
       pitch: this.input.pitch,
-      viewTick: Number.isNaN(this.serverTickOffset) ? 0 : Math.max(0, this.renderTick(performance.now())),
+      viewTick: !this.clock.ready ? 0 : Math.max(0, this.renderTick(performance.now())),
       sw,
     };
     // Klick zwischen zwei Ticks: Blickrichtung und Bild dieses Augenblicks mitschicken
-    if (click && cmd.buttons & BTN.ATTACK && !Number.isNaN(this.serverTickOffset)) {
+    if (click && cmd.buttons & BTN.ATTACK && this.clock.ready) {
       cmd.click = [click.back, ((click.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), click.pitch];
       cmd.viewTick = Math.max(0, click.view);
     }
@@ -2633,7 +2616,7 @@ export class Game {
         perf: { fps: Math.round(1000 / Math.max(1, avg)), frameMs: +avg.toFixed(2), p99: +(ft[Math.floor(ft.length * 0.99)] ?? 0).toFixed(1), worst: +(ft[ft.length - 1] ?? 0).toFixed(1), calls: info.render.calls, tris: info.render.triangles, scale: +this.rs.scale.toFixed(2), gpu: this.rs.gpu },
         net: {
           ping: Math.round(this.ping),
-          jitter: +this.jitter.toFixed(1),
+          jitter: +this.clock.jitter.toFixed(1),
           interpMs: Math.round((this.interpDelayTicks() / GAME.tickRate) * 1000),
           snapHz: this.snapTimes.length,
           tick: s?.t ?? 0,

@@ -19,7 +19,7 @@ export * from './world/types';
 export * from './world/collision';
 export * from './world/places';
 export * from './maps';
-export { MapBuilder, HELI_PARTS } from './maps/builder';
+export { CRANE, HELI_PARTS, MapBuilder } from './maps/builder';
 export { CAR_PARTS, COVER_PARTS, isCoverProp } from './maps/coverProps';
 export type { VehiclePart } from './maps/coverProps';
 export * from './sim/types';

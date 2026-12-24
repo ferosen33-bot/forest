@@ -315,8 +315,17 @@ export function buildFrostline() {
     [-56, 32],
     [14, -40],
     [-24, -56],
+    [-45.4, 13],
+    [12.6, 20.6],
   ])
     b.decor('pine', x, 0, z, { size: { x: 1, y: 7, z: 1 } });
+  // Nachschub: Stapler und Ladung im Hangar, Lkw an der Ringstraße, Paletten am Landeplatz
+  b.decor('forklift', 44, 0, -36.6, { yaw: 0 });
+  b.decor('pallet_load', 47, 0, -38.8, { yaw: 0 });
+  b.decor('pallets', 48.8, 0, -39, { yaw: 0 });
+  b.decor('boxtruck', 20.4, 0, -56.3, { yaw: Math.PI / 2 });
+  b.decor('pallet_load', -31.2, 0, 46.6, { yaw: 0 });
+  b.decor('palletjack', -10.4, 0, -21.2, { yaw: Math.PI / 2 });
   for (let x = -12; x <= 42; x += 9) b.light(x, 2.9, 44, 0xbfd9ff, 5, 10, true);
   b.light(-22, 3.1, -26, 0xffa040, 5, 9, true);
   for (const [x, z] of [

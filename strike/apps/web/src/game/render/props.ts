@@ -41,6 +41,10 @@ export const PROP_IDS = [
   'tank',
   'tankpair',
   'generator',
+  'boxtruck',
+  'forklift',
+  'palletjack',
+  'pallet',
   'tyre',
   'trashbag',
   'table_round',
@@ -83,19 +87,29 @@ const loading = new Map<PropId, Promise<boolean>>();
 /** prozedural gezeichnete Gegenstände (market.ts), ohne Modelldatei */
 export const PROCEDURAL = new Set<string>(['stall', 'arcade', 'vending']);
 
-export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashbags: 'trashbag' };
+export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashbags: 'trashbag', pallets: 'pallet', pallet_load: 'pallet' };
 
 /** Modelle, die eine Map braucht: der gemeinsame Grundstock und die großen Deckungen, die auf ihr stehen. */
 export function propsFor(map: MapDef): PropId[] {
   const ids = new Set<PropId>(PROP_IDS.slice(0, PROP_IDS.indexOf('car_sedan')));
   for (const d of map.decor) if (isCoverProp(d.kind) && !PROCEDURAL.has(d.kind)) ids.add(PART_OF[d.kind] ?? (d.kind as PropId));
+  if (map.decor.some((d) => d.kind === 'pallet_load')) ids.add('carton');
   for (const d of map.decor) if (isInterior(d.kind)) for (const id of FURNITURE_PARTS[d.kind]) ids.add(id);
   return [...ids];
+}
+
+/** Bilder im Puffer der Datei über <img> laden: `fetch` auf blob:-Adressen ist in eingebetteten Seiten gesperrt */
+export function embedImages(loader: GLTFLoader) {
+  loader.register((parser) => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'STRIKE_images' };
+  });
 }
 
 /** Lädt die Props einer Map (jedes Modell nur einmal); true, wenn alle verfügbar sind. Der Ladebildschirm wartet darauf (track). */
 export function preloadProps(ids: readonly PropId[]): Promise<boolean> {
   const loader = new GLTFLoader();
+  embedImages(loader);
   const load = (id: PropId) => {
     let p = loading.get(id);
     if (!p) loading.set(id, (p = loadProp(loader, id)));

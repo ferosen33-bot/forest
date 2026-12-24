@@ -83,6 +83,12 @@ const PROPS = {
   carton: { src: 'cardboard_box_01/cardboard_box_01.gltf', fit: 'meters', tex: 512, simplify: 0.022, error: 0.03 },
   tote: { src: 'industrial_pastic_container/industrial_pastic_container.gltf', fit: 'meters', tex: 512, simplify: 0.035, error: 0.03, flat: true },
   toolbox: { src: 'metal_toolbox/metal_toolbox.gltf', fit: 'meters', tex: 512, simplify: 0.035, error: 0.03, flat: true },
+  // Industriegelände (Sketchfab, CC BY 4.0). embed: Texturen in der glTF-Datei statt daneben (weniger Dateien),
+  // dark: Netze, die einfarbig dunkel werden (Scheiben), white: Farbfaktor der Karosserie
+  boxtruck: { src: 'lct.glb', fit: 'meters', opaque: true, align: true, length: 6.0, profile: true, embed: true, drop: /Interior|Steering|Numberplate|Badges|lights_Glass/, dark: /Windshield|Glass_/, white: { mat: /Bodymat/, k: 0.6 } },
+  forklift: { src: 'fork.glb', fit: 'meters', align: true, height: 2.15, profile: true, embed: true, simplify: 0.8 },
+  palletjack: { src: 'jack.glb', fit: 'meters', align: true, height: 1.2, profile: true, embed: true, simplify: 0.6, tex: 512 },
+  pallet: { src: 'pallet.glb', fit: 'meters', align: true, length: 1.2, embed: true, tex: 512 },
   vice: { src: 'bench_vice_01/bench_vice_01.gltf', fit: 'meters', tex: 256, simplify: 0.2, error: 0.03 },
 };
 
@@ -95,6 +101,14 @@ const out = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..
 fs.mkdirSync(out, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ sharp });
 const only = process.argv.slice(3);
+
+/** GLB in JSON und Puffer zerlegen: So liegen die Bilder im Puffer der .gltf.json */
+function glbParts(glb) {
+  const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const len = dv.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + len)));
+  return { json, resources: { 'embed.bin': glb.slice(28 + len, 28 + len + dv.getUint32(20 + len, true)) } };
+}
 
 for (const [id, cfg] of Object.entries(PROPS)) {
   if (only.length && !only.includes(id)) continue;
@@ -111,6 +125,11 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   if (cfg.glass)
     for (const m of root.listMaterials())
       if (/glass/i.test(m.getName())) m.setAlphaMode('OPAQUE').setBaseColorTexture(null).setBaseColorFactor([0.03, 0.038, 0.045, 1]).setMetallicRoughnessTexture(null).setNormalTexture(null).setRoughnessFactor(0.12).setMetallicFactor(0.1);
+  if (cfg.dark)
+    for (const node of root.listNodes())
+      if (node.getMesh() && cfg.dark.test(node.getName()))
+        for (const p of node.getMesh().listPrimitives()) p.setMaterial(doc.createMaterial('dunkel').setBaseColorFactor([0.03, 0.038, 0.045, 1]).setRoughnessFactor(0.12).setMetallicFactor(0.1));
+  if (cfg.white) for (const m of root.listMaterials()) if (cfg.white.mat.test(m.getName())) m.setBaseColorFactor([cfg.white.k, cfg.white.k, cfg.white.k * 0.97, 1]).setMetallicRoughnessTexture(null).setRoughnessFactor(0.45).setMetallicFactor(0);
   if (cfg.drop) for (const node of root.listNodes()) if (node.getMesh() && cfg.drop.test(node.getName())) node.setMesh(null);
   await doc.transform(dedup(), prune());
   await doc.transform(flatten());
@@ -291,7 +310,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   if (cfg.alpha) await sharp(path.join(srcDir, cfg.alpha)).resize(1024, 1024).greyscale().jpeg({ quality: 85 }).toFile(path.join(out, `${id}_alpha.jpg`));
   let n = 0;
   for (const t of root.listTextures()) t.setURI(`${id}_${n++}.jpg`);
-  const { json, resources } = await io.writeJSON(doc, { basename: id });
+  const { json, resources } = cfg.embed ? glbParts(await io.writeBinary(doc)) : await io.writeJSON(doc, { basename: id });
   for (const f of fs.readdirSync(out)) if (new RegExp(`^${id}_\\d+\\.jpg$`).test(f)) fs.unlinkSync(path.join(out, f));
   let bytes = 0;
   for (const [uri, data] of Object.entries(resources)) {
@@ -299,7 +318,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     fs.writeFileSync(path.join(out, uri), data);
     bytes += data.byteLength;
   }
-  const binUri = json.buffers[0].uri;
+  const binUri = cfg.embed ? 'embed.bin' : json.buffers[0].uri;
   json.buffers[0].uri = 'data:application/octet-stream;base64,' + Buffer.from(resources[binUri]).toString('base64');
   for (const b of json.buffers.slice(1)) delete b.uri;
   const txt = JSON.stringify(json);

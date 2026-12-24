@@ -85,6 +85,9 @@ export interface FillStyle {
 /**
  * Hilfsklasse zum Aufbau von Maps. Alle Kollisionen entstehen aus denselben Brushes, die auch gerendert werden.
  */
+/** Turmdrehkran: Höhe des Ballastblocks und Dicke der Eckstiele (Kollision und Darstellung) */
+export const CRANE = { base: 2.4, post: 0.18 } as const;
+
 /**
  * Kollision des Rettungshubschraubers (Deko 'vehicle'): Kabine, Heckausleger, Leitwerk in lokalen Achsen
  * (Bug nach −Z, Ursprung Kabinenmitte am Boden). Werte = asset.extras von apps/web/public/assets/props/heli.gltf.json
@@ -441,11 +444,32 @@ export class MapBuilder {
       case 'palm':
         solid(0.25, 3.2, 0.25, 'wood');
         break;
+      case 'sakura':
+      case 'acacia':
+      case 'birch':
+        // Stammhöhe bis zum Laubansatz
+        solid(0.25, 2.2, 0.25, 'wood');
+        break;
       case 'pine':
         solid(0.25, 2.4, 0.25, 'wood');
         break;
       case 'crane':
-        solid(1.2, extra.size?.y ?? 28, 1.2, 'metal');
+        // Ballastblock (über Kopfhöhe), darüber ein offener Gittermast: Kugeln gehen zwischen den vier Stielen hindurch,
+        // Spieler nicht. Der Mast steht achsparallel, nur der Ausleger ist gedreht.
+        {
+          const h = extra.size?.y ?? 28,
+            R = 1.2,
+            t = CRANE.post,
+            b = CRANE.base;
+          solid(R, b, R, 'concrete');
+          for (const sx of [-1, 1])
+            for (const sz of [-1, 1]) {
+              const px = x + sx * (R - t / 2),
+                pz = z + sz * (R - t / 2);
+              this.box(px - t / 2, y + b, pz - t / 2, px + t / 2, y + h, pz + t / 2, 'metal', { style: 'proxy' });
+            }
+          this.box(x - R, y + b, z - R, x + R, y + h, z + R, 'metal_grate', { style: 'proxy', shootThrough: true });
+        }
         break;
       case 'vehicle':
         // Rettungshubschrauber: Kabine, Heckausleger und Leitwerk als eigene Kollisionskörper (Maße des Modells)

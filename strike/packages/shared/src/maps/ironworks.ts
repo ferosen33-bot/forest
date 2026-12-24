@@ -241,6 +241,48 @@ export function buildIronworks() {
   b.barrels(-50, -4);
   b.crateStack(-56, -18, 1.2, 1);
 
+  // Birken, die sich auf dem alten Werksgelände angesiedelt haben
+  for (const [x, z] of [
+    [-56.4, 34],
+    [-56.6, -23.6],
+    [-14.4, 28.2],
+    [14.4, -27.6],
+    [56, -42.4],
+    [-22.4, -58],
+    [31.4, -38.2],
+    [23.6, 38.4],
+    [-31.4, 52],
+  ])
+    b.decor('birch', x, 0, z, { size: { x: 1, y: 9 + ((x * x + z) % 1), z: 1 } });
+
+  // Fahrzeuge und Ladung an den Rändern: Lkw mit der Front nach +z, Stapler mit der Gabel nach −z (yaw 0)
+  b.decor('boxtruck', -55.6, 0, 25, { yaw: 0 });
+  b.decor('forklift', -47.4, 0, 21.2, { yaw: 0 });
+  b.decor('pallet_load', -47.4, 0, 19.1, { yaw: 0 });
+  b.decor('pallet_load', -47.3, 0, 16.4, { yaw: W });
+  b.decor('pallets', -47.3, 0, 14.6, { yaw: N });
+  b.decor('covered_car', -56, 0, -10.4, { yaw: N });
+  b.decor('palletjack', -55.8, 0, 9.4, { yaw: 0 });
+  b.decor('boxtruck', 25.4, 0, -58.3, { yaw: E });
+  b.decor('van', 56.4, 0, -49, { yaw: N });
+  b.decor('car_sedan', 13.6, 0, -39.6, { yaw: N });
+  b.decor('pallets', 31, 0, -42.9, { yaw: N });
+  b.decor('pallet_load', 33, 0, -40.7, { yaw: N });
+  b.decor('forklift', 41.5, 0, -31, { yaw: S });
+  b.decor('pallet_load', 41.5, 0, -28.9, { yaw: N });
+  b.decor('pallets', 41, 0, -14.4, { yaw: N });
+  b.decor('pallet_load', 41, 0, -12.8, { yaw: W });
+  b.decor('pallet_load', 53.1, 0, 7.2, { yaw: W });
+  b.decor('pallets', 53, 0, 28.4, { yaw: N });
+  b.decor('pallet_load', 23.1, 0, 27.6, { yaw: N });
+  b.decor('pallets', -14.9, 0, 13.4, { yaw: N });
+  b.decor('pallet_load', -14.9, 0, 15, { yaw: N });
+  b.decor('palletjack', -13.6, 0, 17.6, { yaw: 0 });
+  b.decor('pallet_load', 14.9, 0, 6.2, { yaw: N });
+  b.decor('boxtruck', -30, 0, 52.4, { yaw: W });
+  b.decor('pallets', -33, 0, 31.4, { yaw: N });
+  for (const x of [-17, -15.2]) b.decor('barrier', x, 0, 32.6, { yaw: N });
+
   b.spawnGrid(1, -46, 56, 0, 5, 2, 1.8);
   b.spawnGrid(2, 44, -56, Math.PI, 5, 2, 1.8);
   b.attackVia(0, [-56, UP, -40], [-52, UP, -50], [-40, UP, -52.4]); // Leitstand → Galerie

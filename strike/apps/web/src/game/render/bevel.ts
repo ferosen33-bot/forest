@@ -15,7 +15,7 @@ import type { Brush } from '@strike/shared';
 export class SolidIndex {
   private cells = new Map<number, Brush[]>();
   private readonly cs = 4;
-  constructor(brushes: readonly Brush[]) {
+  constructor(private readonly brushes: readonly Brush[]) {
     for (const b of brushes) {
       if (b.mat === 'clip') continue;
       for (let i = Math.floor(b.min.x / this.cs); i <= Math.floor(b.max.x / this.cs); i++)
@@ -26,6 +26,49 @@ export class SolidIndex {
           l.push(b);
         }
     }
+  }
+  private runs: Map<Brush, number> | null = null;
+  /**
+   * Dünne Wandstücke in einer Flucht, die aneinanderstoßen (um Fenster und Türen geteilt), gehören zu einer Wand:
+   * liefert deren Anfang entlang der Wand-Achse als gemeinsame Kennung.
+   */
+  runStart(b: Brush): number {
+    if (!this.runs) {
+      const runs = (this.runs = new Map<Brush, number>());
+      const lines = new Map<string, { b: Brush; a0: number; a1: number }[]>();
+      for (const q of this.brushes) {
+        const w = q.max.x - q.min.x,
+          d = q.max.z - q.min.z;
+        if (Math.min(w, d) > 0.7 || q.max.y - q.min.y < 0.25 || q.style) continue;
+        const x = w >= d;
+        const key = `${x ? 'x' : 'z'}${Math.round((x ? q.min.z + q.max.z : q.min.x + q.max.x) * 5)}`;
+        let l = lines.get(key);
+        if (!l) lines.set(key, (l = []));
+        l.push(x ? { b: q, a0: q.min.x, a1: q.max.x } : { b: q, a0: q.min.z, a1: q.max.z });
+      }
+      const e = 0.13; // Breite der Rahmen zwischen Öffnung und Wandstück
+      for (const l of lines.values()) {
+        const seen = new Set<number>();
+        for (let i = 0; i < l.length; i++) {
+          if (seen.has(i)) continue;
+          const group = [i];
+          seen.add(i);
+          for (let k = 0; k < group.length; k++) {
+            const p = l[group[k]];
+            for (let j = 0; j < l.length; j++) {
+              const q = l[j];
+              if (seen.has(j) || q.a0 > p.a1 + e || q.a1 < p.a0 - e || q.b.min.y > p.b.max.y + e || q.b.max.y < p.b.min.y - e) continue;
+              seen.add(j);
+              group.push(j);
+            }
+          }
+          const start = Math.min(...group.map((g) => l[g].a0));
+          for (const g of group) runs.set(l[g].b, start);
+        }
+      }
+    }
+    const w = b.max.x - b.min.x;
+    return this.runs.get(b) ?? (w >= b.max.z - b.min.z ? b.min.x : b.min.z);
   }
   inside(x: number, y: number, z: number, self: Brush): boolean {
     const l = this.cells.get(Math.floor(x / this.cs) * 73856093 + Math.floor(z / this.cs) * 19349663);
@@ -38,6 +81,19 @@ export class SolidIndex {
   }
   private at(x: number, z: number) {
     return this.cells.get(Math.floor(x / this.cs) * 73856093 + Math.floor(z / this.cs) * 19349663) ?? [];
+  }
+  /** Freie Höhen an dieser Stelle, die unten einen Boden und oben eine Decke haben */
+  gaps(x: number, z: number): { y0: number; y1: number; ceiling: Brush }[] {
+    const col = this.at(x, z)
+      .filter((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z)
+      .sort((p, q) => p.min.y - q.min.y);
+    const out: { y0: number; y1: number; ceiling: Brush }[] = [];
+    let top: number | null = null;
+    for (const b of col) {
+      if (top !== null && b.min.y > top + 0.05) out.push({ y0: top, y1: b.min.y, ceiling: b });
+      top = top === null ? b.max.y : Math.max(top, b.max.y);
+    }
+    return out;
   }
   /** Oberkante des höchsten Blocks an dieser Stelle, der nicht über `y` reicht (Boden vor einer Wand) */
   floorBelow(x: number, y: number, z: number): number | null {

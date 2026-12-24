@@ -1,20 +1,27 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Decor, MapDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { loadGltfJson } from './weaponModels';
 import { packModel } from './texPack';
+import { embedImages } from './props';
 
 /**
- * Bäume: Dattelpalmen (Wüste) und verschneite Tannen (Arktis) aus tools/assets/convert_trees.mjs (Sketchfab, CC BY 4.0).
+ * Bäume: Dattelpalmen und Akazien (Wüste), verschneite Tannen (Arktis), Kirschbäume (Neon), Birken (Industrie) aus tools/assets/convert_trees.mjs (Sketchfab, CC BY 4.0).
  * Bäume in der Spielfläche stehen genau auf ihrer Kollisionsbox; weitere stehen als Kulisse hinter der Begrenzung.
  * Ein InstancedMesh je Material, das Laub bewegt sich leicht im Wind (Vertex-Shader).
  */
-const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'] };
-const SCENERY: Partial<Record<MapDef['theme'], { kind: 'palm' | 'pine'; count: number; from: number; to: number; clump: number }>> = {
+const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'], sakura: ['sakura'], acacia: ['acacia'], birch: ['birch'] };
+export const isTree = (k: Decor['kind']) => k in KINDS;
+const SCENERY: Partial<Record<MapDef['theme'], { kind: 'palm' | 'pine' | 'birch'; count: number; from: number; to: number; clump: number }>> = {
   desert: { kind: 'palm', count: 26, from: 4, to: 46, clump: 3 },
+  industrial: { kind: 'birch', count: 70, from: 5, to: 60, clump: 5 },
   arctic: { kind: 'pine', count: 150, from: 5, to: 85, clump: 6 },
 };
+
+/** Farbabgleich [Rinde, Laub]: Akazienlaub ist im Original fast grau, Birkenrinde in der Sonne überstrahlt */
+const TINT: Record<string, [number, number]> = { acacia: [0xd8ccc0, 0xb4c478], birch: [0xb8b6b0, 0xd2dcb4], sakura: [0xffffff, 0xffe6ec] };
 
 interface Tree {
   parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; matrix: THREE.Matrix4 }[];
@@ -26,14 +33,24 @@ const wind = { value: 0 };
 function load(id: string): Promise<Tree> {
   let p = cache.get(id);
   if (p) return p;
-  p = track(loadGltfJson(new GLTFLoader(), assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`).then((gltf) => {
+  const loader = new GLTFLoader();
+  embedImages(loader);
+  p = track(loadGltfJson(loader, assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`).then(async (gltf) => {
+    // Alpha-Maske im Puffer der Datei
+    const masks = new Map<number, string>();
+    for (const m of (gltf.parser.json as { materials?: { extras?: { alphaView?: number } }[] }).materials ?? []) {
+      const v = m.extras?.alphaView;
+      if (v !== undefined) masks.set(v, URL.createObjectURL(new Blob([(await gltf.parser.getDependency('bufferView', v)) as ArrayBuffer], { type: 'image/jpeg' })));
+    }
     const parts: Tree['parts'] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.userData.alpha) leaf(mat, String(mat.userData.alpha));
+      const mask = masks.get(mat.userData.alphaView as number) ?? (mat.userData.alpha ? assetUrl(`props/${String(mat.userData.alpha)}`) : null);
+      if (mask && !mat.alphaMap) leaf(mat, mask);
+      if (TINT[id]) mat.color.set(TINT[id][mask ? 1 : 0]);
       parts.push({ geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
     });
     packModel(gltf.scene);
@@ -44,8 +61,8 @@ function load(id: string): Promise<Tree> {
   return p;
 }
 
-function leaf(m: THREE.MeshStandardMaterial, alpha: string) {
-  const t = new THREE.TextureLoader().load(assetUrl(`props/${alpha}`));
+function leaf(m: THREE.MeshStandardMaterial, url: string) {
+  const t = new THREE.TextureLoader().load(url, () => void (url.startsWith('blob:') && URL.revokeObjectURL(url)));
   t.flipY = false;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
@@ -133,6 +150,26 @@ export function planTrees(map: MapDef, detail: number, avoid?: { x: number; z: n
   return out;
 }
 
+/** Baumscheibe: Einfassung aus vier Steinen, darin Erde (Oberkante 6 cm über dem Boden, ohne Kollision) */
+function pitGeometry(): THREE.BufferGeometry {
+  const R = 0.72,
+    w = 0.12,
+    h = 0.06;
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number) => {
+    const g = new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
+    const col = new THREE.Color(c);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [col.r, col.g, col.b]).flat(), 3));
+    parts.push(g);
+  };
+  for (const s of [1, -1]) {
+    add(R * 2, h, w, 0, h / 2, s * (R - w / 2), 0x8d8a84);
+    add(w, h, R * 2 - w * 2, s * (R - w / 2), h / 2, 0, 0x85827c);
+  }
+  add(R * 2 - w * 2, h * 0.6, R * 2 - w * 2, 0, h * 0.3, 0, 0x33281d);
+  return mergeGeometries(parts);
+}
+
 /** Lädt die nötigen Modelle und stellt die Bäume auf. */
 export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Group; animate: (t: number) => void; dispose: () => void }> {
   const group = new THREE.Group();
@@ -162,5 +199,19 @@ export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Grou
       meshes.push(im);
     }
   }
-  return { group, animate: (t) => void (wind.value = t), dispose: () => meshes.forEach((m) => m.dispose()) };
+  const pits = spots.filter((s) => !s.scenery && (s.id === 'sakura' || s.id === 'acacia'));
+  const own: { dispose(): void }[] = [];
+  if (pits.length) {
+    const g = pitGeometry(),
+      m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+    const im = new THREE.InstancedMesh(g, m, pits.length);
+    pits.forEach((s, i) => im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(s.x, s.y + 0.002, s.z)));
+    im.computeBoundingSphere();
+    im.receiveShadow = true;
+    im.name = 'trees:pit';
+    group.add(im);
+    meshes.push(im);
+    own.push(g, m);
+  }
+  return { group, animate: (t) => void (wind.value = t), dispose: () => [...meshes, ...own].forEach((m) => m.dispose()) };
 }

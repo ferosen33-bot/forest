@@ -137,6 +137,13 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Geparkte Limousine (`car_sedan`, verkleinert auf 4,9 m, vereinfacht auf 40 % der Dreiecke) | „Abandoned Generic Sedan 2 - Game Ready“ | Rashad Ibrahimli (rashad-brahimli) | CC BY 4.0 | https://sketchfab.com/3d-models/abandoned-generic-sedan-2-game-ready-db2df46c49f9441286c84c66208ef7ac |
 | Geparkter Transporter (`van`, skaliert auf 5,3 m) | „Graffiti Van Template“ | Renafox (kryik1023) | CC BY 4.0 | https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2 |
 | Dattelpalme (`palm`, Stamm verdickt; `tools/assets/convert_trees.mjs`) | „Date Palm“ | evolveduk | CC BY 4.0 | https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f |
+| Lastwagen (`boxtruck`, ohne Innenraum, Kennzeichen und Schriftzüge, Lack abgetönt, eigene Aufschrift) | „LCT 3000 '95 - Low poly model“ | Daniel Zhabotinsky | CC BY 4.0 | https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa |
+| Gabelstapler (`forklift`, vereinfacht) | „Forklift Truck“ | louis-muir | CC BY 4.0 | https://sketchfab.com/3d-models/forklift-truck-060f3f8bc7de4e6ca2f348d414702e9d |
+| Hubwagen (`palletjack`, vereinfacht) | „pallet truck“ | Kwon_Hyuk | CC BY 4.0 | https://sketchfab.com/3d-models/pallet-truck-0419ee072fa4427aaadc2afbcae2894d |
+| Paletten (`pallet`) | „Game Ready Asset - Wood Pallet“ | poala | CC BY 4.0 | https://sketchfab.com/3d-models/game-ready-asset-wood-pallet-c3fd982e932b4ac6951c58200d08f913 |
+| Kirschbäume (`sakura`, Stamm verlängert) | „Sakura Tree 01 - Low Poly Model“ | Jogoss (thejogoss9) | CC BY 4.0 | https://sketchfab.com/3d-models/sakura-tree-01-low-poly-model-147ae7d0d332456a99ec6195e9b0cd4f |
+| Akazien (`acacia`, Stamm verdickt, Laub abgetönt) | „Acacia tree“ | evolveduk | CC BY 4.0 | https://sketchfab.com/3d-models/acacia-tree-bb14c2bb679b4d0bb1c578a27e2ddabf |
+| Birken (`birch`, Stamm verlängert und verdickt) | „Birch tree“ | evolveduk | CC BY 4.0 | https://sketchfab.com/3d-models/birch-tree-aa842dffd9654d33b8b91170ce83c172 |
 | Verschneite Tannen (`pine_a`, `pine_b`, Stamm verlängert und verdickt, ohne Boden und Büsche) | „Snow Pine Tree and Bush Pack LOWPOLY“ | sixonetwo (evan4129) | CC BY 4.0 | https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500 |
 | Blaues Fass (`barrel_blue`) | „Barrel 03“ | Serhii Khromov | CC0 | https://polyhaven.com/a/barrel_03 |
 | Rotes Fass (`barrel_red`) | „Barrel_01“ | Jorge Camacho | CC0 | https://polyhaven.com/a/Barrel_01 |

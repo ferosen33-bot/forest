@@ -343,6 +343,9 @@ export class Simulation {
       }
       p.tokens = Math.min(GAME.maxCmdBurst, p.tokens + 1);
       let processed = 0;
+      // Mehr, als das Guthaben hergibt: die ältesten verwerfen, sonst liefe der Spieler ab jetzt für immer hinterher
+      const keep = Math.floor(p.tokens) + GAME.cmdBacklog;
+      if (p.queue.length > keep) p.queue.splice(0, p.queue.length - keep);
       while (p.queue.length && p.tokens >= 1) {
         const c = p.queue.shift()!;
         p.tokens -= 1;

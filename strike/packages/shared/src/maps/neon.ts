@@ -400,6 +400,21 @@ export function buildNeonDistrict() {
   b.decor('ac_unit', -6, 2.6, 39, { yaw: Math.PI / 2 });
   b.decor('ac_unit', -30, 3.2, 40, { yaw: -Math.PI / 2 });
   b.decor('antenna', 20, 22, 0);
+  // Kirschbäume an den beiden Plätzen und auf dem Dach
+  for (const [x, y, z] of [
+    [-9.6, 0.12, -57.6],
+    [11.2, 0.12, -57.2],
+    [-12.6, 0.12, 57.4],
+    [11.6, 0.12, 51.6],
+    [-32.4, 0.12, 43.4],
+    [17.4, 0.12, 50.4],
+    [29.2, UP + 0.5, -41],
+    [53, UP + 0.5, -41],
+  ]) {
+    // auf dem Dach in gemauerten Beeten
+    if (y > 1) b.box(x - 0.9, UP, z - 0.9, x + 0.9, UP + 0.5, z + 0.9, 'concrete');
+    b.decor('sakura', x, y, z, { size: { x: 1, y: 6 + ((x * x + z * z) % 1), z: 1 } });
+  }
   // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
   b.decor('dumpster', -43.4, 0, 22, { yaw: Math.PI / 2 });
   b.decor('dumpster', 24, 0, 51.4, { yaw: Math.PI });

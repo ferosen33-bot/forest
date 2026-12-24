@@ -397,6 +397,17 @@ export function buildDustfront() {
     [-8, 24],
   ])
     b.decor('palm', x, 0, z, { size: { x: 1, y: 6 + ((x * z) % 3), z: 1 } });
+  // Akazien geben den Plätzen Schatten
+  for (const [x, z] of [
+    [-32.6, -28.5],
+    [-40.5, -19.4],
+    [18.6, 55],
+    [48.6, 43],
+    [-8.4, 33],
+    [-17.4, 40.6],
+    [17, -47.4],
+  ])
+    b.decor('acacia', x, 0.12, z, { size: { x: 1, y: 6 + ((x * x + z) % 1), z: 1 } });
   for (const [x, z, yaw] of [
     [0, 30, 0],
     [52, 20, 0],

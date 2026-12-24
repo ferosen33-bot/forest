@@ -2,15 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MAPS, getMap } from '@strike/shared';
-import { planTrees } from '../src/game/render/trees';
+import { isTree, planTrees } from '../src/game/render/trees';
 
 const props = path.resolve(__dirname, '../public/assets/props');
 interface Gltf {
   asset: { extras: { size: number[] } };
-  images: { uri: string }[];
-  materials: { extras?: { alpha?: string } }[];
+  images: { uri?: string }[];
+  materials: { extras?: { alpha?: string; alphaView?: number } }[];
   accessors: { min?: number[]; max?: number[]; normalized?: boolean; componentType: number }[];
   meshes: { primitives: { attributes: { POSITION: number }; material: number }[] }[];
+  bufferViews: { byteLength: number }[];
   nodes: { mesh?: number; scale?: number[]; translation?: number[] }[];
 }
 const read = (id: string) => JSON.parse(fs.readFileSync(path.join(props, `${id}.gltf.json`), 'utf8')) as Gltf;
@@ -20,7 +21,7 @@ describe('Bäume', () => {
   it('stehen in der Spielfläche genau dort, wo auch der Stamm die Kugeln aufhält', () => {
     let n = 0;
     for (const m of maps) {
-      const own = m.decor.filter((d) => d.kind === 'palm' || d.kind === 'pine');
+      const own = m.decor.filter((d) => isTree(d.kind));
       const inside = planTrees(m, 1).filter((t) => !t.scenery);
       expect(inside.length).toBe(own.length);
       for (const [i, t] of inside.entries()) {
@@ -48,17 +49,18 @@ describe('Bäume', () => {
   });
 
   it('Laub beginnt über Kopfhöhe, alle Bilder sind vorhanden', () => {
-    for (const id of ['palm', 'pine_a', 'pine_b']) {
+    for (const id of ['palm', 'pine_a', 'pine_b', 'sakura', 'acacia', 'birch']) {
       const g = read(id);
-      for (const i of g.images) expect(fs.existsSync(path.join(props, i.uri)), i.uri).toBe(true);
+      for (const i of g.images) if (i.uri) expect(fs.existsSync(path.join(props, i.uri)), i.uri).toBe(true);
       let leaves = 0;
       for (const node of g.nodes) {
         if (node.mesh === undefined) continue;
         for (const p of g.meshes[node.mesh].primitives) {
-          const a = g.materials[p.material].extras?.alpha;
-          if (!a) continue;
+          const x = g.materials[p.material].extras;
+          if (!x) continue;
           leaves++;
-          expect(fs.existsSync(path.join(props, a))).toBe(true);
+          if (x.alpha) expect(fs.existsSync(path.join(props, x.alpha))).toBe(true);
+          else expect(g.bufferViews[x.alphaView!].byteLength).toBeGreaterThan(1000);
           const acc = g.accessors[p.attributes.POSITION];
           const low = (acc.normalized ? acc.min![1] / 32767 : acc.min![1]) * (node.scale?.[1] ?? 1) + (node.translation?.[1] ?? 0);
           expect(low, id).toBeGreaterThan(1.8);

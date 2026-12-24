@@ -88,6 +88,32 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
     { hx: 0.76, y0: 0.3, y1: 3.0, z0: 0.7, z1: 1.9 },
     { hx: 0.45, y0: 0.3, y1: 3.0, z0: 0.55, z1: 2.05 },
   ],
+  // Kofferlastwagen (Front nach +Z): zwischen den Achsen bleibt unten ein Spalt, durch den man sieht und schießt
+  boxtruck: [
+    { hx: 0.98, y0: 0, y1: 0.75, z0: -2.0, z1: -1.12 }, // Hinterachse
+    { hx: 0.98, y0: 0, y1: 0.75, z0: 1.4, z1: 2.1 }, // Vorderachse
+    { hx: 0.9, y0: 0.4, y1: 0.75, z0: -0.85, z1: 1.4 }, // Tank und Kästen
+    { hx: 1.05, y0: 0.7, y1: 2.82, z0: -2.95, z1: 1.09 }, // Koffer
+    { hx: 1.05, y0: 0.44, y1: 1.4, z0: 1.09, z1: 2.8 }, // Fahrerhaus
+    { hx: 1.02, y0: 1.4, y1: 2.16, z0: 1.12, z1: 2.52 },
+    { hx: 0.95, y0: 0.42, y1: 0.68, z0: 2.8, z1: 2.97 }, // Stoßstange
+  ],
+  // Gabelstapler (Gabel nach −Z): Kabine und Hubmast sind offen
+  forklift: [
+    { hx: 0.55, y0: 0, y1: 0.16, z0: -1.7, z1: -0.75 }, // Gabel
+    { hx: 0.6, y0: 0, y1: 1.22, z0: -0.75, z1: -0.42 }, // Gabelträger
+    { hx: 0.6, y0: 0, y1: 0.64, z0: -0.42, z1: 1.7 },
+    { hx: 0.6, y0: 0.64, y1: 1.16, z0: 0.2, z1: 1.68 }, // Sitz und Gegengewicht
+    { hx: 0.28, y0: 1.16, y1: 1.46, z0: 1.12, z1: 1.45 }, // Gasflasche
+    { hx: 0.5, y0: 2.0, y1: 2.09, z0: -0.1, z1: 0.95 }, // Schutzdach
+  ],
+  palletjack: [
+    { hx: 0.27, y0: 0, y1: 0.08, z0: -0.78, z1: 0.5 },
+    { hx: 0.22, y0: 0, y1: 0.36, z0: 0.5, z1: 0.72 },
+  ],
+  // zusammengesetzt (mapRenderer): beladene Palette, Stapel aus sechs leeren Paletten
+  pallet_load: [{ hx: 0.6, y0: 0, y1: 1.16, z0: -0.56, z1: 0.56 }],
+  pallets: [{ hx: 0.6, y0: 0, y1: 0.87, z0: -0.58, z1: 0.58 }],
   generator: [{ hx: 0.63, y0: 0, y1: 0.93, z0: -0.42, z1: 0.42 }],
   // zusammengesetzt aus Einzelmodellen (mapRenderer): zwei Reifenstapel, vier Müllsäcke
   tyres: [
@@ -150,6 +176,11 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   tank: 'metal',
   tankpair: 'metal',
   generator: 'metal',
+  boxtruck: 'metal',
+  forklift: 'metal',
+  palletjack: 'metal',
+  pallet_load: 'wood',
+  pallets: 'wood',
   tyres: 'rubber',
   trashbags: 'rubber',
   table_round: 'wood',

@@ -86,6 +86,12 @@ function paint(target: number, avg: readonly [number, number, number]): THREE.Co
   return new THREE.Color(t.r / a.r, t.g / a.g, t.b / a.b);
 }
 
+/** Vertexfarbe des Innenputzes eines Raums (roomWalls.ts) */
+export const indoorColor = (theme: ThemeId, k: number) => {
+  const l = INDOOR[theme] ?? [0xc0bcb4];
+  return paint(l[k % l.length], PHOTO_TEXTURES.wall_plaster.avg);
+};
+
 /** Senkrechte Bauteile: ganze Gebäudeblöcke und Wandstücke – keine Rahmen, Decken, Stufen oder Deko */
 export function isWall(b: Brush): boolean {
   if (b.style && b.style !== 'plain') return false;
@@ -133,7 +139,7 @@ export function planWall(b: Brush, skin: WallSkin, index: SolidIndex, theme: The
   const thin = Math.min(w, d) <= 0.7;
   const alongX = w >= d;
   const id: [number, number, number] = thin
-    ? [Math.round((alongX ? cz : cx) * 4) + (alongX ? 4000 : 9000), Math.floor((alongX ? cx : cz) / 48) + 50, b.min.y > 3.2 ? 1 : 0]
+    ? [Math.round((alongX ? cz : cx) * 4) + (alongX ? 4000 : 9000), Math.round(index.runStart(b) * 2) + 500, 0]
     : [Math.round(b.min.x * 2) + 500, Math.round(b.min.z * 2) + 500, 7];
   const r = (k: number) => rnd(id[0], id[1], id[2] * 17 + k);
   const pick = (l: number[], k: number) => l[Math.floor(r(k) * l.length) % l.length];

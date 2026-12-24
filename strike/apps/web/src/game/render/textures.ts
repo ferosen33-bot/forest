@@ -598,6 +598,9 @@ float wD = vWExt.y - vWPos.y;
 float wStreak = wNoise(vec3(wU * 4.2, wD * 0.18, 2.3)) * wNoise(vec3(wU * 0.85 + 3.1, wD * 0.08, 7.7));
 float wReach = 1.5 + 5.5 * wNoise(vec3(wU * 0.37, 0.0, 11.0));
 float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smoothstep(0.1, wReach, wD)), 0.55 * (1.0 - smoothstep(0.05, 0.45, wD)));
+#ifdef W_LAYER
+wRain *= 1.0 - 0.9 * vWEdge.w; // keine Regenspuren in Räumen
+#endif
 diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);
 #ifdef W_LAYER
