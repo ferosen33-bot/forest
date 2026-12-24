@@ -7,9 +7,10 @@
 | Unit | Vitest | `packages/shared/test` | Bewegung (Determinismus, Wände, Stufen, Rampen, Headroom, Anti-Bhop), Waffen (Feuerrate, Rückstoß, Streuung, Schaden), Simulation (Runden, Bombe, Wirtschaft, Kauf, Lag Compensation, Speedhack-Schutz, Bots), Zombie Escape, Maps (Spawns, Löcher, Erreichbarkeit, Geschlossenheit), Wertung |
 | Unit | Vitest | `apps/server/test/matchmaking.test.ts` | Matchmaking-Fenster, Balance, Sperren, Passwort-Hash, Namen, Rate-Limiter |
 | Unit | Vitest | `apps/web/test/predict.test.ts` | Client-Vorhersage gegen echte Simulation mit Latenz, Korrektur, Munition |
-| Integration | Vitest + echter Colyseus-Server | `apps/server/test/server.test.ts` | REST-Auth, zwei Clients mit Snapshots/BOT-Auffüllung, Team-Chat-Privatsphäre, Reconnect, ZE-Serverliste/privat, Ranked-Sperren, Queue → Ready-Check → Match → Abbruch → Strafe → gespeichertes Ergebnis, Dodge-Sperre |
+| Unit | Vitest | `apps/web/test/connection.test.ts` | Lesebestätigung, automatischer Wiederbeitritt, wann nicht neu beigetreten wird |
+| Integration | Vitest + echter Colyseus-Server | `apps/server/test/server.test.ts` | REST-Auth, zwei Clients mit Snapshots/BOT-Auffüllung, Team-Chat-Privatsphäre, Reconnect (auch Abbruch mitten im Wiederverbinden, zweiter Tab), Sendepause bei stillstehender Seite, ZE-Serverliste/privat, Ranked-Sperren, Queue → Ready-Check → Match → Abbruch → Strafe → gespeichertes Ergebnis, Dodge-Sperre |
 | Integration | Vitest + PostgreSQL | `apps/server/test/pgstore.test.ts` | Migration und kompletter Datenfluss (nur mit `DATABASE_URL_TEST`) |
-| E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, privater ZE-Server, Ranked-Gastsperre, Ranked 1v1 mit zwei Browsern, Ranked-Ergebnis nach Abbruch + Saisonwechsel über die Prüf-Oberfläche |
+| E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, 55 s stillstehende Seite und verlorene Sitzung, privater ZE-Server, Ranked-Gastsperre, Ranked 1v1 mit zwei Browsern, Ranked-Ergebnis nach Abbruch + Saisonwechsel über die Prüf-Oberfläche |
 | Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
 | Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
 
