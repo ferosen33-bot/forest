@@ -586,8 +586,8 @@ test('Prüf-Oberfläche: Meldung eines Spielers prüfen, Ranked-Sperre setzen, K
 });
 
 test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnung, Platzierung, archivierter Endrang', async ({ browser, baseURL }) => {
-  // Drei Browser mit Software-WebGL auf einer Maschine: 1,8 min im Gesamtlauf gemessen, die üblichen 2 min sind zu knapp
-  test.setTimeout(200_000);
+  // Zwei Browser mit Software-WebGL auf einer Maschine: 1,8 bis 2,5 min im Gesamtlauf gemessen
+  test.setTimeout(300_000);
   const players = await Promise.all(
     ['WinA', 'QuitB'].map(async (base) => {
       const ctx = await browser.newContext();
@@ -613,7 +613,8 @@ test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnun
   for (const p of players) await expect(p.page.getByTestId('ready-check')).toBeVisible({ timeout: 20_000 });
   for (const p of players) await p.page.click('[data-testid=ready-accept]');
   for (const p of players) {
-    await p.page.waitForSelector('.game-canvas', { timeout: 60_000 });
+    // Während beide Browser Shader übersetzen, antwortet die Seite mitunter über eine Minute nicht
+    await p.page.waitForSelector('.game-canvas', { timeout: 120_000 });
     await expect.poll(async () => (await hud(p.page)).mode, { timeout: 90_000 }).toBe('competitive');
   }
 
