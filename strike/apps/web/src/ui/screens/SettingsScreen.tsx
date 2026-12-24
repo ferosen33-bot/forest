@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { openMic, rms, type MicChain } from '../../net/voice';
+import { loudest, openMic, type MicChain } from '../../net/voice';
 import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
@@ -356,7 +356,7 @@ function MicTest({ device, gain, threshold, onDevice }: { device: string; gain: 
       mic.gate.gain.value = 1;
       const tick = () => {
         if (!ref.current) return;
-        setLevel(rms(mic.analyser));
+        setLevel(loudest(mic.analyser, 0.05));
         ref.current.raf = requestAnimationFrame(tick);
       };
       ref.current = { ctx, mic, raf: requestAnimationFrame(tick) };

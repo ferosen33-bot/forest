@@ -76,7 +76,7 @@ export async function openMic(ctx: AudioContext, o: { deviceId?: string; micGain
   const gain = ctx.createGain();
   gain.gain.value = o.micGain;
   const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
+  analyser.fftSize = HISTORY;
   const gate = ctx.createGain();
   gate.gain.value = 0;
   const dest = ctx.createMediaStreamDestination();
@@ -99,14 +99,24 @@ export async function openMic(ctx: AudioContext, o: { deviceId?: string; micGain
   };
 }
 
-const rmsBuf = new Float32Array(1024);
-export function rms(a: AnalyserNode): number {
-  const n = Math.min(a.fftSize, rmsBuf.length);
-  const buf = rmsBuf.subarray(0, n);
-  a.getFloatTimeDomainData(buf);
-  let s = 0;
-  for (let i = 0; i < n; i++) s += buf[i] * buf[i];
-  return Math.sqrt(s / n);
+/** So viele Abtastwerte hält ein Analysator vor (bei 48 kHz gut 0,3 s) */
+const HISTORY = 16384;
+const CHUNK = 512;
+const history = new Float32Array(HISTORY);
+/**
+ * Lautester Abschnitt (11 ms) der letzten `sec` Sekunden. Ruckelt die Seite, liegen zwischen zwei Blicken viel mehr als 11 ms;
+ * nur der neueste Abschnitt würde kurze Laute übersehen.
+ */
+export function loudest(a: Pick<AnalyserNode, 'getFloatTimeDomainData'>, sec: number, rate = 48000): number {
+  a.getFloatTimeDomainData(history);
+  const chunks = Math.max(1, Math.min(HISTORY / CHUNK, Math.ceil((sec * rate) / CHUNK)));
+  let top = 0;
+  for (let c = 1; c <= chunks; c++) {
+    let s = 0;
+    for (let i = HISTORY - c * CHUNK, e = i + CHUNK; i < e; i++) s += history[i] * history[i];
+    if (s > top) top = s;
+  }
+  return Math.sqrt(top / CHUNK);
 }
 
 /** Opus-Parameter in der SDP setzen: Mono, In-Band-FEC, Zielbitrate. */
@@ -164,6 +174,7 @@ export class VoiceChat {
   private level = 0;
   private muted = new Set<number>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private lastTick = 0;
   private lastKey = '';
   private disposed = false;
   onChange: (s: VoiceStatus) => void = () => {};
@@ -432,7 +443,7 @@ export class VoiceChat {
       p.src?.disconnect();
       p.src = ctx.createMediaStreamSource(stream);
       p.analyser = ctx.createAnalyser();
-      p.analyser.fftSize = 512;
+      p.analyser.fftSize = HISTORY;
       p.src.connect(p.analyser);
     }
   }
@@ -459,9 +470,11 @@ export class VoiceChat {
 
   private tick() {
     const now = performance.now() / 1000;
+    const since = now - this.lastTick;
+    this.lastTick = now;
     let lvl = 0;
     if (this.mic) {
-      lvl = rms(this.mic.analyser);
+      lvl = loudest(this.mic.analyser, since);
       if (lvl > this.o.threshold) this.vadUntil = now + 0.35;
     }
     this.level = lvl;
@@ -477,7 +490,7 @@ export class VoiceChat {
       else if (this.txUntil + 0.2 < now) this.mic.track.enabled = false;
     }
     this.transmitting = tx;
-    for (const p of this.peers.values()) if (p.analyser && rms(p.analyser) > SPEAK_RMS) p.speakingUntil = now + SPEAK_HOLD;
+    for (const p of this.peers.values()) if (p.analyser && loudest(p.analyser, since) > SPEAK_RMS) p.speakingUntil = now + SPEAK_HOLD;
     this.emit(false);
   }
 
