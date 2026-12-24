@@ -60,7 +60,7 @@ export function buildFrostline() {
   b.block(-40.4, -49.2, -39.2, -45, 2.2, 'concrete', 1.8);
   b.block(-50, -45.4, -46, -44.2, 1.2, 'concrete', 1.8);
   b.block(-37, -33, -33, -31.8, 1.4, 'metal_dark', 1.8);
-  // schützt gelegte Bomben vor der Treppe der Ringstraße (Bot-Messung: Angreifersiege 39 → 44 %)
+  // schützt gelegte Bomben vor der Treppe der Ringstraße
   b.container(-34.5, -47.4, 'x', 'container_green', 1.8);
   // Quartier: Treppe vom Weg zum Innenhof, Schlafsaal, Kantine, Nordraum mit Balkon über dem Plateau
   b.facadeWall('z', 20, 24, -30.2, UP + ROOM, 0.4, 'concrete', [{ from: 20.7, to: 23.3, top: 2.7 }], 0, 'metal_dark');
