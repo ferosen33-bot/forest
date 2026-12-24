@@ -1,5 +1,48 @@
 # Deployment
 
+## Schnellstart: eigener Server im Internet
+
+1. Einen Linux-Server mieten (Ubuntu oder Debian, öffentliche IPv4-Adresse). Im Lasttest auf dieser Entwicklungsmaschine
+   brauchte ein Server mit 10 Ranked- und 24 Zombie-Spielern deutlich weniger als einen CPU-Kern (Zahlen in `PROGRESS.md`);
+   2 Kerne und 4 GB Arbeitsspeicher sind eine vorsichtige Schätzung, kein Messwert von einem gemieteten Server.
+2. In der Firewall des Anbieters öffnen: 80/tcp, 443/tcp, 443/udp, 3478/tcp, 3478/udp, 49160–49260/udp (Sprachchat).
+3. Dieses Repository auf den Server holen und im Ordner `strike` ausführen:
+
+   ```bash
+   sudo bash deploy/einrichten.sh                     # ohne eigene Domain
+   sudo bash deploy/einrichten.sh spiel.example.org   # mit eigener Domain (muss schon auf den Server zeigen)
+   ```
+
+Das Skript erzeugt Passwörter in `deploy/.env` (nur für root lesbar), installiert bei Bedarf Docker, baut und startet alles
+und prüft zum Schluss, ob das Spiel über HTTPS antwortet. Ohne Domain benutzt es eine Adresse der Form
+`203-0-113-10.sslip.io`: Der freie Dienst sslip.io löst solche Namen auf die enthaltene IP-Adresse auf. Die eigene Adresse
+fragt es bei `api.ipify.org` ab; wer das nicht möchte, gibt sie vor (`sudo PUBLIC_IP=1.2.3.4 bash deploy/einrichten.sh`).
+Aktualisieren: `git pull`, danach das Skript erneut ausführen; Passwörter und Daten bleiben erhalten.
+
+**Geprüft am 24.12.** in einem Linux-Container mit Docker und `localhost` als Domain: Image gebaut und alle Dienste gestartet
+(erster Lauf 2 min 54 s, zweiter 3 s mit unveränderten Passwörtern), Seite und `/api/health` (PostgreSQL) über HTTPS erreichbar,
+`/api/metrics` gesperrt, Spielport nur lokal offen, 8 Spieler per WebSocket über den HTTPS-Proxy (32 Zustände je Sekunde).
+**Nicht geprüft:** ein echter gemieteter Server, also die Docker-Installation, ein öffentliches Zertifikat über sslip.io und die
+Firewall des Anbieters – dafür stand keiner zur Verfügung.
+
+### Wie viel Ping verträgt das Spiel?
+
+`apps/web/test/netsim.ts` lässt zwei Spieler über simulierte Leitungen (Verzögerung, Schwankung, Paketverlust mit
+TCP-Wiederholung) auf der echten Spiellogik gegeneinander antreten. Der Schütze zielt genau auf das, was sein Bildschirm
+zeigt; gezählt wird, wie viele dieser Schüsse der Server als Treffer wertet (159 Schüsse je Zeile, 240 s).
+
+| Leitung (Hin und zurück) | Treffer | vorher | größte Korrektur der eigenen Bewegung |
+| --- | --- | --- | --- |
+| 40 ms, 5 ms Schwankung | 100 % | 100 % | 0 cm |
+| 60 ms, 20 ms Schwankung, 0,5 % Verlust | 100 % | 100 % | 0 cm |
+| 120 ms, 10 ms Schwankung, 1 % Verlust | 96 % | 38 % | 0 cm |
+| 150 ms, 30 ms Schwankung, 3 % Verlust | 77 % | 19 % | 9 cm |
+| 250 ms, 40 ms Schwankung, 5 % Verlust | 38 % | 9 % | 69 cm |
+
+„Vorher“: Nach jeder Stockung blieben Eingaben dauerhaft in der Warteschlange, der Spieler lief dem Server immer weiter
+hinterher. Bis etwa 120 ms spielt es sich also sauber; darüber begrenzt das Zurückspulen (höchstens 300 ms) die Treffer
+bewusst, damit niemand noch hinter der Deckung erschossen wird.
+
 ## Bausteine
 
 - **Gameserver** (`apps/server`): ein Node-22-Prozess. Liefert REST-API, WebSocket-Räume (Colyseus) **und** die statischen

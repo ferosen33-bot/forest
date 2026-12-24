@@ -44,7 +44,20 @@ describe('Prop-Modelle', () => {
       expect(size?.length).toBe(3);
       for (const v of size!) expect(v).toBeGreaterThan(0.1);
       expect(j.buffers[0].uri?.startsWith('data:')).toBe(true);
-      for (const img of j.images ?? []) expect(fs.existsSync(path.join(propDir, img.uri!)), img.uri).toBe(true);
+      // Textur als Einzeldatei oder im Puffer (tools/assets/embed_textures.mjs) – dann muss dort wirklich ein Bild liegen
+      const bin = Buffer.from(j.buffers[0].uri!.split(',')[1], 'base64');
+      for (const img of (j.images ?? []) as { uri?: string; bufferView?: number }[]) {
+        if (img.uri) {
+          expect(fs.existsSync(path.join(propDir, img.uri)), img.uri).toBe(true);
+          continue;
+        }
+        const v = (j as unknown as { bufferViews: { byteOffset?: number; byteLength: number }[] }).bufferViews[img.bufferView!];
+        const at = v.byteOffset ?? 0;
+        expect(at + v.byteLength).toBeLessThanOrEqual(bin.length);
+        const sig = bin.subarray(at, at + 2).toString('hex');
+        expect(['ffd8', '8950'], id).toContain(sig); // JPEG bzw. PNG
+        if (sig === 'ffd8') expect(bin.subarray(at, at + v.byteLength).includes(Buffer.from([0xff, 0xd9]))).toBe(true);
+      }
       for (const m of j.meshes) for (const p of m.primitives) expect(p.attributes.TANGENT).toBeUndefined();
     });
   }

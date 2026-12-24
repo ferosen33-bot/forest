@@ -1,5 +1,8 @@
 # PROJECT STRIKE – Betrieb mit Docker Compose
 #
+#   sudo bash deploy/einrichten.sh        # alles automatisch (Einstellungen, Docker, HTTPS)
+#
+# oder von Hand:
 #   cp deploy/.env.example deploy/.env    # Werte eintragen
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 #   # mit HTTPS über Caddy (Ports 80/443, Zertifikat automatisch):
@@ -55,8 +58,9 @@ services:
       TURN_SECRET: ${TURN_SECRET:?TURN_SECRET in deploy/.env setzen}
       VOICE_STUN_URLS: stun:${DOMAIN}:3478
     ports:
-      # ohne Caddy direkt erreichbar; mit Caddy kann diese Zeile entfallen
-      - "2567:2567"
+      # Mit Caddy davor nur lokal öffnen (SERVER_BIND=127.0.0.1): Sonst käme man am Proxy vorbei und könnte per
+      # X-Forwarded-For eine falsche Adresse vorgeben. Docker umgeht dabei auch die ufw-Firewall.
+      - "${SERVER_BIND:-0.0.0.0}:2567:2567"
 
   turn:
     image: coturn/coturn:4.6
