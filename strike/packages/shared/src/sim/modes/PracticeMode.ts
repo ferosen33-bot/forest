@@ -80,6 +80,9 @@ export class PracticeMode implements GameMode {
     p.respawnAt = this.sim.time;
   }
   onLeave() {}
+  inPlay() {
+    return true;
+  }
   canMove() {
     return true;
   }

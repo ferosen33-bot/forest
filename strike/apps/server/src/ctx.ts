@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Auth, RateLimiter } from './auth';
-import { DodgeTracker } from './matchmaking';
+import { DodgeTracker, type GroupTicket } from './matchmaking';
 import { TickMetrics } from './metrics';
 import type { Store } from './store';
 
@@ -14,6 +14,10 @@ export interface ServerContext {
   dodges: DodgeTracker;
   /** userId → roomId laufender Matches (für Reconnect nach komplettem Verbindungsabbruch / Reload). */
   activeMatches: Map<string, { roomId: string; mode: string; ranked: boolean }>;
+  /** laufende gemeinsame Ranked-Suchen (Schein-ID → Schein) */
+  tickets: Map<string, GroupTicket>;
+  /** So lange (s) bleibt ein Gruppenplatz nach einem Verbindungsabbruch frei */
+  groupReconnect: number;
   chatLimiter: RateLimiter;
   /** Dauer des Reconnect-Fensters in Sekunden. */
   reconnectRanked: number;
@@ -32,6 +36,9 @@ export interface ServerContext {
   readyCheckSec: number;
   /** Zeit, bis nicht erschienene Ranked-Spieler als Abbrecher gelten (s) */
   noShowSec: number;
+  /** So lange (s) darf ein lebender Spieler ohne Eingabe bleiben; Seiten, die noch nie etwas geschickt haben (Laden), länger */
+  idleMax: number;
+  idleMaxLoading: number;
   /** Tick-Zeitmessung je Raum (Lasttest, /api/metrics bei METRICS=1) */
   metrics: TickMetrics;
 }
@@ -46,6 +53,8 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     rankedTeamSize: Math.max(1, Math.min(5, Number(process.env.RANKED_TEAM_SIZE ?? 5) || 5)),
     dodges: new DodgeTracker(),
     activeMatches: new Map(),
+    tickets: new Map(),
+    groupReconnect: 120,
     chatLimiter: new RateLimiter(4, 0.6),
     reconnectRanked: 120,
     reconnectCasual: 30,
@@ -53,6 +62,8 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     stallMax: 180,
     readyCheckSec: 15,
     noShowSec: 90,
+    idleMax: 80,
+    idleMaxLoading: 180,
     metrics: new TickMetrics(),
     ...o,
   };

@@ -27,6 +27,8 @@ export type Action =
   | 'quickBuy'
   | 'voice'
   | 'radio'
+  | 'voteYes'
+  | 'voteNo'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -53,6 +55,8 @@ export const ACTION_LABELS: Record<Action, string> = {
   quickBuy: 'Schnellkauf (Loadout)',
   voice: 'Sprechen (Team-Voice, gedrückt halten)',
   radio: 'Funkmenü (Ansagen ans Team)',
+  voteYes: 'Abstimmung: Ja',
+  voteNo: 'Abstimmung: Nein',
   debug: 'Debug-Overlay',
 };
 
@@ -80,6 +84,8 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   quickBuy: 'F3',
   voice: 'KeyV',
   radio: 'KeyX',
+  voteYes: 'KeyJ',
+  voteNo: 'KeyN',
   debug: 'F2',
 };
 

@@ -36,9 +36,11 @@ import {
   SnapWriter,
   type Team,
   placeName,
+  type VoteKind,
 } from '@strike/shared';
 import { AimMonitor } from '../anticheat';
 import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } from '../voice';
+import { castVote, openVote, voteBlocked, voteResult, voteView, type Vote, type Voter } from '../votes';
 import { getContext } from '../ctx';
 import { abandonPenaltySeconds } from '../matchmaking';
 import type { SavedPlayer } from '../store';
@@ -49,6 +51,8 @@ export interface RosterSeat {
   team: 1 | 2;
   mmr: number;
   matches: number;
+  /** gemeinsame Suche mit anderen (siehe GroupRoom) */
+  group?: string;
 }
 
 export interface MatchRoomOptions {
@@ -74,6 +78,12 @@ interface ClientData {
   paused?: number;
   /** Zeitpunkt des Verbindungsabbruchs (ms); gelöscht, sobald der Client wieder da ist */
   droppedAt?: number;
+  /** Gruppe, mit der der Spieler gekommen ist */
+  group?: string;
+  /** Der Server hat den Spieler entfernt; Text steht bei der Sperre bzw. in der Meldung */
+  expelled?: string;
+  /** zuletzt gemeldete Restzeit bis zum Rauswurf wegen Untätigkeit */
+  idleLeft?: number;
   /** Info/Roster beim nächsten Snapshot (erneut) senden – z. B. nach Reconnect. */
   resyncAt?: number;
   /** zuletzt gesendete Sprachpartner (Änderungserkennung) */
@@ -89,6 +99,8 @@ interface ClientData {
   wantFrame?: unknown;
 }
 
+/** So viele Runden müssen gespielt sein, bevor ein vollständiges Team aufgeben kann */
+const SURRENDER_ROUNDS = 5;
 const OTHER_SESSION = 'Neue Verbindung desselben Kontos';
 
 /** Bisher über den Socket gesendete Bytes (einschließlich noch wartender). Ohne Socket-Zugriff 0 → keine Sendepause. */
@@ -96,10 +108,12 @@ function bytesWritten(client: Client): number {
   return (client.ref as { _socket?: { bytesWritten?: number } } | undefined)?._socket?.bytesWritten ?? 0;
 }
 
-interface AuthUser {
+export interface AuthUser {
   userId: string;
   name: string;
   guest: boolean;
+  /** nur über eine Reservierung des Gruppen-Raums gesetzt: Gruppe, deren Mitglieder ins selbe Team kommen */
+  group?: { id: string; size: number };
 }
 
 export interface ServerMeta {
@@ -107,6 +121,8 @@ export interface ServerMeta {
   mode: ModeId;
   mapId: string;
   humans: number;
+  /** Menschen je Team (Team 1, Team 2) */
+  teamHumans: [number, number];
   bots: number;
   max: number;
   phase: string;
@@ -182,6 +198,14 @@ export class MatchRoom extends Room {
    */
   private held = new Map<string, NodeJS.Timeout>();
   private closing = false;
+  /** Gruppen-ID → Team, in das ihre Mitglieder kommen (offene 5-gegen-5-Modi) */
+  private groupTeam = new Map<string, 1 | 2>();
+  /** laufende Abstimmungen, höchstens eine je Team */
+  private votes: Vote[] = [];
+  /** Antragsteller bzw. abgelehnter Antrag → frühester nächster Versuch (ms) */
+  private voteWait = new Map<string, number>();
+  /** Aus diesem Match gewählte Konten */
+  private banned = new Set<string>();
 
   override async onCreate(options: MatchRoomOptions) {
     const c = getContext();
@@ -247,6 +271,7 @@ export class MatchRoom extends Room {
       user = { userId: u.id, name: u.name, guest: u.guest };
     }
     if (this.ranked && !this.roster.some((r) => r.userId === user.userId)) throw new Error('Kein Platz in diesem Ranked-Match');
+    if (this.banned.has(user.userId)) throw new Error('Dein Team hat dich aus diesem Match gewählt');
     if (!this.ranked && !this.byUser.has(user.userId)) {
       const humans = [...this.sim.players.values()].filter((p) => !p.bot && p.connected).length;
       if (humans >= this.maxClients) throw new Error('Server voll');
@@ -275,14 +300,14 @@ export class MatchRoom extends Room {
         const mode = this.sim.mode as BombMode;
         if (mode.sidesSwapped) team = seat.team === 1 ? 2 : 1;
       }
-      if (!team && this.teams5) team = this.pickCasualTeam();
+      if (!team && this.teams5) team = this.pickCasualTeam(auth.group);
       if (team && this.botFill) this.removeBotFrom(team);
       p = this.sim.addPlayer({ name: auth.name, userId: auth.userId, team, rankLabel: seat ? rankFor(seat.mmr, seat.matches) : undefined });
       pid = p.id;
       this.byUser.set(auth.userId, pid);
       if (this.botFill) this.balanceBots();
     }
-    const data: ClientData = { pid: p.id, userId: auth.userId, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer() };
+    const data: ClientData = { pid: p.id, userId: auth.userId, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer(), group: auth.group?.id ?? this.roster.find((r) => r.userId === auth.userId)?.group };
     this.clientsBy.set(client.sessionId, data);
     void this.loadCareer(data);
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
@@ -380,7 +405,7 @@ export class MatchRoom extends Room {
     if ([...this.clientsBy.values()].some((x) => x.userId === d.userId)) return;
     this.sim.setConnected(d.pid, false);
     const left = (d.droppedAt ?? Date.now()) + this.reconnectWindow() * 1000 - Date.now();
-    if (code === CloseCode.CONSENTED || this.ended || this.closing || left < 250) await this.playerGone(d);
+    if (code === CloseCode.CONSENTED || d.expelled || this.ended || this.closing || left < 250) await this.playerGone(d);
     else this.holdSeat(d, left);
   }
 
@@ -423,9 +448,13 @@ export class MatchRoom extends Room {
     const p = this.sim.players.get(d.pid);
     if (this.ranked) {
       if (!this.ended && p && !p.abandoned) {
-        // Endgültig verlassen (bewusst oder Reconnect-Fenster abgelaufen) ⇒ Abbruch
-        p.abandoned = true;
-        await this.penalize(d.userId, 'Ranked-Match verlassen');
+        // Endgültig verlassen (bewusst, Reconnect-Fenster abgelaufen, untätig) ⇒ Abbruch. Wer herausgewählt wurde, hat das
+        // nicht selbst entschieden: keine Sperre, das Ergebnis zählt wie für sein Team.
+        if (this.banned.has(d.userId)) this.forgetMatch(d.userId);
+        else {
+          p.abandoned = true;
+          await this.penalize(d.userId, d.expelled ?? 'Ranked-Match verlassen');
+        }
         this.checkForfeit();
       }
       // Der Spieler bleibt im Match (Statistik/Ergebnis); Rückkehr ist bis Matchende möglich.
@@ -453,7 +482,7 @@ export class MatchRoom extends Room {
   /** Ranked: Hat ein Team keine verbundenen Menschen mehr (alle abgebrochen), verliert es. */
   private checkForfeit() {
     if (this.ended || !(this.sim.mode instanceof BombMode)) return;
-    const active = (t: Team) => [...this.sim.players.values()].some((p) => p.team === t && !p.bot && !p.abandoned);
+    const active = (t: Team) => [...this.sim.players.values()].some((p) => p.team === t && !p.bot && !p.abandoned && !this.banned.has(p.userId ?? ''));
     const a1 = active(1),
       a2 = active(2);
     if (!a1 && !a2) {
@@ -462,11 +491,118 @@ export class MatchRoom extends Room {
     else if (!a2) this.sim.mode.forfeit(2);
   }
 
+  // ------------------------------------------------------------------ Untätige und Abstimmungen
+
+  /** Entfernt einen Spieler; im Ranked zählt das wie ein Abbruch (außer nach einer Abstimmung, siehe playerGone) */
+  private expel(d: ClientData, reason: string) {
+    d.expelled = reason;
+    this.clientForPid(d.pid)?.leave(CloseCode.CONSENTED, reason);
+  }
+
+  /** 1×/s: Wer lange nichts tut, wird gewarnt und macht dann Platz */
+  private checkIdle(client: Client, d: ClientData) {
+    const c = getContext();
+    const p = this.sim.players.get(d.pid);
+    if (!p || this.ended || d.expelled) return;
+    const left = Math.ceil((p.acted ? c.idleMax : c.idleMaxLoading) - p.idle);
+    if (left <= 0) {
+      this.sim.msg(`${p.name} wurde wegen Untätigkeit entfernt`);
+      return this.expel(d, 'Zu lange untätig');
+    }
+    const show = p.acted && p.alive && left <= 30 ? left : 0;
+    if (show === (d.idleLeft ?? 0)) return;
+    d.idleLeft = show;
+    client.send(MSG.IDLE, { left: show });
+  }
+
+  /** Verbundene Mitspieler; in Zombie Escape (Seiten wechseln ständig) alle */
+  private mates(team: Team): (Voter & { name: string; userId: string })[] {
+    const out = [];
+    for (const d of this.clientsBy.values()) {
+      const p = this.sim.players.get(d.pid);
+      if (p && !p.abandoned && p.connected && !d.expelled && (this.modeId === 'zombie' || p.team === team)) out.push({ pid: p.id, name: p.name, userId: d.userId, group: d.group });
+    }
+    return out;
+  }
+  private voteOf(pid: number) {
+    return this.votes.find((v) => v.target?.pid === pid || v.voters.some((x) => x.pid === pid));
+  }
+
+  private callVote(client: Client, d: ClientData, kind: VoteKind, targetPid: unknown) {
+    const no = (text: string) => client.send(MSG.EVENTS, packEvents([{ e: 'msg', text, kind: 'warn' }]));
+    const me = this.sim.players.get(d.pid);
+    if (!me || this.ended || (me.team !== 1 && me.team !== 2)) return;
+    if (this.voteOf(me.id)) return no('Es läuft schon eine Abstimmung');
+    const all = this.mates(me.team);
+    const now = Date.now();
+    const mode = this.sim.mode instanceof BombMode ? this.sim.mode : null;
+    const target = kind === 'kick' ? all.find((x) => x.pid === targetPid && x.pid !== me.id) : undefined;
+    const voters = all.filter((x) => x !== target);
+    let why = voteBlocked(kind, this.ranked, voters, target);
+    if (kind !== 'kick' && (!this.ranked || !mode)) why = 'Das gibt es nur im Ranked';
+    else if (kind === 'timeout') why = mode!.timeoutBlocked(me.team);
+    else if (kind === 'surrender') {
+      const gone = [...this.sim.players.values()].some((p) => p.team === me.team && !p.bot && (p.abandoned || this.banned.has(p.userId ?? '')));
+      if (mode!.phase === 'warmup') why = 'Das Match hat noch nicht begonnen';
+      else if (mode!.score[1] + mode!.score[2] < SURRENDER_ROUNDS && !gone) why = `Aufgeben geht erst nach ${SURRENDER_ROUNDS} gespielten Runden`;
+    }
+    const wait = Math.max(this.voteWait.get(d.userId) ?? 0, this.voteWait.get(target ? `kick:${target.userId}` : '') ?? 0) - now;
+    if (!why && wait > 0) why = `Neue Abstimmung erst in ${Math.ceil(wait / 1000)} s`;
+    if (why) return no(why);
+    this.voteWait.set(d.userId, now + 45_000);
+    this.votes.push(openVote(kind, { pid: me.id, name: me.name }, this.ranked, voters, now, target));
+    this.checkVotes();
+  }
+
+  /** Auszählen und den Stand an alle Beteiligten schicken; bei jeder Stimme und 1×/s */
+  private checkVotes() {
+    const now = Date.now();
+    for (const v of [...this.votes]) {
+      // Wer inzwischen gegangen ist, stimmt nicht mehr mit ab
+      const here = (x: Voter) => {
+        const d = this.dataOf(x.pid);
+        return !!d && !d.expelled && !!this.sim.players.get(x.pid)?.connected;
+      };
+      v.voters = v.voters.filter(here);
+      const result = this.ended || (v.target && !here(v.target)) ? 'failed' : voteResult(v, now);
+      for (const x of v.target ? [...v.voters, v.target] : v.voters) this.clientForPid(x.pid)?.send(MSG.VOTE, voteView(v, x.pid, now, result ?? undefined));
+      if (!result) continue;
+      this.votes.splice(this.votes.indexOf(v), 1);
+      const t = v.target && this.dataOf(v.target.pid);
+      if (result === 'passed') this.carryOut(v, t);
+      else if (t) this.voteWait.set(`kick:${t.userId}`, now + 120_000);
+    }
+  }
+  private dataOf(pid: number): ClientData | undefined {
+    for (const d of this.clientsBy.values()) if (d.pid === pid) return d;
+    return undefined;
+  }
+
+  private carryOut(v: Vote, target?: ClientData) {
+    const me = this.sim.players.get(v.by.pid);
+    if (v.kind === 'kick') {
+      if (!target) return;
+      this.banned.add(target.userId);
+      this.sim.msg(`${v.target!.name} wurde aus dem Match gewählt`);
+      this.expel(target, 'Dein Team hat dich aus dem Match gewählt');
+    } else if (this.sim.mode instanceof BombMode && me && (me.team === 1 || me.team === 2)) {
+      if (v.kind === 'timeout') this.sim.mode.requestTimeout(me.team);
+      else this.sim.mode.forfeit(me.team, `${me.team === 1 ? 'Angreifer' : 'Verteidiger'} haben aufgegeben`);
+    }
+  }
+
   // ------------------------------------------------------------------ Bots (nur Unranked/ZE, klar als BOT gekennzeichnet)
 
-  private pickCasualTeam(): 1 | 2 {
+  private pickCasualTeam(group?: { id: string; size: number }): 1 | 2 {
     const humans = (t: Team) => [...this.sim.players.values()].filter((p) => p.team === t && !p.bot).length;
-    return humans(1) <= humans(2) ? 1 : 2;
+    const few = humans(1) <= humans(2) ? 1 : 2;
+    if (!group) return few;
+    const at = this.groupTeam.get(group.id);
+    if (at && humans(at) < this.targetPerTeam) return at;
+    // Der Erste einer Gruppe sucht das Team, in das alle passen
+    const team = humans(few) + group.size <= this.targetPerTeam ? few : few === 1 && humans(2) + group.size <= this.targetPerTeam ? 2 : few;
+    this.groupTeam.set(group.id, team);
+    return team;
   }
 
   private removeBotFrom(team: Team) {
@@ -588,6 +724,14 @@ export class MatchRoom extends Room {
           reply('Meldung konnte nicht gespeichert werden', 'warn');
         });
     });
+    this.onMessage(MSG.VOTE, (client, msg: { call?: unknown; target?: unknown; yes?: unknown }) => {
+      const d = this.clientsBy.get(client.sessionId);
+      const p = d && this.sim.players.get(d.pid);
+      if (!p || !c.chatLimiter.take(`vote:${client.sessionId}`, 0.5)) return;
+      if (msg?.call === 'kick' || msg?.call === 'surrender' || msg?.call === 'timeout') return this.callVote(client, d, msg.call, msg.target);
+      const v = this.voteOf(p.id);
+      if (v && typeof msg?.yes === 'boolean' && castVote(v, p.id, msg.yes)) this.checkVotes();
+    });
     this.onMessage(MSG.RESYNC, (client) => {
       const d = this.heard(client);
       if (d) this.resync(client, d);
@@ -682,7 +826,9 @@ export class MatchRoom extends Room {
         if (!r) byTeam.set(team, (r = this.sim.roster(team)));
         const w = d.rosterWire.write(r);
         if (w) client.send(MSG.ROSTER, w);
+        this.checkIdle(client, d);
       }
+      if (this.votes.length) this.checkVotes();
     }
     if (wall - this.metaAt > 2000) void this.updateMeta();
     if (this.ranked && !this.noShowChecked && wall - this.createdAt > getContext().noShowSec * 1000) void this.checkNoShows();
@@ -731,6 +877,7 @@ export class MatchRoom extends Room {
       mode: this.modeId,
       mapId: this.sim.map.id,
       humans: ps.filter((p) => !p.bot && p.connected).length,
+      teamHumans: [1, 2].map((t) => ps.filter((p) => !p.bot && p.team === t).length) as [number, number],
       bots: ps.filter((p) => p.bot).length,
       max: this.maxClients,
       phase: r.phase,
@@ -848,6 +995,7 @@ export class MatchRoom extends Room {
       if (p) names.set(d.userId, p.name);
     }
     this.createSim(next);
+    this.votes = [];
     this.byUser.clear();
     // Frei gehaltene Plätze gehören zur alten Runde; wer jetzt zurückkommt, steigt neu ein
     for (const uid of [...this.held.keys()]) {

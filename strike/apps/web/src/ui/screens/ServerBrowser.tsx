@@ -4,6 +4,8 @@ import { api, type ServerEntry } from '../../net/api';
 import { online, type OpenMode } from '../../net/connection';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Slider, Spinner, Toggle } from '../common';
+import { useGroupLock } from '../GroupBox';
+import { group } from '../../net/group';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 
@@ -47,6 +49,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
   const [list, setList] = useState<ServerEntry[] | null>(null);
   const [err, setErr] = useState('');
   const ping = useServerPing();
+  const lock = useGroupLock();
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -65,6 +68,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
   const join = async (id: string) => {
     try {
       nav.start(await online.joinById(id));
+      group.bring();
     } catch (e) {
       nav.error(`Beitritt fehlgeschlagen: ${(e as Error).message}`);
     }
@@ -107,7 +111,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
               {mode !== 'zombie' && <span className="muted"> {s.score[0]}:{s.score[1]}</span>}
             </td>
             <td>
-              <Button onClick={() => join(s.roomId)} disabled={s.locked || s.humans >= s.max}>
+              <Button onClick={() => join(s.roomId)} disabled={s.locked || s.humans >= s.max || !!lock} title={lock ?? ''}>
                 {s.humans >= s.max ? 'Voll' : 'Beitreten'}
               </Button>
             </td>
@@ -132,6 +136,7 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
     setBusy(true);
     try {
       nav.start(await f());
+      group.bring();
     } catch (e) {
       nav.error(`Fehlgeschlagen: ${(e as Error).message}`);
     } finally {
@@ -139,6 +144,7 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
     }
   };
 
+  const lock = useGroupLock();
   const title = mode === 'zombie' ? 'Zombie Escape – Server' : 'Serverliste';
   return (
     <Panel title={title} onBack={() => nav.go('menu')} wide>
@@ -154,14 +160,15 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
           <div className="row-actions filters">
             <Select label="Map-Filter" value={mapFilter} options={[{ value: '', label: 'Alle' }, ...MAPS.filter((m) => m.mode !== 'training').map((m) => ({ value: m.id, label: m.name }))]} onChange={setMapFilter} />
             <Toggle label="Volle ausblenden" value={hideFull} onChange={setHideFull} />
-            <Button kind="primary" onClick={() => wrap(() => online.quickZombie())} disabled={busy} testId="ze-quick">
-              Schnellbeitritt ZE
+            <Button kind="primary" onClick={() => (group.together ? group.startOpen('zombie', mapFilter || undefined) : wrap(() => online.quickZombie()))} disabled={busy || !!lock} testId="ze-quick">
+              {group.together ? 'Mit der Gruppe spielen' : 'Schnellbeitritt ZE'}
             </Button>
-            <Button onClick={() => setCreating(!creating)} testId="ze-create-open">
+            <Button onClick={() => setCreating(!creating)} disabled={!!lock} testId="ze-create-open">
               Server erstellen
             </Button>
           </div>
-          {creating && (
+          {lock && <p className="muted">{lock}</p>}
+          {creating && !lock && (
             <div className="create-box" data-testid="ze-create">
               <label className="row">
                 <span>Servername</span>
@@ -186,7 +193,7 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
           )}
           <div className="row-actions">
             <input placeholder="Server-ID (privater Server)" value={joinId} onChange={(e) => setJoinId(e.target.value.trim())} />
-            <Button disabled={!joinId || busy} onClick={() => wrap(() => online.joinById(joinId))}>
+            <Button disabled={!joinId || busy || !!lock} onClick={() => wrap(() => online.joinById(joinId))}>
               Per ID beitreten
             </Button>
           </div>

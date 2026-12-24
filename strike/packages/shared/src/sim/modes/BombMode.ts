@@ -48,6 +48,11 @@ export class BombMode implements GameMode {
   finished = false;
   /** Seiten aktuell getauscht (nach Halbzeit; in der Verlängerung erneut umgeschaltet). */
   sidesSwapped = false;
+  /** Ranked: verbleibende taktische Auszeiten je Team (wandern beim Seitenwechsel mit) */
+  timeouts: Record<1 | 2, number>;
+  /** Team, dessen Auszeit gerade läuft; `pauseNext` = beginnt mit der nächsten Kaufphase */
+  pause: Team = 0;
+  private pauseNext: Team = 0;
   /** 0 = reguläre Spielzeit, sonst Nummer der laufenden Verlängerung */
   overtime = 0;
   private overtimePending = false;
@@ -68,6 +73,8 @@ export class BombMode implements GameMode {
       ...(opts.mode === 'competitive' ? { overtime: true } : {}),
       ...opts.round,
     } as RoundConfig;
+    const n = opts.mode === 'competitive' ? this.rules.timeouts : 0;
+    this.timeouts = { 1: n, 2: n };
   }
 
   start() {
@@ -167,7 +174,40 @@ export class BombMode implements GameMode {
       c.hasBomb = true;
       this.bomb.carrier = c.id;
     }
+    this.pause = 0;
     this.setPhase('freeze', this.rules.freezeTime);
+    if (this.pauseNext) this.beginTimeout(this.pauseNext as 1 | 2);
+  }
+
+  inPlay() {
+    return this.phase === 'live' || this.phase === 'planted';
+  }
+
+  /**
+   * Taktische Auszeit: verlängert die laufende bzw. nächste Kaufphase. Liefert den Grund, wenn es gerade nicht geht.
+   */
+  timeoutBlocked(team: Team): string | null {
+    if (team !== 1 && team !== 2) return 'Nur Teams können eine Auszeit nehmen';
+    if (this.phase === 'warmup' || this.phase === 'matchend') return 'Gerade läuft keine Runde';
+    if (this.pause || this.pauseNext) return 'Es ist schon eine Auszeit angesagt';
+    if (!this.timeouts[team]) return 'Dein Team hat keine Auszeit mehr';
+    return null;
+  }
+  requestTimeout(team: 1 | 2): boolean {
+    if (this.timeoutBlocked(team)) return false;
+    this.timeouts[team]--;
+    if (this.phase === 'freeze') this.beginTimeout(team);
+    else {
+      this.pauseNext = team;
+      this.sim.msg(`Auszeit für ${team === 1 ? 'die Angreifer' : 'die Verteidiger'} vor der nächsten Runde`, 'round');
+    }
+    return true;
+  }
+  private beginTimeout(team: 1 | 2) {
+    this.pauseNext = 0;
+    this.pause = team;
+    this.phaseEnd += this.rules.timeoutTime;
+    this.sim.msg(`Taktische Auszeit: ${team === 1 ? 'Angreifer' : 'Verteidiger'} (${this.rules.timeoutTime} s)`, 'round');
   }
 
   update() {
@@ -207,6 +247,7 @@ export class BombMode implements GameMode {
             }
           }
           this.roundStart = now;
+          this.pause = 0;
           this.callPlan();
           this.setPhase('live', this.rules.roundTime);
         }
@@ -385,6 +426,8 @@ export class BombMode implements GameMode {
       else if (p.team === 2) p.team = 1;
     }
     this.score = { 1: this.score[2], 2: this.score[1] };
+    this.timeouts = { 1: this.timeouts[2], 2: this.timeouts[1] };
+    if (this.pauseNext) this.pauseNext = this.pauseNext === 1 ? 2 : 1;
     this.sidesSwapped = !this.sidesSwapped;
     this.resetEconomy(money);
   }
@@ -631,6 +674,8 @@ export class BombMode implements GameMode {
       halftimeIn: Math.max(0, this.limits().swapAt - total),
     };
     if (this.overtime > 0) info.overtime = this.overtime;
+    if (this.id === 'competitive') info.timeouts = [this.timeouts[1], this.timeouts[2]];
+    if (this.pause) info.pause = this.pause;
     if (p && info.canBuy && p.bought.length) info.refund = this.sim.refundable(p);
     // Sichtbarkeitsfilter: Verteidiger erfahren Träger/Position der nicht gelegten Bombe nur bei Sichtkontakt
     const vis = this.sim.vis;

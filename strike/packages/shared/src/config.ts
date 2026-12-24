@@ -116,6 +116,9 @@ export const ROUND = {
   overtime: false,
   overtimeRounds: 3,
   overtimeMoney: 12500,
+  /** Taktische Auszeiten je Team (nur Ranked) und ihre Dauer in Sekunden */
+  timeouts: 2,
+  timeoutTime: 30,
   /** Höchstens so viele Verlängerungen – danach endet das Match unentschieden. */
   overtimeMax: 2,
 } as const;

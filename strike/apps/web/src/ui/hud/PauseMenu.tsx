@@ -4,6 +4,7 @@ import { useHud } from '../../game/hudStore';
 import { isFragMode } from '@strike/shared';
 import { Button } from '../common';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { VoteMenu } from './Vote';
 import { FriendsHost } from '../../net/friends';
 
 export function PauseMenu({ game }: { game: Game }) {
@@ -48,6 +49,7 @@ export function PauseMenu({ game }: { game: Game }) {
             </Button>
           </div>
         )}
+        <VoteMenu game={game} />
         <VoiceMates game={game} />
         <Button onClick={() => setSettingsOpen(true)}>Einstellungen</Button>
         {!confirmLeave ? (

@@ -628,6 +628,9 @@ export class ZombieMode implements GameMode {
     }
   }
   onLeave() {}
+  inPlay() {
+    return this.phase === 'live';
+  }
   canMove(p: SimPlayer) {
     return this.phase !== 'matchend' && !((this.awakenUntil.get(p.id) ?? 0) > this.sim.time);
   }

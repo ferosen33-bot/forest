@@ -45,6 +45,9 @@ export interface RoundInfo {
   winner?: Team;
   reason?: string;
   halftimeIn?: number;
+  /** Ranked: verbleibende Auszeiten je Team; `pause` = Team, dessen Auszeit gerade läuft */
+  timeouts?: [number, number];
+  pause?: Team;
   /** Laufende Verlängerung (1, 2 …); fehlt in der regulären Spielzeit */
   overtime?: number;
   /** Team, das mit der nächsten gewonnenen Runde das Match gewinnt (beide = 3) */
@@ -402,6 +405,20 @@ export interface C2S {
   ping: { t: number };
 }
 
+/** Größte Gruppe, die zusammen suchen kann (ein volles Team) */
+export const GROUP_MAX = 5;
+
+/** Stand einer Gruppe (Server → Mitglied, Raum „group“) */
+export interface GroupState {
+  /** Beitrittscode, zugleich Raum-ID */
+  code: string;
+  you: number;
+  leader: number;
+  /** gemeinsame Ranked-Suche läuft */
+  searching: boolean;
+  members: { id: number; name: string; guest: boolean; rank: string | null; online: boolean; playing: boolean }[];
+}
+
 export const MSG = {
   CMD: 'c',
   SNAP: 's',
@@ -436,7 +453,30 @@ export const MSG = {
   FRAME: 'ef',
   /** Client → Server: Ansage aus dem Funkmenü { id } (geprüft in Simulation.order) */
   ORDER: 'o',
+  /**
+   * Abstimmung im Team. Client → Server: { call: VoteKind, target?: pid } oder { yes: boolean }.
+   * Server → Client: VoteState (mit `result`, wenn sie vorbei ist)
+   */
+  VOTE: 'v',
+  /** Server → Client: { left } Sekunden bis zum Rauswurf wegen Untätigkeit; 0 = wieder aktiv */
+  IDLE: 'id',
 } as const;
+
+export type VoteKind = 'kick' | 'surrender' | 'timeout';
+export interface VoteState {
+  kind: VoteKind;
+  /** Namen des Antragstellers und (beim Rauswurf) des Betroffenen */
+  by: string;
+  target?: string;
+  yes: number;
+  no: number;
+  need: number;
+  /** verbleibende Sekunden */
+  left: number;
+  /** Der Empfänger darf (noch) abstimmen */
+  can: boolean;
+  result?: 'passed' | 'failed';
+}
 
 export const REPORT_REASONS = { aim: 'Cheat: Zielhilfe', wall: 'Cheat: Wallhack', grief: 'Absichtliches Sabotieren', abuse: 'Beleidigung' } as const;
 export type ReportReasonId = keyof typeof REPORT_REASONS;

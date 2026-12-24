@@ -5,7 +5,7 @@ import type { GameConnection } from "../net/connection";
 import { online } from "../net/connection";
 import { audio } from "../game/audio/audio";
 import { account, useAccount } from "./account";
-import { Button } from "./common";
+import { Button, fmtTime } from "./common";
 import { GameView } from "./GameView";
 import { AccountBox } from "./screens/AccountBox";
 import { CreditsScreen } from "./screens/CreditsScreen";
@@ -24,6 +24,9 @@ import { MenuStage } from "./MenuStage";
 import { BrandMark, Wordmark } from "./brand";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { AdminScreen } from "./screens/AdminScreen";
+import { GroupBox } from "./GroupBox";
+import { group } from "../net/group";
+import { ranked } from "../net/ranked";
 import { roomPossible } from "../net/roomLink";
 import { OFFLINE_ONLY } from "../offline";
 
@@ -54,7 +57,9 @@ export function App() {
   // Prüf-Oberfläche für Betreiber: nur über die Adresse …/#admin erreichbar (nicht im Spielermenü)
   const [screen, setScreen] = useState<Screen>(() => (location.hash === "#admin" ? "admin" : "menu"));
   const [conn, setConn] = useState<GameConnection | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; info?: boolean } | null>(
+    null,
+  );
   const acc = useAccount();
 
   useEffect(() => {
@@ -91,9 +96,42 @@ export function App() {
 
   const nav: Nav = {
     go: setScreen,
-    start: (c) => setConn(c),
-    error: (m) => setToast(m),
+    start: (c) => {
+      void ranked.stop(); // wer etwas anderes spielt, sucht nicht weiter
+      setConn(c);
+    },
+    error: (text) => setToast({ text }),
   };
+
+  // Gruppe und Ranked-Suche laufen unabhängig vom gerade offenen Bildschirm
+  const search = ranked.use().q;
+  const party = group.use();
+  useEffect(() => {
+    if (OFFLINE_ONLY) return;
+    group.onMatch = nav.start;
+    group.onSearch = (ticket) => {
+      setScreen("ranked");
+      // Kommt einer nicht in die Warteschlange, sucht auch der Rest nicht weiter
+      ranked.start(ticket).catch(() => group.stopSearch());
+    };
+    ranked.onMatch = (c) => setConn(c);
+    ranked.onReady = () => {
+      audio.uiClick("ready");
+      setScreen("ranked");
+    };
+    ranked.onPenalty = () => void account.refresh();
+    group.boot();
+  }, []);
+  useEffect(() => {
+    if (acc.me && party.invite) void group.redeem();
+  }, [acc.me, party.invite]);
+  useEffect(() => {
+    if (acc.me === null) void group.leave(); // abgemeldet
+  }, [acc.me]);
+  useEffect(() => group.setPlaying(!!conn && conn.kind !== "online"), [conn]);
+  useEffect(() => {
+    if (party.note) setToast({ text: party.note, info: true });
+  }, [party.note]);
 
   const onLeave = useCallback(() => {
     setConn(null);
@@ -134,6 +172,7 @@ export function App() {
                 ? "Server nicht erreichbar – Offline-Modi verfügbar"
                 : "Prüfe Server …"}
         </div>
+        {acc.me && acc.server === "online" && <GroupBox screen={screen} />}
         {!OFFLINE_ONLY && <AccountBox nav={nav} />}
       </header>
       {acc.me?.activeMatch && (
@@ -142,6 +181,23 @@ export function App() {
           Match.
           <Button kind="primary" onClick={rejoin}>
             Wieder beitreten
+          </Button>
+        </div>
+      )}
+      {party.invite && acc.me === null && (
+        <div className="banner" data-testid="group-invite">
+          Du wurdest in die Gruppe {party.invite} eingeladen. Melde dich oben
+          rechts an (ein Gastname genügt), dann bist du dabei.
+        </div>
+      )}
+      {search.s !== "idle" && screen !== "ranked" && (
+        <div className="banner">
+          {search.s === "queued"
+            ? `Ranked-Suche läuft … ${fmtTime(search.waited)}`
+            : "Ranked-Suche läuft …"}
+          <Button onClick={() => setScreen("ranked")}>Ansehen</Button>
+          <Button kind="danger" onClick={() => void ranked.stop()}>
+            Abbrechen
           </Button>
         </div>
       )}
@@ -165,8 +221,12 @@ export function App() {
         {screen === "admin" && <AdminScreen nav={nav} />}
       </main>
       {toast && (
-        <div className="toast" role="alert" onClick={() => setToast(null)}>
-          {toast}
+        <div
+          className={`toast ${toast.info ? "info" : ""}`}
+          role="alert"
+          onClick={() => setToast(null)}
+        >
+          {toast.text}
         </div>
       )}
     </div>

@@ -256,6 +256,54 @@ const voice = (page: Page) => page.evaluate(() => (window as unknown as { __stri
 type VStats = { codec: string; fmtp: string; sent: number; recv: number; lost: number; jitterMs: number; rttMs: number; local: string; remote: string }[];
 const vstats = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { voice: { stats(): Promise<VStats> } } }).__strike.voice.stats());
 
+test('Gruppe: Einladungslink, der Leiter startet, beide landen im selben Match und Team', async ({ browser }) => {
+  test.setTimeout(200_000);
+  const pages: Page[] = [];
+  const login = async (page: Page, name: string) => {
+    await page.click('[data-testid=login-open]');
+    await page.getByTestId('login-name').fill(name);
+    await page.click('[data-testid=login-submit]');
+    await expect(page.getByTestId('account-name')).toContainText(name, { timeout: 20_000 });
+  };
+  for (let i = 0; i < 2; i++) {
+    const page = await (await browser.newContext()).newPage();
+    await lowGraphics(page);
+    pages.push(page);
+  }
+  const [a, b] = pages;
+  await a.goto('/');
+  await login(a, 'Leiterin');
+  await a.click('[data-testid=group-open]');
+  await a.click('[data-testid=group-create]');
+  const code = await a.getByTestId('group-code').textContent({ timeout: 20_000 });
+  expect(code).toMatch(/^[A-Z2-9]{6}$/);
+  // Link öffnen, ohne angemeldet zu sein: erst der Hinweis, nach dem Gastnamen automatisch in der Gruppe
+  await b.goto(`/#gruppe=${code}`);
+  await expect(b.getByTestId('group-invite')).toContainText(code!, { timeout: 20_000 });
+  await login(b, 'Gastfreund');
+  await b.click('[data-testid=group-open]');
+  await expect(b.getByTestId('group-members').locator('li')).toHaveCount(2, { timeout: 20_000 });
+  await expect(a.getByTestId('group-members')).toContainText('Gastfreund');
+  // Nach dem Neuladen ist man wieder dabei
+  await b.reload();
+  await b.click('[data-testid=group-open]', { timeout: 20_000 });
+  await expect(b.getByTestId('group-members').locator('li')).toHaveCount(2, { timeout: 20_000 });
+  // Mitglieder starten nicht selbst
+  await b.click('[data-testid=menu-unranked]');
+  await expect(b.getByTestId('unranked-join')).toBeDisabled();
+  await a.click('[data-testid=menu-unranked]');
+  await a.click('[data-testid=unranked-join]');
+  for (const p of pages) {
+    await p.waitForSelector('.game-canvas', { timeout: 30_000 });
+    await p.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  }
+  const names = async (p: Page) => (await hud(p)).roster.filter((r) => !r.bot).map((r) => [r.name.replace(/#.*/, ''), r.team]);
+  await expect.poll(async () => (await names(a)).length, { timeout: 20_000 }).toBe(2);
+  const r = Object.fromEntries(await names(a)) as Record<string, number>;
+  expect(r.Leiterin).toBe(r.Gastfreund);
+  for (const p of pages) await p.context().close();
+});
+
 test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, Sprechanzeige beim Partner', async ({ browser }) => {
   // Zwei Browser mit Software-WebGL auf einer Maschine: 1,9 min im Gesamtlauf gemessen, die üblichen 2 min sind zu knapp
   test.setTimeout(200_000);
@@ -383,6 +431,12 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
     expect(h.roster.length).toBe(2);
     expect(h.roster.some((r) => r.bot)).toBe(false);
   }
+  // Abstimmungen über das Menü: im Aufwärmen lehnt der Server Auszeit und Aufgeben mit Begründung ab
+  const a = players[0].page;
+  await a.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  await expect(a.getByTestId('vote-timeout')).toContainText('2 übrig');
+  await a.click('[data-testid=vote-surrender]');
+  await expect(a.locator('.chat')).toContainText(/noch nicht begonnen|erst nach 5/, { timeout: 20_000 });
   for (const p of players) await p.ctx.close();
 });
 

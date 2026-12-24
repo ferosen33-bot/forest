@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react';
+import { GROUP_MAX } from '@strike/shared';
+import { cleanCode, group, inviteLink, validCode } from '../net/group';
+import { Button } from './common';
+import { RankBadge } from './RankBadge';
+
+/** Gruppe in der Kopfzeile: Mitglieder auf einen Blick, Einladen und Verwalten im aufklappbaren Feld */
+export function GroupBox({ screen }: { screen: string }) {
+  const g = group.use();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // Das Feld verdeckt Knöpfe darunter: beim Wechsel des Bildschirms und bei Klick daneben zu
+  useEffect(() => setOpen(false), [screen]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('pointerdown', away);
+    return () => window.removeEventListener('pointerdown', away);
+  }, [open]);
+  const s = g.state;
+  return (
+    <div className="group-box" ref={box}>
+      <button className={`group-tab ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} data-testid="group-open" title="Gruppe">
+        <span className="group-title">Gruppe</span>
+        {s ? (
+          Array.from({ length: GROUP_MAX }, (_, i) => {
+            const m = s.members[i];
+            return (
+              <span key={m?.id ?? `leer${i}`} className={`group-chip ${m ? '' : 'free'} ${m && !m.online ? 'off' : ''} ${m && m.id === s.leader ? 'lead' : ''}`} title={m?.name}>
+                {m ? m.name.slice(0, 2) : '+'}
+              </span>
+            );
+          })
+        ) : (
+          <span className="muted">Freunde einladen</span>
+        )}
+      </button>
+      {open && (
+        <div className="group-panel" data-testid="group-panel">
+          {s ? <Members /> : <NoGroup />}
+          {g.note && (
+            <p className="warn" data-testid="group-note">
+              {g.note}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NoGroup() {
+  const { busy } = group.use();
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState('');
+  const run = (f: () => Promise<unknown>) => {
+    setErr('');
+    void f().catch((e: Error) => setErr(e.message));
+  };
+  return (
+    <>
+      <p className="hint">Mit bis zu {GROUP_MAX - 1} Freunden zusammen suchen und im selben Team spielen: Ranked, Unranked und Zombie Escape.</p>
+      <Button kind="primary" disabled={busy} onClick={() => run(group.create)} testId="group-create">
+        Gruppe erstellen
+      </Button>
+      <form
+        className="group-join"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => group.join(code));
+        }}
+      >
+        <input placeholder="Code, z. B. K7M2QX" value={code} onChange={(e) => setCode(cleanCode(e.target.value))} data-testid="group-code-input" aria-label="Gruppencode" />
+        <Button type="submit" disabled={busy || !validCode(code)} testId="group-join">
+          Beitreten
+        </Button>
+      </form>
+      {err && <p className="error">{err}</p>}
+    </>
+  );
+}
+
+function Members() {
+  const s = group.use().state!;
+  const [copied, setCopied] = useState('');
+  const lead = s.leader === s.you;
+  const copy = () =>
+    void (navigator.clipboard?.writeText(inviteLink(s.code)) ?? Promise.reject(new Error())).then(
+      () => setCopied('Link kopiert'),
+      () => setCopied(inviteLink(s.code)), // Zwischenablage gesperrt (z. B. ohne HTTPS): Link zum Markieren zeigen
+    );
+  return (
+    <>
+      <div className="group-code">
+        <span className="muted">Code</span>
+        <b data-testid="group-code">{s.code}</b>
+        <Button onClick={copy}>Link kopieren</Button>
+      </div>
+      {copied && <p className="hint group-link">{copied}</p>}
+      <ul className="group-members" data-testid="group-members">
+        {s.members.map((m) => (
+          <li key={m.id} className={m.online ? '' : 'off'}>
+            {m.rank && <RankBadge rank={m.rank} size={20} animated={false} />}
+            <span className="gm-name">
+              {m.name}
+              {m.id === s.you && <em> (du)</em>}
+            </span>
+            <span className="gm-state">{!m.online ? 'nicht verbunden' : m.playing ? 'im Spiel' : m.id === s.leader ? 'Leiter' : ''}</span>
+            {lead && m.id !== s.you && (
+              <>
+                {m.online && (
+                  <button className="gm-act" onClick={() => group.promote(m.id)} title={`${m.name} zum Leiter machen`}>
+                    Leiter
+                  </button>
+                )}
+                <button className="gm-act bad" onClick={() => group.kick(m.id)} title={`${m.name} aus der Gruppe entfernen`}>
+                  Entfernen
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="hint">{lead ? 'Du startest die Matches: Ranked, Unranked oder Zombie Escape im Menü.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
+      <Button kind="danger" onClick={() => void group.leave()} testId="group-leave">
+        Gruppe verlassen
+      </Button>
+    </>
+  );
+}
+
+/** Text statt Startknopf für Mitglieder, die nicht starten dürfen (null = darf starten) */
+export function useGroupLock(): string | null {
+  group.use();
+  return group.together && !group.leading ? 'Du bist in einer Gruppe: Der Leiter startet das Match für alle.' : null;
+}

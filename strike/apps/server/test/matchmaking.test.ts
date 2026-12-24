@@ -46,6 +46,68 @@ describe('Matchmaking', () => {
     }
   });
 
+  // Gruppe: n Spieler, die zusammen suchen
+  const g = (name: string, mmrs: number[], joinedAt = 0): QueueEntry[] => mmrs.map((m, i) => ({ ...e(`${name}${i}`, m, joinedAt), group: name, groupSize: mmrs.length }));
+
+  it('Gruppen landen vollständig im selben Team', () => {
+    for (const sizes of [[5, 5], [3, 2, 3, 2], [4, 1, 2, 2, 1], [2, 2, 2, 2, 1, 1], [5, 1, 1, 1, 1, 1], [3, 1, 1, 4, 1]]) {
+      const q = sizes.flatMap((n, i) => (n === 1 ? [e(`solo${i}`, 1000 + i)] : g(`g${i}_`, Array(n).fill(1000 + i))));
+      const ms = findMatches(q, 0);
+      expect(ms, sizes.join()).toHaveLength(1);
+      expect(Object.values(ms[0].teams).filter((t) => t === 1)).toHaveLength(5);
+      for (const id of new Set(q.map((x) => x.group).filter(Boolean))) expect(new Set(ms[0].entries.filter((x) => x.group === id).map((x) => ms[0].teams[x.id])).size).toBe(1);
+    }
+  });
+
+  it('Gruppengrößen, die keine zwei vollen Teams ergeben, warten', () => {
+    // 4 + 4 + 2: zehn Spieler, aber eine Vierergruppe braucht einen Einzelnen
+    expect(findMatches([...g('a', [1000, 1000, 1000, 1000]), ...g('b', [1000, 1000, 1000, 1000]), ...g('c', [1000, 1000])], 0)).toHaveLength(0);
+    expect(findMatches([...g('a', [1000, 1000, 1000, 1000]), ...g('b', [1000, 1000, 1000, 1000]), e('x', 1000), e('y', 1000)], 0)).toHaveLength(1);
+  });
+
+  it('unvollständige Gruppe (ein Mitglied noch nicht da) wird nicht zerrissen', () => {
+    const half = g('a', [1000, 1000, 1000]).slice(0, 2);
+    const q = [...half, ...Array.from({ length: 8 }, (_, i) => e(`s${i}`, 1000))];
+    expect(findMatches(q, 600_000)).toHaveLength(0);
+    expect(findMatches([...q, e('s8', 1000), e('s9', 1000)], 0)[0].entries.some((x) => x.group)).toBe(false);
+  });
+
+  it('gleich große Gruppen treffen bei gleicher Stärke aufeinander', () => {
+    const q = [...g('a', [1000, 1000, 1000]), ...g('b', [1000, 1000, 1000]), ...['w', 'x', 'y', 'z'].map((n) => e(n, 1000))];
+    const m = findMatches(q, 0)[0];
+    expect(m.teams.a0).not.toBe(m.teams.b0);
+  });
+
+  it('starker Spieler mit schwacher Gruppe zählt stärker als der Durchschnitt', () => {
+    const q = [...g('a', [2000, 800, 800, 800, 800]), ...g('b', [1040, 1040, 1040, 1040, 1040])]; // gleicher Durchschnitt
+    expect(findMatches(q, 0)).toHaveLength(0);
+    expect(findMatches(q, 60_000)).toHaveLength(1);
+  });
+
+  it('eine volle Warteschlange mit 200 Spielern in gemischten Gruppen ist schnell verteilt', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const q: QueueEntry[] = [];
+    for (let i = 0; q.length < 200; i++) {
+      const n = 1 + Math.floor(rnd() * 5);
+      const m = 700 + rnd() * 900;
+      q.push(...(n === 1 ? [e(`s${i}`, m, i)] : g(`g${i}_`, Array.from({ length: n }, () => m + rnd() * 100), i)));
+    }
+    const t0 = performance.now();
+    const ms = findMatches(q, 30_000);
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(ms.length).toBeGreaterThan(10);
+    const seen = new Set<string>();
+    for (const m of ms) {
+      expect(m.entries).toHaveLength(10);
+      for (const x of m.entries) {
+        expect(seen.has(x.id)).toBe(false);
+        seen.add(x.id);
+      }
+      expect(Math.abs(m.avg[0] - m.avg[1])).toBeLessThan(150);
+    }
+  });
+
   it('Dodge-Sperren eskalieren, Abbruchstrafen eskalieren', () => {
     const d = new DodgeTracker();
     expect(d.dodge('u', 0)).toBe(60);

@@ -5,7 +5,7 @@ import { settings, type Action } from '../settings';
 const M_YAW = 0.022;
 const PITCH_LIMIT = 89 * DEG;
 
-export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'debug' | 'escape';
+export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'voteYes' | 'voteNo' | 'debug' | 'escape';
 
 /**
  * Tastatur/Maus-Eingabe. Blickwinkel werden pro Mausereignis (nicht pro Tick) aktualisiert,
@@ -174,6 +174,10 @@ export class InputManager {
         break;
       case 'radio':
         this.onUi('radio');
+        break;
+      case 'voteYes':
+      case 'voteNo':
+        this.onUi(a);
         break;
       case 'debug':
         this.onUi('debug');

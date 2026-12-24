@@ -1,9 +1,11 @@
 /**
  * Ranked-Matchmaking (rein funktional, ohne Netzwerk – vollständig unit-testbar).
  *
+ * - Gerechnet wird mit Einheiten: ein einzelner Spieler oder eine Gruppe. Gruppen bleiben immer im selben Team.
  * - MMR-Fenster wächst mit der Wartezeit (Basis ± widenPerSec · Sekunden, gedeckelt).
- * - Ein Match entsteht nur, wenn sich alle Teilnehmer GEGENSEITIG im Fenster liegen.
- * - Teams werden per Snake-Draft nach MMR verteilt (1-2-2-1-1-2…), danach per Tauschsuche ausbalanciert.
+ * - Ein Match entsteht nur, wenn sich alle Einheiten GEGENSEITIG im Fenster liegen.
+ * - Teams: von allen möglichen Aufteilungen die mit dem kleinsten Stärkeunterschied; eine Gruppe zählt etwas stärker
+ *   als lauter Einzelspieler (Absprache), damit gleich große Gruppen möglichst gegeneinander spielen.
  * - Ready-Check: Alle müssen annehmen; wer ablehnt oder nicht reagiert, bekommt eine eskalierende Sperre,
  *   die anderen kehren mit ihrer ursprünglichen Wartezeit in die Queue zurück.
  */
@@ -15,6 +17,9 @@ export interface QueueEntry {
   mmr: number;
   matches: number;
   joinedAt: number; // ms
+  /** Gruppe, mit der dieser Spieler sucht; alle `groupSize` Mitglieder müssen in der Warteschlange sein */
+  group?: string;
+  groupSize?: number;
 }
 
 export interface MatchmakingOptions {
@@ -26,77 +31,173 @@ export interface MatchmakingOptions {
 
 export const DEFAULT_MM: MatchmakingOptions = { teamSize: 5, baseWindow: 100, widenPerSec: 8, maxWindow: 800 };
 
+/** Vorteil durch Absprache: Wertungspunkte je zusätzlichem Gruppenmitglied, auf jedes Mitglied gerechnet */
+export const GROUP_EDGE = 12;
+
 export interface Proposal {
   entries: QueueEntry[];
   teams: Record<string, 1 | 2>; // entry.id → Team
   avg: [number, number];
 }
 
-export function windowFor(e: QueueEntry, now: number, o: MatchmakingOptions) {
+export interface Unit {
+  entries: QueueEntry[];
+  /** Vergleichswert der Einheit */
+  mmr: number;
+  joinedAt: number;
+}
+
+export function windowFor(e: { joinedAt: number }, now: number, o: MatchmakingOptions) {
   const waited = Math.max(0, (now - e.joinedAt) / 1000);
   return Math.min(o.maxWindow, o.baseWindow + waited * o.widenPerSec);
 }
 
-/** Sucht möglichst viele disjunkte Matches; Älteste zuerst (Fairness bei Wartezeit). */
-export function findMatches(queue: QueueEntry[], now: number, o: MatchmakingOptions = DEFAULT_MM): Proposal[] {
-  const need = o.teamSize * 2;
-  const pool = [...queue].sort((a, b) => a.joinedAt - b.joinedAt);
-  const used = new Set<string>();
-  const out: Proposal[] = [];
-  for (const anchor of pool) {
-    if (used.has(anchor.id)) continue;
-    const cands = pool.filter((c) => !used.has(c.id) && c.id !== anchor.id && c.userId !== anchor.userId);
-    // nach MMR-Nähe zum Anker sortieren
-    cands.sort((a, b) => Math.abs(a.mmr - anchor.mmr) - Math.abs(b.mmr - anchor.mmr) || a.joinedAt - b.joinedAt);
-    const group: QueueEntry[] = [anchor];
-    const users = new Set([anchor.userId]);
-    for (const c of cands) {
-      if (group.length >= need) break;
-      if (users.has(c.userId)) continue;
-      // gegenseitig im Fenster mit allen bisherigen Gruppenmitgliedern
-      if (group.every((g) => Math.abs(g.mmr - c.mmr) <= Math.min(windowFor(g, now, o), windowFor(c, now, o)))) {
-        group.push(c);
-        users.add(c.userId);
-      }
-    }
-    if (group.length < need) continue;
-    for (const g of group) used.add(g.id);
-    out.push(makeTeams(group));
+/**
+ * Vergleichswert einer Gruppe: zwischen Durchschnitt und stärkstem Mitglied. Nur der Durchschnitt würde eine Gruppe aus
+ * einem sehr starken und schwachen Spielern gegen zu schwache Gegner stellen.
+ */
+export function groupMmr(entries: QueueEntry[]): number {
+  const avg = entries.reduce((s, e) => s + e.mmr, 0) / entries.length;
+  return (avg + Math.max(...entries.map((e) => e.mmr))) / 2 + GROUP_EDGE * (entries.length - 1);
+}
+
+/** Fasst Einträge zu Einheiten zusammen; unvollständige oder zu große Gruppen warten. */
+export function unitsOf(queue: QueueEntry[], teamSize: number): Unit[] {
+  const groups = new Map<string, QueueEntry[]>();
+  const out: Unit[] = [];
+  for (const e of queue) {
+    if (!e.group) out.push({ entries: [e], mmr: e.mmr, joinedAt: e.joinedAt });
+    else groups.set(e.group, [...(groups.get(e.group) ?? []), e]);
+  }
+  for (const entries of groups.values()) {
+    if (entries.length !== entries[0].groupSize || entries.length > teamSize) continue;
+    out.push({ entries, mmr: groupMmr(entries), joinedAt: Math.max(...entries.map((e) => e.joinedAt)) });
   }
   return out;
 }
 
-export function makeTeams(group: QueueEntry[]): Proposal {
-  const sorted = [...group].sort((a, b) => b.mmr - a.mmr);
-  const t1: QueueEntry[] = [],
-    t2: QueueEntry[] = [];
-  sorted.forEach((e, i) => {
-    const r = i % 4;
-    (r === 0 || r === 3 ? t1 : t2).push(e);
-  });
-  // Verbesserung durch paarweises Tauschen, solange es die Differenz der Summen verringert
-  const sum = (t: QueueEntry[]) => t.reduce((s, e) => s + e.mmr, 0);
-  for (let iter = 0; iter < 20; iter++) {
-    const diff = sum(t1) - sum(t2);
-    let best = Math.abs(diff),
-      bi = -1,
-      bj = -1;
-    for (let i = 0; i < t1.length; i++)
-      for (let j = 0; j < t2.length; j++) {
-        const d = Math.abs(diff - 2 * (t1[i].mmr - t2[j].mmr));
-        if (d < best - 1e-9) {
-          best = d;
-          bi = i;
-          bj = j;
-        }
+/** Alle Zerlegungen von n in Gruppengrößen, z. B. 3 → [3], [2,1], [1,1,1] */
+function partitions(n: number, max = n): number[][] {
+  if (n === 0) return [[]];
+  const out: number[][] = [];
+  for (let k = Math.min(n, max); k >= 1; k--) for (const rest of partitions(n - k, k)) out.push([k, ...rest]);
+  return out;
+}
+
+/** Sucht möglichst viele disjunkte Matches; Älteste zuerst (Fairness bei Wartezeit). */
+export function findMatches(queue: QueueEntry[], now: number, o: MatchmakingOptions = DEFAULT_MM): Proposal[] {
+  const pool = unitsOf(queue, o.teamSize).sort((a, b) => a.joinedAt - b.joinedAt);
+  // Wie viele Einheiten welcher Größe ergeben zwei volle Teams? (doppelte Kombinationen zusammengefasst)
+  const parts = partitions(o.teamSize);
+  const mixes = new Map<string, number[]>();
+  for (const a of parts)
+    for (const b of parts) {
+      const need = new Array<number>(o.teamSize + 1).fill(0);
+      for (const k of [...a, ...b]) need[k]++;
+      mixes.set(need.join(), need);
+    }
+  const used = new Set<Unit>();
+  const out: Proposal[] = [];
+  for (const anchor of pool) {
+    if (used.has(anchor)) continue;
+    const near = pool.filter((u) => u !== anchor && !used.has(u)).sort((a, b) => Math.abs(a.mmr - anchor.mmr) - Math.abs(b.mmr - anchor.mmr) || a.joinedAt - b.joinedAt);
+    let best: Unit[] | null = null,
+      bestCost = Infinity;
+    for (const mix of mixes.values()) {
+      if (!mix[anchor.entries.length]) continue;
+      const need = [...mix];
+      need[anchor.entries.length]--;
+      let left = need.reduce((s, n) => s + n, 0);
+      const pick = [anchor];
+      const users = new Set(anchor.entries.map((e) => e.userId));
+      let cost = 0;
+      for (const u of near) {
+        if (!left) break;
+        const size = u.entries.length;
+        if (!need[size] || u.entries.some((e) => users.has(e.userId))) continue;
+        // gegenseitig im Fenster mit allen bisher Gewählten
+        if (!pick.every((g) => Math.abs(g.mmr - u.mmr) <= Math.min(windowFor(g, now, o), windowFor(u, now, o)))) continue;
+        pick.push(u);
+        for (const e of u.entries) users.add(e.userId);
+        need[size]--;
+        left--;
+        cost += Math.abs(u.mmr - anchor.mmr) * size;
       }
-    if (bi < 0) break;
-    [t1[bi], t2[bj]] = [t2[bj], t1[bi]];
+      if (left || cost >= bestCost) continue;
+      best = pick;
+      bestCost = cost;
+    }
+    if (!best) continue;
+    for (const u of best) used.add(u);
+    out.push(teamsOf(best, o.teamSize));
   }
+  return out;
+}
+
+/** Teilt Einzelspieler auf zwei Teams auf */
+export function makeTeams(group: QueueEntry[]): Proposal {
+  return teamsOf(unitsOf(group, group.length), group.length / 2);
+}
+
+/** Beste Aufteilung ganzer Einheiten auf zwei Teams zu je `size` Spielern (höchstens 2⁹ Möglichkeiten) */
+export function teamsOf(units: Unit[], size: number): Proposal {
+  const sum = (u: Unit) => u.entries.reduce((s, e) => s + e.mmr, 0) + GROUP_EDGE * (u.entries.length - 1) * u.entries.length;
+  const total = units.reduce((s, u) => s + sum(u), 0);
+  let best = 0,
+    bestDiff = Infinity;
+  // Einheit 0 steht immer in Team 1 (die gespiegelte Aufteilung ist dieselbe)
+  for (let mask = 1; mask < 1 << units.length; mask += 2) {
+    let n = 0,
+      s = 0;
+    for (let i = 0; i < units.length; i++)
+      if (mask & (1 << i)) {
+        n += units[i].entries.length;
+        s += sum(units[i]);
+      }
+    if (n !== size) continue;
+    const diff = Math.abs(2 * s - total);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = mask;
+    }
+  }
+  const t1 = units.filter((_, i) => best & (1 << i)).flatMap((u) => u.entries);
+  const t2 = units.filter((_, i) => !(best & (1 << i))).flatMap((u) => u.entries);
   const teams: Record<string, 1 | 2> = {};
   for (const e of t1) teams[e.id] = 1;
   for (const e of t2) teams[e.id] = 2;
-  return { entries: [...t1, ...t2], teams, avg: [sum(t1) / Math.max(1, t1.length), sum(t2) / Math.max(1, t2.length)] };
+  const avg = (t: QueueEntry[]) => t.reduce((s, e) => s + e.mmr, 0) / Math.max(1, t.length);
+  return { entries: [...t1, ...t2], teams, avg: [avg(t1), avg(t2)] };
+}
+
+/**
+ * Schein für die gemeinsame Ranked-Suche: Der Gruppen-Raum stellt ihn aus, die Mitglieder treten damit einzeln der
+ * Warteschlange bei. Er nennt die Konten, für die er gilt, damit sich niemand in eine fremde Gruppe setzen kann.
+ */
+export interface GroupTicket {
+  id: string;
+  users: Set<string>;
+  createdAt: number;
+  /** gesetzt vom Gruppen-Raum: Suche beenden (Text für die Wartenden) */
+  cancelled?: string;
+  /** Suche zu Ende (Match gefunden oder abgebrochen); mit Text, wenn die Gruppe den Grund erfahren soll */
+  onEnd(text?: string): void;
+}
+
+/** Warum ein Konto gerade nicht Ranked suchen darf (null = darf) */
+export async function rankedBlock(
+  c: { store: { getPenalty(id: string): Promise<{ until: number; reason: string } | null> }; activeMatches: Map<string, { ranked: boolean }>; dodges: DodgeTracker },
+  userId: string,
+  guest: boolean,
+): Promise<string | null> {
+  // Missbrauchsschutz: Ranked nur mit registriertem Konto (keine Wegwerf-Gäste)
+  if (guest) return 'Ranked erfordert ein registriertes Konto';
+  const pen = await c.store.getPenalty(userId);
+  if (pen && pen.until > Date.now()) return `Ranked-Sperre bis ${new Date(pen.until).toLocaleTimeString('de-DE')} (${pen.reason})`;
+  if (c.activeMatches.get(userId)?.ranked) return 'Du hast noch ein laufendes Ranked-Match – bitte erneut verbinden';
+  const dodge = c.dodges.until(userId);
+  if (dodge > Date.now()) return `Matchmaking-Sperre (Match abgelehnt) noch ${Math.ceil((dodge - Date.now()) / 1000)} s`;
+  return null;
 }
 
 /** Eskalierende Sperren für abgelehnte Ready-Checks (Dodges) – im Speicher, pro Benutzer. */

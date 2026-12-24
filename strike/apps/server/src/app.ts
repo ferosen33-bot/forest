@@ -8,6 +8,7 @@ import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rank
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { ArmsRaceRoom, CasualRoom, DeathmatchRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
+import { GroupRoom } from './rooms/GroupRoom';
 import { QueueRoom } from './rooms/QueueRoom';
 import type { ReportStatus, Store, User } from './store';
 import { AIM, calibrationTable, scoreOf } from './anticheat';
@@ -340,5 +341,6 @@ export function createGameServer(o: GameServerOptions) {
   server.define('zombie', ZombieRoom);
   server.define('ranked', RankedRoom);
   server.define('ranked_queue', QueueRoom);
+  server.define('group', GroupRoom);
   return { server, ctx };
 }

@@ -25,6 +25,8 @@ import {
   type WireRoster,
   type WireSnap,
   placeName,
+  type VoteKind,
+  type VoteState,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
 import { serverBase, session } from './api';
@@ -61,6 +63,9 @@ export interface ConnHandlers {
   onVoiceCfg?(c: { ice: RTCIceServer[] }): void;
   onVoicePeers?(pids: number[]): void;
   onVoiceSignal?(from: number, d: VoiceSignal): void;
+  /** Nur online: Stand der Abstimmung im Team; Sekunden bis zum Rauswurf wegen Untätigkeit (0 = keine Warnung) */
+  onVote?(v: VoteState): void;
+  onIdle?(left: number): void;
 }
 
 /** Gemeinsame Schnittstelle für Online-Server und lokale (Offline-)Simulation. */
@@ -79,6 +84,9 @@ export interface GameConnection {
   report?(target: number, reason: ReportReasonId): void;
   /** Nur online: WebRTC-Signal an einen Teamkameraden (der Server leitet nur innerhalb des Teams weiter) */
   voiceSignal?(to: number, d: VoiceSignal): void;
+  /** Nur online: Abstimmung beantragen bzw. abstimmen */
+  callVote?(kind: VoteKind, target?: number): void;
+  castVote?(yes: boolean): void;
   team(t: Team): void;
   ping(rtt: number): void;
   /** Nur lokal: Simulation weiterlaufen lassen (wird vom Game-Loop aufgerufen). */
@@ -320,6 +328,9 @@ export class OnlineConnection implements GameConnection {
     on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => this.h!.onVoiceCfg?.(m));
     on(MSG.VOICE_PEERS, (m: number[]) => this.h!.onVoicePeers?.(m));
     on(MSG.VOICE_SIGNAL, (m: { from: number; d: VoiceSignal }) => this.h!.onVoiceSignal?.(m.from, m.d));
+    // Flüchtig: Was niemand sieht, muss nicht nachgereicht werden
+    room.onMessage(MSG.VOTE, (m: VoteState) => this.h?.onVote?.(m));
+    room.onMessage(MSG.IDLE, (m: { left: number }) => this.h?.onIdle?.(m.left));
     let error = '';
     room.onDrop(() => this.setStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
     room.onReconnect(() => {
@@ -433,6 +444,12 @@ export class OnlineConnection implements GameConnection {
   voiceSignal(to: number, d: VoiceSignal) {
     this.send(MSG.VOICE_SIGNAL, { to, d });
   }
+  callVote(call: VoteKind, target?: number) {
+    this.send(MSG.VOTE, { call, target });
+  }
+  castVote(yes: boolean) {
+    this.send(MSG.VOTE, { yes });
+  }
   team(t: Team) {
     this.send(MSG.TEAM, { team: t });
   }
@@ -480,16 +497,22 @@ export interface QueueEvents {
   onQueued(s: { rank: string; teamSize: number }): void;
   onReadyCheck(c: { timeout: number; total: number; mapId: string }): void;
   onReadyStatus(s: { accepted: number; total: number }): void;
-  onReadyFailed(f: { you: boolean; penaltySec?: number; error?: string }): void;
+  /** `out`: die ganze Gruppe ist aus der Suche; ohne `you`/`out` läuft die Suche weiter */
+  onReadyFailed(f: { you: boolean; out?: boolean; penaltySec?: number; error?: string }): void;
   onMatch(conn: OnlineConnection, mapId: string): void;
   onError(msg: string): void;
+  /** Verbindung zur Warteschlange endgültig weg */
+  onLost?(): void;
 }
 
 export class RankedQueue {
   private room: Room | null = null;
+  private left = false;
   constructor(private ev: QueueEvents) {}
-  async join() {
-    const room = await colyseus().joinOrCreate('ranked_queue', {});
+  /** `ticket`: gemeinsame Suche einer Gruppe */
+  async join(ticket?: string) {
+    const room = await colyseus().joinOrCreate('ranked_queue', ticket ? { ticket } : {});
+    if (this.left) return void room.leave(true); // schon wieder abgebrochen
     this.room = room;
     room.onMessage('status', (m: any) => this.ev.onStatus(m));
     room.onMessage('queued', (m: any) => this.ev.onQueued(m));
@@ -505,7 +528,11 @@ export class RankedQueue {
         this.ev.onError(`Match-Beitritt fehlgeschlagen: ${(e as Error).message}`);
       }
     });
-    room.onLeave(() => (this.room = null));
+    room.onLeave(() => {
+      if (this.room !== room) return;
+      this.room = null;
+      this.ev.onLost?.();
+    });
   }
   accept() {
     this.room?.send('accept');
@@ -514,6 +541,7 @@ export class RankedQueue {
     this.room?.send('decline');
   }
   async leave() {
+    this.left = true;
     const r = this.room;
     this.room = null;
     try {

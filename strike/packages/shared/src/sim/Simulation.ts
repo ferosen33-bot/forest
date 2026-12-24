@@ -207,7 +207,9 @@ export class Simulation {
       disconnectedAt: 0,
       lastHurtBy: 0,
       protectUntil: 0,
-      afkTicks: 0,
+      idle: 0,
+      acted: false,
+      turns: 0,
     };
     if (p.bot) p.brain = new BotBrain(this, p);
     this.players.set(id, p);
@@ -242,6 +244,8 @@ export class Simulation {
     p.queue.length = 0;
     p.lastSeq = -1;
     p.tokens = GAME.maxCmdBurst;
+    p.idle = 0;
+    p.acted = false;
     if (!connected) {
       p.disconnectedAt = this.time;
       this.mode.onLeave(p);
@@ -308,6 +312,7 @@ export class Simulation {
     p.move.onGround = true;
     p.yaw = s.yaw;
     p.pitch = 0;
+    p.turns = 0;
     p.spawnCount = (p.spawnCount ?? 0) + 1;
     p.alive = true;
     p.hp = p.maxHp;
@@ -346,9 +351,9 @@ export class Simulation {
       }
       if (processed === 0 && p.alive) {
         // Kein Kommando: Schwerkraft/Physik trotzdem fortsetzen (Spieler schwebt nicht bei Paketverlust)
-        p.afkTicks++;
         if (!p.move.onGround) this.simulateIdle(p);
-      } else p.afkTicks = 0;
+      }
+      if (p.alive && p.connected && this.mode.canMove(p) && this.mode.inPlay()) p.idle += dt;
     }
     // Granaten
     for (let i = this.grenades.length - 1; i >= 0; i--) {
@@ -394,6 +399,12 @@ export class Simulation {
   /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
   processCmd(p: SimPlayer, cmd: UserCmd) {
     p.lastSeq = Math.max(p.lastSeq, cmd.seq);
+    p.acted = true;
+    if (cmd.yaw !== p.yaw || cmd.pitch !== p.pitch) p.turns++;
+    if (cmd.buttons || p.turns > 3) {
+      p.idle = 0;
+      p.turns = Math.min(p.turns, 3);
+    }
     const aim = cmd.click ? clickAim(cmd, p.yaw, p.pitch) : undefined;
     p.trail = [this.eyePos(p), p.trail[0]];
     p.yaw = cmd.yaw;

@@ -96,7 +96,12 @@ export interface SimPlayer {
   lastHurtBy: number;
   /** Spawnschutz bis (Simulationszeit) */
   protectUntil: number;
-  afkTicks: number;
+  /** Sekunden ohne eigene Eingabe, während der Spieler handeln könnte (nur Menschen) */
+  idle: number;
+  /** hat seit dem (Wieder-)Verbinden schon Eingaben geschickt; vorher lädt die Seite vielleicht noch */
+  acted: boolean;
+  /** Drehungen seit dem Erscheinen: Die ersten stammen vom Übernehmen der Startblickrichtung, nicht vom Spieler */
+  turns: number;
   /** Zusätzlicher Geschwindigkeitsfaktor des Modus (Zombie Escape: Raserei, Letztes Gefecht). Fließt in die Vorhersage (me.zs). */
   speedBonus?: number;
   /** Zombie Escape: Sprung des Zombies wieder bereit ab (Simulationszeit) */
@@ -138,6 +143,8 @@ export interface GameMode {
   onUse(p: SimPlayer, holding: boolean): void;
   /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
   onOrder?(p: SimPlayer, id: RadioId): boolean;
+  /** Läuft gerade gewertetes Spiel (nicht Aufwärmen, Pause, Ende)? */
+  inPlay(): boolean;
   roundInfo(forPlayer: SimPlayer | null): RoundInfo;
   readonly finished: boolean;
 }

@@ -14,6 +14,7 @@ import { BuyMenu } from './BuyMenu';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
 import { Scoreboard } from './Scoreboard';
+import { IdleWarning, VotePanel } from './Vote';
 
 /** Wird für zeitabhängige Ausblendungen neu gerendert (Killfeed, Treffermarker …). */
 function useTicker(ms: number) {
@@ -62,7 +63,7 @@ function RoundBar({ game }: { game: Game }) {
             ◆<small>{b.site}</small>
           </span>
         ) : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
-        <div className="phase">{r.frag ? (r.phase === 'freeze' ? 'Gleich geht es los' : r.phase === 'live' ? MODE_NAMES[mode] : 'Ende') : (PHASE_LABEL[r.phase] ?? r.phase)}</div>
+        <div className="phase">{r.frag ? (r.phase === 'freeze' ? 'Gleich geht es los' : r.phase === 'live' ? MODE_NAMES[mode] : 'Ende') : r.pause ? `Auszeit ${names[r.pause]}` : (PHASE_LABEL[r.phase] ?? r.phase)}</div>
         {mode !== 'practice' && mode !== 'zombie' && r.round > 0 && (
           <div className="round-no" data-testid="round-no">
             Runde {r.round}
@@ -982,8 +983,10 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <div className="tl">
         <Minimap game={game} />
         <VoicePanel game={game} />
+        <VotePanel game={game} />
         <RadioLog game={game} />
       </div>
+      <IdleWarning game={game} />
       <RadioMenu game={game} />
       <RoundBar game={game} />
       <Killfeed game={game} />

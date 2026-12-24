@@ -185,6 +185,149 @@ select:focus {
   border-bottom: 1px solid transparent;
   border-image: linear-gradient(90deg, transparent, rgba(255, 106, 26, 0.5), rgba(25, 211, 255, 0.5), transparent) 1;
 }
+/* Gruppe */
+.group-box {
+  margin-left: auto;
+  position: relative;
+}
+.group-box + .account-box {
+  margin-left: 0;
+}
+.group-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  background: rgba(8, 12, 18, 0.66);
+  border: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.group-tab:hover,
+.group-tab.open {
+  border-color: var(--aegis);
+}
+.group-title {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-right: 5px;
+}
+.group-chip {
+  width: 30px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  clip-path: var(--chamfer-sm);
+  background: rgba(25, 211, 255, 0.24);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.group-chip.lead {
+  background: var(--raven);
+  color: #140801;
+}
+.group-chip.off,
+.group-chip.free {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+}
+.group-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 370px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: rgba(12, 17, 24, 0.94);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  z-index: 10;
+}
+.group-panel p {
+  margin: 0;
+}
+.group-join {
+  display: flex;
+  gap: 8px;
+}
+.group-join input {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.group-join input::placeholder {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.group-code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.group-code b {
+  flex: 1;
+  font-family: var(--display);
+  font-size: 24px;
+  letter-spacing: 0.16em;
+  user-select: all;
+}
+.group-link {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.group-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.group-members li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.group-members li.off .gm-name {
+  color: var(--muted);
+}
+.gm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gm-name em,
+.gm-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+.gm-act {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  color: var(--aegis-hi);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gm-act.bad {
+  color: var(--bad);
+}
+.gm-act:hover {
+  text-decoration: underline;
+}
+.toast.info {
+  background: rgba(14, 30, 42, 0.96);
+  border-color: rgba(25, 211, 255, 0.45);
+}
 .menu-home {
   display: flex;
   gap: 4vw;
@@ -1815,4 +1958,81 @@ select:focus {
   .intro {
     animation: none;
   }
+}
+
+/* Abstimmung und Untätigkeit */
+.vote {
+  width: 250px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: rgba(8, 12, 18, 0.82);
+  border-left: 3px solid var(--aegis);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.vote.passed {
+  border-left-color: var(--ok);
+}
+.vote.failed {
+  border-left-color: var(--bad);
+}
+.vote small {
+  color: var(--muted);
+}
+.vote-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.vote-count i {
+  width: 14px;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.vote-count i.yes {
+  background: var(--ok);
+}
+.vote-count span {
+  margin-left: 6px;
+}
+.vote-keys {
+  display: flex;
+  gap: 8px;
+}
+.vote-keys button {
+  flex: 1;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.vote-keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--aegis-hi);
+}
+.idle-warning {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 12px 18px;
+  max-width: 460px;
+  background: rgba(70, 26, 6, 0.9);
+  border-left: 4px solid var(--raven);
+  font-size: 15px;
+}
+.vote-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }

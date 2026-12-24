@@ -251,6 +251,9 @@ export class FragMode implements GameMode {
     this.loadout.delete(p.id);
     if (this.id === 'armsrace') this.rescore();
   }
+  inPlay() {
+    return this.phase === 'live';
+  }
   canMove() {
     return this.phase === 'live' || this.phase === 'roundend';
   }

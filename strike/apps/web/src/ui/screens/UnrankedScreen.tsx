@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { MAPS, MODE_NAMES } from '@strike/shared';
 import { online, type OpenMode } from '../../net/connection';
+import { group } from '../../net/group';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Spinner } from '../common';
+import { useGroupLock } from '../GroupBox';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 import { ServerList } from './ServerBrowser';
@@ -12,7 +14,9 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
   const [map, setMap] = useState('');
   const [mode, setMode] = useState<OpenMode>('casual');
   const [busy, setBusy] = useState(false);
+  const lock = useGroupLock();
   const join = async () => {
+    if (group.together) return group.startOpen(mode, map || undefined);
     setBusy(true);
     try {
       nav.start(await online.casual(map || undefined, mode));
@@ -49,10 +53,11 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
               onChange={setMode}
             />
             <Select label="Map" value={map} options={[{ value: '', label: 'Beliebig' }, ...MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))]} onChange={setMap} />
-            <Button kind="primary" onClick={join} disabled={busy} testId="unranked-join">
-              {busy ? <Spinner /> : 'Match suchen'}
+            <Button kind="primary" onClick={join} disabled={busy || !!lock} testId="unranked-join">
+              {busy ? <Spinner /> : group.together ? 'Mit der Gruppe suchen' : 'Match suchen'}
             </Button>
           </div>
+          {lock && <p className="muted">{lock}</p>}
           <h3>Laufende Server: {MODE_NAMES[mode]}</h3>
           <ServerList key={mode} mode={mode} nav={nav} />
         </>

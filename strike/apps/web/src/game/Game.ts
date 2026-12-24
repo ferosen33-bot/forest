@@ -60,6 +60,7 @@ import {
   isFragMode,
   MODE_NAMES,
   placeName,
+  type VoteState,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
 import { account } from '../ui/account';
@@ -310,6 +311,11 @@ export class Game {
       onVoiceCfg: (c) => this.voice?.setIce(Array.isArray(c?.ice) ? c.ice : []),
       onVoicePeers: (p) => this.voice?.setAllowed(Array.isArray(p) ? p.filter((x) => typeof x === 'number') : []),
       onVoiceSignal: (from, d) => void this.voice?.onSignal(from, d),
+      onVote: (v) => this.onVote(v),
+      onIdle: (left) => {
+        if (left && !this.hud.get().idleLeft) audio.uiClick('ready');
+        this.hud.set({ idleLeft: left });
+      },
     };
     conn.setHandlers(h);
     this.start();
@@ -1500,6 +1506,10 @@ export class Game {
         if (h.radioMenu) this.closeRadio();
         else this.openRadio();
         break;
+      case 'voteYes':
+      case 'voteNo':
+        this.castVote(a === 'voteYes');
+        break;
       case 'debug':
         this.hud.set({ debug: !h.debug });
         break;
@@ -1509,6 +1519,18 @@ export class Game {
         else if (h.radioMenu) this.closeRadio();
         break;
     }
+  }
+
+  private voteTimer: ReturnType<typeof setTimeout> | undefined;
+  private onVote(v: VoteState) {
+    const old = this.hud.get().vote;
+    if (!old || old.result) audio.uiClick('ready');
+    clearTimeout(this.voteTimer);
+    if (v.result) this.voteTimer = setTimeout(() => this.hud.set({ vote: null }), 3000);
+    this.hud.set({ vote: v });
+  }
+  castVote(yes: boolean) {
+    if (this.hud.get().vote?.can) this.conn.castVote?.(yes);
   }
 
   /** Funkmenü: Laufen und Zielen gehen weiter, nur die Zifferntasten wählen jetzt eine Ansage */

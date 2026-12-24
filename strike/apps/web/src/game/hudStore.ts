@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ModeId, RadioId, RosterEntry, RoundInfo, RoundMvp, Team } from '@strike/shared';
+import type { ModeId, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { VoiceStatus } from '../net/voice';
 
@@ -149,6 +149,10 @@ export interface HudState {
   serverName: string;
   /** Team-Sprachchat (nur online) */
   voice: VoiceStatus | null;
+  /** Abstimmung im Team (bleibt nach dem Ergebnis kurz stehen) */
+  vote: VoteState | null;
+  /** Sekunden bis zum Rauswurf wegen Untätigkeit, 0 = keine Warnung */
+  idleLeft: number;
   /** Zombie Escape: Nähe des nächsten Zombies 0 (weit) … 1 (direkt dran) – für Herzschlag und Warnrand */
   zNear: number;
 }
@@ -221,6 +225,8 @@ export const initialHud = (): HudState => ({
   speed: 0,
   serverName: '',
   voice: null,
+  vote: null,
+  idleLeft: 0,
   zNear: 0,
 });
 
