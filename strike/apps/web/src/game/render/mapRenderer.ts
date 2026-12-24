@@ -12,6 +12,7 @@ import { buildTrees, isTree, planTrees } from './trees';
 import { LINING, planLinings } from './roomWalls';
 import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
+import { atlasTheme } from './placeTextures';
 import { drawPlace, HANGING_PLACES } from './places';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
@@ -1025,7 +1026,7 @@ export class MapRenderer {
       // Große Deckungen (Autos, Wagen, Zelte, Tanks …): Modell in Originalmaßen (Kollision COVER_PARTS folgt seiner
       // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
       let canopy: THREE.BufferGeometry | null = null;
-      const places = new PlaceKit(this.map.theme === 'neon' ? 'neon' : 'desert', this.quality.textures, this.quality.decorDetail);
+      const places = new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
       for (const d of this.propBrushes.vehicles) {
         drawPlace(places, d); // Läden, Garküchen, Tankstelle … (places.ts), bei Modellen nur Ergänzungen
         if (!isCoverProp(d.kind) || (PLACE_KINDS as readonly string[]).includes(d.kind)) continue;
@@ -1836,7 +1837,7 @@ export class MapRenderer {
         // Rettungshubschrauber (Modell, siehe vehicles.ts); Kollision = HELI_PARTS
         const h = buildHeli((c, r, m) => this.std(c, r, m), () => this.disposed);
         g.add(h.group);
-        this.animated.push(h.animate);
+        if (d.text !== 'parked') this.animated.push(h.animate); // abgestellt: Rotor steht
         break;
       }
       case 'snowbank': {

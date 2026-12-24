@@ -159,6 +159,11 @@ export type DecorKind =
   | 'clothline'
   | 'mosaic'
   | 'cafefront'
+  | 'festoon' // Glühlampen an einem Seil, pos → to
+  | 'meltchannel' // Gießrinne im Boden, pos → to
+  | 'trackboard' // Gleisbild im Stellwerk (Wand)
+  | 'situation' // Lagekarte (Wand)
+  | 'helipad' // Landekreis auf dem Boden, size.x = Radius
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -225,6 +230,16 @@ export type CoverPropKind =
   | 'cafeset'
   | 'chalkboard'
   | 'hookah'
+  | 'fisher'
+  | 'press'
+  | 'lathe'
+  | 'anchor'
+  | 'cranehook'
+  | 'bunk'
+  | 'mammoth'
+  | 'submarine'
+  | 'oldgen'
+  | 'microscope'
   | PlaceKind;
 
 /** Unverwechselbare Orte, prozedural gezeichnet (apps/web/src/game/render/places.ts), Vorderseite +Z */
@@ -242,7 +257,32 @@ export type PlaceKind =
   | 'shop_flowers'
   | 'shop_records'
   | 'shop_pharmacy'
-  | 'shop_fuel';
+  | 'shop_fuel'
+  // Ironworks
+  | 'furnace'
+  | 'ladle'
+  | 'foundrycrane'
+  | 'freighter'
+  | 'shunter'
+  | 'bufferstop'
+  | 'workgate'
+  | 'gatebooth'
+  | 'containerbar'
+  | 'leverframe'
+  | 'controldesk'
+  // Frostline
+  | 'growrack'
+  | 'growbed'
+  | 'icecores'
+  | 'labbench'
+  | 'derrick'
+  | 'igloo'
+  | 'snowman'
+  | 'snowfort'
+  | 'signpost'
+  | 'bunkerdoor'
+  | 'polarbar'
+  | 'radarconsole';
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {

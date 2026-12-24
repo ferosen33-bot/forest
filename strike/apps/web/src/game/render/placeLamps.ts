@@ -41,19 +41,72 @@ const DAY: Partial<Record<Decor['kind'], Local[]>> = {
   mlantern: [[0, 0.2, 0, 0xffb860, 1.4, 6]],
   kiln: [[0, 0.3, 1.3, 0xff6a1a, 1.6, 5, FRONT]],
 };
+/** Ironworks und Frostline */
+const NORTH: Partial<Record<Decor['kind'], Local[]>> = {
+  furnace: [
+    [0, 1.3, 1.5, 0xff8a30, 5, 13, FRONT],
+    [0, 0.5, 1.9, 0xff6a1a, 2.4, 7],
+  ],
+  ladle: [
+    [0, 3.0, -0.8, 0xff7a24, 4.2, 12],
+    [0, 1.5, 0.95, 0xff5a18, 1.6, 5],
+  ],
+  workgate: [-4.5, -1.5, 1.5, 4.5].flatMap((x) => [0.8, -0.8].map((z) => [x, 6.5, z, 0xffd9a0, 1.8, 10, DOWN] as const)),
+  containerbar: [
+    [-1.6, 2.1, 0.2, 0xffb060, 2.4, 6],
+    [0.6, 2.1, 0.2, 0xffb060, 2.4, 6],
+    [-0.8, 2.2, 1.6, 0xffc070, 2, 7],
+    [-0.8, 2.95, 1.4, 0xffa850, 1.4, 8, FRONT],
+  ],
+  shunter: [[0, 1.45, 4.5, 0xfff0c8, 1.6, 9, FRONT]],
+  gatebooth: [[0, 1.8, 0.9, 0xffe0a8, 0.9, 5, FRONT]],
+  controldesk: [[0, 1.2, 0.2, 0xffc890, 0.8, 4, FRONT]],
+  trackboard: [[0, 0, 0.2, 0xc8ffd8, 0.8, 5, FRONT]],
+  // Frostline
+  growrack: [[0, 1.9, 0.55, 0xff50d0, 2, 7, FRONT], [0, 0.75, 0.55, 0xff50d0, 1.4, 6, FRONT]],
+  growbed: [-1.2, 1.2].map((z) => [0, 2.5, z, 0xff60d8, 4, 9, DOWN] as const),
+  icecores: [1.15, -1.15].flatMap((z) => [-1.6, 1.6].map((x) => [x, 1.3, z, 0x70d8ff, 1.5, 6, [0, 0, Math.sign(z)]] as const)),
+  labbench: [[-0.55, 1.3, 0.8, 0xa8e8ff, 0.5, 4, FRONT]],
+  mammoth: [
+    [0.7, 1.25, 0.9, 0xffe2b8, 1.8, 8],
+    [-0.7, 1.25, -2.2, 0xffe2b8, 1.8, 8],
+  ],
+  derrick: [[0, 3.05, 0, 0xffe0b0, 2.4, 9, DOWN]],
+  igloo: [[0.2, 0.5, 2.6, 0xffa048, 1.2, 4]],
+  bunkerdoor: [
+    [2.2, 4.95, 1.3, 0xeaf6ff, 3.4, 12, DOWN],
+    [-2.2, 4.95, 1.3, 0xeaf6ff, 3.4, 12, DOWN],
+    [3.95, 4.5, 1.3, 0xff4a24, 1.2, 6, FRONT],
+    [-3.95, 4.5, 1.3, 0xff4a24, 1.2, 6, FRONT],
+  ],
+  polarbar: [
+    [-1, 1.9, 0.4, 0xffc890, 1.8, 6],
+    [1, 1.9, 0.4, 0xffc890, 1.8, 6],
+    [0, 1.5, -0.5, 0x60d0ff, 1.6, 5, FRONT],
+    [0, 2.5, 0.95, 0x60c8ff, 1, 6, FRONT],
+  ],
+  radarconsole: [[0, 1.15, 0.3, 0x70ffb0, 1, 5, FRONT]],
+  situation: [[0, 0, 0.25, 0x60d0f0, 1.1, 6, FRONT]],
+};
 
 export function placeLamps(d: Decor): PlaceLamp[] {
-  if (d.kind === 'garland' && d.to) {
+  const bulbs = d.kind === 'festoon';
+  if (d.kind === 'meltchannel' && d.to) {
+    const at = (t: number): [number, number, number] => [d.pos.x + (d.to!.x - d.pos.x) * t, d.pos.y + 0.35, d.pos.z + (d.to!.z - d.pos.z) * t];
+    return [0.15, 0.4, 0.65, 0.9].map((t) => ({ p: at(t), color: 0xff7a24, k: 1.5, dist: 6 }));
+  }
+  if ((d.kind === 'garland' || bulbs) && d.to) {
     const out: PlaceLamp[] = [];
+    const drop = bulbs ? 0.3 : 0.8;
     const len = Math.hypot(d.to.x - d.pos.x, d.to.z - d.pos.z),
       n = Math.max(2, Math.round(len / 4));
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n;
-      out.push({ p: [d.pos.x + (d.to.x - d.pos.x) * t, d.pos.y - 0.8 - 0.5 * (1 - (2 * t - 1) ** 2), d.pos.z + (d.to.z - d.pos.z) * t], color: 0xff8a50, k: 1.9, dist: 9 });
+      out.push({ p: [d.pos.x + (d.to.x - d.pos.x) * t, d.pos.y + (bulbs ? (d.to.y - d.pos.y) * t : 0) - drop - 0.5 * (1 - (2 * t - 1) ** 2), d.pos.z + (d.to.z - d.pos.z) * t], color: bulbs ? 0xffc070 : 0xff8a50, k: 1.9, dist: 9 });
     }
     return out;
   }
-  const list = NIGHT[d.kind] ?? DAY[d.kind];
+  const list = NIGHT[d.kind] ?? DAY[d.kind] ?? NORTH[d.kind];
   if (!list) return [];
   const c = Math.cos(d.yaw ?? 0),
     s = Math.sin(d.yaw ?? 0);

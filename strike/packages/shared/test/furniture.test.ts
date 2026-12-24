@@ -6,6 +6,7 @@ import { COVER_PARTS, isCoverProp, PLACE_KINDS } from '../src/maps/coverProps';
 const KINDS: string[] = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', 'pot', 'basket', 'winebarrel', 'desk', 'armchair', 'sofa', 'toolchest', 'milcrate', 'coffeetable', 'stall', 'arcade', 'vending',
   // unverwechselbare Orte
   'torii', 'marketgate', 'toro', 'shrine', 'komainu', 'maneki', 'claw', 'turnstile', 'scooter', 'tuktuk', 'barcounter', 'backbar', 'fountain', 'fuelpump', 'ruins', 'pharaoh', 'jars', 'foodcart', 'cafeset', 'chalkboard', 'hookah',
+  'fisher', 'press', 'lathe', 'bunk', 'mammoth', 'submarine', 'oldgen',
   ...PLACE_KINDS];
 
 describe('Einrichtung', () => {

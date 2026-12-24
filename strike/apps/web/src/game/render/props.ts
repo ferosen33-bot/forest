@@ -90,6 +90,16 @@ export const PROP_IDS = [
   'cafeset',
   'chalkboard',
   'hookah',
+  'fisher',
+  'press',
+  'lathe',
+  'anchor',
+  'cranehook',
+  'bunk',
+  'mammoth',
+  'submarine',
+  'oldgen',
+  'microscope',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 

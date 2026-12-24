@@ -613,6 +613,13 @@ export class MapBuilder {
     return d;
   }
 
+  /** Bebauung (layout) im Bereich auf eine feste Höhe kürzen, z. B. hinter einem Schiff; ihre Dachkanten entfallen. */
+  lowerRoofs(x0: number, z0: number, x1: number, z1: number, h: number) {
+    const inside = (b: Brush) => b.min.x >= x0 - 0.2 && b.max.x <= x1 + 0.2 && b.min.z >= z0 - 0.2 && b.max.z <= z1 + 0.2;
+    this.def.brushes = this.def.brushes.filter((b) => !(b.style === 'trim' && inside(b)));
+    for (const b of this.def.brushes) if (inside(b) && b.max.y > h) b.max.y = h;
+  }
+
   /**
    * Layout-Generator: Alles, was nicht begehbar ist, wird zu Gebäudeblöcken (Greedy-Meshing auf einem Raster).
    * So entstehen geschlossene Maps ohne Löcher und ohne unsichtbare Wände.

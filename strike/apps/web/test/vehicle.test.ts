@@ -25,8 +25,8 @@ describe('Rettungshubschrauber', () => {
     expect(fin).toEqual(extras.fin);
   });
 
-  it('ze_outbreak: drei Kollisionskörper am Hubschrauber, Rotor stößt nirgends an', () => {
-    const map = getMap('ze_outbreak');
+  it.each(['ze_outbreak', 'frostline'])('%s: drei Kollisionskörper am Hubschrauber, Rotor stößt nirgends an', (id) => {
+    const map = getMap(id);
     const d = map.decor.find((x) => x.kind === 'vehicle')!;
     expect(d).toBeTruthy();
     const yaw = d.yaw ?? 0;
@@ -117,6 +117,20 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
     for (const k of ['pallets', 'pallet_load'] as const) for (const p of COVER_PARTS[k]) expect(p.hx, k).toBeLessThanOrEqual(pallet[0] / 2 + 0.01);
     expect(COVER_PARTS.pallets[0].y1).toBeLessThanOrEqual(pallet[1] * 6 + 0.01);
     expect(COVER_PARTS.trashbags[0].y1).toBeLessThanOrEqual(size('trashbag')[1]);
+  });
+
+  it('Orte auf Ironworks und Frostline: Körper bleiben innerhalb der Modellmaße', () => {
+    const size = (id: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${id}.gltf.json`), 'utf8')).asset.extras.size as number[];
+    // lift: Höhe, um die das Modell auf seinem gezeichneten Untergestell steht; darunter gelten die Maße des Gestells
+    for (const [kind, lift] of [['fisher', 0.5], ['press', 0], ['lathe', 0.48], ['anchor', 0], ['cranehook', 0], ['bunk', 0], ['mammoth', 1.05], ['submarine', 0.55], ['oldgen', 0], ['microscope', 0]] as const) {
+      const [sx, sy, sz] = size(kind);
+      for (const p of COVER_PARTS[kind]) {
+        expect(p.y1, kind).toBeLessThanOrEqual(lift + sy + 0.001);
+        if (p.y0 < lift) continue;
+        expect(Math.abs(p.x ?? 0) + p.hx, kind).toBeLessThanOrEqual(sx / 2 + 0.01);
+        expect(Math.max(-p.z0, p.z1), kind).toBeLessThanOrEqual(sz / 2 + 0.01);
+      }
+    }
   });
 
   it('Zombie-Maps: Deckungen stecken nicht in anderen Körpern, nur benötigte Modelle werden geladen', () => {

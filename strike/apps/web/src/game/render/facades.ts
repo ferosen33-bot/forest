@@ -46,6 +46,15 @@ const styleOf = (map: MapDef): Style => (map.look === 'station' ? 'station' : ST
 /** Wellblech-Module gelten nur bei der Polarstation als Wand (sonst sind es Container) */
 const STATION_MATS = new Set<MaterialId>([...WALL_MATS, 'container_red', 'container_blue', 'container_green', 'container_yellow']);
 
+/** Orte vor einer Wand: halbe Breite, Höhe und Tiefe des Bereichs, den sie verdecken */
+const PLACE_WALLS: Partial<Record<string, readonly [number, number, number]>> = {
+  freighter: [19.2, 14, 2],
+  furnace: [2.8, 8, 1.6],
+  trackboard: [1.8, 0.8, 0.4],
+  situation: [2.1, 1.2, 0.4],
+  bunkerdoor: [4.8, 7, 1.2],
+};
+
 const WALL_DECOR = new Set(['ac_unit', 'awning', 'banner', 'neon_sign', 'lantern', 'light_strip', 'vent', 'pipe', 'cable', 'antenna', 'cafefront']);
 
 /** Höchste erlaubte Ausladung unterhalb von Kopfhöhe (Boden + 2,2 m). */
@@ -283,6 +292,18 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     if (d.kind === 'metrohall') {
       // Vorhalle verkleidet die Hauswand bis unter ihr Schild
       deco.push({ min: { x: d.pos.x - 8.5, y: d.pos.y - 0.2, z: d.pos.z - 1.8 }, max: { x: d.pos.x + 8.5, y: d.pos.y + 4.6, z: d.pos.z + 1.7 }, mat: 'clip' });
+      continue;
+    }
+    const keep = PLACE_WALLS[d.kind];
+    if (keep) {
+      // Ort verdeckt die Wand hinter sich: dort keine Fenster, Türen oder Rohre
+      const [w, h, z] = keep,
+        q = Math.abs(Math.sin(d.yaw ?? 0)) > 0.5;
+      deco.push({
+        min: { x: d.pos.x - (q ? z : w), y: d.pos.y - 0.2, z: d.pos.z - (q ? w : z) },
+        max: { x: d.pos.x + (q ? z : w), y: d.pos.y + h, z: d.pos.z + (q ? w : z) },
+        mat: 'clip',
+      });
       continue;
     }
     if (!WALL_DECOR.has(d.kind)) continue;

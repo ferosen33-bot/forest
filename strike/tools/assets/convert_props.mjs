@@ -115,6 +115,18 @@ const PROPS = {
   foodcart: { src: 'foodcart.glb', fit: 'meters', height: 2.35, embed: true, glow: true, opaque: true, simplify: 0.35, error: 0.004 },
   cafeset: { src: 'outdoor_table_chair_set_01/outdoor_table_chair_set_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.6 },
   chalkboard: { src: 'standing_chalkboard_01/standing_chalkboard_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.5 },
+  // Unverwechselbare Orte auf Ironworks und Frostline. lift: Modell um so viele Meter anheben (steht auf einem Podest oder
+  // Gestell, das places.ts zeichnet), tint: Farbfaktor für Vorlagen ohne Textur bzw. zu dunkle Texturen
+  fisher: { src: 'fisher.glb', fit: 'meters', length: 7.6, lift: 0.5, embed: true, opaque: true, glass: true, simplify: 0.8 },
+  press: { src: 'press.glb', fit: 'meters', height: 4.2, embed: true, tint: [2.6, 2.6, 2.6], tex: 1024 },
+  lathe: { src: 'lathe.glb', fit: 'meters', height: 0.92, lift: 0.48, embed: true },
+  anchor: { src: 'anchor.glb', fit: 'meters', height: 2.6, embed: true, node: /^HallAnchor_rust_/, simplify: 0.7, error: 0.004, tex: 512 },
+  cranehook: { src: 'hook.glb', fit: 'meters', height: 1.5, embed: true, simplify: 0.16, error: 0.006, tex: 1024 },
+  mammoth: { src: 'mammoth.glb', fit: 'meters', height: 3.1, lift: 1.05, embed: true, tint: [0.62, 0.5, 0.36], rough: 0.62, simplify: 0.17, error: 0.004 },
+  bunk: { src: 'bunk.glb', fit: 'meters', height: 1.85, embed: true, tex: 512 },
+  submarine: { src: 'submarine.glb', fit: 'meters', length: 6.4, lift: 0.55, embed: true, opaque: true, drop: /^Object_(4|14)$/, dark: /^Object_12$/, glow: true, simplify: 0.4, error: 0.003 },
+  oldgen: { src: 'oldgen.glb', fit: 'meters', height: 2.3, embed: true, simplify: 0.3, error: 0.004 },
+  microscope: { src: 'microscope.glb', fit: 'meters', height: 0.42, embed: true, opaque: true, simplify: 0.6, tex: 256 },
 };
 
 const srcDir = process.argv[2];
@@ -147,6 +159,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
       m.setExtension('KHR_materials_unlit', null);
       m.setRoughnessFactor(cfg.rough).setMetallicFactor(0);
     }
+  if (cfg.tint) for (const m of root.listMaterials()) m.setBaseColorFactor([...cfg.tint, 1]);
   if (cfg.twoSided) for (const m of root.listMaterials()) m.setDoubleSided(true);
   if (cfg.clear) for (const m of root.listMaterials()) if (cfg.clear.test(m.getName())) m.setAlphaMode('BLEND').setBaseColorTexture(null).setBaseColorFactor([0.75, 0.8, 0.82, 0.16]).setRoughnessFactor(0.06).setMetallicFactor(0).setNormalTexture(null).setMetallicRoughnessTexture(null);
   if (cfg.alphaCut) {
@@ -273,7 +286,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     }
   const size = [0, 1, 2].map((k) => max[k] - min[k]);
   const s = cfg.fit === 'unit' ? size.map((x) => 1 / x) : [1, 1, 1];
-  const o = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
+  const o = [(min[0] + max[0]) / 2, min[1] - (cfg.lift ?? 0), (min[2] + max[2]) / 2];
   for (const mesh of root.listMeshes())
     for (const prim of mesh.listPrimitives()) {
       const p = prim.getAttribute('POSITION');

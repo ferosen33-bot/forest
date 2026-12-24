@@ -61,7 +61,7 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Akazien', 'Acacia tree', 'evolveduk', 'https://sketchfab.com/3d-models/acacia-tree-bb14c2bb679b4d0bb1c578a27e2ddabf'],
   ['Birken', 'Birch tree', 'evolveduk', 'https://sketchfab.com/3d-models/birch-tree-aa842dffd9654d33b8b91170ce83c172'],
   ['Verschneite Tannen', 'Snow Pine Tree and Bush Pack LOWPOLY', 'sixonetwo', 'https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500'],
-  ['Rettungshubschrauber (ZE Outbreak)', 'Rescue Helicopter free low poly model', 'blueskinrulez', 'https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f'],
+  ['Rettungshubschrauber (ZE Outbreak, Frostline)', 'Rescue Helicopter free low poly model', 'blueskinrulez', 'https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f'],
   ['Kesselwagen (ZE Last Train)', 'Graffiti Railway Tank', 'Yaroslav Dubovikov', 'https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0'],
   ['Güterwagen (ZE Last Train)', 'Freight train car', 'Вячеслав', 'https://sketchfab.com/models/ca2084ce43a64a809be5ba0a0ec6cfa8'],
   ['Personenwagen (ZE Last Train, ZE Outbreak)', 'Passenger Car(Rail)', 'Lyskilde', 'https://sketchfab.com/models/1ec9ef29c1604487a2f498df7e744c88'],
@@ -88,6 +88,15 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Vorratskrüge (Dustfront)', 'Assorted Old Pots', 'Kigha', 'https://sketchfab.com/3d-models/assorted-old-pots-7795c6a5fa144bfcb1c33041c71eab00'],
   ['Wasserpfeife (Dustfront)', 'Hookah', 'Irina.Tuchna', 'https://sketchfab.com/3d-models/hookah-e14b842465864eada037488b7e4281f2'],
   ['Garwagen (Dustfront)', 'Street Food Vendor Challenge - Kokorec', 'Berk Gedik', 'https://sketchfab.com/3d-models/street-food-vendor-challenge-kokorec-141db37d07fc4ccba84ab5f38a8181b5'],
+  ['Fischkutter (Ironworks)', 'Fisher boat', 'Batuhan13', 'https://sketchfab.com/3d-models/fisher-boat-385b039e95754dca8d8c045ed0c515cf'],
+  ['Hydraulische Presse (Ironworks)', 'hydraulicpressStation', 'Bharath', 'https://sketchfab.com/3d-models/hydraulicpressstation-60fa8fdc21844122abe535b0d21a4a95'],
+  ['Drehbank (Ironworks)', 'Desk Lathe', 'Sergey Shavin', 'https://sketchfab.com/3d-models/desk-lathe-7b7ef0cdefdf4a0d9e483a026af98fd2'],
+  ['Schiffsanker (Ironworks)', 'Hall anchor', 'day9', 'https://sketchfab.com/3d-models/hall-anchor-2d365a25c01d47c099860274d149cd85'],
+  ['Kranhaken (Ironworks)', 'Crane Hook', 'Robert Voy', 'https://sketchfab.com/3d-models/crane-hook-c23de791ddab490e86c0a27cc2ef79a9'],
+  ['Etagenbetten (Frostline)', 'Bunk Bed', 'neverfollow81', 'https://sketchfab.com/3d-models/bunk-bed-3ddab7a93381496eba3c36677e777912'],
+  ['Tauchboot (Frostline)', 'Atlantic Explorer Submarine(glb)', 'JosephWPugsley', 'https://sketchfab.com/3d-models/atlantic-explorer-submarineglb-f1645a6ec3b54e81aed7b2c105cdd6e2'],
+  ['Alter Generator (Frostline)', 'Old diesel generator', 'Оrрндп ЯТG', 'https://sketchfab.com/3d-models/old-diesel-generator-aac2770d7c524c50a237d105111e4e5f'],
+  ['Mikroskope (Frostline)', 'FMB_Microscope_01', 'FreeMeshBase', 'https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085'],
 ];
 
 /** Geräusche unter CC BY 3.0 (Freesound, bezogen aus dem Datensatz FSD50K) */

@@ -295,6 +295,63 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
   ],
   hookah: [{ hx: 0.1, y0: 0, y1: 0.7, z0: -0.1, z1: 0.1 }],
 
+  fisher: [
+    { hx: 0.34, y0: 0, y1: 0.75, z0: -2.7, z1: 2.8 }, // Pallhölzer und Kiel
+    ...[-1.7, 1.7].flatMap((z) => pair(1.2, { hx: 0.07, y0: 0, y1: 1.55, z0: z - 0.07, z1: z + 0.07 })), // Stützen
+    { hx: 0.6, y0: 0.75, y1: 1.25, z0: -3.2, z1: 3.1 },
+    { hx: 1.0, y0: 1.25, y1: 1.6, z0: -3.6, z1: 3.3 },
+    { hx: 1.4, y0: 1.6, y1: 2.35, z0: -3.72, z1: 2.6 }, // Rumpf
+    { hx: 0.95, y0: 1.6, y1: 2.65, z0: 2.6, z1: 3.5 }, // Bug
+    { hx: 0.75, y0: 2.35, y1: 3.95, z0: 0.22, z1: 2.4 }, // Steuerhaus
+  ],
+  press: [
+    { x: -0.1, hx: 1.4, y0: 0, y1: 0.45, z0: -0.4, z1: 1.15 }, // Pressentisch
+    { x: 1.12, hx: 0.18, y0: 0.45, y1: 2.4, z0: -0.4, z1: 1.15 },
+    { x: -1.32, hx: 0.18, y0: 0.45, y1: 2.4, z0: -0.4, z1: 1.15 },
+    { x: -0.1, hx: 1.04, y0: 1.35, y1: 2.4, z0: -0.08, z1: 0.85 }, // Stößel
+    { x: -0.1, hx: 1.4, y0: 2.4, y1: 3.75, z0: -1.25, z1: 1.2 },
+  ],
+  lathe: [
+    { hx: 1.18, y0: 0, y1: 0.95, z0: -0.45, z1: 0.45 },
+    { x: -0.76, hx: 0.42, y0: 0.95, y1: 1.4, z0: -0.45, z1: 0.42 }, // Spindelkasten
+  ],
+  anchor: [
+    { hx: 0.66, y0: 0, y1: 1.1, z0: -0.2, z1: 0.2 },
+    { hx: 0.12, y0: 1.1, y1: 2.55, z0: -0.1, z1: 0.1 },
+  ],
+  cranehook: [
+    { hx: 0.14, y0: 0, y1: 0.45, z0: -0.1, z1: 0.1 },
+    { hx: 0.27, y0: 0.45, y1: 1.4, z0: -0.16, z1: 0.16 },
+  ],
+  bunk: [
+    { hx: 1.1, y0: 0.38, y1: 0.76, z0: -0.75, z1: 0.48 },
+    { hx: 1.1, y0: 1.42, y1: 1.74, z0: -0.75, z1: 0.48 },
+  ],
+  mammoth: [
+    { hx: 1.05, y0: 0, y1: 1.05, z0: -2.5, z1: 1.2 }, // Podest
+    // vier Beine, darüber Rumpf, Schädel und Stoßzähne (alles über Kopfhöhe)
+    { x: 0.35, hx: 0.12, y0: 1.05, y1: 2.55, z0: -1.72, z1: -1.45 },
+    { x: -0.3, hx: 0.12, y0: 1.05, y1: 2.55, z0: -2.12, z1: -1.8 },
+    { x: -0.27, hx: 0.12, y0: 1.05, y1: 2.55, z0: -0.25, z1: 0.02 },
+    { x: 0.28, hx: 0.12, y0: 1.05, y1: 2.55, z0: 0.18, z1: 0.48 },
+    { hx: 0.5, y0: 2.55, y1: 3.6, z0: -2.1, z1: 0.4 },
+    { hx: 0.36, y0: 2.7, y1: 3.95, z0: 0.4, z1: 1.2 },
+  ],
+  submarine: [
+    { hx: 1.1, y0: 0, y1: 0.55, z0: -1.5, z1: -1.2 }, // Gestell
+    { hx: 1.1, y0: 0, y1: 0.55, z0: 1.2, z1: 1.5 },
+    { hx: 1.22, y0: 0.55, y1: 1.0, z0: -1.72, z1: 1.72 }, // Tauchzellen
+    { hx: 1.25, y0: 1.0, y1: 2.2, z0: -2.8, z1: 2.7 },
+    { hx: 0.85, y0: 2.2, y1: 2.6, z0: -2.6, z1: 2.6 },
+  ],
+  oldgen: [
+    { hx: 1.0, y0: 0, y1: 0.9, z0: -1.3, z1: 0.78 },
+    { hx: 0.92, y0: 0.9, y1: 1.65, z0: -0.85, z1: 0.3 },
+    { hx: 0.55, y0: 1.65, y1: 2.05, z0: -0.4, z1: 0.3 },
+    { hx: 0.5, y0: 0.42, y1: 1.55, z0: 0.78, z1: 1.38 }, // Riemenscheibe
+  ],
+  microscope: [{ hx: 0.08, y0: 0, y1: 0.4, z0: -0.1, z1: 0.1 }],
+
   // --- Unverwechselbare Orte (prozedural, places.ts) ---
   gasroof: [
     { hx: 4, y0: 4.2, y1: 4.78, z0: -4.4, z1: 4.4 },
@@ -344,6 +401,120 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
   shop_records: SHOP,
   shop_pharmacy: SHOP,
   shop_fuel: SHOP,
+
+  // Ironworks (placesNord.ts)
+  furnace: [
+    { hx: 1.5, y0: 0, y1: 0.9, z0: -1.05, z1: 1.05 }, // Sockel
+    { hx: 1.15, y0: 0.9, y1: 5.2, z0: -0.5, z1: 0.5 }, // Schacht (Achteck)
+    { hx: 0.85, y0: 0.9, y1: 5.2, z0: -0.85, z1: 0.85 },
+    { hx: 1.45, y0: 2.05, y1: 2.35, z0: -0.7, z1: 0.7 }, // Windring
+    { hx: 0.95, y0: 2.05, y1: 2.35, z0: -1.05, z1: 1.2 },
+    { hx: 0.3, y0: 0.5, y1: 0.95, z0: 1.05, z1: 1.6 }, // Abstichrinne
+    { hx: 0.5, y0: 5.2, y1: 8, z0: -0.5, z1: 0.5 }, // Kamin
+    { x: 2.05, hx: 0.42, y0: 0, y1: 1.9, z0: -1.05, z1: -0.45 }, // Schaltschrank
+  ],
+  ladle: [
+    { hx: 1.0, y0: 0, y1: 0.6, z0: -2.0, z1: 0.35 }, // Pfannenwagen
+    { hx: 1.12, y0: 0.6, y1: 2.75, z0: -1.35, z1: -0.25 }, // Gießpfanne (Achteck)
+    { hx: 0.8, y0: 0.6, y1: 2.75, z0: -1.75, z1: 0.15 },
+    ...pair(1.1, { hx: 0.05, y0: 2.75, y1: 4, z0: -0.88, z1: -0.72 }), // Tragbügel
+    { hx: 1.16, y0: 4, y1: 4.22, z0: -0.9, z1: -0.7 },
+    { hx: 1.0, y0: 0, y1: 1.15, z0: 0.55, z1: 2.0 }, // Kokillen
+  ],
+  foundrycrane: [
+    { hx: 13.5, y0: 6.5, y1: 7.2, z0: -0.55, z1: 0.55 }, // Kranbrücke
+    ...pair(13.7, { hx: 0.15, y0: 6.2, y1: 6.5, z0: -12, z1: 12 }), // Kranbahn
+    { x: -4, hx: 0.75, y0: 6.12, y1: 6.5, z0: -0.65, z1: 0.65 }, // Katze
+  ],
+  freighter: [
+    { hx: 18.5, y0: 0, y1: 0.26, z0: 0, z1: 1.45 }, // Kaikante
+    { x: 3.75, hx: 14.75, y0: 0.26, y1: 3, z0: 0, z1: 1.12 }, // Rumpf, nach oben ausfallend
+    { x: 3.75, hx: 14.75, y0: 3, y1: 7, z0: 0, z1: 1.45 },
+    { x: -12.5, hx: 1.5, y0: 0.26, y1: 7, z0: 0, z1: 0.85 }, // Bug
+    { x: -15.5, hx: 1.5, y0: 0.26, y1: 7, z0: 0, z1: 0.45 },
+    { x: 12.6, hx: 5.4, y0: 7, y1: 13.2, z0: 0, z1: 1.0 }, // Deckshaus
+    ...[-9.5, 4.5, 14.5].map((x) => ({ x, hx: 0.2, y0: 0, y1: 0.55, z0: 1.65, z1: 2.05 })), // Poller
+  ],
+  shunter: [
+    ...[-2.7, 0, 2.7].map((z) => ({ hx: 1.0, y0: 0, y1: 0.8, z0: z - 0.5, z1: z + 0.5 })), // drei Achsen
+    { hx: 1.35, y0: 0.8, y1: 1.3, z0: -4.6, z1: 4.6 },
+    { hx: 0.85, y0: 1.3, y1: 2.75, z0: 0.35, z1: 4.1 }, // Vorbau
+    { hx: 1.35, y0: 1.3, y1: 3.75, z0: -2.0, z1: 0.35 }, // Führerhaus
+    { hx: 0.85, y0: 1.3, y1: 2.3, z0: -4.1, z1: -2.0 },
+  ],
+  bufferstop: [{ hx: 1.1, y0: 0, y1: 1.15, z0: -0.35, z1: 0.35 }],
+  workgate: [
+    ...pair(5.72, { hx: 0.28, y0: 0, y1: 6.6, z0: -0.28, z1: 0.28 }),
+    { hx: 5.44, y0: 5.2, y1: 6.6, z0: -0.22, z1: 0.22 },
+  ],
+  gatebooth: [
+    { hx: 0.85, y0: 0, y1: 2.6, z0: -0.85, z1: 0.85 },
+    { x: -1.25, hx: 0.14, y0: 0, y1: 1.1, z0: -0.14, z1: 0.14 }, // Schranke
+  ],
+  containerbar: [
+    { hx: 3.03, y0: 0, y1: 2.59, z0: -1.22, z1: -0.4 }, // Rückwand mit Regal
+    { hx: 3.03, y0: 0, y1: 0.16, z0: -0.4, z1: 0.85 },
+    { hx: 3.03, y0: 2.45, y1: 2.59, z0: -0.4, z1: 1.22 },
+    { hx: 1.575, y0: 0, y1: 1.08, z0: 0.7, z1: 1.22, x: -0.175 }, // Tresen, links daneben der Zugang
+    { hx: 0.8, y0: 0, y1: 2.45, z0: -0.4, z1: 1.22, x: 2.2 }, // geschlossener Teil
+    { hx: 2.2, y0: 2.45, y1: 2.53, z0: 1.22, z1: 2.3, x: -0.8 }, // hochgeklappte Wand als Vordach
+    { hx: 2.35, y0: 2.59, y1: 3.31, z0: 1.1, z1: 1.2, x: -0.8 }, // Leuchtschild
+    ...[-1.3, -0.3, 0.7].map((x) => ({ x, hx: 0.17, y0: 0, y1: 0.72, z0: 1.5, z1: 1.84 })), // Hocker
+  ],
+  leverframe: [{ hx: 1.7, y0: 0, y1: 1.0, z0: -0.35, z1: 0.35 }],
+  controldesk: [
+    { hx: 1.5, y0: 0, y1: 0.78, z0: -0.4, z1: 0.45 },
+    { hx: 1.5, y0: 0.78, y1: 1.12, z0: -0.4, z1: 0 },
+  ],
+
+  // Frostline (placesNord.ts)
+  growrack: [{ hx: 1.3, y0: 0, y1: 2.25, z0: -0.38, z1: 0.38 }],
+  growbed: [{ hx: 0.6, y0: 0, y1: 0.8, z0: -2, z1: 2 }],
+  icecores: [{ hx: 3, y0: 0, y1: 2.2, z0: -1, z1: 1 }],
+  labbench: [
+    { hx: 2, y0: 0, y1: 1, z0: -1, z1: 1 },
+    { hx: 1.9, y0: 1, y1: 1.5, z0: -0.14, z1: 0.14 }, // Reagenzienbord
+  ],
+  derrick: [
+    ...[-1.9, 1.9].flatMap((z) => pair(1.9, { hx: 0.14, y0: 0, y1: 3.2, z0: z - 0.14, z1: z + 0.14 })),
+    { hx: 2.05, y0: 3.2, y1: 3.45, z0: -2.05, z1: 2.05 }, // Arbeitsbühne
+    { hx: 0.7, y0: 0, y1: 2.0, z0: -0.7, z1: 0.7 }, // Bohrantrieb
+    { hx: 0.12, y0: 2.0, y1: 3.2, z0: -0.12, z1: 0.12 },
+    { hx: 1.6, y0: 0, y1: 1.45, z0: 1.0, z1: 1.76 }, // Spülpumpe
+  ],
+  igloo: [
+    { hx: 1.62, y0: 0, y1: 0.8, z0: -0.72, z1: 0.72 },
+    { hx: 0.72, y0: 0, y1: 0.8, z0: -1.62, z1: 1.62 },
+    { hx: 1.22, y0: 0, y1: 1.25, z0: -1.22, z1: 1.22 },
+    { hx: 0.62, y0: 1.25, y1: 1.68, z0: -0.62, z1: 0.62 },
+    { hx: 0.6, y0: 0, y1: 1.02, z0: 1.62, z1: 2.4 }, // Eingang
+  ],
+  snowman: [
+    { hx: 0.4, y0: 0, y1: 0.72, z0: -0.4, z1: 0.4 },
+    { hx: 0.28, y0: 0.72, y1: 1.22, z0: -0.28, z1: 0.28 },
+    { hx: 0.19, y0: 1.22, y1: 1.9, z0: -0.19, z1: 0.19 },
+  ],
+  snowfort: [
+    { hx: 2, y0: 0, y1: 1.0, z0: 0.35, z1: 1.0 },
+    ...pair(1.7, { hx: 0.3, y0: 0, y1: 1.0, z0: -1, z1: 0.35 }),
+  ],
+  signpost: [{ hx: 0.08, y0: 0, y1: 3.9, z0: -0.08, z1: 0.08 }],
+  bunkerdoor: [
+    { hx: 3.4, y0: 0, y1: 6.4, z0: 0, z1: 0.45 },
+    ...pair(3.95, { hx: 0.55, y0: 0, y1: 6.4, z0: 0, z1: 0.9 }),
+    { hx: 3.4, y0: 5.2, y1: 6.4, z0: 0.45, z1: 0.9 },
+  ],
+  polarbar: [
+    { hx: 2.15, y0: 0, y1: 2.2, z0: -0.95, z1: -0.6 }, // Rückwandregal
+    { hx: 2.15, y0: 0, y1: 1.05, z0: 0.35, z1: 0.95 }, // Tresen
+    { hx: 2.15, y0: 2.3, y1: 2.8, z0: 0.55, z1: 0.75 }, // Leuchtschild
+    ...pair(2.09, { hx: 0.06, y0: 1.05, y1: 2.3, z0: 0.59, z1: 0.71 }),
+    ...[-1.4, -0.4, 0.6, 1.5].map((x) => ({ x, hx: 0.17, y0: 0, y1: 0.72, z0: 1.18, z1: 1.52 })), // Hocker
+  ],
+  radarconsole: [
+    { hx: 1.5, y0: 0, y1: 0.8, z0: -0.45, z1: 0.45 },
+    { hx: 1.5, y0: 0.8, y1: 1.35, z0: -0.45, z1: 0.05 },
+  ],
 };
 
 /** Oberflächenmaterial der Kollisionskörper (Einschläge, Durchschlag, Schritte). */
@@ -405,6 +576,16 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   cafeset: 'wood',
   chalkboard: 'wood',
   hookah: 'metal',
+  fisher: 'wood',
+  press: 'metal',
+  lathe: 'metal',
+  anchor: 'metal',
+  cranehook: 'metal',
+  bunk: 'metal',
+  mammoth: 'concrete',
+  submarine: 'metal',
+  oldgen: 'metal',
+  microscope: 'metal',
   gasroof: 'metal',
   pricesign: 'metal',
   dyeworks: 'plaster',
@@ -419,6 +600,29 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   shop_records: 'metal',
   shop_pharmacy: 'metal',
   shop_fuel: 'metal',
+  furnace: 'metal',
+  ladle: 'metal',
+  foundrycrane: 'metal',
+  freighter: 'metal',
+  shunter: 'metal',
+  bufferstop: 'metal',
+  workgate: 'metal',
+  gatebooth: 'metal',
+  containerbar: 'metal',
+  leverframe: 'metal',
+  controldesk: 'metal',
+  growrack: 'metal',
+  growbed: 'wood',
+  icecores: 'metal',
+  labbench: 'metal',
+  derrick: 'metal',
+  igloo: 'snow',
+  snowman: 'snow',
+  snowfort: 'snow',
+  signpost: 'wood',
+  bunkerdoor: 'metal',
+  polarbar: 'wood',
+  radarconsole: 'metal',
 };
 
 /** Geparkte Autos (siehe MapBuilder.parkVehicles). */
@@ -427,4 +631,6 @@ export const CAR_PARTS = { car_sedan: COVER_PARTS.car_sedan, van: COVER_PARTS.va
 export const isCoverProp = (kind: string): kind is CoverPropKind => kind in COVER_PARTS;
 
 /** prozedural gezeichnete Orte (apps/web/src/game/render/places.ts) */
-export const PLACE_KINDS: readonly PlaceKind[] = ['gasroof', 'pricesign', 'dyeworks', 'kiln', 'citygate', 'parasol', 'metrohall', 'yatai', 'ramenbar', 'shop_laundry', 'shop_flowers', 'shop_records', 'shop_pharmacy', 'shop_fuel'];
+export const PLACE_KINDS: readonly PlaceKind[] = ['gasroof', 'pricesign', 'dyeworks', 'kiln', 'citygate', 'parasol', 'metrohall', 'yatai', 'ramenbar', 'shop_laundry', 'shop_flowers', 'shop_records', 'shop_pharmacy', 'shop_fuel',
+  'furnace', 'ladle', 'foundrycrane', 'freighter', 'shunter', 'bufferstop', 'workgate', 'gatebooth', 'containerbar', 'leverframe', 'controldesk',
+  'growrack', 'growbed', 'icecores', 'labbench', 'derrick', 'igloo', 'snowman', 'snowfort', 'signpost', 'bunkerdoor', 'polarbar', 'radarconsole'];

@@ -5,7 +5,7 @@ import { MapBuilder, type Area } from './builder';
  * FROSTLINE – verschneite Forschungs- und Militäranlage auf zwei Ebenen. Südwesten = Angreifer, Nordosten = Verteidiger.
  *
  * A (Radarplateau, außen): Gratweg und Auffahrt · Quartier (Obergeschoss, Balkon über dem Plateau) · Generatorraum vom Innenhof.
- * B (Labor, innen): Servicetunnel und Lobby · Korridor vom Innenhof · Brücke über den Innenhof auf die Laborgalerie.
+ * B (Labor, innen): Servicetunnel und Gewächshaus · Korridor vom Innenhof · Brücke über den Innenhof auf die Laborgalerie.
  * Verteidiger: Radarkontrolle mit Fenstern auf A, Funkraum mit Gang zur Laborgalerie.
  */
 const UP = 4.2; // Fußboden der Obergeschosse
@@ -24,7 +24,7 @@ export function buildFrostline() {
     { x0: -28, z0: -32, x1: -16, z1: -20, roof: 4.4, roofMat: 'metal_dark', mat: 'metal_grate' }, // Generatorraum
     { x0: -30, z0: 40, x1: -16, z1: 48, mat: 'snow' }, // Tunnelzugang
     { x0: -16, z0: 40, x1: 46, z1: 48, roof: 3.2, roofMat: 'concrete_dark', mat: 'concrete' }, // Servicetunnel
-    { x0: 34, z0: 20, x1: 46, z1: 40, roof: 4.2, roofMat: 'concrete_dark', mat: 'tile' }, // B-Lobby
+    { x0: 34, z0: 20, x1: 46, z1: 40, roof: 4.2, roofMat: 'concrete_dark', mat: 'tile' }, // Gewächshaus
     { x0: 26, z0: -8, x1: 54, z1: 20, roof: UP + ROOM, roofMat: 'concrete', mat: 'tile', base: 'concrete', rise: 2 }, // B Labor
     { x0: 16, z0: -4, x1: 26, z1: 6, roof: UP + ROOM, roofMat: 'concrete_dark', mat: 'concrete', base: 'concrete', rise: 2 }, // Korridor, darüber der Zugang zur Laborgalerie
     { x0: 28, z0: -58, x1: 56, z1: -40, mat: 'concrete' }, // CT-Spawn Kommandobunker-Vorplatz
@@ -131,14 +131,20 @@ export function buildFrostline() {
   b.block(-56, 2, -53, 3.2, 1.2, 'concrete');
   // Innenhof: Generatoren, Container, Schneewehen
   b.container(-6, 8, 'z', 'container_red');
-  b.block(4, -14, 8, -10, 1.6, 'metal_dark'); // Generator
+  b.decor('derrick', 6, 0, -12, { yaw: 0 }); // Bohrturm
   b.crateStack(10, 14, 1.3, 2);
   b.crate(-12, -18, 1.2);
-  b.block(-14, 18, -10, 20, 0.9, 'concrete');
-  // Labor: Tische, Geräte, Glaswand
-  b.block(32, 4, 36, 6, 1.0, 'metal');
-  b.block(44, 4, 48, 6, 1.0, 'metal');
-  b.block(38, -4, 40, 2, 2.2, 'metal_dark');
+  b.decor('snowfort', -12, 0, 19, { yaw: Math.PI });
+  b.decor('snowman', -8.7, 0, 18.9, { yaw: 0.4 });
+  // Labor: Labortische, Eiskernlager, Mammutskelett auf dem Podest, Glaswand
+  for (const x of [34, 46]) b.decor('labbench', x, 0, 5, { yaw: 0 });
+  for (const [x, z, yaw] of [[33.1, 5.62, 0.3], [47.1, 4.4, 3.4], [35.35, 4.45, 2.9]]) b.decor('microscope', x, 1, z, { yaw });
+  b.decor('icecores', 39, 0, -1, { yaw: Math.PI / 2 });
+  b.decor('mammoth', 40.65, 0, 8.2, { yaw: Math.PI / 2 });
+  // Gewächshaus zwischen Servicetunnel und Labor
+  for (const z of [23.2, 26.1, 29, 31.9, 34.8]) b.decor('growrack', 45.55, 0, z, { yaw: -Math.PI / 2 });
+  b.decor('growrack', 34.45, 0, 24, { yaw: Math.PI / 2 });
+  for (const z of [26.4, 33.4]) b.decor('growbed', 40, 0, z, { yaw: 0 });
   // Glaswand des Labors: acht Scheiben zwischen schlanken Pfosten
   b.box(30, 3.1, 12.02, 42, 3.2, 12.18, 'metal_dark');
   b.box(30, 0, 12.02, 42, 0.08, 12.18, 'metal_dark');
@@ -146,7 +152,8 @@ export function buildFrostline() {
   for (let k = 0; k < 8; k++) b.panes('x', 30.08 + k * 1.49, 31.49 + k * 1.49, 12.1, 0.08, 3.1);
   b.crateStack(50, 16, 1.2, 1);
   // Hangar & Spawn
-  b.block(43, -30, 49, -22, 1.8, 'metal_dark'); // Schneemobil-Kiste
+  b.decor('submarine', 46, 0, -26, { yaw: 0 }); // Forschungstauchboot
+  b.decor('bunkerdoor', 42, 0.12, -58, { yaw: 0 }); // Tor des Kommandobunkers
   b.crateStack(34, -46, 1.3, 2);
   b.crateStack(-55, 55, 1.3, 2);
   b.crate(-52, 10, 1.2);
@@ -180,7 +187,7 @@ export function buildFrostline() {
   b.callout('Servicetunnel', -16, 40, 46, 48);
   b.callout('Tunnelzugang', -30, 40, -16, 48);
   b.callout('Weg zum Innenhof', -42, 18, -16, 40);
-  b.callout('Lobby', 34, 20, 46, 40);
+  b.callout('Gewächshaus', 34, 20, 46, 40);
   b.callout('Korridor', 16, -4, 26, 6);
   b.callout('CT-Hof', 8, -50, 32, -24);
   b.callout('Labor', 26, -8, 54, 20);
@@ -213,9 +220,9 @@ export function buildFrostline() {
   };
   put(UP, [
     // Schlafsaal
-    ['daybed', -31.2, 17.4, E],
-    ['daybed', -31.2, 13.6, E],
-    ['daybed', -31.2, 9.8, E],
+    ['bunk', -31.1, 17.4, E],
+    ['bunk', -31.1, 13.6, E],
+    ['bunk', -31.1, 9.8, E],
     ['milcrate', -30.7, 15.5, E],
     ['milcrate', -30.7, 11.7, E],
     ['cabinet', -43.4, 11.8, W],
@@ -230,24 +237,23 @@ export function buildFrostline() {
     ['table_round', -36.6, -2.9, N],
     ['stool', -37.6, -2.9, N],
     ['stool', -35.6, -2.9, N],
-    ['daybed', -42.8, 7.4, W],
-    ['daybed', -42.8, 17.2, W],
+    ['bunk', -42.95, 6.5, W],
+    ['bunk', -42.95, 17.6, W],
     ['vending', -34, -9.5, N],
     ['vending', -32.9, -9.5, N],
-    ['sofa', -31.1, 1.6, E],
-    ['cabinet', -34, 3.4, S],
+    ['polarbar', -32.5, 2.72, S], // Bar „Zum Eisbären“
     // Nordraum und Gang
     ['milcrate', -32.6, -18, E],
     ['toolchest', -43.4, -14, W],
     ['bench', -23, -5.5, N],
     // Radarkontrolle
-    ['desk', -24, -47.2, N],
-    ['armchair', -24, -45.8, S],
+    ['radarconsole', -24, -47.35, N],
+    ['armchair', -24, -46, S],
     ['desk', -21, -46.2, E],
     ['cabinet', -23, -34.4, S],
     // Funkraum und Gang
-    ['desk', 37.2, -31, E],
-    ['armchair', 35.8, -31, W],
+    ['radarconsole', 37.4, -30.6, E],
+    ['armchair', 36, -30.6, W],
     ['desk', 37.2, -27, E],
     ['armchair', 35.8, -27, W],
     ['cabinet', 24.5, -30, W],
@@ -269,10 +275,10 @@ export function buildFrostline() {
     ['sofa', 35, 34, W],
     ['coffeetable', 36.6, 34, N],
     ['vending', 34.5, 30, W],
-    ['cabinet', 34.5, 24.4, W],
     ['toolchest', 51.6, -14, E],
     ['milcrate', 51.4, -18, E],
     ['tyres', 41, -36, N],
+    ['oldgen', -18.2, -30.5, N],
   ]);
   b.decor('rug', -36.4, UP, 12, { yaw: 0, size: { x: 2.6, y: 0.012, z: 6 }, color: 0x2f4a68 });
   // Pfeiler gliedern die großen Räume und geben Deckung
@@ -290,11 +296,19 @@ export function buildFrostline() {
   b.crate(-27, -46.6, 1.1, UP);
   b.crate(27, -24, 1.1, UP);
   b.crate(24.6, -3, 1.1, UP);
-  b.decor('radar', -41, 4.2, -39, { size: { x: 4, y: 4, z: 4 } });
+  // Radarkuppel auf dem Plateau, drehendes Suchradar auf dem Dach der Radarkontrolle
+  b.decor('dome', -41, 4.2, -39, { size: { x: 2.8, y: 0, z: 0 } });
+  b.decor('radar', -24, 9.6, -41, { size: { x: 4, y: 4, z: 4 } });
+  b.decor('situation', -24, UP + 2.05, -47.98, { yaw: 0 });
+  // Landeplatz mit abgestelltem Rettungshubschrauber, Wegweiser an der Gabelung, Iglu
+  b.decor('helipad', -51.4, 0, 39.6, { size: { x: 5.9, y: 0, z: 0 } });
+  b.decor('vehicle', -51.4, 0, 39.2, { yaw: 0, text: 'parked' });
+  b.decor('signpost', -28.4, 0, 40.2, { yaw: 0 });
+  b.decor('igloo', -20.6, 0, 35, { yaw: -Math.PI / 2 });
   b.decor('antenna', 0, 10, 30);
   b.decor('antenna', 50, 8, -50);
   for (const [x, z] of [
-    [-50, 40],
+    [-57, 45.4],
     [-52, 0],
     [-36, -34],
     [0, 20],
@@ -313,8 +327,8 @@ export function buildFrostline() {
   ])
     b.decor('snowbank', x, 0, z, { size: { x: s * 1.8, y: s * 0.45, z: s } });
   for (const [x, z] of [
-    [-55, 44],
-    [-56, 32],
+    [-56.6, 51],
+    [-56.6, 31.4],
     [14, -40],
     [-24, -56],
     [-45.4, 13],

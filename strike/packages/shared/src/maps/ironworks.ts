@@ -56,6 +56,8 @@ export function buildIronworks() {
     stairwell(34, 46, 46, 50),
   ];
   b.layout(areas, { mats: ['brick', 'metal', 'concrete', 'metal_dark'], hMin: 8, hMax: 14, trim: 'metal_dark' }, 'concrete');
+  // Der Frachter liegt hinter der Kaimauer: Bebauung dort nur so hoch wie seine Bordwand
+  b.lowerRoofs(-16, -64, 20, -60, 7);
 
   // Halle A: Säulen, Regale, Kisten
   for (const [x, z] of [
@@ -66,11 +68,16 @@ export function buildIronworks() {
     [-28, -34],
   ])
     b.block(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 8, 'metal_dark', 0, { style: 'pillar' });
-  b.block(-41, -42, -39, -38, 3.2, 'metal', 0); // Regal
-  b.crateStack(-33, -40, 1.4, 2);
+  // Gießhalle: Schmelzofen an der Ostwand, Rinne zur Gießpfanne mit Kokillen, darüber der Hallenkran
+  b.decor('furnace', -23.25, 0, -43, { yaw: -Math.PI / 2 });
+  b.decor('ladle', -40, 0, -40, { yaw: 0 });
+  b.decor('meltchannel', -25, 0, -43, { to: { x: -38.7, y: 0, z: -41.1 } });
+  b.decor('foundrycrane', -36, 0, -40.8, { yaw: 0 });
+  b.decor('cranehook', -40, 4.23, -40.8, { yaw: 0 });
+  b.crateStack(-33, -38.6, 1.4, 2);
   b.crateStack(-46, -29, 1.2, 1);
   b.container(-30, -30, 'x', 'container_yellow');
-  b.barrels(-24.2, -44);
+  b.barrels(-24.2, -38.2);
   // Hallentore (Durchgänge mit Sturz)
   b.box(-50, 4.2, -26.5, -46, 8, -25.6, 'metal_dark', { noCollide: true });
   // Leitstand: Treppe vom Dock, Fenster und Tür zur Galerie
@@ -129,7 +136,8 @@ export function buildIronworks() {
   b.stairs(26, -29.8, 30, -18.4, 0, UP, 'z', 1, 'metal_dark', 14);
   // Gleisfeld: zwei Gleise mit abgestellten Wagen
   for (const x of [-4, 4]) b.decor('track', x, 0, -29.4, { to: { x, y: 0, z: 35.4 } });
-  b.decor('wagon', 4, 0, -21, { yaw: 0 });
+  b.decor('shunter', 4, 0, -21, { yaw: 0 }); // Werkslok
+  for (const x of [-4, 4]) for (const [z, yaw] of [[-29.45, 0], [35.4, Math.PI]]) b.decor('bufferstop', x, 0, z, { yaw });
   b.decor('wagon', 4, 0, 9, { yaw: Math.PI });
   b.decor('railtank', -4, 0, 21, { yaw: 0 });
   b.container(0, -3, 'x', 'container_green');
@@ -169,16 +177,18 @@ export function buildIronworks() {
   b.container(30, 20, 'z', 'container_red');
   b.container(30, 20, 'z', 'container_blue', 2.6);
   b.container(44, 30, 'x', 'container_green');
-  b.container(46, 16, 'z', 'container_yellow');
+  b.decor('containerbar', 46, 0, 16, { yaw: -Math.PI / 2 }); // Hafenbar im Container, Tresen nach Westen
   b.crateStack(38, 22, 1.4, 2);
   b.crate(24, 36, 1.2);
   b.barrels(52, 38);
   // Kranhof & Kai
   b.container(47, -20, 'z', 'container_blue');
-  b.crateStack(43, -4, 1.3, 2);
+  b.decor('fisher', 43.4, 0, -3.5, { yaw: 0 }); // Fischkutter zur Reparatur auf Pallhölzern
   b.container(0, -54, 'x', 'container_red');
   b.container(-14, -56, 'x', 'container_green');
   b.crateStack(18, -52, 1.3, 2);
+  b.decor('freighter', 1.5, 0, -60, { yaw: 0 });
+  b.decor('anchor', -11, 2.92, -58.62, { yaw: 0 });
   b.crateStack(24, -38, 1.2, 1);
   // Einrichtung: Möbel mit dem Rücken zur Wand (Vorderseite lokal +z)
   const N = 0,
@@ -192,15 +202,15 @@ export function buildIronworks() {
     ['generator', -38.6, 8.6, S],
     ['tyres', -34.8, 8.9, N],
     ['milcrate', -31, 9.3, S],
-    ['desk', -29, -13.4, N],
+    ['lathe', -29, -13.45, N],
+    ['toolchest', -32, -13.5, N],
     ['milcrate', -36.6, -13.4, N],
     ['milcrate', -48.9, -36, W],
   ]);
-  put(0.785, [['toolchest', -29.5, -13.5, N]]);
   put(UP, [
     // Leitstand
-    ['desk', -54, -53.3, N],
-    ['armchair', -54, -51.9, S],
+    ['controldesk', -54, -53.5, N],
+    ['armchair', -54, -52.1, S],
     ['cabinet', -57.6, -49, W],
     ['stool', -52, -47, N],
     // Rohrgang, Werkhalle oben
@@ -208,6 +218,7 @@ export function buildIronworks() {
     ['toolchest', -35.7, -18, W],
     ['cabinet', -39.6, -11, W],
     // Stellwerk
+    ['leverframe', 16.95, -15.3, W],
     ['desk', 20, -17.4, N],
     ['armchair', 20.4, -15.9, S],
     ['sofa', 23.5, -8.2, E],
@@ -228,14 +239,19 @@ export function buildIronworks() {
     ['stool', 58, 43.6, N],
   ]);
   b.crate(-37.6, 6.2, 1.2);
-  b.crateStack(-31, 1, 1.4, 2);
+  b.decor('press', -31, 0, 1, { yaw: N }); // hydraulische Presse
   b.crate(-38.9, -13, 1.1, UP);
   b.crate(-31, -24.6, 1.1, UP);
   b.crate(25.2, -17, 1.1, UP);
   b.crate(59.2, 10.8, 1.1, UP);
   b.crate(55.2, 28.6, 1.1, UP);
   b.crate(47, 49, 1.1, UP);
+  b.decor('trackboard', 20, UP + 1.85, -17.99, { yaw: 0 }); // Gleisbild
+  // Lichterketten der Hafenbar
+  for (const [z0, x1, z1] of [[13.1, 31.2, 18.2], [18.9, 31.2, 21.6]]) b.decor('festoon', 44.9, 4.05, z0, { to: { x: x1, y: 5.1, z: z1 } });
   // T-Spawn & Dock
+  b.decor('workgate', -52, 0, 35.6, { yaw: 0 });
+  b.decor('gatebooth', -44.9, 0, 36.95, { yaw: 0 });
   b.container(-44, 48, 'z', 'container_yellow');
   b.crateStack(-53, 14, 1.3, 2);
   b.barrels(-50, -4);
@@ -243,7 +259,7 @@ export function buildIronworks() {
 
   // Birken, die sich auf dem alten Werksgelände angesiedelt haben
   for (const [x, z] of [
-    [-56.4, 34],
+    [-56.8, 57],
     [-56.6, -23.6],
     [-14.4, 28.2],
     [14.4, -27.6],
@@ -372,7 +388,7 @@ export function buildIronworks() {
   // Müllcontainer an Wänden (Kollision = Modellmaße, siehe builder.ts)
   b.decor('dumpster', -57.4, 0, 4, { yaw: Math.PI / 2 });
   b.decor('dumpster', 40, 0, 39.4, { yaw: Math.PI });
-  b.decor('dumpster', 8, 0, -59.4, { yaw: 0 });
+  b.decor('dumpster', -6, 0, -48.6, { yaw: Math.PI });
   b.decor('dumpster', -35.4, 0, 58, { yaw: -Math.PI / 2 });
   b.furnishInteriors();
   return b.def;

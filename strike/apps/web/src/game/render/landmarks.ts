@@ -599,6 +599,7 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     }
     for (let i = 0; i < 14; i++) {
       const x = -60 + i * 9 + rnd(i, 8) * 4;
+      if (x > 25) break; // sonst ragen die Schollen in die Spielfläche
       for (const s of [-1, 1])
         kit.add(ice, new THREE.IcosahedronGeometry(1, 0), [s * (11 + rnd(i, 9) * 4), 1, x], [rnd(i, 10) * 3, rnd(i, 11) * 3, 0], [4, 2.5 + rnd(i, 12) * 2, 5]);
     }

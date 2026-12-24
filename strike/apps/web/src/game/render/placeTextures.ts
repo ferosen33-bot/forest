@@ -1,67 +1,13 @@
 import * as THREE from 'three';
-import { hash32 } from '@strike/shared';
+import { COND, SANS, SERIF, disc, fill, rnd, text, tube, type Cell, type Ctx, type Paint } from './placeInk';
+import { ARCTIC, INDUSTRIAL } from './placeSigns';
 
 /**
  * Schrift und Bilder der unverwechselbaren Orte: ein Atlas je Map-Thema (Canvas, zur Laufzeit gezeichnet, alle Namen
  * erfunden), dazu die Mosaikfliese. So brauchen alle Tafeln zusammen zwei Draw Calls (leuchtend, gedruckt).
  */
-export type AtlasTheme = 'neon' | 'desert';
-
-type Ctx = CanvasRenderingContext2D;
-type Paint = (c: Ctx, w: number, h: number) => void;
-interface Cell {
-  w: number;
-  h: number;
-  paint: Paint;
-}
-
-const SANS = "'Arial Black', 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif";
-const COND = "'Arial Narrow', 'Roboto Condensed', 'DejaVu Sans Condensed', Arial, sans-serif";
-const SERIF = "Georgia, 'Times New Roman', 'DejaVu Serif', serif";
-const rnd = (...k: number[]) => (hash32(...(k as [number, number, number])) % 10000) / 10000;
-
-function text(c: Ctx, s: string, x: number, y: number, maxW: number, size: number, font = SANS, align: CanvasTextAlign = 'center', weight = '700') {
-  c.font = `${weight} ${size}px ${font}`;
-  const w = c.measureText(s).width;
-  if (w > maxW) c.font = `${weight} ${Math.floor((size * maxW) / w)}px ${font}`;
-  c.textAlign = align;
-  c.textBaseline = 'middle';
-  c.fillText(s, x, y);
-}
-const fill = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
-  c.fillStyle = col;
-  c.fillRect(x, y, w, h);
-};
-function disc(c: Ctx, col: string, x: number, y: number, r: number) {
-  c.fillStyle = col;
-  c.beginPath();
-  c.arc(x, y, r, 0, 7);
-  c.fill();
-}
-/** Neonröhre: farbiger Schein, heller Kern */
-function tube(c: Ctx, s: string, x: number, y: number, maxW: number, size: number, col: string) {
-  c.save();
-  c.font = `700 ${size}px ${SANS}`;
-  const w = c.measureText(s).width;
-  if (w > maxW) c.font = `700 ${Math.floor((size * maxW) / w)}px ${SANS}`;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineJoin = 'round';
-  c.shadowColor = c.strokeStyle = col;
-  for (const [b, l] of [
-    [24, 8],
-    [10, 6],
-  ] as const) {
-    c.shadowBlur = b;
-    c.lineWidth = l;
-    c.strokeText(s, x, y);
-  }
-  c.shadowBlur = 4;
-  c.lineWidth = 2.5;
-  c.strokeStyle = '#ffffff';
-  c.strokeText(s, x, y);
-  c.restore();
-}
+export type AtlasTheme = 'neon' | 'desert' | 'industrial' | 'arctic';
+export const atlasTheme = (theme: string): AtlasTheme => (theme === 'neon' || theme === 'industrial' || theme === 'arctic' ? theme : 'desert');
 
 /** Leuchtkasten eines Ladens: heller Verlauf mit Schrift und kleinem Zeichen links */
 const shopHeader =
@@ -456,7 +402,7 @@ const DESERT: Record<string, Cell> = {
   },
 };
 
-const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT };
+const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT, industrial: INDUSTRIAL, arctic: ARCTIC };
 const SIZE = 2048,
   PAD = 4;
 const placed = new Map<AtlasTheme, Map<string, [number, number]>>();
