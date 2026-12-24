@@ -879,6 +879,8 @@ export class BotBrain {
       const mode = sim.mode as unknown as BombMode;
       const sites = sim.map.bombsites;
       const siteIdx = mode.attackSite();
+      // Auslosung der Runde: hängt auch am Match, sonst liefe jedes Match nach demselben Plan ab
+      const roll = (salt: number) => hash32(sim.seed, mode.round, salt) >>> 9;
       if (mode.phase === 'planted') {
         const bp = mode.bomb.pos;
         const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
@@ -913,7 +915,7 @@ export class BotBrain {
           return way ?? { pos: c, use: inSite && p.move.onGround, walk: false };
         }
         // Begleiter: meist mit der Bombe, je nach Runde drücken 1–2 den anderen Platz (bindet Verteidiger)
-        const split = hash32(mode.round, 313) % 3; // 0: alle zusammen, 1: einer, 2: zwei am anderen Platz
+        const split = roll(313) % 3; // 0: alle zusammen, 1: einer, 2: zwei am anderen Platz
         const others = [...sim.players.values()].filter((o) => o.team === 1 && o.bot && !o.hasBomb).sort((a, b) => a.id - b.id);
         const oi = others.indexOf(p);
         const lurk = sites.length > 1 && oi >= 0 && oi < split && now - mode.roundStart < 45;
@@ -921,14 +923,16 @@ export class BotBrain {
         const tc = { x: (tgt.zone.min.x + tgt.zone.max.x) / 2, y: tgt.zone.min.y + 1, z: (tgt.zone.min.z + tgt.zone.max.z) / 2 };
         const off = ((p.id * 37) % 7) - 3;
         // Zange: in zwei von drei Runden kommen zwei der Begleiter auf einem anderen Weg zum selben Platz
-        const flank = !lurk && hash32(mode.round, 577) % 3 > 0 && oi >= others.length - 2;
+        const flank = !lurk && roll(577) % 3 > 0 && oi >= others.length - 2;
         const way = this.attackWay(lurk ? (siteIdx + 1) % sites.length : siteIdx, mode, flank ? 1 : 0, now, lurk);
         return way ?? { pos: { x: tc.x + off, y: tc.y, z: tc.z - off }, walk: false };
       }
       // Verteidiger: gleichmäßig auf die Plätze aufteilen, in Anlaufrichtung der Angreifer schauen
       const mates = [...sim.players.values()].filter((o) => o.team === 2 && o.bot).sort((a, b) => a.id - b.id);
       const ord = Math.max(0, mates.indexOf(p));
-      let si = ord % Math.max(1, sites.length);
+      // bei ungerader Zahl steht auf einem Platz einer mehr: jede Runde ausgelost, sonst wäre Platz A immer stärker besetzt
+      const own = (ord + (mates.length % 2 ? roll(167) : 0)) % Math.max(1, sites.length);
+      let si = own;
       // Callout: Angreifer an einem Platz gesichtet → alle außer dem Anker des eigenen Platzes rotieren dorthin
       const intel = INTEL.get(sim)?.[2];
       if (intel && now - intel.t < 12 && ord >= sites.length) {
@@ -952,14 +956,14 @@ export class BotBrain {
       // Haltepunkt: vom Platzzentrum ein Stück Richtung Anlauf (Engstelle im Blick, Angreifer kommen einzeln)
       // Mitspieler am selben Platz bewachen verschiedene Zugänge, jede Runde anders verteilt
       const routes = siteRoutes(sim.map, sim.nav, si);
-      const slot = Math.floor(ord / Math.max(1, sites.length)) + (si === ord % Math.max(1, sites.length) ? 0 : 2);
-      const ri = routes.length ? (slot + hash32(mode.round, 71 + si)) % Math.min(routes.length, 3) : 0;
+      const slot = Math.floor(ord / Math.max(1, sites.length)) + (si === own ? 0 : 2);
+      const ri = routes.length ? (slot + roll(71 + si)) % Math.min(routes.length, 3) : 0;
       const entry = routes[ri]?.entry ?? null;
       // Aufstellung wechselt von Runde zu Runde: mal Halteposten hinter Deckung, mal Vorstoß Richtung Anlauf
-      const posts = hash32(sim.seed, mode.round, 97) % 100 < (sim.map.botPosts ?? 0) * 100 ? this.holdPosts(si, c, ri) : [];
+      const posts = roll(97) % 100 < (sim.map.botPosts ?? 0) * 100 ? this.holdPosts(si, c, ri) : [];
       if (posts.length) {
         // jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
-        const post = posts[(hash32(mode.round, 71 + si) + slot) % posts.length];
+        const post = posts[(roll(71 + si) + slot) % posts.length];
         return this.holdAround(post.pos, now, 1, post.look);
       }
       const t = sim.map.botHold ?? HOLD_T;
@@ -1152,7 +1156,7 @@ export class BotBrain {
     if (!routes.length) return null;
     const pick = (salt: number, skip: number) => {
       const w = routes.map((r, k) => (k === skip ? 0 : (routes[0].length / r.length) ** 4));
-      let x = ((hash32(round, salt, si) % 1000) / 1000) * w.reduce((a, b) => a + b, 0);
+      let x = (((hash32(sim.seed, round, salt, si) >>> 9) % 1000) / 1000) * w.reduce((a, b) => a + b, 0);
       for (let k = 0; k < w.length; k++) if ((x -= w[k]) < 0) return k;
       return skip === 0 ? w.length - 1 : 0;
     };
@@ -1264,14 +1268,14 @@ export class BotBrain {
     if (!p.gun.slots[1]) {
       if (p.money >= rifleCost + 1000) {
         sim.buy(p.id, 'helmet');
-        if (this.skill > 0.6 && hash32(p.id, mode.round) % 8 === 0 && p.money >= 4750) sim.buy(p.id, 'awm');
+        if (this.skill > 0.6 && (hash32(sim.seed, p.id, mode.round) >>> 9) % 8 === 0 && p.money >= 4750) sim.buy(p.id, 'awm');
         else sim.buy(p.id, rifle);
       } else if (p.money >= rifleCost + 650) {
         sim.buy(p.id, 'kevlar');
         sim.buy(p.id, rifle);
       } else if (p.money >= 2000 && mode.round > 1) {
         sim.buy(p.id, 'kevlar');
-        sim.buy(p.id, hash32(p.id, mode.round) % 2 ? 'mako' : 'falcon');
+        sim.buy(p.id, (hash32(sim.seed, p.id, mode.round) >>> 9) % 2 ? 'mako' : 'falcon');
       } else if (p.money >= 1000 && mode.round > 1) {
         sim.buy(p.id, 'kevlar');
       }

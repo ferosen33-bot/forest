@@ -35,6 +35,13 @@ describe('Innenputz', () => {
     expect(planLinings(getMap('dustfront').brushes, ix, 'desert')).toEqual([]);
   });
 
+  it('ein Zimmer unter zwei aneinanderstoßenden Deckenplatten hat eine Wandfarbe', () => {
+    // Neon, Obergeschoss: Wand bei z = 14, Decken von x 14–24 und 24–30
+    const wall = list.filter((l) => l.n.z > 0 && Math.abs(l.quad[0].z - 14) < 0.05 && l.floor === 4 && Math.min(...l.quad.map((v) => v.x)) >= 13.9 && Math.max(...l.quad.map((v) => v.x)) <= 30.1);
+    expect(wall.length).toBeGreaterThan(1);
+    expect(new Set(wall.map((l) => l.plan.color.getHex())).size).toBe(1);
+  });
+
   it('keine Fassadengliederung (Pfeiler, Sockel, Gesims) auf Zimmerwänden', () => {
     const bad = facadePlan(map).boxes.filter((b) => {
       if (!['fin', 'plinth', 'cornice', 'ledge'].includes(b.kind)) return false;

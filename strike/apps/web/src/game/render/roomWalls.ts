@@ -25,6 +25,7 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
   const out: Lining[] = [];
   if (!LINING[theme]) return out;
   const plans = new Map<number, WallPlan>();
+  const roomOf = joinCeilings(brushes);
   for (const b of brushes) {
     if (!isWall(b) || b.shootThrough) continue;
     for (const [ax, s] of [
@@ -46,7 +47,8 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
         const p = (u: number, y: number) => (ax === 0 ? new THREE.Vector3(at + s * OUT, y, u) : new THREE.Vector3(u, y, at + s * OUT));
         const flip = ax === 0 ? s > 0 : s < 0;
         const [u0, u1] = flip ? [to, o.from] : [o.from, to];
-        const key = hash32(Math.round(o.room.min.x * 4), Math.round(o.room.min.z * 4), Math.round(o.y1 * 4)) % 997;
+        const c = roomOf(o.room);
+        const key = hash32(Math.round(c.min.x * 4), Math.round(c.min.z * 4), Math.round(c.min.y * 4)) % 997;
         const id = key * 100 + Math.round(o.y0 * 4);
         let plan = plans.get(id);
         if (!plan) {
@@ -91,4 +93,30 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
     }
   }
   return out;
+}
+
+/** Deckenplatten, die auf gleicher Höhe aneinanderstoßen, gehören zusammen (große Räume haben mehrere): erste Platte der Gruppe */
+export function joinCeilings(brushes: readonly Brush[]): (b: Brush) => Brush {
+  const parent = new Map<Brush, Brush>();
+  const root = (b: Brush): Brush => {
+    let r = b;
+    while (parent.get(r) && parent.get(r) !== r) r = parent.get(r)!;
+    return r;
+  };
+  const slabs = brushes.filter((b) => !b.noCollide && b.max.y - b.min.y <= 1.2 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= 1.5);
+  const e = 0.02;
+  for (let i = 0; i < slabs.length; i++)
+    for (let k = 0; k < i; k++) {
+      const a = slabs[i],
+        b = slabs[k];
+      if (Math.abs(a.min.y - b.min.y) > e) continue;
+      const ox = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x),
+        oz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
+      // gemeinsame Kante, nicht nur eine Ecke
+      if (Math.min(ox, oz) < -e || Math.max(ox, oz) < 0.5) continue;
+      const ra = root(a),
+        rb = root(b);
+      if (ra !== rb) parent.set(ra, rb);
+    }
+  return root;
 }

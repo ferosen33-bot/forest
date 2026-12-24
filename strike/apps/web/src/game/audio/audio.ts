@@ -60,6 +60,13 @@ export interface PlayOpts {
   bus?: 'sfx' | 'ui';
 }
 
+/** Um so viel stärker klingt der Raumhall in geschlossenen Räumen nach (Faktor 1 + Wert) */
+const INDOOR_WET = 3;
+/** Schüsse: draußen trägt die Aufnahme ihren eigenen Nachklang, drinnen muss der Raum ihn übertönen */
+const SHOT_WET = { own: 0.1, ownIndoor: 9, other: 0.22, otherIndoor: 6 } as const;
+/** Hallanteil der Schritte: eigene leiser, sonst überdecken sie fremde */
+const STEP_WET = { own: 0.08, other: 0.14 } as const;
+
 /** Die Bombe muss über den ganzen Platz und durch Wände zu orten sein */
 export const BOMB_BEEP = { gain: 1.3, ref: 20, max: 200, prio: true, occ: 0.22, send: 0.12 } as const;
 
@@ -392,11 +399,11 @@ export class AudioEngine {
     this.revOutB.gain.setTargetAtTime(0.9 * e, t, 0.2);
   }
 
-  /** Anteil eines Klangs in den Raumhall schicken */
-  private send(node: AudioNode, amount: number) {
+  /** Anteil eines Klangs in den Raumhall schicken; in geschlossenen Räumen mehr als unter freiem Himmel */
+  private send(node: AudioNode, amount: number, indoor = INDOOR_WET) {
     if (!this.revIn || amount <= 0) return;
     const g = this.ctx!.createGain();
-    g.gain.value = amount;
+    g.gain.value = amount * (1 + indoor * this.encl);
     node.connect(g);
     g.connect(this.revIn);
   }
@@ -925,7 +932,7 @@ export class AudioEngine {
     if (!this.ctx) return false;
     const n = this.out(pos, o.ref ?? 1.6, o.max ?? 30, o.gain ?? 1, o);
     if (!n) return false;
-    if (o.send) this.send(n.node, o.send * n.wet);
+    this.send(n.node, (o.send ?? (o.bus === 'ui' ? 0 : pos ? 0.06 : 0.03)) * n.wet);
     // Die Lautstärke steckt schon in der Ausgangskette
     return this.clip(name, n.node, Math.max(o.at ?? 0, this.ctx.currentTime) + n.delay, { ...o, gain: 1 });
   }
@@ -1073,7 +1080,7 @@ export class AudioEngine {
     const t = this.ctx!.currentTime + o.delay;
     const far = o.far;
     const gs = SOUND_MANIFEST.guns[def.id];
-    this.send(o.node, own ? 0.1 : 0.22 * o.wet);
+    this.send(o.node, own ? SHOT_WET.own : SHOT_WET.other * o.wet, own ? SHOT_WET.ownIndoor : SHOT_WET.otherIndoor);
     const rate = 0.985 + Math.random() * 0.03;
     // Nah-/Fernaufnahme überblenden (ab ~15 m zunehmend die Fernaufnahme mit Hall der Umgebung)
     const mix = own ? 0 : Math.min(1, Math.max(0, (far * 80 - 15) / 45));
@@ -1173,6 +1180,7 @@ export class AudioEngine {
     const sp = SOUND_MANIFEST.steps[surface === 'glass' ? 'tile' : surface] ?? SOUND_MANIFEST.steps.stone;
     // linker und rechter Fuß leicht verschieden, nie zweimal derselbe Schritt
     this.stepNo++;
+    this.send(o.node, own ? STEP_WET.own : STEP_WET.other * o.wet);
     this.sprite(sp, o.node, t, { rate: (this.stepNo % 2 ? 0.98 : 1.03) * (0.96 + Math.random() * 0.08), gain: 0.88 + Math.random() * 0.24, variant: own ? this.stepNo * 3 + (this.stepNo >> 3) : undefined });
     if (own && this.stepNo % 2) this.clip('gear', o.node, t + 0.02, { gain: 1.1, rate: 0.95 + Math.random() * 0.1 });
     if (this.shardsAt?.(pos)) this.clip('glass_step', o.node, t + 0.01, { gain: 1.6, rate: 0.92 + Math.random() * 0.16 });
@@ -1192,6 +1200,7 @@ export class AudioEngine {
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const sp = SOUND_MANIFEST.steps[surface === 'glass' ? 'tile' : surface] ?? SOUND_MANIFEST.steps.stone;
+    this.send(o.node, own ? STEP_WET.own : STEP_WET.other * o.wet);
     this.sprite(sp, o.node, t, { rate: 0.82, gain: hard ? 1.2 : 0.85 });
     this.sprite(sp, o.node, t + 0.035, { rate: 0.95, gain: 0.6 });
     this.clip('gear', o.node, t, { gain: 1.2 });

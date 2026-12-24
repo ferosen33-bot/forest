@@ -13,7 +13,7 @@ import type { GameMode, SimOptions, SimPlayer } from '../types';
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y && p.y <= z.max.y;
 
 /** Bombenplatz, den die Bots als Angreifer in dieser Runde nehmen */
-export const botSite = (round: number, sites: number) => hash32(round, 991) % Math.max(1, sites);
+export const botSite = (seed: number, round: number, sites: number) => (hash32(seed, round, 991) >>> 9) % Math.max(1, sites);
 
 export interface BombState {
   state: 0 | 1 | 2 | 3 | 4;
@@ -114,7 +114,7 @@ export class BombMode implements GameMode {
 
   /** Platz, den die Angreifer in dieser Runde ansteuern: Ansage eines Spielers, sonst je Runde ausgelost */
   attackSite() {
-    return this.called[1]?.site ?? botSite(this.round, this.sim.map.bombsites.length);
+    return this.called[1]?.site ?? botSite(this.sim.seed, this.round, this.sim.map.bombsites.length);
   }
 
   onOrder(p: SimPlayer, id: RadioId): boolean {

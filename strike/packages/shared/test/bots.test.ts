@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation } from '../src';
+import { type BombMode, Simulation } from '../src';
 
 /** Bot-gegen-Bot-Match laufen lassen und Ereignisse sammeln (deterministisch über den Seed). */
 function runBots(mapId: string, seed: number, rounds: number) {
@@ -103,9 +103,8 @@ describe('Bots: Granaten', () => {
       ownFire = 0,
       enemyFire = 0;
     // unabhängige Matches, bis die Stichprobe reicht: ein einzelner Verlauf enthält nicht sicher jede Granatenart mit Treffer
-    // (Feuer mindestens 40 Punkte, sonst entscheidet ein einziger Schritt in die Flammen; gemessen über 160 Runden: 571 Gegner, 120 eigenes Team)
     for (const seed of [7, 3, 5, 9, 11, 12]) {
-    if (ended >= 10 && enemyFire >= 40 && enemyFragDmg && ['smoke', 'flash', 'frag', 'fire'].every((k) => detonated[k])) break;
+    if (ended >= 20 && enemyFire && enemyFragDmg && ['smoke', 'flash', 'frag', 'fire'].every((k) => detonated[k])) break;
     const sim = new Simulation({ mode: 'competitive', mapId: 'ironworks', seed, botSkill: 0.6, skipWarmup: true });
     for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
     const until = ended + 5;
@@ -136,12 +135,33 @@ describe('Bots: Granaten', () => {
     expect(detonated.flash ?? 0).toBeGreaterThan(0);
     expect(detonated.frag ?? 0).toBeGreaterThan(0);
     expect(detonated.fire ?? 0).toBeGreaterThan(0);
-    // Feuer: der Werfer und (bei Eigenbeschuss) Mitspieler laufen nicht reihenweise hinein
+    // Feuer: der Werfer und (bei Eigenbeschuss) Mitspieler laufen nicht reihenweise hinein.
+    // Gemessen über je 256 Runden: 1,0 Schaden je Runde am eigenen Team, ohne Ausweichen (`fireStep`) 11,6
     expect(enemyFire).toBeGreaterThan(0);
-    expect(ownFire).toBeLessThanOrEqual(enemyFire * 0.5);
+    expect(ownFire / ended).toBeLessThan(5);
     // Wettkampf mit Eigenbeschuss: eigene Splitter dürfen das eigene Team (inkl. Werfer) nicht nennenswert treffen
     // (bis 20 Schadenspunkte über alle Runden sind Streuung bei kleiner Stichprobe)
     expect(ownFragDmg).toBeLessThanOrEqual(Math.max(20, enemyFragDmg * 0.25));
     expect(BotBrain.useGrenades).toBe(true);
   }, 120000);
+
+  it('Angriffsplatz je Match neu ausgelost: beide Plätze gleich oft, kein fester Ablauf nach Rundennummer', () => {
+    const plans = new Set<string>();
+    let b = 0,
+      n = 0;
+    const sim = (seed: number) => new Simulation({ mode: 'casual', mapId: 'dustfront', seed, skipWarmup: true }).mode as BombMode;
+    for (let seed = 1; seed <= 40; seed++) {
+      const mode = sim(seed);
+      let plan = '';
+      for (mode.round = 1; mode.round <= 14; mode.round++) {
+        plan += mode.attackSite();
+        b += mode.attackSite();
+        n++;
+      }
+      plans.add(plan);
+    }
+    expect(plans.size).toBeGreaterThan(38);
+    expect(b / n).toBeGreaterThan(0.42);
+    expect(b / n).toBeLessThan(0.58);
+  });
 });
