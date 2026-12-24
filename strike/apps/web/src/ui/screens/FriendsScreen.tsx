@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAPS, MODE_NAMES } from '@strike/shared';
 import { hostFriendsGame, joinFriendsGame, lobbyGames, LOBBY_TAG, type FriendsMode, type LobbyGame } from '../../net/friends';
 import { getRoom, type RoomLike, type RoomPeer } from '../../net/roomLink';
@@ -28,6 +28,9 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const [zeBots, setZeBots] = useState(6);
   const [skill, setSkill] = useState('0.55');
   const [busy, setBusy] = useState<string | null>(null);
+  const joining = useRef<AbortController | null>(null);
+  // Wer den Bildschirm verlässt, wird nicht später doch noch in ein Spiel geholt
+  useEffect(() => () => joining.current?.abort(), []);
 
   useEffect(() => {
     let alive = true;
@@ -61,10 +64,11 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   };
   const join = async (g: LobbyGame) => {
     setBusy(g.code);
+    const ctl = (joining.current = new AbortController());
     try {
-      nav.start(await joinFriendsGame(g, name));
+      nav.start(await joinFriendsGame(g, name, ctl.signal));
     } catch (e) {
-      nav.error(`Beitreten fehlgeschlagen: ${(e as Error).message}`);
+      if (!ctl.signal.aborted) nav.error(`Beitreten fehlgeschlagen: ${(e as Error).message}`);
       setBusy(null);
     }
   };
@@ -138,6 +142,16 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   </Button>
                 </div>
               ))}
+              {busy && busy !== 'host' && (
+                <div className="row" data-testid="friends-wait">
+                  <span className="muted small">
+                    <Spinner /> Warte auf den Host. Lädt er selbst noch, kann das bis zu einer Minute dauern.
+                  </span>
+                  <Button onClick={() => joining.current?.abort()} testId="friends-cancel">
+                    Abbrechen
+                  </Button>
+                </div>
+              )}
               <p className="tag">So kommen Freunde dazu: Teile dieses Artefakt über „Teilen“ mit ihnen (sie brauchen ein Claude-Konto). Sie öffnen es, wählen „Mit Freunden“ und klicken auf „Beitreten“.</p>
             </section>
           </div>

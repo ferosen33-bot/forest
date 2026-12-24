@@ -577,6 +577,8 @@ test('Prüf-Oberfläche: Meldung eines Spielers prüfen, Ranked-Sperre setzen, K
 });
 
 test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnung, Platzierung, archivierter Endrang', async ({ browser, baseURL }) => {
+  // Drei Browser mit Software-WebGL auf einer Maschine: 1,8 min im Gesamtlauf gemessen, die üblichen 2 min sind zu knapp
+  test.setTimeout(200_000);
   const players = await Promise.all(
     ['WinA', 'QuitB'].map(async (base) => {
       const ctx = await browser.newContext();

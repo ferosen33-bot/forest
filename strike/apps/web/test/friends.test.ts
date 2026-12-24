@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FriendsClient, FriendsHost, lobbyGames, packBundle, visibleTo, type Bundle } from '../src/net/friends';
 import { decodePacked, encodePacked, PRESENCE_LIMIT, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from '../src/net/roomLink';
 import type { ConnHandlers, ResultMsg } from '../src/net/connection';
@@ -166,6 +166,52 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     expect([...host.localSim.players.values()].some((p) => p.name === 'Ben<b>')).toBe(false);
     expect(host.localSim.players.size).toBe(4); // Bot ersetzt den Platz
     await host.leave();
+  });
+
+  it('Beitreten wartet, solange der Host noch lädt, und endet sofort bei Spielende oder Abbruch', async () => {
+    vi.useFakeTimers();
+    try {
+      const hub = new Hub();
+      const chan = hub.chan('strike-zzzzz', 'H');
+      await chan.presence({ h: 1, k: 0 }); // angemeldet, aber die Seite steht noch still
+      const game = { code: 'zzzzz', host: 'Anna', mode: 'casual', mapId: 'dustfront', humans: 1, max: 10, peer: 'H' } as const;
+      const join = (peer: string, signal?: AbortSignal) => {
+        const c = new FriendsClient(game, hub.lobby(peer), hub.chan('strike-zzzzz', peer), peer);
+        let state = 'wartet';
+        void c.ready(signal).then(
+          () => (state = 'drin'),
+          (e: Error) => (state = e.message),
+        );
+        return { state: () => state };
+      };
+      const ctl = new AbortController();
+      const [ben, cem, dia] = [join('B'), join('C', ctl.signal), join('D')];
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect([ben, cem, dia].map((x) => x.state())).toEqual(['wartet', 'wartet', 'wartet']);
+      ctl.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cem.state()).toBe('Abgebrochen');
+      await chan.presence({ k: 1, z: encodePacked({ k: 1, sh: {}, p: {} }) });
+      hub.flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([ben.state(), dia.state()]).toEqual(['drin', 'drin']);
+      const eva = join('E');
+      await vi.advanceTimersByTimeAsync(10);
+      await chan.presence({ end: 1, z: null });
+      const fay = join('F');
+      hub.flush();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(eva.state()).toBe('drin');
+      expect(fay.state()).toBe('Der Host hat das Spiel beendet');
+      const other = hub.chan('strike-yyyyy', 'H');
+      await other.presence({ h: 1 });
+      const gus = new FriendsClient({ ...game, code: 'yyyyy' }, hub.lobby('G'), hub.chan('strike-yyyyy', 'G'), 'G');
+      const late = gus.ready().catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(await late).toMatch(/antwortet nicht/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('kurzer Kanal-Aussetzer: Mitspieler bleibt im Spiel und übernimmt seinen Platz wieder', async () => {

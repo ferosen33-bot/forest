@@ -19,4 +19,16 @@ describe('Ladeverfolgung (Ladebildschirm)', () => {
     const failed = await whenLoaded(400);
     expect(failed.filter((f) => f.startsWith('langsam'))).toEqual([]);
   });
+
+  it('Stillstand der Seite zählt nicht als Wartezeit', async () => {
+    let done!: () => void;
+    void track(new Promise<void>((r) => (done = r)), 'spaet.jpg');
+    setTimeout(() => {
+      // Haupt-Thread 1,2 s beschäftigt; die Datei ist längst da und wird erst danach verarbeitet
+      const end = performance.now() + 1200;
+      while (performance.now() < end);
+      setTimeout(done, 100);
+    }, 50);
+    expect((await whenLoaded(1000)).filter((f) => f.startsWith('spaet'))).toEqual([]);
+  });
 });

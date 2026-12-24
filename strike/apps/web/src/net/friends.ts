@@ -586,6 +586,7 @@ export class FriendsClient implements GameConnection {
   private ended = false;
   private firstBundle!: Promise<void>;
   private resolveFirst!: () => void;
+  private rejectFirst!: (e: Error) => void;
   private buffer: Bundle | null = null;
   private rosterAck = 0;
 
@@ -596,7 +597,11 @@ export class FriendsClient implements GameConnection {
     name: string,
   ) {
     this.label = `Freunde-Spiel bei ${game.host}`;
-    this.firstBundle = new Promise((r) => (this.resolveFirst = r));
+    this.firstBundle = new Promise((res, rej) => {
+      this.resolveFirst = res;
+      this.rejectFirst = rej;
+    });
+    this.firstBundle.catch(() => undefined);
     this.unsub = chan.onPeers((c) => this.onPeers(c));
     void chan.presence({ n: cleanName(name), t: 0 });
     this.watchdog = setInterval(() => this.watch(), 1000);
@@ -619,15 +624,27 @@ export class FriendsClient implements GameConnection {
   private endWith(msg: string) {
     if (this.ended) return;
     this.ended = true;
+    this.rejectFirst(new Error(msg));
     this.h?.onStatus('disconnected', msg);
   }
 
-  /** Wartet auf das erste Bündel des Hosts. */
-  ready(timeoutMs = 20000) {
-    return Promise.race([
-      this.firstBundle,
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Der Host antwortet nicht (Spiel voll oder beendet?)')), timeoutMs)),
-    ]);
+  /**
+   * Wartet auf das erste Bündel des Hosts. Solange der Host selbst noch lädt, steht seine Seite still und antwortet nicht –
+   * auf langsamen Rechnern über 20 s. Beendet er das Spiel, ist das Warten sofort vorbei.
+   */
+  async ready(signal?: AbortSignal, timeoutMs = 75_000) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(new Error('Der Host antwortet nicht (Spiel voll oder beendet?)')), timeoutMs);
+      const cancel = () => rej(new DOMException('Abgebrochen', 'AbortError'));
+      if (signal?.aborted) cancel();
+      signal?.addEventListener('abort', cancel, { once: true });
+    });
+    try {
+      await Promise.race([this.firstBundle, stop]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private onPeers(c: PeersChange) {
@@ -779,13 +796,13 @@ function cleanRosterName(e: RosterEntry) {
   return e.bot ? e.name : cleanName(e.name);
 }
 
-export async function joinFriendsGame(g: LobbyGame, playerName: string): Promise<FriendsClient> {
+export async function joinFriendsGame(g: LobbyGame, playerName: string, signal?: AbortSignal): Promise<FriendsClient> {
   const lobby = await getRoom();
   if (!lobby) throw new Error('Kein Live-Kanal verfügbar');
   const chan = await lobby.join(`strike-${g.code}`);
   const c = new FriendsClient(g, lobby, chan, playerName);
   try {
-    await c.ready();
+    await c.ready(signal);
   } catch (e) {
     await c.leave();
     throw e;

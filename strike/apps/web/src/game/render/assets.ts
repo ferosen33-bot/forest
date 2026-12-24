@@ -36,17 +36,22 @@ export function track<T>(p: Promise<T>, what: string): Promise<T> {
 /**
  * Wartet, bis alle bisher gestarteten (und währenddessen nachgereichten) Ladevorgänge fertig sind. Bei langsamer
  * Leitung wird weiter gewartet, solange noch etwas ankommt; aufgegeben wird erst nach `quietMs` ohne Fortschritt.
+ * Steht die Seite still (Modelle aufbauen, Shader übersetzen), zählt das nicht: Fertige Dateien warten dann nur darauf,
+ * verarbeitet zu werden.
  */
 export async function whenLoaded(quietMs = 20000, maxMs = 120000): Promise<string[]> {
-  const start = performance.now();
-  let last = start,
+  const STEP = 250;
+  let quiet = 0,
+    total = 0,
+    now = performance.now(),
     seen = settledCount;
-  while (pending.size && performance.now() - last < quietMs && performance.now() - start < maxMs) {
-    if (seen !== settledCount) {
-      seen = settledCount;
-      last = performance.now();
-    }
-    await Promise.race([Promise.all([...pending.keys()]), new Promise((r) => setTimeout(r, 250))]);
+  while (pending.size && quiet < quietMs && total < maxMs) {
+    await Promise.race([Promise.all([...pending.keys()]), new Promise((r) => setTimeout(r, STEP))]);
+    const d = Math.min(performance.now() - now, STEP * 2);
+    now = performance.now();
+    total += d;
+    quiet = seen === settledCount ? quiet + d : 0;
+    seen = settledCount;
   }
   // nach Ablauf der Wartezeit noch offene Ladevorgänge melden (Ladebildschirm geht trotzdem weg)
   for (const what of pending.values()) failures.push(`${what}: Zeitüberschreitung`);
