@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BombMode, Simulation } from '../src';
+import { type BombMode, BTN, Simulation } from '../src';
 
 /** Bot-gegen-Bot-Match laufen lassen und Ereignisse sammeln (deterministisch über den Seed). */
 function runBots(mapId: string, seed: number, rounds: number) {
@@ -55,6 +55,41 @@ describe('Bots: Spielablauf', () => {
     expect(all.some((k) => k.aTeam === 1)).toBe(true);
     expect(all.some((k) => k.aTeam === 2)).toBe(true);
   }, 120000);
+});
+
+describe('Bots: Bewegung', () => {
+  it.each(['dustfront', 'ironworks', 'neon', 'frostline'])('%s: Bots springen nicht grundlos und bleiben nicht an Kanten hängen', (mapId) => {
+    const sim = new Simulation({ mode: 'casual', mapId, seed: 3, botSkill: 0.55, skipWarmup: true });
+    for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
+    const keys = new Map<number, number>();
+    let jumps = 0;
+    const process = sim.processCmd.bind(sim);
+    sim.processCmd = (p, cmd) => {
+      keys.set(p.id, cmd.buttons);
+      if (cmd.buttons & BTN.JUMP) jumps++;
+      process(p, cmd);
+    };
+    const run = new Map<number, number>();
+    let stalled = 0,
+      alive = 0;
+    for (let t = 0; t < 64 * 120; t++) {
+      sim.step();
+      for (const p of sim.players.values()) {
+        if (!p.alive || !sim.mode.canMove(p)) {
+          run.set(p.id, 0);
+          continue;
+        }
+        alive++;
+        const pushes = (keys.get(p.id) ?? 0) & (BTN.FORWARD | BTN.BACK | BTN.LEFT | BTN.RIGHT) && Math.hypot(p.move.vel.x, p.move.vel.z) < 0.4;
+        const n = pushes ? (run.get(p.id) ?? 0) + 1 : 0;
+        run.set(p.id, n);
+        if (n > 16) stalled++; // drückt seit über einer Viertelsekunde, ohne voranzukommen
+      }
+    }
+    // Früher sprangen alle zehn Bots beim Rundenstart gleichzeitig und danach gut zweimal je Minute (über 20 Sprünge in dieser Zeit)
+    expect(jumps).toBeLessThanOrEqual(3);
+    expect(stalled / 64 / (alive / 64 / 60)).toBeLessThan(1);
+  });
 });
 
 describe('Bots: Seitenbalance', () => {

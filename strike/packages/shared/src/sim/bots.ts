@@ -96,6 +96,10 @@ export class BotBrain {
   private stuckCheck = 0;
   private stuckPos: Vec3 = { x: 0, y: 0, z: 0 };
   private jumpNext = false;
+  /** So lange drückt der Bot schon gegen etwas, ohne voranzukommen (s) */
+  private pushing = 0;
+  /** Seitlicher Schritt um eine Kante: Richtung und Ende */
+  private slip: { x: number; z: number; until: number } | null = null;
   /** Wer gerade im Weg steht (-1 = niemand) und bis wann dieser Bot Platz macht */
   private blockedBy = -1;
   private yieldUntil = 0;
@@ -309,7 +313,19 @@ export class BotBrain {
       else if (p.gun.active === 4) cmd.sw = p.gun.slots[1] ? 1 : 2;
     }
 
+    const free = sim.mode.canMove(p);
+    // Wer steht, weil er warten will oder die Runde noch nicht läuft, hängt nicht fest: Messung beginnt beim Losgehen
+    if (!moveDir || !free) {
+      this.stuckPos = { ...p.move.pos };
+      this.stuckCheck = now + 1.0;
+      this.pushing = 0;
+      this.slip = null;
+    }
     if (moveDir) moveDir = this.around(moveDir, now);
+    if (moveDir && this.slip) {
+      if (now < this.slip.until) moveDir = { x: this.slip.x, y: 0, z: this.slip.z };
+      else this.slip = null;
+    }
     if (moveDir) {
       const l = Math.hypot(moveDir.x, moveDir.z);
       if (l > 0.05) {
@@ -323,15 +339,14 @@ export class BotBrain {
         if (f < -0.38) cmd.buttons |= BTN.BACK;
         if (r > 0.38) cmd.buttons |= BTN.RIGHT;
         if (r < -0.38) cmd.buttons |= BTN.LEFT;
+        if (free) this.unstick(moveDir.x / l, moveDir.z / l, now, dt);
       }
       // Stuck-Erkennung
       if (now > this.stuckCheck) {
         const moved = Math.hypot(p.move.pos.x - this.stuckPos.x, p.move.pos.z - this.stuckPos.z);
         if (moved < 0.35 && !this.target) {
-          // Steht jemand im Weg, tritt einer der beiden kurz zurück; sonst hilft ein Sprung
-          if (this.blockedBy >= 0) {
-            if (p.id > this.blockedBy) this.yieldUntil = now + 0.7;
-          } else this.jumpNext = true;
+          // Steht jemand im Weg, tritt einer der beiden kurz zurück; sonst hilft ein neuer Weg
+          if (this.blockedBy >= 0 && p.id > this.blockedBy) this.yieldUntil = now + 0.7;
           this.repathAt = 0;
           this.path = [];
         }
@@ -378,6 +393,30 @@ export class BotBrain {
     if (!side) return dir;
     const k = near < 0.9 ? 1.6 : 0.8;
     return { x: dx - dz * side * k, y: 0, z: dz + dx * side * k };
+  }
+
+  /** Hängt an einer Kante (Türrahmen, Pfosten, Stufe von der Seite): erst seitlich vorbei, wenn das nicht hilft, springen */
+  private unstick(dx: number, dz: number, now: number, dt: number) {
+    const p = this.p;
+    if (this.blockedBy >= 0 || !p.move.onGround || Math.hypot(p.move.vel.x, p.move.vel.z) > 0.6) {
+      this.pushing = 0;
+      return;
+    }
+    this.pushing += dt;
+    if (this.pushing > 0.7) {
+      this.jumpNext = true;
+      this.pushing = 0;
+    } else if (this.pushing > 0.12 && !this.slip) {
+      const { x, y, z } = p.move.pos;
+      const open = (side: number, fwd: number) => !this.sim.world.hullOverlaps(x + dx * fwd - dz * side, y + 0.35, z + dz * fwd + dx * side, MOVEMENT.hullRadius, 1.2);
+      for (const w of [0.25, 0.5, 0.8])
+        for (const s of p.id % 2 ? [w, -w] : [-w, w])
+          if (open(s, 0) && open(s, 0.35)) {
+            const k = Math.sign(s);
+            this.slip = { x: -dz * k + dx * 0.3, z: dx * k + dz * 0.3, until: now + 0.08 + Math.abs(s) * 0.45 };
+            return;
+          }
+    }
   }
 
   // ------------------------------------------------------------------ Granaten
