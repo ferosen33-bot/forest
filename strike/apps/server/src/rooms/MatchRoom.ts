@@ -1,3 +1,5 @@
+import { promisify } from 'node:util';
+import { deflateRaw } from 'node:zlib';
 import { Room, type AuthContext, type Client, CloseCode } from '@colyseus/core';
 import {
   BOMB_MAPS,
@@ -32,6 +34,7 @@ import {
   ownedSkins,
   type Career,
   packEvents,
+  ReplayRecorder,
   RosterWriter,
   SnapWriter,
   type Team,
@@ -44,6 +47,10 @@ import { castVote, openVote, voteBlocked, voteResult, voteView, type Vote, type 
 import { getContext } from '../ctx';
 import { abandonPenaltySeconds } from '../matchmaking';
 import type { SavedPlayer } from '../store';
+
+const zip = promisify(deflateRaw);
+/** Packt im Hintergrund-Thread, der Takt des Spiels läuft weiter */
+const deflate = async (b: Uint8Array): Promise<Uint8Array> => zip(b);
 
 export interface RosterSeat {
   userId: string;
@@ -188,6 +195,7 @@ export class MatchRoom extends Room {
   private metaAt = 0;
   /** Aim-Analyse (nur Bombenmodi) und bereits abgegebene Meldungen „Melder:Ziel“ in diesem Match */
   private aim: AimMonitor | null = null;
+  private rec: ReplayRecorder | null = null;
   private reported = new Set<string>();
   private rosterAt = 0;
   private noShowChecked = false;
@@ -249,6 +257,7 @@ export class MatchRoom extends Room {
       visibilityFilter: process.env.VISIBILITY_FILTER !== '0',
     });
     this.sim.onMatchEnd = (w) => void this.handleMatchEnd(w);
+    this.rec = process.env.REPLAYS === '0' ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
     this.aim = this.sim.vis ? new AimMonitor(this.sim) : null;
     this.reported.clear();
     if (this.aim) {
@@ -841,6 +850,7 @@ export class MatchRoom extends Room {
   private sendSnapshots() {
     const events = this.sim.takeEvents();
     const shared = this.sim.sharedSnapshot();
+    this.rec?.capture(events, shared);
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
       if (!d || !this.listening(client, d)) continue;
@@ -930,6 +940,10 @@ export class MatchRoom extends Room {
     const c = getContext();
     const result = this.buildResult(winner);
     this.savedResult = result;
+    // Benutzer-IDs gehen niemanden etwas an, auch nicht in der Aufzeichnung
+    const open: MatchResult = { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) };
+    const replay = this.rec?.finish(open) ?? Promise.resolve(null);
+    this.rec = null;
     const extra = new Map<number, SavedPlayer>();
     const personal = new Map<number, { rankBefore?: string; rankAfter?: string; progressBefore?: number; progressAfter?: number; placement?: string; mmrChange?: 'up' | 'down' | 'same' }>();
     if (this.ranked) {
@@ -965,13 +979,15 @@ export class MatchRoom extends Room {
       saved = false;
       console.error('[match] Ergebnis konnte nicht gespeichert werden', e);
     }
+    // Das Ergebnis wartet nicht auf die Aufzeichnung
+    replay.then((f) => (f && saved ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
     const fresh = new Map<ClientData, string[]>();
     if (saved) await Promise.all([...this.clientsBy.values()].map(async (d) => fresh.set(d, await this.loadCareer(d))));
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) continue;
       // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
-      client.send(MSG.RESULT, { result: { ...result, players: result.players.map(({ userId: _u, ...rest }) => rest) }, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [] });
+      client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [] });
     }
     for (const p of result.players) if (p.userId) c.activeMatches.delete(p.userId);
     // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)

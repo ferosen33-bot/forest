@@ -58,6 +58,8 @@ export interface HudState {
   /** Leistungstest: Fortschritt und Ergebnis (null = kein Test) */
   bench: { progress: number; phase: 'warmup' | 'run' | 'done'; result: import('./benchmark').BenchResult | null } | null;
   offline: boolean;
+  /** Eine Aufzeichnung läuft: nur zuschauen */
+  replay: boolean;
   connLabel: string;
   mode: ModeId;
   ranked: boolean;
@@ -163,6 +165,7 @@ export const initialHud = (): HudState => ({
   loading: true,
   bench: null,
   offline: false,
+  replay: false,
   connLabel: '',
   mode: 'practice',
   ranked: false,

@@ -18,7 +18,7 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
 
   it('Migration, Benutzer, Sitzungen, Match speichern, Statistik, Verlauf, Rangliste, Strafen', async () => {
     const admin = new pg.Pool({ connectionString: url });
-    await admin.query('DROP TABLE IF EXISTS season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
+    await admin.query('DROP TABLE IF EXISTS match_replays, season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
     await admin.end();
     await store.init();
     await store.init(); // idempotent
@@ -64,6 +64,20 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect((await store.stats(a.id, 'casual')).matches).toBe(0);
     const h = await store.history(b.id, 10);
     expect(h[0]).toMatchObject({ matchId: 'm-1', won: false, mmrDelta: -50, score: [13, 7] });
+    // Aufzeichnung: nur für Beteiligte, der Verlauf weiß davon, die Obergrenze räumt die ältesten weg
+    expect(h[0].replay).toBe(false);
+    const data = Uint8Array.from({ length: 5000 }, (_, i) => (i * 7) & 255);
+    await store.saveReplay('m-1', data);
+    expect((await store.history(b.id, 10))[0].replay).toBe(true);
+    expect(new Uint8Array((await store.replay('m-1', a.id))!)).toEqual(data);
+    expect(await store.replay('m-1', '00000000-0000-0000-0000-000000000000')).toBeNull();
+    process.env.REPLAY_MAX_MB = '0.004';
+    try {
+      await store.saveReplay('m-1', data);
+    } finally {
+      delete process.env.REPLAY_MAX_MB;
+    }
+    expect(await store.replay('m-1', a.id)).toBeNull();
     expect(await store.leaderboard(10)).toEqual([]); // erst nach 5 Platzierungsspielen
 
     expect(await store.setPenalty(b.id, Date.now() + 60_000, 'test')).toBe(1);

@@ -81,6 +81,7 @@ export class Rain {
   readonly group = new THREE.Group();
   /** Höhenkarte als Textur (auch für die Nässe der Böden, siehe textures.ts) */
   readonly heightTex: THREE.DataTexture;
+  readonly height: HeightField;
   readonly heightMin: THREE.Vector2;
   readonly heightSize: THREE.Vector2;
   private uniforms: Record<string, THREE.IUniform>;
@@ -88,7 +89,7 @@ export class Rain {
 
   constructor(map: MapDef, detail: number) {
     this.group.name = 'rain';
-    const hf = rainHeightField(map);
+    const hf = (this.height = rainHeightField(map));
     const tex = new THREE.DataTexture(hf.data, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType);
     tex.magFilter = tex.minFilter = THREE.NearestFilter;
     tex.needsUpdate = true;

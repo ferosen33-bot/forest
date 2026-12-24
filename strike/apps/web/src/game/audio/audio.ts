@@ -61,7 +61,7 @@ export interface PlayOpts {
 }
 
 /** Die Bombe muss über den ganzen Platz und durch Wände zu orten sein */
-export const BOMB_BEEP = { gain: 1.5, ref: 20, max: 200, prio: true, occ: 0.22, send: 0.12 } as const;
+export const BOMB_BEEP = { gain: 1.3, ref: 20, max: 200, prio: true, occ: 0.22, send: 0.12 } as const;
 
 /** Weiche Kennlinie: bis etwa halbe Aussteuerung unverändert, darüber sanft begrenzt */
 function softClip() {
@@ -926,7 +926,8 @@ export class AudioEngine {
     const n = this.out(pos, o.ref ?? 1.6, o.max ?? 30, o.gain ?? 1, o);
     if (!n) return false;
     if (o.send) this.send(n.node, o.send * n.wet);
-    return this.clip(name, n.node, Math.max(o.at ?? 0, this.ctx.currentTime) + n.delay, o);
+    // Die Lautstärke steckt schon in der Ausgangskette
+    return this.clip(name, n.node, Math.max(o.at ?? 0, this.ctx.currentTime) + n.delay, { ...o, gain: 1 });
   }
 
   applyVolumes() {
@@ -934,9 +935,9 @@ export class AudioEngine {
     const s = settings.get();
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
-    this.gunOut.gain.value = s.sfxVolume * 0.58;
+    this.gunOut.gain.value = s.sfxVolume * 0.9;
     this.ui.gain.value = s.uiVolume;
-    this.radioBus.gain.value = s.radioVolume;
+    this.radioBus.gain.value = s.radioVolume * 0.55;
     this.applyMusicGain();
     this.startMusic();
     this.ambGainTarget = -1;
@@ -1064,7 +1065,7 @@ export class AudioEngine {
 
   gunshot(def: WeaponDef, pos: Vec | null, own: boolean) {
     if (def.category === 'knife') {
-      this.play('knife_swing', pos, { gain: own ? 0.85 : 1, ref: 2, max: 25 });
+      this.play('knife_swing', pos, { gain: own ? 0.72 : 1, ref: 2, max: 25 });
       return;
     }
     const o = this.out(pos, own ? 1 : 6, 260, own ? 0.9 : 0.95, { shot: true });
@@ -1093,12 +1094,12 @@ export class AudioEngine {
     let drop = t + 0.36 + Math.random() * 0.12;
     if (manual !== null) {
       const at = t + manual - PRE;
-      this.play(shotgun ? 'rack' : 'bolt', null, { gain: 0.95, at });
+      this.play(shotgun ? 'rack' : 'bolt', null, { gain: 0.9, at });
       drop = at + 0.62;
     }
     if (def.id === 'magnum') return; // die Hülsen bleiben in der Trommel (siehe reload)
     const small = def.category === 'pistol' || def.category === 'smg';
-    this.play(shotgun ? 'casing_shell' : small ? 'casing' : 'casing_rifle', null, { gain: 0.5 + Math.random() * 0.25, rate: 0.94 + Math.random() * 0.12, at: drop });
+    this.play(shotgun ? 'casing_shell' : small ? 'casing' : 'casing_rifle', null, { gain: 0.25 + Math.random() * 0.31, rate: 0.94 + Math.random() * 0.12, at: drop });
   }
 
   /** laufende Nachladegeräusche je Spieler (eigene: -1) */
@@ -1113,7 +1114,7 @@ export class AudioEngine {
   /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
   reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent, who = -1) {
     this.stopReload(who);
-    const o = this.out(pos, 1.6, 26, pos ? 1.3 : 0.85);
+    const o = this.out(pos, 1.6, 26, pos ? 1.1 : 0.46);
     if (!o) return;
     this.reloads.set(who, o.node as GainNode);
     const t0 = this.ctx!.currentTime + o.delay - PRE;
@@ -1147,17 +1148,17 @@ export class AudioEngine {
   }
 
   dry(pos: Vec | null) {
-    this.play('dry', pos, { gain: 1.1, max: 12 });
+    this.play('dry', pos, { gain: 1.21, max: 12 });
   }
 
   /** Waffe ziehen; Messer und Granaten klingen anders als eine Schusswaffe */
   draw(pos: Vec | null, def?: WeaponDef | null) {
     const name = def?.category === 'knife' ? 'knife_draw' : def?.category === 'grenade' ? 'pin' : 'draw';
-    this.play(name, pos, { gain: 0.85, rate: (def?.category === 'pistol' ? 1.1 : 1) * (0.96 + Math.random() * 0.08), max: 14 });
+    this.play(name, pos, { gain: 0.72, rate: (def?.category === 'pistol' ? 1.1 : 1) * (0.96 + Math.random() * 0.08), max: 14 });
   }
 
   throwNade(pos: Vec | null) {
-    this.play('throw', pos, { gain: 0.9, max: 14 });
+    this.play('throw', pos, { gain: 0.81, max: 14 });
   }
 
   // ------------------------------------------------------------------ Bewegung
@@ -1166,7 +1167,7 @@ export class AudioEngine {
   /** Liegen dort Scherben? (setzt das Spiel) */
   shardsAt: ((pos: Vec) => boolean) | null = null;
   footstep(pos: Vec, surface: SurfaceClass, own: boolean, loudness = 1) {
-    const o = this.out(own ? null : pos, 2.4, 42, (own ? 0.33 : 1.6) * loudness);
+    const o = this.out(own ? null : pos, 4, 45, (own ? 0.33 : 1.15) * loudness);
     if (!o) return;
     const t = this.ctx!.currentTime + o.delay;
     const sp = SOUND_MANIFEST.steps[surface === 'glass' ? 'tile' : surface] ?? SOUND_MANIFEST.steps.stone;
@@ -1182,7 +1183,7 @@ export class AudioEngine {
   }
 
   jump(pos: Vec, own: boolean, surface: SurfaceClass = 'stone') {
-    this.play('gear', own ? null : pos, { gain: own ? 0.7 : 1.4, ref: 2, max: 25 });
+    this.play('gear', own ? null : pos, { gain: own ? 0.49 : 1.96, ref: 2, max: 25 });
     this.footstep(pos, surface, own, 0.7);
   }
 
@@ -1199,7 +1200,7 @@ export class AudioEngine {
 
   /** Körper schlägt auf dem Boden auf */
   bodyFall(pos: Vec, delay = 0.55) {
-    if (this.ctx) this.play('bodyfall', pos, { gain: 1.1, ref: 2.5, max: 35, at: this.ctx.currentTime + delay, rate: 0.95 + Math.random() * 0.1 });
+    if (this.ctx) this.play('bodyfall', pos, { gain: 1.21, ref: 2.5, max: 35, at: this.ctx.currentTime + delay, rate: 0.95 + Math.random() * 0.1 });
   }
 
   // ------------------------------------------------------------------ Treffer / Feedback
@@ -1209,19 +1210,19 @@ export class AudioEngine {
    * Abschuss der Runde (`streak`) eine Stufe höher klingt.
    */
   hitmarker(headshot: boolean, kill: boolean, streak = 0) {
-    this.play(headshot ? 'headshot' : 'hit', null, { gain: headshot ? 1 : 0.95, bus: 'ui' });
+    this.play(headshot ? 'headshot' : 'hit', null, { gain: headshot ? 1 : 0.9, bus: 'ui' });
     if (!kill) return;
-    if (streak) this.play('kill', null, { gain: 0.72, bus: 'ui', variant: Math.min(streak, 5) - 1 });
-    else this.play('assist', null, { gain: 0.8, bus: 'ui' });
+    if (streak) this.play('kill', null, { gain: 0.52, bus: 'ui', variant: Math.min(streak, 5) - 1 });
+    else this.play('assist', null, { gain: 0.64, bus: 'ui' });
   }
 
   /** Kugel trifft einen Körper; Messer schneidet hörbar anders */
   flesh(pos: Vec, knife = false) {
-    this.play(knife ? 'knife_hit' : 'flesh', pos, { gain: knife ? 1.2 : 1.5, ref: 2.5, max: 45, rate: 0.95 + Math.random() * 0.1 });
+    this.play(knife ? 'knife_hit' : 'flesh', pos, { gain: knife ? 1.44 : 2.25, ref: 2.5, max: 45, rate: 0.95 + Math.random() * 0.1 });
   }
 
   hurt(heavy: boolean) {
-    this.play('hurt', null, { gain: heavy ? 0.85 : 0.55, rate: heavy ? 0.92 : 1.02 });
+    this.play('hurt', null, { gain: heavy ? 0.72 : 0.3, rate: heavy ? 0.92 : 1.02 });
   }
 
   bulletBy(pos: Vec) {
@@ -1235,56 +1236,56 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (now - this.impactBudget.t > 0.05) this.impactBudget = { t: now, n: 0 };
     if (++this.impactBudget.n > 4) return;
-    const gain = (surface === 'metal' ? 1.25 : 0.85) / (1 + 0.35 * (this.impactBudget.n - 1));
+    const gain = (surface === 'metal' ? 1.56 : 0.72) / (1 + 0.35 * (this.impactBudget.n - 1)) ** 2;
     this.play(surface, pos, { gain, ref: 2, max: 50, rate: 0.93 + Math.random() * 0.16 });
-    if (Math.random() < (surface === 'metal' ? 0.28 : surface === 'stone' ? 0.12 : 0)) this.play('ricochet', pos, { gain: 0.7, ref: 3, max: 50, at: now + 0.02, rate: 0.9 + Math.random() * 0.2 });
+    if (Math.random() < (surface === 'metal' ? 0.28 : surface === 'stone' ? 0.12 : 0)) this.play('ricochet', pos, { gain: 0.49, ref: 3, max: 50, at: now + 0.02, rate: 0.9 + Math.random() * 0.2 });
   }
 
   private panesAt = { t: 0, n: 0 };
   /** Fensterscheibe springt oder zerbricht */
   pane(pos: Vec, broken: boolean) {
     if (!this.ctx) return;
-    if (!broken) return void this.play('glass_crack', pos, { gain: 0.95, ref: 2.5, max: 55, rate: 0.94 + Math.random() * 0.14 });
+    if (!broken) return void this.play('glass_crack', pos, { gain: 0.9, ref: 2.5, max: 55, rate: 0.94 + Math.random() * 0.14 });
     // Druckwelle: viele Scheiben auf einmal klingen wie drei oder vier
     const now = this.ctx.currentTime;
     if (now - this.panesAt.t > 0.25) this.panesAt = { t: now, n: 0 };
     if (++this.panesAt.n > 4) return;
-    this.play('glass_break', pos, { gain: 1.15 / (1 + 0.3 * (this.panesAt.n - 1)), ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
+    this.play('glass_break', pos, { gain: 1.32 / (1 + 0.3 * (this.panesAt.n - 1)) ** 2, ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
   }
 
   // ------------------------------------------------------------------ Granaten / Ziel
 
   explosion(pos: Vec) {
-    this.play('explosion', pos, { gain: 1.1, ref: 11, max: 300, prio: true, send: 0.22, rate: 0.96 + Math.random() * 0.08 });
+    this.play('explosion', pos, { gain: 1.21, ref: 11, max: 300, prio: true, send: 0.22, rate: 0.96 + Math.random() * 0.08 });
     this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 9, 1.6);
   }
 
   /** Die Bombe geht hoch: auf der ganzen Map zu hören, Wände schlucken nur wenig */
   bombExplosion(pos: Vec) {
-    this.play('bomb_explosion', pos, { gain: 0.9, ref: 34, max: 500, prio: true, occ: 0.3, send: 0.25 });
+    this.play('bomb_explosion', pos, { gain: 0.81, ref: 34, max: 500, prio: true, occ: 0.3, send: 0.25 });
     this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 24, 2.6);
   }
 
   flashbang(pos: Vec) {
-    this.play('flashbang', pos, { gain: 1.1, ref: 8, max: 140, prio: true, send: 0.2 });
+    this.play('flashbang', pos, { gain: 1.21, ref: 8, max: 140, prio: true, send: 0.2 });
   }
 
   /** Brandgranate zerspringt und fängt Feuer */
   ignite(pos: Vec) {
-    this.play('ignite', pos, { gain: 0.95, ref: 6, max: 110, prio: true, send: 0.15 });
+    this.play('ignite', pos, { gain: 0.9, ref: 6, max: 110, prio: true, send: 0.15 });
   }
 
   /** Rauch löscht das Feuer */
   fireOut(pos: Vec) {
-    this.play('fire_out', pos, { gain: 1.1, ref: 3, max: 50 });
+    this.play('fire_out', pos, { gain: 1.21, ref: 3, max: 50 });
   }
 
   smokePop(pos: Vec) {
-    this.play('smoke', pos, { gain: 1.1, ref: 4, max: 70, prio: true });
+    this.play('smoke', pos, { gain: 1.21, ref: 4, max: 70, prio: true });
   }
 
   bounce(pos: Vec) {
-    this.play('bounce', pos, { gain: 0.9, ref: 2.2, max: 35, rate: 0.94 + Math.random() * 0.12 });
+    this.play('bounce', pos, { gain: 0.81, ref: 2.2, max: 35, rate: 0.94 + Math.random() * 0.12 });
   }
 
   /** Dumpfes Gehör nach einer nahen Explosion: a = 0 … 1, klingt in `sec` Sekunden ab */
@@ -1372,23 +1373,23 @@ export class AudioEngine {
     this.play('armed', pos, { ...BOMB_BEEP, gain: 1 });
   }
   defuse(pos: Vec) {
-    this.play('defuse', pos, { gain: 0.8, ref: 3, max: 45, prio: true });
+    this.play('defuse', pos, { gain: 0.64, ref: 3, max: 45, prio: true });
   }
   defused(pos: Vec) {
     this.play('defused', pos, { ...BOMB_BEEP, gain: 1 });
   }
   pickup() {
-    this.play('pickup', null, { gain: 0.8 });
+    this.play('pickup', null, { gain: 0.64 });
   }
 
   // ------------------------------------------------------------------ Zombies / Welt
 
   growl(pos: Vec, heavy = false) {
-    this.play(heavy ? 'growl_heavy' : 'growl', pos, { gain: heavy ? 1.5 : 1.1, ref: 3.2, max: 55, rate: 0.88 + Math.random() * 0.26 });
+    this.play(heavy ? 'growl_heavy' : 'growl', pos, { gain: heavy ? 2.25 : 1.21, ref: 3.2, max: 55, rate: 0.88 + Math.random() * 0.26 });
   }
 
   zombieAttack(pos: Vec) {
-    this.play('zattack', pos, { gain: 1.1, ref: 2.4, max: 32, rate: 0.94 + Math.random() * 0.14 });
+    this.play('zattack', pos, { gain: 0.78, ref: 2.4, max: 32, rate: 0.94 + Math.random() * 0.14 });
   }
 
   zombieDie(pos: Vec) {
@@ -1397,11 +1398,11 @@ export class AudioEngine {
   }
 
   door(pos: Vec) {
-    this.play('door', pos, { gain: 1.3, ref: 6, max: 120, prio: true, send: 0.15 });
+    this.play('door', pos, { gain: 0.65, ref: 6, max: 120, prio: true, send: 0.15 });
   }
 
   alarm(pos: Vec | null) {
-    this.play('alarm', pos, { gain: 0.9, ref: 10, max: 300, prio: true });
+    this.play('alarm', pos, { gain: 0.81, ref: 10, max: 300, prio: true });
   }
 
   // ------------------------------------------------------------------ UI / Ansagen
@@ -1409,16 +1410,16 @@ export class AudioEngine {
   /** Herzschlag (Zombie Escape, Zombie in der Nähe): zwei dumpfe Schläge, lauter je näher */
   heartbeat(intensity: number) {
     this.ensure();
-    this.play('heartbeat', null, { gain: 0.35 + 0.75 * Math.max(0, Math.min(1, intensity)), bus: 'ui' });
+    this.play('heartbeat', null, { gain: 0.12 + 1.1 * Math.max(0, Math.min(1, intensity)) ** 1.5, bus: 'ui' });
   }
 
   uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' = 'click') {
     this.ensure();
     if (kind === 'win' || kind === 'lose') {
-      if (!this.roundMusic(kind)) this.play('round', null, { gain: 0.8, bus: 'ui', rate: kind === 'win' ? 1.12 : 0.84 });
+      if (!this.roundMusic(kind)) this.play('round', null, { gain: 0.64, bus: 'ui', rate: kind === 'win' ? 1.12 : 0.84 });
       return;
     }
-    this.play(kind, null, { gain: kind === 'ready' ? 1.3 : 1, bus: 'ui' });
+    this.play(kind, null, { gain: kind === 'ready' ? 1.69 : 1, bus: 'ui' });
   }
 }
 

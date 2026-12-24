@@ -85,6 +85,8 @@ export interface HistoryRow {
   assists: number;
   hs: number;
   createdAt: string;
+  /** Es gibt eine Aufzeichnung zum Ansehen */
+  replay: boolean;
 }
 
 /** Basis-URL des Gameservers. Standard: gleicher Host (Vite-Proxy bzw. Produktion hinter einem Reverse-Proxy). */
@@ -181,6 +183,13 @@ export const api = {
   me: () => req<MeResponse>('/api/me'),
   stats: (mode: 'ranked' | 'casual' | 'zombie') => req<{ mode: string; stats: StatsRow }>(`/api/stats?mode=${mode}`),
   history: () => req<{ history: HistoryRow[] }>('/api/history'),
+  /** Aufzeichnung eines eigenen Matches */
+  async replay(matchId: string): Promise<Uint8Array> {
+    const r = await fetch(`${serverBase()}/api/replays/${encodeURIComponent(matchId)}`, { headers: { Authorization: `Bearer ${session.token() ?? ''}` } }).catch(() => null);
+    if (!r) throw new ApiError(0, 'Server nicht erreichbar');
+    if (!r.ok) throw new ApiError(r.status, r.status === 404 ? 'Diese Aufzeichnung gibt es nicht mehr' : 'Aufzeichnung konnte nicht geladen werden');
+    return new Uint8Array(await r.arrayBuffer());
+  },
   leaderboard: () => req<{ season: number; seasonName?: string; seasonStart?: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
   servers: (mode: 'zombie' | 'casual' | 'deathmatch' | 'armsrace') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };

@@ -20,7 +20,8 @@ export function PauseMenu({ game }: { game: Game }) {
   const server = useHud(game.hud, (s) => s.serverName || s.connLabel);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  if (locked || buy || chat || result || loading) return null;
+  // Eine Aufzeichnung hat ihre eigene Leiste
+  if (locked || buy || chat || result || loading || game.conn.replay) return null;
   if (settingsOpen)
     return (
       <div className="pause settings-overlay">

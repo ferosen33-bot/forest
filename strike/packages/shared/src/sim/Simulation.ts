@@ -1207,9 +1207,13 @@ export class Simulation {
 
   /** Lebende Mitspieler, denen ein Toter zuschauen kann (nur das eigene Team) */
   private matesOf(p: SimPlayer): NonNullable<SelfState['mates']> {
+    return this.mateStates((q) => q !== p && q.team === p.team);
+  }
+  /** Ausrüstung lebender Spieler, wie sie Zuschauer brauchen */
+  mateStates(who: (q: SimPlayer) => boolean): NonNullable<SelfState['mates']> {
     const out: NonNullable<SelfState['mates']> = [];
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.team !== p.team) continue;
+      if (!q.alive || q.team === 0 || !who(q)) continue;
       const h = activeHeld(q.gun);
       out.push([q.id, h?.mag ?? 0, h?.reserve ?? 0, Math.round(q.armor), (q.helmet ? 1 : 0) + (q.defuser ? 2 : 0), q.gun.zoom, q2(q.gun.recoilYaw), q2(q.gun.recoilPitch)]);
     }

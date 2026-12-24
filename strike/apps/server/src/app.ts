@@ -194,6 +194,16 @@ export function createGameServer(o: GameServerOptions) {
         }),
       );
       app.get(
+        '/api/replays/:id',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          const f = await ctx.store.replay(String(req.params.id), u.id);
+          if (!f) throw new HttpError(404, 'Keine Aufzeichnung');
+          res.setHeader('Cache-Control', 'private, max-age=3600');
+          res.type('application/octet-stream').send(Buffer.from(f.buffer, f.byteOffset, f.length));
+        }),
+      );
+      app.get(
         '/api/leaderboard',
         wrap(async (_req, res) => {
           const rows = await ctx.store.leaderboard(100);

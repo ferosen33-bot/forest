@@ -130,6 +130,11 @@ export function RankedScreen({ nav }: { nav: Nav }) {
               <li>Abgelehnte Ready-Checks führen zu steigenden Matchmaking-Sperren.</li>
               <li>Bei Verbindungsabbruch kannst du innerhalb von 2 Minuten wieder beitreten. Wer nicht zurückkehrt, verliert das Match als Abbruch und erhält eine Sperre.</li>
               <li>Fehlt ein Team vollständig, wird das Match zugunsten des verbleibenden Teams gewertet.</li>
+              <li>Wer länger untätig ist, wird nach einer Warnung aus dem Match genommen. Das zählt wie ein Verlassen.</li>
+              <li>
+                Im Spielmenü (Esc) kann dein Team abstimmen: Auszeit (2 je Match, 30 Sekunden, ab der nächsten Kaufphase), Aufgeben (ab Runde 6 und nur einstimmig) und Rauswurf (alle übrigen müssen zustimmen, eine
+                Gruppe allein reicht nicht).
+              </li>
             </ul>
           </div>
         </div>

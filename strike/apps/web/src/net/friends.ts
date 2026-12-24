@@ -23,6 +23,7 @@ import {
   placeName,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
+import { LocalRecording } from './replay';
 import type { ConnHandlers, GameConnection, ResultMsg } from './connection';
 import { PRESENCE_LIMIT, decodePacked, encodePacked, getRoom, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from './roomLink';
 
@@ -175,6 +176,7 @@ export class FriendsHost implements GameConnection {
   readonly kind = 'local' as const;
   readonly label: string;
   readonly snapEvery = FRIENDS_SNAP_EVERY;
+  readonly recorded: boolean;
   readonly localSim: Simulation;
   private h: ConnHandlers | null = null;
   private acc = 0;
@@ -193,6 +195,7 @@ export class FriendsHost implements GameConnection {
   private result: MatchResult | null = null;
   private ended = false;
   private startedAt = Date.now();
+  private rec: LocalRecording | null = null;
   private unsub: () => void;
   private stopClock: () => void;
   private closed = false;
@@ -210,6 +213,8 @@ export class FriendsHost implements GameConnection {
     this.you = me.id;
     this.balanceBots();
     this.localSim.onMatchEnd = (w) => this.finish(w);
+    if (LocalRecording.wanted(this.localSim)) this.rec = new LocalRecording(this.localSim, 'Freunde-Spiel');
+    this.recorded = !!this.rec;
     this.unsub = chan.onPeers((c) => this.onPeers(c));
     void this.advertise();
     this.stopClock = startClock((dt) => this.advance(dt));
@@ -402,6 +407,7 @@ export class FriendsHost implements GameConnection {
         const mine = ev.filter((e) => visibleTo(e, this.you, teamOf));
         if (mine.length) this.h?.onEvents(mine);
         const shared = sim.sharedSnapshot();
+        this.rec?.capture(ev, shared);
         this.h?.onSnapshot(sim.snapshotFor(this.you, shared));
         this.broadcast(shared, ev);
       }
@@ -492,6 +498,8 @@ export class FriendsHost implements GameConnection {
       players: [...sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists, hs: p.stats.hs, shots: p.stats.shots, hits: p.stats.hits, damage: p.stats.damage, mvps: p.stats.mvps, abandoned: false })),
     };
     const result = this.result;
+    this.rec?.save(result);
+    this.rec = null;
     setTimeout(() => this.h?.onResult({ result, you: this.you, offline: true, friends: true, saved: false }), 0);
   }
 
@@ -499,6 +507,8 @@ export class FriendsHost implements GameConnection {
     this.closed = true;
     this.stopClock();
     this.unsub();
+    this.rec?.save();
+    this.rec = null;
     this.h?.onStatus('disconnected', 'Verlassen');
     this.h = null;
     await this.lobby.presence({ g: null }).catch(() => undefined);

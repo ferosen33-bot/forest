@@ -13,6 +13,7 @@ import { Sym, WeaponIcon } from '../icons';
 import { BuyMenu } from './BuyMenu';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
+import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
 
@@ -138,7 +139,8 @@ function TeamTiles({ game, side }: { game: Game; side: 1 | 2 }) {
   const freeze = useHud(game.hud, (s) => s.round?.phase === 'freeze');
   const watched = useHud(game.hud, (s) => s.spec?.id);
   const rows = roster.filter((r) => r.team === side).sort((a, b) => a.id - b.id);
-  const mine = side === team;
+  // in einer Aufzeichnung sieht man beide Teams vollständig
+  const mine = useHud(game.hud, (s) => s.replay) || side === team;
   // zur Mitte hin beginnt die Reihe mit dem ersten Spieler
   if (side === 1) rows.reverse();
   return (
@@ -476,6 +478,7 @@ function Center({ game }: { game: Game }) {
   const pickup = useHud(game.hud, (s) => s.pickup);
   const rounds = useHud(game.hud, (s) => s.mode === 'casual' || s.mode === 'competitive');
   const mvp = useHud(game.hud, (s) => s.mvp);
+  const replay = useHud(game.hud, (s) => s.replay);
   const keys = useSettings().keys;
   return (
     <>
@@ -498,7 +501,7 @@ function Center({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {!alive && !loading && team !== 0 && !kc && !spec && !(mvp && now > mvp.t) && <div className="spectating">{rounds ? 'Ausgeschaltet – in der nächsten Runde bist du wieder dabei' : 'Ausgeschaltet – gleich geht es weiter'}</div>}
+      {!alive && !replay && !loading && team !== 0 && !kc && !spec && !(mvp && now > mvp.t) && <div className="spectating">{rounds ? 'Ausgeschaltet – in der nächsten Runde bist du wieder dabei' : 'Ausgeschaltet – gleich geht es weiter'}</div>}
     </>
   );
 }
@@ -820,6 +823,7 @@ function SpecCard({ game }: { game: Game }) {
   const mvp = useHud(game.hud, (s) => s.mvp);
   const now = useTicker(250);
   const keys = useSettings().keys;
+  const replay = useHud(game.hud, (s) => s.replay);
   if (!p || (mvp && now > mvp.t)) return null;
   const def = WEAPON_BY_ID[p.weapon];
   const ammo = def && def.category !== 'knife' && def.category !== 'grenade';
@@ -853,9 +857,9 @@ function SpecCard({ game }: { game: Game }) {
           )}
         </div>
       </div>
-      <div className="spec-keys">
+      {!replay && <div className="spec-keys">
         <kbd>Linksklick</kbd> nächster <kbd>Rechtsklick</kbd> voriger <kbd>{keyLabel(keys.jump)}</kbd> {p.first ? 'Schulterblick' : 'Ich-Ansicht'}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -952,6 +956,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const loading = useHud(game.hud, (x) => x.loading);
   const mapName = useHud(game.hud, (x) => x.mapName);
   const bench = useHud(game.hud, (x) => x.bench);
+  const replay = useHud(game.hud, (x) => x.replay);
   const keys = s.keys;
   if (bench)
     return (
@@ -965,7 +970,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       </div>
     );
   return (
-    <div className="hud">
+    <div className={replay ? 'hud replaying' : 'hud'}>
       {loading && (
         <div className="loading" data-testid="loading">
           <div>Lade {mapName || 'Map'} …</div>
@@ -1001,6 +1006,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <TutorialPanel game={game} />
       <KillcamOverlay game={game} />
       <SpecCard game={game} />
+      {replay && !loading && <ReplayBar game={game} />}
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}

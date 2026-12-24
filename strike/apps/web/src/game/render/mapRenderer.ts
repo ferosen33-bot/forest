@@ -19,7 +19,7 @@ import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Motes } from './motes';
-import { Rain } from './rain';
+import { heightAt, Rain } from './rain';
 import { buildMountains, loadMountains, MOUNTAIN_RING } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
@@ -755,6 +755,12 @@ export class MapRenderer {
     if (this.quality.shadows === 'off') return;
     this.shadowCache = new ShadowCache(renderer, scene, this.group, this.sun);
     this.disposables.push(this.shadowCache);
+  }
+
+  /** Festlegen, was die Spiegelung auf nassem Boden auslässt (alles muss schon in der Szene sein) */
+  prepareReflection(scene: THREE.Scene) {
+    const h = this.rain?.height;
+    if (h) this.reflection?.prepare(scene, (x, z) => heightAt(h, x, z));
   }
 
   /** Spiegelaufnahmen der Map (gi/probes.ts); null ohne echte Grafikkarte und im Profil „Wettkampf“ */

@@ -62,7 +62,12 @@ export interface HistoryRow {
   hs: number;
   mmrDelta: number | null;
   createdAt: string;
+  /** Es gibt eine Aufzeichnung zum Ansehen */
+  replay: boolean;
 }
+
+/** So lange und so viel wird aufgehoben; danach fallen die ältesten Aufzeichnungen weg */
+export const replayLimits = () => ({ days: Number(process.env.REPLAY_DAYS) || 30, bytes: (Number(process.env.REPLAY_MAX_MB) || 2000) * 1e6 });
 
 export interface SavedPlayer {
   userId?: string;
@@ -105,6 +110,10 @@ export interface Store {
   /** Laufbahn über alle Saisons und Modi (Grundlage für Freischaltungen); abgebrochene Matches zählen nicht */
   career(userId: string): Promise<Career>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
+  /** Aufzeichnung zu einem gespeicherten Match ablegen; räumt dabei alte weg */
+  saveReplay(matchId: string, file: Uint8Array): Promise<void>;
+  /** Aufzeichnung, nur für Spieler, die in diesem Match dabei waren */
+  replay(matchId: string, userId: string): Promise<Uint8Array | null>;
   leaderboard(limit: number): Promise<{ name: string; mmr: number; matches: number; wins: number }[]>;
   getPenalty(userId: string): Promise<{ until: number; reason: string; count: number } | null>;
   setPenalty(userId: string, until: number, reason: string): Promise<number>;
@@ -275,10 +284,21 @@ export class MemoryStore implements Store {
         hs: p.hs,
         mmrDelta: extra.get(p.id)?.mmrDelta ?? null,
         createdAt: m.createdAt,
+        replay: this.replays.has(m.matchId),
       });
       if (out.length >= limit) break;
     }
     return out;
+  }
+  private replays = new Map<string, Uint8Array>();
+  async saveReplay(matchId: string, file: Uint8Array) {
+    this.replays.set(matchId, file);
+    // Entwicklung ohne Datenbank: nur die letzten im Speicher halten
+    for (const id of [...this.replays.keys()].slice(0, -10)) this.replays.delete(id);
+  }
+  async replay(matchId: string, userId: string) {
+    const x = this.matches.find((r) => r.m.matchId === matchId);
+    return x && [...x.extra.values()].some((e) => e.userId === userId) ? (this.replays.get(matchId) ?? null) : null;
   }
   async leaderboard(limit: number) {
     return [...this.users.values()]
@@ -485,7 +505,8 @@ export class PgStore implements Store {
   }
   async history(userId: string, limit: number) {
     const r = await this.pool.query(
-      `SELECT m.id, m.mode, m.ranked, m.map_id, m.winner, m.score1, m.score2, m.created_at, mp.team, mp.won, mp.kills, mp.deaths, mp.assists, mp.hs, mp.mmr_delta
+      `SELECT m.id, m.mode, m.ranked, m.map_id, m.winner, m.score1, m.score2, m.created_at, mp.team, mp.won, mp.kills, mp.deaths, mp.assists, mp.hs, mp.mmr_delta,
+        EXISTS (SELECT 1 FROM match_replays v WHERE v.match_id = m.id) replay
        FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE mp.user_id = $1 ORDER BY m.created_at DESC LIMIT $2`,
       [userId, limit],
     );
@@ -504,7 +525,18 @@ export class PgStore implements Store {
       hs: x.hs,
       mmrDelta: x.mmr_delta,
       createdAt: new Date(x.created_at).toISOString(),
+      replay: x.replay,
     }));
+  }
+  async saveReplay(matchId: string, file: Uint8Array) {
+    const { days, bytes } = replayLimits();
+    await this.pool.query('INSERT INTO match_replays (match_id, size, data) VALUES ($1,$2,$3) ON CONFLICT (match_id) DO NOTHING', [matchId, file.length, Buffer.from(file.buffer, file.byteOffset, file.length)]);
+    await this.pool.query("DELETE FROM match_replays WHERE created_at < now() - ($1 || ' days')::interval", [String(days)]);
+    await this.pool.query('DELETE FROM match_replays WHERE match_id IN (SELECT match_id FROM (SELECT match_id, sum(size) OVER (ORDER BY created_at DESC, match_id) total FROM match_replays) x WHERE total > $1)', [bytes]);
+  }
+  async replay(matchId: string, userId: string) {
+    const r = await this.pool.query('SELECT v.data FROM match_replays v WHERE v.match_id = $1 AND EXISTS (SELECT 1 FROM match_players mp WHERE mp.match_id = v.match_id AND mp.user_id = $2)', [matchId, userId]);
+    return (r.rows[0]?.data as Buffer | undefined) ?? null;
   }
   async leaderboard(limit: number) {
     const r = await this.pool.query(

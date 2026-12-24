@@ -24,7 +24,7 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await expect(page.locator('.server-state.online')).toBeVisible();
-  for (const id of ['play', 'ranked', 'unranked', 'zombie', 'loadout', 'profile', 'leaderboard', 'stats', 'settings', 'servers', 'exit']) {
+  for (const id of ['play', 'ranked', 'unranked', 'zombie', 'loadout', 'profile', 'leaderboard', 'stats', 'replays', 'settings', 'servers', 'exit']) {
     await page.click(`[data-testid=menu-${id}]`);
     await expect(page.locator('.panel h2').first()).toBeVisible();
     await page.click('[data-testid=back]');
@@ -188,6 +188,57 @@ test('Grundkurs: Schritte werden durch echtes Spielen abgehakt', async ({ page }
   await expect(page.getByTestId('tutorial')).toContainText('5 / 11');
 });
 
+test('Aufzeichnung: Match gegen Bots landet auf dem Gerät und lässt sich ansehen, spulen und löschen', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await lowGraphics(page, { playerName: 'Zeuge' });
+  await page.goto('/');
+  await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=play-offline-bots]');
+  await enterGame(page);
+  // Gut eine Minute Spielzeit ohne Bilder dazwischen: Die Simulation läuft vor, aufgezeichnet wird wie sonst
+  await page.evaluate(async () => {
+    const g = (window as unknown as { __strike: { conn: { pump(dt: number): void } } }).__strike;
+    for (let i = 0; i < 640; i++) {
+      g.conn.pump(0.125);
+      if (i % 40 === 0) await new Promise((r) => setTimeout(r));
+    }
+  });
+  await page.evaluate(() => document.exitPointerLock());
+  await page.click('[data-testid=leave]');
+  await expect(page.locator('.menu-root')).toBeVisible();
+  await page.click('[data-testid=menu-replays]');
+  const list = page.getByTestId('replays-local');
+  await expect(list.getByTestId('replay-watch')).toHaveCount(1);
+  await expect(list).toContainText('nicht zu Ende gespielt');
+  await list.getByTestId('replay-watch').click();
+  await expect(page.getByTestId('replay-bar')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('pause')).toHaveCount(0);
+  type R = { tick: number; playing: boolean; head: { from: number; to: number } };
+  const rp = () => page.evaluate(() => ((r) => ({ tick: r.tick, playing: r.playing, from: r.head.from, to: r.head.to }))((window as unknown as { __strike: { conn: { replay: R } } }).__strike.conn.replay));
+  const t0 = await rp();
+  await expect.poll(async () => (await rp()).tick).toBeGreaterThan(t0.tick);
+  await expect(page.getByTestId('spectate-name')).toHaveText('Zeuge');
+  // Auf 75 % springen, anhalten: Die Zeit steht
+  const line = (await page.getByTestId('replay-line').boundingBox())!;
+  await page.mouse.click(line.x + line.width * 0.75, line.y + line.height / 2);
+  await expect.poll(async () => ((x) => (x.tick - x.from) / (x.to - x.from))(await rp())).toBeGreaterThan(0.7);
+  await page.keyboard.press('p');
+  await expect.poll(async () => (await rp()).playing).toBe(false);
+  const stop = (await rp()).tick;
+  await page.waitForTimeout(1000);
+  expect((await rp()).tick).toBe(stop);
+  // Ein anderer Spieler, auch vom Gegner
+  await page.keyboard.press('7');
+  await expect(page.getByTestId('spectate-name')).toContainText('BOT ');
+  await page.click('[data-testid=replay-exit]');
+  await list.getByTestId('replay-delete').click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByText('Noch keine Aufzeichnung')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('Online Unranked: Gast, Beitritt, Bots gekennzeichnet, Gegnergeld verborgen', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
@@ -294,7 +345,8 @@ test('Gruppe: Einladungslink, der Leiter startet, beide landen im selben Match u
   await a.click('[data-testid=menu-unranked]');
   await a.click('[data-testid=unranked-join]');
   for (const p of pages) {
-    await p.waitForSelector('.game-canvas', { timeout: 30_000 });
+    // zwei Browser zeichnen gleichzeitig ohne Grafikkarte
+    await p.waitForSelector('.game-canvas', { timeout: 60_000 });
     await p.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
   }
   const names = async (p: Page) => (await hud(p)).roster.filter((r) => !r.bot).map((r) => [r.name.replace(/#.*/, ''), r.team]);

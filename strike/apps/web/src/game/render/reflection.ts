@@ -1,12 +1,56 @@
 import * as THREE from 'three';
 import { WET_REFL, WET_RMAT, WET_RON, WET_RY } from './textures';
 
+/** Kleinkram, Bodenauflagen und Regen: in einer nassen Straße nicht zu erkennen, kosten aber je einen Zeichenaufruf */
+const TINY = /^(litter_|grass|rain|siteHolo|contactShadows|lightPools|puddles|puddleWet|blood|glass|ceilingBeams|ceilingDucts|ceilingHousings|ambient:steam)/;
+
+/** Anteil der Punkte eines Netzes, über denen ein Dach liegt. `roof`: Höhe der obersten Fläche an der Stelle */
+export function roofedShare(m: THREE.Mesh, roof: (x: number, z: number) => number): number {
+  const inst = m as THREE.InstancedMesh,
+    v = new THREE.Vector3(),
+    mat = new THREE.Matrix4();
+  let n = 0,
+    k = 0;
+  const test = () => {
+    n++;
+    if (roof(v.x, v.z) > v.y + 0.3) k++;
+  };
+  m.updateWorldMatrix(true, false);
+  if (inst.isInstancedMesh)
+    for (let i = 0; i < inst.count; i++) {
+      inst.getMatrixAt(i, mat);
+      v.setFromMatrixPosition(mat).applyMatrix4(m.matrixWorld);
+      v.y += 0.2;
+      test();
+    }
+  else {
+    const p = m.geometry.getAttribute('position');
+    for (let i = 0, step = Math.max(1, Math.floor(p.count / 400)); i < p.count; i += step) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      test();
+    }
+  }
+  return n ? k / n : 0;
+}
+
+/** Was die Spiegelung auslässt: Kleinkram und Einrichtung, die ganz unter Dächern steht (nass wird es nur im Freien) */
+export function notMirrored(root: THREE.Object3D, roof: (x: number, z: number) => number): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  const visit = (o: THREE.Object3D) => {
+    const m = o as THREE.Mesh;
+    if (TINY.test(o.name) || (m.isMesh && /^(props|static):/.test(o.name) && roofedShare(m, roof) > 0.97)) return void out.push(o);
+    for (const c of o.children) visit(c);
+  };
+  visit(root);
+  return out;
+}
+
 /**
  * Echte Spiegelung auf nassen Böden: die Szene wird an der Bodenebene (y = planeY) gespiegelt
  * in eine Textur gerendert (halbe Auflösung, mit Mipmaps für raue Nässe). Der Verwitterungs-Shader
  * mischt sie auf nassen, nach oben zeigenden Flächen in Höhe der Ebene ein (Fresnel, Pfützen klarer).
  * Vorgehen wie three.js `Reflector` (gespiegelte Kamera + schräge Clip-Ebene), aber ohne eigenes Mesh.
- * Kostet einen zweiten Szenen-Render pro Bild – nur auf hoher Effektstufe.
+ * Kostet einen zweiten Szenen-Render pro Bild – nur auf hoher Effektstufe und ohne das, was darin nicht zu sehen ist.
  */
 export class PlanarReflection {
   readonly rt: THREE.WebGLRenderTarget;
@@ -24,6 +68,13 @@ export class PlanarReflection {
     q: new THREE.Vector4(),
   };
   private normal = new THREE.Vector3(0, 1, 0);
+  private skip: THREE.Object3D[] = [];
+  private hidden: THREE.Object3D[] = [];
+
+  /** Nach dem Aufbau der Szene: festlegen, was nicht mitgespiegelt wird */
+  prepare(scene: THREE.Scene, roof: (x: number, z: number) => number) {
+    this.skip = notMirrored(scene, roof);
+  }
 
   constructor(
     readonly planeY: number,
@@ -94,7 +145,14 @@ export class PlanarReflection {
     renderer.setRenderTarget(this.rt);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
+    for (const o of this.skip)
+      if (o.visible) {
+        o.visible = false;
+        this.hidden.push(o);
+      }
     renderer.render(scene, rc);
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
     renderer.xr.enabled = prevXr;
     renderer.shadowMap.autoUpdate = prevShadow;
     renderer.setRenderTarget(prevTarget);

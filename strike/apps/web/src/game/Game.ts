@@ -83,7 +83,7 @@ import { GroundWeapons } from './render/groundWeapons';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
 import { MapGlass } from './render/glass';
-import { BombVisual } from './render/bomb';
+import { BombVisual, createCarriedBomb } from './render/bomb';
 import { refreshMeter } from './refreshRate';
 import { installLightRange } from './render/lightRange';
 import { MapRenderer, themeFor } from './render/mapRenderer';
@@ -255,7 +255,7 @@ export class Game {
   constructor(
     readonly container: HTMLElement,
     readonly conn: GameConnection,
-    private opts: { onLeave: () => void },
+    private opts: { onLeave: (to?: 'replays') => void },
   ) {
     this.s = settings.get();
     this.tutorial = conn.tutorial ? new Tutorial() : null;
@@ -269,7 +269,7 @@ export class Game {
     this.input.onUi = (a) => this.onUi(a);
     this.input.onLockChange = (l) => {
       if (!l) this.voice?.setPtt(false);
-      this.hud.set({ pointerLocked: l, menuOpen: !l && !this.hud.get().buyOpen && !this.hud.get().chatOpen && !this.hud.get().result });
+      this.hud.set({ pointerLocked: l, menuOpen: !l && !conn.replay && !this.hud.get().buyOpen && !this.hud.get().chatOpen && !this.hud.get().result });
     };
     this.canvas.addEventListener('click', () => {
       audio.ensure();
@@ -281,7 +281,7 @@ export class Game {
     window.addEventListener('resize', this.onResize);
     audio.ensure();
     audio.occlusion = (a, b) => (this.world ? occlusion(this.world, a, b) : null);
-    this.hud.set({ offline: conn.kind === 'local', connLabel: conn.label });
+    this.hud.set({ offline: conn.kind !== 'online', replay: !!conn.replay, connLabel: conn.label });
     if (conn.voiceSignal && VoiceChat.supported()) {
       const v = new VoiceChat(() => audio.ctx, (to, d) => conn.voiceSignal?.(to, d), this.voiceOptions(this.s));
       v.onChange = (st) => {
@@ -307,6 +307,7 @@ export class Game {
       onRoster: (r) => this.onRoster(r),
       onResult: (r) => this.onResult(r),
       onPong: (t, st) => this.onPong(t, st),
+      onJump: () => this.onJump(),
       onStatus: (s, msg) => this.hud.set({ status: s, statusMsg: msg ?? '' }),
       onVoiceCfg: (c) => this.voice?.setIce(Array.isArray(c?.ice) ? c.ice : []),
       onVoicePeers: (p) => this.voice?.setAllowed(Array.isArray(p) ? p.filter((x) => typeof x === 'number') : []),
@@ -334,10 +335,10 @@ export class Game {
     this.raf = requestAnimationFrame(loop);
   }
 
-  async leave() {
+  async leave(to?: 'replays') {
     const p = this.conn.leave();
     this.dispose();
-    this.opts.onLeave();
+    this.opts.onLeave(to);
     await p;
   }
 
@@ -610,6 +611,7 @@ export class Game {
   }
 
   private estServerTick(now: number) {
+    if (this.conn.replay) return this.conn.replay.tick;
     return now * 0.001 * GAME.tickRate + this.serverTickOffset;
   }
 
@@ -822,6 +824,33 @@ export class Game {
     if (d.textContent !== ds) d.textContent = ds;
   }
 
+  /** Aufzeichnung: Sprung an eine andere Stelle. Alles, was aus dem Verlauf davor stammt, verschwindet. */
+  private onJump() {
+    for (const r of this.remotes.values()) {
+      r.buf = [];
+      r.last = r.lastPos = null;
+      r.model?.jumpCut();
+      if (r.model) r.model.root.visible = false;
+    }
+    for (const n of this.npcs.values()) n.model.dispose();
+    this.npcs.clear();
+    for (const m of this.nadeMeshes.values()) m.removeFromParent();
+    this.nadeMeshes.clear();
+    this.ground?.clear();
+    this.ground = null;
+    this.loose.clear();
+    this.blows.clear();
+    this.effects?.clearDecals();
+    this.effects?.smokes.sync([], Infinity, null);
+    if (this.effects && this.world) this.effects.fires.sync([], this.world);
+    audio.setFires([]);
+    this.glass?.reset();
+    this.kcRec.clear();
+    this.planter = null;
+    audio.plantStop();
+    this.hud.set({ killfeed: [], center: null, radio: [], chat: [] });
+  }
+
   private onRoster(r: RosterEntry[]) {
     this.nameOf.clear();
     for (const e of r) this.nameOf.set(e.id, e);
@@ -858,7 +887,7 @@ export class Game {
   }
 
   private onPong(t: number, serverTick: number) {
-    if (this.conn.kind === 'local') {
+    if (this.conn.kind !== 'online') {
       this.ping = 0;
       return;
     }
@@ -1043,7 +1072,7 @@ export class Game {
           break;
         case 'round':
           this.onRoundEvent(e.phase, e.winner, e.reason);
-          if (e.mvp) this.showMvp(e.mvp);
+          if (e.mvp && !this.conn.replay) this.showMvp(e.mvp);
           break;
         case 'radio': {
           const who = this.nameOf.get(e.p);
@@ -1264,7 +1293,7 @@ export class Game {
     for (const r of this.nameOf.values()) {
       if (r.team === 0) continue;
       const row = rows.get(r.id);
-      if (row && r.team === this.team) vit[r.id] = row[7] & PF.ALIVE ? Math.max(1, row[9]) : 0;
+      if (row && (r.team === this.team || this.conn.replay)) vit[r.id] = row[7] & PF.ALIVE ? Math.max(1, row[9]) : 0;
       else vit[r.id] = r.alive && now - (this.diedAt.get(r.id) ?? -9) > 2.5 ? 1 : 0;
     }
     const key = JSON.stringify(vit);
@@ -1333,15 +1362,19 @@ export class Game {
   /** Shader der kleinen Szene während des Ladens übersetzen, sonst ruckelt das erste Rundenende */
   private async warmShaders() {
     this.mapR?.settle(this.rs.renderer, this.scene);
+    this.mapR?.prepareReflection(this.scene);
     // Lampen der Waffenansicht stehen fest, bevor ihre Shader entstehen
     for (const vm of this.vms.values()) this.lightVm(vm);
     const held = new THREE.Group();
     for (const w of WEAPONS) if (w.id !== 'claws') held.add(buildWeaponModel(w, true, this.mySkin(w.id)));
     const box = new THREE.BoxGeometry(0.01, 0.01, 0.01);
     for (const m of [brass, shell.mat]) held.add(new THREE.Mesh(box, m));
+    // Was erst im Lauf der Runde in die Szene kommt: Bombe auf dem Rücken, Waffen in fremden Händen und am Boden
+    const later = createCarriedBomb();
+    for (const w of WEAPONS) if (w.id !== 'claws') later.add(buildWeaponModel(w, false));
     try {
       // Arme beider Teams: die der Gegner erscheinen in der Killcam
-      await this.rs.precompile(held, [this.vmOf(this.vmKind(1)), this.vmOf(this.vmKind(2))]);
+      await this.rs.precompile(held, [this.vmOf(this.vmKind(1)), this.vmOf(this.vmKind(2))], later);
     } catch (e) {
       // ohne Vorwärmen läuft das Spiel auch, nur mit kurzem Stocken beim ersten Auftauchen
       console.warn('[shader] Vorwärmen fehlgeschlagen:', e);
@@ -1400,7 +1433,7 @@ export class Game {
   private introDone = false;
   private introDrawn = false;
   private checkIntro(now: number) {
-    if (this.introDone) return;
+    if (this.introDone || this.conn.replay) return;
     const { round: r, loading } = this.hud.get();
     if (!r || loading || !this.nameOf.size || r.phase === 'warmup') return;
     this.introDone = true;
@@ -1465,6 +1498,8 @@ export class Game {
   // ------------------------------------------------------------------ UI-Aktionen
 
   private onUi(a: UiAction) {
+    // In einer Aufzeichnung gibt es nichts zu kaufen, zu sagen oder abzustimmen
+    if (this.conn.replay && a !== 'scoreboardDown' && a !== 'scoreboardUp' && a !== 'debug') return;
     const h = this.hud.get();
     switch (a) {
       case 'buy': {
@@ -1700,7 +1735,12 @@ export class Game {
       this.hud.flush();
       return;
     }
-    this.conn.pump?.(dt);
+    // Eine Aufzeichnung wartet, bis der Ladebildschirm weg ist
+    const rp = this.conn.replay;
+    if (!rp || !this.hud.get().loading) this.conn.pump?.(dt);
+    // Zeit im Bild: steht bei angehaltener Aufzeichnung, läuft in Zeitlupe langsamer
+    const wdt = rp ? dt * rp.rate : dt;
+    if (rp && !rp.rate) this.holdStill(now / 1000);
     const t1 = performance.now();
     // Ping alle 2 s
     if (now - this.pingSentAt > 2000) {
@@ -1721,10 +1761,10 @@ export class Game {
     this.pred.decaySmoothing(dt);
     this.updateCamera(alpha, dt, now / 1000);
     this.updateEyeLight(dt);
-    this.updateRemotes(now, dt);
+    this.updateRemotes(now, wdt);
     this.input.seen = { back: 2 - alpha, view: this.renderTick(now) };
-    this.loose.update(dt);
-    this.ground?.update(dt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
+    this.loose.update(wdt);
+    this.ground?.update(wdt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
     this.updateDebug(now / 1000);
@@ -1739,6 +1779,7 @@ export class Game {
   private interpDelayTicks() {
     // 2 Snapshot-Intervalle + Jitter-Puffer
     const every = this.conn.snapEvery ?? GAME.snapshotEvery;
+    if (this.conn.replay) return every * 2;
     // Freunde-Spiel (Plattform-Kanal statt eigenem Server): mehr Jitter-Puffer zulassen
     return every * 2 + Math.min(every > GAME.snapshotEvery ? 16 : 8, (this.jitter / (1000 / GAME.tickRate)) * 2);
   }
@@ -1952,8 +1993,10 @@ export class Game {
       }
       // Zuschauen: lebende Teammitglieder (nach 1,5 s), sonst Übersicht
       // (mit sofortigem Wiedereinstieg bleibt das Bild beim eigenen Körper)
-      const r = now - this.deadSince > 1.5 && s?.me !== undefined && !isFragMode(this.info?.mode) ? this.spectated(now) : null;
-      if (r) {
+      const r = now - this.deadSince > 1.5 && s?.me !== undefined && (!isFragMode(this.info?.mode) || this.conn.replay) ? this.spectated(now) : null;
+      if (this.conn.replay && r) this.watchTeam(r.id);
+      if (this.fly) eye = this.flyCam(dt, yaw, pitch);
+      else if (r) {
         const l = r.last!;
         const head = new THREE.Vector3(l[1], l[2] + eyeHeight(l[6]), l[3]);
         if (this.specFirst) {
@@ -2036,7 +2079,7 @@ export class Game {
       if (this.ambEnc > 0.15 && (this.roomCheckFlip = !this.roomCheckFlip)) audio.setRoom(roomAcoustics(this.world, eye));
     }
     audio.updateAmbience(Math.max(0, this.ambEnc));
-    this.updateViewmodel(dt, now, yaw, pitch, zoom);
+    this.updateViewmodel(this.conn.replay ? dt * this.conn.replay.rate : dt, now, yaw, pitch, zoom);
     // Blendung + Ohrenpfeifen
     const fl = Math.max(0, this.flashUntil - now);
     const flash = fl > 0 ? Math.min(1, fl / Math.max(0.3, this.flashDur * 0.35)) : 0;
@@ -2054,8 +2097,7 @@ export class Game {
 
   /** Beobachteter Mitspieler; stirbt er, bleibt das Bild kurz stehen und springt dann zum nächsten */
   private spectated(now: number): Remote | null {
-    const alive: number[] = [];
-    for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE && (this.nameOf.get(r.id)?.team ?? -1) === this.team) alive.push(r.id);
+    const alive = this.watchable();
     if (this.specId !== null && !alive.includes(this.specId)) {
       if (!this.specGone) this.specGone = now;
       const body = this.remotes.get(this.specId);
@@ -2069,27 +2111,88 @@ export class Game {
 
   /** Zum nächsten (1) oder vorigen (-1) Mitspieler */
   cycleSpectate(dir: number) {
-    const alive: number[] = [];
-    for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE && (this.nameOf.get(r.id)?.team ?? -1) === this.team) alive.push(r.id);
     this.specGone = 0;
-    this.specId = pickMate(alive, this.specId, dir);
+    this.specId = pickMate(this.watchable(), this.specId, dir);
+  }
+
+  /** Lebende, denen man zuschauen darf: das eigene Team, in einer Aufzeichnung alle */
+  private watchable(): number[] {
+    const out: number[] = [];
+    for (const r of this.remotes.values()) {
+      const team = this.nameOf.get(r.id)?.team ?? 0;
+      if (r.last && r.last[7] & PF.ALIVE && (this.conn.replay ? team !== 0 : team === this.team)) out.push(r.id);
+    }
+    return out;
+  }
+
+  /** Aufzeichnung: bestimmten Spieler ansehen */
+  watch(id: number) {
+    if (!this.conn.replay || !this.watchable().includes(id)) return;
+    this.specGone = 0;
+    this.specId = id;
+    this.fly = null;
+  }
+
+  /** Aufzeichnung: freie Kamera (sonst Ich-Ansicht oder Schulterblick) */
+  private fly: THREE.Vector3 | null = null;
+  get viewMode(): 'first' | 'shoulder' | 'free' {
+    return this.fly ? 'free' : this.specFirst ? 'first' : 'shoulder';
+  }
+  setViewMode(m: 'first' | 'shoulder' | 'free') {
+    if (this.fly === null && m === 'free') {
+      this.fly = this.camera.position.clone();
+      this.input.yaw = this.camera.rotation.y;
+      this.input.pitch = this.camera.rotation.x;
+      return;
+    }
+    this.fly = null;
+    this.specFirst = m === 'first';
+    const l = this.specId === null ? null : this.remotes.get(this.specId)?.last;
+    if (l && !this.specFirst) {
+      this.input.yaw = l[4];
+      this.input.pitch = Math.max(-0.5, Math.min(0.2, l[5] - 0.12));
+    }
+  }
+
+  private flyCam(dt: number, yaw: number, pitch: number): THREE.Vector3 {
+    const b = this.specHeld;
+    const f = dirFromAngles(yaw, pitch);
+    const v = new THREE.Vector3();
+    if (b & BTN.FORWARD) v.add(f);
+    if (b & BTN.BACK) v.sub(f);
+    if (b & BTN.RIGHT) v.add({ x: Math.cos(yaw), y: 0, z: -Math.sin(yaw) });
+    if (b & BTN.LEFT) v.sub({ x: Math.cos(yaw), y: 0, z: -Math.sin(yaw) });
+    if (v.lengthSq() > 0) this.fly!.addScaledVector(v.normalize(), dt * (b & BTN.WALK ? 4 : 14));
+    const lim = this.map!.bounds;
+    this.fly!.clamp(new THREE.Vector3(lim.min.x - 20, lim.min.y + 0.5, lim.min.z - 20), new THREE.Vector3(lim.max.x + 20, lim.max.y + 40, lim.max.z + 20));
+    return this.fly!.clone();
+  }
+
+  /** Angehaltene Aufzeichnung: Rauch und Feuer altern nicht weiter */
+  private holdStill(now: number) {
+    const s = this.lastSnap;
+    if (!s || !this.world) return;
+    this.effects?.smokes.sync(s.sm, now, this.world);
+    if (s.fi) this.effects?.fires.sync(s.fi, this.world);
   }
 
   /** Tasten beim Zuschauen: Maus 1/2 = nächster/voriger, Springen = Ich-Ansicht oder Schulterblick */
   private spectateKeys(buttons: number, now: number) {
     const hit = buttons & ~this.specHeld;
     this.specHeld = buttons;
-    if (this.pred!.alive || this.killcam || this.kcPending || isFragMode(this.info?.mode) || now - this.deadSince < 1.5) return;
+    if (this.pred!.alive || this.killcam || this.kcPending || (isFragMode(this.info?.mode) && !this.conn.replay) || now - this.deadSince < 1.5) return;
+    if (this.fly && hit & (BTN.ATTACK | BTN.ATTACK2)) this.setViewMode('first');
     if (hit & BTN.ATTACK) this.cycleSpectate(1);
     if (hit & BTN.ATTACK2) this.cycleSpectate(-1);
-    if (hit & BTN.JUMP) {
-      this.specFirst = !this.specFirst;
-      const l = this.specId === null ? null : this.remotes.get(this.specId)?.last;
-      if (l && !this.specFirst) {
-        this.input.yaw = l[4];
-        this.input.pitch = Math.max(-0.5, Math.min(0.2, l[5] - 0.12));
-      }
-    }
+    if (hit & BTN.JUMP) this.setViewMode(this.fly ? 'first' : this.specFirst ? 'shoulder' : this.conn.replay ? 'free' : 'first');
+  }
+
+  /** Aufzeichnung: Funk, Bombenmarke und Teamfarben gelten für das Team des Beobachteten */
+  private watchTeam(id: number) {
+    const team = this.nameOf.get(id)?.team;
+    if (!team || team === this.team) return;
+    this.team = team;
+    this.hud.patch({ team });
   }
 
   /** Zuletzt beobachteter Mitspieler */
@@ -2221,7 +2324,7 @@ export class Game {
   /** Anzeige für den beobachteten Spieler */
   private specInfo(): HudState['spec'] {
     const pred = this.pred!;
-    if (pred.alive || this.killcam || this.kcPending || this.specId === null || performance.now() / 1000 - this.deadSince < 1.5) return null;
+    if (pred.alive || this.fly || this.killcam || this.kcPending || this.specId === null || performance.now() / 1000 - this.deadSince < 1.5) return null;
     const r = this.remotes.get(this.specId);
     const ent = this.nameOf.get(this.specId);
     if (!r?.last || !ent) return null;
@@ -2723,7 +2826,9 @@ export class Game {
     for (const r of this.remotes.values()) {
       if (!r.last || !(r.last[7] & PF.ALIVE)) continue;
       const team = this.nameOf.get(r.id)?.team ?? 0;
-      if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
+      if (this.conn.replay) {
+        if (team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !this.fly ? 'me' : 'mate', name: this.name(r.id), color: team === 1 ? '#ff9a3c' : '#4fb4ff' });
+      } else if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
       else if (this.world && pred?.alive) {
         // Gegner nur, wenn gerade direkt sichtbar (keine zusätzlichen Informationen)
         const target = { x: r.last[1], y: r.last[2] + 1.5, z: r.last[3] };
@@ -2739,7 +2844,7 @@ export class Game {
     }
     const watched = this.specId === null ? null : this.remotes.get(this.specId)?.last;
     const b = this.lastSnap?.r.bomb;
-    if (b && (b.state === 1 || b.state === 2) && this.team === 1) out.push({ x: b.x, y: b.y, z: b.z, yaw: 0, kind: 'bomb' });
+    if (b && (b.state === 1 || b.state === 2) && (this.team === 1 || this.conn.replay)) out.push({ x: b.x, y: b.y, z: b.z, yaw: 0, kind: 'bomb' });
     return { map: this.map, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : this.map && watched ? placeName(this.map, { x: watched[1], y: watched[2], z: watched[3] }) : '' };
   }
 

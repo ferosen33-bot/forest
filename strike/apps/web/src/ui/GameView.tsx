@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game';
 import type { GameConnection } from '../net/connection';
+import type { Screen } from './App';
 import { Hud } from './hud/Hud';
 import { PauseMenu } from './hud/PauseMenu';
 import { ResultScreen } from './hud/ResultScreen';
 
-export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: () => void }) {
+export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to?: Screen) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [game, setGame] = useState<Game | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: () 
     if (!host.current) return;
     let g: Game | null = null;
     try {
-      g = new Game(host.current, conn, { onLeave });
+      g = new Game(host.current, conn, { onLeave: (to) => onLeave(to ?? (conn.replay ? 'replays' : undefined)) });
       setGame(g);
       (window as unknown as { __strike?: Game }).__strike = g;
     } catch (e) {
@@ -33,7 +34,7 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: () 
           <h2>Spiel konnte nicht gestartet werden</h2>
           <p>{err}</p>
           <p className="hint">WebGL2 wird benötigt. Prüfe, ob Hardwarebeschleunigung im Browser aktiviert ist.</p>
-          <button className="btn" onClick={onLeave}>
+          <button className="btn" onClick={() => onLeave()}>
             Zurück
           </button>
         </div>

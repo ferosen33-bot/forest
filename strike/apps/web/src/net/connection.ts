@@ -30,6 +30,7 @@ import {
 } from '@strike/shared';
 import { deviceCareer } from '../career';
 import { serverBase, session } from './api';
+import { LocalRecording, type ReplayConnection } from './replay';
 import type { VoiceSignal } from './voice';
 
 export type InfoMsg = MatchInfo & { serverName?: string; roomId?: string };
@@ -66,11 +67,13 @@ export interface ConnHandlers {
   /** Nur online: Stand der Abstimmung im Team; Sekunden bis zum Rauswurf wegen Untätigkeit (0 = keine Warnung) */
   onVote?(v: VoteState): void;
   onIdle?(left: number): void;
+  /** Nur Aufzeichnung: Sprung an eine andere Stelle; alles Bisherige gilt nicht mehr */
+  onJump?(): void;
 }
 
 /** Gemeinsame Schnittstelle für Online-Server und lokale (Offline-)Simulation. */
 export interface GameConnection {
-  readonly kind: 'local' | 'online';
+  readonly kind: 'local' | 'online' | 'replay';
   readonly label: string;
   /** Ticks zwischen zwei Snapshots, falls abweichend von GAME.snapshotEvery (Freunde-Spiel). */
   readonly snapEvery?: number;
@@ -97,6 +100,10 @@ export interface GameConnection {
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
   readonly tutorial?: boolean;
+  /** Nur Aufzeichnung: Abspielstelle und Steuerung */
+  readonly replay?: ReplayConnection;
+  /** Dieses Match wird aufgezeichnet (auf dem Server oder auf diesem Gerät) */
+  readonly recorded?: boolean;
   /** Eigene Waffen-Skins mitteilen (online an den Server, lokal direkt in die Simulation) */
   setSkins?(skins: Record<string, string>): void;
   setFrame?(id: string): void;
@@ -128,12 +135,14 @@ export class LocalConnection implements GameConnection {
   readonly localSim: Simulation;
   readonly benchmark: boolean;
   readonly tutorial: boolean;
+  readonly recorded: boolean;
   private h: ConnHandlers | null = null;
   private acc = 0;
   private you: number;
   private rosterAt = 0;
   private ended = false;
   private startedAt = Date.now();
+  private rec: LocalRecording | null = null;
 
   constructor(o: LocalOptions) {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
@@ -158,6 +167,8 @@ export class LocalConnection implements GameConnection {
       for (let i = 0; i < o.bots; i++) this.localSim.addBot(2);
     }
     this.localSim.onMatchEnd = (w) => this.finish(w);
+    if (!o.benchmark && LocalRecording.wanted(this.localSim)) this.rec = new LocalRecording(this.localSim, this.label);
+    this.recorded = !!this.rec;
   }
 
   setHandlers(h: ConnHandlers) {
@@ -211,8 +222,10 @@ export class LocalConnection implements GameConnection {
       n++;
       if (this.localSim.tick % GAME.snapshotEvery === 0) {
         const ev = this.localSim.takeEvents();
+        const shared = this.localSim.sharedSnapshot();
+        this.rec?.capture(ev, shared);
         if (ev.length) this.h.onEvents(ev);
-        this.h.onSnapshot(this.localSim.snapshotFor(this.you, this.localSim.sharedSnapshot()));
+        this.h.onSnapshot(this.localSim.snapshotFor(this.you, shared));
       }
     }
     const now = performance.now();
@@ -237,10 +250,16 @@ export class LocalConnection implements GameConnection {
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),
       players: [...this.localSim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists, hs: p.stats.hs, shots: p.stats.shots, hits: p.stats.hits, damage: p.stats.damage, mvps: p.stats.mvps, abandoned: false })),
     };
+    this.saveRecording(result);
     setTimeout(() => this.h?.onResult({ result, you: this.you, offline: true, saved: false }), 0);
+  }
+  private saveRecording(result?: MatchResult) {
+    this.rec?.save(result);
+    this.rec = null;
   }
 
   async leave() {
+    this.saveRecording();
     this.h?.onStatus('disconnected', 'Verlassen');
     this.h = null;
   }
@@ -268,6 +287,7 @@ const ALIVE_EVERY = 1000;
 
 export class OnlineConnection implements GameConnection {
   readonly kind = 'online' as const;
+  readonly recorded = true;
   label = 'Online';
   room!: Room;
   private h: ConnHandlers | null = null;

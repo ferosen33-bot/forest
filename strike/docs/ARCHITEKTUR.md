@@ -98,6 +98,23 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - Ready-Check (15 s). Ablehnen/Verpassen → eskalierende Matchmaking-Sperre (60 s … 1 h), Zurücksetzen nach 24 h.
 - Abbruch (Reconnect-Frist verstrichen) → Wertung als Niederlage mit Zusatzabzug und eskalierende Ranked-Sperre (10 min … 7 Tage).
 - Ranked-Matches enthalten **keine Bots**. Bots in anderen Modi tragen immer das Präfix „BOT“ und sind in Punktetafel/Ergebnis markiert.
+- Gruppen: Raum `group` (`rooms/GroupRoom.ts`), der sechsstellige Einladungscode ist die Raum-ID. Höchstens 5 Personen, der Leiter startet
+  für alle. Ranked: Der Gruppenraum gibt jedem ein Los (`GroupTicket` in `matchmaking.ts`), die Warteschlange beginnt erst, wenn alle damit
+  angekommen sind, und gibt die Gruppe geschlossen frei, sobald einer abbricht. `findMatches` rechnet mit Gruppen als unteilbaren Einheiten
+  und sucht zuerst Paarungen mit gleichen Gruppengrößen; eine Gruppe zählt nach `groupMmr` (Mittel aus Durchschnitt und stärkstem Mitglied
+  plus Aufschlag). Unranked und Zombie Escape: Der Leiter holt alle über reservierte Plätze in denselben Raum und dasselbe Team.
+  Konto-IDs verlassen den Server dabei nicht.
+- Match-Regeln: Untätigkeit zählt die Simulation je Spieler (`Player.idle`, nur lebend, verbunden und während gespielt wird); `MatchRoom`
+  warnt 30 s vorher und entfernt nach 80 s (Ranked: wie Verlassen, mit Sperre). Abstimmungen stehen in `votes.ts` (ohne Netz und Zeitgeber,
+  damit prüfbar): Rauswurf, Aufgeben, Auszeit. Ein Rauswurf im Ranked gilt nicht als Verlassen, sperrt aber die Rückkehr in dieses Match.
+  Die Auszeit verlängert die nächste Kaufphase (`BombMode.requestTimeout`).
+- Aufzeichnungen (`packages/shared/src/replay.ts`): kein Video, sondern die Zustände des Matches mit 16 Bildern pro Sekunde und alle
+  Ereignisse, in Abschnitten zu 10 s einzeln gepackt. Jeder Abschnitt beginnt mit einem vollständigen Stand, deshalb kostet ein Sprung
+  höchstens das Entpacken eines Abschnitts. Die Datei enthält eine Prüfsumme der Map; nach einem Umbau lehnt das Spiel alte Aufzeichnungen
+  ab, statt Figuren durch Wände laufen zu lassen. Online zeichnet `MatchRoom` auf (gepackt außerhalb des Spieltakts), Tabelle
+  `match_replays`, Abruf über `GET /api/replays/:id` **nur für Beteiligte und erst nach Matchende** – die Aufzeichnung zeigt alle Spieler
+  ohne Sichtbarkeitsfilter. Benutzer-IDs und Team-Chat stehen nicht darin. Offline und „Mit Freunden“ (beim Gastgeber) liegen die letzten
+  8 Matches in der IndexedDB des Geräts. Abgespielt wird über `ReplayConnection` durch dieselbe Darstellung wie im Spiel.
 - Saisons: Tabelle `seasons` (aktuelle = höchste id ohne `ended_at`), Spalte `season` in den Match-Daten, Endränge in `season_results`. `Store.rolloverSeason()` archiviert und setzt die Wertung weich zurück (`softResetMmr` in `packages/shared/src/rating.ts`, Anteil `SEASON_RESET.keep`) – in PostgreSQL in einer Transaktion.
 
 - Belohnungen (`packages/shared/src/rewards.ts`): 8 Skins und 6 Emblem-Rahmen, rein kosmetisch. Der Besitz wird nicht eigens

@@ -112,6 +112,11 @@ export function ResultScreen({ game }: { game: Game }) {
         <Button kind="primary" onClick={() => void game.leave()} testId="result-leave">
           Zum Menü
         </Button>
+        {game.conn.recorded ? (
+          <Button onClick={() => void game.leave('replays')} testId="result-replay">
+            Aufzeichnung ansehen
+          </Button>
+        ) : null}
         {res.mode === 'zombie' && !r.offline && <span className="muted">Nächste Runde startet in Kürze auf einer neuen Map …</span>}
       </div>
     </div>

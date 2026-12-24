@@ -22,6 +22,9 @@
 | `TRUST_PROXY` | – | `1` hinter einem Reverse-Proxy (korrekte Client-IP für Rate-Limits) |
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
+| `REPLAYS` | an | `0` schaltet die Match-Aufzeichnung ab |
+| `REPLAY_DAYS` | `30` | So viele Tage bleiben Aufzeichnungen in der Datenbank |
+| `REPLAY_MAX_MB` | `2000` | Obergrenze für alle Aufzeichnungen zusammen; darüber fallen die ältesten weg (gemessen: rund 1 kB je Sekunde im 5v5, 7 kB je Sekunde in Zombie Escape mit 24 Spielern) |
 | `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert die Prüf-Oberfläche `https://<domain>/#admin` und die Endpunkte `/api/admin/*` (Meldungen prüfen, Ranked-Sperren, Kalibrierung, Saisonwechsel; Header `Authorization: Bearer <Token>`). Ohne Token existieren die Endpunkte nicht. Niemals im Frontend hinterlegen – der Admin tippt es in der Oberfläche selbst ein |
 | `METRICS` | – | `1` aktiviert `GET /api/metrics` (Tick-Zeiten je Raum, CPU-Anteil, Speicher; `?reset=1` setzt die Zähler zurück). Für Lasttests und interne Überwachung; ohne die Variable existiert der Endpunkt nicht. Öffentlich nicht nötig – am Reverse-Proxy sperren, wenn aktiviert |
 | `AUTH_BURST` | `10` | Anmeldeversuche je IP im Burst (danach 1 alle 6 s). Nur für Lasttests hochsetzen, bei denen alle Testkonten von einer IP kommen |

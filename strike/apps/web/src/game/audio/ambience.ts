@@ -45,16 +45,16 @@ const drone: AmbienceEvent = { sprite: 'drone', gain: 0.22, every: [14, 30], dis
 
 export const AMBIENCE_PRESETS: Record<ThemeId, AmbiencePreset> = {
   // Wüstenstadt am Tag: offene Luft, leichter Wind, vereinzelte Vögel
-  desert: { beds: [{ bed: 'outdoor', gain: 0.32 }, { bed: 'wind', gain: 0.22, lp: 2500 }, { bed: 'birds', gain: 0.1 }], whistle: 0.25, events: [] },
-  ruins: { beds: [{ bed: 'outdoor', gain: 0.3 }, { bed: 'wind', gain: 0.25, lp: 2500 }, { bed: 'birds', gain: 0.08 }], whistle: 0.3, events: [] },
+  desert: { beds: [{ bed: 'outdoor', gain: 0.2 }, { bed: 'wind', gain: 0.14, lp: 2500 }, { bed: 'birds', gain: 0.07 }], whistle: 0.25, events: [] },
+  ruins: { beds: [{ bed: 'outdoor', gain: 0.2 }, { bed: 'wind', gain: 0.17, lp: 2500 }, { bed: 'birds', gain: 0.06 }], whistle: 0.3, events: [] },
   // Hafen/Industrie: Wind vom Wasser, ferner Verkehr, Möwen
   industrial: { beds: [{ bed: 'wind', gain: 0.3, lp: 3000 }, { bed: 'traffic', gain: 0.14, lp: 900 }, { bed: 'hum', gain: 0.06, lp: 400 }], whistle: 0.35, events: [gulls] },
   // Großstadt bei Nacht: Verkehr, elektrisches Brummen, ferne Sirenen
-  neon: { beds: [{ bed: 'traffic', gain: 0.3, lp: 2200 }, { bed: 'hum', gain: 0.12 }, { bed: 'outdoor', gain: 0.12 }], whistle: 0, rain: 0.55, events: [siren] },
+  neon: { beds: [{ bed: 'traffic', gain: 0.16, lp: 2200 }, { bed: 'hum', gain: 0.07 }, { bed: 'outdoor', gain: 0.06 }], whistle: 0, rain: 0.25, events: [siren] },
   // Arktis: kräftiger Wind mit Pfeifen
-  arctic: { beds: [{ bed: 'wind', gain: 0.5 }], whistle: 1, events: [] },
+  arctic: { beds: [{ bed: 'wind', gain: 0.44 }], whistle: 1, events: [] },
   // Trainingsgelände: ruhig, Vögel
-  training: { beds: [{ bed: 'outdoor', gain: 0.25 }, { bed: 'birds', gain: 0.14 }], whistle: 0, events: [] },
+  training: { beds: [{ bed: 'outdoor', gain: 0.18 }, { bed: 'birds', gain: 0.1 }], whistle: 0, events: [] },
   // Quarantänezone: Wind, dumpfe Stadt, Drones und ferne Sirenen
   outbreak: { beds: [{ bed: 'wind', gain: 0.32, lp: 2500 }, { bed: 'traffic', gain: 0.1, lp: 500 }, { bed: 'hum', gain: 0.08, lp: 600 }], whistle: 0.45, events: [drone, { ...siren, every: [25, 55] }] },
 };

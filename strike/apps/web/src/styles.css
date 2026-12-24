@@ -1946,3 +1946,177 @@ h3 {
   min-width: 0;
   flex: 1;
 }
+
+/* ---------------------------------------------------------------- Aufzeichnung ansehen */
+.replay-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(1120px, calc(100% - 40px));
+  padding: 10px 14px 8px;
+  background: rgba(8, 12, 18, 0.82);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+.replay-bar.locked {
+  opacity: 0.78;
+}
+.replay-bar button {
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.replay-bar button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.replay-bar button.on {
+  background: rgba(255, 179, 71, 0.22);
+  border-color: var(--accent);
+}
+.rp-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 18px;
+  margin-bottom: 9px;
+}
+.rp-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-height: 58px;
+  overflow: auto;
+}
+.rp-team small {
+  margin-right: 4px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.rp-team.t1 small {
+  color: var(--t1);
+}
+.rp-team.t2 small {
+  color: var(--t2);
+}
+.rp-team button {
+  max-width: 124px;
+  padding: 3px 5px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-team button.dead {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.rp-line {
+  position: relative;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.rp-line > * {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
+.rp-done {
+  left: 0;
+  height: 100%;
+  background: rgba(255, 179, 71, 0.2);
+}
+.rp-round {
+  height: 100%;
+  padding-left: 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.45);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+}
+.rp-line u {
+  width: 3px;
+  height: 100%;
+  margin-left: -1px;
+}
+.rp-line u.t1 {
+  background: var(--t1);
+}
+.rp-line u.t2 {
+  background: var(--t2);
+}
+.rp-line s {
+  top: auto;
+  bottom: 2px;
+  width: 2px;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.rp-line em {
+  top: auto;
+  bottom: 2px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: #ff5a4d;
+  transform: rotate(45deg);
+  pointer-events: auto;
+}
+.rp-line em.defuse {
+  background: #4fd6ff;
+}
+.rp-head {
+  width: 2px;
+  height: 100%;
+  background: #fff;
+}
+.rp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rp-play {
+  min-width: 92px;
+}
+.rp-time,
+.rp-speed {
+  font-variant-numeric: tabular-nums;
+}
+.rp-time {
+  margin: 0 12px 0 6px;
+}
+.rp-speed {
+  min-width: 42px;
+  text-align: center;
+}
+.rp-views {
+  display: flex;
+  gap: 4px;
+  margin-left: 14px;
+}
+.rp-exit {
+  margin-left: auto;
+}
+.rp-keys {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.replaying .spec {
+  bottom: 190px;
+}
+.replay-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.replay-actions .btn + .btn {
+  margin-left: 6px;
+}

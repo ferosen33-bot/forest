@@ -230,21 +230,27 @@ export class RenderSystem {
 
   /**
    * Übersetzt alle Shader der Szene, auch für Dinge, die gerade nicht zu sehen sind (Feuer, Rauch, andere Waffen).
-   * Sonst geschieht das beim ersten Auftauchen mitten im Spiel, und das Bild stockt. `held`: Waffen für die Hand.
+   * Sonst geschieht das beim ersten Auftauchen mitten im Spiel, und das Bild stockt. `held`: Waffen für die Hand, `later`: was erst im Spiel in
+   * die Szene kommt.
    */
-  async precompile(held: THREE.Object3D, hands: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }[]) {
+  async precompile(held: THREE.Object3D, hands: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }[], later: THREE.Object3D) {
     if (!this.composer || !this.scene || !this.camera) return;
     const r = this.renderer,
       prev = r.getRenderTarget();
     // Zielpuffer wie beim Zeichnen: Farbraum und Tone-Mapping gehören zum Shader
     r.setRenderTarget(this.composer.inputBuffer);
+    this.scene.add(later);
     const jobs: Promise<unknown>[] = [r.compileAsync(this.scene, this.camera)];
     for (const h of hands) jobs.push(r.compileAsync(h.scene, h.camera));
     if (hands[0]) jobs.push(r.compileAsync(held, hands[0].camera, hands[0].scene));
     if (this.smokePass) jobs.push(this.smokePass.precompile(r));
     r.setRenderTarget(prev);
-    await Promise.all(jobs);
-    await this.warmDraw(held, hands);
+    try {
+      await Promise.all(jobs);
+      await this.warmDraw(held, hands);
+    } finally {
+      later.removeFromParent();
+    }
   }
 
   /** Alles einmal wirklich zeichnen (siehe warmDraw.ts) und warten, bis die Grafikkarte damit fertig ist */

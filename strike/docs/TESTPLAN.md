@@ -6,6 +6,11 @@
 | --- | --- | --- | --- |
 | Unit | Vitest | `packages/shared/test` | Bewegung (Determinismus, Wände, Stufen, Rampen, Headroom, Anti-Bhop), Waffen (Feuerrate, Rückstoß, Streuung, Schaden), Simulation (Runden, Bombe, Wirtschaft, Kauf, Lag Compensation, Speedhack-Schutz, Bots), Zombie Escape, Maps (Spawns, Löcher, Erreichbarkeit, Geschlossenheit), Wertung |
 | Unit | Vitest | `apps/server/test/matchmaking.test.ts` | Matchmaking-Fenster, Balance, Sperren, Passwort-Hash, Namen, Rate-Limiter |
+| Unit | Vitest | `apps/server/test/votes.test.ts` | Abstimmungen: nötige Stimmen, Gruppe allein wirft keinen Fremden raus, Einstimmigkeit, Zeitablauf, Weggang |
+| Unit | Vitest | `apps/web/test/group.test.ts` | Einladungscode und -link, Gruppenverbindung, Ranked-Suche über Bildschirmwechsel |
+| Unit | Vitest | `packages/shared/test/replay.test.ts`, `apps/web/test/replay.test.ts` | Aufzeichnung: gleiche Zustände wie im Match, Springen, Zeitlupe, Anhalten, Ablehnung nach Map-Umbau, Obergrenze auf dem Gerät |
+| Integration | Vitest + echter Colyseus-Server | `apps/server/test/replays.test.ts`, `pgstore.test.ts` | Aufzeichnung entsteht beim Matchende, nur Beteiligte laden sie, keine Benutzer-IDs, Obergrenze in PostgreSQL |
+| Integration | Vitest + echter Colyseus-Server | `apps/server/test/group.test.ts`, `rules.test.ts` | Gruppen (Einladung, Leiter, gemeinsame Suche, gemeinsamer Raum); Untätige, Rauswurf mit Rückkehrsperre, Auszeit, Aufgeben |
 | Unit | Vitest | `apps/web/test/predict.test.ts` | Client-Vorhersage gegen echte Simulation mit Latenz, Korrektur, Munition |
 | Unit | Vitest | `apps/web/test/connection.test.ts` | Lesebestätigung, automatischer Wiederbeitritt, wann nicht neu beigetreten wird |
 | Integration | Vitest + echter Colyseus-Server | `apps/server/test/server.test.ts` | REST-Auth, zwei Clients mit Snapshots/BOT-Auffüllung, Team-Chat-Privatsphäre, Reconnect (auch Abbruch mitten im Wiederverbinden, zweiter Tab), Sendepause bei stillstehender Seite, ZE-Serverliste/privat, Ranked-Sperren, Queue → Ready-Check → Match → Abbruch → Strafe → gespeichertes Ergebnis, Dodge-Sperre |

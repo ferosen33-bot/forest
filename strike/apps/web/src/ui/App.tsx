@@ -17,6 +17,7 @@ import { ProfileScreen } from "./screens/ProfileScreen";
 import { RankedScreen } from "./screens/RankedScreen";
 import { ServerBrowser } from "./screens/ServerBrowser";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { ReplaysScreen } from "./screens/ReplaysScreen";
 import { StatsScreen } from "./screens/StatsScreen";
 import { UnrankedScreen } from "./screens/UnrankedScreen";
 import { MenuBackground } from "./MenuBackground";
@@ -41,6 +42,7 @@ export type Screen =
   | "profile"
   | "leaderboard"
   | "stats"
+  | "replays"
   | "settings"
   | "servers"
   | "credits"
@@ -133,8 +135,9 @@ export function App() {
     if (party.note) setToast({ text: party.note, info: true });
   }, [party.note]);
 
-  const onLeave = useCallback(() => {
+  const onLeave = useCallback((to?: Screen) => {
     setConn(null);
+    if (to) setScreen(to);
     void account.refresh();
   }, []);
 
@@ -213,6 +216,7 @@ export function App() {
         {screen === "profile" && <ProfileScreen nav={nav} />}
         {screen === "leaderboard" && <LeaderboardScreen nav={nav} />}
         {screen === "stats" && <StatsScreen nav={nav} />}
+        {screen === "replays" && <ReplaysScreen nav={nav} />}
         {screen === "settings" && (
           <SettingsScreen onBack={() => setScreen("menu")} />
         )}
@@ -265,6 +269,7 @@ function MainMenu({ nav }: { nav: Nav }) {
     { id: "profile", label: "Profil", sub: "Konto, Rang, Verlauf" },
     { id: "leaderboard", label: "Rangliste", sub: "Aktuelle Saison" },
     { id: "stats", label: "Statistiken", sub: "Deine Leistungswerte" },
+    { id: "replays", label: "Aufzeichnungen", sub: "Matches noch einmal ansehen" },
     { id: "settings", label: "Einstellungen", sub: "Steuerung, Grafik, Audio" },
     { id: "servers", label: "Serverliste", sub: "Laufende Server" },
     { id: "credits", label: "Credits", sub: "Lizenzen & Autoren der Assets" },
