@@ -49,7 +49,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     chatLimiter: new RateLimiter(4, 0.6),
     reconnectRanked: 120,
     reconnectCasual: 30,
-    unreadMax: 48 * 1024,
+    unreadMax: 64 * 1024,
     stallMax: 180,
     readyCheckSec: 15,
     noShowSec: 90,

@@ -349,6 +349,8 @@ test('Ranked: Gäste werden abgewiesen', async ({ page }) => {
 });
 
 test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check, Match ohne Bots', async ({ browser }) => {
+  // einzeln 1,6–1,7 min gemessen, die üblichen 2 min sind zu knapp
+  test.setTimeout(200_000);
   const players = await Promise.all(
     ['RankA', 'RankB'].map(async (base) => {
       const ctx = await browser.newContext();
@@ -363,9 +365,10 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
       await pw.nth(0).fill('sicheres-passwort-1');
       await pw.nth(1).fill('sicheres-passwort-1');
       await page.click('[data-testid=login-submit]');
-      await expect(page.getByTestId('account-name')).toHaveText(name);
+      // zwei Browser zeichnen gleichzeitig das Menü ohne Grafikkarte
+      await expect(page.getByTestId('account-name')).toHaveText(name, { timeout: 20_000 });
       await page.click('[data-testid=menu-ranked]');
-      await expect(page.getByTestId('rank-name')).toHaveText('Unplatziert');
+      await expect(page.getByTestId('rank-name')).toHaveText('Unplatziert', { timeout: 20_000 });
       return { ctx, page };
     }),
   );
