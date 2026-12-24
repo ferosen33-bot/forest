@@ -1,4 +1,4 @@
-import { Client, type Room } from '@colyseus/sdk';
+import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   GAME,
   MSG,
@@ -251,14 +251,36 @@ export function colyseus(): Client {
   return sdk;
 }
 
+/** Wartezeiten vor den Versuchen, einem Match neu beizutreten (ms) */
+const REJOIN_WAITS = [200, 1000, 2000, 4000, 6000, 8000];
+/** Schließcodes, nach denen der Platz im Match noch frei gehalten wird: Leitung weg bzw. Sitzung nicht wiederherstellbar */
+const LOST = new Set<number>([CloseCode.ABNORMAL_CLOSURE, CloseCode.FAILED_TO_RECONNECT]);
+/** Mindestabstand der Lesebestätigungen (ms) */
+const ALIVE_EVERY = 1000;
+
 export class OnlineConnection implements GameConnection {
   readonly kind = 'online' as const;
   label = 'Online';
+  room!: Room;
   private h: ConnHandlers | null = null;
   private buffered: { type: string; msg: unknown }[] = [];
   private left = false;
+  private status: [ConnStatus, string?] = ['connected'];
+  /** Raum verloren, neuer Beitritt läuft: Eingaben verfallen */
+  private away = false;
+  private aliveAt = 0;
+  private aliveTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(readonly room: Room) {
+  constructor(
+    room: Room,
+    private join: (roomId: string) => Promise<Room> = (id) => colyseus().joinById(id, {}),
+  ) {
+    this.bind(room);
+  }
+
+  private bind(room: Room) {
+    this.room = room;
+    this.away = false;
     room.reconnection.minUptime = 500;
     room.reconnection.maxRetries = 20;
     const on = (type: string, fn: (m: any) => void) =>
@@ -275,11 +297,12 @@ export class OnlineConnection implements GameConnection {
     let asked = 0;
     room.onMessage(MSG.SNAP, (m: WireSnap) => {
       const s = reader.read(m);
+      this.alive();
       if (!s) {
         const now = performance.now();
         if (now - asked > 1200) {
           asked = now;
-          this.room.send(MSG.RESYNC);
+          this.send(MSG.RESYNC);
         }
       } else if (this.h) this.h.onSnapshot(s);
       else this.buffered.push({ type: MSG.SNAP, msg: s });
@@ -297,20 +320,80 @@ export class OnlineConnection implements GameConnection {
     on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => this.h!.onVoiceCfg?.(m));
     on(MSG.VOICE_PEERS, (m: number[]) => this.h!.onVoicePeers?.(m));
     on(MSG.VOICE_SIGNAL, (m: { from: number; d: VoiceSignal }) => this.h!.onVoiceSignal?.(m.from, m.d));
-    room.onDrop(() => this.h?.onStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
+    let error = '';
+    room.onDrop(() => this.setStatus('reconnecting', 'Verbindung unterbrochen – verbinde neu …'));
     room.onReconnect(() => {
-      this.h?.onStatus('connected');
-      this.room.send(MSG.RESYNC);
+      this.setStatus('connected');
+      this.send(MSG.RESYNC);
     });
-    room.onLeave((code: number) => {
-      if (!this.left) this.h?.onStatus('disconnected', code === 4000 ? 'Vom Server beendet' : `Verbindung getrennt (Code ${code})`);
+    room.onLeave((code: number, reason?: string) => {
+      this.away = true;
+      if (this.left) return;
+      if (LOST.has(code)) void this.rejoin(error);
+      else this.setStatus('disconnected', code === CloseCode.CONSENTED ? reason || 'Vom Server beendet' : error || `Verbindung getrennt (Code ${code})`);
     });
-    room.onError((code: number, message?: string) => this.h?.onStatus('disconnected', `Fehler ${code}: ${message ?? ''}`));
+    // Ein Fehler beendet die Verbindung nicht von selbst; tut er es doch, folgt onLeave
+    room.onError((code: number, message?: string) => {
+      error = `Fehler ${code}: ${message ?? ''}`;
+      console.warn('[verbindung]', error);
+    });
+  }
+
+  private setStatus(s: ConnStatus, msg?: string) {
+    this.status = [s, msg];
+    this.h?.onStatus(s, msg);
+  }
+
+  /**
+   * Die Sitzung ist verloren, der Platz im Match aber nicht: Der Server hält ihn eine Weile frei und gibt dem Konto beim
+   * erneuten Beitritt denselben Spieler zurück (siehe MatchRoom.holdSeat).
+   */
+  private async rejoin(why: string) {
+    this.setStatus('reconnecting', 'Verbindung verloren – trete dem Match neu bei …');
+    for (const ms of REJOIN_WAITS) {
+      await new Promise((r) => setTimeout(r, ms));
+      if (this.left) return;
+      try {
+        const room = await this.join(this.room.roomId);
+        if (this.left) return void room.leave(true);
+        this.bind(room);
+        this.setStatus('connected');
+        return;
+      } catch (e) {
+        why = (e as Error).message;
+        if (/not found/.test(why)) {
+          why = 'Das Match ist beendet';
+          break;
+        }
+      }
+    }
+    if (!this.left) this.setStatus('disconnected', why);
+  }
+
+  /**
+   * Bestätigt dem Server, dass die Seite empfangene Daten auch verarbeitet. Bleibt das aus, pausiert er, statt den Browser
+   * mit ungelesenen Daten zu füllen, bis dieser keine Pings mehr beantwortet. Immer mit Nachzügler: Nach dem letzten
+   * gelesenen Snapshot folgt garantiert eine Bestätigung, sonst käme eine Sendepause nie zum Ende.
+   */
+  private alive() {
+    if (this.aliveTimer !== undefined) return;
+    this.aliveTimer = setTimeout(
+      () => {
+        this.aliveTimer = undefined;
+        this.aliveAt = performance.now();
+        this.send(MSG.ALIVE);
+      },
+      Math.max(0, this.aliveAt + ALIVE_EVERY - performance.now()),
+    );
+  }
+
+  private send(type: string, msg?: unknown) {
+    if (!this.away) this.room.send(type, msg);
   }
 
   setHandlers(h: ConnHandlers) {
     this.h = h;
-    h.onStatus('connected');
+    h.onStatus(...this.status);
     const b = this.buffered;
     this.buffered = [];
     for (const x of b) {
@@ -326,39 +409,40 @@ export class OnlineConnection implements GameConnection {
     }
   }
   setSkins(skins: Record<string, string>) {
-    this.room.send(MSG.SKINS, skins);
+    this.send(MSG.SKINS, skins);
   }
   setFrame(id: string) {
-    this.room.send(MSG.FRAME, { id });
+    this.send(MSG.FRAME, { id });
   }
 
   sendCmds(cmds: UserCmd[]) {
-    this.room.send(MSG.CMD, cmds);
+    this.send(MSG.CMD, cmds);
   }
   buy(item: string) {
-    this.room.send(MSG.BUY, { item });
+    this.send(MSG.BUY, { item });
   }
   order(id: string) {
-    this.room.send(MSG.ORDER, { id });
+    this.send(MSG.ORDER, { id });
   }
   chat(text: string, team: boolean) {
-    this.room.send(MSG.CHAT, { text, team });
+    this.send(MSG.CHAT, { text, team });
   }
   report(target: number, reason: ReportReasonId) {
-    this.room.send(MSG.REPORT, { target, reason });
+    this.send(MSG.REPORT, { target, reason });
   }
   voiceSignal(to: number, d: VoiceSignal) {
-    this.room.send(MSG.VOICE_SIGNAL, { to, d });
+    this.send(MSG.VOICE_SIGNAL, { to, d });
   }
   team(t: Team) {
-    this.room.send(MSG.TEAM, { team: t });
+    this.send(MSG.TEAM, { team: t });
   }
   ping(rtt: number) {
-    this.room.send(MSG.PING, { t: performance.now(), rtt });
+    this.send(MSG.PING, { t: performance.now(), rtt });
   }
   async leave() {
     this.left = true;
     this.h = null;
+    clearTimeout(this.aliveTimer);
     try {
       // Nicht ewig auf die Bestätigung des Servers warten
       await Promise.race([this.room.leave(true), new Promise((r) => setTimeout(r, 1500))]);

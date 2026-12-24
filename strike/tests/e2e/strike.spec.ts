@@ -211,6 +211,46 @@ test('Online Unranked: Gast, Beitritt, Bots gekennzeichnet, Gegnergeld verborgen
   await expect(page.locator('.menu-root')).toBeVisible();
 });
 
+test('Stillstehende Seite: 55 s ohne Lebenszeichen trennen nicht; verlorene Sitzung holt denselben Spieler zurück', async ({ page }) => {
+  test.setTimeout(200_000);
+  await lowGraphics(page);
+  await page.goto('/');
+  await page.click('[data-testid=login-open]');
+  await page.fill('[data-testid=login-name]', 'Stillstand');
+  await page.click('[data-testid=login-submit]');
+  await expect(page.getByTestId('account-name')).toContainText('Stillstand#', { timeout: 20_000 });
+  await page.click('[data-testid=menu-unranked]');
+  await page.click('[data-testid=unranked-join]');
+  await enterGame(page);
+  type W = { __drops: number; __strike: { you: number; conn: { room: { sessionId: string; reconnectionToken: string; leave(c: boolean): void; onDrop(f: () => void): void } } } };
+  const me = () => page.evaluate(() => (window as unknown as W).__strike.you);
+  const session = () => page.evaluate(() => (window as unknown as W).__strike.conn.room.sessionId);
+  const you = await me(),
+    first = await session();
+  // Hauptthread steht still wie beim Laden auf einem langsamen Rechner. Früher trennte der Server nach rund 40 s.
+  await page.evaluate(() => {
+    const w = window as unknown as W;
+    w.__drops = 0;
+    w.__strike.conn.room.onDrop(() => w.__drops++);
+    for (const end = performance.now() + 55_000; performance.now() < end; );
+  });
+  await page.waitForTimeout(4000);
+  expect(await page.evaluate(() => (window as unknown as W).__drops)).toBe(0);
+  expect((await hud(page)).status).toBe('connected');
+  expect(await me()).toBe(you);
+  // Sitzung nicht wiederherstellbar (falscher Schlüssel) → neuer Beitritt über die Raum-ID, derselbe Spieler
+  await page.evaluate(() => {
+    const { room } = (window as unknown as W).__strike.conn;
+    room.reconnectionToken = room.reconnectionToken.replace(/:.*/, ':ungueltig');
+    room.leave(false);
+  });
+  await expect.poll(session, { timeout: 20_000 }).not.toBe(first);
+  await expect.poll(async () => (await hud(page)).status, { timeout: 10_000 }).toBe('connected');
+  expect(await me()).toBe(you);
+  await expect(page.getByTestId('disconnected')).toHaveCount(0);
+  await expect.poll(async () => (await hud(page)).roster.filter((r) => !r.bot).length).toBe(1);
+});
+
 type VoiceSt = { transmitting: boolean; mic: string; peers: { pid: number; state: string; speaking: boolean; muted: boolean }[] } | null;
 const voice = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { hud: { get(): { voice: VoiceSt } } } }).__strike.hud.get().voice);
 type VStats = { codec: string; fmtp: string; sent: number; recv: number; lost: number; jitterMs: number; rttMs: number; local: string; remote: string }[];

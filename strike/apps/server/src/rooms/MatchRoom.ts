@@ -68,7 +68,12 @@ export interface MatchRoomOptions {
 interface ClientData {
   pid: number;
   userId: string;
-  lastPing: number;
+  /** Stand von socket.bytesWritten bei der letzten Nachricht des Clients */
+  heardAt: number;
+  /** Sendepause seit (ms): Der Client liest nicht mit. Endet mit seiner nächsten Nachricht (voller Stand in resync). */
+  paused?: number;
+  /** Zeitpunkt des Verbindungsabbruchs (ms); gelöscht, sobald der Client wieder da ist */
+  droppedAt?: number;
   /** Info/Roster beim nächsten Snapshot (erneut) senden – z. B. nach Reconnect. */
   resyncAt?: number;
   /** zuletzt gesendete Sprachpartner (Änderungserkennung) */
@@ -82,6 +87,13 @@ interface ClientData {
   /** gewünschte Skins und gewünschter Emblem-Rahmen, unabhängig davon, ob sie freigeschaltet sind */
   wantSkins?: Record<string, string>;
   wantFrame?: unknown;
+}
+
+const OTHER_SESSION = 'Neue Verbindung desselben Kontos';
+
+/** Bisher über den Socket gesendete Bytes (einschließlich noch wartender). Ohne Socket-Zugriff 0 → keine Sendepause. */
+function bytesWritten(client: Client): number {
+  return (client.ref as { _socket?: { bytesWritten?: number } } | undefined)?._socket?.bytesWritten ?? 0;
 }
 
 interface AuthUser {
@@ -164,6 +176,12 @@ export class MatchRoom extends Room {
   private rosterAt = 0;
   private noShowChecked = false;
   private savedResult: MatchResult | null = null;
+  /**
+   * Plätze, die der Raum nach einem Abbruch selbst frei hält (userId → Ablauf). Nötig, wenn Colyseus die
+   * Wiederverbindung ablehnt, siehe holdSeat.
+   */
+  private held = new Map<string, NodeJS.Timeout>();
+  private closing = false;
 
   override async onCreate(options: MatchRoomOptions) {
     const c = getContext();
@@ -242,8 +260,9 @@ export class MatchRoom extends Room {
     for (const [sid, d] of this.clientsBy)
       if (d.userId === auth.userId) {
         this.clientsBy.delete(sid);
-        this.clients.get(sid)?.leave(CloseCode.CONSENTED, 'Neue Verbindung desselben Kontos');
+        this.clients.get(sid)?.leave(CloseCode.CONSENTED, OTHER_SESSION);
       }
+    this.releaseSeat(auth.userId);
     let pid = this.byUser.get(auth.userId);
     let p = pid ? this.sim.players.get(pid) : undefined;
     if (p) {
@@ -263,7 +282,7 @@ export class MatchRoom extends Room {
       this.byUser.set(auth.userId, pid);
       if (this.botFill) this.balanceBots();
     }
-    const data: ClientData = { pid: p.id, userId: auth.userId, lastPing: Date.now(), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer() };
+    const data: ClientData = { pid: p.id, userId: auth.userId, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer() };
     this.clientsBy.set(client.sessionId, data);
     void this.loadCareer(data);
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
@@ -324,17 +343,28 @@ export class MatchRoom extends Room {
     if (!d) return;
     this.sim.setConnected(d.pid, false);
     if (this.ended) return;
+    d.droppedAt = Date.now();
+    // Abgelehnt wird, wer den Beitritt noch nicht bestätigt hatte; ebenso endet das Fenster mit einer Ablehnung.
+    // Beides landet in onLeave, das anhand von droppedAt unterscheidet.
+    this.allowReconnection(client, this.reconnectWindow()).catch(() => {});
+  }
+
+  /** Dauer des Wiederverbindungsfensters in Sekunden */
+  private reconnectWindow() {
     const c = getContext();
-    try {
-      this.allowReconnection(client, this.ranked ? c.reconnectRanked : c.reconnectCasual);
-    } catch {
-      /* Raum wird gerade geschlossen */
-    }
+    return this.ranked ? c.reconnectRanked : c.reconnectCasual;
   }
 
   override onReconnect(client: Client) {
     const d = this.clientsBy.get(client.sessionId);
-    if (!d) return;
+    if (!d) {
+      // Dasselbe Konto spielt inzwischen über eine neuere Verbindung weiter (z. B. zweiter Tab)
+      client.leave(CloseCode.CONSENTED, OTHER_SESSION);
+      return;
+    }
+    d.droppedAt = undefined;
+    d.heardAt = bytesWritten(client);
+    d.paused = undefined;
     this.sim.setConnected(d.pid, true);
     d.wire.reset();
     d.rosterWire.reset();
@@ -342,15 +372,55 @@ export class MatchRoom extends Room {
     // während des Handshakes gesendete Nachrichten können verloren gehen.
   }
 
-  override async onLeave(client: Client) {
+  override async onLeave(client: Client, code?: number) {
     const d = this.clientsBy.get(client.sessionId);
     if (!d) return;
     this.clientsBy.delete(client.sessionId);
-    const c = getContext();
-    const p = this.sim.players.get(d.pid);
     // Benutzer hat schon eine neuere Sitzung → nichts tun
     if ([...this.clientsBy.values()].some((x) => x.userId === d.userId)) return;
-    if (p) this.sim.setConnected(p.id, false);
+    this.sim.setConnected(d.pid, false);
+    const left = (d.droppedAt ?? Date.now()) + this.reconnectWindow() * 1000 - Date.now();
+    if (code === CloseCode.CONSENTED || this.ended || this.closing || left < 250) await this.playerGone(d);
+    else this.holdSeat(d, left);
+  }
+
+  /**
+   * Colyseus lässt nur wiederverbinden, wer seinen Beitritt bestätigt hat. Reißt die Leitung genau beim (Wieder-)Verbinden
+   * ab – typisch für einen Rechner, der beim Laden stockt –, ist die Sitzung sofort zu Ende, obwohl das Fenster noch läuft.
+   * Dann hält der Raum den Platz selbst: Der Client tritt per Raum-ID neu bei, und onJoin gibt ihm seinen Spieler zurück.
+   */
+  private holdSeat(d: ClientData, ms: number) {
+    this.releaseSeat(d.userId);
+    this.held.set(
+      d.userId,
+      setTimeout(() => {
+        this.held.delete(d.userId);
+        void this.playerGone(d).finally(() => (this.autoDispose = !this.held.size));
+      }, ms),
+    );
+    this.autoDispose = false; // sonst schließt der Raum sofort, wenn sonst niemand da ist
+    void this.updateMeta(true);
+  }
+
+  /** Laufendes Match vergessen – außer der Spieler ist inzwischen in einem anderen Raum */
+  private forgetMatch(userId: string) {
+    const all = getContext().activeMatches;
+    if (all.get(userId)?.roomId === this.roomId) all.delete(userId);
+  }
+
+  private releaseSeat(userId: string) {
+    clearTimeout(this.held.get(userId));
+    if (this.held.delete(userId) && !this.held.size) this.autoDispose = true;
+  }
+
+  override disconnect(closeCode?: number) {
+    this.closing = true;
+    return super.disconnect(closeCode);
+  }
+
+  /** Endgültig weg: bewusst verlassen oder Fenster abgelaufen */
+  private async playerGone(d: ClientData) {
+    const p = this.sim.players.get(d.pid);
     if (this.ranked) {
       if (!this.ended && p && !p.abandoned) {
         // Endgültig verlassen (bewusst oder Reconnect-Fenster abgelaufen) ⇒ Abbruch
@@ -362,7 +432,7 @@ export class MatchRoom extends Room {
     } else {
       if (p) this.sim.removePlayer(p.id);
       this.byUser.delete(d.userId);
-      c.activeMatches.delete(d.userId);
+      this.forgetMatch(d.userId);
       if (this.botFill && !this.ended) this.balanceBots();
     }
     void this.updateMeta(true);
@@ -430,8 +500,9 @@ export class MatchRoom extends Room {
 
   private registerMessages() {
     const c = getContext();
+    this.onMessage(MSG.ALIVE, (client) => void this.heard(client));
     this.onMessage(MSG.CMD, (client, msg: unknown) => {
-      const d = this.clientsBy.get(client.sessionId);
+      const d = this.heard(client);
       if (!d || !Array.isArray(msg) || msg.length > 8) return;
       for (const raw of msg) {
         const cmd = sanitizeCmd(raw);
@@ -518,18 +589,8 @@ export class MatchRoom extends Room {
         });
     });
     this.onMessage(MSG.RESYNC, (client) => {
-      const d = this.clientsBy.get(client.sessionId);
-      if (!d) return;
-      const now = Date.now();
-      if (now - (d.resyncAt ?? 0) < 1000) return; // höchstens 1×/s
-      d.resyncAt = now;
-      d.wire.reset();
-      d.rosterWire.reset();
-      this.sendInfo(client, d.pid);
-      client.send(MSG.ROSTER, d.rosterWire.write(this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0)));
-      client.send(MSG.VOICE_CFG, { ice: iceServers() });
-      d.voiceKey = undefined;
-      this.syncVoice();
+      const d = this.heard(client);
+      if (d) this.resync(client, d);
     });
     this.onMessage(MSG.VOICE_SIGNAL, (client, msg: { to?: unknown; d?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
@@ -544,13 +605,50 @@ export class MatchRoom extends Room {
       this.clientForPid(to)?.send(MSG.VOICE_SIGNAL, { from: d.pid, d: sig });
     });
     this.onMessage(MSG.PING, (client, msg: { t?: unknown; rtt?: unknown }) => {
-      const d = this.clientsBy.get(client.sessionId);
+      const d = this.heard(client);
       if (!d) return;
-      d.lastPing = Date.now();
       const p = this.sim.players.get(d.pid);
       if (p && typeof msg?.rtt === 'number' && Number.isFinite(msg.rtt)) p.ping = Math.max(0, Math.min(999, Math.round(msg.rtt)));
       client.send(MSG.PONG, { t: typeof msg?.t === 'number' ? msg.t : 0, st: this.sim.tick + this.acc / TICK_DT });
     });
+  }
+
+  /** Jede Nachricht des Clients beweist, dass er mitliest; nach einer Sendepause bekommt er zuerst den vollen Stand. */
+  private heard(client: Client): ClientData | undefined {
+    const d = this.clientsBy.get(client.sessionId);
+    if (!d) return undefined;
+    d.heardAt = bytesWritten(client);
+    if (d.paused) {
+      d.paused = undefined;
+      this.resync(client, d);
+    }
+    return d;
+  }
+
+  /** Pausiert die laufenden Daten, solange zu viel ungelesen beim Client liegt. */
+  private listening(client: Client, d: ClientData): boolean {
+    const c = getContext();
+    if (!d.paused) {
+      if (bytesWritten(client) - d.heardAt <= c.unreadMax) return true;
+      d.paused = Date.now();
+    } else if (Date.now() - d.paused > c.stallMax * 1000) {
+      // Der Browser beantwortet Pings auch für eine Seite, die nie mehr zurückkommt. Irgendwann ist der Platz frei.
+      client.leave(CloseCode.MAY_TRY_RECONNECT, 'Seite reagiert nicht');
+    }
+    return false;
+  }
+
+  private resync(client: Client, d: ClientData) {
+    const now = Date.now();
+    if (now - (d.resyncAt ?? 0) < 1000) return; // höchstens 1×/s
+    d.resyncAt = now;
+    d.wire.reset();
+    d.rosterWire.reset();
+    this.sendInfo(client, d.pid);
+    client.send(MSG.ROSTER, d.rosterWire.write(this.sim.roster(this.sim.players.get(d.pid)?.team ?? 0)));
+    client.send(MSG.VOICE_CFG, { ice: iceServers() });
+    d.voiceKey = undefined;
+    this.syncVoice();
   }
 
   // ------------------------------------------------------------------ Hauptschleife
@@ -578,10 +676,11 @@ export class MatchRoom extends Room {
       const byTeam = new Map<Team, RosterEntry[]>();
       for (const client of this.clients) {
         const d = this.clientsBy.get(client.sessionId);
-        const team: Team = (d ? this.sim.players.get(d.pid)?.team : 0) ?? 0;
+        if (!d || !this.listening(client, d)) continue;
+        const team: Team = this.sim.players.get(d.pid)?.team ?? 0;
         let r = byTeam.get(team);
         if (!r) byTeam.set(team, (r = this.sim.roster(team)));
-        const w = d?.rosterWire.write(r);
+        const w = d.rosterWire.write(r);
         if (w) client.send(MSG.ROSTER, w);
       }
     }
@@ -598,7 +697,7 @@ export class MatchRoom extends Room {
     const shared = this.sim.sharedSnapshot();
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
-      if (!d) continue;
+      if (!d || !this.listening(client, d)) continue;
       const me = this.sim.players.get(d.pid);
       if (events.length) {
         const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players, this.sim.vis));
@@ -750,6 +849,11 @@ export class MatchRoom extends Room {
     }
     this.createSim(next);
     this.byUser.clear();
+    // Frei gehaltene Plätze gehören zur alten Runde; wer jetzt zurückkommt, steigt neu ein
+    for (const uid of [...this.held.keys()]) {
+      this.releaseSeat(uid);
+      this.forgetMatch(uid);
+    }
     for (const [sid, d] of humans) {
       const p = this.sim.addPlayer({ name: names.get(d.userId) ?? 'Spieler', userId: d.userId });
       d.pid = p.id;
@@ -766,6 +870,8 @@ export class MatchRoom extends Room {
 
   override onDispose() {
     const c = getContext();
+    for (const t of this.held.values()) clearTimeout(t);
+    this.held.clear();
     c.metrics.drop(this.roomId);
     for (const [uid, m] of c.activeMatches) if (m.roomId === this.roomId) c.activeMatches.delete(uid);
   }

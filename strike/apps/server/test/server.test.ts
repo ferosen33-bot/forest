@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
 import { BTN, MSG, RosterReader, SnapReader, unpackEvents, type MatchInfo, type RosterEntry, type SimEvent, type Snapshot, type WireEvent, type WireRoster, type WireSnap } from '@strike/shared';
 import { createGameServer } from '../src/app';
+import { getContext } from '../src/ctx';
 import { MemoryStore } from '../src/store';
 
 const PORT = 21000 + Math.floor(Math.random() * 2000);
@@ -15,13 +16,13 @@ const store = new MemoryStore();
 let server: ReturnType<typeof createGameServer>['server'];
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(fn: () => T | undefined | null | false, ms = 8000, label = 'Bedingung'): Promise<T> {
+async function until<T>(fn: () => T | undefined | null | false, ms = 8000, label = 'Bedingung', step = 25): Promise<T> {
   const t0 = Date.now();
   for (;;) {
     const v = fn();
     if (v) return v;
     if (Date.now() - t0 > ms) throw new Error(`Timeout: ${label}`);
-    await wait(25);
+    await wait(step);
   }
 }
 
@@ -44,13 +45,26 @@ interface Tracked {
   voiceCfg?: { ice: { urls: string[] }[] };
   voicePeers?: number[];
   voiceIn: { from: number; d: any }[];
+  /** true = Seite steht still: liest scheinbar nichts und meldet sich nicht (kein MSG.ALIVE) */
+  deaf?: boolean;
+  /** Zahl der angekommenen Snapshots */
+  snaps: number;
 }
 
 function track(room: Room): Tracked {
-  const t: Tracked = { room, events: [], voiceIn: [] };
+  const t: Tracked = { room, events: [], voiceIn: [], snaps: 0 };
   room.onMessage(MSG.INFO, (m: MatchInfo) => (t.info = m));
   const reader = new SnapReader();
-  room.onMessage(MSG.SNAP, (m: WireSnap) => (t.snap = reader.read(m) ?? t.snap));
+  let alive = 0;
+  room.onMessage(MSG.SNAP, (m: WireSnap) => {
+    t.snap = reader.read(m) ?? t.snap;
+    t.snaps++;
+    // wie der Web-Client: höchstens 1×/s bestätigen, dass mitgelesen wird
+    if (!t.deaf && Date.now() - alive > 1000) {
+      alive = Date.now();
+      room.send(MSG.ALIVE);
+    }
+  });
   const roster = new RosterReader();
   room.onMessage(MSG.ROSTER, (m: WireRoster) => (t.roster = roster.read(m) ?? t.roster));
   room.onMessage(MSG.EVENTS, (m: WireEvent[]) => t.events.push(...unpackEvents(m)));
@@ -66,6 +80,29 @@ function sdk(token: string) {
   const c = new Client(URL);
   c.auth.token = token;
   return c;
+}
+
+/**
+ * Leitung reißt ab, der Client verbindet sich neu und bleibt dabei wieder hängen: Der Server hat ihn schon angenommen,
+ * bekommt aber keine Bestätigung des Beitritts. So sieht eine Seite aus, deren Hauptthread beim Laden stockt.
+ */
+async function dropTwice(room: Room) {
+  const conn = room.connection as unknown as { url: string };
+  const url = new globalThis.URL(conn.url);
+  room.reconnection.enabled = false;
+  room.leave(false);
+  await wait(150);
+  url.searchParams.set('reconnectionToken', room.reconnectionToken.split(':')[1]);
+  url.searchParams.set('skipHandshake', '1');
+  const ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+  const first = await new Promise<number>((res, rej) => {
+    ws.onmessage = (e) => res(new Uint8Array(e.data as ArrayBuffer)[0]);
+    ws.onerror = () => rej(new Error('Wiederverbindung gescheitert'));
+  });
+  expect(first).toBe(10); // JOIN_ROOM: angenommen, aber wir bestätigen nicht
+  ws.close();
+  await wait(150);
 }
 
 beforeAll(async () => {
@@ -306,6 +343,108 @@ describe('Unranked-Raum', () => {
     await ra.room.leave();
   });
 
+  it('Abbruch mitten im Wiederverbinden: Platz bleibt frei, erneuter Beitritt bringt denselben Spieler zurück', async () => {
+    const a = await api('/api/auth/guest', { name: 'Stocker' });
+    const ra = track(await sdk(a.data.token).create('casual', { mapId: 'ironworks' }));
+    await until(() => ra.info && ra.snap, 5000, 'Info');
+    const pid = ra.info!.you;
+    // allein im Raum: Er darf trotz „niemand da“ nicht geschlossen werden
+    await dropTwice(ra.room);
+    expect((await api('/api/me', undefined, a.data.token)).data.activeMatch?.roomId).toBe(ra.room.roomId);
+    const back = track(await sdk(a.data.token).joinById(ra.room.roomId));
+    await until(() => back.info && back.roster, 5000, 'Info nach erneutem Beitritt');
+    expect(back.info!.you).toBe(pid);
+    expect(back.roster!.find((p) => p.id === pid)).toMatchObject({ connected: true, bot: false });
+    // Das Fenster (3 s) von vorhin darf den Zurückgekehrten nicht mehr treffen
+    await wait(3300);
+    expect(back.roster!.some((p) => p.id === pid && p.connected)).toBe(true);
+    expect((await api('/api/me', undefined, a.data.token)).data.activeMatch?.roomId).toBe(ra.room.roomId);
+    await back.room.leave();
+  });
+
+  it('Abbruch mitten im Wiederverbinden ohne Rückkehr: Platz wird nach Ablauf frei, der Raum schließt', async () => {
+    const a = await api('/api/auth/guest', { name: 'Fort' });
+    const ra = track(await sdk(a.data.token).create('casual', { mapId: 'ironworks' }));
+    await until(() => ra.info, 5000, 'Info');
+    await dropTwice(ra.room);
+    await wait(3000);
+    let me: any;
+    for (let i = 0; i < 40 && (me = (await api('/api/me', undefined, a.data.token)).data.activeMatch); i++) await wait(50);
+    expect(me).toBeNull();
+    await wait(1300);
+    await expect(sdk(a.data.token).joinById(ra.room.roomId)).rejects.toThrow(/not found/);
+  });
+
+  it('Sendepause: Wer nicht mitliest, bekommt nichts mehr, bleibt aber im Match und steigt mit vollem Stand wieder ein', async () => {
+    const ctx = getContext();
+    const limit = ctx.unreadMax,
+      stall = ctx.stallMax;
+    ctx.unreadMax = 8 * 1024;
+    try {
+      const a = await api('/api/auth/guest', { name: 'Lader' });
+      const b = await api('/api/auth/guest', { name: 'Zeuge' });
+      const ra = track(await sdk(a.data.token).create('casual', { mapId: 'ironworks' }));
+      const rb = track(await sdk(b.data.token).joinById(ra.room.roomId));
+      await until(() => ra.snap && rb.snap && ra.info, 5000, 'Snapshots');
+      ra.deaf = true;
+      let last = -1;
+      await until(() => {
+        const still = ra.snaps === last;
+        last = ra.snaps;
+        return still;
+      }, 12000, 'Sendepause', 400);
+      const n = rb.snaps;
+      await wait(600);
+      expect(ra.snaps).toBe(last); // Pause hält an …
+      expect(rb.snaps).toBeGreaterThan(n + 5); // … aber nur für ihn
+      expect(rb.roster!.find((p) => p.id === ra.info!.you)?.connected).toBe(true);
+      const pid = ra.info!.you;
+      ra.info = ra.roster = undefined;
+      ra.deaf = false;
+      ra.room.send(MSG.ALIVE);
+      await until(() => ra.info && ra.roster && ra.snaps > last + 5, 3000, 'Wiedereinstieg');
+      expect(ra.info!.you).toBe(pid);
+      expect(Math.abs(ra.snap!.t - rb.snap!.t)).toBeLessThan(30);
+
+      // Kommt eine Seite gar nicht mehr zurück, bleibt ihr Platz nicht ewig besetzt (stallMax)
+      ctx.stallMax = 1;
+      let dropped = 0;
+      ra.room.onDrop(() => dropped++);
+      ra.deaf = true;
+      await until(() => dropped, 12000, 'Trennung nach stallMax');
+      expect(dropped).toBe(1);
+      await until(() => rb.events.some((e) => e.e === 'msg' && /^Lader.* hat die Verbindung verloren/.test(e.text ?? '')), 3000, 'Meldung an die Mitspieler');
+      ctx.stallMax = stall;
+      ra.deaf = false;
+      await until(() => rb.roster!.find((p) => p.id === pid)?.connected, 5000, 'wieder da');
+      await Promise.all([ra.room.leave(), rb.room.leave()]);
+    } finally {
+      ctx.unreadMax = limit;
+      ctx.stallMax = stall;
+    }
+  });
+
+  it('Zweiter Tab übernimmt den Spieler: der erste wird beim Wiederverbinden abgewiesen statt ohne Daten hängen zu bleiben', async () => {
+    const a = await api('/api/auth/guest', { name: 'Zweitab' });
+    const ra = track(await sdk(a.data.token).create('casual', { mapId: 'ironworks' }));
+    await until(() => ra.info, 5000, 'Info');
+    ra.room.reconnection.minUptime = 0;
+    ra.room.reconnection.minDelay = 900; // Zeit für den zweiten Tab
+    ra.room.reconnection.delay = 900;
+    let code = 0;
+    ra.room.onLeave((c) => (code = c));
+    ra.room.leave(false);
+    await wait(100);
+    const rb = track(await sdk(a.data.token).joinById(ra.room.roomId));
+    await until(() => rb.info, 5000, 'Info im zweiten Tab');
+    expect(rb.info!.you).toBe(ra.info!.you);
+    await until(() => code, 5000, 'erster Tab beendet');
+    expect(code).toBe(4000);
+    const n = rb.snaps;
+    await until(() => rb.snaps > n + 5, 3000, 'zweiter Tab spielt weiter');
+    await rb.room.leave();
+  });
+
   it('Zombie-Server erscheinen in der Liste, private nicht', async () => {
     const a = await api('/api/auth/guest', { name: 'Zed' });
     const pub = track(await sdk(a.data.token).create('zombie', { serverName: 'Mein ZE Server', mapId: 'ze_outbreak', maxClients: 12 }));
@@ -396,6 +535,38 @@ describe('Ranked', () => {
     expect(stats.data.stats.wins).toBe(1);
     const meB = await api('/api/me', undefined, t2);
     expect(meB.data.placement.played).toBe(1);
+    await rb.room.leave();
+  });
+
+  it('Abbruch mitten im Wiederverbinden: keine sofortige Sperre, erst wenn das Fenster abläuft', async () => {
+    const tokens = [await account('Stock_A'), await account('Stock_B')];
+    const got: any[] = [{}, {}];
+    const queues = await Promise.all(tokens.map((t) => sdk(t).joinOrCreate('ranked_queue')));
+    queues.forEach((q, i) => {
+      for (const m of ['status', 'queued', 'ready_status']) q.onMessage(m, () => {});
+      q.onMessage('ready_check', () => q.send('accept'));
+      q.onMessage('match', (m) => (got[i] = m));
+    });
+    await until(() => got.every((g) => g.reservation), 8000, 'Match gefunden');
+    const [ra, rb] = await Promise.all(tokens.map(async (t, i) => track(await sdk(t).consumeSeatReservation(got[i].reservation))));
+    await Promise.all(queues.map((q) => q.leave()));
+    await until(() => ra.info && rb.info && rb.roster, 5000, 'Ranked-Info');
+    const pid = ra.info!.you;
+
+    await dropTwice(ra.room);
+    expect((await api('/api/me', undefined, tokens[0])).data.penalty).toBeNull();
+    expect(rb.result).toBeUndefined();
+    const back = track(await sdk(tokens[0]).joinById(ra.room.roomId));
+    await until(() => back.info, 5000, 'Info nach erneutem Beitritt');
+    expect(back.info!.you).toBe(pid);
+    await wait(2300); // Fenster (2 s) ist vorbei, er ist aber wieder da
+    expect((await api('/api/me', undefined, tokens[0])).data.penalty).toBeNull();
+    expect(rb.result).toBeUndefined();
+
+    // Kommt er nicht zurück, gilt das Match weiterhin als verlassen
+    await dropTwice(back.room);
+    await until(() => rb.result, 6000, 'Aufgabe nach Ablauf');
+    expect((await api('/api/me', undefined, tokens[0])).data.penalty).not.toBeNull();
     await rb.room.leave();
   });
 

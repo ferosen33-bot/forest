@@ -417,6 +417,11 @@ export const MSG = {
   DROP: 'd',
   /** Client → Server nach Reconnect: INFO + Roster erneut anfordern */
   RESYNC: 'y',
+  /**
+   * Client → Server: „ich lese noch mit“ – höchstens 1×/s als Antwort auf empfangene Snapshots. Steht die Seite still
+   * (Laden, Ruckler), bleibt es aus, und der Server legt eine Sendepause ein (siehe unreadMax in apps/server/src/ctx.ts).
+   */
+  ALIVE: 'al',
   /** Client → Server: Spieler melden { target: pid, reason } */
   REPORT: 'rp',
   /** Server → Client: Sprachchat-Konfiguration { ice: ICE-Server } */
