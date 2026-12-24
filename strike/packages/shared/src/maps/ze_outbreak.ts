@@ -4,8 +4,8 @@ import type { SpawnPoint } from '../world/types';
 const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y, z }, yaw });
 
 /**
- * ZE OUTBREAK – Flucht aus der Quarantänezone: Unterschlupf → Straßensperre (halten) → U-Bahn (Schalter)
- * → Platz (halten) → Brücke → Helikopter-Evakuierung.
+ * ZE OUTBREAK – Flucht aus der Quarantänezone: Unterschlupf → Entseuchung → Straßensperre (halten) → U-Bahn (Schalter)
+ * → verlassener Rummel am Fluss (halten) → Marktbrücke → Helikopter-Evakuierung vor der Klinik.
  */
 export function buildZeOutbreak() {
   const b = new MapBuilder({ id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', theme: 'outbreak', half: 80 });
@@ -16,7 +16,8 @@ export function buildZeOutbreak() {
     { x0: 56, z0: -30, x1: 72, z1: 28, roof: 4.6, roofMat: 'concrete', mat: 'tile' }, // U-Bahn
     { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
     { x0: -12, z0: -72, x1: 72, z1: -30, mat: 'tile' }, // Platz
-    { x0: -70, z0: -64, x1: -12, z1: -52, mat: 'concrete' }, // Brücke
+    { x0: -66, z0: -78, x1: -12, z1: -30, pit: 3.2 }, // Fluss
+    { x0: -66, z0: -64, x1: -12, z1: -52, mat: 'asphalt' }, // Brücke
     { x0: -78, z0: -78, x1: -66, z1: -40, mat: 'concrete_dark' }, // Helipad
   ];
   b.layout(areas, { mats: ['brick', 'concrete', 'plaster', 'concrete_dark'], hMin: 10, hMax: 22, trim: 'metal_dark', sidewalk: { mat: 'pavement', curb: 'concrete' } }, 'asphalt');
@@ -36,31 +37,52 @@ export function buildZeOutbreak() {
   b.decor('tent', -31, 0, 63.6, { yaw: -Math.PI / 2 });
   b.decor('generator', -25.4, 0, 65.2, { yaw: Math.PI / 2 });
   b.decor('ambulance', 30.5, 0, 53.4, { yaw: Math.PI / 2 });
+  // Entseuchungsschleuse am Ausgang des Unterschlupfs, Straßenbahn auf halber Strecke
+  b.decor('evacboard', -62, 1.95, 48.03);
+  b.decor('decon', -47.8, 0, 54.4, { yaw: Math.PI / 2 });
+  b.decor('tramline', -51.8, 0, 57.6, { to: { x: 39.9, y: 0, z: 57.6 } });
+  b.decor('tram', 15.5, 0, 57.6, { yaw: Math.PI / 2 });
+  for (const x of [-38.7, -25.6, -12.5, 0.6, 13.7, 26.8, 38.6]) b.decor('trampole', x, 0.12, 51.3, { size: { x: 0, y: 0, z: 6.3 } });
   b.decor('covered_car', -8, 0, 53.4, { yaw: -Math.PI / 2 });
   // Parkplatz
   b.decor('ambulance', 52, 0, 43, { yaw: 0 });
-  b.container(64, 50, 'z', 'container_red');
+  b.decor('cinema', 71.98, 0, 48, { yaw: -Math.PI / 2 }); // Kino „Astoria“
+  b.container(57.5, 64, 'x', 'container_red');
   b.decor('covered_car', 66.6, 0, 37, { yaw: -Math.PI / 2 });
   b.decor('car_sedan', 66.6, 0, 60.4, { yaw: Math.PI / 2 });
   b.decor('tyres', 43.2, 0, 31.4, { yaw: 0 });
   b.decor('tyres', 44.1, 0, 31.8, { yaw: Math.PI / 2 });
   // U-Bahn: abgestellter Zug (Deckung) am Bahnsteig
-  b.decor('coach', 68.3, 0, -14.7, { yaw: 0 });
-  b.decor('coach', 68.3, 0, 0, { yaw: Math.PI });
+  b.decor('metrocar', 68.3, 0, -14.9, { yaw: 0 });
+  b.decor('metrocar', 68.3, 0, -2.3, { yaw: Math.PI });
+  for (const z of [-18, 6]) b.decor('stationsign', 61.4, 3.6, z);
+  b.decor('stationsign', 63.4, 3.6, -26, { text: 'exit' });
+  b.decor('metromap', 56.02, 1.85, -20, { yaw: Math.PI / 2 });
+  b.decor('metromap', 56.02, 1.85, 14, { yaw: Math.PI / 2 });
+  for (const x of [57.3, 58.7, 60.1]) b.decor('turnstile', x, 0, 22);
   b.crateStack(60, 10, 1.2, 2);
   b.crate(58, -18, 1.2);
   b.crateStack(67.4, 13, 1.2, 2);
-  // Platz: Brunnen, Sanitätszelte, Sperren
-  for (const [x0, z0, x1, z1] of [
-    [26, -54, 34, -53.4],
-    [26, -46.6, 34, -46],
-    [26, -53.4, 26.6, -46.6],
-    [33.4, -53.4, 34, -46.6],
+  // Marktplatz: verlassener Rummel mit Riesenrad, Karussell, Buden und Lichterketten; Sanitätszelte, Sperren
+  b.decor('fairgate', 64, 0, -35);
+  b.decor('carousel', 30, 0, -50);
+  b.decor('ferris', 33, 0, -68.9);
+  b.decor('ticketbooth', 37.4, 0, -44.6, { yaw: Math.PI / 2 });
+  for (const [x, text] of [
+    [17, 'shoot'],
+    [23, 'lots'],
+    [29, 'candy'],
+  ] as const)
+    b.decor('fairbooth', x, 0, -31.6, { yaw: Math.PI, text });
+  for (const [x, y, z] of [
+    [16.4, 4.1, -32.6],
+    [23, 4.1, -32.6],
+    [29.6, 4.1, -32.6],
+    [33, 8.6, -67.2],
+    [59.2, 6.9, -35],
+    [37.4, 3.2, -44.6],
   ])
-    b.block(x0, z0, x1, z1, 0.8, 'concrete');
-  b.block(26.6, -53.4, 33.4, -46.6, 0.45, 'concrete_dark');
-  b.decor('water', 26.6, 0.6, -53.4, { to: { x: 33.4, y: 0.6, z: -46.6 } });
-  b.block(29, -51, 31, -49, 2.6, 'concrete');
+    b.decor('festoon', x, y, z, { to: { x: 30, y: 7.2, z: -50 } });
   b.decor('tent', 6, 0, -40, { yaw: Math.PI });
   b.decor('tent', 53, 0, -63.6, { yaw: Math.PI / 2 });
   b.decor('generator', 9.2, 0, -37.2, { yaw: 0 });
@@ -70,28 +92,40 @@ export function buildZeOutbreak() {
   for (let i = 0; i < 3; i++) b.decor('barrier', 46, 0, -46 + i * 1.62, { yaw: Math.PI / 2 });
   b.decor('floodlight', 11.6, 0, -34.6, { yaw: -0.6 });
   b.decor('floodlight', 58.6, 0, -68.4, { yaw: 2.4 });
-  // Brücke: Geländer (durchschießbar, nicht begehbar), Autowrack
-  b.box(-66, 0, -64.2, -12, 1.1, -64, 'metal_grate', { shootThrough: true });
-  b.box(-66, 0, -52, -12, 1.1, -51.8, 'metal_grate', { shootThrough: true });
+  // Marktbrücke: Fachwerk mit Maschendraht (durchschießbar, nicht begehbar), darunter der Fluss; Autowrack
+  for (const s of [-1, 1]) {
+    b.meshFence(-66, -58 + s * 6.05, -12, -58 + s * 6.05);
+    for (let i = 0; i < 5; i++) b.decor('truss', -17 - i * 10 - 2, 0, -58 + s * 6.3);
+    b.box(-66, 0, s < 0 ? -64 : -53.6, -12, 0.12, s < 0 ? -62.4 : -52, 'pavement');
+  }
+  // Querträger über Kopf und Pfeiler im Wasser
+  for (let i = 0; i <= 5; i++) b.box(-14.15 - i * 10, 5.68, -64.12, -13.85 - i * 10, 6.1, -51.88, 'metal_dark');
+  for (const x of [-51, -39, -27]) b.box(x - 0.8, -3.4, -62, x + 0.8, -0.8, -54, 'concrete');
+  b.decor('bridgesign', -13.8, 5.3, -58, { yaw: Math.PI / 2 });
+  // Ufer: Zaun zum Fluss
+  b.meshFence(-12.05, -72, -12.05, -64);
+  b.meshFence(-12.05, -52, -12.05, -30);
+  b.meshFence(-65.95, -78, -65.95, -64);
+  b.meshFence(-65.95, -52, -65.95, -40);
   b.decor('van', -38, 0, -58.6, { yaw: 0 });
-  b.decor('tyres', -50, 0, -53.4, { yaw: 0 });
+  b.decor('tyres', -50, 0.12, -53.4, { yaw: 0 });
   // Müll an den Hauswänden
   for (const [x, z, yaw] of [
     [-45, 51.3, 0],
     [-12.4, 66.8, 1],
-    [14, 51.2, 2],
+    [18.4, 51.2, 2],
     [37.2, 66.8, 3],
     [41.4, 45, 1],
     [70.8, 30.2, 2],
     [-10.8, -33.4, 0],
-    [24, -31.2, 1],
+    [34.4, -31.2, 1],
     [60, -31.2, 2],
-    [-55, -53, 3],
+    [-67, -53.4, 3],
   ])
     b.decor('trashbags', x, 0.12, z, { yaw: (yaw * Math.PI) / 2 });
   // Fahrbahnmarkierungen
   b.decor('marking', -50, 0, 59, { to: { x: 39, y: 0, z: 59 }, size: { x: 0.16, y: 0, z: 3 } });
-  for (const x of [-48.6, 35.4]) for (let i = 0; i < 9; i++) b.decor('marking', x - 1.6, 0, 53.2 + i * 1.45, { to: { x: x + 1.6, y: 0, z: 53.2 + i * 1.45 }, size: { x: 0.55, y: 0, z: 0 } });
+  for (const x of [-43, 35.4]) for (let i = 0; i < 9; i++) b.decor('marking', x - 1.6, 0, 53.2 + i * 1.45, { to: { x: x + 1.6, y: 0, z: 53.2 + i * 1.45 }, size: { x: 0.55, y: 0, z: 0 } });
   for (let i = 0; i < 11; i++) b.decor('marking', 64, 0, 32.4 + i * 3.05, { to: { x: 69.2, y: 0, z: 32.4 + i * 3.05 }, size: { x: 0.13, y: 0, z: 0 } });
   b.decor('marking', 66.2, 0, -28, { to: { x: 66.2, y: 0, z: 26 }, size: { x: 0.22, y: 0, z: 0 }, color: 0xe0b020 });
   b.decor('marking', -64, 0, -58, { to: { x: -14, y: 0, z: -58 }, size: { x: 0.16, y: 0, z: 3 } });
@@ -142,9 +176,9 @@ export function buildZeOutbreak() {
 
   // Atmosphäre
   for (const [x, z] of [
-    [-30, 58],
-    [0, 60],
-    [30, 60],
+    [-36, 66.9],
+    [0, 66.9],
+    [31, 66.9],
     [56, 40],
     [40, -40],
     [10, -60],
@@ -168,6 +202,7 @@ export function buildZeOutbreak() {
   // Bug zur Hauswand (+z), Heck Richtung Landemarkierung – der Rotor (Ø 11,3 m) passt zwischen die Wände
   b.decor('vehicle', -72, 0, -45.5, { color: 0x2c3e50, text: 'heli', yaw: Math.PI });
   b.decor('site_marker', -72, 0.02, -60, { text: 'H', size: { x: 4, y: 0, z: 0 } });
+  b.decor('clinic', -72, 0, -77.98); // Klinik: Notaufnahme hinter dem Landeplatz
   b.decor('banner', 40.6, 6.8, 59, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0281c, text: 'QUARANTÄNE' });
   b.callout('Unterschlupf', -72, 48, -52, 72);
   b.callout('Straße', -52, 50, 40, 68);

@@ -42,7 +42,8 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
   // 13 Schusswaffen + Messer + 4 Granaten, 8 Figuren, 4 Zeilen Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
-  await expect(c.locator('tbody tr')).toHaveCount(106);
+  await expect(c.locator('tbody tr')).toHaveCount(112);
+  for (const a of ['Net Med', 'Dreadler', 'w4dek', 'Ryan.Qin', 'mapleaber', '42manako']) await expect(c).toContainText(a); // Orte der Zombie-Maps
   for (const a of ['CGEffex', 'IlDucci', 'InspectorJ', 'tberger2168', 'Nanashi', 'CC BY 3.0', 'FSD50K']) await expect(c).toContainText(a);
   await expect(c).toContainText('Berk Gedik');
   for (const a of ['R.Linden', 'Yaroslav Dubovikov', 'Вячеслав', 'Lyskilde', 'Mehdi Shahsavan', 'Mkc', 'sixonetwo']) await expect(c).toContainText(a);

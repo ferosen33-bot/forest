@@ -22,6 +22,7 @@ export * from './maps';
 export { CRANE, HELI_PARTS, MapBuilder } from './maps/builder';
 export { CAR_PARTS, COVER_PARTS, isCoverProp, PLACE_KINDS } from './maps/coverProps';
 export type { VehiclePart } from './maps/coverProps';
+export { FERRIS, TRUSS } from './maps/coverZombie';
 export * from './sim/types';
 export * from './sim/visibility';
 export { Radio, RADIO } from './sim/radio';

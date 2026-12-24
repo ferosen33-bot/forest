@@ -4,6 +4,8 @@ import type { Col, PlaceKit } from './placeKit';
 import { BRASS, CREAM, DARKWOOD, IRON, STEEL, V, bottle, bottles, bouquet, bowl, pick, pot, rnd, stool, type Draw } from './placeBits';
 import { ARCTIC_PLACES } from './placesArctic';
 import { INDUSTRIAL_PLACES, INDUSTRIAL_SPANS } from './placesIndustrial';
+import { ZOMBIE_HANGING, ZOMBIE_PLACES, ZOMBIE_SPANS } from './placesZombie';
+import { ZOMBIE_NORTH_HANGING, ZOMBIE_NORTH_PLACES } from './placesZombieNorth';
 
 /**
  * Unverwechselbare Orte (prozedural): Läden, Garküchen, Metro-Vorhalle auf Neon; Tankstelle, Färberhof, Brennofen und
@@ -653,12 +655,14 @@ const PLACES: Partial<Record<Decor['kind'], Draw>> = {
   mlantern,
   ...INDUSTRIAL_PLACES,
   ...ARCTIC_PLACES,
+  ...ZOMBIE_PLACES,
+  ...ZOMBIE_NORTH_PLACES,
 };
 /** Zwischen zwei Punkten gespannt: Weltkoordinaten statt Ort und Drehung */
-const SPANS: Partial<Record<Decor['kind'], Draw>> = { garland, clothline, ...INDUSTRIAL_SPANS };
+const SPANS: Partial<Record<Decor['kind'], Draw>> = { garland, clothline, ...INDUSTRIAL_SPANS, ...ZOMBIE_SPANS };
 
 /** Arten ohne Kollision (hängen über Kopfhöhe oder liegen flach auf dem Boden) */
-export const HANGING_PLACES: ReadonlySet<string> = new Set(['garland', 'clothline', 'mosaic', 'cafefront', 'mlantern', 'festoon', 'meltchannel', 'trackboard', 'situation', 'helipad']);
+export const HANGING_PLACES: ReadonlySet<string> = new Set(['garland', 'clothline', 'mosaic', 'cafefront', 'mlantern', 'festoon', 'meltchannel', 'trackboard', 'situation', 'helipad', ...ZOMBIE_HANGING, ...ZOMBIE_NORTH_HANGING]);
 
 /** Zeichnet den prozeduralen Teil eines Gegenstands; ohne einen solchen passiert nichts. */
 export function drawPlace(k: PlaceKit, d: Decor) {

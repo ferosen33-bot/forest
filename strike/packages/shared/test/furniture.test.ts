@@ -6,13 +6,15 @@ import { COVER_PARTS, isCoverProp, PLACE_KINDS } from '../src/maps/coverProps';
 const KINDS: string[] = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', 'pot', 'basket', 'winebarrel', 'desk', 'armchair', 'sofa', 'toolchest', 'milcrate', 'coffeetable', 'stall', 'arcade', 'vending',
   // unverwechselbare Orte
   'torii', 'marketgate', 'toro', 'shrine', 'komainu', 'maneki', 'claw', 'turnstile', 'scooter', 'tuktuk', 'barcounter', 'backbar', 'fountain', 'fuelpump', 'ruins', 'pharaoh', 'jars', 'foodcart', 'cafeset', 'chalkboard', 'hookah',
-  'fisher', 'press', 'lathe', 'bunk', 'mammoth', 'submarine', 'oldgen',
+  'fisher', 'press', 'lathe', 'bunk', 'mammoth', 'submarine', 'oldgen', 'tram', 'metrocar', 'carousel', 'steamloco', 'watertower', 'wreck', 'wreckwing',
   ...PLACE_KINDS];
 
 describe('Einrichtung', () => {
-  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline']) {
+  // steht im oder über dem Fluss statt auf festem Boden
+  const WATER = ['truss', 'freighter'];
+  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
     const m = getMap(id);
-    const items = m.decor.filter((d) => KINDS.includes(d.kind));
+    const items = m.decor.filter((d) => KINDS.includes(d.kind) && !(id.startsWith('ze_') && WATER.includes(d.kind)));
     it(`${id}: steht auf festem Boden und steckt in nichts anderem`, () => {
       const bad: string[] = [];
       for (const d of items) {

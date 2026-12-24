@@ -127,6 +127,15 @@ const PROPS = {
   submarine: { src: 'submarine.glb', fit: 'meters', length: 6.4, lift: 0.55, embed: true, opaque: true, drop: /^Object_(4|14)$/, dark: /^Object_12$/, glow: true, simplify: 0.4, error: 0.003 },
   oldgen: { src: 'oldgen.glb', fit: 'meters', height: 2.3, embed: true, simplify: 0.3, error: 0.004 },
   microscope: { src: 'microscope.glb', fit: 'meters', height: 0.42, embed: true, opaque: true, simplify: 0.6, tex: 256 },
+  // Unverwechselbare Orte auf den Zombie-Karten. lift negativ: Sockel des Karussells steckt im Boden;
+  // wreck und wreckwing entstehen vorher mit cut_wreck.mjs aus dem Flugzeugmodell
+  tram: { src: 'tram.glb', fit: 'meters', length: 10.4, yaw: 90, embed: true, simplify: 0.75, profile: true, tex: 2048 },
+  metrocar: { src: 'metro.glb', fit: 'meters', length: 12, yaw: 90, embed: true, rough: 0.42, tint: [1.5, 1.5, 1.5], profile: true, tex: 2048 },
+  carousel: { src: 'carousel.glb', fit: 'meters', height: 9.6, lift: -1.75, embed: true, rough: 0.5, simplify: 0.5, error: 0.003, tex: 2048 },
+  steamloco: { src: 'br52.glb', fit: 'meters', length: 22, embed: true, opaque: true, drop: /^track_|^Object_(25|40|49|100|115|124)$/, detail: true, simplify: 0.6, error: 0.003, profile: true, tex: 2048 },
+  watertower: { src: 'watertower.glb', fit: 'meters', height: 9.2, embed: true },
+  wreck: { src: 'wreck.glb', fit: 'meters', origin: true, lift: -0.45, embed: true, detail: true, simplify: 0.7, error: 0.003, profile: true, tex: 2048 },
+  wreckwing: { src: 'wreckwing.glb', fit: 'meters', lift: -0.1, embed: true, simplify: 0.6, error: 0.003, tex: 1024 },
 };
 
 const srcDir = process.argv[2];
@@ -258,7 +267,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     for (const mesh of root.listMeshes()) transformMesh(mesh, M);
   }
   // Atlas nur bei mehreren Materialien (einzelne Materialien behalten ihre wiederholenden UVs)
-  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id, { glow: cfg.glow });
+  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id, { glow: cfg.glow, detail: cfg.detail });
   await doc.transform(prune());
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
@@ -286,7 +295,8 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     }
   const size = [0, 1, 2].map((k) => max[k] - min[k]);
   const s = cfg.fit === 'unit' ? size.map((x) => 1 / x) : [1, 1, 1];
-  const o = [(min[0] + max[0]) / 2, min[1] - (cfg.lift ?? 0), (min[2] + max[2]) / 2];
+  // origin: Ursprung der Vorlage behalten (z. B. Rumpfmitte), nur die Höhe anpassen
+  const o = cfg.origin ? [0, min[1] - (cfg.lift ?? 0), 0] : [(min[0] + max[0]) / 2, min[1] - (cfg.lift ?? 0), (min[2] + max[2]) / 2];
   for (const mesh of root.listMeshes())
     for (const prim of mesh.listPrimitives()) {
       const p = prim.getAttribute('POSITION');

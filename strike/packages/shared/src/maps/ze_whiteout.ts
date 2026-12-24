@@ -6,6 +6,9 @@ const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y,
 /**
  * ZE WHITEOUT – Polarstation im Schneesturm: Wohnmodul → Frachtfeld (halten) → zwei Wege (Versorgungstunnel oder
  * Eisschlucht) → Generatorhalle (Schalter) → Windgasse → Innenhof (halten) → Rampe zum erhöhten Landeplatz (Evakuierung).
+ *
+ * Unverwechselbare Orte: Flugzeugwrack auf dem Frachtfeld, Eisblöcke mit eingefrorenen Gestalten in der Schlucht,
+ * Dieselaggregate und Schaltanlage in der Generatorhalle, Pistenraupe und „Nördlichster Punkt“ im Innenhof.
  */
 export function buildZeWhiteout() {
   const b = new MapBuilder({ id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', theme: 'arctic', half: 80 });
@@ -33,33 +36,36 @@ export function buildZeWhiteout() {
   b.door('w_gate2', -28, 0, 26.1, -20, 5.4, 26.9, 'hazard', { x: 0, y: 5.6, z: 0 });
   b.door('w_gate3', 46.1, 0, -24, 46.9, 6, -8, 'hazard', { x: 0, y: 6.2, z: 0 });
 
-  // Frachtfeld: Container und Paletten
+  // Frachtfeld: Das Versorgungsflugzeug ist zerbrochen liegen geblieben, die abgerissene Tragfläche weiter hinten.
+  // Nördlich und südlich führt je ein Weg am Rumpf vorbei.
+  b.decor('wreck', 19, 0, -63.3, { yaw: -Math.PI / 2 });
+  b.decor('wreckwing', 39.5, 0, -70, { yaw: 0 });
   b.container(38, -58, 'z', 'container_blue');
-  b.container(26, -69, 'x', 'container_red');
-  b.container(26, -69, 'x', 'container_yellow', 2.6);
-  b.container(16, -57, 'x', 'container_green');
+  b.container(3.6, -72, 'x', 'container_red');
+  b.container(3.6, -72, 'x', 'container_yellow', 2.6);
+  b.container(30, -53.6, 'x', 'container_green');
   b.crateStack(3, -56, 1.3, 2);
   b.block(4, -67, 8, -65, 1.1, 'concrete');
   // Weggabelung
   b.container(-24, -58, 'z', 'container_red');
   b.crateStack(-38, -70, 1.3, 2);
-  // Eisschlucht: Eisblöcke zwingen zum Slalom
-  b.block(-42, -34, -37, -31, 2.2, 'ice');
-  b.block(-35, -18, -30, -15, 2.2, 'ice');
-  b.block(-42, -6, -38, -4, 1.0, 'ice');
-  for (const [x0, z0, x1, z1, y] of [
-    [-42, -34, -37, -31, 2.2],
-    [-35, -18, -30, -15, 2.2],
-    [-42, -6, -38, -4, 1.0],
-  ])
-    b.box(x0 + 0.05, y, z0 + 0.05, x1 - 0.05, y + 0.05, z1 - 0.05, 'snow', { noCollide: true });
+  b.decor('signpost', -24.4, 0, -47.4, { yaw: 0 });
+  // Eisschlucht: Eisblöcke zwingen zum Slalom, in jedem sind Gestalten eingefroren
+  b.decor('iceblock', -39.5, 0, -32.5, { yaw: 0 });
+  b.decor('iceblock', -32.5, 0, -16.5, { yaw: Math.PI });
+  b.decor('iceblock', -39.5, 0, -4.4, { yaw: 0 });
   // Versorgungstunnel
   b.crateStack(-16.8, -28, 1.2, 2);
   b.crateStack(-9.2, -10, 1.2, 2);
   // Generatorhalle: zwei Aggregate
-  b.block(-32, 11, -25, 14, 2.2, 'metal_dark');
-  b.block(-20, 17, -14, 20, 2.2, 'metal_dark');
+  b.decor('genset', -28.5, 0, 12.5, { yaw: 0 });
+  b.decor('genset', -17, 0, 18.5, { yaw: Math.PI });
   b.crateStack(-39, 23, 1.2, 2);
+  // Schaltraum: Schaltanlage hinter dem Schalter, Funkpult; Wohnmodul: Kojen und Funkplatz
+  b.decor('switchgear', -53.6, 0, 13, { yaw: Math.PI / 2 });
+  b.decor('radarconsole', -47.5, 0, 17.5, { yaw: Math.PI });
+  b.decor('radarconsole', 56, 0, -73.5, { yaw: 0 });
+  for (const x of [55.4, 58.6, 61.8]) b.decor('bunk', x, 0, -52.8, { yaw: Math.PI });
   // Windgasse und Innenhof: Deckung auf dem Weg, Sperren zum Halten vor Tor 3
   b.container(-10, 34, 'x', 'container_green');
   b.container(18, 10, 'z', 'container_yellow');
@@ -74,13 +80,13 @@ export function buildZeWhiteout() {
   b.decor('dome', 19, 1.2, -12, { size: { x: 2.9, y: 0, z: 0 } });
   b.decor('snowmobile', 8.4, 0, 13, { yaw: 0 });
   b.decor('snowmobile', 10.2, 0, 14.2, { yaw: 0 });
-  b.decor('ambulance', 38, 0, 12, { yaw: Math.PI / 2 });
+  b.decor('snowcat', 38, 0, 12, { yaw: Math.PI / 2 });
+  b.decor('polemarker', 17, 0, 30, { yaw: 0 });
   b.decor('tank', 29, 0, 1.4, { yaw: 0 });
   b.decor('tankpair', 28, 0, 35, { yaw: Math.PI / 2 });
   b.decor('generator', 32.2, 0, 2.6, { yaw: 0 });
   b.decor('generator', 32.2, 0, 0.6, { yaw: 0 });
   b.decor('tank', -36, 0, -55, { yaw: Math.PI });
-  b.decor('ambulance', 34, 0, -66.4, { yaw: Math.PI / 2 });
   b.decor('snowmobile', 45.2, 0, -62.6, { yaw: Math.PI / 2 });
   b.decor('snowmobile', -8.4, 0, -70.6, { yaw: Math.PI / 2 });
   b.decor('tyres', 13.2, 0, -53, { yaw: 0 });
@@ -102,7 +108,10 @@ export function buildZeWhiteout() {
   b.decor('pipe', 45.6, 3.9, -6, { to: { x: 45.6, y: 3.9, z: 40 }, color: 0xb0502a });
   b.decor('pipe', -3, 3.4, -73.6, { to: { x: 48, y: 3.4, z: -73.6 }, color: 0x9aa4ac });
   for (const [x0, z0, x1, z1] of [
-    [48, -62, -2, -62.5],
+    [48, -62, 34, -61.4],
+    [34, -61.4, 27, -57],
+    [27, -57, 8, -57],
+    [8, -57, -2, -62.5],
     [-6, -62.5, -34, -62],
     [-36, -48, -36, 2],
     [2, 37, 12, 36],
@@ -115,9 +124,9 @@ export function buildZeWhiteout() {
   // Fähnchen markieren den Weg bei schlechter Sicht
   for (const [x, z] of [
     [44, -59.4],
-    [32, -65],
-    [22, -61],
-    [10, -61.5],
+    [34.6, -63.6],
+    [24, -56.4],
+    [12.4, -58],
     [0.6, -64.6],
     [-10, -60],
     [-21, -64.5],
@@ -207,7 +216,7 @@ export function buildZeWhiteout() {
     b.decor('lamp', x, 2, z, { color: 0xffc98a });
   for (const [x, z, s] of [
     [49, -56, 1.8],
-    [34, -73, 2],
+    [48, -72.6, 2],
     [-6, -48, 1.6],
     [-41, -20, 1.8],
     [-31, -40, 1.5],
@@ -235,7 +244,7 @@ export function buildZeWhiteout() {
     b.light(x, 4, z, 0xffe2bc, 7, 13, true);
   b.decor('antenna', -60, 7, 30);
   b.decor('vehicle', 65, 2, 28, { color: 0x2c3e50, text: 'heli', yaw: Math.PI });
-  b.decor('site_marker', 65, 2.02, 14, { text: 'H', size: { x: 4, y: 0, z: 0 } });
+  b.decor('helipad', 65, 2, 14, { size: { x: 5.9, y: 0, z: 0 } });
   b.decor('banner', 46, 7, -16, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0481c, text: 'LANDEPLATZ' });
   b.callout('Wohnmodul', 50, -74, 74, -52);
   b.callout('Frachtfeld', -4, -74, 50, -52);

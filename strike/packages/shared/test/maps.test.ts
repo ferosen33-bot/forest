@@ -18,10 +18,10 @@ describe.each(MAPS.map((m) => [m.id]))('Map %s', (id) => {
     }
   });
 
-  it('Keine Löcher: Boden unter dem gesamten Spielbereich', () => {
+  it('Keine Löcher: Boden unter dem gesamten Spielbereich (Flussbecken: Grund unter Wasser)', () => {
     let holes = 0;
     for (let x = map.bounds.min.x + 1; x < map.bounds.max.x; x += 3)
-      for (let z = map.bounds.min.z + 1; z < map.bounds.max.z; z += 3) if (world.supportHeight(x, z, 0.1, -1, 100) === -Infinity) holes++;
+      for (let z = map.bounds.min.z + 1; z < map.bounds.max.z; z += 3) if (world.supportHeight(x, z, 0.1, -5, 100) === -Infinity) holes++;
     expect(holes).toBe(0);
   });
 

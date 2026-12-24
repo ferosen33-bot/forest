@@ -88,6 +88,14 @@ export function planAmbient(map: MapDef, manholes: readonly [number, number, num
   };
   pick(manholes, A.manholes, MAX_MANHOLES, 'manhole', 31);
   pick(vents, A.vents, MAX_VENTS, 'vent', 47);
+  // Dampflok unter Dampf: Schornstein und Zylinder (Ursprung in der Modellmitte, Front +z)
+  for (const d of map.decor) {
+    if (d.kind !== 'steamloco') continue;
+    const s = Math.sin(d.yaw ?? 0),
+      c = Math.cos(d.yaw ?? 0);
+    const at = (x: number, y: number, z: number): [number, number, number] => [d.pos.x + x * c + z * s, d.pos.y + y, d.pos.z - x * s + z * c];
+    steam.push({ pos: at(0, 4.1, 8.15), kind: 'vent', strength: 1.3 }, { pos: at(0, 4.7, 8.05), kind: 'vent', strength: 1.2 }, { pos: at(1.2, 0.5, 8.6), kind: 'manhole', strength: 0.8 }, { pos: at(-1.2, 0.5, 8.6), kind: 'manhole', strength: 0.8 });
+  }
 
   const flocks: BirdFlock[] = [];
   if (A.flocks > 0 && k >= 0.5) {

@@ -164,6 +164,14 @@ export type DecorKind =
   | 'trackboard' // Gleisbild im Stellwerk (Wand)
   | 'situation' // Lagekarte (Wand)
   | 'helipad' // Landekreis auf dem Boden, size.x = Radius
+  | 'stationsign' // Bahnhofsschild an der Decke, pos = Mitte
+  | 'metromap' // Liniennetz (Wand)
+  | 'evacboard' // Evakuierungsplan mit Zetteln (Wand)
+  | 'bridgesign' // Brückenname am Querträger
+  | 'depboard' // Abfahrtstafel, hängend
+  | 'stationclock' // Bahnhofsuhr, hängend
+  | 'meshfence' // Maschendrahtzaun, pos → to, size.y = Höhe (Kollision: MapBuilder.meshFence)
+  | 'tramline' // Gleis im Pflaster und Fahrdraht, pos → to
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -240,7 +248,32 @@ export type CoverPropKind =
   | 'submarine'
   | 'oldgen'
   | 'microscope'
+  | ZombieModelKind
   | PlaceKind;
+
+/** Zombie-Karten: fertige Modelle … */
+export type ZombieModelKind = 'tram' | 'metrocar' | 'carousel' | 'steamloco' | 'watertower' | 'wreck' | 'wreckwing';
+/** … und prozedural gezeichnete Orte (placesZombie.ts); Kollision beider in maps/coverZombie.ts */
+export type ZombiePlaceKind =
+  | 'ferris'
+  | 'fairgate'
+  | 'fairbooth' // text: 'shoot' | 'candy' | 'lots'
+  | 'ticketbooth'
+  | 'decon'
+  | 'cinema'
+  | 'clinic'
+  | 'trampole'
+  | 'truss'
+  // Last Train
+  | 'canopy'
+  | 'stationfront'
+  | 'signalbridge'
+  // Whiteout
+  | 'genset'
+  | 'iceblock'
+  | 'snowcat'
+  | 'polemarker'
+  | 'switchgear';
 
 /** Unverwechselbare Orte, prozedural gezeichnet (apps/web/src/game/render/places.ts), Vorderseite +Z */
 export type PlaceKind =
@@ -282,7 +315,8 @@ export type PlaceKind =
   | 'signpost'
   | 'bunkerdoor'
   | 'polarbar'
-  | 'radarconsole';
+  | 'radarconsole'
+  | ZombiePlaceKind;
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {

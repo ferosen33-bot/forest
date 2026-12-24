@@ -204,6 +204,12 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Tauchboot (`submarine`, Frostline) | „Atlantic Explorer Submarine(glb)“ | JosephWPugsley (https://sketchfab.com/JosephWPugsley) | CC BY 4.0 | https://sketchfab.com/3d-models/atlantic-explorer-submarineglb-f1645a6ec3b54e81aed7b2c105cdd6e2 |
 | Alter Generator (`oldgen`, Frostline) | „Old diesel generator“ | Оrрндп ЯТG (https://sketchfab.com/orphanrtg) | CC BY 4.0 | https://sketchfab.com/3d-models/old-diesel-generator-aac2770d7c524c50a237d105111e4e5f |
 | Mikroskope (`microscope`, Frostline) | „FMB_Microscope_01“ | FreeMeshBase (https://sketchfab.com/FreeMeshBase) | CC BY 4.0 | https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085 |
+| Alte Straßenbahn (`tram`, Outbreak) | „[Free] Soviet tram x-series“ | Net Med (net_3d) | CC BY 4.0 | https://sketchfab.com/3d-models/dd4aeab12b4b4c3891156d7662b79cc2 |
+| U-Bahn-Wagen (`metrocar`, Outbreak) | „Subway Car“ | Dreadler | CC BY 4.0 | https://sketchfab.com/3d-models/fbcfe59ea734400a9b98b796d7135da1 |
+| Karussell (`carousel`, Outbreak) | „Merry Go Round“ | w4dek | CC BY 4.0 | https://sketchfab.com/3d-models/f8ec714902244654be4bd05c032e7ceb |
+| Dampflok (`steamloco`, Last Train) | „BR52 Steam Locomotive Animation“ | Ryan.Qin | CC BY 4.0 | https://sketchfab.com/3d-models/852f498c26ee457d933f7fbeeb50c8ab |
+| Wasserturm (`watertower`, Last Train) | „Old Water Tower Environment“ | mapleaber | CC BY 4.0 | https://sketchfab.com/3d-models/3791b41608f842a3ab766b1763ebc3bd |
+| Flugzeugwrack mit abgerissener Tragfläche (`wreck`, `wreckwing`, Whiteout; das heile Modell ist zerlegt und verbogen) | „Ilyushin Il-14N“ | 42manako | CC BY 4.0 | https://sketchfab.com/3d-models/8fae02999b384793b368e240161b4e99 |
 | Metallspind (`locker`) | „Metal Cabinet (Low Poly)“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/metal-cabinet-low-poly-1053729ad9d24d71a578622251f76deb |
 | Rettungshubschrauber (`heli`, ZE Outbreak, Frostline) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 | Kesselwagen (`railtank`, ZE Last Train) | „Graffiti Railway Tank“ | Yaroslav Dubovikov | CC BY 4.0 | https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0 |

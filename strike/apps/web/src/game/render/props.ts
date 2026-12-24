@@ -100,6 +100,13 @@ export const PROP_IDS = [
   'submarine',
   'oldgen',
   'microscope',
+  'tram',
+  'metrocar',
+  'carousel',
+  'steamloco',
+  'watertower',
+  'wreck',
+  'wreckwing',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 

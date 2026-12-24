@@ -2248,10 +2248,13 @@ export class MapRenderer {
     const cx = (b.min.x + b.max.x) / 2,
       cz = (b.min.z + b.max.z) / 2;
     const half = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
-    // Boden außerhalb der Spielfläche
-    const og = new THREE.PlaneGeometry(900, 900, 1, 1);
+    // Boden außerhalb der Spielfläche; innen ausgespart, damit Fluss- und Hafenbecken offen bleiben
+    const shape = new THREE.Shape([new THREE.Vector2(-450, -450), new THREE.Vector2(450, -450), new THREE.Vector2(450, 450), new THREE.Vector2(-450, 450)]);
+    const q = half - 0.4;
+    shape.holes.push(new THREE.Path([new THREE.Vector2(-q, -q), new THREE.Vector2(-q, q), new THREE.Vector2(q, q), new THREE.Vector2(q, -q)]));
+    const og = new THREE.ShapeGeometry(shape);
     {
-      const rep = 900 / matScale(T.outerMat);
+      const rep = 1 / matScale(T.outerMat);
       const uv = og.getAttribute('uv') as THREE.BufferAttribute;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rep, uv.getY(i) * rep);
       const c = new THREE.Color(0xffffff).multiplyScalar(0.82);

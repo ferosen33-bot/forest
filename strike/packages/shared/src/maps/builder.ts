@@ -65,6 +65,11 @@ export interface Area {
   smooth?: boolean;
   /** Mindesthöhe der Nachbarhäuser über Boden/Dach dieses Bereichs (Standard 4,5 m) */
   rise?: number;
+  /**
+   * Fluss- oder Hafenbecken, so viele Meter unter der Grundplatte: Kaimauern, Grund und Wasserfläche. Nur Kulisse; die
+   * Map muss den Rand so sichern, dass niemand hineinkommt.
+   */
+  pit?: number;
 }
 
 export interface FillStyle {
@@ -323,8 +328,8 @@ export class MapBuilder {
       this.def.brushes.some((b) => !b.noCollide && b.max.y > y0 + 0.05 && b.min.y < y1 && b.min.x < x1 && b.max.x > x0 && b.min.z < z1 && b.max.z > z0) ||
       this.def.ramps.some((r) => r.min.x < x1 + 0.5 && r.max.x > x0 - 0.5 && r.min.z < z1 + 0.5 && r.max.z > z0 - 0.5) ||
       this.def.dynamics.some((d) => d.min.x < x1 + 1.5 && d.max.x > x0 - 1.5 && d.min.z < z1 + 1.5 && d.max.z > z0 - 1.5);
-    // Wandteppiche nicht zustellen
-    const rugs = this.def.decor.filter((d) => d.kind === 'rug' && d.size && d.size.y > 0.5);
+    // Wandteppiche, Netzpläne und Lagebretter nicht zustellen
+    const rugs = this.def.decor.filter((d) => (d.kind === 'rug' && d.size && d.size.y > 0.5) || d.kind === 'metromap' || d.kind === 'evacboard');
     let n = 0;
     for (const a of this.interiors) {
       const y = a.y ?? 0;
@@ -430,6 +435,13 @@ export class MapBuilder {
       placed.push({ x, z });
     }
     return placed.length;
+  }
+
+  /** Maschendrahtzaun zwischen zwei Punkten entlang einer Achse: nicht begehbar, Kugeln gehen durch */
+  meshFence(x0: number, z0: number, x1: number, z1: number, h = 4.4, y = 0) {
+    const t = 0.04;
+    this.box(Math.min(x0, x1) - t, y, Math.min(z0, z1) - t, Math.max(x0, x1) + t, y + h, Math.max(z0, z1) + t, 'metal_grate', { style: 'proxy', shootThrough: true });
+    this.decor('meshfence', x0, y, z0, { to: V(x1, y, z1), size: V(0, h, 0) });
   }
 
   decor(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor> = {}) {
@@ -627,7 +639,7 @@ export class MapBuilder {
   layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
     this.interiors.push(...areas.filter((a) => a.roof));
     // Laufflächen für die Minimap; spätere Bereiche überdecken frühere
-    for (const a of areas) this.def.floors.push({ ...floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof), ...(a.smooth ? { smooth: true } : {}) });
+    for (const a of areas) if (!a.pit) this.def.floors.push({ ...floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof), ...(a.smooth ? { smooth: true } : {}) });
     const half = this.def.bounds.max.x;
     const n = Math.round((half * 2) / cell);
     const idx = (i: number, j: number) => j * n + i;
@@ -639,8 +651,46 @@ export class MapBuilder {
       const j1 = Math.min(n, Math.round((Math.max(a.z0, a.z1) + half) / cell));
       for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) walk[idx(i, j)] = ai;
     });
-    // Grundplatte
-    this.box(-half, -1, -half, half, 0, half, groundMat);
+    // Grundplatte, um die Becken herum in Streifen zerlegt
+    let slab = [{ x0: -half, z0: -half, x1: half, z1: half }];
+    for (const p of areas) {
+      if (!p.pit) continue;
+      slab = slab.flatMap((r) => {
+        const x0 = Math.max(r.x0, p.x0),
+          x1 = Math.min(r.x1, p.x1),
+          z0 = Math.max(r.z0, p.z0),
+          z1 = Math.min(r.z1, p.z1);
+        if (x0 >= x1 || z0 >= z1) return [r];
+        return [
+          { ...r, z1: z0 },
+          { ...r, z0: z1 },
+          { x0: r.x0, x1: x0, z0, z1 },
+          { x0: x1, x1: r.x1, z0, z1 },
+        ].filter((q) => q.x1 > q.x0 && q.z1 > q.z0);
+      });
+      const y = -p.pit,
+        wall = p.mat ?? 'concrete_dark';
+      this.box(p.x0, y - 1.1, p.z0, p.x1, y - 0.1, p.z1, wall);
+      // Kaimauern unter der Grundplatte
+      this.box(p.x0 - 0.5, y - 1, p.z0 - 0.5, p.x0, -1, p.z1 + 0.5, wall);
+      this.box(p.x1, y - 1, p.z0 - 0.5, p.x1 + 0.5, -1, p.z1 + 0.5, wall);
+      this.box(p.x0, y - 1, p.z0 - 0.5, p.x1, -1, p.z0, wall);
+      this.box(p.x0, y - 1, p.z1, p.x1, -1, p.z1 + 0.5, wall);
+      this.decor('water', p.x0, y, p.z0, { to: V(p.x1, y, p.z1) });
+    }
+    for (const r of slab) this.box(r.x0, -1, r.z0, r.x1, 0, r.z1, groundMat);
+    // Brücken: später genannte Bereiche liegen als Platte über dem Becken, das Wasser läuft darunter durch
+    areas.forEach((p, i) => {
+      if (!p.pit) return;
+      for (const a of areas.slice(i + 1)) {
+        if (a.pit) continue;
+        const x0 = Math.max(a.x0, p.x0),
+          x1 = Math.min(a.x1, p.x1),
+          z0 = Math.max(a.z0, p.z0),
+          z1 = Math.min(a.z1, p.z1);
+        if (x0 < x1 && z0 < z1) this.box(x0, -0.8, z0, x1, 0, z1, groundMat);
+      }
+    });
 
     // Greedy-Meshing generischer Zellmengen
     const greedy = (pred: (i: number, j: number) => boolean, emit: (i0: number, j0: number, i1: number, j1: number) => void) => {
@@ -729,7 +779,7 @@ export class MapBuilder {
         const a = walk[idx(i, j)];
         if (a < 0) return false;
         const ar = areas[a];
-        if ((ar.y ?? 0) > 0 || ar.roof || ar.noSidewalk) return false;
+        if ((ar.y ?? 0) > 0 || ar.roof || ar.noSidewalk || ar.pit) return false;
         return Math.min(Math.abs(ar.x1 - ar.x0), Math.abs(ar.z1 - ar.z0)) >= (sw.minWidth ?? 10);
       };
       const side = new Uint8Array(n * n);
@@ -748,7 +798,7 @@ export class MapBuilder {
         },
       );
       // Bordstein (nur Optik, 1 cm über dem Gehweg gegen Z-Fighting): an Kanten zur Straße, zu Kanten-Läufen zusammengefasst
-      const street = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && walk[idx(i, j)] >= 0 && !isS(i, j) && (areas[walk[idx(i, j)]].y ?? 0) === 0;
+      const street = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && walk[idx(i, j)] >= 0 && !isS(i, j) && (areas[walk[idx(i, j)]].y ?? 0) === 0 && !areas[walk[idx(i, j)]].pit;
       const W = 0.18;
       const runs = (dir: 0 | 1 | 2 | 3) => {
         const [di, dj] = [[-1, 0], [1, 0], [0, -1], [0, 1]][dir];
@@ -786,7 +836,7 @@ export class MapBuilder {
     }
     // Bodenbeläge (nur Optik: dünne Auflage auf y=0 für abweichende Materialien)
     for (const a of areas) {
-      if ((a.y ?? 0) === 0 && a.mat && a.mat !== groundMat) {
+      if ((a.y ?? 0) === 0 && a.mat && a.mat !== groundMat && !a.pit) {
         this.box(a.x0, -0.2, a.z0, a.x1, 0.012, a.z1, a.mat, { noCollide: true });
       }
     }

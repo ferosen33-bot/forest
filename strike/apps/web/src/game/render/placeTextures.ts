@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { COND, SANS, SERIF, disc, fill, rnd, text, tube, type Cell, type Ctx, type Paint } from './placeInk';
 import { ARCTIC, INDUSTRIAL } from './placeSigns';
+import { LASTTRAIN, OUTBREAK, WHITEOUT } from './placeSignsZombie';
 
 /**
  * Schrift und Bilder der unverwechselbaren Orte: ein Atlas je Map-Thema (Canvas, zur Laufzeit gezeichnet, alle Namen
  * erfunden), dazu die Mosaikfliese. So brauchen alle Tafeln zusammen zwei Draw Calls (leuchtend, gedruckt).
  */
-export type AtlasTheme = 'neon' | 'desert' | 'industrial' | 'arctic';
-export const atlasTheme = (theme: string): AtlasTheme => (theme === 'neon' || theme === 'industrial' || theme === 'arctic' ? theme : 'desert');
+export type AtlasTheme = 'neon' | 'desert' | 'industrial' | 'arctic' | 'outbreak';
+export const atlasTheme = (theme: string): AtlasTheme => (theme === 'neon' || theme === 'industrial' || theme === 'arctic' || theme === 'outbreak' ? theme : 'desert');
 
 /** Leuchtkasten eines Ladens: heller Verlauf mit Schrift und kleinem Zeichen links */
 const shopHeader =
@@ -402,7 +403,7 @@ const DESERT: Record<string, Cell> = {
   },
 };
 
-const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT, industrial: INDUSTRIAL, arctic: ARCTIC };
+const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT, industrial: { ...INDUSTRIAL, ...LASTTRAIN }, arctic: { ...ARCTIC, ...WHITEOUT }, outbreak: OUTBREAK };
 const SIZE = 2048,
   PAD = 4;
 const placed = new Map<AtlasTheme, Map<string, [number, number]>>();
@@ -531,6 +532,31 @@ export function kachelTexture() {
         c.fillRect(x, y, tw - 4, th - 4);
         if (rnd(k, 2, 9) > 0.93) fill(c, 'rgba(70,60,44,0.22)', x, y, tw - 4, th - 4);
       }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Maschendraht: Rauten aus verdrilltem Draht auf durchsichtigem Grund, kachelbar (1 Kachel = 8 × 8 Maschen) */
+export function meshTexture() {
+  const t = canvas('mesh', 512, (c, w) => {
+    c.clearRect(0, 0, w, w);
+    const n = 8,
+      s = w / n;
+    for (const [col, lw, o] of [
+      ['rgba(58,64,68,0.75)', 3.4, 1],
+      ['rgba(150,158,162,0.8)', 1.7, 0],
+    ] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = lw;
+      for (let i = -n; i <= 2 * n; i++)
+        for (const q of [-1, 1]) {
+          c.beginPath();
+          c.moveTo(i * s, o);
+          c.lineTo((i + q * n) * s, w + o);
+          c.stroke();
+        }
+    }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;

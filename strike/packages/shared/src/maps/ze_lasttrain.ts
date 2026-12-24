@@ -6,6 +6,9 @@ const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y,
 /**
  * ZE LAST TRAIN – Industriestadt: Lagerhalle → Containerhof (halten) → Gleistrasse → Stellwerk (Schalter)
  * → Brücke (halten) → Bahnsteig mit dem letzten Zug (Evakuierung).
+ *
+ * Unverwechselbare Orte: Signalbrücken und Wasserturm über der Gleistrasse, Fachwerkbrücke über den Fluss und der alte
+ * Bahnhof mit Empfangsgebäude, Bahnsteigdächern und der Dampflok, die unter Dampf auf die Abfahrt wartet.
  */
 export function buildZeLastTrain() {
   const b = new MapBuilder({ id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'Der letzte Zug aus der Industriestadt', mode: 'zombie', theme: 'industrial', half: 80 });
@@ -14,6 +17,8 @@ export function buildZeLastTrain() {
     { x0: -50, z0: -74, x1: 10, z1: -44, mat: 'asphalt' }, // Containerhof
     { x0: 10, z0: -74, x1: 30, z1: 40, mat: 'dirt' }, // Gleistrasse
     { x0: 30, z0: -20, x1: 40, z1: -8, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
+    { x0: -46, z0: 42, x1: 30, z1: 72, pit: 3.2 }, // Fluss westlich der Brücke und darunter
+    { x0: 30, z0: 42, x1: 56, z1: 54, pit: 3.2 }, // Fluss östlich der Brücke
     { x0: 10, z0: 40, x1: 30, z1: 74, mat: 'concrete_dark' }, // Brücke
     { x0: 30, z0: 56, x1: 74, z1: 74, mat: 'concrete' }, // Bahnsteig
   ];
@@ -58,17 +63,37 @@ export function buildZeLastTrain() {
   b.decor('wagon', 16, 0, -12.6, { yaw: Math.PI });
   b.decor('railtank', 24, 0, 17, { yaw: 0 });
   b.crateStack(19.8, 32, 1.2, 1);
-  b.crateStack(28.4, -38, 1.3, 2);
+  b.crateStack(28.7, -45, 1.3, 2);
   b.decor('floodlight', 29, 0, 3, { yaw: Math.PI / 2 });
-  b.decor('floodlight', 11, 0, -34, { yaw: -Math.PI / 2 });
+  b.decor('floodlight', 11, 0, -29, { yaw: -Math.PI / 2 });
+  for (const z of [-34, 25]) b.decor('signalbridge', 20, 0, z);
+  b.decor('watertower', 28.3, 0, -38.5, { yaw: -Math.PI / 2 });
+  b.decor('bufferstop', 24, 0, 39.3, { yaw: Math.PI });
+  // Stellwerk: Hebelbank am Fenster zur Trasse, Stellpult und Gleisbild an der Rückwand
+  b.decor('leverframe', 34.4, 0, -19.3, { yaw: 0 });
+  b.decor('controldesk', 35, 0, -8.9, { yaw: Math.PI });
+  b.decor('trackboard', 39.96, 1.85, -14, { yaw: -Math.PI / 2 });
   b.decor('tyres', 28.9, 0, 34.4, { yaw: 0 });
-  // Brücke: Geländer (durchschießbar)
-  b.box(9.8, 0, 42, 10, 1.1, 74, 'metal_grate', { shootThrough: true });
-  b.block(19.4, 50, 23.4, 54, 1.2, 'concrete');
+  // Eisenbahnbrücke: Fachwerk mit Maschendraht (durchschießbar, nicht begehbar), Querträger, Pfeiler im Fluss
+  b.meshFence(9.95, 42, 9.95, 72);
+  b.meshFence(30.05, 42, 30.05, 54);
+  for (const z of [47, 57, 67]) b.decor('truss', 9.7, 0, z, { yaw: Math.PI / 2 });
+  b.decor('truss', 30.3, 0, 48, { yaw: Math.PI / 2 });
+  for (const z of [43, 48, 53]) b.box(9.88, 5.68, z - 0.15, 30.12, 6.1, z + 0.15, 'metal_dark');
+  for (const z of [52, 62]) b.box(8.8, -3.4, z - 0.9, 31, -0.8, z + 0.9, 'concrete');
+  for (let i = 0; i < 3; i++) b.decor('barrier', 19.8 + i * 1.62, 0, 52, { yaw: 0 });
+  b.decor('freighter', -18, -3.1, 72, { yaw: Math.PI }); // liegt am Südufer vertäut
   // Bahnsteig mit Zug (Evakuierung)
   b.decor('track', 31, 0, 72.2, { to: { x: 73.6, y: 0, z: 72.2 } });
-  b.decor('coach', 47.7, 0, 72.2, { yaw: Math.PI / 2 });
-  b.decor('coach', 62.4, 0, 72.2, { yaw: -Math.PI / 2 });
+  b.decor('steamloco', 46.7, 0, 72.2, { yaw: -Math.PI / 2 });
+  b.decor('coach', 65.2, 0, 72.2, { yaw: Math.PI / 2 });
+  b.decor('bufferstop', 73.3, 0, 72.2, { yaw: -Math.PI / 2 });
+  // Alter Bahnhof: Empfangsgebäude, drei Bahnsteigdächer, Uhr und Abfahrtstafel
+  b.decor('stationfront', 52, 0, 56, { yaw: 0 });
+  for (const x of [40, 52, 64]) b.decor('canopy', x, 0, 64.4);
+  b.decor('depboard', 46, 3.4, 64.4, { yaw: Math.PI / 2 });
+  b.decor('stationclock', 58, 3.55, 64.4, { yaw: Math.PI / 2 });
+  for (const x of [47.3, 56.7]) b.decor('bench', x, 0, 56.85, { yaw: 0 });
   b.decor('marking', 32, 0, 70, { to: { x: 73, y: 0, z: 70 }, size: { x: 0.22, y: 0, z: 0 }, color: 0xe0b020 });
   b.crateStack(44, 60, 1.2, 1);
   b.decor('generator', 71.6, 0, 57.4, { yaw: 0 });
@@ -119,11 +144,11 @@ export function buildZeLastTrain() {
   for (const [x, z] of [
     [-40, -48],
     [0, -72],
-    [20, -36],
+    [20, -42],
     [20, 0],
     [20, 37.6],
-    [50, 58],
-    [70, 58],
+    [42.6, 57],
+    [66, 57],
   ])
     b.decor('lamp', x, 0, z, { color: 0xffd28a });
   b.decor('crane', -20, 0, -60, { yaw: 0.4, size: { x: 1, y: 28, z: 1 }, color: 0xd9a21c });
@@ -133,7 +158,6 @@ export function buildZeLastTrain() {
     [-62, -54],
   ])
     b.light(x, 5.5, z, 0xfff1d6, 8, 14, true);
-  b.light(58, 4, 64, 0xd8ffd0, 7, 16, true);
   b.decor('banner', 30.6, 7, 65, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0x1c4a7a, text: 'LETZTER ZUG' });
   b.callout('Lagerhalle', -74, -74, -50, -50);
   b.callout('Containerhof', -50, -74, 10, -44);

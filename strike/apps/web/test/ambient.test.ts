@@ -24,6 +24,11 @@ describe('Umgebungsbewegung (Dampf, Vögel)', () => {
       const key = (p: readonly number[]) => p.map((v) => v.toFixed(3)).join(',');
       const mh = new Set(manholes.map(key)),
         vs = new Set(vents.map(key));
+      // Ausnahme: die Dampflok auf Last Train dampft aus Schornstein und Zylindern
+      const loco = m.decor.find((d) => d.kind === 'steamloco');
+      const own = a.steam.filter((e) => !!loco && Math.hypot(e.pos[0] - loco.pos.x, e.pos[2] - loco.pos.z) < 10);
+      expect(own.length).toBe(loco ? 4 : 0);
+      a.steam = a.steam.filter((e) => !own.includes(e));
       for (const e of a.steam) expect(e.kind === 'manhole' ? mh.has(key(e.pos)) : vs.has(key(e.pos))).toBe(true);
       expect(a.steam.filter((e) => e.kind === 'manhole').length).toBeLessThanOrEqual(14);
       expect(a.steam.filter((e) => e.kind === 'vent').length).toBeLessThanOrEqual(12);

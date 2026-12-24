@@ -97,6 +97,12 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Tauchboot (Frostline)', 'Atlantic Explorer Submarine(glb)', 'JosephWPugsley', 'https://sketchfab.com/3d-models/atlantic-explorer-submarineglb-f1645a6ec3b54e81aed7b2c105cdd6e2'],
   ['Alter Generator (Frostline)', 'Old diesel generator', 'Оrрндп ЯТG', 'https://sketchfab.com/3d-models/old-diesel-generator-aac2770d7c524c50a237d105111e4e5f'],
   ['Mikroskope (Frostline)', 'FMB_Microscope_01', 'FreeMeshBase', 'https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085'],
+  ['Straßenbahn (Outbreak)', '[Free] Soviet tram x-series', 'Net Med (net_3d)', 'https://sketchfab.com/3d-models/dd4aeab12b4b4c3891156d7662b79cc2'],
+  ['U-Bahn-Wagen (Outbreak)', 'Subway Car', 'Dreadler', 'https://sketchfab.com/3d-models/fbcfe59ea734400a9b98b796d7135da1'],
+  ['Karussell (Outbreak)', 'Merry Go Round', 'w4dek', 'https://sketchfab.com/3d-models/f8ec714902244654be4bd05c032e7ceb'],
+  ['Dampflok (Last Train)', 'BR52 Steam Locomotive Animation', 'Ryan.Qin', 'https://sketchfab.com/3d-models/852f498c26ee457d933f7fbeeb50c8ab'],
+  ['Wasserturm (Last Train)', 'Old Water Tower Environment', 'mapleaber', 'https://sketchfab.com/3d-models/3791b41608f842a3ab766b1763ebc3bd'],
+  ['Flugzeugwrack (Whiteout, Modell verändert)', 'Ilyushin Il-14N', '42manako', 'https://sketchfab.com/3d-models/8fae02999b384793b368e240161b4e99'],
 ];
 
 /** Geräusche unter CC BY 3.0 (Freesound, bezogen aus dem Datensatz FSD50K) */

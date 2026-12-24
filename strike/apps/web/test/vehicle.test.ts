@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CAR_PARTS, COVER_PARTS, HELI_PARTS, getMap, isCoverProp, type CoverPropKind } from '@strike/shared';
+import { CAR_PARTS, COVER_PARTS, HELI_PARTS, PLACE_KINDS, getMap, isCoverProp, type CoverPropKind } from '@strike/shared';
 import { PART_OF, propsFor } from '../src/game/render/props';
 
 /**
@@ -133,6 +133,17 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
     }
   });
 
+  it('Orte der Zombie-Maps: Körper bleiben innerhalb der Modellmaße', () => {
+    // Das Wrack behält den Ursprung in der Rumpfmitte, deshalb zählt die Spannweite aller Körper zusammen
+    for (const kind of ['tram', 'metrocar', 'carousel', 'steamloco', 'watertower', 'wreck', 'wreckwing'] as const) {
+      const [sx, sy, sz] = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../public/assets/props/${kind}.gltf.json`), 'utf8')).asset.extras.size as number[];
+      const P = COVER_PARTS[kind];
+      expect(Math.max(...P.map((p) => (p.x ?? 0) + p.hx)) - Math.min(...P.map((p) => (p.x ?? 0) - p.hx)), kind).toBeLessThanOrEqual(sx + 0.02);
+      expect(Math.max(...P.map((p) => p.z1)) - Math.min(...P.map((p) => p.z0)), kind).toBeLessThanOrEqual(sz + 0.02);
+      expect(Math.max(...P.map((p) => p.y1)), kind).toBeLessThanOrEqual(sy + 0.01);
+    }
+  });
+
   it('Zombie-Maps: Deckungen stecken nicht in anderen Körpern, nur benötigte Modelle werden geladen', () => {
     for (const id of ['ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
       const map = getMap(id);
@@ -144,8 +155,9 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
         const c = Math.round(Math.cos(d.yaw ?? 0)),
           s = Math.round(Math.sin(d.yaw ?? 0));
         for (const p of parts) {
-          const xs = [-p.hx * c + p.z0 * s, p.hx * c + p.z1 * s, -p.hx * c + p.z1 * s, p.hx * c + p.z0 * s].map((x) => x + d.pos.x);
-          const zs = [p.hx * s + p.z0 * c, -p.hx * s + p.z1 * c, p.hx * s + p.z1 * c, -p.hx * s + p.z0 * c].map((z) => z + d.pos.z);
+          const ends = [(p.x ?? 0) - p.hx, (p.x ?? 0) + p.hx].flatMap((x) => [p.z0, p.z1].map((z) => [x, z]));
+          const xs = ends.map(([x, z]) => d.pos.x + x * c + z * s);
+          const zs = ends.map(([x, z]) => d.pos.z - x * s + z * c);
           const a = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), y0: d.pos.y + p.y0, y1: d.pos.y + p.y1 };
           const own = map.brushes.some((b) => b.style === 'proxy' && Math.abs(b.min.x - a.x0) < 1e-6 && Math.abs(b.max.x - a.x1) < 1e-6 && Math.abs(b.min.z - a.z0) < 1e-6 && Math.abs(b.max.y - a.y1) < 1e-6);
           expect(own, `${id} ${d.kind} bei ${d.pos.x},${d.pos.z}: Kollision fehlt`).toBe(true);
@@ -156,10 +168,12 @@ describe('Große Deckungen: Kollision folgt dem Modell', () => {
             expect(hit, `${id}: ${b.mat} ${b.style ?? ''} (${b.min.x},${b.min.z}..${b.max.x},${b.max.z}) in ${d.kind} bei ${d.pos.x},${d.pos.z}`).toBe(false);
           }
         }
-        expect(propsFor(map)).toContain(PART_OF[d.kind] ?? d.kind);
+        // gezeichnete Orte (places.ts) brauchen kein Modell
+        if (!(PLACE_KINDS as readonly string[]).includes(d.kind)) expect(propsFor(map)).toContain(PART_OF[d.kind] ?? d.kind);
       }
     }
     expect(propsFor(getMap('dustfront'))).not.toContain('railtank');
+    for (const id of ['steamloco', 'wreck', 'tram']) expect(propsFor(getMap('dustfront'))).not.toContain(id);
   });
 
   it('Bomben-Maps: Autos stehen auf der Straße, frei von Spawns, Bombenplätzen und anderen Körpern', () => {

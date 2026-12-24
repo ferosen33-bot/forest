@@ -53,6 +53,12 @@ const PLACE_WALLS: Partial<Record<string, readonly [number, number, number]>> = 
   trackboard: [1.8, 0.8, 0.4],
   situation: [2.1, 1.2, 0.4],
   bunkerdoor: [4.8, 7, 1.2],
+  cinema: [5.6, 10.6, 2.8],
+  clinic: [4.8, 5.6, 2.4],
+  fairbooth: [2.6, 4, 1.7],
+  metromap: [1.2, 1.2, 0.4],
+  stationfront: [7.3, 10, 2.2],
+  evacboard: [1.6, 1.2, 0.4],
 };
 
 const WALL_DECOR = new Set(['ac_unit', 'awning', 'banner', 'neon_sign', 'lantern', 'light_strip', 'vent', 'pipe', 'cable', 'antenna', 'cafefront']);

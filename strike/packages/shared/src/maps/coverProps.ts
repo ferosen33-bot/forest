@@ -1,4 +1,5 @@
 import type { CoverPropKind, MaterialId, PlaceKind } from '../world/types';
+import { ZOMBIE_KINDS, ZOMBIE_MAT, ZOMBIE_PARTS } from './coverZombie';
 
 /** Kollisionskörper eines Fahrzeugs in lokalen Achsen: Front nach −Z, Ursprung unten mittig, Maße in Metern. */
 export interface VehiclePart {
@@ -30,6 +31,7 @@ const SHOP: VehiclePart[] = [
  * Freie Räume unter Eisenbahnwagen bleiben frei (Kugeln gehen darunter durch, so wie man es sieht).
  */
 export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
+  ...ZOMBIE_PARTS,
   car_sedan: [
     { hx: 0.9, y0: 0, y1: 0.55, z0: -2.44, z1: -1.63 }, // Front (offener Motorraum)
     { hx: 0.9, y0: 0, y1: 0.76, z0: -1.63, z1: 2.44 }, // Karosserie
@@ -519,6 +521,7 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
 
 /** Oberflächenmaterial der Kollisionskörper (Einschläge, Durchschlag, Schritte). */
 export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
+  ...ZOMBIE_MAT,
   car_sedan: 'metal',
   van: 'metal',
   covered_car: 'metal',
@@ -633,4 +636,4 @@ export const isCoverProp = (kind: string): kind is CoverPropKind => kind in COVE
 /** prozedural gezeichnete Orte (apps/web/src/game/render/places.ts) */
 export const PLACE_KINDS: readonly PlaceKind[] = ['gasroof', 'pricesign', 'dyeworks', 'kiln', 'citygate', 'parasol', 'metrohall', 'yatai', 'ramenbar', 'shop_laundry', 'shop_flowers', 'shop_records', 'shop_pharmacy', 'shop_fuel',
   'furnace', 'ladle', 'foundrycrane', 'freighter', 'shunter', 'bufferstop', 'workgate', 'gatebooth', 'containerbar', 'leverframe', 'controldesk',
-  'growrack', 'growbed', 'icecores', 'labbench', 'derrick', 'igloo', 'snowman', 'snowfort', 'signpost', 'bunkerdoor', 'polarbar', 'radarconsole'];
+  'growrack', 'growbed', 'icecores', 'labbench', 'derrick', 'igloo', 'snowman', 'snowfort', 'signpost', 'bunkerdoor', 'polarbar', 'radarconsole', ...ZOMBIE_KINDS];

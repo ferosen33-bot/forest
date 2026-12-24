@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
-import { atlasCell, atlasTexture, clothTexture, kachelTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
+import { atlasCell, atlasTexture, clothTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
 /**
  * Sammelt die Teile der unverwechselbaren Orte (places.ts) map-weit je Material und fasst sie zu je einem Mesh zusammen:
@@ -24,9 +24,11 @@ export type PlaceMat =
   | 'print' // gedruckte Tafel aus dem Schilder-Atlas
   | 'zellige' // Mosaikfliesen
   | 'kachel' // glasierte Wandfliesen im Verband
+  | 'mesh' // Maschendraht
+  | 'icy' // klares Eis, in dem etwas eingefroren ist
   | 'glass';
 
-const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'glass']);
+const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass']);
 export type Col = number | readonly [number, number, number];
 const rgb = (c: Col, k = 1): [number, number, number] => {
   if (typeof c !== 'number') return [c[0] * k, c[1] * k, c[2] * k];
@@ -85,6 +87,13 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
     case 'kachel':
       m = std({ roughness: 0.18, map: kachelTexture() });
       break;
+    case 'icy':
+      m = std({ roughness: 0.16, metalness: 0, transparent: true, opacity: 0.56, envMapIntensity: 1.3, flatShading: true });
+      break;
+    case 'mesh':
+      // weich gemischt statt ausgestanzt: aus der Entfernung wird der Draht zu einem Schleier, ohne zu flimmern
+      m = std({ roughness: 0.5, metalness: 0.6, map: meshTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      break;
     case 'glass':
       m = std({ roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.6 });
       break;
@@ -129,6 +138,7 @@ export class PlaceKit {
       for (let i = 0; i < n; i++) a.set(c, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     }
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
     g.applyMatrix4(this.at);
@@ -247,7 +257,7 @@ export class PlaceKit {
       for (const x of list) x.dispose();
       const m = new THREE.Mesh(g, placeMaterial(id, this.quality, this.theme));
       m.name = `brushes:place:${id}`;
-      const bright = id === 'glow' || id === 'lit' || id === 'glass';
+      const bright = id === 'glow' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy';
       m.castShadow = !bright && id !== 'print';
       m.receiveShadow = !bright;
       group.add(m);
