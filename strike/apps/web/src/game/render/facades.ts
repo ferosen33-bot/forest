@@ -4,6 +4,7 @@ import { matScale, surfaceMaterial } from './textures';
 import { loadTexture } from './assets';
 import { declash } from './declash';
 import { roofReach } from './roofs';
+import { LINING } from './roomWalls';
 import { signGeometry, signMaterial } from './signs';
 import { PANE_GLSL, type PanePlane } from './glass';
 
@@ -1017,7 +1018,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         // Gesims zwischen Erdgeschoss und 1. OG
         const la = Math.max(ua, f.u0 + 0.06),
           lb = Math.min(ub, f.u1 - 0.06);
-        if (ledge && style === 'urban' && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
+        const room = !!LINING[map.theme] && (ceilingAt(f, uc, g) ?? 99) < g + 5.5;
+        if (ledge && !room && style === 'urban' && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
         // Wüste: schlankes, hell gestrichenes Geschossband (nicht hinter einem Ladenschild)
         if (ledge && style === 'med' && !signed && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.18, 0.07)) box(f, la, lb, g + 3.02, g + 3.16, 0, 0.05, 'paint', [0.9, 0.85, 0.74], 'ledge');
         // Holzbalken-Köpfe unter der Dachkante (Wüste)
@@ -1142,13 +1144,20 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const fh = hash32(Math.round(f.plane * 10), Math.round(f.u0 * 10), f.axis === 'x' ? 41 + f.sign : 53 + f.sign);
       const cop: RGB = style === 'med' ? [0.9, 0.84, 0.72] : [0.78, 0.78, 0.78];
       const copM: FacadeMat = style === 'med' ? 'paint' : 'concrete';
+      // Zimmerwand (Decke gleich über der Wand): Innenputz statt Mauergliederung wie im Freien
+      const room =
+        !!LINING[map.theme] &&
+        [0.2, 0.5, 0.8].every((k) => {
+          const [x, , z] = pt(f, f.u0 + L * k, 0, 0.5);
+          return [0.05, 0.3, 0.55].some((d) => W.solid(x, f.top + d, z));
+        });
       // Abschlussband oben (über Kopfhöhe, darf etwas weiter vorstehen)
-      if (f.top - g >= 2.6) for (const [a, c] of freeRuns(f, f.top - 0.22, f.top, 0.08)) box(f, a, c, f.top - 0.22, f.top, 0, 0.06, copM, cop, 'cornice');
+      if (!room && f.top - g >= 2.6) for (const [a, c] of freeRuns(f, f.top - 0.22, f.top, 0.08)) box(f, a, c, f.top - 0.22, f.top, 0, 0.06, copM, cop, 'cornice');
       if (lintel || f.top - g < 2.4) continue;
       // Sockel
       const pc: RGB = style === 'med' ? [0.62, 0.55, 0.46] : [0.7, 0.7, 0.7];
       const pm: FacadeMat = style === 'med' ? 'paint' : 'concrete';
-      for (const [a, c] of freeRuns(f, g, g + 0.4, 0.03)) box(f, a, c, g, g + 0.4, 0, 0.025, pm, pc, 'plinth');
+      if (!room) for (const [a, c] of freeRuns(f, g, g + 0.4, 0.03)) box(f, a, c, g, g + 0.4, 0, 0.025, pm, pc, 'plinth');
       // Pfeilervorlagen: an beiden Enden und gleichmäßig dazwischen
       const n = Math.max(1, Math.round(L / 3));
       const pw = 0.32;
@@ -1157,7 +1166,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       for (let i = 0; i <= n; i++) {
         const u = Math.min(f.u1 - pw / 2 - 0.05, Math.max(f.u0 + pw / 2 + 0.05, f.u0 + (L * i) / n));
         if (clear(f, u - pw / 2, u + pw / 2, g + 0.4, vt, 0.08)) {
-          box(f, u - pw / 2, u + pw / 2, g + 0.4, vt, 0, 0.05, copM, pc, 'fin');
+          if (!room) box(f, u - pw / 2, u + pw / 2, g + 0.4, vt, 0, 0.05, copM, pc, 'fin');
           fins.push(u);
         }
       }

@@ -2023,11 +2023,14 @@ select:focus {
 .idle-warning {
   position: absolute;
   left: 50%;
-  top: 30%;
+  top: 112px;
   transform: translateX(-50%);
+  /* über dem Pausenmenü: Genau dort steht, wer gerade nichts tut */
+  z-index: 31;
   padding: 12px 18px;
-  max-width: 460px;
-  background: rgba(70, 26, 6, 0.9);
+  width: max-content;
+  max-width: min(460px, 90vw);
+  background: rgba(70, 26, 6, 0.95);
   border-left: 4px solid var(--raven);
   font-size: 15px;
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getMap } from '@strike/shared';
 import { SolidIndex } from '../src/game/render/bevel';
 import { planLinings } from '../src/game/render/roomWalls';
+import { facadePlan } from '../src/game/render/facades';
 
 describe('Innenputz', () => {
   const map = getMap('neon');
@@ -32,5 +33,20 @@ describe('Innenputz', () => {
     }
     for (const s of byTop.values()) expect(s.size).toBe(1);
     expect(planLinings(getMap('dustfront').brushes, ix, 'desert')).toEqual([]);
+  });
+
+  it('keine Fassadengliederung (Pfeiler, Sockel, Gesims) auf Zimmerwänden', () => {
+    const bad = facadePlan(map).boxes.filter((b) => {
+      if (!['fin', 'plinth', 'cornice', 'ledge'].includes(b.kind)) return false;
+      const c = b.min.map((v, i) => (v + b.max[i]) / 2);
+      return list.some((l) => {
+        const ax = l.n.x ? 0 : 2,
+          u = 2 - ax;
+        const q = l.quad.map((v) => v.toArray());
+        const us = q.map((v) => v[u]);
+        return Math.abs(q[0][ax] - c[ax]) < 0.12 && c[u] > Math.min(...us) && c[u] < Math.max(...us) && c[1] > q[0][1] && c[1] < q[2][1];
+      });
+    });
+    expect(bad.map((b) => `${b.kind} ${b.min.map((v) => v.toFixed(1))}`)).toEqual([]);
   });
 });

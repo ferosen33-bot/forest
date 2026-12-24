@@ -68,6 +68,8 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
             const h = g.y1 - g.y0;
             // Räume: 2,2–5 m hoch und auch einen Schritt vor der Wand noch überdacht (keine Vordächer)
             if (h < 2.2 || h > 5) continue;
+            // unter Stegen und Brücken aus Blech oder Gitter ist man draußen
+            if (g.ceiling.mat.startsWith('metal')) continue;
             const fx = ax === 0 ? at + s * 1.6 : m,
               fz = ax === 0 ? m : at + s * 1.6;
             const far = index.gaps(fx, fz);
