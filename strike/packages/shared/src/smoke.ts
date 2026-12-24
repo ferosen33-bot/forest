@@ -152,7 +152,7 @@ export class SmokeVolume {
   constructor(world: CollisionWorld, pos: Vec3) {
     const C = SMOKE.cell;
     // knapp über dem Boden beginnen; unter niedriger Decke entsprechend tiefer
-    const up = world.raycast(pos, { x: 0, y: 1, z: 0 }, 0.5, { ignoreShootThrough: true });
+    const up = world.raycast(pos, { x: 0, y: 1, z: 0 }, 0.5, { ignoreShootThrough: true, stopAtPanes: true });
     const sy = pos.y + Math.min(0.25, up ? up.t * 0.5 : 0.25);
     this.origin = { x: pos.x - HX * C, y: sy - DY * C, z: pos.z - HZ * C };
     const o = this.origin;
@@ -246,7 +246,7 @@ export class SmokeVolume {
           if (ni < 0 || nj < 0 || nk < 0 || ni >= SMOKE_NX || nj >= SMOKE_NY || nk >= SMOKE_NZ) continue;
           const m = idx(ni, nj, nk);
           if (this.grid[m] || open(i, j, k, a, d)) continue;
-          const back = world.raycast(at(ni, nj, nk), { x: a === 0 ? -d : 0, y: a === 1 ? -d : 0, z: a === 2 ? -d : 0 }, C, { ignoreShootThrough: true });
+          const back = world.raycast(at(ni, nj, nk), { x: a === 0 ? -d : 0, y: a === 1 ? -d : 0, z: a === 2 ? -d : 0 }, C, { ignoreShootThrough: true, stopAtPanes: true });
           if (back && back.t < 0.01) fill.push([m, this.grid[n]]);
         }
     }

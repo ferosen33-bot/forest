@@ -299,6 +299,9 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Zombie-Knurren (hoch) | „Creature2.mp3“ (126731) | t000lish | CC BY 3.0 |
 | Zombie stirbt | „Dying Breath“ (169747) | qubodup | CC BY 3.0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
+| Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
+| Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
+| Schritte auf Scherben | „breaking glass with feet.wav“ (404923) | squidge316 | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „splitting an old tree trunk, close up, one single crack, H6.wav“ (354104) | Bini_trns | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Bullet Hit Metal“ (267893) | coolguy244e | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „zombie breath“ (426229) | derjuli | CC0 |

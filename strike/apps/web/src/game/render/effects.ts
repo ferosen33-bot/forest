@@ -450,13 +450,13 @@ export class Effects {
    * Beton/Stein: helle Absplitterungen + Staubwolke in Materialfarbe; Metall: Funkenstriche + kurzer Blitz;
    * Holz: Späne; Glas: glitzernde Scherben; Erde/Sand: Fontäne + Wolke; Schnee: Pulverwolke.
    */
-  impact(pos: THREE.Vector3, normal: THREE.Vector3, mat: MaterialId) {
+  impact(pos: THREE.Vector3, normal: THREE.Vector3, mat: MaterialId, hole = true) {
     const surf = (MATERIALS[mat]?.surface ?? 'stone') as keyof typeof HOLE_CELL;
     const neon = mat.startsWith('neon');
     const r = Math.random;
     const lo = this.quality === 'low';
     const q = lo ? 0.45 : this.quality === 'medium' ? 0.75 : 1;
-    if (!neon) {
+    if (!neon && hole) {
       const cell = HOLE_CELL[surf] ?? 0;
       const size = surf === 'metal' ? 0.06 + r() * 0.02 : surf === 'glass' ? 0.16 + r() * 0.08 : surf === 'dirt' || surf === 'snow' ? 0.11 + r() * 0.04 : 0.09 + r() * 0.04;
       this.addHole(pos, normal, cell, size);
@@ -520,6 +520,26 @@ export class Effects {
         if (r() < 0.2) for (let i = 0; i < 3; i++) this.spark(p0, cone(4 + r() * 4, 1.2), 0.08 + r() * 0.1);
       }
     }
+  }
+
+  /** Ganze Scheibe zerspringt: glitzernde Splitter über die Fläche, feiner Glasstaub */
+  shatter(pos: THREE.Vector3, normal: THREE.Vector3, size: number) {
+    const r = Math.random,
+      n = Math.round((this.quality === 'low' ? 10 : this.quality === 'medium' ? 26 : 44) * Math.min(1.5, Math.sqrt(size)));
+    const v = new THREE.Vector3(),
+      p = new THREE.Vector3(),
+      glint = new THREE.Color(0xe8f4ff);
+    for (let i = 0; i < n; i++) {
+      const s = Math.sqrt(r()) * Math.min(0.8, Math.sqrt(size) * 0.45),
+        a = r() * Math.PI * 2;
+      p.set(pos.x + normal.z * Math.cos(a) * s, pos.y + Math.sin(a) * s, pos.z - normal.x * Math.cos(a) * s);
+      v.copy(normal).multiplyScalar((r() < 0.7 ? -1 : 1) * (0.6 + r() * 3.2));
+      v.x += (r() - 0.5) * 1.6;
+      v.y += (r() - 0.3) * 1.8;
+      v.z += (r() - 0.5) * 1.6;
+      this.spawn(p, v, 0.5 + r() * 0.6, 0.012 + r() * 0.018, glint, 9.8, 0.4, 2, 0.9);
+    }
+    for (let i = 0; i < (this.quality === 'low' ? 1 : 3); i++) this.spawn(pos, v.set((r() - 0.5) * 0.6, 0.1, (r() - 0.5) * 0.6), 0.7 + r() * 0.4, 0.3, 0xcfdde6, 0.1, 2.4, 1, 0.16);
   }
 
   readonly gore: BloodDecals;

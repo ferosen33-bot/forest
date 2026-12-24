@@ -19,6 +19,7 @@ import { bodyHeight, bodyMatters, bodyNear, softBodies, type Body } from '../bod
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
+import { GLASS, GlassPanes } from './glass';
 import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
@@ -115,6 +116,7 @@ export class Simulation {
   /** Waffen am Boden (nur Bombenmodi) – siehe drops.ts */
   readonly drops: WeaponDrops | null;
   readonly radio = new Radio(this);
+  readonly glass: GlassPanes;
 
   /** Startwert dieses Matches (für Entscheidungen, die je Runde gleich bleiben, aber je Match verschieden sein sollen) */
   readonly seed: number;
@@ -123,6 +125,7 @@ export class Simulation {
     this.opts = opts;
     this.map = getMap(opts.mapId);
     this.world = new CollisionWorld(this.map);
+    this.glass = new GlassPanes(this.map, this.world, (e) => this.events.push(e));
     this.seed = opts.seed ?? 12345;
     this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
@@ -137,8 +140,8 @@ export class Simulation {
   }
 
   get nav(): NavGrid {
-    if (!this.nav_) this.nav_ = new NavGrid(this.map, this.world);
-    return this.nav_;
+    // Wege führen nie durch Fenster: das Netz entsteht mit heilen Scheiben, auch wenn schon welche zerbrochen sind
+    return (this.nav_ ??= this.glass.whole(() => new NavGrid(this.map, this.world)));
   }
 
   matchInfo(you: number, matchId = 'local'): MatchInfo {
@@ -350,7 +353,7 @@ export class Simulation {
     // Granaten
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
-      if (stepGrenade(g, this.world, dt)) this.events.push({ e: 'snd', s: 'bounce', x: q2(g.pos.x), y: q2(g.pos.y), z: q2(g.pos.z) });
+      if (stepGrenade(g, this.world, dt, (i, at, dir) => this.glass.hit(i, GLASS.hp, at, dir, this.time))) this.events.push({ e: 'snd', s: 'bounce', x: q2(g.pos.x), y: q2(g.pos.y), z: q2(g.pos.z) });
       if (g.fuse <= 0) {
         this.grenades.splice(i, 1);
         this.detonate(g);
@@ -359,6 +362,9 @@ export class Simulation {
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
     if (this.fires.length) this.burn();
     this.mode.update(dt);
+    // Ohne Runden (Aufwärmen, Deathmatch, Wettrüsten, Training) kommen neue Scheiben nach einer Weile
+    const rounds = this.mode instanceof ZombieMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
+    if (!rounds && this.tick % GAME.tickRate === 0) this.glass.regrow(this.time, [...this.players.values()].filter((p) => p.alive).map((p) => p.move.pos));
     this.drops?.step(dt);
     this.radio.update();
     this.recordHistory();
@@ -532,12 +538,18 @@ export class Simulation {
       for (const wh of worldHits) {
         if (bestPlayer && wh.t > bestPlayer.t) break;
         if (power <= 0) break;
+        if (wh.pane >= 0) {
+          // Glas: springt oder bricht, die Kugel fliegt weiter
+          this.glass.hit(wh.pane, def.damage * power, { x: eye.x + dir.x * wh.t, y: eye.y + dir.y * wh.t, z: eye.z + dir.z * wh.t }, dir, this.time);
+          power -= GLASS.powerLoss;
+          continue;
+        }
         // Einschlag
         this.events.push({ e: 'impact', x: q3(eye.x + dir.x * wh.t), y: q3(eye.y + dir.y * wh.t), z: q3(eye.z + dir.z * wh.t), nx: q2(wh.nx), ny: q2(wh.ny), nz: q2(wh.nz), m: wh.mat });
         const thick = Math.max(0.05, wh.tExit - wh.t);
         const loss = wh.shootThrough ? 0.08 : (MATERIALS[wh.mat].penetrationLoss * thick) / Math.max(0.01, def.penetration);
         power -= loss;
-        wall = true;
+        wall ||= !wh.shootThrough;
         if (power <= 0.15) {
           power = 0;
           end = wh.t;
@@ -635,6 +647,8 @@ export class Simulation {
       this.applyDamage(v, dmg, ap, p, def.id, best.region, false, { x: eye.x + dir.x * best.t, y: eye.y + dir.y * best.t, z: eye.z + dir.z * best.t });
     } else if (npcBest) {
       this.damageNpc(npcBest.id, p, def, npcBest.region, npcBest.t, heavy ? 1.6 : 1, dir);
+    } else if (wh && wh.pane >= 0) {
+      this.glass.hit(wh.pane, GLASS.hp, { x: eye.x + dir.x * wh.t, y: eye.y + dir.y * wh.t, z: eye.z + dir.z * wh.t }, dir, this.time);
     } else if (wh) {
       this.events.push({ e: 'impact', x: q3(eye.x + dir.x * wh.t), y: q3(eye.y + dir.y * wh.t), z: q3(eye.z + dir.z * wh.t), nx: q2(wh.nx), ny: q2(wh.ny), nz: q2(wh.nz), m: wh.mat });
     }
@@ -680,6 +694,7 @@ export class Simulation {
       const def = WEAPON_BY_ID.frag;
       const center = { x: pos.x, y: pos.y + 0.2, z: pos.z };
       for (const s of this.smokes) s.vol.blast(center, this.time);
+      this.glass.blast(center, GLASS.blastRange, GLASS.blastDamage, true, this.time);
       for (const v of this.players.values()) {
         if (!v.alive) continue;
         if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
@@ -722,10 +737,11 @@ export class Simulation {
     }
   }
 
-  /** Neue Runde: fliegende Granaten, Rauch und Feuer der alten Runde verschwinden */
+  /** Neue Runde: fliegende Granaten, Rauch und Feuer der alten Runde verschwinden, Scheiben sind wieder heil */
   clearUtility() {
     this.grenades.length = this.smokes.length = this.fires.length = 0;
     this.burning.clear();
+    this.glass.reset();
   }
 
   /** Ansage aus dem Funkmenü. Gibt einen Fehlertext zurück, wenn sie nicht möglich ist. */
@@ -1199,6 +1215,8 @@ export class Simulation {
     if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
     if (this.fires.length) snap.fi = this.fires.map((f) => [f.id, Math.round(f.pos.x * 100), Math.round(f.pos.y * 100), Math.round(f.pos.z * 100), Math.round((f.until - this.time) * 20), f.mask]);
     if (this.drops?.list.length) snap.dw = this.drops.snapshot();
+    const gl = this.glass.code();
+    if (gl) snap.gl = gl;
     this.decorateSnapshot?.(snap);
     return snap;
   }

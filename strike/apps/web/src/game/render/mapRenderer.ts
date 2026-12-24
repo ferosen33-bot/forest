@@ -29,7 +29,8 @@ import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
 import { buildGlow, planGlow } from './nightGlow';
-import { buildFacades, NF_WALL } from './facades';
+import { buildFacades, NF_WALL, type FacadePane } from './facades';
+import type { PanePlane } from './glass';
 import { buildDecals } from './decals';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
@@ -1219,6 +1220,7 @@ export class MapRenderer {
       extras.push(mesh);
       this.disposables.push(mesh.geometry);
     }
+    this.glassFronts = kioskLights.panes;
     const lit = kioskLights.build();
     if (lit) {
       const mesh = new THREE.Mesh(lit, kioskMaterial());
@@ -1256,10 +1258,15 @@ export class MapRenderer {
   decalCount = 0;
   /** Lichtflecken bei Nacht (Diagnose) */
   glowCount = 0;
+  /** Fensterscheiben der Hauswände (zerbrechen nur optisch, siehe glass.ts) */
+  facadePanes: FacadePane[] = [];
+  /** weitere zerbrechliche Scheiben ohne Spielregeln (Kiosk) */
+  glassFronts: PanePlane[] = [];
   /** Fenster, Türen, Rolltore, Fallrohre usw. auf den Gebäudeblöcken (nur Optik, siehe facades.ts) */
   private buildFacadeDetail() {
     const f = buildFacades(this.map, this.quality.textures, this.quality.decorDetail);
     this.facadeBoxes = f.boxes;
+    this.facadePanes = f.panes;
     this.group.add(f.group);
     this.disposables.push(...f.geometries);
     // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)

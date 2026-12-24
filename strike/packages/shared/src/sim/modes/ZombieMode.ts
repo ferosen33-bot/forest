@@ -161,6 +161,7 @@ export class ZombieMode implements GameMode {
     this.infections.clear();
     this.mutation = this.pickMutation();
     this.sim.radio.clear();
+    this.sim.glass.reset();
     for (const d of this.sim.map.dynamics) {
       this.openDoors.delete(d.id);
       this.sim.world.setEnabled(d.id, true);

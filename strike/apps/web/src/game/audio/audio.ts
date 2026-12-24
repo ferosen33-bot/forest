@@ -1163,6 +1163,8 @@ export class AudioEngine {
   // ------------------------------------------------------------------ Bewegung
 
   private stepNo = 0;
+  /** Liegen dort Scherben? (setzt das Spiel) */
+  shardsAt: ((pos: Vec) => boolean) | null = null;
   footstep(pos: Vec, surface: SurfaceClass, own: boolean, loudness = 1) {
     const o = this.out(own ? null : pos, 2.4, 42, (own ? 0.33 : 1.6) * loudness);
     if (!o) return;
@@ -1172,6 +1174,7 @@ export class AudioEngine {
     this.stepNo++;
     this.sprite(sp, o.node, t, { rate: (this.stepNo % 2 ? 0.98 : 1.03) * (0.96 + Math.random() * 0.08), gain: 0.88 + Math.random() * 0.24, variant: own ? this.stepNo * 3 + (this.stepNo >> 3) : undefined });
     if (own && this.stepNo % 2) this.clip('gear', o.node, t + 0.02, { gain: 1.1, rate: 0.95 + Math.random() * 0.1 });
+    if (this.shardsAt?.(pos)) this.clip('glass_step', o.node, t + 0.01, { gain: 1.6, rate: 0.92 + Math.random() * 0.16 });
   }
 
   surfaceOf(mat: MaterialId | null): SurfaceClass {
@@ -1235,6 +1238,18 @@ export class AudioEngine {
     const gain = (surface === 'metal' ? 1.25 : 0.85) / (1 + 0.35 * (this.impactBudget.n - 1));
     this.play(surface, pos, { gain, ref: 2, max: 50, rate: 0.93 + Math.random() * 0.16 });
     if (Math.random() < (surface === 'metal' ? 0.28 : surface === 'stone' ? 0.12 : 0)) this.play('ricochet', pos, { gain: 0.7, ref: 3, max: 50, at: now + 0.02, rate: 0.9 + Math.random() * 0.2 });
+  }
+
+  private panesAt = { t: 0, n: 0 };
+  /** Fensterscheibe springt oder zerbricht */
+  pane(pos: Vec, broken: boolean) {
+    if (!this.ctx) return;
+    if (!broken) return void this.play('glass_crack', pos, { gain: 0.95, ref: 2.5, max: 55, rate: 0.94 + Math.random() * 0.14 });
+    // Druckwelle: viele Scheiben auf einmal klingen wie drei oder vier
+    const now = this.ctx.currentTime;
+    if (now - this.panesAt.t > 0.25) this.panesAt = { t: now, n: 0 };
+    if (++this.panesAt.n > 4) return;
+    this.play('glass_break', pos, { gain: 1.15 / (1 + 0.3 * (this.panesAt.n - 1)), ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
   }
 
   // ------------------------------------------------------------------ Granaten / Ziel

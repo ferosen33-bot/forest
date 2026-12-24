@@ -109,6 +109,9 @@ export interface Zone {
   max: Vec3;
 }
 
+/** Kennung einer Scheibe in der Kollisionswelt */
+export const paneId = (i: number) => `pane${i}`;
+
 export interface SpawnPoint {
   pos: Vec3;
   yaw: number;
@@ -293,6 +296,8 @@ export interface MapDef {
   brushes: Brush[];
   ramps: Ramp[];
   dynamics: DynamicBrush[];
+  /** Zerbrechliche Glasscheiben (sim/glass.ts). Eigene Liste, damit Wandschmuck, Schatten und Licht sie nicht als Wand behandeln */
+  panes?: Zone[];
   decor: Decor[];
   lights: LightDef[];
   /** Spawns: team 1 (Angreifer / Menschen), team 2 (Verteidiger / Zombies). */

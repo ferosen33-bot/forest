@@ -241,7 +241,7 @@ export const SOUND_MANIFEST: {
     },
     "bounce": {
       "file": "sounds/fx_impact.mp3",
-      "start": 29.62,
+      "start": 46.28,
       "slot": 0.38,
       "count": 4
     },
@@ -289,7 +289,7 @@ export const SOUND_MANIFEST: {
     },
     "dirt": {
       "file": "sounds/fx_impact.mp3",
-      "start": 16.1,
+      "start": 32.76,
       "slot": 0.58,
       "count": 5
     },
@@ -337,13 +337,13 @@ export const SOUND_MANIFEST: {
     },
     "flesh": {
       "file": "sounds/fx_impact.mp3",
-      "start": 20.92,
+      "start": 37.58,
       "slot": 0.4,
       "count": 5
     },
     "flyby": {
       "file": "sounds/fx_impact.mp3",
-      "start": 27.42,
+      "start": 44.08,
       "slot": 0.44,
       "count": 5
     },
@@ -358,6 +358,24 @@ export const SOUND_MANIFEST: {
       "start": 12.18,
       "slot": 0.98,
       "count": 4
+    },
+    "glass_break": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 17.86,
+      "slot": 2.62,
+      "count": 5
+    },
+    "glass_crack": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 16.1,
+      "slot": 0.44,
+      "count": 4
+    },
+    "glass_step": {
+      "file": "sounds/fx_impact.mp3",
+      "start": 30.96,
+      "slot": 0.36,
+      "count": 5
     },
     "growl": {
       "file": "sounds/fx_creature.mp3",
@@ -493,7 +511,7 @@ export const SOUND_MANIFEST: {
     },
     "ricochet": {
       "file": "sounds/fx_impact.mp3",
-      "start": 22.92,
+      "start": 39.58,
       "slot": 1.5,
       "count": 3
     },
@@ -535,7 +553,7 @@ export const SOUND_MANIFEST: {
     },
     "snow": {
       "file": "sounds/fx_impact.mp3",
-      "start": 19.0,
+      "start": 35.66,
       "slot": 0.48,
       "count": 4
     },

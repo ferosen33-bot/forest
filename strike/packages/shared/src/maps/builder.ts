@@ -36,6 +36,8 @@ export interface Opening {
   to: number;
   bottom?: number;
   top: number;
+  /** Fensteröffnungen (mit `bottom`) bekommen eine zerbrechliche Scheibe; false = bleibt offen */
+  glass?: boolean;
 }
 
 /** Begehbarer Bereich für den Layout-Generator. */
@@ -260,7 +262,7 @@ export class MapBuilder {
 
   /**
    * Wand mit gerahmten Öffnungen (Fenster/Türen): wie wallX/wallZ, dazu Laibung und Fensterbank, die 5 cm vorstehen.
-   * Der Rahmen kollidiert, damit Optik und Schusslinie übereinstimmen.
+   * Der Rahmen kollidiert, damit Optik und Schusslinie übereinstimmen. Fenster sind verglast (zerbrechlich).
    */
   facadeWall(axis: 'x' | 'z', a0: number, a1: number, c: number, h: number, t: number, mat: MaterialId, openings: Opening[], y0 = 0, frame: MaterialId = 'sandstone_dark') {
     if (axis === 'x') this.wallX(a0, a1, c, h, t, mat, openings, y0);
@@ -276,7 +278,25 @@ export class MapBuilder {
       put(o.from - w, o.from, bot, o.top + w);
       put(o.to, o.to + w, bot, o.top + w);
       put(o.from, o.to, o.top, o.top + w);
-      if (o.bottom) put(o.from - w, o.to + w, bot - w, bot);
+      if (o.bottom) {
+        put(o.from - w, o.to + w, bot - w, bot);
+        if (o.glass !== false) this.panes(axis, o.from, o.to, c, y0 + bot, y0 + o.top);
+      }
+    }
+  }
+
+  /** Dicke der Scheiben und größte Breite am Stück: breitere Öffnungen bekommen mehrere, Kante an Kante */
+  static readonly PANE = { t: 0.024, width: 2, gap: 0.012 };
+
+  /** Zerbrechliche Scheiben in einer Öffnung (sim/glass.ts) */
+  panes(axis: 'x' | 'z', a0: number, a1: number, c: number, y0: number, y1: number) {
+    const P = MapBuilder.PANE;
+    const n = Math.max(1, Math.ceil((a1 - a0) / P.width - 1e-6)),
+      w = (a1 - a0 - P.gap * (n - 1)) / n;
+    for (let i = 0; i < n; i++) {
+      const s = a0 + i * (w + P.gap),
+        e = s + w;
+      (this.def.panes ??= []).push(axis === 'x' ? zone(s, y0, c - P.t / 2, e, y1, c + P.t / 2) : zone(c - P.t / 2, y0, s, c + P.t / 2, y1, e));
     }
   }
 

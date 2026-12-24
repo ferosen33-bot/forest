@@ -5,6 +5,7 @@ import { loadTexture } from './assets';
 import { declash } from './declash';
 import { roofReach } from './roofs';
 import { signGeometry, signMaterial } from './signs';
+import { PANE_GLSL, type PanePlane } from './glass';
 
 /**
  * Fassaden-Details für die Gebäudeblöcke der Maps: Fenster (mit Läden/Gittern/Licht), Türen, Rolltore,
@@ -1412,6 +1413,15 @@ function roofItem(kind: RoofItem, x0: number, z0: number, x1: number, z1: number
 
 // ------------------------------------------------------------------ Darstellung
 
+/** Fensterscheibe einer Hauswand, die zerbrechen kann (glass.ts): vier Ecken ab `start` im Attribut `pane` */
+export interface FacadePane {
+  plane: PanePlane;
+  attr: THREE.BufferAttribute;
+  start: number;
+}
+/** Abschnitte eines Glasbands bzw. Geschosse – gleiche Teilung wie im Zimmer-Shader */
+const paneCells = (w: number, h: number) => [Math.max(1, Math.floor(w / 2 + 0.513)), Math.max(1, Math.floor(h / 3.2 + 0.513))];
+
 class Buf {
   pos: number[] = [];
   nor: number[] = [];
@@ -1420,6 +1430,8 @@ class Buf {
   idx: number[] = [];
   /** nur bei `local`: Breite/Höhe der Fläche in Metern und eine feste Nummer 0..255 (für den Zimmer-Shader) */
   size: number[] = [];
+  /** nur bei `local`: Scheiben an der Vorderseite */
+  panes: { start: number; plane: PanePlane }[] = [];
   constructor(
     readonly scale: number,
     readonly rotUv: boolean,
@@ -1448,10 +1460,45 @@ class Buf {
       this.col.push(c[0], c[1], c[2]);
     });
   }
+  /** Vorderseite eines Fensters: je Abschnitt ein eigenes Viereck, damit jede Scheibe für sich zerbricht */
+  private pane(p: number[][], n: [number, number, number], c: RGB) {
+    const w = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]),
+      h = p[3][1] - p[0][1];
+    const [nu, nv] = paneCells(w, h);
+    const no = hash32(Math.round(p[0][0] * 100), Math.round(p[0][1] * 100), Math.round(p[0][2] * 100)) % 256;
+    const at = (a: number, b: number) => [p[0][0] + (p[1][0] - p[0][0]) * a, p[0][1] + h * b, p[0][2] + (p[1][2] - p[0][2]) * a];
+    const u = new THREE.Vector3(p[1][0] - p[0][0], 0, p[1][2] - p[0][2]).normalize();
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++) {
+        const base = this.pos.length / 3;
+        this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) {
+          this.pos.push(...at(a / nu, b / nv));
+          this.nor.push(...n);
+          this.uv.push(a / nu, b / nv);
+          this.size.push(w, h, no);
+          this.col.push(...c);
+        }
+        this.panes.push({ start: base, plane: { o: new THREE.Vector3(...(at(i / nu, j / nv) as RGB)), u, n: new THREE.Vector3(...n), w: w / nu, h: h / nv } });
+      }
+  }
   box(b: FacadeBox) {
     const [x0, y0, z0] = b.min,
       [x1, y1, z1] = b.max,
       c = b.color;
+    // Fenster: hinter der Scheibe ist Wand, also gibt es genau eine Vorderseite
+    if (this.local && b.back >= 0 && b.back !== 2 && b.back !== 3) {
+      const F = ([
+        [[[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0]],
+        [[[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0]],
+        null,
+        null,
+        [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1]],
+        [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]],
+      ] as ([number[][], RGB] | null)[])[b.back]!;
+      this.pane(F[0], F[1], c);
+      return;
+    }
     if (b.back !== 0) this.face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], c, 2, 1);
     if (b.back !== 1) this.face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], c, 2, 1);
     this.face([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], c, 0, 2);
@@ -1465,7 +1512,10 @@ class Buf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.local) g.setAttribute('rsize', new THREE.Float32BufferAttribute(this.size, 3));
+    if (this.local) {
+      g.setAttribute('rsize', new THREE.Float32BufferAttribute(this.size, 3));
+      g.setAttribute('pane', new THREE.BufferAttribute(new Float32Array((this.pos.length / 3) * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    }
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -1500,18 +1550,26 @@ let roomMat: THREE.MeshBasicMaterial | undefined;
  */
 const ROOM_VERTEX = (sh: { vertexShader: string }) => {
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec3 rsize;\nvarying vec2 vRUv;\nvarying vec3 vRSize;\nvarying vec3 vRView;\nvarying vec3 vRNormal;')
+    .replace('#include <common>', '#include <common>\nattribute vec3 rsize;\nattribute vec4 pane;\nvarying vec4 vPane;\nvarying vec2 vRUv;\nvarying vec3 vRSize;\nvarying vec3 vRView;\nvarying vec3 vRNormal;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-vRUv = uv; vRSize = rsize;
+vRUv = uv; vRSize = rsize; vPane = pane;
 vec3 rN = normalize(mat3(modelMatrix) * normal);
 vec3 rP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vRView = rP - cameraPosition; vRNormal = rN;`,
     );
 };
 const ROOM_GLSL = /* glsl */ `
+${PANE_GLSL}
+varying vec4 vPane;
 varying vec2 vRUv; varying vec3 vRSize; varying vec3 vRView; varying vec3 vRNormal;
+// Risse und Bruch der Scheibe an dieser Stelle (glass.ts)
+vec3 roomPane() {
+  vec2 cells = max(vec2(1.0), floor(vRSize.xy / vec2(2.0, 3.2) + 0.513)), size = vRSize.xy / cells;
+  float px = max(length(fwidth(vRUv * vRSize.xy)) * 0.7, 1e-5);
+  return paneMarks(vRUv * vRSize.xy - min(floor(vRUv * cells), cells - 1.0) * size, size, vPane, px);
+}
 float rHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 // Farbe hinter der Scheibe. lampOn: 1 = Zimmerlicht, 0 = nur Tageslicht von draußen. Liefert auch die Raumnummer-Streuung.
 vec3 roomColor(float lampOn, out vec4 rnd) {
@@ -1610,11 +1668,12 @@ function roomMaterial() {
   float on = vRSize.x > 3.0 || vRSize.y > 4.8 ? step(0.45, rHash(vec3(rr.x * 91.0, rr.y * 37.0, rr.z * 53.0))) : 1.0;
   vec3 temp = mix(vec3(1.0, 0.82, 0.62), vec3(0.78, 0.9, 1.08), step(0.6, rr.z));
   vec3 lit = diffuseColor.rgb * mix(vec3(1.0), temp, 0.35) * room * mix(0.7, 1.35, rr.y);
-  diffuseColor.rgb = mix(vec3(0.012, 0.014, 0.02) + 0.03 * room, lit, on);
+  vec3 gm = roomPane();
+  diffuseColor.rgb = mix(vec3(0.012, 0.014, 0.02) + 0.03 * room, lit, on) * (1.0 + 0.25 * gm.x) + (0.03 + 0.5 * dot(lit, vec3(0.33)) * on) * (gm.y + gm.z);
 }`,
     );
   };
-  m.customProgramCacheKey = () => 'facadeRoom3';
+  m.customProgramCacheKey = () => 'facadeRoom4';
   return m;
 }
 
@@ -1625,11 +1684,12 @@ function glassMaterial() {
     ROOM_VERTEX(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROOM_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec4 rr; diffuseColor.rgb *= 0.3 * roomColor(0.0, rr); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 gm = roomPane();\n{ vec4 rr; diffuseColor.rgb = diffuseColor.rgb * mix(0.3, 0.42, gm.x) * roomColor(0.0, rr) + 0.4 * gm.y + 0.6 * gm.z; }')
+      // Zerbrochen: nichts spiegelt mehr, der Blick geht frei ins Zimmer.
       // Am Tag ist es drinnen viel dunkler als draußen; die Doppelscheibe spiegelt senkrecht rund 16 % (wärmegedämmtes Glas)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.16); material.specularColorBlended = vec3(0.16);');
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.16 * (1.0 - gm.x)); material.specularColorBlended = material.specularColor; material.specularF90 = 1.0 - gm.x;');
   };
-  m.customProgramCacheKey = () => 'facadeGlass3';
+  m.customProgramCacheKey = () => 'facadeGlass4';
   return m;
 }
 
@@ -1676,7 +1736,7 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
 }
 
 /** Baut die Fassaden einer Map als wenige zusammengefasste Meshes. */
-export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; spots: FacadeSpot[]; plan: ReturnType<typeof facadePlan> } {
+export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; panes: FacadePane[]; spots: FacadeSpot[]; plan: ReturnType<typeof facadePlan> } {
   const group = new THREE.Group();
   group.name = 'facades';
   const plan = facadePlan(map);
@@ -1694,9 +1754,11 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     buf.box(b);
   }
   const geometries: THREE.BufferGeometry[] = [];
+  const panes: FacadePane[] = [];
   for (const [m, buf] of bufs) {
     if (!buf.pos.length) continue;
     const geo = buf.build();
+    for (const p of buf.panes) panes.push({ ...p, attr: geo.getAttribute('pane') as THREE.BufferAttribute });
     const mesh = new THREE.Mesh(geo, material(m, quality));
     mesh.name = `brushes:facade:${m}`;
     mesh.receiveShadow = m !== 'lit' && m !== 'room';
@@ -1718,5 +1780,5 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     group.add(mesh);
     geometries.push(geo);
   }
-  return { group, boxes: boxes.length, geometries, spots: plan.spots, plan };
+  return { group, boxes: boxes.length, geometries, panes, spots: plan.spots, plan };
 }

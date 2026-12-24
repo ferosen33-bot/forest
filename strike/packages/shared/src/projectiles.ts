@@ -2,6 +2,7 @@ import { GRENADE_RULES } from './weapons';
 import type { Vec3 } from './math';
 import type { CollisionWorld } from './world/collision';
 import type { GrenadeKind } from './weapons';
+import { GLASS } from './sim/glass';
 
 export interface Grenade {
   id: number;
@@ -15,14 +16,17 @@ export interface Grenade {
   bounces: number;
 }
 
-/** Bewegt eine Granate einen Tick weiter (Strahl-Sweep gegen die Welt, Reflexion an Flächen). Gibt true bei Aufprall zurück. */
-export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' | 'bounces'> & { kind?: GrenadeKind }, world: CollisionWorld, dt: number): boolean {
+/**
+ * Bewegt eine Granate einen Tick weiter (Strahl-Sweep gegen die Welt, Reflexion an Flächen). Gibt true bei Aufprall zurück.
+ * Mit `onPane` durchschlägt sie Glasscheiben (und meldet sie), sonst prallt sie daran ab (abgelegte Waffen).
+ */
+export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' | 'bounces'> & { kind?: GrenadeKind }, world: CollisionWorld, dt: number, onPane?: (pane: number, at: Vec3, dir: Vec3) => void): boolean {
   g.fuse -= dt;
   if (g.resting) return false;
   g.vel.y -= GRENADE_RULES.gravity * dt;
   let remaining = dt;
   let bounced = false;
-  for (let iter = 0; iter < 3 && remaining > 1e-6; iter++) {
+  for (let iter = 0, panes = 0; iter < 3 && remaining > 1e-6; iter++) {
     const sp = Math.hypot(g.vel.x, g.vel.y, g.vel.z);
     if (sp < 1e-6) break;
     const d = { x: g.vel.x / sp, y: g.vel.y / sp, z: g.vel.z / sp };
@@ -33,6 +37,21 @@ export function stepGrenade(g: Pick<Grenade, 'pos' | 'vel' | 'fuse' | 'resting' 
       g.pos.y += d.y * dist;
       g.pos.z += d.z * dist;
       break;
+    }
+    if (hit.pane >= 0 && onPane && panes < 4) {
+      // Durch die Scheibe: gleich dahinter weiter, mit weniger Schwung
+      panes++;
+      iter--;
+      onPane(hit.pane, { x: g.pos.x + d.x * hit.t, y: g.pos.y + d.y * hit.t, z: g.pos.z + d.z * hit.t }, d);
+      const through = hit.tExit + 0.01;
+      g.pos.x += d.x * through;
+      g.pos.y += d.y * through;
+      g.pos.z += d.z * through;
+      remaining = Math.max(0, remaining * (1 - through / Math.max(dist, 1e-6)));
+      g.vel.x *= GLASS.nadeSpeed;
+      g.vel.y *= GLASS.nadeSpeed;
+      g.vel.z *= GLASS.nadeSpeed;
+      continue;
     }
     const travel = Math.max(0, hit.t - GRENADE_RULES.radius);
     g.pos.x += d.x * travel;

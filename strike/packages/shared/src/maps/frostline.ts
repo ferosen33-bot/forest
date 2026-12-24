@@ -137,7 +137,11 @@ export function buildFrostline() {
   b.block(32, 4, 36, 6, 1.0, 'metal');
   b.block(44, 4, 48, 6, 1.0, 'metal');
   b.block(38, -4, 40, 2, 2.2, 'metal_dark');
-  b.box(30, 0, 12, 42, 3.2, 12.2, 'glass', { shootThrough: true, style: 'window' });
+  // Glaswand des Labors: acht Scheiben zwischen schlanken Pfosten
+  b.box(30, 3.1, 12.02, 42, 3.2, 12.18, 'metal_dark');
+  b.box(30, 0, 12.02, 42, 0.08, 12.18, 'metal_dark');
+  for (let k = 0; k <= 8; k++) b.box(30 + k * 1.49, 0.08, 12.05, 30.08 + k * 1.49, 3.1, 12.15, 'metal_dark');
+  for (let k = 0; k < 8; k++) b.panes('x', 30.08 + k * 1.49, 31.49 + k * 1.49, 12.1, 0.08, 3.1);
   b.crateStack(50, 16, 1.2, 1);
   // Hangar & Spawn
   b.block(43, -30, 49, -22, 1.8, 'metal_dark'); // Schneemobil-Kiste

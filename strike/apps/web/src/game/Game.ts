@@ -24,6 +24,7 @@ import {
   currentInaccuracy,
   dirFromAngles,
   aimedDrop,
+  applyPanes,
   eyeHeight,
   getMap,
   horizontalSpeed,
@@ -34,6 +35,7 @@ import {
   weaponByIndex,
   weaponSpeedScale,
   type MapDef,
+  type MaterialId,
   type NpcSnap,
   type PlayerSnap,
   reloadBetween,
@@ -79,6 +81,7 @@ import { blowPower, type Blow } from './render/ragdoll';
 import { GroundWeapons } from './render/groundWeapons';
 import { LooseParts } from './render/looseParts';
 import { Effects } from './render/effects';
+import { MapGlass } from './render/glass';
 import { BombVisual } from './render/bomb';
 import { refreshMeter } from './refreshRate';
 import { installLightRange } from './render/lightRange';
@@ -157,6 +160,7 @@ export class Game {
   private vm: Viewmodel | null = null;
   private mapR: MapRenderer | null = null;
   private effects: Effects | null = null;
+  private glass: MapGlass | null = null;
   private map: MapDef | null = null;
   private world: CollisionWorld | null = null;
   private pred: Predictor | null = null;
@@ -403,6 +407,11 @@ export class Game {
       this.scene.remove(this.mapR.group);
       this.mapR.dispose();
     }
+    if (this.glass) {
+      this.scene.remove(this.glass.group);
+      this.glass.dispose();
+      this.glass = null;
+    }
     if (this.effects) {
       this.scene.remove(this.effects.group);
       this.effects.smokes.dispose();
@@ -502,6 +511,22 @@ export class Game {
     this.effects = new Effects(s.effects);
     this.effects.setLightLevel(theme.night, theme.sunIntensity);
     this.scene.add(this.effects.group);
+    this.glass = new MapGlass(
+      map,
+      mapR.facadePanes,
+      mapR.glassFronts,
+      this.world,
+      {
+        hit: (at, normal, broken, size) => {
+          if (broken) this.effects?.shatter(at, normal, size);
+          else this.effects?.impact(at, normal, 'glass', false);
+          audio.pane(at, broken);
+        },
+      },
+      s.effects,
+    );
+    this.scene.add(this.glass.group);
+    audio.shardsAt = (p) => !!this.glass?.underfoot(p, performance.now() / 1000);
     // vor dem Übersetzen der Shader anlegen (Licht zählt mit)
     this.bombV ??= new BombVisual();
     this.scene.add(this.bombV.group);
@@ -604,6 +629,11 @@ export class Game {
         this.world.setEnabled(d.id, !isOpen);
         this.mapR?.setDoorOpen(d.id, isOpen);
       }
+    }
+    // Glas: Zerbrochenes hält weder Spieler noch Rauch auf
+    if (this.map?.panes) {
+      applyPanes(this.world, this.map.panes.length, s.gl);
+      this.glass?.sync(s.gl, now / 1000);
     }
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
@@ -878,12 +908,12 @@ export class Game {
         case 'impact': {
           const p = new THREE.Vector3(e.x, e.y, e.z);
           const dup = this.recentLocalImpacts.some((x) => now - x.t < 0.8 && x.p.distanceTo(p) < 0.35);
-          if (!dup) {
-            this.effects?.impact(p, new THREE.Vector3(e.nx, e.ny, e.nz), e.m);
-            audio.impact(p, audio.surfaceOf(e.m));
-          }
+          if (!dup) this.impactAt(p, new THREE.Vector3(e.nx, e.ny, e.nz), e.m, now);
           break;
         }
+        case 'glass':
+          this.glass?.event(e, now);
+          break;
         case 'hit': {
           const p = new THREE.Vector3(e.x, e.y, e.z);
           const attacker = this.remotes.get(e.a)?.last;
@@ -979,6 +1009,7 @@ export class Game {
             this.blast = { p, t: now };
             this.effects?.explosion(p);
             this.effects?.smokes.blast({ x: e.x, y: e.y + 0.2, z: e.z }, now);
+            this.glass?.blast({ x: e.x, y: e.y + 0.3, z: e.z }, 7, () => performance.now() / 1000);
             audio.explosion(p);
             const d = this.lastEye.distanceTo(p);
             if (d < 15) this.shake = Math.min(1.5, this.shake + (15 - d) / 10);
@@ -1056,6 +1087,13 @@ export class Game {
           break;
       }
     }
+  }
+
+  /** Kugel trifft die Map: Fenster der Hauswände springen, alles andere zeigt den Einschlag seines Materials */
+  private impactAt(p: THREE.Vector3, normal: THREE.Vector3, mat: MaterialId, now: number) {
+    if (this.glass?.wallHit(p, normal, now)) return;
+    this.effects?.impact(p, normal, mat);
+    audio.impact(p, audio.surfaceOf(mat));
   }
 
   /** Einschuss auf der Figur, Spritzer dahinter. Der Server nennt den Treffpunkt am heutigen Standort des Ziels. */
@@ -1156,6 +1194,7 @@ export class Game {
       case 'explode':
         audio.bombExplosion(p);
         this.effects?.explosion(new THREE.Vector3(p.x, p.y + 0.5, p.z));
+        this.glass?.blast({ x: p.x, y: p.y + 1, z: p.z }, 26, () => performance.now() / 1000, false);
         this.blast = { p: new THREE.Vector3(p.x, p.y, p.z), t: performance.now() / 1000 };
         this.shake = 2;
         break;
@@ -1263,6 +1302,7 @@ export class Game {
       this.hud.patch({ report: null });
       this.hideMvp();
       this.effects?.clearDecals();
+      this.glass?.reset();
       this.hud.patch({ center: { text: 'Kaufphase', sub: 'B – Kaufmenü', t: now } });
       audio.uiClick('round');
     } else if (phase === 'live') {
@@ -1831,10 +1871,16 @@ export class Game {
     this.effects!.ownShot(muzzle, first, kickOf(def).flash);
     for (let i = 0; i < dirs.length; i++) {
       const d = dirs[i];
-      const hit = this.world!.raycast(eye, d, def.range);
-      const end = eyeV.clone().addScaledVector(new THREE.Vector3(d.x, d.y, d.z), hit ? hit.t : Math.min(def.range, 200));
+      // Scheiben hält keine Kugel auf (Riss und Bruch meldet der Server)
+      let hit = this.world!.raycast(eye, d, def.range),
+        from = 0;
+      for (let k = 0; k < 4 && hit && hit.pane >= 0; k++) {
+        from += hit.tExit + 0.01;
+        hit = this.world!.raycast({ x: eye.x + d.x * from, y: eye.y + d.y * from, z: eye.z + d.z * from }, d, def.range - from);
+      }
+      const end = eyeV.clone().addScaledVector(new THREE.Vector3(d.x, d.y, d.z), hit ? from + hit.t : Math.min(def.range, 200));
       if (hit) {
-        this.effects!.impact(end, new THREE.Vector3(hit.nx, hit.ny, hit.nz), hit.mat);
+        this.impactAt(end, new THREE.Vector3(hit.nx, hit.ny, hit.nz), hit.mat, nowSec);
         this.recentLocalImpacts.push({ p: end.clone(), t: nowSec });
       }
       if (i < 3) this.effects!.tracer(muzzle, end);
@@ -2349,6 +2395,7 @@ export class Game {
     this.updateZombieFx(dt, now);
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
+    this.glass?.update(now);
     this.effects!.smokes.update(now, this.world);
     this.effects!.fires.update(this.camera.position);
     for (const m of this.nadeMeshes.values()) {

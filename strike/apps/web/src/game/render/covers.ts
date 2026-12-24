@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash32, type Brush, type MaterialId, type ThemeId } from '@strike/shared';
+import type { PanePlane } from './glass';
 import type { GeoBuf } from './mapRenderer';
 
 /**
@@ -290,6 +291,8 @@ const AREA = {
 };
 
 export class KioskLights {
+  /** Scheiben vor Auslage und Automat (zerbrechlich, zeichnet glass.ts) */
+  readonly panes: PanePlane[] = [];
   private pos: number[] = [];
   private uv: number[] = [];
   private nor: number[] = [];
@@ -358,6 +361,7 @@ export function kiosk(b: Brush, box: BoxFn, lights: KioskLights, variant: number
     y1 = sg - 0.1;
   put('paint', w0 - 0.07, w1 + 0.07, y0 - 0.07, y1 + 0.07, 0.05, in1, trim);
   lights.add(P(w0, y0, 0.046), A.clone().multiplyScalar(w1 - w0), Y.clone().multiplyScalar(y1 - y0), AREA.shop(v));
+  lights.panes.push({ o: P(w0, y0, 0.03), u: A.clone(), n: B.clone().negate(), w: w1 - w0, h: y1 - y0 });
   put('paint', w0 - 0.12, w1 + 0.12, y0 - 0.14, y0 - 0.07, 0, in1, col(0xb8bcc6));
   put('paint', (w0 + w1) / 2 - 0.02, (w0 + w1) / 2 + 0.02, y0, y1, 0.02, 0.05, trim);
   put('paint', w1 + 0.3, L - 0.24, 0.18, 2.1, 0.06, in1, col(0x747a86));
@@ -370,6 +374,7 @@ export function kiosk(b: Brush, box: BoxFn, lights: KioskLights, variant: number
     vw = 0.5;
   put('paint', L - in1, L - 0.05, 0.2, 2.0, mid - vw - 0.06, mid + vw + 0.06, trim);
   lights.add(P(L - 0.046, 0.34, mid - vw), B.clone().multiplyScalar(2 * vw), Y.clone().multiplyScalar(1.6), AREA.vend());
+  lights.panes.push({ o: P(L - 0.036, 0.34 + 0.2, mid - vw), u: B.clone(), n: A.clone(), w: 0.8 * 2 * vw, h: 1.13 });
   for (let i = 0; i < 9; i++) put('paint', 0.05, in1, 0.6 + i * 0.12, 0.67 + i * 0.12, mid - 0.7, mid + 0.7, trim);
   // Leuchtschrift vorn und hinten, Lichtkanten seitlich
   const sh = 0.36,
@@ -448,16 +453,6 @@ export function kioskMaterial() {
     c.fillRect(x + w * 0.16, base - h * 0.7, w * 0.4, h * 0.07);
     c.fillRect(x + w * 0.16, base - h * 0.58, w * 0.28, h * 0.05);
   };
-  const glass = (x: number, y: number, w: number, h: number) => {
-    const g = c.createLinearGradient(x, y, x + w, y + h);
-    g.addColorStop(0, 'rgba(255,255,255,0.22)');
-    g.addColorStop(0.28, 'rgba(255,255,255,0.03)');
-    g.addColorStop(0.6, 'rgba(255,255,255,0)');
-    g.addColorStop(0.75, 'rgba(255,255,255,0.1)');
-    g.addColorStop(0.8, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    c.fillRect(x, y, w, h);
-  };
   /** Regalfach: Rückwand mit Lichtverlauf von der Leuchte darüber, Brett mit Schattenkante und Preisschildern */
   const shelf = (x: number, top: number, w: number, base: number, warm: boolean) => {
     const g = c.createLinearGradient(0, top, 0, base);
@@ -510,7 +505,6 @@ export function kioskMaterial() {
     c.fillStyle = v ? '#8ff3ff' : '#ffcf6a';
     c.font = '700 20px system-ui, sans-serif';
     c.fillText(v ? 'KABEL 4 · AKKU 12 · TEE 3' : 'RAMEN 6 · UDON 7 · TEE 2', x + w / 2, y + 20, w - 30);
-    glass(x, y, w, h);
     c.restore();
   }
   {
@@ -547,7 +541,6 @@ export function kioskMaterial() {
     c.strokeStyle = '#4b566a';
     c.lineWidth = 3;
     c.strokeRect(x + 20, y + h - 52, w - 40, 38);
-    glass(x, y + 80, pw + 10, h - 140);
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;

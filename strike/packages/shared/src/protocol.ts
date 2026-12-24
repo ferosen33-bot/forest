@@ -214,6 +214,8 @@ export interface Snapshot {
   tg?: TargetSnap[];
   dw?: DropSnap[];
   doors?: string[];
+  /** Glasscheiben, eine Ziffer je Scheibe (sim/glass.ts); fehlt = alle heil */
+  gl?: string;
   r: RoundInfo;
 }
 
@@ -290,7 +292,9 @@ export type SimEvent =
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
   | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
   | { e: 'infect'; v: number; a: number }
-  | { e: 'door'; id: string; open: boolean };
+  | { e: 'door'; id: string; open: boolean }
+  /** Scheibe i springt (1) oder bricht (2), getroffen bei x/y/z aus Richtung d */
+  | { e: 'glass'; i: number; s: 1 | 2; x: number; y: number; z: number; d: [number, number, number] };
 
 export type SoundId =
   | 'step'

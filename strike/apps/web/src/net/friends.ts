@@ -36,7 +36,7 @@ const ROSTER_EVERY_MS = 1000;
 /** Ereignisse, deren Verlust nur Effekte kostet – sie werden nicht wiederholt gesendet. */
 export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'zombie'] as const;
 export type FriendsMode = (typeof FRIENDS_MODES)[number];
-const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio']);
+const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio', 'glass']);
 
 export interface LobbyGame {
   code: string;
@@ -135,7 +135,7 @@ export function packBundle(b: Bundle): string | null {
     () => b,
     () => ({ ...b, cv: b.cv.filter((e) => e.e === 'hit' || e.e === 'shot') }),
     () => ({ ...b, cv: [], ev: b.ev.slice(-2), ro: undefined }),
-    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw } }),
+    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw, gl: b.sh.gl } }),
   ];
   for (const t of tries) {
     const s = encodePacked(t());

@@ -1,5 +1,5 @@
 import type { Vec3 } from '../math';
-import { MATERIALS, type Brush, type DynamicBrush, type MapDef, type MaterialId, type Ramp } from './types';
+import { MATERIALS, paneId, type Brush, type DynamicBrush, type MapDef, type MaterialId, type Ramp } from './types';
 
 const EPS = 1e-4;
 
@@ -18,6 +18,8 @@ interface Solid {
   dir: 1 | -1;
   enabled: boolean;
   id?: string;
+  /** Nummer der Glasscheibe, -1 = keine */
+  pane: number;
   /** Ebenen (nx, ny, nz, d) mit n·p <= d – für Raycasts. */
   planes: Float64Array;
 }
@@ -31,6 +33,8 @@ export interface RayHit {
   mat: MaterialId;
   shootThrough: boolean;
   solid: number;
+  /** Nummer der Glasscheibe, -1 = keine */
+  pane: number;
 }
 
 function boxPlanes(minx: number, miny: number, minz: number, maxx: number, maxy: number, maxz: number) {
@@ -84,10 +88,11 @@ export class CollisionWorld {
   private stamps: Uint32Array = new Uint32Array(0);
   private readonly byId = new Map<string, number>();
 
-  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics'>) {
+  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes'>) {
     for (const b of map.brushes) if (!b.noCollide) this.addBox(b, false);
     for (const r of map.ramps) this.addRamp(r);
     for (const d of map.dynamics) this.addDynamic(d);
+    map.panes?.forEach((z, i) => (this.solids[this.addBox({ ...z, mat: 'glass', shootThrough: true, id: paneId(i) }, false)].pane = i));
     this.ox = map.bounds.min.x - 8;
     this.oz = map.bounds.min.z - 8;
     this.nx = Math.ceil((map.bounds.max.x - map.bounds.min.x + 16) / this.cellSize);
@@ -116,6 +121,7 @@ export class CollisionWorld {
       dir: 1,
       enabled: true,
       id: b.id,
+      pane: -1,
       planes: new Float64Array(0),
     };
     s.planes = boxPlanes(s.minx, s.miny, s.minz, s.maxx, s.maxy, s.maxz);
@@ -139,6 +145,7 @@ export class CollisionWorld {
       axis: r.axis,
       dir: r.dir,
       enabled: true,
+      pane: -1,
       planes: rampPlanes(r),
     });
   }
@@ -416,6 +423,7 @@ export class CollisionWorld {
     out.mat = s.mat;
     out.shootThrough = s.shootThrough;
     out.solid = idx;
+    out.pane = s.pane;
     return true;
   }
 
@@ -468,12 +476,12 @@ export class CollisionWorld {
     }
   }
 
-  /** Nächster Treffer entlang eines normierten Strahls. */
-  raycast(o: Vec3, d: Vec3, maxT: number, opts?: { ignoreShootThrough?: boolean }): RayHit | null {
+  /** Nächster Treffer entlang eines normierten Strahls. `stopAtPanes`: heile Scheiben halten auch dann auf, wenn Gitter es nicht tun (Rauch) */
+  raycast(o: Vec3, d: Vec3, maxT: number, opts?: { ignoreShootThrough?: boolean; stopAtPanes?: boolean }): RayHit | null {
     let best: RayHit | null = null;
-    const tmp: RayHit = { t: 0, tExit: 0, nx: 0, ny: 0, nz: 0, mat: 'concrete', shootThrough: false, solid: -1 };
+    const tmp: RayHit = { t: 0, tExit: 0, nx: 0, ny: 0, nz: 0, mat: 'concrete', shootThrough: false, solid: -1, pane: -1 };
     this.traverse(o, d, maxT, (s, i, tCellExit) => {
-      if (opts?.ignoreShootThrough && s.shootThrough) return false;
+      if (opts?.ignoreShootThrough && s.shootThrough && !(opts.stopAtPanes && s.pane >= 0)) return false;
       if (CollisionWorld.clip(s, o.x, o.y, o.z, d.x, d.y, d.z, best ? best.t : maxT, tmp, i)) {
         if (!best || tmp.t < best.t) best = { ...tmp };
       }
@@ -485,7 +493,7 @@ export class CollisionWorld {
   /** Alle Treffer entlang des Strahls, nach Eintrittsdistanz sortiert (für Durchschuss). */
   raycastAll(o: Vec3, d: Vec3, maxT: number): RayHit[] {
     const hits: RayHit[] = [];
-    const tmp: RayHit = { t: 0, tExit: 0, nx: 0, ny: 0, nz: 0, mat: 'concrete', shootThrough: false, solid: -1 };
+    const tmp: RayHit = { t: 0, tExit: 0, nx: 0, ny: 0, nz: 0, mat: 'concrete', shootThrough: false, solid: -1, pane: -1 };
     this.traverse(o, d, maxT, (s, i) => {
       if (CollisionWorld.clip(s, o.x, o.y, o.z, d.x, d.y, d.z, maxT, tmp, i)) hits.push({ ...tmp });
       return false;

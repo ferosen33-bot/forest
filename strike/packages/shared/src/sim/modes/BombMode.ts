@@ -5,6 +5,7 @@ import type { Phase, RadioId, RoundInfo, RoundMvp, Team } from '../../protocol';
 import { DEFAULT_PISTOL } from '../../weapons';
 import { placeName } from '../../world/places';
 import type { Zone } from '../../world/types';
+import { GLASS } from '../glass';
 import { ORDERS } from '../orders';
 import type { Simulation } from '../Simulation';
 import type { GameMode, SimOptions, SimPlayer } from '../types';
@@ -272,6 +273,7 @@ export class BombMode implements GameMode {
   private explode() {
     this.bomb.state = 4;
     this.sim.events.push({ e: 'nade', k: 'frag', x: q2(this.bomb.pos.x), y: q2(this.bomb.pos.y), z: q2(this.bomb.pos.z) });
+    this.sim.glass.blast(this.bomb.pos, GLASS.bombRange, GLASS.blastDamage * 4, false, this.sim.time);
     this.sim.events.push({ e: 'snd', s: 'explode', x: q2(this.bomb.pos.x), y: q2(this.bomb.pos.y), z: q2(this.bomb.pos.z), p: 2 });
     for (const p of this.sim.players.values()) {
       if (!p.alive) continue;

@@ -544,6 +544,12 @@ def grp_impact():
     g['wood'] = [layer([(snapcrack(30 + k, 2000), 0, -7), (pitch(wood[k], 0.82 + 0.05 * k), 0, 0), (crack[k], 0.0, -3), (lp(fist[k % 3], 700), 0, -6)], -16.5, 0.5) for k in range(5)]
     glass = [events(fsd(i), 1, 0.95, pre=0.003)[0] for i in (434446, 434437, 390721, 390706)]
     g['glass'] = [layer([(snapcrack(40 + k, 4000), 0, -5), (hp(s, 350), 0, 0)], -16.5, 0.95) for k, s in enumerate(glass)]
+    # Fensterscheibe: springt (kleine Scheiben, kurz), zerbricht samt fallenden Scherben, Schritte auf Scherben
+    panes = events(fsd(163364), 8, 0.42, gap=0.4, fout=0.6)
+    g['glass_crack'] = [layer([(snapcrack(90 + k, 4500, 0.004), 0, -6), (hp(pitch(panes[i], 1.1 - 0.06 * k), 300), 0, 0)], -19, 0.42) for k, i in enumerate((1, 2, 3, 6))]
+    g['glass_break'] = [layer([(snapcrack(95 + k, 3000, 0.008), 0, -3), (lp(thump[k % len(thump)], 900), 0, -9), (hp(fsd(i, a), 120), 0, 0)], -16, 2.6) for k, (i, a) in enumerate(((173621, 0), (173622, 0), (173614, 0.05), (173591, 0), (173604, 0.03)))]
+    crunch = events(fsd(404923), 6, 0.34, gap=0.2, th=0.12, fout=0.6)
+    g['glass_step'] = [layer([(hp(pitch(crunch[k], 1 + 0.05 * k), 700), 0, 0)], -27, 0.34) for k in range(min(5, len(crunch)))]
     burst = fsd(423106)
     dirt = events(fsd(403164), 6, 0.35, gap=0.3)
     g['dirt'] = [layer([(eq(pitch(burst, 0.9 + 0.08 * k), (20, -20), (80, 0), (1200, 0), (5000, -6), (24000, -20)), 0, 0), (dirt[k], 0.01, -5), (step[k], 0.045, -9)], -17, 0.55) for k in range(5)]
