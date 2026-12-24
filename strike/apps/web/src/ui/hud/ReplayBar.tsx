@@ -69,7 +69,7 @@ export function ReplayBar({ game }: { game: Game }) {
       {players
         .filter((p) => p.team === team)
         .map((p: RosterEntry) => (
-          <button key={p.id} className={`${p.id === watched ? 'on' : ''} ${(vit[p.id] ?? 1) > 0 ? '' : 'dead'}`} onClick={act(() => game.watch(p.id))} title={`${p.name}: ${p.kills} Abschüsse, ${p.deaths} Tode`}>
+          <button key={p.id} className={`${p.id === watched ? 'on' : ''} ${(vit[p.id] ?? 1) > 0 ? '' : 'dead'}`} disabled={(vit[p.id] ?? 1) <= 0} onClick={act(() => game.watch(p.id))} title={`${p.name}: ${p.kills} Abschüsse, ${p.deaths} Tode${(vit[p.id] ?? 1) > 0 ? '' : ' (gerade ausgeschieden)'}`}>
             {players.indexOf(p) < 10 && <kbd>{(players.indexOf(p) + 1) % 10}</kbd>} {p.name}
           </button>
         ))}

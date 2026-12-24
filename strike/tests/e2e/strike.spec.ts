@@ -230,8 +230,9 @@ test('Aufzeichnung: Match gegen Bots landet auf dem Gerät und lässt sich anseh
   const stop = (await rp()).tick;
   await page.waitForTimeout(1000);
   expect((await rp()).tick).toBe(stop);
-  // Ein anderer Spieler, auch vom Gegner
-  await page.keyboard.press('7');
+  // Ein anderer Spieler, auch vom Gegner. Wer an dieser Stelle schon ausgeschieden ist, lässt sich nicht wählen
+  const other = page.locator('.rp-team button:enabled', { hasText: 'BOT ' }).last();
+  await page.keyboard.press(await other.locator('kbd').innerText());
   await expect(page.getByTestId('spectate-name')).toContainText('BOT ');
   await page.click('[data-testid=replay-exit]');
   await list.getByTestId('replay-delete').click();
@@ -385,9 +386,15 @@ test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, S
   const teamA = (await hud(A)).team;
   if ((await hud(B)).team !== teamA) await B.evaluate((t) => (window as unknown as { __strike: { chooseTeam(t: number): void } }).__strike.chooseTeam(t), teamA);
   await expect.poll(async () => (await hud(B)).team, { timeout: 10_000 }).toBe(teamA);
+  // Wer 80 s stillsteht, wird aus dem Match genommen: beide gehen zwischendurch ein paar Schritte
+  const step = async () => {
+    for (const p of [A, B]) await p.keyboard.press('KeyW', { delay: 400 });
+  };
+  await step();
   // WebRTC-Verbindung kommt zustande (Signalisierung über den Gameserver)
   for (const p of [A, B]) await expect.poll(async () => (await voice(p))?.peers.map((x) => x.state).join(), { timeout: 30_000 }).toBe('connected');
 
+  await step();
   // A hält die Sprechtaste (V) → A sendet, B sieht A sprechen
   await A.keyboard.down('KeyV');
   await expect.poll(async () => (await voice(A))?.transmitting, { timeout: 10_000 }).toBe(true);
@@ -404,6 +411,7 @@ test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, S
   expect(sa.fmtp).toContain('useinbandfec=1');
   expect(sb.recv).toBeGreaterThan(2000);
 
+  await step();
   // Taste los → A sendet nicht mehr, B sieht niemanden mehr sprechen
   await A.keyboard.up('KeyV');
   await expect.poll(async () => (await voice(A))?.transmitting, { timeout: 5_000 }).toBe(false);
@@ -412,6 +420,7 @@ test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, S
   await A.waitForTimeout(3000);
   const q1 = (await vstats(A))[0];
   console.log(`[voice] Nutzlast ohne Sprechen: ${(((q1.sent - q0.sent) * 8) / 3000).toFixed(1)} kbit/s`);
+  await step();
   // B kann A stummschalten
   await B.evaluate(() => {
     const g = (window as unknown as { __strike: { voice: { mute(p: number, m: boolean): void }; hud: { get(): { voice: VoiceSt } } } }).__strike;
