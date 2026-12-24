@@ -92,6 +92,9 @@ export function buildFrostline() {
   b.parapet('x', -16, 16, -1.09, UP, 'metal_dark', 'container_yellow', 1, 0.1);
   for (const x of [-8, 0, 8]) for (const z of [-4.8, -1.4]) b.block(x - 0.2, z, x + 0.2, z + 0.4, UP - 0.4, 'metal_dark');
   b.facadeWall('z', -4, 6, 16.15, UP - 0.35, 0.3, 'concrete', [{ from: -2.6, to: 3.6, top: 2.9 }], 0, 'metal_dark');
+  // Schleusenwand mit versetztem Durchgang: kein freier Blick mehr vom Labor durch den Korridor in den Innenhof
+  // (dort fielen vorher die meisten Angreifer; gemessene Wirkung siehe docs/PROGRESS.md)
+  b.facadeWall('z', -4, 6, 20.7, UP - 0.35, 0.4, 'concrete', [{ from: -3.8, to: 0.2, top: 2.9 }], 0, 'metal_dark');
   b.facadeWall('z', -4, 6, 16.15, ROOM, 0.3, 'concrete', [
     { from: -3.6, to: -1.4, top: 2.5 },
     { from: 1.6, to: 4.4, bottom: 1.05, top: 2.3 },
@@ -207,7 +210,8 @@ export function buildFrostline() {
     [26, 7, -36, 0xdff4ff],
     [28, 7, -14, 0xdff4ff],
     [21, 7, 1, 0xdff4ff],
-    [21, 3.4, 1, 0xdff4ff],
+    [18.4, 3.4, 1, 0xdff4ff],
+    [23.4, 3.4, 1, 0xdff4ff],
     [28, 7, 8, 0xdff4ff],
   ] as [number, number, number, number][])
     b.light(x, y, z, c, 6, 10, true);

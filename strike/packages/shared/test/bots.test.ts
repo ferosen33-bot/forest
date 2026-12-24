@@ -95,8 +95,9 @@ describe('Bots: Bewegung', () => {
 describe('Bots: Seitenbalance', () => {
   it('Angreifer gewinnen nicht fast alles; Verteidiger halten und holen gelegte Plätze gemeinsam zurück', () => {
     const res: { winner: number; reason: string }[] = [];
-    for (const map of ['dustfront', 'ironworks', 'frostline']) res.push(...runBots(map, 11, 8).results);
-    expect(res.length).toBe(24);
+    // Je Map zwei Matches: Bei nur 24 Runden entscheidet oft der Zufall eines einzelnen Matches (Geldvorsprung) über die Grenze
+    for (const map of ['dustfront', 'ironworks', 'frostline']) for (const seed of [11, 12]) res.push(...runBots(map, seed, 8).results);
+    expect(res.length).toBe(48);
     const att = res.filter((r) => r.winner === 1).length / res.length;
     // vorher (gemessen): 79–100 % je Map; Ziel ist eine offene Seite, keine exakte Quote
     expect(att).toBeGreaterThan(0.25);
