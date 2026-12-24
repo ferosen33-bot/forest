@@ -15,14 +15,14 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (23.12.) |
-| `npm test` (Vitest) | 806 bestanden, 11 übersprungen (reine Messläufe), mit PostgreSQL (23.12.) |
-| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (23.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 14/15 im Gesamtlauf (9,1 min), Stand 5e258eb, 23.12. Der fünfzehnte suchte in den Credits noch den Autor eines ersetzten Waffenmodells; nach Anpassung des Tests einzeln bestanden. Der Voice-Test (zwei Browser mit Software-WebGL) hat ein eigenes Limit von 200 s |
+| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
+| `npm test` (Vitest) | 885 bestanden, 11 übersprungen (reine Messläufe), mit PostgreSQL (24.12.) |
+| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
+| `npm run test:e2e` (Playwright, Chromium) | 15/15 bestanden (11,4 min), Stand 73c0b01, 24.12. Der Voice-Test (zwei Browser mit Software-WebGL) hat ein eigenes Limit von 200 s |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
 | Lasttest lokal, 20 s, mit fester Spieler-Kollision | 10 Ranked ↓ 64 kbit/s, 24 Zombie Escape ↓ 201 kbit/s je Client; Tick Ø 0,94 / 1,10 ms, p99 2,5 / 3,2 ms, kein Tick über 15,6 ms (23.12.) |
-| `npm run build` | erfolgreich (23.12., Offline-Build: JS-Bundle 2,55 MB) |
+| `npm run build` | erfolgreich (24.12., Offline-Build: JS-Bundle 2,55 MB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
 
