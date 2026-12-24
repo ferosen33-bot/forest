@@ -535,7 +535,7 @@ export class MapBuilder {
     const c = Math.round(Math.cos(yaw)),
       s = Math.round(Math.sin(yaw));
     for (const p of parts) {
-      const xs = [-p.hx, p.hx],
+      const xs = [(p.x ?? 0) - p.hx, (p.x ?? 0) + p.hx],
         zs = [p.z0, p.z1];
       const wx = xs.flatMap((lx) => zs.map((lz) => x + lx * c + lz * s));
       const wz = xs.flatMap((lx) => zs.map((lz) => z - lx * s + lz * c));

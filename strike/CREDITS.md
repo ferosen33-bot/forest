@@ -173,6 +173,27 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Lagerbox (`tote`) | „Industrial Plastic Container“ | Galo Benivegna | CC0 | https://polyhaven.com/a/industrial_pastic_container |
 | Werkzeugkiste (`toolbox`) | „Metal Toolbox“ | Mateusz Sadek | CC0 | https://polyhaven.com/a/metal_toolbox |
 | Schraubstock (`vice`) | „Bench Vice 01“ | Yann Kervran, Antanas Kep | CC0 | https://polyhaven.com/a/bench_vice_01 |
+| Torii am Schrein (`torii`, Neon) | „Japanese Torii gate Game Asset“ | Bazylonator (https://sketchfab.com/Bazylonator) | CC BY 4.0 | https://sketchfab.com/3d-models/japanese-torii-gate-game-asset-e12d2fa1b2b94928b8b87cb7787e2462 |
+| Tor zum Nachtmarkt (`marketgate`, Neon) | „Cyberpunk Torii Gate“ | Julio Cesar (juliolxn) (https://sketchfab.com/juliolxn) | CC BY 4.0 | https://sketchfab.com/3d-models/cyberpunk-torii-gate-e566e56d4bf0450eba2e20d6a2a9fd3b |
+| Steinlaternen (`toro`, Neon) | „Japanese Stone Lantern“ | Sahir Virmani (https://sketchfab.com/sahirvirmani) | CC BY 4.0 | https://sketchfab.com/3d-models/japanese-stone-lantern-e0417d1e05984727a50f9ab1451d162d |
+| Schrein (`shrine`, Neon) | „Asian Small Shrine ( Wukong Inspired )“ | ReeTesh_7338 (https://sketchfab.com/ReeTesh_7338) | CC BY 4.0 | https://sketchfab.com/3d-models/asian-small-shrine-wukong-inspired-8a0983b785fc482f934d3e0191e10f6c |
+| Wächterhunde (`komainu`, Neon) | „Shinto Guard Dog (Komainu)“ | mechaghost (https://sketchfab.com/mechaghost) | CC BY 4.0 | https://sketchfab.com/3d-models/shinto-guard-dog-komainu-99c77426329d4e2c89027d14767cf76e |
+| Winkekatze (`maneki`, Neon) | „Lucky cat maneki neko“ | Rice & Soy Sauce (https://sketchfab.com/rice_soysauce) | CC BY 4.0 | https://sketchfab.com/3d-models/lucky-cat-maneki-neko-50b5d360717c442c971b3db0576606c4 |
+| Greifautomaten (`claw`, Neon) | „Claw Machine“ | Victoria Reinhold (https://sketchfab.com/reinhold) | CC BY 4.0 | https://sketchfab.com/3d-models/claw-machine-1bb221027d914639907eb6ea7f1551af |
+| Metro-Drehsperren (`turnstile`, Neon) | „Metro Station Environment“ | Vitalii Sushko (Zhick) (https://sketchfab.com/aspiresilence) | CC BY 4.0 | https://sketchfab.com/3d-models/metro-station-environment-0973dbf7a3ac42a59b41d4aa8a73fdae |
+| Motorroller (`scooter`, Neon) | „Old Scooter“ | Nadia Ribitis (https://sketchfab.com/ribitis) | CC BY 4.0 | https://sketchfab.com/3d-models/old-scooter-5e9b5072b2224ba982366490ad5f31d9 |
+| Rikscha (`tuktuk`, Neon, Dustfront) | „Autorikshaw - Indian Tuk Tuk“ | bhagathartworks (https://sketchfab.com/bhagathartworks) | CC BY 4.0 | https://sketchfab.com/3d-models/autorikshaw-indian-tuk-tuk-5775d012693741008acff9dad410e92d |
+| Tresen der Dachbar (`barcounter`, Neon) | „Pub counter“ | chris_models (https://sketchfab.com/chris_models) | CC BY 4.0 | https://sketchfab.com/3d-models/pub-counter-e3fe5390541649a0bb4dee299e3b07e7 |
+| Barregal (`backbar`, Neon) | „Wooden Back Bar Cabinet - 4096px²“ | Mark Peters (https://sketchfab.com/mark-peters) | CC BY 4.0 | https://sketchfab.com/3d-models/wooden-back-bar-cabinet-4096px2-a1961b9e5a7043fb9a70b855e947e27f |
+| Zapfsäulen (`fuelpump`, Dustfront) | „Vintage Gas Station“ | Nick Samarin (https://sketchfab.com/NickSamarin) | CC BY 4.0 | https://sketchfab.com/3d-models/vintage-gas-station-10812390a8ca490881c2ea0d2249de57 |
+| Tempelruine (`ruins`, Dustfront) | „Egyptian Ruins“ | local.yany (https://sketchfab.com/local.yany) | CC BY 4.0 | https://sketchfab.com/3d-models/egyptian-ruins-19337b2afcc94f689203b2c9bf6c9f85 |
+| Pharaonenstatue (`pharaoh`, Dustfront) | „MET Pharaoh“ | alban (https://sketchfab.com/alban) | CC BY 4.0 | https://sketchfab.com/3d-models/met-pharaoh-6f4f80696eea45fb88062d1a0130a89d |
+| Vorratskrüge (`jars`, Dustfront) | „Assorted Old Pots“ | Kigha (https://sketchfab.com/Kigha) | CC BY 4.0 | https://sketchfab.com/3d-models/assorted-old-pots-7795c6a5fa144bfcb1c33041c71eab00 |
+| Wasserpfeife (`hookah`, Dustfront) | „Hookah“ | Irina.Tuchna (https://sketchfab.com/Irina.Tuchna) | CC BY 4.0 | https://sketchfab.com/3d-models/hookah-e14b842465864eada037488b7e4281f2 |
+| Garwagen (`foodcart`, Dustfront) | „Street Food Vendor Challenge - Kokorec“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/street-food-vendor-challenge-kokorec-141db37d07fc4ccba84ab5f38a8181b5 |
+| Brunnen (`fountain`, Dustfront) | „Mediterranean Village Fountain“ | Stuffin3D.com (https://sketchfab.com/noobozkurt) | CC0 | https://sketchfab.com/3d-models/mediterranean-village-fountain-90a20b2a64ad45c78e4a36f6b5e7a50d |
+| Cafétisch mit Stühlen (`cafeset`, Dustfront) | „Outdoor Table Chair Set 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/outdoor_table_chair_set_01 |
+| Aufsteller (`chalkboard`, Dustfront; Tafeltext selbst gezeichnet) | „Standing Chalkboard 01“ | ParzivalCG | CC0 | https://polyhaven.com/a/standing_chalkboard_01 |
 | Metallspind (`locker`) | „Metal Cabinet (Low Poly)“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/metal-cabinet-low-poly-1053729ad9d24d71a578622251f76deb |
 | Rettungshubschrauber (`heli`, ZE Outbreak) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 | Kesselwagen (`railtank`, ZE Last Train) | „Graffiti Railway Tank“ | Yaroslav Dubovikov | CC BY 4.0 | https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0 |
@@ -187,6 +208,8 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Abgedecktes Auto (`covered_car`) | Poly-Haven-Modell `covered_car` | siehe Quelle | CC0 | https://polyhaven.com/a/covered_car |
 | Altreifen (`tyre`, zu Stapeln gesetzt) | Poly-Haven-Modell `old_tyre` | siehe Quelle | CC0 | https://polyhaven.com/a/old_tyre |
 | Müllsack (`trashbag`, zu Haufen gesetzt) | Poly-Haven-Modell `trashbag` | siehe Quelle | CC0 | https://polyhaven.com/a/trashbag |
+
+Die Modelle der Orte (Torii bis Aufsteller) sind skaliert, auf etwa 1.000 bis 31.000 Dreiecke vereinfacht und meist auf einen gemeinsamen Texturbogen je Modell umgerechnet; die Drehsperre ist ein Ausschnitt aus der größeren Metro-Station, das Brunnenwasser zeichnet das Spiel selbst.
 
 Die Wagen, Tanks, Zelte und Fahrzeuge der Zombie-Maps wurden mit `tools/assets/convert_props.mjs` auf Spielmaß skaliert,
 vereinfacht und auf JPEG-Texturen umgestellt. Ihre Kollision folgt den vermessenen Umrissen (`packages/shared/src/maps/coverProps.ts`).

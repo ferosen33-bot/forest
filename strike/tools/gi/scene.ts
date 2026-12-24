@@ -1,4 +1,5 @@
 /** Lichtszene einer Map für die Vorberechnung: Quader mit Farben, Lampen, Himmel, Sonne und ein schneller Strahlentest. */
+import { placeLamps } from '../../apps/web/src/game/render/placeLamps';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
@@ -130,6 +131,7 @@ export function buildScene(map: MapDef): Scene {
       lamps.push({ x: d.pos.x + ox, y: d.pos.y + oy, z: d.pos.z + oz, rgb: mul(lin(d.color ?? 0x31e6ff), 0.45 * (len / N)), dist: 7, decay: 1.6 });
     }
   }
+  for (const d of map.decor) for (const l of placeLamps(d)) lamps.push({ x: l.p[0], y: l.p[1], z: l.p[2], rgb: mul(lin(l.color), l.k), dist: l.dist, decay: 1.6, ...(l.n && { n: l.n }) });
   if (T.night) {
     const tint = [0xff2fa0, 0x29e6ff, 0xffb02e, 0x7cff6b];
     for (const s of plan.signs) if (s.lit) lamps.push(at(s.c, s.n, 0.35, mul(lin(tint[s.cell % 4]), 3.2), 12));

@@ -97,6 +97,10 @@ describe('Tiefe der Mauern vorab', () => {
     expect(canFill(wall('tor'))).toBe(false);
     expect(canFill(wall('brushes:glas', new THREE.MeshStandardMaterial({ transparent: true })))).toBe(false);
     expect(canFill(wall('brushes:gitter', new THREE.MeshStandardMaterial({ alphaTest: 0.5 })))).toBe(false);
+    // Tücher im Wind: die Tiefe stünde still und risse Löcher in die Wand dahinter
+    const cloth = new THREE.MeshStandardMaterial();
+    cloth.userData.sways = true;
+    expect(canFill(wall('brushes:tuch', cloth))).toBe(false);
     const hidden = wall('brushes:x');
     hidden.visible = false;
     expect(canFill(hidden)).toBe(false);

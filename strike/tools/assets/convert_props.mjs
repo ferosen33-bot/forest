@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { makeAtlas } from './lib_atlas.mjs';
 
 const require = createRequire(path.join(process.cwd(), 'x.js'));
-const { NodeIO } = require('@gltf-transform/core');
+const { NodeIO, getBounds } = require('@gltf-transform/core');
 const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
 const { metalRough, dedup, prune, flatten, join, weld, textureCompress, transformMesh, unpartition, quantize, simplify, unweld, normals } = require('@gltf-transform/functions');
 const { MeshoptSimplifier } = require('meshoptimizer');
@@ -90,6 +90,31 @@ const PROPS = {
   palletjack: { src: 'jack.glb', fit: 'meters', align: true, height: 1.2, profile: true, embed: true, simplify: 0.6, tex: 512 },
   pallet: { src: 'pallet.glb', fit: 'meters', align: true, length: 1.2, embed: true, tex: 512 },
   vice: { src: 'bench_vice_01/bench_vice_01.gltf', fit: 'meters', tex: 256, simplify: 0.2, error: 0.03 },
+  // Unverwechselbare Orte auf Neon und Dustfront (Sketchfab CC BY 4.0, Poly Haven und Stuffin3D CC0, siehe CREDITS.md).
+  // yaw: Drehung in Grad, danach zeigt die Vorderseite nach +Z; region: nur Netze, deren Mitte in diesem Bereich liegt (x, z);
+  // dropMat: Teile mit diesem Material weglassen; glow: Leuchtflächen als eigene Textur behalten; clear: klares Glas;
+  // rough: feste Rauheit (Vorlagen ohne Lichtdaten), twoSided: Rückseiten zeichnen, alphaCut: Alpha als Graustufenbild daneben
+  torii: { src: 'torii.glb', fit: 'meters', height: 5, embed: true, simplify: 0.7 },
+  marketgate: { src: 'gate.glb', fit: 'meters', height: 6.5, embed: true, glow: true, alphaCut: true },
+  toro: { src: 'toro.glb', fit: 'meters', height: 1.9, embed: true, glow: true },
+  shrine: { src: 'shrine.glb', fit: 'meters', height: 3.3, yaw: -90, embed: true, drop: /^Rope/, dropMat: /^lambert3$/, simplify: 0.4, error: 0.004 },
+  komainu: { src: 'komainu.glb', fit: 'meters', height: 1.15, yaw: 90, embed: true, simplify: 0.2, error: 0.01 },
+  maneki: { src: 'maneki.glb', fit: 'meters', height: 2.7, embed: true, simplify: 0.4, error: 0.003 },
+  claw: { src: 'claw.glb', fit: 'meters', height: 2.1, embed: true, glow: true },
+  turnstile: { src: 'station.glb', fit: 'meters', height: 1.05, embed: true, glow: true, region: { x: [-328, -174], z: [-702, -499] }, tex: 512 },
+  scooter: { src: 'scooter.glb', fit: 'meters', length: 1.8, embed: true, opaque: true, drop: /^Object_3$/ },
+  tuktuk: { src: 'tuktuk.glb', fit: 'meters', height: 1.75, embed: true, opaque: true, twoSided: true, profile: true },
+  barcounter: { src: 'barcounter.glb', fit: 'meters', height: 1.1, embed: true },
+  backbar: { src: 'backbar.glb', fit: 'meters', height: 2.4, embed: true, simplify: 0.3, error: 0.004 },
+  fountain: { src: 'fountain.glb', fit: 'meters', height: 1.95, embed: true, simplify: 0.35, error: 0.004 },
+  fuelpump: { src: 'pump.glb', fit: 'meters', height: 1.9, embed: true, simplify: 0.4, error: 0.004, clear: /Glass/ },
+  ruins: { src: 'ruins.glb', fit: 'meters', height: 5.4, embed: true, atlas: false, simplify: 0.35, error: 0.004 },
+  pharaoh: { src: 'pharaoh.glb', fit: 'meters', height: 2.8, embed: true, rough: 0.42, simplify: 0.16, error: 0.004, tex: 2048 },
+  jars: { src: 'pots.glb', fit: 'meters', height: 0.92, embed: true, simplify: 0.7 },
+  hookah: { src: 'hookah.glb', fit: 'meters', height: 0.75, embed: true, opaque: true, tex: 512 },
+  foodcart: { src: 'foodcart.glb', fit: 'meters', height: 2.35, embed: true, glow: true, opaque: true, simplify: 0.35, error: 0.004 },
+  cafeset: { src: 'outdoor_table_chair_set_01/outdoor_table_chair_set_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.6 },
+  chalkboard: { src: 'standing_chalkboard_01/standing_chalkboard_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.5 },
 };
 
 const srcDir = process.argv[2];
@@ -117,6 +142,28 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   for (const s of root.listSkins()) s.dispose();
   for (const a of root.listAnimations()) a.dispose();
   await doc.transform(metalRough());
+  if (cfg.rough !== undefined)
+    for (const m of root.listMaterials()) {
+      m.setExtension('KHR_materials_unlit', null);
+      m.setRoughnessFactor(cfg.rough).setMetallicFactor(0);
+    }
+  if (cfg.twoSided) for (const m of root.listMaterials()) m.setDoubleSided(true);
+  if (cfg.clear) for (const m of root.listMaterials()) if (cfg.clear.test(m.getName())) m.setAlphaMode('BLEND').setBaseColorTexture(null).setBaseColorFactor([0.75, 0.8, 0.82, 0.16]).setRoughnessFactor(0.06).setMetallicFactor(0).setNormalTexture(null).setMetallicRoughnessTexture(null);
+  if (cfg.alphaCut) {
+    const m = root.listMaterials()[0];
+    cfg.alphaImage = await sharp(m.getBaseColorTexture().getImage()).ensureAlpha().extractChannel(3).resize(1024, 1024).jpeg({ quality: 85 }).toBuffer();
+    m.setAlphaMode('OPAQUE');
+  }
+  if (cfg.region)
+    for (const node of root.listNodes()) {
+      if (!node.getMesh()) continue;
+      const b = getBounds(node);
+      const cx = (b.min[0] + b.max[0]) / 2,
+        cz = (b.min[2] + b.max[2]) / 2;
+      const { x, z } = cfg.region;
+      if (cx < x[0] || cx > x[1] || cz < z[0] || cz > z[1]) node.setMesh(null);
+    }
+  if (cfg.dropMat) for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) if (cfg.dropMat.test(p.getMaterial()?.getName() ?? '')) p.dispose();
   if (cfg.opaque) for (const m of root.listMaterials()) m.setAlphaMode('OPAQUE');
   for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'KHR_materials_specular' || ext.extensionName === 'KHR_materials_ior') ext.dispose();
   if (cfg.node) {
@@ -150,7 +197,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     transformMesh(mesh, node.getWorldMatrix());
     node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   }
-  if (cfg.align || cfg.length || cfg.height) {
+  if (cfg.align || cfg.length || cfg.height || cfg.yaw) {
     // Längsachse (Hauptachse der Grundfläche) auf Z drehen und auf die Ziellänge skalieren
     const pts = [];
     const v3 = [0, 0, 0];
@@ -159,7 +206,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
         const a = prim.getAttribute('POSITION');
         for (let i = 0; i < a.getCount(); i++) pts.push((a.getElement(i, v3), [v3[0], v3[2]]));
       }
-    let phi = 0;
+    let phi = ((cfg.yaw ?? 0) * Math.PI) / 180;
     if (cfg.align) {
       const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length,
         mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -198,7 +245,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     for (const mesh of root.listMeshes()) transformMesh(mesh, M);
   }
   // Atlas nur bei mehreren Materialien (einzelne Materialien behalten ihre wiederholenden UVs)
-  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id);
+  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id, { glow: cfg.glow });
   await doc.transform(prune());
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
@@ -307,6 +354,10 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   const finalSize = cfg.fit === 'unit' ? [1, 1, 1] : size.map((x) => +x.toFixed(3));
   root.getAsset().extras = cfg.alpha ? { size: finalSize, alpha: `${id}_alpha.jpg` } : { size: finalSize };
   if (profile) root.getAsset().extras.profile = profile;
+  if (cfg.alphaImage) {
+    root.getAsset().extras.alpha = `${id}_alpha.jpg`;
+    fs.writeFileSync(path.join(out, `${id}_alpha.jpg`), cfg.alphaImage);
+  }
   if (cfg.alpha) await sharp(path.join(srcDir, cfg.alpha)).resize(1024, 1024).greyscale().jpeg({ quality: 85 }).toFile(path.join(out, `${id}_alpha.jpg`));
   let n = 0;
   for (const t of root.listTextures()) t.setURI(`${id}_${n++}.jpg`);

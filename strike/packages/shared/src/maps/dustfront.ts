@@ -175,7 +175,7 @@ export function buildDustfront() {
   b.crate(43.6, -28.2, 1.2, 1.2);
   b.crateStack(52, -36, 1.4, 2);
   b.block(38, -22, 41, -19, 1.1, 'sandstone_dark', 1.2); // niedrige Mauer
-  b.block(48, -26, 50, -24, 1.8, 'sandstone', 1.2); // Säule
+  b.block(48, -26, 50, -24, 0.9, 'sandstone', 1.2, { style: 'proxy' }); // Sockel der Pharaonenstatue
   b.crate(55, -22, 1.2, 1.2);
   // Podest in der Nordostecke: überblickt Platz und Long-Rampe, aber ohne Rückendeckung vom Balkon
   b.block(53, -44, 58, -38.6, 1.2, 'sandstone_dark', 1.2);
@@ -186,7 +186,6 @@ export function buildDustfront() {
   b.crateStack(56.5, 26, 1.3, 2);
   b.crate(48, 4, 1.2);
   b.barrels(56.8, -4);
-  b.crateStack(47.5, 34, 1.2, 1);
   b.barrels(41.2, 25);
   // Sichtschutz in CT-Mid: keine durchgehende Linie von Top Mid durch die Mid Doors bis in den CT-Spawn
   b.block(-2.6, -40.4, 2.6, -39.8, 2.4, 'sandstone');
@@ -200,7 +199,6 @@ export function buildDustfront() {
   b.crateStack(-40, -36, 1.3, 1);
   b.block(-50, -22, -46, -19.6, 1.2, 'sandstone_dark');
   b.crate(-36, -16, 1.2);
-  b.block(-46, -42, -44, -40, 2.2, 'sandstone');
   // Säulengang an der Nordwestecke von B
   b.deck(-58, -44, -50, -39, 3.6, 'sandstone_dark', 0.4);
   for (const [x, z] of [[-50.3, -39.3], [-54, -39.3], [-50.3, -43.6]]) b.block(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 3.2, 'sandstone');
@@ -246,14 +244,55 @@ export function buildDustfront() {
     [-32.9, 18, W, 0xc08a2a],
     [-32.9, 27.8, W, 0xa8422e],
     [-9.1, 28.5, E, 0x2e6a8a],
-    [9.1, 27, W, 0xa8422e],
     [-27, 45.1, N, 0x3c7a52],
   ])
     b.decor('stall', x, x < -30 ? 0 : 0.12, z, { yaw, color }); // außerhalb des Basars auf dem Gehweg
-  put(0.12, [
-    ['basket', -9.7, 30.6, N],
-    ['pot', 9.6, 29, N],
-  ]);
+  put(0.12, [['basket', -9.7, 30.6, N]]);
+
+  // --- Unverwechselbare Orte ---------------------------------------------------------------------------------------
+  // Brunnenplatz mit Café (Top Mid)
+  b.decor('mosaic', 0, 0, 30, { size: { x: 6.8, y: 0, z: 3.1 } });
+  b.decor('fountain', 0, 0, 30);
+  b.decor('cafefront', 10, 3.5, 27, { yaw: E, size: { x: 5.6, y: 1, z: 0.3 } });
+  for (const z of [25.2, 28.6]) {
+    b.decor('cafeset', 8.42, 0.12, z, { yaw: N });
+    b.decor('parasol', 8.86, 0.12, z, { color: z < 27 ? 0xb5432c : 0x2f6a72 });
+  }
+  b.decor('chalkboard', 8.6, 0.12, 22.9, { yaw: E });
+  // Tankstelle an der Long A: Dach über zwei Zapfsäulen, Laden, Preistafel
+  b.decor('gasroof', 52, 0, 33, { yaw: N });
+  b.decor('fuelpump', 52, 0, 31.7, { yaw: W });
+  b.decor('fuelpump', 52, 0, 34.3, { yaw: W });
+  b.decor('shop_fuel', 46.3, 0.12, 31, { yaw: W });
+  b.decor('pricesign', 57, 0.12, 29, { yaw: N });
+  // Tempelruine und Pharaonenstatue (A-Platz)
+  b.decor('ruins', 37.7, 1.2, -36.9, { yaw: W });
+  b.decor('pharaoh', 49, 2.1, -25, { yaw: N });
+  // Färberhof: Becken, Tücher auf Leinen (Unterkante über Kopfhöhe)
+  b.decor('dyeworks', -20.9, 0, -3.95, { yaw: N });
+  b.decor('clothline', -26, 5, -5, { to: { x: -16, y: 5, z: -4.6 } });
+  b.decor('clothline', -26, 5, -2.8, { to: { x: -16, y: 5, z: -3.1 } });
+  b.decor('clothline', -26, 5, 6.6, { to: { x: -16, y: 5, z: 6.2 } });
+  // Töpferei (B-Platz): Brennofen und Vorratskrüge
+  b.decor('kiln', -45, 0, -41, { yaw: S });
+  b.decor('jars', -47.7, 0.12, -42.9, { yaw: N });
+  b.decor('jars', -31.2, 0.12, -41, { yaw: E });
+  // Stadttor hinter dem CT-Spawn
+  b.decor('citygate', 0, 0.12, -59.65, { yaw: N });
+  // Laternen im Basar, Garwagen und Rikscha am T-Spawn, Wasserpfeifen im Saal
+  for (const [x, y, z, l] of [
+    [-37.6, 3.1, 33, 3.8],
+    [-36.2, 3.4, 36.4, 3.5],
+    [-38.2, 3.2, 39.6, 3.7],
+    [-36.6, 3.3, 43, 3.6],
+    [-37.4, 3.3, 10.6, 3.6],
+    [-36, 3.1, 14, 3.8],
+    [-37.8, 3.4, 16.8, 3.5],
+  ])
+    b.decor('mlantern', x, y, z, { size: { x: 0, y: l, z: 0 } });
+  b.decor('foodcart', 9, 0.12, 59.2, { yaw: S });
+  b.decor('tuktuk', -17, 0.12, 58.6, { yaw: W });
+  b.decor('hookah', 19.9, UP, 19.8, { yaw: N });
   put(0, [
     ['basket', -42.2, 14, W],
     ['pot', -43.6, 14, N],
@@ -341,6 +380,11 @@ export function buildDustfront() {
   wallRug(-51.96, UP + 0.7, 5.4, 1.5, 2.3, RED, W);
   wallRug(-57.96, UP + 0.7, -5.6, 1.5, 2.3, RED, W);
   for (const [z, c] of [[14, RED], [22.4, OCHRE], [35.6, BLUE], [42.6, RED]]) wallRug(-43.96, 1.1, z, 1.5, 2.3, c, W);
+  // Teppichhändler: Sichtschutz in CT-Mid beidseitig behängt
+  for (const [x, c] of [[-1.7, RED], [0, OCHRE], [1.7, BLUE]]) {
+    wallRug(x, 0.3, -39.78, 1.5, 2, c, N);
+    wallRug(x, 0.3, -40.42, 1.5, 2, c, S);
+  }
   // T-Spawn / CT-Spawn
   b.crateStack(-14, 50, 1.3, 2);
   b.crate(16, 56, 1.2);
@@ -363,6 +407,11 @@ export function buildDustfront() {
   b.callout('Torhaus', -12, -46, 12, -14.4, UP, 3);
   b.callout('B-Terrasse', -58, -15, -46, -4, UP, 3);
   b.callout('Galerie', -52, -4, -32, 30, UP, 3);
+  b.callout('Tempel', 34, -40.6, 41.4, -33.4, 1.2);
+  b.callout('Tankstelle', 46, 26, 58, 38);
+  b.callout('Brunnenplatz', -10, 24, 10, 36);
+  b.callout('Färberhof', -26, -6, -16, 8);
+  b.callout('Stadttor', -5, -60, 5, -57);
   b.callout('T-Spawn', -22, 44, 22, 60);
   b.callout('CT-Spawn', -18, -60, 18, -46);
   b.callout('Long Doors', 46, 8, 58, 16);
@@ -409,7 +458,6 @@ export function buildDustfront() {
   ])
     b.decor('acacia', x, 0.12, z, { size: { x: 1, y: 6 + ((x * x + z) % 1), z: 1 } });
   for (const [x, z, yaw] of [
-    [0, 30, 0],
     [52, 20, 0],
     [52, -2, 0],
     [-38, 0, 0],
@@ -419,7 +467,6 @@ export function buildDustfront() {
     [28, -52, 0],
   ])
     b.decor('lamp', x, 0, z, { yaw });
-  b.decor('awning', 46.2, 3, 31, { yaw: Math.PI / 2, size: { x: 5, y: 0.1, z: 1.8 }, color: 0xa8422e });
   b.decor('awning', 57.8, 3, 6, { yaw: -Math.PI / 2, size: { x: 5, y: 0.1, z: 1.6 }, color: 0x2e6aa8 });
   b.decor('awning', -5.8, 3, 14, { yaw: Math.PI / 2, size: { x: 6, y: 0.1, z: 1.6 }, color: 0xd9a43a });
   b.decor('awning', 5.8, 3, -4, { yaw: -Math.PI / 2, size: { x: 5, y: 0.1, z: 1.6 }, color: 0x3c8c5a });

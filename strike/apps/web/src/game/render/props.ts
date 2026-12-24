@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl, track } from './assets';
-import { isCoverProp, type MapDef } from '@strike/shared';
+import { isCoverProp, PLACE_KINDS, type MapDef } from '@strike/shared';
 import { FURNITURE_PARTS, isInterior } from './furniture';
 import { loadGltfJson } from './weaponModels';
 import { packModel } from './texPack';
@@ -68,6 +68,28 @@ export const PROP_IDS = [
   'tote',
   'toolbox',
   'vice',
+  // unverwechselbare Orte
+  'torii',
+  'marketgate',
+  'toro',
+  'shrine',
+  'komainu',
+  'maneki',
+  'claw',
+  'turnstile',
+  'scooter',
+  'tuktuk',
+  'barcounter',
+  'backbar',
+  'fountain',
+  'fuelpump',
+  'ruins',
+  'pharaoh',
+  'jars',
+  'foodcart',
+  'cafeset',
+  'chalkboard',
+  'hookah',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 
@@ -83,10 +105,10 @@ export interface PropAsset {
 const cache = new Map<PropId, PropAsset>();
 const loading = new Map<PropId, Promise<boolean>>();
 
-/** Einzelmodelle, aus denen zusammengesetzte Deckungen bestehen */
-/** prozedural gezeichnete Gegenstände (market.ts), ohne Modelldatei */
-export const PROCEDURAL = new Set<string>(['stall', 'arcade', 'vending']);
+/** prozedural gezeichnete Gegenstände (market.ts, places.ts), ohne Modelldatei */
+export const PROCEDURAL = new Set<string>(['stall', 'arcade', 'vending', ...PLACE_KINDS]);
 
+/** Einzelmodelle, aus denen zusammengesetzte Deckungen bestehen */
 export const PART_OF: Partial<Record<string, PropId>> = { tyres: 'tyre', trashbags: 'trashbag', pallets: 'pallet', pallet_load: 'pallet' };
 
 /** Modelle, die eine Map braucht: der gemeinsame Grundstock und die großen Deckungen, die auf ihr stehen. */

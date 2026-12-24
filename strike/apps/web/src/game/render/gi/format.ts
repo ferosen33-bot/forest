@@ -1,3 +1,4 @@
+import { placeLamps } from '../placeLamps';
 import { unzlibSync, zlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import type { MapDef } from '@strike/shared';
 import { lightSetup } from '../themes';
@@ -52,6 +53,7 @@ export function giHash(map: MapDef): number {
   map.ramps.forEach(box);
   for (const l of map.lights) add(l.pos.x), add(l.pos.y), add(l.pos.z), add(l.color), add(l.intensity), add(l.distance);
   for (const d of map.decor) {
+    for (const l of placeLamps(d)) l.p.forEach(add), add(l.color), add(l.k), add(l.dist);
     if (d.kind !== 'light_strip' && d.kind !== 'neon_sign' && d.kind !== 'lantern') continue;
     add(d.pos.x), add(d.pos.y), add(d.pos.z), add(d.yaw ?? 0), add(d.color ?? 0);
     if (d.size) add(d.size.x), add(d.size.y), add(d.size.z);

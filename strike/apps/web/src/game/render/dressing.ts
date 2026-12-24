@@ -187,7 +187,7 @@ export function planDressing(map: MapDef, detail = 1): DressingPlan {
       const th = r.max.y - r.min.y;
       const wx = r.max.x - r.min.x,
         wz = r.max.z - r.min.z;
-      if (r.noCollide || Math.abs(th - 0.6) > 0.05 || r.min.y < 2.8 || wx * wz < 12 || Math.min(wx, wz) < 3) continue;
+      if (r.noCollide || r.style === 'proxy' || Math.abs(th - 0.6) > 0.05 || r.min.y < 2.8 || wx * wz < 12 || Math.min(wx, wz) < 3) continue;
       const cx = (r.min.x + r.max.x) / 2,
         cz = (r.min.z + r.max.z) / 2;
       let floor = solids.ground(cx, cz, r.min.y - 1);

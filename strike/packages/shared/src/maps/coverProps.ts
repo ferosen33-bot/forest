@@ -1,4 +1,4 @@
-import type { CoverPropKind, MaterialId } from '../world/types';
+import type { CoverPropKind, MaterialId, PlaceKind } from '../world/types';
 
 /** Kollisionskörper eines Fahrzeugs in lokalen Achsen: Front nach −Z, Ursprung unten mittig, Maße in Metern. */
 export interface VehiclePart {
@@ -7,7 +7,21 @@ export interface VehiclePart {
   y1: number;
   z0: number;
   z1: number;
+  /** Mitte quer zur Front (Teile, die nicht mittig stehen: Pfosten, Säulen) */
+  x?: number;
 }
+
+/** Zwei gleiche Teile links und rechts der Mitte */
+const pair = (x: number, p: VehiclePart): VehiclePart[] => [
+  { ...p, x: -x },
+  { ...p, x },
+];
+
+/** Ladenfront: Schaufenster mit Tür, darüber das Vordach */
+const SHOP: VehiclePart[] = [
+  { hx: 3.1, y0: 0, y1: 3.2, z0: -0.3, z1: 0.3 },
+  { hx: 3.1, y0: 2.58, y1: 2.68, z0: 0.3, z1: 0.73 },
+];
 
 /**
  * Große Modelle als Deckung. Die Körper folgen der Silhouette der Modelle
@@ -160,6 +174,176 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
     { hx: 0.36, y0: 1.0, y1: 1.85, z0: -0.4, z1: 0.14 }, // Bildschirm
   ],
   vending: [{ hx: 0.5, y0: 0, y1: 1.9, z0: -0.38, z1: 0.38 }],
+
+  // --- Unverwechselbare Orte (Modelle) ---
+  torii: [
+    ...pair(1.15, { hx: 0.33, y0: 0, y1: 0.85, z0: -0.33, z1: 0.33 }),
+    ...pair(1.15, { hx: 0.18, y0: 0.85, y1: 3.9, z0: -0.18, z1: 0.18 }),
+    { hx: 1.9, y0: 2.75, y1: 3.1, z0: -0.16, z1: 0.16 }, // unterer Querbalken
+    { hx: 2.5, y0: 3.9, y1: 4.8, z0: -0.4, z1: 0.4 }, // Dachbalken
+  ],
+  marketgate: [
+    ...pair(2.65, { hx: 0.24, y0: 0, y1: 1, z0: -1.03, z1: 1.03 }),
+    ...pair(4.93, { hx: 0.21, y0: 0, y1: 1, z0: -1.03, z1: 1.03 }),
+    ...pair(2.65, { hx: 0.24, y0: 1, y1: 1.6, z0: -0.6, z1: 0.6 }),
+    ...pair(4.93, { hx: 0.21, y0: 1, y1: 1.6, z0: -0.6, z1: 0.6 }),
+    ...pair(2.65, { hx: 0.18, y0: 1.6, y1: 5, z0: -0.18, z1: 0.18 }),
+    ...pair(4.93, { hx: 0.18, y0: 1.6, y1: 3.2, z0: -0.18, z1: 0.18 }),
+    ...pair(3.8, { hx: 0.95, y0: 2.4, y1: 3.2, z0: -0.15, z1: 0.15 }), // Tafeln über den Seitendurchgängen
+    ...pair(4.1, { hx: 1.7, y0: 3.2, y1: 4.1, z0: -0.58, z1: 0.58 }), // Seitendächer
+    { hx: 2.45, y0: 3.5, y1: 5, z0: -0.18, z1: 0.18 },
+    { hx: 3.3, y0: 5, y1: 5.9, z0: -0.55, z1: 0.55 },
+  ],
+  toro: [
+    { hx: 0.38, y0: 0, y1: 0.25, z0: -0.38, z1: 0.38 },
+    { hx: 0.27, y0: 0.25, y1: 0.5, z0: -0.27, z1: 0.27 },
+    { hx: 0.14, y0: 0.5, y1: 1.05, z0: -0.14, z1: 0.14 },
+    { hx: 0.21, y0: 1.05, y1: 1.88, z0: -0.21, z1: 0.21 },
+  ],
+  shrine: [
+    { x: -0.1, hx: 1.22, y0: 0, y1: 0.95, z0: -1.65, z1: 0.98 }, // Sockel mit Umgang und Geländer
+    { x: -0.1, hx: 0.42, y0: 0, y1: 0.45, z0: 0.98, z1: 1.55 }, // Treppe
+    { x: -0.82, hx: 0.08, y0: 0, y1: 1.78, z0: 1.12, z1: 1.28 },
+    { x: 0.62, hx: 0.08, y0: 0, y1: 1.78, z0: 1.12, z1: 1.28 },
+    { x: -0.07, hx: 0.73, y0: 0.95, y1: 1.78, z0: -1.15, z1: 0.2 }, // Haus
+    { x: -0.07, hx: 1.27, y0: 1.78, y1: 2.3, z0: -1.7, z1: 1.42 }, // Dach
+    { hx: 1.35, y0: 2.3, y1: 2.95, z0: -0.95, z1: 0 },
+  ],
+  komainu: [
+    { hx: 0.27, y0: 0, y1: 0.6, z0: -0.5, z1: 0.48 },
+    { hx: 0.24, y0: 0.6, y1: 1.12, z0: 0, z1: 0.5 },
+  ],
+  maneki: [
+    { x: -0.05, hx: 1, y0: 0, y1: 1.5, z0: -0.86, z1: 0.84 },
+    { x: 0.1, hx: 0.95, y0: 1.5, y1: 2.05, z0: -0.7, z1: 0.6 },
+    { x: -0.05, hx: 0.68, y0: 2.05, y1: 2.6, z0: -0.5, z1: 0.35 },
+  ],
+  claw: [
+    { hx: 0.45, y0: 0, y1: 1, z0: -0.55, z1: 0.55 },
+    { hx: 0.45, y0: 1, y1: 2.08, z0: -0.55, z1: 0.36 },
+  ],
+  turnstile: [
+    { x: -0.21, hx: 0.17, y0: 0, y1: 1.03, z0: -0.5, z1: 0.5 },
+    { x: 0.18, hx: 0.2, y0: 0.45, y1: 0.9, z0: -0.14, z1: 0.14 }, // Sperrarme
+  ],
+  scooter: [
+    { x: 0.05, hx: 0.22, y0: 0, y1: 0.95, z0: -0.88, z1: 0.88 },
+    { hx: 0.32, y0: 0.95, y1: 1.12, z0: 0.05, z1: 0.5 },
+  ],
+  tuktuk: [
+    { hx: 0.58, y0: 0, y1: 0.52, z0: -1.28, z1: 1.28 },
+    { hx: 0.55, y0: 0.52, y1: 1.05, z0: -1.18, z1: -0.68 }, // Bug
+    { hx: 0.55, y0: 1.05, y1: 1.62, z0: -0.95, z1: -0.72 }, // Windschutzscheibe
+    { hx: 0.56, y0: 0.52, y1: 1.05, z0: 0.3, z1: 1.25 }, // Rückbank und Heck
+    { hx: 0.56, y0: 1.05, y1: 1.6, z0: 0.95, z1: 1.2 },
+    { hx: 0.6, y0: 1.6, y1: 1.73, z0: -0.72, z1: 1.15 }, // Dach
+  ],
+  barcounter: [
+    { hx: 2.08, y0: 0, y1: 1.09, z0: -0.33, z1: 0.66 },
+    ...pair(1.92, { hx: 0.2, y0: 0, y1: 1.09, z0: 0.66, z1: 0.96 }),
+    ...[-1.78, -1.14, -0.45].map((x) => ({ x, hx: 0.18, y0: 0, y1: 0.82, z0: -0.84, z1: -0.46 })), // Hocker
+    ...[0.98, 1.54].map((x) => ({ x, hx: 0.21, y0: 0, y1: 1, z0: -0.97, z1: -0.52 })),
+  ],
+  backbar: [{ hx: 2.22, y0: 0, y1: 2.38, z0: -0.23, z1: 0.17 }],
+  fountain: [
+    { hx: 1.36, y0: 0, y1: 0.96, z0: -0.62, z1: 0.62 },
+    { hx: 0.62, y0: 0, y1: 0.96, z0: -1.33, z1: 1.33 },
+    { hx: 1.02, y0: 0, y1: 0.96, z0: -1.0, z1: 1.0 },
+    { hx: 0.24, y0: 0.96, y1: 1.5, z0: -0.24, z1: 0.24 },
+    { hx: 0.55, y0: 1.5, y1: 1.92, z0: -0.55, z1: 0.55 },
+  ],
+  fuelpump: [
+    { hx: 1.2, y0: 0, y1: 0.09, z0: -0.31, z1: 0.31 },
+    { hx: 0.36, y0: 0.09, y1: 1.86, z0: -0.2, z1: 0.2 },
+  ],
+  ruins: [
+    { hx: 2.9, y0: 0, y1: 0.24, z0: -3.4, z1: 3.3 }, // Bodenplatten
+    ...pair(2.46, { hx: 0.34, y0: 0.24, y1: 1.1, z0: -2.95, z1: -1.15 }), // Mauerreste
+    ...pair(2.46, { hx: 0.34, y0: 0.24, y1: 1.1, z0: -0.65, z1: 1.1 }),
+    ...pair(2.46, { hx: 0.32, y0: 1.1, y1: 2.05, z0: -2.5, z1: 0.6 }),
+    ...pair(2.46, { hx: 0.31, y0: 2.05, y1: 4, z0: -2.14, z1: -1.52 }), // Säulen
+    ...pair(2.46, { hx: 0.31, y0: 2.05, y1: 4, z0: -0.31, z1: 0.31 }),
+    ...pair(2.46, { hx: 0.45, y0: 4, y1: 4.55, z0: -2.25, z1: 0.45 }),
+    { hx: 2.8, y0: 4.55, y1: 5.3, z0: -1.75, z1: -0.75 }, // Querbalken
+    ...pair(1.22, { hx: 0.6, y0: 0.24, y1: 0.95, z0: 2.12, z1: 2.82 }),
+    ...pair(0.93, { hx: 0.32, y0: 0.95, y1: 4.3, z0: 2.16, z1: 2.8 }),
+  ],
+  pharaoh: [
+    { hx: 0.56, y0: 0, y1: 0.28, z0: -0.98, z1: 0.94 },
+    { x: 0.04, hx: 0.53, y0: 0.28, y1: 1.35, z0: -0.28, z1: 0.98 },
+    { x: 0.04, hx: 0.47, y0: 1.35, y1: 2.25, z0: 0.42, z1: 0.98 },
+    { x: 0.04, hx: 0.34, y0: 2.25, y1: 2.72, z0: 0.48, z1: 0.95 },
+  ],
+  jars: [
+    { x: 0.8, hx: 0.36, y0: 0, y1: 0.86, z0: -0.08, z1: 0.66 },
+    { x: -0.88, hx: 0.28, y0: 0, y1: 0.64, z0: -0.52, z1: -0.02 },
+    { x: 0.02, hx: 0.17, y0: 0, y1: 0.88, z0: -0.74, z1: -0.4 },
+    { x: -0.4, hx: 0.13, y0: 0, y1: 0.42, z0: 0.5, z1: 0.76 },
+  ],
+  foodcart: [
+    { x: -0.1, hx: 0.8, y0: 0, y1: 1.02, z0: -0.64, z1: 0.48 },
+    { x: -0.14, hx: 0.7, y0: 1.02, y1: 1.5, z0: -0.56, z1: 0 }, // Grillhaube
+  ],
+  cafeset: [
+    { hx: 0.33, y0: 0, y1: 0.73, z0: -0.33, z1: 0.33 },
+    { x: 0.12, hx: 0.21, y0: 0, y1: 0.82, z0: 0.48, z1: 0.8 },
+    { x: 0.02, hx: 0.21, y0: 0, y1: 0.82, z0: -0.82, z1: -0.48 },
+  ],
+  chalkboard: [
+    { hx: 0.44, y0: 0, y1: 0.75, z0: -0.27, z1: 0.27 },
+    { hx: 0.44, y0: 0.75, y1: 1.48, z0: -0.1, z1: 0.1 },
+  ],
+  hookah: [{ hx: 0.1, y0: 0, y1: 0.7, z0: -0.1, z1: 0.1 }],
+
+  // --- Unverwechselbare Orte (prozedural, places.ts) ---
+  gasroof: [
+    { hx: 4, y0: 4.2, y1: 4.78, z0: -4.4, z1: 4.4 },
+    { hx: 0.17, y0: 0, y1: 4.2, z0: -3.27, z1: -2.93 },
+    { hx: 0.17, y0: 0, y1: 4.2, z0: 2.93, z1: 3.27 },
+  ],
+  pricesign: [
+    { hx: 0.8, y0: 0, y1: 0.3, z0: -0.3, z1: 0.3 },
+    { hx: 0.68, y0: 0.3, y1: 4.6, z0: -0.16, z1: 0.16 },
+  ],
+  dyeworks: [{ hx: 2.7, y0: 0, y1: 0.55, z0: -1.85, z1: 1.85 }],
+  kiln: [
+    { hx: 1, y0: 0, y1: 1.15, z0: -1, z1: 1 },
+    { hx: 0.8, y0: 1.15, y1: 1.7, z0: -0.8, z1: 0.8 },
+    { hx: 0.5, y0: 1.7, y1: 2.0, z0: -0.5, z1: 0.5 },
+    { hx: 0.24, y0: 2.0, y1: 2.8, z0: -0.24, z1: 0.24 }, // Schlot
+  ],
+  citygate: [
+    { hx: 4.6, y0: 0, y1: 7.4, z0: -0.35, z1: 0.18 },
+    ...pair(3.75, { hx: 0.85, y0: 0, y1: 7.4, z0: 0.18, z1: 0.38 }), // Türme
+  ],
+  parasol: [
+    { hx: 0.035, y0: 0, y1: 2.7, z0: -0.035, z1: 0.035 },
+    { hx: 1.05, y0: 2.25, y1: 2.5, z0: -1.05, z1: 1.05 },
+  ],
+  metrohall: [
+    // Vordach auf zwei Säulen (die Rückseite liegt an der Hauswand über dem Eingang)
+    { hx: 8.2, y0: 3.4, y1: 3.75, z0: -1.6, z1: 1.6 },
+    ...pair(7.4, { hx: 0.17, y0: 0, y1: 3.4, z0: 1.1, z1: 1.44 }),
+    ...pair(2.6, { hx: 0.17, y0: 0, y1: 3.4, z0: 1.1, z1: 1.44 }),
+    ...[4.3, 5.35, 6.4].map((x) => ({ x, hx: 0.42, y0: 0, y1: 1.9, z0: -1.6, z1: -1.02 })), // Fahrkartenautomaten
+  ],
+  yatai: [
+    { hx: 1.3, y0: 0, y1: 1, z0: -0.45, z1: 0.4 },
+    { hx: 1.55, y0: 2.3, y1: 2.62, z0: -0.75, z1: 0.95 },
+  ],
+  ramenbar: [
+    { hx: 5.5, y0: 0, y1: 0.92, z0: -1.15, z1: -0.55 }, // Herdzeile an der Wand
+    { hx: 5.5, y0: 2.25, y1: 2.95, z0: -1.15, z1: -0.35 }, // Dunstabzug
+    { hx: 5.5, y0: 0, y1: 1.06, z0: 0.5, z1: 1.1 }, // Tresen
+    { hx: 5.5, y0: 2.36, y1: 2.86, z0: 0.72, z1: 0.92 }, // Leuchttafeln
+    ...pair(5.42, { hx: 0.08, y0: 1.06, y1: 2.36, z0: 0.74, z1: 0.9 }),
+    ...[-4.2, -2.8, -1.4, 0, 1.4, 2.8, 4.2].map((x) => ({ x, hx: 0.17, y0: 0, y1: 0.72, z0: 1.33, z1: 1.67 })), // Hocker
+  ],
+  shop_laundry: SHOP,
+  shop_flowers: SHOP,
+  shop_records: SHOP,
+  shop_pharmacy: SHOP,
+  shop_fuel: SHOP,
 };
 
 /** Oberflächenmaterial der Kollisionskörper (Einschläge, Durchschlag, Schritte). */
@@ -200,9 +384,47 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   stall: 'wood',
   arcade: 'metal',
   vending: 'metal',
+  torii: 'wood',
+  marketgate: 'wood',
+  toro: 'concrete',
+  shrine: 'wood',
+  komainu: 'concrete',
+  maneki: 'plaster_white',
+  claw: 'metal',
+  turnstile: 'metal',
+  scooter: 'metal',
+  tuktuk: 'metal',
+  barcounter: 'wood',
+  backbar: 'wood',
+  fountain: 'sandstone',
+  fuelpump: 'metal',
+  ruins: 'sandstone',
+  pharaoh: 'sandstone_dark',
+  jars: 'brick',
+  foodcart: 'metal',
+  cafeset: 'wood',
+  chalkboard: 'wood',
+  hookah: 'metal',
+  gasroof: 'metal',
+  pricesign: 'metal',
+  dyeworks: 'plaster',
+  kiln: 'brick',
+  citygate: 'sandstone',
+  parasol: 'wood',
+  metrohall: 'metal',
+  yatai: 'wood',
+  ramenbar: 'wood',
+  shop_laundry: 'metal',
+  shop_flowers: 'metal',
+  shop_records: 'metal',
+  shop_pharmacy: 'metal',
+  shop_fuel: 'metal',
 };
 
 /** Geparkte Autos (siehe MapBuilder.parkVehicles). */
 export const CAR_PARTS = { car_sedan: COVER_PARTS.car_sedan, van: COVER_PARTS.van };
 
 export const isCoverProp = (kind: string): kind is CoverPropKind => kind in COVER_PARTS;
+
+/** prozedural gezeichnete Orte (apps/web/src/game/render/places.ts) */
+export const PLACE_KINDS: readonly PlaceKind[] = ['gasroof', 'pricesign', 'dyeworks', 'kiln', 'citygate', 'parasol', 'metrohall', 'yatai', 'ramenbar', 'shop_laundry', 'shop_flowers', 'shop_records', 'shop_pharmacy', 'shop_fuel'];

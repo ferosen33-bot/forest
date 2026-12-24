@@ -59,7 +59,6 @@ export function buildNeonDistrict() {
   b.block(32, -36, 34, -30, 1.2, 'concrete', UP);
   b.crateStack(43.4, -24, 1.3, 2, UP);
   // Dachbar mit Vordach, Lounge und Pflanzkübeln
-  b.block(48, -31, 48.8, -26.8, 1.1, 'wood', UP);
   b.block(51.8, -31, 52, -25, 2.9, 'wood', UP);
   b.block(48, -31.4, 52, -31, 2.9, 'wood', UP);
   b.block(48, -25, 52, -24.6, 2.9, 'wood', UP);
@@ -160,7 +159,7 @@ export function buildNeonDistrict() {
   b.block(-6, 1, -1.2, 4, 2.7, 'metal_dark', 0, { style: 'kiosk' });
   b.block(1.4, -6, 6, -3.2, 2.7, 'metal_dark', 0, { style: 'kiosk' });
   b.block(-2.6, -36.4, 2.6, -35.8, 2.6, 'concrete');
-  b.crate(46, 28, 1.2);
+  b.crate(45.4, 27, 1.2);
   b.crate(38, 8, 1.1);
   b.crateStack(-10, 54, 1.2, 1);
   b.crateStack(10, -52, 1.2, 2);
@@ -174,6 +173,7 @@ export function buildNeonDistrict() {
   b.buyzone(1, -14, 46, 14, 60);
   b.buyzone(2, -14, -60, 14, -46);
   // Obere Orte zuerst (gleiche Grundfläche wie die Wege darunter)
+  b.callout('Dachbar', 46.6, -31.4, 52, -24.6, UP);
   b.callout('Dachterrasse', 26, -44, 56, -16, UP);
   b.callout('Suite', 20, -16, 34, -4, UP, 3);
   b.callout('Hotel', 6, -4, 30, 40, UP, 3);
@@ -184,6 +184,8 @@ export function buildNeonDistrict() {
   b.callout('Empore', -30, 12, -6, 26, UP, 3);
   b.callout('Oberes Parkdeck', -56, -44, -46, -16, UP, 3);
   b.callout('Steg', -46, -24, -30, -21, UP, 3);
+  b.callout('Schrein', -44, 35, -36, 42);
+  b.callout('Winkekatze', 43, 47, 48, 52);
   b.callout('Nachtmarkt', -14, 46, 14, 60);
   b.callout('Metro-Platz', -14, -60, 14, -46);
   b.callout('Arkade', 36, -10, 48, 52);
@@ -200,14 +202,14 @@ export function buildNeonDistrict() {
   b.callout('CT nach A', 14, -56, 44, -44);
   b.callout('CT nach B', -36, -56, -14, -44);
   b.callout('Parkdeck', -56, -44, -30, -14);
-  b.callout('Nudelküche', -30, -24, -6, -18);
+  b.callout('Ramen-Bar', -30, -24, -6, -18);
 
   // Neon-Schilder (fiktive Schriftzeichen/Marken)
   const signs: [number, number, number, number, number, string][] = [
     [35.8, 3.4, 20, Math.PI / 2, 0xff2fa0, 'KAZE'],
     [48.2, 3.4, 4, -Math.PI / 2, 0x29e6ff, 'NOODLE 24'],
     [48.2, 3.4, 36, -Math.PI / 2, 0xffb02e, 'HOTEL ARA'],
-    [55.8, 10.5, -30, -Math.PI / 2, 0x29e6ff, 'SKY LOUNGE'],
+    [47.3, UP + 3.55, -28, -Math.PI / 2, 0xff3fb4, 'WOLKE 12'],
     [41, 10.5, -43.8, 0, 0xff2fa0, 'ARA'],
     [-6.2, 5.5, 36, Math.PI / 2, 0x29e6ff, '電脳'],
     [6.2, 6.5, 10, -Math.PI / 2, 0xff2fa0, 'SAKU BAR'],
@@ -217,7 +219,7 @@ export function buildNeonDistrict() {
     [0, 7, -59.8, 0, 0xff2fa0, 'METRO 7'],
     [26.2, 8, -30, Math.PI / 2, 0x7cff6b, 'NEXUS'],
   ];
-  for (const [x, y, z, yaw, color, text] of signs) b.decor('neon_sign', x, y, z, { yaw, color, text });
+  for (const [x, y, z, yaw, color, text] of signs) b.decor('neon_sign', x, y, z, { yaw, color, text, size: { x: 0.7 + 0.62 * [...text].reduce((n, c) => n + (c > '\u2e80' ? 1.5 : 1), 0), y: 1.1, z: 0.1 } });
   for (let z = -8; z <= 50; z += 8) {
     b.decor('lantern', 42, 4.1, z, { color: 0xff4a3a });
     b.light(42, 3.8, z, z % 16 === 0 ? 0xff2fa0 : 0x29e6ff, 4, 9, z % 16 === 0);
@@ -240,7 +242,7 @@ export function buildNeonDistrict() {
     b.light(x, 3.3, z, 0xcfe8ff, 5, 10, true);
   // Innenräume und obere Ebene
   for (const [x, y, z, c] of [
-    [50, 6.7, -28, 0xff2fa0],
+    [50, 6.7, -28, 0xff9a5a],
     [40.5, 7.8, -33.6, 0xffa040],
     [32, 7.6, -24, 0x29e6ff],
     [44, 7.8, -21, 0xffa040],
@@ -280,14 +282,60 @@ export function buildNeonDistrict() {
     for (const [kind, x, z, yaw] of items) b.decor(kind, x, y, z, { yaw });
   };
   const rug = (x: number, y: number, z: number, w: number, l: number, color: number, yaw = 0) => b.decor('rug', x, y, z, { yaw, size: { x: w, y: 0.012, z: l }, color });
-  for (const [x, z, yaw, color] of [
-    [-11, 47.2, S, 0xc0392b],
-    [-8, 58.8, N, 0x2e6a8a],
-    [8.4, 58.8, N, 0xc08a2a],
-    [12.9, 56, W, 0xc0392b],
-    [-42.9, 34, E, 0x2e6a8a],
-  ])
-    b.decor('stall', x, 0.12, z, { yaw, color });
+  b.decor('stall', -42.9, 0.12, 32, { yaw: E, color: 0x2e6a8a });
+
+  // --- Unverwechselbare Orte ---------------------------------------------------------------------------------------
+  // Nachtmarkt: Tor zur Mid-Gasse, Garküchen, Lampionketten
+  b.decor('marketgate', 0, 0, 45.2, { yaw: N });
+  put(0.12, [
+    ['yatai', -11, 46.95, N],
+    ['yatai', -8, 59.05, S],
+    ['yatai', 8.4, 59.05, S],
+    ['yatai', 13.05, 55.6, E],
+  ]);
+  for (const z of [49.5, 53, 56.5]) b.decor('garland', -14, 5.7, z, { to: { x: 14, y: 5.7, z } });
+  b.decor('garland', -6, 5.4, 41.5, { to: { x: 6, y: 5.4, z: 38.5 } });
+  b.decor('garland', -6, 5.4, 34.5, { to: { x: 6, y: 5.4, z: 37.5 } });
+  b.decor('tuktuk', 31, 0, 48.7, { yaw: E });
+  // Schrein im Hinterhof: Torii, Steinlaternen, Wächterhunde vor dem Podest
+  b.box(-44, 0, 36.2, -39.5, 0.24, 40.8, 'concrete');
+  b.decor('shrine', -42.1, 0.24, 38.5, { yaw: W });
+  b.decor('komainu', -40.1, 0.24, 36.8, { yaw: W });
+  b.decor('komainu', -40.1, 0.24, 40.2, { yaw: W });
+  b.decor('torii', -37.2, 0, 38.5, { yaw: W });
+  put(0, [
+    ['toro', -38.5, 36.2, N],
+    ['toro', -38.5, 40.8, N],
+    ['toro', -35.6, 36.6, N],
+    ['toro', -35.6, 40.4, N],
+  ]);
+  b.light(-39.4, 2.6, 38.5, 0xffb060, 6, 9, true);
+  // Metro: Vorhalle mit Sperren und Fahrkartenautomaten (letzter Zug ist weg, der Abgang geschlossen)
+  b.box(-8.4, 0, -60, 8.4, 0.12, -56.8, 'tile');
+  b.decor('metrohall', 0, 0.12, -58.4, { yaw: N });
+  for (let i = 0; i < 5; i++) b.decor('turnstile', -1.7 + i * 0.86, 0.12, -58.2, { yaw: N });
+  b.light(-5, 3.1, -58.3, 0xeaf2ff, 5, 8, true);
+  b.light(5, 3.1, -58.3, 0xeaf2ff, 5, 8, true);
+  // Ramen-Bar in der Nudelküche
+  b.decor('ramenbar', -18, 0, -22.85, { yaw: N });
+  b.light(-18, 2.1, -21.6, 0xffa050, 6, 8, true);
+  // Dachbar: Tresen, Barregal
+  b.decor('barcounter', 48.4, UP, -28.88, { yaw: W });
+  b.decor('backbar', 51.56, UP, -28.6, { yaw: E });
+  // Winkekatze an der Ecke Arkade/Main Street
+  b.box(45.4, 0, 48.8, 48, 0.62, 51.8, 'wood', { style: 'proxy' }); // Podest, places.ts zeichnet es
+  b.decor('maneki', 46.7, 0.62, 50.3, { yaw: E });
+  b.light(45.2, 3.6, 50.3, 0xffd080, 5, 8, true);
+  // Läden in der Arkade
+  b.decor('shop_flowers', 36.3, 0, 13.6, { yaw: W });
+  b.decor('shop_records', 36.3, 0, 27, { yaw: W });
+  b.decor('shop_laundry', 47.7, 0, 11.6, { yaw: E });
+  b.decor('shop_pharmacy', 47.7, 0, 44, { yaw: E });
+  for (const z of [16.2, 17.3, 18.4]) b.decor('claw', 47.42, 0, z, { yaw: E });
+  // Roller
+  b.decor('scooter', -31.2, 0.12, 21, { yaw: E });
+  b.decor('scooter', -31.2, 0.12, 22, { yaw: E });
+  b.decor('scooter', -24.2, 0.12, 50.9, { yaw: S });
   // Spielhalle: Automatenreihen
   for (let i = 0; i < 6; i++) b.decor('arcade', -24 + i * 1.0, 0, 29.4, { yaw: S });
   for (let i = 0; i < 5; i++) {
@@ -299,12 +347,6 @@ export function buildNeonDistrict() {
     ['vending', -10.6, 12.6, N],
     ['vending', -9.5, 12.6, N],
     // Nudelküche
-    ['table_round', -20, -19.2, N],
-    ['stool', -20.9, -19.2, N],
-    ['stool', -19.1, -19.2, N],
-    ['table_round', -15, -19.2, N],
-    ['stool', -15.9, -19.2, N],
-    ['stool', -14.1, -19.2, N],
     ['vending', -8, -18.6, S],
     ['vending', 47.4, 20, E],
     ['vending', 47.4, 21.1, E],
@@ -350,11 +392,6 @@ export function buildNeonDistrict() {
   ]);
   // Dachterrasse
   put(UP, [
-    ['stool', 47.5, -30, N],
-    ['stool', 47.5, -28.6, N],
-    ['stool', 47.5, -27.4, N],
-    ['cabinet', 51.4, -29.6, E],
-    ['vending', 51.3, -27.2, E],
     ['sofa', 40.4, -36, N],
     ['sofa', 40.4, -31.6, S],
     ['coffeetable', 40.4, -33.8, W],
@@ -407,6 +444,7 @@ export function buildNeonDistrict() {
     [-12.6, 0.12, 57.4],
     [11.6, 0.12, 51.6],
     [-32.4, 0.12, 43.4],
+    [-42.6, 0.12, 42.4],
     [17.4, 0.12, 50.4],
     [29.2, UP + 0.5, -41],
     [53, UP + 0.5, -41],

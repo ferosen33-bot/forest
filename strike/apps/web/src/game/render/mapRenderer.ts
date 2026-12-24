@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COVER_PARTS, CRANE, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { COVER_PARTS, CRANE, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, PLACE_KINDS, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_RON, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
@@ -11,6 +11,8 @@ import { planProbes } from './gi/probePlan';
 import { buildTrees, isTree, planTrees } from './trees';
 import { LINING, planLinings } from './roomWalls';
 import { buildContainers, isContainer } from './containers';
+import { PlaceKit } from './placeKit';
+import { drawPlace, HANGING_PLACES } from './places';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
 import { buildDepthFill } from './depthFill';
@@ -1023,7 +1025,10 @@ export class MapRenderer {
       // Große Deckungen (Autos, Wagen, Zelte, Tanks …): Modell in Originalmaßen (Kollision COVER_PARTS folgt seiner
       // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
       let canopy: THREE.BufferGeometry | null = null;
+      const places = new PlaceKit(this.map.theme === 'neon' ? 'neon' : 'desert', this.quality.textures, this.quality.decorDetail);
       for (const d of this.propBrushes.vehicles) {
+        drawPlace(places, d); // Läden, Garküchen, Tankstelle … (places.ts), bei Modellen nur Ergänzungen
+        if (!isCoverProp(d.kind) || (PLACE_KINDS as readonly string[]).includes(d.kind)) continue;
         const kind = d.kind as CoverPropKind;
         const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
         if (kind === 'stall') {
@@ -1056,7 +1061,7 @@ export class MapRenderer {
           const mat = this.std(kind === 'van' ? 0xc9c6bd : kind === 'tent' ? 0x5d6248 : kind === 'wagon' ? 0x6b4a34 : 0x4a6a8a, 0.55, 0.3);
           for (const p of COVER_PARTS[kind]) {
             const box = new THREE.Mesh(new THREE.BoxGeometry(p.hx * 2, p.y1 - p.y0, p.z1 - p.z0), mat);
-            box.position.set(0, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2);
+            box.position.set(p.x ?? 0, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2);
             g.add(box);
           }
           this.placeDecor(g, { ...d, yaw });
@@ -1194,6 +1199,11 @@ export class MapRenderer {
           if (SMALL_PARTS.has(id)) im.castShadow = false;
           if (list.length > 3) this.culled.push(new InstanceCull(im));
         }
+      }
+      const placed = places.build();
+      if (placed) {
+        this.group.add(placed.group);
+        this.disposables.push(...placed.geometries);
       }
       if (fallback.pos.length) {
         const mesh = new THREE.Mesh(fallback.build(), surfaceMaterial('crate', this.quality.textures));
@@ -1678,7 +1688,7 @@ export class MapRenderer {
         this.propBrushes.dumpsters.push(d);
         continue;
       }
-      if (isCoverProp(d.kind)) {
+      if (isCoverProp(d.kind) || HANGING_PLACES.has(d.kind)) {
         this.propBrushes.vehicles.push(d);
         continue;
       }

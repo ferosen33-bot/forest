@@ -70,6 +70,17 @@ export function makeAtlas(sharp) {
           return t ? sharp(await (await rgb(t.getImage(), n)).png().toBuffer()) : solid(128, 128, 255);
         }, { r: 128, g: 128, b: 255 }) // leere Zellen: flache Normale (Grau wäre der Nullvektor → NaN im Shader)
       : null;
+    // opts.glow: Leuchtflächen (Laternen, Bildschirme) als eigene Textur
+    const glow =
+      opts.glow && mats.some((m) => m.getEmissiveTexture() || Math.max(...m.getEmissiveFactor()) > 0)
+        ? await build(S / 2, async (m, n) => {
+            const f = m.getEmissiveFactor();
+            const t = m.getEmissiveTexture();
+            if (!t) return solid(lin2s(f[0]), lin2s(f[1]), lin2s(f[2]));
+            const k = f.map((x) => Math.pow(x, 1 / 2.2));
+            return sharp(await (await rgb(t.getImage(), n)).linear(k, [0, 0, 0]).png().toBuffer());
+          }, { r: 0, g: 0, b: 0 })
+        : null;
     // UVs in die Zellen umrechnen
     const c = 1 / g;
     const padF = Math.max(2, Math.round((S / g) * 0.012)) / S;
@@ -99,7 +110,8 @@ export function makeAtlas(sharp) {
     const tex = (buf, name) => doc.createTexture(name).setImage(buf).setMimeType('image/jpeg');
     const mat = doc.createMaterial('atlas').setBaseColorTexture(tex(base, 'base')).setMetallicRoughnessTexture(tex(mr, 'mr')).setRoughnessFactor(1).setMetallicFactor(1).setDoubleSided(mats.some((m) => m.getDoubleSided()));
     if (nrm) mat.setNormalTexture(tex(nrm, 'normal'));
-    for (const ti of [mat.getBaseColorTextureInfo(), mat.getMetallicRoughnessTextureInfo(), mat.getNormalTextureInfo()]) ti?.setWrapS(33071).setWrapT(33071);
+    if (glow) mat.setEmissiveTexture(tex(glow, 'glow')).setEmissiveFactor([1, 1, 1]);
+    for (const ti of [mat.getBaseColorTextureInfo(), mat.getMetallicRoughnessTextureInfo(), mat.getNormalTextureInfo(), mat.getEmissiveTextureInfo()]) ti?.setWrapS(33071).setWrapT(33071);
     for (const prim of live) if (mats.includes(prim.getMaterial())) prim.setMaterial(mat);
     for (const m of mats) m.dispose();
     console.log(id, `Atlas ${mats.length} Materialien → ${S}px (${g}×${g})`, clamped ? `${clamped} UVs geklemmt` : '');

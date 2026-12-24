@@ -17,6 +17,8 @@ export function canFill(o: THREE.Object3D): o is THREE.Mesh {
   // nur, was sicher immer und lückenlos gezeichnet wird
   if (!mesh.visible || !mesh.castShadow || mesh.userData.dynamic || Array.isArray(mesh.material)) return false;
   const m = mesh.material as THREE.Material;
+  // im Wind bewegt: die Tiefe stünde am falschen Platz und risse Löcher in alles dahinter
+  if (m.userData.sways) return false;
   return !m.transparent && !m.alphaTest && !m.alphaHash && m.depthWrite && m.depthTest && m.visible && m.colorWrite && m.side !== THREE.BackSide;
 }
 

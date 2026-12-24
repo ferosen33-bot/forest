@@ -153,6 +153,12 @@ export type DecorKind =
   | 'turbine'
   | 'flag'
   | 'rug'
+  // hängen über Kopfhöhe bzw. liegen flach auf dem Boden (ohne Kollision)
+  | 'mlantern' // Messinglaterne mit farbigem Glas; pos = Unterkante, size.y = Kettenlänge
+  | 'garland'
+  | 'clothline'
+  | 'mosaic'
+  | 'cafefront'
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -196,7 +202,47 @@ export type CoverPropKind =
   | 'coffeetable'
   | 'stall'
   | 'arcade'
-  | 'vending';
+  | 'vending'
+  // Unverwechselbare Orte: fertige Modelle
+  | 'torii'
+  | 'marketgate'
+  | 'toro'
+  | 'shrine'
+  | 'komainu'
+  | 'maneki'
+  | 'claw'
+  | 'turnstile'
+  | 'scooter'
+  | 'tuktuk'
+  | 'barcounter'
+  | 'backbar'
+  | 'fountain'
+  | 'fuelpump'
+  | 'ruins'
+  | 'pharaoh'
+  | 'jars'
+  | 'foodcart'
+  | 'cafeset'
+  | 'chalkboard'
+  | 'hookah'
+  | PlaceKind;
+
+/** Unverwechselbare Orte, prozedural gezeichnet (apps/web/src/game/render/places.ts), Vorderseite +Z */
+export type PlaceKind =
+  | 'gasroof'
+  | 'pricesign'
+  | 'dyeworks'
+  | 'kiln'
+  | 'citygate'
+  | 'parasol'
+  | 'metrohall'
+  | 'yatai'
+  | 'ramenbar'
+  | 'shop_laundry'
+  | 'shop_flowers'
+  | 'shop_records'
+  | 'shop_pharmacy'
+  | 'shop_fuel';
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
