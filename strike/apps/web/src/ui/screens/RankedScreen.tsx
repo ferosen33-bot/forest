@@ -123,6 +123,7 @@ export function RankedScreen({ nav }: { nav: Nav }) {
               <li>
                 {teamSize}v{teamSize}, Erster mit 13 Runden gewinnt (Halbzeit nach 12). Wirtschaft, Kaufphase, Bombe mit zwei Zonen.
               </li>
+              <li>Siege zählen am meisten, dazu dein Anteil am Teamschaden. Die ersten 25 Matches einer Saison bewegen deine Wertung stärker.</li>
               <li>Ranked-Matches enthalten keine Bots. Teams werden nach verdeckter Wertung ausbalanciert; sichtbar ist nur dein Rang.</li>
               <li>
                 Gruppen bis {teamSize} Spieler sind möglich und bleiben im selben Team. Sie zählen etwas stärker als Einzelspieler, damit möglichst Gruppe gegen Gruppe spielt.

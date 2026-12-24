@@ -208,6 +208,7 @@ test('Aufzeichnung: Match gegen Bots landet auf dem Gerät und lässt sich anseh
   await page.evaluate(() => document.exitPointerLock());
   await page.click('[data-testid=leave]');
   await expect(page.locator('.menu-root')).toBeVisible();
+  await page.click('[data-testid=back]');
   await page.click('[data-testid=menu-replays]');
   const list = page.getByTestId('replays-local');
   await expect(list.getByTestId('replay-watch')).toHaveCount(1);

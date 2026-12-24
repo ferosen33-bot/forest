@@ -1,13 +1,22 @@
 /**
  * Ranked-Bewertung: verstecktes MMR (Elo-basiert, Teamdurchschnitt) + sichtbarer Rang.
- * Nachvollziehbar: ΔMMR = K · (Ergebnis − Erwartung) + kleiner Leistungsbonus (max ±20 %).
- * Platzierung: die ersten PLACEMENT_MATCHES Spiele mit doppeltem K-Faktor, Rang erst danach sichtbar.
+ * Nachvollziehbar: ΔMMR = K · (Ergebnis − Erwartung) + L · (eigener Schadensanteil gegenüber dem erwarteten).
+ * Warum die eigene Leistung zählt: Im 5v5 verrät ein Sieg nur zu einem Fünftel etwas über den Einzelnen. Allein nach Siegen stand in der
+ * Saison-Simulation (`fullSeason.ts`) nach 26 Matches noch fast jeder im selben Rang.
+ * Platzierung: die ersten Spiele bewegen die Wertung am stärksten, danach fällt das Gewicht bis `settledAfter`; Rang erst nach der Platzierung.
  */
 export const RATING = {
   start: 1000,
   k: 32,
-  placementK: 64,
+  placementK: 96,
   placementMatches: 5,
+  /** Ab so vielen Matches in der Saison gilt die Wertung als eingependelt */
+  settledAfter: 25,
+  /** Gewicht der eigenen Leistung (Schadensanteil gegenüber dem erwarteten Anteil), eingependelt und in der Platzierung */
+  impactK: 8,
+  placementImpactK: 64,
+  /** MMR-Abstand, der den erwarteten Schadensanteil um den Faktor e verschiebt */
+  impactScale: 900,
   /** Strafe für Spielabbruch (zusätzlich zur Niederlage) */
   abandonPenalty: 25,
 } as const;
@@ -91,29 +100,30 @@ export interface RatingInput {
   mmr: number;
   matches: number;
   team: 1 | 2;
-  /** Anteil am Teamschaden (0..1) – nur kleiner Bonus, Sieg zählt am meisten */
+  /** Anteil am Teamschaden (0..1) */
   impact: number;
   abandoned: boolean;
 }
 
+/** 1 in der Platzierung, danach gleichmäßig auf 0 nach `settledAfter` Matches */
+const fresh = (matches: number) => (matches < RATING.placementMatches ? 1 : Math.max(0, 1 - (matches - RATING.placementMatches + 1) / (RATING.settledAfter - RATING.placementMatches + 1)));
+const blend = (settled: number, placement: number, matches: number) => settled + (placement - settled) * fresh(matches);
+
 /** Berechnet MMR-Änderungen für alle Spieler eines Matches (serverseitig). winner 0 = Unentschieden. */
 export function computeRatingChanges(players: RatingInput[], winner: 0 | 1 | 2): number[] {
-  const avg = (t: 1 | 2) => {
-    const xs = players.filter((p) => p.team === t);
-    return xs.length ? xs.reduce((s, p) => s + p.mmr, 0) / xs.length : RATING.start;
-  };
-  const a1 = avg(1),
-    a2 = avg(2);
+  const teams = ([1, 2] as const).map((t) => players.filter((p) => p.team === t));
+  const [a1, a2] = teams.map((xs) => (xs.length ? xs.reduce((s, p) => s + p.mmr, 0) / xs.length : RATING.start));
+  // Schadensanteil, den die Wertung innerhalb des Teams erwarten lässt: Wer höher steht, muss mehr leisten
+  const weight = (p: RatingInput) => Math.exp((p.mmr - (p.team === 1 ? a1 : a2)) / RATING.impactScale);
+  const sums = teams.map((xs) => xs.reduce((s, p) => s + weight(p), 0));
   return players.map((p) => {
-    const mine = p.team === 1 ? a1 : a2;
-    const theirs = p.team === 1 ? a2 : a1;
-    const exp = expected(mine, theirs);
+    const exp = p.team === 1 ? expected(a1, a2) : expected(a2, a1);
     const score = winner === 0 ? 0.5 : winner === p.team ? 1 : 0;
-    const k = p.matches < RATING.placementMatches ? RATING.placementK : RATING.k;
-    let delta = k * (score - exp);
-    // Leistungsbonus: ±20 % abhängig vom Schadensanteil (5 Spieler ⇒ 0.2 = Durchschnitt)
-    const perf = Math.max(-1, Math.min(1, (p.impact - 0.2) / 0.2));
-    delta *= 1 + (delta >= 0 ? perf : -perf) * 0.2;
+    let delta = blend(RATING.k, RATING.placementK, p.matches) * (score - exp);
+    const share = weight(p) / sums[p.team - 1];
+    if (teams[p.team - 1].length > 1) delta += blend(RATING.impactK, RATING.placementImpactK, p.matches) * Math.max(-1, Math.min(1, p.impact / share - 1));
+    // Ein Sieg kostet nie Punkte, eine Niederlage bringt nie welche
+    if (winner !== 0) delta = winner === p.team ? Math.max(1, delta) : Math.min(-1, delta);
     if (p.abandoned) delta = Math.min(delta, 0) - RATING.abandonPenalty;
     return Math.round(delta);
   });

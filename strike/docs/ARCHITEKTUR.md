@@ -94,7 +94,14 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 
 - Warteschlange in eigenem Raum (`ranked_queue`): nur registrierte Konten, keine laufende Sperre, kein laufendes Ranked-Match.
 - Suchfenster ±100 MMR, wächst um 8/s bis ±800; beidseitig passende Fenster; nie derselbe Benutzer doppelt.
-- Teams per Snake-Draft + Tausch-Optimierung nach verdecktem MMR. Sichtbar ist nur der Rang (13 Stufen) nach 5 Platzierungsspielen.
+- Teams per Snake-Draft + Tausch-Optimierung nach verdecktem MMR. Sichtbar ist nur der Rang (15 Stufen) nach 5 Platzierungsspielen.
+- Wertung (`packages/shared/src/rating.ts`): Elo nach Teamdurchschnitt plus eigene Leistung (Schadensanteil im Team gegenüber dem Anteil, den
+  die eigene Wertung erwarten lässt). Beides wiegt in der Platzierung am schwersten (K 96, Leistung ±64) und fällt bis zum 25. Match der
+  Saison auf K 32 und ±8. Ein Sieg kostet nie Punkte, eine Niederlage bringt nie welche. Grundlage ist die Saison-Simulation
+  `apps/server/test/fullSeason.ts` (60 erfundene Konten mit verborgener Stärke, echte Spielersuche, Wertung und Speicherung): Allein nach
+  Siegen stimmte die Rangfolge nach rund 26 Matches nur zu 0,52 mit der wahren Stärke überein, jetzt zu 0,92 (zu 0,81, wenn der Schaden nur
+  halb so stark an der Stärke hängt wie angenommen). Mit echten Spielern **nicht** geprüft. Grenze: Wer Schaden sammelt statt auf Sieg zu
+  spielen, gewinnt bei einer Niederlage trotzdem nichts, verliert aber weniger.
 - Ready-Check (15 s). Ablehnen/Verpassen → eskalierende Matchmaking-Sperre (60 s … 1 h), Zurücksetzen nach 24 h.
 - Abbruch (Reconnect-Frist verstrichen) → Wertung als Niederlage mit Zusatzabzug und eskalierende Ranked-Sperre (10 min … 7 Tage).
 - Ranked-Matches enthalten **keine Bots**. Bots in anderen Modi tragen immer das Präfix „BOT“ und sind in Punktetafel/Ergebnis markiert.

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import type { MatchResult } from '@strike/shared';
 import { PgStore } from '../src/store';
+import { fullSeason } from './fullSeason';
 import { seasonScenario } from './seasonScenario';
 
 const url = process.env.DATABASE_URL_TEST;
@@ -116,4 +117,9 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
   it('Saisonwechsel: Archiv, Soft-Reset, neue Saison (Migration 004)', async () => {
     await seasonScenario(store, `pg${Date.now() % 100000}`);
   });
+
+  it('zwei komplette Saisons in der Datenbank: jede Wertung, jeder Endrang und jede Belohnung stimmt', async () => {
+    const { one, two } = await fullSeason(store, `Pg${Date.now() % 100000}x`, { players: 30, evenings: 12 });
+    expect(one.matches + two.matches).toBeGreaterThan(40);
+  }, 60_000);
 });

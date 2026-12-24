@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeRatingChanges, parseRank, rankFor, rankInfo, RANKS, RANK_TIERS, RATING } from '../src';
 
-const team = (t: 1 | 2, mmr = 1000, matches = 20) => Array.from({ length: 5 }, () => ({ mmr, matches, team: t, impact: 0.2, abandoned: false }));
+const team = (t: 1 | 2, mmr = 1000, matches = 40) => Array.from({ length: 5 }, () => ({ mmr, matches, team: t, impact: 0.2, abandoned: false }));
 
 describe('Rating', () => {
   it('Gleich starke Teams: Gewinner +16, Verlierer −16', () => {
@@ -13,9 +13,11 @@ describe('Rating', () => {
     const d = computeRatingChanges([...team(1, 900), ...team(2, 1100)], 1);
     expect(d[0]).toBeGreaterThan(20);
   });
-  it('Platzierungsspiele zählen doppelt, Rang erst danach', () => {
+  it('Platzierungsspiele zählen dreifach, danach fällt das Gewicht gleichmäßig; Rang erst nach der Platzierung', () => {
     const d = computeRatingChanges([...team(1, 1000, 0), ...team(2)], 1);
-    expect(d[0]).toBe(32);
+    expect(d[0]).toBe(48);
+    const at = (m: number) => computeRatingChanges([...team(1, 1000, m), ...team(2)], 1)[0];
+    expect([4, 5, 15, 25, 99].map(at)).toEqual([48, 46, 31, 16, 16]);
     expect(rankFor(1000, 2)).toContain('Platzierung');
     expect(rankFor(1000, RATING.placementMatches)).toBe('Operator I');
   });
@@ -25,13 +27,31 @@ describe('Rating', () => {
     const d = computeRatingChanges(players, 1);
     expect(d[0]).toBe(-RATING.abandonPenalty);
   });
-  it('Leistung skaliert maximal ±20 %', () => {
+  it('eigene Leistung: höchstens ±8 (eingependelt), in der Platzierung bis ±64', () => {
     const p = [...team(1), ...team(2)];
     p[0].impact = 0.6;
     p[1].impact = 0;
     const d = computeRatingChanges(p, 1);
-    expect(d[0]).toBe(19);
-    expect(d[1]).toBe(13);
+    expect(d[0]).toBe(24);
+    expect(d[1]).toBe(8);
+    p[0].matches = 0;
+    expect(computeRatingChanges(p, 1)[0]).toBe(48 + 64);
+  });
+  it('ein Sieg kostet nie Punkte, eine Niederlage bringt nie welche', () => {
+    const p = [...team(1, 1000, 0), ...team(2, 1000, 0)];
+    p[0].impact = 0;
+    p[5].impact = 0.8;
+    const d = computeRatingChanges(p, 1);
+    expect(d[0]).toBe(1);
+    expect(d[5]).toBe(-1);
+  });
+  it('wer im eigenen Team höher steht, muss für dieselbe Wertung mehr leisten', () => {
+    const p = [...team(1), ...team(2)];
+    p[0].mmr = 1500;
+    const d = computeRatingChanges(p, 1);
+    expect(d[0]).toBeLessThan(d[1]);
+    // Im 1v1 gibt es keinen Anteil: nur Sieg und Niederlage
+    expect(computeRatingChanges([{ ...p[1], impact: 1 }, { ...p[5], impact: 1 }], 1)).toEqual([16, -16]);
   });
 });
 

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RATING, softResetMmr } from '@strike/shared';
 import { createGameServer } from '../src/app';
 import { MemoryStore } from '../src/store';
+import { fullSeason } from './fullSeason';
 import { seasonScenario } from './seasonScenario';
 
 describe('Soft-Reset', () => {
@@ -18,6 +19,17 @@ describe('Soft-Reset', () => {
 
   it('MemoryStore: Saisonwechsel archiviert, setzt zurück, neue Spiele zählen neu', async () => {
     await seasonScenario(new MemoryStore(), 'mem');
+  });
+
+  it('zwei komplette Saisons mit Spielersuche, Wertung und Belohnungen: Rang folgt der wahren Stärke, das Mittel bleibt stehen', async () => {
+    const { one, two } = await fullSeason(new MemoryStore(), 'Ganz', { players: 60, evenings: 20 });
+    if (process.env.SEASON_STATS) console.log(JSON.stringify({ one, two }));
+    for (const s of [one, two]) {
+      expect(s.matches).toBeGreaterThan(100);
+      // Rangfolge der Wertung gegen die verborgene Stärke (1 = gleich); allein nach Siegen waren es 0,52
+      expect(s.corr).toBeGreaterThan(0.85);
+      expect(Math.abs(s.meanMmr - RATING.start)).toBeLessThan(40);
+    }
   });
 });
 

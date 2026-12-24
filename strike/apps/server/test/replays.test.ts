@@ -34,7 +34,7 @@ describe('Aufzeichnung auf dem Server', () => {
     c.auth.token = token;
     const room = await c.create('casual', { mapId: 'dustfront' });
     room.onMessage('*', () => {});
-    const local = matchMaker.getLocalRoomById(room.roomId) as unknown as MatchRoom & { sendSnapshots(): void; sim: MatchRoom['sim'] };
+    const local = matchMaker.getLocalRoomById(room.roomId) as unknown as { sendSnapshots(): void; sim: MatchRoom['sim'] };
     // 25 s Spielzeit im Zeitraffer, dann Matchende
     for (let i = 0; i < 25 * GAME.tickRate; i++) {
       local.sim.step();
