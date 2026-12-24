@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponDef } from '@strike/shared';
+import { MOVING_ALPHA } from './blending';
 import { CharacterModel, type CharKind } from './characters';
 
 const NO_WEAPON_IDS = new Set(['claws']);
@@ -42,7 +43,9 @@ export class MvpStage {
   private readonly size = new THREE.Vector2();
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+    // Doppelt so fein gezeichnet und beim Auflegen gemittelt. Die Kantenglättung der Grafikkarte (samples) rechnet an
+    // Dreieckskanten mit Normalen außerhalb des Dreiecks: Im hellen Randlicht wurden daraus gepunktete weiße Säume
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
     this.key = new THREE.DirectionalLight(0xfff1dc, 2.6);
     this.rim = new THREE.DirectionalLight(0xffffff, 4);
     this.rim.position.set(-1.8, 1.8, -2);
@@ -55,7 +58,15 @@ export class MvpStage {
       fragmentShader: `
         uniform sampler2D map; uniform vec3 tint; uniform float fade, wide; varying vec2 vUv;
         void main(){
-          vec4 c = texture2D(map, vUv);
+          vec2 px = 0.5 / vec2(textureSize(map, 0));
+          vec4 c = vec4(0.0);
+          for (int i = 0; i < 4; i++) {
+            vec4 s = texture2D(map, vUv + px * vec2(i % 2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0));
+            s.a = min(s.a / ${MOVING_ALPHA.toFixed(1)}, 1.0);
+            // Glanzpunkte gestaucht mitteln: ein einzelner greller Wert soll keine Treppe hinterlassen
+            c += vec4(s.rgb / (1.0 + max(s.r, max(s.g, s.b))), s.a) * 0.25;
+          }
+          c.rgb /= max(1.0 - max(c.r, max(c.g, c.b)), 0.02);
           // Hintergrund: Schein in der Teamfarbe hinter Kopf und Schultern
           vec2 g = (vUv - vec2(0.5, 0.62)) * vec2(1.5, 1.9);
           float glow = exp(-dot(g, g) * 3.2) * 0.42;
@@ -149,8 +160,9 @@ export class MvpStage {
     this.pose(dt);
     const r = this.renderer;
     const ratio = r.getPixelRatio();
-    const w = Math.max(2, Math.round(at.w * Math.max(1, ratio))),
-      h = Math.max(2, Math.round(at.h * Math.max(1, ratio)));
+    const k = 2 * Math.min(Math.max(1, ratio), 2048 / at.w);
+    const w = Math.max(2, Math.round(at.w * k)),
+      h = Math.max(2, Math.round(at.h * k));
     if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     this.camera.updateProjectionMatrix();
     const old = { target: r.getRenderTarget(), auto: r.autoClear, tone: r.toneMapping, exposure: r.toneMappingExposure, alpha: r.getClearAlpha(), color: r.getClearColor(new THREE.Color()), shadow: r.shadowMap.autoUpdate };

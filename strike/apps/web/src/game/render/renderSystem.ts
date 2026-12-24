@@ -4,12 +4,31 @@ import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
 import { SmokePass, type SmokeClouds } from './smoke';
+import { TaaPass } from './taa';
 import { GpuTimer } from './gpuTimer';
 import { ResolutionPilot } from './resolutionPilot';
 import { showAll } from './warmDraw';
 import { isSoftware, TexPacker } from './texPack';
 import { refreshMeter } from '../refreshRate';
 import type { Settings } from '../../settings';
+
+/**
+ * An Umrissen (Figuren, Rohre, Kabel) passt oft keiner der neun groben Nachbarn zum feinen Bildpunkt: Beim Hochrechnen
+ * entschied dann ein einzelner, fast schwarzer Wert, sichtbar als schwarze Punkte am Rand. Jeder Nachbar bekommt darum
+ * ein kleines Mindestgewicht, und ganz schwarz wird es nirgends (Licht kommt immer von irgendwo).
+ */
+function gentleAo(ao: N8AOPostPass) {
+  const p = ao as unknown as { configureEffectCompositer(...a: unknown[]): void; effectCompositerQuad: { material: THREE.ShaderMaterial } };
+  const build = p.configureEffectCompositer.bind(p);
+  p.configureEffectCompositer = (...a) => {
+    build(...a);
+    const m = p.effectCompositerQuad.material;
+    m.fragmentShader = m.fragmentShader
+      .replace('float weight = rangeCheck;', 'float weight = rangeCheck + 0.02;')
+      .replace('float finalAo = pow(texel.r, intensity);', 'float finalAo = max(pow(texel.r, intensity), 0.12);');
+  };
+  p.configureEffectCompositer();
+}
 
 /**
  * WebGL2-Renderer mit Post-Processing (pmndrs/postprocessing + N8AO).
@@ -45,6 +64,7 @@ export class RenderSystem {
   }
   private depthCopy: DepthCopyPass | null = null;
   private smokePass: SmokePass | null = null;
+  private taa: TaaPass | null = null;
   private smokes: SmokeClouds | null = null;
   /** Rauchwolken der aktuellen Map */
   setSmokes(c: SmokeClouds | null) {
@@ -106,7 +126,7 @@ export class RenderSystem {
   }
 
   applySettings(s: Settings) {
-    const needRebuild = s.ssao !== this.s.ssao || s.bloom !== this.s.bloom || s.effects !== this.s.effects || s.shadows !== this.s.shadows;
+    const needRebuild = s.ssao !== this.s.ssao || s.bloom !== this.s.bloom || s.effects !== this.s.effects || s.shadows !== this.s.shadows || s.aa !== this.s.aa;
     this.s = s;
     this.renderer.shadowMap.enabled = s.shadows !== 'off';
     if (needRebuild) this.rebuild();
@@ -140,12 +160,15 @@ export class RenderSystem {
       // Auflösung mit 64 Proben ab, bei rund einem Achtel der Kosten
       ao.configuration.halfRes = true;
       if (s.effects === 'high') ao.configuration.aoSamples = 32;
+      gentleAo(ao);
       this.aoPass = ao;
       this.composer.addPass(ao as unknown as Pass);
     }
     this.smokePass = new SmokePass(depthCopy.texture, this.camera, s.effects);
     this.smokePass.clouds = this.smokes;
     this.composer.addPass(this.smokePass);
+    this.taa = s.aa === 'taa' ? new TaaPass(depthCopy.texture) : null;
+    if (this.taa) this.composer.addPass(this.taa);
     if (this.vmScene && this.vmCamera) {
       this.composer.addPass(new ClearPass(false, true, false));
       this.vmPass = new RenderPass(this.vmScene, this.vmCamera);
@@ -269,13 +292,15 @@ export class RenderSystem {
     this.adapt(frameMs);
     this.renderer.info.reset();
     this.timer.begin();
-    pre?.();
     if (this.rays && this.camera) this.rays.updateSun(this.camera, this.sunDir, this.raysDef);
+    if (this.taa && this.camera) this.taa.begin(this.camera);
+    pre?.();
     // Tiefenkopie und Rauch nur, wenn sie gebraucht werden
     const smoke = this.smokes?.active ?? false;
     if (this.smokePass) this.smokePass.enabled = smoke;
-    if (this.depthCopy) this.depthCopy.enabled = smoke || this.rays !== null;
+    if (this.depthCopy) this.depthCopy.enabled = smoke || this.rays !== null || this.taa !== null;
     this.composer.render(dt);
+    if (this.taa && this.camera) this.taa.end(this.camera);
     post?.();
     this.timer.end();
   }

@@ -76,6 +76,15 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
               onChange={(v) => set({ shadows: v })}
             />
             <Select
+              label="Kantenglättung"
+              value={s.aa}
+              options={[
+                { value: 'taa', label: 'Zeitlich (glatteste Kanten, kein Flimmern)' },
+                { value: 'smaa', label: 'SMAA (nur Einzelbild)' },
+              ]}
+              onChange={(v) => set({ aa: v })}
+            />
+            <Select
               label="Effekte"
               value={s.effects}
               options={[

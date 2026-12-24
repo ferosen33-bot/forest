@@ -1,5 +1,6 @@
 import { GroundFires } from './groundFire';
 import * as THREE from 'three';
+import { MOVING } from './blending';
 import { BloodDecals } from './bloodDecals';
 import { MATERIALS, type MaterialId } from '@strike/shared';
 import { SmokeClouds } from './smoke';
@@ -283,6 +284,7 @@ export class Effects {
     geo.setAttribute('kind', new THREE.BufferAttribute(this.pKind, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true,
+      ...MOVING,
       depthWrite: false,
       vertexColors: true,
       uniforms: { scale: { value: 600 }, uLight: { value: this.lightLevel } },

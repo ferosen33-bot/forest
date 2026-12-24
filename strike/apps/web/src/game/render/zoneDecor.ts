@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Decor, type MapDef, type MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
@@ -298,7 +299,7 @@ function lampGlow(lamps: Decor[]): THREE.Mesh {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     uniforms: { uTime: AMBIENT_TIME },
     vertexShader: /* glsl */ `
 attribute vec3 axis; attribute vec2 corner; attribute vec3 dim; attribute vec3 tint;

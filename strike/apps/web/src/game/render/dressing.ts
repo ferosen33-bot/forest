@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { Solids } from './facades';
@@ -427,7 +428,7 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
       }`,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,

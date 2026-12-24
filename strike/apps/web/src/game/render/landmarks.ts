@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ThemeId } from '@strike/shared';
 import { softPulse } from './holo';
@@ -253,7 +254,7 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
         new THREE.SpriteMaterial({
           map: haloTex,
           color: new THREE.Color(0xffc98a).multiplyScalar(1.4),
-          blending: THREE.AdditiveBlending,
+          ...STEADY_GLOW,
           depthWrite: false,
           transparent: true,
           fog: false,
@@ -779,7 +780,7 @@ function holoMaterial(tex: THREE.Texture, fogK: number) {
         #endif
       }`,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: true,
@@ -817,7 +818,7 @@ function beamMaterial(fogK: number) {
         #endif
       }`,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: true,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import { FIRE, fireCells, hash32, type CollisionWorld, type FireCell, type FireSnap } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { FireField, type FireSource } from './fire';
@@ -37,7 +38,7 @@ export class GroundFires {
 
   constructor(private quality: 'low' | 'medium' | 'high', glow: THREE.Texture) {
     this.field = new FireField(MAX_FIRES * MAX_CELLS, true);
-    this.glowMat = new THREE.MeshBasicMaterial({ map: glow, color: 0xff7a26, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.glowMat = new THREE.MeshBasicMaterial({ map: glow, color: 0xff7a26, transparent: true, ...STEADY_GLOW, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     for (let i = 0; i < MAX_FIRES; i++) {
       const m = new THREE.Mesh(geo, this.glowMat.clone());

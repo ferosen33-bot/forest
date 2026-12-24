@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moving } from './blending';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS, type WeaponDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
@@ -126,6 +127,7 @@ const waiting = new Map<string, ((root: THREE.Group) => void)[]>();
 function clampRoughness(mt: THREE.MeshStandardMaterial) {
   if (mt.userData.roughClamp) return;
   mt.userData.roughClamp = true;
+  moving(mt);
   mt.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = max(roughnessFactor, 0.22);');
   };
@@ -192,7 +194,7 @@ const cache = new Map<string, THREE.MeshStandardMaterial>();
 function m(color: number, rough: number, metal: number) {
   const k = `${color}:${rough}:${metal}`;
   let x = cache.get(k);
-  if (!x) cache.set(k, (x = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })));
+  if (!x) cache.set(k, (x = moving(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }))));
   return x;
 }
 

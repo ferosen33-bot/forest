@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import type { BombsiteDef } from '@strike/shared';
 
 /**
@@ -88,7 +89,7 @@ function additive(map: THREE.Texture | null, color: number, opacity: number) {
     color,
     transparent: true,
     opacity,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     depthWrite: false,
     toneMapped: false,
     polygonOffset: true,
@@ -178,7 +179,7 @@ export function buildSiteHolo(site: BombsiteDef, groundY: number, center: { x: n
   // Schwebendes Schild (immer zur Kamera gedreht)
   const panelY = groundY + 3.1;
   const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: holoTexture(site.name, true), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    new THREE.SpriteMaterial({ map: holoTexture(site.name, true), transparent: true, opacity: 0.9, ...STEADY_GLOW, depthWrite: false, toneMapped: false }),
   );
   sprite.scale.set(1.5, 1.5, 1);
   sprite.position.set(center.x, panelY, center.z);

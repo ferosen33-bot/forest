@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MOVING } from './blending';
 import type { MapDef } from '@strike/shared';
 import { rainHeightField } from './rain';
 
@@ -27,7 +28,7 @@ export class Motes {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.PointsMaterial({ color: snow ? 0xffffff : 0xe6d3b0, size: snow ? 0.034 : 0.03, transparent: true, opacity: snow ? 0.75 : 0.4, depthWrite: false });
+    const mat = new THREE.PointsMaterial({ color: snow ? 0xffffff : 0xe6d3b0, size: snow ? 0.034 : 0.03, transparent: true, opacity: snow ? 0.75 : 0.4, depthWrite: false, ...MOVING });
     const hf = snow ? rainHeightField(map) : null;
     if (hf) {
       this.heights = new THREE.DataTexture(hf.data, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType);

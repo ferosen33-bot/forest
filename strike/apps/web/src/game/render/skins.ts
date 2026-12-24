@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moving } from './blending';
 import { SKIN_BY_ID, type SkinDef } from '@strike/shared';
 
 /**
@@ -102,7 +103,7 @@ function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.
   const key = `${src.uuid}:${skin.id}:${scale.toFixed(3)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const m = src.clone() as THREE.MeshStandardMaterial;
+  const m = moving(src.clone() as THREE.MeshStandardMaterial);
   const lin = (c: number) => new THREE.Color(c); // Color(hex) rechnet sRGB → linear (ColorManagement)
   const uniforms = {
     uSkinA: { value: lin(skin.colors[0]) },

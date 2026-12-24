@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moving, STEADY_GLOW } from './blending';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -193,7 +194,7 @@ export class BombVisual {
         color: ORANGE.clone(),
         transparent: true,
         opacity: 0.5,
-        blending: THREE.AdditiveBlending,
+        ...STEADY_GLOW,
         depthWrite: false,
         side: THREE.DoubleSide,
         toneMapped: false,
@@ -296,6 +297,7 @@ export class BombVisual {
 /** Kleines Modell für den Rücken des Trägers */
 export function createCarriedBomb(): THREE.Group {
   const g = createBombModel();
+  g.traverse((o) => (o as THREE.Mesh).isMesh && moving((o as THREE.Mesh).material as THREE.Material));
   const led = g.getObjectByName('led') as THREE.Mesh;
   // Eigenes LED-Material, damit das Blinken des Trägers die liegende Bombe nicht beeinflusst
   led.material = emissive(0xff2a14, 3);

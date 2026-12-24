@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEADY_GLOW } from './blending';
 import { hash32, type Brush, type MapDef } from '@strike/shared';
 import { Solids, type FacadeBox, type FacadeHalo, type SignQuad } from './facades';
 
@@ -320,7 +321,7 @@ export function buildGlow(quads: readonly GlowQuad[]): THREE.Mesh | null {
     map: glowTexture(),
     vertexColors: true,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    ...STEADY_GLOW,
     depthWrite: false,
     side: THREE.DoubleSide,
     polygonOffset: true,

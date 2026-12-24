@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moving } from './blending';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, clamp, hullHeight, type ActionInfo, type ReloadInfo, type WeaponDef } from '@strike/shared';
@@ -43,7 +44,7 @@ const matCache = new Map<number, THREE.MeshStandardMaterial>();
 function mat(color: number, rough = 0.85, metal = 0): THREE.MeshStandardMaterial {
   const key = color * 1000 + Math.round(rough * 100) + metal * 7;
   let m = matCache.get(key);
-  if (!m) matCache.set(key, (m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })));
+  if (!m) matCache.set(key, (m = moving(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }))));
   return m;
 }
 
@@ -53,7 +54,7 @@ const vcMats = new Map<string, THREE.MeshStandardMaterial>();
 function vcMat(rough: number, metal: number) {
   const k = `${rough}|${metal}`;
   let m = vcMats.get(k);
-  if (!m) vcMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal })));
+  if (!m) vcMats.set(k, (m = moving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }))));
   return m;
 }
 
@@ -264,7 +265,7 @@ export class CharacterModel {
       this.head.add(box(0.05, 0.04, 0.02, accent, 0.11, 0.2, -0.05));
     } else {
       // Zombie: leuchtende Augen
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: kind === 'mother' ? 0xff2a1a : 0xd8ff6a, emissiveIntensity: 3 });
+      const eyeMat = moving(new THREE.MeshStandardMaterial({ color: 0x111111, emissive: kind === 'mother' ? 0xff2a1a : 0xd8ff6a, emissiveIntensity: 3 }));
       this.head.add(box(0.035, 0.02, 0.02, eyeMat, -0.045, 0.12, -0.12));
       this.head.add(box(0.035, 0.02, 0.02, eyeMat, 0.045, 0.12, -0.12));
     }

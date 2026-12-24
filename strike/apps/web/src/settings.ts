@@ -148,6 +148,8 @@ export interface Settings {
   renderScale: number; // 0.5 .. 1.5
   dynamicResolution: boolean;
   shadows: 'off' | 'low' | 'high';
+  /** Kantenglättung: nur das einzelne Bild (smaa) oder über mehrere Bilder (taa, ruhiger und glatter) */
+  aa: 'smaa' | 'taa';
   effects: 'low' | 'medium' | 'high';
   ssao: boolean;
   bloom: boolean;
@@ -201,9 +203,9 @@ export interface Settings {
 }
 
 export const PROFILE_PRESETS: Record<GraphicsProfile, Partial<Settings>> = {
-  competitive: { renderScale: 1, shadows: 'low', effects: 'low', ssao: false, bloom: false, dynamicResolution: false },
-  balanced: { renderScale: 1, shadows: 'high', effects: 'medium', ssao: true, bloom: true, dynamicResolution: true },
-  ultra: { renderScale: 1.25, shadows: 'high', effects: 'high', ssao: true, bloom: true, dynamicResolution: true },
+  competitive: { renderScale: 1, shadows: 'low', effects: 'low', ssao: false, bloom: false, dynamicResolution: false, aa: 'smaa' },
+  balanced: { renderScale: 1, shadows: 'high', effects: 'medium', ssao: true, bloom: true, dynamicResolution: true, aa: 'taa' },
+  ultra: { renderScale: 1.25, shadows: 'high', effects: 'high', ssao: true, bloom: true, dynamicResolution: true, aa: 'taa' },
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -216,6 +218,7 @@ export const DEFAULT_SETTINGS: Settings = {
   renderScale: 1,
   dynamicResolution: true,
   shadows: 'high',
+  aa: 'taa',
   effects: 'medium',
   ssao: true,
   bloom: true,
@@ -271,6 +274,8 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(KEY);
     const parsed = raw ? JSON.parse(raw) : null;
     const s = merge(structuredClone(DEFAULT_SETTINGS), parsed);
+    // ältere Einstellungen kennen die Kantenglättung noch nicht: nach dem gewählten Profil
+    if (parsed && parsed.aa === undefined) s.aa = PROFILE_PRESETS[s.profile]?.aa ?? s.aa;
     // freie Schlüssel (merge übernimmt nur bekannte): Skins einzeln prüfen
     s.skins = sanitizeSkins(parsed?.skins);
     return s;

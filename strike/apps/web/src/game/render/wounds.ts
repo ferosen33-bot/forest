@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moving } from './blending';
 
 /**
  * Einschüsse und Blut auf den Figuren. Jede Wunde ist ein Punkt in der Ruhehaltung des Körpers; der Shader färbt
@@ -69,7 +70,7 @@ const LIGHT_GLSL = /* glsl */ `
 /** Macht ein Figuren-Material verwundbar. Alle teilen sich ein Shader-Programm, die Werte gehören zum Material. */
 export function woundable(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial & { wounds: WoundUniforms } {
   const u = makeUniforms();
-  const w = Object.assign(m, { wounds: u });
+  const w = Object.assign(moving(m), { wounds: u });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uFigLight: FIGURE_LIGHT });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWoundP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWoundP = position;');

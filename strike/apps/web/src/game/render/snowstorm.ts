@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MOVING } from './blending';
 import type { MapDef } from '@strike/shared';
 import { rainHeightField } from './rain';
 
@@ -46,6 +47,7 @@ export class Snowstorm {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
+      ...MOVING,
       depthWrite: false,
       side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
