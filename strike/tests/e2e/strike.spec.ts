@@ -358,8 +358,8 @@ test('Gruppe: Einladungslink, der Leiter startet, beide landen im selben Match u
 });
 
 test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, Sprechanzeige beim Partner', async ({ browser }) => {
-  // Zwei Browser mit Software-WebGL auf einer Maschine: 1,9 min im Gesamtlauf gemessen, die üblichen 2 min sind zu knapp
-  test.setTimeout(200_000);
+  // Zwei Browser mit Software-WebGL auf einer Maschine: bis 3,2 min gemessen
+  test.setTimeout(300_000);
   const players = await Promise.all(
     ['VoxA', 'VoxB'].map(async (base) => {
       const ctx = await browser.newContext({ permissions: ['microphone'] });
