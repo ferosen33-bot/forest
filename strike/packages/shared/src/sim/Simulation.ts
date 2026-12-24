@@ -402,10 +402,10 @@ export class Simulation {
   /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
   processCmd(p: SimPlayer, cmd: UserCmd) {
     p.lastSeq = Math.max(p.lastSeq, cmd.seq);
-    p.acted = true;
     if (cmd.yaw !== p.yaw || cmd.pitch !== p.pitch) p.turns++;
     if (cmd.buttons || p.turns > 3) {
       p.idle = 0;
+      p.acted = true;
       p.turns = Math.min(p.turns, 3);
     }
     const aim = cmd.click ? clickAim(cmd, p.yaw, p.pitch) : undefined;

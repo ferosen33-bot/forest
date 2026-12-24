@@ -98,7 +98,7 @@ export interface SimPlayer {
   protectUntil: number;
   /** Sekunden ohne eigene Eingabe, während der Spieler handeln könnte (nur Menschen) */
   idle: number;
-  /** hat seit dem (Wieder-)Verbinden schon Eingaben geschickt; vorher lädt die Seite vielleicht noch */
+  /** hat seit dem (Wieder-)Verbinden schon wirklich etwas getan; leere Befehle schickt die Seite auch, während sie noch lädt */
   acted: boolean;
   /** Drehungen seit dem Erscheinen: Die ersten stammen vom Übernehmen der Startblickrichtung, nicht vom Spieler */
   turns: number;

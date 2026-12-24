@@ -36,7 +36,7 @@ export interface ServerContext {
   readyCheckSec: number;
   /** Zeit, bis nicht erschienene Ranked-Spieler als Abbrecher gelten (s) */
   noShowSec: number;
-  /** So lange (s) darf ein lebender Spieler ohne Eingabe bleiben; Seiten, die noch nie etwas geschickt haben (Laden), länger */
+  /** So lange (s) darf ein lebender Spieler ohne Eingabe bleiben; wer seit dem Beitritt noch nichts getan hat (lädt vielleicht noch), länger */
   idleMax: number;
   idleMaxLoading: number;
   /** Tick-Zeitmessung je Raum (Lasttest, /api/metrics bei METRICS=1) */

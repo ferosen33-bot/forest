@@ -508,6 +508,14 @@ export class MatchRoom extends Room {
     this.clientForPid(d.pid)?.leave(CloseCode.CONSENTED, reason);
   }
 
+  /** Auch wer kauft, schreibt, funkt oder abstimmt, ist da */
+  private present(d: ClientData) {
+    const p = this.sim.players.get(d.pid);
+    if (!p) return;
+    p.idle = 0;
+    p.acted = true;
+  }
+
   /** 1×/s: Wer lange nichts tut, wird gewarnt und macht dann Platz */
   private checkIdle(client: Client, d: ClientData) {
     const c = getContext();
@@ -518,7 +526,7 @@ export class MatchRoom extends Room {
       this.sim.msg(`${p.name} wurde wegen Untätigkeit entfernt`);
       return this.expel(d, 'Zu lange untätig');
     }
-    const show = p.acted && p.alive && left <= 30 ? left : 0;
+    const show = p.alive && left <= 30 ? left : 0;
     if (show === (d.idleLeft ?? 0)) return;
     d.idleLeft = show;
     client.send(MSG.IDLE, { left: show });
@@ -658,6 +666,7 @@ export class MatchRoom extends Room {
       const d = this.clientsBy.get(client.sessionId);
       if (!d || typeof msg?.item !== 'string' || msg.item.length > 16) return;
       if (!c.chatLimiter.take(`buy:${client.sessionId}`, 0.25)) return;
+      this.present(d);
       this.sim.buy(d.pid, msg.item);
     });
     this.onMessage(MSG.SKINS, (client, msg: unknown) => {
@@ -693,6 +702,7 @@ export class MatchRoom extends Room {
       const d = this.clientsBy.get(client.sessionId);
       if (!d || typeof msg?.id !== 'string' || msg.id.length > 8) return;
       if (!c.chatLimiter.take(`order:${client.sessionId}`, 0.25)) return;
+      this.present(d);
       const err = this.sim.order(d.pid, msg.id);
       if (err) client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: err, kind: 'warn' }]));
     });
@@ -707,6 +717,7 @@ export class MatchRoom extends Room {
       // Steuerzeichen entfernen, Länge begrenzen. Darstellung im Client ausschließlich als Text (kein HTML).
       const text = msg.text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
       if (!text) return;
+      this.present(d);
       const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team, ...(!!msg.team && p.alive && { at: placeName(this.sim.map, p.move.pos) }) } as SimEvent;
       this.sim.events.push(ev);
     });
@@ -737,6 +748,7 @@ export class MatchRoom extends Room {
       const d = this.clientsBy.get(client.sessionId);
       const p = d && this.sim.players.get(d.pid);
       if (!p || !c.chatLimiter.take(`vote:${client.sessionId}`, 0.5)) return;
+      this.present(d);
       if (msg?.call === 'kick' || msg?.call === 'surrender' || msg?.call === 'timeout') return this.callVote(client, d, msg.call, msg.target);
       const v = this.voteOf(p.id);
       if (v && typeof msg?.yes === 'boolean' && castVote(v, p.id, msg.yes)) this.checkVotes();

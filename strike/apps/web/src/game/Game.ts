@@ -1778,7 +1778,8 @@ export class Game {
     const blocked = h.buyOpen || h.chatOpen || !!h.result;
     const cmd: UserCmd = {
       seq: this.seq++,
-      buttons: blocked ? buttons & (BTN.FORWARD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH | BTN.WALK | BTN.JUMP) : buttons,
+      // Hinter dem Ladebildschirm zählt keine Taste: Niemand läuft blind los
+      buttons: h.loading ? 0 : blocked ? buttons & (BTN.FORWARD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH | BTN.WALK | BTN.JUMP) : buttons,
       yaw: ((this.input.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
       pitch: this.input.pitch,
       viewTick: !this.clock.ready ? 0 : Math.max(0, this.renderTick(performance.now())),

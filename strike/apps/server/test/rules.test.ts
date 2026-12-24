@@ -165,8 +165,23 @@ describe('Ranked', () => {
     await until(() => ps[0].snap!.r.phase === 'freeze', 4000, 'Kaufphase');
     expect(me.idle).toBe(0); // zählt erst, wenn gespielt wird
     mode.phaseEnd = 0;
+    await until(() => ps[0].snap!.r.phase === 'live', 4000, 'Runde läuft');
+    // Hinter dem Ladebildschirm schickt die Seite schon leere Befehle: bis zur ersten echten Eingabe gilt die längere Frist
+    me.idle = 40;
+    await new Promise((res) => setTimeout(res, 2200));
+    expect(ps[0].left).toBeUndefined();
+    expect(me.acted).toBe(false);
+    ps[0].play = 'move';
+    await until(() => me.acted && me.idle < 0.5, 3000, 'erste Eingabe stellt die Uhr zurück');
+    ps[0].play = 'idle';
+    await until(() => ps[0].idle.at(-1) === 0, 3000, 'Warnung verschwindet');
+    ps[0].idle.length = 0;
     await until(() => ps[0].idle.length, 6000, 'Warnung');
     expect(ps[0].idle[0]).toBeGreaterThan(25);
+    // Wer schreibt oder abstimmt, ist da
+    me.idle = 20;
+    ps[0].room.send(MSG.CHAT, { text: 'bin da' });
+    await until(() => me.idle < 5, 3000, 'Chat zählt als Lebenszeichen');
     expect(other.idle).toBeLessThan(0.5);
     me.idle = 31;
     await until(() => ps[0].left, 5000, 'entfernt');
