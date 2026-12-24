@@ -18,7 +18,7 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
 | `npm test` (Vitest) | 988 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12., Stand f2db39a) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (20,9 min, Stand 4bff894, 24.12.). Davor waren am selben Tag drei Gesamtläufe nicht grün (16/18, 16/18, 17/18). Ursachen: Untätigkeitsregel beim Laden, zu kurze Wartezeit im Freunde-Spiel und zu enges Hörfenster der Sprechanzeige (im Code behoben) sowie zwei zu knappe Zeitgrenzen in den Tests |
+| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (21,0 min, Stand f2db39a, 24.12.) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 24.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
