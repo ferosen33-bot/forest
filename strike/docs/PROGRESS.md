@@ -16,12 +16,12 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
-| `npm test` (Vitest) | 909 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12.) |
+| `npm test` (Vitest) | 963 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12., Stand 71f1e43) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
 | `npm run test:e2e` (Playwright, Chromium) | Gesamtlauf 15/16 (13,7 min), Stand 3b16d5e, 24.12., darunter der neue Test „Stillstehende Seite“ und der Voice-Test. „Ranked (1v1)“ scheiterte an 5 s Wartezeit bei der Anmeldung (zwei Browser ohne Grafikkarte; die Geschwistertests hatten schon 20 s); nach dem Angleichen 2/2 bestanden, der Gesamtlauf wurde danach nicht wiederholt |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (23.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 23.12.) |
-| Lasttest lokal, 20 s, mit fester Spieler-Kollision | 10 Ranked ↓ 64 kbit/s, 24 Zombie Escape ↓ 201 kbit/s je Client; Tick Ø 0,94 / 1,10 ms, p99 2,5 / 3,2 ms, kein Tick über 15,6 ms (23.12.) |
+| Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
 | `npm run build` | erfolgreich (24.12., Offline-Build: JS-Bundle 2,55 MB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
@@ -377,12 +377,12 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungstest auf NEON mit den neuen Figuren und Waffen wiederholen (Ausgangswert Ø 136 FPS, 1 % low 71): Dort sind Spielcode und Grafikkarte in den langsamsten Bildern gleich stark ausgelastet.
+1. Leistungstest auf DUSTFRONT und NEON auf der RTX 2070 wiederholen (Ausgangswerte vor HD-Texturen, feinem Licht, Glas und Kantenglättung: Dustfront Ø 144 FPS; Neon Ø 136 FPS, 1 % low 71).
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN ist im Docker-Stack vorbereitet (lokal geprüft) – Test mit echten Mikrofonen über das Internet auf einem echten Host. Anti-Cheat danach: Prüf-Oberfläche und Kalibrierwerkzeug sind da – Schwelle an geprüften echten Fällen festlegen, Kennzahlen je Konto über mehrere Matches sammeln (in einem Match reichen die Daten selten).
 3. Bandbreite ist gesenkt (Zombie Escape ~202, Ranked ~64–79 kbit/s je Client, lokal gemessen): Lasttest über echtes Internet wiederholen.
-4. Bots: Seitenbalance neu einstellen. Seit den neuen Zeiten beim Ziehen und Nachladen liegt sie nicht mehr bei 44–54 % Angreifersiegen. Gemessen am 24.12. (10 Matches je Map, 106–121 Runden, nur Bots), ohne → mit Glas: Dustfront 35 → 40 %, Ironworks 47 → 45 %, Neon 60 → 60 %, Frostline 29 → 42 %. Danach mit Menschen testen.
-5. Saisons: Wechsel ist manuell (Prüf-Oberfläche) – optional Zeitplan. Belohnungen für Ränge und Saisons sind eingebaut, aber noch mit keiner echten Saison durchgespielt.
-6. Maps: Bäume/Hecken in größerer Zahl; Autos auch auf IRONWORKS (dort fehlen Gehwege für die automatische Platzierung).
-7. Audio: Hall und Verdeckung mit Kopfhörern anhören und die Pegel nach Gehör nachstellen (hier nur gemessen, nicht gehört).
+4. Bots: Seitenbalance mit Menschen prüfen (nur Bots: 42–47 % Angreifersiege). Frostline ist mit 42 % am stärksten verteidigerlastig.
+5. Saisons: Wechsel ist manuell (Prüf-Oberfläche) – optional Zeitplan. Eine Saison ist mit erfundenen Konten durchgespielt, mit echten Spielern noch nicht.
+6. Maps: weitere einzigartige Orte statt wiederholter Bausätze, vor allem in den Wohnstraßen von NEON und DUSTFRONT.
+7. Audio: Pegel, Raumhall und Verdeckung mit Kopfhörern anhören und nach Gehör nachstellen (hier nur gemessen, nicht gehört).
 8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.
 9. Online-Beitritt auf langsamen Rechnern: behoben am 24.12. (siehe oben). Grenze: Steht die Seite länger als 180 s still, trennt der Server sie weiterhin; verpasste Ereignisse aus der Pause (Kills, Geräusche) werden nicht nachgereicht, nur der aktuelle Stand.
