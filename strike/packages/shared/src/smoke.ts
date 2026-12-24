@@ -170,7 +170,7 @@ export class SmokeVolume {
         nk = k + (axis === 2 ? 1 : 0);
       if (i < 0 || j < 0 || k < 0 || ni >= SMOKE_NX || nj >= SMOKE_NY || nk >= SMOKE_NZ) return false;
       const f = idx(i, j, k) * 3 + axis;
-      if (!face[f]) face[f] = world.lineOfSight(at(i, j, k), at(ni, nj, nk)) ? 2 : 1;
+      if (!face[f]) face[f] = world.lineOfSight(at(i, j, k), at(ni, nj, nk), true) ? 2 : 1;
       return face[f] === 2;
     };
     const diag = (i: number, j: number, k: number, a: 0 | 2, da: number, b: 1 | 2, db: number): boolean => {

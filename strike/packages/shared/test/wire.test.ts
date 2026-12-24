@@ -43,7 +43,7 @@ function expectSame(got: Snapshot, want: Snapshot) {
     expect(got[k]?.length ?? 0).toBe(want[k]?.length ?? 0);
     got[k]?.forEach((a, i) => a.forEach((v, j) => expect(Math.abs((v as number) - (want[k]![i][j] as number))).toBeLessThan(0.0051)));
   }
-  for (const k of ['dw', 'doors', 'tg'] as const) expect(got[k] ?? null).toEqual(want[k] ?? null);
+  for (const k of ['dw', 'doors', 'tg', 'gl'] as const) expect(got[k] ?? null).toEqual(want[k] ?? null);
 }
 /** Ereignis nach der Leitung: gleiche Felder, Zahlen auf 1 cm genau */
 function near(a: SimEvent, b: SimEvent) {
@@ -87,6 +87,7 @@ describe('Leitungsformat der Snapshots', () => {
     const smoke = (p: SimPlayer) => (sim as unknown as { throwGrenade(p: SimPlayer, kind: 'smoke', lob: boolean): void }).throwGrenade(p, 'smoke', false);
     let mates = 0;
     for (let t = 0; t < 64 * 100; t++) {
+      if (!zombie && t === 64 * 42) sim.glass.hit(1, 999, sim.map.panes![1].min, { x: 1, y: 0, z: 0 }, sim.time);
       if (!zombie && t === 64 * 40) smoke([...sim.players.values()].find((p) => p.alive)!);
       sim.step();
       const ev = sim.takeEvents();

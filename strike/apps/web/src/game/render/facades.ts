@@ -1735,10 +1735,8 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
   return r;
 }
 
-/** Baut die Fassaden einer Map als wenige zusammengefasste Meshes. */
-export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; panes: FacadePane[]; spots: FacadeSpot[]; plan: ReturnType<typeof facadePlan> } {
-  const group = new THREE.Group();
-  group.name = 'facades';
+/** Alle Bauteile einer Map, nach Material zusammengefasst, und ihre Fensterscheiben (ohne Materialien, auch für Tests) */
+export function facadeGeometry(map: MapDef, detail: number) {
   const plan = facadePlan(map);
   let boxes = plan.boxes;
   // geringe Detailstufe: nur die großen Formen (keine Lamellen/Sprossen/Gitter)
@@ -1753,12 +1751,24 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     if (!buf) bufs.set(b.mat, (buf = new Buf(b.mat === 'roll' ? matScale('container_red') : SURF[b.mat] ? matScale(SURF[b.mat]!) : 1, b.mat === 'roll', b.mat === 'room' || b.mat === 'glass')));
     buf.box(b);
   }
-  const geometries: THREE.BufferGeometry[] = [];
+  const parts: [FacadeMat, THREE.BufferGeometry][] = [];
   const panes: FacadePane[] = [];
   for (const [m, buf] of bufs) {
     if (!buf.pos.length) continue;
     const geo = buf.build();
     for (const p of buf.panes) panes.push({ ...p, attr: geo.getAttribute('pane') as THREE.BufferAttribute });
+    parts.push([m, geo]);
+  }
+  return { plan, boxes: boxes.length, parts, panes };
+}
+
+/** Baut die Fassaden einer Map als wenige zusammengefasste Meshes. */
+export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: number): { group: THREE.Group; boxes: number; geometries: THREE.BufferGeometry[]; panes: FacadePane[]; spots: FacadeSpot[]; plan: ReturnType<typeof facadePlan> } {
+  const group = new THREE.Group();
+  group.name = 'facades';
+  const { plan, boxes, parts, panes } = facadeGeometry(map, detail);
+  const geometries: THREE.BufferGeometry[] = [];
+  for (const [m, geo] of parts) {
     const mesh = new THREE.Mesh(geo, material(m, quality));
     mesh.name = `brushes:facade:${m}`;
     mesh.receiveShadow = m !== 'lit' && m !== 'room';
@@ -1780,5 +1790,5 @@ export function buildFacades(map: MapDef, quality: 'low' | 'high', detail: numbe
     group.add(mesh);
     geometries.push(geo);
   }
-  return { group, boxes: boxes.length, geometries, panes, spots: plan.spots, plan };
+  return { group, boxes, geometries, panes, spots: plan.spots, plan };
 }

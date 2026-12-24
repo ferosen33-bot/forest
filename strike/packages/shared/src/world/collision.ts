@@ -503,14 +503,14 @@ export class CollisionWorld {
   }
 
   /** Freie Sichtlinie zwischen zwei Punkten (Gitter/Zäune blockieren Sicht nicht). */
-  lineOfSight(a: Vec3, b: Vec3): boolean {
+  lineOfSight(a: Vec3, b: Vec3, stopAtPanes = false): boolean {
     const dx = b.x - a.x,
       dy = b.y - a.y,
       dz = b.z - a.z;
     const len = Math.hypot(dx, dy, dz);
     if (len < 1e-6) return true;
     const d = { x: dx / len, y: dy / len, z: dz / len };
-    return this.raycast(a, d, len, { ignoreShootThrough: true }) === null;
+    return this.raycast(a, d, len, { ignoreShootThrough: true, stopAtPanes }) === null;
   }
 
   static surfaceOf(mat: MaterialId) {
