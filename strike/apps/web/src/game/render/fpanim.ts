@@ -196,16 +196,16 @@ function turn(x: number, y: number, z: number, out: THREE.Quaternion) {
 const _t = { q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3() };
 /**
  * Waffe und Hände um `T` (Raum des Skeletts) bewegen, die Schultern bleiben, wo sie sind: Der Ellbogen weicht aus.
- * `both` = beide Hände halten die Waffe, sonst nur die rechte. Reicht der Arm nicht, wird der (nie sichtbare) Oberarm
+ * `arms` = welche Hände mitgehen; ohne `gun` bewegen sich nur die Hände. Reicht der Arm nicht, wird der (nie sichtbare) Oberarm
  * länger; würde die Schulter mitgehen, käme das offene Ärmelende ins Bild.
  */
-export function turnHands(bones: readonly THREE.Object3D[], gun: THREE.Object3D, T: THREE.Matrix4, both: boolean) {
+export function turnHands(bones: readonly THREE.Object3D[], gun: THREE.Object3D | null, T: THREE.Matrix4, arms: 'both' | 'r' | 'l') {
   T.decompose(_t.p, _t.q, _t.s);
   const k = Math.min(1, 2 * Math.acos(Math.min(1, Math.abs(_t.q.w))) / 0.5);
-  gun.position.applyMatrix4(T);
-  gun.quaternion.premultiply(_t.q);
+  gun?.position.applyMatrix4(T);
+  gun?.quaternion.premultiply(_t.q);
   const swing = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
-  for (const i of both ? [0, ARM_JOINTS.length / 2] : [ARM_JOINTS.length / 2]) {
+  for (const i of arms === 'both' ? [0, ARM_JOINTS.length / 2] : [arms === 'l' ? 0 : ARM_JOINTS.length / 2]) {
     const [arm, elbow, wrist] = [bones[i], bones[i + 1], bones[i + 2]];
     if (!arm || !elbow || !wrist) continue;
     const rest = ((elbow.userData.rest as THREE.Vector3 | undefined) ??= elbow.position.clone());

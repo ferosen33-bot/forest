@@ -9,6 +9,7 @@ import type { ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
 import { flashAtlas, shuffleFlash } from './flash';
 import { kickOf, Shock } from '../recoil';
+import { Stride } from './stride';
 
 /** Halbe Kantenlänge des Bereichs um Hände und Waffe, der sich selbst beschattet (m) */
 const SHADE = 0.55;
@@ -61,6 +62,8 @@ export const verticalFov = (f: number) => (Math.atan(Math.tan((f * Math.PI) / 36
 
 const { smoothstep } = THREE.MathUtils;
 const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _e = new THREE.Euler();
+
+const motionMatrix = (m: THREE.Matrix4, [rx, ry, rz, x, y, z]: number[]) => m.makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z);
 
 /** Lage des Griffs im Bild: rechts, unten, vor dem Auge (cm); Neigung, Drehung nach innen, Verkanten (Grad) */
 type Place = [number, number, number, number?, number?, number?];
@@ -122,7 +125,7 @@ export class Viewmodel {
   private sinceShot = 9;
   private cycled = true;
   private flashSize = 1;
-  private bobT = 0;
+  private stride = new Stride();
   private lastYaw = 0;
   private lastPitch = 0;
   private swayX = 0;
@@ -134,7 +137,6 @@ export class Viewmodel {
   /** Sekunden, seit der Stift gezogen wird */
   private pinT = 0;
   private wasOnGround = true;
-  private wasMoving = 0;
   private duck = 0;
   /** zählt Bewegungen, damit dieselbe zweimal hintereinander neu beginnt */
   private serial = 0;
@@ -485,14 +487,14 @@ export class Viewmodel {
     this.idleT += dt;
     // Ruhe: leises Atmen der Hände, langsam hin und her
     const A = P.clip('ambient');
-    if (A && this.wasMoving < 0.1) {
+    if (A && this.stride.go < 0.1) {
       const len = P.length('ambient'), x = 0.5 - 0.5 * Math.cos((this.idleT / (len * 5)) * Math.PI);
       return { key: 'idle', frame: A[0] + (A[1] - A[0]) * 0.5 * x, fade: 0.25, range: A, rate: 0 };
     }
     return stillFrame('still', P.clip('idle')![0], 0.25);
   }
 
-  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
+  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Tempo nach rechts (m/s) */ side?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
     const ahead = s.ahead ?? 0;
     const lock = gun.drawEnd - gun.time - ahead;
     // Der geworfene Typ ist schon aus dem Inventar, sein Wurf läuft aber noch zu Ende
@@ -543,12 +545,11 @@ export class Viewmodel {
       this.rotSpring.vel.x -= 3;
     }
     this.wasOnGround = s.onGround;
-    // Laufen: Achter-Bewegung
     // (Tempo und Ducken ändern sich nur je Tick, deshalb weich nachgeführt)
-    const sp = (this.wasMoving += (clamp(s.speed / 6.2, 0, 1.2) * (s.onGround ? 1 : 0.15) - this.wasMoving) * (1 - Math.exp(-dt * 22)));
     this.duck += (s.duck - this.duck) * (1 - Math.exp(-dt * 22));
-    this.bobT += dt * (5.5 + sp * 5.5) * (sp > 0.05 ? 1 : 0.2);
-    const bobAmp = s.bob ? 0.0105 * sp : 0;
+    const own = def?.category === 'knife' || def?.category === 'grenade';
+    const busy = this.sinceShot < 0.6 || loading || this.drawT.t < this.drawLock || this.slash < 0.7 || this.throwT < 0.9 || this.pinT > 0;
+    const run = this.stride.update(dt, { ...s, ready: busy, light: own || this.zombie });
     const breathe = Math.sin(t * 1.4) * 0.0016;
     // Schwanken durch Mausbewegung (Waffe hängt der Blickrichtung nach)
     let dyaw = s.yaw - this.lastYaw;
@@ -566,20 +567,28 @@ export class Viewmodel {
     if (this.sinceShot > 0.13) this.heat *= Math.exp(-dt * 9);
     this.held += (this.heat - this.held) * (1 - Math.exp(-dt / 0.05));
     const pos = this.zombie ? new THREE.Vector3() : this.pivot.clone().add(this.offset);
-    pos.x += Math.sin(this.bobT) * bobAmp + this.swayX * 0.4;
-    pos.y += Math.sin(this.bobT * 2) * bobAmp * 0.55 + breathe - this.swayY * 0.4 - this.duck * 0.012;
+    pos.x += this.swayX * 0.4;
+    pos.y += breathe - this.swayY * 0.4 - this.duck * 0.012;
     pos.addScaledVector(this.posSpring.v, 0.12);
-    pos.z += K.back.v + this.held * 0.012 + sp * 0.012;
+    pos.z += K.back.v + this.held * 0.012;
     pos.y += K.up.v - this.held * 0.004;
     let rx = this.rotSpring.v.x * 0.045 + breathe * 2 + K.pitch.v + this.held * 0.018,
       ry = this.swayX * 0.9 + this.rotSpring.v.y * 0.02 + K.yaw.v,
-      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + Math.sin(this.bobT) * bobAmp * 1.6 + K.roll.v;
+      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + K.roll.v;
     // Nachladen: Waffe etwas ins Bild heben, damit das Magazin zu sehen ist
     // Ziehen: von unten ins Bild, nie schon im ersten Bild sichtbar
     const rise = def?.category === 'grenade' ? 0 : Math.max(0, 1 - this.drawT.t / 0.16);
     pos.y -= 0.12 * rise * rise;
     this.lift += ((loading && now < L.len * 0.8 ? 1 : 0) - this.lift) * (1 - Math.exp(-dt * 9));
     pos.y += 0.022 * smoothstep(this.lift, 0, 1);
+    if (this.zombie) {
+      rx += run[0];
+      ry += run[1];
+      rz += run[2];
+      pos.x += run[3];
+      pos.y += run[4];
+      pos.z += run[5];
+    }
     if (this.zombie && this.slash < 0.45) {
       const k = Math.sin((this.slash / 0.45) * Math.PI) * 0.08;
       ry += k * 1.1;
@@ -597,17 +606,15 @@ export class Viewmodel {
     } else if (this.player && this.weapon) {
       if (this.hands) {
         this.player.apply(this.hands.bones, this.weapon, this.parts);
-        // Ansehen: Hände und Waffe drehen sich um den Griff, die Schultern bleiben
+        // Laufen und Ansehen: Hände und Waffe drehen sich um den Griff, die Schultern bleiben und die Ellbogen geben nach
         const want = this.inspectT < INSPECT && def ? inspectView(this.inspectT / INSPECT, def.category) : null, k = 1 - Math.exp(-dt * 22);
-        let sum = 0;
-        for (let i = 0; i < 6; i++) sum += Math.abs((this.look[i] += ((want?.[i] ?? 0) - this.look[i]) * k));
-        if (sum > 1e-3) {
-          const [rx, ry, rz, x, y, z] = this.look;
-          _m1.makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z);
-          this.rig.updateMatrix();
-          _m2.copy(this.rig.matrix).invert().multiply(_m1).multiply(this.rig.matrix);
-          turnHands(this.hands.bones, this.weapon, _m2, def?.category !== 'knife' && def?.category !== 'grenade');
-        }
+        const M = motionMatrix(_m2, run);
+        for (let i = 0; i < 6; i++) this.look[i] += ((want?.[i] ?? 0) - this.look[i]) * k;
+        M.multiply(motionMatrix(_m1, this.look));
+        this.rig.updateMatrix();
+        const inv = _m1.copy(this.rig.matrix).invert();
+        turnHands(this.hands.bones, this.weapon, M.premultiply(inv).multiply(this.rig.matrix), own ? 'r' : 'both');
+        if (own) turnHands(this.hands.bones, null, motionMatrix(M, this.stride.left).premultiply(inv).multiply(this.rig.matrix), 'l');
       }
       // Granate verlässt die Hand kurz nach dem Loslassen
       this.weapon.visible = this.throwT < RELEASE || this.throwT >= 9 || def?.category !== 'grenade';

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { reloadSeconds, type ReloadInfo, type WeaponDef } from '@strike/shared';
 import { FpPlayer, SoftClock, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, type Frame, type ReloadPlan } from './fpanim';
+import { GRIP_FIT } from './gripFit';
 import { buildWeaponModel } from './weaponModels';
 
 /**
@@ -54,6 +55,8 @@ export class CharGun {
     private readonly skin: string | undefined,
     /** zusammengefasstes Modell am Waffenhalter */
     private readonly whole: THREE.Group,
+    /** Figur (die Handschuhe sind verschieden dick) */
+    private readonly figure = 'aegis',
   ) {}
 
   /** gibt es schon die Fassung mit einzelnen Teilen? */
@@ -78,7 +81,8 @@ export class CharGun {
       const d = fpData(this.def.id);
       if (!d) return { tilt: 0, right: { ...REST, p: REST.p.clone() }, left: null };
       this.player = new FpPlayer(d);
-      this.rest = this.hands();
+      this.raw = this.hands();
+      this.rest = this.fitted(this.raw);
     }
     const P = this.player, m = P.d.meta, def = this.def;
     const cycle = !reload && m.clips.cycle ? shotFrame(P.d, this.shotAge, def.fireInterval, false) : null;
@@ -96,7 +100,7 @@ export class CharGun {
       const f: Frame = (reload && reloadFrame(P.d, def, t, reload.empty, reload.n)) || cycle || stillFrame('idle', m.clips.idle![0], 0.15);
       P.update(dt, f);
       this.settle = active ? 0.2 : this.settle - dt;
-      hands = this.hands();
+      hands = this.fitted(this.hands());
       if (on) this.move();
     }
     if (reload && on) this.fall(reloadPlan(def, reload.empty, reload.n), t);
@@ -105,6 +109,20 @@ export class CharGun {
     else if (t > this.lastT || t < this.lastT - 0.6) this.lastT = t;
     const copy = (g: Grasp | null) => g && { p: g.p.clone(), q: g.q.clone(), c: g.c };
     return { tilt: r < 0 ? 0 : ss(r, 0, 0.15) * (1 - ss(r, 0.85, 1)), right: copy(hands.right)!, left: copy(hands.left) };
+  }
+
+  /** Haltung aus der Ego-Ansicht, noch nicht an die größeren Hände der Figuren angepasst */
+  raw: { right: Grasp; left: Grasp | null } | null = null;
+
+  /** Finger und Handfläche an die Waffe legen, solange die Hand an ihrem Griff ist */
+  private fitted(h: { right: Grasp; left: Grasp | null }) {
+    const F = GRIP_FIT[this.figure]?.[this.def.id], raw = this.raw!;
+    const lay = (g: Grasp, home: Grasp, [d, c]: number[][]): Grasp => {
+      const w = 1 - ss(g.p.distanceTo(home.p), 0.012, 0.06);
+      if (w <= 0) return g;
+      return { p: g.p.clone().add(_d.fromArray(d).multiplyScalar(w)), q: g.q, c: g.c.map((v, i) => v + (c[i] - home.c[i]) * w) };
+    };
+    return { right: F ? lay(h.right, raw.right, F.r) : h.right, left: h.left && raw.left && F?.l ? lay(h.left, raw.left, F.l) : h.left };
   }
 
   /** Hände im Raum des Waffenhalters */
@@ -142,6 +160,7 @@ export class CharGun {
 }
 
 const HIDDEN = new THREE.Object3D();
+const _d = new THREE.Vector3();
 const middles = new WeakMap<THREE.BufferGeometry, THREE.Vector3>();
 /** Kopie eines Waffenteils in der Welt, Ursprung in seiner Mitte (alle Teile teilen sich die Punktliste der Waffe) */
 function loose(part: THREE.Mesh, world: THREE.Object3D): THREE.Group {

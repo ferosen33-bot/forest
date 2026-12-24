@@ -163,7 +163,7 @@ describe('Waffe ansehen', () => {
         show(m.clips.idle![0]);
         const [rx, ry, rz, px, py, pz] = inspectView(x, w.category);
         const T = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px / m.unit, py / m.unit, pz / m.unit);
-        turnHands(hands.bones, gun, T.premultiply(PI2).multiply(PI2), true);
+        turnHands(hands.bones, gun, T.premultiply(PI2).multiply(PI2), 'both');
         rig.updateMatrixWorld(true);
         [rel('R_wrist'), rel('L_wrist')].forEach((p, i) => expect(p.distanceTo(before[i]) * w.visual.length, `${w.id} ${x} Hand ${i}`).toBeLessThan(0.002));
         expect(at('L_arm').y, w.id).toBeLessThan(sh);

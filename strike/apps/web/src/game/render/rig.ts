@@ -308,9 +308,15 @@ const soleHeight = (h: number, reach: number) => (h <= 0.03 ? h : 0.03 + (0.02 +
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _leanE = new THREE.Euler();
-const POSED = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`clavicle_${s}`, `upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`])];
+const POSED = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`clavicle_${s}`, `upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`])];
 /** locker gekrümmte Finger der freien Hand (Reihenfolge wie Grip.c) */
 const RELAXED = [16, 24, 14, 22, 28, 18, 28, 32, 20, 34, 36, 22, 8, 14, 12, 0, 0];
+
+/** Brustdrehung im Gewehranschlag (rad) */
+const BLADE = 0.42;
+const SPINE = ['spine_01', 'spine_02', 'spine_03'] as const;
+/** Brust und Kopf im ruhigen Stand (Körperraum): Ausgangshaltung mit Waffe in jeder Bewegung */
+let stance: { chest: THREE.Quaternion; head: THREE.Quaternion } | null = null;
 
 const _attachM = new THREE.Matrix4();
 const _attachQ = new THREE.Quaternion();
@@ -436,6 +442,13 @@ export class RigCharacter {
       this.act.set(name, a);
       this.w.set(name, 0);
     }
+    if (!stance) {
+      this.blend({ 'idle:lo': 1, 'idle:up': 1 }, 0);
+      this.animate(0);
+      this.object.updateMatrixWorld(true);
+      stance = { chest: this.bones.spine_03.getWorldQuaternion(new THREE.Quaternion()), head: this.bones.Head.getWorldQuaternion(new THREE.Quaternion()) };
+      this.blend({}, 0);
+    }
   }
 
   /** Einfachere Fassung für die Ferne */
@@ -549,8 +562,13 @@ export class RigCharacter {
     }
     // ---------------- Oberkörper
     if (!s.zombie && !s.planting) {
-      // Oberkörper aus der Laufanimation (Atmen/Wippen); Arme greift danach die IK an die Waffe
-      T[!s.onGround ? 'jump:up' : moving ? (s.speed > 2.2 ? 'run:up' : 'walk:up') : 'idle:up'] = 1;
+      // Mit Waffe im Anschlag ruht der Oberkörper (steady); nur die freie Hand schwingt beim Laufen mit
+      const swing = moving && (s.armed === 'melee' || s.armed === 'none');
+      if (!s.onGround) T['jump:up'] = 1;
+      else if (swing) {
+        T[s.speed > 2.2 ? 'run:up' : 'walk:up'] = 0.7;
+        T['idle:up'] = 0.3;
+      } else T['idle:up'] = 1;
     }
     this.blend(T, dt);
     this.upright = this.w.get('run:lo')!;
@@ -561,9 +579,9 @@ export class RigCharacter {
     this.object.rotation.set(0, Math.PI - legs, 0);
     this.lean(s, dt);
     this.object.updateMatrixWorld(true);
-    if (this.upright > 0.01) this.legs(this.upright, s.zombie ? 1 : this.reach);
     const B = this.bones;
-    if (legs !== 0) for (const n of ['spine_01', 'spine_02', 'spine_03']) rotateBoneAxis(B[n], UP, legs / 3);
+    if (Math.abs(legs) > 0.01) this.hips(legs * 0.45);
+    if (this.upright > 0.01) this.legs(this.upright, s.zombie ? 1 : this.reach);
     // Treffer-Zucken klingt schnell ab (additiv auf die Blickneigung)
     const F = this.fl;
     const k = Math.exp(-dt * 9);
@@ -582,13 +600,10 @@ export class RigCharacter {
       }
       return;
     }
+    this.measureStep(dt);
+    this.steady(s, root, dt);
     // Blickneigung: Brust/Hals/Kopf nach rechts-Achse des Körpers drehen
     const p = s.pitch;
-    // Der Laufzyklus beugt sich weit vor: mit der Waffe im Anschlag aufrechter
-    if (this.upright > 0.01) {
-      rotateBoneAxis(B.spine_01, right, this.upright * 0.3);
-      rotateBoneAxis(B.neck_01, right, -this.upright * 0.15);
-    }
     rotateBoneAxis(B.spine_02, right, p * 0.22 + F.back * 0.5);
     rotateBoneAxis(B.spine_03, right, p * 0.25 + F.back * 0.6);
     rotateBoneAxis(B.neck_01, right, p * 0.18);
@@ -626,18 +641,39 @@ export class RigCharacter {
     root.worldToLocal(chest);
     const pistol = s.armed === 'pistol';
     const melee = s.armed === 'melee';
-    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.105, 0.12, -0.31);
+    const off = pistol ? new THREE.Vector3(0.05, 0.1, -0.46) : melee ? A.off.clone() : new THREE.Vector3(0.105, 0.12, -0.345);
     off.z += K * 0.034 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
     if (A.dip) off.add(_v2.set(0, -0.26, 0.06).multiplyScalar(A.dip));
+    // Laufen: Waffe wippt im Schritt mit und hängt beim Rennen etwas tiefer, solange nicht geschossen wird
+    const ready = s.firing || this.pull < 0.6 || tilt > 0 ? 1 : 0;
+    this.raised += (ready - this.raised) * (1 - Math.exp(-dt * (ready ? 22 : 5)));
+    const low = melee ? 0 : this.upright * (1 - this.raised);
+    const calm = 1 - 0.7 * this.raised;
+    off.x += this.step * 0.012 * calm;
+    off.y += this.beat * 0.022 * calm - low * 0.05;
+    if (melee) off.add(_v2.set(-0.02, 0.02, -0.07).multiplyScalar(this.step * this.upright));
     const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + K * (pistol ? 0.13 : 0.035), tilt * 0.2 + this.kickSide * K, -tilt * 0.45));
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(_v2.set(1, 0, 0), p);
+    aimQ.multiply(_q1.setFromEuler(_leanE.set(-this.beat * 0.03 * calm - low * 0.1, this.step * 0.025 * calm + low * 0.06, -this.step * 0.04 * calm, 'XYZ')));
     if (melee) aimQ.multiply(_q1.setFromEuler(A.rot));
     if (A.dip) aimQ.multiply(_q1.setFromAxisAngle(_v2.set(1, 0, 0), -0.6 * A.dip));
     off.applyQuaternion(pitchQ);
     this.weaponHolder.position.copy(chest).add(off);
     this.weaponHolder.quaternion.copy(aimQ);
     this.weaponHolder.updateMatrixWorld(true);
+    if (s.gun?.left && !melee) {
+      // Liegt der vordere Griff zu weit weg, kommt die Waffe näher heran, statt dass der linke Arm durchgestreckt ist
+      const sh = B.upperarm_l.getWorldPosition(_v1), el = B.lowerarm_l.getWorldPosition(_v2);
+      const arm = sh.distanceTo(el) + el.distanceTo(B.hand_l.getWorldPosition(_v3));
+      const far = sh.distanceTo(this.weaponHolder.localToWorld(_v3.copy(s.gun.left.p))) / arm - 0.9;
+      // weicher Einsatz, damit nichts ruckt
+      const pull = Math.min(0.1, far > 0 ? (far * far) / (far + 0.03) : 0) * arm;
+      if (pull > 1e-4) {
+        this.weaponHolder.position.add(_v3.set(0, 0, pull / root.getWorldScale(_v2).x).applyQuaternion(aimQ));
+        this.weaponHolder.updateMatrixWorld(true);
+      }
+    }
     // Hände an die Waffe (IK); Ellbogen nach unten/außen
     const bodyPt = (x: number, y: number, z: number) => root.localToWorld(new THREE.Vector3(x, y, z));
     const holdQ = this.weaponHolder.getWorldQuaternion(new THREE.Quaternion());
@@ -655,9 +691,12 @@ export class RigCharacter {
       const from = B[`upperarm_${side}`].getWorldPosition(new THREE.Vector3()).sub(cl.getWorldPosition(_v5));
       const reach = to.clone().sub(_v5).normalize().multiplyScalar(from.length());
       rotateBoneWorld(cl, from, reach.lerp(from, 1 - SHRUG).clone());
+      const q = holdQ.clone().multiply(g.q);
+      // Ellbogen in die Verlängerung der Hand schieben, dann knickt das Handgelenk am wenigsten
+      pole.lerp(_v5.set(0, -0.8, 0).applyQuaternion(q).add(to), 0.5);
       solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, to, pole);
       this.arms.align(side);
-      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(holdQ).multiply(g.q));
+      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
       curl(side, g.c, grip);
       hand.updateMatrixWorld(true);
     };
@@ -665,9 +704,11 @@ export class RigCharacter {
     // Zum Ausholen über Kopf zeigt der Ellbogen nach außen statt nach unten
     const over = melee ? Math.max(0, Math.min(1, A.off.y / 0.3)) : 0;
     const grip = melee ? s.gun.right : { ...s.gun.right, c: this.trigger(s.gun.right.c) };
-    place('r', grip, bodyPt(chest.x + 0.75 + over * 0.45, chest.y - 1.2 + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
+    const out = s.armed === 'gun' ? 0.35 : 0;
+    place('r', grip, bodyPt(chest.x + 0.75 + out + over * 0.45, chest.y - 1.2 + out + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
     if (melee) {
-      curl('l', RELAXED, 1);
+      // beim Rennen eine lockere Faust statt gespreizter Finger
+      curl('l', RELAXED, 1 + 0.9 * this.upright);
       // freie Hand: Stift ziehen, Gegengewicht beim Ausholen
       if (A.leftW > 0.01) {
         const hand = B.hand_l.getWorldPosition(new THREE.Vector3());
@@ -678,6 +719,78 @@ export class RigCharacter {
     }
     if (!s.gun.left) return;
     place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
+  }
+
+  /**
+   * Oberkörper beim Laufen: Die Aufnahme zeigt einen Sprint ohne Waffe, die Brust schwingt darin um 85° hin und her –
+   * mit der Waffe im Anschlag wurden die Arme davon abwechselnd überstreckt und zusammengeklappt. Hier bleibt die Brust
+   * in der Haltung des Stands, leicht nach vorn geneigt, und schwingt nur wenig gegen die Beine (`step`).
+   * Der Kopf gleicht aus und bleibt auf dem Ziel.
+   */
+  private steady(s: RigInput, root: THREE.Object3D, dt: number) {
+    const B = this.bones,
+      rootQ = root.getWorldQuaternion(new THREE.Quaternion());
+    const free = s.armed === 'melee' || s.armed === 'none';
+    const go = Math.max(this.upright, this.w.get('walk:lo')! * 0.4);
+    const crouch = this.w.get('crouch:lo')! + this.w.get('crouchWalk:lo')!;
+    // Gewehr: linke Schulter vor, rechte zurück, sonst klemmt der rechte Arm zwischen Schulter und Griff
+    this.blade += ((s.armed === 'gun' ? BLADE : 0) - this.blade) * (dt <= 0 ? 1 : 1 - Math.exp(-10 * dt));
+    // Schultern gegen die Beine: linker Fuß vorn, rechte Schulter vorn
+    const swing = this.step * (free ? 0.2 : 0.085) - this.blade;
+    const ahead = s.speed > 0.35 ? Math.max(0, s.fwd / s.speed) : 0;
+    const want = _q3.setFromEuler(_leanE.set(-(0.04 + 0.12 * ahead) * go - 0.3 * crouch, swing, this.step * 0.03, 'YXZ')).multiply(stance!.chest).clone();
+    const turn = (bones: readonly string[], to: THREE.Quaternion) => {
+      const d = _q1.copy(B[bones[bones.length - 1]].getWorldQuaternion(_q2)).invert().premultiply(to);
+      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+      const sin = Math.hypot(d.x, d.y, d.z);
+      if (sin < 1e-5) return;
+      const axis = new THREE.Vector3(d.x, d.y, d.z).divideScalar(sin),
+        angle = (2 * Math.atan2(sin, d.w)) / bones.length;
+      for (const n of bones) rotateBoneAxis(B[n], axis, angle);
+    };
+    turn(SPINE, rootQ.clone().multiply(want));
+    const head = new THREE.Quaternion().setFromEuler(_leanE.set(-0.05 * go - 0.06 * crouch, 0, 0)).multiply(stance!.head);
+    turn(['neck_01', 'Head'], rootQ.multiply(head));
+  }
+
+  /** Welcher Fuß ist vorn? −1 rechts … +1 links, für Schulterschwung und Waffe; `beat` schwingt doppelt so schnell (Auftritt) */
+  private measureStep(dt: number) {
+    const B = this.bones;
+    const fwd = _v3.set(0, 0, 1).transformDirection(this.object.matrixWorld);
+    const gap = B.foot_l.getWorldPosition(_v1).sub(B.foot_r.getWorldPosition(_v2)).dot(fwd) / this.object.getWorldScale(_v2).y;
+    const moving = this.w.get('run:lo')! + this.w.get('walk:lo')! + this.w.get('crouchWalk:lo')!;
+    const to = Math.max(-1, Math.min(1, gap / 0.6)) * Math.min(1, moving);
+    this.step = dt <= 0 ? to : this.step + (to - this.step) * (1 - Math.exp(-dt * 25));
+    // kurz nach dem Auftreten (Füße weit auseinander) sackt die Waffe ab, beim Durchschwingen steigt sie
+    this.beat = (0.5 - this.step * this.step) * Math.min(1, moving);
+  }
+  private blade = 0;
+  private step = 0;
+  private beat = 0;
+  /** Zeit seit dem letzten Schuss: Beim Rennen hängt die Waffe etwas tiefer, zum Schießen kommt sie hoch */
+  private raised = 0;
+
+  /** Schräg und seitwärts laufen: Das Becken steht zwischen Beinen und Oberkörper, die Füße bleiben, wo sie sind */
+  private hips(turn: number) {
+    const B = this.bones;
+    const feet = (['l', 'r'] as const).map((n) => ({
+      n,
+      at: B[`foot_${n}`].getWorldPosition(new THREE.Vector3()),
+      knee: B[`calf_${n}`].getWorldPosition(new THREE.Vector3()),
+      hip: B[`thigh_${n}`].getWorldPosition(new THREE.Vector3()),
+      q: B[`foot_${n}`].getWorldQuaternion(new THREE.Quaternion()),
+    }));
+    rotateBoneAxis(B.pelvis, UP, turn);
+    for (const { n, at, knee, hip, q } of feet) {
+      const moved = B[`thigh_${n}`].getWorldPosition(new THREE.Vector3()).sub(hip);
+      // Knie weiter nach vorn denken, damit die Beugeebene auch beim gestreckten Bein eindeutig bleibt
+      const mid = hip.add(at).multiplyScalar(0.5);
+      const pole = knee.sub(mid).setY(0).setLength(0.4).add(mid).addScaledVector(moved, 0.5);
+      solveArm(B[`thigh_${n}`], B[`calf_${n}`], B[`foot_${n}`], at, pole);
+      const foot = B[`foot_${n}`];
+      foot.quaternion.copy(foot.parent!.getWorldQuaternion(_q3).invert().multiply(q));
+      foot.updateMatrixWorld(true);
+    }
   }
 
   /** Schuss: Stärke 1 = Sturmgewehr */

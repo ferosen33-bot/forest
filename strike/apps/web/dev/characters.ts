@@ -2,6 +2,7 @@
  * Entwicklerwerkzeug (nicht Teil des Builds): Figuren beim Nachladen von außen.
  *   http://localhost:5199/dev/characters.html?ids=ak,p9&reload=-1,0.2,0.4,0.55,0.8&w=320&yaw=-0.7&mag=0
  *   Repetieren nach dem Schuss: ?ids=awm,breacher&shot=0.3,0.5 (Sekunden); mag=5: vor dem Nachladen sind noch 5 Schuss drin
+ *   Laufen in Einzelbildern: ?ids=ak,p9,knife&go=5,0&n=8&yaw=-0.7 (m/s vorwärts, seitwärts; ein ganzer Laufzyklus; duck=1, kind=raven)
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -23,7 +24,8 @@ const act = Q.get('act')?.split(',');
 const die = Q.get('die')?.split(',');
 const at = (Q.get('at') ?? '0,0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.6').split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
-const times = kinds ? poses.map(() => -1) : act || die ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+const go = Q.get('go')?.split(',').map(Number);
+const times = go ? Array.from({ length: +(Q.get('n') ?? 8) }, () => -1) : kinds ? poses.map(() => -1) : act || die ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
 const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
 const YAW = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -92,7 +94,12 @@ ids.forEach((id, row) =>
       s.alive = false;
       for (let k = 0; k < Math.round(at[col] * 60); k++) step(1 / 60);
     }
-    if (shots) {
+    if (go) {
+      s.vz = -go[0];
+      s.vx = go[1] ?? 0;
+      const sp = Math.hypot(s.vx, s.vz), len = 1.5 + ((col / times.length) * 2) / (1.7 + 0.21 * sp);
+      for (let k = 0; k < Math.round(len * 120); k++) step(1 / 120);
+    } else if (shots) {
       s.firing = true;
       const n = Math.max(1, Math.round(t * 30));
       for (let k = 0; k < n; k++) step(t / n);

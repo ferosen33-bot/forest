@@ -377,7 +377,7 @@ export class CharacterModel {
       m.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       this.weaponHolder.add(m);
       if (this.rig) {
-        this.gun = new CharGun(def, skin, m);
+        this.gun = new CharGun(def, skin, m, this.rig.figure);
         this.gun.drop = (part, vel, life) => this.onDrop(part, vel, life);
       }
     }

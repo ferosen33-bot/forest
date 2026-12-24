@@ -6,6 +6,7 @@
  *   Lage im Bild probieren: ?ids=ak&at=8.6,15.2,15,0,1.5 (cm und Grad)
  *   Echter Ablauf mit der Waffenlogik des Spiels (Bilder zwischen zwei Zeitpunkten in s):
  *     ?ids=ak&play=switch|reload|empty|shot|shotreload|throw|melee|stab&from=0&to=0.5&n=12
+ *   Laufen: ?ids=ak,p9&go=5.4&n=8 (m/s; ein ganzer Laufzyklus)
  *   Nach dem Schuss (Schlitten, Repetieren): ?ids=awm,breacher&mag=4&shot=0.02,0.4,0.6 (Sekunden)
  */
 import * as THREE from 'three';
@@ -13,6 +14,7 @@ import { BTN, TICK_DT, WEAPONS, newGunState, reloadSeconds, stepWeapon, type Gun
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadZombieArms } from '../src/game/render/zombieArms';
 import { preloadFpHands } from '../src/game/render/fphands';
+import { STRIDE } from '../src/game/render/stride';
 import { fpData } from '../src/game/render/fpanim';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
@@ -26,7 +28,8 @@ const team = (Q.get('team') ?? 'raven') as 'raven';
 const cols = +(Q.get('cols') ?? 4), w = +(Q.get('w') ?? 480), crop = Q.has('crop'), h = Math.round((w * 9) / 16);
 const clip = Q.get('clip'), count = +(Q.get('n') ?? 12);
 const act = Q.get('play'), from = +(Q.get('from') ?? 0), to = +(Q.get('to') ?? 1);
-if (clip || act) reload.splice(0, reload.length, ...Array.from({ length: count }, (_, i) => i / (count - 1)));
+const go = Q.get('go');
+if (clip || act || go) reload.splice(0, reload.length, ...Array.from({ length: count }, (_, i) => i / (count - 1)));
 const cells = ids.flatMap((id) => reload.map((r) => [id, r] as const));
 const rows = Math.ceil(cells.length / cols);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -86,7 +89,8 @@ cells.forEach(([id, rel], i) => {
     step(0.001);
   }
   // ?look=0.3,0.7: Waffe ansehen (Anteil der Zeit)
-  if (act) film(def, from + (to - from) * rel);
+  if (go) for (let k = 0; k < Math.round((1.5 + (rel * 2 * STRIDE) / +go) * 144); k++) vm.update(1 / 144, k / 144, gun, { speed: +go, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
+  else if (act) film(def, from + (to - from) * rel);
   else if (clip) void 0;
   else if (look) {
     (vm as unknown as { inspectT: number }).inspectT = 99;

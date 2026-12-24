@@ -101,6 +101,7 @@ import { FIGURE_LIGHT } from './render/wounds';
 import { preloadZombieArms } from './render/zombieArms';
 import { preloadFpHands } from './render/fphands';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
+import { STRIDE } from './render/stride';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
@@ -203,6 +204,8 @@ export class Game {
   private perfAt = 0;
   private hudAt = 0;
   private stepAcc = 0;
+  /** eigene Schritte sind gerade zu hören */
+  private stepping = false;
   private flashUntil = 0;
   private flashDur = 1;
   private shake = 0;
@@ -1774,11 +1777,13 @@ export class Game {
     // Eigene Schritte/Sprünge lokal vorhersagen (sofortiges Audio-Feedback)
     if (pred.alive) {
       const moved = Math.hypot(pred.move.pos.x - prevPos.x, pred.move.pos.z - prevPos.z);
-      if (pred.move.onGround && !(cmd.buttons & BTN.WALK) && pred.move.duck < 0.5) {
+      const loud = pred.move.onGround && !(cmd.buttons & BTN.WALK) && pred.move.duck < 0.5;
+      this.stepping = loud && horizontalSpeed(pred.move) > MOVEMENT.runSpeed * 0.55;
+      if (loud) {
         this.stepAcc += moved;
-        if (this.stepAcc > 1.9) {
+        if (this.stepAcc > STRIDE) {
           this.stepAcc = 0;
-          if (horizontalSpeed(pred.move) > MOVEMENT.runSpeed * 0.55) audio.footstep(pred.move.pos, this.surfaceAt(pred.move.pos), true);
+          if (this.stepping) audio.footstep(pred.move.pos, this.surfaceAt(pred.move.pos), true);
         }
       }
       if (out.jumped) audio.jump(pred.move.pos, true, this.surfaceAt(pred.move.pos));
@@ -2184,6 +2189,8 @@ export class Game {
       duck: r?.last ? r.last[6] : pred.move.duck,
       scoped: zoom < 1,
       bob: this.s.viewmodelBob,
+      side: (r ? r.vx : pred.move.vel.x) * Math.cos(yaw) - (r ? r.vz : pred.move.vel.z) * Math.sin(yaw),
+      step: id === null && this.stepping ? this.stepAcc / STRIDE : undefined,
       ahead: id === null ? this.acc : 0,
     });
     this.hud.patch({ scoped: zoom < 1 && activeWeapon(gun).category === 'sniper', zoom });
