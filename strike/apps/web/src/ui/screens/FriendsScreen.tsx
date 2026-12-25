@@ -110,7 +110,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   { value: 'deathmatch', label: 'Deathmatch (Bots füllen auf)' },
                   { value: 'armsrace', label: 'Wettrüsten (Bots füllen auf)' },
                   { value: 'zombie', label: 'Zombie Escape' },
-                  { value: 'practice', label: 'Granatenübung (ohne Gegner)' },
+                  { value: 'practice', label: 'Granatenübung' },
                 ]}
                 onChange={setMode}
               />
@@ -125,7 +125,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   <Slider label="Bot-Überlebende" value={zeBots} min={0} max={12} step={1} onChange={setZeBots} />
                 </>
               )}
-              {mode === 'practice' ? <p className="muted">Bis zu fünf Leute üben zusammen, jeder sieht die Würfe der anderen. Gespeicherte Wurfstellen lassen sich teilen.</p> : <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />}
+              {mode === 'practice' ? <p className="muted">Ohne Gegner: Bis zu fünf Leute üben zusammen, jeder sieht die Würfe der anderen. Gespeicherte Wurfstellen lassen sich teilen.</p> : <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />}
               <p className="tag">Dein Browser rechnet das Spiel für alle. Tab im Vordergrund lassen – im Hintergrund pausiert es.</p>
               <Button kind="primary" onClick={host} disabled={!!busy} testId="friends-host">
                 {busy === 'host' ? 'Starte …' : 'Spiel hosten'}
@@ -159,7 +159,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
           </div>
           <p className="muted small">
             Ehrlicher Hinweis: Der Host hat volle Kontrolle über das Spiel (Schummeln ist möglich), alle Teilnehmer sehen die Spieldaten des Kanals, und nichts
-            wird gespeichert. Die Verzögerung hängt vom Kanal der Plattform ab und ist höher als auf einem eigenen Gameserver.
+            wird gespeichert (nur eigene Wurfstellen, auf deinem Gerät). Die Verzögerung hängt vom Kanal der Plattform ab und ist höher als auf einem eigenen Gameserver.
           </p>
         </>
       )}
