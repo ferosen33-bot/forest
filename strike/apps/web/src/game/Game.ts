@@ -107,7 +107,7 @@ import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render
 import { preloadCharacters, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
 import { preloadZombieArms } from './render/zombieArms';
-import { preloadFpHands } from './render/fphands';
+import { preloadFpHands, type HandsLook } from './render/fphands';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { STRIDE } from './render/stride';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
@@ -116,7 +116,7 @@ import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
 const _head = new THREE.Vector3();
-type VmKind = 'raven' | 'aegis' | 'zombie' | 'survivor';
+type VmKind = HandsLook | 'zombie';
 const _giA = new THREE.Color();
 /** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung, Gewicht der direkten Sonne, Zuschlag bei Nacht */
 const EYE = { power: 0.3, min: 0.92, max: 1.9, sun: 0.35, night: 1.3 };
@@ -373,7 +373,7 @@ export class Game {
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
     const frameChanged = s.emblemFrame !== this.s.emblemFrame;
-    const looksChanged = s.looks[1] !== this.s.looks[1] || s.looks[2] !== this.s.looks[2];
+    const looksChanged = JSON.stringify(s.looks) !== JSON.stringify(this.s.looks);
     this.s = s;
     if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
     if (frameChanged && this.info) this.conn.setFrame?.(s.emblemFrame);
@@ -1363,7 +1363,9 @@ export class Game {
     for (const w of WEAPONS) if (w.id !== 'claws') later.add(buildWeaponModel(w, false));
     try {
       // Arme beider Teams: die der Gegner erscheinen in der Killcam
-      await this.rs.precompile(held, [this.vmOf(this.vmKind(1)), this.vmOf(this.vmKind(2))], later);
+      const arms = [this.vmKind(1), this.vmKind(2)];
+      if (this.info?.mode === 'zombie') arms.push(this.vmKind(1, 1)); // umgefärbte Ärmel: ein Shader für alle drei
+      await this.rs.precompile(held, arms.map((k) => this.vmOf(k)), later);
     } catch (e) {
       // ohne Vorwärmen läuft das Spiel auch, nur mit kurzem Stocken beim ersten Auftauchen
       console.warn('[shader] Vorwärmen fehlgeschlagen:', e);
@@ -2250,8 +2252,9 @@ export class Game {
   private reloadOf = new Map<number, ReloadInfo | null>();
 
   private vms = new Map<VmKind, Viewmodel>();
-  private vmKind(team: Team): VmKind {
-    if (this.info?.mode === 'zombie') return team === 2 ? 'zombie' : 'survivor';
+  /** Arme einer Seite; Überlebende tragen die Ärmel und Handschuhe ihrer Figur */
+  private vmKind(team: Team, look = 0): VmKind {
+    if (this.info?.mode === 'zombie') return team === 2 ? 'zombie' : (`survivor${look ? look + 1 : ''}` as VmKind);
     return team === 2 ? 'aegis' : 'raven';
   }
   /** Arme und Waffe des Teams, dessen Augen man gerade benutzt */
@@ -2288,7 +2291,7 @@ export class Game {
     const pred = this.pred!;
     const id = this.viewId;
     const team = id === null ? this.team : ((this.nameOf.get(id)?.team ?? this.team) as Team);
-    if (team) this.useVm(this.vmKind(team));
+    if (team) this.useVm(this.vmKind(team, lookOf(this.nameOf.get(id ?? this.you), id ?? this.you)));
     this.vm!.follow(this.camera, this.scene);
     const gun = id === null ? pred.gun : this.viewGun.gun;
     const r = id === null ? null : this.remotes.get(id);

@@ -10,8 +10,18 @@ import { packLater } from './texPack';
  * Arme der Ego-Ansicht (Handschuhe oder bloße Hände, Ärmel in Teamfarbe): Modell und Skelett von bumstrum (CC BY 4.0,
  * siehe CREDITS.md), aufbereitet von tools/assets/convert_fp.py. Bewegt werden sie nur durch gebackene Bewegungen (fpanim.ts).
  */
-export type HandsLook = 'raven' | 'aegis' | 'survivor';
-const MAPS: Record<HandsLook, 'gloves' | 'bare'> = { raven: 'gloves', aegis: 'gloves', survivor: 'bare' };
+export type HandsLook = 'raven' | 'aegis' | 'survivor' | 'survivor2' | 'survivor3' | 'survivor4';
+/**
+ * Hände und Ärmel der übrigen Überlebenden passend zu ihrer Figur: Textur eines Teams, Handschuh und Ärmel im Shader
+ * umgefärbt (Faktoren auf die Grundfarbe, linear). Im Bild liegt der Handschuh über, der Ärmel unter der Trennlinie.
+ */
+const SPLIT = 0.47;
+const DYED: Partial<Record<HandsLook, { from: 'raven' | 'aegis'; glove: [number, number, number]; sleeve: [number, number, number] }>> = {
+  survivor2: { from: 'aegis', glove: [2.9, 2.35, 0.55], sleeve: [0.6, 0.5, 0.42] },
+  survivor3: { from: 'raven', glove: [1.7, 0.85, 0.4], sleeve: [0.44, 0.42, 0.42] },
+  survivor4: { from: 'raven', glove: [1.05, 0.6, 0.42], sleeve: [0.4, 0.2, 0.19] },
+};
+const kindOf = (look: HandsLook) => (look === 'survivor' ? 'bare' : 'gloves');
 
 let source: THREE.Object3D | null = null;
 let loading: Promise<void> | null = null;
@@ -60,10 +70,11 @@ function material(look: HandsLook) {
     texs.set(n, t);
     return t;
   };
-  const orm = tex(`fphands_${MAPS[look]}_orm.jpg`, false);
+  const dye = DYED[look], kind = kindOf(look);
+  const orm = tex(`fphands_${kind}_orm.jpg`, false);
   m = new THREE.MeshStandardMaterial({
-    map: tex(`fphands_${look}.jpg`, true),
-    normalMap: tex(`fphands_${MAPS[look]}_n.jpg`, false),
+    map: tex(`fphands_${dye?.from ?? look}.jpg`, true),
+    normalMap: tex(`fphands_${kind}_n.jpg`, false),
     roughnessMap: orm,
     aoMap: orm,
     roughness: 1,
@@ -71,6 +82,17 @@ function material(look: HandsLook) {
     // Ärmelöffnung: Innenseite sichtbar
     side: THREE.DoubleSide,
   });
+  if (dye) {
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uGlove = { value: new THREE.Vector3(...dye.glove) };
+      s.uniforms.uSleeve = { value: new THREE.Vector3(...dye.sleeve) };
+      s.fragmentShader = `uniform vec3 uGlove, uSleeve;\n${s.fragmentShader}`.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>\ndiffuseColor.rgb *= mix(uGlove, uSleeve, smoothstep(${SPLIT - 0.01}, ${SPLIT + 0.01}, vMapUv.y));`,
+      );
+    };
+    m.customProgramCacheKey = () => 'fphands-dyed';
+  }
   mats.set(look, m);
   return m;
 }

@@ -41,8 +41,8 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   await page.click('[data-testid=menu-credits]');
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
-  // 13 Schusswaffen + Messer + 4 Granaten, 14 Figuren, 4 Zeilen Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
-  await expect(c.locator('tbody tr')).toHaveCount(118);
+  // 13 Schusswaffen + Messer + 4 Granaten, 17 Figuren, 4 Zeilen Ego-Arme, 18 Props (davon 8 nur auf den Zombie-Maps), 24 Zeilen Geräusche
+  await expect(c.locator('tbody tr')).toHaveCount(121);
   for (const a of ['Net Med', 'Dreadler', 'w4dek', 'Ryan.Qin', 'mapleaber', '42manako']) await expect(c).toContainText(a); // Orte der Zombie-Maps
   for (const a of ['CGEffex', 'IlDucci', 'InspectorJ', 'tberger2168', 'Nanashi', 'CC BY 3.0', 'FSD50K']) await expect(c).toContainText(a);
   await expect(c).toContainText('Berk Gedik');
@@ -118,7 +118,12 @@ test('Menü-Figur folgt Team und Loadout; Team-Vorstellung zum Matchstart gegen 
   await expect(page.getByTestId('stage-look-auto')).toHaveAttribute('aria-pressed', 'true');
   await page.click('[data-testid=stage-look-3]');
   await expect(page.getByTestId('stage-look-3')).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1') ?? '{}').looks)).toEqual({ 1: -1, 2: 2 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1') ?? '{}').looks)).toEqual({ 1: -1, 2: 2, 3: -1 });
+  // Überlebende aus Zombie Escape haben eigene Figuren
+  await page.click('[data-testid=stage-team-3]');
+  await expect(page.getByTestId('stage-look-auto')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('[data-testid=stage-look-2]');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1') ?? '{}').looks)).toEqual({ 1: -1, 2: 2, 3: 1 });
 
   await page.click('[data-testid=menu-play]');
   await page.click('[data-testid=play-offline-bots]');

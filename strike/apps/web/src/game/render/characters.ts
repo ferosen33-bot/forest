@@ -166,9 +166,8 @@ export class CharacterModel {
     switch (this.kind) {
       case 'raven':
       case 'aegis':
-        return { figure: this.look ? (`${this.kind}${this.look + 1}` as Figure) : this.kind };
       case 'survivor':
-        return { figure: 'survivor' };
+        return { figure: this.look ? (`${this.kind}${this.look + 1}` as Figure) : this.kind };
       case 'zombie_fast':
         return { figure: 'zwoman', glow: 0xd8ff6a };
       case 'zombie_heavy':

@@ -22,7 +22,7 @@ import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
 import { GLASS, GlassPanes } from './glass';
 import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
-import { TEAM_LOOKS, type LookWish } from '../looks';
+import { SURVIVORS, TEAM_LOOKS, type LookSide, type LookWish } from '../looks';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
 import { SMOKE, SmokeVolume, smokeTunnel } from '../smoke';
 import { DEFAULT_PISTOL, GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
@@ -223,20 +223,24 @@ export class Simulation {
   /** Team setzen und dazu ein Aussehen: der Wunsch des Spielers, sonst das im Team seltenste */
   joinTeam(p: SimPlayer, team: Team) {
     p.team = team;
-    const used = Array.from({ length: TEAM_LOOKS }, (_, look) => [...this.players.values()].filter((o) => o !== p && o.team === team && o.look === look).length);
-    p.look = p.lookWish?.[team] ?? used.indexOf(Math.min(...used));
+    const used = Array.from({ length: TEAM_LOOKS }, (_, look) => [...this.players.values()].filter((o) => o !== p && this.lookSide(o.team) === this.lookSide(team) && o.look === look).length);
+    p.look = p.lookWish?.[this.lookSide(team)] ?? used.indexOf(Math.min(...used));
+  }
+  /** Zombie Escape: Auch wer gerade infiziert ist, behält seine Figur für die nächste Runde als Überlebender */
+  private lookSide(team: Team): LookSide {
+    return this.opts.mode === 'zombie' ? SURVIVORS : (team as LookSide);
   }
   /** Seitenwechsel zur Halbzeit: Wer keinen Wunsch hat, behält seine Nummer – das Team bleibt gemischt */
   swapTeam(p: SimPlayer, team: Team) {
     p.team = team;
-    p.look = p.lookWish?.[team] ?? p.look;
+    p.look = p.lookWish?.[this.lookSide(team)] ?? p.look;
   }
   /** Wunsch-Aussehen übernehmen; ein Bot mit demselben Aussehen bekommt dafür das bisherige */
   setLooks(p: SimPlayer, wish: LookWish) {
     p.lookWish = wish;
-    const want = wish[p.team];
+    const side = this.lookSide(p.team), want = wish[side];
     if (want === undefined || want === p.look) return;
-    const bot = [...this.players.values()].find((o) => o.bot && o.team === p.team && o.look === want);
+    const bot = [...this.players.values()].find((o) => o.bot && this.lookSide(o.team) === side && o.look === want);
     if (bot) bot.look = p.look;
     p.look = want;
   }

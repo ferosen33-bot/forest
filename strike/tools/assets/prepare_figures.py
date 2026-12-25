@@ -268,6 +268,7 @@ def patch(color, kind):
 SOLDIER, FIGHTER, HAZMAT, ZMAN, ZWOMAN, MUTANT = '850593a8', 'ef698ce3', '49b3b430', 'f40dda49', 'ce037bf3', '795f6432'
 SWAT, GASMASK = 'f6923917', 'fb96a663'
 RECON, HEAVY, VISOR, DESERT, RIDER, RIDER_SKIN = '358b4fb0', '5999a2d0', '469cb9a1', '98e14319', '342501b0', 'da288adb'
+FIREMAN, EXPLORER, HUNTRESS = '042691a0', 'edea9d07', 'f9fc06b8'
 
 # Eigenheiten einzelner Quellen: Achsen (Netzraum → Y oben, +Z vorn), Gelenke, die im Original anders sitzen,
 # starr an einem Knochen hängende Teile (Helm, Maske)
@@ -284,14 +285,22 @@ SOURCES = {
     # Einzelstücke: (Muster, Mittelpunkt im Original, Maßstab, Lage in unserem Raum), fest am Kopf
     VISOR: {'placed': ('.', (0, 1.57, 0.055), 1.2, (0, 1.702, 0.015))},
     RIDER: {'placed': ('_Head_0|Material.001', (-4.94, 207.4, 0.3), 0.0078, (0, 1.703, 0.005))},
+    # Körpermitte (x, Sohle, z) und Höhe im Original, wo Gepäck oder Speer den Umriss verschieben; ohne: Materialien, die wegfallen
+    FIREMAN: {'frame': (-0.9, -1.0, 0.0, 194.0)},
+    EXPLORER: {'frame': (0.0, -1.73, 0.645, 3.87)},
+    # Kopf im Original zur Seite gedreht (Grad)
+    HUNTRESS: {'frame': (0.0, 0.0, 0.0, 1.81), 'without': r'^(Tools|Luggage|Mask)$', 'turned': 36},
 }
 
 
-def landmarks(shoulder, elbow, wrist, middle, hip, knee, ankle, ball, neck=(0, 1.5, -0.02), head=(0, 1.58, 0)):
-    """Gelenke eines Modells ohne Skelett, auf 1,8 m Höhe bezogen (linke Seite = +X)"""
+def landmarks(shoulder, elbow, wrist, middle, hip, knee, ankle, ball, neck=(0, 1.5, -0.02), head=(0, 1.58, 0), right=None):
+    """Gelenke eines Modells ohne Skelett, auf 1,8 m Höhe bezogen (linke Seite = +X). right: eigene Werte der rechten
+    Seite (x nach außen positiv), wenn die Haltung nicht spiegelgleich ist"""
     p = {'pelvis': (0, hip[1] + 0.02, hip[2]), 'spine_01': (0, 1.06, 0), 'spine_02': (0, 1.17, 0), 'spine_03': (0, 1.29, 0), 'neck_01': neck, 'Head': head}
     for n, v in (('clavicle', (0.03, shoulder[1] + 0.03, 0)), ('upperarm', shoulder), ('lowerarm', elbow), ('hand', wrist), ('middle_01', middle), ('thigh', hip), ('calf', knee), ('foot', ankle), ('ball', ball)):
         p[n + '_l'] = v
+        p[n + '_r'] = (-v[0], v[1], v[2])
+    for n, v in zip(('upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot', 'ball'), right or ()):
         p[n + '_r'] = (-v[0], v[1], v[2])
     return {k: np.array(v, float) for k, v in p.items()}
 
@@ -302,6 +311,11 @@ LANDMARKS = {
     RECON: landmarks((0.165, 1.41, -0.035), (0.31, 1.2, -0.01), (0.435, 1.04, 0.115), (0.475, 0.965, 0.165), (0.1, 0.95, 0), (0.125, 0.5, 0.0), (0.145, 0.09, -0.02), (0.16, 0.02, 0.1), (0, 1.5, -0.03), (0, 1.58, 0.0)),
     HEAVY: landmarks((0.19, 1.46, -0.03), (0.355, 1.25, -0.01), (0.475, 1.085, 0.12), (0.52, 1.01, 0.19), (0.105, 0.97, 0), (0.13, 0.53, 0.01), (0.155, 0.1, -0.02), (0.17, 0.02, 0.12), (0, 1.55, -0.03), (0, 1.635, 0)),
     MUTANT: landmarks((0.22, 1.42, -0.06), (0.42, 1.22, -0.06), (0.62, 1.09, 0.02), (0.68, 1.02, 0.05), (0.11, 0.93, 0), (0.165, 0.5, -0.02), (0.17, 0.09, -0.07), (0.2, 0.02, 0.07)),
+    FIREMAN: landmarks((0.185, 1.37, 0.01), (0.30, 1.155, 0.065), (0.38, 0.97, 0.125), (0.395, 0.895, 0.14), (0.1, 0.89, 0.01), (0.13, 0.48, 0.05), (0.15, 0.09, 0.0), (0.17, 0.02, 0.13), (0, 1.44, -0.03), (0, 1.52, -0.01),
+                       ((0.165, 1.37, -0.06), (0.235, 1.155, -0.155), (0.30, 0.94, -0.155), (0.325, 0.865, -0.115), (0.1, 0.89, -0.01), (0.12, 0.48, -0.04), (0.13, 0.09, -0.1), (0.17, 0.02, 0.02))),
+    EXPLORER: landmarks((0.185, 1.405, -0.015), (0.33, 1.225, -0.045), (0.435, 1.065, 0.005), (0.485, 0.975, 0.045), (0.1, 0.91, 0.03), (0.125, 0.49, 0.055), (0.135, 0.09, -0.02), (0.15, 0.02, 0.12), (0, 1.475, 0.0), (0, 1.56, 0.005)),
+    HUNTRESS: landmarks((0.165, 1.42, -0.085), (0.25, 1.17, -0.12), (0.325, 0.94, -0.065), (0.345, 0.86, -0.02), (0.1, 0.93, -0.04), (0.12, 0.5, -0.07), (0.13, 0.09, -0.14), (0.15, 0.02, 0.0), (0, 1.51, -0.04), (0.01, 1.595, -0.01),
+                        ((0.175, 1.42, -0.03), (0.275, 1.17, -0.045), (0.385, 0.97, 0.1), (0.4, 0.9, 0.19), (0.1, 0.93, -0.02), (0.145, 0.5, -0.01), (0.16, 0.09, -0.05), (0.16, 0.02, 0.09))),
 }
 
 
@@ -435,6 +449,107 @@ def orange_stripes(im):
         m[b] = g > 0
     k = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 1024)), np.float32)[..., None] / 255
     return Image.fromarray((a * (1 - k) + np.array([232, 112, 30], np.float32) * k).astype(np.uint8))
+
+
+def painted_over(im, boxes, grow=5):
+    """Schriftzüge und Zeichen auf Stoff: was sich hell vom Stoff im Kasten abhebt, durch den Stoff daneben ersetzen"""
+    a = np.asarray(im.convert('RGB'), np.float32).copy()
+    H, W = a.shape[:2]
+    for x0, y0, x1, y1 in boxes:
+        r = (slice(int(y0 * H), int(y1 * H)), slice(int(x0 * W), int(x1 * W)))
+        q = a[r]
+        lum = q @ np.array([0.3, 0.59, 0.11], np.float32)
+        m = ((lum > np.median(lum) + 18) * 255).astype(np.uint8)
+        m = np.asarray(Image.fromarray(m).filter(ImageFilter.MaxFilter(grow * 2 + 1)).filter(ImageFilter.GaussianBlur(1.5)), np.float32)[..., None] / 255
+        bl = lambda z: np.asarray(Image.fromarray(z.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 90)), np.float32)
+        keep = 1 - m
+        fill = bl(q * keep) / np.maximum(0.03, bl(np.repeat(keep, 3, 2) * 255) / 255)
+        rng = np.random.default_rng(5)
+        a[r] = q * keep + fill * (1 + rng.normal(0, 0.09, lum.shape)[..., None]) * m
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
+def smoothed(im, boxes):
+    """Kästen einebnen: grob weichgezeichnet, mit weichem Rand"""
+    im = im.convert('RGB')
+    W, H = im.size
+    for x0, y0, x1, y1 in boxes:
+        b = (int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H))
+        c = im.crop(b)
+        m = Image.new('L', c.size, 0)
+        e = max(2, min(c.size) // 14)
+        m.paste(255, (e, e, c.width - e, c.height - e))
+        im.paste(c.filter(ImageFilter.GaussianBlur(min(c.size) / 5)), b[:2], m.filter(ImageFilter.GaussianBlur(e / 2)))
+    return im
+
+
+def bled(im, alpha):
+    """Haarstreifen: Farbe der Strähnen über ihren Rand hinausziehen, sonst scheint der weiße Grund als Saum durch"""
+    im, alpha = im.convert('RGB').resize((1024, 1024), Image.BOX), alpha.resize((1024, 1024), Image.BOX)
+    a, k = np.asarray(im, np.float32), (np.asarray(alpha, np.float32)[..., None] / 255) ** 2
+    mean = (a * k).sum((0, 1)) / k.sum()
+    out, w = a * k, k.copy()
+    for r in (2, 8, 32):
+        bl = lambda z: np.asarray(Image.fromarray(z.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32)
+        kk = np.repeat(k, 3, 2)
+        f = bl(a * k)
+        g = bl(kk * 255) / 255
+        out += f * (1 - w) * 0.98
+        w = np.maximum(w, w + (1 - w) * g[..., :1] * 0.98)
+    return Image.fromarray(((out + mean * 0.05) / (w + 0.05)).clip(0, 255).astype(np.uint8))
+
+
+def apart(P, tri, w, armpit):
+    """Hängende Ärmel neben einem Mantel: unterhalb der Achsel hängen sie nur über die Schulter zusammen. Ärmel folgen dort
+    allein dem Arm, der Mantel nie"""
+    w = w.copy()
+    inv = weld(P, 1e-5)
+    t = tri[(P[tri][..., 1] < armpit).all(1)]
+    lab = components(inv.max() + 1, np.concatenate([inv[t][:, :2], inv[t][:, 1:]]))[inv]
+    low = P[:, 1] < armpit
+    n = np.bincount(lab[low], minlength=len(P))
+    low &= n[lab] > 20  # einzelne Ecken am Schnitt behalten ihre Gewichte
+    far = np.bincount(lab[low], np.abs(P[low, 0]), len(P)) / np.maximum(1, n)
+    flat = np.abs(np.bincount(lab[low], P[low, 0], len(P)) / np.maximum(1, n)) > 0.2
+    sleeve = low & flat[lab] & (far[lab] > 0.2)
+    arm = np.array([bool(re.match('upperarm|lowerarm|hand|' + '|'.join(FINGERS), b)) for b in ORDER])
+    for m, keep, spare in ((sleeve, arm, None), (low & ~sleeve, ~arm, 'spine_01')):
+        w[np.ix_(m, ~keep)] = 0
+        lost = m & (w.sum(1) < 1e-6)
+        for v in np.nonzero(lost)[0]:
+            w[v, ORDER.index(spare or ('lowerarm_l' if P[v, 0] > 0 else 'lowerarm_r'))] = 1
+    print(f'  Ärmel: {sleeve.sum()} Ecken, Mantel: {(low & ~sleeve).sum()}')
+    return w / w.sum(1, keepdims=True)
+
+
+def shortened(P, top, k):
+    """Mantel unterhalb von `top` stauchen: der Saum mit seinem Muster bleibt, die Beine werden frei"""
+    P = P.copy()
+    m = P[:, 1] < top
+    P[m, 1] = top - (top - P[m, 1]) * k
+    return P
+
+
+def skirt(P, tri, w, top, hem, share=0.8, above=None):
+    """Mantelschöße: unterhalb der Hüfte weich zwischen beiden Oberschenkeln geteilt, am Bund noch am Becken. share: wie weit
+    der Saum den Beinen folgt; above: nur Einzelteile, die ganz über dieser Höhe liegen (Schurz über der Hose)"""
+    w = w.copy()
+    arm = [i for i, b in enumerate(ORDER) if re.match('upperarm|lowerarm|hand|' + '|'.join(FINGERS), b)]
+    m = (P[:, 1] < top) & (w[:, arm].sum(1) < 0.5)  # die Ärmelsäume hängen genauso tief
+    if above is not None:
+        inv = weld(P, 1e-5)
+        lab = components(inv.max() + 1, np.concatenate([inv[tri][:, :2], inv[tri][:, 1:]]))[inv]
+        m &= ~np.isin(lab, np.unique(lab[P[:, 1] < above]))
+    a = share * np.clip((top - P[m, 1]) / (top - hem), 0, 1)
+    s = np.clip(P[m, 0] / 0.3 + 0.5, 0, 1)
+    s = s * s * (3 - 2 * s)
+    f = np.clip((top - P[m, 1]) / 0.08, 0, 1)[:, None]  # weicher Übergang zu den Gewichten darüber
+    v = np.zeros((m.sum(), w.shape[1]))
+    v[:, ORDER.index('pelvis')] = 1 - a
+    v[:, ORDER.index('thigh_l')] = a * s
+    v[:, ORDER.index('thigh_r')] = a * (1 - s)
+    w[m] = w[m] * (1 - f) + v * f
+    return w
 
 
 # Teil: (Quelle, Netz-Muster, Einstellungen). cell = Kantenlänge im 2048er-Atlas
@@ -584,10 +699,61 @@ FIGS = {
             (FIGHTER, r'Cap_', dict(cell=512, tint=0x4b4a40, k=0.7, gain=0.8, grow=(1.2, 0.0, 0.012))),
         ],
     },
+    # Feuerwehrmann mit Atemschutz
+    'survivor2': {
+        'lods': (36000, 8000),
+        'wide': 2,
+        'embed': True,
+        'nrm': 78,
+        'parts': [
+            (FIREMAN, r'^6$', dict(cell=1024, overpaint=[(0.838, 0.38, 0.916, 0.51), (0.094, 0.15, 0.113, 0.215), (0.335, 0.275, 0.392, 0.332), (0.335, 0.55, 0.392, 0.61)])),
+            (FIREMAN, r'^0$', dict(cell=1024, overpaint=[(0.225, 0.34, 0.345, 0.468), (0.765, 0.235, 0.8, 0.275)], gain=1.4)),
+            (FIREMAN, r'^1$', dict(cell=1024, torso=True, overpaint=[(0.465, 0.555, 0.53, 0.61)])),
+            (FIREMAN, r'^2$', dict(cell=1024, torso=True, overpaint=[(0.25, 0.8, 0.285, 0.87)], glass=(70, 78, 84))),
+            (FIREMAN, r'^3$', dict(cell=1024, drop=(0.2, 1.06), overpaint=[(0.74, 0.31, 0.86, 0.36), (0.664, 0.845, 0.75, 0.9)])),
+            (FIREMAN, r'^4$', dict(cell=1024, torso=True, glass=(14, 19, 25))),
+            (FIREMAN, r'^7$', dict(cell=512, overpaint=[(0.225, 0.385, 0.29, 0.46), (0.22, 0.55, 0.3, 0.62), (0.4, 0.48, 0.5, 0.57)], cap=120)),
+            (FIREMAN, r'^5$', dict(cell=256)),
+            (SOLDIER, r'Gloves', dict(cell=512, tint=0x8f8a3a, k=0.7, gain=1.3)),
+        ],
+    },
+    # Polarforscher im Parka mit Fellkapuze
+    'survivor3': {
+        'lods': (36000, 8000),
+        'wide': 2,
+        'embed': True,
+        'nrm': 78,
+        'parts': [
+            (EXPLORER, r'^Jacket(Neck)?_LP|^Eyes_LP', dict(cell=2048, ao=0.65, gain=1.2, floor=(58, 47, 35), blank=([(0.432, 0.402, 0.472, 0.442)], (0.5, 0.405, 0.54, 0.445)))),
+            (EXPLORER, r'^(Trousers|Hat|Boots|ButtonTies|Eyelets)_LP', dict(cell=1024, ao=0.5, gain=1.15)),
+            (EXPLORER, r'^(Head|CollarBase|Harness)_LP', dict(cell=1024, ao=0.5)),
+            (EXPLORER, r'^Fur_LP', dict(cell=1024, alpha=1.5, bleed=True, tint=0x8f7d66, k=0.6, gain=0.75, dry=0.7)),
+            (EXPLORER, r'^Facial', dict(cell=512, alpha=1.9, bleed=True)),
+            (SOLDIER, r'Gloves', dict(cell=512, tint=0x7a4f2c, k=0.85, gain=1.1, floor=(66, 44, 26))),
+        ],
+    },
+    # Jägerin im Fellmantel
+    'survivor4': {
+        'lods': (36000, 8000),
+        'wide': 2,
+        'embed': True,
+        'nrm': 78,
+        'parts': [
+            (HUNTRESS, r'^Object_3$', dict(cell=2048, apart=1.24, skirt=(0.98, 0.3), shorten=(0.9, 0.6))),
+            (HUNTRESS, r'^Object_12$', dict(cell=1024, alpha=1.0, gain=0.9)),
+            (HUNTRESS, r'^Object_11$', dict(cell=1024, low=0.36, torso=True, skirt=(1.0, 0.55, 0.45, 0.45), gain=1.15)),
+            (HUNTRESS, r'^Object_5$', dict(cell=1024, alpha=0.75, bleed=True, bone='spine_03', tint=0xa8967e, k=0.5, gain=0.62, dry=0.6)),
+            (HUNTRESS, r'^Object_7$', dict(cell=512, alpha=1.2, bleed=True)),
+            (HUNTRESS, r'^Object_2$', dict(cell=512, front=-0.08)),
+            (HUNTRESS, r'^Object_0$', dict(cell=256, torso=True, drop=(0.27, 0.99))),
+            (HUNTRESS, r'^Object_10$', dict(cell=512)),
+            (SOLDIER, r'Gloves', dict(cell=256, tint=0x54382a, k=0.85, gain=1.1)),
+        ],
+    },
     'hazmat': {
         'lods': (15000, 5000),
         'parts': [
-            (HAZMAT, r'HazMatsuit', dict(cell=1024, alpha=True, gain=0.8, dry=0.35)),
+            (HAZMAT, r'HazMatsuit', dict(cell=1024, alpha=1.0, gain=0.8, dry=0.35)),
             (HAZMAT, r'ZombieHead', dict(cell=1024)),
         ],
         'eyes': (0.032, 1.655, 0.1),
@@ -598,7 +764,7 @@ FIGS = {
             (ZMAN, r'Object_3', dict(cell=1024, dry=0.45)),
             (ZMAN, r'Object_1', dict(cell=1024, gain=1.15, dry=0.8)),
             (ZMAN, r'Object_0', dict(cell=1024, gain=1.15, dry=0.8)),
-            (ZMAN, r'Object_2', dict(cell=512, alpha=True, bone='Head', gain=2.4, dry=0.5)),
+            (ZMAN, r'Object_2', dict(cell=512, alpha=1.0, bone='Head', gain=2.4, dry=0.5)),
         ],
         'eyes': (0.031, 1.672, 0.112),
     },
@@ -608,7 +774,7 @@ FIGS = {
             (ZWOMAN, r'Object_3', dict(cell=1024, dry=0.45)),
             (ZWOMAN, r'Object_1', dict(cell=1024, gain=0.9, dry=0.8)),
             (ZWOMAN, r'Object_2', dict(cell=1024, gain=1.15, dry=0.8)),
-            (ZWOMAN, r'Object_0', dict(cell=512, alpha=True, bone='Head', gain=2.4, dry=0.5)),
+            (ZWOMAN, r'Object_0', dict(cell=512, alpha=1.0, bone='Head', gain=2.4, dry=0.5)),
         ],
         'eyes': (0.031, 1.667, 0.09),
     },
@@ -769,10 +935,13 @@ def normals_of(G, p):
 def unrigged(G, prefix, T):
     """Modell ohne Skelett: Gelenke aus LANDMARKS, Gewichte vom nächstliegenden Punkt unseres Grundkörpers"""
     meshes, verts = {}, {}
+    cfg = SOURCES.get(prefix, {})
     for i, n in enumerate(G.nodes):
         if 'mesh' in n and G.g['meshes'][n['mesh']]['primitives'][0].get('mode', 4) == 4:
             m = G.g['meshes'][n['mesh']]
             p = m['primitives'][0]
+            if cfg.get('without') and re.search(cfg['without'], G.g['materials'][p['material']]['name']):
+                continue
             M = G.world(i)
             name = unique(meshes, m['name'])
             meshes[name] = p
@@ -780,11 +949,20 @@ def unrigged(G, prefix, T):
             verts[name] = [G.acc(p['attributes']['POSITION']) @ M[:3, :3].T + M[:3, 3], nm / np.maximum(1e-9, np.linalg.norm(nm, axis=1, keepdims=True))]
     A = np.concatenate([v[0] for v in verts.values()])
     lo, hi = A.min(0), A.max(0)
-    grow = 1.8 / (hi[1] - lo[1]) if SOURCES.get(prefix, {}).get('height', 1.8) else 1.0
+    grow = 1.8 / (hi[1] - lo[1]) if cfg.get('height', 1.8) else 1.0
+    mid = [(lo[0] + hi[0]) / 2, lo[1], 0]
+    if 'frame' in cfg:
+        mid, grow = cfg['frame'][:3], 1.8 / cfg['frame'][3]
     for v in verts.values():
-        v[0] = (v[0] - [(lo[0] + hi[0]) / 2, lo[1], 0]) * grow
+        v[0] = (v[0] - mid) * grow
     pos = LANDMARKS[prefix]
     scale, maps = bone_maps(pos, T, 0.0)
+    for b, k in (('neck_01', 0.5), ('Head', 1.0)):
+        if cfg.get('turned'):
+            c, q = np.cos(np.radians(cfg['turned'] * k)), np.sin(np.radians(cfg['turned'] * k))
+            Y = np.array([[c, 0, -q], [0, 1, 0], [q, 0, c]])
+            A, R, ps, pt = maps[b]
+            maps[b] = (Y @ A, Y @ R, ps, pt)
     # Grundkörper in die Haltung dieses Modells bringen
     B = Gltf(os.path.join(OUT, 'body_male.gltf.json'))
     b = next(m for m in B.g['meshes'] if m['name'] == 'Body')['primitives'][0]['attributes']
@@ -1062,6 +1240,8 @@ def build(name, root, T, cache):
                     col = Image.new('RGB', (64, 64), (150, 150, 150))
                 if o.get('unlettered'):
                     col = unlettered(col)
+                if o.get('overpaint'):
+                    col = painted_over(col, o['overpaint'])
                 for t in o.get('text', ()):
                     col = lettering(col, *t)
                 for b, kind, c in o.get('paste', ()):
@@ -1112,6 +1292,17 @@ def build(name, root, T, cache):
             tris = np.concatenate([G.acc(p['attributes']['TEXCOORD_0']).astype(float)[G.acc(p['indices']).reshape(-1, 3).astype(np.int64)] for _, p in prims]) if o.get('pad') else None
             masks = {}
 
+            alpha = None
+            if o.get('alpha') or o.get('glass'):
+                alpha = Image.open(os.path.join(G.dir, G.g['images'][G.g['textures'][pbr['baseColorTexture']['index']]['source']]['uri'])).getchannel('A')
+            if o.get('bleed'):
+                col = bled(col, alpha)
+            if o.get('glass'):
+                # durchsichtige Scheiben (Atemmaske, Lampe): dunkles, spiegelndes Glas
+                pane = alpha.point(lambda v: 255 if v < 90 else 0)
+                col = col.convert('RGB')
+                col.paste(o['glass'], (0, 0) + col.size, pane.resize(col.size))
+
             def put(kind, im):
                 if tris is not None and kind != 'alpha':
                     im = padded(im, tris, masks)
@@ -1120,9 +1311,13 @@ def build(name, root, T, cache):
                 atlas[kind].paste(im.resize((s, s), Image.LANCZOS, box=box), (x, y))
             put('col', col)
             if o.get('alpha'):
-                a = Image.open(os.path.join(G.dir, G.g['images'][G.g['textures'][pbr['baseColorTexture']['index']]['source']]['uri'])).getchannel('A')
+                a = alpha.point(lambda v: min(255, int(v * o['alpha'])))
                 put('alpha', Image.merge('RGB', (a, a, a)))
             if nrm:
+                if o.get('overpaint'):
+                    # Schriftzüge sind auch in Normalen und Rauheit eingeprägt
+                    nrm = smoothed(nrm, o['overpaint'])
+                    mr = smoothed(mr, o['overpaint'])
                 put('nrm', nrm)
             if mr:
                 a = np.asarray(mr).copy()
@@ -1134,10 +1329,15 @@ def build(name, root, T, cache):
                     a[..., 0] = 255 * o['ao'] + a[..., 0].astype(float) * (1 - o['ao'])
                 a[..., 1] = np.clip(a[..., 1] * pbr.get('roughnessFactor', 1), 60, 255)
                 a[..., 2] = a[..., 2] * pbr.get('metallicFactor', 1) * o.get('shine', 1)
+                if o.get('bleed'):
+                    a[..., 0], a[..., 2] = 255, 0
                 if o.get('dry'):
                     # nasser Glanz der Vorlage: Rauheit Richtung 1 anheben
                     a[..., 1] = 255 - (255 - a[..., 1].astype(float)) * (1 - o['dry'])
-                put('orm', Image.fromarray(a))
+                a = Image.fromarray(a)
+                if o.get('glass'):
+                    a.paste((255, 18, 90), (0, 0) + a.size, pane.resize(a.size))
+                put('orm', a)
             elif bg:
                 atlas['orm'].paste((255, int(bg[1] * 255), int(bg[0] * 255)), (x, y, x + s, y + s))
             else:
@@ -1175,6 +1375,28 @@ def build(name, root, T, cache):
                 w[lost, ORDER.index('spine_01')] = 1
                 w /= w.sum(1, keepdims=True)
             tri = G.acc(p['indices']).reshape(-1, 3).astype(np.int64)
+            if o.get('drop'):
+                # Handschuhe der Vorlage: alles weiter außen und tiefer als hier angegeben
+                gone = ((np.abs(P[tri][..., 0]) > o['drop'][0]) & (P[tri][..., 1] < o['drop'][1])).all(1)
+                print(f'  {k}: {gone.sum()} von {len(gone)} Dreiecken entfernt')
+                tri = tri[~gone]
+            if o.get('front'):
+                # Pullover unter dem Mantel: nur die Vorderseite bis zu dieser Tiefe, der Rücken drückt sich sonst durch
+                tri = tri[(P[tri][..., 2] > o['front']).any(1)]
+            if o.get('low'):
+                # Einzelteile, die ganz unter dieser Höhe liegen (Fransen am Mantelsaum), entfernen
+                inv = weld(P, 1e-5)
+                t = inv[tri]
+                lab = components(inv.max() + 1, np.concatenate([t[:, :2], t[:, 1:]]))[t[:, 0]]
+                up = np.unique(lab[(P[tri][..., 1] > o['low']).any(1)])
+                print(f'  {k}: {(~np.isin(lab, up)).sum()} von {len(lab)} Dreiecken entfernt')
+                tri = tri[np.isin(lab, up)]
+            if o.get('apart'):
+                w = apart(P, tri, w, o['apart'])
+            if o.get('skirt'):
+                w = skirt(P, tri, w, *o['skirt'])
+            if o.get('shorten'):
+                P = shortened(P, *o['shorten'])
             if o.get('cut'):
                 # fremdes Abzeichen: Teile, die ganz in diesem Kasten (Netzraum) liegen, entfernen
                 inv = weld(P, 1e-5 / S['scale'])
@@ -1247,9 +1469,9 @@ def build(name, root, T, cache):
         del atlas['alpha']
     inside = {}
     for k, im in atlas.items():
-        im = im.resize((WIDE // 2, SIZE // 2), Image.LANCZOS) if k in ('orm', 'alpha') else im
+        im = im.resize((WIDE // 2, SIZE // 2), Image.LANCZOS) if k == 'orm' or (k == 'alpha' and not F.get('embed')) else im
         f = io.BytesIO()
-        im.save(f, 'JPEG', quality={'col': 86, 'nrm': 86, 'orm': 82, 'alpha': 82}[k], subsampling=0 if k == 'nrm' else 2, optimize=True)
+        im.save(f, 'JPEG', quality={'col': 86, 'nrm': F.get('nrm', 86), 'orm': 82, 'alpha': 82}[k], subsampling=0 if k == 'nrm' else 2, optimize=True)
         if F.get('embed'):
             inside[k] = f.getvalue()
         else:
@@ -1306,7 +1528,9 @@ def write(fn, P, N, U, J, W, L, extras, images=None):
         at = {k: {'index': i} for i, k in enumerate(img)}
         g['images'] = [{'bufferView': v, 'mimeType': 'image/jpeg'} for v in img.values()]
         g['textures'] = [{'source': i} for i in range(len(img))]
-        g['materials'] = [{'pbrMetallicRoughness': {'baseColorTexture': at['col'], 'metallicRoughnessTexture': at['orm']}, 'normalTexture': at['nrm'], 'occlusionTexture': at['orm']}]
+        # Ausschnitt der Haare: glTF kennt dafür kein eigenes Bild, er reist als Leuchtbild mit (rig.ts nimmt ihn dort heraus)
+        cut = {'emissiveTexture': at['alpha']} if 'alpha' in at else {}
+        g['materials'] = [{**cut, 'pbrMetallicRoughness': {'baseColorTexture': at['col'], 'metallicRoughnessTexture': at['orm']}, 'normalTexture': at['nrm'], 'occlusionTexture': at['orm']}]
         for m in g['meshes']:
             m['primitives'][0]['material'] = 0
     json.dump(g, open(os.path.join(OUT, fn), 'w'), separators=(',', ':'))

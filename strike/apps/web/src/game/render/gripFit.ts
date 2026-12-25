@@ -20,4 +20,7 @@ export const GRIP_FIT: Record<string, Record<string, { r: number[][]; l?: number
   raven3,
   raven4: raven2,
   survivor,
+  survivor2: aegis2,
+  survivor3: aegis2,
+  survivor4: aegis2,
 };

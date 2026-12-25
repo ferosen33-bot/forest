@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID } from '@strike/shared';
+import { TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID, type LookSide } from '@strike/shared';
 import { settings } from '../settings';
 import { CharacterModel } from '../game/render/characters';
 import { preloadCharacters, TEAM_FIGURES, type Figure } from '../game/render/rig';
@@ -10,9 +10,15 @@ import { useSettings } from './screens/LoadoutScreen';
 import { WeaponIcon } from './icons';
 
 const TEAM_KEY = 'strike.menu.team';
-const readTeam = (): 1 | 2 => {
+const KINDS = { 1: 'raven', 2: 'aegis', 3: 'survivor' } as const;
+const SIDES: Record<LookSide, string> = { ...TEAM_NAMES.bomb, 3: TEAM_NAMES.zombie[1] };
+/** Licht auf der Figur (warmes Licht färbt das Blau von AEGIS grau) und Schimmer auf dem Boden */
+const KEY_LIGHT = { 1: 0xfff1e2, 2: 0xcfe2ff, 3: 0xf4f2ea };
+const GLOW = { 1: 0xff6a1a, 2: 0x19d3ff, 3: 0x4fe39a };
+const readTeam = (): LookSide => {
   try {
-    return localStorage.getItem(TEAM_KEY) === '2' ? 2 : 1;
+    const t = Number(localStorage.getItem(TEAM_KEY));
+    return t === 2 || t === 3 ? t : 1;
   } catch {
     return 1;
   }
@@ -27,7 +33,7 @@ function softwareGl(r: THREE.WebGLRenderer): boolean {
 
 interface Stage {
   model: CharacterModel | null;
-  team: 1 | 2;
+  team: LookSide;
   look: number;
   weapon: string;
   dirty: boolean;
@@ -37,15 +43,15 @@ interface Stage {
 
 /** Bei „Auto“ zeigt das Menü bei jedem Start ein anderes Aussehen */
 const AUTO = Math.floor(Math.random() * TEAM_LOOKS);
-const figureOf = (team: 1 | 2, look: number) => `${team === 1 ? 'raven' : 'aegis'}${look ? look + 1 : ''}` as Figure;
+const figureOf = (team: LookSide, look: number) => `${KINDS[team]}${look ? look + 1 : ''}` as Figure;
 
 /** Eigene Figur mit der Hauptwaffe aus dem Loadout und dem gewählten Skin; mit der Maus drehbar. */
 export function MenuStage() {
   const ref = useRef<HTMLDivElement>(null);
   const s = useSettings();
-  const [team, setTeam] = useState<1 | 2>(readTeam);
+  const [team, setTeam] = useState<LookSide>(readTeam);
   const [ready, setReady] = useState(false);
-  const weapon = s.loadout.primary[team];
+  const weapon = s.loadout.primary[team === 2 ? 2 : 1];
   const skin = s.skins[weapon];
   const wish = s.looks[team];
   const look = wish < 0 ? AUTO : wish;
@@ -120,10 +126,9 @@ export function MenuStage() {
         scene.remove(me.model.root);
         me.model.dispose();
       }
-      floor.material.uniforms.tint.value.set(me.team === 1 ? 0xff6a1a : 0x19d3ff);
-      // warmes Licht färbt das Blau von AEGIS grau
-      key.color.set(me.team === 1 ? 0xfff1e2 : 0xcfe2ff);
-      me.model = new CharacterModel(me.team === 1 ? 'raven' : 'aegis', 1, 3, me.look);
+      floor.material.uniforms.tint.value.set(GLOW[me.team]);
+      key.color.set(KEY_LIGHT[me.team]);
+      me.model = new CharacterModel(KINDS[me.team], 1, 3, me.look);
       me.model.skinOf = (w) => settings.get().skins[w];
       scene.add(me.model.root);
       me.dirty = true;
@@ -206,7 +211,7 @@ export function MenuStage() {
     return () => void (alive = false);
   }, [team, look, weapon, skin, ready]);
 
-  const pick = (t: 1 | 2) => {
+  const pick = (t: LookSide) => {
     setTeam(t);
     try {
       localStorage.setItem(TEAM_KEY, String(t));
@@ -221,7 +226,7 @@ export function MenuStage() {
         ref={ref}
         className="stage-pic"
         role="img"
-        aria-label={`Figur ${TEAM_NAMES.bomb[team]} mit ${WEAPON_BY_ID[weapon]?.name ?? ''}`}
+        aria-label={`Figur ${SIDES[team]} mit ${WEAPON_BY_ID[weapon]?.name ?? ''}`}
         onPointerDown={(e) => {
           drag.current = { x: e.clientX, turn: st.current.turn };
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -236,9 +241,9 @@ export function MenuStage() {
       />
       <div className="stage-bar">
         <div className="stage-teams" role="group" aria-label="Team der Figur">
-          {([1, 2] as const).map((t) => (
+          {([1, 2, 3] as const).map((t) => (
             <button key={t} className={`t${t} ${team === t ? 'on' : ''}`} aria-pressed={team === t} onClick={() => pick(t)} data-testid={`stage-team-${t}`}>
-              {TEAM_NAMES.bomb[t]}
+              {SIDES[t]}
             </button>
           ))}
         </div>

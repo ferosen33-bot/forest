@@ -34,8 +34,22 @@ describe('Aussehen im Team', () => {
     expect(bots.map((p) => p.look)).toEqual(before);
   });
 
+  it('Zombie Escape: vier Überlebende, eigener Wunsch, Figur bleibt über eine Infektion hinweg', () => {
+    const sim = new Simulation({ mapId: 'ze_outbreak', mode: 'zombie', seed: 3, skipWarmup: true });
+    const me = sim.addPlayer({ name: 'Ich', team: 1 });
+    for (let i = 0; i < 7; i++) sim.addBot(1);
+    expect(Array.from({ length: TEAM_LOOKS }, (_, n) => looksOf(sim, 1).filter((l) => l === n).length)).toEqual([2, 2, 2, 2]);
+    // Der Wunsch für RAVEN gilt hier nicht, der für Überlebende schon – auch solange man infiziert ist
+    const before = me.look;
+    sim.setLooks(me, { 1: (before + 1) % TEAM_LOOKS });
+    expect(me.look).toBe(before);
+    me.team = 2;
+    sim.setLooks(me, { 1: 0, 3: 3 });
+    expect(me.look).toBe(3);
+  });
+
   it('nimmt nur gültige Nummern an; alte Aufzeichnungen fallen auf die Spielernummer zurück', () => {
-    expect(sanitizeLooks({ 1: 3, 2: 4 })).toEqual({ 1: 3 });
+    expect(sanitizeLooks({ 1: 3, 2: 4, 3: 1, 4: 1 })).toEqual({ 1: 3, 3: 1 });
     expect(sanitizeLooks({ 1: -1, 2: 1.5 })).toEqual({});
     expect(sanitizeLooks('x')).toEqual({});
     expect(lookOf({ id: 6, lk: 1 }, 6)).toBe(1);

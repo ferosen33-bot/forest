@@ -488,6 +488,13 @@ select:focus {
 .stage.t2 .stage-looks button.on {
   box-shadow: inset 0 -3px var(--aegis);
 }
+.stage-teams button.t3.on {
+  color: #04170d;
+  background: #4fe39a;
+}
+.stage.t3 .stage-looks button.on {
+  box-shadow: inset 0 -3px #4fe39a;
+}
 .stage-gun {
   display: flex;
   align-items: center;
@@ -498,6 +505,11 @@ select:focus {
   background: rgba(8, 12, 18, 0.72);
 }
 /* Schmales Fenster: Schriftzug weg, Figur bleibt; ganz schmal nur noch das Menü */
+@media (max-width: 1130px) {
+  .stage-gun {
+    display: none;
+  }
+}
 @media (max-width: 1000px) {
   .hero > :not(.stage) {
     display: none;

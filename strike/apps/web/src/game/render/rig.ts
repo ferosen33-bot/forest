@@ -25,7 +25,7 @@ import { packLater } from './texPack';
  * - Tod: Fallphysik (ragdoll.ts) aus der aktuellen Haltung statt fester Sturz-Animationen.
  */
 
-export const FIGURES = ['aegis', 'aegis2', 'aegis3', 'aegis4', 'raven', 'raven2', 'raven3', 'raven4', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
+export const FIGURES = ['aegis', 'aegis2', 'aegis3', 'aegis4', 'raven', 'raven2', 'raven3', 'raven4', 'survivor', 'survivor2', 'survivor3', 'survivor4', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
 export type Figure = (typeof FIGURES)[number];
 /** Figuren der Team-Modi und der Zombie-Karten; geladen wird nur, was der Modus zeigt */
 export const TEAM_FIGURES = FIGURES.filter((f) => /^(aegis|raven)/.test(f));
@@ -155,9 +155,15 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
     roughness: 1,
     metalness: 1,
   }));
-  if (WITH_ALPHA.has(name)) {
-    // Haarsträhnen ausschneiden
-    material.alphaMap = figTex(`fig_${name}_alpha.jpg`, false);
+  if (inside ? own.emissiveMap : WITH_ALPHA.has(name)) {
+    // Haarsträhnen ausschneiden; in der Datei steckt der Ausschnitt an der Stelle des Leuchtbilds
+    const cut = inside ? own.emissiveMap! : figTex(`fig_${name}_alpha.jpg`, false);
+    if (inside) {
+      cut.colorSpace = THREE.NoColorSpace;
+      packLater(cut, 'color');
+      fitDetail(cut, FIG_COARSE);
+    }
+    material.alphaMap = cut;
     material.alphaTest = 0.45;
     material.side = THREE.DoubleSide;
   }

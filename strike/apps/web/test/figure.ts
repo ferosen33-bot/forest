@@ -21,8 +21,8 @@ export async function loadFigures() {
 
 export const NONE: ActionInfo = { pin: 0, thrown: 0, melee: 0 };
 
-/** `aegis2`, `raven3` … = Aussehen 2, 3 des Teams */
-export type TestKind = CharKind | `${'aegis' | 'raven'}${2 | 3 | 4}`;
+/** `aegis2`, `raven3` … = Aussehen 2, 3 der Seite */
+export type TestKind = CharKind | `${'aegis' | 'raven' | 'survivor'}${2 | 3 | 4}`;
 export function figure(weapon: string, over: Partial<CharState> = {}, kind: TestKind = 'aegis', scale = 1) {
   const c = new CharacterModel(kind.replace(/\d$/, '') as CharKind, scale, 0, +(/\d$/.exec(kind)?.[0] ?? 1) - 1);
   const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: WEAPON_BY_ID[weapon], action: NONE, ...over };

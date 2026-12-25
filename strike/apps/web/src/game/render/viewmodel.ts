@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { activeHeld, activeWeapon, canReload, clamp, reloadSeconds, type GunState, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Side } from './zombieArms';
-import { FpHands, onFpHandsReady } from './fphands';
+import { FpHands, onFpHandsReady, type HandsLook } from './fphands';
 import { FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, turnHands, type Clip, type Frame } from './fpanim';
 import { brass, casingGeo, shell } from './casings';
 import type { ThemeDef } from './themes';
@@ -226,7 +226,7 @@ export class Viewmodel {
     this.key.position.copy(this.key.target.position).addScaledVector(p.dir, 1 + SHADE);
   }
 
-  constructor(fov: number, theme: ThemeDef | null, team: 'raven' | 'aegis' | 'zombie' | 'survivor') {
+  constructor(fov: number, theme: ThemeDef | null, team: HandsLook | 'zombie') {
     this.camera = new THREE.PerspectiveCamera(verticalFov(fov), 16 / 9, 0.01, 10);
     this.scene.add(this.camera);
     this.camera.add(this.sway);

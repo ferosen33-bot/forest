@@ -207,7 +207,7 @@ export interface Settings {
   /** gewählter Emblem-Rahmen ('' = keiner) */
   emblemFrame: string;
   /** gewähltes Aussehen je Team (−1 = automatisch) */
-  looks: { 1: number; 2: number };
+  looks: { 1: number; 2: number; 3: number };
 }
 
 export const PROFILE_PRESETS: Record<GraphicsProfile, Partial<Settings>> = {
@@ -261,7 +261,7 @@ export const DEFAULT_SETTINGS: Settings = {
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },
   skins: {},
   emblemFrame: '',
-  looks: { 1: -1, 2: -1 },
+  looks: { 1: -1, 2: -1, 3: -1 },
 };
 
 const KEY = 'strike.settings.v1';

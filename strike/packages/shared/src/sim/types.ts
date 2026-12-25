@@ -48,7 +48,7 @@ export interface SimPlayer {
   skins?: Record<string, string>;
   /** Emblem-Rahmen (kosmetisch), siehe rewards.ts */
   frame?: string;
-  /** Aussehen im Team, siehe looks.ts */
+  /** Aussehen auf der eigenen Seite, siehe looks.ts */
   look: number;
   lookWish?: LookWish;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */

@@ -1,14 +1,15 @@
-import type { Team } from './protocol';
-
-/** Aussehen je Team in den Team-Modi; die Figuren dazu stehen in apps/web/src/game/render/rig.ts */
+/** Aussehen je Seite; die Figuren dazu stehen in apps/web/src/game/render/rig.ts */
 export const TEAM_LOOKS = 4;
-/** Wunsch des Spielers je Team (0 … TEAM_LOOKS − 1); fehlt ein Team, verteilt die Simulation */
-export type LookWish = Partial<Record<Team, number>>;
+/** Seite, für die man eine Figur wählt: 1 RAVEN, 2 AEGIS, 3 Überlebende in Zombie Escape */
+export type LookSide = 1 | 2 | 3;
+export const SURVIVORS = 3 satisfies LookSide;
+/** Wunsch des Spielers je Seite (0 … TEAM_LOOKS − 1); fehlt eine Seite, verteilt die Simulation */
+export type LookWish = Partial<Record<LookSide, number>>;
 
 export function sanitizeLooks(v: unknown): LookWish {
   const out: LookWish = {};
   if (!v || typeof v !== 'object') return out;
-  for (const t of [1, 2] as const) {
+  for (const t of [1, 2, SURVIVORS] as const) {
     const n = (v as Record<number, unknown>)[t];
     if (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < TEAM_LOOKS) out[t] = n;
   }
