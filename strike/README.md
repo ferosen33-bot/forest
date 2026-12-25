@@ -1,7 +1,7 @@
 # PROJECT STRIKE
 
 Browserbasierter taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Wettrüsten, Zombie Escape) mit autoritativem Gameserver.
-Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel und Figuren-Animationen stammen aus CC0-Quellen, Geräusche aus CC0- und CC-BY-3.0-Aufnahmen, Figuren und Waffen von Sketchfab-Autoren unter CC BY 4.0 (Namensnennung im Menü „Credits“); die vollständige Liste steht in [CREDITS.md](CREDITS.md).
+Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel und Figuren-Animationen stammen aus CC0-Quellen, Geräusche aus CC0- und CC-BY-3.0-Aufnahmen, Figuren, Waffen und einige Pflanzen von Sketchfab-Autoren unter CC BY 4.0 (Namensnennung im Menü „Credits“); die vollständige Liste steht in [CREDITS.md](CREDITS.md).
 
 > Der Name ist ein Arbeitstitel und zentral in `packages/shared/src/config.ts` (`GAME.name`) konfigurierbar.
 
