@@ -43,7 +43,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 
 - `BombMode`: Aufwärmen, Kaufphase, Runde, Bombe (2 Zonen je Map, Legen 3,2 s, Timer 40 s, Entschärfen 10 s / 5 s mit Set),
   Rundenende, Halbzeit mit Seitenwechsel (Ranked MR12 → 13 Siegrunden; Unranked 8), Wirtschaft (Siegesprämie, Verlustserie,
-  Kill-Belohnung je Waffe), Matchende. Bei Abbruch eines kompletten Teams: Aufgabe (`forfeit`).
+  Kill-Belohnung je Waffe, dazu 50 für jeden Verteidiger je ausgeschaltetem Angreifer), Matchende. Bei Abbruch eines kompletten Teams: Aufgabe (`forfeit`).
 - `FragMode` (Deathmatch, Wettrüsten): keine Runden. Einstiegspunkte werden aus dem Navigationsraster über die Map verteilt
   (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
 - `nav.ts`: Navigationsraster (1 m) für Bots und Horde. `ground` markiert, was zu Fuß ab einem Einstieg erreichbar ist; Ziele immer mit
@@ -58,6 +58,12 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - Halteposten der Verteidiger-Bots (`holdPosts` in `bots.ts`): Punkte am Platz, an denen ein Angreifer auf dem Anlaufweg erst
   auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. `MapDef.botPosts` ist der Anteil der
   Runden, in denen sie gelten (derzeit nur Ironworks, 0,3); sonst Haltepunkt nach `botHold`. Die Wahl hängt an Startwert und Runde.
+- Teamspiel der Bots: `sim/teamplay.ts` enthält nur Regeln (`teamBuy`, `planAttack`, `Pressure`, `shouldSave`, `UTILITY`).
+  `BombMode` hält Kaufentscheidung (`buyPlan`), Angriffsplan (`plan`) und die gemeldeten Granaten am Platz (`pressure`, gefüllt
+  über `GameMode.onNade`), `bots.ts` führt aus. Alles hängt an Startwert und Runde, ein Match ist also wiederholbar.
+- Wurfstellen (`sim/lineups.ts`): je Angriffsweg bis zu zwei Rauch- und eine Blendgranaten-Stelle im Umkreis von 6 m um den
+  Sammelpunkt, gesucht mit der echten Wurfphysik. `stepLineups` rechnet höchstens einen Wurf je Tick; das Ergebnis liegt je
+  Map im Speicher, gilt in einem Match aber erst nach derselben Zahl an Schritten, sonst wäre es nicht wiederholbar.
 - Angriffswege (`sim/routes.ts`): `siteRoutes` sucht je Bombenplatz bis zu vier verschiedene Wege (kürzesten nehmen, seine Mitte
   verteuern, neu suchen). Wege über obere Ebenen gibt die Map mit `b.attackVia(platz, …punkte)` vor. Die Gruppe sammelt sich
   am Punkt `stage` (~24 m vor dem Platz), wirft Rauch und geht gemeinsam.
@@ -270,7 +276,7 @@ simulierten Zielhilfen in Bot-Matches – sie ersetzt keine echten Fälle.
 - Licht auf Figuren: `woundable()` in `render/wounds.ts` ergänzt Untergrenze und Lichtsaum; `FIGURE_LIGHT` wird je Map aus der Helligkeit des Lichtvolumens gesetzt.
 - Waffen am Boden: `packages/shared/src/sim/drops.ts` (nur Bombenmodi). `aimedDrop` ist die gemeinsame Regel für „angesehene Waffe“ – der Server entscheidet damit, der Client zeigt damit den Hinweis. Snapshot-Feld `dw` (Zentimeter, ganze Zahlen), je Team gefiltert über `seen`. `render/groundWeapons.ts` zeigt sie mit derselben Verzögerung wie die Figuren. Das Aufheben wird im Client nicht vorhergesagt, sondern kommt mit dem nächsten Snapshot.
 - Haltung beim Laufen: `rig.ts` nimmt vom Laufclip nur die Beine. `steady` dreht die Brust auf die Schießhaltung aus dem ruhigen Stand (`stance`), plus Vorlage nach Lauftempo und ein Schwingen, das aus den Fußpositionen kommt (`measureStep`); der Kopf wird zurückgedreht, damit er in der Trefferkugel des Servers bleibt. `hips` verteilt seitliches Laufen auf Becken und Beine.
-- Aussehen der Teamfiguren: `packages/shared/src/looks.ts` (`TEAM_LOOKS`, `lookOf`). `Simulation.joinTeam`/`swapTeam`/`setLooks` vergeben die Nummer, das Roster überträgt sie als `lk`, der Wunsch kommt über `MSG.LOOKS` (Einstellung `looks`). Eine neue Figur braucht: Eintrag in `SOURCES`/`FIGS` von `tools/assets/prepare_figures.py`, Datei `characters/fig_<figur>.gltf.json` mit eingebetteten Texturen (Farbe/Normalen/ORM), Eintrag in `FIGURES` (`render/rig.ts`), Griffe (`gripFit.ts`, eigene Datei oder Verweis auf eine Figur mit gleichen Händen) und Credits. `fitDetail` halbiert die Texturen im Profil Wettkampf und auf Grafikkarten ohne Kompression.
+- Aussehen der Figuren: `packages/shared/src/looks.ts` (`TEAM_LOOKS`, `lookOf`), je Seite vier: 1 RAVEN, 2 AEGIS, 3 Überlebende in Zombie Escape (`SURVIVORS`). `Simulation.joinTeam`/`swapTeam`/`setLooks` vergeben die Nummer, das Roster überträgt sie als `lk`, der Wunsch kommt über `MSG.LOOKS` (Einstellung `looks`). Eine neue Figur braucht: Eintrag in `SOURCES`/`FIGS` von `tools/assets/prepare_figures.py`, Datei `characters/fig_<figur>.gltf.json` mit eingebetteten Texturen (Farbe/Normalen/ORM), Eintrag in `FIGURES` (`render/rig.ts`), Griffe (`gripFit.ts`, eigene Datei oder Verweis auf eine Figur mit gleichen Händen) und Credits. `fitDetail` halbiert die Texturen im Profil Wettkampf und auf Grafikkarten ohne Kompression.
 - Finger der Figuren: Die Griffe kommen aus den Ego-Bewegungen, passen aber nicht auf die dickeren Handschuhe. `apps/web/test/gripfit.test.ts` rechnet deshalb je Figur und Waffe Handversatz und Fingerbeugung aus und schreibt `render/gripFit.<figur>.json`. Nach Änderungen an Waffenmodellen, Figuren oder Ego-Bewegungen neu rechnen (rund 30 s): `for k in aegis raven survivor; do BAKE=$k npx vitest run apps/web/test/gripfit.test.ts & done; wait`. `CharGun.fitted` blendet die Anpassung aus, sobald die Hand den Griff verlässt (Nachladen).
 - Laufen in der Ich-Ansicht: `render/stride.ts` liefert Drehung und Verschiebung um den Griff; der Takt rastet auf den Weg seit dem letzten Schrittgeräusch ein. `turnHands` bewegt damit Hände und Waffe, die Schultern bleiben stehen.
 - Detailstufe der Figuren: `render/lod.ts` legt aus Kameraabstand und Sichtkegel fest, wie oft der `AnimationMixer` samt IK läuft (1/2/3/6 Bilder) ab wann das einfachere Netz gezeigt wird (20 m, durchs Zielfernrohr zählt die scheinbare Entfernung) und ab wann Figur und Waffe keinen Schatten mehr werfen; `Game.lodFor` setzt das je Figur vor `CharacterModel.update`.
