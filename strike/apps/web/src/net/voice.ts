@@ -33,6 +33,8 @@ export const VOICE_BITRATE = 40_000;
 const TAIL_SEC = 0.25;
 const SPEAK_RMS = 0.012;
 const SPEAK_HOLD = 0.6;
+/** Steht die Verbindung nach so vielen Sekunden nicht, fragt der Anbietende erneut an (danach doppelt so lange, höchstens 60) */
+export const RETRY_SEC = 10;
 
 export interface MicChain {
   stream: MediaStream;
@@ -140,7 +142,9 @@ interface Peer {
   src: MediaStreamAudioSourceNode | null;
   pendingIce: RTCIceCandidateInit[];
   speakingUntil: number;
-  restarts: number;
+  /** Neuer Versuch, falls bis dahin nicht verbunden (s, nur Anbietender) */
+  retryAt: number;
+  tries: number;
 }
 
 export interface VoicePeerInfo {
@@ -373,23 +377,43 @@ export class VoiceChat {
 
   private create(pid: number, initiator: boolean): Peer {
     const pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
-    const p: Peer = { pid, pc, initiator, sender: null, el: null, analyser: null, src: null, pendingIce: [], speakingUntil: 0, restarts: 0 };
+    const p: Peer = { pid, pc, initiator, sender: null, el: null, analyser: null, src: null, pendingIce: [], speakingUntil: 0, retryAt: Infinity, tries: 0 };
     this.peers.set(pid, p);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send(pid, { t: 'ice', c: { candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } });
     };
     pc.ontrack = (e) => this.attachRemote(p, e.streams[0] ?? new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && p.initiator && p.restarts < 3 && this.peers.get(pid) === p) {
-        p.restarts++;
-        void this.offer(p, true);
-      }
+      if (pc.connectionState === 'connected') {
+        p.retryAt = Infinity;
+        p.tries = 0;
+      } else if (pc.connectionState === 'failed' && p.tries < 3) this.retry(p);
+      else if (p.retryAt === Infinity) this.planRetry(p);
       this.emit(true);
     };
     return p;
   }
 
+  private planRetry(p: Peer) {
+    if (p.initiator) p.retryAt = performance.now() / 1000 + Math.min(60, RETRY_SEC * 2 ** p.tries);
+  }
+
+  /**
+   * Erneut anfragen. Angebot, Antwort oder Kandidaten können verloren gehen, wenn einer der beiden gerade neu mit dem Server
+   * verbindet – ohne zweiten Versuch bliebe die Verbindung für immer im Aufbau.
+   */
+  private retry(p: Peer) {
+    if (!p.initiator || this.peers.get(p.pid) !== p) return;
+    p.tries++;
+    if (p.pc.signalingState === 'have-local-offer') {
+      // unbeantwortet: dasselbe Angebot noch einmal, jetzt mit allen inzwischen gefundenen Kandidaten
+      this.send(p.pid, { t: 'offer', sdp: p.pc.localDescription!.sdp });
+      this.planRetry(p);
+    } else void this.offer(p, true);
+  }
+
   private async offer(p: Peer, iceRestart = false) {
+    p.retryAt = Infinity;
     try {
       if (!p.sender) {
         const tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' });
@@ -403,6 +427,7 @@ export class VoiceChat {
     } catch (e) {
       console.warn('[voice] Angebot fehlgeschlagen', e);
     }
+    if (p.pc.connectionState !== 'connected') this.planRetry(p);
   }
 
   private tuneSender(s: RTCRtpSender) {
@@ -490,6 +515,7 @@ export class VoiceChat {
       else if (this.txUntil + 0.2 < now) this.mic.track.enabled = false;
     }
     this.transmitting = tx;
+    for (const p of this.peers.values()) if (now > p.retryAt) this.retry(p);
     for (const p of this.peers.values()) if (p.analyser && loudest(p.analyser, since) > SPEAK_RMS) p.speakingUntil = now + SPEAK_HOLD;
     this.emit(false);
   }

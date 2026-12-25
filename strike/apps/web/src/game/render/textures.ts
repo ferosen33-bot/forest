@@ -808,7 +808,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
   const spec = tx.spec;
   m = new THREE.MeshStandardMaterial({
     map: tx.map,
-    normalMap: tx.normalMap ?? undefined,
+    normalMap: tx.normalMap,
     normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: tx.roughnessMap,
     metalnessMap: spec.metalness > 0 ? tx.roughnessMap : null,
