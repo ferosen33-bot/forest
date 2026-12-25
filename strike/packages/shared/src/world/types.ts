@@ -586,7 +586,7 @@ export interface MapDef {
    * nutzen (`holdPosts` in bots.ts) statt des Punkts zwischen Platz und Anlauf. Je Map gemessen. Standard 0
    */
   botPosts?: number;
-  /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1), je Map gemessen. Standard 0,5 */
+  /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1; darüber noch weiter vorn), je Map gemessen. Standard 0,5 */
   botHold?: number;
   /**
    * Angriffswege über bestimmte Zwischenpunkte (obere Ebenen), die die Wegsuche von allein selten wählt, weil der Weg

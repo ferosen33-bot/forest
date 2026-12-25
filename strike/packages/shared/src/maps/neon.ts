@@ -192,7 +192,7 @@ export function buildNeonDistrict() {
 
   b.spawnGrid(1, 0, 53, 0, 5, 2, 1.8);
   b.spawnGrid(2, 0, -53, Math.PI, 5, 2, 1.8);
-  b.def.botHold = 0.06;
+  b.def.botHold = 0.03;
   b.attackVia(1, [-21, UP, 14], [-21, UP, -3], [-28, UP, -22.4], [-40, UP, -22.4]); // Spielhalle → Karaoke → Steg über B
   b.site('A', 30, -42, 54, -18, UP);
   b.site('B', -54, -42, -36, -16, 0);

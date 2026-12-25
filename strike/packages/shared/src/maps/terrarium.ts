@@ -397,8 +397,7 @@ export function buildTerrarium() {
   b.site('B', 32, -29, 54, -9, 0, 3);
   b.buyzone(1, -16, 44, 16, 62);
   b.buyzone(2, -18, -62, 18, -46);
-  b.def.botHold = 0.85; // beides gemessen, siehe docs/PROGRESS.md
-  b.def.botPosts = 0.2;
+  b.def.botHold = 1.2; // gemessen, siehe docs/PROGRESS.md
   b.attackVia(0, [13, UP, 24], [0, UP, 11.5], [-13.5, UP, 0], [-25, UP, -8], [-29.5, UP, -8]);
   b.attackVia(1, [13, UP, 24], [13.5, UP, 0], [24, UP, -8], [28, UP, -8]);
 
