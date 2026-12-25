@@ -29,7 +29,7 @@ function patch(m: THREE.MeshStandardMaterial, key: string, part: { color?: strin
     if (part.glow) f = f.replace('#include <emissivemap_fragment>', part.glow);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `garden:${key}:3`;
+  m.customProgramCacheKey = () => `garden:${key}:4`;
   return m;
 }
 
@@ -43,14 +43,16 @@ export function gardenMaterial(id: GardenMat): THREE.MeshStandardMaterial {
         {
           color: `
 float fv = vGuv.y - uGardenT * (2.6 + vColor.g * 1.1) * (0.55 + 0.45 * vColor.b), fu = vGuv.x + vColor.g * 7.3;
-float strand = gNoise(vec2(fu * 4.2, fv * 0.42)) * 0.62 + gNoise(vec2(fu * 11.0, fv * 0.95 + 9.0)) * 0.38;
-float spray = gNoise(vec2(fu * 26.0, fv * 2.6));
+float strand = gNoise(vec2(fu * 5.2, fv * 0.26)) * 0.55 + gNoise(vec2(fu * 14.0, fv * 0.5 + 9.0)) * 0.45;
+float spray = gNoise(vec2(fu * 30.0, fv * 1.5));
 float side = smoothstep(0.0, 0.12 + 0.1 * strand, vColor.r) * smoothstep(0.0, 0.12 + 0.1 * strand, 1.0 - vColor.r);
-float dense = smoothstep(0.32, 0.72, strand + (spray - 0.5) * 0.35 - 0.12 * vColor.b);
+float dense = smoothstep(0.22, 0.8, strand + (spray - 0.5) * 0.3 - 0.06 * vColor.b);
 float foot = smoothstep(0.86, 1.0, vColor.b);
 diffuseColor.rgb = mix(vec3(0.34, 0.47, 0.47), vec3(0.9, 0.95, 0.95), clamp(dense * 0.85 + foot, 0.0, 1.0));
-diffuseColor.a = side * clamp(0.16 + 0.72 * dense + foot * 0.4, 0.0, 0.94) * smoothstep(0.0, 0.03, vColor.b);`,
+diffuseColor.a = side * clamp(0.3 + 0.62 * dense + foot * 0.4, 0.0, 0.94) * smoothstep(0.0, 0.03, vColor.b);`,
           normal: `normal = normalize(normal + vec3((strand - 0.5) * 0.9, 0.0, 0.0));`,
+          // von hinten (Höhlengang) scheint das Tageslicht durch
+          glow: `if (!gl_FrontFacing) totalEmissiveRadiance += vec3(0.5, 0.6, 0.6) * (0.35 + 0.65 * dense);`,
         },
       );
     case 'pool':

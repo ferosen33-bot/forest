@@ -25,7 +25,7 @@ const FERNS: PlantId[] = ['fern_1', 'fern_2', 'fern_3'];
 const TALL: PlantId[] = ['palm_1', 'palm_3', 'banana_1', 'banana_2', 'monstera_1', 'monstera_2', 'monstera_3', 'monstera_4'];
 
 /** Salatsorten (multipliziert mit der grünen Textur) */
-const LETTUCE = [0xffffff, 0x9cc49a, [1.05, 0.3, 1.5], 0xf4ffd0] as const;
+const LETTUCE = [0xffffff, 0x9cc49a, [0.8, 0.13, 4.5], 0xf4ffd0] as const;
 
 export function planFlora(map: MapDef, detail: number): TreeSpot[] {
   const out: TreeSpot[] = [];

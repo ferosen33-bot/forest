@@ -190,6 +190,7 @@ export type DecorKind =
   | 'monorail' // Fahrweg der Magnetbahn auf Stützen über den Dächern, pos → to (Höhe = Oberkante)
   | 'growlight' // Pflanzenleuchten unter der Hallendecke, size.x × size.z
   | 'seeddoor' // runde Tresortür des Samenarchivs (Wand)
+  | 'glowcaps' // Leuchtpilze an der Felswand, Rückseite an der Wand
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;

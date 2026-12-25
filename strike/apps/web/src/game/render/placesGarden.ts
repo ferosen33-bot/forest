@@ -89,13 +89,13 @@ const glassdome: Draw = (k, d) => {
   }
   // Ringträger mit Wartungssteg, darunter Stützen auf den Dächern
   k.add('blech', new THREE.TorusGeometry(r, 0.3, 8, 96).rotateX(Math.PI / 2), WHITE);
-  k.add('blech', new THREE.TorusGeometry(r + 0.05, 0.1, 6, 96).rotateX(Math.PI / 2).translate(0, -1.1, 0), PALE);
+  k.add('blech', new THREE.TorusGeometry(r + 0.05, 0.1, 6, 96).rotateX(Math.PI / 2).translate(0, -0.75, 0), PALE);
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2,
       c = Math.cos(a) * r,
       s = Math.sin(a) * r;
-    k.add('blech', strut(V(c, 0, s), V(Math.cos(a + 0.0654) * r, -1.1, Math.sin(a + 0.0654) * r), 0.08, 0.08), PALE);
-    k.add('blech', strut(V(c, 0, s), V(Math.cos(a - 0.0654) * r, -1.1, Math.sin(a - 0.0654) * r), 0.08, 0.08), PALE);
+    k.add('blech', strut(V(c, 0, s), V(Math.cos(a + 0.0654) * r, -0.75, Math.sin(a + 0.0654) * r), 0.08, 0.08), PALE);
+    k.add('blech', strut(V(c, 0, s), V(Math.cos(a - 0.0654) * r, -0.75, Math.sin(a - 0.0654) * r), 0.08, 0.08), PALE);
   }
   k.add('dome', domeSkin(r - 0.12, h - 0.1, true), 0xdff2ea);
   k.add('dome', domeSkin(r + 0.12, h + 0.1, false), 0xdff2ea);
@@ -151,6 +151,8 @@ function basaltColumn(k: PlaceKit, x: number, z: number, r: number, y0: number, 
           b = at(i + 1, top, f);
         for (const p of [a, [x + ox, top + 0.012, z + oz], b]) pos.push(...p), uv.push((u0 + p[0]) / S, (v0 + p[2]) / S), col.push(...up);
       }
+      // von unten sichtbar (Höhlendecke): Bruchfläche der Säule
+      if (!capped && below === y0) for (const p of [at(i, y0, 1), at(i + 1, y0, 1), [x + ox, y0 - 0.02, z + oz]]) pos.push(...p), uv.push((u0 + p[0]) / S, (v0 + p[2]) / S), col.push(...lo.map((v) => v * 1.15));
     }
     below = top;
   }
@@ -211,14 +213,16 @@ const basalt: Draw = (k, d, seed) => {
     }
   }
   // Kern: schließt die Fugen; an der Höhlendecke unregelmäßig wie abgebrochene Säulen
-  k.box('basalt', 0, hang ? 0.3 : 0, 0, w - 0.62, h - (hang ? 0.45 : 0.15), l - 0.62, 0x3e4038);
+  k.box('basalt', 0, hang ? 0.3 : 0, 0, w - 0.62, h - (hang ? 0.45 : 1.6), l - 0.62, 0x3e4038);
+  // oben schaut er zwischen kürzeren Säulen hervor: dort so hell wie sie
+  if (!hang) k.box('basalt', 0, h - 1.6, 0, w - 0.62, 1.45, l - 0.62, 0xd2d4c8);
   if (hang)
     for (let i = 0; i < Math.round(w / 0.7); i++)
       for (let j = 0; j < Math.round(l / 0.62); j++) {
         id++;
         const x = -w / 2 + 0.4 + i * 0.72 + (j % 2) * 0.34,
           z = -l / 2 + 0.4 + j * 0.62;
-        if (Math.abs(x) < w / 2 - 0.35 && Math.abs(z) < l / 2 - 0.35) basaltColumn(k, x, z, 0.42, 0.32 * rnd(id, 24) ** 2, 0.6, 0, id, false), k.cyl('basalt', x, 0.32 * rnd(id, 24) ** 2 + 0.005, z, 0.36, 0.36, 0.02, 0x5a5c52, 1, 6);
+        if (Math.abs(x) < w / 2 - 0.35 && Math.abs(z) < l / 2 - 0.35) basaltColumn(k, x, z, 0.42, 0.32 * rnd(id, 24) ** 2, 0.6, 0, id, false);
       }
 };
 
@@ -466,6 +470,26 @@ const infodesk: Draw = (k) => {
   }
 };
 
+/** Leuchtpilze: am Fuß der Felswand auf Stielen, darüber als Konsolen aus dem Stein */
+const glowcaps: Draw = (k, _d, seed) => {
+  const cap = (x: number, y: number, z: number, r: number, i: number) => {
+    const c = i % 3 ? 0x3cf0b4 : 0x58c8ff;
+    k.lathe('glow', x, y, z, [[0.12 * r, -0.02 * r], [0.8 * r, -0.1 * r], [r, 0], [0.86 * r, 0.28 * r], [0.5 * r, 0.48 * r], [0, 0.56 * r]], c, 0.75 + 0.5 * rnd(seed, i, 1), 12);
+  };
+  for (let i = 0; i < 9; i++) {
+    const x = (rnd(seed, i, 2) - 0.5) * 1.3,
+      z = 0.1 + 0.3 * rnd(seed, i, 3),
+      h = 0.08 + 0.3 * rnd(seed, i, 4) ** 1.5,
+      r = 0.035 + 0.075 * rnd(seed, i, 5);
+    k.cyl('plain', x, 0, z, r * 0.3, r * 0.2, h, 0xb8d8c4, 1, 7);
+    cap(x, h, z, r, i);
+  }
+  for (let i = 0; i < 7; i++) {
+    const r = 0.05 + 0.08 * rnd(seed, i, 6);
+    cap((rnd(seed, i, 7) - 0.5) * 0.9, 0.6 + i * 0.17 + 0.1 * rnd(seed, i, 8), 0.02, r, i + 9);
+  }
+};
+
 /** Runde Tresortür des Samenarchivs, liegt flach auf der Wand (12 cm) */
 const seeddoor: Draw = (k) => {
   k.cyl('blech', 0, 0, 0.03, 1.5, 1.5, 0.06, 0x59645f, 1, 40, 'z');
@@ -599,7 +623,7 @@ const monorail: Draw = (k, d) => {
   }
 };
 
-export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, greenwall, monotrain };
+export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, glowcaps, greenwall, monotrain };
 export const GARDEN_SPANS = { pond, monorail };
 /** ohne eigene Kollision (die Karte setzt sie) */
-export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'greenwall', 'monorail'] as const;
+export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'glowcaps', 'greenwall', 'monorail'] as const;

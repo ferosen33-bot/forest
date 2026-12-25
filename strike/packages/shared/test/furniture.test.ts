@@ -12,7 +12,7 @@ const KINDS: string[] = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', '
 describe('Einrichtung', () => {
   // steht im oder über dem Fluss statt auf festem Boden
   const WATER = ['truss', 'freighter'];
-  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
+  for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout']) {
     const m = getMap(id);
     const items = m.decor.filter((d) => KINDS.includes(d.kind) && !(id.startsWith('ze_') && WATER.includes(d.kind)));
     it(`${id}: steht auf festem Boden und steckt in nichts anderem`, () => {

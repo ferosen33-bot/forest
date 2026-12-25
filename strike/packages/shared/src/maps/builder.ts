@@ -331,7 +331,7 @@ export class MapBuilder {
    * quer dazu mindestens 5 m misst, davor 0,9 m frei bleiben, kein Spawn näher als 6 m und kein Bombenplatz berührt
    * wird. Aufruf am Ende des Map-Aufbaus. Deterministisch.
    */
-  furnishInteriors(opts: { kinds?: InteriorKind[]; chance?: number; seed?: number } = {}) {
+  furnishInteriors(opts: { kinds?: InteriorKind[]; chance?: number; seed?: number; rooms?: (a: Area) => boolean } = {}) {
     const kinds = opts.kinds ?? ['shelf', 'locker', 'workbench'],
       chance = opts.chance ?? 0.35,
       seed = opts.seed ?? 3;
@@ -346,6 +346,7 @@ export class MapBuilder {
     const rugs = this.def.decor.filter((d) => (d.kind === 'rug' && d.size && d.size.y > 0.5) || d.kind === 'metromap' || d.kind === 'evacboard');
     let n = 0;
     for (const a of this.interiors) {
+      if (opts.rooms && !opts.rooms(a)) continue;
       const y = a.y ?? 0;
       const x0 = Math.min(a.x0, a.x1),
         x1 = Math.max(a.x0, a.x1),

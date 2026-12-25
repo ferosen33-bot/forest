@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math';
+import type { Decor } from '../world/types';
 import { MapBuilder, type Area } from './builder';
 
 /**
@@ -95,6 +96,8 @@ export function buildTerrarium() {
   rock(-1.6, -1.6, 1.6, 5, H + 0.4, 2.8);
   rock(1.6, -1.6, 5.6, 1.6, H + 1, 2.8);
   rock(2.4, -5, 5.6, -1.6, H - 0.2, 2.8);
+  // Leuchtpilze zeigen den Weg durch die Höhle (x, z, Blickrichtung vom Fels weg)
+  for (const [x, z, yaw] of [[-1.55, 2.6, Math.PI / 2], [-0.6, -1.55, 0], [5.55, -0.4, -Math.PI / 2], [2.45, -3.6, Math.PI / 2], [1.55, 3.9, -Math.PI / 2]]) b.decor('glowcaps', x, 0, z, { yaw });
   // Stufen am Fuß: Deckung in Brust- und Mannshöhe
   rock(-10, -2.4, -8, 2.2, 1.25);
   rock(-9.4, 2.2, -8, 4.6, 2.2);
@@ -291,12 +294,57 @@ export function buildTerrarium() {
   b.crateStack(47, -44, 1.3, 2);
   b.decor('boxtruck', 30, 0, -56, { yaw: Math.PI / 2 });
 
-  b.spawnGrid(1, 0, 52, 0, 5, 2, 1.8);
+
+  // --- Einrichtung (Name der Richtung = Wand, an der das Möbel steht) ---
+  const N = 0, S = Math.PI, E = -Math.PI / 2, W2 = Math.PI / 2;
+  const put = (y: number, list: [Decor['kind'], number, number, number][]) => {
+    for (const [kind, x, z, yaw] of list) b.decor(kind, x, y, z, { yaw });
+  };
+  put(0, [
+    // Café: Theke vor der Rückwand, Tische an den Fenstern
+    ['backbar', -31.6, 11.72, S],
+    ['barcounter', -31.6, 9.6, N],
+    ['cafeset', -36.4, 10, N],
+    ['cafeset', -24.2, 5.6, N],
+    ['chalkboard', -38.9, 7.8, E],
+    // Foyer: Wartebereiche beiderseits der Theke
+    ['sofa', -9.5, 24.6, W2],
+    ['coffeetable', -8.1, 24.6, N],
+    ['armchair', -6.7, 24.6, E],
+    ['sofa', 9.2, 23.6, E],
+    ['coffeetable', 7.8, 23.6, N],
+    ['vending', 9.3, 26.6, E],
+    // Nordschleuse
+    ['bench', 5.4, -24, E],
+    ['vending', -5.6, -21.4, W2],
+  ]);
+  put(UP, [
+    // Leitstand über A
+    ['controldesk', -33.9, -28.8, S],
+    ['armchair', -33.9, -30.2, N],
+    ['desk', -35.4, -33.6, W2],
+    ['cabinet', -30.6, -37.6, N],
+    // Labor
+    ['labbench', 16.8, -24, W2],
+    ['cabinet', 19.6, -28, E],
+    ['desk', 19.4, -20.4, E],
+    // Ausstellung
+    ['seedshelf', 19.6, 20.8, E],
+    ['seedshelf', 19.6, 25.2, E],
+    ['bench', 16.4, 23, W2],
+    ['table_round', 11.4, 20.6, N],
+    ['stool', 11.4, 21.6, N],
+  ]);
+  for (const [x, z, yaw] of [[16.35, -22.9, 2], [17.3, -25.2, -1.2]]) b.decor('microscope', x, UP + 1, z, { yaw });
+
+  b.spawnGrid(1, 0, 56, 0, 5, 2, 1.8); // 4 m hinter der Mitte des Bahnhofs: gleicht die kurzen Wege durch die Kuppel aus
   b.spawnGrid(2, 0, -52, Math.PI, 5, 2, 1.8);
   b.site('A', -51, -24, -34, -6.6, 0, 3);
   b.site('B', 32, -29, 54, -9, 0, 3);
   b.buyzone(1, -16, 44, 16, 62);
   b.buyzone(2, -18, -62, 18, -46);
+  b.def.botHold = 0.62; // beides gemessen, siehe docs/PROGRESS.md
+  b.def.botPosts = 0.4;
   b.attackVia(0, [13, UP, 24], [0, UP, 11.5], [-13.5, UP, 0], [-25, UP, -8], [-29.5, UP, -8]);
   b.attackVia(1, [13, UP, 24], [13.5, UP, 0], [24, UP, -8], [28, UP, -8]);
 
@@ -368,5 +416,7 @@ export function buildTerrarium() {
   b.callout('Anlieferung', 18, -58, 50, -34);
 
   b.streetFurniture(['trashcan', 'utility_box']);
+  // Spinde und Regale nur in Nordschleuse, Leitstand, Labor und Keimhalle
+  b.furnishInteriors({ kinds: ['shelf', 'locker'], rooms: (a) => ((a.y ?? 0) === UP && a.z1 !== 28) || a.x0 >= 40 || (a.z1 === -18 && a.x0 === -6) });
   return b.def;
 }

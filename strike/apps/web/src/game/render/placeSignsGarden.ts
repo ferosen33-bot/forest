@@ -120,7 +120,26 @@ export const GARDEN: Record<string, Cell> = {
   gate: { w: 380, h: 120, paint: house('SCHOTT', 'Taste schließt und öffnet', '#3a2a10', '#fff0d0', '#f0a83a') },
   climate: { w: 420, h: 260, paint: climate },
   algaeScreen: { w: 420, h: 260, paint: algaeScreen },
+  // Bildschirme von Leitstand und Labor (controldesk, labbench)
+  process: { w: 420, h: 280, paint: algaeScreen },
+  trend: { w: 420, h: 280, paint: climate },
+  telemetry: { w: 360, h: 260, paint: climate },
   seeds: { w: 1000, h: 800, paint: seeds },
+  // Kreidetafel des Cafés
+  board: {
+    w: 256,
+    h: 384,
+    paint: (c, w, h) => {
+      fill(c, '#1f2a26', 0, 0, w, h);
+      for (let i = 0; i < 40; i++) fill(c, 'rgba(255,255,255,0.025)', rnd(i, 1, 4) * w, rnd(i, 2, 5) * h, 60 * rnd(i, 3, 6), 26);
+      c.fillStyle = '#eef6ee';
+      text(c, 'Glashaus-Café', w / 2, 46, 216, 34, SANS);
+      fill(c, '#5fe0a0', 48, 76, 160, 3);
+      ['Kräutertee   2,00', 'Kaffee   2,40', 'Salat aus Halle B   5,80', 'Algenkeks   1,50', 'Suppe   4,20'].forEach((s, i) => text(c, s, w / 2, 116 + i * 45, 220, 23, COND, 'center', '500'));
+      c.fillStyle = '#b8ff9a';
+      text(c, 'Heute frisch geerntet', w / 2, 352, 214, 23, COND, 'center', 'italic 500');
+    },
+  },
   tag0: { w: 300, h: 100, paint: planterTag('Schirmpalme', 'Umbraria alta') },
   tag1: { w: 300, h: 100, paint: planterTag('Fensterblatt', 'Lucifolia magna') },
   tag2: { w: 300, h: 100, paint: planterTag('Kuppelfarn', 'Vitreopteris') },

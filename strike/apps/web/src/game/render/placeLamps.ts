@@ -153,6 +153,7 @@ const GARDEN: Partial<Record<Decor['kind'], Local[]>> = {
   hydrorack: [-1.5, 1.5].flatMap((x) => [-1, 1].flatMap((s) => [[x, 0.85, s * 0.5, 0xff62d0, 1, 5, [0, 0, s]] as const, [x, 1.65, s * 0.5, 0xff86dc, 1, 5, [0, 0, s]] as const])),
   infodesk: [-1.2, 1.2].map((x) => [x, 0.5, 0.6, 0x9dffc8, 0.7, 4, FRONT] as const),
   seedshelf: [[0, 2.2, 0.5, 0xd8fff0, 1.5, 6, FRONT]],
+  glowcaps: [[0, 0.75, 0.35, 0x86ffd6, 1.7, 6, FRONT]],
   seeddoor: [[0, 0, 0.3, 0xffc25a, 1.3, 6, FRONT]],
   monotrain: [-6, 0, 6].flatMap((x) => [-1, 1].map((s) => [x, 2.1, s * 1.45, 0xeafff6, 1.3, 7, [0, 0, s]] as const)),
 };
