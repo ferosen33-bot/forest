@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { breather, frameLoop } from '../src/game/pacer';
+
+describe('Pause zwischen sehr langsamen Bildern', () => {
+  it('normale Bildraten und einzelne Ruckler laufen ohne Pause', () => {
+    for (const fps of [240, 144, 60, 30, 20]) expect(breather(1000 / fps, 1000 / fps)).toBe(0);
+    expect(breather(7, 400)).toBe(0);
+    expect(breather(400, 7)).toBe(0);
+  });
+
+  it('dauerhaft langsam: ein Achtel der Bildzeit, höchstens 60 ms', () => {
+    expect(breather(100, 100)).toBe(13);
+    expect(breather(250, 250)).toBe(31);
+    expect(breather(900, 900)).toBe(60);
+  });
+
+  describe('Bildschleife', () => {
+    let queue: FrameRequestCallback[] = [];
+    let now = 1000;
+    /** Der Browser zeichnet: `ms` nach dem vorigen Bild */
+    const browserFrame = (ms: number) => {
+      now += ms;
+      const q = queue;
+      queue = [];
+      for (const f of q) f(now);
+    };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      queue = [];
+      vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => queue.push(f));
+      vi.stubGlobal('cancelAnimationFrame', () => (queue = []));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it('schnell: das nächste Bild ist sofort angefordert', () => {
+      let n = 0;
+      const stop = frameLoop(() => n++);
+      for (let i = 0; i < 20; i++) browserFrame(7);
+      expect(n).toBe(20);
+      stop();
+      browserFrame(7);
+      expect(n).toBe(20);
+    });
+
+    it('langsam: erst nach der Pause; Anhalten in der Pause fordert kein Bild mehr an', () => {
+      let n = 0;
+      const stop = frameLoop(() => n++);
+      browserFrame(200);
+      browserFrame(200);
+      browserFrame(200); // zweites langsames Bild in Folge
+      expect(queue).toHaveLength(0);
+      vi.advanceTimersByTime(24);
+      expect(queue).toHaveLength(0);
+      vi.advanceTimersByTime(2);
+      expect(queue).toHaveLength(1);
+      browserFrame(200);
+      expect(n).toBe(4);
+      stop();
+      vi.advanceTimersByTime(500);
+      expect(queue).toHaveLength(0);
+    });
+
+    it('ein Fehler in einem Bild hält das Spiel nicht an', () => {
+      let n = 0;
+      const stop = frameLoop(() => {
+        if (++n === 1) throw new Error('Probe');
+      });
+      expect(() => browserFrame(7)).toThrow('Probe');
+      browserFrame(7);
+      expect(n).toBe(2);
+      stop();
+    });
+  });
+});

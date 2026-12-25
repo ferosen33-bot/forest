@@ -33,8 +33,14 @@ export const VOICE_BITRATE = 40_000;
 const TAIL_SEC = 0.25;
 const SPEAK_RMS = 0.012;
 const SPEAK_HOLD = 0.6;
-/** Steht die Verbindung nach so vielen Sekunden nicht, fragt der Anbietende erneut an (danach doppelt so lange, höchstens 60) */
+/**
+ * Kommt so viele Sekunden keine Antwort, fragt der Anbietende erneut an (danach doppelt so lange, höchstens 60). Nach einer Antwort
+ * wartet er länger: Dann läuft der Aufbau schon, und ein neuer Versuch finge von vorn an.
+ */
 export const RETRY_SEC = 10;
+const ANSWERED_SEC = 30;
+/** Länger zählt ein Blick nicht: Steht die Seite still (Laden), lief der Aufbau in der Zeit auch nicht weiter */
+const MAX_TICK = 0.25;
 
 export interface MicChain {
   stream: MediaStream;
@@ -142,8 +148,8 @@ interface Peer {
   src: MediaStreamAudioSourceNode | null;
   pendingIce: RTCIceCandidateInit[];
   speakingUntil: number;
-  /** Neuer Versuch, falls bis dahin nicht verbunden (s, nur Anbietender) */
-  retryAt: number;
+  /** Neuer Versuch, falls so lange nicht verbunden (s, nur Anbietender) */
+  retryIn: number;
   tries: number;
 }
 
@@ -165,6 +171,7 @@ export interface VoiceStatus {
 
 export class VoiceChat {
   private peers = new Map<number, Peer>();
+  private queue = new Map<number, Promise<void>>();
   private allowed: number[] = [];
   private me = 0;
   private ice: RTCIceServer[] = [];
@@ -285,7 +292,14 @@ export class VoiceChat {
     return this.micPromise;
   }
 
-  async onSignal(from: number, d: VoiceSignal) {
+  /** Der Reihe nach: Beim Laden dauert ein Schritt Sekunden, und ein zweites Angebot dürfte den ersten nicht überholen */
+  onSignal(from: number, d: VoiceSignal): Promise<void> {
+    const next = (this.queue.get(from) ?? Promise.resolve()).then(() => this.handle(from, d));
+    this.queue.set(from, next);
+    return next;
+  }
+
+  private async handle(from: number, d: VoiceSignal) {
     if (this.disposed || this.o.mode === 'off') return;
     try {
       if (d.t === 'bye') {
@@ -314,6 +328,7 @@ export class VoiceChat {
         const p = this.peers.get(from);
         if (!p || p.pc.signalingState !== 'have-local-offer') return;
         await p.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+        if (p.retryIn !== Infinity) p.retryIn = Math.max(p.retryIn, ANSWERED_SEC);
         await this.flushIce(p);
       } else if (d.t === 'ice') {
         const p = this.peers.get(from);
@@ -377,7 +392,7 @@ export class VoiceChat {
 
   private create(pid: number, initiator: boolean): Peer {
     const pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
-    const p: Peer = { pid, pc, initiator, sender: null, el: null, analyser: null, src: null, pendingIce: [], speakingUntil: 0, retryAt: Infinity, tries: 0 };
+    const p: Peer = { pid, pc, initiator, sender: null, el: null, analyser: null, src: null, pendingIce: [], speakingUntil: 0, retryIn: Infinity, tries: 0 };
     this.peers.set(pid, p);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send(pid, { t: 'ice', c: { candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } });
@@ -385,17 +400,17 @@ export class VoiceChat {
     pc.ontrack = (e) => this.attachRemote(p, e.streams[0] ?? new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
-        p.retryAt = Infinity;
+        p.retryIn = Infinity;
         p.tries = 0;
       } else if (pc.connectionState === 'failed' && p.tries < 3) this.retry(p);
-      else if (p.retryAt === Infinity) this.planRetry(p);
+      else if (p.retryIn === Infinity) this.planRetry(p);
       this.emit(true);
     };
     return p;
   }
 
   private planRetry(p: Peer) {
-    if (p.initiator) p.retryAt = performance.now() / 1000 + Math.min(60, RETRY_SEC * 2 ** p.tries);
+    if (p.initiator) p.retryIn = Math.min(60, RETRY_SEC * 2 ** p.tries);
   }
 
   /**
@@ -413,7 +428,7 @@ export class VoiceChat {
   }
 
   private async offer(p: Peer, iceRestart = false) {
-    p.retryAt = Infinity;
+    p.retryIn = Infinity;
     try {
       if (!p.sender) {
         const tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' });
@@ -515,7 +530,7 @@ export class VoiceChat {
       else if (this.txUntil + 0.2 < now) this.mic.track.enabled = false;
     }
     this.transmitting = tx;
-    for (const p of this.peers.values()) if (now > p.retryAt) this.retry(p);
+    for (const p of this.peers.values()) if ((p.retryIn -= Math.min(since, MAX_TICK)) <= 0) this.retry(p);
     for (const p of this.peers.values()) if (p.analyser && loudest(p.analyser, since) > SPEAK_RMS) p.speakingUntil = now + SPEAK_HOLD;
     this.emit(false);
   }

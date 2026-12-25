@@ -203,7 +203,9 @@ simulierten Zielhilfen in Bot-Matches – sie ersetzt keine echten Fälle.
   geprüft (Format, Längen, Rate-Limit) und nur zwischen verbundenen menschlichen Spielern desselben Teams. Die Liste der
   erlaubten Partner (`MSG.VOICE_PEERS`) folgt Teamwechseln und Infektionen (Zombie Escape) innerhalb von ≤ 0,125 s; Clients
   bauen Verbindungen zu Nicht-Partnern sofort ab. Nur die kleinere Spieler-ID bietet an – keine Aushandlungskonflikte.
-  Steht die Verbindung nach 10 s nicht, wiederholt sie das Angebot (danach mit doppeltem Abstand, höchstens 60 s).
+  Kommt 10 s keine Antwort, wiederholt sie das Angebot (danach mit doppeltem Abstand, höchstens 60 s; Stillstand der Seite
+  zählt nicht mit). Unter 14 Bildern/s lässt die Bildschleife (`game/pacer.ts`) nach jedem Bild kurz Luft, sonst kommt der
+  Browser kaum zu den WebRTC-Schritten.
 - **Klang:** Echo-/Rauschunterdrückung und automatische Pegelanpassung des Browsers, danach Hochpass 95 Hz, Präsenz
   +2,5 dB bei 3,2 kHz, Tiefpass 9,5 kHz, Kompressor (3,5:1) und weiches Gate. Opus mono mit 40 kbit/s Ziel und In-Band-FEC.
   Wiedergabe über Audio-Elemente, damit die Browser-Echounterdrückung die Stimmen der Mitspieler aus dem eigenen Mikrofon

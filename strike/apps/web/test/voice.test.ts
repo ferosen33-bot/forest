@@ -45,6 +45,11 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     remoteDescription: { type: string; sdp: string } | null = null;
     onconnectionstatechange: (() => void) | null = null;
     private round = 0;
+    static slow = false;
+    static all: FakePc[] = [];
+    constructor() {
+      FakePc.all.push(this);
+    }
     addTransceiver() {
       return { sender: { getParameters: () => ({ encodings: [{}] }), setParameters: async () => {}, replaceTrack: async () => {} } };
     }
@@ -66,7 +71,7 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     async setRemoteDescription(d: { type: string; sdp: string }) {
       this.remoteDescription = d;
       this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable';
-      if (d.type === 'answer' && d.sdp === this.localDescription!.sdp) this.go('connected');
+      if (d.type === 'answer' && d.sdp === this.localDescription!.sdp) this.go(FakePc.slow ? 'connecting' : 'connected');
     }
     go(s: string) {
       if (this.connectionState === s) return;
@@ -78,6 +83,8 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance'] });
     vi.stubGlobal('RTCPeerConnection', FakePc);
+    FakePc.slow = false;
+    FakePc.all = [];
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -133,6 +140,39 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     await wait(120);
     expect(p.sent).toHaveLength(4);
     p.end();
+  });
+
+  it('Antwort da, Verbindung braucht noch: der laufende Aufbau wird nicht von vorn begonnen', async () => {
+    FakePc.slow = true;
+    const p = pair(() => false);
+    await wait(25);
+    expect(p.states()[0]).toBe('connecting');
+    expect(p.sent).toEqual(['1:offer', '2:answer']);
+    FakePc.all[0].go('connected');
+    await wait(120);
+    expect(p.sent).toHaveLength(2);
+    p.end();
+  });
+
+  it('Stillstand der Seite zählt nicht als Warten', async () => {
+    const p = pair((_f, d) => d.t === 'answer');
+    await wait(1);
+    const now = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now + 60_000);
+    await vi.advanceTimersByTimeAsync(100); // ein Blick nach 60 s Stillstand
+    expect(p.sent.filter((x) => x === '1:offer')).toHaveLength(1);
+    clock.mockRestore();
+    p.end();
+  });
+
+  it('zwei Angebote kurz nacheinander werden der Reihe nach beantwortet', async () => {
+    const order: string[] = [];
+    const v = new VoiceChat(() => null, (_to, d) => order.push(d.t === 'answer' ? d.sdp : d.t), { mode: 'ptt', volume: 1, micGain: 1, threshold: 0.02 });
+    v.setMe(9);
+    v.setAllowed([3]);
+    await Promise.all([v.onSignal(3, { t: 'offer', sdp: 'v=0 1' }), v.onSignal(3, { t: 'offer', sdp: 'v=0 2' })]);
+    expect(order).toEqual(['v=0 1', 'v=0 2']);
+    v.dispose();
   });
 
   it('Gegenseite lange weg: fragt immer seltener, gibt aber nicht auf', async () => {

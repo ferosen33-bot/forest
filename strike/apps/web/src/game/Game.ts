@@ -90,6 +90,7 @@ import { Effects } from './render/effects';
 import { MapGlass } from './render/glass';
 import { BombVisual, createCarriedBomb } from './render/bomb';
 import { refreshMeter } from './refreshRate';
+import { frameLoop } from './pacer';
 import { installLightRange } from './render/lightRange';
 import { MapRenderer, themeFor } from './render/mapRenderer';
 import type { ZeEventFx } from './render/zeEvents';
@@ -194,8 +195,7 @@ export class Game {
   private sentCmds: UserCmd[] = [];
   private acc = 0;
   private lastFrame = 0;
-  private running = false;
-  private raf = 0;
+  private stopLoop = () => {};
   private clock = new SnapClock();
   private snapTimes: number[] = [];
   private ping = 0;
@@ -330,14 +330,8 @@ export class Game {
   // ------------------------------------------------------------------ Lebenszyklus
 
   private start() {
-    this.running = true;
     this.lastFrame = performance.now();
-    const loop = (now: number) => {
-      if (!this.running) return;
-      this.raf = requestAnimationFrame(loop);
-      this.frame(now);
-    };
-    this.raf = requestAnimationFrame(loop);
+    this.stopLoop = frameLoop((now) => this.frame(now));
   }
 
   async leave(to?: 'replays') {
@@ -353,8 +347,7 @@ export class Game {
     audio.setAmbience(null);
     audio.setEmitters([]);
     audio.setFires([]);
-    this.running = false;
-    cancelAnimationFrame(this.raf);
+    this.stopLoop();
     this.unsub();
     clearTimeout(this.radioTimer);
     this.input.dispose();
