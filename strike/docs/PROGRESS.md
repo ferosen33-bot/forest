@@ -16,13 +16,14 @@ Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (25.12.) |
-| `npm test` (Vitest) | 1065 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., Stand b3c8dbf) |
+| `npm test` (Vitest) | 1085 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., Endstand mit Teamspiel der Bots) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (20,5 min, Stand b3c8dbf, 25.12., mit Figurenauswahl und Ereignissen auf den Zombie-Maps). Davor drei Läufe mit je 17/18: zweimal Team-Voice (Ursache siehe „Sprachchat“), einmal Training (Nebenwirkung der ersten Fassung der Lösung, behoben, Test unverändert) |
+| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (18,3 min, Stand 93e1c7f, 25.12., mit vier Überlebenden und Teamspiel der Bots) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 25.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
-| `npm run build` | erfolgreich (25.12., Offline-Build: JS-Bundle 2,93 MB, unter der Inhaltsrichtlinie des Artefakts ohne Fehler gestartet) |
+| `npm run build` | erfolgreich (25.12., Offline-Build: JS-Bundle 2,95 MB; unter der Inhaltsrichtlinie des Artefakts auf Neon und Whiteout ohne Fehler und ohne fehlende Dateien gestartet, Überlebende im Menü angesehen) |
+| Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
 
