@@ -323,7 +323,7 @@ export function buildIronworks() {
   b.attackVia(0, [-56, UP, -40], [-52, UP, -50], [-40, UP, -52.4]); // Leitstand → Galerie
   b.attackVia(0, [-32, UP, -11], [-33, UP, -20], [-32, UP, -27.4]); // Werkhalle → Rohrgang → Südbalkon
   b.attackVia(1, [45, UP, 48], [49, UP, 45], [47, UP, 38.6]); // Lagerbüro → Südbalkon
-  b.def.botHold = 0.55;
+  b.def.botHold = 0.7;
   b.def.botPosts = 0.3; // Anteil der Runden, gemessen (siehe docs/PROGRESS.md)
   b.site('A', -46, -50, -26, -30);
   b.site('B', 26, 14, 50, 36);
