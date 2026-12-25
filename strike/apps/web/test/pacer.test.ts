@@ -37,7 +37,7 @@ describe('Pause zwischen sehr langsamen Bildern', () => {
 
     it('schnell: das nächste Bild ist sofort angefordert', () => {
       let n = 0;
-      const stop = frameLoop(() => n++);
+      const stop = frameLoop(() => n++, () => true);
       for (let i = 0; i < 20; i++) browserFrame(7);
       expect(n).toBe(20);
       stop();
@@ -45,9 +45,10 @@ describe('Pause zwischen sehr langsamen Bildern', () => {
       expect(n).toBe(20);
     });
 
-    it('langsam: erst nach der Pause; Anhalten in der Pause fordert kein Bild mehr an', () => {
+    it('langsam: erst nach der Pause, aber nur solange nötig; Anhalten in der Pause fordert kein Bild mehr an', () => {
       let n = 0;
-      const stop = frameLoop(() => n++);
+      let air = true;
+      const stop = frameLoop(() => n++, () => air);
       browserFrame(200);
       browserFrame(200);
       browserFrame(200); // zweites langsames Bild in Folge
@@ -56,8 +57,14 @@ describe('Pause zwischen sehr langsamen Bildern', () => {
       expect(queue).toHaveLength(0);
       vi.advanceTimersByTime(2);
       expect(queue).toHaveLength(1);
+      // Verbindung steht: keine Pause mehr, egal wie langsam
+      air = false;
       browserFrame(200);
       expect(n).toBe(4);
+      expect(queue).toHaveLength(1);
+      air = true;
+      browserFrame(200);
+      expect(queue).toHaveLength(0);
       stop();
       vi.advanceTimersByTime(500);
       expect(queue).toHaveLength(0);
@@ -67,7 +74,7 @@ describe('Pause zwischen sehr langsamen Bildern', () => {
       let n = 0;
       const stop = frameLoop(() => {
         if (++n === 1) throw new Error('Probe');
-      });
+      }, () => true);
       expect(() => browserFrame(7)).toThrow('Probe');
       browserFrame(7);
       expect(n).toBe(2);

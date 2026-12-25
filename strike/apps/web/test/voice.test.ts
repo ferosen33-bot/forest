@@ -66,7 +66,7 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     async setLocalDescription(d: { type: string; sdp: string }) {
       this.localDescription = d;
       this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
-      if (d.type === 'answer') this.go('connected');
+      if (d.type === 'answer') this.go(FakePc.slow ? 'connecting' : 'connected');
     }
     async setRemoteDescription(d: { type: string; sdp: string }) {
       this.remoteDescription = d;
@@ -111,7 +111,7 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     chats[1].setMe(2);
     chats[1].setAllowed([1]);
     chats[0].setAllowed([2]);
-    return { sent, states: () => chats.map((c) => c.status().peers[0]?.state), end: () => chats.forEach((c) => c.dispose()) };
+    return { sent, connecting: () => chats.map((c) => c.connecting), states: () => chats.map((c) => c.status().peers[0]?.state), end: () => chats.forEach((c) => c.dispose()) };
   };
   const wait = (sec: number) => vi.advanceTimersByTimeAsync(sec * 1000);
 
@@ -173,6 +173,22 @@ describe('Verbindungsaufbau mit verlorenen Nachrichten', () => {
     await Promise.all([v.onSignal(3, { t: 'offer', sdp: 'v=0 1' }), v.onSignal(3, { t: 'offer', sdp: 'v=0 2' })]);
     expect(order).toEqual(['v=0 1', 'v=0 2']);
     v.dispose();
+  });
+
+  it('meldet den laufenden Aufbau, aber nicht für immer', async () => {
+    FakePc.slow = true;
+    const p = pair(() => false);
+    await wait(1);
+    expect(p.connecting()).toEqual([true, true]);
+    for (const pc of FakePc.all) pc.go('connected');
+    expect(p.connecting()).toEqual([false, false]);
+    p.end();
+    const q = pair(() => true);
+    await wait(5);
+    expect(q.connecting()[0]).toBe(true);
+    await wait(120);
+    expect(q.connecting()).toEqual([false, false]);
+    q.end();
   });
 
   it('Gegenseite lange weg: fragt immer seltener, gibt aber nicht auf', async () => {

@@ -331,7 +331,7 @@ export class Game {
 
   private start() {
     this.lastFrame = performance.now();
-    this.stopLoop = frameLoop((now) => this.frame(now));
+    this.stopLoop = frameLoop((now) => this.frame(now), () => !!this.voice?.connecting);
   }
 
   async leave(to?: 'replays') {

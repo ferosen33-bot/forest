@@ -256,6 +256,12 @@ export class VoiceChat {
     };
   }
 
+  /** Eine Verbindung wird gerade aufgebaut. Nach drei vergeblichen Anläufen (z. B. Firewall) zählt sie nicht mehr. */
+  get connecting(): boolean {
+    for (const p of this.peers.values()) if (/^(new|connecting)$/.test(p.pc.connectionState) && p.tries < 3) return true;
+    return false;
+  }
+
   /** Mikrofon anfordern (bei erster Benutzung: Berechtigungsabfrage des Browsers). */
   ensureMic(): Promise<boolean> {
     if (this.mic) return Promise.resolve(true);
