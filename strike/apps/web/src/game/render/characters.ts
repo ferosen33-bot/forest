@@ -10,6 +10,7 @@ import type { WoundKind } from './wounds';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import type { Blow, SphereWorld } from './ragdoll';
 import { AnimThrottle, LOD, animInterval } from './lod';
+import { stackTags } from './tagStack';
 
 /**
  * Spielfiguren. Bevorzugt geriggte, animierte Modelle (rig.ts); solange diese laden – oder falls sie nicht
@@ -100,6 +101,11 @@ export interface CharState {
 }
 
 const _tag = new THREE.Vector3();
+/** Namenstafel in fester Bildschirmgröße: Breite, Höhe, Abstand über dem Kopf und Zeilenhöhe in Tafelhöhen */
+const TAG_W = 0.176,
+  TAG_H = 0.033,
+  TAG_LIFT = -0.45,
+  TAG_ROW = 0.68;
 
 export class CharacterModel {
   readonly root = new THREE.Group();
@@ -124,6 +130,8 @@ export class CharacterModel {
   private wasFiring = false;
   readonly scale: number;
   nameTag: THREE.Sprite | null = null;
+  /** Breite des Namens als Anteil der Tafel (für `placeNames`) */
+  private tagW = 1;
   private marker: THREE.Sprite | null = null;
 
   private rig: RigCharacter | null = null;
@@ -666,12 +674,13 @@ export class CharacterModel {
       g.lineJoin = 'round';
       g.lineWidth = 6;
       g.strokeStyle = 'rgba(0,0,0,0.75)';
+      this.tagW = Math.min(244, g.measureText(text).width + 8) / 256;
       g.strokeText(text, 128, 24, 244);
       g.fillStyle = color;
       g.fillText(text, 128, 24, 244);
     });
-    this.nameTag.scale.set(0.176, 0.033, 1);
-    this.nameTag.center.set(0.5, -0.45);
+    this.nameTag.scale.set(TAG_W, TAG_H, 1);
+    this.nameTag.center.set(0.5, TAG_LIFT);
     this.marker = sprite(32, 32, (g) => {
       g.beginPath();
       g.moveTo(5, 8);
@@ -705,6 +714,20 @@ export class CharacterModel {
     mark.visible = show;
     tag.visible = show && near > 0;
     mark.material.opacity = near ? 0.95 : dist > 40 ? 0.35 : 0.6;
+    this.tagAt = tag.visible ? { x: _tag.x * wide, y: _tag.y - TAG_LIFT * TAG_H * camera.projectionMatrix.elements[5], dist } : null;
+  }
+  private tagAt: { x: number; y: number; dist: number } | null = null;
+
+  /** Nach allen `updateNameTag`: Namen in derselben Richtung übereinander stellen statt aufeinander */
+  static placeNames(models: Iterable<CharacterModel>, camera: THREE.Camera) {
+    const list = [...models].filter((m) => m.nameTag?.visible && m.tagAt);
+    if (!list.length) return;
+    const f = camera.projectionMatrix.elements[5]; // Sprites fester Größe: Maß × f = halbe Bildhöhen
+    const up = stackTags(list.map((m) => ({ ...m.tagAt!, w: (m.tagW * TAG_W * f) / 2, h: TAG_H * TAG_ROW * f })));
+    list.forEach((m, i) => {
+      if (up[i] < 0) m.nameTag!.visible = false;
+      else m.nameTag!.center.y = TAG_LIFT - up[i] / (TAG_H * f);
+    });
   }
 
   /** Treffer-Reaktion; dir = Flugrichtung des Geschosses (Weltkoordinaten) */

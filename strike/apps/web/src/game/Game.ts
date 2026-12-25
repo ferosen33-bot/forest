@@ -2572,6 +2572,7 @@ export class Game {
       // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
       if (r.id === this.viewId || (!kc && !this.pred!.alive && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
     }
+    CharacterModel.placeNames([...this.remotes.values()].flatMap((r) => (r.model?.root.visible ? [r.model] : [])), this.camera);
     // NPC-Zombies
     for (const n of this.npcs.values()) {
       if (!n.buf.length) continue;

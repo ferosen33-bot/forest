@@ -18,6 +18,9 @@ const OPEN = new THREE.Color(0x3affa0),
   WAIT = new THREE.Color(0x2a6cff),
   EMERGENCY = new THREE.Color(0xff7a2e);
 
+/** Verzinktes Leitungsrohr */
+const PIPE = 0x8b9298;
+
 interface Gate {
   def: GateDef;
   /** 0 offen … 1 zu */
@@ -94,7 +97,8 @@ export class ControlsFx {
   }
 
   /** Schaltkasten: `pos` ist die Mitte des Kastens, die Wand liegt dahinter */
-  private box(s: SwitchDef, kind: ControlSign, lamp: THREE.MeshBasicMaterial) {
+  private box(s: SwitchDef, kind: ControlSign, lamp: THREE.MeshBasicMaterial, gate?: GateDef) {
+    const reach = gate ? toFrame(s, gate) : 0;
     const danger = kind !== 'mist' && kind !== 'light' && kind !== 'veil';
     const body: Col = danger ? 0xf2b21e : kind === 'light' ? 0x4a5a70 : kind === 'veil' ? 0x7a5a38 : 0xe6ece9;
     this.still((k) => {
@@ -104,7 +108,7 @@ export class ControlsFx {
       if (danger) for (const y of [-0.185, 0.155]) for (let i = 0; i < 5; i++) k.box('plain', -0.108 + i * 0.054, y, 0.061, 0.026, 0.03, 0.003, 0x141414);
       k.cyl('chrome', 0, 0, 0.066, 0.078, 0.078, 0.02, STEEL, 0.8, 20, 'z');
       for (const x of [-0.115, 0.115]) for (const y of [-0.17, 0.17]) k.cyl('chrome', x, y, 0.062, 0.008, 0.008, 0.006, STEEL, 0.7, 8, 'z');
-      k.tube('plain', [new THREE.Vector3(0, 0.24, -0.02), new THREE.Vector3(0, 0.7, -0.02), new THREE.Vector3(0, 1.5, -0.02)], 0.018, IRON, 4, 6);
+      wiring(k, reach);
       k.box('plain', 0, 0.315, -0.006, 0.65, 0.21, 0.014, IRON);
     });
     const sin = Math.sin(s.yaw),
@@ -148,7 +152,7 @@ export class ControlsFx {
       }
     });
     for (const s of [-1, 1]) put(this.light(lamp, half * 2 - 0.4, 0.075, 0.02, 0, 0, 0, along), mid, def.y1 + 0.2, s * 0.456);
-    for (const s of def.switches) this.box(s, def.lock ? 'lock' : 'gate', lamp);
+    for (const s of def.switches) this.box(s, def.lock ? 'lock' : 'gate', lamp, def);
     const gate = { def, at: 0, panels, lamp };
     this.pose(gate);
     return gate;
@@ -180,7 +184,7 @@ export class ControlsFx {
       k.cyl('blech', w / 2 + 0.36, h + 0.42, 0.62, 0.13, 0.13, 0.34, 0x2d6a8a, 1, 16, 'x');
     });
     for (const s of [-1, 1]) this.light(lamp, w - 0.5, 0.06, 0.03, x ? mid : def.c + s * 0.62, def.y1 + 0.11, x ? def.c + s * 0.62 : mid, x ? 0 : Math.PI / 2);
-    for (const s of def.switches) this.box(s, 'roll', lamp);
+    for (const s of def.switches) this.box(s, 'roll', lamp, def);
     const g: Gate = { def, at: 0, panels: [], roll, lamp };
     this.pose(g);
     return g;
@@ -203,7 +207,7 @@ export class ControlsFx {
         k.box('blech', s * w * 0.25, y, 0, 0.03, 0.14, 0.05, 0x5a4a35);
       }
     });
-    for (const s of def.switches) this.box(s, 'veil', lamp);
+    for (const s of def.switches) this.box(s, 'veil', lamp, def);
     const g: Gate = { def, at: 0, panels: [], veil, lamp };
     this.pose(g);
     return g;
@@ -321,6 +325,37 @@ function bulkhead(k: PlaceKit, p: Vec3, yaw: number) {
 }
 
 /** Bodendüse der Bewässerung: Messingkopf auf einem Rohrstutzen, 12 cm hoch */
+/**
+ * Weg vom Schaltkasten zum Rahmen seines Tors, waagrecht in Richtung der eigenen x-Achse (Vorzeichen = Seite). 0, wenn der
+ * Kasten an einer anderen Wand hängt oder zu weit weg ist
+ */
+export function toFrame(s: SwitchDef, g: GateDef): number {
+  const n = g.axis === 'x' ? Math.cos(s.yaw) : Math.sin(s.yaw);
+  if (Math.abs(n) < 0.9) return 0;
+  const at = g.axis === 'x' ? s.pos.x : s.pos.z;
+  const d = at < g.a0 ? g.a0 - at : at > g.a1 ? g.a1 - at : 0;
+  if (!d || Math.abs(d) > 2.6) return 0;
+  // eigene x-Achse des Kastens in der Welt: (cos, −sin)
+  return d * (g.axis === 'x' ? Math.cos(s.yaw) : -Math.sin(s.yaw)) > 0 ? Math.abs(d) : -Math.abs(d);
+}
+
+/** Leitung: aus dem Kasten hinter dem Schild hoch in eine Abzweigdose, von dort mit Schellen zum Torrahmen */
+function wiring(k: PlaceKit, reach: number) {
+  const y = 1.02,
+    z = -0.022,
+    r = 0.014;
+  k.tube('plain', [new THREE.Vector3(0, 0.2, z), new THREE.Vector3(0, 0.6, z), new THREE.Vector3(0, y, z)], r, PIPE, 4, 8);
+  k.box('plain', 0, 0.225, -0.026, 0.05, 0.05, 0.04, IRON); // Verschraubung am Kasten
+  k.box('gloss', 0, y - 0.065, -0.018, 0.13, 0.13, 0.06, PIPE);
+  k.box('plain', 0, y - 0.05, 0.014, 0.1, 0.1, 0.008, 0x6d757c);
+  k.box('plain', 0, 0.72, -0.024, 0.06, 0.018, 0.036, IRON);
+  if (!reach) return;
+  const side = Math.sign(reach),
+    len = Math.abs(reach);
+  k.tube('plain', [new THREE.Vector3(side * 0.06, y, z), new THREE.Vector3((side * len) / 2, y, z), new THREE.Vector3(side * len, y, z)], r, PIPE, 4, 8);
+  for (let d = 0.3; d < len - 0.1; d += 0.55) k.box('plain', side * d, y - 0.03, -0.024, 0.018, 0.06, 0.036, IRON);
+}
+
 function nozzle(k: PlaceKit, x: number, y: number, z: number) {
   k.place(x, y - 0.1, z);
   k.cyl('blech', 0, 0, 0, 0.16, 0.13, 0.03, 0x6a746f, 1, 18);
