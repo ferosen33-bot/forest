@@ -213,12 +213,12 @@ export function planFlora(map: MapDef, detail: number, houses: readonly HousePar
     const yaw = Math.atan2(p.n[0], p.n[2]),
       [c, s] = [Math.cos(yaw), Math.sin(yaw)],
       at = (u: number, v: number, o: number): [number, number, number] => [p.at[0] + c * u + s * o, p.at[1] + v, p.at[2] - s * u + c * o];
-    const cols = Math.max(1, Math.round((p.w / 0.95) * thick)),
+    const cols = Math.max(1, Math.round((p.w / 1.15) * thick)),
       rows = Math.max(1, Math.round(p.h / 2));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const [px, py, pz] = at(-p.w / 2 + (p.w * (i + 0.5)) / cols, p.h * (1 - j / rows) + 0.02, 0.06);
-        put('ivy', px, py, pz, yaw, 0.62, { tall: (p.h / rows + 0.1) / (PLANTS.ivy[1] * 0.62), ...(rnd(n, i, j + 32) < 0.3 ? { tint: 0xd8f0a8 } : {}) });
+        put('ivy', px, py, pz, yaw, 0.74, { tall: (p.h / rows + 0.1) / (PLANTS.ivy[1] * 0.74), ...(rnd(n, i, j + 32) < 0.3 ? { tint: 0xd8f0a8 } : {}) });
       }
   });
   return out;

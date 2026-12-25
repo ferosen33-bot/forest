@@ -64,7 +64,7 @@ const boulder: Draw = (k, d, seed) => {
     (x *= e), (z *= e), (y += cy > 0.98 ? rough * 0.03 - 0.03 : 0);
     p.setXYZ(i, x, y, z);
     const t = 0.86 + 0.16 * strata + 0.07 * rough - (y < 0.12 ? 0.12 : 0);
-    c.set([t * (2.5 + 0.2 * strata), t * 1.78, t * (1.16 - 0.12 * strata)], i * 3);
+    c.set([t * (2.05 + 0.2 * strata), t * 1.5, t * (1.15 - 0.12 * strata)], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   // Textur von der Seite, die am ehesten zur Fläche passt
