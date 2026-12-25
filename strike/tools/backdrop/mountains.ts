@@ -1,11 +1,11 @@
 /**
- * Berechnet die Bergkette hinter Frostline voraus: npx tsx tools/backdrop/mountains.ts
+ * Berechnet die Bergkette hinter einer Karte voraus: npx tsx tools/backdrop/mountains.ts [frostline|terrarium]
  * (python3 mit Pillow für das JPEG; VORSCHAU=1 rechnet klein und schnell)
  *
  * 1. Gebirge heben und vom Wasser zerschneiden lassen (Fluss-Erosion nach Braun und Willett, vom groben zum feinen
  *    Gitter): Jede Stelle entwässert zur tiefsten Nachbarin, je mehr Fläche dahinter liegt, desto tiefer die Rinne.
  *    So entstehen Grate, Rinnen und Täler wie in echt statt Rauschhügeln.
- * 2. Schnee nach Hangneigung, Mulden und Gesteinsbändern, darunter Fels.
+ * 2. Schnee nach Hangneigung, Mulden und Gesteinsbändern, darunter Fels; auf Terrarium Wald und Almwiesen, Schnee nur oben.
  * 3. Sonne mit Schattenwurf, Himmelslicht mit Verdeckung fest einrechnen (die Sonne steht auf der Map still).
  * Ergebnis: Höhengitter und Bild in Polarkoordinaten um die Map (Format: mountains.ts im Web-Paket).
  */
@@ -21,7 +21,9 @@ import { makeNoise, MOUNTAIN_LIGHT, MOUNTAIN_RING, type MountainFile } from '../
 import { lightSetup, themeFor } from '../../apps/web/src/game/render/themes';
 
 const SMALL = process.env.VORSCHAU === '1';
-const MAP = 'frostline';
+const MAP = isMainThread ? (process.argv[2] ?? 'frostline') : (workerData as { map: string }).map;
+/** Sommerliche Berge: Wald unten, Wiesen darüber, Fels, Schnee erst nahe den Gipfeln */
+const GREEN = MAP === 'terrarium';
 const map = getMap(MAP);
 const T = themeFor(map),
   L = lightSetup(map);
@@ -31,7 +33,7 @@ const cx = (min.x + max.x) / 2,
   half = Math.max(max.x - min.x, max.z - min.z) / 2;
 const R0 = half + MOUNTAIN_RING.inner,
   R1 = half + MOUNTAIN_RING.outer;
-const HEIGHT = 260,
+const HEIGHT = GREEN ? 215 : 260,
   BASE = -6;
 const SIDE = 2 * (R1 + 16);
 const lm = landmarkPlacement(map.theme, cx, cz);
@@ -78,7 +80,7 @@ function erode(h: Float32Array, n: number, it: number) {
       const edge = i < 2 || j < 2 || i > n - 3 || j > n - 3;
       U[j * n + i] = edge || Math.hypot(x, z) < R0 ? 0 : uplift(x, z);
       // Härte des Gesteins: flachere und steilere Partien (51° … 69°)
-      tan[j * n + i] = 1.25 + 1.3 * smooth(-0.5, 0.6, nC(x / 38 + 9, z / 38 + 9) * 0.7 + nA(x / 11, z / 11) * 0.3);
+      tan[j * n + i] = (GREEN ? 0.72 : 1.25) + 1.3 * smooth(-0.5, 0.6, nC(x / 38 + 9, z / 38 + 9) * 0.7 + nA(x / 11, z / 11) * 0.3);
     }
   const rcv = new Int32Array(N),
     len = new Float32Array(N),
@@ -181,6 +183,7 @@ const SUN = L.sunDir;
 const lin = (hex: number) => [16, 8, 0].map((s) => Math.pow(((hex >> s) & 255) / 255, 2.2));
 
 interface Job {
+  map: string;
   n: number;
   h: SharedArrayBuffer;
   area: SharedArrayBuffer;
@@ -244,6 +247,8 @@ const n3 = (() => {
 })();
 
 const SNOW = [0.84, 0.88, 0.93],
+  GRASS = [0.125, 0.165, 0.045],
+  FOREST = [0.028, 0.052, 0.018],
   ROCK_A = [0.095, 0.095, 0.1],
   ROCK_B = [0.25, 0.235, 0.225];
 const SUNC = lin(T.sunColor).map((v) => v * L.sunIntensity),
@@ -289,9 +294,14 @@ function paintRow(J: Job, row: number) {
     const flow = Math.log10(Math.max(1, bil(area, n, gx, gz) / 6));
     // Schnee hält auf flachen Hängen, in Mulden, Rinnen und auf den Absätzen der Bänder
     const hold = 1.55 + 0.3 * c0 + 0.16 * c1 + 0.09 * c2 + 0.16 * Math.max(-1.5, Math.min(1.5, bowl)) + 0.1 * flow + 0.34 * bandF + 0.16 * band + 0.0009 * Math.max(0, y);
-    const snow = smooth(-0.07, 0.07, hold - steep);
+    const line = GREEN ? smooth(120, 165, y + 16 * c0 + 14 * bowl) : 1;
+    const snow = smooth(-0.07, 0.07, hold - steep) * line;
+    // Wiese hält auf mäßig steilen Hängen, Wald darunter in Gruppen und entlang der Rinnen
+    const meadow = GREEN ? smooth(-0.14, 0.14, 1.32 + 0.26 * c0 + 0.12 * c1 + 0.12 * bowl - steep) * (1 - smooth(95, 150, y + 14 * c0)) : 0;
+    const wood = GREEN ? smooth(-0.08, 0.1, 1.62 + 0.3 * c0 + 0.1 * flow - steep) * (1 - smooth(62, 112, y + 26 * nB(x / 34, z / 34) + 8 * c0)) * smooth(-0.42, -0.12, nC(x / 26, z / 26) + 0.12 * flow + 0.25 * c0) : 0;
+    const crown = GREEN ? nA(x / 2.3 + 40 + 0.4 * y, z / 2.3) * 0.65 + nC(x / 1.1, z / 1.1 + 0.6 * y) * 0.45 : 0;
     // Fels ist rau, Schnee fast glatt
-    const rough = (1 - snow) * 0.75 + 0.07;
+    const rough = (1 - snow) * (0.75 - 0.5 * meadow * (1 - wood) + 0.55 * wood) + 0.07;
     nx += rough * (0.9 * n3(x / 2.6 + 11, y / 2.6, z / 2.6) + 0.8 * n3(x / 0.95 + 5, y / 0.95, z / 0.95) + 0.25 * bandF);
     nz += rough * (0.9 * n3(x / 2.6, y / 2.6 + 23, z / 2.6) + 0.8 * n3(x / 0.95, y / 0.95 + 9, z / 0.95) + 0.25 * bandF);
     const l = 1 / Math.sqrt(nx * nx + 1 + nz * nz),
@@ -299,12 +309,14 @@ function paintRow(J: Job, row: number) {
     nx *= l;
     nz *= l;
     const dot = nx * SUN[0] + ny * SUN[1] + nz * SUN[2];
-    const lit = Math.max(0, snow > 0.5 ? (dot + 0.08) / 1.08 : dot) * bil(sun, n, gx, gz);
+    const lit = Math.max(0, snow > 0.5 || wood > 0.5 ? (dot + 0.08) / 1.08 : dot) * bil(sun, n, gx, gz);
     const open = bil(sky, n, gx, gz) * (1 - 0.35 * (1 - snow) * smooth(0, 0.7, -c1 - 0.4 * c2));
     const tone = Math.min(1, Math.max(0, 0.42 + 0.55 * band + 0.25 * c0 + 0.18 * c2));
     for (let k = 0; k < 3; k++) {
       const rock = ROCK_A[k] + (ROCK_B[k] - ROCK_A[k]) * tone;
-      const alb = rock + (SNOW[k] * (0.97 + 0.05 * c0) - rock) * snow;
+      let ground = rock + (GRASS[k] * (0.85 + 0.35 * c0 + 0.2 * c2) - rock) * meadow;
+      ground += (FOREST[k] * Math.max(0.25, 0.95 + 0.9 * crown + 0.3 * c0) - ground) * wood;
+      const alb = ground + (SNOW[k] * (0.97 + 0.05 * c0) - ground) * snow;
       const E = SUNC[k] * lit + (GNDC[k] + (SKYC[k] - GNDC[k]) * (ny * 0.5 + 0.5)) * open + 0.12 * GNDC[k];
       img[(row * W + i) * 3 + k] = Math.round(255 * Math.pow(Math.min(1, (alb * E) / Math.PI / MOUNTAIN_LIGHT), 1 / 2.2));
     }
@@ -358,7 +370,7 @@ async function main() {
     new Float32Array(b).set(a);
     return b;
   };
-  const J: Job = { n, h: share(h), area: share(area), sun: new SharedArrayBuffer(h.byteLength), sky: new SharedArrayBuffer(h.byteLength), img: new SharedArrayBuffer(W * H * 3), next: new SharedArrayBuffer(4), W, H };
+  const J: Job = { map: MAP, n, h: share(h), area: share(area), sun: new SharedArrayBuffer(h.byteLength), sky: new SharedArrayBuffer(h.byteLength), img: new SharedArrayBuffer(W * H * 3), next: new SharedArrayBuffer(4), W, H };
   await parallel(J, 'light');
   say('Licht');
   await parallel(J, 'paint');

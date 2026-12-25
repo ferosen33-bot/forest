@@ -6,12 +6,13 @@ import { SIGN_GROUPS, SIGN_TEXTS, type SignGroup, type SignQuad } from './facade
  * Ladenschilder: Schrift-Atlas (Canvas, zur Laufzeit gezeichnet – keine Bilddateien) und die Schriftfelder als
  * zusammengefasste Meshes (höchstens zwei Draw Calls: beleuchtet / unbeleuchtet).
  *
- * Atlas: 2 Spalten × 20 Zeilen à 512×128 px, Feld = signCell(Gruppe, i) aus facades.ts.
+ * Atlas: 2 Spalten à 512×128 px, 4 Zeilen je Gruppe, Feld = signCell(Gruppe, i) aus facades.ts.
  */
 const CELL_W = 512,
   CELL_H = 128,
-  COLS = 2,
-  ROWS = 20;
+  COLS = 2;
+/** erst beim Zeichnen ausgewertet: facades.ts und diese Datei laden einander */
+const rows = () => SIGN_GROUPS.length * 4;
 
 const NEON_COLORS = ['#ff3fb4', '#2fe6ff', '#ffb02e', '#7dff5a', '#b46bff', '#ff5a4a'];
 
@@ -129,6 +130,25 @@ function drawCell(ctx: CanvasRenderingContext2D, g: SignGroup, i: number, text: 
       weather(ctx, x, y, cell * 331 + 5, 700);
       break;
     }
+    case 'garden': {
+      // Forschungsgarten: ruhige weiße Schrift, links ein Blatt, darunter eine feine Linie
+      ctx.fillStyle = '#eef7f0';
+      ctx.beginPath();
+      ctx.moveTo(x + 34, cy + 30);
+      ctx.bezierCurveTo(x + 20, cy - 14, x + 44, cy - 36, x + 84, cy - 36);
+      ctx.bezierCurveTo(x + 88, cy + 6, x + 68, cy + 32, x + 34, cy + 30);
+      ctx.fill();
+      ctx.strokeStyle = '#2f6a50';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x + 36, cy + 30);
+      ctx.quadraticCurveTo(x + 48, cy + 2, x + 72, cy - 20);
+      ctx.stroke();
+      fitFont(ctx, text, '600', CELL_W - 140, 58, "'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif");
+      ctx.fillText(text, cx + 36, cy + 3);
+      ctx.fillRect(x + 104, cy + 40, CELL_W - 136, 3);
+      break;
+    }
     case 'ind': {
       // Industrie: schwarze Schablonenschrift auf Gelb, Warnstreifen an den Enden
       ctx.fillStyle = '#141414';
@@ -161,7 +181,7 @@ export function signAtlas(): THREE.CanvasTexture {
   if (atlas) return atlas;
   const canvas = document.createElement('canvas');
   canvas.width = CELL_W * COLS;
-  canvas.height = CELL_H * ROWS;
+  canvas.height = CELL_H * rows();
   const ctx = canvas.getContext('2d')!;
   for (const g of SIGN_GROUPS) SIGN_TEXTS[g].forEach((t, i) => drawCell(ctx, g, i, t));
   const tex = new THREE.CanvasTexture(canvas);
@@ -178,7 +198,7 @@ export function signUv(cell: number): [number, number, number, number] {
   const col = cell % COLS,
     row = Math.floor(cell / COLS);
   const pad = 2;
-  return [(col * CELL_W + pad) / (CELL_W * COLS), 1 - ((row + 1) * CELL_H - pad) / (CELL_H * ROWS), ((col + 1) * CELL_W - pad) / (CELL_W * COLS), 1 - (row * CELL_H + pad) / (CELL_H * ROWS)];
+  return [(col * CELL_W + pad) / (CELL_W * COLS), 1 - ((row + 1) * CELL_H - pad) / (CELL_H * rows()), ((col + 1) * CELL_W - pad) / (CELL_W * COLS), 1 - (row * CELL_H + pad) / (CELL_H * rows())];
 }
 
 /** Geometrie aller Schriftfelder (je Quad 4 Ecken: unten links, unten rechts, oben rechts, oben links). */

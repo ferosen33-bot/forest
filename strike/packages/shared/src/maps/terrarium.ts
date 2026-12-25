@@ -23,7 +23,7 @@ export const domeHeight = (d: number, D: { r: number; y: number; h: number } = D
 
 export function buildTerrarium() {
   const b = new MapBuilder({ id: 'terrarium', name: 'TERRARIUM', subtitle: 'Regenwald unter Glas', mode: 'bomb', theme: 'garden', half: 64 });
-  const upper = (x0: number, z0: number, x1: number, z1: number, mat: Area['mat'] = 'wood', smooth = true): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, smooth });
+  const upper = (x0: number, z0: number, x1: number, z1: number, mat: Area['mat'] = 'larch', smooth = true): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, smooth });
   const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'tile', base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, smooth: true });
   const hall = (x0: number, z0: number, x1: number, z1: number, roof: number, mat: Area['mat'] = 'tile', cap = 1.2, smooth = true): Area => ({ x0, z0, x1, z1, roof, mat, base: 'plaster_white', roofMat: 'plaster_white', cap, rise: 1.5, smooth });
   const areas: Area[] = [
@@ -35,7 +35,7 @@ export function buildTerrarium() {
     { x0: -52, z0: 48, x1: -16, z1: 58, mat: 'pavement' }, // Westweg
     { x0: -52, z0: 2, x1: -38, z1: 48, mat: 'pavement' }, // Promenade
     { x0: -56, z0: -28, x1: -28, z1: 2, mat: 'concrete', noSidewalk: true }, // A Wasserwerk
-    hall(-38, 4, -22, 12, 3.8, 'wood', 3.6), // Café zwischen Promenade und Kuppel
+    hall(-38, 4, -22, 12, 3.8, 'larch', 3.6), // Café zwischen Promenade und Kuppel
     hall(-28, -12, -22, -4, UP + ROOM), // Schleuse West, darüber der Übergang
     hall(16, 48, 40, 56, 3.4, 'tile', 2), // Samenarchiv
     hall(40, 24, 52, 56, 4.6, 'tile', 1.6), // Keimhalle
@@ -59,11 +59,11 @@ export function buildTerrarium() {
     stairwell(12, -46, 16, -30),
     upper(10, -30, 20, -18, 'tile'),
   ];
-  b.layout(areas, { mats: ['plaster_white', 'concrete', 'plaster_white', 'wood'], hMin: 7, hMax: 9.5, trim: 'concrete', sidewalk: { mat: 'pavement', curb: 'concrete_dark', minWidth: 14 } }, 'pavement');
+  b.layout(areas, { mats: ['plaster_white', 'concrete', 'plaster_white', 'larch'], hMin: 7, hMax: 9.5, trim: 'concrete', sidewalk: { mat: 'pavement', curb: 'concrete_dark', minWidth: 14 } }, 'pavement');
 
   const F = 'metal_dark' as const;
-  const rail = (axis: 'x' | 'z', a0: number, a1: number, c: number) => b.parapet(axis, a0, a1, c, UP, 'glass', 'wood', 1, 0.08);
-  const post = (x: number, z: number, h = UP - 0.35) => b.block(x - 0.18, z - 0.18, x + 0.18, z + 0.18, h, 'wood');
+  const rail = (axis: 'x' | 'z', a0: number, a1: number, c: number) => b.parapet(axis, a0, a1, c, UP, 'glass', 'larch', 1, 0.08);
+  const post = (x: number, z: number, h = UP - 0.35) => b.block(x - 0.18, z - 0.18, x + 0.18, z + 0.18, h, 'larch');
 
   // --- Foyer: Drehsperren, Glasfront zum Vorplatz, drei Durchgänge in die Kuppel ---
   b.facadeWall('x', -10, 10, 29.85, 4.4, 0.3, 'plaster_white', [
@@ -119,16 +119,16 @@ export function buildTerrarium() {
   for (const [x, z] of [[-19.6, -0.4], [19.6, 3.6], [-14, 16.2], [-13.4, -15.8]]) b.decor('jungletree', x, 0.5, z, { yaw: x * 0.7 });
 
   // --- Baumwipfelpfad: vom Ausstellungsflügel im Osten entlang, vor dem Wasserfall nach Westen ---
-  const W = 'wood' as const;
+  const W = 'larch' as const;
   b.facadeWall('x', 10, 20, 18.15, ROOM, 0.3, 'plaster_white', [{ from: 11.4, to: 14.6, top: 2.5 }, { from: 16.4, to: 19, bottom: 0.9, top: 2.5 }], UP, F);
   b.facadeWall('x', 10, 20, -18.15, ROOM, 0.3, 'plaster_white', [{ from: 11.4, to: 14.6, top: 2.5 }], UP, F);
-  b.deck(10.4, 13, 16, 18, UP, W, 0.35, F);
-  b.deck(10.4, -18, 16, -13, UP, W, 0.35, F);
-  b.deck(12, -13, 15, 13, UP, W, 0.35, F);
-  b.deck(-15, 10, 12, 13, UP, W, 0.35, F);
-  b.deck(-15, -9.5, -12, 10, UP, W, 0.35, F);
-  b.deck(-22, -9.5, -15, -6.5, UP, W, 0.35, F);
-  b.deck(15, -9.5, 22, -6.5, UP, W, 0.35, F);
+  b.deck(10.4, 13, 16, 18, UP, W, 0.35, W);
+  b.deck(10.4, -18, 16, -13, UP, W, 0.35, W);
+  b.deck(12, -13, 15, 13, UP, W, 0.35, W);
+  b.deck(-15, 10, 12, 13, UP, W, 0.35, W);
+  b.deck(-15, -9.5, -12, 10, UP, W, 0.35, W);
+  b.deck(-22, -9.5, -15, -6.5, UP, W, 0.35, W);
+  b.deck(15, -9.5, 22, -6.5, UP, W, 0.35, W);
   rail('x', -12, 12, 10.04);
   rail('x', -15, 10.4, 12.96);
   rail('z', 13, 18, 10.44);
@@ -179,12 +179,12 @@ export function buildTerrarium() {
   }
 
   // --- Café ---
-  b.facadeWall('z', 4, 12, -37.85, 3.8, 0.3, 'wood', [{ from: 4.8, to: 7.2, top: 2.8 }, { from: 8.2, to: 11.2, bottom: 0.9, top: 2.8 }], 0, F);
+  b.facadeWall('z', 4, 12, -37.85, 3.8, 0.3, 'larch', [{ from: 4.8, to: 7.2, top: 2.8 }, { from: 8.2, to: 11.2, bottom: 0.9, top: 2.8 }], 0, F);
   b.facadeWall('z', 4, 12, -22.15, 3.8, 0.3, 'plaster_white', [{ from: 8.4, to: 11.4, top: 2.8 }, { from: 4.8, to: 7.4, bottom: 0.9, top: 2.8 }], 0, F);
 
   // --- A Wasserwerk: Rohrsteg an der Ostseite, Treppe am Südrand, Algenreaktoren als Deckung ---
   b.deck(-31, -28, -28, -4, UP, 'metal_grate', 0.3, F);
-  b.stairs(-40, -6.4, -31, -4, 0, UP, 'x', 1, 'metal_dark', 15);
+  b.stairs(-40, -6.4, -31, -4, 0, UP, 'x', 1, 'concrete', 15);
   b.parapet('z', -28, -6.4, -30.91, UP, 'metal_dark', 'container_yellow', 1, 0.1);
   b.parapet('x', -31, -28, -4.09, UP, 'metal_dark', 'container_yellow', 1, 0.1);
   for (const z of [-26, -20, -14, -7.4]) b.block(-30.9, z - 0.15, -30.6, z + 0.15, UP - 0.3, 'metal_dark');
@@ -205,7 +205,7 @@ export function buildTerrarium() {
 
   // --- Ausstellung: Treppe vom Vorplatz ---
   b.facadeWall('z', 28, 44, 10.15, UP + ROOM, 0.3, 'plaster_white', [{ from: 41.6, to: 43.8, top: 2.6 }], 0, F);
-  b.stairs(10.3, 32, 14, 41.4, 0, UP, 'z', -1, 'wood', 15);
+  b.stairs(10.3, 32, 14, 41.4, 0, UP, 'z', -1, 'larch', 15);
   b.block(10.3, 28, 14, 32, UP, 'plaster_white');
   b.facadeWall('x', 10, 20, 28.15, ROOM, 0.3, 'plaster_white', [{ from: 10.8, to: 13.4, top: 2.5 }], UP, F);
 

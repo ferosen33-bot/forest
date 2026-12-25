@@ -31,6 +31,7 @@ export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, num
   under_crack: { source: 'cracked_concrete_wall', tile: [1.0, 1.0], avg: [187, 174, 154] },
   basalt: { source: 'mossy_rock', tile: [3.0, 3.0], avg: [108, 106, 86] },
   forest: { source: 'forrest_ground_01', tile: [2.0, 2.0], avg: [144, 135, 93] },
+  larch: { source: 'wooden_planks', tile: [2.0, 2.0], avg: [125, 101, 80] },
 };
 
 /** HDRI-Himmel (Poly Haven, CC0): Sonne als [Azimut, Elevation] im Bogenmaß, sunPeak = Helligkeit relativ zum Median */

@@ -34,7 +34,7 @@ export interface Decal {
 
 type Style = 'med' | 'ind' | 'urban';
 const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'urban' };
-const HARD = new Set<MaterialId>(['asphalt', 'concrete', 'concrete_dark', 'tile', 'sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'brick', 'metal', 'metal_dark', 'wood']);
+const HARD = new Set<MaterialId>(['asphalt', 'concrete', 'concrete_dark', 'tile', 'sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'brick', 'metal', 'metal_dark', 'wood', 'larch']);
 const ROAD = new Set<MaterialId>(['asphalt', 'concrete', 'concrete_dark']);
 
 /** Maximale Höhe einer begehbaren Fläche für Bodendecals (Dächer der Gebäudeblöcke liegen höher). */
@@ -178,8 +178,8 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
       wall('plate', 0.42, s.ground + 1.95, 0.4, 0.4, [1, 1, 1, 1], [(q % 2) * 0.5, Math.floor(q / 2) * 0.5, (q % 2) * 0.5 + 0.5, Math.floor(q / 2) * 0.5 + 0.5]);
       continue;
     }
-    const posterP = map.theme === 'neon' ? 0.55 : style === 'urban' ? 0.35 : style === 'med' ? 0.25 : 0.2;
-    const graffP = style === 'med' ? 0.08 : map.theme === 'arctic' ? 0.12 : 0.3;
+    const posterP = map.theme === 'neon' ? 0.55 : map.theme === 'garden' ? 0.12 : style === 'urban' ? 0.35 : style === 'med' ? 0.25 : 0.2;
+    const graffP = map.theme === 'garden' ? 0 : style === 'med' ? 0.08 : map.theme === 'arctic' ? 0.12 : 0.3;
     if (r < graffP && L >= 2.0) {
       const w = Math.min(L - 0.1, 2.2 + rnd(s.seed, 41) * 0.8),
         h = w * 0.5;

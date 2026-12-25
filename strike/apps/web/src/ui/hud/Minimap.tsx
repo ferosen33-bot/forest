@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { GrenadeKind, MapDef } from '@strike/shared';
+import { CONTROLS, gateStep, type GrenadeKind, type MapDef } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { NADE_COLOR } from '../../game/render/nadeOverlay';
 import { settings } from '../../settings';
@@ -27,7 +27,7 @@ export function Minimap({ game }: { game: Game }) {
       last = t;
       const cv = ref.current;
       if (!cv) return;
-      const { map, points, place: name } = game.minimapData();
+      const { map, points, place: name, ct } = game.minimapData();
       if (!map) return;
       if (map !== baseMap) {
         levels = [drawLevel(map, 0), drawLevel(map, 1)];
@@ -83,6 +83,19 @@ export function Minimap({ game }: { game: Game }) {
         g.fillText(n, 0, 0);
         g.restore();
       }
+      // Schotts: beide Flügel, grün in der Laibung (offen) bis rot in der Mitte (zu)
+      map.gates?.forEach((q, i) => {
+        const f = gateStep(ct?.[i]) / CONTROLS.steps,
+          half = (q.a1 - q.a0) / 2,
+          w = Math.max(0.5, f * half);
+        g.strokeStyle = f >= 1 ? '#ff5a40' : f > 0 ? '#ffb020' : '#3affa0';
+        g.lineWidth = Math.max(2.5, scale * 0.9);
+        g.beginPath();
+        for (const [a, b] of [[q.a0, q.a0 + w], [q.a1 - w, q.a1]])
+          if (q.axis === 'x') g.moveTo(X(a), Z(q.c)), g.lineTo(X(b), Z(q.c));
+          else g.moveTo(X(q.c), Z(a)), g.lineTo(X(q.c), Z(b));
+        g.stroke();
+      });
       const nades = game.nades;
       if (nades) {
         const dot = (p: { x: number; z: number }, r: number, kind: GrenadeKind, fill: boolean) => {

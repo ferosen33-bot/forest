@@ -34,6 +34,7 @@ const DRIFTS: Partial<Record<ThemeId | 'storm', DriftSpec>> = {
   arctic: { tex: 'snow', tint: 0xffffff, threshold: 0.6, edge: 0.4, reach: 1.1, soft: 0.03, height: 0.045, trod: 0xb4bec9 },
   storm: { tex: 'snow', tint: 0xffffff, threshold: 0.5, edge: 0.45, reach: 1.8, soft: 0.05, height: 0.05, trod: 0xc2ccd8 },
   outbreak: { tex: 'dirt', tint: 0xc8b8a4, threshold: 0.68, edge: 0.34, reach: 0.9, soft: 0.06, height: 0.012, trod: 0xcabfb2 },
+  garden: { tex: 'dirt', tint: 0x9aa483, threshold: 0.76, edge: 0.3, reach: 0.5, soft: 0.07, height: 0.008, trod: 0xd6d4c8 },
   ruins: { tex: 'dirt', tint: 0xd8ccba, threshold: 0.62, edge: 0.34, reach: 1.1, soft: 0.06, height: 0.014, trod: 0xcabfb2 },
 };
 

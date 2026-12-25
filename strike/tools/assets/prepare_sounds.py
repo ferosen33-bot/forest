@@ -1041,6 +1041,86 @@ def grp_event():
     return pack('fx_event', g, 1, 160)
 
 
+# ------------------------------------------------------------------ Terrarium (wird nur auf dieser Map geladen)
+
+def grp_garden():
+    g = {}
+    # Schotts: Hydraulik läuft an, fährt, läuft aus; Zuschlag aus Riegel, schwerem Stahl und tiefem Schlag
+    n = int(1.7 * SR)
+    lift, rail = fsd(118718)[int(0.42 * SR):int(2.1 * SR)], fsd(341328, 2.6, 4.6)
+    t = np.arange(len(lift)) / SR
+    y = np.zeros((n, 1))
+    add(y, norm(eq(lift, (20, -30), (60, 0), (300, 2), (1500, -2), (5000, -9), (24000, -30))) * np.interp(t, (0, 0.09, 1.23, 1.45), (0, 1, 1, 0))[:, None], 0.02, 0.8)
+    add(y, norm(hp(rail, 500)) * np.interp(np.arange(len(rail)) / SR, (0, 0.1, 1.2, 1.5), (0, 1, 0.8, 0))[:, None], 0.03, 0.45)
+    steel = events(fsd(340583), 3, 0.8, gap=0.5, th=0.15)
+    add(y, norm(lp(pitch(steel[1], 0.62), 1600)), 0.0, 0.55)
+    g['gate_move'] = [fade(master(mono(wet(y, 'street', -13)[:n]), -17), 0.002, 0.25)]
+
+    def shut(k):
+        n = int(1.25 * SR)
+        y = np.zeros((n, 1))
+        add(y, norm(lp(pitch(steel[k], (0.44, 0.5)[k]), 3200)), 0, 1.0)
+        add(y, norm(fsd(339369, 0.39, 1.4)), 0.0, 0.5)
+        add(y, norm(events(fsd(399449), 1, 0.5, th=0.3)[0]), 0.07, 0.4)
+        add(y, sub_boom(96, 42, 0.09, SR), 0, 0.8)
+        return fade(master(mono(wet(y, 'street', -11)[:n]), -14), 0.0005, 0.6)
+    g['gate_shut'] = [shut(0), shut(1)]
+    btn = [fsd(405043, a, b) for a, b in ((5.2, 5.5), (5.85, 6.1))]
+    g['switch'] = [foley([(btn[k], 0, 0, 0), (lp(pitch(btn[1 - k], 0.55), 1500), 0.002, -3, 0), (bell(1480, 0.05, ((1, 1, 1), (2, 0.3, 0.6)), 9000), 0.05, -13, 0)], -21) for k in range(2)]
+
+    # Bewässerung: Ventil öffnet mit einem Stoß, dann feines Sprühen, das nach einigen Sekunden nachlässt
+    def spray(k):
+        n = int(6.4 * SR)
+        t = np.arange(n) / SR
+        y = np.zeros((n, 1))
+        a = fsd(415287)[int((0.5 + 0.4 * k) * SR):]
+        a = np.tile(a, (int(np.ceil(n / len(a))), 1))[:n]
+        b = fsd(75972)[int(2 * k * SR):][:n]
+        run = (np.clip(t / 0.05, 0, 1) * np.interp(t, (0, 0.25, 0.7, 4.2, 6.3), (1.0, 1.0, 0.55, 0.42, 0)))[:, None]
+        add(y, norm(eq(a, (20, -40), (500, -18), (2000, -3), (6000, 0), (24000, -8))) * run, 0.03, 0.8)
+        add(y, norm(hp(b, 400)) * run, 0.05, 0.5)
+        add(y, norm(fsd(164685, 0.03, 0.24)), 0.0, 0.55)
+        add(y, norm(lp(pitch(btn[0], 0.5), 900)), 0.0, 0.6)
+        return fade(master(y, -21, 0.8), 0.001, 0.8)
+    g['mist'] = [spray(0), spray(1)]
+
+    # Schleifen: Magnetbahn (Fahrtwind einer Bahn ohne Gleisstöße, darunter Umrichter), Wasserfall, Regenwald
+    L = 4.0
+    m = int((L + 0.4) * SR)
+    t = np.arange(m) / SR
+    wind = norm(eq(fsd(380679, 6.0, 6.0 + L + 0.4), (20, -20), (70, 0), (400, 2), (1500, -2), (4000, -8), (24000, -30)))
+    hum = sum(a * np.sin(2 * np.pi * f * t + p + 0.25 * np.sin(2 * np.pi * v * t)) for f, a, p, v in ((92, 1, 0, 0.5), (184, 0.6, 1, 0.75), (368, 0.35, 2, 1.0), (736, 0.16, 0.5, 1.25), (1110, 0.08, 1.4, 0.5)))[:, None]
+    g['maglev_loop'] = [master(seamless(add(wind.copy(), norm(hum), 0, 0.5), L), -17, 0.85)]
+    L = 11.0
+    fall = norm(eq(fsd(395105, 1.0, 1.0 + L + 1.2), (20, -14), (80, 0), (300, 2), (2500, 0), (24000, -6)))
+    b = fsd(250943, 2.0, 2.0 + L + 1.2)
+    g['water_loop'] = [master(seamless(add(fall, norm(eq(b, (20, -20), (100, 0), (1200, 1), (24000, -10))), 0, 0.6), L, 1.0), -20, 0.8)]
+
+    # Regenwald: Grillen, das hohe Zirpen aus der Amazonas-Aufnahme und ferne Vögel; einzelne Rufe extra
+    L = 18.0
+    m = int((L + 1.6) * SR)
+
+    def tiled(x):
+        # kurze Aufnahme mit weichen Übergängen auf die Länge der Schleife bringen
+        k, y, at = int(0.8 * SR), np.zeros((m + len(x), 1)), 0
+        w = np.linspace(0, np.pi / 2, k)[:, None]
+        x = x.copy()
+        x[:k] *= np.sin(w)
+        x[-k:] *= np.cos(w)
+        while at < m:
+            y[at:at + len(x)] += x[:len(y) - at]
+            at += len(x) - k
+        return y[:m]
+    y = 0.35 * norm(hp(tiled(fsd(34647, 0.1, 7.35)), 1500)) + 0.22 * norm(hp(tiled(fsd(13738, 2.7, 6.3)), 4200)) + 0.5 * norm(pad(hp(fsd(427085), 1300), m))
+    g['jungle_loop'] = [master(seamless(y, L, 1.4), -25, 0.7)]
+
+    def call(i, a, b, f):
+        x = hp(hp(fsd(i, a, b), f), f)
+        return fade(master(mono(wet(fade(x, 0.06, 0.15), 'field', -9)[:int((b - a + 0.5) * SR)]), -20, 0.8), 0.02, 0.4)
+    g['jungle_call'] = [call(*c) for c in ((38573, 1.6, 4.55, 700), (13738, 1.05, 2.75, 900), (13738, 6.5, 8.1, 900), (100039, 1.55, 2.8, 500), (100039, 2.85, 4.3, 900), (100248, 3.7, 4.5, 500), (426953, 6.7, 8.1, 1200))]
+    return pack('fx_garden', g, 1, 160)
+
+
 # ------------------------------------------------------------------ Schritte
 
 def grp_step(surf):
@@ -1077,7 +1157,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'garden': grp_garden}[kind]()
 
 
 def main():
@@ -1086,7 +1166,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'garden')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

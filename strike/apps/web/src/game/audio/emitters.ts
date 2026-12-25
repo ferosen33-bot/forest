@@ -8,7 +8,7 @@ import type { MapDef } from '@strike/shared';
 
 type Vec = { x: number; y: number; z: number };
 
-export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail';
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail' | 'maglev' | 'water' | 'jungle';
 
 export interface Emitter {
   kind: EmitterKind;
@@ -32,8 +32,8 @@ export interface Emitter {
   ref?: number;
 }
 
-export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1 };
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.9, water: 0.9, jungle: 0.8 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
@@ -66,6 +66,13 @@ export function mapEmitters(map: Pick<MapDef, 'decor'>): Emitter[] {
       case 'fire':
         // nebeneinander brennende Fässer sind eine Quelle
         if (!out.some((e) => e.kind === 'fire' && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 2.5)) add('fire', { x: p.x, y: p.y + 0.4, z: p.z });
+        break;
+      case 'glassdome':
+        // Regenwald unter der Kuppel: überall im Inneren gleich nah
+        out.push({ kind: 'jungle', pos: { x: p.x, y: 3, z: p.z }, radius: EMITTER_RADIUS.jungle, gain: GAIN.jungle, seed: hash(p.x, p.z), ref: 13 });
+        break;
+      case 'waterfall':
+        out.push({ kind: 'water', pos: { x: p.x, y: p.y + 0.8, z: p.z }, radius: EMITTER_RADIUS.water, gain: GAIN.water, seed: hash(p.x, p.z), ref: 4 });
         break;
       case 'vehicle':
         if (d.text === 'heli') add('heli', { x: p.x, y: p.y + 2.5, z: p.z });

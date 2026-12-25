@@ -37,6 +37,7 @@ const PHOTO: Partial<Record<MaterialId, { key: string; tint?: number; dielectric
   pavement: { key: 'pavement' },
   basalt: { key: 'basalt' },
   forest: { key: 'forest' },
+  larch: { key: 'larch' },
 };
 
 /** Meter pro Texturkachel (für Weltkoordinaten-UVs) */
@@ -90,6 +91,7 @@ export const MAT_SPECS: Record<MaterialId, MatSpec> = {
   rubber: { color: C(0x2a2c2e), color2: C(0x1e2022), pattern: 'noise', scale: 2, roughness: 0.9, metalness: 0, bump: 0.4 },
   pavement: { color: C(0xa8a49c), color2: C(0x8c8880), pattern: 'tiles', scale: 1.8, roughness: 0.85, metalness: 0, bump: 0.8 },
   basalt: { color: C(0x55584c), color2: C(0x3f4238), pattern: 'noise', scale: 3, roughness: 0.92, metalness: 0, bump: 1.2 },
+  larch: { color: C(0xb08a62), color2: C(0x8a6844), pattern: 'planks', scale: 2.5, roughness: 0.75, metalness: 0, bump: 0.7 },
   forest: { color: C(0x5c5a36), color2: C(0x453f28), pattern: 'noise', scale: 3, roughness: 0.97, metalness: 0, bump: 1 },
   neon_pink: { color: C(0xff3ea8), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },
   neon_cyan: { color: C(0x31e6ff), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },

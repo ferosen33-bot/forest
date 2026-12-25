@@ -143,7 +143,7 @@ export interface HudState {
   } | null;
   zclass: number;
   action: number; // Legen/Entschärfen 0..1
-  /** Name der Waffe am Boden, die gerade aufgehoben werden kann */
+  /** Was die Benutzen-Taste gerade tut: Waffe aufheben, Schalter drücken */
   pickup: string | null;
   showScoreboard: boolean;
   buyOpen: boolean;

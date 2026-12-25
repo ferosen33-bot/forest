@@ -39,6 +39,11 @@ interface LiveEmitter {
 type Vec = { x: number; y: number; z: number };
 /** Grundpegel der Umgebungsatmo relativ zur Einstellung (gemessen: ≈ −34 dBFS RMS bei 70 %, draußen) */
 const AMB_LEVEL = 1.5;
+/** Klangpaket von Terrarium: nur dort geladen */
+const GARDEN_PACK = SOUND_MANIFEST.clips.gate_move.file;
+/** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
+const C = SOUND_MANIFEST.clips;
+const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop };
 
 /** Vorlauf der Mechanik-Klänge: das Hauptereignis (Einrasten, Klick) sitzt so viele Sekunden nach dem Anfang */
 const PRE = 0.03;
@@ -60,7 +65,8 @@ export interface PlayOpts {
   occ?: number;
   /** Anteil in den Raumhall */
   send?: number;
-  bus?: 'sfx' | 'ui';
+  /** `amb`: folgt der Umgebungslautstärke */
+  bus?: 'sfx' | 'ui' | 'amb';
 }
 
 /** Um so viel stärker klingt der Raumhall in geschlossenen Räumen nach (Faktor 1 + Wert) */
@@ -221,6 +227,7 @@ export class AudioEngine {
     settings.subscribe(() => this.applyVolumes());
     this.loadSamples();
     this.startAmbience();
+    this.wantOwn();
     document.addEventListener('visibilitychange', () => this.applyMusicGain());
     this.startMusic();
   }
@@ -417,7 +424,7 @@ export class AudioEngine {
     this.samplesRequested = true;
     const files = new Set<string>();
     for (const g of Object.values(SOUND_MANIFEST.guns)) files.add(g.near.file).add(g.far.file);
-    for (const c of Object.values(SOUND_MANIFEST.clips)) files.add(c.file);
+    for (const c of Object.values(SOUND_MANIFEST.clips)) if (c.file !== GARDEN_PACK) files.add(c.file);
     for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
     for (const c of RADIO_VOICES) files.add(c.file);
     files.add(MUSIC.win.file).add(MUSIC.lose.file);
@@ -618,6 +625,12 @@ export class AudioEngine {
     for (const l of this.emitLive.values()) l.stop();
     this.emitLive.clear();
     this.emitters = list;
+    if (this.ctx) this.wantOwn();
+  }
+
+  /** Klangpakete, die nur manche Maps brauchen (Schleifen ihrer Klangquellen, Anlagen) */
+  private wantOwn() {
+    for (const e of this.emitters) this.ambSample(OWN_LOOP[e.kind]?.file);
   }
 
   /** Zahl der gerade klingenden Objekt-Klangquellen je Art (für Tests/Diagnose). */
@@ -695,6 +708,12 @@ export class AudioEngine {
           l.crackle.gain.setTargetAtTime(0, tt + 0.008, 0.012);
         }
       }
+      if (e.kind === 'jungle' && t >= l.next) {
+        // Einzelne Rufe aus wechselnder Richtung im Laub, dazwischen Ruhe
+        l.next = t + 6 + Math.random() * 13;
+        const a = Math.random() * Math.PI * 2;
+        this.play('jungle_call', { x: e.pos.x + Math.cos(a) * 13, y: e.pos.y + 3 + Math.random() * 4, z: e.pos.z + Math.sin(a) * 13 }, { gain: 0.16 + Math.random() * 0.16, rate: 0.94 + Math.random() * 0.1, ref: 8, max: 70, bus: 'amb' });
+      }
       if (e.kind === 'steam' && t >= l.next) {
         // Dampfstoß: zufällige Variante, leicht versetzt auf dem Rohr
         l.next = t + 5 + Math.random() * 11;
@@ -713,8 +732,8 @@ export class AudioEngine {
     const flame = e.kind === 'fire' ? this.buffers.get(AMBIENCE_MANIFEST.beds.fire?.file ?? '') : undefined;
     if (e.kind === 'steam') this.ambSample(AMBIENCE_MANIFEST.sprites.steam?.file);
     if (e.kind === 'fire' && !flame) return null;
-    const own = e.kind === 'musicbox' ? SOUND_MANIFEST.clips.carousel_loop : e.kind === 'rail' ? SOUND_MANIFEST.clips.rail_loop : null;
-    if (own && !this.buffers.get(own.file)) return null;
+    const own = OWN_LOOP[e.kind];
+    if (own && !this.ambSample(own.file)) return null;
     if ((e.kind === 'ac' && !fan) || ((e.kind === 'radar' || e.kind === 'heli' || e.kind === 'steam') && !motor)) return null;
     const p = ctx.createPanner();
     p.panningModel = 'HRTF';
@@ -795,8 +814,11 @@ export class AudioEngine {
         break;
       }
       case 'musicbox':
-      case 'rail': {
-        // Schleife aus dem Klangpaket der Ereignisse; das Karussell beginnt sein Lied von vorn
+      case 'rail':
+      case 'maglev':
+      case 'water':
+      case 'jungle': {
+        // Schleife aus einem Klangpaket; das Karussell beginnt sein Lied von vorn
         const from = (own!.start ?? 0) + 0.1;
         pitch = loop(this.buffers.get(own!.file)!, { loopStart: from, loopEnd: from + own!.loop! }, e.pitch ?? 1, 1).playbackRate;
         break;
@@ -1003,14 +1025,14 @@ export class AudioEngine {
   }
 
   /** Ausgangskette für einen Klang an Position pos (null = nicht räumlich, z. B. eigene Waffe). */
-  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1, { shot = false, prio = false, occ: wall = 1, bus = 'sfx' }: { shot?: boolean; prio?: boolean; occ?: number; bus?: 'sfx' | 'ui' } = {}): { node: AudioNode; delay: number; far: number; wet: number } | null {
+  private out(pos: Vec | null, refDist = 2, maxDist = 120, gain = 1, { shot = false, prio = false, occ: wall = 1, bus = 'sfx' }: { shot?: boolean; prio?: boolean; occ?: number; bus?: 'sfx' | 'ui' | 'amb' } = {}): { node: AudioNode; delay: number; far: number; wet: number } | null {
     if (!this.ctx) return null;
     // Eigene Geräusche fallen nie weg, auch nicht im größten Gefecht
     if (pos && !prio && this.voices > 56) return null;
     const g = this.ctx.createGain();
     g.gain.value = gain;
     if (!pos) {
-      g.connect(shot ? this.gunBus : this[bus]);
+      g.connect(shot ? this.gunBus : bus === 'amb' ? this.emitBus : this[bus]);
       return { node: g, delay: 0, far: 0, wet: 1 };
     }
     const dx = pos.x - this.listenerPos.x,
@@ -1044,7 +1066,7 @@ export class AudioEngine {
       if (occ) g.gain.value *= Math.pow(occ.gain, wall);
     }
     last.connect(p);
-    p.connect(shot ? this.shotClip : this.sfx);
+    p.connect(shot ? this.shotClip : bus === 'amb' ? this.emitBus : this.sfx);
     // Hall fällt langsamer ab als der direkte Schall
     const wet = Math.sqrt(refDist / (refDist + 1.1 * Math.max(0, dist - refDist)));
     return { node: g, delay: dist / 343, far: Math.min(1, dist / 80), wet };
@@ -1438,6 +1460,12 @@ export class AudioEngine {
 
   door(pos: Vec) {
     this.play('door', pos, { gain: 0.65, ref: 6, max: 120, prio: true, send: 0.15 });
+  }
+
+  /** Schalter, Schotts und Bewässerung (Terrarium) */
+  control(kind: 'switch' | 'gate' | 'gateshut' | 'mist', pos: Vec) {
+    const [clip, gain, ref, max] = ({ switch: ['switch', 0.8, 1.6, 22], gate: ['gate_move', 1.1, 4, 60], gateshut: ['gate_shut', 1.2, 5, 75], mist: ['mist', 0.75, 3.2, 45] } as const)[kind];
+    this.play(clip, pos, { gain, ref, max, rate: 0.97 + Math.random() * 0.06 });
   }
 
   alarm(pos: Vec | null) {

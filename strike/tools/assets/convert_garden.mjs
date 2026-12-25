@@ -5,7 +5,7 @@
  *   node <repo>/strike/tools/assets/convert_garden.mjs <Quellordner>   (Module aus dem aktuellen Verzeichnis)
  * Quellordner: tree.glb („Tree GN“, TechArtBGN), pack.glb („Tropical Plants Pack M02P“, MozzarellaARC),
  *   ivy.glb („Ivy“, Daniel Gryningstjerna), taro.glb („Taro“, The_Structure_World), elephant.glb („Elephant Ear Plant“,
- *   BANDANNA), brom.glb („BROMELIADS PLANTS“, wasis007)
+ *   BANDANNA), brom.glb („BROMELIADS PLANTS“, wasis007), lettuce.glb („Lettuce“, SirWyrm)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +33,7 @@ const FILES = {
     taro: { src: 'taro', keep: /./, height: 1.15, leaf: 512, cutout: true },
     alocasia: { src: 'elephant', keep: /./, height: 1.35, leaf: 512 },
     bromeliad: { src: 'brom', keep: /./, height: 0.42, leaf: 512, tris: 2600, solid: true },
+    lettuce: { src: 'lettuce', keep: /./, height: 0.2, leaf: 256 },
     ivy: { src: 'ivy', keep: /./, height: 2.4, leaf: 1024, hang: true },
   },
 };

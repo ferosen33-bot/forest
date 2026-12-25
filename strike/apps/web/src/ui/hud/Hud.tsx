@@ -485,7 +485,7 @@ function Center({ game }: { game: Game }) {
     <>
       {pickup && alive && action <= 0 && (
         <div className="pickup-hint" data-testid="pickup-hint">
-          <kbd>{keyLabel(keys.use)}</kbd> {pickup} aufheben
+          <kbd>{keyLabel(keys.use)}</kbd> {pickup}
         </div>
       )}
       {c && now - c.t < 3.5 && (

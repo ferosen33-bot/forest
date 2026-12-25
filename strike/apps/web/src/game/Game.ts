@@ -24,6 +24,9 @@ import {
   currentInaccuracy,
   dirFromAngles,
   aimedDrop,
+  aimedSwitch,
+  applyGates,
+  gateClosing,
   applyPanes,
   applyZeParts,
   eyeHeight,
@@ -496,11 +499,11 @@ export class Game {
     );
     const theme = themeFor(map);
     // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
-    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45] };
+    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45], garden: [1.4, 0.5] };
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
-    audio.setEmitters(mapEmitters(map));
+    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])]);
     this.ambEnc = -1;
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
@@ -652,6 +655,8 @@ export class Game {
       applyPanes(this.world, this.map.panes.length, s.gl);
       this.glass?.sync(s.gl, now / 1000);
     }
+    if (this.map?.gates) applyGates(this.world, this.map, s.ct);
+    this.mapR?.controls?.sync(s.ct);
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
@@ -1276,6 +1281,12 @@ export class Game {
         break;
       case 'door':
         audio.door(p);
+        break;
+      case 'switch':
+      case 'gate':
+      case 'gateshut':
+      case 'mist':
+        audio.control(e.s, p);
         break;
       case 'alarm':
         audio.alarm(p);
@@ -2591,6 +2602,7 @@ export class Game {
       if (!ev.host) this.hostEvents(ev);
       ev.update(this.lastSnap.fx, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), dt, now);
     }
+    this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000));
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     this.glass?.update(now);
@@ -2622,6 +2634,23 @@ export class Game {
     if (this.lastSnap?.me?.bomb && this.map?.bombsites.some((b) => inZone(b.zone))) return null;
     const o = aimedDrop({ x: pos.x, y: pos.y + eyeHeight(p.move.duck), z: pos.z }, this.input.yaw, this.input.pitch, this.ground.current(), this.world);
     return o ? WEAPON_BY_ID[o.weapon].name : null;
+  }
+
+  /** Was die Benutzen-Taste gerade täte: Schalter gehen vor, dann Waffen am Boden (Reihenfolge wie auf dem Server) */
+  private useHint(): string | null {
+    const p = this.pred;
+    if (!p?.alive || !this.map || this.killcam) return null;
+    const pos = p.move.pos;
+    const hit = aimedSwitch(this.map, { x: pos.x, y: pos.y + eyeHeight(p.move.duck), z: pos.z }, this.input.yaw, this.input.pitch);
+    if (!hit) {
+      const w = this.pickupName();
+      return w && `${w} aufheben`;
+    }
+    const ct = this.lastSnap?.ct;
+    if (hit.kind === 'gate') return `${this.map.gates![hit.i].name} ${gateClosing(ct?.[hit.i]) ? 'öffnen' : 'schließen'}`;
+    const name = this.map.mists![hit.i].name,
+      left = ((ct?.[(this.map.gates?.length ?? 0) + hit.i] ?? 0) - (this.lastSnap?.t ?? 0)) / GAME.tickRate;
+    return left > 0 ? `${name} – wieder bereit in ${Math.ceil(left)} s` : `${name} einschalten`;
   }
 
   private updateDebug(now: number) {
@@ -2740,7 +2769,7 @@ export class Game {
       grenades: g.grenades,
       round: s?.r ?? null,
       action: s?.r.action ?? 0,
-      pickup: this.pickupName(),
+      pickup: this.useHint(),
       spec: this.specInfo(),
       spread: Math.max(2, spread),
       inaccuracy: inacc,
@@ -2911,7 +2940,7 @@ export class Game {
     const watched = this.specId === null ? null : this.remotes.get(this.specId)?.last;
     const b = this.lastSnap?.r.bomb;
     if (b && (b.state === 1 || b.state === 2) && (this.team === 1 || this.conn.replay)) out.push({ x: b.x, y: b.y, z: b.z, yaw: 0, kind: 'bomb' });
-    return { map: this.map, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : this.map && watched ? placeName(this.map, { x: watched[1], y: watched[2], z: watched[3] }) : '' };
+    return { map: this.map, ct: this.lastSnap?.ct, points: out, place: this.map && pred?.alive ? placeName(this.map, pred.move.pos) : this.map && watched ? placeName(this.map, { x: watched[1], y: watched[2], z: watched[3] }) : '' };
   }
 
   get mapDef() {

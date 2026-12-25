@@ -49,9 +49,10 @@ TEXTURES = {
     'sand': 'sand_01',
     'rubber': 'rubber_tiles',
     'pavement': 'concrete_pavement',
-    # Terrarium: bemooster Fels und Waldboden unter der Glaskuppel
+    # Terrarium: bemooster Fels und Waldboden unter der Glaskuppel, Lärchenschalung der Häuser
     'basalt': 'mossy_rock',
     'forest': 'forrest_ground_01',
+    'larch': 'wooden_planks',
     # Wandverkleidungen (themes/walls.ts): Putz, Trapezblech, Fabrikziegel, Schalbeton
     'wall_plaster': 'painted_plaster_wall',
     'wall_sheet': 'box_profile_metal_sheet',

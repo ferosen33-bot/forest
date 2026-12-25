@@ -29,7 +29,7 @@ function patch(m: THREE.MeshStandardMaterial, key: string, part: { color?: strin
     if (part.glow) f = f.replace('#include <emissivemap_fragment>', part.glow);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `garden:${key}:1`;
+  m.customProgramCacheKey = () => `garden:${key}:3`;
   return m;
 }
 
@@ -38,7 +38,7 @@ export function gardenMaterial(id: GardenMat): THREE.MeshStandardMaterial {
     case 'fall':
       // uv: x = Meter quer, y = Meter ab der Kante; Farbe: r = Lage quer 0…1, g = Schicht, b = Anteil der Fallhöhe
       return patch(
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1 }),
         'fall',
         {
           color: `
@@ -75,16 +75,18 @@ diffuseColor.a = mix(0.66, 0.92, foam);`,
       return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0, envMapIntensity: 1.2 }), 'algae', {
         color: `vec3 lum = vColor.rgb;\ndiffuseColor.rgb = lum * 0.05;`,
         glow: `{
-  float face = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 0.8);
-  vec2 q = vec2(vGuv.x * 9.0, vGuv.y * 5.0);
+  // Zur Seite hin sieht man durch weniger Lösung und mehr Glas: dunkler Rand, heller Kern
+  float face = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 1.7);
+  vec2 q = vec2(vGuv.x * 24.0, vGuv.y * 11.0);
   float col = floor(q.x), ph = gHash(vec2(col, 3.7));
-  q.y -= uGardenT * (0.9 + ph * 1.4) + ph * 7.0;
+  q.y -= uGardenT * (2.2 + ph * 3.0) + ph * 7.0;
   vec2 c = fract(q) - 0.5;
-  c.x += (gHash(vec2(col, floor(q.y))) - 0.5) * 0.4;
-  float size = 0.08 + 0.17 * gHash(vec2(col + 5.0, floor(q.y)));
-  float bubble = smoothstep(size, size * 0.6, length(c)) * step(0.45, gHash(vec2(col + 11.0, floor(q.y) + 2.0)));
-  float cloud = 0.68 + 0.5 * gNoise(vec2(vGuv.x * 3.0, vGuv.y * 1.3 - uGardenT * 0.22));
-  totalEmissiveRadiance += lum * (0.32 + 0.68 * face) * cloud + (lum + 0.35) * bubble * 0.55;
+  c += (vec2(gHash(vec2(col, floor(q.y))), gHash(vec2(col + 3.0, floor(q.y)))) - 0.5) * 0.5;
+  float size = 0.05 + 0.17 * gHash(vec2(col + 5.0, floor(q.y)));
+  float bubble = smoothstep(size, size * 0.5, length(c * vec2(1.0, 24.0 / 11.0))) * step(0.72, gHash(vec2(col + 11.0, floor(q.y) + 2.0)));
+  float cloud = gNoise(vec2(vGuv.x * 3.2 + uGardenT * 0.05, vGuv.y * 1.5 - uGardenT * 0.24)) * 0.62 + gNoise(vec2(vGuv.x * 7.5, vGuv.y * 3.4 - uGardenT * 0.5)) * 0.38;
+  cloud = 0.22 + 1.05 * smoothstep(0.18, 0.85, cloud);
+  totalEmissiveRadiance += lum * vec3(0.75, 0.62, 1.0) * (0.1 + 0.72 * face) * cloud + (lum * 0.8 + 0.12) * bubble * 0.5 * face;
 }`,
       });
     case 'dome':

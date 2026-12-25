@@ -339,45 +339,7 @@ const algaerow: Draw = (k) => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Hydrokultur
 
-/** Salatkopf bzw. Kräuterbüschel aus gebogenen Blättern */
-function sprout(k: PlaceKit, x: number, y: number, z: number, r: number, seed: number, kind: number) {
-  const n = k.detail >= 0.5 ? 9 : 5;
-  const base = ([0x6fc24a, 0x3f8f3c, 0x8c2f58, 0xa8d85a] as const)[kind % 4];
-  const pos: number[] = [],
-    col: number[] = [],
-    c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + rnd(seed, 2) * 6,
-      out = 0.4 + 0.75 * (1 - i / n),
-      up = r * (0.7 + 0.9 * (i / n)) * (kind === 1 ? 1.5 : 1),
-      w = r * (kind === 1 ? 0.24 : 0.46);
-    const p = (t: number, s: number) => {
-      const q = r * out * t,
-        h = up * Math.sin(Math.min(1, t * 1.15) * 1.9) * 0.75,
-        e = s * w * Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.86 + 0.2);
-      return [x + Math.cos(a) * q - Math.sin(a) * e, y + h + Math.abs(s) * r * 0.1, z + Math.sin(a) * q + Math.cos(a) * e];
-    };
-    for (const [t0, t1] of [[0.05, 0.55], [0.55, 1]] as const)
-      for (const s of [-1, 1]) {
-        const q = [p(t0, 0), p(t0, s), p(t1, s), p(t1, 0)];
-        c.set(base).multiplyScalar((0.62 + 0.5 * t1) * (0.85 + 0.3 * rnd(seed, i, 3)) * (s > 0 ? 1.08 : 0.94));
-        for (const j of [0, 1, 2, 0, 2, 3]) pos.push(...q[j]), col.push(c.r, c.g, c.b);
-      }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  // Blätter von oben beleuchtet: Normale nach oben ziehen
-  const nr = g.getAttribute('normal');
-  for (let i = 0; i < nr.count; i++) {
-    const v = V(nr.getX(i), Math.abs(nr.getY(i)) + 0.6, nr.getZ(i)).normalize();
-    nr.setXYZ(i, v.x, v.y, v.z);
-  }
-  k.add('cloth', g);
-}
-
-const hydrorack: Draw = (k, _d, seed) => {
+const hydrorack: Draw = (k) => {
   for (const x of [-2.46, -0.82, 0.82, 2.46]) for (const z of [-0.51, 0.51]) k.box('blech', x, 0, z, 0.07, 2.55, 0.07, WHITE);
   // Rückwand in der Mitte: von beiden Seiten bestückt, nicht durchsichtig
   k.box('blech', 0, 0.05, 0, 4.9, 2.45, 0.05, 0xdfe6e2);
@@ -388,8 +350,6 @@ const hydrorack: Draw = (k, _d, seed) => {
     k.box('blech', 0, y, 0, 4.96, 0.12, 1.06, WHITE);
     for (const s of [-1, 1]) {
       k.box('plain', 0, y + 0.12, s * 0.28, 4.86, 0.006, 0.42, 0x1c1712);
-      const kind = Math.floor(rnd(seed, l, s + 3) * 4);
-      for (let i = 0; i < 15; i++) sprout(k, -2.3 + i * 0.329, y + 0.12, s * (0.27 + 0.05 * (i % 2)), 0.17 + 0.035 * rnd(seed, i + l * 17, s + 5), seed + i * 13 + l * 101 + s * 7, kind);
       const lamp = l < 2 ? y + 0.72 : 2.45;
       k.box('glow', 0, lamp, s * 0.2, 4.8, 0.022, 0.045, l === 1 ? 0xff86e4 : PINK, 2.5);
       k.box('glow', 0, lamp, s * 0.4, 4.8, 0.022, 0.045, l === 1 ? PINK : 0xffa8ea, 2.2);
@@ -402,7 +362,7 @@ const hydrorack: Draw = (k, _d, seed) => {
   }
 };
 
-const hydrobed: Draw = (k, _d, seed) => {
+const hydrobed: Draw = (k) => {
   k.box('blech', 0, 0.12, 0, 5, 0.78, 1.4, WHITE);
   k.box('metal_dark', 0, 0, 0, 4.8, 0.12, 1.2, 0x4a524e);
   k.box('blech', 0, 0.9, 0, 5.02, 0.06, 1.42, 0xbfcac5);
@@ -410,7 +370,6 @@ const hydrobed: Draw = (k, _d, seed) => {
     const z = -0.51 + r * 0.34;
     k.box('blech', 0, 0.94, z, 4.9, 0.07, 0.24, 0xeef3f0);
     k.box('plain', 0, 1.008, z, 4.84, 0.006, 0.12, 0x1c1712);
-    for (let i = 0; i < 17; i++) sprout(k, -2.32 + i * 0.29, 1.0, z, 0.15 + 0.03 * rnd(seed, i, r), seed + i * 11 + r * 71, r < 2 ? 0 : 3 - (seed % 2));
   }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) k.box('blech', -1.86 + i * 1.24, 0.22, s * 0.703, 1.1, 0.56, 0.01, PALE);
@@ -602,18 +561,42 @@ const monotrain: Draw = (k) => {
   trainBody(k, 7.4, 2);
 };
 
+/** So weit reicht der Fahrweg auf beiden Seiten über die Map hinaus, dort steht je eine Wagenhalle */
+export const MONORAIL_REACH = 66;
+
 /** Fahrweg über den Dächern: Tragschiene und Kabel auf dem Balken, den die Karte als Körper setzt */
 const monorail: Draw = (k, d) => {
   const a = d.pos,
     b = d.to!,
-    L = Math.abs(b.z - a.z),
-    cz = (a.z + b.z) / 2;
+    z0 = Math.min(a.z, b.z),
+    z1 = Math.max(a.z, b.z),
+    from = z0 - MONORAIL_REACH,
+    to = z1 + MONORAIL_REACH,
+    L = to - from,
+    cz = (from + to) / 2;
   for (const s of [-1, 1]) {
     k.box('chrome', a.x + s * 0.56, a.y - 0.34, cz, 0.06, 0.2, L, STEEL, 0.75);
     k.box('metal_dark', a.x + s * 0.6, a.y - 0.95, cz, 0.12, 0.08, L, 0x5a625e);
   }
   k.box('glow', a.x, a.y + 0.004, cz, 0.05, 0.02, L, 0x3affa0, 0.9);
-  for (let z = Math.min(a.z, b.z) + 2; z < Math.max(a.z, b.z); z += 4) k.box('metal_dark', a.x, a.y, z, 0.9, 0.05, 0.24, 0x8a928e);
+  for (let z = from + 2; z < to; z += 4) k.box('metal_dark', a.x, a.y, z, 0.9, 0.05, 0.24, 0x8a928e);
+  // außerhalb der Map: Balken auf Stützen, am Ende die Wagenhalle
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? z0 : z1;
+    k.box('concrete', a.x, a.y - 1.1, edge + (s * MONORAIL_REACH) / 2, 1.1, 1.1, MONORAIL_REACH, 0xe2e5df);
+    for (let q = 10; q < MONORAIL_REACH - 4; q += 18) {
+      k.box('concrete', a.x, 0, edge + s * q, 1.3, a.y - 1.9, 0.9, 0xd6dad3);
+      k.box('concrete', a.x, a.y - 1.9, edge + s * q, 2.3, 0.8, 1.1, 0xe2e5df);
+    }
+    const hall = edge + s * (MONORAIL_REACH + 21);
+    k.box('concrete', a.x, 0, hall, 13, a.y - 1.4, 42, 0xd3d8d2);
+    k.box('plaster_white', a.x, a.y - 1.4, hall, 11, 0.4, 41, 0xf2f5f2);
+    for (const q of [-1, 1]) k.box('plaster_white', a.x + q * 4.2, a.y - 1, hall, 2.4, 6.4, 40, 0xf2f5f2);
+    k.box('plaster_white', a.x, a.y + 4.4, hall, 11.4, 1.3, 41, 0xf2f5f2);
+    k.box('plain', a.x, a.y - 1, hall + s * 6, 6, 5.4, 1, 0x0c1210);
+    k.box('glow', a.x, a.y + 4.32, edge + s * (MONORAIL_REACH + 0.4), 5.6, 0.09, 0.1, 0x3affa0, 1.6);
+    for (const q of [-1, 1]) k.box('gloss', a.x + q * 5.42, a.y + 0.6, hall, 0.06, 2.2, 36, 0x12201c);
+  }
 };
 
 export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, greenwall, monotrain };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
-import { GRENADE_RULES, hash32, holeOpen, SMOKE, SMOKE_NX, SMOKE_NY, SMOKE_NZ, smokeFade, smokeFront, smokeTunnel, SmokeVolume, type CollisionWorld, type SmokeSnap, type ThemeId, type Vec3 } from '@strike/shared';
+import { hash32, holeOpen, SMOKE, SMOKE_NX, SMOKE_NY, SMOKE_NZ, smokeFade, smokeFront, smokeLife, smokeTunnel, SmokeVolume, type CollisionWorld, type SmokeSnap, type ThemeId, type Vec3 } from '@strike/shared';
 
 /**
  * Rauchwolken als echtes Volumen: Die Zellen kommen aus `SmokeVolume` (dieselbe Rechnung wie auf dem Server), hier
@@ -10,6 +10,8 @@ import { GRENADE_RULES, hash32, holeOpen, SMOKE, SMOKE_NX, SMOKE_NY, SMOKE_NZ, s
  */
 
 const MAX_HOLES = SMOKE.maxHoles;
+/** Wassernebel der Bewässerung: heller als Rauch, ein Hauch Grün vom Laub ringsum */
+const MIST_TINT = new THREE.Color(1.22, 1.34, 1.27);
 
 /** Umgebungslicht im Rauch und Anteil des Sonnenlichts je Map-Thema (lineare Farbwerte) */
 const LIGHT: Record<ThemeId, { amb: [number, number, number]; sun: number }> = {
@@ -225,11 +227,11 @@ export class SmokeClouds {
   }
 
   sync(list: readonly SmokeSnap[] | undefined, now: number, world: CollisionWorld | null) {
-    for (const [id, x, y, z, left] of list ?? []) {
+    for (const [id, x, y, z, left, mist] of list ?? []) {
       let c = this.clouds.get(id);
       if (!c) {
         if (!world) continue;
-        c = this.make(id, new SmokeVolume(world, { x, y, z }), now - (GRENADE_RULES.smokeDuration - left));
+        c = this.make(id, new SmokeVolume(world, { x, y, z }), now - (smokeLife(mist) - left), !!mist);
         this.clouds.set(id, c);
       }
       c.until = now + left;
@@ -278,7 +280,7 @@ export class SmokeClouds {
     return c.lerp(tint.multiplyScalar(y), 0.6).multiplyScalar(Math.min(1.15, 0.3 + 0.7 * level));
   }
 
-  private make(id: number, vol: SmokeVolume, born: number): Cloud {
+  private make(id: number, vol: SmokeVolume, born: number, mist = false): Cloud {
     const data = new Uint8Array(vol.grid.length * 2);
     for (let i = 0; i < vol.grid.length; i++) {
       data[i * 2] = vol.grid[i];
@@ -317,7 +319,7 @@ export class SmokeClouds {
         camFar: { value: 100 },
         sunDir: { value: this.sun },
         sunCol: { value: this.sunCol },
-        ambCol: { value: this.ambientAt(vol.origin) },
+        ambCol: { value: mist ? this.ambientAt(vol.origin).multiply(MIST_TINT) : this.ambientAt(vol.origin) },
         fogCol: { value: this.fog.color },
         fogDensity: { value: 0 },
         edge: { value: 1 },
@@ -336,7 +338,7 @@ export class SmokeClouds {
     mesh.matrixAutoUpdate = false;
     mesh.frustumCulled = true;
     this.scene.add(mesh);
-    return { id, vol, data, tex, mesh, born, until: born + GRENADE_RULES.smokeDuration, seen: born, lit: 0 };
+    return { id, vol, data, tex, mesh, born, until: born + smokeLife(mist), seen: born, lit: 0 };
   }
 
   /** Sonnenlicht je Zelle: verdeckt durch Häuser und durch den Rauch selbst. Stückweise, damit kein Bild stockt. */

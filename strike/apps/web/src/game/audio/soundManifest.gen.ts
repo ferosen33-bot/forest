@@ -384,6 +384,18 @@ export const SOUND_MANIFEST: {
       "slot": 3.22,
       "count": 1
     },
+    "gate_move": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 0.0,
+      "slot": 1.72,
+      "count": 1
+    },
+    "gate_shut": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 1.72,
+      "slot": 1.28,
+      "count": 2
+    },
     "gear": {
       "file": "sounds/fx_weapon.mp3",
       "start": 45.8799,
@@ -480,6 +492,19 @@ export const SOUND_MANIFEST: {
       "slot": 2.42,
       "count": 1
     },
+    "jungle_call": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 52.22,
+      "slot": 3.48,
+      "count": 7
+    },
+    "jungle_loop": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 34.0,
+      "slot": 18.22,
+      "count": 1,
+      "loop": 18.0
+    },
     "kill": {
       "file": "sounds/fx_ui.mp3",
       "start": 2.28,
@@ -510,11 +535,24 @@ export const SOUND_MANIFEST: {
       "slot": 1.36,
       "count": 1
     },
+    "maglev_loop": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 18.56,
+      "slot": 4.22,
+      "count": 1,
+      "loop": 4.0
+    },
     "metal": {
       "file": "sounds/fx_impact.mp3",
       "start": 5.68,
       "slot": 0.78,
       "count": 5
+    },
+    "mist": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 5.72,
+      "slot": 6.42,
+      "count": 2
     },
     "pickup": {
       "file": "sounds/fx_world.mp3",
@@ -631,6 +669,12 @@ export const SOUND_MANIFEST: {
       "slot": 0.64,
       "count": 5
     },
+    "switch": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 4.28,
+      "slot": 0.72,
+      "count": 2
+    },
     "throw": {
       "file": "sounds/fx_weapon.mp3",
       "start": 25.0399,
@@ -642,6 +686,13 @@ export const SOUND_MANIFEST: {
       "start": 3.2,
       "slot": 0.62,
       "count": 4
+    },
+    "water_loop": {
+      "file": "sounds/fx_garden.mp3",
+      "start": 22.78,
+      "slot": 11.22,
+      "count": 1,
+      "loop": 11.0
     },
     "wood": {
       "file": "sounds/fx_impact.mp3",

@@ -145,6 +145,18 @@ const NORTH: Partial<Record<Decor['kind'], Local[]>> = {
   situation: [[0, 0, 0.25, 0x60d0f0, 1.1, 6, FRONT]],
 };
 
+/** Terrarium */
+const GARDEN: Partial<Record<Decor['kind'], Local[]>> = {
+  growlight: [-1.7, 0, 1.7].map((x) => [x, -0.05, 0, 0xff62d0, 3.4, 11, DOWN] as const),
+  algaetower: [0, 1, 2, 3].flatMap((i) => [1.6, 3.6].map((y) => [Math.sin(i * 1.571) * 1.4, y, Math.cos(i * 1.571) * 1.4, 0x9cff50, 1.5, 7, [Math.sin(i * 1.571), 0, Math.cos(i * 1.571)]] as const)),
+  algaerow: [-1.5, 1.5].flatMap((x) => [-1, 1].map((s) => [x, 1.5, s * 0.6, 0x9cff50, 1.5, 6.5, [0, 0, s]] as const)),
+  hydrorack: [-1.5, 1.5].flatMap((x) => [-1, 1].flatMap((s) => [[x, 0.85, s * 0.5, 0xff62d0, 1, 5, [0, 0, s]] as const, [x, 1.65, s * 0.5, 0xff86dc, 1, 5, [0, 0, s]] as const])),
+  infodesk: [-1.2, 1.2].map((x) => [x, 0.5, 0.6, 0x9dffc8, 0.7, 4, FRONT] as const),
+  seedshelf: [[0, 2.2, 0.5, 0xd8fff0, 1.5, 6, FRONT]],
+  seeddoor: [[0, 0, 0.3, 0xffc25a, 1.3, 6, FRONT]],
+  monotrain: [-6, 0, 6].flatMap((x) => [-1, 1].map((s) => [x, 2.1, s * 1.45, 0xeafff6, 1.3, 7, [0, 0, s]] as const)),
+};
+
 export function placeLamps(d: Decor): PlaceLamp[] {
   const bulbs = d.kind === 'festoon';
   if (d.kind === 'meltchannel' && d.to) {
@@ -162,7 +174,7 @@ export function placeLamps(d: Decor): PlaceLamp[] {
     }
     return out;
   }
-  const list = NIGHT[d.kind] ?? DAY[d.kind] ?? NORTH[d.kind] ?? ZOMBIE[d.kind];
+  const list = NIGHT[d.kind] ?? DAY[d.kind] ?? NORTH[d.kind] ?? GARDEN[d.kind] ?? ZOMBIE[d.kind];
   if (!list) return [];
   const c = Math.cos(d.yaw ?? 0),
     s = Math.sin(d.yaw ?? 0);

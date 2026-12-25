@@ -3,6 +3,7 @@ import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ThemeId } from '@strike/shared';
 import { softPulse } from './holo';
+import { domeNet, domeSkin, strut } from './placesGarden';
 
 /**
  * Wahrzeichen je Map: ein großes, prozedurales Bauwerk weit außerhalb der Spielfläche,
@@ -12,6 +13,7 @@ import { softPulse } from './holo';
  * - desert (Dustfront): Solarturm mit glühendem Receiver und Spiegelfeld
  * - industrial (Ironworks): Hochofen mit Winderhitzern, Schloten und Rauchfahnen
  * - neon: Hochhaus mit riesiger Hologramm-Tafel und Suchscheinwerfern
+ * - garden (Terrarium): zwei weitere Glaskuppeln des Forschungsgartens
  * - arctic (Frostline): im Packeis festgefrorener Eisbrecher
  */
 
@@ -183,6 +185,7 @@ const PLACE: Partial<Record<ThemeId, { dir: [number, number]; dist: number }>> =
   industrial: { dir: [-0.3, -1], dist: 150 },
   neon: { dir: [-0.25, -1], dist: 150 },
   arctic: { dir: [0.5, -1], dist: 125 },
+  garden: { dir: [0.75, -1], dist: 165 },
 };
 
 export function landmarkPlacement(theme: ThemeId, cx: number, cz: number) {
@@ -510,6 +513,37 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
         p.rotation.set(0.42 + 0.12 * Math.sin(ph * 1.7), ph, 0, 'YXZ');
       });
     });
+  } else if (theme === 'garden') {
+    // Schwesterkuppeln: Wabennetz, spiegelndes Glas, dahinter dunkles Grün
+    r = 78;
+    const frame = std(0xf0f3ef, 0.5, 0.1);
+    const base = std(0xd6d2c4, 0.85);
+    const glass = M(farFog(new THREE.MeshStandardMaterial({ color: 0xbfe0d6, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 1.4 }), fogK));
+    const green = [std(0x3c5f2a, 0.95), std(0x557a35, 0.95), std(0x2c4a24, 0.95)];
+    const domes: [number, number, number, number, number][] = [
+      [-26, 0, 38, 24, 11],
+      [36, -8, 27, 17, 9],
+      [4, -46, 20, 12, 8],
+    ];
+    domes.forEach(([x, z, R, h, n], q) => {
+      const y = 5;
+      kit.add(base, new THREE.CylinderGeometry(R + 1, R + 1.6, y + 3, 56, 1, true), [x, (y - 3) / 2, z]);
+      kit.add(frame, new THREE.TorusGeometry(R, 0.55, 6, 72).rotateX(Math.PI / 2), [x, y, z]);
+      const net = domeNet(R, h, detail >= 0.5 ? n : Math.round(n * 0.7));
+      for (const [a, b] of net.struts) kit.add(frame, strut(a, b, 0.32, 0.4), [x, y, z]);
+      kit.add(glass, domeSkin(R - 0.2, h - 0.2, false), [x, y, z]);
+      for (let i = 0; i < R * 1.5; i++) {
+        const a = rnd(i, q + 40) * Math.PI * 2,
+          d = Math.sqrt(rnd(i, q + 41)) * R * 0.86,
+          top = h * (1 - (d / R) ** 2) * (0.45 + 0.3 * rnd(i, q + 42)),
+          s = 2.4 + rnd(i, q + 43) * 3;
+        kit.add(green[i % 3], new THREE.IcosahedronGeometry(1, 1), [x + Math.cos(a) * d, y + top - s * 0.4, z + Math.sin(a) * d], [rnd(i, 44) * 3, rnd(i, 45) * 3, 0], [s, s * 0.8, s]);
+      }
+    });
+    // gläserner Gang zwischen den beiden großen Kuppeln
+    kit.add(base, new THREE.BoxGeometry(12, 5, 8), [10, 2, -4]);
+    kit.add(glass, new THREE.CylinderGeometry(4, 4, 12, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), [10, 4.5, -4]);
+    for (let i = 0; i < 5; i++) kit.add(frame, new THREE.TorusGeometry(4, 0.2, 5, 20, Math.PI).rotateY(Math.PI / 2), [5 + i * 2.5, 4.5, -4]);
   } else if (theme === 'arctic') {
     r = 75;
     const hullRed = std(0x8f231c, 0.55, 0.25);

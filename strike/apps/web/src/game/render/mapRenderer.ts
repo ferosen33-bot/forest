@@ -14,6 +14,8 @@ import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
 import { atlasTheme } from './placeTextures';
 import { drawPlace, HANGING_PLACES } from './places';
+import { ControlsFx } from './controlsFx';
+import { MonoTrain } from './monoTrain';
 import { canopyGeometry, canopyTexture, machineGeometry, machineScreen, machineTexture, rugTexture, stallGeometry } from './market';
 import { batchMeshes } from './batch';
 import { buildDepthFill } from './depthFill';
@@ -695,6 +697,9 @@ export class MapRenderer {
 
   /** Bewegliches auf der Fluchtroute (Zombie Escape); null auf Maps ohne Ereignisse */
   events: ZeEventFx | null = null;
+  /** Schotts und Bewässerung, Magnetbahn (nur auf Maps, die sie haben) */
+  controls: ControlsFx | null = null;
+  train: MonoTrain | null = null;
   /** die Map ohne Teile, die sich bewegen oder verschwinden: die zeichnet `events` */
   readonly map: MapDef;
 
@@ -714,6 +719,7 @@ export class MapRenderer {
     this.buildSiteHolos();
     this.buildBackdrop();
     this.batchStatic();
+    this.buildMoving();
     // Licht
     const T = this.theme;
     const L = lightSetup(map);
@@ -1181,6 +1187,21 @@ export class MapRenderer {
   }
 
   /** nach dem Zusammenfassen: bewegliche Teile bleiben eigene Netze */
+  /** Bewegte Anlagen der Map: Schotts, Bewässerung, Magnetbahn */
+  private buildMoving() {
+    const kit = () => new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
+    if (this.map.gates || this.map.mists) {
+      this.controls = new ControlsFx(this.map, kit);
+      this.group.add(this.controls.group);
+      this.disposables.push(this.controls);
+    }
+    this.train = MonoTrain.of(this.map, kit);
+    if (this.train) {
+      this.group.add(this.train.group);
+      this.disposables.push(this.train);
+    }
+  }
+
   private buildEvents() {
     if (!this.full.ze?.events?.length) return;
     const tone = (b: Brush) => {
@@ -1641,6 +1662,7 @@ export class MapRenderer {
     }
     AMBIENT_TIME.value = t;
     for (const a of this.animated) a(t, dt);
+    this.train?.update(t);
     this.rain?.update(t, camPos);
     this.storm?.update(t, dt, camPos, this.events?.squall ?? 0);
     this.motes?.update(t, camPos);

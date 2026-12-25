@@ -17,11 +17,15 @@ export const PLANTS = {
   fern_1: [0.9, 0.69], fern_2: [0.95, 0.71], fern_3: [0.95, 0.69],
   taro: [1.0, 1.15], alocasia: [0.8, 1.35], bromeliad: [0.23, 0.42],
   ivy: [1.0, 2.4],
+  lettuce: [0.18, 0.2],
 } as const satisfies Record<string, readonly [number, number]>;
 export type PlantId = keyof typeof PLANTS;
 
 const FERNS: PlantId[] = ['fern_1', 'fern_2', 'fern_3'];
 const TALL: PlantId[] = ['palm_1', 'palm_3', 'banana_1', 'banana_2', 'monstera_1', 'monstera_2', 'monstera_3', 'monstera_4'];
+
+/** Salatsorten (multipliziert mit der grünen Textur) */
+const LETTUCE = [0xffffff, 0x9cc49a, [1.05, 0.3, 1.5], 0xf4ffd0] as const;
 
 export function planFlora(map: MapDef, detail: number): TreeSpot[] {
   const out: TreeSpot[] = [];
@@ -114,6 +118,23 @@ export function planFlora(map: MapDef, detail: number): TreeSpot[] {
         const h = d.size!.y;
         for (const s of [-1, 1])
           for (let i = 0; i < Math.round(w / 0.9); i++) put('ivy', x - w / 2 + 0.45 + i * 0.9, y + h + 0.02, z + s * (l / 2 - 0.2), s > 0 ? 0 : Math.PI, 0.72, { tall: (h - 0.55) / (PLANTS.ivy[1] * 0.72) });
+        break;
+      }
+      case 'hydrorack':
+      case 'hydrobed': {
+        // Salat in Reihen: grün, dunkelgrün, rot und hellgrün, je Rinne eine Sorte
+        const c = Math.cos(d.yaw ?? 0),
+          s = Math.sin(d.yaw ?? 0);
+        const row = (y0: number, lz: number, kind: number, half: number) => {
+          const count = Math.round(((half * 2) / 0.29) * (thick < 1 ? 0.6 : 1));
+          for (let i = 0; i < count; i++) {
+            const u = -half + ((i + 0.5) / count) * half * 2,
+              w = lz + (rnd(n, i, y0 * 9 + lz) - 0.5) * 0.05;
+            put('lettuce', x + u * c + w * s, y + y0, z - u * s + w * c, rnd(n, i, y0 * 7 + lz) * 6.28, 1.02 + 0.28 * rnd(n, i, y0 * 5 + lz), { tint: LETTUCE[kind % 4] });
+          }
+        };
+        if (d.kind === 'hydrobed') for (let r = 0; r < 4; r++) row(1.0, -0.51 + r * 0.34, r < 2 ? n % 2 : 2 + (n % 2), 2.35);
+        else for (let l = 0; l < 3; l++) for (const q of [-1, 1]) row(0.385 + l * 0.75, q * 0.29, n + l + (q > 0 ? 2 : 0), 2.38);
         break;
       }
       case 'planterbig': {

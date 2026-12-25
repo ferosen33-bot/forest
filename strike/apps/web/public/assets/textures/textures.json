@@ -440,5 +440,21 @@
   "authors": {
    "Rob Tuytel": "All"
   }
+ },
+ "larch": {
+  "source": "wooden_planks",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   125,
+   101,
+   80
+  ],
+  "authors": {
+   "Dario Barresi": "Processing",
+   "Charlotte Baglioni": "Photography"
+  }
  }
 }

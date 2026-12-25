@@ -91,6 +91,12 @@ export function planAmbient(map: MapDef, manholes: readonly [number, number, num
   pick(vents, A.vents, MAX_VENTS, 'vent', 47);
   // Dampflok unter Dampf: Schornstein und Zylinder (Ursprung in der Modellmitte, Front +z)
   for (const d of map.decor) {
+    if (d.kind === 'waterfall') {
+      // Gischt am Fuß des Wasserfalls: über die ganze Breite, dicht über dem Becken
+      const w = d.size?.x ?? 4;
+      for (const q of [-0.36, 0, 0.36]) steam.push({ pos: [d.pos.x + q * w, 0.35, d.pos.z + 0.55], kind: 'manhole', strength: q ? 0.8 : 1 });
+      continue;
+    }
     if (d.kind !== 'steamloco') continue;
     const s = Math.sin(d.yaw ?? 0),
       c = Math.cos(d.yaw ?? 0);

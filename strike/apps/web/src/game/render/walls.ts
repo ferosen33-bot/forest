@@ -60,6 +60,11 @@ export const WALL_SKINS: Partial<Record<ThemeId, Partial<Record<MaterialId, Wall
     concrete: { tex: 'wall_plaster', under: 'under_crack', palette: [0xaeb0aa, 0x9aa6aa, 0xb8ad97, 0x86999f], damage: [0.15, 0.7], band: { chance: 0.6, palette: [0x35596e, 0x8a3f33, 0x4c5c63, 0x9a7434] } },
     concrete_dark: { tex: 'wall_board', under: 'under_crack', palette: [0x7d8486, 0x6f787c, 0x89857a], damage: [0.1, 0.6] },
   },
+  garden: {
+    // Forschungsgarten: heller, gepflegter Putz mit Farbbändern, Schalbeton
+    plaster_white: { tex: 'wall_plaster', under: 'under_crack', palette: [0xe9e8de, 0xdfe3d8, 0xe8e0cf, 0xd5ddd4], damage: [0, 0.28], band: { chance: 0.6, palette: [0x4d7a62, 0x3d6b70, 0x8b9a5c, 0xb9854a] } },
+    concrete: { tex: 'wall_board', under: 'under_crack', palette: [0xb8b8ae, 0xabb0a8, 0xc0b9a9], damage: [0, 0.3] },
+  },
   outbreak: {
     brick: { tex: 'wall_brick', under: 'under_crack', palette: [0x96664e, 0x86604e], damage: [0.1, 0.5], normal: 1.2 },
     plaster: { tex: 'wall_plaster', under: 'under_brick_old', palette: [0xa8907a, 0x9a8a7c, 0xb09a7c], damage: [0.5, 1] },
@@ -74,6 +79,7 @@ const INDOOR: Partial<Record<ThemeId, number[]>> = {
   neon: [0xb3aeb8, 0xa4b4b8, 0xbcaea2],
   arctic: [0xcfd2d0, 0xc8c4b8, 0xbfc9cc],
   outbreak: [0xb4ab9c, 0xa8a69e],
+  garden: [0xe2e5dc, 0xd8dfd6, 0xe4dfd2],
 };
 
 /** Meter pro Kachel der Verkleidung */

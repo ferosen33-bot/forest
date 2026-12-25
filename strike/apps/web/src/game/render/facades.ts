@@ -39,7 +39,7 @@ export interface FacadeBox {
 
 type Style = 'med' | 'ind' | 'urban' | 'station';
 const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'urban' };
-const WALL_MATS = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'concrete', 'concrete_dark', 'brick', 'metal', 'metal_dark']);
+const WALL_MATS = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'concrete', 'concrete_dark', 'brick', 'metal', 'metal_dark', 'larch']);
 
 /** Bauweise einer Map: normal aus dem Theme, bei `look: 'station'` Blechmodule einer Polarstation */
 const styleOf = (map: MapDef): Style => (map.look === 'station' ? 'station' : STYLE[map.theme]);

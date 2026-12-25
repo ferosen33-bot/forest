@@ -29,6 +29,7 @@ export type MaterialId =
   | 'pavement'
   | 'basalt' // bemooster Fels (Terrarium)
   | 'forest' // Waldboden (Terrarium)
+  | 'larch' // Lärchenschalung (Terrarium)
   | 'neon_pink'
   | 'neon_cyan'
   | 'neon_amber'
@@ -73,6 +74,7 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
   pavement: { surface: 'stone', penetrationLoss: 1 },
   basalt: { surface: 'stone', penetrationLoss: 1 },
   forest: { surface: 'dirt', penetrationLoss: 1 },
+  larch: { surface: 'wood', penetrationLoss: 0.35 },
   neon_pink: { surface: 'glass', penetrationLoss: 0.3 },
   neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
   neon_amber: { surface: 'glass', penetrationLoss: 0.3 },

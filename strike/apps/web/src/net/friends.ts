@@ -138,7 +138,7 @@ export function packBundle(b: Bundle): string | null {
     () => b,
     () => ({ ...b, cv: b.cv.filter((e) => e.e === 'hit' || e.e === 'shot') }),
     () => ({ ...b, cv: [], ev: b.ev.slice(-2), ro: undefined }),
-    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw, gl: b.sh.gl, fx: b.sh.fx } }),
+    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw, gl: b.sh.gl, ct: b.sh.ct, fx: b.sh.fx } }),
   ];
   for (const t of tries) {
     const s = encodePacked(t());

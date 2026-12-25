@@ -116,6 +116,8 @@ export interface TreeSpot {
   tilt?: number;
   /** Höhe eigens strecken (Ranken) */
   tall?: number;
+  /** Einfärbung (sRGB), wird mit der Textur multipliziert */
+  tint?: number | readonly [number, number, number];
   /** Teilgebiet: eigene Netze, damit nicht Sichtbares wegfällt */
   area?: string;
 }
@@ -155,7 +157,9 @@ export function planTrees(map: MapDef, detail: number, avoid?: { x: number; z: n
     const x = cx + c * r,
       z = cz + s * r;
     if (avoid && Math.hypot(x - avoid.x, z - avoid.z) < avoid.r + 3) continue;
-    out.push({ id: ids[Math.floor(rnd(i + 70) * ids.length)], x, y: b.min.y > -1 ? b.min.y : -0.3, z, yaw: rnd(i + 11) * Math.PI * 2, scale: 0.85 + rnd(i + 31) * 0.55, scenery: true });
+    // je Himmelsrichtung ein Netz: Was hinter dem Spieler liegt, wird nicht gezeichnet
+    const area = `s${Math.floor(((((a % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 6)}`;
+    out.push({ id: ids[Math.floor(rnd(i + 70) * ids.length)], area, x, y: b.min.y > -1 ? b.min.y : -0.3, z, yaw: rnd(i + 11) * Math.PI * 2, scale: 0.85 + rnd(i + 31) * 0.55, scenery: true });
   }
   return out;
 }
@@ -206,6 +210,7 @@ export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Grou
         m.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(s.scale, s.scale * (s.tall ?? 1), s.scale));
         im.setMatrixAt(i, tmp.multiplyMatrices(m, p.matrix));
       });
+      if (list.some((s) => s.tint !== undefined)) list.forEach((s, i) => im.setColorAt(i, typeof s.tint === 'object' ? new THREE.Color(...s.tint) : new THREE.Color(s.tint ?? 0xffffff)));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
       im.castShadow = sc === '0';
