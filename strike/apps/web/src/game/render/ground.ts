@@ -47,6 +47,7 @@ const STYLES: Record<ThemeId, GroundStyle> = {
   neon: { grass: 0.12, base: 0x1f3320, tip: 0x557a3c, height: [0.16, 0.3], puddles: 0.35, drifts: false, litter: 0.8, mix: { paper: 5, ball: 3, can: 3, leaf: 2, stone: 1 }, leaf: [0x4a3a1e, 0x5c4622, 0x3a3a1c] },
   outbreak: { grass: 0.45, base: 0x2c3b1c, tip: 0x7a8c40, height: [0.25, 0.45], puddles: 0.2, drifts: false, litter: 1.1, mix: { paper: 5, leaf: 5, ball: 3, can: 3, stone: 2 }, leaf: [0x6b4a24, 0x8a5a26, 0x4a4a22] },
   arctic: { grass: 0.05, base: 0x4c4636, tip: 0x9a8f6c, height: [0.15, 0.28], puddles: 0, drifts: true, litter: 0.25, mix: { stone: 4, leaf: 2, paper: 1, can: 1 }, leaf: [0x5a4426, 0x6e5230, 0x4a3c24] },
+  garden: { grass: 0.4, base: 0x2c4a1c, tip: 0x86a848, height: [0.18, 0.36], puddles: 0.1, drifts: false, litter: 0.35, mix: { leaf: 7, stone: 3 }, leaf: [0x6f7f2c, 0x8f7a34, 0x4e6a28] },
   training: { grass: 0, base: 0, tip: 0, height: [0, 0], puddles: 0, drifts: false, litter: 0, mix: {}, leaf: [] },
 };
 

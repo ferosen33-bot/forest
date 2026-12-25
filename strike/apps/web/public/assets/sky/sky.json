@@ -101,5 +101,18 @@
   "authors": {
    "Greg Zaal": "All"
   }
+ },
+ "garden": {
+  "source": "sunflowers_puresky",
+  "exposure": 0.643,
+  "sun": [
+   0.945,
+   0.749
+  ],
+  "sunPeak": 29620.8,
+  "authors": {
+   "Jarod Guest": "Sky Edits",
+   "Sergej Majboroda": "Original"
+  }
  }
 }

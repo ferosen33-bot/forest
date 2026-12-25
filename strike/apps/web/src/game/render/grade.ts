@@ -24,6 +24,8 @@ export const GRADES: Record<ThemeId, Grade> = {
   neon: { shadows: [1.0, 0.9, 1.14], highlights: [0.98, 1.03, 1.07], saturation: 1.16, contrast: 1.08 },
   // klarer Wintertag: blaue Schatten, leicht warme Lichter
   arctic: { shadows: [0.92, 0.99, 1.1], highlights: [1.02, 1.0, 0.99], saturation: 1.0, contrast: 1.06 },
+  // heller Sommertag im Grünen: Schatten leicht türkis, Laub satt
+  garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.1, contrast: 1.07 },
   training: { shadows: [1, 1, 1], highlights: [1, 1, 1], saturation: 1, contrast: 1 },
   // Abendrot: warme Lichter, violette Schatten
   outbreak: { shadows: [0.97, 0.93, 1.04], highlights: [1.08, 0.98, 0.88], saturation: 1.02, contrast: 1.07 },

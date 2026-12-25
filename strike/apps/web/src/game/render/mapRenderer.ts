@@ -37,6 +37,8 @@ import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL, type FacadePane } from './facades';
 import type { PanePlane } from './glass';
 import { buildDecals } from './decals';
+import { hedgeMaterial } from './hedge';
+import { planFlora } from './flora';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { Snowstorm } from './snowstorm';
@@ -563,54 +565,6 @@ function addRamp(buf: GeoBuf, r: Ramp, color: THREE.Color) {
   void sides;
 }
 
-let hedgeMat: THREE.MeshStandardMaterial | null = null;
-/** Buchs-Hecke: prozedurale Blatttextur (viele kleine Blätter in Grüntönen) mit passender Bump-Map */
-function hedgeMaterial(): THREE.MeshStandardMaterial {
-  if (hedgeMat) return hedgeMat;
-  const S = 256;
-  const col = document.createElement('canvas');
-  const bmp = document.createElement('canvas');
-  col.width = col.height = bmp.width = bmp.height = S;
-  const c = col.getContext('2d')!;
-  const b = bmp.getContext('2d')!;
-  c.fillStyle = '#1d3317';
-  c.fillRect(0, 0, S, S);
-  b.fillStyle = '#202020';
-  b.fillRect(0, 0, S, S);
-  let seed = 1234567;
-  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
-  for (let i = 0; i < 5200; i++) {
-    const x = rnd() * S,
-      y = rnd() * S,
-      r = 2 + rnd() * 3.2,
-      a = rnd() * Math.PI;
-    const l = rnd();
-    const g = Math.round(58 + l * 70),
-      rr = Math.round(34 + l * 42 + rnd() * 18),
-      bb = Math.round(22 + l * 26);
-    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
-      c.fillStyle = `rgb(${rr},${g},${bb})`;
-      c.beginPath();
-      c.ellipse(x + ox, y + oy, r, r * 0.55, a, 0, Math.PI * 2);
-      c.fill();
-      const v = Math.round(90 + l * 165);
-      b.fillStyle = `rgb(${v},${v},${v})`;
-      b.beginPath();
-      b.ellipse(x + ox, y + oy, r, r * 0.55, a, 0, Math.PI * 2);
-      b.fill();
-    }
-  }
-  const map = new THREE.CanvasTexture(col);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 1);
-  const bump = new THREE.CanvasTexture(bmp);
-  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  bump.repeat.set(2, 1);
-  hedgeMat = new THREE.MeshStandardMaterial({ name: 'hedge', map, bumpMap: bump, bumpScale: 3, roughness: 0.85 });
-  return hedgeMat;
-}
-
 function brushColor(b: Brush): THREE.Color {
   const base = new THREE.Color(b.tint ?? 0xffffff);
   // leichte Variation pro Brush gegen Kachel-Monotonie
@@ -715,7 +669,7 @@ function truckSign(n: number): THREE.Texture {
 /** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
 /** Anteil der Lampen, der neben dem Lichtvolumen als echte Lichtquelle bleibt */
 const LAMP_REST = 0.3;
-const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14 };
+const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14, garden: 0.16 };
 
 const SMALL_PARTS = new Set<PropId>(['carton', 'tote', 'toolbox', 'vice']);
 
@@ -909,6 +863,7 @@ export class MapRenderer {
       training: ['crate_wood', 'crate_plain'],
       outbreak: ['crate_metal', 'crate_wood', 'crate_plain'],
       ruins: ['crate_wood', 'crate_plain'],
+      garden: ['crate_plain', 'crate_metal'],
     };
     const l = pal[this.map.theme];
     return l[hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), Math.round(b.min.y * 100)) % l.length];
@@ -916,7 +871,7 @@ export class MapRenderer {
 
   /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
   private plantTrees(): Promise<void> | undefined {
-    const spots = planTrees(this.map, this.quality.decorDetail, this.landmarkSpot);
+    const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail)];
     if (!spots.length) return;
     return buildTrees(spots).then(
       (t) => {

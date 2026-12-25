@@ -22,8 +22,8 @@ interface Rest {
   x?: Partial<Record<Whole, unknown>>;
 }
 type Patch = Record<string, unknown>;
-type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'fx';
-const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'fx'];
+type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'ct' | 'fx';
+const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'ct', 'fx'];
 /** Schlüssel eines Patches mit der Liste entfernter Felder */
 const GONE = '';
 
@@ -34,6 +34,8 @@ const F_KEY = 1,
   F_GROUND = 16;
 /** oberstes Bit der Spieler-Flags: es folgen zwei Bytes zum Nachladen */
 const HAS_RELOAD = 0x8000;
+/** oberstes Bit der Restzeit einer Rauchwolke: Nebel der Bewässerung */
+const MIST = 0x8000;
 const TAU = Math.PI * 2;
 const YAW = 65536 / TAU;
 const YAW8 = 256 / TAU;
@@ -278,7 +280,7 @@ export class SnapWriter {
       for (const g of s.sm ?? []) {
         b.u16(g[0]);
         b.pos(g[1], g[2], g[3]);
-        b.u16(cs(g[4]));
+        b.u16(Math.min(MIST - 1, cs(g[4])) | (g[5] ? MIST : 0));
       }
       b.u8(s.fi?.length ?? 0);
       for (const g of s.fi ?? []) {
@@ -387,7 +389,14 @@ export class SnapReader {
         sm: SmokeSnap[] = [],
         fi: FireSnap[] = [];
       for (let i = c.u8(); i > 0; i--) gr.push([c.u16(), c.u8(), c.cm(), c.cm(), c.cm()]);
-      for (let i = c.u8(); i > 0; i--) sm.push([c.u16(), c.cm(), c.cm(), c.cm(), c.u16() / 100]);
+      for (let i = c.u8(); i > 0; i--) {
+        const id = c.u16(),
+          x = c.cm(),
+          y = c.cm(),
+          z = c.cm(),
+          left = c.u16();
+        sm.push(left & MIST ? [id, x, y, z, (left & (MIST - 1)) / 100, 1] : [id, x, y, z, left / 100]);
+      }
       for (let i = c.u8(); i > 0; i--) fi.push([c.u16(), c.i16(), c.i16(), c.i16(), c.u16(), c.u32()]);
       if (gr.length) out.gr = gr;
       if (sm.length) out.sm = sm;

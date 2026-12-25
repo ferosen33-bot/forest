@@ -54,9 +54,9 @@ describe.each(MAPS.map((m) => [m.id]))('Map %s', (id) => {
 });
 
 describe('Maps sind eigenständig', () => {
-  it('vier unterschiedliche Bomben-Maps', () => {
-    expect(BOMB_MAPS).toHaveLength(4);
+  it('fünf unterschiedliche Bomben-Maps', () => {
+    expect(BOMB_MAPS).toHaveLength(5);
     const sigs = BOMB_MAPS.map((id) => getMap(id).brushes.length + ':' + getMap(id).bombsites.map((s) => s.zone.min.x).join(','));
-    expect(new Set(sigs).size).toBe(4);
+    expect(new Set(sigs).size).toBe(5);
   });
 });

@@ -29,6 +29,8 @@ export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, num
   under_brick_old: { source: 'red_brick_plaster_patch_02', tile: [1.5, 1.5], avg: [128, 94, 64] },
   under_rust: { source: 'rust_coarse_01', tile: [2.2, 2.2], avg: [98, 57, 31] },
   under_crack: { source: 'cracked_concrete_wall', tile: [1.0, 1.0], avg: [187, 174, 154] },
+  basalt: { source: 'mossy_rock', tile: [3.0, 3.0], avg: [108, 106, 86] },
+  forest: { source: 'forrest_ground_01', tile: [2.0, 2.0], avg: [144, 135, 93] },
 };
 
 /** HDRI-Himmel (Poly Haven, CC0): Sonne als [Azimut, Elevation] im Bogenmaß, sunPeak = Helligkeit relativ zum Median */
@@ -41,4 +43,5 @@ export const SKIES: Record<string, { source: string; sun: [number, number]; sunP
   outbreak: { source: 'belfast_sunset_puresky', sun: [0.65, 0.037], sunPeak: 25.2 },
   ruins: { source: 'overcast_soil_puresky', sun: [-0.209, 0.601], sunPeak: 3.1 },
   storm: { source: 'kloofendal_overcast_puresky', sun: [0.528, 0.405], sunPeak: 5.3 },
+  garden: { source: 'sunflowers_puresky', sun: [0.945, 0.749], sunPeak: 29620.8 },
 };

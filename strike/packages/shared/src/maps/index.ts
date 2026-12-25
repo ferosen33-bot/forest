@@ -4,6 +4,7 @@ import { buildTraining } from './training';
 import { buildIronworks } from './ironworks';
 import { buildNeonDistrict } from './neon';
 import { buildFrostline } from './frostline';
+import { buildTerrarium } from './terrarium';
 import { buildZeOutbreak } from './ze_outbreak';
 import { buildZeLastTrain } from './ze_lasttrain';
 import { buildZeWhiteout } from './ze_whiteout';
@@ -21,6 +22,7 @@ export const MAPS: MapInfo[] = [
   { id: 'ironworks', name: 'IRONWORKS', subtitle: 'Industrie- und Hafenareal', mode: 'bomb', build: buildIronworks },
   { id: 'neon', name: 'NEON DISTRICT', subtitle: 'Großstadt bei Nacht', mode: 'bomb', build: buildNeonDistrict },
   { id: 'frostline', name: 'FROSTLINE', subtitle: 'Arktische Forschungsanlage', mode: 'bomb', build: buildFrostline },
+  { id: 'terrarium', name: 'TERRARIUM', subtitle: 'Regenwald unter Glas', mode: 'bomb', build: buildTerrarium },
   { id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', build: buildZeOutbreak },
   { id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'Der letzte Zug aus der Industriestadt', mode: 'zombie', build: buildZeLastTrain },
   { id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', build: buildZeWhiteout },

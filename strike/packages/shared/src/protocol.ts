@@ -138,8 +138,8 @@ export function actionOf(flags: number): ActionInfo {
 export type NpcSnap = [number, number, number, number, number, number, number, number];
 /** Granate im Flug: [id, kindIndex, x, y, z] */
 export type GrenadeSnap = [number, number, number, number, number];
-/** Rauch: [id, x, y, z, Restzeit] */
-export type SmokeSnap = [number, number, number, number, number];
+/** Rauch: [id, x, y, z, Restzeit, 1 = Nebel der Bewässerung] */
+export type SmokeSnap = [number, number, number, number, number, 1?];
 /** Feuer: [id, x cm, y cm, z cm, Restzeit in 1/20 s, Bitmaske der brennenden Felder (fireCells)] – ganze Zahlen */
 export type FireSnap = [number, number, number, number, number, number];
 /** Waffe am Boden: [id, weaponIndex, x cm, y cm, z cm, Gierwinkel in Grad, Skin?] – ganze Zahlen, weil jede Zeile in jedem Snapshot steht */
@@ -222,6 +222,8 @@ export interface Snapshot {
   doors?: string[];
   /** Glasscheiben, eine Ziffer je Scheibe (sim/glass.ts); fehlt = alle heil */
   gl?: string;
+  /** Schotts und Bewässerung (sim/controls.ts); fehlt = Grundstellung */
+  ct?: number[];
   /** Ereignisse der Fluchtroute, die in dieser Runde begonnen haben; fehlt = keine */
   fx?: ZeFx[];
   r: RoundInfo;
@@ -333,6 +335,10 @@ export type SoundId =
   | 'pickup'
   | 'knife'
   | 'door'
+  | 'switch'
+  | 'gate'
+  | 'gateshut'
+  | 'mist'
   | 'alarm';
 
 export interface RosterEntry {

@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import { AMBIENT_TIME } from './ambient';
+
+/**
+ * Bewegte und durchsichtige Oberflächen von Terrarium: fallendes Wasser, Becken, Algenlösung, Kuppelglas. Die Zeit kommt
+ * aus AMBIENT_TIME, die CPU rechnet pro Bild nichts.
+ */
+export const GARDEN_MATS = ['fall', 'pool', 'algae', 'dome'] as const;
+export type GardenMat = (typeof GARDEN_MATS)[number];
+export const isGardenMat = (id: string): id is GardenMat => (GARDEN_MATS as readonly string[]).includes(id);
+
+const NOISE = `
+float gHash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+
+/** Eigener Teil des Fragment-Shaders: `color` ersetzt die Grundfarbe, `normal` verändert die Normale, `glow` leuchtet */
+function patch(m: THREE.MeshStandardMaterial, key: string, part: { color?: string; normal?: string; glow?: string }) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGardenT = AMBIENT_TIME;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGw;\nvarying vec2 vGuv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;\nvGuv = uv;');
+    let f = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uGardenT;\nvarying vec3 vGw;\nvarying vec2 vGuv;${NOISE}`);
+    if (part.color) f = f.replace('#include <color_fragment>', part.color);
+    if (part.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${part.normal}`);
+    if (part.glow) f = f.replace('#include <emissivemap_fragment>', part.glow);
+    sh.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => `garden:${key}:1`;
+  return m;
+}
+
+export function gardenMaterial(id: GardenMat): THREE.MeshStandardMaterial {
+  switch (id) {
+    case 'fall':
+      // uv: x = Meter quer, y = Meter ab der Kante; Farbe: r = Lage quer 0…1, g = Schicht, b = Anteil der Fallhöhe
+      return patch(
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }),
+        'fall',
+        {
+          color: `
+float fv = vGuv.y - uGardenT * (2.6 + vColor.g * 1.1) * (0.55 + 0.45 * vColor.b), fu = vGuv.x + vColor.g * 7.3;
+float strand = gNoise(vec2(fu * 4.2, fv * 0.42)) * 0.62 + gNoise(vec2(fu * 11.0, fv * 0.95 + 9.0)) * 0.38;
+float spray = gNoise(vec2(fu * 26.0, fv * 2.6));
+float side = smoothstep(0.0, 0.12 + 0.1 * strand, vColor.r) * smoothstep(0.0, 0.12 + 0.1 * strand, 1.0 - vColor.r);
+float dense = smoothstep(0.32, 0.72, strand + (spray - 0.5) * 0.35 - 0.12 * vColor.b);
+float foot = smoothstep(0.86, 1.0, vColor.b);
+diffuseColor.rgb = mix(vec3(0.34, 0.47, 0.47), vec3(0.9, 0.95, 0.95), clamp(dense * 0.85 + foot, 0.0, 1.0));
+diffuseColor.a = side * clamp(0.16 + 0.72 * dense + foot * 0.4, 0.0, 0.94) * smoothstep(0.0, 0.03, vColor.b);`,
+          normal: `normal = normalize(normal + vec3((strand - 0.5) * 0.9, 0.0, 0.0));`,
+        },
+      );
+    case 'pool':
+      // Farbe: r = Schaum am Fuß eines Wasserfalls
+      return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 1.35 }), 'pool', {
+        color: `
+vec2 pq = vGw.xz; float pt = uGardenT;
+float churn = gNoise(pq * 5.0 + vec2(pt * 0.9, -pt * 0.7)) * 0.6 + gNoise(pq * 13.0 - vec2(pt * 1.3, pt)) * 0.4;
+float foam = smoothstep(0.62, 0.95, vColor.r * 0.95 + churn * 0.42);
+diffuseColor.rgb = mix(vec3(0.035, 0.085, 0.07), vec3(0.85, 0.9, 0.88), foam);
+diffuseColor.a = mix(0.66, 0.92, foam);`,
+        normal: `{
+  float e = 0.09;
+  vec2 a = pq * 2.6 + vec2(pt * 0.55, pt * 0.3), b = pq * 6.4 - vec2(pt * 0.8, pt * 1.1);
+  float k = 0.16 + vColor.r * 0.7;
+  vec2 g = vec2(gNoise(a + vec2(e, 0.0)) - gNoise(a - vec2(e, 0.0)), gNoise(a + vec2(0.0, e)) - gNoise(a - vec2(0.0, e))) + 0.7 * vec2(gNoise(b + vec2(e, 0.0)) - gNoise(b - vec2(e, 0.0)), gNoise(b + vec2(0.0, e)) - gNoise(b - vec2(0.0, e)));
+  normal = normalize(normal + (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * k * 2.2);
+}`,
+      });
+    case 'algae':
+      // Glasrohr voll leuchtender Algen: Farbe = Leuchten, uv in Metern, Blasen steigen auf
+      return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0, envMapIntensity: 1.2 }), 'algae', {
+        color: `vec3 lum = vColor.rgb;\ndiffuseColor.rgb = lum * 0.05;`,
+        glow: `{
+  float face = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 0.8);
+  vec2 q = vec2(vGuv.x * 9.0, vGuv.y * 5.0);
+  float col = floor(q.x), ph = gHash(vec2(col, 3.7));
+  q.y -= uGardenT * (0.9 + ph * 1.4) + ph * 7.0;
+  vec2 c = fract(q) - 0.5;
+  c.x += (gHash(vec2(col, floor(q.y))) - 0.5) * 0.4;
+  float size = 0.08 + 0.17 * gHash(vec2(col + 5.0, floor(q.y)));
+  float bubble = smoothstep(size, size * 0.6, length(c)) * step(0.45, gHash(vec2(col + 11.0, floor(q.y) + 2.0)));
+  float cloud = 0.68 + 0.5 * gNoise(vec2(vGuv.x * 3.0, vGuv.y * 1.3 - uGardenT * 0.22));
+  totalEmissiveRadiance += lum * (0.32 + 0.68 * face) * cloud + (lum + 0.35) * bubble * 0.55;
+}`,
+      });
+    case 'dome':
+      return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, depthWrite: false, envMapIntensity: 1.1 });
+  }
+}

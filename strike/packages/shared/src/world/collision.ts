@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math';
+import { CONTROLS, gateSlice, gateSliceId } from '../sim/controls';
 import { MATERIALS, paneId, type Brush, type DynamicBrush, type MapDef, type MaterialId, type Ramp } from './types';
 
 const EPS = 1e-4;
@@ -89,12 +90,15 @@ export class CollisionWorld {
   private readonly byId = new Map<string, number>();
   private readonly parts = new Map<string, { i: number; late: boolean }[]>();
 
-  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes' | 'late'>) {
+  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes' | 'late' | 'gates'>) {
     for (const b of map.brushes) if (!b.noCollide) this.addPart(this.addBox(b, false), b.part, false);
     for (const b of map.late ?? []) this.addPart(this.addBox(b, false), b.part, true);
     for (const r of map.ramps) this.addRamp(r);
     for (const d of map.dynamics) this.addDynamic(d);
     map.panes?.forEach((z, i) => (this.solids[this.addBox({ ...z, mat: 'glass', shootThrough: true, id: paneId(i) }, false)].pane = i));
+    // Schotts: Stufen der Flügel, zu Beginn offen
+    for (const g of map.gates ?? [])
+      for (let k = 0; k < CONTROLS.steps; k++) for (const side of [0, 1] as const) this.solids[this.addBox({ ...gateSlice(g, k, side), mat: 'metal_dark', id: gateSliceId(g.id, k, side) }, false)].enabled = false;
     this.ox = map.bounds.min.x - 8;
     this.oz = map.bounds.min.z - 8;
     this.nx = Math.ceil((map.bounds.max.x - map.bounds.min.x + 16) / this.cellSize);

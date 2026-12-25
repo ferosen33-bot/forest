@@ -19,8 +19,9 @@ import { bodyHeight, bodyMatters, bodyNear, softBodies, type Body } from '../bod
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
 import { launchGrenade, stepGrenade, type Grenade } from '../projectiles';
+import { CONTROLS, Controls } from './controls';
 import { GLASS, GlassPanes } from './glass';
-import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
+import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type SmokeSnap, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
 import { SURVIVORS, TEAM_LOOKS, type LookSide, type LookWish } from '../looks';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
@@ -46,7 +47,11 @@ export interface Smoke {
   pos: Vec3;
   until: number;
   vol: SmokeVolume;
+  /** Nebel der Bewässerung statt Rauchgranate */
+  mist?: boolean;
 }
+/** Lebensdauer einer Wolke (s): Granate oder Bewässerung */
+export const smokeLife = (mist: unknown) => (mist ? CONTROLS.mistTime : GRENADE_RULES.smokeDuration);
 
 export interface Fire {
   id: number;
@@ -119,6 +124,8 @@ export class Simulation {
   readonly drops: WeaponDrops | null;
   readonly radio = new Radio(this);
   readonly glass: GlassPanes;
+  /** Schotts und Bewässerung (nur Maps, die welche haben) */
+  readonly controls: Controls;
 
   /** Startwert dieses Matches (für Entscheidungen, die je Runde gleich bleiben, aber je Match verschieden sein sollen) */
   readonly seed: number;
@@ -128,6 +135,7 @@ export class Simulation {
     this.map = getMap(opts.mapId);
     this.world = new CollisionWorld(this.map);
     this.glass = new GlassPanes(this.map, this.world, (e) => this.events.push(e));
+    this.controls = new Controls(this);
     this.seed = opts.seed ?? 12345;
     this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
@@ -143,8 +151,9 @@ export class Simulation {
   }
 
   get nav(): NavGrid {
-    // Wege führen nie durch Fenster: das Netz entsteht mit heilen Scheiben, auch wenn schon welche zerbrochen sind
-    return (this.nav_ ??= this.glass.whole(() => new NavGrid(this.map, this.world)));
+    // Wege führen nie durch Fenster: das Netz entsteht mit heilen Scheiben, auch wenn schon welche zerbrochen sind.
+    // Schotts gelten als offen – wer vor einem geschlossenen steht, drückt den Schalter
+    return (this.nav_ ??= this.controls.opened(() => this.glass.whole(() => new NavGrid(this.map, this.world))));
   }
 
   matchInfo(you: number, matchId = 'local'): MatchInfo {
@@ -397,6 +406,7 @@ export class Simulation {
       }
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].until <= this.time) this.smokes.splice(i, 1);
+    if (this.controls.any) this.controls.step();
     if (this.fires.length) this.burn();
     this.mode.update(dt);
     // Ohne Runden (Aufwärmen, Deathmatch, Wettrüsten, Training) kommen neue Scheiben nach einer Weile
@@ -510,7 +520,9 @@ export class Simulation {
       if (h) h.reserve = activeWeapon(p.gun).reserve;
     }
     this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0);
-    this.drops?.input(p, cmd.buttons);
+    // Schalter vor Waffen am Boden: Ein Tastendruck tut nur eins von beidem
+    const pressed = this.controls.any && !p.action && !p.zclass && (cmd.buttons & ~p.lastButtons & BTN.USE) !== 0 && this.mode.canMove(p) && this.controls.press(this.eyePos(p), p.yaw, p.pitch, p.id);
+    this.drops?.input(p, pressed ? cmd.buttons & ~BTN.USE : cmd.buttons);
     p.lastButtons = cmd.buttons;
   }
 
@@ -715,6 +727,19 @@ export class Simulation {
     this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
   }
 
+  /** Was einem Schott im Weg sein kann: lebende Spieler und Granaten */
+  *obstacles() {
+    for (const p of this.players.values()) if (p.alive) yield { pos: p.move.pos, r: MOVEMENT.hullRadius + 0.02 };
+    for (const g of this.grenades) yield { pos: g.pos, r: 0.12 };
+  }
+
+  /** Eine Düse der Bewässerung geht auf: sichtdichter Nebel, der auch Feuer löscht */
+  mist(at: Vec3) {
+    const vol = new SmokeVolume(this.world, at);
+    this.smokes.push({ id: this.nextEnt++, pos: at, until: this.time + CONTROLS.mistTime, vol, mist: true });
+    this.douse(vol);
+  }
+
   private detonate(g: Grenade) {
     const pos = { ...g.pos };
     this.events.push({ e: 'nade', k: g.kind, x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) });
@@ -788,6 +813,7 @@ export class Simulation {
     this.grenades.length = this.smokes.length = this.fires.length = 0;
     this.burning.clear();
     this.glass.reset();
+    this.controls.reset();
   }
 
   /** Ansage aus dem Funkmenü. Gibt einen Fehlertext zurück, wenn sie nicht möglich ist. */
@@ -870,7 +896,7 @@ export class Simulation {
     let depth = 0;
     for (const s of this.smokes) {
       const left = s.until - this.time;
-      depth += s.vol.depth(a, b, this.time, GRENADE_RULES.smokeDuration - left, left, SMOKE.blockDepth - depth);
+      depth += s.vol.depth(a, b, this.time, smokeLife(s.mist) - left, left, SMOKE.blockDepth - depth);
       if (depth >= SMOKE.blockDepth) return true;
     }
     return false;
@@ -974,7 +1000,7 @@ export class Simulation {
       b = this.eyePos(v);
     let smoke = 0;
     // Löcher zählen hier nicht: Auch durch den eigenen Schusstunnel ging es durch den Rauch
-    for (const s of this.smokes) smoke += s.vol.depth(a, b, -1, GRENADE_RULES.smokeDuration - (s.until - this.time), s.until - this.time, 0.6);
+    for (const s of this.smokes) smoke += s.vol.depth(a, b, -1, smokeLife(s.mist) - (s.until - this.time), s.until - this.time, 0.6);
     if (smoke >= 0.6) f |= KF.SMOKE;
     return f;
   }
@@ -1262,11 +1288,17 @@ export class Simulation {
     };
     this.vis?.update();
     if (this.grenades.length) snap.gr = this.grenades.map((g) => [g.id, GRENADE_KINDS.indexOf(g.kind), q2(g.pos.x), q2(g.pos.y), q2(g.pos.z)]);
-    if (this.smokes.length) snap.sm = this.smokes.map((s) => [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)]);
+    if (this.smokes.length) snap.sm = this.smokes.map((s): SmokeSnap => {
+      const row: SmokeSnap = [s.id, q2(s.pos.x), q2(s.pos.y), q2(s.pos.z), q2(s.until - this.time)];
+      if (s.mist) row.push(1);
+      return row;
+    });
     if (this.fires.length) snap.fi = this.fires.map((f) => [f.id, Math.round(f.pos.x * 100), Math.round(f.pos.y * 100), Math.round(f.pos.z * 100), Math.round((f.until - this.time) * 20), f.mask]);
     if (this.drops?.list.length) snap.dw = this.drops.snapshot();
     const gl = this.glass.code();
     if (gl) snap.gl = gl;
+    const ct = this.controls.any ? this.controls.code() : undefined;
+    if (ct) snap.ct = ct;
     this.decorateSnapshot?.(snap);
     return snap;
   }

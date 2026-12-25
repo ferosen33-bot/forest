@@ -33,7 +33,7 @@ export interface Decal {
 }
 
 type Style = 'med' | 'ind' | 'urban';
-const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban' };
+const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'urban' };
 const HARD = new Set<MaterialId>(['asphalt', 'concrete', 'concrete_dark', 'tile', 'sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'brick', 'metal', 'metal_dark', 'wood']);
 const ROAD = new Set<MaterialId>(['asphalt', 'concrete', 'concrete_dark']);
 

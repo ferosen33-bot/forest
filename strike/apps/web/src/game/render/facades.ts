@@ -38,7 +38,7 @@ export interface FacadeBox {
 }
 
 type Style = 'med' | 'ind' | 'urban' | 'station';
-const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban' };
+const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'urban' };
 const WALL_MATS = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'concrete', 'concrete_dark', 'brick', 'metal', 'metal_dark']);
 
 /** Bauweise einer Map: normal aus dem Theme, bei `look: 'station'` Blechmodule einer Polarstation */
@@ -171,6 +171,7 @@ export const SIGN_TEXTS = {
   outbreak: ['APOTHEKE', 'BÄCKEREI', 'WÄSCHEREI', 'ELEKTRO', 'FRISEUR', 'METZGEREI', 'REISEBÜRO', 'CAFÉ'],
   arctic: ['LAGER 3', 'WERKSTATT', 'LABOR B', 'FUNKRAUM', 'KANTINE', 'GENERATOR', 'TECHNIK', 'SANITÄT'],
   med: ['SOUK', 'TEEHAUS', 'GEWÜRZE', 'BAZAR', 'SCHNEIDER', 'BÄCKER', 'TEPPICHE', 'BARBIER'],
+  garden: ['TROPENHAUS', 'SAATGUT', 'LABOR 2', 'KEIMRAUM', 'ALGENWERK', 'TECHNIK', 'KANTINE', 'WERKSTATT'],
   ind: ['TOR 1', 'TOR 2', 'TOR 3', 'TOR 4', 'HALLE 5', 'VERSAND', 'LAGER', 'WERKSTATT'],
 } as const;
 export type SignGroup = keyof typeof SIGN_TEXTS;
@@ -187,6 +188,7 @@ const LED: Record<ThemeId, [RGB, RGB]> = {
   neon: [[1.6, 0.35, 1.35], [0.35, 1.25, 1.7]],
   outbreak: [[1.6, 0.3, 0.2], [1.1, 1.15, 1.2]],
   arctic: [[0.4, 1.2, 1.75], [1.3, 1.35, 1.45]],
+  garden: [[0.45, 1.6, 0.75], [1.3, 1.35, 1.3]],
 };
 
 /**
@@ -203,13 +205,14 @@ export function nfWall(theme: ThemeId, mat: MaterialId): MaterialId {
   return NF_WALL[theme]?.[mat]?.mat ?? mat;
 }
 
-const SIGN_GROUP: Record<ThemeId, SignGroup> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'neon', outbreak: 'outbreak', arctic: 'arctic' };
+const SIGN_GROUP: Record<ThemeId, SignGroup> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'neon', outbreak: 'outbreak', arctic: 'arctic', garden: 'garden' };
 /** Hintergrundfarbe der Schildtafel je Gruppe (passend zum Atlas) */
 export const SIGN_BG: Record<SignGroup, RGB[]> = {
   neon: [[0.05, 0.055, 0.07]],
   outbreak: [[0.55, 0.2, 0.16], [0.2, 0.32, 0.45], [0.22, 0.4, 0.3], [0.75, 0.68, 0.5]],
   arctic: [[0.92, 0.93, 0.94]],
   med: [[0.16, 0.42, 0.42], [0.55, 0.36, 0.16], [0.2, 0.36, 0.2], [0.42, 0.18, 0.16]],
+  garden: [[0.93, 0.95, 0.92], [0.12, 0.34, 0.26]],
   ind: [[0.85, 0.65, 0.13]],
 };
 export const signCell = (g: SignGroup, i: number) => SIGN_GROUPS.indexOf(g) * 8 + (i % 8);

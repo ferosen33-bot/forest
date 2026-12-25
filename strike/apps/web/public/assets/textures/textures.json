@@ -410,5 +410,35 @@
    "Dimitrios Savva": "Photography, processing",
    "Rico Cilliers": "Guidance"
   }
+ },
+ "basalt": {
+  "source": "mossy_rock",
+  "tile": [
+   3.0,
+   3.0
+  ],
+  "avg": [
+   108,
+   106,
+   86
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "forest": {
+  "source": "forrest_ground_01",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   144,
+   135,
+   93
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
  }
 }

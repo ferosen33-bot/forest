@@ -17,6 +17,7 @@ const LIGHT: Record<ThemeId, { amb: [number, number, number]; sun: number }> = {
   industrial: { amb: [0.29, 0.31, 0.34], sun: 0.1 },
   neon: { amb: [0.17, 0.175, 0.21], sun: 0.1 },
   arctic: { amb: [0.40, 0.44, 0.50], sun: 0.1 },
+  garden: { amb: [0.33, 0.38, 0.38], sun: 0.1 },
   training: { amb: [0.32, 0.34, 0.38], sun: 0.1 },
   outbreak: { amb: [0.22, 0.18, 0.18], sun: 0.1 },
   ruins: { amb: [0.27, 0.29, 0.30], sun: 0.1 },

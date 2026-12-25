@@ -12,19 +12,21 @@ import { embedImages } from './props';
  * Bäume in der Spielfläche stehen genau auf ihrer Kollisionsbox; weitere stehen als Kulisse hinter der Begrenzung.
  * Ein InstancedMesh je Material, das Laub bewegt sich leicht im Wind (Vertex-Shader).
  */
-const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'], sakura: ['sakura'], acacia: ['acacia'], birch: ['birch'] };
+const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'], sakura: ['sakura'], acacia: ['acacia'], birch: ['birch'], jungletree: ['jungletree'] };
 export const isTree = (k: Decor['kind']) => k in KINDS;
 const SCENERY: Partial<Record<MapDef['theme'], { kind: 'palm' | 'pine' | 'birch'; count: number; from: number; to: number; clump: number }>> = {
   desert: { kind: 'palm', count: 26, from: 4, to: 46, clump: 3 },
   industrial: { kind: 'birch', count: 70, from: 5, to: 60, clump: 5 },
   arctic: { kind: 'pine', count: 150, from: 5, to: 85, clump: 6 },
+  garden: { kind: 'birch', count: 150, from: 5, to: 95, clump: 6 },
 };
 
 /** Farbabgleich [Rinde, Laub]: Akazienlaub ist im Original fast grau, Birkenrinde in der Sonne überstrahlt */
-const TINT: Record<string, [number, number]> = { acacia: [0xd8ccc0, 0xb4c478], birch: [0xb8b6b0, 0xd2dcb4], sakura: [0xffffff, 0xffe6ec] };
+const TINT: Record<string, [number, number]> = { acacia: [0xd8ccc0, 0xb4c478], birch: [0xb8b6b0, 0xd2dcb4], sakura: [0xffffff, 0xffe6ec], jungletree: [0xc9beb0, 0xc6d6a4] };
 
 interface Tree {
-  parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; matrix: THREE.Matrix4 }[];
+  /** `node`: Name der Pflanze in Dateien mit mehreren (flora) */
+  parts: { node: string; geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; matrix: THREE.Matrix4 }[];
   height: number;
 }
 const cache = new Map<string, Promise<Tree>>();
@@ -51,7 +53,8 @@ function load(id: string): Promise<Tree> {
       const mask = masks.get(mat.userData.alphaView as number) ?? (mat.userData.alpha ? assetUrl(`props/${String(mat.userData.alpha)}`) : null);
       if (mask && !mat.alphaMap) leaf(mat, mask);
       if (TINT[id]) mat.color.set(TINT[id][mask ? 1 : 0]);
-      parts.push({ geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
+      const top = gltf.scene.children.find((c) => c === o || c.getObjectById(o.id));
+      parts.push({ node: top?.name ?? '', geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
     });
     packModel(gltf.scene);
     const size = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size;
@@ -100,6 +103,7 @@ diffuseColor.a *= 1.0 + lmip * 0.25;
 }
 
 export interface TreeSpot {
+  /** Datei, bei mehreren Pflanzen je Datei `Datei/Pflanze` */
   id: string;
   x: number;
   y: number;
@@ -108,6 +112,12 @@ export interface TreeSpot {
   scale: number;
   /** Kulisse hinter der Begrenzung: wirft keinen Schatten in die Schattenkarte */
   scenery?: boolean;
+  /** Neigung nach vorn (Ranken an der Wand, Pflanzen an einer Kante) */
+  tilt?: number;
+  /** Höhe eigens strecken (Ranken) */
+  tall?: number;
+  /** Teilgebiet: eigene Netze, damit nicht Sichtbares wegfällt */
+  area?: string;
 }
 
 const rnd = (n: number) => {
@@ -175,19 +185,25 @@ export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Grou
   const group = new THREE.Group();
   group.name = 'trees';
   const meshes: THREE.InstancedMesh[] = [];
-  for (const key of new Set(spots.map((s) => `${s.id} ${s.scenery ? 1 : 0}`))) {
-    const [id, sc] = key.split(' ');
-    const tree = await load(id);
-    const list = spots.filter((s) => s.id === id && !!s.scenery === (sc === '1'));
+  const keyOf = (s: TreeSpot) => `${s.id} ${s.scenery ? 1 : 0} ${s.area ?? ''}`;
+  for (const key of new Set(spots.map(keyOf))) {
+    const [id, sc] = key.split(' '),
+      [file, node] = id.split('/');
+    const tree = await load(file);
+    const list = spots.filter((s) => keyOf(s) === key);
     const q = new THREE.Quaternion(),
+      lean = new THREE.Quaternion(),
       up = new THREE.Vector3(0, 1, 0),
+      side = new THREE.Vector3(1, 0, 0),
       m = new THREE.Matrix4(),
       tmp = new THREE.Matrix4();
     for (const p of tree.parts) {
+      if (node && p.node !== node) continue;
       const im = new THREE.InstancedMesh(p.geometry, p.material, list.length);
       list.forEach((s, i) => {
         q.setFromAxisAngle(up, s.yaw);
-        m.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(s.scale, s.scale, s.scale));
+        if (s.tilt) q.multiply(lean.setFromAxisAngle(side, s.tilt));
+        m.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(s.scale, s.scale * (s.tall ?? 1), s.scale));
         im.setMatrixAt(i, tmp.multiplyMatrices(m, p.matrix));
       });
       im.instanceMatrix.needsUpdate = true;

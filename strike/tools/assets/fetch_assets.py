@@ -49,6 +49,9 @@ TEXTURES = {
     'sand': 'sand_01',
     'rubber': 'rubber_tiles',
     'pavement': 'concrete_pavement',
+    # Terrarium: bemooster Fels und Waldboden unter der Glaskuppel
+    'basalt': 'mossy_rock',
+    'forest': 'forrest_ground_01',
     # Wandverkleidungen (themes/walls.ts): Putz, Trapezblech, Fabrikziegel, Schalbeton
     'wall_plaster': 'painted_plaster_wall',
     'wall_sheet': 'box_profile_metal_sheet',
@@ -77,9 +80,10 @@ HDRIS = {
     'training': 'autumn_field_puresky',
     'outbreak': 'belfast_sunset_puresky',
     'ruins': 'overcast_soil_puresky',
+    'garden': 'sunflowers_puresky',
 }
 # Azimut der Sonne (Bogenmaß): Himmel so gedreht, dass gut die Hälfte der Laufwege in der Sonne liegt
-SUN_AZIMUTH = {'industrial': 1.05, 'arctic': 1.22}
+SUN_AZIMUTH = {'industrial': 1.05, 'arctic': 1.22, 'garden': 0.95}
 
 
 def get(url: str) -> bytes:

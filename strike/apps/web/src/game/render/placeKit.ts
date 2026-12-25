@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
+import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gardenMaterials';
+import { hedgeMaterial } from './hedge';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
 import { atlasCell, atlasTexture, clothTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
@@ -26,9 +28,11 @@ export type PlaceMat =
   | 'kachel' // glasierte Wandfliesen im Verband
   | 'mesh' // Maschendraht
   | 'icy' // klares Eis, in dem etwas eingefroren ist
+  | 'hedge' // dichtes Laub
+  | GardenMat // Wasser, Algen, Kuppelglas
   | 'glass';
 
-const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass']);
+const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', ...GARDEN_MATS]);
 export type Col = number | readonly [number, number, number];
 const rgb = (c: Col, k = 1): [number, number, number] => {
   if (typeof c !== 'number') return [c[0] * k, c[1] * k, c[2] * k];
@@ -87,6 +91,10 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
     case 'kachel':
       m = std({ roughness: 0.18, map: kachelTexture() });
       break;
+    case 'hedge':
+      m = hedgeMaterial().clone();
+      (m as THREE.MeshStandardMaterial).vertexColors = true;
+      break;
     case 'icy':
       m = std({ roughness: 0.16, metalness: 0, transparent: true, opacity: 0.56, envMapIntensity: 1.3, flatShading: true });
       break;
@@ -98,7 +106,7 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
       m = std({ roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.6 });
       break;
     default:
-      m = std({ roughness: 0.62, metalness: 0.02 });
+      m = isGardenMat(id) ? gardenMaterial(id) : std({ roughness: 0.62, metalness: 0.02 });
   }
   m.name = `place:${id}`;
   mats.set(key, m);
@@ -257,9 +265,11 @@ export class PlaceKit {
       for (const x of list) x.dispose();
       const m = new THREE.Mesh(g, placeMaterial(id, this.quality, this.theme));
       m.name = `brushes:place:${id}`;
-      const bright = id === 'glow' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy';
+      const bright = id === 'glow' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy' || isGardenMat(id);
       m.castShadow = !bright && id !== 'print';
       m.receiveShadow = !bright;
+      if (id === 'dome') m.renderOrder = 1; // hinter allem anderen Durchsichtigen: die Kuppel umschließt es
+      else if (isGardenMat(id)) m.renderOrder = 2;
       group.add(m);
       geometries.push(g);
     }

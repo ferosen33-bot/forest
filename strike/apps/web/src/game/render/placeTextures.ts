@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { COND, SANS, SERIF, disc, fill, rnd, text, tube, type Cell, type Ctx, type Paint } from './placeInk';
 import { ARCTIC, INDUSTRIAL } from './placeSigns';
+import { GARDEN } from './placeSignsGarden';
 import { LASTTRAIN, OUTBREAK, WHITEOUT } from './placeSignsZombie';
 
 /**
  * Schrift und Bilder der unverwechselbaren Orte: ein Atlas je Map-Thema (Canvas, zur Laufzeit gezeichnet, alle Namen
  * erfunden), dazu die Mosaikfliese. So brauchen alle Tafeln zusammen zwei Draw Calls (leuchtend, gedruckt).
  */
-export type AtlasTheme = 'neon' | 'desert' | 'industrial' | 'arctic' | 'outbreak';
-export const atlasTheme = (theme: string): AtlasTheme => (theme === 'neon' || theme === 'industrial' || theme === 'arctic' || theme === 'outbreak' ? theme : 'desert');
+export type AtlasTheme = 'neon' | 'desert' | 'industrial' | 'arctic' | 'outbreak' | 'garden';
+export const atlasTheme = (theme: string): AtlasTheme => (theme === 'neon' || theme === 'industrial' || theme === 'arctic' || theme === 'outbreak' || theme === 'garden' ? theme : 'desert');
 
 /** Leuchtkasten eines Ladens: heller Verlauf mit Schrift und kleinem Zeichen links */
 const shopHeader =
@@ -403,7 +404,7 @@ const DESERT: Record<string, Cell> = {
   },
 };
 
-const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT, industrial: { ...INDUSTRIAL, ...LASTTRAIN }, arctic: { ...ARCTIC, ...WHITEOUT }, outbreak: OUTBREAK };
+const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: DESERT, industrial: { ...INDUSTRIAL, ...LASTTRAIN }, arctic: { ...ARCTIC, ...WHITEOUT }, outbreak: OUTBREAK, garden: GARDEN };
 const SIZE = 2048,
   PAD = 4;
 const placed = new Map<AtlasTheme, Map<string, [number, number]>>();

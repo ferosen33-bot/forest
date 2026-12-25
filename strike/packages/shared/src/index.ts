@@ -23,6 +23,8 @@ export * from './maps';
 export { CRANE, HELI_PARTS, MapBuilder } from './maps/builder';
 export { CAR_PARTS, COVER_PARTS, isCoverProp, PLACE_KINDS } from './maps/coverProps';
 export type { VehiclePart } from './maps/coverProps';
+export { ALGAE_TUBES } from './maps/coverGarden';
+export { DOME, domeHeight } from './maps/terrarium';
 export { FERRIS, TRUSS } from './maps/coverZombie';
 export * from './sim/types';
 export * from './sim/visibility';
@@ -32,7 +34,8 @@ export { applyZeParts, partEvent, pathAt, sinceStart, ZeEvents, zePart } from '.
 export { GLASS, applyPanes, decodePane, encodePanes, GlassPanes, type PaneState } from './sim/glass';
 export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';
-export { Simulation, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
+export { CONTROLS, aimedSwitch, applyGates, gateCenter, gateClosing, gateSlice, gateSliceId, gateStep, type ControlSnap, type SwitchHit } from './sim/controls';
+export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';

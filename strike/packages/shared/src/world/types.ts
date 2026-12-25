@@ -27,6 +27,8 @@ export type MaterialId =
   | 'sand'
   | 'rubber'
   | 'pavement'
+  | 'basalt' // bemooster Fels (Terrarium)
+  | 'forest' // Waldboden (Terrarium)
   | 'neon_pink'
   | 'neon_cyan'
   | 'neon_amber'
@@ -69,6 +71,8 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
   sand: { surface: 'dirt', penetrationLoss: 1 },
   rubber: { surface: 'dirt', penetrationLoss: 0.5 },
   pavement: { surface: 'stone', penetrationLoss: 1 },
+  basalt: { surface: 'stone', penetrationLoss: 1 },
+  forest: { surface: 'dirt', penetrationLoss: 1 },
   neon_pink: { surface: 'glass', penetrationLoss: 0.3 },
   neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
   neon_amber: { surface: 'glass', penetrationLoss: 0.3 },
@@ -174,6 +178,16 @@ export type DecorKind =
   | 'stationclock' // Bahnhofsuhr, hängend
   | 'meshfence' // Maschendrahtzaun, pos → to, size.y = Höhe (Kollision: MapBuilder.meshFence)
   | 'tramline' // Gleis im Pflaster und Fahrdraht, pos → to
+  | 'glassdome' // Glaskuppel: pos = Mitte auf Höhe des Rings, size.x = Radius am Ring, size.y = Höhe
+  | 'basalt' // Säule aus Basalt, pos = Mitte unten, size = Kollisionsquader (Kollision setzt die Map)
+  | 'waterfall' // Wasservorhang, pos = Oberkante Mitte, size.x = Breite, size.y = Fallhöhe
+  | 'pond' // flaches Wasser zum Durchwaten, pos → to
+  | 'greenwall' // bepflanzte Wand, pos = Mitte unten, size.x × size.y
+  | 'fernbed' // Unterholz auf einer Pflanzinsel, pos = Mitte oben, size.x × size.z
+  | 'vines' // Ranken von einer Kante herab, pos = Mitte oben, size.x × size.y
+  | 'monorail' // Fahrweg der Magnetbahn auf Stützen über den Dächern, pos → to (Höhe = Oberkante)
+  | 'growlight' // Pflanzenleuchten unter der Hallendecke, size.x × size.z
+  | 'seeddoor' // runde Tresortür des Samenarchivs (Wand)
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -318,7 +332,21 @@ export type PlaceKind =
   | 'bunkerdoor'
   | 'polarbar'
   | 'radarconsole'
+  | GardenPlaceKind
   | ZombiePlaceKind;
+
+/** Terrarium: Orte der Forschungskuppel (placesGarden.ts); Kollision in maps/coverGarden.ts */
+export type GardenPlaceKind =
+  | 'algaetower' // Röhrenreaktor mit leuchtenden Algen
+  | 'algaerow' // Reihe schlanker Glasröhren auf einem Sockel
+  | 'hydrorack' // Pflanzregal, mannshoch, von beiden Seiten bestückt
+  | 'hydrobed' // Pflanzrinnen auf Hüfthöhe
+  | 'harvester' // Erntearm auf einer Schiene
+  | 'planterbig' // runder Pflanzkübel mit Sitzrand
+  | 'seedshelf' // Samenarchiv: Schubladenwand
+  | 'infodesk' // Empfangstresen der Kuppel
+  | 'monotrain' // Magnetbahn am Bahnsteig
+  | 'jungletree'; // Urwaldbaum mit Brettwurzeln
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
@@ -359,7 +387,7 @@ export interface LightDef {
   important?: boolean;
 }
 
-export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins';
+export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins' | 'garden';
 
 export interface BombsiteDef {
   name: 'A' | 'B';
@@ -438,6 +466,38 @@ export interface DynamicBrush extends Brush {
   bursts?: boolean;
 }
 
+/** Schalter an der Wand: Ort (Mitte des Kastens) und Blickrichtung wie bei Deko (0 = +z) */
+export interface SwitchDef {
+  pos: Vec3;
+  yaw: number;
+}
+
+/**
+ * Schaltbares Schott in einer Öffnung: zwei Flügel, die aus den Laibungen zusammenfahren (sim/controls.ts).
+ * Zu Rundenbeginn offen; jeder Spieler kann es an einem der Schalter schließen und öffnen.
+ */
+export interface GateDef {
+  id: string;
+  name: string;
+  /** Richtung der Öffnung (Breite von a0 bis a1), Lage quer dazu und Dicke */
+  axis: 'x' | 'z';
+  a0: number;
+  a1: number;
+  c: number;
+  t: number;
+  y0: number;
+  y1: number;
+  switches: SwitchDef[];
+}
+
+/** Bewässerung: ein Schalter lässt aus den Düsen für kurze Zeit dichten Nebel steigen (sichtdicht wie Rauch) */
+export interface MistDef {
+  id: string;
+  name: string;
+  nozzles: Vec3[];
+  switches: SwitchDef[];
+}
+
 export interface MapFloor {
   x0: number;
   z0: number;
@@ -472,6 +532,9 @@ export interface MapDef {
   /** Spawns: team 1 (Angreifer / Menschen), team 2 (Verteidiger / Zombies). */
   spawns: { 1: SpawnPoint[]; 2: SpawnPoint[] };
   bombsites: BombsiteDef[];
+  /** Schaltbare Schotts und Bewässerung (sim/controls.ts) */
+  gates?: GateDef[];
+  mists?: MistDef[];
   /**
    * Anteil der Runden (0–1), in denen Verteidiger-Bots berechnete Halteposten mit mittlerer Kontaktentfernung
    * nutzen (`holdPosts` in bots.ts) statt des Punkts zwischen Platz und Anlauf. Je Map gemessen. Standard 0
