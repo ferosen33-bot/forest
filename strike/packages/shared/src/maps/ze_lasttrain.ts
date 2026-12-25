@@ -3,12 +3,23 @@ import type { SpawnPoint } from '../world/types';
 
 const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y, z }, yaw });
 
+/** Container am Kran (Kran bei −20/−60, Laufkatze 20 m weit draußen): Seil reißt nach `start`, Aufschlag bei `lead` */
+const DROP = { yaw: 1.67, x: -39.9, z: -58, y: 8.4, start: 2.3, lead: 3.6 };
+/**
+ * Losgerissener Kesselwagen auf dem östlichen Gleis. Der Hebel im Stellwerk öffnet das Brückentor nach 10 s; genau dann
+ * ist der Wagen mit der Pufferbohle dort und schlägt durch, kurz dahinter kippt er um.
+ */
+const RUN = { x: 24, from: -52, to: 46.5, start: 1.5, lead: 10.58 };
+
 /**
  * ZE LAST TRAIN – Industriestadt: Lagerhalle → Containerhof (halten) → Gleistrasse → Stellwerk (Schalter)
  * → Brücke (halten) → Bahnsteig mit dem letzten Zug (Evakuierung).
  *
  * Unverwechselbare Orte: Signalbrücken und Wasserturm über der Gleistrasse, Fachwerkbrücke über den Fluss und der alte
  * Bahnhof mit Empfangsgebäude, Bahnsteigdächern und der Dampflok, die unter Dampf auf die Abfahrt wartet.
+ *
+ * Ereignisse: Am Kran reißt das Seil und der Container stürzt in den Hof; der Hebel im Stellwerk löst einen Kesselwagen,
+ * der die Gleistrasse hinunterrollt und das Brückentor sprengt; die Lok pfeift zur Abfahrt.
  */
 export function buildZeLastTrain() {
   const b = new MapBuilder({ id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'Der letzte Zug aus der Industriestadt', mode: 'zombie', theme: 'industrial', half: 80 });
@@ -26,6 +37,7 @@ export function buildZeLastTrain() {
 
   b.door('yt1', 10.1, 0, -74, 10.9, 6, -44, 'hazard', { x: 0, y: 6.2, z: 0 });
   b.door('bridge_gate', 10, 0, 40.1, 30, 6, 40.9, 'hazard', { x: 0, y: 6.2, z: 0 });
+  b.def.dynamics[b.def.dynamics.length - 1].bursts = true;
   b.door('platform_gate', 30.1, 0, 56, 30.9, 6, 74, 'hazard', { x: 0, y: 6.2, z: 0 });
 
   // Lagerhalle & Hof
@@ -58,17 +70,21 @@ export function buildZeLastTrain() {
   // Gleistrasse: zwei Gleise mit abgestellten Wagen, das westliche führt über die Brücke
   b.decor('track', 16, 0, -73.4, { to: { x: 16, y: 0, z: 73.4 } });
   b.decor('track', 24, 0, -73.4, { to: { x: 24, y: 0, z: 39.6 } });
-  b.decor('railtank', 24, 0, -52, { yaw: 0 });
+  b.decor('railtank', RUN.x, 0, RUN.from, { yaw: 0, ev: 'runaway:go' });
+  b.late('runaway', () => {
+    // das Wrack liegt neben dem Gleis, links und rechts bleibt Platz
+    b.box(RUN.x - 1.7, 0, RUN.to - 4.9, RUN.x + 1.5, 2.5, RUN.to + 4.9, 'metal', { style: 'proxy' });
+  });
   b.decor('wagon', 16, 0, -20.3, { yaw: 0 });
   b.decor('wagon', 16, 0, -12.6, { yaw: Math.PI });
-  b.decor('railtank', 24, 0, 17, { yaw: 0 });
+  b.decor('railtank', 16, 0, 15, { yaw: 0 });
   b.crateStack(19.8, 32, 1.2, 1);
   b.crateStack(28.7, -45, 1.3, 2);
   b.decor('floodlight', 29, 0, 3, { yaw: Math.PI / 2 });
   b.decor('floodlight', 11, 0, -29, { yaw: -Math.PI / 2 });
   for (const z of [-34, 25]) b.decor('signalbridge', 20, 0, z);
   b.decor('watertower', 28.3, 0, -38.5, { yaw: -Math.PI / 2 });
-  b.decor('bufferstop', 24, 0, 39.3, { yaw: Math.PI });
+  b.decor('bufferstop', 24, 0, 39.3, { yaw: Math.PI, ev: 'runaway' });
   // Stellwerk: Hebelbank am Fenster zur Trasse, Stellpult und Gleisbild an der Rückwand
   b.decor('leverframe', 34.4, 0, -19.3, { yaw: 0 });
   b.decor('controldesk', 35, 0, -8.9, { yaw: Math.PI });
@@ -124,7 +140,6 @@ export function buildZeLastTrain() {
         label: 'Brücke',
         trigger: zone(10, -1, 41.5, 30, 6, 52), // Südende: ~22 m Abstand zum Zombie-Spawn am Nordende
         action: { kind: 'hold', seconds: 24, opens: ['platform_gate'] },
-        closes: ['bridge_gate'],
         // Verfolger kommen über die Gleistrasse nach (Brücke halten), nicht vom Nordende, an dem der Weg weitergeht
         zombieSpawns: [sp(14, 22, 0), sp(26, 30, 0)],
       },
@@ -139,6 +154,31 @@ export function buildZeLastTrain() {
       },
     ],
     npcSpawns: [sp(-56, -46), sp(-30, -46), sp(-10, -72), sp(6, -46), sp(28, -72), sp(12, -40), sp(28, -30), sp(12, 0), sp(28, 20), sp(12, 36)],
+    events: [
+      {
+        id: 'crane',
+        kind: 'drop',
+        // trifft die Verfolger: Der Mutterzombie läuft kurz nach dem Erwachen darunter durch
+        on: [{ stage: 'l1', at: 'start' }],
+        wait: 2,
+        lead: DROP.lead,
+        text: 'Das Kranseil reißt – Container stürzt in den Hof!',
+        at: { x: DROP.x, y: 0, z: DROP.z },
+        path: { from: { x: DROP.x, y: DROP.y, z: DROP.z }, to: { x: DROP.x, y: 0, z: DROP.z }, start: DROP.start, half: { x: 1.22, y: 1.3, z: 3.05 } },
+      },
+      {
+        id: 'runaway',
+        kind: 'runaway',
+        on: [{ stage: 'l2', at: 'switch' }],
+        lead: RUN.lead,
+        text: 'Ein Kesselwagen hat sich gelöst – runter vom Gleis!',
+        at: { x: RUN.x, y: 1.5, z: RUN.to },
+        path: { from: { x: RUN.x, y: 0, z: RUN.from }, to: { x: RUN.x, y: 0, z: RUN.to }, start: RUN.start, half: { x: 1.35, y: 1.8, z: 5.95 } },
+        blast: 7.5,
+      },
+      { id: 'whistle', kind: 'whistle', on: [{ stage: 'l4', at: 'start' }], wait: 1, lead: 0.2, at: { x: 42.6, y: 3.6, z: 72.2 } },
+      { id: 'depart', kind: 'whistle', on: [{ stage: 'l4', at: 'start' }], wait: 19, lead: 0.2, text: 'Der Zug fährt ab – einsteigen!', at: { x: 42.6, y: 3.6, z: 72.2 } },
+    ],
   };
 
   for (const [x, z] of [
@@ -151,7 +191,11 @@ export function buildZeLastTrain() {
     [66, 57],
   ])
     b.decor('lamp', x, 0, z, { color: 0xffd28a });
-  b.decor('crane', -20, 0, -60, { yaw: 0.4, size: { x: 1, y: 28, z: 1 }, color: 0xd9a21c });
+  // hängende Last und, nach dem Sturz, derselbe Container am Boden
+  const load = (y: number, part?: string) => b.box(DROP.x - 1.22, y, DROP.z - 3.05, DROP.x + 1.22, y + 2.6, DROP.z + 3.05, 'container_yellow', { style: 'proxy', ...(part ? { part } : null) });
+  load(DROP.y, 'crane:go');
+  b.late('crane', () => load(0));
+  b.decor('crane', -20, 0, -60, { yaw: DROP.yaw, size: { x: 1, y: 28, z: 1 }, color: 0xd9a21c });
   b.light(35, 3, -14, 0xff3030, 4, 8, true);
   for (const [x, z] of [
     [-62, -70],

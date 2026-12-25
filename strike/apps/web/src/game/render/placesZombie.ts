@@ -66,10 +66,10 @@ function teddy(k: PlaceKit, x: number, y: number, z: number, s: number, col: Col
 // ---------------------------------------------------------------------------------------------------------------------
 // Rummelplatz
 
-const ferris: Draw = (k, _d, seed) => {
-  const { r, hub, n, foot } = FERRIS;
-  const at = (a: number, q: number, z: number) => V(Math.sin(a) * q, hub - Math.cos(a) * q, z);
-  // Gestell: zwei A-Böcke auf Betonfüßen, Querstreben
+/** Fester Teil des Riesenrads: Gestell, Nabe, Einstieg, Kassenhaus. Rad und Gondeln drehen sich (render/zeEvents.ts). */
+export const ferrisFrame: Draw = (k, _d, seed) => {
+  const { hub, foot } = FERRIS;
+  // zwei A-Böcke auf Betonfüßen; zwischen ihnen läuft das Rad, also keine Querverbindung außer der Achse
   for (const z of [-1.55, 1.55]) {
     for (const s of [-1, 1]) {
       beam(k, 'metal', V(s * foot, 0.2, z), V(s * 0.3, hub + 0.1, z), 0.3, 0.3, IVORY);
@@ -80,18 +80,33 @@ const ferris: Draw = (k, _d, seed) => {
     beam(k, 'metal', V(-1.7, 6.7, z), V(1.7, 6.7, z), 0.14, 0.12, IVORY, 0.92);
     for (const s of [-1, 1]) bulbRow(k, V(s * (foot - 0.3), 0.9, z + Math.sign(z) * 0.18), V(s * 0.45, hub - 0.4, z + Math.sign(z) * 0.18), 0.55, seed + (z > 0 ? 3 : 0) + s, BULB, 0.05);
   }
-  for (const s of [-1, 1]) for (const [y, x] of [[3.65, 2.95], [6.7, 1.7]] as const) k.cyl('metal', s * x, y, 0, 0.06, 0.06, 3.1, IVORY, 0.9, 8, 'z');
   // Nabe mit Sonnenscheibe
   k.cyl('metal', 0, hub, 0, 0.42, 0.42, 3.3, 0x8a8a8c, 1, 24, 'z');
   for (const s of [-1, 1]) {
-    k.cyl('blech', 0, hub, s * 0.72, 0.95, 0.95, 0.12, RED, 1, 28, 'z');
     k.sign('lit', 'ferrisHub', 0, hub, s * 1.72, 1.9, 1.9, 1.1, s < 0 ? Math.PI : 0);
     k.cyl('blech', 0, hub, s * 1.66, 0.98, 0.98, 0.08, GOLD, 1, 28, 'z');
   }
-  // Radkränze, Speichen und Fachwerk
+  // Einstieg: Podest aus Riffelblech mit Stufe, Geländer, Steuerhebel
+  k.box('metal_grate', 0, 0.34, 0.95, 4.6, 0.06, 3.9);
+  k.box('blech', 0, 0, 0.95, 4.56, 0.34, 3.86, RED, 0.8);
+  k.box('hazard', 0, 0.3, 2.905, 4.6, 0.1, 0.012);
+  for (const s of [-1, 1]) {
+    for (const z of [0.8, 1.8, 2.85]) k.cyl('metal', s * 2.25, 0.4, z, 0.025, 0.025, 1, GOLD, 1, 7);
+    for (const y of [0.9, 1.38]) k.cyl('metal', s * 2.25, y, 1.82, 0.022, 0.022, 2.1, GOLD, 1, 7, 'z');
+  }
+  // Kassenhaus
+  k.shift(3.55, 0, 2.8);
+  kiosk(k, 0.6, 2.45, seed, 0x1c4a7a);
+};
+
+/** Radkränze, Speichen und Fachwerk um die Nabe (Ursprung), Achse z */
+export function ferrisWheel(k: PlaceKit, seed: number) {
+  const { r, n } = FERRIS;
+  const at = (a: number, q: number, z: number) => V(Math.sin(a) * q, -Math.cos(a) * q, z);
   for (const s of [-1, 1]) {
     const z = s * 0.72;
-    for (const [q, t] of [[r, 0.075], [r - 0.75, 0.05], [r * 0.5, 0.04]] as const) k.add('metal', new THREE.TorusGeometry(q, t, 6, 60).translate(0, hub, z), q === r ? RED : IVORY);
+    k.cyl('blech', 0, 0, z, 0.95, 0.95, 0.12, RED, 1, 28, 'z');
+    for (const [q, t] of [[r, 0.075], [r - 0.75, 0.05], [r * 0.5, 0.04]] as const) k.add('metal', new THREE.TorusGeometry(q, t, 6, 60).translate(0, 0, z), q === r ? RED : IVORY);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2,
         half = Math.PI / n;
@@ -99,6 +114,8 @@ const ferris: Draw = (k, _d, seed) => {
       beam(k, 'metal', at(a, r - 0.75, z), at(a + half, r, z), 0.05, 0.05, IVORY, 0.9);
       beam(k, 'metal', at(a + half, r, z), at(a + 2 * half, r - 0.75, z), 0.05, 0.05, IVORY, 0.9);
       beam(k, 'metal', at(a, r * 0.5, z), at(a + half * 2, r - 0.75, z), 0.035, 0.035, IVORY, 0.8);
+      // Achse der Gondel
+      if (s > 0) k.cyl('metal', at(a, r, 0).x, at(a, r, 0).y, 0, 0.05, 0.05, 1.6, 0x7a7a7c, 1, 8, 'z');
     }
     const nb = k.detail >= 0.5 ? 60 : 30;
     for (let i = 0; i < nb; i++) {
@@ -112,37 +129,43 @@ const ferris: Draw = (k, _d, seed) => {
           bulb(k, p.x, p.y, p.z, seed * 11 + i * 9 + j, 0xfff0c8, 0.04);
         }
   }
-  // Gondeln hängen senkrecht an ihrer Achse
-  const paint = [0xc02a2a, 0x2a6ab0, 0xe0a020, 0x2f8a5a, 0xb03a88, 0xd86a20];
-  for (let i = 0; i < n; i++) {
-    const p = at((i / n) * Math.PI * 2, r, 0),
-      c = paint[i % paint.length];
-    k.cyl('metal', p.x, p.y, 0, 0.05, 0.05, 1.6, 0x7a7a7c, 1, 8, 'z');
-    // Dach mit Volant
-    k.box('blech', p.x, p.y - 0.12, 0, 1.44, 0.07, 1.12, c);
-    k.add('blech', new THREE.ConeGeometry(0.92, 0.3, 4, 1).rotateY(Math.PI / 4).scale(1.02, 1, 0.8).translate(p.x, p.y + 0.1, 0), i % 2 ? IVORY : c);
-    for (const sz of [-1, 1]) k.box('blech', p.x, p.y - 0.25, sz * 0.55, 1.44, 0.13, 0.02, IVORY);
-    for (const sx of [-1, 1]) {
-      k.box('blech', p.x + sx * 0.71, p.y - 0.25, 0, 0.02, 0.13, 1.1, IVORY);
-      for (const sz of [-1, 1]) k.cyl('chrome', p.x + sx * 0.6, p.y - 1.25, sz * 0.45, 0.02, 0.02, 1.1, STEEL, 0.8, 6);
-    }
-    // Wanne mit Bank
-    k.box('blech', p.x, p.y - 2.05, 0, 1.24, 0.08, 0.94, 0x3a3230);
-    for (const sz of [-1, 1]) k.box('blech', p.x, p.y - 2.0, sz * 0.48, 1.32, 0.78, 0.04, c), k.box('blech', p.x, p.y - 1.72, sz * 0.503, 1.32, 0.1, 0.008, IVORY);
-    for (const sx of [-1, 1]) k.box('blech', p.x + sx * 0.64, p.y - 2.0, 0, 0.04, 0.78, 0.94, c, 0.92), k.box('plain', p.x + sx * 0.42, p.y - 1.72, 0, 0.36, 0.06, 0.84, 0x6a4630);
-    k.box('chrome', p.x, p.y - 1.24, 0, 1.36, 0.04, 1.0, STEEL, 0.8);
+}
+
+export const GONDOLA_PAINT = [0xc02a2a, 0x2a6ab0, 0xe0a020, 0x2f8a5a, 0xb03a88, 0xd86a20];
+/** Eine Gondel, hängt am Ursprung (ihrer Achse). `body`: lackierte Teile in Weiß, die Farbe kommt je Gondel dazu; sonst der Rest. */
+export function ferrisGondola(k: PlaceKit, body: boolean) {
+  const y = 0;
+  if (body) {
+    k.box('blech', 0, y - 0.12, 0, 1.44, 0.07, 1.12);
+    k.add('blech', new THREE.ConeGeometry(0.92, 0.3, 4, 1).rotateY(Math.PI / 4).scale(1.02, 1, 0.8).translate(0, y + 0.1, 0));
+    for (const sz of [-1, 1]) k.box('blech', 0, y - 2.0, sz * 0.48, 1.32, 0.78, 0.04);
+    for (const sx of [-1, 1]) k.box('blech', sx * 0.64, y - 2.0, 0, 0.04, 0.78, 0.94, 0xffffff, 0.92);
+    return;
   }
-  // Einstieg: Podest aus Riffelblech mit Stufe, Geländer, Steuerhebel
-  k.box('metal_grate', 0, 0.34, 0.95, 4.6, 0.06, 3.9);
-  k.box('blech', 0, 0, 0.95, 4.56, 0.34, 3.86, RED, 0.8);
-  k.box('hazard', 0, 0.3, 2.905, 4.6, 0.1, 0.012);
-  for (const s of [-1, 1]) {
-    for (const z of [0.8, 1.8, 2.85]) k.cyl('metal', s * 2.25, 0.4, z, 0.025, 0.025, 1, GOLD, 1, 7);
-    for (const y of [0.9, 1.38]) k.cyl('metal', s * 2.25, y, 1.82, 0.022, 0.022, 2.1, GOLD, 1, 7, 'z');
+  for (const sz of [-1, 1]) {
+    k.box('blech', 0, y - 0.25, sz * 0.55, 1.44, 0.13, 0.02, IVORY); // Volant
+    k.box('blech', 0, y - 1.72, sz * 0.503, 1.32, 0.1, 0.008, IVORY);
   }
-  // Kassenhaus
-  k.shift(3.55, 0, 2.8);
-  kiosk(k, 0.6, 2.45, seed, 0x1c4a7a);
+  for (const sx of [-1, 1]) {
+    k.box('blech', sx * 0.71, y - 0.25, 0, 0.02, 0.13, 1.1, IVORY);
+    for (const sz of [-1, 1]) k.cyl('chrome', sx * 0.6, y - 1.25, sz * 0.45, 0.02, 0.02, 1.1, STEEL, 0.8, 6);
+    k.box('plain', sx * 0.42, y - 1.72, 0, 0.36, 0.06, 0.84, 0x6a4630); // Bank
+  }
+  k.box('blech', 0, y - 2.05, 0, 1.24, 0.08, 0.94, 0x3a3230);
+  k.box('chrome', 0, y - 1.24, 0, 1.36, 0.04, 1.0, STEEL, 0.8);
+}
+
+/** Riesenrad im Stillstand (Karten ohne Ereignis) */
+const ferris: Draw = (k, d, seed) => {
+  ferrisFrame(k, d, seed);
+  const yaw = Math.round((d.yaw ?? 0) / (Math.PI / 2)) * (Math.PI / 2);
+  ferrisWheel(k.place(d.pos.x, d.pos.y, d.pos.z, yaw).shift(0, FERRIS.hub, 0), seed);
+  for (let i = 0; i < FERRIS.n; i++) {
+    const a = (i / FERRIS.n) * Math.PI * 2;
+    k.place(d.pos.x, d.pos.y, d.pos.z, yaw).shift(Math.sin(a) * FERRIS.r, FERRIS.hub - Math.cos(a) * FERRIS.r, 0);
+    ferrisGondola(k, false);
+    ferrisGondola(k, true);
+  }
 };
 
 /** Kassenhäuschen: unten Paneele, darüber Scheiben, geschweiftes Dach; h = Höhe der Wände, hw = halbe Breite */

@@ -40,6 +40,7 @@ import { buildDecals } from './decals';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { Snowstorm } from './snowstorm';
+import { ZeEventFx } from './zeEvents';
 import { buildSiteHolo, holoFloorEmblem, softPulse } from './holo';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -738,10 +739,16 @@ export class MapRenderer {
   /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
   reflection: PlanarReflection | null = null;
 
+  /** Bewegliches auf der Fluchtroute (Zombie Escape); null auf Maps ohne Ereignisse */
+  events: ZeEventFx | null = null;
+  /** die Map ohne Teile, die sich bewegen oder verschwinden: die zeichnet `events` */
+  readonly map: MapDef;
+
   constructor(
-    readonly map: MapDef,
+    private readonly full: MapDef,
     readonly quality: RenderQuality,
   ) {
+    const map = (this.map = full.ze?.events?.length ? { ...full, brushes: full.brushes.filter((b) => !b.part), decor: full.decor.filter((d) => !d.ev) } : full);
     this.theme = themeFor(map);
     this.group.name = `map:${map.id}`;
     this.buildGeometry();
@@ -940,7 +947,7 @@ export class MapRenderer {
    */
   private landmarkSpot: { x: number; z: number; r: number } | null = null;
   private attachProps(): Promise<void> {
-    return preloadProps(propsFor(this.map)).then(() => {
+    return preloadProps(propsFor(this.full)).then(() => {
       if (this.disposed) return;
       const before = new Set(this.group.children);
       const mats = new Map<PropId, THREE.Matrix4[]>();
@@ -1214,7 +1221,49 @@ export class MapRenderer {
       }
       // Marktstände, Automaten und Ersatzkörper ebenfalls zusammenfassen
       this.batchStatic(this.group.children.filter((c) => !before.has(c)));
+      this.buildEvents();
     });
+  }
+
+  /** nach dem Zusammenfassen: bewegliche Teile bleiben eigene Netze */
+  private buildEvents() {
+    if (!this.full.ze?.events?.length) return;
+    const tone = (b: Brush) => {
+      const nf = NF_WALL[this.map.theme]?.[b.mat],
+        color = brushColor(b);
+      if (nf) color.multiply(new THREE.Color(nf.tint));
+      return { mat: nf ? nf.mat : b.mat, color };
+    };
+    const ev = new ZeEventFx({
+      map: this.full,
+      theme: this.map.theme,
+      kit: () => new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail),
+      blocks: (list) => {
+        const g = new THREE.Group(),
+          bufs = new Map<MaterialId, GeoBuf>();
+        for (const b of list) {
+          const t = tone(b);
+          let buf = bufs.get(t.mat);
+          if (!buf) bufs.set(t.mat, (buf = new GeoBuf(matScale(t.mat))));
+          buf.extCur = [b.min.y, b.max.y];
+          addBox(buf, V(b.min.x, b.min.y, b.min.z), V(b.max.x, b.max.y, b.max.z), t.color, false);
+        }
+        for (const [m, buf] of bufs) {
+          const mesh = new THREE.Mesh(buf.build(), surfaceMaterial(m, this.quality.textures));
+          mesh.castShadow = mesh.receiveShadow = true;
+          g.add(mesh);
+        }
+        return g;
+      },
+      tone,
+      std: (c, r, m) => this.std(c, r, m),
+      doors: this.doors,
+      disposed: () => this.disposed,
+      detail: this.quality.decorDetail,
+    });
+    this.events = ev;
+    this.group.add(ev.group);
+    this.disposables.push(ev);
   }
 
   private buildGeometry() {
@@ -1638,7 +1687,7 @@ export class MapRenderer {
     AMBIENT_TIME.value = t;
     for (const a of this.animated) a(t, dt);
     this.rain?.update(t, camPos);
-    this.storm?.update(t, camPos);
+    this.storm?.update(t, dt, camPos, this.events?.squall ?? 0);
     this.motes?.update(t, camPos);
   }
 

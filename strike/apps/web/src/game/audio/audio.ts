@@ -18,6 +18,9 @@ interface LiveEmitter {
   next: number;
   /** Neon: Pegel des Knisterns (wird in updateEmitters() fortlaufend gepulst) */
   crackle?: GainNode;
+  /** bewegliche Quellen: Pegel und Tempo */
+  out?: GainNode;
+  rate?: AudioParam;
 }
 
 /**
@@ -658,7 +661,11 @@ export class AudioEngine {
         if (!l) continue;
         this.emitLive.set(e, l);
       }
-      if (e.to) {
+      if (e.moving) {
+        l.out?.gain.setTargetAtTime(e.gain * (e.level ?? 1), t, 0.12);
+        l.rate?.setTargetAtTime(e.pitch ?? 1, t, 0.08);
+      }
+      if (e.to || e.moving) {
         // Rohr: Quelle wandert mit dem nächsten Punkt mit
         l.panner.positionX?.setTargetAtTime(point.x, t, 0.05);
         l.panner.positionY?.setTargetAtTime(point.y, t, 0.05);
@@ -695,11 +702,13 @@ export class AudioEngine {
     const motor = this.buffers.get(AMBIENCE_MANIFEST.beds.motor?.file ?? '');
     const flame = this.buffers.get(AMBIENCE_MANIFEST.beds.fire?.file ?? '');
     if (e.kind === 'fire' && !flame) return null;
+    const own = e.kind === 'musicbox' ? SOUND_MANIFEST.clips.carousel_loop : e.kind === 'rail' ? SOUND_MANIFEST.clips.rail_loop : null;
+    if (own && !this.buffers.get(own.file)) return null;
     if ((e.kind === 'ac' && !fan) || ((e.kind === 'radar' || e.kind === 'heli' || e.kind === 'steam') && !motor)) return null;
     const p = ctx.createPanner();
     p.panningModel = 'HRTF';
     p.distanceModel = 'inverse';
-    p.refDistance = e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : e.kind === 'fire' ? 2.2 : 1.5;
+    p.refDistance = e.ref ? e.ref : e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : e.kind === 'fire' ? 2.2 : 1.5;
     p.rolloffFactor = 1.3;
     p.maxDistance = e.radius;
     const pos = e.pos;
@@ -714,7 +723,7 @@ export class AudioEngine {
     const out = ctx.createGain();
     out.gain.value = 0;
     // Ein- und Ausblenden am Rand der Hörweite (keine harten Einsätze)
-    out.gain.setTargetAtTime(e.gain, t, 0.4);
+    out.gain.setTargetAtTime(e.gain * (e.level ?? 1), t, e.moving ? 0.15 : 0.4);
     p.connect(lp).connect(out).connect(bus);
     const srcs: AudioScheduledSourceNode[] = [];
     const loop = (buf: AudioBuffer, bed: { loopStart: number; loopEnd: number }, rate: number, gain: number, dst: AudioNode = p) => {
@@ -727,8 +736,9 @@ export class AudioEngine {
       const g = ctx.createGain();
       g.gain.value = gain;
       s.connect(g).connect(dst);
-      s.start(t, bed.loopStart + Math.random() * (bed.loopEnd - bed.loopStart));
+      s.start(t, bed.loopStart + (own ? 0 : Math.random()) * (bed.loopEnd - bed.loopStart));
       srcs.push(s);
+      return s;
     };
     const osc = (type: OscillatorType, f: number, gain: number, filt?: { type: BiquadFilterType; f: number; q?: number }) => {
       const o = ctx.createOscillator();
@@ -750,7 +760,7 @@ export class AudioEngine {
     };
     const beds = AMBIENCE_MANIFEST.beds;
     const k = 0.94 + e.seed * 0.12;
-    let crackleNode: GainNode | undefined;
+    let crackleNode: GainNode | undefined, pitch: AudioParam | undefined;
     switch (e.kind) {
       case 'ac':
         loop(fan!, beds.fan, k, 0.8);
@@ -771,6 +781,13 @@ export class AudioEngine {
         n.connect(f).connect(g).connect(p);
         n.start(t, Math.random());
         srcs.push(n);
+        break;
+      }
+      case 'musicbox':
+      case 'rail': {
+        // Schleife aus dem Klangpaket der Ereignisse; das Karussell beginnt sein Lied von vorn
+        const from = (own!.start ?? 0) + 0.1;
+        pitch = loop(this.buffers.get(own!.file)!, { loopStart: from, loopEnd: from + own!.loop! }, e.pitch ?? 1, 1).playbackRate;
         break;
       }
       case 'radar':
@@ -841,6 +858,8 @@ export class AudioEngine {
       occAt: 0,
       next: t + 1 + Math.random() * 4,
       crackle: crackleNode,
+      out,
+      rate: pitch,
       stop: () => {
         const now = ctx.currentTime;
         out.gain.cancelScheduledValues(now);

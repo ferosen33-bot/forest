@@ -60,6 +60,20 @@ describe('Spielklänge', () => {
     for (const s of ['hover', 'click', 'error', 'buy', 'round', 'ready']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
   });
 
+  it('Ereignisse auf der Flucht: jeder Klang ist vorhanden, die Variante auch, und die Schleifen liegen im eigenen Abschnitt', () => {
+    const ev = readFileSync(join(__dirname, '../src/game/render/zeEvents.ts'), 'utf8');
+    const played = [...ev.matchAll(/play\('([a-z_]+)'/g)].map((m) => m[1]);
+    expect(played.length).toBeGreaterThan(10);
+    for (const n of new Set(played)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
+    expect(SOUND_MANIFEST.clips.steam_whistle.count).toBe(2);
+    for (const n of ['bridge_creak', 'ice_crack']) expect(SOUND_MANIFEST.clips[n].count, n).toBe(3);
+    for (const n of ['carousel_loop', 'rail_loop']) {
+      const c = SOUND_MANIFEST.clips[n];
+      expect(c.loop, n).toBeGreaterThan(3);
+      expect(0.1 + c.loop!, n).toBeLessThanOrEqual(c.slot);
+    }
+  });
+
   it('zusammen unter 12 MB', () => {
     const sum = [...new Set(all.map(([, s]) => s.file))].reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);

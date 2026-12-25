@@ -20,6 +20,7 @@ export class Snowstorm {
     tex.needsUpdate = true;
     this.uniforms = {
       uTime: { value: 0 },
+      uGust: { value: 0 },
       uCam: { value: new THREE.Vector3() },
       uBox: { value: new THREE.Vector3(30, 16, 30) },
       uH: { value: tex },
@@ -51,7 +52,7 @@ export class Snowstorm {
       depthWrite: false,
       side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
-uniform float uTime; uniform vec3 uCam; uniform vec3 uBox;
+uniform float uTime; uniform float uGust; uniform vec3 uCam; uniform vec3 uBox;
 uniform sampler2D uH; uniform vec2 uHMin; uniform vec2 uHSize;
 attribute vec4 seed; attribute vec2 corner;
 varying float vA; varying float vCut; varying vec2 vUv;
@@ -66,8 +67,8 @@ void main() {
   vec3 dir = normalize(vec3(7.0, -1.7, 3.2));
   vec3 toCam = normalize(cameraPosition - p);
   vec3 side = normalize(cross(dir, toCam));
-  float r = mix(0.009, 0.024, seed.w * seed.w);
-  vec3 a = p + side * corner.x * r + dir * corner.y * r * 2.6;
+  float r = mix(0.009, 0.024, seed.w * seed.w) * (1.0 + 0.6 * uGust);
+  vec3 a = p + side * corner.x * r + dir * corner.y * r * (2.6 + 3.4 * uGust);
   vec2 uv = (p.xz - uHMin) / uHSize;
   vCut = p.y - texture2D(uH, uv).r;
   vUv = corner;
@@ -92,8 +93,12 @@ void main() {
     this.disposables.push(tex, g, m);
   }
 
-  update(t: number, camPos: THREE.Vector3) {
-    this.uniforms.uTime.value = t;
+  private time = Number.NaN;
+  /** `gust` 0…1: Sturmböe – schneller, dichter, längere Schlieren. Die Zeit läuft weiter statt zu springen. */
+  update(t: number, dt: number, camPos: THREE.Vector3, gust = 0) {
+    this.time = Number.isNaN(this.time) ? t : this.time + dt * (1 + 1.5 * gust);
+    this.uniforms.uTime.value = this.time;
+    this.uniforms.uGust.value = gust;
     (this.uniforms.uCam.value as THREE.Vector3).copy(camPos);
   }
 

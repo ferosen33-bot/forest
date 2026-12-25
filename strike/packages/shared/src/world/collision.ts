@@ -87,9 +87,11 @@ export class CollisionWorld {
   private stamp = 1;
   private stamps: Uint32Array = new Uint32Array(0);
   private readonly byId = new Map<string, number>();
+  private readonly parts = new Map<string, { i: number; late: boolean }[]>();
 
-  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes'>) {
-    for (const b of map.brushes) if (!b.noCollide) this.addBox(b, false);
+  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes' | 'late'>) {
+    for (const b of map.brushes) if (!b.noCollide) this.addPart(this.addBox(b, false), b.part, false);
+    for (const b of map.late ?? []) this.addPart(this.addBox(b, false), b.part, true);
     for (const r of map.ramps) this.addRamp(r);
     for (const d of map.dynamics) this.addDynamic(d);
     map.panes?.forEach((z, i) => (this.solids[this.addBox({ ...z, mat: 'glass', shootThrough: true, id: paneId(i) }, false)].pane = i));
@@ -129,6 +131,19 @@ export class CollisionWorld {
     if (dynamic) this.dynamicIdx.push(idx);
     if (b.id) this.byId.set(b.id, idx);
     return idx;
+  }
+
+  private addPart(i: number, part: string | undefined, late: boolean) {
+    if (late) this.solids[i].enabled = false;
+    if (!part) return;
+    const l = this.parts.get(part);
+    if (l) l.push({ i, late });
+    else this.parts.set(part, [{ i, late }]);
+  }
+
+  /** Ereignis eingetreten: feste Teile dieses Namens verschwinden, die späten entstehen (oder umgekehrt zurück) */
+  setPart(part: string, done: boolean) {
+    for (const p of this.parts.get(part) ?? []) this.solids[p.i].enabled = p.late === done;
   }
 
   private addRamp(r: Ramp) {

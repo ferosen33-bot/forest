@@ -8,7 +8,7 @@ import type { MapDef } from '@strike/shared';
 
 type Vec = { x: number; y: number; z: number };
 
-export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire';
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail';
 
 export interface Emitter {
   kind: EmitterKind;
@@ -22,10 +22,18 @@ export interface Emitter {
   gain: number;
   /** Zufallswert 0..1 je Quelle (Tonhöhenstreuung, damit gleiche Geräte nicht phasengleich klingen) */
   seed: number;
+  /** Ereignisse (render/zeEvents.ts): schweigt, solange `off`; `moving`: `pos`, `level` und `pitch` ändern sich laufend */
+  off?: boolean;
+  moving?: boolean;
+  /** Anteil des Grundpegels, Abspieltempo */
+  level?: number;
+  pitch?: number;
+  /** Abstand voller Lautstärke (m), sonst je Art */
+  ref?: number;
 }
 
-export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8 };
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
@@ -40,6 +48,7 @@ export function mapEmitters(map: Pick<MapDef, 'decor'>): Emitter[] {
   const out: Emitter[] = [];
   const add = (kind: EmitterKind, pos: Vec, to?: Vec) => out.push({ kind, pos, to, radius: EMITTER_RADIUS[kind], gain: GAIN[kind], seed: hash(pos.x, pos.z) });
   for (const d of map.decor) {
+    if (d.ev) continue; // gehört zu einem Ereignis und bringt seine eigene Quelle mit
     const p = d.pos;
     switch (d.kind) {
       case 'ac_unit':
@@ -86,6 +95,7 @@ export function emitterPoint(e: Emitter, l: Vec): Vec {
 export function activeEmitters(list: readonly Emitter[], l: Vec, max = 6): { e: Emitter; point: Vec; dist: number }[] {
   const r: { e: Emitter; point: Vec; dist: number }[] = [];
   for (const e of list) {
+    if (e.off) continue;
     const point = emitterPoint(e, l);
     const dist = Math.hypot(point.x - l.x, point.y - l.y, point.z - l.z);
     if (dist <= e.radius) r.push({ e, point, dist });

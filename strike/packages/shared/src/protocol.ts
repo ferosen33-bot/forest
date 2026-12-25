@@ -205,6 +205,9 @@ export interface SelfState {
   mates?: [number, number, number, number, number, number, number, number][];
 }
 
+/** Ereignis der Fluchtroute: Nummer in `map.ze.events`, Tick der Ankündigung (sim/zeEvents.ts) */
+export type ZeFx = [index: number, tick: number];
+
 export interface Snapshot {
   t: number;
   ack: number;
@@ -219,6 +222,8 @@ export interface Snapshot {
   doors?: string[];
   /** Glasscheiben, eine Ziffer je Scheibe (sim/glass.ts); fehlt = alle heil */
   gl?: string;
+  /** Ereignisse der Fluchtroute, die in dieser Runde begonnen haben; fehlt = keine */
+  fx?: ZeFx[];
   r: RoundInfo;
 }
 

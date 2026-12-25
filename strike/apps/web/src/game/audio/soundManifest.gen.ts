@@ -1,6 +1,6 @@
 // Automatisch erzeugt von tools/assets/prepare_sounds.py – nicht von Hand bearbeiten.
 /** `count` Varianten zu je `slot` Sekunden, ab `start` in der Datei */
-export interface SoundSprite { file: string; start?: number; slot: number; count: number }
+export interface SoundSprite { file: string; start?: number; slot: number; count: number; /** Schleife: Länge ab 0,1 s nach `start` */ loop?: number }
 export const SOUND_MANIFEST: {
   guns: Record<string, { near: SoundSprite; far: SoundSprite }>;
   clips: Record<string, SoundSprite>;
@@ -245,11 +245,36 @@ export const SOUND_MANIFEST: {
       "slot": 0.38,
       "count": 4
     },
+    "bridge_creak": {
+      "file": "sounds/fx_event.mp3",
+      "start": 9.24,
+      "slot": 2.42,
+      "count": 3
+    },
+    "bridge_fall": {
+      "file": "sounds/fx_event.mp3",
+      "start": 16.5,
+      "slot": 6.22,
+      "count": 1
+    },
     "buy": {
       "file": "sounds/fx_ui.mp3",
       "start": 10.28,
       "slot": 0.48,
       "count": 1
+    },
+    "cable_snap": {
+      "file": "sounds/fx_event.mp3",
+      "start": 22.72,
+      "slot": 1.14,
+      "count": 2
+    },
+    "carousel_loop": {
+      "file": "sounds/fx_event.mp3",
+      "start": 51.52,
+      "slot": 19.18,
+      "count": 1,
+      "loop": 18.94735
     },
     "casing": {
       "file": "sounds/fx_weapon.mp3",
@@ -273,6 +298,12 @@ export const SOUND_MANIFEST: {
       "file": "sounds/fx_ui.mp3",
       "start": 9.72,
       "slot": 0.18,
+      "count": 1
+    },
+    "container_fall": {
+      "file": "sounds/fx_event.mp3",
+      "start": 25.0,
+      "slot": 3.62,
       "count": 1
     },
     "defuse": {
@@ -347,6 +378,12 @@ export const SOUND_MANIFEST: {
       "slot": 0.44,
       "count": 5
     },
+    "gate_burst": {
+      "file": "sounds/fx_event.mp3",
+      "start": 28.62,
+      "slot": 3.22,
+      "count": 1
+    },
     "gear": {
       "file": "sounds/fx_weapon.mp3",
       "start": 45.8799,
@@ -389,6 +426,12 @@ export const SOUND_MANIFEST: {
       "slot": 2.24,
       "count": 3
     },
+    "gust": {
+      "file": "sounds/fx_event.mp3",
+      "start": 38.78,
+      "slot": 8.52,
+      "count": 1
+    },
     "headshot": {
       "file": "sounds/fx_ui.mp3",
       "start": 0.72,
@@ -417,6 +460,18 @@ export const SOUND_MANIFEST: {
       "file": "sounds/fx_ui.mp3",
       "start": 7.7,
       "slot": 0.38,
+      "count": 3
+    },
+    "ice_burst": {
+      "file": "sounds/fx_event.mp3",
+      "start": 34.3,
+      "slot": 2.24,
+      "count": 2
+    },
+    "ice_crack": {
+      "file": "sounds/fx_event.mp3",
+      "start": 31.84,
+      "slot": 0.82,
       "count": 3
     },
     "ignite": {
@@ -503,6 +558,13 @@ export const SOUND_MANIFEST: {
       "slot": 0.68,
       "count": 1
     },
+    "rail_loop": {
+      "file": "sounds/fx_event.mp3",
+      "start": 47.3,
+      "slot": 4.22,
+      "count": 1,
+      "loop": 4.0
+    },
     "ready": {
       "file": "sounds/fx_ui.mp3",
       "start": 12.28,
@@ -556,6 +618,12 @@ export const SOUND_MANIFEST: {
       "start": 35.66,
       "slot": 0.48,
       "count": 4
+    },
+    "steam_whistle": {
+      "file": "sounds/fx_event.mp3",
+      "start": 0.0,
+      "slot": 4.62,
+      "count": 2
     },
     "stone": {
       "file": "sounds/fx_impact.mp3",

@@ -1,7 +1,14 @@
 import { MapBuilder, zone, type Area } from './builder';
-import type { SpawnPoint } from '../world/types';
+import type { SpawnPoint, ZeEvent } from '../world/types';
 
 const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y, z }, yaw });
+
+/** Eisblöcke in der Schlucht (Mitte): abwechselnd links und rechts */
+const ICE = [
+  [-39.5, -32.5],
+  [-32.5, -16.5],
+  [-39.5, -4.4],
+] as const;
 
 /**
  * ZE WHITEOUT – Polarstation im Schneesturm: Wohnmodul → Frachtfeld (halten) → zwei Wege (Versorgungstunnel oder
@@ -9,6 +16,9 @@ const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y,
  *
  * Unverwechselbare Orte: Flugzeugwrack auf dem Frachtfeld, Eisblöcke mit eingefrorenen Gestalten in der Schlucht,
  * Dieselaggregate und Schaltanlage in der Generatorhalle, Pistenraupe und „Nördlichster Punkt“ im Innenhof.
+ *
+ * Ereignisse: Die Eisblöcke platzen auf und geben die Eingefrorenen frei, im Innenhof nimmt eine Sturmböe die Sicht, der
+ * Helikopter landet erst kurz vor Schluss.
  */
 export function buildZeWhiteout() {
   const b = new MapBuilder({ id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', theme: 'arctic', half: 80 });
@@ -51,9 +61,7 @@ export function buildZeWhiteout() {
   b.crateStack(-38, -70, 1.3, 2);
   b.decor('signpost', -24.4, 0, -47.4, { yaw: 0 });
   // Eisschlucht: Eisblöcke zwingen zum Slalom, in jedem sind Gestalten eingefroren
-  b.decor('iceblock', -39.5, 0, -32.5, { yaw: 0 });
-  b.decor('iceblock', -32.5, 0, -16.5, { yaw: Math.PI });
-  b.decor('iceblock', -39.5, 0, -4.4, { yaw: 0 });
+  ICE.forEach(([x, z], i) => b.decor('iceblock', x, 0, z, { yaw: i === 1 ? Math.PI : 0, ev: `ice${i + 1}` }));
   // Versorgungstunnel
   b.crateStack(-16.8, -28, 1.2, 2);
   b.crateStack(-9.2, -10, 1.2, 2);
@@ -157,7 +165,7 @@ export function buildZeWhiteout() {
 
   b.def.ze = {
     // lange, offene Wege: Große Gruppen ziehen sich auseinander, kleine bleiben zusammen (gemessen)
-    horde: [1.02, 0.76],
+    horde: [1.22, 0.92],
     stages: [
       {
         id: 'w1',
@@ -194,6 +202,23 @@ export function buildZeWhiteout() {
       },
     ],
     npcSpawns: [sp(44, -56), sp(20, -72), sp(8, -72), sp(-14, -70), sp(-38, -50), sp(-13, -36), sp(-36, -24), sp(-13, -2), sp(-22, 24), sp(-38, 8), sp(-2, 38), sp(8, -20), sp(43, 38)],
+    events: [
+      // wer durch die Schlucht geht, weckt sie im Vorbeigehen; sonst brechen sie auf, sobald die Halle erreicht ist
+      ...ICE.map(([x, z], i): ZeEvent => {
+        const side = x < -36 ? 1 : -1;
+        return {
+          id: `ice${i + 1}`,
+          kind: 'thaw',
+          on: [{ zone: zone(-42, -1, z - 6.5, -30, 6, z + 4) }, { stage: 'w2', at: 'start' }],
+          wait: i * 0.5,
+          lead: 1.7,
+          at: { x, y: 1.2, z },
+          burst: [sp(x + side * 2.9, z - 0.7), sp(x + side * 2.9, z + 0.8)],
+        };
+      }),
+      { id: 'squall', kind: 'squall', on: [{ stage: 'w3', at: 'start' }], wait: 3, lead: 2.5, seconds: 17, text: 'Sturmböe – haltet zusammen, die Sicht bricht weg!', at: { x: 25, y: 4, z: 10 } },
+      { id: 'heli', kind: 'heli', on: [{ stage: 'w4', at: 'start' }], lead: 17, at: { x: 65, y: 2, z: 28 } },
+    ],
   };
 
   for (const [x, z] of [
@@ -243,7 +268,7 @@ export function buildZeWhiteout() {
   ])
     b.light(x, 4, z, 0xffe2bc, 7, 13, true);
   b.decor('antenna', -60, 7, 30);
-  b.decor('vehicle', 65, 2, 28, { color: 0x2c3e50, text: 'heli', yaw: Math.PI });
+  b.decor('vehicle', 65, 2, 28, { color: 0x2c3e50, text: 'heli', yaw: Math.PI, ev: 'heli' });
   b.decor('helipad', 65, 2, 14, { size: { x: 5.9, y: 0, z: 0 } });
   b.decor('banner', 46, 7, -16, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0481c, text: 'LANDEPLATZ' });
   b.callout('Wohnmodul', 50, -74, 74, -52);

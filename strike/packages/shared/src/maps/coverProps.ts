@@ -10,6 +10,8 @@ export interface VehiclePart {
   z1: number;
   /** Mitte quer zur Front (Teile, die nicht mittig stehen: Pfosten, Säulen) */
   x?: number;
+  /** Bewegt sich bei einem Ereignis der Fluchtroute (Karussellpferd, Gondel) und verliert dann seine Kollision */
+  spin?: boolean;
 }
 
 /** Zwei gleiche Teile links und rechts der Mitte */

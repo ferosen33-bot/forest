@@ -55,13 +55,13 @@ export const ZOMBIE_PARTS: Record<ZombieModelKind | ZombiePlaceKind, readonly Ve
     ...round(2.95, 0, 0.5),
     ...round(0.78, 0.5, 4.7),
     // vier Pferde
-    { x: -2.3, hx: 0.42, y0: 1.0, y1: 3.4, z0: -0.45, z1: 0.8 },
-    { x: -1.7, hx: 0.48, y0: 1.0, y1: 3.4, z0: -1.6, z1: -0.45 },
-    { x: 0.9, hx: 0.4, y0: 1.0, y1: 3.4, z0: -3.2, z1: -0.6 },
-    { x: 1.4, hx: 0.42, y0: 1.0, y1: 3.4, z0: 0.95, z1: 1.7 },
-    { x: 2.3, hx: 0.62, y0: 1.0, y1: 3.4, z0: -0.1, z1: 0.95 },
-    { x: -1.75, hx: 0.68, y0: 1.0, y1: 3.4, z0: 1.45, z1: 2.2 },
-    { x: -0.45, hx: 0.6, y0: 1.0, y1: 3.4, z0: 1.75, z1: 2.4 },
+    { x: -2.3, hx: 0.42, y0: 1.0, y1: 3.4, z0: -0.45, z1: 0.8, spin: true },
+    { x: -1.7, hx: 0.48, y0: 1.0, y1: 3.4, z0: -1.6, z1: -0.45, spin: true },
+    { x: 0.9, hx: 0.4, y0: 1.0, y1: 3.4, z0: -3.2, z1: -0.6, spin: true },
+    { x: 1.4, hx: 0.42, y0: 1.0, y1: 3.4, z0: 0.95, z1: 1.7, spin: true },
+    { x: 2.3, hx: 0.62, y0: 1.0, y1: 3.4, z0: -0.1, z1: 0.95, spin: true },
+    { x: -1.75, hx: 0.68, y0: 1.0, y1: 3.4, z0: 1.45, z1: 2.2, spin: true },
+    { x: -0.45, hx: 0.6, y0: 1.0, y1: 3.4, z0: 1.75, z1: 2.4, spin: true },
     ...round(3.35, 4.7, 6.1), // Dachkranz
     ...round(1.7, 6.1, 7.0),
   ],
@@ -77,8 +77,8 @@ export const ZOMBIE_PARTS: Record<ZombieModelKind | ZombiePlaceKind, readonly Ve
         x = Math.sin(a) * FERRIS.r,
         y = FERRIS.hub - Math.cos(a) * FERRIS.r;
       return [
-        { x, hx: 0.66, y0: y - 2.05, y1: y - 1.2, z0: -0.5, z1: 0.5 },
-        { x, hx: 0.72, y0: y - 0.26, y1: y - 0.02, z0: -0.56, z1: 0.56 },
+        { x, hx: 0.66, y0: y - 2.05, y1: y - 1.2, z0: -0.5, z1: 0.5, spin: true },
+        { x, hx: 0.72, y0: y - 0.26, y1: y - 0.02, z0: -0.56, z1: 0.56, spin: true },
       ];
     }).flat(),
     { hx: 2.3, y0: 0, y1: 0.4, z0: -1.0, z1: 2.9 }, // Einstieg

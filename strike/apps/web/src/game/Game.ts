@@ -25,6 +25,7 @@ import {
   dirFromAngles,
   aimedDrop,
   applyPanes,
+  applyZeParts,
   eyeHeight,
   getMap,
   horizontalSpeed,
@@ -62,6 +63,7 @@ import {
   isFragMode,
   MODE_NAMES,
   placeName,
+  type Vec3,
   type VoteState,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
@@ -90,6 +92,7 @@ import { BombVisual, createCarriedBomb } from './render/bomb';
 import { refreshMeter } from './refreshRate';
 import { installLightRange } from './render/lightRange';
 import { MapRenderer, themeFor } from './render/mapRenderer';
+import type { ZeEventFx } from './render/zeEvents';
 import { RenderSystem } from './render/renderSystem';
 import { gradeFor } from './render/grade';
 import { RAYS } from './render/rays';
@@ -632,6 +635,8 @@ export class Game {
         this.mapR?.setDoorOpen(d.id, isOpen);
       }
     }
+    // Teile, die ein Ereignis auf der Fluchtroute entfernt oder hinzufügt
+    if (this.map) applyZeParts(this.world, this.map, s.fx, s.t);
     // Glas: Zerbrochenes hält weder Spieler noch Rauch auf
     if (this.map?.panes) {
       applyPanes(this.world, this.map.panes.length, s.gl);
@@ -2492,7 +2497,7 @@ export class Game {
     if (h.mode !== 'zombie') return;
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (fog) {
-      const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1);
+      const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1) * (1 + 3.2 * (this.mapR?.events?.squall ?? 0));
       fog.density += (target - fog.density) * Math.min(1, dt * 1.5);
     }
     let near = 0;
@@ -2515,8 +2520,32 @@ export class Game {
     if (q !== h.zNear) this.hud.patch({ zNear: q });
   }
 
+  /** Ereignisse auf der Fluchtroute mit Effekten, Ton und Kamera verbinden, sobald ihre Teile in der Szene stehen */
+  private hostEvents(ev: ZeEventFx) {
+    if (!this.effects || !this.map) return;
+    const at = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    ev.host = {
+      effects: this.effects,
+      play: (name, pos, o) => void audio.play(name, pos, o),
+      shake: (amount, pos, reach) => {
+        const k = 1 - this.camera.position.distanceTo(at(pos)) / reach;
+        if (k > 0) this.shake = Math.min(2, Math.max(this.shake, amount * k));
+      },
+      boom: (pos) => {
+        this.effects?.explosion(at(pos));
+        audio.bombExplosion(pos);
+      },
+    };
+    audio.setEmitters([...mapEmitters(this.map), ...ev.emitters]);
+  }
+
   private updateWorldBits(dt: number, now: number) {
     this.updateZombieFx(dt, now);
+    const ev = this.mapR!.events;
+    if (ev && this.lastSnap) {
+      if (!ev.host) this.hostEvents(ev);
+      ev.update(this.lastSnap.fx, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), dt, now);
+    }
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     this.glass?.update(now);

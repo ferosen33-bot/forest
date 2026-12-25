@@ -6,6 +6,8 @@ const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y,
 /**
  * ZE OUTBREAK – Flucht aus der Quarantänezone: Unterschlupf → Entseuchung → Straßensperre (halten) → U-Bahn (Schalter)
  * → verlassener Rummel am Fluss (halten) → Marktbrücke → Helikopter-Evakuierung vor der Klinik.
+ *
+ * Ereignisse: Der Rummel springt an und lockt Zombies, die Brücke bricht hinter der Gruppe weg, der Helikopter setzt auf.
  */
 export function buildZeOutbreak() {
   const b = new MapBuilder({ id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', theme: 'outbreak', half: 80 });
@@ -17,7 +19,9 @@ export function buildZeOutbreak() {
     { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
     { x0: -12, z0: -72, x1: 72, z1: -30, mat: 'tile' }, // Platz
     { x0: -66, z0: -78, x1: -12, z1: -30, pit: 3.2 }, // Fluss
-    { x0: -66, z0: -64, x1: -12, z1: -52, mat: 'asphalt' }, // Brücke
+    { x0: -66, z0: -64, x1: -34, z1: -52, mat: 'asphalt' }, // Brücke
+    { x0: -34, z0: -64, x1: -24, z1: -52, mat: 'asphalt', part: 'bridge' }, // dieses Feld bricht weg
+    { x0: -24, z0: -64, x1: -12, z1: -52, mat: 'asphalt' },
     { x0: -78, z0: -78, x1: -66, z1: -40, mat: 'concrete_dark' }, // Helipad
   ];
   b.layout(areas, { mats: ['brick', 'concrete', 'plaster', 'concrete_dark'], hMin: 10, hMax: 22, trim: 'metal_dark', sidewalk: { mat: 'pavement', curb: 'concrete' } }, 'asphalt');
@@ -65,8 +69,8 @@ export function buildZeOutbreak() {
   b.crateStack(67.4, 13, 1.2, 2);
   // Marktplatz: verlassener Rummel mit Riesenrad, Karussell, Buden und Lichterketten; Sanitätszelte, Sperren
   b.decor('fairgate', 64, 0, -35);
-  b.decor('carousel', 30, 0, -50);
-  b.decor('ferris', 33, 0, -68.9);
+  b.decor('carousel', 30, 0, -50, { ev: 'fair' });
+  b.decor('ferris', 33, 0, -68.9, { ev: 'fair' });
   b.decor('ticketbooth', 37.4, 0, -44.6, { yaw: Math.PI / 2 });
   for (const [x, text] of [
     [17, 'shoot'],
@@ -94,13 +98,15 @@ export function buildZeOutbreak() {
   b.decor('floodlight', 58.6, 0, -68.4, { yaw: 2.4 });
   // Marktbrücke: Fachwerk mit Maschendraht (durchschießbar, nicht begehbar), darunter der Fluss; Autowrack
   for (const s of [-1, 1]) {
-    b.meshFence(-66, -58 + s * 6.05, -12, -58 + s * 6.05);
-    for (let i = 0; i < 5; i++) b.decor('truss', -17 - i * 10 - 2, 0, -58 + s * 6.3);
-    b.box(-66, 0, s < 0 ? -64 : -53.6, -12, 0.12, s < 0 ? -62.4 : -52, 'pavement');
+    for (const [x0, x1, part] of [[-66, -34], [-34, -24, 'bridge'], [-24, -12]] as [number, number, string?][]) {
+      b.meshFence(x0, -58 + s * 6.05, x1, -58 + s * 6.05, 4.4, 0, part);
+      b.box(x0, 0, s < 0 ? -64 : -53.6, x1, 0.12, s < 0 ? -62.4 : -52, 'pavement', part ? { part } : {});
+    }
+    for (let i = 0; i < 5; i++) b.decor('truss', -17 - i * 10 - 2, 0, -58 + s * 6.3, i === 1 ? { ev: 'bridge' } : {});
   }
   // Querträger über Kopf und Pfeiler im Wasser
   for (let i = 0; i <= 5; i++) b.box(-14.15 - i * 10, 5.68, -64.12, -13.85 - i * 10, 6.1, -51.88, 'metal_dark');
-  for (const x of [-51, -39, -27]) b.box(x - 0.8, -3.4, -62, x + 0.8, -0.8, -54, 'concrete');
+  for (const x of [-54, -44, -34.4, -23.6]) b.box(x - 0.8, -3.4, -62, x + 0.8, -0.8, -54, 'concrete');
   b.decor('bridgesign', -13.8, 5.3, -58, { yaw: Math.PI / 2 });
   // Ufer: Zaun zum Fluss
   b.meshFence(-12.05, -72, -12.05, -64);
@@ -128,7 +134,8 @@ export function buildZeOutbreak() {
   for (const x of [-43, 35.4]) for (let i = 0; i < 9; i++) b.decor('marking', x - 1.6, 0, 53.2 + i * 1.45, { to: { x: x + 1.6, y: 0, z: 53.2 + i * 1.45 }, size: { x: 0.55, y: 0, z: 0 } });
   for (let i = 0; i < 11; i++) b.decor('marking', 64, 0, 32.4 + i * 3.05, { to: { x: 69.2, y: 0, z: 32.4 + i * 3.05 }, size: { x: 0.13, y: 0, z: 0 } });
   b.decor('marking', 66.2, 0, -28, { to: { x: 66.2, y: 0, z: 26 }, size: { x: 0.22, y: 0, z: 0 }, color: 0xe0b020 });
-  b.decor('marking', -64, 0, -58, { to: { x: -14, y: 0, z: -58 }, size: { x: 0.16, y: 0, z: 3 } });
+  b.decor('marking', -64, 0, -58, { to: { x: -35, y: 0, z: -58 }, size: { x: 0.16, y: 0, z: 3 } });
+  b.decor('marking', -23, 0, -58, { to: { x: -14, y: 0, z: -58 }, size: { x: 0.16, y: 0, z: 3 } });
 
   // Spawns
   for (let i = 0; i < 16; i++) b.spawn(1, -68 + (i % 4) * 3.5, 52 + Math.floor(i / 4) * 4.5, -Math.PI / 2);
@@ -166,12 +173,33 @@ export function buildZeOutbreak() {
         label: 'Helikopter',
         trigger: zone(-60, -1, -64, -40, 6, -52),
         action: { kind: 'evac', seconds: 22, zone: zone(-78, -2, -78, -66, 8, -40) },
-        // Schleuse: Tor 3 schließt 8 s nach Erreichen der Brücke – wer bis dahin nicht durch ist (Mensch oder Zombie), bleibt draußen
-        seal: { door: 'gate3', after: 8 },
+        // Statt einer Schleuse bricht 8 s nach Erreichen der Brücke das Feld dahinter weg (Ereignis „bridge“):
+        // Wer bis dahin nicht drüben ist (Mensch oder Zombie), kommt nicht mehr hinüber
         zombieSpawns: [sp(-4, -58, -Math.PI / 2), sp(-2, -62, -Math.PI / 2)],
       },
     ],
     npcSpawns: [sp(-44, 66), sp(-24, 52), sp(-2, 66), sp(16, 52), sp(60, 62), sp(70, 32), sp(62, 24), sp(60, 0), sp(70, -26), sp(62, -70), sp(22, -70), sp(2, -34), sp(42, -34), sp(-6, -70)],
+    events: [
+      {
+        id: 'fair',
+        kind: 'fair',
+        on: [{ zone: zone(-12, -1, -72, 60, 6, -33) }],
+        lead: 2.4,
+        text: 'Der Rummel springt an – der Lärm lockt sie her!',
+        at: { x: 30, y: 2, z: -50 },
+        burst: [sp(24, -42), sp(44, -66), sp(20, -58), sp(12, -45), sp(37, -36), sp(49, -52)],
+      },
+      {
+        id: 'bridge',
+        kind: 'collapse',
+        on: [{ stage: 's4', at: 'start' }],
+        lead: 8,
+        text: 'Die Brücke bricht! In 8 Sekunden ist der Weg hinter euch weg – alle rüber!',
+        at: { x: -29, y: 0, z: -58 },
+        deadly: zone(-66, -6, -78, -12, -1.6, -30),
+      },
+      { id: 'heli', kind: 'heli', on: [{ stage: 's4', at: 'start' }], lead: 17, at: { x: -72, y: 0, z: -45.5 } },
+    ],
   };
 
   // Atmosphäre
@@ -189,7 +217,7 @@ export function buildZeOutbreak() {
     [-10, 64],
     [46, 50],
     [20, -44],
-    [-24, -60],
+    [-20.6, -60],
   ]) {
     b.barrels(x, z);
     b.decor('fire', x - 0.3, 0.86, z + 0.3, { size: { x: 0.3, y: 1.05, z: 0.3 } });
@@ -200,7 +228,7 @@ export function buildZeOutbreak() {
   for (let z = -24; z <= 24; z += 12) b.light(62, 4.2, z, 0xd8ffd0, 5, 12, true);
   b.light(52, 3, -4, 0xff3030, 4, 8, true);
   // Bug zur Hauswand (+z), Heck Richtung Landemarkierung – der Rotor (Ø 11,3 m) passt zwischen die Wände
-  b.decor('vehicle', -72, 0, -45.5, { color: 0x2c3e50, text: 'heli', yaw: Math.PI });
+  b.decor('vehicle', -72, 0, -45.5, { color: 0x2c3e50, text: 'heli', yaw: Math.PI, ev: 'heli' });
   b.decor('site_marker', -72, 0.02, -60, { text: 'H', size: { x: 4, y: 0, z: 0 } });
   b.decor('clinic', -72, 0, -77.98); // Klinik: Notaufnahme hinter dem Landeplatz
   b.decor('banner', 40.6, 6.8, 59, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0281c, text: 'QUARANTÄNE' });

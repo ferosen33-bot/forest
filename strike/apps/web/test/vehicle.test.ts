@@ -25,12 +25,15 @@ describe('Rettungshubschrauber', () => {
     expect(fin).toEqual(extras.fin);
   });
 
-  it.each(['ze_outbreak', 'frostline'])('%s: drei Kollisionskörper am Hubschrauber, Rotor stößt nirgends an', (id) => {
+  it.each(['ze_outbreak', 'ze_whiteout', 'frostline'])('%s: drei Kollisionskörper am Hubschrauber, Rotor stößt nirgends an', (id) => {
     const map = getMap(id);
-    const d = map.decor.find((x) => x.kind === 'vehicle')!;
+    const d = map.decor.find((x) => x.kind === 'vehicle' && (x.text === 'heli' || x.text === 'parked'))!;
     expect(d).toBeTruthy();
+    // Auf den Zombie-Maps landet er erst im Finale: Seine Körper entstehen mit dem Ereignis (`late`)
+    const bodies = d.ev ? map.late!.filter((b) => b.part === d.ev) : map.brushes;
+    if (d.ev) expect(map.ze!.events!.find((e) => e.id === d.ev)).toMatchObject({ kind: 'heli', at: d.pos });
     const yaw = d.yaw ?? 0;
-    const proxies = map.brushes.filter((b) => b.style === 'proxy' && b.mat === 'metal_dark' && Math.hypot((b.min.x + b.max.x) / 2 - d.pos.x, (b.min.z + b.max.z) / 2 - d.pos.z) < 8);
+    const proxies = bodies.filter((b) => b.style === 'proxy' && b.mat === 'metal_dark' && Math.hypot((b.min.x + b.max.x) / 2 - d.pos.x, (b.min.z + b.max.z) / 2 - d.pos.z) < 8);
     expect(proxies.length).toBe(3);
     // Kabine: Grundfläche gedreht um yaw
     const c = proxies.find((b) => b.min.y === d.pos.y)!;

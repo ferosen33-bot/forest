@@ -93,6 +93,8 @@ export interface Brush {
   shootThrough?: boolean;
   /** Name für dynamische Objekte (Türen, Tore). */
   id?: string;
+  /** Teil eines Ereignisses der Fluchtroute (`zePart` in sim/zeEvents.ts): verschwindet, sobald es eintritt */
+  part?: string;
 }
 
 /** Rampe: quaderförmige Grundfläche, Oberkante steigt entlang `axis` in Richtung `dir`. */
@@ -344,6 +346,8 @@ export interface Decor {
   text?: string;
   /** Endpunkt für Kabel/Rohre. */
   to?: Vec3;
+  /** Gehört zu einem Ereignis der Fluchtroute (Name wie `Brush.part`): eigene Darstellung in render/zeEvents.ts */
+  ev?: string;
 }
 
 export interface LightDef {
@@ -392,11 +396,46 @@ export interface ZeStage {
   seal?: { door: string; after: number };
 }
 
+export type ZeEventKind = 'fair' | 'collapse' | 'heli' | 'runaway' | 'drop' | 'whistle' | 'thaw' | 'squall';
+
+/** Auslöser: ein Überlebender betritt eine Zone, oder ein Abschnitt beginnt, sein Schalter wird gezogen, er ist geschafft */
+export type ZeTrigger = { zone: Zone } | { stage: string; at: 'start' | 'switch' | 'done' };
+
+/**
+ * Ereignis auf der Fluchtroute, je Runde höchstens einmal. Der Server löst es aus (sim/zeEvents.ts) und überträgt nur
+ * Nummer und Tick der Ankündigung; Bild und Ton leitet jeder Client daraus ab (render/zeEvents.ts).
+ */
+export interface ZeEvent {
+  id: string;
+  kind: ZeEventKind;
+  /** Einer genügt */
+  on: ZeTrigger[];
+  /** Sekunden vom Auslöser bis zur Ankündigung */
+  wait?: number;
+  /** Sekunden von der Ankündigung bis zur Wirkung (Vorwarnung in Bild und Ton) */
+  lead: number;
+  text?: string;
+  /** Ort für Ton, Erschütterung und Druckwelle */
+  at: Vec3;
+  /** Körper (Halbmaße `half`), der gleichmäßig beschleunigt von `from` nach `to` kommt; er überfährt alles auf dem Weg. `start`: Sekunden nach der Ankündigung */
+  path?: { from: Vec3; to: Vec3; start: number; half: Vec3 };
+  /** Radius der Druckwelle bei der Wirkung */
+  blast?: number;
+  /** Ab der Wirkung tödlich (Abgrund) */
+  deadly?: Zone;
+  /** Zusätzliche Zombies bei der Wirkung */
+  burst?: SpawnPoint[];
+  /** Dauer nach der Wirkung (Sturmböe) */
+  seconds?: number;
+}
+
 export interface DynamicBrush extends Brush {
   id: string;
   /** Öffnungsrichtung/-weg für die Animation (Tor fährt hoch/zur Seite). */
   openOffset: Vec3;
   startOpen?: boolean;
+  /** Das Tor wird beim Öffnen gesprengt statt hochzufahren (nur Optik) */
+  bursts?: boolean;
 }
 
 export interface MapFloor {
@@ -424,6 +463,8 @@ export interface MapDef {
   brushes: Brush[];
   ramps: Ramp[];
   dynamics: DynamicBrush[];
+  /** Körper, die erst durch ein Ereignis der Fluchtroute entstehen (`part` gesetzt), z. B. der gelandete Helikopter */
+  late?: Brush[];
   /** Zerbrechliche Glasscheiben (sim/glass.ts). Eigene Liste, damit Wandschmuck, Schatten und Licht sie nicht als Wand behandeln */
   panes?: Zone[];
   decor: Decor[];
@@ -453,5 +494,5 @@ export interface MapDef {
    * `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance).
    * Als Paar: Wert für kleine und für große Gruppen, dazwischen gleitend (`hordeFactor`).
    */
-  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number | [small: number, large: number] };
+  ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number | [small: number, large: number]; events?: ZeEvent[] };
 }

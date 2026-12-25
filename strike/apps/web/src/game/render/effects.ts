@@ -225,6 +225,8 @@ const SURFACE_COLORS: Record<string, number> = { stone: 0xb8a890, metal: 0xffd27
 const _o = new THREE.Object3D();
 const _v = new THREE.Vector3();
 const _p = new THREE.Vector3();
+const _c = new THREE.Color();
+type Spot = { x: number; y: number; z: number };
 
 /** Leuchtspur: vorn hell, nach hinten auslaufend */
 function tracerGeometry() {
@@ -581,6 +583,34 @@ export class Effects {
       v.set(Math.cos(a) * s, 1.2 + Math.random() * 3, Math.sin(a) * s);
       this.spawn(pos, v, 0.35 + Math.random() * 0.5, 0.07, i % 3 ? 0xff8a28 : 0xffd27a, 8, 1.2, 2);
     }
+  }
+
+  /** Eine weiche Wolke (Staub, Schnee, Dampf, Gischt); auf niedrigen Stufen fällt ein Teil weg */
+  puff(p: Spot, o: { color: number; size: number; life: number; alpha: number; rise?: number; spread?: number; vx?: number; vz?: number; gravity?: number; drag?: number; glow?: boolean }) {
+    if (this.quality !== 'high' && Math.random() > (this.quality === 'low' ? 0.4 : 0.7)) return;
+    const r = Math.random,
+      s = o.spread ?? 0.4;
+    _p.set((o.vx ?? 0) + (r() - 0.5) * 2 * s, (o.rise ?? 0.3) * (0.7 + 0.6 * r()), (o.vz ?? 0) + (r() - 0.5) * 2 * s);
+    _c.setHex(o.color).multiplyScalar((o.glow ? 2.4 : 1) * (0.9 + 0.2 * r()));
+    this.spawn(_v.set(p.x, p.y, p.z), _p, o.life, o.size, _c, o.gravity ?? -0.2, o.drag ?? 1.6, 1, o.alpha);
+  }
+
+  /** Splitter, die in alle Richtungen wegspritzen und fallen; `reach` = Größe der Quelle */
+  chips(p: Spot, o: { n: number; reach: number; up: number; speed: number; size: number; color: number; life: number; glow?: boolean }) {
+    const r = Math.random;
+    for (let i = Math.round(o.n * (this.quality === 'low' ? 0.4 : this.quality === 'medium' ? 0.7 : 1)); i > 0; i--) {
+      const a = r() * Math.PI * 2,
+        s = o.speed * (0.3 + 0.9 * r());
+      _v.set(p.x + (r() - 0.5) * 2 * o.reach, p.y + r() * Math.min(1, o.reach) * 0.5, p.z + (r() - 0.5) * 2 * o.reach);
+      _c.setHex(o.color).multiplyScalar(0.75 + 0.5 * r());
+      this.spawn(_v, _p.set(Math.cos(a) * s, o.up * (0.4 + 0.9 * r()), Math.sin(a) * s), o.life * (0.6 + 0.7 * r()), o.size * (0.5 + r()), _c, 9.8, 0.4, o.glow ? 2 : 0);
+    }
+  }
+
+  /** Schleiffunken in eine Grundrichtung */
+  sparksAt(p: Spot, n: number, vx: number, vy: number, vz: number) {
+    const r = Math.random;
+    for (let i = 0; i < n; i++) this.spark(_v.set(p.x, p.y, p.z), _p.set(vx + (r() - 0.5) * 3, vy * r(), vz + (r() - 0.5) * 3), 0.2 + r() * 0.35);
   }
 
   /** Rauch löscht Feuer: Dampf steigt auf */

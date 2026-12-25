@@ -353,6 +353,16 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
 | Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
+| Last Train: Dampfpfeife der Lok | „Steam Whistle.mp3“ (71778) | Bidone | CC0 |
+| Last Train und Outbreak: Tor bricht auf, Container schlägt auf, Seil reißt | „Steel_Disk_Bang_Multiple.wav“ (340583); „Steel_On_Steel_Impacts_Many.wav“ (340493); „Steel_Disk_Scrape_3.wav“ (340606) | mickyman5000 | CC0 |
+| Outbreak: ächzende Brücke | „Moaning Chair.aif“ (175410) | Housed1J | CC0 |
+| Outbreak: ächzende Brücke | „cemeterygate16.aif“ (399449) | celadon_noise | CC0 |
+| Outbreak: ächzende Brücke | „rusty creak 1.wav“ (274085) | sforsman | CC0 |
+| Outbreak: Brückenteile fallen in den Fluss | „Big Splash.wav“ (316744) | Bird_man | CC0 |
+| Outbreak: Brückenteile fallen in den Fluss | „SPLASH.wav“ (9508) | petenice | CC0 |
+| Outbreak: Brückenteile fallen in den Fluss | „Water splash“ (404829) | nilbul | CC0 |
+| Outbreak: Brückenteile fallen in den Fluss | „rock splash.wav“ (378262) | 13GPanska_Kubinova_Karolina | CC0 |
+| Last Train: rollender Kesselwagen | „screeching train.wav“ (95067) | cognito perceptu | CC0 |
 | Schritte auf Scherben | „breaking glass with feet.wav“ (404923) | squidge316 | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „splitting an old tree trunk, close up, one single crack, H6.wav“ (354104) | Bini_trns | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Bullet Hit Metal“ (267893) | coolguy244e | CC0 |
@@ -384,7 +394,8 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 Aufbereitet mit `tools/assets/prepare_sounds.py` (48 kHz): Nahaufnahme, tiefer gestimmter Körper, die Mitteldistanz-Aufnahme
 derselben Waffe mit ihrem echten Nachhall und ein Verschlussgeräusch werden zu Stereo-Schüssen gemischt, dazu Fernvarianten;
 Nachladen, Einschläge, Explosionen, Schritte und Zombies sind Mischungen aus mehreren der genannten Aufnahmen. Rein errechnet
-sind das Piepsen der Bombe, Menü- und Treffertöne, Sirene, Tor-Motor, Überschallknall und die Hallräume. Der Nachhall je Map
+sind das Piepsen der Bombe, Menü- und Treffertöne, Sirene, Tor-Motor, Überschallknall, die Drehorgel des Karussells
+(eigene Melodie), die Sturmböe und die Hallräume. Der Nachhall je Map
 entsteht zur Laufzeit (Impulsantwort in `audio.ts`). Zuordnung: `apps/web/src/game/audio/soundManifest.gen.ts`.
 
 Die Umgebungsatmo wurde mit `tools/assets/prepare_ambience.py` aufbereitet: Ausschnitte gefiltert, auf gleiche

@@ -70,6 +70,8 @@ export interface Area {
    * Map muss den Rand so sichern, dass niemand hineinkommt.
    */
   pit?: number;
+  /** Brückenplatte (Bereich über einem Becken), die bei einem Ereignis der Fluchtroute wegbricht: Name wie `Brush.part` */
+  part?: string;
 }
 
 export interface FillStyle {
@@ -129,10 +131,22 @@ export class MapBuilder {
     };
   }
 
+  /** Name für alle Körper, die gerade entstehen (Deko mit `ev`) */
+  private part?: string;
+
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: MaterialId, opts: Partial<Brush> = {}): Brush {
-    const b: Brush = { min: V(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)), max: V(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)), mat, ...opts };
+    const b: Brush = { min: V(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)), max: V(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)), mat, ...(this.part ? { part: this.part } : null), ...opts };
     this.def.brushes.push(b);
     return b;
+  }
+
+  /** Körper, die erst mit dem Ereignis `part` entstehen (sim/zeEvents.ts) */
+  late(part: string, build: () => void) {
+    const keep = this.def.brushes;
+    this.def.brushes = [];
+    build();
+    (this.def.late ??= []).push(...this.def.brushes.map((b) => ({ ...b, part })));
+    this.def.brushes = keep;
   }
 
   /** Massiver Block von y0 bis y0+h. */
@@ -438,14 +452,22 @@ export class MapBuilder {
   }
 
   /** Maschendrahtzaun zwischen zwei Punkten entlang einer Achse: nicht begehbar, Kugeln gehen durch */
-  meshFence(x0: number, z0: number, x1: number, z1: number, h = 4.4, y = 0) {
+  meshFence(x0: number, z0: number, x1: number, z1: number, h = 4.4, y = 0, part?: string) {
     const t = 0.04;
-    this.box(Math.min(x0, x1) - t, y, Math.min(z0, z1) - t, Math.max(x0, x1) + t, y + h, Math.max(z0, z1) + t, 'metal_grate', { style: 'proxy', shootThrough: true });
-    this.decor('meshfence', x0, y, z0, { to: V(x1, y, z1), size: V(0, h, 0) });
+    this.box(Math.min(x0, x1) - t, y, Math.min(z0, z1) - t, Math.max(x0, x1) + t, y + h, Math.max(z0, z1) + t, 'metal_grate', { style: 'proxy', shootThrough: true, ...(part ? { part } : null) });
+    this.decor('meshfence', x0, y, z0, { to: V(x1, y, z1), size: V(0, h, 0), ...(part ? { ev: part } : null) });
   }
 
   decor(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor> = {}) {
     this.def.decor.push({ kind, pos: V(x, y, z), ...extra });
+    // Karussell und Riesenrad: Nur die bewegten Teile gehören zum Ereignis, der Hubschrauber entsteht erst mit der Landung
+    if (extra.ev && kind === 'vehicle') return this.late(extra.ev, () => this.decorBody(kind, x, y, z, extra));
+    this.part = extra.ev && !(isCoverProp(kind) && COVER_PARTS[kind].some((p) => p.spin)) ? extra.ev : undefined;
+    this.decorBody(kind, x, y, z, extra);
+    this.part = undefined;
+  }
+
+  private decorBody(kind: DecorKind, x: number, y: number, z: number, extra: Partial<Decor>) {
     // Deko auf Spielerhöhe bekommt eine passende Kollision (keine „Geisterobjekte“). Die Darstellung im Client
     // verwendet exakt diese Maße, damit Kollision und Optik übereinstimmen.
     const solid = (hx: number, h: number, hz: number, mat: MaterialId) => this.box(x - hx, y, z - hz, x + hx, y + h, z + hz, mat, { style: 'proxy' });
@@ -526,7 +548,7 @@ export class MapBuilder {
       }
       default:
         // Fahrzeuge, Wagen, Zelte, Tanks …: Kollision folgt der Silhouette des Modells
-        if (isCoverProp(kind)) this.vehicleParts(COVER_PARTS[kind], x, y, z, extra.yaw ?? 0, COVER_MAT[kind]);
+        if (isCoverProp(kind)) this.vehicleParts(COVER_PARTS[kind], x, y, z, extra.yaw ?? 0, COVER_MAT[kind], extra.ev);
         break;
       case 'hydrant':
       case 'trashcan':
@@ -543,7 +565,7 @@ export class MapBuilder {
   }
 
   /** Kollisionskörper eines Fahrzeugs, Drehung nur in 90°-Schritten (achsparallele Boxen). */
-  private vehicleParts(parts: readonly VehiclePart[], x: number, y: number, z: number, yaw: number, mat: MaterialId) {
+  private vehicleParts(parts: readonly VehiclePart[], x: number, y: number, z: number, yaw: number, mat: MaterialId, ev?: string) {
     const c = Math.round(Math.cos(yaw)),
       s = Math.round(Math.sin(yaw));
     for (const p of parts) {
@@ -551,7 +573,7 @@ export class MapBuilder {
         zs = [p.z0, p.z1];
       const wx = xs.flatMap((lx) => zs.map((lz) => x + lx * c + lz * s));
       const wz = xs.flatMap((lx) => zs.map((lz) => z - lx * s + lz * c));
-      this.box(Math.min(...wx), y + p.y0, Math.min(...wz), Math.max(...wx), y + p.y1, Math.max(...wz), mat, { style: 'proxy' });
+      this.box(Math.min(...wx), y + p.y0, Math.min(...wz), Math.max(...wx), y + p.y1, Math.max(...wz), mat, { style: 'proxy', ...(p.spin && ev ? { part: ev } : null) });
     }
   }
 
@@ -688,7 +710,7 @@ export class MapBuilder {
           x1 = Math.min(a.x1, p.x1),
           z0 = Math.max(a.z0, p.z0),
           z1 = Math.min(a.z1, p.z1);
-        if (x0 < x1 && z0 < z1) this.box(x0, -0.8, z0, x1, 0, z1, groundMat);
+        if (x0 < x1 && z0 < z1) this.box(x0, -0.8, z0, x1, 0, z1, groundMat, a.part ? { part: a.part } : {});
       }
     });
 

@@ -315,7 +315,7 @@ function Killfeed({ game }: { game: Game }) {
               </>
             )}
             {!!((k.f ?? 0) & KF.AIR) && <Sym id="air" />}
-            {k.infect ? <span className="weapon">infiziert</span> : ['fall', 'world', 'bomb'].includes(k.weapon) ? <Sym id={k.weapon === 'bomb' ? 'bomb' : 'skull'} /> : <WeaponIcon id={k.weapon} h={WEAPON_BY_ID[k.weapon]?.category === 'grenade' ? 18 : 16} className="weapon" />}
+            {k.infect ? <span className="weapon">infiziert</span> : ['fall', 'world', 'bomb', 'crush'].includes(k.weapon) ? <Sym id={k.weapon === 'bomb' ? 'bomb' : 'skull'} /> : <WeaponIcon id={k.weapon} h={WEAPON_BY_ID[k.weapon]?.category === 'grenade' ? 18 : 16} className="weapon" />}
             {!!((k.f ?? 0) & KF.NOSCOPE) && <Sym id="noscope" />}
             {!!((k.f ?? 0) & KF.SMOKE) && <Sym id="smoke" />}
             {k.wb && <Sym id="wall" />}

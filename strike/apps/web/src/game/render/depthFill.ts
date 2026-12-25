@@ -25,7 +25,8 @@ export function canFill(o: THREE.Object3D): o is THREE.Mesh {
 export function buildDepthFill(root: THREE.Object3D): THREE.Mesh | null {
   root.updateMatrixWorld(true);
   const list: THREE.Mesh[] = [];
-  for (const c of root.children) c.traverse((o) => canFill(o) && list.push(o));
+  // `moves`: Teile der Ereignisse (zeEvents.ts) stehen gleich woanders
+  for (const c of root.children) if (!c.userData.moves) c.traverse((o) => canFill(o) && list.push(o));
   let n = 0;
   for (const m of list) n += (m.geometry.index ?? m.geometry.getAttribute('position')).count;
   if (!n) return null;

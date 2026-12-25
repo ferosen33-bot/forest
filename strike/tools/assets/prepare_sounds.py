@@ -295,6 +295,8 @@ def pack(name, groups, ch, kbps):
     for key, vs in groups.items():
         slot = int(np.ceil(max(len(v) for v in vs) / SR * 50) / 50 * SR) + SR // 50
         man[key] = {'file': f'sounds/{name}.mp3', 'start': round(at / SR, 4), 'slot': round(slot / SR, 4), 'count': len(vs)}
+        if key.endswith('_loop'):
+            man[key]['loop'] = round(len(vs[0]) / SR - 0.2, 5)  # ohne die Ränder aus seamless()
         for v in vs:
             parts.append(pad(st(v) if ch == 2 else mono(v), slot))
             at += slot
@@ -839,6 +841,206 @@ def grp_creature():
     return pack('fx_creature', g, 1, 176)
 
 
+# ------------------------------------------------------------------ Ereignisse der Fluchtroute (Zombie Escape)
+
+def seamless(x, L, over=0.35):
+    """Schleife der Länge L: Ende überblendet in den Anfang; davor und dahinter 0,1 s Umlauf als Rand für MP3"""
+    n, k = int(L * SR), int(over * SR)
+    y = x[:n].copy()
+    w = np.linspace(0, np.pi / 2, k)[:, None]
+    y[:k] = x[n:n + k] * np.cos(w) + y[:k] * np.sin(w)
+    m = SR // 10
+    return np.concatenate([y[-m:], y, y[:m]])
+
+
+def musicbox():
+    """Karussell-Orgel mit Spieluhr: eigener Walzer in a-Moll, über alte Lautsprecher"""
+    q = 60 / 152
+    N = {n: 440 * 2 ** ((i - 9) / 12) for i, n in enumerate(('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'))}
+    f = lambda s: N[s[:-1]] * 2.0 ** (int(s[-1]) - 4)
+    tune = ('A5 C6 E6|D6 C6 B5|C6 B5 A5|E5 - -|F5 A5 C6|B5 A5 G#5|A5 B5 C6|B5 - E5|'
+            'A5 C6 E6|F6 E6 D6|E6 D6 C6|A5 - B5|C6 - A5|B5 G#5 E5|A5 E5 C5|A4 - -').split('|')
+    chord = 'Am E Am Am F E Am E Am Dm Am F Am E Am Am'.split()
+    bass = {'Am': ('A3', 'C4', 'E4'), 'E': ('E3', 'B3', 'G#4'), 'F': ('F3', 'C4', 'A4'), 'Dm': ('D3', 'A3', 'F4')}
+    L = len(tune) * 3 * q
+    n = int((L + 3) * SR)
+    y = np.zeros((n, 1))
+    rng = np.random.default_rng(3)
+    comb = ((1, 1, 1), (2.0, 0.22, 0.6), (3.01, 0.1, 0.4), (5.4, 0.16, 0.16), (8.9, 0.06, 0.08))
+    def pipe(fr, d, g):
+        m = int((d + 0.12) * SR)
+        t = np.arange(m) / SR
+        e = np.clip(t / 0.03, 0, 1) * np.clip((d + 0.1 - t) / 0.09, 0, 1)
+        return (sum(a * np.sin(2 * np.pi * fr * h * t + 0.5 * np.sin(2 * np.pi * 5.3 * t)) for h, a in ((1, 1), (2, 0.5), (3, 0.28), (4, 0.16), (6, 0.08))) * e * g)[:, None]
+    for i, bar in enumerate(tune):
+        for b, note in enumerate(bar.split()):
+            t = (i * 3 + b) * q + 0.012 * rng.random()
+            if note != '-':
+                add(y, bell(f(note), 0.5, comb, int(1.8 * SR)), t, 0.5)
+                add(y, pipe(f(note) / 2, q * 0.85, 0.10), t)
+            lo, m1, m2 = bass[chord[i]]
+            if b == 0:
+                add(y, pipe(f(lo), q * 0.8, 0.22), t)
+            else:
+                add(y, pipe(f(m1), q * 0.4, 0.085), t)
+                add(y, pipe(f(m2), q * 0.4, 0.085), t)
+    # leiert wie ein altes Laufwerk, klingt nach Trichterlautsprecher
+    p = np.arange(n) + 26 * np.sin(2 * np.pi * np.arange(n) / SR / (L / 11))
+    y = np.interp(p, np.arange(n), y[:, 0])[:, None]
+    y = sat(eq(y, (20, -50), (260, -14), (520, 0), (1600, 3), (3400, 1), (6000, -10), (12000, -34), (24000, -60)), 1.5)
+    m = int(L * SR)
+    y[:n - m] += y[m:]
+    y = y[:m]
+    k = SR // 10
+    y = master(y, -19, 0.8)
+    return np.concatenate([y[-k:], y, y[:k]])
+
+
+def grp_event():
+    g = {}
+    steel = [pitch(x, r) for x, r in zip(events(fsd(340583), 5, 0.8, gap=0.5, th=0.15), (0.42, 0.5, 0.36, 0.55, 0.46))]
+    clank = events(fsd(340493), 8, 0.5, gap=0.35, th=0.15)
+    clank = [clank[k % len(clank)] for k in range(8)]
+    ice, gravel = fsd(426205), fsd(391882)
+    chips = events(ice, 8, 0.4, gap=0.18, th=0.12)
+    chips = [chips[k % len(chips)] for k in range(8)]
+    glass = [fsd(434446), fsd(434437), fsd(390706)]
+    chair, gate, bow = fsd(175410), fsd(399449), fsd(274085)
+    splash = [fsd(316744, 0, 1.25), fsd(9508), fsd(404829), fsd(378262, 1.0, 2.4)]
+    scrape = fsd(340606, 0.25, 1.7)
+
+    def rubble(y, t0, span, count, seed, g0, lo=0.35, hi=0.9):
+        rng = np.random.default_rng(seed)
+        for _ in range(count):
+            u, src = rng.random(), ice if rng.random() < 0.6 else gravel
+            d = 0.08 + 0.28 * rng.random()
+            i = int(rng.random() * (len(src) - 0.4 * SR))
+            add(y, norm(hp(pitch(fade(src[i:i + int(d * SR)], 0.002, d * 0.8), lo + rng.random() * (hi - lo)), 110)), t0 + u * span, g0 * rng.random() ** 1.5 * (1 - 0.6 * u))
+
+    def groan(x, r, n, seed):
+        """tiefes Ächzen großer Stahlteile: gedehnte Quietscher mit wandernder Tonhöhe, dazu Körperschall"""
+        z = pitch(x, r)
+        z = pad(np.concatenate([z] * int(np.ceil(n / len(z)))), n)
+        t = np.arange(n) / SR
+        w = np.interp(np.arange(n) + 900 * np.sin(2 * np.pi * (0.7 + 0.2 * seed) * t), np.arange(n), z[:, 0])[:, None]
+        return norm(add(norm(eq(w, (20, -30), (60, 0), (900, 2), (2600, 0), (7000, -12), (24000, -40))), norm(lp(pitch(w, 0.5), 240)), 0, 0.5))
+
+    # Dampfpfeife der Lok: lang, und kurz–kurz–lang; Zischen des Dampfs darunter
+    wh = fade(eq(fsd(71778, 0.38, 3.0), (20, -40), (250, -8), (500, 0), (4000, 2), (24000, -6)), 0.02, 0.25)
+    hiss = eq(noise(int(4.6 * SR), 400, 1), (20, -60), (400, -20), (1800, 0), (9000, -2), (24000, -14))
+    def whistle(parts, n, target=-13):
+        y = np.zeros((int(n * SR), 1))
+        for a, d in parts:
+            add(y, fade(norm(wh)[:int(d * SR)], 0.02, 0.12), a, 1)
+            m = int((d + 0.5) * SR)
+            t = np.arange(m) / SR
+            add(y, norm(hiss[:m]) * (np.clip(t / 0.03, 0, 1) * np.where(t < d, 1, np.exp(-(t - d) / 0.13)))[:, None], a, 0.10)
+        return fade(master(mono(wet(y, 'field', -9)[:len(y)]), target, 0.85), 0.004, 0.9)
+    g['steam_whistle'] = [whistle([(0.03, 2.5)], 4.6), whistle([(0.03, 0.42), (0.75, 0.42), (1.5, 2.3)], 4.6)]
+
+    # Brücke: Ächzen (drei Fassungen), dann Bruch mit Trägern, Brocken und Aufschlag im Fluss
+    def creak(k):
+        n = int(2.4 * SR)
+        y = np.zeros((n, 1))
+        a = groan((chair, gate[int(2.0 * SR):], bow)[k], (0.42, 0.5, 0.33)[k], int(1.9 * SR), k)
+        add(y, fade(a, 0.12, 0.8), 0.05, 0.8)
+        add(y, norm(steel[k]), (0.0, 0.7, 0.35)[k], 0.7)
+        rubble(y, 0.1, 1.8, 18, 410 + k, 0.35)
+        return fade(master(mono(wet(y, 'street', -12)[:n]), -18, 0.85), 0.004, 0.7)
+    g['bridge_creak'] = [creak(k) for k in range(3)]
+    n = int(6.2 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros((n, 1))
+    add(y, norm(pitch(mono(blast(1, False)), 0.8)), 0, 0.55)
+    for k, at in enumerate((0.0, 0.16, 0.42, 0.75, 1.0)):
+        add(y, norm(pitch(steel[k], 0.8)), at, 0.9 - 0.1 * k)
+    add(y, fade(groan(chair, 0.36, int(1.8 * SR), 1), 0.05, 1.0), 0.1, 0.5)
+    rubble(y, 0.0, 3.6, 130, 420, 0.5, 0.28, 0.8)
+    for k, at in enumerate((0.72, 0.95, 1.25, 1.6, 2.1)):
+        add(y, norm(pitch(splash[k % 4], (0.42, 0.5, 0.36, 0.45, 0.55)[k])), at, (1.0, 0.8, 0.9, 0.6, 0.5)[k])
+    add(y, norm(eq(noise(n, 421, 1), (15, -30), (30, 0), (110, 0), (300, -12), (900, -34), (24000, -70)) * (np.clip(t / 0.05, 0, 1) * np.exp(-t / 1.1))[:, None]), 0, 0.6)
+    g['bridge_fall'] = [fade(master(mono(wet(y, 'field', -11)[:n]), -11.5), 0.001, 2.2)]
+
+    # Kran: Seil reißt (Peitschen), Container schlägt auf
+    def snap(k):
+        n = int(1.1 * SR)
+        y = np.zeros((n, 1))
+        add(y, snapcrack(430 + k, 900, 0.03), 0, 0.9)
+        add(y, norm(pitch(clank[k], 1.3)), 0.0, 0.8)
+        t = np.arange(n) / SR
+        add(y, (np.sin(2 * np.pi * np.cumsum(700 + 1500 * np.exp(-t / 0.05)) / SR) * np.exp(-t / 0.12))[:, None], 0.01, 0.35)
+        add(y, norm(pitch(scrape, 1.4))[:int(0.5 * SR)], 0.02, 0.3)
+        return fade(master(mono(wet(y, 'street', -10)[:n]), -14), 0.0003, 0.5)
+    g['cable_snap'] = [snap(0), snap(1)]
+    n = int(3.6 * SR)
+    y = np.zeros((n, 1))
+    add(y, sub_boom(70, 30, 0.45, SR * 2), 0, 1.0)
+    for k, (at, a) in enumerate(((0, 1), (0.015, 0.9), (0.19, 0.6), (0.42, 0.35), (0.6, 0.2))):
+        add(y, norm(pitch(steel[k], 0.62)), at, a)
+    add(y, norm(pitch(gate[int(0.3 * SR):], 0.55)), 0.02, 0.55)
+    add(y, fade(norm(pitch(scrape, 0.6)), 0.05, 0.8), 0.1, 0.25)
+    rubble(y, 0.02, 1.5, 40, 440, 0.4)
+    g['container_fall'] = [fade(master(mono(wet(y, 'street', -8)[:n]), -11), 0.0005, 1.2)]
+
+    # Tor: Stahlplatten reißen heraus und fallen
+    n = int(3.2 * SR)
+    y = np.zeros((n, 1))
+    add(y, norm(pitch(mono(blast(0, False)), 0.9)), 0, 0.5)
+    for k in range(12):
+        add(y, norm(pitch((steel[:4] + clank)[k], 0.8 + 0.05 * (k % 5))), (0, 0.01, 0.05, 0.3, 0.52, 0.7, 0.86, 1.0, 1.12, 1.3, 1.5, 1.8)[k], 1.0 if k < 3 else 0.65 - 0.03 * k)
+    add(y, norm(pitch(scrape, 0.8)), 0.05, 0.4)
+    g['gate_burst'] = [fade(master(mono(wet(y, 'street', -9)[:n]), -11.5), 0.0005, 1.0)]
+
+    # Eis: Risse laufen, dann zerspringt der Block
+    def crack(k):
+        n = int(0.8 * SR)
+        y = np.zeros((n, 1))
+        for j in range(3):
+            add(y, norm(pitch(chips[(k * 3 + j) % 8], 0.75 + 0.2 * j)), 0.02 + 0.13 * j * (1 + 0.3 * k), 0.9 - 0.2 * j)
+        t = np.arange(n) / SR
+        add(y, (np.sin(2 * np.pi * np.cumsum(420 + 2600 * np.exp(-t / 0.018)) / SR) * np.exp(-t / 0.07))[:, None], 0.02, 0.3)
+        return fade(master(mono(wet(y, 'street', -12)[:n]), -17), 0.0005, 0.3)
+    g['ice_crack'] = [crack(k) for k in range(3)]
+    def shatter(k):
+        n = int(2.2 * SR)
+        y = np.zeros((n, 1))
+        add(y, norm(hp(pitch(glass[k], 0.7), 200)), 0, 0.9)
+        add(y, norm(hp(pitch(glass[2], 0.55), 150)), 0.03, 0.6)
+        add(y, sub_boom(120, 48, 0.12, SR), 0, 0.7)
+        for j in range(8):
+            add(y, norm(pitch(chips[j], 0.6 + 0.07 * j)), 0.02 + 0.09 * j, 0.7 - 0.06 * j)
+        rubble(y, 0.1, 1.2, 30, 450 + k, 0.3, 0.8, 1.5)
+        return fade(master(mono(wet(y, 'street', -11)[:n]), -13.5), 0.0005, 0.9)
+    g['ice_burst'] = [shatter(0), shatter(1)]
+
+    # Sturmböe: breites Rauschen mit wandernden Pfeiftönen
+    n = int(8.5 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros((n, 1))
+    for k, (f0, q, a) in enumerate(((260, 90, 1.0), (520, 120, 0.8), (950, 160, 0.45), (1700, 260, 0.2))):
+        nz = noise(n, 460 + k, 1)
+        f = np.fft.rfft(nz, axis=0)
+        fr = np.fft.rfftfreq(n, 1 / SR)
+        band = np.fft.irfft(f * np.exp(-0.5 * ((fr - f0) / q) ** 2)[:, None], n, 0)
+        lfo = 0.55 + 0.45 * np.sin(2 * np.pi * (0.21 + 0.09 * k) * t + 1.7 * k)
+        add(y, norm(band) * lfo[:, None], 0, a)
+    add(y, norm(eq(noise(n, 470, 1), (20, -20), (60, 0), (400, -4), (3000, -14), (9000, -22), (24000, -40))), 0, 0.5)
+    y *= (np.clip(t / 1.6, 0, 1) ** 1.5 * np.clip((8.5 - t) / 2.6, 0, 1))[:, None]
+    g['gust'] = [fade(master(y, -17, 0.85), 0.1, 0.5)]
+
+    # Schleifen: Kesselwagen auf dem Gleis, Musik des Karussells
+    roll = fsd(95067)
+    y = norm(eq(roll, (20, -12), (45, 0), (220, 3), (900, 0), (3000, -2), (8000, -8), (24000, -30)))
+    n = int(4.0 * SR)
+    joint = np.zeros((len(y), 1))
+    for k in range(int(len(y) / SR / 0.5)):
+        for d in (0.0, 0.09):
+            add(joint, norm(lp(pitch(clank[k % 4], 0.5), 1800)), 0.5 * k + d, 0.5)
+    g['rail_loop'] = [master(seamless(y[SR:SR + int(4.6 * SR)] + 0.9 * joint[SR:SR + int(4.6 * SR)], 4.0), -16, 0.85)]
+    g['carousel_loop'] = [musicbox()]
+    return pack('fx_event', g, 1, 160)
+
+
 # ------------------------------------------------------------------ Schritte
 
 def grp_step(surf):
@@ -875,7 +1077,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event}[kind]()
 
 
 def main():
@@ -884,7 +1086,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:
@@ -904,7 +1106,7 @@ def main():
     with open(GEN, 'w') as fh:
         fh.write('// Automatisch erzeugt von tools/assets/prepare_sounds.py – nicht von Hand bearbeiten.\n')
         fh.write('/** `count` Varianten zu je `slot` Sekunden, ab `start` in der Datei */\n')
-        fh.write('export interface SoundSprite { file: string; start?: number; slot: number; count: number }\n')
+        fh.write('export interface SoundSprite { file: string; start?: number; slot: number; count: number; /** Schleife: Länge ab 0,1 s nach `start` */ loop?: number }\n')
         fh.write('export const SOUND_MANIFEST: {\n  guns: Record<string, { near: SoundSprite; far: SoundSprite }>;\n')
         fh.write('  clips: Record<string, SoundSprite>;\n  steps: Record<string, SoundSprite>;\n} = ')
         fh.write(json.dumps(man, indent=2))

@@ -28,6 +28,7 @@ export * from './sim/types';
 export * from './sim/visibility';
 export { Radio, RADIO } from './sim/radio';
 export * from './sim/orders';
+export { applyZeParts, partEvent, pathAt, sinceStart, ZeEvents, zePart } from './sim/zeEvents';
 export { GLASS, applyPanes, decodePane, encodePanes, GlassPanes, type PaneState } from './sim/glass';
 export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';

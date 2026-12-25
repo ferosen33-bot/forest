@@ -20,13 +20,12 @@ describe('Klangquellen an Map-Objekten', () => {
     }
   });
 
-  it('erwartete Quellen je Map: Klimageräte, Neonschilder, Radar, Rohre, Hubschrauber', () => {
+  it('erwartete Quellen je Map: Klimageräte, Neonschilder, Radar, Rohre', () => {
     expect(count('dustfront').ac).toBe(3);
     expect(count('neon').neon).toBe(12);
     expect(count('neon').ac).toBe(3);
     expect(count('frostline').radar).toBe(1);
     expect(count('ironworks').steam).toBe(3);
-    expect(count('ze_outbreak').heli).toBe(1);
   });
 
   it('deterministisch', () => {
@@ -53,6 +52,13 @@ describe('Klangquellen an Map-Objekten', () => {
     expect(a.map((x) => x.e.pos.x)).toEqual([1, 3, 5, 8]);
     expect(activeEmitters(list, { x: 0, y: 0, z: 0 }, 99).every((x) => x.dist <= EMITTER_RADIUS.ac)).toBe(true);
     expect(activeEmitters(list, { x: 500, y: 0, z: 0 })).toEqual([]);
+  });
+
+  it('Quellen der Ereignisse auf der Flucht bringt die Darstellung mit und schaltet sie erst mit dem Ereignis ein', () => {
+    for (const id of ['ze_outbreak', 'ze_whiteout']) expect(count(id).heli, id).toBeUndefined(); // landet erst im Finale
+    const e = (off: boolean): Emitter => ({ kind: 'rail', pos: { x: 5, y: 1, z: 0 }, radius: EMITTER_RADIUS.rail, gain: 1, seed: 0, off, moving: true });
+    expect(activeEmitters([e(true)], { x: 0, y: 0, z: 0 })).toEqual([]);
+    expect(activeEmitters([e(false)], { x: 0, y: 0, z: 0 })).toHaveLength(1);
   });
 
   it('Klimageräte sind von begehbarem Boden aus zu hören (Quelle in Hörweite eines freien Standpunkts)', () => {

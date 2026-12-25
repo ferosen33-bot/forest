@@ -10,6 +10,7 @@ import { computeDamage } from '../../gunplay';
 import type { SpawnPoint, Zone, ZeStage } from '../../world/types';
 import type { Simulation } from '../Simulation';
 import type { GameMode, SimPlayer } from '../types';
+import { ZeEvents, zePart, type ZeActor } from '../zeEvents';
 
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y - 0.5 && p.y <= z.max.y;
 
@@ -34,6 +35,8 @@ interface Npc {
   nodeAt: number;
   attacking: number;
   stunUntil: number;
+  /** Durch ein Ereignis der Route aufgetaucht: zählt nicht zum Bestand der Horde */
+  extra?: boolean;
 }
 
 /** Hordenfaktor einer Map; ein Paar gilt für bis zu 6 bzw. ab 14 Überlebende beim Start, dazwischen gleitend */
@@ -71,6 +74,10 @@ export class ZombieMode implements GameMode {
   lastWinner: 0 | 1 | 2 = 0;
   lastReason = '';
   private stages: ZeStage[];
+  readonly events: ZeEvents;
+  /** Wegpunkte, die ein Ereignis sperrt (weggebrochener Boden, neue Hindernisse), und die davon gerade gesperrten */
+  private eventNodes = new Map<string, number[]>();
+  private lost = new Set<number>();
   /** Mutation der laufenden Runde */
   mutation: ZeMutationId = 'none';
   /** Zufall der Runde: wer Mutterzombie wird, Waffen, Zusammensetzung der Horde */
@@ -88,6 +95,15 @@ export class ZombieMode implements GameMode {
 
   constructor(private sim: Simulation) {
     this.stages = sim.map.ze?.stages ?? [];
+    this.events = new ZeEvents(sim.map, {
+      tick: () => sim.tick,
+      actors: () => this.actors(),
+      announce: (ev) => {
+        if (ev.text) sim.msg(ev.text, 'warn');
+      },
+      changed: (ev, go) => this.applyEvent(zePart(ev, go)),
+      burst: (points) => this.burst(points),
+    });
   }
 
   start() {
@@ -95,6 +111,10 @@ export class ZombieMode implements GameMode {
     for (const d of this.sim.map.dynamics) this.sim.world.setEnabled(d.id, false);
     const nav = this.sim.nav;
     for (const d of this.sim.map.dynamics) this.doorNodes.set(d.id, nav.nodesOverlapping(d.min, d.max));
+    const lose = (part: string, nodes: number[]) => this.eventNodes.set(part, [...(this.eventNodes.get(part) ?? []), ...nodes]);
+    // auf einem Teil, das wegbricht, steht danach niemand mehr; wo etwas Neues steht, führt kein Weg durch
+    for (const b of this.sim.map.brushes) if (b.part && !b.noCollide) lose(b.part, nav.nodesOverlapping(b.min, { ...b.max, y: b.max.y + 0.05 }).filter((n) => Math.abs(nav.ys[n] - b.max.y) < 0.05));
+    for (const b of this.sim.map.late ?? []) lose(b.part!, nav.nodesOverlapping(b.min, b.max));
     this.sim.npcHitTargets = () => this.npcs.filter((n) => n.alive).map((n) => ({ id: n.id, boxes: playerHitboxes(n.move.pos, n.yaw, 0, ZOMBIE_TYPES[n.type].scale) }));
     this.sim.damageNpc = (id, by, def, region, dist, power, dir) => this.damageNpc(id, by, def, region, dist, power, dir);
     this.sim.npcExplosion = (c, r, dmg, by) => {
@@ -120,6 +140,7 @@ export class ZombieMode implements GameMode {
           (n) => [n.id, n.type, q2(n.move.pos.x), q2(n.move.pos.y), q2(n.move.pos.z), q3(n.yaw), n.alive ? (n.attacking > this.sim.time ? 1 : 0) : 2, q2(n.hp / n.maxHp)] as NpcSnap,
         );
       snap.doors = [...this.openDoors];
+      snap.fx = this.events.snapshot();
     };
     this.startRound();
   }
@@ -129,7 +150,7 @@ export class ZombieMode implements GameMode {
     if (open) this.openDoors.add(id);
     else this.openDoors.delete(id);
     this.sim.world.setEnabled(id, !open);
-    for (const n of this.doorNodes.get(id) ?? []) this.sim.nav.blocked[n] = open ? 0 : 1;
+    for (const n of this.doorNodes.get(id) ?? []) this.sim.nav.blocked[n] = open && !this.lost.has(n) ? 0 : 1;
     this.sim.events.push({ e: 'door', id, open });
     if (open) this.sim.radio.team(1, 'zRun', 0.5);
     const d = this.sim.map.dynamics.find((x) => x.id === id);
@@ -144,6 +165,63 @@ export class ZombieMode implements GameMode {
           if (alongX) p.move.pos.x = p.move.pos.x < cx ? d.min.x - 0.4 : d.max.x + 0.4;
           else p.move.pos.z = p.move.pos.z < cz ? d.min.z - 0.4 : d.max.z + 0.4;
         }
+  }
+
+  /** Ein Teil eines Ereignisses der Route tritt ein: Kollision und Wege anpassen, Eingeklemmte herausschieben */
+  private applyEvent(part: string) {
+    const { world, nav, map } = this.sim;
+    world.setPart(part, true);
+    for (const n of this.eventNodes.get(part) ?? []) (this.lost.add(n), (nav.blocked[n] = 1));
+    this.fieldAt = this.threatAt = this.routeAt = -9;
+    if (!map.late?.some((b) => b.part === part)) return;
+    const free = (m: MoveState) => {
+      if (!world.hullOverlaps(m.pos.x, m.pos.y, m.pos.z, 0.32, 1.8)) return;
+      let best = -1,
+        bd = Infinity;
+      for (let n = 0; n < nav.size; n++) {
+        const d = Math.hypot(nav.xs[n] - m.pos.x, nav.zs[n] - m.pos.z) + Math.abs(nav.ys[n] - m.pos.y) * 2;
+        if (d < bd && !nav.blocked[n]) (bd = d), (best = n);
+      }
+      if (best >= 0) m.pos = nav.pos(best);
+    };
+    for (const p of this.sim.players.values()) if (p.alive) free(p.move);
+    for (const n of this.npcs) if (n.alive) free(n.move);
+  }
+
+  private resetEvents() {
+    this.events.reset();
+    this.lost.clear();
+    for (const [part, nodes] of this.eventNodes) {
+      this.sim.world.setPart(part, false);
+      for (const n of nodes) this.sim.nav.blocked[n] = 0;
+    }
+  }
+
+  /** Alle, die ein Ereignis treffen kann: Überlebende, Infizierte und die Horde */
+  private actors(): ZeActor[] {
+    const out: ZeActor[] = [];
+    for (const p of this.sim.players.values())
+      if (p.alive)
+        out.push({
+          pos: p.move.pos,
+          human: p.team === 1,
+          kill: () => p.alive && this.sim.killPlayer(p, null, 'crush', false, false),
+          hurt: (s) => this.sim.applyDamage(p, Math.round(s * (p.team === 1 ? 70 : p.maxHp * 0.6)), 0, null, 'frag', 'chest', false),
+        });
+    for (const n of this.npcs) if (n.alive) out.push({ pos: n.move.pos, human: false, kill: () => this.hurtNpc(n, 1e6, null, false, 'crush'), hurt: (s) => this.hurtNpc(n, s * 400, null, false, 'frag') });
+    return out;
+  }
+
+  /** Zombies, die ein Ereignis freisetzt; kleine Gruppen bekommen weniger davon ab */
+  private burst(points: SpawnPoint[]) {
+    if (this.phase !== 'live') return;
+    const n = Math.max(1, Math.round(points.length * this.smallGroup()));
+    for (const s of points.slice(0, n)) if (this.npcs.length < ZOMBIE.maxNpc) this.addNpc(s).extra = true;
+  }
+
+  /** Kleine Gruppen: die festen Anteile der Horde mit der Startgröße abschwächen */
+  private smallGroup() {
+    return Math.min(1, Math.max(ZOMBIE.smallGroupMin, this.startHumans / ZOMBIE.smallGroupFull));
   }
 
   startRound() {
@@ -162,6 +240,7 @@ export class ZombieMode implements GameMode {
     this.mutation = this.pickMutation();
     this.sim.radio.clear();
     this.sim.glass.reset();
+    this.resetEvents();
     for (const d of this.sim.map.dynamics) {
       this.openDoors.delete(d.id);
       this.sim.world.setEnabled(d.id, true);
@@ -244,6 +323,7 @@ export class ZombieMode implements GameMode {
     const now = this.sim.time;
     for (const c of this.closeAt.filter((x) => x.at <= now)) this.setDoor(c.id, false);
     this.closeAt = this.closeAt.filter((x) => x.at > now);
+    this.events.update(this.phase === 'live');
 
     if (this.phase === 'countdown') {
       if (now >= this.phaseEnd) {
@@ -311,6 +391,7 @@ export class ZombieMode implements GameMode {
       if (humans.some((h) => inZone(h.move.pos, st.trigger))) {
         this.stageStarted = true;
         this.switched = false;
+        this.events.stage(st.id, 'start');
         // Nachschub an Checkpoints
         for (const h of humans) {
           for (const s of [1, 2] as const) {
@@ -361,6 +442,7 @@ export class ZombieMode implements GameMode {
     for (const d of opens) this.setDoor(d, true);
     for (const c of st.closes ?? []) this.closeAt.push({ id: c, at: this.sim.time + 6 });
     this.sim.msg(`${st.label} geschafft – weiter!`, 'info');
+    this.events.stage(st.id, 'done');
     // Atempause nach einem gehaltenen Abschnitt: kurz keine neue Horde, damit der Aufbruch nicht im Pulk endet
     if (st.action.kind === 'hold') this.calmUntil = this.sim.time + ZOMBIE.calmAfterHold;
     this.stage++;
@@ -376,6 +458,7 @@ export class ZombieMode implements GameMode {
     if (Math.hypot(p.move.pos.x - s.x, p.move.pos.z - s.z) < 2.2 && Math.abs(p.move.pos.y - s.y) < 2.5) {
       this.switched = true;
       this.stageTimer = this.sim.time + st.action.delay;
+      this.events.stage(st.id, 'switch');
       this.sim.msg(`${p.name} hat den Schalter aktiviert – Tor öffnet in ${st.action.delay} s`, 'warn');
       this.sim.events.push({ e: 'snd', s: 'alarm', x: q2(s.x), y: q2(s.y), z: q2(s.z) });
     }
@@ -447,11 +530,9 @@ export class ZombieMode implements GameMode {
     const st = this.stages[this.stage];
     const surge = this.stageStarted && st && st.action.kind !== 'switch' ? 6 : 0;
     const ramp = Math.min(1, 0.2 + (now - this.liveAt) / 90);
-    // Kleine Gruppen: die festen Anteile (Grundbestand, Etappenzuschlag, Welle) mit der Startgröße abschwächen
-    const small = Math.min(1, Math.max(ZOMBIE.smallGroupMin, this.startHumans / ZOMBIE.smallGroupFull));
-    const base = ((3 + this.stage * 2 + surge) * small + humans.length * 1.8) * ramp * hordeFactor(this.sim.map.ze?.horde, this.startHumans);
+    const base = ((3 + this.stage * 2 + surge) * this.smallGroup() + humans.length * 1.8) * ramp * hordeFactor(this.sim.map.ze?.horde, this.startHumans);
     const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
-    const alive = this.npcs.filter((n) => n.alive).length;
+    const alive = this.npcs.filter((n) => n.alive && !n.extra).length;
     if (alive < want && this.sim.tick % 24 === 0 && now >= this.calmUntil) this.spawnNpc(humans);
     this.npcs = this.npcs.filter((n) => n.alive || now - n.diedAt < 4);
 
@@ -535,11 +616,14 @@ export class ZombieMode implements GameMode {
       });
     if (!scored.length) return;
     scored.sort((a, b) => a.dmin - b.dmin);
-    const pick = scored[hash32(this.sim.tick, this.nextNpc, this.salt) % Math.min(3, scored.length)].s;
+    this.addNpc(scored[hash32(this.sim.tick, this.nextNpc, this.salt) % Math.min(3, scored.length)].s);
+  }
+
+  private addNpc(pick: SpawnPoint): Npc {
     const roll = hash32(this.nextNpc, 5, this.salt) % 100;
     const [pNormal, pSprint] = this.mutation === 'sprinter' ? [25, 92] : this.mutation === 'giants' ? [40, 50] : [62, 88];
     const type: 0 | 1 | 2 = roll < pNormal ? 0 : roll < pSprint ? 1 : 2;
-    const hpScale = 0.7 + Math.min(16, humans.length) * 0.035;
+    const hpScale = 0.7 + Math.min(16, this.sim.teamCount(1, true)) * 0.035;
     const n: Npc = {
       id: this.nextNpc++,
       type,
@@ -556,6 +640,7 @@ export class ZombieMode implements GameMode {
       stunUntil: 0,
     };
     this.npcs.push(n);
+    return n;
   }
 
   private damageNpc(id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) {
@@ -690,6 +775,17 @@ export class ZombieMode implements GameMode {
     const z = st.action.kind === 'evac' && this.stageStarted ? st.action.zone : st.trigger;
     this.updateBotFields(now, z);
     const me = nav.nearest(p.move.pos, 3);
+    // im Abschnitt verteilt stehen (nicht alle auf einem Fleck), beim Folgen geschlossener
+    const hold = this.stageStarted && st.action.kind !== 'switch';
+    const spread = hold ? 0.24 : 0.12;
+    const cx = (z.min.x + z.max.x) / 2,
+      cz = (z.min.z + z.max.z) / 2;
+    const ox = ((hash32(p.id, 3) % 1000) / 1000 - 0.5) * (z.max.x - z.min.x) * spread * 2;
+    const oz = ((hash32(p.id, 4) % 1000) / 1000 - 0.5) * (z.max.z - z.min.z) * spread * 2;
+    const goal = { x: cx + ox, y: this.zoneFloor, z: cz + oz };
+    // aus der Bahn, wenn gleich ein Kesselwagen kommt, ein Container fällt oder der Hubschrauber aufsetzt
+    const clear = this.events.steer(p.move.pos, goal, (q) => nav.nearest(q, 1.2) >= 0);
+    if (clear?.out) return { pos: clear.pos, walk: false, direct: true };
     // Ausweichen: Bedrohung (Zombie-Spieler oder Horde) auf kurzem Weg → lokal den Punkt suchen, der Abstand schafft
     // und dabei möglichst in Routenrichtung liegt (statt rückwärts in die nächste Ecke zu laufen)
     if (me >= 0 && this.threatField && this.threatField[me] < 7.5) {
@@ -701,14 +797,7 @@ export class ZombieMode implements GameMode {
       const d = Math.hypot(s.x - p.move.pos.x, s.z - p.move.pos.z);
       return { pos: s, use: d < 1.8, walk: false };
     }
-    // Halten: im Abschnitt verteilt stehen (nicht alle auf einem Fleck), sonst geschlossen der Route folgen
-    const hold = this.stageStarted && st.action.kind !== 'switch';
-    const spread = hold ? 0.24 : 0.12;
-    const cx = (z.min.x + z.max.x) / 2,
-      cz = (z.min.z + z.max.z) / 2;
-    const ox = ((hash32(p.id, 3) % 1000) / 1000 - 0.5) * (z.max.x - z.min.x) * spread * 2;
-    const oz = ((hash32(p.id, 4) % 1000) / 1000 - 0.5) * (z.max.z - z.min.z) * spread * 2;
-    return { pos: { x: cx + ox, y: this.zoneFloor, z: cz + oz }, walk: false };
+    return { pos: clear?.pos ?? goal, walk: false };
   }
 
   // Bot-Hilfsfelder (nur für Bots; Server-Kosten gemessen in scratch/ze): Weg zum Abschnittsziel, Abstand zur nächsten Bedrohung

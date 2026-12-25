@@ -187,7 +187,7 @@ describe('Zombie Escape', () => {
     expect(msgs.some((m) => m.includes('Bester Verteidiger: Solo (777 Schaden)'))).toBe(true);
   });
 
-  it('Atempause nach dem Halten, Schleusentor im Finale, Zombie-Spawns erst ab Abschnittsbeginn', () => {
+  it('Atempause nach dem Halten, Zombie-Spawns erst ab Abschnittsbeginn', () => {
     const sim = new Simulation({ mode: 'zombie', mapId: 'ze_outbreak' });
     const p = sim.addPlayer({ name: 'Solo' });
     const mode = sim.mode as ZombieMode;
@@ -212,18 +212,35 @@ describe('Zombie Escape', () => {
     // Vor Beginn des Finales respawnen Infizierte noch an den Punkten des vorigen Abschnitts
     const at = (sp: { pos: { x: number; z: number } }[]) => (q: { pos: { x: number; z: number } }) => sp.some((s) => s.pos.x === q.pos.x && s.pos.z === q.pos.z);
     expect(at(stages[2].zombieSpawns!)(priv.zombieSpawn())).toBe(true);
-    // Finale: Brücke erreicht → Tor 3 schließt nach der Schleusenzeit
+    // Finale: Brücke erreicht
     sim.spawnPlayer(p, { pos: { x: -50, y: 0, z: -58 }, yaw: 0 }, true);
     p.hp = 1e9;
-    const msgs: string[] = [];
     drive(sim, 2);
-    for (const e of sim.takeEvents() as SimEvent[]) if (e.e === 'msg') msgs.push(e.text);
     expect(mode.stageStarted).toBe(true);
-    expect(msgs.some((m) => m.includes('schließt in 8 Sekunden'))).toBe(true);
     expect(at(stages[3].zombieSpawns!)(priv.zombieSpawn())).toBe(true);
-    expect(sim.world.isEnabled('gate3')).toBe(false);
-    drive(sim, stages[3].seal!.after * 64 + 4);
-    expect(sim.world.isEnabled('gate3')).toBe(true);
+  });
+
+  it('Schleusentor: schließt nach Beginn des Finales mit Vorwarnung', () => {
+    for (const mapId of ['ze_lasttrain', 'ze_whiteout']) {
+      const sim = new Simulation({ mode: 'zombie', mapId });
+      const p = sim.addPlayer({ name: 'Solo' });
+      const mode = sim.mode as ZombieMode;
+      drive(sim, ZOMBIE.infectCountdown * 64 + 2);
+      const stages = sim.map.ze!.stages;
+      const { door, after } = stages[3].seal!;
+      mode.stage = 2;
+      (mode as unknown as { completeStage(s: unknown, o: string[]): void }).completeStage(stages[2], [door]);
+      expect(sim.world.isEnabled(door), mapId).toBe(false);
+      const t = stages[3].trigger;
+      sim.spawnPlayer(p, { pos: { x: (t.min.x + t.max.x) / 2, y: mapId === 'ze_whiteout' ? 2 : 0, z: t.max.z - 3 }, yaw: 0 }, true);
+      p.hp = 1e9;
+      sim.takeEvents();
+      drive(sim, 2);
+      expect((sim.takeEvents() as SimEvent[]).some((e) => e.e === 'msg' && e.text.includes(`schließt in ${after} Sekunden`)), mapId).toBe(true);
+      expect(sim.world.isEnabled(door), mapId).toBe(false);
+      drive(sim, after * 64 + 4);
+      expect(sim.world.isEnabled(door), mapId).toBe(true);
+    }
   });
 
   it('Bot-Überlebende weichen nahen Zombies aus, statt stehen zu bleiben', () => {
