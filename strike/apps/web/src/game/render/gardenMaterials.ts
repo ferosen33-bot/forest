@@ -11,7 +11,8 @@ export type GardenMat = (typeof GARDEN_MATS)[number];
 export const isGardenMat = (id: string): id is GardenMat => (GARDEN_MATS as readonly string[]).includes(id);
 
 const NOISE = `
-float gHash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+// mod: nach langer Spielzeit reicht sonst die Genauigkeit nicht mehr, das Wasser bekäme starre Streifen
+float gHash(vec2 p) { p = mod(p, 289.0); p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float gNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -30,7 +31,7 @@ function patch(m: THREE.MeshStandardMaterial, key: string, part: { color?: strin
     if (part.glow) f = f.replace('#include <emissivemap_fragment>', part.glow);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `garden:${key}:5`;
+  m.customProgramCacheKey = () => `garden:${key}:6`;
   return m;
 }
 

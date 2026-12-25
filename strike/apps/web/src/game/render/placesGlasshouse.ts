@@ -50,7 +50,7 @@ const boulder: Draw = (k, d, seed) => {
     const [cx, cy, cz] = [p.getX(i), p.getY(i) + 0.5, p.getZ(i)];
     // oben und an den Seiten abgerundet, unten steht er breit im Sand
     const q = 9,
-      f = (Math.abs(cx) ** q + Math.max(0, cy) ** (q * 1.2) + Math.abs(cz) ** q) ** (-1 / q),
+      f = Math.max(1e-9, Math.abs(cx) ** q + Math.max(0, cy) ** (q * 1.2) + Math.abs(cz) ** q) ** (-1 / q),
       o = Math.max(Math.abs(cx), Math.abs(cz), cy) * f;
     let x = cx * o * (w / 2),
       y = cy * (cy > 0.5 ? 1 - (1 - o) * (cy - 0.5) * 2 : 1) * h,

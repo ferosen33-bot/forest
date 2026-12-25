@@ -10,7 +10,7 @@ import { drawPlace } from '../src/game/render/places';
 import { planSpray } from '../src/game/render/waterSpray';
 
 const map = getMap('terrarium');
-const kit = () => new PlaceKit(atlasTheme(map.theme), 'low', 1);
+const kit = (detail = 1) => new PlaceKit(atlasTheme(map.theme), 'low', detail);
 /** Eckpunkte alles Gezeichneten, noch ohne Materialien (die brauchen einen Browser) */
 const points = (k: PlaceKit): THREE.Vector3[] =>
   [...(k as unknown as { lists: Map<string, THREE.BufferGeometry[]> }).lists.values()].flat().flatMap((g) => {
@@ -39,6 +39,14 @@ describe('Häuser auf Terrarium', () => {
       const c = [h.at[0], h.at[1] + h.h / 2, h.at[2]];
       const hit = glass.some((b) => c.every((v, i) => v > b.min[i] - 0.05 && v < b.max[i] + 0.05) && b.max[1] - b.min[1] > h.h - 0.1);
       expect(hit, `${h.kind} ${c.map((v) => v.toFixed(1)).join(' ')}`).toBe(true);
+    }
+  });
+
+  it('alle Punkte sind gültige Zahlen', () => {
+    for (const detail of [0.35, 1]) {
+      const k = kit(detail);
+      drawHouses(k, plan.houses);
+      expect(points(k).every((p) => Number.isFinite(p.x + p.y + p.z))).toBe(true);
     }
   });
 
