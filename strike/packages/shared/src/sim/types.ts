@@ -55,6 +55,8 @@ export interface SimPlayer {
   lookWish?: LookWish;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
   spawnCount?: number;
+  /** Nach einem Sprung in der Granatenübung: dieser Blick gilt, bis der Browser ihn übernommen hat (NadePractice.holdFace) */
+  face?: { yaw: number; pitch: number; tick: number; until: number };
   move: MoveState;
   yaw: number;
   pitch: number;

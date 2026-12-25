@@ -199,6 +199,17 @@ test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück 
   await page.mouse.up();
   await expect(page.getByTestId('nade-last')).toContainText('Genau im Ziel von A1', { timeout: 20_000 });
   expect(await smokes()).toBe(1);
+  // Wurf mit C speichern, im Menü umbenennen, hinspringen; nach dem Neuladen ist er noch da (Speicher dieses Browsers)
+  await page.keyboard.press('KeyC');
+  await expect(page.getByTestId('nade-note')).toContainText('Gespeichert als E1');
+  await page.keyboard.press('KeyT');
+  const name = page.getByTestId('nade-name-E1');
+  await name.fill('Mein Test tief');
+  await name.press('Enter');
+  await expect(page.getByTestId('nade-menu')).toBeVisible();
+  await page.getByTestId('nade-E1').click();
+  await expect(page.getByTestId('nade-near')).toContainText('E1: Mein Test tief');
+  expect(await page.evaluate(() => localStorage.getItem('strike.nades.v1'))).toContain('Mein Test tief');
   // Granate kommt nach; weglaufen und mit H zurück an dieselbe Stelle
   await expect.poll(() => page.evaluate(() => (window as unknown as { __strike: { hud: { get(): { nade: { held: string } } } } }).__strike.hud.get().nade.held)).toBe('smoke');
   await page.keyboard.down('KeyS');

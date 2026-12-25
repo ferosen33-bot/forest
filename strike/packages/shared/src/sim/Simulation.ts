@@ -31,7 +31,7 @@ import { CollisionWorld } from '../world/collision';
 import { placeName } from '../world/places';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
-import { NadePractice } from './modes/NadePractice';
+import { holdFace, NadePractice } from './modes/NadePractice';
 import { PracticeMode } from './modes/PracticeMode';
 import { FragMode } from './modes/FragMode';
 import { ZombieMode } from './modes/ZombieMode';
@@ -441,6 +441,7 @@ export class Simulation {
   /** Verarbeitet genau einen Eingabetick eines Spielers (Bewegung, Waffe, Aktionen). */
   processCmd(p: SimPlayer, cmd: UserCmd) {
     p.lastSeq = Math.max(p.lastSeq, cmd.seq);
+    if (p.face) cmd = holdFace(p, cmd, this.time);
     if (cmd.yaw !== p.yaw || cmd.pitch !== p.pitch) p.turns++;
     if (cmd.buttons || p.turns > 3) {
       p.idle = 0;

@@ -110,13 +110,14 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   { value: 'deathmatch', label: 'Deathmatch (Bots füllen auf)' },
                   { value: 'armsrace', label: 'Wettrüsten (Bots füllen auf)' },
                   { value: 'zombie', label: 'Zombie Escape' },
+                  { value: 'practice', label: 'Granatenübung (ohne Gegner)' },
                 ]}
                 onChange={setMode}
               />
               {mode !== 'zombie' ? (
                 <>
                   <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))} onChange={setMap} />
-                  <Slider label="Spieler pro Team" value={size} min={1} max={5} step={1} onChange={setSize} />
+                  {mode !== 'practice' && <Slider label="Spieler pro Team" value={size} min={1} max={5} step={1} onChange={setSize} />}
                 </>
               ) : (
                 <>
@@ -124,7 +125,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   <Slider label="Bot-Überlebende" value={zeBots} min={0} max={12} step={1} onChange={setZeBots} />
                 </>
               )}
-              <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+              {mode === 'practice' ? <p className="muted">Bis zu fünf Leute üben zusammen, jeder sieht die Würfe der anderen. Gespeicherte Wurfstellen lassen sich teilen.</p> : <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />}
               <p className="tag">Dein Browser rechnet das Spiel für alle. Tab im Vordergrund lassen – im Hintergrund pausiert es.</p>
               <Button kind="primary" onClick={host} disabled={!!busy} testId="friends-host">
                 {busy === 'host' ? 'Starte …' : 'Spiel hosten'}
@@ -136,7 +137,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
               {games.map((g) => (
                 <div key={g.peer + g.code} className="row">
                   <span>
-                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {MODE_NAMES[g.mode]} · {g.humans}/{g.max}
+                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {g.mode === 'practice' ? 'Granatenübung' : MODE_NAMES[g.mode]} · {g.humans}/{g.max}
                   </span>
                   <Button onClick={() => void join(g)} disabled={!!busy || g.humans >= g.max} testId="friends-join">
                     {busy === g.code ? 'Verbinde …' : g.humans >= g.max ? 'Voll' : 'Beitreten'}

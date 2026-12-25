@@ -2,6 +2,7 @@
  * Netzwerkprotokoll zwischen Client und Server (Colyseus-Nachrichten, msgpack-kodiert).
  * Positionsdaten werden auf Zentimeter quantisiert und als kompakte Arrays übertragen.
  */
+import type { Vec3 } from './math';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
@@ -313,7 +314,38 @@ export type SimEvent =
   | { e: 'infect'; v: number; a: number }
   | { e: 'door'; id: string; open: boolean }
   /** Scheibe i springt (1) oder bricht (2), getroffen bei x/y/z aus Richtung d */
-  | { e: 'glass'; i: number; s: 1 | 2; x: number; y: number; z: number; d: [number, number, number] };
+  | { e: 'glass'; i: number; s: 1 | 2; x: number; y: number; z: number; d: [number, number, number] }
+  /** Granatenübung: Spieler p hat so geworfen; p teilt eine eigene Wurfstelle mit den anderen */
+  | { e: 'thrown'; p: number; t: NadeThrow }
+  | { e: 'spot'; p: number; s: NadePlan };
+
+/** Wie man bei einem Wurf steht: ruhig, im Lauf, im Sprung, geduckt */
+export type NadeStance = 0 | 1 | 2 | 3;
+/** Ein Wurf der Granatenübung mit allem, was man zum Nachmachen und Nachrechnen braucht */
+export interface NadeThrow {
+  kind: GrenadeKind;
+  lob: boolean;
+  stance: NadeStance;
+  /** Hier stand der Spieler (bei Lauf und Sprung: vor dem Anlauf) und dorthin sah er beim Loslassen */
+  from: Vec3;
+  yaw: number;
+  pitch: number;
+  /** Abwurfpunkt und Geschwindigkeit */
+  pos: Vec3;
+  vel: Vec3;
+}
+/** Eine Wurfstelle, wie Spieler sie speichern und teilen */
+export interface NadePlan {
+  name: string;
+  kind: GrenadeKind;
+  lob: boolean;
+  stance: NadeStance;
+  from: Vec3;
+  yaw: number;
+  pitch: number;
+  /** Wo die Granate zündet */
+  land: Vec3;
+}
 
 export type SoundId =
   | 'step'

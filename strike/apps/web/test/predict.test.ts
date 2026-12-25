@@ -77,15 +77,19 @@ describe('Client-Vorhersage', () => {
     while (!mode.search(50));
     for (let i = 0; i < 4; i++) sim.step();
     const held: number[] = [];
+    let throws = 0;
     // alle 1,5 s ein Wurf: Vorhersage und Simulation behalten dieselben Granaten in derselben Reihenfolge
-    run({ sim, p, pred }, 400, 3, (t) => (t % 96 > 80 ? BTN.ATTACK : 0), () => 0.3, () => held.push(pred.gun.grenades.length));
-    expect(mode.last!.n).toBeGreaterThanOrEqual(3);
+    run({ sim, p, pred }, 400, 3, (t) => (t % 96 > 80 ? BTN.ATTACK : 0), () => 0.3, () => {
+      held.push(pred.gun.grenades.length);
+      throws += sim.takeEvents().filter((e) => e.e === 'thrown').length;
+    });
+    expect(throws).toBeGreaterThanOrEqual(3);
     expect(Math.min(...held.slice(4))).toBe(4);
     expect(pred.gun.grenades).toEqual(p.gun.grenades);
     expect(pred.gun.active).toBe(4);
     expect(pred.corrections).toBe(0);
     const o = mode.spots![0];
-    expect(mode.goTo(p, o.id)).toBe(true);
+    expect(mode.goTo(p, o)).toBe(true);
     pred.reconcile(sim.snapshotFor(p.id, sim.sharedSnapshot()).me, p.lastSeq);
     expect(pred.move.pos).toEqual(o.from);
     expect(look[0]).toBeCloseTo(o.yaw, 3);

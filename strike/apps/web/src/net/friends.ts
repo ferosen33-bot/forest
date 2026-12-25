@@ -16,6 +16,8 @@ import {
   type MatchInfo,
   type MatchResult,
   type ModeId,
+  NadePractice,
+  type NadeWish,
   type RosterEntry,
   type SimEvent,
   type Snapshot,
@@ -37,7 +39,9 @@ const EVENT_HISTORY = 4;
 const CMD_WINDOW = 12;
 const ROSTER_EVERY_MS = 1000;
 /** Ereignisse, deren Verlust nur Effekte kostet – sie werden nicht wiederholt gesendet. */
-export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'zombie'] as const;
+/** 'practice' ist hier immer die Granatenübung */
+export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'zombie', 'practice'] as const;
+const PRACTICE_SEATS = 5;
 export type FriendsMode = (typeof FRIENDS_MODES)[number];
 const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio', 'glass']);
 
@@ -169,6 +173,7 @@ interface Remote {
   chat: number;
   order: number;
   team: number;
+  nade: number;
   clientT: number;
   /** zuletzt bestätigte Version der Spielerliste */
   rosterAck: number;
@@ -209,9 +214,9 @@ export class FriendsHost implements GameConnection {
     private lobby: RoomLike,
     private chan: NamedRoom,
   ) {
-    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill });
+    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.mode === 'practice', skipWarmup: o.mode === 'practice' });
     this.label = `Freunde-Spiel (du hostest · Code ${code})`;
-    const me = this.localSim.addPlayer({ name: cleanName(o.playerName) });
+    const me = this.localSim.addPlayer({ name: cleanName(o.playerName), ...(o.mode === 'practice' && { team: 1 }) });
     this.you = me.id;
     this.balanceBots();
     this.localSim.onMatchEnd = (w) => this.finish(w);
@@ -225,6 +230,7 @@ export class FriendsHost implements GameConnection {
   /** Bots an die Zahl der Menschen anpassen (Bots tragen immer das Präfix „BOT“). */
   private balanceBots() {
     const sim = this.localSim;
+    if (this.o.mode === 'practice') return;
     if (this.o.mode !== 'zombie') {
       for (const t of [1, 2] as const) {
         const list = [...sim.players.values()].filter((p) => p.team === t);
@@ -244,6 +250,7 @@ export class FriendsHost implements GameConnection {
   }
 
   private maxHumans() {
+    if (this.o.mode === 'practice') return PRACTICE_SEATS;
     return this.o.mode !== 'zombie' ? Math.max(2, this.o.bots * 2) : 16;
   }
 
@@ -296,12 +303,14 @@ export class FriendsHost implements GameConnection {
       if (this.humans() >= this.maxHumans() || this.ended) return;
       const sim = this.localSim;
       let team: Team | undefined;
-      if (this.o.mode !== 'zombie') {
+      // Wer zusammen übt, ist ein Team: Namen und Karte zeigen, wo die anderen stehen
+      if (this.o.mode === 'practice') team = 1;
+      else if (this.o.mode !== 'zombie') {
         const hum = (t: Team) => [...sim.players.values()].filter((x) => x.team === t && !x.bot).length;
         team = hum(1) <= hum(2) ? 1 : 2;
       }
       const pl = sim.addPlayer({ name: cleanName(pr.n), team });
-      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), order: 0, clientT: 0, rosterAck: 0 };
+      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), order: 0, nade: 0, clientT: 0, rosterAck: 0 };
       this.remotes.set(p.peer, r);
       this.balanceBots();
       sim.msg(`${pl.name} ist beigetreten`);
@@ -337,6 +346,11 @@ export class FriendsHost implements GameConnection {
       r.order = od[0];
       this.localSim.order(r.pid, od[1]);
     }
+    const na = pr.na;
+    if (Array.isArray(na) && typeof na[0] === 'number' && na[0] > r.nade) {
+      r.nade = na[0];
+      this.nades?.request(pl, na[1]);
+    }
     const tm = pr.tma;
     if (Array.isArray(tm) && typeof tm[0] === 'number' && tm[0] > r.team && (tm[1] === 1 || tm[1] === 2)) {
       r.team = tm[0];
@@ -352,7 +366,7 @@ export class FriendsHost implements GameConnection {
 
   private switchTeam(pid: number, t: Team) {
     const p = this.localSim.players.get(pid);
-    if (!p || p.team === t || this.o.mode === 'zombie') return;
+    if (!p || p.team === t || this.o.mode === 'zombie' || this.o.mode === 'practice') return;
     const humans = [...this.localSim.players.values()].filter((x) => x.team === t && !x.bot).length;
     if (humans >= this.o.bots) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
@@ -367,6 +381,14 @@ export class FriendsHost implements GameConnection {
     h.onStatus('connected');
     h.onInfo({ ...this.localSim.matchInfo(this.you, `friends-${this.code}`), serverName: this.label });
     h.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
+  }
+
+  get nades() {
+    return this.localSim.mode instanceof NadePractice ? this.localSim.mode : undefined;
+  }
+  nade(wish: NadeWish) {
+    const p = this.localSim.players.get(this.you);
+    return !!p && !!this.nades?.request(p, wish);
   }
 
   sendCmds(cmds: UserCmd[]) {
@@ -572,7 +594,8 @@ export class FriendsClient implements GameConnection {
   readonly snapEvery = FRIENDS_SNAP_EVERY;
   private h: ConnHandlers | null = null;
   private cmds: UserCmd[] = [];
-  private seqs = { b: 0, ch: 0, tm: 0, o: 0 };
+  private seqs = { b: 0, ch: 0, tm: 0, o: 0, na: 0 };
+  private calc: NadePractice | null = null;
   private lastK = 0;
   private lastEv = 0;
   private you = -1;
@@ -775,6 +798,15 @@ export class FriendsClient implements GameConnection {
   }
   order(id: string) {
     this.push({ oa: [++this.seqs.o, id.slice(0, 8)] });
+  }
+  /** Mitspieler rechnen Wurfstellen und Vorschau selbst; geworfen und gesprungen wird beim Host */
+  get nades() {
+    if (this.game.mode !== 'practice') return undefined;
+    return (this.calc ??= new Simulation({ mode: 'practice', nades: true, mapId: this.game.mapId, skipWarmup: true }).mode as NadePractice);
+  }
+  nade(wish: NadeWish) {
+    this.push({ na: [++this.seqs.na, wish] });
+    return true;
   }
   chat(text: string, team: boolean) {
     this.push({ cha: [++this.seqs.ch, text.slice(0, 120), team ? 1 : 0] });

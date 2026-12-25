@@ -117,7 +117,7 @@ export function Minimap({ game }: { game: Game }) {
           if (fill) g.fill();
           else g.stroke();
         };
-        for (const o of nades.mode.spots ?? []) dot(o.from, 2.6, o.kind, true);
+        for (const o of nades.spots) dot(o.from, o.site ? 2.6 : 3.6, o.kind, true);
         if (nades.target) dot(nades.target, 5, nades.kind, false);
       }
       if (me) {

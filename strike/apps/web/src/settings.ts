@@ -33,6 +33,7 @@ export type Action =
   | 'nadeBack'
   | 'nadeLine'
   | 'nadeClear'
+  | 'nadeSave'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -65,6 +66,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   nadeBack: 'Granatenübung: zurück zum letzten Wurf',
   nadeLine: 'Granatenübung: Flugbahn an/aus',
   nadeClear: 'Granatenübung: aufräumen',
+  nadeSave: 'Granatenübung: letzten Wurf speichern',
   debug: 'Debug-Overlay',
 };
 
@@ -98,6 +100,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   nadeBack: 'KeyH',
   nadeLine: 'KeyL',
   nadeClear: 'KeyK',
+  nadeSave: 'KeyC',
   debug: 'F2',
 };
 

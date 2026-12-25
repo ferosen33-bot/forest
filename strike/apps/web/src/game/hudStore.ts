@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { GrenadeKind, ModeId, NadeSpot, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
+import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { VoiceStatus } from '../net/voice';
 
@@ -54,15 +54,24 @@ export interface ChatEntry {
 export interface NadeHud {
   /** Vorschau der Flugbahn eingeschaltet */
   line: boolean;
-  /** null = wird noch gesucht */
-  spots: NadeSpot[] | null;
+  /** Die Wurfstellen der Bots werden noch gesucht */
+  searching: boolean;
+  /** Alle bekannten: der Bots, eigene (E…) und von Freunden (F…) */
+  spots: NadeSpot[];
   /** Granate in der Hand */
   held: GrenadeKind | null;
   /** Wurfstelle, an der man steht */
   near: NadeSpot | null;
   /** Letzter Wurf, sobald er gezündet hat; `miss` = Abstand zum Ziel der Wurfstelle `spot` */
-  last: { kind: GrenadeKind; dist: number; time: number; spot: string | null; miss: number } | null;
+  last: { kind: GrenadeKind; stance: NadeStance; dist: number; time: number; spot: string | null; miss: number } | null;
+  /** Letzter Wurf eines Freundes */
+  friend: { name: string; kind: GrenadeKind; dist: number } | null;
   canBack: boolean;
+  canSave: boolean;
+  /** Es üben Freunde mit */
+  canShare: boolean;
+  /** Kurze Meldung (gespeichert, geteilt …) */
+  note: string | null;
 }
 
 export interface HudState {

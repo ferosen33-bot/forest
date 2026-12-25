@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FriendsClient, FriendsHost, lobbyGames, packBundle, visibleTo, type Bundle } from '../src/net/friends';
 import { decodePacked, encodePacked, PRESENCE_LIMIT, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from '../src/net/roomLink';
 import type { ConnHandlers, ResultMsg } from '../src/net/connection';
-import { BTN, GAME, Simulation, type SimEvent, type Snapshot } from '@strike/shared';
+import { BTN, GAME, NadePractice, Simulation, throwPath, type NadePlan, type SimEvent, type Snapshot } from '@strike/shared';
 
 /**
  * In-Memory-Nachbildung des Plattform-Raums: Presence wird je Teilnehmer gebündelt (neuester Stand gewinnt) und erst
@@ -307,6 +307,79 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     expect(visibleTo({ e: 'buy', p: 3, item: 'ak', ok: true }, 12, teamOf)).toBe(false);
     expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: true, teamId: 2 } as SimEvent, 3, teamOf)).toBe(false);
     expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: false }, 3, teamOf)).toBe(true);
+  });
+
+  it('Granatenübung zu zweit: Mitspieler springt an eine Wurfstelle, wirft, sieht dieselbe Bahn und bekommt geteilte Stellen', async () => {
+    const hub = new Hub();
+    const hl = hub.lobby('H');
+    const host = new FriendsHost({ mode: 'practice', mapId: 'dustfront', playerName: 'Anna', bots: 5, botSkill: 0.5 }, 'nades', hl, await hl.join('strike-nades'));
+    const [hh, hostRec] = recorder();
+    host.setHandlers(hh);
+    await run(hub, host, 2);
+    const [game] = lobbyGames(hub.view('', 'C'));
+    expect(game).toMatchObject({ mode: 'practice', humans: 1, max: 5 });
+    const cl = hub.lobby('C');
+    const guest = new FriendsClient(game, cl, await cl.join('strike-nades'), 'Ben');
+    await tick();
+    hub.flush();
+    await run(hub, host, 3);
+    const [gh, rec] = recorder();
+    guest.setHandlers(gh);
+    await run(hub, host, 3);
+
+    // keine Bots, alle in einem Team, beide in der Granatenübung
+    const sim = host.localSim;
+    expect(sim.mode).toBeInstanceOf(NadePractice);
+    expect([...sim.players.values()].map((p) => [p.name, p.bot, p.team])).toEqual([['Anna', false, 1], ['Ben', false, 1]]);
+    const ben = [...sim.players.values()][1];
+    // Der Mitspieler sucht die Wurfstellen selbst und findet dieselben wie der Host
+    while (!guest.nades!.search(50));
+    while (!host.nades!.search(50));
+    expect(guest.nades!.spots).toEqual(host.nades!.spots);
+
+    // Er springt an eine davon; Eingaben mit altem Blick stören nicht, bis sein Bild die Stelle zeigt
+    const o = guest.nades!.spots![0];
+    const plan: NadePlan = { name: '', kind: o.kind, lob: o.lob, stance: 0, from: o.from, yaw: o.yaw, pitch: o.pitch, land: o.land };
+    let seq = 1,
+      look = { yaw: 2, pitch: 0.5 },
+      sp = rec.snaps.at(-1)!.me!.sp,
+      btn = 0;
+    const send = () => {
+      // wie im Spiel: Ein neuer Einstieg im Bild übernimmt den Blick des Hosts
+      const { me } = rec.snaps.at(-1)!;
+      if (me && me.sp !== sp) (sp = me.sp), (look = { yaw: me.yaw!, pitch: me.pitch! });
+      guest.sendCmds([0, 1].map(() => ({ seq: seq++, buttons: btn, ...look, viewTick: rec.snaps.at(-1)!.t, sw: 0 })));
+    };
+    await run(hub, host, 10, send);
+    expect(guest.nade({ a: 'go', s: plan })).toBe(true);
+    await run(hub, host, 12, send);
+    expect(Math.hypot(ben.move.pos.x - o.from.x, ben.move.pos.z - o.from.z)).toBeLessThan(0.05);
+    expect(look.pitch).toBeCloseTo(o.pitch, 5);
+    expect(ben.pitch).toBeCloseTo(o.pitch, 5);
+
+    // Wurf: beide sehen denselben, und jeder rechnet dieselbe Bahn daraus
+    btn = o.lob ? BTN.ATTACK2 : BTN.ATTACK;
+    await run(hub, host, 8, send);
+    btn = 0;
+    await run(hub, host, 20, send);
+    const thrown = (r: Rec) => r.events.filter((e) => e.e === 'thrown');
+    expect(thrown(rec)).toHaveLength(1);
+    expect(thrown(hostRec)).toHaveLength(1);
+    const [mine] = thrown(rec);
+    expect(mine.p).toBe(ben.id);
+    const { end } = throwPath(guest.nades!.world, mine.t);
+    expect(Math.hypot(end.x - o.land.x, end.z - o.land.z)).toBeLessThan(0.75);
+
+    // Teilen erreicht den anderen; Unfug wird verworfen, ohne den Spieler zu bewegen
+    guest.nade({ a: 'share', s: { ...plan, name: 'Rauch Mitte' } });
+    await run(hub, host, 4, send);
+    expect(hostRec.events.find((e) => e.e === 'spot')).toMatchObject({ p: ben.id, s: { name: 'Rauch Mitte', kind: o.kind } });
+    const at = { ...ben.move.pos };
+    guest.nade({ a: 'go', s: { ...plan, from: { x: 5000, y: 0, z: 0 } } });
+    await run(hub, host, 4, send);
+    expect(ben.move.pos).toEqual(at);
+    await guest.leave();
+    await host.leave();
   });
 
   it('Lobby ignoriert ungültige oder fremde Presence-Einträge', () => {

@@ -48,7 +48,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
         </section>
         <section className="card">
           <h3>Granatenübung</h3>
-          <p>Alle Granaten ohne Ende auf den echten Bombenmaps, ohne Gegner. Die Flugbahn siehst du vor dem Wurf, dazu alle Stellen, von denen die Bots Rauch und Blendgranaten werfen.</p>
+          <p>Alle Granaten ohne Ende auf den echten Bombenmaps, ohne Gegner. Die Flugbahn siehst du vor dem Wurf, dazu alle Stellen, von denen die Bots Rauch und Blendgranaten werfen. Eigene Würfe speicherst du mit einem Tastendruck.</p>
           <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: `${m.name} – ${m.subtitle}` }))} onChange={setMap} />
           <p className="tag offline">Offline · läuft komplett im Browser</p>
           <Button kind="primary" onClick={() => nav.start(new LocalConnection({ mode: 'practice', nades: true, mapId: map, playerName: name, bots: 0, botSkill: +skill, team: 1 }))} testId="play-nades">

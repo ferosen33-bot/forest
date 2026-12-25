@@ -49,6 +49,9 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - `nav.ts`: Navigationsraster (1 m) für Bots und Horde. `ground` markiert, was zu Fuß ab einem Einstieg erreichbar ist; Ziele immer mit
   `nearest(p, r, true)` suchen, sonst landen sie auf Tischen oder Kisten. Vergebliche Suchen wiederholt `followPath` erst nach einer Pause.
   Haltepunkte der Verteidiger je Map: `MapDef.botHold` oder berechnete Posten (`botPosts`), beides nach Messung gewählt.
+- `sim/botLoot.ts`: welche Waffe am Boden ein Bot holt. Der Wert ist der Preis, gemindert bei knapper Munition; getauscht wird nur
+  bei deutlichem Gewinn (`LOOT.gain`), auf kurzem Weg, ohne Gegnerkontakt und wenn kein Mitspieler sie nötiger hat (Menschen zuerst).
+  Der Bot geht hin, sieht die Waffe an und drückt die Benutzen-Taste, also über denselben Weg wie ein Mensch (`aimedDrop`).
 - `sim/radio.ts`: Funksprüche mit Wichtigkeit, Wiederholsperre und Mindestabstand je Team; eigener Zufallsgenerator, damit
   der Funk den Spielablauf nicht verändert. Zustellung nur ans eigene Team (`eventVisibleTo`, `visibleTo`).
 - `sim/orders.ts`: Funkmenü (Taste X). Ansagen je Modus, begrenzt durch `ORDER_LIMIT`; der Server prüft Absender, Modus und
@@ -102,12 +105,19 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   statt `mapRenderer` (Deko mit `ev`), die Bewegungen stehen als reine Funktionen in `render/zeMotion.ts`. Nach Änderungen an
   Brushes das Licht neu backen (`late` und `part` zählen nicht mit).
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
-- `NadePractice` (Granatenübung, `SimOptions.nades`, nur im Browser): eine Bombenmap ohne Gegner und ohne Schaden. `keepNades` lässt
-  geworfene Granaten in der Hand; die Vorhersage bekommt denselben Schalter. Vorschau, Simulation und Wurfplanung der Bots benutzen
-  dieselben zwei Funktionen aus `projectiles.ts`: `launchGrenade` (Startpunkt und Tempo) und `flightPath` (Bahn, Abpraller, Ende).
-  Die Wurfstellen kommen aus `searchLineups` (`sim/lineups.ts`), also aus der Suche der Bots, verteilt auf 3 ms je Tick. Ein Sprung
-  zählt `spawnCount` hoch, damit der Browser Ort und Blick hart übernimmt. Im Client steuert `game/nadeTrainer.ts` die Übung,
-  `render/nadeOverlay.ts` zeichnet Bahn, Landestelle, Wurfstellen und Zielkreis. Die Tasten T, H, L und K sind nur dort belegt.
+- `NadePractice` (Granatenübung, `SimOptions.nades`; allein im Browser oder „Mit Freunden“): eine Bombenmap ohne Gegner und ohne
+  Schaden. `keepNades` lässt geworfene Granaten in der Hand; die Vorhersage bekommt denselben Schalter. Vorschau, Simulation und
+  Wurfplanung der Bots benutzen dieselben zwei Funktionen aus `projectiles.ts`: `launchGrenade` (Startpunkt und Tempo) und
+  `flightPath` (Bahn, Abpraller, Ende). Die Bot-Wurfstellen kommen aus `searchLineups` (`sim/lineups.ts`), verteilt auf höchstens
+  3 ms je Bild; jeder Browser sucht sie selbst (`GameConnection.nades`, beim Mitspieler eine eigene, nie laufende Simulation).
+  Geworfen wird immer in der Simulation: `thrown` meldet jeden Wurf mit Abwurfpunkt und Tempo, `throwPath` rechnet daraus überall
+  dieselbe Bahn, `scoreThrow` den Abstand zum Ziel. Wünsche der Spieler (`NadeWish`: hinspringen, zurück, aufräumen, teilen) prüft
+  `request`, denn sie kommen auch über das Netz: Felder, Map-Grenzen, freier Platz zum Stehen, höchstens eine geteilte Stelle je
+  Sekunde. Ein Sprung zählt `spawnCount` hoch, damit der Browser Ort und Blick hart übernimmt; bis dahin hält `holdFace` Eingaben
+  mit altem Blick zurück. Bei Würfen aus Lauf oder Sprung merkt sich die Übung, wo der Anlauf begann.
+  Im Client steuert `game/nadeTrainer.ts` die Übung, `render/nadeOverlay.ts` zeichnet Bahnen, Landestellen, Wurfstellen und
+  Zielkreis. Eigene Wurfstellen liegen je Map in `nadeBook.ts` (`localStorage`, höchstens 40 je Map, beim Laden geprüft). Die
+  Tasten T, H, L, K und C sind nur in der Übung belegt.
 
 ## Ranked / Matchmaking
 

@@ -1022,6 +1022,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
                   [keyLabel(keys.slot4), 'Granate wechseln'],
                   [keyLabel(keys.nadeMenu), 'Wurfstellen'],
                   [keyLabel(keys.nadeBack), 'Zurück zum letzten Wurf'],
+                  [keyLabel(keys.nadeSave), 'Wurf speichern'],
                   [keyLabel(keys.nadeLine), 'Flugbahn an/aus'],
                   [keyLabel(keys.nadeClear), 'Aufräumen'],
                 ]

@@ -207,12 +207,14 @@ export class NadeOverlay {
   readonly group = new THREE.Group();
   private preview = new Ribbon(3.4, 11);
   private last = new Ribbon(2.6, 10);
+  private friend = new Ribbon(2.6, 10);
   private next = new Landing();
   private done = new Landing();
+  private friendDone = new Landing();
   private aim: THREE.Sprite;
   private marks: SpotMark[] = [];
   private spotGeo = [ring(0.46, 0.06), new THREE.CircleGeometry(0.4, 40).rotateX(-Math.PI / 2)];
-  private spotMats: THREE.Material[] = [];
+  private spotMats = new Map<GrenadeKind, THREE.Material[]>();
   private hand = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
@@ -234,23 +236,35 @@ export class NadeOverlay {
     });
     this.aim.scale.set(0.075, 0.075, 1);
     this.aim.renderOrder = 13;
-    this.group.add(this.preview.group, this.last.group, this.next.group, this.done.group, this.aim);
-    this.last.group.visible = this.done.group.visible = this.aim.visible = false;
+    this.group.add(this.preview.group, this.last.group, this.friend.group, this.next.group, this.done.group, this.friendDone.group, this.aim);
+    for (const o of [this.last.group, this.done.group, this.friend.group, this.friendDone.group, this.aim]) o.visible = false;
     this.group.name = 'nades';
     // erst sichtbar, wenn geladen ist (Spiegelbilder der Umgebung entstehen vorher)
     this.group.visible = false;
     scene.add(this.group);
   }
 
-  setSpots(spots: NadeSpot[]) {
-    const mats = (k: GrenadeKind) => [flat(NADE_COLOR[k], 0.95), flat(NADE_COLOR[k], 0.16)];
-    const byKind = { smoke: mats('smoke'), flash: mats('flash') };
-    this.spotMats.push(...byKind.smoke, ...byKind.flash);
+  private spotMat(k: GrenadeKind) {
+    let m = this.spotMats.get(k);
+    if (!m) this.spotMats.set(k, (m = [flat(NADE_COLOR[k], 0.95), flat(NADE_COLOR[k], 0.16)]));
+    return m;
+  }
+
+  /** Alle Wurfstellen neu setzen (gespeichert, umbenannt, gelöscht, geteilt) */
+  setSpots(spots: readonly NadeSpot[]) {
+    for (const m of this.marks) {
+      m.root.removeFromParent();
+      m.tag.material.map?.dispose();
+      m.tag.material.dispose();
+    }
+    this.marks = [];
     for (const spot of spots) {
+      // Eigene und geteilte tragen ihren Namen auf dem Schild
+      const label = spot.name || NADE_SHORT[spot.kind];
       const root = new THREE.Group();
       root.position.set(spot.from.x, spot.from.y + 0.03, spot.from.z);
       this.spotGeo.forEach((g, i) => {
-        const m = new THREE.Mesh(g, byKind[spot.kind][i]);
+        const m = new THREE.Mesh(g, this.spotMat(spot.kind)[i]);
         m.renderOrder = 8;
         root.add(m);
       });
@@ -265,7 +279,7 @@ export class NadeOverlay {
         const x = 34 + g.measureText(spot.id).width;
         g.fillStyle = '#fff';
         g.font = '600 27px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
-        g.fillText(NADE_SHORT[spot.kind], x, 30, 218 - x);
+        g.fillText(label.length > 13 ? `${label.slice(0, 12)}…` : label, x, 30, 218 - x);
       });
       tag.scale.set(0.15, 0.0375, 1);
       tag.position.y = 1.15;
@@ -293,6 +307,15 @@ export class NadeOverlay {
     this.done.set(kind, path.end, floor, 0.4);
   }
 
+  /** Wurf eines Freundes: in der Farbe der Granate statt weiß */
+  setFriend(kind: GrenadeKind, path: FlightPath | null, floor: number | null) {
+    this.friend.group.visible = this.friendDone.group.visible = !!path;
+    if (!path) return;
+    this.friend.set(path.pts);
+    this.friend.look(NADE_COLOR[kind], 0.55);
+    this.friendDone.set(kind, path.end, floor, 0.55);
+  }
+
   /** Wohin von einer Wurfstelle aus gezielt wird (Richtung ab dem Auge), null = keine in der Nähe */
   setAim(eye: Vec3, dir: Vec3 | null, kind: GrenadeKind) {
     this.aim.visible = !!dir;
@@ -304,6 +327,7 @@ export class NadeOverlay {
   update(time: number, camera: THREE.Camera, w: number, h: number) {
     this.preview.frame(time, w, h);
     this.last.frame(0, w, h);
+    this.friend.frame(time, w, h);
     for (const m of this.marks) {
       const d = m.root.position.distanceTo(camera.position);
       m.root.visible = d < TAG_FAR * 1.4;
@@ -317,14 +341,16 @@ export class NadeOverlay {
     this.group.removeFromParent();
     this.preview.dispose();
     this.last.dispose();
+    this.friend.dispose();
     this.next.dispose();
     this.done.dispose();
+    this.friendDone.dispose();
     this.aim.material.map?.dispose();
     this.aim.material.dispose();
     for (const m of this.marks) {
       m.tag.material.map?.dispose();
       m.tag.material.dispose();
     }
-    for (const x of [...this.spotGeo, ...this.spotMats]) x.dispose();
+    for (const x of [...this.spotGeo, ...[...this.spotMats.values()].flat()]) x.dispose();
   }
 }

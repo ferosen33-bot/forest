@@ -6,7 +6,7 @@ const M_YAW = 0.022;
 const PITCH_LIMIT = 89 * DEG;
 
 /** Tasten, die es nur in der Granatenübung gibt */
-const NADE_ACTIONS = ['nadeMenu', 'nadeBack', 'nadeLine', 'nadeClear'] as const;
+const NADE_ACTIONS = ['nadeMenu', 'nadeBack', 'nadeLine', 'nadeClear', 'nadeSave'] as const;
 type NadeAction = (typeof NADE_ACTIONS)[number];
 const isNade = (a: Action): a is NadeAction => (NADE_ACTIONS as readonly string[]).includes(a);
 
@@ -192,6 +192,7 @@ export class InputManager {
       case 'nadeBack':
       case 'nadeLine':
       case 'nadeClear':
+      case 'nadeSave':
         this.onUi(a);
         break;
       case 'debug':

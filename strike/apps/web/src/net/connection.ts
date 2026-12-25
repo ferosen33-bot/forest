@@ -10,6 +10,8 @@ import {
   type MatchInfo,
   type MatchResult,
   type ModeId,
+  NadePractice,
+  type NadeWish,
   isFragMode,
   MODE_NAMES,
   type ReportReasonId,
@@ -98,6 +100,12 @@ export interface GameConnection {
   pump?(dtSec: number): void;
   /** Nur lokal: Zugriff für Debug-Anzeigen (Server-Abweichung = 0, aber Hitboxen der Gegner) */
   readonly localSim?: Simulation;
+  /**
+   * Granatenübung: Rechenwerk für Wurfstellen und Vorschau in diesem Browser und die Wünsche an die Simulation
+   * (hinspringen, zurück, aufräumen, teilen). false = sicher abgelehnt
+   */
+  readonly nades?: NadePractice;
+  nade?(wish: NadeWish): boolean;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
@@ -195,6 +203,14 @@ export class LocalConnection implements GameConnection {
   setLooks(wish: LookWish) {
     const p = this.localSim.players.get(this.you);
     if (p) this.localSim.setLooks(p, sanitizeLooks(wish));
+  }
+
+  get nades() {
+    return this.localSim.mode instanceof NadePractice ? this.localSim.mode : undefined;
+  }
+  nade(wish: NadeWish) {
+    const p = this.localSim.players.get(this.you);
+    return !!p && !!this.nades?.request(p, wish);
   }
 
   sendCmds(cmds: UserCmd[]) {

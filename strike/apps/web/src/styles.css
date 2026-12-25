@@ -1350,8 +1350,9 @@ h3 {
   flex-wrap: wrap;
   gap: 6px;
 }
-.nade-from button {
+.nade-menu .spot {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   padding: 6px 10px;
@@ -1361,11 +1362,40 @@ h3 {
   border-left-width: 4px;
   cursor: pointer;
 }
-.nade-from button:hover,
-.nade-from button.here {
+.nade-menu .spot:hover,
+.nade-menu .spot.here {
   background: rgba(255, 255, 255, 0.14);
 }
-.nade-from small {
+.nade-own {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.nade-own input,
+.nade-own > span {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+}
+.nade-own > button:not(.spot) {
+  padding: 7px 9px;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.nade-own > button:not(.spot):hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.nade-bots {
+  margin: 18px 0 10px;
+}
+.nade-note {
+  margin: 0 0 10px;
+  color: #7dff9b;
+}
+.nade-menu .spot small {
   opacity: 0.7;
 }
 .keyhint {

@@ -71,7 +71,6 @@ import {
   orderMenu,
   isFragMode,
   MODE_NAMES,
-  NadePractice,
   placeName,
   type Vec3,
   type VoteState,
@@ -287,9 +286,9 @@ export class Game {
     this.rs = new RenderSystem(this.canvas, this.s);
     this.input = new InputManager(this.canvas);
     this.input.onUi = (a) => this.onUi(a);
-    const sim = conn.localSim;
-    if (sim?.mode instanceof NadePractice) {
-      this.nades = new NadeTrainer(sim.mode, () => sim.players.get(this.you), () => sim.time, this.hud, this.scene);
+    if (conn.nades) {
+      const names = () => this.hud.get().roster;
+      this.nades = new NadeTrainer(conn.nades, conn.nades.map, (w) => conn.nade?.(w) ?? false, { me: () => this.you, name: (id) => names().find((e) => e.id === id)?.name, others: () => names().length > 1 }, this.hud, this.scene);
       this.input.nades = true;
       this.input.rebind();
     }
@@ -971,6 +970,10 @@ export class Game {
         case 'glass':
           this.glass?.event(e, now);
           break;
+        case 'thrown':
+        case 'spot':
+          if (this.world) this.nades?.event(e, this.world, now);
+          break;
         case 'hit': {
           const p = new THREE.Vector3(e.x, e.y, e.z);
           const attacker = this.remotes.get(e.a)?.last;
@@ -1608,6 +1611,9 @@ export class Game {
       case 'nadeClear':
         this.clearNades();
         break;
+      case 'nadeSave':
+        audio.uiClick(this.nades?.save(performance.now() / 1000) ? 'click' : 'error');
+        break;
       case 'debug':
         this.hud.set({ debug: !h.debug });
         break;
@@ -1676,6 +1682,20 @@ export class Game {
   nadeGo(id: string) {
     audio.uiClick(this.nades?.go(id) ? 'click' : 'error');
     this.closeNades();
+  }
+  /** Knöpfe der Liste: teilen, übernehmen, löschen, umbenennen */
+  nadeShare(id: string) {
+    audio.uiClick(this.nades?.share(id, performance.now() / 1000) ? 'click' : 'error');
+  }
+  nadeKeep(id: string) {
+    audio.uiClick(this.nades?.keep(id) ? 'click' : 'error');
+  }
+  nadeRemove(id: string) {
+    this.nades?.remove(id);
+    audio.uiClick('click');
+  }
+  nadeRename(id: string, name: string) {
+    this.nades?.rename(id, name);
   }
   closeNades() {
     this.hud.set({ nadeMenu: false });
@@ -1851,7 +1871,7 @@ export class Game {
     this.ground?.update(wdt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
-    this.nades?.frame({ pred: this.pred, yaw: this.input.yaw, pitch: this.input.pitch, camera: this.camera, time: now / 1000, w: this.canvas.clientWidth, h: this.canvas.clientHeight, show: !this.hud.get().loading });
+    this.nades && this.world && this.nades.frame({ pred: this.pred, world: this.world, yaw: this.input.yaw, pitch: this.input.pitch, camera: this.camera, time: now / 1000, w: this.canvas.clientWidth, h: this.canvas.clientHeight, show: !this.hud.get().loading });
     this.updateDebug(now / 1000);
     const refl = this.mapR.reflection;
     const t2 = performance.now();

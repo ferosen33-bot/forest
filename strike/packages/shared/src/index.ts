@@ -39,7 +39,7 @@ export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulatio
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';
-export { NadePractice, SPOT_NEAR, type NadeSpot, type NadeThrow } from './sim/modes/NadePractice';
+export { cleanNadeName, cleanPlan, NADE_NAME_MAX, NadePractice, planSpot, scoreThrow, SPOT_NEAR, spotsNear, throwPath, type NadeSpot, type NadeWish } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';
 export { gunValue, LOOT, pickLoot } from './sim/botLoot';
 export * from './sim/teamplay';
