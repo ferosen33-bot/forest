@@ -456,5 +456,35 @@
    "Dario Barresi": "Processing",
    "Charlotte Baglioni": "Photography"
   }
+ },
+ "terrazzo": {
+  "source": "terrazzo_tiles",
+  "tile": [
+   4.0,
+   4.0
+  ],
+  "avg": [
+   172,
+   167,
+   158
+  ],
+  "authors": {
+   "Amal Kumar": "All"
+  }
+ },
+ "oak": {
+  "source": "oak_veneer_01",
+  "tile": [
+   1.83,
+   1.83
+  ],
+  "avg": [
+   161,
+   126,
+   87
+  ],
+  "authors": {
+   "Jenelle van Heerden": "All"
+  }
  }
 }

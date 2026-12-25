@@ -170,6 +170,16 @@ export const COVER_PARTS: Record<CoverPropKind, readonly VehiclePart[]> = {
     { hx: 0.33, y0: 0.4, y1: 0.63, z0: -0.2, z1: -0.1 },
   ],
   milcrate: [{ hx: 0.88, y0: 0, y1: 0.27, z0: -0.42, z1: 0.42 }],
+  sideboard: [{ hx: 1.21, y0: 0, y1: 0.68, z0: -0.25, z1: 0.25 }],
+  roundtable: [
+    { hx: 0.62, y0: 0, y1: 0.49, z0: -0.24, z1: 0.24 },
+    { hx: 0.45, y0: 0, y1: 0.49, z0: -0.45, z1: 0.45 },
+    { hx: 0.24, y0: 0, y1: 0.49, z0: -0.62, z1: 0.62 },
+  ],
+  loungechair: [
+    { hx: 0.47, y0: 0, y1: 0.55, z0: -0.44, z1: 0.52 },
+    { hx: 0.34, y0: 0.55, y1: 1.1, z0: -0.55, z1: -0.24 },
+  ],
   coffeetable: [{ hx: 0.29, y0: 0, y1: 0.39, z0: -0.59, z1: 0.59 }],
   stall: [
     { hx: 1.2, y0: 0, y1: 0.9, z0: -0.44, z1: 0.44 }, // Tisch mit Auslage
@@ -560,6 +570,9 @@ export const COVER_MAT: Record<CoverPropKind, MaterialId> = {
   toolchest: 'metal',
   milcrate: 'wood',
   coffeetable: 'wood',
+  sideboard: 'wood',
+  roundtable: 'wood',
+  loungechair: 'wood',
   stall: 'wood',
   arcade: 'metal',
   vending: 'metal',

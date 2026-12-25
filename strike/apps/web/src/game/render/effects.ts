@@ -202,7 +202,7 @@ function holeAtlas() {
 const DUST: Partial<Record<MaterialId, number>> = {
   sandstone: 0xd2bc94, sandstone_dark: 0xa89070, brick: 0xa86650, concrete: 0xb8b4ac, concrete_dark: 0x8e8a84, asphalt: 0x6e6c6a,
   plaster: 0xdcd4c4, plaster_white: 0xf0ece4, pavement: 0xaca89f, sand: 0xd0b88a, dirt: 0x7e684c, crate: 0xa88458, wood: 0x9a7448,
-  rubber: 0x3a3a3a, ice: 0xe4f2ff, snow: 0xf6f9ff, tile: 0xd8d4cc,
+  rubber: 0x3a3a3a, ice: 0xe4f2ff, snow: 0xf6f9ff, tile: 0xd8d4cc, terrazzo: 0xcac6bc, oak: 0xb99468, larch: 0x9a7a56,
 };
 
 interface Particle {

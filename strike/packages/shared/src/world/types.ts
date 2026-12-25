@@ -30,6 +30,8 @@ export type MaterialId =
   | 'basalt' // bemooster Fels (Terrarium)
   | 'forest' // Waldboden (Terrarium)
   | 'larch' // Lärchenschalung (Terrarium)
+  | 'terrazzo' // heller Terrazzoboden (Innenräume im Terrarium)
+  | 'oak' // Eichenfurnier (Lamellen, Decken, Möbel)
   | 'neon_pink'
   | 'neon_cyan'
   | 'neon_amber'
@@ -75,6 +77,8 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
   basalt: { surface: 'stone', penetrationLoss: 1 },
   forest: { surface: 'dirt', penetrationLoss: 1 },
   larch: { surface: 'wood', penetrationLoss: 0.35 },
+  terrazzo: { surface: 'stone', penetrationLoss: 1 },
+  oak: { surface: 'wood', penetrationLoss: 0.35 },
   neon_pink: { surface: 'glass', penetrationLoss: 0.3 },
   neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
   neon_amber: { surface: 'glass', penetrationLoss: 0.3 },
@@ -191,6 +195,12 @@ export type DecorKind =
   | 'growlight' // Pflanzenleuchten unter der Hallendecke, size.x × size.z
   | 'seeddoor' // runde Tresortür des Samenarchivs (Wand)
   | 'glowcaps' // Leuchtpilze an der Felswand, Rückseite an der Wand
+  | 'slatwall' // Wandverkleidung aus Eichenlamellen, pos = Mitte unten an der Wand, size.x × size.y
+  | 'mosswall' // Moosbild mit Eichenrahmen (Wand), pos = Mitte unten, size.x × size.y
+  | 'wallart' // Tafel, Bild oder Bildschirm (Wand), pos = Mitte, size.x × size.y, text = Feld im Schilder-Atlas (`lit:` leuchtet)
+  | 'wallshelf' // Wandbord mit Gläsern und Töpfen, pos = Mitte der Unterkante, size.x = Breite
+  | 'pendant' // Hängeleuchte mit Blechschirm, pos = Unterkante, size.y = Kabellänge
+  | 'ringlamp' // Leuchtring an Seilen, pos = Mitte, size.x = Halbmesser, size.y = Seillänge
   | CoverPropKind
   | InteriorKind
   | StreetPropKind;
@@ -267,6 +277,9 @@ export type CoverPropKind =
   | 'submarine'
   | 'oldgen'
   | 'microscope'
+  | 'sideboard'
+  | 'roundtable'
+  | 'loungechair'
   | ZombieModelKind
   | PlaceKind;
 
@@ -349,7 +362,16 @@ export type GardenPlaceKind =
   | 'seedshelf' // Samenarchiv: Schubladenwand
   | 'infodesk' // Empfangstresen der Kuppel
   | 'monotrain' // Magnetbahn am Bahnsteig
-  | 'jungletree'; // Urwaldbaum mit Brettwurzeln
+  | 'jungletree' // Urwaldbaum mit Brettwurzeln
+  | 'loungesofa' // Polstersofa
+  | 'slatbench' // Bank aus Eichenlatten auf Stahlfüßen
+  | 'cafebar' // Theke des Cafés mit Hockern (Gäste stehen auf der Seite +Z)
+  | 'cafeback' // Rückwand hinter der Theke
+  | 'workdesk' // Schreibtisch mit Bildschirm
+  | 'officechair'
+  | 'labcabinet' // Laborschrank mit Glastüren
+  | 'vitrine' // Schaukasten
+  | 'planttub'; // Pflanzkübel für Raumecken
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';
 export const INTERIOR_PROPS: Record<InteriorKind, readonly [number, number, number]> = {
@@ -510,7 +532,11 @@ export interface MapFloor {
   roof?: number;
   /** Wohnraum: glatte Decke ohne Träger und Lüftungskanal */
   smooth?: boolean;
+  /** Ausgebauter Innenraum: eigene Decke, Sockel und Wandverkleidung (apps/web/src/game/render/gardenRooms.ts) */
+  room?: RoomStyle;
 }
+/** Labor und Technik · Empfang · Café · Ausstellung */
+export type RoomStyle = 'lab' | 'foyer' | 'cafe' | 'expo';
 
 export interface MapDef {
   id: string;

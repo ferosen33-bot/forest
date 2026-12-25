@@ -15,7 +15,8 @@ describe('Boden- und Wand-Decals', () => {
       solids.some((b) => x > b.min.x + 0.003 && x < b.max.x - 0.003 && y > b.min.y + 0.003 && y < b.max.y - 0.003 && z > b.min.z + 0.003 && z < b.max.z - 0.003);
 
     it(`${info.id}: Boden- und Wandmotive vorhanden, deterministisch`, () => {
-      expect(decals.filter((d) => d.n[1] === 1).length).toBeGreaterThan(60);
+      // ausgebaute Räume (Terrarium) bleiben sauber, deshalb insgesamt weniger als auf den anderen Maps
+      expect(decals.filter((d) => d.n[1] === 1).length).toBeGreaterThan(map.floors?.some((f) => f.room) ? 40 : 60);
       expect(decals.filter((d) => d.n[1] === 0).length).toBeGreaterThan(20);
       expect(planDecals(map, spots)).toEqual(decals);
     });

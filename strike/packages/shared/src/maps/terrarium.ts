@@ -1,5 +1,5 @@
 import type { Vec3 } from '../math';
-import type { Decor } from '../world/types';
+import type { Decor, RoomStyle } from '../world/types';
 import { MapBuilder, type Area } from './builder';
 
 /**
@@ -24,26 +24,26 @@ export const domeHeight = (d: number, D: { r: number; y: number; h: number } = D
 
 export function buildTerrarium() {
   const b = new MapBuilder({ id: 'terrarium', name: 'TERRARIUM', subtitle: 'Regenwald unter Glas', mode: 'bomb', theme: 'garden', half: 64 });
-  const upper = (x0: number, z0: number, x1: number, z1: number, mat: Area['mat'] = 'larch', smooth = true): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, smooth });
-  const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'tile', base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, smooth: true });
-  const hall = (x0: number, z0: number, x1: number, z1: number, roof: number, mat: Area['mat'] = 'tile', cap = 1.2, smooth = true): Area => ({ x0, z0, x1, z1, roof, mat, base: 'plaster_white', roofMat: 'plaster_white', cap, rise: 1.5, smooth });
+  const upper = (x0: number, z0: number, x1: number, z1: number, room: RoomStyle, mat: Area['mat'] = 'terrazzo'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, room });
+  const stairwell = (x0: number, z0: number, x1: number, z1: number, room: RoomStyle): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'terrazzo', base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, room });
+  const hall = (x0: number, z0: number, x1: number, z1: number, roof: number, room?: RoomStyle, cap = 1.2, mat: Area['mat'] = room ? 'terrazzo' : 'tile'): Area => ({ x0, z0, x1, z1, roof, mat, base: 'plaster_white', roofMat: 'plaster_white', cap, rise: 1.5, room });
   const areas: Area[] = [
     { x0: -16, z0: 44, x1: 16, z1: 62, mat: 'pavement' }, // Angreifer: Bahnhof der Magnetbahn
     { x0: -10, z0: 30, x1: 10, z1: 44, mat: 'pavement' }, // Vorplatz
-    hall(-10, 18, 10, 30, 4.4, 'tile', 2.6), // Foyer
+    hall(-10, 18, 10, 30, 4.4, 'foyer', 2.6), // Foyer
     { x0: -22, z0: -12, x1: 22, z1: 12, mat: 'forest', noSidewalk: true, rise: 7 }, // Kuppel
     { x0: -16, z0: -18, x1: 16, z1: 18, mat: 'forest', noSidewalk: true, rise: 7 },
     { x0: -52, z0: 48, x1: -16, z1: 58, mat: 'pavement' }, // Westweg
     { x0: -52, z0: 2, x1: -38, z1: 48, mat: 'pavement' }, // Promenade
     { x0: -56, z0: -28, x1: -28, z1: 2, mat: 'concrete', noSidewalk: true }, // A Wasserwerk
-    hall(-38, 4, -22, 12, 3.8, 'larch', 3.6), // Café zwischen Promenade und Kuppel
-    hall(-28, -12, -22, -4, UP + ROOM), // Schleuse West, darüber der Übergang
-    hall(16, 48, 40, 56, 3.4, 'tile', 2), // Samenarchiv
-    hall(40, 24, 52, 56, 4.6, 'tile', 1.6), // Keimhalle
+    hall(-38, 4, -22, 12, 3.8, 'cafe', 3.6, 'larch'), // Café zwischen Promenade und Kuppel
+    hall(-28, -12, -22, -4, UP + ROOM, 'lab'), // Schleuse West, darüber der Übergang
+    hall(16, 48, 40, 56, 3.4, 'lab', 2), // Samenarchiv
+    hall(40, 24, 52, 56, 4.6, 'lab', 1.6), // Keimhalle
     { x0: 42, z0: -4, x1: 52, z1: 24, mat: 'pavement' }, // Lichtgang
-    hall(26, -34, 56, -4, UP + ROOM + 0.6, 'tile', 1.2, false), // B Hydrokultur
-    hall(22, -12, 26, -4, UP + ROOM), // Schleuse Ost
-    hall(-6, -30, 6, -18, 4.4, 'tile', 2.6), // Nordschleuse
+    hall(26, -34, 56, -4, UP + ROOM + 0.6), // B Hydrokultur
+    hall(22, -12, 26, -4, UP + ROOM, 'lab'), // Schleuse Ost
+    hall(-6, -30, 6, -18, 4.4, 'lab', 2.6), // Nordschleuse
     { x0: -12, z0: -46, x1: 12, z1: -30, mat: 'pavement' }, // Innenhof
     { x0: -18, z0: -62, x1: 18, z1: -46, mat: 'pavement' }, // Verteidiger: Zentrale
     { x0: -48, z0: -58, x1: -18, z1: -50, mat: 'pavement' }, // Nordweg
@@ -51,14 +51,14 @@ export function buildTerrarium() {
     { x0: 18, z0: -58, x1: 50, z1: -50, mat: 'pavement' }, // Anlieferung
     { x0: 40, z0: -50, x1: 50, z1: -34, mat: 'pavement' },
     // Ausstellung über dem Foyer-Flügel, Zugang zum Baumwipfelpfad
-    stairwell(10, 28, 14, 44),
-    upper(10, 18, 20, 28),
+    stairwell(10, 28, 14, 44, 'expo'),
+    upper(10, 18, 20, 28, 'expo', 'larch'),
     // Leitstand der Verteidiger über A
-    stairwell(-24, -38, -12, -34),
-    upper(-36, -38, -24, -28, 'tile'),
+    stairwell(-24, -38, -12, -34, 'lab'),
+    upper(-36, -38, -24, -28, 'lab'),
     // Labor der Verteidiger, Zugang zum Baumwipfelpfad
-    stairwell(12, -46, 16, -30),
-    upper(10, -30, 20, -18, 'tile'),
+    stairwell(12, -46, 16, -30, 'lab'),
+    upper(10, -30, 20, -18, 'lab'),
   ];
   b.layout(areas, { mats: ['plaster_white', 'concrete', 'plaster_white', 'larch'], hMin: 7, hMax: 9.5, trim: 'concrete', sidewalk: { mat: 'pavement', curb: 'concrete_dark', minWidth: 14 } }, 'pavement');
 
@@ -302,41 +302,94 @@ export function buildTerrarium() {
   };
   put(0, [
     // Café: Theke vor der Rückwand, Tische an den Fenstern
-    ['backbar', -31.6, 11.72, S],
-    ['barcounter', -31.6, 9.6, N],
+    ['cafeback', -31.6, 11.72, S],
+    ['cafebar', -31.6, 9.7, S],
     ['cafeset', -36.4, 10, N],
     ['cafeset', -24.2, 5.6, N],
+    ['slatbench', -29.6, 4.28, N],
     ['chalkboard', -38.9, 7.8, E],
+    ['planttub', -22.75, 7.9, N],
     // Foyer: Wartebereiche beiderseits der Theke
-    ['sofa', -9.5, 24.6, W2],
-    ['coffeetable', -8.1, 24.6, N],
-    ['armchair', -6.7, 24.6, E],
-    ['sofa', 9.2, 23.6, E],
-    ['coffeetable', 7.8, 23.6, N],
-    ['vending', 9.3, 26.6, E],
+    ['loungesofa', -9.4, 24, W2],
+    ['roundtable', -7.6, 24, N],
+    ['loungechair', -5.9, 25, E],
+    ['loungesofa', 9.1, 23.2, E],
+    ['roundtable', 7.3, 23.2, N],
+    ['vending', 9.2, 26.6, E],
+    ['planttub', -9.4, 29.2, N],
+    ['planttub', 9.2, 29.2, N],
+    ['planttub', -9.4, 18.8, N],
     // Nordschleuse
-    ['bench', 5.4, -24, E],
+    ['slatbench', 5.7, -24, E],
     ['vending', -5.6, -21.4, W2],
   ]);
   put(UP, [
     // Leitstand über A
     ['controldesk', -33.9, -28.8, S],
-    ['armchair', -33.9, -30.2, N],
-    ['desk', -35.4, -33.6, W2],
-    ['cabinet', -30.6, -37.6, N],
+    ['officechair', -33.9, -29.75, N],
+    ['workdesk', -35.6, -33.6, W2],
+    ['officechair', -34.7, -33.6, E],
+    ['sideboard', -29.4, -37.72, N],
+    ['labcabinet', -34.6, -37.74, N],
+    ['planttub', -35.6, -37.6, N],
     // Labor
-    ['labbench', 16.8, -24, W2],
-    ['cabinet', 19.6, -28, E],
-    ['desk', 19.4, -20.4, E],
+    ['labbench', 16.6, -24, W2],
+    ['labcabinet', 19.74, -28.4, E],
+    ['labcabinet', 19.74, -27.1, E],
+    ['sideboard', 19.72, -24.4, E],
+    ['workdesk', 19.6, -21.4, E],
+    ['officechair', 18.7, -21.4, W2],
+    ['sideboard', 10.28, -25.4, W2],
+    ['planttub', 19.5, -18.8, N],
     // Ausstellung
     ['seedshelf', 19.6, 20.8, E],
     ['seedshelf', 19.6, 25.2, E],
     ['seedshelf', 17.5, 18.68, N],
-    ['bench', 16.4, 23, W2],
-    ['table_round', 11.4, 20.6, N],
-    ['stool', 11.4, 21.6, N],
+    ['slatbench', 13.4, 25.6, N],
+    ['vitrine', 15.6, 23, W2],
+    ['vitrine', 12.4, 21.6, W2],
+    ['planttub', 19.4, 27.3, N],
   ]);
-  for (const [x, z, yaw] of [[16.35, -22.9, 2], [17.3, -25.2, -1.2]]) b.decor('microscope', x, UP + 1, z, { yaw });
+  for (const [x, z, yaw] of [[16.15, -22.9, 2], [17.1, -25.2, -1.2]]) b.decor('microscope', x, UP + 1, z, { yaw });
+
+  // --- Wände und Leuchten der Innenräume (ohne Kollision, höchstens 6 cm tief oder über Kopfhöhe) ---
+  const onWall = (kind: Decor['kind'], x: number, y: number, z: number, yaw: number, w: number, h: number, text?: string) => b.decor(kind, x, y, z, { yaw, size: { x: w, y: h, z: 0 }, ...(text ? { text } : {}) });
+  const hang = (kind: 'pendant' | 'ringlamp', x: number, y: number, z: number, r: number, drop: number) => b.decor(kind, x, y, z, { size: { x: r, y: drop, z: 0 } });
+  // Foyer
+  onWall('mosswall', -10, 1, 24, W2, 6.4, 2.6);
+  onWall('slatwall', -10, 0.1, 19.4, W2, 2.6, 4.2);
+  onWall('slatwall', -10, 0.1, 28.5, W2, 2.4, 4.2);
+  onWall('slatwall', 9.7, 0.1, 24, E, 11.2, 4.2);
+  onWall('wallart', 9.66, 2.05, 23.2, E, 2.6, 1.62, 'lit:plan');
+  onWall('wallart', 9.66, 1.95, 20, E, 1.2, 0.74, 'lit:climate');
+  hang('ringlamp', 0, 3.3, 22.8, 2.3, 1.1);
+  hang('ringlamp', 0, 3.75, 22.8, 1.2, 0.65);
+  // Café
+  onWall('slatwall', -30.2, 0.1, 4, N, 13.4, 3.6);
+  onWall('wallart', -27.2, 2.2, 4.04, N, 0.96, 1.44, 'board');
+  onWall('wallart', -32.4, 2.2, 4.04, N, 0.8, 1.06, 'herb0');
+  onWall('wallart', -33.6, 2.2, 4.04, N, 0.8, 1.06, 'herb1');
+  for (const x of [-33.4, -32.2, -31, -29.8]) hang('pendant', x, 2.35, 9.7, 0.17, 1.4);
+  hang('pendant', -36.4, 2.2, 10, 0.24, 1.55);
+  hang('pendant', -24.2, 2.2, 5.6, 0.24, 1.55);
+  // Ausstellung: Pflanzenblätter an der Wand, Leuchten über den Schaukästen
+  [0, 1, 2, 3].forEach((i) => onWall('wallart', 10, UP + 1.62, 19.8 + i * 1.5, W2, 1.05, 1.4, `herb${i}`));
+  onWall('wallart', 16.6, UP + 1.7, 28, S, 3.2, 1.5, 'plan');
+  for (const [x, z] of [[15.6, 23], [12.4, 21.6]]) hang('pendant', x, UP + 2.25, z, 0.24, 0.9);
+  // Leitstand
+  onWall('wallart', -36, UP + 1.95, -33.6, W2, 3.4, 1.9, 'lit:plan');
+  onWall('wallart', -36, UP + 1.95, -36.2, W2, 1.3, 0.8, 'lit:climate');
+  onWall('wallart', -36, UP + 1.95, -31, W2, 1.3, 0.8, 'lit:algaeScreen');
+  onWall('wallshelf', -29.4, UP + 1.5, -38, N, 2, 0.4);
+  // Labor
+  onWall('wallart', 10, UP + 1.6, -21.6, W2, 2.6, 1.3, 'white');
+  onWall('wallshelf', 10, UP + 1.5, -25.4, W2, 2, 0.4);
+  onWall('wallart', 10, UP + 1.65, -28.4, W2, 0.9, 1.2, 'herb2');
+  onWall('wallart', 20, UP + 1.95, -21.4, E, 1.5, 0.93, 'lit:trend');
+  onWall('wallshelf', 20, UP + 1.55, -24.4, E, 2.2, 0.4);
+  // Nordschleuse und Durchgänge
+  onWall('mosswall', 6, 1.1, -24, E, 4, 2.1);
+  onWall('wallart', -6, 1.9, -25.4, W2, 2.2, 1.4, 'plan');
 
   b.spawnGrid(1, 0, 56, 0, 5, 2, 1.8); // 4 m hinter der Mitte des Bahnhofs: gleicht die kurzen Wege durch die Kuppel aus
   b.spawnGrid(2, 0, -52, Math.PI, 5, 2, 1.8);
@@ -417,7 +470,7 @@ export function buildTerrarium() {
   b.callout('Anlieferung', 18, -58, 50, -34);
 
   b.streetFurniture(['trashcan', 'utility_box']);
-  // Spinde und Regale nur in Nordschleuse, Leitstand, Labor und Keimhalle
-  b.furnishInteriors({ kinds: ['shelf', 'locker'], rooms: (a) => ((a.y ?? 0) === UP && a.z1 !== 28) || a.x0 >= 40 || (a.z1 === -18 && a.x0 === -6) });
+  // Spinde und Regale nur in der Keimhalle
+  b.furnishInteriors({ kinds: ['shelf', 'locker'], rooms: (a) => a.x0 >= 40 });
   return b.def;
 }

@@ -5,7 +5,7 @@ import { AMBIENT_TIME } from './ambient';
 import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gardenMaterials';
 import { hedgeMaterial } from './hedge';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
-import { atlasCell, atlasTexture, clothTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
+import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
 /**
  * Sammelt die Teile der unverwechselbaren Orte (places.ts) map-weit je Material und fasst sie zu je einem Mesh zusammen:
@@ -29,10 +29,13 @@ export type PlaceMat =
   | 'mesh' // Maschendraht
   | 'icy' // klares Eis, in dem etwas eingefroren ist
   | 'hedge' // dichtes Laub
+  | 'stoff' // Möbelstoff, Webmuster
+  | 'akustik' // Akustikdecke im 60-cm-Raster
+  | 'leaf' // Blatt einer Topfpflanze, beidseitig
   | GardenMat // Wasser, Algen, Kuppelglas
   | 'glass';
 
-const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', ...GARDEN_MATS]);
+const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'leaf', ...GARDEN_MATS]);
 export type Col = number | readonly [number, number, number];
 const rgb = (c: Col, k = 1): [number, number, number] => {
   if (typeof c !== 'number') return [c[0] * k, c[1] * k, c[2] * k];
@@ -90,6 +93,15 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
       break;
     case 'kachel':
       m = std({ roughness: 0.18, map: kachelTexture() });
+      break;
+    case 'stoff':
+      m = std({ roughness: 0.97, map: fabricTexture() });
+      break;
+    case 'akustik':
+      m = std({ roughness: 0.95, map: ceilingTexture() });
+      break;
+    case 'leaf':
+      m = std({ roughness: 0.55, side: THREE.DoubleSide });
       break;
     case 'hedge':
       m = hedgeMaterial().clone();
@@ -156,7 +168,7 @@ export class PlaceKit {
   }
 
   private scale(mat: PlaceMat) {
-    return mat === 'zellige' || mat === 'kachel' ? 1.6 : OWN.has(mat) ? 2 : matScale(mat as MaterialId);
+    return mat === 'zellige' || mat === 'kachel' ? 1.6 : mat === 'akustik' ? 2.4 : OWN.has(mat) ? 2 : matScale(mat as MaterialId);
   }
 
   /** Quader: Mitte x/z, Unterkante y; UVs in Metern der jeweiligen Oberfläche. `rot` dreht um die eigene Mitte. */

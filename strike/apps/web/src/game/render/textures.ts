@@ -38,6 +38,8 @@ const PHOTO: Partial<Record<MaterialId, { key: string; tint?: number; dielectric
   basalt: { key: 'basalt' },
   forest: { key: 'forest' },
   larch: { key: 'larch' },
+  terrazzo: { key: 'terrazzo' },
+  oak: { key: 'oak' },
 };
 
 /** Meter pro Texturkachel (für Weltkoordinaten-UVs) */
@@ -92,6 +94,8 @@ export const MAT_SPECS: Record<MaterialId, MatSpec> = {
   pavement: { color: C(0xa8a49c), color2: C(0x8c8880), pattern: 'tiles', scale: 1.8, roughness: 0.85, metalness: 0, bump: 0.8 },
   basalt: { color: C(0x55584c), color2: C(0x3f4238), pattern: 'noise', scale: 3, roughness: 0.92, metalness: 0, bump: 1.2 },
   larch: { color: C(0xb08a62), color2: C(0x8a6844), pattern: 'planks', scale: 2.5, roughness: 0.75, metalness: 0, bump: 0.7 },
+  terrazzo: { color: C(0xd1cec6), color2: C(0xb4b1a8), pattern: 'tiles', scale: 2, roughness: 0.4, metalness: 0, bump: 0.3 },
+  oak: { color: C(0xa17e57), color2: C(0x8a6a46), pattern: 'planks', scale: 1.83, roughness: 0.6, metalness: 0, bump: 0.4 },
   forest: { color: C(0x5c5a36), color2: C(0x453f28), pattern: 'noise', scale: 3, roughness: 0.97, metalness: 0, bump: 1 },
   neon_pink: { color: C(0xff3ea8), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },
   neon_cyan: { color: C(0x31e6ff), pattern: 'emissive', scale: 2, roughness: 0.3, metalness: 0, bump: 0, emissive: 2.6 },
@@ -427,6 +431,7 @@ const FLOOR: Partial<Record<MaterialId, FloorOpts>> = {
   dirt: { anti: true, dirt: 0.5, joints: 0 },
   snow: { anti: true, dirt: 0.25, joints: 0 },
   tile: { anti: false, dirt: 0.8, joints: 0 },
+  terrazzo: { anti: false, dirt: 0.25, joints: 0 },
   pavement: { anti: false, dirt: 0.8, joints: 0 },
 };
 
@@ -585,6 +590,11 @@ vec3 wSc = vec3(0.046, 0.048, 0.051) * mix(1.0, dot(sampledDiffuseColor.rgb, vec
 #endif
 sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, wSc, wSteel);
 #endif
+#ifdef W_LAYER
+// frisch gestrichener Innenraum: Fotofarbe fast ganz auf ihren Mittelwert ziehen
+float wTidy = clamp(vWEdge.w - 1.0, 0.0, 1.0);
+sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, vMapUv, 12.0), 0.82 * wTidy);
+#endif
 diffuseColor *= sampledDiffuseColor;
 #endif
 // Breite eines Bildpunkts auf der Fläche (m). Muster, die feiner sind, würden bei jeder Kamerabewegung flimmern:
@@ -605,7 +615,9 @@ float wStreak = wNoise(vec3(wU * 4.2, wD * 0.18, 2.3)) * wNoise(vec3(wU * 0.85 +
 float wReach = 1.5 + 5.5 * wNoise(vec3(wU * 0.37, 0.0, 11.0));
 float wRain = wVert * wTall * max(smoothstep(0.1, 0.36, wStreak) * (1.0 - smoothstep(0.1, wReach, wD)), 0.55 * (1.0 - smoothstep(0.05, 0.45, wD)));
 #ifdef W_LAYER
-wRain *= 1.0 - 0.9 * vWEdge.w; // keine Regenspuren in Räumen
+wRain *= 1.0 - 0.9 * min(vWEdge.w, 1.0); // keine Regenspuren in Räumen
+wMacro = mix(wMacro, 0.6, wTidy);
+wGrime *= 1.0 - 0.9 * wTidy;
 #endif
 diffuseColor.rgb *= mix(0.84, 1.1, wMacro) * (1.0 - 0.38 * wGrime);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.45), wRain);

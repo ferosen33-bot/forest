@@ -5,7 +5,7 @@ import { COVER_PARTS, isCoverProp, PLACE_KINDS } from '../src/maps/coverProps';
 /** Von Hand gestellte Einrichtung: Möbel, Marktstände, Fässer (Fahrzeuge usw. prüft apps/web/test/vehicle.test.ts) */
 const KINDS: string[] = ['table_round', 'stool', 'bench', 'daybed', 'cabinet', 'pot', 'basket', 'winebarrel', 'desk', 'armchair', 'sofa', 'toolchest', 'milcrate', 'coffeetable', 'stall', 'arcade', 'vending',
   // unverwechselbare Orte
-  'torii', 'marketgate', 'toro', 'shrine', 'komainu', 'maneki', 'claw', 'turnstile', 'scooter', 'tuktuk', 'barcounter', 'backbar', 'fountain', 'fuelpump', 'ruins', 'pharaoh', 'jars', 'foodcart', 'cafeset', 'chalkboard', 'hookah',
+  'torii', 'marketgate', 'toro', 'shrine', 'komainu', 'maneki', 'claw', 'turnstile', 'scooter', 'tuktuk', 'barcounter', 'backbar', 'fountain', 'fuelpump', 'ruins', 'pharaoh', 'jars', 'foodcart', 'cafeset', 'chalkboard', 'hookah', 'sideboard', 'roundtable', 'loungechair',
   'fisher', 'press', 'lathe', 'bunk', 'mammoth', 'submarine', 'oldgen', 'tram', 'metrocar', 'carousel', 'steamloco', 'watertower', 'wreck', 'wreckwing',
   ...PLACE_KINDS];
 

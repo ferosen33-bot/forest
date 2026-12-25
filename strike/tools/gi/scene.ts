@@ -27,7 +27,7 @@ const ALBEDO: Partial<Record<MaterialId, [number, number, number]>> = {
   brick: [0.275, 0.137, 0.084], wood: [0.119, 0.073, 0.043], crate: [0.154, 0.132, 0.106], metal: [0.12, 0.11, 0.1], metal_dark: [0.09, 0.075, 0.065],
   container_red: [0.2, 0.03, 0.02], container_blue: [0.02, 0.07, 0.17], container_green: [0.03, 0.12, 0.04], container_yellow: [0.35, 0.22, 0.03],
   snow: [0.6, 0.6, 0.61], ice: [0.4, 0.5, 0.55], dirt: [0.177, 0.107, 0.05], sand: [0.379, 0.305, 0.161], rubber: [0.014, 0.015, 0.018],
-  pavement: [0.215, 0.176, 0.134], basalt: [0.15, 0.144, 0.093], forest: [0.279, 0.242, 0.109], larch: [0.21, 0.133, 0.082], hazard: [0.25, 0.2, 0.03],
+  pavement: [0.215, 0.176, 0.134], basalt: [0.15, 0.144, 0.093], forest: [0.279, 0.242, 0.109], larch: [0.21, 0.133, 0.082], terrazzo: [0.43, 0.393, 0.352], oak: [0.36, 0.21, 0.1], hazard: [0.25, 0.2, 0.03],
 };
 
 export interface Lamp {

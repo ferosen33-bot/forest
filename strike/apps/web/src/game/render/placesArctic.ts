@@ -92,13 +92,14 @@ function flask(k: PlaceKit, x: number, y: number, z: number, h: number, c: Col) 
 }
 const labbench: Draw = (k, _d, seed) => {
   k.box('plain', 0, 0, 0, 3.8, 0.1, 1.8, 0x2a3034);
-  k.box('blech', 0, 0.1, 0, 3.94, 0.83, 1.94, WHITE);
+  const body = k.theme === 'garden' ? 'plain' : 'blech';
+  k.box(body, 0, 0.1, 0, 3.94, 0.83, 1.94, WHITE);
   for (const s of [-1, 1])
     for (let i = 0; i < 4; i++) {
       const x = -1.47 + i * 0.98;
       for (let j = 0; j < (i % 2 ? 1 : 3); j++) {
         const h = i % 2 ? 0.72 : 0.22;
-        k.box('blech', x, 0.16 + j * 0.245, s * 0.972, 0.9, h, 0.012, i % 2 ? 0x9ac4d2 : 0xf4f6f6);
+        k.box(body, x, 0.16 + j * 0.245, s * 0.972, 0.9, h, 0.012, i % 2 ? (body === 'plain' ? 0xa9bba8 : 0x9ac4d2) : 0xf4f6f6);
         k.box('chrome', x, 0.16 + j * 0.245 + h * 0.72, s * 0.99, 0.26, 0.018, 0.02, STEEL);
       }
     }

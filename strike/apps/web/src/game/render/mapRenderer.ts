@@ -9,7 +9,8 @@ import type { GiVolume } from './gi/volume';
 import { ProbeMaps } from './gi/probes';
 import { planProbes } from './gi/probePlan';
 import { buildTrees, isTree, planTrees } from './trees';
-import { LINING, planLinings } from './roomWalls';
+import { drawRooms, roomAt } from './gardenRooms';
+import { LINING, planLinings, type Lining } from './roomWalls';
 import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
 import { atlasTheme } from './placeTextures';
@@ -99,7 +100,7 @@ export class GeoBuf {
     const lo = ax ? p.z - w.min.z : p.x - w.min.x,
       hi = ax ? w.max.z - p.z : w.max.x - p.x;
     this.lay.push(f.seed, f.damage, f.band, f.floor);
-    this.edge.push(f.open[0] ? lo : 100, f.open[1] ? hi : 100, f.open[2] ? w.max.y - p.y : 100, f.inside ? 1 : 0);
+    this.edge.push(f.open[0] ? lo : 100, f.open[1] ? hi : 100, f.open[2] ? w.max.y - p.y : 100, f.tidy ? 2 : f.inside ? 1 : 0);
     this.band.push(w.plan.bandColor.r, w.plan.bandColor.g, w.plan.bandColor.b);
   }
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3, color: THREE.Color, uvAxes: [number, number], uvOffset = 0) {
@@ -995,6 +996,7 @@ export class MapRenderer {
       // Silhouette), Drehung in 90°-Schritten. Ohne Modell werden die Kollisionskörper selbst gezeichnet.
       let canopy: THREE.BufferGeometry | null = null;
       const places = new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
+      if (this.map.floors.some((f) => f.room)) drawRooms(places, this.map, this.linings);
       for (const d of this.propBrushes.vehicles) {
         drawPlace(places, d); // Läden, Garküchen, Tankstelle … (places.ts), bei Modellen nur Ergänzungen
         if (!isCoverProp(d.kind) || (PLACE_KINDS as readonly string[]).includes(d.kind)) continue;
@@ -1242,6 +1244,8 @@ export class MapRenderer {
     this.disposables.push(ev);
   }
 
+  /** Innenputz-Flächen, daran richten sich Sockel und Verkleidung aus (gardenRooms.ts) */
+  private linings: Lining[] = [];
   private buildGeometry() {
     const bufs = new Map<MaterialId, GeoBuf>();
     let curExt: [number, number] = [0, 0];
@@ -1351,7 +1355,8 @@ export class MapRenderer {
     if (lining && skins[lining]) {
       const side = wallBufs.get(lining) ?? new GeoBuf(skinScale(skins[lining]!), true);
       wallBufs.set(lining, side);
-      for (const l of planLinings(this.map.brushes, wallIndex, this.map.theme)) {
+      this.linings = planLinings(this.map.brushes, wallIndex, this.map.theme, (x, y, z) => !!roomAt(this.map, x, y, z));
+      for (const l of this.linings) {
         side.extCur = [l.floor, l.top];
         side.wallCur = { plan: l.plan, min: V(-1e3, l.floor, -1e3), max: V(1e3, l.top, 1e3) };
         side.quad(...l.quad, l.n, l.plan.color, Math.abs(l.n.x) > 0.5 ? [2, 1] : [0, 1]);

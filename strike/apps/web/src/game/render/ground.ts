@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Brush, type MapDef, type ThemeId } from '@strike/shared';
 import { Solids } from './facades';
+import { roomAt } from './gardenRooms';
 import { snowAttributes } from './snow';
 import { MAT_SPECS, surfaceMaterial } from './textures';
 
@@ -162,7 +163,7 @@ export function planGround(map: MapDef, detail = 1): GroundPlan {
   /** Kleinkram nur auf freiem, ebenem Boden; die ganze Grundfläche (±0,15 m) muss frei sein */
   const putLitter = (k: number[], x: number, z: number, y0: number, roofOk: boolean) => {
     const g = s.ground(x, z, y0 + 0.3);
-    if (g === -Infinity || g < y0 - 0.02 || !freeFloor(s, x, g, z) || (!roofOk && roofs.over(x, g, z))) return;
+    if (g === -Infinity || g < y0 - 0.02 || !freeFloor(s, x, g, z) || (!roofOk && roofs.over(x, g, z)) || roomAt(map, x, g + 0.5, z)) return;
     for (const [ox, oz] of [[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]]) if (!freeFloor(s, x + ox, g, z + oz)) return;
     const kind = pickKind(rnd(...k, 61));
     litter.push({ kind, x, y: g, z, rot: rnd(...k, 62) * Math.PI * 2, s: 0.7 + rnd(...k, 63) * 0.45, shade: rnd(...k, 64) });

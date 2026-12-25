@@ -118,6 +118,8 @@ export interface WallFace {
   /** Boden vor der Wand */
   floor: number;
   inside: boolean;
+  /** ausgebauter Innenraum: sauber gestrichen, keine Flecken und Schäden */
+  tidy?: boolean;
   /** frei stehende Kanten dieser Seite: linke/rechte Kante (entlang der Wand-Achse min/max) und Oberkante */
   open: [boolean, boolean, boolean];
 }

@@ -4,6 +4,7 @@ import { matScale, surfaceMaterial } from './textures';
 import { loadTexture } from './assets';
 import { declash } from './declash';
 import { roofReach } from './roofs';
+import { insideRoom } from './gardenRooms';
 import { LINING } from './roomWalls';
 import { signGeometry, signMaterial } from './signs';
 import { PANE_GLSL, type PanePlane } from './glass';
@@ -1218,6 +1219,16 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
   /** Öffnungen der Lüftungsrohre auf den Dächern (Dampf in ambient.ts) */
   const vents: [number, number, number][] = [];
   roofDressing(map, style, W, out, reach, vents);
+  // Ausgebaute Innenräume (gardenRooms.ts): keine Türen, Fenster, Rolltore und Kabel der Straßenseite
+  if (map.floors.some((f) => f.room)) {
+    const free = (p: readonly number[]) => !insideRoom(map, p);
+    const drop = <T>(l: T[], at: (o: T) => readonly number[]) => l.splice(0, l.length, ...l.filter((o) => free(at(o))));
+    drop(out, (b) => b.min.map((v, i) => (v + b.max[i]) / 2));
+    drop(spots, (s) => s.a.map((v, i) => (v + s.b[i]) / 2 + s.n[i] * 0.1 + (i === 1 ? 1 : 0)));
+    drop(signs, (s) => s.c);
+    drop(halos, (h) => h.c);
+    drop(vents, (v) => v);
+  }
   return { boxes: trimToSolids(out, [...solidList, ...map.dynamics]), spots, signs, halos, vents };
 }
 

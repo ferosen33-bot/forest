@@ -115,6 +115,10 @@ const PROPS = {
   foodcart: { src: 'foodcart.glb', fit: 'meters', height: 2.35, embed: true, glow: true, opaque: true, simplify: 0.35, error: 0.004 },
   cafeset: { src: 'outdoor_table_chair_set_01/outdoor_table_chair_set_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.6 },
   chalkboard: { src: 'standing_chalkboard_01/standing_chalkboard_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.5 },
+  // Moderne Möbel im Terrarium (Poly Haven, CC0)
+  sideboard: { src: 'modern_wooden_cabinet/modern_wooden_cabinet.gltf', fit: 'meters', tex: 1024, embed: true, simplify: 0.22, error: 0.004 },
+  roundtable: { src: 'coffee_table_round_01/coffee_table_round_01.gltf', fit: 'meters', tex: 512, embed: true, simplify: 0.6 },
+  loungechair: { src: 'mid_century_lounge_chair/mid_century_lounge_chair.gltf', fit: 'meters', tex: 1024, embed: true, simplify: 0.7 },
   // Unverwechselbare Orte auf Ironworks und Frostline. lift: Modell um so viele Meter anheben (steht auf einem Podest oder
   // Gestell, das places.ts zeichnet), tint: Farbfaktor für Vorlagen ohne Textur bzw. zu dunkle Texturen
   fisher: { src: 'fisher.glb', fit: 'meters', length: 7.6, lift: 0.5, embed: true, opaque: true, glass: true, simplify: 0.8 },

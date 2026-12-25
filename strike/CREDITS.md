@@ -58,6 +58,8 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 | basalt (Fels im Terrarium) | Mossy Rock | Rob Tuytel |
 | forest (Waldboden im Terrarium) | Forest Ground 01 | Rob Tuytel |
 | larch (Lärchenschalung im Terrarium) | Wooden Planks | Dario Barresi, Charlotte Baglioni |
+| terrazzo (Innenräume im Terrarium, aufgehellt) | Terrazzo Tiles | Amal Kumar |
+| oak (Eiche im Terrarium) | Oak Veneer 01 | Jenelle van Heerden |
 | under_brick_tan (Mauerwerk unter Putz) | Brick Wall 02 | Dimitrios Savva |
 | under_brick_old (Mauerwerk unter Putz) | Red Brick Plaster Patch 02 | Rob Tuytel |
 | under_rust (Rost unter Lack) | Rust Coarse 01 | Dimitrios Savva, Rico Cilliers |
@@ -197,6 +199,9 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Garwagen (`foodcart`, Dustfront) | „Street Food Vendor Challenge - Kokorec“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/street-food-vendor-challenge-kokorec-141db37d07fc4ccba84ab5f38a8181b5 |
 | Brunnen (`fountain`, Dustfront) | „Mediterranean Village Fountain“ | Stuffin3D.com (https://sketchfab.com/noobozkurt) | CC0 | https://sketchfab.com/3d-models/mediterranean-village-fountain-90a20b2a64ad45c78e4a36f6b5e7a50d |
 | Cafétisch mit Stühlen (`cafeset`, Dustfront) | „Outdoor Table Chair Set 01“ | James Ray Cock | CC0 | https://polyhaven.com/a/outdoor_table_chair_set_01 |
+| Anrichte (`sideboard`, Terrarium) | „Modern Wooden Cabinet“ | Patrik Pangerl | CC0 | https://polyhaven.com/a/modern_wooden_cabinet |
+| Runder Tisch (`roundtable`, Terrarium) | „Coffee Table Round 01“ | Ulan Cabanilla | CC0 | https://polyhaven.com/a/coffee_table_round_01 |
+| Sessel (`loungechair`, Terrarium) | „Mid Century Lounge Chair“ | Kuutti Siitonen | CC0 | https://polyhaven.com/a/mid_century_lounge_chair |
 | Aufsteller (`chalkboard`, Dustfront; Tafeltext selbst gezeichnet) | „Standing Chalkboard 01“ | ParzivalCG | CC0 | https://polyhaven.com/a/standing_chalkboard_01 |
 | Fischkutter (`fisher`, Ironworks) | „Fisher boat“ | Batuhan13 (https://sketchfab.com/Batuhan13) | CC BY 4.0 | https://sketchfab.com/3d-models/fisher-boat-385b039e95754dca8d8c045ed0c515cf |
 | Hydraulische Presse (`press`, Ironworks) | „hydraulicpressStation“ | Bharath (https://sketchfab.com/sneeky) | CC BY 4.0 | https://sketchfab.com/3d-models/hydraulicpressstation-60fa8fdc21844122abe535b0d21a4a95 |

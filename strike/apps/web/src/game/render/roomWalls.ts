@@ -21,7 +21,7 @@ export interface Lining {
   plan: WallPlan;
 }
 
-export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme: ThemeId): Lining[] {
+export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme: ThemeId, tidy: (x: number, y: number, z: number) => boolean = () => false): Lining[] {
   const out: Lining[] = [];
   if (!LINING[theme]) return out;
   const plans = new Map<number, WallPlan>();
@@ -53,7 +53,8 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
         let plan = plans.get(id);
         if (!plan) {
           const color = indoorColor(theme, key);
-          const face = { seed: 0.1 + (key % 80) / 100, damage: 0.1, band: 0, floor: o.y0, inside: true, open: [false, false, false] as [boolean, boolean, boolean] };
+          const clean = ax === 0 ? tidy(at + s * 0.1, y0 + 0.5, (u0 + u1) / 2) : tidy((u0 + u1) / 2, y0 + 0.5, at + s * 0.1);
+          const face = { seed: 0.1 + (key % 80) / 100, damage: clean ? -1 : 0.1, tidy: clean, band: 0, floor: o.y0, inside: true, open: [false, false, false] as [boolean, boolean, boolean] };
           plans.set(id, (plan = { base: color, color, indoor: color, bandColor: new THREE.Color(1, 1, 1), faces: [face, face, face, face] }));
         }
         out.push({ quad: [p(u0, y0), p(u1, y0), p(u1, y1), p(u0, y1)], n, floor: o.y0, top: o.y1, plan });

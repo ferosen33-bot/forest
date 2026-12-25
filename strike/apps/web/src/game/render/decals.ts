@@ -2,6 +2,7 @@ import { heightAt, rainHeightField } from './rain';
 import * as THREE from 'three';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { Solids, type FacadeSpot } from './facades';
+import { roomAt } from './gardenRooms';
 
 /**
  * Boden- und Wand-Decals: Ölflecken, Nässe, Risse, Kanaldeckel, Abläufe, Sandverwehungen, Schmutz, Reifenspuren,
@@ -111,7 +112,7 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
       const px = x + (rnd(h, 1) - 0.5) * 1.8,
         pz = z + (rnd(h, 2) - 0.5) * 1.8;
       const f = floorAt(W, buckets, px, pz);
-      if (!f) continue;
+      if (!f || roomAt(map, px, f.y + 0.5, pz)) continue;
       const r = rnd(h, 3);
       const rot = rnd(h, 4) * Math.PI * 2;
       const hard = HARD.has(f.mat);

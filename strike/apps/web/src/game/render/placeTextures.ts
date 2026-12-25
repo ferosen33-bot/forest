@@ -408,20 +408,27 @@ const SHEETS: Record<AtlasTheme, Record<string, Cell>> = { neon: NEON, desert: D
 const SIZE = 2048,
   PAD = 4;
 const placed = new Map<AtlasTheme, Map<string, [number, number]>>();
-/** Felder zeilenweise anordnen (höchste zuerst) */
+/** Felder dicht anordnen (höchste zuerst) */
 function layout(theme: AtlasTheme) {
   let l = placed.get(theme);
   if (l) return l;
   placed.set(theme, (l = new Map()));
-  let x = 0,
-    y = 0,
-    row = 0;
-  for (const [name, c] of Object.entries(SHEETS[theme]).sort((a, b) => b[1].h - a[1].h)) {
-    if (x + c.w + 2 * PAD > SIZE) (x = 0), (y += row), (row = 0);
-    if (y + c.h + 2 * PAD > SIZE) throw new Error(`Schilder-Atlas ${theme} ist voll (${name})`);
+  // Höhenlinie: Stücke [von x, belegt bis y]; jedes Feld kommt an die oberste freie Stelle
+  let line: [number, number][] = [[0, 0]];
+  for (const [name, c] of Object.entries(SHEETS[theme]).sort((a, b) => b[1].h - a[1].h || b[1].w - a[1].w)) {
+    const w = c.w + 2 * PAD,
+      h = c.h + 2 * PAD;
+    let best: [number, number] | null = null;
+    for (const [x] of line) {
+      if (x + w > SIZE) continue;
+      const y = Math.max(...line.filter(([a], i) => a < x + w && (line[i + 1]?.[0] ?? SIZE) > x).map((q) => q[1]));
+      if (y + h <= SIZE && (!best || y < best[1])) best = [x, y];
+    }
+    if (!best) throw new Error(`Schilder-Atlas ${theme} ist voll (${name})`);
+    const [x, y] = best,
+      after = line.filter(([a]) => a <= x + w).at(-1)![1];
+    line = [...line.filter(([a]) => a < x), [x, y + h], ...(x + w < SIZE && !line.some(([a]) => a === x + w) ? [[x + w, after] as [number, number]] : []), ...line.filter(([a]) => a >= x + w)];
     l.set(name, [x + PAD, y + PAD]);
-    x += c.w + 2 * PAD;
-    row = Math.max(row, c.h + 2 * PAD);
   }
   return l;
 }
@@ -532,6 +539,49 @@ export function kachelTexture() {
         c.fillStyle = g;
         c.fillRect(x, y, tw - 4, th - 4);
         if (rnd(k, 2, 9) > 0.93) fill(c, 'rgba(70,60,44,0.22)', x, y, tw - 4, th - 4);
+      }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Akustikdecke: weiße, fein gelochte Platten 60 × 60 cm in Aluschienen (1 Kachel = 4 × 4 Platten) */
+export function ceilingTexture() {
+  const t = canvas('akustik', 1024, (c, w) => {
+    fill(c, '#e9ebe6', 0, 0, w, w);
+    const s = w / 4;
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        const v = 231 + Math.round(9 * rnd(i, j, 31));
+        fill(c, `rgb(${v},${v + 1},${v - 4})`, i * s, j * s, s, s);
+        for (let q = 0; q < 900; q++) fill(c, `rgba(60,66,60,${0.1 + 0.22 * rnd(q, i, 32)})`, i * s + 7 + rnd(q, i * 4 + j, 33) * (s - 14), j * s + 7 + rnd(q, i * 4 + j, 34) * (s - 14), 1.6, 1.6);
+      }
+    for (let i = 0; i <= 4; i++)
+      for (const [x, y, a, b] of [[i * s - 5, 0, 10, w], [0, i * s - 5, w, 10]]) {
+        fill(c, 'rgba(70,78,74,0.55)', x - (a === 10 ? 2 : 0), y - (b === 10 ? 2 : 0), a + (a === 10 ? 4 : 0), b + (b === 10 ? 4 : 0));
+        fill(c, '#f4f6f2', x, y, a, b);
+      }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Möbelstoff: Leinwandbindung mit unregelmäßigem Garn, kachelbar */
+export function fabricTexture() {
+  const t = canvas('stoff', 512, (c, w) => {
+    fill(c, '#d8d8d4', 0, 0, w, w);
+    const s = 8;
+    for (let i = 0; i < w / s; i++)
+      for (let j = 0; j < w / s; j++) {
+        const warp = (i + j) % 2,
+          v = 0.5 + 0.35 * rnd(warp ? i : j, warp, 41) + 0.25 * rnd(i, j, 42);
+        const g = warp ? c.createLinearGradient(i * s, 0, (i + 1) * s, 0) : c.createLinearGradient(0, j * s, 0, (j + 1) * s);
+        const m = Math.round(150 + 85 * v);
+        g.addColorStop(0, `rgb(${m * 0.66},${m * 0.66},${m * 0.64})`);
+        g.addColorStop(0.5, `rgb(${m},${m},${m * 0.98})`);
+        g.addColorStop(1, `rgb(${m * 0.62},${m * 0.62},${m * 0.6})`);
+        c.fillStyle = g;
+        c.fillRect(i * s, j * s, s, s);
       }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

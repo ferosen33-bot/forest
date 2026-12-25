@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ALGAE_TUBES } from '@strike/shared';
 import type { Col, PlaceKit } from './placeKit';
 import { IRON, STEEL, V, rnd, type Draw } from './placeBits';
+import { ROOM_HANGING, ROOM_PLACES } from './placesRooms';
 import { matScale } from './textures';
 
 /**
@@ -428,10 +429,10 @@ const planterbig: Draw = (k, _d, seed) => {
 };
 
 const seedshelf: Draw = (k, _d, seed) => {
-  k.box('blech', 0, 0, 0, 3, 2.4, 0.66, WHITE);
-  k.box('blech', 0, 0, 0.02, 3, 0.12, 0.7, 0x4a5651);
+  k.box('plain', 0, 0.02, 0, 2.97, 2.34, 0.66, WHITE);
+  k.box('plain', 0, 0, 0.02, 3, 0.12, 0.7, 0x4a5651);
   k.sign('print', 'seeds', 0, 1.23, 0.345, 2.86, 2.16);
-  k.box('blech', 0, 2.32, 0.02, 3, 0.08, 0.7, 0x4a5651);
+  k.box('plain', 0, 2.32, 0.02, 3, 0.08, 0.7, 0x4a5651);
   k.box('glow', 0, 2.3, 0.352, 2.9, 0.018, 0.012, 0xd8fff0, 2);
   // einzelne offene Schublade mit Samentüten
   const c = Math.floor(rnd(seed, 1) * 8),
@@ -445,7 +446,7 @@ const infodesk: Draw = (k) => {
     const n = Math.round(w / 0.09);
     for (let i = 0; i < n; i++) {
       const u = -w / 2 + ((i + 0.5) * w) / n;
-      k.box('wood', x + Math.cos(yaw) * u, 0.1, z - Math.sin(yaw) * u, 0.055, 0.9, 0.03, 0xc8935e, 0.85 + 0.3 * rnd(i, Math.round(x * 10)), [0, yaw, 0]);
+      k.box('oak', x + Math.cos(yaw) * u, 0.1, z - Math.sin(yaw) * u, 0.055, 0.9, 0.03, 0xf0e6d8, 0.85 + 0.3 * rnd(i, Math.round(x * 10)), [0, yaw, 0]);
     }
   };
   k.box('blech', 0, 0, 0, 3.2, 1.03, 0.78, 0x26342e);
@@ -623,7 +624,7 @@ const monorail: Draw = (k, d) => {
   }
 };
 
-export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, glowcaps, greenwall, monotrain };
+export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, glowcaps, greenwall, monotrain, ...ROOM_PLACES };
 export const GARDEN_SPANS = { pond, monorail };
 /** ohne eigene Kollision (die Karte setzt sie) */
-export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'glowcaps', 'greenwall', 'monorail'] as const;
+export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'glowcaps', 'greenwall', 'monorail', ...ROOM_HANGING] as const;

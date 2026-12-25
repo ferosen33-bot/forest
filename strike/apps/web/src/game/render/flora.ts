@@ -147,6 +147,15 @@ export function planFlora(map: MapDef, detail: number): TreeSpot[] {
         }
         break;
       }
+      case 'planttub': {
+        // Kübel in Raumecken: hoch, aber schlank
+        const p = (['monstera_3', 'banana_1', 'monstera_1', 'alocasia'] as const)[n % 4];
+        put(p, x, y + 0.45, z, rnd(n, 24) * 6.28, p === 'alocasia' ? 1.1 : 0.62);
+        break;
+      }
+      case 'vitrine':
+        for (const [i, u] of [-0.56, 0, 0.56].entries()) put((['fern_2', 'bromeliad', 'fern_1'] as const)[i], x + u * Math.cos(d.yaw ?? 0), y + 0.86, z - u * Math.sin(d.yaw ?? 0), rnd(n, i, 25) * 6.28, i === 1 ? 0.75 : 0.26);
+        break;
       case 'glassdome': {
         // Pflanzen auf den Dächern, die unter der Kuppel liegen: ein grüner Ring rund um den Regenwald
         const R = d.size!.x,

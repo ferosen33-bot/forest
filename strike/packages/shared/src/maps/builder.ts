@@ -8,6 +8,7 @@ import type {
   LightDef,
   MapDef,
   MaterialId,
+  RoomStyle,
   SpawnPoint,
   StreetPropKind,
   ThemeId,
@@ -63,6 +64,8 @@ export interface Area {
   cap?: number;
   /** Wohnraum: glatte Decke ohne Träger und Lüftungskanal */
   smooth?: boolean;
+  /** Ausbau des Innenraums (MapFloor.room), immer mit glatter Decke */
+  room?: RoomStyle;
   /** Mindesthöhe der Nachbarhäuser über Boden/Dach dieses Bereichs (Standard 4,5 m) */
   rise?: number;
   /**
@@ -662,7 +665,7 @@ export class MapBuilder {
   layout(areas: Area[], fill: FillStyle, groundMat: MaterialId, cell = 2) {
     this.interiors.push(...areas.filter((a) => a.roof));
     // Laufflächen für die Minimap; spätere Bereiche überdecken frühere
-    for (const a of areas) if (!a.pit) this.def.floors.push({ ...floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof), ...(a.smooth ? { smooth: true } : {}) });
+    for (const a of areas) if (!a.pit) this.def.floors.push({ ...floorOf(a.x0, a.z0, a.x1, a.z1, a.y ?? 0, a.roof), ...(a.smooth || a.room ? { smooth: true } : {}), ...(a.room ? { room: a.room } : {}) });
     const half = this.def.bounds.max.x;
     const n = Math.round((half * 2) / cell);
     const idx = (i: number, j: number) => j * n + i;

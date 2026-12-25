@@ -53,6 +53,9 @@ TEXTURES = {
     'basalt': 'mossy_rock',
     'forest': 'forrest_ground_01',
     'larch': 'wooden_planks',
+    # Innenräume im Terrarium: heller Terrazzo, Eichenfurnier für Lamellen, Decken und Möbel
+    'terrazzo': 'terrazzo_tiles',
+    'oak': 'oak_veneer_01',
     # Wandverkleidungen (themes/walls.ts): Putz, Trapezblech, Fabrikziegel, Schalbeton
     'wall_plaster': 'painted_plaster_wall',
     'wall_sheet': 'box_profile_metal_sheet',
@@ -62,6 +65,11 @@ TEXTURES = {
 
 # Lackierte Vorlagen, die je Gebäude eingefärbt werden: Farbe herausrechnen, nur die Helligkeit bleibt
 NEUTRAL = {'wall_sheet'}
+
+# Dunkle Vorlagen, die hell werden: Farbe herausrechnen, Streuung der Helligkeit (Körnung) um den Zielwert behalten
+BRIGHT = {'terrazzo': (168, 0.95, (1.0, 0.99, 0.95))}
+# Größer verlegt als fotografiert: Platten 50 statt 25 cm, Körner entsprechend gröber
+STRETCH = {'terrazzo': 2}
 
 # Untergrund unter Schadstellen (zweite Schicht im Wand-Shader): Farbe + ein gepacktes Bild (Normale x/y, Rauheit)
 LAYERS = {
@@ -154,12 +162,18 @@ def textures(only=None):
             a = np.asarray(diff.convert('RGB')).astype(np.float32).max(-1)
             a = np.clip(a / max(1.0, float(np.percentile(a, 60))) * 168, 0, 255).astype(np.uint8)
             diff = Image.fromarray(np.stack([a, a, a], -1))
+        if mat in BRIGHT:
+            mid, k, tint = BRIGHT[mat]
+            a = np.asarray(diff.convert('RGB')).astype(np.float32)
+            y = a.mean(-1, keepdims=True)
+            a = mid + (y - np.median(y)) * k + (a - y) * 0.12
+            diff = Image.fromarray(np.clip(a * np.array(tint), 0, 255).astype(np.uint8))
         save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 80)
         save_normal(np.asarray(nor.convert('RGB')), os.path.join(out, f'{mat}_nrm.jpg'), size)
         save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
         # Grundfarbe (Mittelwert) – für Vertex-Tönung/Fallback
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
-        meta[mat] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
+        meta[mat] = {'source': ph, 'tile': [round(d / 1000 * STRETCH.get(mat, 1), 2) for d in dims[:2]], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
         print('textur', mat, ph, meta[mat]['tile'])
     for name, ph in LAYERS.items():
         if only and name not in only:
