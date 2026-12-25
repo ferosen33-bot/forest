@@ -18,11 +18,11 @@ Stand: 24.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (24.12.) |
 | `npm test` (Vitest) | 1015 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (24.12., nach den Zombie-Orten) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (21,0 min, Stand f2db39a, 24.12.). Der Lauf mit den Orten auf den Zombie-Maps steht noch aus |
+| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (23,5 min, Stand e9a1eeb, 25.12., mit den Orten auf den Zombie-Maps) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 24.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
-| `npm run build` | erfolgreich (24.12., Offline-Build: JS-Bundle 2,55 MB) |
+| `npm run build` | erfolgreich (24.12., Offline-Build: JS-Bundle 2,88 MB) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
 
