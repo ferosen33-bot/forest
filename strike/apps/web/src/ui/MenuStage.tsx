@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { TEAM_NAMES, WEAPON_BY_ID } from '@strike/shared';
+import { TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID } from '@strike/shared';
 import { settings } from '../settings';
 import { CharacterModel } from '../game/render/characters';
-import { preloadCharacters } from '../game/render/rig';
+import { preloadCharacters, TEAM_FIGURES, type Figure } from '../game/render/rig';
 import { preloadWeaponModels } from '../game/render/weaponModels';
 import { useSettings } from './screens/LoadoutScreen';
 import { WeaponIcon } from './icons';
@@ -28,11 +28,16 @@ function softwareGl(r: THREE.WebGLRenderer): boolean {
 interface Stage {
   model: CharacterModel | null;
   team: 1 | 2;
+  look: number;
   weapon: string;
   dirty: boolean;
   turn: number;
   rebuild: () => void;
 }
+
+/** Bei „Auto“ zeigt das Menü bei jedem Start ein anderes Aussehen */
+const AUTO = Math.floor(Math.random() * TEAM_LOOKS);
+const figureOf = (team: 1 | 2, look: number) => `${team === 1 ? 'raven' : 'aegis'}${look ? look + 1 : ''}` as Figure;
 
 /** Eigene Figur mit der Hauptwaffe aus dem Loadout und dem gewählten Skin; mit der Maus drehbar. */
 export function MenuStage() {
@@ -42,7 +47,9 @@ export function MenuStage() {
   const [ready, setReady] = useState(false);
   const weapon = s.loadout.primary[team];
   const skin = s.skins[weapon];
-  const st = useRef<Stage>({ model: null, team, weapon, dirty: true, turn: 0, rebuild: () => undefined });
+  const wish = s.looks[team];
+  const look = wish < 0 ? AUTO : wish;
+  const st = useRef<Stage>({ model: null, team, look, weapon, dirty: true, turn: 0, rebuild: () => undefined });
 
   useEffect(() => {
     // Zeichenfläche hier anlegen: Beim Verlassen wird ihr Kontext freigegeben und wäre danach nicht mehr nutzbar
@@ -114,7 +121,9 @@ export function MenuStage() {
         me.model.dispose();
       }
       floor.material.uniforms.tint.value.set(me.team === 1 ? 0xff6a1a : 0x19d3ff);
-      me.model = new CharacterModel(me.team === 1 ? 'raven' : 'aegis', 1, 3);
+      // warmes Licht färbt das Blau von AEGIS grau
+      key.color.set(me.team === 1 ? 0xfff1e2 : 0xcfe2ff);
+      me.model = new CharacterModel(me.team === 1 ? 'raven' : 'aegis', 1, 3, me.look);
       me.model.skinOf = (w) => settings.get().skins[w];
       scene.add(me.model.root);
       me.dirty = true;
@@ -152,12 +161,18 @@ export function MenuStage() {
     raf = requestAnimationFrame(loop);
 
     let alive = true;
-    void Promise.all([preloadCharacters(), preloadWeaponModels()]).then(() => {
+    void Promise.all([preloadCharacters([figureOf(me.team, me.look)]), preloadWeaponModels()]).then(async () => {
       if (!alive) return;
       me.rebuild();
       setReady(true);
       // Texturen kommen nach dem Modell an: im Standbild-Betrieb noch ein paar Mal zeichnen
       if (still) for (const ms of [150, 600, 1500]) setTimeout(() => (me.dirty = true), ms);
+      // die übrigen nacheinander, dann steht beim Durchblättern und im Match alles bereit
+      for (const f of TEAM_FIGURES) {
+        await new Promise((x) => setTimeout(x, 400));
+        if (!alive) return;
+        await preloadCharacters([f]);
+      }
     });
     const resize = new ResizeObserver(() => (me.dirty = true));
     resize.observe(canvas);
@@ -179,11 +194,17 @@ export function MenuStage() {
 
   useEffect(() => {
     const me = st.current;
-    const swap = me.team !== team;
-    me.team = team;
     me.weapon = weapon;
-    if (swap || ready) me.rebuild();
-  }, [team, weapon, skin, ready]);
+    if (!ready) return void Object.assign(me, { team, look });
+    // Die bisherige Figur bleibt stehen, bis die neue geladen ist
+    let alive = true;
+    void preloadCharacters([figureOf(team, look)]).then(() => {
+      if (!alive) return;
+      Object.assign(me, { team, look });
+      me.rebuild();
+    });
+    return () => void (alive = false);
+  }, [team, look, weapon, skin, ready]);
 
   const pick = (t: 1 | 2) => {
     setTeam(t);
@@ -218,6 +239,20 @@ export function MenuStage() {
           {([1, 2] as const).map((t) => (
             <button key={t} className={`t${t} ${team === t ? 'on' : ''}`} aria-pressed={team === t} onClick={() => pick(t)} data-testid={`stage-team-${t}`}>
               {TEAM_NAMES.bomb[t]}
+            </button>
+          ))}
+        </div>
+        <div className="stage-looks" role="group" aria-label="Aussehen der Figur">
+          {[-1, ...Array.from({ length: TEAM_LOOKS }, (_, i) => i)].map((n) => (
+            <button
+              key={n}
+              className={wish === n ? 'on' : ''}
+              aria-pressed={wish === n}
+              title={n < 0 ? 'Das Spiel verteilt die Figuren im Team' : `Figur ${n + 1}`}
+              onClick={() => settings.set({ looks: { ...s.looks, [team]: n } })}
+              data-testid={`stage-look-${n < 0 ? 'auto' : n + 1}`}
+            >
+              {n < 0 ? 'Auto' : n + 1}
             </button>
           ))}
         </div>

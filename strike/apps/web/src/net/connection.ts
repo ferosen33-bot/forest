@@ -2,7 +2,9 @@ import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   GAME,
   MSG,
+  sanitizeLooks,
   sanitizeSkins,
+  type LookWish,
   Simulation,
   TICK_DT,
   type MatchInfo,
@@ -107,6 +109,8 @@ export interface GameConnection {
   /** Eigene Waffen-Skins mitteilen (online an den Server, lokal direkt in die Simulation) */
   setSkins?(skins: Record<string, string>): void;
   setFrame?(id: string): void;
+  /** Gewünschtes Aussehen je Team */
+  setLooks?(wish: LookWish): void;
   leave(): Promise<void>;
 }
 
@@ -186,6 +190,10 @@ export class LocalConnection implements GameConnection {
     const p = this.localSim.players.get(this.you);
     if (p) p.frame = ownedFrame(id, deviceCareer.get());
   }
+  setLooks(wish: LookWish) {
+    const p = this.localSim.players.get(this.you);
+    if (p) this.localSim.setLooks(p, sanitizeLooks(wish));
+  }
 
   sendCmds(cmds: UserCmd[]) {
     for (const c of cmds) this.localSim.queueCmd(this.you, c);
@@ -206,7 +214,7 @@ export class LocalConnection implements GameConnection {
     const p = this.localSim.players.get(this.you);
     if (!p || p.team === t || !(this.localSim.modeId === 'casual' || isFragMode(this.localSim.modeId))) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
-    p.team = t;
+    this.localSim.joinTeam(p, t);
   }
   ping() {
     this.h?.onPong(performance.now(), this.localSim.tick);
@@ -444,6 +452,9 @@ export class OnlineConnection implements GameConnection {
   }
   setFrame(id: string) {
     this.send(MSG.FRAME, { id });
+  }
+  setLooks(wish: LookWish) {
+    this.send(MSG.LOOKS, wish);
   }
 
   sendCmds(cmds: UserCmd[]) {

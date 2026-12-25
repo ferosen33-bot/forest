@@ -260,10 +260,16 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 
 | Verwendung | Werk | Autor |
 |---|---|---|
-| AEGIS | „S.W.A.T. Operator- 4k Followers Special Remaster“, https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268 – laut Autor mit CC-BY-Teilen von bobeer (Handschuhe, https://skfb.ly/6TICP), VassKacsoHunor (Nachtsichtgerät, https://skfb.ly/6XssB), Simon Coenen (Helm, https://skfb.ly/JEny), Bzovius (Uniform, https://skfb.ly/6VM8q), Albin (Stiefel, https://blendswap.com/blend/18191) und Shedmon (Sturmhaube, https://skfb.ly/6R8CW) | Mateusz Woliński (https://sketchfab.com/jeandiz) |
-| RAVEN | „Polish soldier“, https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00 | buh (https://sketchfab.com/inobi_ll) |
-| Überlebende (Kleidung) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
-| Überlebende (Kappe) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
+| AEGIS (Figur 1) | „S.W.A.T. Operator- 4k Followers Special Remaster“, https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268 – laut Autor mit CC-BY-Teilen von bobeer (Handschuhe, https://skfb.ly/6TICP), VassKacsoHunor (Nachtsichtgerät, https://skfb.ly/6XssB), Simon Coenen (Helm, https://skfb.ly/JEny), Bzovius (Uniform, https://skfb.ly/6VM8q), Albin (Stiefel, https://blendswap.com/blend/18191) und Shedmon (Sturmhaube, https://skfb.ly/6R8CW) | Mateusz Woliński (https://sketchfab.com/jeandiz) |
+| RAVEN (Figur 1), AEGIS (Figur 4: Kopf) | „Polish soldier“, https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00 | buh (https://sketchfab.com/inobi_ll) |
+| AEGIS (Figur 3) | „Modern Soldier“, https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a | Blue Spirit (https://sketchfab.com/Blue-Spirit) |
+| AEGIS (Figur 4: Rüstung) | „demo set of tactical light armor“, https://sketchfab.com/3d-models/demo-set-of-tactical-light-armor-5999a2d0e5c14de5b74fa139329d36f3 | DEYMAR (https://sketchfab.com/deymar) |
+| AEGIS (Figur 4: Helm) | „Spetsnaz Ballistic Helmet // Concept“, https://sketchfab.com/3d-models/spetsnaz-ballistic-helmet-concept-469cb9a13815463ea03fd93eb90f6c4f | KPrenders (https://sketchfab.com/kp_renders) |
+| RAVEN (Figur 3) | „Sand soldier (outdated)“, https://sketchfab.com/3d-models/sand-soldier-outdated-98e1431914c1408f958d9c694352cc92 – laut Autor überwiegend aus CC0-Bausätzen von britdawgmasterfunk | buh (https://sketchfab.com/buh-late) |
+| RAVEN (Figur 4: Anzug) | „Game Ready low poly character tactical“, https://sketchfab.com/3d-models/game-ready-low-poly-character-tactical-342501b0c84843a3a418319c31ea26fa | DanlyVostok (https://sketchfab.com/1799danly) |
+| RAVEN (Figur 4: Farben) | „Jumpsuit Low Poly Game Ready (Striker14)“, https://sketchfab.com/3d-models/jumpsuit-low-poly-game-ready-striker14-da288adbddf949aa85962968732f0999 | DanlyVostok (https://sketchfab.com/1799danly) |
+| Überlebende (Kleidung), AEGIS (Figur 2, Handschuhe von Figur 3 und 4) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
+| Überlebende (Kappe), RAVEN (Figur 2, Handschuhe von Figur 4) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
 | Zombie im Schutzanzug | „Zombie Hazmat“, https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04 | LxNazarov (https://sketchfab.com/LxNazarov) |
 | Zombie (Mann) | „Zombie (Male 1)“, https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
 | Zombie (Frau) | „Zombie (Female 1)“, https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
@@ -272,7 +278,7 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 Änderungen (`tools/assets/prepare_figures.py`): in die Ruhehaltung und auf die Knochen unseres Skeletts umgerechnet (Modelle ohne
 Skelett: Gelenke und Hautgewichte ergänzt), Netze vereinfacht und um eine Fernstufe ergänzt, Texturen in einen Atlas je Figur
 zusammengefasst, je Team umgefärbt, Aufschriften und Hoheitszeichen entfernt, eigene Team-Abzeichen ergänzt. Der Mutterzombie trägt
-die Hose von „Zombie (Male 1)“, die Überlebenden kombinieren Teile beider Soldatenmodelle. Die Autoren stehen in keiner Verbindung zu
+die Hose von „Zombie (Male 1)“, die Überlebenden und mehrere Team-Figuren kombinieren Teile verschiedener Soldatenmodelle. Die Autoren stehen in keiner Verbindung zu
 diesem Projekt.
 
 ## Skelett und Animationen der Figuren – Quaternius (CC0)

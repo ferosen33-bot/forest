@@ -342,6 +342,8 @@ export interface RosterEntry {
   sk?: Record<string, string>;
   /** freigeschalteter Emblem-Rahmen */
   fr?: string;
+  /** Aussehen im Team (0 … TEAM_LOOKS − 1); fehlt in älteren Aufzeichnungen */
+  lk?: number;
   /** Ausrüstung, nur für das eigene Team: Panzerung (0, 1, 2 = mit Helm); Hauptwaffe; Pistole; Granaten; Entschärfer – mit „;“ getrennt */
   eq?: string;
 }
@@ -451,6 +453,8 @@ export const MSG = {
   SKINS: 'sk',
   /** Client → Server: Emblem-Rahmen { id } (nur freigeschaltete, siehe rewards.ts) */
   FRAME: 'ef',
+  /** Client → Server: gewünschtes Aussehen je Team { 1?: 0–3, 2?: 0–3 } (geprüft mit sanitizeLooks) */
+  LOOKS: 'lk',
   /** Client → Server: Ansage aus dem Funkmenü { id } (geprüft in Simulation.order) */
   ORDER: 'o',
   /**

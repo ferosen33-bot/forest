@@ -22,6 +22,7 @@ import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
 import { GLASS, GlassPanes } from './glass';
 import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
+import { TEAM_LOOKS, type LookWish } from '../looks';
 import { FIRE, fireCells, inFire, type FireCell } from '../fire';
 import { SMOKE, SmokeVolume, smokeTunnel } from '../smoke';
 import { DEFAULT_PISTOL, GRENADE_KINDS, GRENADE_RULES, WEAPON_BY_ID, WEAPON_INDEX, type GrenadeKind, type HitRegion, type WeaponDef } from '../weapons';
@@ -169,6 +170,7 @@ export class Simulation {
       skill: o.skill ?? 0.5,
       userId: o.userId,
       rankLabel: o.rankLabel,
+      look: 0,
       move: newMoveState({ x: 0, y: 0, z: 0 }),
       yaw: 0,
       pitch: 0,
@@ -213,9 +215,30 @@ export class Simulation {
     };
     if (p.bot) p.brain = new BotBrain(this, p);
     this.players.set(id, p);
-    p.team = o.team ?? this.autoTeam();
+    this.joinTeam(p, o.team ?? this.autoTeam());
     this.mode.onJoin(p);
     return p;
+  }
+
+  /** Team setzen und dazu ein Aussehen: der Wunsch des Spielers, sonst das im Team seltenste */
+  joinTeam(p: SimPlayer, team: Team) {
+    p.team = team;
+    const used = Array.from({ length: TEAM_LOOKS }, (_, look) => [...this.players.values()].filter((o) => o !== p && o.team === team && o.look === look).length);
+    p.look = p.lookWish?.[team] ?? used.indexOf(Math.min(...used));
+  }
+  /** Seitenwechsel zur Halbzeit: Wer keinen Wunsch hat, behält seine Nummer – das Team bleibt gemischt */
+  swapTeam(p: SimPlayer, team: Team) {
+    p.team = team;
+    p.look = p.lookWish?.[team] ?? p.look;
+  }
+  /** Wunsch-Aussehen übernehmen; ein Bot mit demselben Aussehen bekommt dafür das bisherige */
+  setLooks(p: SimPlayer, wish: LookWish) {
+    p.lookWish = wish;
+    const want = wish[p.team];
+    if (want === undefined || want === p.look) return;
+    const bot = [...this.players.values()].find((o) => o.bot && o.team === p.team && o.look === want);
+    if (bot) bot.look = p.look;
+    p.look = want;
   }
 
   /** Bots ausdrücklich als Bots hinzufügen (Name mit Präfix „BOT“). */
@@ -1262,6 +1285,7 @@ export class Simulation {
       rank: p.rankLabel,
       ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
       ...(p.frame ? { fr: p.frame } : {}),
+      lk: p.look,
       ...(p.alive && p.team !== 0 && this.drops && (viewerTeam === undefined || viewerTeam === p.team) ? { eq: equipmentOf(p) } : {}),
     }));
   }

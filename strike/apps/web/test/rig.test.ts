@@ -25,7 +25,7 @@ beforeAll(async () => {
     return t;
   });
   vi.stubGlobal('fetch', async (url: string) => new Response(fs.readFileSync(path.resolve(__dirname, '../public/assets', String(url).replace(/^.*assets\//, '')))));
-  await Promise.all([preloadCharacters(), ...['frag', 'knife', 'ak'].map(async (id) => (files[id] = await loadWeapon(id)))]);
+  await Promise.all([preloadCharacters(['aegis']), ...['frag', 'knife', 'ak'].map(async (id) => (files[id] = await loadWeapon(id)))]);
 }, 30000);
 
 const NONE: ActionInfo = { pin: 0, thrown: 0, melee: 0 };

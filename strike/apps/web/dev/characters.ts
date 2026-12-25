@@ -34,7 +34,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.setClearColor(0x8d9299);
 r.setScissorTest(true);
 document.body.append(r.domElement);
-await Promise.all([preloadWeaponModels(), preloadCharacters()]);
+await Promise.all([preloadWeaponModels(), preloadCharacters(kinds ? kinds.map((k, i) => (k + (+(Q.get("looks")?.split(",")[i] ?? 0) ? +Q.get("looks")!.split(",")[i] + 1 : "")) as never) : undefined)]);
 await new Promise((f) => setTimeout(f, 2500));
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
 const cam = new THREE.PerspectiveCamera(35, w / h, 0.05, 50);
@@ -47,7 +47,7 @@ ids.forEach((id, row) =>
     sun.position.set(-2, 4, -3);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x777b80, roughness: 1 }));
     scene.add(sun, floor);
-    const c = new CharacterModel(kinds?.[row] ?? ((Q.get('team') ?? 'aegis') as CharKind), 1, +(Q.get('seed') ?? 0));
+    const c = new CharacterModel(kinds?.[row] ?? ((Q.get('team') ?? 'aegis') as CharKind), 1, +(Q.get('seed') ?? 0), +(Q.get('looks')?.split(',')[row] ?? Q.get('look') ?? 0));
     const loose = new LooseParts();
     c.onDrop = (part, vel, life) => loose.add(part, vel, 0, life);
     scene.add(c.root);

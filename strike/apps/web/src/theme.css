@@ -466,6 +466,28 @@ select:focus {
   color: #021218;
   background: var(--aegis);
 }
+.stage-looks {
+  display: flex;
+  background: rgba(8, 12, 18, 0.72);
+}
+.stage-looks button {
+  border: 0;
+  padding: 10px 13px;
+  font: 700 14px var(--display);
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+.stage-looks button:hover {
+  color: var(--text);
+}
+.stage-looks button.on {
+  color: var(--text);
+  box-shadow: inset 0 -3px var(--raven);
+}
+.stage.t2 .stage-looks button.on {
+  box-shadow: inset 0 -3px var(--aegis);
+}
 .stage-gun {
   display: flex;
   align-items: center;

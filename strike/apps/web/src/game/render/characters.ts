@@ -143,15 +143,18 @@ export class CharacterModel {
     readonly kind: CharKind,
     scale = 1,
     readonly seed = 0,
+    /** Aussehen innerhalb des Teams (0–3), damit Mitspieler nicht alle gleich aussehen */
+    readonly look = 0,
   ) {
     this.scale = scale;
     this.throttle = new AnimThrottle(Math.abs(seed) % LOD.offscreen);
     this.root.add(this.body);
     this.root.scale.setScalar(scale);
-    if (rigReady()) this.buildRig();
+    const fig = this.rigSpec().figure;
+    if (rigReady(fig)) this.buildRig();
     else {
       this.buildBoxes();
-      onRigReady(() => {
+      onRigReady(fig, () => {
         if (!this.disposed) this.upgrade();
       });
     }
@@ -163,8 +166,9 @@ export class CharacterModel {
     switch (this.kind) {
       case 'raven':
       case 'aegis':
+        return { figure: this.look ? (`${this.kind}${this.look + 1}` as Figure) : this.kind };
       case 'survivor':
-        return { figure: this.kind };
+        return { figure: 'survivor' };
       case 'zombie_fast':
         return { figure: 'zwoman', glow: 0xd8ff6a };
       case 'zombie_heavy':

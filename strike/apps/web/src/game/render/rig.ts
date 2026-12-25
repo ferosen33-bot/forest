@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, hullHeight } from '@strike/shared';
-import { assetUrl, track } from './assets';
+import { assetUrl, fitDetail, track } from './assets';
 import { loadGltfJson } from './weaponModels';
 import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
 import type { ActionPose } from './actions';
@@ -25,8 +25,11 @@ import { packLater } from './texPack';
  * - Tod: Fallphysik (ragdoll.ts) aus der aktuellen Haltung statt fester Sturz-Animationen.
  */
 
-export const FIGURES = ['aegis', 'raven', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
+export const FIGURES = ['aegis', 'aegis2', 'aegis3', 'aegis4', 'raven', 'raven2', 'raven3', 'raven4', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'] as const;
 export type Figure = (typeof FIGURES)[number];
+/** Figuren der Team-Modi und der Zombie-Karten; geladen wird nur, was der Modus zeigt */
+export const TEAM_FIGURES = FIGURES.filter((f) => /^(aegis|raven)/.test(f));
+export const ZOMBIE_FIGURES = FIGURES.filter((f) => !/^(aegis|raven)/.test(f));
 
 interface FigureAsset {
   body: THREE.BufferGeometry;
@@ -44,42 +47,65 @@ let skeletonScene: THREE.Object3D | null = null;
 let clips = new Map<string, THREE.AnimationClip>();
 const figures = new Map<Figure, FigureAsset>();
 export let animSpeeds: Record<string, number> = { walk: 0.975, run: 5.357, crouchWalk: 0.75, zWalk: 1.05 };
-let ready = false;
-let loading: Promise<void> | null = null;
-const readyCbs: (() => void)[] = [];
+let core: Promise<THREE.SkinnedMesh> | null = null;
+const wanted = new Map<Figure, Promise<void>>();
+const readyCbs = new Map<Figure, (() => void)[]>();
 
-export function rigReady() {
-  return ready;
+export function rigReady(f: Figure) {
+  return figures.has(f);
 }
-export function onRigReady(cb: () => void) {
-  if (ready) cb();
-  else readyCbs.push(cb);
+/** Meldet sich, sobald die Figur geladen ist, und fordert sie an, falls sie noch niemand wollte */
+export function onRigReady(f: Figure, cb: () => void) {
+  if (figures.has(f)) return cb();
+  readyCbs.set(f, [...(readyCbs.get(f) ?? []), cb]);
+  void loadFigure(f);
+}
+
+// Bilder in den Figurendateien als gewöhnliche <img>: Der Browser darf sie nach dem Hochladen wieder verwerfen (32 MB je Bild)
+const loader = new GLTFLoader().register((parser) => {
+  (parser as unknown as { textureLoader: THREE.TextureLoader }).textureLoader = new THREE.TextureLoader();
+  return { name: 'STRIKE_img' };
+});
+/** Breite der Figurentexturen im Profil „Wettkampf“ und ohne gepackte Texturen (sonst 4096) */
+const FIG_COARSE = 2048;
+const get = (p: string) => track(loadGltfJson(loader, assetUrl(`characters/${p}`)), `characters/${p}`);
+
+/** Skelett und Animationen, für alle Figuren gemeinsam */
+function loadCore() {
+  return (core ??= Promise.all([get('anims.gltf.json'), get('body_male.gltf.json')]).then(([anims, body]) => {
+    const ex = (anims.parser.json as { extras?: { speeds?: Record<string, number>; restPelvis?: number[] } }).extras;
+    if (ex?.speeds) animSpeeds = { ...animSpeeds, ...ex.speeds };
+    skeletonScene = body.scene;
+    for (const n of ['Eyes', 'Brows']) skeletonScene.getObjectByName(n)?.removeFromParent();
+    clips = prepareClips(anims.animations, body.scene, ex?.restPelvis?.[2] ?? 0.9167);
+    const mesh = skeletonScene.getObjectByName('Body') as THREE.SkinnedMesh;
+    addArmHelpers(mesh);
+    return mesh;
+  }));
+}
+
+function loadFigure(f: Figure): Promise<void> {
+  let p = wanted.get(f);
+  if (!p) {
+    p = Promise.all([loadCore(), get(`fig_${f}.gltf.json`)])
+      .then(([mesh, g]) => {
+        const fig = prepareFigure(f, g.scene, mesh.matrixWorld);
+        for (const geo of [fig.body, fig.far]) spreadArmWeights(geo, mesh);
+        figures.set(f, fig);
+        for (const cb of readyCbs.get(f) ?? []) cb();
+        readyCbs.delete(f);
+      })
+      .catch((e: unknown) => {
+        console.warn(`Figur ${f} konnte nicht geladen werden – nutze Ersatzfigur`, e);
+      });
+    wanted.set(f, p);
+  }
+  return p;
 }
 
 /** Lädt Körper, Animationen und Texturen (vom Ladebildschirm mitgezählt). */
-export function preloadCharacters(): Promise<void> {
-  if (loading) return loading;
-  const loader = new GLTFLoader();
-  const get = (p: string) => track(loadGltfJson(loader, assetUrl(`characters/${p}`)), `characters/${p}`);
-  loading = Promise.all([get('anims.gltf.json'), get('body_male.gltf.json'), ...FIGURES.map((f) => get(`fig_${f}.gltf.json`))])
-    .then(([anims, body, ...figs]) => {
-      const ex = (anims.parser.json as { extras?: { speeds?: Record<string, number>; restPelvis?: number[] } }).extras;
-      if (ex?.speeds) animSpeeds = { ...animSpeeds, ...ex.speeds };
-      skeletonScene = body.scene;
-      for (const n of ['Eyes', 'Brows']) skeletonScene.getObjectByName(n)?.removeFromParent();
-      clips = prepareClips(anims.animations, body.scene, ex?.restPelvis?.[2] ?? 0.9167);
-      const mesh = skeletonScene.getObjectByName('Body') as THREE.SkinnedMesh;
-      const toWorld = mesh.matrixWorld;
-      addArmHelpers(mesh);
-      FIGURES.forEach((f, i) => figures.set(f, prepareFigure(f, figs[i].scene, toWorld)));
-      for (const f of figures.values()) for (const g of [f.body, f.far]) spreadArmWeights(g, mesh);
-      ready = true;
-      for (const cb of readyCbs.splice(0)) cb();
-    })
-    .catch((e: unknown) => {
-      console.warn('Figuren konnten nicht geladen werden – nutze Ersatzfiguren', e);
-    });
-  return loading;
+export function preloadCharacters(which: readonly Figure[] = FIGURES): Promise<void> {
+  return Promise.all(which.map(loadFigure)).then(() => undefined);
 }
 
 const texCache = new Map<string, THREE.Texture>();
@@ -89,7 +115,7 @@ function figTex(file: string, srgb: boolean): THREE.Texture {
   if (t) return t;
   let resolve!: () => void, reject!: (e: unknown) => void;
   void track(new Promise<void>((res, rej) => ((resolve = res), (reject = rej))), `characters/${file}`).catch(() => undefined);
-  t = texLoader.load(assetUrl(`characters/${file}`), () => resolve(), undefined, (e) => reject(e));
+  t = texLoader.load(assetUrl(`characters/${file}`), (x) => (fitDetail(x, FIG_COARSE), resolve()), undefined, (e) => reject(e));
   t.flipY = false; // glTF-UV-Konvention
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 4;
@@ -108,11 +134,21 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
     v.fromBufferAttribute(pos, i).applyMatrix4(toWorld);
     if (Math.abs(v.y - 1.25) < 0.12 && Math.abs(v.x) < 0.1) backZ = Math.min(backZ, v.z);
   }
-  const orm = figTex(`fig_${name}_orm.jpg`, false);
+  // Texturen in der Datei (Varianten der Teams) oder als Einzeldateien daneben
+  const own = (scene.getObjectByName('Body') as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  const inside = own.map && own.normalMap && own.roughnessMap;
+  if (inside) {
+    for (const [t, kind] of [[own.map!, 'color'], [own.normalMap!, 'normal'], [own.roughnessMap!, 'color']] as const) {
+      t.anisotropy = 4;
+      packLater(t, kind);
+      fitDetail(t, FIG_COARSE);
+    }
+  }
+  const orm = inside ? own.roughnessMap! : figTex(`fig_${name}_orm.jpg`, false);
   const material = woundable(new THREE.MeshStandardMaterial({
     name: `fig_${name}`,
-    map: figTex(`fig_${name}_col.jpg`, true),
-    normalMap: figTex(`fig_${name}_nrm.jpg`, false),
+    map: inside ? own.map : figTex(`fig_${name}_col.jpg`, true),
+    normalMap: inside ? own.normalMap : figTex(`fig_${name}_nrm.jpg`, false),
     aoMap: orm,
     roughnessMap: orm,
     metalnessMap: orm,

@@ -11,6 +11,8 @@ import {
   Simulation,
   TICK_DT,
   sanitizeCmd,
+  sanitizeLooks,
+  type LookWish,
   type MatchInfo,
   type MatchResult,
   type ModeId,
@@ -354,7 +356,7 @@ export class FriendsHost implements GameConnection {
     const humans = [...this.localSim.players.values()].filter((x) => x.team === t && !x.bot).length;
     if (humans >= this.o.bots) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
-    p.team = t;
+    this.localSim.joinTeam(p, t);
     p.hasBomb = false;
     this.balanceBots();
     this.localSim.msg(`${p.name} wechselt das Team`);
@@ -376,6 +378,10 @@ export class FriendsHost implements GameConnection {
   setFrame(id: string) {
     const p = this.localSim.players.get(this.you);
     if (p) p.frame = ownedFrame(id, deviceCareer.get());
+  }
+  setLooks(wish: LookWish) {
+    const p = this.localSim.players.get(this.you);
+    if (p) this.localSim.setLooks(p, sanitizeLooks(wish));
   }
   order(id: string) {
     const err = this.localSim.order(this.you, id);

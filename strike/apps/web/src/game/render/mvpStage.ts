@@ -10,6 +10,7 @@ export interface StageFigure {
   weapon: WeaponDef | null;
   skinOf: (w: string) => string | undefined;
   seed: number;
+  look: number;
 }
 interface Placed {
   model: CharacterModel;
@@ -94,8 +95,8 @@ export class MvpStage {
   }
 
   /** Eine Figur groß (bester Spieler der Runde) */
-  show(kind: CharKind, weapon: WeaponDef | null, skinOf: (w: string) => string | undefined, environment: THREE.Texture | null) {
-    this.setup(kind, [{ weapon, skinOf, seed: 3 }], environment, false);
+  show(kind: CharKind, weapon: WeaponDef | null, skinOf: (w: string) => string | undefined, look: number, environment: THREE.Texture | null) {
+    this.setup(kind, [{ weapon, skinOf, seed: 3, look }], environment, false);
   }
 
   /** Das ganze Team nebeneinander (Vorstellung zum Matchstart); jede Figur steht mittig in ihrer Spalte des Bildfelds */
@@ -118,7 +119,7 @@ export class MvpStage {
     this.scene.environmentIntensity = line ? 0.26 : 0.55;
     this.line = line;
     this.figures = figures.map((f, i) => {
-      const model = new CharacterModel(kind, 1, f.seed);
+      const model = new CharacterModel(kind, 1, f.seed, f.look);
       model.skinOf = f.skinOf;
       this.scene.add(model.root);
       const side = i - (figures.length - 1) / 2;

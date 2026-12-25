@@ -70,7 +70,7 @@ let fine = true;
 export function setTextureDetail(full: boolean) {
   if (full === fine) return;
   fine = full;
-  for (const t of texCache.values()) {
+  for (const t of [...texCache.values(), ...others]) {
     const from = t.userData.full as HTMLImageElement | undefined;
     if (!from) continue;
     // Neue Größe braucht einen neuen Speicherplatz auf der Grafikkarte
@@ -78,14 +78,22 @@ export function setTextureDetail(full: boolean) {
     fit(t, from);
   }
 }
+const others = new Set<THREE.Texture>();
+/** Anderswo geladene Textur an die Auflösung des Profils binden: höchstens `limit` breit, wenn gespart werden soll */
+export function fitDetail(t: THREE.Texture, limit: number) {
+  t.userData.limit = limit;
+  others.add(t);
+  fit(t, t.image as HTMLImageElement);
+}
 function fit(t: THREE.Texture, img: HTMLImageElement) {
   if (!img) return;
-  t.userData.full = img.width > COARSE ? img : undefined;
-  if (fine || img.width <= COARSE) t.image = img;
+  const limit = (t.userData.limit as number | undefined) ?? COARSE;
+  t.userData.full = img.width > limit ? img : undefined;
+  if (fine || img.width <= limit) t.image = img;
   else {
     const c = document.createElement('canvas');
-    c.width = COARSE;
-    c.height = Math.round((COARSE * img.height) / img.width);
+    c.width = limit;
+    c.height = Math.round((limit * img.height) / img.width);
     const x = c.getContext('2d')!;
     x.imageSmoothingQuality = 'high';
     x.drawImage(img, 0, 0, c.width, c.height);

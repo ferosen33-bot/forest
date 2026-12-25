@@ -422,8 +422,8 @@ export class BombMode implements GameMode {
 
   private swapSides(money: number) {
     for (const p of this.sim.players.values()) {
-      if (p.team === 1) p.team = 2;
-      else if (p.team === 2) p.team = 1;
+      if (p.team === 1) this.sim.swapTeam(p, 2);
+      else if (p.team === 2) this.sim.swapTeam(p, 1);
     }
     this.score = { 1: this.score[2], 2: this.score[1] };
     this.timeouts = { 1: this.timeouts[2], 2: this.timeouts[1] };

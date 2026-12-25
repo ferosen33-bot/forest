@@ -15,6 +15,7 @@ export * from './wire';
 export * from './rewards';
 export * from './rating';
 export * from './skins';
+export * from './looks';
 export * from './world/types';
 export * from './world/collision';
 export * from './world/places';

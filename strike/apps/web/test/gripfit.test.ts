@@ -3,7 +3,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { WEAPONS } from '@strike/shared';
-import { figure, loadFigures } from './figure';
+import { figure, loadFigures, type TestKind } from './figure';
 import { loadWeapon } from './weaponFile';
 import { NAMES, Hand, distance, layFinger, layThumb, handSkin, thickness, trianglesOf, type Tri } from './gripSolver';
 import { GRIP_FIT } from '../src/game/render/gripFit';
@@ -11,7 +11,7 @@ import { GRIP_FIT } from '../src/game/render/gripFit';
 /**
  * Liegen die Hände der Figuren an der Waffe an? Mit `BAKE` werden gripFit.*.json neu gerechnet
  * (nötig nach Änderungen an Waffenmodellen, Figurenskelett oder Ego-Bewegungen):
- *   for k in aegis raven survivor; do BAKE=$k npx vitest run apps/web/test/gripfit.test.ts & done; wait
+ *   for k in aegis aegis2 raven raven2 raven3 survivor; do BAKE=$k npx vitest run apps/web/test/gripfit.test.ts & done; wait
  */
 const models = new Map<string, THREE.Group>();
 vi.mock('../src/game/render/weaponModels', async (real) => ({
@@ -93,7 +93,7 @@ function bake(w: (typeof WEAPONS)[number], kind: 'aegis', T: Thick) {
 
 describe('Hände der Figuren an der Waffe', () => {
   it.skipIf(BAKE)('jede Waffe ist für jede Figur ausgerechnet', () => {
-    for (const kind of ['aegis', 'raven', 'survivor'])
+    for (const kind of Object.keys(GRIP_FIT))
       for (const w of LIST) {
         const d = GRIP_FIT[kind][w.id];
         expect(d, `${kind} ${w.id}`).toBeDefined();
@@ -102,7 +102,7 @@ describe('Hände der Figuren an der Waffe', () => {
       }
   });
 
-  it.skipIf(BAKE).each(['aegis', 'raven', 'survivor'] as const)('%s: Finger liegen im Stand und im Lauf an', (kind) => {
+  it.skipIf(BAKE).each(Object.keys(GRIP_FIT) as TestKind[])('%s: Finger liegen im Stand und im Lauf an', (kind) => {
     const T = { l: thickness(figure('knife', {}, kind), 'l'), r: thickness(figure('knife', {}, kind), 'r') };
     for (const id of ['ak', 'm4', 'awm', 'p9', 'knife', 'flash'])
       for (const vz of [0, -5.4]) {

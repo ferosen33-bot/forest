@@ -6,6 +6,7 @@ import {
   BombMode,
   GAME,
   MSG,
+  sanitizeLooks,
   sanitizeSkins,
   RATING,
   Simulation,
@@ -681,6 +682,11 @@ export class MatchRoom extends Room {
       d.wantFrame = msg?.id;
       this.applyLook(d);
     });
+    this.onMessage(MSG.LOOKS, (client, msg: unknown) => {
+      const d = this.clientsBy.get(client.sessionId);
+      const p = d && this.sim.players.get(d.pid);
+      if (p && c.chatLimiter.take(`looks:${client.sessionId}`, 0.25)) this.sim.setLooks(p, sanitizeLooks(msg));
+    });
     this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
       if (!d || !this.teams5) return;
@@ -693,7 +699,7 @@ export class MatchRoom extends Room {
         return;
       }
       if (p.alive) this.sim.killPlayer(p, null, 'teamwechsel', false, false, true);
-      p.team = team;
+      this.sim.joinTeam(p, team);
       p.hasBomb = false;
       this.balanceBots();
       this.sim.msg(`${p.name} wechselt das Team`);

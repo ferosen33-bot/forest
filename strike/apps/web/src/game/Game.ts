@@ -29,6 +29,8 @@ import {
   getMap,
   horizontalSpeed,
   lerpAngle,
+  lookOf,
+  sanitizeLooks,
   maxGroundSpeed,
   playerHitboxes,
   shotDirections,
@@ -98,7 +100,7 @@ import { setTextureDetail, whenLoaded } from './render/assets';
 import { installPackedNormals } from './render/texPack';
 import { brass, shell } from './render/casings';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
-import { preloadCharacters } from './render/rig';
+import { preloadCharacters, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
 import { preloadZombieArms } from './render/zombieArms';
 import { preloadFpHands } from './render/fphands';
@@ -123,6 +125,7 @@ interface Remote {
   id: number;
   model: CharacterModel | null;
   kind: CharKind | null;
+  look?: number;
   buf: Sample[];
   last: PlayerSnap | null;
   vx: number;
@@ -374,9 +377,11 @@ export class Game {
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
     const frameChanged = s.emblemFrame !== this.s.emblemFrame;
+    const looksChanged = s.looks[1] !== this.s.looks[1] || s.looks[2] !== this.s.looks[2];
     this.s = s;
     if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
     if (frameChanged && this.info) this.conn.setFrame?.(s.emblemFrame);
+    if (looksChanged && this.info) this.conn.setLooks?.(sanitizeLooks(s.looks));
     this.rs.applySettings(s);
     for (const v of this.vms.values()) this.placeVm(v);
     if (rebuildMap && this.info) this.loadMap(this.info.mapId, true);
@@ -391,6 +396,7 @@ export class Game {
     this.you = i.you;
     this.conn.setSkins?.(this.s.skins);
     this.conn.setFrame?.(this.s.emblemFrame);
+    this.conn.setLooks?.(sanitizeLooks(this.s.looks));
     this.voice?.setMe(i.you);
     // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
     if (newMatch) {
@@ -576,7 +582,7 @@ export class Game {
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     setWeaponDetail(s.profile !== 'competitive');
     void preloadWeaponModels();
-    void preloadCharacters();
+    void preloadCharacters(map.mode === 'zombie' ? ZOMBIE_FIGURES : TEAM_FIGURES);
     void preloadFpHands();
     if (map.mode === 'zombie') void preloadZombieArms();
     const token = this.mapLoadToken;
@@ -1394,7 +1400,7 @@ export class Game {
   private warmMvp() {
     if (this.info?.mode === 'zombie' || this.info?.mode === 'practice') return;
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, viewmodelEnvironment(this.rs.renderer));
+    this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, 0, viewmodelEnvironment(this.rs.renderer));
     this.mvpStage.render(0, { x: 0, y: 0, w: 4, h: 4 }, 0.004);
     this.mvpStage.hide();
   }
@@ -1406,7 +1412,7 @@ export class Game {
     const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
     this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), viewmodelEnvironment(this.rs.renderer));
+    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), lookOf(who, m.p), viewmodelEnvironment(this.rs.renderer));
   }
 
   private hideMvp() {
@@ -1435,7 +1441,7 @@ export class Game {
     this.introDrawn = false;
     this.mvpStage.showLine(
       this.charKind(team, 0),
-      row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id })),
+      row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id, look: lookOf(p, p.id) })),
       viewmodelEnvironment(this.rs.renderer),
     );
     this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr })) } });
@@ -2417,9 +2423,11 @@ export class Game {
         continue;
       }
       const kind = this.charKind(team, cur[10]);
-      if (!r.model || r.kind !== kind) {
+      const look = lookOf(this.nameOf.get(r.id), r.id);
+      if (!r.model || r.kind !== kind || r.look !== look) {
         r.model?.dispose();
-        r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id);
+        r.model = new CharacterModel(kind, cur[10] === 1 ? 1.12 : 1, r.id, look);
+        r.look = look;
         const pid = r.id;
         r.model.skinOf = (w) => (pid === this.you ? this.mySkin(w) : this.nameOf.get(pid)?.sk?.[w]);
         this.equip(r.model, pid);

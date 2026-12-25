@@ -14,13 +14,17 @@ export async function loadFigures() {
     return t;
   });
   vi.stubGlobal('fetch', async (url: string) => new Response(fs.readFileSync(path.resolve(__dirname, '../public/assets', String(url).replace(/^.*assets\//, '')))));
+  // Texturen in der Figurendatei: der glTF-Lader legt dafür Blob-Adressen an, die Node nicht braucht
+  vi.stubGlobal('self', { URL: { createObjectURL: () => 'blob:', revokeObjectURL: () => undefined } });
   await preloadCharacters();
 }
 
 export const NONE: ActionInfo = { pin: 0, thrown: 0, melee: 0 };
 
-export function figure(weapon: string, over: Partial<CharState> = {}, kind: CharKind = 'aegis', scale = 1) {
-  const c = new CharacterModel(kind, scale, 0);
+/** `aegis2`, `raven3` … = Aussehen 2, 3 des Teams */
+export type TestKind = CharKind | `${'aegis' | 'raven'}${2 | 3 | 4}`;
+export function figure(weapon: string, over: Partial<CharState> = {}, kind: TestKind = 'aegis', scale = 1) {
+  const c = new CharacterModel(kind.replace(/\d$/, '') as CharKind, scale, 0, +(/\d$/.exec(kind)?.[0] ?? 1) - 1);
   const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: WEAPON_BY_ID[weapon], action: NONE, ...over };
   const bone = (n: string) => c.root.getObjectByName(n)!;
   const at = (n: string) => bone(n).getWorldPosition(new THREE.Vector3());

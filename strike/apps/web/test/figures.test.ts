@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FIGURES } from '../src/game/render/rig';
 
 /** Figurendateien aus tools/assets/prepare_figures.py: passen sie auf das gemeinsame Skelett und die Trefferzonen? */
 const DIR = path.resolve(__dirname, '../public/assets/characters');
-const NAMES = ['aegis', 'raven', 'survivor', 'zman', 'zwoman', 'hazmat', 'mutant'];
+const NAMES = [...FIGURES];
 const ARR = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array } as const;
 const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 } as const;
 
@@ -48,8 +49,14 @@ describe('Figuren', () => {
     const size = (a: { min: number[]; max: number[] }) => a.max.map((v, i) => v - a.min[i]);
     const A = size(g.accessors[near.attributes.POSITION]), B = size(body.g.accessors[ref]);
     for (let i = 0; i < 3; i++) expect(Math.abs(A[i] / B[i] - 1), `Achse ${i}`).toBeLessThan(i === B.indexOf(Math.min(...B)) ? 1.2 : 0.08);
-    for (const k of ['col', 'nrm', 'orm']) expect(fs.existsSync(path.join(DIR, `fig_${name}_${k}.jpg`))).toBe(true);
-  });
+    if (g.images) {
+      // Texturen in der Datei: Farbe, Normalen und Verdeckung/Rauheit/Metall am Material
+      const m = g.materials[0];
+      expect(new Set([m.pbrMetallicRoughness.baseColorTexture.index, m.normalTexture.index, m.pbrMetallicRoughness.metallicRoughnessTexture.index]).size).toBe(3);
+      for (const im of g.images) expect(im.mimeType).toBe('image/jpeg');
+    } else
+      for (const k of ['col', 'nrm', 'orm']) expect(fs.existsSync(path.join(DIR, `fig_${name}_${k}.jpg`))).toBe(true);
+  }, 20000);
 
   it('alle Fingerglieder sind vorhanden', () => {
     for (const s of ['l', 'r']) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const k of [1, 2, 3]) expect(joints).toContain(`${f}_0${k}_${s}`);

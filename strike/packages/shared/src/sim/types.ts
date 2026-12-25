@@ -4,6 +4,7 @@ import type { Vec3 } from '../math';
 import type { MoveState } from '../movement';
 import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
+import type { LookWish } from '../looks';
 
 export interface PlayerStats {
   kills: number;
@@ -47,6 +48,9 @@ export interface SimPlayer {
   skins?: Record<string, string>;
   /** Emblem-Rahmen (kosmetisch), siehe rewards.ts */
   frame?: string;
+  /** Aussehen im Team, siehe looks.ts */
+  look: number;
+  lookWish?: LookWish;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
   spawnCount?: number;
   move: MoveState;
