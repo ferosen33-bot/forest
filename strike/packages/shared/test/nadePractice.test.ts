@@ -108,6 +108,20 @@ describe('Granatenübung', () => {
     expect(mode.goTo(p, 'gibt es nicht')).toBe(false);
   });
 
+  it('Sprung in den eigenen Rauch räumt nur diesen weg', () => {
+    const { sim, p, mode } = setup('ironworks');
+    while (!mode.search(50));
+    const o = mode.spots!.find((x) => x.kind === 'smoke')!;
+    expect(mode.goTo(p, o.id)).toBe(true);
+    toss(sim, p, o.lob); // liegt am Ziel, weit weg
+    p.pitch = -1.4;
+    toss(sim, p, true); // liegt vor den eigenen Füßen
+    expect(sim.smokes.length).toBe(2);
+    expect(mode.goTo(p, o.id)).toBe(true);
+    expect(sim.smokes.length).toBe(1);
+    expect(Math.hypot(sim.smokes[0].pos.x - o.land.x, sim.smokes[0].pos.z - o.land.z)).toBeLessThan(1);
+  });
+
   it('ohne die Option bleibt das Bombenspiel unverändert: geworfene Granaten sind weg', () => {
     const sim = new Simulation({ mode: 'casual', mapId: 'dustfront', seed: 5, skipWarmup: true });
     expect(sim.mode).not.toBeInstanceOf(NadePractice);

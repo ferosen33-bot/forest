@@ -136,6 +136,7 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Stand 21.12. – Bots werfen Granaten: Wurfplanung mit der echten Granatenphysik (Steigung und Wurfart werden simuliert, bester Zündpunkt gewählt); Rauch tief in den Platz Richtung Verteidiger-Spawn, Blendgranate beim Betreten und beim Retake, Splitter-/Blendgranate auf zuletzt gesehene Gegner; Absprache im Team (ein Rauch je Platz, max. zwei Blitze), Ansage „Flash!“ – Bot-Mitspieler schauen weg, Rücksicht auf Menschen und Mitspieler im Gefecht, Abstand zum eigenen Splitterradius, Flucht vor scharfen Splittergranaten | ✅ / 🔎 | `bots.test.ts` (2 neue Tests: Wurfplanung trifft das Ziel ≤ 3,5 m und ist deterministisch; im Wettkampf-Match detonieren alle drei Arten, eigene Splitter treffen das eigene Team höchstens ¼ so stark wie den Gegner). **Gemessen** (4 Maps × 2 Seeds × 8 Runden, nur Bots): 50 Rauch, 36 Blend, 73 Splitter; Ø 1,0 m Abweichung vom Zielpunkt; Splitter 395 Schaden am Gegner, 0 am eigenen Team; Blendungen (Stärke > 0,3) 4 Gegner / 2 Mitspieler. Planung ≈ 1,1 ms je Wurf. **Offen:** Seitenbalance – Angreifer gewinnen mit und ohne Granaten ~85 % (54/63 bzw. 53/62), Verteidiger verlieren meist schon vor dem Legen |
 | Stand 21.12. – Zombie Escape für kleine Gruppen: feste Horde-Anteile (Grundbestand, Etappenzuschlag, Welle) werden mit der Startgröße abgeschwächt (Faktor Startgröße/8, mindestens 0,4; `ZOMBIE.smallGroupFull/smallGroupMin`) | ✅ / 🔎 | `zombie.test.ts` (neu: gleiche Runde mit/ohne Abschwächung → kleinere Spitzen-Horde). **Gemessen, nur Bots** (Stärke 0,6; 2 Maps × 6 Seeds): 3–4 Überlebende vorher 13/96 (14 %) → **35/96 (36 %)**, Ø 104 s; 6/10 Überlebende 41/96 (43 %, vorher 46/96 – im Rahmen der Streuung); 16 Überlebende 15/48 (31 %). Mit echten Spielern **nicht** getestet |
 | ZE-Serverbrowser: Liste, Map-Filter, Schnellbeitritt, privater Server (nicht gelistet), Beitritt per ID | ✅ / 🔎 | `server.test.ts`, E2E |
+| Stand 25.12. – **Granatenübung** auf Dustfront, Ironworks, Neon und Frostline (Spielen → „Granatenübung“, offline). Keine Gegner, kein Schaden, alle vier Granaten ohne Ende. Vor dem Wurf sieht man die Flugbahn mit Abprallern und Landestelle, hinter Wänden schwächer; Links- und Rechtsklick zeigen je ihre eigene Bahn. Am Boden und auf der Minimap stehen die Stellen, von denen die Bots Rauch und Blendgranaten werfen (24 / 25 / 21 / 22 je Map); im Menü (T) springt man hin, ein Kreis zeigt, wohin man zielt. Nach dem Wurf nennt die Anzeige Weite und Abstand zum Ziel. H = zurück zum letzten Wurf, L = Bahn aus, K = aufräumen. Grenzen: nur diese Stellen, eigene lassen sich nicht speichern; nur offline; der Kreis für die Rauchgröße zeigt freies Gelände, in Räumen füllt der Rauch anders | ✅ / 🔎 | `nadePractice.test.ts` (9 Tests: jede der 92 Stellen wird geworfen, die Granate zündet höchstens 2 cm neben der Ankündigung und unter 75 cm neben dem Ziel; Laufen und Springen, Rücksprung, Aufräumen, Sprung in den eigenen Rauch), `predict.test.ts` (Granaten bleiben, Sprung ohne Korrektur), E2E „Granatenübung“. Auf allen vier Maps per Skript bedient und auf Bildern angesehen. Vorschau Ø 0,04 ms, höchstens 0,8 ms je Bild; Suche der Stellen 0,6–1,2 s, verteilt auf 3 ms je Tick |
 | Offline-Modi (Training, gegen Bots, ZE) im Browser | ✅ / 🔎 | E2E (Training), Screenshots |
 | Mit Freunden im Claude-Artefakt (Host-Browser simuliert, Plattform-Kanal `room`/Presence, Lobby, Beitreten, Bots füllen auf, Wiederverbinden innerhalb 20 s) | ✅ / 🟡 | `friends.test.ts` (5 Tests: Beitritt, Eingaben bewegen den Spieler beim Host, Aussetzer/Wiederkehr, Paketgröße ≤ 4 KiB im vollen 5v5 – größtes 3,5 KB), E2E mit Kanal-Nachbildung (`?roommock`), Messung in zwei Browser-Tabs ohne 3D: 21 Snapshots/s, 400/400 Eingaben bestätigt, RTT 26 ms (0 ms Latenz) bzw. 155 ms (60 ms Latenz). **Nicht getestet: der echte Plattform-Kanal** (Latenz, Drosselung, Rechte von Gästen) – das geht nur im Artefakt mit zwei angemeldeten Personen |
 | Zuschauen nach dem Tod | 🟡 | implementiert, nicht getestet |
@@ -342,6 +343,20 @@ Dreiecke, ab 20 m 9.000 statt bis 7.000); dieser Stand ist auf der RTX 2070 **ni
 | Ironworks | 200 / 823k | 123 / 511k |
 | Neon | 221 / 1360k | 126 / 817k |
 | Frostline | 219 / 1168k | 135 / 705k |
+
+**Pakete und Ladezeit (25.12.)** – Der Build fasst die 134 Modelle zu 42 Paketen zusammen, die gewählte Map lädt schon im Menü, Umgebungsgeräusche
+nur noch für die gespielte Map. ✅ `packs.test.ts` (Hin- und Rückweg; mit `PACKS_ALL=1` alle 134 Modelle bitgleich).
+
+| Offline-Fassung | vorher | nachher |
+| --- | --- | --- |
+| Dateien (Grenze des Ablageorts: 512) | 509 | 397 |
+| Modelle | 116,1 MB | 70,9 MB |
+| Dustfront starten: Anfragen / geladen | 429 / 153,9 MB | 368 / 128,8 MB |
+| davon nach 10 s im Menü schon da (100 Mbit/s, 40 ms nachgestellt) | 69 MB | 99 MB |
+| letzte Datei nach dem Klick auf „Start“ (gleiche Messung) | 33,5 s | 31,9 s |
+
+Je eine Messung mit Software-Rendering. Dort bestimmt die Rechenzeit den Ladebildschirm (42,2 → 41,0 s), über die Wartezeit auf einem echten
+Rechner sagt das wenig. Der Leistungstest nennt deshalb jetzt Ladezeit, Dateien und Datenmenge auf dem Gerät des Spielers.
 
 Skinning kostet zusätzlich
 Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k–34k Dreiecke.

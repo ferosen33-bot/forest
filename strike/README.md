@@ -59,7 +59,7 @@ npm install
 npm run dev          # Gameserver (http://localhost:2567) + Vite-Client (http://localhost:5173)
 ```
 
-Dann `http://localhost:5173` öffnen. Ohne laufenden Server funktionieren die **Offline-Modi** (Training, Offline gegen
+Dann `http://localhost:5173` öffnen. Ohne laufenden Server funktionieren die **Offline-Modi** (Training, Granatenübung, Offline gegen
 Bots, Deathmatch, Wettrüsten, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
 
 Mit PostgreSQL:
@@ -82,7 +82,7 @@ ALLOW_MEMORY_STORE=1 npm start     # ohne DB; mit DATABASE_URL entfällt ALLOW_M
 ### Offline-Testversion (ohne Gameserver)
 
 `npm run build:offline -w @strike/web` erzeugt `apps/web/dist-offline/`: eine rein statische Version mit Trainingsarena,
-Offline-Bots und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
+Granatenübung, Offline-Bots und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
 Online-Modi, Konten und Ranglisten sind dort ausgeblendet (nicht nur deaktiviert).
 
 ## Skripte

@@ -172,6 +172,10 @@ export class NadePractice extends PracticeMode {
     // gilt für den Browser wie ein Einstieg: Position und Blick werden hart übernommen
     p.spawnCount = (p.spawnCount ?? 0) + 1;
     this.hold(p, kind);
+    // Rauch, in dem man jetzt stünde, verdeckt Zielkreis und Ziel: weg damit. Aller andere bleibt liegen
+    const eye = this.s.eyeAt(pos),
+      { smokes } = this.s;
+    for (let i = smokes.length - 1; i >= 0; i--) if (smokes[i].vol.body(eye.x, eye.y, eye.z, 1) > 0) smokes.splice(i, 1);
   }
 }
 /** Rechenzeit je Tick für die Suche (ms): kein Bild ruckelt deswegen */
