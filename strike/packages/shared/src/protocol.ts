@@ -338,6 +338,11 @@ export type SoundId =
   | 'switch'
   | 'gate'
   | 'gateshut'
+  | 'roll'
+  | 'rollshut'
+  | 'veil'
+  | 'airlock'
+  | 'breaker'
   | 'mist'
   | 'alarm';
 

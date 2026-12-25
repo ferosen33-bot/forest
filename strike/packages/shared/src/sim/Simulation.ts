@@ -891,8 +891,9 @@ export class Simulation {
   npcFlash?: (center: Vec3) => void;
   npcBurn?: (hit: (p: Vec3) => boolean, damage: number, by: SimPlayer | null) => void;
 
-  /** Verdeckt Rauch die Strecke a–b? Löcher durch Explosionen und Schüsse zählen als frei. */
+  /** Verdeckt Rauch oder ein Vorhang die Strecke a–b? Löcher durch Explosionen und Schüsse zählen als frei. */
   smokeBlocks(a: Vec3, b: Vec3): boolean {
+    if (this.controls.veiled(a, b)) return true;
     let depth = 0;
     for (const s of this.smokes) {
       const left = s.until - this.time;

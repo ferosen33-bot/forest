@@ -498,12 +498,18 @@ export interface SwitchDef {
 }
 
 /**
- * Schaltbares Schott in einer Öffnung: zwei Flügel, die aus den Laibungen zusammenfahren (sim/controls.ts).
- * Zu Rundenbeginn offen; jeder Spieler kann es an einem der Schalter schließen und öffnen.
+ * Schaltbarer Abschluss einer Öffnung (sim/controls.ts). Zu Rundenbeginn offen; jeder Spieler kann ihn an einem der
+ * Schalter schließen und öffnen.
+ *  - 'slide' (Standard): Schott, zwei Flügel fahren aus den Laibungen zusammen
+ *  - 'roll': Rolltor von oben; ein Druck während der Fahrt hält es an, halb offen kann man darunter durch
+ *  - 'veil': Vorhang aus zwei Bahnen, nimmt nur die Sicht; Spieler, Kugeln und Granaten gehen hindurch
  */
 export interface GateDef {
   id: string;
   name: string;
+  kind?: 'slide' | 'roll' | 'veil';
+  /** Schleuse: Kennung der anderen Tür. Ist die Schleuse einmal in Betrieb, ist immer genau eine der beiden zu */
+  lock?: string;
   /** Richtung der Öffnung (Breite von a0 bis a1), Lage quer dazu und Dicke */
   axis: 'x' | 'z';
   a0: number;
@@ -521,6 +527,16 @@ export interface MistDef {
   name: string;
   nozzles: Vec3[];
   switches: SwitchDef[];
+}
+
+/** Lichtschalter eines Bereichs: aus = fast dunkel, nur Notbeleuchtung */
+export interface DarkDef {
+  id: string;
+  name: string;
+  zone: Zone;
+  switches: SwitchDef[];
+  /** Notleuchten, die weiter brennen: Mitte der Leuchte und Drehung der Wandfläche */
+  lamps: SwitchDef[];
 }
 
 export interface MapFloor {
@@ -561,9 +577,10 @@ export interface MapDef {
   /** Spawns: team 1 (Angreifer / Menschen), team 2 (Verteidiger / Zombies). */
   spawns: { 1: SpawnPoint[]; 2: SpawnPoint[] };
   bombsites: BombsiteDef[];
-  /** Schaltbare Schotts und Bewässerung (sim/controls.ts) */
+  /** Schaltbare Tore, Bewässerung und Lichter (sim/controls.ts) */
   gates?: GateDef[];
   mists?: MistDef[];
+  darks?: DarkDef[];
   /**
    * Anteil der Runden (0–1), in denen Verteidiger-Bots berechnete Halteposten mit mittlerer Kontaktentfernung
    * nutzen (`holdPosts` in bots.ts) statt des Punkts zwischen Platz und Anlauf. Je Map gemessen. Standard 0

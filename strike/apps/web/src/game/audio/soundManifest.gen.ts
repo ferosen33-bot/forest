@@ -191,6 +191,12 @@ export const SOUND_MANIFEST: {
     }
   },
   "clips": {
+    "airlock": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 11.34,
+      "slot": 1.92,
+      "count": 1
+    },
     "alarm": {
       "file": "sounds/fx_world.mp3",
       "start": 41.48,
@@ -244,6 +250,18 @@ export const SOUND_MANIFEST: {
       "start": 46.28,
       "slot": 0.38,
       "count": 4
+    },
+    "breaker_off": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 13.26,
+      "slot": 1.72,
+      "count": 1
+    },
+    "breaker_on": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 14.98,
+      "slot": 1.72,
+      "count": 1
     },
     "bridge_creak": {
       "file": "sounds/fx_event.mp3",
@@ -385,13 +403,13 @@ export const SOUND_MANIFEST: {
       "count": 1
     },
     "gate_move": {
-      "file": "sounds/fx_garden.mp3",
+      "file": "sounds/fx_controls.mp3",
       "start": 0.0,
       "slot": 1.72,
       "count": 1
     },
     "gate_shut": {
-      "file": "sounds/fx_garden.mp3",
+      "file": "sounds/fx_controls.mp3",
       "start": 1.72,
       "slot": 1.28,
       "count": 2
@@ -494,13 +512,13 @@ export const SOUND_MANIFEST: {
     },
     "jungle_call": {
       "file": "sounds/fx_garden.mp3",
-      "start": 52.22,
+      "start": 46.5,
       "slot": 3.48,
       "count": 7
     },
     "jungle_loop": {
       "file": "sounds/fx_garden.mp3",
-      "start": 34.0,
+      "start": 28.28,
       "slot": 18.22,
       "count": 1,
       "loop": 18.0
@@ -537,7 +555,7 @@ export const SOUND_MANIFEST: {
     },
     "maglev_loop": {
       "file": "sounds/fx_garden.mp3",
-      "start": 18.56,
+      "start": 12.84,
       "slot": 4.22,
       "count": 1,
       "loop": 4.0
@@ -550,7 +568,7 @@ export const SOUND_MANIFEST: {
     },
     "mist": {
       "file": "sounds/fx_garden.mp3",
-      "start": 5.72,
+      "start": 0.0,
       "slot": 6.42,
       "count": 2
     },
@@ -633,6 +651,18 @@ export const SOUND_MANIFEST: {
       "slot": 1.2,
       "count": 2
     },
+    "roll_move": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 5.72,
+      "slot": 2.24,
+      "count": 1
+    },
+    "roll_shut": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 7.96,
+      "slot": 1.22,
+      "count": 1
+    },
     "round": {
       "file": "sounds/fx_ui.mp3",
       "start": 10.76,
@@ -670,7 +700,7 @@ export const SOUND_MANIFEST: {
       "count": 5
     },
     "switch": {
-      "file": "sounds/fx_garden.mp3",
+      "file": "sounds/fx_controls.mp3",
       "start": 4.28,
       "slot": 0.72,
       "count": 2
@@ -687,9 +717,15 @@ export const SOUND_MANIFEST: {
       "slot": 0.62,
       "count": 4
     },
+    "veil": {
+      "file": "sounds/fx_controls.mp3",
+      "start": 9.18,
+      "slot": 1.08,
+      "count": 2
+    },
     "water_loop": {
       "file": "sounds/fx_garden.mp3",
-      "start": 22.78,
+      "start": 17.06,
       "slot": 11.22,
       "count": 1,
       "loop": 11.0

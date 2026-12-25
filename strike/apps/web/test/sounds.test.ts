@@ -74,12 +74,15 @@ describe('Spielklänge', () => {
     }
   });
 
-  it('zusammen unter 12 MB; der Klang von Terrarium lädt nur dort und bleibt unter 2 MB', () => {
-    const garden = SOUND_MANIFEST.clips.gate_move.file;
-    expect(src).toMatch(/if \(c\.file !== GARDEN_PACK\) files\.add/);
-    for (const n of ['gate_shut', 'switch', 'mist', 'maglev_loop', 'water_loop', 'jungle_loop', 'jungle_call']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(garden);
-    expect(statSync(join(PUB, garden)).size).toBeLessThan(2e6);
-    const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => f !== garden).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
+  it('zusammen unter 12 MB; Terrarium und die Anlagen laden nur auf ihren Maps und bleiben unter 2 MB', () => {
+    const garden = SOUND_MANIFEST.clips.mist.file,
+      controls = SOUND_MANIFEST.clips.gate_move.file;
+    expect(garden).not.toBe(controls);
+    expect(src).toMatch(/if \(!LAZY_PACKS\.has\(c\.file\)\) files\.add/);
+    for (const n of ['mist', 'maglev_loop', 'water_loop', 'jungle_loop', 'jungle_call']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(garden);
+    for (const n of ['gate_shut', 'switch', 'roll_move', 'roll_shut', 'veil', 'airlock', 'breaker_off', 'breaker_on']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(controls);
+    expect(statSync(join(PUB, garden)).size + statSync(join(PUB, controls)).size).toBeLessThan(2e6);
+    const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => f !== garden && f !== controls).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });
 });

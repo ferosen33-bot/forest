@@ -15,6 +15,7 @@ import { ORDERS } from './orders';
 import { planThrow, type ThrowPlan } from './botNades';
 import { GRENADE_RULES, WEAPON_BY_ID, type GrenadeKind } from '../weapons';
 import { aimedSwitch, gateCenter, type SwitchHit } from './controls';
+import { crossOf, gateState, tactic, wishDone, type Wish } from './tactics';
 import { DROPS, type DroppedWeapon } from './drops';
 import { shouldSave, UTILITY, type AttackPlan } from './teamplay';
 
@@ -70,12 +71,11 @@ export interface BotTarget {
 /** Ab dieser Entfernung (m) dauert das Erkennen je Meter länger (s) */
 const SPOT = { from: 30, perM: 0.015 };
 
-/**
- * Schalter: in so vielen Prozent der Runden schließt ein Verteidiger ein Schott bzw. setzt ein Angreifer die
- * Bewässerung in Gang; `detour` = so weit läuft ein Verteidiger dafür höchstens (m)
- */
-export const BOT_SWITCH = { close: 35, mist: 30, detour: 26 };
+/** Im Dunkeln (Lichtschalter, sim/controls.ts) fällt ein Gegner erst näher auf (m) und später (s) – außer er schießt */
+const GLOOM = { sight: 17, react: 0.14 } as const;
 
+/** So viele Wegknoten überspringt ein Bot höchstens, wenn er weiter vorn direkt hinlaufen kann */
+const AHEAD = 4;
 /** So lange holt ein Bot sichtbar aus (s) */
 const COOK_TIME = 0.3;
 
@@ -120,8 +120,9 @@ export class BotBrain {
   private boughtRound = -1;
   /** Waffe am Boden, zu der dieser Bot gerade geht, und wann er wieder danach sucht */
   private loot: DroppedWeapon | null = null;
-  /** Schalter, zu dem dieser Bot unterwegs ist; `closing` = das Schott soll zugehen */
-  private job: { hit: SwitchHit; until: number; closing: boolean } | null = null;
+  /** Schalter, zu dem dieser Bot unterwegs ist, und was er damit erreichen will */
+  private job: (Wish & { until: number }) | null = null;
+  private tacticAt = 0;
   private lootAt = 0;
   /** Runde, in der dieser Bot einem Mitspieler schon eine Waffe hingeworfen hat */
   private giftRound = -1;
@@ -1048,7 +1049,8 @@ export class BotBrain {
       if (flashed && d > 3) continue;
       const chest = { x: t.pos.x, y: t.pos.y + t.aimHeight, z: t.pos.z };
       const visible = this.sim.world.lineOfSight(eye, head) || this.sim.world.lineOfSight(eye, chest);
-      if (!visible || this.sim.smokeBlocks(eye, head)) {
+      const gloom = d > GLOOM.sight && !!enemy && this.sim.tick - enemy.lastFireTick > 40 && !!this.sim.controls.darkAt(head);
+      if (!visible || gloom || this.sim.smokeBlocks(eye, head)) {
         if (heard && enemy) {
           this.lastKnown = { ...t.pos };
           this.lastKnownAt = now;
@@ -1083,6 +1085,7 @@ export class BotBrain {
         }
         // Kleine Figur in weiter Ferne: fällt erst später auf
         if (bl > SPOT.from) react += (bl - SPOT.from) * SPOT.perM;
+        if (this.sim.controls.darkAt(best.pos)) react += GLOOM.react;
         // Gegner ist weit außerhalb der Blickmitte → erst umdrehen (Drehrate begrenzt das ohnehin), etwas später
         if (off > 60 * DEG) react += 0.1;
         this.reactAt = now + react;
@@ -1126,16 +1129,19 @@ export class BotBrain {
       if (!path) return null;
     }
     while (this.pathIdx < this.path.length) {
-      const n = this.path[this.pathIdx];
-      const np = nav.pos(n);
-      const d = Math.hypot(np.x - p.move.pos.x, np.z - p.move.pos.z);
-      if (d < 0.7 && Math.abs(np.y - p.move.pos.y) < 1.2) {
-        this.pathIdx++;
+      // Angekommen ist auch, wer die Knoten davor in einer Kurve abgeschnitten hat: sonst bliebe er am übersprungenen Ziel stehen
+      let done = -1;
+      for (let k = 0; k <= AHEAD && this.pathIdx + k < this.path.length; k++) {
+        const np = nav.pos(this.path[this.pathIdx + k]);
+        if (Math.hypot(np.x - p.move.pos.x, np.z - p.move.pos.z) < 0.7 && Math.abs(np.y - p.move.pos.y) < 1.2) done = k;
+      }
+      if (done >= 0) {
+        this.pathIdx += done + 1;
         continue;
       }
-      // Vorausschauen: bis zu 4 Knoten überspringen, wenn direkt erreichbar
+      // Vorausschauen: Knoten überspringen, wenn direkt erreichbar
       let best = this.pathIdx;
-      for (let k = 1; k <= 4 && this.pathIdx + k < this.path.length; k++) {
+      for (let k = 1; k <= AHEAD && this.pathIdx + k < this.path.length; k++) {
         const q = nav.pos(this.path[this.pathIdx + k]);
         if (Math.abs(q.y - p.move.pos.y) > MOVEMENT.stepHeight) break;
         const a = { x: p.move.pos.x, y: p.move.pos.y + 0.5, z: p.move.pos.z };
@@ -1149,75 +1155,57 @@ export class BotBrain {
   }
 
   /**
-   * Schalter, zu dem dieser Bot jetzt geht: vor einem geschlossenen Schott auf seinem Weg, als Verteidiger ab und zu zum
-   * Schließen, als Angreifer ab und zu zur Bewässerung. 'wait' = das Schott geht gerade auf, kurz davor stehen bleiben.
+   * Schalter, zu dem dieser Bot jetzt geht: vor einem geschlossenen Tor auf seinem Weg oder aus taktischen Gründen
+   * (sim/tactics.ts). 'wait' = das Tor geht gerade auf, kurz davor stehen bleiben.
    */
   private switchJob(goal: { pos: Vec3 | null; direct?: boolean }, now: number): SwitchHit | 'wait' | null {
-    const j = this.job;
-    if (j) {
-      // dranbleiben, bis geschaltet ist (von wem auch immer)
-      const c = this.sim.controls;
-      const open = j.hit.kind === 'mist' ? !c.mists[j.hit.i].readyTick : c.gates[j.hit.i].closing !== j.closing;
-      if (open && now < j.until) return j.hit;
-      this.job = null;
-    }
-    const next = this.findJob(goal, now);
-    if (next && next !== 'wait') this.job = { hit: next, until: now + 9, closing: next.kind === 'gate' && !this.sim.controls.gates[next.i].closing };
-    return next;
+    const { sim, job } = this;
+    // dranbleiben, bis geschaltet ist (von wem auch immer)
+    if (job && now < job.until && !wishDone(sim, job)) return job.hit;
+    this.job = null;
+    const shut = this.shutGate(goal);
+    if (shut === 'wait') return shut;
+    const wish = shut ? { hit: shut, want: false } : this.tactic(now);
+    if (wish) this.job = { ...wish, until: now + 9 };
+    return wish?.hit ?? null;
   }
 
-  private findJob(goal: { pos: Vec3 | null; direct?: boolean }, now: number): SwitchHit | 'wait' | null {
+  /** Geschlossenes Tor auf dem Weg: der Schalter auf dieser Seite */
+  private shutGate(goal: { pos: Vec3 | null; direct?: boolean }): SwitchHit | 'wait' | null {
     const { sim, p } = this,
-      { gates = [], mists = [] } = sim.map;
-    const at = p.move.pos;
-    const near = (v: Vec3) => Math.hypot(v.x - at.x, v.z - at.z) + (Math.abs(v.y - at.y) > 2.5 ? 99 : 0);
-    if (goal.pos && !goal.direct)
-      for (let i = 0; i < gates.length; i++) {
-        const st = sim.controls.gates[i];
-        if (!st.step && !st.closing) continue;
-        const g = gates[i],
-          c = gateCenter(g);
-        if (near(c) > 14) continue;
-        const cross = (v: Vec3) => (g.axis === 'x' ? v.z : v.x) - g.c;
-        const along = (v: Vec3) => (g.axis === 'x' ? v.x : v.z);
-        const through = this.path.slice(this.pathIdx, this.pathIdx + 16).some((n) => {
-          const q = sim.nav.pos(n);
-          return Math.abs(cross(q)) < 0.8 && along(q) > g.a0 - 0.3 && along(q) < g.a1 + 0.3 && Math.abs(q.y - g.y0) < 1.5;
-        });
-        if (!through) continue;
-        if (!st.closing) return Math.abs(cross(at)) < 1.4 ? 'wait' : null;
-        const side = Math.sign(cross(at));
-        const s = g.switches.findIndex((x) => Math.sign(cross(x.pos)) === side);
-        if (s >= 0) return { kind: 'gate', i, s, sw: g.switches[s] };
-      }
-    if (!(sim.mode instanceof BombMode) || sim.mode.phase !== 'live' || this.lastKnown) return null;
-    const mode = sim.mode,
-      since = now - mode.roundStart,
-      roll = (salt: number) => (hash32(sim.seed, mode.round, salt) >>> 9) % 100;
-    if (since < 3 || since > 40) return null;
-    if (p.team === 2)
-      for (let i = 0; i < gates.length; i++) {
-        const st = sim.controls.gates[i];
-        // einmal je Runde und Schott: Wer es wieder öffnet, will hindurch
-        if (roll(881 + i) >= BOT_SWITCH.close || st.at > mode.roundStart) continue;
-        const c = gateCenter(gates[i]);
-        const zone = [...sim.map.bombsites].sort((a, b) => Math.hypot((a.zone.min.x + a.zone.max.x) / 2 - c.x, (a.zone.min.z + a.zone.max.z) / 2 - c.z) - Math.hypot((b.zone.min.x + b.zone.max.x) / 2 - c.x, (b.zone.min.z + b.zone.max.z) / 2 - c.z))[0].zone;
-        const mid = { x: (zone.min.x + zone.max.x) / 2, y: zone.min.y, z: (zone.min.z + zone.max.z) / 2 };
-        // der Schalter auf der Seite des Platzes, erledigt vom nächsten Verteidiger
-        const s = gates[i].switches.map((x, k) => [Math.hypot(x.pos.x - mid.x, x.pos.z - mid.z), k]).sort((a, b) => a[0] - b[0])[0][1];
-        const sw = gates[i].switches[s];
-        const d = near(sw.pos);
-        if (d > BOT_SWITCH.detour) continue;
-        if ([...sim.players.values()].some((o) => o !== p && o.team === 2 && o.bot && o.alive && Math.hypot(o.move.pos.x - sw.pos.x, o.move.pos.z - sw.pos.z) < d)) continue;
-        return { kind: 'gate', i, s, sw };
-      }
-    else
-      for (let i = 0; i < mists.length; i++) {
-        if (roll(997 + i) >= BOT_SWITCH.mist || sim.controls.mists[i].readyTick) continue;
-        const s = mists[i].switches.findIndex((x) => near(x.pos) < 7 && sim.world.lineOfSight(sim.eyePos(p), { x: x.pos.x + Math.sin(x.yaw) * 0.3, y: x.pos.y, z: x.pos.z + Math.cos(x.yaw) * 0.3 }));
-        if (s >= 0) return { kind: 'mist', i, s, sw: mists[i].switches[s] };
-      }
+      { gates } = sim.map,
+      at = p.move.pos;
+    if (!gates || !goal.pos || goal.direct) return null;
+    for (let i = 0; i < gates.length; i++) {
+      const state = gateState(sim, i);
+      if (state === 'free') continue;
+      const g = gates[i],
+        c = gateCenter(g);
+      if (Math.hypot(c.x - at.x, c.z - at.z) > 14 || Math.abs(c.y - at.y) > 2.5) continue;
+      const along = (v: Vec3) => (g.axis === 'x' ? v.x : v.z);
+      const through = this.path.slice(this.pathIdx, this.pathIdx + 16).some((n) => {
+        const q = sim.nav.pos(n);
+        return Math.abs(crossOf(g, q)) < 0.8 && along(q) > g.a0 - 0.3 && along(q) < g.a1 + 0.3 && Math.abs(q.y - g.y0) < 1.5;
+      });
+      if (!through) continue;
+      const cross = crossOf(g, at);
+      if (state === 'opening') return Math.abs(cross) < 1.4 ? 'wait' : null;
+      const s = g.switches.findIndex((x) => Math.sign(crossOf(g, x.pos)) === Math.sign(cross));
+      if (s >= 0) return { kind: 'gate', i, s, sw: g.switches[s] };
+    }
     return null;
+  }
+
+  private tactic(now: number): Wish | null {
+    const { sim, p } = this;
+    if (now < this.tacticAt || !(sim.mode instanceof BombMode) || this.nade || p.action) return null;
+    this.tacticAt = now + 0.4 + (p.id % 5) * 0.03;
+    const mode = sim.mode,
+      st = ATTACK.get(sim),
+      heard = INTEL.get(sim)?.[p.team];
+    const enemy = this.lastKnown && now - this.lastKnownAt < 3 ? this.lastKnown : heard && now - heard.t < 3 ? heard.pos : null;
+    const r = this.route?.key.startsWith(`${mode.round}/`) ? this.route : null;
+    return tactic({ sim, mode, p, enemy, staging: !!r && st?.round === mode.round && st.since >= 0 && !st.go, ahead: r ? r.way.slice(r.i, r.i + 5) : [] });
   }
 
   /** Zum Schalter gehen, hinsehen, drücken. Ergebnis: Laufrichtung */
@@ -1611,11 +1599,13 @@ export class BotBrain {
       const intel = INTEL.get(sim)?.[1];
       // wer noch Rauch hat, bekommt vor dem gemeinsamen Vorstoß Zeit für den Wurf
       const util = group.some((o) => !!(o.brain as BotBrain | undefined)?.nade || (now - st.since < STAGE_UTIL && o.gun.grenades.includes('smoke')));
+      // Nebel, Dunkelheit oder Vorhang als Deckung: warten, bis geschaltet ist und der Nebel steht
+      const cover = now - st.since < STAGE_WAIT && (group.some((o) => (o.brain as BotBrain | undefined)?.job?.want) || sim.controls.mistRising(1.8));
       const lured = !planned || this.lured(plan, mode, now);
       const contact = !!intel && intel.t > st.since && now - intel.t < 2;
       // Kontakt am Sammelpunkt: nicht länger auf Nachzügler warten, sondern sofort mit Rauch und Blendgranate anfangen
       if (planned && (lured || contact) && st.ready < 0 && (ready || contact || now - st.since > STAGE_WAIT)) st.ready = now;
-      const go = planned ? st.ready >= 0 && this.execDone(plan, group, st.ready, now) : (ready && !util) || now - st.since > STAGE_WAIT;
+      const go = planned ? st.ready >= 0 && this.execDone(plan, group, st.ready, now) && !cover : (ready && !util && !cover) || now - st.since > STAGE_WAIT;
       if (go || (planned && lured && now - st.since > EXEC.wait + (plan.kind === 'fake' ? FAKE.latest : 0)) || (!planned && contact) || now - mode.roundStart > 60) st.go = true;
       else if (spot) return spot;
       else {

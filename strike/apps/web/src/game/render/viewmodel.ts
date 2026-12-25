@@ -89,6 +89,23 @@ export const PLACE: Record<string, Place> = {
  * Ziehen, Schuss, Repetieren, Nachladen, Messer, Wurf und Ansehen sind handgemachte Bewegungen (fpanim.ts); obendrauf
  * kommen Laufen/Wippen, Nachschwingen, Rückstoß und Landen sowie Hülsenauswurf und Mündungsfeuer.
  */
+/**
+ * Bildfüllende Fläche in der größten Tiefe, die nur dort zeichnet, wo schon etwas davor steht: So nimmt sie Waffe und
+ * Armen Licht, egal aus welcher Quelle es kommt, und lässt das Bild dahinter in Ruhe.
+ */
+function shadeQuad() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  m.onBeforeCompile = (s) => (s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position = vec4( position.xy, 1.0, 1.0 );'));
+  const q = new THREE.Mesh(g, m);
+  q.name = 'shade';
+  q.frustumCulled = false;
+  q.renderOrder = 8;
+  q.visible = false;
+  return q;
+}
+
 export class Viewmodel {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -183,6 +200,13 @@ export class Viewmodel {
     this.key.intensity = this.keyBase * (0.12 + 0.88 * sun);
   }
 
+  private readonly shade = shadeQuad();
+  /** Raum ohne Licht: Waffe und Arme abdunkeln (1 = unverändert). Mündungsfeuer bleibt hell */
+  dim(k: number) {
+    this.shade.visible = k < 0.995;
+    this.shade.material.color.setScalar(k);
+  }
+
   private place: PlaceLight | null = null;
   private readonly rim: THREE.DirectionalLight;
 
@@ -240,7 +264,7 @@ export class Viewmodel {
     key.position.set(0.6, 1, 0.4);
     const rim = (this.rim = new THREE.DirectionalLight(0xe6ebf2, 0.45));
     rim.position.set(-1, 0.4, -0.6);
-    this.scene.add(hemi, key, rim);
+    this.scene.add(hemi, key, rim, this.shade);
     this.scene.environmentIntensity = this.envBase = theme?.night ? 0.35 : 0.55;
     this.zombie = team === 'zombie';
     if (team === 'zombie')

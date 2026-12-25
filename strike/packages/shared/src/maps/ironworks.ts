@@ -79,7 +79,26 @@ export function buildIronworks() {
   b.container(-30, -30, 'x', 'container_yellow');
   b.barrels(-24.2, -38.2);
   // Hallentore (Durchgänge mit Sturz)
-  b.box(-50, 4.2, -26.5, -46, 8, -25.6, 'metal_dark', { noCollide: true });
+  // Rolltor am Dock (sim/controls.ts): der breite Weg nach A lässt sich schließen oder halb offen stehen lassen
+  b.facadeWall('x', -50, -46, -26.05, 8, 0.9, 'metal_dark', [{ from: -49.8, to: -46.2, top: 4 }], 0, 'container_yellow');
+  b.def.gates = [
+    {
+      id: 'dock',
+      name: 'Rolltor Halle A',
+      kind: 'roll',
+      axis: 'x',
+      a0: -49.8,
+      a1: -46.2,
+      c: -26,
+      t: 0.16,
+      y0: 0,
+      y1: 4,
+      switches: [
+        { pos: { x: -50.9, y: 1.25, z: -25.95 }, yaw: 0 },
+        { pos: { x: -45.1, y: 1.25, z: -26.05 }, yaw: Math.PI },
+      ],
+    },
+  ];
   // Leitstand: Treppe vom Dock, Fenster und Tür zur Galerie
   b.facadeWall('x', -58, -54, -26.2, UP + ROOM, 0.4, 'brick', [{ from: -57.3, to: -54.7, top: 2.7 }], 0, 'metal_dark');
   b.stairs(-58, -36.6, -54, -26.4, 0, UP, 'z', -1, 'metal_dark', 14);

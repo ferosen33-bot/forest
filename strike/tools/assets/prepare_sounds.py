@@ -1041,9 +1041,9 @@ def grp_event():
     return pack('fx_event', g, 1, 160)
 
 
-# ------------------------------------------------------------------ Terrarium (wird nur auf dieser Map geladen)
+# ------------------------------------------------------------------ Schaltbare Anlagen (nur auf Maps mit Schaltern geladen)
 
-def grp_garden():
+def grp_controls():
     g = {}
     # Schotts: Hydraulik läuft an, fährt, läuft aus; Zuschlag aus Riegel, schwerem Stahl und tiefem Schlag
     n = int(1.7 * SR)
@@ -1068,6 +1068,78 @@ def grp_garden():
     btn = [fsd(405043, a, b) for a, b in ((5.2, 5.5), (5.85, 6.1))]
     g['switch'] = [foley([(btn[k], 0, 0, 0), (lp(pitch(btn[1 - k], 0.55), 1500), 0.002, -3, 0), (bell(1480, 0.05, ((1, 1, 1), (2, 0.3, 0.6)), 9000), 0.05, -13, 0)], -21) for k in range(2)]
 
+    # Rolltor: Motor läuft an, Lamellen klappern gleichmäßig durch die Schiene; unten schlägt die Schlussleiste auf
+    n = int(2.2 * SR)
+    t = np.arange(n) / SR
+    run = np.interp(t, (0, 0.07, 1.98, 2.12), (0, 1, 1, 0))[:, None]
+    y = np.zeros((n, 1))
+    rattle = fsd(101480, 1.82, 3.42)
+    rattle = pad(np.concatenate([rattle[:int(1.1 * SR)], rattle[int(0.2 * SR):]]), n)
+    add(y, norm(eq(rattle, (20, -40), (180, -14), (420, 0), (1500, 3), (6000, 3), (24000, -6))) * run, 0.02, 0.75)
+    add(y, norm(eq(pad(fsd(414820, 2.45, 4.6), n), (20, -30), (70, 0), (400, 2), (2000, -4), (24000, -30))) * run, 0.0, 0.55)
+    for k in range(17):
+        add(y, norm(hp(pitch(steel[k % 3], 1.5), 900))[:int(0.09 * SR)] * np.linspace(1, 0, int(0.09 * SR))[:, None], 0.05 + k * 0.118 + 0.008 * (k * 7 % 3), 0.16)
+    add(y, norm(lp(pitch(btn[0], 0.5), 1200)), 0.0, 0.5)
+    g['roll_move'] = [fade(master(mono(wet(y, 'street', -13)[:n]), -17), 0.002, 0.15)]
+    n = int(1.2 * SR)
+    y = np.zeros((n, 1))
+    add(y, norm(eq(fsd(101480, 3.54, 4.1), (20, -30), (90, 0), (500, 2), (3000, 2), (24000, -8))), 0, 1.0)
+    add(y, norm(lp(pitch(steel[2], 0.55), 2600)), 0.0, 0.7)
+    add(y, sub_boom(110, 48, 0.07, SR), 0, 0.6)
+    g['roll_shut'] = [fade(master(mono(wet(y, 'street', -11)[:n]), -15), 0.0005, 0.5)]
+
+    # Vorhang: Ringe laufen über die Stange, schwerer Stoff schleift nach
+    def veil(k):
+        n = int(1.05 * SR)
+        y = np.zeros((n, 1))
+        r = fsd(345102, 0.76, 1.56)
+        add(y, norm(hp(pitch(r, (0.94, 1.06)[k]), 700)), 0.0, 0.5)
+        c = eq(pitch(fsd(208689, (6.2, 11.2)[k], (7.2, 12.1)[k]), 0.72), (20, -30), (150, 0), (900, 2), (6000, -2), (24000, -14))
+        add(y, norm(c)[:int(0.95 * SR)], 0.02, 0.8)
+        add(y, norm(lp(fsd(367328, (3.1, 7.4)[k], (3.7, 8.0)[k]), 900)), 0.35, 0.5)
+        return fade(master(mono(wet(y, 'room', -14)[:n]), -21), 0.004, 0.3)
+    g['veil'] = [veil(0), veil(1)]
+
+    # Schleuse: Ventilschlag, dann entweicht der Überdruck und läuft aus
+    n = int(1.9 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros((n, 1))
+    add(y, norm(hp(fsd(388565, 0.03, 0.5), 900)) * np.interp(np.arange(int(0.47 * SR)) / SR, (0, 0.02, 0.3, 0.47), (0, 1, 0.8, 0))[:, None], 0.03, 0.9)
+    h = norm(eq(fsd(388568, 0.05, 1.8), (20, -60), (600, -20), (2000, 0), (9000, 2), (24000, -4)))
+    add(y, h * np.exp(-np.arange(len(h)) / SR / 0.42)[:, None], 0.05, 0.8)
+    add(y, norm(lp(pitch(steel[0], 0.7), 1900)), 0.0, 0.6)
+    g['airlock'] = [fade(master(mono(wet(y, 'room', -10)[:n]), -18), 0.001, 0.5)]
+
+    # Hauptschalter: Hebel und Schütz schlagen um; aus: das Brummen der Röhren fällt ab, an: sie zünden flackernd
+    lever = [fsd(249931, a, a + 0.25) for a in (0.70, 1.055)]
+    n = int(1.7 * SR)
+    t = np.arange(n) / SR
+
+    def breaker(on):
+        y = np.zeros((n, 1))
+        add(y, norm(pitch(lever[on], 0.7)), 0, 0.8)
+        add(y, norm(lp(pitch(steel[1], 0.6), 1700)), 0.012, 0.8)
+        add(y, sub_boom(90, 45, 0.06, SR), 0.012, 0.5)
+        if on:
+            hum = np.interp(t, (0, 0.18, 0.9, 1.7), (0, 0.5, 0.7, 0))
+            f = 100 * np.ones(n)
+            for k, at in enumerate((0.16, 0.27, 0.31, 0.46, 0.62)):
+                add(y, bell(3100 + 410 * (k * 3 % 5), 0.035, ((1, 1, 1), (1.51, 0.5, 0.7), (2.7, 0.3, 0.4)), int(0.2 * SR)), at, 0.12)
+        else:
+            hum = np.interp(t, (0, 0.03, 0.9), (0, 1, 0)) ** 1.6
+            f = np.interp(t, (0, 0.05, 0.9), (100, 100, 38))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        add(y, (sum(a * np.sin(m * ph + m) for m, a in ((1, 1), (2, 0.7), (3, 0.5), (6, 0.2), (11, 0.08))) * hum)[:, None], 0.0, 0.16)
+        return fade(master(mono(wet(y, 'street', -9)[:n]), -17), 0.0005, 0.5)
+    g['breaker_off'], g['breaker_on'] = [breaker(0)], [breaker(1)]
+    return pack('fx_controls', g, 1, 160)
+
+
+# ------------------------------------------------------------------ Terrarium (wird nur auf dieser Map geladen)
+
+def grp_garden():
+    g = {}
+    btn = [fsd(405043, a, b) for a, b in ((5.2, 5.5), (5.85, 6.1))]
     # Bewässerung: Ventil öffnet mit einem Stoß, dann feines Sprühen, das nach einigen Sekunden nachlässt
     def spray(k):
         n = int(6.4 * SR)
@@ -1157,7 +1229,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'garden': grp_garden}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden}[kind]()
 
 
 def main():
@@ -1166,7 +1238,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'garden')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

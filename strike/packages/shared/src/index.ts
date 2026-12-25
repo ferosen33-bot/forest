@@ -34,7 +34,7 @@ export { applyZeParts, partEvent, pathAt, sinceStart, ZeEvents, zePart } from '.
 export { GLASS, applyPanes, decodePane, encodePanes, GlassPanes, type PaneState } from './sim/glass';
 export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';
-export { CONTROLS, aimedSwitch, applyGates, gateCenter, gateClosing, gateSlice, gateSliceId, gateStep, type ControlSnap, type SwitchHit } from './sim/controls';
+export { CONTROLS, aimedSwitch, applyGates, darkOff, gateCenter, gateClosing, gateHalted, gatePassable, gateSlices, gateSliceId, gateStep, gateTiming, mistReady, switchesOf, veilBetween, type ControlSnap, type SwitchHit } from './sim/controls';
 export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
@@ -42,5 +42,6 @@ export { PracticeMode } from './sim/modes/PracticeMode';
 export { NadePractice, SPOT_NEAR, type NadeSpot, type NadeThrow } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';
 export * from './sim/teamplay';
+export { TACTICS, gateState } from './sim/tactics';
 export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route } from './sim/routes';
 export * from './replay';

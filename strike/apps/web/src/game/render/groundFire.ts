@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STEADY_GLOW } from './blending';
+import type { DarkSpot } from './darkPass';
 import { FIRE, fireCells, hash32, type CollisionWorld, type FireCell, type FireSnap } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { FireField, type FireSource } from './fire';
@@ -129,6 +130,14 @@ export class GroundFires {
       this.light.position.set(mid('x') + 0.12 * Math.sin(t * 7), mid('y') + 1.3, mid('z') + 0.12 * Math.cos(t * 9));
       this.light.intensity = strength(near, t) * (6 + 0.9 * Math.sin(t * 19) + 0.7 * Math.sin(t * 31.7));
     } else this.light.intensity = 0;
+  }
+
+  /** Das nächste Feuer als Lichtstelle für dunkle Bereiche (darkPass.ts) */
+  glow(): DarkSpot | null {
+    const l = this.light;
+    if (!l || l.intensity <= 0) return null;
+    const k = l.intensity / 6;
+    return { p: l.position, r: 5, c: [k, k * 0.52, k * 0.2] };
   }
 
   dispose() {

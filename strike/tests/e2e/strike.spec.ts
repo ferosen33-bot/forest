@@ -42,7 +42,7 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   const c = page.getByTestId('credits');
   await expect(c).toContainText('CC BY 4.0');
   // 13 Schusswaffen + Messer + 4 Granaten, 17 Figuren, 4 Zeilen Ego-Arme, Props (davon 7 Zeilen Pflanzen von Terrarium), 31 Zeilen Geräusche
-  await expect(c.locator('tbody tr')).toHaveCount(135);
+  await expect(c.locator('tbody tr')).toHaveCount(136);
   for (const a of ['TechArtBGN', 'MozzarellaARC', 'SirWyrm', 'reinsamba']) await expect(c).toContainText(a); // Terrarium
   for (const a of ['Net Med', 'Dreadler', 'w4dek', 'Ryan.Qin', 'mapleaber', '42manako']) await expect(c).toContainText(a); // Orte der Zombie-Maps
   for (const a of ['CGEffex', 'IlDucci', 'InspectorJ', 'tberger2168', 'Nanashi', 'CC BY 3.0', 'FSD50K']) await expect(c).toContainText(a);

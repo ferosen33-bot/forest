@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COVER_PARTS, CRANE, hash32, type CollisionWorld, INTERIOR_PROPS, isCoverProp, PLACE_KINDS, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
+import { COVER_PARTS, CRANE, hash32, CollisionWorld, INTERIOR_PROPS, isCoverProp, PLACE_KINDS, STREET_PROPS, type CoverPropKind, type InteriorKind, type Brush, type Decor, type MapDef, type MaterialId, type Ramp, type StreetPropKind, type ThemeId } from '@strike/shared';
 import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_RON, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
@@ -14,6 +14,7 @@ import { LINING, planLinings, type Lining } from './roomWalls';
 import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
 import { atlasTheme } from './placeTextures';
+import { DarkZones } from './darkPass';
 import { drawPlace, HANGING_PLACES } from './places';
 import { ControlsFx } from './controlsFx';
 import { MonoTrain } from './monoTrain';
@@ -700,6 +701,8 @@ export class MapRenderer {
   events: ZeEventFx | null = null;
   /** Schotts und Bewässerung, Magnetbahn (nur auf Maps, die sie haben) */
   controls: ControlsFx | null = null;
+  /** Bereiche mit Lichtschalter */
+  darks: DarkZones | null = null;
   train: MonoTrain | null = null;
   /** die Map ohne Teile, die sich bewegen oder verschwinden: die zeichnet `events` */
   readonly map: MapDef;
@@ -1188,12 +1191,12 @@ export class MapRenderer {
     });
   }
 
-  /** nach dem Zusammenfassen: bewegliche Teile bleiben eigene Netze */
-  /** Bewegte Anlagen der Map: Schotts, Bewässerung, Magnetbahn */
+  /** nach dem Zusammenfassen: bewegliche Teile bleiben eigene Netze (Tore, Vorhänge, Bewässerung, Magnetbahn) */
   private buildMoving() {
     const kit = () => new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
-    if (this.map.gates || this.map.mists) {
+    if (this.map.gates || this.map.mists || this.map.darks) {
       this.controls = new ControlsFx(this.map, kit);
+      if (this.map.darks) this.darks = new DarkZones(this.map.darks, new CollisionWorld(this.map));
       this.group.add(this.controls.group);
       this.disposables.push(this.controls);
     }

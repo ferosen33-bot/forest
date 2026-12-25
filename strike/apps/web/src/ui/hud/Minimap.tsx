@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CONTROLS, gateStep, type GrenadeKind, type MapDef } from '@strike/shared';
+import { CONTROLS, darkOff, gateStep, type GrenadeKind, type MapDef } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { NADE_COLOR } from '../../game/render/nadeOverlay';
 import { settings } from '../../settings';
@@ -83,11 +83,21 @@ export function Minimap({ game }: { game: Game }) {
         g.fillText(n, 0, 0);
         g.restore();
       }
-      // Schotts: beide Flügel, grün in der Laibung (offen) bis rot in der Mitte (zu)
+      // Lichtschalter: dunkler Bereich
+      map.darks?.forEach((q, i) => {
+        if (!darkOff(map, ct, i)) return;
+        const { min, max } = q.zone;
+        g.fillStyle = 'rgba(4,6,18,0.72)';
+        g.fillRect(X(min.x), Z(min.z), (max.x - min.x) * scale, (max.z - min.z) * scale);
+      });
+      // Tore: beide Flügel, grün in der Laibung (offen) bis rot in der Mitte (zu); Rolltor über die ganze Breite,
+      // Vorhänge gestrichelt, weil man hindurchgehen kann
       map.gates?.forEach((q, i) => {
         const f = gateStep(ct?.[i]) / CONTROLS.steps,
+          roll = q.kind === 'roll',
           half = (q.a1 - q.a0) / 2,
-          w = Math.max(0.5, f * half);
+          w = roll && f > 0 ? half : Math.max(0.5, f * half);
+        g.setLineDash(q.kind === 'veil' ? [3, 2] : []);
         g.strokeStyle = f >= 1 ? '#ff5a40' : f > 0 ? '#ffb020' : '#3affa0';
         g.lineWidth = Math.max(2.5, scale * 0.9);
         g.beginPath();
@@ -96,6 +106,7 @@ export function Minimap({ game }: { game: Game }) {
           else g.moveTo(X(q.c), Z(a)), g.lineTo(X(q.c), Z(b));
         g.stroke();
       });
+      g.setLineDash([]);
       const nades = game.nades;
       if (nades) {
         const dot = (p: { x: number; z: number }, r: number, kind: GrenadeKind, fill: boolean) => {

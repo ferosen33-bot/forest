@@ -1,3 +1,4 @@
+import type { DarkSpot } from './darkPass';
 import { GroundFires } from './groundFire';
 import * as THREE from 'three';
 import { MOVING } from './blending';
@@ -635,6 +636,20 @@ export class Effects {
     f.light.color.setHex(0xffffff);
     f.light.distance = 20;
     f.light.intensity = 80;
+  }
+
+  /** Mündungsfeuer, Explosionen und Brände als Lichtstellen für dunkle Bereiche (darkPass.ts) */
+  brightSpots(): DarkSpot[] {
+    const out: DarkSpot[] = [];
+    for (const f of this.flashes) {
+      if (f.t >= f.dur) continue;
+      const big = f.dur > 0.1,
+        k = (1 - f.t / f.dur) * (big ? 2.4 : 1.1);
+      out.push({ p: f.sprite.position, r: big ? 9 : 4.5, c: [k, k * 0.8, k * 0.55] });
+    }
+    const fire = this.fires.glow();
+    if (fire) out.push(fire);
+    return out;
   }
 
   update(dt: number) {

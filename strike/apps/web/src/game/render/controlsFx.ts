@@ -1,40 +1,48 @@
 import * as THREE from 'three';
-import { CONTROLS, gateClosing, gateStep, type ControlSnap, type GateDef, type MapDef, type SwitchDef } from '@strike/shared';
+import { CONTROLS, darkOff, gateClosing, gateHalted, gateStep, gateTiming, mistReady, type ControlSnap, type GateDef, type MapDef, type SwitchDef, type Vec3 } from '@strike/shared';
 import type { Col, PlaceKit } from './placeKit';
 import { IRON, STEEL } from './placeBits';
 import { softPulse } from './holo';
+import { controlSign, type ControlSign } from './controlSigns';
+import { Veil } from './veil';
 
 /**
- * Schaltbare Anlagen (sim/controls.ts) im Bild: Schotts aus je zwei zweiteiligen Flügeln, Ampelleisten im Rahmen,
- * Schaltkästen mit Leuchttaster, Düsen der Bewässerung. Der Stand kommt aus dem Snapshot; die Flügel fahren zwischen
- * den Stufen gleichmäßig weiter.
+ * Schaltbare Anlagen (sim/controls.ts) im Bild: Schotts und Schleusentüren aus je zwei zweiteiligen Flügeln, Rolltor
+ * aus Lamellen, Vorhänge aus Stoff, Ampelleisten im Rahmen, Schaltkästen mit Leuchttaster, Notleuchten, Düsen der
+ * Bewässerung. Der Stand kommt aus dem Snapshot; alles fährt zwischen den Stufen gleichmäßig weiter.
  */
 
 const OPEN = new THREE.Color(0x3affa0),
   SHUT = new THREE.Color(0xff3a24),
   MOVE = new THREE.Color(0xffb020),
-  WAIT = new THREE.Color(0x2a6cff);
+  WAIT = new THREE.Color(0x2a6cff),
+  EMERGENCY = new THREE.Color(0xff7a2e);
 
 interface Gate {
   def: GateDef;
   /** 0 offen … 1 zu */
   at: number;
-  /** vorderes und hinteres Blatt je Seite */
+  /** vorderes und hinteres Blatt je Seite (Schott), Panzer (Rolltor) oder Stoff (Vorhang) */
   panels: { o: THREE.Object3D; side: 0 | 1; front: boolean }[];
+  roll?: THREE.Object3D;
+  veil?: Veil;
   lamp: THREE.MeshBasicMaterial;
 }
 
 const FLOOR_LIFT = 0.012;
+/** Überlappung der beiden Blätter (m) */
+const LAP = 0.06;
 
 export class ControlsFx {
   readonly group = new THREE.Group();
   private readonly gates: Gate[] = [];
   private readonly mists: { lamp: THREE.MeshBasicMaterial }[] = [];
+  private readonly darks: { lamp: THREE.MeshBasicMaterial; glow: THREE.MeshBasicMaterial }[] = [];
   private readonly own: { dispose(): void }[] = [];
   private ct: ControlSnap | undefined;
 
   constructor(
-    map: Pick<MapDef, 'gates' | 'mists'>,
+    private readonly map: Pick<MapDef, 'gates' | 'mists' | 'darks'>,
     private readonly kit: () => PlaceKit,
   ) {
     this.group.name = 'controls';
@@ -44,6 +52,14 @@ export class ControlsFx {
       for (const s of m.switches) this.box(s, 'mist', lamp);
       this.still((k) => m.nozzles.forEach((p) => nozzle(k, p.x, p.y, p.z)));
       this.mists.push({ lamp });
+    }
+    for (const d of map.darks ?? []) {
+      const lamp = this.lamp(),
+        glow = this.lamp();
+      for (const s of d.switches) this.box(s, 'light', lamp);
+      this.still((k) => d.lamps.forEach((l) => bulkhead(k, l.pos, l.yaw)));
+      for (const l of d.lamps) this.light(glow, 0.15, 0, 0.03, l.pos.x + Math.sin(l.yaw) * 0.075, l.pos.y, l.pos.z + Math.cos(l.yaw) * 0.075, l.yaw, true);
+      this.darks.push({ lamp, glow });
     }
   }
 
@@ -78,25 +94,32 @@ export class ControlsFx {
   }
 
   /** Schaltkasten: `pos` ist die Mitte des Kastens, die Wand liegt dahinter */
-  private box(s: SwitchDef, kind: 'gate' | 'mist', lamp: THREE.MeshBasicMaterial) {
-    const body: Col = kind === 'gate' ? 0xf2b21e : 0xe6ece9;
+  private box(s: SwitchDef, kind: ControlSign, lamp: THREE.MeshBasicMaterial) {
+    const danger = kind !== 'mist' && kind !== 'light' && kind !== 'veil';
+    const body: Col = danger ? 0xf2b21e : kind === 'light' ? 0x4a5a70 : kind === 'veil' ? 0x7a5a38 : 0xe6ece9;
     this.still((k) => {
       k.place(s.pos.x, s.pos.y, s.pos.z, s.yaw);
       k.box('plain', 0, -0.22, -0.03, 0.34, 0.46, 0.05, IRON);
       k.box('gloss', 0, -0.19, 0.02, 0.27, 0.38, 0.08, body);
-      if (kind === 'gate') for (const y of [-0.185, 0.155]) for (let i = 0; i < 5; i++) k.box('plain', -0.108 + i * 0.054, y, 0.061, 0.026, 0.03, 0.003, 0x141414);
+      if (danger) for (const y of [-0.185, 0.155]) for (let i = 0; i < 5; i++) k.box('plain', -0.108 + i * 0.054, y, 0.061, 0.026, 0.03, 0.003, 0x141414);
       k.cyl('chrome', 0, 0, 0.066, 0.078, 0.078, 0.02, STEEL, 0.8, 20, 'z');
       for (const x of [-0.115, 0.115]) for (const y of [-0.17, 0.17]) k.cyl('chrome', x, y, 0.062, 0.008, 0.008, 0.006, STEEL, 0.7, 8, 'z');
       k.tube('plain', [new THREE.Vector3(0, 0.24, -0.02), new THREE.Vector3(0, 0.7, -0.02), new THREE.Vector3(0, 1.5, -0.02)], 0.018, IRON, 4, 6);
-      k.sign('print', kind, 0, 0.42, 0.012, 0.62, 0.196);
       k.box('plain', 0, 0.315, -0.006, 0.65, 0.21, 0.014, IRON);
     });
     const sin = Math.sin(s.yaw),
       cos = Math.cos(s.yaw);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.196), controlSign(kind));
+    this.own.push(sign.geometry);
+    sign.position.set(s.pos.x + sin * 0.012, s.pos.y + 0.42, s.pos.z + cos * 0.012);
+    sign.rotation.y = s.yaw;
+    this.group.add(sign);
     this.light(lamp, 0.12, 0, 0.036, s.pos.x + sin * 0.084, s.pos.y, s.pos.z + cos * 0.084, s.yaw, true);
   }
 
   private gate(def: GateDef): Gate {
+    if (def.kind === 'roll') return this.rollGate(def);
+    if (def.kind === 'veil') return this.curtain(def);
     const half = (def.a1 - def.a0) / 2,
       w = half / 2,
       h = def.y1 - def.y0 - FLOOR_LIFT,
@@ -108,7 +131,7 @@ export class ControlsFx {
     for (const side of [0, 1] as const)
       for (const front of [true, false]) {
         const inner = side ? -1 : 1; // zur Mitte der Öffnung
-        const g = this.draw((k) => leaf(k, w, h, 0.13, inner, front), true);
+        const g = this.draw((k) => leaf(k, front ? w : w + LAP, h, 0.13, inner, front), true);
         g.rotation.y = along ? -along : 0;
         put(g, 0, def.y0 + FLOOR_LIFT, front ? 0.07 : -0.07);
         this.group.add(g);
@@ -125,20 +148,85 @@ export class ControlsFx {
       }
     });
     for (const s of [-1, 1]) put(this.light(lamp, half * 2 - 0.4, 0.075, 0.02, 0, 0, 0, along), mid, def.y1 + 0.2, s * 0.456);
-    for (const s of def.switches) this.box(s, 'gate', lamp);
+    for (const s of def.switches) this.box(s, def.lock ? 'lock' : 'gate', lamp);
     const gate = { def, at: 0, panels, lamp };
     this.pose(gate);
     return gate;
   }
 
+  /** Rolltor: Panzer aus Lamellen, der im Sturz verschwindet, Führungsschienen, Wellenkasten und Ampel auf beiden Seiten */
+  private rollGate(def: GateDef): Gate {
+    const w = def.a1 - def.a0,
+      h = def.y1 - def.y0,
+      mid = (def.a0 + def.a1) / 2,
+      x = def.axis === 'x';
+    const lamp = this.lamp();
+    const roll = this.draw((k) => slats(k, w, h - FLOOR_LIFT, def.t), true);
+    if (!x) roll.rotation.y = -Math.PI / 2;
+    this.group.add(roll);
+    this.still((k) => {
+      k.place(x ? mid : def.c, def.y0, x ? def.c : mid, x ? 0 : -Math.PI / 2);
+      for (const s of [-1, 1]) {
+        // U-Schienen in den Laibungen
+        for (const z of [-0.13, 0.13]) k.box('blech', s * (w / 2 - 0.05), 0, z, 0.1, h, 0.05, 0x6b7378);
+        // Wellenkasten über der Öffnung, darunter die Ampel
+        k.box('blech', 0, h + 0.14, s * 0.62, w + 0.5, 0.52, 0.3, 0x4a5358);
+        k.box('blech', 0, h + 0.62, s * 0.62, w + 0.54, 0.05, 0.34, 0x31383c);
+        for (const e of [-1, 1]) k.box('blech', e * (w / 2 + 0.27), h + 0.1, s * 0.62, 0.05, 0.6, 0.36, 0x31383c);
+        k.box('gloss', 0, h + 0.3, s * 0.775, w * 0.5, 0.16, 0.012, 0xf2b21e);
+        for (let i = 0; i * 0.22 < w * 0.5 - 0.1; i++) k.box('plain', -w * 0.25 + 0.11 + i * 0.22, h + 0.3, s * 0.783, 0.1, 0.16, 0.004, 0x151515);
+      }
+      // Motor seitlich am Kasten
+      k.cyl('blech', w / 2 + 0.36, h + 0.42, 0.62, 0.13, 0.13, 0.34, 0x2d6a8a, 1, 16, 'x');
+    });
+    for (const s of [-1, 1]) this.light(lamp, w - 0.5, 0.06, 0.03, x ? mid : def.c + s * 0.62, def.y1 + 0.11, x ? def.c + s * 0.62 : mid, x ? 0 : Math.PI / 2);
+    for (const s of def.switches) this.box(s, 'roll', lamp);
+    const g: Gate = { def, at: 0, panels: [], roll, lamp };
+    this.pose(g);
+    return g;
+  }
+
+  private curtain(def: GateDef): Gate {
+    const lamp = this.lamp();
+    const veil = new Veil(def);
+    this.group.add(veil.group);
+    this.own.push(veil);
+    const w = def.a1 - def.a0,
+      mid = (def.a0 + def.a1) / 2,
+      x = def.axis === 'x';
+    this.still((k) => {
+      k.place(x ? mid : def.c, def.y0, x ? def.c : mid, x ? 0 : -Math.PI / 2);
+      const y = def.y1 - def.y0 - 0.12;
+      k.cyl('chrome', 0, y, 0, 0.03, 0.03, w, 0x9a7a45, 0.7, 12, 'x');
+      for (const s of [-1, 1]) {
+        k.cyl('blech', s * (w / 2 - 0.03), y, 0, 0.075, 0.075, 0.05, 0x5a4a35, 1, 14, 'x');
+        k.box('blech', s * w * 0.25, y, 0, 0.03, 0.14, 0.05, 0x5a4a35);
+      }
+    });
+    for (const s of def.switches) this.box(s, 'veil', lamp);
+    const g: Gate = { def, at: 0, panels: [], veil, lamp };
+    this.pose(g);
+    return g;
+  }
+
   /** Vorderes Blatt fährt den ganzen Weg, das hintere bleibt auf halber Strecke stehen und deckt die Hälfte an der Laibung */
   private pose(g: Gate) {
+    if (g.veil) return void (g.veil.width = g.at);
+    if (g.roll) {
+      const { axis, a0, a1, c, y0, y1 } = g.def,
+        y = y1 - Math.max(0.03, g.at) * (y1 - y0) + FLOOR_LIFT * g.at,
+        mid = (a0 + a1) / 2;
+      g.roll.position.set(axis === 'x' ? mid : c, y, axis === 'x' ? c : mid);
+      return;
+    }
     const { a0, a1, axis } = g.def,
       half = (a1 - a0) / 2,
       w = half / 2;
     for (const p of g.panels) {
       const edge = Math.max(0.03, p.front ? g.at * half : Math.min(g.at * half, w));
-      const a = p.side ? a1 - edge + w / 2 : a0 + edge - w / 2;
+      // das hintere Blatt reicht ein Stück hinter das vordere, sonst fällt an der Naht Licht durch
+      const lap = p.front ? 0 : LAP / 2;
+      const a = p.side ? a1 - edge + w / 2 - lap : a0 + edge - w / 2 + lap;
       if (axis === 'x') p.o.position.x = a;
       else p.o.position.z = a;
     }
@@ -148,27 +236,34 @@ export class ControlsFx {
     this.ct = ct;
   }
 
-  /** `tick`: laufender Server-Takt (für die Bereitschaft der Bewässerung) */
-  update(t: number, dt: number, tick: number) {
+  /** `tick`: laufender Server-Takt (für die Bereitschaft der Bewässerung); `bodies`: wer Vorhänge bewegt */
+  update(t: number, dt: number, tick: number, bodies: Iterable<Vec3> = []) {
     this.gates.forEach((g, i) => {
       const v = this.ct?.[i],
         goal = gateStep(v) / CONTROLS.steps,
         gap = goal - g.at;
       if (gap) {
-        const speed = (1 / (CONTROLS.steps * CONTROLS.stepTime)) * Math.max(1, Math.abs(gap) * CONTROLS.steps);
+        const speed = (1 / (CONTROLS.steps * gateTiming(g.def).stepTime)) * Math.max(1, Math.abs(gap) * CONTROLS.steps);
         // Sprung (neue Runde, Wiedergabe vorgespult): nicht hinterherfahren
         g.at = Math.abs(gap) > 0.7 ? goal : g.at + Math.sign(gap) * Math.min(Math.abs(gap), speed * dt);
         this.pose(g);
       }
+      g.veil?.update(t, dt, bodies);
       const goalStep = gateClosing(v) ? CONTROLS.steps : 0;
-      if (gateStep(v) !== goalStep || Math.abs(g.at - goalStep / CONTROLS.steps) > 0.02) g.lamp.color.copy(MOVE).multiplyScalar(0.5 + 1.9 * softPulse(t * 9));
+      if (gateHalted(v)) g.lamp.color.copy(MOVE).multiplyScalar(1.6);
+      else if (gateStep(v) !== goalStep || Math.abs(g.at - goalStep / CONTROLS.steps) > 0.02) g.lamp.color.copy(MOVE).multiplyScalar(0.5 + 1.9 * softPulse(t * 9));
       else g.lamp.color.copy(goalStep ? SHUT : OPEN).multiplyScalar(goalStep ? 2 : 1.5);
     });
     this.mists.forEach((m, i) => {
-      const left = ((this.ct?.[this.gates.length + i] ?? 0) - tick) / 64;
+      const left = (mistReady(this.map, this.ct, i) - tick) / 64;
       if (left <= 0) m.lamp.color.copy(OPEN).multiplyScalar(1.5);
       else if (left > CONTROLS.mistPause - CONTROLS.mistTime) m.lamp.color.copy(WAIT).multiplyScalar(0.8 + 1.6 * softPulse(t * 4));
       else m.lamp.color.copy(WAIT).multiplyScalar(0.35);
+    });
+    this.darks.forEach((d, i) => {
+      const off = darkOff(this.map, this.ct, i);
+      d.lamp.color.copy(off ? SHUT : OPEN).multiplyScalar(off ? 2 : 1.5);
+      d.glow.color.copy(EMERGENCY).multiplyScalar(off ? 3.2 : 0.7);
     });
   }
 
@@ -197,6 +292,32 @@ function leaf(k: PlaceKit, w: number, h: number, d: number, inner: number, front
   k.box('gloss', x, 0, 0, 0.18, h, d * 1.02, 0xf2b21e);
   for (let y = 0.1, i = 0; y < h - 0.2; y += 0.24, i++) k.box('plain', x, y, 0, 0.182, 0.12, d * 1.03, 0x151515);
   k.box('plain', inner * (w / 2 - 0.006), 0, 0, 0.024, h, d * 0.7, 0x0c0c0c);
+}
+
+/** Panzer des Rolltors: Lamellen mit Hohlkehle, unten Schlussleiste mit Gummilippe; Ursprung = Unterkante Mitte */
+function slats(k: PlaceKit, w: number, h: number, t: number) {
+  const sh = 0.115,
+    n = Math.ceil((h - 0.16) / sh);
+  k.box('blech', 0, 0.16, 0, w - 0.06, n * sh, t * 0.42, 0x59636a);
+  for (let i = 0; i < n; i++) k.box('blech', 0, 0.165 + i * sh, 0, w - 0.05, sh * 0.72, t * 0.72, i % 9 === 4 ? 0xb8c0c4 : 0x9aa5ab);
+  k.box('blech', 0, 0.03, 0, w - 0.05, 0.14, t, 0x3b444a);
+  k.box('plain', 0, 0, 0, w - 0.06, 0.035, t * 0.5, 0x0c0c0c);
+  for (const s of [-1, 1]) {
+    k.box('gloss', 0, 0.05, s * (t / 2 + 0.002), w - 0.1, 0.1, 0.004, 0xf2b21e);
+    for (let i = 0; i * 0.24 < w - 0.3; i++) k.box('plain', -w / 2 + 0.17 + i * 0.24, 0.05, s * (t / 2 + 0.005), 0.11, 0.1, 0.004, 0x151515);
+  }
+}
+
+/** Notleuchte an der Wand: Gussgehäuse, Glas hinter Drahtkorb */
+function bulkhead(k: PlaceKit, p: Vec3, yaw: number) {
+  k.place(p.x, p.y, p.z, yaw);
+  k.cyl('blech', 0, 0, -0.02, 0.135, 0.135, 0.06, 0x3a3f44, 1, 20, 'z');
+  k.cyl('chrome', 0, 0, 0.045, 0.115, 0.115, 0.03, 0x8a8f94, 0.8, 20, 'z');
+  for (const a of [-0.045, 0.045]) {
+    k.box('plain', a, -0.1, 0.105, 0.008, 0.2, 0.008, 0x2a2d30);
+    k.box('plain', 0, a - 0.004, 0.105, 0.2, 0.008, 0.008, 0x2a2d30);
+  }
+  k.tube('plain', [new THREE.Vector3(0, 0.13, -0.02), new THREE.Vector3(0, 0.5, -0.02), new THREE.Vector3(0, 1, -0.02)], 0.014, IRON, 4, 6);
 }
 
 /** Bodendüse der Bewässerung: Messingkopf auf einem Rohrstutzen, 12 cm hoch */

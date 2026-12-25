@@ -25,8 +25,14 @@ import {
   dirFromAngles,
   aimedDrop,
   aimedSwitch,
+  CONTROLS,
   applyGates,
+  darkOff,
+  gateCenter,
   gateClosing,
+  gateHalted,
+  gateStep,
+  mistReady,
   applyPanes,
   applyZeParts,
   eyeHeight,
@@ -360,7 +366,7 @@ export class Game {
     if (this.disposed) return;
     this.disposed = true;
     audio.setAmbience(null);
-    audio.setEmitters([]);
+    audio.setEmitters([], false);
     audio.setFires([]);
     this.stopLoop();
     this.unsub();
@@ -487,7 +493,7 @@ export class Game {
     setTextureDetail(s.profile !== 'competitive' && this.rs.packer.able);
     const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
-    this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
+    this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, dim: 1, exposure: 1, fresh: true };
     this.rs.renderer.toneMappingExposure = 1;
     const gi = loadGi(map).then(
       (v) => {
@@ -503,7 +509,7 @@ export class Game {
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
-    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])]);
+    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])], !!(map.gates || map.mists || map.darks));
     this.ambEnc = -1;
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
@@ -561,6 +567,7 @@ export class Game {
     this.scene.add(this.bombV.group);
     this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
     this.rs.setSmokes(this.effects.smokes);
+    this.rs.setDarks(this.mapR.darks);
     this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
     // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
     if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
@@ -657,6 +664,7 @@ export class Game {
     }
     if (this.map?.gates) applyGates(this.world, this.map, s.ct);
     this.mapR?.controls?.sync(s.ct);
+    if (this.map?.darks) this.mapR?.darks?.zones.forEach((z, i) => (z.off = darkOff(this.map!, s.ct, i)));
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
@@ -1285,9 +1293,31 @@ export class Game {
       case 'switch':
       case 'gate':
       case 'gateshut':
+      case 'roll':
+      case 'rollshut':
+      case 'veil':
       case 'mist':
         audio.control(e.s, p);
         break;
+      case 'breaker': {
+        // das Ereignis kommt mit dem Snapshot, der schon den neuen Stand trägt
+        const i = this.map?.darks?.findIndex((d) => d.switches.some((s) => Math.hypot(s.pos.x - e.x, s.pos.z - e.z) < 0.5)) ?? -1;
+        audio.control(i >= 0 && darkOff(this.map!, this.lastSnap?.ct, i) ? 'lightsoff' : 'lightson', p);
+        break;
+      }
+      case 'airlock': {
+        audio.control(e.s, p);
+        // Druckausgleich: Dampf aus den Dichtungen unten und oben
+        const g = this.map?.gates?.find((q) => Math.hypot(gateCenter(q).x - e.x, gateCenter(q).z - e.z) < 0.5);
+        if (g)
+          for (let i = 0; i < 14; i++) {
+            const a = g.a0 + ((g.a1 - g.a0) * (i + 0.5)) / 14,
+              s = i % 2 ? 1 : -1,
+              y = g.y0 + (i % 3 ? 0.12 : g.y1 - g.y0 - 0.1);
+            this.effects!.puff(g.axis === 'x' ? { x: a, y, z: g.c + s * 0.2 } : { x: g.c + s * 0.2, y, z: a }, { color: 0xeaf4ff, size: 0.34, life: 1.1, alpha: 0.3, rise: 0.15, spread: 0.25, ...(g.axis === 'x' ? { vz: s * 1.3 } : { vx: s * 1.3 }) });
+          }
+        break;
+      }
       case 'alarm':
         audio.alarm(p);
         break;
@@ -1735,7 +1765,7 @@ export class Game {
   // ------------------------------------------------------------------ Frame
 
   /** Licht an der Kamera, geglättet; `exposure` = Anpassung der Augen */
-  private eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, exposure: 1, fresh: true };
+  private eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, dim: 1, exposure: 1, fresh: true };
 
   /** Licht der Umgebung auf Waffe und Arme übertragen und die Helligkeit langsam anpassen (dunkle Räume heller) */
   private updateEyeLight(dt: number) {
@@ -1745,13 +1775,17 @@ export class Game {
       L = this.eyeLight,
       s = this.mapR!.sunDirection;
     const k = L.fresh ? 1 : 1 - Math.exp(-dt * 9);
+    // ausgeschaltetes Licht: Waffe und Arme so dunkel wie der Raum um sie herum
+    const dim = this.mapR!.darks?.active ? this.mapR!.darks.at(p) : 1;
     L.up.lerp(gi.at(p, [0, 1, 0], _giA), k);
     L.down.lerp(gi.at(p, [0, -1, 0], _giA), k);
-    const lum = (L.up.r * 0.2126 + L.up.g * 0.7152 + L.up.b * 0.0722 + L.down.r * 0.2126 + L.down.g * 0.7152 + L.down.b * 0.0722) / 2;
+    const lum = L.dim * (L.up.r * 0.2126 + L.up.g * 0.7152 + L.up.b * 0.0722 + L.down.r * 0.2126 + L.down.g * 0.7152 + L.down.b * 0.0722) / 2;
     L.level = lum / gi.open;
     const lit = this.world.lineOfSight(p, { x: p.x + s.x * 70, y: p.y + s.y * 70, z: p.z + s.z * 70 });
     L.sun += ((lit ? 1 : 0) - L.sun) * k;
     this.vm.setLight(L.up, L.down, L.level, L.sun);
+    L.dim += (dim - L.dim) * k;
+    this.vm.dim(L.dim);
     // Augen: folgen der Helligkeit nur zum Teil, sonst sähen Räume aus wie draußen
     const sun = this.mapR!.sun,
       direct = sun ? sun.intensity * (sun.color.r * 0.2126 + sun.color.g * 0.7152 + sun.color.b * 0.0722) * EYE.sun : 0;
@@ -2595,6 +2629,12 @@ export class Game {
     audio.setEmitters([...mapEmitters(this.map), ...ev.emitters]);
   }
 
+  /** Orte aller lebenden Spieler (Vorhänge schwingen, wenn jemand hindurchgeht) */
+  private *walkers(): Generator<{ x: number; y: number; z: number }> {
+    if (this.pred?.alive) yield this.pred.move.pos;
+    for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE) yield { x: r.last[1], y: r.last[2], z: r.last[3] };
+  }
+
   private updateWorldBits(dt: number, now: number) {
     this.updateZombieFx(dt, now);
     const ev = this.mapR!.events;
@@ -2602,9 +2642,14 @@ export class Game {
       if (!ev.host) this.hostEvents(ev);
       ev.update(this.lastSnap.fx, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), dt, now);
     }
-    this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000));
+    this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), this.map?.gates ? this.walkers() : []);
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
+    const dark = this.mapR!.darks;
+    if (dark) {
+      dark.update(dt);
+      if (dark.active) dark.flashes = this.effects!.brightSpots();
+    }
     this.glass?.update(now);
     this.effects!.smokes.update(now, this.world);
     this.effects!.fires.update(this.camera.position);
@@ -2647,9 +2692,17 @@ export class Game {
       return w && `${w} aufheben`;
     }
     const ct = this.lastSnap?.ct;
-    if (hit.kind === 'gate') return `${this.map.gates![hit.i].name} ${gateClosing(ct?.[hit.i]) ? 'öffnen' : 'schließen'}`;
+    if (hit.kind === 'dark') return `${this.map.darks![hit.i].name} ${darkOff(this.map, ct, hit.i) ? 'einschalten' : 'ausschalten'}`;
+    if (hit.kind === 'gate') {
+      const g = this.map.gates![hit.i],
+        v = ct?.[hit.i],
+        shut = gateClosing(v);
+      // Rolltor in Fahrt: ein Druck hält es an
+      if (g.kind === 'roll' && !gateHalted(v) && gateStep(v) !== (shut ? CONTROLS.steps : 0)) return `${g.name} anhalten`;
+      return `${g.name} ${g.kind === 'veil' ? (shut ? 'aufziehen' : 'zuziehen') : shut ? 'öffnen' : 'schließen'}`;
+    }
     const name = this.map.mists![hit.i].name,
-      left = ((ct?.[(this.map.gates?.length ?? 0) + hit.i] ?? 0) - (this.lastSnap?.t ?? 0)) / GAME.tickRate;
+      left = (mistReady(this.map, ct, hit.i) - (this.lastSnap?.t ?? 0)) / GAME.tickRate;
     return left > 0 ? `${name} – wieder bereit in ${Math.ceil(left)} s` : `${name} einschalten`;
   }
 

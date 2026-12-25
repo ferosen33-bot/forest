@@ -39,8 +39,22 @@ interface LiveEmitter {
 type Vec = { x: number; y: number; z: number };
 /** Grundpegel der Umgebungsatmo relativ zur Einstellung (gemessen: ≈ −34 dBFS RMS bei 70 %, draußen) */
 const AMB_LEVEL = 1.5;
-/** Klangpaket von Terrarium: nur dort geladen */
-const GARDEN_PACK = SOUND_MANIFEST.clips.gate_move.file;
+/** Klangpakete, die nur manche Maps laden: Terrarium (Regenwald, Wasserfall) und schaltbare Anlagen (Tore, Vorhänge) */
+const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
+const LAZY_PACKS = new Set([SOUND_MANIFEST.clips.mist.file, CONTROL_PACK]);
+/** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
+const CONTROL_CLIP = {
+  switch: ['switch', 1.15, 1.8, 24],
+  gate: ['gate_move', 1.1, 4, 60],
+  gateshut: ['gate_shut', 1.2, 5, 75],
+  roll: ['roll_move', 1.1, 4, 65],
+  rollshut: ['roll_shut', 1.2, 5, 75],
+  veil: ['veil', 1.3, 2.4, 30],
+  airlock: ['airlock', 0.95, 3.2, 45],
+  lightsoff: ['breaker_off', 1.1, 6, 80],
+  lightson: ['breaker_on', 1.1, 6, 80],
+  mist: ['mist', 0.75, 3.2, 45],
+} as const;
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
 const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop };
@@ -424,7 +438,7 @@ export class AudioEngine {
     this.samplesRequested = true;
     const files = new Set<string>();
     for (const g of Object.values(SOUND_MANIFEST.guns)) files.add(g.near.file).add(g.far.file);
-    for (const c of Object.values(SOUND_MANIFEST.clips)) if (c.file !== GARDEN_PACK) files.add(c.file);
+    for (const c of Object.values(SOUND_MANIFEST.clips)) if (!LAZY_PACKS.has(c.file)) files.add(c.file);
     for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
     for (const c of RADIO_VOICES) files.add(c.file);
     files.add(MUSIC.win.file).add(MUSIC.lose.file);
@@ -440,6 +454,7 @@ export class AudioEngine {
       .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
   }
 
+  private wantControls = false;
   private ambWanted = new Set<string>();
   /** Aufnahme der Umgebung; fehlt sie noch, wird sie jetzt geladen (jede Map braucht nur einen Teil davon) */
   private ambSample(file: string | undefined): AudioBuffer | undefined {
@@ -620,8 +635,9 @@ export class AudioEngine {
     }
   }
 
-  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. */
-  setEmitters(list: Emitter[]) {
+  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen */
+  setEmitters(list: Emitter[], controls = this.wantControls) {
+    this.wantControls = controls;
     for (const l of this.emitLive.values()) l.stop();
     this.emitLive.clear();
     this.emitters = list;
@@ -630,6 +646,7 @@ export class AudioEngine {
 
   /** Klangpakete, die nur manche Maps brauchen (Schleifen ihrer Klangquellen, Anlagen) */
   private wantOwn() {
+    if (this.wantControls) this.ambSample(CONTROL_PACK);
     for (const e of this.emitters) this.ambSample(OWN_LOOP[e.kind]?.file);
   }
 
@@ -1463,8 +1480,8 @@ export class AudioEngine {
   }
 
   /** Schalter, Schotts und Bewässerung (Terrarium) */
-  control(kind: 'switch' | 'gate' | 'gateshut' | 'mist', pos: Vec) {
-    const [clip, gain, ref, max] = ({ switch: ['switch', 0.8, 1.6, 22], gate: ['gate_move', 1.1, 4, 60], gateshut: ['gate_shut', 1.2, 5, 75], mist: ['mist', 0.75, 3.2, 45] } as const)[kind];
+  control(kind: keyof typeof CONTROL_CLIP, pos: Vec) {
+    const [clip, gain, ref, max] = CONTROL_CLIP[kind];
     this.play(clip, pos, { gain, ref, max, rate: 0.97 + Math.random() * 0.06 });
   }
 

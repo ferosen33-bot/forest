@@ -3,6 +3,7 @@ import { BloomEffect, ClearPass, DepthCopyPass, EffectComposer, EffectPass, Rend
 import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
+import { DarkPass, type DarkZones } from './darkPass';
 import { SmokePass, type SmokeClouds } from './smoke';
 import { TaaPass } from './taa';
 import { GpuTimer } from './gpuTimer';
@@ -70,6 +71,13 @@ export class RenderSystem {
   setSmokes(c: SmokeClouds | null) {
     this.smokes = c;
     if (this.smokePass) this.smokePass.clouds = c;
+  }
+  private darkPass: DarkPass | null = null;
+  private darks: DarkZones | null = null;
+  /** Bereiche mit Lichtschalter (null = keine) */
+  setDarks(d: DarkZones | null) {
+    this.darks = d;
+    if (this.darkPass) this.darkPass.zones = d;
   }
   scene: THREE.Scene | null = null;
   camera: THREE.PerspectiveCamera | null = null;
@@ -167,6 +175,10 @@ export class RenderSystem {
     this.smokePass = new SmokePass(depthCopy.texture, this.camera, s.effects);
     this.smokePass.clouds = this.smokes;
     this.composer.addPass(this.smokePass);
+    this.darkPass = new DarkPass(depthCopy.texture, this.camera);
+    this.darkPass.zones = this.darks;
+    this.darkPass.enabled = false;
+    this.composer.addPass(this.darkPass);
     this.taa = s.aa === 'taa' ? new TaaPass(depthCopy.texture) : null;
     if (this.taa) this.composer.addPass(this.taa);
     if (this.vmScene && this.vmCamera) {
@@ -244,6 +256,7 @@ export class RenderSystem {
     for (const h of hands) jobs.push(r.compileAsync(h.scene, h.camera));
     if (hands[0]) jobs.push(r.compileAsync(held, hands[0].camera, hands[0].scene));
     if (this.smokePass) jobs.push(this.smokePass.precompile(r));
+    if (this.darkPass && this.darks) jobs.push(this.darkPass.precompile(r));
     r.setRenderTarget(prev);
     try {
       await Promise.all(jobs);
@@ -301,10 +314,12 @@ export class RenderSystem {
     if (this.rays && this.camera) this.rays.updateSun(this.camera, this.sunDir, this.raysDef);
     if (this.taa && this.camera) this.taa.begin(this.camera);
     pre?.();
-    // Tiefenkopie und Rauch nur, wenn sie gebraucht werden
+    // Tiefenkopie, Rauch und Dunkelheit nur, wenn sie gebraucht werden
     const smoke = this.smokes?.active ?? false;
     if (this.smokePass) this.smokePass.enabled = smoke;
-    if (this.depthCopy) this.depthCopy.enabled = smoke || this.rays !== null || this.taa !== null;
+    const dark = this.darks?.active ?? false;
+    if (this.darkPass) this.darkPass.enabled = dark;
+    if (this.depthCopy) this.depthCopy.enabled = smoke || dark || this.rays !== null || this.taa !== null;
     this.composer.render(dt);
     if (this.taa && this.camera) this.taa.end(this.camera);
     post?.();

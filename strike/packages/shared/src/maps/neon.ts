@@ -148,6 +148,32 @@ export function buildNeonDistrict() {
   b.decor('tyres', -47, UP, -42.8, { yaw: 0 });
   b.crateStack(-37, -42, 1.2, 2);
   b.crate(-49, -26, 1.2);
+  // Lichtschalter fürs ganze Parkhaus an allen drei Eingängen (sim/controls.ts)
+  b.def.darks = [
+    {
+      id: 'garage',
+      name: 'Licht im Parkhaus',
+      zone: { min: { x: -56, y: 0, z: -44 }, max: { x: -30, y: UP + ROOM, z: -14.1 } },
+      switches: [
+        { pos: { x: -44.5, y: 1.3, z: -14.05 }, yaw: Math.PI },
+        { pos: { x: -39.6, y: 1.3, z: -43.95 }, yaw: 0 },
+        { pos: { x: -30.05, y: 1.3, z: -26 }, yaw: -Math.PI / 2 },
+      ],
+      lamps: [
+        [-44.5, 3.35, -14.05, Math.PI],
+        [-30.05, 2.85, -28.4, -Math.PI / 2],
+        [-30.05, 2.85, -38, -Math.PI / 2],
+        [-55.95, 2.85, -27, Math.PI / 2],
+        [-55.95, 2.85, -40, Math.PI / 2],
+        [-42.5, 2.85, -43.95, 0],
+        [-55.95, 6.6, -32, Math.PI / 2],
+        [-55.95, 6.6, -17, Math.PI / 2],
+        [-50, 6.6, -43.95, 0],
+        [-44, 6.6, -14.35, Math.PI],
+        [-34, 6.6, -14.35, Math.PI],
+      ].map(([x, y, z, yaw]) => ({ pos: { x, y, z }, yaw })),
+    },
+  ];
   // Hinterhof
   b.crateStack(-40, 30, 1.3, 2);
   b.barrels(-33, 16);

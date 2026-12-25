@@ -148,6 +148,7 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Zombie-Knurren (hoch)', 'Creature2.mp3', 't000lish', 'https://freesound.org/s/126731/'],
   ['Zombie stirbt', 'Dying Breath', 'qubodup', 'https://freesound.org/s/169747/'],
   ['Schott fährt (Terrarium)', 'Estlack_liftB_4.aif', 'estlacksensory', 'https://freesound.org/s/118718/'],
+  ['Rolltor (Ironworks)', 'Opening Garage Doors.wav', 'earthsounds', 'https://freesound.org/s/101480/'],
   ['Schott schlägt zu (Terrarium)', 'big-gate-close.wav', 'newagesoup', 'https://freesound.org/s/339369/'],
   ['Bewässerung (Terrarium)', 'porto_morning_lawn_sprinklers_09.wav', 'mhusinsky', 'https://freesound.org/s/75972/'],
   ['Insekten im Regenwald (Terrarium)', 'Insecte-amb nuit(st).aif', 'roubignolle', 'https://freesound.org/s/34647/'],
@@ -253,6 +254,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>
             Einschläge, Schritte, Explosionen, Ausrüstung, Menüklicks (freesound.org aus FSD50K): Anthousai, Bini_trns, coolguy244e, derjuli, eardeer, Ephisus, giddster, GiocoSound, hintringer, ihitokage, KieranKeegan, kyles, ldezem, lensflare8642, meggiepie, monte32, morganpurkis, newagesoup, nicktermer, Ownederd, qubodup, s-cheremisinov, SpeedY, sturmankin, Timmeh515, waxsocks, XiiiSamples
           </li>
+          <li>Klang der Tore, Vorhänge und Schalter (freesound.org aus FSD50K): bokal, CarloVan19, hintringer, metrostock99, totalcult</li>
           <li>Klang von Terrarium (freesound.org aus FSD50K): Adam_N, AGC66, celadon_noise, iut_Paris8, mas123456, Maxyspb, mickyman5000, simgo, Yoyodaman234</li>
           <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
           <li>

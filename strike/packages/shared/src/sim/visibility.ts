@@ -13,7 +13,7 @@ import type { SimPlayer } from './types';
  *    seitlich versetzt (Peek nach links/rechts);
  *  - Zielpunkte am Gegner: Kopf, Brust, Füße, seitlich versetzt und ebenfalls vorausberechnet;
  *  - einmal sichtbar bleibt ein Gegner noch `holdSec` übertragen (kein Flackern bei Paketverlust/Latenz).
- * Wände blockieren, Gitter/Zäune nicht (gleiche Regel wie `CollisionWorld.lineOfSight`). Rauch wird
+ * Wände und zugezogene Vorhänge blockieren, Gitter/Zäune nicht (gleiche Regel wie `CollisionWorld.lineOfSight`). Rauch wird
  * bewusst nicht berücksichtigt (Darstellung des Rauchs im Client ist nicht exakt dieselbe Kugel).
  *
  * Das verhindert nicht jeden Informationsvorteil: Hörbare Gegner (Schritte, Schüsse) werden übertragen,
@@ -40,6 +40,8 @@ export interface VisibilitySource {
   readonly players: Map<number, SimPlayer>;
   readonly world: CollisionWorld;
   readonly time: number;
+  /** Vorhänge, die nur die Sicht nehmen */
+  readonly controls?: { veiled(a: Vec3, b: Vec3): boolean };
 }
 
 export class VisibilityFilter {
@@ -156,7 +158,7 @@ export class VisibilityFilter {
       if (e !== eyes[0] && !w.lineOfSight(eyes[0], e)) continue;
       for (const p of targets) {
         this.rays++;
-        if (w.lineOfSight(e, p)) return true;
+        if (w.lineOfSight(e, p) && !this.src.controls?.veiled(e, p)) return true;
       }
     }
     return false;

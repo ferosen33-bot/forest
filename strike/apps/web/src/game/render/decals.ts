@@ -143,6 +143,7 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
     }
 
   // ------------------------------------------------------------ Wände: Plakate, Graffiti, Hausnummern
+  const sw = [...(map.gates ?? []), ...(map.mists ?? []), ...(map.darks ?? [])].flatMap((g) => g.switches);
   for (const s of spots) {
     // „rechts“ aus Sicht eines Betrachters vor der Wand (sonst wären Schrift und Zahlen gespiegelt)
     const t: [number, number, number] = [s.n[2], 0, -s.n[0]];
@@ -153,6 +154,7 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
     const at = (k: number, y: number): [number, number, number] => [start[0] + t[0] * k + s.n[0] * 0.004, y, start[2] + t[2] * k + s.n[2] * 0.004];
     const wall = (cellName: DecalCell, k: number, y: number, w: number, h: number, color: Decal['color'], sub?: Decal['sub']) => {
       const c = at(k, y);
+      if (sw.some((q) => Math.hypot(q.pos.x - c[0], q.pos.z - c[2]) < 0.5 + w / 2)) return false; // Schaltkästen brauchen Platz
       // nur, wenn die ganze Fläche an einer Wand anliegt und davor frei ist
       for (const a of [-1, 0, 1])
         for (const b of [-1, 1]) {

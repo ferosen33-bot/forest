@@ -41,6 +41,8 @@ export class BombMode implements GameMode {
   lossStreak: Record<1 | 2, number> = { 1: 0, 2: 0 };
   bomb: BombState = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
   roundStart = 0;
+  /** Zeitpunkt, zu dem die Bombe gelegt wurde */
+  plantedAt = 0;
   lastWinner: Team = 0;
   lastReason = '';
   mvp: RoundMvp | null = null;
@@ -674,6 +676,7 @@ export class BombMode implements GameMode {
         const call = site.name === 'A' ? 'plantedA' : 'plantedB';
         this.sim.radio.say(p, call, 0.3);
         this.sim.radio.team(2, call, 0.8);
+        this.plantedAt = this.sim.time;
         this.setPhase('planted', this.rules.bombTimer);
       }
       return;

@@ -46,7 +46,7 @@ describe('Terrarium: Schotts und Magnetbahn im Bild', () => {
       const half = leaves(fx, i);
       expect(half.some(([a, b]) => a < g.a0 + 0.2 && b > g.a0 + 0.2 && b < mid - 0.3), g.id).toBe(true);
       fx.sync(ct);
-      for (let t = 0; t < CONTROLS.steps * CONTROLS.stepTime + 0.3; t += 1 / 60) fx.update(t, 1 / 60, 0);
+      for (let t = 0; t < CONTROLS.steps * CONTROLS.slide.stepTime + 0.3; t += 1 / 60) fx.update(t, 1 / 60, 0);
       const shut = leaves(fx, i).sort((a, b) => a[0] - b[0]);
       let edge = g.a0 + 0.06;
       for (const [a, b] of shut) {

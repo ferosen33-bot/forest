@@ -95,6 +95,41 @@ export function buildFrostline() {
   // Schleusenwand mit versetztem Durchgang: kein freier Blick mehr vom Labor durch den Korridor in den Innenhof
   // (dort fielen vorher die meisten Angreifer; gemessene Wirkung siehe docs/PROGRESS.md)
   b.facadeWall('z', -4, 6, 20.7, UP - 0.35, 0.4, 'concrete', [{ from: -3.8, to: 0.2, top: 2.9 }], 0, 'metal_dark');
+  // Schleuse zwischen beiden Wänden (sim/controls.ts): einmal in Betrieb, ist immer genau eine Tür zu
+  b.def.gates = [
+    {
+      id: 'aussen',
+      lock: 'innen',
+      name: 'Schleuse',
+      axis: 'z',
+      a0: -2.6,
+      a1: 3.6,
+      c: 16.15,
+      t: 0.26,
+      y0: 0,
+      y1: 2.9,
+      switches: [
+        { pos: { x: 15.95, y: 1.25, z: 4.2 }, yaw: -Math.PI / 2 },
+        { pos: { x: 16.35, y: 1.25, z: 4.6 }, yaw: Math.PI / 2 },
+      ],
+    },
+    {
+      id: 'innen',
+      lock: 'aussen',
+      name: 'Schleuse',
+      axis: 'z',
+      a0: -3.8,
+      a1: 0.2,
+      c: 20.7,
+      t: 0.26,
+      y0: 0,
+      y1: 2.9,
+      switches: [
+        { pos: { x: 20.45, y: 1.25, z: 1.2 }, yaw: -Math.PI / 2 },
+        { pos: { x: 20.95, y: 1.25, z: 1.2 }, yaw: Math.PI / 2 },
+      ],
+    },
+  ];
   b.facadeWall('z', -4, 6, 16.15, ROOM, 0.3, 'concrete', [
     { from: -3.6, to: -1.4, top: 2.5 },
     { from: 1.6, to: 4.4, bottom: 1.05, top: 2.3 },

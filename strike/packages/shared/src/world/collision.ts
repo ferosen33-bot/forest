@@ -1,5 +1,5 @@
 import type { Vec3 } from '../math';
-import { CONTROLS, gateSlice, gateSliceId } from '../sim/controls';
+import { CONTROLS, gateSlices, gateSliceId } from '../sim/controls';
 import { MATERIALS, paneId, type Brush, type DynamicBrush, type MapDef, type MaterialId, type Ramp } from './types';
 
 const EPS = 1e-4;
@@ -96,9 +96,10 @@ export class CollisionWorld {
     for (const r of map.ramps) this.addRamp(r);
     for (const d of map.dynamics) this.addDynamic(d);
     map.panes?.forEach((z, i) => (this.solids[this.addBox({ ...z, mat: 'glass', shootThrough: true, id: paneId(i) }, false)].pane = i));
-    // Schotts: Stufen der Flügel, zu Beginn offen
+    // Tore: Stufen der Flügel, zu Beginn offen (Vorhänge halten niemanden auf)
     for (const g of map.gates ?? [])
-      for (let k = 0; k < CONTROLS.steps; k++) for (const side of [0, 1] as const) this.solids[this.addBox({ ...gateSlice(g, k, side), mat: 'metal_dark', id: gateSliceId(g.id, k, side) }, false)].enabled = false;
+      if (g.kind !== 'veil')
+        for (let k = 0; k < CONTROLS.steps; k++) gateSlices(g, k).forEach((z, side) => (this.solids[this.addBox({ ...z, mat: 'metal_dark', id: gateSliceId(g.id, k, side as 0 | 1) }, false)].enabled = false));
     this.ox = map.bounds.min.x - 8;
     this.oz = map.bounds.min.z - 8;
     this.nx = Math.ceil((map.bounds.max.x - map.bounds.min.x + 16) / this.cellSize);

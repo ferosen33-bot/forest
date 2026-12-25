@@ -360,6 +360,7 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Brandgranate | „Designed Fire - Impacts - Complex“ (421881) | GregorQuendel | CC BY 3.0 |
 | Rauchgranate, Feuer löschen, Bewässerungsnebel (Terrarium) | „Hissing.m4a“ (415287) | TheScarlettWitch89 | CC BY 3.0 |
 | Terrarium: Schott fährt | „Estlack_liftB_4.aif“ (118718) | estlacksensory | CC BY 3.0 |
+| Ironworks: Rolltor klappert durch die Schiene | „Opening Garage Doors.wav“ (101480) | earthsounds | CC BY 3.0 |
 | Terrarium: Schott schlägt zu | „big-gate-close.wav“ (339369) | newagesoup | CC BY 3.0 |
 | Terrarium: Bewässerungsnebel | „porto_morning_lawn_sprinklers_09.wav“ (75972) | mhusinsky | CC BY 3.0 |
 | Terrarium: Insekten im Regenwald | „Insecte-amb nuit(st).aif“ (34647) | roubignolle | CC BY 3.0 |
@@ -380,6 +381,11 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
 | Terrarium: Tür der Magnetbahn, Schott | „train door open 2a (no beeping)“ (341328) | Yoyodaman234 | CC0 |
+| Ironworks: Motor des Rolltors | „Opening Garage.mp3“ (414820) | bokal | CC0 |
+| Dustfront: Vorhangringe auf der Stange | „SHOWER CURTAIN SLIDING.wav“ (345102) | metrostock99 | CC0 |
+| Dustfront: Stoff des Vorhangs | „160170_wind blowing curtain_OWI.WAV“ (367328) | CarloVan19 | CC0 |
+| Frostline: Druckluft der Schleuse | „Train Air Brake 01.wav“ (388568); „Train Air Brake 02.wav“ (388565) | totalcult | CC0 |
+| Neon: Hauptschalter im Parkhaus | „pressing a light toggle switch“ (249931) | hintringer | CC0 |
 | Terrarium: Sprühnebel | „Spray 3.wav“ (164685) | Adam_N | CC0 |
 | Terrarium: Magnetbahn | „S-Bahn Train 1“ (380679) | simgo | CC0 |
 | Terrarium: Wasserfall | „torrential1.wav“ (395105) | AGC66 | CC0 |

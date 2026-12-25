@@ -67,6 +67,41 @@ export function buildDustfront() {
 
   // --- Engstellen / Türen ---
   b.wallX(46, 58, 12, 5.5, 0.8, 'sandstone_dark', [{ from: 50, to: 54.4, top: 3.2 }]); // Long Doors
+  // Schwere Vorhänge (sim/controls.ts): nehmen nur die Sicht, Spieler und Kugeln gehen hindurch
+  b.def.gates = [
+    {
+      id: 'long',
+      name: 'Vorhang Long',
+      kind: 'veil',
+      axis: 'x',
+      a0: 50,
+      a1: 54.4,
+      c: 12,
+      t: 0.1,
+      y0: 0,
+      y1: 3.2,
+      switches: [
+        { pos: { x: 49, y: 1.25, z: 12.45 }, yaw: 0 },
+        { pos: { x: 49, y: 1.25, z: 11.55 }, yaw: Math.PI },
+      ],
+    },
+    {
+      id: 'connector',
+      name: 'Vorhang Connector',
+      kind: 'veil',
+      axis: 'z',
+      a0: -22,
+      a1: -16,
+      c: -29.7,
+      t: 0.1,
+      y0: 0,
+      y1: 3.2,
+      switches: [
+        { pos: { x: -26.25, y: 1.25, z: -16.05 }, yaw: Math.PI },
+        { pos: { x: -30.05, y: 1.25, z: -15.3 }, yaw: -Math.PI / 2 },
+      ],
+    },
+  ];
   // Rampe Long → A, Treppe CT → A, Treppe Mid → Catwalk
   b.ramp(46, -16, 58, -8, 0, 1.2, 'z', -1, 'sandstone_dark');
   b.stairs(30, -50, 36, -44, 0, 1.2, 'z', 1, 'sandstone_dark', 4);
