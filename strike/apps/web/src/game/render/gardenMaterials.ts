@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AMBIENT_TIME } from './ambient';
+import { MOVING } from './blending';
 
 /**
  * Bewegte und durchsichtige Oberflächen von Terrarium: fallendes Wasser, Becken, Algenlösung, Kuppelglas. Die Zeit kommt
@@ -39,7 +40,7 @@ export function gardenMaterial(id: GardenMat): THREE.MeshStandardMaterial {
       // uv: x = Meter quer, y = Meter ab der Kante; Farbe: r = Lage quer 0…1, g = Schicht 0 (hinten) … 1 (vorn), b = Anteil
       // der Fallhöhe. Das Muster läuft in Fallzeit statt in Metern: Es wird wie echtes Wasser nach unten hin schneller und länger.
       return patch(
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.1 }),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, transparent: true, ...MOVING, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.1 }),
         'fall',
         {
           color: `

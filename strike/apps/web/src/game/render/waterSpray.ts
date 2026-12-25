@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hash32, type MapDef } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
+import { MOVING } from './blending';
 
 /**
  * Spritzer und Gischt der Wasserfälle auf Terrarium: Tropfen springen vom Becken hoch, einzelne Tropfen lösen sich
@@ -98,11 +99,11 @@ export function planSpray(map: MapDef, detail: number): SprayPlan {
     // Spritzer: springen vom Aufschlag hoch und nach vorn
     for (i = 0; i < Math.round(w * 64 * full); i++) {
       const up = (0.9 + 2.3 * r(3) ** 1.6) * big;
-      put((r(4) - 0.5) * w * 0.95, -H, (H > 4 ? 0.5 : 0.24) + 0.3 * (r(5) - 0.3), (r(6) - 0.5) * 1.5, up, (0.15 + 1.5 * r(7) ** 2) * big, (2 * up) / 9.81 + 0.03, 0, 0.012 + 0.016 * r(8) ** 2);
+      put((r(4) - 0.5) * w * 0.95, -H, (H > 4 ? 0.5 : 0.24) + 0.3 * (r(5) - 0.3), (r(6) - 0.5) * 1.5, up, (0.25 + 2.3 * r(7) ** 1.7) * big, (2 * up) / 9.81 + 0.03, 0, 0.016 + 0.022 * r(8) ** 2);
     }
     // einzelne Tropfen neben den Strängen
     const fall = Math.sqrt((2 * H) / 9.81);
-    for (i = 1000; i < 1000 + Math.round(w * 16 * full); i++) put((r(4) - 0.5) * (w + 0.4), -0.1, 0.12 + 0.3 * r(5), (r(6) - 0.5) * 0.3, 0, (0.15 + 0.5 * r(7)) * big, fall, 1, 0.014 + 0.012 * r(8));
+    for (i = 1000; i < 1000 + Math.round(w * 16 * full); i++) put((r(4) - 0.5) * (w + 0.4), -0.1, 0.12 + 0.3 * r(5), (r(6) - 0.5) * 0.3, 0, (0.15 + 0.5 * r(7)) * big, fall, 1, 0.016 + 0.014 * r(8));
     // Gischt am Fuß
     for (i = 2000; i < 2000 + Math.round(w * 5 * full); i++) put((r(4) - 0.5) * (w + 0.6), -H + 0.15 + 0.3 * r(5), 0.45 + 0.4 * r(6), (r(7) - 0.5) * 0.35, 0.18 + 0.3 * r(8), 0.2 + 0.35 * r(9), 3.2 + 2.4 * r(10), 2, (0.9 + 0.9 * r(11)) * big);
   });
@@ -125,6 +126,7 @@ export function buildSpray(map: MapDef, detail: number): THREE.Mesh | null {
   const m = new THREE.ShaderMaterial({
     name: 'waterSpray',
     transparent: true,
+    ...MOVING, // sonst glättet die zeitliche Kantenglättung die Tropfen weg
     depthWrite: false,
     fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTint: { value: new THREE.Color(0.9, 0.95, 0.95) }, uTime: AMBIENT_TIME },

@@ -137,13 +137,13 @@ function surround(k: PlaceKit, p: HousePart) {
   }
   s.holes.push(hole);
   const tone = p.seed % 100 < 30 ? 0xdfe6dc : PLASTER;
-  k.slab('plain', s, 0, 0, 0.002, 0.075, tone, 1, fine ? 14 : 8);
+  k.slab('plain', s, 0, 0, 0.002, 0.075, tone, 1, fine ? 12 : 8);
   // Profil um den Bogen, außen heller Wulst, innen dunkler Stahlrahmen
   const arc = disc ? Math.PI * 2 : Math.PI,
     cy = disc ? r : p.h - r,
-    seg = disc ? (fine ? 40 : 24) : fine ? 22 : 12;
-  k.add('plain', new THREE.TorusGeometry(r + 0.05, 0.045, 6, seg, arc).scale(1, 1, 0.9).translate(0, cy, 0.075), PLASTER, 1.04);
-  k.add('blech', new THREE.TorusGeometry(r - 0.02, 0.028, 5, seg, arc).translate(0, cy, 0.045), STEEL);
+    seg = disc ? (fine ? 28 : 20) : fine ? 16 : 10;
+  k.add('plain', new THREE.TorusGeometry(r + 0.05, 0.045, 5, seg, arc).scale(1, 1, 0.9).translate(0, cy, 0.075), PLASTER, 1.04);
+  k.add('blech', new THREE.TorusGeometry(r - 0.02, 0.028, 4, seg, arc).translate(0, cy, 0.045), STEEL);
   if (!disc) {
     const leg = p.h - r;
     for (const q of [-1, 1]) {
