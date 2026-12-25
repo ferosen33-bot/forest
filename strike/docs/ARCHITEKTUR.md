@@ -60,7 +60,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   (Flammen) berechnen dieselben Zellen aus dem Aufschlagpunkt; übertragen werden nur Punkt und Maske. Rauch löscht das Feuer.
 - Halteposten der Verteidiger-Bots (`holdPosts` in `bots.ts`): Punkte am Platz, an denen ein Angreifer auf dem Anlaufweg erst
   auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. `MapDef.botPosts` ist der Anteil der
-  Runden, in denen sie gelten (derzeit nur Ironworks, 0,3); sonst Haltepunkt nach `botHold`. Die Wahl hängt an Startwert und Runde.
+  Runden, in denen sie gelten (nur Ironworks, 0,3); sonst Haltepunkt nach `botHold`. Die Wahl hängt an Startwert und Runde.
 - Teamspiel der Bots: `sim/teamplay.ts` enthält nur Regeln (`teamBuy`, `planAttack`, `Pressure`, `shouldSave`, `UTILITY`).
   `BombMode` hält Kaufentscheidung (`buyPlan`), Angriffsplan (`plan`) und die gemeldeten Granaten am Platz (`pressure`, gefüllt
   über `GameMode.onNade`), `bots.ts` führt aus. Alles hängt an Startwert und Runde, ein Match ist also wiederholbar.
