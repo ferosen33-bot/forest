@@ -16,13 +16,13 @@ Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (25.12.) |
-| `npm test` (Vitest) | 1085 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., Endstand mit Teamspiel der Bots) |
+| `npm test` (Vitest) | 1103 bestanden, 12 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., Endstand mit Granatenübung und Modellpaketen) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (24.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 18/18 bestanden in einem Lauf (18,3 min, Stand 93e1c7f, 25.12., mit vier Überlebenden und Teamspiel der Bots) |
+| `npm run test:e2e` (Playwright, Chromium) | 19/19 bestanden in einem Lauf (19,5 min, Stand 5a21bba, 25.12., mit Granatenübung und Modellpaketen; danach nur noch Abstände der Regler in den Spielkarten geändert) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 8 Maps OK (Spawns, Erreichbarkeit, Bombsites; 25.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
-| `npm run build` | erfolgreich (25.12., Offline-Build: JS-Bundle 2,95 MB; unter der Inhaltsrichtlinie des Artefakts auf Neon und Whiteout ohne Fehler und ohne fehlende Dateien gestartet, Überlebende im Menü angesehen) |
+| `npm run build` | erfolgreich (25.12., Offline-Build: 397 Dateien, 206 MB, JS-Bundle 2,97 MB; unter der Inhaltsrichtlinie des Artefakts Last Train gestartet und die Granatenübung auf Dustfront bedient, ohne Fehler und ohne fehlende Dateien) |
 | Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
@@ -411,12 +411,12 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 
 ## Nächste Schritte (Priorität)
 
-1. Leistungstest auf DUSTFRONT und NEON auf der RTX 2070 wiederholen (Ausgangswerte vor HD-Texturen, feinem Licht, Glas und Kantenglättung: Dustfront Ø 144 FPS; Neon Ø 136 FPS, 1 % low 71).
+1. Leistungstest auf DUSTFRONT und NEON auf der RTX 2070 wiederholen; er nennt jetzt auch die echte Ladezeit (Ausgangswerte vor HD-Texturen, feinem Licht, Glas und Kantenglättung: Dustfront Ø 144 FPS; Neon Ø 136 FPS, 1 % low 71).
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung: 43 % Siege der Überlebenden bei 6/10, 36 % bei 3–4). Voice danach: TURN ist im Docker-Stack vorbereitet (lokal geprüft) – Test mit echten Mikrofonen über das Internet auf einem echten Host. Anti-Cheat danach: Prüf-Oberfläche und Kalibrierwerkzeug sind da – Schwelle an geprüften echten Fällen festlegen, Kennzahlen je Konto über mehrere Matches sammeln (in einem Match reichen die Daten selten).
 3. Bandbreite ist gesenkt (Zombie Escape ~202, Ranked ~64–79 kbit/s je Client, lokal gemessen): Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance und Teamspiel mit Menschen prüfen (nur Bots, Stand 25.12.: 48–56 % Angreifersiege je Map). Finten auf Neon kommen selten zustande.
 5. Saisons: Wechsel ist manuell (Prüf-Oberfläche) – optional Zeitplan. Eine Saison ist mit erfundenen Konten durchgespielt, mit echten Spielern noch nicht.
-6. Maps: Alle vier Bomben-Maps und die drei Zombie-Maps haben unverwechselbare Orte (24.12.). Zombie-Maps haben seit dem 25.12. Ereignisse auf der Flucht, Whiteout ist schwerer (15 statt 23 von 24 Runden für die Überlebenden, 8 Bots). Offen: mit echten Spielern ausprobieren.
+6. Neue Maps passen wieder in die Offline-Fassung (397 von 512 Dateien); eine fünfte Bombenmap ist noch nicht begonnen. Alle vier Bomben-Maps und die drei Zombie-Maps haben unverwechselbare Orte (24.12.). Zombie-Maps haben seit dem 25.12. Ereignisse auf der Flucht, Whiteout ist schwerer (15 statt 23 von 24 Runden für die Überlebenden, 8 Bots). Offen: mit echten Spielern ausprobieren.
 7. Audio: Pegel, Raumhall und Verdeckung mit Kopfhörern anhören und nach Gehör nachstellen (hier nur gemessen, nicht gehört).
 8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.
 9. Online-Beitritt auf langsamen Rechnern: behoben am 24.12. (siehe oben). Grenze: Steht die Seite länger als 180 s still, trennt der Server sie weiterhin; verpasste Ereignisse aus der Pause (Kills, Geräusche) werden nicht nachgereicht, nur der aktuelle Stand.

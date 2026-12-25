@@ -406,12 +406,18 @@ h3 {
 }
 .row input[type='range'] {
   flex: 1;
+  min-width: 0;
   accent-color: var(--accent);
 }
 .row .val {
   width: 60px;
   text-align: right;
   font-family: var(--mono);
+}
+.card .row .val {
+  flex: none;
+  width: auto;
+  min-width: 24px;
 }
 .row .num {
   width: 78px;
