@@ -16,7 +16,8 @@ import { planThrow, type ThrowPlan } from './botNades';
 import { GRENADE_RULES, WEAPON_BY_ID, type GrenadeKind } from '../weapons';
 import { aimedSwitch, gateCenter, type SwitchHit } from './controls';
 import { crossOf, gateState, tactic, wishDone, type Wish } from './tactics';
-import { DROPS, type DroppedWeapon } from './drops';
+import { aimedDrop, DROPS, type DroppedWeapon } from './drops';
+import { LOOT, pickLoot } from './botLoot';
 import { shouldSave, UTILITY, type AttackPlan } from './teamplay';
 
 const HOLD_T = 0.5;
@@ -124,6 +125,9 @@ export class BotBrain {
   private job: (Wish & { until: number }) | null = null;
   private tacticAt = 0;
   private lootAt = 0;
+  /** Seit wann er vor der Waffe steht, um zu tauschen, und welche er liegen lässt, weil es nicht ging */
+  private swapSince = 0;
+  private lootSkip = new Set<number>();
   /** Runde, in der dieser Bot einem Mitspieler schon eine Waffe hingeworfen hat */
   private giftRound = -1;
   /** Runde, in der dieser Bot seine Waffe rettet, statt die Bombe zu entschärfen */
@@ -314,6 +318,8 @@ export class BotBrain {
       const job = sim.controls.any && !p.zclass && !goal.use ? this.switchJob(goal, now) : null;
       if (job) {
         moveDir = this.operate(job, now, dt, cmd);
+      } else if (goal.pos && goal.pos === this.loot?.pos && this.swap(now, dt, cmd)) {
+        moveDir = null;
       } else if (goal.pos) {
         const next = goal.direct ? goal.pos : this.followPath(goal.pos, now);
         if (next) {
@@ -1722,26 +1728,42 @@ export class BotBrain {
     if (sim.buy(p.id, `>${rifle}`)) sim.radio.say(p, 'gift');
   }
 
-  /** Gewehr am Boden, das dieser Bot brauchen kann: hingehen (aufgehoben wird es durch Darüberlaufen) */
+  /** Waffe am Boden, die dieser Bot brauchen kann: hingehen. Ohne eigene genügt Darüberlaufen, sonst tauscht `swap` */
   private lootGoal(now: number): Vec3 | null {
-    const sim = this.sim,
-      p = this.p;
-    if (!(sim.mode instanceof BombMode) || !sim.drops || p.gun.slots[1] || p.team === 0 || p.hasBomb || p.action) return null;
+    const { sim, p } = this,
+      { mode } = sim;
+    if (!(mode instanceof BombMode) || !sim.drops || p.team === 0 || p.action) return null;
     if (now < this.lootAt) return this.loot && sim.drops.list.includes(this.loot) ? this.loot.pos : null;
     this.lootAt = now + 0.5;
-    this.loot = null;
-    let best = 16;
-    for (const o of sim.drops.list) {
-      if (WEAPON_BY_ID[o.weapon.id].slot !== 1 || (o.by === p.id && o.fuse > -DROPS.ownDelay) || o.weapon.mag + o.weapon.reserve === 0) continue;
-      const d = Math.hypot(o.pos.x - p.move.pos.x, o.pos.z - p.move.pos.z);
-      if (d >= best || Math.abs(o.pos.y - p.move.pos.y) > 2) continue;
-      // wer näher dran ist und selbst keins hat, bekommt es
-      const first = [...sim.players.values()].some((m) => m !== p && m.alive && m.team === p.team && !m.gun.slots[1] && Math.hypot(m.move.pos.x - o.pos.x, m.move.pos.z - o.pos.z) < d - 0.1);
-      if (first || !sim.world.lineOfSight(sim.eyePos(p), { x: o.pos.x, y: o.pos.y + 0.3, z: o.pos.z })) continue;
-      best = d;
-      this.loot = o;
+    const over = mode.phase === 'roundend',
+      own = !!p.gun.slots[1];
+    let reach: number = over ? LOOT.over : own ? LOOT.better : LOOT.none;
+    if (p.hasBomb && !over) reach = LOOT.carrier;
+    if (mode.phase === 'planted' && own) reach = LOOT.planted;
+    // Mit Gewehr in der Hand hat der Tausch Zeit, bis es ruhig ist
+    const busy = own && !over && (mode.phase === 'freeze' || (!!this.lastKnown && now - this.lastKnownAt < LOOT.quiet));
+    const next = busy ? null : pickLoot(p, sim.drops.list, sim.players.values(), reach, DROPS.ownDelay, this.lootSkip, (at) => sim.world.lineOfSight(sim.eyePos(p), at));
+    if (next !== this.loot) this.swapSince = 0;
+    this.loot = next;
+    return next?.pos ?? null;
+  }
+
+  /** Steht vor der Waffe und hat selbst eine: hinsehen und die Benutzen-Taste drücken, wie ein Spieler auch */
+  private swap(now: number, dt: number, cmd: UserCmd): boolean {
+    const { sim, p, loot } = this;
+    if (!loot || !p.gun.slots[1] || !sim.drops?.list.includes(loot)) return false;
+    if (Math.hypot(loot.pos.x - p.move.pos.x, loot.pos.z - p.move.pos.z) > LOOT.grab) return false;
+    const eye = sim.eyePos(p);
+    this.swapSince ||= now;
+    if (now - this.swapSince > LOOT.tries) {
+      this.lootSkip.add(loot.id);
+      this.loot = null;
+      return false;
     }
-    return this.loot?.pos ?? null;
+    const a = anglesFromDir({ x: loot.pos.x - eye.x, y: loot.pos.y - eye.y, z: loot.pos.z - eye.z });
+    this.turnTowards(a.yaw, a.pitch, dt, 1.5);
+    if (!(p.lastButtons & BTN.USE) && aimedDrop(eye, this.aimYaw, this.aimPitch, sim.drops.list, sim.world) === loot) cmd.buttons |= BTN.USE;
+    return true;
   }
 
   /** Runde nicht mehr zu retten: Abstand zur Bombe und die Waffe für die nächste Runde behalten */

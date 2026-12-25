@@ -41,6 +41,7 @@ export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';
 export { NadePractice, SPOT_NEAR, type NadeSpot, type NadeThrow } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';
+export { gunValue, LOOT, pickLoot } from './sim/botLoot';
 export * from './sim/teamplay';
 export { TACTICS, gateState } from './sim/tactics';
 export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route } from './sim/routes';
