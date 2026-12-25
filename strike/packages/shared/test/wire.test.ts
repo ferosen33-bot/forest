@@ -89,6 +89,11 @@ describe('Leitungsformat der Snapshots', () => {
     for (let t = 0; t < 64 * 100; t++) {
       if (!zombie && t === 64 * 42) sim.glass.hit(1, 999, sim.map.panes![1].min, { x: 1, y: 0, z: 0 }, sim.time);
       if (!zombie && t === 64 * 40) smoke([...sim.players.values()].find((p) => p.alive)!);
+      // ebenso fällt einer der beobachteten Spieler sicher, solange noch Mitspieler leben
+      if (!zombie && t === 64 * 41) {
+        const v = ids.map((id) => sim.players.get(id)!).find((p) => p.alive);
+        if (v) sim.applyDamage(v, 500, 0, null, 'ak', 'chest', false);
+      }
       sim.step();
       const ev = sim.takeEvents();
       if (ev.length) {

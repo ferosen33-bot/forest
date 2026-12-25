@@ -54,6 +54,15 @@ const RULES: Record<RadioId, [0 | 1 | 2, number, number]> = {
   yes: [1, 1, 1],
   no: [1, 1, 1],
   nice: [1, 1, 3],
+  // Absprachen der Bots: Kauf, Angriffsplan, Waffe retten
+  save: [2, 1, 20],
+  force: [2, 1, 20],
+  execute: [1, 1, 20],
+  fakeA: [2, 1, 20],
+  fakeB: [2, 1, 20],
+  rush: [1, 1, 20],
+  keep: [1, 1, 15],
+  gift: [1, 1, 4],
 };
 
 interface Host {

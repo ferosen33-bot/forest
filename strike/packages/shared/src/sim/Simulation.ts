@@ -715,6 +715,7 @@ export class Simulation {
     const pos = { ...g.pos };
     this.events.push({ e: 'nade', k: g.kind, x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) });
     const owner = this.players.get(g.owner) ?? null;
+    this.mode.onNade?.(g.kind, pos, owner);
     if (g.kind === 'smoke') {
       // wie übertragen gerundet, damit Server und Client dieselben Zellen füllen
       const at = { x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) };

@@ -1,3 +1,4 @@
+import { type Lineup, lineups, stepLineups } from './lineups';
 import { siteRoutes } from './routes';
 import { BODY } from '../bodies';
 import { MOVEMENT } from '../config';
@@ -11,7 +12,9 @@ import type { SimPlayer } from './types';
 import { BombMode } from './modes/BombMode';
 import { ORDERS } from './orders';
 import { planThrow, type ThrowPlan } from './botNades';
-import { GRENADE_RULES, type GrenadeKind } from '../weapons';
+import { GRENADE_RULES, WEAPON_BY_ID, type GrenadeKind } from '../weapons';
+import { DROPS, type DroppedWeapon } from './drops';
+import { shouldSave, UTILITY, type AttackPlan } from './teamplay';
 
 const HOLD_T = 0.5;
 /**
@@ -34,11 +37,19 @@ const UTIL = new WeakMap<Simulation, Map<string, number>>();
 /** Retake: Runde, in der die Verteidiger gemeinsam losgelaufen sind */
 const RETAKE_GO = new WeakMap<Simulation, number>();
 /** Zugriff der Angreifer: wann war der erste am Sammelpunkt, läuft der Angriff schon? */
-const ATTACK = new WeakMap<Simulation, { round: number; since: number; go: boolean }>();
+const ATTACK = new WeakMap<Simulation, { round: number; since: number; go: boolean; ready: number }>();
 /** So lange warten die Ersten höchstens auf die anderen (s) */
 const STAGE_WAIT = 7;
 /** solange warten Angreifer am Sammelpunkt mindestens, wenn noch jemand Rauch werfen kann (s) */
 const STAGE_UTIL = 3;
+/** Abgesprochener Angriff: so lange bekommt der Rauch Zeit (s), so viel später fliegt die Blendgranate, spätestens dann geht es los */
+const EXEC = { smoke: 4.5, flash: 0.5, max: 9, wait: 16 } as const;
+/** So viele Rauchziele probiert ein Bot beim abgesprochenen Angriff, wenn es für seinen Weg keine Wurfstelle gibt */
+const SMOKE_TRIES = 5;
+/** Wer übernimmt welche Wurfstelle? (Schlüssel wie bei UTIL) */
+const THROWERS = new WeakMap<Simulation, Map<string, number>>();
+/** Finte: spätestens dann geht der echte Angriff los (s nach Rundenbeginn), so lange dürfen die Verteidiger darauf hereinfallen (s) */
+const FAKE = { latest: 42, lure: 4.5, stay: 10 } as const;
 /** Retake-Sammelpunkt je gelegter Bombe */
 const RALLY_CACHE = new WeakMap<Simulation, { bp: Vec3; pos: Vec3 | null }>();
 const NADE_ERR: Record<GrenadeKind, number> = { smoke: 3.5, flash: 5, frag: 3.5, fire: 2 };
@@ -51,6 +62,10 @@ interface NadeIntent {
   /** Absprache-Schlüssel (Runde/Team werden ergänzt) und Höchstzahl im Team */
   key?: string;
   max?: number;
+  /** Teil eines abgesprochenen Angriffs: der nächste Wurf darf schnell folgen */
+  quick?: boolean;
+  /** Erlaubte Abweichung vom Ziel, wenn es nicht genau sein muss (Finte) */
+  err?: number;
 }
 
 export interface BotTarget {
@@ -61,6 +76,9 @@ export interface BotTarget {
   headHeight: number;
   npc: boolean;
 }
+
+/** Ab dieser Entfernung (m) dauert das Erkennen je Meter länger (s) */
+const SPOT = { from: 30, perM: 0.015 };
 
 /** So lange holt ein Bot sichtbar aus (s) */
 const COOK_TIME = 0.3;
@@ -104,6 +122,18 @@ export class BotBrain {
   private blockedBy = -1;
   private yieldUntil = 0;
   private boughtRound = -1;
+  /** Waffe am Boden, zu der dieser Bot gerade geht, und wann er wieder danach sucht */
+  private loot: DroppedWeapon | null = null;
+  private lootAt = 0;
+  /** Runde, in der dieser Bot einem Mitspieler schon eine Waffe hingeworfen hat */
+  private giftRound = -1;
+  /** Runde, in der dieser Bot seine Waffe rettet, statt die Bombe zu entschärfen */
+  private saveRound = -1;
+  /** Finte: seit wann dieser Bot vor dem falschen Platz steht und ob er fertig ist (Rundennummer) */
+  private fakeSince = -1;
+  private fakeDone = -1;
+  /** Gesehene gegnerische Blendgranaten: ab wann dieser Bot darauf reagiert (Infinity = gar nicht) */
+  private readonly flashSeen = new Map<number, number>();
   private wanderGoal: Vec3 | null = null;
   private holdLook = 0;
   private burst = 0;
@@ -123,11 +153,13 @@ export class BotBrain {
   private fleeFrom: Vec3 | null = null;
   readonly seen = new Map<number, { first: number; last: number }>();
   /** Laufender Granatenwurf: anhalten → zielen/auswählen → Stift ziehen → loslassen → (Blendgranate) wegschauen */
+  /** Übernommene Wurfstelle (abgesprochener Angriff, Finte) */
+  private place: Lineup | null = null;
   /** Zähler für das nächste Rauchziel (considerNade) */
   private smokeTry = 0;
   nade: (NadeIntent & { phase: 'stop' | 'aim' | 'release' | 'avert' | 'done'; plan: ThrowPlan | null; until: number; swAt: number; cookEnd: number }) | null = null;
   private nadeCheckAt = 0;
-  private lastNadeAt = -99;
+  private nadeFrom = 0;
   /** Würfe dieses Bots (für Tests/Auswertung) */
   readonly thrown: { kind: GrenadeKind; target: Vec3; land: Vec3; t: number }[] = [];
 
@@ -146,6 +178,8 @@ export class BotBrain {
     this.lastKnown = null;
     this.nade = null;
     this.route = null;
+    this.smokeTry = 0;
+    this.place = null;
   }
 
   private get skill() {
@@ -159,12 +193,15 @@ export class BotBrain {
     if (!p.alive) return cmd;
     const now = sim.time;
     this.maybeBuy();
+    this.maybeGift(now);
+    if (this.playsBomb()) stepLineups(sim, (si, c, ri) => this.holdPosts(si, c, ri));
 
     // --- Wahrnehmung (alle 4 Ticks) ---
     if (++this.perceiveTick % 4 === 0) this.perceive(now);
     const flashed = p.flashUntil > now && p.flashUntil - now > p.flashDur * 0.35;
 
     const eye = sim.eyePos(p);
+    const dodge = this.target && Math.hypot(this.target.pos.x - eye.x, this.target.pos.z - eye.z) < 8 ? null : this.flashDodge(now, eye);
     let moveDir: Vec3 | null = null;
     let wantWalk = false;
     let holdUse = false;
@@ -173,7 +210,11 @@ export class BotBrain {
 
     // Stift gezogen: den Wurf zu Ende bringen, sonst flöge die Granate irgendwohin
     const cooking = this.nade?.phase === 'release' && p.gun.pin !== 0;
-    if (this.target && !flashed && this.nade?.phase !== 'avert' && !cooking) {
+    if (dodge !== null && !cooking) {
+      // Blendgranate im Anflug: wegdrehen, bis sie gezündet hat
+      this.turnTowards(dodge, 0, dt, 3);
+      moveDir = this.strafe(now);
+    } else if (this.target && !flashed && this.nade?.phase !== 'avert' && !cooking) {
       const t = this.target;
       const aimPt = { x: t.pos.x, y: t.pos.y + (this.aimHead ? t.headHeight : t.aimHeight + this.aimOffY), z: t.pos.z };
       const d = { x: aimPt.x - eye.x, y: aimPt.y - eye.y, z: aimPt.z - eye.z };
@@ -421,19 +462,34 @@ export class BotBrain {
 
   // ------------------------------------------------------------------ Granaten
 
+  private countUtil(key: string) {
+    let u = UTIL.get(this.sim);
+    if (!u) UTIL.set(this.sim, (u = new Map()));
+    const k = this.utilKey(key);
+    u.set(k, (u.get(k) ?? 0) + 1);
+  }
+
   private utilKey(key: string) {
     const mode = this.sim.mode as unknown as BombMode;
     return `${mode.round}:${this.p.team}:${key}`;
+  }
+
+  private playsBomb(): boolean {
+    const { modeId, map } = this.sim;
+    return modeId === 'competitive' || modeId === 'casual' || (modeId === 'practice' && map.mode === 'bomb');
   }
 
   /** Wann lohnt sich welche Granate wohin? Nur Bombenmodi, nie mit Gegner in Sicht. */
   private considerNade(now: number): NadeIntent | null {
     const sim = this.sim,
       p = this.p;
-    if (p.zclass || !(sim.modeId === 'competitive' || sim.modeId === 'casual' || (sim.modeId === 'practice' && sim.map.mode === 'bomb'))) return null;
-    if (!BotBrain.useGrenades || now - this.lastNadeAt < 5 || p.gun.grenades.length === 0) return null;
+    if (p.zclass || !this.playsBomb()) return null;
+    if (!BotBrain.useGrenades || p.gun.grenades.length === 0) return null;
     const mode = sim.mode as unknown as BombMode;
     if (mode.phase !== 'live' && mode.phase !== 'planted') return null;
+    if (now < this.nadeFrom) return null;
+    const plan = p.team === 1 && mode.phase === 'live' ? mode.plan : null;
+    const step = plan ? this.execStep(plan, now) : null;
     const has = (k: GrenadeKind) => p.gun.grenades.includes(k);
     const pos = p.move.pos;
     const d2 = (a: Vec3) => Math.hypot(a.x - pos.x, a.z - pos.z);
@@ -446,11 +502,13 @@ export class BotBrain {
     // Gelegte Bombe wird gerade entschärft (das ist zu hören): Feuer auf die Bombe zwingt den Verteidiger weg
     if (p.team === 1 && mode.phase === 'planted' && mode.bomb.defuser && has('fire') && d2(mode.bomb.pos) >= 6 && d2(mode.bomb.pos) <= 26 && !sim.fireAt(mode.bomb.pos, 1))
       return { kind: 'fire', target: { ...mode.bomb.pos }, key: 'firebomb', max: 2 };
-    if (known && d2(known) >= 8 && d2(known) <= 28) {
+    // (wer am Sammelpunkt eine Wurfstelle übernommen hat, wirft zuerst von dort)
+    if (known && d2(known) >= 8 && d2(known) <= 28 && !(plan && this.place)) {
       // vertreibt den Gegner aus seiner Deckung bzw. sperrt ihm den Weg; nicht zwei Feuer an dieselbe Stelle
       if (has('fire') && !matesNear(known, 5) && !sim.fireAt(known, 3)) return { kind: 'fire', target: { ...known }, key: 'fire', max: 2 };
       if (has('frag') && !matesNear(known, 6)) return { kind: 'frag', target: { ...known } };
-      if (has('flash') && !flashBusy && !matesNear(known, 7)) {
+      // (die letzte Blendgranate bleibt für den abgesprochenen Angriff)
+      if (has('flash') && !flashBusy && !matesNear(known, 7) && !(step && p.gun.grenades.filter((g) => g === 'flash').length < 2)) {
         // knapp vor dem Gegner und hoch: dort, wohin er vermutlich schaut (zu uns)
         const l = d2(known) || 1;
         return { kind: 'flash', target: { x: known.x + ((pos.x - known.x) / l) * 2.5, y: known.y + 2.2, z: known.z + ((pos.z - known.z) / l) * 2.5 } };
@@ -463,6 +521,7 @@ export class BotBrain {
     };
     // 2) Angreifer vor dem Platz: Rauch tief in den Platz (Richtung Verteidiger-Spawn), Blendgranate beim Betreten
     if (p.team === 1 && mode.phase === 'live' && sites.length) {
+      if (step === 'wait') return null;
       let si = 0;
       sites.forEach((_, i) => {
         if (d2(center(i)) < d2(center(si))) si = i;
@@ -471,7 +530,17 @@ export class BotBrain {
         d = d2(c);
       const z = sites[si].zone;
       const inSite = pos.x > z.min.x && pos.x < z.max.x && pos.z > z.min.z && pos.z < z.max.z;
-      if (has('smoke') && d >= 14 && d <= 32) {
+      // Finte: am falschen Platz fliegt nur, was die Täuscher dafür mitbringen
+      const faking = !!plan && si === plan.fakeSite && plan.fakers.includes(p.id);
+      const quick = !!step || faking;
+      // Wurfstelle dieses Wegs: hingehen, dann von dort werfen
+      const mine = quick ? this.lineup(si, faking) : null;
+      if (mine) {
+        if (d2(mine.from) > 0.8 || (mine.kind === 'smoke' ? step === 'flash' : step === 'smoke' || flashBusy)) return null;
+        return { kind: mine.kind, target: mine.target, key: mine.key, max: 1, quick, err: mine.kind === 'smoke' ? 4 : 5 };
+      }
+      // Rauch lässt sich von hier nicht werfen (Dach, Wand): nicht endlos probieren, wenn andere darauf warten
+      if (has('smoke') && step !== 'flash' && !(quick && this.covered(si, 'smoke')) && !(quick && this.smokeTry >= SMOKE_TRIES) && d >= (quick ? 10 : 14) && d <= 34) {
         // Ziele: Seite der Verteidiger, danach ihre besten Halteposten gegen den eigenen Angriffsweg. Je Ziel ein Rauch;
         // ist ein Ziel von hier nicht erreichbar (Dach, Wand), ist beim nächsten Versuch das nächste dran.
         const targets: Vec3[] = [];
@@ -484,29 +553,191 @@ export class BotBrain {
         }
         const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
         for (const h of this.holdPosts(si, c, ri).slice(0, 2)) targets.push({ x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z });
+        const deep = targets.length;
+        // Vom Sammelpunkt aus ist die Tiefe des Platzes oft zu weit weg: dann nimmt der Rauch im Zugang die Sicht
+        const entry = quick ? siteRoutes(sim.map, sim.nav, si)[ri]?.entry : undefined;
+        if (entry) for (const f of [0.6, 0.35]) targets.push({ x: entry.x + (c.x - entry.x) * f, y: entry.y + 0.2, z: entry.z + (c.z - entry.z) * f });
         if (targets.length) {
           const k = this.smokeTry % targets.length;
-          return { kind: 'smoke', target: targets[k], key: `smoke${si}/${k}`, max: 1 };
+          return { kind: 'smoke', target: targets[k], key: `smoke${si}/${k < deep ? k : 'e'}`, max: 1, quick, ...(faking && { err: 9 }) };
         }
       }
       // Splitter auf den wahrscheinlichsten Halteposten, bevor die Gruppe hineingeht
-      if (has('frag') && d >= 12 && d <= 32 && !inSite) {
+      if (has('frag') && step !== 'flash' && !faking && d >= 12 && d <= 32 && !inSite) {
         const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
         const h = this.holdPosts(si, c, ri)[0];
         if (h && !matesNear(h.pos, 7)) return { kind: 'frag', target: { x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z }, key: `frag${si}`, max: 1 };
       }
       // Verteidiger halten den Zugang → Blitz zwischen Zugang und Platzmitte, hoch über Kopf (in ihrem Blickfeld)
-      if (has('flash') && !flashBusy && !inSite && d >= 7 && d <= 18)
-        return { kind: 'flash', target: { x: c.x + (pos.x - c.x) * 0.45, y: c.y + 2.6, z: c.z + (pos.z - c.z) * 0.45 }, key: `flash${si}`, max: 2 };
+      // (beim abgesprochenen Angriff schon vom Sammelpunkt aus, sobald der Rauch steht)
+      if (has('flash') && !flashBusy && !inSite && step !== 'smoke' && !(quick && this.covered(si, 'flash')) && d >= 7 && d <= (step === 'flash' || faking ? 30 : 18))
+        return { kind: 'flash', target: { x: c.x + (pos.x - c.x) * 0.45, y: c.y + 2.6, z: c.z + (pos.z - c.z) * 0.45 }, key: `flash${si}`, max: 2, quick, ...(faking && { err: 9 }) };
     }
-    // 3) Verteidiger beim gemeinsamen Retake: Blendgranate über die gelegte Bombe
-    if (p.team === 2 && mode.phase === 'planted' && has('flash') && !flashBusy) {
+    // 3) Verteidiger am Platz, auf den gerade Rauch und Blendgranaten fliegen: den Zugang mit eigenem Rauch oder Feuer
+    // sperren, das hält die Gruppe auf, bis die anderen da sind. Splittergranaten gehen dorthin, wo sich die Gruppe sammelt
+    if (p.team === 2 && mode.phase === 'live' && (has('smoke') || has('fire') || has('frag'))) {
+      let site = mode.pressure.read(now).site;
+      let from: Vec3 | null = null;
+      if (intel && now - intel.t < 4) {
+        const i = sites.findIndex((_, k) => Math.hypot(intel.pos.x - center(k).x, intel.pos.z - center(k).z) < 34);
+        if (i >= 0) (site = i), (from = intel.pos);
+      }
+      if (site >= 0 && d2(center(site)) < 22) {
+        // der Zugang, durch den sie kommen: am nächsten an der letzten Sichtung, sonst der kürzeste Weg
+        const near = (e: Vec3) => (from ? Math.hypot(e.x - from.x, e.z - from.z) : 0);
+        const way = siteRoutes(sim.map, sim.nav, site)
+          .slice(0, 3)
+          .sort((a, b) => near(a.entry) - near(b.entry))[0];
+        const entry = way?.entry;
+        const stage = way?.way[Math.min(way.stage, way.way.length - 1)];
+        if (stage && has('frag') && d2(stage) >= 11 && d2(stage) <= 36 && !matesNear(stage, 7)) return { kind: 'frag', target: { ...stage }, key: `stage${site}`, max: 2, err: 5 };
+        if (entry && d2(entry) >= 6 && d2(entry) <= 30 && !matesNear(entry, 5)) {
+          if (has('fire') && !sim.fireAt(entry, 3)) return { kind: 'fire', target: { ...entry }, key: `block${site}`, max: 1, err: 3 };
+          if (has('smoke')) return { kind: 'smoke', target: { ...entry }, key: `shut${site}`, max: 1, err: 4 };
+        }
+      }
+    }
+    // In etwa jeder zweiten Runde sperrt einer schon früh den kürzesten Zugang seines Platzes, bevor jemand da ist
+    if (p.team === 2 && mode.phase === 'live' && has('smoke') && now - mode.roundStart > 10 && now - mode.roundStart < 26) {
+      const si = sites.findIndex((_, i) => d2(center(i)) < 20);
+      const entry = si >= 0 && (hash32(sim.seed, mode.round, si, 811) >>> 9) % 2 === 0 ? siteRoutes(sim.map, sim.nav, si)[0]?.entry : null;
+      if (entry && d2(entry) >= 6 && d2(entry) <= 30 && !matesNear(entry, 5)) return { kind: 'smoke', target: { ...entry }, key: `early${si}`, max: 1, err: 4 };
+    }
+    // 4) Verteidiger beim gemeinsamen Retake: Blendgranate über die gelegte Bombe, danach Rauch darauf (deckt das Entschärfen)
+    if (p.team === 2 && mode.phase === 'planted' && this.saveRound !== mode.round && (has('flash') || has('smoke')) && !flashBusy) {
       const bp = mode.bomb.pos;
       const d = d2(bp);
+      if (has('smoke') && RETAKE_GO.get(sim) === mode.round && d >= 7 && d <= 26) return { kind: 'smoke', target: { ...bp }, key: 'retakesmoke', max: 1 };
+      if (!has('flash')) return null;
       const need = (p.defuser ? 5 : 10) + 20 / (MOVEMENT.runSpeed * 0.9);
       if (d >= 10 && d <= 24 && mode.bomb.timer <= need + 9) return { kind: 'flash', target: { x: bp.x, y: bp.y + 1.8, z: bp.z }, key: 'retakeflash', max: 2 };
     }
     return null;
+  }
+
+  /** Offene Wurfstellen auf dem Weg dieses Bots zu Platz `si` */
+  private openLineups(si: number): Lineup[] {
+    const mode = this.sim.mode as BombMode,
+      r = this.route;
+    if (!r?.key.startsWith(`${mode.round}/${si}/`)) return [];
+    const used = UTIL.get(this.sim);
+    return (lineups(this.sim, si, +r.key.split('/')[2]) ?? []).filter((l) => !used?.get(this.utilKey(l.key)));
+  }
+
+  /** Übernimmt schon jemand eine Wurfstelle für diese Granate? */
+  private covered(si: number, kind: GrenadeKind): boolean {
+    const by = THROWERS.get(this.sim);
+    return this.openLineups(si).some((l) => l.kind === kind && by?.has(this.utilKey(l.key)));
+  }
+
+  /** Wurfstelle, die dieser Bot am Sammelpunkt übernimmt: jede Stelle einer, jeder höchstens eine; der Bombenträger zuletzt */
+  private lineup(si: number, faking: boolean): Lineup | null {
+    const sim = this.sim,
+      plan = (sim.mode as BombMode).plan;
+    const open = this.openLineups(si);
+    if (!open.length) return null;
+    let by = THROWERS.get(sim);
+    if (!by) THROWERS.set(sim, (by = new Map()));
+    const can = (o: SimPlayer | undefined, l: Lineup) => !!o?.alive && o.gun.grenades.includes(l.kind);
+    const taken = new Set<number>();
+    for (const l of open) {
+      const k = this.utilKey(l.key),
+        id = by.get(k);
+      if (id === undefined) continue;
+      if (can(sim.players.get(id), l) && !taken.has(id)) taken.add(id);
+      else by.delete(k);
+    }
+    const group = [...sim.players.values()]
+      .filter((o) => o.team === 1 && o.bot && o.alive && (!!plan?.fakers.includes(o.id) && (o.brain as BotBrain | undefined)?.fakeDone !== plan.round) === faking && (o.brain as BotBrain | undefined)?.route?.key === this.route?.key)
+      .sort((a, b) => +a.hasBomb - +b.hasBomb || a.id - b.id);
+    for (const l of open) {
+      const k = this.utilKey(l.key);
+      if (by.has(k)) continue;
+      const o = group.find((q) => !taken.has(q.id) && can(q, l));
+      if (o) by.set(k, o.id), taken.add(o.id);
+    }
+    return open.find((l) => by.get(this.utilKey(l.key)) === this.p.id) ?? null;
+  }
+
+  /** Zur eigenen Wurfstelle gehen und dort in Wurfrichtung warten; null = keine übernommen */
+  private toLineup(si: number, faking: boolean): { pos: Vec3 | null; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } | null {
+    const l = (this.place = this.lineup(si, faking));
+    if (!l) return null;
+    const pos = this.p.move.pos;
+    const d = Math.hypot(l.from.x - pos.x, l.from.z - pos.z);
+    if (d > 0.5) return { pos: l.from, walk: false, direct: d < 1.5 };
+    return { pos: null, walk: true, look: { yaw: anglesFromDir({ x: l.target.x - pos.x, y: 0, z: l.target.z - pos.z }).yaw, pitch: 0 } };
+  }
+
+  /** Steht dieser Bot an seiner Wurfstelle (oder hat er keine)? */
+  get placed(): boolean {
+    const l = this.place;
+    return !l || Math.hypot(l.from.x - this.p.move.pos.x, l.from.z - this.p.move.pos.z) < 0.9;
+  }
+
+  /** Vor dem abgesprochenen Angriff läuft niemand einzeln einem Gegner nach: Die Gruppe sammelt sich erst */
+  private awaitsAttack(): boolean {
+    const mode = this.sim.mode as BombMode;
+    if (this.p.team !== 1 || !mode.plan || mode.phase !== 'live' || mode.plan.round !== mode.round || (mode.plan.kind !== 'execute' && mode.plan.kind !== 'fake')) return false;
+    const st = ATTACK.get(this.sim);
+    return !(st?.round === mode.round && st.go);
+  }
+
+  /**
+   * Abgesprochener Angriff am Sammelpunkt: Was ist gerade dran? 'wait' = noch nichts werfen (die Finte läuft oder die
+   * Gruppe ist noch nicht vollständig), 'smoke' = Rauch, 'flash' = Blendgranate, null = keine Absprache.
+   */
+  private execStep(plan: AttackPlan, now: number): 'wait' | 'smoke' | 'flash' | null {
+    if ((plan.kind !== 'execute' && plan.kind !== 'fake') || plan.fakers.includes(this.p.id)) return null;
+    const st = ATTACK.get(this.sim);
+    if (st?.round === plan.round && st.go) return null;
+    if (st?.round !== plan.round || st.ready < 0) return 'wait';
+    const smoke = (this.sim.mode as BombMode).pressure.last('smoke', plan.site, st.ready);
+    const left = [...this.sim.players.values()].some((o) => o.team === 1 && o.bot && o.alive && !plan.fakers.includes(o.id) && o.gun.grenades.includes('smoke') && ((o.brain as BotBrain | undefined)?.smokeTry ?? 0) < SMOKE_TRIES);
+    return (smoke >= 0 && now - smoke >= EXEC.flash) || (smoke < 0 && (!left || now - st.ready > EXEC.smoke)) ? 'flash' : 'smoke';
+  }
+
+  /** Sind Rauch und Blendgranate durch, geht die Gruppe hinein */
+  private execDone(plan: AttackPlan, group: SimPlayer[], ready: number, now: number): boolean {
+    if (now - ready > EXEC.max) return true;
+    const press = (this.sim.mode as BombMode).pressure;
+    if (press.last('flash', plan.site, ready) >= 0) return true;
+    if (group.some((o) => o.gun.grenades.includes('flash'))) return false;
+    const smoke = press.last('smoke', plan.site, ready);
+    return smoke >= 0 ? now - smoke > 1 : !group.some((o) => o.gun.grenades.includes('smoke')) || now - ready > EXEC.smoke;
+  }
+
+  /** Finte: Am falschen Platz Rauch und Blendgranate werfen, dann zum echten Angriff stoßen. null = fertig */
+  private fakeWay(plan: AttackPlan, mode: BombMode, now: number) {
+    if (this.fakeDone === plan.round) return null;
+    const way = this.attackWay(plan.fakeSite, mode, 0, now, true);
+    const r = this.route;
+    const there = !way || (r && r.key.startsWith(`${plan.round}/${plan.fakeSite}/`) && r.i > r.stage);
+    if (!there) {
+      this.fakeSince = -1;
+      return now - mode.roundStart > FAKE.latest ? this.endFake(plan, now) : way;
+    }
+    if (this.fakeSince < 0) this.fakeSince = now;
+    const spot = this.toLineup(plan.fakeSite, true);
+    const armed = this.p.gun.grenades.includes('smoke') || this.p.gun.grenades.includes('flash');
+    if ((!armed && !this.nade) || now - this.fakeSince > FAKE.stay) return this.endFake(plan, now);
+    if (spot) return spot;
+    const c = this.sim.map.bombsites[plan.fakeSite].zone;
+    const a = anglesFromDir({ x: (c.min.x + c.max.x) / 2 - this.p.move.pos.x, y: 0, z: (c.min.z + c.max.z) / 2 - this.p.move.pos.z });
+    return { pos: null, walk: false, look: { yaw: a.yaw, pitch: 0 } };
+  }
+
+  private endFake(plan: AttackPlan, now: number) {
+    this.fakeDone = plan.round;
+    if (plan.fakedAt < 0) plan.fakedAt = now;
+    return null;
+  }
+
+  /** Ist die Finte durch (oder keine geplant), sodass der echte Angriff beginnen darf? */
+  private lured(plan: AttackPlan, mode: BombMode, now: number): boolean {
+    if (plan.kind !== 'fake' || now - mode.roundStart > FAKE.latest) return true;
+    if (plan.fakedAt < 0 && !plan.fakers.some((id) => this.sim.players.get(id)?.alive)) plan.fakedAt = now;
+    return plan.fakedAt >= 0 && now - plan.fakedAt > FAKE.lure;
   }
 
   /** Würde der Wurf Mitspieler treffen bzw. blenden? (Positionen und Blickrichtung des eigenen Teams sind bekannt.) */
@@ -536,6 +767,35 @@ export class BotBrain {
     return false;
   }
 
+  /**
+   * Gegnerische Blendgranate im Blickfeld: Wer sie rechtzeitig sieht, dreht sich weg (gute Bots öfter). Liefert die
+   * Blickrichtung weg von der Granate oder null.
+   */
+  private flashDodge(now: number, eye: Vec3): number | null {
+    const p = this.p,
+      sim = this.sim;
+    if (p.zclass || p.flashUntil > now) return null;
+    for (const g of sim.grenades) {
+      if (g.kind !== 'flash' || g.team === p.team) continue;
+      const x = g.pos.x - eye.x,
+        y = g.pos.y - eye.y,
+        z = g.pos.z - eye.z;
+      const d = Math.hypot(x, y, z);
+      if (d > 26 || !sim.world.lineOfSight(eye, g.pos)) continue;
+      let seen = this.flashSeen.get(g.id);
+      if (seen === undefined) {
+        const look = dirFromAngles(this.aimYaw, this.aimPitch);
+        if ((look.x * x + look.y * y + look.z * z) / (d || 1) < 0.45) continue;
+        // Reaktionszeit; unaufmerksame oder überraschte Bots bemerken sie gar nicht
+        seen = (hash32(p.id, g.id, 17) >>> 9) % 100 < 25 + this.skill * 55 ? now + 0.42 - this.skill * 0.17 : Infinity;
+        if (this.flashSeen.size > 40) this.flashSeen.clear();
+        this.flashSeen.set(g.id, seen);
+      }
+      if (now >= seen) return anglesFromDir({ x: -x, y: 0, z: -z }).yaw;
+    }
+    return null;
+  }
+
   /** Führt einen Wurf aus. true = dieser Tick gehört dem Wurf (keine Navigation). */
   private nadeStep(now: number, dt: number, cmd: UserCmd): boolean {
     const p = this.p,
@@ -550,6 +810,7 @@ export class BotBrain {
         if (!u) UTIL.set(sim, (u = new Map()));
         if ((u.get(this.utilKey(want.key)) ?? 0) >= (want.max ?? 1)) {
           if (want.kind === 'smoke') this.smokeTry++;
+          if (want.quick) this.nadeCheckAt = now;
           return false;
         }
       }
@@ -558,7 +819,7 @@ export class BotBrain {
     const n = this.nade;
     if (now > n.until || (n.phase !== 'avert' && n.phase !== 'done' && !p.gun.grenades.includes(n.kind) && n.phase !== 'release')) {
       this.nade = null;
-      this.lastNadeAt = now;
+      this.nadeFrom = now + 5;
       return false;
     }
     // Ansage eines Mitspielers: eigenen Wurf kurz zurückstellen und wegschauen
@@ -575,15 +836,19 @@ export class BotBrain {
       case 'stop': {
         if (Math.hypot(p.move.vel.x, p.move.vel.z) > 0.4) return true;
         const eye = sim.eyePos(p);
-        const plan = planThrow(sim.world, eye, n.target, n.kind, NADE_ERR[n.kind]);
+        const plan = planThrow(sim.world, eye, n.target, n.kind, n.err ?? NADE_ERR[n.kind]);
         const friendly = plan && n.kind !== 'smoke' && this.endangersMates(plan);
         // nicht in den eigenen Wirkungsbereich werfen (Splitter 7,5 m, Blitz direkt vor sich)
         const own = plan ? Math.hypot(plan.land.x - p.move.pos.x, plan.land.z - p.move.pos.z) : 0;
         const tooClose = plan && own < (n.kind === 'frag' ? 11 : n.kind === 'flash' || n.kind === 'fire' ? 6 : 0);
         if (!plan || friendly || tooClose) {
           this.nade = null;
-          this.lastNadeAt = now - (n.kind === 'smoke' ? 4 : 2); // anderer Wurf erst später wieder prüfen
+          // anderer Wurf erst später wieder prüfen; wartet die Gruppe darauf, sofort das nächste Rauchziel
+          this.nadeFrom = now + (n.quick ? (n.kind === 'smoke' ? 0 : 0.7) : n.kind === 'smoke' ? 1 : 3);
+          if (n.quick && n.kind === 'smoke') this.nadeCheckAt = now;
           if (n.kind === 'smoke') this.smokeTry++;
+          // Von der Wurfstelle geht es doch nicht (Bot steht anders als berechnet): abhaken, dann wird frei geworfen
+          if (!plan && n.key?.startsWith('stelle')) this.countUtil(n.key);
           return false;
         }
         n.plan = plan;
@@ -606,7 +871,7 @@ export class BotBrain {
           // unmittelbar vor dem Wurf erneut prüfen (Mitspieler können inzwischen in Sicht gelaufen sein)
           if (n.kind !== 'smoke' && this.endangersMates(plan)) {
             this.nade = null;
-            this.lastNadeAt = now - 2;
+            this.nadeFrom = now + 3;
             return false;
           }
           cmd.buttons |= plan.lob ? BTN.ATTACK2 : BTN.ATTACK;
@@ -638,17 +903,14 @@ export class BotBrain {
         if (n.kind !== 'smoke' && this.endangersMates(plan)) {
           cmd.sw = p.gun.slots[1] ? 1 : p.gun.slots[2] ? 2 : 3;
           this.nade = null;
-          this.lastNadeAt = now - 2;
+          this.nadeFrom = now + 3;
           return true;
         }
         // Taste nicht mehr gedrückt → die Granate fliegt in diesem Tick
         this.thrown.push({ kind: n.kind, target: n.target, land: plan.land, t: now });
-        this.lastNadeAt = now;
-        if (n.key) {
-          const u = UTIL.get(sim)!;
-          const k = this.utilKey(n.key);
-          u.set(k, (u.get(k) ?? 0) + 1);
-        }
+        // Abgesprochener Angriff: Rauch und Blendgranaten folgen dicht aufeinander, sonst liegt Zeit zwischen zwei Würfen
+        this.nadeFrom = now + (n.quick ? 2 : 5);
+        if (n.key) this.countUtil(n.key);
         // Wurf erst im nächsten Tick abschließen: ein Waffenwechsel im selben Befehl würde den Wurf verhindern
         if (n.kind === 'flash') {
           n.phase = 'avert';
@@ -817,6 +1079,8 @@ export class BotBrain {
         } else if (selfSpeed > MOVEMENT.runSpeed * 0.5) {
           react += 0.08;
         }
+        // Kleine Figur in weiter Ferne: fällt erst später auf
+        if (bl > SPOT.from) react += (bl - SPOT.from) * SPOT.perM;
         // Gegner ist weit außerhalb der Blickmitte → erst umdrehen (Drehrate begrenzt das ohnehin), etwas später
         if (off > 60 * DEG) react += 0.1;
         this.reactAt = now + react;
@@ -899,6 +1163,8 @@ export class BotBrain {
     }
     const ordered = this.orderGoal(now);
     if (ordered) return ordered;
+    const loot = this.lootGoal(now);
+    if (loot) return { pos: loot, walk: false, direct: Math.hypot(loot.x - p.move.pos.x, loot.z - p.move.pos.z) < 2 };
     // Verteidiger vor dem Legen: Gegner gehört/gesehen → Position halten und den Winkel dorthin vorzielen,
     // statt einzeln in die anrückende Gruppe zu laufen (der Angreifer muss den Winkel betreten)
     if (this.lastKnown && now - this.lastKnownAt < 5 && p.team === 2 && this.holdsSite()) {
@@ -908,13 +1174,15 @@ export class BotBrain {
         return { pos: null, walk: true, look: { yaw: a.yaw, pitch: 0 } };
       }
     }
-    // Zuletzt gesehenen Gegner verfolgen
-    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie') return { pos: this.lastKnown, walk: false };
+    // Weit entfernte Gegner locken niemanden vom Platz weg (sonst läuft er ihnen in die offene Straße entgegen)
+    const far = this.lastKnown && p.team === 2 && Math.hypot(this.lastKnown.x - p.move.pos.x, this.lastKnown.z - p.move.pos.z) >= 40 && this.holdsSite();
+    // Zuletzt gesehenen Gegner verfolgen – nicht einzeln, wenn sich die Verteidiger für die gelegte Bombe sammeln
+    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie' && !far && !this.regroups() && !this.awaitsAttack()) return { pos: this.lastKnown, walk: false };
     if (sim.botGoal) {
       const g = sim.botGoal(p);
       if (g) return g;
     }
-    if (sim.modeId === 'competitive' || sim.modeId === 'casual' || (sim.modeId === 'practice' && sim.map.mode === 'bomb')) {
+    if (this.playsBomb()) {
       const mode = sim.mode as unknown as BombMode;
       const sites = sim.map.bombsites;
       const siteIdx = mode.attackSite();
@@ -925,6 +1193,7 @@ export class BotBrain {
         const d = Math.hypot(bp.x - p.move.pos.x, bp.z - p.move.pos.z);
         const left = mode.bomb.timer;
         if (p.team === 2) {
+          if (this.keepsGun(mode, d, left)) return this.flee(bp);
           // Retake gemeinsam: auf der eigenen Seite (Weg vom Verteidiger-Spawn) ~20 m vor der Bombe sammeln,
           // los geht es, sobald alle lebenden Verteidiger da sind – spätestens, wenn die Zeit knapp wird
           const need = (p.defuser ? 5 : 10) + 22 / (MOVEMENT.runSpeed * 0.9);
@@ -953,8 +1222,13 @@ export class BotBrain {
           const way = inSite ? null : this.attackWay(siteIdx, mode, 0, now);
           return way ?? { pos: c, use: inSite && p.move.onGround, walk: false };
         }
+        const plan = mode.plan;
+        if (plan?.kind === 'fake' && plan.fakers.includes(p.id)) {
+          const way = this.fakeWay(plan, mode, now);
+          if (way) return way;
+        }
         // Begleiter: meist mit der Bombe, je nach Runde drücken 1–2 den anderen Platz (bindet Verteidiger)
-        const split = roll(313) % 3; // 0: alle zusammen, 1: einer, 2: zwei am anderen Platz
+        const split = plan && plan.kind !== 'default' ? 0 : roll(313) % 3; // 0: alle zusammen, 1: einer, 2: zwei am anderen Platz
         const others = [...sim.players.values()].filter((o) => o.team === 1 && o.bot && !o.hasBomb).sort((a, b) => a.id - b.id);
         const oi = others.indexOf(p);
         const lurk = sites.length > 1 && oi >= 0 && oi < split && now - mode.roundStart < 45;
@@ -962,7 +1236,7 @@ export class BotBrain {
         const tc = { x: (tgt.zone.min.x + tgt.zone.max.x) / 2, y: tgt.zone.min.y + 1, z: (tgt.zone.min.z + tgt.zone.max.z) / 2 };
         const off = ((p.id * 37) % 7) - 3;
         // Zange: in zwei von drei Runden kommen zwei der Begleiter auf einem anderen Weg zum selben Platz
-        const flank = !lurk && roll(577) % 3 > 0 && oi >= others.length - 2;
+        const flank = !lurk && plan?.kind !== 'rush' && roll(577) % 3 > 0 && oi >= others.length - 2;
         const way = this.attackWay(lurk ? (siteIdx + 1) % sites.length : siteIdx, mode, flank ? 1 : 0, now, lurk);
         return way ?? { pos: { x: tc.x + off, y: tc.y, z: tc.z - off }, walk: false };
       }
@@ -985,6 +1259,12 @@ export class BotBrain {
           }
         });
         if (best >= 0) si = best;
+      }
+      // Nur Rauch und Blendgranaten, niemand zu sehen: Das kann eine Finte sein. Ab der zweiten Granate gehen sie hinüber,
+      // in jeder dritten Runde warten sie, bis wirklich jemand gesichtet wird
+      else if (ord >= sites.length && roll(733) % 3 > 0) {
+        const press = mode.pressure.read(now);
+        if (press.site >= 0 && press.site !== own && press.n >= 2) si = press.site;
       }
       // Ansage „Alle zu A/B“: ebenso, der Anker des anderen Platzes bleibt
       const called = mode.called[2];
@@ -1056,6 +1336,13 @@ export class BotBrain {
       default:
         return null;
     }
+  }
+
+  /** Verteidiger nach dem Legen, solange der gemeinsame Rückweg zur Bombe noch nicht begonnen hat (oder die Waffe gerettet wird) */
+  private regroups(): boolean {
+    const mode = this.sim.mode;
+    if (!(mode instanceof BombMode) || this.p.team !== 2 || mode.phase !== 'planted') return false;
+    return this.saveRound === mode.round || RETAKE_GO.get(this.sim) !== mode.round;
   }
 
   /** Bombenmodus vor dem Legen, Rundenphase läuft: Verteidiger halten ihre Plätze */
@@ -1179,7 +1466,7 @@ export class BotBrain {
   }
 
   private attackGo(round: number) {
-    ATTACK.set(this.sim, { round, since: this.sim.time, go: true });
+    ATTACK.set(this.sim, { round, since: this.sim.time, go: true, ready: this.sim.time });
   }
 
   /**
@@ -1187,7 +1474,7 @@ export class BotBrain {
    * als lange. `alt` = 1: ein anderer Weg als die Hauptgruppe. Vor dem Platz sammeln sich alle Gruppen und gehen
    * gemeinsam hinein (wer allein unterwegs ist, `lone`, wartet nicht). null = am Platz oder kein Umweg nötig.
    */
-  private attackWay(si: number, mode: BombMode, alt: number, now: number, lone = false): { pos: Vec3 | null; walk: boolean; look?: { yaw: number; pitch: number } } | null {
+  private attackWay(si: number, mode: BombMode, alt: number, now: number, lone = false): { pos: Vec3 | null; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } | null {
     const sim = this.sim,
       pos = this.p.move.pos,
       round = mode.round;
@@ -1212,18 +1499,29 @@ export class BotBrain {
     const r = this.route;
     // Am Sammelpunkt: warten, bis alle lebenden Mitspieler dieses Angriffs da sind, Kontakt gemeldet wird oder die Zeit reicht
     let st = ATTACK.get(sim);
-    if (st?.round !== round) ATTACK.set(sim, (st = { round, since: -1, go: false }));
+    if (st?.round !== round) ATTACK.set(sim, (st = { round, since: -1, go: false, ready: -1 }));
+    const plan = mode.plan?.round === round && mode.plan.site === si ? mode.plan : null;
+    if (plan?.kind === 'rush') st.go = true;
     if (!lone && !st.go && r.i > r.stage) {
       if (st.since < 0) st.since = now;
-      const group = [...sim.players.values()].filter((o) => o.team === 1 && o.bot && o.alive);
+      const group = [...sim.players.values()].filter((o) => o.team === 1 && o.bot && o.alive && !(plan?.fakers.includes(o.id) && (o.brain as BotBrain | undefined)?.fakeDone !== round));
+      const planned = !!plan && (plan.kind === 'execute' || plan.kind === 'fake');
+      const spot = planned ? this.toLineup(si, false) : null;
       const ready = group.every((o) => {
-        const q = (o.brain as BotBrain | undefined)?.route;
-        return !q || !q.key.startsWith(`${round}/${si}/`) || q.i > q.stage;
+        const b = o.brain as BotBrain | undefined,
+          q = b?.route;
+        return !b || !q || !q.key.startsWith(`${round}/${si}/`) || (q.i > q.stage && (!planned || b.placed));
       });
       const intel = INTEL.get(sim)?.[1];
       // wer noch Rauch hat, bekommt vor dem gemeinsamen Vorstoß Zeit für den Wurf
       const util = group.some((o) => !!(o.brain as BotBrain | undefined)?.nade || (now - st.since < STAGE_UTIL && o.gun.grenades.includes('smoke')));
-      if ((ready && !util) || now - st.since > STAGE_WAIT || (intel && intel.t > st.since && now - intel.t < 2) || now - mode.roundStart > 60) st.go = true;
+      const lured = !planned || this.lured(plan, mode, now);
+      const contact = !!intel && intel.t > st.since && now - intel.t < 2;
+      // Kontakt am Sammelpunkt: nicht länger auf Nachzügler warten, sondern sofort mit Rauch und Blendgranate anfangen
+      if (planned && (lured || contact) && st.ready < 0 && (ready || contact || now - st.since > STAGE_WAIT)) st.ready = now;
+      const go = planned ? st.ready >= 0 && this.execDone(plan, group, st.ready, now) : (ready && !util) || now - st.since > STAGE_WAIT;
+      if (go || (planned && lured && now - st.since > EXEC.wait + (plan.kind === 'fake' ? FAKE.latest : 0)) || (!planned && contact) || now - mode.roundStart > 60) st.go = true;
+      else if (spot) return spot;
       else {
         const next = r.way[Math.min(r.i, r.way.length - 1)];
         const a = anglesFromDir({ x: next.x - pos.x, y: 0, z: next.z - pos.z });
@@ -1300,27 +1598,124 @@ export class BotBrain {
     const mode = sim.mode as unknown as BombMode;
     if (mode.phase !== 'freeze' || this.boughtRound === mode.round) return;
     this.boughtRound = mode.round;
-    const p = this.p;
+    this.buy(mode);
+  }
+
+  /**
+   * Einkauf nach der gemeinsamen Entscheidung (BombMode.buyPlan): voll, was geht, Pistolenrunde oder sparen.
+   * Granaten nach Aufgabe im Team, damit Rauch und Blendgranaten für einen gemeinsamen Angriff da sind.
+   */
+  private buy(mode: BombMode) {
+    const sim = this.sim,
+      p = this.p;
     const team = p.team as 1 | 2;
+    const plan = mode.buyPlan?.[team] ?? 'full';
     const rifle = team === 1 ? 'ak' : 'm4';
-    const rifleCost = team === 1 ? 2700 : 2900;
+    const cost = WEAPON_BY_ID[rifle].price;
+    const mates = [...sim.players.values()].filter((o) => o.team === team && o.bot).sort((a, b) => a.id - b.id);
+    // Aufgaben wechseln von Runde zu Runde
+    const role = (Math.max(0, mates.indexOf(p)) + (hash32(sim.seed, mode.round, 401) >>> 9)) % UTILITY[team].length;
+    /** kauft, solange danach noch `keep` übrig bleibt */
+    const get = (item: string, price: number, keep = 0) => p.money - price >= keep && sim.buy(p.id, item);
+    const nades = (keep: number) => {
+      for (const g of UTILITY[team][role]) get(g, WEAPON_BY_ID[g].price, keep);
+    };
+    if (plan === 'pistol') {
+      // zwei stärkere Pistolen bzw. Granaten, der Rest geht mit Weste voran; ein Verteidiger nimmt das Entschärfer-Set
+      if (role === 0) get('vector45', 500);
+      else if (role === 1) get('smoke', 300);
+      if (role === 1 && team === 2) get('defuser', 400);
+      else if (role > 1) get('kevlar', 650);
+      get('flash', 200);
+      return;
+    }
+    if (plan === 'save') {
+      // nur ausgeben, was nächste Runde nicht für Gewehr und Weste fehlt
+      const keep = Math.max(0, cost + 1000 - mode.lossBonus(team));
+      if (p.gun.slots[1]) p.armor < 50 && get('kevlar', 650, keep);
+      else get('vector45', 500, keep);
+      get('flash', 200, keep);
+      return;
+    }
     if (!p.gun.slots[1]) {
-      if (p.money >= rifleCost + 1000) {
-        sim.buy(p.id, 'helmet');
-        if (this.skill > 0.6 && (hash32(sim.seed, p.id, mode.round) >>> 9) % 8 === 0 && p.money >= 4750) sim.buy(p.id, 'awm');
-        else sim.buy(p.id, rifle);
-      } else if (p.money >= rifleCost + 650) {
-        sim.buy(p.id, 'kevlar');
-        sim.buy(p.id, rifle);
-      } else if (p.money >= 2000 && mode.round > 1) {
-        sim.buy(p.id, 'kevlar');
-        sim.buy(p.id, (hash32(sim.seed, p.id, mode.round) >>> 9) % 2 ? 'mako' : 'falcon');
-      } else if (p.money >= 1000 && mode.round > 1) {
-        sim.buy(p.id, 'kevlar');
+      const kit = p.armor >= 50 ? 0 : 650;
+      if (this.skill > 0.6 && plan === 'full' && (hash32(sim.seed, p.id, mode.round) >>> 9) % 8 === 0 && p.money >= 4750 + kit) sim.buy(p.id, 'awm');
+      else if (p.money >= cost + kit) sim.buy(p.id, rifle);
+      else {
+        const pick = hash32(sim.seed, p.id, mode.round) >>> 9;
+        const guns = [...(pick % 2 ? ['falcon'] : []), 'mako', 'wasp', 'breacher'];
+        const g = guns.find((id) => p.money >= WEAPON_BY_ID[id].price + kit);
+        if (g) sim.buy(p.id, g);
+        else get('vector45', 500);
       }
-    } else if (p.armor < 50 && p.money >= 1000) sim.buy(p.id, 'helmet');
-    if (team === 2 && p.money >= 400 && !p.defuser) sim.buy(p.id, 'defuser');
-    for (const g of ['smoke', 'flash', 'fire', 'frag']) if (p.money >= 1200) sim.buy(p.id, g);
-    if (!p.gun.slots[1] && p.money >= 700 && mode.round > 1) sim.buy(p.id, 'vector45');
+    }
+    if (p.armor < 50) get('helmet', 1000) || get('kevlar', 650);
+    else if (!p.helmet) get('helmet', 350);
+    if (team === 2 && !p.defuser) get('defuser', 400);
+    nades(plan === 'force' ? 0 : Math.min(300, p.money));
+  }
+
+  /** Kurz vor Rundenbeginn: Wer viel Geld hat, kauft einem Mitspieler ohne Gewehr eins und wirft es ihm hin */
+  private maybeGift(now: number) {
+    const sim = this.sim,
+      p = this.p;
+    if (!(sim.mode instanceof BombMode) || !sim.drops) return;
+    const mode = sim.mode,
+      team = p.team as 1 | 2;
+    if (mode.phase !== 'freeze' || mode.phaseEnd - now > 2.5 || this.giftRound === mode.round || mode.buyPlan[team] !== 'full') return;
+    this.giftRound = mode.round;
+    const rifle = team === 1 ? 'ak' : 'm4';
+    const price = WEAPON_BY_ID[rifle].price;
+    const all = [...sim.players.values()].filter((o) => o.team === team && o.alive);
+    const long = (o: SimPlayer) => !!o.gun.slots[1];
+    const rich = all.filter((o) => o.bot && long(o) && o.money >= price + 1000).sort((a, b) => b.money - a.money || a.id - b.id);
+    const poor = all.filter((o) => !long(o) && o.money < price).sort((a, b) => +a.bot - +b.bot || a.money - b.money || a.id - b.id);
+    const to = poor[rich.indexOf(p)];
+    if (!to || Math.hypot(to.move.pos.x - p.move.pos.x, to.move.pos.z - p.move.pos.z) > 14) return;
+    this.aimYaw = p.yaw = anglesFromDir({ x: to.move.pos.x - p.move.pos.x, y: 0, z: to.move.pos.z - p.move.pos.z }).yaw;
+    if (sim.buy(p.id, `>${rifle}`)) sim.radio.say(p, 'gift');
+  }
+
+  /** Gewehr am Boden, das dieser Bot brauchen kann: hingehen (aufgehoben wird es durch Darüberlaufen) */
+  private lootGoal(now: number): Vec3 | null {
+    const sim = this.sim,
+      p = this.p;
+    if (!(sim.mode instanceof BombMode) || !sim.drops || p.gun.slots[1] || p.team === 0 || p.hasBomb || p.action) return null;
+    if (now < this.lootAt) return this.loot && sim.drops.list.includes(this.loot) ? this.loot.pos : null;
+    this.lootAt = now + 0.5;
+    this.loot = null;
+    let best = 16;
+    for (const o of sim.drops.list) {
+      if (WEAPON_BY_ID[o.weapon.id].slot !== 1 || (o.by === p.id && o.fuse > -DROPS.ownDelay) || o.weapon.mag + o.weapon.reserve === 0) continue;
+      const d = Math.hypot(o.pos.x - p.move.pos.x, o.pos.z - p.move.pos.z);
+      if (d >= best || Math.abs(o.pos.y - p.move.pos.y) > 2) continue;
+      // wer näher dran ist und selbst keins hat, bekommt es
+      const first = [...sim.players.values()].some((m) => m !== p && m.alive && m.team === p.team && !m.gun.slots[1] && Math.hypot(m.move.pos.x - o.pos.x, m.move.pos.z - o.pos.z) < d - 0.1);
+      if (first || !sim.world.lineOfSight(sim.eyePos(p), { x: o.pos.x, y: o.pos.y + 0.3, z: o.pos.z })) continue;
+      best = d;
+      this.loot = o;
+    }
+    return this.loot?.pos ?? null;
+  }
+
+  /** Runde nicht mehr zu retten: Abstand zur Bombe und die Waffe für die nächste Runde behalten */
+  private keepsGun(mode: BombMode, d: number, left: number): boolean {
+    const p = this.p,
+      sim = this.sim;
+    if (mode.bomb.defuser === p.id) return false;
+    const w = p.gun.slots[1];
+    let mates = 0,
+      foes = 0;
+    for (const o of sim.players.values()) if (o.alive) o.team === 2 ? mates++ : o.team === 1 && foes++;
+    // Entscheidet das Team gemeinsam. Lebt noch ein Mensch, lassen ihn die Bots nicht allein
+    const brave = (hash32(sim.seed, mode.round, 853) >>> 9) % 4 === 0 || [...sim.players.values()].some((o) => o.team === 2 && o.alive && !o.bot);
+    // Entschärft gerade ein Mitspieler oder sind genug da: dabeibleiben
+    const save = !mode.bomb.defuser && shouldSave({ left, reach: (d * 1.25) / (MOVEMENT.runSpeed * 0.9), defuse: p.defuser ? 5 : 10, mates, foes, gun: w ? WEAPON_BY_ID[w.id].price : 0, last: mode.lastBuy(2), brave });
+    if (!save) return (this.saveRound = -1), false;
+    if (this.saveRound !== mode.round) {
+      this.saveRound = mode.round;
+      sim.radio.say(p, 'keep');
+    }
+    return true;
   }
 }

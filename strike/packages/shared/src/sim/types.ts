@@ -5,6 +5,7 @@ import type { MoveState } from '../movement';
 import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
 import type { LookWish } from '../looks';
+import type { GrenadeKind } from '../weapons';
 
 export interface PlayerStats {
   kills: number;
@@ -145,6 +146,8 @@ export interface GameMode {
   /** Darf a dem Spieler v Schaden zufügen? */
   allowDamage(a: SimPlayer, v: SimPlayer): number;
   onUse(p: SimPlayer, holding: boolean): void;
+  /** Granate ist gezündet (für die Bots: was nach Angriff klingt) */
+  onNade?(kind: GrenadeKind, pos: Vec3, owner: SimPlayer | null): void;
   /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
   onOrder?(p: SimPlayer, id: RadioId): boolean;
   /** Läuft gerade gewertetes Spiel (nicht Aufwärmen, Pause, Ende)? */

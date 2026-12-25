@@ -9,7 +9,8 @@ Datensatz CC0, https://github.com/thorstenMueller/Thorsten-Voice). Modelle in <s
 Musik (CC0): „Dark Sci-Fi Audio Pack“ von SRG774, https://opengameart.org/content/dark-sci-fi-audio-pack
   ogg.zip entpackt nach <src_dir>/music/pack mit Vorsatz z_ (z_title.ogg, z_victory.ogg, z_transmission.ogg)
 
-Aufruf:  python3 -I tools/assets/prepare_radio.py <src_dir>     (benötigt piper-tts, faster-whisper, numpy, ffmpeg)
+Aufruf:  python3 -I tools/assets/prepare_radio.py <src_dir> [--neu]     (benötigt piper-tts, faster-whisper, numpy, ffmpeg)
+--neu erzeugt nur Sprüche, die im Manifest noch fehlen, und hängt sie ohne Neukodierung an die vorhandenen Aufnahmen an.
 Jeder Spruch wird mehrmals erzeugt; eine Spracherkennung wählt die Aufnahme, die auch mit Funkklang am besten verstanden wird.
 Ausgabe: apps/web/public/assets/sounds/radio_{a,b}.mp3, music_*.mp3 und apps/web/src/game/audio/radioManifest.gen.ts
 """
@@ -67,8 +68,17 @@ LINES = {
     'yes': ['Verstanden!', 'Alles klar!'],
     'no': ['Negativ, geht nicht!'],
     'nice': ['Guter Schuss!', 'Stark gemacht!'],
+    # Absprachen der Bots: Kauf, Angriffsplan, Waffe retten, Waffe abgeben
+    'save': ['Wir sparen diese Runde.', 'Kein Geld ausgeben, wir sparen.'],
+    'force': ['Kauft alles, was geht!', 'Wir kaufen trotzdem!'],
+    'execute': ['Erst Rauch, dann alle zusammen rein!', 'Wartet auf den Rauch!'],
+    'fakeA': ['Wir täuschen Alpha nur an!', 'Ablenkung bei Punkt Alpha!'],
+    'fakeB': ['Wir täuschen Bravo nur an!', 'Ablenkung bei Punkt Bravo!'],
+    'rush': ['Schnell rein, nicht stehen bleiben!', 'Wir überrennen sie!'],
+    'keep': ['Das wird nichts, rettet eure Waffen!', 'Zu riskant, ich rette meine Waffe!'],
+    'gift': ['Hier, nimm die Waffe!', 'Die Waffe ist für dich!'],
 }
-CALM = {'goA', 'goB', 'bombUp', 'win', 'lose', 'clear', 'yes', 'no', 'nice'}
+CALM = {'goA', 'goB', 'bombUp', 'win', 'lose', 'clear', 'yes', 'no', 'nice', 'save', 'gift'}
 
 # Name → (Datei, Start s, Länge s, Einblenden, Ausblenden, Tempo, Schleifen-Überblendung oder 0, Kanäle, kbit/s, LUFS-Ziel dB RMS)
 MUSIC = {
@@ -137,7 +147,7 @@ def clarity(model, y, text):
 def voice_set(job):
     from faster_whisper import WhisperModel
     from piper_tts import PiperVoice, SynthesisConfig
-    src, v = job
+    src, v, keys = job
     model = PiperVoice.load(os.path.join(src, 'model', 'thorsten.onnx' if v == 'a' else 'emo.onnx'))
     ear = WhisperModel('small', device='cpu', compute_type='int8', cpu_threads=2)
 
@@ -150,6 +160,8 @@ def voice_set(job):
     rng = np.random.default_rng(5)
     pos, parts, table = 0, [], {}
     for key, texts in LINES.items():
+        if key not in keys:
+            continue
         table[key] = []
         for t in texts:
             best = (-1.0, '', None)
@@ -169,13 +181,56 @@ def voice_set(job):
             gap = np.zeros(int(0.12 * SR))
             parts += [y, gap]
             pos += len(y) + len(gap)
-    encode(np.concatenate(parts), SR, f'radio_{v}.mp3', 128)
+    pcm = np.concatenate(parts)
+    if len(keys) == len(LINES):
+        encode(pcm, SR, f'radio_{v}.mp3', 128)
+    else:
+        at = append(pcm, f'radio_{v}.mp3')
+        table = {k: [[round(a + at, 3), n] for a, n in x] for k, x in table.items()}
     return v, {'file': f'sounds/radio_{v}.mp3', 'lines': table}
 
 
-def voices(src):
+def decode(path):
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True)
+    return np.frombuffer(r.stdout, np.float32)
+
+
+def append(pcm, name):
+    """Hängt eine Aufnahme an eine vorhandene MP3 an (Datenstrom kopiert, nicht neu kodiert) und liefert ihren Beginn in s"""
+    old, new, lst, out = os.path.join(OUT, name), os.path.join(OUT, 'neu_' + name), os.path.join(OUT, name + '.txt'), os.path.join(OUT, 'ganz_' + name)
+    encode(pcm, SR, 'neu_' + name, 128)
+    with open(lst, 'w') as f:
+        f.write(f"file '{old}'\nfile '{new}'\n")
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', out], check=True)
+    # Kodierer-Vorlauf an der Nahtstelle: den tatsächlichen Beginn im Ergebnis suchen statt rechnen
+    y, near = decode(out), len(decode(old))
+    lo, m = near - SR // 5, SR * 2
+    part = y[lo:lo + m + SR // 2]
+    n = len(part) + m
+    c = np.fft.irfft(np.fft.rfft(part, n) * np.conj(np.fft.rfft(pcm[:m].astype(np.float32), n)), n)[: SR // 2]
+    at = (lo + int(np.argmax(c))) / SR
+    os.replace(out, old)
+    os.remove(new)
+    os.remove(lst)
+    return at
+
+
+def voices(src, had):
     with multiprocessing.get_context('spawn').Pool(2) as pool:
-        return dict(pool.map(voice_set, [(src, 'a'), (src, 'b')]))
+        got = dict(pool.map(voice_set, [(src, v, [k for k in LINES if k not in had.get(v, {})]) for v in 'ab']))
+    for v, s in got.items():
+        lines = {**had.get(v, {}), **s['lines']}
+        s['lines'] = {k: lines[k] for k in LINES}
+    return got
+
+
+def known():
+    """Vorhandene Abschnitte je Stimme und die Musikangaben aus dem Manifest"""
+    t = open(GEN, encoding='utf-8').read()
+    out = {}
+    for v, body in re.findall(r'radio_([ab])\.mp3",\s*lines: \{\n(.*?)\n    \},', t, re.S):
+        out[v] = {k: json.loads(a) for k, a in re.findall(r'^\s+(\w+): (\[.*\]),$', body, re.M)}
+    return out, json.loads(re.search(r'export const MUSIC[^=]*= (\{.*\});', t).group(1))
 
 
 def music(src):
@@ -206,8 +261,9 @@ def music(src):
 
 def main():
     src = sys.argv[1]
-    v = voices(src)
-    m = music(src)
+    had, m = known() if '--neu' in sys.argv else ({}, None)
+    v = voices(src, had)
+    m = m or music(src)
     js = json.dumps
     with open(GEN, 'w') as f:
         f.write('// Automatisch erzeugt von tools/assets/prepare_radio.py – nicht von Hand bearbeiten.\n')

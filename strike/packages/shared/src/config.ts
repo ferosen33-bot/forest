@@ -101,6 +101,8 @@ export const ECONOMY = {
   /** Bonus für das Team, wenn die Bombe gelegt wurde, die Runde aber verloren ging. */
   plantedLossBonus: 600,
   teamKillPenalty: 300,
+  /** Für jeden ausgeschalteten Angreifer bekommt jeder Verteidiger so viel: ihr Gewehr kostet mehr und bei verlorener Runde ist meist alles weg */
+  defenderKillBonus: 50,
 } as const;
 
 export const ROUND = {

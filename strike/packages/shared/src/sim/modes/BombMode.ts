@@ -2,12 +2,13 @@ import { ECONOMY, ROUND, type RoundConfig } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { hash32, q2, type Vec3 } from '../../math';
 import type { Phase, RadioId, RoundInfo, RoundMvp, Team } from '../../protocol';
-import { DEFAULT_PISTOL } from '../../weapons';
+import { DEFAULT_PISTOL, WEAPON_BY_ID, type GrenadeKind } from '../../weapons';
 import { placeName } from '../../world/places';
 import type { Zone } from '../../world/types';
 import { GLASS } from '../glass';
 import { ORDERS } from '../orders';
 import type { Simulation } from '../Simulation';
+import { planAttack, Pressure, teamBuy, type AttackPlan, type BuyPlan } from '../teamplay';
 import type { GameMode, SimOptions, SimPlayer } from '../types';
 
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y && p.y <= z.max.y;
@@ -117,6 +118,46 @@ export class BombMode implements GameMode {
     return this.called[1]?.site ?? botSite(this.sim.seed, this.round, this.sim.map.bombsites.length);
   }
 
+  /** Gemeinsame Kaufentscheidung je Team, gilt für die Bots (teamplay.ts) */
+  buyPlan: Record<1 | 2, BuyPlan> = { 1: 'pistol', 2: 'pistol' };
+  /** Angriffsplan der Bots, steht ab Rundenbeginn */
+  plan: AttackPlan | null = null;
+  /** Granaten der Angreifer an den Plätzen: danach richten sich Verteidiger-Bots und der Ablauf des Angriffs */
+  readonly pressure = new Pressure();
+
+  /** Ist das die letzte Runde, für die Geld noch etwas nützt (Seitenwechsel, Matchende oder Matchball des Gegners)? */
+  lastBuy(team: 1 | 2) {
+    const lim = this.limits();
+    return this.score[1] + this.score[2] + 1 >= lim.swapAt || this.score[team === 1 ? 2 : 1] + 1 >= lim.winAt || this.score[1] + this.score[2] + 1 >= lim.maxTotal;
+  }
+
+  /** Prämie, die das Team bekäme, wenn auch diese Runde verloren geht */
+  lossBonus(team: 1 | 2) {
+    return ECONOMY.lossStreak[Math.min(this.lossStreak[team], ECONOMY.lossStreak.length - 1)];
+  }
+
+  private planBuys() {
+    const total = this.score[1] + this.score[2];
+    const pistol = this.overtime === 0 && (total === 0 || total === this.rules.roundsPerHalf);
+    for (const t of [1, 2] as const) {
+      const members = [...this.sim.players.values()].filter((p) => p.team === t).map((p) => ({ money: p.money, armed: !!p.gun.slots[1] && WEAPON_BY_ID[p.gun.slots[1].id].price >= 1700 }));
+      const buy = teamBuy(members, { need: WEAPON_BY_ID[t === 1 ? 'ak' : 'm4'].price + 650, loss: this.lossBonus(t), pistol, last: this.lastBuy(t) });
+      this.buyPlan[t] = buy;
+      if (buy === 'save' || buy === 'force') this.sim.radio.team(t, buy, 0.8);
+    }
+  }
+
+  onNade(kind: GrenadeKind, pos: Vec3, owner: SimPlayer | null) {
+    if (this.phase !== 'live' || owner?.team !== 1) return;
+    let site = -1,
+      near = 24;
+    this.sim.map.bombsites.forEach(({ zone: z }, i) => {
+      const d = Math.hypot(pos.x - (z.min.x + z.max.x) / 2, pos.z - (z.min.z + z.max.z) / 2);
+      if (d < near) (near = d), (site = i);
+    });
+    if (site >= 0) this.pressure.note(site, this.sim.time, kind);
+  }
+
   onOrder(p: SimPlayer, id: RadioId): boolean {
     const team = p.team as 1 | 2;
     if (!ORDERS[id]?.bots || this.phase === 'roundend' || this.phase === 'matchend') return false;
@@ -125,6 +166,8 @@ export class BombMode implements GameMode {
       const site = this.sim.map.bombsites.findIndex((s) => s.name === (id === 'goA' ? 'A' : 'B'));
       if (site < 0) return false;
       this.called[team] = { site, at: this.sim.time };
+      // Die Ansage eines Spielers geht vor: abgesprochene Finte abblasen
+      if (team === 1 && this.plan) this.plan = { ...this.plan, kind: 'default', site, fakeSite: -1, fakers: [] };
       this.orders[team] = null;
     } else this.orders[team] = { id, by: p.id, at: this.sim.time, pos: { ...p.move.pos } };
     return true;
@@ -135,6 +178,8 @@ export class BombMode implements GameMode {
     this.sim.clearUtility();
     this.orders = { 1: null, 2: null };
     this.called = { 1: null, 2: null };
+    this.plan = null;
+    this.pressure.clear();
     this.sim.drops?.clear();
     this.bomb = { state: 0, pos: { x: 0, y: 0, z: 0 }, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 };
     this.plantedBy = 0;
@@ -175,6 +220,7 @@ export class BombMode implements GameMode {
       this.bomb.carrier = c.id;
     }
     this.pause = 0;
+    this.planBuys();
     this.setPhase('freeze', this.rules.freezeTime);
     if (this.pauseNext) this.beginTimeout(this.pauseNext as 1 | 2);
   }
@@ -558,14 +604,21 @@ export class BombMode implements GameMode {
     const def = killer.gun.slots[killer.gun.active as 1 | 2 | 3];
     const reward = def ? (killer.gun.active === 3 ? 1500 : this.killReward(def.id)) : 300;
     this.addMoney(killer, reward);
+    if (killer.team === 2) for (const p of this.sim.players.values()) if (p.team === 2) this.addMoney(p, ECONOMY.defenderKillBonus);
   }
 
   /** Funk zu Rundenbeginn: Trägt ein Bot die Bombe, sagt er, wohin es geht */
   private callPlan() {
     const c = this.sim.players.get(this.bomb.carrier);
-    const site = this.sim.map.bombsites[this.attackSite()];
-    if (c?.bot && site) this.sim.radio.say(c, site.name === 'A' ? 'goA' : 'goB', 0.6);
-    else this.sim.radio.team(1, 'go', 0.6);
+    const sites = this.sim.map.bombsites;
+    const at = this.attackSite();
+    const site = sites[at];
+    const plan = (this.plan = planAttack(this.sim.seed, this.round, this.sim.players.values(), this.buyPlan[1], at, sites.length, !!this.called[1] || !c?.bot));
+    const r = this.sim.radio;
+    if (c?.bot && site) r.say(c, site.name === 'A' ? 'goA' : 'goB', 0.6);
+    else r.team(1, 'go', 0.6);
+    if (plan.kind === 'fake') r.team(1, sites[plan.fakeSite].name === 'A' ? 'fakeA' : 'fakeB', 3.4);
+    else if (plan.kind === 'execute' || plan.kind === 'rush') r.team(1, plan.kind, 3.4);
   }
 
   private callKill(killer: SimPlayer | null, victim: SimPlayer) {

@@ -263,7 +263,16 @@ export type RadioId =
   | 'clear'
   | 'yes'
   | 'no'
-  | 'nice';
+  | 'nice'
+  // Absprachen der Bots (teamplay.ts)
+  | 'save'
+  | 'force'
+  | 'execute'
+  | 'fakeA'
+  | 'fakeB'
+  | 'rush'
+  | 'keep'
+  | 'gift';
 
 /**
  * Bester Spieler der Runde. `why`: Ass (alle Gegner allein ausgeschaltet), als Letzter gegen mehrere gewonnen,
