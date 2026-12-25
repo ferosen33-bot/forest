@@ -18,6 +18,7 @@
 | Integration | Vitest + PostgreSQL | `apps/server/test/pgstore.test.ts` | Migration und kompletter Datenfluss (nur mit `DATABASE_URL_TEST`) |
 | E2E | Playwright (Chromium) | `tests/e2e/strike.spec.ts` | Menü, Einstellungen, Training (Bewegung/Schießen/Kaufen), Unranked online, 55 s stillstehende Seite und verlorene Sitzung, privater ZE-Server, Ranked-Gastsperre, Gruppe per Einladung, Aufzeichnung ansehen, Ranked 1v1 mit zwei Browsern, Ranked-Ergebnis nach Abbruch + Saisonwechsel über die Prüf-Oberfläche |
 | Unit | Vitest | `packages/shared/test/controls.test.ts` | Terrarium: Schotts schließen und öffnen, halten Blick, Kugeln und Spieler auf, klemmen niemanden ein; Bewässerungsnebel mit Pause; Neustart je Runde; Übertragung; Bots öffnen ein Schott auf ihrem Weg |
+| Unit | Vitest | `apps/web/test/gardenHouses.test.ts` | Terrarium: eigene Hausformen nur dort, Scheibe hinter jeder Blende, nichts steht in Körperhöhe zu weit vor, sichtbare Größe von Trögen und Felsen gleich ihrer Kollision, Angriffswege durch Palmenhaus und Wüstenhaus, Spritzer der Wasserfälle |
 | Unit | Vitest | `apps/web/test/terrarium.test.ts`, `places.test.ts` | Schottflügel schließen im Bild lückenlos und zeitgleich mit den Regeln, Magnetbahn fährt frei; jeder Ort jeder Map lässt sich zeichnen, alle Schilder vorhanden |
 | Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
 | Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
