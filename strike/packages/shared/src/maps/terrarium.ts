@@ -123,7 +123,7 @@ export function buildTerrarium() {
 
   // --- Baumwipfelpfad: vom Ausstellungsflügel im Osten entlang, vor dem Wasserfall nach Westen ---
   const W = 'larch' as const;
-  b.facadeWall('x', 10, 20, 18.15, ROOM, 0.3, 'plaster_white', [{ from: 11.4, to: 14.6, top: 2.5 }, { from: 16.4, to: 19, bottom: 0.9, top: 2.5 }], UP, F);
+  b.facadeWall('x', 10, 20, 18.15, ROOM, 0.3, 'plaster_white', [{ from: 11.4, to: 14.6, top: 2.5 }], UP, F);
   b.facadeWall('x', 10, 20, -18.15, ROOM, 0.3, 'plaster_white', [{ from: 11.4, to: 14.6, top: 2.5 }], UP, F);
   b.deck(10.4, 13, 16, 18, UP, W, 0.35, W);
   b.deck(10.4, -18, 16, -13, UP, W, 0.35, W);
@@ -331,6 +331,7 @@ export function buildTerrarium() {
     // Ausstellung
     ['seedshelf', 19.6, 20.8, E],
     ['seedshelf', 19.6, 25.2, E],
+    ['seedshelf', 17.5, 18.68, N],
     ['bench', 16.4, 23, W2],
     ['table_round', 11.4, 20.6, N],
     ['stool', 11.4, 21.6, N],

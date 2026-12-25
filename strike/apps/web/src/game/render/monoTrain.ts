@@ -42,7 +42,7 @@ export class MonoTrain {
     this.group.visible = false;
     this.z0 = Math.min(a.z, b.z) - MONORAIL_REACH - HALF - NOSE;
     this.z1 = Math.max(a.z, b.z) + MONORAIL_REACH + HALF + NOSE;
-    this.emitter = { kind: 'maglev', pos: { x: a.x, y: a.y + 1, z: 0 }, radius: EMITTER_RADIUS.maglev, gain: 0.9, seed: 0.5, ref: 9, moving: true, off: true, level: 0, pitch: 1 };
+    this.emitter = { kind: 'maglev', pos: { x: a.x, y: a.y + 1, z: 0 }, radius: EMITTER_RADIUS.maglev, gain: 0.5, seed: 0.5, ref: 9, moving: true, off: true, level: 0, pitch: 1 };
   }
 
   update(t: number) {

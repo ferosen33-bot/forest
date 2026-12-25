@@ -33,7 +33,7 @@ export interface Emitter {
 }
 
 export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.9, water: 0.9, jungle: 0.8 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.5, water: 0.9, jungle: 0.8 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;

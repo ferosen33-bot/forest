@@ -140,7 +140,7 @@ describe('REST-API', () => {
     const lb = await api('/api/leaderboard');
     expect(lb.data.entries).toEqual([]);
     const cfg = await api('/api/config');
-    expect(cfg.data.bombMaps).toHaveLength(4);
+    expect(cfg.data.bombMaps).toHaveLength(5);
   });
 });
 

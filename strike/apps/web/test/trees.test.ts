@@ -27,8 +27,9 @@ describe('Bäume', () => {
       for (const [i, t] of inside.entries()) {
         expect([t.x, t.z]).toEqual([own[i].pos.x, own[i].pos.z]);
         n++;
-        // Kollisionsbox 0,5 × 0,5 m am Fuß
-        const box = m.brushes.some((b) => Math.abs((b.min.x + b.max.x) / 2 - t.x) < 0.01 && Math.abs((b.min.z + b.max.z) / 2 - t.z) < 0.01 && Math.abs(b.max.x - b.min.x - 0.5) < 0.01 && b.max.y - b.min.y > 2);
+        // Kollision mittig am Stamm: 0,5 × 0,5 m, bei den Urwaldbäumen rund 1,2 m (runder Stamm aus mehreren Quadern)
+        const thick = own[i].kind === 'jungletree' ? 1.1656 : 0.5;
+        const box = m.brushes.some((b) => Math.abs((b.min.x + b.max.x) / 2 - t.x) < 0.01 && Math.abs((b.min.z + b.max.z) / 2 - t.z) < 0.01 && Math.abs(b.max.x - b.min.x - thick) < 0.01 && b.max.y - b.min.y > 2);
         expect(box, `${m.id} ${t.x}/${t.z}`).toBe(true);
       }
     }
