@@ -16,13 +16,13 @@ Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (25.12.) |
-| `npm test` (Vitest) | 1165 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., mit Terrarium) |
+| `npm test` (Vitest) | 1191 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12. abends) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (25.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 19/19 bestanden in einem Lauf (20,7 min, Stand a5eabeb, 25.12., mit Terrarium; danach nur noch Doku geändert). Die Tests spielen nicht auf Terrarium selbst |
+| `npm run test:e2e` (Playwright, Chromium) | 18/19 in einem Lauf (20,9 min, 25.12. abends); der fehlende Test „Granatenübung“ erwartete den Rauch schon beim Wurf, wurde angepasst und danach einzeln bestanden (Spielcode unverändert). Die Tests spielen nicht auf Terrarium selbst |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 25.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
-| `npm run build` | erfolgreich (25.12., Offline-Build: 421 Dateien, 224 MB, JS-Bundle 3,04 MB; unter der Inhaltsrichtlinie des Artefakts Terrarium gestartet, ohne Fehler und ohne fehlende Dateien) |
+| `npm run build` | erfolgreich (25.12., Offline-Build: 430 Dateien, 228 MB, JS-Bundle 3,10 MB; unter der Inhaltsrichtlinie des Artefakts Terrarium und Neon gestartet, ohne Fehler und ohne fehlende Dateien) |
 | Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
@@ -425,7 +425,7 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 3. Bandbreite ist gesenkt (Zombie Escape ~202, Ranked ~64–79 kbit/s je Client, lokal gemessen): Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance und Teamspiel mit Menschen prüfen (nur Bots, Stand 25.12. abends: 49–55 % Angreifersiege je Map). Finten auf Neon kommen selten zustande.
 5. Saisons: Wechsel ist manuell (Prüf-Oberfläche) – optional Zeitplan. Eine Saison ist mit erfundenen Konten durchgespielt, mit echten Spielern noch nicht.
-6. Maps: fünf Bomben-Maps und drei Zombie-Maps, alle mit unverwechselbaren Orten; die Offline-Fassung hat 421 von 512 erlaubten Dateien. Offen: Terrarium auf echter Grafikkarte messen und alle Maps mit echten Spielern ausprobieren.
+6. Maps: fünf Bomben-Maps und drei Zombie-Maps, alle mit unverwechselbaren Orten; die Offline-Fassung hat 430 von 512 erlaubten Dateien. Offen: Terrarium auf echter Grafikkarte messen und alle Maps mit echten Spielern ausprobieren.
 7. Audio: Pegel, Raumhall und Verdeckung mit Kopfhörern anhören und nach Gehör nachstellen (hier nur gemessen, nicht gehört).
 8. Optional: WebGPU-Pfad, Redis für mehrere Serverprozesse.
 9. Online-Beitritt auf langsamen Rechnern: behoben am 24.12. (siehe oben). Grenze: Steht die Seite länger als 180 s still, trennt der Server sie weiterhin; verpasste Ereignisse aus der Pause (Kills, Geräusche) werden nicht nachgereicht, nur der aktuelle Stand.
