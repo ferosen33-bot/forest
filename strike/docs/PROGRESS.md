@@ -18,7 +18,7 @@ Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (25.12.) |
 | `npm test` (Vitest) | 1165 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12., mit Terrarium) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (25.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 19/19 bestanden in einem Lauf (19,5 min, Stand 5a21bba, 25.12., mit Granatenübung und Modellpaketen; danach nur noch Abstände der Regler in den Spielkarten geändert) |
+| `npm run test:e2e` (Playwright, Chromium) | 19/19 bestanden in einem Lauf (20,7 min, Stand a5eabeb, 25.12., mit Terrarium; danach nur noch Doku geändert). Die Tests spielen nicht auf Terrarium selbst |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 25.12.) |
 | Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
@@ -348,7 +348,7 @@ Dreiecke, ab 20 m 9.000 statt bis 7.000); dieser Stand ist auf der RTX 2070 **ni
 | Frostline | 219 / 1168k | 135 / 705k |
 
 **Pakete und Ladezeit (25.12.)** – Der Build fasst alle Modelle zusammen (seit Terrarium 136 in 49 Paketen), die gewählte Map lädt schon im Menü, Umgebungsgeräusche
-nur noch für die gespielte Map. ✅ `packs.test.ts` (Hin- und Rückweg; mit `PACKS_ALL=1` alle 134 Modelle bitgleich).
+nur noch für die gespielte Map. ✅ `packs.test.ts` (Hin- und Rückweg; mit `PACKS_ALL=1` alle 136 Modelle bitgleich).
 
 | Offline-Fassung | vorher | nachher |
 | --- | --- | --- |
