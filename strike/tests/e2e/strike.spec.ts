@@ -198,7 +198,7 @@ test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück 
   await page.waitForTimeout(600);
   await page.mouse.up();
   await expect(page.getByTestId('nade-last')).toContainText('Genau im Ziel von A1', { timeout: 20_000 });
-  expect(await smokes()).toBe(1);
+  await expect.poll(smokes, { timeout: 20_000 }).toBe(1); // die Anzeige kommt schon beim Wurf, der Rauch erst nach dem Zünden
   // Wurf mit C speichern, im Menü umbenennen, hinspringen; nach dem Neuladen ist er noch da (Speicher dieses Browsers)
   await page.keyboard.press('KeyC');
   await expect(page.getByTestId('nade-note')).toContainText('Gespeichert als E1');
