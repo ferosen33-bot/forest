@@ -7,9 +7,11 @@ interface AccountState {
   me: MeResponse | null | undefined;
   server: 'unknown' | 'online' | 'offline';
   store: string;
+  /** Neuer Wiederherstellungscode, der noch gezeigt werden muss (RecoveryDialog) */
+  recovery: { name: string; code: string } | null;
 }
 
-let state: AccountState = { me: undefined, server: 'unknown', store: '' };
+let state: AccountState = { me: undefined, server: 'unknown', store: '', recovery: null };
 const listeners = new Set<() => void>();
 const emit = (p: Partial<AccountState>) => {
   state = { ...state, ...p };
@@ -48,8 +50,24 @@ export const account = {
     await this.refresh();
   },
   async register(name: string, pw: string) {
-    await api.register(name, pw);
+    const r = await api.register(name, pw);
+    emit({ recovery: { name: r.user.name, code: r.recovery } });
     await this.refresh();
+  },
+  async recover(name: string, code: string, pw: string) {
+    const r = await api.recover(name, code, pw);
+    emit({ recovery: { name: r.user.name, code: r.recovery } });
+    await this.refresh();
+  },
+  async renewRecovery(pw: string) {
+    const r = await api.renewRecovery(pw);
+    emit({ recovery: { name: state.me?.user.name ?? '', code: r.recovery } });
+    await this.refresh();
+  },
+  recoverySeen: () => emit({ recovery: null }),
+  async remove(pw: string | undefined) {
+    await api.deleteAccount(pw);
+    emit({ me: null });
   },
   async logout() {
     await api.logout().catch(() => undefined);

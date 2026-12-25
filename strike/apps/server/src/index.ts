@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from './app';
+import { legalInfo } from './legal';
 import { createStore } from './store';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,15 @@ async function main() {
   });
   await server.listen(port, host);
   console.log(`[server] PROJECT STRIKE Gameserver auf http://${host}:${port}  (Speicher: ${store.kind}, Ranked-Teamgröße: ${ctx.rankedTeamSize})`);
+  if (process.env.NODE_ENV === 'production' && !legalInfo().operator) console.warn('[legal] Impressum unvollständig: OPERATOR_NAME, OPERATOR_ADDRESS und OPERATOR_EMAIL setzen (DEPLOYMENT.md)');
+  // Abgelaufene Sitzungen und Gastkonten aufräumen: beim Start und alle 6 Stunden
+  const purge = () =>
+    store
+      .purge(new Set(ctx.activeMatches.keys()))
+      .then((r) => (r.guests || r.sessions) && console.log(`[db] aufgeräumt: ${r.sessions} abgelaufene Sitzungen, ${r.guests} Gastkonten`))
+      .catch((e: unknown) => console.error('[db] Aufräumen fehlgeschlagen', e));
+  void purge();
+  setInterval(purge, 6 * 3600_000).unref();
   // SIGINT/SIGTERM behandelt Colyseus selbst (gracefullyShutdown: Räume schließen, dann Prozessende).
 }
 

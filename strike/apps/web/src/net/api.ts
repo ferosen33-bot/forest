@@ -16,6 +16,8 @@ export interface PublicUser {
 
 export interface MeResponse {
   user: PublicUser;
+  /** Es gibt einen Wiederherstellungscode (Gäste und ältere Konten: nein) */
+  recovery?: boolean;
   rank: string | null;
   /** Fortschritt zur nächsten Unterstufe (0..1), null in der Platzierung */
   rankProgress?: number | null;
@@ -30,6 +32,23 @@ export interface MeResponse {
   pastSeasons?: SeasonResult[];
   /** Laufbahn über alle Saisons (Freischaltungen, siehe rewards.ts) */
   career?: Career;
+}
+
+/** Angaben für Impressum und Datenschutz (Server: legal.ts) */
+export interface LegalInfo {
+  operator: { name: string; address: string[]; email: string; phone: string } | null;
+  hosting: string;
+  replayDays: number;
+  sessionDays: number;
+  guestDays: number;
+  voiceHosts: string[];
+}
+
+/** Antwort nach Registrieren oder Zurücksetzen: Der Code wird nur dieses eine Mal geliefert */
+interface NewAccount {
+  token: string;
+  user: PublicUser;
+  recovery: string;
 }
 
 export interface SeasonInfo {
@@ -164,10 +183,24 @@ export const api = {
     return r.user;
   },
   async register(name: string, password: string) {
-    const r = await req<{ token: string; user: PublicUser }>('/api/auth/register', { name, password });
+    const r = await req<NewAccount>('/api/auth/register', { name, password });
     session.set(r.token);
-    return r.user;
+    return r;
   },
+  /** Passwort vergessen: neues Passwort mit dem Wiederherstellungscode */
+  async recover(name: string, code: string, password: string) {
+    const r = await req<NewAccount>('/api/auth/recover', { name, code, password });
+    session.set(r.token);
+    return r;
+  },
+  changePassword: (old: string, password: string) => req<{ ok: true }>('/api/account/password', { old, password }),
+  renewRecovery: (password: string) => req<{ recovery: string }>('/api/account/recovery', { password }),
+  accountData: () => req<unknown>('/api/account/data'),
+  async deleteAccount(password: string | undefined) {
+    await req('/api/account/delete', { password });
+    session.set(null);
+  },
+  legal: () => req<LegalInfo>('/api/legal'),
   async login(name: string, password: string) {
     const r = await req<{ token: string; user: PublicUser }>('/api/auth/login', { name, password });
     session.set(r.token);
@@ -242,6 +275,9 @@ export const adminApi = {
   review: (token: string, id: number, status: ReportStatus, note: string | null) => adminReq<{ ok: true }>(token, `/api/admin/reports/${id}/review`, { status, note }),
   penalty: (token: string, userId: string, hours: number, reason: string) => adminReq<{ ok: true; count: number }>(token, '/api/admin/penalty', { userId, hours, reason }),
   calibration: (token: string) => adminReq<{ flagScore: number; confirmed: number; dismissed: number; table: CalibrationRow[] }>(token, '/api/admin/calibration'),
+  /** Konto eines Spielers, der sich an den Betreiber wendet (Name genau wie im Spiel) */
+  newRecovery: (token: string, name: string) => adminReq<{ name: string; recovery: string }>(token, '/api/admin/account/recovery', { name }),
+  deleteAccount: (token: string, name: string) => adminReq<{ name: string }>(token, '/api/admin/account/delete', { name }),
   season: (token: string) => adminReq<{ season: SeasonInfo; activeRanked: number; keep: number }>(token, '/api/admin/season'),
   rollover: (token: string, name: string | undefined, force: boolean) =>
     adminReq<{ from: SeasonInfo; to: SeasonInfo; archived: number }>(token, '/api/admin/season/rollover', { name, force }),

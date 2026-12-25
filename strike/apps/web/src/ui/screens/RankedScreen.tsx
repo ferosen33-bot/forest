@@ -39,7 +39,7 @@ export function RankedScreen({ nav }: { nav: Nav }) {
       ) : !me || me.user.guest ? (
         <div className="center-box">
           <p>Ranked erfordert ein registriertes Konto (Schutz vor Smurfs und Wegwerfkonten).</p>
-          <LoginForm onDone={() => undefined} onError={nav.error} />
+          <LoginForm nav={nav} />
         </div>
       ) : (
         <div className="ranked">

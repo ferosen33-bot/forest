@@ -21,7 +21,7 @@ type Penalty = { until: number; reason: string; count: number } | null;
 export function AdminScreen({ nav }: { nav: Nav }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [input, setInput] = useState('');
-  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season'>('open');
+  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season' | 'accounts'>('open');
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [penalties, setPenalties] = useState<Record<string, Penalty>>({});
   const [flagScore, setFlagScore] = useState(60);
@@ -42,7 +42,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
     try {
       if (tab === 'calibration') setCal(await adminApi.calibration(token));
       else if (tab === 'season') setSeason(await adminApi.season(token));
-      else {
+      else if (tab !== 'accounts') {
         const r = await adminApi.reports(token, tab === 'all' ? undefined : tab);
         setReports(r.reports);
         setPenalties(r.penalties);
@@ -137,7 +137,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
       }
     >
       <div className="tabs admin-tabs">
-        {(['open', 'confirmed', 'dismissed', 'all', 'calibration', 'season'] as const).map((t) => (
+        {(['open', 'confirmed', 'dismissed', 'all', 'calibration', 'season', 'accounts'] as const).map((t) => (
           <button
             key={t}
             className={tab === t ? 'active' : ''}
@@ -147,7 +147,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
             }}
             data-testid={`admin-tab-${t}`}
           >
-            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : t === 'season' ? 'Saison' : STATUS[t]}
+            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : t === 'season' ? 'Saison' : t === 'accounts' ? 'Konten' : STATUS[t]}
           </button>
         ))}
         <Button kind="ghost" onClick={() => void load()} disabled={busy}>
@@ -157,6 +157,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
       {error && <p className="error">{error}</p>}
       {busy && !reports && !cal && !season && <Spinner />}
 
+      {tab === 'accounts' && <Accounts token={token} />}
       {tab === 'season' && season && (
         <div className="admin-season" data-testid="admin-season">
           <p>
@@ -240,7 +241,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      {tab !== 'calibration' && reports && (
+      {tab !== 'calibration' && tab !== 'season' && tab !== 'accounts' && reports && (
         <div className="admin-list" data-testid="admin-reports">
           {groups.length === 0 && <p className="empty">Keine Meldungen in dieser Ansicht.</p>}
           {groups.map((g) => {
@@ -329,5 +330,61 @@ export function AdminScreen({ nav }: { nav: Nav }) {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** Hilfe für Spieler, die sich beim Betreiber melden: neuer Wiederherstellungscode oder Konto löschen */
+function Accounts({ token }: { token: string }) {
+  const [name, setName] = useState('');
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const run = async (f: () => Promise<string>) => {
+    setBusy(true);
+    setSure(false);
+    try {
+      setMsg({ text: await f() });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ready = !busy && name.trim().length > 0;
+  return (
+    <div className="admin-season" data-testid="admin-accounts">
+      <p className="muted">
+        Für Spieler, die sich bei dir melden. Prüfe zuerst, ob das Konto wirklich dieser Person gehört, zum Beispiel über Einzelheiten aus dem Match-Verlauf: Mit dem Code kann
+        man ein neues Passwort setzen.
+      </p>
+      <input
+        placeholder="Spielername"
+        value={name}
+        maxLength={16}
+        onChange={(e) => {
+          setName(e.target.value);
+          setSure(false);
+        }}
+        data-testid="admin-account-name"
+      />
+      <div className="btn-row">
+        <Button disabled={!ready} testId="admin-account-recovery" onClick={() => void run(async () => adminApi.newRecovery(token, name).then((r) => `Neuer Wiederherstellungscode für ${r.name}: ${r.recovery}`))}>
+          Neuen Wiederherstellungscode erzeugen
+        </Button>
+        <Button
+          kind="danger"
+          disabled={!ready}
+          testId="admin-account-delete"
+          onClick={() => (sure ? void run(async () => adminApi.deleteAccount(token, name).then((r) => `Konto ${r.name} gelöscht.`)) : setSure(true))}
+        >
+          {sure ? `„${name.trim()}“ wirklich endgültig löschen` : 'Konto löschen …'}
+        </Button>
+      </div>
+      {msg && (
+        <p className={msg.error ? 'error' : ''} data-testid="admin-account-msg">
+          {msg.text}
+        </p>
+      )}
+    </div>
   );
 }

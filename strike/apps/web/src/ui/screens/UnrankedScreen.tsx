@@ -33,7 +33,7 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
       ) : !acc.me ? (
         <div className="center-box">
           <p>Für Online-Spiele brauchst du ein Konto oder einen Gastzugang.</p>
-          <LoginForm onDone={() => undefined} onError={nav.error} />
+          <LoginForm nav={nav} />
         </div>
       ) : (
         <>

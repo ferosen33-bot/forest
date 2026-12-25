@@ -4,6 +4,7 @@ import { useAccount } from '../account';
 import { Panel, Spinner, useAsync } from '../common';
 import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
+import { AccountManage } from './AccountManage';
 import { RankBadge } from '../RankBadge';
 import { useSettings } from './LoadoutScreen';
 
@@ -21,7 +22,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
       {!me ? (
         acc.server === 'online' && (
           <div className="center-box">
-            <LoginForm onDone={() => undefined} onError={nav.error} />
+            <LoginForm nav={nav} />
           </div>
         )
       ) : (
@@ -104,6 +105,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
               </tbody>
             </table>
           )}
+          <AccountManage me={me} nav={nav} />
         </>
       )}
     </Panel>

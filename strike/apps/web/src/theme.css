@@ -351,7 +351,12 @@ select:focus {
     font-size: 11px;
   }
   .menu-main {
-    padding-top: 18px;
+    padding-top: 14px;
+    padding-bottom: 8px;
+  }
+  .main-menu {
+    gap: 2px;
+    margin-top: 0;
   }
 }
 .main-menu .btn::before {
@@ -381,7 +386,7 @@ select:focus {
   flex: 1;
   min-width: 0;
   align-self: stretch;
-  min-height: calc(100vh - 112px);
+  min-height: calc(100vh - 150px);
 }
 .hero-mark {
   position: absolute;
@@ -2072,4 +2077,155 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* ------------------------------------------------------------------ Rechtliches, Starthinweis, Konto */
+.menu-foot {
+  position: relative;
+  z-index: 2;
+  padding: 5px 28px 7px;
+}
+.legal-links {
+  display: flex;
+  gap: 18px;
+}
+.link {
+  padding: 0;
+  text-align: left;
+}
+.menu-foot .link {
+  color: var(--muted);
+}
+.link:hover,
+.link:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+.hint .link {
+  font-size: inherit;
+}
+.legal-text {
+  line-height: 1.6;
+  max-width: 68ch;
+}
+.legal-text h3 {
+  margin: 22px 0 6px;
+}
+.legal-text h3:first-child {
+  margin-top: 0;
+}
+.legal-text p {
+  margin: 0 0 10px;
+}
+.legal-text ul,
+.legal-text ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.legal-text li {
+  margin-bottom: 6px;
+}
+.legal-text a {
+  color: var(--aegis-hi);
+}
+.legal-text address {
+  font-style: normal;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 10px;
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.start-notice {
+  display: flex;
+}
+.start-notice > * {
+  margin: auto;
+}
+.notice-box {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 30px;
+  background: rgba(8, 12, 18, 0.88);
+  border: 1px solid var(--line);
+  clip-path: var(--chamfer);
+}
+.notice-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.notice-head h2 {
+  margin: 0;
+}
+.notice-age {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 22px;
+  padding: 4px 10px;
+  color: #1a0f00;
+  background: var(--raven);
+  clip-path: var(--chamfer-sm);
+}
+.notice-box ul {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.notice-box li + li {
+  margin-top: 8px;
+}
+.notice-box p {
+  margin: 0;
+}
+.notice-box .btn {
+  text-align: center;
+}
+.dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  padding: 16px;
+  overflow: auto;
+  background: rgba(3, 5, 8, 0.8);
+}
+.dialog {
+  margin: auto;
+  width: min(520px, 100%);
+  padding: 22px 26px;
+  background: #0c1118;
+  border: 1px solid var(--line);
+  clip-path: var(--chamfer);
+  line-height: 1.55;
+  user-select: text;
+}
+.recovery-code {
+  display: block;
+  margin: 14px 0;
+  padding: 12px;
+  text-align: center;
+  font-size: clamp(15px, 4.4vw, 22px);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--aegis-hi);
+  background: rgba(25, 211, 255, 0.08);
+  border: 1px solid rgba(25, 211, 255, 0.35);
+}
+.account-manage {
+  margin-top: 26px;
+}
+.account-form {
+  position: static;
+  margin-top: 12px;
+  width: min(420px, 100%);
+}
+.account-form p {
+  margin: 0;
+  line-height: 1.5;
 }

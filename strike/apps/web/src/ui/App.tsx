@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { watchRefresh } from "../game/refreshRate";
 import { GAME } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
@@ -25,6 +25,10 @@ import { MenuStage } from "./MenuStage";
 import { BrandMark, Wordmark } from "./brand";
 import { FriendsScreen } from "./screens/FriendsScreen";
 import { AdminScreen } from "./screens/AdminScreen";
+import { LEGAL_TITLE, LegalLinks, LegalScreen, type LegalPage } from "./screens/LegalScreen";
+import { StartNotice } from "./StartNotice";
+import { RecoveryDialog } from "./RecoveryDialog";
+import { noticeSeen } from "../legal";
 import { GroupBox } from "./GroupBox";
 import { group } from "../net/group";
 import { ranked } from "../net/ranked";
@@ -47,15 +51,25 @@ export type Screen =
   | "servers"
   | "credits"
   | "admin"
+  | LegalPage
   | "exit";
+
+const isLegal = (s: Screen): s is LegalPage => s in LEGAL_TITLE;
 
 export interface Nav {
   go(s: Screen): void;
   start(conn: GameConnection): void;
   error(msg: string): void;
+  info(msg: string): void;
 }
 
 export function App() {
+  // Der Hinweis zu Alter und Lichtblitzen kommt vor allem anderen; die Prüf-Oberfläche der Betreiber braucht ihn nicht
+  const [ok, setOk] = useState(() => noticeSeen() || location.hash === "#admin");
+  return ok ? <Shell /> : <StartNotice onOk={() => setOk(true)} />;
+}
+
+function Shell() {
   // Prüf-Oberfläche für Betreiber: nur über die Adresse …/#admin erreichbar (nicht im Spielermenü)
   const [screen, setScreen] = useState<Screen>(() => (location.hash === "#admin" ? "admin" : "menu"));
   const [conn, setConn] = useState<GameConnection | null>(null);
@@ -103,6 +117,7 @@ export function App() {
       setConn(c);
     },
     error: (text) => setToast({ text }),
+    info: (text) => setToast({ text, info: true }),
   };
 
   // Gruppe und Ranked-Suche laufen unabhängig vom gerade offenen Bildschirm
@@ -134,6 +149,12 @@ export function App() {
   useEffect(() => {
     if (party.note) setToast({ text: party.note, info: true });
   }, [party.note]);
+
+  // Jeder Bildschirm beginnt oben
+  const body = useRef<HTMLElement>(null);
+  useEffect(() => {
+    body.current?.scrollTo(0, 0); // gibt in neuen Browsern ein Promise zurück, das kein Aufräumer sein darf
+  }, [screen]);
 
   const onLeave = useCallback((to?: Screen) => {
     setConn(null);
@@ -204,7 +225,7 @@ export function App() {
           </Button>
         </div>
       )}
-      <main className="menu-main">
+      <main className="menu-main" ref={body}>
         {screen === "menu" && <MainMenu nav={nav} />}
         {screen === "play" && <PlayScreen nav={nav} />}
         {screen === "friends" && <FriendsScreen nav={nav} />}
@@ -221,9 +242,14 @@ export function App() {
           <SettingsScreen onBack={() => setScreen("menu")} />
         )}
         {screen === "credits" && <CreditsScreen nav={nav} />}
+        {isLegal(screen) && <LegalScreen page={screen} onBack={() => setScreen("menu")} />}
         {screen === "exit" && <ExitScreen nav={nav} />}
         {screen === "admin" && <AdminScreen nav={nav} />}
       </main>
+      <footer className="menu-foot">
+        <LegalLinks open={setScreen} />
+      </footer>
+      <RecoveryDialog />
       {toast && (
         <div
           className={`toast ${toast.info ? "info" : ""}`}

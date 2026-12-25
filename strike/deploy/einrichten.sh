@@ -21,6 +21,10 @@ random() { od -An -tx1 -N "$1" /dev/urandom | tr -d ' \n'; }
 # Wert aus der vorhandenen Datei (leer, wenn es ihn nicht gibt)
 old() { [ -f "$ENV" ] && sed -n "s/^$1=//p" "$ENV" | head -1 || true; }
 
+# Freitext (Name, Anschrift) steht in einfachen Anführungszeichen, damit $ # " wörtlich bleiben
+quote() { local v="${1//[$'\n\r\t']/ }"; printf "'%s'" "${v//\'/\\\'}"; }
+old_text() { local v; v="$(old "$1")"; v="${v#\'}"; v="${v%\'}"; printf '%s' "${v//\\\'/\'}"; }
+
 IP="${PUBLIC_IP:-$(old PUBLIC_IP)}"
 if [ -z "$IP" ]; then
   IP="$(curl -4fsS --max-time 10 https://api.ipify.org || true)"
@@ -34,6 +38,21 @@ DB="$(old POSTGRES_PASSWORD)"; [ -n "$DB" ] && [ "$DB" != CHANGE_ME ] || DB="$(r
 TURN="$(old TURN_SECRET)"; [ -n "$TURN" ] && [ "$TURN" != CHANGE_ME ] || TURN="$(random 32)"
 ADMIN="$(old ADMIN_TOKEN)"; [ -n "$ADMIN" ] || ADMIN="$(random 24)"
 SIZE="$(old RANKED_TEAM_SIZE)"; [ -n "$SIZE" ] || SIZE=5
+
+# Impressum und Datenschutz: Umgebung > vorhandene Datei > nachfragen (nur am Terminal)
+declare -A OP
+for k in NAME ADDRESS EMAIL PHONE HOSTING; do v="OPERATOR_$k"; OP[$k]="${!v:-$(old_text "OPERATOR_$k")}"; done
+if [ -t 0 ] && [ -z "${OP[NAME]}${OP[ADDRESS]}${OP[EMAIL]}" ]; then
+  say "Angaben für Impressum und Datenschutz"
+  echo "Sie sind im Spiel öffentlich zu sehen. In Deutschland braucht ein öffentliches Angebot in der Regel ein Impressum."
+  echo "Leer lassen geht auch: später in $ENV eintragen und das Skript noch einmal ausführen."
+  ask() { local v; read -rp "$2: " v || true; OP[$1]="$v"; }
+  ask NAME "Vor- und Nachname oder Firma"
+  ask ADDRESS "Anschrift, Teile mit Semikolon trennen (Straße 1; 12345 Ort)"
+  ask EMAIL "E-Mail-Adresse"
+  ask PHONE "Telefon (freiwillig)"
+  ask HOSTING "Firma, bei der der Server gemietet ist"
+fi
 umask 077
 cat > "$ENV" <<EOT
 # Erzeugt von deploy/einrichten.sh – enthält Geheimnisse, niemals weitergeben oder einchecken
@@ -44,8 +63,15 @@ TURN_SECRET=$TURN
 ADMIN_TOKEN=$ADMIN
 RANKED_TEAM_SIZE=$SIZE
 SERVER_BIND=127.0.0.1
+# Impressum und Datenschutz (im Spiel öffentlich)
+OPERATOR_NAME=$(quote "${OP[NAME]}")
+OPERATOR_ADDRESS=$(quote "${OP[ADDRESS]}")
+OPERATOR_EMAIL=$(quote "${OP[EMAIL]}")
+OPERATOR_PHONE=$(quote "${OP[PHONE]}")
+OPERATOR_HOSTING=$(quote "${OP[HOSTING]}")
 EOT
 say "Einstellungen stehen in $ENV (Domain: $DOMAIN, Adresse: $IP)"
+[ -n "${OP[NAME]}" ] && [ -n "${OP[ADDRESS]}" ] && [ -n "${OP[EMAIL]}" ] || echo "Hinweis: Das Impressum ist unvollständig (OPERATOR_NAME, OPERATOR_ADDRESS, OPERATOR_EMAIL in $ENV)."
 [ "$START" = 1 ] || exit 0
 
 [ "$(id -u)" = 0 ] || die "bitte mit sudo bzw. als root ausführen"

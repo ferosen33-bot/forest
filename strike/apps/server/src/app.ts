@@ -7,11 +7,13 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
+import { legalInfo } from './legal';
 import { ArmsRaceRoom, CasualRoom, DeathmatchRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
 import { GroupRoom } from './rooms/GroupRoom';
 import { QueueRoom } from './rooms/QueueRoom';
 import type { ReportStatus, Store, User } from './store';
 import { AIM, calibrationTable, scoreOf } from './anticheat';
+import { voiceLimiter } from './voice';
 
 export interface GameServerOptions {
   store: Store;
@@ -35,6 +37,9 @@ export function createGameServer(o: GameServerOptions) {
   const ctx = initContext(o.store, o.context);
   const authLimit = new RateLimiter(o.authBurst ?? 10, 10 / 60); // 10 Versuche, dann 1 / 6 s
   const apiLimit = new RateLimiter(60, 10);
+  // IP-Adressen nur so lange im Arbeitsspeicher halten, wie die Begrenzung sie braucht
+  const limits = [authLimit, apiLimit, voiceLimiter, ctx.chatLimiter];
+  setInterval(() => limits.forEach((l) => l.prune()), 60_000).unref();
 
   const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
@@ -82,7 +87,8 @@ export function createGameServer(o: GameServerOptions) {
         if (o.logRequests) console.log(req.method, req.path);
         next();
       });
-      app.use('/api/auth', (req, res, next) => {
+      // Auch die Konto-Aufrufe prüfen Passwörter: gleiche Grenze wie beim Anmelden
+      app.use(['/api/auth', '/api/account'], (req, res, next) => {
         if (req.method === 'POST' && req.path !== '/logout' && !authLimit.take(ip(req))) {
           res.status(429).json({ error: 'Zu viele Anmeldeversuche – bitte kurz warten' });
           return;
@@ -146,6 +152,41 @@ export function createGameServer(o: GameServerOptions) {
         wrap(async (req, res) => res.json(await ctx.auth.login(req.body?.name, req.body?.password))),
       );
       app.post(
+        '/api/auth/recover',
+        wrap(async (req, res) => res.json(await ctx.auth.recover(req.body?.name, req.body?.code, req.body?.password))),
+      );
+      app.post(
+        '/api/account/password',
+        wrap(async (req, res) => {
+          await ctx.auth.changePassword(await requireUser(req), bearer(req), req.body?.old, req.body?.password);
+          res.json({ ok: true });
+        }),
+      );
+      app.post(
+        '/api/account/recovery',
+        wrap(async (req, res) => res.json(await ctx.auth.renewRecovery(await requireUser(req), req.body?.password))),
+      );
+      app.post(
+        '/api/account/delete',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Du hast noch ein laufendes Match – bitte erst beenden oder kurz warten');
+          await ctx.auth.deleteAccount(u, req.body?.password);
+          res.json({ ok: true });
+        }),
+      );
+      app.get(
+        '/api/account/data',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          res.setHeader('Cache-Control', 'no-store');
+          res.json(await ctx.store.userData(u.id));
+        }),
+      );
+      app.get('/api/legal', (_req, res) => {
+        res.json(legalInfo());
+      });
+      app.post(
         '/api/auth/logout',
         wrap(async (req, res) => {
           const t = bearer(req);
@@ -168,6 +209,7 @@ export function createGameServer(o: GameServerOptions) {
             placement: u.rankedMatches < RATING.placementMatches ? { played: u.rankedMatches, of: RATING.placementMatches } : null,
             rankedMatches: u.rankedMatches,
             abandons: u.abandons,
+            recovery: !!u.recoveryHash,
             penalty: pen && pen.until > Date.now() ? { until: pen.until, reason: pen.reason } : null,
             activeMatch: active,
             season: await ctx.store.season(),
@@ -217,6 +259,7 @@ export function createGameServer(o: GameServerOptions) {
       if (adminToken.length >= 24) {
         // Prüf-Oberfläche für Meldungen (Admins). Das Token tippt der Admin selbst ein; es steht nirgends im Frontend.
         const adminLimit = new RateLimiter(20, 1);
+        limits.push(adminLimit);
         const requireAdmin = (req: Request) => {
           if (!adminLimit.take(ip(req))) throw new HttpError(429, 'Zu viele Anfragen');
           const given = Buffer.from(bearer(req) ?? '');
@@ -262,6 +305,30 @@ export function createGameServer(o: GameServerOptions) {
             // hours = 0 hebt eine Sperre auf (Ablauf sofort)
             const count = await ctx.store.setPenalty(userId, Date.now() + hours * 3600_000, reason);
             res.json({ ok: true, count });
+          }),
+        );
+        // Spieler ohne Passwort und Code (oder mit Löschwunsch per E-Mail) können sich nur an den Betreiber wenden
+        const namedAccount = async (req: Request) => {
+          requireAdmin(req);
+          const u = typeof req.body?.name === 'string' ? await ctx.store.userByName(req.body.name.trim()) : null;
+          if (!u) throw new HttpError(404, 'Kein Konto mit diesem Namen');
+          return u;
+        };
+        app.post(
+          '/api/admin/account/recovery',
+          wrap(async (req, res) => {
+            const u = await namedAccount(req);
+            if (u.guest) throw new HttpError(400, 'Gastkonten haben kein Passwort');
+            res.json({ name: u.name, ...(await ctx.auth.issueRecovery(u)) });
+          }),
+        );
+        app.post(
+          '/api/admin/account/delete',
+          wrap(async (req, res) => {
+            const u = await namedAccount(req);
+            if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Dieser Spieler ist gerade in einem Match');
+            await ctx.store.deleteUser(u.id);
+            res.json({ name: u.name });
           }),
         );
         app.get(

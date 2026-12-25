@@ -5,7 +5,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import type { MatchResult } from '@strike/shared';
-import { PgStore } from '../src/store';
+import { GONE, PgStore } from '../src/store';
+import { accountScenario } from './accountScenario';
 import { fullSeason } from './fullSeason';
 import { seasonScenario } from './seasonScenario';
 
@@ -122,4 +123,18 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     const { one, two } = await fullSeason(store, `Pg${Date.now() % 100000}x`, { players: 30, evenings: 12 });
     expect(one.matches + two.matches).toBeGreaterThan(40);
   }, 60_000);
+
+  it('Konto löschen, Daten herunterladen, alte Gastkonten aufräumen', async () => {
+    const db = new pg.Pool({ connectionString: url });
+    try {
+      const { gone } = await accountScenario(store, 'Pg', async (id, h) => void (await db.query("UPDATE users SET created_at = now() - ($2 || ' hours')::interval WHERE id = $1", [id, String(h)])), async (id, d) => void (await db.query("UPDATE match_replays SET created_at = now() - ($2 || ' days')::interval WHERE match_id = $1", [id, String(d)])));
+      // Der Name steht in keiner Tabelle mehr
+      const rows = await db.query('SELECT name, user_id FROM match_players WHERE match_id LIKE $1', ['Pg-m%']);
+      expect(rows.rows.filter((r) => r.name === gone)).toEqual([]);
+      expect(rows.rows.filter((r) => r.name === GONE && r.user_id === null)).toHaveLength(3); // m1, m3 und der alte Gast in m4
+      expect((await db.query('SELECT 1 FROM reports WHERE target_name = $1', [gone])).rowCount).toBe(0);
+    } finally {
+      await db.end();
+    }
+  });
 });

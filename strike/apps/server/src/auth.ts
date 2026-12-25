@@ -43,6 +43,25 @@ export function validatePassword(pw: unknown): string | null {
   return null;
 }
 
+/** Zeichen ohne Verwechslungsgefahr (kein I, L, O, U); 20 Stück ergeben 100 Bit und lassen sich nicht erraten */
+const CODE_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const RECOVERY_LEN = 20;
+
+/** Wiederherstellungscode, z. B. „7KQ2M-…“ (4 × 5 Zeichen). Er wird nur einmal angezeigt und nur als Hash gespeichert. */
+export function newRecoveryCode(): string {
+  const c = [...randomBytes(RECOVERY_LEN)].map((b) => CODE_CHARS[b & 31]).join('');
+  return c.match(/.{5}/g)!.join('-');
+}
+
+/** Tippvarianten zulassen: Kleinbuchstaben, Leerzeichen, fehlende Striche, O statt 0, I/L statt 1 */
+export function normalizeCode(code: unknown): string {
+  if (typeof code !== 'string' || code.length > 100) return '';
+  const c = code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return c.length === RECOVERY_LEN ? c : '';
+}
+/** Der Code hat 100 Bit Zufall, ein einfacher Hash genügt (anders als bei selbst gewählten Passwörtern) */
+export const recoveryHash = (code: string) => createHash('sha256').update('recovery:' + normalizeCode(code)).digest('hex');
+
 export interface PublicUser {
   id: string;
   name: string;
@@ -61,8 +80,9 @@ export class Auth {
     if (pe) throw new HttpError(400, pe);
     const n = (name as string).trim();
     if (await this.store.userByName(n)) throw new HttpError(409, 'Name bereits vergeben');
-    const u = await this.store.createUser(n, await hashPassword(pw as string), false);
-    return this.issue(u, SESSION_TTL);
+    const recovery = newRecoveryCode();
+    const u = await this.store.createUser(n, await hashPassword(pw as string), false, recoveryHash(recovery));
+    return { ...(await this.issue(u, SESSION_TTL)), recovery };
   }
 
   async login(name: unknown, pw: unknown) {
@@ -83,6 +103,54 @@ export class Auth {
       return this.issue(u, GUEST_TTL);
     }
     throw new HttpError(503, 'Kein freier Gastname gefunden');
+  }
+
+  /** Passwort vergessen: neues Passwort mit dem Wiederherstellungscode. Der Code gilt nur einmal, danach gibt es einen neuen. */
+  async recover(name: unknown, code: unknown, pw: unknown) {
+    const pe = validatePassword(pw);
+    if (pe) throw new HttpError(400, pe);
+    const c = normalizeCode(code);
+    const u = typeof name === 'string' ? await this.store.userByName(name.trim()) : null;
+    // gleiche Fehlermeldung für unbekannten Namen und falschen Code
+    if (!u?.recoveryHash || !c || !timingSafeEqual(Buffer.from(recoveryHash(c)), Buffer.from(u.recoveryHash))) throw new HttpError(401, 'Name oder Wiederherstellungscode falsch');
+    const recovery = newRecoveryCode();
+    await this.store.setRecovery(u.id, recoveryHash(recovery));
+    await this.store.setPassword(u.id, await hashPassword(pw as string));
+    await this.store.deleteSessions(u.id); // wer das alte Passwort kannte, ist damit draußen
+    return { ...(await this.issue(u, SESSION_TTL)), recovery };
+  }
+
+  /** Passwort noch einmal prüfen, bevor am Konto etwas Wichtiges geändert wird */
+  private async confirm(u: User, pw: unknown) {
+    if (!u.passHash) throw new HttpError(400, 'Gastkonten haben kein Passwort');
+    if (typeof pw !== 'string' || !(await verifyPassword(pw, u.passHash))) throw new HttpError(403, 'Passwort falsch');
+  }
+
+  /** Alle anderen Geräte werden abgemeldet */
+  async changePassword(u: User, token: string, old: unknown, pw: unknown) {
+    await this.confirm(u, old);
+    const pe = validatePassword(pw);
+    if (pe) throw new HttpError(400, pe);
+    await this.store.setPassword(u.id, await hashPassword(pw as string));
+    await this.store.deleteSessions(u.id, tokenHash(token));
+  }
+
+  /** Neuer Wiederherstellungscode, der alte gilt dann nicht mehr */
+  async renewRecovery(u: User, pw: unknown) {
+    await this.confirm(u, pw);
+    return this.issueRecovery(u);
+  }
+  /** Ohne Passwortprüfung: nur für den Betreiber (Prüf-Oberfläche) */
+  async issueRecovery(u: User) {
+    const recovery = newRecoveryCode();
+    await this.store.setRecovery(u.id, recoveryHash(recovery));
+    return { recovery };
+  }
+
+  /** Konto endgültig löschen; Gäste brauchen kein Passwort (sie haben keins) */
+  async deleteAccount(u: User, pw: unknown) {
+    if (!u.guest) await this.confirm(u, pw);
+    await this.store.deleteUser(u.id);
   }
 
   async logout(token: string) {
@@ -127,10 +195,10 @@ export class RateLimiter {
     b.at = now;
     if (b.tokens < cost) return false;
     b.tokens -= cost;
-    if (this.buckets.size > 50000) this.prune(now);
     return true;
   }
-  private prune(now: number) {
+  /** Schlüssel (IP-Adressen) vergessen, die seit 10 Minuten nichts mehr angefragt haben – läuft jede Minute (app.ts) */
+  prune(now = Date.now()) {
     for (const [k, b] of this.buckets) if (now - b.at > 600_000) this.buckets.delete(k);
   }
 }

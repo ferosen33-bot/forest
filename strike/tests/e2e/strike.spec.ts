@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Niedrige Grafik für Software-Rendering im Container */
+/** Niedrige Grafik für Software-Rendering im Container; der Starthinweis gilt als bestätigt (er hat einen eigenen Test) */
 async function lowGraphics(page: Page, extra: Record<string, unknown> = {}) {
   await page.addInitScript((x) => {
+    localStorage.setItem('strike.hinweis.v1', '1');
     if (!localStorage.getItem('strike.settings.v1'))
       localStorage.setItem('strike.settings.v1', JSON.stringify({ profile: 'competitive', shadows: 'off', effects: 'low', ssao: false, bloom: false, renderScale: 0.5, dynamicResolution: false, ...x }));
   }, extra);
@@ -11,6 +12,22 @@ async function lowGraphics(page: Page, extra: Record<string, unknown> = {}) {
 type Hud = { alive: boolean; mag: number; mode: string; buyOpen: boolean; status: string; roster: { name: string; bot: boolean; team: number; money: number }[]; team: number; training: { shots: number } };
 const hud = (page: Page) => page.evaluate(() => (window as unknown as { __strike: { hud: { get(): Hud } } }).__strike.hud.get());
 const pos = (page: Page) => page.evaluate(() => ({ ...(window as unknown as { __strike: { pred: { move: { pos: { x: number; y: number; z: number } } } } }).__strike.pred.move.pos }));
+
+/** Konto anlegen und den einmalig gezeigten Wiederherstellungscode zurückgeben */
+async function register(page: Page, name: string, password = 'sicheres-passwort-1') {
+  await page.click('[data-testid=login-open]');
+  await page.click('.login-form .tabs button:has-text("Registrieren")');
+  await page.fill('[data-testid=login-name]', name);
+  const pw = page.locator('.login-form input[type=password]');
+  await pw.nth(0).fill(password);
+  await pw.nth(1).fill(password);
+  await page.click('[data-testid=login-submit]');
+  const code = (await page.getByTestId('recovery-code').textContent({ timeout: 20_000 }))!;
+  await page.click('[data-testid=recovery-done]');
+  // zwei Browser zeichnen gleichzeitig das Menü ohne Grafikkarte
+  await expect(page.getByTestId('account-name')).toHaveText(name, { timeout: 20_000 });
+  return code;
+}
 
 async function enterGame(page: Page) {
   await page.waitForSelector('.game-canvas');
@@ -33,6 +50,99 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   // Rangliste zeigt keine erfundenen Einträge
   await page.click('[data-testid=menu-leaderboard]');
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
+});
+
+test('Starthinweis vor dem ersten Spiel, Impressum, Datenschutz und Regeln, Daten auf dem Gerät löschen', async ({ page }) => {
+  await page.goto('/');
+  const notice = page.getByTestId('start-notice');
+  await expect(notice).toContainText('ab 16 Jahren');
+  await expect(notice).toContainText('Lichtblitze');
+  await expect(notice).toContainText('keine amtliche Freigabe');
+  await expect(page.getByTestId('main-menu')).toHaveCount(0);
+  // Pflichtseiten sind schon vor der Bestätigung lesbar; der Testserver hat keinen Betreiber und erfindet auch keinen
+  await page.click('[data-testid=legal-imprint]');
+  await expect(page.getByTestId('no-operator')).toBeVisible();
+  await page.click('[data-testid=back]');
+  await page.click('[data-testid=notice-ok]');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await page.click('.menu-foot [data-testid=legal-rules]');
+  await expect(page.getByTestId('page-rules')).toContainText('Keine Schummelprogramme');
+  await page.click('.menu-foot [data-testid=legal-privacy]');
+  const privacy = page.getByTestId('page-privacy');
+  for (const t of ['30 Tage', 'bei Gästen 2 Tage', 'stun.l.google.com', 'keine Cookies']) await expect(privacy).toContainText(t);
+  expect(await page.context().cookies()).toEqual([]);
+  await page.click('[data-testid=wipe]');
+  await page.click('[data-testid=wipe-confirm]');
+  await expect(notice).toBeVisible(); // alles weg, auch die Bestätigung
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /session|career|nades|bench/.test(k)))).toEqual([]);
+});
+
+test('Konto: Wiederherstellungscode, Passwort vergessen und ändern, Daten herunterladen, löschen, Hilfe vom Betreiber', async ({ page, browser }) => {
+  await lowGraphics(page);
+  await page.goto('/');
+  const name = `Konto${Date.now() % 100000}`;
+  const code = await register(page, name, 'altes-passwort-1');
+  expect(code).toMatch(/^([0-9A-Z]{5}-){3}[0-9A-Z]{5}$/);
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+
+  // Passwort vergessen: falscher Code, dann der richtige in Kleinbuchstaben ohne Striche
+  await page.click('[data-testid=login-open]');
+  await page.click('.login-form .tabs button:has-text("Anmelden")');
+  await page.click('[data-testid=login-forgot]');
+  await page.fill('[data-testid=login-name]', name);
+  const pw = page.locator('.login-form input[type=password]');
+  await pw.nth(0).fill('neues-passwort-2');
+  await pw.nth(1).fill('neues-passwort-2');
+  await page.fill('[data-testid=login-code]', '00000-00000-00000-00000');
+  await page.click('[data-testid=login-submit]');
+  await expect(page.locator('.login-form .error')).toContainText('Wiederherstellungscode falsch');
+  await page.fill('[data-testid=login-code]', code.toLowerCase().replaceAll('-', ''));
+  await page.click('[data-testid=login-submit]');
+  await expect(page.getByTestId('recovery-code')).not.toHaveText(code);
+  await page.click('[data-testid=recovery-done]');
+  await expect(page.getByTestId('account-name')).toHaveText(name);
+
+  await page.click('[data-testid=menu-profile]');
+  await page.click('[data-testid=acc-change]');
+  await page.fill('[data-testid=acc-old]', 'neues-passwort-2');
+  await page.fill('[data-testid=acc-password]', 'drittes-passwort-3');
+  await page.fill('[data-testid=acc-again]', 'drittes-passwort-3');
+  await page.click('[data-testid=account-submit]');
+  await expect(page.locator('.toast')).toContainText('Passwort geändert');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid=acc-data]')]);
+  const { readFileSync } = await import('node:fs');
+  expect(JSON.parse(readFileSync((await file.path())!, 'utf8')).konto).toMatchObject({ name, gast: false });
+
+  // Der Betreiber kann auf Anfrage einen neuen Code erzeugen
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await admin.goto('/#admin'); // ohne Starthinweis
+  await admin.fill('[data-testid=admin-token]', 'e2e-nur-test-admin-token-000000');
+  await admin.click('[data-testid=admin-login]');
+  await admin.click('[data-testid=admin-tab-accounts]');
+  await admin.fill('[data-testid=admin-account-name]', name);
+  await admin.click('[data-testid=admin-account-recovery]');
+  await expect(admin.getByTestId('admin-account-msg')).toContainText(`Wiederherstellungscode für ${name}`);
+  await ctx.close();
+
+  // Löschen: erst mit richtigem Passwort, danach ist man abgemeldet und der Zugang weg
+  await page.click('[data-testid=acc-delete]');
+  await page.fill('[data-testid=acc-old]', 'falsch-falsch');
+  await page.click('[data-testid=account-submit]');
+  await expect(page.locator('.account-form .error')).toContainText('Passwort falsch');
+  await page.fill('[data-testid=acc-old]', 'drittes-passwort-3');
+  await page.click('[data-testid=account-submit]');
+  await expect(page.locator('.toast')).toContainText('Konto wurde gelöscht');
+  await expect(page.getByTestId('login-open')).toBeVisible();
+  await page.locator('.center-box .tabs button:has-text("Anmelden")').click();
+  await page.fill('.center-box [data-testid=login-name]', name);
+  await page.fill('.center-box input[type=password]', 'drittes-passwort-3');
+  await page.click('.center-box [data-testid=login-submit]');
+  await expect(page.locator('.center-box .error')).toContainText('falsch');
 });
 
 test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ page }) => {
@@ -527,16 +637,8 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
       const page = await ctx.newPage();
       await lowGraphics(page);
       await page.goto('/');
-      await page.click('[data-testid=login-open]');
-      await page.click('.login-form .tabs button:has-text("Registrieren")');
       const name = `${base}${Date.now() % 100000}`;
-      await page.fill('[data-testid=login-name]', name);
-      const pw = page.locator('.login-form input[type=password]');
-      await pw.nth(0).fill('sicheres-passwort-1');
-      await pw.nth(1).fill('sicheres-passwort-1');
-      await page.click('[data-testid=login-submit]');
-      // zwei Browser zeichnen gleichzeitig das Menü ohne Grafikkarte
-      await expect(page.getByTestId('account-name')).toHaveText(name, { timeout: 20_000 });
+      await register(page, name);
       await page.click('[data-testid=menu-ranked]');
       await expect(page.getByTestId('rank-name')).toHaveText('Unplatziert', { timeout: 20_000 });
       return { ctx, page };
@@ -654,16 +756,8 @@ test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnun
       const page = await ctx.newPage();
       await lowGraphics(page);
       await page.goto('/');
-      await page.click('[data-testid=login-open]');
-      await page.click('.login-form .tabs button:has-text("Registrieren")');
       const name = `${base}${Date.now() % 100000}`;
-      await page.fill('[data-testid=login-name]', name);
-      const pw = page.locator('.login-form input[type=password]');
-      await pw.nth(0).fill('sicheres-passwort-1');
-      await pw.nth(1).fill('sicheres-passwort-1');
-      await page.click('[data-testid=login-submit]');
-      // zwei Browser zeichnen gleichzeitig das Menü ohne Grafikkarte
-      await expect(page.getByTestId('account-name')).toHaveText(name, { timeout: 20_000 });
+      await register(page, name);
       await page.click('[data-testid=menu-ranked]');
       return { ctx, page, name };
     }),

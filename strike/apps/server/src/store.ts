@@ -31,6 +31,22 @@ export interface User {
   rankedMatches: number;
   abandons: number;
   passHash: string | null;
+  /** Hash des Wiederherstellungscodes; null = es gibt keinen (Gast, älteres Konto) */
+  recoveryHash: string | null;
+}
+
+/** Steht statt des Namens in gespeicherten Matches, wenn das Konto gelöscht wurde */
+export const GONE = 'Gelöscht';
+
+/** Alles, was zu einem Konto gespeichert ist (Auskunft, „Meine Daten herunterladen“) */
+export interface UserData {
+  konto: { name: string; gast: boolean; erstellt: string; mmr: number; rankedMatches: number; abgebrocheneMatches: number; wiederherstellungscode: boolean };
+  sitzungen: { gueltigBis: string }[];
+  sperre: { bis: string; grund: string; anzahl: number } | null;
+  saisons: { saison: number; name: string; rang: string; matches: number }[];
+  matches: HistoryRow[];
+  /** Meldungen dieses Kontos über andere (ohne deren Namen) und Zahl der Meldungen über dieses Konto */
+  meldungen: { abgegeben: { match: string; grund: string; zeit: string }[]; erhalten: number };
 }
 
 export interface PlayerStatsRow {
@@ -98,12 +114,25 @@ export interface ReportRow {
 export interface Store {
   readonly kind: 'postgres' | 'memory';
   init(): Promise<void>;
-  createUser(name: string, passHash: string | null, guest: boolean): Promise<User>;
+  createUser(name: string, passHash: string | null, guest: boolean, recoveryHash?: string | null): Promise<User>;
   userByName(name: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   createSession(tokenHash: string, userId: string, ttlSec: number): Promise<void>;
   sessionUser(tokenHash: string): Promise<User | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** Alle Sitzungen eines Kontos beenden, auf Wunsch bis auf eine */
+  deleteSessions(userId: string, except?: string): Promise<void>;
+  setPassword(userId: string, passHash: string): Promise<void>;
+  setRecovery(userId: string, hash: string | null): Promise<void>;
+  /**
+   * Konto endgültig löschen: Zugang, Sitzungen, Sperren, Saisonstände, Meldungen über das Konto und Aufzeichnungen seiner
+   * Matches. Matches selbst bleiben für die Statistik der anderen, dort steht nur noch GONE statt des Namens.
+   */
+  deleteUser(userId: string): Promise<boolean>;
+  /** Alles zu einem Konto (Auskunft) */
+  userData(userId: string): Promise<UserData | null>;
+  /** Abgelaufene Sitzungen, alte Aufzeichnungen und Gastkonten ohne gültige Sitzung entfernen; `busy` = Konten in laufenden Matches */
+  purge(busy: Set<string>): Promise<{ sessions: number; guests: number }>;
   saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>, log: unknown): Promise<void>;
   /** Statistik einer Saison (Standard: laufende) */
   stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number): Promise<PlayerStatsRow>;
@@ -131,6 +160,9 @@ export interface Store {
   /** Saisonwechsel: Endstände archivieren, MMR weich zurücksetzen, Platzierung neu, neue Saison beginnen */
   rolloverSeason(name?: string): Promise<RolloverResult>;
 }
+
+/** Gastkonten bleiben mindestens so lange (s), auch wenn die Sitzung schon beendet wurde */
+const GUEST_GRACE = 60 * 60 * 24;
 
 const emptyStats = (): PlayerStatsRow => ({ matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, assists: 0, hs: 0, shots: 0, hits: 0, damage: 0, mvps: 0 });
 
@@ -182,9 +214,11 @@ export class MemoryStore implements Store {
     this.seasons.push(to);
     return { from, to: { ...to }, archived };
   }
-  async createUser(name: string, passHash: string | null, guest: boolean) {
+  private created = new Map<string, number>();
+  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null) {
     if (await this.userByName(name)) throw new Error('Name bereits vergeben');
-    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash };
+    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash, recoveryHash };
+    this.created.set(u.id, Date.now());
     this.users.set(u.id, u);
     return { ...u };
   }
@@ -207,8 +241,74 @@ export class MemoryStore implements Store {
   async deleteSession(tokenHash: string) {
     this.sessions.delete(tokenHash);
   }
-  async saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>) {
-    this.matches.push({ m: { ...r, season: (await this.season()).id, createdAt: new Date().toISOString() }, extra });
+  async deleteSessions(userId: string, except?: string) {
+    for (const [h, s] of this.sessions) if (s.userId === userId && h !== except) this.sessions.delete(h);
+  }
+  async setPassword(userId: string, passHash: string) {
+    const u = this.users.get(userId);
+    if (u) u.passHash = passHash;
+  }
+  async setRecovery(userId: string, hash: string | null) {
+    const u = this.users.get(userId);
+    if (u) u.recoveryHash = hash;
+  }
+  /** Name und Zuordnung aus gespeicherten Matches nehmen */
+  private forget(userId: string) {
+    for (const { m, extra } of this.matches)
+      for (const p of m.players) {
+        if (extra.get(p.id)?.userId !== userId) continue;
+        extra.delete(p.id);
+        p.name = GONE;
+      }
+    this.users.delete(userId);
+    this.created.delete(userId);
+    this.penalties.delete(userId);
+    this.results = this.results.filter((r) => r.userId !== userId);
+    this.reportRows = this.reportRows.filter((r) => r.targetId !== userId);
+    for (const r of this.reportRows) if (r.reporterId === userId) r.reporterId = null;
+  }
+  async deleteUser(userId: string) {
+    if (!this.users.has(userId)) return false;
+    await this.deleteSessions(userId);
+    for (const { m, extra } of this.matches) if ([...extra.values()].some((e) => e.userId === userId)) this.replays.delete(m.matchId);
+    this.forget(userId);
+    return true;
+  }
+  async userData(userId: string): Promise<UserData | null> {
+    const u = this.users.get(userId);
+    if (!u) return null;
+    const pen = this.penalties.get(userId);
+    return {
+      konto: { name: u.name, gast: u.guest, erstellt: new Date(this.created.get(userId) ?? 0).toISOString(), mmr: u.mmr, rankedMatches: u.rankedMatches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recoveryHash },
+      sitzungen: [...this.sessions.values()].filter((s) => s.userId === userId).map((s) => ({ gueltigBis: new Date(s.expires).toISOString() })),
+      sperre: pen ? { bis: new Date(pen.until).toISOString(), grund: pen.reason, anzahl: pen.count } : null,
+      saisons: (await this.seasonResults(userId)).map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
+      matches: await this.history(userId, Infinity),
+      meldungen: {
+        abgegeben: this.reportRows.filter((r) => r.reporterId === userId).map((r) => ({ match: r.matchId, grund: r.reason, zeit: new Date(r.at).toISOString() })),
+        erhalten: this.reportRows.filter((r) => r.targetId === userId).length,
+      },
+    };
+  }
+  async purge(busy: Set<string>) {
+    const now = Date.now();
+    let sessions = 0,
+      guests = 0;
+    for (const [h, s] of this.sessions) if (s.expires < now) sessions += +this.sessions.delete(h);
+    for (const { m } of this.matches) if (Date.parse(m.createdAt) < now - replayLimits().days * 86_400_000) this.replays.delete(m.matchId);
+    const active = new Set([...this.sessions.values()].map((s) => s.userId));
+    for (const u of [...this.users.values()]) {
+      if (!u.guest || active.has(u.id) || busy.has(u.id) || now - (this.created.get(u.id) ?? 0) < GUEST_GRACE * 1000) continue;
+      this.forget(u.id);
+      guests++;
+    }
+    return { sessions, guests };
+  }
+  async saveMatch(r: MatchResult, all: Map<number, SavedPlayer>) {
+    // Wer sein Konto während des Matches gelöscht hat, steht nur noch als GONE darin
+    const gone = (id: number) => !!all.get(id)?.userId && !this.users.has(all.get(id)!.userId!);
+    const extra = new Map([...all].filter(([id]) => !gone(id)));
+    this.matches.push({ m: { ...r, players: r.players.map((p) => ({ ...p, ...(gone(p.id) && { name: GONE }) })), season: (await this.season()).id, createdAt: new Date().toISOString() }, extra });
     for (const p of r.players) {
       const e = extra.get(p.id);
       if (!e?.userId) continue;
@@ -292,6 +392,8 @@ export class MemoryStore implements Store {
   }
   private replays = new Map<string, Uint8Array>();
   async saveReplay(matchId: string, file: Uint8Array) {
+    // Mitspieler hat sein Konto inzwischen gelöscht: Sein Name stünde noch in der Aufzeichnung
+    if (this.matches.some(({ m, extra }) => m.matchId === matchId && m.players.some((p) => !p.bot && p.name === GONE && !extra.has(p.id)))) return;
     this.replays.set(matchId, file);
     // Entwicklung ohne Datenbank: nur die letzten im Speicher halten
     for (const id of [...this.replays.keys()].slice(0, -10)) this.replays.delete(id);
@@ -312,6 +414,7 @@ export class MemoryStore implements Store {
     return p ? { ...p } : null;
   }
   async setPenalty(userId: string, until: number, reason: string) {
+    if (!this.users.has(userId)) return 0;
     const prev = this.penalties.get(userId);
     const count = (prev?.count ?? 0) + 1;
     this.penalties.set(userId, { until, reason, count });
@@ -324,6 +427,7 @@ export class MemoryStore implements Store {
   private reportRows: ReportRow[] = [];
   private reportSeq = 0;
   async saveReport(r: ReportRow) {
+    if (r.targetId && !this.users.has(r.targetId)) return;
     this.reportRows.push({ ...r, id: ++this.reportSeq, status: 'open', note: null, reviewedAt: null });
     if (this.reportRows.length > 5000) this.reportRows.shift();
   }
@@ -409,19 +513,21 @@ export class PgStore implements Store {
       rankedMatches: r.ranked_matches as number,
       abandons: r.abandons as number,
       passHash: (r.pass_hash as string) ?? null,
+      recoveryHash: (r.recovery_hash as string) ?? null,
     };
   }
 
-  async createUser(name: string, passHash: string | null, guest: boolean) {
+  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null) {
     const id = randomUUID();
     try {
-      const r = await this.pool.query('INSERT INTO users (id, name, name_lower, pass_hash, guest, mmr) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [
+      const r = await this.pool.query('INSERT INTO users (id, name, name_lower, pass_hash, guest, mmr, recovery_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *', [
         id,
         name,
         name.toLowerCase(),
         passHash,
         guest,
         RATING.start,
+        recoveryHash,
       ]);
       return this.row(r.rows[0])!;
     } catch (e) {
@@ -447,6 +553,78 @@ export class PgStore implements Store {
   async deleteSession(tokenHash: string) {
     await this.pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
   }
+  async deleteSessions(userId: string, except = '') {
+    await this.pool.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, except]);
+  }
+  async setPassword(userId: string, passHash: string) {
+    await this.pool.query('UPDATE users SET pass_hash = $2 WHERE id = $1', [userId, passHash]);
+  }
+  async setRecovery(userId: string, hash: string | null) {
+    await this.pool.query('UPDATE users SET recovery_hash = $2 WHERE id = $1', [userId, hash]);
+  }
+  private async tx<T>(f: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      const r = await f(c);
+      await c.query('COMMIT');
+      return r;
+    } catch (err) {
+      await c.query('ROLLBACK');
+      throw err;
+    } finally {
+      c.release();
+    }
+  }
+  deleteUser(userId: string) {
+    return this.tx(async (c) => {
+      // Zeile sperren: Ein Match, das gerade gespeichert wird, ist entweder schon dabei oder findet das Konto nicht mehr
+      if (!(await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId])).rowCount) return false;
+      await c.query('DELETE FROM match_replays WHERE match_id IN (SELECT match_id FROM match_players WHERE user_id = $1)', [userId]);
+      await c.query('UPDATE match_players SET name = $2 WHERE user_id = $1', [userId, GONE]);
+      // Sitzungen, Sperren, Saisonstände und Meldungen über das Konto hängen am Konto (ON DELETE CASCADE)
+      await c.query('DELETE FROM users WHERE id = $1', [userId]);
+      return true;
+    });
+  }
+  async userData(userId: string): Promise<UserData | null> {
+    const u = (await this.pool.query('SELECT *, (SELECT count(*)::int FROM reports WHERE target_id = $1) got FROM users WHERE id = $1', [userId])).rows[0];
+    if (!u) return null;
+    const iso = (d: unknown) => new Date(d as string).toISOString();
+    const [sess, pen, seasons, matches, sent] = await Promise.all([
+      this.pool.query('SELECT expires_at FROM sessions WHERE user_id = $1 ORDER BY expires_at', [userId]),
+      this.getPenalty(userId),
+      this.seasonResults(userId),
+      this.history(userId, null),
+      this.pool.query('SELECT match_id, reason, created_at FROM reports WHERE reporter_id = $1 ORDER BY created_at', [userId]),
+    ]);
+    return {
+      konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash },
+      sitzungen: sess.rows.map((s) => ({ gueltigBis: iso(s.expires_at) })),
+      sperre: pen ? { bis: iso(pen.until), grund: pen.reason, anzahl: pen.count } : null,
+      saisons: seasons.map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
+      matches,
+      meldungen: { abgegeben: sent.rows.map((r) => ({ match: r.match_id, grund: r.reason, zeit: iso(r.created_at) })), erhalten: u.got },
+    };
+  }
+  purge(busy: Set<string>) {
+    return this.tx(async (c) => {
+      const sessions = (await c.query('DELETE FROM sessions WHERE expires_at < now()')).rowCount ?? 0;
+      // Auch ohne neue Matches (saveReplay räumt ebenfalls auf) bleibt keine Aufzeichnung länger als zugesagt
+      await c.query("DELETE FROM match_replays WHERE created_at < now() - ($1 || ' days')::interval", [String(replayLimits().days)]);
+      const old = await c.query(
+        `SELECT id FROM users u WHERE guest AND created_at < now() - ($1 || ' seconds')::interval AND id <> ALL($2::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id) FOR UPDATE SKIP LOCKED`,
+        [String(GUEST_GRACE), [...busy]],
+      );
+      const ids = old.rows.map((r) => r.id as string);
+      if (ids.length) {
+        await c.query('UPDATE match_players SET name = $2 WHERE user_id = ANY($1::uuid[])', [ids, GONE]);
+        await c.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [ids]);
+      }
+      return { sessions, guests: ids.length };
+    });
+  }
   async saveMatch(r: MatchResult, extra: Map<number, SavedPlayer>, log: unknown) {
     const c = await this.pool.connect();
     try {
@@ -455,11 +633,16 @@ export class PgStore implements Store {
         'INSERT INTO matches (id, mode, ranked, map_id, season, winner, score1, score2, rounds, duration_sec, log) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING',
         [r.matchId, r.mode, r.ranked, r.mapId, (await this.season()).id, r.winner, r.score[0], r.score[1], r.rounds, r.durationSec, JSON.stringify(log ?? null)],
       );
+      // Wer sein Konto während des Matches gelöscht hat, steht nur noch als GONE darin (und das Match wird trotzdem gespeichert)
+      const ids = [...extra.values()].map((e) => e.userId).filter((x): x is string => !!x);
+      const alive = new Set((await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids])).rows.map((x) => x.id as string));
       for (const p of r.players) {
-        const e = extra.get(p.id);
+        const saved = extra.get(p.id);
+        const gone = !!saved?.userId && !alive.has(saved.userId);
+        const e = gone ? undefined : saved;
         await c.query(
           'INSERT INTO match_players (match_id, user_id, name, team, bot, won, kills, deaths, assists, hs, shots, hits, damage, mvps, abandoned, mmr_before, mmr_delta) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
-          [r.matchId, e?.userId ?? null, p.name, p.team, p.bot, r.winner === p.team, p.kills, p.deaths, p.assists, p.hs, p.shots, p.hits, p.damage, p.mvps, p.abandoned, e?.mmrBefore ?? null, e?.mmrDelta ?? null],
+          [r.matchId, e?.userId ?? null, gone ? GONE : p.name, p.team, p.bot, r.winner === p.team, p.kills, p.deaths, p.assists, p.hs, p.shots, p.hits, p.damage, p.mvps, p.abandoned, e?.mmrBefore ?? null, e?.mmrDelta ?? null],
         );
         if (r.ranked && e?.userId) await c.query('UPDATE users SET mmr = mmr + $2, ranked_matches = ranked_matches + 1 WHERE id = $1', [e.userId, e.mmrDelta ?? 0]);
       }
@@ -503,7 +686,8 @@ export class PgStore implements Store {
     const mmr = peak.rows[0]?.mmr as number | null | undefined;
     return { ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr) };
   }
-  async history(userId: string, limit: number) {
+  /** limit null = alle */
+  async history(userId: string, limit: number | null) {
     const r = await this.pool.query(
       `SELECT m.id, m.mode, m.ranked, m.map_id, m.winner, m.score1, m.score2, m.created_at, mp.team, mp.won, mp.kills, mp.deaths, mp.assists, mp.hs, mp.mmr_delta,
         EXISTS (SELECT 1 FROM match_replays v WHERE v.match_id = m.id) replay
@@ -530,7 +714,12 @@ export class PgStore implements Store {
   }
   async saveReplay(matchId: string, file: Uint8Array) {
     const { days, bytes } = replayLimits();
-    await this.pool.query('INSERT INTO match_replays (match_id, size, data) VALUES ($1,$2,$3) ON CONFLICT (match_id) DO NOTHING', [matchId, file.length, Buffer.from(file.buffer, file.byteOffset, file.length)]);
+    // Nicht speichern, wenn ein Mitspieler sein Konto inzwischen gelöscht hat: Sein Name stünde noch in der Aufzeichnung
+    await this.pool.query(
+      `INSERT INTO match_replays (match_id, size, data) SELECT $1, $2::int, $3::bytea
+       WHERE NOT EXISTS (SELECT 1 FROM match_players WHERE match_id = $1 AND user_id IS NULL AND NOT bot AND name = $4) ON CONFLICT (match_id) DO NOTHING`,
+      [matchId, file.length, Buffer.from(file.buffer, file.byteOffset, file.length), GONE],
+    );
     await this.pool.query("DELETE FROM match_replays WHERE created_at < now() - ($1 || ' days')::interval", [String(days)]);
     await this.pool.query('DELETE FROM match_replays WHERE match_id IN (SELECT match_id FROM (SELECT match_id, sum(size) OVER (ORDER BY created_at DESC, match_id) total FROM match_replays) x WHERE total > $1)', [bytes]);
   }
@@ -554,17 +743,20 @@ export class PgStore implements Store {
   }
   async setPenalty(userId: string, until: number, reason: string) {
     const r = await this.pool.query(
-      'INSERT INTO penalties (user_id, until, reason, count) VALUES ($1, to_timestamp($2/1000.0), $3, 1) ON CONFLICT (user_id) DO UPDATE SET until = EXCLUDED.until, reason = EXCLUDED.reason, count = penalties.count + 1 RETURNING count',
+      'INSERT INTO penalties (user_id, until, reason, count) SELECT id, to_timestamp($2/1000.0), $3, 1 FROM users WHERE id = $1 ON CONFLICT (user_id) DO UPDATE SET until = EXCLUDED.until, reason = EXCLUDED.reason, count = penalties.count + 1 RETURNING count',
       [userId, until, reason],
     );
-    return r.rows[0].count as number;
+    return (r.rows[0]?.count as number | undefined) ?? 0; // 0 = Konto gibt es nicht mehr
   }
   async recordAbandon(userId: string) {
     await this.pool.query('UPDATE users SET abandons = abandons + 1 WHERE id = $1', [userId]);
   }
   async saveReport(r: ReportRow) {
     await this.pool.query(
-      'INSERT INTO reports (match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8/1000.0))',
+      // Ein inzwischen gelöschtes Konto kann nicht mehr gemeldet werden; ein gelöschter Melder fällt nur weg
+      `INSERT INTO reports (match_id, reporter_id, target_id, target_name, reason, auto, metrics, created_at)
+       SELECT $1, (SELECT id FROM users WHERE id = $2::uuid), $3::uuid, $4, $5, $6, $7, to_timestamp($8/1000.0)
+       WHERE $3::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = $3::uuid)`,
       [r.matchId, r.reporterId, r.targetId, r.targetName, r.reason, r.auto, r.metrics === undefined ? null : JSON.stringify(r.metrics), r.at],
     );
   }

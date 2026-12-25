@@ -153,7 +153,7 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
       ) : !acc.me ? (
         <div className="center-box">
           <p>Für Online-Spiele brauchst du ein Konto oder einen Gastzugang.</p>
-          <LoginForm onDone={() => undefined} onError={nav.error} />
+          <LoginForm nav={nav} />
         </div>
       ) : (
         <>

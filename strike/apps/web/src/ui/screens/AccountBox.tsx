@@ -27,31 +27,37 @@ export function AccountBox({ nav }: { nav: Nav }) {
       <Button kind="ghost" onClick={() => setOpen(!open)} disabled={acc.server !== 'online'} testId="login-open" title={acc.server !== 'online' ? 'Server nicht erreichbar' : ''}>
         Anmelden
       </Button>
-      {open && <LoginForm onDone={() => setOpen(false)} onError={nav.error} />}
+      {open && <LoginForm onDone={() => setOpen(false)} nav={nav} />}
     </div>
   );
 }
 
-export function LoginForm({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
-  const [tab, setTab] = useState<'guest' | 'login' | 'register'>('guest');
+type Tab = 'guest' | 'login' | 'register' | 'recover';
+const SUBMIT: Record<Tab, string> = { guest: 'Als Gast spielen', login: 'Anmelden', register: 'Konto erstellen', recover: 'Neues Passwort setzen' };
+
+export function LoginForm({ onDone, nav }: { onDone?: () => void; nav: Nav }) {
+  const [tab, setTab] = useState<Tab>('guest');
   const [name, setName] = useState(settings.get().playerName);
+  const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const fresh = tab === 'register' || tab === 'recover';
   const submit = async () => {
     setErr('');
-    if (tab === 'register' && pw !== pw2) return setErr('Passwörter stimmen nicht überein');
+    if (fresh && pw !== pw2) return setErr('Passwörter stimmen nicht überein');
     setBusy(true);
     try {
       if (tab === 'guest') await account.guest(name);
       else if (tab === 'login') await account.login(name, pw);
-      else await account.register(name, pw);
+      else if (tab === 'register') await account.register(name, pw);
+      else await account.recover(name, code, pw);
       if (name && !settings.get().playerName) settings.set({ playerName: name });
-      onDone();
+      onDone?.();
     } catch (e) {
       setErr((e as Error).message);
-      onError((e as Error).message);
+      nav.error((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -67,19 +73,39 @@ export function LoginForm({ onDone, onError }: { onDone: () => void; onError: (m
     >
       <div className="tabs">
         {(['guest', 'login', 'register'] as const).map((t) => (
-          <button type="button" key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+          <button type="button" key={t} className={tab === t || (t === 'login' && tab === 'recover') ? 'active' : ''} onClick={() => setTab(t)}>
             {t === 'guest' ? 'Als Gast' : t === 'login' ? 'Anmelden' : 'Registrieren'}
           </button>
         ))}
       </div>
+      {tab === 'recover' && <p className="hint">Den Wiederherstellungscode hast du beim Registrieren bekommen. Danach erhältst du einen neuen.</p>}
       <input placeholder="Spielername (3–16 Zeichen)" value={name} onChange={(e) => setName(e.target.value)} maxLength={16} autoFocus data-testid="login-name" />
-      {tab !== 'guest' && <input type="password" placeholder="Passwort (mind. 8 Zeichen)" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={tab === 'login' ? 'current-password' : 'new-password'} />}
-      {tab === 'register' && <input type="password" placeholder="Passwort wiederholen" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />}
+      {tab === 'recover' && <input placeholder="Code, z. B. 7KQ2M-…" value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} autoComplete="off" spellCheck={false} data-testid="login-code" />}
+      {tab !== 'guest' && <input type="password" placeholder={tab === 'recover' ? 'Neues Passwort (mind. 8 Zeichen)' : 'Passwort (mind. 8 Zeichen)'} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={tab === 'login' ? 'current-password' : 'new-password'} />}
+      {fresh && <input type="password" placeholder="Passwort wiederholen" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />}
       {tab === 'guest' && <p className="hint">Gäste können Unranked und Zombie Escape spielen. Ranked erfordert ein registriertes Konto.</p>}
+      {tab !== 'login' && tab !== 'recover' && (
+        <p className="hint">
+          Es gelten die{' '}
+          <button type="button" className="link" onClick={() => nav.go('rules')}>
+            Spielregeln
+          </button>
+          . Was gespeichert wird, steht unter{' '}
+          <button type="button" className="link" onClick={() => nav.go('privacy')}>
+            Datenschutz
+          </button>
+          .
+        </p>
+      )}
       {err && <p className="error">{err}</p>}
       <Button type="submit" kind="primary" disabled={busy} testId="login-submit">
-        {busy ? '…' : tab === 'guest' ? 'Als Gast spielen' : tab === 'login' ? 'Anmelden' : 'Konto erstellen'}
+        {busy ? '…' : SUBMIT[tab]}
       </Button>
+      {tab === 'login' && (
+        <button type="button" className="link" onClick={() => setTab('recover')} data-testid="login-forgot">
+          Passwort vergessen?
+        </button>
+      )}
     </form>
   );
 }
