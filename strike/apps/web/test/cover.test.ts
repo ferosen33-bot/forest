@@ -6,17 +6,17 @@ import { addCover, addPartition, addPillar, coverKind, GeoBuf, solidGrate } from
 describe('Deckungsblöcke mit Detailmodell', () => {
   it('erkennt nur frei stehende, schlichte Blöcke an den Plätzen (je Map gezählt)', () => {
     const counts: Record<string, number> = {};
-    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline']) {
+    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium']) {
       const m = getMap(id);
       counts[id] = m.brushes.filter((b) => coverKind(b, m.brushes)).length;
       // Kisten, Container, Treppen, Stellvertreter und an Wände gebaute Blöcke bleiben unberührt
       for (const b of m.brushes) if (b.style && b.style !== 'plain') expect(coverKind(b, m.brushes)).toBeNull();
     }
-    expect(counts).toEqual({ dustfront: 2, ironworks: 0, neon: 7, frostline: 6 });
+    expect(counts).toEqual({ dustfront: 2, ironworks: 0, neon: 7, frostline: 6, terrarium: 2 });
   });
 
   it('Detailmodell bleibt innerhalb der Kollisionsbox (keine Optik ohne Kollision, keine unsichtbaren Wände)', () => {
-    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline']) {
+    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium']) {
       const m = getMap(id);
       for (const b of m.brushes) {
         const kind = coverKind(b, m.brushes);
@@ -85,7 +85,7 @@ describe('Deckungsblöcke mit Detailmodell', () => {
 
   it('undurchsichtige Gitterwände werden Blechwände innerhalb der Kollisionsbox; durchschießbare Gitter bleiben Gitter', () => {
     let n = 0;
-    for (const id of ['ironworks', 'frostline', 'neon']) {
+    for (const id of ['ironworks', 'frostline', 'neon', 'terrarium']) {
       const m = getMap(id);
       for (const b of m.brushes) {
         if (b.mat === 'metal_grate' && b.shootThrough) expect(solidGrate(b)).toBe(false);

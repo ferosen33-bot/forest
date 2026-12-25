@@ -35,19 +35,19 @@ describe('Bergkette (Frostline-Kulisse)', () => {
   });
 });
 
-describe('Vorab berechnete Berge (tools/backdrop/mountains.ts)', () => {
-  const file = path.resolve(__dirname, '../public/assets/backdrop/frostline.json');
+describe.each([['frostline', 'arctic'], ['terrarium', 'garden']] as const)('Vorab berechnete Berge (tools/backdrop/mountains.ts): %s', (id, theme) => {
+  const file = path.resolve(__dirname, `../public/assets/backdrop/${id}.json`);
   const f = JSON.parse(fs.readFileSync(file, 'utf8')) as MountainFile;
   const raw = Buffer.from(f.heights, 'base64');
   const h = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
-  const B = getMap('frostline').bounds;
+  const B = getMap(id).bounds;
   const half = Math.max(B.max.x - B.min.x, B.max.z - B.min.z) / 2;
 
   it('Datei passt zu Map, Ring und Wahrzeichen und bleibt unter 5 MB', () => {
     expect([f.r0, f.r1]).toEqual([half + MOUNTAIN_RING.inner, half + MOUNTAIN_RING.outer]);
     expect([f.segments, f.rings]).toEqual([MOUNTAIN_RING.segments, MOUNTAIN_RING.rings]);
     expect(h.length).toBe((f.segments + 1) * (f.rings + 1));
-    const lm = landmarkPlacement('arctic', 0, 0)!;
+    const lm = landmarkPlacement(theme, 0, 0)!;
     expect(f.open).toBeCloseTo(Math.atan2(lm.z, lm.x), 2);
     expect(fs.statSync(file).size).toBeLessThan(5e6);
     expect(Buffer.from(f.image.slice(0, 8), 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));

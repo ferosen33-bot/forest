@@ -99,7 +99,7 @@ export function findStalls(frames: number[], notes: FrameNote[]): Stall[] {
   return out;
 }
 
-export const BENCH_MAPS = ['dustfront', 'ironworks', 'neon', 'frostline'] as const;
+export const BENCH_MAPS = ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium'] as const;
 const EYE = 1.7;
 
 /** Wegpunkte als dichte Linie in Augenhöhe (Navigationsraster, geglättet). Deterministisch je Map. */

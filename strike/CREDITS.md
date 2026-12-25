@@ -55,6 +55,9 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 | wall_sheet (Blechfassaden, entfärbt) | Box Profile Metal Sheet | Amal Kumar |
 | wall_brick (Ziegelfassaden) | Factory Brick | Rob Tuytel |
 | wall_board (Sichtbeton) | Concrete Layers 02 | Rob Tuytel |
+| basalt (Fels im Terrarium) | Mossy Rock | Rob Tuytel |
+| forest (Waldboden im Terrarium) | Forest Ground 01 | Rob Tuytel |
+| larch (Lärchenschalung im Terrarium) | Wooden Planks | Dario Barresi, Charlotte Baglioni |
 | under_brick_tan (Mauerwerk unter Putz) | Brick Wall 02 | Dimitrios Savva |
 | under_brick_old (Mauerwerk unter Putz) | Red Brick Plaster Patch 02 | Rob Tuytel |
 | under_rust (Rost unter Lack) | Rust Coarse 01 | Dimitrios Savva, Rico Cilliers |
@@ -79,6 +82,7 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | storm (WHITEOUT) | Kloofendal Overcast (Pure Sky) | Greg Zaal |
 | training | Autumn Field (Pure Sky) | Jarod Guest, Sergej Majboroda |
 | outbreak | Belfast Sunset (Pure Sky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
+| garden (TERRARIUM) | Sunflowers (Pure Sky) | Jarod Guest, Sergej Majboroda |
 | ruins | Overcast Soil (Pure Sky) | Jarod Guest, Sergej Majboroda |
 
 ## Waffenmodelle – Sketchfab-Autoren (CC BY 4.0)
@@ -203,13 +207,20 @@ bei Hydrant und Mülltonne wird nur je eine der zwei Varianten im Original verwe
 | Mammutskelett (`mammoth`, Frostline) | „Mammuthus primigenius (Blumbach)“ | The Smithsonian Institution (https://sketchfab.com/Smithsonian) | CC0 | https://sketchfab.com/3d-models/mammuthus-primigenius-blumbach-229976b3db4646b39c44e57a7e3d8744 |
 | Tauchboot (`submarine`, Frostline) | „Atlantic Explorer Submarine(glb)“ | JosephWPugsley (https://sketchfab.com/JosephWPugsley) | CC BY 4.0 | https://sketchfab.com/3d-models/atlantic-explorer-submarineglb-f1645a6ec3b54e81aed7b2c105cdd6e2 |
 | Alter Generator (`oldgen`, Frostline) | „Old diesel generator“ | Оrрндп ЯТG (https://sketchfab.com/orphanrtg) | CC BY 4.0 | https://sketchfab.com/3d-models/old-diesel-generator-aac2770d7c524c50a237d105111e4e5f |
-| Mikroskope (`microscope`, Frostline) | „FMB_Microscope_01“ | FreeMeshBase (https://sketchfab.com/FreeMeshBase) | CC BY 4.0 | https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085 |
+| Mikroskope (`microscope`, Frostline, Terrarium) | „FMB_Microscope_01“ | FreeMeshBase (https://sketchfab.com/FreeMeshBase) | CC BY 4.0 | https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085 |
 | Alte Straßenbahn (`tram`, Outbreak) | „[Free] Soviet tram x-series“ | Net Med (net_3d) | CC BY 4.0 | https://sketchfab.com/3d-models/dd4aeab12b4b4c3891156d7662b79cc2 |
 | U-Bahn-Wagen (`metrocar`, Outbreak) | „Subway Car“ | Dreadler | CC BY 4.0 | https://sketchfab.com/3d-models/fbcfe59ea734400a9b98b796d7135da1 |
 | Karussell (`carousel`, Outbreak) | „Merry Go Round“ | w4dek | CC BY 4.0 | https://sketchfab.com/3d-models/f8ec714902244654be4bd05c032e7ceb |
 | Dampflok (`steamloco`, Last Train) | „BR52 Steam Locomotive Animation“ | Ryan.Qin | CC BY 4.0 | https://sketchfab.com/3d-models/852f498c26ee457d933f7fbeeb50c8ab |
 | Wasserturm (`watertower`, Last Train) | „Old Water Tower Environment“ | mapleaber | CC BY 4.0 | https://sketchfab.com/3d-models/3791b41608f842a3ab766b1763ebc3bd |
 | Flugzeugwrack mit abgerissener Tragfläche (`wreck`, `wreckwing`, Whiteout; das heile Modell ist zerlegt und verbogen) | „Ilyushin Il-14N“ | 42manako | CC BY 4.0 | https://sketchfab.com/3d-models/8fae02999b384793b368e240161b4e99 |
+| Urwaldbäume (Terrarium; `jungletree`, auf 12,6 m skaliert, vereinfacht, Lianen auf Kopfhöhe entfernt; `tools/assets/convert_garden.mjs`) | „Tree GN“ | TechArtBGN | CC BY 4.0 | https://sketchfab.com/3d-models/tree-gn-40da979cb23f492583ec89c4196cff4e |
+| Palmen, Bananenstauden, Monstera und Farne (Terrarium; `flora`: Pflanzen einzeln herausgelöst; `tools/assets/convert_garden.mjs`) | „Tropical Plants Pack M02P“ | MozzarellaARC | CC BY 4.0 | https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0 |
+| Efeu (Terrarium; `flora`: `ivy`, als hängende Pflanze ausgerichtet; `tools/assets/convert_garden.mjs`) | „Ivy“ | Daniel Gryningstjerna | CC BY 4.0 | https://sketchfab.com/3d-models/ivy-d8991bd2a8c84e96b15a721a833bd4c3 |
+| Taro (Terrarium; `flora`: `taro`; `tools/assets/convert_garden.mjs`) | „Taro“ | The_Structure_World | CC BY 4.0 | https://sketchfab.com/3d-models/taro-3c9390ddb8c04387afa22241ada26a7b |
+| Elefantenohr (Terrarium; `flora`: `alocasia`; `tools/assets/convert_garden.mjs`) | „Elephant Ear Plant“ | BANDANNA (https://sketchfab.com/BAND_ANNA) | CC BY 4.0 | https://sketchfab.com/3d-models/elephant-ear-plant-9cd6cf1553844d4999530f8916991cef |
+| Bromelien (Terrarium; `flora`: `bromeliad`, vereinfacht; `tools/assets/convert_garden.mjs`) | „BROMELIADS PLANTS“ | wasis007 | CC BY 4.0 | https://sketchfab.com/3d-models/bromeliads-plants-0930b42ec567469b8cdeaa93d37c9f06 |
+| Salat (Terrarium; `flora`: `lettuce`, im Spiel eingefärbt; `tools/assets/convert_garden.mjs`) | „Lettuce“ | SirWyrm (https://sketchfab.com/SirWyrm) | CC BY 4.0 | https://sketchfab.com/3d-models/lettuce-1dfd949d61ae4d378d7c65571746f693 |
 | Metallspind (`locker`) | „Metal Cabinet (Low Poly)“ | Berk Gedik (https://sketchfab.com/berkgedik) | CC BY 4.0 | https://sketchfab.com/3d-models/metal-cabinet-low-poly-1053729ad9d24d71a578622251f76deb |
 | Rettungshubschrauber (`heli`, ZE Outbreak, Frostline) | „Rescue Helicopter free low poly model“ | blueskinrulez | CC BY 4.0 | https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f (glTF-Spiegel auf OpenGameArt, hochgeladen von brylie: https://opengameart.org/node/82169) |
 | Kesselwagen (`railtank`, ZE Last Train) | „Graffiti Railway Tank“ | Yaroslav Dubovikov | CC BY 4.0 | https://sketchfab.com/models/dda4e35b3d0444ce837f6db3819bd2a0 |
@@ -342,7 +353,14 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Explosionen | „M224 Mortar Firing Close 03“ (426161) | Nanashi | CC BY 3.0 |
 | Explosionen (Druckwelle) | „explosion_high_to_low_2.wav“ (402005); „explosion_mid_fuse_1.wav“ (402011) | eardeer | CC BY 3.0 |
 | Brandgranate | „Designed Fire - Impacts - Complex“ (421881) | GregorQuendel | CC BY 3.0 |
-| Rauchgranate, Feuer löschen | „Hissing.m4a“ (415287) | TheScarlettWitch89 | CC BY 3.0 |
+| Rauchgranate, Feuer löschen, Bewässerungsnebel (Terrarium) | „Hissing.m4a“ (415287) | TheScarlettWitch89 | CC BY 3.0 |
+| Terrarium: Schott fährt | „Estlack_liftB_4.aif“ (118718) | estlacksensory | CC BY 3.0 |
+| Terrarium: Schott schlägt zu | „big-gate-close.wav“ (339369) | newagesoup | CC BY 3.0 |
+| Terrarium: Bewässerungsnebel | „porto_morning_lawn_sprinklers_09.wav“ (75972) | mhusinsky | CC BY 3.0 |
+| Terrarium: Insekten im Regenwald | „Insecte-amb nuit(st).aif“ (34647) | roubignolle | CC BY 3.0 |
+| Terrarium: Regenwald | „friofrioamazonas.mp3“ (13738) | reinsamba | CC BY 3.0 |
+| Terrarium: Ruf des Peitschenvogels | „Eastern Whipbird - Psophodes Olivaceus.wav“ (38573) | digifishmusic | CC BY 3.0 |
+| Terrarium: Stirnvögel und Papageien | „saz_green_oropendola.wav“ (100039); „saz_parrots.wav“ (100248) | soundbytez | CC BY 3.0 |
 | Treffer am Körper | „Impacts_Splatter_Pineapple_001.wav“ (204026) | duckduckpony | CC BY 3.0 |
 | Messertreffer, Zombie-Hieb | „Flesh Bite.wav“ (400174) | jgriffie919 | CC BY 3.0 |
 | Kopfschuss | „23) Sword impact“ (427257) | GET_Accel | CC BY 3.0 |
@@ -356,10 +374,17 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
 | Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
+| Terrarium: Tür der Magnetbahn, Schott | „train door open 2a (no beeping)“ (341328) | Yoyodaman234 | CC0 |
+| Terrarium: Sprühnebel | „Spray 3.wav“ (164685) | Adam_N | CC0 |
+| Terrarium: Magnetbahn | „S-Bahn Train 1“ (380679) | simgo | CC0 |
+| Terrarium: Wasserfall | „torrential1.wav“ (395105) | AGC66 | CC0 |
+| Terrarium: Wasserfall | „Waterfall.wav“ (250943) | mas123456 | CC0 |
+| Terrarium: Vogelstimmen | „Forest Birds singing“ (427085) | Maxyspb | CC0 |
+| Terrarium: Vogelstimmen | „SOKOLOFF_Anastasia_2018_Birds.wav“ (426953) | iut_Paris8 | CC0 |
 | Last Train: Dampfpfeife der Lok | „Steam Whistle.mp3“ (71778) | Bidone | CC0 |
-| Last Train und Outbreak: Tor bricht auf, Container schlägt auf, Seil reißt | „Steel_Disk_Bang_Multiple.wav“ (340583); „Steel_On_Steel_Impacts_Many.wav“ (340493); „Steel_Disk_Scrape_3.wav“ (340606) | mickyman5000 | CC0 |
+| Last Train und Outbreak: Tor bricht auf, Container schlägt auf, Seil reißt; Terrarium: Schott schlägt zu | „Steel_Disk_Bang_Multiple.wav“ (340583); „Steel_On_Steel_Impacts_Many.wav“ (340493); „Steel_Disk_Scrape_3.wav“ (340606) | mickyman5000 | CC0 |
 | Outbreak: ächzende Brücke | „Moaning Chair.aif“ (175410) | Housed1J | CC0 |
-| Outbreak: ächzende Brücke | „cemeterygate16.aif“ (399449) | celadon_noise | CC0 |
+| Outbreak: ächzende Brücke; Terrarium: Schott | „cemeterygate16.aif“ (399449) | celadon_noise | CC0 |
 | Outbreak: ächzende Brücke | „rusty creak 1.wav“ (274085) | sforsman | CC0 |
 | Outbreak: Brückenteile fallen in den Fluss | „Big Splash.wav“ (316744) | Bird_man | CC0 |
 | Outbreak: Brückenteile fallen in den Fluss | „SPLASH.wav“ (9508) | petenice | CC0 |

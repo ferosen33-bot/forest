@@ -3,8 +3,8 @@ import { getMap } from '@strike/shared';
 import { landmarkPlacement } from '../src/game/render/landmarks';
 
 describe('Wahrzeichen', () => {
-  it('stehen bei allen vier Bomben-Maps weit außerhalb der Spielfläche (keine Kollision nötig)', () => {
-    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline']) {
+  it('stehen bei allen Bomben-Maps weit außerhalb der Spielfläche (keine Kollision nötig)', () => {
+    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium']) {
       const m = getMap(id);
       const b = m.bounds;
       const p = landmarkPlacement(m.theme, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2);

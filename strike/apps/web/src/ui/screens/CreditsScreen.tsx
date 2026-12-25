@@ -105,13 +105,20 @@ const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Etagenbetten (Frostline)', 'Bunk Bed', 'neverfollow81', 'https://sketchfab.com/3d-models/bunk-bed-3ddab7a93381496eba3c36677e777912'],
   ['Tauchboot (Frostline)', 'Atlantic Explorer Submarine(glb)', 'JosephWPugsley', 'https://sketchfab.com/3d-models/atlantic-explorer-submarineglb-f1645a6ec3b54e81aed7b2c105cdd6e2'],
   ['Alter Generator (Frostline)', 'Old diesel generator', 'Оrрндп ЯТG', 'https://sketchfab.com/3d-models/old-diesel-generator-aac2770d7c524c50a237d105111e4e5f'],
-  ['Mikroskope (Frostline)', 'FMB_Microscope_01', 'FreeMeshBase', 'https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085'],
+  ['Mikroskope (Frostline, Terrarium)', 'FMB_Microscope_01', 'FreeMeshBase', 'https://sketchfab.com/3d-models/fmb-microscope-01-b9645ae0f9f64dc6bd0ab19d8ad24085'],
   ['Straßenbahn (Outbreak)', '[Free] Soviet tram x-series', 'Net Med (net_3d)', 'https://sketchfab.com/3d-models/dd4aeab12b4b4c3891156d7662b79cc2'],
   ['U-Bahn-Wagen (Outbreak)', 'Subway Car', 'Dreadler', 'https://sketchfab.com/3d-models/fbcfe59ea734400a9b98b796d7135da1'],
   ['Karussell (Outbreak)', 'Merry Go Round', 'w4dek', 'https://sketchfab.com/3d-models/f8ec714902244654be4bd05c032e7ceb'],
   ['Dampflok (Last Train)', 'BR52 Steam Locomotive Animation', 'Ryan.Qin', 'https://sketchfab.com/3d-models/852f498c26ee457d933f7fbeeb50c8ab'],
   ['Wasserturm (Last Train)', 'Old Water Tower Environment', 'mapleaber', 'https://sketchfab.com/3d-models/3791b41608f842a3ab766b1763ebc3bd'],
   ['Flugzeugwrack (Whiteout, Modell verändert)', 'Ilyushin Il-14N', '42manako', 'https://sketchfab.com/3d-models/8fae02999b384793b368e240161b4e99'],
+  ['Urwaldbäume (Terrarium)', 'Tree GN', 'TechArtBGN', 'https://sketchfab.com/3d-models/tree-gn-40da979cb23f492583ec89c4196cff4e'],
+  ['Palmen, Bananenstauden, Monstera und Farne (Terrarium)', 'Tropical Plants Pack M02P', 'MozzarellaARC', 'https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0'],
+  ['Efeu (Terrarium)', 'Ivy', 'Daniel Gryningstjerna', 'https://sketchfab.com/3d-models/ivy-d8991bd2a8c84e96b15a721a833bd4c3'],
+  ['Taro (Terrarium)', 'Taro', 'The_Structure_World', 'https://sketchfab.com/3d-models/taro-3c9390ddb8c04387afa22241ada26a7b'],
+  ['Elefantenohr (Terrarium)', 'Elephant Ear Plant', 'BANDANNA', 'https://sketchfab.com/3d-models/elephant-ear-plant-9cd6cf1553844d4999530f8916991cef'],
+  ['Bromelien (Terrarium)', 'BROMELIADS PLANTS', 'wasis007', 'https://sketchfab.com/3d-models/bromeliads-plants-0930b42ec567469b8cdeaa93d37c9f06'],
+  ['Salat (Terrarium)', 'Lettuce', 'SirWyrm', 'https://sketchfab.com/3d-models/lettuce-1dfd949d61ae4d378d7c65571746f693'],
 ];
 
 /** Geräusche unter CC BY 3.0 (Freesound, bezogen aus dem Datensatz FSD50K) */
@@ -129,7 +136,7 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Explosionen', 'M224 Mortar Firing Close 03', 'Nanashi', 'https://freesound.org/s/426161/'],
   ['Explosionen (Druckwelle)', 'explosion_high_to_low_2.wav (+1)', 'eardeer', 'https://freesound.org/s/402005/'],
   ['Brandgranate', 'Designed Fire - Impacts - Complex', 'GregorQuendel', 'https://freesound.org/s/421881/'],
-  ['Rauchgranate, Feuer löschen', 'Hissing.m4a', 'TheScarlettWitch89', 'https://freesound.org/s/415287/'],
+  ['Rauchgranate, Feuer löschen, Bewässerungsnebel (Terrarium)', 'Hissing.m4a', 'TheScarlettWitch89', 'https://freesound.org/s/415287/'],
   ['Treffer am Körper', 'Impacts_Splatter_Pineapple_001.wav', 'duckduckpony', 'https://freesound.org/s/204026/'],
   ['Messertreffer, Zombie-Hieb', 'Flesh Bite.wav', 'jgriffie919', 'https://freesound.org/s/400174/'],
   ['Kopfschuss', '23) Sword impact', 'GET_Accel', 'https://freesound.org/s/427257/'],
@@ -140,6 +147,13 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Schwerer Zombie', 'SRSFX_LargeBeast_LongGrunts.wav', 'StephenSaldanha', 'https://freesound.org/s/186673/'],
   ['Zombie-Knurren (hoch)', 'Creature2.mp3', 't000lish', 'https://freesound.org/s/126731/'],
   ['Zombie stirbt', 'Dying Breath', 'qubodup', 'https://freesound.org/s/169747/'],
+  ['Schott fährt (Terrarium)', 'Estlack_liftB_4.aif', 'estlacksensory', 'https://freesound.org/s/118718/'],
+  ['Schott schlägt zu (Terrarium)', 'big-gate-close.wav', 'newagesoup', 'https://freesound.org/s/339369/'],
+  ['Bewässerung (Terrarium)', 'porto_morning_lawn_sprinklers_09.wav', 'mhusinsky', 'https://freesound.org/s/75972/'],
+  ['Insekten im Regenwald (Terrarium)', 'Insecte-amb nuit(st).aif', 'roubignolle', 'https://freesound.org/s/34647/'],
+  ['Regenwald (Terrarium)', 'friofrioamazonas.mp3', 'reinsamba', 'https://freesound.org/s/13738/'],
+  ['Peitschenvogel (Terrarium)', 'Eastern Whipbird - Psophodes Olivaceus.wav', 'digifishmusic', 'https://freesound.org/s/38573/'],
+  ['Stirnvögel und Papageien (Terrarium)', 'saz_green_oropendola.wav (+1)', 'soundbytez', 'https://freesound.org/s/100039/'],
 ];
 
 function CreditTable({ rows }: { rows: typeof WEAPONS }) {
@@ -239,6 +253,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>
             Einschläge, Schritte, Explosionen, Ausrüstung, Menüklicks (freesound.org aus FSD50K): Anthousai, Bini_trns, coolguy244e, derjuli, eardeer, Ephisus, giddster, GiocoSound, hintringer, ihitokage, KieranKeegan, kyles, ldezem, lensflare8642, meggiepie, monte32, morganpurkis, newagesoup, nicktermer, Ownederd, qubodup, s-cheremisinov, SpeedY, sturmankin, Timmeh515, waxsocks, XiiiSamples
           </li>
+          <li>Klang von Terrarium (freesound.org aus FSD50K): Adam_N, AGC66, celadon_noise, iut_Paris8, mas123456, Maxyspb, mickyman5000, simgo, Yoyodaman234</li>
           <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
           <li>
             Funksprüche: künstlich erzeugte Stimme (Sprachsynthese Piper mit den Stimmen „Thorsten-Voice“ von Thorsten Müller), mit Funkfilter bearbeitet –

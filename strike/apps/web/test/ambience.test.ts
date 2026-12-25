@@ -6,7 +6,7 @@ import { AMBIENCE_PRESETS, enclosure, enclosureFilter } from '../src/game/audio/
 import { AMBIENCE_MANIFEST } from '../src/game/audio/ambienceManifest.gen';
 
 const PUB = join(__dirname, '../public/assets');
-const THEMES: ThemeId[] = ['desert', 'industrial', 'neon', 'arctic', 'training', 'outbreak', 'ruins'];
+const THEMES: ThemeId[] = ['desert', 'industrial', 'neon', 'arctic', 'training', 'outbreak', 'ruins', 'garden'];
 
 describe('Umgebungsatmo: Daten', () => {
   it('jedes Thema hat mindestens eine Fläche, alle Verweise existieren im Manifest', () => {

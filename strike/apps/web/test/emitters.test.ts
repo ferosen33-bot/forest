@@ -14,7 +14,7 @@ describe('Klangquellen an Map-Objekten', () => {
     for (const info of MAPS) {
       const map = getMap(info.id);
       for (const e of mapEmitters(map)) {
-        const near = map.decor.some((d) => Math.hypot(d.pos.x - e.pos.x, d.pos.z - e.pos.z) < 0.01 && Math.abs(d.pos.y - e.pos.y) < 3);
+        const near = map.decor.some((d) => Math.hypot(d.pos.x - e.pos.x, d.pos.z - e.pos.z) < 0.01 && Math.abs(d.pos.y - e.pos.y) < (e.kind === 'jungle' ? 6 : 3)) // Regenwald: im Raum unter der Kuppel;
         expect(near, `${info.id} ${e.kind}`).toBe(true);
       }
     }
@@ -26,6 +26,9 @@ describe('Klangquellen an Map-Objekten', () => {
     expect(count('neon').ac).toBe(3);
     expect(count('frostline').radar).toBe(1);
     expect(count('ironworks').steam).toBe(3);
+    // Terrarium: Wasserfall und Regenwald; den Zug bringt die Darstellung mit
+    expect(count('terrarium')).toMatchObject({ water: 2, jungle: 1 });
+    expect(count('terrarium').maglev).toBeUndefined();
   });
 
   it('deterministisch', () => {

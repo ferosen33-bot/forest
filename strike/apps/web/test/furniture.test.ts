@@ -5,7 +5,7 @@ import { getMap, INTERIOR_PROPS, type InteriorKind } from '@strike/shared';
 import { furnish, FURNITURE_PARTS, isInterior, PART_SIZE } from '../src/game/render/furniture';
 import { propsFor, type PropId } from '../src/game/render/props';
 
-const MAPS = ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout'];
+const MAPS = ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium', 'ze_outbreak', 'ze_lasttrain', 'ze_whiteout'];
 
 describe('Regale, Spinde und Werkbänke', () => {
   it('Maße stimmen mit den Modelldateien überein', () => {

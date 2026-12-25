@@ -130,7 +130,7 @@ describe('Teamspiel: Angriffspläne', () => {
 
   it('Wurfstellen: Rauch und Blendgranate kommen von dort wirklich an; gesucht wird in kleinen Schritten', async () => {
     const { lineups, siteRoutes, simulateThrow, planThrow } = { ...(await import('../src/sim/lineups')), ...(await import('../src/sim/routes')), ...(await import('../src/sim/botNades')) };
-    for (const map of ['dustfront', 'ironworks', 'neon', 'frostline']) {
+    for (const map of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium']) {
       const { sim, mode } = match(map, 3);
       expect(lineups(sim, 0, 0)).toBe(null); // noch nichts berechnet
       const all = () => sim.map.bombsites.flatMap((_, si) => siteRoutes(sim.map, sim.nav, si).map((_r, ri) => lineups(sim, si, ri)));

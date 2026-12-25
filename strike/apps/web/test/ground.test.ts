@@ -52,7 +52,7 @@ describe('Bodendetails', () => {
   });
 
   it('Kleinkram: auf jeder Spiel-Map vorhanden, Sorten passend zum Thema', () => {
-    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'ze_outbreak']) expect(planGround(getMap(id)).litter.length, id).toBeGreaterThan(80);
+    for (const id of ['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium', 'ze_outbreak']) expect(planGround(getMap(id)).litter.length, id).toBeGreaterThan(80);
     const kinds = (id: string) => new Set(planGround(getMap(id)).litter.map((l) => l.kind));
     expect(kinds('neon').has('can')).toBe(true);
     expect(kinds('dustfront').has('stone')).toBe(true);

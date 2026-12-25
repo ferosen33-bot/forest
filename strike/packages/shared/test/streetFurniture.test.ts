@@ -4,7 +4,7 @@ import { STREET_PROPS, type StreetPropKind } from '../src/world/types';
 
 /** Straßenmobiliar an den Gehwegen (MapBuilder.streetFurniture) */
 describe('Straßenmobiliar', () => {
-  for (const id of ['dustfront', 'neon', 'frostline', 'ze_outbreak']) {
+  for (const id of ['dustfront', 'neon', 'frostline', 'terrarium', 'ze_outbreak']) {
     const m = getMap(id);
     const items = m.decor.filter((d) => d.kind in STREET_PROPS);
     it(`${id}: Gegenstände gesetzt, jeder mit Kollision in Modellgröße`, () => {

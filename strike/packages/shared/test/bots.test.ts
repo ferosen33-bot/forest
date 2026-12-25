@@ -58,7 +58,7 @@ describe('Bots: Spielablauf', () => {
 });
 
 describe('Bots: Bewegung', () => {
-  it.each(['dustfront', 'ironworks', 'neon', 'frostline'])('%s: Bots springen nicht grundlos und bleiben nicht an Kanten hängen', (mapId) => {
+  it.each(['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium'])('%s: Bots springen nicht grundlos und bleiben nicht an Kanten hängen', (mapId) => {
     const sim = new Simulation({ mode: 'casual', mapId, seed: 3, botSkill: 0.55, skipWarmup: true });
     for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
     const keys = new Map<number, number>();

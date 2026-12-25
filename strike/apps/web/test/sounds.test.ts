@@ -67,15 +67,19 @@ describe('Spielklänge', () => {
     for (const n of new Set(played)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
     expect(SOUND_MANIFEST.clips.steam_whistle.count).toBe(2);
     for (const n of ['bridge_creak', 'ice_crack']) expect(SOUND_MANIFEST.clips[n].count, n).toBe(3);
-    for (const n of ['carousel_loop', 'rail_loop']) {
+    for (const n of ['carousel_loop', 'rail_loop', 'maglev_loop', 'water_loop', 'jungle_loop']) {
       const c = SOUND_MANIFEST.clips[n];
       expect(c.loop, n).toBeGreaterThan(3);
       expect(0.1 + c.loop!, n).toBeLessThanOrEqual(c.slot);
     }
   });
 
-  it('zusammen unter 12 MB', () => {
-    const sum = [...new Set(all.map(([, s]) => s.file))].reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
+  it('zusammen unter 12 MB; der Klang von Terrarium lädt nur dort und bleibt unter 2 MB', () => {
+    const garden = SOUND_MANIFEST.clips.gate_move.file;
+    expect(src).toMatch(/if \(c\.file !== GARDEN_PACK\) files\.add/);
+    for (const n of ['gate_shut', 'switch', 'mist', 'maglev_loop', 'water_loop', 'jungle_loop', 'jungle_call']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(garden);
+    expect(statSync(join(PUB, garden)).size).toBeLessThan(2e6);
+    const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => f !== garden).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });
 });

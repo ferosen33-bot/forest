@@ -114,7 +114,7 @@ describe('Fenster der Hauswände', () => {
     expect(log.length).toBeLessThan(6);
   });
 
-  it.each(['dustfront', 'ironworks', 'neon', 'frostline'])('%s: Einschlag auf der Wand findet das gezeichnete Fenster', (id) => {
+  it.each(['dustfront', 'ironworks', 'neon', 'frostline', 'terrarium'])('%s: Einschlag auf der Wand findet das gezeichnete Fenster', (id) => {
     const map = getMap(id);
     const f = facadeGeometry(map, 1);
     expect(f.panes.length).toBeGreaterThan(300);
