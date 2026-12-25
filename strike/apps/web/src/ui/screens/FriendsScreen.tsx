@@ -6,6 +6,7 @@ import { settings } from '../../settings';
 import { useSettings } from './LoadoutScreen';
 import { Button, Panel, Select, Slider, Spinner } from '../common';
 import type { Nav } from '../App';
+import { usePrefetchedMap } from '../usePrefetchedMap';
 
 const SKILLS = [
   { value: '0.3', label: 'Leicht' },
@@ -22,8 +23,8 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const [room, setRoom] = useState<RoomLike | null | undefined>(undefined);
   const [peers, setPeers] = useState<readonly RoomPeer[]>([]);
   const [mode, setMode] = useState<FriendsMode>('casual');
-  const [map, setMap] = useState('dustfront');
-  const [zeMap, setZeMap] = useState('ze_outbreak');
+  const [map, setMap] = usePrefetchedMap('dustfront');
+  const [zeMap, setZeMap] = usePrefetchedMap('ze_outbreak', false);
   const [size, setSize] = useState(3);
   const [zeBots, setZeBots] = useState(6);
   const [skill, setSkill] = useState('0.55');

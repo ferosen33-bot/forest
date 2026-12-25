@@ -1,4 +1,4 @@
-import { Benchmark, benchPath, type BenchResult } from './benchmark';
+import { Benchmark, benchPath, loadStats, type BenchResult } from './benchmark';
 import * as THREE from 'three';
 import {
   BTN,
@@ -233,6 +233,8 @@ export class Game {
   /** Leistungstest (nur offline): feste Kamerafahrt */
   private bench: Benchmark | null = null;
   private benchMapId = '';
+  /** Dauer des letzten Ladebildschirms */
+  private loadMs = 0;
   private deadSince = 0;
   /** eigene Abschüsse in dieser Runde bzw. seit dem letzten Einstieg */
   private kills = 0;
@@ -412,6 +414,7 @@ export class Game {
 
   private loadMap(mapId: string, keepState: boolean) {
     this.mapLoadToken++;
+    this.loadMs = -performance.now();
     this.hud.set({ loading: true });
     // Altes aufräumen
     if (this.mapR) {
@@ -592,7 +595,9 @@ export class Game {
       // Licht und Gegenstände müssen in der Szene stehen: Lampenzahl und Lichtraster gehören zum Shader
       const ready = Promise.allSettled([gi, mapR.ready]).then(() => (token === this.mapLoadToken ? this.warmShaders() : undefined));
       await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
-      if (token === this.mapLoadToken) this.hud.set({ loading: false });
+      if (token !== this.mapLoadToken) return;
+      this.loadMs += performance.now();
+      this.hud.set({ loading: false });
     });
   }
 
@@ -1658,6 +1663,7 @@ export class Game {
         viewport: `${this.canvas.clientWidth}×${this.canvas.clientHeight} @${window.devicePixelRatio || 1}x`,
         profile: this.s.profile,
         hz: refreshMeter.hz,
+        load: loadStats(this.loadMs, performance.getEntriesByType('resource') as PerformanceResourceTiming[]),
       });
       try {
         const key = 'strike.bench.v1';

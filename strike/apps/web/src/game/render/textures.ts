@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { MaterialId, ThemeId } from '@strike/shared';
-import type { WallSkin } from './walls';
+import type { MapDef, MaterialId, ThemeId } from '@strike/shared';
+import { WALL_SKINS, type WallSkin } from './walls';
 import { PHOTO_TEXTURES } from './assetManifest.gen';
 import { loadTexture } from './assets';
 
@@ -883,6 +883,18 @@ export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, qua
   weathering(m, id, quality, under);
   matCache.set(key, m);
   return m;
+}
+
+/** Beginnt die Foto-Texturen der Böden und Wände einer Map zu laden, ohne Materialien anzulegen (Vorladen im Menü) */
+export function prefetchSurfaces(map: MapDef, quality: 'low' | 'high') {
+  const an = quality === 'high' ? 8 : 4, skins = WALL_SKINS[map.theme] ?? {};
+  const set = (key: string) => PHOTO_TEXTURES[key] && (loadTexture(`textures/${key}_col.jpg`, true, an), loadTexture(`textures/${key}_nrm.jpg`, false, an), loadTexture(`textures/${key}_arm.jpg`, false, an));
+  for (const id of new Set(map.brushes.map((b) => b.mat))) {
+    const photo = PHOTO[id], skin = skins[id];
+    if (photo) set(photo.key);
+    if (skin) set(skin.tex);
+    if (skin?.under && quality === 'high') loadTexture(`textures/${skin.under}_col.jpg`, true, an), loadTexture(`textures/${skin.under}_nr.jpg`, false, an);
+  }
 }
 
 /** Text-Textur (Schilder, Callouts, Bombsite-Marker). */

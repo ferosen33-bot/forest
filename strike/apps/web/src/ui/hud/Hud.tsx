@@ -3,7 +3,7 @@ import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseR
 import type { Game } from '../../game/Game';
 import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
-import { benchText } from '../../game/benchmark';
+import { benchText, loadText } from '../../game/benchmark';
 import { initials } from '../../game/teamColors';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
@@ -1071,6 +1071,12 @@ function BenchOverlay({ game, bench }: { game: Game; bench: NonNullable<ReturnTy
         <br />
         Spielcode Ø {r.cpuAvgMs} ms · Grafikkarte {r.gpuAvgMs === null ? 'nicht messbar' : `Ø ${r.gpuAvgMs} ms`} · Bildschirm {r.hz} Hz
         <br />
+        {r.load && (
+          <>
+            {loadText(r.load)}
+            <br />
+          </>
+        )}
         {r.gpu} · {r.viewport} · Profil {r.profile}
       </p>
       <p className="muted small" data-testid="bench-stalls">

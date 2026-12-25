@@ -26,6 +26,8 @@ export interface BenchResult {
   gpuP99Ms: number | null;
   /** erkannte Bildwiederholrate des Bildschirms */
   hz: number;
+  /** Laden bis zum Spielbeginn; fehlt in älteren Ergebnissen */
+  load?: LoadStats;
   /** die auffälligsten Aussetzer mit Hinweis auf die Ursache */
   stalls: Stall[];
   stallCount: number;
@@ -34,6 +36,22 @@ export interface BenchResult {
   profile: string;
   when: string;
 }
+
+export interface LoadStats {
+  /** Dauer des Ladebildschirms (s) */
+  seconds: number;
+  /** seit dem Öffnen der Seite geladen: Dateien, Umfang und der Anteil aus dem Zwischenspeicher des Browsers (MB) */
+  files: number;
+  mb: number;
+  cachedMb: number;
+}
+
+/** Ladevorgänge der Seite auswerten; ohne übertragene Bytes kam eine Datei aus dem Zwischenspeicher */
+export function loadStats(ms: number, list: readonly Pick<PerformanceResourceTiming, 'transferSize' | 'encodedBodySize'>[]): LoadStats {
+  const mb = (l: typeof list) => +(l.reduce((a, e) => a + e.encodedBodySize, 0) / 1e6).toFixed(1), real = list.filter((e) => e.encodedBodySize > 0);
+  return { seconds: +(ms / 1000).toFixed(1), files: real.length, mb: mb(real), cachedMb: mb(real.filter((e) => !e.transferSize)) };
+}
+export const loadText = (l: LoadStats) => `Laden ${l.seconds} s · ${l.files} Dateien, ${l.mb} MB, davon ${l.cachedMb} MB aus dem Zwischenspeicher`;
 
 /** Zustand während eines Bildes, um Aussetzer einordnen zu können */
 export interface FrameNote {
@@ -203,7 +221,7 @@ export class Benchmark {
     this.scale += scale;
   }
 
-  result(meta: { map: string; gpu: string; viewport: string; profile: string; hz?: number }): BenchResult {
+  result(meta: { map: string; gpu: string; viewport: string; profile: string; hz?: number; load?: LoadStats }): BenchResult {
     const n = Math.max(1, this.frames.length);
     const sorted = [...this.frames].sort((a, b) => a - b);
     const total = this.frames.reduce((a, b) => a + b, 0);
@@ -249,6 +267,7 @@ export function benchText(r: BenchResult) {
     `${r.frames} Bilder in ${r.seconds} s · Ø ${r.avgCalls} Draw Calls · Ø ${(r.avgTris / 1000).toFixed(0)}k Dreiecke · Auflösung Ø ${Math.round(r.avgScale * 100)} %`,
     `Spielcode Ø ${r.cpuAvgMs} ms (p99 ${r.cpuP99Ms}) · Grafikkarte ${r.gpuAvgMs === null ? 'nicht messbar' : `Ø ${r.gpuAvgMs} ms (p99 ${r.gpuP99Ms})`} · Bildschirm ${r.hz} Hz`,
     r.stallCount ? `Aussetzer: ${r.stallCount} – ${r.stalls.map((s) => `${s.ms} ms bei ${s.at} s (${s.why})`).join('; ')}` : 'Aussetzer: keine',
+    ...(r.load ? [loadText(r.load)] : []),
     `Grafik: ${r.gpu} · Fenster ${r.viewport} · Profil ${r.profile}`,
     `Zeitpunkt: ${r.when}`,
   ].join('\n');

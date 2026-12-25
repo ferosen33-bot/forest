@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl, track } from './assets';
 import { isCoverProp, PLACE_KINDS, type MapDef } from '@strike/shared';
 import { FURNITURE_PARTS, isInterior } from './furniture';
-import { loadGltfJson } from './weaponModels';
+import { loadModel } from './packs';
 import { packModel } from './texPack';
 
 /**
@@ -159,7 +159,7 @@ export function preloadProps(ids: readonly PropId[]): Promise<boolean> {
 
 function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
   return (
-      track(loadGltfJson(loader, assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`)
+      track(loadModel(loader, `props/${id}.gltf.json`), `props/${id}.gltf.json`)
         .then((gltf) => {
           const parts: PropAsset['parts'] = [];
           gltf.scene.updateMatrixWorld(true);

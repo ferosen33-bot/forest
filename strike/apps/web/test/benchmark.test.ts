@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld, NavGrid, getMap } from '@strike/shared';
-import { BENCH_MAPS, Benchmark, benchPath, benchText } from '../src/game/benchmark';
+import { BENCH_MAPS, Benchmark, benchPath, benchText, loadStats } from '../src/game/benchmark';
 
 describe('Leistungstest', () => {
   for (const id of BENCH_MAPS) {
@@ -52,5 +52,15 @@ describe('Leistungstest', () => {
     expect(r.avgFps).toBeGreaterThan(80);
     expect(r.avgCalls).toBe(200);
     expect(benchText(r)).toContain('1 % low');
+    expect(benchText(r)).not.toContain('Laden'); // ältere gespeicherte Ergebnisse haben keine Ladewerte
+  });
+
+  it('nennt Ladezeit, Umfang und den Anteil aus dem Zwischenspeicher', () => {
+    const l = loadStats(12340, [
+      { transferSize: 3_000_300, encodedBodySize: 3_000_000 },
+      { transferSize: 0, encodedBodySize: 1_500_000 },
+      { transferSize: 0, encodedBodySize: 0 }, // blob:, ohne Umfang
+    ]);
+    expect(l).toEqual({ seconds: 12.3, files: 2, mb: 4.5, cachedMb: 1.5 });
   });
 });

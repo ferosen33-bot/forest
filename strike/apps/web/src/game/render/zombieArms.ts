@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetUrl, track } from './assets';
 import { FINGERS } from './fpanim';
-import { loadGltfJson } from './weaponModels';
+import { loadModel } from './packs';
 import { packLater } from './texPack';
 
 /**
@@ -68,7 +68,7 @@ export function initZombieArms(scene: THREE.Object3D) {
 
 export function preloadZombieArms(): Promise<void> {
   const f = 'characters/zombiearms.gltf.json';
-  return (loading ??= track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
+  return (loading ??= track(loadModel(new GLTFLoader(), f), f)
     .then((g) => {
       initZombieArms(g.scene);
       // Texturen vorladen (zählen für den Ladebildschirm)

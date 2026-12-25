@@ -1,0 +1,96 @@
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { getMap, MAPS } from '@strike/shared';
+import { propsFor } from '../src/game/render/props';
+import type { Pack } from '../src/game/render/packCodec';
+import { BIG, packModel, type Gltf } from './packModel';
+
+/**
+ * Letzter Schritt des Builds: fasst die Modelle unter `assets/` zu Paketen zusammen (Format siehe `packCodec.ts`),
+ * löscht die Einzeldateien aus dem Build-Ordner und trägt das Verzeichnis in `index.html` ein. `public/` bleibt unberührt.
+ *
+ *   npx tsx build/pack.ts <Build-Ordner>
+ *
+ * Aufteilung: Was zusammen gebraucht wird, liegt zusammen (Waffen; Objekte, die auf denselben Maps stehen). Teamfiguren
+ * bleiben einzeln, damit das Menü die gezeigte zuerst lädt.
+ */
+
+const out = resolve(process.argv[2] ?? 'dist'), assets = join(out, 'assets');
+
+const files = new Map<string, number>(); // neu geschriebene Dateien
+const drop = new Set<string>(); // aus dem Build zu löschende Dateien
+const write = (path: string, data: Uint8Array | string) => {
+  writeFileSync(join(assets, path), data);
+  files.set(path, statSync(join(assets, path)).size);
+};
+
+/** Wie viele Modelle eine Bilddatei benutzen (geteilte bleiben eigene Dateien) */
+function usage(models: Map<string, Gltf>) {
+  const n = new Map<string, number>();
+  for (const [path, j] of models) for (const im of j.images ?? []) if (im.uri) n.set(dirOf(path) + im.uri, (n.get(dirOf(path) + im.uri) ?? 0) + 1);
+  return n;
+}
+const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
+
+/** Paket je Modell */
+function groups(): (path: string) => string {
+  const maps = MAPS.map((m) => getMap(m.id)), use = new Map<string, string[]>();
+  for (const m of maps) for (const id of propsFor(m)) use.set(id, [...(use.get(id) ?? []), m.id]);
+  return (path) => {
+    const [dir, file] = path.split('/'), id = file.replace('.gltf.json', '');
+    if (dir === 'weapons') return 'waffen';
+    if (dir === 'characters') return /^(anims|body_male|fphands)$/.test(id) ? 'figuren' : /^(fig_z|fig_hazmat|fig_mutant|zombiearms)/.test(id) ? 'zombies' : /^fig_survivor/.test(id) ? 'ueberlebende' : id;
+    const on = use.get(id);
+    if (!on) return id;
+    // Name aus den Maps: bleibt gleich, solange sich die Verteilung nicht ändert
+    return on.length === maps.length ? 'grundstock' : on.join('-');
+  };
+}
+
+const models = new Map<string, Gltf>();
+let before = 0;
+for (const dir of ['characters', 'props', 'weapons'])
+  for (const f of readdirSync(join(assets, dir)).filter((f) => f.endsWith('.gltf.json')).sort()) {
+    const text = readFileSync(join(assets, dir, f), 'utf8');
+    before += text.length;
+    models.set(`${dir}/${f}`, JSON.parse(text) as Gltf);
+  }
+if (!models.size) throw new Error(`Keine Modelle in ${assets} – schon gepackt?`);
+mkdirSync(join(assets, 'packs'), { recursive: true });
+const shared = usage(models), groupOf = groups(), packs = new Map<string, Pack>();
+for (const [path, j] of models) {
+  const g = groupOf(path);
+  if (!packs.has(g)) packs.set(g, {});
+  const dir = dirOf(path), id = path.slice(dir.length).replace('.gltf.json', '');
+  packs.get(g)![path] = packModel(j, {
+    take: (uri) => {
+      const file = dir + uri, full = join(assets, file);
+      // Waffenbilder lädt weaponModels.ts auch einzeln, geteilte Bilder sollen nicht doppelt in Pakete
+      if (dir === 'weapons/' || shared.get(file)! > 1 || statSync(full).size >= BIG) return null;
+      drop.add(file);
+      return new Uint8Array(readFileSync(full));
+    },
+    put: (n, jpeg) => {
+      write(`${dir}${id}_t${n}.jpg`, jpeg);
+      return `${id}_t${n}.jpg`;
+    },
+  });
+  drop.add(path);
+}
+const index: Record<string, string[]> = {};
+for (const [name, pack] of packs) {
+  write(`packs/${name}.json`, JSON.stringify(pack));
+  index[`packs/${name}.json`] = Object.keys(pack);
+}
+for (const f of drop) {
+  if (!f.endsWith('.json')) before += statSync(join(assets, f)).size;
+  rmSync(join(assets, f));
+}
+const html = join(out, 'index.html'), page = readFileSync(html, 'utf8'), mark = '<script type="module"';
+if (!page.includes(mark)) throw new Error('index.html ohne Einstiegsskript');
+writeFileSync(html, page.replace(mark, `<script>globalThis.__strikePacks = ${JSON.stringify(index)}</script>\n    ${mark}`));
+
+const count = (d: string): number => readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(join(d, e.name)) : 1), 0);
+const after = [...files.values()].reduce((a, b) => a + b, 0), mb = (n: number) => (n / 1e6).toFixed(1).replace('.', ',');
+console.log(`${models.size} Modelle in ${packs.size} Paketen, ${files.size - packs.size} Bilder ausgelagert: ${mb(before)} → ${mb(after)} MB, jetzt ${count(out)} Dateien`);
+if (process.argv.includes('--liste')) for (const [f, n] of [...files].filter(([f]) => f.startsWith('packs/')).sort((a, b) => b[1] - a[1])) console.log(`  ${mb(n)} MB  ${f}  ${index[f].length}`);

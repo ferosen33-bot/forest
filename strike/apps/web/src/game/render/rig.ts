@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MOVEMENT, hullHeight } from '@strike/shared';
 import { assetUrl, fitDetail, track } from './assets';
-import { loadGltfJson } from './weaponModels';
+import { loadModel } from './packs';
 import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
 import type { ActionPose } from './actions';
 import type { Grasp, GunHands } from './charGun';
@@ -68,7 +68,7 @@ const loader = new GLTFLoader().register((parser) => {
 });
 /** Breite der Figurentexturen im Profil „Wettkampf“ und ohne gepackte Texturen (sonst 4096) */
 const FIG_COARSE = 2048;
-const get = (p: string) => track(loadGltfJson(loader, assetUrl(`characters/${p}`)), `characters/${p}`);
+const get = (p: string) => track(loadModel(loader, `characters/${p}`), `characters/${p}`);
 
 /** Skelett und Animationen, für alle Figuren gemeinsam */
 function loadCore() {

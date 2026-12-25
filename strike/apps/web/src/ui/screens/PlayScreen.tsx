@@ -7,6 +7,7 @@ import { Button, Panel, Select, Slider } from '../common';
 import type { Nav } from '../App';
 import { OFFLINE_ONLY } from '../../offline';
 import { BENCH_MAPS } from '../../game/benchmark';
+import { usePrefetchedMap } from '../usePrefetchedMap';
 
 const SKILLS = [
   { value: '0.3', label: 'Leicht' },
@@ -18,14 +19,14 @@ const SKILLS = [
 export function PlayScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();
   const name = acc.me?.user.name ?? (settings.get().playerName || 'Spieler');
-  const [map, setMap] = useState('dustfront');
+  const [map, setMap] = usePrefetchedMap('dustfront');
   const [bots, setBots] = useState(5);
   const [skill, setSkill] = useState('0.55');
   const [team, setTeam] = useState<'0' | '1' | '2'>('0');
   const [fragMode, setFragMode] = useState<'deathmatch' | 'armsrace'>('deathmatch');
-  const [zeMap, setZeMap] = useState('ze_outbreak');
+  const [zeMap, setZeMap] = usePrefetchedMap('ze_outbreak', false);
   const [zeBots, setZeBots] = useState(7);
-  const [benchMap, setBenchMap] = useState('ironworks');
+  const [benchMap, setBenchMap] = usePrefetchedMap('ironworks', false);
 
   const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t }));
   const online = acc.server === 'online';

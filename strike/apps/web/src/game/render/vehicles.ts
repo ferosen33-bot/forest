@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HELI_PARTS } from '@strike/shared';
-import { assetUrl, track } from './assets';
-import { loadGltfJson } from './weaponModels';
+import { track } from './assets';
+import { loadModel } from './packs';
 import { packModel } from './texPack';
 
 /**
@@ -13,7 +13,7 @@ import { packModel } from './texPack';
 let template: Promise<THREE.Object3D | null> | null = null;
 
 function loadHeli(): Promise<THREE.Object3D | null> {
-  return (template ??= track(loadGltfJson(new GLTFLoader(), assetUrl('props/heli.gltf.json')), 'props/heli.gltf.json')
+  return (template ??= track(loadModel(new GLTFLoader(), 'props/heli.gltf.json'), 'props/heli.gltf.json')
     .then((gltf) => {
       packModel(gltf.scene);
       return gltf.scene as THREE.Object3D;

@@ -3,6 +3,7 @@ import { moving } from './blending';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS, type WeaponDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
+import { loadModel } from './packs';
 import { applySkin } from './skins';
 import { setFpData, type FpMeta } from './fpanim';
 import { packModel } from './texPack';
@@ -29,7 +30,7 @@ export function preloadWeaponModels(): Promise<void> {
   const ids = WEAPONS.filter((w) => w.id !== 'claws').map((w) => w.id);
   preload = Promise.all(
     ids.map((id) =>
-      track(loadGltfJson(loader, assetUrl(`weapons/${id}.gltf.json`)), `weapons/${id}.gltf.json`)
+      track(loadModel(loader, `weapons/${id}.gltf.json`), `weapons/${id}.gltf.json`)
         .then(async (gltf) => {
           const root = gltf.scene;
           const extras = (gltf.parser.json as { asset?: { extras?: { tone?: number; fp?: FpMeta & { view: number } } } }).asset?.extras;
@@ -80,42 +81,6 @@ async function resizeMaps(id: string, root: THREE.Group) {
       now.close();
     }),
   ).catch((e: unknown) => console.warn('Waffentexturen konnten nicht angepasst werden', id, e));
-}
-
-/**
- * Lädt ein glTF-JSON mit eingebettetem Base64-Puffer (so schreiben es alle Umwandler in tools/assets) und setzt daraus
- * im Speicher wieder einen GLB-Container zusammen – so wird keine data:-URL nachgeladen (CSP-sicher).
- */
-export async function loadGltfJson(loader: GLTFLoader, url: string) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const json = (await r.json()) as { buffers?: { uri?: string; byteLength: number }[] };
-  const b0 = json.buffers?.[0];
-  const m = b0?.uri?.match(/^data:[^;]*;base64,(.*)$/);
-  if (!b0 || !m) throw new Error('glTF ohne eingebetteten Puffer');
-  const raw = atob(m[1]);
-  delete b0.uri;
-  const enc = new TextEncoder();
-  let js = enc.encode(JSON.stringify(json));
-  const pad = (n: number) => (4 - (n % 4)) % 4;
-  if (pad(js.length)) js = enc.encode(JSON.stringify(json) + ' '.repeat(pad(js.length)));
-  const binLen = raw.length + pad(raw.length);
-  const total = 12 + 8 + js.length + 8 + binLen;
-  const out = new ArrayBuffer(total);
-  const dv = new DataView(out);
-  const u8 = new Uint8Array(out);
-  dv.setUint32(0, 0x46546c67, true); // 'glTF'
-  dv.setUint32(4, 2, true);
-  dv.setUint32(8, total, true);
-  dv.setUint32(12, js.length, true);
-  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
-  u8.set(js, 20);
-  const bs = 20 + js.length;
-  dv.setUint32(bs, binLen, true);
-  dv.setUint32(bs + 4, 0x004e4942, true); // 'BIN'
-  for (let i = 0; i < raw.length; i++) u8[bs + 8 + i] = raw.charCodeAt(i);
-  // Basis-Pfad für externe Texturdateien (weapons/<id>_<n>.jpg)
-  return loader.parseAsync(out, url.slice(0, url.lastIndexOf('/') + 1));
 }
 
 const waiting = new Map<string, ((root: THREE.Group) => void)[]>();

@@ -264,12 +264,23 @@ export class GiVolume extends THREE.Object3D {
   }
 }
 
+const giPath = (map: MapDef) => `gi/${map.id}.json`;
+const giFile = (path: string) => fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<GiFile>) : Promise.reject(new Error(`HTTP ${r.status}`))));
+let early: { path: string; file: Promise<GiFile> } | null = null;
+/** Holt die Lichtdatei schon im Menü; `loadGi` übernimmt sie */
+export function prefetchGi(map: MapDef) {
+  const path = giPath(map);
+  if (early?.path === path) return;
+  early = { path, file: giFile(path) };
+  early.file.catch(() => early?.path === path && (early = null)); // beim Start neu versuchen
+}
+
 /** Lädt das Lichtvolumen einer Map */
 export function loadGi(map: MapDef): Promise<GiVolume> {
-  const path = `gi/${map.id}.json`;
+  const path = giPath(map), file = early?.path === path ? early.file : giFile(path);
+  early = null;
   return track(
-    fetch(assetUrl(path))
-      .then((r) => (r.ok ? (r.json() as Promise<GiFile>) : Promise.reject(new Error(`HTTP ${r.status}`))))
+    file
       .then(async (f) => {
         const g = decodeGi(fromFile(f));
         // fehlt das feine Licht oder ist es beschädigt, bleibt das Volumen allein

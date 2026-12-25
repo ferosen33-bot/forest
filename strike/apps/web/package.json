@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "build:offline": "vite build --mode offline",
+    "build": "vite build && tsx build/pack.ts dist",
+    "build:offline": "vite build --mode offline && tsx build/pack.ts dist-offline",
     "preview": "vite preview"
   },
   "dependencies": {

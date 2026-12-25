@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetUrl, track } from './assets';
 import { ARM_JOINTS } from './fpanim';
-import { loadGltfJson } from './weaponModels';
+import { loadModel } from './packs';
 import { packLater } from './texPack';
 
 /**
@@ -41,7 +41,7 @@ export function onFpHandsReady(cb: () => void) {
 }
 export function preloadFpHands(): Promise<void> {
   const f = 'characters/fphands.gltf.json';
-  return (loading ??= track(loadGltfJson(new GLTFLoader(), assetUrl(f)), f)
+  return (loading ??= track(loadModel(new GLTFLoader(), f), f)
     .then((g) => {
       // Texturen vorladen (zählen für den Ladebildschirm)
       for (const l of ['raven', 'aegis', 'survivor'] as const) material(l);

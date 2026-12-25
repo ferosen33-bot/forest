@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Decor, MapDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
-import { loadGltfJson } from './weaponModels';
+import { loadModel } from './packs';
 import { packModel } from './texPack';
 import { embedImages } from './props';
 
@@ -35,7 +35,7 @@ function load(id: string): Promise<Tree> {
   if (p) return p;
   const loader = new GLTFLoader();
   embedImages(loader);
-  p = track(loadGltfJson(loader, assetUrl(`props/${id}.gltf.json`)), `props/${id}.gltf.json`).then(async (gltf) => {
+  p = track(loadModel(loader, `props/${id}.gltf.json`), `props/${id}.gltf.json`).then(async (gltf) => {
     // Alpha-Maske im Puffer der Datei
     const masks = new Map<number, string>();
     for (const m of (gltf.parser.json as { materials?: { extras?: { alphaView?: number } }[] }).materials ?? []) {

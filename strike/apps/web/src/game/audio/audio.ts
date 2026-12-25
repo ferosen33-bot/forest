@@ -411,7 +411,7 @@ export class AudioEngine {
     g.connect(this.revIn);
   }
 
-  /** Lädt alle Sample-Sprites (einmalig, im Hintergrund; bis dahin wird synthetisiert). */
+  /** Lädt alle Sample-Sprites des Spiels (einmalig, im Hintergrund; bis dahin wird synthetisiert); Umgebung: `ambSample` */
   private loadSamples() {
     if (this.samplesRequested || !this.ctx) return;
     this.samplesRequested = true;
@@ -421,23 +421,32 @@ export class AudioEngine {
     for (const c of Object.values(SOUND_MANIFEST.steps)) files.add(c.file);
     for (const c of RADIO_VOICES) files.add(c.file);
     files.add(MUSIC.win.file).add(MUSIC.lose.file);
-    for (const c of Object.values(AMBIENCE_MANIFEST.beds)) files.add(c.file);
-    for (const c of Object.values(AMBIENCE_MANIFEST.sprites)) files.add(c.file);
-    const bedFiles = new Set(Object.values(AMBIENCE_MANIFEST.beds).map((b) => b.file));
-    for (const f of files) {
-      void fetch(assetUrl(f))
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-        .then((b) => this.ctx!.decodeAudioData(b))
-        .then((buf) => {
-          this.buffers.set(f, buf);
-          // Atmo neu aufbauen, sobald eine weitere Fläche da ist (Flächen starten einzeln, sobald geladen)
-          if (bedFiles.has(f) && this.ambTheme) {
-            clearTimeout(this.ambRestart);
-            this.ambRestart = setTimeout(() => this.startAmbience(), 250);
-          }
-        })
-        .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
-    }
+    files.add(AMBIENCE_MANIFEST.beds.fire.file); // Brandgranate: muss beim ersten Wurf da sein
+    for (const f of files) void this.loadSample(f);
+  }
+
+  private loadSample(f: string): Promise<void> {
+    return fetch(assetUrl(f))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => this.ctx!.decodeAudioData(b))
+      .then((buf) => void this.buffers.set(f, buf))
+      .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
+  }
+
+  private ambWanted = new Set<string>();
+  /** Aufnahme der Umgebung; fehlt sie noch, wird sie jetzt geladen (jede Map braucht nur einen Teil davon) */
+  private ambSample(file: string | undefined): AudioBuffer | undefined {
+    if (!file) return undefined;
+    const have = this.buffers.get(file);
+    if (have || this.ambWanted.has(file)) return have;
+    this.ambWanted.add(file);
+    void this.loadSample(file).then(() => {
+      // Atmo neu aufbauen, sobald eine weitere Fläche da ist (Flächen starten einzeln, sobald geladen)
+      if (!this.ambTheme || !AMBIENCE_PRESETS[this.ambTheme].beds.some((m) => AMBIENCE_MANIFEST.beds[m.bed]?.file === file)) return;
+      clearTimeout(this.ambRestart);
+      this.ambRestart = setTimeout(() => this.startAmbience(), 250);
+    });
+    return undefined;
   }
 
   /**
@@ -476,9 +485,10 @@ export class AudioEngine {
       g.gain.setTargetAtTime(0, now, 0.3);
       for (const n of nodes) n.stop(now + 1.5);
     };
+    for (const ev of preset.events) this.ambSample(AMBIENCE_MANIFEST.sprites[ev.sprite]?.file);
     for (const mix of preset.beds) {
       const bed = AMBIENCE_MANIFEST.beds[mix.bed];
-      const buf = bed && this.buffers.get(bed.file);
+      const buf = this.ambSample(bed?.file);
       if (!bed || !buf) continue;
       const g = ctx.createGain();
       g.gain.value = 0;
@@ -698,9 +708,10 @@ export class AudioEngine {
   private startEmitter(e: Emitter, bus: AudioNode = this.emitBus): LiveEmitter | null {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
-    const fan = this.buffers.get(AMBIENCE_MANIFEST.beds.fan?.file ?? '');
-    const motor = this.buffers.get(AMBIENCE_MANIFEST.beds.motor?.file ?? '');
-    const flame = this.buffers.get(AMBIENCE_MANIFEST.beds.fire?.file ?? '');
+    const bed = (name: string, kinds: Emitter['kind'][]) => (kinds.includes(e.kind) ? this.ambSample(AMBIENCE_MANIFEST.beds[name]?.file) : undefined);
+    const fan = bed('fan', ['ac']), motor = bed('motor', ['ac', 'radar', 'heli', 'steam']);
+    const flame = e.kind === 'fire' ? this.buffers.get(AMBIENCE_MANIFEST.beds.fire?.file ?? '') : undefined;
+    if (e.kind === 'steam') this.ambSample(AMBIENCE_MANIFEST.sprites.steam?.file);
     if (e.kind === 'fire' && !flame) return null;
     const own = e.kind === 'musicbox' ? SOUND_MANIFEST.clips.carousel_loop : e.kind === 'rail' ? SOUND_MANIFEST.clips.rail_loop : null;
     if (own && !this.buffers.get(own.file)) return null;
