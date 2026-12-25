@@ -205,7 +205,7 @@ export const weaponSpeedScale = (g: GunState) => {
  * Ein Tick der Waffenlogik. Feuerrate, Magazin, Nachladen und Wechsel werden hier erzwungen –
  * der Server nutzt exakt diese Funktion, daher sind manipulierte Schussfrequenzen wirkungslos.
  */
-export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionContext, playerSeed: number, opts?: { canFire?: boolean; aim?: { yaw: number; pitch: number } }): WeaponStepResult {
+export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionContext, playerSeed: number, opts?: { canFire?: boolean; aim?: { yaw: number; pitch: number }; keepNades?: boolean }): WeaponStepResult {
   const res: WeaponStepResult = { shots: [], throwGrenade: null, melee: null, events: [] };
   g.time += dt;
   const canFire = opts?.canFire ?? true;
@@ -291,7 +291,7 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
       if (released) {
         const kind = g.grenades[g.grenadeSel];
         res.throwGrenade = { kind, lob: g.pin === 2 };
-        g.grenades.splice(g.grenadeSel, 1);
+        if (!opts?.keepNades) g.grenades.splice(g.grenadeSel, 1);
         g.pin = 0;
         g.nextFire = g.time + def.fireInterval;
         g.switchAt = g.time + 0.45;

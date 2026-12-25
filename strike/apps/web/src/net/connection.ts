@@ -127,6 +127,8 @@ export interface LocalOptions {
   benchmark?: boolean;
   /** Grundkurs in der Trainingsarena (geführte Schritte) */
   tutorial?: boolean;
+  /** Granatenübung auf einer Bombenmap (mode 'practice') */
+  nades?: boolean;
 }
 
 /**
@@ -149,10 +151,10 @@ export class LocalConnection implements GameConnection {
   private rec: LocalRecording | null = null;
 
   constructor(o: LocalOptions) {
-    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
+    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
-    this.label = o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
+    this.label = o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {

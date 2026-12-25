@@ -1,5 +1,6 @@
+import { TICK_DT } from './config';
 import { GRENADE_RULES } from './weapons';
-import type { Vec3 } from './math';
+import { dirFromAngles, type Vec3 } from './math';
 import type { CollisionWorld } from './world/collision';
 import type { GrenadeKind } from './weapons';
 import { GLASS } from './sim/glass';
@@ -105,4 +106,47 @@ export function makeGrenade(id: number, kind: GrenadeKind, owner: number, team: 
     resting: false,
     bounces: 0,
   };
+}
+
+/** Abwurf aus der Hand: wie makeGrenade, startet aber nie in einer Wand, vor der man direkt steht */
+export function launchGrenade(world: CollisionWorld, id: number, kind: GrenadeKind, owner: number, team: number, eye: Vec3, yaw: number, pitch: number, inheritVel: Vec3, lob: boolean): Grenade {
+  const dir = dirFromAngles(yaw, pitch);
+  const g = makeGrenade(id, kind, owner, team, eye, dir, inheritVel, lob);
+  const hit = world.raycast(eye, dir, 0.45);
+  if (hit) {
+    const t = Math.max(0, hit.t - 0.12);
+    g.pos = { x: eye.x + dir.x * t, y: eye.y + dir.y * t, z: eye.z + dir.z * t };
+  }
+  return g;
+}
+
+/** Scheiben hält kein Wurf auf: wer vorausrechnet, rechnet wie das Spiel mit dem Durchschlag */
+const throughGlass = () => undefined;
+
+export interface FlightPath {
+  /** Punkte der Bahn, einer je Tick, bis die Granate liegt oder zündet */
+  pts: Vec3[];
+  /** Stellen, an denen sie abprallt */
+  hits: Vec3[];
+  /** Zündpunkt und Zeit bis dahin (s) */
+  end: Vec3;
+  time: number;
+}
+
+/** Rechnet einen Wurf mit derselben Physik wie das Spiel bis zur Zündung voraus; `g` bleibt unverändert */
+export function flightPath(world: CollisionWorld, start: Grenade): FlightPath {
+  const g: Grenade = { ...start, pos: { ...start.pos }, vel: { ...start.vel } };
+  const pts = [{ ...g.pos }],
+    hits: Vec3[] = [];
+  let ticks = 0,
+    rest = 0;
+  while (g.fuse > 0) {
+    const n = g.bounces;
+    stepGrenade(g, world, TICK_DT, throughGlass);
+    ticks++;
+    if (g.bounces > n) hits.push({ ...g.pos });
+    if (!rest) pts.push({ ...g.pos });
+    if (g.resting) rest = 1;
+  }
+  return { pts, hits, end: { ...g.pos }, time: ticks * TICK_DT };
 }

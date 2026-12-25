@@ -62,6 +62,7 @@ import {
   orderMenu,
   isFragMode,
   MODE_NAMES,
+  NadePractice,
   placeName,
   type Vec3,
   type VoteState,
@@ -110,6 +111,7 @@ import { preloadZombieArms } from './render/zombieArms';
 import { preloadFpHands, type HandsLook } from './render/fphands';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
 import { STRIDE } from './render/stride';
+import { NadeTrainer } from './nadeTrainer';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
@@ -231,6 +233,8 @@ export class Game {
   private roomCheckFlip = false;
   debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
   /** Leistungstest (nur offline): feste Kamerafahrt */
+  /** Nur in der Granatenübung */
+  readonly nades: NadeTrainer | null = null;
   private bench: Benchmark | null = null;
   private benchMapId = '';
   /** Dauer des letzten Ladebildschirms */
@@ -274,14 +278,20 @@ export class Game {
     this.rs = new RenderSystem(this.canvas, this.s);
     this.input = new InputManager(this.canvas);
     this.input.onUi = (a) => this.onUi(a);
+    const sim = conn.localSim;
+    if (sim?.mode instanceof NadePractice) {
+      this.nades = new NadeTrainer(sim.mode, () => sim.players.get(this.you), () => sim.time, this.hud, this.scene);
+      this.input.nades = true;
+      this.input.rebind();
+    }
     this.input.onLockChange = (l) => {
       if (!l) this.voice?.setPtt(false);
-      this.hud.set({ pointerLocked: l, menuOpen: !l && !conn.replay && !this.hud.get().buyOpen && !this.hud.get().chatOpen && !this.hud.get().result });
+      this.hud.set({ pointerLocked: l, menuOpen: !l && !conn.replay && !this.hud.get().buyOpen && !this.hud.get().nadeMenu && !this.hud.get().chatOpen && !this.hud.get().result });
     };
     this.canvas.addEventListener('click', () => {
       audio.ensure();
       const h = this.hud.get();
-      if (!h.buyOpen && !h.chatOpen && !h.result) void this.input.lock();
+      if (!h.buyOpen && !h.nadeMenu && !h.chatOpen && !h.result) void this.input.lock();
     });
     this.unsub = settings.subscribe((s) => this.applySettings(s));
     this.scene.add(this.debugGroup);
@@ -357,6 +367,7 @@ export class Game {
     window.removeEventListener('resize', this.onResize);
     this.mapR?.dispose();
     this.mvpStage?.dispose();
+    this.nades?.dispose();
     this.rs.dispose();
     this.canvas.remove();
     this.bombMarker?.remove();
@@ -457,6 +468,7 @@ export class Game {
         this.input.yaw = yaw;
         this.input.pitch = pitch;
       };
+      this.pred.keepNades = !!this.nades;
     }
     const s = this.s;
     const quality = {
@@ -1541,12 +1553,27 @@ export class Game {
       case 'voteNo':
         this.castVote(a === 'voteYes');
         break;
+      case 'nadeMenu':
+        this.hud.set({ nadeMenu: true });
+        this.input.unlock();
+        break;
+      case 'nadeBack':
+        audio.uiClick(this.nades?.back() ? 'click' : 'error');
+        break;
+      case 'nadeLine':
+        this.nades?.toggleLine();
+        audio.uiClick('click');
+        break;
+      case 'nadeClear':
+        this.clearNades();
+        break;
       case 'debug':
         this.hud.set({ debug: !h.debug });
         break;
       case 'escape':
         if (h.chatOpen) this.closeChat();
         else if (h.buyOpen) this.closeBuy();
+        else if (h.nadeMenu) this.closeNades();
         else if (h.radioMenu) this.closeRadio();
         break;
     }
@@ -1603,6 +1630,21 @@ export class Game {
   closeBuy() {
     this.hud.set({ buyOpen: false });
     void this.input.lock();
+  }
+  // Granatenübung
+  nadeGo(id: string) {
+    audio.uiClick(this.nades?.go(id) ? 'click' : 'error');
+    this.closeNades();
+  }
+  closeNades() {
+    this.hud.set({ nadeMenu: false });
+    void this.input.lock();
+  }
+  private clearNades() {
+    this.nades?.clear();
+    this.flashUntil = 0;
+    this.effects?.clearDecals();
+    audio.uiClick('click');
   }
   closeChat() {
     this.hud.set({ chatOpen: null });
@@ -1764,6 +1806,7 @@ export class Game {
     this.ground?.update(wdt, this.killcam ? this.killcamTick() : this.renderTick(now), !!this.killcam);
     this.updateWorldBits(dt, now / 1000);
     this.updateBombFrame(dt, now / 1000);
+    this.nades?.frame({ pred: this.pred, yaw: this.input.yaw, pitch: this.input.pitch, camera: this.camera, time: now / 1000, w: this.canvas.clientWidth, h: this.canvas.clientHeight, show: !this.hud.get().loading });
     this.updateDebug(now / 1000);
     const refl = this.mapR.reflection;
     const t2 = performance.now();
@@ -1787,7 +1830,7 @@ export class Game {
     const pred = this.pred!;
     const { buttons, sw, click } = this.input.sampleButtons();
     const h = this.hud.get();
-    const blocked = h.buyOpen || h.chatOpen || !!h.result;
+    const blocked = h.buyOpen || h.nadeMenu || h.chatOpen || !!h.result;
     const cmd: UserCmd = {
       seq: this.seq++,
       // Hinter dem Ladebildschirm zählt keine Taste: Niemand läuft blind los

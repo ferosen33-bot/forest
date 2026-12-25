@@ -5,7 +5,12 @@ import { settings, type Action } from '../settings';
 const M_YAW = 0.022;
 const PITCH_LIMIT = 89 * DEG;
 
-export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'voteYes' | 'voteNo' | 'debug' | 'escape';
+/** Tasten, die es nur in der Granatenübung gibt */
+const NADE_ACTIONS = ['nadeMenu', 'nadeBack', 'nadeLine', 'nadeClear'] as const;
+type NadeAction = (typeof NADE_ACTIONS)[number];
+const isNade = (a: Action): a is NadeAction => (NADE_ACTIONS as readonly string[]).includes(a);
+
+export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'voteYes' | 'voteNo' | NadeAction | 'debug' | 'escape';
 
 /**
  * Tastatur/Maus-Eingabe. Blickwinkel werden pro Mausereignis (nicht pro Tick) aktualisiert,
@@ -32,6 +37,8 @@ export class InputManager {
   /** Eingaben werden ignoriert (Chat offen, Menü offen) */
   suspended = false;
   zoomFactor = 1;
+  /** Granatenübung: deren Tasten sind belegt */
+  nades = false;
   onUi: (a: UiAction) => void = () => {};
   /** Gesetzt, solange das Funkmenü offen ist: bekommt die Zifferntasten statt der Waffenwahl */
   onDigit: ((n: number) => void) | null = null;
@@ -83,7 +90,11 @@ export class InputManager {
 
   rebind() {
     this.keyToAction.clear();
-    for (const [a, k] of Object.entries(settings.get().keys)) this.keyToAction.set(k, a as Action);
+    // Die Tasten der Granatenübung stehen hinten: dort gehen sie vor, in allen anderen Modi sind sie frei
+    for (const [k, code] of Object.entries(settings.get().keys)) {
+      const a = k as Action;
+      if (!isNade(a) || this.nades) this.keyToAction.set(code, a);
+    }
   }
 
   async lock() {
@@ -177,6 +188,10 @@ export class InputManager {
         break;
       case 'voteYes':
       case 'voteNo':
+      case 'nadeMenu':
+      case 'nadeBack':
+      case 'nadeLine':
+      case 'nadeClear':
         this.onUi(a);
         break;
       case 'debug':

@@ -89,6 +89,8 @@ export class Predictor {
   canMove = true;
   canFire = true;
   buyFree = false;
+  /** Granatenübung: geworfene Granaten kommen sofort nach */
+  keepNades = false;
   speedFactor = 1;
   pid = 0;
   private pending: PredictedFrame[] = [];
@@ -172,7 +174,7 @@ export class Predictor {
     out.jumped = ev.jumped;
     out.landed = ev.landed;
     const m = { speed: horizontalSpeed(move), maxSpeed: maxGroundSpeed(inp, move.duck), onGround: move.onGround, duck: move.duck, fatigue: move.fatigue };
-    const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire, aim: cmd.click ? { yaw: cmd.click[1], pitch: cmd.click[2] } : undefined });
+    const res = stepWeapon(gun, cmd, TICK_DT, m, this.pid * 7919, { canFire: this.canFire, keepNades: this.keepNades, aim: cmd.click ? { yaw: cmd.click[1], pitch: cmd.click[2] } : undefined });
     out.shots = res.shots;
     out.melee = res.melee;
     out.thrown = !!res.throwGrenade;

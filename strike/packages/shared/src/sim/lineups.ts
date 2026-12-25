@@ -31,7 +31,7 @@ interface Found {
 }
 const CACHE = new Map<string, Found>();
 
-function* search(map: MapDef, nav: NavGrid, world: CollisionWorld, posts: (si: number, c: Vec3, ri: number) => { pos: Vec3 }[], out: Found): Generator<void> {
+function* search(map: MapDef, nav: NavGrid, world: CollisionWorld, posts: Posts, out: Found): Generator<void> {
   const ct = map.spawns[2] ?? [];
   for (let si = 0; si < map.bombsites.length; si++) {
     const z = map.bombsites[si].zone;
@@ -96,22 +96,38 @@ function* search(map: MapDef, nav: NavGrid, world: CollisionWorld, posts: (si: n
 /** Suchschritte je Match: Das Ergebnis gilt erst, wenn das Match selbst so weit wäre – sonst hinge ein Verlauf davon ab, ob vorher schon eines lief */
 const PROGRESS = new WeakMap<object, { tick: number; n: number }>();
 
-/** Einmal je Tick aufrufen: rechnet höchstens einen Wurf weiter, damit die Suche nirgends ruckelt */
-export function stepLineups(sim: { tick: number; map: MapDef; nav: NavGrid; world: CollisionWorld }, posts: (si: number, c: Vec3, ri: number) => { pos: Vec3 }[]) {
-  let p = PROGRESS.get(sim);
-  if (!p) PROGRESS.set(sim, (p = { tick: -1, n: 0 }));
-  if (p.tick === sim.tick) return;
-  p.tick = sim.tick;
+type Posts = (si: number, c: Vec3, ri: number) => { pos: Vec3 }[];
+type LineupSim = { map: MapDef; nav: NavGrid; world: CollisionWorld };
+
+function start(sim: LineupSim, posts: Posts): Found {
   let f = CACHE.get(sim.map.id);
   if (!f) {
     CACHE.set(sim.map.id, (f = { routes: new Map(), steps: 0, gen: null }));
     f.gen = search(sim.map, sim.nav, sim.world, posts, f);
   }
+  return f;
+}
+function next(f: Found) {
+  f.steps++;
+  if (f.gen!.next().done) f.gen = null;
+}
+
+/** Einmal je Tick aufrufen: rechnet höchstens einen Wurf weiter, damit die Suche nirgends ruckelt */
+export function stepLineups(sim: LineupSim & { tick: number }, posts: Posts) {
+  let p = PROGRESS.get(sim);
+  if (!p) PROGRESS.set(sim, (p = { tick: -1, n: 0 }));
+  if (p.tick === sim.tick) return;
+  p.tick = sim.tick;
+  const f = start(sim, posts);
   p.n++;
-  if (f.gen && p.n > f.steps) {
-    f.steps++;
-    if (f.gen.next().done) f.gen = null;
-  }
+  if (f.gen && p.n > f.steps) next(f);
+}
+
+/** Granatenübung: `ms` Millisekunden an der Suche weiterrechnen. Fertig: alle Wurfstellen der Map mit Platz und Weg, sonst null */
+export function searchLineups(sim: LineupSim, posts: Posts, ms: number): { si: number; ri: number; spot: Lineup }[] | null {
+  const f = start(sim, posts);
+  for (const t = performance.now(); f.gen && performance.now() - t < ms; ) next(f);
+  return f.gen ? null : [...f.routes].flatMap(([key, r]) => r.list.map((spot) => ({ si: +key.split('/')[0], ri: +key.split('/')[1], spot })));
 }
 
 /** Bekannte Wurfstellen eines Angriffswegs; null = noch nicht berechnet */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, CollisionWorld, GAME, PF, Simulation, TICK_DT, bodyHeight, getMap, type Snapshot, type UserCmd } from '@strike/shared';
+import { BTN, CollisionWorld, GAME, NadePractice, PF, Simulation, TICK_DT, bodyHeight, getMap, type Snapshot, type UserCmd } from '@strike/shared';
 import { Predictor } from '../src/game/predict';
 
 /**
@@ -63,6 +63,33 @@ describe('Client-Vorhersage', () => {
     // Nach Abarbeitung: vorhergesagte Position entspricht Server + unbestätigte Kommandos → Abstand klein
     const d = Math.hypot(o.pred.move.pos.x - o.p.move.pos.x, o.pred.move.pos.z - o.p.move.pos.z);
     expect(d).toBeLessThan(0.1 * 6 + 0.01);
+  });
+
+  it('Granatenübung: Granate bleibt in der Hand, Sprung zur Wurfstelle setzt Position und Blick sofort', () => {
+    const sim = new Simulation({ mode: 'practice', nades: true, mapId: 'neon', seed: 7, skipWarmup: true });
+    const p = sim.addPlayer({ name: 'Tester', team: 1 });
+    const pred = new Predictor(new CollisionWorld(getMap('neon')));
+    pred.pid = p.id;
+    pred.keepNades = true;
+    let look: number[] = [];
+    pred.onSpawn = (yaw, pitch) => (look = [yaw, pitch]);
+    const mode = sim.mode as NadePractice;
+    while (!mode.search(50));
+    for (let i = 0; i < 4; i++) sim.step();
+    const held: number[] = [];
+    // alle 1,5 s ein Wurf: Vorhersage und Simulation behalten dieselben Granaten in derselben Reihenfolge
+    run({ sim, p, pred }, 400, 3, (t) => (t % 96 > 80 ? BTN.ATTACK : 0), () => 0.3, () => held.push(pred.gun.grenades.length));
+    expect(mode.last!.n).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...held.slice(4))).toBe(4);
+    expect(pred.gun.grenades).toEqual(p.gun.grenades);
+    expect(pred.gun.active).toBe(4);
+    expect(pred.corrections).toBe(0);
+    const o = mode.spots![0];
+    expect(mode.goTo(p, o.id)).toBe(true);
+    pred.reconcile(sim.snapshotFor(p.id, sim.sharedSnapshot()).me, p.lastSeq);
+    expect(pred.move.pos).toEqual(o.from);
+    expect(look[0]).toBeCloseTo(o.yaw, 3);
+    expect(look[1]).toBeCloseTo(o.pitch, 3);
   });
 
   it('korrigiert serverseitige Abweichungen (z. B. Rückstoß/Teleport) und rechnet unbestätigte Eingaben nach', () => {

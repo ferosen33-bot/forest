@@ -5,6 +5,7 @@ import type { MoveState } from '../movement';
 import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
 import type { LookWish } from '../looks';
+import type { Grenade } from '../projectiles';
 import type { GrenadeKind } from '../weapons';
 
 export interface PlayerStats {
@@ -126,6 +127,8 @@ export interface SimOptions {
   /** Erwartete Spielerzahl (Matchmaking): Warm-up endet früher, sobald alle verbunden sind. */
   expectedPlayers?: number;
   botSkill?: number;
+  /** Mit mode 'practice' auf einer Bombenmap: Granatenübung statt Bombenspiel */
+  nades?: boolean;
   /** Deathmatch: Abschüsse bis zum Sieg (Standard FRAG.dmLimit) */
   fragLimit?: number;
   /** Serverseitiger Sichtbarkeitsfilter für Snapshots (Anti-Wallhack). Nur Bombenmodi, nur auf dem Server sinnvoll. */
@@ -148,6 +151,12 @@ export interface GameMode {
   onUse(p: SimPlayer, holding: boolean): void;
   /** Granate ist gezündet (für die Bots: was nach Angriff klingt) */
   onNade?(kind: GrenadeKind, pos: Vec3, owner: SimPlayer | null): void;
+  /** Granate wurde geworfen */
+  onThrow?(p: SimPlayer, g: Grenade, lob: boolean): void;
+  /** Geworfene Granaten kommen sofort nach */
+  readonly keepNades?: boolean;
+  /** Nichts verletzt (auch kein Sturz) */
+  readonly harmless?: boolean;
   /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
   onOrder?(p: SimPlayer, id: RadioId): boolean;
   /** Läuft gerade gewertetes Spiel (nicht Aufwärmen, Pause, Ende)? */

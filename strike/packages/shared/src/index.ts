@@ -36,6 +36,7 @@ export { Simulation, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { PracticeMode } from './sim/modes/PracticeMode';
+export { NadePractice, SPOT_NEAR, type NadeSpot, type NadeThrow } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';
 export * from './sim/teamplay';
 export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route } from './sim/routes';

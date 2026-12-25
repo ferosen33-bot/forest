@@ -18,7 +18,7 @@ import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from
 import { bodyHeight, bodyMatters, bodyNear, softBodies, type Body } from '../bodies';
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
 import { NavGrid } from '../nav';
-import { makeGrenade, stepGrenade, type Grenade } from '../projectiles';
+import { launchGrenade, stepGrenade, type Grenade } from '../projectiles';
 import { GLASS, GlassPanes } from './glass';
 import { type SelfState, isFragMode, KF, PF, type MatchInfo, type ModeId, type PlayerSnap, type RosterEntry, type SimEvent, type Snapshot, type Team } from '../protocol';
 import { ORDER_LIMIT, orderMenu } from './orders';
@@ -30,6 +30,7 @@ import { CollisionWorld } from '../world/collision';
 import { placeName } from '../world/places';
 import { MATERIALS, type MapDef, type SpawnPoint } from '../world/types';
 import { BombMode } from './modes/BombMode';
+import { NadePractice } from './modes/NadePractice';
 import { PracticeMode } from './modes/PracticeMode';
 import { FragMode } from './modes/FragMode';
 import { ZombieMode } from './modes/ZombieMode';
@@ -131,6 +132,7 @@ export class Simulation {
     this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
+    else if (opts.mode === 'practice' && opts.nades) this.mode = new NadePractice(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
     else if (isFragMode(opts.mode)) this.mode = new FragMode(this, opts.mode, opts.fragLimit);
     else this.mode = new BombMode(this, opts);
@@ -491,7 +493,7 @@ export class Simulation {
 
     // Waffe
     const m = { speed: horizontalSpeed(p.move), maxSpeed: maxGroundSpeed(inp, p.move.duck), onGround: p.move.onGround, duck: p.move.duck, fatigue: p.move.fatigue };
-    const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4, aim });
+    const res = stepWeapon(p.gun, cmd, TICK_DT, m, p.id * 7919, { canFire: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4, aim, keepNades: this.mode.keepNades });
     for (const e of res.events) {
       if (e === 'reload' || e === 'draw' || e === 'dry')
         this.events.push({ e: 'snd', s: e, x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
@@ -514,6 +516,11 @@ export class Simulation {
 
   eyePos(p: SimPlayer): Vec3 {
     return { x: p.move.pos.x, y: p.move.pos.y + eyeHeight(p.move.duck), z: p.move.pos.z };
+  }
+
+  /** Augpunkt eines stehenden Spielers, dessen Füße auf `pos` sind */
+  eyeAt(pos: Vec3): Vec3 {
+    return { x: pos.x, y: pos.y + eyeHeight(0), z: pos.z };
   }
 
   // ------------------------------------------------------------------ Lag Compensation
@@ -701,12 +708,9 @@ export class Simulation {
   private throwGrenade(p: SimPlayer, kind: GrenadeKind, lob: boolean) {
     p.lastLob = lob;
     const eye = this.eyePos(p);
-    const dir = dirFromAngles(p.yaw, p.pitch);
-    const g = makeGrenade(this.nextEnt++, kind, p.id, p.team, eye, dir, p.move.vel, lob);
-    // Nicht in Wänden starten
-    const hit = this.world.raycast(eye, dir, 0.45);
-    if (hit) g.pos = { x: eye.x + dir.x * Math.max(0, hit.t - 0.12), y: eye.y + dir.y * Math.max(0, hit.t - 0.12), z: eye.z + dir.z * Math.max(0, hit.t - 0.12) };
+    const g = launchGrenade(this.world, this.nextEnt++, kind, p.id, p.team, eye, p.yaw, p.pitch, p.move.vel, lob);
     this.grenades.push(g);
+    this.mode.onThrow?.(p, g, lob);
     this.radio.say(p, kind);
     this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
   }
@@ -873,7 +877,7 @@ export class Simulation {
   }
 
   applyDamage(v: SimPlayer, hp: number, ap: number, attacker: SimPlayer | null, weapon: string, region: HitRegion, wallbang: boolean, at?: Vec3, pellets = 1) {
-    if (!v.alive) return;
+    if (!v.alive || this.mode.harmless) return;
     if (this.time < v.protectUntil && attacker) return;
     let mult = 1;
     if (attacker && attacker !== v) mult = this.mode.allowDamage(attacker, v);

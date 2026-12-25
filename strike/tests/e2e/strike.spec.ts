@@ -174,6 +174,43 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück zum letzten Wurf', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await lowGraphics(page);
+  await page.goto('/');
+  await page.click('[data-testid=menu-play]');
+  const start = page.getByTestId('play-nades');
+  await page.locator('.card').filter({ has: start }).locator('select').selectOption('dustfront');
+  await start.click();
+  await enterGame(page);
+  await page.keyboard.press('KeyT');
+  await expect(page.getByTestId('nade-menu')).toBeVisible();
+  await page.getByTestId('nade-A1').click({ timeout: 60_000 });
+  await expect(page.getByTestId('nade-menu')).toBeHidden();
+  await expect(page.getByTestId('nade-near')).toContainText('A1');
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null)).toBe(true);
+  const from = await pos(page);
+  const smokes = () => page.evaluate(() => (window as unknown as { __strike: { conn: { localSim: { smokes: unknown[] } } } }).__strike.conn.localSim.smokes.length);
+  await page.waitForTimeout(800);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  await expect(page.getByTestId('nade-last')).toContainText('Genau im Ziel von A1', { timeout: 20_000 });
+  expect(await smokes()).toBe(1);
+  // Granate kommt nach; weglaufen und mit H zurück an dieselbe Stelle
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __strike: { hud: { get(): { nade: { held: string } } } } }).__strike.hud.get().nade.held)).toBe('smoke');
+  await page.keyboard.down('KeyS');
+  await expect.poll(async () => Math.hypot((await pos(page)).x - from.x, (await pos(page)).z - from.z), { timeout: 20_000 }).toBeGreaterThan(0.5);
+  await page.keyboard.up('KeyS');
+  await page.keyboard.press('KeyH');
+  await expect.poll(async () => Math.hypot((await pos(page)).x - from.x, (await pos(page)).z - from.z)).toBeLessThan(0.05);
+  await page.keyboard.press('KeyK');
+  await expect.poll(smokes).toBe(0);
+  await expect(page.getByTestId('nade-last')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('Grundkurs: Schritte werden durch echtes Spielen abgehakt', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');

@@ -9,7 +9,7 @@ import { FriendsHost } from '../../net/friends';
 
 export function PauseMenu({ game }: { game: Game }) {
   const locked = useHud(game.hud, (s) => s.pointerLocked);
-  const buy = useHud(game.hud, (s) => s.buyOpen);
+  const buy = useHud(game.hud, (s) => s.buyOpen || s.nadeMenu);
   const chat = useHud(game.hud, (s) => s.chatOpen);
   const result = useHud(game.hud, (s) => s.result);
   const loading = useHud(game.hud, (s) => s.loading);

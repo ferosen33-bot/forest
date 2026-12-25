@@ -11,6 +11,7 @@ import { useSettings } from '../screens/LoadoutScreen';
 import { RankBadge } from '../RankBadge';
 import { Sym, WeaponIcon } from '../icons';
 import { BuyMenu } from './BuyMenu';
+import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
 import { ReplayBar } from './ReplayBar';
@@ -797,7 +798,7 @@ function DebugPanel({ game }: { game: Game }) {
 function TrainingPanel({ game }: { game: Game }) {
   const mode = useHud(game.hud, (s) => s.mode);
   const t = useHud(game.hud, (s) => s.training);
-  if (mode !== 'practice') return null;
+  if (mode !== 'practice' || game.nades) return null;
   const acc = t.shots ? ((t.hits / t.shots) * 100).toFixed(0) : '–';
   return (
     <div className="training" data-testid="training">
@@ -952,6 +953,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const calm = useHud(game.hud, (x) => x.mode === 'practice' || (x.alive && ['warmup', 'freeze', 'countdown'].includes(x.round?.phase ?? '')));
   const sb = useHud(game.hud, (x) => x.showScoreboard);
   const buy = useHud(game.hud, (x) => x.buyOpen);
+  const nadeMenu = useHud(game.hud, (x) => x.nadeMenu);
   const result = useHud(game.hud, (x) => x.result);
   const loading = useHud(game.hud, (x) => x.loading);
   const mapName = useHud(game.hud, (x) => x.mapName);
@@ -990,6 +992,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
         <VoicePanel game={game} />
         <VotePanel game={game} />
         <RadioLog game={game} />
+        <NadePanel game={game} />
       </div>
       <IdleWarning game={game} />
       <RadioMenu game={game} />
@@ -1010,14 +1013,25 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}
       {buy && !result && <BuyMenu game={game} />}
-      {calm && !buy && !sb && (
+      {nadeMenu && <NadeMenu game={game} />}
+      {calm && !buy && !nadeMenu && !sb && (
         <div className="keyhint">
           {[
-            canShop && [keyLabel(keys.buy), 'Kaufen'],
-            [keyLabel(keys.scoreboard), 'Punktetafel'],
-            [`${keyLabel(keys.chat)} / ${keyLabel(keys.teamChat)}`, 'Chat'],
-            [keyLabel(keys.radio), 'Funk'],
-            game.voice && [keyLabel(keys.voice), 'Sprechen'],
+            ...(game.nades
+              ? [
+                  [keyLabel(keys.slot4), 'Granate wechseln'],
+                  [keyLabel(keys.nadeMenu), 'Wurfstellen'],
+                  [keyLabel(keys.nadeBack), 'Zurück zum letzten Wurf'],
+                  [keyLabel(keys.nadeLine), 'Flugbahn an/aus'],
+                  [keyLabel(keys.nadeClear), 'Aufräumen'],
+                ]
+              : [
+                  canShop && [keyLabel(keys.buy), 'Kaufen'],
+                  [keyLabel(keys.scoreboard), 'Punktetafel'],
+                  [`${keyLabel(keys.chat)} / ${keyLabel(keys.teamChat)}`, 'Chat'],
+                  [keyLabel(keys.radio), 'Funk'],
+                  game.voice && [keyLabel(keys.voice), 'Sprechen'],
+                ]),
             ['Esc', 'Menü'],
           ]
             .filter((x): x is string[] => !!x)

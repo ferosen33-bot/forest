@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ModeId, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
+import type { GrenadeKind, ModeId, NadeSpot, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { VoiceStatus } from '../net/voice';
 
@@ -49,6 +49,20 @@ export interface ChatEntry {
   at?: string;
   kind: 'info' | 'warn' | 'round' | 'chat';
   t: number;
+}
+
+export interface NadeHud {
+  /** Vorschau der Flugbahn eingeschaltet */
+  line: boolean;
+  /** null = wird noch gesucht */
+  spots: NadeSpot[] | null;
+  /** Granate in der Hand */
+  held: GrenadeKind | null;
+  /** Wurfstelle, an der man steht */
+  near: NadeSpot | null;
+  /** Letzter Wurf, sobald er gezündet hat; `miss` = Abstand zum Ziel der Wurfstelle `spot` */
+  last: { kind: GrenadeKind; dist: number; time: number; spot: string | null; miss: number } | null;
+  canBack: boolean;
 }
 
 export interface HudState {
@@ -133,6 +147,10 @@ export interface HudState {
   pickup: string | null;
   showScoreboard: boolean;
   buyOpen: boolean;
+  /** Granatenübung: Liste der Wurfstellen offen */
+  nadeMenu: boolean;
+  /** Granatenübung: Stand der Anzeige, sonst null */
+  nade: NadeHud | null;
   chatOpen: null | 'all' | 'team';
   menuOpen: boolean;
   pointerLocked: boolean;
@@ -213,6 +231,8 @@ export const initialHud = (): HudState => ({
   pickup: null,
   showScoreboard: false,
   buyOpen: false,
+  nadeMenu: false,
+  nade: null,
   chatOpen: null,
   menuOpen: false,
   pointerLocked: false,

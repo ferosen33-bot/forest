@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import type { MapDef } from '@strike/shared';
+import type { GrenadeKind, MapDef } from '@strike/shared';
 import type { Game } from '../../game/Game';
+import { NADE_COLOR } from '../../game/render/nadeOverlay';
 import { settings } from '../../settings';
 import { drawLevel, LEVEL_DY, RADAR_PPM, UPPER_Y } from './radar';
 
@@ -81,6 +82,19 @@ export function Minimap({ game }: { game: Game }) {
         g.textBaseline = 'middle';
         g.fillText(n, 0, 0);
         g.restore();
+      }
+      const nades = game.nades;
+      if (nades) {
+        const dot = (p: { x: number; z: number }, r: number, kind: GrenadeKind, fill: boolean) => {
+          g.beginPath();
+          g.arc(X(p.x), Z(p.z), r, 0, Math.PI * 2);
+          g.fillStyle = g.strokeStyle = NADE_COLOR[kind];
+          g.lineWidth = 1.6;
+          if (fill) g.fill();
+          else g.stroke();
+        };
+        for (const o of nades.mode.spots ?? []) dot(o.from, 2.6, o.kind, true);
+        if (nades.target) dot(nades.target, 5, nades.kind, false);
       }
       if (me) {
         // Sichtfeld

@@ -29,6 +29,10 @@ export type Action =
   | 'radio'
   | 'voteYes'
   | 'voteNo'
+  | 'nadeMenu'
+  | 'nadeBack'
+  | 'nadeLine'
+  | 'nadeClear'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -57,6 +61,10 @@ export const ACTION_LABELS: Record<Action, string> = {
   radio: 'Funkmenü (Ansagen ans Team)',
   voteYes: 'Abstimmung: Ja',
   voteNo: 'Abstimmung: Nein',
+  nadeMenu: 'Granatenübung: Wurfstellen',
+  nadeBack: 'Granatenübung: zurück zum letzten Wurf',
+  nadeLine: 'Granatenübung: Flugbahn an/aus',
+  nadeClear: 'Granatenübung: aufräumen',
   debug: 'Debug-Overlay',
 };
 
@@ -86,6 +94,10 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   radio: 'KeyX',
   voteYes: 'KeyJ',
   voteNo: 'KeyN',
+  nadeMenu: 'KeyT',
+  nadeBack: 'KeyH',
+  nadeLine: 'KeyL',
+  nadeClear: 'KeyK',
   debug: 'F2',
 };
 

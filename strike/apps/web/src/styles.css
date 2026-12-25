@@ -1284,6 +1284,84 @@ h3 {
   font-size: 12.5px;
   text-align: center;
 }
+.nades {
+  width: 236px;
+  margin-top: 10px;
+  padding: 9px 13px;
+  background: rgba(9, 13, 20, 0.8);
+  border-left: 3px solid var(--accent, #35d0ff);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.nades h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.nades p {
+  margin: 6px 0 0;
+}
+.nades .wico {
+  vertical-align: middle;
+}
+.nades .near {
+  padding-left: 8px;
+  border-left: 3px solid;
+}
+.nades .ok {
+  color: #7dff9b;
+}
+.nades .near-miss {
+  color: #ffd166;
+}
+.nades .off {
+  color: #ff8a7a;
+}
+.buy-menu.nade-menu {
+  width: min(860px, 94vw);
+}
+.nade-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+.nade-cols h3 {
+  margin: 0 0 8px;
+}
+.nade-from {
+  margin-bottom: 12px;
+}
+.nade-from > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.nade-from > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nade-from button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  color: inherit;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  cursor: pointer;
+}
+.nade-from button:hover,
+.nade-from button.here {
+  background: rgba(255, 255, 255, 0.14);
+}
+.nade-from small {
+  opacity: 0.7;
+}
 .keyhint {
   position: absolute;
   bottom: 8px;

@@ -1,4 +1,5 @@
 import { type Lineup, lineups, stepLineups } from './lineups';
+import { holdPosts } from './holdPosts';
 import { siteRoutes } from './routes';
 import { BODY } from '../bodies';
 import { MOVEMENT } from '../config';
@@ -17,18 +18,6 @@ import { DROPS, type DroppedWeapon } from './drops';
 import { shouldSave, UTILITY, type AttackPlan } from './teamplay';
 
 const HOLD_T = 0.5;
-/**
- * Halteposten der Verteidiger: Entfernung (m), auf die ein anrückender Angreifer zuerst in Sicht kommen soll. Wer am
- * Ende einer 50-m-Gasse steht, verliert das erste Duell gegen Gewehre; wer zu nah steht, wird überrannt.
- */
-export const HOLD_CONTACT = { min: 13, best: 20, max: 28 };
-interface HoldPost {
-  pos: Vec3;
-  /** Punkt auf dem Anlaufweg, an dem der Angreifer zuerst sichtbar wird */
-  look: Vec3;
-}
-/** je Map und Platz einmal berechnet (Geometrie der Bomben-Maps ändert sich nicht) */
-const POSTS = new Map<string, HoldPost[]>();
 /** Geteiltes Team-Wissen (wie ein Callout): letzte Gegnersichtung je Team. */
 const INTEL = new WeakMap<Simulation, Record<number, { pos: Vec3; t: number } | undefined>>();
 /** Geteilte Absprache zu Granaten je Runde und Team (nicht fünfmal Rauch auf denselben Punkt). */
@@ -194,7 +183,7 @@ export class BotBrain {
     const now = sim.time;
     this.maybeBuy();
     this.maybeGift(now);
-    if (this.playsBomb()) stepLineups(sim, (si, c, ri) => this.holdPosts(si, c, ri));
+    if (this.playsBomb()) stepLineups(sim, (si, c, ri) => holdPosts(sim, si, c, ri));
 
     // --- Wahrnehmung (alle 4 Ticks) ---
     if (++this.perceiveTick % 4 === 0) this.perceive(now);
@@ -552,7 +541,7 @@ export class BotBrain {
           targets.push({ x: c.x + ((sx - c.x) / l) * 6, y: c.y, z: c.z + ((sz - c.z) / l) * 6 });
         }
         const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
-        for (const h of this.holdPosts(si, c, ri).slice(0, 2)) targets.push({ x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z });
+        for (const h of holdPosts(this.sim, si, c, ri).slice(0, 2)) targets.push({ x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z });
         const deep = targets.length;
         // Vom Sammelpunkt aus ist die Tiefe des Platzes oft zu weit weg: dann nimmt der Rauch im Zugang die Sicht
         const entry = quick ? siteRoutes(sim.map, sim.nav, si)[ri]?.entry : undefined;
@@ -565,7 +554,7 @@ export class BotBrain {
       // Splitter auf den wahrscheinlichsten Halteposten, bevor die Gruppe hineingeht
       if (has('frag') && step !== 'flash' && !faking && d >= 12 && d <= 32 && !inSite) {
         const ri = this.route?.key.startsWith(`${mode.round}/${si}/`) ? +this.route.key.split('/')[2] : 0;
-        const h = this.holdPosts(si, c, ri)[0];
+        const h = holdPosts(this.sim, si, c, ri)[0];
         if (h && !matesNear(h.pos, 7)) return { kind: 'frag', target: { x: h.pos.x, y: h.pos.y + 0.2, z: h.pos.z }, key: `frag${si}`, max: 1 };
       }
       // Verteidiger halten den Zugang → Blitz zwischen Zugang und Platzmitte, hoch über Kopf (in ihrem Blickfeld)
@@ -1279,7 +1268,7 @@ export class BotBrain {
       const ri = routes.length ? (slot + roll(71 + si)) % Math.min(routes.length, 3) : 0;
       const entry = routes[ri]?.entry ?? null;
       // Aufstellung wechselt von Runde zu Runde: mal Halteposten hinter Deckung, mal Vorstoß Richtung Anlauf
-      const posts = roll(97) % 100 < (sim.map.botPosts ?? 0) * 100 ? this.holdPosts(si, c, ri) : [];
+      const posts = roll(97) % 100 < (sim.map.botPosts ?? 0) * 100 ? holdPosts(this.sim, si, c, ri) : [];
       if (posts.length) {
         // jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
         const post = posts[(roll(71 + si) + slot) % posts.length];
@@ -1537,46 +1526,6 @@ export class BotBrain {
     // letzter Wegpunkt = Platzmitte (dorthin führt das eigentliche Ziel); weit abgekommen → direkter Weg
     if (r.i >= r.way.length - 1 || d(r.way[r.i]) > 30) return null;
     return { pos: r.way[r.i], walk: false };
-  }
-
-  /** Halteposten an Bombenplatz si gegen Angriffsweg ri: Punkte mit Deckung vor weiten Sichtlinien des Anlaufwegs, beste zuerst, ≥ 3,5 m auseinander */
-  private holdPosts(si: number, c: Vec3, ri: number): HoldPost[] {
-    const { sim } = this;
-    const key = `${sim.map.id}/${si}/${ri}`;
-    const had = POSTS.get(key);
-    if (had) return had;
-    const nav = sim.nav;
-    const res: HoldPost[] = [];
-    const wp = siteRoutes(sim.map, nav, si)[ri]?.way ?? [];
-    if (wp.length > 1) {
-      // Anlaufweg auf ~1,8 m verdichten
-      const way: Vec3[] = [];
-      for (let i = 0; i < wp.length; i++) {
-        const a = wp[Math.max(0, i - 1)],
-          b = wp[i];
-        const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 1.8));
-        for (let k = 1; k <= n; k++) way.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
-      }
-      const found: (HoldPost & { cost: number })[] = [];
-      const seen = new Set<number>();
-      for (let dx = -15; dx <= 15; dx += 2.5)
-        for (let dz = -15; dz <= 15; dz += 2.5) {
-          const n = nav.nearest({ x: c.x + dx, y: c.y, z: c.z + dz }, 2, true);
-          if (n < 0 || seen.has(n)) continue;
-          seen.add(n);
-          const pos = nav.pos(n);
-          const eye = { x: pos.x, y: pos.y + 1.5, z: pos.z };
-          const look = way.find((q) => Math.hypot(q.x - pos.x, q.z - pos.z) < 80 && sim.world.lineOfSight({ x: q.x, y: q.y + 1.6, z: q.z }, eye));
-          if (!look) continue;
-          const d = Math.hypot(look.x - pos.x, look.z - pos.z);
-          if (d < HOLD_CONTACT.min || d > HOLD_CONTACT.max) continue;
-          found.push({ pos, look, cost: Math.abs(d - HOLD_CONTACT.best) + Math.hypot(dx, dz) * 0.5 });
-        }
-      found.sort((a, b) => a.cost - b.cost);
-      for (const f of found) if (res.length < 6 && res.every((o) => Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z) >= 3.5)) res.push({ pos: f.pos, look: f.look });
-    }
-    POSTS.set(key, res);
-    return res;
   }
 
   private wander(now: number) {
