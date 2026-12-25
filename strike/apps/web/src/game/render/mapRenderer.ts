@@ -10,6 +10,9 @@ import { ProbeMaps } from './gi/probes';
 import { planProbes } from './gi/probePlan';
 import { buildTrees, isTree, planTrees } from './trees';
 import { drawRooms, roomAt } from './gardenRooms';
+import type { HousePart } from './gardenFace';
+import { drawHouses } from './gardenHouses';
+import { buildSpray } from './waterSpray';
 import { LINING, planLinings, type Lining } from './roomWalls';
 import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
@@ -881,7 +884,7 @@ export class MapRenderer {
 
   /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
   private plantTrees(): Promise<void> | undefined {
-    const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail)];
+    const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail, this.houses)];
     if (!spots.length) return;
     return buildTrees(spots).then(
       (t) => {
@@ -1000,6 +1003,7 @@ export class MapRenderer {
       let canopy: THREE.BufferGeometry | null = null;
       const places = new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
       if (this.map.floors.some((f) => f.room)) drawRooms(places, this.map, this.linings);
+      drawHouses(places, this.houses);
       for (const d of this.propBrushes.vehicles) {
         drawPlace(places, d); // Läden, Garküchen, Tankstelle … (places.ts), bei Modellen nur Ergänzungen
         if (!isCoverProp(d.kind) || (PLACE_KINDS as readonly string[]).includes(d.kind)) continue;
@@ -1440,6 +1444,8 @@ export class MapRenderer {
   glowCount = 0;
   /** Fensterscheiben der Hauswände (zerbrechen nur optisch, siehe glass.ts) */
   facadePanes: FacadePane[] = [];
+  /** runde Teile der Häuser auf Terrarium, zeichnet drawHouses() */
+  private houses: HousePart[] = [];
   /** weitere zerbrechliche Scheiben ohne Spielregeln (Kiosk) */
   glassFronts: PanePlane[] = [];
   /** Fenster, Türen, Rolltore, Fallrohre usw. auf den Gebäudeblöcken (nur Optik, siehe facades.ts) */
@@ -1447,6 +1453,7 @@ export class MapRenderer {
     const f = buildFacades(this.map, this.quality.textures, this.quality.decorDetail);
     this.facadeBoxes = f.boxes;
     this.facadePanes = f.panes;
+    this.houses = f.plan.houses;
     this.group.add(f.group);
     this.disposables.push(...f.geometries);
     // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)
@@ -1471,7 +1478,7 @@ export class MapRenderer {
     // Bewegung: Dampf aus Kanaldeckeln/Dachlüftern, Vogelschwärme (siehe ambient.ts)
     const manholes = d.decals.filter((x) => x.cell === 'manhole').map((x) => x.c);
     this.ambient = planAmbient(this.map, manholes, f.plan.vents, this.quality.decorDetail);
-    for (const m of [buildSteam(this.ambient, this.map.theme), buildBirds(this.ambient)]) {
+    for (const m of [buildSteam(this.ambient, this.map.theme), buildBirds(this.ambient), buildSpray(this.map, this.quality.decorDetail)]) {
       if (!m) continue;
       this.group.add(m);
       const mat = m.material as THREE.ShaderMaterial;

@@ -186,6 +186,11 @@ export type DecorKind =
   | 'tramline' // Gleis im Pflaster und Fahrdraht, pos → to
   | 'glassdome' // Glaskuppel: pos = Mitte auf Höhe des Rings, size.x = Radius am Ring, size.y = Höhe
   | 'basalt' // Säule aus Basalt, pos = Mitte unten, size = Kollisionsquader (Kollision setzt die Map)
+  | 'glassvault' // Glastonne über einem Gewächshaus, Achse x: pos = Mitte auf Traufhöhe, size = Länge × Stich × Spannweite
+  | 'palmbed' // hoher Pflanztrog mit Palmen, pos = Mitte unten, size = Kollisionsquader
+  | 'boulder' // Sandsteinblock mit Kakteen, pos = Mitte unten, size = Kollisionsquader
+  | 'cactusbed' // Kakteen und Agaven auf einem Beet, pos = Mitte oben, size.x × size.z
+  | 'trunk' // umgestürzter Urwaldstamm entlang x, pos = Mitte unten, size = Kollisionsquader
   | 'waterfall' // Wasservorhang, pos = Oberkante Mitte, size.x = Breite, size.y = Fallhöhe
   | 'pond' // flaches Wasser zum Durchwaten, pos → to
   | 'greenwall' // bepflanzte Wand, pos = Mitte unten, size.x × size.y
@@ -371,6 +376,7 @@ export type GardenPlaceKind =
   | 'officechair'
   | 'labcabinet' // Laborschrank mit Glastüren
   | 'vitrine' // Schaukasten
+  | 'saguaro' // Säulenkaktus im Wüstenhaus
   | 'planttub'; // Pflanzkübel für Raumecken
 
 export type InteriorKind = 'shelf' | 'locker' | 'workbench';

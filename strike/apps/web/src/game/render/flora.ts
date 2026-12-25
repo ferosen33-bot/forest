@@ -1,4 +1,5 @@
 import { domeHeight, hash32, type MapDef } from '@strike/shared';
+import type { HousePart } from './gardenFace';
 import type { TreeSpot } from './trees';
 
 /**
@@ -27,7 +28,7 @@ const TALL: PlantId[] = ['palm_1', 'palm_3', 'banana_1', 'banana_2', 'monstera_1
 /** Salatsorten (multipliziert mit der grünen Textur) */
 const LETTUCE = [0xffffff, 0x9cc49a, [0.8, 0.13, 4.5], 0xf4ffd0] as const;
 
-export function planFlora(map: MapDef, detail: number): TreeSpot[] {
+export function planFlora(map: MapDef, detail: number, houses: readonly HousePart[] = []): TreeSpot[] {
   const out: TreeSpot[] = [];
   const thick = detail >= 0.5 ? 1 : 0.5;
   const rnd = (...k: number[]) => (hash32(...(k.map((v) => Math.round(v * 10)) as [number, number, number])) % 10000) / 10000;
@@ -116,8 +117,14 @@ export function planFlora(map: MapDef, detail: number): TreeSpot[] {
       }
       case 'greenwall': {
         const h = d.size!.y;
+        const yaw = d.yaw ?? 0,
+          [c, q] = [Math.cos(yaw), Math.sin(yaw)];
         for (const s of [-1, 1])
-          for (let i = 0; i < Math.round(w / 0.9); i++) put('ivy', x - w / 2 + 0.45 + i * 0.9, y + h + 0.02, z + s * (l / 2 - 0.2), s > 0 ? 0 : Math.PI, 0.72, { tall: (h - 0.55) / (PLANTS.ivy[1] * 0.72) });
+          for (let i = 0; i < Math.round(w / 0.9); i++) {
+            const u = -w / 2 + 0.45 + i * 0.9,
+              o = s * (l / 2 - 0.2);
+            put('ivy', x + c * u + q * o, y + h + 0.02, z - q * u + c * o, yaw + (s > 0 ? 0 : Math.PI), 0.72, { tall: (h - 0.55) / (PLANTS.ivy[1] * 0.72) });
+          }
         break;
       }
       case 'hydrorack':
@@ -147,6 +154,23 @@ export function planFlora(map: MapDef, detail: number): TreeSpot[] {
         }
         break;
       }
+      case 'palmbed': {
+        // Palmenhaus: zwei bis drei Palmen je Trog bis unter das Glas, am Rand Farne und Bromelien
+        const h = d.size!.y,
+          c = Math.max(2, Math.round(w / 1.6));
+        for (let i = 0; i < c; i++) {
+          const p = (['palm_1', 'banana_1', 'palm_3', 'banana_2'] as const)[(n + i) % 4];
+          put(p, x - w / 2 + (w * (i + 0.5)) / c, y + h - 0.08, z + (i % 2 ? 0.35 : -0.35), rnd(n, i, 26) * 6.28, p.startsWith('palm') ? 0.95 : 1.1);
+        }
+        for (let i = 0; i < w * 3.4 * thick; i++) {
+          const s = i % 2 ? 1 : -1;
+          low(i % 5 === 4 ? 'bromeliad' : FERNS[i % 3], x - w / 2 + 0.35 + rnd(n, i, 27) * (w - 0.7), y + h - 0.08, z + s * (l / 2 - 0.4), rnd(n, i, 28), 0.5);
+        }
+        break;
+      }
+      case 'trunk':
+        for (let i = 0; i < w * 1.6; i++) low(i % 3 === 2 ? 'bromeliad' : FERNS[i % 3], x - w / 2 + 0.3 + rnd(n, i, 29) * (w - 0.6), y + d.size!.y - 0.1, z + (rnd(n, i, 30) - 0.5) * 0.5, rnd(n, i, 31), 0.34);
+        break;
       case 'planttub': {
         // Kübel in Raumecken: hoch, aber schlank
         const p = (['monstera_3', 'banana_1', 'monstera_1', 'alocasia'] as const)[n % 4];
@@ -182,6 +206,20 @@ export function planFlora(map: MapDef, detail: number): TreeSpot[] {
         break;
       }
     }
+  });
+  // Bepflanzte Hauswände: Efeu und Farne im Wechsel vor dem Laubtuch, flach an der Wand
+  houses.forEach((p, n) => {
+    if (p.kind !== 'green') return;
+    const yaw = Math.atan2(p.n[0], p.n[2]),
+      [c, s] = [Math.cos(yaw), Math.sin(yaw)],
+      at = (u: number, v: number, o: number): [number, number, number] => [p.at[0] + c * u + s * o, p.at[1] + v, p.at[2] - s * u + c * o];
+    const cols = Math.max(1, Math.round((p.w / 0.95) * thick)),
+      rows = Math.max(1, Math.round(p.h / 2));
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const [px, py, pz] = at(-p.w / 2 + (p.w * (i + 0.5)) / cols, p.h * (1 - j / rows) + 0.02, 0.06);
+        put('ivy', px, py, pz, yaw, 0.62, { tall: (p.h / rows + 0.1) / (PLANTS.ivy[1] * 0.62), ...(rnd(n, i, j + 32) < 0.3 ? { tint: 0xd8f0a8 } : {}) });
+      }
   });
   return out;
 }

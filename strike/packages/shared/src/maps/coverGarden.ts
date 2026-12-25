@@ -72,6 +72,7 @@ export const GARDEN_PARTS: Record<GardenPlaceKind, readonly VehiclePart[]> = {
   ],
   labcabinet: [{ hx: 0.6, y0: 0, y1: 2.05, z0: -0.24, z1: 0.24 }],
   vitrine: [{ hx: 0.9, y0: 0, y1: 1.32, z0: -0.38, z1: 0.38 }],
+  saguaro: round(0.235, 0, 3.05),
   planttub: round(0.34, 0, 0.52),
 };
 
@@ -94,6 +95,7 @@ export const GARDEN_MAT: Record<GardenPlaceKind, MaterialId> = {
   officechair: 'metal',
   labcabinet: 'metal',
   vitrine: 'wood',
+  saguaro: 'rubber',
   planttub: 'concrete',
 };
 

@@ -29,34 +29,44 @@ function patch(m: THREE.MeshStandardMaterial, key: string, part: { color?: strin
     if (part.glow) f = f.replace('#include <emissivemap_fragment>', part.glow);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `garden:${key}:4`;
+  m.customProgramCacheKey = () => `garden:${key}:5`;
   return m;
 }
 
 export function gardenMaterial(id: GardenMat): THREE.MeshStandardMaterial {
   switch (id) {
     case 'fall':
-      // uv: x = Meter quer, y = Meter ab der Kante; Farbe: r = Lage quer 0…1, g = Schicht, b = Anteil der Fallhöhe
+      // uv: x = Meter quer, y = Meter ab der Kante; Farbe: r = Lage quer 0…1, g = Schicht 0 (hinten) … 1 (vorn), b = Anteil
+      // der Fallhöhe. Das Muster läuft in Fallzeit statt in Metern: Es wird wie echtes Wasser nach unten hin schneller und länger.
       return patch(
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1 }),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.1 }),
         'fall',
         {
           color: `
-float fv = vGuv.y - uGardenT * (2.6 + vColor.g * 1.1) * (0.55 + 0.45 * vColor.b), fu = vGuv.x + vColor.g * 7.3;
-float strand = gNoise(vec2(fu * 5.2, fv * 0.26)) * 0.55 + gNoise(vec2(fu * 14.0, fv * 0.5 + 9.0)) * 0.45;
-float spray = gNoise(vec2(fu * 30.0, fv * 1.5));
-float side = smoothstep(0.0, 0.12 + 0.1 * strand, vColor.r) * smoothstep(0.0, 0.12 + 0.1 * strand, 1.0 - vColor.r);
-float dense = smoothstep(0.22, 0.8, strand + (spray - 0.5) * 0.3 - 0.06 * vColor.b);
-float foot = smoothstep(0.86, 1.0, vColor.b);
-diffuseColor.rgb = mix(vec3(0.34, 0.47, 0.47), vec3(0.9, 0.95, 0.95), clamp(dense * 0.85 + foot, 0.0, 1.0));
-diffuseColor.a = side * clamp(0.3 + 0.62 * dense + foot * 0.4, 0.0, 0.94) * smoothstep(0.0, 0.03, vColor.b);`,
-          normal: `normal = normalize(normal + vec3((strand - 0.5) * 0.9, 0.0, 0.0));`,
-          // von hinten (Höhlengang) scheint das Tageslicht durch
-          glow: `if (!gl_FrontFacing) totalEmissiveRadiance += vec3(0.5, 0.6, 0.6) * (0.35 + 0.65 * dense);`,
+float fy = max(0.0, vGuv.y - 0.7), ft = (sqrt(1.7 + 19.6 * fy) - 1.3) / 9.8 + min(vGuv.y, 0.7) * 0.5;
+float lay = vColor.g, fv = (ft - uGardenT) * (3.4 + 0.5 * lay) + lay * 17.0, fu = vGuv.x + lay * 7.3;
+fu += (gNoise(vec2(fu * 1.4, fv * 0.6)) - 0.5) * 0.16 * vColor.b;
+float s0 = gNoise(vec2(fu * 3.1, fv * 0.45)), s1 = gNoise(vec2(fu * 9.0, fv * 1.1 + 9.0)), s2 = gNoise(vec2(fu * 27.0, fv * 2.3 + 4.0));
+float strand = s0 * 0.46 + s1 * 0.34 + s2 * 0.2;
+float spray = gNoise(vec2(fu * 46.0, fv * 9.0));
+float side = smoothstep(0.0, 0.05 + 0.16 * s0, vColor.r) * smoothstep(0.0, 0.05 + 0.16 * s1, 1.0 - vColor.r);
+float tear = smoothstep(0.25, 1.0, vColor.b);
+float dense = smoothstep(0.24 + 0.16 * lay + 0.08 * tear, 0.72 + 0.06 * lay, strand + (spray - 0.5) * (0.1 + 0.28 * tear));
+float foot = smoothstep(0.84, 1.0, vColor.b);
+vec3 deep = mix(vec3(0.16, 0.3, 0.29), vec3(0.42, 0.56, 0.55), s0);
+diffuseColor.rgb = mix(deep, vec3(0.9, 0.95, 0.95), clamp(dense * (0.55 + 0.4 * tear) + foot * 0.7, 0.0, 1.0));
+diffuseColor.a = side * clamp((0.42 - 0.4 * lay) * (1.0 - 0.45 * tear) + (0.72 - 0.12 * lay) * dense + foot * 0.25, 0.0, 0.95) * smoothstep(0.0, 0.02, vColor.b);`,
+          normal: `{
+  float e = 0.03;
+  float gx = gNoise(vec2((fu + e) * 9.0, fv * 1.1 + 9.0)) - gNoise(vec2((fu - e) * 9.0, fv * 1.1 + 9.0)) + 1.5 * (gNoise(vec2((fu + e) * 3.1, fv * 0.45)) - gNoise(vec2((fu - e) * 3.1, fv * 0.45)));
+  normal = normalize(normal + vec3(-gx * 1.7, (spray - 0.5) * 0.4, 0.0));
+}`,
+          // von hinten (Höhlengang) scheint das Tageslicht durch, dünne Stellen heller
+          glow: `if (!gl_FrontFacing) totalEmissiveRadiance += vec3(0.5, 0.6, 0.6) * (0.3 + 0.6 * dense);`,
         },
       );
     case 'pool':
-      // Farbe: r = Schaum am Fuß eines Wasserfalls
+      // Farbe: r = Schaum am Fuß eines Wasserfalls, g = Abstand vom Aufschlag / 8 m (Ringwellen laufen nach außen)
       return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 1.35 }), 'pool', {
         color: `
 vec2 pq = vGw.xz; float pt = uGardenT;
@@ -69,7 +79,10 @@ diffuseColor.a = mix(0.66, 0.92, foam);`,
   vec2 a = pq * 2.6 + vec2(pt * 0.55, pt * 0.3), b = pq * 6.4 - vec2(pt * 0.8, pt * 1.1);
   float k = 0.16 + vColor.r * 0.7;
   vec2 g = vec2(gNoise(a + vec2(e, 0.0)) - gNoise(a - vec2(e, 0.0)), gNoise(a + vec2(0.0, e)) - gNoise(a - vec2(0.0, e))) + 0.7 * vec2(gNoise(b + vec2(e, 0.0)) - gNoise(b - vec2(e, 0.0)), gNoise(b + vec2(0.0, e)) - gNoise(b - vec2(0.0, e)));
-  normal = normalize(normal + (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * k * 2.2);
+  float ring = vColor.g * 8.0, amp = 0.2 * exp(-ring * 0.55);
+  float wave = cos(ring * 11.0 - pt * 8.5 + 2.0 * gNoise(pq * 1.6)) * amp;
+  vec2 away = vec2(dFdx(ring), dFdy(ring));
+  normal = normalize(normal + (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * k * 2.2 + vec3(away / max(length(away), 1e-5), 0.0) * wave);
 }`,
       });
     case 'algae':

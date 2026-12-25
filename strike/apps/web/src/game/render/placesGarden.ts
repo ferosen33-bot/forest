@@ -3,6 +3,7 @@ import { ALGAE_TUBES } from '@strike/shared';
 import type { Col, PlaceKit } from './placeKit';
 import { IRON, STEEL, V, rnd, type Draw } from './placeBits';
 import { ROOM_HANGING, ROOM_PLACES } from './placesRooms';
+import { GLASSHOUSE_HANGING, GLASSHOUSE_PLACES } from './placesGlasshouse';
 import { matScale } from './textures';
 
 /**
@@ -229,17 +230,20 @@ const basalt: Draw = (k, d, seed) => {
 
 const waterfall: Draw = (k, d, seed) => {
   const w = d.size!.x,
-    H = d.size!.y;
-  // Profil: waagerecht über die Kante, dann Wurfparabel; z zeigt vom Fels weg
+    H = d.size!.y,
+    big = H > 4;
+  // Profil: waagerecht über die Kante, dann Wurfparabel; z zeigt vom Fels weg. Jede Stelle der Kante wirft etwas anders weit
   const path: [number, number][] = [];
-  const back = 0.9;
-  for (let i = 0; i <= 4; i++) path.push([-back + (i * back) / 4, 0.02 * (4 - i)]);
-  for (let i = 1; i <= 16; i++) {
-    const y = (i / 16) ** 1.4 * H;
-    path.push([Math.min(0.5, 0.34 * Math.sqrt(y / 1.4) * (H > 4 ? 1 : 0.5)), -y]);
+  const back = 0.9,
+    rows = k.detail >= 0.5 ? 22 : 14;
+  for (let i = 0; i <= 5; i++) path.push([-back + (i * back) / 5, 0.02 * (5 - i)]);
+  for (let i = 1; i <= rows; i++) {
+    const y = (i / rows) ** 1.5 * H;
+    path.push([0.34 * Math.sqrt(y / 1.4) * (big ? 1 : 0.5), -y]);
   }
-  const sheet = (off: number, width: number, layer: number) => {
-    const nx = 14,
+  const lip = (u: number, layer: number) => 0.5 * Math.sin(u * 11 + layer * 2.3 + seed) + 0.32 * Math.sin(u * 27 + layer * 5.1) + 0.18 * Math.sin(u * 53 + layer * 1.7);
+  const sheet = (off: number, width: number, layer: number, rough: number, shift = 0) => {
+    const nx = Math.round(width * (k.detail >= 0.5 ? 9 : 5)) + 2,
       pos: number[] = [],
       uv: number[] = [],
       col: number[] = [],
@@ -247,11 +251,12 @@ const waterfall: Draw = (k, d, seed) => {
     let run = 0;
     path.forEach(([z, y], j) => {
       if (j) run += Math.hypot(z - path[j - 1][0], y - path[j - 1][1]);
+      const f = Math.min(1, -y / H);
       for (let i = 0; i <= nx; i++) {
         const u = i / nx,
-          x = (u - 0.5) * width * (1 - 0.1 * Math.min(1, -y / H));
-        pos.push(x, y, z + off * Math.min(1, j / 6) + 0.1 * Math.sin(u * 9 + layer * 2) * Math.min(1, -y));
-        uv.push(x + layer * 3.1, run);
+          x = shift + (u - 0.5) * width * (1 - 0.12 * Math.sqrt(Math.max(0, f)));
+        pos.push(x, y - (y < 0 ? 0 : 0.03 * lip(u, layer)), Math.min(0.62, z) + (off + rough * lip(u, layer)) * Math.min(1, Math.sqrt(Math.max(0, -y)) * 0.9));
+        uv.push(x, run);
         col.push(u, layer, Math.min(1, Math.max(0, (run - 0.2) / (H + 0.7))));
         if (i && j) {
           const a = j * (nx + 1) + i,
@@ -268,13 +273,18 @@ const waterfall: Draw = (k, d, seed) => {
     g.computeVertexNormals();
     k.add('fall', g);
   };
-  sheet(0, w, 0);
-  sheet(0.16, w * 0.82, 1);
-  // Steine am Fuß
+  // von hinten nach vorn: geschlossener Vorhang, zwei Strangschichten, vorn einzelne Schleier
+  sheet(-0.16, w, 0, 0.05);
+  sheet(0, w * 0.94, 0.35, 0.1);
+  sheet(0.14, w * 0.86, 0.7, 0.13);
+  if (big) for (const s of [-1, 1]) sheet(0.3, w * 0.34, 1, 0.12, s * w * 0.22);
+  // Felszähne an der Kante teilen das Wasser, Steine am Fuß brechen es
+  const rock = (x: number, y: number, z: number, r: number, i: number, sy = 0.7) =>
+    k.add('basalt', new THREE.DodecahedronGeometry(r, big ? 1 : 0).scale(1.25, sy, 1).rotateY(rnd(seed, i, 3) * 6).translate(x, y, z), 0x70746a, 0.7 + 0.25 * rnd(seed, i, 9));
+  if (big) for (let i = 0; i < 4; i++) rock((i / 3 - 0.5) * w * 0.92 + 0.3 * (rnd(seed, i, 7) - 0.5), 0.02, -0.12 + 0.12 * rnd(seed, i, 8), 0.16 + 0.1 * rnd(seed, i, 6), i + 60, 0.9);
   for (let i = 0; i < Math.round(w * 2.4); i++) {
-    const x = (rnd(seed, i, 1) - 0.5) * (w + 1.2),
-      r = 0.12 + 0.2 * rnd(seed, i, 2);
-    k.add('basalt', new THREE.DodecahedronGeometry(r, 0).scale(1.2, 0.7, 1).rotateY(rnd(seed, i, 3) * 6).translate(x, -H - 0.12 + r * 0.3, 0.05 + rnd(seed, i, 4) * 0.7), 0x70746a);
+    const r = 0.12 + 0.2 * rnd(seed, i, 2);
+    rock((rnd(seed, i, 1) - 0.5) * (w + 1.2), -H - 0.12 + r * 0.3, 0.05 + rnd(seed, i, 4) * 0.7, r, i);
   }
 };
 
@@ -289,6 +299,7 @@ const pond: Draw = (k, d, seed) => {
     const dx = Math.max(0, Math.abs(p.getX(i) - cx) - 1.9),
       dz = p.getZ(i) - d.pos.z - 0.6;
     c[i * 3] = Math.max(0, 1 - Math.hypot(dx, dz) / 1.7);
+    c[i * 3 + 1] = Math.min(1, Math.hypot(Math.max(0, Math.abs(p.getX(i) - cx) - 1.6), dz) / 8);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   k.add('pool', g);
@@ -624,7 +635,7 @@ const monorail: Draw = (k, d) => {
   }
 };
 
-export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, glowcaps, greenwall, monotrain, ...ROOM_PLACES };
+export const GARDEN_PLACES = { glassdome, basalt, waterfall, algaetower, algaerow, hydrorack, hydrobed, harvester, growlight, planterbig, seedshelf, infodesk, seeddoor, glowcaps, greenwall, monotrain, ...GLASSHOUSE_PLACES, ...ROOM_PLACES };
 export const GARDEN_SPANS = { pond, monorail };
 /** ohne eigene Kollision (die Karte setzt sie) */
-export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'glowcaps', 'greenwall', 'monorail', ...ROOM_HANGING] as const;
+export const GARDEN_HANGING = ['glassdome', 'basalt', 'waterfall', 'pond', 'growlight', 'seeddoor', 'glowcaps', 'greenwall', 'monorail', ...GLASSHOUSE_HANGING, ...ROOM_HANGING] as const;

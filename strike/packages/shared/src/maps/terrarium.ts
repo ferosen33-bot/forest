@@ -16,6 +16,8 @@ const ROOM = 3.2; // Raumhöhe oben
 
 /** Glaskuppel über der Mitte: Halbmesser am Ring, Höhe des Rings, Höhe der Kuppel darüber (Zeichnung: placesGarden.ts) */
 export const DOME = { r: 26, y: 8.5, h: 13.5 } as const;
+/** Glastonnen über Palmenhaus und Wüstenhaus: Höhe der Traufe, Stich des Bogens */
+export const VAULT = { y: 4.4, h: 3 } as const;
 /** Höhe der Kuppelhaut im Abstand d von der Mitte */
 export const domeHeight = (d: number, D: { r: number; y: number; h: number } = DOME) => {
   const R = (D.r * D.r + D.h * D.h) / (2 * D.h);
@@ -36,7 +38,12 @@ export function buildTerrarium() {
     { x0: -52, z0: 48, x1: -16, z1: 58, mat: 'pavement' }, // Westweg
     { x0: -52, z0: 2, x1: -38, z1: 48, mat: 'pavement' }, // Promenade
     { x0: -56, z0: -28, x1: -28, z1: 2, mat: 'concrete', noSidewalk: true }, // A Wasserwerk
-    hall(-38, 4, -22, 12, 3.8, 'cafe', 3.6, 'larch'), // Café zwischen Promenade und Kuppel
+    hall(-38, 4, -22, 12, 3.8, 'cafe', 1.2, 'larch'), // Café zwischen Promenade und Kuppel
+    { x0: -38, z0: 20, x1: -10, z1: 30, mat: 'pavement', noSidewalk: true, rise: 4.5 }, // Palmenhaus: vom Foyer zur Promenade
+    { x0: 20, z0: 14, x1: 42, z1: 24, mat: 'sand', noSidewalk: true, rise: 4.5 }, // Wüstenhaus: vom Foyer zum Lichtgang
+    hall(-24, -34, -12, -30, 3.4, 'lab', 3), // Rohrgang: Innenhof → Pumpenraum
+    hall(16, -34, 20, -30, 3.4, 'lab', 3), // Kühlgang: Innenhof → B, mit Knick
+    hall(20, -34, 26, -24, 3.4, 'lab', 3),
     hall(-28, -12, -22, -4, UP + ROOM, 'lab'), // Schleuse West, darüber der Übergang
     hall(16, 48, 40, 56, 3.4, 'lab', 2), // Samenarchiv
     hall(40, 24, 52, 56, 4.6, 'lab', 1.6), // Keimhalle
@@ -52,10 +59,10 @@ export function buildTerrarium() {
     { x0: 40, z0: -50, x1: 50, z1: -34, mat: 'pavement' },
     // Ausstellung über dem Foyer-Flügel, Zugang zum Baumwipfelpfad
     stairwell(10, 28, 14, 44, 'expo'),
-    upper(10, 18, 20, 28, 'expo', 'larch'),
+    hall(10, 18, 20, 28, UP + ROOM, 'expo', 1.2, 'larch'), // unten der Durchgang zum Wüstenhaus
     // Leitstand der Verteidiger über A
     stairwell(-24, -38, -12, -34, 'lab'),
-    upper(-36, -38, -24, -28, 'lab'),
+    hall(-36, -38, -24, -28, UP + ROOM, 'lab'), // unten der Pumpenraum
     // Labor der Verteidiger, Zugang zum Baumwipfelpfad
     stairwell(12, -46, 16, -30, 'lab'),
     upper(10, -30, 20, -18, 'lab'),
@@ -77,7 +84,22 @@ export function buildTerrarium() {
     { from: -2.8, to: 2.8, bottom: 0.7, top: 3.2 },
     { from: 5.6, to: 9, top: 3.2 },
   ], 0, F);
-  b.facadeWall('z', 18, 30, 9.85, 4.4, 0.3, 'plaster_white', [], 0, F);
+  b.facadeWall('z', 18, 30, 9.85, 4.4, 0.3, 'plaster_white', [{ from: 23.8, to: 27, top: 3 }], 0, F);
+  b.facadeWall('z', 18, 30, -9.85, 4.4, 0.3, 'plaster_white', [{ from: 20.6, to: 23.8, bottom: 0.7, top: 3.2 }, { from: 25.2, to: 28.6, top: 3.2 }], 0, F);
+
+  // --- Palmenhaus: vom Foyer nach Westen zur Promenade, an der Kuppel vorbei ---
+  b.facadeWall('z', 20, 30, -37.85, VAULT.y, 0.3, 'plaster_white', [{ from: 20.9, to: 23.7, top: 3 }, { from: 24.8, to: 29.3, bottom: 0.7, top: 3.2 }], 0, F);
+  b.decor('glassvault', -24, VAULT.y, 25, { size: { x: 28, y: VAULT.h, z: 10 } });
+  // --- Wüstenhaus: vom Foyer unter der Ausstellung hindurch nach Osten zum Lichtgang ---
+  b.deck(10, 18, 20, 28, UP, 'terrazzo', 0.35, 'plaster_white');
+  b.facadeWall('x', 10, 20, 18.15, UP - 0.35, 0.3, 'plaster_white', [], 0, F);
+  b.facadeWall('z', 18, 28, 19.85, UP - 0.35, 0.3, 'plaster_white', [{ from: 18.9, to: 22.3, top: 3 }], 0, F);
+  b.facadeWall('z', 14, 24, 41.85, VAULT.y, 0.3, 'plaster_white', [{ from: 14.7, to: 17.7, top: 3 }, { from: 18.8, to: 23.3, bottom: 0.7, top: 3.2 }], 0, F);
+  b.decor('glassvault', 31, VAULT.y, 19, { size: { x: 22, y: VAULT.h, z: 10 } });
+  for (const [x0, x1, z] of [[-38, -10, 25], [20, 42, 19]])
+    for (const [w, y0, y1] of [[5, VAULT.y, VAULT.y + 1.7], [3.4, VAULT.y + 1.7, VAULT.y + 2.6]])
+      for (const s of [-1, 1]) b.box(x0, y0, z + s * w - 0.12, x1, y1, z + s * w + 0.12, 'glass', { style: 'proxy', shootThrough: true });
+  for (const [x0, x1, z] of [[-38, -10, 25], [20, 42, 19]]) b.box(x0, VAULT.y + 2.8, z - 3.4, x1, VAULT.y + 3, z + 3.4, 'glass', { style: 'proxy', shootThrough: true });
 
   b.decor('infodesk', 0, 0, 22.6);
 
@@ -114,12 +136,45 @@ export function buildTerrarium() {
     b.box(x0, 0, z0, x1, h, z1, 'forest');
     b.decor('fernbed', (x0 + x1) / 2, h, (z0 + z1) / 2, { size: { x: x1 - x0, y: 1, z: z1 - z0 } });
   };
+  const bed = (x0: number, z0: number, x1: number, z1: number, h: number) => {
+    b.box(x0, 0, z0, x1, h, z1, 'concrete', { style: 'proxy' });
+    b.decor('palmbed', (x0 + x1) / 2, 0, (z0 + z1) / 2, { size: { x: x1 - x0, y: h, z: z1 - z0 } });
+  };
+  const boulder = (x0: number, z0: number, x1: number, z1: number, h: number) => {
+    b.box(x0, 0, z0, x1, h, z1, 'sandstone', { style: 'proxy' });
+    b.decor('boulder', (x0 + x1) / 2, 0, (z0 + z1) / 2, { size: { x: x1 - x0, y: h, z: z1 - z0 } });
+  };
+  const trunk = (x0: number, z0: number, x1: number, z1: number) => {
+    // Stamm rund: drei Körper folgen dem Kreis
+    for (const [w, y0, y1] of [[1, 0.25, 0.95], [0.83, 0.05, 1.16], [0.5, 0, 1.3]]) b.box(x0, y0, (z0 + z1) / 2 - ((z1 - z0) / 2) * w, x1, y1, (z0 + z1) / 2 + ((z1 - z0) / 2) * w, 'wood', { style: 'proxy' });
+    b.decor('trunk', (x0 + x1) / 2, 0, (z0 + z1) / 2, { size: { x: x1 - x0, y: 1.3, z: z1 - z0 } });
+  };
   island(-21.8, -3.4, -17, 3.4);
   island(17, -3, 21.8, 7);
   island(-15.8, 14.4, -10.4, 17.8);
   island(-15.8, -17.8, -9, -13.4);
   island(9.2, 4.6, 11.6, 9.4);
   for (const [x, z] of [[-19.6, -0.4], [19.6, 3.6], [-14, 16.2], [-13.4, -15.8]]) b.decor('jungletree', x, 0.5, z, { yaw: x * 0.7 });
+  // Palmenhaus: Beete an den Längswänden, drei hohe Pflanztröge versetzt in der Mitte
+  island(-34, 20, -13, 21.1);
+  island(-36, 28.9, -15, 30);
+  for (const [x0, z0, x1, z1] of [[-32.6, 24.4, -28.6, 26.8], [-25.4, 22.9, -21.4, 25.1], [-18.6, 24.8, -15, 27]]) bed(x0, z0, x1, z1, 1.15);
+  // Wüstenhaus: Beete am Rand, Sandsteinblöcke als Deckung
+  for (const [x0, z0, x1, z1] of [[21, 14, 40, 15.1], [24.4, 22.9, 41, 24]]) {
+    b.box(x0, 0, z0, x1, 0.4, z1, 'sandstone');
+    b.decor('cactusbed', (x0 + x1) / 2, 0.4, (z0 + z1) / 2, { size: { x: x1 - x0, y: 1, z: z1 - z0 } });
+  }
+  for (const [x, y, z] of [[22.3, 0.4, 14.5], [28.4, 0.4, 14.6], [38.6, 0.4, 14.5], [27.2, 0.4, 23.4], [34.4, 0.4, 23.4], [40.2, 0.4, 23.3], [32.6, 0, 18.8], [27.4, 0, 20.4]]) b.decor('saguaro', x, y, z, { yaw: x });
+  boulder(24, 16.4, 26.8, 18.8, 1.25);
+  boulder(29.4, 18.2, 31.8, 21.4, 2.3);
+  boulder(34.6, 15.4, 36.8, 17.6, 1.7);
+  boulder(36.2, 20.2, 39, 22.4, 1.25);
+  // Umgestürzter Urwaldriese und Felsstufen: Deckung auf dem Weg durch die Kuppel
+  trunk(-16.6, 7.1, -10.6, 8.5);
+  rock(9.6, 10.6, 12, 12, 1.9);
+  rock(-3.4, 11.4, 0.4, 12.8, 1.25);
+  rock(11.4, -8.4, 14, -6.8, 1.25);
+  rock(-17.4, -11.6, -15.2, -10, 1.9);
 
   // --- Baumwipfelpfad: vom Ausstellungsflügel im Osten entlang, vor dem Wasserfall nach Westen ---
   const W = 'larch' as const;
@@ -199,6 +254,15 @@ export function buildTerrarium() {
   b.crateStack(-33.6, -24.6, 1.3, 2);
   b.decor('planterbig', -51.4, 0, -1.6);
 
+  // --- Pumpenraum unter dem Leitstand: kurzer Weg der Verteidiger nach A ---
+  b.deck(-36, -38, -24, -28, UP, 'terrazzo', 0.35, 'plaster_white');
+  b.facadeWall('z', -34, -30, -12.15, 3.4, 0.3, 'plaster_white', [{ from: -33.4, to: -30.6, top: 2.8 }], 0, F);
+  b.facadeWall('z', -34, -28, -24.15, UP - 0.35, 0.3, 'plaster_white', [{ from: -33.4, to: -30.6, top: 2.8 }], 0, F);
+  b.facadeWall('x', -36, -24, -28.15, UP - 0.35, 0.3, 'plaster_white', [{ from: -35, to: -32, top: 2.8 }], 0, F);
+  // --- Kühlgang unter der Labortreppe hindurch: kurzer Weg der Verteidiger nach B ---
+  b.deck(12.3, -34, 16, -30, UP, 'terrazzo', 0.35, 'plaster_white');
+  b.facadeWall('z', -34, -24, 25.85, 3.4, 0.3, 'plaster_white', [{ from: -28.4, to: -25.4, top: 2.8 }], 0, F);
+
   // --- Leitstand: Treppe vom Innenhof, Tür auf den Rohrsteg, Fenster nach A ---
   b.facadeWall('z', -38, -34, -12.15, UP + ROOM, 0.3, 'plaster_white', [{ from: -37.3, to: -34.7, top: 2.7 }], 0, F);
   b.stairs(-22, -38, -12.4, -34, 0, UP, 'x', -1, 'metal_dark', 15);
@@ -213,9 +277,8 @@ export function buildTerrarium() {
   b.facadeWall('x', 10, 20, 28.15, ROOM, 0.3, 'plaster_white', [{ from: 10.8, to: 13.4, top: 2.5 }], UP, F);
 
   // --- Labor: Treppe vom Innenhof ---
-  b.facadeWall('z', -46, -30, 12.15, UP + ROOM, 0.3, 'plaster_white', [{ from: -45.8, to: -43.6, top: 2.6 }], 0, F);
+  b.facadeWall('z', -46, -30, 12.15, UP + ROOM, 0.3, 'plaster_white', [{ from: -45.8, to: -43.6, top: 2.6 }, { from: -33.4, to: -30.6, top: 2.8 }], 0, F);
   b.stairs(12.3, -43.4, 16, -34, 0, UP, 'z', 1, 'metal_dark', 15);
-  b.block(12.3, -34, 16, -30, UP, 'plaster_white');
   b.facadeWall('x', 10, 20, -30.15, ROOM, 0.3, 'plaster_white', [{ from: 12.8, to: 15.4, top: 2.5 }], UP, F);
 
   // --- Nordschleuse ---
@@ -278,20 +341,23 @@ export function buildTerrarium() {
   b.decor('planterbig', -5.4, 0, 37);
   b.decor('planterbig', 5.4, 0, 39);
   b.decor('planterbig', -45, 0, 38.6);
-  b.decor('planterbig', -42.4, 0, 21);
+  b.decor('planterbig', -46.4, 0, 20);
   b.decor('planterbig', -48, 0, 28);
+  const hedge = (x0: number, z0: number, x1: number, z1: number) => {
+    const along = x1 - x0 > z1 - z0;
+    b.box(x0, 0, z0, x1, 2.6, z1, 'rubber', { style: 'proxy' });
+    b.decor('greenwall', (x0 + x1) / 2, 0, (z0 + z1) / 2, { size: { x: along ? x1 - x0 : z1 - z0, y: 2.6, z: along ? z1 - z0 : x1 - x0 }, ...(along ? {} : { yaw: Math.PI / 2 }) });
+    b.box(x0 - (along ? 0 : 0.12), 0, z0 - (along ? 0.12 : 0), x1 + (along ? 0 : 0.12), 0.45, z1 + (along ? 0.12 : 0), 'concrete');
+  };
   // Heckenwände gliedern die Promenade: in der Mitte bleibt eine schmale, lange Schusslinie
-  for (const [x0, x1, z] of [[-52, -46.4, 31.4], [-43.4, -38, 14.6]]) {
-    b.box(x0, 0, z, x1, 2.6, z + 1.1, 'rubber', { style: 'proxy' });
-    b.decor('greenwall', (x0 + x1) / 2, 0, z + 0.55, { size: { x: x1 - x0, y: 2.6, z: 1.1 } });
-    b.box(x0, 0, z - 0.12, x1, 0.45, z + 1.22, 'concrete');
-  }
+  for (const [x0, x1, z] of [[-52, -46.4, 31.4], [-43.4, -38, 14.6]]) hedge(x0, z, x1, z + 1.1);
   b.crateStack(-34, 55, 1.3, 2);
   // Verteidiger
   b.decor('planterbig', -6, 0, -39);
   b.decor('planterbig', 6.4, 0, -37);
   b.crateStack(-41, -44, 1.3, 2);
   b.crateStack(47, -44, 1.3, 2);
+  hedge(-8.4, -34, -7.3, -30.6);
   b.decor('boxtruck', 30, 0, -56, { yaw: Math.PI / 2 });
 
 
@@ -310,15 +376,14 @@ export function buildTerrarium() {
     ['chalkboard', -38.9, 7.8, E],
     ['planttub', -22.75, 7.9, N],
     // Foyer: Wartebereiche beiderseits der Theke
-    ['loungesofa', -9.4, 24, W2],
-    ['roundtable', -7.6, 24, N],
-    ['loungechair', -5.9, 25, E],
-    ['loungesofa', 9.1, 23.2, E],
-    ['roundtable', 7.3, 23.2, N],
-    ['vending', 9.2, 26.6, E],
-    ['planttub', -9.4, 29.2, N],
-    ['planttub', 9.2, 29.2, N],
-    ['planttub', -9.4, 18.8, N],
+    ['loungesofa', -9.1, 22.2, W2],
+    ['roundtable', -7.3, 22.2, N],
+    ['loungechair', -5.6, 21.4, E],
+    ['loungesofa', 9.1, 21.6, E],
+    ['roundtable', 7.3, 21.6, N],
+    ['vending', 9.2, 28.4, E],
+    ['planttub', -9.2, 29.3, N],
+    ['planttub', -9.2, 18.8, N],
     // Nordschleuse
     ['slatbench', 5.7, -24, E],
     ['vending', -5.6, -21.4, W2],
@@ -356,12 +421,12 @@ export function buildTerrarium() {
   const onWall = (kind: Decor['kind'], x: number, y: number, z: number, yaw: number, w: number, h: number, text?: string) => b.decor(kind, x, y, z, { yaw, size: { x: w, y: h, z: 0 }, ...(text ? { text } : {}) });
   const hang = (kind: 'pendant' | 'ringlamp', x: number, y: number, z: number, r: number, drop: number) => b.decor(kind, x, y, z, { size: { x: r, y: drop, z: 0 } });
   // Foyer
-  onWall('mosswall', -10, 1, 24, W2, 6.4, 2.6);
-  onWall('slatwall', -10, 0.1, 19.4, W2, 2.6, 4.2);
-  onWall('slatwall', -10, 0.1, 28.5, W2, 2.4, 4.2);
-  onWall('slatwall', 9.7, 0.1, 24, E, 11.2, 4.2);
-  onWall('wallart', 9.66, 2.05, 23.2, E, 2.6, 1.62, 'lit:plan');
-  onWall('wallart', 9.66, 1.95, 20, E, 1.2, 0.74, 'lit:climate');
+  onWall('slatwall', -9.7, 0.1, 19.35, W2, 2, 4.2);
+  onWall('mosswall', -9.7, 3.42, 22.2, W2, 3.4, 0.86);
+  onWall('slatwall', 9.7, 0.1, 21, E, 5.1, 4.2);
+  onWall('slatwall', 9.7, 0.1, 28.45, E, 2.4, 4.2);
+  onWall('wallart', 9.66, 2.05, 21.6, E, 2.6, 1.62, 'lit:plan');
+  onWall('wallart', 9.66, 1.95, 19.2, E, 1.2, 0.74, 'lit:climate');
   hang('ringlamp', 0, 3.3, 22.8, 2.3, 1.1);
   hang('ringlamp', 0, 3.75, 22.8, 1.2, 0.65);
   // Café
@@ -397,7 +462,8 @@ export function buildTerrarium() {
   b.site('B', 32, -29, 54, -9, 0, 3);
   b.buyzone(1, -16, 44, 16, 62);
   b.buyzone(2, -18, -62, 18, -46);
-  b.def.botHold = 1.2; // gemessen, siehe docs/PROGRESS.md
+  b.def.botHold = 0.45; // gemessen, siehe docs/PROGRESS.md
+  b.attackVia(0, [-9.8, 0, 27], [-24, 0, 26.6], [-37.8, 0, 22.4]); // Palmenhaus
   b.attackVia(0, [13, UP, 24], [0, UP, 11.5], [-13.5, UP, 0], [-25, UP, -8], [-29.5, UP, -8]);
   b.attackVia(1, [13, UP, 24], [13.5, UP, 0], [24, UP, -8], [28, UP, -8]);
 
@@ -450,6 +516,10 @@ export function buildTerrarium() {
   b.callout('Zentrale', -18, -62, 18, -46);
   b.callout('Vorplatz', -10, 30, 14, 44);
   b.callout('Foyer', -10, 18, 10, 30);
+  b.callout('Palmenhaus', -38, 20, -10, 30);
+  b.callout('Wüstenhaus', 10, 14, 42, 28, 0, 4);
+  b.callout('Pumpenraum', -36, -38, -12, -28, 0, 4);
+  b.callout('Kühlgang', 16, -34, 26, -24, 0, 4);
   b.callout('Höhle', -1.6, -5, 5.6, 5, 0, 3);
   b.callout('Wasserfall', -6, 5, 6, 10, 0, 3);
   b.callout('Schleuse West', -28, -12, -22, -4, 0, 3);

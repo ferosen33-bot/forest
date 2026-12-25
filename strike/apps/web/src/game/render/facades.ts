@@ -5,6 +5,7 @@ import { loadTexture } from './assets';
 import { declash } from './declash';
 import { roofReach } from './roofs';
 import { insideRoom } from './gardenRooms';
+import { gardenFace, gardenWallFace, type HousePart } from './gardenFace';
 import { LINING } from './roomWalls';
 import { signGeometry, signMaterial } from './signs';
 import { PANE_GLSL, type PanePlane } from './glass';
@@ -38,8 +39,8 @@ export interface FacadeBox {
   back: number;
 }
 
-type Style = 'med' | 'ind' | 'urban' | 'station';
-const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'urban' };
+type Style = 'med' | 'ind' | 'urban' | 'station' | 'garden';
+const STYLE: Record<ThemeId, Style> = { desert: 'med', ruins: 'med', industrial: 'ind', training: 'ind', neon: 'urban', outbreak: 'urban', arctic: 'urban', garden: 'garden' };
 const WALL_MATS = new Set<MaterialId>(['sandstone', 'sandstone_dark', 'plaster', 'plaster_white', 'concrete', 'concrete_dark', 'brick', 'metal', 'metal_dark', 'larch']);
 
 /** Bauweise einer Map: normal aus dem Theme, bei `look: 'station'` Blechmodule einer Polarstation */
@@ -89,7 +90,7 @@ const ROLL: RGB[] = [
 ];
 const WHITE: RGB = [1, 1, 1];
 
-interface Face {
+export interface Face {
   axis: 'x' | 'z';
   sign: 1 | -1;
   plane: number;
@@ -282,12 +283,15 @@ export interface FacadeHalo {
   color: RGB;
 }
 
-export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[]; halos: FacadeHalo[]; vents: [number, number, number][] } {
+export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot[]; signs: SignQuad[]; halos: FacadeHalo[]; vents: [number, number, number][]; houses: HousePart[] } {
   const spots: FacadeSpot[] = [];
   const signs: SignQuad[] = [];
   const halos: FacadeHalo[] = [];
   const signGroup = SIGN_GROUP[map.theme];
   const style = styleOf(map);
+  const urban = style === 'urban' || style === 'garden';
+  /** runde Teile der Häuser auf Terrarium (gardenHouses.ts) */
+  const houses: HousePart[] = [];
   const wallMats = style === 'station' ? STATION_MATS : WALL_MATS;
   const solidList = map.brushes.filter((b) => !b.noCollide && b.max.x - b.min.x > 1e-3 && b.max.y - b.min.y > 1e-3 && b.max.z - b.min.z > 1e-3);
   // Wandmontierte Deko (Klimageräte, Schilder, Markisen, Rohre, Kabel …) als Hindernis, damit nichts überlappt
@@ -385,7 +389,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     const r = (seed % 1000) / 1000;
     // Near-Future: schlanke Metallrahmen; Holzrahmen und Fensterläden nur noch in den Ruinen
     const old = map.theme === 'ruins';
-    const frameMat: FacadeMat = old ? 'wood' : style === 'urban' && map.theme !== 'neon' ? 'paint' : 'metal_dark';
+    const frameMat: FacadeMat = old ? 'wood' : urban && map.theme !== 'neon' ? 'paint' : 'metal_dark';
     const frameCol: RGB = old ? [0.55, 0.42, 0.32] : frameMat === 'paint' ? [0.9, 0.9, 0.88] : WHITE;
     const shutterMode = old ? (r < 0.4 ? 'open' : r < 0.75 ? 'closed' : 'none') : 'none';
     const needW = shutterMode === 'open' ? wW / 2 + 0.06 : 0;
@@ -431,7 +435,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       } else {
         const u = (ua + ub) / 2;
         box(f, u - 0.025, u + 0.025, va, vb, 0, 0.04, frameMat, frameCol, 'window');
-        if (style === 'urban') box(f, ua, ub, vb - (vb - va) * 0.3 - 0.02, vb - (vb - va) * 0.3 + 0.02, 0, 0.04, frameMat, frameCol, 'window');
+        if (urban) box(f, ua, ub, vb - (vb - va) * 0.3 - 0.02, vb - (vb - va) * 0.3 + 0.02, 0, 0.04, frameMat, frameCol, 'window');
       }
     }
     // Läden (Lamellen) – geschlossen vor der Scheibe oder aufgeklappt daneben
@@ -909,13 +913,14 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     }
   };
 
+  const tools = { box, pt, clear, backed, freeRuns, groundOf, setGround: (g: number) => void (g0 = g), ceilingAt, interiorAt, doorAt, rollAt, signAt, solid: W.solid.bind(W), inBounds: W.inBounds.bind(W), deckAt: W.ground.bind(W), spots, houses, led: LED[map.theme], out };
   // ---------------------------------------------------------------- Flächen durchgehen
   for (const b of map.brushes) {
     if (b.style || b.noCollide || !wallMats.has(b.mat)) continue;
     const h = b.max.y - b.min.y,
       wx = b.max.x - b.min.x,
       wz = b.max.z - b.min.z;
-    if (h < 3 || Math.min(wx, wz) < 1.5) continue;
+    if (h < (style === 'garden' ? 2.2 : 3) || Math.min(wx, wz) < 1.5) continue;
     const faces: Face[] = [
       { axis: 'x', sign: 1, plane: b.max.x, u0: b.min.z, u1: b.max.z, base: b.min.y, top: b.max.y },
       { axis: 'x', sign: -1, plane: b.min.x, u0: b.min.z, u1: b.max.z, base: b.min.y, top: b.max.y },
@@ -930,12 +935,16 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         stationFace(f, fh);
         continue;
       }
+      if (style === 'garden') {
+        gardenFace(tools, f, fh, b);
+        continue;
+      }
       const bayW = style === 'ind' ? 3.6 : 3;
       const nb = Math.max(1, Math.round(L / bayW));
       const bw = L / nb;
       const beams = style === 'med' && fh % 100 < 35;
       const pipeSide = style !== 'med' && (fh >>> 7) % 100 < 45 ? (fh >>> 3) & 1 : -1;
-      const ledge = style === 'urban' ? (fh >>> 11) % 100 < 70 : style === 'med' && (fh >>> 11) % 100 < 55;
+      const ledge = urban ? (fh >>> 11) % 100 < 70 : style === 'med' && (fh >>> 11) % 100 < 55;
       // Near-Future: Glasfassaden-Bänder, Stahl-Lisenen und Geschoss-Lichtband (je Fläche per Zufall, deterministisch)
       const curtain = style !== 'ind' && L >= 8 && f.top - f.base >= 6.5 && (fh >>> 13) % 100 < 35;
       const fins = style !== 'ind' && f.top - f.base >= 5.5 && (fh >>> 23) % 100 < 45;
@@ -960,7 +969,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
             door = false;
           // Läden: Schild über Tür bzw. Rolltor (Wahrscheinlichkeit je Stil)
           const shopR = ((bh >>> 16) % 100) / 100;
-          const shopDoor = shopR < (style === 'med' ? 0.4 : style === 'urban' ? 0.45 : 0);
+          const shopDoor = shopR < (style === 'med' ? 0.4 : urban ? 0.45 : 0);
           const shopRoll = shopR < (style === 'ind' ? 0.5 : 0.8);
           const sw = Math.min(bw - 0.4, 2.8);
           if (style === 'med') {
@@ -997,7 +1006,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
             for (const [a, c] of segs) if (c - a > 0.1 && clear(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0.03)) box(f, Math.max(a, f.u0 + 0.05), Math.min(c, f.u1 - 0.05), g, g + ph, 0, 0.025, pm, pc, 'plinth');
         }
         // Obergeschosse
-        const maxUp = style === 'urban' ? 3 : style === 'med' ? 2 : 1;
+        const maxUp = urban ? 3 : style === 'med' ? 2 : 1;
         // Balkon-Achse: übereinanderliegende Balkone in derselben Achse (Stadt und Wüste)
         const bD = style === 'med' ? 0.95 : 1.15;
         const bwid = Math.min(bw - 0.6, style === 'med' ? 2.2 : 2.8);
@@ -1055,7 +1064,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         const la = Math.max(ua, f.u0 + 0.06),
           lb = Math.min(ub, f.u1 - 0.06);
         const room = !!LINING[map.theme] && (ceilingAt(f, uc, g) ?? 99) < g + 5.5;
-        if (ledge && !room && style === 'urban' && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
+        if (ledge && !room && urban && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
         // Wüste: schlankes, hell gestrichenes Geschossband (nicht hinter einem Ladenschild)
         if (ledge && style === 'med' && !signed && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.18, 0.07)) box(f, la, lb, g + 3.02, g + 3.16, 0, 0.05, 'paint', [0.9, 0.85, 0.74], 'ledge');
         // Holzbalken-Köpfe unter der Dachkante (Wüste)
@@ -1079,7 +1088,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           const [px, , pz] = pt(f, uEdge + dir * pw * 0.5, 0, 0.4);
           const g = groundOf(f, px, pz);
           g0 = g;
-          const vb = f.top - (style === 'urban' ? 0.5 : style === 'med' ? 0.3 : 0.24);
+          const vb = f.top - (urban ? 0.5 : style === 'med' ? 0.3 : 0.24);
           if (vb - g < 2.5) continue;
           // echte Ecke: hinter der Kante geht die Wand nicht weiter (kein anschließender Block in derselben Flucht)
           const corner = [g + 1.2, (g + vb) / 2, vb - 0.3].every((v) => {
@@ -1122,7 +1131,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       if (f.top - f.base >= 3.5) {
         g0 = f.base;
         const topV = f.top;
-        if (style === 'urban')
+        if (urban)
           for (const [a, c] of freeRuns(f, topV - 0.45, topV, 0.17)) {
             box(f, a, c, topV - 0.45, topV - 0.32, 0, 0.06, 'concrete', WHITE, 'cornice');
             box(f, a, c, topV - 0.32, topV, 0, 0.16, 'concrete', WHITE, 'cornice');
@@ -1134,7 +1143,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       // Near-Future: Lichtband unter der Dachkante und vertikale Lichtkante an einer Gebäudeecke
       if (f.top - f.base >= 3.5) {
         g0 = f.base;
-        const ledV = style === 'urban' ? f.top - 0.5 : style === 'med' ? f.top - 0.34 : f.top - 0.28;
+        const ledV = urban ? f.top - 0.5 : style === 'med' ? f.top - 0.34 : f.top - 0.28;
         if ((fh >>> 19) % 100 < 80)
           for (const [a, c] of freeRuns(f, ledV - 0.05, ledV, 0.07)) if (c - a > 1.2) box(f, a + 0.1, c - 0.1, ledV - 0.045, ledV, 0, 0.045, 'lit', ledCol, 'led');
         if ((fh >>> 21) % 100 < 35) {
@@ -1189,6 +1198,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         });
       // Abschlussband oben (über Kopfhöhe, darf etwas weiter vorstehen)
       if (!room && f.top - g >= 2.6) for (const [a, c] of freeRuns(f, f.top - 0.22, f.top, 0.08)) box(f, a, c, f.top - 0.22, f.top, 0, 0.06, copM, cop, 'cornice');
+      if (style === 'garden' && !room) gardenWallFace(tools, f, Number.isFinite(gr) ? gr : f.base, fh);
       if (lintel || f.top - g < 2.4) continue;
       // Sockel
       const pc: RGB = style === 'med' ? [0.62, 0.55, 0.46] : [0.7, 0.7, 0.7];
@@ -1218,7 +1228,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
   }
   /** Öffnungen der Lüftungsrohre auf den Dächern (Dampf in ambient.ts) */
   const vents: [number, number, number][] = [];
-  roofDressing(map, style, W, out, reach, vents);
+  roofDressing(map, style, W, out, reach, vents, houses);
   // Ausgebaute Innenräume (gardenRooms.ts): keine Türen, Fenster, Rolltore und Kabel der Straßenseite
   if (map.floors.some((f) => f.room)) {
     const free = (p: readonly number[]) => !insideRoom(map, p);
@@ -1228,8 +1238,9 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     drop(signs, (s) => s.c);
     drop(halos, (h) => h.c);
     drop(vents, (v) => v);
+    drop(houses, (h) => [h.at[0] + h.n[0] * 0.1, h.at[1] + h.h / 2, h.at[2] + h.n[2] * 0.1]);
   }
-  return { boxes: trimToSolids(out, [...solidList, ...map.dynamics]), spots, signs, halos, vents };
+  return { boxes: trimToSolids(out, [...solidList, ...map.dynamics]), spots, signs, halos, vents, houses };
 }
 
 // ------------------------------------------------------------------ Dächer: Brüstungen und Aufbauten
@@ -1263,6 +1274,7 @@ const ROOF_ITEMS: Record<Style, RoofItem[]> = {
   ind: ['fan', 'fan', 'vent', 'skylight', 'skylight', 'ac', 'vent', 'hatch'],
   med: ['tank', 'tank', 'antenna', 'hatch', 'vent', 'ac'],
   station: ['vent', 'ac', 'antenna', 'tank', 'vent', 'hatch', 'antenna'],
+  garden: ['skylight', 'hatch', 'vent', 'skylight', 'ac'],
 };
 
 /**
@@ -1270,7 +1282,7 @@ const ROOF_ITEMS: Record<Style, RoofItem[]> = {
  * Oberlichter). Nur auf Dächern, die laut roofReach kein Spieler erreicht und die höher als jedes Spielerauge
  * liegen: Die Teile haben keine Kollision, stehen aber oberhalb jeder Sichtlinie zwischen zwei Spielern.
  */
-function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], allowed: ReturnType<typeof roofReach>, vents: [number, number, number][] = []) {
+function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], allowed: ReturnType<typeof roofReach>, vents: [number, number, number][] = [], houses: HousePart[] = []) {
   const B = map.bounds;
   const add = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: FacadeMat, color: RGB, ground: number, back = -1) =>
     out.push({
@@ -1313,6 +1325,19 @@ function roofDressing(map: MapDef, style: Style, W: Solids, out: FacadeBox[], al
     const hv = hash32(Math.round(b.min.x * 10), Math.round(b.min.z * 10), Math.round(b.max.y * 10));
     const v = 0.9 + ((hv % 1000) / 1000) * 0.16;
     const wallCol: RGB = [tc.r * v, tc.g * v, tc.b * v];
+
+    // ---- Terrarium: Glastonne über die ganze Dachfläche statt Brüstung und Geräten
+    if (style === 'garden') {
+      const span = Math.min(wx, wz),
+        len = Math.max(wx, wz),
+        rise = Math.min(3.4, span * 0.36);
+      const free3 = free(b.min.x + 0.3, top + 0.4, b.min.z + 0.3, b.max.x - 0.3, top + rise + 0.3, b.max.z - 0.3);
+      if (free3 && span >= 3.5 && hv % 100 < 62) {
+        const along: [number, number, number] = wx >= wz ? [1, 0, 0] : [0, 0, 1];
+        houses.push({ kind: 'vault', at: [(b.min.x + b.max.x) / 2, top + 0.35, (b.min.z + b.max.z) / 2], n: along, w: span - 0.3, h: rise, l: len - 0.3, seed: hv });
+        continue;
+      }
+    }
 
     // ---- Brüstung: je Kante die Abschnitte, an denen das Dach wirklich endet (außen frei, innen frei)
     const edges = [
