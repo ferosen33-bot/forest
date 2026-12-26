@@ -166,7 +166,8 @@ function Shell() {
   };
   const enterMatch = (c: GameConnection) => {
     leaveHub();
-    setScreen("menu");
+    // Im einfachen Menü geht es nach dem Match dort weiter, wo man war (z. B. Ranked mit Sperre); sonst auf die Insel
+    if (settings.get().home === "hub") setScreen("menu");
     setConn(c);
   };
   const enterHub = async () => {

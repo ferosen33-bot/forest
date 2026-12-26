@@ -235,9 +235,9 @@ server {
 ## Lasttest
 
 ```bash
-npm run loadtest -w @strike/server -- --ranked 10 --zombie 24 --seconds 60
+npm run loadtest -w @strike/server -- --ranked 10 --zombie 24 --hub 40 --seconds 60
 # gegen einen laufenden Server (mit METRICS=1 und AUTH_BURST=100 gestartet):
-npm run loadtest -w @strike/server -- --url https://spiel.example.org --ranked 10 --zombie 24 --json ergebnis.json
+npm run loadtest -w @strike/server -- --url https://spiel.example.org --ranked 10 --zombie 24 --hub 40 --json ergebnis.json
 ```
 
 Das Skript (`apps/server/scripts/loadtest.ts`) startet ohne `--url` selbst einen Server in einem eigenen Prozess

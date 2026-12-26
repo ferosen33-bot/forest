@@ -44,9 +44,10 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await expect(page.locator('.server-state.online')).toBeVisible();
-  for (const id of ['play', 'ranked', 'unranked', 'zombie', 'loadout', 'profile', 'leaderboard', 'stats', 'replays', 'settings', 'servers', 'exit']) {
+  for (const id of ['play', 'ranked', 'unranked', 'zombie', 'loadout', 'outfit', 'cases', 'profile', 'leaderboard', 'stats', 'replays', 'settings', 'servers', 'exit']) {
     await page.click(`[data-testid=menu-${id}]`);
-    await expect(page.locator('.panel h2').first()).toBeVisible();
+    // Waffenkammer, Atelier und Depot sind eigene Räume mit 3D-Bühne, der Rest sind Fenster
+    await expect(page.locator('.panel h2, .vault h2').first()).toBeVisible();
     await page.click('[data-testid=back]');
     await expect(page.getByTestId('main-menu')).toBeVisible();
   }
@@ -124,9 +125,11 @@ test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch
   await a.evaluate(() => (window as unknown as { __strike: { leave(): Promise<void> } }).__strike.leave());
   await onIsland(a);
   await expect.poll(async () => (await pos(a)).x, { timeout: 15_000 }).toBeGreaterThan(45);
+  await a.context().close(); // sonst zeichnet die Insel während der nächsten Tests weiter
 });
 
 test('Basis ohne Anmeldung: allein auf der Insel, Auskunft, Einstellungen, einfaches Menü und zurück', async ({ page }) => {
+  test.setTimeout(300_000); // lädt die Insel zweimal, ohne Grafikkarte dauert das
   await lowGraphics(page, { home: 'hub', playerName: 'Solist' });
   await page.goto('/');
   await page.click('.title-box button:has-text("Ohne Anmeldung")');

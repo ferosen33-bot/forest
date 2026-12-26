@@ -233,8 +233,6 @@ export interface MountainFile {
   open: number | null;
   /** Höhen in Zentimetern (Int16, Base64), Ring für Ring von innen nach außen */
   heights: string;
-  /** JPEG (Base64): Spalte = Winkel, Zeile = Abstand */
-  image: string;
 }
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -270,19 +268,18 @@ export function mountainSector(f: Pick<MountainFile, 'segments' | 'rings' | 'r0'
   return { pos, uv, idx };
 }
 
-/** Lädt die Berge einer Map; `null`, wenn es keine gibt. */
+/** Lädt die Berge einer Map: Höhen aus `backdrop/<map>.json`, Farben aus `<map>.jpg` (Spalte = Winkel, Zeile = Abstand); `null`, wenn es keine gibt. */
 export async function loadMountains(mapId: string, o: { cx: number; cz: number; fogDensity: number; skip: 1 | 2 }): Promise<{ group: THREE.Group; dispose(): void } | null> {
   const path = `backdrop/${mapId}.json`;
-  const f = await track(
-    fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<MountainFile>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
-    path,
-  );
+  const image = `backdrop/${mapId}.jpg`;
+  const [f, map] = await Promise.all([
+    track(
+      fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<MountainFile>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
+      path,
+    ),
+    track(new THREE.TextureLoader().loadAsync(assetUrl(image)), image),
+  ]);
   const h = new Int16Array(bytes(f.heights).buffer);
-  const url = URL.createObjectURL(new Blob([bytes(f.image)], { type: 'image/jpeg' }));
-  const map = await track(
-    new THREE.TextureLoader().loadAsync(url).finally(() => URL.revokeObjectURL(url)),
-    `${path}#image`,
-  );
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;

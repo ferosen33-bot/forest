@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && tsx build/pack.ts dist",
-    "build:offline": "vite build --mode offline && tsx build/pack.ts dist-offline",
+    "build:offline": "vite build --mode offline && tsx build/pack.ts dist-offline --artefakt",
     "preview": "vite preview"
   },
   "dependencies": {

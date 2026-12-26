@@ -9,7 +9,7 @@ import { BIG, packModel, type Gltf } from './packModel';
  * Letzter Schritt des Builds: fasst die Modelle unter `assets/` zu Paketen zusammen (Format siehe `packCodec.ts`),
  * löscht die Einzeldateien aus dem Build-Ordner und trägt das Verzeichnis in `index.html` ein. `public/` bleibt unberührt.
  *
- *   npx tsx build/pack.ts <Build-Ordner>
+ *   npx tsx build/pack.ts <Build-Ordner> [--artefakt]
  *
  * Aufteilung: Was zusammen gebraucht wird, liegt zusammen (Waffen; Objekte, die auf denselben Maps stehen). Teamfiguren
  * bleiben einzeln, damit das Menü die gezeigte zuerst lädt.
@@ -90,7 +90,10 @@ const html = join(out, 'index.html'), page = readFileSync(html, 'utf8'), mark = 
 if (!page.includes(mark)) throw new Error('index.html ohne Einstiegsskript');
 writeFileSync(html, page.replace(mark, `<script>globalThis.__strikePacks = ${JSON.stringify(index)}</script>\n    ${mark}`));
 
-const count = (d: string): number => readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(join(d, e.name)) : 1), 0);
+const walk = (d: string): number[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [statSync(join(d, e.name)).size]));
+const sizes = walk(out), total = sizes.reduce((a, b) => a + b, 0);
 const after = [...files.values()].reduce((a, b) => a + b, 0), mb = (n: number) => (n / 1e6).toFixed(1).replace('.', ',');
-console.log(`${models.size} Modelle in ${packs.size} Paketen, ${files.size - packs.size} Bilder ausgelagert: ${mb(before)} → ${mb(after)} MB, jetzt ${count(out)} Dateien`);
+console.log(`${models.size} Modelle in ${packs.size} Paketen, ${files.size - packs.size} Bilder ausgelagert: ${mb(before)} → ${mb(after)} MB, jetzt ${sizes.length} Dateien mit ${mb(total)} MB`);
+// Grenzen der Artefakt-Seite je Fassung: 512 Dateien, 256 MiB. Nur die Offline-Fassung kommt dorthin
+if (process.argv.includes('--artefakt') && (sizes.length > 512 || total > 256 * 2 ** 20)) throw new Error(`Zu groß für die Artefakt-Seite: ${sizes.length} von 512 Dateien, ${mb(total)} von ${mb(256 * 2 ** 20)} MB`);
 if (process.argv.includes('--liste')) for (const [f, n] of [...files].filter(([f]) => f.startsWith('packs/')).sort((a, b) => b[1] - a[1])) console.log(`  ${mb(n)} MB  ${f}  ${index[f].length}`);

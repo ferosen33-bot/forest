@@ -49,8 +49,9 @@ describe.each([['frostline', 'arctic'], ['terrarium', 'garden']] as const)('Vora
     expect(h.length).toBe((f.segments + 1) * (f.rings + 1));
     const lm = landmarkPlacement(theme, 0, 0)!;
     expect(f.open).toBeCloseTo(Math.atan2(lm.z, lm.x), 2);
-    expect(fs.statSync(file).size).toBeLessThan(5e6);
-    expect(Buffer.from(f.image.slice(0, 8), 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+    const image = fs.readFileSync(file.replace('.json', '.jpg'));
+    expect(fs.statSync(file).size + image.length).toBeLessThan(4e6);
+    expect(image.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
   });
 
   it('innen unter dem Boden, Gipfel deutlich über den Häusern, zum Wahrzeichen hin niedrig, ohne Naht', () => {

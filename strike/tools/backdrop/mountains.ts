@@ -386,10 +386,11 @@ async function main() {
     }
   const py = spawnSync('python3', ['-I', '-c', `import sys\nfrom PIL import Image\nImage.MAX_IMAGE_PIXELS=None\nim=Image.frombytes('RGB',(${W},${H}),sys.stdin.buffer.read())\nim.save(sys.stdout.buffer,'JPEG',quality=84,optimize=True,subsampling=2)`], { input: Buffer.from(J.img), maxBuffer: 1 << 28 });
   if (py.status !== 0) throw new Error(py.stderr.toString());
-  const file: MountainFile = { v: 1, segments, rings, r0: R0, r1: R1, open: OPEN === undefined ? null : +OPEN.toFixed(3), heights: Buffer.from(grid.buffer).toString('base64'), image: py.stdout.toString('base64') };
+  const file: MountainFile = { v: 1, segments, rings, r0: R0, r1: R1, open: OPEN === undefined ? null : +OPEN.toFixed(3), heights: Buffer.from(grid.buffer).toString('base64') };
   const dir = process.env.ZIEL ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../../apps/web/public/assets/backdrop');
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${MAP}.json`), JSON.stringify(file));
+  writeFileSync(path.join(dir, `${MAP}.jpg`), py.stdout);
   if (process.env.BILD) writeFileSync(process.env.BILD, py.stdout);
-  say(`${MAP}.json ${(JSON.stringify(file).length / 1e6).toFixed(2)} MB`);
+  say(`${MAP}.json ${((JSON.stringify(file).length + py.stdout.length) / 1e6).toFixed(2)} MB`);
 }
