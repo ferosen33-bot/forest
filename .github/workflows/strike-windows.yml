@@ -6,7 +6,7 @@ on:
   push:
     branches: ['claude/**']
     # Auch bei Änderungen am Spiel, damit das Programm zum Herunterladen immer der neueste Stand ist.
-    # Öffentliches Repository: kostenlos. Nach dem Umstellen auf privat zählen Windows-Minuten doppelt.
+    # Nach dem Umstellen auf ein privates Repository zählt das gegen das Minuten-Kontingent des Kontos: dann bei Bedarf wieder einschränken.
     paths: ['strike/desktop/**', 'strike/apps/web/src/**', 'strike/packages/shared/src/**', '.github/workflows/strike-windows.yml']
   workflow_dispatch:
 
