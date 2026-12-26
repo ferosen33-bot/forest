@@ -1227,6 +1227,8 @@ export class MapRenderer {
       this.group.add(this.controls.group);
       this.disposables.push(this.controls);
     }
+    // Im Freien sind die Platten stumpf (innen poliert), sonst gleißt die tiefe Sonne darauf
+    surfaceMaterial('terrazzo', this.quality.textures).roughness = this.map.hub ? 1.9 : 1;
     if (this.map.hub) {
       this.hub = new HubScene(this.map, kit(), !!this.quality.reflections);
       this.group.add(this.hub.group);

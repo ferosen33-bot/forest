@@ -145,6 +145,7 @@ export function createGameServer(o: GameServerOptions) {
           bombMaps: BOMB_MAPS.map((id) => ({ id, name: mapName(id) })),
           zombieMaps: ZOMBIE_MAPS.map((id) => ({ id, name: mapName(id) })),
           store: ctx.store.kind,
+          steam: !!ctx.steam,
         });
       });
 
@@ -159,6 +160,13 @@ export function createGameServer(o: GameServerOptions) {
       app.post(
         '/api/auth/login',
         wrap(async (req, res) => res.json(await ctx.auth.login(req.body?.name, req.body?.password))),
+      );
+      app.post(
+        '/api/auth/steam',
+        wrap(async (req, res) => {
+          if (!ctx.steam) throw new HttpError(503, 'Die Anmeldung über Steam ist auf diesem Server nicht eingerichtet');
+          res.json(await ctx.auth.steam(await ctx.steam(req.body?.ticket), req.body?.name));
+        }),
       );
       app.post(
         '/api/auth/recover',
@@ -180,7 +188,7 @@ export function createGameServer(o: GameServerOptions) {
         wrap(async (req, res) => {
           const u = await requireUser(req);
           if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Du hast noch ein laufendes Match – bitte erst beenden oder kurz warten');
-          await ctx.auth.deleteAccount(u, req.body?.password);
+          await ctx.auth.deleteAccount(u, req.body?.password, u.steamId && ctx.steam && req.body?.ticket ? await ctx.steam(req.body.ticket) : undefined);
           res.json({ ok: true });
         }),
       );

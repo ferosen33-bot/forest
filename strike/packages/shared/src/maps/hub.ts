@@ -266,7 +266,7 @@ export function buildHub() {
   // ------------------------------------------------------------------ Südwesten: Hafenbar und Strand
   solid(-32, 0, 21, -18, 3.1, 21.4, 'wood');
   solid(-31, 0, 23.6, -19, 1.1, 24.3, 'wood');
-  for (const x of [-31.8, -25, -18.2]) solid(x - 0.12, 0, 28.7, x + 0.12, 3.2, 28.94, 'metal_dark');
+  for (const x of [-31.8, -28, -22, -18.2]) solid(x - 0.12, 0, 28.7, x + 0.12, 3.2, 28.94, 'metal_dark');
   b.box(-32.6, 3.3, 20.6, -17.4, 3.5, 29.6, 'larch', { style: 'proxy' });
   piece('bar', -25, 0, 25, 0, { size: V(14.4, 3.3, 8.4), color: HUB_COLOR.bar });
   station({ id: 'friends', panel: 'friends', name: 'HAFENBAR', hint: 'Mit Freunden treffen und zusammen spielen', pos: V(-25, 0, 25.4), yaw: 0, reach: [5, 1.2], color: HUB_COLOR.bar, arrive: at(-25, 0, 32, 0) });

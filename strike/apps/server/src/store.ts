@@ -33,6 +33,8 @@ export interface User {
   passHash: string | null;
   /** Hash des Wiederherstellungscodes; null = es gibt keinen (Gast, älteres Konto) */
   recoveryHash: string | null;
+  /** Konto aus der Steam-Fassung (ohne Passwort); null = Passwort oder Gast */
+  steamId: string | null;
   /** Chatsperre bis (ms), null = nie gesperrt */
   chatUntil: number | null;
 }
@@ -42,7 +44,7 @@ export const GONE = 'Gelöscht';
 
 /** Alles, was zu einem Konto gespeichert ist (Auskunft, „Meine Daten herunterladen“) */
 export interface UserData {
-  konto: { name: string; gast: boolean; erstellt: string; mmr: number; rankedMatches: number; abgebrocheneMatches: number; wiederherstellungscode: boolean };
+  konto: { name: string; gast: boolean; erstellt: string; mmr: number; rankedMatches: number; abgebrocheneMatches: number; wiederherstellungscode: boolean; steamId: string | null };
   sitzungen: { gueltigBis: string }[];
   sperre: { bis: string; grund: string; anzahl: number } | null;
   chatsperre: string | null;
@@ -157,7 +159,8 @@ export interface ReportRow {
 export interface Store {
   readonly kind: 'postgres' | 'memory';
   init(): Promise<void>;
-  createUser(name: string, passHash: string | null, guest: boolean, recoveryHash?: string | null): Promise<User>;
+  createUser(name: string, passHash: string | null, guest: boolean, recoveryHash?: string | null, steamId?: string | null): Promise<User>;
+  userBySteam(steamId: string): Promise<User | null>;
   userByName(name: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   /** Konto, das der Betreiber umbenannt hat, über den alten Namen finden */
@@ -277,15 +280,19 @@ export class MemoryStore implements Store {
     return { from, to: { ...to }, archived };
   }
   private created = new Map<string, number>();
-  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null) {
-    if (await this.userByName(name)) throw new Error('Name bereits vergeben');
-    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash, recoveryHash, chatUntil: null };
+  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null, steamId: string | null = null) {
+    if ((await this.userByName(name)) || (steamId && (await this.userBySteam(steamId)))) throw new Error('Name bereits vergeben');
+    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash, recoveryHash, steamId, chatUntil: null };
     this.created.set(u.id, Date.now());
     this.users.set(u.id, u);
     return { ...u };
   }
   async userByName(name: string) {
     for (const u of this.users.values()) if (u.name.toLowerCase() === name.toLowerCase()) return { ...u };
+    return null;
+  }
+  async userBySteam(steamId: string) {
+    for (const u of this.users.values()) if (u.steamId === steamId) return { ...u };
     return null;
   }
   async userById(id: string) {
@@ -368,7 +375,7 @@ export class MemoryStore implements Store {
     if (!u) return null;
     const pen = this.penalties.get(userId);
     return {
-      konto: { name: u.name, gast: u.guest, erstellt: new Date(this.created.get(userId) ?? 0).toISOString(), mmr: u.mmr, rankedMatches: u.rankedMatches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recoveryHash },
+      konto: { name: u.name, gast: u.guest, erstellt: new Date(this.created.get(userId) ?? 0).toISOString(), mmr: u.mmr, rankedMatches: u.rankedMatches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recoveryHash, steamId: u.steamId },
       sitzungen: [...this.sessions.values()].filter((s) => s.userId === userId).map((s) => ({ gueltigBis: new Date(s.expires).toISOString() })),
       sperre: pen ? { bis: new Date(pen.until).toISOString(), grund: pen.reason, anzahl: pen.count } : null,
       chatsperre: u.chatUntil ? new Date(u.chatUntil).toISOString() : null,
@@ -665,14 +672,15 @@ export class PgStore implements Store {
       abandons: r.abandons as number,
       passHash: (r.pass_hash as string) ?? null,
       recoveryHash: (r.recovery_hash as string) ?? null,
+      steamId: (r.steam_id as string) ?? null,
       chatUntil: r.chat_until ? new Date(r.chat_until as string).getTime() : null,
     };
   }
 
-  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null) {
+  async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null, steamId: string | null = null) {
     const id = randomUUID();
     try {
-      const r = await this.pool.query('INSERT INTO users (id, name, name_lower, pass_hash, guest, mmr, recovery_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *', [
+      const r = await this.pool.query('INSERT INTO users (id, name, name_lower, pass_hash, guest, mmr, recovery_hash, steam_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [
         id,
         name,
         name.toLowerCase(),
@@ -680,6 +688,7 @@ export class PgStore implements Store {
         guest,
         RATING.start,
         recoveryHash,
+        steamId,
       ]);
       return this.row(r.rows[0])!;
     } catch (e) {
@@ -689,6 +698,10 @@ export class PgStore implements Store {
   }
   async userByName(name: string) {
     const r = await this.pool.query('SELECT * FROM users WHERE name_lower = $1', [name.toLowerCase()]);
+    return this.row(r.rows[0]);
+  }
+  async userBySteam(steamId: string) {
+    const r = await this.pool.query('SELECT * FROM users WHERE steam_id = $1', [steamId]);
     return this.row(r.rows[0]);
   }
   async userById(id: string) {
@@ -785,7 +798,7 @@ export class PgStore implements Store {
       this.pool.query('SELECT case_id, item_id, dup, at FROM case_openings WHERE user_id = $1 ORDER BY id', [userId]),
     ]);
     return {
-      konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash },
+      konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash, steamId: u.steam_id ?? null },
       sitzungen: sess.rows.map((s) => ({ gueltigBis: iso(s.expires_at) })),
       sperre: pen ? { bis: iso(pen.until), grund: pen.reason, anzahl: pen.count } : null,
       chatsperre: u.chat_until ? iso(u.chat_until) : null,

@@ -167,4 +167,16 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
       await db.end();
     }
   });
+
+  it('Steam-Konto: eindeutig je Steam-ID, wiederzufinden, mit dem Konto gelöscht', async () => {
+    const id = '76561198000000009';
+    const u = await store.createUser('Dampf', null, false, null, id);
+    expect(await store.userBySteam(id)).toEqual(u);
+    expect(u).toMatchObject({ steamId: id, guest: false, passHash: null });
+    await expect(store.createUser('Dampf2', null, false, null, id)).rejects.toThrow();
+    expect((await store.createUser('Ohne', null, true)).steamId).toBeNull();
+    expect((await store.userData(u.id))!.konto.steamId).toBe(id);
+    await store.deleteUser(u.id);
+    expect(await store.userBySteam(id)).toBeNull();
+  });
 });

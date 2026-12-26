@@ -314,12 +314,132 @@ test('Fadenkreuz-Code übernehmen und Waffen-Skin wählen (bleibt nach Neuladen)
   // gesperrter Skin: nur Vorschau mit Ziel, die Auswahl bleibt; gesperrter Rahmen ist nicht wählbar
   await page.click('[data-testid=skin-gold]');
   await expect(page.getByTestId('skin-peek')).toContainText('150 Kopfschüsse');
+  await page.click('[data-testid=back]');
+  await page.click('[data-testid=menu-outfit]');
+  await page.click('[data-testid=tab-frame]');
   await expect(page.getByTestId('frame-f_steel')).toBeDisabled();
   await page.reload();
   const s = await page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1')!));
   expect(s.crosshair).toMatchObject({ style: 'dot', color: '#ff00aa', gap: -1, opacity: 0.85, outline: false });
   expect(s.skins).toEqual({ ak: 'carbon' });
   expect(s.emblemFrame).toBe('');
+});
+
+/** Kiste öffnen und die Drehung überspringen; liefert den Namen des Fundes */
+async function openCase(page: Page, id: string) {
+  await page.click(`[data-testid=case-${id}]`);
+  await page.click('[data-testid=case-open]');
+  // Die Bühne lädt ohne Grafikkarte eine Weile: so lange Esc drücken, bis der Fund liegt
+  await expect
+    .poll(
+      async () => {
+        if (await page.getByTestId('loot').isVisible()) return true;
+        await page.keyboard.press('Escape');
+        return false;
+      },
+      { timeout: 60_000, intervals: [700] },
+    )
+    .toBe(true);
+  return (await page.getByTestId('loot-name').textContent())!;
+}
+
+test('Kisten ohne Konto: auf der Insel zum Depot gehen, öffnen, anlegen, aus Splittern bauen, im Spiel tragen', async ({ page }) => {
+  test.setTimeout(300_000);
+  await lowGraphics(page, { home: 'hub', playerName: 'Sammler' });
+  await page.goto('/');
+  await page.click('.title-box button:has-text("Ohne Anmeldung")');
+  await page.click('[data-testid=enter-hub]');
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=travel-cases]');
+  await expect.poll(async () => (await pos(page)).x, { timeout: 15_000 }).toBeGreaterThan(40);
+  await onIsland(page);
+  await page.keyboard.down('KeyW');
+  await expect(page.getByTestId('hub-prompt')).toContainText('DEPOT', { timeout: 30_000 });
+  await page.keyboard.up('KeyW');
+  await page.keyboard.press('KeyE');
+  await expect(page.getByTestId('depot')).toBeVisible();
+  // Zum Kennenlernen zwei Marken; die Chancen stehen offen da und ergeben zusammen 100 %
+  await expect(page.getByTestId('tokens')).toHaveText('2');
+  const odds = await page.locator('[data-testid^=odds-]').allTextContents();
+  expect(odds).toHaveLength(5);
+  expect(odds.reduce((n, o) => n + parseFloat(o.replace(',', '.')), 0)).toBeCloseTo(100, 5);
+
+  const found = await openCase(page, 'harbor');
+  expect(found.length).toBeGreaterThan(2);
+  await expect(page.getByTestId('tokens')).toHaveText('1');
+  await page.click('[data-testid=loot-equip]');
+  await expect(page.getByTestId('loot-on')).toBeVisible();
+  await page.click('[data-testid=loot-close]');
+  const saved = await page.evaluate(() => ({ s: JSON.parse(localStorage.getItem('strike.settings.v1')!), b: JSON.parse(localStorage.getItem('strike.items.v1')!) }));
+  expect(saved.b.items).toHaveLength(1);
+  expect(saved.b.supply).toMatchObject({ tokens: 1, opened: 1 });
+  expect([...Object.values(saved.s.skins), ...Object.values(saved.s.wear)]).toContain(saved.b.items[0]);
+  // Esc führt zurück auf die Insel
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('depot')).toBeHidden();
+  await onIsland(page);
+
+  // Nach dem Neuladen ist alles noch da; Fehlendes wird aus Splittern gebaut und angelegt
+  await page.evaluate(() => {
+    const b = JSON.parse(localStorage.getItem('strike.items.v1')!);
+    localStorage.setItem('strike.items.v1', JSON.stringify({ ...b, supply: { ...b.supply, shards: 700 } }));
+    const s = JSON.parse(localStorage.getItem('strike.settings.v1')!);
+    localStorage.setItem('strike.settings.v1', JSON.stringify({ ...s, home: 'menu' }));
+  });
+  await page.reload();
+  await page.click('[data-testid=menu-outfit]');
+  await expect(page.getByTestId('shards')).toHaveText('700');
+  if (!saved.b.items.includes('o_weave')) {
+    await page.click('[data-testid=item-o_weave]');
+    await page.click('[data-testid=craft]');
+    await expect(page.getByTestId('shards')).toHaveText('460');
+  }
+  await page.click('[data-testid=item-o_weave]');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1')!).wear.outfit)).toBe('o_weave');
+  await page.click('[data-testid=back]');
+  await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=play-training]');
+  await enterGame(page);
+  await expect.poll(() => page.evaluate(() => {
+      const g = (window as unknown as { __strike: { you: number; wearOf(id: number): { outfit?: string } | undefined } }).__strike;
+      return g.wearOf(g.you)?.outfit;
+    })).toBe('o_weave');
+});
+
+test('Kisten im Konto: Der Server zieht, bucht ab und merkt sich den Fund; ohne Marke und Splitter gibt es nichts', async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  await lowGraphics(page);
+  await page.goto('/');
+  await register(page, `Kiste${Date.now() % 100000}`);
+  await page.click('[data-testid=menu-cases]');
+  await expect(page.getByTestId('tokens')).toHaveText('2');
+  const found = await openCase(page, 'night');
+  await expect(page.getByTestId('tokens')).toHaveText('1');
+  const call = (path: string, body?: object) =>
+    page.evaluate(
+      async ([u, b]) => {
+        const t = localStorage.getItem('strike.session.v1');
+        const r = await fetch(u as string, { method: b ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` }, ...(b ? { body: b as string } : {}) });
+        return { status: r.status, body: await r.json() };
+      },
+      [`${baseURL}${path}`, body ? JSON.stringify(body) : ''] as const,
+    );
+  const me = await call('/api/me');
+  expect(me.status).toBe(200);
+  expect(me.body.supply).toMatchObject({ tokens: 1, opened: 1 });
+  expect(me.body.career.items).toHaveLength(1);
+  // Bauen ohne genug Splitter und Öffnen ohne Marke lehnt der Server ab
+  const missing = me.body.career.items[0] === 'p_prisma' ? 'p_opal' : 'p_prisma';
+  expect((await call('/api/cases/craft', { item: missing })).status).toBeGreaterThanOrEqual(400);
+  expect((await call('/api/cases/open', { case: 'night' })).status).toBe(200);
+  expect((await call('/api/cases/open', { case: 'night' })).status).toBeGreaterThanOrEqual(400);
+  await page.reload();
+  await page.click('[data-testid=menu-cases]');
+  await expect(page.getByTestId('tokens')).toHaveText('0');
+  await expect(page.getByTestId('case-open')).toBeDisabled();
+  await page.click('[data-testid=case-night]');
+  await expect(page.locator('.item-tile:not(.locked)', { hasText: found })).not.toHaveCount(0);
 });
 
 test('Menü-Figur folgt Team und Loadout; Team-Vorstellung zum Matchstart gegen Bots', async ({ page }) => {

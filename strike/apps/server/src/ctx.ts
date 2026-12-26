@@ -3,6 +3,7 @@ import { Auth, RateLimiter } from './auth';
 import { DodgeTracker, type GroupTicket } from './matchmaking';
 import { TickMetrics } from './metrics';
 import { ErrorLog } from './errors';
+import { steamVerifier, type SteamVerify } from './steam';
 import type { Store } from './store';
 
 export interface ActiveMatch {
@@ -16,6 +17,8 @@ export interface ServerContext {
   store: Store;
   auth: Auth;
   errors: ErrorLog;
+  /** Anmeldung aus der Steam-Fassung; null = nicht eingerichtet (STEAM_APP_ID, STEAM_WEB_KEY) */
+  steam: SteamVerify | null;
   /** Geheimnis, mit dem nur der Queue-Raum Ranked-Räume erzeugen kann. */
   internalSecret: string;
   rankedTeamSize: number;
@@ -62,6 +65,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     store,
     auth: new Auth(store),
     errors: new ErrorLog(store),
+    steam: steamVerifier(),
     internalSecret: randomBytes(24).toString('hex'),
     rankedTeamSize: Math.max(1, Math.min(5, Number(process.env.RANKED_TEAM_SIZE ?? 5) || 5)),
     dodges: new DodgeTracker(),

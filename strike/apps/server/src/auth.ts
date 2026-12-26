@@ -69,9 +69,17 @@ export interface PublicUser {
   id: string;
   name: string;
   guest: boolean;
+  /** Konto über Steam: hat kein Passwort */
+  steam?: true;
 }
 
-export const publicUser = (u: User): PublicUser => ({ id: u.id, name: u.name, guest: u.guest });
+export const publicUser = (u: User): PublicUser => ({ id: u.id, name: u.name, guest: u.guest, ...(u.steamId && { steam: true as const }) });
+
+/** Steam-Namen dürfen alles enthalten: auf erlaubte Zeichen kürzen, sonst „Spieler“ */
+export function steamName(raw: unknown): string {
+  const n = typeof raw === 'string' ? raw.normalize('NFKC').replace(/\s+/g, '_').replace(/[^A-Za-z0-9_\-.äöüÄÖÜß]/g, '').replace(/^[_\-.]+|[_\-.]+$/g, '').slice(0, 16) : '';
+  return validateName(n) ? 'Spieler' : n;
+}
 
 export class Auth {
   constructor(private store: Store) {}
@@ -109,6 +117,21 @@ export class Auth {
     throw new HttpError(503, 'Kein freier Gastname gefunden');
   }
 
+  /** Anmeldung über Steam (die ID ist geprüft): vorhandenes Konto oder ein neues mit dem Steam-Namen */
+  async steam(steamId: string, name: unknown) {
+    const base = steamName(name);
+    for (let i = 0; i < 20; i++) {
+      const known = await this.store.userBySteam(steamId);
+      if (known) return this.issue(known, SESSION_TTL);
+      const n = i === 0 && base !== 'Spieler' ? base : `${base.slice(0, 11)}-${Math.floor(1000 + Math.random() * 9000)}`;
+      if (await this.store.userByName(n)) continue;
+      // Zwei Anmeldungen zugleich: Die zweite scheitert hier und findet beim nächsten Durchgang das Konto der ersten
+      const u = await this.store.createUser(n, null, false, null, steamId).catch(() => null);
+      if (u) return this.issue(u, SESSION_TTL);
+    }
+    throw new HttpError(503, 'Kein freier Name gefunden');
+  }
+
   /** Passwort vergessen: neues Passwort mit dem Wiederherstellungscode. Der Code gilt nur einmal, danach gibt es einen neuen. */
   async recover(name: unknown, code: unknown, pw: unknown) {
     const pe = validatePassword(pw);
@@ -126,7 +149,7 @@ export class Auth {
 
   /** Passwort noch einmal prüfen, bevor am Konto etwas Wichtiges geändert wird */
   private async confirm(u: User, pw: unknown) {
-    if (!u.passHash) throw new HttpError(400, 'Gastkonten haben kein Passwort');
+    if (!u.passHash) throw new HttpError(400, u.steamId ? 'Dieses Konto läuft über Steam und hat kein Passwort' : 'Gastkonten haben kein Passwort');
     if (typeof pw !== 'string' || !(await verifyPassword(pw, u.passHash))) throw new HttpError(403, 'Passwort falsch');
   }
 
@@ -151,9 +174,9 @@ export class Auth {
     return { recovery };
   }
 
-  /** Konto endgültig löschen; Gäste brauchen kein Passwort (sie haben keins) */
-  async deleteAccount(u: User, pw: unknown) {
-    if (!u.guest) await this.confirm(u, pw);
+  /** Konto endgültig löschen; Gäste brauchen kein Passwort (sie haben keins), bei Steam zählt ein frischer Schein (`steamId`) */
+  async deleteAccount(u: User, pw: unknown, steamId?: string) {
+    if (u.steamId ? steamId !== u.steamId : !u.guest) await this.confirm(u, pw);
     await this.store.deleteUser(u.id);
   }
 

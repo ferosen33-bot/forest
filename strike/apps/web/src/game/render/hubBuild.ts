@@ -787,11 +787,12 @@ const bar: Build = (c, p) => {
     c.k.cyl('stoff', x, 0.69, -0.15, 0.17, 0.185, 0.09, 0xb5531e, 1, 20);
   }
   // Stützen und Lichterkette
-  for (const x of [-6.8, 0, 6.8]) c.k.box('oak', x, 0, 3.82, 0.24, 3.2, 0.24, 0x9a6a40);
-  for (let s = 0; s < 2; s++) {
-    const a = s ? 0 : -6.8,
+  for (const x of [-6.8, -3, 3, 6.8]) c.k.box('oak', x, 0, 3.82, 0.24, 3.2, 0.24, 0x9a6a40);
+  for (let s = 0; s < 3; s++) {
+    const a = [-6.8, -3, 3][s],
+      w = [3.8, 6, 3.8][s],
       pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 14; i++) pts.push(new THREE.Vector3(a + (i / 14) * 6.8, 3.02 - Math.sin((i / 14) * PI) * 0.42, 3.95));
+    for (let i = 0; i <= 14; i++) pts.push(new THREE.Vector3(a + (i / 14) * w, 3.02 - Math.sin((i / 14) * PI) * 0.42, 3.95));
     c.k.tube('plain', pts, 0.008, 0x1c1e20, 28, 3);
     for (let i = 1; i < 14; i++) c.k.sphere('glow', pts[i].x, pts[i].y - 0.06, pts[i].z, 0.045, 0xffc060, 2.6, 1);
   }
