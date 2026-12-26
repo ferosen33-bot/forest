@@ -5,7 +5,9 @@ name: PROJECT STRIKE (Windows)
 on:
   push:
     branches: ['claude/**']
-    paths: ['strike/desktop/**', '.github/workflows/strike-windows.yml']
+    # Auch bei Änderungen am Spiel, damit das Programm zum Herunterladen immer der neueste Stand ist.
+    # Öffentliches Repository: kostenlos. Nach dem Umstellen auf privat zählen Windows-Minuten doppelt.
+    paths: ['strike/desktop/**', 'strike/apps/web/src/**', 'strike/packages/shared/src/**', '.github/workflows/strike-windows.yml']
   workflow_dispatch:
 
 permissions:
