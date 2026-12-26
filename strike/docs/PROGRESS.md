@@ -17,8 +17,9 @@ Stand: 26.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (26.12.) |
 | `npm test` (Vitest) | 1243 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (26.12., nach Konten, Pflichtseiten und Verteilung auf mehrere Prozesse) |
-| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (25.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 19/19 in einem Lauf (22,1 min, 25.12. nachts). Danach wurden nur noch zwei Zeichenfehler auf Terrarium behoben (ungültiger Punkt in den Sandsteinblöcken auf niedriger Effektstufe, starre Streifen im Wasser nach langer Spielzeit). Die Tests spielen nicht auf Terrarium selbst |
+| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 6/6 bestanden (26.12.) |
+| Produktionsstart (`npm start`, `WORKERS=auto`, PostgreSQL, 4 Kerne) | 3 Arbeitsprozesse bereit, Zombie-Raum mit 10 Testspielern, danach mit SIGTERM geordnet beendet, kein Prozess übrig (26.12.). Das Docker-Image ist mit diesem Stand nicht neu gebaut; geprüft ist nur, dass Compose die neuen Werte übernimmt |
+| `npm run test:e2e` (Playwright, Chromium) | 21/21 in einem Lauf mit zwei Arbeitsprozessen (`WORKERS=2`, 22,7 min, 26.12.); mit einem einzelnen Prozess danach nur „Online Unranked“ (1/1) |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 26.12.) |
 | Lasttest lokal, 12–15 s, Ranked über Warteschlange | 100 Spieler auf einem Prozess: 98 % eines Kerns, RTT p99 44 ms. Dieselben auf zwei Arbeitsprozessen: je 49 %, RTT p99 4,5 ms. 200 Spieler auf zwei: 84 % / 88 %, RTT p99 20 ms. 150 Ranked + 24 Zombie Escape auf drei: 56–63 %. Kein Tick über 15,6 ms (25.12.) |
