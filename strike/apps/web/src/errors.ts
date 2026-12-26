@@ -42,10 +42,11 @@ export function gpuFamily(gpu: string): string | undefined {
 
 export function errorBody(kind: ErrorKind, e: unknown, names: (string | undefined)[], gpu?: string) {
   const err = e instanceof Error ? e : new Error(typeof e === 'string' ? e : 'Unbekannter Fehler');
-  let message = `${err.name}: ${err.message}`.slice(0, 500);
-  for (const n of names) if (n && n.length > 2) message = message.split(n).join('[Name]');
+  // Erst ersetzen, dann kürzen: Ein halber Name am Ende bliebe sonst stehen. Der Verlauf beginnt mit demselben Text wie die Meldung.
+  const clean = (s: string, max: number) => names.reduce<string>((t, n) => (n && n.length > 2 ? t.split(n).join('[Name]') : t), s).slice(0, max);
+  const message = clean(`${err.name}: ${err.message}`, 500);
   // Ohne die eigene Adresse vor jeder Zeile passt ein längerer Verlauf in die Meldung
-  const stack = (err.stack ?? '').split(globalThis.location?.origin ?? '\0').join('').slice(0, 5000);
+  const stack = clean((err.stack ?? '').split(globalThis.location?.origin ?? '\0').join(''), 5000);
   return { kind, message, stack, place: errorPlace.game || errorPlace.screen, version: GAME.version, gpu };
 }
 

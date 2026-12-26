@@ -44,6 +44,36 @@ zeigt; gezählt wird, wie viele dieser Schüsse der Server als Treffer wertet (1
 hinterher. Bis etwa 120 ms spielt es sich also sauber; darüber begrenzt das Zurückspulen (höchstens 300 ms) die Treffer
 bewusst, damit niemand noch hinter der Deckung erschossen wird.
 
+## Sicherungskopien
+
+Der Compose-Stack sichert die Datenbank beim ersten Start und danach jede Nacht (Dienst `backup`, Ordner `deploy/sicherungen`). Jede Sicherung
+wird sofort ganz gelesen und geprüft; eine unvollständige ersetzt nie eine gute. Aufzeichnungen von Matches sind nicht enthalten (groß und nach
+30 Tagen ohnehin weg), Konten, Ränge, Statistiken und Sperren schon. Vor jeder Aktualisierung legt `einrichten.sh` eine zusätzliche an.
+
+```bash
+sudo bash deploy/wiederherstellen.sh                    # Liste der Sicherungen
+sudo bash deploy/wiederherstellen.sh DATEI              # einspielen (fragt vorher nach)
+```
+
+Beim Einspielen steht das Spiel kurz still. Der jetzige Stand wird vorher gesichert, die Datei in eine neue Datenbank geladen und erst
+nach vollem Erfolg getauscht. Konten, die seit der Sicherung gelöscht wurden, entfernt der Server danach erneut.
+
+**Wichtig:** Die Kopien liegen auf demselben Server. Geht der verloren, sind auch sie weg. Deshalb ab und zu auf den eigenen Rechner holen:
+`scp -r root@<server>:<pfad>/deploy/sicherungen .` Die Dateien enthalten Kontodaten – nicht weitergeben und selbst wieder löschen.
+
+**Geprüft am 26.12.** im Docker-Aufbau: erste Sicherung, Liste, Einspielen (10,6 s bei kleiner Datenbank), ein danach gelöschtes Konto blieb
+gelöscht, Stand in der Prüf-Oberfläche; mit lokaler PostgreSQL außerdem eine abgeschnittene Datei (abgelehnt, alter Stand unverändert) und eine
+nicht erreichbare Datenbank. **Nicht geprüft:** eine große Datenbank und der nächtliche Lauf über einen echten Tageswechsel (nur seine Zeitrechnung).
+
+## Fehlermeldungen und Betrieb
+
+Prüf-Oberfläche (`/#admin`, nur mit `ADMIN_TOKEN`) → Reiter **„Betrieb“**: Stand der Sicherungskopien und alle Abstürze der letzten 30 Tage, im
+Browser der Spieler wie im Server. Gleiche Fehler stehen zusammengefasst mit Anzahl, Stelle im Quellcode, Karte, Browser und Grafikkarten-Familie.
+Namen, IP-Adressen, Chat und Konto-IDs werden nicht gespeichert. Spieler können das Melden in den Einstellungen abschalten; die Offline-Fassung
+meldet nie etwas. Erledigte Einträge lassen sich abhaken; tritt der Fehler wieder auf, erscheint er neu.
+
+Der Reiter „Konten“ kann außerdem ein Konto umbenennen und eine Chatsperre setzen oder aufheben.
+
 ## Pflichtangaben und Datenschutz
 
 - **Impressum, Datenschutzerklärung und Spielregeln** sind im Spiel eingebaut (Fußzeile, Anmeldefenster, Starthinweis). Die Angaben zum
@@ -55,8 +85,11 @@ bewusst, damit niemand noch hinter der Deckung erschossen wird.
   verliert, wendet sich an den Betreiber: Prüf-Oberfläche → Reiter „Konten“ → Name → „Neuer Code“. Vorher prüfen, ob die Person wirklich die
   Inhaberin oder der Inhaber ist.
 - **Konto löschen** geht im Profil oder über denselben Reiter. In alten Matches steht danach „Gelöscht“, Aufzeichnungen dieser Matches werden
-  entfernt. Sicherungskopien der Datenbank enthalten das Konto noch, bis sie selbst gelöscht werden – Sicherungen daher nicht unbegrenzt aufheben.
-- Der Server räumt beim Start und alle 6 Stunden auf: abgelaufene Sitzungen, Gastkonten ohne gültige Sitzung, alte Aufzeichnungen.
+  entfernt. Sicherungskopien enthalten das Konto noch, bis sie nach `BACKUP_DAYS`
+  Tagen gelöscht werden. Beim Einspielen einer Sicherung entfernt der Server es sofort wieder (siehe „Sicherungskopien“). Kopien auf dem
+  eigenen Rechner löscht niemand automatisch – dort bitte selbst aufräumen.
+- Der Server räumt beim Start und alle 6 Stunden auf: abgelaufene Sitzungen, Gastkonten ohne gültige Sitzung, alte Aufzeichnungen,
+  Fehlermeldungen nach 30 Tagen.
 - Die Compose-Datei begrenzt die Protokolle (10 MB × 3 je Dienst); coturn protokolliert keine Adressen. Ein eigener Reverse-Proxy schreibt
   meist IP-Adressen mit – dort abschalten oder in der Datenschutzerklärung ergänzen.
 
@@ -86,6 +119,8 @@ bewusst, damit niemand noch hinter der Deckung erschossen wird.
 | `WORKERS` | `0` | Arbeitsprozesse für Matches: `auto` = Kerne minus einen (mindestens 1), eine Zahl = genau so viele, `0` = alles in einem Prozess. Jeder braucht rund 350–390 MB Arbeitsspeicher (gemessen mit 5–10 laufenden Matches). `/api/health` zeigt, wie viele laufen |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
 | `REPLAYS` | an | `0` schaltet die Match-Aufzeichnung ab |
+| `BACKUP_DAYS`, `BACKUP_HOUR` | `14`, `3` | Nur Compose-Stack: so viele Tage bleiben Sicherungskopien; Uhrzeit der nächtlichen Sicherung (UTC) |
+| `BACKUP_STATUS` | – | Pfad zur `stand.json` des Sicherungsdienstes. Daraus zeigt die Prüf-Oberfläche den Stand und warnt, wenn die letzte Sicherung älter als 26 h ist. Der Compose-Stack setzt sie selbst |
 | `REPLAY_DAYS` | `30` | So viele Tage bleiben Aufzeichnungen in der Datenbank |
 | `REPLAY_MAX_MB` | `2000` | Obergrenze für alle Aufzeichnungen zusammen; darüber fallen die ältesten weg (gemessen: rund 1 kB je Sekunde im 5v5, 7 kB je Sekunde in Zombie Escape mit 24 Spielern) |
 | `ADMIN_TOKEN` | – | Mind. 24 Zeichen. Aktiviert die Prüf-Oberfläche `https://<domain>/#admin` und die Endpunkte `/api/admin/*` (Meldungen prüfen, Ranked-Sperren, Kalibrierung, Saisonwechsel; Header `Authorization: Bearer <Token>`). Ohne Token existieren die Endpunkte nicht. Niemals im Frontend hinterlegen – der Admin tippt es in der Oberfläche selbst ein |
@@ -192,7 +227,7 @@ server {
 
 - `GET /api/health` → `{ ok, store, version }` für Health-Checks.
 - Herunterfahren mit SIGTERM: Colyseus schließt Räume geordnet.
-- Backups: reguläre PostgreSQL-Sicherung (`pg_dump`).
+- Sicherungskopien: im Compose-Stack automatisch (siehe „Sicherungskopien“); bei eigener PostgreSQL selbst einrichten (`pg_dump`).
 - Migrationen sind idempotent (`schema_migrations`), neue Dateien in `apps/server/migrations/NNN_*.sql`.
 - Latenz: Den Server möglichst nah an den Spielern hosten.
 

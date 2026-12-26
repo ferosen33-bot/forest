@@ -193,6 +193,22 @@ JavaScript nutzt je Prozess nur einen Kern. `WORKERS` startet deshalb Arbeitspro
 - **Betreiberangaben** kommen aus der Umgebung über `GET /api/legal`; fehlen sie, sagt die Oberfläche das offen.
 - Ohne Bestätigung des Starthinweises werden weder 3D-Szene noch Serververbindung gestartet.
 
+## Chat, Fehlermeldungen und Ausfälle
+
+- **Wortfilter** (`wordfilter.ts`): prüft Namen (abgelehnt) und Chat (Sternchen) auf dem Server. Eine Liste erkennt nie alles; dafür gibt es
+  Stummschalten (Pausenmenü, gilt für Chat und Sprache und bleibt gespeichert), Melden im Match und Chatsperren durch den Betreiber.
+- **Fehlermeldungen** (`errors.ts`, Migration 009): Der Browser schickt höchstens fünf verschiedene Fehler je Besuch an `POST /api/errors`. Der
+  Server streicht Adressen, Kennungen und Pfade heraus, übersetzt die Stelle über die Quelltext-Karte (eigener Thread, die Karten werden nie
+  ausgeliefert) und fasst gleiche Fehler zusammen. Grenzen: Rate-Limit je IP und insgesamt, 300 Einträge, 30 Tage.
+- **Absturz im Spiel:** Hängt die Bildschleife an einem Fehler oder geht die Grafikkarte verloren, erscheint ein Hinweis mit „Neu laden“ statt
+  eines Standbilds.
+- **Fehler in einem Match** bleiben im Match: Ein einzelner Fehler wird gemeldet und das Match läuft weiter; nach 64 fehlerhaften Ticks in Folge
+  schließt der Raum ohne Wertung. Andere Matches merken davon nichts.
+- **Datenbank kurz weg** (`PgStore`): Laufende Matches spielen weiter, die nächste Abfrage verbindet sich neu. Ein Match-Ergebnis versucht der
+  Server viermal in rund 5 s zu speichern, danach im Hintergrund noch bis zu 9 min lang; die Match-Kennung verhindert eine doppelte Wertung.
+- **Sicherungskopien** (`deploy/sicherung.sh`): `deleted_accounts` (Migration 008) merkt sich nur die Kennung gelöschter Konten für 120 Tage,
+  damit eine eingespielte Sicherung sie nicht zurückholt.
+
 ## Sicherheit und Grenzen des Anti-Cheats
 
 Umgesetzt: autoritativer Server (Bewegung, Schüsse, Schaden, Munition, Käufe, Regeln), Eingabevalidierung,

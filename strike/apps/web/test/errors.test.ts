@@ -31,13 +31,15 @@ describe('Fehlermeldungen aus dem Browser', () => {
     watchErrors(() => ['Max_77', undefined, '']);
     errorPlace.game = 'casual neon';
     const e = new TypeError('Spieler Max_77 fehlt');
-    e.stack = 'TypeError: x\n    at a (https://spiel.example/assets/index-A.js:1:2)';
+    e.stack = 'TypeError: Spieler Max_77 fehlt\n    at a (https://spiel.example/assets/index-A.js:1:2)';
     expect(reportError('bild', e, 'ANGLE (NVIDIA, NVIDIA GeForce RTX 2070 Direct3D11)')).toBe(true);
     const [url, o] = post.mock.calls[0];
     expect(url).toBe('https://spiel.example/api/errors');
     expect(o).toMatchObject({ method: 'POST', keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'application/json' } });
-    expect(bodies()[0]).toMatchObject({ kind: 'bild', message: 'TypeError: Spieler [Name] fehlt', stack: 'TypeError: x\n    at a (/assets/index-A.js:1:2)', place: 'casual neon', gpu: 'NVIDIA' });
+    expect(bodies()[0]).toMatchObject({ kind: 'bild', message: 'TypeError: Spieler [Name] fehlt', stack: 'TypeError: Spieler [Name] fehlt\n    at a (/assets/index-A.js:1:2)', place: 'casual neon', gpu: 'NVIDIA' });
     expect(o.body).not.toContain('2070');
+    reportError('fehler', new Error(`${'x'.repeat(487)}Max_77`)); // der Name läge genau auf der Kürzung
+    expect(post.mock.calls[1][1].body).not.toContain('Max');
   });
 
   it('jeden Fehler einmal, höchstens fünf verschiedene', async () => {
