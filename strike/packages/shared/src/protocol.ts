@@ -6,7 +6,7 @@ import type { Vec3 } from './math';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
-export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace';
+export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace' | 'hub';
 /** Modi ohne Runden und Bombe, mit sofortigem Wiedereinstieg */
 export const isFragMode = (m: string | undefined): m is 'deathmatch' | 'armsrace' => m === 'deathmatch' || m === 'armsrace';
 export const MODE_NAMES: Record<ModeId, string> = {
@@ -16,8 +16,16 @@ export const MODE_NAMES: Record<ModeId, string> = {
   practice: 'Training',
   deathmatch: 'Deathmatch',
   armsrace: 'Wettrüsten',
+  hub: 'Basis',
 };
 export type Team = 0 | 1 | 2;
+
+/** Gesten auf der Basis */
+export const EMOTES = ['wave', 'dance', 'cheer', 'fold', 'yes', 'no'] as const;
+export type EmoteId = (typeof EMOTES)[number];
+export const EMOTE_NAMES: Record<EmoteId, string> = { wave: 'Winken', dance: 'Tanzen', cheer: 'Jubeln', fold: 'Arme verschränken', yes: 'Ja', no: 'Nein' };
+/** So lange dauert eine Geste (s); 0 = bis man weiterläuft */
+export const EMOTE_TIME: Record<EmoteId, number> = { wave: 2.8, dance: 0, cheer: 3, fold: 0, yes: 2, no: 2.4 };
 
 export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
   bomb: { 1: 'RAVEN', 2: 'AEGIS' },
@@ -304,6 +312,10 @@ export type SimEvent =
   /** Chat: from/p = Name und ID des Absenders, at = sein Ort (nur im Team-Chat) */
   | { e: 'msg'; text: string; kind?: 'info' | 'warn' | 'round' | 'chat'; from?: string; p?: number; team?: boolean; at?: string }
   | { e: 'round'; phase: Phase; winner?: Team; reason?: string; mvp?: RoundMvp }
+  /** Basis: ins Wasser gefallen · Geste · Zwischenziel k von `of` auf der Sprungstrecke nach t Sekunden */
+  | { e: 'splash'; p: number; x: number; z: number }
+  | { e: 'emote'; p: number; id: EmoteId }
+  | { e: 'course'; p: number; k: number; of: number; t: number }
   /** Funkspruch m von Spieler p, Variante v (nur für das eigene Team); o = von Hand über das Funkmenü; at = Ort, um den es geht */
   | { e: 'radio'; p: number; m: RadioId; v: number; o?: 1; at?: string }
   /** Spieler p ist der Letzte seines Teams gegen n Gegner */
@@ -523,7 +535,15 @@ export const MSG = {
   VOTE: 'v',
   /** Server → Client: { left } Sekunden bis zum Rauswurf wegen Untätigkeit; 0 = wieder aktiv */
   IDLE: 'id',
+  /** Client → Server, nur auf der Basis: { to: Station } Schnellreise oder { emote: EmoteId } Geste */
+  HUB: 'hb',
 } as const;
+
+/** Wunsch an die Basis (siehe HubMode) */
+export interface HubWish {
+  to?: string;
+  emote?: EmoteId;
+}
 
 export type VoteKind = 'kick' | 'surrender' | 'timeout';
 export interface VoteState {

@@ -1,5 +1,6 @@
 import type { MapDef } from '../world/types';
 import { buildDustfront } from './dustfront';
+import { buildHub } from './hub';
 import { buildTraining } from './training';
 import { buildIronworks } from './ironworks';
 import { buildNeonDistrict } from './neon';
@@ -29,6 +30,9 @@ export const MAPS: MapInfo[] = [
   { id: 'training', name: 'PROVING GROUNDS', subtitle: 'Trainingsarena', mode: 'training', build: buildTraining },
 ];
 
+/** Die begehbare Basis steht in keiner Kartenauswahl */
+export const HUB_MAP: MapInfo = { id: 'hub', name: 'SIGNAL BAY', subtitle: 'Deine Basis', mode: 'hub', build: buildHub };
+
 export const BOMB_MAPS = MAPS.filter((m) => m.mode === 'bomb').map((m) => m.id);
 export const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie').map((m) => m.id);
 
@@ -36,7 +40,7 @@ const cache = new Map<string, MapDef>();
 export function getMap(id: string): MapDef {
   let m = cache.get(id);
   if (!m) {
-    const info = MAPS.find((x) => x.id === id);
+    const info = id === HUB_MAP.id ? HUB_MAP : MAPS.find((x) => x.id === id);
     if (!info) throw new Error(`Unbekannte Map: ${id}`);
     m = info.build();
     cache.set(id, m);

@@ -19,7 +19,7 @@ import { MAT_SPECS, surfaceMaterial } from './textures';
 
 /** Ohne Kontaktschatten: durchsichtig, leuchtend, Gitter/Zäune, Hilfsflächen */
 const NO_AO = new Set<MaterialId>(['glass', 'metal_grate', 'clip', 'neon_pink', 'neon_cyan', 'neon_amber']);
-const AO_STRENGTH: Record<ThemeId, number> = { desert: 0.5, ruins: 0.5, industrial: 0.55, training: 0.45, neon: 0.58, outbreak: 0.55, arctic: 0.42, garden: 0.46 };
+const AO_STRENGTH: Record<ThemeId, number> = { desert: 0.5, ruins: 0.5, industrial: 0.55, training: 0.45, neon: 0.58, outbreak: 0.55, arctic: 0.42, garden: 0.46, harbor: 0.4 };
 export const PANEL_COLOR: Record<ThemeId, number> = {
   desert: 0xffe2b8,
   ruins: 0xffe2b8,
@@ -29,6 +29,7 @@ export const PANEL_COLOR: Record<ThemeId, number> = {
   outbreak: 0xd8ffd0,
   arctic: 0xe8f4ff,
   garden: 0xf4fff0,
+  harbor: 0xfff2e0,
 };
 
 /** Höchste Lage eines Brush-Fußes, für den Kontaktschatten erzeugt werden (Dächer der Blöcke liegen höher). */

@@ -52,6 +52,7 @@ export const AMBIENCE_PRESETS: Record<ThemeId, AmbiencePreset> = {
   // Großstadt bei Nacht: Verkehr, elektrisches Brummen, ferne Sirenen
   neon: { beds: [{ bed: 'traffic', gain: 0.16, lp: 2200 }, { bed: 'hum', gain: 0.07 }, { bed: 'outdoor', gain: 0.06 }], whistle: 0, rain: 0.25, events: [siren] },
   // Forschungsgarten: warme Luft, viele Vögel; der Regenwald unter der Kuppel hat eigene Klangquellen (emitters.ts)
+  harbor: { beds: [{ bed: 'outdoor', gain: 0.16 }, { bed: 'wind', gain: 0.09, lp: 1600 }], whistle: 0, events: [] },
   garden: { beds: [{ bed: 'outdoor', gain: 0.2 }, { bed: 'birds', gain: 0.13 }, { bed: 'wind', gain: 0.07, lp: 2000 }], whistle: 0, events: [] },
   // Arktis: kräftiger Wind mit Pfeifen
   arctic: { beds: [{ bed: 'wind', gain: 0.44 }], whistle: 1, events: [] },

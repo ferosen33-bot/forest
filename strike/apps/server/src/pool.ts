@@ -22,7 +22,7 @@ const FRESH_LOAD = 0.08;
 const FRESH_MS = 4000;
 
 /** Alles, was ein Arbeitsprozess vom Kontext braucht und was sich übertragen lässt */
-const SHARED = ['internalSecret', 'rankedTeamSize', 'reconnectRanked', 'reconnectCasual', 'unreadMax', 'stallMax', 'noShowSec', 'idleMax', 'idleMaxLoading'] as const;
+const SHARED = ['internalSecret', 'rankedTeamSize', 'reconnectRanked', 'reconnectCasual', 'unreadMax', 'stallMax', 'noShowSec', 'idleMax', 'idleMaxLoading', 'idleMaxHub'] as const;
 
 /**
  * Arbeitsprozesse für Matches. Der Hauptprozess nimmt alle Verbindungen auf seinem einen Port an, sucht für jedes neue Match

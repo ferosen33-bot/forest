@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { moving } from './blending';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MOVEMENT, clamp, hullHeight, type ActionInfo, type ReloadInfo, type WeaponDef } from '@strike/shared';
+import { MOVEMENT, clamp, hullHeight, type ActionInfo, type EmoteId, type ReloadInfo, type WeaponDef } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ActionTrack } from './actions';
 import { CharGun, type DropPart } from './charGun';
@@ -437,6 +437,14 @@ export class CharacterModel {
     if (!this.rig || !this.held || !this.lastState?.alive) return;
     this.lastShot = 0;
     this.rig.kick(KICK[this.held.id] ?? KICK_BY[this.held.category] ?? 0);
+  }
+
+  /** Geste auf der Basis */
+  emote(id: EmoteId) {
+    this.rig?.emote(id);
+  }
+  get emoting() {
+    return this.rig?.emoting ?? null;
   }
 
   /** Zeitsprung (Ende der Killcam): Wer tot ist, liegt schon – er fällt nicht noch einmal */

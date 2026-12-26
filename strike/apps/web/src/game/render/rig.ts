@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MOVEMENT, hullHeight } from '@strike/shared';
+import { EMOTE_TIME, MOVEMENT, hullHeight, type EmoteId } from '@strike/shared';
 import { assetUrl, fitDetail, track } from './assets';
 import { loadModel } from './packs';
 import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
@@ -102,6 +102,18 @@ function loadFigure(f: Figure): Promise<void> {
   }
   return p;
 }
+
+let emoteLoad: Promise<void> | null = null;
+/** Gesten der Basis (eigene Datei: im Match braucht sie niemand) */
+export function preloadEmotes(): Promise<void> {
+  return (emoteLoad ??= Promise.all([loadCore(), get('emotes.gltf.json')])
+    .then(([, g]) => {
+      const rest = (g.parser.json as { extras?: { restPelvis?: number[] } }).extras?.restPelvis?.[2] ?? 0.9167;
+      for (const [n, c] of prepareClips(g.animations, skeletonScene!, rest)) if (!n.includes(':')) emoteClips.set(n, c);
+    })
+    .catch((e: unknown) => console.warn('Gesten konnten nicht geladen werden', e)));
+}
+const emoteClips = new Map<string, THREE.AnimationClip>();
 
 /** Lädt Körper, Animationen und Texturen (vom Ladebildschirm mitgezählt). */
 export function preloadCharacters(which: readonly Figure[] = FIGURES): Promise<void> {
@@ -530,6 +542,69 @@ export class RigCharacter {
     this.arms.update();
   }
 
+  // ------------------------------------------------------------------ Gesten
+
+  private em: { id: EmoteId; t: number } | null = null;
+  /** Gewicht der Geste (0..1): so weit treten Blick, Haltung und lockere Arme zurück */
+  private emW = 0;
+  private emClip = '';
+  /** Geste beginnen; sie endet von selbst oder beim Loslaufen */
+  emote(id: EmoteId) {
+    this.em = { id, t: 0 };
+    const clip = emoteClips.get(id);
+    if (!clip) return;
+    let a = this.act.get(id);
+    if (!a) {
+      a = this.mixer.clipAction(clip);
+      a.enabled = true;
+      a.setEffectiveWeight(0);
+      this.act.set(id, a);
+      this.w.set(id, 0);
+    }
+    this.emClip = id;
+    a.reset().play();
+    a.setEffectiveWeight(this.w.get(id)!);
+  }
+  get emoting() {
+    return this.em?.id ?? null;
+  }
+
+  /** Winken und Jubeln: Arme über die Armsteuerung führen (k = Gewicht) */
+  private gesture(k: number, t: number, root: THREE.Object3D, chest: THREE.Vector3) {
+    const B = this.bones;
+    const arm = (side: 'l' | 'r', x: number, y: number, z: number, elbow: [number, number, number], roll: number) => {
+      const s = side === 'r' ? 1 : -1;
+      const at = (a: number, b: number, c: number) => root.localToWorld(new THREE.Vector3(chest.x + a * s, chest.y + b, chest.z + c));
+      const hand = B[`hand_${side}`];
+      const to = hand.getWorldPosition(new THREE.Vector3()).lerp(at(x, y, z), k);
+      solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, to, at(...elbow));
+      this.arms.align(side);
+      // Handfläche nach vorn, Finger nach oben (roll neigt sie zur Seite)
+      const p = (n: string) => B[`${n}_${side}`].getWorldPosition(new THREE.Vector3());
+      const wrist = p('hand');
+      const up0 = p('middle_01').sub(wrist).normalize();
+      const side0 = p('index_01').sub(p('pinky_01'));
+      side0.addScaledVector(up0, -side0.dot(up0)).normalize();
+      const up1 = new THREE.Vector3(Math.sin(roll) * s, Math.cos(roll), 0).transformDirection(root.matrixWorld);
+      // Daumen zeigt zum Kopf
+      const side1 = new THREE.Vector3(-s, 0, 0).transformDirection(root.matrixWorld);
+      side1.addScaledVector(up1, -side1.dot(up1)).normalize();
+      const basis = (u: THREE.Vector3, v: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v, u, new THREE.Vector3().crossVectors(v, u)));
+      const turn = basis(up1, side1).multiply(basis(up0, side0).invert());
+      const q = hand.getWorldQuaternion(new THREE.Quaternion());
+      q.slerp(turn.multiply(q), k);
+      hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      hand.updateMatrixWorld(true);
+    };
+    if (this.lastGesture === 'wave') {
+      const w = Math.sin(t * 9.5);
+      arm('r', 0.36 + w * 0.11, 0.42 - Math.abs(w) * 0.02, -0.12, [0.95, -0.35, -0.05], w * 0.42);
+    } else {
+      const b = Math.abs(Math.sin(t * 6.2));
+      for (const side of ['l', 'r'] as const) arm(side, 0.24 + 0.05 * b, 0.5 + 0.13 * b, -0.06, [0.8, 0.1, 0.1], 0.12);
+    }
+  }
+
   private pose(s: RigInput, dt: number) {
     const T: Record<string, number> = {};
     if (!s.alive) {
@@ -612,7 +687,21 @@ export class RigCharacter {
         T['idle:up'] = 0.3;
       } else T['idle:up'] = 1;
     }
-    this.blend(T, dt);
+    // ---------------- Geste: ganzer Körper aus der Aufnahme oder nur die Arme
+    if (this.em) {
+      this.em.t += dt;
+      const len = EMOTE_TIME[this.em.id];
+      if (moving || !s.onGround || !s.alive || s.duck > 0.4 || (len && this.em.t > len)) this.em = null;
+    }
+    const clip = this.em && emoteClips.has(this.em.id) ? this.em.id : '';
+    if (clip) {
+      for (const n in T) delete T[n];
+      T[clip] = 1;
+    }
+    this.blend(T, dt, clip || this.emW > 0.02 ? 8 : 12);
+    this.emW = this.emClip ? this.w.get(this.emClip)! : 0;
+    this.gestW += ((this.em && !clip ? 1 : 0) - this.gestW) * (1 - Math.exp(-9 * dt));
+    if (this.em && !clip) this.gestT = this.em.t;
     this.upright = this.w.get('run:lo')!;
     this.animate(dt);
 
@@ -645,7 +734,7 @@ export class RigCharacter {
     this.measureStep(dt);
     this.steady(s, root, dt);
     // Blickneigung: Brust/Hals/Kopf nach rechts-Achse des Körpers drehen
-    const p = s.pitch;
+    const p = s.pitch * (1 - this.emW);
     rotateBoneAxis(B.spine_02, right, p * 0.22 + F.back * 0.5);
     rotateBoneAxis(B.spine_03, right, p * 0.25 + F.back * 0.6);
     rotateBoneAxis(B.neck_01, right, p * 0.18);
@@ -673,6 +762,7 @@ export class RigCharacter {
     this.fitHead(root, s, dt);
     if (s.armed === 'none') {
       this.weaponHolder.visible = false;
+      this.freeHands(root);
       return;
     }
     this.weaponHolder.visible = !s.empty;
@@ -763,6 +853,27 @@ export class RigCharacter {
     place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
   }
 
+  private gestW = 0;
+  private gestT = 0;
+  /** Ohne Waffe: locker gekrümmte Finger, dazu Winken und Jubeln */
+  private freeHands(root: THREE.Object3D) {
+    const k = 1 - this.emW;
+    if (k > 0.01)
+      for (const side of ['l', 'r'] as const) {
+        const open = this.gestW > 0.02 && (side === 'r' || this.lastGesture === 'cheer') ? this.gestW : 0;
+        const grip = (1 + 0.9 * this.upright) * (1 - 0.85 * open);
+        for (const j of this.fingers[side]) {
+          _q2.copy(j.rest).premultiply(_q1.setFromAxisAngle(j.axis, (RELAXED[j.i] * grip * Math.PI) / 180));
+          j.bone.quaternion.slerp(_q2, k);
+        }
+      }
+    if (this.em && !emoteClips.has(this.em.id)) this.lastGesture = this.em.id;
+    if (this.gestW < 0.01 || !this.lastGesture) return;
+    const chest = root.worldToLocal(this.bones.spine_03.getWorldPosition(new THREE.Vector3()));
+    this.gesture(this.gestW, this.gestT, root, chest); // klingt nach dem Ende noch kurz aus
+  }
+  private lastGesture: EmoteId | null = null;
+
   /**
    * Oberkörper beim Laufen: Die Aufnahme zeigt einen Sprint ohne Waffe, die Brust schwingt darin um 85° hin und her –
    * mit der Waffe im Anschlag wurden die Arme davon abwechselnd überstreckt und zusammengeklappt. Hier bleibt die Brust
@@ -787,7 +898,7 @@ export class RigCharacter {
       const sin = Math.hypot(d.x, d.y, d.z);
       if (sin < 1e-5) return;
       const axis = new THREE.Vector3(d.x, d.y, d.z).divideScalar(sin),
-        angle = (2 * Math.atan2(sin, d.w)) / bones.length;
+        angle = ((2 * Math.atan2(sin, d.w)) / bones.length) * (1 - this.emW);
       for (const n of bones) rotateBoneAxis(B[n], axis, angle);
     };
     turn(SPINE, rootQ.clone().multiply(want));
@@ -867,9 +978,10 @@ export class RigCharacter {
     const y = 1.66 * (hullHeight(s.duck) / MOVEMENT.standHeight);
     const k = dt <= 0 ? 1 : 1 - Math.exp(-9 * dt);
     // object.position enthält schon die Neigung um den Kopf, die ihn nicht verschiebt
-    this.fit.x += (Math.max(-0.3, Math.min(0.3, -e.x)) - this.fit.x) * k;
-    this.fit.z += (Math.max(-0.3, Math.min(0.3, -0.02 - e.z)) - this.fit.z) * k;
-    const lift = Math.max(-0.12, Math.min(0.24, y - e.y)) * 0.9;
+    const own = 1 - this.emW; // eine Geste darf den Kopf bewegen
+    this.fit.x += (Math.max(-0.3, Math.min(0.3, -e.x)) * own - this.fit.x) * k;
+    this.fit.z += (Math.max(-0.3, Math.min(0.3, -0.02 - e.z)) * own - this.fit.z) * k;
+    const lift = Math.max(-0.12, Math.min(0.24, y - e.y)) * 0.9 * own;
     const legs = s.onGround ? (['l', 'r'] as const).map((n) => ({ n, to: B[`foot_${n}`].getWorldPosition(new THREE.Vector3()), q: B[`foot_${n}`].getWorldQuaternion(new THREE.Quaternion()) })) : [];
     const move = new THREE.Vector3(this.fit.x, 0, this.fit.z);
     this.object.position.add(move).y += lift;

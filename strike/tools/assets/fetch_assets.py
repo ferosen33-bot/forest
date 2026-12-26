@@ -90,9 +90,14 @@ HDRIS = {
     'outbreak': 'belfast_sunset_puresky',
     'ruins': 'overcast_soil_puresky',
     'garden': 'sunflowers_puresky',
+    'harbor': 'kloppenheim_06_puresky',
 }
 # Azimut der Sonne (Bogenmaß): Himmel so gedreht, dass gut die Hälfte der Laufwege in der Sonne liegt
-SUN_AZIMUTH = {'industrial': 1.05, 'arctic': 1.22, 'garden': 0.95}
+SUN_AZIMUTH = {'industrial': 1.05, 'arctic': 1.22, 'garden': 0.95, 'harbor': -2.62}
+
+
+# Himmel, die man lange und frei sieht, in doppelter Auflösung
+SKY_WIDTH = {'harbor': 4096}
 
 
 def get(url: str) -> bytes:
@@ -271,18 +276,19 @@ def hdris(only=None):
             continue
         files = api(f'files/{ph}')
         info = api(f'info/{ph}')
-        rgb = read_hdr(get(files['hdri']['2k']['hdr']['url']))
+        width = SKY_WIDTH.get(theme, 2048)
+        rgb = read_hdr(get(files['hdri'][f'{width // 1024}k']['hdr']['url']))
         if theme in SUN_AZIMUTH:
             l0 = rgb[: rgb.shape[0] // 2].sum(-1)
             x0 = int(np.unravel_index(int(np.argmax(l0)), l0.shape)[1])
             rgb = np.roll(rgb, int(round((SUN_AZIMUTH[theme] / (2 * np.pi) + 0.5) * rgb.shape[1])) - x0, axis=1)
-        # Hintergrund: 2048x1024, Belichtung so, dass der Median des Himmels (obere Hälfte) ~0.45 erreicht
+        # Hintergrund: 2048x1024 (SKY_WIDTH), Belichtung so, dass der Median des Himmels (obere Hälfte) ~0.45 erreicht
         top = rgb[: rgb.shape[0] // 2]
         lum = (top * [0.2126, 0.7152, 0.0722]).sum(-1)
         exposure = 0.18 / max(1e-4, float(np.median(lum)))
         exposure = float(np.clip(exposure, 0.2, 40))
         ldr = aces(rgb * exposure) ** (1 / 2.2)
-        Image.fromarray((ldr * 255).astype(np.uint8)).resize((2048, 1024), Image.LANCZOS).save(os.path.join(out, f'{theme}.jpg'), 'JPEG', quality=84, optimize=True, progressive=True)
+        Image.fromarray((ldr * 255).astype(np.uint8)).resize((width, width // 2), Image.LANCZOS).save(os.path.join(out, f'{theme}.jpg'), 'JPEG', quality=84, optimize=True, progressive=True)
         # Umgebungslicht: 256x128 RGBE (lineare Werte, gleiche Belichtung wie der Hintergrund)
         hh, ww = rgb.shape[:2]
         fy, fx = hh // 128, ww // 256

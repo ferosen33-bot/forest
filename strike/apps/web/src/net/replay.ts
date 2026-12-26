@@ -121,7 +121,7 @@ export class LocalRecording {
     this.rec = new ReplayRecorder(sim, { matchId: 'local', title, ranked: false }, pack);
   }
   static wanted(sim: Simulation) {
-    return sim.modeId !== 'practice' && typeof CompressionStream !== 'undefined';
+    return sim.modeId !== 'practice' && sim.modeId !== 'hub' && typeof CompressionStream !== 'undefined';
   }
   capture(...a: Parameters<ReplayRecorder['capture']>) {
     this.rec.capture(...a);

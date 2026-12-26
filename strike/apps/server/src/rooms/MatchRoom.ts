@@ -5,6 +5,8 @@ import {
   BOMB_MAPS,
   BombMode,
   GAME,
+  HubMode,
+  type HubWish,
   MSG,
   sanitizeLooks,
   sanitizeSkins,
@@ -109,6 +111,8 @@ interface ClientData {
   wantFrame?: unknown;
 }
 
+/** Plätze auf einer Basis; sind alle belegt, öffnet die nächste */
+export const HUB_SEATS = 32;
 /** So viele Runden müssen gespielt sein, bevor ein vollständiges Team aufgeben kann */
 const SURRENDER_ROUNDS = 5;
 /** So viele Nachrichten mit gesperrten Wörtern sind je Match erlaubt, danach ist der Textchat des Spielers aus */
@@ -196,6 +200,10 @@ export class MatchRoom extends Room {
   protected modeId: ModeId = 'casual';
   /** Offenes 5 gegen 5 mit Bot-Auffüllung und freier Teamwahl (Unranked, Deathmatch, Wettrüsten) */
   private teams5 = false;
+  /** Basis: kein Match – nichts wird gewertet, aufgezeichnet oder als „laufendes Match“ gemerkt */
+  private get lobby() {
+    return this.modeId === 'hub';
+  }
   protected ranked = false;
   sim!: Simulation;
   matchId = '';
@@ -251,17 +259,17 @@ export class MatchRoom extends Room {
     }
     let mapId = options.mapId && isMapId(options.mapId) ? options.mapId : '';
     this.teams5 = this.modeId === 'casual' || isFragMode(this.modeId);
-    const allowed = this.modeId === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
-    if (!allowed.includes(mapId as never)) mapId = allowed[Math.floor(Math.random() * allowed.length)];
+    const allowed: readonly string[] = this.lobby ? ['hub'] : this.modeId === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
+    if (!allowed.includes(mapId)) mapId = allowed[Math.floor(Math.random() * allowed.length)];
     this.rotationMaps = [...allowed];
     this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
     this.serverName = (typeof options.serverName === 'string' ? options.serverName : '').replace(/[^\p{L}\p{N} _\-.#!?'()]/gu, '').slice(0, 32).trim();
     if (!this.serverName || badName(this.serverName)) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'casual' ? 'Unranked 5v5' : MODE_NAMES[this.modeId];
-    this.privateRoom = !!options.private;
+    this.privateRoom = !!options.private && !this.lobby;
     this.botFill = (this.teams5 || this.modeId === 'zombie') && options.botFill !== false;
     this.targetPerTeam = this.ranked ? c.rankedTeamSize : 5;
     const defMax = this.ranked ? this.roster.length : this.modeId === 'zombie' ? 20 : 10;
-    this.maxClients = Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
+    this.maxClients = this.lobby ? HUB_SEATS : Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
     this.autoDispose = true;
     this.createSim(mapId, options.botSkill);
     if (this.privateRoom) await this.setPrivate(true);
@@ -285,7 +293,7 @@ export class MatchRoom extends Room {
       visibilityFilter: process.env.VISIBILITY_FILTER !== '0',
     });
     this.sim.onMatchEnd = (w) => void this.handleMatchEnd(w);
-    this.rec = process.env.REPLAYS === '0' ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
+    this.rec = process.env.REPLAYS === '0' || this.lobby ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
     this.aim = this.sim.vis ? new AimMonitor(this.sim) : null;
     this.reported.clear();
     this.said = [];
@@ -350,7 +358,7 @@ export class MatchRoom extends Room {
     this.clientsBy.set(client.sessionId, data);
     void this.loadCareer(data);
     void this.loadChatBans();
-    c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
+    if (!this.lobby) c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
     this.sendInfo(client, p.id);
     client.send(MSG.ROSTER, data.rosterWire.write(this.sim.roster(p.team)));
     client.send(MSG.VOICE_CFG, { ice: iceServers() });
@@ -401,6 +409,7 @@ export class MatchRoom extends Room {
 
   /** Sendet jedem Client die erlaubten Sprachpartner, sobald sich die Menge ändert (Teamwechsel, Infektion, Verbindung). */
   private syncVoice() {
+    if (this.lobby) return; // auf der Basis nur Text: Fremde bekommen keine direkte Verbindung zueinander
     const all = [...this.sim.players.values()].map((p) => this.voiceParty(p)!);
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
@@ -584,7 +593,8 @@ export class MatchRoom extends Room {
     const c = getContext();
     const p = this.sim.players.get(d.pid);
     if (!p || this.ended || d.expelled) return;
-    const left = Math.ceil((p.acted ? c.idleMax : c.idleMaxLoading) - p.idle);
+    // Auf der Basis darf man stehen bleiben (Ranked-Suche, offene Tafel); erst nach langer Zeit macht man Platz
+    const left = Math.ceil((this.lobby ? c.idleMaxHub : p.acted ? c.idleMax : c.idleMaxLoading) - p.idle);
     if (left <= 0) {
       this.sim.msg(`${p.name} wurde wegen Untätigkeit entfernt`);
       return this.expel(d, 'Zu lange untätig');
@@ -749,12 +759,22 @@ export class MatchRoom extends Room {
       const p = d && this.sim.players.get(d.pid);
       if (p && c.chatLimiter.take(`looks:${client.sessionId}`, 0.25)) this.sim.setLooks(p, sanitizeLooks(msg));
     });
+    if (this.lobby)
+      this.onMessage(MSG.HUB, (client, msg: HubWish) => {
+        const d = this.clientsBy.get(client.sessionId);
+        const p = d && this.sim.players.get(d.pid);
+        if (!p || !c.chatLimiter.take(`hub:${client.sessionId}`, 0.25)) return;
+        this.present(d);
+        (this.sim.mode as HubMode).request(p, msg);
+      });
     this.onMessage(MSG.TEAM, (client, msg: { team?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
-      if (!d || !this.teams5) return;
+      if (!d || !(this.teams5 || this.lobby)) return;
       const team = msg?.team === 1 || msg?.team === 2 ? msg.team : null;
       const p = this.sim.players.get(d.pid);
       if (!team || !p || p.team === team) return;
+      // Auf der Basis bestimmt die Seite nur, welche Figur man trägt
+      if (this.lobby) return void (c.chatLimiter.take(`team:${client.sessionId}`, 0.25) && this.sim.joinTeam(p, team));
       const humans = (t: Team) => [...this.sim.players.values()].filter((x) => x.team === t && !x.bot).length;
       if (humans(team) >= this.targetPerTeam) {
         client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: 'Team ist voll', kind: 'warn' }]));
@@ -1143,6 +1163,9 @@ export class MatchRoom extends Room {
   }
 }
 
+export class HubRoom extends MatchRoom {
+  protected override modeId: ModeId = 'hub';
+}
 export class CasualRoom extends MatchRoom {
   protected override modeId: ModeId = 'casual';
 }

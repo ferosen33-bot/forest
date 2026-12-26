@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WET_REFL, WET_RMAT, WET_RON, WET_RY } from './textures';
 
 /** Kleinkram, Bodenauflagen und Regen: in einer nassen Straße nicht zu erkennen, kosten aber je einen Zeichenaufruf */
-const TINY = /^(litter_|grass|rain|siteHolo|contactShadows|lightPools|puddles|puddleWet|blood|glass|ceilingBeams|ceilingDucts|ceilingHousings|ambient:steam)/;
+const TINY = /^(sea$|litter_|grass|rain|siteHolo|contactShadows|lightPools|puddles|puddleWet|blood|glass|ceilingBeams|ceilingDucts|ceilingHousings|ambient:steam)/;
 
 /** Anteil der Punkte eines Netzes, über denen ein Dach liegt. `roof`: Höhe der obersten Fläche an der Stelle */
 export function roofedShare(m: THREE.Mesh, roof: (x: number, z: number) => number): number {
@@ -70,6 +70,8 @@ export class PlanarReflection {
   private normal = new THREE.Vector3(0, 1, 0);
   private skip: THREE.Object3D[] = [];
   private hidden: THREE.Object3D[] = [];
+  /** Fläche, die selbst spiegelt: darf im eigenen Spiegelbild nie gezeichnet werden */
+  self: THREE.Object3D | null = null;
 
   /** Nach dem Aufbau der Szene: festlegen, was nicht mitgespiegelt wird */
   prepare(scene: THREE.Scene, roof: (x: number, z: number) => number) {
@@ -145,7 +147,7 @@ export class PlanarReflection {
     renderer.setRenderTarget(this.rt);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
-    for (const o of this.skip)
+    for (const o of this.self ? [this.self, ...this.skip] : this.skip)
       if (o.visible) {
         o.visible = false;
         this.hidden.push(o);

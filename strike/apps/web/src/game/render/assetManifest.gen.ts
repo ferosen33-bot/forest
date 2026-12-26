@@ -47,4 +47,5 @@ export const SKIES: Record<string, { source: string; sun: [number, number]; sunP
   ruins: { source: 'overcast_soil_puresky', sun: [-0.209, 0.601], sunPeak: 3.1 },
   storm: { source: 'kloofendal_overcast_puresky', sun: [0.528, 0.405], sunPeak: 5.3 },
   garden: { source: 'sunflowers_puresky', sun: [0.945, 0.749], sunPeak: 29620.8 },
+  harbor: { source: 'kloppenheim_06_puresky', sun: [-2.638, 0.135], sunPeak: 19.3 },
 };

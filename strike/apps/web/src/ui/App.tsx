@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { watchRefresh } from "../game/refreshRate";
 import { GAME } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
-import { online } from "../net/connection";
+import { LocalConnection, online } from "../net/connection";
+import { settings } from "../settings";
 import { audio } from "../game/audio/audio";
 import { account, useAccount } from "./account";
 import { Button, fmtTime } from "./common";
@@ -313,6 +314,9 @@ function MainMenu({ nav }: { nav: Nav }) {
   return (
     <div className="menu-home">
       <nav className="main-menu" data-testid="main-menu">
+        <Button onClick={() => nav.start(new LocalConnection({ mode: "hub", mapId: "hub", playerName: settings.get().playerName || "Spieler", bots: 0, botSkill: 0 }))} testId="menu-hub">
+          <span className="mm-label">Basis</span>
+        </Button>
         {items.map((i) => (
           <Button
             key={i.id}

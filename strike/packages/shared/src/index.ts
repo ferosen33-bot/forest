@@ -40,6 +40,8 @@ export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export { ZE_GATE } from './sim/modes/zeGates';
 export { PracticeMode } from './sim/modes/PracticeMode';
+export { HubMode, HUB_SPEED } from './sim/modes/HubMode';
+export { HUB_COLOR, SEA } from './maps/hub';
 export { cleanNadeName, cleanPlan, NADE_NAME_MAX, NadePractice, planSpot, scoreThrow, SPOT_NEAR, spotsNear, throwPath, type NadeSpot, type NadeWish } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';
 export { gunValue, LOOT, pickLoot } from './sim/botLoot';

@@ -5,6 +5,7 @@ Spielfiguren aus Quaternius' „Universal Base Characters“ + „Universal Anim
 Erzeugt in apps/web/public/assets/characters/:
   body_male.gltf.json   Skelett + Grundkörper (nur POSITION/NORMAL/UV/JOINTS/WEIGHTS); im Spiel dient er nur noch als
                         Skelett, sichtbar sind die Figuren aus prepare_figures.py
+  emotes.gltf.json      Gesten der Basis (nur mit --gesten: erzeugt ausschließlich diese Datei)
   anims.gltf.json       ausgewählte Animationen (nur Rotationen + Becken-Translation, keine Finger außer in
                         Waffenposen), Laufgeschwindigkeiten aus den Root-Motion-Varianten
 
@@ -43,6 +44,13 @@ CLIPS = [
     (2, 'Zombie_Idle_Loop', 'zIdle', False),
     (2, 'Zombie_Walk_Fwd_Loop', 'zWalk', False),
     (2, 'Zombie_Scratch', 'zAttack', False),
+]
+# Gesten der Basis: eigene Datei, die nur dort geladen wird
+EMOTES = [
+    (1, 'Dance_Loop', 'dance', True),
+    (2, 'Idle_FoldArms_Loop', 'fold', True),
+    (2, 'Yes', 'yes', True),
+    (2, 'Idle_No_Loop', 'no', True),
 ]
 SPEED_CLIPS = {'walk': 'Walk_Loop', 'run': 'Jog_Fwd_Loop', 'crouchWalk': 'Crouch_Fwd_Loop', 'zWalk': 'Zombie_Walk_Fwd_Loop'}
 
@@ -205,7 +213,7 @@ def convert_body(src, out_name):
 # ---------------------------------------------------------------- Animationen
 
 
-def convert_anims(ual1, ual2):
+def convert_anims(ual1, ual2, wanted=CLIPS, out='anims.gltf.json'):
     files = {1: os.path.join(ual1, 'Unreal-Godot/UAL1_Standard.glb'), 2: os.path.join(ual2, 'Unreal-Godot/UAL2_Standard.glb')}
     rmfiles = {1: os.path.join(ual1, 'Unreal-Godot/UAL1_Standard_RM.glb'), 2: os.path.join(ual2, 'Unreal-Godot/UAL2_Standard_RM.glb')}
     loaded = {k: load_gltf(v) for k, v in files.items()}
@@ -221,7 +229,7 @@ def convert_anims(ual1, ual2):
 
     anims = []
     rest_pelvis = None
-    for fi, src, dst, fingers in CLIPS:
+    for fi, src, dst, fingers in wanted:
         g, bufs = loaded[fi]
         a = next(x for x in g['animations'] if x['name'] == src)
         samplers = []
@@ -273,7 +281,7 @@ def convert_anims(ual1, ual2):
     w.g['scene'] = 0
     w.g['animations'] = anims
     w.g['extras'] = {'speeds': speeds, 'restPelvis': rest_pelvis}
-    w.save(os.path.join(OUT, 'anims.gltf.json'))
+    w.save(os.path.join(OUT, out))
     print('  Geschwindigkeiten:', speeds)
 
 
@@ -286,6 +294,10 @@ def main():
     ubc, ual1, ual2 = sys.argv[1:4]
     os.makedirs(OUT, exist_ok=True)
     gdir = os.path.join(ubc, 'Base Characters/Godot - UE')
+    print('Gesten …')
+    convert_anims(ual1, ual2, EMOTES, 'emotes.gltf.json')
+    if '--gesten' in sys.argv:
+        return
     print('Animationen …')
     convert_anims(ual1, ual2)
     print('Skelett und Grundkörper …')

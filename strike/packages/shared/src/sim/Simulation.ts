@@ -34,6 +34,7 @@ import { BombMode } from './modes/BombMode';
 import { holdFace, NadePractice } from './modes/NadePractice';
 import { PracticeMode } from './modes/PracticeMode';
 import { FragMode } from './modes/FragMode';
+import { HubMode } from './modes/HubMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { BotBrain } from './bots';
 import { DROPS, WeaponDrops } from './drops';
@@ -143,6 +144,7 @@ export class Simulation {
     this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
+    else if (opts.mode === 'hub') this.mode = new HubMode(this);
     else if (opts.mode === 'practice' && opts.nades) this.mode = new NadePractice(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
     else if (isFragMode(opts.mode)) this.mode = new FragMode(this, opts.mode, opts.fragLimit);

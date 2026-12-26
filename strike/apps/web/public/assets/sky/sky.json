@@ -114,5 +114,18 @@
    "Jarod Guest": "Sky Edits",
    "Sergej Majboroda": "Original"
   }
+ },
+ "harbor": {
+  "source": "kloppenheim_06_puresky",
+  "exposure": 0.317,
+  "sun": [
+   -2.638,
+   0.135
+  ],
+  "sunPeak": 19.3,
+  "authors": {
+   "Greg Zaal": "Original",
+   "Jarod Guest": "Sky edits"
+  }
  }
 }

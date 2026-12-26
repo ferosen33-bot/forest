@@ -557,6 +557,7 @@ export class Game {
           else if (theme.storm) bg = nightSky(bg, [0.5, 0.61, 0.8], false); // Polardämmerung
           this.scene.background = bg;
           this.scene.backgroundIntensity = 1;
+          mapR.setSky(bg);
           const hc = theme.night ? null : horizonColor(bg);
           if (hc && this.scene.fog) (this.scene.fog as THREE.FogExp2).color.copy(hc);
         })

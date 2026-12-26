@@ -25,6 +25,7 @@ export const GRADES: Record<ThemeId, Grade> = {
   // klarer Wintertag: blaue Schatten, leicht warme Lichter
   arctic: { shadows: [0.92, 0.99, 1.1], highlights: [1.02, 1.0, 0.99], saturation: 1.0, contrast: 1.06 },
   // heller Sommertag im Grünen: Schatten leicht türkis, Laub satt
+  harbor: { shadows: [0.93, 0.99, 1.1], highlights: [1.08, 1.0, 0.9], saturation: 1.12, contrast: 1.08 },
   garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.1, contrast: 1.07 },
   training: { shadows: [1, 1, 1], highlights: [1, 1, 1], saturation: 1, contrast: 1 },
   // Abendrot: warme Lichter, violette Schatten

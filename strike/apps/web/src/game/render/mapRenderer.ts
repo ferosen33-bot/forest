@@ -4,7 +4,8 @@ import { COVER_PARTS, CRANE, hash32, CollisionWorld, INTERIOR_PROPS, isCoverProp
 import { MAT_SPECS, matScale, paintMaterial, surfaceMaterial, textTexture, wallMaterial, WET, WET_H, WET_MIN, WET_RON, WET_SIZE } from './textures';
 import { buildGround, type GroundStats } from './ground';
 import { buildDressing, type DressingStats } from './dressing';
-import { lightSetup, themeFor, type ThemeDef } from './themes';
+import { lightSetup, skyKey, themeFor, type ThemeDef } from './themes';
+import { SKIES } from './assetManifest.gen';
 import type { GiVolume } from './gi/volume';
 import { ProbeMaps } from './gi/probes';
 import { planProbes } from './gi/probePlan';
@@ -40,6 +41,10 @@ import { isWall, planWall, skinScale, WALL_SKINS, type WallFace, type WallPlan }
 import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
+import { Sea, hazeUniforms, type HazeUniforms } from './sea';
+import { buildBay } from './bay';
+import { HubScene } from './hubScene';
+import { airshipLettering } from './hubInk';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL, type FacadePane } from './facades';
 import type { PanePlane } from './glass';
@@ -676,7 +681,7 @@ function truckSign(n: number): THREE.Texture {
 /** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
 /** Anteil der Lampen, der neben dem Lichtvolumen als echte Lichtquelle bleibt */
 const LAMP_REST = 0.3;
-const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14, garden: 0.16 };
+const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14, garden: 0.16, harbor: 0.16 };
 
 const SMALL_PARTS = new Set<PropId>(['carton', 'tote', 'toolbox', 'vice']);
 
@@ -699,6 +704,22 @@ export class MapRenderer {
   rain: Rain | null = null;
   /** echte Spiegelung nasser Böden (nur hohe Effektstufe, Regen-Maps) */
   reflection: PlanarReflection | null = null;
+
+  /** Basis: Meer, Bucht und Bauten (nur dort) */
+  sea: Sea | null = null;
+  hub: HubScene | null = null;
+  private hazeU: HazeUniforms | null = null;
+
+  /** Himmelsfoto, sobald es geladen ist: Spiegelung im Meer und Dunst über der Küste */
+  setSky(t: THREE.Texture) {
+    if (!this.hazeU) return;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.wrapS = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    this.hazeU.tSky.value = t;
+    this.hazeU.uSkyOn.value = 1;
+  }
 
   /** Bewegliches auf der Fluchtroute (Zombie Escape); null auf Maps ohne Ereignisse */
   events: ZeEventFx | null = null;
@@ -799,6 +820,7 @@ export class MapRenderer {
   prepareReflection(scene: THREE.Scene) {
     const h = this.rain?.height;
     if (h) this.reflection?.prepare(scene, (x, z) => heightAt(h, x, z));
+    else if (this.sea) this.reflection?.prepare(scene, () => -Infinity);
   }
 
   /** Spiegelaufnahmen der Map (gi/probes.ts); null ohne echte Grafikkarte und im Profil „Wettkampf“ */
@@ -877,6 +899,7 @@ export class MapRenderer {
       outbreak: ['crate_metal', 'crate_wood', 'crate_plain'],
       ruins: ['crate_wood', 'crate_plain'],
       garden: ['crate_plain', 'crate_metal'],
+      harbor: ['crate_plain', 'crate_metal'],
     };
     const l = pal[this.map.theme];
     return l[hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), Math.round(b.min.y * 100)) % l.length];
@@ -1203,6 +1226,12 @@ export class MapRenderer {
       if (this.map.darks) this.darks = new DarkZones(this.map.darks, new CollisionWorld(this.map));
       this.group.add(this.controls.group);
       this.disposables.push(this.controls);
+    }
+    if (this.map.hub) {
+      this.hub = new HubScene(this.map, kit());
+      this.group.add(this.hub.group);
+      this.disposables.push(this.hub);
+      this.animated.push(this.hub.animate);
     }
     this.train = MonoTrain.of(this.map, kit);
     if (this.train) {
@@ -1677,6 +1706,7 @@ export class MapRenderer {
     }
     AMBIENT_TIME.value = t;
     for (const a of this.animated) a(t, dt);
+    this.hub?.focus(camPos);
     this.train?.update(t);
     this.rain?.update(t, camPos);
     this.storm?.update(t, dt, camPos, this.events?.squall ?? 0);
@@ -2289,6 +2319,7 @@ export class MapRenderer {
     const cx = (b.min.x + b.max.x) / 2,
       cz = (b.min.z + b.max.z) / 2;
     const half = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    if (this.map.hub) return this.buildBay(this.map.hub.sea);
     // Boden außerhalb der Spielfläche; innen ausgespart, damit Fluss- und Hafenbecken offen bleiben
     const shape = new THREE.Shape([new THREE.Vector2(-450, -450), new THREE.Vector2(450, -450), new THREE.Vector2(450, 450), new THREE.Vector2(-450, 450)]);
     const q = half - 0.4;
@@ -2409,6 +2440,32 @@ export class MapRenderer {
       }
       case 'flat':
         break;
+    }
+  }
+
+  /** Basis: offenes Meer statt Boden, gegenüber die Stadt */
+  private buildBay(level: number) {
+    const T = this.theme,
+      L = lightSetup(this.map);
+    const lin = (c: number, k = 1) => new THREE.Color(c).multiplyScalar(k);
+    this.hazeU = hazeUniforms(lin(T.skyTop), lin(T.skyHorizon), T.fogDensity * 0.85);
+    // Der Glanz auf dem Wasser zeigt zur Sonne im Himmelsbild, das Licht selbst kommt etwas steiler
+    const [phi, th] = SKIES[skyKey(this.map)].sun;
+    const sun = new THREE.Vector3(Math.cos(th) * Math.cos(phi), Math.sin(th), Math.cos(th) * Math.sin(phi));
+    this.sea = new Sea(this.map, level, { sun, sunCol: lin(T.sunColor, L.sunIntensity), haze: this.hazeU });
+    this.group.add(this.sea.mesh);
+    this.disposables.push(this.sea);
+    const name = airshipLettering();
+    this.disposables.push(name);
+    const bay = buildBay({ sea: level, sun: new THREE.Vector3(...L.sunDir), sunCol: lin(T.sunColor, L.sunIntensity), amb: lin(T.hemiSky, 0.42), haze: this.hazeU, detail: this.quality.decorDetail, screen: name });
+    this.group.add(bay.group);
+    this.disposables.push(bay);
+    this.animated.push(bay.animate);
+    if (this.quality.reflections) {
+      this.reflection = new PlanarReflection(level);
+      this.reflection.self = this.sea.mesh;
+      this.disposables.push(this.reflection);
+      this.sea.setReflection(this.reflection.rt.texture);
     }
   }
 

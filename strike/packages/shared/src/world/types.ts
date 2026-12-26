@@ -418,7 +418,7 @@ export interface LightDef {
   important?: boolean;
 }
 
-export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins' | 'garden';
+export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins' | 'garden' | 'harbor';
 
 export interface BombsiteDef {
   name: 'A' | 'B';
@@ -567,11 +567,78 @@ export interface MapFloor {
 /** Labor und Technik · Empfang · Café · Ausstellung */
 export type RoomStyle = 'lab' | 'foyer' | 'cafe' | 'expo';
 
+/** Was eine Station auf der Basis öffnet (apps/web/src/ui/hub) */
+export type HubPanelId = 'ranked' | 'unranked' | 'zombie' | 'training' | 'tutorial' | 'nades' | 'weapons' | 'cases' | 'outfit' | 'leaderboard' | 'profile' | 'stats' | 'replays' | 'friends' | 'info';
+
+/** Ort auf der Basis, an dem man etwas öffnet: hingehen und E drücken, bei Toren (`gate`) genügt Durchgehen */
+export interface HubStation {
+  id: string;
+  panel: HubPanelId;
+  name: string;
+  /** Was dort geschieht (Zeile unter dem Namen) */
+  hint: string;
+  /** Mitte am Boden und Blickrichtung der Vorderseite (0 = +z) */
+  pos: Vec3;
+  yaw: number;
+  /** Halbe Breite und Tiefe des Bereichs, in dem E wirkt */
+  reach: [number, number];
+  color: number;
+  gate?: boolean;
+  /** Vorausgewählte Karte */
+  map?: string;
+  /** Ziel der Schnellreise (Karte der Basis) */
+  arrive: SpawnPoint;
+}
+
+/** Bauteile der Basis, die nur der Client zeichnet (render/hub…); die Kollision setzt die Map selbst */
+export type HubPieceKind =
+  | 'rail' // Glasgeländer, size.x = Länge entlang der lokalen x-Achse
+  | 'halo' // schwebender Lichtring über dem Becken
+  | 'arena'
+  | 'gate' // Torrahmen mit Energiefeld, text = Station
+  | 'terminal'
+  | 'quarantine'
+  | 'range'
+  | 'fame'
+  | 'arsenal'
+  | 'bar'
+  | 'ferry'
+  | 'bench'
+  | 'bed' // Pflanzbeet, size = Maße
+  | 'path' // Lichtlinie im Boden, pos → to
+  | 'pontoon'
+  | 'sunbed'
+  | 'parasol'
+  | 'board' // Leuchttafel, text = Inhalt
+  | 'post' // Wegweiser
+  | 'planks' // Holzdeck auf Pfählen, size = Maße
+  | 'mast';
+export interface HubPiece {
+  kind: HubPieceKind;
+  pos: Vec3;
+  yaw: number;
+  size?: Vec3;
+  to?: Vec3;
+  color?: number;
+  text?: string;
+}
+
+/** Begehbare Basis statt eines Menüs */
+export interface HubDef {
+  /** Höhe des Meeresspiegels; wer tiefer als `sea - 1.1` steht, wird an Land gesetzt */
+  sea: number;
+  stations: HubStation[];
+  pieces: HubPiece[];
+  /** Sprungstrecke: Start, Zwischenziele und Ziel der Reihe nach */
+  course: { name: string; gates: Zone[] };
+}
+
 export interface MapDef {
   id: string;
   name: string;
   subtitle: string;
-  mode: 'bomb' | 'zombie' | 'training';
+  mode: 'bomb' | 'zombie' | 'training' | 'hub';
+  hub?: HubDef;
   theme: ThemeId;
   /** Schneesturm: dichter Nebel und vom Wind getriebener Schnee (nur Optik) */
   storm?: boolean;

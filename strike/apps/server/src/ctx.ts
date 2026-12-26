@@ -47,6 +47,8 @@ export interface ServerContext {
   /** So lange (s) darf ein lebender Spieler ohne Eingabe bleiben; wer seit dem Beitritt noch nichts getan hat (lädt vielleicht noch), länger */
   idleMax: number;
   idleMaxLoading: number;
+  /** Basis: so lange darf man reglos bleiben (s) */
+  idleMaxHub: number;
   /** Pausen (ms) zwischen den Versuchen, ein Ergebnis zu speichern: bevor die Spieler es sehen und danach im Hintergrund */
   saveRetry: { quick: number[]; slow: number[] };
   /** Tick-Zeitmessung je Raum (Lasttest, /api/metrics bei METRICS=1) */
@@ -75,6 +77,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     noShowSec: 90,
     idleMax: 80,
     idleMaxLoading: 180,
+    idleMaxHub: 1800,
     saveRetry: { quick: [500, 1500, 3000], slow: [10_000, 20_000, 30_000, 60_000, 120_000, 300_000] },
     metrics: new TickMetrics(),
     ...o,
