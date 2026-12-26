@@ -11,12 +11,22 @@ export function breather(prevMs: number, ms: number): number {
   return Math.min(prevMs, ms) < SLOW_MS ? 0 : Math.min(60, Math.round(ms / 8));
 }
 
-/** Ruft `frame` für jedes Bild auf, mit Pausen, solange `needsAir` das verlangt; gibt das Anhalten zurück */
-export function frameLoop(frame: (now: number) => void, needsAir: () => boolean): () => void {
+/** Klappt so lange (ms) und so viele Bilder am Stück keins, steht das Spiel */
+const STUCK_MS = 1000;
+const STUCK_FRAMES = 5;
+
+/**
+ * Ruft `frame` für jedes Bild auf, mit Pausen, solange `needsAir` das verlangt; gibt das Anhalten zurück.
+ * Ein einzelnes fehlgeschlagenes Bild hält nichts an: `onFail` erfährt den ersten Fehler einer Serie und, mit `stuck`, wenn seit
+ * einer Sekunde keins mehr gelang.
+ */
+export function frameLoop(frame: (now: number) => void, needsAir: () => boolean, onFail?: (e: unknown, stuck: boolean) => void): () => void {
   let raf = 0,
     timer: ReturnType<typeof setTimeout> | undefined,
     last = 0,
     prevMs = 0,
+    fails = 0,
+    failedAt = 0,
     on = true;
   const next = () => {
     if (on) raf = requestAnimationFrame(loop);
@@ -30,7 +40,19 @@ export function frameLoop(frame: (now: number) => void, needsAir: () => boolean)
     // Der erste Wecker läuft ab, wenn das Bild wirklich fertig ist, erst dann beginnt die Pause
     if (pause) timer = setTimeout(() => (timer = setTimeout(next, pause)));
     else next();
-    frame(now);
+    try {
+      frame(now);
+      fails = 0;
+    } catch (e) {
+      if (!onFail) throw e;
+      if (!fails++) {
+        failedAt = now;
+        onFail(e, false);
+      } else if (fails >= STUCK_FRAMES && now - failedAt >= STUCK_MS) {
+        failedAt = Infinity; // nur einmal
+        onFail(e, true);
+      }
+    }
   };
   next();
   return () => {

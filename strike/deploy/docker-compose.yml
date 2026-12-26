@@ -8,7 +8,8 @@
 #   # mit HTTPS über Caddy (Ports 80/443, Zertifikat automatisch):
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile proxy up -d --build
 #
-# Dienste: db (PostgreSQL 16) → migrate (einmalig, idempotent) → server (Port 2567) · turn (coturn) · caddy (Profil "proxy")
+# Dienste: db (PostgreSQL 16) → migrate (einmalig, idempotent) → server (Port 2567) · backup (jede Nacht nach
+# deploy/sicherungen) · turn (coturn) · caddy (Profil "proxy")
 
 name: project-strike
 
@@ -47,6 +48,28 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Sicherungskopien: jede Nacht eine, nach dem Schreiben geprüft, nach BACKUP_DAYS Tagen gelöscht
+  # Einspielen: sudo bash deploy/wiederherstellen.sh
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "/sicherung.sh"]
+    command: ["dienst"]
+    environment:
+      PGHOST: db
+      PGUSER: strike
+      PGDATABASE: strike
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DAYS: ${BACKUP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes:
+      - ./sicherung.sh:/sicherung.sh:ro
+      - ./sicherungen:/sicherungen
+
   server:
     image: project-strike:latest
     restart: unless-stopped
@@ -62,6 +85,9 @@ services:
       # Matches auf alle Kerne verteilen: auto = ein Arbeitsprozess je Kern, einer bleibt für Verbindungen und Datenbank frei
       WORKERS: ${WORKERS:-auto}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Stand der Sicherungskopien für die Prüf-Oberfläche und die Datenschutzerklärung (nur stand.json ist lesbar)
+      BACKUP_STATUS: /sicherungen/stand.json
+      BACKUP_DAYS: ${BACKUP_DAYS:-14}
       # Team-Sprachchat: eigener TURN-Server (UDP/TCP 3478, TLS über 5349 nur mit Zertifikat)
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SECRET: ${TURN_SECRET:?TURN_SECRET in deploy/.env setzen}
@@ -72,6 +98,8 @@ services:
       OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
       OPERATOR_PHONE: ${OPERATOR_PHONE:-}
       OPERATOR_HOSTING: ${OPERATOR_HOSTING:-}
+    volumes:
+      - ./sicherungen:/sicherungen:ro
     ports:
       # Mit Caddy davor nur lokal öffnen (SERVER_BIND=127.0.0.1): Sonst käme man am Proxy vorbei und könnte per
       # X-Forwarded-For eine falsche Adresse vorgeben. Docker umgeht dabei auch die ufw-Firewall.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REPORT_REASONS } from '@strike/shared';
 import { adminApi, type AdminReport, type CalibrationRow, type ReportStatus, type SeasonInfo } from '../../net/api';
 import { Button, Panel, Spinner } from '../common';
+import { AdminOps } from './AdminOps';
 import type { Nav } from '../App';
 import { OFFLINE_ONLY } from '../../offline';
 
@@ -21,7 +22,7 @@ type Penalty = { until: number; reason: string; count: number } | null;
 export function AdminScreen({ nav }: { nav: Nav }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [input, setInput] = useState('');
-  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season' | 'accounts'>('open');
+  const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season' | 'accounts' | 'ops'>('open');
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [penalties, setPenalties] = useState<Record<string, Penalty>>({});
   const [chatBans, setChatBans] = useState<Record<string, number>>({});
@@ -43,7 +44,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
     try {
       if (tab === 'calibration') setCal(await adminApi.calibration(token));
       else if (tab === 'season') setSeason(await adminApi.season(token));
-      else if (tab !== 'accounts') {
+      else if (tab !== 'accounts' && tab !== 'ops') {
         const r = await adminApi.reports(token, tab === 'all' ? undefined : tab);
         setReports(r.reports);
         setPenalties(r.penalties);
@@ -139,7 +140,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
       }
     >
       <div className="tabs admin-tabs">
-        {(['open', 'confirmed', 'dismissed', 'all', 'calibration', 'season', 'accounts'] as const).map((t) => (
+        {(['open', 'confirmed', 'dismissed', 'all', 'calibration', 'season', 'accounts', 'ops'] as const).map((t) => (
           <button
             key={t}
             className={tab === t ? 'active' : ''}
@@ -149,7 +150,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
             }}
             data-testid={`admin-tab-${t}`}
           >
-            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : t === 'season' ? 'Saison' : t === 'accounts' ? 'Konten' : STATUS[t]}
+            {t === 'all' ? 'alle' : t === 'calibration' ? 'Kalibrierung' : t === 'season' ? 'Saison' : t === 'accounts' ? 'Konten' : t === 'ops' ? 'Betrieb' : STATUS[t]}
           </button>
         ))}
         <Button kind="ghost" onClick={() => void load()} disabled={busy}>
@@ -160,6 +161,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
       {busy && !reports && !cal && !season && <Spinner />}
 
       {tab === 'accounts' && <Accounts token={token} />}
+      {tab === 'ops' && <AdminOps token={token} />}
       {tab === 'season' && season && (
         <div className="admin-season" data-testid="admin-season">
           <p>
@@ -243,7 +245,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      {tab !== 'calibration' && tab !== 'season' && tab !== 'accounts' && reports && (
+      {tab !== 'calibration' && tab !== 'season' && tab !== 'accounts' && tab !== 'ops' && reports && (
         <div className="admin-list" data-testid="admin-reports">
           {groups.length === 0 && <p className="empty">Keine Meldungen in dieser Ansicht.</p>}
           {groups.map((g) => {

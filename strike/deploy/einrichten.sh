@@ -38,6 +38,9 @@ DB="$(old POSTGRES_PASSWORD)"; [ -n "$DB" ] && [ "$DB" != CHANGE_ME ] || DB="$(r
 TURN="$(old TURN_SECRET)"; [ -n "$TURN" ] && [ "$TURN" != CHANGE_ME ] || TURN="$(random 32)"
 ADMIN="$(old ADMIN_TOKEN)"; [ -n "$ADMIN" ] || ADMIN="$(random 24)"
 SIZE="$(old RANKED_TEAM_SIZE)"; [ -n "$SIZE" ] || SIZE=5
+WORK="$(old WORKERS)"; [ -n "$WORK" ] || WORK=auto
+DAYS="$(old BACKUP_DAYS)"; [ -n "$DAYS" ] || DAYS=14
+HOUR="$(old BACKUP_HOUR)"; [ -n "$HOUR" ] || HOUR=3
 
 # Impressum und Datenschutz: Umgebung > vorhandene Datei > nachfragen (nur am Terminal)
 declare -A OP
@@ -62,7 +65,11 @@ POSTGRES_PASSWORD=$DB
 TURN_SECRET=$TURN
 ADMIN_TOKEN=$ADMIN
 RANKED_TEAM_SIZE=$SIZE
+WORKERS=$WORK
 SERVER_BIND=127.0.0.1
+# Sicherungskopien: so viele Tage aufheben, jede Nacht ab dieser Stunde (UTC)
+BACKUP_DAYS=$DAYS
+BACKUP_HOUR=$HOUR
 # Impressum und Datenschutz (im Spiel öffentlich)
 OPERATOR_NAME=$(quote "${OP[NAME]}")
 OPERATOR_ADDRESS=$(quote "${OP[ADDRESS]}")
@@ -88,6 +95,12 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
 fi
 
 COMPOSE=(docker compose -f deploy/docker-compose.yml --env-file "$ENV" --profile proxy)
+mkdir -p deploy/sicherungen && chmod 755 deploy/sicherungen
+# Läuft das Spiel schon, vor dem Aktualisieren den jetzigen Stand sichern
+if [ -n "$("${COMPOSE[@]}" ps -q --status running db 2>/dev/null)" ]; then
+  say "Datenbank vor dem Aktualisieren sichern"
+  "${COMPOSE[@]}" run --rm --no-deps -T backup jetzt || die "die Sicherung ist fehlgeschlagen, es wurde nichts geändert"
+fi
 say "Spiel bauen und starten (beim ersten Mal einige Minuten)"
 "${COMPOSE[@]}" up -d --build
 
@@ -105,3 +118,5 @@ else
   echo "Protokoll des Zertifikats: ${COMPOSE[*]} logs caddy"
 fi
 echo "Verwaltung: https://$DOMAIN/#admin – das Kennwort steht als ADMIN_TOKEN in $ENV"
+echo "Sicherungskopien der Datenbank: jede Nacht in $PWD/deploy/sicherungen. Ab und zu auf den eigenen Rechner holen (dort eingeben):"
+echo "  scp -r root@$IP:$PWD/deploy/sicherungen ."

@@ -2,6 +2,8 @@ import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from './app';
+import { getContext } from './ctx';
+import { watchProcess } from './errors';
 import { legalInfo } from './legal';
 import { createStore } from './store';
 import { warmUp } from './warmup';
@@ -32,6 +34,7 @@ async function main() {
     metrics: process.env.METRICS === '1',
     authBurst: process.env.AUTH_BURST ? Math.max(1, Number(process.env.AUTH_BURST) || 10) : undefined,
   });
+  watchProcess(() => getContext().errors, 'hauptprozess');
   if (!workers) warmUp(); // sonst wärmen sich die Arbeitsprozesse auf
   await server.listen(port, host);
   console.log(`[server] PROJECT STRIKE Gameserver auf http://${host}:${port}  (Speicher: ${store.kind}, Ranked-Teamgröße: ${ctx.rankedTeamSize}, ${workers ? `${workers} Arbeitsprozesse` : 'ein Prozess'})`);

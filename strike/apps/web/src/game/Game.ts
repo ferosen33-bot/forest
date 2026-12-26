@@ -100,6 +100,8 @@ import { Effects } from './render/effects';
 import { MapGlass } from './render/glass';
 import { BombVisual, createCarriedBomb } from './render/bomb';
 import { refreshMeter } from './refreshRate';
+import { errorPlace, reportError } from '../errors';
+import type { Crash } from '../ui/CrashScreen';
 import { frameLoop } from './pacer';
 import { installLightRange } from './render/lightRange';
 import { MapRenderer, themeFor } from './render/mapRenderer';
@@ -276,7 +278,7 @@ export class Game {
   constructor(
     readonly container: HTMLElement,
     readonly conn: GameConnection,
-    private opts: { onLeave: (to?: 'replays') => void },
+    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void },
   ) {
     this.s = settings.get();
     this.tutorial = conn.tutorial ? new Tutorial() : null;
@@ -354,7 +356,28 @@ export class Game {
 
   private start() {
     this.lastFrame = performance.now();
-    this.stopLoop = frameLoop((now) => this.frame(now), () => !!this.voice?.connecting);
+    this.stopLoop = frameLoop(
+      (now) => this.frame(now),
+      () => !!this.voice?.connecting,
+      (e, stuck) => {
+        if (!stuck) console.error('[bild]', e);
+        const sent = reportError('bild', e);
+        if (stuck) this.crash({ error: e, sent });
+      },
+    );
+    // Der Browser kann der Seite die Grafikkarte entziehen (Treiber neu gestartet, Speicher voll). Vorberechnete Bilder sind dann weg.
+    this.canvas.addEventListener('webglcontextlost', () => {
+      if (this.disposed) return;
+      const e = new Error('WebGL-Kontext verloren');
+      this.crash({ error: e, sent: reportError('webgl', e, this.rs.gpu), gpu: true });
+    });
+  }
+
+  /** Aufhören zu zeichnen und den Absturz zeigen; die Verbindung bleibt, damit der Platz nach dem Neuladen noch da ist */
+  private crash(c: Crash) {
+    this.stopLoop?.();
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.opts.onCrash?.(c);
   }
 
   async leave(to?: 'replays') {
@@ -367,6 +390,7 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    errorPlace.game = '';
     audio.setAmbience(null);
     audio.setEmitters([], false);
     audio.setFires([]);
@@ -414,6 +438,7 @@ export class Game {
     const mapChanged = this.info?.mapId !== i.mapId;
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
+    errorPlace.game = `${i.mode} ${i.mapId}`;
     this.you = i.you;
     this.conn.setSkins?.(this.s.skins);
     this.conn.setFrame?.(this.s.emblemFrame);

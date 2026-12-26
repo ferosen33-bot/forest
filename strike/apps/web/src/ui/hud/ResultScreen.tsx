@@ -78,7 +78,7 @@ export function ResultScreen({ game }: { game: Game }) {
       {res.ranked && <RankChange r={r} />}
       <Unlocks ids={r.unlocks ?? []} offline={!!r.offline} />
       <div className="muted small">
-        {r.friends ? 'Freunde-Spiel – zählt nur auf diesem Gerät für Freischaltungen.' : r.offline ? 'Offline-Match – zählt nur auf diesem Gerät für Freischaltungen.' : r.saved === false ? 'Achtung: Ergebnis konnte nicht gespeichert werden.' : r.saved ? 'Ergebnis gespeichert.' : ''}
+        {r.friends ? 'Freunde-Spiel – zählt nur auf diesem Gerät für Freischaltungen.' : r.offline ? 'Offline-Match – zählt nur auf diesem Gerät für Freischaltungen.' : r.saved === false ? 'Achtung: Das Ergebnis ist noch nicht gespeichert. Der Server versucht es weiter.' : r.saved ? 'Ergebnis gespeichert.' : ''}
       </div>
       {table(1)}
       {table(2)}

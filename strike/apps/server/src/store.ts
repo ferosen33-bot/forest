@@ -88,6 +88,34 @@ export interface HistoryRow {
 /** Chatzeilen, die an einer Meldung wegen Beleidigung hängen, werden so lange aufgehoben */
 export const REPORT_CHAT_DAYS = 90;
 
+/** So lange bleibt die Zufalls-ID eines gelöschten Kontos vermerkt (länger als jede Sicherungskopie, siehe deploy/sicherung.sh) */
+export const DELETED_DAYS = 120;
+
+/** Ein Fehler, der so lange nicht mehr vorkam, wird vergessen; mehr als so viele verschiedene werden nicht aufgehoben */
+export const ERROR_DAYS = 30;
+export const ERROR_MAX = 300;
+
+/** Fehler des Spiels oder des Servers, schon bereinigt (errors.ts) */
+export interface ErrorEntry {
+  /** Kennung: gleich bei gleichem Fehler */
+  fp: string;
+  side: 'client' | 'server';
+  kind: string;
+  message: string;
+  stack: string;
+  /** Bildschirm bzw. Modus und Map */
+  place: string;
+  version: string;
+  browser: string | null;
+}
+
+export interface ErrorRow extends Omit<ErrorEntry, 'browser'> {
+  count: number;
+  browsers: Record<string, number>;
+  firstAt: number;
+  lastAt: number;
+}
+
 /** So lange und so viel wird aufgehoben; danach fallen die ältesten Aufzeichnungen weg */
 export const replayLimits = () => ({ days: Number(process.env.REPLAY_DAYS) || 30, bytes: (Number(process.env.REPLAY_MAX_MB) || 2000) * 1e6 });
 
@@ -161,6 +189,12 @@ export interface Store {
   getPenalty(userId: string): Promise<{ until: number; reason: string; count: number } | null>;
   setPenalty(userId: string, until: number, reason: string): Promise<number>;
   recordAbandon(userId: string): Promise<void>;
+  /** Fehler festhalten; ein bekannter zählt nur hoch (Stelle, Verlauf und Fassung sind die des letzten Auftretens) */
+  saveError(e: ErrorEntry): Promise<void>;
+  /** Fehler, zuletzt aufgetretene zuerst */
+  errors(): Promise<ErrorRow[]>;
+  /** Einen Fehler abhaken; ohne Kennung alle */
+  clearErrors(fp?: string): Promise<number>;
   saveReport(r: ReportRow): Promise<void>;
   /** Neueste Meldungen zuerst (Prüfung durch Betreiber) */
   /** Neueste Meldungen, optional nur mit einem Prüfstatus */
@@ -338,6 +372,7 @@ export class MemoryStore implements Store {
     for (const [h, s] of this.sessions) if (s.expires < now) sessions += +this.sessions.delete(h);
     for (const { m } of this.matches) if (Date.parse(m.createdAt) < now - replayLimits().days * 86_400_000) this.replays.delete(m.matchId);
     for (const r of this.reportRows) if (r.at < now - REPORT_CHAT_DAYS * 86_400_000 && r.metrics && typeof r.metrics === 'object') delete (r.metrics as { chat?: unknown }).chat;
+    for (const [fp, e] of this.errorRows) if (e.lastAt < now - ERROR_DAYS * 86_400_000) this.errorRows.delete(fp);
     const active = new Set([...this.sessions.values()].map((s) => s.userId));
     for (const u of [...this.users.values()]) {
       if (!u.guest || active.has(u.id) || busy.has(u.id) || now - (this.created.get(u.id) ?? 0) < GUEST_GRACE * 1000) continue;
@@ -468,6 +503,25 @@ export class MemoryStore implements Store {
   }
   private reportRows: ReportRow[] = [];
   private reportSeq = 0;
+  private errorRows = new Map<string, ErrorRow>();
+  async saveError({ browser, ...e }: ErrorEntry) {
+    const now = Date.now();
+    const old = this.errorRows.get(e.fp);
+    const browsers = { ...old?.browsers };
+    if (browser && (browser in browsers || Object.keys(browsers).length < 12)) browsers[browser] = (browsers[browser] ?? 0) + 1;
+    this.errorRows.delete(e.fp); // neu einfügen: Die Reihenfolge ist die des letzten Auftretens
+    this.errorRows.set(e.fp, { ...e, browsers, count: (old?.count ?? 0) + 1, firstAt: old?.firstAt ?? now, lastAt: now });
+    if (this.errorRows.size > ERROR_MAX) this.errorRows.delete(this.errorRows.keys().next().value!);
+  }
+  async errors() {
+    return [...this.errorRows.values()].reverse();
+  }
+  async clearErrors(fp?: string) {
+    if (fp) return +this.errorRows.delete(fp);
+    const n = this.errorRows.size;
+    this.errorRows.clear();
+    return n;
+  }
   async saveReport(r: ReportRow) {
     if (r.targetId && !this.users.has(r.targetId)) return;
     this.reportRows.push({ ...r, id: ++this.reportSeq, status: 'open', note: null, reviewedAt: null });
@@ -493,7 +547,11 @@ export class PgStore implements Store {
   readonly kind = 'postgres' as const;
   private pool: pg.Pool;
   constructor(url: string) {
-    this.pool = new pg.Pool({ connectionString: url, max: 10 });
+    this.pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 5000 });
+    // Startet die Datenbank neu, melden alle offenen Verbindungen einen Fehler. Ohne Abnehmer beendet Node dann den ganzen
+    // Server samt laufenden Matches; so verbindet sich die nächste Abfrage einfach neu.
+    this.pool.on('error', (e) => console.error('[db] Verbindung verloren:', e.message));
+    this.pool.on('connect', (c) => c.on('error', () => {})); // gerade verliehene Verbindungen; ihre Abfrage scheitert ohnehin
   }
 
   async init() {
@@ -538,7 +596,7 @@ export class PgStore implements Store {
         archived: users.length,
       };
     } catch (err) {
-      await c.query('ROLLBACK');
+      await c.query('ROLLBACK').catch(() => {}); // Verbindung weg: Die Datenbank hat schon selbst verworfen
       throw err;
     } finally {
       c.release();
@@ -639,7 +697,7 @@ export class PgStore implements Store {
       await c.query('COMMIT');
       return r;
     } catch (err) {
-      await c.query('ROLLBACK');
+      await c.query('ROLLBACK').catch(() => {}); // Verbindung weg: Die Datenbank hat schon selbst verworfen
       throw err;
     } finally {
       c.release();
@@ -653,8 +711,13 @@ export class PgStore implements Store {
       await c.query('UPDATE match_players SET name = $2 WHERE user_id = $1', [userId, GONE]);
       // Sitzungen, Sperren, Saisonstände und Meldungen über das Konto hängen am Konto (ON DELETE CASCADE)
       await c.query('DELETE FROM users WHERE id = $1', [userId]);
+      await this.markDeleted([userId], c);
       return true;
     });
+  }
+  /** Vermerken, damit eine später eingespielte ältere Sicherung das Konto nicht zurückbringt */
+  async markDeleted(ids: string[], c: pg.Pool | pg.PoolClient = this.pool) {
+    await c.query('INSERT INTO deleted_accounts (id) SELECT unnest($1::uuid[]) ON CONFLICT DO NOTHING', [ids]);
   }
   async userData(userId: string): Promise<UserData | null> {
     const u = (await this.pool.query('SELECT *, (SELECT count(*)::int FROM reports WHERE target_id = $1) got FROM users WHERE id = $1', [userId])).rows[0];
@@ -683,6 +746,8 @@ export class PgStore implements Store {
       // Auch ohne neue Matches (saveReplay räumt ebenfalls auf) bleibt keine Aufzeichnung länger als zugesagt
       await c.query("DELETE FROM match_replays WHERE created_at < now() - ($1 || ' days')::interval", [String(replayLimits().days)]);
       await c.query("UPDATE reports SET metrics = metrics - 'chat' WHERE metrics ? 'chat' AND created_at < now() - ($1 || ' days')::interval", [String(REPORT_CHAT_DAYS)]);
+      await c.query("DELETE FROM deleted_accounts WHERE at < now() - ($1 || ' days')::interval", [String(DELETED_DAYS)]);
+      await c.query("DELETE FROM error_reports WHERE last_at < now() - ($1 || ' days')::interval", [String(ERROR_DAYS)]);
       const old = await c.query(
         `SELECT id FROM users u WHERE guest AND created_at < now() - ($1 || ' seconds')::interval AND id <> ALL($2::uuid[])
           AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id) FOR UPDATE SKIP LOCKED`,
@@ -700,10 +765,12 @@ export class PgStore implements Store {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
-      await c.query(
+      const added = await c.query(
         'INSERT INTO matches (id, mode, ranked, map_id, season, winner, score1, score2, rounds, duration_sec, log) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING',
         [r.matchId, r.mode, r.ranked, r.mapId, (await this.season()).id, r.winner, r.score[0], r.score[1], r.rounds, r.durationSec, JSON.stringify(log ?? null)],
       );
+      // Schon gespeichert: ein zweiter Versuch, nachdem nur die Antwort verloren ging. Wertung nicht doppelt buchen.
+      if (!added.rowCount) return void (await c.query('ROLLBACK'));
       // Wer sein Konto während des Matches gelöscht hat, steht nur noch als GONE darin (und das Match wird trotzdem gespeichert)
       const ids = [...extra.values()].map((e) => e.userId).filter((x): x is string => !!x);
       const alive = new Set((await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids])).rows.map((x) => x.id as string));
@@ -719,7 +786,7 @@ export class PgStore implements Store {
       }
       await c.query('COMMIT');
     } catch (err) {
-      await c.query('ROLLBACK');
+      await c.query('ROLLBACK').catch(() => {}); // Verbindung weg: Die Datenbank hat schon selbst verworfen
       throw err;
     } finally {
       c.release();
@@ -821,6 +888,25 @@ export class PgStore implements Store {
   }
   async recordAbandon(userId: string) {
     await this.pool.query('UPDATE users SET abandons = abandons + 1 WHERE id = $1', [userId]);
+  }
+  async saveError(e: ErrorEntry) {
+    // Höchstens 12 verschiedene Browser je Fehler mitzählen: Die Angabe kommt von außen
+    await this.pool.query(
+      `INSERT INTO error_reports AS r (fp, side, kind, message, stack, place, version, browsers) VALUES ($1,$2,$3,$4,$5,$6,$7,
+         CASE WHEN $8::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object($8::text, 1) END)
+       ON CONFLICT (fp) DO UPDATE SET count = r.count + 1, last_at = now(), message = $4, stack = $5, place = $6, version = $7,
+         browsers = CASE WHEN $8::text IS NULL OR (NOT r.browsers ? $8::text AND (SELECT count(*) FROM jsonb_object_keys(r.browsers)) >= 12) THEN r.browsers
+           ELSE r.browsers || jsonb_build_object($8::text, COALESCE((r.browsers->>$8::text)::int, 0) + 1) END`,
+      [e.fp, e.side, e.kind, e.message, e.stack, e.place, e.version, e.browser],
+    );
+    await this.pool.query('DELETE FROM error_reports WHERE fp IN (SELECT fp FROM error_reports ORDER BY last_at DESC OFFSET $1)', [ERROR_MAX]);
+  }
+  async errors(): Promise<ErrorRow[]> {
+    const r = await this.pool.query('SELECT * FROM error_reports ORDER BY last_at DESC');
+    return r.rows.map((x) => ({ fp: x.fp, side: x.side, kind: x.kind, message: x.message, stack: x.stack, place: x.place, version: x.version, count: x.count, browsers: x.browsers, firstAt: x.first_at.getTime(), lastAt: x.last_at.getTime() }));
+  }
+  async clearErrors(fp?: string) {
+    return (await this.pool.query('DELETE FROM error_reports WHERE $1::text IS NULL OR fp = $1', [fp ?? null])).rowCount ?? 0;
   }
   async saveReport(r: ReportRow) {
     await this.pool.query(

@@ -1,12 +1,14 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Server as HttpServer } from 'node:http';
 import { matchMaker } from '@colyseus/core';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
+import { backupState } from './backup';
+import { ErrorLog } from './errors';
 import { legalInfo } from './legal';
 import { ProcessUsage } from './metrics';
 import { WorkerPool } from './pool';
@@ -38,12 +40,16 @@ const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 
 export function createGameServer(o: GameServerOptions) {
-  const ctx = initContext(o.store, o.context);
+  const dist = o.webDist && existsSync(o.webDist) ? resolve(o.webDist) : null;
+  const ctx = initContext(o.store, { errors: new ErrorLog(o.store, dist ? join(dist, 'assets') : undefined), ...o.context });
   const pool = o.workers ? new WorkerPool(ctx, o.workers) : null;
   const authLimit = new RateLimiter(o.authBurst ?? 10, 10 / 60); // 10 Versuche, dann 1 / 6 s
   const apiLimit = new RateLimiter(60, 10);
+  // Fehlermeldungen: je Anschluss 6, danach eine pro Minute; zusammen höchstens eine pro Sekunde
+  const errorLimit = new RateLimiter(6, 1 / 60);
+  const errorTotal = new RateLimiter(60, 1);
   // IP-Adressen nur so lange im Arbeitsspeicher halten, wie die Begrenzung sie braucht
-  const limits = [authLimit, apiLimit, voiceLimiter, ctx.chatLimiter];
+  const limits = [authLimit, apiLimit, errorLimit, voiceLimiter, ctx.chatLimiter];
   setInterval(() => limits.forEach((l) => l.prune()), 60_000).unref();
 
   const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => {
@@ -393,6 +399,22 @@ export function createGameServer(o: GameServerOptions) {
           }),
         );
         app.get(
+          '/api/admin/errors',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            res.json({ errors: await ctx.store.errors(), backup: backupState() });
+          }),
+        );
+        app.post(
+          '/api/admin/errors/clear',
+          wrap(async (req, res) => {
+            requireAdmin(req);
+            const { fp } = (req.body ?? {}) as { fp?: unknown };
+            if (fp !== undefined && !(typeof fp === 'string' && /^[0-9a-f]{24}$/.test(fp))) throw new HttpError(400, 'Ungültige Anfrage');
+            res.json({ cleared: await ctx.store.clearErrors(fp) });
+          }),
+        );
+        app.get(
           '/api/admin/calibration',
           wrap(async (req, res) => {
             requireAdmin(req);
@@ -427,13 +449,24 @@ export function createGameServer(o: GameServerOptions) {
         }),
       );
 
-      if (o.webDist && existsSync(o.webDist)) {
-        const dist = resolve(o.webDist);
+      // Abstürze im Spiel: ohne Anmeldung, ohne Konto, die Absender-Adresse dient nur der Mengenbegrenzung
+      app.post(
+        '/api/errors',
+        wrap(async (req, res) => {
+          if (!errorLimit.take(ip(req)) || !errorTotal.take('alle')) throw new HttpError(429, 'Zu viele Fehlermeldungen');
+          if (!(await ctx.errors.client(req.body, req.headers['user-agent']))) throw new HttpError(400, 'Ungültige Meldung');
+          res.status(204).end();
+        }),
+      );
+
+      if (dist) {
+        // Die Zuordnung zum Quellcode (.map) braucht nur der Server (errors.ts)
+        app.get(/\.map$/, (_req, res) => void res.status(404).end());
         app.use(express.static(dist, { index: 'index.html', maxAge: '1h' }));
         app.get(/^\/(?!api|matchmake).*/, (_req, res) => res.sendFile(resolve(dist, 'index.html')));
       }
 
-      app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
         if (err instanceof HttpError) {
           res.status(err.status).json({ error: err.message });
           return;
@@ -442,7 +475,7 @@ export function createGameServer(o: GameServerOptions) {
           res.status(400).json({ error: 'Ungültiges JSON' });
           return;
         }
-        console.error('[http]', err);
+        void ctx.errors.server('http', err, `${req.method} ${req.path.replace(/[0-9a-f-]{20,}|\d+/gi, '…')}`);
         res.status(500).json({ error: 'Interner Serverfehler' });
       });
     },

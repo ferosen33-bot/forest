@@ -45,6 +45,36 @@ describe('Pause zwischen sehr langsamen Bildern', () => {
       expect(n).toBe(20);
     });
 
+    it('ein fehlgeschlagenes Bild hält nichts an; erst wenn eine Sekunde lang keins gelingt, steht das Spiel', () => {
+      const fails: boolean[] = [];
+      let bad = false;
+      let n = 0;
+      const stop = frameLoop(
+        () => {
+          if (bad) throw new Error('x');
+          n++;
+        },
+        () => false,
+        (_e, stuck) => fails.push(stuck),
+      );
+      const run = (ms: number, frames: number) => Array.from({ length: frames }, () => browserFrame(ms));
+      bad = true;
+      run(10, 20);
+      expect(fails).toEqual([false]); // gemeldet, aber noch keine Sekunde
+      bad = false;
+      run(10, 5);
+      expect(n).toBe(5);
+      bad = true;
+      run(10, 102);
+      expect(fails).toEqual([false, false, true]);
+      stop();
+      // Ohne Abnehmer bleibt es ein gewöhnlicher Fehler
+      frameLoop(() => {
+        throw new Error('laut');
+      }, () => false);
+      expect(() => browserFrame(10)).toThrow('laut');
+    });
+
     it('langsam: erst nach der Pause, aber nur solange nötig; Anhalten in der Pause fordert kein Bild mehr an', () => {
       let n = 0;
       let air = true;

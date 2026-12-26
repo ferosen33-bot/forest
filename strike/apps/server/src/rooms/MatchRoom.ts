@@ -47,6 +47,7 @@ import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } 
 import { badName, cleanChat } from '../wordfilter';
 import { castVote, openVote, voteBlocked, voteResult, voteView, type Vote, type Voter } from '../votes';
 import { getContext } from '../ctx';
+import { roomError } from '../errors';
 import { abandonPenaltySeconds } from '../matchmaking';
 import type { SavedPlayer } from '../store';
 
@@ -126,6 +127,20 @@ export interface AuthUser {
   guest: boolean;
   /** nur über eine Reservierung des Gruppen-Raums gesetzt: Gruppe, deren Mitglieder ins selbe Team kommen */
   group?: { id: string; size: number };
+}
+
+/** Versucht etwas mehrmals, mit Pausen (ms) dazwischen: Ein Neustart der Datenbank dauert ein paar Sekunden */
+async function persist(fn: () => Promise<unknown>, pauses: number[]): Promise<boolean> {
+  for (const ms of [0, ...pauses]) {
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      console.error('[match] Ergebnis konnte nicht gespeichert werden:', (e as Error).message);
+    }
+  }
+  return false;
 }
 
 export interface ServerMeta {
@@ -221,6 +236,9 @@ export class MatchRoom extends Room {
   private said: { userId: string; at: number; team: boolean; text: string }[] = [];
   private strikes = new Map<string, number>();
   private chatBans = new Map<string, number>();
+  /** fehlgeschlagene Ticks in Folge und Zeitpunkt der letzten Meldung darüber */
+  private failing = 0;
+  private failedAt = 0;
   /** Aus diesem Match gewählte Konten */
   private banned = new Set<string>();
 
@@ -477,6 +495,19 @@ export class MatchRoom extends Room {
   private releaseSeat(userId: string) {
     clearTimeout(this.held.get(userId));
     if (this.held.delete(userId) && !this.held.size) this.autoDispose = true;
+  }
+
+  /**
+   * Ein Fehler in diesem Match darf die anderen nicht treffen (ohne diese Methode beendet Colyseus den ganzen Server).
+   * Klappt eine Sekunde lang kein einziger Tick, ist das Match nicht zu retten: Es endet ohne Wertung und ohne Strafen.
+   */
+  override onUncaughtException(e: Error, method: string) {
+    const now = Date.now();
+    if (method !== 'setTimestep' || now - this.failedAt > 10_000) {
+      if (method === 'setTimestep') this.failedAt = now;
+      roomError(getContext().errors, `${this.modeId} ${this.sim?.map.id ?? ''}`, e, method);
+    }
+    if (method === 'setTimestep' && ++this.failing === GAME.tickRate && !this.closing) void this.disconnect(CloseCode.WITH_ERROR);
   }
 
   override disconnect(closeCode?: number) {
@@ -903,6 +934,7 @@ export class MatchRoom extends Room {
       }
       if (this.votes.length) this.checkVotes();
     }
+    this.failing = 0;
     if (wall - this.metaAt > 2000) void this.updateMeta();
     if (this.ranked && !this.noShowChecked && wall - this.createdAt > getContext().noShowSec * 1000) void this.checkNoShows();
     if (this.ended && wall - this.endedAt > (this.modeId === 'zombie' ? 15000 : 25000)) {
@@ -1036,15 +1068,17 @@ export class MatchRoom extends Room {
     } else {
       for (const p of result.players) if (p.userId && !p.bot) extra.set(p.id, { userId: p.userId });
     }
-    let saved = true;
-    try {
-      await c.store.saveMatch(result, extra, { serverName: this.serverName, rounds: result.rounds });
-    } catch (e) {
-      saved = false;
-      console.error('[match] Ergebnis konnte nicht gespeichert werden', e);
-    }
+    const log = { serverName: this.serverName, rounds: result.rounds };
+    const saved = await persist(() => c.store.saveMatch(result, extra, log), c.saveRetry.quick);
+    // Die Spieler warten nicht länger; im Hintergrund versucht es der Server weiter, auch wenn der Raum längst zu ist
+    const later = saved
+      ? Promise.resolve(true)
+      : persist(() => c.store.saveMatch(result, extra, log), c.saveRetry.slow).then((ok) => {
+          if (!ok) void c.errors.server('raum', new Error('Match-Ergebnis nach allen Versuchen nicht gespeichert'), `${result.mode} ${result.mapId}`);
+          return ok;
+        });
     // Das Ergebnis wartet nicht auf die Aufzeichnung
-    replay.then((f) => (f && saved ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
+    Promise.all([replay, later]).then(([f, ok]) => (f && ok ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
     const fresh = new Map<ClientData, string[]>();
     if (saved) await Promise.all([...this.clientsBy.values()].map(async (d) => fresh.set(d, await this.loadCareer(d))));
     for (const client of this.clients) {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { confirmNotice } from '../legal';
+import { OFFLINE_ONLY } from '../offline';
 import { Wordmark } from './brand';
 import { Button } from './common';
 import { MenuBackground } from './MenuBackground';
@@ -30,6 +31,7 @@ export function StartNotice({ onOk }: { onOk: () => void }) {
               </li>
               <li>Mach ab und zu eine Pause.</li>
             </ul>
+            {!OFFLINE_ONLY && <p className="hint">Stürzt das Spiel ab, schickt es uns den technischen Fehler ohne deinen Namen. Abschalten: Einstellungen, „HUD & Debug“.</p>}
             <p className="hint">Die Altersangabe ist unsere eigene Empfehlung und keine amtliche Freigabe (USK).</p>
             <Button
               kind="primary"

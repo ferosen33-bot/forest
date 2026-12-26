@@ -1,6 +1,7 @@
 import { Room, type AuthContext, type Client, CloseCode, matchMaker } from '@colyseus/core';
 import { randomInt } from 'node:crypto';
 import { BOMB_MAPS, GROUP_MAX, rankFor, ZOMBIE_MAPS, type GroupState } from '@strike/shared';
+import { roomError } from '../errors';
 import { getContext } from '../ctx';
 import { rankedBlock, type GroupTicket } from '../matchmaking';
 import type { AuthUser, ServerMeta } from './MatchRoom';
@@ -34,6 +35,10 @@ export class GroupRoom extends Room {
   private ticket: GroupTicket | null = null;
   private starting = false;
   private lastState = '';
+
+  override onUncaughtException(e: Error, method: string) {
+    roomError(getContext().errors, 'gruppe', e, method);
+  }
 
   override async onCreate() {
     do this.roomId = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');

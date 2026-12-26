@@ -352,6 +352,9 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     };
     await run(hub, host, 10, send);
     expect(guest.nade({ a: 'go', s: plan })).toBe(true);
+    // Bis sein Bild die Stelle zeigt: Das Entpacken läuft nebenher und braucht auf einem ausgelasteten Rechner länger als ein paar Bilder
+    const before = sp;
+    for (let f = 0; f < 200 && sp === before; f++) await run(hub, host, 1, send);
     await run(hub, host, 12, send);
     expect(Math.hypot(ben.move.pos.x - o.from.x, ben.move.pos.z - o.from.z)).toBeLessThan(0.05);
     expect(look.pitch).toBeCloseTo(o.pitch, 5);

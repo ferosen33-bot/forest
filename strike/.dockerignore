@@ -10,3 +10,4 @@ playwright-report
 deploy/.env
 *.log
 .git
+**/sicherungen

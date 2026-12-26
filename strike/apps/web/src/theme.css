@@ -2251,3 +2251,36 @@ select:focus {
   margin: 0;
   line-height: 1.5;
 }
+
+/* Absturz-Bildschirm und Fehlertexte */
+.fatal {
+  padding: 24px;
+  text-align: center;
+}
+body > #root > .fatal {
+  position: fixed;
+}
+.crash-text {
+  max-width: min(900px, 90vw);
+  max-height: 30vh;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted, #8b98a8);
+  background: rgb(255 255 255 / 4%);
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}

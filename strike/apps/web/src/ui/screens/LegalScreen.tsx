@@ -109,8 +109,9 @@ function Rules({ info }: { info?: LegalInfo }) {
       </ol>
       <h3>Was bei Verstößen passiert</h3>
       <p>
-        Nach einem Online-Match kannst du andere in der Ergebnistabelle melden. Meldungen prüft ein Mensch. Er kann Konten für Ranked sperren oder in schweren
-        Fällen löschen. Eine Auswertung des Zielverhaltens legt auffällige Spieler automatisch zur Prüfung vor, sperrt aber niemanden selbst. Mitspieler können eine
+        Beleidigende Wörter im Textchat werden automatisch durch „***“ ersetzt; beim dritten Mal ist dein Chat für dieses Match aus. In Online-Matches kannst du andere
+        stummschalten oder melden: Esc drücken und den Namen suchen, nach dem Match auch in der Ergebnistabelle. Meldungen prüft ein Mensch. Er kann Text- und Sprachchat
+        oder Ranked sperren, einen Namen ersetzen oder in schweren Fällen das Konto löschen. Eine Auswertung des Zielverhaltens legt auffällige Spieler automatisch zur Prüfung vor, sperrt aber niemanden selbst. Mitspieler können eine
         Person auch per Abstimmung aus dem Match entfernen.
       </p>
       <p className="hint">Kein Browserspiel kann Schummeln vollständig verhindern. Der Server prüft Bewegung, Schüsse und Treffer selbst; Meldungen helfen beim Rest.</p>
@@ -209,7 +210,7 @@ function Privacy({ info }: { info: LegalInfo }) {
         <li>Nach den Platzierungsspielen stehen dein Name, Rang und deine Siege in der öffentlichen Rangliste</li>
         <li>
           Aufzeichnung des Matches mit Bewegungen, Namen und öffentlichem Chat, abrufbar nur für Beteiligte, gelöscht nach {days(info.replayDays)} (bei wenig Platz früher).
-          Der Team-Chat wird nicht gespeichert
+          Der Team-Chat steht nicht darin
         </li>
       </ul>
 
@@ -217,7 +218,14 @@ function Privacy({ info }: { info: LegalInfo }) {
       <p>
         Meldest du jemanden, speichern wir, wer wen aus welchem Grund und in welchem Match gemeldet hat. Dazu kommen Messwerte zum Zielverhalten, etwa die Reaktionszeit.
         Dieselbe Auswertung kann auffällige Spieler automatisch zur Prüfung vorlegen; darüber entscheidet immer ein Mensch. Automatisch sind nur die Ranked-Sperren, wenn
-        man ein Match verlässt oder ablehnt. Mitspieler erfahren nicht, wer sie gemeldet hat.
+        man ein Match verlässt oder ablehnt, und das Abschalten des Textchats für ein Match nach drei Beleidigungen. Mitspieler erfahren nicht, wer sie gemeldet hat.
+      </p>
+
+      <h3>Textchat</h3>
+      <p>
+        Ein Wortfilter auf dem Server ersetzt Beleidigungen. Von der Aufzeichnung des Matches abgesehen bleiben Chatnachrichten nur bis zum Ende
+        des Matches im Arbeitsspeicher. Wird jemand wegen Beleidigung gemeldet,
+        speichern wir zur Prüfung die letzten höchstens 12 Nachrichten dieser Person aus dem Match, auch aus dem Team-Chat, für 90 Tage. Eine Chatsperre speichern wir mit ihrem Ende.
       </p>
 
       <h3>Sprachchat</h3>
@@ -229,14 +237,28 @@ function Privacy({ info }: { info: LegalInfo }) {
         schalte Team-Voice unter „Einstellungen“, „Audio“ aus; dann entsteht keine Verbindung.
       </p>
 
-      <Device>
-        , außerdem der Schlüssel deiner Anmeldung und der Code deiner Gruppe
-      </Device>
+      <h3>Abstürze</h3>
+      <p>
+        Stürzt das Spiel ab, schickt dein Browser dem Server den technischen Fehlertext, die Stelle im Programm, die Karte und die Fassung des Spiels. Dazu notieren wir Browser und
+        Betriebssystem (etwa „Firefox · Windows“) und bei Grafikfehlern den Hersteller der Grafikkarte. Name, Konto und IP-Adresse speichern wir dabei nicht; gleiche Fehler zählen wir nur zusammen.
+        {info.errorDays > 0 && ` ${days(info.errorDays)} nach dem letzten Auftreten wird der Eintrag gelöscht.`} Abschalten kannst du das unter „Einstellungen“, „HUD & Debug“.
+      </p>
+      {info.backupDays > 0 && (
+        <>
+          <h3>Sicherungskopien</h3>
+          <p>
+            Damit bei einem Ausfall nichts verloren geht, sichern wir die Datenbank jede Nacht. Nach {days(info.backupDays)} wird eine Kopie auf dem Server gelöscht; so lange kann dort auch ein
+            schon gelöschtes Konto noch enthalten sein. Spielen wir eine Kopie ein, löschen wir inzwischen gelöschte Konten sofort wieder. Dafür merken wir uns nur ihre zufällige Kennung.
+          </p>
+        </>
+      )}
+
+      <Device>, die Liste der Spieler, die du stummgeschaltet hast, außerdem der Schlüssel deiner Anmeldung und der Code deiner Gruppe</Device>
 
       <h3>Rechtsgrundlage und Dauer</h3>
       <p>
-        Konto, Matches und Sprachchat: damit du das Spiel nutzen kannst (Art. 6 Abs. 1 Buchst. b DSGVO). Schutz vor Missbrauch, Meldungen und Sperren: berechtigtes Interesse an
-        einem fairen, sicheren Spiel (Buchst. f). Kontodaten bleiben, bis du das Konto löschst.
+        Konto, Matches und Sprachchat: damit du das Spiel nutzen kannst (Art. 6 Abs. 1 Buchst. b DSGVO). Schutz vor Missbrauch, Wortfilter, Meldungen und
+        Sperren, Absturzberichte und Sicherungskopien: berechtigtes Interesse an einem fairen, sicheren und stabilen Spiel (Buchst. f). Kontodaten bleiben, bis du das Konto löschst.
       </p>
 
       <h3>Deine Rechte</h3>

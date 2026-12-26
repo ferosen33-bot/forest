@@ -3,6 +3,7 @@ import { loudest, openMic, type MicChain } from '../../net/voice';
 import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
+import { OFFLINE_ONLY } from '../../offline';
 import { useSettings } from './LoadoutScreen';
 
 type Tab = 'controls' | 'keys' | 'video' | 'audio' | 'crosshair' | 'hud';
@@ -181,6 +182,12 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Toggle label="Leistungsanzeige (FPS, Frametime, Draw Calls)" value={s.perfOverlay} onChange={(v) => set({ perfOverlay: v })} />
             <Toggle label="Netzwerkanzeige (Ping, Jitter, Vorhersagefehler)" value={s.netOverlay} onChange={(v) => set({ netOverlay: v })} />
             <Toggle label="Hitboxen anzeigen" value={s.showHitboxes} onChange={(v) => set({ showHitboxes: v })} />
+            {!OFFLINE_ONLY && (
+              <>
+                <Toggle label="Abstürze melden" value={s.errorReports} onChange={(v) => set({ errorReports: v })} />
+                <p className="hint">Stürzt das Spiel ab, geht der technische Fehlertext an den Spielserver – ohne Namen, Konto oder Chat. So können wir den Fehler beheben.</p>
+              </>
+            )}
             <p className="hint">Debug-Overlay im Spiel: {keyLabel(s.keys.debug)} – zeigt Schussstrahlen (grün = Client, rot = Server), Rückstoßmuster, Streuung und Vorhersagefehler.</p>
           </>
         )}

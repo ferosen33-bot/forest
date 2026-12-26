@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { REPORT_CHAT_DAYS, type Store } from '../src/store';
+import { ERROR_MAX, REPORT_CHAT_DAYS, type ErrorEntry, type Store } from '../src/store';
 
 /** Chatsperre, Umbenennen und Aufbewahrung der Chatzeilen: gegen den Speicher im RAM und gegen PostgreSQL */
 export async function moderationScenario(store: Store, tag: string) {
@@ -37,4 +37,28 @@ export async function moderationScenario(store: Store, tag: string) {
   await store.deleteUser(a.id);
   await store.deleteUser(b.id);
   expect(await store.userByFormerName(a.name)).toBeNull();
+}
+
+/** Fehler zusammenfassen, zählen, abhaken, begrenzen */
+export async function errorScenario(store: Store) {
+  const e = (fp: string, browser: string | null = null): ErrorEntry => ({ fp, side: 'client', kind: 'fehler', message: `m ${fp}`, stack: 's', place: 'menu', version: '1', browser });
+  await store.clearErrors();
+  await store.saveError(e('a', 'Chrome 1 · Windows'));
+  await store.saveError(e('b'));
+  await store.saveError(e('a', 'Chrome 1 · Windows'));
+  await store.saveError({ ...e('a', 'Firefox 2 · Linux'), place: 'casual neon' });
+  const [a, b, ...rest] = await store.errors();
+  expect(rest).toEqual([]);
+  expect(a).toMatchObject({ fp: 'a', count: 3, place: 'casual neon', browsers: { 'Chrome 1 · Windows': 2, 'Firefox 2 · Linux': 1 } });
+  expect(b).toMatchObject({ fp: 'b', count: 1, browsers: {} });
+  expect(a.lastAt).toBeGreaterThanOrEqual(a.firstAt);
+  for (let i = 0; i < 20; i++) await store.saveError(e('b', `Chrome ${i} · Windows`));
+  expect(Object.keys((await store.errors())[0].browsers)).toHaveLength(12);
+  expect(await store.clearErrors('b')).toBe(1);
+  expect(await store.clearErrors('b')).toBe(0);
+  for (let i = 0; i < ERROR_MAX; i++) await store.saveError(e(`n${i}`));
+  const all = await store.errors();
+  expect(all).toHaveLength(ERROR_MAX);
+  expect(all.some((x) => x.fp === 'a')).toBe(false); // der am längsten nicht mehr aufgetretene fällt weg
+  expect(await store.clearErrors()).toBe(ERROR_MAX);
 }

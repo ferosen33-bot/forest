@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game';
 import type { GameConnection } from '../net/connection';
 import type { Screen } from './App';
+import { reportError } from '../errors';
+import { CrashScreen, type Crash } from './CrashScreen';
 import { Hud } from './hud/Hud';
 import { PauseMenu } from './hud/PauseMenu';
 import { ResultScreen } from './hud/ResultScreen';
@@ -10,15 +12,17 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to
   const host = useRef<HTMLDivElement>(null);
   const [game, setGame] = useState<Game | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [crash, setCrash] = useState<Crash | null>(null);
   useEffect(() => {
     if (!host.current) return;
     let g: Game | null = null;
     try {
-      g = new Game(host.current, conn, { onLeave: (to) => onLeave(to ?? (conn.replay ? 'replays' : undefined)) });
+      g = new Game(host.current, conn, { onLeave: (to) => onLeave(to ?? (conn.replay ? 'replays' : undefined)), onCrash: setCrash });
       setGame(g);
       (window as unknown as { __strike?: Game }).__strike = g;
     } catch (e) {
       console.error(e);
+      reportError('webgl', e);
       setErr((e as Error).message);
       void conn.leave();
     }
@@ -39,7 +43,8 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to
           </button>
         </div>
       )}
-      {game && (
+      {crash && <CrashScreen crash={crash} inMatch={conn.kind === 'online'} />}
+      {game && !crash && (
         <Hud game={game}>
           <PauseMenu game={game} />
           <ResultScreen game={game} />

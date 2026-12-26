@@ -3,6 +3,7 @@ import type { Socket } from 'node:net';
 import { matchMaker } from '@colyseus/core';
 import { initContext } from './ctx';
 import { Caller, ReportedMatches, remoteDriver, remotePresence, remoteStore, type ToMain, type ToWorker } from './ipc';
+import { watchProcess } from './errors';
 import { ProcessUsage } from './metrics';
 import { roomServer } from './rooms';
 import { voiceLimiter } from './voice';
@@ -19,6 +20,7 @@ let ctx: ReturnType<typeof initContext>;
 async function start(m: Extract<ToWorker, { t: 'init' }>) {
   ctx = initContext(remoteStore(m.storeKind, caller), { ...m.context, activeMatches: new ReportedMatches(send) });
   const { server, transport } = roomServer({ presence, driver: remoteDriver(caller) });
+  watchProcess(() => ctx.errors, 'arbeitsprozess');
   setInterval(() => (voiceLimiter.prune(), ctx.chatLimiter.prune()), 60_000).unref();
   warmUp();
   // Spieler kommen über den Hauptprozess herein; der eigene Port ist nur von dieser Maschine aus erreichbar und wird nicht benutzt

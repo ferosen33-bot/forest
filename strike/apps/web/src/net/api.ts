@@ -43,7 +43,34 @@ export interface LegalInfo {
   replayDays: number;
   sessionDays: number;
   guestDays: number;
+  backupDays: number;
+  errorDays: number;
   voiceHosts: string[];
+}
+
+/** Zusammengefasster Fehler (Server: errors.ts) */
+export interface AdminError {
+  fp: string;
+  side: 'client' | 'server';
+  kind: string;
+  message: string;
+  stack: string;
+  place: string;
+  version: string;
+  count: number;
+  browsers: Record<string, number>;
+  firstAt: number;
+  lastAt: number;
+}
+
+/** Stand der Sicherungskopien (Server: backup.ts) */
+export interface BackupState {
+  at: number | null;
+  bytes: number;
+  count: number;
+  days: number;
+  free: number;
+  problem: string | null;
 }
 
 /** Antwort nach Registrieren oder Zurücksetzen: Der Code wird nur dieses eine Mal geliefert */
@@ -279,6 +306,9 @@ export const adminApi = {
   chatBan: (token: string, userId: string, hours: number) => adminReq<{ ok: true }>(token, '/api/admin/chatban', { userId, hours }),
   /** anstößigen Namen durch „Spieler12345“ ersetzen */
   rename: (token: string, userId: string) => adminReq<{ name: string }>(token, '/api/admin/rename', { userId }),
+  errors: (token: string) => adminReq<{ errors: AdminError[]; backup: BackupState | null }>(token, '/api/admin/errors'),
+  /** Fehler abhaken; ohne Kennung alle */
+  clearErrors: (token: string, fp?: string) => adminReq<{ cleared: number }>(token, '/api/admin/errors/clear', { fp }),
   calibration: (token: string) => adminReq<{ flagScore: number; confirmed: number; dismissed: number; table: CalibrationRow[] }>(token, '/api/admin/calibration'),
   /** Konto eines Spielers, der sich an den Betreiber wendet (Name genau wie im Spiel) */
   newRecovery: (token: string, name: string) => adminReq<{ name: string; recovery: string }>(token, '/api/admin/account/recovery', { name }),

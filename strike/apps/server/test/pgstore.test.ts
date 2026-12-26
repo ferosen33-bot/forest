@@ -8,7 +8,7 @@ import type { MatchResult } from '@strike/shared';
 import { GONE, PgStore } from '../src/store';
 import { accountScenario } from './accountScenario';
 import { fullSeason } from './fullSeason';
-import { moderationScenario } from './moderationScenario';
+import { errorScenario, moderationScenario } from './moderationScenario';
 import { seasonScenario } from './seasonScenario';
 
 const url = process.env.DATABASE_URL_TEST;
@@ -21,7 +21,7 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
 
   it('Migration, Benutzer, Sitzungen, Match speichern, Statistik, Verlauf, Rangliste, Strafen', async () => {
     const admin = new pg.Pool({ connectionString: url });
-    await admin.query('DROP TABLE IF EXISTS match_replays, season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
+    await admin.query('DROP TABLE IF EXISTS error_reports, deleted_accounts, match_replays, season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
     await admin.end();
     await store.init();
     await store.init(); // idempotent
@@ -62,6 +62,9 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     );
     expect((await store.userById(a.id))?.mmr).toBe(1030);
     expect((await store.userById(a.id))?.rankedMatches).toBe(1);
+    // Zweiter Versuch, nachdem nur die Antwort verloren ging: nichts doppelt, Wertung unverändert
+    await store.saveMatch(r, new Map([[1, { userId: a.id, mmrBefore: 1000, mmrDelta: 30 }]]), null);
+    expect(await store.userById(a.id)).toMatchObject({ mmr: 1030, rankedMatches: 1 });
     const st = await store.stats(a.id, 'ranked');
     expect(st).toMatchObject({ matches: 1, wins: 1, losses: 0, kills: 20, hs: 9, mvps: 4 });
     expect((await store.stats(a.id, 'casual')).matches).toBe(0);
@@ -91,6 +94,25 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
   });
 
   it('Chatsperre, Umbenennen, Aufbewahrung der Chatzeilen', () => moderationScenario(store, 'Pg'));
+
+  it('Fehlermeldungen', () => errorScenario(store));
+
+  it('Neustart der Datenbank: offene Verbindungen brechen ab, der Server läuft weiter und verbindet sich neu', async () => {
+    await Promise.all(Array.from({ length: 5 }, () => store.leaderboard(5)));
+    // Mitten in einer Transaktion und im Leerlauf: Beides beendete vorher den ganzen Prozess
+    const pool = (store as unknown as { pool: pg.Pool }).pool;
+    const busy = await pool.connect();
+    await busy.query('BEGIN');
+    const admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    const killed = await admin.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()');
+    await admin.end();
+    expect(killed.rowCount).toBeGreaterThan(1);
+    await new Promise((r) => setTimeout(r, 200));
+    await expect(busy.query('SELECT 1')).rejects.toThrow();
+    busy.release();
+    expect(await store.season()).toMatchObject({ id: expect.any(Number) as number });
+  });
 
   it('Meldungen speichern und neueste zuerst lesen (Migration 002)', async () => {
     const a = await store.createUser('PgMelder', null, true);

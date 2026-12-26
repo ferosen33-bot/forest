@@ -595,12 +595,25 @@ test('Team-Voice: zwei Browser im selben Team, Push-to-Talk mit Test-Mikrofon, S
   const q1 = (await vstats(A))[0];
   console.log(`[voice] Nutzlast ohne Sprechen: ${(((q1.sent - q0.sent) * 8) / 3000).toFixed(1)} kbit/s`);
   await step();
-  // B kann A stummschalten
-  await B.evaluate(() => {
-    const g = (window as unknown as { __strike: { voice: { mute(p: number, m: boolean): void }; hud: { get(): { voice: VoiceSt } } } }).__strike;
-    g.voice.mute(g.hud.get().voice!.peers[0].pid, true);
-  });
+  // Textchat: Beleidigungen kommen nur als „***“ an
+  const say = (text: string) => A.evaluate((t) => (window as unknown as { __strike: { sendChat(t: string, team: boolean): void } }).__strike.sendChat(t, false), text);
+  const said = (p: Page) => p.evaluate(() => (window as unknown as { __strike: { hud: { get(): { chat: { from?: string; text: string }[] } } } }).__strike.hud.get().chat.filter((c) => c.from).map((c) => c.text));
+  await say('du wichser');
+  await expect.poll(() => said(B), { timeout: 10_000 }).toContain('du ***');
+  // B schaltet A im Pausenmenü stumm: Stimme und Text
+  const a = (await voice(B))!.peers[0].pid;
+  await B.evaluate(() => document.exitPointerLock());
+  await B.getByTestId(`mute-${a}`).click();
   await expect.poll(async () => (await voice(B))?.peers[0]?.muted).toBe(true);
+  await say('hört mich jemand');
+  await expect.poll(() => said(A), { timeout: 10_000 }).toContain('hört mich jemand');
+  await step();
+  // Auch die laufend neue Spielerliste hebt die Stummschaltung nicht auf
+  await B.waitForTimeout(2500);
+  expect(await said(B)).not.toContain('hört mich jemand');
+  expect((await voice(B))?.peers[0]?.muted).toBe(true);
+  await B.getByTestId(`mute-${a}`).click();
+  await expect.poll(async () => (await voice(B))?.peers[0]?.muted).toBe(false);
   for (const p of players) await p.ctx.close();
 });
 
@@ -743,12 +756,76 @@ test('Prüf-Oberfläche: Meldung eines Spielers prüfen, Ranked-Sperre setzen, K
   const conf = page.getByTestId('admin-group').filter({ hasText: 'Pruefling' });
   await conf.locator('.admin-head').click();
   await expect(conf.locator('.admin-review input')).toHaveAttribute('placeholder', 'Chat geprüft');
-  await conf.getByRole('button', { name: '24 h' }).click();
+  await conf.getByRole('button', { name: '24 h', exact: true }).click();
   await expect(conf).toContainText('Ranked gesperrt bis');
   await conf.getByRole('button', { name: 'Aufheben' }).click();
   await expect(conf).not.toContainText('Ranked gesperrt bis');
+  // Chatsperre setzen und wieder aufheben
+  await conf.getByTestId('admin-chat-24').click();
+  await conf.getByTestId('admin-chat-free').click();
+  await expect(conf.getByTestId('admin-chat-free')).toHaveCount(0);
+  // Einen anstößigen Namen ersetzen: danach heißt das Konto überall anders
+  page.once('dialog', (d) => void d.accept());
+  await conf.getByTestId('admin-rename').click();
+  await expect(page.getByTestId('admin-group').filter({ hasText: /Spieler\d{5}/ })).toBeVisible();
   await page.click('[data-testid=admin-tab-calibration]');
   await expect(page.getByTestId('admin-calibration')).toContainText('Schwelle');
+});
+
+test('Absturz im Spiel: Hinweis statt Standbild, Meldung ohne Namen mit Stelle im Quellcode, Prüf-Oberfläche', async ({ page }) => {
+  test.setTimeout(240_000);
+  await lowGraphics(page, { playerName: 'Geheimname' });
+  const start = async () => {
+    await page.goto('/');
+    await page.click('[data-testid=menu-play]');
+    await page.click('[data-testid=play-training]');
+    await page.waitForSelector('.game-canvas');
+    await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  };
+  const sent: string[] = [];
+  page.on('request', (r) => r.url().endsWith('/api/errors') && sent.push(r.postData() ?? ''));
+  // Zeichnen schlägt dauerhaft fehl
+  await start();
+  await page.evaluate(() => void ((window as unknown as { __strike: { rs: { render(): void } } }).__strike.rs.render = () => {
+    throw new TypeError('E2E Bild von Geheimname');
+  }));
+  await expect(page.getByTestId('crash')).toContainText('abgestürzt', { timeout: 20_000 });
+  await expect(page.getByTestId('crash')).toContainText('ohne deinen Namen');
+  expect(sent).toHaveLength(1);
+  // Der Browser entzieht die Grafikkarte
+  await start();
+  await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('.game-canvas')!;
+    c.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await expect(page.getByTestId('crash')).toContainText('Grafikkarte', { timeout: 20_000 });
+  await page.click('[data-testid=crash-reload]');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  // Abgeschaltet: Hinweis ja, Meldung nein
+  await page.click('[data-testid=menu-settings]');
+  await page.click('[data-testid=settings-tab-hud]');
+  await page.getByText('Abstürze melden', { exact: true }).click();
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('strike.settings.v1')!) as { errorReports: boolean }).errorReports)).toBe(false);
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent.join()).not.toContain('Geheimname');
+  expect(sent.join()).not.toContain('127.0.0.1');
+
+  await page.goto('/#admin');
+  await page.reload();
+  await page.fill('[data-testid=admin-token]', 'e2e-nur-test-admin-token-000000');
+  await page.click('[data-testid=admin-login]');
+  await page.click('[data-testid=admin-tab-ops]');
+  await expect(page.getByTestId('admin-backup')).toContainText('keine automatische Sicherung eingerichtet');
+  await expect(page.getByTestId('admin-errors')).toContainText('WebGL-Kontext verloren');
+  const row = page.getByTestId('admin-errors').locator('tr').filter({ hasText: 'E2E Bild von [Name]' });
+  await row.getByTestId('admin-error-open').click();
+  // Der Server hat die Stelle im verkleinerten Code in den Quellcode übersetzt; die Zuordnung selbst gibt er nicht heraus
+  await expect(row.getByTestId('admin-error-detail')).toContainText('apps/web/src/game/Game.ts:');
+  await expect(row.getByTestId('admin-error-detail')).toContainText('Chrome');
+  const js = await page.evaluate(() => [...document.scripts].map((x) => x.src).find((x) => x.includes('/assets/index-'))!);
+  expect((await page.request.get(`${js}.map`)).status()).toBe(404);
+  await row.getByTestId('admin-error-done').click();
+  await expect(page.getByTestId('admin-errors')).not.toContainText('E2E Bild');
 });
 
 test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnung, Platzierung, archivierter Endrang', async ({ browser, baseURL }) => {

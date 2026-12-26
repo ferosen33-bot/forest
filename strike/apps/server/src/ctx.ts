@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Auth, RateLimiter } from './auth';
 import { DodgeTracker, type GroupTicket } from './matchmaking';
 import { TickMetrics } from './metrics';
+import { ErrorLog } from './errors';
 import type { Store } from './store';
 
 export interface ActiveMatch {
@@ -14,6 +15,7 @@ export interface ActiveMatch {
 export interface ServerContext {
   store: Store;
   auth: Auth;
+  errors: ErrorLog;
   /** Geheimnis, mit dem nur der Queue-Raum Ranked-Räume erzeugen kann. */
   internalSecret: string;
   rankedTeamSize: number;
@@ -45,6 +47,8 @@ export interface ServerContext {
   /** So lange (s) darf ein lebender Spieler ohne Eingabe bleiben; wer seit dem Beitritt noch nichts getan hat (lädt vielleicht noch), länger */
   idleMax: number;
   idleMaxLoading: number;
+  /** Pausen (ms) zwischen den Versuchen, ein Ergebnis zu speichern: bevor die Spieler es sehen und danach im Hintergrund */
+  saveRetry: { quick: number[]; slow: number[] };
   /** Tick-Zeitmessung je Raum (Lasttest, /api/metrics bei METRICS=1) */
   metrics: TickMetrics;
 }
@@ -55,6 +59,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
   ctx = {
     store,
     auth: new Auth(store),
+    errors: new ErrorLog(store),
     internalSecret: randomBytes(24).toString('hex'),
     rankedTeamSize: Math.max(1, Math.min(5, Number(process.env.RANKED_TEAM_SIZE ?? 5) || 5)),
     dodges: new DodgeTracker(),
@@ -70,6 +75,7 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     noShowSec: 90,
     idleMax: 80,
     idleMaxLoading: 180,
+    saveRetry: { quick: [500, 1500, 3000], slow: [10_000, 20_000, 30_000, 60_000, 120_000, 300_000] },
     metrics: new TickMetrics(),
     ...o,
   };

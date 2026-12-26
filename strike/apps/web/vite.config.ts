@@ -35,7 +35,8 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: 'es2022',
-    sourcemap: mode !== 'offline',
+    // Nur für den Server: Er übersetzt damit gemeldete Fehlerstellen (server/errors.ts) und liefert die Dateien nicht aus
+    sourcemap: mode !== 'offline' && 'hidden',
     outDir: mode === 'offline' ? 'dist-offline' : 'dist',
     // Offline: kleine Waffensymbole einbetten (spart Dateien, siehe oben)
     assetsInlineLimit: mode === 'offline' ? 8192 : 4096,

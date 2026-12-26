@@ -15,6 +15,8 @@ function offlineInfo(): LegalInfo {
     replayDays: 0,
     sessionDays: 0,
     guestDays: 0,
+    backupDays: 0,
+    errorDays: 0,
     voiceHosts: [],
   };
 }

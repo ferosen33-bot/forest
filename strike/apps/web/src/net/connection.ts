@@ -387,7 +387,7 @@ export class OnlineConnection implements GameConnection {
       this.away = true;
       if (this.left) return;
       if (LOST.has(code)) void this.rejoin(error);
-      else this.setStatus('disconnected', code === CloseCode.CONSENTED ? reason || 'Vom Server beendet' : error || `Verbindung getrennt (Code ${code})`);
+      else this.setStatus('disconnected', code === CloseCode.CONSENTED ? reason || 'Vom Server beendet' : code === CloseCode.WITH_ERROR ? 'Dieses Match musste wegen eines Serverfehlers beendet werden. Es zählt nicht.' : error || `Verbindung getrennt (Code ${code})`);
     });
     // Ein Fehler beendet die Verbindung nicht von selbst; tut er es doch, folgt onLeave
     room.onError((code: number, message?: string) => {

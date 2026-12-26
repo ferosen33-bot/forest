@@ -1,5 +1,6 @@
 import { Room, type AuthContext, type Client, matchMaker } from '@colyseus/core';
 import { BOMB_MAPS, isMapId, rankFor } from '@strike/shared';
+import { roomError } from '../errors';
 import { getContext } from '../ctx';
 import { DEFAULT_MM, findMatches, rankedBlock, windowFor, type GroupTicket, type MatchmakingOptions, type Proposal, type QueueEntry } from '../matchmaking';
 import type { RosterSeat } from './MatchRoom';
@@ -32,6 +33,10 @@ export class QueueRoom extends Room {
   private inCheck = new Map<string, string>(); // sessionId → check id
   private mm: MatchmakingOptions = DEFAULT_MM;
   private seq = 0;
+
+  override onUncaughtException(e: Error, method: string) {
+    roomError(getContext().errors, 'warteschlange', e, method);
+  }
 
   override onCreate() {
     const c = getContext();

@@ -1,5 +1,6 @@
 import { GUEST_TTL, SESSION_TTL } from './auth';
-import { replayLimits } from './store';
+import { backupState } from './backup';
+import { ERROR_DAYS, replayLimits } from './store';
 import { iceServers } from './voice';
 
 /**
@@ -14,6 +15,10 @@ export interface LegalInfo {
   replayDays: number;
   sessionDays: number;
   guestDays: number;
+  /** So viele Tage bleiben Sicherungskopien der Datenbank liegen (0 = keine eingerichtet) */
+  backupDays: number;
+  /** So lange bleiben Fehlermeldungen nach dem letzten Auftreten gespeichert */
+  errorDays: number;
   /** Rechner, über die der Sprachchat seine Verbindung aufbaut (nur Namen, ohne Zugangsdaten) */
   voiceHosts: string[];
 }
@@ -37,6 +42,8 @@ export function legalInfo(env: NodeJS.ProcessEnv = process.env): LegalInfo {
     replayDays: replayLimits().days,
     sessionDays: SESSION_TTL / day,
     guestDays: GUEST_TTL / day,
+    backupDays: backupState(env)?.days ?? 0,
+    errorDays: ERROR_DAYS,
     voiceHosts: [...new Set(hosts)],
   };
 }

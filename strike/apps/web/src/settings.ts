@@ -189,6 +189,8 @@ export interface Settings {
   musicVolume: number;
   /** Textchat: alles, nur das eigene Team oder gar nichts anzeigen */
   textChat: 'all' | 'team' | 'off';
+  /** Abstürze ohne Namen an den Spielserver melden (errors.ts) */
+  errorReports: boolean;
   /** Team-Sprachchat: Push-to-Talk, Sprachaktivierung oder aus */
   voiceMode: 'ptt' | 'open' | 'off';
   /** Lautstärke der Mitspieler 0..1 */
@@ -257,6 +259,7 @@ export const DEFAULT_SETTINGS: Settings = {
   radioText: true,
   musicVolume: 0.45,
   textChat: 'all',
+  errorReports: true,
   voiceMode: 'ptt',
   voiceVolume: 0.9,
   micGain: 1,

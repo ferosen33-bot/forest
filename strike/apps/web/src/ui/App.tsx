@@ -28,6 +28,7 @@ import { AdminScreen } from "./screens/AdminScreen";
 import { LEGAL_TITLE, LegalLinks, LegalScreen, type LegalPage } from "./screens/LegalScreen";
 import { StartNotice } from "./StartNotice";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { errorPlace } from "../errors";
 import { noticeSeen } from "../legal";
 import { GroupBox } from "./GroupBox";
 import { group } from "../net/group";
@@ -119,6 +120,8 @@ function Shell() {
     error: (text) => setToast({ text }),
     info: (text) => setToast({ text, info: true }),
   };
+
+  useEffect(() => void (errorPlace.screen = screen), [screen]);
 
   // Gruppe und Ranked-Suche laufen unabhängig vom gerade offenen Bildschirm
   const search = ranked.use().q;
