@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Panel } from '../common';
 import type { Nav } from '../App';
 
@@ -184,6 +185,24 @@ function CreditTable({ rows }: { rows: typeof WEAPONS }) {
   );
 }
 
+/** Lizenztexte der gebündelten Bibliotheken; die Datei entsteht beim Bauen (vite.config.ts) und wird erst beim Aufklappen geladen */
+function LibraryLicenses() {
+  const [text, setText] = useState('');
+  const load = () => {
+    if (text) return;
+    fetch(`${import.meta.env.BASE_URL}assets/bibliotheken.txt`)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then(setText)
+      .catch(() => setText('Die Datei assets/bibliotheken.txt ließ sich nicht laden.'));
+  };
+  return (
+    <details onToggle={load} data-testid="lib-licenses">
+      <summary>Alle Lizenztexte</summary>
+      <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 360, overflow: 'auto' }}>{text || 'Wird geladen …'}</pre>
+    </details>
+  );
+}
+
 export function CreditsScreen({ nav }: { nav: Nav }) {
   return (
     <Panel title="Credits & Lizenzen" wide onBack={() => nav.go('menu')}>
@@ -228,13 +247,9 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         </p>
         <h3>Programmbibliotheken</h3>
         <p className="hint">
-          three.js, React, Colyseus, postprocessing, N8AO, fflate und weitere freie Bibliotheken (MIT, ISC, Zlib und ähnliche).{' '}
-          {import.meta.env.PROD && (
-            <a href={`${import.meta.env.BASE_URL}assets/bibliotheken.txt`} target="_blank" rel="noopener noreferrer" data-testid="lib-licenses">
-              Alle Lizenztexte
-            </a>
-          )}
+          three.js, React, Colyseus, postprocessing, N8AO, fflate und weitere freie Bibliotheken (MIT, ISC, Zlib, Schriften OFL).
         </p>
+        {import.meta.env.PROD && <LibraryLicenses />}
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Skelett und Animationen der Figuren: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>

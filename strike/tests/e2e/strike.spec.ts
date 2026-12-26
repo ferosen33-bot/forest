@@ -169,6 +169,10 @@ test('Credits nennen die CC-BY-Autoren der Modelle und Geräusche', async ({ pag
   for (const a of ['DJMaesen', 'fps AK animated', 'Arms throwing']) await expect(c).toContainText(a);
   await expect(c).toContainText('jmarcos28');
   await expect(c).toContainText('blueskinrulez');
+  // Lizenztexte der Programmbibliotheken: entstehen beim Bauen, erscheinen beim Aufklappen
+  const libs = page.getByTestId('lib-licenses');
+  await libs.locator('summary').click();
+  for (const t of ['three - ', 'postprocessing - ', '@colyseus/sdk - ', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE']) await expect(libs).toContainText(t);
   await page.click('[data-testid=back]');
   await expect(page.getByTestId('main-menu')).toBeVisible();
 });
