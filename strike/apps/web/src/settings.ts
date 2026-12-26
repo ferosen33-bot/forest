@@ -278,7 +278,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   radarZoom: 1.9,
   radarRotate: true,
-  perfOverlay: true,
+  perfOverlay: false,
   netOverlay: false,
   viewmodelFov: 68,
   viewmodelX: 0,

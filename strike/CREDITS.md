@@ -16,6 +16,10 @@ Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Daz
 - Glas-, Eis-, Neon-, Gitter- und Warnstreifen-Texturen
 - Explosionen, UI- und Zombie-Geräusche
 
+Eigene Bilder aus Skripten dieses Repositorys (kein fremdes Material außer der Schrift Chakra Petch): die Lacke für Waffen,
+Handschuhe und Kleidung samt Kistenklappen (`tools/skins/`), Markenzeichen, Programmsymbole, Erfolgssymbole und Shop-Bilder
+(`tools/store/`; Szenen und Figuren darin sind mit der Spielgrafik gerechnet und zeigen die unten genannten Modelle).
+
 ## Schriften (SIL Open Font License 1.1)
 
 | Schrift | Autor | Quelle | Lizenz |
@@ -30,6 +34,10 @@ Lizenztext: https://openfontlicense.org
 
 Der Build schreibt die Lizenztexte aller eingebauten Bibliotheken (three.js, React, Colyseus, postprocessing, N8AO, fflate und deren
 Abhängigkeiten) nach `assets/bibliotheken.txt`; im Spiel verlinkt unter „Credits“.
+
+Das Windows-Programm (`desktop/`) enthält zusätzlich Electron (MIT; Lizenztexte von Electron und Chromium liegen als `LICENSE` und
+`LICENSES.chromium.html` bei), steamworks.js von ceifa (MIT; `LICENSE.steamworks.js.txt`) und `steam_api64.dll` von Valve (nach den
+Bedingungen des Steamworks SDK mit dem Spiel weitergebbar).
 
 ## Texturen – Poly Haven (https://polyhaven.com, CC0)
 
@@ -372,9 +380,9 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Explosionen (Druckwelle) | „explosion_high_to_low_2.wav“ (402005); „explosion_mid_fuse_1.wav“ (402011) | eardeer | CC BY 3.0 |
 | Brandgranate | „Designed Fire - Impacts - Complex“ (421881) | GregorQuendel | CC BY 3.0 |
 | Rauchgranate, Feuer löschen, Bewässerungsnebel (Terrarium) | „Hissing.m4a“ (415287) | TheScarlettWitch89 | CC BY 3.0 |
-| Terrarium: Schott fährt | „Estlack_liftB_4.aif“ (118718) | estlacksensory | CC BY 3.0 |
+| Terrarium: Schott fährt; Kiste öffnen: Deckel | „Estlack_liftB_4.aif“ (118718) | estlacksensory | CC BY 3.0 |
 | Ironworks: Rolltor klappert durch die Schiene | „Opening Garage Doors.wav“ (101480) | earthsounds | CC BY 3.0 |
-| Terrarium: Schott schlägt zu | „big-gate-close.wav“ (339369) | newagesoup | CC BY 3.0 |
+| Terrarium: Schott schlägt zu; Kiste öffnen: aufsetzen | „big-gate-close.wav“ (339369) | newagesoup | CC BY 3.0 |
 | Terrarium: Bewässerungsnebel | „porto_morning_lawn_sprinklers_09.wav“ (75972) | mhusinsky | CC BY 3.0 |
 | Terrarium: Insekten im Regenwald | „Insecte-amb nuit(st).aif“ (34647) | roubignolle | CC BY 3.0 |
 | Terrarium: Regenwald | „friofrioamazonas.mp3“ (13738) | reinsamba | CC BY 3.0 |
@@ -406,7 +414,7 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Terrarium: Vogelstimmen | „Forest Birds singing“ (427085) | Maxyspb | CC0 |
 | Terrarium: Vogelstimmen | „SOKOLOFF_Anastasia_2018_Birds.wav“ (426953) | iut_Paris8 | CC0 |
 | Last Train: Dampfpfeife der Lok | „Steam Whistle.mp3“ (71778) | Bidone | CC0 |
-| Last Train und Outbreak: Tor bricht auf, Container schlägt auf, Seil reißt; Terrarium: Schott schlägt zu | „Steel_Disk_Bang_Multiple.wav“ (340583); „Steel_On_Steel_Impacts_Many.wav“ (340493); „Steel_Disk_Scrape_3.wav“ (340606) | mickyman5000 | CC0 |
+| Kiste öffnen; Last Train und Outbreak: Tor bricht auf, Container schlägt auf, Seil reißt; Terrarium: Schott schlägt zu | „Steel_Disk_Bang_Multiple.wav“ (340583); „Steel_On_Steel_Impacts_Many.wav“ (340493); „Steel_Disk_Scrape_3.wav“ (340606) | mickyman5000 | CC0 |
 | Outbreak: ächzende Brücke | „Moaning Chair.aif“ (175410) | Housed1J | CC0 |
 | Outbreak: ächzende Brücke; Terrarium: Schott | „cemeterygate16.aif“ (399449) | celadon_noise | CC0 |
 | Outbreak: ächzende Brücke | „rusty creak 1.wav“ (274085) | sforsman | CC0 |
@@ -426,10 +434,10 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Running with leather bag filled with rocks“ (391882) | Ephisus | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Metal sound 9 (knife unsheathed)“ (387957) | giddster | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „SFX_Steps_Gravel_Run.wav“ (401346); „Footstep_Metal_1.wav“ (421134); „Jump_Metal_1.wav“ (421141); „Footstep_Metal_Crouch_1.wav“ (421147) | GiocoSound | CC0 |
-| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „pressing a light toggle switch“ (249931) | hintringer | CC0 |
+| Kiste öffnen: Ringe rasten; Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „pressing a light toggle switch“ (249931) | hintringer | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Bone break/crack 4“ (395423) | ihitokage | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Footsteps_Stone_2.wav“ (422756); „Footsteps_Stone_4.wav“ (422762) | KieranKeegan | CC0 |
-| Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac“ (405043) | kyles | CC0 |
+| Kiste öffnen: Riegel; Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac“ (405043) | kyles | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Anvil - Lokomo A 100 kg - Hammer on back 1 time short“ (386100); „Anvil - Lokomo A 100 kg - Hammer on back 1 time short and bright“ (386106); „Anvil - Lokomo 125 kg - Hammer on 16mm steel 1 times short“ (386109); „Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time“ (386111); „Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short v2“ (386114); „Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time“ (386129); „Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time short“ (386130) | ldezem | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „shotgun sounds“ (145209) | lensflare8642 | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Tiny Hammer on Stone.wav“ (389692) | meggiepie | CC0 |

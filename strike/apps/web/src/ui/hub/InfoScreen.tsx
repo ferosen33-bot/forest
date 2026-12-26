@@ -24,7 +24,7 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
   ];
   return (
     <Panel title="Auskunft" onBack={() => nav.go('menu')} wide>
-      <div className="info" data-testid="info">
+      <div className="info-page" data-testid="info">
         <section>
           <h3>Was es hier gibt</h3>
           <ul className="info-places">

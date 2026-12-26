@@ -1,6 +1,7 @@
 /** Programmhülle: Einstellungen, Dateizugriff, Sicherheitsregeln, Steam (mit einem Ersatz für Steam) */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { readConfig, fileFor, policy, readPrefs, readSave, lobbyArg, groupCode, typeOf } = require('../app/config.cjs');
 const { startSteam, SteamLink, IDENTITY } = require('../app/steam.cjs');
@@ -133,4 +134,10 @@ test('Gruppe als Lobby: Ein Freund nimmt die Einladung an und bekommt den Code',
 test('Die Kennung im Schein passt zum Server', () => {
   const server = require('node:fs').readFileSync(path.join(__dirname, '../../apps/server/src/steam.ts'), 'utf8');
   assert.ok(server.includes(`STEAM_IDENTITY = '${IDENTITY}'`));
+});
+
+test('Programm und Spiel tragen dieselbe Version', () => {
+  const root = path.join(__dirname, '../..');
+  const game = /version: '([\d.]+)'/.exec(fs.readFileSync(path.join(root, 'packages/shared/src/config.ts'), 'utf8'))[1];
+  assert.equal(require('../package.json').version, game);
 });

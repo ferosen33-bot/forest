@@ -13,7 +13,7 @@ const steam: SteamVerify = async (t) => {
 };
 let server: ReturnType<typeof createGameServer>['server'];
 beforeAll(async () => {
-  server = createGameServer({ store: new MemoryStore(), authBurst: 1000, context: { steam } }).server;
+  server = createGameServer({ store: new MemoryStore(), authBurst: 1000, context: { steam }, corsOrigins: ['https://spiel.example'] }).server;
   await server.listen(PORT, '127.0.0.1');
 });
 afterAll(() => server.gracefullyShutdown(false));
@@ -44,6 +44,15 @@ describe('Steam-Anmeldung', () => {
     expect(b.data.user.id).not.toBe(a.data.user.id);
     expect((await api('/auth/steam', { ticket: 'gefälscht', name: 'X' })).status).toBe(401);
     expect((await api('/auth/login', { name: 'Nachteule', password: '' })).status).toBe(401);
+  });
+
+  it('das Windows-Programm darf immer mit dem Server sprechen, fremde Seiten nur, wenn sie eingetragen sind', async () => {
+    const origin = async (Origin: string, path: string) => (await fetch(`http://127.0.0.1:${PORT}${path}`, { headers: { Origin } })).headers.get('access-control-allow-origin');
+    for (const path of ['/api/health', '/matchmake/joinOrCreate/hub']) {
+      expect(await origin('app://strike', path)).toBe('app://strike');
+      expect(await origin('https://spiel.example', path)).toBe('https://spiel.example');
+      expect(await origin('https://fremd.example', path)).toBe('https://spiel.example');
+    }
   });
 
   it('zwei Anmeldungen zur selben Zeit ergeben ein Konto', async () => {

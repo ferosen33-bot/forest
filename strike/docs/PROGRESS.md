@@ -144,6 +144,27 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Mit Freunden im Claude-Artefakt (Host-Browser simuliert, Plattform-Kanal `room`/Presence, Lobby, Beitreten, Bots füllen auf, Wiederverbinden innerhalb 20 s) | ✅ / 🟡 | `friends.test.ts` (5 Tests: Beitritt, Eingaben bewegen den Spieler beim Host, Aussetzer/Wiederkehr, Paketgröße ≤ 4 KiB im vollen 5v5 – größtes 3,5 KB), E2E mit Kanal-Nachbildung (`?roommock`), Messung in zwei Browser-Tabs ohne 3D: 21 Snapshots/s, 400/400 Eingaben bestätigt, RTT 26 ms (0 ms Latenz) bzw. 155 ms (60 ms Latenz). **Nicht getestet: der echte Plattform-Kanal** (Latenz, Drosselung, Rechte von Gästen) – das geht nur im Artefakt mit zwei angemeldeten Personen |
 | Zuschauen nach dem Tod | 🟡 | implementiert, nicht getestet |
 
+## Insel, Kisten und Skins
+
+| Funktion | Status | Nachweis |
+| --- | --- | --- |
+| Begehbare Insel SIGNAL BAY statt Menü: Hafen, Platz mit Leuchtturm, Tore zu allen Karten, Stationen für Ranked, Unranked, Zombie Escape, Training, Grundkurs, Granaten, Rangliste, Profil, Aufzeichnungen, Waffenkammer, Depot, Atelier, Hafenbar (Freunde), Auskunft | ✅ | `hub.test.ts` (jede Station zu Fuß erreichbar), E2E „Basis …“ (anmelden, Tor benutzen, Match, zurück) |
+| Andere Spieler auf der Insel sehen, Gesten, Chat, Sprungstrecke mit Zeit | ✅ | `apps/server/test/hub.test.ts`, E2E mit zwei Browsern |
+| Gemeinsame Insel im Artefakt (ohne Server) | ✅ / 🟡 | `island.test.ts` mit nachgebildetem Live-Kanal; mit zwei echten Personen noch nicht ausprobiert |
+| Schnellwahl (M) und „Einfaches Menü“ für alle, die nicht laufen möchten | ✅ | E2E „Basis ohne Anmeldung …“ |
+| Kisten: durch Spielen verdient, Chancen sichtbar, Ziehung mit Konto auf dem Server, Garantie nach neun Kisten, Splitter | ✅ | `items.test.ts` (200.000 Ziehungen gegen die angezeigten Chancen), E2E „Kisten …“ (mit und ohne Konto) |
+| 24 Waffenlacke, 9 Handschuhe, 7 Kleidungen in 2048 × 2048 mit Relief, Rauheit, Metall und Leuchten | 🔎 | jeder Lack auf Waffen, Handschuhen und Figuren per Screenshot geprüft; E2E prüft Anlegen und Tragen im Spiel |
+| Andere sehen nur Gegenstände, die man besitzt (Server prüft) | ✅ | `apps/server/test/items.test.ts` |
+
+## Windows-Programm und Steam
+
+| Funktion | Status | Nachweis |
+| --- | --- | --- |
+| Windows-Programm (Electron), Vollbild, Spielstanddatei, `strike.json` | ✅ | `desktop/test/config.test.cjs`; GitHub-Lauf auf `windows-latest` startet die fertige `PROJECT STRIKE.exe` und prüft Titelbild und Insel (dort ohne Grafikkarte, also ohne Aussage zur Bildrate) |
+| Anmeldung über Steam | 🟡 | `steam.test.ts` mit nachgebildeter Antwort von Valve; **mit echtem Steam nicht getestet**, dafür braucht es eine App-Nummer |
+| 18 Erfolge, Gruppen-Einladung, Beitritt über Freunde, Statusanzeige | 🟡 | `achievements.test.ts` und `config.test.cjs` mit einem Ersatz für Steam; mit echtem Steam nicht getestet |
+| Shop-Bilder, Texte, Erfolgssymbole, Upload-Skripte | 🔎 | Bilder angesehen; Hochladen braucht das Partnerkonto |
+
 ## Inhalte
 
 | Funktion | Status | Nachweis |

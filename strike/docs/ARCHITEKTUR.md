@@ -217,6 +217,29 @@ JavaScript nutzt je Prozess nur einen Kern. `WORKERS` startet deshalb Arbeitspro
 - **Sicherungskopien** (`deploy/sicherung.sh`): `deleted_accounts` (Migration 008) merkt sich nur die Kennung gelöschter Konten für 120 Tage,
   damit eine eingespielte Sicherung sie nicht zurückholt.
 
+## Insel, Kisten und Steam
+
+- **Insel statt Menü** (`mode: 'hub'`, Map `hub`, nicht in `MAPS`): Nach dem Titelbild lädt `Game` dieselbe Spielwelt wie im Match, nur
+  mit Schulterkamera, ohne Waffen und ohne Schaden. `HubMode` (Simulation) kennt die Stationen aus `packages/shared/src/maps/`; steht
+  jemand davor, zeigt das HUD die Taste, und die Oberfläche öffnet den passenden Modus. Schnellwahl (`M`) führt ohne Weg überall hin.
+  Wer kein Gehen möchte, nimmt „Einfaches Menü“ (`home: 'menu'`), es zeigt dieselben Bildschirme.
+- **Andere Spieler auf der Insel**: online ein eigener Colyseus-Raum mit der normalen Simulation, im Artefakt der Live-Kanal der Plattform
+  (`net/island.ts`), sonst ist man allein, und das steht auch da. Es gibt keine Bots auf der Insel.
+- **Kisten** (`packages/shared/src/items.ts`): Ein Match füllt den Nachschub, ein voller Balken gibt eine Marke, eine Marke öffnet eine
+  Kiste eigener Wahl. Gezogen wird auf dem Server (`apps/server`, Tabellen aus der Migration), ohne Konto auf dem Gerät. Die Chancen
+  stehen in der Kiste und kommen aus derselben Tabelle wie die Ziehung. Neues kommt vor Doppeltem, spätestens die zehnte Kiste
+  enthält etwas Episches oder Besseres, Doppeltes wird zu Splittern, aus denen man Fehlendes baut. Es gibt keinen Kauf mit Geld.
+- **Lacke** (`tools/skins/`, `render/paints.ts`): Farbe in 2048 × 2048, dazu Relief, Rauheit, Metall und Leuchten in einem gepackten Bild. Der
+  Shader legt sie dreiseitig über das Originalmodell, dessen Kratzer und Kanten sichtbar bleiben. Handschuhe und Kleidung nutzen
+  dieselben Bilder; die Obergrenze von 16 Texturen je Material ist ausgeschöpft, weitere passen nicht.
+- **Windows-Programm** (`desktop/`, Electron): lädt den normalen Web-Build aus dem Programmordner über `app://strike/`. Die Seite läuft
+  abgeschottet (kein Node, `contextIsolation`, Inhaltsrichtlinie mit Prüfsumme für das eine Skript in `index.html`) und spricht über
+  `preload.cjs` nur wenige feste Befehle. `strike.json` nennt App-Nummer und Server. `desktop/` gehört nicht zu den Workspaces, damit niemand
+  sonst Electron herunterlädt.
+- **Steam** (`desktop/app/steam.cjs`): Das Programm holt ein Ticket, der Server lässt es von Valve prüfen (`AuthenticateUserTicket`, Schlüssel nur auf
+  dem Server) und legt beim ersten Mal ein Konto mit der Steam-ID an. Erfolge folgen allein aus der Laufbahn (`achievements.ts`);
+  Einladungen laufen über eine Lobby je Gruppe, die nur den Gruppencode trägt.
+
 ## Sicherheit und Grenzen des Anti-Cheats
 
 Umgesetzt: autoritativer Server (Bewegung, Schüsse, Schaden, Munition, Käufe, Regeln), Eingabevalidierung,

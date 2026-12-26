@@ -27,6 +27,12 @@
 | Unit | Vitest | `packages/shared/test/holdPosts.test.ts` | Eckposten der Verteidiger auf jeder Bombenkarte, Verteilung und Blickrichtung, Nachladen hinter der Ecke, Stehenbleiben und Zielen bei gehörtem Gegner |
 | Unit | Vitest | `apps/web/test/gardenHouses.test.ts` | Terrarium: eigene Hausformen nur dort, Scheibe hinter jeder Blende, nichts steht in Körperhöhe zu weit vor, sichtbare Größe von Trögen und Felsen gleich ihrer Kollision, Angriffswege durch Palmenhaus und Wüstenhaus, Spritzer der Wasserfälle |
 | Unit | Vitest | `apps/web/test/terrarium.test.ts`, `places.test.ts` | Schottflügel schließen im Bild lückenlos und zeitgleich mit den Regeln, Magnetbahn fährt frei; jeder Ort jeder Map lässt sich zeichnen, alle Schilder vorhanden |
+| Unit | Vitest | `packages/shared/test/hub.test.ts` | Insel: jede Station zu Fuß erreichbar, Schnellreise setzt frei auf den Boden, niemand wird verletzt, ins Wasser gefallen heißt zurück an Land, Sprungstrecke mit Zeit |
+| Unit | Vitest | `packages/shared/test/items.test.ts`, `achievements.test.ts` | Kisten: gezogene gegen angezeigte Chancen (200.000 Kisten), Garantie, Doppeltes, Splitter, Nachschub; Grenzen der 18 Erfolge |
+| Integration | Vitest + echter Colyseus-Server (und PostgreSQL) | `apps/server/test/hub.test.ts`, `items.test.ts`, `steam.test.ts` | Insel mit zwei Spielern und festen Plätzen; Kisten über HTTP, andere sehen nur, was man besitzt; Anmeldung über Steam mit nachgebildeter Antwort von Valve (gleichzeitig, falscher Schein, Löschen) |
+| Unit | Vitest | `apps/web/test/island.test.ts`, `desktop.test.ts` | Gemeinsame Insel im Artefakt (Folgen, Verabschieden, Begrenzung fremder Angaben); Spielstanddatei des Windows-Programms |
+| Unit | node --test | `desktop/test/config.test.cjs` (`cd desktop && npm test`) | Windows-Programm: `strike.json`, Dateizugriff nur im Spielordner, Inhaltsrichtlinie, Fenster- und Spielstanddatei, Steam (Name, Ticket, Erfolge, Einladung, Beitritt) mit einem Ersatz für Steam, gleiche Version wie das Spiel |
+| Programmstart | GitHub Actions, `windows-latest` | `.github/workflows/strike-windows.yml` | baut das Windows-Programm, startet die fertige `PROJECT STRIKE.exe --selbsttest=<Ordner>`, geht vom Titelbild auf die Insel und fällt durch, wenn das Bild leer ist oder eine Datei fehlt; Bilder und Programm hängen am Lauf |
 | Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
 | Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
 

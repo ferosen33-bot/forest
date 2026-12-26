@@ -73,7 +73,7 @@ Datenschutzerklärung (`https://<domain>/`, unten „Datenschutz“).
 | Library Logo | `logo.png` | 1280 breit, durchsichtig |
 | Shortcut Icon | `symbol-512.png` | 512 × 512 |
 | App Icon | `symbol-184.jpg` | 184 × 184 |
-| Screenshots | `bild-01.jpg` … | 1920 × 1080 |
+| Screenshots | `bild-01.jpg` bis `bild-08.jpg` (aus dem laufenden Spiel) | 1920 × 1080 |
 
 Steam verlangt außerdem einen **Trailer** (1920 × 1080, 30 oder 60 Bilder je Sekunde, H.264, mindestens 5000 kbit/s). Er soll echtes
 Spielgeschehen zeigen und muss deshalb auf einem Rechner mit Grafikkarte aufgenommen werden, zum Beispiel mit Windows

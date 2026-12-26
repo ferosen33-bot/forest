@@ -18,6 +18,9 @@ import type { ReportStatus, Store, User } from './store';
 import { AIM, calibrationTable, scoreOf } from './anticheat';
 import { voiceLimiter } from './voice';
 
+/** So meldet sich das Windows-Programm (desktop/). Es ist immer erlaubt: Anmeldungen laufen über Token, nicht über Cookies. */
+const PROGRAM = 'app://strike';
+
 export interface GameServerOptions {
   store: Store;
   context?: Partial<ServerContext>;
@@ -66,6 +69,16 @@ export function createGameServer(o: GameServerOptions) {
     return u;
   }
 
+  // Colyseus erlaubt sonst von sich aus jede fremde Seite, auch für die Raumsuche. Wer nicht auf der Liste steht, bekommt einen
+  // anderen Namen genannt, und der Browser verwirft die Antwort.
+  const origins = o.corsOrigins?.length ? new Set([...o.corsOrigins, PROGRAM]) : null;
+  if (origins) {
+    matchMaker.controller.getCorsHeaders = (h) => {
+      const from = h.get('origin') ?? '';
+      return { 'Access-Control-Allow-Origin': origins.has(from) ? from : o.corsOrigins![0], Vary: 'Origin' };
+    };
+  }
+
   const { server, transport } = roomServer({
     ...(pool && { presence: pool.presence, driver: pool.driver, selectProcessIdToCreateRoom: async (name: string) => pool.pick(name), beforeListen: () => pool.start() }),
     express: (app) => {
@@ -73,8 +86,7 @@ export function createGameServer(o: GameServerOptions) {
       app.disable('x-powered-by');
       app.use((req, res, next) => {
         const origin = req.headers.origin;
-        const allowed = o.corsOrigins?.length ? o.corsOrigins : null;
-        if (origin && (!allowed || allowed.includes(origin))) {
+        if (origin && (!origins || origins.has(origin))) {
           res.setHeader('Access-Control-Allow-Origin', origin);
           res.setHeader('Vary', 'Origin');
           res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');

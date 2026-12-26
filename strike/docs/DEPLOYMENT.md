@@ -113,7 +113,7 @@ Der Reiter „Konten“ kann außerdem ein Konto umbenennen und eine Chatsperre 
 | `ALLOW_MEMORY_STORE` | – | `1` erlaubt Produktion ohne DB (nur für Tests/Demos, Daten flüchtig) |
 | `NODE_ENV` | – | `production` aktiviert die DB-Pflicht (`npm start` setzt es) |
 | `WEB_DIST` | `apps/web/dist` | Pfad des gebauten Clients |
-| `CORS_ORIGINS` | – | Komma-Liste erlaubter Ursprünge, falls Client und Server auf verschiedenen Domains liegen |
+| `CORS_ORIGINS` | – | Komma-Liste erlaubter Ursprünge, falls Client und Server auf verschiedenen Domains liegen. Leer: jede Seite darf anfragen. Das Windows-Programm (`app://strike`) ist immer erlaubt |
 | `TRUST_PROXY` | – | `1` hinter einem Reverse-Proxy (korrekte Client-IP für Rate-Limits) |
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
 | `WORKERS` | `0` | Arbeitsprozesse für Matches: `auto` = Kerne minus einen (mindestens 1), eine Zahl = genau so viele, `0` = alles in einem Prozess. Jeder braucht rund 350–390 MB Arbeitsspeicher (gemessen mit 5–10 laufenden Matches). `/api/health` zeigt, wie viele laufen |
@@ -133,6 +133,7 @@ Der Reiter „Konten“ kann außerdem ein Konto umbenennen und eine Chatsperre 
 
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL` | – | Betreiber für Impressum und Datenschutzerklärung (Anschrift: Zeilen mit `;` trennen). Erst wenn alle drei gesetzt sind, zeigt das Spiel ein Impressum; vorher steht dort „noch nicht eingetragen“ und der Server warnt beim Start in Produktion |
 | `OPERATOR_PHONE`, `OPERATOR_HOSTING` | – | Optional: Telefonnummer; Name und Ort des Hosters für die Datenschutzerklärung |
+| `STEAM_APP_ID`, `STEAM_WEB_KEY` | – | Anmeldung über Steam: App-Nummer und „Publisher Web API Key“ aus dem Steam-Partnerbereich. Nur mit beiden Werten ist sie eingeschaltet. Der Schlüssel bleibt auf dem Server und steht in keinem Protokoll. Weg dorthin: [`STEAM.md`](STEAM.md) |
 
 Client (Build-Zeit): `VITE_SERVER_URL` – nur nötig, wenn der Client **nicht** vom Gameserver selbst ausgeliefert wird
 (z. B. CDN). Enthält keine Geheimnisse. Es gibt keine Secrets im Frontend.

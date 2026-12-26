@@ -540,12 +540,12 @@
 }
 
 /* ------------------------------------------------------------------ Auskunft */
-.info {
+.info-page {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr);
   gap: 28px;
 }
-.info h3 {
+.info-page h3 {
   margin-top: 0;
 }
 .info-places {
@@ -597,7 +597,7 @@
   font: 600 13px var(--display);
   background: rgba(255, 255, 255, 0.13);
 }
-.info .legal-links {
+.info-page .legal-links {
   margin-top: 14px;
 }
 .group-screen {
@@ -606,7 +606,7 @@
   gap: 12px;
 }
 @media (max-width: 860px) {
-  .info,
+  .info-page,
   .hub-menu {
     grid-template-columns: 1fr;
   }

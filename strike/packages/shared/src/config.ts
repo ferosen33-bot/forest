@@ -6,7 +6,7 @@ export const GAME = {
   /** Arbeitsname – überall im UI aus dieser Konstante gelesen. */
   name: 'PROJECT STRIKE',
   shortName: 'STRIKE',
-  version: '0.1.0',
+  version: '0.9.0',
   /** Feste Simulationsrate (Server und Client-Prediction). */
   tickRate: 64,
   /** Snapshots pro Sekunde an die Clients (jeder 2. Tick). */

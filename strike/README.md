@@ -1,6 +1,7 @@
 # PROJECT STRIKE
 
-Browserbasierter taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Wettrüsten, Zombie Escape) mit autoritativem Gameserver.
+Taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Wettrüsten, Zombie Escape) mit autoritativem Gameserver, im Browser und als
+Windows-Programm. Statt eines Menüs gibt es die begehbare Insel SIGNAL BAY; Kisten, Lackierungen und Kleidung verdient man durchs Spielen.
 Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel und Figuren-Animationen stammen aus CC0-Quellen, Geräusche aus CC0- und CC-BY-3.0-Aufnahmen, Figuren, Waffen und einige Pflanzen von Sketchfab-Autoren unter CC BY 4.0 (Namensnennung im Menü „Credits“); die vollständige Liste steht in [CREDITS.md](CREDITS.md).
 
 > Der Name ist ein Arbeitstitel und zentral in `packages/shared/src/config.ts` (`GAME.name`) konfigurierbar.
@@ -85,6 +86,16 @@ ALLOW_MEMORY_STORE=1 npm start     # ohne DB; mit DATABASE_URL entfällt ALLOW_M
 Granatenübung, Offline-Bots und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
 Online-Modi, Konten und Ranglisten sind dort ausgeblendet (nicht nur deaktiviert).
 
+### Windows-Programm und Steam
+
+```bash
+npm ci && npm run build -w @strike/web
+cd desktop && npm ci && node build.mjs     # → desktop/dist/PROJECT STRIKE-win32-x64/PROJECT STRIKE.exe
+```
+
+Ohne eigenen Bau: GitHub → *Actions → PROJECT STRIKE (Windows)* → neuester Lauf → **PROJECT-STRIKE-Windows**. Der Weg bis zur
+Veröffentlichung auf Steam steht Schritt für Schritt in [`docs/STEAM.md`](docs/STEAM.md).
+
 ## Skripte
 
 | Befehl | Zweck |
@@ -119,6 +130,8 @@ strike/
                     Maps, Simulation (Bombe/Zombie/Training), Bots, Netzwerkprotokoll, Wertung
   apps/server       Colyseus-Gameserver + REST-API (Auth, Statistiken, Rangliste, Serverliste), PostgreSQL
   apps/web          Client: Three.js-Renderer, Vorhersage/Interpolation, WebAudio, React-UI
+  desktop           Windows-Programm (Electron) mit Steam-Anbindung, eigene package.json; steam/ enthält alles für die Partnerseite
+  tools             Skripte für Modelle, Licht, Klänge, Lackierungen, Shop-Bilder
   tests/e2e         Playwright-Tests
   docs/             Fortschritt, Architektur, Testplan, Deployment
 ```

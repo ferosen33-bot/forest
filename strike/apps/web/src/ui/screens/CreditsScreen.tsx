@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { desktop } from '../../desktop';
 import { Panel } from '../common';
 import type { Nav } from '../App';
 
@@ -148,9 +149,9 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Schwerer Zombie', 'SRSFX_LargeBeast_LongGrunts.wav', 'StephenSaldanha', 'https://freesound.org/s/186673/'],
   ['Zombie-Knurren (hoch)', 'Creature2.mp3', 't000lish', 'https://freesound.org/s/126731/'],
   ['Zombie stirbt', 'Dying Breath', 'qubodup', 'https://freesound.org/s/169747/'],
-  ['Schott fährt (Terrarium)', 'Estlack_liftB_4.aif', 'estlacksensory', 'https://freesound.org/s/118718/'],
+  ['Schott fährt (Terrarium), Kistendeckel', 'Estlack_liftB_4.aif', 'estlacksensory', 'https://freesound.org/s/118718/'],
   ['Rolltor (Ironworks)', 'Opening Garage Doors.wav', 'earthsounds', 'https://freesound.org/s/101480/'],
-  ['Schott schlägt zu (Terrarium)', 'big-gate-close.wav', 'newagesoup', 'https://freesound.org/s/339369/'],
+  ['Schott schlägt zu (Terrarium), Kiste setzt auf', 'big-gate-close.wav', 'newagesoup', 'https://freesound.org/s/339369/'],
   ['Bewässerung (Terrarium)', 'porto_morning_lawn_sprinklers_09.wav', 'mhusinsky', 'https://freesound.org/s/75972/'],
   ['Insekten im Regenwald (Terrarium)', 'Insecte-amb nuit(st).aif', 'roubignolle', 'https://freesound.org/s/34647/'],
   ['Regenwald (Terrarium)', 'friofrioamazonas.mp3', 'reinsamba', 'https://freesound.org/s/13738/'],
@@ -250,6 +251,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           three.js, React, Colyseus, postprocessing, N8AO, fflate und weitere freie Bibliotheken (MIT, ISC, Zlib, Schriften OFL).
         </p>
         {import.meta.env.PROD && <LibraryLicenses />}
+        {desktop && <p className="hint">Windows-Programm: Electron und steamworks.js (MIT), Chromium, Steamworks SDK (Valve). Die Lizenztexte liegen im Programmordner.</p>}
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Skelett und Animationen der Figuren: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>

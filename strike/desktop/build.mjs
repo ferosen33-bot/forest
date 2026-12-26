@@ -66,6 +66,7 @@ await flipFuses(exe, {
 // Nur Deutsch und Englisch: Die übrigen Sprachdateien von Chromium (Menüs, die es hier nicht gibt) entfallen
 const locales = path.join(out, 'locales');
 for (const f of readdirSync(locales)) if (!/^(de|en-US)\.pak$/.test(f)) rmSync(path.join(locales, f));
+cpSync(path.join(here, 'node_modules/steamworks.js/LICENSE'), path.join(out, 'LICENSE.steamworks.js.txt'));
 rmSync(work, { recursive: true, force: true });
 
 const size = (d) => readdirSync(d, { withFileTypes: true, recursive: true }).reduce((n, f) => n + (f.isFile() ? statSync(path.join(f.parentPath, f.name)).size : 0), 0);
