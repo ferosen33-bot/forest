@@ -8,6 +8,7 @@ import type { MatchResult } from '@strike/shared';
 import { GONE, PgStore } from '../src/store';
 import { accountScenario } from './accountScenario';
 import { fullSeason } from './fullSeason';
+import { moderationScenario } from './moderationScenario';
 import { seasonScenario } from './seasonScenario';
 
 const url = process.env.DATABASE_URL_TEST;
@@ -88,6 +89,8 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     await store.recordAbandon(b.id);
     expect((await store.userById(b.id))?.abandons).toBe(1);
   });
+
+  it('Chatsperre, Umbenennen, Aufbewahrung der Chatzeilen', () => moderationScenario(store, 'Pg'));
 
   it('Meldungen speichern und neueste zuerst lesen (Migration 002)', async () => {
     const a = await store.createUser('PgMelder', null, true);

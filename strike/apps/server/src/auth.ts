@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Store, User } from './store';
+import { badName, staffName } from './wordfilter';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -33,6 +34,8 @@ export function validateName(name: unknown): string | null {
   if (!NAME_RE.test(n)) return 'Name: 3–16 Zeichen (Buchstaben, Ziffern, _ - .)';
   // Bots tragen das Präfix „BOT“ – Menschen dürfen sich nicht als Bot (oder umgekehrt) ausgeben.
   if (/^bot[\s_\-.]?/i.test(n)) return 'Namen mit „BOT“-Präfix sind Bots vorbehalten';
+  if (badName(n)) return 'Dieser Name ist nicht erlaubt';
+  if (staffName(n)) return 'Dieser Name ist dem Betreiber vorbehalten';
   return null;
 }
 
@@ -87,10 +90,11 @@ export class Auth {
 
   async login(name: unknown, pw: unknown) {
     if (typeof name !== 'string' || typeof pw !== 'string') throw new HttpError(400, 'Name und Passwort erforderlich');
-    const u = await this.store.userByName(name.trim());
+    // Hat der Betreiber den Namen geändert, gilt für die Anmeldung auch noch der alte
+    for (const u of [await this.store.userByName(name.trim()), await this.store.userByFormerName(name.trim())])
+      if (u?.passHash && (await verifyPassword(pw, u.passHash))) return this.issue(u, SESSION_TTL);
     // gleiche Fehlermeldung für unbekannten Namen und falsches Passwort
-    if (!u || !u.passHash || !(await verifyPassword(pw, u.passHash))) throw new HttpError(401, 'Name oder Passwort falsch');
-    return this.issue(u, SESSION_TTL);
+    throw new HttpError(401, 'Name oder Passwort falsch');
   }
 
   async guest(name: unknown) {

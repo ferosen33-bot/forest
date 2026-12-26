@@ -1,17 +1,17 @@
 import { EMBLEM_FRAMES, REWARD_BY_ID, SKIN_BY_ID } from '@strike/shared';
 import { useState } from 'react';
-import { isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REPORT_REASONS, TEAM_NAMES, parseRank, type ReportReasonId } from '@strike/shared';
+import { isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, TEAM_NAMES, parseRank } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
 import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { Button } from '../common';
+import { ReportButton } from './Report';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
   // letzte Server-Rückmeldung (z. B. „wurde gemeldet“), damit Melden nicht ins Leere geht
   const lastInfo = useHud(game.hud, (s) => [...s.chat].reverse().find((c) => !c.from && (c.kind === 'info' || c.kind === 'warn')));
-  const [reportFor, setReportFor] = useState<number | null>(null);
   const [sent, setSent] = useState<Set<number>>(new Set());
   if (!r) return null;
   const canReport = game.canReport;
@@ -59,32 +59,7 @@ export function ResultScreen({ game }: { game: Game }) {
                 <td>{p.mvps || ''}</td>
                 {canReport && (
                   <td className="report-cell">
-                    {p.id === r.you || p.bot ? null : sent.has(p.id) ? (
-                      <span className="muted small">gemeldet</span>
-                    ) : reportFor === p.id ? (
-                      <span className="report-pick" data-testid="report-pick">
-                        {(Object.keys(REPORT_REASONS) as ReportReasonId[]).map((k) => (
-                          <button
-                            key={k}
-                            className="btn ghost small"
-                            onClick={() => {
-                              game.report(p.id, k);
-                              setSent(new Set(sent).add(p.id));
-                              setReportFor(null);
-                            }}
-                          >
-                            {REPORT_REASONS[k]}
-                          </button>
-                        ))}
-                        <button className="btn ghost small" onClick={() => setReportFor(null)}>
-                          ✕
-                        </button>
-                      </span>
-                    ) : (
-                      <button className="btn ghost small" data-testid={`report-${p.id}`} onClick={() => setReportFor(p.id)} title="Spieler melden">
-                        Melden
-                      </button>
-                    )}
+                    {p.id !== r.you && !p.bot && <ReportButton game={game} pid={p.id} sent={sent.has(p.id)} onSent={() => setSent(new Set(sent).add(p.id))} />}
                   </td>
                 )}
               </tr>

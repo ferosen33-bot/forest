@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Server as HttpServer } from 'node:http';
@@ -32,6 +32,7 @@ export interface GameServerOptions {
   workers?: number;
 }
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -213,6 +214,7 @@ export function createGameServer(o: GameServerOptions) {
             abandons: u.abandons,
             recovery: !!u.recoveryHash,
             penalty: pen && pen.until > Date.now() ? { until: pen.until, reason: pen.reason } : null,
+            chatBan: u.chatUntil && u.chatUntil > Date.now() ? u.chatUntil : null,
             activeMatch: active,
             season: await ctx.store.season(),
             // Endränge vergangener Saisons (nur Rangname und Spiele – kein MMR)
@@ -279,7 +281,8 @@ export function createGameServer(o: GameServerOptions) {
             const ids = [...new Set(rows.map((r) => r.targetId).filter((x): x is string => !!x))];
             const penalties: Record<string, { until: number; reason: string; count: number } | null> = {};
             for (const id of ids) penalties[id] = await ctx.store.getPenalty(id);
-            res.json({ reports: rows, penalties, flagScore: AIM.flagScore });
+            const chatBans = Object.fromEntries((await ctx.store.chatBans(ids)).map((b) => [b.id, b.until]));
+            res.json({ reports: rows, penalties, chatBans, flagScore: AIM.flagScore });
           }),
         );
         app.post(
@@ -307,6 +310,37 @@ export function createGameServer(o: GameServerOptions) {
             // hours = 0 hebt eine Sperre auf (Ablauf sofort)
             const count = await ctx.store.setPenalty(userId, Date.now() + hours * 3600_000, reason);
             res.json({ ok: true, count });
+          }),
+        );
+        const target = async (req: Request) => {
+          requireAdmin(req);
+          const u = typeof req.body?.userId === 'string' && UUID.test(req.body.userId) ? await ctx.store.userById(req.body.userId) : null;
+          if (!u) throw new HttpError(404, 'Konto nicht gefunden');
+          return u;
+        };
+        app.post(
+          '/api/admin/chatban',
+          wrap(async (req, res) => {
+            const u = await target(req);
+            const hours = Number(req.body?.hours);
+            if (!Number.isFinite(hours) || hours < 0 || hours > 24 * 365) throw new HttpError(400, 'Ungültige Anfrage');
+            // hours = 0 hebt die Sperre auf; laufende Matches übernehmen sie innerhalb einer Minute
+            await ctx.store.setChatBan(u.id, Date.now() + hours * 3600_000);
+            res.json({ ok: true });
+          }),
+        );
+        app.post(
+          '/api/admin/rename',
+          wrap(async (req, res) => {
+            const u = await target(req);
+            for (let i = 0; i < 20; i++) {
+              const name = `Spieler${randomInt(10_000, 100_000)}`;
+              if (!(await ctx.store.rename(u.id, name))) continue;
+              console.log(`[admin] Name eines Kontos geändert: jetzt ${name}`);
+              res.json({ name });
+              return;
+            }
+            throw new HttpError(503, 'Kein freier Name gefunden');
           }),
         );
         // Spieler ohne Passwort und Code (oder mit Löschwunsch per E-Mail) können sich nur an den Betreiber wenden

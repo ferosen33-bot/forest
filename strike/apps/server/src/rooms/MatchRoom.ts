@@ -44,6 +44,7 @@ import {
 } from '@strike/shared';
 import { AimMonitor } from '../anticheat';
 import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } from '../voice';
+import { badName, cleanChat } from '../wordfilter';
 import { castVote, openVote, voteBlocked, voteResult, voteView, type Vote, type Voter } from '../votes';
 import { getContext } from '../ctx';
 import { abandonPenaltySeconds } from '../matchmaking';
@@ -109,6 +110,9 @@ interface ClientData {
 
 /** So viele Runden müssen gespielt sein, bevor ein vollständiges Team aufgeben kann */
 const SURRENDER_ROUNDS = 5;
+/** So viele Nachrichten mit gesperrten Wörtern sind je Match erlaubt, danach ist der Textchat des Spielers aus */
+const CHAT_STRIKES = 3;
+const remaining = (ms: number) => (ms > 48 * 3600_000 ? `${Math.ceil(ms / 86_400_000)} Tage` : ms > 5400_000 ? `${Math.ceil(ms / 3600_000)} Stunden` : `${Math.max(1, Math.ceil(ms / 60_000))} Minuten`);
 const OTHER_SESSION = 'Neue Verbindung desselben Kontos';
 
 /** Bisher über den Socket gesendete Bytes (einschließlich noch wartender). Ohne Socket-Zugriff 0 → keine Sendepause. */
@@ -213,6 +217,10 @@ export class MatchRoom extends Room {
   private votes: Vote[] = [];
   /** Antragsteller bzw. abgelehnter Antrag → frühester nächster Versuch (ms) */
   private voteWait = new Map<string, number>();
+  /** Chat dieses Matches: letzte Nachrichten (Beleg für Meldungen, nur im Speicher), gefilterte je Konto, Sperren durch den Betreiber */
+  private said: { userId: string; at: number; team: boolean; text: string }[] = [];
+  private strikes = new Map<string, number>();
+  private chatBans = new Map<string, number>();
   /** Aus diesem Match gewählte Konten */
   private banned = new Set<string>();
 
@@ -230,7 +238,7 @@ export class MatchRoom extends Room {
     this.rotationMaps = [...allowed];
     this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
     this.serverName = (typeof options.serverName === 'string' ? options.serverName : '').replace(/[^\p{L}\p{N} _\-.#!?'()]/gu, '').slice(0, 32).trim();
-    if (!this.serverName) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'casual' ? 'Unranked 5v5' : MODE_NAMES[this.modeId];
+    if (!this.serverName || badName(this.serverName)) this.serverName = this.ranked ? 'Ranked Match' : this.modeId === 'casual' ? 'Unranked 5v5' : MODE_NAMES[this.modeId];
     this.privateRoom = !!options.private;
     this.botFill = (this.teams5 || this.modeId === 'zombie') && options.botFill !== false;
     this.targetPerTeam = this.ranked ? c.rankedTeamSize : 5;
@@ -243,6 +251,7 @@ export class MatchRoom extends Room {
     this.lastNow = performance.now();
     this.setSimulationInterval(() => this.loop(), 1000 / GAME.tickRate);
     this.registerMessages();
+    this.clock.setInterval(() => void this.loadChatBans(), 60_000);
     await this.updateMeta(true);
   }
 
@@ -261,6 +270,8 @@ export class MatchRoom extends Room {
     this.rec = process.env.REPLAYS === '0' ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
     this.aim = this.sim.vis ? new AimMonitor(this.sim) : null;
     this.reported.clear();
+    this.said = [];
+    this.strikes.clear();
     if (this.aim) {
       const aim = this.aim;
       this.sim.onPlayerHit = (a, v, r, k, w) => aim.onHit(a, v, r, k, w);
@@ -320,6 +331,7 @@ export class MatchRoom extends Room {
     const data: ClientData = { pid: p.id, userId: auth.userId, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer(), group: auth.group?.id ?? this.roster.find((r) => r.userId === auth.userId)?.group };
     this.clientsBy.set(client.sessionId, data);
     void this.loadCareer(data);
+    void this.loadChatBans();
     c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
     this.sendInfo(client, p.id);
     client.send(MSG.ROSTER, data.rosterWire.write(this.sim.roster(p.team)));
@@ -350,13 +362,32 @@ export class MatchRoom extends Room {
     }
   }
 
+  /** Chatsperren des Betreibers: beim Beitritt und danach jede Minute, damit eine neue auch im laufenden Match gilt */
+  private async loadChatBans() {
+    const ids = [...new Set([...this.clientsBy.values()].map((d) => d.userId))];
+    if (!ids.length) return;
+    try {
+      this.chatBans = new Map((await getContext().store.chatBans(ids)).map((b) => [b.id, b.until]));
+      this.syncVoice();
+    } catch (e) {
+      console.error('[match] Chatsperren konnten nicht geladen werden', e);
+    }
+  }
+  private chatBan(userId: string | undefined): number {
+    const until = (userId && this.chatBans.get(userId)) || 0;
+    return until > Date.now() ? until : 0;
+  }
+  private voiceParty(p: SimPlayer | undefined) {
+    return p && { id: p.id, team: p.team, bot: p.bot, connected: p.connected, silenced: !!this.chatBan(p.userId) };
+  }
+
   /** Sendet jedem Client die erlaubten Sprachpartner, sobald sich die Menge ändert (Teamwechsel, Infektion, Verbindung). */
   private syncVoice() {
-    const all = [...this.sim.players.values()];
+    const all = [...this.sim.players.values()].map((p) => this.voiceParty(p)!);
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) continue;
-      const peers = voicePeersOf(this.sim.players.get(d.pid), all);
+      const peers = voicePeersOf(this.voiceParty(this.sim.players.get(d.pid)), all);
       const key = peers.join(',');
       if (key === d.voiceKey) continue;
       d.voiceKey = key;
@@ -721,10 +752,23 @@ export class MatchRoom extends Room {
         return;
       }
       // Steuerzeichen entfernen, Länge begrenzen. Darstellung im Client ausschließlich als Text (kein HTML).
-      const text = msg.text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
-      if (!text) return;
+      const raw = msg.text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
+      if (!raw) return;
       this.present(d);
-      const ev = { e: 'msg', text, kind: 'chat', from: p.name, team: !!msg.team, teamId: p.team, ...(!!msg.team && p.alive && { at: placeName(this.sim.map, p.move.pos) }) } as SimEvent;
+      const warn = (t: string) => client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: t, kind: 'warn' }]));
+      const ban = this.chatBan(d.userId);
+      if (ban) return warn(`Dein Chat ist gesperrt, noch ${remaining(ban - Date.now())}`);
+      const strikes = this.strikes.get(d.userId) ?? 0;
+      if (strikes >= CHAT_STRIKES) return warn('Dein Chat ist für dieses Match aus (zu viele gesperrte Wörter)');
+      const { text, hits } = cleanChat(raw);
+      this.said.push({ userId: d.userId, at: Date.now(), team: !!msg.team, text: raw });
+      if (this.said.length > 300) this.said.shift();
+      if (hits) {
+        this.strikes.set(d.userId, strikes + 1);
+        const left = CHAT_STRIKES - strikes - 1;
+        warn(left ? `Bitte bleib fair. Noch ${left === 1 ? 'eine solche Nachricht' : `${left} solche Nachrichten`}, dann ist dein Chat für dieses Match aus.` : 'Dein Chat ist jetzt für dieses Match aus.');
+      }
+      const ev = { e: 'msg', text, kind: 'chat', from: p.name, p: p.id, team: !!msg.team, teamId: p.team, ...(!!msg.team && p.alive && { at: placeName(this.sim.map, p.move.pos) }) } as SimEvent;
       this.sim.events.push(ev);
     });
     this.onMessage(MSG.REPORT, (client, msg: { target?: unknown; reason?: unknown }) => {
@@ -740,7 +784,9 @@ export class MatchRoom extends Room {
       const key = `${d.userId}:${target.userId ?? target.id}`;
       if (this.reported.has(key)) return reply(`${target.name} wurde von dir in diesem Match bereits gemeldet`);
       this.reported.add(key);
-      const metrics = reason === 'aim' || reason === 'wall' ? (this.aim?.report(target.id) ?? null) : null;
+      // Beleg für den Prüfer: Messwerte zum Zielen bzw. die letzten Nachrichten der gemeldeten Person
+      const lines = reason === 'abuse' ? this.said.filter((s) => s.userId === target.userId).slice(-12) : [];
+      const metrics = reason === 'aim' || reason === 'wall' ? (this.aim?.report(target.id) ?? null) : lines.length ? { chat: lines.map(({ at, team, text }) => ({ at, team, text })) } : null;
       void c.store
         .saveReport({ matchId: this.matchId, reporterId: d.userId, targetId: target.userId ?? null, targetName: target.name, reason, auto: false, metrics, at: Date.now() })
         .then(() => reply(`Danke – ${target.name} wurde gemeldet (${REPORT_REASONS[reason]}). Meldungen werden manuell geprüft.`))
@@ -769,8 +815,8 @@ export class MatchRoom extends Room {
       const sig = sanitizeSignal(msg?.d);
       const to = typeof msg?.to === 'number' ? msg.to : -1;
       if (!sig) return;
-      const me = this.sim.players.get(d.pid);
-      const other = this.sim.players.get(to);
+      const me = this.voiceParty(this.sim.players.get(d.pid));
+      const other = this.voiceParty(this.sim.players.get(to));
       // Abbau („bye“) darf immer zugestellt werden, Aufbau nur zwischen Teammitgliedern
       if (sig.t !== 'bye' ? !voiceAllowed(me, other) : !other) return;
       this.clientForPid(to)?.send(MSG.VOICE_SIGNAL, { from: d.pid, d: sig });

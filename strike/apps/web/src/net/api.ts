@@ -26,6 +26,8 @@ export interface MeResponse {
   rankedMatches: number;
   abandons: number;
   penalty: { until: number; reason: string } | null;
+  /** Chatsperre durch den Betreiber bis (ms) */
+  chatBan?: number | null;
   activeMatch: { roomId: string; mode: string; ranked: boolean } | null;
   season?: SeasonInfo;
   /** Endränge vergangener Saisons (neueste zuerst) */
@@ -241,7 +243,7 @@ export interface AdminReport {
   targetName: string;
   reason: 'aim' | 'wall' | 'grief' | 'abuse' | 'auto_aim';
   auto: boolean;
-  metrics: { score?: number; kills?: number; hsRate?: number | null; reactionMedianMs?: number | null; snapRate?: number | null; blindRate?: number | null; samples?: Record<string, number> } | null;
+  metrics: { score?: number; kills?: number; hsRate?: number | null; reactionMedianMs?: number | null; snapRate?: number | null; blindRate?: number | null; samples?: Record<string, number>; chat?: { at: number; team: boolean; text: string }[] } | null;
   at: number;
 }
 export interface CalibrationRow {
@@ -271,9 +273,12 @@ async function adminReq<T>(token: string, path: string, body?: unknown): Promise
 
 export const adminApi = {
   reports: (token: string, status?: ReportStatus) =>
-    adminReq<{ reports: AdminReport[]; penalties: Record<string, { until: number; reason: string; count: number } | null>; flagScore: number }>(token, `/api/admin/reports?limit=500${status ? `&status=${status}` : ''}`),
+    adminReq<{ reports: AdminReport[]; penalties: Record<string, { until: number; reason: string; count: number } | null>; chatBans: Record<string, number>; flagScore: number }>(token, `/api/admin/reports?limit=500${status ? `&status=${status}` : ''}`),
   review: (token: string, id: number, status: ReportStatus, note: string | null) => adminReq<{ ok: true }>(token, `/api/admin/reports/${id}/review`, { status, note }),
   penalty: (token: string, userId: string, hours: number, reason: string) => adminReq<{ ok: true; count: number }>(token, '/api/admin/penalty', { userId, hours, reason }),
+  chatBan: (token: string, userId: string, hours: number) => adminReq<{ ok: true }>(token, '/api/admin/chatban', { userId, hours }),
+  /** anstößigen Namen durch „Spieler12345“ ersetzen */
+  rename: (token: string, userId: string) => adminReq<{ name: string }>(token, '/api/admin/rename', { userId }),
   calibration: (token: string) => adminReq<{ flagScore: number; confirmed: number; dismissed: number; table: CalibrationRow[] }>(token, '/api/admin/calibration'),
   /** Konto eines Spielers, der sich an den Betreiber wendet (Name genau wie im Spiel) */
   newRecovery: (token: string, name: string) => adminReq<{ name: string; recovery: string }>(token, '/api/admin/account/recovery', { name }),

@@ -80,12 +80,14 @@ export interface VoiceParty {
   team: number;
   bot: boolean;
   connected: boolean;
+  /** Chatsperre durch den Betreiber */
+  silenced?: boolean;
 }
 
-/** Sprachverbindung erlaubt: beide menschlich, verbunden, im selben Spielteam (Zuschauer ohne Team: nein). */
+/** Sprachverbindung erlaubt: beide menschlich, verbunden, im selben Spielteam (Zuschauer ohne Team: nein), keiner gesperrt. */
 export function voiceAllowed(a: VoiceParty | undefined, b: VoiceParty | undefined): boolean {
   if (!a || !b || a.id === b.id) return false;
-  if (a.bot || b.bot || !a.connected || !b.connected) return false;
+  if (a.bot || b.bot || !a.connected || !b.connected || a.silenced || b.silenced) return false;
   return a.team !== 0 && a.team === b.team;
 }
 

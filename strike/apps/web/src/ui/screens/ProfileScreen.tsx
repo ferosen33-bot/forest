@@ -44,6 +44,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
                   {me.penalty.reason} bis {new Date(me.penalty.until).toLocaleString('de-DE')}
                 </div>
               )}
+              {!!me.chatBan && me.chatBan > Date.now() && <div className="warn">Text- und Sprachchat gesperrt bis {new Date(me.chatBan).toLocaleString('de-DE')}</div>}
             </div>
           </div>
           {!me.user.guest && me.pastSeasons && me.pastSeasons.length > 0 && (

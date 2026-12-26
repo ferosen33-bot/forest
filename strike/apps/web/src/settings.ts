@@ -187,6 +187,8 @@ export interface Settings {
   radioText: boolean;
   /** Musik im Menü und am Rundenende (0 = aus) */
   musicVolume: number;
+  /** Textchat: alles, nur das eigene Team oder gar nichts anzeigen */
+  textChat: 'all' | 'team' | 'off';
   /** Team-Sprachchat: Push-to-Talk, Sprachaktivierung oder aus */
   voiceMode: 'ptt' | 'open' | 'off';
   /** Lautstärke der Mitspieler 0..1 */
@@ -254,6 +256,7 @@ export const DEFAULT_SETTINGS: Settings = {
   radioVolume: 0.7,
   radioText: true,
   musicVolume: 0.45,
+  textChat: 'all',
   voiceMode: 'ptt',
   voiceVolume: 0.9,
   micGain: 1,

@@ -86,6 +86,7 @@ import { mapEmitters } from './audio/emitters';
 import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { kickOf, Shock, ViewRecoil } from './recoil';
+import { mutes } from '../net/mutes';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { SnapClock } from './snapClock';
@@ -253,6 +254,7 @@ export class Game {
   private killKick = 0;
   private s: Settings;
   private unsub: () => void;
+  private unsubMutes: () => void;
   private targetSpawnT = 0;
   private burnCry = -9;
   private lastHitT = 0;
@@ -302,6 +304,7 @@ export class Game {
       if (!h.buyOpen && !h.nadeMenu && !h.chatOpen && !h.result) void this.input.lock();
     });
     this.unsub = settings.subscribe((s) => this.applySettings(s));
+    this.unsubMutes = mutes.subscribe(() => this.applyMutes());
     this.scene.add(this.debugGroup);
     window.addEventListener('resize', this.onResize);
     audio.ensure();
@@ -369,6 +372,7 @@ export class Game {
     audio.setFires([]);
     this.stopLoop();
     this.unsub();
+    this.unsubMutes();
     clearTimeout(this.radioTimer);
     this.input.dispose();
     this.voice?.dispose();
@@ -875,6 +879,15 @@ export class Game {
     const me = this.nameOf.get(this.you);
     if (me) this.team = me.team;
     this.hud.patch({ roster: r, team: this.team });
+    this.applyMutes();
+  }
+  /** Stummgeschaltete auch im Sprachchat stumm lassen (sie können jederzeit dazukommen) */
+  private applyMutes() {
+    if (this.voice) for (const e of this.nameOf.values()) if (!e.bot && this.voice.isMuted(e.id) !== mutes.has(e.name)) this.voice.mute(e.id, mutes.has(e.name));
+  }
+  private showsChat(e: { from?: string; p?: number; team?: boolean }) {
+    if (e.p === this.you) return true;
+    return this.s.textChat !== 'off' && (e.team || this.s.textChat === 'all') && !mutes.has(e.from);
   }
 
   /** Spiel auf dem Server mit Konto (nicht offline, nicht „Mit Freunden“) */
@@ -1089,6 +1102,7 @@ export class Game {
           }
           break;
         case 'msg':
+          if (e.kind === 'chat' && !this.showsChat(e)) break;
           this.pushChat({ from: e.from, text: e.text, team: e.team, at: e.at, kind: e.kind ?? 'info' });
           if (e.kind === 'round') this.hud.patch({ center: { text: e.text, t: now } });
           break;
@@ -1582,6 +1596,10 @@ export class Game {
         break;
       case 'chat':
       case 'teamChat':
+        if (this.s.textChat === 'off') {
+          this.pushChat({ text: 'Textchat ist in den Einstellungen ausgeschaltet', kind: 'warn' });
+          break;
+        }
         this.hud.set({ chatOpen: a === 'chat' ? 'all' : 'team' });
         this.input.suspended = true;
         this.input.unlock();

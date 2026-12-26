@@ -5,6 +5,8 @@ import { isFragMode } from '@strike/shared';
 import { Button } from '../common';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { VoteMenu } from './Vote';
+import { ReportButton } from './Report';
+import { mutes } from '../../net/mutes';
 import { FriendsHost } from '../../net/friends';
 
 export function PauseMenu({ game }: { game: Game }) {
@@ -51,7 +53,7 @@ export function PauseMenu({ game }: { game: Game }) {
           </div>
         )}
         <VoteMenu game={game} />
-        <VoiceMates game={game} />
+        <Players game={game} />
         <Button onClick={() => setSettingsOpen(true)}>Einstellungen</Button>
         {!confirmLeave ? (
           <Button kind="danger" onClick={() => (ranked || isHost ? setConfirmLeave(true) : void game.leave())} testId="leave">
@@ -84,26 +86,40 @@ const STATE_LABEL: Record<string, string> = {
   closed: 'getrennt',
 };
 
-/** Teamkameraden im Sprachchat: Verbindungsstatus und Stummschalten. */
-function VoiceMates({ game }: { game: Game }) {
+/** Andere Menschen im Match: stummschalten (Text und Sprache, gemerkt auf diesem Gerät), melden, Stand der Sprachverbindung */
+function Players({ game }: { game: Game }) {
   const v = useHud(game.hud, (s) => s.voice);
   const roster = useHud(game.hud, (s) => s.roster);
-  if (!game.voice || !v) return null;
-  if (v.mode === 'off') return <div className="muted small">Team-Voice ist ausgeschaltet (Einstellungen → Audio).</div>;
-  const name = (pid: number) => roster.find((r) => r.id === pid)?.name ?? `#${pid}`;
+  const team = useHud(game.hud, (s) => s.team);
+  const said = useHud(game.hud, (s) => s.chat);
+  const [sent, setSent] = useState<ReadonlySet<number>>(new Set());
+  const { names } = mutes.use();
+  const others = roster.filter((r) => !r.bot && r.id !== game.youId).sort((a, b) => Number(b.team === team) - Number(a.team === team) || a.name.localeCompare(b.name));
+  if (!others.length) return null;
+  // Antwort des Servers auf eine Meldung („wurde gemeldet“)
+  const answer = sent.size > 0 && [...said].reverse().find((c) => !c.from && /gemeldet|Meldung/.test(c.text));
   return (
-    <div className="voice-mates" data-testid="voice-mates">
-      <div className="muted small">Team-Voice{v.peers.length ? '' : ': keine menschlichen Teamkameraden verbunden'}</div>
-      {v.peers.map((p) => (
-        <div key={p.pid} className="voice-mate">
-          <span>
-            {name(p.pid)} <span className={`state ${p.state === 'failed' ? 'warn' : 'muted'}`}>{STATE_LABEL[p.state] ?? p.state}</span>
-          </span>
-          <Button onClick={() => game.voice?.mute(p.pid, !p.muted)} testId={`voice-mute-${p.pid}`}>
-            {p.muted ? 'Stumm aufheben' : 'Stummschalten'}
-          </Button>
-        </div>
-      ))}
+    <div className="mates" data-testid="players">
+      <div className="muted small">Mitspieler{v?.mode === 'off' && ' – Team-Voice ist ausgeschaltet (Einstellungen → Audio)'}</div>
+      <div className="mates-list">
+        {others.map((r) => {
+          const peer = v?.mode !== 'off' ? v?.peers.find((p) => p.pid === r.id) : undefined;
+          const muted = names.has(r.name.toLowerCase());
+          return (
+            <div key={r.id} className={`mate t${r.team}`}>
+              <span className="who">
+                {r.name}
+                {peer && <span className={`state ${peer.state === 'failed' ? 'warn' : 'muted'}`}> Voice {STATE_LABEL[peer.state] ?? peer.state}</span>}
+              </span>
+              <button className="btn ghost small" onClick={() => mutes.toggle(r.name, !muted)} data-testid={`mute-${r.id}`} title="Text- und Sprachchat dieses Spielers">
+                {muted ? 'Stumm aufheben' : 'Stummschalten'}
+              </button>
+              {game.canReport && <ReportButton game={game} pid={r.id} sent={sent.has(r.id)} onSent={() => setSent(new Set(sent).add(r.id))} />}
+            </div>
+          );
+        })}
+      </div>
+      {answer && <div className={`small ${answer.kind === 'warn' ? 'warn' : ''}`} data-testid="report-info">{answer.text}</div>}
     </div>
   );
 }

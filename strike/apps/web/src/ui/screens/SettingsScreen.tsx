@@ -167,6 +167,17 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
         {tab === 'crosshair' && <CrosshairEditor c={s.crosshair} />}
         {tab === 'hud' && (
           <>
+            <Select
+              label="Textchat"
+              value={s.textChat}
+              options={[
+                { value: 'all', label: 'Alle Nachrichten' },
+                { value: 'team', label: 'Nur vom eigenen Team' },
+                { value: 'off', label: 'Aus (weder lesen noch schreiben)' },
+              ]}
+              onChange={(v) => set({ textChat: v })}
+            />
+            <p className="hint">Einzelne Spieler schaltest du im Match stumm: Esc drücken, dann „Stummschalten“ neben dem Namen. Das gilt für Text und Sprache, auch in späteren Matches.</p>
             <Toggle label="Leistungsanzeige (FPS, Frametime, Draw Calls)" value={s.perfOverlay} onChange={(v) => set({ perfOverlay: v })} />
             <Toggle label="Netzwerkanzeige (Ping, Jitter, Vorhersagefehler)" value={s.netOverlay} onChange={(v) => set({ netOverlay: v })} />
             <Toggle label="Hitboxen anzeigen" value={s.showHitboxes} onChange={(v) => set({ showHitboxes: v })} />

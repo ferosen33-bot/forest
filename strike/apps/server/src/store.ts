@@ -33,6 +33,8 @@ export interface User {
   passHash: string | null;
   /** Hash des Wiederherstellungscodes; null = es gibt keinen (Gast, älteres Konto) */
   recoveryHash: string | null;
+  /** Chatsperre bis (ms), null = nie gesperrt */
+  chatUntil: number | null;
 }
 
 /** Steht statt des Namens in gespeicherten Matches, wenn das Konto gelöscht wurde */
@@ -43,6 +45,7 @@ export interface UserData {
   konto: { name: string; gast: boolean; erstellt: string; mmr: number; rankedMatches: number; abgebrocheneMatches: number; wiederherstellungscode: boolean };
   sitzungen: { gueltigBis: string }[];
   sperre: { bis: string; grund: string; anzahl: number } | null;
+  chatsperre: string | null;
   saisons: { saison: number; name: string; rang: string; matches: number }[];
   matches: HistoryRow[];
   /** Meldungen dieses Kontos über andere (ohne deren Namen) und Zahl der Meldungen über dieses Konto */
@@ -82,6 +85,9 @@ export interface HistoryRow {
   replay: boolean;
 }
 
+/** Chatzeilen, die an einer Meldung wegen Beleidigung hängen, werden so lange aufgehoben */
+export const REPORT_CHAT_DAYS = 90;
+
 /** So lange und so viel wird aufgehoben; danach fallen die ältesten Aufzeichnungen weg */
 export const replayLimits = () => ({ days: Number(process.env.REPLAY_DAYS) || 30, bytes: (Number(process.env.REPLAY_MAX_MB) || 2000) * 1e6 });
 
@@ -117,6 +123,14 @@ export interface Store {
   createUser(name: string, passHash: string | null, guest: boolean, recoveryHash?: string | null): Promise<User>;
   userByName(name: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
+  /** Konto, das der Betreiber umbenannt hat, über den alten Namen finden */
+  userByFormerName(name: string): Promise<User | null>;
+  /** Namen ändern (Betreiber), auch in gespeicherten Matches und Meldungen; false = Name vergeben oder Konto fehlt */
+  rename(userId: string, name: string): Promise<boolean>;
+  /** Text- und Sprachchat sperren (Vergangenheit = aufheben); false, wenn es das Konto nicht gibt */
+  setChatBan(userId: string, until: number): Promise<boolean>;
+  /** Laufende Chatsperren unter diesen Konten */
+  chatBans(userIds: string[]): Promise<{ id: string; until: number }[]>;
   createSession(tokenHash: string, userId: string, ttlSec: number): Promise<void>;
   sessionUser(tokenHash: string): Promise<User | null>;
   deleteSession(tokenHash: string): Promise<void>;
@@ -217,7 +231,7 @@ export class MemoryStore implements Store {
   private created = new Map<string, number>();
   async createUser(name: string, passHash: string | null, guest: boolean, recoveryHash: string | null = null) {
     if (await this.userByName(name)) throw new Error('Name bereits vergeben');
-    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash, recoveryHash };
+    const u: User = { id: randomUUID(), name, guest, mmr: RATING.start, rankedMatches: 0, abandons: 0, passHash, recoveryHash, chatUntil: null };
     this.created.set(u.id, Date.now());
     this.users.set(u.id, u);
     return { ...u };
@@ -229,6 +243,31 @@ export class MemoryStore implements Store {
   async userById(id: string) {
     const u = this.users.get(id);
     return u ? { ...u } : null;
+  }
+  private former = new Map<string, string>();
+  async userByFormerName(name: string) {
+    const id = this.former.get(name.toLowerCase());
+    return id ? this.userById(id) : null;
+  }
+  async rename(userId: string, name: string) {
+    const u = this.users.get(userId);
+    if (!u || (await this.userByName(name))) return false;
+    this.former.set(u.name.toLowerCase(), userId);
+    u.name = name;
+    for (const { m, extra } of this.matches) for (const p of m.players) if (extra.get(p.id)?.userId === userId) p.name = name;
+    for (const r of this.reportRows) if (r.targetId === userId) r.targetName = name;
+    return true;
+  }
+  async setChatBan(userId: string, until: number) {
+    const u = this.users.get(userId);
+    if (u) u.chatUntil = until;
+    return !!u;
+  }
+  async chatBans(userIds: string[]) {
+    return userIds.flatMap((id) => {
+      const until = this.users.get(id)?.chatUntil ?? 0;
+      return until > Date.now() ? [{ id, until }] : [];
+    });
   }
   async createSession(tokenHash: string, userId: string, ttlSec: number) {
     this.sessions.set(tokenHash, { userId, expires: Date.now() + ttlSec * 1000 });
@@ -263,6 +302,7 @@ export class MemoryStore implements Store {
     this.users.delete(userId);
     this.created.delete(userId);
     this.penalties.delete(userId);
+    for (const [n, id] of this.former) if (id === userId) this.former.delete(n);
     this.results = this.results.filter((r) => r.userId !== userId);
     this.reportRows = this.reportRows.filter((r) => r.targetId !== userId);
     for (const r of this.reportRows) if (r.reporterId === userId) r.reporterId = null;
@@ -282,6 +322,7 @@ export class MemoryStore implements Store {
       konto: { name: u.name, gast: u.guest, erstellt: new Date(this.created.get(userId) ?? 0).toISOString(), mmr: u.mmr, rankedMatches: u.rankedMatches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recoveryHash },
       sitzungen: [...this.sessions.values()].filter((s) => s.userId === userId).map((s) => ({ gueltigBis: new Date(s.expires).toISOString() })),
       sperre: pen ? { bis: new Date(pen.until).toISOString(), grund: pen.reason, anzahl: pen.count } : null,
+      chatsperre: u.chatUntil ? new Date(u.chatUntil).toISOString() : null,
       saisons: (await this.seasonResults(userId)).map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
       matches: await this.history(userId, Infinity),
       meldungen: {
@@ -296,6 +337,7 @@ export class MemoryStore implements Store {
       guests = 0;
     for (const [h, s] of this.sessions) if (s.expires < now) sessions += +this.sessions.delete(h);
     for (const { m } of this.matches) if (Date.parse(m.createdAt) < now - replayLimits().days * 86_400_000) this.replays.delete(m.matchId);
+    for (const r of this.reportRows) if (r.at < now - REPORT_CHAT_DAYS * 86_400_000 && r.metrics && typeof r.metrics === 'object') delete (r.metrics as { chat?: unknown }).chat;
     const active = new Set([...this.sessions.values()].map((s) => s.userId));
     for (const u of [...this.users.values()]) {
       if (!u.guest || active.has(u.id) || busy.has(u.id) || now - (this.created.get(u.id) ?? 0) < GUEST_GRACE * 1000) continue;
@@ -514,6 +556,7 @@ export class PgStore implements Store {
       abandons: r.abandons as number,
       passHash: (r.pass_hash as string) ?? null,
       recoveryHash: (r.recovery_hash as string) ?? null,
+      chatUntil: r.chat_until ? new Date(r.chat_until as string).getTime() : null,
     };
   }
 
@@ -542,6 +585,32 @@ export class PgStore implements Store {
   async userById(id: string) {
     const r = await this.pool.query('SELECT * FROM users WHERE id = $1', [id]);
     return this.row(r.rows[0]);
+  }
+  async userByFormerName(name: string) {
+    const r = await this.pool.query('SELECT * FROM users WHERE former_name_lower = $1 LIMIT 1', [name.toLowerCase()]);
+    return this.row(r.rows[0]);
+  }
+  async rename(userId: string, name: string) {
+    try {
+      return await this.tx(async (c) => {
+        const r = await c.query('UPDATE users SET former_name_lower = name_lower, name = $2, name_lower = $3 WHERE id = $1', [userId, name, name.toLowerCase()]);
+        if (!r.rowCount) return false;
+        await c.query('UPDATE match_players SET name = $2 WHERE user_id = $1', [userId, name]);
+        await c.query('UPDATE reports SET target_name = $2 WHERE target_id = $1', [userId, name]);
+        return true;
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') return false;
+      throw e;
+    }
+  }
+  async setChatBan(userId: string, until: number) {
+    const r = await this.pool.query('UPDATE users SET chat_until = to_timestamp($2/1000.0) WHERE id = $1', [userId, until]);
+    return !!r.rowCount;
+  }
+  async chatBans(userIds: string[]) {
+    const r = await this.pool.query('SELECT id, chat_until FROM users WHERE id = ANY($1::uuid[]) AND chat_until > now()', [userIds]);
+    return r.rows.map((x) => ({ id: x.id as string, until: new Date(x.chat_until).getTime() }));
   }
   async createSession(tokenHash: string, userId: string, ttlSec: number) {
     await this.pool.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2, now() + ($3 || ' seconds')::interval)", [tokenHash, userId, String(ttlSec)]);
@@ -602,6 +671,7 @@ export class PgStore implements Store {
       konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash },
       sitzungen: sess.rows.map((s) => ({ gueltigBis: iso(s.expires_at) })),
       sperre: pen ? { bis: iso(pen.until), grund: pen.reason, anzahl: pen.count } : null,
+      chatsperre: u.chat_until ? iso(u.chat_until) : null,
       saisons: seasons.map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
       matches,
       meldungen: { abgegeben: sent.rows.map((r) => ({ match: r.match_id, grund: r.reason, zeit: iso(r.created_at) })), erhalten: u.got },
@@ -612,6 +682,7 @@ export class PgStore implements Store {
       const sessions = (await c.query('DELETE FROM sessions WHERE expires_at < now()')).rowCount ?? 0;
       // Auch ohne neue Matches (saveReplay räumt ebenfalls auf) bleibt keine Aufzeichnung länger als zugesagt
       await c.query("DELETE FROM match_replays WHERE created_at < now() - ($1 || ' days')::interval", [String(replayLimits().days)]);
+      await c.query("UPDATE reports SET metrics = metrics - 'chat' WHERE metrics ? 'chat' AND created_at < now() - ($1 || ' days')::interval", [String(REPORT_CHAT_DAYS)]);
       const old = await c.query(
         `SELECT id FROM users u WHERE guest AND created_at < now() - ($1 || ' seconds')::interval AND id <> ALL($2::uuid[])
           AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id) FOR UPDATE SKIP LOCKED`,

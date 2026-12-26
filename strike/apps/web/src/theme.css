@@ -1117,9 +1117,6 @@ select:focus {
   text-align: right;
 }
 .result .report-pick {
-  display: inline-flex;
-  gap: 4px;
-  flex-wrap: wrap;
   justify-content: flex-end;
 }
 .btn.small {
@@ -1191,20 +1188,45 @@ select:focus {
     transform: translateX(-6px);
   }
 }
-.voice-mates {
+.mates {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin: 6px 0;
 }
-.voice-mate {
+.mates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.mate {
   display: flex;
   align-items: center;
-  gap: 10px;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 4px 3px 8px;
+  border-left: 3px solid var(--line);
 }
-.voice-mate .state {
+.mate.t1 {
+  border-left-color: var(--raven);
+}
+.mate.t2 {
+  border-left-color: var(--aegis);
+}
+.mate .who {
+  flex: 1;
+  min-width: 110px;
+  text-align: left;
+}
+.mate .state {
   font-size: 11px;
+}
+.report-pick {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 .mic-meter {
   height: 8px;

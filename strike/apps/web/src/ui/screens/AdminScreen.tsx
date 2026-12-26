@@ -24,6 +24,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
   const [tab, setTab] = useState<ReportStatus | 'all' | 'calibration' | 'season' | 'accounts'>('open');
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [penalties, setPenalties] = useState<Record<string, Penalty>>({});
+  const [chatBans, setChatBans] = useState<Record<string, number>>({});
   const [flagScore, setFlagScore] = useState(60);
   const [cal, setCal] = useState<{ confirmed: number; dismissed: number; table: CalibrationRow[] } | null>(null);
   const [season, setSeason] = useState<{ season: SeasonInfo; activeRanked: number; keep: number } | null>(null);
@@ -46,6 +47,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
         const r = await adminApi.reports(token, tab === 'all' ? undefined : tab);
         setReports(r.reports);
         setPenalties(r.penalties);
+        setChatBans(r.chatBans);
         setFlagScore(r.flagScore);
       }
     } catch (e) {
@@ -247,6 +249,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
           {groups.map((g) => {
             const pen = g.targetId ? penalties[g.targetId] : null;
             const active = pen && pen.until > Date.now();
+            const silent = g.targetId ? (chatBans[g.targetId] ?? 0) : 0;
             const latest = g.rs.find((r) => r.metrics?.score !== undefined)?.metrics;
             return (
               <div key={g.key} className="admin-group" data-testid="admin-group">
@@ -260,24 +263,49 @@ export function AdminScreen({ nav }: { nav: Nav }) {
                     </span>
                   )}
                   {active && <span className="warn">Ranked gesperrt bis {when(pen!.until)}</span>}
+                  {silent > 0 && <span className="warn">Chat gesperrt bis {when(silent)}</span>}
                 </div>
                 {open === g.key && (
                   <div className="admin-body">
                     {g.targetId ? (
-                      <div className="admin-actions">
-                        <span>Ranked-Sperre:</span>
-                        <Button kind="danger" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 24, 'Nach Prüfung einer Meldung gesperrt (24 h)'))}>
-                          24 h
-                        </Button>
-                        <Button kind="danger" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 24 * 7, 'Nach Prüfung einer Meldung gesperrt (7 Tage)'))}>
-                          7 Tage
-                        </Button>
-                        {active && (
-                          <Button kind="ghost" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 0, 'Sperre aufgehoben'))}>
-                            Aufheben
+                      <>
+                        <div className="admin-actions">
+                          <span>Ranked-Sperre:</span>
+                          <Button kind="danger" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 24, 'Nach Prüfung einer Meldung gesperrt (24 h)'))}>
+                            24 h
                           </Button>
-                        )}
-                      </div>
+                          <Button kind="danger" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 24 * 7, 'Nach Prüfung einer Meldung gesperrt (7 Tage)'))}>
+                            7 Tage
+                          </Button>
+                          {active && (
+                            <Button kind="ghost" disabled={busy} onClick={() => void act(() => adminApi.penalty(token, g.targetId!, 0, 'Sperre aufgehoben'))}>
+                              Aufheben
+                            </Button>
+                          )}
+                        </div>
+                        <div className="admin-actions">
+                          <span>Chat und Name:</span>
+                          <Button kind="danger" disabled={busy} testId="admin-chat-24" onClick={() => void act(() => adminApi.chatBan(token, g.targetId!, 24))}>
+                            Chat 24 h sperren
+                          </Button>
+                          <Button kind="danger" disabled={busy} onClick={() => void act(() => adminApi.chatBan(token, g.targetId!, 24 * 30))}>
+                            30 Tage
+                          </Button>
+                          {silent > 0 && (
+                            <Button kind="ghost" disabled={busy} testId="admin-chat-free" onClick={() => void act(() => adminApi.chatBan(token, g.targetId!, 0))}>
+                              Chat freigeben
+                            </Button>
+                          )}
+                          <Button
+                            kind="danger"
+                            disabled={busy}
+                            testId="admin-rename"
+                            onClick={() => confirm(`Namen „${g.name}“ durch „Spieler…“ mit Zufallszahl ersetzen? Anmelden kann sich die Person auch mit dem alten Namen.`) && void act(() => adminApi.rename(token, g.targetId!))}
+                          >
+                            Namen ersetzen
+                          </Button>
+                        </div>
+                      </>
                     ) : (
                       <p className="muted">Konto nicht mehr vorhanden – keine Sperre möglich.</p>
                     )}
@@ -287,7 +315,7 @@ export function AdminScreen({ nav }: { nav: Nav }) {
                           <th>Zeit</th>
                           <th>Grund</th>
                           <th>von</th>
-                          <th>Wert</th>
+                          <th>Wert / Chat</th>
                           <th>Status</th>
                           <th>Notiz / Prüfung</th>
                         </tr>
@@ -298,7 +326,16 @@ export function AdminScreen({ nav }: { nav: Nav }) {
                             <td title={r.matchId}>{when(r.at)}</td>
                             <td>{REASON[r.reason] ?? r.reason}</td>
                             <td>{r.auto ? 'Automatik' : r.reporterId ? 'Spieler' : '–'}</td>
-                            <td>{r.metrics?.score ?? '–'}</td>
+                            <td>
+                              {r.metrics?.chat?.map((c, i) => (
+                                <div key={i} className="admin-chat" title={when(c.at)}>
+                                  {c.team && <span className="muted">(Team) </span>}
+                                  {c.text}
+                                </div>
+                              )) ??
+                                r.metrics?.score ??
+                                '–'}
+                            </td>
                             <td>{STATUS[r.status]}</td>
                             <td className="admin-review">
                               <input placeholder={r.note ?? 'Notiz'} value={notes[r.id] ?? ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} maxLength={500} />

@@ -9,7 +9,7 @@ export class Store<T extends object> {
     this.value = { ...this.value, ...p };
     for (const l of this.listeners) l();
   }
-  private subscribe = (l: () => void) => {
+  subscribe = (l: () => void) => {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
   };
