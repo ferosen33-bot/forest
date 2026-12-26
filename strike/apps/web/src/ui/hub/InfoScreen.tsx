@@ -4,7 +4,7 @@ import { keyLabel, type Action } from '../../settings';
 import type { Nav } from '../App';
 import { Button, Panel } from '../common';
 import { LegalLinks } from '../screens/LegalScreen';
-import { useSettings } from '../screens/LoadoutScreen';
+import { useSettings } from '../../settings';
 import { cssColor } from './HubHud';
 
 /** Auskunft: was wo ist, wie man sich bewegt, dazu alles, was keinen eigenen Ort hat */

@@ -2,27 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID, type LookSide } from '@strike/shared';
-import { settings } from '../settings';
+import { settings, useSettings } from '../settings';
+import { mySide, setMySide } from './side';
 import { CharacterModel } from '../game/render/characters';
 import { preloadCharacters, TEAM_FIGURES, type Figure } from '../game/render/rig';
 import { preloadWeaponModels } from '../game/render/weaponModels';
-import { useSettings } from './screens/LoadoutScreen';
 import { WeaponIcon } from './icons';
 
-const TEAM_KEY = 'strike.menu.team';
 const KINDS = { 1: 'raven', 2: 'aegis', 3: 'survivor' } as const;
 const SIDES: Record<LookSide, string> = { ...TEAM_NAMES.bomb, 3: TEAM_NAMES.zombie[1] };
 /** Licht auf der Figur (warmes Licht färbt das Blau von AEGIS grau) und Schimmer auf dem Boden */
 const KEY_LIGHT = { 1: 0xfff1e2, 2: 0xcfe2ff, 3: 0xf4f2ea };
 const GLOW = { 1: 0xff6a1a, 2: 0x19d3ff, 3: 0x4fe39a };
-const readTeam = (): LookSide => {
-  try {
-    const t = Number(localStorage.getItem(TEAM_KEY));
-    return t === 2 || t === 3 ? t : 1;
-  } catch {
-    return 1;
-  }
-};
 
 /** Läuft WebGL nur auf dem Prozessor? Dann bleibt es bei einem Standbild. */
 function softwareGl(r: THREE.WebGLRenderer): boolean {
@@ -49,7 +40,7 @@ const figureOf = (team: LookSide, look: number) => `${KINDS[team]}${look ? look 
 export function MenuStage() {
   const ref = useRef<HTMLDivElement>(null);
   const s = useSettings();
-  const [team, setTeam] = useState<LookSide>(readTeam);
+  const [team, setTeam] = useState<LookSide>(mySide);
   const [ready, setReady] = useState(false);
   const weapon = s.loadout.primary[team === 2 ? 2 : 1];
   const skin = s.skins[weapon];
@@ -214,11 +205,7 @@ export function MenuStage() {
 
   const pick = (t: LookSide) => {
     setTeam(t);
-    try {
-      localStorage.setItem(TEAM_KEY, String(t));
-    } catch {
-      /* nur Komfort */
-    }
+    setMySide(t);
   };
   const drag = useRef<{ x: number; turn: number } | null>(null);
   return (

@@ -129,7 +129,7 @@ function Wipe() {
   return sure ? (
     <>
       <p>
-        Einstellungen, Belohnungen aus Offline-Spielen und Aufzeichnungen gehen verloren.
+        Einstellungen, Belohnungen und Kisten aus Offline-Spielen und Aufzeichnungen gehen verloren.
         {!OFFLINE_ONLY && ' Du wirst abgemeldet; ein Gastkonto ist danach nicht mehr erreichbar. Ein registriertes Konto bleibt auf dem Server (löschen im Profil).'}
       </p>
       <div className="btn-row">
@@ -153,7 +153,7 @@ const Device = ({ children }: { children?: ReactNode }) => (
     <h3>Was auf deinem Gerät liegt</h3>
     <p>
       Das Spiel benutzt keine Cookies, keine Werbung und keine Besucherzählung. Es speichert in deinem Browser nur, was es zum Funktionieren braucht: Einstellungen und
-      Spielername, Tastenbelegung, freigespielte Belohnungen aus Offline-Spielen, eigene Wurfstellen, das letzte Ergebnis des Leistungstests, die Bestätigung des
+      Spielername, Tastenbelegung, freigespielte Belohnungen und Kisten aus Offline-Spielen, eigene Wurfstellen, das letzte Ergebnis des Leistungstests, die Bestätigung des
       Starthinweises und höchstens 8 Aufzeichnungen deiner letzten Offline-Matches{children}. Diese Daten verlassen dein Gerät nicht von selbst.
     </p>
     <Wipe />
@@ -214,6 +214,12 @@ function Privacy({ info }: { info: LegalInfo }) {
         </li>
       </ul>
 
+      <h3>Kisten und Ausrüstung</h3>
+      <p>
+        Wir speichern deinen Nachschub, deine Marken und Splitter, die Gegenstände, die dir gehören, und jede geöffnete Kiste mit Ergebnis und Zeitpunkt. Was du trägst, sehen deine
+        Mitspieler. Kisten gibt es nur durchs Spielen; Zahlungsdaten fallen nicht an.
+      </p>
+
       <h3>Meldungen und Sperren</h3>
       <p>
         Meldest du jemanden, speichern wir, wer wen aus welchem Grund und in welchem Match gemeldet hat. Dazu kommen Messwerte zum Zielverhalten, etwa die Reaktionszeit.
@@ -257,13 +263,13 @@ function Privacy({ info }: { info: LegalInfo }) {
 
       <h3>Rechtsgrundlage und Dauer</h3>
       <p>
-        Konto, Matches und Sprachchat: damit du das Spiel nutzen kannst (Art. 6 Abs. 1 Buchst. b DSGVO). Schutz vor Missbrauch, Wortfilter, Meldungen und
+        Konto, Matches, Ausrüstung und Sprachchat: damit du das Spiel nutzen kannst (Art. 6 Abs. 1 Buchst. b DSGVO). Schutz vor Missbrauch, Wortfilter, Meldungen und
         Sperren, Absturzberichte und Sicherungskopien: berechtigtes Interesse an einem fairen, sicheren und stabilen Spiel (Buchst. f). Kontodaten bleiben, bis du das Konto löschst.
       </p>
 
       <h3>Deine Rechte</h3>
       <p>
-        Im Profil kannst du deine Daten herunterladen und dein Konto löschen. Beim Löschen verschwinden Name, Wertung, Sperren, Meldungen über dich und die Aufzeichnungen deiner
+        Im Profil kannst du deine Daten herunterladen und dein Konto löschen. Beim Löschen verschwinden Name, Wertung, Ausrüstung, Sperren, Meldungen über dich und die Aufzeichnungen deiner
         Matches sofort; in den Ergebnissen deiner Mitspieler steht dann nur noch „Gelöscht“. Du hast außerdem das Recht auf Auskunft, Berichtigung, Einschränkung,
         Übertragung und Widerspruch und kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren.
         {info.operator && (

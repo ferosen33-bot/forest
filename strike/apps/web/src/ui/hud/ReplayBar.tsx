@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { GAME, TEAM_NAMES, type RosterEntry } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
-import { keyLabel } from '../../settings';
+import { keyLabel, useSettings } from '../../settings';
 import { fmtTime } from '../common';
-import { useSettings } from '../screens/LoadoutScreen';
 
 const MARK: Record<string, string> = { plant: 'Bombe gelegt', boom: 'Explosion', defuse: 'Entschärft' };
 const VIEWS = [

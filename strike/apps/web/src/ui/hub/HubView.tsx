@@ -12,7 +12,7 @@ import { HubMenu } from './HubMenu';
  * Die Basis: läuft wie ein Match, aber ohne Kampf. Bildschirme (`children`, solange `panel`) liegen über der Szene,
  * die dahinter weiterläuft.
  */
-export function HubView({ conn, start, panel, nav, onStation, onLeave, onFail, children }: { conn: GameConnection; start?: string; panel: boolean; nav: Nav; onStation: (s: HubStation) => void; onLeave: () => void; onFail: (msg: string) => void; children: ReactNode }) {
+export function HubView({ conn, start, panel, still, nav, onStation, onLeave, onFail, children }: { conn: GameConnection; start?: string; panel: boolean; still: boolean; nav: Nav; onStation: (s: HubStation) => void; onLeave: () => void; onFail: (msg: string) => void; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [game, setGame] = useState<Game | null>(null);
   const [crash, setCrash] = useState<Crash | null>(null);
@@ -43,6 +43,7 @@ export function HubView({ conn, start, panel, nav, onStation, onLeave, onFail, c
     if (game && (panel || was.current)) game.hubPanel(panel);
     was.current = panel;
   }, [game, panel]);
+  useEffect(() => game?.rest(still), [game, still]);
   return (
     <div className="game-root" ref={host}>
       {crash && <CrashScreen crash={crash} inMatch={false} />}

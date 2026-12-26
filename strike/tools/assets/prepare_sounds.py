@@ -1216,6 +1216,61 @@ def grp_hub():
     return pack('fx_hub', g, 1, 160)
 
 
+def grp_case():
+    """Kiste öffnen: aufsetzen, drei Ringe rasten ein, Riegel, Deckel mit Druckluft, Fund je Seltenheit"""
+    g = {}
+    steel = events(fsd(340583), 3, 0.8, gap=0.5, th=0.15)
+    btn = [fsd(405043, a, b) for a, b in ((5.2, 5.5), (5.85, 6.1))]
+    tick = events(fsd(249931), 2, 0.09, gap=0.2)
+
+    def mix(parts, target, length, room=-12, kind='room', tail=0.5):
+        n = int(length * SR)
+        y = np.zeros((n, 2))
+        for x, t, a, p in parts:
+            add(y, pan(norm(mono(x)[:, None] if x.ndim == 1 else x), p), t, db(a))
+        return fade(master(pad(wet(y, kind, room), n), target, 0.85), 0.0005, length * tail)
+    thud = norm(lp(pitch(steel[1], 0.42), 900))
+    g['case_drop'] = [mix([(thud, 0, 0, 0), (norm(fsd(339369, 0.39, 1.2)), 0, -9, 0.1), (sub_boom(88, 38, 0.13, SR), 0, 1, 0), (btn[0], 0.05, -10, -0.3), (btn[1], 0.09, -12, 0.3)], -16, 1.1)]
+    # Ring: Rasten laufen vorbei, dann sitzt er; jeder Ring eine Stufe höher
+    def ring(k):
+        f = (0.8, 0.95, 1.12)[k]
+        P = ((1, 1, 1), (2.76, 0.4, 0.6), (5.4, 0.18, 0.4))
+        parts = [(hp(pitch(tick[j % 2], f * (1.2 + 0.05 * j)), 700), 0.02 + 0.034 * j, -13 + 0.9 * j, -0.3 + 0.1 * j) for j in range(6)]
+        parts = [(x, t, a, p) for x, t, a, p in parts]
+        parts += [(pitch(btn[k % 2], 0.62 * f), 0.0, 0, 0), (lp(pitch(steel[k], 0.95 * f), 4200), 0.0, -7, 0), (sub_boom(140 * f, 70 * f, 0.05, 9600), 0, -4, 0), (bell(392 * (1, 1.3348, 1.7818)[k], 0.5, P, SR), 0.0, -13, 0)]
+        return mix(parts, -19, 0.95)
+    g['case_tick'] = [ring(k) for k in range(3)]
+    g['case_lock'] = [mix([(pitch(btn[1], 0.5), 0, 0, -0.35), (pitch(btn[0], 0.5), 0.045, 0, 0.35), (lp(pitch(steel[2], 0.7), 2600), 0, -4, 0), (sub_boom(120, 48, 0.09, SR), 0, -1, 0)], -17, 0.9)]
+    # Deckel: Druckluft entweicht, Hydraulik hebt an, tiefer Ton schwillt an
+    n = int(1.5 * SR)
+    t = np.arange(n) / SR
+    hiss = eq(noise(n, 77), (20, -60), (900, -22), (3500, -2), (9000, 0), (16000, -8), (24000, -30)) * (np.clip(t / 0.012, 0, 1) * np.exp(-t / 0.24))[:, None]
+    lift = norm(eq(pad(fsd(118718)[int(0.42 * SR):int(1.7 * SR)], n), (20, -30), (70, 0), (300, 1), (1500, -4), (5000, -14), (24000, -40))) * np.interp(t, (0, 0.1, 0.55, 0.9), (0, 1, 0.7, 0))[:, None]
+    swell = sum(np.sin(2 * np.pi * f * t + f) * a for f, a in ((65.4, 1), (98, 0.7), (130.8, 0.4)))[:, None] * (np.interp(t, (0, 0.38, 0.5, 1.2), (0, 1, 0.8, 0)) ** 2)[:, None]
+    g['case_lid'] = [mix([(hiss, 0, -3, 0), (lift, 0, -5, 0), (swell, 0, -3, 0), (pitch(steel[0], 0.6), 0, -9, 0.2)], -18, 1.45, -9, 'room', 0.4)]
+    # Fund: je seltener, desto höher, voller und länger der Akkord; ab Legendär mit tiefem Schlag und Funkeln
+    P = ((1, 1, 1), (2, 0.42, 0.7), (3.01, 0.16, 0.5), (4.2, 0.07, 0.35))
+    chords = ((261.6, 392), (293.7, 440, 587.3), (329.6, 493.9, 659.3, 830.6), (349.2, 523.3, 698.5, 880, 1046.5), (392, 587.3, 784, 987.8, 1174.7, 1568))
+    rng = np.random.default_rng(5)
+    def fund(k):
+        L = 1.3 + 0.42 * k
+        n = int(L * SR)
+        t = np.arange(n) / SR
+        parts = [(bell(f, 0.32 + 0.13 * k, P, n), 0.055 * j, -3 - 1.2 * j, 0.5 * (-1) ** j) for j, f in enumerate(chords[k])]
+        for j, f in enumerate(chords[k][:3]):
+            s = sum(np.sin(2 * np.pi * f * (1 + d) * t + 9 * d + j) for d in (-0.004, 0, 0.0035))[:, None]
+            parts.append((s * (np.clip(t / 0.12, 0, 1) * np.exp(-t / (0.3 + 0.17 * k)))[:, None], 0, -9 + k, 0.35 * (j - 1)))
+        parts.append((sub_boom(96, 40, 0.12 + 0.05 * k, SR), 0, -9 + 2 * k, 0))
+        for _ in range(k * 7):
+            f = rng.choice(chords[k]) * rng.choice((4, 6, 8))
+            parts.append((bell(min(f, 9500), 0.09, ((1, 1, 1),), 12000), 0.12 + rng.random() * L * 0.55, -20 - 5 * rng.random(), rng.uniform(-0.8, 0.8)))
+        if k > 2:
+            parts.append((hiss, 0, -13, 0))
+        return mix(parts, -19 + 0.8 * k, L, -9, 'room', 0.55)
+    g['case_find'] = [fund(k) for k in range(5)]
+    return pack('fx_case', g, 2, 192)
+
+
 # ------------------------------------------------------------------ Schritte
 
 def grp_step(surf):
@@ -1252,7 +1307,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub, 'case': grp_case}[kind]()
 
 
 def main():
@@ -1261,7 +1316,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub', 'case')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

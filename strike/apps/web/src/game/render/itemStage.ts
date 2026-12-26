@@ -111,6 +111,10 @@ export class ItemStage {
   private seq = 0;
   private opening: Opening | null = null;
   private readonly resize: ResizeObserver;
+  /** Rand rundum (px), der für Listen frei bleibt: Der Gegenstand steht in der Mitte der übrigen Fläche */
+  private pad = { l: 0, t: 0, r: 0, b: 0 };
+  private wantPad = { l: 0, t: 0, r: 0, b: 0 };
+  private padded = false;
   /** langsam von allein drehen, bis jemand die Maus benutzt */
   spin = true;
 
@@ -169,6 +173,14 @@ export class ItemStage {
     this.floor.material.uniforms.tint.value.set(color ?? 0x5f7488);
     this.rim[0].color.set(color ?? 0xff7a35);
     this.rim[1].color.set(color ?? 0x35c9ff);
+    this.redraw();
+  }
+
+  margins(l: number, t: number, r: number, b: number) {
+    this.wantPad = { l, t, r, b };
+    // Beim ersten Mal und im Standbild-Betrieb sofort, sonst gleitet das Bild an die neue Stelle
+    if (!this.padded || this.still) this.pad = { ...this.wantPad };
+    this.padded = true;
     this.redraw();
   }
 
@@ -285,6 +297,8 @@ export class ItemStage {
       this.cam.updateProjectionMatrix();
     }
     const k = this.still ? 1 : Math.min(1, dt * 9);
+    for (const e of ['l', 't', 'r', 'b'] as const) this.pad[e] += (this.wantPad[e] - this.pad[e]) * Math.min(1, k * 0.7);
+    this.cam.setViewOffset(w, h, (this.pad.r - this.pad.l) / 2, (this.pad.b - this.pad.t) / 2, w, h);
     this.yaw += (this.want.yaw - this.yaw) * k;
     this.pitch += (this.want.pitch - this.pitch) * k;
     let c = this.content,
@@ -314,7 +328,10 @@ export class ItemStage {
 
   private frame(w: number, h: number, up: number, y: number) {
     const tan = Math.tan((this.cam.fov * Math.PI) / 360);
-    const d = Math.max(h / 2 / tan, w / 2 / tan / this.cam.aspect) * 1.14;
+    const W = this.canvas.clientWidth,
+      H = this.canvas.clientHeight;
+    const free = (a: number, b: number, all: number) => Math.max(0.2, 1 - (a + b) / all);
+    const d = Math.max(h / 2 / tan / free(this.pad.t, this.pad.b, H), w / 2 / tan / this.cam.aspect / free(this.pad.l, this.pad.r, W)) * 1.14;
     this.cam.position.set(0, y + d * up, d);
     this.cam.lookAt(0, y, 0);
   }

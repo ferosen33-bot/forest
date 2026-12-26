@@ -3,7 +3,7 @@ import { watchRefresh } from "../game/refreshRate";
 import { GAME, type HubPanelId, type HubStation } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
 import { LocalConnection, online } from "../net/connection";
-import { settings } from "../settings";
+import { settings, useSettings } from "../settings";
 import { audio } from "../game/audio/audio";
 import { account, useAccount } from "./account";
 import { Button, fmtTime } from "./common";
@@ -15,8 +15,10 @@ import { TitleScreen } from "./hub/TitleScreen";
 import { AccountBox } from "./screens/AccountBox";
 import { CreditsScreen } from "./screens/CreditsScreen";
 import { ExitScreen } from "./screens/ExitScreen";
+import { ArmoryScreen } from "./vault/Armory";
+import { AtelierScreen } from "./vault/Atelier";
+import { DepotScreen } from "./vault/Depot";
 import { LeaderboardScreen } from "./screens/LeaderboardScreen";
-import { LoadoutScreen, useSettings } from "./screens/LoadoutScreen";
 import { PlayScreen } from "./screens/PlayScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { RankedScreen } from "./screens/RankedScreen";
@@ -50,6 +52,8 @@ export type Screen =
   | "unranked"
   | "zombie"
   | "loadout"
+  | "cases"
+  | "outfit"
   | "profile"
   | "leaderboard"
   | "stats"
@@ -77,8 +81,8 @@ const PANEL: Record<HubPanelId, Screen> = {
   tutorial: "tutorial",
   nades: "nades",
   weapons: "loadout",
-  cases: "loadout",
-  outfit: "loadout",
+  cases: "cases",
+  outfit: "outfit",
   leaderboard: "leaderboard",
   profile: "profile",
   stats: "stats",
@@ -87,6 +91,8 @@ const PANEL: Record<HubPanelId, Screen> = {
   info: "info",
 };
 
+/** Bildschirme mit eigener 3D-Bühne über dem ganzen Bild: Die Basis dahinter steht so lange still */
+const VAULTS = new Set<Screen>(["loadout", "cases", "outfit"]);
 const isLegal = (s: Screen): s is LegalPage => s in LEGAL_TITLE;
 
 export interface Nav {
@@ -303,7 +309,9 @@ function Shell() {
       {screen === "servers" && <ServerBrowser nav={nav} mode="all" />}
       {(screen === "gate" || screen === "zegate") && <GateScreen key={screen} nav={nav} station={station} zombie={screen === "zegate"} />}
       {isDrill(screen) && <DrillScreen key={screen} nav={nav} drill={screen} />}
-      {screen === "loadout" && <LoadoutScreen nav={nav} />}
+      {screen === "loadout" && <ArmoryScreen nav={nav} />}
+      {screen === "cases" && <DepotScreen nav={nav} />}
+      {screen === "outfit" && <AtelierScreen nav={nav} onSide={(t) => hub?.team(t)} />}
       {screen === "profile" && (serverOn ? <ProfileScreen nav={nav} /> : <DeviceCareer nav={nav} title="Profil" />)}
       {screen === "leaderboard" && (serverOn ? <LeaderboardScreen nav={nav} /> : <DeviceCareer nav={nav} title="Rangliste" />)}
       {screen === "stats" && (serverOn ? <StatsScreen nav={nav} /> : <DeviceCareer nav={nav} title="Statistiken" />)}
@@ -351,6 +359,7 @@ function Shell() {
           conn={hub}
           start={at.current.last}
           panel={screen !== "menu" || !!acc.recovery}
+          still={VAULTS.has(screen)}
           nav={nav}
           onStation={openStation}
           onLeave={() => {
@@ -459,7 +468,9 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
     { id: "ranked", label: "Ranked", sub: "5v5 · Matchmaking mit Wertung" },
     { id: "unranked", label: "Unranked", sub: "5v5 · lockeres Matchmaking" },
     { id: "zombie", label: "Zombie Escape", sub: "Koop gegen die Horde" },
-    { id: "loadout", label: "Loadouts", sub: "Schnellkauf je Team" },
+    { id: "loadout", label: "Waffenkammer", sub: "Lackierungen und Schnellkauf" },
+    { id: "outfit", label: "Atelier", sub: "Figur, Kleidung, Handschuhe" },
+    { id: "cases", label: "Depot", sub: "Kisten öffnen, Sammlung" },
     { id: "profile", label: "Profil", sub: "Konto, Rang, Verlauf" },
     { id: "leaderboard", label: "Rangliste", sub: "Aktuelle Saison" },
     { id: "stats", label: "Statistiken", sub: "Deine Leistungswerte" },

@@ -41,7 +41,7 @@ export async function seasonScenario(store: Store, tag: string) {
   expect(lb1).toContain(a.name);
 
   // Laufbahn: höchster Rang erst nach der Platzierung (ab dem 5. Spiel: 1250, dann 1300), noch keine Saison beendet
-  expect(await store.career(a.id)).toEqual({ matches: 6, wins: 6, kills: 120, hs: 48, mvps: 18, zeWins: 0, peak: rankIndex(1300), seasons: 0, bestSeason: -1 });
+  expect(await store.career(a.id)).toEqual({ matches: 6, wins: 6, kills: 120, hs: 48, mvps: 18, zeWins: 0, peak: rankIndex(1300), seasons: 0, bestSeason: -1, items: [] });
   expect(await store.career(b.id)).toMatchObject({ matches: 2, wins: 0, peak: -1 });
 
   const r = await store.rolloverSeason();

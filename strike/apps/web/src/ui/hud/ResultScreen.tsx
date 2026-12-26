@@ -1,11 +1,12 @@
-import { EMBLEM_FRAMES, REWARD_BY_ID, SKIN_BY_ID } from '@strike/shared';
-import { useState } from 'react';
-import { isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, TEAM_NAMES, parseRank } from '@strike/shared';
+import { useEffect, useState } from 'react';
+import { CASE_POINTS, EMBLEM_FRAMES, isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REWARD_BY_ID, SKIN_BY_ID, TEAM_NAMES, parseRank } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
 import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
+import { useSettings } from '../../settings';
 import { Button } from '../common';
+import { ItemPic, TokenIcon } from '../vault/Vault';
 import { ReportButton } from './Report';
 
 export function ResultScreen({ game }: { game: Game }) {
@@ -13,6 +14,7 @@ export function ResultScreen({ game }: { game: Game }) {
   // letzte Server-Rückmeldung (z. B. „wurde gemeldet“), damit Melden nicht ins Leere geht
   const lastInfo = useHud(game.hud, (s) => [...s.chat].reverse().find((c) => !c.from && (c.kind === 'info' || c.kind === 'warn')));
   const [sent, setSent] = useState<Set<number>>(new Set());
+  const toHub = useSettings().home === 'hub';
   if (!r) return null;
   const canReport = game.canReport;
   const res = r.result;
@@ -76,6 +78,7 @@ export function ResultScreen({ game }: { game: Game }) {
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
       {res.ranked && <RankChange r={r} />}
+      <SupplyGain r={r} />
       <Unlocks ids={r.unlocks ?? []} offline={!!r.offline} />
       <div className="muted small">
         {r.friends ? 'Freunde-Spiel – zählt nur auf diesem Gerät für Freischaltungen.' : r.offline ? 'Offline-Match – zählt nur auf diesem Gerät für Freischaltungen.' : r.saved === false ? 'Achtung: Das Ergebnis ist noch nicht gespeichert. Der Server versucht es weiter.' : r.saved ? 'Ergebnis gespeichert.' : ''}
@@ -85,7 +88,7 @@ export function ResultScreen({ game }: { game: Game }) {
       {canReport && sent.size > 0 && lastInfo && <div className={`report-info ${lastInfo.kind}`} data-testid="report-info">{lastInfo.text}</div>}
       <div className="row-actions">
         <Button kind="primary" onClick={() => void game.leave()} testId="result-leave">
-          Zum Menü
+          {toHub ? 'Zur Basis' : 'Zum Menü'}
         </Button>
         {game.conn.recorded ? (
           <Button onClick={() => void game.leave('replays')} testId="result-replay">
@@ -94,6 +97,38 @@ export function ResultScreen({ game }: { game: Game }) {
         ) : null}
         {res.mode === 'zombie' && !r.offline && <span className="muted">Nächste Runde startet in Kürze auf einer neuen Map …</span>}
       </div>
+    </div>
+  );
+}
+
+/** Nachschub durch dieses Match: Der Balken läuft vom alten zum neuen Stand, volle Balken werden zu Kistenmarken */
+function SupplyGain({ r }: { r: ResultMsg }) {
+  const [run, setRun] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setRun(true), 350);
+    return () => clearTimeout(t);
+  }, []);
+  if (!r.supply || !r.gain) return null;
+  const { points } = r.supply;
+  const tokens = Math.ceil((r.gain - points) / CASE_POINTS);
+  const from = tokens ? 0 : points - r.gain;
+  return (
+    <div className={`supply-gain ${tokens ? 'full' : ''}`} data-testid="supply-gain">
+      <ItemPic id="case_harbor" />
+      <div>
+        <b>
+          +{r.gain} Nachschub{r.offline || r.friends ? <small> auf diesem Gerät</small> : null}
+        </b>
+        <span className="supply-bar">
+          <i style={{ transform: `scaleX(${(run ? points : from) / CASE_POINTS})` }} />
+        </span>
+        <span>{tokens ? 'Im Depot wartet eine Kiste auf dich.' : `Noch ${CASE_POINTS - points} bis zur nächsten Kiste.`}</span>
+      </div>
+      {tokens > 0 && (
+        <strong data-testid="supply-tokens">
+          <TokenIcon size={34} />+{tokens} {tokens === 1 ? 'Marke' : 'Marken'}
+        </strong>
+      )}
     </div>
   );
 }
@@ -109,7 +144,7 @@ function Unlocks({ ids, offline }: { ids: string[]; offline: boolean }) {
         const frame = EMBLEM_FRAMES.find((f) => f.id === id);
         return (
           <span key={id} className="unlock">
-            {frame ? <RankBadge rank={-1} size={44} frame={id} animated={false} /> : <i className="chip" style={{ background: `linear-gradient(135deg, ${(skin?.colors ?? []).map((c) => `#${c.toString(16).padStart(6, '0')}`).join(', ')})` }} />}
+            {frame ? <RankBadge rank={-1} size={44} frame={id} animated={false} /> : <ItemPic id={id} />}
             <span>
               {frame ? `Rahmen „${frame.name}“` : `Skin „${skin?.name}“`}
               <small>{REWARD_BY_ID[id]?.goal}</small>

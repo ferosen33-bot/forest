@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { assetUrl, track } from './assets';
 import { ARM_JOINTS } from './fpanim';
 import { loadModel } from './packs';
-import { paintWear, type WearPaint } from './paints';
+import { loadWear, paintWear, type WearPaint } from './paints';
 import { packLater } from './texPack';
 
 /**
@@ -56,6 +56,7 @@ const texs = new Map<string, THREE.Texture>();
 /** `wear`: Lacke von Handschuhen und Ärmeln; über bloßen Händen steckt dann ein Handschuh */
 function material(look: HandsLook, wear?: WearPaint) {
   if (look === 'survivor' && wear?.glove) look = 'survivor3';
+  if (wear) void loadWear(wear);
   const key = `${look}:${wear?.glove ?? ''}:${wear?.outfit ?? ''}`;
   let m = mats.get(key);
   if (m) return m;

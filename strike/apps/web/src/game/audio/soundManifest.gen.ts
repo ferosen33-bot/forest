@@ -294,6 +294,36 @@ export const SOUND_MANIFEST: {
       "count": 1,
       "loop": 18.94735
     },
+    "case_drop": {
+      "file": "sounds/fx_case.mp3",
+      "start": 0.0,
+      "slot": 1.14,
+      "count": 1
+    },
+    "case_find": {
+      "file": "sounds/fx_case.mp3",
+      "start": 6.48,
+      "slot": 3.0,
+      "count": 5
+    },
+    "case_lid": {
+      "file": "sounds/fx_case.mp3",
+      "start": 5.0,
+      "slot": 1.48,
+      "count": 1
+    },
+    "case_lock": {
+      "file": "sounds/fx_case.mp3",
+      "start": 4.08,
+      "slot": 0.92,
+      "count": 1
+    },
+    "case_tick": {
+      "file": "sounds/fx_case.mp3",
+      "start": 1.14,
+      "slot": 0.98,
+      "count": 3
+    },
     "casing": {
       "file": "sounds/fx_weapon.mp3",
       "start": 26.1199,

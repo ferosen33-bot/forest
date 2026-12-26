@@ -6,21 +6,23 @@ describe('Waffen-Skins', () => {
     expect(new Set(SKINS.map((s) => s.id)).size).toBe(SKINS.length);
     for (const s of SKINS) {
       expect(s.colors).toHaveLength(3);
+      expect(SKIN_BY_ID[s.id]).toBe(s);
+      // Lackbilder aus Kisten bringen ihre Oberfläche selbst mit
+      if (s.paint) continue;
       expect(s.rough).toBeGreaterThanOrEqual(0);
       expect(s.rough).toBeLessThanOrEqual(1);
       expect(s.metal).toBeGreaterThanOrEqual(0);
       expect(s.metal).toBeLessThanOrEqual(1);
-      expect(SKIN_BY_ID[s.id]).toBe(s);
     }
   });
 
-  it('sanitizeSkins verwirft Unsinn und begrenzt die Anzahl', () => {
+  it('sanitizeSkins verwirft Unsinn; jede Waffe darf einen eigenen Skin haben', () => {
     expect(sanitizeSkins(null)).toEqual({});
     expect(sanitizeSkins('ak')).toEqual({});
     expect(sanitizeSkins(['ak'])).toEqual({});
     expect(sanitizeSkins({ ak: 'tiger', frag: 'urban', claws: 'urban', xx: 'urban', m4: 5, awm: 'nope' })).toEqual({ ak: 'tiger' });
     const all = Object.fromEntries(WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws').map((w) => [w.id, 'carbon']));
-    expect(Object.keys(all).length).toBeGreaterThan(MAX_SKINNED_WEAPONS);
-    expect(Object.keys(sanitizeSkins(all))).toHaveLength(MAX_SKINNED_WEAPONS);
+    expect(Object.keys(all).length).toBeLessThanOrEqual(MAX_SKINNED_WEAPONS);
+    expect(sanitizeSkins(all)).toEqual(all);
   });
 });

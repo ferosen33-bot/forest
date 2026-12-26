@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
-import { keyLabel } from '../../settings';
+import { keyLabel, settings, useSettings } from '../../settings';
 import { benchText, loadText } from '../../game/benchmark';
 import { initials } from '../../game/teamColors';
 import { TUTORIAL_STEPS } from '../../game/tutorial';
 import { fmtTime } from '../common';
-import { useSettings } from '../screens/LoadoutScreen';
 import { RankBadge } from '../RankBadge';
 import { Sym, WeaponIcon } from '../icons';
 import { BuyMenu } from './BuyMenu';
@@ -938,7 +937,7 @@ export function ConnBanner({ game }: { game: Game }) {
     <div className="conn-banner error" data-testid="disconnected">
       Verbindung getrennt{msg ? `: ${msg}` : ''}.{' '}
       <button className="btn" onClick={() => void game.leave()}>
-        Zum Menü
+        {settings.get().home === 'hub' ? 'Zur Basis' : 'Zum Menü'}
       </button>
     </div>
   );

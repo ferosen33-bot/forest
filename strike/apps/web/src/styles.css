@@ -1805,97 +1805,7 @@ h3 {
   transition: width 0.2s;
 }
 
-/* Waffen-Skins */
-.skins-card {
-  margin-top: 14px;
-}
-.skins-row {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.skins-left {
-  flex: 1 1 320px;
-  min-width: 280px;
-}
-.skin-preview {
-  width: 100%;
-  height: 190px;
-  display: block;
-  margin-top: 8px;
-  border-radius: 6px;
-  background: radial-gradient(ellipse at 50% 60%, rgba(94, 230, 168, 0.08), rgba(0, 0, 0, 0.25));
-}
-.skin-grid {
-  flex: 1 1 320px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  align-content: start;
-}
-.skin-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.skin-tile:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.3);
-}
-.skin-tile.active {
-  border-color: #5ee6a8;
-  box-shadow: 0 0 0 1px #5ee6a8 inset;
-}
-.skin-tile:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.skin-tile .sw {
-  width: 100%;
-  height: 34px;
-  border-radius: 4px;
-}
-
-.skin-tile.locked {
-  opacity: 0.78;
-}
-.skin-tile.locked .sw,
-.skin-tile.locked .rank-badge {
-  filter: grayscale(0.75) brightness(0.62);
-}
-.skin-tile.peek {
-  border-color: var(--raven-hi);
-  opacity: 1;
-}
-.skin-tile .goal {
-  font-size: 11.5px;
-  line-height: 1.35;
-  opacity: 0.92;
-  text-align: center;
-}
-.skin-tile .goal i {
-  display: block;
-  font-style: normal;
-  color: var(--aegis-hi);
-}
-.skin-tile .where {
-  font-size: 11px;
-  color: var(--raven-hi);
-}
-.frame-grid {
-  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
-}
-.frame-grid .skin-tile {
-  justify-content: flex-start;
-}
+/* Freischaltungen am Matchende */
 .unlocks {
   display: flex;
   flex-wrap: wrap;
@@ -1917,10 +1827,53 @@ h3 {
   display: block;
   opacity: 0.7;
 }
-.unlocks .chip {
-  width: 54px;
-  height: 30px;
-  border-radius: 4px;
+.unlocks .item-pic {
+  width: 116px;
+}
+.supply-gain {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0;
+  padding: 6px 22px 6px 8px;
+  background: linear-gradient(90deg, rgba(255, 176, 46, 0.16), rgba(255, 176, 46, 0.03));
+  clip-path: var(--chamfer-sm);
+}
+.supply-gain .item-pic {
+  width: 128px;
+  flex: none;
+}
+.supply-gain b {
+  display: block;
+  font: 600 19px var(--display);
+}
+.supply-gain b small {
+  font: 500 14px var(--font);
+  color: var(--muted);
+}
+.supply-gain .supply-bar {
+  display: block;
+  width: min(300px, 40vw);
+  height: 6px;
+  margin: 7px 0;
+  background: rgba(255, 255, 255, 0.14);
+}
+.supply-bar i {
+  display: block;
+  height: 100%;
+  background: #ffb02e;
+  transform-origin: left;
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.supply-gain strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 24px var(--display);
+  color: #ffc869;
+  white-space: nowrap;
 }
 /* Killcam */
 .killcam {

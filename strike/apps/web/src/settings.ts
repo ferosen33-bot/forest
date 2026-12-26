@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { sanitizeSkins, sanitizeWear, type Wear } from '@strike/shared';
 /** Lokal gespeicherte Einstellungen (localStorage). Keine Geheimnisse. */
 
@@ -347,6 +348,13 @@ export const settings = {
     return () => listeners.delete(l);
   },
 };
+
+/** Einstellungen in der Oberfläche; zeichnet bei jeder Änderung neu */
+export const useSettings = () =>
+  useSyncExternalStore(
+    (l) => settings.subscribe(l),
+    () => settings.get(),
+  );
 
 export function keyLabel(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);

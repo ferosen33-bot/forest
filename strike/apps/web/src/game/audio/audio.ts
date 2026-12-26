@@ -7,6 +7,7 @@ import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
 import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
+import type { OpenCue } from '../render/itemStage';
 import { cycleTime, reloadPlan } from '../render/fpanim';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
@@ -41,7 +42,8 @@ type Vec = { x: number; y: number; z: number };
 const AMB_LEVEL = 1.5;
 /** Klangpakete, die nur manche Maps laden: Terrarium (Regenwald, Wasserfall) und schaltbare Anlagen (Tore, Vorhänge) */
 const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
-const LAZY_PACKS = new Set([SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
+const CASE_PACK = SOUND_MANIFEST.clips.case_drop.file;
+const LAZY_PACKS = new Set([CASE_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
 /** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
 const CONTROL_CLIP = {
   switch: ['switch', 1.15, 1.8, 24],
@@ -1503,6 +1505,22 @@ export class AudioEngine {
   heartbeat(intensity: number) {
     this.ensure();
     this.play('heartbeat', null, { gain: 0.12 + 1.1 * Math.max(0, Math.min(1, intensity)) ** 1.5, bus: 'ui' });
+  }
+
+  /** Klänge der Kisten vorladen (Depot) */
+  prepareCases() {
+    this.ensure();
+    this.ambSample(CASE_PACK);
+  }
+  private ring = 0;
+  /** Öffnungsszene einer Kiste; `rarity` = Stufe der Seltenheit (0 … 4) für den Fund */
+  caseCue(cue: OpenCue, rarity: number) {
+    this.ensure();
+    if (cue === 'drop') this.ring = 0;
+    const o = { bus: 'ui', prio: true } as const;
+    if (cue === 'tick') this.play('case_tick', null, { ...o, variant: this.ring++ });
+    else if (cue === 'reveal') this.play('case_find', null, { ...o, variant: rarity, gain: 1.15 });
+    else if (cue !== 'done') this.play(`case_${cue}`, null, o);
   }
 
   uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' = 'click') {

@@ -46,7 +46,7 @@ for (const i of ITEMS) if (i.kind === 'skin') SKINS.push({ id: i.id, name: i.nam
 export const SKIN_BY_ID: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 
 /** Höchstzahl an Waffen mit eigenem Skin je Spieler (begrenzt die Größe der Spielerliste im Netz) */
-export const MAX_SKINNED_WEAPONS = 8;
+export const MAX_SKINNED_WEAPONS = 16;
 
 /** Prüft eine vom Client gesendete Auswahl: nur bekannte Waffen (keine Granaten/Klauen) und bekannte Skins. */
 export function sanitizeSkins(v: unknown): Record<string, string> {

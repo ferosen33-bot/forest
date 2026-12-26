@@ -11,7 +11,7 @@ import type { Grasp, GunHands } from './charGun';
 import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
 import { FINGERS } from './fpanim';
 import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
-import type { WearPaint } from './paints';
+import { loadWear, type WearPaint } from './paints';
 import { packLater } from './texPack';
 
 /**
@@ -248,6 +248,7 @@ const worn = new Map<string, THREE.MeshStandardMaterial>();
 /** Material einer Figur mit Handschuhen und Kleidung */
 function wornMaterial(base: THREE.MeshStandardMaterial, w: WearPaint) {
   const key = `${base.uuid}:${w.glove ?? ''}:${w.outfit ?? ''}:${w.full}`;
+  void loadWear(w);
   let m = worn.get(key);
   if (!m) {
     m = base.clone();

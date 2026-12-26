@@ -2,9 +2,8 @@ import { useState } from 'react';
 import type { VoteKind, VoteState } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
-import { keyLabel } from '../../settings';
+import { keyLabel, useSettings } from '../../settings';
 import { Button } from '../common';
-import { useSettings } from '../screens/LoadoutScreen';
 
 const TITLE: Record<VoteKind, (v: VoteState) => string> = {
   kick: (v) => `${v.target} aus dem Match werfen?`,

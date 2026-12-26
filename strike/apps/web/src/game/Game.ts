@@ -256,6 +256,9 @@ export class Game {
   private hubPlay: HubPlay | null = null;
   /** Ein Bildschirm liegt über der Basis, vielleicht schon bevor sie geladen ist */
   private covered = false;
+  /** Bild anhalten (Bildschirm mit eigener 3D-Bühne davor); Verbindung und Spiel laufen weiter */
+  private resting = false;
+  private redraw = 0;
   /** Nur in der Granatenübung */
   readonly nades: NadeTrainer | null = null;
   private bench: Benchmark | null = null;
@@ -425,7 +428,16 @@ export class Game {
     audio.setRinging(0);
   }
 
-  private onResize = () => this.rs.resize();
+  private onResize = () => {
+    this.rs.resize();
+    this.redraw = 2;
+  };
+
+  rest(on: boolean) {
+    this.resting = on;
+    // Zwei Bilder noch, damit die Kantenglättung fertig ist
+    this.redraw = 2;
+  }
 
   private voiceOptions(s: Settings) {
     return { mode: s.voiceMode, volume: s.voiceVolume, micGain: s.micGain, threshold: s.voiceThreshold, deviceId: s.micDevice || undefined };
@@ -2092,7 +2104,7 @@ export class Game {
     this.updateDebug(now / 1000);
     const refl = this.mapR.reflection;
     const t2 = performance.now();
-    this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    if (!this.resting || this.redraw-- > 0 || this.hud.get().loading) this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
     const t3 = performance.now();
     this.updateHud(now);
     this.work = { cpu: performance.now() - t0, sim: t1 - t0, draw: t3 - t2 };

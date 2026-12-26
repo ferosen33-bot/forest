@@ -246,6 +246,9 @@ export interface WearPaint {
   full: boolean;
 }
 
+/** Lacke beim Anziehen anfordern, nicht erst beim Übersetzen des Shaders */
+export const loadWear = (w: WearPaint) => Promise.all([w.glove, w.outfit].map((p) => p && loadPaint(p, w.full)));
+
 /**
  * Handschuhe und Kleidung auf Armen oder Figuren, als Ergänzung im eigenen `onBeforeCompile` des Materials.
  * `mask`: GLSL-Ausdruck vec2(Handschuh, Stoff) im Fragment-Shader, `pos`: Ruhehaltung, `unit`: Meter je Einheit.

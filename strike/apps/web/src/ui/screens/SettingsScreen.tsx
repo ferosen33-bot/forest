@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { loudest, openMic, type MicChain } from '../../net/voice';
-import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
+import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, useSettings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
 import { OFFLINE_ONLY } from '../../offline';
-import { useSettings } from './LoadoutScreen';
 
 type Tab = 'controls' | 'keys' | 'video' | 'audio' | 'crosshair' | 'hud';
 

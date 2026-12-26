@@ -4,7 +4,7 @@ import type { Game } from '../../game/Game';
 import type { HubRun, HubView } from '../../game/hubPlay';
 import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
-import { useSettings } from '../screens/LoadoutScreen';
+import { useSettings } from '../../settings';
 import { Wordmark } from '../brand';
 import { Chat, ConnBanner, PerfNet, useTicker } from '../hud/Hud';
 import { Minimap } from '../hud/Minimap';

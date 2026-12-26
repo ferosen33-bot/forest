@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { computeDamage, EQUIPMENT, MOVEMENT, parseEquipment, WEAPON_BY_ID, WEAPONS, type WeaponCategory, type WeaponDef } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
-import { keyLabel } from '../../settings';
-import { useSettings } from '../screens/LoadoutScreen';
+import { keyLabel, useSettings } from '../../settings';
 import { Sym, WeaponIcon, type SymbolId } from '../icons';
 
 const GROUPS: { label: string; cats: WeaponCategory[] }[] = [

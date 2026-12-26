@@ -8,7 +8,7 @@ import { Wordmark } from '../brand';
 import { Button, Spinner } from '../common';
 import { LoginForm } from '../screens/AccountBox';
 import { LegalLinks } from '../screens/LegalScreen';
-import { useSettings } from '../screens/LoadoutScreen';
+import { useSettings } from '../../settings';
 
 /** Titelbild mit Anmeldung. Danach geht es ohne Umweg auf die Basis. */
 export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => void; busy: boolean }) {

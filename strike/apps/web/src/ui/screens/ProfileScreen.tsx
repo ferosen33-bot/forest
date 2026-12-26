@@ -6,7 +6,7 @@ import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 import { AccountManage } from './AccountManage';
 import { RankBadge } from '../RankBadge';
-import { useSettings } from './LoadoutScreen';
+import { useSettings } from '../../settings';
 
 const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training', deathmatch: 'Deathmatch', armsrace: 'Wettrüsten' };
 

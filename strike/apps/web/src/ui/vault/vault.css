@@ -1,0 +1,569 @@
+/* Depot, Waffenkammer, Atelier: Der Gegenstand steht frei im Raum, Listen links und rechts, kein Kasten um alles */
+.vault {
+  --tint: #5f7488;
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(230px, 290px) minmax(0, 1fr) minmax(320px, 420px);
+  grid-template-areas:
+    'head head head'
+    'left hole right'
+    'left foot right';
+  gap: 0 26px;
+  padding: 20px 26px 22px;
+  color: var(--text);
+  user-select: none;
+  background:
+    radial-gradient(ellipse 62% 58% at 46% 58%, color-mix(in srgb, var(--tint) 22%, transparent), transparent 72%),
+    linear-gradient(180deg, rgba(5, 9, 14, 0.9), rgba(7, 12, 19, 0.82) 45%, rgba(4, 7, 11, 0.95));
+  backdrop-filter: blur(26px) saturate(1.25);
+}
+.vault-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.vault-stage:active {
+  cursor: grabbing;
+}
+.vault > :not(.vault-stage) {
+  position: relative;
+}
+.vault-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px 22px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  pointer-events: none;
+}
+.vault-head > * {
+  pointer-events: auto;
+}
+.vault-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(24px, 2.3vw, 38px);
+  font-weight: 700;
+  line-height: 1;
+}
+.vault-head .back {
+  padding: 9px 14px;
+}
+.vault-left,
+.vault-right {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(190, 220, 255, 0.22) transparent;
+  padding: 2px 10px 12px 2px;
+  transition:
+    opacity 0.28s,
+    transform 0.28s;
+}
+.vault-left {
+  grid-area: left;
+}
+.vault-right {
+  grid-area: right;
+}
+.vault h3 {
+  margin: 20px 0 9px;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  color: #b9c8d6;
+}
+.vault-left > h3:first-child,
+.vault-left > section:first-child h3,
+.vault-right > h3:first-child,
+.buy-pack > h3:first-child {
+  margin-top: 0;
+}
+.vault-hole {
+  grid-area: hole;
+  display: grid;
+  place-items: end center;
+  pointer-events: none;
+}
+.vault-busy {
+  width: 120px;
+  height: 2px;
+  background: var(--signal);
+  transform-origin: 0 50%;
+  animation: hub-load 0.9s ease-in-out infinite alternate;
+}
+.vault-foot {
+  grid-area: foot;
+  min-height: 92px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+.vault-foot > * {
+  pointer-events: auto;
+}
+.vault-note {
+  margin: 10px 0 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #a3b1bf;
+}
+
+/* Öffnungsszene: alles andere tritt zurück */
+.vault.cinema .vault-left {
+  opacity: 0;
+  transform: translateX(-24px);
+  pointer-events: none;
+}
+.vault.cinema .vault-right {
+  opacity: 0;
+  transform: translateX(24px);
+  pointer-events: none;
+}
+.vault.cinema {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+
+/* ------------------------------------------------------------------ Bestand */
+.wallet {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  font-size: 14.5px;
+  color: #c4d1dd;
+}
+.wallet b {
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.wallet-bar {
+  position: relative;
+  width: 178px;
+  padding-bottom: 8px;
+}
+.wallet-bar::after,
+.wallet-bar i {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.wallet-bar i {
+  z-index: 1;
+  background: #ffb02e;
+  transform-origin: 0 50%;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wallet-src,
+.vault-tabs {
+  display: flex;
+  background: rgba(255, 255, 255, 0.06);
+  clip-path: var(--chamfer-sm);
+}
+.wallet-src button,
+.vault-tabs button {
+  border: 0;
+  background: none;
+  color: #a9b7c5;
+  font: 500 14px var(--font);
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.vault-tabs button {
+  font: 600 16px var(--display);
+  padding: 10px 18px;
+}
+.wallet-src button:hover,
+.vault-tabs button:hover {
+  color: var(--text);
+}
+.wallet-src button.on,
+.vault-tabs button.on {
+  background: #e9f1f8;
+  color: #0a1017;
+}
+
+/* ------------------------------------------------------------------ Kacheln */
+.item-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 384 / 240;
+  background-repeat: no-repeat;
+}
+.item-pic.plain {
+  filter: grayscale(1) brightness(0.9);
+}
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.item-tile {
+  --r: #53687a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 6px 9px;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), color-mix(in srgb, var(--r) 24%, transparent));
+  box-shadow: inset 0 -2px 0 var(--r);
+  transition: background-color 0.12s;
+}
+.item-tile .item-pic {
+  transition: transform 0.18s ease-out;
+}
+.item-tile:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.item-tile:hover:not(:disabled) .item-pic {
+  transform: scale(1.07);
+}
+.item-tile:focus-visible,
+.case-card:focus-visible,
+.gun-row:focus-visible,
+.side-card:focus-visible,
+.look-row button:focus-visible {
+  outline: 2px solid var(--aegis-hi);
+  outline-offset: 1px;
+}
+.item-tile.active {
+  box-shadow:
+    inset 0 -2px 0 var(--r),
+    inset 0 0 0 2px #eaf2f9;
+}
+.item-tile.peek {
+  box-shadow:
+    inset 0 -2px 0 var(--r),
+    inset 0 0 0 1px var(--r);
+  background-color: rgba(255, 255, 255, 0.09);
+}
+.item-tile.locked .item-pic,
+.item-tile.locked .rank-badge {
+  filter: saturate(0.5) brightness(0.62);
+}
+.item-tile.locked.peek .item-pic {
+  filter: none;
+}
+.item-tile:disabled {
+  cursor: not-allowed;
+}
+.item-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.item-tile small {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #93a3b2;
+}
+.item-tile small.ok {
+  color: #7fe0ac;
+}
+.item-tile small.where {
+  color: var(--raven-hi);
+}
+.item-tile .goal i {
+  display: block;
+  font-style: normal;
+  color: var(--aegis-hi);
+}
+.rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 15px var(--display);
+  color: color-mix(in srgb, var(--r) 78%, #fff);
+}
+.rarity::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--r);
+  transform: rotate(45deg);
+}
+
+/* ------------------------------------------------------------------ Depot */
+.case-card {
+  --r: #ff8a3c;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 14px 12px;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.035);
+  clip-path: var(--chamfer);
+  transition: background 0.15s;
+}
+.case-card .item-pic {
+  width: 74%;
+  margin: -4px auto 0;
+}
+.case-card:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+.case-card.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--r) 34%, transparent), color-mix(in srgb, var(--r) 9%, transparent));
+}
+.case-card b {
+  display: block;
+  font: 600 19px var(--display);
+}
+.case-card small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: #a8b6c4;
+}
+.case-card .have {
+  color: color-mix(in srgb, var(--r) 65%, #fff);
+}
+.odds + .odds {
+  margin-top: 18px;
+}
+.odds h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 8px;
+}
+.odds h4 b {
+  font: 600 17px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ Fuß: was man gerade ansieht */
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 20px;
+  padding: 14px 20px;
+  background: rgba(6, 10, 15, 0.66);
+  clip-path: var(--chamfer);
+}
+.look > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 46ch;
+}
+.look b {
+  font: 600 20px/1.2 var(--display);
+}
+.look small {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #b3c0cc;
+}
+.vault .btn svg {
+  vertical-align: -2px;
+}
+.look.open .btn.primary {
+  padding: 15px 26px;
+  font-size: 19px;
+}
+.vault-skip {
+  color: #8d9aab;
+  font-size: 14px;
+}
+.loot {
+  --r: #8fa3b5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 10px;
+  text-align: center;
+  animation: loot 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.loot h3 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 58px);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--text);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--r) 70%, transparent);
+}
+.loot p {
+  margin: 0;
+  font-size: 16px;
+  color: #c0ccd7;
+}
+.loot .rarity {
+  font-size: 19px;
+}
+.loot-dup b {
+  color: var(--aegis-hi);
+}
+.loot .row-actions {
+  justify-content: center;
+  margin-top: 14px;
+}
+@keyframes loot {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* ------------------------------------------------------------------ Waffenkammer und Atelier */
+.gun-row,
+.side-card {
+  --r: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 3px;
+  padding: 7px 12px;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--r) 26%, transparent), transparent 70%), rgba(255, 255, 255, 0.03);
+}
+.gun-row:hover,
+.side-card:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+.gun-row.active,
+.side-card.active {
+  box-shadow: inset 0 0 0 2px #eaf2f9;
+}
+.gun-row b,
+.side-card b {
+  display: block;
+  font: 600 16px var(--display);
+}
+.gun-row small,
+.side-card small {
+  font-size: 13px;
+  color: #a3b1bf;
+}
+.gun-row .wico {
+  max-width: 96px;
+  object-fit: contain;
+  opacity: 0.88;
+}
+.side-card {
+  padding: 13px 14px;
+  margin-bottom: 6px;
+  align-items: baseline;
+}
+.side-card b {
+  font-size: 19px;
+}
+.look-row {
+  display: flex;
+  gap: 5px;
+}
+.look-row button {
+  flex: 1;
+  padding: 10px 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: 600 15px var(--display);
+  cursor: pointer;
+}
+.look-row button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.look-row button.on {
+  background: #e9f1f8;
+  color: #0a1017;
+}
+.buy-pack .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 7px 0;
+}
+.buy-pack .row > :last-child {
+  justify-self: end;
+}
+.buy-pack select {
+  width: 210px;
+}
+.buy-pack input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--raven);
+}
+.buy-total {
+  font-size: 16px;
+}
+.buy-total b {
+  font: 700 22px var(--display);
+}
+
+/* Schmale Fenster: Bühne oben, Listen darunter */
+@media (max-width: 980px) {
+  .vault,
+  .vault.cinema {
+    grid-template: auto 42vh auto auto auto / minmax(0, 1fr);
+    grid-template-areas: 'head' 'hole' 'foot' 'left' 'right';
+    overflow: hidden auto;
+    padding: 14px;
+  }
+  .vault-stage {
+    height: 62vh;
+  }
+  .vault-left,
+  .vault-right {
+    overflow: visible;
+  }
+  .vault.cinema .vault-left,
+  .vault.cinema .vault-right {
+    display: none;
+  }
+  .wallet {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-left,
+  .vault-right,
+  .loot,
+  .item-tile .item-pic {
+    transition: none;
+    animation: none;
+  }
+}

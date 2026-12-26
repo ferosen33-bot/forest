@@ -3,8 +3,7 @@ import { NADE_NAME_MAX, WEAPON_BY_ID, type NadeSpot, type NadeStance } from '@st
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { NADE_COLOR, NADE_SHORT } from '../../game/render/nadeOverlay';
-import { keyLabel } from '../../settings';
-import { useSettings } from '../screens/LoadoutScreen';
+import { keyLabel, useSettings } from '../../settings';
 import { WeaponIcon } from '../icons';
 
 const m = (v: number) => v.toFixed(1).replace('.', ',');

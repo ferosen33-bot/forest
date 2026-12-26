@@ -7,6 +7,7 @@ import pg from 'pg';
 import type { MatchResult } from '@strike/shared';
 import { GONE, PgStore } from '../src/store';
 import { accountScenario } from './accountScenario';
+import { itemScenario } from './itemScenario';
 import { fullSeason } from './fullSeason';
 import { errorScenario, moderationScenario } from './moderationScenario';
 import { seasonScenario } from './seasonScenario';
@@ -21,7 +22,7 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
 
   it('Migration, Benutzer, Sitzungen, Match speichern, Statistik, Verlauf, Rangliste, Strafen', async () => {
     const admin = new pg.Pool({ connectionString: url });
-    await admin.query('DROP TABLE IF EXISTS error_reports, deleted_accounts, match_replays, season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
+    await admin.query('DROP TABLE IF EXISTS case_openings, user_items, supplies, error_reports, deleted_accounts, match_replays, season_results, seasons, reports, match_players, matches, penalties, sessions, users, schema_migrations CASCADE');
     await admin.end();
     await store.init();
     await store.init(); // idempotent
@@ -138,6 +139,10 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect((await store.reports(50, 'open')).some((r) => r.id === row.id)).toBe(false);
     expect(await store.reviewReport(row.id!, 'open', null)).toBe(true);
     expect((await store.reports(1, 'open'))[0]).toMatchObject({ id: row.id, reviewedAt: null });
+  });
+
+  it('Kisten und Gegenstände: gleichzeitige Öffnungen, Nachschub, Bauen, Auskunft, Löschen (Migration 010)', async () => {
+    await itemScenario(store, `Pg${Date.now() % 100000}`);
   });
 
   it('Saisonwechsel: Archiv, Soft-Reset, neue Saison (Migration 004)', async () => {
