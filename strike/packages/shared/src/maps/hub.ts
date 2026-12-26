@@ -368,6 +368,8 @@ export function buildHub() {
 
   b.def.hub = {
     sea: SEA,
+    // Uferlinien für das Meeresrauschen: Norden, Osten, Steg, Strand, Westen
+    shore: [[-26, -62, 26, -62], [60, -24, 60, 46], [-30, 56, 30, 56], [-54, 12, -54, 46], [-60, -24, -60, 12]],
     stations,
     pieces,
     course: {

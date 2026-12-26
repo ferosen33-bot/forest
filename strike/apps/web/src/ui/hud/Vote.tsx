@@ -47,10 +47,11 @@ export function VotePanel({ game }: { game: Game }) {
 export function IdleWarning({ game }: { game: Game }) {
   const left = useHud(game.hud, (s) => s.idleLeft);
   const ranked = useHud(game.hud, (s) => s.ranked);
+  const hub = useHud(game.hud, (s) => s.hub !== null);
   if (!left) return null;
   return (
     <div className="idle-warning" role="alert" data-testid="idle-warning">
-      <b>Noch da?</b> Beweg dich – sonst wirst du in {left} s aus dem Match genommen{ranked ? ' (zählt als Abbruch mit Sperre)' : ''}.
+      <b>Noch da?</b> Beweg dich – sonst wirst du in {left} s {hub ? 'von der Insel' : 'aus dem Match'} genommen{ranked ? ' (zählt als Abbruch mit Sperre)' : ''}.
     </div>
   );
 }

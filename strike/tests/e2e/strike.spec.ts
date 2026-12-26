@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Niedrige Grafik für Software-Rendering im Container; der Starthinweis gilt als bestätigt (er hat einen eigenen Test) */
+/**
+ * Niedrige Grafik für Software-Rendering im Container; der Starthinweis gilt als bestätigt (er hat einen eigenen Test).
+ * Die meisten Tests nehmen das einfache Menü; die begehbare Basis hat eigene (`home: 'hub'`).
+ */
 async function lowGraphics(page: Page, extra: Record<string, unknown> = {}) {
   await page.addInitScript((x) => {
     localStorage.setItem('strike.hinweis.v1', '1');
     if (!localStorage.getItem('strike.settings.v1'))
-      localStorage.setItem('strike.settings.v1', JSON.stringify({ profile: 'competitive', shadows: 'off', effects: 'low', ssao: false, bloom: false, renderScale: 0.5, dynamicResolution: false, ...x }));
+      localStorage.setItem('strike.settings.v1', JSON.stringify({ home: 'menu', profile: 'competitive', shadows: 'off', effects: 'low', ssao: false, bloom: false, renderScale: 0.5, dynamicResolution: false, ...x }));
   }, extra);
 }
 
@@ -52,6 +55,107 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.getByTestId('leaderboard')).toContainText('Noch keine platzierten Spieler');
 });
 
+/** Basis geladen, Maus gefangen: Man kann loslaufen */
+async function onIsland(page: Page) {
+  await page.waitForSelector('[data-testid=hub]');
+  await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  if (await page.evaluate(() => document.pointerLockElement === null)) await page.locator('.game-canvas').click();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null), { timeout: 15_000 }).toBe(true);
+}
+
+test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch ein Tor ins Match und zurück', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const open = async () => {
+    const page = await (await browser.newContext()).newPage();
+    await lowGraphics(page, { home: 'hub' });
+    await page.goto('/');
+    await expect(page.getByTestId('title')).toBeVisible();
+    return page;
+  };
+  const [a, b] = [await open(), await open()];
+  // Neues Konto auf dem Titelbild: Der Wiederherstellungscode liegt über der Insel und lässt sich bestätigen
+  const name = `Insel${Date.now() % 100000}`;
+  await a.click('.login-form .tabs button:has-text("Registrieren")');
+  await a.fill('[data-testid=login-name]', name);
+  for (const k of [0, 1]) await a.locator('.login-form input[type=password]').nth(k).fill('sicheres-passwort-1');
+  await a.click('[data-testid=login-submit]');
+  await expect(a.getByTestId('recovery-code')).toBeVisible({ timeout: 20_000 });
+  await a.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  await a.click('[data-testid=recovery-done]');
+  await onIsland(a);
+  await expect(a.getByTestId('hub-people')).toContainText('allein');
+
+  await b.click('.login-form .tabs button:has-text("Gast")');
+  await b.fill('[data-testid=login-name]', 'Besuch');
+  await b.click('[data-testid=login-submit]');
+  await onIsland(b);
+  for (const p of [a, b]) await expect(p.getByTestId('hub-people')).toContainText('2 Spieler', { timeout: 20_000 });
+
+  // Geste und Chat kommen beim anderen an
+  type G = { you: number; modelOf(id: number): { rig?: { emoting: string | null } } | null; hud: { get(): Hud } };
+  const id = await a.evaluate(() => (window as unknown as { __strike: G }).__strike.you);
+  await a.keyboard.press('KeyX');
+  await expect(a.getByTestId('hub-emotes')).toBeVisible();
+  await a.keyboard.press('Digit2');
+  await expect.poll(() => b.evaluate((n) => (window as unknown as { __strike: G }).__strike.modelOf(n)?.rig?.emoting ?? null, id), { timeout: 15_000 }).toBe('dance');
+  await a.keyboard.press('KeyY');
+  await expect(a.locator('.chat input')).toBeFocused();
+  await a.keyboard.type('Hallo Insel');
+  await a.keyboard.press('Enter');
+  await expect(b.locator('.chat .line', { hasText: 'Hallo Insel' })).toBeVisible();
+
+  // Karte: hinreisen, dann zu Fuß durch das Tor
+  await a.keyboard.press('KeyM');
+  await a.click('[data-testid=travel-dustfront]');
+  await expect.poll(async () => (await pos(a)).x, { timeout: 15_000 }).toBeGreaterThan(45);
+  await onIsland(a);
+  await a.keyboard.down('KeyW');
+  await expect(a.getByTestId('gate')).toContainText('DUSTFRONT', { timeout: 30_000 });
+  await a.keyboard.up('KeyW');
+  await a.click('[data-testid=gate-mode-deathmatch]');
+  await a.click('[data-testid=gate-online]');
+  await a.waitForSelector('[data-testid=roundbar]', { timeout: 90_000 });
+  expect((await hud(a)).mode).toBe('deathmatch');
+  await expect(b.getByTestId('hub-people')).toContainText('allein', { timeout: 20_000 });
+
+  // Verlassen führt zurück auf die Insel, vor dasselbe Tor
+  await a.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  await a.evaluate(() => (window as unknown as { __strike: { leave(): Promise<void> } }).__strike.leave());
+  await onIsland(a);
+  await expect.poll(async () => (await pos(a)).x, { timeout: 15_000 }).toBeGreaterThan(45);
+});
+
+test('Basis ohne Anmeldung: allein auf der Insel, Auskunft, Einstellungen, einfaches Menü und zurück', async ({ page }) => {
+  await lowGraphics(page, { home: 'hub', playerName: 'Solist' });
+  await page.goto('/');
+  await page.click('.title-box button:has-text("Ohne Anmeldung")');
+  await page.click('[data-testid=enter-hub]');
+  await onIsland(page);
+  await expect(page.getByTestId('hub-people')).toContainText('allein');
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-info]');
+  await expect(page.getByTestId('info')).toContainText('WAFFENKAMMER');
+  await page.click('[data-testid=info-credits]');
+  await expect(page.getByTestId('credits')).toBeVisible();
+  // Esc schließt den Bildschirm, die Insel läuft weiter
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hub-panel')).toHaveCount(0);
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-ranked]');
+  await expect(page.locator('.hub-panel')).toContainText('Ranked');
+  await page.click('[data-testid=back]');
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-info]');
+  await page.click('[data-testid=info-simple]');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.click('[data-testid=menu-hub]');
+  await expect(page.getByTestId('hub')).toBeVisible();
+});
+
 test('Starthinweis vor dem ersten Spiel, Impressum, Datenschutz und Regeln, Daten auf dem Gerät löschen', async ({ page }) => {
   await page.goto('/');
   const notice = page.getByTestId('start-notice');
@@ -63,13 +167,14 @@ test('Starthinweis vor dem ersten Spiel, Impressum, Datenschutz und Regeln, Date
   await page.click('[data-testid=legal-imprint]');
   await expect(page.getByTestId('no-operator')).toBeVisible();
   await page.click('[data-testid=back]');
+  await expect(page.getByTestId('title')).toHaveCount(0);
   await page.click('[data-testid=notice-ok]');
-  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await expect(page.getByTestId('title')).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await expect(page.getByTestId('title')).toBeVisible();
   await expect(notice).toHaveCount(0);
 
-  await page.click('.menu-foot [data-testid=legal-rules]');
+  await page.click('.title-foot [data-testid=legal-rules]');
   await expect(page.getByTestId('page-rules')).toContainText('Keine Schummelprogramme');
   await page.click('.menu-foot [data-testid=legal-privacy]');
   const privacy = page.getByTestId('page-privacy');

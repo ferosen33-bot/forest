@@ -627,6 +627,8 @@ export interface HubPiece {
 export interface HubDef {
   /** Höhe des Meeresspiegels; wer tiefer als `sea - 1.1` steht, wird an Land gesetzt */
   sea: number;
+  /** Uferlinien x0, z0, x1, z1 (Klang des Meeres) */
+  shore: [number, number, number, number][];
   stations: HubStation[];
   pieces: HubPiece[];
   /** Sprungstrecke: Start, Zwischenziele und Ziel der Reihe nach */

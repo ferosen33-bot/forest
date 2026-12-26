@@ -41,7 +41,7 @@ type Vec = { x: number; y: number; z: number };
 const AMB_LEVEL = 1.5;
 /** Klangpakete, die nur manche Maps laden: Terrarium (Regenwald, Wasserfall) und schaltbare Anlagen (Tore, Vorhänge) */
 const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
-const LAZY_PACKS = new Set([SOUND_MANIFEST.clips.mist.file, CONTROL_PACK]);
+const LAZY_PACKS = new Set([SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
 /** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
 const CONTROL_CLIP = {
   switch: ['switch', 1.15, 1.8, 24],
@@ -59,7 +59,7 @@ const CONTROL_CLIP = {
 } as const;
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
-const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop };
+const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop, sea: C.sea_loop };
 
 /** Vorlauf der Mechanik-Klänge: das Hauptereignis (Einrasten, Klick) sitzt so viele Sekunden nach dem Anfang */
 const PRE = 0.03;
@@ -836,7 +836,8 @@ export class AudioEngine {
       case 'rail':
       case 'maglev':
       case 'water':
-      case 'jungle': {
+      case 'jungle':
+      case 'sea': {
         // Schleife aus einem Klangpaket; das Karussell beginnt sein Lied von vorn
         const from = (own!.start ?? 0) + 0.1;
         pitch = loop(this.buffers.get(own!.file)!, { loopStart: from, loopEnd: from + own!.loop! }, e.pitch ?? 1, 1).playbackRate;
@@ -1331,6 +1332,11 @@ export class AudioEngine {
     if (now - this.panesAt.t > 0.25) this.panesAt = { t: now, n: 0 };
     if (++this.panesAt.n > 4) return;
     this.play('glass_break', pos, { gain: 1.32 / (1 + 0.3 * (this.panesAt.n - 1)) ** 2, ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
+  }
+
+  /** Basis: jemand springt ins Wasser */
+  splash(pos: Vec) {
+    this.play('splash', pos, { gain: 1, ref: 4, max: 70, rate: 0.94 + Math.random() * 0.12 });
   }
 
   // ------------------------------------------------------------------ Granaten / Ziel

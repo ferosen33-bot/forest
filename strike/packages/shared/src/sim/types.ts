@@ -56,6 +56,11 @@ export interface SimPlayer {
   lookWish?: LookWish;
   /** Zählt (Re-)Spawns – Client erkennt daran Teleports zu Rundenbeginn */
   spawnCount?: number;
+  /**
+   * Blick beim letzten Einstieg. Der Client übernimmt ihn, sobald `spawnCount` steigt; `yaw` taugt dafür nicht, denn
+   * bis zum nächsten Spielstand hat oft schon ein Befehl mit dem alten Blick den neuen überschrieben.
+   */
+  spawnAim?: { yaw: number; pitch: number };
   /** Nach einem Sprung in der Granatenübung: dieser Blick gilt, bis der Browser ihn übernommen hat (NadePractice.holdFace) */
   face?: { yaw: number; pitch: number; tick: number; until: number };
   move: MoveState;

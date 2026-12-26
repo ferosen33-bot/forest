@@ -87,7 +87,7 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 /** Andere Menschen im Match: stummschalten (Text und Sprache, gemerkt auf diesem Gerät), melden, Stand der Sprachverbindung */
-function Players({ game }: { game: Game }) {
+export function Players({ game }: { game: Game }) {
   const v = useHud(game.hud, (s) => s.voice);
   const roster = useHud(game.hud, (s) => s.roster);
   const team = useHud(game.hud, (s) => s.team);

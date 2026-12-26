@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
+import type { HubView } from './hubPlay';
 import type { VoiceStatus } from '../net/voice';
 
 /** Bester Spieler: so lange nach dem Rundenende erscheint die Einblendung, so lange bleibt sie (s) */
@@ -84,6 +85,8 @@ export interface HudState {
   /** Eine Aufzeichnung läuft: nur zuschauen */
   replay: boolean;
   connLabel: string;
+  /** Nur auf der Basis */
+  hub: HubView | null;
   mode: ModeId;
   ranked: boolean;
   mapId: string;
@@ -194,6 +197,7 @@ export const initialHud = (): HudState => ({
   offline: false,
   replay: false,
   connLabel: '',
+  hub: null,
   mode: 'practice',
   ranked: false,
   mapId: '',

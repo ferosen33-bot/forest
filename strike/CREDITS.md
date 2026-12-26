@@ -90,6 +90,7 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | training | Autumn Field (Pure Sky) | Jarod Guest, Sergej Majboroda |
 | outbreak | Belfast Sunset (Pure Sky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
 | garden (TERRARIUM) | Sunflowers (Pure Sky) | Jarod Guest, Sergej Majboroda |
+| harbor (Basis SIGNAL BAY) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest |
 | ruins | Overcast Soil (Pure Sky) | Jarod Guest, Sergej Majboroda |
 
 ## Waffenmodelle – Sketchfab-Autoren (CC BY 4.0)
@@ -317,7 +318,7 @@ diesem Projekt.
 | Verwendung | Quelle | Autor | Lizenz |
 |---|---|---|---|
 | Skelett und Hautgewichte des Grundkörpers (männlich) | „Universal Base Characters“, https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 |
-| Animationen (Idle, Gehen, Rennen, Ducken, Springen, Sterben, Zielen, Nachladen, Bombe legen, Werfen, Zombie-Bewegungen …) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
+| Animationen (Idle, Gehen, Rennen, Ducken, Springen, Sterben, Zielen, Nachladen, Bombe legen, Werfen, Zombie-Bewegungen, Gesten auf der Basis …) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
 
 Aufbereitet mit `tools/assets/prepare_characters.py`: Animationen auf die benötigten Clips gekürzt, Körper ohne
 Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber).
@@ -412,7 +413,10 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Outbreak: Brückenteile fallen in den Fluss | „Big Splash.wav“ (316744) | Bird_man | CC0 |
 | Outbreak: Brückenteile fallen in den Fluss | „SPLASH.wav“ (9508) | petenice | CC0 |
 | Outbreak: Brückenteile fallen in den Fluss | „Water splash“ (404829) | nilbul | CC0 |
-| Outbreak: Brückenteile fallen in den Fluss | „rock splash.wav“ (378262) | 13GPanska_Kubinova_Karolina | CC0 |
+| Outbreak: Brückenteile fallen in den Fluss; Basis: Sturz ins Wasser | „rock splash.wav“ (378262) | 13GPanska_Kubinova_Karolina | CC0 |
+| Basis: Sturz ins Wasser | „SPLASH (by blaukreuz)“ (212143) | qubodup | CC0 |
+| Basis: Meer am Ufer | „Harbor Ambience 2“ (254130) | cliftonmcarlson | CC0 |
+| Basis: Meer am Ufer | „sea 03.wav“ (425072); „sea 02.wav“ (425073) | hmilleo | CC0 |
 | Last Train: rollender Kesselwagen | „screeching train.wav“ (95067) | cognito perceptu | CC0 |
 | Schritte auf Scherben | „breaking glass with feet.wav“ (404923) | squidge316 | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „splitting an old tree trunk, close up, one single crack, H6.wav“ (354104) | Bini_trns | CC0 |

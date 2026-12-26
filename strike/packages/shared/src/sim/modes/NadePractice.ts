@@ -240,6 +240,7 @@ export class NadePractice extends PracticeMode {
     p.queue.length = 0;
     // gilt für den Browser wie ein Einstieg: Position und Blick werden hart übernommen
     p.spawnCount = (p.spawnCount ?? 0) + 1;
+    p.spawnAim = { yaw: p.yaw, pitch: p.pitch };
     p.face = { yaw: p.yaw, pitch: p.pitch, tick: this.s.tick, until: this.s.time + FACE_TIME };
     this.stood.set(p.id, { pos: { ...o.from }, at: this.s.time });
     this.hold(p, o.kind);

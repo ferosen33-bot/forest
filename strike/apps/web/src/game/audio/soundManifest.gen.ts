@@ -669,6 +669,13 @@ export const SOUND_MANIFEST: {
       "slot": 1.52,
       "count": 1
     },
+    "sea_loop": {
+      "file": "sounds/fx_hub.mp3",
+      "start": 0.0,
+      "slot": 15.22,
+      "count": 1,
+      "loop": 15.0
+    },
     "shell": {
       "file": "sounds/fx_weapon.mp3",
       "start": 7.62,
@@ -686,6 +693,12 @@ export const SOUND_MANIFEST: {
       "start": 35.66,
       "slot": 0.48,
       "count": 4
+    },
+    "splash": {
+      "file": "sounds/fx_hub.mp3",
+      "start": 15.22,
+      "slot": 1.92,
+      "count": 3
     },
     "steam_whistle": {
       "file": "sounds/fx_event.mp3",

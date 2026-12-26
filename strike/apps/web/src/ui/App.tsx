@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { watchRefresh } from "../game/refreshRate";
-import { GAME } from "@strike/shared";
+import { GAME, type HubPanelId, type HubStation } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
 import { LocalConnection, online } from "../net/connection";
 import { settings } from "../settings";
@@ -8,11 +8,15 @@ import { audio } from "../game/audio/audio";
 import { account, useAccount } from "./account";
 import { Button, fmtTime } from "./common";
 import { GameView } from "./GameView";
+import { DrillScreen, GateScreen, type Drill } from "./hub/GateScreen";
+import { HubView } from "./hub/HubView";
+import { DeviceCareer, InfoScreen } from "./hub/InfoScreen";
+import { TitleScreen } from "./hub/TitleScreen";
 import { AccountBox } from "./screens/AccountBox";
 import { CreditsScreen } from "./screens/CreditsScreen";
 import { ExitScreen } from "./screens/ExitScreen";
 import { LeaderboardScreen } from "./screens/LeaderboardScreen";
-import { LoadoutScreen } from "./screens/LoadoutScreen";
+import { LoadoutScreen, useSettings } from "./screens/LoadoutScreen";
 import { PlayScreen } from "./screens/PlayScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { RankedScreen } from "./screens/RankedScreen";
@@ -31,7 +35,7 @@ import { StartNotice } from "./StartNotice";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { errorPlace } from "../errors";
 import { noticeSeen } from "../legal";
-import { GroupBox } from "./GroupBox";
+import { GroupBox, GroupScreen } from "./GroupBox";
 import { group } from "../net/group";
 import { ranked } from "../net/ranked";
 import { roomPossible } from "../net/roomLink";
@@ -41,6 +45,7 @@ export type Screen =
   | "menu"
   | "play"
   | "friends"
+  | "group"
   | "ranked"
   | "unranked"
   | "zombie"
@@ -54,7 +59,33 @@ export type Screen =
   | "credits"
   | "admin"
   | LegalPage
+  // nur auf der Basis: Tore, Übungen, Auskunft
+  | "gate"
+  | "zegate"
+  | Drill
+  | "info"
   | "exit";
+
+const DRILL = new Set<Screen>(["training", "tutorial", "nades"]);
+const isDrill = (s: Screen): s is Drill => DRILL.has(s);
+/** Was eine Station öffnet; ohne Server führen auch Rangliste und Profil zu den Werten dieses Geräts */
+const PANEL: Record<HubPanelId, Screen> = {
+  ranked: "ranked",
+  unranked: "gate",
+  zombie: "zegate",
+  training: "training",
+  tutorial: "tutorial",
+  nades: "nades",
+  weapons: "loadout",
+  cases: "loadout",
+  outfit: "loadout",
+  leaderboard: "leaderboard",
+  profile: "profile",
+  stats: "stats",
+  replays: "replays",
+  friends: "friends",
+  info: "info",
+};
 
 const isLegal = (s: Screen): s is LegalPage => s in LEGAL_TITLE;
 
@@ -79,6 +110,13 @@ function Shell() {
     null,
   );
   const acc = useAccount();
+  const simple = useSettings().home === "menu";
+  /** Verbindung zur Basis; sie endet, sobald ein Match beginnt */
+  const [hub, setHub] = useState<GameConnection | null>(null);
+  const [station, setStation] = useState<HubStation | null>(null);
+  const [entering, setEntering] = useState(false);
+  const at = useRef({ hub: null as GameConnection | null, visited: false, busy: false, last: undefined as string | undefined });
+  const serverOn = acc.server === "online";
 
   useEffect(() => {
     void account.refresh();
@@ -91,7 +129,7 @@ function Shell() {
   }, []);
 
   // Menümusik: Browser erlauben Ton erst nach der ersten Eingabe
-  const inGame = conn !== null;
+  const inGame = conn !== null || hub !== null;
   useEffect(() => {
     audio.setMenuMusic(!inGame);
     if (inGame) return;
@@ -112,11 +150,49 @@ function Shell() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const leaveHub = () => {
+    void at.current.hub?.leave();
+    at.current.hub = null;
+    setHub(null);
+    setStation(null);
+  };
+  const enterMatch = (c: GameConnection) => {
+    leaveHub();
+    setScreen("menu");
+    setConn(c);
+  };
+  const enterHub = async () => {
+    if (at.current.busy || at.current.hub) return;
+    at.current.busy = true;
+    setEntering(true);
+    const me = account.get().me;
+    const alone = () => new LocalConnection({ mode: "hub", mapId: "hub", playerName: me?.user.name ?? (settings.get().playerName || "Spieler"), bots: 0, botSkill: 0 });
+    let c: GameConnection;
+    try {
+      c = me && account.get().server === "online" ? await online.hub() : alone();
+    } catch (e) {
+      console.warn("Basis nicht erreichbar", e);
+      c = alone();
+      nav.info("Die gemeinsame Insel ist gerade nicht erreichbar. Du bist allein hier, alles andere geht wie gewohnt.");
+    }
+    Object.assign(at.current, { hub: c, visited: true, busy: false });
+    setEntering(false);
+    setHub(c);
+  };
+  const openStation = (s: HubStation) => {
+    at.current.last = s.id;
+    setStation(s);
+    setScreen(s.id === "friends" && !friendsHere() ? "group" : s.id === "ranked" && (OFFLINE_ONLY || account.get().server !== "online") ? "gate" : PANEL[s.panel]);
+  };
+
   const nav: Nav = {
-    go: setScreen,
+    go: (s) => {
+      setScreen(s);
+      if (s === "menu") setStation(null);
+    },
     start: (c) => {
       void ranked.stop(); // wer etwas anderes spielt, sucht nicht weiter
-      setConn(c);
+      enterMatch(c);
     },
     error: (text) => setToast({ text }),
     info: (text) => setToast({ text, info: true }),
@@ -135,7 +211,7 @@ function Shell() {
       // Kommt einer nicht in die Warteschlange, sucht auch der Rest nicht weiter
       ranked.start(ticket).catch(() => group.stopSearch());
     };
-    ranked.onMatch = (c) => setConn(c);
+    ranked.onMatch = enterMatch;
     ranked.onReady = () => {
       audio.uiClick("ready");
       setScreen("ranked");
@@ -147,7 +223,9 @@ function Shell() {
     if (acc.me && party.invite) void group.redeem();
   }, [acc.me, party.invite]);
   useEffect(() => {
-    if (acc.me === null) void group.leave(); // abgemeldet
+    if (acc.me !== null) return;
+    void group.leave(); // abgemeldet
+    if (at.current.hub?.kind === "online") leaveHub();
   }, [acc.me]);
   useEffect(() => group.setPlaying(!!conn && conn.kind !== "online"), [conn]);
   useEffect(() => {
@@ -164,6 +242,10 @@ function Shell() {
     setConn(null);
     if (to) setScreen(to);
     void account.refresh();
+    // Nach dem Match geht es zurück auf die Insel
+    if (at.current.visited && settings.get().home === "hub") void enterHub();
+    // enterHub greift nur auf Refs und Setter zu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (conn) return <GameView conn={conn} onLeave={onLeave} />;
@@ -179,30 +261,8 @@ function Shell() {
     }
   };
 
-  return (
-    <div className="menu-root">
-      <MenuBackground home={screen === "menu"} />
-      <header className="topbar">
-        <div className="logo" onClick={() => setScreen("menu")}>
-          <BrandMark size={34} />
-          <Wordmark />
-          <small>v{GAME.version}</small>
-        </div>
-        <div
-          className={`server-state ${acc.server}`}
-          title={acc.store ? `Speicher: ${acc.store}` : ""}
-        >
-          {OFFLINE_ONLY
-            ? "Offline-Testversion – ohne Gameserver"
-            : acc.server === "online"
-              ? "Server online"
-              : acc.server === "offline"
-                ? "Server nicht erreichbar – Offline-Modi verfügbar"
-                : "Prüfe Server …"}
-        </div>
-        {acc.me && acc.server === "online" && <GroupBox screen={screen} />}
-        {!OFFLINE_ONLY && <AccountBox nav={nav} />}
-      </header>
+  const banners = (
+    <>
       {acc.me?.activeMatch && (
         <div className="banner">
           Du hast ein laufendes {acc.me.activeMatch.ranked ? "Ranked-" : ""}
@@ -214,8 +274,8 @@ function Shell() {
       )}
       {party.invite && acc.me === null && (
         <div className="banner" data-testid="group-invite">
-          Du wurdest in die Gruppe {party.invite} eingeladen. Melde dich oben
-          rechts an (ein Gastname genügt), dann bist du dabei.
+          Du wurdest in die Gruppe {party.invite} eingeladen. Melde dich{" "}
+          {simple ? "oben rechts " : ""}an (ein Gastname genügt), dann bist du dabei.
         </div>
       )}
       {search.s !== "idle" && screen !== "ranked" && (
@@ -229,30 +289,48 @@ function Shell() {
           </Button>
         </div>
       )}
-      <main className="menu-main" ref={body}>
-        {screen === "menu" && <MainMenu nav={nav} />}
-        {screen === "play" && <PlayScreen nav={nav} />}
-        {screen === "friends" && <FriendsScreen nav={nav} />}
-        {screen === "ranked" && <RankedScreen nav={nav} />}
-        {screen === "unranked" && <UnrankedScreen nav={nav} />}
-        {screen === "zombie" && <ServerBrowser nav={nav} mode="zombie" />}
-        {screen === "servers" && <ServerBrowser nav={nav} mode="all" />}
-        {screen === "loadout" && <LoadoutScreen nav={nav} />}
-        {screen === "profile" && <ProfileScreen nav={nav} />}
-        {screen === "leaderboard" && <LeaderboardScreen nav={nav} />}
-        {screen === "stats" && <StatsScreen nav={nav} />}
-        {screen === "replays" && <ReplaysScreen nav={nav} />}
-        {screen === "settings" && (
-          <SettingsScreen onBack={() => setScreen("menu")} />
-        )}
-        {screen === "credits" && <CreditsScreen nav={nav} />}
-        {isLegal(screen) && <LegalScreen page={screen} onBack={() => setScreen("menu")} />}
-        {screen === "exit" && <ExitScreen nav={nav} />}
-        {screen === "admin" && <AdminScreen nav={nav} />}
-      </main>
-      <footer className="menu-foot">
-        <LegalLinks open={setScreen} />
-      </footer>
+    </>
+  );
+  const back = () => nav.go("menu");
+  const page = (
+    <>
+      {screen === "play" && <PlayScreen nav={nav} />}
+      {screen === "friends" && <FriendsScreen nav={nav} />}
+      {screen === "group" && <GroupScreen nav={nav} />}
+      {screen === "ranked" && <RankedScreen nav={nav} />}
+      {screen === "unranked" && <UnrankedScreen nav={nav} />}
+      {screen === "zombie" && <ServerBrowser nav={nav} mode="zombie" />}
+      {screen === "servers" && <ServerBrowser nav={nav} mode="all" />}
+      {(screen === "gate" || screen === "zegate") && <GateScreen key={screen} nav={nav} station={station} zombie={screen === "zegate"} />}
+      {isDrill(screen) && <DrillScreen key={screen} nav={nav} drill={screen} />}
+      {screen === "loadout" && <LoadoutScreen nav={nav} />}
+      {screen === "profile" && (serverOn ? <ProfileScreen nav={nav} /> : <DeviceCareer nav={nav} title="Profil" />)}
+      {screen === "leaderboard" && (serverOn ? <LeaderboardScreen nav={nav} /> : <DeviceCareer nav={nav} title="Rangliste" />)}
+      {screen === "stats" && (serverOn ? <StatsScreen nav={nav} /> : <DeviceCareer nav={nav} title="Statistiken" />)}
+      {screen === "replays" && <ReplaysScreen nav={nav} />}
+      {screen === "info" && (
+        <InfoScreen
+          nav={nav}
+          onTravel={(s) => {
+            hub?.hub?.({ to: s.id });
+            back();
+          }}
+          onSimple={() => {
+            settings.set({ home: "menu" });
+            back();
+            leaveHub();
+          }}
+        />
+      )}
+      {screen === "settings" && <SettingsScreen onBack={back} />}
+      {screen === "credits" && <CreditsScreen nav={nav} />}
+      {isLegal(screen) && <LegalScreen page={screen} onBack={back} />}
+      {screen === "exit" && <ExitScreen nav={nav} />}
+      {screen === "admin" && <AdminScreen nav={nav} />}
+    </>
+  );
+  const over = (
+    <>
       <RecoveryDialog />
       {toast && (
         <div
@@ -263,9 +341,95 @@ function Shell() {
           {toast.text}
         </div>
       )}
+    </>
+  );
+
+  if (hub)
+    return (
+      <>
+        <HubView
+          conn={hub}
+          start={at.current.last}
+          panel={screen !== "menu" || !!acc.recovery}
+          nav={nav}
+          onStation={openStation}
+          onLeave={() => {
+            at.current.visited = false;
+            at.current.last = undefined;
+            leaveHub();
+            back();
+          }}
+          onFail={(m) => {
+            at.current.visited = false;
+            leaveHub();
+            settings.set({ home: "menu" });
+            nav.error(`Die Basis läuft auf diesem Rechner nicht (${m}). Hier ist das einfache Menü.`);
+          }}
+        >
+          {page}
+        </HubView>
+        <div className="hub-banners">{banners}</div>
+        {over}
+      </>
+    );
+
+  const title = !simple && screen === "menu";
+  return (
+    <div className="menu-root">
+      <MenuBackground home={screen === "menu"} bay={!simple} />
+      {title ? (
+        <>
+          {banners}
+          <TitleScreen nav={nav} onEnter={() => void enterHub()} busy={entering} />
+        </>
+      ) : (
+        <>
+          <header className="topbar">
+            <div className="logo" onClick={back}>
+              <BrandMark size={34} />
+              <Wordmark />
+              <small>v{GAME.version}</small>
+            </div>
+            <div
+              className={`server-state ${acc.server}`}
+              title={acc.store ? `Speicher: ${acc.store}` : ""}
+            >
+              {OFFLINE_ONLY
+                ? "Offline-Testversion – ohne Gameserver"
+                : acc.server === "online"
+                  ? "Server online"
+                  : acc.server === "offline"
+                    ? "Server nicht erreichbar – Offline-Modi verfügbar"
+                    : "Prüfe Server …"}
+            </div>
+            {acc.me && acc.server === "online" && <GroupBox screen={screen} />}
+            {!OFFLINE_ONLY && <AccountBox nav={nav} />}
+          </header>
+          {banners}
+          <main className="menu-main" ref={body}>
+            {screen === "menu" && (
+              <MainMenu
+                nav={nav}
+                onHub={() => {
+                  settings.set({ home: "hub" });
+                  void enterHub();
+                }}
+              />
+            )}
+            {page}
+          </main>
+          <footer className="menu-foot">
+            <LegalLinks open={setScreen} />
+          </footer>
+        </>
+      )}
+      {over}
     </div>
   );
 }
+
+/** Freunde-Spiel über den Live-Kanal des Artefakts; sonst führt die Hafenbar zur Gruppe */
+const friendsHere = () => OFFLINE_ONLY || roomPossible();
 
 /** Menüpunkte, die einen Gameserver brauchen (im Offline-Build ausgeblendet). */
 const ONLINE_SCREENS = new Set<Screen>([
@@ -278,7 +442,7 @@ const ONLINE_SCREENS = new Set<Screen>([
   "servers",
 ]);
 
-function MainMenu({ nav }: { nav: Nav }) {
+function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
   const all: { id: Screen; label: string; sub: string }[] = [
     {
       id: "play",
@@ -309,13 +473,14 @@ function MainMenu({ nav }: { nav: Nav }) {
   const items = all.filter(
     (i) =>
       (!OFFLINE_ONLY || !ONLINE_SCREENS.has(i.id)) &&
-      (i.id !== "friends" || OFFLINE_ONLY || roomPossible()),
+      (i.id !== "friends" || friendsHere()),
   );
   return (
     <div className="menu-home">
       <nav className="main-menu" data-testid="main-menu">
-        <Button onClick={() => nav.start(new LocalConnection({ mode: "hub", mapId: "hub", playerName: settings.get().playerName || "Spieler", bots: 0, botSkill: 0 }))} testId="menu-hub">
-          <span className="mm-label">Basis</span>
+        <Button onClick={onHub} testId="menu-hub">
+          <span className="mm-label">Basis betreten</span>
+          <span className="mm-sub">Die begehbare Insel statt dieses Menüs</span>
         </Button>
         {items.map((i) => (
           <Button

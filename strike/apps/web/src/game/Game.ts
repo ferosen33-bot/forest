@@ -6,7 +6,6 @@ import {
   DEFAULT_PISTOL,
   DEG,
   GAME,
-  MAPS,
   MOVEMENT,
   PF,
   ROUND,
@@ -74,6 +73,8 @@ import {
   isFragMode,
   MODE_NAMES,
   placeName,
+  type EmoteId,
+  type HubStation,
   type Vec3,
   type VoteState,
 } from '@strike/shared';
@@ -92,6 +93,7 @@ import { mutes } from '../net/mutes';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { SnapClock } from './snapClock';
+import { emoteAt, HubPlay } from './hubPlay';
 import { pickMate, ViewGun } from './spectate';
 import { mateColor } from './teamColors';
 import { CharacterModel, type CharKind } from './render/characters';
@@ -118,7 +120,7 @@ import { setTextureDetail, whenLoaded } from './render/assets';
 import { installPackedNormals } from './render/texPack';
 import { brass, shell } from './render/casings';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
-import { preloadCharacters, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
+import { preloadCharacters, preloadEmotes, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
 import { preloadZombieArms } from './render/zombieArms';
 import { preloadFpHands, type HandsLook } from './render/fphands';
@@ -246,6 +248,10 @@ export class Game {
   private roomCheckFlip = false;
   debugCam: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
   /** Leistungstest (nur offline): feste Kamerafahrt */
+  /** Nur auf der Basis: Kamera hinter der Figur, Stationen, Sprungstrecke */
+  private hubPlay: HubPlay | null = null;
+  /** Ein Bildschirm liegt über der Basis, vielleicht schon bevor sie geladen ist */
+  private covered = false;
   /** Nur in der Granatenübung */
   readonly nades: NadeTrainer | null = null;
   private bench: Benchmark | null = null;
@@ -280,7 +286,7 @@ export class Game {
   constructor(
     readonly container: HTMLElement,
     readonly conn: GameConnection,
-    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void },
+    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void; onStation?: (s: HubStation) => void; hubStart?: string },
   ) {
     this.s = settings.get();
     this.tutorial = conn.tutorial ? new Tutorial() : null;
@@ -300,12 +306,15 @@ export class Game {
     }
     this.input.onLockChange = (l) => {
       if (!l) this.voice?.setPtt(false);
-      this.hud.set({ pointerLocked: l, menuOpen: !l && !conn.replay && !this.hud.get().buyOpen && !this.hud.get().nadeMenu && !this.hud.get().chatOpen && !this.hud.get().result });
+      this.hud.set({ pointerLocked: l, menuOpen: !l && !conn.replay && !this.hud.get().hub?.open && !this.hud.get().buyOpen && !this.hud.get().nadeMenu && !this.hud.get().chatOpen && !this.hud.get().result });
     };
     this.canvas.addEventListener('click', () => {
       audio.ensure();
       const h = this.hud.get();
-      if (!h.buyOpen && !h.nadeMenu && !h.chatOpen && !h.result) void this.input.lock();
+      if (!h.buyOpen && !h.nadeMenu && !h.chatOpen && !h.result && !h.hub?.open) {
+        if (h.hub && h.menuOpen) this.hud.set({ menuOpen: false });
+        void this.input.lock();
+      }
     });
     this.unsub = settings.subscribe((s) => this.applySettings(s));
     this.unsubMutes = mutes.subscribe(() => this.applyMutes());
@@ -451,7 +460,7 @@ export class Game {
       this.sentCmds = [];
       this.pred?.reset();
     }
-    const mapName = MAPS.find((m) => m.id === i.mapId)?.name ?? i.mapId;
+    const mapName = getMap(i.mapId).name;
     this.hud.set({ mode: i.mode, ranked: i.ranked, mapId: i.mapId, mapName, you: i.you, serverName: i.serverName ?? '', result: null, connLabel: this.conn.label });
     if (mapChanged) this.loadMap(i.mapId, false);
   }
@@ -506,8 +515,11 @@ export class Game {
       this.pred.onSpawn = (yaw, pitch) => {
         this.input.yaw = yaw;
         this.input.pitch = pitch;
+        this.hubPlay?.face(this.you, yaw);
+        this.hubPlay?.abort();
       };
       this.pred.keepNades = !!this.nades;
+      this.openHub(map);
     }
     const s = this.s;
     const quality = {
@@ -535,7 +547,7 @@ export class Game {
     );
     const theme = themeFor(map);
     // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
-    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45], garden: [1.4, 0.5] };
+    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45], garden: [1.4, 0.5], harbor: [1.2, 0.35] };
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
@@ -635,7 +647,8 @@ export class Game {
     setWeaponDetail(s.profile !== 'competitive');
     void preloadWeaponModels();
     void preloadCharacters(map.mode === 'zombie' ? ZOMBIE_FIGURES : TEAM_FIGURES);
-    void preloadFpHands();
+    if (map.hub) void preloadEmotes();
+    else void preloadFpHands();
     if (map.mode === 'zombie') void preloadZombieArms();
     const token = this.mapLoadToken;
     void whenLoaded().then(async (failed) => {
@@ -1129,6 +1142,22 @@ export class Game {
             this.flashDur = Math.max(0.3, e.dur);
           }
           break;
+        case 'emote':
+          this.modelOf(e.p)?.emote(e.id);
+          break;
+        case 'splash': {
+          const at = new THREE.Vector3(e.x, (this.map?.hub?.sea ?? 0) + 0.05, e.z);
+          this.effects?.splash(at);
+          audio.splash(at);
+          break;
+        }
+        case 'course':
+          if (e.p === this.you) {
+            audio.uiClick(e.k >= e.of ? 'ready' : 'click');
+            this.hubPlay?.course(e, now);
+          }
+          if (e.k >= e.of) this.pushChat({ text: `${this.name(e.p)} schafft die Sprungstrecke in ${e.t.toFixed(2).replace('.', ',')} s`, kind: 'info' });
+          break;
         case 'msg':
           if (e.kind === 'chat' && !this.showsChat(e)) break;
           this.pushChat({ from: e.from, text: e.text, team: e.team, at: e.at, kind: e.kind ?? 'info' });
@@ -1614,6 +1643,7 @@ export class Game {
     // In einer Aufzeichnung gibt es nichts zu kaufen, zu sagen oder abzustimmen
     if (this.conn.replay && a !== 'scoreboardDown' && a !== 'scoreboardUp' && a !== 'debug') return;
     const h = this.hud.get();
+    if (this.hubPlay && this.hubUi(a, h)) return;
     switch (a) {
       case 'buy': {
         if (!h.round?.canBuy) {
@@ -1689,6 +1719,108 @@ export class Game {
         else if (h.radioMenu) this.closeRadio();
         break;
     }
+  }
+
+  // ------------------------------------------------------------------ Basis
+
+  private ownFeet = new THREE.Vector3();
+  private useHeld = false;
+
+  private openHub(map: MapDef) {
+    this.hubPlay = map.hub && this.world ? new HubPlay(map, this.world) : null;
+    this.input.onWheel = this.hubPlay ? (d) => this.hubPlay?.zoom(d) : null;
+    this.input.loose = !!this.hubPlay;
+    this.hud.set({ hub: this.hubPlay?.view ?? null });
+    if (!this.hubPlay) return;
+    this.hubPlay.onStation = (s) => {
+      audio.uiClick('ready');
+      this.opts.onStation?.(s);
+    };
+    this.hubPlay.onBest = () => audio.uiClick('buy');
+    // Der Klick auf „Basis betreten“ gilt noch: Die Maus gehört gleich dem Spiel, außer etwas liegt darüber
+    if (this.covered) this.hubPanel(true);
+    else void this.input.lock();
+  }
+
+  private hubTick(keys: number, now: number) {
+    const hub = this.hubPlay!;
+    // Zurück aus einem Match: weiter vor dem Tor, durch das man gegangen ist
+    if (this.opts.hubStart && this.pred!.alive) {
+      this.conn.hub?.({ to: this.opts.hubStart });
+      this.opts.hubStart = undefined;
+    }
+    if (this.pred!.alive) hub.walk(this.pred!.move.pos, this.pred!.move.onGround, now);
+    const use = (keys & BTN.USE) !== 0;
+    if (use && !this.useHeld) hub.use();
+    this.useHeld = use;
+  }
+
+  /** Oberfläche der Basis: eigene Karte, Gesten statt Funk, kein Kaufen; false = wie im Match */
+  private hubUi(a: UiAction, h: HudState): boolean {
+    switch (a) {
+      case 'map':
+        this.hubMap(!h.menuOpen);
+        return true;
+      case 'radio':
+        this.emotes(!h.hub?.emotes);
+        return true;
+      case 'escape':
+        if (h.chatOpen) this.closeChat();
+        else if (h.hub?.emotes) this.emotes(false);
+        else if (h.menuOpen) this.hubMap(false);
+        return true;
+      case 'teamChat':
+        this.onUi('chat');
+        return true;
+      case 'chat':
+      case 'debug':
+      case 'scoreboardDown':
+      case 'scoreboardUp':
+        return false;
+    }
+    return true;
+  }
+
+  /** Karte mit Schnellwahl öffnen oder schließen */
+  hubMap(open: boolean) {
+    this.emotes(false);
+    this.hud.set({ menuOpen: open });
+    if (open) this.input.unlock();
+    else void this.input.lock();
+  }
+
+  /** Ein Bildschirm liegt über der Basis (Station, Einstellungen …) */
+  hubPanel(open: boolean) {
+    this.covered = open;
+    if (!this.hubPlay || this.hubPlay.view.open === open) return;
+    this.hubPlay.open(open);
+    this.input.onDigit = null;
+    this.input.suspended = open;
+    this.hud.set({ hub: this.hubPlay.view, ...(open && { menuOpen: false }) });
+    if (open) this.input.unlock();
+    else void this.input.lock();
+  }
+
+  /** Schnellreise von der Karte aus */
+  travel(id: string) {
+    this.conn.hub?.({ to: id });
+    this.hubMap(false);
+  }
+
+  emotes(on: boolean) {
+    if (!this.hubPlay || this.hubPlay.view.emotes === on) return;
+    this.hubPlay.emotes(on);
+    this.input.onDigit = on ? (n) => this.emote(emoteAt(n)) : null;
+    this.hud.set({ hub: this.hubPlay.view });
+  }
+  emote(id: EmoteId | undefined) {
+    if (!id) return;
+    this.conn.hub?.({ emote: id });
+    this.emotes(false);
+  }
+
+  private modelOf(id: number) {
+    return (id === this.you ? this.ownBody : this.remotes.get(id))?.model ?? null;
   }
 
   private voteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1958,8 +2090,11 @@ export class Game {
 
   private tick(nowSec: number) {
     const pred = this.pred!;
-    const { buttons, sw, click } = this.input.sampleButtons();
+    const { buttons: keys, sw, click } = this.input.sampleButtons();
     const h = this.hud.get();
+    // Basis: Es gibt keine Waffe; die Benutzen-Taste gehört den Stationen
+    const buttons = this.hubPlay ? keys & (BTN.FORWARD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH | BTN.WALK | BTN.JUMP) : keys;
+    if (this.hubPlay && !h.loading) this.hubTick(keys, nowSec);
     const blocked = h.buyOpen || h.nadeMenu || h.chatOpen || !!h.result;
     const cmd: UserCmd = {
       seq: this.seq++,
@@ -2155,6 +2290,11 @@ export class Game {
       pitch += this.viewRecoil.pitch * DEG;
       this.alivePrev = true;
       this.body = this.lastSpec = null;
+      if (this.hubPlay) {
+        this.ownFeet.set(eye.x, eye.y - eyeHeight(duck), eye.z);
+        eye = this.hubPlay.camera(eye, yaw, (pitch = Math.max(-1.25, Math.min(0.95, pitch))), dt);
+        this.input.pitch = pitch;
+      }
     } else {
       if (this.alivePrev) {
         this.alivePrev = false;
@@ -2214,7 +2354,7 @@ export class Game {
       P.dip += P.dipV * h;
     }
     this.camera.position.copy(eye);
-    if (pred.alive) this.camera.position.y += P.dip * 0.3;
+    if (pred.alive && !(this.hubPlay && !this.hubPlay.first)) this.camera.position.y += P.dip * 0.3;
     this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + this.jolt.pitch.v * DEG, yaw + (Math.random() - 0.5) * sh, this.jolt.roll.v * DEG, 'YXZ');
     // Leistungstest: Kamerafahrt erst nach dem Laden (Aufwärmphase inklusive)
     if (this.bench && !this.hud.get().loading) this.benchFrame(dt);
@@ -2474,7 +2614,7 @@ export class Game {
     this.vm!.follow(this.camera, this.scene);
     const gun = id === null ? pred.gun : this.viewGun.gun;
     const r = id === null ? null : this.remotes.get(id);
-    const alive = id === null ? pred.alive : !!r?.last && (this.killcam !== null || (r.last[7] & PF.ALIVE) !== 0);
+    const alive = this.hubPlay ? false : id === null ? pred.alive : !!r?.last && (this.killcam !== null || (r.last[7] & PF.ALIVE) !== 0);
     this.vm!.visible = alive;
     this.vm!.update(dt, now, gun, {
       speed: r ? Math.hypot(r.vx, r.vz) : horizontalSpeed(pred.move),
@@ -2556,7 +2696,8 @@ export class Game {
     this.camera.updateMatrixWorld();
     lodFrustum.setFromProjectionMatrix(lodMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (kc) this.killcamShots(rt);
-    const own = !this.pred!.alive && this.ownBody;
+    const hub = this.hubPlay;
+    const own = (hub || !this.pred!.alive) && this.ownBody;
     if (!own && this.ownBody?.model) this.dropOwnBody();
     for (const r of kc ? this.killcamRemotes() : own ? [...this.remotes.values(), own] : this.remotes.values()) {
       let A: PlayerSnap, B: PlayerSnap, f: number, span: number;
@@ -2568,6 +2709,16 @@ export class Game {
           continue;
         }
         ({ A, B, f, span } = k);
+      } else if (hub && r === own && r.buf.length) {
+        // Basis: die eigene Figur steht dort, wo die Vorhersage sie hat – ohne die Verzögerung der anderen
+        const p = this.pred!,
+          k = r.buf[r.buf.length - 1].s;
+        A = B = [r.id, this.ownFeet.x, this.ownFeet.y, this.ownFeet.z, this.input.yaw, this.input.pitch, p.move.duck, PF.ALIVE | (p.move.onGround ? PF.GROUND : 0), k[8], 100, 0];
+        f = 1;
+        span = 0;
+        const g = Math.min(1, dt * 18);
+        r.vx += (p.move.vel.x - r.vx) * g;
+        r.vz += (p.move.vel.z - r.vz) * g;
       } else {
         if (!r.buf.length) {
           if (r.model) r.model.root.visible = false;
@@ -2614,7 +2765,7 @@ export class Game {
         r.kind = kind;
         this.scene.add(r.model.root);
         const ent = this.nameOf.get(r.id);
-        if (team === this.team && ent && pid !== this.you) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
+        if ((team === this.team || hub) && ent && pid !== this.you) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
       }
       r.model.root.visible = true;
       // Geschwindigkeit für Animation
@@ -2624,10 +2775,10 @@ export class Game {
         r.vz = r.vz * 0.7 + (((B[3] - A[3]) / span) * GAME.tickRate) * 0.3;
       }
       const flags = cur[7];
-      const def = weaponByIndex(cur[8]) ?? null;
+      const def = hub ? null : (weaponByIndex(cur[8]) ?? null);
       this.lodFor(r.model, x, y, z);
       r.model.update(
-        { x, y, z, yaw: r.last[4], pitch: r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reload: reloadBetween(A, B, ff), planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0, action: actionOf(flags) },
+        { x, y, z, yaw: hub ? hub.facing(r.id, r.vx, r.vz, r.last[4], dt) : r.last[4], pitch: hub ? 0 : r.last[5], duck: r.last[6], alive: (flags & PF.ALIVE) !== 0, onGround: (flags & PF.GROUND) !== 0, vx: r.vx, vz: r.vz, firing: (flags & PF.FIRING) !== 0, reload: reloadBetween(A, B, ff), planting: (flags & (PF.PLANTING | PF.DEFUSING)) !== 0, weapon: def, bomb: (flags & PF.BOMB) !== 0, action: actionOf(flags) },
         dt,
         nowS,
       );
@@ -2635,7 +2786,7 @@ export class Game {
       r.model.updateNameTag(this.camera, kc ? 0 : Math.hypot(x - this.camera.position.x, y + 1.6 - this.camera.position.y, z - this.camera.position.z), this.camera.aspect);
       if (!kc) this.reloadOf.set(r.id, reloadBetween(A, B, ff));
       // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
-      if (r.id === this.viewId || (!kc && !this.pred!.alive && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
+      if (r.id === this.viewId || (!kc && (hub || !this.pred!.alive) && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
     }
     CharacterModel.placeNames([...this.remotes.values()].flatMap((r) => (r.model?.root.visible ? [r.model] : [])), this.camera);
     // NPC-Zombies
@@ -2910,6 +3061,10 @@ export class Game {
       }
       this.fragLevel = lv;
     }
+    if (this.hubPlay) {
+      this.hubPlay.people(Math.max(1, [...this.nameOf.values()].filter((e) => !e.bot).length));
+      if (this.hud.get().hub !== this.hubPlay.view) this.hud.patch({ hub: this.hubPlay.view });
+    }
     this.updateVit(now / 1000);
     this.checkIntro(now / 1000);
     this.hud.patch({
@@ -3083,7 +3238,7 @@ export class Game {
       const team = this.nameOf.get(r.id)?.team ?? 0;
       if (this.conn.replay) {
         if (team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !this.fly ? 'me' : 'mate', name: this.name(r.id), color: team === 1 ? '#ff9a3c' : '#4fb4ff' });
-      } else if (team === this.team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
+      } else if (team === this.team || this.hubPlay) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
       else if (this.world && pred?.alive) {
         // Gegner nur, wenn gerade direkt sichtbar (keine zusätzlichen Informationen)
         const target = { x: r.last[1], y: r.last[2] + 1.5, z: r.last[3] };

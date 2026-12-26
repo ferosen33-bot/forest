@@ -34,6 +34,7 @@ export type Action =
   | 'nadeLine'
   | 'nadeClear'
   | 'nadeSave'
+  | 'map'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -45,7 +46,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   crouch: 'Ducken',
   walk: 'Gehen (leise)',
   reload: 'Nachladen',
-  use: 'Benutzen / Bombe / Waffe aufheben',
+  use: 'Benutzen / Bombe / Waffe aufheben / Station öffnen',
   inspect: 'Waffe ansehen',
   drop: 'Waffe abwerfen',
   slot1: 'Primärwaffe',
@@ -59,7 +60,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   teamChat: 'Chat (Team)',
   quickBuy: 'Schnellkauf (Loadout)',
   voice: 'Sprechen (Team-Voice, gedrückt halten)',
-  radio: 'Funkmenü (Ansagen ans Team)',
+  radio: 'Funkmenü (Ansagen ans Team), Basis: Gesten',
   voteYes: 'Abstimmung: Ja',
   voteNo: 'Abstimmung: Nein',
   nadeMenu: 'Granatenübung: Wurfstellen',
@@ -67,6 +68,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   nadeLine: 'Granatenübung: Flugbahn an/aus',
   nadeClear: 'Granatenübung: aufräumen',
   nadeSave: 'Granatenübung: letzten Wurf speichern',
+  map: 'Basis: Inselkarte',
   debug: 'Debug-Overlay',
 };
 
@@ -101,6 +103,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   nadeLine: 'KeyL',
   nadeClear: 'KeyK',
   nadeSave: 'KeyC',
+  map: 'KeyM',
   debug: 'F2',
 };
 
@@ -161,6 +164,8 @@ export interface Loadout {
 
 export interface Settings {
   playerName: string;
+  /** Nach der Anmeldung: begehbare Basis oder das einfache Menü (schwache Rechner) */
+  home: 'hub' | 'menu';
   sensitivity: number; // in „CS-Einheiten“: Grad pro Count = sens · 0.022
   invertY: boolean;
   zoomSensitivity: number;
@@ -237,6 +242,7 @@ export const PROFILE_PRESETS: Record<GraphicsProfile, Partial<Settings>> = {
 
 export const DEFAULT_SETTINGS: Settings = {
   playerName: '',
+  home: 'hub',
   sensitivity: 1.6,
   invertY: false,
   zoomSensitivity: 1,

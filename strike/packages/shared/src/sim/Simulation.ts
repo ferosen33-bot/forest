@@ -363,6 +363,7 @@ export class Simulation {
     p.pitch = 0;
     p.turns = 0;
     p.spawnCount = (p.spawnCount ?? 0) + 1;
+    p.spawnAim = { yaw: s.yaw, pitch: 0 };
     p.alive = true;
     p.hp = p.maxHp;
     p.action = null;
@@ -1274,8 +1275,8 @@ export class Simulation {
               cf: this.mode.canFire(p) && this.time >= p.protectUntil - 1.4,
               bf: this.mode.buyFree(),
               zs: zombieSpeed(p.zclass) * (p.speedBonus ?? 1),
-              yaw: p.yaw,
-              pitch: p.pitch,
+              yaw: p.spawnAim?.yaw ?? p.yaw,
+              pitch: p.spawnAim?.pitch ?? p.pitch,
               sp: p.spawnCount ?? 0,
               ...(!p.alive && !isFragMode(this.modeId) ? { mates: this.matesOf(p) } : {}),
             }

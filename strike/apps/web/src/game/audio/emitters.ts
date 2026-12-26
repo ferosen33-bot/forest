@@ -8,7 +8,7 @@ import type { MapDef } from '@strike/shared';
 
 type Vec = { x: number; y: number; z: number };
 
-export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail' | 'maglev' | 'water' | 'jungle';
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail' | 'maglev' | 'water' | 'jungle' | 'sea';
 
 export interface Emitter {
   kind: EmitterKind;
@@ -32,8 +32,8 @@ export interface Emitter {
   ref?: number;
 }
 
-export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.5, water: 0.9, jungle: 0.8 };
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40, sea: 44 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.5, water: 0.9, jungle: 0.8, sea: 0.75 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
@@ -44,9 +44,11 @@ function hash(x: number, z: number) {
 }
 
 /** Leitet alle Klangquellen deterministisch aus den Deko-Objekten einer Map ab. */
-export function mapEmitters(map: Pick<MapDef, 'decor'>): Emitter[] {
+export function mapEmitters(map: Pick<MapDef, 'decor' | 'hub'>): Emitter[] {
   const out: Emitter[] = [];
   const add = (kind: EmitterKind, pos: Vec, to?: Vec) => out.push({ kind, pos, to, radius: EMITTER_RADIUS[kind], gain: GAIN[kind], seed: hash(pos.x, pos.z) });
+  // Basis: Meer entlang jeder Kaimauer; es klingt vom nächsten Punkt der Kante her
+  for (const [x0, z0, x1, z1] of map.hub?.shore ?? []) out.push({ kind: 'sea', pos: { x: x0, y: map.hub!.sea, z: z0 }, to: { x: x1, y: map.hub!.sea, z: z1 }, radius: EMITTER_RADIUS.sea, gain: GAIN.sea, seed: hash(x0 + x1, z0 + z1), ref: 7 });
   for (const d of map.decor) {
     if (d.ev) continue; // gehört zu einem Ereignis und bringt seine eigene Quelle mit
     const p = d.pos;

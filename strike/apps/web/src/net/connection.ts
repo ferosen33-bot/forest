@@ -5,6 +5,8 @@ import {
   sanitizeLooks,
   sanitizeSkins,
   type LookWish,
+  HubMode,
+  type HubWish,
   Simulation,
   TICK_DT,
   type MatchInfo,
@@ -33,7 +35,7 @@ import {
   type VoteState,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
-import { serverBase, session } from './api';
+import { api, serverBase, session } from './api';
 import { LocalRecording, type ReplayConnection } from './replay';
 import type { VoiceSignal } from './voice';
 
@@ -106,6 +108,8 @@ export interface GameConnection {
    */
   readonly nades?: NadePractice;
   nade?(wish: NadeWish): boolean;
+  /** Basis: Schnellreise oder Geste */
+  hub?(wish: HubWish): void;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
@@ -213,6 +217,12 @@ export class LocalConnection implements GameConnection {
     return !!p && !!this.nades?.request(p, wish);
   }
 
+  hub(wish: HubWish) {
+    const p = this.localSim.players.get(this.you),
+      m = this.localSim.mode;
+    if (p && m instanceof HubMode) m.request(p, wish);
+  }
+
   sendCmds(cmds: UserCmd[]) {
     for (const c of cmds) this.localSim.queueCmd(this.you, c);
   }
@@ -230,8 +240,9 @@ export class LocalConnection implements GameConnection {
   }
   team(t: Team) {
     const p = this.localSim.players.get(this.you);
-    if (!p || p.team === t || !(this.localSim.modeId === 'casual' || isFragMode(this.localSim.modeId))) return;
-    if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
+    const lobby = this.localSim.modeId === 'hub'; // dort wechselt nur die Figur
+    if (!p || p.team === t || !(this.localSim.modeId === 'casual' || lobby || isFragMode(this.localSim.modeId))) return;
+    if (p.alive && !lobby) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
     this.localSim.joinTeam(p, t);
   }
   ping() {
@@ -499,6 +510,9 @@ export class OnlineConnection implements GameConnection {
   castVote(yes: boolean) {
     this.send(MSG.VOTE, { yes });
   }
+  hub(wish: HubWish) {
+    this.send(MSG.HUB, wish);
+  }
   team(t: Team) {
     this.send(MSG.TEAM, { team: t });
   }
@@ -522,13 +536,22 @@ export class OnlineConnection implements GameConnection {
 export type OpenMode = 'casual' | 'deathmatch' | 'armsrace';
 
 export const online = {
+  /** Begehbare Basis: irgendeine Insel mit freiem Platz */
+  async hub() {
+    return new OnlineConnection(await colyseus().joinOrCreate('hub', {}));
+  },
   async casual(mapId?: string, mode: OpenMode = 'casual') {
     return new OnlineConnection(await colyseus().joinOrCreate(mode, mapId ? { mapId } : {}));
   },
   async createZombie(o: { serverName: string; mapId: string; maxClients: number; private: boolean }) {
     return new OnlineConnection(await colyseus().create('zombie', o));
   },
-  async quickZombie() {
+  /** Mit Karte: der vollste Server dieser Karte mit freiem Platz, sonst ein neuer */
+  async quickZombie(mapId?: string) {
+    if (mapId) {
+      const open = (await api.servers('zombie')).servers.filter((s) => s.mapId === mapId && !s.locked && s.humans < s.max).sort((a, b) => b.humans - a.humans);
+      return new OnlineConnection(await (open[0] ? colyseus().joinById(open[0].roomId, {}).catch(() => colyseus().create('zombie', { mapId })) : colyseus().create('zombie', { mapId })));
+    }
     return new OnlineConnection(await colyseus().joinOrCreate('zombie', {}));
   },
   async joinById(roomId: string) {

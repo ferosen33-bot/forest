@@ -10,7 +10,7 @@ const NADE_ACTIONS = ['nadeMenu', 'nadeBack', 'nadeLine', 'nadeClear', 'nadeSave
 type NadeAction = (typeof NADE_ACTIONS)[number];
 const isNade = (a: Action): a is NadeAction => (NADE_ACTIONS as readonly string[]).includes(a);
 
-export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'voteYes' | 'voteNo' | NadeAction | 'debug' | 'escape';
+export type UiAction = 'buy' | 'scoreboardDown' | 'scoreboardUp' | 'voiceDown' | 'voiceUp' | 'chat' | 'teamChat' | 'quickBuy' | 'radio' | 'voteYes' | 'voteNo' | NadeAction | 'map' | 'debug' | 'escape';
 
 /**
  * Tastatur/Maus-Eingabe. Blickwinkel werden pro Mausereignis (nicht pro Tick) aktualisiert,
@@ -36,12 +36,16 @@ export class InputManager {
   locked = false;
   /** Eingaben werden ignoriert (Chat offen, Menü offen) */
   suspended = false;
+  /** Tasten gelten auch ohne gefangene Maus (Basis: Karte, Chat und Laufen gehen sofort) */
+  loose = false;
   zoomFactor = 1;
   /** Granatenübung: deren Tasten sind belegt */
   nades = false;
   onUi: (a: UiAction) => void = () => {};
   /** Gesetzt, solange das Funkmenü offen ist: bekommt die Zifferntasten statt der Waffenwahl */
   onDigit: ((n: number) => void) | null = null;
+  /** Basis: Das Mausrad bewegt die Kamera statt der Waffenwahl */
+  onWheel: ((dir: number) => void) | null = null;
   onLockChange: (locked: boolean) => void = () => {};
   private keyToAction = new Map<string, Action>();
   private cleanup: (() => void)[] = [];
@@ -65,6 +69,7 @@ export class InputManager {
     on('mouseup', (e) => this.press(`Mouse${e.button}`, false));
     on('wheel', (e) => {
       if (!this.locked || this.suspended) return;
+      if (this.onWheel) return this.onWheel(e.deltaY < 0 ? -1 : 1);
       const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
       this.pulsed.add(code);
       const a = this.keyToAction.get(code);
@@ -109,6 +114,8 @@ export class InputManager {
         /* Nutzer muss erneut klicken */
       }
     }
+    // Inzwischen liegt ein Bildschirm darüber
+    if (this.suspended) this.unlock();
   }
   unlock() {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -129,7 +136,7 @@ export class InputManager {
       return;
     }
     if (this.suspended) return;
-    if (!this.locked && e.code !== 'Tab') return;
+    if (!this.locked && !this.loose && e.code !== 'Tab') return;
     const a = this.keyToAction.get(e.code);
     if (a || e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('F')) e.preventDefault();
     if (e.repeat) return;
@@ -195,8 +202,9 @@ export class InputManager {
       case 'nadeSave':
         this.onUi(a);
         break;
+      case 'map':
       case 'debug':
-        this.onUi('debug');
+        this.onUi(a);
         break;
     }
   }
@@ -241,7 +249,7 @@ export class InputManager {
     let b = 0;
     const click = this.click;
     this.click = null;
-    if (!this.suspended && this.locked) {
+    if (!this.suspended && (this.locked || this.loose)) {
       if (this.isDown('forward')) b |= BTN.FORWARD;
       if (this.isDown('back')) b |= BTN.BACK;
       if (this.isDown('left')) b |= BTN.LEFT;

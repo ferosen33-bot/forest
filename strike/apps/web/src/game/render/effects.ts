@@ -239,6 +239,8 @@ function tracerGeometry() {
   return g;
 }
 
+const _splash = new THREE.Vector3();
+
 export class Effects {
   readonly group = new THREE.Group();
   private tracers: { mesh: THREE.Mesh; t: number; from: THREE.Vector3; to: THREE.Vector3; len: number; speed: number }[] = [];
@@ -557,6 +559,18 @@ export class Effects {
       this.spawn(pos, v, 0.3 + Math.random() * 0.3, 0.05 + Math.random() * 0.04, zombie ? 0x4a5a18 : 0x7a0a08, 9);
     }
     this.spawn(pos, dir.clone().multiplyScalar(0.3), 0.35, heavy ? 0.5 : 0.3, zombie ? 0x3a4a14 : 0x5a0806, 0, 3);
+  }
+
+  /** Jemand fällt ins Wasser: Tropfenkranz und Gischt */
+  splash(pos: THREE.Vector3) {
+    const r = Math.random,
+      n = this.quality === 'low' ? 14 : 34;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + r() * 0.3,
+        s = 0.8 + r() * 1.6;
+      this.spawn(pos, _splash.set(Math.cos(a) * s, 2.6 + r() * 2.6, Math.sin(a) * s), 0.7 + r() * 0.4, 0.03 + r() * 0.035, 0xdcecf2, 9.8, 0.3, 0, 0.9);
+    }
+    for (let i = 0; i < 6; i++) this.spawn(pos, _splash.set((r() - 0.5) * 1.6, 0.9 + r() * 0.8, (r() - 0.5) * 1.6), 0.8 + r() * 0.5, 0.45 + r() * 0.4, 0xe6f1f5, 0.6, 2.2, 1, 0.3);
   }
 
   explosion(pos: THREE.Vector3) {

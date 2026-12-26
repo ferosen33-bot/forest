@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { GROUP_MAX } from '@strike/shared';
 import { cleanCode, group, inviteLink, validCode } from '../net/group';
-import { Button } from './common';
+import type { Nav } from './App';
+import { useAccount } from './account';
+import { Button, Panel } from './common';
 import { RankBadge } from './RankBadge';
+import { LoginForm } from './screens/AccountBox';
 
 /** Gruppe in der Kopfzeile: Mitglieder auf einen Blick, Einladen und Verwalten im aufklappbaren Feld */
 export function GroupBox({ screen }: { screen: string }) {
@@ -46,6 +49,28 @@ export function GroupBox({ screen }: { screen: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Dasselbe als eigener Bildschirm (Hafenbar auf der Basis) */
+export function GroupScreen({ nav }: { nav: Nav }) {
+  const g = group.use();
+  const acc = useAccount();
+  return (
+    <Panel title="Mit Freunden" onBack={() => nav.go('menu')}>
+      <div className="group-screen" data-testid="group-screen">
+        {acc.server !== 'online' ? (
+          <p className="error">Gruppen brauchen den Server. Er ist gerade nicht erreichbar.</p>
+        ) : !acc.me ? (
+          <LoginForm nav={nav} />
+        ) : (
+          <>
+            {g.state ? <Members /> : <NoGroup />}
+            {g.note && <p className="warn">{g.note}</p>}
+          </>
+        )}
+      </div>
+    </Panel>
   );
 }
 
@@ -121,7 +146,7 @@ function Members() {
           </li>
         ))}
       </ul>
-      <p className="hint">{lead ? 'Du startest die Matches: Ranked, Unranked oder Zombie Escape im Menü.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
+      <p className="hint">{lead ? 'Du startest die Matches: Ranked, Unranked oder Zombie Escape.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
       <Button kind="danger" onClick={() => void group.leave()} testId="group-leave">
         Gruppe verlassen
       </Button>

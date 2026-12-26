@@ -204,7 +204,7 @@ export interface SelfState {
   cf: boolean;
   bf: boolean;
   zs: number;
-  /** Blickrichtung laut Server – der Client übernimmt sie nur beim (Re-)Spawn */
+  /** Blickrichtung des letzten (Re-)Spawns – der Client übernimmt sie, sobald `sp` steigt */
   yaw: number;
   pitch: number;
   /** Spawn-Zähler */

@@ -1193,6 +1193,29 @@ def grp_garden():
     return pack('fx_garden', g, 1, 160)
 
 
+# ------------------------------------------------------------------ Basis (Insel, wird nur dort geladen)
+
+def grp_hub():
+    g = {}
+    # Meer an der Kaimauer: Plätschern im Hafen, darunter zwei Brandungsaufnahmen, die sich gegenseitig ablösen
+    L = 15.0
+    m = int((L + 1.6) * SR)
+    lap = norm(eq(fsd(254130, 4.0, 4.0 + L + 1.6), (20, -24), (90, -6), (300, 0), (3000, 2), (9000, 0), (24000, -10)))
+    surf = lambda i, a: norm(eq(fsd(i, a, a + L + 1.6), (20, -20), (80, -2), (500, 1), (4000, 0), (24000, -8)))
+    y = 0.62 * lap[:m] + 0.4 * pad(surf(425073, 1.5), m) + 0.34 * np.roll(pad(surf(425072, 0.6), m), int(7.2 * SR), axis=0)
+    g['sea_loop'] = [master(seamless(y, L, 1.4), -22, 0.7)]
+    # Sprung ins Hafenbecken
+    big, clean = fsd(378262, 1.0, 2.4), fsd(212143)
+    def dive(rate, mix):
+        n = int(1.9 * SR)
+        y = np.zeros((n, 1))
+        add(y, norm(pitch(clean, rate)), 0.0, 0.9)
+        add(y, norm(lp(pitch(big, 0.7 * rate), 1800)), 0.01, mix)
+        return fade(master(mono(wet(y, 'field', -16)[:n]), -17, 0.85), 0.001, 0.4)
+    g['splash'] = [dive(1.0, 0.7), dive(0.86, 0.9), dive(1.12, 0.6)]
+    return pack('fx_hub', g, 1, 160)
+
+
 # ------------------------------------------------------------------ Schritte
 
 def grp_step(surf):
@@ -1229,7 +1252,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub}[kind]()
 
 
 def main():
@@ -1238,7 +1261,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

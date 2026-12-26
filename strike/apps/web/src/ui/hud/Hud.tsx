@@ -19,7 +19,7 @@ import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
 
 /** Wird für zeitabhängige Ausblendungen neu gerendert (Killfeed, Treffermarker …). */
-function useTicker(ms: number) {
+export function useTicker(ms: number) {
   const [, set] = useState(0);
   useEffect(() => {
     const t = setInterval(() => set((x) => x + 1), ms);
@@ -416,7 +416,7 @@ function MicIcon({ level }: { level: number }) {
   );
 }
 
-function Chat({ game }: { game: Game }) {
+export function Chat({ game }: { game: Game }) {
   const now = useTicker(1000);
   const chat = useHud(game.hud, (s) => s.chat);
   const open = useHud(game.hud, (s) => s.chatOpen);
@@ -720,7 +720,7 @@ function CrosshairSlot({ game, follow, children }: { game: Game; follow: boolean
   );
 }
 
-function PerfNet({ game }: { game: Game }) {
+export function PerfNet({ game }: { game: Game }) {
   const s = useSettings();
   const perf = useHud(game.hud, (x) => x.perf);
   const net = useHud(game.hud, (x) => x.net);
@@ -928,7 +928,7 @@ function TutorialPanel({ game }: { game: Game }) {
   );
 }
 
-function ConnBanner({ game }: { game: Game }) {
+export function ConnBanner({ game }: { game: Game }) {
   const st = useHud(game.hud, (s) => s.status);
   const msg = useHud(game.hud, (s) => s.statusMsg);
   if (st === 'connected') return null;

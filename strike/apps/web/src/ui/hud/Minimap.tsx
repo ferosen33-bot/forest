@@ -83,6 +83,13 @@ export function Minimap({ game }: { game: Game }) {
         g.fillText(n, 0, 0);
         g.restore();
       }
+      // Basis: Stationen in ihrer Farbe
+      for (const q of map.hub?.stations ?? []) {
+        g.fillStyle = `#${q.color.toString(16).padStart(6, '0')}`;
+        g.beginPath();
+        g.arc(X(q.pos.x), Z(q.pos.z), q.gate ? 4.5 : 3.4, 0, Math.PI * 2);
+        g.fill();
+      }
       // Lichtschalter: dunkler Bereich
       map.darks?.forEach((q, i) => {
         if (!darkOff(map, ct, i)) return;

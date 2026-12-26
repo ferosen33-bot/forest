@@ -41,6 +41,25 @@ describe('Basis', () => {
     for (const s of map.spawns[1]) expect(world.hullOverlaps(s.pos.x, s.pos.y, s.pos.z, MOVEMENT.hullRadius, MOVEMENT.standHeight)).toBe(false);
   });
 
+  it('nach der Schnellreise gilt der neue Blick, auch wenn noch ein Befehl mit dem alten unterwegs ist', () => {
+    const { sim, ps, mode } = join();
+    const s = hub.stations.find((q) => q.id === 'neon')!;
+    const self = () => sim.snapshotFor(ps[0].id, sim.sharedSnapshot()).me!;
+    const before = self().sp;
+    expect(mode.travel(ps[0], 'neon')).toBe(true);
+    sim.queueCmd(ps[0].id, cmd(1, 0, 0));
+    sim.step();
+    const me = self();
+    expect(me.sp).toBeGreaterThan(before!);
+    expect(me.yaw).toBeCloseTo(s.arrive.yaw, 5);
+    // zwei Sekunden geradeaus: mitten durch das Tor
+    for (let i = 0; i < 130; i++) {
+      sim.queueCmd(ps[0].id, cmd(2 + i, BTN.FORWARD, me.yaw!));
+      sim.step();
+    }
+    expect(ps[0].move.pos.x).toBeGreaterThan(s.pos.x - 0.45);
+  });
+
   it('wer ins Wasser fällt, steht wieder an Land', () => {
     const { sim, ps } = join();
     const p = ps[0];

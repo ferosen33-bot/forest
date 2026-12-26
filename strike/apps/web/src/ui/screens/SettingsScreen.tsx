@@ -45,6 +45,17 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
               <span>Spielername (Offline-Modi)</span>
               <input value={s.playerName} maxLength={16} onChange={(e) => set({ playerName: e.target.value })} />
             </label>
+            {!inGame && (
+              <Select
+                label="Nach dem Start"
+                value={s.home}
+                options={[
+                  { value: 'hub', label: 'Basis (begehbare Insel)' },
+                  { value: 'menu', label: 'Einfaches Menü (schwache Rechner)' },
+                ]}
+                onChange={(v: 'hub' | 'menu') => set({ home: v })}
+              />
+            )}
             <Slider label="Mausempfindlichkeit" value={s.sensitivity} min={0.1} max={10} step={0.01} onChange={(v) => set({ sensitivity: v })} numeric />
             <p className="hint">Skala wie in gängigen Taktik-Shootern: Grad pro Maus-Count = Empfindlichkeit × 0,022. Rohdaten (unadjustedMovement), sofern der Browser es unterstützt.</p>
             <Slider label="Zoom-Empfindlichkeit (Faktor)" value={s.zoomSensitivity} min={0.2} max={2} step={0.05} onChange={(v) => set({ zoomSensitivity: v })} numeric />
