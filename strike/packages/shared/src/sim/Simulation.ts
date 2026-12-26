@@ -720,6 +720,7 @@ export class Simulation {
     } else if (wh && wh.pane >= 0) {
       this.glass.hit(wh.pane, GLASS.hp, { x: eye.x + dir.x * wh.t, y: eye.y + dir.y * wh.t, z: eye.z + dir.z * wh.t }, dir, this.time);
     } else if (wh) {
+      if (p.zclass) this.mode.onClaw?.(p, { x: eye.x + dir.x * wh.t, y: eye.y + dir.y * wh.t, z: eye.z + dir.z * wh.t });
       this.events.push({ e: 'impact', x: q3(eye.x + dir.x * wh.t), y: q3(eye.y + dir.y * wh.t), z: q3(eye.z + dir.z * wh.t), nx: q2(wh.nx), ny: q2(wh.ny), nz: q2(wh.nz), m: wh.mat });
     }
   }
@@ -737,8 +738,12 @@ export class Simulation {
     this.events.push({ e: 'snd', s: 'draw', x: q2(eye.x), y: q2(eye.y), z: q2(eye.z), p: p.id });
   }
 
-  /** Was einem Schott im Weg sein kann: lebende Spieler und Granaten */
+  /** Die Horde steht schließenden Toren im Weg (ZombieMode) */
+  npcObstacles: () => Iterable<{ pos: Vec3; r: number }> = () => [];
+
+  /** Was einem Schott im Weg sein kann: lebende Spieler, die Horde und Granaten */
   *obstacles() {
+    yield* this.npcObstacles();
     for (const p of this.players.values()) if (p.alive) yield { pos: p.move.pos, r: MOVEMENT.hullRadius + 0.02 };
     for (const g of this.grenades) yield { pos: g.pos, r: 0.12 };
   }

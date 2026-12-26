@@ -477,6 +477,7 @@ function Center({ game }: { game: Game }) {
   const team = useHud(game.hud, (s) => s.team);
   const loading = useHud(game.hud, (s) => s.loading);
   const pickup = useHud(game.hud, (s) => s.pickup);
+  const zombie = useHud(game.hud, (s) => s.zclass > 0);
   const rounds = useHud(game.hud, (s) => s.mode === 'casual' || s.mode === 'competitive');
   const mvp = useHud(game.hud, (s) => s.mvp);
   const replay = useHud(game.hud, (s) => s.replay);
@@ -485,7 +486,7 @@ function Center({ game }: { game: Game }) {
     <>
       {pickup && alive && action <= 0 && (
         <div className="pickup-hint" data-testid="pickup-hint">
-          <kbd>{keyLabel(keys.use)}</kbd> {pickup}
+          <kbd>{zombie ? 'Linke Maustaste' : keyLabel(keys.use)}</kbd> {pickup}
         </div>
       )}
       {c && now - c.t < 3.5 && (

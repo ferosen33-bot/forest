@@ -1,5 +1,5 @@
 import { type Lineup, lineups, stepLineups } from './lineups';
-import { holdPosts } from './holdPosts';
+import { HOLD_T, holdPosts, type HoldPost } from './holdPosts';
 import { siteRoutes } from './routes';
 import { BODY } from '../bodies';
 import { MOVEMENT } from '../config';
@@ -20,7 +20,10 @@ import { aimedDrop, DROPS, type DroppedWeapon } from './drops';
 import { LOOT, pickLoot } from './botLoot';
 import { shouldSave, UTILITY, type AttackPlan } from './teamplay';
 
-const HOLD_T = 0.5;
+/** So lange bleibt ein Verteidiger mindestens auf einem Halteposten, dazu bis zu `more` (s) */
+const POST = { stay: 22, more: 14, near: 11 } as const;
+/** Angreifer sehen beim Vorrücken Ecken an, aus denen geschossen werden kann: bis zu dieser Entfernung (m) und so lange je Ecke (s) */
+const CLEAR = { dist: 30, time: 0.55 } as const;
 /** Geteiltes Team-Wissen (wie ein Callout): letzte Gegnersichtung je Team. */
 const INTEL = new WeakMap<Simulation, Record<number, { pos: Vec3; t: number } | undefined>>();
 /** Geteilte Absprache zu Granaten je Runde und Team (nicht fünfmal Rauch auf denselben Punkt). */
@@ -139,6 +142,12 @@ export class BotBrain {
   private readonly flashSeen = new Map<number, number>();
   private wanderGoal: Vec3 | null = null;
   private holdLook = 0;
+  /** Halteposten dieses Verteidigers (sim/holdPosts.ts): welcher, bis wann und ob er schon einmal dort stand */
+  private post: { key: string; posts: HoldPost[]; i: number; until: number; there: boolean } | null = null;
+  /** Punkt, den der Bot im Laufen anvisiert, statt in Laufrichtung zu schauen (alle 8 Ticks neu geprüft) */
+  private watch: Vec3 | null = null;
+  /** Schon angesehene Ecken dieser Runde (Angreifer): Blickzeit je Posten */
+  private readonly cleared = new Map<HoldPost, number>();
   private burst = 0;
   private fireToggle = false;
   private perceiveTick = 0;
@@ -176,6 +185,9 @@ export class BotBrain {
     this.pathGoal = null;
     this.target = null;
     this.wanderGoal = null;
+    this.post = null;
+    this.watch = null;
+    this.cleared.clear();
     this.aimYaw = this.p.yaw;
     this.aimPitch = 0;
     this.lastKnown = null;
@@ -209,6 +221,7 @@ export class BotBrain {
     let moveDir: Vec3 | null = null;
     let wantWalk = false;
     let holdUse = false;
+    let gateJob: SwitchHit | 'wait' | null = null;
     const def = activeWeapon(p.gun);
     const held = activeHeld(p.gun);
 
@@ -218,6 +231,9 @@ export class BotBrain {
       // Blendgranate im Anflug: wegdrehen, bis sie gezündet hat
       this.turnTowards(dodge, 0, dt, 3);
       moveDir = this.strafe(now);
+    } else if (sim.controls.any && (gateJob = this.zombieSwitch(now, !!this.nade || cooking))) {
+      // Zombie Escape: das Tor hinter der Gruppe geht vor, auch wenn schon Zombies zu sehen sind
+      moveDir = this.operate(gateJob, now, dt, cmd);
     } else if (this.target && !flashed && this.nade?.phase !== 'avert' && !cooking) {
       const t = this.target;
       const aimPt = { x: t.pos.x, y: t.pos.y + (this.aimHead ? t.headHeight : t.aimHeight + this.aimOffY), z: t.pos.z };
@@ -244,7 +260,7 @@ export class BotBrain {
         if (dist < 2) cmd.buttons |= BTN.ATTACK;
       } else if (held && held.mag === 0) {
         cmd.buttons |= BTN.RELOAD;
-        moveDir = this.strafe(now);
+        moveDir = this.toCover() ?? this.strafe(now);
       } else if (canShoot) {
         if (def.zoom && p.gun.zoom < 0 && dist > 8) cmd.buttons |= BTN.ATTACK2;
         else if (def.auto) {
@@ -263,7 +279,8 @@ export class BotBrain {
         // Gute Bots stoppen zum Schießen (Counter-Strafe), schwache laufen weiter – auf Distanz stoppen fast alle
         if (this.skill < 0.45 && !(longRange && this.skill > 0.2)) moveDir = this.strafe(now);
       } else {
-        moveDir = this.skill > 0.6 ? null : this.strafe(now);
+        // Wer an seiner Ecke steht, bleibt stehen und zielt
+        moveDir = this.skill > 0.6 || this.atCorner(1.6) ? null : this.strafe(now);
       }
       // Zombie Escape: Überlebende halten Abstand zu Zombies (jeder Treffer infiziert)
       if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
@@ -315,6 +332,11 @@ export class BotBrain {
       this.holding = !goal.pos && !!goal.look;
       if (goal.use) holdUse = true;
       wantWalk = goal.walk;
+      const claw = p.zclass && sim.controls.any ? this.clawGate(goal) : null;
+      if (claw) {
+        this.turnTowards(claw.yaw, claw.pitch, dt, 1);
+        cmd.buttons |= BTN.ATTACK;
+      }
       const job = sim.controls.any && !p.zclass && !goal.use ? this.switchJob(goal, now) : null;
       if (job) {
         moveDir = this.operate(job, now, dt, cmd);
@@ -324,9 +346,11 @@ export class BotBrain {
         const next = goal.direct ? goal.pos : this.followPath(goal.pos, now);
         if (next) {
           moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
-          const ang = anglesFromDir({ x: moveDir.x, y: 0, z: moveDir.z });
-          // Blick: in Laufrichtung, im Zielbereich umsehen
-          look(ang.yaw, 0, 0.5);
+          // Blick: dorthin, wo ein Gegner auftauchen kann, sonst in Laufrichtung
+          if (this.perceiveTick % 8 === 0) this.watch = this.watchPoint(goal.face ?? null, moveDir, eye);
+          const w = this.watch;
+          const ang = claw ?? anglesFromDir(w ? { x: w.x - eye.x, y: w.y - eye.y, z: w.z - eye.z } : { x: moveDir.x, y: 0, z: moveDir.z });
+          look(ang.yaw, ang.pitch, 0.5);
         } else if (goal.look) {
           look(goal.look.yaw, goal.look.pitch, 0.25);
         }
@@ -1084,10 +1108,13 @@ export class BotBrain {
         const off = Math.acos(clamp((bd.x * look.x + bd.y * look.y + bd.z * look.z) / bl, -1, 1));
         const selfSpeed = Math.hypot(p.move.vel.x, p.move.vel.z);
         if (this.holding && off < 22 * DEG) {
-          react *= 0.6;
+          // an der eigenen Ecke weiß er genau, wo jemand auftaucht
+          react *= this.atCorner(1.2) ? 0.5 : 0.6;
           e *= 0.45;
         } else if (selfSpeed > MOVEMENT.runSpeed * 0.5) {
-          react += 0.08;
+          // im Lauf fällt einem später etwas auf; der Wert stellt auch die Seiten ein, denn Angreifer laufen mehr (gemessen)
+          // (im Zombie-Modus laufen alle Überlebenden: dort bleibt es beim kleineren Wert)
+          react += this.sim.modeId === 'zombie' ? 0.08 : 0.13;
         }
         // Kleine Figur in weiter Ferne: fällt erst später auf
         if (bl > SPOT.from) react += (bl - SPOT.from) * SPOT.perM;
@@ -1126,7 +1153,7 @@ export class BotBrain {
     if (goalMoved || now > this.repathAt || (this.pathIdx >= this.path.length && !this.noPath)) {
       const s = nav.nearest(p.move.pos);
       const t = nav.nearest(goal, 6, true);
-      const path = nav.path(s, t);
+      const path = nav.path(s, t, undefined, this.sim.mode.pathCost);
       this.path = path ?? [];
       this.noPath = !path;
       this.pathIdx = 0;
@@ -1176,6 +1203,25 @@ export class BotBrain {
     return wish?.hit ?? null;
   }
 
+  /** Zombie Escape, Überlebende: Tor schließen oder vor einem geschlossenen öffnen, solange kein Zombie zu nah ist */
+  private zombieSwitch(now: number, busy: boolean): SwitchHit | 'wait' | null {
+    const { sim, p, target } = this;
+    if (busy || p.zclass || !sim.mode.gateWish) return null;
+    if (target && Math.hypot(target.pos.x - p.move.pos.x, target.pos.z - p.move.pos.z) < 3.5) return null;
+    const goal = sim.botGoal?.(p);
+    return goal && !goal.use ? this.switchJob(goal, now) : null;
+  }
+
+  /** Infizierte: Blick auf das geschlossene Tor, das den Weg versperrt und in Reichweite liegt */
+  private clawGate(goal: { pos: Vec3 | null; direct?: boolean }): { yaw: number; pitch: number } | null {
+    const { sim, p } = this,
+      hit = this.shutGate(goal);
+    if (!hit || hit === 'wait' || sim.controls.gateNear(p.move.pos) !== hit.i) return null;
+    const g = sim.map.gates![hit.i],
+      s = -Math.sign(crossOf(g, p.move.pos));
+    return anglesFromDir(g.axis === 'x' ? { x: 0, y: 0, z: s } : { x: s, y: 0, z: 0 });
+  }
+
   /** Geschlossenes Tor auf dem Weg: der Schalter auf dieser Seite */
   private shutGate(goal: { pos: Vec3 | null; direct?: boolean }): SwitchHit | 'wait' | null {
     const { sim, p } = this,
@@ -1204,8 +1250,10 @@ export class BotBrain {
 
   private tactic(now: number): Wish | null {
     const { sim, p } = this;
-    if (now < this.tacticAt || !(sim.mode instanceof BombMode) || this.nade || p.action) return null;
+    if (now < this.tacticAt || this.nade || p.action) return null;
     this.tacticAt = now + 0.4 + (p.id % 5) * 0.03;
+    if (sim.mode.gateWish) return sim.mode.gateWish(p);
+    if (!(sim.mode instanceof BombMode)) return null;
     const mode = sim.mode,
       st = ATTACK.get(sim),
       heard = INTEL.get(sim)?.[p.team];
@@ -1237,7 +1285,7 @@ export class BotBrain {
   }
 
   /** Modusabhängiges Ziel. */
-  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } {
+  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number }; face?: Vec3 } {
     const p = this.p;
     const sim = this.sim;
     // Explosion steht bevor → raus aus dem Radius (vor allem anderen)
@@ -1260,6 +1308,9 @@ export class BotBrain {
     if (this.lastKnown && now - this.lastKnownAt < 5 && p.team === 2 && this.holdsSite()) {
       const dk = Math.hypot(this.lastKnown.x - p.move.pos.x, this.lastKnown.z - p.move.pos.z);
       if (dk < 40) {
+        // An der eigenen Ecke bleibt er dort. Weiter weg gilt: stehen bleiben und zielen, statt in den Gegner hineinzulaufen (gemessen)
+        const held = this.post?.key.startsWith(`${(sim.mode as unknown as BombMode).round}/`) ? this.holdPost(now) : null;
+        if (held && !(held.pos && Math.hypot(held.pos.x - p.move.pos.x, held.pos.z - p.move.pos.z) > 4)) return held;
         const a = anglesFromDir({ x: this.lastKnown.x - p.move.pos.x, y: 0, z: this.lastKnown.z - p.move.pos.z });
         return { pos: null, walk: true, look: { yaw: a.yaw, pitch: 0 } };
       }
@@ -1368,12 +1419,13 @@ export class BotBrain {
       const slot = Math.floor(ord / Math.max(1, sites.length)) + (si === own ? 0 : 2);
       const ri = routes.length ? (slot + roll(71 + si)) % Math.min(routes.length, 3) : 0;
       const entry = routes[ri]?.entry ?? null;
-      // Aufstellung wechselt von Runde zu Runde: mal Halteposten hinter Deckung, mal Vorstoß Richtung Anlauf
-      const posts = roll(97) % 100 < (sim.map.botPosts ?? 0) * 100 ? holdPosts(this.sim, si, c, ri) : [];
+      // Ecke mit Blick auf den Zugang: jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
+      const posts = holdPosts(this.sim, si, c, ri);
       if (posts.length) {
-        // jede Runde andere Posten, Mitspieler am selben Platz auf verschiedenen
-        const post = posts[(roll(71 + si) + slot) % posts.length];
-        return this.holdAround(post.pos, now, 1, post.look);
+        const key = `${mode.round}/${si}/${ri}`;
+        if (this.post?.key !== key) this.post = { key, posts, i: (roll(71 + si) + slot) % posts.length, until: 0, there: false };
+        const held = this.holdPost(now);
+        if (held) return held;
       }
       const t = sim.map.botHold ?? HOLD_T;
       const hold = entry ? { x: c.x + (entry.x - c.x) * t, y: c.y, z: c.z + (entry.z - c.z) * t } : c;
@@ -1440,6 +1492,81 @@ export class BotBrain {
     const sim = this.sim;
     if (sim.modeId !== 'competitive' && sim.modeId !== 'casual' && !(sim.modeId === 'practice' && sim.map.mode === 'bomb')) return false;
     return (sim.mode as unknown as BombMode).phase === 'live';
+  }
+
+  /** Zum eigenen Halteposten gehen und ihn halten; zum Nachladen oder schwer verletzt einen Schritt hinter die Ecke */
+  private holdPost(now: number): { pos: Vec3 | null; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number }; face?: Vec3 } | null {
+    const st = this.post,
+      p = this.p,
+      at = p.move.pos;
+    if (!st) return null;
+    const heard = this.lastKnown && now - this.lastKnownAt < 5 ? this.lastKnown : null;
+    if (st.there && now > st.until) {
+      // Nach einer Weile leise auf einen anderen Posten in der Nähe, den gerade kein Mitspieler hat – nie, während jemand kommt
+      const taken = (q: Vec3) => [...this.sim.players.values()].some((o) => o !== p && o.alive && o.team === p.team && Math.hypot(o.move.pos.x - q.x, o.move.pos.z - q.z) < 2.5);
+      const next = heard ? [] : st.posts.map((_, k) => k).filter((k) => k !== st.i && Math.hypot(st.posts[k].pos.x - at.x, st.posts[k].pos.z - at.z) < POST.near && !taken(st.posts[k].pos));
+      if (next.length) st.i = next[hash32(p.id, Math.floor(now)) % next.length];
+      st.until = now + POST.stay + (hash32(p.id, Math.floor(now), 5) % 100) * (POST.more / 100);
+    }
+    const post = st.posts[st.i];
+    const hide = post.cover && (p.gun.reloadEnd > 0 || (p.hp < 35 && !!heard && now - this.lastKnownAt > 1.5));
+    const to = hide ? post.cover! : post.pos;
+    const d = Math.hypot(to.x - at.x, to.z - at.z);
+    // Gehörter Gegner aus ganz anderer Richtung geht vor, sonst bleibt der Zugang im Visier
+    const dir = (q: Vec3) => anglesFromDir({ x: q.x - at.x, y: 0, z: q.z - at.z }).yaw;
+    const from = heard && Math.abs(angleDiff(dir(heard), dir(post.look))) > 50 * DEG ? heard : post.look;
+    if (d > 0.45) return { pos: to, walk: st.there, direct: d < 1.8 && Math.abs(to.y - at.y) < 0.4, face: from };
+    if (!st.there) {
+      st.there = true;
+      st.until = now + POST.stay + (hash32(p.id, Math.floor(now), 5) % 100) * (POST.more / 100);
+    }
+    // Der Blick wandert nur wenig um den Punkt, an dem ein Gegner zuerst auftaucht
+    const jitter = ((hash32(p.id, Math.floor(now / 2.5)) % 100) / 100 - 0.5) * 12 * DEG;
+    const dy = from.y - at.y;
+    const a = anglesFromDir({ x: from.x - at.x, y: Math.abs(dy) > 1.5 ? dy : 0, z: from.z - at.z });
+    return { pos: null, walk: true, look: { yaw: a.yaw + jitter, pitch: a.pitch } };
+  }
+
+  /** Steht dieser Verteidiger (höchstens `r` m daneben) an seinem Posten? */
+  private atCorner(r: number): HoldPost | null {
+    const post = this.post?.there ? this.post.posts[this.post.i] : null;
+    return post && Math.hypot(post.pos.x - this.p.move.pos.x, post.pos.z - this.p.move.pos.z) < r && this.holdsSite() ? post : null;
+  }
+
+  /** Laufrichtung hinter die eigene Ecke, null = hier gibt es keine */
+  private toCover(): Vec3 | null {
+    const c = this.atCorner(2.2)?.cover,
+      at = this.p.move.pos;
+    return c ? { x: c.x - at.x, y: 0, z: c.z - at.z } : null;
+  }
+
+  /**
+   * Wohin der Bot im Laufen schaut (null = Laufrichtung). Verteidiger: auf den Zugang, sobald er zu sehen ist. Angreifer: nacheinander
+   * auf die Ecken am Platz, aus denen geschossen werden kann.
+   */
+  private watchPoint(face: Vec3 | null, move: Vec3, eye: Vec3): Vec3 | null {
+    const sim = this.sim,
+      p = this.p;
+    if (face) return sim.world.lineOfSight(eye, { x: face.x, y: face.y + 1.4, z: face.z }) ? { x: face.x, y: face.y + 1.4, z: face.z } : null;
+    if (p.team !== 1 || !this.route || !(sim.mode instanceof BombMode) || sim.mode.phase !== 'live') return null;
+    const [, si, ri] = this.route.key.split('/').map(Number);
+    const zone = sim.map.bombsites[si].zone;
+    const c = { x: (zone.min.x + zone.max.x) / 2, y: zone.min.y + 1, z: (zone.min.z + zone.max.z) / 2 };
+    if (Math.hypot(c.x - eye.x, c.z - eye.z) > CLEAR.dist + 15) return null;
+    const run = anglesFromDir({ x: move.x, y: 0, z: move.z }).yaw;
+    let best: HoldPost | null = null,
+      bestD: number = CLEAR.dist;
+    for (const h of holdPosts(sim, si, c, ri)) {
+      const d = Math.hypot(h.pos.x - eye.x, h.pos.z - eye.z);
+      if (d >= bestD || d < 2.5 || (this.cleared.get(h) ?? 0) >= CLEAR.time || (hash32(p.id, sim.mode.round, Math.round(h.pos.x * 7)) >>> 9) % 100 > 30 + this.skill * 60) continue;
+      if (Math.abs(angleDiff(run, anglesFromDir({ x: h.pos.x - eye.x, y: 0, z: h.pos.z - eye.z }).yaw)) > 100 * DEG) continue;
+      if (!sim.world.lineOfSight(eye, { x: h.pos.x, y: h.pos.y + 1.3, z: h.pos.z })) continue;
+      best = h;
+      bestD = d;
+    }
+    if (!best) return null;
+    this.cleared.set(best, (this.cleared.get(best) ?? 0) + 8 / 64);
+    return { x: best.pos.x, y: best.pos.y + 1.3, z: best.pos.z };
   }
 
   /**

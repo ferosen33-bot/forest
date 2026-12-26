@@ -7,6 +7,7 @@ import type { RoundConfig } from '../config';
 import type { LookWish } from '../looks';
 import type { Grenade } from '../projectiles';
 import type { GrenadeKind } from '../weapons';
+import type { Wish } from './tactics';
 
 export interface PlayerStats {
   kills: number;
@@ -155,6 +156,10 @@ export interface GameMode {
   onNade?(kind: GrenadeKind, pos: Vec3, owner: SimPlayer | null): void;
   /** Granate wurde geworfen */
   onThrow?(p: SimPlayer, g: Grenade, lob: boolean): void;
+  /** Zombie Escape: Krallenhieb auf eine Wand · Wunsch eines Bots, ein Tor zu schließen · Aufschlag der Wegsuche */
+  onClaw?(p: SimPlayer, at: Vec3): void;
+  gateWish?(p: SimPlayer): Wish | null;
+  readonly pathCost?: Float32Array;
   /** Geworfene Granaten kommen sofort nach */
   readonly keepNades?: boolean;
   /** Nichts verletzt (auch kein Sturz) */

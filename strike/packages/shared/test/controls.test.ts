@@ -34,9 +34,9 @@ const through = (w: CollisionWorld, i: number) => {
 };
 
 describe('Schotts und Bewässerung', () => {
-  it('gibt es auf jeder Bombenkarte, und jeder Schalter hängt frei und erreichbar an der Wand', () => {
+  it('gibt es auf jeder Bomben- und Zombie-Karte, und jeder Schalter hängt frei und erreichbar an der Wand', () => {
     const count = Object.fromEntries(ALL.map((m) => [m.id, [...switchesOf(m)].length]).filter(([, n]) => n));
-    expect(count).toEqual({ dustfront: 4, ironworks: 2, neon: 3, frostline: 4, terrarium: 6 });
+    expect(count).toEqual({ dustfront: 4, ironworks: 2, neon: 3, frostline: 4, terrarium: 6, ze_lasttrain: 4, ze_outbreak: 4, ze_whiteout: 4 });
     for (const m of ALL) {
       const w = new CollisionWorld(m);
       for (const { sw } of switchesOf(m)) {
@@ -414,8 +414,8 @@ describe('Bots nutzen die Schalter', () => {
     expect(shut(true)).toBe(false);
   });
 
-  it('in ganzen Runden auf jeder Karte: geschaltet wird regelmäßig, aber nie im Dauerlauf', () => {
-    for (const m of ALL.filter((q) => [...switchesOf(q)].length)) {
+  it('in ganzen Runden auf jeder Bombenkarte: geschaltet wird regelmäßig, aber nie im Dauerlauf', () => {
+    for (const m of ALL.filter((q) => q.mode !== 'zombie' && [...switchesOf(q)].length)) {
       const sim = new Simulation({ mode: 'casual', mapId: m.id, seed: 21, botSkill: 0.55, skipWarmup: true });
       for (let i = 0; i < 10; i++) sim.addBot(i % 2 ? 1 : 2);
       let presses = 0,

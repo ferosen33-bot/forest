@@ -49,6 +49,8 @@ const CONTROL_CLIP = {
   gateshut: ['gate_shut', 1.2, 5, 75],
   roll: ['roll_move', 1.1, 4, 65],
   rollshut: ['roll_shut', 1.2, 5, 75],
+  gatehit: ['roll_shut', 0.85, 4, 55],
+  gatebreak: ['gate_burst', 1.3, 12, 160],
   veil: ['veil', 1.3, 2.4, 30],
   airlock: ['airlock', 0.95, 3.2, 45],
   lightsoff: ['breaker_off', 1.1, 6, 80],
@@ -1480,9 +1482,9 @@ export class AudioEngine {
   }
 
   /** Schalter, Schotts und Bewässerung (Terrarium) */
-  control(kind: keyof typeof CONTROL_CLIP, pos: Vec) {
+  control(kind: keyof typeof CONTROL_CLIP, pos: Vec, rate = 1) {
     const [clip, gain, ref, max] = CONTROL_CLIP[kind];
-    this.play(clip, pos, { gain, ref, max, rate: 0.97 + Math.random() * 0.06 });
+    this.play(clip, pos, { gain, ref, max, rate: rate * (0.97 + Math.random() * 0.06) });
   }
 
   alarm(pos: Vec | null) {

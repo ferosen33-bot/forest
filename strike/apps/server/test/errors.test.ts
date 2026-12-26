@@ -33,6 +33,7 @@ describe('Bereinigen', () => {
     expect(browserOf(`${CHROME} Edg/143.0.1`)).toBe('Edge 143 · Windows');
     expect(browserOf('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe('Firefox 140 · Linux');
     expect(browserOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15')).toBe('Safari 26 · macOS');
+    expect(browserOf(CHROME.replace('Chrome/', 'HeadlessChrome/'))).toBe('Chrome 143 · Windows');
     expect(browserOf(undefined)).toBe('unbekannt · unbekannt');
   });
   it('Aufrufverläufe: Chrome, Firefox und Node; fremder Text fällt weg', () => {

@@ -65,7 +65,7 @@ export function browserOf(ua: string | undefined): string {
     }
     return 'unbekannt';
   };
-  const b = pick([['Edge', /\bEdg\/(\d{1,4})/], ['Opera', /\bOPR\/(\d{1,4})/], ['Firefox', /\bFirefox\/(\d{1,4})/], ['Chrome', /\bChrome\/(\d{1,4})/], ['Safari', /\bVersion\/(\d{1,4}).*Safari/]]);
+  const b = pick([['Edge', /\bEdg\/(\d{1,4})/], ['Opera', /\bOPR\/(\d{1,4})/], ['Firefox', /\bFirefox\/(\d{1,4})/], ['Chrome', /(?:\b|Headless)Chrome\/(\d{1,4})/], ['Safari', /\bVersion\/(\d{1,4}).*Safari/]]);
   const os = pick([['Android', /Android/], ['iOS', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Mac OS X/], ['ChromeOS', /CrOS/], ['Linux', /Linux/]]);
   return `${b} · ${os}`;
 }

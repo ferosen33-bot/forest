@@ -711,6 +711,8 @@ if (wFloor > 0.0) {
     float wOpen = smoothstep(wDf.g - 0.5, wDf.g - 0.3, vWPos.y) * wFloor;
     // Kistendeckel und Brüstungen: Schnee bleibt liegen, Sand kaum
     if (wDrOn < 1.5 && vWExt.y - vWExt.x > 0.5 && vWPos.y > 0.4) wOpen *= 0.3;
+    // Bewegliche Teile (controlsFx.ts): auf einem eben umgefallenen Tor liegt noch nichts
+    if (vWExt.y < -5.0) wOpen = 0.0;
     if (wOpen > 0.0) {
       float wLum = dot(sampledDiffuseColor.rgb, vec3(0.333));
       float wDv = wNoise(vWPos * vec3(0.31, 0.0, 0.31) + 21.0) * 0.45 + wNoise(vWPos * vec3(1.05, 0.0, 1.05) + 4.0) * 0.3 + mix(0.5, wNoise(vWPos * vec3(3.7, 0.0, 3.7)), 1.0 - smoothstep(0.05, 0.14, wPix)) * 0.17 + mix(0.5, wNoise(vWPos * vec3(13.0, 0.0, 13.0)), 1.0 - smoothstep(0.013, 0.04, wPix)) * 0.08;
@@ -790,7 +792,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering10:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
+  m.customProgramCacheKey = () => `weathering11:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

@@ -3,6 +3,8 @@ import type { SpawnPoint } from '../world/types';
 
 const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y, z }, yaw });
 
+/** So viel Schaden hält jedes Hoftor aus, bis die Horde durchbricht (gemessen eingestellt) */
+const HP = 800;
 /** Container am Kran (Kran bei −20/−60, Laufkatze 20 m weit draußen): Seil reißt nach `start`, Aufschlag bei `lead` */
 const DROP = { yaw: 1.67, x: -39.9, z: -58, y: 8.4, start: 2.3, lead: 3.6 };
 /**
@@ -40,6 +42,9 @@ export function buildZeLastTrain() {
   b.def.dynamics[b.def.dynamics.length - 1].bursts = true;
   b.door('platform_gate', 30.1, 0, 56, 30.9, 6, 74, 'hazard', { x: 0, y: 6.2, z: 0 });
 
+  // Hoftore: Sperrwand quer durch den Containerhof mit zwei Rolltoren, beide von Hand bedienbar
+  b.rollGate('hof_nord', 'Hoftor Nord', 'z', -74, -59.5, -11.2, 4.3, 'metal_dark', -71.6, -67, 3.2, HP, 1);
+  b.rollGate('hof_sued', 'Hoftor Süd', 'z', -59.5, -44, -11.2, 4.3, 'metal_dark', -55.6, -51, 3.2, HP, 1, 0);
   // Lagerhalle & Hof
   b.crateStack(-62, -62, 1.4, 2);
   b.block(-70, -56, -66, -54, 2.4, 'metal');
@@ -54,9 +59,9 @@ export function buildZeLastTrain() {
   b.crateStack(2, -50, 1.3, 2);
   b.decor('tankpair', -28, 0, -46.2, { yaw: Math.PI / 2 });
   b.decor('ambulance', -44.6, 0, -53, { yaw: 0 });
-  b.decor('tyres', -11.6, 0, -45.2, { yaw: Math.PI / 2 });
-  b.decor('tyres', -10.8, 0, -45.9, { yaw: 0 });
-  b.decor('generator', -13.4, 0, -72.9, { yaw: 0 });
+  b.decor('tyres', -13.6, 0, -45.2, { yaw: Math.PI / 2 });
+  b.decor('tyres', -12.8, 0, -45.9, { yaw: 0 });
+  b.decor('generator', -16.4, 0, -72.9, { yaw: 0 });
   b.decor('floodlight', -48.6, 0, -73, { yaw: 2.4 });
   // Fahrspuren und Stellflächen auf dem Asphalt
   b.decor('marking', -49, 0, -58.5, { to: { x: 9, y: 0, z: -58.5 }, size: { x: 0.16, y: 0, z: 2 }, color: 0xe0b020 });
@@ -118,12 +123,13 @@ export function buildZeLastTrain() {
   for (let i = 0; i < 6; i++) b.spawn(2, -46 + i * 2, -70, -Math.PI / 2);
 
   b.def.ze = {
-    horde: 1.28,
+    horde: [1.05, 1.18],
     stages: [
       {
         id: 'l1',
         label: 'Containerhof',
         trigger: zone(-8, -1, -74, 10, 6, -44),
+        tip: 'Schließt die beiden Hoftore hinter euch (E am gelben Kasten) – sie halten die Horde eine Weile auf!',
         action: { kind: 'hold', seconds: 25, opens: ['yt1'] },
         zombieSpawns: [sp(-66, -66, -Math.PI / 2), sp(-48, -48, -Math.PI / 2)],
       },
@@ -153,7 +159,7 @@ export function buildZeLastTrain() {
         zombieSpawns: [sp(20, 70, Math.PI / 2)],
       },
     ],
-    npcSpawns: [sp(-56, -46), sp(-30, -46), sp(-10, -72), sp(6, -46), sp(28, -72), sp(12, -40), sp(28, -30), sp(12, 0), sp(28, 20), sp(12, 36)],
+    npcSpawns: [sp(-56, -46), sp(-30, -46), sp(-16, -70), sp(6, -46), sp(28, -72), sp(12, -40), sp(28, -30), sp(12, 0), sp(28, 20), sp(12, 36)],
     events: [
       {
         id: 'crane',

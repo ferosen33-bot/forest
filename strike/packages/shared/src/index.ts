@@ -34,10 +34,11 @@ export { applyZeParts, partEvent, pathAt, sinceStart, ZeEvents, zePart } from '.
 export { GLASS, applyPanes, decodePane, encodePanes, GlassPanes, type PaneState } from './sim/glass';
 export { FragMode, FRAG, ARMS_LADDER } from './sim/modes/FragMode';
 export { DROPS, WeaponDrops, aimedDrop, readDrop } from './sim/drops';
-export { CONTROLS, aimedSwitch, applyGates, darkOff, gateCenter, gateClosing, gateHalted, gatePassable, gateSlices, gateSliceId, gateStep, gateTiming, mistReady, switchesOf, veilBetween, type ControlSnap, type SwitchHit } from './sim/controls';
+export { CONTROLS, aimedSwitch, applyGates, darkOff, gateCenter, gateClosing, gateHalted, gateHurt, gatePassable, gateSlices, gateSliceId, gateStep, gateTiming, mistReady, switchesOf, veilBetween, type ControlSnap, type SwitchHit } from './sim/controls';
 export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
+export { ZE_GATE } from './sim/modes/zeGates';
 export { PracticeMode } from './sim/modes/PracticeMode';
 export { cleanNadeName, cleanPlan, NADE_NAME_MAX, NadePractice, planSpot, scoreThrow, SPOT_NEAR, spotsNear, throwPath, type NadeSpot, type NadeWish } from './sim/modes/NadePractice';
 export { BotBrain } from './sim/bots';

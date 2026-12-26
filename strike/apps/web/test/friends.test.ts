@@ -343,11 +343,15 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     let seq = 1,
       look = { yaw: 2, pitch: 0.5 },
       sp = rec.snaps.at(-1)!.me!.sp,
+      seen = rec.snaps.length,
       btn = 0;
     const send = () => {
-      // wie im Spiel: Ein neuer Einstieg im Bild übernimmt den Blick des Hosts
-      const { me } = rec.snaps.at(-1)!;
-      if (me && me.sp !== sp) (sp = me.sp), (look = { yaw: me.yaw!, pitch: me.pitch! });
+      // wie im Spiel (predict.ts): Jedes Bild zählt, und ein neuer Einstieg übernimmt den Blick des Hosts. Auf einem ausgelasteten
+      // Rechner kommen viele auf einmal an; im letzten davon gilt nach FACE_TIME schon wieder der alte Blick
+      for (; seen < rec.snaps.length; seen++) {
+        const { me } = rec.snaps[seen];
+        if (me && me.sp !== sp) (sp = me.sp), (look = { yaw: me.yaw!, pitch: me.pitch! });
+      }
       guest.sendCmds([0, 1].map(() => ({ seq: seq++, buttons: btn, ...look, viewTick: rec.snaps.at(-1)!.t, sw: 0 })));
     };
     await run(hub, host, 10, send);

@@ -272,7 +272,8 @@ export class NadePractice extends PracticeMode {
 export function holdFace(p: SimPlayer, cmd: UserCmd, time: number): UserCmd {
   const f = p.face!;
   const same = Math.abs(((cmd.yaw - f.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 2e-3 && Math.abs(cmd.pitch - f.pitch) < 2e-3;
-  if (same || cmd.viewTick >= f.tick || time > f.until) {
+  // Das Bild vom selben Tick ist schon vor dem Sprung verschickt: Erst ein späteres zeigt ihn
+  if (same || cmd.viewTick > f.tick || time > f.until) {
     p.face = undefined;
     return cmd;
   }

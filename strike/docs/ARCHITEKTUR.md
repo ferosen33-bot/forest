@@ -48,7 +48,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
 - `nav.ts`: Navigationsraster (1 m) für Bots und Horde. `ground` markiert, was zu Fuß ab einem Einstieg erreichbar ist; Ziele immer mit
   `nearest(p, r, true)` suchen, sonst landen sie auf Tischen oder Kisten. Vergebliche Suchen wiederholt `followPath` erst nach einer Pause.
-  Haltepunkte der Verteidiger je Map: `MapDef.botHold` oder berechnete Posten (`botPosts`), beides nach Messung gewählt.
+  Verteidiger-Bots halten berechnete Eckposten (`sim/holdPosts.ts`); `MapDef.botHold` wählt je Map die Entfernung, nach Messung.
 - `sim/botLoot.ts`: welche Waffe am Boden ein Bot holt. Der Wert ist der Preis, gemindert bei knapper Munition; getauscht wird nur
   bei deutlichem Gewinn (`LOOT.gain`), auf kurzem Weg, ohne Gegnerkontakt und wenn kein Mitspieler sie nötiger hat (Menschen zuerst).
   Der Bot geht hin, sieht die Waffe an und drückt die Benutzen-Taste, also über denselben Weg wie ein Mensch (`aimedDrop`).
@@ -58,9 +58,12 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   Takt. Bots des eigenen Teams folgen, helfen, halten, ziehen sich zurück oder greifen den angesagten Platz an.
 - `fire.ts`: Brandfläche aus Bodenzellen (1 m), die Wände, Kanten und Höhenunterschiede beachtet. Server (Schaden) und Client
   (Flammen) berechnen dieselben Zellen aus dem Aufschlagpunkt; übertragen werden nur Punkt und Maske. Rauch löscht das Feuer.
-- Halteposten der Verteidiger-Bots (`holdPosts` in `bots.ts`): Punkte am Platz, an denen ein Angreifer auf dem Anlaufweg erst
-  auf mittlere Entfernung sichtbar wird (`HOLD_CONTACT`), je Map einmal berechnet. `MapDef.botPosts` ist der Anteil der
-  Runden, in denen sie gelten (nur Ironworks, 0,3); sonst Haltepunkt nach `botHold`. Die Wahl hängt an Startwert und Runde.
+- Halteposten der Verteidiger-Bots (`sim/holdPosts.ts`): je Bombenplatz und Anlaufweg Stellen an einer Ecke. Von dort sieht der Bot
+  den Zugang erst auf mittlere Entfernung (`HOLD_CONTACT`: 10 bis 36 m, am besten 24 m), und ein Schritt zur Seite (`STEP_ASIDE`)
+  bringt ihn hinter die Ecke. Die Posten werden je Map einmal aus Navigationsraster und Sichtlinien berechnet, die Verteidiger
+  verteilen sich darauf. In `bots.ts`: Nachladen hinter der Ecke (`toCover`), ruhig stehen statt seitlich pendeln (`atCorner`),
+  schnellere Reaktion auf der eigenen Ecke. Hört ein Bot einen Gegner und ist weiter als 4 m von seinem Posten weg, bleibt er
+  stehen und zielt, statt weiterzulaufen. Wer rennt, reagiert später; das trifft meist Angreifer und stellt die Seiten mit ein.
 - Teamspiel der Bots: `sim/teamplay.ts` enthält nur Regeln (`teamBuy`, `planAttack`, `Pressure`, `shouldSave`, `UTILITY`).
   `BombMode` hält Kaufentscheidung (`buyPlan`), Angriffsplan (`plan`) und die gemeldeten Granaten am Platz (`pressure`, gefüllt
   über `GameMode.onNade`), `bots.ts` führt aus. Alles hängt an Startwert und Runde, ein Match ist also wiederholbar.
@@ -97,6 +100,11 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   Sie müssen hinter der Gruppe liegen, und der Ausgang eines Raums nicht hinter dem Zugang der Verfolger. `MapDef.storm`
   (nur Optik) schaltet über `themeFor()` dichten Nebel und das Schneetreiben aus `snowstorm.ts` ein; `MapDef.ze.horde` stellt die
   Hordengröße je Map ein.
+- Rolltore im Zombie-Modus (`sim/modes/zeGates.ts`, zwei je Zombie-Map, `b.rollGate(…)`): Überlebende schließen sie am Schalter, die
+  Horde schlägt sie ein. Lebenspunkte und Fallrichtung stehen in `GateDef.hp`/`push`, Regeln in `ZE_GATE`, Schaden und Durchbruch in
+  `controls.ts` (`strike`, `gateHurt`, `blocks`). Übertragen werden nur grobe Schadensstufen im Zustand der Schalter. Ein
+  durchbrochenes Tor bleibt bis zur nächsten Runde offen. Bots schließen das Tor hinter der Gruppe (`zombieSwitch`), Zombies greifen es
+  an (`clawGate`). Das Blatt verbeult an festen Stellen und kippt um (`Wreck` in `controlsFx.ts`), alle sehen dasselbe.
 - Ereignisse auf der Flucht: `MapDef.ze.events` (Art, Auslöser, Vorwarnzeit `lead`, Ort, Bahn, tödliche Zone, auftauchende Zombies).
   `sim/zeEvents.ts` entscheidet auf dem Server; der Snapshot trägt nur `fx` = `[Nummer, Tick der Ankündigung]`. Alles Weitere ist eine
   feste Funktion der Zeit danach, darum stimmen Nachzügler, Aufzeichnungen und neue Runden von selbst. Körper, die sich bewegen oder

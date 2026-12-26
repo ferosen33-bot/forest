@@ -451,6 +451,8 @@ export interface ZeStage {
   closes?: string[];
   /** Respawnpunkte für Zombies, sobald dieser Abschnitt aktiv ist. */
   zombieSpawns?: SpawnPoint[];
+  /** Hinweis beim ersten Erreichen im Match, z. B. auf ein Tor, das sich schließen lässt */
+  tip?: string;
   /** Schleuse: diese Tür schließt `after` Sekunden nach Beginn des Abschnitts (wer zurückbleibt, ist ausgesperrt). */
   seal?: { door: string; after: number };
 }
@@ -509,6 +511,7 @@ export interface SwitchDef {
  *  - 'slide' (Standard): Schott, zwei Flügel fahren aus den Laibungen zusammen
  *  - 'roll': Rolltor von oben; ein Druck während der Fahrt hält es an, halb offen kann man darunter durch
  *  - 'veil': Vorhang aus zwei Bahnen, nimmt nur die Sicht; Spieler, Kugeln und Granaten gehen hindurch
+ * Mit `hp` (Zombie-Maps) schlagen Infizierte und Horde das geschlossene Tor nach und nach ein.
  */
 export interface GateDef {
   id: string;
@@ -524,6 +527,10 @@ export interface GateDef {
   t: number;
   y0: number;
   y1: number;
+  /** Lebenspunkte; ohne Angabe ist das Tor unzerstörbar */
+  hp?: number;
+  /** Einschlagbar: Seite, auf die es sich beult und fällt (Vorzeichen quer zur Öffnung) */
+  push?: 1 | -1;
   switches: SwitchDef[];
 }
 
@@ -587,12 +594,7 @@ export interface MapDef {
   gates?: GateDef[];
   mists?: MistDef[];
   darks?: DarkDef[];
-  /**
-   * Anteil der Runden (0–1), in denen Verteidiger-Bots berechnete Halteposten mit mittlerer Kontaktentfernung
-   * nutzen (`holdPosts` in bots.ts) statt des Punkts zwischen Platz und Anlauf. Je Map gemessen. Standard 0
-   */
-  botPosts?: number;
-  /** Ohne `botPosts`: Haltepunkt der Verteidiger-Bots zwischen Platzmitte (0) und Anlaufpunkt 16 m davor (1; darüber noch weiter vorn), je Map gemessen. Standard 0,5 */
+  /** Um diesen Punkt suchen sich Verteidiger-Bots ihre Ecken (`sim/holdPosts.ts`): Platzmitte (0) bis Anlaufpunkt 16 m davor (1; darüber noch weiter vorn), je Map gemessen. Standard 0,5 */
   botHold?: number;
   /**
    * Angriffswege über bestimmte Zwischenpunkte (obere Ebenen), die die Wegsuche von allein selten wählt, weil der Weg

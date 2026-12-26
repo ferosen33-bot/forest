@@ -372,6 +372,8 @@ export type SoundId =
   | 'gateshut'
   | 'roll'
   | 'rollshut'
+  | 'gatehit'
+  | 'gatebreak'
   | 'veil'
   | 'airlock'
   | 'breaker'

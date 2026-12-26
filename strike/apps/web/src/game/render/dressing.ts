@@ -225,7 +225,15 @@ export function planDressing(map: MapDef, detail = 1): DressingPlan {
         const inset = 0.6;
         const a: [number, number, number] = alongX ? [r.min.x + inset, y, off] : [off, y, r.min.z + inset];
         const bb: [number, number, number] = alongX ? [r.max.x - inset, y, off] : [off, y, r.max.z - inset];
-        if (open((a[0] + bb[0]) / 2, (a[2] + bb[2]) / 2)) plan.ducts.push({ a, b: bb, r: dr });
+        // Vor dem Wellenkasten eines Rolltors endet das Rohr
+        const k = alongX ? 0 : 2,
+          mid = (a[k] + bb[k]) / 2;
+        for (const g of map.gates ?? []) {
+          if (g.kind !== 'roll' || (g.axis === 'z') !== alongX || off < g.a0 - 0.7 || off > g.a1 + 0.7 || g.y1 > y + dr || g.y1 + 0.75 < y - dr) continue;
+          if (g.c < mid) a[k] = Math.max(a[k], g.c + 0.95);
+          else bb[k] = Math.min(bb[k], g.c - 0.95);
+        }
+        if (bb[k] - a[k] > 1.5 && open((a[0] + bb[0]) / 2, (a[2] + bb[2]) / 2)) plan.ducts.push({ a, b: bb, r: dr });
       }
       // Lichtpaneele im Raster (Abstand ~4,5 m), nur über freier Fläche
       const sx = Math.max(1, Math.round(wx / 4.5)),

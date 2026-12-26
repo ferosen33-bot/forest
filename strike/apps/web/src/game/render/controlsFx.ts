@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONTROLS, darkOff, gateClosing, gateHalted, gateStep, gateTiming, mistReady, type ControlSnap, type GateDef, type MapDef, type SwitchDef, type Vec3 } from '@strike/shared';
+import { CONTROLS, darkOff, gateClosing, gateHalted, gateHurt, gateStep, gateTiming, mistReady, type ControlSnap, type GateDef, type MapDef, type SwitchDef, type Vec3 } from '@strike/shared';
 import type { Col, PlaceKit } from './placeKit';
 import { IRON, STEEL } from './placeBits';
 import { softPulse } from './holo';
@@ -9,7 +9,7 @@ import { Veil } from './veil';
 /**
  * Schaltbare Anlagen (sim/controls.ts) im Bild: Schotts und Schleusentüren aus je zwei zweiteiligen Flügeln, Rolltor
  * aus Lamellen, Vorhänge aus Stoff, Ampelleisten im Rahmen, Schaltkästen mit Leuchttaster, Notleuchten, Düsen der
- * Bewässerung. Der Stand kommt aus dem Snapshot; alles fährt zwischen den Stufen gleichmäßig weiter.
+ * Bewässerung. Rolltore auf Zombie-Maps beulen sich unter den Schlägen und fallen am Ende um. Der Stand kommt aus dem Snapshot; alles fährt zwischen den Stufen gleichmäßig weiter.
  */
 
 const OPEN = new THREE.Color(0x3affa0),
@@ -28,6 +28,7 @@ interface Gate {
   /** vorderes und hinteres Blatt je Seite (Schott), Panzer (Rolltor) oder Stoff (Vorhang) */
   panels: { o: THREE.Object3D; side: 0 | 1; front: boolean }[];
   roll?: THREE.Object3D;
+  wreck?: Wreck;
   veil?: Veil;
   lamp: THREE.MeshBasicMaterial;
 }
@@ -165,9 +166,20 @@ export class ControlsFx {
       mid = (def.a0 + def.a1) / 2,
       x = def.axis === 'x';
     const lamp = this.lamp();
-    const roll = this.draw((k) => slats(k, w, h - FLOOR_LIFT, def.t), true);
+    const roll = this.draw((k) => slats(k, w, h - FLOOR_LIFT, def.t, def.hp ? Math.round(w / 0.42) : 1), true);
     if (!x) roll.rotation.y = -Math.PI / 2;
     this.group.add(roll);
+    let wreck: Wreck | undefined;
+    if (def.hp) {
+      const stub = this.draw((k) => {
+        k.place(x ? mid : def.c, def.y1 - 0.42, x ? def.c : mid, x ? 0 : -Math.PI / 2);
+        for (let i = 0; i < 9; i++) k.box('blech', -w / 2 + ((i + 0.5) * w) / 9, 0.02 + ((i * 7) % 5) * 0.045, 0, w / 9 - 0.015, 0.4 - ((i * 7) % 5) * 0.045, def.t * 0.7, 0x8b959b, 1, [0.1 * ((i % 3) - 1), 0, 0]);
+      }, true);
+      stub.visible = false;
+      this.group.add(stub);
+      // eigene +Z-Achse des Torblatts in der Welt: axis 'x' → +z, axis 'z' → −x
+      wreck = new Wreck(roll, stub, w, h, (def.push ?? 1) * (x ? 1 : -1));
+    }
     this.still((k) => {
       k.place(x ? mid : def.c, def.y0, x ? def.c : mid, x ? 0 : -Math.PI / 2);
       for (const s of [-1, 1]) {
@@ -185,7 +197,7 @@ export class ControlsFx {
     });
     for (const s of [-1, 1]) this.light(lamp, w - 0.5, 0.06, 0.03, x ? mid : def.c + s * 0.62, def.y1 + 0.11, x ? def.c + s * 0.62 : mid, x ? 0 : Math.PI / 2);
     for (const s of def.switches) this.box(s, 'roll', lamp, def);
-    const g: Gate = { def, at: 0, panels: [], roll, lamp };
+    const g: Gate = { def, at: 0, panels: [], roll, wreck, lamp };
     this.pose(g);
     return g;
   }
@@ -221,6 +233,7 @@ export class ControlsFx {
         y = y1 - Math.max(0.03, g.at) * (y1 - y0) + FLOOR_LIFT * g.at,
         mid = (a0 + a1) / 2;
       g.roll.position.set(axis === 'x' ? mid : c, y, axis === 'x' ? c : mid);
+      g.wreck?.pose(y - y0);
       return;
     }
     const { a0, a1, axis } = g.def,
@@ -244,7 +257,9 @@ export class ControlsFx {
   update(t: number, dt: number, tick: number, bodies: Iterable<Vec3> = []) {
     this.gates.forEach((g, i) => {
       const v = this.ct?.[i],
-        goal = gateStep(v) / CONTROLS.steps,
+        hurt = gateHurt(v),
+        // durchbrochen: das Blatt liegt am Boden, statt wieder nach oben zu fahren
+        goal = hurt === 1 ? 1 : gateStep(v) / CONTROLS.steps,
         gap = goal - g.at;
       if (gap) {
         const speed = (1 / (CONTROLS.steps * gateTiming(g.def).stepTime)) * Math.max(1, Math.abs(gap) * CONTROLS.steps);
@@ -253,6 +268,8 @@ export class ControlsFx {
         this.pose(g);
       }
       g.veil?.update(t, dt, bodies);
+      if (g.wreck?.update(hurt, t, dt)) this.pose(g);
+      if (hurt === 1) return void g.lamp.color.copy(SHUT).multiplyScalar(Math.sin(t * 23) + Math.sin(t * 7.3) > 0.9 ? 1.6 : 0.12);
       const goalStep = gateClosing(v) ? CONTROLS.steps : 0;
       if (gateHalted(v)) g.lamp.color.copy(MOVE).multiplyScalar(1.6);
       else if (gateStep(v) !== goalStep || Math.abs(g.at - goalStep / CONTROLS.steps) > 0.02) g.lamp.color.copy(MOVE).multiplyScalar(0.5 + 1.9 * softPulse(t * 9));
@@ -298,8 +315,113 @@ function leaf(k: PlaceKit, w: number, h: number, d: number, inner: number, front
   k.box('plain', inner * (w / 2 - 0.006), 0, 0, 0.024, h, d * 0.7, 0x0c0c0c);
 }
 
-/** Panzer des Rolltors: Lamellen mit Hohlkehle, unten Schlussleiste mit Gummilippe; Ursprung = Unterkante Mitte */
-function slats(k: PlaceKit, w: number, h: number, t: number) {
+/**
+ * Schaden an einem Rolltor: Beulen im Panzer wachsen mit jeder Stufe, jede neue lässt ihn scheppern; am Ende reißt er aus
+ * den Schienen und fällt um, oben bleibt ein Rest hängen.
+ */
+class Wreck {
+  private hurt = 0;
+  /** Sekunden seit dem Durchbruch, −1 = steht noch */
+  private fell = -1;
+  private rattle = 0;
+  private readonly parts: { pos: THREE.BufferAttribute; rest: Float32Array; geo: THREE.BufferGeometry }[] = [];
+  /** Dreiecke von unten nach oben sortiert, dazu ihre Unterkanten: Was im Kasten aufgewickelt ist, wird nicht gezeichnet */
+  private readonly rows: { geo: THREE.BufferGeometry; y: Float32Array }[] = [];
+
+  constructor(
+    private readonly roll: THREE.Object3D,
+    private readonly stub: THREE.Object3D,
+    private readonly w: number,
+    private readonly h: number,
+    private readonly side: number,
+  ) {
+    roll.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const geo = o.geometry as THREE.BufferGeometry,
+        pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      this.parts.push({ geo, pos, rest: (pos.array as Float32Array).slice() });
+      // keine Bodenschicht (Laub, Sand, Schnee) auf dem Torblatt, wenn es am Boden liegt (textures.ts, vWExt)
+      geo.setAttribute('wext', new THREE.Float32BufferAttribute(Float32Array.from({ length: pos.count * 2 }, (_, i) => (i % 2 ? -9 : 0)), 2));
+      const tri = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i),
+        low = (t: number) => Math.min(pos.getY(tri[t * 3]), pos.getY(tri[t * 3 + 1]), pos.getY(tri[t * 3 + 2])),
+        order = Array.from({ length: tri.length / 3 }, (_, t) => ({ t, y: low(t) })).sort((a, b) => a.y - b.y);
+      geo.setIndex(order.flatMap(({ t }) => tri.slice(t * 3, t * 3 + 3)));
+      this.rows.push({ geo, y: Float32Array.from(order, (o) => o.y) });
+    });
+  }
+
+  /** Beulen: feste Stellen, damit alle dasselbe sehen; am Rand halten die Schienen */
+  private bend(amount: number) {
+    const { w, h, side } = this;
+    for (const { geo, pos, rest } of this.parts) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = rest[i * 3],
+          y = rest[i * 3 + 1],
+          z = rest[i * 3 + 2];
+        let d = 0.16 * Math.sin(Math.max(0, Math.min(1, y / h)) * Math.PI) * (1 - (2 * x) ** 2 / (w * w));
+        for (const [px, py, r, a] of DENTS) d += a * Math.exp(-(((x - px * w) / r) ** 2 + ((y - py * h) / (r * 0.8)) ** 2));
+        d *= Math.min(1, (w / 2 - Math.abs(x)) / 0.3);
+        pos.setXYZ(i, x, y - d * amount * 0.12, z + d * amount * side);
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+  }
+
+  /** true = die Lage hat sich geändert */
+  update(hurt: number, t: number, dt: number): boolean {
+    if (hurt !== this.hurt) {
+      const broke = hurt === 1;
+      if (hurt > this.hurt) this.rattle = 0.35;
+      // schon beim Dazukommen durchbrochen (oder vorgespult): liegt bereits
+      if (broke) this.fell = this.hurt > 0.4 ? 0 : 9;
+      else this.fell = -1;
+      this.hurt = hurt;
+      this.bend(broke ? -0.4 : hurt); // am Boden wölbt sich das Blatt nach oben
+      this.stub.visible = broke;
+      return true;
+    }
+    if (this.rattle <= 0 && (this.fell < 0 || this.fell > 1.2)) return false;
+    this.rattle = Math.max(0, this.rattle - dt);
+    if (this.fell >= 0) this.fell += dt;
+    this.shake = this.rattle ? Math.sin(t * 95) * this.rattle * 0.07 : 0;
+    return true;
+  }
+  private shake = 0;
+
+  /** `lift`: so weit ist das Blatt hochgezogen (m). Oberhalb der Öffnung sieht man es nur bis in den Kasten */
+  pose(lift: number) {
+    const { roll, side, fell } = this;
+    const top = this.h - lift + 0.4;
+    for (const { geo, y } of this.rows) {
+      let n = y.length;
+      if (fell < 0) for (n = 0; n < y.length && y[n] < top; ) n++;
+      geo.setDrawRange(0, n * 3);
+    }
+    // kippt um die Unterkante, schlägt auf und federt einmal nach
+    const p = Math.min(1, Math.max(0, fell) / 0.62),
+      hop = fell > 0.62 && fell < 0.95 ? Math.sin(((fell - 0.62) / 0.33) * Math.PI) * 0.05 : 0;
+    roll.rotation.order = 'YXZ';
+    roll.rotation.x = side * (Math.PI / 2 - 0.035) * Math.max(0, p * p - hop) + this.shake * 0.3;
+    if (fell >= 0) roll.position.y += 0.1 * p;
+    else roll.position.y += Math.abs(this.shake) * 0.1;
+  }
+}
+/** Beulen: Lage (Anteil an Breite/Höhe), Halbmesser (m), Tiefe (m) */
+const DENTS: [number, number, number, number][] = [
+  [-0.27, 0.42, 0.42, 0.34],
+  [0.06, 0.36, 0.5, 0.42],
+  [0.31, 0.46, 0.38, 0.3],
+  [-0.09, 0.62, 0.34, 0.22],
+  [0.2, 0.2, 0.36, 0.26],
+];
+
+/**
+ * Panzer des Rolltors: Lamellen mit Hohlkehle, unten Schlussleiste mit Gummilippe; Ursprung = Unterkante Mitte.
+ * `cols` > 1 teilt die Lamellen der Breite nach, damit sie sich verbeulen lassen.
+ */
+function slats(k: PlaceKit, w: number, h: number, t: number, cols = 1) {
+  if (cols > 1) return dentable(k, w, h, t, cols);
   const sh = 0.115,
     n = Math.ceil((h - 0.16) / sh);
   k.box('blech', 0, 0.16, 0, w - 0.06, n * sh, t * 0.42, 0x59636a);
@@ -309,6 +431,23 @@ function slats(k: PlaceKit, w: number, h: number, t: number) {
   for (const s of [-1, 1]) {
     k.box('gloss', 0, 0.05, s * (t / 2 + 0.002), w - 0.1, 0.1, 0.004, 0xf2b21e);
     for (let i = 0; i * 0.24 < w - 0.3; i++) k.box('plain', -w / 2 + 0.17 + i * 0.24, 0.05, s * (t / 2 + 0.005), 0.11, 0.1, 0.004, 0x151515);
+  }
+}
+
+/** Wie `slats`, aber aus schmalen Stücken, deren Ecken aneinanderstoßen */
+function dentable(k: PlaceKit, w: number, h: number, t: number, cols: number) {
+  const sh = 0.115,
+    n = Math.ceil((h - 0.16) / sh),
+    cw = (w - 0.05) / cols;
+  for (let c = 0; c < cols; c++) {
+    const x = -(w - 0.05) / 2 + (c + 0.5) * cw;
+    for (let i = 0; i < n; i++) {
+      k.box('blech', x, 0.165 + i * sh, 0, cw, sh * 0.72, t * 0.72, i % 9 === 4 ? 0xb8c0c4 : 0x9aa5ab);
+      k.box('blech', x, 0.165 + (i + 0.72) * sh, 0, cw, sh * 0.28, t * 0.42, 0x59636a);
+    }
+    k.box('blech', x, 0.03, 0, cw, 0.14, t, 0x3b444a);
+    k.box('plain', x, 0, 0, cw, 0.035, t * 0.5, 0x0c0c0c);
+    for (const s of [-1, 1]) k.box(c % 2 ? 'plain' : 'gloss', x, 0.05, s * (t / 2 + 0.003), cw, 0.1, 0.004, c % 2 ? 0x151515 : 0xf2b21e);
   }
 }
 

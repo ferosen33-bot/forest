@@ -3,6 +3,9 @@ import type { SpawnPoint } from '../world/types';
 
 const sp = (x: number, z: number, yaw = 0, y = 0): SpawnPoint => ({ pos: { x, y, z }, yaw });
 
+/** So viel Schaden halten die Rolltore aus, bis die Horde durchbricht (gemessen eingestellt) */
+const HP = { street: 950, metro: 950 };
+
 /**
  * ZE OUTBREAK – Flucht aus der Quarantänezone: Unterschlupf → Entseuchung → Straßensperre (halten) → U-Bahn (Schalter)
  * → verlassener Rummel am Fluss (halten) → Marktbrücke → Helikopter-Evakuierung vor der Klinik.
@@ -30,13 +33,16 @@ export function buildZeOutbreak() {
   b.door('gate1', 40.1, 0, 50, 41, 6, 68, 'hazard', { x: 0, y: 6.2, z: 0 });
   b.door('gate2', 56, 0, -29.6, 72, 5, -28.8, 'hazard', { x: 0, y: 5.2, z: 0 });
   b.door('gate3', -11.8, 0, -64, -11, 6, -52, 'hazard', { x: 0, y: 6.2, z: 0 });
+  // Von Hand bedienbare Rolltore: Sperrwand der Quarantäne quer über die Straße, Zugang zur U-Bahn
+  b.rollGate('sperre', 'Rolltor Straßensperre', 'z', 50, 68, 25.4, 4.2, 'concrete', 54.9, 60.3, 3.2, HP.street, 1);
+  b.rollGate('ubahn', 'Rolltor U-Bahn', 'x', 56, 72, 27.2, 4.6, 'concrete', 61, 66.4, 3.2, HP.metro, -1);
 
   // Straße: Betonsperren, Autowracks, Sanitätszelt und Ambulanz der Quarantäne
   b.crateStack(-40, 54, 1.3, 2);
   for (let i = 0; i < 4; i++) b.decor('barrier', -20.2 + i * 1.62, 0, 61, { yaw: 0 });
   b.decor('car_sedan', 6, 0, 54.2, { yaw: 0.5 * Math.PI });
   b.decor('fire', 4.35, 0.75, 54.2, { size: { x: 0.55, y: 1.5, z: 0.5 } });
-  b.decor('van', 23, 0, 63.5, { yaw: Math.PI / 2 });
+  b.decor('van', 19.6, 0, 63.5, { yaw: Math.PI / 2 });
   b.crateStack(34, 58, 1.3, 1);
   b.decor('tent', -31, 0, 63.6, { yaw: -Math.PI / 2 });
   b.decor('generator', -25.4, 0, 65.2, { yaw: Math.PI / 2 });
@@ -142,12 +148,13 @@ export function buildZeOutbreak() {
   for (let i = 0; i < 6; i++) b.spawn(2, -46 + i * 2, 66, -Math.PI / 2);
 
   b.def.ze = {
-    horde: [0.87, 1],
+    horde: [1.05, 1.22],
     stages: [
       {
         id: 's1',
         label: 'Straßensperre',
-        trigger: zone(24, -1, 50, 40, 6, 68),
+        trigger: zone(26, -1, 50, 40, 6, 68),
+        tip: 'Schließt das Rolltor hinter euch (E am gelben Kasten) – es hält die Horde eine Weile auf!',
         action: { kind: 'hold', seconds: 25, opens: ['gate1'] },
         zombieSpawns: [sp(-60, 60, -Math.PI / 2), sp(-46, 64, -Math.PI / 2)],
       },
@@ -157,7 +164,7 @@ export function buildZeOutbreak() {
         trigger: zone(56, -1, -12, 72, 6, 8),
         action: { kind: 'switch', switchPos: { x: 50, y: 0, z: -4 }, opens: ['gate2'], delay: 8 },
         closes: ['gate1'],
-        zombieSpawns: [sp(62, 24, Math.PI), sp(70, 26, Math.PI)],
+        zombieSpawns: [sp(60, 34, Math.PI), sp(70, 33, Math.PI)],
       },
       {
         id: 's3',
@@ -178,7 +185,7 @@ export function buildZeOutbreak() {
         zombieSpawns: [sp(-4, -58, -Math.PI / 2), sp(-2, -62, -Math.PI / 2)],
       },
     ],
-    npcSpawns: [sp(-44, 66), sp(-24, 52), sp(-2, 66), sp(16, 52), sp(60, 62), sp(70, 32), sp(62, 24), sp(60, 0), sp(70, -26), sp(62, -70), sp(22, -70), sp(2, -34), sp(42, -34), sp(-6, -70)],
+    npcSpawns: [sp(-44, 66), sp(-24, 52), sp(-2, 66), sp(16, 52), sp(60, 62), sp(70, 32), sp(60, 34), sp(60, 0), sp(70, -26), sp(62, -70), sp(22, -70), sp(2, -34), sp(42, -34), sp(-6, -70)],
     events: [
       {
         id: 'fair',

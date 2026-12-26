@@ -223,4 +223,22 @@ describe('Granatenübung', () => {
     expect(sim.mode).not.toBeInstanceOf(NadePractice);
     expect(sim.mode.keepNades).toBeUndefined();
   });
+
+  it('nach dem Sprung gilt der neue Blick, bis ein Bild nach dem Sprung ihn gezeigt hat – auch bei Eingaben vom selben Tick', () => {
+    const { sim, p, mode } = setup('dustfront');
+    while (!mode.search(50));
+    const o = mode.spots![0];
+    p.yaw = 2;
+    p.pitch = 0.5;
+    expect(mode.goTo(p, o)).toBe(true);
+    const at = sim.tick;
+    // Eingaben, die der Browser vor dem Sprung abgeschickt hat: Sein letztes Bild war das von diesem Tick
+    for (const viewTick of [at - 1, at]) {
+      sim.processCmd(p, { ...cmd(sim, p, 0), yaw: 2, pitch: 0.5, viewTick });
+      expect([p.yaw, p.pitch]).toEqual([o.yaw, o.pitch]);
+    }
+    // Danach hat er den neuen Blick gesehen und darf sich wieder umsehen
+    sim.processCmd(p, { ...cmd(sim, p, 0), yaw: 1, pitch: 0.1, viewTick: at + 1 });
+    expect([p.yaw, p.pitch]).toEqual([1, 0.1]);
+  });
 });

@@ -8,6 +8,7 @@ import type { DarkDef, GateDef, MapDef, SwitchDef, Zone } from '../world/types';
  * Schaltbare Anlagen einer Map: Tore (Schott, Rolltor, Schleuse, Vorhang), Bewässerung (Nebel aus festen Düsen) und
  * Lichtschalter. Jeder lebende Spieler kann jeden Schalter mit der Benutzen-Taste drücken. Der Server entscheidet; im
  * Snapshot steht nur ein kleiner Zustand, aus dem der Client Kollision, Bild und Anzeige ableitet.
+ * Auf Zombie-Maps bedienen nur die Überlebenden die Tore, dafür halten sie nicht ewig: Die Horde schlägt sie ein.
  */
 export const CONTROLS = {
   /** Reichweite ab Auge und wie weit der Blick am Kasten vorbeigehen darf (m) */
@@ -26,6 +27,11 @@ export const CONTROLS = {
   mistPause: 45,
   /** Licht: Mindestabstand zweier Schaltvorgänge (s), damit niemand mit dem Schalter flackern kann */
   darkGap: 3,
+  /** Einschlagbare Tore: Schadensstufen im Snapshot (die letzte = durchbrochen), so nah am Torblatt trifft ein Schlag (m) */
+  hurtSteps: 7,
+  strike: 1.35,
+  /** Schläge sind höchstens so dicht zu hören (s) */
+  strikeGap: 0.22,
 } as const;
 
 /** Kennung einer Stufe in der Kollisionswelt: von beiden Laibungen zur Mitte bzw. beim Rolltor von oben gezählt */
@@ -50,13 +56,15 @@ export const gatePassable = (g: GateDef, step: number) => step === 0 || g.kind =
 
 /**
  * Zustand im Snapshot: je Tor Stufe (0 = offen … steps = zu) + 16, wenn es zufährt oder zu ist, + 32, wenn es auf halbem
- * Weg angehalten wurde; danach je Bewässerung der Tick, ab dem sie wieder bereit ist (0 = bereit); danach je Licht
+ * Weg angehalten wurde, + 64 je Schadensstufe (7 = durchbrochen); danach je Bewässerung der Tick, ab dem sie wieder bereit ist (0 = bereit); danach je Licht
  * 1 = aus. Fehlt, solange alles in Grundstellung ist.
  */
 export type ControlSnap = number[];
 export const gateStep = (v: number | undefined) => (v ?? 0) & 15;
 export const gateClosing = (v: number | undefined) => ((v ?? 0) & 16) !== 0;
 export const gateHalted = (v: number | undefined) => ((v ?? 0) & 32) !== 0;
+/** Schaden: 0 = heil … 1 = durchbrochen */
+export const gateHurt = (v: number | undefined) => (((v ?? 0) >> 6) & 7) / CONTROLS.hurtSteps;
 type Controlled = Pick<MapDef, 'gates' | 'mists' | 'darks'>;
 export const mistReady = (map: Controlled, ct: ControlSnap | undefined, i: number) => ct?.[(map.gates?.length ?? 0) + i] ?? 0;
 export const darkOff = (map: Controlled, ct: ControlSnap | undefined, i: number) => ct?.[(map.gates?.length ?? 0) + (map.mists?.length ?? 0) + i] === 1;
@@ -132,6 +140,11 @@ interface Gate {
   /** letzter Schaltvorgang und wie oft in dieser Runde geschaltet wurde */
   at: number;
   uses: number;
+  /** eingesteckter Schaden, bis die Lebenspunkte des Tors aufgebraucht sind */
+  dmg: number;
+  broken: boolean;
+  /** letzter hörbarer Schlag */
+  heard: number;
 }
 interface Mist {
   readyTick: number;
@@ -142,7 +155,7 @@ interface Dark {
   off: boolean;
   at: number;
 }
-const FRESH: Gate = { step: 0, closing: false, halt: false, next: 0, at: -9, uses: 0 };
+const FRESH: Gate = { step: 0, closing: false, halt: false, next: 0, at: -9, uses: 0, dmg: 0, broken: false, heard: -9 };
 
 /** Was die Anlagen von der Simulation brauchen */
 export interface ControlHost {
@@ -213,6 +226,7 @@ export class Controls {
       def = sim.map.gates![i],
       t = gateTiming(def),
       pair = this.gates[this.partner[i]];
+    if (g.broken) return false;
     if (sim.time - g.at < (pair && g.uses ? CONTROLS.lockGap : t.gap)) return false;
     const goal = g.closing ? CONTROLS.steps : 0;
     if (def.kind === 'roll' && !g.halt && g.step !== goal) {
@@ -233,6 +247,44 @@ export class Controls {
       this.sound('airlock', gateCenter(def));
     }
     return true;
+  }
+
+  /** Versperrt Tor i gerade einem stehenden Körper den Weg? */
+  blocks(i: number): boolean {
+    return !gatePassable(this.sim.map.gates![i], this.gates[i].step);
+  }
+
+  /** Einschlagbares, versperrtes Tor, vor dem dieser Punkt höchstens `reach` m entfernt liegt; sonst −1 */
+  gateNear(p: Vec3, reach: number = CONTROLS.strike): number {
+    return this.gates.findIndex((g, i) => {
+      const def = this.sim.map.gates![i];
+      if (!def.hp || g.broken || !this.blocks(i)) return false;
+      const [a, c] = def.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+      return Math.abs(c - def.c) < reach && a > def.a0 - 0.45 && a < def.a1 + 0.45 && p.y > def.y0 - 1 && p.y < def.y1;
+    });
+  }
+
+  /** Schlag gegen ein Tor. true = es ist soeben durchbrochen */
+  strike(i: number, dmg: number): boolean {
+    const g = this.gates[i],
+      def = this.sim.map.gates![i];
+    if (!def.hp || g.broken) return false;
+    g.dmg += dmg;
+    const done = g.dmg >= def.hp;
+    if (done || this.sim.time - g.heard >= CONTROLS.strikeGap) {
+      g.heard = this.sim.time;
+      this.sound(done ? 'gatebreak' : 'gatehit', gateCenter(def));
+    }
+    if (!done) return false;
+    for (let k = 0; k < CONTROLS.steps; k++) this.enable(def, k, false);
+    Object.assign(g, { step: 0, closing: false, halt: false, broken: true });
+    return true;
+  }
+
+  private hurt(g: Gate, i: number): number {
+    if (g.broken) return CONTROLS.hurtSteps;
+    const hp = this.sim.map.gates![i].hp;
+    return hp ? Math.min(CONTROLS.hurtSteps - 1, Math.ceil((g.dmg / hp) * (CONTROLS.hurtSteps - 1))) : 0;
   }
 
   step() {
@@ -316,7 +368,7 @@ export class Controls {
 
   code(): ControlSnap | undefined {
     const out = [
-      ...this.gates.map((g) => g.step + (g.closing ? 16 : 0) + (g.halt ? 32 : 0)),
+      ...this.gates.map((g, i) => g.step + (g.closing ? 16 : 0) + (g.halt ? 32 : 0) + this.hurt(g, i) * 64),
       ...this.mists.map((m) => (this.sim.tick < m.readyTick ? m.readyTick : 0)),
       ...this.darks.map((d) => +d.off),
     ];

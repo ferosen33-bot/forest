@@ -31,6 +31,8 @@ import {
   gateCenter,
   gateClosing,
   gateHalted,
+  gateHurt,
+  gatePassable,
   gateStep,
   mistReady,
   applyPanes,
@@ -1341,6 +1343,25 @@ export class Game {
       case 'mist':
         audio.control(e.s, p);
         break;
+      case 'gatehit':
+      case 'gatebreak': {
+        // ein Zombie-Tor bekommt Schläge ab oder bricht durch: Staub aus den Schienen, beim Durchbruch Funken und Erschütterung
+        const g = this.map?.gates?.find((q) => Math.hypot(gateCenter(q).x - e.x, gateCenter(q).z - e.z) < 0.5),
+          broke = e.s === 'gatebreak';
+        audio.control(e.s, p, broke ? 1 : 1.25 + Math.random() * 0.4);
+        if (!g) break;
+        for (let i = 0; i < (broke ? 18 : 3); i++) {
+          const a = broke || i ? g.a0 + Math.random() * (g.a1 - g.a0) : g.a0,
+            c = g.c + (g.push ?? 1) * 0.25,
+            y = broke ? g.y0 + Math.random() * (g.y1 - g.y0) : g.y1 - 0.1;
+          this.effects!.puff(g.axis === 'x' ? { x: a, y, z: c } : { x: c, y, z: a }, { color: 0x8c8880, size: broke ? 0.7 + Math.random() * 0.6 : 0.22, life: broke ? 1.3 : 0.7, alpha: broke ? 0.42 : 0.3, rise: broke ? 0.3 : -0.4, spread: broke ? 0.8 : 0.2 });
+        }
+        if (!broke) break;
+        this.effects!.chips({ x: e.x, y: e.y + 0.6, z: e.z }, { n: 26, reach: (g.a1 - g.a0) / 2, up: 1.5, speed: 6, size: 0.04, color: 0xffc070, life: 0.6, glow: true });
+        const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
+        this.shake = Math.min(2, Math.max(this.shake, 1.1 * Math.max(0, 1 - d / 22)));
+        break;
+      }
       case 'breaker': {
         // das Ereignis kommt mit dem Snapshot, der schon den neuen Stand trägt
         const i = this.map?.darks?.findIndex((d) => d.switches.some((s) => Math.hypot(s.pos.x - e.x, s.pos.z - e.z) < 0.5)) ?? -1;
@@ -2745,11 +2766,30 @@ export class Game {
     return o ? WEAPON_BY_ID[o.weapon].name : null;
   }
 
+  /** Eigene Zombie-Art, 0 = Mensch */
+  private zclass() {
+    return this.lastSnap?.pl.find((p) => p[0] === this.you)?.[10] ?? 0;
+  }
+
+  /** Infizierte: geschlossenes Tor in Schlagweite */
+  private gateToBreak(at: Vec3): string | null {
+    const ct = this.lastSnap?.ct;
+    if (!ct) return null;
+    for (const [i, g] of (this.map?.gates ?? []).entries()) {
+      if (!g.hp || gatePassable(g, gateStep(ct[i]))) continue;
+      const [a, c] = g.axis === 'x' ? [at.x, at.z] : [at.z, at.x];
+      if (a > g.a0 - 0.4 && a < g.a1 + 0.4 && Math.abs(c - g.c) < 2.2 && Math.abs(at.y - g.y0) < 2) return `${g.name} einschlagen · hält noch ${Math.round((1 - gateHurt(ct[i])) * 100)} %`;
+    }
+    return null;
+  }
+
   /** Was die Benutzen-Taste gerade täte: Schalter gehen vor, dann Waffen am Boden (Reihenfolge wie auf dem Server) */
   private useHint(): string | null {
     const p = this.pred;
     if (!p?.alive || !this.map || this.killcam) return null;
     const pos = p.move.pos;
+    // Infizierte bedienen nichts, sie schlagen geschlossene Tore ein
+    if (this.zclass()) return this.gateToBreak(pos);
     const hit = aimedSwitch(this.map, { x: pos.x, y: pos.y + eyeHeight(p.move.duck), z: pos.z }, this.input.yaw, this.input.pitch);
     if (!hit) {
       const w = this.pickupName();
@@ -2760,10 +2800,12 @@ export class Game {
     if (hit.kind === 'gate') {
       const g = this.map.gates![hit.i],
         v = ct?.[hit.i],
-        shut = gateClosing(v);
+        shut = gateClosing(v),
+        hurt = gateHurt(v);
+      if (hurt === 1) return null;
       // Rolltor in Fahrt: ein Druck hält es an
       if (g.kind === 'roll' && !gateHalted(v) && gateStep(v) !== (shut ? CONTROLS.steps : 0)) return `${g.name} anhalten`;
-      return `${g.name} ${g.kind === 'veil' ? (shut ? 'aufziehen' : 'zuziehen') : shut ? 'öffnen' : 'schließen'}`;
+      return `${g.name} ${g.kind === 'veil' ? (shut ? 'aufziehen' : 'zuziehen') : shut ? 'öffnen' : 'schließen'}${hurt ? ` · hält noch ${Math.round((1 - hurt) * 100)} %` : ''}`;
     }
     const name = this.map.mists![hit.i].name,
       left = (mistReady(this.map, ct, hit.i) - (this.lastSnap?.t ?? 0)) / GAME.tickRate;
@@ -2892,7 +2934,7 @@ export class Game {
       inaccuracy: inacc,
       speed: horizontalSpeed(pred.move),
       team: this.team,
-      zclass: this.nameOf.get(this.you) ? (s?.pl.find((p) => p[0] === this.you)?.[10] ?? 0) : 0,
+      zclass: this.nameOf.get(this.you) ? this.zclass() : 0,
       recoil: def2.pattern.length ? { pattern: def2.pattern, index: g.shotsFired, yaw: g.recoilYaw, pitch: g.recoilPitch } : null,
       training: { ...this.hud.get().training, speed: horizontalSpeed(pred.move) },
     });

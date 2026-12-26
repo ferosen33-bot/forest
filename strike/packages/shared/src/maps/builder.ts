@@ -310,6 +310,19 @@ export class MapBuilder {
     }
   }
 
+  /**
+   * Wand mit Rolltor quer über einen Weg (sim/controls.ts): Öffnung g0…g1, `top` hoch, je ein Schalter pro Seite neben
+   * dem Tor (`sw` = Ende, an dem er sitzt). `hp`: So viel hält es aus,
+   * bis die Horde durchbricht; `push`: in diese Richtung beult es sich und fällt.
+   */
+  rollGate(id: string, name: string, axis: 'x' | 'z', a0: number, a1: number, c: number, h: number, mat: MaterialId, g0: number, g1: number, top: number, hp: number, push: 1 | -1, sw: 0 | 1 = 1) {
+    const t = 0.5,
+      s = sw ? g1 + 1.05 : g0 - 1.05;
+    this.facadeWall(axis, a0, a1, c, h, t, mat, [{ from: g0, to: g1, top }], 0, 'container_yellow');
+    const at = (side: 1 | -1) => (axis === 'x' ? { pos: V(s, 1.25, c + side * (t / 2 + 0.05)), yaw: side > 0 ? 0 : Math.PI } : { pos: V(c + side * (t / 2 + 0.05), 1.25, s), yaw: (side * Math.PI) / 2 });
+    (this.def.gates ??= []).push({ id, name, kind: 'roll', axis, a0: g0, a1: g1, c, t: 0.16, y0: 0, y1: top, hp, push, switches: [at(1), at(-1)] });
+  }
+
   /** Dicke der Scheiben und größte Breite am Stück: breitere Öffnungen bekommen mehrere, Kante an Kante */
   static readonly PANE = { t: 0.024, width: 2, gap: 0.012 };
 

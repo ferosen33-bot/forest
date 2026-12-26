@@ -1,4 +1,4 @@
-import { TICK_DT, ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
+import { MOVEMENT, TICK_DT, ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { playerHitboxes } from '../../hitbox';
 import { anglesFromDir, dirFromAngles, hash32, q2, q3, type Vec3 } from '../../math';
@@ -11,6 +11,8 @@ import type { SpawnPoint, Zone, ZeStage } from '../../world/types';
 import type { Simulation } from '../Simulation';
 import type { GameMode, SimPlayer } from '../types';
 import { ZeEvents, zePart, type ZeActor } from '../zeEvents';
+import type { Wish } from '../tactics';
+import { ZE_GATE, ZeGates } from './zeGates';
 
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y - 0.5 && p.y <= z.max.y;
 
@@ -75,6 +77,9 @@ export class ZombieMode implements GameMode {
   lastReason = '';
   private stages: ZeStage[];
   readonly events: ZeEvents;
+  private gates!: ZeGates;
+  /** Wie `field`, aber versperrte Tore sind Wände; null, solange alle offen stehen */
+  private around: Float32Array | null = null;
   /** Wegpunkte, die ein Ereignis sperrt (weggebrochener Boden, neue Hindernisse), und die davon gerade gesperrten */
   private eventNodes = new Map<string, number[]>();
   private lost = new Set<number>();
@@ -115,6 +120,8 @@ export class ZombieMode implements GameMode {
     // auf einem Teil, das wegbricht, steht danach niemand mehr; wo etwas Neues steht, führt kein Weg durch
     for (const b of this.sim.map.brushes) if (b.part && !b.noCollide) lose(b.part, nav.nodesOverlapping(b.min, { ...b.max, y: b.max.y + 0.05 }).filter((n) => Math.abs(nav.ys[n] - b.max.y) < 0.05));
     for (const b of this.sim.map.late ?? []) lose(b.part!, nav.nodesOverlapping(b.min, b.max));
+    this.gates = new ZeGates(this.sim);
+    this.sim.npcObstacles = () => this.npcs.filter((n) => n.alive).map((n) => ({ pos: n.move.pos, r: MOVEMENT.hullRadius + 0.02 }));
     this.sim.npcHitTargets = () => this.npcs.filter((n) => n.alive).map((n) => ({ id: n.id, boxes: playerHitboxes(n.move.pos, n.yaw, 0, ZOMBIE_TYPES[n.type].scale) }));
     this.sim.damageNpc = (id, by, def, region, dist, power, dir) => this.damageNpc(id, by, def, region, dist, power, dir);
     this.sim.npcExplosion = (c, r, dmg, by) => {
@@ -240,6 +247,9 @@ export class ZombieMode implements GameMode {
     this.mutation = this.pickMutation();
     this.sim.radio.clear();
     this.sim.glass.reset();
+    this.sim.controls.reset();
+    this.gates.reset();
+    this.around = null;
     this.resetEvents();
     for (const d of this.sim.map.dynamics) {
       this.openDoors.delete(d.id);
@@ -324,6 +334,7 @@ export class ZombieMode implements GameMode {
     for (const c of this.closeAt.filter((x) => x.at <= now)) this.setDoor(c.id, false);
     this.closeAt = this.closeAt.filter((x) => x.at > now);
     this.events.update(this.phase === 'live');
+    if (this.gates.update()) this.fieldAt = this.threatAt = -9;
 
     if (this.phase === 'countdown') {
       if (now >= this.phaseEnd) {
@@ -402,6 +413,7 @@ export class ZombieMode implements GameMode {
           if (!h.gun.grenades.includes('flash')) h.gun.grenades.push('flash');
         }
         this.sim.msg(`Checkpoint ${st.label}: Munition, Verbandszeug und Blendgranate aufgefüllt`, 'info');
+        if (st.tip && this.round === 1) this.sim.msg(st.tip, 'info');
         if (st.seal) {
           this.closeAt.push({ id: st.seal.door, at: now + st.seal.after });
           this.sim.msg(`Das Tor hinter euch schließt in ${st.seal.after} Sekunden – alle durch!`, 'warn');
@@ -464,6 +476,23 @@ export class ZombieMode implements GameMode {
     }
   }
 
+  /** Krallenhieb auf eine Wand: trifft er ein geschlossenes Tor? */
+  onClaw(_p: SimPlayer, at: Vec3) {
+    const i = this.phase === 'live' ? this.gates.near(at, 0.3) : -1;
+    if (i >= 0) this.gates.strike(i, ZE_GATE.claw);
+  }
+
+  /** Aufschlag der Bot-Wegsuche für versperrte Tore */
+  get pathCost() {
+    return this.gates.cost;
+  }
+
+  /** Will dieser Überlebende (Bot) jetzt ein Tor schließen? */
+  gateWish(p: SimPlayer): Wish | null {
+    if (this.phase !== 'live' || p.team !== 1) return null;
+    return this.gates.wish(p, this.routeField, this.npcs.filter((n) => n.alive).map((n) => n.move.pos));
+  }
+
   /** Zombie-Sprung (E): Satz nach vorn, Abklingzeit; nur vom Boden. */
   private leap(p: SimPlayer) {
     const now = this.sim.time;
@@ -523,7 +552,9 @@ export class ZombieMode implements GameMode {
     if (now - this.fieldAt > 0.4 || !this.field) {
       this.fieldAt = now;
       // Ziel ist immer der Boden daneben: sonst fände die Horde niemanden, der auf einer Kiste steht
-      this.field = nav.distanceField(humans.map((h) => nav.nearest(h.move.pos, 4, true)), 160);
+      const goals = humans.map((h) => nav.nearest(h.move.pos, 4, true));
+      this.field = nav.distanceField(goals, 160);
+      this.around = this.gates.shut ? this.gates.walled(() => nav.distanceField(goals, 160)) : null;
     }
     // Population
     // Horde wächst über die Rundenzeit (Startphase ≈ 30 %), in Halte-Abschnitten kommt eine Welle dazu
@@ -551,6 +582,7 @@ export class ZombieMode implements GameMode {
         }
       }
       let goal: Vec3 | null = null;
+      let gate = -1;
       if (target && td < 6 && this.sim.world.lineOfSight({ ...n.move.pos, y: n.move.pos.y + 1.2 }, { ...target.move.pos, y: target.move.pos.y + 1.2 })) goal = target.move.pos;
       else if (this.field) {
         if (now >= n.nodeAt) {
@@ -558,9 +590,13 @@ export class ZombieMode implements GameMode {
           n.nodeAt = now + 0.15;
         }
         if (n.node >= 0) {
-          let nx = nav.downhill(n.node, this.field);
-          nx = nav.downhill(nx, this.field);
+          // um ein geschlossenes Tor herum, wenn der Umweg kurz genug ist; sonst hindurch
+          const { around } = this;
+          const f: Float32Array = around && around[n.node] < this.field[n.node] + ZE_GATE.detour ? around : this.field;
+          let nx = nav.downhill(n.node, f);
+          nx = nav.downhill(nx, f);
           if (nx !== n.node) goal = nav.pos(nx);
+          if (around && f === this.field) gate = this.gates.near(n.move.pos);
         }
       }
       const stunned = now < n.stunUntil;
@@ -582,6 +618,11 @@ export class ZombieMode implements GameMode {
           this.makeZombie(target, false);
         }
       }
+      if (gate >= 0 && n.cd <= 0 && !stunned && this.phase === 'live') {
+        n.cd = t.attackCd;
+        n.attacking = now + 0.4;
+        this.gates.strike(gate, t.damage);
+      }
       stepMove(n.move, { forward, side: 0, jump: false, crouch: false, walk: false, yaw: n.yaw, speedScale: t.speed }, this.sim.world, TICK_DT, undefined, this.npcBodies(n), -n.id);
       if (this.sim.tick % 160 === n.id % 160 && this.sim.rng() < 0.3)
         this.sim.events.push({ e: 'snd', s: 'zgrowl', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z), p: n.type });
@@ -601,7 +642,7 @@ export class ZombieMode implements GameMode {
     const pts = [...(this.sim.map.ze?.npcSpawns ?? []), ...(this.stages[this.stage]?.zombieSpawns ?? [])];
     if (!pts.length) return;
     // Spawnpunkt außer Sicht- und Nahbereich, aber nicht zu weit weg
-    const scored = pts
+    let scored = pts
       .map((s) => {
         let dmin = Infinity;
         for (const h of humans) dmin = Math.min(dmin, Math.hypot(h.move.pos.x - s.pos.x, h.move.pos.z - s.pos.z));
@@ -615,6 +656,10 @@ export class ZombieMode implements GameMode {
         return n >= 0 && Number.isFinite(this.field[n]);
       });
     if (!scored.length) return;
+    // Hinter einem geschlossenen Tor kommt niemand aus dem Nichts: Nachschub entsteht davor, solange es dort Punkte gibt
+    const { around } = this;
+    const outside = around ? scored.filter((x) => around[this.sim.nav.nearest(x.s.pos, 3)] === Infinity) : [];
+    if (outside.length) scored = outside;
     scored.sort((a, b) => a.dmin - b.dmin);
     this.addNpc(scored[hash32(this.sim.tick, this.nextNpc, this.salt) % Math.min(3, scored.length)].s);
   }
@@ -789,7 +834,7 @@ export class ZombieMode implements GameMode {
     // Ausweichen: Bedrohung (Zombie-Spieler oder Horde) auf kurzem Weg → lokal den Punkt suchen, der Abstand schafft
     // und dabei möglichst in Routenrichtung liegt (statt rückwärts in die nächste Ecke zu laufen)
     if (me >= 0 && this.threatField && this.threatField[me] < 7.5) {
-      const esc = this.escapePoint(me, st.action.kind === 'evac' && this.stageStarted ? st.action.zone : null);
+      const esc = this.gates.walled(() => this.escapePoint(me, st.action.kind === 'evac' && this.stageStarted ? st.action.zone : null));
       if (esc) return { pos: esc, walk: false, direct: true };
     }
     if (this.stageStarted && st.action.kind === 'switch' && !this.switched) {
@@ -825,7 +870,7 @@ export class ZombieMode implements GameMode {
       const src: number[] = [];
       for (const o of this.sim.players.values()) if (o.alive && o.team === 2) src.push(nav.nearest(o.move.pos, 2));
       for (const n of this.npcs) if (n.alive) src.push(nav.nearest(n.move.pos, 2));
-      this.threatField = nav.distanceField(src, 10);
+      this.threatField = this.gates.walled(() => nav.distanceField(src, 10));
     }
   }
 

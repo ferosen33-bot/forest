@@ -10,6 +10,9 @@ const ICE = [
   [-39.5, -4.4],
 ] as const;
 
+/** So viel Schaden hält jedes Rolltor aus, bis die Horde durchbricht (gemessen eingestellt) */
+const HP = 900;
+
 /**
  * ZE WHITEOUT – Polarstation im Schneesturm: Wohnmodul → Frachtfeld (halten) → zwei Wege (Versorgungstunnel oder
  * Eisschlucht) → Generatorhalle (Schalter) → Windgasse → Innenhof (halten) → Rampe zum erhöhten Landeplatz (Evakuierung).
@@ -45,6 +48,10 @@ export function buildZeWhiteout() {
   b.door('w_gate1', -4.9, 0, -74, -4.1, 6, -52, 'hazard', { x: 0, y: 6.2, z: 0 });
   b.door('w_gate2', -28, 0, 26.1, -20, 5.4, 26.9, 'hazard', { x: 0, y: 5.6, z: 0 });
   b.door('w_gate3', 46.1, 0, -24, 46.9, 6, -8, 'hazard', { x: 0, y: 6.2, z: 0 });
+
+  // Rolltore am Ende von Tunnel und Schlucht: Beide zu, und die Generatorhalle ist für eine Weile dicht
+  b.rollGate('tunnel', 'Tunneltor', 'x', -18, -8, 2.4, 3.6, 'concrete_dark', -15.4, -10.8, 2.7, HP, 1, 0);
+  b.rollGate('schlucht', 'Schluchttor', 'x', -42, -30, 2.4, 4.4, 'metal_dark', -38.6, -33.6, 3.2, HP, 1);
 
   // Frachtfeld: Das Versorgungsflugzeug ist zerbrochen liegen geblieben, die abgerissene Tragfläche weiter hinten.
   // Nördlich und südlich führt je ein Weg am Rumpf vorbei.
@@ -165,7 +172,7 @@ export function buildZeWhiteout() {
 
   b.def.ze = {
     // lange, offene Wege: Große Gruppen ziehen sich auseinander, kleine bleiben zusammen (gemessen)
-    horde: [1.22, 0.92],
+    horde: [1.5, 1.2],
     stages: [
       {
         id: 'w1',
@@ -178,6 +185,7 @@ export function buildZeWhiteout() {
         id: 'w2',
         label: 'Generatorhalle',
         trigger: zone(-42, -1, 4, -8, 5, 26),
+        tip: 'Schließt Tunneltor und Schluchttor hinter euch (E am gelben Kasten) – sie halten die Horde eine Weile auf!',
         action: { kind: 'switch', switchPos: { x: -51, y: 0, z: 13 }, opens: ['w_gate2'], delay: 8 },
         closes: ['w_gate1'],
         zombieSpawns: [sp(-38, -66, 0), sp(-8, -70, 0)],
