@@ -5,6 +5,7 @@ import { useHud } from '../../game/hudStore';
 import { Button } from '../common';
 import { drawLevel } from '../hud/radar';
 import { Players } from '../hud/PauseMenu';
+import { desktop } from '../../desktop';
 import type { Nav } from '../App';
 import { cssColor } from './HubHud';
 
@@ -58,6 +59,11 @@ export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; o
           <Button kind="ghost" onClick={onQuit} testId="hub-quit">
             Basis verlassen
           </Button>
+          {desktop && (
+            <Button kind="danger" onClick={() => desktop?.quit()} testId="hub-exit">
+              Spiel beenden
+            </Button>
+          )}
         </div>
       </div>
     </div>

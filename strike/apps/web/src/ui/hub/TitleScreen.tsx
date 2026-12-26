@@ -3,6 +3,7 @@ import { GAME } from '@strike/shared';
 import { OFFLINE_ONLY } from '../../offline';
 import { settings } from '../../settings';
 import { account, useAccount } from '../account';
+import { desktop } from '../../desktop';
 import type { Nav } from '../App';
 import { Wordmark } from '../brand';
 import { Button, Spinner } from '../common';
@@ -78,6 +79,11 @@ export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => v
           Einfaches Menü
         </button>
         <LegalLinks open={nav.go} />
+        {desktop && (
+          <button className="link" onClick={() => desktop?.quit()} data-testid="title-exit">
+            Beenden
+          </button>
+        )}
         <small>v{GAME.version}</small>
       </div>
     </div>

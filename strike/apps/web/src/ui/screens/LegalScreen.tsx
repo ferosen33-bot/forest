@@ -202,6 +202,10 @@ function Privacy({ info }: { info: LegalInfo }) {
         <li>Passwort und Wiederherstellungscode nur als nicht umkehrbare Prüfsumme – lesen können wir beide nicht</li>
         <li>Anmeldungen: Prüfsumme des Sitzungsschlüssels, gültig {days(info.sessionDays)}, bei Gästen {days(info.guestDays)}</li>
         <li>Gastkonten werden nach Ablauf ihrer Sitzung automatisch gelöscht</li>
+        <li>
+          Wer sich in der Steam-Fassung über Steam anmeldet: die Steam-ID und beim ersten Mal der Steam-Name als Vorschlag für den Spielnamen. Unser Server lässt die
+          Anmeldung dafür von Steam (Valve) bestätigen. Ein Passwort gibt es dann nicht
+        </li>
       </ul>
 
       <h3>Matches</h3>

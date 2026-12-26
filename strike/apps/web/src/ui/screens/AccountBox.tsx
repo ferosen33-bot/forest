@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { settings } from '../../settings';
 import { account, useAccount } from '../account';
 import { Button } from '../common';
+import { desktop } from '../../desktop';
 import type { Nav } from '../App';
 import { RankBadge } from '../RankBadge';
 
@@ -44,12 +45,13 @@ export function LoginForm({ onDone, nav }: { onDone?: () => void; nav: Nav }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fresh = tab === 'register' || tab === 'recover';
-  const submit = async () => {
+  const submit = async (steam = false) => {
     setErr('');
-    if (fresh && pw !== pw2) return setErr('Passwörter stimmen nicht überein');
+    if (!steam && fresh && pw !== pw2) return setErr('Passwörter stimmen nicht überein');
     setBusy(true);
     try {
-      if (tab === 'guest') await account.guest(name);
+      if (steam) await account.steam();
+      else if (tab === 'guest') await account.guest(name);
       else if (tab === 'login') await account.login(name, pw);
       else if (tab === 'register') await account.register(name, pw);
       else await account.recover(name, code, pw);
@@ -71,6 +73,11 @@ export function LoginForm({ onDone, nav }: { onDone?: () => void; nav: Nav }) {
       }}
       data-testid="login-form"
     >
+      {desktop?.steam && (
+        <Button kind="primary" disabled={busy} onClick={() => void submit(true)} testId="login-steam">
+          Mit Steam anmelden
+        </Button>
+      )}
       <div className="tabs">
         {(['guest', 'login', 'register'] as const).map((t) => (
           <button type="button" key={t} className={tab === t || (t === 'login' && tab === 'recover') ? 'active' : ''} onClick={() => setTab(t)}>

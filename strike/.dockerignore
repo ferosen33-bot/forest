@@ -11,3 +11,5 @@ deploy/.env
 *.log
 .git
 **/sicherungen
+# Steam-Fassung: braucht der Server nicht
+desktop

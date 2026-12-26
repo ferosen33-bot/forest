@@ -3,11 +3,13 @@ import { loudest, openMic, type MicChain } from '../../net/voice';
 import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, useSettings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
+import { desktop, desktopPrefs } from '../../desktop';
 import { OFFLINE_ONLY } from '../../offline';
 
 type Tab = 'controls' | 'keys' | 'video' | 'audio' | 'crosshair' | 'hud';
 
 export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?: boolean }) {
+  const win = desktopPrefs.use();
   const s = useSettings();
   const [tab, setTab] = useState<Tab>('controls');
   const set = settings.set.bind(settings);
@@ -121,7 +123,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
               label="FPS-Limit"
               value={String(s.fpsCap)}
               options={[
-                { value: '0', label: 'Bildschirmfrequenz (VSync)' },
+                { value: '0', label: win && !win.vsync ? 'Unbegrenzt' : 'Bildschirmfrequenz (VSync)' },
                 { value: '30', label: '30' },
                 { value: '60', label: '60' },
                 { value: '120', label: '120' },
@@ -131,13 +133,23 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             />
             <Toggle
               label="Vollbild"
-              value={s.fullscreen}
+              value={win ? win.fullscreen : s.fullscreen}
               onChange={(v) => {
+                if (win) return desktopPrefs.set('fullscreen', v);
                 set({ fullscreen: v });
                 if (v) void document.documentElement.requestFullscreen?.().catch(() => set({ fullscreen: false }));
                 else if (document.fullscreenElement) void document.exitFullscreen();
               }}
             />
+            {win && (
+              <>
+                <Toggle label="VSync (Bild an den Bildschirm koppeln)" value={win.vsync} onChange={(v) => desktopPrefs.set('vsync', v)} />
+                {desktop?.steam && <Toggle label="Steam-Overlay (Umschalt+Tab)" value={win.overlay} onChange={(v) => desktopPrefs.set('overlay', v)} />}
+                <p className="hint">
+                  VSync{desktop?.steam ? ' und Overlay ändern' : ' ändert'} sich nach einem Neustart des Spiels. Vollbild geht auch mit F11 oder Alt+Eingabe.
+                </p>
+              </>
+            )}
             {inGame && <p className="hint">Schatten- und Effektänderungen bauen die Map-Grafik neu auf (kurzes Ruckeln).</p>}
           </>
         )}

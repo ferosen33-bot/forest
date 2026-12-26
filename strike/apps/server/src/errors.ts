@@ -26,7 +26,7 @@ export function scrub(text: string, max = MAX_MESSAGE): string {
     .slice(0, 4000)
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     // Von Adressen bleibt nur, welche Datei oder welcher Aufruf es war
-    .replace(/\b(?:https?|wss?|blob|file|data):[^\s)'"<>]*/gi, (u) => /\/(assets\/[\w.-]+|api\/[a-z/]+)/.exec(u)?.[1] ?? '[Adresse]')
+    .replace(/\b(?:https?|wss?|blob|file|data|app):[^\s)'"<>]*/gi, (u) => /\/(assets\/[\w.-]+|api\/[a-z/]+)/.exec(u)?.[1] ?? '[Adresse]')
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[E-Mail]')
     .replace(/(?:[a-z]:\\|\/(?:home|Users)\/)[^\s'":,;)]*/gi, '[Ordner]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '[IP]')

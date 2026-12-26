@@ -109,6 +109,7 @@ import { MapGlass } from './render/glass';
 import { BombVisual, createCarriedBomb } from './render/bomb';
 import { refreshMeter } from './refreshRate';
 import { errorPlace, reportError } from '../errors';
+import { place } from '../net/place';
 import type { Crash } from '../ui/CrashScreen';
 import { frameLoop } from './pacer';
 import { installLightRange } from './render/lightRange';
@@ -409,6 +410,7 @@ export class Game {
     if (this.disposed) return;
     this.disposed = true;
     errorPlace.game = '';
+    place.stop();
     audio.setAmbience(null);
     audio.setEmitters([], false);
     audio.setFires([]);
@@ -469,6 +471,7 @@ export class Game {
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
     errorPlace.game = `${i.mode} ${i.mapId}`;
+    place.play(i.mode, i.mapId);
     this.you = i.you;
     this.conn.setSkins?.(this.s.skins);
     this.conn.setFrame?.(this.s.emblemFrame);

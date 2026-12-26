@@ -1,0 +1,63 @@
+# PROJECT STRIKE als Windows-Programm: bauen, auf Windows wirklich starten, Bilder und Programm zum Herunterladen ablegen.
+# Zu finden unter Actions → „PROJECT STRIKE (Windows)“ → oberster Lauf → Artifacts.
+name: PROJECT STRIKE (Windows)
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['strike/desktop/**', '.github/workflows/strike-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strike-windows
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: strike
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pakete
+        run: npm ci --no-audit --no-fund
+      - name: Oberfläche bauen
+        run: npm run build -w @strike/web
+      - name: Programm bauen
+        working-directory: strike/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          node build.mjs
+      - name: Programm starten und prüfen
+        working-directory: strike/desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pruefung | Out-Null
+          $p = Start-Process -FilePath 'dist/PROJECT STRIKE-win32-x64/PROJECT STRIKE.exe' -ArgumentList "--selbsttest=$PWD\pruefung" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Error 'Das Programm hat sich nach 10 Minuten nicht beendet' }
+          Get-Content pruefung/bericht.json
+          if ($p.ExitCode -ne 0) { Write-Error "Selbsttest fehlgeschlagen ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pruefbilder
+          path: |
+            strike/desktop/pruefung/*.png
+            strike/desktop/pruefung/bericht.json
+            strike/desktop/pruefung/profil/protokoll.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PROJECT-STRIKE-Windows
+          path: strike/desktop/dist/PROJECT STRIKE-win32-x64
+          compression-level: 1
+          retention-days: 30

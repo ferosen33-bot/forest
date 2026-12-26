@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GROUP_MAX } from '@strike/shared';
 import { cleanCode, group, inviteLink, validCode } from '../net/group';
+import { desktop } from '../desktop';
 import type { Nav } from './App';
 import { useAccount } from './account';
 import { Button, Panel } from './common';
@@ -120,6 +121,11 @@ function Members() {
         <span className="muted">Code</span>
         <b data-testid="group-code">{s.code}</b>
         <Button onClick={copy}>Link kopieren</Button>
+        {desktop?.steam && (
+          <Button kind="primary" onClick={() => void desktop?.invite().then((ok) => setCopied(ok ? '' : 'Steam-Einladung nicht möglich: Ist das Steam-Overlay eingeschaltet?'))} testId="group-steam">
+            Steam-Freunde einladen
+          </Button>
+        )}
       </div>
       {copied && <p className="hint group-link">{copied}</p>}
       <ul className="group-members" data-testid="group-members">

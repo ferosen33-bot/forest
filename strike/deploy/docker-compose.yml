@@ -92,6 +92,9 @@ services:
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SECRET: ${TURN_SECRET:?TURN_SECRET in deploy/.env setzen}
       VOICE_STUN_URLS: stun:${DOMAIN}:3478
+      # Anmeldung aus der Steam-Fassung (docs/STEAM.md); ohne beide Angaben bleibt sie abgeschaltet
+      STEAM_APP_ID: ${STEAM_APP_ID:-}
+      STEAM_WEB_KEY: ${STEAM_WEB_KEY:-}
       # Angaben für Impressum und Datenschutz (deploy/.env); ohne sie zeigt das Spiel „Betreiber nicht eingetragen“
       OPERATOR_NAME: ${OPERATOR_NAME:-}
       OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}

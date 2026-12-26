@@ -1,3 +1,4 @@
+import './desktop'; // zuerst: legt den Spielstand aus der Steam-Cloud bereit
 import { createRoot } from 'react-dom/client';
 import { watchErrors } from './errors';
 import { settings } from './settings';

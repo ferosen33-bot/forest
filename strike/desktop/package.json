@@ -1,0 +1,22 @@
+{
+  "name": "project-strike",
+  "productName": "PROJECT STRIKE",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Taktischer 5v5-Shooter",
+  "author": "PROJECT STRIKE",
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.0.0",
+    "@electron/packager": "^20.3.1",
+    "electron": "45.8.2"
+  }
+}

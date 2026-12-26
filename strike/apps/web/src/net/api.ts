@@ -3,6 +3,7 @@
  * nur die eigene Sitzung; wird serverseitig nur gehasht gespeichert und kann per Logout widerrufen werden).
  */
 
+import { desktop } from '../desktop';
 import { patientTimeout } from './patience';
 import type { Career, CaseDrop, CaseId, Supply } from '@strike/shared';
 
@@ -12,6 +13,8 @@ export interface PublicUser {
   id: string;
   name: string;
   guest: boolean;
+  /** Konto über Steam: hat kein Passwort */
+  steam?: true;
 }
 
 export interface MeResponse {
@@ -146,6 +149,7 @@ export interface HistoryRow {
 
 /** Basis-URL des Gameservers. Standard: gleicher Host (Vite-Proxy bzw. Produktion hinter einem Reverse-Proxy). */
 export function serverBase(): string {
+  if (desktop?.server) return desktop.server;
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (env) return env.replace(/\/$/, '');
   return `${location.protocol}//${location.host}`;
@@ -205,6 +209,13 @@ async function req<T>(path: string, body?: unknown, timeoutMs = 8000): Promise<T
   }
 }
 
+const steamTicket = async () => {
+  if (!desktop?.steam) throw new Error('Dieses Konto läuft über Steam. Starte dafür die Steam-Fassung.');
+  return desktop.ticket().catch(() => {
+    throw new Error('Steam hat keinen Schein ausgestellt – ist Steam online?');
+  });
+};
+
 export const api = {
   health: () => req<{ ok: boolean; store: string; version: string }>('/api/health', undefined, 3000),
   config: () => req<{ name: string; version: string; rankedTeamSize: number; bombMaps: { id: string; name: string }[]; zombieMaps: { id: string; name: string }[]; store: string }>('/api/config'),
@@ -215,6 +226,13 @@ export const api = {
   },
   async guest(name: string) {
     const r = await req<{ token: string; user: PublicUser }>('/api/auth/guest', { name });
+    session.set(r.token);
+    return r.user;
+  },
+  /** Steam-Fassung: einmaliger Schein von Steam statt Name und Passwort */
+  async steam() {
+    if (!desktop?.steam) throw new Error('Steam läuft nicht');
+    const r = await req<{ token: string; user: PublicUser }>('/api/auth/steam', { ticket: await steamTicket(), name: desktop.steam.name }, 15_000);
     session.set(r.token);
     return r.user;
   },
@@ -232,8 +250,8 @@ export const api = {
   changePassword: (old: string, password: string) => req<{ ok: true }>('/api/account/password', { old, password }),
   renewRecovery: (password: string) => req<{ recovery: string }>('/api/account/recovery', { password }),
   accountData: () => req<unknown>('/api/account/data'),
-  async deleteAccount(password: string | undefined) {
-    await req('/api/account/delete', { password });
+  async deleteAccount(password: string | undefined, steam = false) {
+    await req('/api/account/delete', steam ? { ticket: await steamTicket() } : { password });
     session.set(null);
   },
   legal: () => req<LegalInfo>('/api/legal'),

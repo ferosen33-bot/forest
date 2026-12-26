@@ -916,7 +916,8 @@ export class MapRenderer {
         this.disposables.push(t);
         this.animated.push(t.animate);
       },
-      () => {
+      (e: unknown) => {
+        console.warn('Bäume und Pflanzen nicht geladen', e);
         if (this.disposed) return;
         for (const d of this.map.decor) {
           if (!isTree(d.kind)) continue;

@@ -34,6 +34,8 @@ import { FriendsScreen } from "./screens/FriendsScreen";
 import { AdminScreen } from "./screens/AdminScreen";
 import { LEGAL_TITLE, LegalLinks, LegalScreen, type LegalPage } from "./screens/LegalScreen";
 import { StartNotice } from "./StartNotice";
+import { desktop } from "../desktop";
+import { useSteam } from "../steamStatus";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { errorPlace } from "../errors";
 import { noticeSeen } from "../legal";
@@ -208,6 +210,7 @@ function Shell() {
 
   // Gruppe und Ranked-Suche laufen unabhängig vom gerade offenen Bildschirm
   const search = ranked.use().q;
+  useSteam(conn ? "" : search.s !== "idle" ? "Sucht ein Ranked-Match" : hub ? "Auf der Insel" : "Im Hauptmenü");
   const party = group.use();
   useEffect(() => {
     if (OFFLINE_ONLY) return;
@@ -224,6 +227,7 @@ function Shell() {
     };
     ranked.onPenalty = () => void account.refresh();
     group.boot();
+    desktop?.onJoin((code) => group.invited(code));
   }, []);
   useEffect(() => {
     if (acc.me && party.invite) void group.redeem();
@@ -404,7 +408,7 @@ function Shell() {
               title={acc.store ? `Speicher: ${acc.store}` : ""}
             >
               {OFFLINE_ONLY
-                ? "Offline-Testversion – ohne Gameserver"
+                ? desktop ? "Ohne Gameserver – alle Offline-Modi" : "Offline-Testversion – ohne Gameserver"
                 : acc.server === "online"
                   ? "Server online"
                   : acc.server === "offline"
@@ -438,7 +442,7 @@ function Shell() {
 }
 
 /** Freunde-Spiel über den Live-Kanal des Artefakts; sonst führt die Hafenbar zur Gruppe */
-const friendsHere = () => OFFLINE_ONLY || roomPossible();
+const friendsHere = () => roomPossible() || (OFFLINE_ONLY && !desktop);
 
 /** Menüpunkte, die einen Gameserver brauchen (im Offline-Build ausgeblendet). */
 const ONLINE_SCREENS = new Set<Screen>([
@@ -506,7 +510,7 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
         ))}
         {OFFLINE_ONLY && (
           <p className="hint">
-            Offline-Testversion: Ranked, Unranked, Serverliste, Konten und
+            {desktop ? "Ohne Gameserver" : "Offline-Testversion"}: Ranked, Unranked, Serverliste, Konten und
             Ranglisten brauchen den Gameserver und sind hier ausgeblendet.
           </p>
         )}

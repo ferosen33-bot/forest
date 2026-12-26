@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { emptyCareer, type Supply } from '@strike/shared';
 import { api, session, type MeResponse } from '../net/api';
+import { desktop } from '../desktop';
 import { OFFLINE_ONLY } from '../offline';
 
 /** Kontostatus (vom Server). `null` = nicht angemeldet; `undefined` = noch unbekannt. */
@@ -12,6 +13,8 @@ interface AccountState {
   recovery: { name: string; code: string } | null;
 }
 
+/** Beim Start meldet Steam an; wer sich abmeldet, bleibt es bis zum nächsten Start (oder bis zum Knopf im Anmeldefeld) */
+let steamAuto = !!desktop?.steam;
 let state: AccountState = { me: undefined, server: 'unknown', store: '', recovery: null };
 const listeners = new Set<() => void>();
 const emit = (p: Partial<AccountState>) => {
@@ -34,6 +37,10 @@ export const account = {
       emit({ server: 'offline', me: session.token() ? state.me ?? null : null });
       return;
     }
+    if (!session.token() && steamAuto) {
+      steamAuto = false;
+      await api.steam().catch((e: Error) => console.warn('Steam-Anmeldung:', e.message)); // dann bleibt das Anmeldefeld
+    }
     if (!session.token()) return emit({ me: null });
     try {
       emit({ me: await api.me() });
@@ -44,6 +51,10 @@ export const account = {
   },
   async guest(name: string) {
     await api.guest(name);
+    await this.refresh();
+  },
+  async steam() {
+    await api.steam();
     await this.refresh();
   },
   async login(name: string, pw: string) {
@@ -71,10 +82,12 @@ export const account = {
   },
   recoverySeen: () => emit({ recovery: null }),
   async remove(pw: string | undefined) {
-    await api.deleteAccount(pw);
+    await api.deleteAccount(pw, state.me?.user.steam);
+    steamAuto = false;
     emit({ me: null });
   },
   async logout() {
+    steamAuto = false;
     await api.logout().catch(() => undefined);
     emit({ me: null });
   },

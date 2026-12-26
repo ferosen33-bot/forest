@@ -10,6 +10,8 @@ type Open = 'password' | 'recovery' | 'delete' | null;
 export function AccountManage({ me, nav }: { me: MeResponse; nav: Nav }) {
   const [open, setOpen] = useState<Open>(null);
   const guest = me.user.guest;
+  /** Konten mit eigenem Passwort; Gäste und Steam-Konten haben keins */
+  const own = !guest && !me.user.steam;
   const toggle = (o: Open) => setOpen(open === o ? null : o);
   const done = (text: string) => {
     setOpen(null);
@@ -30,13 +32,14 @@ export function AccountManage({ me, nav }: { me: MeResponse; nav: Nav }) {
   return (
     <section className="account-manage" data-testid="account-manage">
       <h3>Konto verwalten</h3>
-      {!guest && !me.recovery && (
+      {me.user.steam && <p className="hint">Dieses Konto gehört zu deinem Steam-Konto. Du brauchst kein Passwort.</p>}
+      {own && !me.recovery && (
         <p className="warn" data-testid="no-recovery">
           Für dieses Konto gibt es noch keinen Wiederherstellungscode. Ohne ihn kannst du ein vergessenes Passwort nicht zurücksetzen.
         </p>
       )}
       <div className="btn-row">
-        {!guest && (
+        {own && (
           <>
             <Button onClick={() => toggle('password')} testId="acc-change">
               Passwort ändern
@@ -81,7 +84,7 @@ export function AccountManage({ me, nav }: { me: MeResponse; nav: Nav }) {
       {open === 'delete' && (
         <Form
           key="delete"
-          fields={guest ? {} : { old: 'Passwort zur Bestätigung' }}
+          fields={own ? { old: 'Passwort zur Bestätigung' } : {}}
           submit="Konto endgültig löschen"
           danger
           run={async (v) => {

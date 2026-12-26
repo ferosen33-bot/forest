@@ -1,6 +1,7 @@
 import type { Room } from '@colyseus/sdk';
 import type { GroupState } from '@strike/shared';
 import { colyseus, online, type OnlineConnection, type OpenMode } from './connection';
+import { desktop } from '../desktop';
 import { Store } from './store';
 
 const KEY = 'strike.gruppe';
@@ -12,7 +13,7 @@ export function cleanCode(s: string): string {
 }
 export const validCode = (s: string) => /^[A-HJKMNP-Z2-9]{6}$/.test(s);
 /** Einladungslink auf dieselbe Seite; der Code steht hinter # und geht damit nie an den Webserver */
-export const inviteLink = (code: string, base = location.href) => `${base.split('#')[0]}#${PARAM}=${code}`;
+export const inviteLink = (code: string, base = desktop?.server ? `${desktop.server}/` : location.href) => `${base.split('#')[0]}#${PARAM}=${code}`;
 export function codeFromHash(hash: string): string | null {
   const c = cleanCode(new URLSearchParams(hash.replace(/^#/, '')).get(PARAM) ?? '');
   return validCode(c) ? c : null;
@@ -46,6 +47,11 @@ export class GroupClient extends Store<GroupView> {
     if (link) history.replaceState(null, '', location.pathname + location.search);
     const last = sessionStorage.getItem(KEY);
     this.set({ invite: link ?? (last && validCode(last) ? last : null) });
+  }
+  /** Einladung aus der Freundesliste von Steam */
+  invited(raw: string) {
+    const code = cleanCode(raw);
+    if (validCode(code) && this.get().state?.code !== code) this.set({ invite: code });
   }
   /** Eine Einladung einlösen, sobald ein Konto da ist */
   async redeem() {
