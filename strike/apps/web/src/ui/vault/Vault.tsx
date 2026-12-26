@@ -18,7 +18,7 @@ export interface StageApi {
   skip(): void;
 }
 
-export function Vault(p: { title: string; onBack: () => void; show: Show | null; tint?: string | null; api?: Ref<StageApi>; cinema?: boolean; head?: ReactNode; left?: ReactNode; right?: ReactNode; foot?: ReactNode; testId: string }) {
+export function Vault(p: { title: string; onBack: () => void; /** Esc, falls es erst eine Vorschau schließt; sonst wie „Zurück“ */ onEsc?: () => void; show: Show | null; tint?: string | null; api?: Ref<StageApi>; cinema?: boolean; head?: ReactNode; left?: ReactNode; right?: ReactNode; foot?: ReactNode; testId: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hole = useRef<HTMLDivElement>(null);
   const stage = useRef<ItemStage | null>(null);
@@ -99,7 +99,7 @@ export function Vault(p: { title: string; onBack: () => void; show: Show | null;
   useEffect(() => stage.current?.tint(p.tint ?? null), [p.tint, key]);
 
   const back = useRef(p.onBack);
-  back.current = p.onBack;
+  back.current = p.onEsc ?? p.onBack;
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.code === 'Escape') back.current();

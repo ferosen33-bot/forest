@@ -69,7 +69,8 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
     <Vault
       testId="armory"
       title="Waffenkammer"
-      onBack={() => (peek ? setPeek(null) : nav.go('menu'))}
+      onBack={() => nav.go('menu')}
+      onEsc={() => (peek ? setPeek(null) : nav.go('menu'))}
       show={show}
       tint={tab === 'skins' ? (rarityOf(seen)?.color ?? null) : side === 1 ? '#ff6a1a' : '#19d3ff'}
       head={

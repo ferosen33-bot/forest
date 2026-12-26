@@ -47,7 +47,8 @@ export function AtelierScreen({ nav, onSide }: { nav: Nav; onSide?: (t: 1 | 2) =
     <Vault
       testId="atelier"
       title="Atelier"
-      onBack={() => (peek ? setPeek(null) : nav.go('menu'))}
+      onBack={() => nav.go('menu')}
+      onEsc={() => (peek ? setPeek(null) : nav.go('menu'))}
       show={show}
       tint={tab === 'frame' ? null : (rarityOf(seen)?.color ?? null)}
       head={

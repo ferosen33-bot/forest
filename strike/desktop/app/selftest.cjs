@@ -44,9 +44,16 @@ async function run({ app, win, dir, log }) {
     step('Titelbild');
     await new Promise((r) => setTimeout(r, 1500));
     await shot('titel');
-    await click('enter-hub');
+    // Mit eingetragenem Server als Gast anmelden, sonst direkt los
+    if (await js(has('login-form'))) {
+      await js(`(() => { const i = document.querySelector('[data-testid="login-name"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Selbsttest'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await new Promise((r) => setTimeout(r, 300));
+      await click('login-submit');
+      step('als Gast angemeldet');
+    } else await click('enter-hub');
     await until(`${has('hub-people')} && !${has('loading')}`, 420);
     step('Insel');
+    report.leute = await js(`document.querySelector('[data-testid="hub-people"]').textContent`);
     report.millisekundenJeBild = Math.round(await frames(12));
     report.kontrast = await shot('insel');
     report.bild = await js(`(() => { const c = document.querySelector('canvas'); const g = document.createElement('canvas').getContext('webgl2'); const x = g?.getExtension('WEBGL_debug_renderer_info'); return { breite: c?.width, hoehe: c?.height, treiber: x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '' }; })()`);

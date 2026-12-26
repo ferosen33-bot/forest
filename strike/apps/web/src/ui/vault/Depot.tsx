@@ -90,7 +90,8 @@ export function DepotScreen({ nav }: { nav: Nav }) {
     <Vault
       testId="depot"
       title="Depot"
-      onBack={() => (phase === 'open' ? api.current?.skip() : phase === 'done' ? close() : peek ? setPeek(null) : nav.go('menu'))}
+      onBack={() => (phase === 'open' ? api.current?.skip() : phase === 'done' ? close() : nav.go('menu'))}
+      onEsc={() => (phase === 'open' ? api.current?.skip() : phase === 'done' ? close() : peek ? setPeek(null) : nav.go('menu'))}
       api={api}
       show={show}
       tint={tint}

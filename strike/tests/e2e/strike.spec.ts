@@ -64,7 +64,7 @@ async function onIsland(page: Page) {
 }
 
 test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch ein Tor ins Match und zurück', async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000); // dreimal Insel und einmal Karte laden, zeitweise zwei Browser zugleich, ohne Grafikkarte
   const open = async () => {
     const page = await (await browser.newContext()).newPage();
     await lowGraphics(page, { home: 'hub' });
@@ -117,6 +117,7 @@ test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch
   await a.waitForSelector('[data-testid=roundbar]', { timeout: 90_000 });
   expect((await hud(a)).mode).toBe('deathmatch');
   await expect(b.getByTestId('hub-people')).toContainText('allein', { timeout: 20_000 });
+  await b.context().close();
 
   // Verlassen führt zurück auf die Insel, vor dasselbe Tor
   await a.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });

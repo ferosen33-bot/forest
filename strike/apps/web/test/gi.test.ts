@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getMap, MAPS } from '@strike/shared';
+import { getMap, HUB_MAP, MAPS } from '@strike/shared';
 import { decodeGi, encodeGi, fromFile, GI_CELL, GI_CELL_Y, giEval, giHash, giSize, type GiData, type GiFile } from '../src/game/render/gi/format';
 
 const file = (id: string) => new URL(`../public/assets/gi/${id}.json`, import.meta.url);
@@ -14,8 +14,11 @@ function lum(g: GiData, x: number, y: number, z: number): number {
   return g.e[0][i] * 0.2126 + g.e[1][i] * 0.7152 + g.e[2][i] * 0.0722;
 }
 
+/** Alle Orte mit gebackenem Licht: Match-Karten und die Insel */
+const PLACES = [...MAPS, HUB_MAP];
+
 describe('Lichtvolumen', () => {
-  it.each(MAPS.map((m) => m.id))('%s: Datei ist vorhanden und passt zur aktuellen Map (sonst: npx tsx tools/gi/bake.ts)', (id) => {
+  it.each(PLACES.map((m) => m.id))('%s: Datei ist vorhanden und passt zur aktuellen Map (sonst: npx tsx tools/gi/bake.ts)', (id) => {
     expect(existsSync(file(id))).toBe(true);
     const map = getMap(id),
       g = load(id);
@@ -25,7 +28,7 @@ describe('Lichtvolumen', () => {
   });
 
   it('kein freier Messpunkt ist schwarz, ungültig oder überstrahlt', () => {
-    for (const m of MAPS) {
+    for (const m of PLACES) {
       const g = load(m.id);
       let low = Infinity,
         high = 0;

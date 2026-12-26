@@ -50,7 +50,8 @@ Datenschutzerklärung (`https://<domain>/`, unten „Datenschutz“).
 ## 3. Bei Steam anmelden
 
 1. **Du** legst unter <https://partner.steamgames.com> ein Partnerkonto an: Vertrag, Name, Bank- und Steuerangaben, Ausweis.
-2. **Du** zahlst die Gebühr für die App (100 US-Dollar je Spiel). Steam wartet danach **30 Tage**, bevor das Spiel erscheinen darf.
+2. **Du** zahlst die Gebühr für die App (100 US-Dollar je Spiel, kommt ab 1.000 US-Dollar Umsatz zurück). Danach darf das Spiel
+   frühestens nach **21 Tagen** erscheinen; die Prüfung von Ausweis, Bank und Steuer dauert 15 bis 30 Tage.
 3. Name prüfen: „PROJECT STRIKE“ ist ein Arbeitstitel. Vor der Shopseite nachsehen, ob der Name frei ist (Steam-Suche und
    Markenregister <https://register.dpma.de>, <https://euipo.europa.eu>). Ändern lässt er sich in `packages/shared/src/config.ts`.
 4. Das Repository auf GitHub ist zurzeit öffentlich. Vor der Veröffentlichung auf „Private“ stellen, sonst kann jeder den
@@ -177,6 +178,7 @@ Ein älteres Spiel verbindet sich mit einem neueren Server nur, solange sich das
 - Mac und Linux: Der Bau für Linux läuft (`node build.mjs --platform=linux`), ist aber nicht für Steam eingerichtet.
 
 Quellen: [Ablauf und Wartezeiten](https://partner.steamgames.com/doc/gettingstarted/onboarding),
+[Gebühr](https://partner.steamgames.com/doc/gettingstarted/appfee), [Steam Direct](https://partner.steamgames.com/steamdirect),
 [Coming Soon](https://partner.steamgames.com/doc/store/coming_soon), [Prüfung](https://partner.steamgames.com/doc/store/review_process),
 [Shopbilder](https://partner.steamgames.com/doc/store/assets/standard), [Bibliotheksbilder](https://partner.steamgames.com/doc/store/assets/libraryassets),
 [Trailer](https://partner.steamgames.com/doc/store/trailer), [Erfolge](https://partner.steamgames.com/doc/features/achievements/ach_guide),
