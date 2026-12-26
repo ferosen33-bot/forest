@@ -101,3 +101,24 @@ describe('Navigation über mehrere Ebenen', () => {
     });
   }
 });
+
+describe('geteiltes Wegenetz', () => {
+  it('ein zweites Match auf derselben Map bekommt dieselben Wege, aber eigene Sperren', () => {
+    const mk = (mapId: string, mode: 'casual' | 'zombie') => new Simulation({ mode, mapId, seed: 1 });
+    for (const [id, mode] of [['neon', 'casual'], ['ze_outbreak', 'zombie']] as const) {
+      const a = mk(id, mode).nav;
+      const b = mk(id, mode).nav;
+      expect(b).not.toBe(a);
+      expect(b.adj).toBe(a.adj);
+      expect(b.blocked).toEqual(a.blocked);
+      const [s, t] = [a.nearest(getMap(id).spawns[1][0].pos), a.nearest(getMap(id).spawns[2][0].pos)];
+      const way = a.path(s, t)!;
+      expect(b.path(s, t)).toEqual(way);
+      const mid = way[way.length >> 1];
+      b.blocked[mid] = 1;
+      expect(b.path(s, t) ?? []).not.toContain(mid);
+      expect(a.blocked[mid]).toBe(0);
+      expect(a.path(s, t)).toEqual(way);
+    }
+  });
+});

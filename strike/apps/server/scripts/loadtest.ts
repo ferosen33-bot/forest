@@ -1,8 +1,9 @@
 /**
  * Lasttest: viele echte WebSocket-Clients (Colyseus-SDK) gegen einen Gameserver.
  *
- *   npm run loadtest -w @strike/server -- [--ranked 10] [--zombie 24] [--seconds 60] [--warmup 10] [--url http://host:port] [--json datei.json]
+ *   npm run loadtest -w @strike/server -- [--ranked 10] [--zombie 24] [--seconds 60] [--warmup 10] [--workers 3] [--url http://host:port] [--json datei.json]
  *
+ * --workers: Matches auf so viele Arbeitsprozesse verteilen (Standard 0 = ein Prozess, `auto` = Kerne minus eins).
  * Ohne --url startet das Skript selbst einen Server in einem eigenen Prozess (In-Memory-Speicher,
  * METRICS=1), damit Clients und Server nicht dieselbe Event-Loop teilen. Gegen einen fremden Server
  * muss dieser mit METRICS=1 laufen (sonst fehlen die Tick-Zeiten) und AUTH_BURST hoch genug sein,
@@ -31,16 +32,19 @@ const ZOMBIE = Number(arg('zombie', '24'));
 const SECONDS = Number(arg('seconds', '60'));
 const WARMUP = Number(arg('warmup', '10'));
 const JSON_OUT = arg('json', '');
+const WORKERS = arg('workers', '0');
 let URL = arg('url', '');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function api<T = any>(path: string, body?: unknown): Promise<T> {
+async function api<T = any>(path: string, body?: unknown, tries = 20): Promise<T> {
   const r = await fetch(URL + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  // Alle Testkonten kommen von einer IP: die normale Begrenzung des Servers gilt auch hier, also warten statt umgehen
+  if (r.status === 429 && tries > 0) return wait(1000).then(() => api<T>(path, body, tries - 1));
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${await r.text()}`);
   return (await r.json()) as T;
 }
@@ -49,7 +53,7 @@ let child: ChildProcess | null = null;
 async function startServer() {
   const port = 23000 + Math.floor(Math.random() * 2000);
   URL = `http://127.0.0.1:${port}`;
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(port), HOST: '127.0.0.1', METRICS: '1', AUTH_BURST: '1000', NODE_ENV: 'development' };
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(port), HOST: '127.0.0.1', METRICS: '1', AUTH_BURST: '1000', NODE_ENV: 'development', WORKERS };
   delete env.DATABASE_URL;
   child = spawn(process.execPath, ['--import', 'tsx', resolve(here, '../src/index.ts')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stderr?.on('data', (d) => {
@@ -175,6 +179,8 @@ async function startRanked(n: number): Promise<Bot[]> {
         q.onMessage('ready_failed', (m) => rej(new Error('Ready-Check fehlgeschlagen: ' + JSON.stringify(m))));
       }),
     );
+    // Ausgewertet wird unten; bis dahin darf ein Fehlschlag (z. B. beim Abbruch des Tests) das Skript nicht abstürzen lassen
+    joined[i].catch(() => {});
   }
   await Promise.race([Promise.all(joined), wait(30000).then(() => Promise.reject(new Error('Ranked-Match kam nicht zustande (Teamgröße des Servers prüfen: RANKED_TEAM_SIZE)')))]);
   return bots;
@@ -232,7 +238,7 @@ async function main() {
   const t0 = performance.now();
   await wait(SECONDS * 1000);
   const secs = (performance.now() - t0) / 1000;
-  const m = await api<{ rooms: any[]; cpu: number; rssMb: number; heapMb: number; budgetMs: number }>('/api/metrics').catch(() => null);
+  const m = await api<{ rooms: any[]; cpu: number; rssMb: number; heapMb: number; budgetMs: number; processes: { rooms: number; cpu: number; rssMb: number }[] }>('/api/metrics').catch(() => null);
   const res = { when: new Date().toISOString(), seconds: +secs.toFixed(1), ranked: stats(ranked, secs), zombie: stats(zombie, secs), server: m };
   console.log('\nClients (je Client, Nutzdaten auf der WebSocket-Leitung):');
   for (const [k, s] of [['Ranked', res.ranked], ['Zombie Escape', res.zombie]] as const) {
@@ -242,7 +248,12 @@ async function main() {
   }
   if (m) {
     console.log(`\nServer: CPU ${(m.cpu * 100).toFixed(0)} % eines Kerns · RSS ${m.rssMb} MB · Heap ${m.heapMb} MB · Tick-Budget ${m.budgetMs.toFixed(2)} ms`);
-    for (const r of m.rooms.filter((r) => r.ticks > 0)) {
+    if (m.processes.length > 1) console.log(`  je Prozess: ${m.processes.map((p, i) => `${i ? `Matches ${i}` : 'Haupt'} ${(p.cpu * 100).toFixed(0)} % · ${p.rssMb} MB · ${p.rooms} Räume`).join('  |  ')}`);
+    const busy = m.rooms.filter((r) => r.ticks > 0);
+    if (busy.length > 6) {
+      const top = (k: string) => Math.max(...busy.map((r) => r[k]));
+      console.log(`  ${busy.length} Räume: Tick Ø ${(busy.reduce((a, r) => a + r.avgMs, 0) / busy.length).toFixed(2)} ms · schlechtester Raum p99 ${top('p99Ms')} ms, max ${top('maxMs')} ms · über Budget ${busy.reduce((a, r) => a + r.overBudget, 0)}/${busy.reduce((a, r) => a + r.ticks, 0)}`);
+    } else for (const r of busy) {
       console.log(`  ${r.mode.padEnd(7)} ${r.mapId.padEnd(10)} ${String(r.humans).padStart(2)} Menschen + ${String(r.bots).padStart(2)} Bots · Tick Ø ${r.avgMs} ms · p50 ${r.p50Ms} · p99 ${r.p99Ms} · max ${r.maxMs} ms · über Budget ${r.overBudget}/${r.ticks}`);
     }
   } else console.log('\nServer-Metriken nicht verfügbar (Server mit METRICS=1 starten).');

@@ -26,11 +26,11 @@ export class NavGrid {
   /** 1 = zu Fuß von einem Einstieg aus erreichbar (0: Tischplatten, Kisten, Dächer) */
   readonly ground: Uint8Array;
   // Arbeitsspeicher der Wegsuche: `mark` gleich `run` = Knoten in dieser Suche schon gesehen, `done` = abgeschlossen
-  private readonly g: Float64Array;
-  private readonly came: Int32Array;
-  private readonly mark: Uint32Array;
-  private readonly done: Uint32Array;
-  private readonly open = new MinHeap();
+  private g: Float64Array;
+  private came: Int32Array;
+  private mark: Uint32Array;
+  private done: Uint32Array;
+  private open = new MinHeap();
   private run = 0;
 
   constructor(map: MapDef, world: CollisionWorld) {
@@ -124,6 +124,24 @@ export class NavGrid {
     const starts = [...map.spawns[1], ...map.spawns[2]].map((s) => this.nearest(s.pos)).filter((n) => n >= 0);
     for (const s of starts) if (!this.ground[s]) this.reachable(s, this.ground);
     if (!starts.length) this.ground.fill(1);
+  }
+
+  /**
+   * Dasselbe Netz für ein weiteres Match: Punkte und Wege werden geteilt (sie ändern sich nie), eigene Sperren und eigener Arbeitsspeicher.
+   * Ein Netz zu bauen dauert rund 100 ms; so lange stünden sonst bei jedem Matchstart alle anderen Matches auf dem Server still.
+   */
+  share(): NavGrid {
+    if (!this.rev) this.buildReverse();
+    const size = this.size;
+    return Object.assign(Object.create(NavGrid.prototype) as NavGrid, this, {
+      blocked: new Uint8Array(size),
+      g: new Float64Array(size),
+      came: new Int32Array(size),
+      mark: new Uint32Array(size),
+      done: new Uint32Array(size),
+      open: new MinHeap(),
+      run: 0,
+    });
   }
 
   /** Knoten, deren Spielerhülle einen Quader schneidet (für Türen). */

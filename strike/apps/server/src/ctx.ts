@@ -4,6 +4,12 @@ import { DodgeTracker, type GroupTicket } from './matchmaking';
 import { TickMetrics } from './metrics';
 import type { Store } from './store';
 
+export interface ActiveMatch {
+  roomId: string;
+  mode: string;
+  ranked: boolean;
+}
+
 /** Prozessweiter Serverzustand (Store, Auth, Registries). Wird in index.ts bzw. Tests initialisiert. */
 export interface ServerContext {
   store: Store;
@@ -13,7 +19,7 @@ export interface ServerContext {
   rankedTeamSize: number;
   dodges: DodgeTracker;
   /** userId → roomId laufender Matches (für Reconnect nach komplettem Verbindungsabbruch / Reload). */
-  activeMatches: Map<string, { roomId: string; mode: string; ranked: boolean }>;
+  activeMatches: Map<string, ActiveMatch>;
   /** laufende gemeinsame Ranked-Suchen (Schein-ID → Schein) */
   tickets: Map<string, GroupTicket>;
   /** So lange (s) bleibt ein Gruppenplatz nach einem Verbindungsabbruch frei */

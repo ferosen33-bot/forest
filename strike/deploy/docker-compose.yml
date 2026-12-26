@@ -59,6 +59,8 @@ services:
       PORT: "2567"
       TRUST_PROXY: "1"
       RANKED_TEAM_SIZE: ${RANKED_TEAM_SIZE:-5}
+      # Matches auf alle Kerne verteilen: auto = ein Arbeitsprozess je Kern, einer bleibt für Verbindungen und Datenbank frei
+      WORKERS: ${WORKERS:-auto}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       # Team-Sprachchat: eigener TURN-Server (UDP/TCP 3478, TLS über 5349 nur mit Zertifikat)
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
@@ -89,7 +91,8 @@ services:
       - --no-stdout-log
       - --listening-port=3478
       - --min-port=49160
-      - --max-port=49260
+      # je weitergeleiteter Sprechverbindung ein Port; 1000 reichen auch, wenn viele Matches gleichzeitig laufen
+      - --max-port=50159
       - --fingerprint
       - --use-auth-secret
       - --static-auth-secret=${TURN_SECRET}
@@ -107,7 +110,7 @@ services:
       - --denied-peer-ip=169.254.0.0-169.254.255.255
       - --denied-peer-ip=172.16.0.0-172.31.255.255
       - --denied-peer-ip=192.168.0.0-192.168.255.255
-      - --total-quota=200
+      - --total-quota=1000
       # je Browser bis zu 4 Mitspieler × UDP/TCP-Allokation (+ Reserve); Benutzernamen sind je Sitzung eindeutig
       - --user-quota=12
 

@@ -26,6 +26,11 @@ Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Daz
 Die Schriftdateien (woff2, nur lateinischer Zeichensatz) werden beim Build unverändert mitgeliefert.
 Lizenztext: https://openfontlicense.org
 
+## Programmbibliotheken
+
+Der Build schreibt die Lizenztexte aller eingebauten Bibliotheken (three.js, React, Colyseus, postprocessing, N8AO, fflate und deren
+Abhängigkeiten) nach `assets/bibliotheken.txt`; im Spiel verlinkt unter „Credits“.
+
 ## Texturen – Poly Haven (https://polyhaven.com, CC0)
 
 Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs in `public/assets/textures/`.
@@ -293,6 +298,13 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 | Zombie (Mann) | „Zombie (Male 1)“, https://sketchfab.com/3d-models/zombie-male-1-f40dda49b8b94f2faedf58679f676763 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
 | Zombie (Frau) | „Zombie (Female 1)“, https://sketchfab.com/3d-models/zombie-female-1-ce037bf3c08e40eea92df46e4ec32b16 | LokitoBlu (https://sketchfab.com/martinezequielgorno) |
 | Mutterzombie | „Zombie Mutant“, https://sketchfab.com/3d-models/zombie-mutant-795f6432ebcb4c39a2aa5039752be92a | L. (A2555) (https://sketchfab.com/A2555) |
+
+Geprüft am 25.12.2026 über die Schnittstelle von Sketchfab: Alle 95 im Projekt verwendeten Sketchfab-Modelle stehen dort auf CC BY (93) oder CC0 (2).
+Teile von AEGIS (Figur 1): Handschuhe („Gloves for fps game“), Nachtsichtgerät („Quad Night Vision Goggle“), Helm („PBR Tactical Helmet“), Uniform
+(„Russian Soldier“) und Stiefel („Army boots“, BlendSwap) stehen heute auf CC BY. Die Sturmhaube („Balaclava“ von Shedmon) lässt sich heute nicht mehr
+herunterladen und zeigt keine Lizenz; der Stand im Internet Archive vom 12.12.2023
+(https://web.archive.org/web/20231212212547/https://sketchfab.com/3d-models/balaclava-01ba582bfa254779af71baac65bb1a72) weist CC BY 4.0 aus. Diese Lizenz kann
+nicht zurückgenommen werden; das zusammengesetzte Modell stammt vom 7.12.2022.
 
 Änderungen (`tools/assets/prepare_figures.py`): in die Ruhehaltung und auf die Knochen unseres Skeletts umgerechnet (Modelle ohne
 Skelett: Gelenke und Hautgewichte ergänzt), Netze vereinfacht und um eine Fernstufe ergänzt, Texturen in einen Atlas je Figur

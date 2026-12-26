@@ -12,8 +12,13 @@ import { MemoryStore } from '../src/store';
 
 const PORT = 21000 + Math.floor(Math.random() * 2000);
 const URL = `http://127.0.0.1:${PORT}`;
+/** poolServer.test.ts und poolGroup.test.ts lassen dieselben Tests noch einmal mit Matches in Arbeitsprozessen laufen */
+const WORKERS = (globalThis as { STRIKE_WORKERS?: number }).STRIKE_WORKERS;
 const store = new MemoryStore();
 let server: ReturnType<typeof createGameServer>['server'];
+let pool: ReturnType<typeof createGameServer>['pool'];
+/** Grenzwerte ändern, auch in den Arbeitsprozessen */
+const tune = (patch: { unreadMax?: number; stallMax?: number }) => (pool ? pool.configure(patch) : Object.assign(getContext(), patch));
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(fn: () => T | undefined | null | false, ms = 8000, label = 'Bedingung', step = 25): Promise<T> {
@@ -106,10 +111,11 @@ async function dropTwice(room: Room) {
 }
 
 beforeAll(async () => {
-  const r = createGameServer({ store, authBurst: 1000, context: { rankedTeamSize: 1, readyCheckSec: 3, reconnectRanked: 2, reconnectCasual: 3, noShowSec: 600 } });
+  const r = createGameServer({ store, authBurst: 1000, workers: WORKERS, context: { rankedTeamSize: 1, readyCheckSec: 3, reconnectRanked: 2, reconnectCasual: 3, noShowSec: 600 } });
   server = r.server;
+  pool = r.pool;
   await server.listen(PORT, '127.0.0.1');
-});
+}, 60_000); // Arbeitsprozesse brauchen beim Start auf ausgelasteten Rechnern länger als die üblichen 10 s
 
 afterAll(async () => {
   await server.gracefullyShutdown(false);
@@ -379,7 +385,7 @@ describe('Unranked-Raum', () => {
     const ctx = getContext();
     const limit = ctx.unreadMax,
       stall = ctx.stallMax;
-    ctx.unreadMax = 8 * 1024;
+    tune({ unreadMax: 8 * 1024 });
     try {
       const a = await api('/api/auth/guest', { name: 'Lader' });
       const b = await api('/api/auth/guest', { name: 'Zeuge' });
@@ -407,20 +413,19 @@ describe('Unranked-Raum', () => {
       expect(Math.abs(ra.snap!.t - rb.snap!.t)).toBeLessThan(30);
 
       // Kommt eine Seite gar nicht mehr zurück, bleibt ihr Platz nicht ewig besetzt (stallMax)
-      ctx.stallMax = 1;
+      tune({ stallMax: 1 });
       let dropped = 0;
       ra.room.onDrop(() => dropped++);
       ra.deaf = true;
       await until(() => dropped, 12000, 'Trennung nach stallMax');
       expect(dropped).toBe(1);
       await until(() => rb.events.some((e) => e.e === 'msg' && /^Lader.* hat die Verbindung verloren/.test(e.text ?? '')), 3000, 'Meldung an die Mitspieler');
-      ctx.stallMax = stall;
+      tune({ stallMax: stall });
       ra.deaf = false;
       await until(() => rb.roster!.find((p) => p.id === pid)?.connected, 5000, 'wieder da');
       await Promise.all([ra.room.leave(), rb.room.leave()]);
     } finally {
-      ctx.unreadMax = limit;
-      ctx.stallMax = stall;
+      tune({ unreadMax: limit, stallMax: stall });
     }
   });
 

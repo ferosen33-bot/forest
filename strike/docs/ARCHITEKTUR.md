@@ -165,8 +165,33 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 | Rapier für Kollisionen | eigene deterministische Kollision (Achsen-Quader + Rampen, Kapsel-ähnlicher Spielerkörper, Stufen, Kopffreiheit) | Maps bestehen aus achsenparallelen Brushes; der identische Code läuft auf Server und Client ohne WASM-Initialisierung und ist bitgenau reproduzierbar (Determinismus-Test). Rapier bleibt Option für spätere komplexe Geometrie. |
 | WebGPU mit WebGL2-Fallback | **nur WebGL2** | Die eingesetzte Nachbearbeitung (pmndrs `postprocessing`, N8AO-SSAO) läuft nur mit dem WebGL-Renderer. Ein WebGPU-Pfad wurde nicht implementiert. |
 | GLTF/PBR-Assets | Externe Assets: Oberflächentexturen, Himmel, Skelett + Animationen der Figuren und Geräusche (CC0), Figuren und Waffenmodelle (CC BY 4.0, Namensnennung im Menü „Credits“). Prozedural bleiben Map-Geometrie, Figuren-Ausrüstung/Kleidung, Deko und Sondertexturen (Glas, Neon …). | Alle externen Dateien sind real im Repo vorhanden und in `CREDITS.md` mit Quelle, Autor und Lizenz aufgeführt. Die Aufbereitung ist reproduzierbar über `tools/assets/`. |
-| Redis optional | nicht verwendet | Ein Prozess hält alle Räume. Horizontale Skalierung (Colyseus Redis-Presence/Driver) ist nicht umgesetzt. |
-| Spielerkollision | Spieler blockieren sich nicht gegenseitig | Vereinfachung; vermeidet Vorhersagefehler durch fremde Körper. |
+| Redis optional | nicht verwendet | Auf einer Maschine verteilt der Server Matches selbst auf mehrere Prozesse (Abschnitt „Mehrere Prozesse“). Redis wäre erst für mehrere Maschinen nötig; das ist nicht umgesetzt. |
+
+## Mehrere Prozesse
+
+JavaScript nutzt je Prozess nur einen Kern. `WORKERS` startet deshalb Arbeitsprozesse (`pool.ts`, `worker.ts`, Nachrichten in `ipc.ts`):
+
+- **Hauptprozess:** Port, REST-API, statische Dateien, Datenbank, Raumliste, Gruppen und Warteschlange. **Arbeitsprozesse:** nur Matches.
+- **Zuteilung:** Ein neues Match geht an den Prozess mit der kleinsten Last (gemessene Auslastung der Ereignisschleife und Zahl der Räume).
+- **Verbindungen:** Die Adresse eines Matches enthält die Kennung seines Prozesses. Beim WebSocket-Aufbau übergibt der Hauptprozess die
+  Verbindung selbst (Datei-Handle) dorthin; danach laufen die Spieldaten nicht mehr über ihn.
+- **Daten:** Arbeitsprozesse haben keine eigene Datenbankverbindung. Zugriffe auf Konten, Ergebnisse und Raumliste stellen sie als Anfrage an
+  den Hauptprozess, der auch weiß, wer gerade in welchem Match ist.
+- **Ausfall:** Stürzt ein Arbeitsprozess ab, enden nur seine Matches; der Hauptprozess räumt sie aus und startet ihn neu. Ist gerade keiner
+  bereit, laufen neue Matches im Hauptprozess. Fällt der Hauptprozess aus, beenden sich alle.
+- **Kein Ruckeln beim Matchstart:** Das Wegenetz einer Map wird nur einmal je Prozess gebaut und danach geteilt (`NavGrid.share`); vorher
+  stand jeder Prozess beim Start eines Matches 97–191 ms still. Dazu spielt jeder Prozess beim Start alle Maps kurz an (`warmup.ts`).
+
+## Konten und Datenschutz
+
+- **Kein Postfach nötig:** Konten speichern bewusst keine E-Mail-Adresse. Statt einer Rücksetz-Mail gibt es einen Wiederherstellungscode
+  (20 Zeichen, 100 Bit Zufall). Der Server speichert nur seinen Hash; nach Gebrauch gibt es einen neuen Code und alle Sitzungen enden.
+- **Löschen** (`Store.deleteUser`): in einer Transaktion mit Zeilensperre. Konto, Sitzungen, Wertung, Sperren, Meldungen und Saisonergebnisse
+  verschwinden; in den Matches der anderen bleibt eine Zeile ohne Bezug („Gelöscht“), Aufzeichnungen dieser Matches werden entfernt. Endet ein
+  Match erst danach, wird das gelöschte Konto beim Speichern ebenfalls anonym eingetragen. Während eines laufenden Ranked-Matches ist Löschen gesperrt.
+- **Aufräumen** (`Store.purge`, beim Start und alle 6 h): abgelaufene Sitzungen, Gastkonten ohne gültige Sitzung (nach 24 h), alte Aufzeichnungen.
+- **Betreiberangaben** kommen aus der Umgebung über `GET /api/legal`; fehlen sie, sagt die Oberfläche das offen.
+- Ohne Bestätigung des Starthinweises werden weder 3D-Szene noch Serververbindung gestartet.
 
 ## Sicherheit und Grenzen des Anti-Cheats
 

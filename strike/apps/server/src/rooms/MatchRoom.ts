@@ -1007,7 +1007,7 @@ export class MatchRoom extends Room {
       // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
       client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [] });
     }
-    for (const p of result.players) if (p.userId) c.activeMatches.delete(p.userId);
+    for (const p of result.players) if (p.userId) this.forgetMatch(p.userId);
     // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)
     for (const r of this.aim?.flagged() ?? []) {
       try {

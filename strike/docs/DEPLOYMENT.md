@@ -2,10 +2,10 @@
 
 ## Schnellstart: eigener Server im Internet
 
-1. Einen Linux-Server mieten (Ubuntu oder Debian, öffentliche IPv4-Adresse). Im Lasttest auf dieser Entwicklungsmaschine
-   brauchte ein Server mit 10 Ranked- und 24 Zombie-Spielern deutlich weniger als einen CPU-Kern (Zahlen in `PROGRESS.md`);
-   2 Kerne und 4 GB Arbeitsspeicher sind eine vorsichtige Schätzung, kein Messwert von einem gemieteten Server.
-2. In der Firewall des Anbieters öffnen: 80/tcp, 443/tcp, 443/udp, 3478/tcp, 3478/udp, 49160–49260/udp (Sprachchat).
+1. Einen Linux-Server mieten (Ubuntu oder Debian, öffentliche IPv4-Adresse). Zum Anfangen genügen 2 Kerne und 4 GB Arbeitsspeicher;
+   mehr Kerne heißt mehr gleichzeitige Matches. Im Lasttest auf der Entwicklungsmaschine trug ein Kern rund zehn 5v5-Matches
+   (100 Spieler), siehe „Lasttest“. Auf einem gemieteten Server ist das noch nicht gemessen.
+2. In der Firewall des Anbieters öffnen: 80/tcp, 443/tcp, 443/udp, 3478/tcp, 3478/udp, 49160–50159/udp (Sprachchat).
 3. Dieses Repository auf den Server holen und im Ordner `strike` ausführen:
 
    ```bash
@@ -13,7 +13,8 @@
    sudo bash deploy/einrichten.sh spiel.example.org   # mit eigener Domain (muss schon auf den Server zeigen)
    ```
 
-Das Skript erzeugt Passwörter in `deploy/.env` (nur für root lesbar), installiert bei Bedarf Docker, baut und startet alles
+Das Skript fragt nach Name, Anschrift, E-Mail und Hoster für Impressum und Datenschutzerklärung (siehe „Pflichtangaben“; leer lassen geht,
+dann zeigt das Spiel deutlich „noch nicht eingetragen“). Es erzeugt Passwörter in `deploy/.env` (nur für root lesbar), installiert bei Bedarf Docker, baut und startet alles
 und prüft zum Schluss, ob das Spiel über HTTPS antwortet. Ohne Domain benutzt es eine Adresse der Form
 `203-0-113-10.sslip.io`: Der freie Dienst sslip.io löst solche Namen auf die enthaltene IP-Adresse auf. Die eigene Adresse
 fragt es bei `api.ipify.org` ab; wer das nicht möchte, gibt sie vor (`sudo PUBLIC_IP=1.2.3.4 bash deploy/einrichten.sh`).
@@ -43,11 +44,29 @@ zeigt; gezählt wird, wie viele dieser Schüsse der Server als Treffer wertet (1
 hinterher. Bis etwa 120 ms spielt es sich also sauber; darüber begrenzt das Zurückspulen (höchstens 300 ms) die Treffer
 bewusst, damit niemand noch hinter der Deckung erschossen wird.
 
+## Pflichtangaben und Datenschutz
+
+- **Impressum, Datenschutzerklärung und Spielregeln** sind im Spiel eingebaut (Fußzeile, Anmeldefenster, Starthinweis). Die Angaben zum
+  Betreiber kommen aus `OPERATOR_*` und stehen nie im Quellcode. Die Texte beschreiben, was dieses Programm wirklich speichert.
+  **Sie sind eine Vorlage und keine Rechtsberatung** – vor einer öffentlichen Freigabe von einer fachkundigen Person prüfen lassen.
+- Mit dem Hoster gehört ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) abgeschlossen; die Anbieter stellen ihn im Kundenkonto bereit.
+- Der Starthinweis nennt „ab 16 Jahren“ als Empfehlung und sagt ausdrücklich, dass es keine amtliche Freigabe ist.
+- **Passwort vergessen:** Konten haben keine E-Mail-Adresse. Bei der Registrierung wird einmal ein Wiederherstellungscode angezeigt. Wer ihn
+  verliert, wendet sich an den Betreiber: Prüf-Oberfläche → Reiter „Konten“ → Name → „Neuer Code“. Vorher prüfen, ob die Person wirklich die
+  Inhaberin oder der Inhaber ist.
+- **Konto löschen** geht im Profil oder über denselben Reiter. In alten Matches steht danach „Gelöscht“, Aufzeichnungen dieser Matches werden
+  entfernt. Sicherungskopien der Datenbank enthalten das Konto noch, bis sie selbst gelöscht werden – Sicherungen daher nicht unbegrenzt aufheben.
+- Der Server räumt beim Start und alle 6 Stunden auf: abgelaufene Sitzungen, Gastkonten ohne gültige Sitzung, alte Aufzeichnungen.
+- Die Compose-Datei begrenzt die Protokolle (10 MB × 3 je Dienst); coturn protokolliert keine Adressen. Ein eigener Reverse-Proxy schreibt
+  meist IP-Adressen mit – dort abschalten oder in der Datenschutzerklärung ergänzen.
+
 ## Bausteine
 
-- **Gameserver** (`apps/server`): ein Node-22-Prozess. Liefert REST-API, WebSocket-Räume (Colyseus) **und** die statischen
-  Client-Dateien (`apps/web/dist`) aus. Ein Prozess genügt für viele Räume; horizontale Skalierung über mehrere Prozesse ist
-  nicht implementiert (dafür wären Colyseus Redis-Presence und -Driver nötig).
+- **Gameserver** (`apps/server`, Node 22): liefert REST-API, WebSocket-Räume (Colyseus) **und** die statischen Client-Dateien
+  (`apps/web/dist`) über einen Port aus. Mit `WORKERS=auto` (Standard im Compose-Stack) verteilt er die Matches auf alle Kerne: Der
+  Hauptprozess nimmt Verbindungen an, führt Gruppen, Warteschlange und Datenbank und gibt jedes neue Match dem freiesten
+  Arbeitsprozess. Stürzt einer ab, enden nur dessen Matches, und er startet neu. Alles läuft auf **einer** Maschine; mehrere Server
+  zusammenzuschalten ist nicht umgesetzt (dafür wären Redis und ein Verteiler davor nötig).
 - **PostgreSQL** ≥ 13 (getestet mit 16): Konten, Sitzungen, Matches, Statistiken, Strafen.
 - **Reverse-Proxy** mit TLS (Caddy, nginx, Traefik …): HTTPS und WSS terminieren und an den Gameserver weiterleiten.
 
@@ -64,6 +83,7 @@ bewusst, damit niemand noch hinter der Deckung erschossen wird.
 | `CORS_ORIGINS` | – | Komma-Liste erlaubter Ursprünge, falls Client und Server auf verschiedenen Domains liegen |
 | `TRUST_PROXY` | – | `1` hinter einem Reverse-Proxy (korrekte Client-IP für Rate-Limits) |
 | `LOG_REQUESTS` | – | `1` protokolliert REST-Aufrufe |
+| `WORKERS` | `0` | Arbeitsprozesse für Matches: `auto` = Kerne minus einen (mindestens 1), eine Zahl = genau so viele, `0` = alles in einem Prozess. Jeder braucht rund 350–390 MB Arbeitsspeicher (gemessen mit 5–10 laufenden Matches). `/api/health` zeigt, wie viele laufen |
 | `RANKED_TEAM_SIZE` | `5` | Teamgröße Ranked (1–5; kleinere Werte nur für Tests) |
 | `REPLAYS` | an | `0` schaltet die Match-Aufzeichnung ab |
 | `REPLAY_DAYS` | `30` | So viele Tage bleiben Aufzeichnungen in der Datenbank |
@@ -76,8 +96,14 @@ bewusst, damit niemand noch hinter der Deckung erschossen wird.
 | `TURN_URLS` | – | TURN-Server (z. B. coturn), kommagetrennt, z. B. `turn:turn.example.org:3478,turns:turn.example.org:5349`. Nötig, damit Voice auch hinter strengen Firewalls/NAT funktioniert |
 | `TURN_SECRET` | – | Gemeinsames Geheimnis mit dem TURN-Server (coturn `use-auth-secret`/`static-auth-secret`, mind. 16 Zeichen). Der Gameserver erzeugt daraus zeitlich begrenzte Zugangsdaten (6 h); das Geheimnis selbst gelangt nie zum Browser |
 
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL` | – | Betreiber für Impressum und Datenschutzerklärung (Anschrift: Zeilen mit `;` trennen). Erst wenn alle drei gesetzt sind, zeigt das Spiel ein Impressum; vorher steht dort „noch nicht eingetragen“ und der Server warnt beim Start in Produktion |
+| `OPERATOR_PHONE`, `OPERATOR_HOSTING` | – | Optional: Telefonnummer; Name und Ort des Hosters für die Datenschutzerklärung |
+
 Client (Build-Zeit): `VITE_SERVER_URL` – nur nötig, wenn der Client **nicht** vom Gameserver selbst ausgeliefert wird
 (z. B. CDN). Enthält keine Geheimnisse. Es gibt keine Secrets im Frontend.
+
+Die Offline-Fassung hat keinen Server und bekommt den Betreiber beim Bauen: `VITE_OPERATOR_NAME`, `VITE_OPERATOR_ADDRESS`,
+`VITE_OPERATOR_EMAIL`, `VITE_OPERATOR_PHONE` (`npm run build:offline -w @strike/web`).
 
 Siehe `apps/server/.env.example` (wird nicht automatisch geladen – Variablen über Dienst-/Containerkonfiguration setzen).
 
@@ -103,7 +129,7 @@ Für einen Dienst z. B. eine systemd-Unit oder den Container aus dem nächsten A
 ## Docker Compose (Server + PostgreSQL + TURN + optional HTTPS)
 
 Voraussetzung: ein Linux-Server mit Docker, eine Domain, die auf ihn zeigt, und offene Ports
-TCP 80/443 (Caddy), TCP/UDP 3478 und UDP 49160–49260 (TURN). Ohne Caddy zusätzlich TCP 2567.
+TCP 80/443 (Caddy), TCP/UDP 3478 und UDP 49160–50159 (TURN). Ohne Caddy zusätzlich TCP 2567.
 
 ```bash
 cp deploy/.env.example deploy/.env      # DOMAIN, PUBLIC_IP, POSTGRES_PASSWORD, TURN_SECRET eintragen
@@ -185,7 +211,23 @@ zufällig) und misst die Bytes auf der WebSocket-Leitung, Snapshots/s und RTT; d
 Die Clients sind Lastgeneratoren, keine Spieler im Sinne von Ranglisten – das Skript nicht gegen einen
 Produktionsserver mit echter Datenbank laufen lassen (es legt Konten an).
 
-Gemessen am 21.12. (lokal, Container mit 4 Kernen, Server und Clients auf derselben Maschine, daher RTT ohne Netz):
+Mit `--workers 2` (oder `auto`) startet das Skript den Server mit Arbeitsprozessen; ohne Angabe misst es einen Prozess.
+
+**Verteilung auf mehrere Kerne**, gemessen am 25.12. (lokal, 4 Kerne, Server und alle Clients auf derselben Maschine, 12–15 s):
+
+| Last | Prozesse | Last je Prozess | RTT p50 / p99 | Tick Ø, schlechtester Raum p99 / max | Speicher gesamt |
+| --- | --- | --- | --- | --- | --- |
+| 100 Ranked (10 Matches) | einer | 98 % eines Kerns | 4,2 / 44,3 ms | 1,23 ms, 5,0 / 8,4 ms | 451 MB |
+| 100 Ranked (10 Matches) | Haupt + 2 | 1 % + 49 % + 49 % | 0,5 / 4,5 ms | 1,10 ms, 3,6 / 10,3 ms | 874 MB |
+| 200 Ranked (20 Matches) | Haupt + 2 | 2 % + 84 % + 88 % | 2,7 / 20,1 ms | 1,09 ms, 5,3 / 13,6 ms | rund 940 MB |
+| 150 Ranked + 24 ZE (16 Räume) | Haupt + 3 | 1 % + 63 % + 56 % + 59 % | 1 / 14 ms | 1,32 ms, 6,4 / 10,3 ms | 1215 MB |
+
+In keiner dieser Messungen überschritt ein Tick das Budget von 15,6 ms. Daraus folgt als Faustregel: rund zehn 5v5-Matches je
+Arbeitsprozess, also grob (Kerne − 1) × 100 Spieler. Mehr als 200 Spieler gleichzeitig sind nicht gemessen (die Maschine muss auch die
+Testspieler antreiben), ebenso wenig fremde Hardware oder echte Internetverbindungen. Matches mit vielen Bots kosten mehr als solche
+mit Menschen.
+
+Frühere Messung vom 21.12. (ein Prozess, lokal, Container mit 4 Kernen, Server und Clients auf derselben Maschine, daher RTT ohne Netz):
 
 | Last | Tick Ø / p99 / max | ↓ je Client | ↑ je Client | Server-Ausgang | Server-CPU |
 | --- | --- | --- | --- | --- | --- |

@@ -8,6 +8,8 @@ import { MemoryStore } from '../src/store';
 
 const PORT = 24000 + Math.floor(Math.random() * 2000);
 const URL = `http://127.0.0.1:${PORT}`;
+/** poolServer.test.ts und poolGroup.test.ts lassen dieselben Tests noch einmal mit Matches in Arbeitsprozessen laufen */
+const WORKERS = (globalThis as { STRIKE_WORKERS?: number }).STRIKE_WORKERS;
 let server: ReturnType<typeof createGameServer>['server'];
 
 async function until<T>(fn: () => T | undefined | null | false, ms = 8000, label = 'Bedingung'): Promise<T> {
@@ -87,9 +89,9 @@ const leaveAll = (gs: InGroup[]) => Promise.all(gs.flatMap((g) => [...g.match, g
 const teamIn = (g: InGroup, name: string) => g.roster?.find((e) => e.name === name)?.team;
 
 beforeAll(async () => {
-  server = createGameServer({ store: new MemoryStore(), authBurst: 1000, context: { rankedTeamSize: 2, readyCheckSec: 3, reconnectRanked: 1, reconnectCasual: 1, noShowSec: 600, groupReconnect: 1 } }).server;
+  server = createGameServer({ store: new MemoryStore(), authBurst: 1000, workers: WORKERS, context: { rankedTeamSize: 2, readyCheckSec: 3, reconnectRanked: 1, reconnectCasual: 1, noShowSec: 600, groupReconnect: 1 } }).server;
   await server.listen(PORT, '127.0.0.1');
-});
+}, 60_000); // Arbeitsprozesse brauchen beim Start auf ausgelasteten Rechnern länger als die üblichen 10 s
 afterAll(async () => {
   await server.gracefullyShutdown(false);
 });

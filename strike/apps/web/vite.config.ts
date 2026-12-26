@@ -40,5 +40,7 @@ export default defineConfig(({ mode }) => ({
     // Offline: kleine Waffensymbole einbetten (spart Dateien, siehe oben)
     assetsInlineLimit: mode === 'offline' ? 8192 : 4096,
     chunkSizeWarningLimit: 2500,
+    // Lizenztexte der eingebauten Bibliotheken (MIT, ISC, Zlib verlangen, dass sie mitgeliefert werden); verlinkt in den Credits
+    license: { fileName: 'assets/bibliotheken.txt' },
   },
 }));

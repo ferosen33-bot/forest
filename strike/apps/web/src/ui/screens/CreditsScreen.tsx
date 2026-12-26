@@ -226,6 +226,15 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <p className="hint">
           Lizenz: <a href="https://openfontlicense.org" target="_blank" rel="noopener noreferrer">SIL Open Font License 1.1</a>. Unverändert, nur der lateinische Zeichensatz.
         </p>
+        <h3>Programmbibliotheken</h3>
+        <p className="hint">
+          three.js, React, Colyseus, postprocessing, N8AO, fflate und weitere freie Bibliotheken (MIT, ISC, Zlib und ähnliche).{' '}
+          {import.meta.env.PROD && (
+            <a href={`${import.meta.env.BASE_URL}assets/bibliotheken.txt`} target="_blank" rel="noopener noreferrer" data-testid="lib-licenses">
+              Alle Lizenztexte
+            </a>
+          )}
+        </p>
         <h3>CC0 (Public Domain)</h3>
         <ul>
           <li>Skelett und Animationen der Figuren: Quaternius – „Universal Base Characters“, „Universal Animation Library“ 1 und 2</li>

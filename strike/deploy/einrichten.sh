@@ -84,7 +84,7 @@ docker compose version >/dev/null 2>&1 || die "Docker Compose fehlt (Paket docke
 # Firewall des Servers öffnen, falls ufw läuft. Firewalls des Anbieters (Weboberfläche) muss man dort selbst öffnen.
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   say "Ports in der Firewall öffnen"
-  for p in 80/tcp 443/tcp 443/udp 3478/tcp 3478/udp 49160:49260/udp; do ufw allow "$p" >/dev/null; done
+  for p in 80/tcp 443/tcp 443/udp 3478/tcp 3478/udp 49160:50159/udp; do ufw allow "$p" >/dev/null; done
 fi
 
 COMPOSE=(docker compose -f deploy/docker-compose.yml --env-file "$ENV" --profile proxy)

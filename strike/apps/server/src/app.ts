@@ -1,16 +1,17 @@
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Server, matchMaker } from '@colyseus/core';
-import { WebSocketTransport } from '@colyseus/ws-transport';
+import type { Server as HttpServer } from 'node:http';
+import { matchMaker } from '@colyseus/core';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { legalInfo } from './legal';
-import { ArmsRaceRoom, CasualRoom, DeathmatchRoom, RankedRoom, ZombieRoom, type ServerMeta } from './rooms/MatchRoom';
-import { GroupRoom } from './rooms/GroupRoom';
-import { QueueRoom } from './rooms/QueueRoom';
+import { ProcessUsage } from './metrics';
+import { WorkerPool } from './pool';
+import { roomServer } from './rooms';
+import type { ServerMeta } from './rooms/MatchRoom';
 import type { ReportStatus, Store, User } from './store';
 import { AIM, calibrationTable, scoreOf } from './anticheat';
 import { voiceLimiter } from './voice';
@@ -27,6 +28,8 @@ export interface GameServerOptions {
   authBurst?: number;
   /** GET /api/metrics (Tick-Zeiten je Raum, Prozess-CPU/Speicher) freischalten – nur für Lasttests/Betrieb intern. */
   metrics?: boolean;
+  /** So viele Arbeitsprozesse führen die Matches aus; 0 oder weggelassen: alles in diesem Prozess */
+  workers?: number;
 }
 
 const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
@@ -35,6 +38,7 @@ type Handler = (req: Request, res: Response) => Promise<unknown>;
 
 export function createGameServer(o: GameServerOptions) {
   const ctx = initContext(o.store, o.context);
+  const pool = o.workers ? new WorkerPool(ctx, o.workers) : null;
   const authLimit = new RateLimiter(o.authBurst ?? 10, 10 / 60); // 10 Versuche, dann 1 / 6 s
   const apiLimit = new RateLimiter(60, 10);
   // IP-Adressen nur so lange im Arbeitsspeicher halten, wie die Begrenzung sie braucht
@@ -55,9 +59,8 @@ export function createGameServer(o: GameServerOptions) {
     return u;
   }
 
-  const server = new Server({
-    transport: new WebSocketTransport({ pingInterval: 5000, pingMaxRetries: 3 }),
-    greet: false,
+  const { server, transport } = roomServer({
+    ...(pool && { presence: pool.presence, driver: pool.driver, selectProcessIdToCreateRoom: async (name: string) => pool.pick(name), beforeListen: () => pool.start() }),
     express: (app) => {
       if (o.trustProxy) app.set('trust proxy', 1);
       app.disable('x-powered-by');
@@ -97,31 +100,30 @@ export function createGameServer(o: GameServerOptions) {
       });
 
       app.get('/api/health', (_req, res) => {
-        res.json({ ok: true, store: ctx.store.kind, version: GAME.version });
+        res.json({ ok: true, store: ctx.store.kind, version: GAME.version, workers: pool?.alive ?? 0 });
       });
       if (o.metrics) {
-        let cpu0 = process.cpuUsage();
-        let t0 = performance.now();
-        app.get('/api/metrics', (req, res) => {
-          res.setHeader('Cache-Control', 'no-store');
-          const now = performance.now();
-          const cpu = process.cpuUsage(cpu0);
-          const wall = Math.max(1, now - t0);
-          const body = {
-            rooms: ctx.metrics.snapshot(),
-            budgetMs: ctx.metrics.budgetMs,
-            /** CPU-Anteil des Prozesses seit Start bzw. letztem Reset (1 = ein Kern voll) */
-            cpu: +((cpu.user + cpu.system) / 1000 / wall).toFixed(3),
-            rssMb: Math.round(process.memoryUsage().rss / 2 ** 20),
-            heapMb: Math.round(process.memoryUsage().heapUsed / 2 ** 20),
-          };
-          if (req.query.reset === '1') {
-            ctx.metrics.reset();
-            cpu0 = process.cpuUsage();
-            t0 = now;
-          }
-          res.json(body);
-        });
+        const usage = new ProcessUsage();
+        app.get(
+          '/api/metrics',
+          wrap(async (req, res) => {
+            const reset = req.query.reset === '1';
+            const main = { rooms: ctx.metrics.snapshot(), ...usage.read(reset) };
+            const all = [main, ...((await pool?.metrics(reset)) ?? [])];
+            if (reset) ctx.metrics.reset();
+            const sum = (k: 'cpu' | 'rssMb' | 'heapMb') => +all.reduce((a, p) => a + p[k], 0).toFixed(3);
+            res.setHeader('Cache-Control', 'no-store');
+            res.json({
+              rooms: all.flatMap((p) => p.rooms),
+              budgetMs: ctx.metrics.budgetMs,
+              cpu: sum('cpu'),
+              rssMb: sum('rssMb'),
+              heapMb: sum('heapMb'),
+              /** zuerst der Hauptprozess, danach die Arbeitsprozesse */
+              processes: all.map((p) => ({ rooms: p.rooms.length, cpu: p.cpu, rssMb: p.rssMb })),
+            });
+          }),
+        );
       }
       app.get('/api/ping', (_req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -412,12 +414,9 @@ export function createGameServer(o: GameServerOptions) {
     },
   });
 
-  server.define('casual', CasualRoom).filterBy(['mapId']);
-  server.define('deathmatch', DeathmatchRoom).filterBy(['mapId']);
-  server.define('armsrace', ArmsRaceRoom).filterBy(['mapId']);
-  server.define('zombie', ZombieRoom);
-  server.define('ranked', RankedRoom);
-  server.define('ranked_queue', QueueRoom);
-  server.define('group', GroupRoom);
-  return { server, ctx };
+  if (pool) {
+    pool.attach(transport.server as HttpServer);
+    server.onBeforeShutdown(() => pool.stop());
+  }
+  return { server, ctx, pool };
 }

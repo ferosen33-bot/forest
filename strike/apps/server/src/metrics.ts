@@ -20,6 +20,25 @@ export interface RoomStats {
   overBudget: number;
 }
 
+/** CPU-Anteil und Speicher dieses Prozesses */
+export class ProcessUsage {
+  private cpu0 = process.cpuUsage();
+  private t0 = performance.now();
+
+  /** cpu: Anteil seit Start bzw. letztem Zurücksetzen (1 = ein Kern voll) */
+  read(reset: boolean) {
+    const now = performance.now();
+    const cpu = process.cpuUsage(this.cpu0);
+    const mem = process.memoryUsage();
+    const out = { cpu: +((cpu.user + cpu.system) / 1000 / Math.max(1, now - this.t0)).toFixed(3), rssMb: Math.round(mem.rss / 2 ** 20), heapMb: Math.round(mem.heapUsed / 2 ** 20) };
+    if (reset) {
+      this.cpu0 = process.cpuUsage();
+      this.t0 = now;
+    }
+    return out;
+  }
+}
+
 class RoomWindow {
   readonly buf = new Float64Array(WINDOW);
   n = 0;

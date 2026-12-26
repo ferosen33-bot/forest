@@ -93,6 +93,9 @@ export const SOUND_RANGE: Partial<Record<string, number>> = { step: VISIBILITY.s
 /** Ausrüstung für die Teamanzeige (Gegenstück: parseEquipment) */
 const equipmentOf = (p: SimPlayer) => [p.armor > 0 ? (p.helmet ? 2 : 1) : 0, p.gun.slots[1]?.id ?? '', p.gun.slots[2]?.id ?? '', p.gun.grenades.join(','), p.defuser ? 1 : 0].join(';');
 
+/** Fertige Wegenetze je Map */
+const navs = new WeakMap<MapDef, NavGrid>();
+
 export class Simulation {
   readonly map: MapDef;
   readonly world: CollisionWorld;
@@ -153,7 +156,13 @@ export class Simulation {
   get nav(): NavGrid {
     // Wege führen nie durch Fenster: das Netz entsteht mit heilen Scheiben, auch wenn schon welche zerbrochen sind.
     // Schotts gelten als offen – wer vor einem geschlossenen steht, drückt den Schalter
-    return (this.nav_ ??= this.controls.opened(() => this.glass.whole(() => new NavGrid(this.map, this.world))));
+    // Je Map nur einmal bauen, jedes Match bekommt eine eigene Sicht darauf
+    if (!this.nav_) {
+      let base = navs.get(this.map);
+      if (!base) navs.set(this.map, (base = this.controls.opened(() => this.glass.whole(() => new NavGrid(this.map, this.world)))));
+      this.nav_ = base.share();
+    }
+    return this.nav_;
   }
 
   matchInfo(you: number, matchId = 'local'): MatchInfo {
