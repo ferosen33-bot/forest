@@ -224,8 +224,8 @@ Mit `--workers 2` (oder `auto`) startet das Skript den Server mit Arbeitsprozess
 
 In keiner dieser Messungen überschritt ein Tick das Budget von 15,6 ms. Daraus folgt als Faustregel: rund zehn 5v5-Matches je
 Arbeitsprozess, also grob (Kerne − 1) × 100 Spieler. Mehr als 200 Spieler gleichzeitig sind nicht gemessen (die Maschine muss auch die
-Testspieler antreiben), ebenso wenig fremde Hardware oder echte Internetverbindungen. Matches mit vielen Bots kosten mehr als solche
-mit Menschen.
+Testspieler antreiben), ebenso wenig fremde Hardware oder echte Internetverbindungen. Matches mit Bots kosten
+ähnlich viel wie solche mit Menschen (zwölf Unranked-Räume voller Bots: 97 % eines Kerns).
 
 Frühere Messung vom 21.12. (ein Prozess, lokal, Container mit 4 Kernen, Server und Clients auf derselben Maschine, daher RTT ohne Netz):
 

@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 26.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -15,14 +15,14 @@ Stand: 25.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (25.12.) |
-| `npm test` (Vitest) | 1201 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (25.12. nachts, nach dem Umbau von Terrarium) |
+| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (26.12.) |
+| `npm test` (Vitest) | 1243 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (26.12., nach Konten, Pflichtseiten und Verteilung auf mehrere Prozesse) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 4/4 bestanden (25.12.) |
 | `npm run test:e2e` (Playwright, Chromium) | 19/19 in einem Lauf (22,1 min, 25.12. nachts). Danach wurden nur noch zwei Zeichenfehler auf Terrarium behoben (ungültiger Punkt in den Sandsteinblöcken auf niedriger Effektstufe, starre Streifen im Wasser nach langer Spielzeit). Die Tests spielen nicht auf Terrarium selbst |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
-| `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 25.12.) |
-| Lasttest lokal, 15 s | 10 Ranked ↓ 54 kbit/s, 24 Zombie Escape ↓ 189 kbit/s je Client; Tick Ø 1,12 / 1,26 ms, p99 3,3 / 4,2 ms, höchstens 7,2 ms, keiner über 15,6 ms (24.12.) |
-| `npm run build` | erfolgreich (25.12., Offline-Build: 430 Dateien, 228 MB, JS-Bundle 3,13 MB; unter der Inhaltsrichtlinie des Artefakts Terrarium und Dustfront gestartet, ohne Fehler und ohne fehlende Dateien) |
+| `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 26.12.) |
+| Lasttest lokal, 12–15 s, Ranked über Warteschlange | 100 Spieler auf einem Prozess: 98 % eines Kerns, RTT p99 44 ms. Dieselben auf zwei Arbeitsprozessen: je 49 %, RTT p99 4,5 ms. 200 Spieler auf zwei: 84 % / 88 %, RTT p99 20 ms. 150 Ranked + 24 Zombie Escape auf drei: 56–63 %. Kein Tick über 15,6 ms (25.12.) |
+| `npm run build` | erfolgreich (26.12., Offline-Build: 431 Dateien, 228 MB; unter der Inhaltsrichtlinie des Artefakts Neon und Outbreak gestartet, Starthinweis und Lizenztexte geöffnet, ohne Fehler und ohne fehlende Dateien) |
 | Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
