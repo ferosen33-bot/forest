@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { activeHeld, activeWeapon, canReload, clamp, reloadSeconds, type GunState, type WeaponDef } from '@strike/shared';
+import { activeHeld, activeWeapon, canReload, clamp, itemOf, reloadSeconds, type GunState, type WeaponDef, type Wear } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Side } from './zombieArms';
+import type { WearPaint } from './paints';
 import { FpHands, onFpHandsReady, type HandsLook } from './fphands';
 import { FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, turnHands, type Clip, type Frame } from './fpanim';
 import { brass, casingGeo, shell } from './casings';
@@ -277,6 +278,7 @@ export class Viewmodel {
       onFpHandsReady(() => {
         if (this.disposed) return;
         this.hands = new FpHands(team);
+        this.hands.wear(this.worn);
         this.rig.add(this.hands.object);
       });
     this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashAtlas(), color: new THREE.Color(0xffe2b8).multiplyScalar(2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
@@ -320,6 +322,16 @@ export class Viewmodel {
   setFov(f: number) {
     this.camera.fov = verticalFov(f);
     this.camera.updateProjectionMatrix();
+  }
+
+  private worn: WearPaint | null = null;
+  /** Handschuhe und Ärmel; darf in jedem Bild aufgerufen werden */
+  setWear(w: Wear | undefined) {
+    const glove = itemOf(w?.glove)?.paint,
+      outfit = itemOf(w?.outfit)?.paint;
+    if (glove === this.worn?.glove && outfit === this.worn?.outfit) return;
+    this.worn = glove || outfit ? { glove, outfit, full: true } : null;
+    this.hands?.wear(this.worn);
   }
 
   /** Skin je Waffe (eigene Auswahl aus den Einstellungen) */

@@ -12,6 +12,7 @@ export * from './smoke';
 export * from './nav';
 export * from './protocol';
 export * from './wire';
+export * from './items';
 export * from './rewards';
 export * from './rating';
 export * from './skins';

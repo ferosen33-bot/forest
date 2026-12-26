@@ -1345,6 +1345,8 @@ export class Simulation {
       rank: p.rankLabel,
       ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
       ...(p.frame ? { fr: p.frame } : {}),
+      ...(p.wear?.glove ? { gl: p.wear.glove } : {}),
+      ...(p.wear?.outfit ? { of: p.wear.outfit } : {}),
       lk: p.look,
       ...(p.alive && p.team !== 0 && this.drops && (viewerTeam === undefined || viewerTeam === p.team) ? { eq: equipmentOf(p) } : {}),
     }));

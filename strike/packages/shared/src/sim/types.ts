@@ -4,6 +4,7 @@ import type { Vec3 } from '../math';
 import type { MoveState } from '../movement';
 import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
+import type { Wear } from '../items';
 import type { LookWish } from '../looks';
 import type { Grenade } from '../projectiles';
 import type { GrenadeKind } from '../weapons';
@@ -51,6 +52,8 @@ export interface SimPlayer {
   skins?: Record<string, string>;
   /** Emblem-Rahmen (kosmetisch), siehe rewards.ts */
   frame?: string;
+  /** Handschuhe und Kleidung (kosmetisch), siehe items.ts */
+  wear?: Wear;
   /** Aussehen auf der eigenen Seite, siehe looks.ts */
   look: number;
   lookWish?: LookWish;

@@ -155,7 +155,7 @@ function SkinPicker() {
             <span className="sw" style={{ background: 'linear-gradient(135deg, #3a3d42, #1d1f22)' }} />
             Werkszustand
           </button>
-          {SKINS.map((k) => {
+          {SKINS.filter((k) => !k.paint).map((k) => {
             const where = c.where(k.id);
             return (
             <button
@@ -166,7 +166,7 @@ function SkinPicker() {
               onClick={() => (where === null ? setPeek(peek === k.id ? null : k.id) : choose(k.id))}
               data-testid={`skin-${k.id}`}
             >
-              <span className="sw" style={{ background: SWATCH[k.pattern].replace(/\bA\b/g, hex(k.colors[0])).replace(/\bB\b/g, hex(k.colors[1])).replace(/\bC\b/g, hex(k.colors[2])) }} />
+              <span className="sw" style={{ background: SWATCH[k.pattern ?? 'camo'].replace(/\bA\b/g, hex(k.colors[0])).replace(/\bB\b/g, hex(k.colors[1])).replace(/\bC\b/g, hex(k.colors[2])) }} />
               {k.name}
               {where ? <small className="where">{where}</small> : null}
               {where === null && <Goal id={k.id} local={c.local} server={c.server} />}

@@ -1,9 +1,10 @@
+import { itemOf, sanitizeWear, type Wear } from './items';
 import { RANKS, RANK_TIERS } from './rating';
 
 /**
- * Freischaltbares: zusätzliche Waffen-Skins und Emblem-Rahmen. Rein kosmetisch, kein Shop, keine Währung.
- * Der Besitz wird nirgends eigens gespeichert, sondern folgt aus der Laufbahn (`Career`): online berechnet sie der
- * Server aus den gespeicherten Matches, offline zählt das Gerät mit (dort gibt es keine Ränge und Saisons).
+ * Freischaltbares: zusätzliche Waffen-Skins und Emblem-Rahmen. Rein kosmetisch und nicht käuflich.
+ * Der Besitz folgt aus der Laufbahn (`Career`): online berechnet sie der Server aus den gespeicherten Matches, offline
+ * zählt das Gerät mit (dort gibt es keine Ränge und Saisons). Gegenstände aus Kisten stehen darin als Liste.
  */
 export interface Career {
   matches: number;
@@ -19,6 +20,8 @@ export interface Career {
   seasons: number;
   /** bester Endrang einer abgeschlossenen Saison (Index in RANKS), −1 = noch keiner */
   bestSeason: number;
+  /** Gegenstände aus Kisten (items.ts) */
+  items?: string[];
 }
 export const emptyCareer = (): Career => ({ matches: 0, wins: 0, kills: 0, hs: 0, mvps: 0, zeWins: 0, peak: -1, seasons: 0, bestSeason: -1 });
 
@@ -26,7 +29,7 @@ export interface Reward {
   /** Skin-ID (SKINS) bzw. Rahmen-ID (EMBLEM_FRAMES) */
   id: string;
   kind: 'skin' | 'frame';
-  stat: keyof Career;
+  stat: Exclude<keyof Career, 'items'>;
   need: number;
   goal: string;
 }
@@ -63,8 +66,9 @@ export const REWARD_BY_ID: Record<string, Reward> = Object.fromEntries(REWARDS.m
 /** Ziele, die es nur mit Konto im Online-Ranked gibt */
 export const onlineOnly = (r: Reward) => r.stat === 'peak' || r.stat === 'seasons' || r.stat === 'bestSeason';
 
-/** Alles ohne Eintrag in REWARDS ist frei */
+/** Gegenstände aus Kisten muss man besitzen; alles andere ohne Eintrag in REWARDS ist frei */
 export const unlocked = (id: string, c: Career) => {
+  if (itemOf(id)) return !!c.items?.includes(id);
   const r = Object.hasOwn(REWARD_BY_ID, id) ? REWARD_BY_ID[id] : undefined;
   return !r || c[r.stat] >= r.need;
 };
@@ -77,6 +81,8 @@ export const newUnlocks = (before: Career, after: Career) => {
 
 /** Entfernt Skins, die (noch) nicht freigeschaltet sind */
 export const ownedSkins = (skins: Record<string, string>, c: Career) => Object.fromEntries(Object.entries(skins).filter(([, s]) => unlocked(s, c)));
+/** Handschuhe und Kleidung, soweit man sie besitzt */
+export const ownedWear = (v: unknown, c: Career): Wear => Object.fromEntries(Object.entries(sanitizeWear(v)).filter(([, id]) => unlocked(id, c)));
 /** Gültiger und freigeschalteter Rahmen, sonst undefined */
 export const ownedFrame = (id: unknown, c: Career): EmblemFrameId | undefined => {
   const f = EMBLEM_FRAMES.find((x) => x.id === id);

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { emptyCareer, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type MatchResult } from '@strike/shared';
+import { addSupply, craftItem, emptyCareer, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
 
 export interface SeasonInfo {
   id: number;
@@ -48,6 +48,8 @@ export interface UserData {
   chatsperre: string | null;
   saisons: { saison: number; name: string; rang: string; matches: number }[];
   matches: HistoryRow[];
+  /** Nachschub, gefundene Gegenstände und geöffnete Kisten */
+  ausruestung: { nachschub: Supply; gegenstaende: { id: string; seit: string }[]; kisten: { kiste: string; gegenstand: string; doppelt: boolean; zeit: string }[] };
   /** Meldungen dieses Kontos über andere (ohne deren Namen) und Zahl der Meldungen über dieses Konto */
   meldungen: { abgegeben: { match: string; grund: string; zeit: string }[]; erhalten: number };
 }
@@ -119,7 +121,14 @@ export interface ErrorRow extends Omit<ErrorEntry, 'browser'> {
 /** So lange und so viel wird aufgehoben; danach fallen die ältesten Aufzeichnungen weg */
 export const replayLimits = () => ({ days: Number(process.env.REPLAY_DAYS) || 30, bytes: (Number(process.env.REPLAY_MAX_MB) || 2000) * 1e6 });
 
+export interface Inventory {
+  supply: Supply;
+  items: string[];
+}
+
 export interface SavedPlayer {
+  /** Nachschub für dieses Match (supplyGain) */
+  supply?: number;
   userId?: string;
   mmrBefore?: number;
   mmrDelta?: number;
@@ -180,6 +189,11 @@ export interface Store {
   stats(userId: string, mode: 'ranked' | 'casual' | 'zombie', season?: number): Promise<PlayerStatsRow>;
   /** Laufbahn über alle Saisons und Modi (Grundlage für Freischaltungen); abgebrochene Matches zählen nicht */
   career(userId: string): Promise<Career>;
+  inventory(userId: string): Promise<Inventory>;
+  /** Kiste mit einer Marke öffnen; null = keine Marke. Gleichzeitige Aufrufe eines Kontos laufen nacheinander */
+  openCase(userId: string, id: CaseId, rnd: RandomInt): Promise<(Inventory & { drop: CaseDrop }) | null>;
+  /** Gegenstand aus Splittern bauen; null = zu wenige oder schon vorhanden */
+  craft(userId: string, item: string): Promise<Inventory | null>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
   /** Aufzeichnung zu einem gespeicherten Match ablegen; räumt dabei alte weg */
   saveReplay(matchId: string, file: Uint8Array): Promise<void>;
@@ -336,6 +350,7 @@ export class MemoryStore implements Store {
     this.users.delete(userId);
     this.created.delete(userId);
     this.penalties.delete(userId);
+    this.bags.delete(userId);
     for (const [n, id] of this.former) if (id === userId) this.former.delete(n);
     this.results = this.results.filter((r) => r.userId !== userId);
     this.reportRows = this.reportRows.filter((r) => r.targetId !== userId);
@@ -359,6 +374,11 @@ export class MemoryStore implements Store {
       chatsperre: u.chatUntil ? new Date(u.chatUntil).toISOString() : null,
       saisons: (await this.seasonResults(userId)).map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
       matches: await this.history(userId, Infinity),
+      ausruestung: {
+        nachschub: this.bag(userId).supply,
+        gegenstaende: [...this.bag(userId).items].map(([id, at]) => ({ id, seit: new Date(at).toISOString() })),
+        kisten: this.bag(userId).log.map((l) => ({ kiste: l.id, gegenstand: l.item, doppelt: l.dup, zeit: new Date(l.at).toISOString() })),
+      },
       meldungen: {
         abgegeben: this.reportRows.filter((r) => r.reporterId === userId).map((r) => ({ match: r.matchId, grund: r.reason, zeit: new Date(r.at).toISOString() })),
         erhalten: this.reportRows.filter((r) => r.targetId === userId).length,
@@ -390,6 +410,7 @@ export class MemoryStore implements Store {
       const e = extra.get(p.id);
       if (!e?.userId) continue;
       const u = this.users.get(e.userId);
+      if (u && e.supply) this.bag(u.id).supply = addSupply(this.bag(u.id).supply, e.supply);
       if (u && r.ranked) {
         u.mmr += e.mmrDelta ?? 0;
         u.rankedMatches++;
@@ -419,7 +440,7 @@ export class MemoryStore implements Store {
     return s;
   }
   async career(userId: string) {
-    const c = { ...emptyCareer(), ...seasonCareer(await this.seasonResults(userId)) };
+    const c: Career = { ...emptyCareer(), ...seasonCareer(await this.seasonResults(userId)), items: [...this.bag(userId).items.keys()] };
     const placed = new Map<number, number>();
     for (const { m, extra } of this.matches)
       for (const p of m.players) {
@@ -440,6 +461,36 @@ export class MemoryStore implements Store {
         c.mvps += p.mvps;
       }
     return c;
+  }
+  private bags = new Map<string, { supply: Supply; items: Map<string, number>; log: { id: CaseId; item: string; dup: boolean; at: number }[] }>();
+  private bag(userId: string) {
+    let b = this.bags.get(userId);
+    if (!b) {
+      b = { supply: newSupply(), items: new Map(), log: [] };
+      if (this.users.has(userId)) this.bags.set(userId, b);
+    }
+    return b;
+  }
+  async inventory(userId: string) {
+    const b = this.bag(userId);
+    return { supply: b.supply, items: [...b.items.keys()] };
+  }
+  async openCase(userId: string, id: CaseId, rnd: RandomInt) {
+    const b = this.bag(userId);
+    const r = openCase(b.supply, new Set(b.items.keys()), id, rnd);
+    if (!r) return null;
+    b.supply = r.supply;
+    if (!r.drop.dup) b.items.set(r.drop.item, Date.now());
+    b.log.push({ id, item: r.drop.item, dup: r.drop.dup, at: Date.now() });
+    return { drop: r.drop, ...(await this.inventory(userId)) };
+  }
+  async craft(userId: string, item: string) {
+    const b = this.bag(userId);
+    const s = craftItem(b.supply, new Set(b.items.keys()), item);
+    if (!s) return null;
+    b.supply = s;
+    b.items.set(item, Date.now());
+    return this.inventory(userId);
   }
   async history(userId: string, limit: number) {
     const out: HistoryRow[] = [];
@@ -723,12 +774,15 @@ export class PgStore implements Store {
     const u = (await this.pool.query('SELECT *, (SELECT count(*)::int FROM reports WHERE target_id = $1) got FROM users WHERE id = $1', [userId])).rows[0];
     if (!u) return null;
     const iso = (d: unknown) => new Date(d as string).toISOString();
-    const [sess, pen, seasons, matches, sent] = await Promise.all([
+    const [sess, pen, seasons, matches, sent, inv, items, cases] = await Promise.all([
       this.pool.query('SELECT expires_at FROM sessions WHERE user_id = $1 ORDER BY expires_at', [userId]),
       this.getPenalty(userId),
       this.seasonResults(userId),
       this.history(userId, null),
       this.pool.query('SELECT match_id, reason, created_at FROM reports WHERE reporter_id = $1 ORDER BY created_at', [userId]),
+      this.inventory(userId),
+      this.pool.query('SELECT item_id, at FROM user_items WHERE user_id = $1 ORDER BY at', [userId]),
+      this.pool.query('SELECT case_id, item_id, dup, at FROM case_openings WHERE user_id = $1 ORDER BY id', [userId]),
     ]);
     return {
       konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash },
@@ -737,6 +791,11 @@ export class PgStore implements Store {
       chatsperre: u.chat_until ? iso(u.chat_until) : null,
       saisons: seasons.map((s) => ({ saison: s.season, name: s.name, rang: s.rank, matches: s.matches })),
       matches,
+      ausruestung: {
+        nachschub: inv.supply,
+        gegenstaende: items.rows.map((r) => ({ id: r.item_id, seit: iso(r.at) })),
+        kisten: cases.rows.map((r) => ({ kiste: r.case_id, gegenstand: r.item_id, doppelt: r.dup, zeit: iso(r.at) })),
+      },
       meldungen: { abgegeben: sent.rows.map((r) => ({ match: r.match_id, grund: r.reason, zeit: iso(r.created_at) })), erhalten: u.got },
     };
   }
@@ -782,6 +841,7 @@ export class PgStore implements Store {
           'INSERT INTO match_players (match_id, user_id, name, team, bot, won, kills, deaths, assists, hs, shots, hits, damage, mvps, abandoned, mmr_before, mmr_delta) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
           [r.matchId, e?.userId ?? null, gone ? GONE : p.name, p.team, p.bot, r.winner === p.team, p.kills, p.deaths, p.assists, p.hs, p.shots, p.hits, p.damage, p.mvps, p.abandoned, e?.mmrBefore ?? null, e?.mmrDelta ?? null],
         );
+        if (e?.userId && e.supply) await this.putSupply(c, e.userId, addSupply(await this.lockSupply(c, e.userId), e.supply));
         if (r.ranked && e?.userId) await c.query('UPDATE users SET mmr = mmr + $2, ranked_matches = ranked_matches + 1 WHERE id = $1', [e.userId, e.mmrDelta ?? 0]);
       }
       await c.query('COMMIT');
@@ -805,7 +865,7 @@ export class PgStore implements Store {
     return { ...emptyStats(), ...r.rows[0] } as PlayerStatsRow;
   }
   async career(userId: string) {
-    const [sum, peak, seasons] = await Promise.all([
+    const [sum, peak, seasons, items] = await Promise.all([
       this.pool.query(
         `SELECT count(*)::int matches, count(*) FILTER (WHERE mp.won)::int wins, count(*) FILTER (WHERE mp.won AND m.mode = 'zombie')::int "zeWins",
           coalesce(sum(kills),0)::int kills, coalesce(sum(hs),0)::int hs, coalesce(sum(mvps),0)::int mvps
@@ -820,9 +880,48 @@ export class PgStore implements Store {
         [userId, RATING.placementMatches],
       ),
       this.seasonResults(userId),
+      this.itemsOf(this.pool, userId),
     ]);
     const mmr = peak.rows[0]?.mmr as number | null | undefined;
-    return { ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr) };
+    return { ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr), items };
+  }
+  private async itemsOf(c: pg.Pool | pg.PoolClient, userId: string) {
+    return (await c.query('SELECT item_id FROM user_items WHERE user_id = $1 ORDER BY at', [userId])).rows.map((r) => r.item_id as string);
+  }
+  /** Nachschub eines Kontos sperren (legt die Zeile beim ersten Mal an) */
+  private async lockSupply(c: pg.PoolClient, userId: string) {
+    await c.query('INSERT INTO supplies (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+    return (await c.query('SELECT points, tokens, shards, pity, opened FROM supplies WHERE user_id = $1 FOR UPDATE', [userId])).rows[0] as Supply;
+  }
+  private async putSupply(c: pg.PoolClient, userId: string, s: Supply) {
+    await c.query('UPDATE supplies SET points = $2, tokens = $3, shards = $4, pity = $5, opened = $6 WHERE user_id = $1', [userId, s.points, s.tokens, s.shards, s.pity, s.opened]);
+  }
+  async inventory(userId: string) {
+    const [s, items] = await Promise.all([this.pool.query('SELECT points, tokens, shards, pity, opened FROM supplies WHERE user_id = $1', [userId]), this.itemsOf(this.pool, userId)]);
+    return { supply: (s.rows[0] as Supply | undefined) ?? newSupply(), items };
+  }
+  openCase(userId: string, id: CaseId, rnd: RandomInt) {
+    return this.tx(async (c) => {
+      const s = await this.lockSupply(c, userId);
+      const items = await this.itemsOf(c, userId);
+      const r = openCase(s, new Set(items), id, rnd);
+      if (!r) return null;
+      await this.putSupply(c, userId, r.supply);
+      if (!r.drop.dup) await c.query('INSERT INTO user_items (user_id, item_id) VALUES ($1, $2)', [userId, r.drop.item]);
+      await c.query('INSERT INTO case_openings (user_id, case_id, item_id, dup) VALUES ($1, $2, $3, $4)', [userId, id, r.drop.item, r.drop.dup]);
+      return { drop: r.drop, supply: r.supply, items: r.drop.dup ? items : [...items, r.drop.item] };
+    });
+  }
+  craft(userId: string, item: string) {
+    return this.tx(async (c) => {
+      const s = await this.lockSupply(c, userId);
+      const items = await this.itemsOf(c, userId);
+      const next = craftItem(s, new Set(items), item);
+      if (!next) return null;
+      await this.putSupply(c, userId, next);
+      await c.query('INSERT INTO user_items (user_id, item_id) VALUES ($1, $2)', [userId, item]);
+      return { supply: next, items: [...items, item] };
+    });
   }
   /** limit null = alle */
   async history(userId: string, limit: number | null) {

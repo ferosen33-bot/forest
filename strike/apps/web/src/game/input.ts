@@ -77,7 +77,10 @@ export class InputManager {
       else this.cycle(e.deltaY < 0 ? -1 : 1);
     }, { passive: true });
     on('pointerlockchange', () => {
-      this.locked = document.pointerLockElement === this.el;
+      const got = document.pointerLockElement === this.el;
+      // Der Browser fängt die Maus verspätet: Inzwischen ist die Karte oder ein Menü offen
+      if (got && !this.want) return this.unlock();
+      this.locked = got;
       if (!this.locked) this.releaseAll();
       this.onLockChange(this.locked);
     });
@@ -102,7 +105,10 @@ export class InputManager {
     }
   }
 
+  /** Zuletzt gewünscht: Maus gefangen oder frei */
+  private want = false;
   async lock() {
+    this.want = true;
     if (this.locked) return;
     try {
       // unadjustedMovement: rohe Mausdaten ohne Beschleunigung des Betriebssystems (wo unterstützt)
@@ -118,6 +124,7 @@ export class InputManager {
     if (this.suspended) this.unlock();
   }
   unlock() {
+    this.want = false;
     if (document.pointerLockElement) document.exitPointerLock();
   }
 

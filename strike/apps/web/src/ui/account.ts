@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { emptyCareer, type Supply } from '@strike/shared';
 import { api, session, type MeResponse } from '../net/api';
 import { OFFLINE_ONLY } from '../offline';
 
@@ -63,6 +64,10 @@ export const account = {
     const r = await api.renewRecovery(pw);
     emit({ recovery: { name: state.me?.user.name ?? '', code: r.recovery } });
     await this.refresh();
+  },
+  /** Neuer Stand von Nachschub und Gegenständen nach einer Kiste */
+  setBag(b: { supply: Supply; items: string[] }) {
+    if (state.me) emit({ me: { ...state.me, supply: b.supply, career: { ...(state.me.career ?? emptyCareer()), items: b.items } } });
   },
   recoverySeen: () => emit({ recovery: null }),
   async remove(pw: string | undefined) {

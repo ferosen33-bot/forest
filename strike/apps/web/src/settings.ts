@@ -1,4 +1,4 @@
-import { sanitizeSkins } from '@strike/shared';
+import { sanitizeSkins, sanitizeWear, type Wear } from '@strike/shared';
 /** Lokal gespeicherte Einstellungen (localStorage). Keine Geheimnisse. */
 
 export type GraphicsProfile = 'competitive' | 'balanced' | 'ultra';
@@ -230,6 +230,8 @@ export interface Settings {
   skins: Record<string, string>;
   /** gewählter Emblem-Rahmen ('' = keiner) */
   emblemFrame: string;
+  /** Handschuhe und Kleidung aus Kisten */
+  wear: Wear;
   /** gewähltes Aussehen je Team (−1 = automatisch) */
   looks: { 1: number; 2: number; 3: number };
 }
@@ -288,6 +290,7 @@ export const DEFAULT_SETTINGS: Settings = {
   loadout: { primary: { 1: 'ak', 2: 'm4' }, pistol: { 1: 'p9', 2: 'p9' }, grenades: ['smoke', 'flash'], armor: 'helmet', defuser: true },
   skins: {},
   emblemFrame: '',
+  wear: {},
   looks: { 1: -1, 2: -1, 3: -1 },
 };
 
@@ -314,6 +317,7 @@ export function loadSettings(): Settings {
     if (parsed && parsed.aa === undefined) s.aa = PROFILE_PRESETS[s.profile]?.aa ?? s.aa;
     // freie Schlüssel (merge übernimmt nur bekannte): Skins einzeln prüfen
     s.skins = sanitizeSkins(parsed?.skins);
+    s.wear = sanitizeWear(parsed?.wear);
     return s;
   } catch {
     return structuredClone(DEFAULT_SETTINGS);

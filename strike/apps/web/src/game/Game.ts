@@ -64,11 +64,15 @@ import {
   type UserCmd,
   type WeaponDef,
   ARMS_LADDER,
+  addSupply,
   addToCareer,
+  supplyGain,
   GRENADE_KINDS,
   newUnlocks,
   ORDER_LIMIT,
   unlocked,
+  ownedWear,
+  type Wear,
   orderMenu,
   isFragMode,
   MODE_NAMES,
@@ -432,11 +436,13 @@ export class Game {
     setWeaponDetail(s.profile !== 'competitive');
     const rebuildMap = s.shadows !== this.s.shadows || s.effects !== this.s.effects || s.profile !== this.s.profile;
     const skinsChanged = JSON.stringify(s.skins) !== JSON.stringify(this.s.skins);
+    const wearChanged = JSON.stringify(s.wear) !== JSON.stringify(this.s.wear);
     const frameChanged = s.emblemFrame !== this.s.emblemFrame;
     const looksChanged = JSON.stringify(s.looks) !== JSON.stringify(this.s.looks);
     this.s = s;
     if (skinsChanged && this.info) this.conn.setSkins?.(s.skins);
     if (frameChanged && this.info) this.conn.setFrame?.(s.emblemFrame);
+    if (wearChanged && this.info) this.conn.setWear?.(s.wear);
     if (looksChanged && this.info) this.conn.setLooks?.(sanitizeLooks(s.looks));
     this.rs.applySettings(s);
     for (const v of this.vms.values()) this.placeVm(v);
@@ -453,6 +459,7 @@ export class Game {
     this.you = i.you;
     this.conn.setSkins?.(this.s.skins);
     this.conn.setFrame?.(this.s.emblemFrame);
+    this.conn.setWear?.(this.s.wear);
     this.conn.setLooks?.(sanitizeLooks(this.s.looks));
     this.voice?.setMe(i.you);
     // Die Sequenznummer läuft weiter: der Server akzeptiert jede höhere Nummer (nach Reconnect gilt lastSeq = -1).
@@ -941,6 +948,16 @@ export class Game {
     return id && unlocked(id, this.onServer ? serverCareer() : deviceCareer.get()) ? id : undefined;
   }
 
+  /** Handschuhe und Kleidung eines Spielers, eigene nur soweit vorhanden (der Server prüft dasselbe) */
+  private wearOf(id: number): Wear | undefined {
+    if (id !== this.you) {
+      const p = this.nameOf.get(id);
+      return p && (p.gl || p.of) ? { glove: p.gl, outfit: p.of } : undefined;
+    }
+    const w = this.s.wear;
+    return w.glove || w.outfit ? ownedWear(w, this.onServer ? serverCareer() : deviceCareer.get()) : undefined;
+  }
+
   private onResult(r: ResultMsg) {
     if (this.onServer) void account.refresh();
     else if (r.result.mode !== 'practice' && this.hud.get().result?.result !== r.result) {
@@ -949,7 +966,10 @@ export class Game {
         const before = deviceCareer.get();
         const after = addToCareer(before, { mode: r.result.mode, won: r.result.winner !== 0 && r.result.winner === p.team, kills: p.kills, hs: p.hs, mvps: p.mvps });
         deviceCareer.set(after);
-        r = { ...r, unlocks: newUnlocks(before, after) };
+        const gain = supplyGain({ durationSec: r.result.durationSec, won: r.result.winner !== 0 && r.result.winner === p.team, kills: p.kills, mvps: p.mvps });
+        const supply = addSupply(deviceCareer.bag().supply, gain);
+        deviceCareer.setBag({ ...deviceCareer.bag(), supply });
+        r = { ...r, unlocks: newUnlocks(before, after), gain, supply };
       }
     }
     this.input.unlock();
@@ -1563,7 +1583,7 @@ export class Game {
     const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
     this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
     this.mvpStage ??= new MvpStage(this.rs.renderer);
-    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), lookOf(who, m.p), viewmodelEnvironment(this.rs.renderer));
+    this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), lookOf(who, m.p), viewmodelEnvironment(this.rs.renderer), this.wearOf(m.p));
   }
 
   private hideMvp() {
@@ -1592,7 +1612,7 @@ export class Game {
     this.introDrawn = false;
     this.mvpStage.showLine(
       this.charKind(team, 0),
-      row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id, look: lookOf(p, p.id) })),
+      row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id, look: lookOf(p, p.id), wear: this.wearOf(p.id) })),
       viewmodelEnvironment(this.rs.renderer),
     );
     this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr })) } });
@@ -2611,6 +2631,7 @@ export class Game {
     const id = this.viewId;
     const team = id === null ? this.team : ((this.nameOf.get(id)?.team ?? this.team) as Team);
     if (team) this.useVm(this.vmKind(team, lookOf(this.nameOf.get(id ?? this.you), id ?? this.you)));
+    this.vm!.setWear(this.wearOf(id ?? this.you));
     this.vm!.follow(this.camera, this.scene);
     const gun = id === null ? pred.gun : this.viewGun.gun;
     const r = id === null ? null : this.remotes.get(id);
@@ -2768,6 +2789,7 @@ export class Game {
         if ((team === this.team || hub) && ent && pid !== this.you) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
       }
       r.model.root.visible = true;
+      if (cur[10] === 0) r.model.setWear(this.wearOf(r.id));
       // Geschwindigkeit für Animation
       if (jump) r.vx = r.vz = 0; // Respawn ist keine Bewegung, sonst schleudert ein früher Tod die Leiche weg
       else if (span > 0) {

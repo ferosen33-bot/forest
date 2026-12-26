@@ -150,7 +150,7 @@ function attachGlb(g: THREE.Group, def: WeaponDef, root: THREE.Group, firstPerso
       o.castShadow = o.receiveShadow = true;
     }
   });
-  applySkin(inst, g.userData.skin as string | undefined);
+  applySkin(inst, g.userData.skin as string | undefined, firstPerson);
   g.add(inst, muzzle);
   g.userData.glb = true;
 }
@@ -198,7 +198,7 @@ export function buildWeaponModel(def: WeaponDef, firstPerson: boolean, skin?: st
     waiting.set(def.id, list);
   }
   buildProcedural(g, def, firstPerson);
-  applySkin(g, skin, 1 / def.visual.length);
+  applySkin(g, skin, firstPerson, 1 / def.visual.length);
   return g;
 }
 

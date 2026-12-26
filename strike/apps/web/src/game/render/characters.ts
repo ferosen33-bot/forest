@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { moving } from './blending';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MOVEMENT, clamp, hullHeight, type ActionInfo, type EmoteId, type ReloadInfo, type WeaponDef } from '@strike/shared';
+import { MOVEMENT, clamp, hullHeight, itemOf, type ActionInfo, type EmoteId, type ReloadInfo, type WeaponDef, type Wear } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ActionTrack } from './actions';
 import { CharGun, type DropPart } from './charGun';
 import type { WoundKind } from './wounds';
+import type { WearPaint } from './paints';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import type { Blow, SphereWorld } from './ragdoll';
 import { AnimThrottle, LOD, animInterval } from './lod';
@@ -192,6 +193,7 @@ export class CharacterModel {
     this.rig = new RigCharacter(sp.figure, sp);
     this.body.add(this.rig.object, this.rig.weaponHolder);
     this.weaponHolder = this.rig.weaponHolder;
+    this.rig.setWear(this.worn);
   }
 
   /** Ersatzfigur gegen das geriggte Modell tauschen, sobald es geladen ist */
@@ -361,6 +363,16 @@ export class CharacterModel {
       if (this.rig.attach(g, 'spine_03', new THREE.Vector3(0, 1.17, this.rig.backZ - 0.004), new THREE.Euler(-Math.PI / 2, -Math.PI / 2, 0))) this.carried = g;
     }
     if (this.carried) this.carried.visible = on;
+  }
+
+  private worn: WearPaint | null = null;
+  /** Handschuhe und Kleidung; darf in jedem Bild aufgerufen werden */
+  setWear(w: Wear | undefined, full = false) {
+    const g = itemOf(w?.glove)?.paint,
+      o = itemOf(w?.outfit)?.paint;
+    if (g === this.worn?.glove && o === this.worn?.outfit && (!this.worn || full === this.worn.full)) return;
+    this.worn = g || o ? { glove: g, outfit: o, full } : null;
+    this.rig?.setWear(this.worn);
   }
 
   /** Skin je Waffe dieses Spielers (aus der Spielerliste) */

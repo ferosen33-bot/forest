@@ -1,13 +1,15 @@
 import { useSyncExternalStore } from 'react';
-import { emptyCareer, unlocked, type Career } from '@strike/shared';
+import { craftItem, emptyCareer, itemOf, newSupply, openCase, unlocked, type Career, type CaseDrop, type CaseId, type Supply } from '@strike/shared';
+import { api } from './net/api';
 import { account, useAccount } from './ui/account';
 
 /**
  * Laufbahn auf diesem Gerät: zählt beendete Offline- und Freunde-Spiele (localStorage). Ränge und Saisons gibt es
- * hier nicht. Online gilt ausschließlich die Laufbahn vom Server; was nur auf dem Gerät freigeschaltet ist, zeigt
+ * hier nicht. Auch Kisten ohne Konto liegen hier: eigener Nachschub, eigene Gegenstände. Online gilt ausschließlich die Laufbahn vom Server; was nur auf dem Gerät freigeschaltet ist, zeigt
  * ein Online-Match nicht an.
  */
 const KEY = 'strike.career.v1';
+const BAG = 'strike.items.v1';
 const listeners = new Set<() => void>();
 
 function load(): Career {
@@ -23,14 +25,42 @@ function load(): Career {
   }
   return c;
 }
-let device = load();
+function loadBag(): { supply: Supply; items: string[] } {
+  const supply = newSupply();
+  let items: string[] = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(BAG) ?? 'null') as { supply?: Record<string, unknown>; items?: unknown } | null;
+    for (const k of Object.keys(supply) as (keyof Supply)[]) {
+      const v = raw?.supply?.[k];
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0) supply[k] = v;
+    }
+    if (Array.isArray(raw?.items)) items = [...new Set(raw.items.filter((x): x is string => !!itemOf(x)))];
+  } catch {
+    /* siehe load() */
+  }
+  return { supply, items };
+}
+let bag = loadBag();
+let device: Career = { ...load(), items: bag.items };
 
 export const deviceCareer = {
   get: () => device,
   set(c: Career) {
-    device = c;
+    device = { ...c, items: bag.items };
     try {
-      localStorage.setItem(KEY, JSON.stringify(c));
+      const { items: _items, ...count } = c;
+      localStorage.setItem(KEY, JSON.stringify(count));
+    } catch {
+      /* siehe load() */
+    }
+    for (const l of listeners) l();
+  },
+  bag: () => bag,
+  setBag(b: { supply: Supply; items: string[] }) {
+    bag = b;
+    device = { ...device, items: b.items };
+    try {
+      localStorage.setItem(BAG, JSON.stringify(b));
     } catch {
       /* siehe load() */
     }
@@ -60,4 +90,40 @@ export function useCareers() {
       return l ? 'nur offline' : s ? 'nur online' : null;
     },
   };
+}
+
+/** Woher Kisten und Gegenstände kommen: aus dem Konto (der Server zieht) oder von diesem Gerät */
+export type BagSource = 'account' | 'device';
+export function useBag(source: BagSource) {
+  const local = useSyncExternalStore(subscribe, deviceCareer.bag);
+  const me = useAccount().me;
+  return source === 'account' ? { supply: me?.supply ?? { ...newSupply(), tokens: 0 }, items: me?.career?.items ?? [] } : local;
+}
+
+const random = (n: number) => {
+  // Ohne Schieflage: Werte über dem letzten vollen Vielfachen verwerfen
+  const max = Math.floor(2 ** 32 / n) * n;
+  const a = new Uint32Array(1);
+  do crypto.getRandomValues(a);
+  while (a[0] >= max);
+  return a[0] % n;
+};
+
+export async function openBag(source: BagSource, id: CaseId): Promise<CaseDrop> {
+  if (source === 'account') {
+    const r = await api.openCase(id);
+    account.setBag(r);
+    return r.drop;
+  }
+  const r = openCase(bag.supply, new Set(bag.items), id, random);
+  if (!r) throw new Error('Keine Kistenmarke mehr – jedes Match füllt den Nachschub');
+  deviceCareer.setBag({ supply: r.supply, items: r.drop.dup ? bag.items : [...bag.items, r.drop.item] });
+  return r.drop;
+}
+
+export async function craftBag(source: BagSource, id: string): Promise<void> {
+  if (source === 'account') return account.setBag(await api.craft(id));
+  const s = craftItem(bag.supply, new Set(bag.items), id);
+  if (!s) throw new Error('Dafür fehlen Splitter');
+  deviceCareer.setBag({ supply: s, items: [...bag.items, id] });
 }

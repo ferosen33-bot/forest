@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { moving } from './blending';
 import { SKIN_BY_ID, type SkinDef } from '@strike/shared';
+import { loadPaint, paintGun } from './paints';
 
 /**
  * Waffen-Skins: Das Muster wird im Shader über die vorhandene Textur gelegt (Objektraum, kein UV-Bedarf).
@@ -8,7 +9,7 @@ import { SKIN_BY_ID, type SkinDef } from '@strike/shared';
  * Teile (Fugen, Gummi, Lauf) bleiben unverändert, damit die Waffe als Metall erkennbar bleibt.
  */
 
-const PATTERN_ID: Record<SkinDef['pattern'], number> = { camo: 0, carbon: 1, lines: 2, stripes: 3, oxide: 4, hex: 5, topo: 6, facet: 7 };
+const PATTERN_ID: Record<NonNullable<SkinDef['pattern']>, number> = { camo: 0, carbon: 1, lines: 2, stripes: 3, oxide: 4, hex: 5, topo: 6, facet: 7 };
 
 const GLSL_HEAD = /* glsl */ `
 varying vec3 vSkinPos;
@@ -99,7 +100,21 @@ vec4 skinPattern(vec3 p) {
 
 const cache = new Map<string, THREE.Material>();
 
-function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.Material {
+/** Gezeichneter Lack aus einer Kiste: Deckt Lack und Metall, lässt Gummi, Fugen und Visiere der Waffe stehen */
+function paintedMaterial(src: THREE.Material, paint: string, scale: number, full: boolean): THREE.Material {
+  const key = `${src.uuid}:${paint}:${scale.toFixed(3)}:${full}`;
+  const hit = cache.get(key);
+  void loadPaint(paint, full);
+  if (hit) return hit;
+  const m = moving(src.clone() as THREE.MeshStandardMaterial);
+  paintGun(m, paint, scale, (src.userData.tone as number | undefined) ?? 0.12, full);
+  m.name = `${src.name}+${paint}`;
+  cache.set(key, m);
+  return m;
+}
+
+function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number, full: boolean): THREE.Material {
+  if (skin.paint) return paintedMaterial(src, skin.paint, scale, full);
   const key = `${src.uuid}:${skin.id}:${scale.toFixed(3)}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -109,10 +124,10 @@ function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.
     uSkinA: { value: lin(skin.colors[0]) },
     uSkinB: { value: lin(skin.colors[1]) },
     uSkinC: { value: lin(skin.colors[2]) },
-    uSkinPat: { value: PATTERN_ID[skin.pattern] },
+    uSkinPat: { value: PATTERN_ID[skin.pattern ?? 'camo'] },
     uSkinScale: { value: scale },
-    uSkinRough: { value: skin.rough },
-    uSkinMetal: { value: skin.metal },
+    uSkinRough: { value: skin.rough ?? 0.5 },
+    uSkinMetal: { value: skin.metal ?? 0 },
     // Grundhelligkeit der Waffe: auf dunklen Modellen greift das Muster früher
     uSkinTone: { value: (src.userData.tone as number | undefined) ?? 0.12 },
   };
@@ -147,9 +162,10 @@ function skinMaterial(src: THREE.Material, skin: SkinDef, scale: number): THREE.
 
 /**
  * Legt den Skin auf alle Meshes der Waffengruppe (Materialien werden geklont und zwischengespeichert).
+ * `full`: Lack in voller Auflösung (eigene Waffe, Vorschau).
  * `scale`: Musterdichte; Modelle sind auf Länge 1 normiert, Ersatzmodelle in Metern (dann 1/Länge).
  */
-export function applySkin(group: THREE.Object3D, skinId: string | undefined, scale = 1) {
+export function applySkin(group: THREE.Object3D, skinId: string | undefined, full: boolean, scale = 1) {
   const skin = skinId ? SKIN_BY_ID[skinId] : undefined;
   if (!skin) return;
   group.traverse((o) => {
@@ -158,7 +174,7 @@ export function applySkin(group: THREE.Object3D, skinId: string | undefined, sca
     const mat = mesh.material;
     // Linsen der Visiere bleiben Glas
     if (!Array.isArray(mat) && (mat.name === 'lens' || mat.name === 'clear')) return;
-    if (Array.isArray(mat)) mesh.material = mat.map((x) => ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial ? skinMaterial(x, skin, scale) : x));
-    else if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) mesh.material = skinMaterial(mat, skin, scale);
+    if (Array.isArray(mat)) mesh.material = mat.map((x) => ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial ? skinMaterial(x, skin, scale, full) : x));
+    else if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) mesh.material = skinMaterial(mat, skin, scale, full);
   });
 }

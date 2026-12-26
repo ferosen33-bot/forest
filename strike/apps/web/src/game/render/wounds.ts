@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { moving } from './blending';
+import { paintWear, type WearPaint } from './paints';
 
 /**
  * Einschüsse und Blut auf den Figuren. Jede Wunde ist ein Punkt in der Ruhehaltung des Körpers; der Shader färbt
@@ -67,10 +68,14 @@ const LIGHT_GLSL = /* glsl */ `
 #include <lights_fragment_end>
 `;
 
-/** Macht ein Figuren-Material verwundbar. Alle teilen sich ein Shader-Programm, die Werte gehören zum Material. */
+/**
+ * Macht ein Figuren-Material verwundbar. Alle teilen sich ein Shader-Programm, die Werte gehören zum Material.
+ * `userData.wear` (bleibt beim Klonen erhalten): Lacke von Handschuhen und Kleidung, Deckung je Ecke im Attribut `wear`.
+ */
 export function woundable(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial & { wounds: WoundUniforms } {
   const u = makeUniforms();
   const w = Object.assign(moving(m), { wounds: u });
+  const wear = m.userData.wear as WearPaint | undefined;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uFigLight: FIGURE_LIGHT });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWoundP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWoundP = position;');
@@ -101,8 +106,12 @@ if (uWoundN > 0) {
       .replace('#include <lights_fragment_end>', LIGHT_GLSL)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, woundWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - woundWet;');
+    if (!wear) return;
+    sh.vertexShader = sh.vertexShader.replace('varying vec3 vWoundP;', 'varying vec3 vWoundP;\nattribute vec4 wear;\nvarying vec2 vWear;').replace('vWoundP = position;', 'vWoundP = position;\nvWear = wear.xy;');
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWoundP;', 'varying vec3 vWoundP;\nvarying vec2 vWear;');
+    paintWear(sh, wear, 'vWoundP', 'smoothstep(0.42, 0.58, vWear)', 1, [0.06, 0.09]);
   };
-  m.customProgramCacheKey = () => 'figWounds2';
+  m.customProgramCacheKey = () => (wear ? 'figWounds2|wear' : 'figWounds2');
   return w;
 }
 

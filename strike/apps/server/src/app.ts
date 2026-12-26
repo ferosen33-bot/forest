@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import type { Server as HttpServer } from 'node:http';
 import { matchMaker } from '@colyseus/core';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, rankFor, rankInfo } from '@strike/shared';
+import { BOMB_MAPS, GAME, MAPS, RATING, SEASON_RESET, ZOMBIE_MAPS, isCaseId, itemOf, rankFor, rankInfo } from '@strike/shared';
 import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { backupState } from './backup';
@@ -227,7 +227,29 @@ export function createGameServer(o: GameServerOptions) {
             pastSeasons: u.guest ? [] : await ctx.store.seasonResults(u.id),
             // Laufbahn für Freischaltungen (Skins, Emblem-Rahmen)
             career: await ctx.store.career(u.id),
+            supply: (await ctx.store.inventory(u.id)).supply,
           });
+        }),
+      );
+      // Kisten: gezogen wird hier, der Client zeigt nur das Ergebnis
+      app.post(
+        '/api/cases/open',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          if (!isCaseId(req.body?.case)) throw new HttpError(400, 'Unbekannte Kiste');
+          const r = await ctx.store.openCase(u.id, req.body.case, (n) => randomInt(n));
+          if (!r) throw new HttpError(409, 'Keine Kistenmarke mehr – jedes Match füllt den Nachschub');
+          res.json(r);
+        }),
+      );
+      app.post(
+        '/api/cases/craft',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          if (!itemOf(req.body?.item)) throw new HttpError(400, 'Unbekannter Gegenstand');
+          const r = await ctx.store.craft(u.id, req.body.item);
+          if (!r) throw new HttpError(409, 'Dafür fehlen Splitter');
+          res.json(r);
         }),
       );
       app.get(

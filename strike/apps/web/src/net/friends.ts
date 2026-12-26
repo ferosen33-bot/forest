@@ -24,6 +24,10 @@ import {
   type Team,
   type UserCmd,
   ownedFrame,
+  ownedSkins,
+  ownedWear,
+  sanitizeSkins,
+  type Wear,
   placeName,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
@@ -400,6 +404,14 @@ export class FriendsHost implements GameConnection {
   setFrame(id: string) {
     const p = this.localSim.players.get(this.you);
     if (p) p.frame = ownedFrame(id, deviceCareer.get());
+  }
+  setSkins(skins: Record<string, string>) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.skins = ownedSkins(sanitizeSkins(skins), deviceCareer.get());
+  }
+  setWear(w: Wear) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.wear = ownedWear(w, deviceCareer.get());
   }
   setLooks(wish: LookWish) {
     const p = this.localSim.players.get(this.you);

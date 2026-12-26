@@ -11,6 +11,7 @@ import type { Grasp, GunHands } from './charGun';
 import { ArmHelpers, addArmHelpers, spreadArmWeights } from './armHelpers';
 import { FINGERS } from './fpanim';
 import { P, Ragdoll, flatGround, type Blow, type PointName, type Segment, type SphereWorld } from './ragdoll';
+import type { WearPaint } from './paints';
 import { packLater } from './texPack';
 
 /**
@@ -90,7 +91,7 @@ function loadFigure(f: Figure): Promise<void> {
     p = Promise.all([loadCore(), get(`fig_${f}.gltf.json`)])
       .then(([mesh, g]) => {
         const fig = prepareFigure(f, g.scene, mesh.matrixWorld);
-        for (const geo of [fig.body, fig.far]) spreadArmWeights(geo, mesh);
+        for (const geo of [fig.body, fig.far]) (markWear(geo, mesh), spreadArmWeights(geo, mesh));
         figures.set(f, fig);
         for (const cb of readyCbs.get(f) ?? []) cb();
         readyCbs.delete(f);
@@ -101,6 +102,23 @@ function loadFigure(f: Figure): Promise<void> {
     wanted.set(f, p);
   }
   return p;
+}
+
+const GLOVED = /^(hand|thumb|index|middle|ring|pinky)_/;
+const DRESSED = /^(upperarm|lowerarm|thigh|calf)_/;
+/** Merkt je Ecke, wie weit sie zu den Händen bzw. zu Ärmeln und Hose gehört. Weste, Kopf und Stiefel bleiben im Teamaussehen */
+function markWear(geo: THREE.BufferGeometry, mesh: THREE.SkinnedMesh) {
+  const kind = mesh.skeleton.bones.map((b) => (GLOVED.test(b.name) ? 0 : DRESSED.test(b.name) ? 1 : 2));
+  const si = geo.getAttribute('skinIndex'),
+    sw = geo.getAttribute('skinWeight');
+  const out = new Uint8Array(si.count * 4);
+  for (let i = 0; i < si.count; i++) {
+    const s = [0, 0, 0];
+    for (let k = 0; k < 4; k++) s[kind[si.getComponent(i, k)]] += sw.getComponent(i, k);
+    out[i * 4] = Math.min(1, s[0]) * 255;
+    out[i * 4 + 1] = Math.min(1, s[1]) * 255;
+  }
+  geo.setAttribute('wear', new THREE.BufferAttribute(out, 4, true));
 }
 
 let emoteLoad: Promise<void> | null = null;
@@ -222,6 +240,19 @@ function figMaterial(f: Figure, tint?: number) {
   if (!m) {
     tinted.set(key, (m = woundable(base.clone())));
     m.color.setHex(tint);
+  }
+  return m;
+}
+
+const worn = new Map<string, THREE.MeshStandardMaterial>();
+/** Material einer Figur mit Handschuhen und Kleidung */
+function wornMaterial(base: THREE.MeshStandardMaterial, w: WearPaint) {
+  const key = `${base.uuid}:${w.glove ?? ''}:${w.outfit ?? ''}:${w.full}`;
+  let m = worn.get(key);
+  if (!m) {
+    m = base.clone();
+    m.userData.wear = w;
+    worn.set(key, (m = woundable(m)));
   }
   return m;
 }
@@ -455,6 +486,7 @@ export class RigCharacter {
   private readonly arms: ArmHelpers;
   private readonly wounds: Wounds;
   private far = false;
+  private tint?: number;
   private bindMatrix = new THREE.Matrix4();
 
   constructor(
@@ -475,7 +507,7 @@ export class RigCharacter {
     this.posed = POSED.map((n) => ({ bone: this.bones[n], clean: this.bones[n].quaternion.clone() }));
     this.mesh = this.object.getObjectByName('Body') as THREE.SkinnedMesh;
     this.mesh.geometry = fig.body;
-    this.mesh.material = figMaterial(figure, look.tint);
+    this.mesh.material = figMaterial(figure, (this.tint = look.tint));
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.wounds = new Wounds(this.mesh, look.glow !== undefined);
     this.skeleton = this.mesh.skeleton;
@@ -503,6 +535,17 @@ export class RigCharacter {
       stance = { chest: this.bones.spine_03.getWorldQuaternion(new THREE.Quaternion()), head: this.bones.Head.getWorldQuaternion(new THREE.Quaternion()) };
       this.blend({}, 0);
     }
+  }
+
+  private wearKey = '';
+  /** Handschuhe und Kleidung (nichts = Aussehen des Teams) */
+  setWear(w: WearPaint | null) {
+    const key = w && (w.glove || w.outfit) ? `${w.glove ?? ''}:${w.outfit ?? ''}:${w.full}` : '';
+    if (key === this.wearKey) return;
+    this.wearKey = key;
+    this.wounds.clear();
+    const base = figMaterial(this.figure, this.tint);
+    this.mesh.material = key ? wornMaterial(base, w!) : base;
   }
 
   /** Einfachere Fassung für die Ferne */

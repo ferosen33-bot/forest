@@ -130,6 +130,7 @@ export function MenuStage() {
       key.color.set(KEY_LIGHT[me.team]);
       me.model = new CharacterModel(KINDS[me.team], 1, 3, me.look);
       me.model.skinOf = (w) => settings.get().skins[w];
+      me.model.setWear(settings.get().wear, true);
       scene.add(me.model.root);
       me.dirty = true;
     };
@@ -209,7 +210,7 @@ export function MenuStage() {
       me.rebuild();
     });
     return () => void (alive = false);
-  }, [team, look, weapon, skin, ready]);
+  }, [team, look, weapon, skin, s.wear, ready]);
 
   const pick = (t: LookSide) => {
     setTeam(t);

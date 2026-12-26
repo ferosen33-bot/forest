@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { WeaponDef } from '@strike/shared';
+import type { WeaponDef, Wear } from '@strike/shared';
 import { MOVING_ALPHA } from './blending';
 import { CharacterModel, type CharKind } from './characters';
 
@@ -9,6 +9,7 @@ const NO_WEAPON_IDS = new Set(['claws']);
 export interface StageFigure {
   weapon: WeaponDef | null;
   skinOf: (w: string) => string | undefined;
+  wear?: Wear;
   seed: number;
   look: number;
 }
@@ -95,8 +96,8 @@ export class MvpStage {
   }
 
   /** Eine Figur groß (bester Spieler der Runde) */
-  show(kind: CharKind, weapon: WeaponDef | null, skinOf: (w: string) => string | undefined, look: number, environment: THREE.Texture | null) {
-    this.setup(kind, [{ weapon, skinOf, seed: 3, look }], environment, false);
+  show(kind: CharKind, weapon: WeaponDef | null, skinOf: (w: string) => string | undefined, look: number, environment: THREE.Texture | null, wear?: Wear) {
+    this.setup(kind, [{ weapon, skinOf, seed: 3, look, wear }], environment, false);
   }
 
   /** Das ganze Team nebeneinander (Vorstellung zum Matchstart); jede Figur steht mittig in ihrer Spalte des Bildfelds */
@@ -121,6 +122,7 @@ export class MvpStage {
     this.figures = figures.map((f, i) => {
       const model = new CharacterModel(kind, 1, f.seed, f.look);
       model.skinOf = f.skinOf;
+      model.setWear(f.wear, true);
       this.scene.add(model.root);
       const side = i - (figures.length - 1) / 2;
       return { model, weapon: f.weapon && !NO_WEAPON_IDS.has(f.weapon.id) && f.weapon.category !== 'grenade' ? f.weapon : null, x: side * LINE_GAP - 0.1, yaw: line ? 0.72 - side * 0.09 + ((f.seed * 0.37) % 0.16) : 0 };

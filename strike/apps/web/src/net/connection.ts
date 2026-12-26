@@ -24,6 +24,9 @@ import {
   type UserCmd,
   ownedFrame,
   ownedSkins,
+  ownedWear,
+  type Supply,
+  type Wear,
   RosterReader,
   SnapReader,
   unpackEvents,
@@ -55,6 +58,9 @@ export interface ResultMsg {
   friends?: boolean;
   /** durch dieses Match neu freigeschaltet (IDs aus rewards.ts) */
   unlocks?: string[];
+  /** Nachschub durch dieses Match und der Stand danach */
+  gain?: number;
+  supply?: Supply;
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -121,6 +127,8 @@ export interface GameConnection {
   /** Eigene Waffen-Skins mitteilen (online an den Server, lokal direkt in die Simulation) */
   setSkins?(skins: Record<string, string>): void;
   setFrame?(id: string): void;
+  /** Handschuhe und Kleidung mitteilen */
+  setWear?(w: Wear): void;
   /** Gewünschtes Aussehen je Team */
   setLooks?(wish: LookWish): void;
   leave(): Promise<void>;
@@ -203,6 +211,10 @@ export class LocalConnection implements GameConnection {
   setFrame(id: string) {
     const p = this.localSim.players.get(this.you);
     if (p) p.frame = ownedFrame(id, deviceCareer.get());
+  }
+  setWear(w: Wear) {
+    const p = this.localSim.players.get(this.you);
+    if (p) p.wear = ownedWear(w, deviceCareer.get());
   }
   setLooks(wish: LookWish) {
     const p = this.localSim.players.get(this.you);
@@ -481,6 +493,9 @@ export class OnlineConnection implements GameConnection {
   }
   setFrame(id: string) {
     this.send(MSG.FRAME, { id });
+  }
+  setWear(w: Wear) {
+    this.send(MSG.WEAR, w);
   }
   setLooks(wish: LookWish) {
     this.send(MSG.LOOKS, wish);

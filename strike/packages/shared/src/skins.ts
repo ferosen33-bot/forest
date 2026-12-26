@@ -1,9 +1,10 @@
+import { ITEMS } from './items';
 import { WEAPON_BY_ID } from './weapons';
 
 /**
- * Waffen-Skins: rein kosmetische Muster, die über die vorhandenen Waffentexturen gelegt werden (Shader im Client).
- * Es gibt keinen Shop, keine Kisten und keine Währung: Die meisten sind frei wählbar, die übrigen schaltet man durch
- * Ränge, Saisons und Spielziele frei (rewards.ts).
+ * Waffen-Skins: rein kosmetische Lackierungen, die über die vorhandenen Waffentexturen gelegt werden (Shader im Client).
+ * Acht Muster sind frei wählbar, acht schaltet man durch Ränge, Saisons und Spielziele frei (rewards.ts), die
+ * gezeichneten Lacke findet man in Kisten (items.ts). Nichts davon kostet Geld.
  */
 export interface SkinDef {
   id: string;
@@ -11,10 +12,12 @@ export interface SkinDef {
   desc: string;
   /** Farben des Musters (sRGB, 0xRRGGBB): Grund, zweite, dritte Farbe */
   colors: [number, number, number];
-  pattern: 'camo' | 'carbon' | 'lines' | 'stripes' | 'oxide' | 'hex' | 'topo' | 'facet';
-  /** Rauheit und Metallanteil der Lackierung */
-  rough: number;
-  metal: number;
+  pattern?: 'camo' | 'carbon' | 'lines' | 'stripes' | 'oxide' | 'hex' | 'topo' | 'facet';
+  /** Rauheit und Metallanteil des Musters */
+  rough?: number;
+  metal?: number;
+  /** Gezeichneter Lack statt eines Musters (Bilddatei mit eigenem Relief, Glanz und Leuchten) */
+  paint?: string;
 }
 
 export const SKINS: SkinDef[] = [
@@ -36,6 +39,9 @@ export const SKINS: SkinDef[] = [
   { id: 'nightwave', name: 'Nachtwelle', desc: 'Nachtblau mit pinken Linien', colors: [0x121735, 0xff3fa4, 0x27306b], pattern: 'topo', rough: 0.35, metal: 0.3 },
   { id: 'vintage', name: 'Jahrgang', desc: 'Bordeaux mit Messing, für abgeschlossene Saisons', colors: [0x4d1220, 0x2a0a12, 0xb08a48], pattern: 'camo', rough: 0.4, metal: 0.35 },
 ];
+
+// Gezeichnete Lacke aus den Kisten; die Farben braucht nur die einfache Darstellung, solange das Bild lädt
+for (const i of ITEMS) if (i.kind === 'skin') SKINS.push({ id: i.id, name: i.name, desc: i.desc, colors: [0x3a3f46, 0x59606a, 0x24272c], paint: i.paint });
 
 export const SKIN_BY_ID: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 

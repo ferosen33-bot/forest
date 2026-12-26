@@ -4,7 +4,7 @@
  */
 
 import { patientTimeout } from './patience';
-import type { Career } from '@strike/shared';
+import type { Career, CaseDrop, CaseId, Supply } from '@strike/shared';
 
 const TOKEN_KEY = 'strike.session.v1';
 
@@ -34,6 +34,13 @@ export interface MeResponse {
   pastSeasons?: SeasonResult[];
   /** Laufbahn über alle Saisons (Freischaltungen, siehe rewards.ts) */
   career?: Career;
+  /** Kistenmarken, Splitter und Stand des Nachschubs */
+  supply?: Supply;
+}
+
+interface Bag {
+  supply: Supply;
+  items: string[];
 }
 
 /** Angaben für Impressum und Datenschutz (Server: legal.ts) */
@@ -243,6 +250,8 @@ export const api = {
     }
   },
   me: () => req<MeResponse>('/api/me'),
+  openCase: (id: CaseId) => req<Bag & { drop: CaseDrop }>('/api/cases/open', { case: id }),
+  craft: (item: string) => req<Bag>('/api/cases/craft', { item }),
   stats: (mode: 'ranked' | 'casual' | 'zombie') => req<{ mode: string; stats: StatsRow }>(`/api/stats?mode=${mode}`),
   history: () => req<{ history: HistoryRow[] }>('/api/history'),
   /** Aufzeichnung eines eigenen Matches */

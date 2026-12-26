@@ -35,7 +35,13 @@ import {
   newUnlocks,
   ownedFrame,
   ownedSkins,
+  ownedWear,
+  sanitizeWear,
+  supplyGain,
+  unlocked,
+  type Wear,
   type Career,
+  type Supply,
   packEvents,
   ReplayRecorder,
   RosterWriter,
@@ -109,6 +115,7 @@ interface ClientData {
   /** gewünschte Skins und gewünschter Emblem-Rahmen, unabhängig davon, ob sie freigeschaltet sind */
   wantSkins?: Record<string, string>;
   wantFrame?: unknown;
+  wantWear?: Wear;
 }
 
 /** Plätze auf einer Basis; sind alle belegt, öffnet die nächste */
@@ -372,6 +379,12 @@ export class MatchRoom extends Room {
     if (!p) return;
     p.skins = ownedSkins(d.wantSkins ?? {}, d.career);
     p.frame = ownedFrame(d.wantFrame, d.career);
+    p.wear = ownedWear(d.wantWear, d.career);
+  }
+  /** Neuer Wunsch: Ist etwas dabei, das dieser Raum noch nicht als Besitz kennt (Kiste auf der Basis geöffnet), wird nachgesehen */
+  private wish(d: ClientData) {
+    this.applyLook(d);
+    if (d.careerLoaded && [...Object.values(d.wantSkins ?? {}), ...Object.values(d.wantWear ?? {})].some((id) => !unlocked(id, d.career))) void this.loadCareer(d);
   }
   /** Lädt die Laufbahn neu und liefert, was seit dem letzten Stand dazugekommen ist */
   private async loadCareer(d: ClientData): Promise<string[]> {
@@ -746,7 +759,13 @@ export class MatchRoom extends Room {
       const d = this.clientsBy.get(client.sessionId);
       if (!d || !c.chatLimiter.take(`skins:${client.sessionId}`, 0.25)) return;
       d.wantSkins = sanitizeSkins(msg);
-      this.applyLook(d);
+      this.wish(d);
+    });
+    this.onMessage(MSG.WEAR, (client, msg: unknown) => {
+      const d = this.clientsBy.get(client.sessionId);
+      if (!d || !c.chatLimiter.take(`wear:${client.sessionId}`, 0.25)) return;
+      d.wantWear = sanitizeWear(msg);
+      this.wish(d);
     });
     this.onMessage(MSG.FRAME, (client, msg: { id?: unknown }) => {
       const d = this.clientsBy.get(client.sessionId);
@@ -1088,6 +1107,10 @@ export class MatchRoom extends Room {
     } else {
       for (const p of result.players) if (p.userId && !p.bot) extra.set(p.id, { userId: p.userId });
     }
+    for (const p of result.players) {
+      const e = extra.get(p.id);
+      if (e) e.supply = supplyGain({ durationSec: result.durationSec, won: winner !== 0 && p.team === winner, kills: p.kills, mvps: p.mvps, abandoned: p.abandoned });
+    }
     const log = { serverName: this.serverName, rounds: result.rounds };
     const saved = await persist(() => c.store.saveMatch(result, extra, log), c.saveRetry.quick);
     // Die Spieler warten nicht länger; im Hintergrund versucht es der Server weiter, auch wenn der Raum längst zu ist
@@ -1100,12 +1123,20 @@ export class MatchRoom extends Room {
     // Das Ergebnis wartet nicht auf die Aufzeichnung
     Promise.all([replay, later]).then(([f, ok]) => (f && ok ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
     const fresh = new Map<ClientData, string[]>();
-    if (saved) await Promise.all([...this.clientsBy.values()].map(async (d) => fresh.set(d, await this.loadCareer(d))));
+    const bags = new Map<ClientData, Supply>();
+    if (saved)
+      await Promise.all(
+        [...this.clientsBy.values()].map(async (d) => {
+          fresh.set(d, await this.loadCareer(d));
+          await c.store.inventory(d.userId).then((i) => bags.set(d, i.supply), () => {});
+        }),
+      );
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
       if (!d) continue;
       // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
-      client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [] });
+      const supply = bags.get(d);
+      client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [], ...(supply && { supply, gain: extra.get(d.pid)?.supply ?? 0 }) });
     }
     for (const p of result.players) if (p.userId) this.forgetMatch(p.userId);
     // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)
