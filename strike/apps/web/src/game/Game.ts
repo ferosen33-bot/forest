@@ -435,6 +435,7 @@ export class Game {
 
   rest(on: boolean) {
     this.resting = on;
+    if (!on) this.mapR?.hub?.show?.dress();
     // Zwei Bilder noch, damit die Kantenglättung fertig ist
     this.redraw = 2;
   }
@@ -554,6 +555,7 @@ export class Game {
     setTextureDetail(s.profile !== 'competitive' && this.rs.packer.able);
     const mapR = (this.mapR = new MapRenderer(map, quality));
     this.scene.add(this.mapR.group);
+    if (mapR.hub) mapR.hub.skinOf = (w) => this.mySkin(w);
     this.eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, dim: 1, exposure: 1, fresh: true };
     this.rs.renderer.toneMappingExposure = 1;
     const gi = loadGi(map).then(
@@ -2102,9 +2104,10 @@ export class Game {
     this.updateBombFrame(dt, now / 1000);
     this.nades && this.world && this.nades.frame({ pred: this.pred, world: this.world, yaw: this.input.yaw, pitch: this.input.pitch, camera: this.camera, time: now / 1000, w: this.canvas.clientWidth, h: this.canvas.clientHeight, show: !this.hud.get().loading });
     this.updateDebug(now / 1000);
-    const refl = this.mapR.reflection;
+    const refl = this.mapR.reflection,
+      show = this.mapR.hub?.show;
     const t2 = performance.now();
-    if (!this.resting || this.redraw-- > 0 || this.hud.get().loading) this.rs.render(dt, dtMs, refl ? () => refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    if (!this.resting || this.redraw-- > 0 || this.hud.get().loading) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
     const t3 = performance.now();
     this.updateHud(now);
     this.work = { cpu: performance.now() - t0, sim: t1 - t0, draw: t3 - t2 };

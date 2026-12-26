@@ -1,3 +1,5 @@
+import { Island } from './island';
+import { roomPossible } from './roomLink';
 import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   GAME,
@@ -169,6 +171,8 @@ export class LocalConnection implements GameConnection {
   private ended = false;
   private startedAt = Date.now();
   private rec: LocalRecording | null = null;
+  /** Basis im Artefakt: die Figuren der anderen, die die Seite gerade offen haben */
+  private island: Island | null = null;
 
   constructor(o: LocalOptions) {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
@@ -193,6 +197,7 @@ export class LocalConnection implements GameConnection {
       for (let i = 0; i < o.bots; i++) this.localSim.addBot(2);
     }
     this.localSim.onMatchEnd = (w) => this.finish(w);
+    if (o.mode === 'hub' && roomPossible()) this.island = new Island(this.localSim, me.id);
     if (!o.benchmark && LocalRecording.wanted(this.localSim)) this.rec = new LocalRecording(this.localSim, this.label);
     this.recorded = !!this.rec;
   }
@@ -232,7 +237,7 @@ export class LocalConnection implements GameConnection {
   hub(wish: HubWish) {
     const p = this.localSim.players.get(this.you),
       m = this.localSim.mode;
-    if (p && m instanceof HubMode) m.request(p, wish);
+    if (p && m instanceof HubMode && m.request(p, wish) && wish.emote) this.island?.onEmote(wish.emote);
   }
 
   sendCmds(cmds: UserCmd[]) {
@@ -249,6 +254,7 @@ export class LocalConnection implements GameConnection {
     const p = this.localSim.players.get(this.you);
     const t = text.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
     if (p && t) this.localSim.events.push({ e: 'msg', text: t, kind: 'chat', from: p.name, p: p.id, team, ...(team && p.alive && { at: placeName(this.localSim.map, p.move.pos) }) });
+    if (p && t) this.island?.onChat(t);
   }
   team(t: Team) {
     const p = this.localSim.players.get(this.you);
@@ -267,6 +273,7 @@ export class LocalConnection implements GameConnection {
     let n = 0;
     while (this.acc >= TICK_DT && n < 8) {
       this.localSim.step();
+      this.island?.step();
       this.acc -= TICK_DT;
       n++;
       if (this.localSim.tick % GAME.snapshotEvery === 0) {
@@ -308,6 +315,7 @@ export class LocalConnection implements GameConnection {
   }
 
   async leave() {
+    this.island?.leave();
     this.saveRecording();
     this.h?.onStatus('disconnected', 'Verlassen');
     this.h = null;

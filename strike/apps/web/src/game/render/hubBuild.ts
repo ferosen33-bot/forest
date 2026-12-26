@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { HUB_COLOR, hash32, type HubPiece } from '@strike/shared';
+import { HUB_COLOR, hash32, RARITY_BY_ID, type HubPiece } from '@strike/shared';
 import type { Cell, Ink } from './hubInk';
+import { FRAMED, PIC_ASPECT, WINDOW_FIGURES, WINDOW_GUNS, WINDOW_Z } from './hubShow';
 import type { Col, PlaceKit, PlaceMat } from './placeKit';
 
 /**
@@ -628,7 +629,7 @@ const arsenal: Build = (c, p) => {
   label(c, 'DEPOT', 0, 3.02, F - 0.42, 0.01, A, 0); // hält das Feld im Bogen bereit
   // Schaufenster und Eingangsrahmen
   for (const [a, b] of [[-11.6, -10], [-6, -4.4], [-3.6, -2], [2, 3.6], [4.4, 6], [10, 11.6]]) {
-    c.k.box('glass', (a + b) / 2, 0.08, F - 0.2, b - a, 3.3, 0.03, 0xe8f4f8);
+    c.k.box('glass', (a + b) / 2, 0.08, F - 0.2, b - a, 3.3, 0.03, 0x0c1216); // dunkel: Sonne auf hellem Glas wirkt wie Milchglas
     c.k.box('chrome', (a + b) / 2, 0, F - 0.2, b - a, 0.08, 0.09, 0xb9bfc4);
     for (const x of [a, b]) c.k.box('blech', x, 0, F - 0.2, 0.07, 3.4, 0.11, GRAPH);
   }
@@ -638,13 +639,37 @@ const arsenal: Build = (c, p) => {
   }
   // Innen: Wände, Trennwände, Decke mit Lichtrahmen
   cladding(c, 'blech', -W / 2 + 0.4, W / 2 - 0.4, 0, CE, -F + 1.08, { w: 1.55, h: 1.4, color: 0x3a4048, shade: 0.12 });
-  for (const s of [-1, 1]) {
-    c.k.place(p.pos.x, p.pos.y, p.pos.z, p.yaw).shift(s * (W / 2 - 0.4), 0, 0);
-    const back = new THREE.Matrix4().makeRotationY((-s * PI) / 2);
-    c.k.add('oak', new THREE.PlaneGeometry(D - 1, CE).translate(0, CE / 2, 0.02).applyMatrix4(back), 0xd8b48a);
-    c.k.place(p.pos.x, p.pos.y, p.pos.z, p.yaw);
+  // Seitenwände: schmale Nussbaumleisten vor dunklem Filz, davor die Bilder der seltensten Stücke
+  const slats = (x: number, s: number, z0: number, z1: number) => {
+    c.k.box('akustik', x + s * 0.012, 0, (z0 + z1) / 2, 0.02, CE, z1 - z0, 0x23272d);
+    const n = Math.round((z1 - z0) / 0.125);
+    for (let i = 0; i < n; i++) c.k.box('plain', x + s * 0.045, 0.1, z0 + ((i + 0.5) * (z1 - z0)) / n, 0.045, CE - 0.1, 0.07, 0x7a4f33, 1 - 0.22 * rnd(i, 60 + Math.round(x)));
+    c.k.box('blech', x + s * 0.05, 0, (z0 + z1) / 2, 0.06, 0.1, z1 - z0, DARK);
+    glow(c, x + s * 0.09, 0.1, (z0 + z1) / 2, 0.015, 0.012, z1 - z0, A, 1.5);
+  };
+  for (const s of [-1, 1]) slats(s * (W / 2 - 0.4), -s, -F + 1.1, F - 0.5);
+  for (const x of [-4, 4]) for (const s of [-1, 1]) slats(x + s * 0.15, s, -F + 1.1, 1);
+  for (const x of [-4, 4]) c.k.box('blech', x, 0, 1.02, 0.42, CE, 0.05, DARK), glow(c, x, 0.1, 1.05, 0.05, CE - 0.3, 0.012, A, 1.8);
+  for (const f of FRAMED) {
+    const h = f.w / PIC_ASPECT,
+      r = RARITY_BY_ID[f.item.rarity].color,
+      col = new THREE.Color(r).getHex();
+    c.k.box('gloss', f.x - f.side * 0.005, f.y - h / 2 - 0.05, f.z, 0.11, h + 0.1, f.w + 0.1, 0x0d1014);
+    for (const y of [f.y - h / 2 - 0.065, f.y + h / 2 + 0.05]) glow(c, f.x + f.side * 0.03, y, f.z, 0.05, 0.015, f.w + 0.1, col, 1.9);
+    label(c, f.item.name.toUpperCase(), f.x + f.side * 0.072, f.y - h / 2 + 0.07, f.z + f.side * (f.w / 2 - 0.08), 0.13, 0xffffff, 1.2, { px: 40, align: -1, yaw: (f.side * PI) / 2 });
   }
-  for (const x of [-4, 4]) for (const s of [-1, 1]) c.k.box('oak', x + s * 0.16, 0, -4, 0.02, CE, 10, 0xd8b48a);
+  // Schaufenster: Sockel für Waffen und Puppen
+  for (const [x] of WINDOW_GUNS) {
+    c.k.box('blech', x, 0, WINDOW_Z, 0.62, 1.0, 0.62, GRAPH);
+    c.k.box('gloss', x, 1.0, WINDOW_Z, 0.68, 0.04, 0.68, 0x20252b);
+    glow(c, x, 0.97, WINDOW_Z, 0.66, 0.025, 0.66, A, 2);
+    c.k.cyl('chrome', x, 1.04, WINDOW_Z, 0.018, 0.018, 0.62, 0xb9bfc4, 1, 10);
+  }
+  for (const [x] of WINDOW_FIGURES) {
+    c.k.cyl('blech', x, 0, WINDOW_Z, 0.62, 0.62, 0.2, GRAPH, 1, 40);
+    c.k.cyl('gloss', x, 0.2, WINDOW_Z, 0.6, 0.6, 0.04, 0x20252b, 1, 40);
+    c.k.cyl('glow', x, 0.18, WINDOW_Z, 0.635, 0.635, 0.025, A, 2, 40);
+  }
   c.k.box('akustik', 0, CE - 0.06, -0.4, W - 0.8, 0.04, D - 1, 0x4a5058);
   for (const x of [-8, 0, 8])
     for (const [w, d2] of [[6.2, 0.1], [0.1, 12]] as const)
@@ -666,7 +691,8 @@ const arsenal: Build = (c, p) => {
     c.k.box('oak', x, 0.9, z, 5.3, 0.1, 2.4, 0xd8b48a);
     c.k.box('rubber', x, 1.0, z + 0.3, 3.6, 0.012, 1.3, 0x9aa0a6);
     glow(c, x, 0.88, z + 1.16, 5.1, 0.02, 0.03, A, 1.7);
-    c.k.box('blech', x, 1.25, -F + 1.13, 6.6, 2.7, 0.06, 0x23282e);
+    c.k.box('akustik', x, 1.25, -F + 1.13, 6.6, 2.7, 0.06, 0xa9afb5);
+    for (let i = 0; i < 6; i++) c.k.box('blech', x - 2.75 + i * 1.1, 1.25, -F + 1.165, 0.02, 2.7, 0.012, 0x6a7178);
     glow(c, x, 3.97, -F + 1.2, 6.6, 0.04, 0.06, 0xf4f0ff, 2.2);
     glow(c, x, 1.23, -F + 1.2, 6.6, 0.03, 0.06, A, 1.8);
     for (let i = 0; i < 4; i++) c.k.box('metal_dark', x, 1.55 + i * 0.64, -F + 1.18, 6.4, 0.03, 0.04, 0x8d9296);
@@ -688,7 +714,7 @@ const arsenal: Build = (c, p) => {
     label(c, 'DEPOT', 0, 3.2, -F + 1.18, 0.5, 0xffffff, 1.8, { px: 96 });
     // Sockel (Welt 52,6…55,4 × 32,4…35,6)
     c.k.cyl('blech', 0, 0, -4, 1.6, 1.55, 0.42, GRAPH, 1, 8);
-    c.k.cyl('gloss', 0, 0.42, -4, 1.5, 1.5, 0.08, 0xf2f2f0, 1, 48);
+    c.k.cyl('gloss', 0, 0.42, -4, 1.5, 1.5, 0.08, 0x23282e, 1, 48);
     c.k.cyl('glow', 0, 0.4, -4, 1.56, 1.56, 0.03, A, 2.2, 48);
   }
   // Atelier (x 8): Spiegelwand, Podest, Kleiderstange, Handschuhregal
@@ -748,7 +774,7 @@ const bar: Build = (c, p) => {
   // Tresen
   c.k.box('oak', 0, 0.1, -1.05, 11.8, 0.92, 0.56, 0x9a6a40);
   c.k.box('terrazzo', 0, 1.02, -1.05, 12.2, 0.08, 0.86, 0xffffff, 1.05);
-  for (let i = 0; i < 48; i++) c.k.box('larch', -5.8 + (i * 11.6) / 47, 0.12, -0.75, 0.13, 0.86, 0.05, 0xd9a878, 1 - 0.2 * rnd(i, 8));
+  for (let i = 0; i < 48; i++) c.k.box('plain', -5.8 + (i * 11.6) / 47, 0.12, -0.75, 0.13, 0.86, 0.05, 0x8a5a3a, 1 - 0.2 * rnd(i, 8));
   glow(c, 0, 0.98, -0.72, 11.6, 0.025, 0.03, P, 2);
   glow(c, 0, 0.08, -0.78, 11.6, 0.025, 0.03, WARM, 1.6);
   // auf dem Tresen: Gläser, Obst, Zapfanlage
@@ -761,7 +787,7 @@ const bar: Build = (c, p) => {
     c.k.cyl('stoff', x, 0.69, -0.15, 0.17, 0.185, 0.09, 0xb5531e, 1, 20);
   }
   // Stützen und Lichterkette
-  for (const x of [-6.8, 0, 6.8]) c.k.box('larch', x, 0, 3.82, 0.24, 3.2, 0.24, 0xb98a5c);
+  for (const x of [-6.8, 0, 6.8]) c.k.box('oak', x, 0, 3.82, 0.24, 3.2, 0.24, 0x9a6a40);
   for (let s = 0; s < 2; s++) {
     const a = s ? 0 : -6.8,
       pts: THREE.Vector3[] = [];

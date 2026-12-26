@@ -256,6 +256,9 @@ export function buildHub() {
   solid(56.4, 0, 23.4, 58.8, 1, 28.6, 'metal_dark'); // Werktisch vor der Waffenwand
   solid(52.6, 0, 32.4, 55.4, 0.5, 35.6, 'metal_dark'); // Sockel der Kiste
   solid(54.6, 0, 40.2, 57.4, 0.25, 43.8, 'terrazzo'); // Podest vor dem Spiegel
+  // Schaufenster: Sockel mit Waffen (z 23,2 / 28,8 / 31,2 / 36,8) und zwei Puppen (39,2 / 44,8)
+  for (const z of [23.2, 28.8, 31.2, 36.8]) solid(41.29, 0, z - 0.31, 41.91, 1.04, z + 0.31, 'metal_dark');
+  for (const z of [39.2, 44.8]) solid(41.15, 0, z - 0.45, 42.05, 0.24, z + 0.45, 'metal_dark'), solid(41.35, 0.24, z - 0.25, 41.85, 2.05, z + 0.25, 'metal_dark');
   station({ id: 'weapons', panel: 'weapons', name: 'WAFFENKAMMER', hint: 'Waffen ansehen und Skins anlegen', pos: V(55, 0, 26), yaw: -PI / 2, reach: [2.6, 1.7], color: HUB_COLOR.arsenal, arrive: at(47, 0, 26, -PI / 2) });
   station({ id: 'cases', panel: 'cases', name: 'DEPOT', hint: 'Verdiente Kisten öffnen', pos: V(51.4, 0, 34), yaw: -PI / 2, reach: [2, 1.6], color: HUB_COLOR.arsenal, arrive: at(45, 0, 34, -PI / 2) });
   station({ id: 'outfit', panel: 'outfit', name: 'ATELIER', hint: 'Kleidung, Handschuhe und Figur wählen', pos: V(53.4, 0, 42), yaw: -PI / 2, reach: [2, 1.6], color: HUB_COLOR.arsenal, arrive: at(47, 0, 42, -PI / 2) });
@@ -269,13 +272,20 @@ export function buildHub() {
   station({ id: 'friends', panel: 'friends', name: 'HAFENBAR', hint: 'Mit Freunden treffen und zusammen spielen', pos: V(-25, 0, 25.4), yaw: 0, reach: [5, 1.2], color: HUB_COLOR.bar, arrive: at(-25, 0, 32, 0) });
   for (const x of [-29.5, -27, -23, -20.5]) solid(x - 0.18, 0, 24.67, x + 0.18, 0.78, 25.03, 'wood'); // Hocker
   for (const [x, z] of [[-29, 32.2], [-21, 32.2]]) solid(x - 0.35, 0, z - 0.35, x + 0.35, 0.74, z + 0.35, 'wood');
-  for (const [x, z] of [[-41, 21], [-41, 27], [-41, 33], [-41, 39]] as const) {
-    const y = (-3.1 * (-34 - x)) / 24;
+  const lounger = (x: number, z: number, y: number) => {
     piece('sunbed', x, y, z, -PI / 2);
     solid(x - 1, y - 0.2, z - 0.35, x + 1, y + 0.36, z + 0.35, 'wood');
     solid(x + 1.54, y, z + 1.34, x + 1.66, y + 2.4, z + 1.46, 'wood');
     piece('parasol', x + 1.6, y + 0.15, z + 1.4, 0, { color: z % 12 === 9 ? HUB_COLOR.ranked : 0xf2ede2 });
-  }
+  };
+  for (const [x, z] of [[-41, 21], [-41, 27], [-41, 33], [-41, 39]] as const) lounger(x, z, (-3.1 * (-34 - x)) / 24);
+  // Dachterrasse: Beete, Liegen und Bänke zum Sonnenuntergang; der Weg der Sprungstrecke (Ecke 42…46 × 43…46 zum Ausguck) bleibt frei
+  bed(46.5, 22.7, 53.5, 24.3, [[48.2, 23.5, 'palm'], [51.8, 23.5, 'palm']], AR);
+  bed(41.2, 27.5, 42.8, 35.5, [[42, 29.4, 'palm'], [42, 33.6, 'palm']], AR);
+  lounger(48.6, 27, AR);
+  lounger(48.6, 30.6, AR);
+  bench(44, 29.6, PI / 2, AR);
+  bench(44, 33.4, PI / 2, AR);
   for (const [x, z] of [[-36.4, 17.6], [-37.6, 24], [-36.2, 30.4], [-37.8, 36.4], [-36, 43]] as const) b.decor('palm', x, (-3.1 * (-34 - x)) / 24 - 0.05, z);
 
   // ------------------------------------------------------------------ Süden: Anleger mit Fähre, Auskunft

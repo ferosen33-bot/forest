@@ -1,19 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HUB_COLOR, WEAPONS, type HubPiece, type MapDef } from '@strike/shared';
+import { HUB_COLOR, type HubPiece, type MapDef } from '@strike/shared';
 import { assetUrl, track } from './assets';
 import { moving, STEADY_GLOW } from './blending';
 import { BUILD, gateField, label, quad, type Ctx } from './hubBuild';
+import { HubShow } from './hubShow';
 import { arenaBanner, arenaScreen, boardFace, gateIcon, gateMaterial, globeTexture, holoMaterial, Ink, ledMaterial, OPEN_MODES, pathMaterial, pavingMaterial, ticker } from './hubInk';
 import { PlaceKit } from './placeKit';
-import { buildWeaponModel, preloadWeaponModels } from './weaponModels';
 
 /** Bauten der Basis (Karte „hub“): alles Feste liegt in wenigen großen Netzen, dazu Tore, Leuchtwände und die Waffenwand */
 
 const PI = Math.PI;
 const SHORT: Record<string, string> = { ranked: 'RANKED', training: 'SCHIESSSTAND', tutorial: 'GRUNDKURS', nades: 'GRANATEN' };
-/** Reihenfolge an der Waffenwand: von den Pistolen unten bis zu den Gewehren oben */
-const WALL_ROWS = 4;
 
 interface Gate {
   id: string;
@@ -28,15 +26,15 @@ export class HubScene {
   private gates: Gate[] = [];
   private emblem = new THREE.Group();
   private globe: THREE.Mesh | null = null;
-  private wall: THREE.Group | null = null;
-  private wallAt = new THREE.Vector3();
-  private disposed = false;
+  /** Schaustücke im Arsenal */
+  show: HubShow | null = null;
   /** Waffen an der Wand tragen die eigenen Skins */
   skinOf: (weapon: string) => string | undefined = () => undefined;
 
   constructor(
     private map: MapDef,
     kit: PlaceKit,
+    mirror: boolean,
   ) {
     this.group.name = 'hub';
     const ink = new Ink();
@@ -51,7 +49,11 @@ export class HubScene {
       else if (p.kind === 'arena') this.arena(c, p);
       else if (p.kind === 'terminal') this.terminal(c);
       else if (p.kind === 'halo') this.sign(p);
-      else if (p.kind === 'arsenal') void this.weapons(c.at.clone());
+      else if (p.kind === 'arsenal') {
+        this.show = new HubShow(c.at.clone(), (w) => this.skinOf(w), { full: kit.detail > 0.5, mirror });
+        this.group.add(this.show.group);
+        this.trash.push(this.show);
+      }
     }
     this.paths(hub.pieces.filter((p) => p.kind === 'path'));
     this.paving();
@@ -254,52 +256,21 @@ export class HubScene {
     for (const g of list) g.dispose();
   }
 
-  /** Waffenkammer: die echten Modelle an der Wand, mit den eigenen Skins */
-  private async weapons(at: THREE.Matrix4) {
-    await preloadWeaponModels();
-    if (this.disposed) return;
-    const wall = (this.wall = new THREE.Group());
-    wall.name = 'hub:weapons';
-    wall.applyMatrix4(at);
-    const guns = WEAPONS.filter((w) => !['claws', 'knife'].includes(w.id) && w.visual.body !== 'grenade').sort((a, b) => a.visual.length - b.visual.length);
-    const per = Math.ceil(guns.length / WALL_ROWS);
-    guns.forEach((def, i) => {
-      const row = Math.floor(i / per),
-        n = Math.min(per, guns.length - row * per),
-        col = (i % per) - (n - 1) / 2;
-      const o = buildWeaponModel(def, false, this.skinOf(def.id));
-      // Lauf nach links, Mitte der Waffe auf den Haken
-      o.rotation.y = PI / 2;
-      o.position.set(-8 + col * (6.3 / per) + def.visual.length * 0.3, 1.6 + row * 0.64, -8.72);
-      wall.add(o);
-    });
-    // auf dem Werktisch: Messer und Granaten
-    WEAPONS.filter((w) => w.id === 'knife' || w.visual.body === 'grenade').forEach((def, i) => {
-      const o = buildWeaponModel(def, false, this.skinOf(def.id));
-      if (def.id === 'knife') o.rotation.set(0, PI / 2 - 0.5, PI / 2, 'YXZ');
-      o.position.set(-9.3 + i * 0.62, def.id === 'knife' ? 1.04 : 1.08, -7.1);
-      wall.add(o);
-    });
-    wall.traverse((o) => void (o.castShadow = false));
-    this.wallAt.set(-8, 2, -8).applyMatrix4(at);
-    this.group.add(wall);
-  }
-
   animate = (t: number, dt: number) => {
     this.emblem.rotation.y = t * 0.45;
     this.emblem.position.y = 12.8 + Math.sin(t * 0.7) * 0.12;
     if (this.globe) this.globe.rotation.y = t * 0.2;
+    this.show?.animate(t, dt);
     for (const g of this.gates) g.mat.uniforms.uNear.value += (g.near - (g.mat.uniforms.uNear.value as number)) * Math.min(1, dt * 5);
   };
 
   /** Standort der Kamera bzw. der eigenen Figur: das nächste Tor wird heller, Kleines in der Ferne entfällt */
   focus(p: THREE.Vector3) {
     for (const g of this.gates) g.near = p.distanceToSquared(g.pos) < 49 ? 1 : 0;
-    if (this.wall) this.wall.visible = p.distanceToSquared(this.wallAt) < 42 * 42;
+    this.show?.focus(p);
   }
 
   dispose() {
-    this.disposed = true;
     for (const t of this.trash) t.dispose();
     this.trash = [];
   }

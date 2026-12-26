@@ -1228,7 +1228,7 @@ export class MapRenderer {
       this.disposables.push(this.controls);
     }
     if (this.map.hub) {
-      this.hub = new HubScene(this.map, kit());
+      this.hub = new HubScene(this.map, kit(), !!this.quality.reflections);
       this.group.add(this.hub.group);
       this.disposables.push(this.hub);
       this.animated.push(this.hub.animate);
