@@ -121,8 +121,9 @@ import { RAYS } from './render/rays';
 import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky } from './render/sky';
 import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
-import { setTextureDetail, whenLoaded } from './render/assets';
-import { installPackedNormals } from './render/texPack';
+import { onLateImages, setTextureDetail, whenLoaded } from './render/assets';
+import { installPackedNormals, packNewMap } from './render/texPack';
+import { installOneArm } from './render/armMap';
 import { brass, shell } from './render/casings';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
 import { preloadCharacters, preloadEmotes, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
@@ -409,6 +410,9 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    // Was für diese Map noch lädt, darf der nächsten nicht dazwischenkommen
+    this.mapLoadToken++;
+    onLateImages(null);
     errorPlace.game = '';
     place.stop();
     audio.setAmbience(null);
@@ -497,7 +501,9 @@ export class Game {
   private loadMap(mapId: string, keepState: boolean) {
     this.mapLoadToken++;
     this.loadMs = -performance.now();
-    this.hud.set({ loading: true });
+    this.hud.set({ loading: true, loadShare: 0 });
+    onLateImages(null);
+    packNewMap();
     // Altes aufräumen
     if (this.mapR) {
       this.scene.remove(this.mapR.group);
@@ -553,6 +559,7 @@ export class Game {
       reflections: s.effects === 'high',
     };
     installPackedNormals();
+    installOneArm();
     installGiShaders();
     installLightRange();
     setTextureDetail(s.profile !== 'competitive' && this.rs.packer.able);
@@ -563,7 +570,7 @@ export class Game {
     this.rs.renderer.toneMappingExposure = 1;
     const gi = loadGi(map).then(
       (v) => {
-        if (mapR !== this.mapR) return v.dispose();
+        if (this.disposed || mapR !== this.mapR) return v.dispose();
         mapR.setGi(v);
         FIGURE_LIGHT.value.x = 0.35 + v.open * 0.2; // Nachtkarten: dunkle Uniform vor dunkler Wand braucht anteilig mehr
       },
@@ -675,10 +682,14 @@ export class Game {
     else void preloadFpHands();
     if (map.mode === 'zombie') void preloadZombieArms();
     const token = this.mapLoadToken;
-    void whenLoaded().then(async (failed) => {
+    const share = (x: number) => token === this.mapLoadToken && this.hud.set({ loadShare: x });
+    void whenLoaded(undefined, undefined, share).then(async (failed) => {
       if (token !== this.mapLoadToken) return;
       if (failed.length) console.warn('[assets] nicht geladen:', failed);
-      await this.rs.packer.run(() => token === this.mapLoadToken);
+      const current = () => token === this.mapLoadToken;
+      await this.rs.packer.run(current, this.scene);
+      // Bilder, die erst später durchkommen, stehen dann schon in ihrer mittleren Farbe da und werden nachgereicht
+      if (current()) onLateImages(() => void this.rs.packer.run(current, this.scene));
       if (token !== this.mapLoadToken) return;
       // Szene der besten Spieler und alle Shader noch hinter dem Ladebildschirm, höchstens 8 s
       this.warmMvp();

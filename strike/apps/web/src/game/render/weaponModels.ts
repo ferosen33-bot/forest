@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { moving } from './blending';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS, type WeaponDef } from '@strike/shared';
-import { assetUrl, track } from './assets';
+import { track } from './assets';
+import { getBlob } from './download';
 import { loadModel } from './packs';
 import { applySkin } from './skins';
 import { setFpData, type FpMeta } from './fpanim';
@@ -70,7 +71,7 @@ async function resizeMaps(id: string, root: THREE.Group) {
     [...maps].map(async ([t, i]) => {
       const now = t.image as ImageBitmap, want = fine;
       if (want ? !t.userData.coarse : now.width <= COARSE) return;
-      const from = want ? await (await fetch(assetUrl(`weapons/${id}_${i}.jpg`))).blob() : now;
+      const from = want ? await getBlob(`weapons/${id}_${i}.jpg`) : now;
       const next = await createImageBitmap(from, want ? opts : { ...opts, resizeWidth: COARSE, resizeHeight: COARSE, resizeQuality: 'high' });
       if (want !== fine) return next.close();
       // Neue Größe braucht einen neuen Speicherplatz auf der Grafikkarte

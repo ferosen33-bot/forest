@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Decor, MapDef } from '@strike/shared';
-import { assetUrl, track } from './assets';
+import { assetTexture, track } from './assets';
 import { loadModel } from './packs';
 import { packModel } from './texPack';
 import { embedImages } from './props';
@@ -50,22 +50,24 @@ function load(id: string): Promise<Tree> {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const mat = m.material as THREE.MeshStandardMaterial;
-      const mask = masks.get(mat.userData.alphaView as number) ?? (mat.userData.alpha ? assetUrl(`props/${String(mat.userData.alpha)}`) : null);
+      const mask = masks.get(mat.userData.alphaView as number) ?? (mat.userData.alpha ? `props/${String(mat.userData.alpha)}` : null);
       if (mask && !mat.alphaMap) leaf(mat, mask);
       if (TINT[id]) mat.color.set(TINT[id][mask ? 1 : 0]);
       const top = gltf.scene.children.find((c) => c === o || c.getObjectById(o.id));
       parts.push({ node: top?.name ?? '', geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
     });
-    packModel(gltf.scene);
+    packModel(gltf.scene, true);
     const size = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size;
     return { parts, height: size?.[1] ?? 7 };
   });
+  p.catch(() => cache.delete(id)); // auf der nächsten Map noch einmal versuchen
   cache.set(id, p);
   return p;
 }
 
 function leaf(m: THREE.MeshStandardMaterial, url: string) {
-  const t = new THREE.TextureLoader().load(url, () => void (url.startsWith('blob:') && URL.revokeObjectURL(url)));
+  // ohne Maske bleiben die Blätter unsichtbar statt eckig
+  const t = url.startsWith('blob:') ? new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url)) : assetTexture(url, { srgb: false, pack: null, tone: [0, 0, 0] });
   t.flipY = false;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;

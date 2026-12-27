@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { assetUrl, track } from './assets';
+import { assetTexture, track } from './assets';
 import { isCoverProp, PLACE_KINDS, type MapDef } from '@strike/shared';
 import { FURNITURE_PARTS, isInterior } from './furniture';
 import { loadModel } from './packs';
@@ -175,8 +175,7 @@ function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
           const ex = extras?.size ?? [1, 1, 1];
           // Laub: Alpha-Maske als eigenes Graustufen-JPEG (siehe convert_props.mjs)
           if (extras?.alpha) {
-            const tex = new THREE.TextureLoader().load(assetUrl(`props/${extras.alpha}`));
-            tex.flipY = false;
+            const tex = assetTexture(`props/${extras.alpha}`, { srgb: false, pack: null, flipY: false, repeat: false, anisotropy: 1, tone: [0, 0, 0] });
             for (const p of parts) {
               const mat = p.material as THREE.MeshStandardMaterial;
               mat.alphaMap = tex;
@@ -186,11 +185,11 @@ function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
               mat.needsUpdate = true;
             }
           }
-          packModel(gltf.scene);
+          packModel(gltf.scene, true);
           cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
           return true;
         })
-        .catch(() => false)
+        .catch(() => (loading.delete(id), false)) // auf der nächsten Map noch einmal versuchen
   );
 }
 

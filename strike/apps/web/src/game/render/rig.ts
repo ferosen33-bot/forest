@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EMOTE_TIME, MOVEMENT, hullHeight, type EmoteId } from '@strike/shared';
-import { assetUrl, fitDetail, track } from './assets';
+import { TONES, assetTexture, fitDetail, track } from './assets';
 import { loadModel } from './packs';
 import { woundable, Wounds, woundSpot, type WoundKind } from './wounds';
 import type { ActionPose } from './actions';
@@ -139,17 +139,19 @@ export function preloadCharacters(which: readonly Figure[] = FIGURES): Promise<v
 }
 
 const texCache = new Map<string, THREE.Texture>();
-const texLoader = new THREE.TextureLoader();
 function figTex(file: string, srgb: boolean): THREE.Texture {
   let t = texCache.get(file);
   if (t) return t;
-  let resolve!: () => void, reject!: (e: unknown) => void;
-  void track(new Promise<void>((res, rej) => ((resolve = res), (reject = rej))), `characters/${file}`).catch(() => undefined);
-  t = texLoader.load(assetUrl(`characters/${file}`), (x) => (fitDetail(x, FIG_COARSE), resolve()), undefined, (e) => reject(e));
-  t.flipY = false; // glTF-UV-Konvention
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 4;
-  packLater(t, file.endsWith('_nrm.jpg') ? 'normal' : 'color');
+  const normal = file.endsWith('_nrm.jpg');
+  t = assetTexture(`characters/${file}`, {
+    srgb,
+    pack: normal ? 'normal' : 'color',
+    anisotropy: 4,
+    flipY: false, // glTF-UV-Konvention
+    repeat: false,
+    limit: FIG_COARSE,
+    tone: normal ? TONES.flat : srgb ? [88, 82, 72] : TONES.dull,
+  });
   texCache.set(file, t);
   return t;
 }

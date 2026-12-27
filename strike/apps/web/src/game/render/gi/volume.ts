@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MapDef } from '@strike/shared';
-import { assetUrl, track } from '../assets';
+import { track } from '../assets';
+import { getJson } from '../download';
 import { installLightTiles, readLightTiles, TILE_PARS, useLightTiles, type LightTiles } from './lightTiles';
 import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
 import type { ProbePlan } from './probePlan';
@@ -265,7 +266,7 @@ export class GiVolume extends THREE.Object3D {
 }
 
 const giPath = (map: MapDef) => `gi/${map.id}.json`;
-const giFile = (path: string) => fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<GiFile>) : Promise.reject(new Error(`HTTP ${r.status}`))));
+const giFile = (path: string) => getJson<GiFile>(path);
 let early: { path: string; file: Promise<GiFile> } | null = null;
 /** Holt die Lichtdatei schon im Menü; `loadGi` übernimmt sie */
 export function prefetchGi(map: MapDef) {

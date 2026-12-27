@@ -644,9 +644,21 @@ h3 {
   inset: 0;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 18px;
   background: #0b0f15;
   font-size: 20px;
   z-index: 50;
+}
+.loading-bar {
+  width: min(340px, 60vw);
+  height: 4px;
+  background: #ffffff1c;
+}
+.loading-bar > div {
+  height: 100%;
+  background: var(--signal);
+  transition: width 0.25s linear;
 }
 .xh-wrap {
   position: absolute;

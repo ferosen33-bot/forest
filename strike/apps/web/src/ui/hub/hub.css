@@ -98,21 +98,6 @@
 .hub-loading .wordmark.big {
   font-size: clamp(32px, 5vw, 76px);
 }
-.hub-loading-bar {
-  width: min(340px, 60vw);
-  height: 3px;
-  background: var(--signal);
-  transform-origin: 0 50%;
-  animation: hub-load 1.6s ease-in-out infinite alternate;
-}
-@keyframes hub-load {
-  from {
-    transform: scaleX(0.08);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
 .hub-people {
   margin-top: 4px;
   font-size: 13px;

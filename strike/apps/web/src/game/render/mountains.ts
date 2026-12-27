@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { assetUrl, track } from './assets';
+import { track } from './assets';
+import { getImage, getJson } from './download';
 import { packLater } from './texPack';
 
 /**
@@ -273,18 +274,16 @@ export async function loadMountains(mapId: string, o: { cx: number; cz: number; 
   const path = `backdrop/${mapId}.json`;
   const image = `backdrop/${mapId}.jpg`;
   const [f, map] = await Promise.all([
-    track(
-      fetch(assetUrl(path)).then((r) => (r.ok ? (r.json() as Promise<MountainFile>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
-      path,
-    ),
-    track(new THREE.TextureLoader().loadAsync(assetUrl(image)), image),
+    track(getJson<MountainFile>(path), path),
+    track(getImage(image), image).then((img) => new THREE.Texture(img)),
   ]);
+  map.needsUpdate = true;
   const h = new Int16Array(bytes(f.heights).buffer);
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.anisotropy = 8;
-  packLater(map, 'color');
+  packLater(map, 'color', true);
   const mat = new THREE.MeshBasicMaterial({ name: 'mountains', map, color: new THREE.Color(MOUNTAIN_LIGHT, MOUNTAIN_LIGHT, MOUNTAIN_LIGHT) });
   softFog(mat, o.fogDensity);
   const group = new THREE.Group();

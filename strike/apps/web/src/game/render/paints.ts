@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { assetUrl, track } from './assets';
+import { track } from './assets';
+import { getBlob } from './download';
 import { AMBIENT_TIME } from './ambient';
 
 /**
@@ -101,11 +102,10 @@ function trim() {
 export const loadPaint = (id: string, full: boolean): Promise<void> => paintTexture(id, full).load ?? Promise.resolve();
 
 async function build(id: string, w: number): Promise<THREE.DataArrayTexture> {
-  const r = await fetch(assetUrl(`paint/${id}.webp`));
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const file = await getBlob(`paint/${id}.webp`);
   const h = w / 2;
   const opts: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const img = await createImageBitmap(await r.blob(), w === FULL_W ? opts : { ...opts, resizeWidth: w, resizeHeight: h * 3, resizeQuality: 'medium' });
+  const img = await createImageBitmap(file, w === FULL_W ? opts : { ...opts, resizeWidth: w, resizeHeight: h * 3, resizeQuality: 'medium' });
   const out = new Uint8Array(w * h * 8);
   const band = h / BANDS;
   const c = document.createElement('canvas');

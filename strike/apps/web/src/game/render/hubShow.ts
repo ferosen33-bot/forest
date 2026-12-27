@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { CASES, ITEMS, itemOf, RARITIES, SKIN_BY_ID, WEAPONS, WEAPON_BY_ID, type Item } from '@strike/shared';
 import { SHEET, SHEET_COLS, SHEET_ROWS } from '../../ui/itemSheet';
-import { assetUrl } from './assets';
+import { assetTexture } from './assets';
 import { buildCase, loadCase, type CaseModel } from './caseModel';
 import { CharacterModel } from './characters';
 import { loadPaint } from './paints';
@@ -81,9 +81,7 @@ export class HubShow {
   }
 
   private pictures() {
-    const tex = new THREE.TextureLoader().load(assetUrl('paint/items.webp'));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    const tex = assetTexture('paint/items.webp', { srgb: true, pack: null, repeat: false, tone: [34, 38, 46] });
     const list = FRAMED.map((f) => {
       const g = new THREE.PlaneGeometry(f.w, f.w / PIC_ASPECT),
         uv = g.getAttribute('uv') as THREE.BufferAttribute,

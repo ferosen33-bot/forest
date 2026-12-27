@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { assetUrl, track } from './assets';
+import { TONES, assetTexture, track } from './assets';
 import { ARM_JOINTS } from './fpanim';
 import { loadModel } from './packs';
 import { loadWear, paintWear, type WearPaint } from './paints';
-import { packLater } from './texPack';
 
 /**
  * Arme der Ego-Ansicht (Handschuhe oder bloße Hände, Ärmel in Teamfarbe): Modell und Skelett von bumstrum (CC BY 4.0,
@@ -60,18 +59,11 @@ function material(look: HandsLook, wear?: WearPaint) {
   const key = `${look}:${wear?.glove ?? ''}:${wear?.outfit ?? ''}`;
   let m = mats.get(key);
   if (m) return m;
-  const loader = new THREE.TextureLoader();
   const tex = (n: string, srgb: boolean) => {
     const hit = texs.get(n);
     if (hit) return hit;
-    let done!: () => void, fail!: (e: unknown) => void;
-    void track(new Promise<void>((a, b) => ((done = a), (fail = b))), `characters/${n}`).catch(() => undefined);
-    const t = loader.load(assetUrl(`characters/${n}`), () => done(), undefined, fail);
-    t.flipY = false;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = 8;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    packLater(t, n.endsWith('_n.jpg') ? 'normal' : 'color');
+    const normal = n.endsWith('_n.jpg');
+    const t = assetTexture(`characters/${n}`, { srgb, pack: normal ? 'normal' : 'color', flipY: false, tone: normal ? TONES.flat : srgb ? [88, 82, 72] : TONES.dull });
     texs.set(n, t);
     return t;
   };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { matScale, surfaceMaterial } from './textures';
+import { oneArm } from './armMap';
 import { loadTexture } from './assets';
 import { declash } from './declash';
 import { roofReach } from './roofs';
@@ -1811,7 +1812,7 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
       color: new THREE.Color(1.7, 1.7, 1.7),
       vertexColors: true,
     });
-    rollMats.set(quality, r);
+    rollMats.set(quality, oneArm(r));
   }
   return r;
 }

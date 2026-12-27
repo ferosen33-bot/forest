@@ -335,5 +335,7 @@ export class RenderSystem {
     this.timer.dispose();
     this.packer.dispose();
     this.renderer.dispose();
+    // Sonst hält der Browser den alten WebGL-Kontext, bis er aufräumt; bei zu vielen entzieht er einem laufenden die Grafikkarte
+    this.renderer.forceContextLoss();
   }
 }

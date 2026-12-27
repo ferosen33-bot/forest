@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HUB_COLOR, type HubPiece, type MapDef } from '@strike/shared';
-import { assetUrl, track } from './assets';
+import { assetTexture } from './assets';
 import { moving, STEADY_GLOW } from './blending';
 import { BUILD, gateField, label, quad, type Ctx } from './hubBuild';
 import { HubShow } from './hubShow';
@@ -83,12 +83,8 @@ export class HubScene {
       st = this.map.hub!.stations.find((s) => s.id === id)!;
     let pic: THREE.Texture | null = null;
     if (st.map) {
-      const url = `hub/${st.map}.jpg`;
-      pic = new THREE.TextureLoader().load(assetUrl(url), () => undefined, undefined, () => (mat.uniforms.uHas.value = 0));
-      pic.colorSpace = THREE.SRGBColorSpace;
-      pic.anisotropy = 8;
+      pic = assetTexture(`hub/${st.map}.jpg`, { srgb: true, pack: null, repeat: false, tone: [70, 88, 104] });
       this.trash.push(pic);
-      void track(Promise.resolve(), url);
     }
     const icon = st.map ? null : { tex: c.ink.tex, cell: c.ink.cell(`gate:${id}`, 320, 320, gateIcon(id, p.color!)) };
     const mat = gateMaterial(p.color!, [w, h], pic, icon);

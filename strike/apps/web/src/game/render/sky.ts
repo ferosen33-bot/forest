@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ThemeDef } from './themes';
-import { assetUrl, track } from './assets';
+import { track } from './assets';
+import { getImage, getJson } from './download';
 
 /** Prozeduraler Himmel (Verlauf, Sonne/Mond, Sterne) + daraus erzeugte Umgebungs-Reflexionen (PMREM). */
 export function createSky(theme: ThemeDef): THREE.Mesh {
@@ -74,7 +75,9 @@ export function createEnvironment(renderer: THREE.WebGLRenderer, theme: ThemeDef
 /** Hintergrundbild (2048×1024, tonemapped) als Equirect-Textur. */
 export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
   return track(
-    new THREE.TextureLoader().loadAsync(assetUrl(`sky/${themeId}.jpg`)).then((t) => {
+    getImage(`sky/${themeId}.jpg`).then((img) => {
+      const t = new THREE.Texture(img);
+      t.needsUpdate = true;
       t.mapping = THREE.EquirectangularReflectionMapping;
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
@@ -91,9 +94,8 @@ export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
 export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: string): Promise<THREE.Texture> {
   const path = `sky/${themeId}_env.json`;
   return track(
-    fetch(assetUrl(path))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j: { format: string; width: number; height: number; data: string }) => {
+    getJson<{ format: string; width: number; height: number; data: string }>(path)
+      .then((j) => {
         if (j.format !== 'rgbe') throw new Error('unbekanntes Format');
         const bin = atob(j.data);
         const n = j.width * j.height;

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { assetUrl, track } from './assets';
+import { TONES, assetTexture, track } from './assets';
 import { FINGERS } from './fpanim';
 import { loadModel } from './packs';
-import { packLater } from './texPack';
 
 /**
  * Klauen der Zombies in der Ego-Ansicht: „ZOMBIE HAND“ von Colin.Greenall (CC-BY 4.0, siehe CREDITS.md), aufbereitet von
@@ -116,16 +115,9 @@ function measure(scene: THREE.Object3D, s: Side): Rest {
 let mat: THREE.MeshStandardMaterial | null = null;
 function material() {
   if (mat) return mat;
-  const loader = new THREE.TextureLoader();
   const tex = (n: string, srgb: boolean) => {
-    let done!: () => void, fail!: (e: unknown) => void;
-    void track(new Promise<void>((a, b) => ((done = a), (fail = b))), `characters/${n}`).catch(() => undefined);
-    const t = loader.load(assetUrl(`characters/${n}`), () => done(), undefined, fail);
-    t.flipY = false;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = 8;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    packLater(t, n.endsWith('_normal.jpg') ? 'normal' : 'color');
+    const normal = n.endsWith('_normal.jpg');
+    const t = assetTexture(`characters/${n}`, { srgb, pack: normal ? 'normal' : 'color', flipY: false, tone: normal ? TONES.flat : srgb ? [104, 84, 70] : TONES.dull });
     return t;
   };
   const orm = tex('zombiearms_orm.jpg', false);

@@ -95,7 +95,15 @@
   height: 2px;
   background: var(--signal);
   transform-origin: 0 50%;
-  animation: hub-load 0.9s ease-in-out infinite alternate;
+  animation: vault-load 0.9s ease-in-out infinite alternate;
+}
+@keyframes vault-load {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 .vault-foot {
   grid-area: foot;

@@ -3,6 +3,7 @@ import type { MapDef, MaterialId, ThemeId } from '@strike/shared';
 import { WALL_SKINS, type WallSkin } from './walls';
 import { PHOTO_TEXTURES } from './assetManifest.gen';
 import { loadTexture } from './assets';
+import { oneArm } from './armMap';
 
 /**
  * Oberflächen-Materialien.
@@ -818,6 +819,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
       vertexColors: true,
       envMapIntensity: 1,
     });
+    oneArm(m);
     m.userData.scale = matScale(id);
     weathering(m, id, quality);
     matCache.set(key, m);
@@ -845,6 +847,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
     m.emissiveIntensity = spec.emissive;
     m.toneMapped = true;
   }
+  oneArm(m);
   m.userData.scale = spec.scale;
   matCache.set(key, m);
   return m;
@@ -900,6 +903,9 @@ export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, qua
           soft: !!skin.soft,
         }
       : undefined;
+  oneArm(m);
+  // hängen nicht am Material, sondern nur am Shader (siehe TexPacker)
+  if (under) m.userData.tex = [under.map, under.nr];
   weathering(m, id, quality, under);
   matCache.set(key, m);
   return m;

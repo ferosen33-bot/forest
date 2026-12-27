@@ -1,5 +1,5 @@
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { assetUrl } from './assets';
+import { PATIENT, assetUrl, getJson, retry } from './download';
 import { fromBase64, unpackModel, type Pack, type PackedModel } from './packCodec';
 
 /**
@@ -17,15 +17,28 @@ for (const [file, models] of Object.entries(index ?? {})) for (const m of models
 /** Geladene Pakete, solange noch Modelle daraus fehlen (danach gibt sie der Speicher frei) */
 const packs = new Map<string, { data: Promise<Pack>; left: number }>();
 
-async function json<T>(path: string): Promise<T> {
-  const r = await fetch(assetUrl(path));
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()) as T;
+/** Bilder eines Modells, die in eigenen Dateien liegen: Ein Fehlversuch darf das Modell nicht für immer ohne Bild lassen */
+const steady = new WeakSet<GLTFLoader>();
+type Load = (url: string, ok: (x: unknown) => void, progress: undefined, no: (e: unknown) => void) => unknown;
+function steadyImages(loader: GLTFLoader) {
+  if (steady.has(loader)) return;
+  steady.add(loader);
+  // als Letztes angemeldet: gilt auch für einen Bildlader, den ein anderer Zusatz eingesetzt hat
+  loader.register((parser) => {
+    const own = (parser as unknown as { textureLoader: { load: Load } }).textureLoader,
+      load = own.load.bind(own);
+    own.load = (url, ok, _p, no) => {
+      if (/^(blob|data):/.test(url)) return load(url, ok, undefined, no);
+      void retry(() => new Promise((a, b) => load(url, a, undefined, b)), { pauses: PATIENT }).then(ok, no);
+      return undefined;
+    };
+    return { name: 'strike-steady-images' };
+  });
 }
 
 async function fromPack(path: string, file: string): Promise<PackedModel> {
   let p = packs.get(file);
-  if (!p) packs.set(file, (p = { data: json<Pack>(file), left: index![file].length }));
+  if (!p) packs.set(file, (p = { data: getJson<Pack>(file), left: index![file].length }));
   try {
     const m = (await p.data)[path];
     if (!m) throw new Error(`fehlt in ${file}`);
@@ -49,12 +62,13 @@ export async function loadModel(loader: GLTFLoader, path: string) {
     gltf = m.gltf as typeof gltf;
     bin = await unpackModel(m);
   } else {
-    gltf = await json(path);
+    gltf = await getJson(path);
     const b0 = gltf.buffers?.[0], uri = /^data:[^;]*;base64,/.exec(b0?.uri ?? '');
     if (!b0?.uri || !uri) throw new Error('glTF ohne eingebetteten Puffer');
     bin = fromBase64(b0.uri.slice(uri[0].length));
     delete b0.uri;
   }
+  steadyImages(loader);
   // Basis-Pfad für Texturen in eigenen Dateien
   return loader.parseAsync(glb(gltf, bin), assetUrl(path.slice(0, path.lastIndexOf('/') + 1)));
 }

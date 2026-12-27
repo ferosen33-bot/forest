@@ -12,20 +12,37 @@ import * as THREE from 'three';
 
 type Kind = 'color' | 'normal';
 const waiting = new Map<THREE.Texture, Kind>();
+/** Bilder, die zu einer Map gehören (Flächen, Gegenstände): Auf der nächsten braucht sie die Grafikkarte nur, wenn sie dort vorkommen */
+const local = new Set<THREE.Texture>();
+const wanted = new Set<THREE.Texture>();
 
-/** Textur zum Packen anmelden (Bilder ohne Transparenz) */
-export function packLater(t: THREE.Texture, kind: Kind) {
+/** Textur zum Packen anmelden (Bilder ohne Transparenz). `ofMap` = nur packen, wenn die laufende Map sie benutzt */
+export function packLater(t: THREE.Texture, kind: Kind, ofMap = false) {
   waiting.set(t, waiting.get(t) === 'color' ? 'color' : kind);
+  if (ofMap) local.add(t);
 }
+/** Eine neue Map wird aufgebaut */
+export const packNewMap = () => wanted.clear();
+/** Die laufende Map benutzt diese Textur */
+export const packWanted = (t: THREE.Texture) => void wanted.add(t);
 /** Alle Bilder eines Materials anmelden */
-export function packMaterial(m: THREE.Material | THREE.Material[]) {
+export function packMaterial(m: THREE.Material | THREE.Material[], ofMap = false) {
   for (const x of Array.isArray(m) ? m : [m]) {
     if (x.transparent || x.alphaTest > 0) continue;
-    for (const [k, t] of Object.entries(x)) if ((t as THREE.Texture | null)?.isTexture && k !== 'envMap' && k !== 'alphaMap') packLater(t as THREE.Texture, k === 'normalMap' ? 'normal' : 'color');
+    for (const [k, t] of Object.entries(x)) if ((t as THREE.Texture | null)?.isTexture && k !== 'envMap' && k !== 'alphaMap') packLater(t as THREE.Texture, k === 'normalMap' ? 'normal' : 'color', ofMap);
   }
 }
-export function packModel(o: THREE.Object3D) {
-  o.traverse((c) => (c as THREE.Mesh).isMesh && packMaterial((c as THREE.Mesh).material));
+export function packModel(o: THREE.Object3D, ofMap = false) {
+  o.traverse((c) => (c as THREE.Mesh).isMesh && packMaterial((c as THREE.Mesh).material, ofMap));
+}
+/** Alle Texturen, die an Materialien dieser Szene hängen */
+function texturesIn(scene: THREE.Object3D): Set<THREE.Texture> {
+  const out = new Set<THREE.Texture>();
+  scene.traverse((c) => {
+    const m = (c as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (m) for (const x of Array.isArray(m) ? m : [m]) for (const t of [...Object.values(x), ...((x.userData.tex as THREE.Texture[] | undefined) ?? [])]) if ((t as THREE.Texture | null)?.isTexture) out.add(t as THREE.Texture);
+  });
+  return out;
 }
 
 /** BC5 speichert nur x und y: Die dritte Achse wird überall ausgerechnet (bei Einheitsvektoren dasselbe Ergebnis) */
@@ -183,10 +200,14 @@ export class TexPacker {
     return this.fmt !== null || forced('hd');
   }
 
-  /** Packt alles Angemeldete, das fertig geladen ist; gibt zwischendurch Zeit ab, damit der Ladebildschirm weiterläuft */
-  async run(alive: () => boolean = () => true): Promise<void> {
+  /**
+   * Packt alles Angemeldete, das fertig geladen ist; gibt zwischendurch Zeit ab, damit der Ladebildschirm weiterläuft.
+   * Bilder früherer Maps bleiben liegen, wenn sie in `scene` nicht vorkommen.
+   */
+  async run(alive: () => boolean = () => true, scene?: THREE.Object3D): Promise<void> {
     if (!this.fmt) return;
-    const todo = [...waiting].filter(([t]) => !this.done.has(t) && this.ready(t));
+    const here = scene ? texturesIn(scene) : null;
+    const todo = [...waiting].filter(([t]) => !this.done.has(t) && this.ready(t) && (!here || !local.has(t) || wanted.has(t) || here.has(t)));
     // Texturobjekte mit demselben Bild teilen sich in three.js eine Textur auf der Grafikkarte: gemeinsam umstellen
     const groups = new Map<unknown, [THREE.Texture, Kind][]>();
     for (const e of todo) groups.set(e[0].source, [...(groups.get(e[0].source) ?? []), e]);

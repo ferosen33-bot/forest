@@ -162,27 +162,61 @@ describe('Wettkampf-Profil', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('halbiert 2048er-Bilder und stellt sie wieder her', async () => {
     vi.resetModules();
-    const draw = vi.fn();
-    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: draw }) }) });
-    const A = await import('../src/game/render/assets');
-    const T = await import('three');
+    const draw = vi.fn(),
+      tone: string[] = [];
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: draw, fillRect: () => undefined, set fillStyle(c: string) { tone.push(c); } }) }) });
     const jobs: (() => void)[] = [];
-    vi.spyOn(T.TextureLoader.prototype, 'load').mockImplementation((url: string, ok?: (t: THREE.Texture<HTMLImageElement>) => void) => {
-      const t = new T.Texture<HTMLImageElement>();
-      jobs.push(() => ((t.image = { width: url.includes('klein') ? 1024 : 2048, height: url.includes('klein') ? 1024 : 2048 } as HTMLImageElement), ok?.(t)));
-      return t;
-    });
+    vi.stubGlobal(
+      'Image',
+      class {
+        width = 0;
+        height = 0;
+        onload?: () => void;
+        set src(url: string) {
+          jobs.push(() => ((this.width = this.height = url.includes('klein') ? 1024 : 2048), this.onload?.()));
+        }
+      },
+    );
+    const A = await import('../src/game/render/assets');
     A.setTextureDetail(false);
-    const big = A.loadTexture('a_col.jpg', true),
+    const big = A.loadTexture('textures/pavement_col.jpg', true),
       small = A.loadTexture('klein_col.jpg', true);
-    jobs.forEach((j) => j());
     const w = (t: THREE.Texture) => (t.image as { width: number }).width;
-    expect([w(big), w(small)]).toEqual([1024, 1024]);
+    // bis die Bilder da sind: ein Bildpunkt in der mittleren Farbe statt Schwarz
+    expect([w(big), w(small)]).toEqual([1, 1]);
+    expect(tone[0]).toBe('rgb(127,116,102)');
+    const gone = vi.fn();
+    big.addEventListener('dispose', gone);
+    await vi.waitFor(() => expect(jobs).toHaveLength(2));
+    jobs.forEach((j) => j());
+    await vi.waitFor(() => expect([w(big), w(small)]).toEqual([1024, 1024]));
+    expect(gone).toHaveBeenCalledTimes(1); // neue Größe, neuer Speicherplatz
     expect(draw).toHaveBeenCalledTimes(1);
     A.setTextureDetail(true);
     expect([w(big), w(small)]).toEqual([2048, 1024]);
     A.setTextureDetail(false);
     expect(w(big)).toBe(1024);
-    vi.restoreAllMocks();
+  });
+});
+
+describe('Kartenwechsel', () => {
+  it('packt Bilder einer früheren Map nur, wenn die laufende sie benutzt', async () => {
+    const { gl } = fakeGl(true),
+      { r } = fakeRenderer(gl);
+    const T = await import('../src/game/render/texPack');
+    const [old, both, used, always] = [picture(), picture(), picture(), picture()];
+    for (const t of [old, both, used]) T.packLater(t, 'color', true);
+    T.packLater(always, 'color');
+    T.packNewMap();
+    T.packWanted(both);
+    const under = new THREE.MeshStandardMaterial();
+    under.userData.tex = [used];
+    const scene = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), under));
+    const packer = new T.TexPacker(r);
+    await packer.run(() => true, scene);
+    expect(packer.stats.count).toBe(3);
+    T.packWanted(old);
+    await packer.run(() => true, scene);
+    expect(packer.stats.count).toBe(4);
   });
 });

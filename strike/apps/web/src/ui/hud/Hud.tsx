@@ -943,6 +943,25 @@ export function ConnBanner({ game }: { game: Game }) {
   );
 }
 
+/** Fortschritt beim Laden, gezählt in Dateien */
+export function LoadBar({ game }: { game: Game }) {
+  const share = useHud(game.hud, (s) => s.loadShare);
+  return (
+    <div className="loading-bar" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <div style={{ width: `${share * 100}%` }} />
+    </div>
+  );
+}
+function Loading({ game }: { game: Game }) {
+  const mapName = useHud(game.hud, (s) => s.mapName);
+  return (
+    <div className="loading" data-testid="loading">
+      <div>Lade {mapName || 'Map'} …</div>
+      <LoadBar game={game} />
+    </div>
+  );
+}
+
 export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
   const s = useSettings();
@@ -956,7 +975,6 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const nadeMenu = useHud(game.hud, (x) => x.nadeMenu);
   const result = useHud(game.hud, (x) => x.result);
   const loading = useHud(game.hud, (x) => x.loading);
-  const mapName = useHud(game.hud, (x) => x.mapName);
   const bench = useHud(game.hud, (x) => x.bench);
   const replay = useHud(game.hud, (x) => x.replay);
   const keys = s.keys;
@@ -964,9 +982,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
     return (
       <div className="hud">
         {loading && (
-          <div className="loading" data-testid="loading">
-            <div>Lade {mapName || 'Map'} …</div>
-          </div>
+          <Loading game={game} />
         )}
         <BenchOverlay game={game} bench={bench} />
       </div>
@@ -974,9 +990,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   return (
     <div className={replay ? 'hud replaying' : 'hud'}>
       {loading && (
-        <div className="loading" data-testid="loading">
-          <div>Lade {mapName || 'Map'} …</div>
-        </div>
+        <Loading game={game} />
       )}
       <Overlays game={game} />
       {aims && !scoped && (

@@ -79,6 +79,8 @@ export interface HudState {
   status: ConnStatus;
   statusMsg: string;
   loading: boolean;
+  /** Anteil der geladenen Dateien (0–1) */
+  loadShare: number;
   /** Leistungstest: Fortschritt und Ergebnis (null = kein Test) */
   bench: { progress: number; phase: 'warmup' | 'run' | 'done'; result: import('./benchmark').BenchResult | null } | null;
   offline: boolean;
@@ -193,6 +195,7 @@ export const initialHud = (): HudState => ({
   status: 'connecting',
   statusMsg: '',
   loading: true,
+  loadShare: 0,
   bench: null,
   offline: false,
   replay: false,

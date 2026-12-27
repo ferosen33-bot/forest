@@ -6,7 +6,7 @@ import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { useSettings } from '../../settings';
 import { Wordmark } from '../brand';
-import { Chat, ConnBanner, PerfNet, useTicker } from '../hud/Hud';
+import { Chat, ConnBanner, LoadBar, PerfNet, useTicker } from '../hud/Hud';
 import { Minimap } from '../hud/Minimap';
 import { IdleWarning } from '../hud/Vote';
 
@@ -26,7 +26,7 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
       {loading && (
         <div className="loading hub-loading" data-testid="loading">
           <Wordmark big />
-          <div className="hub-loading-bar" />
+          <LoadBar game={game} />
           <div>SIGNAL BAY wird geladen …</div>
         </div>
       )}

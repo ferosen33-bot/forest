@@ -1,6 +1,6 @@
 import { MATERIALS, type MaterialId, type RadioId, type SurfaceClass, type ThemeId, type WeaponDef } from '@strike/shared';
 import { settings } from '../../settings';
-import { assetUrl } from '../render/assets';
+import { getBuffer } from '../render/download';
 import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
 import { MUSIC, RADIO_TEXT, RADIO_VOICES } from './radioManifest.gen';
 import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
@@ -309,8 +309,7 @@ export class AudioEngine {
     }
     if (this.menu || this.menuLoading) return;
     this.menuLoading = true;
-    void fetch(assetUrl(MUSIC.menu.file))
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    void getBuffer(MUSIC.menu.file, { later: true })
       .then((b) => this.ctx!.decodeAudioData(b))
       .then((buf) => {
         this.menuLoading = false;
@@ -451,8 +450,7 @@ export class AudioEngine {
   }
 
   private loadSample(f: string): Promise<void> {
-    return fetch(assetUrl(f))
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    return getBuffer(f, { later: true })
       .then((b) => this.ctx!.decodeAudioData(b))
       .then((buf) => void this.buffers.set(f, buf))
       .catch((e: unknown) => console.warn('Sound nicht geladen:', f, e));
