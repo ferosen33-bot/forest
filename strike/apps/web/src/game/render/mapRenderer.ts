@@ -50,14 +50,13 @@ import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL, type FacadePane } from './facades';
 import type { PanePlane } from './glass';
 import { buildDecals } from './decals';
-import { hedgeMaterial } from './hedge';
+import { hedgeGeometry, hedgeMaterial, leafMaterial } from './hedge';
 import { planFlora } from './flora';
 import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { Snowstorm } from './snowstorm';
 import { ZeEventFx } from './zeEvents';
 import { buildSiteHolo, holoFloorEmblem, softPulse } from './holo';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export { THEMES, themeFor, type ThemeDef } from './themes';
 
@@ -1155,17 +1154,21 @@ export class MapRenderer {
         add(kind, new THREE.Matrix4().compose(V(d.pos.x, d.pos.y, d.pos.z), q, V(sx / a.size.x, sy / a.size.y, sz / a.size.z)));
         // Pflanzkübel bepflanzen: geschnittene Buchs-Hecke (prozedural, rein optisch, 0,3 m über dem Kübelrand,
         // damit Laub keine Spieler verdeckt, die man nicht treffen kann)
-        if (kind === 'planter') hedges.push(new THREE.Matrix4().compose(V(d.pos.x, d.pos.y + sy - 0.04, d.pos.z), q, V(sx - 0.1, 0.34, sz - 0.08)));
+        if (kind === 'planter') hedges.push(new THREE.Matrix4().compose(V(d.pos.x, d.pos.y + sy - 0.04, d.pos.z), q, V(1, 1, 1)));
       }
       if (hedges.length) {
-        const im = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.12).translate(0, 0.5, 0), hedgeMaterial(), hedges.length);
-        hedges.forEach((m, i) => im.setMatrixAt(i, m));
-        im.instanceMatrix.needsUpdate = true;
-        im.computeBoundingSphere();
-        im.castShadow = im.receiveShadow = true;
-        im.name = 'hedges';
-        this.group.add(im);
-        this.disposables.push(im.geometry);
+        const [sx, , sz] = STREET_PROPS.planter;
+        const { core, leaves } = hedgeGeometry(sx - 0.1, 0.34, sz - 0.08);
+        for (const [g, m, name] of [[core, hedgeMaterial(), 'hedges'], [leaves, leafMaterial(), 'hedges:leaf']] as const) {
+          const im = new THREE.InstancedMesh(g, m, hedges.length);
+          hedges.forEach((x, i) => im.setMatrixAt(i, x));
+          im.instanceMatrix.needsUpdate = true;
+          im.computeBoundingSphere();
+          im.castShadow = im.receiveShadow = true;
+          im.name = name;
+          this.group.add(im);
+          this.disposables.push(g);
+        }
       }
       // Laternen: Mast steht in der Kollisionsbox (0,24 × 4,2 m).
       // Near-Future: schlanke Stele mit LED-Halo-Ring (prozedural, alle Laternen in wenigen Meshes)
@@ -1986,8 +1989,10 @@ export class MapRenderer {
               `#include <beginnormal_vertex>
               objectNormal.x -= cos(position.x * 2.6 - uWindT * 3.1 + ${ph.toFixed(2)}) * 0.2;`,
             );
+          // beidseitig bedruckt: von hinten stünde die Schrift sonst spiegelverkehrt
+          if (d.text) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y));');
         };
-        clothMat.customProgramCacheKey = () => 'bannerWind';
+        clothMat.customProgramCacheKey = () => `bannerWind${ph.toFixed(2)}:${size.y}:${d.text ? 1 : 0}`;
         const cloth = new THREE.Mesh(geo, clothMat);
         cloth.userData.dynamic = true;
         g.add(cloth);

@@ -1,3 +1,4 @@
+import { hedgeGeometry } from '../src/game/render/hedge';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -190,5 +191,28 @@ describe('Böden', () => {
     for (const s of ['uniform sampler2D tWave', 'seaFar = smoothstep', 'vec2 seaS']) expect(sh.fragmentShader).toContain(s);
     animate(3);
     expect(sh.uniforms.uT.value).toBe(3);
+  });
+});
+
+describe('Hecke im Pflanzkübel', () => {
+  const { core, leaves } = hedgeGeometry(0.81, 0.34, 0.33);
+  it('besteht aus vielen einzelnen Blättern, die höchstens 3 cm überstehen (kein Versteck)', () => {
+    leaves.computeBoundingBox();
+    const b = leaves.boundingBox!;
+    expect(leaves.getAttribute('position').count / 6).toBeGreaterThan(700);
+    expect(leaves.getAttribute('position').count / 3).toBeLessThan(3000);
+    expect(Math.max(b.max.x, -b.min.x)).toBeLessThan(0.405 + 0.03);
+    expect(Math.max(b.max.z, -b.min.z)).toBeLessThan(0.165 + 0.03);
+    expect(b.max.y).toBeLessThan(0.34 + 0.03);
+  });
+  it('hat Farben und Normalen für jedes Blatt und einen kleineren Kern', () => {
+    const c = leaves.getAttribute('color');
+    let g = 0;
+    for (let i = 0; i < c.count; i++) g += Number(c.getY(i) > c.getX(i) && c.getY(i) > c.getZ(i));
+    expect(g).toBe(c.count);
+    expect([...leaves.getAttribute('normal').array].every(Number.isFinite)).toBe(true);
+    core.computeBoundingBox();
+    expect(core.boundingBox!.max.x).toBeLessThan(0.38);
+    expect(core.boundingBox!.min.y).toBeCloseTo(0, 6);
   });
 });

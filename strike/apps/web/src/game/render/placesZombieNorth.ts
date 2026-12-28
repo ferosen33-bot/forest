@@ -79,7 +79,8 @@ const stationfront: Draw = (k) => {
   // Fenster und Portal: leuchtende Bögen mit Sprossen
   const opening = (x: number, y: number, w: number, h: number, col: Col, lit: number) => {
     k.slab('sandstone', arch(w + 0.36, h + 0.18), x, y, 0.2, 0.1, SAND);
-    k.slab('glow', arch(w, h), x, y, 0.302, 0.006, col, lit);
+    k.slab('innen', arch(w, h), x, y, 0.302, 0.004, col, lit * 1.9);
+    k.slab('glass', arch(w, h), x, y, 0.312, 0.004, 0xd8ecf0);
     for (let i = -1; i <= 1; i++) k.box('blech', x + (i * w) / 4, y, 0.325, 0.05, i ? h - w * 0.07 - 0.12 : h, 0.03, CAST);
     for (const yy of [0.33, 0.66]) k.box('blech', x, y + h * yy, 0.325, w, 0.05, 0.03, CAST);
     k.box('sandstone', x, y - 0.1, 0.3, w + 0.5, 0.1, 0.26, SAND);

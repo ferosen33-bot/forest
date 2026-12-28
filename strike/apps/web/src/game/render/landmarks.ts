@@ -37,6 +37,60 @@ function farFog<T extends THREE.Material>(m: T, k: number): T {
   return m;
 }
 
+/**
+ * Bauteile der Wahrzeichen aus Platten statt aus einer Farbe: Stöße, von Platte zu Platte anderer Ton, Laufspuren unter
+ * Kanten, Rost und Schmutz. Maße in Metern aus der Lage am Bauwerk (die Bauteile haben keine Bildkoordinaten); was
+ * feiner als ein Bildpunkt wäre, blendet sich aus. `wear` 0 = sauber … 1 = stark verwittert.
+ */
+function plated(m: THREE.MeshStandardMaterial, k: number, wear: number): THREE.MeshStandardMaterial {
+  farFog(m, k);
+  const fog = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    fog(s, r);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLmP;\nvarying vec3 vLmN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmP = position;\nvLmN = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vLmP;
+varying vec3 vLmN;
+float lmH(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float lmV(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lmH(i), lmH(i + vec2(1, 0)), f.x), mix(lmH(i + vec2(0, 1)), lmH(i + vec2(1, 1)), f.x), f.y); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec3 lmA = abs(vLmN);
+  float lmTop = smoothstep(0.55, 0.85, lmA.y);
+  vec2 lmU = lmA.y > 0.75 ? vLmP.xz : lmA.x > lmA.z ? vLmP.zy : vLmP.xy;
+  vec2 lmW = max(fwidth(lmU), vec2(1e-4));
+  float lmPx = max(lmW.x, lmW.y);
+  // Platten 3,2 × 1,9 m im Verband
+  vec2 lmC = lmU / vec2(3.2, 1.9);
+  lmC.x += 0.5 * mod(floor(lmC.y), 2.0);
+  vec2 lmE = (0.5 - abs(fract(lmC) - 0.5)) * vec2(3.2, 1.9);
+  float lmS = max(1.0 - smoothstep(0.02, 0.03 + lmW.x, lmE.x), 1.0 - smoothstep(0.02, 0.03 + lmW.y, lmE.y)) * min(1.0, 0.05 / lmPx + 0.35);
+  float lmT = lmH(floor(lmC) + 7.0) - 0.5;
+  float lmG = lmV(lmU * 0.21) * 0.6 + lmV(lmU * 0.83 + 5.0) * 0.4;
+  float lmF = mix(0.5, lmV(lmU * 5.0), 1.0 - smoothstep(0.08, 0.25, lmPx));
+  // Laufspuren: schmal in der Breite, lang in der Höhe
+  float lmR = smoothstep(0.52, 0.86, lmV(vec2(lmU.x * 1.9, lmU.y * 0.16))) * (1.0 - lmTop);
+  diffuseColor.rgb *= 1.0 + lmT * 0.13 + (lmG - 0.5) * 0.32 + (lmF - 0.5) * 0.12;
+  diffuseColor.rgb *= 1.0 - lmS * 0.42 * (1.0 - 0.6 * lmTop);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.5, 0.4), lmR * ${(0.75 * wear).toFixed(3)});
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.085, 0.035), smoothstep(0.66, 0.8, lmG + (lmF - 0.5) * 0.35) * ${(0.8 * wear).toFixed(3)});
+}`,
+      );
+  };
+  const key = 'landmark' + k.toFixed(3) + ':' + wear.toFixed(2);
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+
 /** Sammelt Teilgeometrien je Material und fasst sie zu einem Mesh zusammen (wenige Draw Calls). */
 class Kit {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -211,17 +265,7 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
   const geos: THREE.BufferGeometry[] = [];
   const texs: THREE.Texture[] = [];
   const M = <T extends THREE.Material>(m: T) => (mats.push(m), m);
-  const std = (color: number, rough: number, metal = 0) =>
-    M(
-      farFog(
-        new THREE.MeshStandardMaterial({
-          color,
-          roughness: rough,
-          metalness: metal,
-        }),
-        fogK,
-      ),
-    );
+  const std = (color: number, rough: number, metal = 0, wear = 0.45) => M(plated(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }), fogK, wear));
   const anims: ((t: number) => void)[] = [];
   const kit = new Kit();
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -546,11 +590,12 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     for (let i = 0; i < 5; i++) kit.add(frame, new THREE.TorusGeometry(4, 0.2, 5, 20, Math.PI).rotateY(Math.PI / 2), [5 + i * 2.5, 4.5, -4]);
   } else if (theme === 'arctic') {
     r = 75;
-    const hullRed = std(0x8f231c, 0.55, 0.25);
-    const white = std(0xe6e7e2, 0.6, 0.1);
-    const dark = std(0x1a2028, 0.4, 0.5);
-    const yellow = std(0xd4a224, 0.6, 0.2);
-    const snow = std(0xf2f6fa, 0.95);
+    const hullRed = std(0x8f231c, 0.6, 0.15, 0.9);
+    const white = std(0xb9bdba, 0.7, 0, 0.6);
+    const dark = std(0x1a2028, 0.4, 0.3, 0.2);
+    const yellow = std(0xb07a18, 0.7, 0, 0.55);
+    const orange = std(0xb8481a, 0.65, 0, 0.3);
+    const snow = M(farFog(new THREE.MeshStandardMaterial({ color: 0xd4dbe2, roughness: 0.95 }), fogK));
     const ice = M(
       farFog(
         new THREE.MeshStandardMaterial({
@@ -591,7 +636,56 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
     ship.add(white, new THREE.BoxGeometry(24, 6, 15), [-28, 20.5, 0]);
     ship.add(white, new THREE.BoxGeometry(14, 4.5, 22), [-24, 25.7, 0]);
     ship.add(dark, new THREE.BoxGeometry(14.2, 1.6, 22.2), [-24, 26.2, 0]);
-    ship.add(dark, new THREE.BoxGeometry(32.2, 1.1, 17.2), [-30, 15, 0]);
+    // Fenster einzeln statt als Band, Türen, Relings, Rettungsboote, Lüfter und Leitern
+    const glass = M(farFog(new THREE.MeshStandardMaterial({ color: 0x0c1218, roughness: 0.12, metalness: 0.2 }), fogK));
+    for (const [cx, w, d, y, n, m] of [
+      [-30, 32, 17, 15.2, 13, 6],
+      [-30, 32, 17, 11.8, 13, 6],
+      [-28, 24, 15, 21.2, 9, 5],
+    ] as const) {
+      for (let i = 0; i < n; i++)
+        for (const s of [-1, 1]) {
+          const x = cx - w / 2 + (w * (i + 0.5)) / n;
+          ship.add(dark, new THREE.BoxGeometry(1.25, 1.35, 0.1), [x, y, s * (d / 2 + 0.02)]);
+          ship.add(glass, new THREE.BoxGeometry(0.95, 1.05, 0.14), [x, y, s * (d / 2 + 0.03)]);
+        }
+      for (let i = 0; i < m; i++)
+        for (const s of [-1, 1]) {
+          const z = -d / 2 + (d * (i + 0.5)) / m;
+          ship.add(dark, new THREE.BoxGeometry(0.1, 1.35, 1.25), [cx + s * (w / 2 + 0.02), y, z]);
+          ship.add(glass, new THREE.BoxGeometry(0.14, 1.05, 0.95), [cx + s * (w / 2 + 0.03), y, z]);
+        }
+    }
+    const rail = (x0: number, x1: number, y: number, z0: number, z1: number) => {
+      for (const h of [0.55, 1.1]) ship.pipe(white, V(x0, y + h, z0), V(x1, y + h, z1), 0.045, 5);
+      const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 2));
+      for (let i = 0; i <= n; i++) ship.pipe(white, V(x0 + ((x1 - x0) * i) / n, y, z0 + ((z1 - z0) * i) / n), V(x0 + ((x1 - x0) * i) / n, y + 1.1, z0 + ((z1 - z0) * i) / n), 0.05, 5);
+    };
+    for (const [cx, w, d, y] of [
+      [-30, 32, 17, 18.1],
+      [-28, 24, 15, 23.9],
+      [-24, 14, 22, 28.3],
+    ] as const) {
+      for (const s of [-1, 1]) rail(cx - w / 2, cx + w / 2, y, (s * d) / 2, (s * d) / 2), rail(cx + (s * w) / 2, cx + (s * w) / 2, y, -d / 2, d / 2);
+    }
+    for (const s of [-1, 1]) {
+      rail(-55, 24, 9.4, s * 10.2, s * 10.2);
+      for (const x of [-41, -33]) {
+        ship.add(orange, new THREE.CapsuleGeometry(1.25, 4.6, 5, 12).rotateZ(Math.PI / 2), [x, 19.9, s * 9.1]);
+        ship.add(white, new THREE.CapsuleGeometry(1.27, 4.6, 4, 12).rotateZ(Math.PI / 2), [x, 19.65, s * 9.1], [0, 0, 0], [1, 0.5, 1]);
+        for (const q of [-2.2, 2.2]) ship.pipe(yellow, V(x + q, 18, s * 7.4), V(x + q, 22.3, s * 8.9), 0.14, 6);
+      }
+      ship.add(dark, new THREE.BoxGeometry(1.2, 2.3, 0.12), [-16.2, 10.9, s * 8.3]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = -14 + rnd(i, 21) * 34;
+      ship.add(i % 2 ? white : yellow, new THREE.CylinderGeometry(0.6, 0.6, 1.8, 12), [x, 10.4, (rnd(i, 22) - 0.5) * 12]);
+      ship.add(snow, new THREE.CylinderGeometry(0.8, 0.8, 0.35, 12), [x, 11.4, (rnd(i, 22) - 0.5) * 12]);
+    }
+    // Ladeluken und Container an Deck
+    for (const x of [-4, 6]) ship.add(dark, new THREE.BoxGeometry(7, 1.2, 9), [x, 10, 0]);
+    ship.add(orange, new THREE.BoxGeometry(6, 2.6, 2.4), [15, 10.7, 3]);
+    ship.add(white, new THREE.BoxGeometry(6, 2.6, 2.4), [15, 10.7, -3]);
     for (const [y, w, d] of [
       [17.9, 32.4, 17.4],
       [23.65, 24.4, 15.4],
@@ -600,6 +694,9 @@ export function buildLandmark(theme: ThemeId, cx: number, cz: number, fogDensity
       ship.add(snow, new THREE.BoxGeometry(w, 0.5, d), [y === 17.9 ? -30 : y === 23.65 ? -28 : -24, y, 0]);
     ship.add(yellow, new THREE.BoxGeometry(7, 11, 6), [-40, 29, 0]);
     ship.add(dark, new THREE.BoxGeometry(7.2, 1.6, 6.2), [-40, 34.6, 0]);
+    ship.add(white, new THREE.BoxGeometry(7.12, 1.5, 6.12), [-40, 31.2, 0]);
+    for (const x of [-42, -40, -38]) ship.add(dark, new THREE.CylinderGeometry(0.55, 0.55, 2, 10), [x, 36.2, 0]);
+    for (const y of [25.5, 27.2, 28.9]) for (let i = 0; i < 4; i++) ship.add(dark, new THREE.BoxGeometry(1.3, 0.16, 6.16), [-42.4 + i * 1.6, y, 0]);
     // Mast, Radar, Kran am Bug
     ship.add(yellow, new THREE.CylinderGeometry(0.45, 0.6, 18, 8), [-20, 36.6, 0]);
     ship.add(yellow, new THREE.BoxGeometry(0.4, 0.4, 9), [-20, 40, 0]);

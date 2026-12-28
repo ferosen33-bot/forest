@@ -6,7 +6,7 @@ import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gard
 import { hedgeMaterial } from './hedge';
 import { grainOf, surfaceDetail } from './surfaceDetail';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
-import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
+import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, hallTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
 /**
  * Sammelt die Teile der unverwechselbaren Orte (places.ts) map-weit je Material und fasst sie zu je einem Mesh zusammen:
@@ -23,6 +23,7 @@ export type PlaceMat =
   | 'cloth' // Stoff, hängt still
   | 'wind' // Stoff, weht (uv.y = 1 oben fest … 0 unten)
   | 'glow' // selbst leuchtend, Farbe je Ecke
+  | 'innen' // Blick in eine Halle hinter einem Fenster (davor 'glass')
   | 'lit' // Leuchttafel aus dem Schilder-Atlas
   | 'print' // gedruckte Tafel aus dem Schilder-Atlas
   | 'zellige' // Mosaikfliesen
@@ -36,7 +37,7 @@ export type PlaceMat =
   | GardenMat // Wasser, Algen, Kuppelglas
   | 'glass';
 
-const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'leaf', ...GARDEN_MATS]);
+const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'innen', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'leaf', ...GARDEN_MATS]);
 /** Ohne eigenes Bild: bekommen die Oberfläche aus surfaceDetail.ts */
 const BARE = new Set<PlaceMat>(['plain', 'gloss', 'chrome', 'cloth']);
 export type Col = number | readonly [number, number, number];
@@ -85,6 +86,9 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
       break;
     case 'glow':
       m = new THREE.MeshBasicMaterial({ vertexColors: true });
+      break;
+    case 'innen':
+      m = new THREE.MeshBasicMaterial({ vertexColors: true, map: hallTexture() });
       break;
     case 'lit':
       m = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlasTexture(theme) });
@@ -174,7 +178,7 @@ export class PlaceKit {
   }
 
   private scale(mat: PlaceMat) {
-    return mat === 'zellige' || mat === 'kachel' ? 1.6 : mat === 'akustik' ? 2.4 : OWN.has(mat) ? 2 : matScale(mat as MaterialId);
+    return mat === 'zellige' || mat === 'kachel' ? 1.6 : mat === 'akustik' ? 2.4 : mat === 'innen' ? 4 : OWN.has(mat) ? 2 : matScale(mat as MaterialId);
   }
 
   /** Quader: Mitte x/z, Unterkante y; UVs in Metern der jeweiligen Oberfläche. `rot` dreht um die eigene Mitte. */
@@ -283,7 +287,7 @@ export class PlaceKit {
       for (const x of list) x.dispose();
       const m = new THREE.Mesh(g, placeMaterial(id, this.quality, this.theme));
       m.name = `brushes:place:${id}`;
-      const bright = id === 'glow' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy' || isGardenMat(id);
+      const bright = id === 'glow' || id === 'innen' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy' || isGardenMat(id);
       m.castShadow = !bright && id !== 'print';
       m.receiveShadow = !bright;
       if (id === 'dome') m.renderOrder = 1; // hinter allem anderen Durchsichtigen: die Kuppel umschließt es

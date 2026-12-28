@@ -614,7 +614,7 @@ float wSn = wNoise(vWPos * 1.7) * 0.5 + mix(0.5, wNoise(vWPos * 13.0), 1.0 - smo
 #if W_STEEL == 1
 vec3 wSc = vec3(0.19, 0.196, 0.201) * (0.72 + 0.56 * wSn);
 #else
-vec3 wSc = vec3(0.092, 0.094, 0.097) * (0.85 + 0.3 * wSn);
+vec3 wSc = vec3(0.135, 0.138, 0.143) * (0.85 + 0.3 * wSn);
 #endif
 if (wSteel > 0.0) {
   // Kratzer, Wischspuren und Narben aus dem Oberflächen-Blatt (surfaceDetail.ts), dazu großflächige Schmutzspuren
@@ -627,7 +627,7 @@ if (wSteel > 0.0) {
 #if W_STEEL == 1
   wSc *= max(0.0, 1.0 + wSv * 1.3);
 #else
-  wSc = mix(wSc, vec3(0.15, 0.145, 0.138), clamp((wSv - 0.09) * 1.5, 0.0, 0.6)) * (1.0 + min(wSv, 0.09) * 1.6);
+  wSc = mix(wSc, vec3(0.2, 0.194, 0.185), clamp((wSv - 0.09) * 1.5, 0.0, 0.6)) * (1.0 + min(wSv, 0.09) * 1.6);
 #endif
   wSc *= max(0.3, 1.0 + (wSb.r + wSb.g - 1.0) * 0.9);
 #if W_STEEL == 2
@@ -858,7 +858,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering15:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') + (under.anti ? 'a' : '') : ''}`;
+  m.customProgramCacheKey = () => `weathering16:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') + (under.anti ? 'a' : '') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */

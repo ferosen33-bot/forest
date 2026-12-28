@@ -8,20 +8,8 @@ const WHITE = 0xe8ecee,
   SIGNAL = 0xd2562a,
   PINK = 0xff44c8;
 
-/** Salatkopf: Blattrosette */
-function lettuce(k: PlaceKit, x: number, y: number, z: number, r: number, seed: number) {
-  const red = rnd(seed, 1) > 0.7;
-  const n = k.detail >= 0.5 ? 7 : 4;
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + rnd(seed, 2) * 6,
-      q = 0.35 + 0.65 * (1 - i / n);
-    const g = new THREE.SphereGeometry(r * 0.62, 5, 3, 0, Math.PI * 2, 0, 1.5);
-    g.scale(0.75, 0.3, 1).rotateX(-0.9 + q * 0.75).translate(0, r * (0.22 + 0.5 * (1 - q)), r * 0.55 * q).rotateY(a).translate(x, y, z);
-    k.add('plain', g, red ? 0x7a2a4a : i % 2 ? 0x5aa83c : 0x7cc450, 0.85 + 0.3 * rnd(seed, i, 3));
-  }
-}
-
-const growrack: Draw = (k, _d, seed) => {
+// Der Salat in Regalen und Beeten kommt aus flora.ts (echtes Modell)
+const growrack: Draw = (k) => {
   for (const x of [-1.27, 1.27]) for (const z of [-0.34, 0.34]) k.box('blech', x, 0, z, 0.05, 2.25, 0.05, WHITE);
   k.box('blech', 0, 0.05, -0.37, 2.5, 2.15, 0.012, 0xc8ccce);
   for (let l = 0; l < 3; l++) {
@@ -29,7 +17,6 @@ const growrack: Draw = (k, _d, seed) => {
     // Wanne mit Nährlösung, Töpfe, Pflanzen; darüber die Leuchten
     k.box('blech', 0, y, 0, 2.5, 0.1, 0.7, WHITE);
     k.box('plain', 0, y + 0.1, 0, 2.42, 0.006, 0.62, 0x2a201a);
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) lettuce(k, -1.07 + i * 0.306, y + 0.1, -0.16 + j * 0.33, 0.12 + 0.03 * rnd(seed, i * 7 + l, j), seed + i * 13 + j * 5 + l * 101);
     k.box('blech', 0, y + 0.6, 0, 2.5, 0.03, 0.5, 0xb8bcc0);
     for (const z of [-0.13, 0.13]) k.box('glow', 0, y + 0.578, z, 2.4, 0.022, 0.05, l === 1 ? 0xff7ae0 : PINK, 2.4);
   }
@@ -46,7 +33,6 @@ const growbed: Draw = (k, _d, seed) => {
     for (const z of [-1.94, -0.65, 0.65, 1.94]) k.box('wood', s * 0.605, 0, z, 0.03, 0.8, 0.08, DARKWOOD);
   }
   k.box('dirt', 0, 0.6, 0, 1.1, 0.13, 3.9, 0x7a6252);
-  for (let i = 0; i < 13; i++) for (let j = 0; j < 3; j++) lettuce(k, -0.34 + j * 0.34, 0.72, -1.76 + i * 0.293, 0.14 + 0.05 * rnd(seed, i, j), seed + i * 17 + j * 3);
   k.sign('print', 'greenhouse', 0.623, 0.42, 0, 1.3, 0.244, 1, Math.PI / 2);
   k.sign('print', 'greenhouse', -0.623, 0.42, 0, 1.3, 0.244, 1, -Math.PI / 2);
   // Pflanzenleuchte an Seilen

@@ -588,6 +588,43 @@ export function fabricTexture() {
   return t;
 }
 
+/**
+ * Blick durch ein Fenster in eine Halle, 4 × 4 m, Boden unten: Holztäfelung, Pfeiler, Bänke, Hängelampen. Absichtlich nur
+ * 128 Bildpunkte – hinter altem Glas ist alles weich. Wird mit der Raumhelligkeit multipliziert.
+ */
+export function hallTexture() {
+  const t = canvas('halle', 128, (c, w) => {
+    const m = w / 4; // Bildpunkte je Meter
+    const g = c.createLinearGradient(0, 0, 0, w);
+    for (const [at, col] of [[0, '#4a3c30'], [0.3, '#b49a7c'], [0.66, '#8f7658'], [0.7, '#4c3626'], [0.97, '#3a291d'], [1, '#241a14']] as const) g.addColorStop(at, col);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, w);
+    // Türen und Pfeiler an der Rückwand
+    fill(c, 'rgba(40,28,20,0.6)', 0.35 * m, 1.7 * m, 0.7 * m, 2.1 * m);
+    fill(c, 'rgba(40,28,20,0.6)', 2.75 * m, 1.7 * m, 0.7 * m, 2.1 * m);
+    fill(c, 'rgba(225,200,165,0.35)', 1.5 * m, 0.5 * m, 0.24 * m, 3.4 * m);
+    fill(c, 'rgba(225,200,165,0.35)', 3.75 * m, 0.5 * m, 0.24 * m, 3.4 * m);
+    for (let i = 0; i < 5; i++) fill(c, 'rgba(20,14,10,0.5)', i * 0.8 * m, 0, 0.1 * m, 0.45 * m);
+    // Bänke und Gepäck vor dem Fenster
+    fill(c, 'rgba(18,12,8,0.8)', 1.1 * m, 3.35 * m, 1.7 * m, 0.09 * m);
+    fill(c, 'rgba(18,12,8,0.7)', 1.1 * m, 3.05 * m, 1.7 * m, 0.08 * m);
+    for (const x of [1.15, 1.9, 2.7]) fill(c, 'rgba(18,12,8,0.8)', x * m, 3.05 * m, 0.06 * m, 0.85 * m);
+    fill(c, 'rgba(30,22,30,0.85)', 3.2 * m, 3.4 * m, 0.4 * m, 0.5 * m);
+    // Lampen mit Schein
+    for (const [x, y] of [[0.9, 1.15], [2.45, 0.95], [3.5, 1.3]]) {
+      const l = c.createRadialGradient(x * m, y * m, 0, x * m, y * m, 0.95 * m);
+      l.addColorStop(0, 'rgba(255,250,235,1)');
+      l.addColorStop(0.1, 'rgba(255,238,205,0.9)');
+      l.addColorStop(0.3, 'rgba(255,220,170,0.3)');
+      l.addColorStop(1, 'rgba(255,210,150,0)');
+      c.fillStyle = l;
+      c.fillRect((x - 1) * m, (y - 1) * m, 2 * m, 2 * m);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 /** Maschendraht: Rauten aus verdrilltem Draht auf durchsichtigem Grund, kachelbar (1 Kachel = 8 × 8 Maschen) */
 export function meshTexture() {
   const t = canvas('mesh', 512, (c, w) => {

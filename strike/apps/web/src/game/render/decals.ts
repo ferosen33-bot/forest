@@ -103,6 +103,10 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
     return true;
   };
 
+  /** Fahrbahn und nicht die Oberseite einer Deckung: in 1,5 m Abstand geht es zu mindestens drei Seiten eben weiter */
+  const street = (x: number, y: number, z: number) =>
+    [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].filter(([a, b]) => Math.abs((floorAt(W, buckets, x + a, z + b)?.y ?? 1e9) - y) < 0.3).length >= 3;
+
   // ------------------------------------------------------------ Boden: Raster mit Zufallsversatz
   const B = map.bounds;
   const step = 2.4;
@@ -132,6 +136,8 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
         continue;
       }
       if (!hard) continue;
+      const car = r < 0.07 || (r >= 0.26 && r < 0.305); // Öl, Reifenspuren, Kanaldeckel
+      if (car && !street(px, f.y, pz)) continue;
       if (r < 0.07) floor('oil', px, pz, 0.9 + rnd(h, 8) * 1.3, 0.9 + rnd(h, 9) * 1.1, rot, [dark, dark, dark, 0.75]);
       else if (r < 0.17) floor(rnd(h, 10) < 0.5 ? 'crack1' : 'crack2', px, pz, 1.4 + rnd(h, 11) * 1.4, 1.4 + rnd(h, 11) * 1.4, rot, [1, 1, 1, 0.85]);
       else if (r < 0.21 && map.theme !== 'arctic') floor('wet', px, pz, 1.2 + rnd(h, 12) * 1.6, 0.9 + rnd(h, 13) * 1.0, rot, [1, 1, 1, 0.5]);

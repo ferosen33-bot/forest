@@ -10,6 +10,12 @@ import * as THREE from 'three';
  * Was fest ist, stellt sich von selbst heraus: Alles unter `root` gilt zunächst als fest. Bewegt sich ein Teil oder wird
  * es ein- oder ausgeblendet (Tor, Lüfter), zählt es ab da zum Beweglichen, und der Speicher wird einmal erneuert.
  */
+/**
+ * Versatz der festen Schattenwerfer nach Neigung, in Bildpunkten der Schattenkarte: so weit streut die weiche Kante
+ * (Radius 2 und die Filterung der Grafikkarte). Ohne ihn sprenkeln besonnte Flächen sich selbst.
+ */
+const SLOPE = 3;
+
 interface Fixed {
   mesh: THREE.Mesh;
   at: Float32Array;
@@ -107,7 +113,12 @@ export class ShadowCache {
     });
     for (const f of this.fixed) f.mesh.castShadow = true;
     sm.needsUpdate = true;
-    this.original.call(sm, lights, this.root as THREE.Scene, camera);
+    const restore = this.outerFaces();
+    try {
+      this.original.call(sm, lights, this.root as THREE.Scene, camera);
+    } finally {
+      restore();
+    }
     for (const f of this.fixed) f.mesh.castShadow = false;
     for (const o of moving) o.castShadow = true;
     const map = this.sun.shadow.map as THREE.WebGLRenderTarget;
@@ -124,6 +135,27 @@ export class ShadowCache {
     this.copy(map, this.rt!);
     this.dirty = false;
     this.rebuilds++;
+  }
+
+  /**
+   * Feste Teile werfen Schatten mit ihrer besonnten Außenseite. Von sich aus zeichnet three.js nur die abgewandten
+   * Seiten: Bei einer Hauswand ist das die Innenseite des Zimmers, und an jeder Raumkante schien ein gut 10 cm breiter
+   * Streifen Sonne durch (so weit reichen Toleranz und weiche Kante).
+   */
+  private outerFaces() {
+    const mats = new Set<THREE.Material>();
+    for (const f of this.fixed) for (const m of Array.isArray(f.mesh.material) ? f.mesh.material : [f.mesh.material]) if (m.shadowSide === null && m.side === THREE.FrontSide) mats.add(m);
+    for (const m of mats) m.shadowSide = THREE.DoubleSide;
+    const gl = this.renderer.getContext(),
+      state = this.renderer.state;
+    // three.js schaltet den Versatz je Material wieder ab, wenn es ihn für eingeschaltet hält: Stand dort „aus“, im Treiber „an“
+    state.setPolygonOffset(true, SLOPE, 0);
+    state.disable(gl.POLYGON_OFFSET_FILL);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    return () => {
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      for (const m of mats) m.shadowSide = null;
+    };
   }
 
   private copy(from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget) {

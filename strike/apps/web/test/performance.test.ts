@@ -133,7 +133,14 @@ describe('Schatten-Zwischenspeicher', () => {
   const setup = () => {
     const drawn: string[][] = [];
     const log = { copies: 0, clears: 0 };
-    const gl = { READ_FRAMEBUFFER: 1, DRAW_FRAMEBUFFER: 2, DEPTH_BUFFER_BIT: 4, NEAREST: 8, blitFramebuffer: () => log.copies++ };
+    const offset = { state: false, driver: false };
+    const sides: Record<string, [THREE.Side | null, boolean]> = {};
+    const gl = {
+      READ_FRAMEBUFFER: 1, DRAW_FRAMEBUFFER: 2, DEPTH_BUFFER_BIT: 4, NEAREST: 8, POLYGON_OFFSET_FILL: 16,
+      blitFramebuffer: () => log.copies++,
+      enable: () => (offset.driver = true),
+      disable: () => (offset.driver = false),
+    };
     const scene = new THREE.Scene(),
       root = new THREE.Group(),
       sun = new THREE.DirectionalLight();
@@ -146,7 +153,13 @@ describe('Schatten-Zwischenspeicher', () => {
       setRenderTarget: () => undefined,
       initRenderTarget: () => undefined,
       properties: { get: () => ({}) },
-      state: { setScissorTest() {}, bindFramebuffer() {}, buffers: { depth: { setMask() {} } } },
+      state: {
+        setScissorTest() {},
+        bindFramebuffer() {},
+        buffers: { depth: { setMask() {} } },
+        setPolygonOffset: (on: boolean) => (offset.state = offset.driver = on),
+        disable: () => offset.state && (offset.state = offset.driver = false),
+      },
       shadowMap: {
         enabled: true,
         autoUpdate: true,
@@ -155,7 +168,12 @@ describe('Schatten-Zwischenspeicher', () => {
           sun.shadow.map ??= Object.assign(new THREE.WebGLRenderTarget(64, 64), { depthTexture: new THREE.DepthTexture(64, 64, THREE.UnsignedIntType) }) as never;
           r.clear();
           const l: string[] = [];
-          s.traverseVisible((o) => (o as THREE.Mesh).isMesh && o.castShadow && l.push(o.name));
+          s.traverseVisible((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh || !o.castShadow) return;
+            l.push(o.name);
+            sides[o.name] = [(m.material as THREE.Material).shadowSide, offset.driver];
+          });
           drawn.push(l.sort());
         },
       },
@@ -172,7 +190,7 @@ describe('Schatten-Zwischenspeicher', () => {
       drawn.length = 0;
       (r.shadowMap.render as (...a: unknown[]) => void)([sun], scene, new THREE.PerspectiveCamera());
     };
-    return { cache, frame, drawn, log, door, house, r };
+    return { cache, frame, drawn, log, door, house, player, r, sides, offset };
   };
 
   it('zeichnet Festes einmal und danach nur noch Bewegliches', () => {
@@ -202,6 +220,14 @@ describe('Schatten-Zwischenspeicher', () => {
     t.house.visible = false;
     t.frame();
     expect(t.drawn).toEqual([['tor'], ['spieler']]);
+  });
+  it('Mauern werfen Schatten mit der Außenseite: kein Sonnenstreifen an den Raumkanten', () => {
+    const t = setup();
+    t.frame();
+    expect(t.sides.haus).toEqual([THREE.DoubleSide, true]); // Außen- und Innenseite, nach Neigung versetzt
+    expect(t.sides.spieler).toEqual([null, false]); // Bewegliches wie bisher
+    expect((t.house.material as THREE.Material).shadowSide).toBeNull();
+    expect(t.offset).toEqual({ state: false, driver: false });
   });
   it('gibt den Renderer beim Verlassen unverändert zurück', () => {
     const t = setup();

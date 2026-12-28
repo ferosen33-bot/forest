@@ -35,6 +35,14 @@ describe('Boden- und Wand-Decals', () => {
       }
     });
 
+    it(`${info.id}: Kanaldeckel, Öl und Reifenspuren liegen auf der Straße, nicht auf Deckungen`, () => {
+      // Oberseite unter dem Motiv: Ein Quader, der ringsum keine 1,5 m weitergeht, ist eine Deckung
+      for (const d of decals.filter((d) => ['manhole', 'oil', 'skid'].includes(d.cell) && d.floorY! > 0.5)) {
+        const under = solids.filter((b) => Math.abs(b.max.y - d.floorY!) < 0.02 && d.c[0] > b.min.x && d.c[0] < b.max.x && d.c[2] > b.min.z && d.c[2] < b.max.z);
+        expect(under.some((b) => Math.min(b.max.x - b.min.x, b.max.z - b.min.z) > 1.5), `${d.cell} bei ${d.c.map((v) => v.toFixed(1))}`).toBe(true);
+      }
+    });
+
     it(`${info.id}: hinter Schaltkästen, Rohren und Leuchten klebt nichts; das meiste bleibt`, () => {
       const boxes = plan.boxes,
         left = uncovered(decals, boxes);

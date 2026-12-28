@@ -19,6 +19,7 @@ export const PLANTS = {
   taro: [1.0, 1.15], alocasia: [0.8, 1.35], bromeliad: [0.23, 0.42],
   ivy: [1.0, 2.4],
   lettuce: [0.18, 0.2],
+  salad: [0.18, 0.2],
 } as const satisfies Record<string, readonly [number, number]>;
 export type PlantId = keyof typeof PLANTS;
 
@@ -33,7 +34,7 @@ export function planFlora(map: MapDef, detail: number, houses: readonly HousePar
   const thick = detail >= 0.5 ? 1 : 0.5;
   const rnd = (...k: number[]) => (hash32(...(k.map((v) => Math.round(v * 10)) as [number, number, number])) % 10000) / 10000;
   const put = (p: PlantId, x: number, y: number, z: number, yaw: number, scale: number, o: Partial<TreeSpot> = {}) =>
-    out.push({ id: `flora/${p}`, x, y, z, yaw, scale, area: Math.hypot(x, z) < 27 ? 'dome' : x < 0 ? 'west' : 'ost', ...o });
+    out.push({ id: p === 'salad' ? p : `flora/${p}`, x, y, z, yaw, scale, area: Math.hypot(x, z) < 27 ? 'dome' : x < 0 ? 'west' : 'ost', ...o });
   /** auf Höhe `max` begrenzt */
   const low = (p: PlantId, x: number, y: number, z: number, seed: number, max: number) => put(p, x, y, z, seed * 6.28, Math.min(1.15, max / PLANTS[p][1]) * (0.8 + 0.2 * rnd(x, z, 5)));
 
@@ -125,6 +126,22 @@ export function planFlora(map: MapDef, detail: number, houses: readonly HousePar
               o = s * (l / 2 - 0.2);
             put('ivy', x + c * u + q * o, y + h + 0.02, z - q * u + c * o, yaw + (s > 0 ? 0 : Math.PI), 0.72, { tall: (h - 0.55) / (PLANTS.ivy[1] * 0.72) });
           }
+        break;
+      }
+      case 'growrack':
+      case 'growbed': {
+        // Gewächshaus auf Frostline: dasselbe Salatmodell als eigene kleine Datei (tools/assets/split_plant.py)
+        const c = Math.cos(d.yaw ?? 0),
+          s = Math.sin(d.yaw ?? 0),
+          bed = d.kind === 'growbed';
+        for (let l = 0; l < (bed ? 1 : 3); l++)
+          for (let j = 0; j < (bed ? 3 : 2); j++)
+            for (let i = 0, N = Math.round((bed ? 13 : 8) * (thick < 1 ? 0.6 : 1)); i < N; i++) {
+              const t = ((i + 0.5) / N - 0.5) * (bed ? 3.8 : 2.44) + (rnd(n, i, j + l * 9) - 0.5) * 0.04,
+                r = (bed ? -0.34 : -0.16) + j * (bed ? 0.34 : 0.33);
+              const [u, w] = bed ? [r, t] : [t, r];
+              put('salad', x + u * c + w * s, y + (bed ? 0.72 : 0.38 + l * 0.68), z - u * s + w * c, rnd(n, i, j + l * 7) * 6.28, (bed ? 1.05 : 0.82) + 0.3 * rnd(n, i, j + l * 5), { tint: LETTUCE[(bed ? j + n : l + n) % 4] });
+            }
         break;
       }
       case 'hydrorack':
