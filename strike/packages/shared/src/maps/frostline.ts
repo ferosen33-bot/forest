@@ -23,10 +23,10 @@ export function buildFrostline() {
     { x0: -16, z0: -24, x1: 16, z1: 24, mat: 'snow' }, // Innenhof (Mid)
     { x0: -28, z0: -32, x1: -16, z1: -20, roof: 4.4, roofMat: 'metal_dark', mat: 'metal_grate' }, // Generatorraum
     { x0: -30, z0: 40, x1: -16, z1: 48, mat: 'snow' }, // Tunnelzugang
-    { x0: -16, z0: 40, x1: 46, z1: 48, roof: 3.2, roofMat: 'concrete_dark', mat: 'concrete' }, // Servicetunnel
-    { x0: 34, z0: 20, x1: 46, z1: 40, roof: 4.2, roofMat: 'concrete_dark', mat: 'tile' }, // Gewächshaus
+    { x0: -16, z0: 40, x1: 46, z1: 48, roof: 3.2, roofMat: 'concrete', mat: 'concrete' }, // Servicetunnel
+    { x0: 34, z0: 20, x1: 46, z1: 40, roof: 4.2, roofMat: 'concrete', mat: 'tile' }, // Gewächshaus
     { x0: 26, z0: -8, x1: 54, z1: 20, roof: UP + ROOM, roofMat: 'concrete', mat: 'tile', base: 'concrete', rise: 2 }, // B Labor
-    { x0: 16, z0: -4, x1: 26, z1: 6, roof: UP + ROOM, roofMat: 'concrete_dark', mat: 'concrete', base: 'concrete', rise: 2 }, // Korridor, darüber der Zugang zur Laborgalerie
+    { x0: 16, z0: -4, x1: 26, z1: 6, roof: UP + ROOM, roofMat: 'concrete', mat: 'concrete', base: 'concrete', rise: 2 }, // Korridor, darüber der Zugang zur Laborgalerie
     { x0: 28, z0: -58, x1: 56, z1: -40, mat: 'concrete' }, // CT-Spawn Kommandobunker-Vorplatz
     { x0: 40, z0: -40, x1: 52, z1: -8, roof: 6, roofMat: 'metal', mat: 'concrete_dark' }, // Hangar
     { x0: -32, z0: -58, x1: 28, z1: -50, mat: 'snow' }, // Ringstraße

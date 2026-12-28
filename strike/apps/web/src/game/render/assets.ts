@@ -200,7 +200,7 @@ export function loadTexture(path: string, srgb: boolean, anisotropy = 8): THREE.
     hit.anisotropy = Math.max(hit.anisotropy, anisotropy);
     return hit;
   }
-  const what = /([^/]+)_(col|nrm|nr|arm)\.jpg$/.exec(path);
+  const what = /([^/]+)_(col|nrm|nr|arm)\.(?:jpg|webp)$/.exec(path);
   const t = assetTexture(path, {
     srgb,
     anisotropy,

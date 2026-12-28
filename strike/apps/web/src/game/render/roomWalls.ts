@@ -8,7 +8,7 @@ import { indoorColor, isWall, type WallPlan } from './walls';
  * Verkleidung wechselt die Wand eines Zimmers mitten in der Fläche. Hier bekommt jede Raumseite eine dünne Putzfläche
  * von Boden bis Decke; alle Wände unter derselben Decke haben dieselbe Farbe. Nur Optik, 3 mm vor der Wand.
  */
-export const LINING: Partial<Record<ThemeId, MaterialId>> = { neon: 'plaster', garden: 'plaster_white' };
+export const LINING: Partial<Record<ThemeId, MaterialId>> = { neon: 'plaster', garden: 'plaster_white', desert: 'plaster', arctic: 'concrete', outbreak: 'plaster' };
 const STEP = 0.25;
 const OUT = 0.003;
 
@@ -28,6 +28,8 @@ export function planLinings(brushes: readonly Brush[], index: SolidIndex, theme:
   const roomOf = joinCeilings(brushes);
   for (const b of brushes) {
     if (!isWall(b) || b.shootThrough) continue;
+    // Holz- und Stahlstützen bleiben, wie sie sind
+    if (/^(wood|metal|oak|larch)/.test(b.mat) && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) <= 1.2) continue;
     for (const [ax, s] of [
       [0, 1],
       [0, -1],

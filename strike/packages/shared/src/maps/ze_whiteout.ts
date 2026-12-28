@@ -28,13 +28,13 @@ export function buildZeWhiteout() {
   b.def.storm = true;
   b.def.look = 'station';
   const areas: Area[] = [
-    { x0: 50, z0: -74, x1: 74, z1: -52, roof: 4.4, roofMat: 'concrete_dark', mat: 'tile' }, // Wohnmodul
+    { x0: 50, z0: -74, x1: 74, z1: -52, roof: 4.4, roofMat: 'concrete', mat: 'tile' }, // Wohnmodul
     { x0: -4, z0: -74, x1: 50, z1: -52, mat: 'snow' }, // Frachtfeld
     { x0: -42, z0: -74, x1: -4, z1: -46, mat: 'snow' }, // Weggabelung
-    { x0: -18, z0: -46, x1: -8, z1: 4, roof: 3.6, roofMat: 'concrete_dark', mat: 'metal_dark' }, // Versorgungstunnel
+    { x0: -18, z0: -46, x1: -8, z1: 4, roof: 3.6, roofMat: 'concrete', mat: 'concrete_dark' }, // Versorgungstunnel
     { x0: -42, z0: -46, x1: -30, z1: 4, mat: 'snow' }, // Eisschlucht
     { x0: -42, z0: 4, x1: -8, z1: 26, roof: 5.4, roofMat: 'metal_dark', mat: 'concrete' }, // Generatorhalle
-    { x0: -54, z0: 8, x1: -42, z1: 18, roof: 3.4, roofMat: 'concrete_dark', mat: 'metal_dark' }, // Schaltraum
+    { x0: -54, z0: 8, x1: -42, z1: 18, roof: 3.4, roofMat: 'concrete', mat: 'concrete_dark' }, // Schaltraum
     { x0: -28, z0: 26, x1: -20, z1: 32, mat: 'concrete' }, // Schleuse
     { x0: -28, z0: 32, x1: 4, z1: 42, mat: 'snow' }, // Windgasse
     { x0: 4, z0: -24, x1: 46, z1: 42, mat: 'snow' }, // Innenhof

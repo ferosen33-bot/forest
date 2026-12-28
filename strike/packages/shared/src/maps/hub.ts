@@ -54,8 +54,8 @@ export function buildHub() {
   plate(-34, 34, 34, 46, 0, 'pavement'); // Promenade
   plate(-26, -38, 26, -30, 0, 'terrazzo'); // Vorplatz der Arena
   plate(-26, -62, 26, -38, 3, 'terrazzo', 'concrete_dark'); // Terrasse der Arena
-  plate(26, -48, 54, -30, 0, 'concrete'); // Proving Grounds
-  plate(34, -30, 54, -24, 0, 'concrete');
+  plate(26, -48, 54, -30, 0, 'pavement'); // Proving Grounds
+  plate(34, -30, 54, -24, 0, 'pavement');
   plate(34, -24, 60, 18, 0, 'terrazzo'); // Terminal
   plate(34, 18, 60, 46, 0, 'terrazzo'); // Arsenal
   plate(-54, -48, -26, -30, 0, 'terrazzo'); // Ruhmeshalle
@@ -297,12 +297,12 @@ export function buildHub() {
   station({ id: 'info', panel: 'info', name: 'AUSKUNFT', hint: 'Was es hier gibt, Einstellungen und Mitwirkende', pos: V(5, 0, 36.6), yaw: 0, reach: [1.4, 1.1], color: HUB_COLOR.info, arrive: at(0, 0, 40, 0) });
 
   // ------------------------------------------------------------------ Oberer Rundweg: Terrasse → Terminal → Dach des Arsenals
-  b.stairs(15, -41.5, 20.4, -38.5, 3, AR, 'x', 1, 'metal_dark', 6);
+  b.stairs(15, -41.5, 20.4, -38.5, 3, AR, 'x', 1, 'terrazzo', 6);
   deck(20.4, -41.5, 40, -38.5, AR);
   deck(36, -38.5, 40, 22, AR);
   deck(40, 18.5, 44, 22, AR);
-  b.stairs(28, 8, 36, 11, 0, AR, 'x', 1, 'metal_dark', 16);
-  b.stairs(44, 18.5, 52, 21.5, 0, AR, 'x', -1, 'metal_dark', 16);
+  b.stairs(28, 8, 36, 11, 0, AR, 'x', 1, 'terrazzo', 16);
+  b.stairs(44, 18.5, 52, 21.5, 0, AR, 'x', -1, 'terrazzo', 16);
   rail('x', 20.4, 40, -41.4, AR);
   rail('x', 20.4, 36, -38.6, AR);
   rail('z', -38.6, 8, 36.1, AR);

@@ -15,11 +15,11 @@ const HP = { street: 950, metro: 950 };
 export function buildZeOutbreak() {
   const b = new MapBuilder({ id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', theme: 'outbreak', half: 80 });
   const areas: Area[] = [
-    { x0: -72, z0: 48, x1: -52, z1: 72, roof: 4.5, roofMat: 'concrete_dark', mat: 'tile' }, // Unterschlupf
+    { x0: -72, z0: 48, x1: -52, z1: 72, roof: 4.5, roofMat: 'concrete', mat: 'tile' }, // Unterschlupf
     { x0: -52, z0: 50, x1: 40, z1: 68, mat: 'asphalt' }, // Straße
     { x0: 40, z0: 28, x1: 72, z1: 68, mat: 'asphalt' }, // Parkplatz
     { x0: 56, z0: -30, x1: 72, z1: 28, roof: 4.6, roofMat: 'concrete', mat: 'tile' }, // U-Bahn
-    { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
+    { x0: 48, z0: -10, x1: 56, z1: 2, roof: 3.4, roofMat: 'concrete', mat: 'concrete_dark' }, // Stellwerk
     { x0: -12, z0: -72, x1: 72, z1: -30, mat: 'tile' }, // Platz
     { x0: -66, z0: -78, x1: -12, z1: -30, pit: 3.2 }, // Fluss
     { x0: -66, z0: -64, x1: -34, z1: -52, mat: 'asphalt' }, // Brücke

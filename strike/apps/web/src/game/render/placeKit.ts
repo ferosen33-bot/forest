@@ -4,6 +4,7 @@ import type { MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gardenMaterials';
 import { hedgeMaterial } from './hedge';
+import { grainOf, surfaceDetail } from './surfaceDetail';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
 import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
@@ -36,6 +37,8 @@ export type PlaceMat =
   | 'glass';
 
 const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'leaf', ...GARDEN_MATS]);
+/** Ohne eigenes Bild: bekommen die Oberfläche aus surfaceDetail.ts */
+const BARE = new Set<PlaceMat>(['plain', 'gloss', 'chrome', 'cloth']);
 export type Col = number | readonly [number, number, number];
 const rgb = (c: Col, k = 1): [number, number, number] => {
   if (typeof c !== 'number') return [c[0] * k, c[1] * k, c[2] * k];
@@ -61,6 +64,7 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
       break;
     case 'cloth':
       m = std({ roughness: 0.95, side: THREE.DoubleSide });
+      if (quality === 'high') surfaceDetail(m as THREE.MeshStandardMaterial, 'stoff');
       break;
     case 'wind':
       m = std({ roughness: 0.95, side: THREE.DoubleSide, map: clothTexture() });
@@ -102,6 +106,7 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
       break;
     case 'leaf':
       m = std({ roughness: 0.55, side: THREE.DoubleSide });
+      m.userData.smooth = true;
       break;
     case 'hedge':
       m = hedgeMaterial().clone();
@@ -162,6 +167,7 @@ export class PlaceKit {
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
     g.applyMatrix4(this.at);
+    if (BARE.has(mat)) grainOf(g);
     let l = this.lists.get(mat);
     if (!l) this.lists.set(mat, (l = []));
     l.push(g);

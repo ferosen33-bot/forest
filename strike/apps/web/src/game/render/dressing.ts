@@ -3,7 +3,8 @@ import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash32, type Brush, type MapDef, type MaterialId, type ThemeId } from '@strike/shared';
 import { Solids } from './facades';
-import { MAT_SPECS, surfaceMaterial } from './textures';
+import { whiteColor } from './surfaceDetail';
+import { MAT_SPECS, matScale, surfaceMaterial } from './textures';
 
 /**
  * Umgebungs-Details, die jede Map automatisch bekommt (reine Optik, keine Kollision):
@@ -20,6 +21,29 @@ import { MAT_SPECS, surfaceMaterial } from './textures';
 /** Ohne Kontaktschatten: durchsichtig, leuchtend, Gitter/Zäune, Hilfsflächen */
 const NO_AO = new Set<MaterialId>(['glass', 'metal_grate', 'clip', 'neon_pink', 'neon_cyan', 'neon_amber']);
 const AO_STRENGTH: Record<ThemeId, number> = { desert: 0.5, ruins: 0.5, industrial: 0.55, training: 0.45, neon: 0.58, outbreak: 0.55, arctic: 0.42, garden: 0.46, harbor: 0.4 };
+/** Altstadt aus Lehm und Putz: Balkendecken aus Holz statt Stahlträgern */
+const WOOD_BEAMS = new Set<ThemeId>(['desert', 'ruins']);
+
+/** Bildkoordinaten in Metern, die Maserung läuft entlang der längsten Seite; dazu weiße Eckfarben (die Materialien der Karte erwarten sie, sonst wird die Fläche schwarz) */
+export function meterUv(g: THREE.BufferGeometry, scale: number) {
+  const p = g.getAttribute('position') as THREE.BufferAttribute,
+    n = g.getAttribute('normal') as THREE.BufferAttribute;
+  g.computeBoundingBox();
+  const s = g.boundingBox!.getSize(new THREE.Vector3()).toArray(),
+    long = s.indexOf(Math.max(...s));
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const a = [n.getX(i), n.getY(i), n.getZ(i)].map(Math.abs),
+      c = [p.getX(i), p.getY(i), p.getZ(i)],
+      face = a.indexOf(Math.max(...a));
+    const [u, v] = [0, 1, 2].filter((k) => k !== face).sort((x, y) => Number(y === long) - Number(x === long));
+    uv[i * 2] = c[u] / scale;
+    uv[i * 2 + 1] = c[v] / scale;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  whiteColor(g);
+}
+
 export const PANEL_COLOR: Record<ThemeId, number> = {
   desert: 0xffe2b8,
   ruins: 0xffe2b8,
@@ -348,8 +372,9 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
     for (const bm of c.beams) {
       const [x0, y0, z0] = bm.min,
         [x1, y1, z1] = bm.max;
-      // I-Träger: Steg + unterer Flansch
+      // I-Träger: Steg + unterer Flansch (Holzbalken: nur der Balken)
       beamGeos.push(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+      if (WOOD_BEAMS.has(map.theme)) continue;
       const fx = x1 - x0 < z1 - z0 ? 0.28 : x1 - x0,
         fz = x1 - x0 < z1 - z0 ? z1 - z0 : 0.28;
       beamGeos.push(new THREE.BoxGeometry(fx, 0.04, fz).translate((x0 + x1) / 2, y0 + 0.02, (z0 + z1) / 2));
@@ -403,9 +428,12 @@ export function buildDressing(map: MapDef, textures: 'low' | 'high', detail: num
     group.add(m);
     disposables.push(g);
   };
-  addMerged(beamGeos, surfaceMaterial('metal_dark', textures), 'ceilingBeams');
+  const beamMat = WOOD_BEAMS.has(map.theme) ? 'wood' : 'metal_dark';
+  for (const g of beamGeos) meterUv(g, matScale(beamMat));
+  for (const g of ductGeos) meterUv(g, matScale('metal'));
+  addMerged(beamGeos, surfaceMaterial(beamMat, textures), 'ceilingBeams');
   addMerged(ductGeos, surfaceMaterial('metal', textures), 'ceilingDucts');
-  const housing = new THREE.MeshStandardMaterial({ color: 0x2a2e34, roughness: 0.5, metalness: 0.7 });
+  const housing = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.5, metalness: 0.5 });
   disposables.push(housing);
   addMerged(housingGeos, housing, 'ceilingHousings');
   const pc = PANEL_COLOR[map.theme] ?? 0xffffff;

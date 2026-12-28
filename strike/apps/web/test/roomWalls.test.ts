@@ -32,7 +32,17 @@ describe('Innenputz', () => {
       byTop.set(k, (byTop.get(k) ?? new Set()).add(l.plan.color.getHex()));
     }
     for (const s of byTop.values()) expect(s.size).toBe(1);
-    expect(planLinings(getMap('dustfront').brushes, ix, 'desert')).toEqual([]);
+    // Dustfront hat seit dem Karten-Durchgang ebenfalls Innenputz – aber nur dort, wo eine Decke darüber liegt
+    const dust = getMap('dustfront');
+    const dx = new SolidIndex(dust.brushes);
+    const inside = planLinings(dust.brushes, dx, 'desert');
+    expect(inside.length).toBeGreaterThan(50);
+    for (const l of inside) {
+      const mid = l.quad[0].clone().add(l.quad[2]).multiplyScalar(0.5).addScaledVector(l.n, 0.16);
+      expect(dx.gaps(mid.x, mid.z).some((q) => q.ceiling && q.y0 <= mid.y && q.y1 >= mid.y)).toBe(true);
+    }
+    // Werkhallen behalten Ziegel und Blech
+    expect(planLinings(getMap('ironworks').brushes, new SolidIndex(getMap('ironworks').brushes), 'industrial')).toEqual([]);
   });
 
   it('ein Zimmer unter zwei aneinanderstoßenden Deckenplatten hat eine Wandfarbe', () => {

@@ -74,7 +74,7 @@ describe('Dateien laden', () => {
     }
     vi.stubGlobal('Image', Img);
     const missed = vi.fn();
-    expect(await finish(keepImage('textures/pavement_col.jpg', missed))).toBeInstanceOf(Img);
+    expect(await finish(keepImage('textures/pavement_col.webp', missed))).toBeInstanceOf(Img);
     expect(missed).toHaveBeenCalledTimes(1);
     expect(tries).toBe(9);
   });

@@ -104,7 +104,7 @@ export function setupDrift(map: MapDef, on: boolean): THREE.Texture | null {
   DRIFT.field.value = tex;
   DRIFT.min.value.set(h.min[0], h.min[1]);
   DRIFT.size.value.set(h.size[0], h.size[1]);
-  DRIFT.map.value = loadTexture(`textures/${spec.tex}_col.jpg`, true, 8);
+  DRIFT.map.value = loadTexture(`textures/${spec.tex}_col.webp`, true, 8);
   DRIFT.nrm.value = loadTexture(`textures/${spec.tex}_nrm.jpg`, false, 8);
   DRIFT.scale.value = 1 / PHOTO_TEXTURES[spec.tex].tile[0];
   DRIFT.tint.value.set(spec.tint);

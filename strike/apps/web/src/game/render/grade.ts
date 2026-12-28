@@ -17,16 +17,16 @@ export interface Grade {
 
 export const GRADES: Record<ThemeId, Grade> = {
   // warm, sonnig; Schatten leicht kühl für Tiefe
-  desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.06, 1.0, 0.9], saturation: 1.08, contrast: 1.07 },
+  desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.05, 1.0, 0.93], saturation: 1.0, contrast: 1.07 },
   // stählern kühle Schatten gegen warme Nachmittagssonne
   industrial: { shadows: [0.94, 0.99, 1.07], highlights: [1.05, 1.0, 0.92], saturation: 0.99, contrast: 1.09 },
-  // Magenta/Cyan, kräftig
-  neon: { shadows: [1.0, 0.9, 1.14], highlights: [0.98, 1.03, 1.07], saturation: 1.16, contrast: 1.08 },
+  // Regennacht: kühle Schatten, Farbe kommt aus den Schildern, nicht aus dem Filter
+  neon: { shadows: [0.99, 0.95, 1.07], highlights: [1.0, 1.01, 1.03], saturation: 1.0, contrast: 1.08 },
   // klarer Wintertag: blaue Schatten, leicht warme Lichter
-  arctic: { shadows: [0.92, 0.99, 1.1], highlights: [1.02, 1.0, 0.99], saturation: 1.0, contrast: 1.06 },
+  arctic: { shadows: [0.97, 0.995, 1.04], highlights: [1.03, 1.0, 0.97], saturation: 0.94, contrast: 1.07 },
   // heller Sommertag im Grünen: Schatten leicht türkis, Laub satt
-  harbor: { shadows: [0.93, 0.99, 1.1], highlights: [1.08, 1.0, 0.9], saturation: 1.12, contrast: 1.08 },
-  garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.1, contrast: 1.07 },
+  harbor: { shadows: [0.95, 0.99, 1.07], highlights: [1.06, 1.0, 0.93], saturation: 1.05, contrast: 1.08 },
+  garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.02, contrast: 1.07 },
   training: { shadows: [1, 1, 1], highlights: [1, 1, 1], saturation: 1, contrast: 1 },
   // Abendrot: warme Lichter, violette Schatten
   outbreak: { shadows: [0.97, 0.93, 1.04], highlights: [1.08, 0.98, 0.88], saturation: 1.02, contrast: 1.07 },
@@ -34,7 +34,7 @@ export const GRADES: Record<ThemeId, Grade> = {
 };
 
 /** Schneesturm: blaue Dämmerung, warme Lampen und farbige Module heben sich ab */
-const STORM: Grade = { shadows: [0.92, 0.99, 1.12], highlights: [1.05, 1.0, 0.95], saturation: 1.16, contrast: 1.12 };
+const STORM: Grade = { shadows: [0.92, 0.99, 1.12], highlights: [1.05, 1.0, 0.95], saturation: 1.06, contrast: 1.12 };
 
 export const gradeFor = (map: { theme: ThemeId; storm?: boolean }): Grade => (map.storm ? STORM : GRADES[map.theme]);
 

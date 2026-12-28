@@ -39,25 +39,27 @@ Das Windows-Programm (`desktop/`) enthält zusätzlich Electron (MIT; Lizenztext
 `LICENSES.chromium.html` bei), steamworks.js von ceifa (MIT; `LICENSE.steamworks.js.txt`) und `steam_api64.dll` von Valve (nach den
 Bedingungen des Steamworks SDK mit dem Spiel weitergebbar).
 
-## Texturen – Poly Haven (https://polyhaven.com, CC0)
+## Texturen – Poly Haven (https://polyhaven.com, CC0) und ambientCG (https://ambientcg.com, CC0)
 
-Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs in `public/assets/textures/`.
+Verwendet werden je Textur Farbe (WebP), Normale (GL) und Verschattung/Rauheit/Metall (JPEG); sie liegen in `public/assets/textures/`.
+**Änderungen:** auf 2048 bzw. 1024 Bildpunkte gebracht und neu gespeichert; bei Putz und Beton (`plaster`, `plaster_white`, `concrete`,
+`concrete_dark`, `wall_plaster`) Kontrast und mittlere Farbe angepasst (`RICH` in `tools/assets/fetch_assets.py`).
 
 | Material im Spiel | Poly-Haven-Asset | Autor(en) |
 |---|---|---|
 | sandstone | Seaworn Sandstone Brick | Dimitrios Savva |
 | sandstone_dark | Old Sandstone 02 | Dimitrios Savva |
-| plaster | Beige Wall 001 | Dimitrios Savva, Rico Cilliers |
-| plaster_white | White Plaster 02 | Rob Tuytel |
-| concrete | Concrete Wall 008 | Dario Barresi, Charlotte Baglioni |
-| concrete_dark | Concrete Floor Worn 001 | Dimitrios Savva, Rico Cilliers |
+| plaster | Plastered Wall 03 | Rob Tuytel |
+| plaster_white | White Stucco 02 | Dimitrios Savva |
+| concrete | Concrete 044 D von **ambientCG** (https://ambientcg.com/a/Concrete044D, CC0) | ambientCG |
+| concrete_dark | Concrete Floor Worn 02 | Dimitrios Savva |
 | asphalt | Asphalt 02 | Rob Tuytel |
 | tile | Large Floor Tiles 02 | Rob Tuytel |
 | brick | Red Brick | Rob Tuytel |
 | wood | Weathered Brown Planks | Dimitrios Savva, Rico Cilliers |
 | crate | Brown Planks 03 | Rob Tuytel |
-| metal | Metal Plate | Rob Tuytel |
-| metal_dark | Metal Plate 02 | Rob Tuytel |
+| metal (helles Trittblech) | Diamond Plate 002 von **ambientCG** (https://ambientcg.com/a/DiamondPlate002, CC0) | ambientCG |
+| metal_dark (dunkles Trittblech) | Diamond Plate 008 C von **ambientCG** (https://ambientcg.com/a/DiamondPlate008C, CC0) | ambientCG |
 | container | Corrugated Iron 02 | Jenelle van Heerden, Sergej Majboroda |
 | snow | Snow 01 | Rob Tuytel |
 | dirt | Brown Mud Dry | Rob Tuytel |
@@ -80,6 +82,22 @@ Verwendet werden je Textur Albedo, Normal (GL) und ARM; sie liegen als 1k-JPGs i
 
 Die vier `under_`-Texturen liegen als Farbe und als gepacktes Bild (Normale x/y, Rauheit) vor. **Änderungen:** auf 2048 bzw. 1024 Bildpunkte
 gebracht, neu als JPEG gespeichert; Normalen enthalten nur x und y (z rechnet der Shader aus).
+
+### Feine Oberflächen für Kästen, Rohre, Geländer, Stände und Lampen (`assets/detail/a.webp`, `b.webp`)
+
+Ein selbst zusammengestelltes Blatt mit sechs Oberflächen aus freien Fotos, alle **CC0**:
+
+| Oberfläche | Quelle | Autor |
+|---|---|---|
+| Lack | PaintedMetal004, Plastic010, Metal038 | ambientCG (https://ambientcg.com) |
+| Putz | Painted Plaster Wall, Concrete Wall 008 (Poly Haven) | Amal Kumar; Dario Barresi, Charlotte Baglioni |
+| Holz | Oak Wood Planks (Poly Haven) | Dimitrios Savva |
+| Stoff | Hessian 230 (Poly Haven) | colormass, Rico Cilliers |
+| Metall | Metal009, Metal012 | ambientCG |
+| Kunststoff | Plastic013A, Metal029, Metal038 | ambientCG |
+
+**Änderungen:** auf 512 Bildpunkte gebracht, nur die Abweichung von der mittleren Helligkeit und Rauheit behalten (die Farbe kommt vom Bauteil),
+große Flecken herausgerechnet, Normalen als x/y; `a.webp` = Helligkeit/Rauheit, `b.webp` = Normalen.
 
 ## Himmel / Umgebungslicht – Poly Haven HDRIs (CC0)
 

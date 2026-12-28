@@ -13,11 +13,11 @@ const ROOM = 3.4; // Raumhöhe oben
 
 export function buildNeonDistrict() {
   const b = new MapBuilder({ id: 'neon', name: 'NEON DISTRICT', subtitle: 'Großstadt bei Nacht', mode: 'bomb', theme: 'neon', half: 64 });
-  const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'concrete', mat: Area['mat'] = 'tile'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete_dark', rise: 5 });
+  const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'concrete', mat: Area['mat'] = 'tile'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete', rise: 5 });
   const areas: Area[] = [
     { x0: -14, z0: 46, x1: 14, z1: 60, mat: 'tile' }, // T-Spawn Nachtmarkt
     { x0: 14, z0: 40, x1: 36, z1: 52, mat: 'asphalt' }, // Main Street
-    { x0: 36, z0: -10, x1: 48, z1: 52, roof: 4.6, roofMat: 'concrete_dark', mat: 'tile' }, // Arkade
+    { x0: 36, z0: -10, x1: 48, z1: 52, roof: 4.6, roofMat: 'concrete', mat: 'tile' }, // Arkade
     { x0: 36, z0: -16, x1: 48, z1: -10, mat: 'tile' }, // Treppenhof
     { x0: 26, z0: -44, x1: 56, z1: -16, y: UP, mat: 'concrete' }, // A Dachterrasse
     { x0: -6, z0: -30, x1: 6, z1: 46, mat: 'asphalt' }, // Mid-Gasse
@@ -27,16 +27,16 @@ export function buildNeonDistrict() {
     { x0: -44, z0: 8, x1: -30, z1: 52, mat: 'concrete_dark' }, // Hinterhof
     { x0: -44, z0: -14, x1: -30, z1: 8, mat: 'asphalt' }, // Garageneinfahrt
     { x0: -56, z0: -44, x1: -30, z1: -14, roof: UP + ROOM, roofMat: 'concrete', mat: 'concrete', rise: 5 }, // B Parkhaus
-    { x0: -30, z0: -24, x1: -6, z1: -18, roof: UP + ROOM, roofMat: 'concrete_dark', mat: 'tile', rise: 5 }, // Nudelküche, darüber Karaoke
+    { x0: -30, z0: -24, x1: -6, z1: -18, roof: UP + ROOM, roofMat: 'concrete', mat: 'tile', rise: 5 }, // Nudelküche, darüber Karaoke
     { x0: -14, z0: -60, x1: 14, z1: -46, mat: 'tile' }, // CT-Spawn Metro-Platz
     { x0: 14, z0: -56, x1: 44, z1: -44, mat: 'asphalt' }, // CT → A
     { x0: -36, z0: -56, x1: -14, z1: -44, mat: 'asphalt' }, // CT → B
     { x0: -6, z0: -46, x1: 6, z1: -30, mat: 'asphalt' }, // CT-Mid
     // Spielhalle zwischen Hinterhof und Mid-Gasse (zweigeschossig), Flur zum Karaoke
-    { x0: -30, z0: 12, x1: -6, z1: 30, roof: UP + ROOM, roofMat: 'concrete_dark', mat: 'tile', rise: 5 },
+    { x0: -30, z0: 12, x1: -6, z1: 30, roof: UP + ROOM, roofMat: 'concrete', mat: 'tile', rise: 5 },
     { ...upper(-24, -18, -18, 12, 'plaster', 'wood'), smooth: true },
     // Hotel (Obergeschoss Ost)
-    { x0: 18, z0: 30, x1: 22, z1: 40, roof: UP + ROOM, roofMat: 'concrete_dark', mat: 'tile', rise: 5 },
+    { x0: 18, z0: 30, x1: 22, z1: 40, roof: UP + ROOM, roofMat: 'concrete', mat: 'tile', rise: 5 },
     { ...upper(14, 14, 30, 30, 'plaster', 'wood'), smooth: true },
     { ...upper(6, 16, 14, 28, 'plaster_white', 'wood'), smooth: true },
     { ...upper(24, -4, 30, 14, 'plaster', 'wood'), smooth: true },
@@ -250,17 +250,18 @@ export function buildNeonDistrict() {
     b.decor('lantern', 42, 4.1, z, { color: 0xff4a3a });
     b.light(42, 3.8, z, z % 16 === 0 ? 0xff2fa0 : 0x29e6ff, 4, 9, z % 16 === 0);
   }
-  for (const [x, z, c] of [
-    [0, 40, 0xff2fa0],
-    [0, 20, 0x29e6ff],
-    [0, 0, 0xffb02e],
-    [0, -20, 0x29e6ff],
-    [-37, 30, 0xff2fa0],
-    [-37, 0, 0x7cff6b],
-    [0, -53, 0xffffff],
-    [0, 53, 0xffb02e],
-  ] as [number, number, number][])
-    b.light(x, 4, z, c, 7, 16, true);
+  for (const [x, z, c, i] of [
+    // blasser als die Schilder: Eine reine Schildfarbe direkt über nassem Asphalt sieht aus wie ein Wasserbecken
+    [0, 40, 0xf490bc, 5.5],
+    [0, 20, 0xb4d2dc, 3.4],
+    [0, 0, 0xffc070, 6],
+    [0, -20, 0xa6d6e2, 4.6],
+    [-37, 30, 0xf490bc, 5.5],
+    [-37, 0, 0xbfe0b4, 4.4],
+    [0, -53, 0xffffff, 7],
+    [0, 53, 0xffc070, 6],
+  ] as [number, number, number, number][])
+    b.light(x, 4, z, c, i, 16, true);
   for (const [x, z] of [
     [-50, -32],
     [-50, -40],

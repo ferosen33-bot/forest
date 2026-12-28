@@ -23,10 +23,10 @@ const LAMP_SHARE = 2.2 * 0.7;
 /** Mittlere Farbe der Foto-Texturen (linear), gemessen an public/assets/textures; Metall wirft weniger diffus zurück */
 const ALBEDO: Partial<Record<MaterialId, [number, number, number]>> = {
   sandstone: [0.261, 0.191, 0.122], sandstone_dark: [0.25, 0.14, 0.049], plaster: [0.34, 0.262, 0.188], plaster_white: [0.272, 0.244, 0.199],
-  concrete: [0.266, 0.237, 0.161], concrete_dark: [0.093, 0.094, 0.089], asphalt: [0.105, 0.102, 0.091], tile: [0.182, 0.184, 0.174],
-  brick: [0.275, 0.137, 0.084], wood: [0.119, 0.073, 0.043], crate: [0.154, 0.132, 0.106], metal: [0.12, 0.11, 0.1], metal_dark: [0.09, 0.075, 0.065],
+  concrete: [0.266, 0.237, 0.161], concrete_dark: [0.13, 0.132, 0.125], asphalt: [0.131, 0.128, 0.114], tile: [0.255, 0.258, 0.244],
+  brick: [0.275, 0.137, 0.084], wood: [0.167, 0.102, 0.06], crate: [0.154, 0.132, 0.106], metal: [0.17, 0.18, 0.18], metal_dark: [0.1, 0.1, 0.11],
   container_red: [0.2, 0.03, 0.02], container_blue: [0.02, 0.07, 0.17], container_green: [0.03, 0.12, 0.04], container_yellow: [0.35, 0.22, 0.03],
-  snow: [0.6, 0.6, 0.61], ice: [0.4, 0.5, 0.55], dirt: [0.177, 0.107, 0.05], sand: [0.379, 0.305, 0.161], rubber: [0.014, 0.015, 0.018],
+  snow: [0.6, 0.6, 0.61], ice: [0.4, 0.5, 0.55], dirt: [0.248, 0.15, 0.07], sand: [0.379, 0.305, 0.161], rubber: [0.014, 0.015, 0.018],
   pavement: [0.215, 0.176, 0.134], basalt: [0.15, 0.144, 0.093], forest: [0.279, 0.242, 0.109], larch: [0.21, 0.133, 0.082], terrazzo: [0.43, 0.393, 0.352], oak: [0.36, 0.21, 0.1], hazard: [0.25, 0.2, 0.03],
 };
 

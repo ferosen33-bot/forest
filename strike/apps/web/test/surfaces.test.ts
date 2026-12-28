@@ -19,8 +19,8 @@ describe('Wandverkleidungen', () => {
     for (const skins of Object.values(WALL_SKINS))
       for (const s of Object.values(skins ?? {})) {
         expect(PHOTO_TEXTURES[s.tex], s.tex).toBeDefined();
-        for (const e of ['col', 'nrm', 'arm']) expect(asset(`${s.tex}_${e}.jpg`), s.tex).toBe(true);
-        if (s.under) for (const e of ['col', 'nr']) expect(asset(`${s.under}_${e}.jpg`), s.under).toBe(true);
+        for (const e of ['col.webp', 'nrm.jpg', 'arm.jpg']) expect(asset(`${s.tex}_${e}`), `${s.tex}_${e}`).toBe(true);
+        if (s.under) for (const e of ['col.webp', 'nr.jpg']) expect(asset(`${s.under}_${e}`), `${s.under}_${e}`).toBe(true);
       }
   });
 

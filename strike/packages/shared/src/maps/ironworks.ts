@@ -14,9 +14,9 @@ const ROOM = 3.4; // Raumhöhe oben
 
 export function buildIronworks() {
   const b = new MapBuilder({ id: 'ironworks', name: 'IRONWORKS', subtitle: 'Industrie- und Hafenareal', mode: 'bomb', theme: 'industrial', half: 64 });
-  const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'brick', mat: Area['mat'] = 'concrete'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete_dark', rise: 2 });
+  const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'brick', mat: Area['mat'] = 'concrete'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete', rise: 2 });
   /** Treppenhaus: Boden unten, Decke auf gleicher Höhe wie in den Obergeschossen */
-  const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'concrete_dark', base: 'brick', roofMat: 'concrete_dark', rise: 2 });
+  const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'concrete_dark', base: 'brick', roofMat: 'concrete', rise: 2 });
   const areas: Area[] = [
     { x0: -58, z0: 36, x1: -34, z1: 60, mat: 'asphalt' }, // T-Spawn
     { x0: -58, z0: -26, x1: -46, z1: 36, mat: 'concrete_dark' }, // Loading Dock
@@ -24,7 +24,7 @@ export function buildIronworks() {
     { x0: -34, z0: 30, x1: -16, z1: 44, mat: 'asphalt' }, // T → Mid
     { x0: -16, z0: -30, x1: 16, z1: 36, mat: 'dirt' }, // Gleisfeld (Mid)
     { x0: -22, z0: -36, x1: -16, z1: -26, roof: 3.4, roofMat: 'metal_dark', mat: 'metal_grate' }, // Maschinenraum
-    { x0: -16, z0: 44, x1: 22, z1: 54, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete' }, // Unterführung
+    { x0: -16, z0: 44, x1: 22, z1: 54, roof: 3.4, roofMat: 'concrete', mat: 'concrete' }, // Unterführung
     { x0: -34, z0: 44, x1: -16, z1: 54 }, // Zugang Unterführung
     { x0: 22, z0: 40, x1: 34, z1: 54, mat: 'asphalt' }, // Ausgang Unterführung
     { x0: 22, z0: 10, x1: 54, z1: 40, mat: 'asphalt' }, // B-Containerhof

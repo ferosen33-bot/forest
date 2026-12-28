@@ -52,7 +52,7 @@ export const WALL_SKINS: Partial<Record<ThemeId, Partial<Record<MaterialId, Wall
     brick: { tex: 'wall_brick', under: 'under_crack', palette: [0x6e4a44, 0x5a4a52, 0x7a5a4c], damage: [0, 0.3], normal: 1.2 },
     concrete_dark: { tex: 'wall_board', under: 'under_crack', palette: [0x565566, 0x4a5260, 0x625a66], damage: [0.1, 0.5], band: { chance: 0.35, palette: NEON_BAND } },
     concrete: { tex: 'wall_plaster', under: 'under_brick_old', palette: [0x7a7884, 0x6c7680, 0x86797c], damage: [0.2, 0.8], band: { chance: 0.55, palette: NEON_BAND } },
-    plaster: { tex: 'wall_plaster', under: 'under_brick_old', palette: [0x6a6286, 0x7c5c74, 0x537480, 0x8c6f58], damage: [0.3, 1], band: { chance: 0.5, palette: NEON_BAND } },
+    plaster: { tex: 'wall_plaster', under: 'under_brick_old', palette: [0x716b7e, 0x7d6872, 0x64777d, 0x8a7461], damage: [0.3, 1], band: { chance: 0.5, palette: NEON_BAND } },
   },
   arctic: {
     // Polar-Siedlung: farbige Blechfassaden gegen das Weiß
@@ -65,10 +65,16 @@ export const WALL_SKINS: Partial<Record<ThemeId, Partial<Record<MaterialId, Wall
     plaster_white: { tex: 'wall_plaster', under: 'under_crack', palette: [0xe9e8de, 0xdfe3d8, 0xe8e0cf, 0xd5ddd4], damage: [0, 0.28], band: { chance: 0.6, palette: [0x4d7a62, 0x3d6b70, 0x8b9a5c, 0xb9854a] } },
     concrete: { tex: 'wall_board', under: 'under_crack', palette: [0xb8b8ae, 0xabb0a8, 0xc0b9a9], damage: [0, 0.3] },
   },
+  training: {
+    // Übungsgelände: heller Putz mit Farbbändern, dazwischen Sichtbeton
+    concrete: { tex: 'wall_plaster', under: 'under_crack', palette: [0xc2bfb3, 0xb09a80, 0xa5b0ac], damage: [0.1, 0.5], band: { chance: 0.7, palette: [0x3a6480, 0x97603a, 0x5a6e60] } },
+    concrete_dark: { tex: 'wall_board', under: 'under_crack', palette: [0x969a9b, 0x6d8290, 0xa88f78], damage: [0.1, 0.5] },
+  },
   outbreak: {
     brick: { tex: 'wall_brick', under: 'under_crack', palette: [0x96664e, 0x86604e], damage: [0.1, 0.5], normal: 1.2 },
     plaster: { tex: 'wall_plaster', under: 'under_brick_old', palette: [0xa8907a, 0x9a8a7c, 0xb09a7c], damage: [0.5, 1] },
     concrete: { tex: 'wall_board', under: 'under_crack', palette: [0x9a948a, 0x8b8a86], damage: [0.3, 0.8] },
+    concrete_dark: { tex: 'wall_board', under: 'under_crack', palette: [0x7f7c76, 0x74787a, 0x85796e], damage: [0.3, 0.8] },
   },
 };
 

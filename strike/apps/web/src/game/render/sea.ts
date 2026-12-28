@@ -309,3 +309,29 @@ export class Sea {
     for (const t of this.tex) t.dispose();
   }
 }
+
+/** Hafenbecken als Kulisse (Ironworks, Last Train): gewöhnliches Material mit zwei laufenden Wellenbildern statt einer glatten Platte */
+export function harborWater(): { material: THREE.MeshStandardMaterial; animate: (t: number) => void } {
+  const wave = waveTexture(),
+    uT = { value: 0 };
+  const material = new THREE.MeshStandardMaterial({ name: 'harborWater', color: 0x16323a, roughness: 0.14, metalness: 0, envMapIntensity: 1.2, userData: { smooth: true } });
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.tWave = { value: wave };
+    sh.uniforms.uT = uT;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSea;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSea;\nuniform sampler2D tWave;\nuniform float uT;\nfloat seaFar = 0.0;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nseaFar = smoothstep(30.0, 320.0, length(vSea - cameraPosition));\nroughnessFactor = mix(roughnessFactor, 0.4, seaFar);')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `vec2 seaS = texture2D(tWave, vSea.xz / 7.0 + vec2(0.021, 0.013) * uT).xy * 0.55 + texture2D(tWave, vSea.zx / 23.0 - vec2(0.011, 0.007) * uT).xy * 0.75;
+seaS *= 0.13 * (1.0 - 0.7 * seaFar);
+normal = normalize((viewMatrix * vec4(normalize(vec3(-seaS.x, 1.0, -seaS.y)), 0.0)).xyz);`,
+      );
+  };
+  material.customProgramCacheKey = () => 'harborWater';
+  material.addEventListener('dispose', () => wave.dispose());
+  return { material, animate: (t) => (uT.value = t) };
+}

@@ -300,7 +300,7 @@ function containerMaterial(theme: ThemeId): THREE.MeshStandardMaterial {
   if (mat && mat.userData.snow === snow) return mat;
   mat?.dispose();
   const an = 8;
-  const m = (mat = new THREE.MeshStandardMaterial({ map: loadTexture('textures/under_rust_col.jpg', true, an), roughness: 0.55, metalness: 0 }));
+  const m = (mat = new THREE.MeshStandardMaterial({ map: loadTexture('textures/under_rust_col.webp', true, an), roughness: 0.55, metalness: 0 }));
   m.userData.snow = snow;
   const uMarks = { value: marksTexture() };
   m.onBeforeCompile = (sh) => {

@@ -19,6 +19,7 @@ import os
 import struct
 import sys
 import urllib.request
+import zipfile
 
 import numpy as np
 from PIL import Image
@@ -32,17 +33,18 @@ UA = {'User-Agent': 'project-strike-asset-fetch/1.0'}
 TEXTURES = {
     'sandstone': 'seaworn_sandstone_brick',
     'sandstone_dark': 'old_sandstone_02',
-    'plaster': 'beige_wall_001',
-    'plaster_white': 'white_plaster_02',
-    'concrete': 'concrete_wall_008',
-    'concrete_dark': 'concrete_floor_worn_001',
+    'plaster': 'plastered_wall_03',
+    'plaster_white': 'white_stucco_02',
+    'concrete': 'ambientcg:Concrete044D',
+    'concrete_dark': 'concrete_floor_worn_02',
     'asphalt': 'asphalt_02',
     'tile': 'large_floor_tiles_02',
     'brick': 'red_brick',
     'wood': 'weathered_brown_planks',
     'crate': 'brown_planks_03',
-    'metal': 'metal_plate',
-    'metal_dark': 'metal_plate_02',
+    # Trittbleche: Rahmen, Rohre und Träger aus Stahl zeichnet der Shader selbst (textures.ts, W_STEEL)
+    'metal': 'ambientcg:DiamondPlate002',
+    'metal_dark': 'ambientcg:DiamondPlate008C',
     'container': 'corrugated_iron_02',
     'snow': 'snow_01',
     'dirt': 'brown_mud_dry',
@@ -70,6 +72,18 @@ NEUTRAL = {'wall_sheet'}
 BRIGHT = {'terrazzo': (168, 0.95, (1.0, 0.99, 0.95))}
 # Größer verlegt als fotografiert: Platten 50 statt 25 cm, Körner entsprechend gröber
 STRETCH = {'terrazzo': 2}
+
+# Vorlagen mit deutlicher Zeichnung statt fast einfarbiger Flächen. Die mittlere Farbe ist fest vorgegeben: Darauf sind Anstriche,
+# Farbstimmung und gebackenes Licht der Maps abgestimmt. (Mittelwert, Kontrast, Anteil der großen Flecken – die fallen beim Kacheln auf)
+RICH = {
+    'plaster': ((157, 140, 120), 1.25, 0.55),
+    'plaster_white': ((141, 135, 122), 1.7, 0.5),
+    'concrete': ((140, 133, 111), 0.95, 0.28),
+    'concrete_dark': ((85, 86, 84), 1.8, 0.5),
+    'wall_plaster': ((170, 162, 159), 2.6, 0.6),
+}
+# ambientCG nennt nicht bei jeder Vorlage ein Maß: Kachelgröße in Metern
+ACG_TILE = {'Concrete044D': 2.6, 'DiamondPlate002': 1.2, 'DiamondPlate008C': 1.2}
 
 # Untergrund unter Schadstellen (zweite Schicht im Wand-Shader): Farbe + ein gepacktes Bild (Normale x/y, Rauheit)
 LAYERS = {
@@ -102,7 +116,7 @@ SKY_WIDTH = {'harbor': 4096}
 
 def get(url: str) -> bytes:
     os.makedirs(CACHE, exist_ok=True)
-    key = os.path.join(CACHE, url.split('/')[-1].split('?')[0])
+    key = os.path.join(CACHE, url.split('/')[-1].split('?file=')[-1].split('?')[0])
     if os.path.exists(key) and os.path.getsize(key) > 0:
         with open(key, 'rb') as f:
             return f.read()
@@ -136,12 +150,48 @@ def edge(name: str, tile_m: float) -> int:
     return 2048 if tile_m >= 1.3 and name not in RARE else 1024
 
 
+def save_color(img: Image.Image, path: str, size: int):
+    """Farbbilder als WebP: kleiner als JPEG und näher an der Vorlage (gemessen: 33–34 statt 31–33 dB)"""
+    img = img.convert('RGB')
+    if img.width != size:
+        img = img.resize((size, size), Image.LANCZOS)
+    img.save(path, 'WEBP', quality=75, method=6)
+
+
 def save_normal(rgb: np.ndarray, path: str, size: int, third: np.ndarray | None = None):
     """Normale: nur x und y zählen (z rechnet der Shader aus), im dritten Kanal liegt nichts oder die Rauheit.
     Volle Farbauflösung, sonst verwischt JPEG gerade die beiden Kanäle, auf die es ankommt."""
     rgb = rgb.copy()
     rgb[..., 2] = 128 if third is None else third
     save_jpg(Image.fromarray(rgb), path, size, 80 if size > 1024 else 86, full_color=True)
+
+
+def rich(img: Image.Image, mean, k: float, blotch: float) -> Image.Image:
+    a = np.asarray(img.convert('RGB')).astype(np.float32)
+    v = a / a.reshape(-1, 3).mean(0) - 1
+    n = v.shape[0]
+    fy, fx = np.fft.fftfreq(n)[:, None] * n, np.fft.fftfreq(v.shape[1])[None] * v.shape[1]
+    r = np.hypot(fx, fy)
+    w = np.where(r < 0.5, 0, np.clip(blotch + (1 - blotch) * (r - 1) / 4, blotch, 1))
+    v = np.stack([np.real(np.fft.ifft2(np.fft.fft2(v[..., c]) * w)) for c in range(3)], -1)
+    y = v @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    # einzelne auffällige Punkte dämpfen: Sie wiederholen sich mit jeder Kachel
+    top = 4 * y.std()
+    flat = np.tanh(y / top) * top
+    v = flat[..., None] * k + (v - y[..., None]) * 0.6
+    return Image.fromarray(np.clip(np.array(mean, np.float32) * (1 + v), 0, 255).astype(np.uint8))
+
+
+def ambientcg(name: str):
+    """Farbe, Normale (GL), Verschattung/Rauheit/Metall und Angaben einer Vorlage von ambientCG (CC0)"""
+    z = zipfile.ZipFile(io.BytesIO(get(f'https://ambientcg.com/get?file={name}_2K-JPG.zip')))
+    names = {n.rsplit('_', 1)[-1].split('.')[0]: n for n in z.namelist() if n.endswith('.jpg')}
+    read = lambda k: Image.open(io.BytesIO(z.read(names[k])))
+    rough = np.asarray(read('Roughness').convert('L'))
+    ao = np.asarray(read('AmbientOcclusion').convert('L')) if 'AmbientOcclusion' in names else np.full_like(rough, 255)
+    metal = np.asarray(read('Metalness').convert('L')) if 'Metalness' in names else np.zeros_like(rough)
+    size = ACG_TILE[name] * 1000
+    return read('Color'), read('NormalGL'), Image.fromarray(np.stack([ao, rough, metal], -1)), {'dimensions': [size, size], 'authors': {'ambientCG': 'All'}}
 
 
 def textures(only=None):
@@ -155,14 +205,16 @@ def textures(only=None):
     for mat, ph in TEXTURES.items():
         if only and mat not in only:
             continue
-        files = api(f'files/{ph}')
-        info = api(f'info/{ph}')
+        if ph.startswith('ambientcg:'):
+            diff, nor, arm, info = ambientcg(ph.split(':')[1])
+        else:
+            files = api(f'files/{ph}')
+            info = api(f'info/{ph}')
+            diff, nor, arm = (Image.open(io.BytesIO(get(files[k]['2k']['jpg']['url']))) for k in ('Diffuse', 'nor_gl', 'arm'))
         dims = info.get('dimensions') or [2000, 2000]
         size = edge(mat, dims[0] / 1000)
-        res = '2k'
-        diff = Image.open(io.BytesIO(get(files['Diffuse'][res]['jpg']['url'])))
-        nor = Image.open(io.BytesIO(get(files['nor_gl'][res]['jpg']['url'])))
-        arm = Image.open(io.BytesIO(get(files['arm'][res]['jpg']['url'])))
+        if mat in RICH:
+            diff = rich(diff, *RICH[mat])
         if mat in NEUTRAL:
             a = np.asarray(diff.convert('RGB')).astype(np.float32).max(-1)
             a = np.clip(a / max(1.0, float(np.percentile(a, 60))) * 168, 0, 255).astype(np.uint8)
@@ -173,7 +225,7 @@ def textures(only=None):
             y = a.mean(-1, keepdims=True)
             a = mid + (y - np.median(y)) * k + (a - y) * 0.12
             diff = Image.fromarray(np.clip(a * np.array(tint), 0, 255).astype(np.uint8))
-        save_jpg(diff, os.path.join(out, f'{mat}_col.jpg'), size, 80)
+        save_color(diff, os.path.join(out, f'{mat}_col.webp'), size)
         save_normal(np.asarray(nor.convert('RGB')), os.path.join(out, f'{mat}_nrm.jpg'), size)
         save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
         # Grundfarbe (Mittelwert) – für Vertex-Tönung/Fallback
@@ -190,7 +242,7 @@ def textures(only=None):
         diff = Image.open(io.BytesIO(get(files['Diffuse']['2k']['jpg']['url'])))
         nor = np.asarray(Image.open(io.BytesIO(get(files['nor_gl']['2k']['jpg']['url']))).convert('RGB'))
         arm = np.asarray(Image.open(io.BytesIO(get(files['arm']['2k']['jpg']['url']))).convert('RGB').resize(nor.shape[1::-1], Image.LANCZOS))
-        save_jpg(diff, os.path.join(out, f'{name}_col.jpg'), size, 80)
+        save_color(diff, os.path.join(out, f'{name}_col.webp'), size)
         save_normal(nor, os.path.join(out, f'{name}_nr.jpg'), size, arm[..., 1])
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)
         meta[name] = {'source': ph, 'tile': [round(dims[0] / 1000, 2), round(dims[1] / 1000, 2)], 'avg': [int(x) for x in avg], 'authors': info.get('authors', {})}
@@ -320,7 +372,7 @@ def write_manifest():
     tex = load('textures/textures.json')
     sky = load('sky/sky.json')
     lines = ['// Automatisch erzeugt von tools/assets/fetch_assets.py – nicht von Hand ändern.', '']
-    lines.append('/** Foto-Texturen (Poly Haven, CC0): Kachelgröße in Metern [u, v], mittlere Farbe (sRGB 0–255) */')
+    lines.append('/** Foto-Texturen (Poly Haven und ambientCG, CC0): Kachelgröße in Metern [u, v], mittlere Farbe (sRGB 0–255) */')
     lines.append('export const PHOTO_TEXTURES: Record<string, { source: string; tile: [number, number]; avg: [number, number, number] }> = {')
     for k, v in tex.items():
         lines.append(f"  {k}: {{ source: '{v['source']}', tile: [{v['tile'][0]}, {v['tile'][1]}], avg: [{v['avg'][0]}, {v['avg'][1]}, {v['avg'][2]}] }},")

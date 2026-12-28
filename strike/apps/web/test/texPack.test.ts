@@ -16,6 +16,15 @@ function jpegSize(file: string): [number, number] {
   }
   throw new Error(file);
 }
+/** ebenso für WebP (verlustbehaftet, mit oder ohne erweiterten Kopf) */
+function webpSize(file: string): [number, number] {
+  const b = readFileSync(file),
+    kind = b.toString('latin1', 12, 16);
+  if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  if (kind !== 'VP8 ') throw new Error(file);
+  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+}
+const sizeOf = (f: string) => (f.endsWith('.webp') ? webpSize(f) : jpegSize(f));
 
 /** Genug WebGL2, um den Ablauf zu prüfen; das Ergebnis der Rechnung selbst ist nur auf einer Grafikkarte zu sehen */
 function fakeGl(ext: boolean) {
@@ -144,13 +153,13 @@ describe('Texturen packen', () => {
 describe('Auflösung der Flächentexturen', () => {
   const info = JSON.parse(readFileSync(join(DIR, 'textures.json'), 'utf8')) as Record<string, unknown>;
   it('Dateien sind quadratisch, durch vier teilbar und passen zueinander', () => {
-    const files = readdirSync(DIR).filter((f) => /_(col|nrm|nr|arm)\.jpg$/.test(f));
+    const files = readdirSync(DIR).filter((f) => /_(nrm|nr|arm)\.jpg$|_col\.webp$/.test(f));
     expect(files.length).toBeGreaterThan(60);
     const big = files.filter((f) => {
-      const [w, h] = jpegSize(join(DIR, f));
+      const [w, h] = sizeOf(join(DIR, f));
       expect(w, f).toBe(h);
       expect(w % 4, f).toBe(0);
-      if (/_nrm|_nr\./.test(f)) expect(jpegSize(join(DIR, f.replace(/_nrm?\.jpg/, '_col.jpg')))[0], f).toBe(w);
+      if (/_nrm|_nr\./.test(f)) expect(sizeOf(join(DIR, f.replace(/_nrm?\.jpg/, '_col.webp')))[0], f).toBe(w);
       return w === 2048;
     });
     expect(big.length).toBeGreaterThan(40);
@@ -179,7 +188,7 @@ describe('Wettkampf-Profil', () => {
     );
     const A = await import('../src/game/render/assets');
     A.setTextureDetail(false);
-    const big = A.loadTexture('textures/pavement_col.jpg', true),
+    const big = A.loadTexture('textures/pavement_col.webp', true),
       small = A.loadTexture('klein_col.jpg', true);
     const w = (t: THREE.Texture) => (t.image as { width: number }).width;
     // bis die Bilder da sind: ein Bildpunkt in der mittleren Farbe statt Schwarz

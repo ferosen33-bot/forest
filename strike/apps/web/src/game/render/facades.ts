@@ -1802,7 +1802,7 @@ function material(m: FacadeMat, quality: 'low' | 'high'): THREE.Material {
     const arm = loadTexture('textures/container_arm.jpg', false, an);
     r = new THREE.MeshStandardMaterial({
       name: 'facadeRoll',
-      map: loadTexture('textures/container_col.jpg', true, an),
+      map: loadTexture('textures/container_col.webp', true, an),
       normalMap: loadTexture('textures/container_nrm.jpg', false, an),
       normalScale: new THREE.Vector2(1.2, 1.2),
       roughnessMap: arm,

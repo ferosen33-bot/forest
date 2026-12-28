@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MapDef, MaterialId, ThemeId } from '@strike/shared';
 import { WALL_SKINS, type WallSkin } from './walls';
 import { PHOTO_TEXTURES } from './assetManifest.gen';
+import { DETAIL_SHEET } from './surfaceDetail';
 import { loadTexture } from './assets';
 import { oneArm } from './armMap';
 
@@ -12,27 +13,31 @@ import { oneArm } from './armMap';
  * - Sonderfälle (Gitter, Glas, Eis, Neon, Warnstreifen) bleiben prozedural – zur Laufzeit erzeugt, kachelbar.
  */
 
-/** Foto-Textur je Material; `tint` färbt neutrale Texturen ein (z. B. Container), `dielectric` erzwingt Lack statt Metall. */
-const PHOTO: Partial<Record<MaterialId, { key: string; tint?: number; dielectric?: boolean; normal?: number }>> = {
+/**
+ * Foto-Textur je Material; `tint` färbt neutrale Texturen ein (z. B. Container), `dielectric` erzwingt Lack statt Metall.
+ * `light` hellt dunkel fotografierte Böden auf: im Schatten und in Räumen wirkten Schiefer, Asphalt und Dunkelbeton fast schwarz.
+ */
+const PHOTO: Partial<Record<MaterialId, { key: string; light?: number; metal?: number; tint?: number; dielectric?: boolean; normal?: number }>> = {
   sandstone: { key: 'sandstone' },
   sandstone_dark: { key: 'sandstone_dark' },
   plaster: { key: 'plaster' },
   plaster_white: { key: 'plaster_white' },
   concrete: { key: 'concrete' },
-  concrete_dark: { key: 'concrete_dark' },
-  asphalt: { key: 'asphalt' },
-  tile: { key: 'tile' },
+  concrete_dark: { key: 'concrete_dark', light: 1.4 },
+  asphalt: { key: 'asphalt', light: 1.25 },
+  tile: { key: 'tile', light: 1.4 },
   brick: { key: 'brick' },
-  wood: { key: 'wood' },
+  wood: { key: 'wood', light: 1.4 },
   crate: { key: 'crate' },
-  metal: { key: 'metal' },
-  metal_dark: { key: 'metal_dark' },
+  // Trittbleche nur zu einem Drittel metallisch: reines Metall zeigt allein Spiegelungen und wird in Räumen schwarz
+  metal: { key: 'metal', metal: 0.35 },
+  metal_dark: { key: 'metal_dark', light: 0.8, metal: 0.3 },
   container_red: { key: 'container', tint: 0xb8382a, dielectric: true, normal: 1.4 },
   container_blue: { key: 'container', tint: 0x2f6aa6, dielectric: true, normal: 1.4 },
   container_green: { key: 'container', tint: 0x3b8a4c, dielectric: true, normal: 1.4 },
   container_yellow: { key: 'container', tint: 0xe0ae2a, dielectric: true, normal: 1.4 },
   snow: { key: 'snow' },
-  dirt: { key: 'dirt' },
+  dirt: { key: 'dirt', light: 1.4 },
   sand: { key: 'sand' },
   rubber: { key: 'rubber' },
   pavement: { key: 'pavement' },
@@ -442,6 +447,8 @@ export interface UnderLayer {
   nr: THREE.Texture;
   ratio: number;
   soft: boolean;
+  /** Putz: zweite, größer verlegte Probe in Flecken, damit sich das Bild auf großen Fassaden nicht sichtbar wiederholt */
+  anti?: boolean;
 }
 
 const LAYER_VERT = /* glsl */ `
@@ -492,6 +499,24 @@ vec3 wRelief(vec3 pos, vec3 n, float h, float face) {
   return normalize(abs(det) * n - g);
 }`;
 
+/** Stahl (nicht die Trittflächen): Lack bzw. Verzinkung aus dem Oberflächen-Blatt */
+const STEEL_GLSL = /* glsl */ `
+uniform sampler2DArray uSdMap;
+#if W_STEEL == 1
+#define W_SKIND 4.0
+#define W_STILE (1.0 / 1.1)
+#else
+#define W_SKIND 0.0
+#define W_STILE (1.0 / 1.3)
+#endif
+vec4 wSd = vec4(0.5);
+vec2 wSdx = vec2(0.0);
+vec2 wSdy = vec2(0.0);
+vec2 wSide(vec3 p) {
+  vec3 a = abs(vWNrm);
+  return a.y > max(a.x, a.z) ? p.xz : a.x > a.z ? p.zy : p.xy;
+}`;
+
 function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'low' | 'high' = 'high', under?: UnderLayer) {
   // Bodendetails nur ab hoher Effektstufe (niedrige Stufe = schwache Hardware: keine zusätzliche Texturprobe/Rauschen)
   // Wände brauchen keine Bodendetails: alle Verkleidungen teilen sich so höchstens zwei Shader (weich/hart)
@@ -518,6 +543,7 @@ function weathering(m: THREE.MeshStandardMaterial, id?: MaterialId, quality: 'lo
       sh.uniforms.wUNr = { value: under.nr };
       sh.uniforms.wRatio = { value: under.ratio };
     }
+    if (steel) sh.uniforms.uSdMap = DETAIL_SHEET;
     sh.uniforms.wWet = WET;
     sh.uniforms.wHTex = WET_H;
     sh.uniforms.wHMin = WET_MIN;
@@ -541,6 +567,7 @@ ${fl.anti ? '#define W_ANTI' : ''}
 ${fl.dirt > 0 || fl.joints > 0 ? '#define W_FLOOR' : ''}
 ${under ? `#define W_LAYER` : ''}
 ${under?.soft ? '#define W_SOFT' : ''}
+${under?.anti ? '#define W_WALLANTI' : ''}
 ${steel ? `#define W_STEEL ${steel}` : ''}
 #define W_DIRT ${fl.dirt.toFixed(2)}
 #define W_JOINTS ${fl.joints.toFixed(1)}
@@ -562,7 +589,7 @@ float wNoise(vec3 x) {
   return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(wHash(i + vec3(0,0,1)), wHash(i + vec3(1,0,1)), f.x), mix(wHash(i + vec3(0,1,1)), wHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
-${under ? LAYER_GLSL : ''}${drift ? `#define W_DRIFT\n${id === 'sand' || id === 'snow' || id === 'dirt' ? '#define W_LOOSE\n' : ''}${DRIFT_GLSL}` : ''}${under || drift ? RELIEF_GLSL : ''}`,
+${under ? LAYER_GLSL : ''}${drift ? `#define W_DRIFT\n${id === 'sand' || id === 'snow' || id === 'dirt' ? '#define W_LOOSE\n' : ''}${DRIFT_GLSL}` : ''}${under || drift ? RELIEF_GLSL : ''}${steel ? STEEL_GLSL : ''}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -580,16 +607,45 @@ if (vWNrm.y > 0.7) {
 #endif
 #ifdef W_STEEL
 // Riffelblech und Blechplatten nur, wo man darauf steht; Rahmen, Rohre und Träger sind glatter Stahl:
-// das helle Metall verzinkt, das dunkle lackiert mit den Gebrauchsspuren aus dem Foto
+// das helle Metall verzinkt, das dunkle lackiert, beide mit Gebrauchsspuren aus dem Oberflächenblatt
 float wSteel = 1.0 - smoothstep(0.5, 0.8, vWNrm.y);
 float wSp = max(length(dFdx(vWPos)), length(dFdy(vWPos)));
 float wSn = wNoise(vWPos * 1.7) * 0.5 + mix(0.5, wNoise(vWPos * 13.0), 1.0 - smoothstep(0.015, 0.05, wSp)) * 0.3 + mix(0.5, wNoise(vWPos * 61.0), 1.0 - smoothstep(0.003, 0.01, wSp)) * 0.2;
 #if W_STEEL == 1
-vec3 wSc = vec3(0.16, 0.166, 0.172) * (0.72 + 0.56 * wSn);
+vec3 wSc = vec3(0.19, 0.196, 0.201) * (0.72 + 0.56 * wSn);
 #else
-vec3 wSc = vec3(0.046, 0.048, 0.051) * mix(1.0, dot(sampledDiffuseColor.rgb, vec3(4.6)), 0.45) * (0.85 + 0.3 * wSn);
+vec3 wSc = vec3(0.092, 0.094, 0.097) * (0.85 + 0.3 * wSn);
 #endif
+if (wSteel > 0.0) {
+  // Kratzer, Wischspuren und Narben aus dem Oberflächen-Blatt (surfaceDetail.ts), dazu großflächige Schmutzspuren
+  vec2 wSuv = wSide(vWPos) * W_STILE;
+  wSdx = wSide(dFdx(vWPos)) * W_STILE;
+  wSdy = wSide(dFdy(vWPos)) * W_STILE;
+  wSd = textureGrad(uSdMap, vec3(wSuv, W_SKIND), wSdx, wSdy);
+  vec2 wSb = textureGrad(uSdMap, vec3(wSuv.yx * 0.19 + 0.41, W_SKIND), wSdx.yx * 0.19, wSdy.yx * 0.19).rg;
+  float wSv = wSd.r * 2.0 - 1.0;
+#if W_STEEL == 1
+  wSc *= max(0.0, 1.0 + wSv * 1.3);
+#else
+  wSc = mix(wSc, vec3(0.15, 0.145, 0.138), clamp((wSv - 0.09) * 1.5, 0.0, 0.6)) * (1.0 + min(wSv, 0.09) * 1.6);
+#endif
+  wSc *= max(0.3, 1.0 + (wSb.r + wSb.g - 1.0) * 0.9);
+#if W_STEEL == 2
+  // Blechstöße alle zwei Meter: Spalt mit heller Kante daneben
+  float wSj = abs(fract((vWPos.x * abs(vWNrm.z) + vWPos.z * abs(vWNrm.x)) * 0.5 + 0.23) - 0.5) * 2.0;
+  float wSw = 0.0025 + wSp, wSk = min(1.0, 0.0045 / wSw) * step(abs(vWNrm.y), 0.3);
+  wSc *= 1.0 - 0.75 * wSk * (1.0 - smoothstep(wSw * 0.5, wSw * 1.5, wSj));
+  wSc *= 1.0 + 0.5 * wSk * smoothstep(wSw * 1.5, wSw * 2.2, wSj) * (1.0 - smoothstep(wSw * 2.2, wSw * 3.6, wSj));
+#endif
+}
 sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, wSc, wSteel);
+#endif
+#ifdef W_WALLANTI
+{
+  float wAb = smoothstep(0.36, 0.64, wNoise(vWPos * 0.23 + 11.3));
+  vec2 wAk = vec2(-0.67, 0.67);
+  sampledDiffuseColor = mix(sampledDiffuseColor, textureGrad(map, vMapUv * wAk + vec2(0.31, 0.47), dFdx(vMapUv) * wAk, dFdy(vMapUv) * wAk), wAb);
+}
 #endif
 #ifdef W_LAYER
 // frisch gestrichener Innenraum: Fotofarbe fast ganz auf ihren Mittelwert ziehen
@@ -754,9 +810,18 @@ diffuseColor.rgb *= mix(1.0, mix(0.66, 0.42, wPud), wUp);`,
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 1.0, wGrime * 0.6) * (1.0 - 0.15 * wRain), mix(0.34, 0.06, wPud), wUp);');
     if (steel)
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38 + 0.24 * wSn, wSteel);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, clamp(0.38 + 0.24 * wSn + (wSd.g * 2.0 - 1.0) * 0.45, 0.12, 1.0), wSteel);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, W_STEEL == 1 ? 0.35 : 0.0, wSteel);')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, wSteel));')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = normalize(mix(normal, nonPerturbedNormal, wSteel));
+if (wSteel > 0.0) {
+  vec3 wSq0 = dFdx(-vViewPosition), wSq1 = dFdy(-vViewPosition);
+  vec3 wSp1 = cross(wSq1, normal), wSp0 = cross(normal, wSq0);
+  vec3 wSt = wSp1 * wSdx.x + wSp0 * wSdy.x, wSi = wSp1 * wSdx.y + wSp0 * wSdy.y;
+  float wSe = max(dot(wSt, wSt), dot(wSi, wSi));
+  vec2 wSm = (wSd.ba * 2.0 - 1.0) * 1.5 * wSteel;
+  if (wSe > 0.0) normal = normalize(normal + (wSt * wSm.x + wSi * wSm.y) * inversesqrt(wSe));
+}`)
         .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/(float ambientOcclusion = )(.*);/, '$1mix($2, 1.0, wSteel);'));
     if (drift)
       sh.fragmentShader = sh.fragmentShader
@@ -793,7 +858,7 @@ normal = wRelief(-vViewPosition, normal, wHgt, faceDirection);
         )
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - wM;');
   };
-  m.customProgramCacheKey = () => `weathering11:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') : ''}`;
+  m.customProgramCacheKey = () => `weathering15:m${steel}${drift ? 1 : 0}${id === 'sand' || id === 'snow' || id === 'dirt' ? 'l' : ''}:${fl.anti ? 1 : 0}:${fl.dirt}:${fl.joints}:${under ? (under.soft ? 's' : 'h') + (under.anti ? 'a' : '') : ''}`;
 }
 
 /** PBR-Material für eine Oberflächenart (geteilt; Farbvariation über Vertex-Farben). */
@@ -806,7 +871,7 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
     const an = quality === 'high' ? 8 : 4;
     const arm = loadTexture(`textures/${photo.key}_arm.jpg`, false, an);
     m = new THREE.MeshStandardMaterial({
-      map: loadTexture(`textures/${photo.key}_col.jpg`, true, an),
+      map: loadTexture(`textures/${photo.key}_col.webp`, true, an),
       normalMap: loadTexture(`textures/${photo.key}_nrm.jpg`, false, an),
       normalScale: new THREE.Vector2(photo.normal ?? 1, photo.normal ?? 1),
       roughnessMap: arm,
@@ -814,8 +879,8 @@ export function surfaceMaterial(id: MaterialId, quality: 'low' | 'high'): THREE.
       aoMap: arm,
       aoMapIntensity: 0.8,
       roughness: 1,
-      metalness: photo.dielectric ? 0.15 : 1,
-      color: photo.tint !== undefined ? new THREE.Color(photo.tint).multiplyScalar(1.9) : 0xffffff,
+      metalness: photo.dielectric ? 0.15 : (photo.metal ?? 1),
+      color: photo.tint !== undefined ? new THREE.Color(photo.tint).multiplyScalar(1.9) : new THREE.Color(0xffffff).multiplyScalar(photo.light ?? 1),
       vertexColors: true,
       envMapIntensity: 1,
     });
@@ -861,7 +926,7 @@ export function paintMaterial(quality: 'low' | 'high'): THREE.MeshStandardMateri
   const an = quality === 'high' ? 8 : 4;
   m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(2.6, 2.8, 2.85),
-    map: loadTexture('textures/wall_plaster_col.jpg', true, an),
+    map: loadTexture('textures/wall_plaster_col.webp', true, an),
     normalMap: loadTexture('textures/wall_plaster_nrm.jpg', false, an),
     normalScale: new THREE.Vector2(0.25, 0.25),
     roughness: 0.48,
@@ -882,7 +947,7 @@ export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, qua
   const arm = loadTexture(`textures/${skin.tex}_arm.jpg`, false, an);
   const n = skin.normal ?? 1;
   m = new THREE.MeshStandardMaterial({
-    map: loadTexture(`textures/${skin.tex}_col.jpg`, true, an),
+    map: loadTexture(`textures/${skin.tex}_col.webp`, true, an),
     normalMap: loadTexture(`textures/${skin.tex}_nrm.jpg`, false, an),
     normalScale: new THREE.Vector2(n, n),
     roughnessMap: arm,
@@ -897,10 +962,11 @@ export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, qua
   const under =
     quality === 'high' && skin.under
       ? {
-          map: loadTexture(`textures/${skin.under}_col.jpg`, true, an),
+          map: loadTexture(`textures/${skin.under}_col.webp`, true, an),
           nr: loadTexture(`textures/${skin.under}_nr.jpg`, false, an),
           ratio: scale / PHOTO_TEXTURES[skin.under].tile[0],
           soft: !!skin.soft,
+          anti: skin.tex === 'wall_plaster',
         }
       : undefined;
   oneArm(m);
@@ -914,12 +980,12 @@ export function wallMaterial(theme: ThemeId, id: MaterialId, skin: WallSkin, qua
 /** Beginnt die Foto-Texturen der Böden und Wände einer Map zu laden, ohne Materialien anzulegen (Vorladen im Menü) */
 export function prefetchSurfaces(map: MapDef, quality: 'low' | 'high') {
   const an = quality === 'high' ? 8 : 4, skins = WALL_SKINS[map.theme] ?? {};
-  const set = (key: string) => PHOTO_TEXTURES[key] && (loadTexture(`textures/${key}_col.jpg`, true, an), loadTexture(`textures/${key}_nrm.jpg`, false, an), loadTexture(`textures/${key}_arm.jpg`, false, an));
+  const set = (key: string) => PHOTO_TEXTURES[key] && (loadTexture(`textures/${key}_col.webp`, true, an), loadTexture(`textures/${key}_nrm.jpg`, false, an), loadTexture(`textures/${key}_arm.jpg`, false, an));
   for (const id of new Set(map.brushes.map((b) => b.mat))) {
     const photo = PHOTO[id], skin = skins[id];
     if (photo) set(photo.key);
     if (skin) set(skin.tex);
-    if (skin?.under && quality === 'high') loadTexture(`textures/${skin.under}_col.jpg`, true, an), loadTexture(`textures/${skin.under}_nr.jpg`, false, an);
+    if (skin?.under && quality === 'high') loadTexture(`textures/${skin.under}_col.webp`, true, an), loadTexture(`textures/${skin.under}_nr.jpg`, false, an);
   }
 }
 

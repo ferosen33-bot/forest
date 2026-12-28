@@ -30,66 +30,63 @@
   }
  },
  "plaster": {
-  "source": "beige_wall_001",
+  "source": "plastered_wall_03",
   "tile": [
-   3.0,
-   3.0
+   4.0,
+   4.0
   ],
   "avg": [
-   157,
-   140,
-   120
-  ],
-  "authors": {
-   "Dimitrios Savva": "Photography",
-   "Rico Cilliers": "Processing"
-  }
- },
- "plaster_white": {
-  "source": "white_plaster_02",
-  "tile": [
-   1.0,
-   1.0
-  ],
-  "avg": [
-   141,
-   135,
-   122
+   156,
+   139,
+   119
   ],
   "authors": {
    "Rob Tuytel": "All"
   }
  },
- "concrete": {
-  "source": "concrete_wall_008",
+ "plaster_white": {
+  "source": "white_stucco_02",
   "tile": [
-   2.71,
-   2.71
+   1.8,
+   1.8
   ],
   "avg": [
    140,
-   133,
-   111
+   134,
+   121
   ],
   "authors": {
-   "Dario Barresi": "Processing ",
-   "Charlotte Baglioni": "Photography"
+   "Dimitrios Savva": "All"
+  }
+ },
+ "concrete": {
+  "source": "ambientcg:Concrete044D",
+  "tile": [
+   2.6,
+   2.6
+  ],
+  "avg": [
+   139,
+   132,
+   110
+  ],
+  "authors": {
+   "ambientCG": "All"
   }
  },
  "concrete_dark": {
-  "source": "concrete_floor_worn_001",
+  "source": "concrete_floor_worn_02",
   "tile": [
-   3.0,
-   3.0
+   2.0,
+   2.0
   ],
   "avg": [
+   84,
    85,
-   86,
-   84
+   83
   ],
   "authors": {
-   "Dimitrios Savva": "Photography",
-   "Rico Cilliers": "Processing"
+   "Dimitrios Savva": "All"
   }
  },
  "asphalt": {
@@ -169,33 +166,33 @@
   }
  },
  "metal": {
-  "source": "metal_plate",
+  "source": "ambientcg:DiamondPlate002",
   "tile": [
-   0.5,
-   0.5
+   1.2,
+   1.2
   ],
   "avg": [
-   61,
-   49,
-   28
+   114,
+   120,
+   122
   ],
   "authors": {
-   "Rob Tuytel": "All"
+   "ambientCG": "All"
   }
  },
  "metal_dark": {
-  "source": "metal_plate_02",
+  "source": "ambientcg:DiamondPlate008C",
   "tile": [
-   2.0,
-   2.0
+   1.2,
+   1.2
   ],
   "avg": [
-   84,
-   72,
-   61
+   107,
+   108,
+   113
   ],
   "authors": {
-   "Rob Tuytel": "All"
+   "ambientCG": "All"
   }
  },
  "container": {
@@ -289,6 +286,82 @@
    "Charlotte Baglioni": "All"
   }
  },
+ "basalt": {
+  "source": "mossy_rock",
+  "tile": [
+   3.0,
+   3.0
+  ],
+  "avg": [
+   108,
+   106,
+   86
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "forest": {
+  "source": "forrest_ground_01",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   144,
+   135,
+   93
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  }
+ },
+ "larch": {
+  "source": "wooden_planks",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   125,
+   101,
+   80
+  ],
+  "authors": {
+   "Dario Barresi": "Processing",
+   "Charlotte Baglioni": "Photography"
+  }
+ },
+ "terrazzo": {
+  "source": "terrazzo_tiles",
+  "tile": [
+   4.0,
+   4.0
+  ],
+  "avg": [
+   172,
+   167,
+   158
+  ],
+  "authors": {
+   "Amal Kumar": "All"
+  }
+ },
+ "oak": {
+  "source": "oak_veneer_01",
+  "tile": [
+   1.83,
+   1.83
+  ],
+  "avg": [
+   161,
+   126,
+   87
+  ],
+  "authors": {
+   "Jenelle van Heerden": "All"
+  }
+ },
  "wall_plaster": {
   "source": "painted_plaster_wall",
   "tile": [
@@ -296,9 +369,9 @@
    2.0
   ],
   "avg": [
-   170,
-   162,
-   159
+   169,
+   161,
+   158
   ],
   "authors": {
    "Amal Kumar": "All"
@@ -409,82 +482,6 @@
   "authors": {
    "Dimitrios Savva": "Photography, processing",
    "Rico Cilliers": "Guidance"
-  }
- },
- "basalt": {
-  "source": "mossy_rock",
-  "tile": [
-   3.0,
-   3.0
-  ],
-  "avg": [
-   108,
-   106,
-   86
-  ],
-  "authors": {
-   "Rob Tuytel": "All"
-  }
- },
- "forest": {
-  "source": "forrest_ground_01",
-  "tile": [
-   2.0,
-   2.0
-  ],
-  "avg": [
-   144,
-   135,
-   93
-  ],
-  "authors": {
-   "Rob Tuytel": "All"
-  }
- },
- "larch": {
-  "source": "wooden_planks",
-  "tile": [
-   2.0,
-   2.0
-  ],
-  "avg": [
-   125,
-   101,
-   80
-  ],
-  "authors": {
-   "Dario Barresi": "Processing",
-   "Charlotte Baglioni": "Photography"
-  }
- },
- "terrazzo": {
-  "source": "terrazzo_tiles",
-  "tile": [
-   4.0,
-   4.0
-  ],
-  "avg": [
-   172,
-   167,
-   158
-  ],
-  "authors": {
-   "Amal Kumar": "All"
-  }
- },
- "oak": {
-  "source": "oak_veneer_01",
-  "tile": [
-   1.83,
-   1.83
-  ],
-  "avg": [
-   161,
-   126,
-   87
-  ],
-  "authors": {
-   "Jenelle van Heerden": "All"
   }
  }
 }

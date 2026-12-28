@@ -29,7 +29,7 @@ export function buildZeLastTrain() {
     { x0: -74, z0: -74, x1: -50, z1: -50, roof: 6, roofMat: 'metal_dark', mat: 'concrete' }, // Lagerhalle
     { x0: -50, z0: -74, x1: 10, z1: -44, mat: 'asphalt' }, // Containerhof
     { x0: 10, z0: -74, x1: 30, z1: 40, mat: 'dirt' }, // Gleistrasse
-    { x0: 30, z0: -20, x1: 40, z1: -8, roof: 3.4, roofMat: 'concrete_dark', mat: 'concrete_dark' }, // Stellwerk
+    { x0: 30, z0: -20, x1: 40, z1: -8, roof: 3.4, roofMat: 'concrete', mat: 'concrete_dark' }, // Stellwerk
     { x0: -46, z0: 42, x1: 30, z1: 72, pit: 3.2 }, // Fluss westlich der Brücke und darunter
     { x0: 30, z0: 42, x1: 56, z1: 54, pit: 3.2 }, // Fluss östlich der Brücke
     { x0: 10, z0: 40, x1: 30, z1: 74, mat: 'concrete_dark' }, // Brücke

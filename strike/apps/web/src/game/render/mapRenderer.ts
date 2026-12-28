@@ -29,6 +29,7 @@ import { declash } from './declash';
 import { ShadowCache } from './shadowCache';
 import { InstanceCull } from './instanceCull';
 import { furnish, FURNITURE_PARTS, isInterior } from './furniture';
+import { dressBare, fillColors } from './surfaceDetail';
 import { getProp, instanceProp, preloadProps, propsFor, PART_OF, type PropId } from './props';
 import { buildZoneDecor, stationObject } from './zoneDecor';
 import { Motes } from './motes';
@@ -41,7 +42,7 @@ import { isWall, planWall, skinScale, WALL_SKINS, type WallFace, type WallPlan }
 import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
-import { Sea, hazeUniforms, type HazeUniforms } from './sea';
+import { harborWater, Sea, hazeUniforms, type HazeUniforms } from './sea';
 import { buildBay } from './bay';
 import { HubScene } from './hubScene';
 import { airshipLettering } from './hubInk';
@@ -791,7 +792,15 @@ export class MapRenderer {
     }
     this.buildLights();
     this.buildWeather();
-    this.ready = Promise.all([this.attachProps(), this.plantTrees()]);
+    this.dressBare();
+    this.ready = Promise.all([this.attachProps(), this.plantTrees()]).then(() => this.dressBare());
+  }
+
+  /** Teile ohne eigenes Bild bekommen eine echte Oberfläche (surfaceDetail.ts), fehlende Eckfarben werden weiß statt schwarz */
+  private dressBare() {
+    if (this.disposed) return;
+    fillColors(this.group);
+    if (this.quality.textures === 'high') dressBare(this.group);
   }
 
   private propBrushes = { crates: [] as Brush[], barrels: [] as Brush[], ac: [] as Decor[], dumpsters: [] as Decor[], vehicles: [] as Decor[], street: [] as Decor[], lamps: [] as Decor[], interior: [] as Decor[] };
@@ -2393,7 +2402,10 @@ export class MapRenderer {
         break;
       }
       case 'harbor': {
-        const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 400), new THREE.MeshStandardMaterial({ color: 0x1d3a4a, roughness: 0.15, metalness: 0.2 }));
+        const water = harborWater();
+        this.disposables.push(water.material);
+        this.animated.push(water.animate);
+        const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 400), water.material);
         sea.rotation.x = -Math.PI / 2;
         sea.position.set(cx + half + 210, -0.6, cz);
         this.group.add(sea);

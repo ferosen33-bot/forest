@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { grainOf } from './surfaceDetail';
 
 /** Gespiegelte Teile: Dreiecke umdrehen, sonst zeigen sie nach dem Zusammenfassen ihre Rückseite */
 function flipWinding(g: THREE.BufferGeometry) {
@@ -63,6 +64,7 @@ export function batchMeshes(group: THREE.Object3D, roots: THREE.Object3D[], skip
       g.clearGroups();
       g.applyMatrix4(m.matrixWorld);
       if (m.matrixWorld.determinant() < 0) flipWinding(g);
+      if (plain) grainOf(g);
       return g;
     });
     const merged = mergeGeometries(geos, false);
