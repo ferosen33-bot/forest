@@ -53,9 +53,12 @@ describe('Figuren', () => {
       // Texturen in der Datei: Farbe, Normalen und Verdeckung/Rauheit/Metall am Material
       const m = g.materials[0];
       expect(new Set([m.pbrMetallicRoughness.baseColorTexture.index, m.normalTexture.index, m.pbrMetallicRoughness.metallicRoughnessTexture.index]).size).toBe(3);
-      for (const im of g.images) expect(im.mimeType).toBe('image/jpeg');
+      // Farbe darf WebP sein (webp_colors.py), Normalen und Rauheit nicht: WebP halbiert die Farbkanäle
+      const at = (t: { index: number }) => g.images[g.textures[t.index].source].mimeType;
+      expect(['image/jpeg', 'image/webp']).toContain(at(m.pbrMetallicRoughness.baseColorTexture));
+      expect([at(m.normalTexture), at(m.pbrMetallicRoughness.metallicRoughnessTexture)]).toEqual(['image/jpeg', 'image/jpeg']);
     } else
-      for (const k of ['col', 'nrm', 'orm']) expect(fs.existsSync(path.join(DIR, `fig_${name}_${k}.jpg`))).toBe(true);
+      for (const k of ['col', 'nrm', 'orm']) expect(fs.existsSync(path.join(DIR, `fig_${name}_${k}.${k === 'col' ? 'webp' : 'jpg'}`))).toBe(true);
   }, 20000);
 
   it('alle Fingerglieder sind vorhanden', () => {

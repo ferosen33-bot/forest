@@ -5,6 +5,10 @@ import { hash32, type Decor, type MapDef, type MaterialId } from '@strike/shared
 import { AMBIENT_TIME } from './ambient';
 import { softPulse } from './holo';
 import { FireField, type FireSource } from './fire';
+import { loadTexture } from './assets';
+import { PHOTO_TEXTURES } from './assetManifest.gen';
+import { oneArm } from './armMap';
+import { surfaceDetail } from './surfaceDetail';
 
 /**
  * Deko der Zombie-Escape-Maps, map-weit in wenige Meshes zusammengefasst: Gleise, Fahrbahnmarkierungen, Fahrspuren im
@@ -53,6 +57,89 @@ function merged(list: THREE.BufferGeometry[], mat: THREE.Material, name: string,
   return m;
 }
 
+const BED_TOP = 1.5,
+  BED_FOOT = 2.05,
+  BED_H = 0.045;
+
+/**
+ * Schotterbett: flache Krone, abfallende Flanken. Der Rand löst sich Stein für Stein im Boden auf (Alpha der Eckenfarbe
+ * gegen die Helligkeit des Fotos, siehe `ballastMaterial`), der Fuß läuft dafür unregelmäßig aus.
+ */
+export function ballastBed(ax: number, y: number, az: number, len: number, yaw: number): THREE.BufferGeometry {
+  const step = 0.6,
+    n = Math.max(1, Math.round(len / step));
+  const pos: number[] = [],
+    col: number[] = [],
+    uv: number[] = [],
+    idx: number[] = [];
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const tile = PHOTO_TEXTURES.ballast.tile[0];
+  const r = (i: number, k: number) => (hash32(i, k, 977) % 1000) / 1000;
+  for (let i = 0; i <= n; i++) {
+    const z = (i / n) * len;
+    // quer: Fuß, Kante, Mitte, Kante, Fuß – außen durchscheinend, Mitte zwischen den Schienen dunkler (Öl und Bremsstaub)
+    const row: [number, number, number, number][] = [
+      [-BED_FOOT - r(i, 1) * 0.45, 0.004, 0.75, 0],
+      [-BED_TOP + r(i, 2) * 0.12, BED_H, 1, 1],
+      [0, BED_H, 0.72, 1],
+      [BED_TOP - r(i, 3) * 0.12, BED_H, 1, 1],
+      [BED_FOOT + r(i, 4) * 0.45, 0.004, 0.75, 0],
+    ];
+    for (const [x, h, v, a] of row) {
+      const wx = ax + x * c + z * s,
+        wz = az - x * s + z * c;
+      const k = v * (0.9 + 0.2 * r(i, 5));
+      pos.push(wx, y + h, wz);
+      col.push(k, k * 0.98, k * 0.95, a);
+      uv.push(wx / tile, wz / tile);
+    }
+    if (i < n)
+      for (let q = 0; q < 4; q++) {
+        const o = i * 5 + q;
+        idx.push(o, o + 5, o + 1, o + 1, o + 5, o + 6);
+      }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function ballastMaterial(): THREE.MeshStandardMaterial {
+  const arm = loadTexture('textures/ballast_arm.jpg', false);
+  const m = oneArm(
+    new THREE.MeshStandardMaterial({
+      name: 'ballast',
+      map: loadTexture('textures/ballast_col.webp', true),
+      normalMap: loadTexture('textures/ballast_nrm.jpg', false),
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughnessMap: arm,
+      aoMap: arm,
+      roughness: 1,
+      metalness: 0,
+      vertexColors: true,
+      alphaTest: 0.5,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const before = m.onBeforeCompile.bind(m),
+    key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    before(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `float bdE = diffuseColor.a;
+diffuseColor.a = bdE > 0.985 ? 1.0 : clamp(bdE * 1.15 + (dot(sampledDiffuseColor.rgb, vec3(0.333)) - 0.19) * 2.6, 0.0, 1.0);
+#include <alphatest_fragment>`);
+  };
+  m.customProgramCacheKey = () => `${key()}|ballast`;
+  return m;
+}
+
 export interface ZoneDecor {
   group: THREE.Group;
   fire: FireField | null;
@@ -87,8 +174,7 @@ export function buildZoneDecor(map: MapDef, mat: Mats, detail: number): ZoneDeco
         uz = dz / len;
       const at = (s: number, o: number): [number, number] => [ax + ux * s + uz * o, az + uz * s - ux * o];
       const y = d.pos.y;
-      const [mx, mz] = at(len / 2, 0);
-      bed.push(paint(wbox(mx, y, mz, 3.1, 0.035, len, yaw, 0.42), 0.5, 0.48, 0.46));
+      bed.push(ballastBed(ax, y, az, len, yaw));
       const n = Math.floor(len / 0.62);
       for (let i = 0; i <= n; i++) {
         const h = hash32(Math.round(ax * 10), Math.round(az * 10), i);
@@ -98,20 +184,23 @@ export function buildZoneDecor(map: MapDef, mat: Mats, detail: number): ZoneDeco
         if (detail >= 0.5)
           for (const side of [-1, 1]) {
             const [px, pz] = at(Math.min(len - 0.13, 0.13 + i * 0.62), (side * GAUGE) / 2);
-            steel.push(paint(wbox(px, y + 0.06, pz, 0.3, 0.012, 0.16, yaw), 0.34, 0.28, 0.24));
+            steel.push(paint(wbox(px, y + 0.06, pz, 0.3, 0.012, 0.16, yaw), 0.13, 0.085, 0.06));
           }
       }
       for (const side of [-1, 1]) {
         const [rx, rz] = at(len / 2, (side * (GAUGE + 0.066)) / 2);
-        steel.push(paint(wbox(rx, y + 0.065, rz, 0.13, 0.014, len, yaw), 0.4, 0.31, 0.26)); // Fuß
-        steel.push(paint(wbox(rx, y + 0.075, rz, 0.03, 0.03, len, yaw), 0.4, 0.31, 0.26)); // Steg
-        steel.push(paint(wbox(rx, y + 0.1, rz, 0.068, RAIL_TOP - 0.1, len, yaw), 1.15, 1.13, 1.1)); // blank gefahrener Kopf
+        steel.push(paint(wbox(rx, y + 0.065, rz, 0.13, 0.014, len, yaw), 0.15, 0.09, 0.06)); // Fuß
+        steel.push(paint(wbox(rx, y + 0.075, rz, 0.03, 0.03, len, yaw), 0.15, 0.09, 0.06)); // Steg
+        steel.push(paint(wbox(rx, y + 0.1, rz, 0.068, RAIL_TOP - 0.1, len, yaw), 0.42, 0.42, 0.41)); // blank gefahrener Kopf
       }
     }
-    for (const m of [merged(bed, mat('dirt'), 'track:bed'), merged(wood, mat('wood'), 'track:wood'), merged(steel, mat('metal'), 'track:steel')]) {
+    const stone = ballastMaterial(),
+      iron = surfaceDetail(new THREE.MeshStandardMaterial({ name: 'rail', color: 0xffffff, roughness: 0.42, metalness: 0.45, vertexColors: true }), 'metall');
+    for (const m of [merged(bed, stone, 'track:bed'), merged(wood, mat('wood'), 'track:wood'), merged(steel, iron, 'track:steel')]) {
       group.add(m);
       own.push(m.geometry);
     }
+    own.push(stone, iron);
   }
 
   // ---------------------------------------------------------------- Farbe auf der Fahrbahn und Fahrspuren im Schnee

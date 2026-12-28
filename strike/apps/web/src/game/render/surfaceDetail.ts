@@ -181,6 +181,69 @@ export function surfaceDetail<M extends THREE.MeshStandardMaterial>(m: M, kind?:
   return m;
 }
 
+/**
+ * Bildpunkte je Meter, mit denen das Farbbild auf dem Modell landet. Große Fahrzeuge und Bauwerke haben oft nur 30–100,
+ * Wände und Böden rund 700 bis 1000 – aus der Nähe wirken solche Modelle verwaschen.
+ */
+export function texelDensity(g: THREE.BufferGeometry, m: THREE.MeshStandardMaterial, matrix: THREE.Matrix4): number {
+  const img = m.map?.image as { width?: number; height?: number } | undefined,
+    p = g.getAttribute('position'),
+    t = g.getAttribute('uv'),
+    ix = g.index;
+  if (!img?.width || !img.height || !p || !t) return 0;
+  const n = Math.floor((ix ? ix.count : p.count) / 3),
+    step = Math.max(1, Math.floor(n / 1500));
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  let area = 0,
+    uv = 0;
+  for (let i = 0; i < n; i += step) {
+    const k = [0, 1, 2].map((q) => (ix ? ix.getX(i * 3 + q) : i * 3 + q));
+    k.forEach((q, j) => v[j].fromBufferAttribute(p as THREE.BufferAttribute, q).applyMatrix4(matrix));
+    const [x0, y0, x1, y1, x2, y2] = k.flatMap((q) => [t.getX(q), t.getY(q)]);
+    uv += Math.abs((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
+    area += v[1].sub(v[0]).cross(v[2].sub(v[0])).length();
+  }
+  return area ? Math.sqrt((uv * Math.abs(m.map!.repeat.x * m.map!.repeat.y) * img.width * img.height) / area) : 0;
+}
+
+const FINE_COLOR = /* glsl */ `
+{
+  vec3 sdA = abs(vSdN);
+  float sdM = 1.0 / SD_TILE[int(vSdL.x + 0.5)];
+  vec2 sdUv = sdPick(vSdP, sdA) * sdM;
+  sdDx = sdPick(dFdx(vSdP), sdA) * sdM;
+  sdDy = sdPick(dFdy(vSdP), sdA) * sdM;
+  sdT = textureGrad(uSdMap, vec3(sdUv, vSdL.x), sdDx, sdDy);
+  diffuseColor.rgb *= max(0.0, 1.0 + clamp(sdT.r * 2.0 - 1.0, -0.6, 0.35) * uSdFine);
+}`;
+const FINE_ROUGH = /* glsl */ `
+roughnessFactor = clamp(roughnessFactor + (sdT.g * 2.0 - 1.0) * 0.4 * uSdFine, 0.045, 1.0);`;
+
+/** Feine Oberfläche über dem eigenen Bild: füllt aus der Nähe die Schärfe auf, die dem Bild fehlt (`k` 0–1) */
+export function fineDetail<M extends THREE.MeshStandardMaterial>(m: M, kind: DetailKind, k: number): M {
+  if (done.has(m)) return m;
+  done.add(m);
+  const before = m.onBeforeCompile.bind(m),
+    key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    before(sh, r);
+    sh.uniforms.uSdMap = DETAIL_SHEET;
+    sh.uniforms.uSdTint = { value: m.color };
+    sh.uniforms.uSdMat = { value: new THREE.Vector3(m.roughness, m.metalness, DETAIL_KINDS.indexOf(kind)) };
+    sh.uniforms.uSdFine = { value: k };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FRAG_HEAD}\nuniform float uSdFine;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${FINE_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FINE_ROUGH}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAG_NORMAL.replace('* 1.6;', '* 1.3 * uSdFine;')}`);
+  };
+  m.customProgramCacheKey = () => `${key()}|fine`;
+  m.needsUpdate = true;
+  void preloadSurfaceDetail();
+  return m;
+}
+
 /** Kommt für die Oberfläche in Frage: undurchsichtig, ohne eigenes Bild und nicht selbst leuchtend */
 export function isBare(m: THREE.Material): m is THREE.MeshStandardMaterial {
   const s = m as THREE.MeshStandardMaterial;

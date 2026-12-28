@@ -9,7 +9,8 @@
  *
  * Werkzeuge wie bei convert_guns_textured.mjs aus dem aktuellen Verzeichnis:
  *   node <repo>/strike/tools/assets/convert_props.mjs <Quellordner> [ids…]
- * Quellordner enthält die unten unter `src` genannten Dateien.
+ * Quellordner enthält die unten unter `src` genannten Dateien oder je Modell einen Ordner `<id>` mit scene.gltf – das
+ * `gltf`-Paket von Sketchfab: Nur dort stecken die Bilder in Originalgröße, in der `.glb` sind sie auf 1024 verkleinert.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -142,6 +143,17 @@ const PROPS = {
   wreckwing: { src: 'wreckwing.glb', fit: 'meters', lift: -0.1, embed: true, simplify: 0.6, error: 0.003, tex: 1024 },
 };
 
+/**
+ * Große Modelle, die mit 1024er-Bildern aus der Nähe verwaschen waren (24–130 Bildpunkte je Meter): Kantenlänge des
+ * Farbbilds, die übrigen Bilder bekommen die Hälfte. Bei mehreren Materialien gilt sie für den ganzen Atlas.
+ */
+const BIG = {
+  ambulance: 2048, backbar: 2048, barcounter: 2048, boxtruck: 2048, car_sedan: 2048, carousel: 2048, coach: 2048, dumpster: 2048,
+  fisher: 3072, foodcart: 2048, forklift: 2048, fountain: 2048, maneki: 2048, metrocar: 2048, oldgen: 3072,
+  press: 2048, railtank: 2048, shrine: 3072, snowmobile: 2048, steamloco: 3072, submarine: 3072, tank: 2048, tankpair: 2048,
+  tent: 2048, torii: 2048, tram: 3072, van: 2048, wagon: 1536, watertower: 2048,
+};
+
 const srcDir = process.argv[2];
 if (!srcDir) {
   console.error('Quellordner angeben');
@@ -162,7 +174,9 @@ function glbParts(glb) {
 
 for (const [id, cfg] of Object.entries(PROPS)) {
   if (only.length && !only.includes(id)) continue;
-  const doc = await io.read(path.join(srcDir, cfg.src));
+  const full = path.join(srcDir, id, 'scene.gltf');
+  const doc = await io.read(fs.existsSync(full) ? full : path.join(srcDir, cfg.src));
+  cfg.tex = BIG[id] ?? cfg.tex;
   const root = doc.getRoot();
   for (const s of root.listSkins()) s.dispose();
   for (const a of root.listAnimations()) a.dispose();
@@ -271,7 +285,7 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     for (const mesh of root.listMeshes()) transformMesh(mesh, M);
   }
   // Atlas nur bei mehreren Materialien (einzelne Materialien behalten ihre wiederholenden UVs)
-  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id, { glow: cfg.glow, detail: cfg.detail });
+  if (root.listMaterials().length > 1 && cfg.atlas !== false) await atlas(doc, id, { glow: cfg.glow, detail: cfg.detail, px: BIG[id] });
   await doc.transform(prune());
   await doc.transform(join({ keepNamed: false }), weld(), dedup(), prune(), unpartition());
   if (cfg.simplify) {
@@ -339,9 +353,14 @@ for (const [id, cfg] of Object.entries(PROPS)) {
     prim.getAttribute('TEXCOORD_0').setArray(new Float32Array(uv));
     prim.getIndices().setArray(new Uint32Array(idx));
   }
+  // Dasselbe Bild als Farbe und z. B. als Leuchtbild: trennen, sonst würde auch die Farbe mit der halben Größe gespeichert
+  for (const m of root.listMaterials()) {
+    const t = m.getBaseColorTexture();
+    if (t && root.listMaterials().some((o) => [o.getMetallicRoughnessTexture(), o.getNormalTexture(), o.getEmissiveTexture()].includes(t))) m.setBaseColorTexture(t.clone());
+  }
   await doc.transform(
-    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [cfg.tex ?? 1024, cfg.tex ?? 1024], slots: /^baseColor/, quality: 85 }),
-    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [(cfg.tex ?? 1024) / 2, (cfg.tex ?? 1024) / 2], slots: /^(?!baseColor)/, quality: 85 }),
+    textureCompress({ encoder: sharp, targetFormat: BIG[id] ? 'webp' : 'jpeg', resize: [cfg.tex ?? 1024, cfg.tex ?? 1024], slots: /^baseColor/, quality: BIG[id] ? 80 : 85 }),
+    textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [(cfg.tex ?? 1024) / 2, (cfg.tex ?? 1024) / 2], slots: /^(?!baseColor)/, quality: BIG[id] ? 82 : 85 }),
   );
   // Okklusionskarten werden nicht verwendet (ein Kanal weniger zu laden)
   for (const m of root.listMaterials()) m.setOcclusionTexture(null);
@@ -387,9 +406,12 @@ for (const [id, cfg] of Object.entries(PROPS)) {
   }
   if (cfg.alpha) await sharp(path.join(srcDir, cfg.alpha)).resize(1024, 1024).greyscale().jpeg({ quality: 85 }).toFile(path.join(out, `${id}_alpha.jpg`));
   let n = 0;
-  for (const t of root.listTextures()) t.setURI(`${id}_${n++}.jpg`);
+  for (const t of root.listTextures()) t.setURI(`${id}_${n++}.${t.getMimeType() === 'image/webp' ? 'webp' : 'jpg'}`);
   const { json, resources } = cfg.embed ? glbParts(await io.writeBinary(doc)) : await io.writeJSON(doc, { basename: id });
-  for (const f of fs.readdirSync(out)) if (new RegExp(`^${id}_\\d+\\.jpg$`).test(f)) fs.unlinkSync(path.join(out, f));
+  // WebP kann jeder Browser, der WebGL 2 kann: als normales Bild eintragen, ohne die Erweiterung
+  for (const t of json.textures ?? []) if (t.extensions?.EXT_texture_webp) ((t.source = t.extensions.EXT_texture_webp.source), delete t.extensions);
+  for (const k of ['extensionsUsed', 'extensionsRequired']) if (json[k]) ((json[k] = json[k].filter((e) => e !== 'EXT_texture_webp')), json[k].length || delete json[k]);
+  for (const f of fs.readdirSync(out)) if (new RegExp(`^${id}_\\d+\\.(jpg|webp)$`).test(f)) fs.unlinkSync(path.join(out, f));
   let bytes = 0;
   for (const [uri, data] of Object.entries(resources)) {
     if (uri.endsWith('.bin')) continue;

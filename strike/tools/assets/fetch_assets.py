@@ -63,6 +63,8 @@ TEXTURES = {
     'wall_sheet': 'box_profile_metal_sheet',
     'wall_brick': 'factory_brick',
     'wall_board': 'concrete_layers_02',
+    # Schotter im Gleisbett (zoneDecor.ts)
+    'ballast': 'ambientcg:Gravel022',
 }
 
 # Lackierte Vorlagen, die je Gebäude eingefärbt werden: Farbe herausrechnen, nur die Helligkeit bleibt
@@ -80,10 +82,11 @@ RICH = {
     'plaster_white': ((141, 135, 122), 1.7, 0.5),
     'concrete': ((140, 133, 111), 0.95, 0.28),
     'concrete_dark': ((85, 86, 84), 1.8, 0.5),
+    'ballast': ((124, 117, 108), 0.95, 0.4),
     'wall_plaster': ((170, 162, 159), 2.6, 0.6),
 }
 # ambientCG nennt nicht bei jeder Vorlage ein Maß: Kachelgröße in Metern
-ACG_TILE = {'Concrete044D': 2.6, 'DiamondPlate002': 1.2, 'DiamondPlate008C': 1.2}
+ACG_TILE = {'Concrete044D': 2.6, 'DiamondPlate002': 1.2, 'DiamondPlate008C': 1.2, 'Gravel022': 2.0}
 
 # Untergrund unter Schadstellen (zweite Schicht im Wand-Shader): Farbe + ein gepacktes Bild (Normale x/y, Rauheit)
 LAYERS = {
@@ -143,7 +146,9 @@ def save_jpg(img: Image.Image, path: str, size: int, q: int, full_color=False):
 
 # Mindestens rund 700 Bildpunkte je Meter: 2048, sobald eine Kachel mehr als 1,3 m misst (selten gebrauchte ausgenommen).
 # Im Spiel belegt das gepackt nicht mehr Grafikspeicher als 1024 ungepackt (render/texPack.ts).
-RARE = {'rubber'}
+RARE = {'ballast', 'rubber'}
+# Laub, Schnee, Asphalt: lauter feines Rauschen, das JPEG teuer speichert und in dem die gröbere Stufe nicht auffällt
+NOISY = {'asphalt', 'forest', 'snow'}
 
 
 def edge(name: str, tile_m: float) -> int:
@@ -158,12 +163,12 @@ def save_color(img: Image.Image, path: str, size: int):
     img.save(path, 'WEBP', quality=75, method=6)
 
 
-def save_normal(rgb: np.ndarray, path: str, size: int, third: np.ndarray | None = None):
+def save_normal(rgb: np.ndarray, path: str, size: int, third: np.ndarray | None = None, q: int | None = None):
     """Normale: nur x und y zählen (z rechnet der Shader aus), im dritten Kanal liegt nichts oder die Rauheit.
     Volle Farbauflösung, sonst verwischt JPEG gerade die beiden Kanäle, auf die es ankommt."""
     rgb = rgb.copy()
     rgb[..., 2] = 128 if third is None else third
-    save_jpg(Image.fromarray(rgb), path, size, 80 if size > 1024 else 86, full_color=True)
+    save_jpg(Image.fromarray(rgb), path, size, q or (80 if size > 1024 else 86), full_color=True)
 
 
 def rich(img: Image.Image, mean, k: float, blotch: float) -> Image.Image:
@@ -226,7 +231,7 @@ def textures(only=None):
             a = mid + (y - np.median(y)) * k + (a - y) * 0.12
             diff = Image.fromarray(np.clip(a * np.array(tint), 0, 255).astype(np.uint8))
         save_color(diff, os.path.join(out, f'{mat}_col.webp'), size)
-        save_normal(np.asarray(nor.convert('RGB')), os.path.join(out, f'{mat}_nrm.jpg'), size)
+        save_normal(np.asarray(nor.convert('RGB')), os.path.join(out, f'{mat}_nrm.jpg'), size, q=72 if mat in NOISY else None)
         save_jpg(arm, os.path.join(out, f'{mat}_arm.jpg'), size // 2, 85)
         # Grundfarbe (Mittelwert) – für Vertex-Tönung/Fallback
         avg = np.asarray(diff.convert('RGB').resize((32, 32))).reshape(-1, 3).mean(0)

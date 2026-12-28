@@ -24,8 +24,9 @@ export function makeAtlas(sharp) {
     const mats = [...new Set(live.map((p) => p.getMaterial()).filter(Boolean))].filter((m) => m.getAlphaMode() !== 'BLEND');
     if (mats.length < 2 && !mats.some((m) => m.getOcclusionTexture())) return;
     const g = Math.ceil(Math.sqrt(mats.length));
+    // opts.px: feste Kantenlänge (große Modelle, die im Atlas sonst verwaschen wären)
     // opts.detail: Ego-Ansicht (Waffen) – mehr Auflösung je Material, damit der Atlas die Quelltexturen nicht verkleinert
-    const S = opts.detail ? (g === 1 ? 1024 : 2048) : g <= 2 ? 1024 : g === 3 ? 1536 : 2048;
+    const S = opts.px ?? (opts.detail ? (g === 1 ? 1024 : 2048) : g <= 2 ? 1024 : g === 3 ? 1536 : 2048);
     const hasN = mats.some((m) => m.getNormalTexture());
     const lin2s = (c) => Math.round(255 * Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.2));
     async function build(size, cellImg, bg = { r: 128, g: 128, b: 128 }) {
@@ -38,7 +39,7 @@ export function makeAtlas(sharp) {
         const buf = await img.resize(inner, inner, { fit: 'fill' }).extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: 'copy' }).removeAlpha().png().toBuffer();
         parts.push({ input: buf, left: (i % g) * c, top: Math.floor(i / g) * c });
       }
-      return sharp({ create: { width: size, height: size, channels: 3, background: bg } }).composite(parts).jpeg({ quality: 88 }).toBuffer();
+      return sharp({ create: { width: size, height: size, channels: 3, background: bg } }).composite(parts).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
     }
     // Bild als 3-kanaliges RGB (auch Graustufen-Quellen), damit linear() je Kanal wirkt
     async function rgb(img, n) {

@@ -5,6 +5,7 @@ import { isCoverProp, PLACE_KINDS, type MapDef } from '@strike/shared';
 import { FURNITURE_PARTS, isInterior } from './furniture';
 import { loadModel } from './packs';
 import { packModel } from './texPack';
+import { fineDetail, texelDensity, type DetailKind } from './surfaceDetail';
 
 /**
  * Deko-Modelle der Maps (Kisten, Fässer, Klimageräte, Müllcontainer), konvertiert von tools/assets/convert_props.mjs:
@@ -160,6 +161,22 @@ export function preloadProps(ids: readonly PropId[]): Promise<boolean> {
   return Promise.all(ids.map(load)).then((ok) => ok.every(Boolean));
 }
 
+/** Woraus die Modelle sind, deren Bild für ihre Größe zu grob ist (sonst lackiertes Blech) */
+const MADE_OF: Partial<Record<PropId, DetailKind>> = {
+  armchair: 'stoff', bench: 'holz', cabinet: 'holz', carousel: 'holz', chalkboard: 'holz', daybed: 'holz', desk: 'metall', foodcart: 'holz',
+  fountain: 'putz', maneki: 'putz', pharaoh: 'putz', press: 'metall', shrine: 'holz', tent: 'stoff', torii: 'holz', wagon: 'holz', winebarrel: 'holz',
+};
+const SHARP = 420;
+
+function sharpen(id: PropId, parts: PropAsset['parts']) {
+  for (const p of parts) {
+    const m = p.material as THREE.MeshStandardMaterial;
+    if (!m.isMeshStandardMaterial || !m.map || m.transparent || m.alphaTest > 0) continue;
+    const d = texelDensity(p.geometry, m, p.matrix);
+    if (d > 0 && d < SHARP * 0.75) fineDetail(m, MADE_OF[id] ?? 'lack', Math.min(1, (SHARP - d) / 300));
+  }
+}
+
 function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
   return (
       track(loadModel(loader, `props/${id}.gltf.json`), `props/${id}.gltf.json`)
@@ -185,6 +202,7 @@ function loadProp(loader: GLTFLoader, id: PropId): Promise<boolean> {
               mat.needsUpdate = true;
             }
           }
+          sharpen(id, parts);
           packModel(gltf.scene, true);
           cache.set(id, { parts, size: new THREE.Vector3(ex[0], ex[1], ex[2]) });
           return true;

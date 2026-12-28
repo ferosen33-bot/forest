@@ -122,7 +122,7 @@ function material() {
   };
   const orm = tex('zombiearms_orm.jpg', false);
   mat = new THREE.MeshStandardMaterial({
-    map: tex('zombiearms_col.jpg', true),
+    map: tex('zombiearms_col.webp', true),
     normalMap: tex('zombiearms_normal.jpg', false),
     roughnessMap: orm,
     aoMap: orm,

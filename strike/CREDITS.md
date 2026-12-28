@@ -43,7 +43,7 @@ Bedingungen des Steamworks SDK mit dem Spiel weitergebbar).
 
 Verwendet werden je Textur Farbe (WebP), Normale (GL) und Verschattung/Rauheit/Metall (JPEG); sie liegen in `public/assets/textures/`.
 **Änderungen:** auf 2048 bzw. 1024 Bildpunkte gebracht und neu gespeichert; bei Putz und Beton (`plaster`, `plaster_white`, `concrete`,
-`concrete_dark`, `wall_plaster`) Kontrast und mittlere Farbe angepasst (`RICH` in `tools/assets/fetch_assets.py`).
+`concrete_dark`, `wall_plaster`) und Schotter (`ballast`) Kontrast und mittlere Farbe angepasst (`RICH` in `tools/assets/fetch_assets.py`).
 
 | Material im Spiel | Poly-Haven-Asset | Autor(en) |
 |---|---|---|
@@ -70,6 +70,7 @@ Verwendet werden je Textur Farbe (WebP), Normale (GL) und Verschattung/Rauheit/M
 | wall_sheet (Blechfassaden, entfärbt) | Box Profile Metal Sheet | Amal Kumar |
 | wall_brick (Ziegelfassaden) | Factory Brick | Rob Tuytel |
 | wall_board (Sichtbeton) | Concrete Layers 02 | Rob Tuytel |
+| ballast (Gleisschotter) | Gravel 022 von **ambientCG** (https://ambientcg.com/a/Gravel022, CC0) | ambientCG |
 | basalt (Fels im Terrarium) | Mossy Rock | Rob Tuytel |
 | forest (Waldboden im Terrarium) | Forest Ground 01 | Rob Tuytel |
 | larch (Lärchenschalung im Terrarium) | Wooden Planks | Dario Barresi, Charlotte Baglioni |

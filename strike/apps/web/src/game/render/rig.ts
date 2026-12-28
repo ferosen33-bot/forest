@@ -179,7 +179,7 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
   const orm = inside ? own.roughnessMap! : figTex(`fig_${name}_orm.jpg`, false);
   const material = woundable(new THREE.MeshStandardMaterial({
     name: `fig_${name}`,
-    map: inside ? own.map : figTex(`fig_${name}_col.jpg`, true),
+    map: inside ? own.map : figTex(`fig_${name}_col.webp`, true),
     normalMap: inside ? own.normalMap : figTex(`fig_${name}_nrm.jpg`, false),
     aoMap: orm,
     roughnessMap: orm,

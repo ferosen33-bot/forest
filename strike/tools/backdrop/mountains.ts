@@ -1,6 +1,6 @@
 /**
  * Berechnet die Bergkette hinter einer Karte voraus: npx tsx tools/backdrop/mountains.ts [frostline|terrarium]
- * (python3 mit Pillow für das JPEG; VORSCHAU=1 rechnet klein und schnell)
+ * (python3 mit Pillow für das WebP; VORSCHAU=1 rechnet klein und schnell)
  *
  * 1. Gebirge heben und vom Wasser zerschneiden lassen (Fluss-Erosion nach Braun und Willett, vom groben zum feinen
  *    Gitter): Jede Stelle entwässert zur tiefsten Nachbarin, je mehr Fläche dahinter liegt, desto tiefer die Rinne.
@@ -384,13 +384,13 @@ async function main() {
         r = R0 + ((R1 - R0) * j) / rings;
       grid[j * (segments + 1) + i] = Math.round(100 * bil(h, n, (Math.cos(a) * r + SIDE / 2) / (SIDE / n) - 0.5, (Math.sin(a) * r + SIDE / 2) / (SIDE / n) - 0.5));
     }
-  const py = spawnSync('python3', ['-I', '-c', `import sys\nfrom PIL import Image\nImage.MAX_IMAGE_PIXELS=None\nim=Image.frombytes('RGB',(${W},${H}),sys.stdin.buffer.read())\nim.save(sys.stdout.buffer,'JPEG',quality=84,optimize=True,subsampling=2)`], { input: Buffer.from(J.img), maxBuffer: 1 << 28 });
+  const py = spawnSync('python3', ['-I', '-c', `import sys\nfrom PIL import Image\nImage.MAX_IMAGE_PIXELS=None\nim=Image.frombytes('RGB',(${W},${H}),sys.stdin.buffer.read())\nim.save(sys.stdout.buffer,'WEBP',quality=84,method=6)`], { input: Buffer.from(J.img), maxBuffer: 1 << 28 });
   if (py.status !== 0) throw new Error(py.stderr.toString());
   const file: MountainFile = { v: 1, segments, rings, r0: R0, r1: R1, open: OPEN === undefined ? null : +OPEN.toFixed(3), heights: Buffer.from(grid.buffer).toString('base64') };
   const dir = process.env.ZIEL ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../../apps/web/public/assets/backdrop');
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${MAP}.json`), JSON.stringify(file));
-  writeFileSync(path.join(dir, `${MAP}.jpg`), py.stdout);
+  writeFileSync(path.join(dir, `${MAP}.webp`), py.stdout);
   if (process.env.BILD) writeFileSync(process.env.BILD, py.stdout);
   say(`${MAP}.json ${((JSON.stringify(file).length + py.stdout.length) / 1e6).toFixed(2)} MB`);
 }

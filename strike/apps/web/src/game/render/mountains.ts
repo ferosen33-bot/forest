@@ -269,10 +269,10 @@ export function mountainSector(f: Pick<MountainFile, 'segments' | 'rings' | 'r0'
   return { pos, uv, idx };
 }
 
-/** Lädt die Berge einer Map: Höhen aus `backdrop/<map>.json`, Farben aus `<map>.jpg` (Spalte = Winkel, Zeile = Abstand); `null`, wenn es keine gibt. */
+/** Lädt die Berge einer Map: Höhen aus `backdrop/<map>.json`, Farben aus `<map>.webp` (Spalte = Winkel, Zeile = Abstand); `null`, wenn es keine gibt. */
 export async function loadMountains(mapId: string, o: { cx: number; cz: number; fogDensity: number; skip: 1 | 2 }): Promise<{ group: THREE.Group; dispose(): void } | null> {
   const path = `backdrop/${mapId}.json`;
-  const image = `backdrop/${mapId}.jpg`;
+  const image = `backdrop/${mapId}.webp`;
   const [f, map] = await Promise.all([
     track(getJson<MountainFile>(path), path),
     track(getImage(image), image).then((img) => new THREE.Texture(img)),

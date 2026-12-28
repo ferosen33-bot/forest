@@ -70,7 +70,7 @@ function material(look: HandsLook, wear?: WearPaint) {
   const dye = DYED[look], kind = kindOf(look);
   const orm = tex(`fphands_${kind}_orm.jpg`, false);
   m = new THREE.MeshStandardMaterial({
-    map: tex(`fphands_${dye?.from ?? look}.jpg`, true),
+    map: tex(`fphands_${dye?.from ?? look}.webp`, true),
     normalMap: tex(`fphands_${kind}_n.jpg`, false),
     roughnessMap: orm,
     aoMap: orm,

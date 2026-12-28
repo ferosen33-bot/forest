@@ -71,7 +71,7 @@ async function resizeMaps(id: string, root: THREE.Group) {
     [...maps].map(async ([t, i]) => {
       const now = t.image as ImageBitmap, want = fine;
       if (want ? !t.userData.coarse : now.width <= COARSE) return;
-      const from = want ? await getBlob(`weapons/${id}_${i}.jpg`) : now;
+      const from = want ? await getBlob(`weapons/${id}_${i}.${i ? 'jpg' : 'webp'}`) : now;
       const next = await createImageBitmap(from, want ? opts : { ...opts, resizeWidth: COARSE, resizeHeight: COARSE, resizeQuality: 'high' });
       if (want !== fine) return next.close();
       // Neue Größe braucht einen neuen Speicherplatz auf der Grafikkarte

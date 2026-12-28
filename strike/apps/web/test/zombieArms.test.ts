@@ -18,7 +18,7 @@ describe('Zombie-Klauen', () => {
       for (const b of ['upperarm', 'lowerarm', 'twist', 'hand']) expect(names.has(`${b}_${s}`), `${b}_${s}`).toBe(true);
       for (const f of FINGERS) for (const k of [1, 2, 3]) expect(names.has(`${f}_0${k}_${s}`)).toBe(true);
     }
-    for (const t of ['col', 'normal', 'orm']) expect(fs.existsSync(path.join(dir, `zombiearms_${t}.jpg`)), t).toBe(true);
+    for (const t of ['col', 'normal', 'orm']) expect(fs.existsSync(path.join(dir, `zombiearms_${t}.${t === 'col' ? 'webp' : 'jpg'}`)), t).toBe(true);
   });
 
   it('beide Hände erreichen Ruhehaltung, Ausholen und Schlag; Finger lassen sich beugen', () => {

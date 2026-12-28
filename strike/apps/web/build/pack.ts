@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { getMap, MAPS } from '@strike/shared';
 import { propsFor } from '../src/game/render/props';
 import type { Pack } from '../src/game/render/packCodec';
-import { BIG, packModel, type Gltf } from './packModel';
+import { BIG, imageType, packModel, type Gltf } from './packModel';
 
 /**
  * Letzter Schritt des Builds: fasst die Modelle unter `assets/` zu Paketen zusammen (Format siehe `packCodec.ts`),
@@ -70,9 +70,10 @@ for (const [path, j] of models) {
       drop.add(file);
       return new Uint8Array(readFileSync(full));
     },
-    put: (n, jpeg) => {
-      write(`${dir}${id}_t${n}.jpg`, jpeg);
-      return `${id}_t${n}.jpg`;
+    put: (n, image) => {
+      const name = `${id}_t${n}.${imageType(image) === 'image/webp' ? 'webp' : 'jpg'}`;
+      write(dir + name, image);
+      return name;
     },
   });
   drop.add(path);

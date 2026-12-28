@@ -483,5 +483,20 @@
    "Dimitrios Savva": "Photography, processing",
    "Rico Cilliers": "Guidance"
   }
+ },
+ "ballast": {
+  "source": "ambientcg:Gravel022",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "avg": [
+   123,
+   116,
+   107
+  ],
+  "authors": {
+   "ambientCG": "All"
+  }
  }
 }

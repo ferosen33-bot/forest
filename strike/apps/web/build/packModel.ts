@@ -2,7 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { filter, type PackedModel } from '../src/game/render/packCodec';
 
 /** Größere Bilder werden eigene Dateien, weil Base64 sie um ein Drittel aufbläht; kleinere wandern ins Paket. */
-export const BIG = 128 * 1024;
+export const BIG = 160 * 1024;
 
 export interface Gltf {
   buffers?: { uri?: string; byteLength: number }[];
@@ -41,7 +41,13 @@ export interface Pictures {
   /** Inhalt einer Bilddatei, die ins Paket soll; null = bleibt eine eigene Datei */
   take(uri: string): Uint8Array | null;
   /** Legt ein ausgelagertes Bild neben dem Modell ab und nennt seinen Namen */
-  put(n: number, jpeg: Uint8Array): string;
+  put(n: number, image: Uint8Array): string;
+}
+
+/** Bildformat an den ersten Bytes (JPEG oder WebP), sonst leer */
+export function imageType(d: Uint8Array): string {
+  if (d[0] === 0xff && d[1] === 0xd8) return 'image/jpeg';
+  return d[0] === 0x52 && d[1] === 0x49 && d[2] === 0x46 && d[3] === 0x46 && d[8] === 0x57 && d[9] === 0x45 ? 'image/webp' : '';
 }
 
 /** Packt ein Modell; verändert `j` */
@@ -59,11 +65,11 @@ export function packModel(j: Gltf, pics: Pictures): PackedModel {
       if (!d) return;
       raw.set(views.length, d);
       im.bufferView = views.length;
-      im.mimeType = 'image/jpeg';
+      im.mimeType = imageType(d);
       delete im.uri;
       views.push({ buffer: 0, byteLength: 0 });
     } else if (raw.get(im.bufferView!)!.length >= BIG) {
-      if (im.mimeType !== 'image/jpeg') throw new Error(`Bild ${i} ist ${im.mimeType}`);
+      if (!/^image\/(jpeg|webp)$/.test(im.mimeType ?? '')) throw new Error(`Bild ${i} ist ${im.mimeType}`);
       im.uri = pics.put(i, raw.get(im.bufferView!)!);
       raw.set(im.bufferView!, new Uint8Array(0));
       picture.add(im.bufferView!);
@@ -74,7 +80,7 @@ export function packModel(j: Gltf, pics: Pictures): PackedModel {
   });
   views.forEach((v, i) => {
     const d = raw.get(i)!;
-    if (picture.has(i) || (d[0] === 0xff && d[1] === 0xd8)) return; // auch lose Masken (extras.alphaView)
+    if (picture.has(i) || imageType(d)) return; // auch lose Masken (extras.alphaView)
     const a = j.accessors?.find((x) => x.bufferView === i);
     const pad = new Uint8Array(Math.ceil(d.length / 4) * 4);
     pad.set(d);
@@ -97,7 +103,7 @@ export function packModel(j: Gltf, pics: Pictures): PackedModel {
   });
   views.forEach((v, i) => {
     const d = raw.get(i)!;
-    if (!picture.has(i) && !(d[0] === 0xff && d[1] === 0xd8)) return;
+    if (!picture.has(i) && !imageType(d)) return;
     v.byteOffset = size + imgSize;
     v.byteLength = d.length;
     imgs.push(d);

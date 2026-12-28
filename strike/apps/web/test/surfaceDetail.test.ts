@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { DETAIL_KINDS, dressBare, fillColors, grainOf, isBare, surfaceDetail, weave } from '../src/game/render/surfaceDetail';
+import { DETAIL_KINDS, dressBare, fillColors, fineDetail, grainOf, isBare, surfaceDetail, texelDensity, weave } from '../src/game/render/surfaceDetail';
 import { batchMeshes } from '../src/game/render/batch';
 import { meterUv } from '../src/game/render/dressing';
 import { harborWater } from '../src/game/render/sea';
+import { ballastBed, RAIL_TOP } from '../src/game/render/zoneDecor';
 import { surfaceMaterial } from '../src/game/render/textures';
 import { PHOTO_TEXTURES } from '../src/game/render/assetManifest.gen';
 import { getMap, MAPS, type MaterialId } from '@strike/shared';
@@ -143,6 +144,42 @@ describe('Böden', () => {
       const c = new THREE.Color().setRGB(avg[0] / 255, avg[1] / 255, avg[2] / 255, THREE.SRGBColorSpace).multiply(m.color);
       expect(c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, `${mat} (${map})`).toBeGreaterThan(0.1);
     }
+  });
+
+  it('texelDensity misst Bildpunkte je Meter, auch bei Kacheln und Skalierung', () => {
+    const g = new THREE.PlaneGeometry(2, 2),
+      m = new THREE.MeshStandardMaterial({ map: new THREE.Texture({ width: 1024, height: 1024 } as unknown as HTMLImageElement) });
+    expect(texelDensity(g, m, new THREE.Matrix4())).toBeCloseTo(512, 0);
+    expect(texelDensity(g, m, new THREE.Matrix4().makeScale(4, 4, 4))).toBeCloseTo(128, 0);
+    m.map!.repeat.set(2, 2);
+    expect(texelDensity(g, m, new THREE.Matrix4())).toBeCloseTo(1024, 0);
+    expect(texelDensity(g, new THREE.MeshStandardMaterial(), new THREE.Matrix4())).toBe(0);
+  });
+
+  it('fineDetail legt die feine Oberfläche über das Bild, ohne es zu ersetzen', () => {
+    const m = fineDetail(new THREE.MeshStandardMaterial({ map: new THREE.Texture() }), 'lack', 0.8),
+      sh = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    m.onBeforeCompile(sh as never, null as never);
+    expect(sh.uniforms.uSdFine.value).toBe(0.8);
+    for (const part of ['uniform float uSdFine;', 'diffuseColor.rgb *= max(0.0', 'sdT.g * 2.0 - 1.0) * 0.4 * uSdFine', '* 1.3 * uSdFine;']) expect(sh.fragmentShader, part).toContain(part);
+    expect(sh.fragmentShader).toContain('#include <map_fragment>');
+    expect(m.customProgramCacheKey()).toContain('|fine');
+  });
+
+  it('das Gleisbett liegt unter der Schiene, zeigt nach oben und läuft am Rand durchsichtig aus', () => {
+    const g = ballastBed(16, 0, -30, 60, 0),
+      p = g.getAttribute('position'),
+      n = g.getAttribute('normal'),
+      c = g.getAttribute('color');
+    let edge = 0;
+    for (let i = 0; i < p.count; i++) {
+      expect(p.getY(i)).toBeLessThan(RAIL_TOP / 2);
+      expect(n.getY(i)).toBeGreaterThan(0.9);
+      expect(p.getZ(i)).toBeGreaterThanOrEqual(-30.001);
+      expect(p.getZ(i)).toBeLessThanOrEqual(30.001);
+      if (Math.abs(p.getX(i) - 16) > 1.9) expect(c.getW(i)).toBe(0), edge++;
+    }
+    expect(edge).toBe((p.count / 5) * 2);
   });
 
   it('das Hafenbecken bekommt Wellen (alle Stellen im Shader gefunden)', () => {

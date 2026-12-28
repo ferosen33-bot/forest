@@ -55,7 +55,7 @@ describe('Prop-Modelle', () => {
         const at = v.byteOffset ?? 0;
         expect(at + v.byteLength).toBeLessThanOrEqual(bin.length);
         const sig = bin.subarray(at, at + 2).toString('hex');
-        expect(['ffd8', '8950'], id).toContain(sig); // JPEG bzw. PNG
+        expect(['ffd8', '8950', '5249'], id).toContain(sig); // JPEG bzw. PNG
         if (sig === 'ffd8') expect(bin.subarray(at, at + v.byteLength).includes(Buffer.from([0xff, 0xd9]))).toBe(true);
       }
       for (const m of j.meshes) for (const p of m.primitives) expect(p.attributes.TANGENT).toBeUndefined();
