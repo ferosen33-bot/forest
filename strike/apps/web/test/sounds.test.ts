@@ -74,7 +74,7 @@ describe('Spielklänge', () => {
     }
   });
 
-  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel und Kisten laden erst bei Bedarf und bleiben klein', () => {
+  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel, Kisten und Sperrstunde laden erst bei Bedarf und bleiben klein', () => {
     const garden = SOUND_MANIFEST.clips.mist.file,
       controls = SOUND_MANIFEST.clips.gate_move.file;
     expect(garden).not.toBe(controls);
@@ -84,12 +84,15 @@ describe('Spielklänge', () => {
     expect(statSync(join(PUB, garden)).size + statSync(join(PUB, controls)).size).toBeLessThan(2e6);
     const hub = SOUND_MANIFEST.clips.splash.file,
       crate = SOUND_MANIFEST.clips.case_drop.file,
-      lazy = [garden, controls, hub, crate];
-    expect(new Set(lazy).size).toBe(4);
-    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
+      curfew = SOUND_MANIFEST.clips.cf_drill.file,
+      lazy = [garden, controls, hub, crate, curfew];
+    expect(new Set(lazy).size).toBe(5);
+    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, CURFEW_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
     for (const n of ['sea_loop', 'splash']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(hub);
     for (const n of ['case_drop', 'case_tick', 'case_lock', 'case_lid', 'case_find']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(crate);
     expect(statSync(join(PUB, hub)).size + statSync(join(PUB, crate)).size).toBeLessThan(1.2e6);
+    for (const n of ['cf_vault', 'cf_power', 'cf_horn', 'cf_arrive', 'cf_leave', 'cf_light', 'cf_loot']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(curfew);
+    expect(statSync(join(PUB, curfew)).size).toBeLessThan(0.8e6);
     const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => !lazy.includes(f)).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });

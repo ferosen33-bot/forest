@@ -520,6 +520,113 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stromausfall, als Infizierter weiterspielen, letzter Zug, Abrechnung', async ({ page }) => {
+  test.setTimeout(420_000); // Insel und Karte laden ohne Grafikkarte, dazu die Bohrzeit und der Rückweg als Infizierter
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await lowGraphics(page, { home: 'hub', playerName: 'Einbrecher' });
+  await page.goto('/');
+  await page.click('.title-box button:has-text("Ohne Anmeldung")');
+  await page.click('[data-testid=enter-hub]');
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-curfew]');
+  await expect(page.getByTestId('gate')).toContainText('Stromausfall');
+  await expect(page.getByTestId('gate')).toContainText('Alle sind als BOT gekennzeichnet');
+  await page.click('[data-testid=gate-bots]');
+  await enterGame(page);
+
+  // vier Dreiertrupps, elf davon sind gekennzeichnete Bots
+  await expect(page.getByTestId('curfew-bar')).toContainText('Ausrüsten');
+  await expect(page.locator('.cf-squad')).toHaveCount(4);
+  const roster = (await hud(page)).roster;
+  expect(roster).toHaveLength(12);
+  expect(roster.filter((r) => r.bot && r.name.startsWith('BOT'))).toHaveLength(11);
+  await page.keyboard.press('KeyB');
+  await expect(page.getByTestId('buy-menu')).toBeVisible();
+  await page.keyboard.press('KeyB');
+  await expect(page.getByTestId('buy-menu')).toHaveCount(0);
+
+  type V = { x: number; y: number; z: number };
+  type Cf = {
+    you: number;
+    input: { yaw: number; pitch: number };
+    conn: {
+      localSim: {
+        time: number;
+        players: Map<number, { id: number; name: string; alive: boolean; team: number; protectUntil: number; move: { pos: V; vel: V } }>;
+        killPlayer(p: unknown, by: unknown, weapon: string): void;
+        mode: { stage: number; stageEnd: number; def: { boxes: { kind: number; pos: V; yaw: number }[] }; purse(id: number): { bag: number } };
+      };
+    };
+  };
+  /** Laufenden Abschnitt beenden, statt Minuten zu warten */
+  const next = () =>
+    page.evaluate(() => {
+      const { localSim: sim } = (window as unknown as { __strike: Cf }).__strike.conn;
+      sim.mode.stageEnd = sim.time;
+    });
+  const bag = () =>
+    page.evaluate(() => {
+      const g = (window as unknown as { __strike: Cf }).__strike;
+      return g.conn.localSim.mode.purse(g.you).bag;
+    });
+
+  await next();
+  await expect(page.getByTestId('curfew-stage')).toContainText('Einstieg');
+  // vor eine Lagerkiste stellen (die Bots sind weit weg) und E halten
+  await page.evaluate(() => {
+    const g = (window as unknown as { __strike: Cf }).__strike,
+      sim = g.conn.localSim,
+      me = sim.players.get(g.you)!,
+      far = (b: { pos: V }) => Math.min(...[...sim.players.values()].filter((p) => p !== me).map((p) => Math.hypot(p.move.pos.x - b.pos.x, p.move.pos.z - b.pos.z)));
+    const box = sim.mode.def.boxes.filter((b) => b.kind === 0).sort((a, b) => far(b) - far(a))[0];
+    me.protectUntil = sim.time + 60;
+    me.move.pos = { x: box.pos.x + Math.sin(box.yaw) * 1.2, y: box.pos.y + 0.02, z: box.pos.z + Math.cos(box.yaw) * 1.2 };
+    me.move.vel = { x: 0, y: 0, z: 0 };
+    g.input.yaw = box.yaw;
+    g.input.pitch = -0.4;
+  });
+  await page.keyboard.down('KeyE');
+  await expect(page.getByTestId('curfew-use')).toContainText('Lagerkiste');
+  await expect.poll(bag, { timeout: 60_000 }).toBe(2);
+  await page.keyboard.up('KeyE');
+  await expect(page.getByTestId('curfew-bag')).toContainText('2');
+
+  await next();
+  await expect(page.getByTestId('curfew-stage')).toContainText('Stromausfall');
+  await expect(page.getByTestId('curfew-lamp')).toBeVisible();
+  await page.keyboard.press('KeyT');
+  await expect(page.locator('.cf-lamp.on')).toBeVisible();
+
+  // Tod nach dem Stromausfall: Die Beute bleibt liegen, weiter geht es als Infizierter
+  await page.evaluate(() => {
+    const g = (window as unknown as { __strike: Cf }).__strike,
+      sim = g.conn.localSim,
+      me = sim.players.get(g.you)!;
+    me.protectUntil = 0;
+    sim.killPlayer(me, null, 'frag');
+  });
+  await expect(page.getByTestId('curfew-back')).toBeVisible();
+  await expect(page.getByTestId('curfew-gold')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('vitals')).toContainText('Infizierter');
+  expect(await bag()).toBe(0);
+  expect((await hud(page)).team).toBe(2);
+
+  await next();
+  await expect(page.getByTestId('curfew-stage')).toContainText('Letzter Zug');
+  await expect(page.getByTestId('curfew-seats')).toContainText('Plätze');
+  await next();
+  const result = page.getByTestId('result');
+  await expect(result).toBeVisible({ timeout: 90_000 });
+  for (const n of ['Rot', 'Blau', 'Gelb', 'Grün']) await expect(result).toContainText(`Trupp ${n}`);
+  await expect(result).toContainText('Infiziert');
+  await expect(result.locator('tr:has-text("BOT")')).toHaveCount(11);
+  await page.click('[data-testid=result-leave]');
+  await expect(page.getByTestId('hub')).toBeVisible({ timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
 test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück zum letzten Wurf', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

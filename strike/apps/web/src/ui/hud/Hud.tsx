@@ -260,7 +260,7 @@ function Ammo({ game }: { game: Game }) {
   const reserve = useHud(game.hud, (s) => s.reserve);
   const reloading = useHud(game.hud, (s) => s.reloading);
   const slots = useHud(game.hud, (s) => s.slots);
-  const alive = useHud(game.hud, (s) => s.alive);
+  const alive = useHud(game.hud, (s) => s.alive && !s.curfew?.ride);
   if (!alive) return null;
   const def = WEAPON_BY_ID[id];
   const showAmmo = def && def.category !== 'knife' && def.category !== 'grenade';
@@ -323,7 +323,7 @@ function Killfeed({ game }: { game: Game }) {
               </>
             )}
             {!!((k.f ?? 0) & KF.AIR) && <Sym id="air" />}
-            {k.infect ? <span className="weapon">infiziert</span> : ['fall', 'world', 'bomb', 'crush'].includes(k.weapon) ? <Sym id={k.weapon === 'bomb' ? 'bomb' : 'skull'} /> : <WeaponIcon id={k.weapon} h={WEAPON_BY_ID[k.weapon]?.category === 'grenade' ? 18 : 16} className="weapon" />}
+            {k.infect ? <span className="weapon">infiziert</span> : ['fall', 'world', 'bomb', 'crush', 'zombie'].includes(k.weapon) ? <Sym id={k.weapon === 'bomb' ? 'bomb' : 'skull'} /> : <WeaponIcon id={k.weapon} h={WEAPON_BY_ID[k.weapon]?.category === 'grenade' ? 18 : 16} className="weapon" />}
             {!!((k.f ?? 0) & KF.NOSCOPE) && <Sym id="noscope" />}
             {!!((k.f ?? 0) & KF.SMOKE) && <Sym id="smoke" />}
             {k.wb && <Sym id="wall" />}
@@ -979,7 +979,8 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const s = useSettings();
   const spread = useHud(game.hud, (x) => x.spread);
   const scoped = useHud(game.hud, (x) => x.scoped);
-  const aims = useHud(game.hud, (x) => x.alive || !!x.killcam || !!(x.spec?.first && x.spec.hp > 0));
+  // im letzten Zug ist die Waffe weggesteckt: kein Fadenkreuz, keine Waffenleiste
+  const aims = useHud(game.hud, (x) => (x.alive && !x.curfew?.ride) || !!x.killcam || !!(x.spec?.first && x.spec.hp > 0));
   // Tastenhilfe nur, wenn Zeit zum Lesen ist
   const calm = useHud(game.hud, (x) => x.mode === 'practice' || (x.alive && ['warmup', 'freeze', 'countdown'].includes(x.round?.phase ?? '')));
   const sb = useHud(game.hud, (x) => x.showScoreboard);

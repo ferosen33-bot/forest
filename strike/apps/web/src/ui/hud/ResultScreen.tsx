@@ -79,9 +79,9 @@ export function ResultScreen({ game }: { game: Game }) {
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} ${res.rounds === 1 ? 'Runde' : 'Runden'} · ` : ''}
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) || cf ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
-      {cf && cf.win >= 0 && (
-        <p className="cf-verdict" style={{ color: SQUADS[cf.win].color }}>
-          Trupp {SQUADS[cf.win].name} hat am meisten herausgeholt.
+      {cf && (
+        <p className="cf-verdict" style={{ color: SQUADS[cf.win]?.color }}>
+          {cf.win >= 0 ? `Trupp ${SQUADS[cf.win].name} hat am meisten herausgeholt.` : 'Kein Trupp hat mehr herausgeholt als die anderen.'}
         </p>
       )}
       {res.ranked && <RankChange r={r} />}

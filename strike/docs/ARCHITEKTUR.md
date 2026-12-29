@@ -112,6 +112,20 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   `applyZeParts` schaltet sie in der Kollision auf Server und Client gleich. Im Client zeichnet `render/zeEvents.ts` (`ZeEventFx`) sie
   statt `mapRenderer` (Deko mit `ev`), die Bewegungen stehen als reine Funktionen in `render/zeMotion.ts`. Nach Änderungen an
   Brushes das Licht neu backen (`late` und `part` zählen nicht mit).
+- `CurfewMode` (SPERRSTUNDE, bisher nur gegen Bots im Browser): ein Match, fünf Abschnitte (`stage` 0 Ausrüsten, 1 Einstieg,
+  2 Stromausfall, 3 letzter Zug, 4 Abfahrt). Alle Zahlen stehen in `sim/curfew.ts` (`CURFEW`, `BOXES`, `SQUADS`). Die Karte entsteht aus
+  Neon: `mapFor('curfew', 'neon')` legt Behälter, Gleis und Zug dazu und nimmt Bombenplätze und Deko auf dem Gleis weg; die Grundkarte
+  und ihr gebackenes Licht bleiben unberührt. Trupps sind `SimPlayer.squad` (0–3) und bleiben nach der Infektion bestehen; `team` ist
+  1 für Menschen und 2 für Infizierte. Wer Freund ist, entscheidet nur `sim.allied(a, b)`: unter Menschen der Trupp, sonst die Seite.
+  Bohrfortschritt gehört dem Behälter, nicht dem Spieler. Lärm (`noise(ort, reichweite, wer)`) bleibt `memory` Sekunden stehen, zieht
+  nach dem Stromausfall Horde und infizierte Bots an und geht nur an Infizierte über die Leitung (`roundInfo.cf.hear`), damit
+  niemand fremde Bohrer auslesen kann. Beute am Boden sind Beutel (`CurfewMode.bags`). Die Bots entscheiden in
+  `CurfewMode` (Behälter nach Weg, Lärm und Restplatz im Rucksack; Rückzug zum Zug nach Entfernung), laufen und schießen aber mit dem
+  Code aller Bots (`sim/bots.ts`).
+  Im Client zeichnet `render/curfewFx.ts` Behälter, Beutel, Zug und Lampen, `render/blackoutPass.ts` macht den Stromausfall als Bildschritt
+  nach dem Zeichnen: Er nimmt dem fertigen Bild das vorberechnete Licht, schätzt aus dem Rest die Farbe der Oberfläche und setzt
+  Mond, bis zu acht Taschenlampen, Zug, Behälterleuchten und Mündungsfeuer neu darauf. So braucht die Dunkelheit weder ein zweites
+  gebackenes Licht noch neue Material-Shader; der Preis: Taschenlampen werfen keine Schatten. Während der Fahrt ist die Karte ausgeblendet und der Tunnel hinter den Fenstern gerechnet statt gebaut.
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 - `NadePractice` (Granatenübung, `SimOptions.nades`; allein im Browser oder „Mit Freunden“): eine Bombenmap ohne Gegner und ohne
   Schaden. `keepNades` lässt geworfene Granaten in der Hand; die Vorhersage bekommt denselben Schalter. Vorschau, Simulation und

@@ -2585,10 +2585,10 @@ body > #root > .fatal {
   color: #b6ff5c;
 }
 .cf-verdict {
-  margin: 4px 0 10px;
+  align-self: flex-start;
+  margin: 6px 0 10px;
   font-family: var(--display);
   font-size: 18px;
-  text-align: center;
 }
 @media (max-width: 1100px) {
   .cf-squad {

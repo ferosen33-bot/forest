@@ -377,7 +377,13 @@ function trainShell(k: PlaceKit, def: CurfewDef) {
     }
     // Trennwand zum Fahrgastraum
     k.box('plain', e * (END - 0.03), F, 0, 0.05, 2.38, hw * 2 - 0.14, 0xb9c2c6);
-    k.box('gloss', e * (END - 0.06), F + 0.95, 0, 0.02, 1.0, 1.0, 0x0a0d0f);
+    // Linienplan mit Haltestellen: die letzte leuchtet
+    const wall = (y: number, z: number, w: number, h: number, c: number, glow = 0, out = 0) => k.box(glow ? 'glow' : 'plain', e * (END - 0.06 - out), F + y, z, 0.012, h, w, c, glow || 1);
+    wall(1.02, 0, 1.24, 0.62, 0x0d1317);
+    wall(1.56, 0, 1.24, 0.08, 0xb87a1c, 0, 0.004);
+    wall(1.29, 0, 0.98, 0.022, 0x8b969c, 0, 0.004);
+    for (let i = 0; i < 6; i++) wall(1.266, (i / 5 - 0.5) * 0.98, 0.07, 0.07, i === 5 ? AMBER : 0xdfe6e9, i === 5 ? 1.5 : 0, 0.008);
+    for (let i = 0; i < 6; i++) wall(1.12 + (i % 2) * 0.27, (i / 5 - 0.5) * 0.98, 0.13, 0.022, 0x6d7a81, 0, 0.004);
   }
 }
 /** Ein Türflügel, Ursprung unten mittig */
@@ -385,9 +391,15 @@ function trainLeaf(k: PlaceKit, def: CurfewDef) {
   const h = 2.62 - def.train.floor;
   k.place(0, 0, 0);
   const w = DOOR_W / 2 - 0.01;
-  k.box('blech', 0, 0, 0, w, 0.72, 0.05, 0xb9862f);
-  k.box('blech', 0, h - 0.18, 0, w, 0.18, 0.05, 0xb9862f);
-  for (const s of [-1, 1]) k.box('blech', s * (w / 2 - 0.05), 0.72, 0, 0.1, h - 0.9, 0.05, 0xb9862f);
+  // lackiertes Blech ohne Maserung, unten Trittblech, um die Scheibe eine dunkle Dichtung
+  const LACK = 0xb87a1c;
+  k.box('gloss', 0, 0, 0, w, 0.72, 0.05, LACK);
+  k.box('gloss', 0, h - 0.18, 0, w, 0.18, 0.05, LACK);
+  for (const s of [-1, 1]) k.box('gloss', s * (w / 2 - 0.05), 0.72, 0, 0.1, h - 0.9, 0.05, LACK);
+  k.box('chrome', 0, 0.02, 0, w - 0.04, 0.2, 0.056, STEEL, 0.6);
+  k.box('plain', 0, 0.705, 0, w - 0.18, 0.02, 0.056, 0x101214);
+  k.box('plain', 0, h - 0.19, 0, w - 0.18, 0.02, 0.056, 0x101214);
+  for (const s of [-1, 1]) k.box('plain', s * (w / 2 - 0.1), 0.72, 0, 0.02, h - 0.9, 0.056, 0x101214);
   k.box('glass', 0, 0.72, 0, w - 0.2, h - 0.9, 0.012, 0x9fc4d8);
   k.box('plain', w / 2 + 0.002, 0, 0, 0.014, h, 0.056, 0x101214);
 }

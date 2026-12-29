@@ -1,6 +1,6 @@
 # Spielidee: SPERRSTUNDE
 
-Stand: 29.12.2026 · **Vorschlag, noch nicht gebaut.** Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
+Stand: 29.12.2026 · **Erster Versuch gegen Bots ist spielbar** (Insel → M → „Sperrstunde (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
 
 ## In einem Satz
 
@@ -34,14 +34,20 @@ Ranked 5v5 bleibt daneben bestehen. SPERRSTUNDE wäre das, womit das Spiel auff�
 
 ## Was schon da ist und was fehlt
 
-| Schon da | Fehlt |
+| Im Versuch drin | Fehlt noch |
 | --- | --- |
-| Infizierte samt Verwandlung (Zombie Escape), Bots, 24 Spieler je Raum | Beute, Rucksack, Bohren |
-| Schalter, Tore, zerbrechendes Glas, Nebel | Stromausfall mit Taschenlampen |
-| Raumklang mit Echos, Sprachchat im Team | Sprachchat in der Nähe, Infizierte hören Lärm |
-| Karten mit mehreren Ebenen, Zug auf Last Train | Karte für vier Teams, Zug mit sechs Plätzen |
-| Insel, Depot, Atelier, 83 Gegenstände | Pakt, Kopfgeld, Teile als Beute |
+| Vier Dreiertrupps, zwölf Leute; elf davon Bots, alle gekennzeichnet | Online-Räume mit echten Leuten |
+| Lagerkisten, Tresore, Haupttresore: Bohren dauert und ist laut; Rucksack mit 12 Plätzen, volle Taschen bremsen | Beute wird zu Teilen für Lacke und Kleidung (jetzt zählt sie nur für das Match) |
+| Stromausfall mit Taschenlampen; Infizierte laufen Lärm und Licht nach | eigene Karte (jetzt Neon District, umgebaut) |
+| Wer stirbt, jagt als Infizierter weiter: 3 Kopfgeld je Mensch eines anderen Trupps | Pakt zwischen Trupps, Markierung beim Verrat |
+| Letzter Zug mit sechs Plätzen, danach Abrechnung je Trupp | Sprachchat mit Leuten in der Nähe |
 
-## Erster Schritt
+## Der Versuch in Zahlen
 
-Ein spielbarer Versuch gegen Bots auf einer vorhandenen Karte: Beute holen, Stromausfall, als Infizierter weiterspielen, sechs Plätze im Zug. Macht das keinen Spaß, ist wenig verloren; macht es Spaß, folgen Pakt, Sprachchat in der Nähe und eine eigene Karte.
+- Ein Match dauert höchstens gut 6 Minuten: 12 s Ausrüsten, 2:20 Einstieg, 2:10 Stromausfall, 1:20 letzter Zug. Kürzer als oben geplant, damit man es schnell noch einmal spielt.
+- In 20 Matches nur mit Bots gewannen die vier Einstiege 3, 3, 7 und 7 Mal. Zwei Einstiege sind also im Vorteil; mit so wenigen Matches ist das eine grobe Zahl.
+- Alle Zahlen des Modus (Zeiten, Beute, Lärm, Plätze) stehen an einer Stelle: `packages/shared/src/sim/curfew.ts`.
+
+## Nächster Schritt
+
+Spielen und sagen, ob es Spaß macht. Wenn ja: online mit Freunden, dann Pakt, Sprachchat in der Nähe und eine eigene Karte.

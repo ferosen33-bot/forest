@@ -77,7 +77,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
     <Panel title={night ? 'Sperrstunde' : fixed ? info.name : ranked ? 'Signal-Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
         {ranked && <p className="gate-note">Ranked braucht den Online-Server. Hier spielst du die gleichen Regeln gegen Bots, ohne Wertung.</p>}
-        <div className="gate-hero" style={{ backgroundImage: `url(${gatePicture(info.id)})` }}>
+        <div className="gate-hero" style={{ backgroundImage: `url(${gatePicture(curfew ? 'curfew' : info.id)})` }}>
           <div>
             <h3>{info.name}</h3>
             <p>{info.subtitle}</p>
