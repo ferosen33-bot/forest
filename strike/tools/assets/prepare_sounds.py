@@ -1293,12 +1293,16 @@ def grp_step(surf):
          'tile': ((20, -30), (70, 0), (200, 2), (900, 0), (3500, 2), (9000, 0), (24000, -6)),
          'dirt': ((20, -30), (70, 0), (200, 3), (900, 0), (5000, -1), (24000, -6)),
          'snow': ((20, -30), (70, 0), (250, 3), (1200, 0), (6000, 0), (24000, -4)),
-         'metal': ((20, -30), (70, 0), (200, 3), (700, 1), (2500, -1), (7000, -2), (24000, -8)),
-         'wood': ((20, -30), (60, 0), (160, 4), (500, 1), (2500, 0), (24000, -4))}[surf]
-    heel = {'stone': -7, 'tile': -8, 'dirt': -8, 'snow': -11, 'metal': -8, 'wood': -4}[surf]
+         'metal': ((20, -30), (70, -2), (200, 1), (700, 2), (2500, 5), (6000, 9), (12000, 6), (24000, -4)),
+         'wood': ((20, -30), (60, -3), (160, 1), (500, 2), (2500, 7), (6000, 9), (12000, 4), (24000, -4))}[surf]
+    heel = {'stone': -7, 'tile': -8, 'dirt': -8, 'snow': -11, 'metal': -11, 'wood': -9}[surf]
+    # Holz und Blech allein sind fast nur Tiefton: auf kleinen Boxen und unter Schüssen unhörbar. Die Sohle liefert die Kante dazu
+    sole = events(fsd(403167), 8, L, gap=0.35) if surf in ('wood', 'metal') else None
     out = []
     for k, x in enumerate(src[:8]):
         y = norm(eq(x, *E))
+        if sole:
+            add(y, norm(hp(pitch(sole[(k * 3) % 8], 0.86 + 0.03 * (k % 4)), 1100)), 0, db(-5 if surf == 'wood' else -10))
         add(y, sub_boom(120, 62, 0.028 if surf != 'wood' else 0.045, int(0.2 * SR)), 0.003, db(heel))
         out.append(fade(master(y, -20, 0.8), 0.001, 0.12))
     return surf, pack(f'step_{surf}', {'s': out}, 1, 160)['s']

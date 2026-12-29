@@ -1249,6 +1249,14 @@ select:focus {
   width: 2px;
   background: #fff;
 }
+.sound-test {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sound-test b {
+  color: var(--accent);
+}
 .settings-sub {
   margin: 18px 0 6px;
   font-size: 13px;

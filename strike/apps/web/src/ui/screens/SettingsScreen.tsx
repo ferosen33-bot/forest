@@ -3,6 +3,7 @@ import { loudest, openMic, type MicChain } from '../../net/voice';
 import { ACTION_LABELS, DEFAULT_SETTINGS, PROFILE_PRESETS, codeToCrosshair, crosshairToCode, keyLabel, settings, useSettings, type Action, type CrosshairSettings, type GraphicsProfile } from '../../settings';
 import { Button, Panel, Select, Slider, Toggle } from '../common';
 import { Crosshair } from '../hud/Crosshair';
+import { SoundOutput } from './SoundOutput';
 import { desktop, desktopPrefs } from '../../desktop';
 import { OFFLINE_ONLY } from '../../offline';
 
@@ -162,7 +163,8 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Musik (Menü, Rundenende)" value={s.musicVolume} min={0} max={1} step={0.01} onChange={(v) => set({ musicVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
             <Slider label="Funksprüche der Mitspieler" value={s.radioVolume} min={0} max={1} step={0.01} onChange={(v) => set({ radioVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
             <Toggle label="Funksprüche als Text zeigen" value={s.radioText} onChange={(v) => set({ radioText: v })} />
-            <p className="hint">Räumlicher Klang per HRTF. Kopfhörer empfohlen.</p>
+            <h3 className="settings-sub">Raumklang</h3>
+            <SoundOutput s={s} set={set} />
             <h3 className="settings-sub">Team-Voice</h3>
             <Select
               label="Sprachchat"

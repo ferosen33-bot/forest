@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { sanitizeSkins, sanitizeWear, type Wear } from '@strike/shared';
+import type { AudioOutput } from './game/audio/spatial';
 /** Lokal gespeicherte Einstellungen (localStorage). Keine Geheimnisse. */
 
 export type GraphicsProfile = 'competitive' | 'balanced' | 'ultra';
@@ -185,6 +186,12 @@ export interface Settings {
   masterVolume: number;
   sfxVolume: number;
   uiVolume: number;
+  /** womit man hört: bestimmt, wie Richtungen entstehen (audio/spatial.ts) */
+  audioOutput: AudioOutput;
+  /** 7.1: manche Treiber vertauschen Seiten- und Rücklautsprecher */
+  audioSwapRear: boolean;
+  /** Klangbild: ausgewogen, Schritte betont, Kino, leise Umgebung */
+  audioStyle: 'natural' | 'tactical' | 'cinema' | 'night';
   /** Umgebungsatmo (Wind, Stadt, Möwen …) */
   ambienceVolume: number;
   /** Funksprüche der Mitspieler (0 = aus) */
@@ -263,6 +270,9 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 0.8,
   sfxVolume: 0.9,
   uiVolume: 0.6,
+  audioOutput: 'auto',
+  audioSwapRear: false,
+  audioStyle: 'natural',
   ambienceVolume: 0.7,
   radioVolume: 0.7,
   radioText: true,

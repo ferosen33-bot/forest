@@ -7,12 +7,15 @@ import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
 import { AMBIENCE_PRESETS, enclosureFilter, type AmbienceEvent } from './ambience';
 import { HELI_BLADE_HZ, activeEmitters, type Emitter } from './emitters';
 import { acousticsDiffer, type Occlusion, type RoomAcoustics } from './acoustics';
+import { EchoField, type Echo } from './echoes';
+import { impulseResponse } from './reverb';
+import { LFE, Place, SoundField, channelsOf, outputMode, setChannels, toStereo, type OutputMode } from './spatial';
 import type { OpenCue } from '../render/itemStage';
 import { cycleTime, reloadPlan } from '../render/fpanim';
 
 /** Eine gerade klingende Klangquelle an einem Map-Objekt */
 interface LiveEmitter {
-  panner: PannerNode;
+  place: Place;
   lp: BiquadFilterNode;
   stop: () => void;
   occAt: number;
@@ -30,9 +33,11 @@ interface LiveEmitter {
  *   tools/assets/prepare_sounds.py; Schüsse je Waffe in Nah- (Stereo) und Fernvariante, je Klang mehrere
  *   Varianten + leichte Tonhöhenstreuung gegen Wiederholung. play() spielt einen Klang nach Namen.
  * - Synthese nur noch für Klangquellen der Map (Brummen, Knistern) und bis die Aufnahmen geladen sind.
- * Räumlich über HRTF-Panner, Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
- * - Umgebungsatmo je Map (ambience.ts): CC0-Flächen als nahtlose Schleifen (Stereo durch zwei versetzte
- *   Abspielköpfe), prozedurales Windpfeifen, zufällige räumliche Einzelgeräusche; drinnen gedämpft.
+ * Räumlich je nach Ausgabe über HRTF (Kopfhörer), Pegel (zwei Boxen) oder echten Mehrkanalton (5.1/7.1, spatial.ts),
+ * dazu Entfernungsdämpfung, Schallverzögerung und Tiefpass bei Verdeckung.
+ * - Echos: Schüsse und Explosionen kommen von den echten Wänden der Map zurück (echoes.ts).
+ * - Umgebungsatmo je Map (ambience.ts): CC0-Flächen als nahtlose Schleifen, vier versetzte Abspielköpfe stehen fest in
+ *   den vier Himmelsrichtungen (dreht man sich, bleibt die Welt stehen), prozedurales Windpfeifen, zufällige räumliche Einzelgeräusche; drinnen gedämpft.
  * - Klangquellen an Map-Objekten (emitters.ts): Klimageräte, Neonschilder, Radar, Dampf aus Rohren, Hubschrauber.
  * - Hall: Außenhall je Map und kurzer, heller Innenraumhall, überblendet nach der Raumerkennung.
  */
@@ -83,6 +88,10 @@ export interface PlayOpts {
   occ?: number;
   /** Anteil in den Raumhall */
   send?: number;
+  /** Anteil in die Echos von den Wänden */
+  echo?: number;
+  /** Anteil auf den Basslautsprecher (nur Surround) */
+  low?: number;
   /** `amb`: folgt der Umgebungslautstärke */
   bus?: 'sfx' | 'ui' | 'amb';
 }
@@ -93,6 +102,24 @@ const INDOOR_WET = 3;
 const SHOT_WET = { own: 0.1, ownIndoor: 9, other: 0.22, otherIndoor: 6 } as const;
 /** Hallanteil der Schritte: eigene leiser, sonst überdecken sie fremde */
 const STEP_WET = { own: 0.08, other: 0.14 } as const;
+
+/** Echos gegenüber dem direkten Schall */
+const ECHO_LEVEL = 0.85;
+/** Der Hall (reverb.ts) ist bei gleicher Dichte 2,8 dB lauter als sein Vorgänger; so bleiben alle Hallanteile, wie sie eingemessen sind */
+const WET = 0.73;
+/** Umgebung: Abstand der vier festen Richtungen zum Ohr (m) */
+const RING_R = 10;
+const RING_DIRS = [[0.7, -0.7], [0.7, 0.7], [-0.7, 0.7], [-0.7, -0.7]] as const;
+
+/** Klangbilder: Bass / Mitten / Höhen (dB), Umgebung, Echo und Hall als Faktor, Schüsse als Faktor, Kompressor [dB, Verhältnis] */
+const STYLES = {
+  natural: { eq: [0, 0, 0], amb: 1, echo: 1, wet: 1, gun: 1, comp: [-14, 4] },
+  tactical: { eq: [-3, 3.5, 1], amb: 0.65, echo: 0.6, wet: 0.7, gun: 0.85, comp: [-18, 4] },
+  cinema: { eq: [3.5, 0, 2], amb: 1.15, echo: 1.35, wet: 1.3, gun: 1, comp: [-12, 3] },
+  night: { eq: [-4, 1.5, 0], amb: 0.9, echo: 0.6, wet: 0.8, gun: 0.5, comp: [-34, 9] },
+} as const;
+export type AudioStyle = keyof typeof STYLES;
+const style = () => STYLES[settings.get().audioStyle] ?? STYLES.natural;
 
 /** Die Bombe muss über den ganzen Platz und durch Wände zu orten sein */
 export const BOMB_BEEP = { gain: 1.3, ref: 20, max: 200, prio: true, occ: 0.22, send: 0.12 } as const;
@@ -125,7 +152,26 @@ export class AudioEngine {
   private master!: GainNode;
   private sfx!: GainNode;
   private ui!: GainNode;
-  private comp!: DynamicsCompressorNode;
+  /** Kompressor je Lautsprecherpaar (WebAudio kann nur zwei Kanäle auf einmal) */
+  private comps: DynamicsCompressorNode[] = [];
+  private compIn!: GainNode;
+  /** Klangbild: Bass, Mitten, Höhen */
+  private eq: BiquadFilterNode[] = [];
+  /** Hörer, Ausgabeart und Orte */
+  private field!: SoundField;
+  /** Sammelschienen, die so viele Kanäle führen wie der Ausgang */
+  private wide: AudioNode[] = [];
+  /** hängt nur an der Ausgabeart; wird beim Umschalten neu gebaut */
+  private wiring: AudioNode[] = [];
+  private wired = '';
+  private echoIn!: GainNode;
+  private echo: EchoField | null = null;
+  private echoes: readonly Echo[] = [];
+  private revBus!: GainNode;
+  private subIn!: GainNode;
+  /** Umgebung rundherum: vier Kanäle, je Himmelsrichtung einer */
+  private ringBus!: GainNode;
+  private ring4: Place[] = [];
   private noise!: AudioBuffer;
   private listenerPos: Vec = { x: 0, y: 0, z: 0 };
   private ringing: { osc: OscillatorNode[]; gain: GainNode } | null = null;
@@ -177,65 +223,76 @@ export class AudioEngine {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC({ latencyHint: 'interactive' });
-    this.comp = this.ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -14;
-    this.comp.ratio.value = 4;
-    this.master = this.ctx.createGain();
-    this.sfx = this.ctx.createGain();
-    this.ui = this.ctx.createGain();
-    this.sfx.connect(this.comp);
-    this.ui.connect(this.comp);
-    this.comp.connect(this.master);
-    this.muffle = this.ctx.createBiquadFilter();
-    this.muffle.type = 'lowpass';
-    this.muffle.frequency.value = OPEN_EAR;
-    this.muffle.Q.value = 0.4;
+    const ctx = this.ctx;
+    const gain = (v = 1) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    };
+    const filter = (type: BiquadFilterType, f: number, q = 0.7) => {
+      const b = ctx.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      return b;
+    };
+    this.field = new SoundField(ctx);
+    this.master = gain();
+    this.compIn = gain();
+    this.sfx = gain();
+    this.ui = toStereo(gain());
+    this.sfx.connect(this.compIn);
+    this.ui.connect(this.compIn);
+    this.eq = [filter('lowshelf', 110), filter('peaking', 2800), filter('highshelf', 8000)];
+    this.muffle = filter('lowpass', OPEN_EAR, 0.4);
     // Letzte Sicherung ohne Verzögerung: bis 0,7 unverändert, darüber weich gegen 1 – nie hartes Übersteuern
-    const half = this.ctx.createGain();
-    half.gain.value = 0.25;
-    this.safety = this.ctx.createWaveShaper();
+    const half = gain(0.25);
+    this.safety = ctx.createWaveShaper();
     this.safety.curve = ceiling();
-    this.master.connect(this.muffle).connect(half).connect(this.safety).connect(this.ctx.destination);
+    this.master.connect(this.eq[0]).connect(this.eq[1]).connect(this.eq[2]).connect(this.muffle).connect(half).connect(this.safety).connect(ctx.destination);
     // Schüsse laufen am Kompressor vorbei: Der verzögert um 6 ms, drückt den Knall und jedes andere Geräusch weg.
     // Spitzen begrenzt stattdessen eine weiche Kennlinie ohne Verzögerung.
-    this.gunBus = this.ctx.createGain();
-    const air = this.ctx.createBiquadFilter();
-    air.type = 'highshelf';
-    air.frequency.value = 2600;
+    this.gunBus = toStereo(gain());
+    const air = toStereo(filter('highshelf', 2600));
     air.gain.value = 1.5;
-    this.shotClip = this.ctx.createWaveShaper();
+    this.shotClip = ctx.createWaveShaper();
     this.shotClip.curve = softClip();
-    this.gunOut = this.ctx.createGain();
+    this.gunOut = gain();
     this.gunBus.connect(air).connect(this.shotClip).connect(this.gunOut).connect(this.master);
-    this.amb = this.ctx.createGain();
-    this.ambLP = this.ctx.createBiquadFilter();
-    this.ambLP.type = 'lowpass';
-    this.ambLP.frequency.value = 14000;
-    this.ambLP.Q.value = 0.5;
-    this.ambOut = this.ctx.createGain();
+    this.amb = gain();
+    this.ambLP = filter('lowpass', 14000, 0.5);
+    this.ambOut = gain();
     this.ambLP.connect(this.ambOut).connect(this.amb);
-    this.emitBus = this.ctx.createGain();
+    this.emitBus = gain();
     this.emitBus.connect(this.amb);
     this.amb.connect(this.master);
-    this.radioBus = this.ctx.createGain();
-    this.radioBus.connect(this.comp);
-    this.musicBus = this.ctx.createGain();
+    this.radioBus = toStereo(gain());
+    this.radioBus.connect(this.compIn);
+    this.musicBus = toStereo(gain());
     this.musicBus.connect(this.master);
-    this.revIn = this.ctx.createGain();
-    this.reverb = this.ctx.createConvolver();
-    this.reverbIn = this.ctx.createConvolver();
-    this.revOutA = this.ctx.createGain();
-    this.revOutA.gain.value = 0.8;
-    this.revOutB = this.ctx.createGain();
-    this.revOutB.gain.value = 0;
-    this.revIn.connect(this.reverb).connect(this.revOutA).connect(this.sfx);
-    this.reverbIn2 = this.ctx.createConvolver();
-    this.revMixB1 = this.ctx.createGain();
-    this.revMixB2 = this.ctx.createGain();
-    this.revMixB2.gain.value = 0;
+    this.wide = [this.sfx, this.compIn, this.master, ...this.eq, this.muffle, half, this.safety, this.shotClip, this.gunOut, this.amb, this.ambLP, this.ambOut, this.emitBus];
+    this.ringBus = gain();
+    setChannels(this.ringBus, 4);
+    this.ringBus.channelInterpretation = 'discrete';
+    this.echoIn = gain();
+    this.subIn = gain();
+    setChannels(this.subIn, 1);
+    this.revIn = gain();
+    this.reverb = ctx.createConvolver();
+    this.reverbIn = ctx.createConvolver();
+    this.revOutA = gain(0.8);
+    this.revOutB = gain(0);
+    this.revBus = toStereo(gain());
+    this.revBus.connect(this.sfx);
+    this.revIn.connect(this.reverb).connect(this.revOutA).connect(this.revBus);
+    this.reverbIn2 = ctx.createConvolver();
+    this.revMixB1 = gain();
+    this.revMixB2 = gain(0);
     this.revIn.connect(this.reverbIn).connect(this.revMixB1).connect(this.revOutB);
     this.revIn.connect(this.reverbIn2).connect(this.revMixB2).connect(this.revOutB);
-    this.revOutB.connect(this.sfx);
+    this.revOutB.connect(this.revBus);
+    this.wireOutput();
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => setTimeout(() => this.wireOutput(), 400));
     this.buildReverb();
     const len = this.ctx.sampleRate * 2;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -248,6 +305,195 @@ export class AudioEngine {
     this.wantOwn();
     document.addEventListener('visibilitychange', () => this.applyMusicGain());
     this.startMusic();
+  }
+
+  // ------------------------------------------------------------------ Ausgabe: Kopfhörer, zwei Boxen, 5.1, 7.1
+
+  /** Was gerade läuft (Einstellungen, Tests) */
+  get output(): { mode: OutputMode; channels: number; rate: number } | null {
+    return this.ctx && { mode: this.field.mode, channels: this.ctx.destination.maxChannelCount, rate: this.ctx.sampleRate };
+  }
+
+  /** Verkabelung passend zur Ausgabeart; tut nichts, wenn sich nichts geändert hat */
+  private wireOutput() {
+    const ctx = this.ctx!,
+      out = ctx.destination,
+      s = settings.get();
+    const mode = outputMode(s.audioOutput, out.maxChannelCount),
+      key = `${mode}${s.audioSwapRear}`;
+    if (key === this.wired) return;
+    this.wired = key;
+    const n = channelsOf(mode),
+      wide = n > 2;
+    try {
+      out.channelCount = n;
+      out.channelInterpretation = n === 8 ? 'discrete' : 'speakers';
+    } catch (e) {
+      console.warn('Ausgabe nicht umgestellt:', e);
+    }
+    this.field.configure(mode, s.audioSwapRear);
+    for (const b of this.wide) setChannels(b, n);
+    // alte Verkabelung lösen
+    this.compIn.disconnect();
+    for (const c of this.comps) c.disconnect();
+    for (const w of this.wiring) w.disconnect();
+    this.wiring = [];
+    const keep = <T extends AudioNode>(w: T): T => (this.wiring.push(w), w);
+    while (this.comps.length < n / 2) this.comps.push(ctx.createDynamicsCompressor());
+    if (!wide) this.compIn.connect(this.comps[0]).connect(this.master);
+    else {
+      const split = keep(ctx.createChannelSplitter(n)),
+        join = keep(ctx.createChannelMerger(n));
+      this.compIn.connect(split);
+      join.connect(this.master);
+      for (let i = 0; i < n / 2; i++) {
+        const a = keep(ctx.createChannelMerger(2)),
+          b = keep(ctx.createChannelSplitter(2));
+        for (let k = 0; k < 2; k++) {
+          split.connect(a, i * 2 + k, k);
+          b.connect(join, k, i * 2 + k);
+        }
+        a.connect(this.comps[i]).connect(b);
+      }
+      // Hall und Musik auch von hinten, etwas später als vorn: der Raum schließt sich um einen
+      const rear = (src: AudioNode, dst: AudioNode, level: number, late: number) => {
+        const split2 = keep(ctx.createChannelSplitter(2)),
+          join2 = keep(ctx.createChannelMerger(n));
+        const feed = keep(ctx.createGain());
+        feed.gain.value = level;
+        src.connect(feed).connect(split2);
+        for (let c = 4; c < n; c += 2)
+          for (let k = 0; k < 2; k++) {
+            const d = keep(ctx.createDelay(0.1));
+            d.delayTime.value = late * (c === 4 ? 1 : 0.6) + k * 0.0023;
+            // über Kreuz: hinten links klingt anders als vorn links
+            split2.connect(d, c === 4 ? 1 - k : k).connect(join2, 0, c + k);
+          }
+        join2.connect(dst);
+      };
+      rear(this.revBus, this.sfx, n === 8 ? 0.68 : 0.9, 0.019);
+      rear(this.musicBus, this.master, n === 8 ? 0.3 : 0.4, 0.013);
+      // Bass: Druck von Schüssen und Explosionen
+      const lp1 = keep(ctx.createBiquadFilter()),
+        lp2 = keep(ctx.createBiquadFilter()),
+        low = keep(ctx.createChannelMerger(n));
+      for (const f of [lp1, lp2]) {
+        f.type = 'lowpass';
+        f.frequency.value = 85;
+      }
+      this.subIn.disconnect();
+      this.subIn.connect(lp1).connect(lp2).connect(low, 0, LFE);
+      low.connect(this.gunOut);
+    }
+    this.echoIn.disconnect();
+    this.echo?.release();
+    this.echo = new EchoField(ctx, this.field, this.gunOut);
+    this.echoIn.connect(this.echo.input);
+    // Umgebung: vier Richtungen
+    for (const p of this.ring4) p.release();
+    this.ringBus.disconnect();
+    const four = keep(ctx.createChannelSplitter(4));
+    this.ringBus.connect(four);
+    this.ring4 = RING_DIRS.map((_, i) => {
+      const p = new Place(this.field, this.ringPos(i), { ref: RING_R, roll: 0, spread: 0.55 });
+      four.connect(p.input, i);
+      p.connect(this.ambLP);
+      return p;
+    });
+    // laufende Klangquellen starten im neuen Klangbild von selbst wieder
+    for (const l of [...this.emitLive.values(), ...this.fireLive.values()]) l.stop();
+    this.emitLive.clear();
+    this.fireLive.clear();
+    this.applyVolumes();
+  }
+
+  private ringPos(i: number): Vec {
+    const e = this.listenerPos;
+    return { x: e.x + RING_DIRS[i][0] * RING_R, y: e.y, z: e.z + RING_DIRS[i][1] * RING_R };
+  }
+
+  /** Echos von den Wänden rund um den Hörer (echoes.ts), etwa alle 0,4 s */
+  setEchoes(list: readonly Echo[]) {
+    this.echoes = list;
+    if (!this.ctx || !this.echo) return;
+    // drinnen übernimmt der Raumhall
+    this.echo.level = ECHO_LEVEL * style().echo * (1 - 0.65 * this.encl);
+    this.echo.update(list);
+  }
+  /** Aktuelle Echo-Wege (Diagnose/Tests) */
+  get echoPaths(): readonly Echo[] {
+    return this.echo?.active ?? this.echoes;
+  }
+
+  private toEcho(node: AudioNode, amount: number) {
+    if (amount <= 0) return;
+    const g = this.ctx!.createGain();
+    g.gain.value = amount;
+    node.connect(g).connect(this.echoIn);
+  }
+  /** Druckwelle auf den Basslautsprecher; ohne Surround steckt der Bass schon im Klang selbst */
+  private toSub(node: AudioNode, amount: number) {
+    if (!this.field.speakers) return;
+    const g = this.ctx!.createGain();
+    g.gain.value = amount;
+    node.connect(g).connect(this.subIn);
+  }
+
+  /**
+   * Klangtest: ein Geräusch wandert einmal um den Kopf, bei Surround von Lautsprecher zu Lautsprecher.
+   * `say` bekommt den Namen der Richtung, am Ende null. Liefert eine Funktion zum Abbrechen.
+   */
+  test(say: (name: string | null) => void): () => void {
+    this.ensure();
+    if (!this.ctx) return () => {};
+    const ctx = this.ctx,
+      sp = this.field.speakers;
+    const spots: { name: string; az: number; ch?: number; up?: boolean }[] = sp
+      ? [...[...sp.filter((q) => q.az >= -30), ...sp.filter((q) => q.az < -30)].map((q) => ({ name: q.name, az: q.az, ch: q.ch })), { name: 'Bass', az: 0, ch: LFE }]
+      : this.field.mode === 'stereo'
+        ? [{ name: 'Links', az: -90 }, { name: 'Mitte', az: 0 }, { name: 'Rechts', az: 90 }]
+        : [...['Vorn', 'Vorn rechts', 'Rechts', 'Hinten rechts', 'Hinten', 'Hinten links', 'Links', 'Vorn links'].map((name, i) => ({ name, az: i * 45 })), { name: 'Oben', az: 0, up: true }];
+    const nodes: AudioNode[] = [];
+    let i = 0,
+      timer = 0;
+    const next = () => {
+      const q = spots[i++];
+      say(q?.name ?? null);
+      if (!q) return;
+      const t = ctx.currentTime + 0.03;
+      let dst: AudioNode;
+      if (q.ch !== undefined) {
+        const m = ctx.createChannelMerger(channelsOf(this.field.mode)),
+          g = ctx.createGain();
+        setChannels(g, 1);
+        g.gain.value = 0.9;
+        g.connect(m, 0, q.ch);
+        m.connect(this.master);
+        nodes.push(m);
+        dst = g;
+      } else {
+        const a = (q.az * Math.PI) / 180,
+          f = this.field.fwd,
+          l = Math.hypot(f.x, f.z) || 1,
+          x = f.x / l,
+          z = f.z / l,
+          e = this.listenerPos;
+        const pos = q.up ? { x: e.x + x * 0.3, y: e.y + 3, z: e.z + z * 0.3 } : { x: e.x + (x * Math.cos(a) - z * Math.sin(a)) * 3, y: e.y, z: e.z + (z * Math.cos(a) + x * Math.sin(a)) * 3 };
+        const p = new Place(this.field, pos, { ref: 3, roll: 1, life: 3 });
+        p.connect(this.master);
+        nodes.push(p.input);
+        dst = p.input;
+      }
+      if (q.ch === LFE) for (const k of [0, 0.32]) this.tone(dst, t + k, { type: 'sine', f0: 62, f1: 44, peak: 0.9, attack: 0.02, decay: 0.28 });
+      else for (const k of [0, 0.16, 0.32]) this.clip('casing_rifle', dst, t + k, { gain: 1.5 }) || this.tone(dst, t + k, { type: 'triangle', f0: 880, peak: 0.5, decay: 0.12 });
+      timer = window.setTimeout(next, 720);
+    };
+    next();
+    return () => {
+      clearTimeout(timer);
+      for (const n of nodes) n.disconnect();
+      say(null);
+    };
   }
 
   // ------------------------------------------------------------------ Funk und Musik
@@ -365,25 +611,10 @@ export class AudioEngine {
 
   private impulse(t60: number, bright: number, early: readonly (readonly [number, number])[]) {
     const ctx = this.ctx!;
-    const sr = ctx.sampleRate;
-    const len = Math.floor(sr * Math.min(3, t60 + 0.1));
-    const ir = ctx.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / sr;
-        // Höhen klingen schneller ab als Tiefen (einpoliger Tiefpass, der mit der Zeit schließt)
-        const a = Math.min(0.98, (1 - bright) * 0.5 + (t / t60) * 0.6);
-        lp = lp * a + (Math.random() * 2 - 1) * (1 - a);
-        d[i] = lp * Math.pow(10, (-3 * t) / t60) * Math.min(1, t / 0.012);
-      }
-      // frühe Reflexionen
-      for (const [ms, g] of early) {
-        const k = Math.floor(((ms + ch * 3.7) / 1000) * sr);
-        if (k < len) d[k] += g * (ch ? -1 : 1);
-      }
-    }
+    const [l, r] = impulseResponse(ctx.sampleRate, { t60, bright, early }, 1 + Math.floor(Math.random() * 1e9));
+    const ir = ctx.createBuffer(2, l.length, ctx.sampleRate);
+    ir.getChannelData(0).set(l);
+    ir.getChannelData(1).set(r);
     return ir;
   }
 
@@ -517,7 +748,9 @@ export class AudioEngine {
       const g = ctx.createGain();
       g.gain.value = 0;
       g.gain.setTargetAtTime(mix.gain * 0.75, t, 0.8);
-      let dst: AudioNode = this.ambLP;
+      setChannels(g, 4);
+      g.channelInterpretation = 'discrete';
+      let dst: AudioNode = this.ringBus;
       if (mix.lp) {
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
@@ -526,20 +759,20 @@ export class AudioEngine {
         dst = lp;
       }
       g.connect(dst);
-      // Zwei Abspielköpfe mit halber Schleifenlänge Versatz, links/rechts → breites, unkorreliertes Stereobild
+      // Vier Abspielköpfe, je eine Viertelschleife versetzt, einer je Himmelsrichtung: Die Umgebung steht um einen herum
+      const four = ctx.createChannelMerger(4);
+      four.connect(g);
       const srcs: AudioBufferSourceNode[] = [];
       const len = bed.loopEnd - bed.loopStart;
       const off0 = Math.random() * len;
-      for (const [side, off] of [[-0.65, off0], [0.65, (off0 + len / 2) % len]] as const) {
+      for (let k = 0; k < 4; k++) {
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.loop = true;
         src.loopStart = bed.loopStart;
         src.loopEnd = bed.loopEnd;
-        const pan = ctx.createStereoPanner();
-        pan.pan.value = side;
-        src.connect(pan).connect(g);
-        src.start(t, bed.loopStart + off);
+        src.connect(four, 0, k);
+        src.start(t, bed.loopStart + ((off0 + (len * k) / 4) % len));
         srcs.push(src);
       }
       this.ambStop.push(fadeOut(g, srcs));
@@ -559,24 +792,33 @@ export class AudioEngine {
         src.connect(b).connect(gain);
         return b;
       });
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = 0.3;
-      gain.connect(pan).connect(this.ambLP);
+      // kommt immer aus derselben Himmelsrichtung, mit etwas Breite
+      const four = ctx.createChannelMerger(4);
+      gain.connect(four, 0, 1);
+      gain.connect(four, 0, 2);
+      four.connect(this.ringBus);
       src.start(t);
       this.whistle = { bp, gain, level: preset.whistle, next: 0 };
       this.ambStop.push(fadeOut(gain, [src]));
     }
     if (preset.rain) {
-      // Regen: breites Rauschen (Prasseln, hell) und eine dumpfe Schicht (Aufprall), je links/rechts versetzt
+      // Regen: breites Rauschen (Prasseln, hell) und eine dumpfe Schicht (Aufprall), je rundherum versetzt
       const g = ctx.createGain();
       g.gain.value = 0;
       g.gain.setTargetAtTime(preset.rain * 0.09, t, 1.2);
       const srcs: AudioBufferSourceNode[] = [];
       const noiseLen = this.noise.duration;
-      for (const [side, hp, lp, k] of [
-        [-0.6, 1400, 9000, 1],
-        [0.6, 1500, 8500, 1],
-        [0, 250, 900, 0.7],
+      setChannels(g, 4);
+      g.channelInterpretation = 'discrete';
+      const four = ctx.createChannelMerger(4);
+      four.connect(g);
+      for (const [dir, hp, lp, k] of [
+        [0, 1400, 9000, 0.75],
+        [1, 1500, 8500, 0.75],
+        [2, 1350, 9500, 0.75],
+        [3, 1550, 8800, 0.75],
+        [0, 250, 900, 0.5],
+        [2, 230, 950, 0.5],
       ] as const) {
         const src = ctx.createBufferSource();
         src.buffer = this.noise;
@@ -589,13 +831,11 @@ export class AudioEngine {
         l.frequency.value = lp;
         const lg = ctx.createGain();
         lg.gain.value = k;
-        const pan = ctx.createStereoPanner();
-        pan.pan.value = side;
-        src.connect(h).connect(l).connect(lg).connect(pan).connect(g);
+        src.connect(h).connect(l).connect(lg).connect(four, 0, dir);
         src.start(t, Math.random() * noiseLen);
         srcs.push(src);
       }
-      g.connect(this.ambLP);
+      g.connect(this.ringBus);
       this.ambStop.push(fadeOut(g, srcs));
     }
     this.ambStarted = this.ambStop.length > 0;
@@ -679,7 +919,7 @@ export class AudioEngine {
     for (const l of this.fireLive.values()) {
       if (t < l.occAt) continue;
       l.occAt = t + 0.4;
-      const occ = this.occlusion(this.listenerPos, { x: l.panner.positionX?.value ?? 0, y: l.panner.positionY?.value ?? 0, z: l.panner.positionZ?.value ?? 0 });
+      const occ = this.occlusion(this.listenerPos, l.place.pos);
       l.lp.frequency.setTargetAtTime(occ && occ.kind !== 'clear' ? Math.min(16000, occ.lp) : 16000, t, 0.15);
     }
   }
@@ -707,12 +947,8 @@ export class AudioEngine {
         l.out?.gain.setTargetAtTime(e.gain * (e.level ?? 1), t, 0.12);
         l.rate?.setTargetAtTime(e.pitch ?? 1, t, 0.08);
       }
-      if (e.to || e.moving) {
-        // Rohr: Quelle wandert mit dem nächsten Punkt mit
-        l.panner.positionX?.setTargetAtTime(point.x, t, 0.05);
-        l.panner.positionY?.setTargetAtTime(point.y, t, 0.05);
-        l.panner.positionZ?.setTargetAtTime(point.z, t, 0.05);
-      }
+      // Rohr: Quelle wandert mit dem nächsten Punkt mit
+      if (e.to || e.moving) l.place.move({ x: point.x, y: point.y, z: point.z });
       if (t >= l.occAt) {
         l.occAt = t + 0.5;
         const occ = this.occlusion(this.listenerPos, { x: point.x, y: point.y, z: point.z });
@@ -737,7 +973,7 @@ export class AudioEngine {
         // Dampfstoß: zufällige Variante, leicht versetzt auf dem Rohr
         l.next = t + 5 + Math.random() * 11;
         const sp = AMBIENCE_MANIFEST.sprites.steam;
-        this.sprite(sp, l.panner, t, { gain: 0.5 + Math.random() * 0.4, rate: 0.85 + Math.random() * 0.3 });
+        this.sprite(sp, l.place.input, t, { gain: 0.5 + Math.random() * 0.4, rate: 0.85 + Math.random() * 0.3 });
       }
     }
   }
@@ -754,18 +990,9 @@ export class AudioEngine {
     const own = OWN_LOOP[e.kind];
     if (own && !this.ambSample(own.file)) return null;
     if ((e.kind === 'ac' && !fan) || ((e.kind === 'radar' || e.kind === 'heli' || e.kind === 'steam') && !motor)) return null;
-    const p = ctx.createPanner();
-    p.panningModel = 'HRTF';
-    p.distanceModel = 'inverse';
-    p.refDistance = e.ref ? e.ref : e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : e.kind === 'fire' ? 2.2 : 1.5;
-    p.rolloffFactor = 1.3;
-    p.maxDistance = e.radius;
-    const pos = e.pos;
-    if (p.positionX) {
-      p.positionX.value = pos.x;
-      p.positionY.value = pos.y;
-      p.positionZ.value = pos.z;
-    } else p.setPosition(pos.x, pos.y, pos.z);
+    const ref = e.ref ? e.ref : e.kind === 'heli' ? 6 : e.kind === 'radar' ? 3 : e.kind === 'fire' ? 2.2 : 1.5;
+    const place = new Place(this.field, { x: e.pos.x, y: e.pos.y, z: e.pos.z }, { ref, roll: 1.3, max: e.radius });
+    const p = place.input;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 16000;
@@ -773,7 +1000,7 @@ export class AudioEngine {
     out.gain.value = 0;
     // Ein- und Ausblenden am Rand der Hörweite (keine harten Einsätze)
     out.gain.setTargetAtTime(e.gain * (e.level ?? 1), t, e.moving ? 0.15 : 0.4);
-    p.connect(lp).connect(out).connect(bus);
+    place.connect(lp).connect(out).connect(bus);
     const srcs: AudioScheduledSourceNode[] = [];
     const loop = (buf: AudioBuffer, bed: { loopStart: number; loopEnd: number }, rate: number, gain: number, dst: AudioNode = p) => {
       const s = ctx.createBufferSource();
@@ -906,7 +1133,7 @@ export class AudioEngine {
       }
     }
     return {
-      panner: p,
+      place,
       lp,
       occAt: 0,
       next: t + 1 + Math.random() * 4,
@@ -918,14 +1145,14 @@ export class AudioEngine {
         out.gain.cancelScheduledValues(now);
         out.gain.setTargetAtTime(0, now, 0.25);
         for (const s of srcs) s.stop(now + 1.2);
-        setTimeout(() => p.disconnect(), 1400);
+        setTimeout(() => place.release(), 1400);
       },
     };
   }
 
   private ambGainTarget = -1;
   private applyAmbGain() {
-    const v = AMB_LEVEL * settings.get().ambienceVolume * this.duck;
+    const v = AMB_LEVEL * settings.get().ambienceVolume * this.duck * style().amb;
     if (Math.abs(v - this.ambGainTarget) < 0.005) return;
     this.ambGainTarget = v;
     this.amb.gain.setTargetAtTime(v, this.ctx!.currentTime, 0.3);
@@ -938,22 +1165,10 @@ export class AudioEngine {
     const a = Math.random() * Math.PI * 2;
     const d = rnd(ev.dist);
     const L = this.listenerPos;
-    const p = ctx.createPanner();
-    p.panningModel = 'HRTF';
-    p.distanceModel = 'inverse';
-    p.refDistance = d * 0.6; // ferne, laute Quelle: Pegel steckt in ev.gain, Panner liefert Richtung
-    p.rolloffFactor = 1;
-    const x = L.x + Math.cos(a) * d,
-      y = L.y + rnd(ev.height),
-      z = L.z + Math.sin(a) * d;
-    if (p.positionX) {
-      p.positionX.value = x;
-      p.positionY.value = y;
-      p.positionZ.value = z;
-    } else p.setPosition(x, y, z);
-    let dst: AudioNode = this.ambLP;
-    p.connect(dst);
-    dst = p;
+    // ferne, laute Quelle: Pegel steckt in ev.gain, der Ort liefert die Richtung
+    const p = new Place(this.field, { x: L.x + Math.cos(a) * d, y: L.y + rnd(ev.height), z: L.z + Math.sin(a) * d }, { ref: d * 0.6, roll: 1, life: 20 });
+    p.connect(this.ambLP);
+    let dst: AudioNode = p.input;
     if (ev.lp) {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
@@ -1005,18 +1220,25 @@ export class AudioEngine {
     const n = this.out(pos, o.ref ?? 1.6, o.max ?? 30, o.gain ?? 1, o);
     if (!n) return false;
     this.send(n.node, (o.send ?? (o.bus === 'ui' ? 0 : pos ? 0.06 : 0.03)) * n.wet);
+    if (o.echo) this.toEcho(n.node, o.echo * n.wet);
+    if (o.low) this.toSub(n.node, o.low * n.wet);
     // Die Lautstärke steckt schon in der Ausgangskette
     return this.clip(name, n.node, Math.max(o.at ?? 0, this.ctx.currentTime) + n.delay, { ...o, gain: 1 });
   }
 
   applyVolumes() {
     if (!this.ctx) return;
-    const s = settings.get();
+    const s = settings.get(),
+      st = style();
+    this.wireOutput();
     this.master.gain.value = s.masterVolume;
     this.sfx.gain.value = s.sfxVolume;
-    this.gunOut.gain.value = s.sfxVolume * 0.9;
+    this.gunOut.gain.value = s.sfxVolume * 0.9 * st.gun;
+    this.revBus.gain.value = WET * st.wet * (this.field.speakers ? 0.8 : 1);
     this.ui.gain.value = s.uiVolume;
     this.radioBus.gain.value = s.radioVolume * 0.55;
+    this.eq.forEach((f, i) => (f.gain.value = st.eq[i]));
+    for (const c of this.comps) [c.threshold.value, c.ratio.value] = st.comp;
     this.applyMusicGain();
     this.startMusic();
     this.ambGainTarget = -1;
@@ -1026,6 +1248,8 @@ export class AudioEngine {
   setListener(pos: Vec, fwd: Vec, up: Vec = { x: 0, y: 1, z: 0 }) {
     if (!this.ctx) return;
     this.listenerPos = pos;
+    this.ring4.forEach((p, i) => p.move(this.ringPos(i), 0.01));
+    this.field.listen(pos, fwd);
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
     if (l.positionX) {
@@ -1052,6 +1276,7 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     g.gain.value = gain;
     if (!pos) {
+      toStereo(g);
       g.connect(shot ? this.gunBus : bus === 'amb' ? this.emitBus : this[bus]);
       return { node: g, delay: 0, far: 0, wet: 1 };
     }
@@ -1060,17 +1285,8 @@ export class AudioEngine {
       dz = pos.z - this.listenerPos.z;
     const dist = Math.hypot(dx, dy, dz);
     if (dist > maxDist * 1.4) return null;
-    const p = this.ctx.createPanner();
-    p.panningModel = 'HRTF';
-    p.distanceModel = 'inverse';
-    p.refDistance = refDist;
-    p.maxDistance = maxDist;
-    p.rolloffFactor = shot ? 0.65 : 1.1; // Schüsse tragen weiter
-    if (p.positionX) {
-      p.positionX.value = pos.x;
-      p.positionY.value = pos.y;
-      p.positionZ.value = pos.z;
-    } else p.setPosition(pos.x, pos.y, pos.z);
+    // Schüsse tragen weiter
+    const p = new Place(this.field, pos, { ref: refDist, roll: shot ? 0.65 : 1.1, max: maxDist, life: 9 });
     let last: AudioNode = g;
     // Verdeckung: durch Wände (Dicke/Material) stark, um Kanten/über Hindernisse (Beugung) leicht gedämpft
     const o = dist > 1.5 ? this.occlusion(this.listenerPos, pos) : null;
@@ -1085,7 +1301,7 @@ export class AudioEngine {
       last = lp;
       if (occ) g.gain.value *= Math.pow(occ.gain, wall);
     }
-    last.connect(p);
+    last.connect(p.input);
     p.connect(shot ? this.shotClip : bus === 'amb' ? this.emitBus : this.sfx);
     // Hall fällt langsamer ab als der direkte Schall
     const wet = Math.sqrt(refDist / (refDist + 1.1 * Math.max(0, dist - refDist)));
@@ -1153,6 +1369,8 @@ export class AudioEngine {
     const far = o.far;
     const gs = SOUND_MANIFEST.guns[def.id];
     this.send(o.node, own ? SHOT_WET.own : SHOT_WET.other * o.wet, own ? SHOT_WET.ownIndoor : SHOT_WET.otherIndoor);
+    this.toEcho(o.node, own ? 1 : 0.85 * o.wet);
+    this.toSub(o.node, own ? 1.6 : 0.8 * o.wet);
     const rate = 0.985 + Math.random() * 0.03;
     // Nah-/Fernaufnahme überblenden (ab ~15 m zunehmend die Fernaufnahme mit Hall der Umgebung)
     const mix = own ? 0 : Math.min(1, Math.max(0, (far * 80 - 15) / 45));
@@ -1331,7 +1549,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (now - this.panesAt.t > 0.25) this.panesAt = { t: now, n: 0 };
     if (++this.panesAt.n > 4) return;
-    this.play('glass_break', pos, { gain: 1.32 / (1 + 0.3 * (this.panesAt.n - 1)) ** 2, ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
+    this.play('glass_break', pos, { gain: 1.32 / (1 + 0.3 * (this.panesAt.n - 1)) ** 2, ref: 4, max: 85, prio: this.panesAt.n === 1, send: 0.14, echo: 0.35, rate: 0.93 + Math.random() * 0.14, at: now + 0.03 * (this.panesAt.n - 1) });
   }
 
   /** Basis: jemand springt ins Wasser */
@@ -1342,23 +1560,23 @@ export class AudioEngine {
   // ------------------------------------------------------------------ Granaten / Ziel
 
   explosion(pos: Vec) {
-    this.play('explosion', pos, { gain: 1.21, ref: 11, max: 300, prio: true, send: 0.22, rate: 0.96 + Math.random() * 0.08 });
+    this.play('explosion', pos, { gain: 1.21, ref: 11, max: 300, prio: true, send: 0.22, echo: 1, low: 0.6, rate: 0.96 + Math.random() * 0.08 });
     this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 9, 1.6);
   }
 
   /** Die Bombe geht hoch: auf der ganzen Map zu hören, Wände schlucken nur wenig */
   bombExplosion(pos: Vec) {
-    this.play('bomb_explosion', pos, { gain: 0.81, ref: 34, max: 500, prio: true, occ: 0.3, send: 0.25 });
+    this.play('bomb_explosion', pos, { gain: 0.81, ref: 34, max: 500, prio: true, occ: 0.3, send: 0.25, echo: 1, low: 0.8 });
     this.deafen(1 - Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z) / 24, 2.6);
   }
 
   flashbang(pos: Vec) {
-    this.play('flashbang', pos, { gain: 1.21, ref: 8, max: 140, prio: true, send: 0.2 });
+    this.play('flashbang', pos, { gain: 1.21, ref: 8, max: 140, prio: true, send: 0.2, echo: 0.8 });
   }
 
   /** Brandgranate zerspringt und fängt Feuer */
   ignite(pos: Vec) {
-    this.play('ignite', pos, { gain: 0.9, ref: 6, max: 110, prio: true, send: 0.15 });
+    this.play('ignite', pos, { gain: 0.9, ref: 6, max: 110, prio: true, send: 0.15, echo: 0.35 });
   }
 
   /** Rauch löscht das Feuer */
@@ -1401,7 +1619,7 @@ export class AudioEngine {
       return;
     }
     if (!this.ringing) {
-      const gain = this.ctx.createGain();
+      const gain = toStereo(this.ctx.createGain());
       gain.gain.value = 0;
       gain.connect(this.ctx.destination);
       // zwei dicht nebeneinander liegende Töne schweben: klingt nach Ohr statt nach Testton
@@ -1484,7 +1702,7 @@ export class AudioEngine {
   }
 
   door(pos: Vec) {
-    this.play('door', pos, { gain: 0.65, ref: 6, max: 120, prio: true, send: 0.15 });
+    this.play('door', pos, { gain: 0.65, ref: 6, max: 120, prio: true, send: 0.15, echo: 0.4 });
   }
 
   /** Schalter, Schotts und Bewässerung (Terrarium) */
@@ -1510,13 +1728,13 @@ export class AudioEngine {
     this.ensure();
     this.ambSample(CASE_PACK);
   }
-  private ring = 0;
+  private caseTick = 0;
   /** Öffnungsszene einer Kiste; `rarity` = Stufe der Seltenheit (0 … 4) für den Fund */
   caseCue(cue: OpenCue, rarity: number) {
     this.ensure();
-    if (cue === 'drop') this.ring = 0;
+    if (cue === 'drop') this.caseTick = 0;
     const o = { bus: 'ui', prio: true } as const;
-    if (cue === 'tick') this.play('case_tick', null, { ...o, variant: this.ring++ });
+    if (cue === 'tick') this.play('case_tick', null, { ...o, variant: this.caseTick++ });
     else if (cue === 'reveal') this.play('case_find', null, { ...o, variant: rarity, gain: 1.15 });
     else if (cue !== 'done') this.play(`case_${cue}`, null, o);
   }

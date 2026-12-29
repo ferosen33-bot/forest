@@ -89,6 +89,7 @@ import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/co
 import { audio } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
+import { findEchoes } from './audio/echoes';
 import { mapEmitters } from './audio/emitters';
 import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
@@ -2436,8 +2437,9 @@ export class Game {
       this.ambCheck = now;
       const e = enclosure(this.world, eye);
       this.ambEnc = this.ambEnc < 0 ? e : this.ambEnc + (e - this.ambEnc) * 0.5;
-      // Innenhall nach Raumgröße und Wandmaterial (nur drinnen, ~2,5× pro Sekunde)
-      if (this.ambEnc > 0.15 && (this.roomCheckFlip = !this.roomCheckFlip)) audio.setRoom(roomAcoustics(this.world, eye));
+      // abwechselnd (je ~2,5× pro Sekunde): Innenhall nach Raumgröße und Wandmaterial, Echos von den Wänden ringsum
+      if ((this.roomCheckFlip = !this.roomCheckFlip)) audio.setEchoes(findEchoes(this.world, eye));
+      else if (this.ambEnc > 0.15) audio.setRoom(roomAcoustics(this.world, eye));
     }
     audio.updateAmbience(Math.max(0, this.ambEnc));
     this.updateViewmodel(this.conn.replay ? dt * this.conn.replay.rate : dt, now, yaw, pitch, zoom);
