@@ -15,20 +15,21 @@ Stand: 29.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (26.12.) |
-| `npm test` (Vitest) | 1321 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (26.12., nach Insel, Kisten, Skins und Steam-Fassung) |
-| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 9/9 bestanden (26.12.) |
+| `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (28.12.; `apps/web` nach der letzten Änderung noch einmal, 29.12.) |
+| `npm test` (Vitest) | 1360 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL (29.12., nach dem Karten-Durchgang) |
+| `pgstore.test.ts` mit lokaler PostgreSQL 16 | 11/11 bestanden (28.12.) |
 | Produktionsstart (`npm start`, `WORKERS=auto`, PostgreSQL, 4 Kerne) | 3 Arbeitsprozesse bereit, Zombie-Raum mit 10 Testspielern, danach mit SIGTERM geordnet beendet, kein Prozess übrig (26.12.). Das `Dockerfile` ist mit diesem Stand nicht neu gebaut; Sicherung, Einspielen und Datenbank-Neustart liefen im Compose-Aufbau mit einem Test-Image aus fertig gebauten Teilen (26.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 26 Tests (26.12.). Letzter voller Lauf: 25 bestanden, 1 am Zeitlimit gescheitert („Basis ohne Anmeldung“, 29,1 min, ein Arbeitsprozess). Ursache lag im Test davor: Er ließ seine Seite offen, die weiter zeichnete. Behoben, danach beide Insel-Tests zusammen bestanden (1,2 statt 2,6 min) |
-| `npm test` in `desktop/` | 11/11 bestanden (26.12.) |
+| `npm run test:e2e` (Playwright, Chromium) | 26 Tests (29.12.). Letzter voller Lauf: 25 bestanden, 1 am Zeitlimit gescheitert („Basis: anmelden …“ beim Laden von Dustfront, 31,6 min, ein Arbeitsprozess): Zwei Browser zeichnen dort ohne Grafikkarte zugleich. Grenze für dieses Warten von 90 auf 180 s erhöht, die Prüfungen sind gleich geblieben; danach einzeln bestanden (5,5 min) |
+| `npm test` in `desktop/` | 11/11 bestanden (28.12.) |
 | Windows-Programm, Selbsttest | Echte `.exe` auf einem Windows-Rechner von GitHub Actions gestartet, Insel geladen, keine fehlenden Dateien (26.12., ohne Grafikkarte). Als Linux-Programm zusätzlich mit eigenem Spielserver: Gast-Anmeldung und Online-Insel (26.12.). Mit echtem Steam nicht geprüft, nur mit einem nachgebauten Gegenstück |
 | Insel und Kisten im gepackten Offline-Bau | Hinweis, Titelbild, Insel, Karte, Depot, Kiste geöffnet; Matches auf Neon, Outbreak, Frostline und Terrarium gestartet: keine Fehler, keine fehlenden Dateien (26.12., Inhaltsrichtlinie des Artefakts) |
 | Kleidung und Handschuhe an 7 Figuren in Frostline, mit Wunden, nah und in 23 m | sichtbar richtig, höchstens 14 von 16 Texturen je Figur, keine Grafikfehler (26.12.) |
+| Karten-Durchgang | Alle zehn Karten (mit Insel und Übungsplatz): keine Fläche ohne Farbe oder Textur, höchstens 15 von 16 Texturen je Shader, keine Grafikfehler (28.12., ohne Grafikkarte). Fertiger Offline-Bau auf Frostline (28.12.) und Neon (29.12.) gestartet: keine Fehler, keine fehlenden Dateien |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 26.12.) |
 | Lasttest lokal, 12–15 s, Ranked über Warteschlange | 100 Spieler auf einem Prozess: 98 % eines Kerns, RTT p99 44 ms. Dieselben auf zwei Arbeitsprozessen: je 49 %, RTT p99 4,5 ms. 200 Spieler auf zwei: 84 % / 88 %, RTT p99 20 ms. 150 Ranked + 24 Zombie Escape auf drei: 56–63 %. Kein Tick über 15,6 ms (25.12.) |
 | Lasttest Insel, 12 s | 60 Spieler in 2 Räumen: 33 % eines Kerns, Tick p99 2,8 ms, 176 kbit/s je Spieler. Gemischt (50 Ranked, 24 Zombie, 40 Insel) auf zwei Arbeitsprozessen: 30 % / 28 %, RTT p99 ≤ 3,6 ms, kein Tick über dem Zeitbudget (26.12., alle Testspieler auf demselben Rechner) |
-| `npm run build` | erfolgreich (26.12., Offline-Build: 476 Dateien, 266,9 MB; Grenzen der Artefakt-Seite: 512 Dateien, 268,4 MB, der Bau bricht darüber ab) |
+| `npm run build` | erfolgreich (29.12., Offline-Build: 484 Dateien, 266,2 MB; Grenzen der Artefakt-Seite: 512 Dateien, 268,4 MB, der Bau bricht darüber ab) |
 | Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.

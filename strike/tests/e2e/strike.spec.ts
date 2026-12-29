@@ -116,7 +116,8 @@ test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch
   await a.keyboard.up('KeyW');
   await a.click('[data-testid=gate-mode-deathmatch]');
   await a.click('[data-testid=gate-online]');
-  await a.waitForSelector('[data-testid=roundbar]', { timeout: 90_000 });
+  // Nebenan zeichnet der zweite Browser weiter die Insel, beide teilen sich ohne Grafikkarte dieselben Kerne
+  await a.waitForSelector('[data-testid=roundbar]', { timeout: 180_000 });
   expect((await hud(a)).mode).toBe('deathmatch');
   await expect(b.getByTestId('hub-people')).toContainText('allein', { timeout: 20_000 });
   await b.context().close();
