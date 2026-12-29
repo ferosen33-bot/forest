@@ -136,6 +136,10 @@ export class CharacterModel {
   private marker: THREE.Sprite | null = null;
 
   private rig: RigCharacter | null = null;
+  /** Körper samt Haltung (für Umrisse durch Wände) */
+  get skin() {
+    return this.rig?.mesh ?? null;
+  }
   private disposed = false;
   private lastState: CharState | null = null;
   private carried: THREE.Object3D | null = null;

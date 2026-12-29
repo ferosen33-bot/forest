@@ -307,6 +307,38 @@ Kabinenmitte verlegt, Hauptrotor als eigener Knoten (dreht sich im Spiel), Mater
 Metal/Rough umgestellt, Geometrie quantisiert. Die Kollision im Spiel folgt den Maßen von Kabine, Heckausleger und
 Leitwerk.
 
+## Fundstücke der SPERRSTUNDE – Poly Haven (CC0)
+
+Bilder in `assets/paint/loot.webp`, gerendert mit `tools/assets/loot_icons.cjs` aus den Original-Modellen; die Modelle selbst
+liegen dem Spiel nicht bei. Das „Nachtauge“ ist eigens dafür erzeugt.
+
+| Im Spiel | Original | Autor | Quelle |
+|---|---|---|---|
+| Quietscheente | Rubber Duck Toy | Plat251 | https://polyhaven.com/a/rubber_duck_toy |
+| Wecker | Alarm Clock 01 | Yann Kervran, James Ray Cock | https://polyhaven.com/a/alarm_clock_01 |
+| Runde Brille | Round Spectacles | Sean Buckley | https://polyhaven.com/a/round_spectacles |
+| Kassettenspieler | Cassette Player | Oday Abuzaeed | https://polyhaven.com/a/cassette_player |
+| Gamepad | Gamepad | Josh Dean | https://polyhaven.com/a/gamepad |
+| Sturmfeuerzeug | Vintage Lighter | Slinc | https://polyhaven.com/a/vintage_lighter |
+| Digitaluhr | Digital Wrist Watch | Adrian C | https://polyhaven.com/a/digital_wrist_watch |
+| Teeservice | Tea Set 01 | James Ray Cock, Rico Cilliers, Jurita Burger | https://polyhaven.com/a/tea_set_01 |
+| Ukulele | Ukulele 01 | Joseph Burgan | https://polyhaven.com/a/Ukulele_01 |
+| Messingleuchter | Brass Candleholders | Tina | https://polyhaven.com/a/brass_candleholders |
+| Funkgerät | Vintage Radio Transceiver | Mateusz Sadek | https://polyhaven.com/a/vintage_radio_transceiver |
+| Fotoapparat | Camera 01 | Rajil Jose Macatangay | https://polyhaven.com/a/Camera_01 |
+| Schaltplatine | Circuit Board | Benny Weimer | https://polyhaven.com/a/circuit_board |
+| Alter Laptop | Classic Laptop | Arrangemonk | https://polyhaven.com/a/classic_laptop |
+| Schachspiel | Chess Set | Riley Queen | https://polyhaven.com/a/chess_set |
+| Geschnitzter Elefant | Carved Wooden Elephant | Greg Zaal | https://polyhaven.com/a/carved_wooden_elephant |
+| Taschenuhr | Vintage Pocket Watch | Tal Swicegood | https://polyhaven.com/a/vintage_pocket_watch |
+| Kaminuhr | Mantel Clock 01 | Yann Kervran, Rico Cilliers | https://polyhaven.com/a/mantel_clock_01 |
+| Alte Vase | Antique Ceramic Vase 01 | James Ray Cock | https://polyhaven.com/a/antique_ceramic_vase_01 |
+| Schiffsmodell | Dutch Ship Medium | James Ray Cock, Rico Cilliers, Nicolò Zubbini | https://polyhaven.com/a/dutch_ship_medium |
+| Marmorbüste | Marble Bust 01 | Rico Cilliers | https://polyhaven.com/a/marble_bust_01 |
+| Porzellanpferd | Horse Statue 01 | Rico Cilliers | https://polyhaven.com/a/horse_statue_01 |
+| Schwert des Meisters | Antique Katana 01 | Tal Swicegood | https://polyhaven.com/a/antique_katana_01 |
+| Schatztruhe | Treasure Chest | Rico Cilliers | https://polyhaven.com/a/treasure_chest |
+
 ## Ego-Arme (Handschuhe, Ärmel, Hände) und Wurfbewegung – DJMaesen (CC BY 4.0)
 
 This work is based on "knife Animated" (https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8),
@@ -446,6 +478,13 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Sperrstunde: Horn der Bahn | „Locomotive Horn (whistle)“ (278176) | kangaroovindaloo | CC0 |
 | Sperrstunde: Bahn fährt ein und ab, Türen, Druckluft | „train arrive slow 1“ (341203); „train door open 1a“ (341198); „Tilt Train Door Close 3A“ (349136) | Yoyodaman234 | CC0 |
 | Sperrstunde: Taschenlampe | „Flashlight clicking.wav“ (366897) | Marissrar | CC0 |
+| Sperrstunde: Zündschnur und Brennen des Thermits | „fuse_burning_48khz.wav“ (45650) | elonen | CC0 |
+| Sperrstunde: Treffer beim Bohren (Amboss) | „Anvil – Lokomo 125 kg – Hammer on 3mm steel 1 time short“ (386113) | ldezem | CC0 |
+| Sperrstunde: Spieluhr, Fundstücke | „Celesta_C#4.wav“ (413761) | pjcohen | CC0 |
+| Sperrstunde: Fundstücke | „Glockenspiel_32_c4_01“ (348911) | cabled_mess | CC0 |
+| Sperrstunde: Kopfgeld, Münzen | „Natural Metal Coin Sound 3.wav“ (400113) | shnur_ | CC0 |
+| Sperrstunde: Schrei der Infizierten | „MONTECOT_Mélissa_2015_2016_monsters_voices.wav“ (345034) | iut_Paris8 | CC0 |
+| Sperrstunde: Sirene am Alarm-Tresor | „Warning Siren / War Siren – Trondheim Norway.mp3“ (262278) | Ubehag | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
 | Terrarium: Tür der Magnetbahn, Schott | „train door open 2a (no beeping)“ (341328) | Yoyodaman234 | CC0 |
 | Ironworks: Motor des Rolltors | „Opening Garage.mp3“ (414820) | bokal | CC0 |

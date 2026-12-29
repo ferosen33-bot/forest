@@ -19,6 +19,8 @@ export const CURFEW = {
   /** Wiedereinstieg: vor dem Stromausfall als Mensch, danach als Infizierter */
   respawn: 10,
   respawnInfected: 5,
+  /** … und während der letzte Zug da ist: gleich wieder mitjagen */
+  respawnLate: 3,
   respawnBot: 9,
   /** … und je Infiziertem dazu: Je weniger Menschen übrig sind, desto seltener kommen Bots wieder */
   respawnCrowd: 1.1,

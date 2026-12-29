@@ -1063,7 +1063,7 @@ export class CurfewMode implements GameMode {
     const u = this.purse(v.id);
     this.using.delete(v.id);
     v.light = false;
-    v.respawnAt = this.sim.time + (this.stage >= 2 ? (v.team === 2 && v.bot ? CURFEW.respawnBot + CURFEW.respawnCrowd * this.sim.teamCount(2) : CURFEW.respawnInfected) : CURFEW.respawn);
+    v.respawnAt = this.sim.time + (this.stage >= 2 ? (v.team === 2 && v.bot ? CURFEW.respawnBot + CURFEW.respawnCrowd * this.sim.teamCount(2) : this.stage === 3 ? CURFEW.respawnLate : CURFEW.respawnInfected) : CURFEW.respawn);
     if (killer && killer.team === 1 && killer !== v) this.purse(killer.id).stats[v.team === 1 ? 'humans' : 'zombies']++;
     if (v.team !== 1) return;
     if (killer?.team === 1 && killer !== v && v.squad !== undefined) {

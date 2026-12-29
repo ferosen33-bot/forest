@@ -2432,6 +2432,9 @@ body > #root > .fatal {
   gap: 8px;
   font-family: var(--display);
 }
+.cf-pack.up {
+  bottom: 44px;
+}
 .cf-slots {
   position: relative;
   display: flex;
@@ -2938,13 +2941,12 @@ body > #root > .fatal {
 /* Umriss eines Menschen, durch Wände zu sehen */
 .cf-mark[data-k='man'] i,
 .cf-mark[data-k='inf'] i {
-  width: 46px;
-  height: 90px;
+  width: 30px;
+  height: 30px;
   transform: none;
-  box-shadow: none;
-  opacity: 0.72;
-  background: var(--c);
-  clip-path: path('M23 0a8 8 0 1 1 0 16 8 8 0 0 1 0-16ZM13 18h20q6 0 7 6l5 26-6 2-6-20v58h-8V56h-4v34h-8V32L7 52l-6-2 5-26q1-6 7-6Z');
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--c) 0 5px, transparent 6px);
+  box-shadow: 0 0 0 2px var(--c);
 }
 .cf-mark[data-k='man'] {
   --c: #ff5d5d;

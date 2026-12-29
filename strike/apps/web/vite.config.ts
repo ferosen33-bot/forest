@@ -38,8 +38,8 @@ export default defineConfig(({ mode }) => ({
     // Nur für den Server: Er übersetzt damit gemeldete Fehlerstellen (server/errors.ts) und liefert die Dateien nicht aus
     sourcemap: mode !== 'offline' && 'hidden',
     outDir: mode === 'offline' ? 'dist-offline' : 'dist',
-    // Offline: kleine Waffensymbole einbetten (spart Dateien, siehe oben)
-    assetsInlineLimit: mode === 'offline' ? 8192 : 4096,
+    // Offline: kleine Waffensymbole und die Schrift der Anzeigen einbetten (spart Dateien, siehe oben)
+    assetsInlineLimit: mode === 'offline' ? 10240 : 4096,
     chunkSizeWarningLimit: 2500,
     // Lizenztexte der eingebauten Bibliotheken (MIT, ISC, Zlib verlangen, dass sie mitgeliefert werden); verlinkt in den Credits
     license: { fileName: 'assets/bibliotheken.txt' },

@@ -151,7 +151,7 @@ export function CurfewPack({ game }: { game: Game }) {
   const eye = cf.bag.includes(NIGHT_EYE);
   const t = cf.tool;
   return (
-    <div className={`cf-pack ${full ? 'full' : ''}`} data-testid="curfew-bag" data-count={cf.bag.length}>
+    <div className={`cf-pack ${full ? 'full' : ''} ${cf.st === 0 ? 'up' : ''}`} data-testid="curfew-bag" data-count={cf.bag.length}>
       {t && <Gadget art={t[0]} name={TOOLS[t[0]].name} count={t[1]} wait={t[2]} of={Math.max(1, TOOLS[t[0]].cd)} k={key} />}
       <div className="cf-slots">
         {Array.from({ length: CURFEW.bag }, (_, i) => {
@@ -374,7 +374,7 @@ export function CurfewMarks({ game }: { game: Game }) {
       return p.dist;
     };
     let used = 0;
-    const mark = (kind: MarkKind, x: number, y: number, z: number, o: { size?: number; note?: string; color?: string; ring?: boolean } = {}) => {
+    const mark = (kind: MarkKind, x: number, y: number, z: number, o: { size?: number; note?: string; color?: string; ring?: boolean; near?: number } = {}) => {
       const el = marks[used];
       if (!el) return;
       used++;
@@ -383,7 +383,7 @@ export function CurfewMarks({ game }: { game: Game }) {
         el.children[1].textContent = MARK_TEXT[kind];
       }
       el.style.setProperty('--m', o.color ?? '');
-      put(el, x, y, z, o.size, o.note, o.ring, o.ring === false ? 0 : 3.5);
+      put(el, x, y, z, o.size, o.note, o.ring, o.ring === false ? 0 : (o.near ?? 3.5));
     };
     const frame = () => {
       raf = requestAnimationFrame(frame);
@@ -409,14 +409,16 @@ export function CurfewMarks({ game }: { game: Game }) {
           for (const [k, st, t] of snap.d ?? []) if (st < 2) mark('drop', def.drops[k].x, def.drops[k].y + 1.8, def.drops[k].z, { note: st ? '' : ` · ${left(t + CURFEW.drop.fall * 64)} s` });
           if (snap.al) mark('alarm', def.boxes[snap.al[0]].pos.x, def.boxes[snap.al[0]].pos.y + 2.4, def.boxes[snap.al[0]].pos.z, { note: ` · ${left(snap.al[1])} s` });
           const boss = game.curfewBoss();
-          if (boss) mark('boss', boss.x, boss.y + 0.35, boss.z);
+          if (boss) mark('boss', boss.x, boss.y + 0.35, boss.z, { near: 9 });
         }
         if (cf.eye) mark('eye', cf.eye[0], cf.eye[1] + 0.9, cf.eye[2], { note: cf.eye[3] ? ` · ${game.playerName(cf.eye[3])}` : '' });
-        for (const [x, y, z, k] of cf.scan ?? []) {
+        for (const at of cf.scan ?? []) {
+          const [x, y, z, k] = at;
+          if (game.shining.has(at)) continue;
           // so groß wie der Mensch dahinter
           const d = Math.hypot(x - game.eye.x, y - game.eye.y, z - game.eye.z),
             px = Math.min(3, Math.max(0.35, (1.5 * h) / Math.max(1, d) / 90));
-          if (k < 10) mark(k === 1 ? 'man' : 'inf', x, y - 0.25, z, { size: px, ring: false });
+          if (k < 10) mark(k === 1 ? 'man' : 'inf', x, y, z, { size: Math.max(0.5, px * 0.5), ring: false });
           else mark('box', x, y, z, { size: Math.max(0.55, px * 0.6), ring: false, color: RARITIES[k - 10].color });
         }
       }

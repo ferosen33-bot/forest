@@ -154,6 +154,7 @@ import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
 import { BLACKOUT } from './render/blackoutPass';
 import type { Torch } from './render/curfewFx';
+import { Xray, type XrayKind } from './render/xray';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
@@ -318,7 +319,7 @@ export class Game {
   constructor(
     readonly container: HTMLElement,
     readonly conn: GameConnection,
-    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void; onAgain?: (c: GameConnection) => void; onStation?: (s: HubStation) => void; hubStart?: string },
+    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void; onAgain?: (c: GameConnection) => void; direct?: boolean; onStation?: (s: HubStation) => void; hubStart?: string },
   ) {
     this.s = settings.get();
     this.tutorial = conn.tutorial ? new Tutorial() : null;
@@ -461,6 +462,7 @@ export class Game {
     this.mapR?.dispose();
     this.mvpStage?.dispose();
     this.nades?.dispose();
+    this.xray?.dispose();
     this.rs.dispose();
     this.canvas.remove();
     this.bombMarker?.remove();
@@ -738,6 +740,8 @@ export class Game {
       if (token !== this.mapLoadToken) return;
       this.loadMs += performance.now();
       this.hud.set({ loading: false });
+      // „Noch eine Nacht“: Die Maus gehört gleich wieder dem Spiel, sofern der Browser das ohne neuen Klick erlaubt
+      if (this.opts.direct) void this.input.lock();
     });
   }
 
@@ -2268,8 +2272,11 @@ export class Game {
     if (phase === 'freeze') {
       this.kills = 0;
       this.diedAt.clear();
-      const n = NIGHTS[this.lastSnap?.cf?.n ?? 0];
-      this.hud.patch({ loot: [], center: { text: n.id === 'clear' ? 'SPERRSTUNDE' : n.name, sub: n.id === 'clear' ? 'Vier Trupps, ein Zug, sechs Plätze' : n.text, t: now + 0.5, color: n.color } });
+      // Die Lage der Nacht steht erst im Snapshot, der gleich nach diesem Ereignis kommt
+      queueMicrotask(() => {
+        const n = NIGHTS[this.lastSnap?.cf?.n ?? 0];
+        this.hud.patch({ loot: [], center: { text: n.id === 'clear' ? 'SPERRSTUNDE' : n.name, sub: n.id === 'clear' ? 'Vier Trupps, ein Zug, sechs Plätze' : n.text, t: now + 0.5, color: n.color } });
+      });
       audio.uiClick('round');
     } else if (phase === 'live') audio.uiClick('round');
     else if (phase === 'roundend') {
@@ -2329,6 +2336,31 @@ export class Game {
     return this.lastSnap?.cf;
   }
   /** Nachtwächter im Bild (Mitte des Körpers), solange er lebt */
+  private xray: Xray | null = null;
+  /** Orte aus `scan`, an denen gerade die echte Figur durchscheint (die Anzeige braucht dort keine Marke) */
+  readonly shining = new Set<unknown>();
+  private updateXray(dt: number) {
+    const scan = this.lastSnap?.r.cf?.scan;
+    this.shining.clear();
+    if (!scan && !this.xray) return;
+    const list: { mesh: THREE.SkinnedMesh; kind: XrayKind }[] = [];
+    for (const at of scan ?? []) {
+      if (at[3] >= 10) continue;
+      let best = 2.5,
+        hit: THREE.SkinnedMesh | null = null;
+      const look = (m?: CharacterModel | null) => {
+        const d = m?.root.visible && m.skin ? Math.hypot(m.root.position.x - at[0], m.root.position.y + 1.2 - at[1], m.root.position.z - at[2]) : 9;
+        if (d < best) (best = d), (hit = m!.skin);
+      };
+      for (const r of this.remotes.values()) if (r.id !== this.you) look(r.model);
+      for (const n of this.npcs.values()) look(n.model);
+      if (!hit) continue;
+      this.shining.add(at);
+      list.push({ mesh: hit, kind: at[3] === 1 ? 'man' : 'infected' });
+    }
+    (this.xray ??= new Xray()).set(list, dt);
+  }
+
   curfewBoss(): THREE.Vector3 | null {
     const id = this.lastSnap?.cf?.bo,
       n = id ? this.npcs.get(id) : undefined;
@@ -2422,6 +2454,8 @@ export class Game {
       show = this.mapR.hub?.show;
     const t2 = performance.now();
     if (this.hud.get().loading ? this.coverPace.next(now, rawMs) : !this.resting || this.redraw-- > 0) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    this.updateXray(dt);
+    this.xray?.draw(this.rs.renderer, this.camera);
     const t3 = performance.now();
     this.updateHud(now);
     this.work = { cpu: performance.now() - t0, sim: t1 - t0, draw: t3 - t2 };

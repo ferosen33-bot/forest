@@ -251,12 +251,15 @@ function Shell() {
 
   /** Gleich noch ein Match, ohne Umweg über Menü oder Insel; eigener Schlüssel, damit nichts vom letzten Spiel bleibt */
   const [run, setRun] = useState(0);
+  const [direct, setDirect] = useState(false);
   const onAgain = useCallback((c: GameConnection) => {
+    setDirect(true);
     setRun((n) => n + 1);
     setConn(c);
   }, []);
   const onLeave = useCallback((to?: Screen) => {
     setConn(null);
+    setDirect(false);
     if (to) setScreen(to);
     void account.refresh();
     // Nach dem Match geht es zurück auf die Insel
@@ -265,7 +268,7 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (conn) return <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} />;
+  if (conn) return <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} direct={direct} />;
 
   const rejoin = async () => {
     const am = acc.me?.activeMatch;

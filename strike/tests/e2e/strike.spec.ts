@@ -520,8 +520,8 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stromausfall, als Infizierter weiterspielen, letzter Zug, Abrechnung', async ({ page }) => {
-  test.setTimeout(420_000); // Insel und Karte laden ohne Grafikkarte, dazu die Bohrzeit und der Rückweg als Infizierter
+test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall, als Infizierter weiterspielen, letzter Zug, Abrechnung, noch eine Nacht', async ({ page }) => {
+  test.setTimeout(600_000); // Insel und Karte (zweimal) laden ohne Grafikkarte, dazu die Bohrzeit und der Rückweg als Infizierter
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await lowGraphics(page, { home: 'hub', playerName: 'Einbrecher' });
@@ -533,9 +533,24 @@ test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stroma
   await page.click('[data-testid=quick-curfew]');
   await expect(page.getByTestId('gate')).toContainText('Stromausfall');
   await expect(page.getByTestId('gate')).toContainText('Alle sind als BOT gekennzeichnet');
+  // erste Nacht: ohne Besonderheit, Stufe 1, drei Aufträge, zwei der vier Werkzeuge
+  await expect(page.getByTestId('night-next')).toContainText('Klare Nacht');
+  await expect(page.getByTestId('night-level')).toHaveAttribute('data-level', '1');
+  await expect(page.getByTestId('night-job')).toHaveCount(3);
+  await expect(page.getByTestId('night-tool-thermite')).toBeDisabled();
+  await page.click('[data-testid=night-tool-stim]');
+  // einmal tauschen: ein anderer Auftrag, danach ist Schluss für diese Nacht
+  const job = page.getByTestId('night-job').first(),
+    before = await job.getAttribute('data-job');
+  await job.getByTestId('night-swap').click();
+  await expect(job).not.toHaveAttribute('data-job', before!);
+  await expect(page.getByTestId('night-swap')).toHaveCount(0);
   await page.click('[data-testid=gate-bots]');
   await enterGame(page);
 
+  await expect(page.getByTestId('curfew-night')).toContainText('Klare Nacht');
+  await expect(page.getByTestId('curfew-gadget')).toContainText('Adrenalin');
+  await expect(page.getByTestId('curfew-jobs').locator('li')).toHaveCount(3);
   // vier Dreiertrupps, elf davon sind gekennzeichnete Bots
   await expect(page.getByTestId('curfew-bar')).toContainText('Ausrüsten');
   await expect(page.locator('.cf-squad')).toHaveCount(4);
@@ -556,7 +571,7 @@ test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stroma
         time: number;
         players: Map<number, { id: number; name: string; alive: boolean; team: number; protectUntil: number; move: { pos: V; vel: V } }>;
         killPlayer(p: unknown, by: unknown, weapon: string): void;
-        mode: { stage: number; stageEnd: number; def: { boxes: { kind: number; pos: V; yaw: number }[] }; purse(id: number): { bag: number } };
+        mode: { stage: number; stageEnd: number; def: { boxes: { kind: number; pos: V; yaw: number }[] }; purse(id: number): { items: number[] } };
       };
     };
   };
@@ -569,7 +584,7 @@ test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stroma
   const bag = () =>
     page.evaluate(() => {
       const g = (window as unknown as { __strike: Cf }).__strike;
-      return g.conn.localSim.mode.purse(g.you).bag;
+      return g.conn.localSim.mode.purse(g.you).items.length;
     });
 
   await next();
@@ -589,9 +604,10 @@ test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stroma
   });
   await page.keyboard.down('KeyE');
   await expect(page.getByTestId('curfew-use')).toContainText('Lagerkiste');
-  await expect.poll(bag, { timeout: 60_000 }).toBe(2);
+  await expect(page.getByTestId('curfew-drill')).toBeVisible();
+  await expect.poll(bag, { timeout: 60_000 }).toBeGreaterThan(0);
   await page.keyboard.up('KeyE');
-  await expect(page.getByTestId('curfew-bag')).toContainText('2');
+  await expect(page.getByTestId('curfew-bag').locator('.loot-pic').first()).toBeVisible();
 
   await next();
   await expect(page.getByTestId('curfew-stage')).toContainText('Stromausfall');
@@ -622,7 +638,25 @@ test('Sperrstunde: von der Insel aus gegen Bots starten, Kiste aufbohren, Stroma
   for (const n of ['Rot', 'Blau', 'Gelb', 'Grün']) await expect(result).toContainText(`Trupp ${n}`);
   await expect(result).toContainText('Infiziert');
   await expect(result.locator('tr:has-text("BOT")')).toHaveCount(11);
-  await page.click('[data-testid=result-leave]');
+  // Abrechnung: Ruf ist gutgeschrieben und steht auf diesem Gerät
+  await expect(page.locator('[data-testid=night-result][data-done="1"]')).toBeVisible({ timeout: 60_000 });
+  await expect(result).toContainText('Nacht gespielt');
+  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem('strike.night.v1')!) as { fame: number; nights: number; next: number; jobs: unknown[]; tool: number });
+  const b = await book();
+  expect(b).toMatchObject({ nights: 1, tool: 1 });
+  expect(b.fame).toBeGreaterThanOrEqual(15);
+  expect(b.next).not.toBe(0);
+  expect(b.jobs).toHaveLength(3);
+  // „Noch eine Nacht“ startet sofort das nächste Match, mit der angekündigten Lage
+  const name = await result.getByTestId('night-next').locator('b').innerText();
+  await page.click('[data-testid=night-again]');
+  await expect(result).toHaveCount(0, { timeout: 60_000 });
+  await enterGame(page);
+  await expect(page.getByTestId('curfew-night')).toContainText(name);
+  await expect(page.getByTestId('curfew-stage')).toContainText('Ausrüsten');
+  expect((await book()).nights).toBe(1);
+  await page.keyboard.press('Escape');
+  await page.click('[data-testid=leave]');
   await expect(page.getByTestId('hub')).toBeVisible({ timeout: 60_000 });
   expect(errors).toEqual([]);
 });

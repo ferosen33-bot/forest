@@ -59,7 +59,7 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
     heard.current = shown;
   }, [shown, items]);
 
-  const k = Math.max(0, Math.min(1, (t - fameAt) / FAME)),
+  const k = t >= end ? 1 : Math.max(0, Math.min(1, (t - fameAt) / FAME)),
     ease = 1 - (1 - k) ** 3,
     gain = night.fame.reduce((s, f) => s + f[1], 0);
   const start = useMemo(() => nightBook.get().fame - gain, [gain]);
@@ -115,7 +115,7 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
               </li>
             ))}
           </ul>
-          {k >= 1 && night.tokens > 0 && (
+          {t >= end && night.tokens > 0 && (
             <div className="nr-gift" data-testid="night-tokens">
               <TokenIcon size={30} />
               <span>
@@ -134,7 +134,7 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
               <JobRow key={j.job.id} job={j.job} got={Math.round(j.job.got + (j.to - j.job.got) * ease)} />
             ))}
           </ul>
-          {k >= 1 && night.jobs.some((j) => j.done) && <NewJobs night={night} />}
+          {t >= end && night.jobs.some((j) => j.done) && <NewJobs night={night} />}
         </section>
       </div>
       <div className="nr-go" style={{ ['--c' as string]: squad.color } as CSSProperties}>

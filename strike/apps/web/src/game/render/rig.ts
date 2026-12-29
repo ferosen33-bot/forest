@@ -485,7 +485,7 @@ export class RigCharacter {
   readonly weaponHolder = new THREE.Group();
   /** Rückenfläche in Brusthöhe (Modellraum) */
   readonly backZ: number;
-  private mesh: THREE.SkinnedMesh;
+  readonly mesh: THREE.SkinnedMesh;
   private readonly arms: ArmHelpers;
   private readonly wounds: Wounds;
   private far = false;
