@@ -16,6 +16,8 @@ export const BTN = {
   INSPECT: 1 << 11,
   /** Waffe in der Hand abwerfen */
   DROP: 1 << 12,
+  /** Taschenlampe an/aus (SPERRSTUNDE) */
+  LIGHT: 1 << 13,
 } as const;
 
 /**

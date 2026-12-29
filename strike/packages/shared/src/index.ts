@@ -39,6 +39,8 @@ export { CONTROLS, aimedSwitch, applyGates, darkOff, gateCenter, gateClosing, ga
 export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulation';
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
+export * from './sim/curfew';
+export { CurfewMode } from './sim/modes/CurfewMode';
 export { ZE_GATE } from './sim/modes/zeGates';
 export { PracticeMode } from './sim/modes/PracticeMode';
 export { HubMode, HUB_SPEED } from './sim/modes/HubMode';

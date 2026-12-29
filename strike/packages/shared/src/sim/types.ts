@@ -123,6 +123,12 @@ export interface SimPlayer {
   speedBonus?: number;
   /** Zombie Escape: Sprung des Zombies wieder bereit ab (Simulationszeit) */
   leapReady?: number;
+  /** SPERRSTUNDE: Trupp (0–3). Bleibt auch als Infizierter: Man schadet dem eigenen Trupp nie. */
+  squad?: number;
+  /** Taschenlampe an */
+  light?: boolean;
+  /** Sitzt im Zug: unangreifbar, unsichtbar für Gegner, der Modus führt die Position */
+  safe?: boolean;
   brain?: unknown;
 }
 
@@ -172,6 +178,16 @@ export interface GameMode {
   readonly keepNades?: boolean;
   /** Nichts verletzt (auch kein Sturz) */
   readonly harmless?: boolean;
+  /** Etwas war zu hören: Ort, Reichweite in m und Verursacher (SPERRSTUNDE: lockt Infizierte an) */
+  onNoise?(at: Vec3, range: number, by: SimPlayer | null): void;
+  /** Liegt dieser Punkt gerade im Dunkeln? */
+  dark?(at: Vec3): boolean;
+  /** Taschenlampen erlaubt */
+  readonly torch?: boolean;
+  /** Bot: diesen Gegner lässt er gerade in Ruhe (weit weg, es lohnt den Lärm nicht) */
+  botSpares?(p: SimPlayer, foe: SimPlayer): boolean;
+  /** Bot: weiterlaufen (und einsteigen), statt für dieses Ziel stehen zu bleiben */
+  botRuns?(p: SimPlayer, npc: boolean, foe: SimPlayer | null): boolean;
   /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
   onOrder?(p: SimPlayer, id: RadioId): boolean;
   /** Läuft gerade gewertetes Spiel (nicht Aufwärmen, Pause, Ende)? */

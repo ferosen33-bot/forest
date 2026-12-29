@@ -1,45 +1,19 @@
-import { MOVEMENT, TICK_DT, ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
+import { ZE_MUTATIONS, ZOMBIE, type ZeMutationId } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
-import { playerHitboxes } from '../../hitbox';
-import { anglesFromDir, dirFromAngles, hash32, q2, q3, type Vec3 } from '../../math';
-import { bodyHeight, bodyNear, type Body } from '../../bodies';
-import { newMoveState, stepMove, type MoveState } from '../../movement';
-import type { NpcSnap, Phase, RoundInfo } from '../../protocol';
-import type { HitRegion, WeaponDef } from '../../weapons';
-import { computeDamage } from '../../gunplay';
+import { anglesFromDir, hash32, q2, type Vec3 } from '../../math';
+import type { MoveState } from '../../movement';
+import type { Phase, RoundInfo } from '../../protocol';
 import type { SpawnPoint, Zone, ZeStage } from '../../world/types';
 import type { Simulation } from '../Simulation';
 import type { GameMode, SimPlayer } from '../types';
+import { Horde, zombieLeap, ZOMBIE_TYPES, type Npc } from '../horde';
 import { ZeEvents, zePart, type ZeActor } from '../zeEvents';
 import type { Wish } from '../tactics';
 import { ZE_GATE, ZeGates } from './zeGates';
 
 const inZone = (p: Vec3, z: Zone) => p.x >= z.min.x && p.x <= z.max.x && p.z >= z.min.z && p.z <= z.max.z && p.y >= z.min.y - 0.5 && p.y <= z.max.y;
 
-/** Zombie-Typen: normal, schnell, schwer */
-export const ZOMBIE_TYPES = [
-  { name: 'Wandler', hp: 120, speed: 0.86, damage: 18, scale: 1, attackCd: 0.9 },
-  { name: 'Sprinter', hp: 70, speed: 1.18, damage: 11, scale: 0.92, attackCd: 0.6 },
-  { name: 'Koloss', hp: 520, speed: 0.66, damage: 38, scale: 1.18, attackCd: 1.4 },
-] as const;
-
-interface Npc {
-  id: number;
-  type: 0 | 1 | 2;
-  move: MoveState;
-  yaw: number;
-  hp: number;
-  maxHp: number;
-  cd: number;
-  alive: boolean;
-  diedAt: number;
-  node: number;
-  nodeAt: number;
-  attacking: number;
-  stunUntil: number;
-  /** Durch ein Ereignis der Route aufgetaucht: zählt nicht zum Bestand der Horde */
-  extra?: boolean;
-}
+export { ZOMBIE_TYPES } from '../horde';
 
 /** Hordenfaktor einer Map; ein Paar gilt für bis zu 6 bzw. ab 14 Überlebende beim Start, dazwischen gleitend */
 export function hordeFactor(h: number | [number, number] | undefined, humans: number): number {
@@ -66,8 +40,13 @@ export class ZombieMode implements GameMode {
   stageTimer = 0;
   switched = false;
   evacStarted = false;
-  npcs: Npc[] = [];
-  private nextNpc = 1;
+  readonly horde: Horde;
+  get npcs(): Npc[] {
+    return this.horde.list;
+  }
+  set npcs(l: Npc[]) {
+    this.horde.list = l;
+  }
   private field: Float32Array | null = null;
   private fieldAt = 0;
   private doorNodes = new Map<string, number[]>();
@@ -91,7 +70,6 @@ export class ZombieMode implements GameMode {
   lastStand = 0;
   private startHumans = 0;
   private dmgBase = new Map<number, number>();
-  private npcDmg = new Map<number, number>();
   private infections = new Map<number, number>();
   /** Mutterzombies erwachen erst nach kurzer Starre am Zombie-Spawn (fairer Start für die Überlebenden) */
   private awakenUntil = new Map<number, number>();
@@ -100,6 +78,7 @@ export class ZombieMode implements GameMode {
 
   constructor(private sim: Simulation) {
     this.stages = sim.map.ze?.stages ?? [];
+    this.horde = new Horde(sim, (by) => (by.id === this.lastStand ? ZOMBIE.lastStandDamage : 1));
     this.events = new ZeEvents(sim.map, {
       tick: () => sim.tick,
       actors: () => this.actors(),
@@ -121,31 +100,12 @@ export class ZombieMode implements GameMode {
     for (const b of this.sim.map.brushes) if (b.part && !b.noCollide) lose(b.part, nav.nodesOverlapping(b.min, { ...b.max, y: b.max.y + 0.05 }).filter((n) => Math.abs(nav.ys[n] - b.max.y) < 0.05));
     for (const b of this.sim.map.late ?? []) lose(b.part!, nav.nodesOverlapping(b.min, b.max));
     this.gates = new ZeGates(this.sim);
-    this.sim.npcObstacles = () => this.npcs.filter((n) => n.alive).map((n) => ({ pos: n.move.pos, r: MOVEMENT.hullRadius + 0.02 }));
-    this.sim.npcHitTargets = () => this.npcs.filter((n) => n.alive).map((n) => ({ id: n.id, boxes: playerHitboxes(n.move.pos, n.yaw, 0, ZOMBIE_TYPES[n.type].scale) }));
-    this.sim.damageNpc = (id, by, def, region, dist, power, dir) => this.damageNpc(id, by, def, region, dist, power, dir);
-    this.sim.npcExplosion = (c, r, dmg, by) => {
-      for (const n of this.npcs) {
-        if (!n.alive) continue;
-        const d = Math.hypot(n.move.pos.x - c.x, n.move.pos.y + 1 - c.y, n.move.pos.z - c.z);
-        if (d < r) this.hurtNpc(n, dmg * (1 - d / r), by, false, 'frag');
-      }
-    };
-    this.sim.npcBurn = (hit, dmg, by) => {
-      for (const n of this.npcs) if (n.alive && hit(n.move.pos)) this.hurtNpc(n, dmg, by, false, 'fire');
-    };
-    this.sim.npcFlash = (c) => {
-      for (const n of this.npcs) if (n.alive && Math.hypot(n.move.pos.x - c.x, n.move.pos.z - c.z) < 12) n.stunUntil = this.sim.time + 2.5;
-    };
+    this.horde.install();
     this.sim.infectOrDamage = (z, v, dmg) => this.clawHit(z, v, dmg);
-    this.sim.botNpcTargets = () =>
-      this.npcs.filter((n) => n.alive).map((n) => ({ id: 100000 + n.id, pos: n.move.pos, aimHeight: 1.2 * ZOMBIE_TYPES[n.type].scale, headHeight: 1.66 * ZOMBIE_TYPES[n.type].scale, npc: true }));
     this.sim.botGoal = (p) => this.botGoal(p);
     this.sim.decorateSnapshot = (snap) => {
-      if (this.npcs.length)
-        snap.npc = this.npcs.map(
-          (n) => [n.id, n.type, q2(n.move.pos.x), q2(n.move.pos.y), q2(n.move.pos.z), q3(n.yaw), n.alive ? (n.attacking > this.sim.time ? 1 : 0) : 2, q2(n.hp / n.maxHp)] as NpcSnap,
-        );
+      const npc = this.horde.snapshot();
+      if (npc) snap.npc = npc;
       snap.doors = [...this.openDoors];
       snap.fx = this.events.snapshot();
     };
@@ -215,7 +175,7 @@ export class ZombieMode implements GameMode {
           kill: () => p.alive && this.sim.killPlayer(p, null, 'crush', false, false),
           hurt: (s) => this.sim.applyDamage(p, Math.round(s * (p.team === 1 ? 70 : p.maxHp * 0.6)), 0, null, 'frag', 'chest', false),
         });
-    for (const n of this.npcs) if (n.alive) out.push({ pos: n.move.pos, human: false, kill: () => this.hurtNpc(n, 1e6, null, false, 'crush'), hurt: (s) => this.hurtNpc(n, s * 400, null, false, 'frag') });
+    for (const n of this.npcs) if (n.alive) out.push({ pos: n.move.pos, human: false, kill: () => this.horde.hurt(n, 1e6, null, false, 'crush'), hurt: (s) => this.horde.hurt(n, s * 400, null, false, 'frag') });
     return out;
   }
 
@@ -242,7 +202,7 @@ export class ZombieMode implements GameMode {
     this.closeAt = [];
     this.lastStand = 0;
     this.calmUntil = 0;
-    this.npcDmg.clear();
+    this.horde.dealt.clear();
     this.infections.clear();
     this.mutation = this.pickMutation();
     this.sim.radio.clear();
@@ -462,7 +422,7 @@ export class ZombieMode implements GameMode {
   }
 
   onUse(p: SimPlayer, holding: boolean) {
-    if (holding && p.team === 2 && p.zclass && p.alive && this.phase === 'live') return this.leap(p);
+    if (holding && p.team === 2 && p.zclass && p.alive && this.phase === 'live') return zombieLeap(this.sim, p, p.zclass === 1 ? ZOMBIE.leapCooldownMother : ZOMBIE.leapCooldown);
     if (!holding || p.team !== 1 || this.phase !== 'live') return;
     const st = this.stages[this.stage];
     if (!st || !this.stageStarted || st.action.kind !== 'switch' || this.switched) return;
@@ -493,18 +453,6 @@ export class ZombieMode implements GameMode {
     return this.gates.wish(p, this.routeField, this.npcs.filter((n) => n.alive).map((n) => n.move.pos));
   }
 
-  /** Zombie-Sprung (E): Satz nach vorn, Abklingzeit; nur vom Boden. */
-  private leap(p: SimPlayer) {
-    const now = this.sim.time;
-    if (now < (p.leapReady ?? 0) || !p.move.onGround) return;
-    const d = dirFromAngles(p.yaw, 0);
-    p.knock.x += d.x * ZOMBIE.leapSpeed;
-    p.knock.z += d.z * ZOMBIE.leapSpeed;
-    p.knock.y = ZOMBIE.leapUp;
-    p.leapReady = now + (p.zclass === 1 ? ZOMBIE.leapCooldownMother : ZOMBIE.leapCooldown);
-    this.sim.events.push({ e: 'snd', s: 'zgrowl', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 1 });
-  }
-
   /** Rundenauswertung: bester Verteidiger (Schaden an Zombies) und meiste Infektionen */
   private roundSummary(): string {
     let def: SimPlayer | null = null,
@@ -512,7 +460,7 @@ export class ZombieMode implements GameMode {
       inf: SimPlayer | null = null,
       iBest = 0;
     for (const p of this.sim.players.values()) {
-      const d = p.stats.damage - (this.dmgBase.get(p.id) ?? p.stats.damage) + (this.npcDmg.get(p.id) ?? 0);
+      const d = p.stats.damage - (this.dmgBase.get(p.id) ?? p.stats.damage) + (this.horde.dealt.get(p.id) ?? 0);
       if (d > dBest) (dBest = d), (def = p);
       const i = this.infections.get(p.id) ?? 0;
       if (i > iBest) (iBest = i), (inf = p);
@@ -565,7 +513,7 @@ export class ZombieMode implements GameMode {
     const want = this.phase === 'live' ? Math.min(ZOMBIE.maxNpc, Math.round(base * (this.mutation === 'giants' ? 0.6 : this.mutation === 'blackout' ? 1.15 : 1))) : 0;
     const alive = this.npcs.filter((n) => n.alive && !n.extra).length;
     if (alive < want && this.sim.tick % 24 === 0 && now >= this.calmUntil) this.spawnNpc(humans);
-    this.npcs = this.npcs.filter((n) => n.alive || now - n.diedAt < 4);
+    this.horde.sweep();
 
     for (const n of this.npcs) {
       if (!n.alive) continue;
@@ -585,11 +533,7 @@ export class ZombieMode implements GameMode {
       let gate = -1;
       if (target && td < 6 && this.sim.world.lineOfSight({ ...n.move.pos, y: n.move.pos.y + 1.2 }, { ...target.move.pos, y: target.move.pos.y + 1.2 })) goal = target.move.pos;
       else if (this.field) {
-        if (now >= n.nodeAt) {
-          n.node = nav.nearest(n.move.pos, 2);
-          n.nodeAt = now + 0.15;
-        }
-        if (n.node >= 0) {
+        if (this.horde.nodeOf(n) >= 0) {
           // um ein geschlossenes Tor herum, wenn der Umweg kurz genug ist; sonst hindurch
           const { around } = this;
           const f: Float32Array = around && around[n.node] < this.field[n.node] + ZE_GATE.detour ? around : this.field;
@@ -607,10 +551,8 @@ export class ZombieMode implements GameMode {
         forward = Math.hypot(goal.x - n.move.pos.x, goal.z - n.move.pos.z) > 0.6 ? 1 : 0;
       }
       if (target && td < 1.5 && n.cd <= 0 && !stunned) {
-        n.cd = t.attackCd;
-        n.attacking = now + 0.4;
+        this.horde.swing(n);
         forward = 0;
-        this.sim.events.push({ e: 'snd', s: 'zattack', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z) });
         this.sim.applyDamage(target, Math.round(t.damage * ZOMBIE.npcDamageScale), 0, null, 'zombie', 'chest', false);
         if (!target.alive) {
           // getötet von der Horde → wird selbst zum Zombie (Tod bereits gezählt)
@@ -623,19 +565,8 @@ export class ZombieMode implements GameMode {
         n.attacking = now + 0.4;
         this.gates.strike(gate, t.damage);
       }
-      stepMove(n.move, { forward, side: 0, jump: false, crouch: false, walk: false, yaw: n.yaw, speedScale: t.speed }, this.sim.world, TICK_DT, undefined, this.npcBodies(n), -n.id);
-      if (this.sim.tick % 160 === n.id % 160 && this.sim.rng() < 0.3)
-        this.sim.events.push({ e: 'snd', s: 'zgrowl', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z), p: n.type });
+      this.horde.step(n, forward);
     }
-  }
-
-  /** Die Horde läuft nicht ineinander und nicht in Spieler hinein */
-  private npcBodies(n: Npc): Body[] {
-    const out: Body[] = [];
-    const c = n.move.pos;
-    for (const m of this.npcs) if (m !== n && m.alive && bodyNear(c, m.move.pos.x, m.move.pos.y, m.move.pos.z)) out.push({ ...m.move.pos, h: bodyHeight(m.move.duck), id: -m.id, soft: true });
-    for (const p of this.sim.players.values()) if (p.alive && bodyNear(c, p.move.pos.x, p.move.pos.y, p.move.pos.z)) out.push({ ...p.move.pos, h: bodyHeight(p.move.duck), id: p.id, soft: true });
-    return out;
   }
 
   private spawnNpc(humans: SimPlayer[]) {
@@ -661,59 +592,15 @@ export class ZombieMode implements GameMode {
     const outside = around ? scored.filter((x) => around[this.sim.nav.nearest(x.s.pos, 3)] === Infinity) : [];
     if (outside.length) scored = outside;
     scored.sort((a, b) => a.dmin - b.dmin);
-    this.addNpc(scored[hash32(this.sim.tick, this.nextNpc, this.salt) % Math.min(3, scored.length)].s);
+    this.addNpc(scored[hash32(this.sim.tick, this.horde.nextId, this.salt) % Math.min(3, scored.length)].s);
   }
 
   private addNpc(pick: SpawnPoint): Npc {
-    const roll = hash32(this.nextNpc, 5, this.salt) % 100;
+    const roll = hash32(this.horde.nextId, 5, this.salt) % 100;
     const [pNormal, pSprint] = this.mutation === 'sprinter' ? [25, 92] : this.mutation === 'giants' ? [40, 50] : [62, 88];
     const type: 0 | 1 | 2 = roll < pNormal ? 0 : roll < pSprint ? 1 : 2;
     const hpScale = 0.7 + Math.min(16, this.sim.teamCount(1, true)) * 0.035;
-    const n: Npc = {
-      id: this.nextNpc++,
-      type,
-      move: newMoveState({ x: pick.pos.x + ((roll % 5) - 2) * 0.4, y: pick.pos.y, z: pick.pos.z + ((roll % 3) - 1) * 0.4 }),
-      yaw: pick.yaw,
-      hp: Math.round(ZOMBIE_TYPES[type].hp * hpScale),
-      maxHp: Math.round(ZOMBIE_TYPES[type].hp * hpScale),
-      cd: 1,
-      alive: true,
-      diedAt: 0,
-      node: -1,
-      nodeAt: 0,
-      attacking: 0,
-      stunUntil: 0,
-    };
-    this.npcs.push(n);
-    return n;
-  }
-
-  private damageNpc(id: number, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, power: number, dir: Vec3) {
-    const eye = this.sim.eyePos(by);
-    const n = this.npcs.find((x) => x.id === id && x.alive);
-    if (!n) return;
-    const dmg = computeDamage(def, region, dist, 0, false, power).health * (by.id === this.lastStand ? ZOMBIE.lastStandDamage : 1);
-    by.stats.hits++;
-    this.npcDmg.set(by.id, (this.npcDmg.get(by.id) ?? 0) + Math.min(dmg, Math.max(0, n.hp)));
-    n.move.vel.x += dir.x * 0.6;
-    n.move.vel.z += dir.z * 0.6;
-    this.hurtNpc(n, dmg, by, region === 'head', def.id);
-    this.sim.events.push({ e: 'hit', a: by.id, v: -n.id, d: dmg, r: region, k: !n.alive, x: q2(eye.x + dir.x * dist), y: q2(eye.y + dir.y * dist), z: q2(eye.z + dir.z * dist), npc: true, ...(def.category === 'knife' ? { c: 1 as const } : null) });
-  }
-
-  private hurtNpc(n: Npc, dmg: number, by: SimPlayer | null, hs: boolean, weapon: string) {
-    if (!n.alive) return;
-    n.hp -= dmg;
-    if (n.hp <= 0) {
-      n.alive = false;
-      n.diedAt = this.sim.time;
-      if (by) {
-        by.stats.score += 1;
-        by.money += 50;
-      }
-      this.sim.events.push({ e: 'snd', s: 'zdie', x: q2(n.move.pos.x), y: q2(n.move.pos.y), z: q2(n.move.pos.z) });
-      this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: weapon, hs, wb: false, as: 0, npc: true });
-    }
+    return this.horde.add(pick, type, hpScale, roll);
   }
 
   private clawHit(z: SimPlayer, v: SimPlayer, _dmg: number) {

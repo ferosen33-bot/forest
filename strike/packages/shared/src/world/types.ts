@@ -635,6 +635,33 @@ export interface HubDef {
   course: { name: string; gates: Zone[] };
 }
 
+/** SPERRSTUNDE auf einer vorhandenen Karte (Pläne: sim/curfew.ts) */
+export interface CurfewDef {
+  /** Einstiege der vier Trupps */
+  entries: { name: string; at: SpawnPoint[] }[];
+  /** Behälter: Mitte am Boden, Front in Richtung `yaw` (0 = +z) */
+  boxes: { kind: 0 | 1 | 2; pos: Vec3; yaw: number }[];
+  /** Zug auf einem Gleis entlang der x-Achse: kommt aus dem Portal, hält, fährt dorthin zurück */
+  train: {
+    /** Mitte des Zuges beim Start (hinter dem Portal) und am Bahnsteig */
+    from: number;
+    stop: number;
+    z: number;
+    /** halbe Breite, Länge, Höhe des Körpers; Fußboden innen */
+    half: number;
+    length: number;
+    height: number;
+    floor: number;
+    /** Seite des Bahnsteigs (+1 = +z) */
+    side: 1 | -1;
+    /** Türen und Plätze relativ zur Mitte (x bzw. x, z) */
+    doors: number[];
+    seats: [number, number][];
+    /** Wand, aus der das Gleis kommt (x) */
+    portal: number;
+  };
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -680,5 +707,6 @@ export interface MapDef {
    * `horde`: Größe der Horde relativ zum Standard (Ausgleich zwischen den Maps, gemessen mit test/zebalance).
    * Als Paar: Wert für kleine und für große Gruppen, dazwischen gleitend (`hordeFactor`).
    */
+  curfew?: CurfewDef;
   ze?: { stages: ZeStage[]; npcSpawns: SpawnPoint[]; horde?: number | [small: number, large: number]; events?: ZeEvent[] };
 }

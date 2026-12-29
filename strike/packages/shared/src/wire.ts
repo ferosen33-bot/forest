@@ -22,8 +22,8 @@ interface Rest {
   x?: Partial<Record<Whole, unknown>>;
 }
 type Patch = Record<string, unknown>;
-type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'ct' | 'fx';
-const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'ct', 'fx'];
+type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'ct' | 'fx' | 'cf';
+const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'ct', 'fx', 'cf'];
 /** Schlüssel eines Patches mit der Liste entfernter Felder */
 const GONE = '';
 

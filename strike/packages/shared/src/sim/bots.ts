@@ -283,7 +283,7 @@ export class BotBrain {
         moveDir = this.skill > 0.6 || this.atCorner(1.6) ? null : this.strafe(now);
       }
       // Zombie Escape: Überlebende halten Abstand zu Zombies (jeder Treffer infiziert)
-      if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
+      if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' || (sim.modeId === 'curfew' && (t.npc || !!sim.players.get(t.id)?.zclass)) ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
       // In Unterzahl auf Distanz (≥3 Gegner gleichzeitig in Sicht): Sichtlinie brechen statt Duell
       if (p.zclass === 0 && def.category !== 'knife' && dist > 18 && now > this.retreatUntil - 3 && !isFragMode(sim.modeId)) {
         let vis = 0;
@@ -291,10 +291,11 @@ export class BotBrain {
         if (vis >= 3) this.retreatUntil = now + 1.6;
       }
       // Zombie Escape: Überlebende schießen in der Bewegung und folgen dabei Route bzw. Ausweichpunkt (kein Stehenbleiben im Pulk)
-      if (this.sim.modeId === 'zombie' && p.zclass === 0 && this.sim.botGoal) {
+      if (p.zclass === 0 && this.sim.botGoal && (this.sim.modeId === 'zombie' || sim.mode.botRuns?.(p, t.npc, sim.players.get(t.id) ?? null))) {
         this.retreatUntil = 0;
         const g = this.sim.botGoal(p);
-        if (g?.use) holdUse = true;
+        // Behälter warten, bis die Luft rein ist; in den Zug steigt er auch unter Beschuss
+        if (g?.use && (this.sim.modeId === 'zombie' || g.board)) holdUse = true;
         const next = g?.pos ? (g.direct ? g.pos : this.followPath(g.pos, now)) : null;
         if (next && g?.pos && Math.hypot(g.pos.x - p.move.pos.x, g.pos.z - p.move.pos.z) > 1.2) moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
         else if (dist < 7) moveDir = { x: -d.x, y: 0, z: -d.z };
@@ -1045,10 +1046,14 @@ export class BotBrain {
     this.aimPitch += clamp(dp * k * 3, -maxRate * dt, maxRate * dt);
   }
 
+  private darkAt(at: Vec3): boolean {
+    return !!this.sim.controls.darkAt(at) || !!this.sim.mode.dark?.(at);
+  }
+
   private enemiesOf(): BotTarget[] {
     const out: BotTarget[] = [];
     for (const o of this.sim.players.values()) {
-      if (!o.alive || o === this.p || o.team === this.p.team || o.team === 0) continue;
+      if (!o.alive || o === this.p || o.safe || o.team === 0 || this.sim.allied(o, this.p) || this.sim.mode.botSpares?.(this.p, o)) continue;
       out.push({ id: o.id, pos: o.move.pos, aimHeight: o.move.duck > 0.5 ? 0.85 : 1.18, headHeight: eyeHeight(o.move.duck) + 0.02, npc: false });
     }
     if (this.sim.botNpcTargets && this.p.zclass === 0) out.push(...this.sim.botNpcTargets());
@@ -1079,7 +1084,8 @@ export class BotBrain {
       if (flashed && d > 3) continue;
       const chest = { x: t.pos.x, y: t.pos.y + t.aimHeight, z: t.pos.z };
       const visible = this.sim.world.lineOfSight(eye, head) || this.sim.world.lineOfSight(eye, chest);
-      const gloom = d > GLOOM.sight && !!enemy && this.sim.tick - enemy.lastFireTick > 40 && !!this.sim.controls.darkAt(head);
+      // Im Dunkeln fällt auf Entfernung nur auf, wer schießt oder eine Taschenlampe trägt; Infizierte sehen auch so
+      const gloom = d > GLOOM.sight && !p.zclass && (enemy ? this.sim.tick - enemy.lastFireTick > 40 && !enemy.light : !!this.sim.mode.dark) && this.darkAt(head);
       if (!visible || gloom || this.sim.smokeBlocks(eye, head)) {
         if (heard && enemy) {
           this.lastKnown = { ...t.pos };
@@ -1118,7 +1124,7 @@ export class BotBrain {
         }
         // Kleine Figur in weiter Ferne: fällt erst später auf
         if (bl > SPOT.from) react += (bl - SPOT.from) * SPOT.perM;
-        if (this.sim.controls.darkAt(best.pos)) react += GLOOM.react;
+        if (!p.zclass && this.darkAt(best.pos)) react += GLOOM.react;
         // Gegner ist weit außerhalb der Blickmitte → erst umdrehen (Drehrate begrenzt das ohnehin), etwas später
         if (off > 60 * DEG) react += 0.1;
         this.reactAt = now + react;
@@ -1285,7 +1291,7 @@ export class BotBrain {
   }
 
   /** Modusabhängiges Ziel. */
-  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number }; face?: Vec3 } {
+  private chooseGoal(now: number): { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number }; face?: Vec3; board?: boolean } {
     const p = this.p;
     const sim = this.sim;
     // Explosion steht bevor → raus aus dem Radius (vor allem anderen)
@@ -1293,7 +1299,8 @@ export class BotBrain {
     if (danger) return this.flee(danger);
     // scharfe Splittergranate in der Nähe (gegnerisch oder eigene) → aus dem Radius
     for (const g of sim.grenades) {
-      if (g.kind !== 'frag' || (g.team === p.team && g.owner !== p.id && !sim.friendlyFire)) continue;
+      const by = sim.players.get(g.owner);
+      if (g.kind !== 'frag' || ((by ? sim.allied(by, p) : g.team === p.team) && g.owner !== p.id && !sim.friendlyFire)) continue;
       const dx = p.move.pos.x - g.pos.x,
         dz = p.move.pos.z - g.pos.z;
       const d = Math.hypot(dx, dz);
@@ -1318,7 +1325,7 @@ export class BotBrain {
     // Weit entfernte Gegner locken niemanden vom Platz weg (sonst läuft er ihnen in die offene Straße entgegen)
     const far = this.lastKnown && p.team === 2 && Math.hypot(this.lastKnown.x - p.move.pos.x, this.lastKnown.z - p.move.pos.z) >= 40 && this.holdsSite();
     // Zuletzt gesehenen Gegner verfolgen – nicht einzeln, wenn sich die Verteidiger für die gelegte Bombe sammeln
-    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie' && !far && !this.regroups() && !this.awaitsAttack()) return { pos: this.lastKnown, walk: false };
+    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie' && sim.modeId !== 'curfew' && !far && !this.regroups() && !this.awaitsAttack()) return { pos: this.lastKnown, walk: false };
     if (sim.botGoal) {
       const g = sim.botGoal(p);
       if (g) return g;
@@ -1773,7 +1780,7 @@ export class BotBrain {
 
   private maybeBuy() {
     const sim = this.sim;
-    if (sim.modeId === 'zombie' || isFragMode(sim.modeId) || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
+    if (sim.modeId === 'zombie' || sim.modeId === 'curfew' || isFragMode(sim.modeId) || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
     const mode = sim.mode as unknown as BombMode;
     if (mode.phase !== 'freeze' || this.boughtRound === mode.round) return;
     this.boughtRound = mode.round;

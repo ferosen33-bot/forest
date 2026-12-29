@@ -276,17 +276,18 @@ export class NavGrid {
 
   /**
    * Distanzfeld (Dijkstra rückwärts) von mehreren Zielen: dist[n] = Wegkosten von n zum nächsten Ziel.
-   * Für Zombie-Horden: jeder Zombie folgt dem Gefälle.
+   * Für Zombie-Horden: jeder Zombie folgt dem Gefälle. `start`: Anfangskosten je Ziel (leises Geräusch = weit weg).
    */
-  distanceField(targets: number[], maxCost = 200): Float32Array {
+  distanceField(targets: number[], maxCost = 200, start?: number[]): Float32Array {
     if (!this.rev) this.buildReverse();
     const dist = new Float32Array(this.size).fill(Infinity);
     const heap = new MinHeap();
-    for (const t of targets)
-      if (t >= 0) {
-        dist[t] = 0;
-        heap.push(t, 0);
-      }
+    targets.forEach((t, i) => {
+      const d = start?.[i] ?? 0;
+      if (t < 0 || dist[t] <= d) return;
+      dist[t] = d;
+      heap.push(t, d);
+    });
     while (heap.size) {
       const c = heap.pop();
       const dc = dist[c];

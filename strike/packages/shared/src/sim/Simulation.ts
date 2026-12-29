@@ -13,7 +13,7 @@ import {
 } from '../gunplay';
 import { playerHitboxes, rayHitboxes } from '../hitbox';
 import { BTN, clickAim, cmdAxes, emptyCmd, trailPoint, type UserCmd } from '../input';
-import { getMap } from '../maps';
+import { mapFor } from './curfew';
 import { dirFromAngles, hashString, mulberry32, q2, q3, v3dist, type Vec3 } from '../math';
 import { bodyHeight, bodyMatters, bodyNear, softBodies, type Body } from '../bodies';
 import { applyTagging, eyeHeight, horizontalSpeed, maxGroundSpeed, newMoveState, stepMove } from '../movement';
@@ -36,6 +36,7 @@ import { PracticeMode } from './modes/PracticeMode';
 import { FragMode } from './modes/FragMode';
 import { HubMode } from './modes/HubMode';
 import { ZombieMode } from './modes/ZombieMode';
+import { CurfewMode } from './modes/CurfewMode';
 import { BotBrain } from './bots';
 import { DROPS, WeaponDrops } from './drops';
 import { giveWeapon, selectBest } from '../gunplay';
@@ -136,14 +137,18 @@ export class Simulation {
 
   constructor(opts: SimOptions) {
     this.opts = opts;
-    this.map = getMap(opts.mapId);
+    this.map = mapFor(opts.mode, opts.mapId);
     this.world = new CollisionWorld(this.map);
-    this.glass = new GlassPanes(this.map, this.world, (e) => this.events.push(e));
+    this.glass = new GlassPanes(this.map, this.world, (e) => {
+      this.events.push(e);
+      if (e.e === 'glass' && e.s === 2) this.noise(e, 22, null);
+    });
     this.controls = new Controls(this);
     this.seed = opts.seed ?? 12345;
     this.rng = mulberry32(this.seed);
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
+    else if (opts.mode === 'curfew') this.mode = new CurfewMode(this);
     else if (opts.mode === 'hub') this.mode = new HubMode(this);
     else if (opts.mode === 'practice' && opts.nades) this.mode = new NadePractice(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
@@ -259,6 +264,7 @@ export class Simulation {
   }
   /** Wunsch-Aussehen übernehmen; ein Bot mit demselben Aussehen bekommt dafür das bisherige */
   setLooks(p: SimPlayer, wish: LookWish) {
+    if (this.opts.mode === 'curfew') return; // jeder Trupp trägt seine Figur
     p.lookWish = wish;
     const side = this.lookSide(p.team), want = wish[side];
     if (want === undefined || want === p.look) return;
@@ -313,8 +319,22 @@ export class Simulation {
       if (p.team === 1) a++;
       else if (p.team === 2) b++;
     }
-    if (this.opts.mode === 'zombie') return 1;
+    if (this.opts.mode === 'zombie' || this.opts.mode === 'curfew') return 1;
     return a <= b ? 1 : 2;
+  }
+
+  /**
+   * Stehen beide auf derselben Seite? In SPERRSTUNDE zählt unter Menschen nur der eigene Trupp, und wer infiziert wurde,
+   * gehört weiter dazu; Infizierte tun einander nichts.
+   */
+  allied(a: SimPlayer, b: SimPlayer): boolean {
+    if (a.squad === undefined || b.squad === undefined) return a.team === b.team;
+    return a.squad === b.squad || (a.team === 2 && b.team === 2);
+  }
+
+  /** Etwas war zu hören (Reichweite in m) */
+  noise(at: { x: number; y: number; z: number }, range: number, by: SimPlayer | null) {
+    this.mode.onNoise?.({ x: at.x, y: at.y, z: at.z }, range, by);
   }
 
   teamCount(team: Team, aliveOnly = false) {
@@ -422,7 +442,7 @@ export class Simulation {
     if (this.fires.length) this.burn();
     this.mode.update(dt);
     // Ohne Runden (Aufwärmen, Deathmatch, Wettrüsten, Training) kommen neue Scheiben nach einer Weile
-    const rounds = this.mode instanceof ZombieMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
+    const rounds = this.mode instanceof ZombieMode || this.mode instanceof CurfewMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
     if (!rounds && this.tick % GAME.tickRate === 0) this.glass.regrow(this.time, [...this.players.values()].filter((p) => p.alive).map((p) => p.move.pos));
     this.drops?.step(dt);
     this.radio.update();
@@ -464,7 +484,7 @@ export class Simulation {
     p.trail = [this.eyePos(p), p.trail[0]];
     p.yaw = cmd.yaw;
     p.pitch = cmd.pitch;
-    if (!p.alive) {
+    if (!p.alive || p.safe) {
       p.lastButtons = cmd.buttons;
       return;
     }
@@ -493,6 +513,8 @@ export class Simulation {
     p.walking = inp.walk;
     const before = { ...p.move.pos };
     const ev = stepMove(p.move, inp, this.world, TICK_DT, undefined, this.bodiesFor(p), p.id);
+    if (ev.jumped) this.noise(p.move.pos, 6, p);
+    if (ev.landed > 3) this.noise(p.move.pos, 12, p);
     if (ev.jumped) this.events.push({ e: 'snd', s: 'jump', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     if (ev.landed > 3) this.events.push({ e: 'snd', s: 'land', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     if (ev.landed > MOVEMENT.fallDamageSpeed) {
@@ -505,8 +527,10 @@ export class Simulation {
       p.stepDist += Math.hypot(p.move.pos.x - before.x, p.move.pos.z - before.z);
       if (p.stepDist > 1.9) {
         p.stepDist = 0;
-        if (horizontalSpeed(p.move) > MOVEMENT.runSpeed * 0.55)
+        if (horizontalSpeed(p.move) > MOVEMENT.runSpeed * 0.55) {
           this.events.push({ e: 'snd', s: 'step', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
+          this.noise(p.move.pos, 10, p);
+        }
       }
     }
     if (p.move.pos.y < this.map.bounds.min.y - 10) {
@@ -521,7 +545,10 @@ export class Simulation {
       if (e === 'reload' || e === 'draw' || e === 'dry')
         this.events.push({ e: 'snd', s: e, x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     }
-    if (res.events.includes('reload')) this.radio.say(p, 'reload');
+    if (res.events.includes('reload')) {
+      this.radio.say(p, 'reload');
+      this.noise(p.move.pos, 7, p);
+    }
     for (const shot of res.shots) this.fireShot(p, shot, cmd.viewTick);
     // Wer schießt, gibt den Einstiegsschutz auf
     if (isFragMode(this.modeId) && (res.shots.length || res.melee)) p.protectUntil = Math.min(p.protectUntil, this.time);
@@ -531,6 +558,10 @@ export class Simulation {
     if (this.mode.buyFree()) {
       const h = activeHeld(p.gun);
       if (h) h.reserve = activeWeapon(p.gun).reserve;
+    }
+    if (this.mode.torch && !p.zclass && cmd.buttons & ~p.lastButtons & BTN.LIGHT) {
+      p.light = !p.light;
+      this.events.push({ e: 'snd', s: 'light', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     }
     this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0);
     // Schalter vor Waffen am Boden: Ein Tastendruck tut nur eins von beidem
@@ -584,9 +615,8 @@ export class Simulation {
     // Kandidaten (zurückgespulte Posen)
     const cands: { p: SimPlayer; boxes: ReturnType<typeof playerHitboxes>; pose: Vec3 }[] = [];
     for (const o of this.players.values()) {
-      if (o === p || !o.alive) continue;
-      if (o.team === p.team && !this.friendlyFire && this.opts.mode !== 'zombie') continue;
-      if (o.team === p.team && this.opts.mode === 'zombie') continue;
+      if (o === p || !o.alive || o.safe) continue;
+      if (this.allied(o, p) && (!this.friendlyFire || this.opts.mode === 'zombie')) continue;
       const pose = this.poseAt(o.id, rewind) ?? { x: o.move.pos.x, y: o.move.pos.y, z: o.move.pos.z, yaw: o.yaw, duck: o.move.duck, alive: true };
       if (!pose.alive) continue;
       cands.push({ p: o, boxes: playerHitboxes(pose, pose.yaw, pose.duck), pose });
@@ -665,6 +695,7 @@ export class Simulation {
         v.knock.z += h.dir.z * k;
       }
     }
+    this.noise(eye, def.category === 'pistol' ? 38 : def.category === 'sniper' ? 56 : 46, p);
     this.events.push({ e: 'shot', p: p.id, w: WEAPON_INDEX[def.id], o: [q2(eye.x), q2(eye.y), q2(eye.z)], h: ends });
   }
 
@@ -688,8 +719,8 @@ export class Simulation {
     const maxT = wh ? wh.t : range;
     let best: { t: number; region: HitRegion; v: SimPlayer } | null = null;
     for (const o of this.players.values()) {
-      if (o === p || !o.alive) continue;
-      if (o.team === p.team && (!this.friendlyFire || this.opts.mode === 'zombie')) continue;
+      if (o === p || !o.alive || o.safe) continue;
+      if (this.allied(o, p) && (!this.friendlyFire || this.opts.mode === 'zombie')) continue;
       const pose = (p.bot ? null : this.poseAt(o.id, viewTick)) ?? { x: o.move.pos.x, y: o.move.pos.y, z: o.move.pos.z, yaw: o.yaw, duck: o.move.duck, alive: true };
       // Nahkampf: etwas großzügigere Hitboxen (Klingenbreite)
       const h = rayHitboxes(eye, dir, playerHitboxes(pose, pose.yaw, pose.duck, 1.25), maxT);
@@ -763,6 +794,7 @@ export class Simulation {
     this.events.push({ e: 'nade', k: g.kind, x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) });
     const owner = this.players.get(g.owner) ?? null;
     this.mode.onNade?.(g.kind, pos, owner);
+    this.noise(pos, g.kind === 'frag' ? 56 : g.kind === 'flash' ? 42 : 24, owner);
     if (g.kind === 'smoke') {
       // wie übertragen gerundet, damit Server und Client dieselben Zellen füllen
       const at = { x: q2(pos.x), y: q2(pos.y), z: q2(pos.z) };
@@ -786,7 +818,7 @@ export class Simulation {
       this.glass.blast(center, GLASS.blastRange, GLASS.blastDamage, true, this.time);
       for (const v of this.players.values()) {
         if (!v.alive) continue;
-        if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
+        if (owner && v !== owner && this.allied(v, owner) && !this.friendlyFire) continue;
         const chest = { x: v.move.pos.x, y: v.move.pos.y + 1.1, z: v.move.pos.z };
         const d = v3dist(center, chest);
         if (d > def.range) continue;
@@ -878,7 +910,7 @@ export class Simulation {
       const owner = this.players.get(f.owner) ?? null;
       for (const v of this.players.values()) {
         if (!v.alive || hurt.has(v.id)) continue;
-        if (owner && v !== owner && v.team === owner.team && !this.friendlyFire) continue;
+        if (owner && v !== owner && this.allied(v, owner) && !this.friendlyFire) continue;
         if (!inFire(f.cells, f.mask, age, v.move.pos)) continue;
         hurt.add(v.id);
         let b = this.burning.get(v.id);
@@ -903,7 +935,7 @@ export class Simulation {
   /** Hooks für Bots in Sondermodi */
   botNpcTargets?: () => import('./bots').BotTarget[];
   /** direct: Ziel liegt in unmittelbarer, frei begehbarer Nähe (kein Pfad nötig) */
-  botGoal?: (p: SimPlayer) => { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number } } | null;
+  botGoal?: (p: SimPlayer) => { pos: Vec3 | null; use?: boolean; walk: boolean; direct?: boolean; look?: { yaw: number; pitch: number }; board?: boolean } | null;
 
   npcExplosion?: (center: Vec3, radius: number, damage: number, by: SimPlayer | null) => void;
   npcFlash?: (center: Vec3) => void;
@@ -922,7 +954,7 @@ export class Simulation {
   }
 
   applyDamage(v: SimPlayer, hp: number, ap: number, attacker: SimPlayer | null, weapon: string, region: HitRegion, wallbang: boolean, at?: Vec3, pellets = 1) {
-    if (!v.alive || this.mode.harmless) return;
+    if (!v.alive || v.safe || this.mode.harmless) return;
     if (this.time < v.protectUntil && attacker) return;
     let mult = 1;
     if (attacker && attacker !== v) mult = this.mode.allowDamage(attacker, v);
@@ -933,7 +965,7 @@ export class Simulation {
     v.hp -= dHp;
     if (attacker && attacker !== v) {
       v.lastHurtBy = attacker.id;
-      if (attacker.team === v.team) attacker.stats.teamDamage += real;
+      if (this.allied(attacker, v)) attacker.stats.teamDamage += real;
       else {
         attacker.stats.damage += real;
         v.roundDamage.set(attacker.id, (v.roundDamage.get(attacker.id) ?? 0) + real);
@@ -973,7 +1005,7 @@ export class Simulation {
     let assister = 0;
     let flags = killer && killer !== v ? this.killFlags(killer, v, WEAPON_BY_ID[weapon]) : 0;
     if (killer && killer !== v) {
-      if (killer.team === v.team) {
+      if (this.allied(killer, v)) {
         killer.stats.teamKills++;
         killer.stats.kills = Math.max(0, killer.stats.kills - 1);
         killer.stats.score -= 2;
@@ -995,7 +1027,7 @@ export class Simulation {
         }
       // keine Vorlage durch Schaden: hat ein Mitspieler das Opfer geblendet, zählt das
       const fl = !assister && v.flashUntil > this.time ? this.players.get(v.flashBy ?? 0) : undefined;
-      if (fl && fl !== killer && fl.team === killer.team && fl.team !== v.team) {
+      if (fl && fl !== killer && this.allied(fl, killer) && !this.allied(fl, v)) {
         fl.stats.assists++;
         fl.stats.score += 1;
         assister = fl.id;
@@ -1193,6 +1225,7 @@ export class Simulation {
       if (p.action?.kind === 'plant') flags |= PF.PLANTING;
       if (p.gun.zoom >= 0) flags |= PF.ZOOM;
       if (p.walking) flags |= PF.WALK;
+      if (p.light && p.alive) flags |= PF.LIGHT;
       // Reihenfolge wichtig: ALT gehört immer zu der einen laufenden Bewegung
       if (this.tick - p.lastMelee.tick < MELEE_SHOW) flags |= PF.MELEE | (p.lastMelee.heavy ? PF.ALT : 0);
       else if (p.gun.active === 4 && p.gun.switchAt > 0) flags |= PF.THROWN | (p.lastLob ? PF.ALT : 0);
@@ -1278,6 +1311,7 @@ export class Simulation {
               yaw: p.spawnAim?.yaw ?? p.yaw,
               pitch: p.spawnAim?.pitch ?? p.pitch,
               sp: p.spawnCount ?? 0,
+              ...(p.safe ? { ride: 1 as const } : null),
               ...(!p.alive && !isFragMode(this.modeId) ? { mates: this.matesOf(p) } : {}),
             }
           : null,
@@ -1287,7 +1321,7 @@ export class Simulation {
 
   /** Lebende Mitspieler, denen ein Toter zuschauen kann (nur das eigene Team) */
   private matesOf(p: SimPlayer): NonNullable<SelfState['mates']> {
-    return this.mateStates((q) => q !== p && q.team === p.team);
+    return this.mateStates((q) => q !== p && this.allied(q, p));
   }
   /** Ausrüstung lebender Spieler, wie sie Zuschauer brauchen */
   mateStates(who: (q: SimPlayer) => boolean): NonNullable<SelfState['mates']> {
@@ -1348,6 +1382,7 @@ export class Simulation {
       ...(p.wear?.glove ? { gl: p.wear.glove } : {}),
       ...(p.wear?.outfit ? { of: p.wear.outfit } : {}),
       lk: p.look,
+      ...(p.squad === undefined ? {} : { sq: p.squad }),
       ...(p.alive && p.team !== 0 && this.drops && (viewerTeam === undefined || viewerTeam === p.team) ? { eq: equipmentOf(p) } : {}),
     }));
   }

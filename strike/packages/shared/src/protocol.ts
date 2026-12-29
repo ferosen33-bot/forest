@@ -3,10 +3,11 @@
  * Positionsdaten werden auf Zentimeter quantisiert und als kompakte Arrays übertragen.
  */
 import type { Vec3 } from './math';
+import type { CurfewInfo, CurfewResult, CurfewSnap } from './sim/curfew';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
-export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace' | 'hub';
+export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace' | 'hub' | 'curfew';
 /** Modi ohne Runden und Bombe, mit sofortigem Wiedereinstieg */
 export const isFragMode = (m: string | undefined): m is 'deathmatch' | 'armsrace' => m === 'deathmatch' || m === 'armsrace';
 export const MODE_NAMES: Record<ModeId, string> = {
@@ -17,6 +18,7 @@ export const MODE_NAMES: Record<ModeId, string> = {
   deathmatch: 'Deathmatch',
   armsrace: 'Wettrüsten',
   hub: 'Basis',
+  curfew: 'Sperrstunde',
 };
 export type Team = 0 | 1 | 2;
 
@@ -31,6 +33,9 @@ export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
   bomb: { 1: 'RAVEN', 2: 'AEGIS' },
   zombie: { 1: 'ÜBERLEBENDE', 2: 'INFIZIERTE' },
 };
+/** Namen der beiden Seiten in einem Modus */
+export const teamNames = (mode: ModeId) => (mode === 'curfew' ? CURFEW_TEAMS : mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb);
+const CURFEW_TEAMS: Record<1 | 2, string> = { 1: 'EINSTEIGER', 2: 'INFIZIERTE' };
 export const TEAM_ROLE: Record<1 | 2, string> = { 1: 'Angreifer', 2: 'Verteidiger' };
 
 export type Phase = 'warmup' | 'freeze' | 'live' | 'planted' | 'roundend' | 'halftime' | 'matchend' | 'countdown' | 'practice';
@@ -77,6 +82,8 @@ export interface RoundInfo {
     /** nur für Zombies: Sekunden bis Ende der Erwachens-/Verwandlungsstarre */
     awaken?: number;
   };
+  /** SPERRSTUNDE: Lage und Stand des Empfängers (sim/curfew.ts) */
+  cf?: CurfewInfo;
 }
 
 /** Kompakter Spielerzustand im Snapshot:
@@ -130,6 +137,8 @@ export const PF = {
   MELEE: 2048,
   /** Zweite Art: Unterhandwurf bzw. schwerer Stich */
   ALT: 4096,
+  /** Taschenlampe an */
+  LIGHT: 8192,
 } as const;
 
 /** Sichtbare Armbewegung eines Spielers (0 = nichts, 1 = normal, 2 = Unterhandwurf bzw. Stich) */
@@ -209,6 +218,8 @@ export interface SelfState {
   pitch: number;
   /** Spawn-Zähler */
   sp: number;
+  /** Im Zug: Der Server führt die Position, der Client rechnet nichts voraus */
+  ride?: 1;
   /** Nur für Tote: lebende Mitspieler zum Zuschauen
    * [id, Magazin, Reserve, Rüstung, Helm 1 + Entschärfer 2, Zielfernrohr-Stufe (-1 = aus), Rückstoß seitlich, hoch (Grad)] */
   mates?: [number, number, number, number, number, number, number, number][];
@@ -235,6 +246,8 @@ export interface Snapshot {
   ct?: number[];
   /** Ereignisse der Fluchtroute, die in dieser Runde begonnen haben; fehlt = keine */
   fx?: ZeFx[];
+  /** SPERRSTUNDE: Abschnitt, Behälter, Beutel, Zug (sim/curfew.ts) */
+  cf?: CurfewSnap;
   r: RoundInfo;
 }
 
@@ -390,7 +403,15 @@ export type SoundId =
   | 'airlock'
   | 'breaker'
   | 'mist'
-  | 'alarm';
+  | 'alarm'
+  // SPERRSTUNDE
+  | 'drill'
+  | 'vault'
+  | 'loot'
+  | 'blackout'
+  | 'horn'
+  | 'train'
+  | 'light';
 
 export interface RosterEntry {
   id: number;
@@ -416,6 +437,8 @@ export interface RosterEntry {
   /** Handschuhe und Kleidung aus Kisten (Gegenstand-IDs) */
   gl?: string;
   of?: string;
+  /** SPERRSTUNDE: Trupp (0–3), auch wenn der Spieler inzwischen infiziert ist */
+  sq?: number;
   /** Aussehen im Team (0 … TEAM_LOOKS − 1); fehlt in älteren Aufzeichnungen */
   lk?: number;
   /** Ausrüstung, nur für das eigene Team: Panzerung (0, 1, 2 = mit Helm); Hauptwaffe; Pistole; Granaten; Entschärfer – mit „;“ getrennt */
@@ -470,6 +493,8 @@ export interface MatchResult {
     mvps: number;
     abandoned: boolean;
   }[];
+  /** SPERRSTUNDE: Beute je Trupp und Spieler */
+  curfew?: CurfewResult;
 }
 
 /** Client → Server */

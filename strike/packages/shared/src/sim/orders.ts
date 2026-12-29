@@ -38,7 +38,7 @@ const FRAG: RadioId[] = ['follow', 'cover', 'help', 'back', 'clear', 'yes', 'no'
 /** Auswahl des Funkmenüs (Tasten 1–9, 0). Leer, wo es kein Team gibt. */
 export function orderMenu(mode: ModeId): readonly RadioId[] {
   if (mode === 'competitive' || mode === 'casual') return BOMB;
-  if (mode === 'zombie') return ZOMBIE;
+  if (mode === 'zombie' || mode === 'curfew') return ZOMBIE;
   if (mode === 'practice') return [];
   return FRAG;
 }
