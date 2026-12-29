@@ -1185,12 +1185,22 @@ export class BotBrain {
         if (Math.abs(q.y - p.move.pos.y) > MOVEMENT.stepHeight) break;
         const a = { x: p.move.pos.x, y: p.move.pos.y + 0.5, z: p.move.pos.z };
         const b = { x: q.x, y: q.y + 0.5, z: q.z };
-        if (this.sim.world.lineOfSight(a, b) && this.sim.world.lineOfSight({ ...a, y: a.y + 1 }, { ...b, y: b.y + 1 })) best = this.pathIdx + k;
+        if (this.sim.world.lineOfSight(a, b) && this.sim.world.lineOfSight({ ...a, y: a.y + 1 }, { ...b, y: b.y + 1 }) && this.paved(p.move.pos, q)) best = this.pathIdx + k;
         else break;
       }
       return nav.pos(this.path[best]);
     }
     return null;
+  }
+
+  /** Liegt auf der Abkürzung überall Boden? Sonst schneidet er an einer Treppenöffnung die Ecke und stürzt ab. */
+  private paved(a: Vec3, b: Vec3) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.6);
+    for (let i = 1; i < n; i++) {
+      const y = a.y + ((b.y - a.y) * i) / n;
+      if (this.sim.world.supportHeight(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, 0.1, y - 1, y + 0.6) === -Infinity) return false;
+    }
+    return true;
   }
 
   /**

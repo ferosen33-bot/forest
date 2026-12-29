@@ -32,6 +32,7 @@ export type Action =
   | 'voteYes'
   | 'voteNo'
   | 'light'
+  | 'gadget'
   | 'nadeMenu'
   | 'nadeBack'
   | 'nadeLine'
@@ -67,6 +68,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   voteYes: 'Abstimmung: Ja',
   voteNo: 'Abstimmung: Nein',
   light: 'Sperrstunde: Taschenlampe an/aus',
+  gadget: 'Sperrstunde: Werkzeug, als Infizierter Schrei',
   nadeMenu: 'Granatenübung: Wurfstellen',
   nadeBack: 'Granatenübung: zurück zum letzten Wurf',
   nadeLine: 'Granatenübung: Flugbahn an/aus',
@@ -103,6 +105,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   voteYes: 'KeyJ',
   voteNo: 'KeyN',
   light: 'KeyT',
+  gadget: 'KeyC',
   nadeMenu: 'KeyT',
   nadeBack: 'KeyH',
   nadeLine: 'KeyL',

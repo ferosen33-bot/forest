@@ -13,7 +13,7 @@ import { BuyMenu } from './BuyMenu';
 import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
-import { CurfewBag, CurfewBar, CurfewCenter, CurfewMarks } from './CurfewHud';
+import { CurfewBar, CurfewCenter, CurfewLoot, CurfewMarks, CurfewNight, CurfewPack } from './CurfewHud';
 import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
@@ -211,7 +211,6 @@ function Vitals({ game }: { game: Game }) {
         </div>
       )}
       {zombie && <ZombieAbility game={game} zclass={zclass} />}
-      {mode === 'curfew' && <CurfewBag game={game} />}
       {mode !== 'zombie' && mode !== 'curfew' && mode !== 'practice' && !isFragMode(mode) && (
         <div className="money" data-testid="money">
           ${money}
@@ -1027,7 +1026,10 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <Killfeed game={game} />
       <DamageReport game={game} />
       <Center game={game} />
+      {curfew && !result && <CurfewNight game={game} />}
       {curfew && !result && <CurfewCenter game={game} />}
+      {curfew && !result && <CurfewLoot game={game} />}
+      {curfew && !result && <CurfewPack game={game} />}
       {curfew && !result && <CurfewMarks game={game} />}
       <Chat game={game} />
       <Vitals game={game} />
@@ -1063,6 +1065,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
                   game.voice && [keyLabel(keys.voice), 'Sprechen'],
                   curfew && [keyLabel(keys.use), 'Bohren, einsteigen'],
                   curfew && [keyLabel(keys.light), 'Taschenlampe'],
+                  curfew && [keyLabel(keys.gadget), 'Werkzeug wechseln'],
                 ]),
             ['Esc', 'Menü'],
           ]

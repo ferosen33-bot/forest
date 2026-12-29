@@ -43,7 +43,11 @@ import {
   BOXES,
   CF_BASE,
   CF_TRAIN,
+  NIGHTS,
+  NIGHT_EYE,
   SQUADS,
+  bestTier,
+  cfPod,
   seatPos,
   trainX,
   horizontalSpeed,
@@ -94,7 +98,7 @@ import { deviceCareer, serverCareer } from '../career';
 import { account } from '../ui/account';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
-import { audio } from './audio/audio';
+import { audio, type CurfewSound } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { findEchoes } from './audio/echoes';
@@ -768,6 +772,7 @@ export class Game {
     if (this.map?.darks) this.mapR?.darks?.zones.forEach((z, i) => (z.off = darkOff(this.map!, s.ct, i)));
     if (this.map?.curfew) {
       this.world.setPart(CF_TRAIN, s.cf?.z?.[0] === 1);
+      for (const [k, st] of s.cf?.d ?? []) if (st) this.world.setPart(cfPod(k), true);
       this.mapR?.curfew?.sync(s.cf);
       if (s.cf && s.cf.s !== this.curfewStage) this.onCurfewStage(s.cf.s);
     }
@@ -1315,6 +1320,28 @@ export class Game {
           }
           break;
         }
+        case 'loot':
+          if (e.p === this.you) {
+            this.hud.patch({ loot: [...this.hud.get().loot.slice(-3), { id: ++this.killId, items: e.i, from: e.k, secret: !!e.s, t: now }] });
+            if (e.k !== 6) audio.curfewFind(bestTier(e.i));
+          } else if (e.i.includes(NIGHT_EYE)) this.pushChat({ text: `${this.name(e.p)} (Trupp ${SQUADS[this.squadOf(e.p) ?? 0].name}) hat das Nachtauge. Alle sehen, wo es ist.`, kind: 'warn' });
+          break;
+        case 'catch':
+          if (e.a === this.you) {
+            const lvl = Math.min(CURFEW.levels, this.hud.get().round?.cf?.lvl ?? 0);
+            this.hud.patch({ center: { text: 'Gefangen!', sub: `+${e.n} Kopfgeld · ${this.name(e.v)} · Stufe ${Math.min(CURFEW.levels, lvl + 1)}`, t: now, color: INFECTED } });
+            audio.curfewCue('rise');
+          }
+          break;
+        case 'reborn':
+          if (e.v === this.you) {
+            this.hud.patch({ center: { text: 'Du bist wieder ein Mensch', sub: 'Schnapp dir Beute und schaff es in den Zug.', t: now, color: '#ffd166' } });
+            audio.curfewCue('rise');
+          } else if (this.squadOf(e.v) === this.squadOf(this.you)) this.pushChat({ text: `${this.name(e.v)} ist wieder ein Mensch`, kind: 'info' });
+          break;
+        case 'act':
+          this.onCurfewAct(e, now);
+          break;
         case 'door':
           this.mapR?.setDoorOpen(e.id, e.open);
           break;
@@ -1524,6 +1551,18 @@ export class Game {
       case 'train':
       case 'leave':
       case 'light':
+      case 'clank':
+      case 'perfect':
+      case 'secret':
+      case 'thud':
+      case 'siren':
+      case 'power':
+      case 'tube':
+      case 'lure':
+      case 'stim':
+      case 'sonar':
+      case 'thermite':
+      case 'scream':
         this.curfewSound(e.s, p, e.p);
         break;
     }
@@ -2181,8 +2220,17 @@ export class Game {
         lamp(l[1] + c * 0.14 - s * 0.42, l[2] + eyeHeight(l[6]) - 0.2, l[3] - s * 0.14 - c * 0.42, l[4], l[5], false);
       }
     }
+    // Nachtwächter und Träger des Nachtauges leuchten, Thermit sprüht
+    const lights = fx.blackout.level > 0 ? this.effects!.brightSpots() : [];
+    if (fx.blackout.level > 0) {
+      const boss = this.curfewBoss();
+      if (boss) lights.push({ p: { x: boss.x, y: boss.y - 0.6, z: boss.z }, r: 3, c: [0.5, 0.16, 0.85] });
+      const eyeAt = this.remotes.get(this.lastSnap?.cf?.e ?? -1)?.model?.root;
+      if (eyeAt?.visible) lights.push({ p: { x: eyeAt.position.x, y: eyeAt.position.y + 1.3, z: eyeAt.position.z }, r: 2, c: [0.75, 0.07, 0.2] });
+    }
+    for (const at of fx.acts.burning) if (Math.random() < dt * 40) this.effects!.chips(at, { n: 5, reach: 0.05, up: 2.2, speed: 4.2, size: 0.016, color: 0xffe0a0, life: 0.6, glow: true });
     const infected = (this.viewId === null ? this.zclass() : (this.remotes.get(this.viewId)?.last?.[10] ?? 0)) > 0;
-    fx.update(dt, now, this.renderTick(now * 1000), eye, T, infected, fx.blackout.level > 0 ? this.effects!.brightSpots() : [], (p) => this.world!.lineOfSight(eye, p), this.pred!.alive && !!this.lastSnap?.me?.ride);
+    fx.update(dt, now, this.renderTick(now * 1000), eye, T, infected, lights, (p) => this.world!.lineOfSight(eye, p), this.pred!.alive && !!this.lastSnap?.me?.ride);
   }
 
   private curfewStage = -1;
@@ -2195,7 +2243,7 @@ export class Game {
     const say: Record<number, [string, string, string]> = {
       1: ['Einstieg', 'Holt Beute aus Kisten und Tresoren. Bohren ist laut.', '#ffffff'],
       2: ['Stromausfall', 'Die Haupttresore sind offen. Sie laufen dem Lärm nach.', '#ff7a5c'],
-      3: ['Der letzte Zug', `${CURFEW.seats} Plätze. Wer nicht einsteigt, bleibt hier.`, '#ffd166'],
+      3: ['Der letzte Zug', `${this.lastSnap?.r.cf?.seats ?? CURFEW.seats} Plätze. Wer nicht einsteigt, bleibt hier.`, '#ffd166'],
     };
     if (say[st]) this.hud.patch({ center: { text: say[st][0], sub: say[st][1], t, color: say[st][2] } });
   }
@@ -2205,7 +2253,8 @@ export class Game {
     if (phase === 'freeze') {
       this.kills = 0;
       this.diedAt.clear();
-      this.hud.patch({ center: { text: 'SPERRSTUNDE', sub: 'Vier Trupps, ein Zug, sechs Plätze', t: now, color: '#ffd166' } });
+      const n = NIGHTS[this.lastSnap?.cf?.n ?? 0];
+      this.hud.patch({ loot: [], center: { text: n.id === 'clear' ? 'SPERRSTUNDE' : n.name, sub: n.id === 'clear' ? 'Vier Trupps, ein Zug, sechs Plätze' : n.text, t: now + 0.5, color: n.color } });
       audio.uiClick('round');
     } else if (phase === 'live') audio.uiClick('round');
     else if (phase === 'roundend') {
@@ -2216,18 +2265,83 @@ export class Game {
     }
   }
 
+  /** Vorderseite des Behälters an dieser Stelle, in Höhe des Bohrers */
+  private boxAt(p: Vec3): Vec3 | null {
+    const b = this.map?.curfew?.boxes.find((c) => Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 0.3);
+    if (!b) return null;
+    const d = BOXES[b.kind].d / 2 + 0.05;
+    return { x: p.x + Math.sin(b.yaw) * d, y: p.y, z: p.z + Math.cos(b.yaw) * d };
+  }
+
+  /** Ereignis der Nacht beginnt oder endet */
+  private onCurfewAct(e: Extract<SimEvent, { e: 'act' }>, t: number) {
+    if (e.k === 'tip' && e.q !== this.squadOf(this.you)) return;
+    if (e.k === 'tip' && this.zclass()) return;
+    const say: Partial<Record<string, [string, string, string]>> = {
+      tip0: ['Tipp für euren Trupp', 'In einem Behälter liegt etwas Legendäres. Er ist markiert.', '#ffb02e'],
+      drop0: ['Abwurf', 'Eine Kapsel mit drei seltenen Stücken fällt. Jeder hat es gehört.', '#ff8a3c'],
+      alarm0: ['Alarm-Tresor', `Ein Haupttresor lässt sich ${CURFEW.alarm} Sekunden lang schon jetzt aufbohren.`, '#ff5d5d'],
+      power0: ['Notstrom', `${CURFEW.power.time} Sekunden Licht. Bohrer laufen doppelt so schnell.`, '#8fe0ff'],
+      power2: ['Wieder dunkel', 'Der Notstrom ist aus.', '#ff7a5c'],
+      guard0: ['Der Nachtwächter ist wach', 'Er ist zäh und trägt drei wertvolle Stücke.', '#b06cff'],
+    };
+    const s = say[`${e.k}${e.s}`];
+    if (!s) return;
+    this.hud.patch({ center: { text: s[0], sub: s[1], t, color: s[2] } });
+    if (e.s === 0) audio.curfewCue('act');
+  }
+
+  private perfects = 0;
+  /** eigene perfekte Treffer seit dem Start: danach braucht man die Erklärung nicht mehr */
+  perfectSeen = 0;
+  private lastDrill = 0;
+  get curfewDef() {
+    return this.map?.curfew;
+  }
+  get eye(): Readonly<Vec3> {
+    return this.camera.position;
+  }
+  playerName(id: number) {
+    return id === this.you ? 'du' : this.name(id);
+  }
+  /** Zeit des Servers in Ticks, für Zeiger und Restzeiten der SPERRSTUNDE. Ein Klick braucht die halbe Laufzeit bis dorthin. */
+  curfewTick() {
+    const now = performance.now();
+    return this.conn.replay ? this.renderTick(now) : this.clock.serverTick(now) + (this.ping / 2000) * GAME.tickRate;
+  }
+  /** Gemeinsamer Stand des Modus aus dem letzten Snapshot */
+  get curfewSnap() {
+    return this.lastSnap?.cf;
+  }
+  /** Nachtwächter im Bild (Mitte des Körpers), solange er lebt */
+  curfewBoss(): THREE.Vector3 | null {
+    const id = this.lastSnap?.cf?.bo,
+      n = id ? this.npcs.get(id) : undefined;
+    return n ? tmpV.copy(n.model.root.position).setY(n.model.root.position.y + 2.1) : null;
+  }
+
   /** Geräusche und Funken des Modus */
-  private curfewSound(s: 'drill' | 'vault' | 'loot' | 'blackout' | 'horn' | 'train' | 'leave' | 'light', p: Vec3, who?: number) {
+  private curfewSound(s: CurfewSound, p: Vec3, who?: number) {
+    const own = who === this.you;
+    if (own && s === 'perfect') this.perfects++, this.perfectSeen++;
+    else if (own && (s === 'clank' || s === 'vault')) this.perfects = 0;
     // wer im Zug sitzt, hört ihn um sich herum statt draußen am Bahnsteig
-    audio.curfew(s, p, who === this.you || (this.riding(this.you) && (s === 'horn' || s === 'leave')));
-    if (s === 'drill') {
+    audio.curfew(s, p, own || (this.riding(this.you) && (s === 'horn' || s === 'leave')), Math.max(0, this.perfects - 1));
+    if (s === 'perfect' || s === 'clank') {
+      const b = this.boxAt(p);
+      if (b) this.effects!.chips(b, s === 'perfect' ? { n: 16, reach: 0.08, up: 1.8, speed: 3.6, size: 0.014, color: 0xfff0b0, life: 0.55, glow: true } : { n: 10, reach: 0.06, up: 0.8, speed: 1.8, size: 0.02, color: 0x9aa4ab, life: 0.7 });
+      if (own && s === 'clank') this.shake = Math.max(this.shake, 0.35);
+    } else if (s === 'thud') {
+      const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
+      this.shake = Math.max(this.shake, 0.9 * Math.max(0, 1 - d / 45));
+      this.effects!.chips({ x: p.x, y: p.y + 0.1, z: p.z }, { n: 40, reach: 0.9, up: 2.2, speed: 4.5, size: 0.035, color: 0x8a8f94, life: 1.1 });
+    } else if (s === 'scream') {
+      const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
+      if (!own) this.shake = Math.max(this.shake, 0.5 * Math.max(0, 1 - d / CURFEW.scream.range));
+    } else if (s === 'drill') {
       // Späne aus dem Bohrloch, zur Front des Behälters hin
-      const b = this.map?.curfew?.boxes.find((c) => Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 0.3);
-      if (!b) return;
-      const x = Math.sin(b.yaw),
-        z = Math.cos(b.yaw),
-        d = BOXES[b.kind].d / 2 + 0.05;
-      this.effects!.chips({ x: p.x + x * d, y: p.y, z: p.z + z * d }, { n: 5, reach: 0.05, up: 1.2, speed: 2.6, size: 0.012, color: 0xffc070, life: 0.45, glow: true });
+      const b = this.boxAt(p);
+      if (b) this.effects!.chips(b, { n: 5, reach: 0.05, up: 1.2, speed: 2.6, size: 0.012, color: 0xffc070, life: 0.45, glow: true });
     } else if (s === 'blackout') this.shake = Math.max(this.shake, 0.5);
   }
 
@@ -3055,7 +3169,7 @@ export class Game {
     if (!this.horde) return;
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (fog) {
-      const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1) * (1 + 3.2 * (this.mapR?.events?.squall ?? 0));
+      const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1) * (1 + 3.2 * (this.mapR?.events?.squall ?? 0)) * (NIGHTS[this.lastSnap?.cf?.n ?? 0].id === 'fog' ? 5 : 1);
       fog.density += (target - fog.density) * Math.min(1, dt * 1.5);
     }
     let near = 0;
@@ -3335,9 +3449,17 @@ export class Game {
   /** gleiches Objekt, solange sich nichts ändert (sonst zeichnete die Anzeige jedes Mal neu) */
   private curfewState: HudState['curfew'] = null;
   private curfewHud() {
-    const o = { squad: this.squadOf(this.you) ?? 0, dark: (this.lastSnap?.cf?.s ?? 0) >= 2, light: this.torchOn && this.viewId === null, ride: this.riding(this.you) },
+    const cf = this.lastSnap?.cf,
+      left = cf?.pw ? Math.ceil((cf.pw[1] - this.curfewTick()) / GAME.tickRate) : 0;
+    const o = { squad: this.squadOf(this.you) ?? 0, dark: (cf?.s ?? 0) >= 2, light: this.torchOn && this.viewId === null, ride: this.riding(this.you), night: cf?.n ?? 0, power: Math.max(0, left) },
       c = this.curfewState;
-    if (!c || c.squad !== o.squad || c.dark !== o.dark || c.light !== o.light || c.ride !== o.ride) this.curfewState = o;
+    if (!c || (Object.keys(o) as (keyof typeof o)[]).some((k) => c[k] !== o[k])) this.curfewState = o;
+    // Treffer, der nicht perfekt war: leises Einrasten
+    const chk = this.lastSnap?.r.cf?.chk;
+    if (chk && chk[3] !== this.lastDrill) {
+      this.lastDrill = chk[3];
+      if (chk[2] === 1) audio.uiClick('click');
+    }
     return this.curfewState;
   }
 

@@ -1366,6 +1366,114 @@ def grp_curfew():
     # Beute einstecken: Scheine und Metall in den Rucksack
     cloth = [fsd(208689, a, a + 0.45) for a in (6.3, 11.3)]
     g['cf_loot'] = [foley([(lp(cloth[k], 7000), 0, 0, 0), (hp(pitch(steel[k], 1.9), 1800)[:int(0.22 * SR)], 0.05, -9, 0.1), (hp(pitch(steel[2 - k], 2.3), 2500)[:int(0.2 * SR)], 0.15, -13, -0.1)], -19) for k in range(2)]
+    # ---- Fund, Bohren mit Timing, Werkzeuge, Ereignisse
+    cel, glo = norm(fsd(413761, 0.0, 4.0)), norm(fsd(348911, 0.0, 2.2))   # Celesta cis' (277,2 Hz), Glockenspiel c5 (2095 Hz)
+    tone = lambda f, d: pitch(cel, f / 277.2)[:int(d * SR)]
+    star = lambda f, d: pitch(glo, f / 2095)[:int(d * SR)]
+    coin = events(fsd(400113), 2, 0.2, gap=0.1)
+
+    def mixed(parts, target, length, room=-13, kind='room', tail=0.4, ceil=0.85):
+        n = int(length * SR)
+        y = np.zeros((n, 1))
+        for x, t, a in parts:
+            add(y, norm(fade(mono(x), 0.0005, 0.02)), t, db(a))
+        return fade(master(mono(wet(y, kind, room)[:n]), target, ceil), 0.0005, length * tail)
+
+    # Fund je Seltenheit: die Folge steigt, wird länger und heller; ab Legendär tiefer Schlag, beim Nachtauge zwei Akkorde
+    steps = ((440.0, 659.3), (440.0, 659.3, 880.0), (392.0, 587.3, 784.0, 987.8), (349.2, 523.3, 698.5, 880.0, 1046.5, 1396.9), (293.7, 440.0, 587.3, 740.0, 880.0, 1174.7, 1480.0, 1760.0))
+    rng = np.random.default_rng(11)
+
+    def find(k):
+        L = (0.75, 1.0, 1.5, 2.3, 3.4)[k]
+        gap = (0.07, 0.075, 0.08, 0.075, 0.07)[k]
+        parts = [(tone(f, L), gap * j, -2 - 0.6 * j) for j, f in enumerate(steps[k])]
+        parts += [(star(steps[k][-1] * 2, L), gap * len(steps[k]), -11 + k), (hp(coin[k % 2], 1500), 0.0, -13 + k)]
+        if k >= 2:
+            parts += [(star(rng.choice(steps[k]) * rng.choice((2, 4)), 0.5), 0.3 + rng.random() * L * 0.5, -17 - 5 * rng.random()) for _ in range(5 * k)]
+        if k >= 3:
+            parts += [(sub_boom(88, 38, 0.22, SR), 0, -3), (tone(steps[k][0] / 2, L), gap * 5, -6), (tone(steps[k][1] / 2, L), gap * 5, -8)]
+        if k == 4:
+            parts += [(tone(f, 2), 1.05 + 0.02 * j, -4 - j) for j, f in enumerate((370.0, 554.4, 740.0, 1108.7))] + [(sub_boom(70, 30, 0.5, 2 * SR), 1.05, -4)]
+        return mixed(parts, -19 + 0.8 * k, L, -11, 'room', 0.5)
+    for k in range(5):
+        g[f'cf_find{k}'] = [find(k)]
+
+    # Bohren: Treffer im Fenster klingt mit jedem perfekten Treffer eine Stufe höher; daneben verkantet der Bohrer
+    ping = events(fsd(386113), 1, 0.4)[0]
+    g['cf_perfect'] = [mixed([(tone(f, 0.55), 0, 0), (star(f * 2, 0.5), 0.02, -7), (hp(ping, 2500), 0, -13)], -18, 0.6, -14) for f in (659.3, 740.0, 880.0, 987.8, 1174.7)]
+    g['cf_clank'] = [mixed([(pitch(ping, 0.62 - 0.08 * k), 0, 0), (lp(pitch(steel[k], 0.6), 3800), 0.012, -2), (norm(fsd(386266)[int(2.2 * SR):int(2.42 * SR)]) * np.linspace(1, 0, int(2.42 * SR) - int(2.2 * SR))[:, None], 0.0, -4)], -15, 0.62, -12) for k in range(2)]
+    # Geheimfach: leises Klicken, dann eine fremde Tonleiter
+    g['cf_secret'] = [mixed([(hp(pitch(steel[1], 1.5), 900), 0, -8)] + [(tone(f, 1.6), 0.14 + 0.085 * j, -1 - 0.7 * j) for j, f in enumerate((311.1, 392.0, 493.9, 622.3, 784.0, 987.8, 1244.5))] + [(star(2489, 1), 0.8, -10)], -17, 2.1, -8, 'room', 0.5)]
+    # Abwurf schlägt auf: Beton bebt, Blech scheppert
+    g['cf_thud'] = [mixed([(sub_boom(76, 26, 0.38, int(1.6 * SR)), 0, 0), (lp(pitch(steel[0], 0.36), 1600), 0, -1), (pitch(steel[2], 0.6), 0.03, -6), (pitch(steel[1], 0.75), 0.19, -11), (norm(lp(pitch(fsd(339369, 0.39, 1.2), 0.6), 2400)), 0, -4)], -12, 2.0, -6, 'street', 0.6)]
+    # Sirene am Alarm-Tresor: zwei Sekunden, geht nahtlos in die nächsten über (alte Luftschutzsirene, kurz angeblasen)
+    n = int(2.0 * SR)
+    t = np.arange(n) / SR
+    wail = norm(hp(pitch(fsd(262278, 4.0, 8.2), 1.0), 200))
+    f = 430 + 230 * np.sin(np.pi * t / 2.0) ** 2
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    horn = np.tanh(1.6 * (np.sin(ph) + 0.45 * np.sin(2 * ph + 0.4) + 0.25 * np.sin(3 * ph + 1.1)))[:, None]
+    y = norm(eq(horn, (20, -40), (350, -4), (900, 3), (2600, 1), (6000, -14), (24000, -50))) * 0.8 + norm(wail[:n]) * 0.4
+    e = np.interp(t, (0, 0.05, 1.86, 2.0), (0, 1, 1, 0))[:, None]
+    g['cf_siren'] = [master(mono(wet(y * e, 'street', -10)[:n]), -14, 0.8) * np.interp(t, (0, 0.01, 1.9, 2.0), (0, 1, 1, 0))[:, None]]
+    # Notstrom: Schütze ziehen an, das Summen kommt hoch
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    f = np.interp(t, (0, 0.9, 2.6), (30, 99, 100))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    hum = (sum(a * np.sin(m * ph + m) for m, a in ((1, 1), (2, 0.8), (3, 0.5), (5, 0.25), (8, 0.12), (13, 0.06))) * np.interp(t, (0, 0.2, 0.9, 1.5, 2.6), (0, 0.4, 1, 0.5, 0)))[:, None]
+    g['cf_restore'] = [mixed([(lp(pitch(lever[0], 0.6), 5000), 0, 0), (lp(pitch(lever[1], 0.7), 5000), 0.22, -3), (lp(pitch(lever[0], 0.85), 6000), 0.4, -5), (sub_boom(60, 30, 0.2, SR), 0, -2), (hum, 0, -5)], -15, 2.6, -8, 'street', 0.4)]
+    # Rohrpost: Kapsel einlegen, Klappe zu, der Luftstrom reißt sie weg
+    n = int(1.7 * SR)
+    t = np.arange(n) / SR
+    suck = norm(eq(noise(n, 31, 1), (20, -50), (200, -14), (700, 0), (2200, 3), (6000, -8), (24000, -40))) * np.interp(t, (0, 0.05, 0.25, 1.0, 1.7), (0, 0.9, 1, 0.35, 0))[:, None]
+    run_ = norm(pitch(fsd(395342), 0.55))
+    g['cf_tube'] = [mixed([(lp(pitch(steel[2], 0.9), 3600), 0, -5), (hp(fsd(341198, 0.19, 1.0), 200), 0.12, -4), (suck, 0.16, -5), (run_, 0.2, -1), (lp(pitch(steel[1], 0.7), 1500), 0.62, -12), (lp(pitch(steel[0], 0.6), 1100), 0.9, -17)], -16, 1.9, -9, 'room', 0.45)]
+    # Spieluhr: eigene kleine Weise im Dreiertakt, zehn Sekunden, wird gegen Ende langsamer
+    A = {'a': 880.0, 'h': 987.8, 'c': 1046.5, 'd': 1174.7, 'e': 1318.5, 'f': 1396.9, 'g': 1661.2, 'A': 1760.0, 'C': 2093.0, 'x': 0}
+    y = np.zeros((int(10.4 * SR), 1))
+    at = 0.0
+    for j, c in enumerate('acAgec' 'dfAgdh' 'aceAec' 'fdhgxx' 'acAgec' 'dfCAfd' 'ecagha'):
+        if A[c]:
+            add(y, norm(pitch(cel, A[c] / 277.2)[:int(1.3 * SR)]), at, db(-1.5 if j % 3 == 0 else -6))
+            add(y, norm(star(A[c] * 2, 0.8)), at, db(-15))
+        if j % 6 == 0:
+            add(y, norm(tone({0: 440.0, 6: 587.3, 12: 440.0, 18: 659.3, 24: 440.0, 30: 587.3, 36: 440.0}[j], 1.6)), at, db(-7))
+        at += 0.205 + 0.0011 * max(0, j - 26) ** 1.6
+    g['cf_box'] = [fade(master(mono(wet(hp(y, 420), 'room', -13)[:len(y)]), -18, 0.8), 0.001, 0.8)]
+    # Adrenalin: Zischen, dann rast das Herz
+    beat = lambda f: sub_boom(74 * f, 40 * f, 0.07, int(0.25 * SR))
+    parts = [(hp(fsd(341198, 0.19, 0.7), 900), 0, -5), (hp(pitch(steel[0], 2.2), 2500)[:int(0.12 * SR)], 0, -9)]
+    t0 = 0.3
+    for j in range(9):
+        parts += [(beat(1.0), t0, -1 - 0.8 * j), (beat(1.25), t0 + 0.12, -4 - 0.8 * j)]
+        t0 += 0.42 - 0.012 * j
+    g['cf_stim'] = [mixed(parts, -17, 3.6, -20, 'room', 0.4)]
+    # Sonar: tiefer Ruf, zwei Echos
+    n = int(1.1 * SR)
+    call = bell(1174.7, 0.42, ((1, 1, 1), (2, 0.12, 0.4), (0.5, 0.35, 0.8)), n)
+    g['cf_sonar'] = [mixed([(call, 0, 0), (lp(call, 2600), 0.42, -11), (lp(call, 1500), 0.84, -20), (sub_boom(150, 60, 0.08, 9600), 0, -8)], -18, 2.0, -9, 'street', 0.5)]
+    # Thermit: zündet, faucht zwei Sekunden, Metall tropft
+    n = int(2.5 * SR)
+    t = np.arange(n) / SR
+    burn = norm(pad(pitch(fsd(45650, 0.3, 4.5), 1.35), n)) * np.interp(t, (0, 0.06, 0.3, 1.9, 2.5), (0, 1, 0.75, 1, 0))[:, None]
+    roar_ = norm(lp(noise(n, 9, 1), 420)) * np.interp(t, (0, 0.1, 1.9, 2.5), (0, 1, 0.9, 0))[:, None]
+    g['cf_thermite'] = [mixed([(norm(fsd(341198, 0.19, 0.6)), 0, -3), (burn, 0, 0), (roar_, 0, -9), (sub_boom(90, 40, 0.15, SR), 0, -5)], -14, 2.6, -14, 'room', 0.25)]
+    # Schrei der Infizierten: Raubtierbrüllen und Kehlstimme übereinander, eine Hälfte tiefer
+    n = int(1.9 * SR)
+    beast = fsd(410343, 1.42, 3.3)
+    voice_ = fsd(345034, 4.62, 5.95)
+    def cry(k):
+        y = np.zeros((n, 1))
+        add(y, norm(hp(pitch(beast, 1.18 + 0.1 * k), 160)), 0, 1.0)
+        add(y, norm(pitch(beast, 0.74)), 0.02, 0.7)
+        add(y, norm(hp(pitch(voice_, 1.5 + 0.12 * k), 500)), 0.05, 0.55)
+        y = np.tanh(2.2 * norm(y)) * np.interp(np.arange(n) / SR, (0, 0.05, 1.1, 1.9), (0, 1, 0.8, 0))[:, None]
+        return fade(master(mono(wet(y, 'street', -7)[:n]), -13, 0.85), 0.001, 0.6)
+    g['cf_scream'] = [cry(0), cry(1)]
+    # Ereignis beginnt: zwei tiefe Töne, die aufhorchen lassen · Aufstieg (Stufe, Rückkehr)
+    g['cf_act'] = [mixed([(tone(220.0, 1.6), 0, 0), (tone(329.6, 1.6), 0.0, -3), (tone(311.1, 1.6), 0.26, -1), (tone(207.7, 1.6), 0.26, -1), (sub_boom(80, 40, 0.3, SR), 0, -2), (sub_boom(74, 36, 0.3, SR), 0.26, -3)], -18, 1.9, -9, 'room', 0.5)]
+    g['cf_rise'] = [mixed([(tone(f, 1.4), 0.09 * j, -1) for j, f in enumerate((440.0, 554.4, 659.3, 880.0))] + [(sub_boom(100, 50, 0.2, SR), 0.27, -4), (star(3520, 0.9), 0.36, -12)], -18, 1.9, -10, 'room', 0.5)]
     return pack('fx_curfew', g, 1, 160)
 
 

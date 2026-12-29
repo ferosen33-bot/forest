@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BOXES, CURFEW, trainX, type BoxKind, type CurfewDef, type CurfewSnap } from '@strike/shared';
-import { Blackout, BLACKOUT, blackoutLevel, type Cone } from './blackoutPass';
+import { BOXES, CURFEW, NIGHTS, trainX, type BoxKind, type CurfewDef, type CurfewSnap } from '@strike/shared';
+import { Blackout, BLACKOUT, MOON, blackoutLevel, type Cone } from './blackoutPass';
+import { CurfewActs } from './curfewActs';
 import type { DarkSpot } from './darkPass';
 import { text, type Ctx } from './placeInk';
 import type { PlaceKit } from './placeKit';
@@ -463,6 +464,9 @@ export class CurfewFx {
   private readonly beacon: THREE.Mesh;
   private readonly signMat: THREE.MeshBasicMaterial;
   private snap: CurfewSnap | null = null;
+  readonly acts: CurfewActs;
+  /** Ende des letzten Notstroms (Tick) */
+  private relapse = -1e9;
   private doorOpen = 0;
   /** Ort des Zuges im letzten Bild (null = keiner da) */
   trainAt: number | null = null;
@@ -576,6 +580,8 @@ export class CurfewFx {
         }
     this.train.visible = false;
     this.group.add(this.train);
+    this.acts = new CurfewActs(def, kit);
+    this.group.add(this.acts.group);
   }
 
   private take(k: PlaceKit, to: THREE.Object3D) {
@@ -613,8 +619,9 @@ export class CurfewFx {
       const b = this.boxes[i];
       if (!b) return;
       const was = old?.b[i];
-      if (was === v && old && old.s >= 2 === dark) return;
-      this.leds.setColorAt(i, v >= 100 ? LED.open : b.kind === 2 && !dark ? LED.locked : v > 0 ? LED.busy : LED.shut);
+      const alarm = s.al?.[0] === i;
+      if (was === v && old && old.s >= 2 === dark && alarm === (old.al?.[0] === i)) return;
+      this.leds.setColorAt(i, v >= 100 ? LED.open : b.kind === 2 && !dark && !alarm ? LED.locked : v > 0 ? LED.busy : LED.shut);
       lit = true;
       const { d, h } = BOXES[b.kind];
       if (v > 0 && v < 100) {
@@ -630,7 +637,7 @@ export class CurfewFx {
     for (let i = 0; i < MAX_BAGS; i++) {
       const g = s.g?.[i],
         q = old?.g?.[i];
-      if (g && q && g[0] === q[0] && g[1] === q[1] && g[3] === q[3] && g[4] === q[4]) continue;
+      if (g && q && g[0] === q[0] && g[1] === q[1] && g[2] === q[2] && g[3] === q[3] && g[4] === q[4]) continue;
       if (!g && old && !q) continue;
       if (g) {
         // mehr Beute = prallere Tasche
@@ -672,13 +679,22 @@ export class CurfewFx {
     }
     // Licht
     b.level = s && s.s >= 2 ? (s.s === 2 ? blackoutLevel((tick - s.t) / 64) : 1) : 0;
+    // Notstrom: Das Licht kommt flackernd zurück und fällt genauso wieder aus
+    if (s?.pw) this.relapse = s.pw[1];
+    if (b.level && s?.pw && tick < s.pw[1]) b.level = 0.1 + 0.9 * (1 - blackoutLevel((tick - s.pw[0]) / 64));
+    else if (b.level && tick - this.relapse < 200) b.level = blackoutLevel((tick - this.relapse) / 64);
+    const night = NIGHTS[s?.n ?? 0].id;
+    b.moon.fromArray(night === 'moon' ? MOON.blood : MOON.plain);
+    b.mist = night === 'fog' ? 0.052 : 0;
     b.sight += ((sight ? 1 : 0) - b.sight) * Math.min(1, dt * 5);
     const calling = s?.s === 3 && now % 0.9 < 0.45;
     (this.beacon.material as THREE.MeshBasicMaterial).color.setRGB(calling ? 3 : 0.16, calling ? 1.2 : 0.07, calling ? 0.2 : 0.02);
     b.spots = [];
     b.cones = [];
-    if (!b.level) return;
+    b.beams = [];
     const spots = b.spots;
+    this.acts.update(s, dt, now, tick, spots, b.beams);
+    if (!b.level) return void (b.spots = []);
     spots.push(...flashes);
     if (x !== null && this.train.visible) {
       b.keep.min.set(Math.max(ride ? -1e3 : train.portal, x - train.length / 2 - 0.1), train.floor - 0.02, train.z - train.half - 0.06);
@@ -693,7 +709,6 @@ export class CurfewFx {
       const col = v >= 100 ? LED.open : v > 0 ? LED.busy : LED.shut;
       if (Math.hypot(c.led.x - eye.x, c.led.z - eye.z) < 45) spots.push({ p: c.led, r: 0.85, c: [col.r * 0.2, col.g * 0.2, col.b * 0.2] });
     });
-    for (const g of s?.g ?? []) spots.push({ p: { x: g[1] / 100, y: g[2] / 100 + 0.2, z: g[3] / 100 }, r: 0.8, c: [0.12, 0.3, 0.07] });
     // Taschenlampen: die eigene zuerst, dann die nächsten
     const near = [...torches].sort((p, q) => +q.own - +p.own || Math.hypot(p.p.x - eye.x, p.p.z - eye.z) - Math.hypot(q.p.x - eye.x, q.p.z - eye.z));
     for (const t of near.slice(0, BLACKOUT.cones - b.cones.length)) {
@@ -719,6 +734,7 @@ export class CurfewFx {
   }
 
   dispose() {
+    this.acts.dispose();
     for (const f of [...this.bodies, ...this.doors, this.rigs, this.bags]) f.dispose();
     this.leds.dispose();
     (this.leds.material as THREE.Material).dispose();

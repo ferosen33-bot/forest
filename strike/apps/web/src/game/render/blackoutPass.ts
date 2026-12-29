@@ -13,6 +13,7 @@ import type { DarkSpot } from './darkPass';
 export const BLACKOUT = {
   spots: 24,
   cones: 8,
+  beams: 6,
   /** Rest des vorberechneten Lichts */
   base: 0.058,
   /** Taschenlampe: Reichweite (m), Kegel innen/außen (halber Winkel, Grad), Farbe */
@@ -32,6 +33,18 @@ export interface Cone {
   outer: number;
   halo: number;
 }
+
+/** Senkrechter Lichtstrahl über Beute, Abwurf und Alarm */
+export interface Beam {
+  x: number;
+  z: number;
+  y0: number;
+  y1: number;
+  c: readonly [number, number, number];
+}
+
+/** Mondlicht: gewöhnlich, Blutmond */
+export const MOON = { plain: [0.082, 0.102, 0.146], blood: [0.19, 0.066, 0.058] } as const;
 
 const vert = /* glsl */ `out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 1.0, 1.0 ); }`;
 const frag = (steps: number) => /* glsl */ `
@@ -58,6 +71,12 @@ uniform vec3 keepMin;
 uniform vec3 keepMax;
 // Fahrt durch den Tunnel: x der Mündung, Mitte (z), Vorschub der Lampen (m), 1 = man fährt mit
 uniform vec4 tunnel;
+uniform vec3 moonlight;
+// Nebelnacht: Dichte je Meter
+uniform float mist;
+uniform int nBeam;
+uniform vec4 beam[ ${BLACKOUT.beams} ];
+uniform vec3 beamC[ ${BLACKOUT.beams} ];
 
 float cone( int i, vec3 q, out vec3 toL ) {
   vec3 v = q - cPos[ i ].xyz;
@@ -94,7 +113,7 @@ void main() {
     col = src.rgb * ${BLACKOUT.base} * ( 1.0 - 0.85 * lit ) / ( 1.0 + 5.0 * lum * lum );
     // Mond: von schräg oben, damit Flächen und Kanten zu unterscheiden bleiben
     float moon = 0.35 + 0.65 * max( 0.0, dot( n, normalize( vec3( 0.42, 0.8, 0.36 ) ) ) );
-    col += alb * vec3( 0.082, 0.102, 0.146 ) * moon;
+    col += alb * moonlight * moon;
     // Infizierte sehen im Dunkeln
     float far = 1.0 / ( 1.0 + dot( p - eye, p - eye ) * 0.0009 );
     vec3 grey = mix( vec3( dot( alb, vec3( 0.3, 0.6, 0.1 ) ) ), alb, 0.35 );
@@ -138,6 +157,23 @@ void main() {
     col = ( vec3( 0.010, 0.010, 0.012 ) + vec3( 0.20, 0.155, 0.095 ) * exp( - lx * lx * 0.22 ) / ( 1.0 + 0.9 * ( q.y - 2.9 ) * ( q.y - 2.9 ) ) ) * ring * wire * dim;
     col += side * smoothstep( 0.46, 0.4, abs( lx ) ) * smoothstep( 0.07, 0.05, abs( q.y - 2.9 ) ) * vec3( 2.6, 2.0, 1.2 ) * dim;
   }
+  // Nebel: verschluckt die Ferne, im Zug nicht
+  if ( mist > 0.0 && inside < 0.5 && tunnel.w < 0.5 ) col = mix( vec3( 0.017, 0.021, 0.027 ) * ( 1.0 + 1.6 * sight ), col, exp( - ( sky ? 60.0 : length( p - eye ) ) * mist * ( 1.0 - 0.35 * sight ) ) );
+  // Strahlen: Abstand des Sehstrahls von der Senkrechten
+  vec3 view = normalize( p - eye );
+  float seen = sky ? 1e4 : length( p - eye );
+  float flat2 = max( 1e-4, dot( view.xz, view.xz ) );
+  for ( int i = 0; i < nBeam; i ++ ) {
+    vec2 o = beam[ i ].xy - eye.xz;
+    float t = dot( o, view.xz ) / flat2;
+    if ( t < 0.0 || t > seen + 0.25 ) continue;
+    vec3 q = eye + view * t;
+    float off = length( q.xz - beam[ i ].xy ), up = ( q.y - beam[ i ].z ) / ( beam[ i ].w - beam[ i ].z );
+    if ( up < -0.02 || up > 1.0 ) continue;
+    // aus der Ferne nie dünner als ein paar Bildpunkte
+    float w = 0.09 + t * 0.0016;
+    col += beamC[ i ] * ( exp( - off * off / ( w * w ) ) * 0.55 + exp( - off * off / ( w * w * 14.0 ) ) * 0.09 ) * pow( 1.0 - max( 0.0, up ), 1.4 ) / ( 1.0 + t * 0.012 );
+  }
   // Dunst im Lichtkegel
   ${
     steps
@@ -151,7 +187,7 @@ void main() {
     vec3 q = eye + ray * t, toL;
     for ( int i = 0; i < nCone; i ++ ) haze += cCol[ i ].rgb * cone( i, q, toL );
   }
-  col += haze * len * ${(0.0035 / steps).toFixed(6)} * ( 1.0 - 0.6 * sight );`
+  col += haze * len * ${(0.0035 / steps).toFixed(6)} * ( 1.0 - 0.6 * sight ) * ( 1.0 + 45.0 * mist );`
       : ''
   }
   // Blendung: wer in eine Lampe schaut, sieht sie als Stern
@@ -179,6 +215,10 @@ export class Blackout {
   readonly keep = new THREE.Box3();
   /** Tunnel hinter dem Portal: x der Mündung, Mitte (z), Vorschub der Lampen (m), 1 = man fährt mit */
   readonly tunnel = new THREE.Vector4();
+  beams: Beam[] = [];
+  readonly moon = new THREE.Vector3(...MOON.plain);
+  /** Nebelnacht: Dichte je Meter */
+  mist = 0;
 
   /** Licht an einer Stelle, 1 = wie am hellen Tag; für Waffe und Arme, die der Durchgang nicht erreicht */
   at(p: THREE.Vector3, torch: boolean): number {
@@ -234,6 +274,11 @@ export class BlackoutPass extends Pass {
         keepMin: { value: new THREE.Vector3() },
         keepMax: { value: new THREE.Vector3() },
         tunnel: { value: new THREE.Vector4() },
+        moonlight: { value: new THREE.Vector3(...MOON.plain) },
+        mist: { value: 0 },
+        nBeam: { value: 0 },
+        beam: list(BLACKOUT.beams, () => new THREE.Vector4()),
+        beamC: list(BLACKOUT.beams, () => new THREE.Vector3()),
       },
     });
     this.fullscreenMaterial = this.m;
@@ -275,6 +320,14 @@ export class BlackoutPass extends Pass {
       u.keepMin.value.copy(s.keep.min);
       u.keepMax.value.copy(s.keep.max);
       u.tunnel.value.copy(s.tunnel);
+      u.moonlight.value.copy(s.moon);
+      u.mist.value = s.mist;
+      u.nBeam.value = Math.min(BLACKOUT.beams, s.beams.length);
+      for (let i = 0; i < u.nBeam.value; i++) {
+        const q = s.beams[i];
+        u.beam.value[i].set(q.x, q.z, q.y0, q.y1);
+        u.beamC.value[i].set(...q.c);
+      }
     }
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
     renderer.render(this.scene, this.camera);

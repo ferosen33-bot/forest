@@ -44,6 +44,7 @@ export class Horde {
   /** Schaden je Spieler an der Horde (Rundenauswertung) */
   readonly dealt = new Map<number, number>();
   nextId = 1;
+  onDeath?: (n: Npc, by: SimPlayer | null) => void;
 
   constructor(
     private readonly sim: Simulation,
@@ -172,6 +173,7 @@ export class Horde {
       }
       this.sound('zdie', n);
       this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: weapon, hs, wb: false, as: 0, npc: true });
+      this.onDeath?.(n, by);
     }
   }
 }

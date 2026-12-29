@@ -91,8 +91,11 @@ describe('Spielklänge', () => {
     for (const n of ['sea_loop', 'splash']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(hub);
     for (const n of ['case_drop', 'case_tick', 'case_lock', 'case_lid', 'case_find']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(crate);
     expect(statSync(join(PUB, hub)).size + statSync(join(PUB, crate)).size).toBeLessThan(1.2e6);
-    for (const n of ['cf_vault', 'cf_power', 'cf_horn', 'cf_arrive', 'cf_leave', 'cf_light', 'cf_loot']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(curfew);
-    expect(statSync(join(PUB, curfew)).size).toBeLessThan(0.8e6);
+    for (const n of [
+      ...['cf_vault', 'cf_power', 'cf_horn', 'cf_arrive', 'cf_leave', 'cf_light', 'cf_loot', 'cf_find0', 'cf_find4', 'cf_perfect', 'cf_clank', 'cf_secret', 'cf_thud', 'cf_siren', 'cf_restore'],
+      ...['cf_tube', 'cf_box', 'cf_stim', 'cf_sonar', 'cf_thermite', 'cf_scream', 'cf_act', 'cf_rise'],
+    ]) expect(SOUND_MANIFEST.clips[n].file, n).toBe(curfew);
+    expect(statSync(join(PUB, curfew)).size).toBeLessThan(1.8e6);
     const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => !lazy.includes(f)).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });

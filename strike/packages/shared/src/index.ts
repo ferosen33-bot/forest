@@ -40,6 +40,7 @@ export { Simulation, smokeLife, zombieSpeed, SOUND_RANGE } from './sim/Simulatio
 export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export * from './sim/curfew';
+export * from './sim/loot';
 export { CurfewMode } from './sim/modes/CurfewMode';
 export { ZE_GATE } from './sim/modes/zeGates';
 export { PracticeMode } from './sim/modes/PracticeMode';

@@ -75,7 +75,20 @@ const CURFEW_CLIP = {
   train: ['cf_arrive', 1, 11, 140, 0.2],
   leave: ['cf_leave', 1, 11, 140, 0.2],
   light: ['cf_light', 0.8, 1.2, 12, 0],
+  clank: ['cf_clank', 1, 3, 60, 0.3],
+  perfect: ['cf_perfect', 0.7, 2.4, 24, 0],
+  secret: ['cf_secret', 1, 3, 30, 0.1],
+  thud: ['cf_thud', 1.2, 14, 180, 0.5],
+  siren: ['cf_siren', 0.85, 7, 120, 0.4],
+  power: ['cf_restore', 1.15, 60, 400, 0.4],
+  tube: ['cf_tube', 1, 2.6, 32, 0.1],
+  lure: ['cf_box', 1.25, 4.5, 75, 0.35],
+  stim: ['cf_stim', 0.9, 1.6, 14, 0],
+  sonar: ['cf_sonar', 0.8, 3, 40, 0.3],
+  thermite: ['cf_thermite', 1.1, 5, 90, 0.4],
+  scream: ['cf_scream', 1.25, 9, 130, 0.6],
 } as const;
+export type CurfewSound = keyof typeof CURFEW_CLIP;
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
 const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop, sea: C.sea_loop };
@@ -1728,12 +1741,20 @@ export class AudioEngine {
 
   /** Geräusche der SPERRSTUNDE: Bohrer, Tresor, Beute, Stromausfall, Zug, Taschenlampe */
   private drillTurn = 0;
-  curfew(kind: keyof typeof CURFEW_CLIP, pos: Vec, own: boolean) {
+  curfew(kind: CurfewSound, pos: Vec, own: boolean, turn = 0) {
     const [clip, gain, ref, max, echo] = CURFEW_CLIP[kind];
-    const near = own && (kind === 'light' || kind === 'horn' || kind === 'leave');
+    const near = own && (kind === 'light' || kind === 'horn' || kind === 'leave' || kind === 'perfect' || kind === 'stim' || kind === 'sonar');
     // Stromausfall und Bahn kommen genau einmal: nie dem Stimmenlimit opfern
-    const once = kind === 'blackout' || kind === 'horn' || kind === 'train' || kind === 'leave';
-    this.play(clip, near ? null : pos, { gain: near && kind === 'horn' ? gain * 0.5 : gain, ref, max, echo, prio: once, ...(kind === 'drill' && { variant: this.drillTurn++ }) });
+    const once = kind === 'blackout' || kind === 'horn' || kind === 'train' || kind === 'leave' || kind === 'power' || kind === 'lure' || kind === 'thud';
+    this.play(clip, near ? null : pos, { gain: near && kind === 'horn' ? gain * 0.5 : gain, ref, max, echo, prio: once, ...(kind === 'drill' ? { variant: this.drillTurn++ } : kind === 'perfect' && { variant: turn }) });
+  }
+  /** Fund: je seltener, desto höher, länger und voller */
+  curfewFind(tier: number) {
+    this.play(`cf_find${Math.max(0, Math.min(4, tier))}`, null, { gain: 0.62 + tier * 0.07, bus: 'ui', prio: tier > 1 });
+  }
+  /** Ein Ereignis der Nacht beginnt · Aufstieg eines Infizierten, Rückkehr als Mensch */
+  curfewCue(kind: 'act' | 'rise') {
+    this.play(`cf_${kind}`, null, { gain: 0.6, bus: 'ui' });
   }
 
   alarm(pos: Vec | null) {

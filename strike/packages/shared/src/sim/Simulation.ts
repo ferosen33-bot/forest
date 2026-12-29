@@ -563,7 +563,7 @@ export class Simulation {
       p.light = !p.light;
       this.events.push({ e: 'snd', s: 'light', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: p.id });
     }
-    this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0);
+    this.mode.onUse(p, (cmd.buttons & BTN.USE) !== 0, cmd.buttons & ~p.lastButtons);
     // Schalter vor Waffen am Boden: Ein Tastendruck tut nur eins von beidem
     const pressed = this.controls.any && !p.action && !p.zclass && (cmd.buttons & ~p.lastButtons & BTN.USE) !== 0 && this.mode.canMove(p) && this.controls.press(this.eyePos(p), p.yaw, p.pitch, p.id);
     this.drops?.input(p, pressed ? cmd.buttons & ~BTN.USE : cmd.buttons);

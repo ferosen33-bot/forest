@@ -146,6 +146,8 @@ export interface SimOptions {
   botSkill?: number;
   /** Mit mode 'practice' auf einer Bombenmap: Granatenübung statt Bombenspiel */
   nades?: boolean;
+  /** SPERRSTUNDE: Lage der Nacht (Nummer in NIGHTS); sonst ausgelost */
+  night?: number;
   /** Deathmatch: Abschüsse bis zum Sieg (Standard FRAG.dmLimit) */
   fragLimit?: number;
   /** Serverseitiger Sichtbarkeitsfilter für Snapshots (Anti-Wallhack). Nur Bombenmodi, nur auf dem Server sinnvoll. */
@@ -165,7 +167,8 @@ export interface GameMode {
   onKill(killer: SimPlayer | null, victim: SimPlayer, weapon: string): void;
   /** Darf a dem Spieler v Schaden zufügen? */
   allowDamage(a: SimPlayer, v: SimPlayer): number;
-  onUse(p: SimPlayer, holding: boolean): void;
+  /** `pressed`: Tasten, die in diesem Schritt neu gedrückt wurden */
+  onUse(p: SimPlayer, holding: boolean, pressed?: number): void;
   /** Granate ist gezündet (für die Bots: was nach Angriff klingt) */
   onNade?(kind: GrenadeKind, pos: Vec3, owner: SimPlayer | null): void;
   /** Granate wurde geworfen */

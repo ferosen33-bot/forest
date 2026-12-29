@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, VoteState } from '@strike/shared';
+import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { HubView } from './hubPlay';
 import type { VoiceStatus } from '../net/voice';
@@ -191,8 +191,18 @@ export interface HudState {
   idleLeft: number;
   /** Zombie Escape: Nähe des nächsten Zombies 0 (weit) … 1 (direkt dran) – für Herzschlag und Warnrand */
   zNear: number;
-  /** SPERRSTUNDE: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug */
-  curfew: { squad: number; dark: boolean; light: boolean; ride: boolean } | null;
+  /** SPERRSTUNDE: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug, Lage der Nacht, Notstrom (Restzeit in s) */
+  curfew: { squad: number; dark: boolean; light: boolean; ride: boolean; night: number; power: number } | null;
+  /** Fundkarten der letzten Sekunden */
+  loot: LootCard[];
+}
+/** Was man gerade eingesteckt hat; `from` = woraus, `secret` = Geheimfach */
+export interface LootCard {
+  id: number;
+  items: number[];
+  from: UseKind | 7;
+  secret: boolean;
+  t: number;
 }
 
 export const initialHud = (): HudState => ({
@@ -272,6 +282,7 @@ export const initialHud = (): HudState => ({
   idleLeft: 0,
   zNear: 0,
   curfew: null,
+  loot: [],
 });
 
 export class HudStore {

@@ -342,17 +342,65 @@ export const SOUND_MANIFEST: {
       "slot": 1.98,
       "count": 2
     },
+    "cf_act": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 81.06,
+      "slot": 1.92,
+      "count": 1
+    },
     "cf_arrive": {
       "file": "sounds/fx_curfew.mp3",
       "start": 14.84,
       "slot": 9.62,
       "count": 1
     },
+    "cf_box": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 58.54,
+      "slot": 10.42,
+      "count": 1
+    },
+    "cf_clank": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 46.56,
+      "slot": 0.64,
+      "count": 2
+    },
     "cf_drill": {
       "file": "sounds/fx_curfew.mp3",
       "start": 0.0,
       "slot": 0.64,
       "count": 4
+    },
+    "cf_find0": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 34.4,
+      "slot": 0.78,
+      "count": 1
+    },
+    "cf_find1": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 35.18,
+      "slot": 1.02,
+      "count": 1
+    },
+    "cf_find2": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 36.2,
+      "slot": 1.52,
+      "count": 1
+    },
+    "cf_find3": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 37.72,
+      "slot": 2.32,
+      "count": 1
+    },
+    "cf_find4": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 40.04,
+      "slot": 3.42,
+      "count": 1
     },
     "cf_horn": {
       "file": "sounds/fx_curfew.mp3",
@@ -378,10 +426,76 @@ export const SOUND_MANIFEST: {
       "slot": 0.62,
       "count": 2
     },
+    "cf_perfect": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 43.46,
+      "slot": 0.62,
+      "count": 5
+    },
     "cf_power": {
       "file": "sounds/fx_curfew.mp3",
       "start": 6.4,
       "slot": 4.22,
+      "count": 1
+    },
+    "cf_restore": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 54.0,
+      "slot": 2.62,
+      "count": 1
+    },
+    "cf_rise": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 82.98,
+      "slot": 1.92,
+      "count": 1
+    },
+    "cf_scream": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 77.22,
+      "slot": 1.92,
+      "count": 2
+    },
+    "cf_secret": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 47.84,
+      "slot": 2.12,
+      "count": 1
+    },
+    "cf_siren": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 51.98,
+      "slot": 2.02,
+      "count": 1
+    },
+    "cf_sonar": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 72.58,
+      "slot": 2.02,
+      "count": 1
+    },
+    "cf_stim": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 68.96,
+      "slot": 3.62,
+      "count": 1
+    },
+    "cf_thermite": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 74.6,
+      "slot": 2.62,
+      "count": 1
+    },
+    "cf_thud": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 49.96,
+      "slot": 2.02,
+      "count": 1
+    },
+    "cf_tube": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 56.62,
+      "slot": 1.92,
       "count": 1
     },
     "cf_vault": {

@@ -18,6 +18,8 @@ export const BTN = {
   DROP: 1 << 12,
   /** Taschenlampe an/aus (SPERRSTUNDE) */
   LIGHT: 1 << 13,
+  /** Werkzeug benutzen, als Infizierter schreien (SPERRSTUNDE) */
+  GADGET: 1 << 14,
 } as const;
 
 /**
@@ -96,7 +98,7 @@ export function sanitizeCmd(raw: unknown): UserCmd | null {
   const click = Array.isArray(k) && k.length === 3 && k.every((v) => typeof v === 'number' && Number.isFinite(v)) ? (k as [number, number, number]) : null;
   return {
     seq,
-    buttons: buttons & 0x1fff,
+    buttons: buttons & 0x7fff,
     yaw: wrap(yaw),
     pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch)),
     viewTick,

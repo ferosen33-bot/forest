@@ -3,7 +3,7 @@
  * Positionsdaten werden auf Zentimeter quantisiert und als kompakte Arrays übertragen.
  */
 import type { Vec3 } from './math';
-import type { CurfewInfo, CurfewResult, CurfewSnap } from './sim/curfew';
+import type { ActId, CurfewInfo, CurfewResult, CurfewSnap, UseKind } from './sim/curfew';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
@@ -337,6 +337,11 @@ export type SimEvent =
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
   | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
   | { e: 'infect'; v: number; a: number }
+  /** SPERRSTUNDE: Beute genommen (p) · Fang (a hat v erwischt, n Kopfgeld) · wieder Mensch · Ereignis beginnt (s 0) oder endet */
+  | { e: 'loot'; p: number; i: number[]; k: UseKind | 7; s?: 1; x: number; y: number; z: number }
+  | { e: 'catch'; a: number; v: number; n: number }
+  | { e: 'reborn'; v: number }
+  | { e: 'act'; k: ActId; s: 0 | 1 | 2; x: number; y: number; z: number; q?: number; p?: number }
   | { e: 'door'; id: string; open: boolean }
   /** Scheibe i springt (1) oder bricht (2), getroffen bei x/y/z aus Richtung d */
   | { e: 'glass'; i: number; s: 1 | 2; x: number; y: number; z: number; d: [number, number, number] }
@@ -412,7 +417,19 @@ export type SoundId =
   | 'horn'
   | 'train'
   | 'leave'
-  | 'light';
+  | 'light'
+  | 'perfect'
+  | 'clank'
+  | 'secret'
+  | 'thud'
+  | 'siren'
+  | 'power'
+  | 'tube'
+  | 'lure'
+  | 'stim'
+  | 'sonar'
+  | 'thermite'
+  | 'scream';
 
 export interface RosterEntry {
   id: number;

@@ -641,6 +641,9 @@ export interface CurfewDef {
   entries: { name: string; at: SpawnPoint[] }[];
   /** Behälter: Mitte am Boden, Front in Richtung `yaw` (0 = +z) */
   boxes: { kind: 0 | 1 | 2; pos: Vec3; yaw: number }[];
+  /** Stellen, an denen ein Abwurf landen kann, und Rohrpost an Wänden (Mitte der Wandseite, Front in Richtung `yaw`) */
+  drops: Vec3[];
+  tubes: { pos: Vec3; yaw: number }[];
   /** Zug auf einem Gleis entlang der x-Achse: kommt aus dem Portal, hält, fährt dorthin zurück */
   train: {
     /** Mitte des Zuges beim Start (hinter dem Portal) und am Bahnsteig */
