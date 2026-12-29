@@ -1,6 +1,6 @@
 # Fortschritt – ehrlicher Stand
 
-Stand: 26.12.2026 · Branch `claude/festive-tesla-abmn6n`
+Stand: 29.12.2026 · Branch `claude/festive-tesla-abmn6n`
 
 ## Legende
 
@@ -416,6 +416,12 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 | Stand 28.12. – **Schärfere Modelle**: Große Modelle hatten nur 24–140 Bildpunkte je Meter (Wände und Böden 700–1000), weil sie aus dem `.glb`-Paket von Sketchfab stammten, das die Bilder auf 1024 verkleinert. 29 Modelle aus den Originalbildern neu umgewandelt (1536–3072 Bildpunkte Kantenlänge). Alle Modelle unter 315 Bildpunkten je Meter bekommen zusätzlich eine feine Oberfläche (`fineDetail`) | ✅ | Netze, Maße und Dreieckszahl vor und nach der Umwandlung verglichen: gleich. Beispiele: Straßenbahn 64 → 193, Dieselgenerator 88 → 265, Karussell 33 → 65 Bildpunkte je Meter; `surfaceDetail.test.ts` |
 | Stand 28.12. – **Gleisbett** (Ironworks, Last Train): echter Schotter mit abfallenden Flanken und Rand, der Stein für Stein ausläuft, rostige Schienen mit blankem Kopf, statt einer dunklen Platte mit gerader Kante (`ballastBed`) | ✅ | `surfaceDetail.test.ts` (Höhe unter der Schiene, Rand durchsichtig), Bilder angesehen |
 | Stand 28.12. – **Farbbilder der Modelle als WebP** (`tools/assets/webp_colors.py`): rund 10 MB weniger, damit die schärferen Modelle in die Grenze der Artefakt-Seite passen; Normalen und Rauheit bleiben JPEG | ✅ | Signal-Rausch-Abstand mindestens 35,8 dB (schlechtestes Bild); `packs.test.ts`, `assets.test.ts`, `figures.test.ts` |
+| Stand 28.12. – **Keine Sonnenstreifen an Raumkanten**: Die Schattenkarte zeichnete nur die Innenseiten der Mauern, dadurch fiel an fast jeder Raumkante ein rund 12 cm breiter heller Streifen herein. Feste Bauteile werfen Schatten jetzt mit der Außenseite, mit Abstand nach Neigung gegen Streifenmuster auf besonnten Wänden (`shadowCache.ts`) | ✅ | `performance.test.ts` „Mauern werfen Schatten mit der Außenseite“, Bilder aller Karten |
+| Stand 28.12. – **Pflanzen**: Hecken in Pflanzkübeln aus einzelnen Blättern statt eines grünen Quaders (`hedge.ts`); Salat im Gewächshaus auf Frostline ist dasselbe Modell wie auf Terrarium, als eigene kleine Datei (`tools/assets/split_plant.py`) | ✅ Hecke, 🔎 Salat | `surfaceDetail.test.ts` „Hecke im Pflanzkübel“, Bilder Dustfront und Frostline |
+| Stand 28.12. – **Frostline**: Treppenstufen aus dunklem Stahl heller, sie waren im Treppenhaus fast schwarz; der Eisbrecher hinter der Karte war eine überstrahlte weiße Fläche und hat jetzt Platten, Fenster, Reling und Rettungsboote (`plated` in `landmarks.ts`, gilt für alle Wahrzeichen) | 🔎 | Bilder |
+| Stand 28.12. – **Bahnhof und Banner**: Bogenfenster auf Last Train zeigen eine Halle hinter der Scheibe; bedruckte Banner sind von hinten lesbar statt spiegelverkehrt | 🔎 | Bilder Last Train und Outbreak |
+| Stand 28.12. – **Straßendetails nur auf der Straße**: Kanaldeckel, Öl und Reifenspuren lagen vereinzelt auf Deckungen und Schneewänden | ✅ | `decals.test.ts`, je Karte ein Test |
+| Stand 29.12. – **Schneller laden**: Hinter dem deckenden Ladebild wurde jedes Bild voll gezeichnet; fertige Dateien warteten darauf, und seit der Lader nur 16 Dateien zugleich holt, begann der nächste Download erst danach. Jetzt folgt auf jedes gezeichnete Bild eine Pause von der dreifachen Länge (`coverPace.ts`), die Grafikkarte übersetzt trotzdem schon Shader. Ohne Grafikkarte gemessen, gegen den Stand vom 26.12.: Dustfront Ultra 95–109 → 49–50 s, niedriges Profil 53–54 → 42 s, Insel 68–69 → 34 s. Auf einer echten Grafikkarte nicht gemessen | ✅ | `coverPace.test.ts` |
 
 ## Bots
 

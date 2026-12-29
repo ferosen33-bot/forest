@@ -59,13 +59,14 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
 /** Basis geladen, Maus gefangen: Man kann loslaufen */
 async function onIsland(page: Page) {
   await page.waitForSelector('[data-testid=hub]');
-  await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  // Ohne Grafikkarte lädt eine Insel allein rund 70 s; zeichnet daneben schon eine zweite, dauert es länger als 90 s
+  await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 180_000 });
   if (await page.evaluate(() => document.pointerLockElement === null)) await page.locator('.game-canvas').click();
   await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null), { timeout: 15_000 }).toBe(true);
 }
 
 test('Basis: anmelden, betreten, andere Spieler sehen, Geste, Chat, Karte, durch ein Tor ins Match und zurück', async ({ browser }) => {
-  test.setTimeout(480_000); // dreimal Insel und einmal Karte laden, zeitweise zwei Browser zugleich, ohne Grafikkarte
+  test.setTimeout(720_000); // dreimal Insel und einmal Karte laden, zeitweise zwei Browser zugleich, ohne Grafikkarte
   const open = async () => {
     const page = await (await browser.newContext()).newPage();
     await lowGraphics(page, { home: 'hub' });

@@ -125,6 +125,7 @@ import { onLateImages, setTextureDetail, whenLoaded } from './render/assets';
 import { installPackedNormals, packNewMap } from './render/texPack';
 import { installOneArm } from './render/armMap';
 import { brass, shell } from './render/casings';
+import { CoverPace } from './render/coverPace';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
 import { preloadCharacters, preloadEmotes, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
@@ -502,6 +503,7 @@ export class Game {
     this.mapLoadToken++;
     this.loadMs = -performance.now();
     this.hud.set({ loading: true, loadShare: 0 });
+    this.coverPace.reset();
     onLateImages(null);
     packNewMap();
     // Altes aufräumen
@@ -2061,6 +2063,7 @@ export class Game {
     L.fresh = false;
   }
 
+  private readonly coverPace = new CoverPace();
   /** Rechenzeiten des letzten Bildes (Leistungstest) */
   private work = { cpu: 0, sim: 0, draw: 0 };
 
@@ -2121,7 +2124,7 @@ export class Game {
     const refl = this.mapR.reflection,
       show = this.mapR.hub?.show;
     const t2 = performance.now();
-    if (!this.resting || this.redraw-- > 0 || this.hud.get().loading) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    if (this.hud.get().loading ? this.coverPace.next(now, rawMs) : !this.resting || this.redraw-- > 0) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
     const t3 = performance.now();
     this.updateHud(now);
     this.work = { cpu: performance.now() - t0, sim: t1 - t0, draw: t3 - t2 };
