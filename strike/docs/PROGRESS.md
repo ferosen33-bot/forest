@@ -19,7 +19,7 @@ Stand: 29.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | `npm test` (Vitest) | 1409 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL in einem Lauf (29.12., mit SPERRSTUNDE) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 11/11 bestanden (29.12.) |
 | Produktionsstart (`npm start`, `WORKERS=auto`, PostgreSQL, 4 Kerne) | 3 Arbeitsprozesse bereit, Zombie-Raum mit 10 Testspielern, danach mit SIGTERM geordnet beendet, kein Prozess übrig (26.12.). Das `Dockerfile` ist mit diesem Stand nicht neu gebaut; Sicherung, Einspielen und Datenbank-Neustart liefen im Compose-Aufbau mit einem Test-Image aus fertig gebauten Teilen (26.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 26/26 bestanden in einem Lauf (29.12., 30,5 min, ein Arbeitsprozess, mit neuen Skins und Raumklang) |
+| `npm run test:e2e` (Playwright, Chromium) | 27/27 bestanden in einem Lauf (29.12., 30,0 min, ein Arbeitsprozess, mit SPERRSTUNDE) |
 | `npm test` in `desktop/` | 11/11 bestanden (28.12.) |
 | Windows-Programm, Selbsttest | Echte `.exe` auf einem Windows-Rechner von GitHub Actions gestartet, Insel geladen, keine fehlenden Dateien (26.12., ohne Grafikkarte). Als Linux-Programm zusätzlich mit eigenem Spielserver: Gast-Anmeldung und Online-Insel (26.12.). Mit echtem Steam nicht geprüft, nur mit einem nachgebauten Gegenstück |
 | Insel und Kisten im gepackten Offline-Bau | Hinweis, Titelbild, Insel, Karte, Depot, Kiste geöffnet; Matches auf Neon, Outbreak, Frostline und Terrarium gestartet: keine Fehler, keine fehlenden Dateien (26.12., Inhaltsrichtlinie des Artefakts) |
