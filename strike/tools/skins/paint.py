@@ -905,6 +905,9 @@ def lit(p, light=(-0.45, -0.55, 0.7)):
     return np.clip(out, 0, 1) ** (1 / 2.2)
 
 
+# Stoffe und Leder leben von feinen Poren und Fäden: Relief in voller Auflösung
+FINE = {'leather', 'nylon', 'twill', 'weave'}
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     show = args.pop(args.index('--schau') + 1) if '--schau' in args else None
@@ -913,7 +916,7 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     for name in args or P:
         p = P[name]()
-        p.save(os.path.join(out, name + '.webp'))
+        p.save(os.path.join(out, name + '.webp'), fine=name in FINE)
         if show:
             from PIL import Image
 

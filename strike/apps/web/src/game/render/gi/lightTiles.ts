@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fromBase64, GI_CELL_Y, type GiData, type GiFile } from './format';
+import { fromText } from '../bytes';
+import { GI_CELL_Y, type GiData, type GiFile } from './format';
 import { decodeTable, TILE, TILE_FRONT, TILE_LAYER, TILE_NEAR, TILE_PITCH, TILE_TEX, tileDim, type TileTable } from './tiles';
 
 /**
@@ -109,8 +110,8 @@ export interface LightTiles {
 /** Liest die Kacheln einer Map; null, wenn keine dabei sind oder sie zu einem anderen Stand gehören */
 export async function readLightTiles(file: GiFile, g: GiData): Promise<LightTiles | null> {
   if (!file.tiles || !file.light || file.lit !== g.hash) return null;
-  const table = decodeTable(fromBase64(file.tiles), tileDim(g, GI_CELL_Y));
-  return layoutTiles(table, await decodeImage(fromBase64(file.light)));
+  const table = decodeTable(fromText(file.tiles), tileDim(g, GI_CELL_Y));
+  return layoutTiles(table, await decodeImage(fromText(file.light)));
 }
 
 /** Macht die Kacheln einer Map für alle Materialien gültig; null = keine */

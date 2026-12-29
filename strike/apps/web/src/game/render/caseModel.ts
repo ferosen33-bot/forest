@@ -23,6 +23,8 @@ export interface CaseModel {
 const LOOK: Record<CaseId, { shell: string | null; color: number; rough: number; metal: number; inlay: string; trim: number; trimRough: number }> = {
   harbor: { shell: 'walnut', color: 0x8a8a8a, rough: 0.5, metal: 0, inlay: 'seigaiha', trim: 0xb98a45, trimRough: 0.3 },
   night: { shell: 'twill', color: 0x8a8a8a, rough: 0.4, metal: 0.2, inlay: 'graffiti', trim: 0x9a9fb4, trimRough: 0.3 },
+  gallery: { shell: 'dragon', color: 0x8a8a8a, rough: 0.3, metal: 0.4, inlay: 'wave', trim: 0xd9ab4a, trimRough: 0.22 },
+  storm: { shell: 'forged', color: 0x8a8a8a, rough: 0.3, metal: 0.4, inlay: 'lightning', trim: 0x8fb4c8, trimRough: 0.2 },
   quarantine: { shell: null, color: 0x3d4a3c, rough: 0.62, metal: 0.1, inlay: 'hazard', trim: 0x9aa3a0, trimRough: 0.38 },
 };
 

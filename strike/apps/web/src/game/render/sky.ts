@@ -1,3 +1,4 @@
+import { fromText } from './bytes';
 import * as THREE from 'three';
 import type { ThemeDef } from './themes';
 import { track } from './assets';
@@ -88,7 +89,7 @@ export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
 
 /** Umgebungslicht (PMREM) aus dem kleinen HDR-Bild des Himmels. */
 /**
- * Lädt das Umgebungslicht (256×128, RGBE wie Radiance-HDR, als JSON/Base64 – siehe tools/assets/fetch_assets.py)
+ * Lädt das Umgebungslicht (256×128, RGBE wie Radiance-HDR, als Text in JSON – siehe tools/assets/fetch_assets.py)
  * und filtert es per PMREM für PBR-Reflexionen/Ambientlicht.
  */
 export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: string): Promise<THREE.Texture> {
@@ -97,15 +98,15 @@ export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: strin
     getJson<{ format: string; width: number; height: number; data: string }>(path)
       .then((j) => {
         if (j.format !== 'rgbe') throw new Error('unbekanntes Format');
-        const bin = atob(j.data);
+        const bin = fromText(j.data);
         const n = j.width * j.height;
         const px = new Uint16Array(n * 4);
         for (let i = 0; i < n; i++) {
-          const e = bin.charCodeAt(i * 4 + 3);
+          const e = bin[i * 4 + 3];
           const f = e > 0 ? Math.pow(2, e - 136) : 0;
-          px[i * 4] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4) * f);
-          px[i * 4 + 1] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4 + 1) * f);
-          px[i * 4 + 2] = THREE.DataUtils.toHalfFloat(bin.charCodeAt(i * 4 + 2) * f);
+          px[i * 4] = THREE.DataUtils.toHalfFloat(bin[i * 4] * f);
+          px[i * 4 + 1] = THREE.DataUtils.toHalfFloat(bin[i * 4 + 1] * f);
+          px[i * 4 + 2] = THREE.DataUtils.toHalfFloat(bin[i * 4 + 2] * f);
           px[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
         }
         const tex = new THREE.DataTexture(px, j.width, j.height, THREE.RGBAFormat, THREE.HalfFloatType);

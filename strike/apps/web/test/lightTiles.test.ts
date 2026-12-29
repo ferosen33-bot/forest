@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getMap, MAPS } from '@strike/shared';
-import { decodeGi, fromBase64, fromFile, GI_CELL_Y, giHash, type GiData, type GiFile } from '../src/game/render/gi/format';
+import { fromText } from '../src/game/render/bytes';
+import { decodeGi, fromFile, GI_CELL_Y, giHash, type GiData, type GiFile } from '../src/game/render/gi/format';
 import { layoutTiles } from '../src/game/render/gi/lightTiles';
 import { decodeTable, encodeTable, packRatio, TILE, TILE_FRONT, TILE_LAYER, TILE_SLOTS, TILES_PER_LAYER, tileDim, tileSlot, unpackRatio, type TileTable } from '../src/game/render/gi/tiles';
 import { installGiShaders } from '../src/game/render/gi/volume';
@@ -42,11 +43,11 @@ describe('Feines Licht auf Wänden und Böden', () => {
       map = getMap(id),
       g = decodeGi(fromFile(f));
     expect(f.lit).toBe(giHash(map));
-    const t = decodeTable(fromBase64(f.tiles!), tileDim(g, GI_CELL_Y));
+    const t = decodeTable(fromText(f.tiles!), tileDim(g, GI_CELL_Y));
     let max = 0;
     for (const v of t.tile) max = Math.max(max, v);
     expect(max).toBe(t.count);
-    expect(jpegSize(fromBase64(f.light!))).toEqual([TILE_LAYER, TILE_LAYER * Math.ceil(t.count / TILES_PER_LAYER)]);
+    expect(jpegSize(fromText(f.light!))).toEqual([TILE_LAYER, TILE_LAYER * Math.ceil(t.count / TILES_PER_LAYER)]);
     // fast jede größere Bodenfläche unter freien Messpunkten hat ihre Kachel
     let floors = 0,
       hit = 0;

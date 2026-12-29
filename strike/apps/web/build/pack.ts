@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { join, resolve } from 'node:path';
 import { getMap, MAPS } from '@strike/shared';
 import { propsFor } from '../src/game/render/props';
+import { fromText, toDense } from '../src/game/render/bytes';
 import type { Pack } from '../src/game/render/packCodec';
 import { BIG, imageType, packModel, type Gltf } from './packModel';
 
@@ -87,6 +88,14 @@ for (const f of drop) {
   if (!f.endsWith('.json')) before += statSync(join(assets, f)).size;
   rmSync(join(assets, f));
 }
+// Licht, Himmel und Bergketten: dieselben Bytes in der dichteren Schreibweise
+for (const dir of ['gi', 'sky', 'backdrop'])
+  for (const f of readdirSync(join(assets, dir)).filter((f) => f.endsWith('.json'))) {
+    const j = JSON.parse(readFileSync(join(assets, dir, f), 'utf8')) as Record<string, unknown>;
+    for (const k of ['data', 'tiles', 'light', 'heights']) if (typeof j[k] === 'string' && (j[k] as string)[0] !== '~') j[k] = toDense(fromText(j[k] as string));
+    writeFileSync(join(assets, dir, f), JSON.stringify(j));
+  }
+
 const html = join(out, 'index.html'), page = readFileSync(html, 'utf8'), mark = '<script type="module"';
 if (!page.includes(mark)) throw new Error('index.html ohne Einstiegsskript');
 writeFileSync(html, page.replace(mark, `<script>globalThis.__strikePacks = ${JSON.stringify(index)}</script>\n    ${mark}`));

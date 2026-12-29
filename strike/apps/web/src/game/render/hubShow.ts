@@ -34,20 +34,21 @@ export interface Framed {
 }
 export const PIC_ASPECT = 384 / 240;
 export const FRAMED: Framed[] = (() => {
-  const skins = byRarity('skin'),
-    out: Framed[] = [];
+  const out: Framed[] = [];
+  const pick = (...paints: string[]) => paints.map((p) => itemOf(`p_${p}`)!);
   const row = (items: Item[], x: number, side: 1 | -1, y: number, w: number) => items.forEach((item, i) => out.push({ item, x, y, z: -6.5 + i * 2.75, side, w }));
-  row(skins.slice(0, 3), -11.5, 1, 1.95, 2.1);
-  row(skins.slice(3, 6), -4.27, -1, 1.95, 2.1);
-  row(skins.slice(6, 9), -3.73, 1, 1.95, 2.1);
-  row(skins.slice(9, 12), 3.73, -1, 1.95, 2.1);
+  // Seltene Lacke aus allen Kisten, je Wand gemischt
+  row(pick('jelly', 'prototype', 'wave'), -11.5, 1, 1.95, 2.1);
+  row(pick('lightning', 'koi', 'vanitas'), -4.27, -1, 1.95, 2.1);
+  row(pick('neontiger', 'irises', 'emerald'), -3.73, 1, 1.95, 2.1);
+  row(pick('synth', 'redstorm', 'prisma'), 3.73, -1, 1.95, 2.1);
   row(byRarity('outfit').slice(0, 3), 4.27, 1, 2.85, 1.7);
   row(byRarity('glove').slice(0, 3), 11.5, -1, 2.85, 1.7);
   return out;
 })();
 
 /** Schaufenster: [x, Waffe, Lack]; dazu zwei Puppen [x, Seite, Aussehen, Kleidung] */
-export const WINDOW_GUNS = [[-10.8, 'awm', 'p_koi'], [-5.2, 'ak', 'p_magma'], [-2.8, 'm4', 'p_prisma'], [2.8, 'marksman', 'p_kintsugi']] as const;
+export const WINDOW_GUNS = [[-10.8, 'awm', 'p_wave'], [-5.2, 'ak', 'p_vanitas'], [-2.8, 'm4', 'p_lightning'], [2.8, 'awm', 'p_jelly']] as const;
 export const WINDOW_FIGURES = [[5.2, 'aegis', 1, 'o_seigaiha', 'g_serpent'], [10.8, 'raven', 2, 'o_leaves', 'g_leather']] as const;
 export const WINDOW_Z = 8.4;
 
@@ -129,14 +130,16 @@ export class HubShow {
   private w = new THREE.Vector3();
 
   private async load(full: boolean) {
-    await Promise.all([preloadWeaponModels(), ...CASES.map((c) => loadCase(c.id, full))]);
+    // Kisten in halber Auflösung: Von den großen Lackbildern bleibt nur eine feste Zahl im Speicher (`KEEP` in paints.ts)
+    await Promise.all([preloadWeaponModels(), ...CASES.map((c) => loadCase(c.id, false))]);
     if (this.gone) return;
     this.weapons();
-    // Drei Kisten auf dem Teller, Schlösser nach außen
+    // Fünf Kisten auf dem Teller, Schlösser nach außen
     CASES.forEach((c, i) => {
-      const m = buildCase(c.id, full),
-        a = (i * 2 * PI) / 3;
-      m.root.position.set(Math.sin(a) * 0.72, 0.5, Math.cos(a) * 0.72);
+      const m = buildCase(c.id, false),
+        a = (i * 2 * PI) / CASES.length;
+      m.root.position.set(Math.sin(a) * 0.9, 0.5, Math.cos(a) * 0.9);
+      m.root.scale.setScalar(0.8);
       m.root.rotation.y = a;
       m.light(c.color, 1.6);
       this.cases.push(m);

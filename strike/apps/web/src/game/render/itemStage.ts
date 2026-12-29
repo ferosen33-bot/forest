@@ -26,10 +26,16 @@ const SHOWN_ON: Record<string, string> = {
   digital: 'm4', walnut: 'ak', temper: 'magnum', seigaiha: 'falcon', damascus: 'knife', sakura: 'm4', baroque: 'ak', koi: 'awm',
   knurl: 'vector45', dune: 'marksman', circuit: 'tempest', halftone: 'mako', graffiti: 'ak', nebula: 'awm', prisma: 'm4',
   leaves: 'scout', nylon: 'wasp', twill: 'falcon', serpent: 'mako', frost: 'awm', kintsugi: 'marksman', magma: 'ak', opal: 'tempest', prototype: 'm4',
+  bluesteel: 'scout', emerald: 'falcon', coral: 'wasp', bluefire: 'tempest', redstorm: 'awm',
+  thief: 'mako', fuji: 'ak', lilies: 'mako', dragon: 'm4', lion: 'ak', vanitas: 'ak', durer: 'awm', cypress: 'm4', irises: 'm4', wave: 'awm',
+  splinter: 'm4', forged: 'vector45', contour: 'scout', pour: 'mako', clockwork: 'ak', flames: 'ak', coldflame: 'breacher', neontiger: 'm4', lightning: 'ak',
+  aurora: 'falcon', raden: 'tempest', synth: 'marksman', jelly: 'awm',
 };
+/** Wer die Kleidung einer Kiste vorführt */
+const SHOWN_BY: Record<CaseId, LookSide> = { harbor: 1, night: 2, quarantine: 3, gallery: 2, storm: 1 };
 export const shownOn = (paint: string) => SHOWN_ON[paint] ?? 'ak';
 export const showItem = (i: Item): Show =>
-  i.kind === 'skin' ? { kind: 'weapon', weapon: shownOn(i.paint), skin: i.id } : i.kind === 'glove' ? { kind: 'glove', glove: i.id } : { kind: 'figure', team: i.case === 'harbor' ? 1 : i.case === 'night' ? 2 : 3, look: 0, wear: { outfit: i.id } };
+  i.kind === 'skin' ? { kind: 'weapon', weapon: shownOn(i.paint), skin: i.id } : i.kind === 'glove' ? { kind: 'glove', glove: i.id } : { kind: 'figure', team: SHOWN_BY[i.case], look: 0, wear: { outfit: i.id } };
 
 const KINDS = { 1: 'raven', 2: 'aegis', 3: 'survivor' } as const;
 const figureName = (team: LookSide, look: number) => `${KINDS[team]}${look ? look + 1 : ''}` as Figure;

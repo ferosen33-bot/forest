@@ -1,6 +1,6 @@
 """Werkzeuge für die Lackbilder der Skins: nahtlose Muster, Vektorzeichnung mit Umlauf, Höhe → Normale.
 
-Alles entsteht hier aus Formeln und Zufallszahlen mit festem Startwert; es fließen keine fremden Bilder ein.
+Hier entsteht alles aus Formeln und Zufallszahlen mit festem Startwert. Lacke nach gemeinfreien Kunstwerken: art.py.
 """
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -197,10 +197,28 @@ class Paint:
         self.n = normal(height, bump) if height is not None else (np.zeros((H, W)), np.zeros((H, W)))
         self.rough, self.metal, self.glow, self.film = (np.clip(full(a), 0, 1) for a in (rough, metal, glow, film))
 
-    def save(self, path, quality=82):
-        """Drei Bilder untereinander: Farbe | Normale xy, Rauheit | Metall, Leuchten, Schiller"""
+    def shift(self, x, y):
+        """Punkt (x, y) an den Ursprung der Kachel schieben"""
+        roll = lambda a: np.roll(a, (-int(y * H), -int(x * H)), (0, 1))
+        self.color, self.n = roll(self.color), tuple(roll(a) for a in self.n)
+        self.rough, self.metal, self.glow, self.film = (roll(a) for a in (self.rough, self.metal, self.glow, self.film))
+
+    def save(self, path, quality=82, fine=False):
+        """Oben die Farbe, darunter nebeneinander in halber Auflösung: Normale xy, Rauheit | Metall, Leuchten, Schiller.
+
+        `fine`: drei volle Bilder untereinander, für Stoffe und Leder, deren Reiz im feinen Relief liegt."""
         nx, ny = self.n
-        im = np.concatenate([self.color, np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, self.rough], -1), np.stack([self.metal, self.glow, self.film], -1)], 0)
+        rel, dat = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, self.rough], -1), np.stack([self.metal, self.glow, self.film], -1)
+        if fine:
+            im = np.concatenate([self.color, rel, dat], 0)
+        else:
+            half = lambda a: a.reshape(H // 2, 2, W // 2, 2, 3).mean((1, 3))
+            # Mitteln macht das Relief flacher: auf die alte Stärke zurückbringen
+            low = half(rel)
+            tilt = lambda a: float(np.sqrt(((a[..., :2] - 0.5) ** 2).mean()) + 1e-6)
+            gain = min(1.35, tilt(rel) / tilt(low))
+            low[..., :2] = (low[..., :2] - 0.5) * gain + 0.5
+            im = np.concatenate([self.color, np.concatenate([low, half(dat)], 1)], 0)
         Image.fromarray((np.clip(im, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, 'WEBP', quality=quality, method=6)
 
 

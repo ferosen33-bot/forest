@@ -1,6 +1,7 @@
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PATIENT, assetUrl, getJson, retry } from './download';
-import { fromBase64, unpackModel, type Pack, type PackedModel } from './packCodec';
+import { fromText } from './bytes';
+import { unpackModel, type Pack, type PackedModel } from './packCodec';
 
 /**
  * Modelle laden: im fertigen Build aus Paketen (`build/pack.ts` trägt in `index.html` ein, welche Datei wo steckt), sonst
@@ -65,7 +66,7 @@ export async function loadModel(loader: GLTFLoader, path: string) {
     gltf = await getJson(path);
     const b0 = gltf.buffers?.[0], uri = /^data:[^;]*;base64,/.exec(b0?.uri ?? '');
     if (!b0?.uri || !uri) throw new Error('glTF ohne eingebetteten Puffer');
-    bin = fromBase64(b0.uri.slice(uri[0].length));
+    bin = fromText(b0.uri.slice(uri[0].length));
     delete b0.uri;
   }
   steadyImages(loader);

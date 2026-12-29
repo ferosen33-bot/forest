@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  addSupply, CASE_POINTS, CASES, craftItem, emptyCareer, itemOf, ITEMS, newSupply, oddsOf, openCase, ownedSkins, ownedWear, PITY, RARITIES, RARITY_BY_ID, sanitizeWear, SKIN_BY_ID, supplyGain, unlocked, type Supply,
+  addSupply, CASE_POINTS, CASES, craftItem, emptyCareer, itemOf, ITEMS, newSupply, oddsOf, openCase, ownedSkins, ownedWear, paintFileOf, PITY, RARITIES, RARITY_BY_ID, sanitizeWear, SKIN_BY_ID, supplyGain, unlocked, type Supply,
 } from '../src';
 
 /** Gleichmäßige, wiederholbare Zufallszahlen (mulberry32) */
@@ -21,7 +21,7 @@ describe('Gegenstände und Kisten', () => {
     expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length);
     for (const c of CASES) for (const r of RARITIES) expect(ITEMS.some((i) => i.case === c.id && i.rarity === r.id), `${c.id}/${r.id}`).toBe(true);
     for (const i of ITEMS) {
-      expect(existsSync(new URL(`../../../apps/web/public/assets/paint/${i.paint}.webp`, import.meta.url)), i.paint).toBe(true);
+      expect(existsSync(new URL(`../../../apps/web/public/assets/paint/${paintFileOf(i.paint)}.webp`, import.meta.url)), i.paint).toBe(true);
       expect(i.kind === 'skin').toBe(!!SKIN_BY_ID[i.id]);
     }
     expect(RARITIES.reduce((a, r) => a + r.odds, 0)).toBe(10_000);
@@ -29,14 +29,14 @@ describe('Gegenstände und Kisten', () => {
     for (const r of RARITIES) expect(r.craft).toBeGreaterThan(r.shards * 2);
   });
 
-  it('gezogen wird mit den angezeigten Chancen (200.000 Kisten)', () => {
+  it('gezogen wird mit den angezeigten Chancen (300.000 Kisten)', () => {
     const rnd = seeded(7),
-      n = 200_000;
+      n = 300_000;
     const got: Record<string, number> = {};
     for (let i = 0; i < n; i++) {
-      const r = openCase(rich(), new Set(), CASES[i % 3].id, rnd)!;
+      const r = openCase(rich(), new Set(), CASES[i % CASES.length].id, rnd)!;
       const item = itemOf(r.drop.item)!;
-      expect(item.case).toBe(CASES[i % 3].id);
+      expect(item.case).toBe(CASES[i % CASES.length].id);
       got[item.rarity] = (got[item.rarity] ?? 0) + 1;
     }
     oddsOf(0).forEach((o, i) => expect(Math.abs(got[RARITIES[i].id] / n - o / 10_000), RARITIES[i].id).toBeLessThan(0.004));

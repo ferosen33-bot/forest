@@ -161,6 +161,29 @@ Textur-Atlas zusammengefasst, Schriftzüge auf der Rauchgranate entfernt.
 
 Die Waffennamen im Spiel sind fiktiv; die Autoren stehen in keiner Verbindung zu diesem Projekt.
 
+## Lacke nach Gemälden, Drucken und Stoffen – gemeinfreie Werke (CC0)
+
+Zwölf Lacke der Galeriekiste (`assets/paint/`) sind aus Fotos gemeinfreier Kunstwerke gemacht. Beide Museen geben diese Fotos unter **CC0** frei
+(Met Open Access, Cleveland Museum of Art Open Access):
+
+| Im Spiel | Werk | Künstler, Zeit | Museum und Seite |
+|---|---|---|---|
+| Die große Welle, Gischt | Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei) | Katsushika Hokusai, ca. 1830–32 | The Metropolitan Museum of Art: https://www.metmuseum.org/art/collection/search/45434 |
+| Roter Fuji | South Wind, Clear Sky, from Thirty-Six Views of Mount Fuji | Katsushika Hokusai (Japanese, 1760–1849), early 1830s | Cleveland Museum of Art: https://clevelandart.org/art/1930.189 |
+| Zypressen | Wheat Field with Cypresses | Vincent van Gogh, 1889 | The Metropolitan Museum of Art: https://www.metmuseum.org/art/collection/search/436535 |
+| Ritter, Tod und Teufel | Knight, Death, and the Devil | Albrecht Dürer, 1513 | The Metropolitan Museum of Art: https://www.metmuseum.org/art/collection/search/336223 |
+| Vanitas | Still Life with a Skull and a Writing Quill | Pieter Claesz, 1628 | The Metropolitan Museum of Art: https://www.metmuseum.org/art/collection/search/435904 |
+| Einhornwald | The Unicorn Rests in a Garden (from the Unicorn Tapestries) | unbekannt, 1495–1505 | The Metropolitan Museum of Art: https://www.metmuseum.org/art/collection/search/467642 |
+| Goldene Iris, Irisgriff | Irises | Watanabe Shikō (Japanese, 1683–1755), early-mid 1700s | Cleveland Museum of Art: https://clevelandart.org/art/1954.603 |
+| Tuschedrache | Dragon and Tiger | Sesson Shūkei (Japanese, c. 1492–c. 1577), c. 1546–56 | Cleveland Museum of Art: https://clevelandart.org/art/1959.136.1 |
+| Löwentanz, Löwenpranke | Lions and Tigers in Peony and Bamboo | Yamaguchi Sekkei (Japanese, 1644–1732), 1668 | Cleveland Museum of Art: https://clevelandart.org/art/1972.10.1 |
+| Seerosen | Water Lilies (Agapanthus) | Claude Monet (French, 1840–1926), c. 1915–26 | Cleveland Museum of Art: https://clevelandart.org/art/1960.81 |
+| Erdbeerdieb, Singdrossel | Strawberry Thief | William Morris (British, 1834–1896), c 1936 | Cleveland Museum of Art: https://clevelandart.org/art/1937.696 |
+| Geißblatt | Honeysuckle | William Morris (British, 1834–1896), Early 20th century | Cleveland Museum of Art: https://clevelandart.org/art/1937.697 |
+
+**Änderungen** (`tools/skins/art.py`): Ausschnitt gewählt, zu einer nahtlosen Kachel gemacht, Farben verstärkt; Relief, Glanz und Metall (Blattgold, Email,
+Kupfer, Stahlstich, Leinen, Lack) sind errechnet. Alle anderen Lacke sind selbst gezeichnet (`tools/skins/paint.py`, `storm.py`).
+
 ## Map-Props – Poly Haven (CC0) und Sketchfab-Autoren (CC BY 4.0)
 
 Konvertiert mit `tools/assets/convert_props.mjs` (Ursprung unten mittig, ein Material, JPEG-Texturen,

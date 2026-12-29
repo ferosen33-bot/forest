@@ -1,3 +1,4 @@
+import { fromText } from './bytes';
 import * as THREE from 'three';
 import { track } from './assets';
 import { getImage, getJson } from './download';
@@ -232,11 +233,10 @@ export interface MountainFile {
   r1: number;
   /** Richtung, in der die Kette für das Wahrzeichen niedrig bleibt */
   open: number | null;
-  /** Höhen in Zentimetern (Int16, Base64), Ring für Ring von innen nach außen */
+  /** Höhen in Zentimetern (Int16, als Text: `bytes.ts`), Ring für Ring von innen nach außen */
   heights: string;
 }
 
-const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 /** In so viele Stücke zerfällt der Ring, damit nur der Teil im Blickfeld gezeichnet wird */
 const SECTORS = 8;
 
@@ -278,7 +278,7 @@ export async function loadMountains(mapId: string, o: { cx: number; cz: number; 
     track(getImage(image), image).then((img) => new THREE.Texture(img)),
   ]);
   map.needsUpdate = true;
-  const h = new Int16Array(bytes(f.heights).buffer);
+  const h = new Int16Array(fromText(f.heights).buffer);
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;

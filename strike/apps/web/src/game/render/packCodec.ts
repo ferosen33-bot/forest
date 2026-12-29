@@ -1,10 +1,12 @@
+import { fromText } from './bytes';
+
 /**
  * Pakete für den fertigen Build: mehrere Modelle in einer JSON-Datei, geschrieben von `build/pack.ts`, gelesen von
  * `packs.ts`. Warum: Der Ablageort der Offline-Fassung nimmt höchstens 512 Dateien an, und die glTF-Dateien in `public/`
  * tragen ihre Daten als Base64-Text (ein Drittel mehr Umfang).
  *
  * Geometrie wird je Abschnitt umsortiert (Differenz zum vorigen Eckpunkt, dann nach Bytestelle getrennt) und mit Deflate
- * gepackt; kleine Bilder hängen ungepackt dahinter. Entpackt entsteht derselbe Puffer wie in der glTF-Datei.
+ * gepackt; kleine Bilder hängen ungepackt dahinter. Beides steht als dichter Text in der JSON-Datei (`bytes.ts`). Entpackt entsteht derselbe Puffer wie in der glTF-Datei.
  */
 export interface PackedModel {
   /** glTF ohne Puffer; seine Ansichten zeigen in Geometrie + Bilder */
@@ -13,9 +15,9 @@ export interface PackedModel {
   size: number;
   /** Abschnitte in Reihenfolge: Bytes je Wert (0 = unverändert), Werte je Eckpunkt, Länge in Bytes */
   views: [cs: number, per: number, len: number][];
-  /** Geometrie: gefiltert, Deflate (zlib), Base64 */
+  /** Geometrie: gefiltert, Deflate (zlib), dichter Text (`bytes.ts`) */
   geo: string;
-  /** Bilder, aneinandergehängt, Base64 */
+  /** Bilder, aneinandergehängt, dichter Text */
   img: string;
 }
 export type Pack = Record<string, PackedModel>;
@@ -54,14 +56,6 @@ export function unfilter(src: Uint8Array, at: number, len: number, cs: number, p
   }
 }
 
-export function fromBase64(s: string): Uint8Array<ArrayBuffer> {
-  const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> }).fromBase64;
-  if (native) return native.call(Uint8Array, s);
-  const t = atob(s), u = new Uint8Array(t.length);
-  for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
-  return u;
-}
-
 async function inflate(z: Uint8Array<ArrayBuffer>, size: number): Promise<Uint8Array> {
   const r = new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const out = new Uint8Array(size);
@@ -78,9 +72,9 @@ async function inflate(z: Uint8Array<ArrayBuffer>, size: number): Promise<Uint8A
 
 /** Geometrie und Bilder eines Modells, so wie sie im Puffer der glTF-Datei lägen */
 export async function unpackModel(m: PackedModel): Promise<Uint8Array<ArrayBuffer>> {
-  const img = fromBase64(m.img), out = new Uint8Array(m.size + img.length);
+  const img = fromText(m.img), out = new Uint8Array(m.size + img.length);
   if (m.size) {
-    const raw = await inflate(fromBase64(m.geo), m.size);
+    const raw = await inflate(fromText(m.geo), m.size);
     let at = 0;
     for (const [cs, per, len] of m.views) {
       unfilter(raw, at, len, cs, per, out);

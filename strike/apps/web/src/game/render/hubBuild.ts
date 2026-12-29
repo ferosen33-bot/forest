@@ -45,7 +45,9 @@ const rgb = (c: Col): [number, number, number] => (typeof c === 'number' ? (new 
 export function label(c: Ctx, s: string, x: number, y: number, z: number, h: number, color: Col = 0xffffff, k = 1.6, o: { yaw?: number; align?: -1 | 0 | 1; px?: number; weight?: number; tilt?: number } = {}): number {
   const t = c.ink.text(s, o.px ?? 88, { weight: o.weight });
   const w = h * t.aspect;
-  quad(c, t.cell, x - ((o.align ?? 0) * w) / 2, y, z, w, h, color, k, o.yaw ?? 0, o.tilt ?? 0);
+  const yaw = o.yaw ?? 0,
+    off = ((o.align ?? 0) * w) / 2;
+  quad(c, t.cell, x - off * Math.cos(yaw), y, z + off * Math.sin(yaw), w, h, color, k, yaw, o.tilt ?? 0);
   return w;
 }
 export function quad(c: Ctx, cell: Cell, x: number, y: number, z: number, w: number, h: number, color: Col = 0xffffff, k = 1.4, yaw = 0, tilt = 0) {

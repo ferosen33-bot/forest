@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import { toDense } from '../src/game/render/bytes';
 import { filter, type PackedModel } from '../src/game/render/packCodec';
 
 /** Größere Bilder werden eigene Dateien, weil Base64 sie um ein Drittel aufbläht; kleinere wandern ins Paket. */
@@ -110,5 +111,5 @@ export function packModel(j: Gltf, pics: Pictures): PackedModel {
     imgSize += d.length;
   });
   j.buffers = [{ byteLength: size + imgSize }];
-  return { gltf: j, size, views: layout, geo: deflateSync(Buffer.concat(geo), { level: 9 }).toString('base64'), img: Buffer.concat(imgs).toString('base64') };
+  return { gltf: j, size, views: layout, geo: toDense(deflateSync(Buffer.concat(geo), { level: 9 })), img: toDense(Buffer.concat(imgs)) };
 }
