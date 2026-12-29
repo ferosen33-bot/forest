@@ -6,13 +6,14 @@ import { Button, Panel } from '../common';
 import { LegalLinks } from '../screens/LegalScreen';
 import { useSettings } from '../../settings';
 import { cssColor } from './HubHud';
+import { curfewStation } from './GateScreen';
 
 /** Auskunft: was wo ist, wie man sich bewegt, dazu alles, was keinen eigenen Ort hat */
 export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s: HubStation) => void; onSimple: () => void }) {
   const keys = useSettings().keys;
   const seen = new Set<HubPanelId>();
   // Je Bereich eine Zeile: Die Tore zu den einzelnen Karten stehen für sich auf der Insel
-  const places = getMap('hub').hub!.stations.filter((s) => s.id !== 'info' && !seen.has(s.panel) && seen.add(s.panel));
+  const places = [curfewStation(), ...getMap('hub').hub!.stations].filter((s) => s.id === 'curfew' || (s.id !== 'info' && !seen.has(s.panel) && seen.add(s.panel)));
   const how: [string, string][] = [
     [['forward', 'left', 'back', 'right'].map((a) => keyLabel(keys[a as Action])).join(' '), 'Laufen'],
     [keyLabel(keys.jump), 'Springen'],
@@ -31,8 +32,8 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
             {places.map((s) => (
               <li key={s.id} style={{ ['--c' as string]: cssColor(s.color) }}>
                 <button onClick={() => onTravel(s)}>
-                  <b>{s.panel === 'zombie' ? 'QUARANTÄNE' : s.panel === 'unranked' ? 'TERMINAL' : s.name}</b>
-                  <span>{s.panel === 'zombie' ? 'Drei Tore zu den Zombie-Karten' : s.panel === 'unranked' ? 'Fünf Tore zu den Bombenkarten, am Tisch die Übersicht' : s.hint}</span>
+                  <b>{s.id === 'curfew' ? s.name : s.panel === 'zombie' ? 'QUARANTÄNE' : s.panel === 'unranked' ? 'TERMINAL' : s.name}</b>
+                  <span>{s.id === 'curfew' ? s.hint : s.panel === 'zombie' ? 'Drei Tore zu den Zombie-Karten' : s.panel === 'unranked' ? 'Fünf Tore zu den Bombenkarten, am Tisch die Übersicht' : s.hint}</span>
                 </button>
               </li>
             ))}

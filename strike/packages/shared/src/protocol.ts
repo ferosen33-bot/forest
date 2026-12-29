@@ -411,6 +411,7 @@ export type SoundId =
   | 'blackout'
   | 'horn'
   | 'train'
+  | 'leave'
   | 'light';
 
 export interface RosterEntry {

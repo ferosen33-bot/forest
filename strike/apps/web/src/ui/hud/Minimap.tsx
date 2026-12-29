@@ -83,6 +83,37 @@ export function Minimap({ game }: { game: Game }) {
         g.fillText(n, 0, 0);
         g.restore();
       }
+      // Sperrstunde: Behälter (hell = noch voll) und das Gleis mit dem Zug
+      const cf = map.curfew;
+      if (cf) {
+        const t = cf.train,
+          at = game.trainAt();
+        g.strokeStyle = 'rgba(255,209,102,0.35)';
+        g.lineWidth = 1.5;
+        g.setLineDash([4, 3]);
+        g.beginPath();
+        g.moveTo(X(t.portal), Z(t.z));
+        g.lineTo(X(t.stop + t.length / 2), Z(t.z));
+        g.stroke();
+        g.setLineDash([]);
+        if (at !== null) {
+          const a = Math.max(t.portal, at - t.length / 2),
+            b = at + t.length / 2;
+          if (b > a) {
+            g.fillStyle = '#ffd166';
+            g.fillRect(X(a), Z(t.z - t.half), (b - a) * scale, t.half * 2 * scale);
+          }
+        }
+        cf.boxes.forEach((b, i) => {
+          const h = b.kind === 2 ? 4.4 : b.kind === 1 ? 3.3 : 2.4;
+          g.fillStyle = game.boxEmpty(i) ? 'rgba(150,160,175,0.35)' : b.kind === 2 ? '#ffd166' : '#e8c98a';
+          g.save();
+          g.translate(X(b.pos.x), Z(b.pos.z));
+          g.rotate(b.kind === 0 ? 0 : Math.PI / 4);
+          g.fillRect(-h, -h, h * 2, h * 2);
+          g.restore();
+        });
+      }
       // Basis: Stationen in ihrer Farbe
       for (const q of map.hub?.stations ?? []) {
         g.fillStyle = `#${q.color.toString(16).padStart(6, '0')}`;

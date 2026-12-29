@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOXES, trainX, type BoxKind, type CurfewDef, type CurfewSnap } from '@strike/shared';
+import { BOXES, CURFEW, trainX, type BoxKind, type CurfewDef, type CurfewSnap } from '@strike/shared';
 import { Blackout, BLACKOUT, blackoutLevel, type Cone } from './blackoutPass';
 import type { DarkSpot } from './darkPass';
 import { text, type Ctx } from './placeInk';
@@ -431,6 +431,9 @@ class Flock {
   }
 }
 
+/** Tempo im Tunnel (m/s): so schnell ist der Zug, wenn er das Ende seiner Strecke erreicht */
+const TUNNEL_SPEED = 20;
+
 export class CurfewFx {
   readonly group = new THREE.Group();
   readonly blackout = new Blackout();
@@ -451,6 +454,8 @@ export class CurfewFx {
   private doorOpen = 0;
   /** Ort des Zuges im letzten Bild (null = keiner da) */
   trainAt: number | null = null;
+  /** Man fährt mit und der ganze Zug ist im Tunnel: Von der Stadt ist nichts mehr zu sehen */
+  under = false;
 
   constructor(
     readonly def: CurfewDef,
@@ -627,7 +632,7 @@ export class CurfewFx {
    * Je Bild: Türen, Zug, Licht. `tick` = Zeitpunkt, zu dem auch die Figuren gezeigt werden; `eye` = Kamera, `torches` = brennende
    * Taschenlampen, `sight` = Kamera gehört einem Infizierten, `flashes` = Mündungsfeuer und Explosionen.
    */
-  update(dt: number, now: number, tick: number, eye: THREE.Vector3, torches: Torch[], sight: boolean, flashes: DarkSpot[], sees: (p: V3) => boolean) {
+  update(dt: number, now: number, tick: number, eye: THREE.Vector3, torches: Torch[], sight: boolean, flashes: DarkSpot[], sees: (p: V3) => boolean, ride: boolean) {
     const s = this.snap,
       { train } = this.def,
       b = this.blackout;
@@ -640,7 +645,10 @@ export class CurfewFx {
     // Zug
     const x = trainX(this.def, s?.z, tick);
     this.trainAt = x;
-    this.train.visible = x !== null && x + train.length / 2 > train.portal - 0.5;
+    this.train.visible = x !== null && (ride || x + train.length / 2 > train.portal - 0.5);
+    // Fahrgäste sehen den Tunnel; am Ende der Strecke ziehen die Lampen weiter vorbei
+    this.under = ride && x !== null && x + train.length / 2 < train.portal;
+    b.tunnel.set(train.portal, train.z, s?.z?.[0] === 2 ? -Math.max(0, (tick - s.z[1]) / 64 - CURFEW.leave) * TUNNEL_SPEED : 0, ride ? 1 : 0);
     const up = x !== null ? 1 : 0;
     this.gate.position.y += (up * (train.height + 0.42) - this.gate.position.y) * Math.min(1, dt * (up ? 1.6 : 0.8));
     const want = s?.z?.[0] === 1 ? 1 : 0;
@@ -661,7 +669,7 @@ export class CurfewFx {
     const spots = b.spots;
     spots.push(...flashes);
     if (x !== null && this.train.visible) {
-      b.keep.min.set(Math.max(train.portal, x - train.length / 2 - 0.1), train.floor - 0.02, train.z - train.half - 0.06);
+      b.keep.min.set(Math.max(ride ? -1e3 : train.portal, x - train.length / 2 - 0.1), train.floor - 0.02, train.z - train.half - 0.06);
       b.keep.max.set(x + train.length / 2 + 0.1, 3.06, train.z + train.half + 0.06);
       for (const d of [-7.4, -2.6, 2.6, 7.4]) spots.push({ p: { x: x + d, y: 1.9, z: train.z + train.side * 1.5 }, r: 3.6, c: [0.62, 0.52, 0.38] });
       spots.push({ p: { x, y: 1.9, z: train.z - train.side * 1.5 }, r: 3.6, c: [0.4, 0.34, 0.26] });

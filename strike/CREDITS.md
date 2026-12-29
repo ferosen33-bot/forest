@@ -442,6 +442,10 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Zombie stirbt | „Dying Breath“ (169747) | qubodup | CC BY 3.0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
 | Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
+| Sperrstunde: Bohrer | „Pneumatic drill - Atlas Copco unknown - Through“ (386266); „Pneumatic drill - Atlas Copco npk nrd14r - Run aggressive“ (386264) | ldezem | CC0 |
+| Sperrstunde: Horn der Bahn | „Locomotive Horn (whistle)“ (278176) | kangaroovindaloo | CC0 |
+| Sperrstunde: Bahn fährt ein und ab, Türen, Druckluft | „train arrive slow 1“ (341203); „train door open 1a“ (341198); „Tilt Train Door Close 3A“ (349136) | Yoyodaman234 | CC0 |
+| Sperrstunde: Taschenlampe | „Flashlight clicking.wav“ (366897) | Marissrar | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
 | Terrarium: Tür der Magnetbahn, Schott | „train door open 2a (no beeping)“ (341328) | Yoyodaman234 | CC0 |
 | Ironworks: Motor des Rolltors | „Opening Garage.mp3“ (414820) | bokal | CC0 |

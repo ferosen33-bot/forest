@@ -48,7 +48,8 @@ const AMB_LEVEL = 1.5;
 /** Klangpakete, die nur manche Maps laden: Terrarium (Regenwald, Wasserfall) und schaltbare Anlagen (Tore, Vorhänge) */
 const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
 const CASE_PACK = SOUND_MANIFEST.clips.case_drop.file;
-const LAZY_PACKS = new Set([CASE_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
+const CURFEW_PACK = SOUND_MANIFEST.clips.cf_drill.file;
+const LAZY_PACKS = new Set([CASE_PACK, CURFEW_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
 /** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
 const CONTROL_CLIP = {
   switch: ['switch', 1.15, 1.8, 24],
@@ -64,15 +65,16 @@ const CONTROL_CLIP = {
   lightson: ['breaker_on', 1.1, 6, 80],
   mist: ['mist', 0.75, 3.2, 45],
 } as const;
-/** SPERRSTUNDE: Klang, Pegel, Abstand voller Lautstärke, Hörweite (m), Tempo, Anteil im Raumecho */
+/** SPERRSTUNDE: Klang, Pegel, Abstand voller Lautstärke, Hörweite (m), Anteil im Raumecho */
 const CURFEW_CLIP = {
-  drill: ['gear', 1, 3, 45, 1, 0.2],
-  vault: ['gate_shut', 1.1, 4, 60, 1.1, 0.3],
-  loot: ['pickup', 1, 2, 18, 1, 0],
-  blackout: ['breaker_off', 1.3, 60, 400, 0.8, 0.5],
-  horn: ['steam_whistle', 1.2, 14, 260, 0.8, 0.5],
-  train: ['rail_loop', 1, 10, 120, 1, 0.2],
-  light: ['switch', 0.7, 1.4, 12, 1.3, 0],
+  drill: ['cf_drill', 0.95, 3, 55, 0.2],
+  vault: ['cf_vault', 1.1, 4, 70, 0.3],
+  loot: ['cf_loot', 0.9, 1.6, 16, 0],
+  blackout: ['cf_power', 1.25, 60, 400, 0.4],
+  horn: ['cf_horn', 1.1, 16, 280, 0.5],
+  train: ['cf_arrive', 1, 11, 140, 0.2],
+  leave: ['cf_leave', 1, 11, 140, 0.2],
+  light: ['cf_light', 0.8, 1.2, 12, 0],
 } as const;
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
@@ -698,6 +700,7 @@ export class AudioEngine {
   }
 
   private wantControls = false;
+  private wantCurfew = false;
   private ambWanted = new Set<string>();
   /** Aufnahme der Umgebung; fehlt sie noch, wird sie jetzt geladen (jede Map braucht nur einen Teil davon) */
   private ambSample(file: string | undefined): AudioBuffer | undefined {
@@ -887,9 +890,10 @@ export class AudioEngine {
     }
   }
 
-  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen */
-  setEmitters(list: Emitter[], controls = this.wantControls) {
+  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: SPERRSTUNDE */
+  setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew) {
     this.wantControls = controls;
+    this.wantCurfew = curfew;
     for (const l of this.emitLive.values()) l.stop();
     this.emitLive.clear();
     this.emitters = list;
@@ -899,6 +903,7 @@ export class AudioEngine {
   /** Klangpakete, die nur manche Maps brauchen (Schleifen ihrer Klangquellen, Anlagen) */
   private wantOwn() {
     if (this.wantControls) this.ambSample(CONTROL_PACK);
+    if (this.wantCurfew) this.ambSample(CURFEW_PACK);
     for (const e of this.emitters) this.ambSample(OWN_LOOP[e.kind]?.file);
   }
 
@@ -1722,9 +1727,13 @@ export class AudioEngine {
   }
 
   /** Geräusche der SPERRSTUNDE: Bohrer, Tresor, Beute, Stromausfall, Zug, Taschenlampe */
+  private drillTurn = 0;
   curfew(kind: keyof typeof CURFEW_CLIP, pos: Vec, own: boolean) {
-    const [clip, gain, ref, max, rate, echo] = CURFEW_CLIP[kind];
-    this.play(clip, own && kind === 'light' ? null : pos, { gain, ref, max, rate: rate * (0.97 + Math.random() * 0.06), echo, prio: kind === 'blackout' || kind === 'horn' });
+    const [clip, gain, ref, max, echo] = CURFEW_CLIP[kind];
+    const near = own && (kind === 'light' || kind === 'horn' || kind === 'leave');
+    // Stromausfall und Bahn kommen genau einmal: nie dem Stimmenlimit opfern
+    const once = kind === 'blackout' || kind === 'horn' || kind === 'train' || kind === 'leave';
+    this.play(clip, near ? null : pos, { gain: near && kind === 'horn' ? gain * 0.5 : gain, ref, max, echo, prio: once, ...(kind === 'drill' && { variant: this.drillTurn++ }) });
   }
 
   alarm(pos: Vec | null) {

@@ -732,6 +732,7 @@ export class MapRenderer {
   curfew: CurfewFx | null = null;
   /** Lichthöfe und Lichtpfützen: weg, sobald der Strom ausfällt */
   private readonly powered: THREE.Object3D[] = [];
+  private buried: THREE.Object3D[] | null = null;
   train: MonoTrain | null = null;
   /** die Map ohne Teile, die sich bewegen oder verschwinden: die zeichnet `events` */
   readonly map: MapDef;
@@ -1719,7 +1720,15 @@ export class MapRenderer {
 
   update(t: number, dt: number, cam: THREE.PerspectiveCamera) {
     const camPos = cam.position;
-    if (this.curfew) for (const o of this.powered) o.visible = this.curfew.blackout.level < 0.5;
+    if (this.curfew) {
+      for (const o of this.powered) o.visible = this.curfew.blackout.level < 0.5;
+      // Im Tunnel ragten sonst Häuser der Kulisse in den Zug
+      if (this.curfew.under !== !!this.buried) {
+        if (this.buried) for (const o of this.buried) o.visible = true;
+        this.buried = this.curfew.under ? this.group.children.filter((o) => o.visible && o !== this.curfew!.group) : null;
+        if (this.buried) for (const o of this.buried) o.visible = false;
+      }
+    }
     if (this.culled.length) {
       cam.updateMatrixWorld();
       this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));

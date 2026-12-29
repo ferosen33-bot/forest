@@ -1,8 +1,9 @@
-import { isFragMode, TEAM_NAMES, type RosterEntry, type Team } from '@strike/shared';
+import { isFragMode, teamNames, type RosterEntry, type Team } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { RankBadge } from '../RankBadge';
 import { parseRank } from '@strike/shared';
+import { SquadTables } from './CurfewHud';
 
 export function TeamTable({ rows, team, label, you, showMoney, points = 'Punkte' }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean; points?: string }) {
   const sorted = rows.filter((r) => r.team === team).sort((a, b) => b.score - a.score || b.kills - a.kills);
@@ -60,21 +61,29 @@ export function Scoreboard({ game }: { game: Game }) {
   const score = useHud(game.hud, (s) => s.round?.score);
   const mapName = useHud(game.hud, (s) => s.mapName);
   const server = useHud(game.hud, (s) => s.serverName || s.connLabel);
-  const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+  const names = teamNames(mode);
   const money = mode !== 'zombie' && !isFragMode(mode);
   const points = mode === 'armsrace' ? 'Stufe' : undefined;
+  const curfew = mode === 'curfew';
+  const res = useHud(game.hud, (s) => s.round?.cf?.res);
   const spect = roster.filter((r) => r.team === 0);
   return (
     <div className="scoreboard" data-testid="scoreboard">
       <div className="sb-head">
         <span>{mapName}</span>
         <span className="big">
-          {score ? `${score[0]} : ${score[1]}` : ''}
+          {curfew ? 'Sperrstunde' : score ? `${score[0]} : ${score[1]}` : ''}
         </span>
         <span className="muted">{server}</span>
       </div>
+      {curfew ? (
+        <SquadTables rows={roster} you={you} res={res} />
+      ) : (
+        <>
       <TeamTable rows={roster} team={1} label={names[1]} you={you} showMoney={myTeam === 1 && money} points={points} />
       <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && money} points={points} />
+        </>
+      )}
       {spect.length > 0 && <div className="muted">Zuschauer: {spect.map((s) => s.name).join(', ')}</div>}
     </div>
   );

@@ -75,6 +75,10 @@ const S: Record<string, { label: string; d: ReactNode }> = {
     label: 'Schutzweste',
     d: <path d="M7.5 2.5 3 5v5.5l1.8 1V20c2.3 1 4.7 1.5 7.2 1.5s4.9-.5 7.2-1.5v-8.5l1.8-1V5l-4.5-2.5C15.8 5 14.2 6.2 12 6.2S8.2 5 7.5 2.5Z" fill="currentColor" />,
   },
+  bag: {
+    label: 'Rucksack',
+    d: <path fillRule="evenodd" d="M9 5V4a3 3 0 0 1 6 0v1c2.8.9 4.5 3.2 4.5 6.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20v-8.5C4.5 8.2 6.2 5.9 9 5Zm1.8-.4h2.4V4a1.2 1.2 0 0 0-2.4 0ZM7.5 13v5.5h9V13Zm3.4 1.8h2.2v1.8h-2.2Z" fill="currentColor" />,
+  },
   helmet: {
     label: 'Weste und Helm',
     d: <path d="M12 3C6.8 3 3 6.7 3 11.8V16h4.2l1.3 3.5H12L10.8 15H21v-3.2C21 6.7 17.2 3 12 3Z" fill="currentColor" />,
@@ -92,7 +96,7 @@ const S: Record<string, { label: string; d: ReactNode }> = {
     d: <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z" fill="currentColor" />,
   },
 };
-export type SymbolId = 'hs' | 'wall' | 'smoke' | 'blind' | 'noscope' | 'air' | 'flash' | 'skull' | 'kevlar' | 'helmet' | 'defuser' | 'bomb' | 'heart';
+export type SymbolId = 'hs' | 'wall' | 'smoke' | 'blind' | 'noscope' | 'air' | 'flash' | 'skull' | 'kevlar' | 'helmet' | 'bag' | 'bag' | 'defuser' | 'bomb' | 'heart';
 
 export function Sym({ id, size = 16, className = '' }: { id: SymbolId; size?: number; className?: string }) {
   const s = S[id];

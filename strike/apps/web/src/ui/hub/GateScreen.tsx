@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ARMS_LADDER, FRAG, MAPS, type HubStation, type ModeId, type Team } from '@strike/shared';
+import { ARMS_LADDER, CURFEW, FRAG, getMap, MAPS, type HubStation, type ModeId, type Team } from '@strike/shared';
 import { BENCH_MAPS } from '../../game/benchmark';
 import { assetUrl } from '../../game/render/assets';
 import { LocalConnection, online, type GameConnection, type OpenMode } from '../../net/connection';
@@ -21,10 +21,14 @@ const SKILLS = [
   { value: '0.95', label: 'Experte' },
 ];
 type GateMode = OpenMode | 'zombie';
-const MODES: { id: OpenMode; name: string; text: string }[] = [
+/** SPERRSTUNDE läuft vorerst nur gegen Bots und nur auf Neon District; eigenes Ziel ohne eigenen Ort auf der Insel */
+const CURFEW_MAP = 'neon';
+export const curfewStation = (): HubStation => ({ ...getMap('hub').hub!.stations.find((s) => s.id === CURFEW_MAP)!, id: 'curfew', name: 'SPERRSTUNDE', hint: 'Vier Trupps, eine dunkle Stadt, ein letzter Zug – gegen Bots', color: 0xffd166 });
+const MODES: { id: OpenMode | 'curfew'; name: string; text: string }[] = [
   { id: 'casual', name: '5v5 Bombe', text: 'Ein Team legt die Bombe, das andere verhindert es. Wer zuerst 13 Runden hat, gewinnt.' },
   { id: 'deathmatch', name: 'Deathmatch', text: `Sofort wieder dabei, freie Waffenwahl. Das erste Team mit ${FRAG.dmLimit} Abschüssen gewinnt.` },
   { id: 'armsrace', name: 'Wettrüsten', text: `Jeder Abschuss bringt die nächste Waffe, ${ARMS_LADDER.length} Stufen bis zum Messer.` },
+  { id: 'curfew', name: 'Sperrstunde', text: `Neu, gegen Bots: Vier Dreiertrupps stehlen Beute, dann fällt der Strom aus. Im letzten Zug sind ${CURFEW.seats} Plätze.` },
 ];
 export const gatePicture = (map: string) => assetUrl(`hub/${map}.jpg`);
 const playerName = () => settings.get().playerName || 'Spieler';
@@ -33,9 +37,11 @@ const playerName = () => settings.get().playerName || 'Spieler';
 export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubStation | null; zombie: boolean }) {
   const acc = useAccount();
   const maps = MAPS.filter((m) => m.mode === (zombie ? 'zombie' : 'bomb'));
+  const night = station?.id === 'curfew';
   const fixed = station?.map ?? null;
   const [map, setMap] = usePrefetchedMap(fixed ?? maps[0].id);
-  const [mode, setMode] = useState<OpenMode>('casual');
+  const [mode, setMode] = useState<OpenMode | 'curfew'>(night ? 'curfew' : 'casual');
+  const curfew = !zombie && mode === 'curfew';
   const [bots, setBots] = useState(zombie ? 7 : 5);
   const [skill, setSkill] = useState('0.55');
   const [team, setTeam] = useState<'0' | '1' | '2'>('0');
@@ -47,7 +53,11 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
   }, [fixed, setMap]);
   const info = maps.find((m) => m.id === map) ?? maps[0];
   const name = acc.me?.user.name ?? playerName();
-  const what: GateMode = zombie ? 'zombie' : mode;
+  const what: GateMode = zombie ? 'zombie' : mode === 'curfew' ? 'casual' : mode;
+  const pick = (m: OpenMode | 'curfew') => {
+    setMode(m);
+    if (m === 'curfew') setMap(CURFEW_MAP);
+  };
 
   const local = (o: Partial<ConstructorParameters<typeof LocalConnection>[0]> & { mode: ModeId }) => nav.start(new LocalConnection({ mapId: map, playerName: name, bots: 0, botSkill: +skill, ...o }));
   const join = async (f: () => Promise<GameConnection>) => {
@@ -64,7 +74,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
   const ranked = station?.id === 'ranked';
 
   return (
-    <Panel title={fixed ? info.name : ranked ? 'Signal-Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
+    <Panel title={night ? 'Sperrstunde' : fixed ? info.name : ranked ? 'Signal-Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
         {ranked && <p className="gate-note">Ranked braucht den Online-Server. Hier spielst du die gleichen Regeln gegen Bots, ohne Wertung.</p>}
         <div className="gate-hero" style={{ backgroundImage: `url(${gatePicture(info.id)})` }}>
@@ -73,7 +83,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
             <p>{info.subtitle}</p>
           </div>
         </div>
-        {!fixed && (
+        {!fixed && !curfew && (
           <div className="gate-maps" role="radiogroup" aria-label="Karte">
             {maps.map((m) => (
               <button key={m.id} role="radio" aria-checked={m.id === map} className={m.id === map ? 'on' : ''} style={{ backgroundImage: `url(${gatePicture(m.id)})` }} onClick={() => setMap(m.id)} data-testid={`gate-map-${m.id}`}>
@@ -82,10 +92,10 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
             ))}
           </div>
         )}
-        {!zombie && !ranked && (
+        {!zombie && !ranked && !night && (
           <div className="gate-modes" role="radiogroup" aria-label="Modus">
-            {MODES.map((m) => (
-              <button key={m.id} role="radio" aria-checked={m.id === mode} className={m.id === mode ? 'on' : ''} onClick={() => setMode(m.id)} data-testid={`gate-mode-${m.id}`}>
+            {MODES.filter((m) => m.id !== 'curfew' || !fixed || fixed === CURFEW_MAP).map((m) => (
+              <button key={m.id} role="radio" aria-checked={m.id === mode} className={m.id === mode ? 'on' : ''} onClick={() => pick(m.id)} data-testid={`gate-mode-${m.id}`}>
                 <b>{m.name}</b>
                 <span>{m.text}</span>
               </button>
@@ -93,8 +103,9 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
           </div>
         )}
         {zombie && <p>Zusammen zum Rettungspunkt: Haltet die Horde auf, bis sich die Tore öffnen, und lauft weiter. Wer gebissen wird, wechselt die Seite.</p>}
+        {curfew && <CurfewRules />}
         <div className="gate-ways">
-          {!OFFLINE_ONLY && !ranked && (
+          {!OFFLINE_ONLY && !ranked && !curfew && (
             <section className="card">
               <h3>Mit echten Spielern</h3>
               {acc.server !== 'online' ? (
@@ -104,7 +115,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
               ) : (
                 <>
                   <p className="muted">{zombie ? 'Du landest auf einem laufenden Server mit freiem Platz oder auf einem neuen.' : 'Du landest in einem laufenden Match mit freiem Platz oder in einem neuen. Freie Plätze füllen gekennzeichnete Bots.'}</p>
-                  <Button kind="primary" disabled={busy || !!lock} onClick={() => void join(() => (zombie ? online.quickZombie(map) : online.casual(map, mode)))} testId="gate-online">
+                  <Button kind="primary" disabled={busy || !!lock} onClick={() => void join(() => (zombie ? online.quickZombie(map) : online.casual(map, mode as OpenMode)))} testId="gate-online">
                     {busy ? <Spinner /> : group.together ? 'Mit der Gruppe spielen' : 'Jetzt mitspielen'}
                   </Button>
                   {lock && <p className="muted">{lock}</p>}
@@ -114,9 +125,13 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
           )}
           <section className="card">
             <h3>Gegen Bots</h3>
-            <Slider label={zombie ? 'Bot-Überlebende' : 'Spieler pro Team'} value={bots} min={zombie ? 0 : 1} max={zombie ? 15 : 5} step={1} onChange={setBots} />
+            {curfew ? (
+              <p>Zwei Bots sind in deinem Trupp, neun in den drei anderen. Alle sind als BOT gekennzeichnet.</p>
+            ) : (
+              <Slider label={zombie ? 'Bot-Überlebende' : 'Spieler pro Team'} value={bots} min={zombie ? 0 : 1} max={zombie ? 15 : 5} step={1} onChange={setBots} />
+            )}
             <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
-            {what === 'casual' && (
+            {mode === 'casual' && !zombie && (
               <Select
                 label="Team"
                 value={team}
@@ -128,12 +143,12 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
                 onChange={setTeam}
               />
             )}
-            <Button kind={OFFLINE_ONLY || ranked ? 'primary' : undefined} onClick={() => local({ mode: what, bots, ...(what === 'casual' && +team ? { team: +team as Team } : {}) })} testId="gate-bots">
-              {zombie ? 'Flucht starten' : 'Match starten'}
+            <Button kind={OFFLINE_ONLY || ranked || curfew ? 'primary' : undefined} onClick={() => local(curfew ? { mode: 'curfew', mapId: CURFEW_MAP, bots: CURFEW.squads * CURFEW.squadSize - 1 } : { mode: what, bots, ...(what === 'casual' && +team ? { team: +team as Team } : {}) })} testId="gate-bots">
+              {curfew ? 'Einbruch starten' : zombie ? 'Flucht starten' : 'Match starten'}
             </Button>
           </section>
         </div>
-        {!zombie && !ranked && (
+        {!zombie && !ranked && !curfew && (
           <div className="row-actions">
             <Button onClick={() => local({ mode: 'practice', nades: true, team: 1 })} testId="gate-nades">
               Granaten üben
@@ -157,7 +172,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
             </Button>
           </div>
         )}
-        {!OFFLINE_ONLY && !ranked && acc.server === 'online' && acc.me && (
+        {!OFFLINE_ONLY && !ranked && !curfew && acc.server === 'online' && acc.me && (
           <>
             <h3>Laufende Server auf {info.name}</h3>
             <ServerList key={what} mode={what} nav={nav} mapFilter={map} />
@@ -165,6 +180,27 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
         )}
       </div>
     </Panel>
+  );
+}
+
+/** Ablauf in vier Schritten; die Zeiten stehen in CURFEW */
+export function CurfewRules() {
+  const min = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const steps = [
+    [`Einstieg · ${min(CURFEW.heist)}`, 'Bohrt Kisten und Tresore auf. Bohren hört man weit, und die anderen Trupps sind auch hier.'],
+    [`Stromausfall · ${min(CURFEW.dark)}`, 'Es wird dunkel, die Haupttresore gehen auf. Infizierte laufen dem Lärm und dem Licht nach.'],
+    ['Wer stirbt, macht weiter', `Deine Beute bleibt liegen, du kommst als Infizierter zurück und jagst die anderen: ${CURFEW.bounty} Punkte je Mensch.`],
+    [`Letzter Zug · ${min(CURFEW.train)}`, `${CURFEW.seats} Plätze für ${CURFEW.squads * CURFEW.squadSize} Leute. Nur Beute im Zug zählt.`],
+  ];
+  return (
+    <ol className="curfew-steps" data-testid="curfew-rules">
+      {steps.map(([a, b]) => (
+        <li key={a}>
+          <b>{a}</b>
+          <span>{b}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

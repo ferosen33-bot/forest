@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
+import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, teamNames, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel, settings, useSettings } from '../../settings';
@@ -13,6 +13,7 @@ import { BuyMenu } from './BuyMenu';
 import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
+import { CurfewBag, CurfewBar, CurfewCenter, CurfewMarks } from './CurfewHud';
 import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
@@ -46,7 +47,7 @@ function RoundBar({ game }: { game: Game }) {
   const you = useHud(game.hud, (s) => s.you);
   const leader = useHud(game.hud, (s) => s.roster.find((p) => p.id === s.round?.frag?.lead)?.name ?? '');
   if (!r) return null;
-  const names = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+  const names = teamNames(mode);
   const b = r.bomb;
   const tiles = mode === 'casual' || mode === 'competitive';
   return (
@@ -188,7 +189,7 @@ function Vitals({ game }: { game: Game }) {
   const zclass = useHud(game.hud, (s) => s.zclass);
   const team = useHud(game.hud, (s) => s.team);
   if (!alive) return null;
-  const zombie = mode === 'zombie' && team === 2;
+  const zombie = (mode === 'zombie' && team === 2) || zclass > 0;
   return (
     <div className="vitals" data-testid="vitals">
       <div className={`hp ${hp <= 25 ? 'low' : ''}`}>
@@ -210,7 +211,8 @@ function Vitals({ game }: { game: Game }) {
         </div>
       )}
       {zombie && <ZombieAbility game={game} zclass={zclass} />}
-      {mode !== 'zombie' && mode !== 'practice' && !isFragMode(mode) && (
+      {mode === 'curfew' && <CurfewBag game={game} />}
+      {mode !== 'zombie' && mode !== 'curfew' && mode !== 'practice' && !isFragMode(mode) && (
         <div className="money" data-testid="money">
           ${money}
         </div>
@@ -231,7 +233,7 @@ function Vitals({ game }: { game: Game }) {
 
 /** Klasse und Sprung-Fähigkeit des eigenen Zombies */
 function ZombieAbility({ game, zclass }: { game: Game; zclass: number }) {
-  const leap = useHud(game.hud, (s) => s.round?.ze?.leap);
+  const leap = useHud(game.hud, (s) => s.round?.ze?.leap ?? s.round?.cf?.leap);
   const awaken = useHud(game.hud, (s) => s.round?.ze?.awaken);
   const keys = useSettings().keys;
   return (
@@ -306,12 +308,18 @@ function Killfeed({ game }: { game: Game }) {
         .map((k) => (
           <div key={k.id} className={`kill ${k.mine ? 'mine' : ''} ${now - k.t > 6.5 ? 'out' : ''}`}>
             {!!((k.f ?? 0) & KF.BLIND) && <Sym id="blind" />}
-            {k.killer && <span className={`t${k.killerTeam}`}>{k.killer}</span>}
+            {k.killer && (
+              <span className={`t${k.killerTeam}`} style={{ color: k.colors?.[0] }}>
+                {k.killer}
+              </span>
+            )}
             {k.assist && (
               <>
                 <span className="plus">+</span>
                 {!!((k.f ?? 0) & KF.FLASH_ASSIST) && <Sym id="flash" size={14} />}
-                <span className={`t${k.assistTeam}`}>{k.assist}</span>
+                <span className={`t${k.assistTeam}`} style={{ color: k.colors?.[2] }}>
+                  {k.assist}
+                </span>
               </>
             )}
             {!!((k.f ?? 0) & KF.AIR) && <Sym id="air" />}
@@ -320,7 +328,9 @@ function Killfeed({ game }: { game: Game }) {
             {!!((k.f ?? 0) & KF.SMOKE) && <Sym id="smoke" />}
             {k.wb && <Sym id="wall" />}
             {k.hs && <Sym id="hs" size={19} />}
-            <span className={`t${k.victimTeam}`}>{k.victim}</span>
+            <span className={`t${k.victimTeam}`} style={{ color: k.colors?.[1] }}>
+              {k.victim}
+            </span>
           </div>
         ))}
     </div>
@@ -478,6 +488,7 @@ function Center({ game }: { game: Game }) {
   const pickup = useHud(game.hud, (s) => s.pickup);
   const zombie = useHud(game.hud, (s) => s.zclass > 0);
   const rounds = useHud(game.hud, (s) => s.mode === 'casual' || s.mode === 'competitive');
+  const curfew = useHud(game.hud, (s) => s.mode === 'curfew');
   const mvp = useHud(game.hud, (s) => s.mvp);
   const replay = useHud(game.hud, (s) => s.replay);
   const keys = useSettings().keys;
@@ -502,7 +513,7 @@ function Center({ game }: { game: Game }) {
           </div>
         </div>
       )}
-      {!alive && !replay && !loading && team !== 0 && !kc && !spec && !(mvp && now > mvp.t) && <div className="spectating">{rounds ? 'Ausgeschaltet – in der nächsten Runde bist du wieder dabei' : 'Ausgeschaltet – gleich geht es weiter'}</div>}
+      {!alive && !replay && !loading && !curfew && team !== 0 && !kc && !spec && !(mvp && now > mvp.t) && <div className="spectating">{rounds ? 'Ausgeschaltet – in der nächsten Runde bist du wieder dabei' : 'Ausgeschaltet – gleich geht es weiter'}</div>}
     </>
   );
 }
@@ -677,7 +688,7 @@ function Overlays({ game }: { game: Game }) {
   const flash = useHud(game.hud, (s) => s.flash);
   const scoped = useHud(game.hud, (s) => s.scoped);
   const zNear = useHud(game.hud, (s) => s.zNear);
-  const zvision = useHud(game.hud, (s) => s.mode === 'zombie' && s.team === 2 && s.alive);
+  const zvision = useHud(game.hud, (s) => ((s.mode === 'zombie' && s.team === 2) || s.zclass > 0) && s.alive);
   return (
     <>
       {zvision && <div className="zvision" data-testid="zvision" />}
@@ -964,6 +975,7 @@ function Loading({ game }: { game: Game }) {
 
 export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
+  const curfew = useHud(game.hud, (s) => s.mode === 'curfew');
   const s = useSettings();
   const spread = useHud(game.hud, (x) => x.spread);
   const scoped = useHud(game.hud, (x) => x.scoped);
@@ -1010,10 +1022,12 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       </div>
       <IdleWarning game={game} />
       <RadioMenu game={game} />
-      <RoundBar game={game} />
+      {curfew ? <CurfewBar game={game} /> : <RoundBar game={game} />}
       <Killfeed game={game} />
       <DamageReport game={game} />
       <Center game={game} />
+      {curfew && !result && <CurfewCenter game={game} />}
+      {curfew && !result && <CurfewMarks game={game} />}
       <Chat game={game} />
       <Vitals game={game} />
       <Ammo game={game} />
@@ -1046,6 +1060,8 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
                   [`${keyLabel(keys.chat)} / ${keyLabel(keys.teamChat)}`, 'Chat'],
                   [keyLabel(keys.radio), 'Funk'],
                   game.voice && [keyLabel(keys.voice), 'Sprechen'],
+                  curfew && [keyLabel(keys.use), 'Bohren, einsteigen'],
+                  curfew && [keyLabel(keys.light), 'Taschenlampe'],
                 ]),
             ['Esc', 'Menü'],
           ]

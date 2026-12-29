@@ -1273,6 +1273,102 @@ def grp_case():
 
 # ------------------------------------------------------------------ Schritte
 
+# ------------------------------------------------------------------ SPERRSTUNDE (wird nur in diesem Modus geladen)
+def grp_curfew():
+    g = {}
+    steel = events(fsd(340583), 3, 0.8, gap=0.5, th=0.15)
+
+    # Bohrer: Druckluftbohrmaschine in Stahl. Alle halbe Sekunde folgt der nächste Abschnitt, die Ränder blenden über
+    n = int(0.62 * SR)
+    ramp = np.sin(np.interp(np.arange(n) / SR, (0, 0.12, 0.5, 0.62), (0, 1, 1, 0)) * np.pi / 2)[:, None]
+    run = fsd(386264, 0.4, 2.2)
+
+    def drill(k):
+        a = int((0.9 + 1.7 * k) * SR)
+        y = norm(eq(fsd(386266)[a:a + n], (20, -40), (120, -6), (700, 2), (3000, 2), (9000, -1), (24000, -12)))
+        add(y, norm(lp(run[int(0.25 * k * SR):][:n], 900)), 0, 0.5)
+        return master(y, -16, 0.7) * ramp
+    g['cf_drill'] = [drill(k) for k in range(4)]
+
+    # Tresor geht auf: Riegel fahren zurück, Tür schwingt schwer auf, Restdruck entweicht
+    def vault(k):
+        n = int(1.9 * SR)
+        y = np.zeros((n, 1))
+        for j, at in enumerate((0.0, 0.11, 0.2)):
+            add(y, norm(lp(pitch(steel[(j + k) % 3], 0.8 - 0.05 * j), 4200)), at, 0.6)
+        add(y, norm(lp(pitch(steel[k], 0.42), 1500)), 0.42, 1.0)
+        add(y, sub_boom(84, 36, 0.12, SR), 0.42, 0.8)
+        add(y, norm(hp(fsd(341198, 0.19, 1.3), 180)) * np.exp(-np.arange(int(1.11 * SR)) / SR / 0.5)[:int(1.11 * SR), None], 0.3, 0.55)
+        return fade(master(mono(wet(y, 'room', -9)[:n]), -14), 0.0005, 0.6)
+    g['cf_vault'] = [vault(0), vault(1)]
+
+    # Stromausfall: Schütze fallen nacheinander, das Summen der Stadt sackt weg, tiefer Schlag
+    n = int(4.2 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros((n, 2))
+    lever = [fsd(249931, a, a + 0.25) for a in (0.70, 1.055)]
+    for j, (at, p, v, q) in enumerate(((0.0, 0, 1.0, 0.55), (0.1, 0.1, 0.7, 0.6), (0.24, -0.5, 0.45, 0.7), (0.4, 0.5, 0.4, 0.66), (0.62, -0.8, 0.25, 0.8), (0.95, 0.8, 0.18, 0.75), (1.4, -0.3, 0.1, 0.85))):
+        add(y, pan(norm(lp(pitch(lever[j % 2], q), 6000 * v + 900)), p), at, v)
+        add(y, pan(norm(lp(pitch(steel[j % 3], q * 0.9), 2200 * v + 300)), p), at + 0.01, v * 0.8)
+    f = np.interp(t, (0, 0.12, 2.6), (100, 98, 26))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    hum = np.interp(t, (0, 0.02, 0.15, 2.6), (0, 0.8, 1, 0)) ** 1.4
+    add(y, (sum(a * np.sin(m * ph + m) for m, a in ((1, 1), (2, 0.8), (3, 0.5), (5, 0.25), (8, 0.12), (13, 0.06))) * hum)[:, None], 0.0, 0.3)
+    add(y, sub_boom(70, 28, 0.3, int(1.6 * SR)), 0.02, 1.0)
+    g['cf_power'] = [fade(master(wet(y, 'street', -7)[:n], -13), 0.0005, 1.4)]
+
+    # Horn der Bahn: ein kurzer, ein langer Stoß; der lange aus der gehaltenen Mitte der Aufnahme
+    h = hp(fsd(278176, 11.50, 12.47), 170)
+    on, mid, off = h[:int(0.3 * SR)], h[int(0.3 * SR):int(0.8 * SR)], h[int(0.8 * SR):]
+    hold, k = mid.copy(), int(0.12 * SR)
+    w = np.linspace(0, np.pi / 2, k)[:, None]
+    for _ in range(3):
+        hold = np.concatenate([hold[:-k], hold[-k:] * np.cos(w) + mid[:k] * np.sin(w), mid[k:]])
+
+    def blast_(body):
+        return np.concatenate([on[:-k], on[-k:] * np.cos(w) + body[:k] * np.sin(w), body[k:-k], body[-k:] * np.cos(w) + off[:k] * np.sin(w), off[k:]])
+    n = int(4.2 * SR)
+    y = np.zeros((n, 1))
+    add(y, fade(h[:int(0.42 * SR)], 0.002, 0.08), 0.0, 0.9)
+    add(y, blast_(hold), 0.62, 1.0)
+    g['cf_horn'] = [fade(master(mono(wet(norm(y), 'street', -5)[:n]), -14), 0.001, 0.9)]
+
+    # Einfahrt (8 s): Rollen kommt näher, Bremsen quietschen, Druckluft entweicht, Türen gehen auf
+    n = int(9.6 * SR)
+    y = np.zeros((n, 1))
+    come = fsd(341203, 10.6, 19.4)
+    gain = np.interp(np.arange(len(come)) / SR, (0, 3, 6.5, 8.0, 8.8), (0.25, 0.8, 1.0, 0.7, 0))[:, None]
+    add(y, norm(eq(come, (20, -30), (50, 0), (300, 3), (2500, 0), (9000, -3), (24000, -20))) * gain, 0, 1.0)
+    add(y, norm(lp(come, 260)) * gain, 0, 0.6)
+    add(y, norm(hp(fsd(388568), 300))[:int(1.3 * SR)], 7.7, 0.5)
+    add(y, norm(hp(fsd(341198, 0.19, 1.6), 120)), 8.1, 0.8)
+    g['cf_arrive'] = [fade(master(mono(wet(y, 'street', -14)[:n]), -14, 0.8), 0.25, 0.5)]
+
+    # Abfahrt: Türen schlagen zu, Bremse löst, der Umrichter singt in Stufen hoch, das Rollen wird schneller
+    n = int(8 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros((n, 1))
+    add(y, norm(hp(fsd(349136, 12.45, 13.2), 60)), 0, 0.9)
+    add(y, norm(hp(fsd(388565, 0.0, 1.2), 400)), 0.35, 0.35)
+    f0 = np.select([t < 1.9, t < 2.6, t < 3.4], [310 + 60 * (t - 0.6), 392 + 70 * (t - 1.9), 520 + 80 * (t - 2.6)], 640 + 120 * (t - 3.4))
+    f0 = np.convolve(np.pad(f0, 960, 'edge'), np.ones(1921) / 1921, 'valid')
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    sing = sum(a * np.sin(m * ph + 0.3 * m) for m, a in ((0.5, 0.5), (1, 1), (2, 0.55), (3, 0.3), (4, 0.18), (6, 0.08)))
+    add(y, lp((sing * np.interp(t, (0, 0.6, 1.0, 4, 8), (0, 0, 0.5, 0.8, 0.5)))[:, None], 3600), 0, 0.13)
+    roll = fsd(341203, 5.0, 13.4)
+    p = np.cumsum(np.interp(t, (0, 0.6, 8), (0.0, 0.35, 1.35)))
+    r = np.interp(np.minimum(p, len(roll) - 1), np.arange(len(roll)), roll[:, 0])[:, None]
+    add(y, norm(eq(r, (20, -30), (45, 2), (300, 3), (3000, 0), (24000, -20))) * np.interp(t, (0, 0.6, 5, 8), (0, 0.1, 1, 0.9))[:, None], 0, 0.8)
+    g['cf_leave'] = [fade(master(mono(wet(y, 'street', -13)[:n]), -14, 0.8), 0.0005, 1.6)]
+
+    # Taschenlampe: an und aus
+    g['cf_light'] = [foley([(hp(c, 250), 0, 0, 0)], -23) for c in events(fsd(366897), 2, 0.16, gap=0.18, th=0.4)]
+    # Beute einstecken: Scheine und Metall in den Rucksack
+    cloth = [fsd(208689, a, a + 0.45) for a in (6.3, 11.3)]
+    g['cf_loot'] = [foley([(lp(cloth[k], 7000), 0, 0, 0), (hp(pitch(steel[k], 1.9), 1800)[:int(0.22 * SR)], 0.05, -9, 0.1), (hp(pitch(steel[2 - k], 2.3), 2500)[:int(0.2 * SR)], 0.15, -13, -0.1)], -19) for k in range(2)]
+    return pack('fx_curfew', g, 1, 160)
+
+
 def grp_step(surf):
     """je Untergrund acht Schritte: Aufnahme + tiefer Fersenanteil, einheitliche Lautheit"""
     F = 'fantozzis-footsteps-grasssand-stone/Fantozzi-footsteps_x/Fantozzi-footsteps/flac/Fantozzi-'
@@ -1311,7 +1407,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub, 'case': grp_case}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub, 'case': grp_case, 'curfew': grp_curfew}[kind]()
 
 
 def main():
@@ -1320,7 +1416,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub', 'case')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub', 'case', 'curfew')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

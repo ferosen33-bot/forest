@@ -14,7 +14,7 @@ export const BLACKOUT = {
   spots: 24,
   cones: 8,
   /** Rest des vorberechneten Lichts */
-  base: 0.045,
+  base: 0.058,
   /** Taschenlampe: Reichweite (m), Kegel innen/außen (halber Winkel, Grad), Farbe */
   reach: 30,
   inner: 9,
@@ -56,6 +56,8 @@ uniform vec4 cCol[ ${BLACKOUT.cones} ];
 uniform vec4 halo[ ${BLACKOUT.cones} ];
 uniform vec3 keepMin;
 uniform vec3 keepMax;
+// Fahrt durch den Tunnel: x der Mündung, Mitte (z), Vorschub der Lampen (m), 1 = man fährt mit
+uniform vec4 tunnel;
 
 float cone( int i, vec3 q, out vec3 toL ) {
   vec3 v = q - cPos[ i ].xyz;
@@ -81,6 +83,7 @@ void main() {
   float lit = smoothstep( 0.35, 1.1, max( src.r, max( src.g, src.b ) ) );
   alb = mix( alb, vec3( dot( alb, vec3( 0.3, 0.6, 0.1 ) ) ) * 0.55, lit * 0.8 );
   vec3 col;
+  float inside = 0.0;
   if ( sky ) {
     col = mix( vec3( lum ), src.rgb, 0.4 ) * vec3( 0.36, 0.44, 0.62 ) + vec3( 0.0022, 0.0032, 0.0062 );
     col += alb * sight * 0.05;
@@ -91,7 +94,7 @@ void main() {
     col = src.rgb * ${BLACKOUT.base} * ( 1.0 - 0.85 * lit ) / ( 1.0 + 5.0 * lum * lum );
     // Mond: von schräg oben, damit Flächen und Kanten zu unterscheiden bleiben
     float moon = 0.35 + 0.65 * max( 0.0, dot( n, normalize( vec3( 0.42, 0.8, 0.36 ) ) ) );
-    col += alb * vec3( 0.066, 0.083, 0.122 ) * moon;
+    col += alb * vec3( 0.082, 0.102, 0.146 ) * moon;
     // Infizierte sehen im Dunkeln
     float far = 1.0 / ( 1.0 + dot( p - eye, p - eye ) * 0.0009 );
     vec3 grey = mix( vec3( dot( alb, vec3( 0.3, 0.6, 0.1 ) ) ), alb, 0.35 );
@@ -116,7 +119,24 @@ void main() {
     // im Zug brennt Licht
     vec3 in0 = step( keepMin, p ) * step( p, keepMax );
     col = mix( col, src.rgb, near );
-    col = mix( col, src.rgb * 1.5 + alb * vec3( 0.62, 0.54, 0.42 ), in0.x * in0.y * in0.z );
+    inside = in0.x * in0.y * in0.z;
+    // … und zwar sein eigenes, nicht das der Leuchtreklame, unter der er gerade steht
+    col = mix( col, mix( vec3( lum ), src.rgb, 0.6 ) * 1.3 + alb * vec3( 0.5, 0.45, 0.36 ), inside );
+  }
+  if ( tunnel.w > 0.0 && inside < 0.5 && ( eye.x < tunnel.x || p.x < tunnel.x - 0.3 ) ) {
+    vec3 r = normalize( p - eye );
+    float tz = ( tunnel.y + ( r.z > 0.0 ? 2.4 : - 2.4 ) - eye.z ) / ( abs( r.z ) < 1e-3 ? 1e-3 : r.z );
+    float ty = ( ( r.y > 0.0 ? 4.3 : 0.0 ) - eye.y ) / ( abs( r.y ) < 1e-3 ? 1e-3 : r.y );
+    float t = min( min( tz, ty ), 26.0 );
+    vec3 q = eye + r * t;
+    float lx = mod( q.x + tunnel.z, 9.0 ) - 4.5;
+    float side = step( tz, ty );
+    float dim = 1.0 / ( 1.0 + t * t * 0.01 );
+    // Betonringe, Kabel und alle neun Meter eine Leuchte
+    float ring = 1.0 - 0.25 / ( 1.0 + t * t * 0.02 ) + 0.25 / ( 1.0 + t * t * 0.02 ) * smoothstep( 0.04, 0.09, abs( mod( q.x + tunnel.z, 1.5 ) - 0.75 ) );
+    float wire = 1.0 - 0.6 * side * ( 1.0 - smoothstep( 0.03, 0.05, abs( q.y - 1.35 ) ) );
+    col = ( vec3( 0.010, 0.010, 0.012 ) + vec3( 0.20, 0.155, 0.095 ) * exp( - lx * lx * 0.22 ) / ( 1.0 + 0.9 * ( q.y - 2.9 ) * ( q.y - 2.9 ) ) ) * ring * wire * dim;
+    col += side * smoothstep( 0.46, 0.4, abs( lx ) ) * smoothstep( 0.07, 0.05, abs( q.y - 2.9 ) ) * vec3( 2.6, 2.0, 1.2 ) * dim;
   }
   // Dunst im Lichtkegel
   ${
@@ -157,6 +177,8 @@ export class Blackout {
   cones: Cone[] = [];
   /** Innenraum des Zuges (behält sein Licht) */
   readonly keep = new THREE.Box3();
+  /** Tunnel hinter dem Portal: x der Mündung, Mitte (z), Vorschub der Lampen (m), 1 = man fährt mit */
+  readonly tunnel = new THREE.Vector4();
 
   /** Licht an einer Stelle, 1 = wie am hellen Tag; für Waffe und Arme, die der Durchgang nicht erreicht */
   at(p: THREE.Vector3, torch: boolean): number {
@@ -211,6 +233,7 @@ export class BlackoutPass extends Pass {
         halo: list(BLACKOUT.cones, () => new THREE.Vector4()),
         keepMin: { value: new THREE.Vector3() },
         keepMax: { value: new THREE.Vector3() },
+        tunnel: { value: new THREE.Vector4() },
       },
     });
     this.fullscreenMaterial = this.m;
@@ -251,6 +274,7 @@ export class BlackoutPass extends Pass {
       }
       u.keepMin.value.copy(s.keep.min);
       u.keepMax.value.copy(s.keep.max);
+      u.tunnel.value.copy(s.tunnel);
     }
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
     renderer.render(this.scene, this.camera);

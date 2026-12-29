@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CASE_POINTS, EMBLEM_FRAMES, isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REWARD_BY_ID, SKIN_BY_ID, TEAM_NAMES, parseRank } from '@strike/shared';
+import { CASE_POINTS, EMBLEM_FRAMES, isFragMode, MAPS, MODE_NAMES, RANKS, RANK_TIERS, REWARD_BY_ID, SKIN_BY_ID, teamNames, parseRank, SQUADS, matchWon } from '@strike/shared';
 import type { ResultMsg } from '../../net/connection';
 import { RankBadge, RankProgress } from '../RankBadge';
 import type { Game } from '../../game/Game';
@@ -8,6 +8,7 @@ import { useSettings } from '../../settings';
 import { Button } from '../common';
 import { ItemPic, TokenIcon } from '../vault/Vault';
 import { ReportButton } from './Report';
+import { SquadTables } from './CurfewHud';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
@@ -19,9 +20,10 @@ export function ResultScreen({ game }: { game: Game }) {
   const canReport = game.canReport;
   const res = r.result;
   const me = res.players.find((p) => p.id === r.you);
-  const names = res.mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
-  const won = me && res.winner !== 0 && me.team === res.winner;
-  const draw = res.winner === 0;
+  const names = teamNames(res.mode);
+  const cf = res.curfew;
+  const won = me && matchWon(res, me);
+  const draw = cf ? cf.win < 0 : res.winner === 0;
   const table = (team: 1 | 2) => (
     <div className={`sb-team t${team}`}>
       <h3>
@@ -75,16 +77,27 @@ export function ResultScreen({ game }: { game: Game }) {
       <h1 className={draw ? '' : won ? 'win' : 'lose'}>{draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
       <div className="muted">
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} ${res.rounds === 1 ? 'Runde' : 'Runden'} · ` : ''}
-        {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
+        {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) || cf ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
+      {cf && cf.win >= 0 && (
+        <p className="cf-verdict" style={{ color: SQUADS[cf.win].color }}>
+          Trupp {SQUADS[cf.win].name} hat am meisten herausgeholt.
+        </p>
+      )}
       {res.ranked && <RankChange r={r} />}
       <SupplyGain r={r} />
       <Unlocks ids={r.unlocks ?? []} offline={!!r.offline} />
       <div className="muted small">
         {r.friends ? 'Freunde-Spiel – zählt nur auf diesem Gerät für Freischaltungen.' : r.offline ? 'Offline-Match – zählt nur auf diesem Gerät für Freischaltungen.' : r.saved === false ? 'Achtung: Das Ergebnis ist noch nicht gespeichert. Der Server versucht es weiter.' : r.saved ? 'Ergebnis gespeichert.' : ''}
       </div>
-      {table(1)}
-      {table(2)}
+      {cf ? (
+        <SquadTables rows={res.players} you={r.you} res={cf} />
+      ) : (
+        <>
+          {table(1)}
+          {table(2)}
+        </>
+      )}
       {canReport && sent.size > 0 && lastInfo && <div className={`report-info ${lastInfo.kind}`} data-testid="report-info">{lastInfo.text}</div>}
       <div className="row-actions">
         <Button kind="primary" onClick={() => void game.leave()} testId="result-leave">

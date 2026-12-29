@@ -8,14 +8,15 @@ import { Players } from '../hud/PauseMenu';
 import { desktop } from '../../desktop';
 import type { Nav } from '../App';
 import { cssColor } from './HubHud';
+import { curfewStation } from './GateScreen';
 
 /** Schnellwahl in sinnvoller Reihenfolge; alles hier steht auch als Ort auf der Insel */
 const GROUPS: { name: string; ids: string[] }[] = [
-  { name: 'Spielen', ids: ['ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
+  { name: 'Spielen', ids: ['curfew', 'ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
   { name: 'Ausrüstung', ids: ['weapons', 'cases', 'outfit'] },
   { name: 'Treffen und Ansehen', ids: ['friends', 'leaderboard', 'profile', 'stats', 'replays', 'info'] },
 ];
-const LABEL: Record<string, string> = { ranked: 'Ranked 5v5', unranked: 'Unranked und gegen Bots', ze_outbreak: 'Zombie Escape', weapons: 'Waffen', cases: 'Kisten', outfit: 'Kleidung und Handschuhe', friends: 'Mit Freunden', info: 'Auskunft' };
+const LABEL: Record<string, string> = { curfew: 'Sperrstunde (neu)', ranked: 'Ranked 5v5', unranked: 'Unranked und gegen Bots', ze_outbreak: 'Zombie Escape', weapons: 'Waffen', cases: 'Kisten', outfit: 'Kleidung und Handschuhe', friends: 'Mit Freunden', info: 'Auskunft' };
 
 /** Inselkarte: Klick auf einen Ort bringt einen hin; die Liste daneben öffnet ihn sofort */
 export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; onOpen: (s: HubStation) => void; onQuit: () => void }) {
@@ -39,7 +40,7 @@ export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; o
             <h3>{g.name}</h3>
             <div className="hub-quick">
               {g.ids.map((id) => {
-                const s = stations.find((q) => q.id === id);
+                const s = id === 'curfew' ? curfewStation() : stations.find((q) => q.id === id);
                 return (
                   s && (
                     <button key={id} className="hub-q" style={{ ['--c' as string]: cssColor(s.color) }} onClick={() => onOpen(s)} title={s.hint} data-testid={`quick-${id}`}>

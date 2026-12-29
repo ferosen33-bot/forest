@@ -4,6 +4,7 @@ import {
   BTN,
   CollisionWorld,
   DEFAULT_PISTOL,
+  CURFEW,
   DEG,
   GAME,
   MOVEMENT,
@@ -601,7 +602,7 @@ export class Game {
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
-    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])], !!(map.gates || map.mists || map.darks));
+    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])], !!(map.gates || map.mists || map.darks), !!map.curfew);
     this.ambEnc = -1;
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
@@ -768,6 +769,7 @@ export class Game {
     if (this.map?.curfew) {
       this.world.setPart(CF_TRAIN, s.cf?.z?.[0] === 1);
       this.mapR?.curfew?.sync(s.cf);
+      if (s.cf && s.cf.s !== this.curfewStage) this.onCurfewStage(s.cf.s);
     }
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
@@ -901,6 +903,24 @@ export class Game {
 
   private static readonly _mv = new THREE.Vector3();
 
+  /** Bildpunkt einer Stelle im Raum; außerhalb des Bildes an den Rand geschoben (`edge`) */
+  screenPoint(x: number, y: number, z: number, m = 36) {
+    const v = Game._mv.set(x, y, z);
+    const dist = v.distanceTo(this.camera.position);
+    v.project(this.camera);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const behind = v.z > 1;
+    let sx = (v.x * 0.5 + 0.5) * w;
+    let sy = (-v.y * 0.5 + 0.5) * h;
+    if (behind) {
+      sx = w - sx;
+      sy = h - 40;
+    }
+    const edge = behind || sx < m || sx > w - m || sy < m || sy > h - m;
+    return { x: Math.min(w - m, Math.max(m, sx)), y: Math.min(h - m, Math.max(m, sy)), dist, edge };
+  }
+
   /** Bomben-Licht/Animation und Bildschirm-Marker, jeden Frame */
   private updateBombFrame(dt: number, t: number) {
     this.bombV?.frame(dt, t, this.camera.position);
@@ -919,22 +939,7 @@ export class Game {
       this.bombMarker = el;
     }
     const el = this.bombMarker;
-    const v = Game._mv.set(tg.x, tg.y, tg.z);
-    const dist = v.distanceTo(this.camera.position);
-    v.project(this.camera);
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
-    const behind = v.z > 1;
-    let sx = (v.x * 0.5 + 0.5) * w;
-    let sy = (-v.y * 0.5 + 0.5) * h;
-    if (behind) {
-      sx = w - sx;
-      sy = h - 40;
-    }
-    const m = 36;
-    const edge = behind || sx < m || sx > w - m || sy < m || sy > h - m;
-    sx = Math.min(w - m, Math.max(m, sx));
-    sy = Math.min(h - m, Math.max(m, sy));
+    const { x: sx, y: sy, dist, edge } = this.screenPoint(tg.x, tg.y, tg.z);
     el.style.display = 'flex';
     el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
     el.style.color = tg.color;
@@ -1255,7 +1260,8 @@ export class Game {
         case 'msg':
           if (e.kind === 'chat' && !this.showsChat(e)) break;
           this.pushChat({ from: e.from, text: e.text, team: e.team, at: e.at, kind: e.kind ?? 'info' });
-          if (e.kind === 'round') this.hud.patch({ center: { text: e.text, t: now } });
+          // Sperrstunde: Die Abschnitte haben eigene, kurze Überschriften
+          if (e.kind === 'round' && this.info?.mode !== 'curfew') this.hud.patch({ center: { text: e.text, t: now } });
           break;
         case 'round':
           this.onRoundEvent(e.phase, e.winner, e.reason);
@@ -1299,9 +1305,11 @@ export class Game {
         }
         case 'infect': {
           const k: KillEntry = { id: ++this.killId, killer: e.a ? this.name(e.a) : 'Zombie', killerTeam: 2, victim: this.name(e.v), victimTeam: 1, weapon: 'claws', hs: false, wb: false, mine: e.v === this.you || e.a === this.you, t: now, infect: true };
-          this.hud.patch({ killfeed: [...this.hud.get().killfeed.slice(-5), k] });
+          const curfew = this.info?.mode === 'curfew';
+          // dort steht der Abschuss schon in der Liste, die Verwandlung folgt erst beim Wiedereinstieg
+          if (!curfew) this.hud.patch({ killfeed: [...this.hud.get().killfeed.slice(-5), k] });
           if (e.v === this.you) {
-            this.hud.patch({ center: { text: 'Du wurdest infiziert!', sub: 'Jage die Überlebenden', t: now, color: '#8aff4d' } });
+            this.hud.patch({ center: { text: 'Du wurdest infiziert!', sub: curfew ? `Jag die anderen Trupps: ${CURFEW.bounty} Kopfgeld je Mensch` : 'Jage die Überlebenden', t: now, color: INFECTED } });
             this.flashUntil = now + 0.6;
             this.flashDur = 0.6;
           }
@@ -1514,6 +1522,7 @@ export class Game {
       case 'blackout':
       case 'horn':
       case 'train':
+      case 'leave':
       case 'light':
         this.curfewSound(e.s, p, e.p);
         break;
@@ -2173,7 +2182,22 @@ export class Game {
       }
     }
     const infected = (this.viewId === null ? this.zclass() : (this.remotes.get(this.viewId)?.last?.[10] ?? 0)) > 0;
-    fx.update(dt, now, this.renderTick(now * 1000), eye, T, infected, fx.blackout.level > 0 ? this.effects!.brightSpots() : [], (p) => this.world!.lineOfSight(eye, p));
+    fx.update(dt, now, this.renderTick(now * 1000), eye, T, infected, fx.blackout.level > 0 ? this.effects!.brightSpots() : [], (p) => this.world!.lineOfSight(eye, p), this.pred!.alive && !!this.lastSnap?.me?.ride);
+  }
+
+  private curfewStage = -1;
+  /** Überschrift zu Beginn jedes Abschnitts (nicht beim Einstieg mitten hinein) */
+  private onCurfewStage(st: number) {
+    const from = this.curfewStage,
+      t = performance.now() / 1000;
+    this.curfewStage = st;
+    if (from !== st - 1) return;
+    const say: Record<number, [string, string, string]> = {
+      1: ['Einstieg', 'Holt Beute aus Kisten und Tresoren. Bohren ist laut.', '#ffffff'],
+      2: ['Stromausfall', 'Die Haupttresore sind offen. Sie laufen dem Lärm nach.', '#ff7a5c'],
+      3: ['Der letzte Zug', `${CURFEW.seats} Plätze. Wer nicht einsteigt, bleibt hier.`, '#ffd166'],
+    };
+    if (say[st]) this.hud.patch({ center: { text: say[st][0], sub: say[st][1], t, color: say[st][2] } });
   }
 
   private onCurfewPhase(phase: string, reason?: string) {
@@ -2193,8 +2217,9 @@ export class Game {
   }
 
   /** Geräusche und Funken des Modus */
-  private curfewSound(s: 'drill' | 'vault' | 'loot' | 'blackout' | 'horn' | 'train' | 'light', p: Vec3, who?: number) {
-    audio.curfew(s, p, who === this.you);
+  private curfewSound(s: 'drill' | 'vault' | 'loot' | 'blackout' | 'horn' | 'train' | 'leave' | 'light', p: Vec3, who?: number) {
+    // wer im Zug sitzt, hört ihn um sich herum statt draußen am Bahnsteig
+    audio.curfew(s, p, who === this.you || (this.riding(this.you) && (s === 'horn' || s === 'leave')));
     if (s === 'drill') {
       // Späne aus dem Bohrloch, zur Front des Behälters hin
       const b = this.map?.curfew?.boxes.find((c) => Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 0.3);
@@ -3441,6 +3466,14 @@ export class Game {
   mateColor(id: number): string | null {
     const m = this.info?.mode;
     return m === 'casual' || m === 'competitive' ? mateColor([...this.nameOf.values()], id) : (this.nameColor(id) ?? null);
+  }
+
+  /** Stelle des Zuges (x der Mitte) und geleerte Behälter für die Minimap */
+  trainAt() {
+    return this.mapR?.curfew?.trainAt ?? null;
+  }
+  boxEmpty(i: number) {
+    return (this.lastSnap?.cf?.b[i] ?? 0) >= 100;
   }
 
   /** Minimap-Daten (für die HUD-Komponente) */

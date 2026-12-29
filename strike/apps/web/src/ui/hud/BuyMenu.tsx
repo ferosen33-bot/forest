@@ -100,8 +100,8 @@ export function BuyMenu({ game }: { game: Game }) {
   const money = useHud(game.hud, (s) => s.money);
   const team = useHud(game.hud, (s) => s.team);
   const you = useHud(game.hud, (s) => s.you);
-  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie' || s.mode === 'deathmatch');
-  const bombMode = useHud(game.hud, (s) => s.mode !== 'deathmatch');
+  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie' || s.mode === 'curfew' || s.mode === 'deathmatch');
+  const bombMode = useHud(game.hud, (s) => s.mode !== 'deathmatch' && s.mode !== 'curfew');
   const buyLeft = useHud(game.hud, (s) => s.round?.buyTimeLeft);
   const canBuy = useHud(game.hud, (s) => s.round?.canBuy);
   const refund = useHud(game.hud, (s) => s.round?.refund)?.join() ?? '';
@@ -167,7 +167,7 @@ export function BuyMenu({ game }: { game: Game }) {
     return () => window.removeEventListener('keydown', on, true);
   }, [game, keys.buy]);
 
-  const mates = roster.filter((r) => r.team === team && r.id !== you);
+  const mates = roster.filter((r) => r.team === team && r.id !== you && r.sq === roster.find((x) => x.id === you)?.sq);
   return (
     <div className={`buy-menu t${side}`} data-testid="buy-menu" onContextMenu={(e) => e.preventDefault()}>
       <div className="buy-head">

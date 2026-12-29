@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GAME, TEAM_NAMES, type RosterEntry } from '@strike/shared';
+import { GAME, teamNames, type RosterEntry } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel, useSettings } from '../../settings';
@@ -64,7 +64,7 @@ export function ReplayBar({ game }: { game: Game }) {
   };
   const side = (team: 1 | 2) => (
     <div className={`rp-team t${team}`}>
-      <small>{(rp.head.mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb)[team]}</small>
+      <small>{teamNames(rp.head.mode)[team]}</small>
       {players
         .filter((p) => p.team === team)
         .map((p: RosterEntry) => (

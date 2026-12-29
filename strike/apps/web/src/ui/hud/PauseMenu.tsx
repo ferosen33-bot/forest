@@ -33,7 +33,7 @@ export function PauseMenu({ game }: { game: Game }) {
   const isHost = game.conn instanceof FriendsHost;
   const roomId = (game.conn as { room?: { roomId: string } }).room?.roomId;
   const frag = isFragMode(mode);
-  const canSwitch = mode === 'casual' || frag || (offline && mode !== 'zombie' && mode !== 'practice');
+  const canSwitch = mode === 'casual' || frag || (offline && mode !== 'zombie' && mode !== 'curfew' && mode !== 'practice');
   return (
     <div className="pause" data-testid="pause">
       <div className="pause-box">

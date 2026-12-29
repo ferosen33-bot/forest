@@ -195,7 +195,7 @@ export class CurfewMode implements GameMode {
       this.train = [2, this.sim.tick];
       this.sim.world.setPart(CF_TRAIN, false);
       this.sound('horn', this.platform());
-      this.sound('train', this.platform());
+      this.sound('leave', this.platform());
     }
     const n = this.seats.length;
     this.sim.msg(`${n >= CURFEW.seats ? 'Alle Plätze besetzt' : why} – ${n === 1 ? 'einer fährt' : `${n} fahren`} mit. Alle anderen bleiben zurück.`, 'round');

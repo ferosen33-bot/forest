@@ -342,6 +342,54 @@ export const SOUND_MANIFEST: {
       "slot": 1.98,
       "count": 2
     },
+    "cf_arrive": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 14.84,
+      "slot": 9.62,
+      "count": 1
+    },
+    "cf_drill": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 0.0,
+      "slot": 0.64,
+      "count": 4
+    },
+    "cf_horn": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 10.62,
+      "slot": 4.22,
+      "count": 1
+    },
+    "cf_leave": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 24.46,
+      "slot": 8.02,
+      "count": 1
+    },
+    "cf_light": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 32.48,
+      "slot": 0.34,
+      "count": 2
+    },
+    "cf_loot": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 33.16,
+      "slot": 0.62,
+      "count": 2
+    },
+    "cf_power": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 6.4,
+      "slot": 4.22,
+      "count": 1
+    },
+    "cf_vault": {
+      "file": "sounds/fx_curfew.mp3",
+      "start": 2.56,
+      "slot": 1.92,
+      "count": 2
+    },
     "click": {
       "file": "sounds/fx_ui.mp3",
       "start": 9.72,

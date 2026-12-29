@@ -189,7 +189,7 @@ function Shell() {
     setHub(c);
   };
   const openStation = (s: HubStation) => {
-    at.current.last = s.id;
+    at.current.last = s.id === "curfew" ? s.map : s.id;
     setStation(s);
     setScreen(s.id === "friends" && !friendsHere() ? "group" : s.id === "ranked" && (OFFLINE_ONLY || account.get().server !== "online") ? "gate" : PANEL[s.panel]);
   };
@@ -325,6 +325,8 @@ function Shell() {
         <InfoScreen
           nav={nav}
           onTravel={(s) => {
+            // SPERRSTUNDE hat keinen eigenen Ort auf der Insel: gleich öffnen
+            if (s.id === "curfew") return openStation(s);
             hub?.hub?.({ to: s.id });
             back();
           }}
