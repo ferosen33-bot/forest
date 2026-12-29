@@ -15,7 +15,7 @@ export const CURFEW = {
   dark: 130,
   train: 80,
   out: 7,
-  end: 12,
+  end: 3.5,
   /** Wiedereinstieg: vor dem Stromausfall als Mensch, danach als Infizierter */
   respawn: 10,
   respawnInfected: 5,
@@ -49,6 +49,8 @@ export const CURFEW = {
   /** Zug: Einfahrt, Ausfahrt */
   arrive: 8,
   leave: 6,
+  /** Sind im Dunkeln nur noch so viele Menschen übrig, kommt er sofort: Das Finale findet fast immer statt */
+  hurry: 4,
   /** So weit sieht ein Infizierter der Horde jemanden im Dunkeln: schleichend, stehend/gehend, mit Taschenlampe, nach einem Schuss */
   sight: { crouch: 3.5, base: 8, light: 15, shot: 26 },
   /** Bots greifen andere Trupps von sich aus erst auf diese Nähe an: mit Strom, im Dunkeln */

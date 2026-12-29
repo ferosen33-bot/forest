@@ -1,6 +1,6 @@
 # Spielidee: SPERRSTUNDE
 
-Stand: 29.12.2026 · **Erster Versuch gegen Bots ist spielbar** (Insel → M → „Sperrstunde (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
+Stand: 29.12.2026 · **Zweite, deutlich ausgebaute Fassung gegen Bots ist spielbar** (Insel → M → „Sperrstunde (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
 
 ## In einem Satz
 
@@ -34,21 +34,40 @@ Ranked 5v5 bleibt daneben bestehen. SPERRSTUNDE wäre das, womit das Spiel auff�
 
 ## Was schon da ist und was fehlt
 
-| Im Versuch drin | Fehlt noch |
+| Drin | Fehlt noch |
 | --- | --- |
 | Vier Dreiertrupps, zwölf Leute; elf davon Bots, alle gekennzeichnet | Online-Räume mit echten Leuten |
-| Lagerkisten, Tresore, Haupttresore: Bohren dauert und ist laut; Rucksack mit 12 Plätzen, volle Taschen bremsen | Beute wird zu Teilen für Lacke und Kleidung (jetzt zählt sie nur für das Match) |
-| Stromausfall mit Taschenlampen; Infizierte laufen Lärm und Licht nach | eigene Karte (jetzt Neon District, umgebaut) |
-| Wer stirbt, jagt als Infizierter weiter: 3 Kopfgeld je Mensch eines anderen Trupps | Pakt zwischen Trupps, Markierung beim Verrat |
-| Letzter Zug mit sechs Plätzen, danach Abrechnung je Trupp | Sprachchat mit Leuten in der Nähe |
+| 25 Fundstücke mit Bild, Namen, Wert und fünf Seltenheiten; der Rucksack hat sechs Plätze und behält das Wertvollste | Beute wird zu Teilen für Lacke und Kleidung (jetzt: Ruf, Vitrine, Kistenmarken) |
+| Bohren mit Timing: Klick im hellen Feld spart Zeit und ist leise, zwei perfekte Treffer öffnen das Geheimfach, daneben klemmt der Bohrer und kracht | eigene Karte (jetzt Neon District, umgebaut) |
+| Sechs Ereignisse je Nacht aus fünf Arten: Abwurf am Fallschirm, Alarm-Tresor, Tipp für einen Behälter, Notstrom, Nachtwächter | Pakt zwischen Trupps, Markierung beim Verrat |
+| Fünf Lagen der Nacht: klar, golden, Blutmond, Nebel, kurzer Zug mit vier Plätzen | Sprachchat mit Leuten in der Nähe |
+| Vier Werkzeuge: Spieluhr, Adrenalin, Sonar (Figuren leuchten durch Wände), Thermit; dazu die Rohrpost, die ein Stück sofort sichert | |
+| Infizierte werden mit jedem Fang stärker, können schreien und kommen nach zwei Fängen einmal als Mensch zurück | |
+| Letzter Zug; sind nur noch vier Menschen übrig, kommt er sofort | |
 
-## Der Versuch in Zahlen
+## Warum man noch eine Nacht spielt
 
-- Ein Match dauert höchstens gut 6 Minuten: 12 s Ausrüsten, 2:20 Einstieg, 2:10 Stromausfall, 1:20 letzter Zug. Kürzer als oben geplant, damit man es schnell noch einmal spielt.
-- Welcher Trupp wo einsteigt, wird je Match ausgelost. In 32 Matches nur mit Bots gewannen die Einstiege Nachtmarkt 7, Hinterhof 8, Arkade 3 und Metro-Platz 10 Mal, viermal gab es keinen Sieger. Die Arkade ist noch im Nachteil; mit so wenigen Matches ist das eine grobe Zahl.
-- Beim letzten Zug lebten im Mittel 7 bis 8 von 12 Leuten noch als Mensch, und knapp 4 der 6 Plätze waren bei der Abfahrt besetzt.
-- Alle Zahlen des Modus (Zeiten, Beute, Lärm, Plätze) stehen an einer Stelle: `packages/shared/src/sim/curfew.ts`.
+Der Reiz soll aus Können und Überraschung kommen, nicht aus Druck. Darum gibt es keine Uhr, die abläuft, keine tägliche Pflicht, keine
+Verluste zwischen den Nächten und nichts zu kaufen.
+
+- **Können:** Das Timing beim Bohren, der richtige Moment für den Zug und das Werkzeug entscheiden, nicht die Spielzeit. Der Ruf macht nicht stärker, er bringt nur mehr Auswahl beim Werkzeug.
+- **Überraschung:** Lage der Nacht, Ereignisse, Fundstücke und Einstieg sind jedes Mal anders. Dieselbe Lage kommt nie zweimal hintereinander.
+- **Ziele:** Immer drei Aufträge aus 23 Arten in drei Schwierigkeiten, einer davon je Nacht tauschbar. Sie zählen im Spiel sichtbar mit und verfallen nicht.
+- **Sammeln:** 25 Fundstücke in der Vitrine auf fünf Regalen. Ein volles Regal und jede Ruf-Stufe bringen Kistenmarken.
+- **Abrechnung:** Die Beute wird Stück für Stück aufgedeckt, dann stehen Ruf, Aufträge und Abstand zum Sieg da und daneben die nächste Nacht. Eine Taste, und es geht weiter.
+
+## In Zahlen (nur Bots, mit Menschen noch nicht gemessen)
+
+- Ein Match dauert höchstens gut 6 Minuten: 12 s Ausrüsten, 2:20 Einstieg, 2:10 Stromausfall, 1:20 letzter Zug.
+- „Momente“ (Fund, Treffer beim Bohren, Kampf, Ereignis, Fang) je Spieler und Match: 100,6 → 130,0. Anteil der Zeit in Pausen über
+  15 Sekunden: Einstieg 87 → 43 %, Stromausfall 65 → 35 %, letzter Zug 51 → 38 %. Verglichen sind dieselben 16 Startwerte vor und nach dem Umbau.
+- Früher endete etwa jedes neunte Match ohne Zug, weil vorher alle infiziert waren (8 von 72). Mit dem früheren Zug fuhr er in 96 von
+  96 Matches ein; in 10 davon schaffte es niemand mehr hinein.
+- Siege nach Einstieg in 96 Matches: Nachtmarkt 20, Hinterhof 17, Arkade 34, Metro-Platz 25. Die Einstiege werden je Match ausgelost.
+- Trupp Rot kam früher immer zuerst dran und gewann 35 von 96, Grün 12. Seit die Reihenfolge wandert, steht es über 224 Matches
+  59 : 69 : 56 : 40; in den 128 davon mit neuen Startwerten 28 : 40 : 29 : 31.
+- Alle Zahlen des Modus stehen in `packages/shared/src/sim/curfew.ts` und `sim/loot.ts`, Ruf und Aufträge in `packages/shared/src/night.ts`.
 
 ## Nächster Schritt
 
-Spielen und sagen, ob es Spaß macht. Wenn ja: online mit Freunden, dann Pakt, Sprachchat in der Nähe und eine eigene Karte.
+Spielen und sagen, was fehlt. Danach: online mit Freunden, dann Pakt, Sprachchat in der Nähe und eine eigene Karte.

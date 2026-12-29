@@ -285,6 +285,13 @@ export class CurfewMode implements GameMode {
     }
     this.rideAlong();
     if (this.stage === 3) this.runTrain(now);
+    if (this.stage === 2 && this.stageEnd - now > 4) {
+      const n = this.prey().length;
+      if (n > 0 && n <= CURFEW.hurry) {
+        this.stageEnd = now + 3;
+        this.sim.msg(`Nur noch ${n === 1 ? 'ein Mensch' : `${['zwei', 'drei', 'vier'][n - 2]} Menschen`} übrig: Der letzte Zug kommt früher!`, 'warn');
+      }
+    }
     if (this.stage === 2 || this.stage === 3) {
       if (!this.rebirth.length && ![...this.sim.players.values()].some((p) => p.team === 1 && p.alive && !p.safe)) return this.seats.length ? this.depart('Alle anderen sind infiziert') : this.finish();
     }

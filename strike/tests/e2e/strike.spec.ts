@@ -651,11 +651,14 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   const name = await result.getByTestId('night-next').locator('b').innerText();
   await page.click('[data-testid=night-again]');
   await expect(result).toHaveCount(0, { timeout: 60_000 });
-  await enterGame(page);
+  // ohne Pausenmenü: Die Maus gehört nach dem Laden gleich wieder dem Spiel
+  await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null), { timeout: 20_000 }).toBe(true);
+  await expect(page.getByTestId('resume')).toHaveCount(0);
   await expect(page.getByTestId('curfew-night')).toContainText(name);
   await expect(page.getByTestId('curfew-stage')).toContainText('Ausrüsten');
   expect((await book()).nights).toBe(1);
-  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.exitPointerLock());
   await page.click('[data-testid=leave]');
   await expect(page.getByTestId('hub')).toBeVisible({ timeout: 60_000 });
   expect(errors).toEqual([]);

@@ -117,15 +117,24 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   Neon: `mapFor('curfew', 'neon')` legt Behälter, Gleis und Zug dazu und nimmt Bombenplätze und Deko auf dem Gleis weg; die Grundkarte
   und ihr gebackenes Licht bleiben unberührt. Trupps sind `SimPlayer.squad` (0–3) und bleiben nach der Infektion bestehen; `team` ist
   1 für Menschen und 2 für Infizierte. Wer Freund ist, entscheidet nur `sim.allied(a, b)`: unter Menschen der Trupp, sonst die Seite.
-  Bohrfortschritt gehört dem Behälter, nicht dem Spieler. Lärm (`noise(ort, reichweite, wer)`) bleibt `memory` Sekunden stehen, zieht
+  Bohrfortschritt gehört dem Behälter, nicht dem Spieler; das Fenster für den Klick folgt aus Startwert, Behälter und Umlauf
+  (`drillCheck`, `drillHit`), Server und Client rechnen es gleich aus. Lärm (`noise(ort, reichweite, wer)`) bleibt `memory` Sekunden stehen, zieht
   nach dem Stromausfall Horde und infizierte Bots an und geht nur an Infizierte über die Leitung (`roundInfo.cf.hear`), damit
-  niemand fremde Bohrer auslesen kann. Beute am Boden sind Beutel (`CurfewMode.bags`). Die Bots entscheiden in
+  niemand fremde Bohrer auslesen kann. Beute sind 25 Fundstücke mit Wert und Seltenheit
+  (`sim/loot.ts`), am Boden als Beutel (`CurfewMode.bags`). Lage der Nacht (`SimOptions.night`), Ereignisse (`plan`, `begin`) und Werkzeuge
+  (`gadgets`) stehen ebenfalls im Modus; was nur den eigenen Trupp angeht (Tipp, Sonar), schickt `roundInfo` nur an ihn. Die Bots entscheiden in
   `CurfewMode` (Behälter nach Weg, Lärm und Restplatz im Rucksack; Rückzug zum Zug nach Entfernung), laufen und schießen aber mit dem
   Code aller Bots (`sim/bots.ts`).
   Im Client zeichnet `render/curfewFx.ts` Behälter, Beutel, Zug und Lampen, `render/blackoutPass.ts` macht den Stromausfall als Bildschritt
   nach dem Zeichnen: Er nimmt dem fertigen Bild das vorberechnete Licht, schätzt aus dem Rest die Farbe der Oberfläche und setzt
   Mond, bis zu acht Taschenlampen, Zug, Behälterleuchten und Mündungsfeuer neu darauf. So braucht die Dunkelheit weder ein zweites
   gebackenes Licht noch neue Material-Shader; der Preis: Taschenlampen werfen keine Schatten. Während der Fahrt ist die Karte ausgeblendet und der Tunnel hinter den Fenstern gerechnet statt gebaut.
+  Abwurf, Rohrpost, Spieluhr, Sirene, Thermit und Lichtsäulen zeichnet `render/curfewActs.ts`. Sonar und Schrei zeigen die echten Figuren
+  durch Wände: `render/xray.ts` zeichnet ihre Körper mit demselben Skelett nach dem fertigen Bild noch einmal, nur solange es wirkt.
+- Fortschritt der SPERRSTUNDE: `packages/shared/src/night.ts` ist reine Rechnung ohne Speicher und ohne Browser (`NightBook`, `settleNight`,
+  `swapJob`, `readBook` prüft fremde Daten), damit ein Server sie später unverändert nutzen kann. Bisher liegt das Buch nur im Browser
+  (`apps/web/src/night.ts`, `strike.night.v1`). „Noch eine Nacht“ baut über `LocalConnection.again()` ein neues Match und tauscht nur
+  die Spielansicht (`App.onAgain`), ohne Umweg über Insel oder Menü.
 - `PracticeMode`: Trainingsarena, freie Ausrüstung, Zielscheiben (statisch/bewegt) mit Trefferanalyse.
 - `NadePractice` (Granatenübung, `SimOptions.nades`; allein im Browser oder „Mit Freunden“): eine Bombenmap ohne Gegner und ohne
   Schaden. `keepNades` lässt geworfene Granaten in der Hand; die Vorhersage bekommt denselben Schalter. Vorschau, Simulation und

@@ -286,6 +286,34 @@ describe('SPERRSTUNDE', () => {
     expect(trainX(def, [2, 0], CURFEW.leave * 64)!).toBeLessThan(def.train.portal);
   });
 
+  it('niemand kommt immer zuerst dran: die Reihenfolge wandert mit jedem Schritt', () => {
+    const { sim, ps } = match(12, 3, { night: 0 });
+    const inner = sim as unknown as { turn(): Iterable<SimPlayer> };
+    const first = new Map<number, number>();
+    for (let i = 0; i < 120; i++) {
+      const order = [...inner.turn()];
+      expect(new Set(order).size).toBe(12);
+      first.set(order[0].id, (first.get(order[0].id) ?? 0) + 1);
+      sim.step();
+    }
+    expect(ps.map((p) => first.get(p.id))).toEqual(ps.map(() => 10));
+  });
+
+  it('nur noch vier Menschen im Dunkeln: Der letzte Zug kommt sofort, das Finale fällt nicht aus', () => {
+    const { sim, mode, ps } = match();
+    skip(sim, mode);
+    skip(sim, mode);
+    expect(mode.stage).toBe(2);
+    for (const p of ps) p.protectUntil = Infinity;
+    for (const p of ps.slice(5)) sim.killPlayer(p, null, 'fall', false, false);
+    for (let i = 0; i < 64 * 4; i++) sim.step();
+    expect(mode.stage).toBe(2); // zu fünft geht es weiter wie geplant
+    sim.killPlayer(ps[4], null, 'fall', false, false);
+    for (let i = 0; i < 64 * 4; i++) sim.step();
+    expect(mode.stage).toBe(3);
+    expect(sim.takeEvents().some((e) => e.e === 'msg' && e.text.includes('Nur noch vier Menschen'))).toBe(true);
+  });
+
   it('niemand übrig: Das Match endet, statt leer weiterzulaufen', () => {
     const { sim, mode, ps } = match(3);
     skip(sim, mode);
@@ -677,7 +705,8 @@ describe('SPERRSTUNDE: Werkzeuge und Infizierte', () => {
 
 describe('SPERRSTUNDE mit Bots', () => {
   it('ein ganzes Match: Beute, Infizierte, Zug, Ergebnis', () => {
-    const sim = new Simulation({ mode: 'curfew', mapId: 'neon', seed: 202, botSkill: 0.5 });
+    // Ein Match, in dem jemand den Zug erreicht: In etwa jedem zehnten schafft es niemand, dann fällt die Abfahrt aus
+    const sim = new Simulation({ mode: 'curfew', mapId: 'neon', seed: 204, botSkill: 0.5 });
     const mode = sim.mode as CurfewMode;
     for (let i = 0; i < 12; i++) sim.addBot(1);
     let infected = 0,

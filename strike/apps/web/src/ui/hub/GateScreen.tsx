@@ -195,10 +195,10 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
 export function CurfewRules() {
   const min = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const steps = [
-    [`Einstieg · ${min(CURFEW.heist)}`, 'Bohrt Kisten und Tresore auf. Bohren hört man weit, und die anderen Trupps sind auch hier.'],
-    [`Stromausfall · ${min(CURFEW.dark)}`, 'Es wird dunkel, die Haupttresore gehen auf. Infizierte laufen dem Lärm und dem Licht nach.'],
-    ['Wer stirbt, macht weiter', `Deine Beute bleibt liegen, du kommst als Infizierter zurück und jagst die anderen: ${CURFEW.bounty} Punkte je Mensch.`],
-    [`Letzter Zug · ${min(CURFEW.train)}`, `${CURFEW.seats} Plätze für ${CURFEW.squads * CURFEW.squadSize} Leute. Nur Beute im Zug zählt.`],
+    [`Einstieg · ${min(CURFEW.heist)}`, 'E halten zum Bohren. Klick, wenn der Zeiger im hellen Feld steht: Das geht schneller und ist leiser. Die Rohrpost bringt ein Stück sofort in Sicherheit.'],
+    [`Stromausfall · ${min(CURFEW.dark)}`, 'Die Haupttresore gehen auf, in einem liegt das Nachtauge. Infizierte laufen dem Lärm und dem Licht nach.'],
+    ['Wer stirbt, macht weiter', `Deine Beute bleibt liegen, du kommst als Infizierter zurück und jagst die anderen: ${CURFEW.bounty} Punkte je Mensch. Nach ${CURFEW.reborn} Fängen bist du einmal wieder Mensch.`],
+    [`Letzter Zug · ${min(CURFEW.train)}`, `${CURFEW.seats} Plätze für ${CURFEW.squads * CURFEW.squadSize} Leute. Nur Beute im Zug und aus der Rohrpost zählt.`],
   ];
   return (
     <ol className="curfew-steps" data-testid="curfew-rules">
