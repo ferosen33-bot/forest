@@ -45,7 +45,8 @@ Ranked 5v5 bleibt daneben bestehen. SPERRSTUNDE wäre das, womit das Spiel auff�
 ## Der Versuch in Zahlen
 
 - Ein Match dauert höchstens gut 6 Minuten: 12 s Ausrüsten, 2:20 Einstieg, 2:10 Stromausfall, 1:20 letzter Zug. Kürzer als oben geplant, damit man es schnell noch einmal spielt.
-- In 20 Matches nur mit Bots gewannen die vier Einstiege 3, 3, 7 und 7 Mal. Zwei Einstiege sind also im Vorteil; mit so wenigen Matches ist das eine grobe Zahl.
+- Welcher Trupp wo einsteigt, wird je Match ausgelost. In 32 Matches nur mit Bots gewannen die Einstiege Nachtmarkt 7, Hinterhof 8, Arkade 3 und Metro-Platz 10 Mal, viermal gab es keinen Sieger. Die Arkade ist noch im Nachteil; mit so wenigen Matches ist das eine grobe Zahl.
+- Beim letzten Zug lebten im Mittel 7 bis 8 von 12 Leuten noch als Mensch, und knapp 4 der 6 Plätze waren bei der Abfahrt besetzt.
 - Alle Zahlen des Modus (Zeiten, Beute, Lärm, Plätze) stehen an einer Stelle: `packages/shared/src/sim/curfew.ts`.
 
 ## Nächster Schritt
