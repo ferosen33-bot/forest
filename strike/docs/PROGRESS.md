@@ -16,22 +16,22 @@ Stand: 29.12.2026 · Branch `claude/festive-tesla-abmn6n`
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` (strict, alle 3 Pakete) | fehlerfrei (29.12.) |
-| `npm test` (Vitest) | 1409 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL in einem Lauf (29.12., mit SPERRSTUNDE) |
+| `npm test` (Vitest) | 1446 bestanden, 14 übersprungen (reine Messläufe und Neuberechnungen), mit PostgreSQL in zwei parallelen Hälften (29.12., SPERRSTUNDE zweite Fassung) |
 | `pgstore.test.ts` mit lokaler PostgreSQL 16 | 11/11 bestanden (29.12.) |
 | Produktionsstart (`npm start`, `WORKERS=auto`, PostgreSQL, 4 Kerne) | 3 Arbeitsprozesse bereit, Zombie-Raum mit 10 Testspielern, danach mit SIGTERM geordnet beendet, kein Prozess übrig (26.12.). Das `Dockerfile` ist mit diesem Stand nicht neu gebaut; Sicherung, Einspielen und Datenbank-Neustart liefen im Compose-Aufbau mit einem Test-Image aus fertig gebauten Teilen (26.12.) |
-| `npm run test:e2e` (Playwright, Chromium) | 27/27 bestanden in einem Lauf (29.12., 30,0 min, ein Arbeitsprozess, mit SPERRSTUNDE) |
+| `npm run test:e2e` (Playwright, Chromium) | 27/27 bestanden in einem Lauf (29.12., 34,0 min, ein Arbeitsprozess, SPERRSTUNDE zweite Fassung) |
 | `npm test` in `desktop/` | 11/11 bestanden (28.12.) |
 | Windows-Programm, Selbsttest | Echte `.exe` auf einem Windows-Rechner von GitHub Actions gestartet, Insel geladen, keine fehlenden Dateien (26.12., ohne Grafikkarte). Als Linux-Programm zusätzlich mit eigenem Spielserver: Gast-Anmeldung und Online-Insel (26.12.). Mit echtem Steam nicht geprüft, nur mit einem nachgebauten Gegenstück |
 | Insel und Kisten im gepackten Offline-Bau | Hinweis, Titelbild, Insel, Karte, Depot, Kiste geöffnet; Matches auf Neon, Outbreak, Frostline und Terrarium gestartet: keine Fehler, keine fehlenden Dateien (26.12., Inhaltsrichtlinie des Artefakts) |
 | Kleidung und Handschuhe an 7 Figuren in Frostline, mit Wunden, nah und in 23 m | sichtbar richtig, höchstens 14 von 16 Texturen je Figur, keine Grafikfehler (26.12.) |
-| SPERRSTUNDE im gepackten Offline-Bau | Insel, Schnellwahl, Tor, Match: Bots bohren (4 Behälter geöffnet), Infizierte greifen an, Zug fährt ein; keine Fehler, keine fehlenden Dateien (29.12., Inhaltsrichtlinie des Artefakts) |
+| SPERRSTUNDE im gepackten Offline-Bau | Insel, Schnellwahl, Tor, Match: Bots bohren (5 Behälter geöffnet), Infizierte greifen an, letzter Abschnitt mit Zug erreicht; Fundbilder und neues Klangpaket geladen, keine Fehler, keine fehlenden Dateien (29.12., Inhaltsrichtlinie des Artefakts) |
 | Klang im fertigen Offline-Bau, als 7.1 aufgenommen | Virtuelles Gerät mit 8 Kanälen: Insel, Kiste, Dustfront und Übungsgelände ohne Fehler; eigener Schuss vorn 0,62 Spitze, Bass 0,20, Nachklang auf Seiten und hinten, nichts übersteuert (29.12.). An echten Boxen und mit Kopfhörern nicht gehört |
 | Karten-Durchgang | Alle zehn Karten (mit Insel und Übungsplatz): keine Fläche ohne Farbe oder Textur, höchstens 15 von 16 Texturen je Shader, keine Grafikfehler (28.12., ohne Grafikkarte). Fertiger Offline-Bau auf Frostline (28.12.) und Neon (29.12.) gestartet: keine Fehler, keine fehlenden Dateien |
 | `npm run bench:movement` | 20/20 Prüfungen bestanden (24.12.) |
 | `map-report` | alle 9 Maps OK (Spawns, Erreichbarkeit, Bombsites; 26.12.) |
 | Lasttest lokal, 12–15 s, Ranked über Warteschlange | 100 Spieler auf einem Prozess: 98 % eines Kerns, RTT p99 44 ms. Dieselben auf zwei Arbeitsprozessen: je 49 %, RTT p99 4,5 ms. 200 Spieler auf zwei: 84 % / 88 %, RTT p99 20 ms. 150 Ranked + 24 Zombie Escape auf drei: 56–63 %. Kein Tick über 15,6 ms (25.12.) |
 | Lasttest Insel, 12 s | 60 Spieler in 2 Räumen: 33 % eines Kerns, Tick p99 2,8 ms, 176 kbit/s je Spieler. Gemischt (50 Ranked, 24 Zombie, 40 Insel) auf zwei Arbeitsprozessen: 30 % / 28 %, RTT p99 ≤ 3,6 ms, kein Tick über dem Zeitbudget (26.12., alle Testspieler auf demselben Rechner) |
-| `npm run build` | erfolgreich (29.12., Offline-Build mit SPERRSTUNDE: 512 Dateien, 267,7 MB; Grenzen der Artefakt-Seite: 512 Dateien, 268,4 MB, der Bau bricht darüber ab) |
+| `npm run build` | erfolgreich (29.12., Offline-Build mit SPERRSTUNDE, zweite Fassung: 510 Dateien, 268,2 MB; Grenzen der Artefakt-Seite: 512 Dateien, 268,4 MB, der Bau bricht darüber ab) |
 | Rechenzeit der Simulation, 10 Bots, 5 Spielminuten je Map, vor und nach dem Teamspiel | Ø 0,19–0,20 → 0,23–0,27 ms je Tick, p99 4,2–4,3 → 4,4–5,3 ms, Ticks über 15,6 ms 58 → 49 von 76.800 (25.12.) |
 
 Kein Linter (ESLint) ist eingerichtet – die Prüfung erfolgt über `tsc --strict` mit `noUnusedLocals/Parameters`.
@@ -502,7 +502,7 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 3. Bandbreite ist gesenkt (Zombie Escape ~202, Ranked ~64–79 kbit/s je Client, lokal gemessen): Lasttest über echtes Internet wiederholen.
 4. Bots: Seitenbalance und Teamspiel mit Menschen prüfen (nur Bots, Stand 26.12.: 47–57 % Angreifersiege je Map). Finten auf Neon kommen selten zustande.
 5. Saisons: Wechsel ist manuell (Prüf-Oberfläche) – optional Zeitplan. Eine Saison ist mit erfundenen Konten durchgespielt, mit echten Spielern noch nicht.
-6. Maps: fünf Bomben-Maps und drei Zombie-Maps, alle mit unverwechselbaren Orten; die Offline-Fassung hat 512 von 512 erlaubten Dateien und 267,7 von 268,4 MB (für jede weitere Datei muss dort vorher eine andere weg; die Windows-Fassung hat diese Grenze nicht). Offen: Terrarium auf echter Grafikkarte messen und alle Maps mit echten Spielern ausprobieren.
+6. Maps: fünf Bomben-Maps und drei Zombie-Maps, alle mit unverwechselbaren Orten; die Offline-Fassung hat 510 von 512 erlaubten Dateien und 268,2 von 268,4 MB (für Neues muss dort vorher etwas anderes kleiner werden; die Windows-Fassung hat diese Grenze nicht). Offen: Terrarium auf echter Grafikkarte messen und alle Maps mit echten Spielern ausprobieren.
 7. Audio: Pegel, Raumhall, Echos und Verdeckung mit Kopfhörern und mit echten Surround-Boxen anhören und nach Gehör nachstellen (hier nur gemessen, nicht gehört).
 8. Server: Lasttest auf dem gemieteten Rechner wiederholen (hier nur lokal gemessen). Optional: WebGPU-Pfad, Redis für mehrere Maschinen.
 9. Online-Beitritt auf langsamen Rechnern: behoben am 24.12. (siehe oben). Grenze: Steht die Seite länger als 180 s still, trennt der Server sie weiterhin; verpasste Ereignisse aus der Pause (Kills, Geräusche) werden nicht nachgereicht, nur der aktuelle Stand.
