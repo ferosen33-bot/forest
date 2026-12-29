@@ -478,7 +478,7 @@ const infodesk: Draw = (k) => {
     k.box('chrome', x, 1.08, 0, 0.2, 0.02, 0.16, IRON);
     k.box('chrome', x, 1.1, 0, 0.03, 0.12, 0.03, IRON);
     k.box('plain', x, 1.2, 0, 0.56, 0.36, 0.03, 0x101614);
-    k.sign('lit', 'climate', x, 1.38, -0.017, 0.52, 0.322, 0.9, Math.PI);
+    k.sign('lit', 'climate', x, 1.38, -0.021, 0.52, 0.322, 0.9, Math.PI);
   }
 };
 

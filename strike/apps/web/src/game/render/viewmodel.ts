@@ -12,6 +12,16 @@ import { flashAtlas, shuffleFlash } from './flash';
 import { kickOf, Shock } from '../recoil';
 import { Stride } from './stride';
 
+/** Skelettraum (+Z vorn) so vor die Kamera stellen, dass der Griff an seinem Platz im Bild liegt; gibt diesen Platz zurück */
+export function placeInView(R: THREE.Object3D, def: WeaponDef, m: { unit: number; grip: number[] }): THREE.Vector3 {
+  const [right, down, ahead, pitch = 0, yaw = 0, roll = 0] = PLACE[def.id] ?? (def.category === 'pistol' ? PISTOL : RIFLE), rad = Math.PI / 180;
+  const place = new THREE.Vector3(right, -down, -ahead).multiplyScalar(0.01);
+  R.rotation.set(pitch * rad, Math.PI + yaw * rad, -roll * rad, 'YXZ');
+  R.scale.setScalar(m.unit);
+  R.position.fromArray(m.grip).multiplyScalar(-m.unit).applyEuler(R.rotation).add(place);
+  return place;
+}
+
 /** Halbe Kantenlänge des Bereichs um Hände und Waffe, der sich selbst beschattet (m) */
 const SHADE = 0.55;
 
@@ -367,12 +377,7 @@ export class Viewmodel {
     this.player = new FpPlayer(d);
     this.parts = M.parts.map((n) => w.getObjectByName(n) ?? null);
     w.scale.setScalar(M.len / (w.userData.length as number));
-    // Skelettraum (+Z vorn) so vor die Kamera stellen, dass der Griff an seinem Platz im Bild liegt
-    const R = this.rig, [right, down, ahead, pitch = 0, yaw = 0, roll = 0] = PLACE[def.id] ?? (def.category === 'pistol' ? PISTOL : RIFLE), rad = Math.PI / 180;
-    const place = new THREE.Vector3(right, -down, -ahead).multiplyScalar(0.01);
-    R.rotation.set(pitch * rad, Math.PI + yaw * rad, -roll * rad, 'YXZ');
-    R.scale.setScalar(M.unit);
-    R.position.fromArray(M.grip).multiplyScalar(-M.unit).applyEuler(R.rotation).add(place);
+    const R = this.rig, place = placeInView(R, def, M);
     this.player.apply([], w, this.parts);
     // Drehpunkt für Rückstoß und Schwanken: hinter dem Griff
     this.pivot.copy(place).add(new THREE.Vector3(0, 0, 0.12));
@@ -707,36 +712,40 @@ const RELEASE = 0.08;
 
 /** Waffe ansehen: linke Seite zeigen, halten, zur rechten Seite drehen, zurück. [Neigung, Drehung, Verkanten, x, y, z] */
 export function inspectView(x: number, category: WeaponDef['category']): number[] {
-  const keys = (category === 'knife' ? KNIFE_VIEW : category === 'pistol' ? PISTOL_VIEW : GUN_VIEW) as [number, number[]][];
+  const keys = (category === 'knife' ? INSPECT_VIEW.knife : category === 'pistol' ? INSPECT_VIEW.pistol : INSPECT_VIEW.gun) as [number, number[]][];
   const i = Math.max(1, keys.findIndex(([t]) => x <= t));
   const [t0, a] = keys[i - 1], [t1, b] = keys[i], k = smoothstep(x, t0, t1);
   return a.map((v, j) => v + (b[j] - v) * k);
 }
-const GUN_VIEW = [
+// Vor dem Drehen geht die Waffe ein Stück nach vorn: Am Körper gedreht käme der Schaft vor die Kamera und verdeckte das
+// halbe Bild (gemessen 41 % beim Sturmgewehr, jetzt 18 %). Ausgestreckt sieht man sie ganz, mitsamt ihrem Skin.
+const GUN_VIEW: [number, number[]][] = [
   [0, [0, 0, 0, 0, 0, 0]],
-  [0.2, [0.12, 0.5, -0.5, -0.1, 0.05, -0.1]],
-  [0.42, [0.14, 0.58, -0.58, -0.11, 0.06, -0.11]],
-  [0.52, [0.18, 0.05, 0, -0.12, 0.02, -0.22]],
-  [0.62, [0.22, -0.42, 0.62, -0.13, 0.03, -0.12]],
-  [0.82, [0.24, -0.5, 0.7, -0.14, 0.035, -0.13]],
+  [0.18, [0.1, 0.72, -0.42, -0.1, -0.02, -0.3]],
+  [0.44, [0.12, 0.82, -0.5, -0.08, -0.015, -0.32]],
+  [0.54, [0.16, 0.1, 0.1, -0.1, -0.03, -0.34]],
+  [0.64, [0.1, -0.74, 0.4, -0.1, -0.02, -0.34]],
+  [0.84, [0.11, -0.84, 0.48, -0.1, -0.015, -0.36]],
   [1, [0, 0, 0, 0, 0, 0]],
 ];
-const PISTOL_VIEW = [
+const PISTOL_VIEW: [number, number[]][] = [
   [0, [0, 0, 0, 0, 0, 0]],
-  [0.2, [0.2, 0.6, -0.55, -0.03, 0.03, 0.02]],
-  [0.42, [0.24, 0.7, -0.65, -0.035, 0.035, 0.02]],
-  [0.62, [0.45, -0.3, 0.75, -0.06, 0.06, 0.02]],
-  [0.82, [0.5, -0.36, 0.85, -0.065, 0.065, 0.02]],
+  [0.18, [0.15, 0.75, -0.35, -0.05, 0.02, -0.1]],
+  [0.44, [0.18, 0.88, -0.45, -0.04, 0.025, -0.1]],
+  [0.64, [0.12, -0.75, 0.3, -0.08, 0.02, -0.12]],
+  [0.84, [0.14, -0.88, 0.38, -0.08, 0.025, -0.12]],
   [1, [0, 0, 0, 0, 0, 0]],
 ];
-const KNIFE_VIEW = [
+/** Klinge flach zur Kamera, erst schräg nach oben, dann quer */
+const KNIFE_VIEW: [number, number[]][] = [
   [0, [0, 0, 0, 0, 0, 0]],
-  [0.2, [0.3, 0.1, 0.9, -0.05, 0.05, -0.02]],
-  [0.42, [0.36, 0.05, 1.1, -0.06, 0.06, -0.02]],
-  [0.62, [0.5, -0.5, -0.7, -0.05, 0.06, 0]],
-  [0.82, [0.55, -0.56, -0.8, -0.05, 0.06, 0]],
+  [0.18, [0.85, -0.75, 0.25, -0.17, -0.03, -0.1]],
+  [0.44, [0.95, -0.85, 0.35, -0.17, -0.03, -0.1]],
+  [0.62, [0.74, 0.1, 0.03, -0.08, 0, -0.12]],
+  [0.84, [0.72, 0.22, 0, -0.08, 0, -0.12]],
   [1, [0, 0, 0, 0, 0, 0]],
 ];
+export const INSPECT_VIEW = { gun: GUN_VIEW, pistol: PISTOL_VIEW, knife: KNIFE_VIEW };
 
 let vmEnv: THREE.Texture | null = null;
 /**

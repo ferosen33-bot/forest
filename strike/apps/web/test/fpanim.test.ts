@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WEAPONS, canReload, reloadSeconds } from '@strike/shared';
 import { ARM_JOINTS, FpPlayer, cycleTime, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, stillFrame, turnHands, type Clip } from '../src/game/render/fpanim';
 import { initFpHands, FpHands } from '../src/game/render/fphands';
-import { inspectView, verticalFov } from '../src/game/render/viewmodel';
+import { inspectView, placeInView, verticalFov } from '../src/game/render/viewmodel';
 import { loadWeapon, readModel } from './weaponFile';
 
 const all = WEAPONS.filter((w) => w.id !== 'claws');
@@ -171,6 +171,56 @@ describe('Waffe ansehen', () => {
       show(m.clips.idle![0]);
       [at('R_wrist'), at('L_wrist')].forEach((p, i) => expect(p.distanceTo(low[i])).toBeLessThan(1e-3));
     }
+  });
+});
+
+/** Anteil des Bildes (16:9, Sichtfeld 68), den Waffe und Hände verdecken: alle Dreiecke auf ein Raster gezeichnet */
+function covered(rig: THREE.Object3D): number {
+  const W = 128, H = 72, grid = new Uint8Array(W * H), cam = new THREE.PerspectiveCamera(verticalFov(68), W / H, 0.01, 10), v = new THREE.Vector3();
+  rig.updateMatrixWorld(true);
+  rig.traverseVisible((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const g = mesh.geometry, n = g.getAttribute('position').count, p = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      const z = -v.z;
+      v.applyMatrix4(cam.projectionMatrix);
+      p.set([(v.x * 0.5 + 0.5) * W, (v.y * 0.5 + 0.5) * H, z], i * 3);
+    }
+    const idx = g.index;
+    for (let t = 0; t < (idx?.count ?? n); t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => (idx ? idx.getX(t + k) : t + k) * 3);
+      if (Math.min(p[a + 2], p[b + 2], p[c + 2]) < 0.01) continue;
+      const [ax, ay, bx, by, cx, cy] = [p[a], p[a + 1], p[b], p[b + 1], p[c], p[c + 1]], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (!area) continue;
+      for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy))); y < Math.min(H, Math.max(ay, by, cy)); y++) for (let x = Math.max(0, Math.floor(Math.min(ax, bx, cx))); x < Math.min(W, Math.max(ax, bx, cx)); x++) {
+        const u = ((bx - x - 0.5) * (cy - y - 0.5) - (by - y - 0.5) * (cx - x - 0.5)) / area, w = ((cx - x - 0.5) * (ay - y - 0.5) - (cy - y - 0.5) * (ax - x - 0.5)) / area;
+        if (u >= 0 && w >= 0 && u + w <= 1) grid[y * W + x] = 1;
+      }
+    }
+  });
+  return grid.reduce((a, b) => a + b, 0) / grid.length;
+}
+
+describe('Waffe ansehen: freie Sicht', () => {
+  it('keine Waffe verdeckt beim Ansehen mehr als ein Viertel des Bildes', () => {
+    const worst: Record<string, number> = {};
+    for (const w of all.filter((q) => q.category !== 'grenade')) {
+      const { m, show, gun, hands, rig } = setup(w.id);
+      const pivot = placeInView(rig, w, m).add(new THREE.Vector3(0, 0, 0.12));
+      gun.scale.setScalar(m.len / (models[w.id].userData.length as number));
+      for (let x = 0.08; x < 0.95; x += 0.12) {
+        show(m.clips.idle![0]);
+        const [rx, ry, rz, px, py, pz] = inspectView(x, w.category);
+        const T = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px, py, pz);
+        T.premultiply(new THREE.Matrix4().makeTranslation(pivot)).multiply(new THREE.Matrix4().makeTranslation(pivot.clone().negate()));
+        rig.updateMatrix();
+        turnHands(hands.bones, gun, T.premultiply(rig.matrix.clone().invert()).multiply(rig.matrix), 'both');
+        worst[w.id] = Math.max(worst[w.id] ?? 0, covered(rig));
+      }
+    }
+    for (const [id, k] of Object.entries(worst)) expect(k, `${id}: ${JSON.stringify(worst)}`).toBeLessThan(0.25);
   });
 });
 

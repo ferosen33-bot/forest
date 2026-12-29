@@ -4,6 +4,7 @@ import type { MaterialId } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gardenMaterials';
 import { hedgeMaterial } from './hedge';
+import { slatMaterial } from './slatMaterial';
 import { grainOf, surfaceDetail } from './surfaceDetail';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
 import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, hallTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
@@ -34,10 +35,11 @@ export type PlaceMat =
   | 'stoff' // Möbelstoff, Webmuster
   | 'akustik' // Akustikdecke im 60-cm-Raster
   | 'leaf' // Blatt einer Topfpflanze, beidseitig
+  | 'slats' // Holzleisten vor Filz, siehe slatMaterial.ts
   | GardenMat // Wasser, Algen, Kuppelglas
   | 'glass';
 
-const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'innen', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'leaf', ...GARDEN_MATS]);
+const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'innen', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'slats', 'leaf', ...GARDEN_MATS]);
 /** Ohne eigenes Bild: bekommen die Oberfläche aus surfaceDetail.ts */
 const BARE = new Set<PlaceMat>(['plain', 'gloss', 'chrome', 'cloth']);
 export type Col = number | readonly [number, number, number];
@@ -108,6 +110,9 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
     case 'akustik':
       m = std({ roughness: 0.95, map: ceilingTexture() });
       break;
+    case 'slats':
+      m = slatMaterial();
+      break;
     case 'leaf':
       m = std({ roughness: 0.55, side: THREE.DoubleSide });
       m.userData.smooth = true;
@@ -134,6 +139,12 @@ function placeMaterial(id: PlaceMat, quality: 'low' | 'high', theme: AtlasTheme)
   return m;
 }
 
+interface Solid {
+  look: string;
+  min: number[];
+  max: number[];
+}
+
 export class PlaceKit {
   private lists = new Map<PlaceMat, THREE.BufferGeometry[]>();
   private at = new THREE.Matrix4();
@@ -144,8 +155,12 @@ export class PlaceKit {
     readonly detail: number,
   ) {}
 
+  /** Quader des gerade gebauten Orts (Ortskoordinaten), siehe `settle` */
+  protected solids: Solid[] = [];
+
   /** Ort (Ursprung unten mittig, Vorderseite +Z), auf den sich alle folgenden Teile beziehen */
   place(x: number, y: number, z: number, yaw = 0) {
+    this.solids = [];
     this.at.makeRotationY(yaw).setPosition(x, y, z);
     return this;
   }
@@ -153,7 +168,35 @@ export class PlaceKit {
   /** Ursprung innerhalb des Orts verschieben */
   shift(x: number, y: number, z: number) {
     this.at.multiply(new THREE.Matrix4().makeTranslation(x, y, z));
+    const by = [x, y, z];
+    for (const s of this.solids) for (let a = 0; a < 3; a++) (s.min[a] -= by[a]), (s.max[a] -= by[a]);
     return this;
+  }
+
+  /**
+   * Liegt eine Seite des neuen Quaders in derselben Ebene wie eine schon gebaute mit anderer Oberfläche, tritt sie ein
+   * wenig hervor. Sonst entscheidet die Grafikkarte je Bild neu, welche vorn liegt, und die Fläche flackert.
+   */
+  private settle(look: string, min: number[], max: number[]) {
+    for (let a = 0; a < 3; a++) {
+      const u = (a + 1) % 3,
+        v = (a + 2) % 3;
+      for (const end of [min, max]) {
+        const out = end === max ? 1 : -1;
+        for (let again = 0; again < 4; again++) {
+          const hit = this.solids.some(
+            (s) =>
+              s.look !== look &&
+              Math.abs((out > 0 ? s.max : s.min)[a] - end[a]) < 0.0015 &&
+              Math.min(s.max[u], max[u]) - Math.max(s.min[u], min[u]) > 0.004 &&
+              Math.min(s.max[v], max[v]) - Math.max(s.min[v], min[v]) > 0.004,
+          );
+          if (!hit) break;
+          end[a] += out * 0.0025;
+        }
+      }
+    }
+    this.solids.push({ look, min, max });
   }
 
   /** Beliebige Geometrie aufnehmen; ohne eigene Farben einfarbig */
@@ -183,6 +226,13 @@ export class PlaceKit {
 
   /** Quader: Mitte x/z, Unterkante y; UVs in Metern der jeweiligen Oberfläche. `rot` dreht um die eigene Mitte. */
   box(mat: PlaceMat, x: number, y: number, z: number, w: number, h: number, d: number, color: Col = 0xffffff, k = 1, rot?: [number, number, number]) {
+    if (!rot && mat !== 'glass' && mat !== 'mesh') {
+      const min = [x - w / 2, y, z - d / 2],
+        max = [x + w / 2, y + h, z + d / 2];
+      this.settle(`${mat} ${String(color)} ${k.toFixed(2)}`, min, max);
+      [w, h, d] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+      [x, y, z] = [min[0] + w / 2, min[1], min[2] + d / 2];
+    }
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
     const s = this.scale(mat);
     const p = g.getAttribute('position') as THREE.BufferAttribute,

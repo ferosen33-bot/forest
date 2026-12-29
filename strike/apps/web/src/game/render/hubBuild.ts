@@ -641,13 +641,18 @@ const arsenal: Build = (c, p) => {
   cladding(c, 'blech', -W / 2 + 0.4, W / 2 - 0.4, 0, CE, -F + 1.08, { w: 1.55, h: 1.4, color: 0x3a4048, shade: 0.12 });
   // Seitenwände: schmale Nussbaumleisten vor dunklem Filz, davor die Bilder der seltensten Stücke
   const slats = (x: number, s: number, z0: number, z1: number) => {
-    c.k.box('akustik', x + s * 0.012, 0, (z0 + z1) / 2, 0.02, CE, z1 - z0, 0x23272d);
-    const n = Math.round((z1 - z0) / 0.125);
-    for (let i = 0; i < n; i++) c.k.box('plain', x + s * 0.045, 0.1, z0 + ((i + 0.5) * (z1 - z0)) / n, 0.045, CE - 0.1, 0.07, 0x7a4f33, 1 - 0.22 * rnd(i, 60 + Math.round(x)));
+    c.k.box('slats', x + s * 0.034, 0.1, (z0 + z1) / 2, 0.067, CE - 0.1, z1 - z0, 0x7a4f33);
     c.k.box('blech', x + s * 0.05, 0, (z0 + z1) / 2, 0.06, 0.1, z1 - z0, DARK);
     glow(c, x + s * 0.09, 0.1, (z0 + z1) / 2, 0.015, 0.012, z1 - z0, A, 1.5);
   };
   for (const s of [-1, 1]) slats(s * (W / 2 - 0.4), -s, -F + 1.1, F - 0.5);
+  // Außen: Seiten und Rückwand aus dunklen Metallplatten
+  for (const s of [-1, 1]) {
+    c.k.box('plain', s * (W / 2 - 0.21), 0, -0.21, 0.34, CE, D - 0.42, 0x14171a);
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 3; j++) c.k.box('blech', s * (W / 2 - 0.02), (j * CE) / 3 + 0.012, -F + ((i + 0.5) * (D - 0.42)) / 10, 0.04, CE / 3 - 0.024, (D - 0.42) / 10 - 0.024, 0x3a4048, 1 - 0.14 * rnd(i + j * 31, s + 70));
+  }
+  c.k.box('plain', 0, 0, -F + 0.22, W - 0.8, CE, 0.34, 0x14171a);
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) c.k.box('blech', -W / 2 + ((i + 0.5) * W) / 12, (j * CE) / 3 + 0.012, -F + 0.02, W / 12 - 0.024, CE / 3 - 0.024, 0.04, 0x3a4048, 1 - 0.14 * rnd(i + j * 31, 73));
   for (const x of [-4, 4]) for (const s of [-1, 1]) slats(x + s * 0.15, s, -F + 1.1, 1);
   for (const x of [-4, 4]) c.k.box('blech', x, 0, 1.02, 0.42, CE, 0.05, DARK), glow(c, x, 0.1, 1.05, 0.05, CE - 0.3, 0.012, A, 1.8);
   for (const f of FRAMED) {
@@ -848,14 +853,15 @@ const bench: Build = (c) => {
 
 const bed: Build = (c, p) => {
   const { x: w, y: h, z: d } = p.size!;
-  c.k.box('terrazzo', 0, 0.06, 0, w, h - 0.1, d, 0xffffff, 1.02);
+  // Kern endet unter der Erde: auf gleicher Höhe wechselten sich beide Flächen ab (Flackern)
+  c.k.box('terrazzo', 0, 0.06, 0, w, h - 0.115, d, 0xffffff, 1.02);
   for (const s of [-1, 1]) {
     c.k.box('terrazzo', 0, h - 0.06, s * (d / 2 - 0.13), w + 0.06, 0.07, 0.32, 0xffffff, 1.08);
     c.k.box('terrazzo', s * (w / 2 - 0.13), h - 0.06, 0, 0.32, 0.07, d - 0.5, 0xffffff, 1.08);
     glow(c, 0, 0.02, s * (d / 2 - 0.03), w - 0.1, 0.035, 0.03, WARM, 1.5);
     glow(c, s * (w / 2 - 0.03), 0.02, 0, 0.03, 0.035, d - 0.1, WARM, 1.5);
   }
-  c.k.box('dirt', 0, h - 0.07, 0, w - 0.5, 0.03, d - 0.5, 0x7a6a58);
+  c.k.box('dirt', 0, h - 0.07, 0, w - 0.5, 0.045, d - 0.5, 0x7a6a58);
 };
 
 const pontoon: Build = (c, p) => {
