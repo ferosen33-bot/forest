@@ -100,7 +100,7 @@ export function useBag(source: BagSource) {
   return source === 'account' ? { supply: me?.supply ?? { ...newSupply(), tokens: 0 }, items: me?.career?.items ?? [] } : local;
 }
 
-const random = (n: number) => {
+export const random = (n: number) => {
   // Ohne Schieflage: Werte über dem letzten vollen Vielfachen verwerfen
   const max = Math.floor(2 ** 32 / n) * n;
   const a = new Uint32Array(1);

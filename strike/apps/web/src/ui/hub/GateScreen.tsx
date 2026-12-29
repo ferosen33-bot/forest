@@ -1,3 +1,5 @@
+import { nightBook } from '../../night';
+import { NightBoard } from '../night';
 import { useEffect, useState } from 'react';
 import { ARMS_LADDER, CURFEW, FRAG, getMap, MAPS, type HubStation, type ModeId, type Team } from '@strike/shared';
 import { BENCH_MAPS } from '../../game/benchmark';
@@ -103,7 +105,13 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
           </div>
         )}
         {zombie && <p>Zusammen zum Rettungspunkt: Haltet die Horde auf, bis sich die Tore öffnen, und lauft weiter. Wer gebissen wird, wechselt die Seite.</p>}
-        {curfew && <CurfewRules />}
+        {curfew && <NightBoard />}
+        {curfew && (
+          <details className="nb-rules" open={!nightBook.get().nights}>
+            <summary>So läuft eine Nacht ab</summary>
+            <CurfewRules />
+          </details>
+        )}
         <div className="gate-ways">
           {!OFFLINE_ONLY && !ranked && !curfew && (
             <section className="card">

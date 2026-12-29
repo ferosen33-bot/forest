@@ -9,6 +9,7 @@ import { Button } from '../common';
 import { ItemPic, TokenIcon } from '../vault/Vault';
 import { ReportButton } from './Report';
 import { SquadTables } from './CurfewHud';
+import { NightResult } from './NightResult';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
@@ -79,7 +80,8 @@ export function ResultScreen({ game }: { game: Game }) {
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 ? `${res.rounds} ${res.rounds === 1 ? 'Runde' : 'Runden'} · ` : ''}
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) || cf ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
       </div>
-      {cf && (
+      {cf && r.night && <NightResult game={game} night={r.night} res={cf} you={r.you} />}
+      {cf && !r.night && (
         <p className="cf-verdict" style={{ color: SQUADS[cf.win]?.color }}>
           {cf.win >= 0 ? `Trupp ${SQUADS[cf.win].name} hat am meisten herausgeholt.` : 'Kein Trupp hat mehr herausgeholt als die anderen.'}
         </p>
@@ -100,7 +102,7 @@ export function ResultScreen({ game }: { game: Game }) {
       )}
       {canReport && sent.size > 0 && lastInfo && <div className={`report-info ${lastInfo.kind}`} data-testid="report-info">{lastInfo.text}</div>}
       <div className="row-actions">
-        <Button kind="primary" onClick={() => void game.leave()} testId="result-leave">
+        <Button kind={r.night ? undefined : 'primary'} onClick={() => void game.leave()} testId="result-leave">
           {toHub ? 'Zur Basis' : 'Zum Menü'}
         </Button>
         {game.conn.recorded ? (

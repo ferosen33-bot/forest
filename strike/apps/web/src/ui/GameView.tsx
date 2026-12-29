@@ -8,7 +8,7 @@ import { Hud } from './hud/Hud';
 import { PauseMenu } from './hud/PauseMenu';
 import { ResultScreen } from './hud/ResultScreen';
 
-export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to?: Screen) => void }) {
+export function GameView({ conn, onLeave, onAgain }: { conn: GameConnection; onLeave: (to?: Screen) => void; onAgain: (c: GameConnection) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [game, setGame] = useState<Game | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to
     if (!host.current) return;
     let g: Game | null = null;
     try {
-      g = new Game(host.current, conn, { onLeave: (to) => onLeave(to ?? (conn.replay ? 'replays' : undefined)), onCrash: setCrash });
+      g = new Game(host.current, conn, { onLeave: (to) => onLeave(to ?? (conn.replay ? 'replays' : undefined)), onCrash: setCrash, onAgain });
       setGame(g);
       (window as unknown as { __strike?: Game }).__strike = g;
     } catch (e) {
@@ -30,7 +30,7 @@ export function GameView({ conn, onLeave }: { conn: GameConnection; onLeave: (to
       g?.dispose();
       delete (window as unknown as { __strike?: Game }).__strike;
     };
-  }, [conn, onLeave]);
+  }, [conn, onLeave, onAgain]);
   return (
     <div className="game-root" ref={host}>
       {err && (

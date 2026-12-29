@@ -40,8 +40,15 @@ import {
   placeName,
   type VoteKind,
   type VoteState,
+  levelOf,
+  tallyOf,
+  toolsAt,
+  worth,
+  type NightReport,
+  type NightTally,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
+import { nightBook } from '../night';
 import { api, serverBase, session } from './api';
 import { LocalRecording, type ReplayConnection } from './replay';
 import type { VoiceSignal } from './voice';
@@ -65,6 +72,8 @@ export interface ResultMsg {
   /** Nachschub durch dieses Match und der Stand danach */
   gain?: number;
   supply?: Supply;
+  /** SPERRSTUNDE: Abrechnung der Nacht (Ruf, Aufträge, Vitrine) auf diesem Gerät */
+  night?: NightReport;
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -120,6 +129,9 @@ export interface GameConnection {
   nade?(wish: NadeWish): boolean;
   /** Basis: Schnellreise oder Geste */
   hub?(wish: HubWish): void;
+  /** Nur lokal, SPERRSTUNDE: was die Nacht bisher gebracht hat; dieselbe Verbindung noch einmal, für die nächste Nacht */
+  nightTally?(): NightTally | null;
+  again?(): GameConnection;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
@@ -176,8 +188,8 @@ export class LocalConnection implements GameConnection {
   /** Basis im Artefakt: die Figuren der anderen, die die Seite gerade offen haben */
   private island: Island | null = null;
 
-  constructor(o: LocalOptions) {
-    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
+  constructor(private readonly o: LocalOptions) {
+    this.localSim = new Simulation({ night: o.mode === 'curfew' ? nightBook.get().next : undefined, mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
     this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
@@ -193,6 +205,8 @@ export class LocalConnection implements GameConnection {
     } else if (o.mode === 'curfew') {
       // vier Trupps zu dritt; der Modus verteilt sie
       for (let i = 1; i < CURFEW.squads * CURFEW.squadSize; i++) this.localSim.addBot(1);
+      const b = nightBook.get();
+      (this.localSim.mode as CurfewMode).setTools(me, toolsAt(levelOf(b.fame).level), b.tool);
     } else if (o.mode !== 'practice') {
       const per = Math.max(0, o.bots);
       // Teams auffüllen: eigenes Team per-1, Gegner per
@@ -229,6 +243,17 @@ export class LocalConnection implements GameConnection {
   setLooks(wish: LookWish) {
     const p = this.localSim.players.get(this.you);
     if (p) this.localSim.setLooks(p, sanitizeLooks(wish));
+  }
+
+  nightTally() {
+    const m = this.localSim.mode,
+      p = this.localSim.players.get(this.you);
+    if (!(m instanceof CurfewMode) || !p) return null;
+    const u = m.loot(p.id);
+    return tallyOf(u.stats, m.result?.players.find((x) => x[0] === p.id) ?? [p.id, p.squad ?? 0, worth(u.saved), u.gold, p.safe ? 1 : 0, u.saved], !!u.stats.won);
+  }
+  again() {
+    return new LocalConnection(this.o);
   }
 
   get nades() {

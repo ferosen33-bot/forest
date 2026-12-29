@@ -48,6 +48,8 @@ import {
   SQUADS,
   bestTier,
   cfPod,
+  jobGoal,
+  jobStep,
   seatPos,
   trainX,
   horizontalSpeed,
@@ -95,6 +97,7 @@ import {
   type VoteState,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
+import { nightBook } from '../night';
 import { account } from '../ui/account';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
@@ -315,7 +318,7 @@ export class Game {
   constructor(
     readonly container: HTMLElement,
     readonly conn: GameConnection,
-    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void; onStation?: (s: HubStation) => void; hubStart?: string },
+    private opts: { onLeave: (to?: 'replays') => void; onCrash?: (c: Crash) => void; onAgain?: (c: GameConnection) => void; onStation?: (s: HubStation) => void; hubStart?: string },
   ) {
     this.s = settings.get();
     this.tutorial = conn.tutorial ? new Tutorial() : null;
@@ -424,6 +427,16 @@ export class Game {
     const p = this.conn.leave();
     this.dispose();
     this.opts.onLeave(to);
+    await p;
+  }
+
+  /** Dieselbe Art Match gleich noch einmal (nur auf diesem Gerät) */
+  async again() {
+    const next = this.disposed ? undefined : this.conn.again?.();
+    if (!next || !this.opts.onAgain) return;
+    const p = this.conn.leave();
+    this.dispose();
+    this.opts.onAgain(next);
     await p;
   }
 
@@ -1052,7 +1065,9 @@ export class Game {
         const gain = supplyGain({ durationSec: r.result.durationSec, won: matchWon(r.result, p), kills: p.kills, mvps: p.mvps });
         const supply = addSupply(deviceCareer.bag().supply, gain);
         deviceCareer.setBag({ ...deviceCareer.bag(), supply });
-        r = { ...r, unlocks: newUnlocks(before, after), gain, supply };
+        const stats = this.conn.nightTally?.();
+        const night = r.result.curfew && stats ? nightBook.settle(r.result.curfew, r.you, stats) : undefined;
+        r = { ...r, unlocks: newUnlocks(before, after), gain, supply, night };
       }
     }
     this.input.unlock();
@@ -3445,6 +3460,24 @@ export class Game {
     void this.targetSpawnT;
     void this.lastHitT;
   }
+  private jobsAt = 0;
+  /** Aufträge der SPERRSTUNDE: laufend mitzählen; ein erledigter meldet sich sofort */
+  private watchJobs() {
+    const now = performance.now() / 1000;
+    if (now < this.jobsAt || !this.conn.nightTally || this.hud.get().result) return;
+    this.jobsAt = now + 0.4;
+    const t = this.conn.nightTally();
+    if (!t) return;
+    const old = this.hud.get().jobs,
+      jobs = nightBook.get().jobs.map((job, k) => {
+        const got = jobStep(job, t),
+          done = got >= jobGoal(job);
+        return { job, got, t: old[k] && got > old[k].got ? now : (old[k]?.t ?? 0), done };
+      });
+    if (old.length === jobs.length && jobs.every((j, k) => j.got === old[k].got)) return;
+    if (old.length && jobs.some((j, k) => j.done && !old[k].done)) audio.curfewCue('rise');
+    this.hud.patch({ jobs });
+  }
   private fragLevel = 0;
   /** gleiches Objekt, solange sich nichts ändert (sonst zeichnete die Anzeige jedes Mal neu) */
   private curfewState: HudState['curfew'] = null;
@@ -3454,6 +3487,10 @@ export class Game {
     const o = { squad: this.squadOf(this.you) ?? 0, dark: (cf?.s ?? 0) >= 2, light: this.torchOn && this.viewId === null, ride: this.riding(this.you), night: cf?.n ?? 0, power: Math.max(0, left) },
       c = this.curfewState;
     if (!c || (Object.keys(o) as (keyof typeof o)[]).some((k) => c[k] !== o[k])) this.curfewState = o;
+    // Werkzeug, mit dem man einsteigt, für die nächste Nacht merken
+    const info = this.lastSnap?.r.cf;
+    if (info?.st === 0 && info.tool) nightBook.setTool(info.tool[0]);
+    this.watchJobs();
     // Treffer, der nicht perfekt war: leises Einrasten
     const chk = this.lastSnap?.r.cf?.chk;
     if (chk && chk[3] !== this.lastDrill) {

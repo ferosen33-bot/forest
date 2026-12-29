@@ -13,7 +13,7 @@ import { BuyMenu } from './BuyMenu';
 import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
-import { CurfewBar, CurfewCenter, CurfewLoot, CurfewMarks, CurfewNight, CurfewPack } from './CurfewHud';
+import { CurfewBar, CurfewCenter, CurfewJobs, CurfewLoot, CurfewMarks, CurfewNight, CurfewPack } from './CurfewHud';
 import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
@@ -1027,6 +1027,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <DamageReport game={game} />
       <Center game={game} />
       {curfew && !result && <CurfewNight game={game} />}
+      {curfew && !result && <CurfewJobs game={game} />}
       {curfew && !result && <CurfewCenter game={game} />}
       {curfew && !result && <CurfewLoot game={game} />}
       {curfew && !result && <CurfewPack game={game} />}

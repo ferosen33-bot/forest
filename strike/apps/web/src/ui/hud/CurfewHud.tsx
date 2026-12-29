@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BOXES, CURFEW, NIGHTS, NIGHT_EYE, RARITIES, SQUADS, TOOLS, TREASURE, bestTier, lootColor, worth, type CurfewResult, type RosterEntry } from '@strike/shared';
+import { BOXES, CURFEW, NIGHTS, NIGHT_EYE, RARITIES, SQUADS, TOOLS, TREASURE, bestTier, jobGoal, jobText, lootColor, worth, type CurfewResult, type RosterEntry } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel, useSettings } from '../../settings';
@@ -83,6 +83,24 @@ export function CurfewNight({ game }: { game: Game }) {
       </span>
       {me.power > 0 && <span className="cf-power">Notstrom {me.power} s</span>}
     </div>
+  );
+}
+
+/** Aufträge unter der Karte: zählen im Spiel mit, damit man sieht, was noch fehlt */
+export function CurfewJobs({ game }: { game: Game }) {
+  const jobs = useHud(game.hud, (s) => s.jobs);
+  const now = useTicker(500);
+  if (!jobs.length) return null;
+  return (
+    <ul className="cf-jobs" data-testid="curfew-jobs">
+      {jobs.map((j) => (
+        <li key={j.job.id} className={`${j.done ? 'done' : ''} ${now - j.t < 2.5 ? 'hot' : ''}`} data-job={j.job.id}>
+          <span>{jobText(j.job)}</span>
+          <b>{j.done ? 'Erledigt' : `${j.got}/${jobGoal(j.job)}`}</b>
+          <i style={{ transform: `scaleX(${j.got / jobGoal(j.job)})` }} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -332,10 +350,11 @@ export function CurfewMarks({ game }: { game: Game }) {
     const marks = Array.from({ length: POOL }, () => add('cf-mark', '<i></i><b></b><span></span>'));
     let raf = 0;
     /** `ring`: außerhalb des Blicks auf einem Ring um die Mitte statt gar nicht; liefert den Abstand */
-    const put = (el: HTMLElement, x: number, y: number, z: number, size = 1, note = '', ring = true) => {
+    const put = (el: HTMLElement, x: number, y: number, z: number, size = 1, note = '', ring = true, near = 0) => {
       const p = game.screenPoint(x, y, z, 48);
-      if (p.edge) {
-        if (!ring) {
+      // Wer davorsteht, braucht das Zeichen nicht mehr
+      if (p.edge || p.dist < near) {
+        if (!ring || p.dist < near) {
           el.style.display = 'none';
           return p.dist;
         }
@@ -364,7 +383,7 @@ export function CurfewMarks({ game }: { game: Game }) {
         el.children[1].textContent = MARK_TEXT[kind];
       }
       el.style.setProperty('--m', o.color ?? '');
-      put(el, x, y, z, o.size, o.note, o.ring);
+      put(el, x, y, z, o.size, o.note, o.ring, o.ring === false ? 0 : 3.5);
     };
     const frame = () => {
       raf = requestAnimationFrame(frame);

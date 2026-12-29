@@ -116,13 +116,28 @@ function dancer(k: PlaceKit) {
   for (const s of [-1, 1]) k.tube('plain', [new THREE.Vector3(s * 0.014, 0.105, 0), new THREE.Vector3(s * 0.04, 0.13, 0), new THREE.Vector3(s * 0.012, 0.165, 0)], 0.004, 0xe7c3ab, 8, 5);
 }
 
+/** Leuchtender Dunst: volle Kraft dort, wo man durch die Mitte des Körpers sieht, zum Rand hin nichts; `color` am Punkt = Verlauf */
+const haze = (color: THREE.Color, soft: number) =>
+  new THREE.ShaderMaterial({
+    uniforms: { tint: { value: color } },
+    vertexShader: `attribute float fade; varying float vF; varying vec3 vN, vV;
+void main() { vec4 p = modelViewMatrix * vec4( position, 1.0 ); vF = fade; vN = normalMatrix * normal; vV = - p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 tint; varying float vF; varying vec3 vN, vV;
+void main() { float e = abs( dot( normalize( vN ), normalize( vV ) ) ); gl_FragColor = vec4( tint * vF * pow( e, ${soft.toFixed(1)} ), 1.0 ); }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    toneMapped: false,
+  });
+
 /** Lichtstrahl bei Licht: Röhre, die nach oben verblasst. Im Stromausfall zeichnet ihn der Durchgang in blackoutPass.ts */
 function shaft() {
-  const g = new THREE.CylinderGeometry(0.16, 0.16, 1, 14, 6, true).translate(0, 0.5, 0),
+  const g = new THREE.CylinderGeometry(0.2, 0.13, 1, 20, 8, true).translate(0, 0.5, 0),
     p = g.getAttribute('position'),
-    c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) c.fill(Math.pow(1 - p.getY(i), 1.6), i * 3, i * 3 + 3);
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    c = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) c[i] = Math.pow(1 - p.getY(i), 2.4);
+  g.setAttribute('fade', new THREE.BufferAttribute(c, 1));
   return g;
 }
 
@@ -213,13 +228,14 @@ export class CurfewActs {
     // Alarmleuchte: Kuppel und zwei umlaufende Strahlen
     this.dome = glow(0xffffff);
     this.dome.scale.setScalar(1.5);
-    const ray = new THREE.ConeGeometry(0.7, 3.4, 16, 1, true).translate(0, -1.7, 0).rotateX(Math.PI / 2),
+    const ray = new THREE.ConeGeometry(0.62, 3.4, 24, 6, true).translate(0, -1.7, 0).rotateX(Math.PI / 2),
       rp = ray.getAttribute('position'),
-      rc = new Float32Array(rp.count * 3);
-    for (let i = 0; i < rp.count; i++) rc.fill(Math.max(0, 1 + rp.getZ(i) / 3.4), i * 3, i * 3 + 3);
-    ray.setAttribute('color', new THREE.BufferAttribute(rc, 3));
+      rc = new Float32Array(rp.count);
+    // Spitze an der Leuchte (z = 0), zum weiten Ende hin aus
+    for (let i = 0; i < rp.count; i++) rc[i] = Math.pow(Math.max(0, 1 - Math.abs(rp.getZ(i)) / 3.4), 1.8);
+    ray.setAttribute('fade', new THREE.BufferAttribute(rc, 1));
     this.geometries.push(ray);
-    const rm = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.07, 0.04), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const rm = haze(new THREE.Color(0.75, 0.05, 0.03), 2.5);
     for (const a of [0, Math.PI]) {
       const m = new THREE.Mesh(ray, rm);
       m.rotation.y = a;
@@ -238,7 +254,7 @@ export class CurfewActs {
     const sg = shaft();
     this.geometries.push(sg);
     for (let i = 0; i < 12; i++) {
-      const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      const m = new THREE.Mesh(sg, haze(new THREE.Color(), 3));
       m.visible = false;
       m.userData.dynamic = true;
       this.shafts.push(m);
@@ -253,7 +269,7 @@ export class CurfewActs {
       m.visible = true;
       m.position.set(x, y, z);
       m.scale.set(1, h, 1);
-      (m.material as THREE.MeshBasicMaterial).color.copy(color).multiplyScalar(0.5 * k);
+      ((m.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Color).copy(color).multiplyScalar(0.55 * k);
     }
     beams.push({ x, z, y0: y, y1: y + h, c: [color.r * k, color.g * k, color.b * k] });
   }
@@ -339,7 +355,7 @@ export class CurfewActs {
   dispose() {
     this.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (m instanceof THREE.MeshBasicMaterial && !m.name.startsWith('place:')) m.dispose();
+      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.ShaderMaterial) && !m.name.startsWith('place:')) m.dispose();
     });
     this.sign.map?.dispose();
     for (const g of this.geometries) g.dispose();

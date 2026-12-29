@@ -249,6 +249,12 @@ function Shell() {
     body.current?.scrollTo(0, 0); // gibt in neuen Browsern ein Promise zurück, das kein Aufräumer sein darf
   }, [screen]);
 
+  /** Gleich noch ein Match, ohne Umweg über Menü oder Insel; eigener Schlüssel, damit nichts vom letzten Spiel bleibt */
+  const [run, setRun] = useState(0);
+  const onAgain = useCallback((c: GameConnection) => {
+    setRun((n) => n + 1);
+    setConn(c);
+  }, []);
   const onLeave = useCallback((to?: Screen) => {
     setConn(null);
     if (to) setScreen(to);
@@ -259,7 +265,7 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (conn) return <GameView conn={conn} onLeave={onLeave} />;
+  if (conn) return <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} />;
 
   const rejoin = async () => {
     const am = acc.me?.activeMatch;

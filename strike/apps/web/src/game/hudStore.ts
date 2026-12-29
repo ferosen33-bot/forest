@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
+import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, Job, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { HubView } from './hubPlay';
 import type { VoiceStatus } from '../net/voice';
@@ -195,6 +195,8 @@ export interface HudState {
   curfew: { squad: number; dark: boolean; light: boolean; ride: boolean; night: number; power: number } | null;
   /** Fundkarten der letzten Sekunden */
   loot: LootCard[];
+  /** SPERRSTUNDE: eigene Aufträge mit Stand; `t` = zuletzt vorgerückt (s) */
+  jobs: { job: Job; got: number; t: number; done: boolean }[];
 }
 /** Was man gerade eingesteckt hat; `from` = woraus, `secret` = Geheimfach */
 export interface LootCard {
@@ -283,6 +285,7 @@ export const initialHud = (): HudState => ({
   zNear: 0,
   curfew: null,
   loot: [],
+  jobs: [],
 });
 
 export class HudStore {

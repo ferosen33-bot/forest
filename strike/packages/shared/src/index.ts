@@ -41,6 +41,7 @@ export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export * from './sim/curfew';
 export * from './sim/loot';
+export * from './night';
 export { CurfewMode } from './sim/modes/CurfewMode';
 export { ZE_GATE } from './sim/modes/zeGates';
 export { PracticeMode } from './sim/modes/PracticeMode';
