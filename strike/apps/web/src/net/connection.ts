@@ -2,6 +2,8 @@ import { Island } from './island';
 import { roomPossible } from './roomLink';
 import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
+  CURFEW,
+  CurfewMode,
   GAME,
   MSG,
   sanitizeLooks,
@@ -178,7 +180,7 @@ export class LocalConnection implements GameConnection {
     this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
-    this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
+    this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {
@@ -188,6 +190,9 @@ export class LocalConnection implements GameConnection {
       }
     } else if (o.mode === 'zombie') {
       for (let i = 0; i < o.bots; i++) this.localSim.addBot(1);
+    } else if (o.mode === 'curfew') {
+      // vier Trupps zu dritt; der Modus verteilt sie
+      for (let i = 1; i < CURFEW.squads * CURFEW.squadSize; i++) this.localSim.addBot(1);
     } else if (o.mode !== 'practice') {
       const per = Math.max(0, o.bots);
       // Teams auffüllen: eigenes Team per-1, Gegner per
@@ -301,6 +306,7 @@ export class LocalConnection implements GameConnection {
       ranked: false,
       mapId: this.localSim.map.id,
       winner,
+      ...(this.localSim.mode instanceof CurfewMode && this.localSim.mode.result ? { curfew: this.localSim.mode.result } : null),
       score: r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),

@@ -3,6 +3,7 @@ import { BloomEffect, ClearPass, DepthCopyPass, EffectComposer, EffectPass, Rend
 import { N8AOPostPass } from 'n8ao';
 import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
+import { BlackoutPass, type Blackout } from './blackoutPass';
 import { DarkPass, type DarkZones } from './darkPass';
 import { SmokePass, type SmokeClouds } from './smoke';
 import { TaaPass } from './taa';
@@ -78,6 +79,13 @@ export class RenderSystem {
   setDarks(d: DarkZones | null) {
     this.darks = d;
     if (this.darkPass) this.darkPass.zones = d;
+  }
+  private blackPass: BlackoutPass | null = null;
+  private black: Blackout | null = null;
+  /** Stromausfall (SPERRSTUNDE; null = gibt es in diesem Modus nicht) */
+  setBlackout(b: Blackout | null) {
+    this.black = b;
+    if (this.blackPass) this.blackPass.state = b;
   }
   scene: THREE.Scene | null = null;
   camera: THREE.PerspectiveCamera | null = null;
@@ -179,6 +187,10 @@ export class RenderSystem {
     this.darkPass.zones = this.darks;
     this.darkPass.enabled = false;
     this.composer.addPass(this.darkPass);
+    this.blackPass = new BlackoutPass(depthCopy.texture, this.camera, s.effects);
+    this.blackPass.state = this.black;
+    this.blackPass.enabled = false;
+    this.composer.addPass(this.blackPass);
     this.taa = s.aa === 'taa' ? new TaaPass(depthCopy.texture) : null;
     if (this.taa) this.composer.addPass(this.taa);
     if (this.vmScene && this.vmCamera) {
@@ -257,6 +269,7 @@ export class RenderSystem {
     if (hands[0]) jobs.push(r.compileAsync(held, hands[0].camera, hands[0].scene));
     if (this.smokePass) jobs.push(this.smokePass.precompile(r));
     if (this.darkPass && this.darks) jobs.push(this.darkPass.precompile(r));
+    if (this.blackPass && this.black) jobs.push(this.blackPass.precompile(r));
     r.setRenderTarget(prev);
     try {
       await Promise.all(jobs);
@@ -281,6 +294,8 @@ export class RenderSystem {
           vm.mainCamera = h.camera;
         }
         if (this.smokePass) this.smokePass.enabled = this.smokes?.active ?? false;
+        if (this.blackPass) this.blackPass.enabled = !!this.black;
+        if (this.black && this.depthCopy) this.depthCopy.enabled = true;
         this.composer.render(0.001);
         held.removeFromParent();
       }
@@ -317,9 +332,12 @@ export class RenderSystem {
     // Tiefenkopie, Rauch und Dunkelheit nur, wenn sie gebraucht werden
     const smoke = this.smokes?.active ?? false;
     if (this.smokePass) this.smokePass.enabled = smoke;
-    const dark = this.darks?.active ?? false;
+    const black = (this.black?.level ?? 0) > 0;
+    if (this.blackPass) this.blackPass.enabled = black;
+    // ohne Strom zählt kein Lichtschalter mehr
+    const dark = !black && (this.darks?.active ?? false);
     if (this.darkPass) this.darkPass.enabled = dark;
-    if (this.depthCopy) this.depthCopy.enabled = smoke || dark || this.rays !== null || this.taa !== null;
+    if (this.depthCopy) this.depthCopy.enabled = smoke || dark || black || this.rays !== null || this.taa !== null;
     this.composer.render(dt);
     if (this.taa && this.camera) this.taa.end(this.camera);
     post?.();

@@ -13,7 +13,7 @@ import {
   bodyHeight,
   bodyMatters,
   softBodies,
-  TEAM_NAMES,
+  teamNames,
   TICK_DT,
   WEAPONS, WEAPON_BY_ID,
   ZOMBIE_TYPES,
@@ -37,7 +37,14 @@ import {
   applyPanes,
   applyZeParts,
   eyeHeight,
-  getMap,
+  mapFor,
+  matchWon,
+  BOXES,
+  CF_BASE,
+  CF_TRAIN,
+  SQUADS,
+  seatPos,
+  trainX,
   horizontalSpeed,
   lerpAngle,
   lookOf,
@@ -137,9 +144,13 @@ import { STRIDE } from './render/stride';
 import { NadeTrainer } from './nadeTrainer';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
+import { BLACKOUT } from './render/blackoutPass';
+import type { Torch } from './render/curfewFx';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
+/** Farbe der Infizierten in Listen und Einblendungen */
+const INFECTED = '#8aff4d';
 const _head = new THREE.Vector3();
 type VmKind = HandsLook | 'zombie';
 const _giA = new THREE.Color();
@@ -155,6 +166,8 @@ interface Remote {
   model: CharacterModel | null;
   kind: CharKind | null;
   look?: number;
+  /** Namensschild: gehört zur eigenen Seite */
+  tag?: boolean;
   buf: Sample[];
   last: PlayerSnap | null;
   vx: number;
@@ -473,7 +486,9 @@ export class Game {
   // ------------------------------------------------------------------ Netzwerk
 
   private onInfo(i: InfoMsg) {
-    const mapChanged = this.info?.mapId !== i.mapId;
+    // SPERRSTUNDE spielt auf derselben Karte mit anderen Dingen darauf
+    const next = mapFor(i.mode, i.mapId),
+      mapChanged = next !== this.map;
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
     this.info = i;
     errorPlace.game = `${i.mode} ${i.mapId}`;
@@ -489,7 +504,7 @@ export class Game {
       this.sentCmds = [];
       this.pred?.reset();
     }
-    const mapName = getMap(i.mapId).name;
+    const mapName = next.name;
     this.hud.set({ mode: i.mode, ranked: i.ranked, mapId: i.mapId, mapName, you: i.you, serverName: i.serverName ?? '', result: null, connLabel: this.conn.label });
     if (mapChanged) this.loadMap(i.mapId, false);
   }
@@ -534,7 +549,7 @@ export class Game {
     this.targetMeshes = [];
     this.scene.children.filter((c) => c.name === 'sky').forEach((c) => this.scene.remove(c));
 
-    const map = getMap(mapId);
+    const map = mapFor(this.info?.mode ?? 'casual', mapId);
     this.map = map;
     if (this.conn.benchmark && this.conn.localSim) {
       this.bench = new Benchmark(benchPath(map, this.conn.localSim.nav, this.conn.localSim.world));
@@ -543,6 +558,7 @@ export class Game {
     }
     if (!keepState || !this.world) {
       this.world = new CollisionWorld(map);
+      if (map.curfew) this.world.setPart(CF_BASE, true);
       this.pred = new Predictor(this.world);
       this.pred.onSpawn = (yaw, pitch) => {
         this.input.yaw = yaw;
@@ -645,6 +661,7 @@ export class Game {
     this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
     this.rs.setSmokes(this.effects.smokes);
     this.rs.setDarks(this.mapR.darks);
+    this.rs.setBlackout(this.mapR.curfew?.blackout ?? null);
     this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
     // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
     if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
@@ -680,10 +697,11 @@ export class Game {
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     setWeaponDetail(s.profile !== 'competitive');
     void preloadWeaponModels();
-    void preloadCharacters(map.mode === 'zombie' ? ZOMBIE_FIGURES : TEAM_FIGURES);
+    const horde = map.mode === 'zombie' || !!map.curfew;
+    void preloadCharacters(horde ? ZOMBIE_FIGURES : TEAM_FIGURES);
     if (map.hub) void preloadEmotes();
     else void preloadFpHands();
-    if (map.mode === 'zombie') void preloadZombieArms();
+    if (horde) void preloadZombieArms();
     const token = this.mapLoadToken;
     const share = (x: number) => token === this.mapLoadToken && this.hud.set({ loadShare: x });
     void whenLoaded(undefined, undefined, share).then(async (failed) => {
@@ -747,6 +765,10 @@ export class Game {
     if (this.map?.gates) applyGates(this.world, this.map, s.ct);
     this.mapR?.controls?.sync(s.ct);
     if (this.map?.darks) this.mapR?.darks?.zones.forEach((z, i) => (z.off = darkOff(this.map!, s.ct, i)));
+    if (this.map?.curfew) {
+      this.world.setPart(CF_TRAIN, s.cf?.z?.[0] === 1);
+      this.mapR?.curfew?.sync(s.cf);
+    }
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
@@ -952,6 +974,26 @@ export class Game {
     this.hud.set({ killfeed: [], center: null, radio: [], chat: [] });
   }
 
+  /** Modus mit Infizierten (Zombie Escape, SPERRSTUNDE): Überlebende gegen Zombies statt RAVEN gegen AEGIS */
+  private get horde() {
+    return this.info?.mode === 'zombie' || this.info?.mode === 'curfew';
+  }
+  /** SPERRSTUNDE: Trupp eines Spielers, sonst undefined */
+  private squadOf(id: number): number | undefined {
+    return this.info?.mode === 'curfew' ? this.nameOf.get(id)?.sq : undefined;
+  }
+  /** Gehört jemand zur eigenen Seite? In der SPERRSTUNDE zählt der Trupp; Infizierte jagen alle gemeinsam (wie Simulation.allied) */
+  private ours(id: number): boolean {
+    const team = this.nameOf.get(id)?.team ?? 0;
+    if (this.info?.mode !== 'curfew') return team === this.team;
+    return team === this.team && (team === 2 || this.squadOf(id) === this.squadOf(this.you));
+  }
+  /** Farbe eines Namens in Listen und Einblendungen; undefined = Teamfarbe */
+  private nameColor(id: number, team = this.nameOf.get(id)?.team ?? 0): string | undefined {
+    const q = this.squadOf(id);
+    return q === undefined ? undefined : team === 2 ? INFECTED : SQUADS[q].color;
+  }
+
   private onRoster(r: RosterEntry[]) {
     this.nameOf.clear();
     for (const e of r) this.nameOf.set(e.id, e);
@@ -995,16 +1037,16 @@ export class Game {
       const p = r.result.players.find((x) => x.id === r.you);
       if (p) {
         const before = deviceCareer.get();
-        const after = addToCareer(before, { mode: r.result.mode, won: r.result.winner !== 0 && r.result.winner === p.team, kills: p.kills, hs: p.hs, mvps: p.mvps });
+        const after = addToCareer(before, { mode: r.result.mode, won: matchWon(r.result, p), kills: p.kills, hs: p.hs, mvps: p.mvps });
         deviceCareer.set(after);
-        const gain = supplyGain({ durationSec: r.result.durationSec, won: r.result.winner !== 0 && r.result.winner === p.team, kills: p.kills, mvps: p.mvps });
+        const gain = supplyGain({ durationSec: r.result.durationSec, won: matchWon(r.result, p), kills: p.kills, mvps: p.mvps });
         const supply = addSupply(deviceCareer.bag().supply, gain);
         deviceCareer.setBag({ ...deviceCareer.bag(), supply });
         r = { ...r, unlocks: newUnlocks(before, after), gain, supply };
       }
     }
     this.input.unlock();
-    const won = r.result.winner !== 0 && r.result.winner === r.result.players.find((p) => p.id === r.you)?.team;
+    const won = matchWon(r.result, r.result.players.find((p) => p.id === r.you));
     audio.uiClick(won ? 'win' : 'lose');
     this.hud.set({ result: r, buyOpen: false, showScoreboard: false });
   }
@@ -1145,6 +1187,7 @@ export class Game {
             t: now,
             f: e.f,
             ...(e.as ? { assist: this.name(e.as), assistTeam: this.nameOf.get(e.as)?.team ?? 0 } : null),
+            ...(this.info?.mode === 'curfew' && { colors: [e.a ? this.nameColor(e.a) : INFECTED, e.npc ? INFECTED : this.nameColor(e.v), e.as ? this.nameColor(e.as) : undefined] }),
           };
           if (!e.npc) this.diedAt.set(e.v, now);
           // Infektionen stehen bereits als „infiziert“ im Killfeed (eigenes Ereignis)
@@ -1221,13 +1264,13 @@ export class Game {
         case 'radio': {
           const who = this.nameOf.get(e.p);
           // eigene Meldungen hört nur das Team
-          if (!who || (e.p === this.you && !e.o) || who.team !== this.team) break;
+          if (!who || (e.p === this.you && !e.o) || !this.ours(e.p)) break;
           const text = audio.radio(e.m, e.p, e.v);
           if (this.s.radioText) this.hud.patch({ radio: [...this.hud.get().radio.slice(-2), { id: ++this.chatId, name: who.name, team: who.team, text, at: e.at, t: now }] });
           break;
         }
         case 'clutch':
-          if (this.nameOf.get(e.p)?.team === this.team) {
+          if (this.ours(e.p)) {
             const me = e.p === this.you;
             this.hud.patch({ center: { text: me ? `Nur noch du – 1 gegen ${e.n}` : `1 gegen ${e.n}`, sub: me ? undefined : `${this.name(e.p)} ist allein`, t: performance.now() / 1000, color: '#ffd166' } });
             if (me) audio.uiClick('round');
@@ -1465,6 +1508,15 @@ export class Game {
       case 'alarm':
         audio.alarm(p);
         break;
+      case 'drill':
+      case 'vault':
+      case 'loot':
+      case 'blackout':
+      case 'horn':
+      case 'train':
+      case 'light':
+        this.curfewSound(e.s, p, e.p);
+        break;
     }
   }
 
@@ -1484,7 +1536,7 @@ export class Game {
     for (const r of this.nameOf.values()) {
       if (r.team === 0) continue;
       const row = rows.get(r.id);
-      if (row && (r.team === this.team || this.conn.replay)) vit[r.id] = row[7] & PF.ALIVE ? Math.max(1, row[9]) : 0;
+      if (row && (this.ours(r.id) || this.conn.replay)) vit[r.id] = row[7] & PF.ALIVE ? Math.max(1, row[9]) : 0;
       else vit[r.id] = r.alive && now - (this.diedAt.get(r.id) ?? -9) > 2.5 ? 1 : 0;
     }
     const key = JSON.stringify(vit);
@@ -1511,7 +1563,8 @@ export class Game {
   private onRoundEvent(phase: string, winner?: Team, reason?: string) {
     const now = performance.now() / 1000;
     const mode = this.info?.mode;
-    const teamNames = mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb;
+    const names = teamNames(mode ?? 'casual');
+    if (mode === 'curfew') return this.onCurfewPhase(phase, reason);
     if (isFragMode(mode) && phase !== 'roundend' && phase !== 'matchend') {
       const dm = mode === 'deathmatch';
       if (phase === 'freeze') this.hud.patch({ center: { text: MODE_NAMES[mode], sub: dm ? 'B – Waffen frei wählen' : 'Jeder Abschuss gibt die nächste Waffe', t: now, color: '#ffd166' } });
@@ -1520,7 +1573,7 @@ export class Game {
     }
     if (phase === 'roundend' || phase === 'matchend') {
       const mine = winner === this.team;
-      const text = winner ? `${teamNames[winner as 1 | 2]} gewinnt${phase === 'matchend' || isFragMode(mode) ? ' das Match' : ' die Runde'}` : 'Unentschieden';
+      const text = winner ? `${names[winner as 1 | 2]} gewinnt${phase === 'matchend' || isFragMode(mode) ? ' das Match' : ' die Runde'}` : 'Unentschieden';
       this.hud.patch({ center: { text, sub: reason, t: now, color: winner ? (mine ? '#4dff88' : '#ff5a4d') : '#fff' } });
       audio.uiClick(mine ? 'win' : 'lose');
       this.hud.patch({ buyOpen: false });
@@ -1566,7 +1619,7 @@ export class Game {
     try {
       // Arme beider Teams: die der Gegner erscheinen in der Killcam
       const arms = [this.vmKind(1), this.vmKind(2)];
-      if (this.info?.mode === 'zombie') arms.push(this.vmKind(1, 1)); // umgefärbte Ärmel: ein Shader für alle drei
+      if (this.horde) arms.push(this.vmKind(1, 1)); // umgefärbte Ärmel: ein Shader für alle drei
       await this.rs.precompile(held, arms.map((k) => this.vmOf(k)), later);
     } catch (e) {
       // ohne Vorwärmen läuft das Spiel auch, nur mit kurzem Stocken beim ersten Auftauchen
@@ -1600,7 +1653,7 @@ export class Game {
   }
 
   private warmMvp() {
-    if (this.info?.mode === 'zombie' || this.info?.mode === 'practice') return;
+    if (this.horde || this.info?.mode === 'practice') return;
     this.mvpStage ??= new MvpStage(this.rs.renderer);
     this.mvpStage.show('raven', WEAPON_BY_ID.ak ?? null, () => undefined, 0, viewmodelEnvironment(this.rs.renderer));
     this.mvpStage.render(0, { x: 0, y: 0, w: 4, h: 4 }, 0.004);
@@ -2044,7 +2097,8 @@ export class Game {
       s = this.mapR!.sunDirection;
     const k = L.fresh ? 1 : 1 - Math.exp(-dt * 9);
     // ausgeschaltetes Licht: Waffe und Arme so dunkel wie der Raum um sie herum
-    const dim = this.mapR!.darks?.active ? this.mapR!.darks.at(p) : 1;
+    const black = this.mapR!.curfew?.blackout;
+    const dim = black?.level ? black.at(p, this.torchOn) : this.mapR!.darks?.active ? this.mapR!.darks.at(p) : 1;
     L.up.lerp(gi.at(p, [0, 1, 0], _giA), k);
     L.down.lerp(gi.at(p, [0, -1, 0], _giA), k);
     const lum = L.dim * (L.up.r * 0.2126 + L.up.g * 0.7152 + L.up.b * 0.0722 + L.down.r * 0.2126 + L.down.g * 0.7152 + L.down.b * 0.0722) / 2;
@@ -2058,10 +2112,98 @@ export class Game {
     const sun = this.mapR!.sun,
       direct = sun ? sun.intensity * (sun.color.r * 0.2126 + sun.color.g * 0.7152 + sun.color.b * 0.0722) * EYE.sun : 0;
     const seen = (lum + direct * L.sun) / (gi.open + direct);
-    const target = Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)) * (this.mapR!.theme.night ? EYE.night : 1));
+    // ohne Strom rechnet der Durchgang in blackoutPass.ts mit festen Werten: Die Augen bleiben auf 1
+    const target = black?.level ? 1 : Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)) * (this.mapR!.theme.night ? EYE.night : 1));
     L.exposure += (target - L.exposure) * (L.fresh ? 1 : 1 - Math.exp(-dt * (target > L.exposure ? 1.6 : 3.2)));
     this.rs.renderer.toneMappingExposure = L.exposure;
     L.fresh = false;
+  }
+
+  // ------------------------------------------------------------------ SPERRSTUNDE
+
+  /** Sitzt jemand im letzten Zug? */
+  private riding(id: number) {
+    return !!this.lastSnap?.cf?.p?.includes(id);
+  }
+  /** Auge auf dem eigenen Platz im Zug, sonst null */
+  private seatEye(now: number): THREE.Vector3 | null {
+    const cf = this.lastSnap?.cf,
+      def = this.map?.curfew;
+    if (!def || !cf?.p || !this.lastSnap?.me?.ride) return null;
+    const k = cf.p.indexOf(this.you),
+      x = trainX(def, cf.z, this.renderTick(now * 1000));
+    if (k < 0 || x === null) return null;
+    const p = seatPos(def, k, x);
+    return new THREE.Vector3(p.x, p.y + eyeHeight(0), p.z);
+  }
+  /** Taschenlampe dessen, durch dessen Augen man schaut */
+  private get torchOn() {
+    const id = this.viewId ?? (this.pred?.alive ? this.you : null);
+    return id !== null && ((this.lastSnap?.pl.find((p) => p[0] === id)?.[7] ?? 0) & PF.LIGHT) !== 0;
+  }
+  private readonly torches: Torch[] = [];
+
+  /** Behälter, Zug, Dunkelheit und alle Taschenlampen */
+  private updateCurfew(dt: number, now: number) {
+    const fx = this.mapR?.curfew;
+    if (!fx || !this.world) return;
+    const cam = this.camera,
+      eye = cam.position,
+      T = this.torches;
+    T.length = 0;
+    if (fx.blackout.level > 0) {
+      const world = this.world;
+      const lamp = (x: number, y: number, z: number, yaw: number, pitch: number, own: boolean) => {
+        const cp = Math.cos(pitch);
+        const h = own ? null : world.raycast({ x, y, z }, { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp }, BLACKOUT.reach);
+        T.push({ p: { x, y, z }, yaw, pitch, own, wall: h ? h.t : BLACKOUT.reach });
+      };
+      if (this.torchOn) {
+        // unter dem Lauf, ein Stück rechts der Augen: So wirft Deckung sichtbare Kanten
+        const p = _nade.set(0.16, -0.14, -0.1).applyQuaternion(cam.quaternion).add(eye);
+        cam.getWorldDirection(tmpV);
+        lamp(p.x, p.y, p.z, Math.atan2(-tmpV.x, -tmpV.z), Math.asin(Math.max(-1, Math.min(1, tmpV.y))), true);
+      }
+      for (const r of this.remotes.values()) {
+        const l = r.last;
+        if (!l || r.id === this.viewId || !(l[7] & PF.ALIVE) || !(l[7] & PF.LIGHT) || !r.model?.root.visible) continue;
+        const s = Math.sin(l[4]),
+          c = Math.cos(l[4]);
+        lamp(l[1] + c * 0.14 - s * 0.42, l[2] + eyeHeight(l[6]) - 0.2, l[3] - s * 0.14 - c * 0.42, l[4], l[5], false);
+      }
+    }
+    const infected = (this.viewId === null ? this.zclass() : (this.remotes.get(this.viewId)?.last?.[10] ?? 0)) > 0;
+    fx.update(dt, now, this.renderTick(now * 1000), eye, T, infected, fx.blackout.level > 0 ? this.effects!.brightSpots() : [], (p) => this.world!.lineOfSight(eye, p));
+  }
+
+  private onCurfewPhase(phase: string, reason?: string) {
+    const now = performance.now() / 1000;
+    if (phase === 'freeze') {
+      this.kills = 0;
+      this.diedAt.clear();
+      this.hud.patch({ center: { text: 'SPERRSTUNDE', sub: 'Vier Trupps, ein Zug, sechs Plätze', t: now, color: '#ffd166' } });
+      audio.uiClick('round');
+    } else if (phase === 'live') audio.uiClick('round');
+    else if (phase === 'roundend') {
+      const q = this.squadOf(this.you),
+        win = this.lastSnap?.r.cf?.res?.win ?? -1;
+      this.hud.patch({ center: { text: 'Der Zug ist weg', sub: reason, t: now, color: win >= 0 ? SQUADS[win].color : '#fff' }, buyOpen: false });
+      audio.uiClick(win >= 0 && win === q ? 'win' : 'lose');
+    }
+  }
+
+  /** Geräusche und Funken des Modus */
+  private curfewSound(s: 'drill' | 'vault' | 'loot' | 'blackout' | 'horn' | 'train' | 'light', p: Vec3, who?: number) {
+    audio.curfew(s, p, who === this.you);
+    if (s === 'drill') {
+      // Späne aus dem Bohrloch, zur Front des Behälters hin
+      const b = this.map?.curfew?.boxes.find((c) => Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 0.3);
+      if (!b) return;
+      const x = Math.sin(b.yaw),
+        z = Math.cos(b.yaw),
+        d = BOXES[b.kind].d / 2 + 0.05;
+      this.effects!.chips({ x: p.x + x * d, y: p.y, z: p.z + z * d }, { n: 5, reach: 0.05, up: 1.2, speed: 2.6, size: 0.012, color: 0xffc070, life: 0.45, glow: true });
+    } else if (s === 'blackout') this.shake = Math.max(this.shake, 0.5);
   }
 
   private readonly coverPace = new CoverPace();
@@ -2341,6 +2483,8 @@ export class Game {
       this.viewRecoil.update(dt, r0.yaw + (g.recoilYaw - r0.yaw) * alpha, r0.pitch + (g.recoilPitch - r0.pitch) * alpha);
       yaw -= this.viewRecoil.yaw * DEG;
       pitch += this.viewRecoil.pitch * DEG;
+      const seat = this.seatEye(now);
+      if (seat) eye.copy(seat);
       this.alivePrev = true;
       this.body = this.lastSpec = null;
       if (this.hubPlay) {
@@ -2483,7 +2627,7 @@ export class Game {
     const out: number[] = [];
     for (const r of this.remotes.values()) {
       const team = this.nameOf.get(r.id)?.team ?? 0;
-      if (r.last && r.last[7] & PF.ALIVE && (this.conn.replay ? team !== 0 : team === this.team)) out.push(r.id);
+      if (r.last && r.last[7] & PF.ALIVE && !this.riding(r.id) && (this.conn.replay ? team !== 0 : this.ours(r.id))) out.push(r.id);
     }
     return out;
   }
@@ -2627,7 +2771,7 @@ export class Game {
   private vms = new Map<VmKind, Viewmodel>();
   /** Arme einer Seite; Überlebende tragen die Ärmel und Handschuhe ihrer Figur */
   private vmKind(team: Team, look = 0): VmKind {
-    if (this.info?.mode === 'zombie') return team === 2 ? 'zombie' : (`survivor${look ? look + 1 : ''}` as VmKind);
+    if (this.horde) return team === 2 ? 'zombie' : (`survivor${look ? look + 1 : ''}` as VmKind);
     return team === 2 ? 'aegis' : 'raven';
   }
   /** Arme und Waffe des Teams, dessen Augen man gerade benutzt */
@@ -2670,7 +2814,7 @@ export class Game {
     const gun = id === null ? pred.gun : this.viewGun.gun;
     const r = id === null ? null : this.remotes.get(id);
     const alive = this.hubPlay ? false : id === null ? pred.alive : !!r?.last && (this.killcam !== null || (r.last[7] & PF.ALIVE) !== 0);
-    this.vm!.visible = alive;
+    this.vm!.visible = alive && !this.riding(id ?? this.you);
     this.vm!.update(dt, now, gun, {
       speed: r ? Math.hypot(r.vx, r.vz) : horizontalSpeed(pred.move),
       onGround: r ? !r.last || (r.last[7] & PF.GROUND) !== 0 : pred.move.onGround,
@@ -2700,7 +2844,7 @@ export class Game {
   }
 
   private charKind(team: Team, zclass: number): CharKind {
-    if (this.info?.mode === 'zombie') return team === 2 ? (zclass === 1 ? 'mother' : 'zombie') : 'survivor';
+    if (this.horde) return team === 2 ? (zclass === 1 ? 'mother' : 'zombie') : 'survivor';
     return team === 2 ? 'aegis' : 'raven';
   }
 
@@ -2722,7 +2866,7 @@ export class Game {
   /** Figur an Map-Kollision, tödliche Treffer und lose Teile anschließen */
   private equip(m: CharacterModel, id: number) {
     m.world = this.world;
-    m.dropsWeapon = this.info?.mode === 'zombie' || isFragMode(this.info?.mode) || id < 0;
+    m.dropsWeapon = this.horde || isFragMode(this.info?.mode) || id < 0;
     m.blowOf = () => {
       const b = this.blows.get(id);
       return b && (this.killcam || performance.now() / 1000 - b.t < 1.5) ? b.blow : null;
@@ -2819,8 +2963,14 @@ export class Game {
         this.equip(r.model, pid);
         r.kind = kind;
         this.scene.add(r.model.root);
-        const ent = this.nameOf.get(r.id);
-        if ((team === this.team || hub) && ent && pid !== this.you) r.model.setNameTag(ent.name, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
+        r.tag = undefined;
+      }
+      // Seiten können mitten im Match wechseln (SPERRSTUNDE: Infizierte jagen gemeinsam)
+      const tag = this.ours(r.id) || !!hub,
+        ent = this.nameOf.get(r.id);
+      if (tag !== r.tag && ent && r.id !== this.you) {
+        r.tag = tag;
+        r.model.setNameTag(tag ? ent.name : null, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
       }
       r.model.root.visible = true;
       if (cur[10] === 0) r.model.setWear(this.wearOf(r.id));
@@ -2877,14 +3027,14 @@ export class Game {
   /** Zombie Escape: Nebel bei „Stromausfall“, Herzschlag und Warnrand, wenn ein Zombie nah ist. */
   private updateZombieFx(dt: number, now: number) {
     const h = this.hud.get();
-    if (h.mode !== 'zombie') return;
+    if (!this.horde) return;
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (fog) {
       const target = this.fogBase * (h.round?.ze?.mutation === 'blackout' ? 4.5 : 1) * (1 + 3.2 * (this.mapR?.events?.squall ?? 0));
       fog.density += (target - fog.density) * Math.min(1, dt * 1.5);
     }
     let near = 0;
-    if (h.alive && h.team === 1) {
+    if (h.alive && h.team === 1 && !h.curfew?.ride) {
       const me = this.camera.position;
       let d = Infinity;
       for (const r of this.remotes.values())
@@ -2936,6 +3086,7 @@ export class Game {
       ev.update(this.lastSnap.fx, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), dt, now);
     }
     this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), this.map?.gates ? this.walkers() : []);
+    this.updateCurfew(dt, now);
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     const dark = this.mapR!.darks;
@@ -3147,6 +3298,7 @@ export class Game {
       speed: horizontalSpeed(pred.move),
       team: this.team,
       zclass: this.nameOf.get(this.you) ? this.zclass() : 0,
+      curfew: this.info?.mode === 'curfew' ? this.curfewHud() : null,
       recoil: def2.pattern.length ? { pattern: def2.pattern, index: g.shotsFired, yaw: g.recoilYaw, pitch: g.recoilPitch } : null,
       training: { ...this.hud.get().training, speed: horizontalSpeed(pred.move) },
     });
@@ -3155,6 +3307,14 @@ export class Game {
     void this.lastHitT;
   }
   private fragLevel = 0;
+  /** gleiches Objekt, solange sich nichts ändert (sonst zeichnete die Anzeige jedes Mal neu) */
+  private curfewState: HudState['curfew'] = null;
+  private curfewHud() {
+    const o = { squad: this.squadOf(this.you) ?? 0, dark: (this.lastSnap?.cf?.s ?? 0) >= 2, light: this.torchOn && this.viewId === null, ride: this.riding(this.you) },
+      c = this.curfewState;
+    if (!c || c.squad !== o.squad || c.dark !== o.dark || c.light !== o.light || c.ride !== o.ride) this.curfewState = o;
+    return this.curfewState;
+  }
 
   // ------------------------------------------------------------------ Killcam
 
@@ -3280,7 +3440,7 @@ export class Game {
   /** Farbe eines Mitspielers in den Fünferteams (sonst null: Teamfarbe) */
   mateColor(id: number): string | null {
     const m = this.info?.mode;
-    return m === 'casual' || m === 'competitive' ? mateColor([...this.nameOf.values()], id) : null;
+    return m === 'casual' || m === 'competitive' ? mateColor([...this.nameOf.values()], id) : (this.nameColor(id) ?? null);
   }
 
   /** Minimap-Daten (für die HUD-Komponente) */
@@ -3294,7 +3454,7 @@ export class Game {
       const team = this.nameOf.get(r.id)?.team ?? 0;
       if (this.conn.replay) {
         if (team) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !this.fly ? 'me' : 'mate', name: this.name(r.id), color: team === 1 ? '#ff9a3c' : '#4fb4ff' });
-      } else if (team === this.team || this.hubPlay) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
+      } else if (this.ours(r.id) || this.hubPlay) out.push({ x: r.last[1], y: r.last[2], z: r.last[3], yaw: r.last[4], kind: this.specId === r.id && !pred?.alive ? 'me' : 'mate', name: this.name(r.id), color: this.mateColor(r.id) ?? undefined });
       else if (this.world && pred?.alive) {
         // Gegner nur, wenn gerade direkt sichtbar (keine zusätzlichen Informationen)
         const target = { x: r.last[1], y: r.last[2] + 1.5, z: r.last[3] };

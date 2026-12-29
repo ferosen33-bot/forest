@@ -1,6 +1,6 @@
 import {
   GAME,
-  getMap,
+  mapFor,
   mapSignature,
   replayHead,
   ReplayFile,
@@ -172,7 +172,7 @@ export class ReplayConnection implements GameConnection {
     const f = new ReplayFile(bytes, unpack);
     let sig = 0;
     try {
-      sig = mapSignature(getMap(f.head.map));
+      sig = mapSignature(mapFor(f.head.mode, f.head.map));
     } catch {
       /* Map gibt es nicht mehr */
     }

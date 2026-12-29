@@ -28,6 +28,8 @@ export interface KillEntry {
   /** Vorlage */
   assist?: string;
   assistTeam?: Team;
+  /** SPERRSTUNDE: Farben von Täter, Opfer und Vorlage (sonst Teamfarben) */
+  colors?: (string | undefined)[];
 }
 
 /** Schadensbericht: eine Zeile je Gegner */
@@ -189,6 +191,8 @@ export interface HudState {
   idleLeft: number;
   /** Zombie Escape: Nähe des nächsten Zombies 0 (weit) … 1 (direkt dran) – für Herzschlag und Warnrand */
   zNear: number;
+  /** SPERRSTUNDE: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug */
+  curfew: { squad: number; dark: boolean; light: boolean; ride: boolean } | null;
 }
 
 export const initialHud = (): HudState => ({
@@ -267,6 +271,7 @@ export const initialHud = (): HudState => ({
   vote: null,
   idleLeft: 0,
   zNear: 0,
+  curfew: null,
 });
 
 export class HudStore {

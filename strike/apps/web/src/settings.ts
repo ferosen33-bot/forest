@@ -31,6 +31,7 @@ export type Action =
   | 'radio'
   | 'voteYes'
   | 'voteNo'
+  | 'light'
   | 'nadeMenu'
   | 'nadeBack'
   | 'nadeLine'
@@ -65,6 +66,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   radio: 'Funkmenü (Ansagen ans Team), Basis: Gesten',
   voteYes: 'Abstimmung: Ja',
   voteNo: 'Abstimmung: Nein',
+  light: 'Sperrstunde: Taschenlampe an/aus',
   nadeMenu: 'Granatenübung: Wurfstellen',
   nadeBack: 'Granatenübung: zurück zum letzten Wurf',
   nadeLine: 'Granatenübung: Flugbahn an/aus',
@@ -100,6 +102,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   radio: 'KeyX',
   voteYes: 'KeyJ',
   voteNo: 'KeyN',
+  light: 'KeyT',
   nadeMenu: 'KeyT',
   nadeBack: 'KeyH',
   nadeLine: 'KeyL',

@@ -165,7 +165,9 @@ function plan(base: MapDef, def: CurfewDef): MapDef {
   return {
     ...base,
     curfew: def,
-    decor: base.decor.filter((d) => !gone.includes(d)),
+    // keine Bombe, also auch keine Bombenplätze
+    bombsites: [],
+    decor: base.decor.filter((d) => !gone.includes(d) && d.kind !== 'site_marker'),
     brushes: base.brushes.map((b) => (b.max.x - b.min.x < 2.4 && b.max.z - b.min.z < 2.4 && b.max.y < 2 && near((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) ? { ...b, part: CF_BASE } : b)),
     late: [
       ...def.boxes.map((c) => {

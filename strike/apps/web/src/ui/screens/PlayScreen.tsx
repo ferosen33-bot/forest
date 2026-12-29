@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ARMS_LADDER, FRAG, MAPS, type ModeId, type Team } from '@strike/shared';
+import { ARMS_LADDER, CURFEW, FRAG, MAPS, type ModeId, type Team } from '@strike/shared';
 import { LocalConnection } from '../../net/connection';
 import { settings } from '../../settings';
 import { useAccount } from '../account';
@@ -73,6 +73,18 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <p className="tag offline">Offline · alle Mitspieler sind als BOT gekennzeichnete Bots</p>
           <Button kind="primary" onClick={() => local('casual', map, bots, (+team || undefined) as Team | undefined)} testId="play-offline-bots">
             Match starten
+          </Button>
+        </section>
+        <section className="card">
+          <h3>Sperrstunde</h3>
+          <p>
+            Vier Trupps zu dritt brechen nachts in Neon ein. Bohrt Kisten und Tresore auf, dann fällt der Strom aus: Infizierte jagen alles, was Lärm macht oder leuchtet. Wer stirbt, jagt als Infizierter weiter. Der letzte Zug hat {CURFEW.seats} Plätze für {CURFEW.squads * CURFEW.squadSize} Leute. Es gewinnt der Trupp
+            mit der meisten Beute im Zug.
+          </p>
+          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+          <p className="tag offline">Erster Versuch · Offline · alle anderen elf sind als BOT gekennzeichnete Bots</p>
+          <Button kind="primary" onClick={() => local('curfew', 'neon', CURFEW.squads * CURFEW.squadSize - 1)} testId="play-offline-curfew">
+            Einbruch starten
           </Button>
         </section>
         <section className="card">

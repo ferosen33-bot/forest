@@ -496,6 +496,9 @@ export interface MatchResult {
   /** SPERRSTUNDE: Beute je Trupp und Spieler */
   curfew?: CurfewResult;
 }
+/** Hat dieser Spieler gewonnen? In der SPERRSTUNDE gewinnt ein Trupp, sonst eine Seite */
+export const matchWon = (r: Pick<MatchResult, 'winner' | 'curfew'>, p: { id: number; team: Team } | undefined): boolean =>
+  !p ? false : r.curfew ? r.curfew.win >= 0 && r.curfew.players.some((x) => x[0] === p.id && x[1] === r.curfew!.win) : r.winner !== 0 && r.winner === p.team;
 
 /** Client → Server */
 export interface C2S {

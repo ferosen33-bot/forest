@@ -270,6 +270,7 @@ export class InputManager {
       if (this.isDown('use')) b |= BTN.USE;
       if (this.isDown('inspect')) b |= BTN.INSPECT;
       if (this.isDown('drop')) b |= BTN.DROP;
+      if (this.isDown('light')) b |= BTN.LIGHT;
     }
     this.pulsed.clear();
     const sw = this.pendingSlot;

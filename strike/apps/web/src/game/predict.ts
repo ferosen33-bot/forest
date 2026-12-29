@@ -100,6 +100,8 @@ export class Predictor {
   corrections = 0;
   /** Optischer Korrekturversatz, baut sich exponentiell ab */
   smooth: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Fährt im Zug mit (SPERRSTUNDE): Der Server setzt den Platz, hier bewegt sich nichts */
+  ride = false;
   private initialized = false;
   /** Wird beim (Re-)Spawn mit der Spawn-Blickrichtung des Servers aufgerufen */
   onSpawn?: (yaw: number, pitch: number) => void;
@@ -158,7 +160,7 @@ export class Predictor {
 
   private simulate(move: MoveState, gun: GunState, cmd: UserCmd, age: number): PredictionOutput {
     const out: PredictionOutput = { shots: [], melee: null, thrown: false, jumped: false, landed: 0, events: [] };
-    if (!this.alive || !this.initialized) return out;
+    if (!this.alive || !this.initialized || this.ride) return out;
     const ax = cmdAxes(cmd.buttons);
     const cm = this.canMove;
     const inp = {
@@ -195,6 +197,7 @@ export class Predictor {
     const wasAlive = this.alive;
     this.alive = me.hp > 0;
     this.canMove = me.cm;
+    this.ride = !!me.ride;
     this.canFire = me.cf;
     this.buyFree = me.bf;
     this.speedFactor = me.zs || 1;

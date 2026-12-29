@@ -64,6 +64,16 @@ const CONTROL_CLIP = {
   lightson: ['breaker_on', 1.1, 6, 80],
   mist: ['mist', 0.75, 3.2, 45],
 } as const;
+/** SPERRSTUNDE: Klang, Pegel, Abstand voller Lautstärke, Hörweite (m), Tempo, Anteil im Raumecho */
+const CURFEW_CLIP = {
+  drill: ['gear', 1, 3, 45, 1, 0.2],
+  vault: ['gate_shut', 1.1, 4, 60, 1.1, 0.3],
+  loot: ['pickup', 1, 2, 18, 1, 0],
+  blackout: ['breaker_off', 1.3, 60, 400, 0.8, 0.5],
+  horn: ['steam_whistle', 1.2, 14, 260, 0.8, 0.5],
+  train: ['rail_loop', 1, 10, 120, 1, 0.2],
+  light: ['switch', 0.7, 1.4, 12, 1.3, 0],
+} as const;
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
 const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop, sea: C.sea_loop };
@@ -1709,6 +1719,12 @@ export class AudioEngine {
   control(kind: keyof typeof CONTROL_CLIP, pos: Vec, rate = 1) {
     const [clip, gain, ref, max] = CONTROL_CLIP[kind];
     this.play(clip, pos, { gain, ref, max, rate: rate * (0.97 + Math.random() * 0.06) });
+  }
+
+  /** Geräusche der SPERRSTUNDE: Bohrer, Tresor, Beute, Stromausfall, Zug, Taschenlampe */
+  curfew(kind: keyof typeof CURFEW_CLIP, pos: Vec, own: boolean) {
+    const [clip, gain, ref, max, rate, echo] = CURFEW_CLIP[kind];
+    this.play(clip, own && kind === 'light' ? null : pos, { gain, ref, max, rate: rate * (0.97 + Math.random() * 0.06), echo, prio: kind === 'blackout' || kind === 'horn' });
   }
 
   alarm(pos: Vec | null) {

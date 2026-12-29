@@ -19,6 +19,7 @@ import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
 import { atlasTheme } from './placeTextures';
 import { DarkZones } from './darkPass';
+import { CurfewFx } from './curfewFx';
 import { drawPlace, HANGING_PLACES } from './places';
 import { ControlsFx } from './controlsFx';
 import { MonoTrain } from './monoTrain';
@@ -727,6 +728,10 @@ export class MapRenderer {
   controls: ControlsFx | null = null;
   /** Bereiche mit Lichtschalter */
   darks: DarkZones | null = null;
+  /** SPERRSTUNDE: Behälter, Beutel, Zug und Stromausfall */
+  curfew: CurfewFx | null = null;
+  /** Lichthöfe und Lichtpfützen: weg, sobald der Strom ausfällt */
+  private readonly powered: THREE.Object3D[] = [];
   train: MonoTrain | null = null;
   /** die Map ohne Teile, die sich bewegen oder verschwinden: die zeichnet `events` */
   readonly map: MapDef;
@@ -1249,6 +1254,11 @@ export class MapRenderer {
       this.animated.push(this.hub.animate);
     }
     this.train = MonoTrain.of(this.map, kit);
+    if (this.map.curfew) {
+      this.curfew = new CurfewFx(this.map.curfew, kit);
+      this.group.add(this.curfew.group);
+      this.disposables.push(this.curfew);
+    }
     if (this.train) {
       this.group.add(this.train.group);
       this.disposables.push(this.train);
@@ -1507,6 +1517,7 @@ export class MapRenderer {
       if (glow) {
         this.glowCount = (glow.geometry.index?.count ?? 0) / 6;
         this.group.add(glow);
+        this.powered.push(glow);
         const gm = glow.material as THREE.MeshBasicMaterial;
         this.disposables.push(glow.geometry, gm);
         if (gm.map) this.disposables.push(gm.map);
@@ -1708,6 +1719,7 @@ export class MapRenderer {
 
   update(t: number, dt: number, cam: THREE.PerspectiveCamera) {
     const camPos = cam.position;
+    if (this.curfew) for (const o of this.powered) o.visible = this.curfew.blackout.level < 0.5;
     if (this.culled.length) {
       cam.updateMatrixWorld();
       this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
