@@ -133,5 +133,5 @@ strike/
   desktop           Windows-Programm (Electron) mit Steam-Anbindung, eigene package.json; steam/ enthält alles für die Partnerseite
   tools             Skripte für Modelle, Licht, Klänge, Lackierungen, Shop-Bilder
   tests/e2e         Playwright-Tests
-  docs/             Fortschritt, Architektur, Testplan, Deployment
+  docs/             Fortschritt, Architektur, Testplan, Deployment, Steam, Spielidee
 ```

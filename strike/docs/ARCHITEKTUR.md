@@ -10,7 +10,7 @@
  │  ├─ Predictor (shared Bewegung/Waffe)│             │ Rate-Limits, Security-Header, CORS   │
  │  ├─ Interpolation anderer Spieler    │  WebSocket  │ Colyseus-Räume:                      │
  │  ├─ Three.js-Renderer (WebGL2)       │◄──────────► │  casual · zombie · ranked · queue    │
- │  └─ WebAudio (HRTF)                  │  (Colyseus) │  └─ Simulation (shared, autoritativ) │
+ │  └─ WebAudio (HRTF, 5.1, 7.1)        │  (Colyseus) │  └─ Simulation (shared, autoritativ) │
  └──────────────────────────────────────┘             └───────────────┬──────────────────────┘
           ▲ Offline-Modi: dieselbe Simulation lokal                   │ PostgreSQL (Benutzer, Sitzungen,
           └── (LocalConnection, als „Offline“ gekennzeichnet)          ▼ Matches, Statistik, Strafen)
@@ -387,13 +387,21 @@ Aufnahmen (CC0 und CC BY 3.0, siehe `CREDITS.md`; `public/assets/sounds/`, gebau
 - Dauer des Nachladens: immer `reloadSeconds(def, leer, Patronen)` aus `gunplay.ts` (kürzer mit Patrone im Lauf, bei Schrotflinten je Patrone), Fortschritt `reloadProgress(gun)`. `reloadTime` nie direkt verwenden.
 - Schritte und Einschläge je Material, Landen, Hülsen, Explosionen, Zombies.
 
-Errechnet sind nur Bombenpiepen, Menü- und Treffertöne, Sirene, Tor-Motor, Überschallknall, Hall sowie einfache Ersatztöne, solange Aufnahmen noch laden. Räumlich per `PannerNode` (HRTF), Distanz-Tiefpass, Verdeckung per Sichtlinien-Test, Schallverzögerung. Wichtige Klänge (Bombe) haben mit `prio` Vorrang und mit `BOMB_BEEP` eigene Werte für Reichweite und Verdeckung.
+Errechnet sind nur Bombenpiepen, Menü- und Treffertöne, Sirene, Tor-Motor, Überschallknall, Hall sowie einfache Ersatztöne, solange Aufnahmen noch laden. Räumlich per `Place` (siehe Raumklang), Distanz-Tiefpass, Verdeckung per Sichtlinien-Test, Schallverzögerung. Wichtige Klänge (Bombe) haben mit `prio` Vorrang und mit `BOMB_BEEP` eigene Werte für Reichweite und Verdeckung.
+
+Raumklang (`game/audio/spatial.ts`, `echoes.ts`, `reverb.ts`):
+
+- `outputMode(Einstellung, Kanäle des Geräts)` wählt Kopfhörer, zwei Boxen, 5.1 oder 7.1. `wireOutput()` baut das Ende der Klangkette zur Laufzeit um (Einstellung geändert, Gerät gewechselt).
+- `Place` ersetzt `PannerNode`: bei Kopfhörern HRTF, sonst eigene Pegel je Lautsprecher (`speakerGains`, Summe der Leistungen immer 1). Neue räumliche Klänge immer über `Place`, nie direkt über einen `PannerNode`, sonst bleiben sie bei Surround vorn.
+- Kanäle 5.1: 4/5 hinten. 7.1: 4/5 hinten, 6/7 Seite (Reihenfolge von Chromium unter Linux nachgemessen; `audioSwapRear` tauscht sie). Der Bass (Kanal 3) bekommt nur Druckwellen über `toSub`, nie eine Richtung.
+- `findEchoes` sucht etwa 2,5×/s Wände, `EchoField` hält vier dauerhafte Verzögerungsleitungen; Klänge mit `echo` laufen hinein.
+- `AudioContext`-Kanalzahl und `channelCountMode: explicit` an allen breiten Bussen sind nötig, sonst mischt der Browser auf Stereo herunter.
 
 Umgebungsatmo (`game/audio/ambience.ts` + `AudioEngine.setAmbience/updateAmbience`, Dateien aus `tools/assets/prepare_ambience.py`):
 
-- Je Map-Thema ein Preset aus Flächen (CC0-Schleifen, je zwei versetzte Abspielköpfe links/rechts für Stereo), prozeduralem Windpfeifen (Rauschen durch zwei wandernde Bandpässe) und zufälligen Einzelgeräuschen in 18–200 m Entfernung (HRTF).
+- Je Map-Thema ein Preset aus Flächen (CC0-Schleifen, je vier versetzte Abspielköpfe an festen Himmelsrichtungen), prozeduralem Windpfeifen (Rauschen durch zwei wandernde Bandpässe) und zufälligen Einzelgeräuschen in 18–200 m Entfernung (HRTF).
 - Schleifen liegen mit 0,5 s periodischem Vor-/Nachlauf in der Datei; gespielt wird nur `loopStart..loopEnd`, damit die Naht auch bei nicht entfernter MP3-Encoder-Verzögerung sauber bleibt.
 - `enclosure()` prüft ~5×/s per Strahlen (Decke nach oben, Wände seitlich), wie „drinnen“ der Hörer ist; die Atmo wird dann per Tiefpass und Pegel gedämpft. Gitter (shootThrough) zählen nicht.
 - Eigener Pfad am Kompressor vorbei direkt in den Master, Lautstärke über `settings.ambienceVolume`; Blendgranaten-Pfeifen dämpft auch die Atmo.
-- Klangquellen an Objekten (`game/audio/emitters.ts`): aus den Deko-Objekten der Map abgeleitet (ac_unit, neon_sign, radar, pipe, Hubschrauber). Pro Frame werden die höchstens 6 nächsten innerhalb ihrer Hörweite erzeugt bzw. ausgeblendet; je Quelle HRTF-Panner, Verdeckungs-Tiefpass (Sichtlinie, 2×/s), eigener Bus an der Außen-Dämpfung vorbei.
+- Klangquellen an Objekten (`game/audio/emitters.ts`): aus den Deko-Objekten der Map abgeleitet (ac_unit, neon_sign, radar, pipe, Hubschrauber). Pro Frame werden die höchstens 6 nächsten innerhalb ihrer Hörweite erzeugt bzw. ausgeblendet; je Quelle ein `Place`, Verdeckungs-Tiefpass (Sichtlinie, 2×/s), eigener Bus an der Außen-Dämpfung vorbei.
 - Hall: zwei Faltungshallgeräte (Außenhall je Map, Innenraumhall fest), Mischung nach `enclosure()`.
