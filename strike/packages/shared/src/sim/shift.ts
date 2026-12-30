@@ -43,7 +43,7 @@ export const SHIFT = {
   burster: { at: 2.1, fuse: 0.55, r: 3.6, player: 44, horde: 190 },
   /** Der Vorarbeiter (Welle 5) */
   brute: { slamR: 6.2, slam: 34, slamWind: 0.95, slamEvery: 6.5, chargeWind: 0.9, charge: 13, chargeTime: 1.1, chargeHit: 42, chargeEvery: 8.5, stun: 2.4, weak: 1.7 },
-  /** Der Grund (Welle 10): Vorrat an Leben, Leben je Arm, gleichzeitig (am Anfang, bei halbem Leben) */
+  /** Die Tiefe (Welle 10): Vorrat an Leben, Leben je Arm, gleichzeitig (am Anfang, bei halbem Leben) */
   deep: { hp: 15000, arm: 2400, arms: [2, 3], rise: 1.5, sway: [1.6, 3], wind: 1.15, slam: 0.26, rest: 2.5, lift: 0.7, sink: 1.2, hit: 52, half: 1.25, weak: 2.2, slams: 3 },
   /** Blitzeinschlag: Ankündigung, Halbmesser, Schaden an Spielern und Horde */
   bolt: { warn: 1.7, r: 3, player: 38, horde: 420 },

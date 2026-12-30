@@ -14,7 +14,7 @@ Zu viert auf einer sinkenden Bohrinsel: zehn Wellen klettern über die Reling, n
 | **Welle** | Gegner klettern an 30 Stellen über die Reling. Ab Welle 2 ruft die Insel einmal je Welle um Hilfe: hinlaufen, E halten, dafür gibt es sofort Hilfe und danach eine Karte mehr |
 | **Pause** (30 s) | Geld, Heilung, Karten. Danach stimmt die Mannschaft ab: ruhige See oder Sturm |
 | **Boss** in Welle 5 | Der Vorarbeiter: stürmt los und schlägt auf das Deck. Rennt er gegen eine Wand, ist er kurz verwundbar |
-| **Boss** in Welle 10 | Der Grund: Fangarme schlagen auf das Deck, dort sind sie am besten zu treffen |
+| **Boss** in Welle 10 | Die Tiefe: Fangarme schlagen auf das Deck, dort sind sie am besten zu treffen |
 | **Rettung** (55 s) | Aufs Hubschrauberdeck. Nur wer dort steht, gilt als gerettet |
 
 Wer fällt, liegt 40 Sekunden am Boden und kann aufgeholfen werden. Danach ist er bis zur nächsten Pause raus. Liegen alle, ist die Schicht vorbei.

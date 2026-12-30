@@ -100,8 +100,10 @@ export function ShiftChoice({ game }: { game: Game }) {
   const sf = useShift(game);
   const buy = useHud(game.hud, (s) => s.buyOpen);
   const alive = useHud(game.hud, (s) => s.alive);
+  const replay = useHud(game.hud, (s) => s.replay);
   const keys = useSettings().keys;
-  if (!sf || buy || (sf.st !== 'rest' && sf.st !== 'prep')) return null;
+  // In einer Aufzeichnung gibt es nichts zu wählen
+  if (!sf || buy || replay || (sf.st !== 'rest' && sf.st !== 'prep')) return null;
   const { offer, vote, ready } = sf;
   const own = owned(sf);
   const open = !!offer && offer.i < 0,

@@ -75,4 +75,24 @@ describe('Match-Aufzeichnung', () => {
     expect(() => replayHead(new Uint8Array(64))).toThrow('Keine Aufzeichnung');
     expect(await match(12).rec.finish()).toBeNull();
   }, 30_000);
+
+  it('Letzte Schicht: Meer, Horde und Mannschaft stehen in der Aufzeichnung', async () => {
+    const sim = new Simulation({ mode: 'shift', mapId: 'blacktide', seed: 3 });
+    for (let i = 0; i < 4; i++) sim.addBot(1);
+    const rec = new ReplayRecorder(sim, { matchId: 'm2', title: 'Test', ranked: false }, pack);
+    const sea = new Map<number, number>();
+    for (let i = 0; i < 45 * GAME.tickRate; i++) {
+      sim.step();
+      if (sim.tick % GAME.snapshotEvery) continue;
+      const shared = sim.sharedSnapshot();
+      rec.capture(sim.takeEvents(), shared);
+      sea.set(sim.tick, shared.sf!.s);
+    }
+    const r = new ReplayFile((await rec.finish())!, unpack);
+    const snaps = (await Promise.all(Array.from({ length: r.count }, (_, i) => r.block(i)))).flat().flatMap((f) => ('snap' in f ? [f.snap] : []));
+    for (const s of snaps) expect(s.sf!.s).toBe(sea.get(s.t));
+    expect(new Set(sea.values()).size).toBeGreaterThan(3); // das Meer ist gestiegen
+    expect(snaps.some((s) => (s.npc?.length ?? 0) > 3)).toBe(true);
+    expect(snaps.at(-1)!.r.sf!.crew.length).toBe(4);
+  });
 });
