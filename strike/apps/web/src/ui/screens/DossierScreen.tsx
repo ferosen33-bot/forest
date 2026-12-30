@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { CARDS, cardFor, CAST, chapterOf, earned, giftAt, GUN_STAGES, gunStage, JOB_MAX, knows, PERSON, rungOf, SKIN_BY_ID, TITLES_ALL, titleFor, WEAPONS, WORLD, xpAt, type CardDef, type Dossier, type Gift, type TitleDef } from '@strike/shared';
+import { CARDS, cardFor, CAST, chapterOf, earned, giftAt, GUN_STAGES, gunStage, JOB_MAX, knows, PERSON, rungOf, SKIN_BY_ID, TITLES_ALL, titleFor, WEAPONS, WORLD, xpAt, type CardDef, type Dossier, type Gift, type TitleDef, type WeaponDef } from '@strike/shared';
 import { useFile } from '../../dossier';
 import { OFFLINE_ONLY } from '../../offline';
 import { useAccount } from '../account';
@@ -231,26 +231,30 @@ function Guns({ d }: { d: Dossier }) {
         Abschüsse zählen je Waffe, in Horden-Modi ein Drittel. Jede Stufe bringt eine Kistenmarke, „{GUN_STAGES.at(-1)!.name}“ dazu den Meisterschliff für genau diese Waffe.
       </p>
       <div className="gain-guns file-guns">
-        {list.map((w) => {
-          const k = d.guns[w.id] ?? 0,
-            n = gunStage(k),
-            next = GUN_STAGES[n],
-            low = n ? GUN_STAGES[n - 1].need : 0;
-          return (
-            <div key={w.id} className={n >= GUN_STAGES.length ? 'up' : ''}>
-              <i className="gun-pic">
-                <WeaponIcon id={w.id} h={w.slot === 2 ? 40 : 36} />
-              </i>
-              <b>{w.name}</b>
-              <span>{n ? GUN_STAGES[n - 1].name : 'Neu für dich'}</span>
-              <span className="gain-bar thin">
-                <i style={{ transform: `scaleX(${next ? (k - low) / (next.need - low) : 1})` }} />
-              </span>
-              <small>{next ? `${de(k)} / ${de(next.need)} bis „${next.name}“` : `${de(k)} Abschüsse, Meisterschliff frei`}</small>
-            </div>
-          );
-        })}
+        {list.map((w) => (
+          <GunTile key={w.id} w={w} kills={d.guns[w.id] ?? 0} />
+        ))}
       </div>
     </>
+  );
+}
+
+/** Eine Waffe mit Stufe und dem Weg zur nächsten */
+export function GunTile({ w, kills }: { w: WeaponDef; kills: number }) {
+  const n = gunStage(kills),
+    next = GUN_STAGES[n],
+    low = n ? GUN_STAGES[n - 1].need : 0;
+  return (
+    <div className={n >= GUN_STAGES.length ? 'up' : ''}>
+      <i className="gun-pic">
+        <WeaponIcon id={w.id} h={w.slot === 2 ? 40 : 36} />
+      </i>
+      <b>{w.name}</b>
+      <span>{n ? GUN_STAGES[n - 1].name : 'Neu für dich'}</span>
+      <span className="gain-bar thin">
+        <i style={{ transform: `scaleX(${next ? (kills - low) / (next.need - low) : 1})` }} />
+      </span>
+      <small>{next ? `${de(kills)} / ${de(next.need)} bis „${next.name}“` : `${de(kills)} Abschüsse, Meisterschliff frei`}</small>
+    </div>
   );
 }

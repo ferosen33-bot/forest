@@ -1171,3 +1171,34 @@
 .res-go kbd {
   margin-left: 8px;
 }
+
+/* ------------------------------------------------------------------ Werte */
+.device-career {
+  display: grid;
+  gap: 20px;
+}
+.device-career h3,
+.device-career p {
+  margin: 0;
+}
+.stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.stat {
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+  border-radius: 0;
+  clip-path: var(--chamfer-sm);
+}
+.stat-v {
+  font-size: 34px;
+  line-height: 1.1;
+}
+.stat-v small {
+  font: 600 14px var(--font);
+  color: var(--muted);
+}
+.stat-k {
+  margin-top: 4px;
+  font-size: 13px;
+}

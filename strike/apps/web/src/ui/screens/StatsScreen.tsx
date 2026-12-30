@@ -42,7 +42,7 @@ export function StatsScreen({ nav }: { nav: Nav }) {
   return (
     <Panel title="Statistiken" onBack={() => nav.go('menu')} wide>
       {!acc.me ? (
-        <p>Melde dich an, um deine Statistiken zu sehen. Offline-Matches werden nicht gespeichert.</p>
+        <p>Melde dich an, um deine Online-Werte zu sehen. Spiele gegen Bots zählen in der Personalakte dieses Geräts.</p>
       ) : (
         <>
           <div className="tabs">

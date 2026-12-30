@@ -1,8 +1,11 @@
-import { getMap, type HubPanelId, type HubStation } from '@strike/shared';
+import { getMap, WEAPONS, type HubPanelId, type HubStation } from '@strike/shared';
 import { useCareers } from '../../career';
+import { useFile } from '../../dossier';
 import { keyLabel, type Action } from '../../settings';
 import type { Nav } from '../App';
 import { Button, Panel } from '../common';
+import { MyCard } from '../PlayerCard';
+import { GunTile } from '../screens/DossierScreen';
 import { LegalLinks } from '../screens/LegalScreen';
 import { useSettings } from '../../settings';
 import { cssColor } from './HubHud';
@@ -69,31 +72,48 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
 
 /** Ohne Gameserver gibt es keine Rangliste und kein Konto, aber die Werte dieses Geräts */
 export function DeviceCareer({ nav, title }: { nav: Nav; title: string }) {
-  const c = useCareers().local;
-  const rows: [string, string | number][] = [
-    ['Beendete Matches', c.matches],
-    ['Siege', c.wins],
-    ['Abschüsse', c.kills],
-    ['davon Kopfschüsse', c.kills ? `${c.hs} (${Math.round((c.hs / c.kills) * 100)} %)` : c.hs],
-    ['Bester Spieler der Runde (MVP)', c.mvps],
-    ['Gewonnene Fluchten (Zombie Escape)', c.zeWins],
+  const c = useCareers().local,
+    d = useFile().file;
+  const de = (n: number) => n.toLocaleString('de-DE'),
+    part = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)} %` : '–');
+  const rows: [string, string | number, string?][] = [
+    ['Matches beendet', de(c.matches)],
+    ['Siege', de(c.wins), part(c.wins, c.matches)],
+    ['Abschüsse', de(c.kills)],
+    ['Kopfschüsse', de(c.hs), part(c.hs, c.kills)],
+    ['Bester der Runde', de(c.mvps)],
+    ['Fluchten geschafft', de(c.zeWins)],
   ];
+  const best = WEAPONS.filter((w) => (d.guns[w.id] ?? 0) > 0)
+    .sort((a, b) => d.guns[b.id] - d.guns[a.id])
+    .slice(0, 3);
   return (
-    <Panel title={title} onBack={() => nav.go('menu')}>
-      <div data-testid="device-career">
-        <p className="muted">Ranglisten, Ränge und Konten brauchen den Online-Server. Hier stehen die Werte der Spiele auf diesem Gerät.</p>
-        <table className="table">
-          <tbody>
-            {rows.map(([a, b]) => (
-              <tr key={a}>
-                <td>{a}</td>
-                <td>
-                  <b>{b}</b>
-                </td>
-              </tr>
+    <Panel title={title} onBack={() => nav.go('menu')} wide>
+      <div className="device-career" data-testid="device-career">
+        <div className="file-top">
+          <MyCard />
+          <p className="muted">Ranglisten, Ränge und Konten brauchen den Online-Server. Hier stehen die Werte der Spiele auf diesem Gerät.</p>
+        </div>
+        <div className="stat-grid">
+          {rows.map(([name, v, note]) => (
+            <div key={name} className="stat">
+              <div className="stat-v">
+                {v} {note && <small>{note}</small>}
+              </div>
+              <div className="stat-k">{name}</div>
+            </div>
+          ))}
+        </div>
+        <h3>Deine Waffen</h3>
+        {best.length ? (
+          <div className="gain-guns file-guns">
+            {best.map((w) => (
+              <GunTile key={w.id} w={w} kills={d.guns[w.id]} />
             ))}
-          </tbody>
-        </table>
+          </div>
+        ) : (
+          <p className="muted">Noch keine. Nach dem ersten Match stehen hier die drei, mit denen du am meisten triffst.</p>
+        )}
       </div>
     </Panel>
   );
