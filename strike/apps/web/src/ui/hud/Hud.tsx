@@ -1,5 +1,7 @@
+import { LevelBadge, Portrait } from '../PlayerCard';
+import { LoadingScreen } from '../LoadingScreen';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, teamNames, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
+import { PERSON, TITLE_BY_ID, ASSIST_XP, killXp, ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, teamNames, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel, settings, useSettings } from '../../settings';
@@ -526,6 +528,9 @@ function KillBanner({ game, now }: { game: Game; now: number }) {
   const k = useHud(game.hud, (s) => s.myKill);
   const a = useHud(game.hud, (s) => s.myAssist);
   const mvp = useHud(game.hud, (s) => s.mvp);
+  const mode = useHud(game.hud, (s) => s.mode);
+  const replay = useHud(game.hud, (s) => s.replay);
+  const xp = useSettings().xpPops && mode !== 'practice' && !replay;
   if (mvp && now > mvp.t) return null;
   const showK = k && now - k.t < 2.2,
     showA = a && now - a.t < 1.8;
@@ -541,11 +546,13 @@ function KillBanner({ game, now }: { game: Game; now: number }) {
             <span className="kb-pips" aria-label={`${k.n} Abschüsse`}>
               {k.n <= 5 ? Array.from({ length: Math.max(1, k.n) }, (_, i) => <i key={i} />) : <b>×{k.n}</b>}
             </span>
+            {xp && <span className="kb-xp">+{killXp(mode, k.hs)}</span>}
           </div>
         )}
         {showA && (
           <div key={`a${a.t}`} className="kb-assist">
             Vorlage · {a.name}
+            {xp && <span className="kb-xp">+{ASSIST_XP}</span>}
           </div>
         )}
       </div>
@@ -627,8 +634,12 @@ function TeamIntro({ game }: { game: Game }) {
       <div className="intro-names">
         {m.players.map((p) => (
           <div key={p.id} className={p.me ? 'me' : ''}>
+            {p.badge ? <LevelBadge lv={p.badge.lv} size={30} /> : null}
             {(p.frame || (p.rank && parseRank(p.rank) >= 0)) && <RankBadge rank={p.rank && parseRank(p.rank) >= 0 ? p.rank : -1} size={34} frame={p.frame} animated={false} />}
-            <b>{p.name}</b>
+            <span className="intro-who">
+              <b>{p.name}</b>
+              <small>{(p.badge && TITLE_BY_ID[p.badge.ti]?.name) ?? PERSON[p.who]?.job}</small>
+            </span>
           </div>
         ))}
       </div>
@@ -654,6 +665,7 @@ function MvpPanel({ game }: { game: Game }) {
         <span className="mvp-line">
           {line}
         </span>
+        {m.who && <q className="mvp-say">{PERSON[m.who].quote}</q>}
         <span className="mvp-line dim">{[m.d > 0 && `${m.d} Schaden`, m.k > 0 && m.weapon].filter(Boolean).join(' · ')}</span>
       </div>
     </div>
@@ -888,9 +900,12 @@ function KillcamOverlay({ game }: { game: Game }) {
       <div className="kc-frame" />
       <div className="kc-banner">
         <span className="kc-tag">KILLCAM</span>
-        <span>
-          Getötet von <b>{k.killer}</b> · {k.weapon}
-          {k.hs ? ' · Kopfschuss' : ''}
+        {k.who && <Portrait who={k.who} />}
+        <span className="kc-who">
+          <span>
+            Getötet von <b>{k.killer}</b> {k.badge && <LevelBadge lv={k.badge.lv} size={22} />}
+          </span>
+          <small>{[k.badge && TITLE_BY_ID[k.badge.ti]?.name, k.weapon, k.hs && 'Kopfschuss'].filter(Boolean).join(' · ')}</small>
         </span>
         <span className="kc-skip">
           <kbd>{keyLabel(s.keys.jump)}</kbd> überspringen
@@ -966,16 +981,6 @@ export function LoadBar({ game }: { game: Game }) {
     </div>
   );
 }
-function Loading({ game }: { game: Game }) {
-  const mapName = useHud(game.hud, (s) => s.mapName);
-  return (
-    <div className="loading" data-testid="loading">
-      <div>Lade {mapName || 'Map'} …</div>
-      <LoadBar game={game} />
-    </div>
-  );
-}
-
 export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
   const curfew = useHud(game.hud, (s) => s.mode === 'curfew');
@@ -999,7 +1004,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
     return (
       <div className="hud">
         {loading && (
-          <Loading game={game} />
+          <LoadingScreen game={game} />
         )}
         <BenchOverlay game={game} bench={bench} />
       </div>
@@ -1007,7 +1012,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   return (
     <div className={replay ? 'hud replaying' : 'hud'}>
       {loading && (
-        <Loading game={game} />
+        <LoadingScreen game={game} />
       )}
       <Overlays game={game} />
       {aims && !scoped && (

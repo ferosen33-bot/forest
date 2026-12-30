@@ -50,6 +50,7 @@ test('Letzte Schicht mit einem Freund: Einladungslink, gemeinsame Schicht, Ergeb
   const a = await open('Leiterin');
   // Von der Startfläche aus Freunde einladen
   await a.click('[data-testid=menu-play]');
+  await a.click('[data-testid=mode-shift]');
   const card = a.getByTestId('crew-shift');
   await expect(card.getByTestId('crew-server')).toHaveAttribute('aria-checked', 'true');
   await card.getByTestId('crew-invite').click();
@@ -60,9 +61,11 @@ test('Letzte Schicht mit einem Freund: Einladungslink, gemeinsame Schicht, Ergeb
 
   // Mitglieder starten nicht selbst; die Leiterin startet für beide
   await b.click('[data-testid=menu-play]');
+  await b.click('[data-testid=mode-shift]');
   await expect(b.getByTestId('crew-shift').getByTestId('crew-online')).toBeDisabled();
   await a.click('[data-testid=back]');
   await a.click('[data-testid=menu-play]');
+  await a.click('[data-testid=mode-shift]');
   await expect(card).toContainText('Deine Gruppe (2)');
   await shoot('tor', a, b);
   await card.getByTestId('crew-online').click();
@@ -151,6 +154,7 @@ test('Freundesliste: anfragen, annehmen, einladen, mit einem Klick mitspielen', 
   // Jonas spielt allein online los, Frida stößt mit einem Klick dazu
   await b.click('[data-testid=group-open]');
   await b.click('[data-testid=menu-play]');
+  await b.click('[data-testid=mode-shift]');
   await b.getByTestId('crew-shift').getByTestId('crew-online').click();
   await expect(a.getByTestId('friend-Jonas')).toContainText('spielt Letzte Schicht', { timeout: 30_000 });
   // Eine Einladung kommt auch mitten im Match an

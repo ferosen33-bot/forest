@@ -52,6 +52,10 @@ import {
   type SimEvent,
   type SimPlayer,
   emptyCareer,
+  badgeOf,
+  type Badge,
+  fileTally,
+  resultRow,
   newUnlocks,
   ownedFrame,
   ownedSkins,
@@ -136,6 +140,8 @@ interface ClientData {
   /** Laufbahn aus der Datenbank; bis sie geladen ist, gelten nur freie Skins */
   career: Career;
   careerLoaded?: boolean;
+  /** Stufe, Titel und Karte aus der Akte des Kontos */
+  badge?: Badge;
   /** gewünschte Skins und gewünschter Emblem-Rahmen, unabhängig davon, ob sie freigeschaltet sind */
   wantSkins?: Record<string, string>;
   wantFrame?: unknown;
@@ -273,6 +279,8 @@ export class MatchRoom extends Room {
   private clientsBy = new Map<string, ClientData>(); // sessionId → Daten
   private ended = false;
   private endedAt = 0;
+  /** seit wann ein Konto in dieser Runde sitzt (ms); eine Unterbrechung ändert daran nichts */
+  private since = new Map<string, number>();
   private createdAt = 0;
   private botFill = false;
   private targetPerTeam = 5;
@@ -419,6 +427,7 @@ export class MatchRoom extends Room {
       if (!p) throw new Error('Server voll'); // Der letzte Platz ging zwischen Anfrage und Beitritt weg
       pid = p.id;
       this.byUser.set(auth.userId, pid);
+      this.since.set(auth.userId, Date.now());
       if (this.botFill) this.balanceBots();
     }
     const data: ClientData = { pid: p.id, userId: auth.userId, name: auth.name, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer(), group: auth.group?.id ?? this.roster.find((r) => r.userId === auth.userId)?.group };
@@ -496,6 +505,7 @@ export class MatchRoom extends Room {
   /** Der Spieler sitzt in einer neuen Runde: alles Alte vergessen und den vollen Stand schicken */
   private seated(client: Client | undefined, d: ClientData, p: SimPlayer) {
     d.pid = p.id;
+    this.since.set(d.userId, Date.now());
     d.tally = undefined;
     d.idleLeft = undefined;
     this.byUser.set(d.userId, p.id);
@@ -513,6 +523,7 @@ export class MatchRoom extends Room {
     if (!p) return;
     p.skins = ownedSkins(d.wantSkins ?? {}, d.career);
     p.frame = ownedFrame(d.wantFrame, d.career);
+    p.badge = d.badge;
     p.wear = ownedWear(d.wantWear, d.career);
   }
   /** Neuer Wunsch: Ist etwas dabei, das dieser Raum noch nicht als Besitz kennt (Kiste auf der Basis geöffnet), wird nachgesehen */
@@ -523,7 +534,9 @@ export class MatchRoom extends Room {
   /** Lädt die Laufbahn neu und liefert, was seit dem letzten Stand dazugekommen ist */
   private async loadCareer(d: ClientData): Promise<string[]> {
     try {
-      const next = await getContext().store.career(d.userId);
+      const { store } = getContext(),
+        [next, books] = await Promise.all([store.career(d.userId), store.books(d.userId)]);
+      d.badge = badgeOf(books.file);
       const fresh = d.careerLoaded ? newUnlocks(d.career, next) : [];
       d.career = next;
       d.careerLoaded = true;
@@ -909,6 +922,8 @@ export class MatchRoom extends Room {
       if (!d || !c.chatLimiter.take(`frame:${client.sessionId}`, 0.25)) return;
       d.wantFrame = msg?.id;
       this.applyLook(d);
+      // Auf der Basis ändert man Titel und Karte: die Plakette nachladen
+      if (this.lobby && d.careerLoaded) void this.loadCareer(d);
     });
     this.onMessage(MSG.LOOKS, (client, msg: unknown) => {
       const d = this.clientsBy.get(client.sessionId);
@@ -1230,22 +1245,7 @@ export class MatchRoom extends Room {
       durationSec: Math.round((Date.now() - this.createdAt) / 1000),
       players: [...this.sim.players.values()]
         .filter((p) => p.team !== 0)
-        .map((p) => ({
-          id: p.id,
-          userId: p.userId,
-          name: p.name,
-          team: p.team,
-          bot: p.bot,
-          kills: p.stats.kills,
-          deaths: p.stats.deaths,
-          assists: p.stats.assists,
-          hs: p.stats.hs,
-          shots: p.stats.shots,
-          hits: p.stats.hits,
-          damage: p.stats.damage,
-          mvps: p.stats.mvps,
-          abandoned: p.abandoned,
-        })),
+        .map((p) => ({ ...resultRow(p), userId: p.userId, abandoned: p.abandoned })),
     };
   }
 
@@ -1307,7 +1307,7 @@ export class MatchRoom extends Room {
         });
     // Das Ergebnis wartet nicht auf die Aufzeichnung
     Promise.all([replay, later]).then(([f, ok]) => (f && ok ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
-    const books = this.crew ? await this.settle(result, sim) : new Map<ClientData, Settled>();
+    const books = await this.settle(result, sim);
     const fresh = new Map<ClientData, string[]>();
     const bags = new Map<ClientData, Supply>();
     if (saved)
@@ -1337,7 +1337,7 @@ export class MatchRoom extends Room {
     if (!this.ranked && !this.crew && this.modeId !== 'zombie') await this.lock();
   }
 
-  /** SPERRSTUNDE, LETZTE SCHICHT: Ruf, Aufträge und Kistenmarken auf die Konten derer buchen, die bis zum Schluss dabei waren */
+  /** Akte, Ruf, Aufträge und Kistenmarken auf die Konten derer buchen, die bis zum Schluss dabei waren */
   private async settle(result: MatchResult, sim: Simulation) {
     const { store } = getContext(),
       { mode } = sim,
@@ -1349,9 +1349,12 @@ export class MatchRoom extends Room {
         let s: Settle | null = null;
         if (mode instanceof CurfewMode && result.curfew) s = { mode: 'curfew', res: result.curfew, id: d.pid, stats: { ...mode.stats(d.pid) }, tool: mode.loot(d.pid).tool };
         else if (mode instanceof ShiftMode && result.shift) s = { mode: 'shift', res: result.shift, id: d.pid, up: mode.roundInfo(p).sf!.up };
-        if (!s) return;
+        // Wer später dazukam, bekommt nur seine eigene Zeit angerechnet
+        const t = fileTally(result, d.pid);
+        if (t) t.secs = Math.min(t.secs, Math.round((this.endedAt - (this.since.get(d.userId) ?? this.endedAt)) / 1000));
+        if (!s && !t) return;
         try {
-          const r = await store.settle(d.userId, result.matchId, s);
+          const r = await store.settle(d.userId, result.matchId, s, t);
           if (r) out.set(d, r);
         } catch (e) {
           console.error('[match] Fortschritt konnte nicht gespeichert werden', e);
@@ -1371,6 +1374,7 @@ export class MatchRoom extends Room {
     this.votes = [];
     this.byUser.clear();
     this.late.clear();
+    this.since.clear();
     // Frei gehaltene Plätze gehören zur alten Runde; wer jetzt zurückkommt, steigt neu ein
     for (const uid of [...this.held.keys()]) {
       this.releaseSeat(uid);

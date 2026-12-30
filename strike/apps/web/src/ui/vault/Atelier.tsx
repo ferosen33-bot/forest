@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CASES, EMBLEM_FRAMES, itemOf, ITEMS, RARITIES, TEAM_LOOKS, type LookSide } from '@strike/shared';
+import { personOf, CASES, EMBLEM_FRAMES, itemOf, ITEMS, RARITIES, TEAM_LOOKS, type LookSide } from '@strike/shared';
 import type { Show } from '../../game/render/itemStage';
 import { audio } from '../../game/audio/audio';
 import { useCareers } from '../../career';
@@ -7,6 +7,7 @@ import { settings, useSettings } from '../../settings';
 import type { Nav } from '../App';
 import { Button } from '../common';
 import { mySide, setMySide } from '../side';
+import { Portrait } from '../PlayerCard';
 import { RankBadge } from '../RankBadge';
 import { SideCards, Tabs } from './Armory';
 import { CraftButton } from './Depot';
@@ -83,16 +84,24 @@ export function AtelierScreen({ nav, onSide }: { nav: Nav; onSide?: (t: 1 | 2) =
                 className={look === n ? 'on' : ''}
                 aria-pressed={look === n}
                 data-testid={`look-${n}`}
-                title={n < 0 ? 'Das Spiel verteilt die Figuren so, dass sich ein Team unterscheidet' : `Figur ${n + 1}`}
+                title={n < 0 ? 'Das Spiel verteilt die Figuren so, dass sich ein Team unterscheidet' : personOf(side, n).job}
                 onClick={() => {
                   audio.uiClick('click');
                   settings.set({ looks: { ...s.looks, [side]: n } });
                 }}
               >
-                {n < 0 ? 'Auto' : n + 1}
+                {n < 0 ? (
+                  'Auto'
+                ) : (
+                  <>
+                    <Portrait who={personOf(side, n).id} />
+                    <span>{personOf(side, n).name}</span>
+                  </>
+                )}
               </button>
             ))}
           </div>
+          <p className="look-line">{look < 0 ? 'Jedes Match jemand anderes.' : `„${personOf(side, look).line}“`}</p>
           <p className="vault-note">Weste, Helm und Stiefel behalten die Farben der Seite. So bleibt im Match auf einen Blick klar, wer zu wem gehört.</p>
         </>
       }

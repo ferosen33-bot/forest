@@ -204,7 +204,7 @@ export function buildNeonDistrict() {
   b.callout('Suite', 20, -16, 34, -4, UP, 3);
   b.callout('Hotel', 6, -4, 30, 40, UP, 3);
   b.callout('Hotelbrücke', -6, 19, 6, 23, UP, 3);
-  b.callout('Skybridge', -6, -26, 26, -10, UP, 3);
+  b.callout('Himmelsbrücke', -6, -26, 26, -10, UP, 3);
   b.callout('Karaoke', -30, -24, -6, -18, UP, 3);
   b.callout('Flur West', -24, -18, -18, 12, UP, 3);
   b.callout('Empore', -30, 12, -6, 26, UP, 3);
@@ -215,18 +215,18 @@ export function buildNeonDistrict() {
   b.callout('Nachtmarkt', -14, 46, 14, 60);
   b.callout('Metro-Platz', -14, -60, 14, -46);
   b.callout('Arkade', 36, -10, 48, 52);
-  b.callout('Mid-Gasse', -6, -30, 6, 46);
+  b.callout('Mittelgasse', -6, -30, 6, 46);
   b.callout('Hinterhof', -44, 8, -30, 52);
   b.callout('Einfahrt', -44, -14, -30, 8);
   b.callout('Spielhalle', -30, 12, -6, 30);
   b.callout('Hotel-Eingang', 18, 30, 22, 40);
-  b.callout('Main Street', 14, 40, 36, 52);
+  b.callout('Hauptstraße', 14, 40, 36, 52);
   b.callout('Hintergasse', -30, 40, -14, 52);
   b.callout('Treppenhof', 36, -16, 48, -10);
-  b.callout('Skybridge-Treppe', 6, -20, 12, -8);
-  b.callout('CT-Mid', -6, -46, 6, -30);
-  b.callout('CT nach A', 14, -56, 44, -44);
-  b.callout('CT nach B', -36, -56, -14, -44);
+  b.callout('Brückentreppe', 6, -20, 12, -8);
+  b.callout('AEGIS-Mitte', -6, -46, 6, -30);
+  b.callout('AEGIS nach A', 14, -56, 44, -44);
+  b.callout('AEGIS nach B', -36, -56, -14, -44);
   b.callout('Parkdeck', -56, -44, -30, -14);
   b.callout('Ramen-Bar', -30, -24, -6, -18);
 

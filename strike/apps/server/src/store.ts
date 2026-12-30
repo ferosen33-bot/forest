@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { addSupply, craftItem, emptyCareer, matchWon, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type LinkState, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
+import { addSupply, craftItem, emptyCareer, matchWon, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, readDossier, softResetMmr, withDossier, type Career, type CaseDrop, type CaseId, type FileTally, type LinkState, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
 import { relate, type Counts, type Link, type LinkAct } from './friends';
 import { editBooks, readBooks, settleBooks, type BookEdit, type Books, type Settle, type Settled } from './books';
 
@@ -207,11 +207,11 @@ export interface Store {
   openCase(userId: string, id: CaseId, rnd: RandomInt): Promise<(Inventory & { drop: CaseDrop }) | null>;
   /** Gegenstand aus Splittern bauen; null = zu wenige oder schon vorhanden */
   craft(userId: string, item: string): Promise<Inventory | null>;
-  /** Fortschritt in SPERRSTUNDE und LETZTE SCHICHT (wird beim ersten Mal angelegt) */
+  /** Akte und Fortschritt in SPERRSTUNDE und LETZTE SCHICHT (wird beim ersten Mal angelegt) */
   books(userId: string): Promise<Books>;
   editBooks(userId: string, e: BookEdit): Promise<Books>;
-  /** Runde abrechnen: Buch fortschreiben, Kistenmarken gutschreiben; null = für dieses Match schon geschehen oder Konto weg */
-  settle(userId: string, matchId: string, s: Settle): Promise<Settled | null>;
+  /** Runde abrechnen: Bücher fortschreiben, Kistenmarken und Splitter gutschreiben; null = für dieses Match schon geschehen oder Konto weg */
+  settle(userId: string, matchId: string, s: Settle | null, t: FileTally | null): Promise<Settled | null>;
   /** Freunde, Anfragen und Sperrliste eines Kontos, nach Namen */
   links(userId: string): Promise<Link[]>;
   /** Anfragen, annehmen, beenden, blockieren (Regeln: friends.ts); gibt bei einem Hindernis den Grund zurück */
@@ -490,20 +490,20 @@ export class MemoryStore implements Store {
         c.hs += p.hs;
         c.mvps += p.mvps;
       }
-    return c;
+    return withDossier(c, this.bookRow(userId).file);
   }
   private bookRows = new Map<string, Books & { last?: string }>();
   private bookRow(userId: string) {
     let b = this.bookRows.get(userId);
     if (!b) {
-      b = readBooks(null, null);
+      b = readBooks();
       if (this.users.has(userId)) this.bookRows.set(userId, b);
     }
     return b;
   }
   async books(userId: string): Promise<Books> {
-    const { night, shift } = this.bookRow(userId);
-    return { night, shift };
+    const { night, shift, file } = this.bookRow(userId);
+    return { night, shift, file };
   }
   async editBooks(userId: string, e: BookEdit) {
     Object.assign(this.bookRow(userId), editBooks(this.bookRow(userId), e));
@@ -533,13 +533,13 @@ export class MemoryStore implements Store {
     }
     return null;
   }
-  async settle(userId: string, matchId: string, s: Settle) {
+  async settle(userId: string, matchId: string, s: Settle | null, t: FileTally | null) {
     const row = this.bookRow(userId);
     if (!this.users.has(userId) || row.last === matchId) return null;
-    const r = settleBooks({ night: row.night, shift: row.shift }, s);
+    const r = settleBooks({ night: row.night, shift: row.shift, file: row.file }, s, t);
     Object.assign(row, r.books, { last: matchId });
     const bag = this.bag(userId);
-    bag.supply = { ...bag.supply, tokens: bag.supply.tokens + r.tokens };
+    bag.supply = { ...bag.supply, tokens: bag.supply.tokens + r.tokens, shards: bag.supply.shards + r.shards };
     return r;
   }
   private bags = new Map<string, { supply: Supply; items: Map<string, number>; log: { id: CaseId; item: string; dup: boolean; at: number }[] }>();
@@ -980,7 +980,7 @@ export class PgStore implements Store {
     return { ...emptyStats(), ...r.rows[0] } as PlayerStatsRow;
   }
   async career(userId: string) {
-    const [sum, peak, seasons, items] = await Promise.all([
+    const [sum, peak, seasons, items, file] = await Promise.all([
       this.pool.query(
         `SELECT count(*)::int matches, count(*) FILTER (WHERE mp.won)::int wins, count(*) FILTER (WHERE mp.won AND m.mode = 'zombie')::int "zeWins",
           coalesce(sum(kills),0)::int kills, coalesce(sum(hs),0)::int hs, coalesce(sum(mvps),0)::int mvps
@@ -996,9 +996,10 @@ export class PgStore implements Store {
       ),
       this.seasonResults(userId),
       this.itemsOf(this.pool, userId),
+      this.pool.query('SELECT file FROM user_books WHERE user_id = $1', [userId]),
     ]);
     const mmr = peak.rows[0]?.mmr as number | null | undefined;
-    return { ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr), items };
+    return withDossier({ ...emptyCareer(), ...(sum.rows[0] as Partial<Career>), ...seasonCareer(seasons), peak: mmr == null ? -1 : rankIndex(mmr), items }, readDossier(file.rows[0]?.file));
   }
   private async itemsOf(c: pg.Pool | pg.PoolClient, userId: string) {
     return (await c.query('SELECT item_id FROM user_items WHERE user_id = $1 ORDER BY at', [userId])).rows.map((r) => r.item_id as string);
@@ -1041,37 +1042,37 @@ export class PgStore implements Store {
   /** limit null = alle */
   /** Buch eines Kontos sperren (legt die Zeile beim ersten Mal an); null = Konto gelöscht */
   private async lockBooks(c: pg.PoolClient, userId: string): Promise<(Books & { last: string | null }) | null> {
-    const b = readBooks(null, null);
-    await c.query('INSERT INTO user_books (user_id, night, shift) SELECT id, $2, $3 FROM users WHERE id = $1 ON CONFLICT DO NOTHING', [userId, JSON.stringify(b.night), JSON.stringify(b.shift)]);
-    const row = (await c.query('SELECT night, shift, last_match FROM user_books WHERE user_id = $1 FOR UPDATE', [userId])).rows[0];
-    return row ? { ...readBooks(row.night, row.shift), last: row.last_match } : null;
+    const b = readBooks();
+    await c.query('INSERT INTO user_books (user_id, night, shift, file) SELECT id, $2, $3, $4 FROM users WHERE id = $1 ON CONFLICT DO NOTHING', [userId, JSON.stringify(b.night), JSON.stringify(b.shift), JSON.stringify(b.file)]);
+    const row = (await c.query('SELECT night, shift, file, last_match FROM user_books WHERE user_id = $1 FOR UPDATE', [userId])).rows[0];
+    return row ? { ...readBooks(row.night, row.shift, row.file), last: row.last_match } : null;
   }
   private async putBooks(c: pg.PoolClient, userId: string, b: Books, last: string | null) {
-    await c.query('UPDATE user_books SET night = $2, shift = $3, last_match = $4 WHERE user_id = $1', [userId, JSON.stringify(b.night), JSON.stringify(b.shift), last]);
+    await c.query('UPDATE user_books SET night = $2, shift = $3, last_match = $4, file = $5 WHERE user_id = $1', [userId, JSON.stringify(b.night), JSON.stringify(b.shift), last, JSON.stringify(b.file)]);
   }
   async books(userId: string): Promise<Books> {
-    const row = (await this.pool.query('SELECT night, shift FROM user_books WHERE user_id = $1', [userId])).rows[0];
-    if (row) return readBooks(row.night, row.shift);
+    const row = (await this.pool.query('SELECT night, shift, file FROM user_books WHERE user_id = $1', [userId])).rows[0];
+    if (row) return readBooks(row.night, row.shift, row.file);
     const b = await this.tx((c) => this.lockBooks(c, userId));
-    return b ? { night: b.night, shift: b.shift } : readBooks(null, null);
+    return b ? { night: b.night, shift: b.shift, file: b.file } : readBooks();
   }
   editBooks(userId: string, e: BookEdit) {
     return this.tx(async (c) => {
       const row = await this.lockBooks(c, userId);
-      const b = editBooks(row ? { night: row.night, shift: row.shift } : readBooks(null, null), e);
+      const b = editBooks(row ?? readBooks(), e);
       if (row) await this.putBooks(c, userId, b, row.last);
       return b;
     });
   }
-  settle(userId: string, matchId: string, s: Settle) {
+  settle(userId: string, matchId: string, s: Settle | null, t: FileTally | null) {
     return this.tx(async (c) => {
       const row = await this.lockBooks(c, userId);
       if (!row || row.last === matchId) return null;
-      const r = settleBooks({ night: row.night, shift: row.shift }, s);
+      const r = settleBooks({ night: row.night, shift: row.shift, file: row.file }, s, t);
       await this.putBooks(c, userId, r.books, matchId);
-      if (r.tokens) {
+      if (r.tokens || r.shards) {
         const bag = await this.lockSupply(c, userId);
-        await this.putSupply(c, userId, { ...bag, tokens: bag.tokens + r.tokens });
+        await this.putSupply(c, userId, { ...bag, tokens: bag.tokens + r.tokens, shards: bag.shards + r.shards });
       }
       return r;
     });

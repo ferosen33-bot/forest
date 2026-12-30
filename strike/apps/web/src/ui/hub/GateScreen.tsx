@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ARMS_LADDER, CURFEW, FRAG, getMap, MAPS, type HubStation, type ModeId, type Team } from '@strike/shared';
 import { BENCH_MAPS } from '../../game/benchmark';
-import { assetUrl } from '../../game/render/assets';
 import { LocalConnection, online, type GameConnection, type OpenMode } from '../../net/connection';
 import { group } from '../../net/group';
 import { OFFLINE_ONLY } from '../../offline';
@@ -11,6 +10,7 @@ import type { Nav } from '../App';
 import { Button, Panel, Select, Slider, Spinner } from '../common';
 import { CREW_MAP, CrewPlay, SKILLS } from '../CrewPlay';
 import { useGroupLock } from '../GroupBox';
+import { artOf } from '../places';
 import { LoginForm } from '../screens/AccountBox';
 import { ServerList } from '../screens/ServerBrowser';
 import { usePrefetchedMap } from '../usePrefetchedMap';
@@ -25,7 +25,6 @@ const MODES: { id: OpenMode | 'curfew'; name: string; text: string }[] = [
   { id: 'armsrace', name: 'Wettrüsten', text: `Jeder Abschuss bringt die nächste Waffe, ${ARMS_LADDER.length} Stufen bis zum Messer.` },
   { id: 'curfew', name: 'Sperrstunde', text: `Vier Dreiertrupps stehlen Beute, dann fällt der Strom aus. Im letzten Zug sind ${CURFEW.seats} Plätze.` },
 ];
-export const gatePicture = (map: string) => assetUrl(`hub/${map}.jpg`);
 const playerName = () => settings.get().playerName || 'Spieler';
 
 /** Hinter einem Tor: Karte und Modus stehen fest oder werden hier gewählt, dann online oder gegen Bots los */
@@ -72,7 +71,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
     <Panel title={night ? 'Sperrstunde' : fixed ? info.name : ranked ? 'Signal-Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
         {ranked && <p className="gate-note">Ranked braucht den Online-Server. Hier spielst du die gleichen Regeln gegen Bots, ohne Wertung.</p>}
-        <div className="gate-hero" style={{ backgroundImage: `url(${gatePicture(curfew ? 'curfew' : info.id)})` }}>
+        <div className="gate-hero" style={{ backgroundImage: `url(${artOf(curfew ? 'curfew' : info.id)})` }}>
           <div>
             <h3>{info.name}</h3>
             <p>{info.subtitle}</p>
@@ -81,7 +80,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
         {!fixed && !curfew && (
           <div className="gate-maps" role="radiogroup" aria-label="Karte">
             {maps.map((m) => (
-              <button key={m.id} role="radio" aria-checked={m.id === map} className={m.id === map ? 'on' : ''} style={{ backgroundImage: `url(${gatePicture(m.id)})` }} onClick={() => setMap(m.id)} data-testid={`gate-map-${m.id}`}>
+              <button key={m.id} role="radio" aria-checked={m.id === map} className={m.id === map ? 'on' : ''} style={{ backgroundImage: `url(${artOf(m.id)})` }} onClick={() => setMap(m.id)} data-testid={`gate-map-${m.id}`}>
                 <span>{m.name}</span>
               </button>
             ))}
@@ -199,7 +198,7 @@ export function DrillScreen({ nav, drill }: { nav: Nav; drill: Drill }) {
         {drill === 'nades' && (
           <div className="gate-maps" role="radiogroup" aria-label="Karte">
             {maps.map((m) => (
-              <button key={m.id} role="radio" aria-checked={m.id === map} className={m.id === map ? 'on' : ''} style={{ backgroundImage: `url(${gatePicture(m.id)})` }} onClick={() => setMap(m.id)}>
+              <button key={m.id} role="radio" aria-checked={m.id === map} className={m.id === map ? 'on' : ''} style={{ backgroundImage: `url(${artOf(m.id)})` }} onClick={() => setMap(m.id)}>
                 <span>{m.name}</span>
               </button>
             ))}

@@ -183,7 +183,7 @@ def voice_set(job):
             pos += len(y) + len(gap)
     pcm = np.concatenate(parts)
     if len(keys) == len(LINES):
-        encode(pcm, SR, f'radio_{v}.mp3', 128)
+        encode(pcm, SR, f'radio_{v}.mp3', 80)
     else:
         at = append(pcm, f'radio_{v}.mp3')
         table = {k: [[round(a + at, 3), n] for a, n in x] for k, x in table.items()}
@@ -198,7 +198,7 @@ def decode(path):
 def append(pcm, name):
     """Hängt eine Aufnahme an eine vorhandene MP3 an (Datenstrom kopiert, nicht neu kodiert) und liefert ihren Beginn in s"""
     old, new, lst, out = os.path.join(OUT, name), os.path.join(OUT, 'neu_' + name), os.path.join(OUT, name + '.txt'), os.path.join(OUT, 'ganz_' + name)
-    encode(pcm, SR, 'neu_' + name, 128)
+    encode(pcm, SR, 'neu_' + name, 80)
     with open(lst, 'w') as f:
         f.write(f"file '{old}'\nfile '{new}'\n")
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', out], check=True)

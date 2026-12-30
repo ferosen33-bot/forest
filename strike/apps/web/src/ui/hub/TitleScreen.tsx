@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { GAME } from '@strike/shared';
+import { useEffect, useState } from 'react';
+import { GAME, WORLD } from '@strike/shared';
+import { rauschen } from '../../game/audio/speech';
+import { OnAir } from '../Speech';
 import { OFFLINE_ONLY } from '../../offline';
 import { settings } from '../../settings';
 import { account, useAccount } from '../account';
@@ -23,7 +25,9 @@ export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => v
       <div className="title-mark">
         <Wordmark big />
         <div className="hero-line" />
-        <div className="hero-tag">Taktischer 5v5-Shooter · nahe Zukunft</div>
+        <div className="hero-tag">{WORLD.motto}</div>
+        <Story />
+        <SoundCheck />
       </div>
       <div className="title-box">
         {busy ? (
@@ -87,5 +91,38 @@ export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => v
         <small>v{GAME.version}</small>
       </div>
     </div>
+  );
+}
+
+/** RAUSCHEN meldet sich, sobald der Browser Ton erlaubt (nach der ersten Eingabe) */
+function SoundCheck() {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    let t = 0;
+    const go = () => {
+      off();
+      t = window.setTimeout(() => setSaid(rauschen('title', true)), 500);
+    };
+    const off = () => ['pointerdown', 'keydown'].forEach((e) => window.removeEventListener(e, go));
+    ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, go));
+    return () => {
+      off();
+      clearTimeout(t);
+    };
+  }, []);
+  return said ? <OnAir text={said} /> : <p className="on-air" />;
+}
+
+/** Die Vorgeschichte, ein Absatz nach dem anderen */
+function Story() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % WORLD.story.length), 11_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <p className="title-story" key={i}>
+      {WORLD.story[i]}
+    </p>
   );
 }

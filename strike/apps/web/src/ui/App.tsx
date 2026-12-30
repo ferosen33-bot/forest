@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { watchRefresh } from "../game/refreshRate";
-import { GAME, type HubPanelId, type HubStation } from "@strike/shared";
+import { WORLD, GAME, type HubPanelId, type HubStation } from "@strike/shared";
 import type { GameConnection } from "../net/connection";
 import { LocalConnection, online } from "../net/connection";
 import { settings, useSettings } from "../settings";
@@ -35,6 +35,9 @@ import { FriendsScreen } from "./screens/FriendsScreen";
 import { AdminScreen } from "./screens/AdminScreen";
 import { LEGAL_TITLE, LegalLinks, LegalScreen, type LegalPage } from "./screens/LegalScreen";
 import { StartNotice } from "./StartNotice";
+import { MyCard } from "./PlayerCard";
+import { DossierScreen } from "./screens/DossierScreen";
+import { SpeechBar } from "./Speech";
 import { desktop } from "../desktop";
 import { useSteam } from "../steamStatus";
 import { RecoveryDialog } from "./RecoveryDialog";
@@ -59,6 +62,7 @@ export type Screen =
   | "loadout"
   | "cases"
   | "outfit"
+  | "file"
   | "profile"
   | "leaderboard"
   | "stats"
@@ -91,7 +95,7 @@ const PANEL: Record<HubPanelId, Screen> = {
   cases: "cases",
   outfit: "outfit",
   leaderboard: "leaderboard",
-  profile: "profile",
+  profile: "file",
   stats: "stats",
   replays: "replays",
   friends: "friends",
@@ -288,6 +292,7 @@ function Shell() {
       <>
         <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} direct={direct} />
         <Invites at="match" />
+        <SpeechBar />
       </>
     );
 
@@ -348,6 +353,7 @@ function Shell() {
       {screen === "loadout" && <ArmoryScreen nav={nav} />}
       {screen === "cases" && <DepotScreen nav={nav} />}
       {screen === "outfit" && <AtelierScreen nav={nav} onSide={(t) => hub?.team(t)} />}
+      {screen === "file" && <DossierScreen nav={nav} />}
       {screen === "profile" && (serverOn ? <ProfileScreen nav={nav} /> : <DeviceCareer nav={nav} title="Profil" />)}
       {screen === "leaderboard" && (serverOn ? <LeaderboardScreen nav={nav} /> : <DeviceCareer nav={nav} title="Rangliste" />)}
       {screen === "stats" && (serverOn ? <StatsScreen nav={nav} /> : <DeviceCareer nav={nav} title="Statistiken" />)}
@@ -379,6 +385,7 @@ function Shell() {
     <>
       <RecoveryDialog />
       <Invites at={hub ? "hub" : undefined} />
+      <SpeechBar />
       {toast && (
         <div
           className={`toast ${toast.info ? "info" : ""}`}
@@ -507,6 +514,7 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
     { id: "loadout", label: "Waffenkammer", sub: "Lackierungen und Schnellkauf" },
     { id: "outfit", label: "Atelier", sub: "Figur, Kleidung, Handschuhe" },
     { id: "cases", label: "Depot", sub: "Kisten öffnen, Sammlung" },
+    { id: "file", label: "Personalakte", sub: "Stufe, Leute, Aufträge" },
     { id: "profile", label: "Profil", sub: "Konto, Rang, Verlauf" },
     { id: "leaderboard", label: "Rangliste", sub: "Aktuelle Saison" },
     { id: "stats", label: "Statistiken", sub: "Deine Leistungswerte" },
@@ -525,6 +533,9 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
   return (
     <div className="menu-home">
       <nav className="main-menu" data-testid="main-menu">
+        <button className="menu-card" onClick={() => nav.go("file")} title="Zur Personalakte" data-testid="menu-card">
+          <MyCard small />
+        </button>
         <Button onClick={onHub} testId="menu-hub">
           <span className="mm-label">Basis betreten</span>
           <span className="mm-sub">Die begehbare Insel statt dieses Menüs</span>
@@ -551,7 +562,7 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
         <div className="hero-mark">
           <Wordmark big />
           <div className="hero-line" />
-          <div className="hero-tag">Taktischer 5v5-Shooter · nahe Zukunft</div>
+          <div className="hero-tag">{WORLD.motto}</div>
         </div>
         <MenuStage />
       </section>

@@ -8,7 +8,8 @@ import { account, useAccount } from './ui/account';
  * Fortschritt in SPERRSTUNDE und LETZTE SCHICHT: Auf dem Server gehört er zum Konto und wird dort abgerechnet, gegen Bots
  * und „Mit Freunden“ gilt das Buch dieses Geräts. Anzeigen lesen über `useBooks`, welches von beiden gemeint ist.
  */
-export interface BookSet extends Books {
+type CrewBooks = Omit<Books, 'file'>;
+export interface BookSet extends CrewBooks {
   swap(k: number): void;
   setTool(i: number): void;
   setTier(t: number): void;
@@ -16,7 +17,7 @@ export interface BookSet extends Books {
 /** true = Buch des Kontos */
 export const AccountBooks = createContext(false);
 
-export const booksOf = (server: boolean): Books => (server && account.get().me?.books) || { night: nightBook.get(), shift: shiftBook.get() };
+export const booksOf = (server: boolean): CrewBooks => (server && account.get().me?.books) || { night: nightBook.get(), shift: shiftBook.get() };
 
 export function useBooks(): BookSet {
   const own = useAccount().me?.books,

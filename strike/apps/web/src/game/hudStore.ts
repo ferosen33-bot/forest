@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AgainState, GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, Job, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
+import type { AgainState, Badge, GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, Job, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { HubView } from './hubPlay';
 import type { VoiceStatus } from '../net/voice';
@@ -123,9 +123,9 @@ export interface HudState {
   /** Letzte Funksprüche des Teams (Untertitel) */
   radio: { id: number; name: string; team: Team; text: string; at?: string; t: number }[];
   /** Bester Spieler der Runde (Einblendung ab Zeitpunkt t) */
-  mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string; rank?: string; frame?: string }) | null;
+  mvp: (RoundMvp & { t: number; name: string; team: Team; weapon: string; rank?: string; frame?: string; who?: string }) | null;
   /** Team-Vorstellung zu Beginn der ersten Runde */
-  intro: { t: number; team: 1 | 2; players: { id: number; name: string; bot: boolean; me: boolean; rank?: string; frame?: string }[] } | null;
+  intro: { t: number; team: 1 | 2; players: { id: number; name: string; bot: boolean; me: boolean; rank?: string; frame?: string; who: string; badge?: Badge }[] } | null;
   center: { text: string; sub?: string; t: number; color?: string } | null;
   hit: { t: number; hs: boolean; kill: boolean };
   /** letzter eigener Abschuss (Einblendung); n = Abschüsse in dieser Runde bzw. in diesem Leben */
@@ -182,7 +182,8 @@ export interface HudState {
   /** Grundkurs (nur Training mit tutorial) */
   tutorial: import('./tutorial').TutorialState | null;
   /** Killcam läuft (Wiederholung aus Sicht des Gegners) */
-  killcam: { killer: string; weapon: string; hs: boolean; progress: number } | null;
+  /** `who` = Person der Figur (cast.ts), fehlt bei Infizierten; `badge` nur bei echten Spielern */
+  killcam: { killer: string; weapon: string; hs: boolean; progress: number; who?: string; badge?: Badge } | null;
   recoil: { pattern: [number, number][]; index: number; yaw: number; pitch: number } | null;
   inaccuracy: number;
   speed: number;

@@ -3,7 +3,7 @@ import type { Nav } from '../App';
 import { Panel } from '../common';
 import { CREW_MAP, CrewPlay } from '../CrewPlay';
 import { usePrefetchedMap } from '../usePrefetchedMap';
-import { gatePicture } from './GateScreen';
+import { artOf } from '../places';
 
 /** Hinter dem Tor am Hafen: LETZTE SCHICHT */
 export function ShiftScreen({ nav }: { nav: Nav }) {
@@ -12,7 +12,7 @@ export function ShiftScreen({ nav }: { nav: Nav }) {
   return (
     <Panel title="Letzte Schicht" onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
-        <div className="gate-hero" style={{ backgroundImage: `url(${gatePicture(map.id)})` }}>
+        <div className="gate-hero" style={{ backgroundImage: `url(${artOf(map.id)})` }}>
           <div>
             <h3>{map.name}</h3>
             <p>Zu viert auf einer sinkenden Bohrinsel, mitten im Sturm. Haltet zehn Wellen durch, dann holt euch der Hubschrauber.</p>

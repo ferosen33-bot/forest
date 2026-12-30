@@ -46,8 +46,11 @@ import {
   sanitizeSkins,
   type Wear,
   placeName,
+  readBadge,
+  resultRow,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
+import { deviceBadge } from '../dossier';
 import { nightBook } from '../night';
 import { shiftBook } from '../shift';
 import { LocalRecording } from './replay';
@@ -496,6 +499,7 @@ export class FriendsHost implements GameConnection {
       const pl = this.crew ? this.takeSeat(p.peer) : sim.addPlayer({ name, team });
       if (!pl) return void this.remotes.delete(p.peer);
       r.pid = pl.id;
+      pl.badge = readBadge(pr.bd);
       if (this.crew) this.crowd.join(p.peer, performance.now());
       this.balanceBots();
       sim.msg(`${pl.name} ist beigetreten`);
@@ -603,7 +607,7 @@ export class FriendsHost implements GameConnection {
   }
   setFrame(id: string) {
     const p = this.localSim.players.get(this.you);
-    if (p) p.frame = ownedFrame(id, deviceCareer.get());
+    if (p) Object.assign(p, { frame: ownedFrame(id, deviceCareer.get()), badge: deviceBadge() });
   }
   setSkins(skins: Record<string, string>) {
     const p = this.localSim.players.get(this.you);
@@ -760,7 +764,7 @@ export class FriendsHost implements GameConnection {
       score: r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),
-      players: [...sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists, hs: p.stats.hs, shots: p.stats.shots, hits: p.stats.hits, damage: p.stats.damage, mvps: p.stats.mvps, abandoned: false })),
+      players: [...sim.players.values()].map(resultRow),
     };
     const result = this.result;
     this.rec?.save(result);
@@ -873,7 +877,7 @@ export class FriendsClient implements GameConnection {
     });
     this.firstBundle.catch(() => undefined);
     this.unsub = chan.onPeers((c) => this.onPeers(c));
-    void chan.presence({ n: cleanName(name), t: 0, ...this.tools() });
+    void chan.presence({ n: cleanName(name), t: 0, bd: deviceBadge(), ...this.tools() });
     this.watchdog = setInterval(() => this.watch(), 1000);
   }
 

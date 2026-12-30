@@ -317,7 +317,7 @@ describe('LETZTE SCHICHT online', () => {
     expect((local(direct.room.roomId).sim.mode as ShiftMode).tier).toBe(0);
     await bye(direct);
     const { store } = getContext();
-    await store.settle(u.id, 'gewonnen', { mode: 'shift', res: { win: true, wave: 10, tier: 0, time: 900, crew: [[1, 'x', 0, 9, 9, 0, 0, 1]], bosses: 2, storms: 0, tasks: 0 }, id: 1, up: [] });
+    await store.settle(u.id, 'gewonnen', { mode: 'shift', res: { win: true, wave: 10, tier: 0, time: 900, crew: [[1, 'x', 0, 9, 9, 0, 0, 1]], bosses: 2, storms: 0, tasks: 0 }, id: 1, up: [] }, null);
     const s = await play(u, { mode: 'shift', tier: 1 });
     expect((local(s.room.roomId).sim.mode as ShiftMode).tier).toBe(1);
     // Ein Neuling sucht Stufe 0 und landet nicht in der schweren Schicht
@@ -329,7 +329,7 @@ describe('LETZTE SCHICHT online', () => {
   it('nächste Schicht: nur die Gruppenleiterin wählt die Stufe, nur eine offene, und die gilt für alle', async () => {
     const [lead, mate] = [await user('Leitung'), await user('Kollege')];
     const { store } = getContext();
-    await store.settle(lead.id, 'offen1', { mode: 'shift', res: { win: true, wave: 10, tier: 0, time: 900, crew: [[1, 'x', 0, 9, 9, 0, 0, 1]], bosses: 2, storms: 0, tasks: 0 }, id: 1, up: [] });
+    await store.settle(lead.id, 'offen1', { mode: 'shift', res: { win: true, wave: 10, tier: 0, time: 900, crew: [[1, 'x', 0, 9, 9, 0, 0, 1]], bosses: 2, storms: 0, tasks: 0 }, id: 1, up: [] }, null);
     const seats = new Map<string, Seat>();
     const rooms: Room[] = [];
     let state: GroupState | undefined;

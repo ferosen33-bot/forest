@@ -328,7 +328,7 @@
   gap: 12px;
   width: 100%;
   margin-bottom: 8px;
-  padding: 8px 12px 8px 10px;
+  padding: 10px 18px 10px 12px;
   border: 0;
   color: inherit;
   font: inherit;
@@ -340,7 +340,7 @@
 }
 .case-card .item-pic {
   flex: none;
-  width: 116px;
+  width: 104px;
 }
 .case-card > span {
   flex: 1;

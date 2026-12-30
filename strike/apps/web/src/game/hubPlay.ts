@@ -22,6 +22,9 @@ export interface HubRun {
 export interface HubView {
   /** Station, vor der man steht */
   at: HubStation | null;
+  /** Person, die man ansprechen kann, und die, mit der man spricht (cast.ts) */
+  who: string | null;
+  talk: string | null;
   /** Ein Bildschirm liegt über der Szene */
   open: boolean;
   /** Gesten-Auswahl offen */
@@ -33,7 +36,7 @@ export interface HubView {
   people: number;
 }
 
-export const newHubView = (): HubView => ({ at: null, open: false, emotes: false, run: null, best: readBest(), people: 1 });
+export const newHubView = (): HubView => ({ at: null, who: null, talk: null, open: false, emotes: false, run: null, best: readBest(), people: 1 });
 
 function readBest(): number | null {
   try {
@@ -83,6 +86,10 @@ export class HubPlay {
   /** Tor, durch das man eben gegangen ist: öffnet erst wieder, wenn man seinen Bereich verlassen hat */
   private latch = '';
   onStation: (s: HubStation) => void = () => {};
+  /** Benutzen-Taste vor einer Person */
+  onTalk: (who: string) => void = () => {};
+  /** Wer in Rufweite steht (hubFolk.ts) */
+  folk: (p: Vec3, busy: boolean) => string | null = () => null;
   /** Neue Bestzeit auf der Sprungstrecke */
   onBest: (t: number) => void = () => {};
 
@@ -149,7 +156,8 @@ export class HubPlay {
   /** Jeden Tick: Station suchen, Tor durchschritten? Stoppuhr am Start zurücksetzen */
   walk(p: Vec3, onGround: boolean, now: number) {
     const s = stationAt(this.hub, p);
-    if (s !== this.view.at) this.set({ at: s });
+    const who = this.folk(p, !!s);
+    if (s !== this.view.at || who !== this.view.who) this.set({ at: s, who });
     if (this.latch && s?.id !== this.latch) this.latch = '';
     if (s?.gate && !this.latch && !this.view.open && stationLocal(s, p).z < 0.45) {
       this.latch = s.id;
@@ -165,13 +173,17 @@ export class HubPlay {
   /** Benutzen-Taste */
   use() {
     const s = this.view.at;
+    if (this.view.who && !this.view.open) return this.onTalk(this.view.who);
     if (!s || this.view.open) return;
     this.latch = s.id;
     this.onStation(s);
   }
 
   open(on: boolean) {
-    this.set({ open: on, emotes: false });
+    this.set({ open: on, emotes: false, talk: null });
+  }
+  talk(who: string) {
+    this.set({ open: true, emotes: false, talk: who });
   }
   emotes(on: boolean) {
     this.set({ emotes: on });

@@ -45,7 +45,7 @@ import { DROPS, WeaponDrops } from './drops';
 import { giveWeapon, selectBest } from '../gunplay';
 import { Radio } from './radio';
 import { allied, VISIBILITY, VisibilityFilter } from './visibility';
-import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
+import { countGun, newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
 
 export interface Smoke {
   id: number;
@@ -317,11 +317,11 @@ export class Simulation {
   /** Ein Bot spielt auf diesem Platz weiter. Mit `hold` bleibt der Platz dem Menschen, bis er zurück ist. */
   private standIn(p: SimPlayer, hold: boolean) {
     if (!p.bot) {
-      const { name, userId, skins, frame, wear, lookWish } = p;
-      p.away = { name, userId, skins, frame, wear, lookWish };
+      const { name, userId, skins, frame, badge, wear, lookWish } = p;
+      p.away = { name, userId, skins, frame, badge, wear, lookWish };
       p.bot = true;
       p.name = this.botName();
-      p.userId = p.skins = p.frame = p.wear = p.lookWish = undefined;
+      p.userId = p.skins = p.frame = p.badge = p.wear = p.lookWish = undefined;
       p.ping = 0;
       p.brain = new BotBrain(this, p);
       if (p.alive) (p.brain as BotBrain).onSpawn();
@@ -1117,6 +1117,7 @@ export class Simulation {
         killer.stats.roundKills++;
         killer.stats.score += 2;
         if (hs) killer.stats.hs++;
+        countGun(killer.stats, weapon);
       }
       for (const [aid, dmg] of v.roundDamage)
         if (aid !== killer.id && dmg >= 40) {
@@ -1483,6 +1484,7 @@ export class Simulation {
       rank: p.rankLabel,
       ...(p.skins && Object.keys(p.skins).length ? { sk: p.skins } : {}),
       ...(p.frame ? { fr: p.frame } : {}),
+      ...(p.badge && !p.bot ? p.badge : {}),
       ...(p.wear?.glove ? { gl: p.wear.glove } : {}),
       ...(p.wear?.outfit ? { of: p.wear.outfit } : {}),
       lk: p.look,

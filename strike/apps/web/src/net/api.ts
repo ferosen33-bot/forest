@@ -5,7 +5,7 @@
 
 import { desktop } from '../desktop';
 import { patientTimeout } from './patience';
-import type { Career, CaseDrop, CaseId, NightBook, ShiftBook, SocialState, Supply } from '@strike/shared';
+import type { Career, CaseDrop, CaseId, Dossier, NightBook, ShiftBook, SocialState, Supply } from '@strike/shared';
 import type { AnyMode, PlayWish } from './connection';
 
 const TOKEN_KEY = 'strike.session.v1';
@@ -46,6 +46,16 @@ export interface MeResponse {
 export interface Books {
   night: NightBook;
   shift: ShiftBook;
+  file: Dossier;
+}
+export interface BookEdit {
+  swap?: number;
+  tool?: number;
+  tier?: number;
+  take?: string;
+  drop?: string;
+  title?: string;
+  card?: string;
 }
 
 interface Bag {
@@ -293,7 +303,7 @@ export const api = {
   },
   leaderboard: () => req<{ season: number; seasonName?: string; seasonStart?: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
   /** Auftrag tauschen, Werkzeug oder Schichtstufe wählen */
-  editBooks: (e: { swap?: number; tool?: number; tier?: number }) => req<{ books: Books }>('/api/books', e),
+  editBooks: (e: BookEdit) => req<{ books: Books }>('/api/books', e),
   play: (mode: AnyMode, o: PlayWish) => req<{ reservation: unknown }>('/api/play', { mode, ...o }, 15_000),
   /** Dem Match eines Freundes beitreten (Kennung aus der Freundesliste) */
   playFriend: (friend: string) => req<{ reservation: unknown }>('/api/play', { friend }, 15_000),

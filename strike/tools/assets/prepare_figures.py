@@ -704,7 +704,8 @@ FIGS = {
         'lods': (36000, 8000),
         'wide': 2,
         'embed': True,
-        'nrm': 78,
+        'nrm': 88,
+        'nrmw': 2560,
         'parts': [
             (FIREMAN, r'^6$', dict(cell=1024, overpaint=[(0.838, 0.38, 0.916, 0.51), (0.094, 0.15, 0.113, 0.215), (0.335, 0.275, 0.392, 0.332), (0.335, 0.55, 0.392, 0.61)])),
             (FIREMAN, r'^0$', dict(cell=1024, overpaint=[(0.225, 0.34, 0.345, 0.468), (0.765, 0.235, 0.8, 0.275)], gain=1.4)),
@@ -737,7 +738,8 @@ FIGS = {
         'lods': (36000, 8000),
         'wide': 2,
         'embed': True,
-        'nrm': 78,
+        'nrm': 88,
+        'nrmw': 2560,
         'parts': [
             (HUNTRESS, r'^Object_3$', dict(cell=2048, apart=1.24, skirt=(0.98, 0.3), shorten=(0.9, 0.6))),
             (HUNTRESS, r'^Object_12$', dict(cell=1024, alpha=1.0, gain=0.9)),
@@ -1470,6 +1472,8 @@ def build(name, root, T, cache):
     inside = {}
     for k, im in atlas.items():
         im = im.resize((WIDE // 2, SIZE // 2), Image.LANCZOS) if k == 'orm' or (k == 'alpha' and not F.get('embed')) else im
+        if k == 'nrm' and F.get('nrmw'):  # Breite des Reliefbilds, wenn das volle Format nur Platz kostet
+            im = im.resize((F['nrmw'], F['nrmw'] * SIZE // WIDE), Image.LANCZOS)
         f = io.BytesIO()
         im.save(f, 'JPEG', quality={'col': 86, 'nrm': F.get('nrm', 86), 'orm': 82, 'alpha': 82}[k], subsampling=0 if k == 'nrm' else 2, optimize=True)
         if F.get('embed'):

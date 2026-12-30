@@ -50,8 +50,11 @@ import {
   type ShiftReport,
   type ShiftWish,
   type NightTally,
+  resultRow,
+  type DossierReport,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
+import { deviceBadge } from '../dossier';
 import { nightBook } from '../night';
 import { shiftBook } from '../shift';
 import { api, serverBase, session, type Books } from './api';
@@ -82,6 +85,8 @@ export interface ResultMsg {
   /** LETZTE SCHICHT: Abrechnung des Laufs auf diesem Gerät */
   shift?: ShiftReport;
   /** Online: der Fortschritt des Kontos danach; `late` = zu spät eingestiegen, diese Runde zählt nicht dafür */
+  /** Abrechnung der Akte (Stufe, Waffen, Aufträge): vom Server oder von diesem Gerät */
+  file?: DossierReport;
   books?: Books;
   late?: boolean;
 }
@@ -259,7 +264,7 @@ export class LocalConnection implements GameConnection {
   }
   setFrame(id: string) {
     const p = this.localSim.players.get(this.you);
-    if (p) p.frame = ownedFrame(id, deviceCareer.get());
+    if (p) Object.assign(p, { frame: ownedFrame(id, deviceCareer.get()), badge: deviceBadge() });
   }
   setWear(w: Wear) {
     const p = this.localSim.players.get(this.you);
@@ -363,7 +368,7 @@ export class LocalConnection implements GameConnection {
       score: r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),
-      players: [...this.localSim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists, hs: p.stats.hs, shots: p.stats.shots, hits: p.stats.hits, damage: p.stats.damage, mvps: p.stats.mvps, abandoned: false })),
+      players: [...this.localSim.players.values()].map(resultRow),
     };
     this.saveRecording(result);
     setTimeout(() => this.h?.onResult({ result, you: this.you, offline: true, saved: false }), 0);

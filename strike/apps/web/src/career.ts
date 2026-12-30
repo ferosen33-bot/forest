@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { craftItem, emptyCareer, itemOf, newSupply, openCase, unlocked, type Career, type CaseDrop, type CaseId, type Supply } from '@strike/shared';
+import { craftItem, emptyCareer, itemOf, newSupply, openCase, unlocked, type Career, type CaseDrop, type CaseId, type Dossier, type Supply, withDossier } from '@strike/shared';
 import { api } from './net/api';
 import { account, useAccount } from './ui/account';
 
@@ -45,10 +45,15 @@ let device: Career = { ...load(), items: bag.items };
 
 export const deviceCareer = {
   get: () => device,
+  /** Neuer Stand der Akte (dossier.ts): Stufe, Personen und Waffenstufen schalten Lackierungen frei */
+  file(d: Dossier) {
+    device = withDossier(device, d);
+    for (const l of listeners) l();
+  },
   set(c: Career) {
-    device = { ...c, items: bag.items };
+    device = { ...device, ...c, items: bag.items };
     try {
-      const { items: _items, ...count } = c;
+      const { items: _items, level: _level, bonds: _bonds, guns: _guns, ...count } = c;
       localStorage.setItem(KEY, JSON.stringify(count));
     } catch {
       /* siehe load() */
@@ -83,9 +88,9 @@ export function useCareers() {
     local,
     server,
     /** '' = überall frei, sonst wo es gilt; null = gesperrt */
-    where(id: string): '' | 'nur offline' | 'nur online' | null {
-      const l = unlocked(id, local),
-        s = !!server && unlocked(id, server);
+    where(id: string, weapon?: string): '' | 'nur offline' | 'nur online' | null {
+      const l = unlocked(id, local, weapon),
+        s = !!server && unlocked(id, server, weapon);
       if (l && (s || !server)) return '';
       return l ? 'nur offline' : s ? 'nur online' : null;
     },

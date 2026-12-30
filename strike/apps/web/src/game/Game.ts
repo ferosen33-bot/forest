@@ -75,6 +75,9 @@ import {
   reloadBetween,
   type ReportReasonId,
   type RoundMvp,
+  type Badge,
+  personOf,
+  readBadge,
   type RosterEntry,
   type SimEvent,
   type Snapshot,
@@ -87,6 +90,7 @@ import {
   ARMS_LADDER,
   addSupply,
   addToCareer,
+  fileTally,
   supplyGain,
   GRENADE_KINDS,
   newUnlocks,
@@ -105,6 +109,7 @@ import {
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
 import { booksOf } from '../books';
+import { deviceFile } from '../dossier';
 import { nightBook } from '../night';
 import { shiftBook } from '../shift';
 import { account } from '../ui/account';
@@ -122,6 +127,8 @@ import { mutes } from '../net/mutes';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
 import { SnapClock } from './snapClock';
+import { HubPeople } from './hubFolk';
+import { greet, hush, speaking } from './audio/speech';
 import { emoteAt, HubPlay } from './hubPlay';
 import { pickMate, ViewGun } from './spectate';
 import { mateColor } from './teamColors';
@@ -176,6 +183,9 @@ const NPC_LOOK: CharKind[] = ['zombie', 'zombie_fast', 'zombie_heavy', 'zombie_s
 /** Farbe der Infizierten in Listen und Einblendungen */
 const INFECTED = '#8aff4d';
 const _head = new THREE.Vector3();
+const _talk = new THREE.Matrix4();
+const _talkQ = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
 type VmKind = HandsLook | 'zombie';
 const _giA = new THREE.Color();
 /** Anpassung der Augen an dunkle und helle Orte: Exponent, Grenzen der Belichtung, Gewicht der direkten Sonne, Zuschlag bei Nacht */
@@ -295,6 +305,7 @@ export class Game {
   /** Leistungstest (nur offline): feste Kamerafahrt */
   /** Nur auf der Basis: Kamera hinter der Figur, Stationen, Sprungstrecke */
   private hubPlay: HubPlay | null = null;
+  private people: HubPeople | null = null;
   /** Ein Bildschirm liegt über der Basis, vielleicht schon bevor sie geladen ist */
   private covered = false;
   /** Bild anhalten (Bildschirm mit eigener 3D-Bühne davor); Verbindung und Spiel laufen weiter */
@@ -313,6 +324,7 @@ export class Game {
   private s: Settings;
   private unsub: () => void;
   private unsubMutes: () => void;
+  private unsubFile: () => void;
   private targetSpawnT = 0;
   private burnCry = -9;
   private lastHitT = 0;
@@ -365,6 +377,8 @@ export class Game {
       }
     });
     this.unsub = settings.subscribe((s) => this.applySettings(s));
+    // Neue Stufe, anderer Titel: Die Mitspieler sehen es gleich
+    this.unsubFile = deviceFile.subscribe(() => this.info && this.conn.setFrame?.(this.s.emblemFrame));
     this.unsubMutes = mutes.subscribe(() => this.applyMutes());
     this.scene.add(this.debugGroup);
     window.addEventListener('resize', this.onResize);
@@ -479,6 +493,7 @@ export class Game {
     this.stopLoop();
     this.unsub();
     this.unsubMutes();
+    this.unsubFile();
     clearTimeout(this.radioTimer);
     this.input.dispose();
     this.voice?.dispose();
@@ -587,6 +602,8 @@ export class Game {
       this.scene.remove(this.effects.group);
       this.effects.smokes.dispose();
     }
+    this.people?.dispose();
+    this.people = null;
     for (const r of this.remotes.values()) r.model?.dispose();
     this.remotes.clear();
     for (const n of this.npcs.values()) n.model.dispose();
@@ -1120,7 +1137,9 @@ export class Game {
         const stats = this.conn.nightTally?.();
         const night = r.result.curfew && stats && !r.late ? nightBook.settle(r.result.curfew, r.you, stats) : undefined;
         const shift = r.result.shift && !r.late ? shiftBook.settle(r.result.shift, r.you, this.shiftInfo?.up ?? []) : undefined;
-        r = { ...r, unlocks: newUnlocks(before, after), gain, supply, night, shift };
+        const tally = r.late ? null : fileTally(r.result, r.you);
+        const file = tally ? deviceFile.settle(tally) : undefined;
+        r = { ...r, unlocks: newUnlocks(before, deviceCareer.get()), gain, supply, night, shift, file };
       }
     }
     this.input.unlock();
@@ -1791,9 +1810,16 @@ export class Game {
     if (!who) return;
     const held = m.p === this.you ? this.hud.get().weaponId : weaponByIndex(this.remotes.get(m.p)?.last?.[8] ?? -1)?.id;
     const weapon = WEAPON_BY_ID[this.killWeapon.get(m.p) ?? held ?? ''] ?? null;
-    this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
+    this.hud.patch({ mvp: { ...m, rank: who.rank, frame: who.fr, name: who.name, team: who.team, who: this.personOf(m.p), weapon: weapon?.name ?? '', t: performance.now() / 1000 + MVP_DELAY } });
     this.mvpStage ??= new MvpStage(this.rs.renderer);
     this.mvpStage.show(this.charKind(who.team, 0), weapon, (w) => (m.p === this.you ? this.mySkin(w) : who.sk?.[w]), lookOf(who, m.p), viewmodelEnvironment(this.rs.renderer), this.wearOf(m.p));
+  }
+
+  /** Person zur Figur eines Spielers (cast.ts); Infizierte sind niemand mehr */
+  private personOf(id: number): string | undefined {
+    const e = this.nameOf.get(id);
+    if (!e || e.team === 0 || (this.horde && e.team === 2)) return undefined;
+    return personOf(this.horde ? 3 : e.team, lookOf(e, id)).id;
   }
 
   private hideMvp() {
@@ -1825,7 +1851,7 @@ export class Game {
       row.map((p, i) => ({ weapon: WEAPON_BY_ID[p.id === this.you ? this.s.loadout.primary[team] : arms[i % arms.length]] ?? null, skinOf: (w) => (p.id === this.you ? this.mySkin(w) : p.sk?.[w]), seed: p.id, look: lookOf(p, p.id), wear: this.wearOf(p.id) })),
       viewmodelEnvironment(this.rs.renderer),
     );
-    this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr })) } });
+    this.hud.patch({ center: null, intro: { t: now, team, players: row.map((p) => ({ id: p.id, name: p.name, bot: p.bot, me: p.id === this.you, rank: p.rank, frame: p.fr, who: this.personOf(p.id)!, badge: readBadge(p) })) } });
   }
   hideIntro() {
     if (!this.hud.get().intro) return;
@@ -1958,6 +1984,8 @@ export class Game {
   private useHeld = false;
 
   private openHub(map: MapDef) {
+    this.people?.dispose();
+    this.people = null;
     this.hubPlay = map.hub && this.world ? new HubPlay(map, this.world) : null;
     this.input.onWheel = this.hubPlay ? (d) => this.hubPlay?.zoom(d) : null;
     this.input.loose = !!this.hubPlay;
@@ -1968,6 +1996,13 @@ export class Game {
       this.opts.onStation?.(s);
     };
     this.hubPlay.onBest = () => audio.uiClick('buy');
+    const people = (this.people = new HubPeople(map.hub!.folk, (m, x, y, z) => this.lodFor(m, x, y, z)));
+    people.offers(this.folkJobs);
+    this.scene.add(people.group);
+    // Von sich aus grüßt nur, wer niemandem ins Wort fällt
+    people.onHello = (who) => void (!speaking() && !this.hubPlay?.view.open && greet(who));
+    this.hubPlay.folk = (p, busy) => people.near(p, this.input.yaw, busy);
+    this.hubPlay.onTalk = (who) => this.hubTalk(who);
     // Der Klick auf „Basis betreten“ gilt noch: Die Maus gehört gleich dem Spiel, außer etwas liegt darüber
     if (this.covered) this.hubPanel(true);
     else void this.input.lock();
@@ -2025,11 +2060,54 @@ export class Game {
     this.covered = open;
     if (!this.hubPlay || this.hubPlay.view.open === open) return;
     this.hubPlay.open(open);
+    if (this.people) this.people.talk = null;
     this.input.onDigit = null;
     this.input.suspended = open;
     this.hud.set({ hub: this.hubPlay.view, ...(open && { menuOpen: false }) });
     if (open) this.input.unlock();
     else void this.input.lock();
+  }
+
+  private folkJobs: string[] = [];
+  /** Wer gerade einen neuen Auftrag für einen hat (Zeichen über dem Kopf) */
+  offers(ids: string[]) {
+    this.folkJobs = ids;
+    this.people?.offers(ids);
+  }
+  /** Gespräch mit einer Person beginnen; null beendet es */
+  hubTalk(who: string | null) {
+    const hub = this.hubPlay;
+    if (!hub || !this.people || hub.view.talk === who) return;
+    if (who) {
+      hub.talk(who);
+      if (speaking()?.who !== who) greet(who);
+      this.input.unlock();
+    } else {
+      hub.open(false);
+      hush();
+      void this.input.lock();
+    }
+    this.people.talk = who;
+    this.input.onDigit = null;
+    this.input.suspended = !!who;
+    this.hud.set({ hub: hub.view });
+  }
+  /** Antwort mit einer Geste, z. B. wenn man einen Auftrag annimmt */
+  folkEmote(who: string, id: EmoteId) {
+    this.people?.emote(who, id);
+  }
+  private talkT = 0;
+  private talkAt: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  /** Gespräch: die Kamera fährt von der Schulter vor das Gesicht des Gegenübers und wieder zurück */
+  private talkCam(dt: number) {
+    const shot = this.people?.shot(this.camera.aspect) ?? null;
+    this.talkT = Math.min(1, Math.max(0, this.talkT + (shot ? dt : -dt) * 2.4));
+    if (shot) this.talkAt = shot;
+    if (!this.talkT || !this.talkAt) return;
+    const k = this.talkT * this.talkT * (3 - 2 * this.talkT);
+    _talk.lookAt(this.talkAt.pos, this.talkAt.look, UP);
+    this.camera.position.lerp(this.talkAt.pos, k);
+    this.camera.quaternion.slerp(_talkQ.setFromRotationMatrix(_talk), k);
   }
 
   /** Schnellreise von der Karte aus */
@@ -2940,6 +3018,7 @@ export class Game {
     // Handgriffe, Schläge und Landungen nimmt der Kopf ein wenig mit
     const tilt = this.vm?.visible ? this.vm.heft.cam : null;
     this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + this.jolt.pitch.v * DEG + (tilt?.pitch ?? 0), yaw + (Math.random() - 0.5) * sh, this.jolt.roll.v * DEG + (tilt?.roll ?? 0), 'YXZ');
+    if (this.people) this.talkCam(dt);
     // Leistungstest: Kamerafahrt erst nach dem Laden (Aufwärmphase inklusive)
     if (this.bench && !this.hud.get().loading) this.benchFrame(dt);
     // Nur im Entwicklungsmodus: freie Kamera für Kontrollbilder (im Produktions-Build entfernt)
@@ -3384,7 +3463,10 @@ export class Game {
       // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
       if (r.id === this.viewId || (!kc && (hub || !this.pred!.alive) && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
     }
-    CharacterModel.placeNames([...this.remotes.values()].flatMap((r) => (r.model?.root.visible ? [r.model] : [])), this.camera);
+    // Im Gespräch steht niemand zwischen Kamera und Gesicht, auch man selbst nicht
+    if (hub && this.talkT > 0.25) for (const r of own ? [...this.remotes.values(), own] : this.remotes.values()) if (r.model && r.model.root.position.distanceTo(_head.set(this.talkAt!.pos.x, r.model.root.position.y, this.talkAt!.pos.z)) < 1.3) r.model.root.visible = false;
+    this.people?.update(this.camera.position, this.ownFeet, this.camera, dt, nowS);
+    CharacterModel.placeNames([...[...this.remotes.values()].flatMap((r) => (r.model?.root.visible ? [r.model] : [])), ...(this.people?.tagged() ?? [])], this.camera);
     // NPC-Zombies
     for (const n of this.npcs.values()) {
       if (!n.buf.length) continue;
@@ -3745,7 +3827,7 @@ export class Game {
   // ------------------------------------------------------------------ Killcam
 
   private kcRec = new KillcamRecorder(GAME.tickRate);
-  private kcPending: { plan: KillcamPlan; at: number; killer: string; weapon: string; hs: boolean } | null = null;
+  private kcPending: { plan: KillcamPlan; at: number; killer: string; weapon: string; hs: boolean ; who?: string; badge?: Badge } | null = null;
   private killcam: { plan: KillcamPlan; startedAt: number; lastT: number; killer: string; weapon: string; hs: boolean } | null = null;
   /** Eigene Figur: nur nach dem Tod und in der Killcam zu sehen */
   private ownBody: Remote | null = null;
@@ -3764,12 +3846,12 @@ export class Game {
     const plan = this.kcRec.plan(killer, this.you, this.lastSnap.t);
     if (!plan) return;
     // kurz den eigenen Tod zeigen, dann abspielen
-    this.kcPending = { plan, at: performance.now() + 1100, killer: this.name(killer), weapon: WEAPON_BY_ID[weapon]?.name ?? weapon, hs };
+    this.kcPending = { plan, at: performance.now() + 1100, killer: this.name(killer), weapon: WEAPON_BY_ID[weapon]?.name ?? weapon, hs, who: this.personOf(killer), badge: readBadge(this.nameOf.get(killer)) };
   }
 
   private startKillcam(k: NonNullable<Game['kcPending']>) {
     this.killcam = { plan: k.plan, startedAt: performance.now(), lastT: k.plan.from, killer: k.killer, weapon: k.weapon, hs: k.hs };
-    this.hud.patch({ killcam: { killer: k.killer, weapon: k.weapon, hs: k.hs, progress: 0 } });
+    this.hud.patch({ killcam: { killer: k.killer, weapon: k.weapon, hs: k.hs, who: k.who, badge: k.badge, progress: 0 } });
   }
 
   private endKillcam() {

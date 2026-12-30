@@ -398,6 +398,7 @@ void main() {
   if (uHas > 0.5) {
     vec2 shift = clamp(vL.xy / max(0.6, -vL.z), -1.6, 1.6) * 0.09;
     vec2 q = (vUv - 0.5) * 0.8 + 0.5 + shift + (vec2(n, hn(m * 2.1 + 5.0 + uT * 0.21)) - 0.5) * 0.012;
+    q.x = 0.5 + (q.x - 0.5) * uSize.x / uSize.y * 0.5625; // Ausschnitt aus dem Breitbild
     col = texture2D(uPic, q).rgb * 1.25;
     col += uCol * (0.05 + 0.07 * smoothstep(0.55, 0.9, n));
   } else {

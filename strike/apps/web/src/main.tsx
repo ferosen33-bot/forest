@@ -16,6 +16,7 @@ import './styles.css';
 import './theme.css';
 import './ui/hub/hub.css';
 import './ui/vault/vault.css';
+import './world.css';
 
 // Der Leistungstest wertet aus, was geladen wurde; Browser merken sich sonst nur 250 Dateien
 performance.setResourceTimingBufferSize?.(2000);

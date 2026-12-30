@@ -32,7 +32,8 @@ describe('Freischaltungen', () => {
     }
     expect(c).toMatchObject({ matches: 40, wins: 40, zeWins: 20, kills: 600, hs: 200, mvps: 40, peak: -1, seasons: 0 });
     expect(new Set(got).size).toBe(got.length);
-    expect([...got].sort()).toEqual(REWARDS.filter((r) => !onlineOnly(r)).map((r) => r.id).sort());
+    // Stufen, Personen und Meisterschliff kommen aus der Akte (dossier.test.ts)
+    expect([...got].sort()).toEqual(REWARDS.filter((r) => !onlineOnly(r) && !['level', 'bond', 'gun'].includes(r.stat)).map((r) => r.id).sort());
     expect(addToCareer(c, { mode: 'zombie', won: false, kills: 0, hs: 0, mvps: 0 }).zeWins).toBe(20);
   });
 

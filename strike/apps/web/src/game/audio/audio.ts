@@ -578,6 +578,76 @@ export class AudioEngine {
     return RADIO_TEXT[id][v];
   }
 
+  private said: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private castFile: Promise<ArrayBuffer> | null = null;
+
+  /**
+   * Eine Zeile aus sounds/cast.mp3 (tools/cast/voices.py). Die ganze Datei wären ausgepackt 65 MB; deshalb werden nur die
+   * MP3-Rahmen dieser Zeile ausgepackt (feste Datenrate: 192 Byte je 24 ms). Liefert die Länge, 0 = nicht zu hören.
+   */
+  async voice([at, len]: readonly [number, number], still: () => boolean): Promise<number> {
+    this.voiceStop();
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || settings.get().radioVolume <= 0) return 0;
+    try {
+      this.castFile ??= getBuffer('sounds/cast.mp3', { later: true });
+      const all = await this.castFile;
+      // vier Rahmen Vorlauf: Der Kodierer verteilt Daten auf Nachbarrahmen; 1105 Proben Verzug bringt er selbst mit
+      const first = Math.max(0, Math.floor(at / 0.024) - 4),
+        last = Math.ceil((at + len) / 0.024) + 3;
+      const buf = await ctx.decodeAudioData(all.slice(first * 192, last * 192));
+      if (!still()) return 0;
+      this.voiceStop();
+      const src = ctx.createBufferSource(),
+        gain = ctx.createGain();
+      src.buffer = buf;
+      gain.gain.value = 1.25;
+      src.connect(gain).connect(this.radioBus);
+      src.start(0, at - first * 0.024 + 1105 / 48000, len);
+      const me = (this.said = { src, gain });
+      src.onended = () => void (this.said === me && ((this.said = null), this.applyMusicGain()));
+      this.applyMusicGain();
+      return len;
+    } catch (e) {
+      this.castFile = null;
+      console.warn('Stimme nicht geladen:', e);
+      return 0;
+    }
+  }
+  voiceStop() {
+    if (!this.said || !this.ctx) return;
+    const { src, gain } = this.said;
+    this.said = null;
+    gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+    src.stop(this.ctx.currentTime + 0.25);
+    this.applyMusicGain();
+  }
+
+  /** Stufenaufstieg: die zwei Töne des Senders, weitergeführt zum vollen Akkord */
+  private levelUp() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.02,
+      out = ctx.createGain();
+    out.gain.value = 0.32;
+    toStereo(out).connect(this.ui);
+    [311.1, 415.3, 622.3, 830.6, 932.3, 1244.5].forEach((f, i) => {
+      const t = t0 + i * 0.085,
+        long = i === 5 ? 2.2 : 1.5;
+      for (const [m, a] of [[1, 0.5], [2, 0.16], [3.01, 0.05]] as const) {
+        const o = ctx.createOscillator(),
+          g = ctx.createGain();
+        o.frequency.value = f * m;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(a, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0004, t + long / m);
+        o.connect(g).connect(out);
+        o.start(t);
+        o.stop(t + long + 0.05);
+      }
+    });
+  }
+
   /** Menümusik an/aus; darf vor ensure() gerufen werden (Browser erlauben Ton erst nach einer Eingabe) */
   setMenuMusic(on: boolean) {
     this.menuWanted = on;
@@ -627,7 +697,7 @@ export class AudioEngine {
 
   private applyMusicGain() {
     if (!this.ctx) return;
-    this.musicBus.gain.setTargetAtTime(document.hidden ? 0 : settings.get().musicVolume, this.ctx.currentTime, 0.05);
+    this.musicBus.gain.setTargetAtTime(document.hidden ? 0 : settings.get().musicVolume * (this.said ? 0.35 : 1), this.ctx.currentTime, this.said ? 0.12 : 0.05);
   }
 
   /** Kurzes Stück am Rundenende; false = nicht geladen oder Musik aus */
@@ -1842,8 +1912,9 @@ export class AudioEngine {
     else if (cue !== 'done') this.play(`case_${cue}`, null, o);
   }
 
-  uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' = 'click') {
+  uiClick(kind: 'hover' | 'click' | 'error' | 'buy' | 'round' | 'win' | 'lose' | 'ready' | 'level' = 'click') {
     this.ensure();
+    if (kind === 'level') return this.levelUp();
     if (kind === 'win' || kind === 'lose') {
       if (!this.roundMusic(kind)) this.play('round', null, { gain: 0.64, bus: 'ui', rate: kind === 'win' ? 1.12 : 0.84 });
       return;

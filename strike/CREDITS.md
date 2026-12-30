@@ -441,6 +441,7 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Motoren: Klimakompressor, Radar, Hubschrauber-Turbine, Rohrströmung | „Generator Loop“, https://opengameart.org/content/generator-loop | YCbCr | CC0 |
 | Musik: Menü, Runde gewonnen/verloren | „Dark Sci-Fi Audio Pack“, https://opengameart.org/content/dark-sci-fi-audio-pack | SRG774 | CC0 |
 | Funksprüche (synthetische Stimme) | Stimmen „Thorsten-Voice“, https://github.com/thorstenMueller/Thorsten-Voice, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller | CC0 (Datensatz) |
+| Stimmen der zwölf Leute von SIGNAL BAY und der Radiostimme RAUSCHEN (synthetisch) | Stimmen „Thorsten-Voice“ (neutral und emotional), https://github.com/thorstenMueller/Thorsten-Voice, und „Kerstin“, https://github.com/rhasspy/dataset-voice-kerstin, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller; Datensatz „Kerstin“ (rhasspy) | CC0 (Datensätze) |
 | Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
 | Feuer (Brandgranate, brennende Fässer) | „Fireplace Sound loop“, https://opengameart.org/content/fireplace-sound-loop | StarNinjas | CC0 |
 
@@ -583,3 +584,7 @@ Die Funksprüche sind **keine Aufnahmen eines Sprechers**, sondern mit `tools/as
 (Sprachsynthese „Piper“ mit den Stimmen „Thorsten-Voice“) und durch einen Funkfilter geschickt; je Spruch wird aus
 mehreren Versuchen der verständlichste genommen (geprüft mit Spracherkennung). Dasselbe Skript kürzt die Musik und
 macht aus dem Menüstück eine nahtlose Schleife. Das Syntheseprogramm selbst wird nicht mit ausgeliefert.
+
+Auch die Leute von SIGNAL BAY und die Radiostimme RAUSCHEN sind **künstliche Stimmen** (`tools/cast/voices.py`): Tonhöhe,
+Tempo und Klang (Maske, Helm, Funk) sind je Person eigens eingestellt, die Texte stehen in `packages/shared/src/cast.ts`.
+Die Porträts (`assets/cast/people.webp`) und die Bilder der Orte (`assets/art/`) sind im Spiel selbst aufgenommen.

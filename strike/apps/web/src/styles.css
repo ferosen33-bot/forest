@@ -804,7 +804,7 @@ h3 {
   transform: translateX(-50%);
   display: flex;
   width: min(520px, 46vw);
-  height: 168px;
+  min-height: 168px;
   pointer-events: none;
   animation: mvp-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
   transition: opacity 0.25s;
@@ -832,7 +832,7 @@ h3 {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
-  padding: 0 34px 0 18px;
+  padding: 13px 34px 12px 18px;
   background: linear-gradient(90deg, rgba(9, 13, 20, 0.94), rgba(9, 13, 20, 0.82));
   clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);
 }

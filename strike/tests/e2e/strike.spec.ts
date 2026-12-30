@@ -405,6 +405,7 @@ test('Kisten ohne Konto: auf der Insel zum Depot gehen, öffnen, anlegen, aus Sp
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('strike.settings.v1')!).wear.outfit)).toBe('o_weave');
   await page.click('[data-testid=back]');
   await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=mode-drill]');
   await page.click('[data-testid=play-training]');
   await enterGame(page);
   await expect.poll(() => page.evaluate(() => {
@@ -490,6 +491,7 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=mode-drill]');
   await page.click('[data-testid=play-training]');
   await enterGame(page);
   await expect(page.getByTestId('vitals')).toBeVisible();
@@ -781,9 +783,9 @@ test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück 
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-play]');
-  const start = page.getByTestId('play-nades');
-  await page.locator('.card').filter({ has: start }).locator('select').selectOption('dustfront');
-  await start.click();
+  await page.click('[data-testid=mode-drill]');
+  await page.click('[data-testid=play-map-dustfront]');
+  await page.click('[data-testid=play-nades]');
   await enterGame(page);
   await page.keyboard.press('KeyT');
   await expect(page.getByTestId('nade-menu')).toBeVisible();
@@ -827,6 +829,7 @@ test('Grundkurs: Schritte werden durch echtes Spielen abgehakt', async ({ page }
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=mode-drill]');
   await page.click('[data-testid=play-tutorial]');
   await enterGame(page);
   const cur = page.getByTestId('tutorial-current');
@@ -1264,6 +1267,7 @@ test('Absturz im Spiel: Hinweis statt Standbild, Meldung ohne Namen mit Stelle i
   const start = async () => {
     await page.goto('/');
     await page.click('[data-testid=menu-play]');
+    await page.click('[data-testid=mode-drill]');
     await page.click('[data-testid=play-training]');
     await page.waitForSelector('.game-canvas');
     await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });

@@ -76,9 +76,9 @@ export function buildTraining() {
   for (let i = 0; i < 10; i++) b.spawn(2, -40 + (i % 2) * 10, -40 + i * 8, Math.PI / 2);
   b.buyzone(1, -16, 18, 16, 46);
   b.buyzone(2, -46, -46, -20, 46);
-  b.callout('Hub', -16, 18, 16, 46);
+  b.callout('Verteiler', -16, 18, 16, 46);
   b.callout('Schießstand', -16, -46, 16, 18);
-  b.callout('Movement-Parcours', 20, -46, 46, 46);
+  b.callout('Laufparcours', 20, -46, 46, 46);
   b.callout('Bot-Arena', -46, -46, -20, 46);
   for (const [x, z] of [
     [0, 40],

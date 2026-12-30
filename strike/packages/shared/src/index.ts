@@ -17,6 +17,8 @@ export * from './rewards';
 export * from './rating';
 export * from './skins';
 export * from './looks';
+export * from './cast';
+export * from './dossier';
 export * from './world/types';
 export * from './world/collision';
 export * from './world/places';

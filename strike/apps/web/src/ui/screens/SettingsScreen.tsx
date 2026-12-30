@@ -118,6 +118,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Toggle label="Waffe wippt beim Laufen" value={s.viewmodelBob} onChange={(v) => set({ viewmodelBob: v })} />
             <Slider label="Minimap: Ausschnitt" value={s.radarZoom} min={1} max={3} step={0.1} onChange={(v) => set({ radarZoom: v })} fmt={(v) => (v > 1.05 ? `${v.toFixed(1)}×` : 'ganze Map')} />
             {s.radarZoom > 1.05 && <Toggle label="Minimap dreht mit" value={s.radarRotate} onChange={(v) => set({ radarRotate: v })} />}
+            <Toggle label="Erfahrung bei Abschüssen einblenden" value={s.xpPops} onChange={(v) => set({ xpPops: v })} />
             <Toggle label="Blut und Einschüsse zeigen" value={s.gore} onChange={(v) => set({ gore: v })} />
             <Toggle label="Killcam nach dem Tod (Unranked/offline, Leertaste überspringt)" value={s.killcam} onChange={(v) => set({ killcam: v })} />
             <Select
@@ -162,6 +163,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Oberfläche" value={s.uiVolume} min={0} max={1} step={0.01} onChange={(v) => set({ uiVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Musik (Menü, Rundenende)" value={s.musicVolume} min={0} max={1} step={0.01} onChange={(v) => set({ musicVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
             <Slider label="Funksprüche der Mitspieler" value={s.radioVolume} min={0} max={1} step={0.01} onChange={(v) => set({ radioVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
+            <Toggle label="Radiostimme RAUSCHEN" value={s.radioHost} onChange={(v) => set({ radioHost: v })} hint="Kommentiert Ladebildschirme, Ergebnisse und den Alltag auf der Insel" />
             <Toggle label="Funksprüche als Text zeigen" value={s.radioText} onChange={(v) => set({ radioText: v })} />
             <h3 className="settings-sub">Raumklang</h3>
             <SoundOutput s={s} set={set} />

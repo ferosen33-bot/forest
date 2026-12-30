@@ -627,6 +627,12 @@ export interface HubPiece {
 }
 
 /** Begehbare Basis statt eines Menüs */
+export interface HubFolk {
+  who: string;
+  pos: Vec3;
+  yaw: number;
+}
+
 export interface HubDef {
   /** Höhe des Meeresspiegels; wer tiefer als `sea - 1.1` steht, wird an Land gesetzt */
   sea: number;
@@ -634,6 +640,8 @@ export interface HubDef {
   shore: [number, number, number, number][];
   stations: HubStation[];
   pieces: HubPiece[];
+  /** Die Leute von SIGNAL BAY (cast.ts) und ihre festen Plätze; yaw = Blickrichtung wie bei Spielern */
+  folk: HubFolk[];
   /** Sprungstrecke: Start, Zwischenziele und Ziel der Reihe nach */
   course: { name: string; gates: Zone[] };
 }

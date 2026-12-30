@@ -202,6 +202,10 @@ export interface Settings {
   ambienceVolume: number;
   /** Funksprüche der Mitspieler (0 = aus) */
   radioVolume: number;
+  /** Radiostimme RAUSCHEN: kommentiert Laden, Ergebnisse und den Alltag auf der Insel */
+  radioHost: boolean;
+  /** Erfahrung für Abschüsse kurz am Fadenkreuz einblenden */
+  xpPops: boolean;
   /** Funksprüche als Text einblenden */
   radioText: boolean;
   /** Musik im Menü und am Rundenende (0 = aus) */
@@ -281,6 +285,8 @@ export const DEFAULT_SETTINGS: Settings = {
   audioStyle: 'natural',
   ambienceVolume: 0.7,
   radioVolume: 0.7,
+  radioHost: true,
+  xpPops: true,
   radioText: true,
   musicVolume: 0.45,
   textChat: 'all',

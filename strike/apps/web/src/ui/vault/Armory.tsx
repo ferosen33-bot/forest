@@ -41,7 +41,7 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
     setPeek(null);
   };
   const tile = (id: string) => {
-    const where = c.where(id);
+    const where = c.where(id, weapon);
     return (
       <ItemTile
         key={id}
@@ -52,11 +52,11 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
         locked={where === null}
         title={where === null ? 'Noch gesperrt: Ein Klick zeigt eine Vorschau' : undefined}
         onClick={() => (where === null ? setPeek(peek === id ? null : id) : choose(id))}
-        note={where ? <small className="where">{where}</small> : where === null && !itemOf(id) ? <Goal id={id} local={c.local} server={c.server} /> : null}
+        note={where ? <small className="where">{where}</small> : where === null && !itemOf(id) ? <Goal id={id} local={c.local} server={c.server} weapon={weapon} /> : null}
       />
     );
   };
-  const mine = (id: string) => c.where(id) !== null;
+  const mine = (id: string) => c.where(id, weapon) !== null;
   const painted = ITEMS.filter((i) => i.kind === 'skin')
     .map((i) => i.id)
     .sort((a, b) => +mine(b) - +mine(a) || RANK(b) - RANK(a));

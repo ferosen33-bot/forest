@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID, type LookSide } from '@strike/shared';
+import { personOf, TEAM_LOOKS, TEAM_NAMES, WEAPON_BY_ID, type LookSide } from '@strike/shared';
 import { settings, useSettings } from '../settings';
-import { mySide, setMySide } from './side';
+import { Portrait } from './PlayerCard';
+import { myFace, mySide, setMySide } from './side';
 import { CharacterModel } from '../game/render/characters';
 import { preloadCharacters, TEAM_FIGURES, type Figure } from '../game/render/rig';
 import { preloadWeaponModels } from '../game/render/weaponModels';
@@ -32,8 +33,6 @@ interface Stage {
   rebuild: () => void;
 }
 
-/** Bei „Auto“ zeigt das Menü bei jedem Start ein anderes Aussehen */
-const AUTO = Math.floor(Math.random() * TEAM_LOOKS);
 const figureOf = (team: LookSide, look: number) => `${KINDS[team]}${look ? look + 1 : ''}` as Figure;
 
 /** Eigene Figur mit der Hauptwaffe aus dem Loadout und dem gewählten Skin; mit der Maus drehbar. */
@@ -45,7 +44,7 @@ export function MenuStage() {
   const weapon = s.loadout.primary[team === 2 ? 2 : 1];
   const skin = s.skins[weapon];
   const wish = s.looks[team];
-  const look = wish < 0 ? AUTO : wish;
+  const look = wish < 0 ? myFace : wish;
   const st = useRef<Stage>({ model: null, team, look, weapon, dirty: true, turn: 0, rebuild: () => undefined });
 
   useEffect(() => {
@@ -241,11 +240,18 @@ export function MenuStage() {
               key={n}
               className={wish === n ? 'on' : ''}
               aria-pressed={wish === n}
-              title={n < 0 ? 'Das Spiel verteilt die Figuren im Team' : `Figur ${n + 1}`}
+              title={n < 0 ? 'Das Spiel verteilt die Figuren im Team' : `${personOf(team, n).name}: ${personOf(team, n).job}`}
               onClick={() => settings.set({ looks: { ...s.looks, [team]: n } })}
               data-testid={`stage-look-${n < 0 ? 'auto' : n + 1}`}
             >
-              {n < 0 ? 'Auto' : n + 1}
+              {n < 0 ? (
+                'Auto'
+              ) : (
+                <>
+                  <Portrait who={personOf(team, n).id} />
+                  <span>{personOf(team, n).name}</span>
+                </>
+              )}
             </button>
           ))}
         </div>

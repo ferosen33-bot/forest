@@ -1,4 +1,4 @@
-import type { HubPiece, HubStation, MaterialId, SpawnPoint } from '../world/types';
+import type { HubFolk, HubPiece, HubStation, MaterialId, SpawnPoint } from '../world/types';
 import type { Vec3 } from '../math';
 import { MapBuilder, zone } from './builder';
 
@@ -383,12 +383,33 @@ export function buildHub() {
   c('Promenade', -34, 34, 34, 46);
   c('Signalplatz', -34, -32, 34, 34);
 
+  // ------------------------------------------------------------------ Die Leute: neben ihrer Station, nie im Weg zu ihr
+  const folk: HubFolk[] = [];
+  /** `to` = Richtung, in die jemand schaut (0 = +z) */
+  const person = (who: string, x: number, z: number, to: number, y = 0) => {
+    folk.push({ who, pos: V(x, y, z), yaw: to + PI });
+    solid(x - 0.24, y, z - 0.24, x + 0.24, y + 1.8, z + 0.24, 'plaster_white');
+  };
+  person('antenne', 7.1, 37.2, -0.3);
+  person('kamin', 51.6, -41.7, -0.3);
+  person('wespe', 36, -41.8, 0.2);
+  person('elster', 50, 36.5, -PI / 2);
+  person('uhu', 55.7, -0.15, -PI / 2);
+  person('amboss', 54, 29.1, -PI / 2 - 0.3);
+  person('prisma', -39.6, -40, 0.2);
+  person('bollwerk', 6.2, -50.5, -0.2, 3);
+  person('kutter', 16.9, 43.1, PI + 0.3);
+  person('hydrant', -52.1, -21, PI / 2 + 0.2);
+  person('polar', -19.4, 26.3, 0.3);
+  person('rune', 52, 44.6, -PI / 2 - 0.4);
+
   b.def.hub = {
     sea: SEA,
     // Uferlinien für das Meeresrauschen: Norden, Osten, Steg, Strand, Westen
     shore: [[-26, -62, 26, -62], [60, -24, 60, 46], [-30, 56, 30, 56], [-54, 12, -54, 46], [-60, -24, -60, 12]],
     stations,
     pieces,
+    folk,
     course: {
       name: 'Sprungstrecke',
       gates: [zone(29.2, -1.6, 49.8, 34.1, 1, 52.2), zone(52.1, 0.8, 49.7, 54.3, 3, 51.9), zone(42.4, 4.4, 43, 46, 7, 46.4), zone(54.6, AR + 2.9, 27, 59.4, AR + 6, 31.8)],

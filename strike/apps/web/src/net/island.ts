@@ -3,7 +3,7 @@
  * roomLink.ts). Jeder rechnet nur sich selbst, die anderen folgen als Figuren ihrem zuletzt gemeldeten Stand. Auf der
  * Insel gibt es nichts zu gewinnen – deshalb genügt es, fremde Angaben zu begrenzen, statt sie nachzurechnen.
  */
-import { EMOTES, getMap, sanitizeWear, TEAM_LOOKS, TICK_DT, type EmoteId, type SimPlayer, type Simulation, type Team, type Wear } from '@strike/shared';
+import { EMOTES, getMap, readBadge, sanitizeWear, TEAM_LOOKS, TICK_DT, type Badge, type EmoteId, type SimPlayer, type Simulation, type Team, type Wear } from '@strike/shared';
 import { cleanName, LOBBY_TAG } from './friends';
 import { getRoom, type RoomLike, type RoomPeer } from './roomLink';
 
@@ -14,8 +14,8 @@ const SEND_EVERY = 0.1;
 /** Größere Sprünge (m) sind Schnellreisen: ohne Gleiten versetzen */
 const LEAP = 5;
 
-/** [Name, Seite, Aussehen, x, y, z, Blick, geduckt, am Boden, Handschuhe, Kleidung, Geste, Zähler, Chat, Zähler] */
-type Wire = [string, number, number, number, number, number, number, number, number, string, string, string, number, string, number];
+/** [Name, Seite, Aussehen, x, y, z, Blick, geduckt, am Boden, Handschuhe, Kleidung, Geste, Zähler, Chat, Zähler, Plakette] */
+type Wire = [string, number, number, number, number, number, number, number, number, string, string, string, number, string, number, Badge | null];
 
 export interface Guest {
   name: string;
@@ -30,6 +30,7 @@ export interface Guest {
   emotes: number;
   text: string;
   texts: number;
+  badge?: Badge;
 }
 
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
@@ -54,6 +55,7 @@ export function readGuest(p: RoomPeer): Guest | null {
     emotes: num(w[12], 0, 1e9),
     text: line(w[13]),
     texts: num(w[14], 0, 1e9),
+    badge: readBadge(w[15]),
   };
 }
 
@@ -121,6 +123,7 @@ export class Island {
     p.team = g.team;
     p.look = g.look;
     p.wear = g.wear;
+    p.badge = g.badge;
   }
 
   /** Nach jedem Schritt der Simulation: die anderen nachführen, den eigenen Stand melden */
@@ -149,7 +152,7 @@ export class Island {
     if (!this.room || !me?.alive || this.sim.time - this.sentAt < SEND_EVERY) return;
     const r = (v: number) => Math.round(v * 100) / 100,
       q = me.move.pos;
-    const i: Wire = [me.name, me.team, me.look, r(q.x), r(q.y), r(q.z), r(me.yaw), r(me.move.duck), me.move.onGround ? 1 : 0, me.wear?.glove ?? '', me.wear?.outfit ?? '', ...this.emote, ...this.text];
+    const i: Wire = [me.name, me.team, me.look, r(q.x), r(q.y), r(q.z), r(me.yaw), r(me.move.duck), me.move.onGround ? 1 : 0, me.wear?.glove ?? '', me.wear?.outfit ?? '', ...this.emote, ...this.text, me.badge ?? null];
     const key = JSON.stringify(i);
     if (key === this.sent) return;
     this.sent = key;

@@ -3,6 +3,7 @@ import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { RankBadge } from '../RankBadge';
 import { parseRank } from '@strike/shared';
+import { LevelBadge } from '../PlayerCard';
 import { SquadTables } from './CurfewHud';
 
 export function TeamTable({ rows, team, label, you, showMoney, points = 'Punkte' }: { rows: RosterEntry[]; team: Team; label: string; you: number; showMoney: boolean; points?: string }) {
@@ -31,7 +32,7 @@ export function TeamTable({ rows, team, label, you, showMoney, points = 'Punkte'
           {sorted.map((r) => (
             <tr key={r.id} className={`${r.id === you ? 'me' : ''} ${r.alive ? '' : 'dead'} ${r.connected ? '' : 'dc'}`}>
               <td>
-                {r.name}
+                {r.lv !== undefined && <LevelBadge lv={r.lv} size={20} />} {r.name}
                 {r.bot && <span className="badge">BOT</span>}
                 {!r.connected && <span className="badge warn">getrennt</span>}
                 {r.fr ? <RankBadge rank={r.rank && parseRank(r.rank) >= 0 ? r.rank : -1} size={26} animated={false} className="sb-rank" frame={r.fr} /> : r.rank && (parseRank(r.rank) >= 0 ? <RankBadge rank={r.rank} size={18} animated={false} className="sb-rank" /> : <span className="muted"> {r.rank}</span>)}

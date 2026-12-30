@@ -12,6 +12,11 @@ import { SquadTables } from './CurfewHud';
 import { NightResult } from './NightResult';
 import { NextTier, ShiftResultView } from './ShiftResult';
 import { AgainButton } from './Again';
+import { DossierGain } from './DossierGain';
+import { OnAir } from '../Speech';
+import { MapArt } from '../LoadingScreen';
+import { rauschen } from '../../game/audio/speech';
+import { LevelBadge } from '../PlayerCard';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
@@ -19,6 +24,24 @@ export function ResultScreen({ game }: { game: Game }) {
   const lastInfo = useHud(game.hud, (s) => [...s.chat].reverse().find((c) => !c.from && (c.kind === 'info' || c.kind === 'warn')));
   const [sent, setSent] = useState<Set<number>>(new Set());
   const toHub = useSettings().home === 'hub';
+  const [said, setSaid] = useState<string | null>(null);
+  // RAUSCHEN hat zu jedem Ergebnis eine Meinung; Aufstieg und erledigte Aufträge gehen vor
+  useEffect(() => {
+    if (!r) return;
+    const mine = r.result.players.find((p) => p.id === r.you),
+      f = r.file;
+    const t = setTimeout(() => setSaid(rauschen(f?.ups.length ? 'level' : f?.jobs.some((j) => j.done) ? 'job' : mine && matchWon(r.result, mine) ? 'win' : 'lose', true)), 900);
+    return () => clearTimeout(t);
+  }, [r]);
+  const levels = new Map(useHud(game.hud, (s) => s.roster).map((p) => [p.id, p.lv]));
+  // Gegen Bots geht es auf Wunsch gleich weiter; SPERRSTUNDE und LETZTE SCHICHT haben dafür ihre eigenen Knöpfe
+  const more = !!r?.offline && !r.friends && !r.night && !r.shift && !!game.conn.again && r.result.mode !== 'practice';
+  useEffect(() => {
+    if (!more) return;
+    const key = (e: KeyboardEvent) => void (e.key === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement) && game.again());
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [game, more]);
   if (!r) return null;
   const canReport = game.canReport;
   const res = r.result;
@@ -53,7 +76,7 @@ export function ResultScreen({ game }: { game: Game }) {
             .map((p) => (
               <tr key={p.id} className={p.id === r.you ? 'me' : ''}>
                 <td>
-                  {p.name}
+                  {levels.get(p.id) !== undefined && <LevelBadge lv={levels.get(p.id)!} size={20} />} {p.name}
                   {p.bot && <span className="badge">BOT</span>}
                   {p.abandoned && <span className="badge warn">Abbruch</span>}
                 </td>
@@ -77,11 +100,16 @@ export function ResultScreen({ game }: { game: Game }) {
   );
   return (
     <div className="result" data-testid="result">
-      <h1 className={draw ? '' : won ? 'win' : 'lose'}>{res.shift ? (res.shift.win ? 'Gerettet' : 'Untergegangen') : draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
-      <div className="muted">
+      <header className="res-head">
+        <MapArt id={cf ? 'curfew' : res.mapId} />
+        <h1 className={draw ? '' : won ? 'win' : 'lose'}>{res.shift ? (res.shift.win ? 'Gerettet' : 'Untergegangen') : draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
+        <div className="res-meta">
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 && !res.shift ? `${res.rounds} ${res.rounds === 1 ? 'Runde' : 'Runden'} · ` : ''}
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) || cf ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}
-      </div>
+        </div>
+        {said && <OnAir text={said} />}
+      </header>
+      {r.file && <DossierGain r={r} file={r.file} />}
       {cf && r.night && <NightResult game={game} night={r.night} res={cf} you={r.you} />}
       {res.shift && r.shift && <ShiftResultView game={game} rep={r.shift} res={res.shift} you={r.you} />}
       {(cf || res.shift) && !r.night && !r.shift && (
@@ -111,8 +139,9 @@ export function ResultScreen({ game }: { game: Game }) {
         </>
       )}
       {canReport && sent.size > 0 && lastInfo && <div className={`report-info ${lastInfo.kind}`} data-testid="report-info">{lastInfo.text}</div>}
-      <div className="row-actions">
-        <Button kind={r.night || r.shift ? undefined : 'primary'} onClick={() => void game.leave()} testId="result-leave">
+      <div className="row-actions res-go">
+        {more && <AgainButton game={game} what="Noch ein Match" testId="match-again" />}
+        <Button kind={r.night || r.shift || more ? undefined : 'primary'} onClick={() => void game.leave()} testId="result-leave">
           {toHub ? 'Zur Basis' : 'Zum Menü'}
         </Button>
         {game.conn.recorded ? (

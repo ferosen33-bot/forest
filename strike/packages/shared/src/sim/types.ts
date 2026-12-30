@@ -2,7 +2,8 @@ import type { GunState } from '../gunplay';
 import type { UserCmd } from '../input';
 import type { Vec3 } from '../math';
 import type { MoveState } from '../movement';
-import type { ModeId, RadioId, RoundInfo, Team } from '../protocol';
+import type { Badge } from '../dossier';
+import type { MatchResult, ModeId, RadioId, RoundInfo, Team } from '../protocol';
 import type { RoundConfig } from '../config';
 import type { Wear } from '../items';
 import type { LookWish } from '../looks';
@@ -23,6 +24,8 @@ export interface PlayerStats {
   roundKills: number;
   teamKills: number;
   teamDamage: number;
+  /** Abschüsse je Waffe, Horden eingeschlossen (dossier.ts) */
+  guns: Record<string, number>;
 }
 
 export const newStats = (): PlayerStats => ({
@@ -38,6 +41,7 @@ export const newStats = (): PlayerStats => ({
   roundKills: 0,
   teamKills: 0,
   teamDamage: 0,
+  guns: {},
 });
 
 export interface SimPlayer {
@@ -52,6 +56,8 @@ export interface SimPlayer {
   skins?: Record<string, string>;
   /** Emblem-Rahmen (kosmetisch), siehe rewards.ts */
   frame?: string;
+  /** Stufe, Titel und Kartenbild (nur Anzeige), siehe dossier.ts */
+  badge?: Badge;
   /** Handschuhe und Kleidung (kosmetisch), siehe items.ts */
   wear?: Wear;
   /** Aussehen auf der eigenen Seite, siehe looks.ts */
@@ -130,7 +136,7 @@ export interface SimPlayer {
   /** Sitzt im Zug: unangreifbar, unsichtbar für Gegner, der Modus führt die Position */
   safe?: boolean;
   /** Feste Plätze (seats.ts): Ein Bot vertritt diesen Menschen, solange er getrennt ist; der Platz bleibt ihm */
-  away?: Pick<SimPlayer, 'name' | 'userId' | 'skins' | 'frame' | 'wear' | 'lookWish'>;
+  away?: Pick<SimPlayer, 'name' | 'userId' | 'skins' | 'frame' | 'badge' | 'wear' | 'lookWish'>;
   brain?: unknown;
 }
 
@@ -209,3 +215,26 @@ export interface GameMode {
   roundInfo(forPlayer: SimPlayer | null): RoundInfo;
   readonly finished: boolean;
 }
+
+export const countGun = (s: PlayerStats, weapon: string) => {
+  s.guns[weapon] = (s.guns[weapon] ?? 0) + 1;
+};
+
+/** Zeile eines Spielers im Endergebnis */
+export const resultRow = (p: SimPlayer): MatchResult['players'][number] => ({
+  id: p.id,
+  name: p.name,
+  team: p.team,
+  bot: p.bot,
+  kills: p.stats.kills,
+  deaths: p.stats.deaths,
+  assists: p.stats.assists,
+  hs: p.stats.hs,
+  shots: p.stats.shots,
+  hits: p.stats.hits,
+  damage: p.stats.damage,
+  mvps: p.stats.mvps,
+  abandoned: false,
+  // Für Bots zählt niemand mit
+  ...(!p.bot && { guns: { ...p.stats.guns } }),
+});

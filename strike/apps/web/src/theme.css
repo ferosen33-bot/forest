@@ -402,10 +402,13 @@ select:focus {
   font-size: clamp(30px, 4vw, 60px);
 }
 .hero-tag {
+  max-width: 24em;
   font-family: var(--display);
   text-transform: uppercase;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.2em;
+  line-height: 1.6;
   font-size: 13px;
+  text-wrap: balance;
   color: #cfe9f5;
 }
 .hero-line {

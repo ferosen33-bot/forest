@@ -473,6 +473,10 @@ export interface RosterEntry {
   sk?: Record<string, string>;
   /** freigeschalteter Emblem-Rahmen */
   fr?: string;
+  /** Stufe, Titel und Kartenbild (dossier.ts) */
+  lv?: number;
+  ti?: string;
+  ca?: string;
   /** Handschuhe und Kleidung aus Kisten (Gegenstand-IDs) */
   gl?: string;
   of?: string;
@@ -531,6 +535,8 @@ export interface MatchResult {
     damage: number;
     mvps: number;
     abandoned: boolean;
+    /** Abschüsse je Waffe */
+    guns?: Record<string, number>;
   }[];
   /** SPERRSTUNDE: Beute je Trupp und Spieler */
   curfew?: CurfewResult;

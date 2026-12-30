@@ -227,7 +227,7 @@ export function buildFrostline() {
   b.callout('Weg zum Innenhof', -42, 18, -16, 40);
   b.callout('Gewächshaus', 34, 20, 46, 40);
   b.callout('Korridor', 16, -4, 26, 6);
-  b.callout('CT-Hof', 8, -50, 32, -24);
+  b.callout('AEGIS-Hof', 8, -50, 32, -24);
   b.callout('Labor', 26, -8, 54, 20);
   b.callout('Hangar', 40, -40, 52, -8);
   b.callout('Ringstraße', -32, -58, 28, -50);

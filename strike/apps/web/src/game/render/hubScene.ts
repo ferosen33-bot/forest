@@ -83,7 +83,7 @@ export class HubScene {
       st = this.map.hub!.stations.find((s) => s.id === id)!;
     let pic: THREE.Texture | null = null;
     if (st.map) {
-      pic = assetTexture(`hub/${st.map}.jpg`, { srgb: true, pack: null, repeat: false, tone: [70, 88, 104] });
+      pic = assetTexture(`art/${st.map}.webp`, { srgb: true, pack: null, repeat: false, tone: [70, 88, 104] });
       this.trash.push(pic);
     }
     const icon = st.map ? null : { tex: c.ink.tex, cell: c.ink.cell(`gate:${id}`, 320, 320, gateIcon(id, p.color!)) };

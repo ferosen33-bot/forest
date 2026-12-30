@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, CollisionWorld, eyeHeight, getMap, HubMode, HUB_MAP, isMapId, MAPS, MOVEMENT, NavGrid, Simulation, TICK_DT, type SimEvent, type SimPlayer } from '../src';
+import { BTN, CAST, CollisionWorld, eyeHeight, getMap, HubMode, HUB_MAP, isMapId, MAPS, MOVEMENT, NavGrid, Simulation, TICK_DT, type SimEvent, type SimPlayer } from '../src';
 
 const map = getMap('hub');
 const hub = map.hub!;
@@ -35,6 +35,27 @@ describe('Basis', () => {
     }
     // obere Ebene und Strand
     for (const [x, y, z] of [[38, 4.6, -10], [50, 4.6, 40], [-42, -1, 30], [0, -1.4, 60]]) expect(ok[nav.nearest({ x, y, z })], `${x},${y},${z}`).toBeTruthy();
+  });
+
+  it('alle zwölf Leute stehen auf dem Boden neben ihrer Station, sind zu Fuß erreichbar und versperren keine', () => {
+    expect(hub.folk.map((f) => f.who).sort()).toEqual(CAST.map((p) => p.id).sort());
+    const nav = new NavGrid(map, world),
+      ok = nav.reachable(nav.nearest(map.spawns[1][0].pos));
+    for (const f of hub.folk) {
+      const home = hub.stations.find((s) => s.id === CAST.find((p) => p.id === f.who)!.at)!;
+      expect(Math.hypot(home.pos.x - f.pos.x, home.pos.z - f.pos.z), `${f.who} steht bei ${home.id}`).toBeLessThan(7);
+      expect(Math.abs(world.supportHeight(f.pos.x + 0.6, f.pos.z, 0.2, f.pos.y - 1, f.pos.y + 0.5) - f.pos.y), `${f.who} Boden`).toBeLessThan(0.05);
+      const n = nav.pos(nav.nearest({ x: f.pos.x - Math.sin(f.yaw) * 1.2, y: f.pos.y, z: f.pos.z - Math.cos(f.yaw) * 1.2 }));
+      expect(ok[nav.nearest(n)], `${f.who} erreichbar`).toBeTruthy();
+      expect(Math.hypot(n.x - f.pos.x, n.z - f.pos.z), `${f.who} nah genug zum Reden`).toBeLessThan(2.2);
+      for (const s of hub.stations) {
+        const dx = f.pos.x - s.pos.x,
+          dz = f.pos.z - s.pos.z,
+          c = Math.cos(s.yaw),
+          q = Math.sin(s.yaw);
+        expect(Math.abs(dx * c - dz * q) < s.reach[0] && Math.abs(dx * q + dz * c) < s.reach[1] && Math.abs(f.pos.y - s.pos.y) < 1.6, `${f.who} im Bereich von ${s.id}`).toBe(false);
+      }
+    }
   });
 
   it('jeder Startplatz ist frei', () => {

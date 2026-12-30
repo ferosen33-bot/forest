@@ -8,7 +8,7 @@ import type { NpcSnap } from '../protocol';
 import type { HitRegion, WeaponDef } from '../weapons';
 import type { SpawnPoint } from '../world/types';
 import type { Simulation } from './Simulation';
-import type { SimPlayer } from './types';
+import { countGun, type SimPlayer } from './types';
 
 /** Zombie-Typen: normal, schnell, schwer; dazu in der LETZTEN SCHICHT Speier, Berster und der Vorarbeiter (Boss) */
 export const ZOMBIE_TYPES = [
@@ -184,6 +184,7 @@ export class Horde {
       }
       this.sound('zdie', n);
       this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: weapon, hs, wb: false, as: 0, npc: true });
+      if (by) countGun(by.stats, weapon);
       this.onDeath?.(n, by, { hs, weapon });
     }
   }

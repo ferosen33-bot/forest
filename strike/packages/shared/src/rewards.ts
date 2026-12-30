@@ -1,3 +1,5 @@
+import { CAST } from './cast';
+import { GUN_STAGES, LEVEL_PAINTS, MASTER_PAINT, rungOf, type Dossier } from './dossier';
 import { itemOf, sanitizeWear, type Wear } from './items';
 import { RANKS, RANK_TIERS } from './rating';
 
@@ -22,15 +24,25 @@ export interface Career {
   bestSeason: number;
   /** Gegenstände aus Kisten (items.ts) */
   items?: string[];
+  /** aus der Akte (dossier.ts): Stufe, zu Ende erzählte Personen, Abschüsse je Waffe */
+  level?: number;
+  bonds?: string[];
+  guns?: Record<string, number>;
 }
+/** Laufbahn um das ergänzen, was in der Akte steht */
+export const withDossier = (c: Career, d: Dossier): Career => ({ ...c, level: rungOf(d.xp).level, bonds: CAST.filter((p) => (d.bonds[p.id] ?? 0) >= p.chapters.length).map((p) => p.id), guns: d.guns });
+/** Zahlen aus den gespeicherten Matches */
+export type CareerCount = Exclude<keyof Career, 'items' | 'level' | 'bonds' | 'guns'>;
 export const emptyCareer = (): Career => ({ matches: 0, wins: 0, kills: 0, hs: 0, mvps: 0, zeWins: 0, peak: -1, seasons: 0, bestSeason: -1 });
 
 export interface Reward {
   /** Skin-ID (SKINS) bzw. Rahmen-ID (EMBLEM_FRAMES) */
   id: string;
   kind: 'skin' | 'frame';
-  stat: Exclude<keyof Career, 'items'>;
+  stat: CareerCount | 'level' | 'bond' | 'gun';
   need: number;
+  /** Person, deren Geschichte zu Ende erzählt sein muss */
+  who?: string;
   goal: string;
 }
 const tierStart = (id: string) => RANK_TIERS.findIndex((t) => t.id === id) * 3;
@@ -60,19 +72,25 @@ export const REWARDS: Reward[] = [
   { id: 'f_laurel', kind: 'frame', stat: 'wins', need: 40, goal: '40 Siege' },
   { id: 'f_season', kind: 'frame', stat: 'seasons', need: 1, goal: 'Eine Ranked-Saison abschließen' },
   { id: 'f_crown', kind: 'frame', stat: 'bestSeason', need: tierStart('spectre'), goal: 'Eine Saison als Spectre oder höher beenden' },
+  ...LEVEL_PAINTS.map(([need, id]): Reward => ({ id, kind: 'skin', stat: 'level', need, goal: `Stufe ${need} erreichen` })),
+  ...CAST.map((p): Reward => ({ id: p.paint, kind: 'skin', stat: 'bond', need: 1, who: p.id, goal: `Alle Aufträge von ${p.name} erledigen` })),
+  { id: MASTER_PAINT, kind: 'skin', stat: 'gun', need: GUN_STAGES.at(-1)!.need, goal: `Mit dieser Waffe Stufe „${GUN_STAGES.at(-1)!.name}“ erreichen (${GUN_STAGES.at(-1)!.need} Abschüsse)` },
 ];
+/** Stand eines Ziels; beim Meisterschliff zählt die beste Waffe, wenn keine genannt ist */
+export const rewardAt = (r: Reward, c: Career, weapon?: string): number =>
+  r.stat === 'bond' ? +!!c.bonds?.includes(r.who!) : r.stat === 'gun' ? (weapon ? (c.guns?.[weapon] ?? 0) : Math.max(0, ...Object.values(c.guns ?? {}))) : (c[r.stat] ?? 0);
 export const REWARD_BY_ID: Record<string, Reward> = Object.fromEntries(REWARDS.map((r) => [r.id, r]));
 
 /** Ziele, die es nur mit Konto im Online-Ranked gibt */
 export const onlineOnly = (r: Reward) => r.stat === 'peak' || r.stat === 'seasons' || r.stat === 'bestSeason';
 
-/** Gegenstände aus Kisten muss man besitzen; alles andere ohne Eintrag in REWARDS ist frei */
-export const unlocked = (id: string, c: Career) => {
+/** Gegenstände aus Kisten muss man besitzen; alles andere ohne Eintrag in REWARDS ist frei. Mit `weapon` gilt es für diese Waffe */
+export const unlocked = (id: string, c: Career, weapon?: string) => {
   if (itemOf(id)) return !!c.items?.includes(id);
   const r = Object.hasOwn(REWARD_BY_ID, id) ? REWARD_BY_ID[id] : undefined;
-  return !r || c[r.stat] >= r.need;
+  return !r || rewardAt(r, c, weapon) >= r.need;
 };
-export const unlockedIds = (c: Career) => REWARDS.filter((r) => c[r.stat] >= r.need).map((r) => r.id);
+export const unlockedIds = (c: Career) => REWARDS.filter((r) => rewardAt(r, c) >= r.need).map((r) => r.id);
 /** Neu hinzugekommen zwischen zwei Ständen */
 export const newUnlocks = (before: Career, after: Career) => {
   const had = new Set(unlockedIds(before));
@@ -80,7 +98,7 @@ export const newUnlocks = (before: Career, after: Career) => {
 };
 
 /** Entfernt Skins, die (noch) nicht freigeschaltet sind */
-export const ownedSkins = (skins: Record<string, string>, c: Career) => Object.fromEntries(Object.entries(skins).filter(([, s]) => unlocked(s, c)));
+export const ownedSkins = (skins: Record<string, string>, c: Career) => Object.fromEntries(Object.entries(skins).filter(([w, s]) => unlocked(s, c, w)));
 /** Handschuhe und Kleidung, soweit man sie besitzt */
 export const ownedWear = (v: unknown, c: Career): Wear => Object.fromEntries(Object.entries(sanitizeWear(v)).filter(([, id]) => unlocked(id, c)));
 /** Gültiger und freigeschalteter Rahmen, sonst undefined */

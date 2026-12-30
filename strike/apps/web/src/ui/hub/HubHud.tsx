@@ -1,13 +1,17 @@
-import type { ReactNode } from 'react';
-import { EMOTES, EMOTE_NAMES } from '@strike/shared';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { CAST, chapterOf, EMOTES, EMOTE_NAMES, knows, PERSON } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import type { HubRun, HubView } from '../../game/hubPlay';
 import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { useSettings } from '../../settings';
-import { Wordmark } from '../brand';
+import { rauschen, speaking } from '../../game/audio/speech';
+import { useFile } from '../../dossier';
+import { Button } from '../common';
+import { LoadingScreen } from '../LoadingScreen';
+import { PersonSheet } from '../Person';
 import { useFriendCount } from '../Friends';
-import { Chat, ConnBanner, LoadBar, PerfNet, useTicker } from '../hud/Hud';
+import { Chat, ConnBanner, PerfNet, useTicker } from '../hud/Hud';
 import { Minimap } from '../hud/Minimap';
 import { IdleWarning } from '../hud/Vote';
 
@@ -25,13 +29,7 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
   const free = hub && !loading && !hub.open && !menu;
   return (
     <div className="hud hub-hud" data-testid="hub">
-      {loading && (
-        <div className="loading hub-loading" data-testid="loading">
-          <Wordmark big />
-          <LoadBar game={game} />
-          <div>SIGNAL BAY wird geladen …</div>
-        </div>
-      )}
+      {loading && <LoadingScreen game={game} />}
       {free && (
         <>
           <div className="tl">
@@ -51,6 +49,8 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
           <Keys />
         </>
       )}
+      {!loading && hub?.talk && <Talk game={game} who={hub.talk} />}
+      {!loading && <Life game={game} />}
       <Chat game={game} />
       <IdleWarning game={game} />
       <PerfNet game={game} />
@@ -63,7 +63,18 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
 /** Station, vor der man steht */
 function Prompt({ hub }: { hub: HubView }) {
   const keys = useSettings().keys;
-  const s = hub.at;
+  const s = hub.at,
+    p = hub.who ? PERSON[hub.who] : null;
+  if (p)
+    return (
+      <div className="hub-prompt" key={p.id} style={{ ['--c' as string]: p.color }} data-testid="hub-prompt">
+        <kbd>{keyLabel(keys.use)}</kbd>
+        <div>
+          <b>Mit {p.name} reden</b>
+          <span>{p.job}</span>
+        </div>
+      </div>
+    );
   if (!s) return null;
   return (
     <div className="hub-prompt" key={s.id} style={{ ['--c' as string]: cssColor(s.color) }} data-testid="hub-prompt">
@@ -122,4 +133,53 @@ function Keys() {
       ))}
     </div>
   );
+}
+
+/** Gespräch mit einer Person: die Kamera steht vor ihr, rechts ihre Geschichte und ihr Auftrag */
+function Talk({ game, who }: { game: Game; who: string }) {
+  const f = useFile(),
+    has = who in f.file.jobs,
+    keys = useSettings().keys;
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' && (e.code !== keys.use || e.repeat)) return;
+      e.preventDefault();
+      game.hubTalk(null);
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [game, keys.use]);
+  // Angenommen: Nicken. Zurückgegeben: Kopfschütteln.
+  const was = useRef(has);
+  useEffect(() => {
+    if (was.current !== has) game.folkEmote(who, has ? 'yes' : 'no');
+    was.current = has;
+  }, [game, who, has]);
+  return (
+    <aside className="hub-talk" data-testid="hub-talk">
+      <PersonSheet who={who} talk />
+      <Button onClick={() => game.hubTalk(null)} testId="talk-end">
+        <kbd>{keyLabel(keys.use)}</kbd> Weiter
+      </Button>
+    </aside>
+  );
+}
+
+/** Alltag auf der Insel: RAUSCHEN meldet sich ab und zu, und wer einen Auftrag für einen hat, trägt ein Zeichen über dem Kopf */
+function Life({ game }: { game: Game }) {
+  const { file } = useFile();
+  useEffect(() => game.offers(CAST.filter((p) => knows(file, p.id) && !(p.id in file.jobs) && chapterOf(file, p.id)).map((p) => p.id)), [game, file]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const again = (s: number) => {
+      timer = setTimeout(() => {
+        const free = !speaking() && !document.hidden && !game.hud.get().hub?.open && !game.hud.get().chatOpen;
+        if (free) rauschen('idle');
+        again(free ? 130 + Math.random() * 90 : 12);
+      }, s * 1000);
+    };
+    again(55 + Math.random() * 25);
+    return () => clearTimeout(timer);
+  }, [game]);
+  return null;
 }

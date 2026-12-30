@@ -1,6 +1,6 @@
 /** Erzeugt von tools/skins/shots.cjs: Lage der Vorschaubilder in assets/paint/items.webp */
 export const SHEET_COLS = 8;
-export const SHEET_ROWS = 13;
+export const SHEET_ROWS = 16;
 export const SHEET = [
   'p_digital', 'p_walnut', 'g_leather', 'o_dune', 'p_temper', 'p_seigaiha', 'g_twill', 'o_leaves',
   'p_damascus', 'g_serpent', 'p_bluesteel', 'g_koi', 'o_sakura', 'p_sakura', 'p_baroque', 'p_koi',
@@ -14,5 +14,8 @@ export const SHEET = [
   'p_flames', 'p_coldflame', 'g_lightning', 'o_neontiger', 'p_neontiger', 'p_lightning', 'p_aurora', 'p_raden',
   'p_synth', 'o_roseaurora', 'p_jelly', 'urban', 'desert', 'arctic', 'carbon', 'signal',
   'tiger', 'oxide', 'hive', 'r_operator', 'r_vanguard', 'r_spectre', 'r_apex', 'gold',
-  'hazard', 'nightwave', 'vintage', 'case_harbor', 'case_night', 'case_quarantine', 'case_gallery', 'case_storm',
+  'hazard', 'nightwave', 'vintage', 'l_carrier', 'l_tower', 'l_voice', 'l_signal', 'master',
+  's_kamin', 's_antenne', 's_wespe', 's_elster', 's_uhu', 's_amboss', 's_prisma', 's_bollwerk',
+  's_kutter', 's_hydrant', 's_polar', 's_rune', 'case_harbor', 'case_night', 'case_quarantine', 'case_gallery',
+  'case_storm',
 ];

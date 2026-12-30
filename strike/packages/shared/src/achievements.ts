@@ -1,5 +1,5 @@
 import { itemOf } from './items';
-import type { Career } from './rewards';
+import type { Career, CareerCount } from './rewards';
 import { RANK_TIERS } from './rating';
 
 /**
@@ -14,7 +14,7 @@ export interface Achievement {
   have: (c: Career) => number;
   need: number;
 }
-const stat = (k: Exclude<keyof Career, 'items'>) => (c: Career) => c[k];
+const stat = (k: CareerCount) => (c: Career) => c[k];
 const tier = (id: string) => RANK_TIERS.findIndex((t) => t.id === id) * 3;
 const items = (f: (rarity: string, kind: string) => boolean = () => true) => (c: Career) =>
   (c.items ?? []).filter((id) => {

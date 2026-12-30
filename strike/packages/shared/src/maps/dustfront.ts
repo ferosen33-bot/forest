@@ -71,7 +71,7 @@ export function buildDustfront() {
   b.def.gates = [
     {
       id: 'long',
-      name: 'Vorhang Long',
+      name: 'Vorhang Osttor',
       kind: 'veil',
       axis: 'x',
       a0: 50,
@@ -87,7 +87,7 @@ export function buildDustfront() {
     },
     {
       id: 'connector',
-      name: 'Vorhang Connector',
+      name: 'Vorhang im Gang',
       kind: 'veil',
       axis: 'z',
       a0: -22,
@@ -437,8 +437,8 @@ export function buildDustfront() {
   b.buyzone(2, -18, -60, 18, -46);
   // Obere Orte zuerst (gleiche Grundfläche wie die Straße darunter)
   b.callout('A-Balkon', 38, -18.6, 46, -6, UP, 3);
-  b.callout('Long-Zimmer', 34, -6, 46, 2, UP, 3);
-  b.callout('Mid-Balkon', 3.2, 14, 18, 20, UP, 3);
+  b.callout('Eckzimmer', 34, -6, 46, 2, UP, 3);
+  b.callout('Mittelbalkon', 3.2, 14, 18, 20, UP, 3);
   b.callout('Karawanserei', 18, -8, 40, 36, UP, 3);
   b.callout('Torhaus', -12, -46, 12, -14.4, UP, 3);
   b.callout('B-Terrasse', -58, -15, -46, -4, UP, 3);
@@ -448,26 +448,26 @@ export function buildDustfront() {
   b.callout('Brunnenplatz', -10, 24, 10, 36);
   b.callout('Färberhof', -26, -6, -16, 8);
   b.callout('Stadttor', -5, -60, 5, -57);
-  b.callout('T-Spawn', -22, 44, 22, 60);
-  b.callout('CT-Spawn', -18, -60, 18, -46);
-  b.callout('Long Doors', 46, 8, 58, 16);
+  b.callout('RAVEN-Start', -22, 44, 22, 60);
+  b.callout('AEGIS-Start', -18, -60, 18, -46);
+  b.callout('Osttor', 46, 8, 58, 16);
   b.callout('A-Rampe', 46, -16, 58, -8);
-  b.callout('Long A', 46, -8, 58, 46);
+  b.callout('Oststraße', 46, -8, 58, 46);
   b.callout('Garage', 34, 18, 46, 26, 0, 3.9);
-  b.callout('Top Mid', -10, 22, 10, 44);
-  b.callout('Mid', -6, -24, 6, 22);
-  b.callout('Catwalk', 0, -16, 38, -8, 1.2);
+  b.callout('Brunnenplatz Süd', -10, 22, 10, 44);
+  b.callout('Mitte', -6, -24, 6, 22);
+  b.callout('Mauergang', 0, -16, 38, -8, 1.2);
   b.callout('Treppenhaus', 8, -24, 28, 36);
-  b.callout('T-Ausgang A', 14, 36, 46, 46);
-  b.callout('T-Ausgang B', -32, 36, -14, 46);
+  b.callout('RAVEN-Ausgang A', 14, 36, 46, 46);
+  b.callout('RAVEN-Ausgang B', -32, 36, -14, 46);
   b.callout('Basar', -44, 8, -32, 46);
-  b.callout('B Lower', -44, -12, -32, 8);
-  b.callout('Connector', -30, -22, -6, -16);
+  b.callout('Hinterhof B', -44, -12, -32, 8);
+  b.callout('Verbindungsgang', -30, -22, -6, -16);
   b.callout('Werkhof', -32, -6, -6, 8);
-  b.callout('CT-Mid', -6, -46, 6, -24);
-  b.callout('CT-Treppe', -12, -46, -8, -30);
-  b.callout('CT nach A', 18, -56, 36, -44);
-  b.callout('CT nach B', -34, -56, -18, -44);
+  b.callout('AEGIS-Mitte', -6, -46, 6, -24);
+  b.callout('AEGIS-Treppe', -12, -46, -8, -30);
+  b.callout('AEGIS nach A', 18, -56, 36, -44);
+  b.callout('AEGIS nach B', -34, -56, -18, -44);
 
   // --- Dekoration ---
   for (const [x, z] of [
