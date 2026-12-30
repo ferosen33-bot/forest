@@ -194,6 +194,9 @@ export interface LocalOptions {
   tier?: number;
 }
 
+/** So viele Ticks (halbe Sekunde) läuft ein lokales Match schon vor dem Ende des Ladens */
+export const HOLD_AFTER = 32;
+
 /**
  * Offline-Modus: Die identische autoritative Simulation läuft im Browser. Ohne Netzwerk, ohne andere Menschen –
  * im UI ausdrücklich als „Offline“ gekennzeichnet. Bots tragen das Präfix „BOT“.
@@ -214,6 +217,8 @@ export class LocalConnection implements GameConnection {
   private rec: LocalRecording | null = null;
   /** Basis im Artefakt: die Figuren der anderen, die die Seite gerade offen haben */
   private island: Island | null = null;
+  /** Hinter dem Ladebildschirm steht das Match still: Niemand verpasst die Vorbereitung, weil sein Rechner länger lädt */
+  private held: boolean;
 
   constructor(private readonly o: LocalOptions) {
     this.localSim = new Simulation({ night: o.mode === 'curfew' ? nightBook.get().next : undefined, tier: o.tier, mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
@@ -249,6 +254,16 @@ export class LocalConnection implements GameConnection {
     if (o.mode === 'hub' && roomPossible()) this.island = new Island(this.localSim, me.id);
     if (!o.benchmark && LocalRecording.wanted(this.localSim)) this.rec = new LocalRecording(this.localSim, this.label);
     this.recorded = !!this.rec;
+    // Auf der Insel sind andere unterwegs; der Leistungstest bleibt mit seinen alten Werten vergleichbar
+    this.held = o.mode !== 'hub' && !o.benchmark;
+  }
+
+  /** Die Karte steht, es kann losgehen */
+  ready() {
+    if (!this.held) return;
+    this.held = false;
+    this.acc = 0;
+    this.startedAt = Date.now();
   }
 
   setHandlers(h: ConnHandlers) {
@@ -334,6 +349,8 @@ export class LocalConnection implements GameConnection {
     this.acc += Math.min(dt, 0.25);
     let n = 0;
     while (this.acc >= TICK_DT && n < 8) {
+      // Ein kurzer Anlauf muss sein: Erst mit den Figuren im Bild lassen sich ihre Shader vorbereiten
+      if (this.held && this.localSim.tick >= HOLD_AFTER) break;
       this.localSim.step();
       this.island?.step();
       this.acc -= TICK_DT;
