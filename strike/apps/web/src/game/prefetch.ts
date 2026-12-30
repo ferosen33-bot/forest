@@ -24,7 +24,7 @@ export async function prefetchMap(id: string, mode: ModeId = 'casual') {
   await preloadProps(propsFor(map));
   await preloadFpHands();
   // einzeln: das Aufbereiten einer Figur hält die Seite kurz an
-  for (const f of map.mode === 'zombie' || map.curfew ? ZOMBIE_FIGURES : TEAM_FIGURES) {
+  for (const f of map.mode === 'zombie' || map.curfew || map.rig ? ZOMBIE_FIGURES : TEAM_FIGURES) {
     await pause();
     await preloadCharacters([f]);
   }

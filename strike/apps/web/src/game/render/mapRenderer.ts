@@ -46,6 +46,7 @@ import { PlanarReflection, dominantFloorY } from './reflection';
 import { harborWater, Sea, hazeUniforms, type HazeUniforms } from './sea';
 import { buildBay } from './bay';
 import { HubScene } from './hubScene';
+import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
 import { buildGlow, planGlow } from './nightGlow';
 import { buildFacades, NF_WALL, type FacadePane } from './facades';
@@ -709,6 +710,8 @@ export class MapRenderer {
   /** Basis: Meer, Bucht und Bauten (nur dort) */
   sea: Sea | null = null;
   hub: HubScene | null = null;
+  /** Bohrinsel im Sturm (nur dort) */
+  rig: RigScene | null = null;
   private hazeU: HazeUniforms | null = null;
 
   /** Himmelsfoto, sobald es geladen ist: Spiegelung im Meer und Dunst über der Küste */
@@ -719,6 +722,14 @@ export class MapRenderer {
     t.wrapS = THREE.RepeatWrapping;
     t.needsUpdate = true;
     this.hazeU.tSky.value = t;
+    this.hazeU.uSkyOn.value = 1;
+  }
+
+  /** Gerechneter Sturmhimmel (stormSky.ts): Rundumbild für die Spiegelung in der See */
+  setPanorama(rt: THREE.WebGLRenderTarget) {
+    this.disposables.push(rt);
+    if (!this.hazeU) return;
+    this.hazeU.tSky.value = rt.texture;
     this.hazeU.uSkyOn.value = 1;
   }
 
@@ -895,6 +906,7 @@ export class MapRenderer {
     this.disposables.push(v);
     this.group.add(v);
     v.useTiles();
+    if (this.map.rig && this.rain) v.setOpen((x, z) => heightAt(this.rain!.height, x, z));
     // Das feine Licht enthält die weichen Schatten am Wandfuß schon; der aufgemalte Verlauf bleibt nur als Ansatz
     if (v.tiles) this.group.traverse((o) => o.name === 'contactShadows' && (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uK.value = 0.35));
     this.group.remove(this.hemi);
@@ -1238,9 +1250,12 @@ export class MapRenderer {
     });
   }
 
+  /** Neuer Bausatz mit den Materialien dieser Karte */
+  readonly kit = () => new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
+
   /** nach dem Zusammenfassen: bewegliche Teile bleiben eigene Netze (Tore, Vorhänge, Bewässerung, Magnetbahn) */
   private buildMoving() {
-    const kit = () => new PlaceKit(atlasTheme(this.map.theme), this.quality.textures, this.quality.decorDetail);
+    const kit = this.kit;
     if (this.map.gates || this.map.mists || this.map.darks) {
       this.controls = new ControlsFx(this.map, kit);
       if (this.map.darks) this.darks = new DarkZones(this.map.darks, new CollisionWorld(this.map));
@@ -1254,6 +1269,14 @@ export class MapRenderer {
       this.group.add(this.hub.group);
       this.disposables.push(this.hub);
       this.animated.push(this.hub.animate);
+    }
+    if (this.map.rig) {
+      const T = this.theme;
+      this.hazeU = hazeUniforms(new THREE.Color(T.skyTop), new THREE.Color(T.skyHorizon), T.fogDensity * 0.55);
+      this.rig = new RigScene(this.map, { kit, haze: this.hazeU, sun: () => this.sun, detail: this.quality.decorDetail });
+      this.group.add(this.rig.group);
+      this.disposables.push(this.rig);
+      this.animated.push(this.rig.animate);
     }
     this.train = MonoTrain.of(this.map, kit);
     if (this.map.curfew) {
@@ -1331,7 +1354,8 @@ export class MapRenderer {
     // abgefaste Außenkanten ab mittlerer Effektstufe (bevel.ts)
     const solid = this.quality.decorDetail >= 0.5 ? new SolidIndex(this.map.brushes.filter((o) => o.style !== 'proxy')) : null;
     // deckungsgleiche Außenflächen verschiedener Blöcke auseinanderrücken, sonst flackern sie (declash.ts)
-    const shown = this.map.brushes.filter((b) => b.mat !== 'clip' && b.style !== 'proxy');
+    // Roste der Bohrinsel zeichnet rigScene.ts: dort sieht man hindurch
+    const shown = this.map.brushes.filter((b) => b.mat !== 'clip' && b.style !== 'proxy' && !(this.map.rig && b.mat === 'metal_grate'));
     const looks = (b: Brush) => (skins[b.mat] && isWall(b) ? undefined : `${b.mat}:${b.style ?? ''}:${brushColor(b).getHexString()}`);
     const sides = declash(shown.map((b) => ({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z], look: looks(b) })), 0.004);
     for (const [i, b] of shown.entries()) {
@@ -2328,7 +2352,7 @@ export class MapRenderer {
     if (T.rain) {
       this.rain = new Rain(this.map, this.quality.decorDetail);
       if (this.quality.reflections) {
-        this.reflection = new PlanarReflection(dominantFloorY((this.rain.heightTex.image as { data: Float32Array }).data));
+        this.reflection = new PlanarReflection(dominantFloorY((this.rain.heightTex.image as { data: Float32Array }).data.filter((y) => !this.map.rig || y !== this.rain!.height.base)));
         this.disposables.push(this.reflection);
       }
       WET_H.value = this.rain.heightTex;
@@ -2359,6 +2383,7 @@ export class MapRenderer {
       cz = (b.min.z + b.max.z) / 2;
     const half = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
     if (this.map.hub) return this.buildBay(this.map.hub.sea);
+    if (this.map.rig) return; // offene See (rigScene.ts)
     // Boden außerhalb der Spielfläche; innen ausgespart, damit Fluss- und Hafenbecken offen bleiben
     const shape = new THREE.Shape([new THREE.Vector2(-450, -450), new THREE.Vector2(450, -450), new THREE.Vector2(450, 450), new THREE.Vector2(-450, 450)]);
     const q = half - 0.4;

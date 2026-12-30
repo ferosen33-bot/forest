@@ -538,6 +538,22 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Fist Hitting Hand“ (413292) | Timmeh515 | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Roar.wav“ (410343) | waxsocks | CC0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „Footsteps in snow.wav“ (382275) | XiiiSamples | CC0 |
+| Bohrinsel: Sturmsee unter den Decks | „Wind-sea 03-091007.wav“ (82270) | ra_gun | CC0 |
+| Bohrinsel: Sturmsee unter den Decks | „Crashing Waves into Rocks 1“ (376799) | amholma | CC0 |
+| Bohrinsel: Hubschrauber | „helicopter1.wav“ (181071) | dwareing | CC0 |
+| Bohrinsel: Donner und Blitzeinschlag | „peal of thunder close“ (243778) | bastipictures | CC0 |
+| Bohrinsel: Donner und Blitzeinschlag | „Thunder 1“ (253953) | Yoyodaman234 | CC0 |
+| Bohrinsel: Donner und Blitzeinschlag | „big_lightning_with_dc_spike_reverse.wav“ (22033) | Ionizing | CC0 |
+| Bohrinsel: Donner und Blitzeinschlag | „June Thunder 180601_1418 (2).wav“ (432163) | toiletrolltube | CC0 |
+| Bohrinsel: Fangarme und Vorarbeiter (Brüllen) | „Beast Roar from raw to finish.wav“ (326743) | cylon8472 | CC0 |
+| Bohrinsel: Fangarme und Vorarbeiter (Brüllen) | „Dino Hiss Dragon Roar“ (320345) | syrvive | CC0 |
+| Bohrinsel: Fangarme und Vorarbeiter (Brüllen) | „härg9.0.wav“ (202072) | harleto | CC0 |
+| Bohrinsel: Fangarme und Vorarbeiter (Brüllen) | „Deep Roar Burp.wav“ (345731) | noahpardo | CC0 |
+| Bohrinsel: Säure, Fangarme, Klettern (nasse Geräusche) | „splat2.ogg“ (361030) | gprosser | CC0 |
+| Bohrinsel: Säure, Fangarme, Klettern (nasse Geräusche) | „Squelch_4.wav“ (148972) | Adam_N | CC0 |
+| Bohrinsel: Säure, Fangarme, Klettern (nasse Geräusche) | „Eating Juicy Meat.wav“ (234237) | ProductionNow | CC0 |
+| Bohrinsel: Fangarm schlägt auf Stahl; Ankündigung des Bosses | „cemeterygate3.aif“ (399453) | celadon_noise | CC0 |
+| Bohrinsel: Strom (Kettenblitz) | „Electricity 1“ (341609) | PureAudioNinja | CC0 |
 
 Aufbereitet mit `tools/assets/prepare_sounds.py` (48 kHz): Nahaufnahme, tiefer gestimmter Körper, die Mitteldistanz-Aufnahme
 derselben Waffe mit ihrem echten Nachhall und ein Verschlussgeräusch werden zu Stereo-Schüssen gemischt, dazu Fernvarianten;

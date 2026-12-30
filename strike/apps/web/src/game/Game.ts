@@ -64,6 +64,8 @@ import {
   type MapDef,
   type MaterialId,
   type NpcSnap,
+  NF,
+  UPGRADES,
   type PlayerSnap,
   reloadBetween,
   type ReportReasonId,
@@ -105,7 +107,7 @@ import { audio, type CurfewSound } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { findEchoes } from './audio/echoes';
-import { mapEmitters } from './audio/emitters';
+import { EMITTER_RADIUS, mapEmitters, type Emitter } from './audio/emitters';
 import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { kickOf, Shock, ViewRecoil } from './recoil';
@@ -135,6 +137,7 @@ import { RenderSystem } from './render/renderSystem';
 import { gradeFor } from './render/grade';
 import { RAYS } from './render/rays';
 import { createEnvironment, createSky, horizonColor, loadSkyBackground, loadSkyEnvironment, nightSky } from './render/sky';
+import { bakeStormSky, createStormSky } from './render/stormSky';
 import { hasPhotoSky, lightSetup, skyKey } from './render/themes';
 import { installGiShaders, loadGi } from './render/gi/volume';
 import { onLateImages, setTextureDetail, whenLoaded } from './render/assets';
@@ -153,11 +156,16 @@ import { NadeTrainer } from './nadeTrainer';
 import { Tutorial, TUTORIAL_STEPS } from './tutorial';
 import { MvpStage } from './render/mvpStage';
 import { BLACKOUT } from './render/blackoutPass';
-import type { Torch } from './render/curfewFx';
+import { torchCones, type Torch } from './render/curfewFx';
+import { ShiftFx } from './render/shiftFx';
+import { Blackout, blackoutLevel } from './render/blackoutPass';
+import { FLASH } from './render/stormFlash';
 import { Xray, type XrayKind } from './render/xray';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
 const _nade = new THREE.Vector3();
+/** Aussehen der Horde je Art (ZOMBIE_TYPES) */
+const NPC_LOOK: CharKind[] = ['zombie', 'zombie_fast', 'zombie_heavy', 'zombie_spit', 'zombie_burst', 'zombie_boss'];
 /** Farbe der Infizierten in Listen und Einblendungen */
 const INFECTED = '#8aff4d';
 const _head = new THREE.Vector3();
@@ -617,11 +625,11 @@ export class Game {
     );
     const theme = themeFor(map);
     // Raumklang je Umgebung (Nachhallzeit s, Helligkeit)
-    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45], garden: [1.4, 0.5], harbor: [1.2, 0.35] };
+    const REVERB: Record<string, [number, number]> = { desert: [1.1, 0.6], industrial: [2.0, 0.45], neon: [1.6, 0.5], arctic: [0.8, 0.3], training: [1.3, 0.5], outbreak: [1.7, 0.45], garden: [1.4, 0.5], harbor: [1.2, 0.35], ocean: [1.5, 0.55] };
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
-    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : [])], !!(map.gates || map.mists || map.darks), !!map.curfew);
+    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : []), ...(map.rig ? [this.rotor] : [])], !!(map.gates || map.mists || map.darks), !!map.curfew, !!map.rig);
     this.ambEnc = -1;
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
@@ -651,6 +659,12 @@ export class Game {
           this.scene.environmentIntensity = lightSetup(map).envIntensity;
         })
         .catch(() => undefined);
+    } else if (mapR.rig) {
+      this.scene.add(createStormSky(theme, mapR.rig.flare));
+      const sky = bakeStormSky(this.rs.renderer, theme, mapR.rig.flare);
+      mapR.setPanorama(sky.panorama);
+      this.scene.environment = sky.env;
+      this.scene.environmentIntensity = lightSetup(map).envIntensity;
     } else {
       this.scene.add(Object.assign(createSky(theme), { name: 'sky' }));
       this.scene.environment = createEnvironment(this.rs.renderer, theme);
@@ -681,7 +695,13 @@ export class Game {
     this.effects.smokes.setLight(map.theme, this.mapR.sunDirection, this.mapR.sun, this.scene.fog);
     this.rs.setSmokes(this.effects.smokes);
     this.rs.setDarks(this.mapR.darks);
-    this.rs.setBlackout(this.mapR.curfew?.blackout ?? null);
+    if (map.rig) {
+      const rig = this.mapR.rig!;
+      this.shift = new ShiftFx(map, { kit: this.mapR.kit, effects: () => this.effects, rig, sound: (k, p) => audio.shift(k, p) });
+      this.scene.add(this.shift.group);
+      rig.onThunder = (k, dist, at) => audio.thunder(k, dist, at);
+    }
+    this.rs.setBlackout(this.mapR.curfew?.blackout ?? (map.rig ? this.outage : null));
     this.effects.smokes.lightAt = (p, tint) => (this.mapR?.gi ? this.mapR.gi.level(p, tint) : (tint.set(0xffffff), 1));
     // Rauch-Shader schon beim Laden übersetzen, sonst ruckelt die erste Rauchgranate
     if (this.world && map.spawns[1][0]) this.effects.smokes.warm(this.world, map.spawns[1][0].pos, performance.now() / 1000);
@@ -717,7 +737,7 @@ export class Game {
     // Ladebildschirm erst ausblenden, wenn Texturen, Himmel und Modelle geladen sind
     setWeaponDetail(s.profile !== 'competitive');
     void preloadWeaponModels();
-    const horde = map.mode === 'zombie' || !!map.curfew;
+    const horde = map.mode === 'zombie' || !!map.curfew || !!map.rig;
     void preloadCharacters(horde ? ZOMBIE_FIGURES : TEAM_FIGURES);
     if (map.hub) void preloadEmotes();
     else void preloadFpHands();
@@ -793,6 +813,7 @@ export class Game {
       this.mapR?.curfew?.sync(s.cf);
       if (s.cf && s.cf.s !== this.curfewStage) this.onCurfewStage(s.cf.s);
     }
+    this.shift?.sync(s.sf, s.r.sf ?? null);
     this.pred.pid = this.you;
     this.pred.setBodies(this.bodiesOf(s));
     this.pred.reconcile(s.me, s.ack);
@@ -839,7 +860,7 @@ export class Game {
       npcSeen.add(n[0]);
       let v = this.npcs.get(n[0]);
       if (!v) {
-        const kind: CharKind = n[1] === 1 ? 'zombie_fast' : n[1] === 2 ? 'zombie_heavy' : 'zombie';
+        const kind = NPC_LOOK[n[1]] ?? 'zombie';
         const model = new CharacterModel(kind, ZOMBIE_TYPES[n[1]]?.scale ?? 1, n[0]);
         this.equip(model, -n[0]);
         this.scene.add(model.root);
@@ -1003,7 +1024,7 @@ export class Game {
 
   /** Modus mit Infizierten (Zombie Escape, SPERRSTUNDE): Überlebende gegen Zombies statt RAVEN gegen AEGIS */
   private get horde() {
-    return this.info?.mode === 'zombie' || this.info?.mode === 'curfew';
+    return this.info?.mode === 'zombie' || this.info?.mode === 'curfew' || this.info?.mode === 'shift';
   }
   /** SPERRSTUNDE: Trupp eines Spielers, sonst undefined */
   private squadOf(id: number): number | undefined {
@@ -1357,6 +1378,9 @@ export class Game {
             this.hud.patch({ center: { text: 'Du bist wieder ein Mensch', sub: 'Schnapp dir Beute und schaff es in den Zug.', t: now, color: '#ffd166' } });
             audio.curfewCue('rise');
           } else if (this.squadOf(e.v) === this.squadOf(this.you)) this.pushChat({ text: `${this.name(e.v)} ist wieder ein Mensch`, kind: 'info' });
+          break;
+        case 'fx':
+          this.onShiftFx(e);
           break;
         case 'act':
           this.onCurfewAct(e, now);
@@ -2186,6 +2210,74 @@ export class Game {
     L.fresh = false;
   }
 
+  // ------------------------------------------------------------------ LETZTE SCHICHT
+
+  private shift: ShiftFx | null = null;
+  /** Sturmwarnung „Stromausfall“: nur Lampen, Blitze und was von selbst leuchtet */
+  private readonly outage = new Blackout();
+  private outageAt = -1;
+  private readonly rotor: Emitter = { kind: 'rotor', pos: { x: 0, y: 0, z: 0 }, radius: EMITTER_RADIUS.rotor, gain: 1.5, seed: 0.5, moving: true, off: true, ref: 14 };
+  private get shiftInfo() {
+    return this.lastSnap?.r.sf;
+  }
+
+  /** Brennen, Lähmung, Zündung und Staub der Horde */
+  private npcState(model: CharacterModel, s: NpcSnap, dt: number) {
+    const f = s[8] ?? 0,
+      at = model.root.position,
+      h = model.scale,
+      fx = this.effects!;
+    if (s[1] === 3 || s[1] === 4) model.swell(f & NF.FUSE ? 1 : s[1] === 3 && s[6] === 1 ? 0.6 : 0);
+    if (s[6] === 2 || !f || at.distanceTo(this.camera.position) > 45) return;
+    if (f & NF.BURN && Math.random() < dt * 34)
+      fx.puff({ x: at.x + (Math.random() - 0.5) * 0.4, y: at.y + 0.3 + Math.random() * 1.2 * h, z: at.z + (Math.random() - 0.5) * 0.4 }, { color: Math.random() < 0.4 ? 0xffc46a : 0xff6a1c, size: 0.34 * h, life: 0.42, alpha: 0.7, rise: 1.7, spread: 0.25, gravity: -1.4, glow: true });
+    if (f & NF.STUN && Math.random() < dt * 14) fx.sparksAt({ x: at.x + (Math.random() - 0.5) * 0.5, y: at.y + (0.7 + Math.random()) * h, z: at.z + (Math.random() - 0.5) * 0.5 }, 2, 0, 2, 0);
+    if (f & NF.CHARGE && Math.random() < dt * 40) fx.puff({ x: at.x, y: at.y + 0.2, z: at.z }, { color: 0xaeb8bc, size: 0.9, life: 0.7, alpha: 0.35, rise: 0.7, spread: 1.3 });
+  }
+
+  private onShiftFx(e: Extract<SimEvent, { e: 'fx' }>) {
+    const at = { x: e.a[0], y: e.a[1], z: e.a[2] },
+      eye = this.camera.position,
+      d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+    this.shift?.event(e.k, e.a, e.b, e.r ?? 1, eye);
+    const jolt = (reach: number, k: number) => (this.shake = Math.min(2, Math.max(this.shake, k * Math.max(0, 1 - d / reach))));
+    if (e.k === 'slam') jolt(26, 1.6);
+    else if (e.k === 'blast') jolt(14, 1);
+    else if (e.k === 'bolt') jolt(24, 1.3);
+    else if (e.k === 'sever') jolt(30, 1);
+    else if (e.k === 'roar') jolt(e.r && e.r >= 1 ? 40 : 90, 0.9);
+    if (e.k === 'up') {
+      if (e.p === this.you) audio.shiftCue('pick', Math.max(0, Math.min(2, Math.round(e.r ?? 0))));
+    } else audio.shift(e.k, at, e.p === this.you);
+  }
+
+  private updateShift(dt: number, now: number) {
+    const fx = this.shift;
+    if (!fx || !this.world) return;
+    const info = this.shiftInfo,
+      eye = this.camera.position;
+    let boss: THREE.Vector3 | null = null;
+    for (const n of this.npcs.values()) if (n.buf.at(-1)?.s[1] === 5) boss = n.model.root.position;
+    const drone = !!info?.up.some(([i]) => UPGRADES[i]?.id === 'drone') && this.viewId === null && !!this.pred?.alive;
+    fx.update(dt, now, this.curfewTick(), { eye, yaw: this.input.yaw, drone }, boss, info?.st === 'end');
+    this.rotor.off = !fx.heliAt;
+    if (fx.heliAt) Object.assign(this.rotor.pos, { x: fx.heliAt.x, y: fx.heliAt.y, z: fx.heliAt.z });
+    // Sturmwarnung „Stromausfall“
+    const off = info?.storm === 'dark' && (info.st === 'wave' || info.st === 'boss');
+    if (off && this.outageAt < 0) this.outageAt = now;
+    else if (!off) this.outageAt = -1;
+    const b = this.outage,
+      want = off ? blackoutLevel(now - this.outageAt) : 0;
+    b.level = want > 0 ? Math.max(0.02, want * (1 - Math.min(0.85, FLASH.w))) : 0;
+    if (b.level) {
+      this.torches.length = 0;
+      this.collectTorches(this.torches, true);
+      b.cones = [];
+      torchCones(b.cones, this.torches, eye, (p) => this.world!.lineOfSight(eye, p));
+      b.spots = this.effects!.brightSpots();
+    }
+  }
+
   // ------------------------------------------------------------------ SPERRSTUNDE
 
   /** Sitzt jemand im letzten Zug? */
@@ -2209,6 +2301,29 @@ export class Game {
     return id !== null && ((this.lastSnap?.pl.find((p) => p[0] === id)?.[7] ?? 0) & PF.LIGHT) !== 0;
   }
   private readonly torches: Torch[] = [];
+  /** Alle Taschenlampen im Bild; `all` = jeder hat eine an (Bohrinsel ohne Strom) */
+  private collectTorches(T: Torch[], all: boolean) {
+    const world = this.world!,
+      cam = this.camera;
+    const lamp = (x: number, y: number, z: number, yaw: number, pitch: number, own: boolean) => {
+      const cp = Math.cos(pitch);
+      const h = own ? null : world.raycast({ x, y, z }, { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp }, BLACKOUT.reach);
+      T.push({ p: { x, y, z }, yaw, pitch, own, wall: h ? h.t : BLACKOUT.reach });
+    };
+    if (all ? this.viewId !== null || this.pred?.alive : this.torchOn) {
+      // unter dem Lauf, ein Stück rechts der Augen: So wirft Deckung sichtbare Kanten
+      const p = _nade.set(0.16, -0.14, -0.1).applyQuaternion(cam.quaternion).add(cam.position);
+      cam.getWorldDirection(tmpV);
+      lamp(p.x, p.y, p.z, Math.atan2(-tmpV.x, -tmpV.z), Math.asin(Math.max(-1, Math.min(1, tmpV.y))), true);
+    }
+    for (const r of this.remotes.values()) {
+      const l = r.last;
+      if (!l || r.id === this.viewId || !(l[7] & PF.ALIVE) || !(all || l[7] & PF.LIGHT) || !r.model?.root.visible) continue;
+      const s = Math.sin(l[4]),
+        c = Math.cos(l[4]);
+      lamp(l[1] + c * 0.14 - s * 0.42, l[2] + eyeHeight(l[6]) - 0.2, l[3] - s * 0.14 - c * 0.42, l[4], l[5], false);
+    }
+  }
 
   /** Behälter, Zug, Dunkelheit und alle Taschenlampen */
   private updateCurfew(dt: number, now: number) {
@@ -2218,27 +2333,7 @@ export class Game {
       eye = cam.position,
       T = this.torches;
     T.length = 0;
-    if (fx.blackout.level > 0) {
-      const world = this.world;
-      const lamp = (x: number, y: number, z: number, yaw: number, pitch: number, own: boolean) => {
-        const cp = Math.cos(pitch);
-        const h = own ? null : world.raycast({ x, y, z }, { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp }, BLACKOUT.reach);
-        T.push({ p: { x, y, z }, yaw, pitch, own, wall: h ? h.t : BLACKOUT.reach });
-      };
-      if (this.torchOn) {
-        // unter dem Lauf, ein Stück rechts der Augen: So wirft Deckung sichtbare Kanten
-        const p = _nade.set(0.16, -0.14, -0.1).applyQuaternion(cam.quaternion).add(eye);
-        cam.getWorldDirection(tmpV);
-        lamp(p.x, p.y, p.z, Math.atan2(-tmpV.x, -tmpV.z), Math.asin(Math.max(-1, Math.min(1, tmpV.y))), true);
-      }
-      for (const r of this.remotes.values()) {
-        const l = r.last;
-        if (!l || r.id === this.viewId || !(l[7] & PF.ALIVE) || !(l[7] & PF.LIGHT) || !r.model?.root.visible) continue;
-        const s = Math.sin(l[4]),
-          c = Math.cos(l[4]);
-        lamp(l[1] + c * 0.14 - s * 0.42, l[2] + eyeHeight(l[6]) - 0.2, l[3] - s * 0.14 - c * 0.42, l[4], l[5], false);
-      }
-    }
+    if (fx.blackout.level > 0) this.collectTorches(T, false);
     // Nachtwächter und Träger des Nachtauges leuchten, Thermit sprüht
     const lights = fx.blackout.level > 0 ? this.effects!.brightSpots() : [];
     if (fx.blackout.level > 0) {
@@ -2781,6 +2876,7 @@ export class Game {
     audio.setRinging(flash * 0.8);
     this.hud.patch({ flash });
     this.effects!.setPixelScale(this.canvas.clientHeight * this.rs.scale, this.camera.fov);
+    this.mapR!.rig?.resize(this.canvas.clientHeight * this.rs.scale, this.camera.fov);
   }
 
   // ------------------------------------------------------------------ Zuschauen
@@ -3208,6 +3304,7 @@ export class Game {
       n.attackT = Math.max(0, n.attackT - dt * 3);
       this.lodFor(n.model, x, y, z);
       n.model.update({ x, y, z, yaw: lerpAngle(A[5], B[5], f), pitch: 0, duck: 0, alive: B[6] !== 2, onGround: true, vx, vz, firing: false, reload: null, planting: false, weapon: null, attackAnim: n.attackT }, dt, nowS);
+      if (this.shift) this.npcState(n.model, B, dt);
       this.bloodPool(n.model, true);
     }
   }
@@ -3275,6 +3372,7 @@ export class Game {
     }
     this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), this.map?.gates ? this.walkers() : []);
     this.updateCurfew(dt, now);
+    this.updateShift(dt, now);
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     const dark = this.mapR!.darks;

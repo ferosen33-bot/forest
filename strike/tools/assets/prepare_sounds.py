@@ -1477,6 +1477,109 @@ def grp_curfew():
     return pack('fx_curfew', g, 1, 160)
 
 
+def grp_shift():
+    """LETZTE SCHICHT auf der Bohrinsel: Sturmsee, Gasflamme, Hubschrauber, Donner, Fangarme, Vorarbeiter, Verbesserungen"""
+    g = {}
+    steel = events(fsd(340583), 3, 0.8, gap=0.5, th=0.15)
+    T = lambda n: np.arange(n) / SR
+    shape = lambda n, *pts: np.interp(T(n), *zip(*pts))[:, None]
+
+    def mixed(parts, target, length, room=-13, kind='street', tail=0.4, ceil=0.85):
+        n = int(length * SR)
+        y = np.zeros((n, 1))
+        for x, t, a in parts:
+            add(y, norm(fade(mono(x), 0.0005, 0.02)), t, db(a))
+        return fade(master(mono(wet(y, kind, room)[:n]), target, ceil), 0.0005, length * tail)
+
+    # ---- Schleifen: schwere See unter den Decks, Fackel, schwebender Hubschrauber
+    L = 12.0
+    big = fsd(82270, 6.0, 6.0 + L + 1.6)
+    slap = pad(fsd(376799, 18.0, 23.5), int((L + 1.6) * SR))
+    y = norm(eq(big, (20, -14), (60, 0), (300, 1), (4000, 0), (24000, -10))) + 0.55 * np.roll(norm(eq(slap, (20, -20), (90, 0), (5000, 0), (24000, -10))), int(3.1 * SR), axis=0) + 0.4 * norm(lp(pitch(big, 0.62)[:len(big)], 220))
+    g['storm_loop'] = [master(seamless(y, L, 1.5), -19, 0.75)]
+    L = 6.0
+    chop = fsd(181071, 6.0, 6.0 + L + 1.2)
+    g['heli_loop'] = [master(seamless(norm(eq(chop, (20, -20), (50, 2), (400, 0), (2500, 4), (24000, -10))), L, 0.9), -15, 0.8)]
+    L = 5.0
+    gas = pitch(fsd(45650, 0.3, 4.6), 0.6)[:int((L + 1.2) * SR)]
+    n = len(gas)
+    rush = norm(eq(noise(n, 21, 1), (20, -30), (50, 0), (140, 2), (420, -6), (2500, -16), (24000, -40))) * (0.8 + 0.2 * np.sin(2 * np.pi * 7.3 * T(n)) * np.sin(2 * np.pi * 1.9 * T(n)))[:, None]
+    g['flare_loop'] = [master(seamless(norm(eq(gas, (20, -10), (120, 2), (1500, 0), (6000, -6), (24000, -30))) * 0.7 + rush, L, 0.9), -17, 0.75)]
+
+    # ---- Donner: naher Einschlag (Riss, Schlag, Grollen) und fernes Rollen
+    crack = lambda k: snapcrack(70 + k, 1900, 0.012)
+    near = [fsd(243778, 1.08, 5.9), fsd(253953, 0.88, 5.7)]
+    g['thunder_near'] = [mixed([(eq(near[k], (20, -6), (60, 2), (900, 3), (5000, 5), (24000, -4)), 0, 0), (crack(k), 0, -4), (crack(k + 2), 0.035, -8), (sub_boom(62, 24, 0.5, 2 * SR), 0.01, -3)], -11, 4.2, -10, 'field', 0.55, 0.89) for k in range(2)]
+    far = [fsd(22033, 0.5, 7.1), fsd(432163, 0.38, 6.8)]
+    g['thunder_far'] = [mixed([(lp(far[k], 900), 0, 0), (lp(pitch(far[1 - k], 0.7), 240), 0.2, -4)], -16, 5.6, -8, 'field', 0.6) for k in range(2)]
+
+    # ---- Fangarme: Wasser reißt auf, etwas Riesiges stöhnt; Schlag auf Stahl; abgetrennt
+    beast, dino, bull, deep = norm(fsd(326743, 0.38, 1.85)), norm(fsd(320345, 1.4, 5.0)), norm(fsd(202072, 0.6, 2.6)), norm(fsd(345731, 0.96, 1.6))
+    gush = norm(fsd(378262, 1.0, 2.4))
+    juicy = [fsd(361030, 0, 0.35), fsd(148972, 0, 0.5), fsd(234237, 2.5, 3.4), fsd(234237, 5.4, 6.2)]
+    n = int(2.2 * SR)
+    g['arm_rise'] = [mixed([(pitch(gush, 0.55), 0, 0), (lp(pitch(bull, 0.55), 900) * shape(len(pitch(bull, 0.55)), (0, 0.2), (0.6, 1), (3, 0.6)), 0.25, -3), (hp(gush, 1200), 0.1, -7), (noise(n, 40, 1) * shape(n, (0, 0), (0.15, 1), (2.2, 0)) * 0.2, 0.05, -15), (sub_boom(52, 26, 0.6, 2 * SR), 0.05, -4)], -14, 2.6, -8, 'field', 0.45)]
+    g['arm_hit'] = [mixed([(sub_boom(80 - 8 * k, 28, 0.3, SR), 0, 0), (lp(pitch(steel[k], 0.34), 1500), 0, -1), (pitch(steel[2 - k], 0.55), 0.015, -7), (pitch(juicy[0], 0.62), 0, -3), (pitch(gush, 0.9), 0.03, -8), (lp(pitch(fsd(399453, 0.2, 2.4), 0.7), 1200), 0.1, -13)], -11, 1.7, -8, 'street', 0.5, 0.89) for k in range(2)]
+    g['arm_cut'] = [mixed([(pitch(juicy[0], 0.7), 0, 0), (juicy[2], 0.05, -4), (np.tanh(1.8 * pitch(dino[int(1.7 * SR):], 0.9)), 0.03, -2), (lp(pitch(bull, 0.7), 1200), 0.05, -5), (pitch(gush, 0.6), 0.7, -5)], -13, 2.4, -8, 'field', 0.45)]
+
+    # ---- Vorarbeiter: Brüllen aus Tier, Stier und tiefer Kehle
+    def bellow(k):
+        n = int(2.0 * SR)
+        y = np.zeros((n, 1))
+        add(y, norm(pitch(beast, 0.66 + 0.07 * k)), 0, 1.0)
+        add(y, norm(lp(pitch(bull, 0.8 - 0.08 * k), 1500)), 0.02, 0.8)
+        add(y, norm(pitch(dino[int(1.6 * SR):int(3.2 * SR)], 0.62)), 0.04, 0.6)
+        add(y, norm(pitch(deep, 0.55)), 0.0, 0.5)
+        y = np.tanh(2.0 * norm(y)) * shape(n, (0, 0), (0.05, 1), (1.2, 0.8), (2.0, 0))
+        return fade(master(mono(wet(y, 'street', -7)[:n]), -12, 0.88), 0.001, 0.6)
+    g['boss_roar'] = [bellow(0), bellow(1)]
+
+    # ---- Säure: ausspucken, aufklatschen und zischen
+    fizz = lambda d, s: hp(noise(int(d * SR), s, 1), 3500) * (0.4 + 0.6 * (np.random.default_rng(s).random((int(d * SR) // 240 + 1, 1)).repeat(240, 0)[:int(d * SR)]) ** 3)
+    g['spit'] = [mixed([(pitch(juicy[1], 0.8 + 0.12 * k), 0, 0), (lp(pitch(deep, 1.3), 1800)[:int(0.35 * SR)], 0, -4)], -18, 0.5, -16, 'room', 0.4) for k in range(2)]
+    g['splat'] = [mixed([(pitch(juicy[0], 0.85 + 0.15 * k), 0, 0), (juicy[3][int(0.2 * k * SR):], 0.05, -9), (fizz(0.9, 50 + k) * np.exp(-T(int(0.9 * SR)) / 0.4)[:, None], 0.03, -7)], -17, 1.0, -14, 'room', 0.5) for k in range(2)]
+
+    # ---- Strom: Kettenblitz, Ansage eines Einschlags, Druckwelle, Feuerring
+    arc = norm(hp(fsd(341609, 0.05, 0.9), 700))
+    buzz = lambda n, f, s: np.sign(np.sin(2 * np.pi * f * T(n)))[:, None] * np.abs(noise(n, s, 1)) ** 0.5
+
+    def zap(k):
+        n = int(0.42 * SR)
+        e = np.exp(-T(n) / 0.09)[:, None]
+        return mixed([(snapcrack(90 + k, 2600, 0.004), 0, 0), (hp(buzz(n, 97 + 13 * k, 60 + k), 900) * e, 0, -4), (pitch(arc, 0.9 + 0.12 * k)[:n] * e, 0, -3), (sub_boom(140, 60, 0.05, 9600), 0, -7)], -15, 0.5, -13, 'room', 0.5)
+    g['zap'] = [zap(k) for k in range(3)]
+    n = int(1.6 * SR)
+    rise = np.cumsum(np.interp(T(n), (0, 1.5, 1.6), (180, 920, 960))) / SR * 2 * np.pi
+    g['bolt_warn'] = [fade(master(mono(wet((norm(pad(pitch(arc, 0.8), n)) * 0.0 + norm(hp(buzz(n, 100, 77), 800)) * 0.6 + 0.35 * np.sin(rise)[:, None]) * shape(n, (0, 0), (0.2, 0.35), (1.45, 1), (1.6, 0)), 'street', -12)[:n]), -19, 0.7), 0.005, 0.05)]
+    g['wave_ring'] = [mixed([(sub_boom(120, 34, 0.22, SR), 0, 0), (lp(noise(int(0.6 * SR), 81, 1), 1200) * np.exp(-T(int(0.6 * SR)) / 0.16)[:, None], 0, -5), (hp(buzz(int(0.3 * SR), 88, 82), 700) * np.exp(-T(int(0.3 * SR)) / 0.08)[:, None], 0, -8)], -14, 1.1, -8, 'street', 0.5)]
+    burst = pitch(fsd(45650, 0.3, 2.4), 1.1)
+    g['fire_ring'] = [mixed([(burst * shape(len(burst), (0, 0), (0.05, 1), (0.5, 0.7), (1.2, 0)), 0, 0), (lp(noise(int(0.9 * SR), 83, 1), 500) * shape(int(0.9 * SR), (0, 0), (0.06, 1), (0.9, 0)), 0, -4), (sub_boom(90, 38, 0.2, SR), 0, -3)], -14, 1.2, -10, 'street', 0.5)]
+    # Hand am Geländer: nasser Griff auf Rohr
+    g['climb'] = [mixed([(lp(pitch(steel[k], 0.75), 2600), 0.02, 0), (pitch(juicy[1], 0.9 + 0.2 * k), 0, -4), (hp(gush, 1500)[:int(0.4 * SR)], 0.05, -12)], -18, 0.7, -12, 'street', 0.5) for k in range(2)]
+    # Drohne: helles, trockenes Knallen
+    g['drone_shot'] = [mixed([(snapcrack(120 + k, 3300, 0.003), 0, 0), (sub_boom(420, 160, 0.02, 4800), 0, -5), (hp(pitch(steel[k], 2.6), 3000)[:int(0.06 * SR)], 0.004, -12)], -19, 0.16, -18, 'room', 0.6) for k in range(2)]
+
+    # ---- Oberfläche: Karten, Wahl je Seltenheit, Schichtsirene, geschafft, Boss, Einsatz, aufgeholfen
+    cel, glo = norm(fsd(413761, 0.0, 4.0)), norm(fsd(348911, 0.0, 2.2))
+    tone = lambda f, d: pitch(cel, f / 277.2)[:int(d * SR)]
+    star = lambda f, d: pitch(glo, f / 2095)[:int(d * SR)]
+    cloth = [fsd(208689, a, a + 0.3) for a in (6.3, 11.3)]
+    whip = lambda s: hp(noise(int(0.14 * SR), s, 1), 1200) * shape(int(0.14 * SR), (0, 0), (0.06, 1), (0.14, 0))
+    g['cards'] = [mixed([p for j in range(3) for p in ((whip(130 + j), 0.16 * j, -4), (lp(pitch(steel[j], 1.7), 5000)[:int(0.12 * SR)], 0.1 + 0.16 * j, -7), (tone((293.7, 440.0, 587.3)[j], 0.8), 0.1 + 0.16 * j, -5))], -19, 1.2, -14, 'room', 0.5)]
+    steps = ((440.0, 659.3), (392.0, 587.3, 784.0, 987.8), (293.7, 440.0, 587.3, 740.0, 1174.7, 1480.0))
+    g['pick'] = [mixed([(sub_boom(96, 44, 0.16, SR), 0, -3 + k), (pitch(steel[k], 0.9), 0, -11)] + [(tone(f, 1.5), 0.05 + 0.06 * j, -1 - 0.6 * j) for j, f in enumerate(steps[k])] + [(star(steps[k][-1] * 2, 1.2), 0.06 * len(steps[k]), -11 + 2 * k)], -18 + k, 1.7, -11, 'room', 0.5) for k in range(3)]
+    n = int(2.6 * SR)
+    f = np.interp(T(n), (0, 0.5, 2.0, 2.6), (170, 311, 311, 200))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    horn = np.tanh(2.2 * sum(a * np.sin(m * ph + 0.7 * m) + 0.5 * a * np.sin(1.006 * m * ph) for m, a in ((1, 1), (2, 0.7), (3, 0.5), (5, 0.25), (7, 0.12))))[:, None]
+    g['shift_horn'] = [fade(master(mono(wet(eq(horn, (20, -40), (150, -2), (700, 3), (2500, 0), (6000, -14), (24000, -50)) * shape(n, (0, 0), (0.12, 1), (2.0, 1), (2.55, 0)), 'field', -3)[:n]), -16, 0.85), 0.001, 0.6)]
+    g['shift_clear'] = [mixed([(sub_boom(80, 40, 0.3, SR), 0, -3)] + [(tone(f, 1.7), t, a) for f, t, a in ((220.0, 0, 0), (329.6, 0, -2), (440.0, 0.16, 0), (554.4, 0.32, 0), (659.3, 0.48, 0))] + [(star(2637, 1), 0.5, -12)], -18, 2.2, -9, 'room', 0.5)]
+    g['boss_cue'] = [mixed([(sub_boom(58, 24, 0.8, 2 * SR), 0, 0), (sub_boom(58, 24, 0.8, 2 * SR), 0.62, -1), (lp(pitch(steel[0], 0.25), 700), 0, -3), (lp(pitch(steel[1], 0.23), 700), 0.62, -4), (lp(pitch(fsd(399453, 0.0, 3.2), 0.45), 700), 0.1, -7), (tone(116.5, 2.5), 0, -7), (tone(123.5, 2.5), 0.62, -7)], -14, 3.0, -6, 'street', 0.5)]
+    g['task_cue'] = [mixed([(tone(587.3, 0.8), 0, 0), (tone(880.0, 0.8), 0.1, -1), (hp(pitch(steel[1], 1.2), 900), 0, -8)], -18, 1.0, -13, 'room', 0.5)]
+    g['raise'] = [mixed([(lp(cloth[0], 6000), 0, -6), (sub_boom(70, 42, 0.08, SR // 3), 0.1, 0), (sub_boom(78, 46, 0.08, SR // 3), 0.42, 0), (tone(440.0, 1), 0.42, -4), (tone(659.3, 1), 0.5, -4)], -18, 1.4, -12, 'room', 0.5)]
+    return pack('fx_shift', g, 1, 160)
+
+
 def grp_step(surf):
     """je Untergrund acht Schritte: Aufnahme + tiefer Fersenanteil, einheitliche Lautheit"""
     F = 'fantozzis-footsteps-grasssand-stone/Fantozzi-footsteps_x/Fantozzi-footsteps/flac/Fantozzi-'
@@ -1515,7 +1618,7 @@ def grp_step(surf):
 def job(a):
     global LIB, OGA, FSD
     LIB, OGA, FSD, kind, arg = a
-    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub, 'case': grp_case, 'curfew': grp_curfew}[kind]()
+    return kind, {'gun': gun, 'step': grp_step}[kind](arg) if arg else {'weapon': grp_weapon, 'impact': grp_impact, 'world': grp_world, 'ui': grp_ui, 'creature': grp_creature, 'event': grp_event, 'controls': grp_controls, 'garden': grp_garden, 'hub': grp_hub, 'case': grp_case, 'curfew': grp_curfew, 'shift': grp_shift}[kind]()
 
 
 def main():
@@ -1524,7 +1627,7 @@ def main():
         sys.exit(1)
     paths = sys.argv[1:4]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
-    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub', 'case', 'curfew')]
+    jobs = [(*paths, k, None) for k in ('world', 'weapon', 'impact', 'ui', 'creature', 'event', 'controls', 'garden', 'hub', 'case', 'curfew', 'shift')]
     jobs += [(*paths, 'gun', i) for i in GUNS] + [(*paths, 'step', s) for s in ('stone', 'tile', 'dirt', 'snow', 'metal', 'wood')]
     man = {'guns': {}, 'clips': {}, 'steps': {}}
     if only:

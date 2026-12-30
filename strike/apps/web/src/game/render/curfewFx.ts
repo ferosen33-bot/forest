@@ -28,6 +28,29 @@ export interface Torch {
   wall: number;
 }
 
+function beam(out: Cone[], p: V3, x: number, y: number, z: number, r: number, k: number, inner: number, outer: number, halo: number) {
+  const c = BLACKOUT.torch;
+  out.push({ p: new THREE.Vector3(p.x, p.y, p.z), d: new THREE.Vector3(x, y, z).normalize(), r, c: [c[0] * k, c[1] * k, c[2] * k], inner: Math.cos((inner * Math.PI) / 180), outer: Math.cos((outer * Math.PI) / 180), halo });
+}
+/** Wie stark blendet eine Lampe, die nach (x, z) leuchtet? */
+function glare(eye: THREE.Vector3, p: V3, x: number, z: number, sees: (p: V3) => boolean): number {
+  const dx = eye.x - p.x,
+    dz = eye.z - p.z,
+    l = Math.hypot(dx, dz) || 1;
+  const c = (dx * x + dz * z) / l / (Math.hypot(x, z) || 1);
+  if (c < 0.15 || l > 60 || !sees(p)) return 0;
+  return Math.pow(c, 5) * 0.9 + 0.06;
+}
+/** Taschenlampen als Lichtkegel: die eigene zuerst, dann die nächsten, bis kein Platz mehr ist */
+export function torchCones(out: Cone[], torches: Torch[], eye: THREE.Vector3, sees: (p: V3) => boolean) {
+  const near = [...torches].sort((p, q) => +q.own - +p.own || Math.hypot(p.p.x - eye.x, p.p.z - eye.z) - Math.hypot(q.p.x - eye.x, q.p.z - eye.z));
+  for (const t of near.slice(0, BLACKOUT.cones - out.length)) {
+    const cp = Math.cos(t.pitch),
+      d = { x: -Math.sin(t.yaw) * cp, y: Math.sin(t.pitch), z: -Math.cos(t.yaw) * cp };
+    beam(out, t.p, d.x, d.y, d.z, t.own ? BLACKOUT.reach : Math.min(BLACKOUT.reach, t.wall + 0.7), t.own ? 2.1 : 1.6, BLACKOUT.inner, BLACKOUT.outer, t.own ? 0 : glare(eye, t.p, d.x, d.z, sees));
+  }
+}
+
 /** Beschriftungen: ein Bild für alle Tafeln dieses Modus */
 const SIGNS: Record<string, [x: number, y: number, w: number, h: number]> = { ziel: [0, 0, 1024, 150], gleis: [0, 160, 1024, 190], warn: [0, 360, 512, 150], case: [520, 360, 504, 150] };
 let sheet: THREE.CanvasTexture | null = null;
@@ -701,7 +724,7 @@ export class CurfewFx {
       b.keep.max.set(x + train.length / 2 + 0.1, 3.06, train.z + train.half + 0.06);
       for (const d of [-7.4, -2.6, 2.6, 7.4]) spots.push({ p: { x: x + d, y: 1.9, z: train.z + train.side * 1.5 }, r: 3.6, c: [0.62, 0.52, 0.38] });
       spots.push({ p: { x, y: 1.9, z: train.z - train.side * 1.5 }, r: 3.6, c: [0.4, 0.34, 0.26] });
-      if (s?.z?.[0] !== 2) this.beam(b.cones, { x: x + train.length / 2 + 0.05, y: 0.86, z: train.z }, 1, -0.02, 0, 34, 2.4, 11, 34, this.glare(eye, { x: x + train.length / 2 + 0.1, y: 0.86, z: train.z }, 1, 0, sees) * 1.4);
+      if (s?.z?.[0] !== 2) beam(b.cones, { x: x + train.length / 2 + 0.05, y: 0.86, z: train.z }, 1, -0.02, 0, 34, 2.4, 11, 34, glare(eye, { x: x + train.length / 2 + 0.1, y: 0.86, z: train.z }, 1, 0, sees) * 1.4);
     } else b.keep.makeEmpty();
     if (calling) spots.push({ p: this.beacon.position, r: 5, c: [1.0, 0.42, 0.1] });
     this.boxes.forEach((c, i) => {
@@ -709,28 +732,7 @@ export class CurfewFx {
       const col = v >= 100 ? LED.open : v > 0 ? LED.busy : LED.shut;
       if (Math.hypot(c.led.x - eye.x, c.led.z - eye.z) < 45) spots.push({ p: c.led, r: 0.85, c: [col.r * 0.2, col.g * 0.2, col.b * 0.2] });
     });
-    // Taschenlampen: die eigene zuerst, dann die nächsten
-    const near = [...torches].sort((p, q) => +q.own - +p.own || Math.hypot(p.p.x - eye.x, p.p.z - eye.z) - Math.hypot(q.p.x - eye.x, q.p.z - eye.z));
-    for (const t of near.slice(0, BLACKOUT.cones - b.cones.length)) {
-      const cp = Math.cos(t.pitch),
-        d = { x: -Math.sin(t.yaw) * cp, y: Math.sin(t.pitch), z: -Math.cos(t.yaw) * cp };
-      const halo = t.own ? 0 : this.glare(eye, t.p, d.x, d.z, sees);
-      this.beam(b.cones, t.p, d.x, d.y, d.z, t.own ? BLACKOUT.reach : Math.min(BLACKOUT.reach, t.wall + 0.7), t.own ? 2.1 : 1.6, BLACKOUT.inner, BLACKOUT.outer, halo);
-    }
-  }
-
-  private beam(out: Cone[], p: V3, x: number, y: number, z: number, r: number, k: number, inner: number, outer: number, halo: number) {
-    const c = BLACKOUT.torch;
-    out.push({ p: new THREE.Vector3(p.x, p.y, p.z), d: new THREE.Vector3(x, y, z).normalize(), r, c: [c[0] * k, c[1] * k, c[2] * k], inner: Math.cos((inner * Math.PI) / 180), outer: Math.cos((outer * Math.PI) / 180), halo });
-  }
-  /** Wie stark blendet eine Lampe, die nach (x, z) leuchtet? */
-  private glare(eye: THREE.Vector3, p: V3, x: number, z: number, sees: (p: V3) => boolean): number {
-    const dx = eye.x - p.x,
-      dz = eye.z - p.z,
-      l = Math.hypot(dx, dz) || 1;
-    const c = (dx * x + dz * z) / l / (Math.hypot(x, z) || 1);
-    if (c < 0.15 || l > 60 || !sees(p)) return 0;
-    return Math.pow(c, 5) * 0.9 + 0.06;
+    torchCones(b.cones, torches, eye, sees);
   }
 
   dispose() {

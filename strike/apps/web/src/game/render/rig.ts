@@ -38,6 +38,8 @@ interface FigureAsset {
   material: THREE.MeshStandardMaterial;
   /** Rückenfläche in Brusthöhe (Modellraum, hinten = −Z), für getragene Dinge */
   backZ: number;
+  /** Scheitel (Mitte, oberster Punkt) und Halbmesser des Schädels im Modellraum, für Kopfbedeckungen */
+  crown: THREE.Vector4;
   /** Augenpunkte im Modellraum (nur Zombies, für das Leuchten) */
   eyes: THREE.BufferGeometry | null;
 }
@@ -161,11 +163,18 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
   const body = geo('Body');
   const pos = body.getAttribute('position');
   const v = new THREE.Vector3();
-  let backZ = 0;
+  let backZ = 0,
+    top = 0;
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i).applyMatrix4(toWorld);
     if (Math.abs(v.y - 1.25) < 0.12 && Math.abs(v.x) < 0.1) backZ = Math.min(backZ, v.z);
+    top = Math.max(top, v.y);
   }
+  // Schädel: Streifen 4 bis 9 cm unter dem Scheitel
+  const skull = new THREE.Box3();
+  for (let i = 0; i < pos.count; i++) if ((v.fromBufferAttribute(pos, i).applyMatrix4(toWorld), v.y > top - 0.09 && v.y < top - 0.04)) skull.expandByPoint(v);
+  const mid = skull.getCenter(new THREE.Vector3()),
+    crown = new THREE.Vector4(mid.x, top, mid.z, Math.max(skull.max.x - skull.min.x, skull.max.z - skull.min.z) / 2);
   // Texturen in der Datei (Varianten der Teams) oder als Einzeldateien daneben
   const own = (scene.getObjectByName('Body') as THREE.Mesh).material as THREE.MeshStandardMaterial;
   const inside = own.map && own.normalMap && own.roughnessMap;
@@ -201,7 +210,7 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
   }
   const at = scene.userData.eyes as [number, number, number][] | undefined;
   const eyes = at ? mergeGeometries(at.map((p) => new THREE.SphereGeometry(0.0125, 8, 6).translate(...p))) : null;
-  return { body, far: geo('BodyLod'), material, backZ, eyes };
+  return { body, far: geo('BodyLod'), material, backZ, crown, eyes };
 }
 
 /** Becken-Translation auf die Beinlänge des Körpers skalieren, jede Animation in Unter-/Oberkörper teilen */
@@ -485,6 +494,8 @@ export class RigCharacter {
   readonly weaponHolder = new THREE.Group();
   /** Rückenfläche in Brusthöhe (Modellraum) */
   readonly backZ: number;
+  /** Scheitel und Halbmesser des Schädels (Modellraum) */
+  readonly crown: THREE.Vector4;
   readonly mesh: THREE.SkinnedMesh;
   private readonly arms: ArmHelpers;
   private readonly wounds: Wounds;
@@ -516,6 +527,7 @@ export class RigCharacter {
     this.skeleton = this.mesh.skeleton;
     this.bindMatrix.copy(this.mesh.bindMatrix);
     this.backZ = fig.backZ;
+    this.crown = fig.crown;
     if (fig.eyes && look.glow !== undefined) this.attach(new THREE.Mesh(fig.eyes, glowMaterial(look.glow)), 'Head', new THREE.Vector3());
     this.mixer = new THREE.AnimationMixer(this.object);
     for (const [name, clip] of clips) {

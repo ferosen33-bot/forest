@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { growthFor, type Growth } from './zombieGrowth';
 import { moving } from './blending';
 import { createCarriedBomb } from './bomb';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -19,7 +20,7 @@ import { stackTags } from './tagStack';
  * Bauch 0.9–1.12 m, Beine 0.08–0.86 m, Schultern ±0.27 m), damit Treffer dort landen, wo man hinsieht.
  */
 
-export type CharKind = 'raven' | 'aegis' | 'zombie' | 'zombie_fast' | 'zombie_heavy' | 'mother' | 'survivor';
+export type CharKind = 'raven' | 'aegis' | 'zombie' | 'zombie_fast' | 'zombie_heavy' | 'zombie_spit' | 'zombie_burst' | 'zombie_boss' | 'mother' | 'survivor';
 
 interface Palette {
   cloth: number;
@@ -39,6 +40,9 @@ const PALETTES: Record<CharKind, Palette> = {
   zombie: { cloth: 0x4a4a44, cloth2: 0x3a3834, vest: 0x3a2e2a, skin: 0x7c8a6a, accent: 0x8a1a12, boots: 0x2a2420, helmet: null, zombie: true },
   zombie_fast: { cloth: 0x50463e, cloth2: 0x3c342e, vest: 0x2e2622, skin: 0x8a9478, accent: 0x9a2216, boots: 0x22201e, helmet: null, zombie: true },
   zombie_heavy: { cloth: 0x3a3c40, cloth2: 0x2c2e32, vest: 0x24262a, skin: 0x6a7660, accent: 0x7a1410, boots: 0x1e1e1e, helmet: null, zombie: true },
+  zombie_spit: { cloth: 0x3f4a34, cloth2: 0x2e3826, vest: 0x2a2e22, skin: 0x8fa85a, accent: 0x8dff2a, boots: 0x22201e, helmet: null, zombie: true },
+  zombie_burst: { cloth: 0x54402e, cloth2: 0x3e2e22, vest: 0x34241c, skin: 0x9a7a5a, accent: 0xff7a1a, boots: 0x22201e, helmet: null, zombie: true },
+  zombie_boss: { cloth: 0x6a4a1e, cloth2: 0x3a3228, vest: 0xd06a14, skin: 0x5e6e5a, accent: 0xff2a1a, boots: 0x111111, helmet: 0xe0a21c, zombie: true },
   mother: { cloth: 0x2a1e22, cloth2: 0x1e1418, vest: 0x140e10, skin: 0x5e6e5a, accent: 0xff2a1a, boots: 0x111111, helmet: null, zombie: true },
 };
 
@@ -185,6 +189,12 @@ export class CharacterModel {
         return { figure: 'zwoman', glow: 0xd8ff6a };
       case 'zombie_heavy':
         return { figure: 'hazmat', glow: 0xd8ff6a };
+      case 'zombie_spit':
+        return { figure: 'zman', tint: 0xb4d890, glow: 0x9dff3a };
+      case 'zombie_burst':
+        return { figure: 'zman', tint: 0xe8b890, glow: 0xff8a2a };
+      case 'zombie_boss':
+        return { figure: 'mutant', glow: 0xffa21a };
       case 'mother':
         return { figure: 'mutant', glow: 0xff2a1a };
       default:
@@ -198,6 +208,13 @@ export class CharacterModel {
     this.body.add(this.rig.object, this.rig.weaponHolder);
     this.weaponHolder = this.rig.weaponHolder;
     this.rig.setWear(this.worn);
+    this.growth = growthFor(this.kind, this.rig);
+  }
+
+  /** Auswüchse der besonderen Zombies (LETZTE SCHICHT): schwellen an, wenn sie gleich zuschlagen */
+  private growth: Growth | null = null;
+  swell(k: number) {
+    this.growth?.set(k);
   }
 
   /** Ersatzfigur gegen das geriggte Modell tauschen, sobald es geladen ist */

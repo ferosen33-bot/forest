@@ -1,6 +1,6 @@
 import { NightBoard } from '../night';
 import { useState } from 'react';
-import { ARMS_LADDER, CURFEW, FRAG, MAPS, type ModeId, type Team } from '@strike/shared';
+import { ARMS_LADDER, CURFEW, FRAG, MAPS, SHIFT, type ModeId, type Team } from '@strike/shared';
 import { LocalConnection } from '../../net/connection';
 import { settings } from '../../settings';
 import { useAccount } from '../account';
@@ -74,6 +74,17 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <p className="tag offline">Offline · alle Mitspieler sind als BOT gekennzeichnete Bots</p>
           <Button kind="primary" onClick={() => local('casual', map, bots, (+team || undefined) as Team | undefined)} testId="play-offline-bots">
             Match starten
+          </Button>
+        </section>
+        <section className="card" style={{ gridColumn: '1 / -1' }}>
+          <h3>Letzte Schicht</h3>
+          <p>
+            Zu viert auf der Bohrinsel BLACKTIDE, mitten im Sturm. Zehn Wellen klettern über die Reling, das Meer steigt. Nach jeder Welle wählst du eine von drei Verbesserungen. Nach Welle 5 und 10 kommt ein Boss, danach holt euch der Hubschrauber.
+          </p>
+          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+          <p className="tag offline">Offline · deine drei Kollegen sind als BOT gekennzeichnete Bots</p>
+          <Button kind="primary" onClick={() => local('shift', 'blacktide', SHIFT.crew - 1)} testId="play-offline-shift">
+            Schicht antreten
           </Button>
         </section>
         <section className="card" style={{ gridColumn: '1 / -1' }}>

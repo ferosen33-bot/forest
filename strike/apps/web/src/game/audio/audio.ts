@@ -49,7 +49,8 @@ const AMB_LEVEL = 1.5;
 const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
 const CASE_PACK = SOUND_MANIFEST.clips.case_drop.file;
 const CURFEW_PACK = SOUND_MANIFEST.clips.cf_drill.file;
-const LAZY_PACKS = new Set([CASE_PACK, CURFEW_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
+const SHIFT_PACK = SOUND_MANIFEST.clips.storm_loop.file;
+const LAZY_PACKS = new Set([CASE_PACK, CURFEW_PACK, SHIFT_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
 /** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
 const CONTROL_CLIP = {
   switch: ['switch', 1.15, 1.8, 24],
@@ -89,9 +90,31 @@ const CURFEW_CLIP = {
   scream: ['cf_scream', 1.25, 9, 130, 0.6],
 } as const;
 export type CurfewSound = keyof typeof CURFEW_CLIP;
+/** LETZTE SCHICHT: Klang, Pegel, Abstand voller Lautstärke, größter Hörabstand, Echo, nie dem Stimmenlimit opfern */
+const SHIFT_CLIP = {
+  zap: ['zap', 0.85, 3, 60, 0.2, false],
+  blast: ['explosion', 0.8, 7, 170, 0.4, false],
+  ring: ['wave_ring', 1, 5, 90, 0.3, true],
+  bolt: ['thunder_near', 1.35, 18, 400, 0.5, true],
+  spit: ['spit', 1, 3.2, 50, 0.1, false],
+  splat: ['splat', 0.9, 2.6, 40, 0.1, false],
+  slam: ['arm_hit', 1.25, 10, 200, 0.5, true],
+  roar: ['boss_roar', 1.3, 12, 260, 0.6, true],
+  ric: ['ricochet', 0.5, 2.4, 45, 0.1, false],
+  sever: ['arm_cut', 1.3, 11, 220, 0.5, true],
+  splash: ['splash', 0.8, 4, 70, 0.1, false],
+  climb: ['climb', 0.75, 3, 36, 0.1, false],
+  buddy: ['drone_shot', 0.7, 2, 45, 0.1, false],
+  flare: ['fire_ring', 1, 5, 90, 0.3, true],
+  rise: ['arm_rise', 1.35, 13, 240, 0.4, true],
+  warn: ['bolt_warn', 0.95, 5, 60, 0.1, true],
+} as const;
+export type ShiftSound = keyof typeof SHIFT_CLIP;
+export type ShiftCue = 'cards' | 'pick' | 'horn' | 'clear' | 'boss' | 'task' | 'raise';
+const SHIFT_CUE: Record<ShiftCue, readonly [string, number]> = { cards: ['cards', 0.75], pick: ['pick', 0.85], horn: ['shift_horn', 0.6], clear: ['shift_clear', 0.75], boss: ['boss_cue', 0.95], task: ['task_cue', 0.7], raise: ['raise', 0.8] };
 /** Klangquellen, die eine Schleife aus einem Klangpaket spielen */
 const C = SOUND_MANIFEST.clips;
-const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop, sea: C.sea_loop };
+const OWN_LOOP: Partial<Record<Emitter['kind'], SoundSprite>> = { musicbox: C.carousel_loop, rail: C.rail_loop, maglev: C.maglev_loop, water: C.water_loop, jungle: C.jungle_loop, sea: C.sea_loop, swell: C.storm_loop, flare: C.flare_loop, rotor: C.heli_loop };
 
 /** Vorlauf der Mechanik-Klänge: das Hauptereignis (Einrasten, Klick) sitzt so viele Sekunden nach dem Anfang */
 const PRE = 0.03;
@@ -714,6 +737,7 @@ export class AudioEngine {
 
   private wantControls = false;
   private wantCurfew = false;
+  private wantShift = false;
   private ambWanted = new Set<string>();
   /** Aufnahme der Umgebung; fehlt sie noch, wird sie jetzt geladen (jede Map braucht nur einen Teil davon) */
   private ambSample(file: string | undefined): AudioBuffer | undefined {
@@ -904,9 +928,10 @@ export class AudioEngine {
   }
 
   /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: SPERRSTUNDE */
-  setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew) {
+  setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew, shift = this.wantShift) {
     this.wantControls = controls;
     this.wantCurfew = curfew;
+    this.wantShift = shift;
     for (const l of this.emitLive.values()) l.stop();
     this.emitLive.clear();
     this.emitters = list;
@@ -917,6 +942,7 @@ export class AudioEngine {
   private wantOwn() {
     if (this.wantControls) this.ambSample(CONTROL_PACK);
     if (this.wantCurfew) this.ambSample(CURFEW_PACK);
+    if (this.wantShift) this.ambSample(SHIFT_PACK);
     for (const e of this.emitters) this.ambSample(OWN_LOOP[e.kind]?.file);
   }
 
@@ -1092,6 +1118,9 @@ export class AudioEngine {
       case 'maglev':
       case 'water':
       case 'jungle':
+      case 'swell':
+      case 'flare':
+      case 'rotor':
       case 'sea': {
         // Schleife aus einem Klangpaket; das Karussell beginnt sein Lied von vorn
         const from = (own!.start ?? 0) + 0.1;
@@ -1755,6 +1784,32 @@ export class AudioEngine {
   /** Ein Ereignis der Nacht beginnt · Aufstieg eines Infizierten, Rückkehr als Mensch */
   curfewCue(kind: 'act' | 'rise') {
     this.play(`cf_${kind}`, null, { gain: 0.6, bus: 'ui' });
+  }
+
+  /** Kampfgeräusche der LETZTEN SCHICHT; `own` = selbst ausgelöst */
+  shift(kind: ShiftSound, pos: Vec, own = false) {
+    const [clip, gain, ref, max, echo, prio] = SHIFT_CLIP[kind];
+    this.play(clip, pos, { gain: own && kind === 'buddy' ? gain * 0.7 : gain, ref, max, echo, prio, rate: 0.94 + Math.random() * 0.12 });
+    if (kind === 'blast' || kind === 'bolt' || kind === 'slam') {
+      const d = Math.hypot(pos.x - this.listenerPos.x, pos.y - this.listenerPos.y, pos.z - this.listenerPos.z);
+      if (kind !== 'blast' && d < 7) this.deafen(0.45 * (1 - d / 7), 0.9);
+    }
+  }
+  /** Ansagen ohne Ort: Karten, Wahl, Schichtsirene, Boss … */
+  shiftCue(kind: ShiftCue, variant = 0) {
+    this.ensure();
+    const [clip, gain] = SHIFT_CUE[kind];
+    this.play(clip, null, { gain, bus: 'ui', prio: true, variant });
+  }
+  /** Donner: Der Schall braucht seine Zeit, ferne Blitze rollen nur noch. Der Ort liegt auf der Linie zum Einschlag */
+  thunder(k: number, dist: number, at: Vec) {
+    if (!this.ctx) return;
+    const l = this.listenerPos,
+      dx = at.x - l.x,
+      dz = at.z - l.z,
+      n = Math.hypot(dx, dz) || 1,
+      near = dist < 420;
+    this.play(near ? 'thunder_near' : 'thunder_far', { x: l.x + (dx / n) * 40, y: l.y + 14, z: l.z + (dz / n) * 40 }, { gain: (near ? 0.75 : 0.62) * (0.55 + 0.45 * k), ref: 40, max: 400, occ: 0.4, bus: 'amb', prio: near, rate: 0.9 + Math.random() * 0.2, at: this.ctx.currentTime + Math.min(3.2, dist / 340) });
   }
 
   alarm(pos: Vec | null) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '@strike/shared';
+import { FLASH_U } from './stormFlash';
 import { WET_TIME } from './textures';
 
 /**
@@ -15,14 +16,20 @@ export interface HeightField {
   min: [number, number];
   size: [number, number];
   cell: number;
+  /** Höhe außerhalb der Karte */
+  base: number;
 }
 
-/** Oberste feste Fläche je Zelle (Brushes ohne Clip/NoCollide, Rampen); außerhalb: −0,25 (Außenboden). */
+/** Boden rings um die Karte; auf der Bohrinsel ist das die See */
+const groundOutside = (map: MapDef) => (map.rig ? map.rig.sea : -0.25);
+
+/** Oberste feste Fläche je Zelle (Brushes ohne Clip/NoCollide, Rampen); außerhalb: Außenboden. */
 export function rainHeightField(map: MapDef, cell = 0.5): HeightField {
+  const base = groundOutside(map);
   const b = map.bounds;
   const nx = Math.max(1, Math.ceil((b.max.x - b.min.x) / cell)),
     nz = Math.max(1, Math.ceil((b.max.z - b.min.z) / cell));
-  const data = new Float32Array(nx * nz).fill(-0.25);
+  const data = new Float32Array(nx * nz).fill(base);
   const cellRange = (lo: number, hi: number, o: number, n: number) => [Math.max(0, Math.floor((lo - o) / cell)), Math.min(n - 1, Math.ceil((hi - o) / cell) - 1)] as const;
   for (const r of map.brushes) {
     if (r.noCollide || r.mat === 'clip' || r.max.x - r.min.x < 1e-3 || r.max.z - r.min.z < 1e-3 || r.max.y - r.min.y < 1e-3) continue;
@@ -54,14 +61,14 @@ export function rainHeightField(map: MapDef, cell = 0.5): HeightField {
         if (y > data[k]) data[k] = y;
       }
   }
-  return { data, nx, nz, min: [b.min.x, b.min.z], size: [nx * cell, nz * cell], cell };
+  return { data, nx, nz, min: [b.min.x, b.min.z], size: [nx * cell, nz * cell], cell, base };
 }
 
 /** Höhe aus der Höhenkarte (wie im Shader: nächste Zelle). */
 export function heightAt(h: HeightField, x: number, z: number): number {
   const i = Math.floor((x - h.min[0]) / h.cell),
     j = Math.floor((z - h.min[1]) / h.cell);
-  if (i < 0 || j < 0 || i >= h.nx || j >= h.nz) return -0.25;
+  if (i < 0 || j < 0 || i >= h.nx || j >= h.nz) return h.base;
   return h.data[j * h.nx + i];
 }
 
@@ -69,9 +76,10 @@ const HEIGHT_GLSL = /* glsl */ `
 uniform sampler2D uH;
 uniform vec2 uHMin;
 uniform vec2 uHSize;
+uniform float uHBase;
 float rainGround(vec2 xz) {
   vec2 uv = (xz - uHMin) / uHSize;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -0.25;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return uHBase;
   return texture2D(uH, uv).r;
 }
 float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -104,6 +112,10 @@ export class Rain {
       uH: { value: tex },
       uHMin: { value: new THREE.Vector2(...hf.min) },
       uHSize: { value: new THREE.Vector2(...hf.size) },
+      uHBase: { value: hf.base },
+      // auf See peitscht der Sturm den Regen schräg über das Deck
+      uWind: { value: map.rig ? new THREE.Vector3(7.2, 1.35, 4.3) : new THREE.Vector3(0.9, 1, 0.4) },
+      uFlash: FLASH_U,
     };
     this.disposables.push(tex);
 
@@ -134,13 +146,13 @@ export class Rain {
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         vertexShader: /* glsl */ `
-uniform float uTime; uniform vec3 uCam; uniform vec3 uBox;
+uniform float uTime; uniform vec3 uCam; uniform vec3 uBox; uniform vec3 uWind;
 attribute vec4 seed; attribute vec2 corner;
 varying float vA; varying float vEnd; varying float vCut;
 ${HEIGHT_GLSL}
 void main() {
-  float speed = 10.0 + seed.w * 3.5;
-  vec3 vel = vec3(0.9, -speed, 0.4);
+  float speed = (10.0 + seed.w * 3.5) * uWind.y;
+  vec3 vel = vec3(uWind.x, -speed, uWind.z);
   vec3 lo = uCam - uBox * 0.5;
   vec3 p = mod(seed.xyz * uBox + vel * uTime - lo, uBox) + lo;
   vec3 dir = normalize(vel);
@@ -157,10 +169,11 @@ void main() {
 }`,
         fragmentShader: /* glsl */ `
 varying float vA; varying float vEnd; varying float vCut;
+uniform vec4 uFlash;
 void main() {
   if (vCut < 0.0) discard;
   // nah am Auge gar nicht, sonst blitzen dicke Schlieren für einzelne Bilder auf
-  float a = vA * sin(3.14159 * vEnd) * 0.19;
+  float a = vA * sin(3.14159 * vEnd) * (0.19 + 0.75 * uFlash.w);
   gl_FragColor = vec4(vec3(0.62, 0.68, 0.8) * a, a);
 }`,
       });

@@ -203,6 +203,24 @@ export const SOUND_MANIFEST: {
       "slot": 3.62,
       "count": 1
     },
+    "arm_cut": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 49.4,
+      "slot": 2.42,
+      "count": 1
+    },
+    "arm_hit": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 45.96,
+      "slot": 1.72,
+      "count": 2
+    },
+    "arm_rise": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 43.34,
+      "slot": 2.62,
+      "count": 1
+    },
     "armed": {
       "file": "sounds/fx_world.mp3",
       "start": 32.2,
@@ -239,11 +257,29 @@ export const SOUND_MANIFEST: {
       "slot": 0.84,
       "count": 1
     },
+    "bolt_warn": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 60.5,
+      "slot": 1.62,
+      "count": 1
+    },
     "bomb_explosion": {
       "file": "sounds/fx_world.mp3",
       "start": 10.86,
       "slot": 6.52,
       "count": 1
+    },
+    "boss_cue": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 77.52,
+      "slot": 3.02,
+      "count": 1
+    },
+    "boss_roar": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 51.82,
+      "slot": 2.02,
+      "count": 2
     },
     "bounce": {
       "file": "sounds/fx_impact.mp3",
@@ -286,6 +322,12 @@ export const SOUND_MANIFEST: {
       "start": 22.72,
       "slot": 1.14,
       "count": 2
+    },
+    "cards": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 66.28,
+      "slot": 1.22,
+      "count": 1
     },
     "carousel_loop": {
       "file": "sounds/fx_event.mp3",
@@ -510,6 +552,12 @@ export const SOUND_MANIFEST: {
       "slot": 0.18,
       "count": 1
     },
+    "climb": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 64.48,
+      "slot": 0.72,
+      "count": 2
+    },
     "container_fall": {
       "file": "sounds/fx_event.mp3",
       "start": 25.0,
@@ -546,6 +594,12 @@ export const SOUND_MANIFEST: {
       "slot": 1.18,
       "count": 2
     },
+    "drone_shot": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 65.92,
+      "slot": 0.18,
+      "count": 2
+    },
     "dry": {
       "file": "sounds/fx_weapon.mp3",
       "start": 13.7,
@@ -569,6 +623,19 @@ export const SOUND_MANIFEST: {
       "start": 25.94,
       "slot": 1.92,
       "count": 1
+    },
+    "fire_ring": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 63.26,
+      "slot": 1.22,
+      "count": 1
+    },
+    "flare_loop": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 18.44,
+      "slot": 5.22,
+      "count": 1,
+      "loop": 5.0
     },
     "flashbang": {
       "file": "sounds/fx_world.mp3",
@@ -665,6 +732,13 @@ export const SOUND_MANIFEST: {
       "start": 8.84,
       "slot": 0.78,
       "count": 1
+    },
+    "heli_loop": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 12.22,
+      "slot": 6.22,
+      "count": 1,
+      "loop": 6.0
     },
     "hit": {
       "file": "sounds/fx_ui.mp3",
@@ -764,6 +838,12 @@ export const SOUND_MANIFEST: {
       "slot": 6.42,
       "count": 2
     },
+    "pick": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 67.5,
+      "slot": 1.72,
+      "count": 3
+    },
     "pickup": {
       "file": "sounds/fx_world.mp3",
       "start": 37.38,
@@ -812,6 +892,12 @@ export const SOUND_MANIFEST: {
       "slot": 4.22,
       "count": 1,
       "loop": 4.0
+    },
+    "raise": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 81.56,
+      "slot": 1.42,
+      "count": 1
     },
     "ready": {
       "file": "sounds/fx_ui.mp3",
@@ -874,6 +960,18 @@ export const SOUND_MANIFEST: {
       "slot": 1.14,
       "count": 4
     },
+    "shift_clear": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 75.28,
+      "slot": 2.24,
+      "count": 1
+    },
+    "shift_horn": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 72.66,
+      "slot": 2.62,
+      "count": 1
+    },
     "smoke": {
       "file": "sounds/fx_world.mp3",
       "start": 19.0,
@@ -886,11 +984,23 @@ export const SOUND_MANIFEST: {
       "slot": 0.48,
       "count": 4
     },
+    "spit": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 55.86,
+      "slot": 0.52,
+      "count": 2
+    },
     "splash": {
       "file": "sounds/fx_hub.mp3",
       "start": 15.22,
       "slot": 1.92,
       "count": 3
+    },
+    "splat": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 56.9,
+      "slot": 1.02,
+      "count": 2
     },
     "steam_whistle": {
       "file": "sounds/fx_event.mp3",
@@ -904,17 +1014,42 @@ export const SOUND_MANIFEST: {
       "slot": 0.64,
       "count": 5
     },
+    "storm_loop": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 0.0,
+      "slot": 12.22,
+      "count": 1,
+      "loop": 12.0
+    },
     "switch": {
       "file": "sounds/fx_controls.mp3",
       "start": 4.28,
       "slot": 0.72,
       "count": 2
     },
+    "task_cue": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 80.54,
+      "slot": 1.02,
+      "count": 1
+    },
     "throw": {
       "file": "sounds/fx_weapon.mp3",
       "start": 25.0399,
       "slot": 1.08,
       "count": 1
+    },
+    "thunder_far": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 32.1,
+      "slot": 5.62,
+      "count": 2
+    },
+    "thunder_near": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 23.66,
+      "slot": 4.22,
+      "count": 2
     },
     "tile": {
       "file": "sounds/fx_impact.mp3",
@@ -935,11 +1070,23 @@ export const SOUND_MANIFEST: {
       "count": 1,
       "loop": 11.0
     },
+    "wave_ring": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 62.12,
+      "slot": 1.14,
+      "count": 1
+    },
     "wood": {
       "file": "sounds/fx_impact.mp3",
       "start": 9.58,
       "slot": 0.52,
       "count": 5
+    },
+    "zap": {
+      "file": "sounds/fx_shift.mp3",
+      "start": 58.94,
+      "slot": 0.52,
+      "count": 3
     },
     "zattack": {
       "file": "sounds/fx_creature.mp3",

@@ -5,6 +5,7 @@ import { getJson } from '../download';
 import { installLightTiles, readLightTiles, TILE_PARS, useLightTiles, type LightTiles } from './lightTiles';
 import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
 import type { ProbePlan } from './probePlan';
+import { FLASH_U } from '../stormFlash';
 import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
 
 /**
@@ -21,7 +22,10 @@ uniform highp sampler3D probesSH[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesMin[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesMax[ NUM_LIGHT_PROBE_GRIDS ];
 uniform vec3 probesResolution[ NUM_LIGHT_PROBE_GRIDS ];
-struct GiSample { vec3 e; vec3 dx; vec3 dy; vec3 dz; float inside; };
+struct GiSample { vec3 e; vec3 dx; vec3 dy; vec3 dz; float inside; float open; };
+#ifdef STANDARD
+uniform vec4 uFlash; // Blitz: Richtung, Stärke (stormFlash.ts)
+#endif
 ${PROBE_PARS}
 #ifdef STANDARD
 ${TILE_PARS}
@@ -49,7 +53,9 @@ GiSample giFetch( vec3 pos, vec3 n ) {
   s.e = max( a.rgb * iw, vec3( 1e-5 ) );
   s.dx = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.25 ) ).rgb * iw;
   s.dy = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.5 ) ).rgb * iw;
-  s.dz = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.75 ) ).rgb * iw;
+  vec4 z = texture( probesSH[ 0 ], uvw + vec3( 0.0, 0.0, 0.75 ) );
+  s.dz = z.rgb * iw;
+  s.open = clamp( z.a * iw, 0.0, 1.0 ); // unter freiem Himmel (setOpen)
   return s;
 }
 // Einstrahlung für eine Richtung (nichtlineares L1 nach Geomerics; gleiche Formel wie giEval)
@@ -72,6 +78,7 @@ export function installGiShaders() {
   patched = true;
   installProbes();
   installLightTiles();
+  (THREE.ShaderLib.physical.uniforms as Record<string, THREE.IUniform>).uFlash = FLASH_U;
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
   const swap = (chunk: string, from: string | RegExp, to: string) => {
     const next = C[chunk].replace(from, to);
@@ -92,6 +99,7 @@ export function installGiShaders() {
     #ifdef STANDARD
       vec3 giFineK = giFine( giPos, transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) );
       giE *= giFineK;
+      if ( uFlash.w > 0.0 ) giE += vec3( 0.66, 0.78, 1.0 ) * uFlash.w * gi.open * ( 0.7 + 2.3 * max( dot( giNormal, uFlash.xyz ), 0.0 ) );
     #endif
     #ifndef USE_ENVMAP
       irradiance += giE * gi.inside;
@@ -128,6 +136,9 @@ export function installGiShaders() {
       #ifdef STANDARD
       vec2 giPick = giPickAt( giPos, giNormal );
       ${PROBE_APPLY}
+      #endif
+      #ifdef STANDARD
+      iblRadiance += vec3( 0.66, 0.78, 1.0 ) * uFlash.w * gi.open * 0.5 * smoothstep( -0.1, 0.5, giRw.y );
       #endif
     #endif
     radiance += iblRadiance;`,
@@ -211,6 +222,27 @@ export class GiVolume extends THREE.Object3D {
           px[o + 2 * step] = half(plan?.b[i] ?? 0);
         }
     }
+    this.texture.needsUpdate = true;
+  }
+
+  /** Trägt ein, wo freier Himmel ist (freier Kanal des dritten Richtungsblocks): dort erhellt ein Blitz die Karte */
+  setOpen(roof: (x: number, z: number) => number) {
+    const { nx, ny, nz, min, valid } = this.data,
+      layers = nz + 2,
+      px = this.texture.image.data as Uint16Array,
+      step = layers * ny * nx * 4;
+    for (let z = 0; z < nz; z++)
+      for (let x = 0; x < nx; x++) {
+        // weicher Übergang an Türen: Anteil freier Stellen ringsum
+        const h: number[] = [];
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) h.push(roof(min[0] + (x + 0.5 + i * 0.7) * GI_CELL, min[2] + (z + 0.5 + j * 0.7) * GI_CELL));
+        for (let y = 0; y < ny; y++) {
+          const top = min[1] + (y + 0.5) * GI_CELL_Y + 0.25;
+          const v = h.filter((q) => q < top).length / h.length,
+            w = valid[(y * nz + z) * nx + x] ? 1 : GI_SOLID_W;
+          for (const l of z === 0 ? [0, 1] : z === nz - 1 ? [nz, nz + 1] : [z + 1]) px[((l * ny + y) * nx + x) * 4 + 3 + 3 * step] = THREE.DataUtils.toHalfFloat(v * w);
+        }
+      }
     this.texture.needsUpdate = true;
   }
 

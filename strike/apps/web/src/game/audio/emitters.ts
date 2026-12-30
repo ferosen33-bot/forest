@@ -1,4 +1,4 @@
-import type { MapDef } from '@strike/shared';
+import { ARM_OUT, type MapDef } from '@strike/shared';
 
 /**
  * Klangquellen an Map-Objekten (positionsfest, räumlich): Klimageräte brummen, Neonschilder summen,
@@ -8,7 +8,7 @@ import type { MapDef } from '@strike/shared';
 
 type Vec = { x: number; y: number; z: number };
 
-export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail' | 'maglev' | 'water' | 'jungle' | 'sea';
+export type EmitterKind = 'ac' | 'neon' | 'radar' | 'steam' | 'heli' | 'fire' | 'musicbox' | 'rail' | 'maglev' | 'water' | 'jungle' | 'sea' | 'swell' | 'flare' | 'rotor';
 
 export interface Emitter {
   kind: EmitterKind;
@@ -32,8 +32,8 @@ export interface Emitter {
   ref?: number;
 }
 
-export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40, sea: 44 };
-const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.5, water: 0.9, jungle: 0.8, sea: 0.75 };
+export const EMITTER_RADIUS: Record<EmitterKind, number> = { ac: 16, neon: 9, radar: 26, steam: 20, heli: 50, fire: 22, musicbox: 85, rail: 120, maglev: 130, water: 46, jungle: 40, sea: 44, swell: 60, flare: 90, rotor: 300 };
+const GAIN: Record<EmitterKind, number> = { ac: 0.55, neon: 0.5, radar: 0.5, steam: 0.6, heli: 0.9, fire: 0.8, musicbox: 1.2, rail: 1, maglev: 0.5, water: 0.9, jungle: 0.8, sea: 0.75, swell: 0.95, flare: 0.8, rotor: 1.5 };
 
 /** Rotordrehung im Renderer (vehicles.ts, HELI_ROTOR_SPEED): 2,5 rad/s, Modell mit 4 Rotorblättern. */
 export const HELI_BLADE_HZ = (2.5 / (2 * Math.PI)) * 4;
@@ -43,12 +43,24 @@ function hash(x: number, z: number) {
   return s - Math.floor(s);
 }
 
+/** Wasserlinie, halbe Ausdehnung der Decks und Spitze der Fackel */
+function rigSound(rig: NonNullable<MapDef['rig']>) {
+  const f = rig.pieces.find((p) => p.kind === 'flare');
+  return { sea: rig.sea, size: { x: Math.max(...rig.arms.map((a) => Math.abs(a.pos.x))) - ARM_OUT, z: Math.max(...rig.arms.map((a) => Math.abs(a.pos.z))) - ARM_OUT }, flare: f?.to ? { x: f.to.x, y: f.to.y + 4, z: f.to.z } : null };
+}
+
 /** Leitet alle Klangquellen deterministisch aus den Deko-Objekten einer Map ab. */
-export function mapEmitters(map: Pick<MapDef, 'decor' | 'hub'>): Emitter[] {
+export function mapEmitters(map: Pick<MapDef, 'decor' | 'hub' | 'rig'>): Emitter[] {
   const out: Emitter[] = [];
   const add = (kind: EmitterKind, pos: Vec, to?: Vec) => out.push({ kind, pos, to, radius: EMITTER_RADIUS[kind], gain: GAIN[kind], seed: hash(pos.x, pos.z) });
   // Basis: Meer entlang jeder Kaimauer; es klingt vom nächsten Punkt der Kante her
   for (const [x0, z0, x1, z1] of map.hub?.shore ?? []) out.push({ kind: 'sea', pos: { x: x0, y: map.hub!.sea, z: z0 }, to: { x: x1, y: map.hub!.sea, z: z1 }, radius: EMITTER_RADIUS.sea, gain: GAIN.sea, seed: hash(x0 + x1, z0 + z1), ref: 7 });
+  // Bohrinsel: die See schlägt unter allen vier Seiten, am Ende des Auslegers faucht die Fackel
+  if (map.rig) {
+    const { sea, size, flare } = rigSound(map.rig);
+    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]] as const) out.push({ kind: 'swell', pos: { x: ax * size.x, y: sea, z: az * size.z }, to: { x: bx * size.x, y: sea, z: bz * size.z }, radius: EMITTER_RADIUS.swell, gain: GAIN.swell, seed: hash(ax + 2 * bx, az + 2 * bz), ref: 11 });
+    if (flare) out.push({ kind: 'flare', pos: flare, radius: EMITTER_RADIUS.flare, gain: GAIN.flare, seed: 0.4, ref: 17 });
+  }
   for (const d of map.decor) {
     if (d.ev) continue; // gehört zu einem Ereignis und bringt seine eigene Quelle mit
     const p = d.pos;

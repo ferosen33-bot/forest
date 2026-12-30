@@ -562,15 +562,18 @@ export class Effects {
   }
 
   /** Jemand fällt ins Wasser: Tropfenkranz und Gischt */
-  splash(pos: THREE.Vector3) {
+  /** `night`: Gischt nimmt das wenige Licht der Nacht an, statt zu leuchten */
+  splash(pos: THREE.Vector3, night = false) {
     const r = Math.random,
+      drops = night ? 0x7c8f98 : 0xdcecf2,
+      mist = night ? 0x55666e : 0xe6f1f5,
       n = this.quality === 'low' ? 14 : 34;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + r() * 0.3,
         s = 0.8 + r() * 1.6;
-      this.spawn(pos, _splash.set(Math.cos(a) * s, 2.6 + r() * 2.6, Math.sin(a) * s), 0.7 + r() * 0.4, 0.03 + r() * 0.035, 0xdcecf2, 9.8, 0.3, 0, 0.9);
+      this.spawn(pos, _splash.set(Math.cos(a) * s, 2.6 + r() * 2.6, Math.sin(a) * s), 0.7 + r() * 0.4, 0.03 + r() * 0.035, drops, 9.8, 0.3, 0, 0.9);
     }
-    for (let i = 0; i < 6; i++) this.spawn(pos, _splash.set((r() - 0.5) * 1.6, 0.9 + r() * 0.8, (r() - 0.5) * 1.6), 0.8 + r() * 0.5, 0.45 + r() * 0.4, 0xe6f1f5, 0.6, 2.2, 1, 0.3);
+    for (let i = 0; i < 6; i++) this.spawn(pos, _splash.set((r() - 0.5) * 1.6, 0.9 + r() * 0.8, (r() - 0.5) * 1.6), 0.8 + r() * 0.5, (night ? 0.28 : 0.45) + r() * 0.4, mist, 0.6, 2.2, 1, 0.3);
   }
 
   explosion(pos: THREE.Vector3) {

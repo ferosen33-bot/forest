@@ -4,6 +4,7 @@ import { Client, CloseCode, type Room } from '@colyseus/sdk';
 import {
   CURFEW,
   CurfewMode,
+  SHIFT,
   GAME,
   MSG,
   sanitizeLooks,
@@ -165,6 +166,8 @@ export interface LocalOptions {
   tutorial?: boolean;
   /** Granatenübung auf einer Bombenmap (mode 'practice') */
   nades?: boolean;
+  /** Letzte Schicht: Schwierigkeit (TIERS) */
+  tier?: number;
 }
 
 /**
@@ -189,10 +192,10 @@ export class LocalConnection implements GameConnection {
   private island: Island | null = null;
 
   constructor(private readonly o: LocalOptions) {
-    this.localSim = new Simulation({ night: o.mode === 'curfew' ? nightBook.get().next : undefined, mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
+    this.localSim = new Simulation({ night: o.mode === 'curfew' ? nightBook.get().next : undefined, tier: o.tier, mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
-    this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
+    this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' || o.mode === 'shift' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {
@@ -207,6 +210,9 @@ export class LocalConnection implements GameConnection {
       for (let i = 1; i < CURFEW.squads * CURFEW.squadSize; i++) this.localSim.addBot(1);
       const b = nightBook.get();
       (this.localSim.mode as CurfewMode).setTools(me, toolsAt(levelOf(b.fame).level), b.tool);
+    } else if (o.mode === 'shift') {
+      // Die Mannschaft ist zu viert; wer fehlt, wird durch Bots ersetzt
+      for (let i = 1; i < SHIFT.crew; i++) this.localSim.addBot(1);
     } else if (o.mode !== 'practice') {
       const per = Math.max(0, o.bots);
       // Teams auffüllen: eigenes Team per-1, Gegner per

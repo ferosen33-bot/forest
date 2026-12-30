@@ -247,7 +247,7 @@ export function buildBlacktide() {
     n: [[-28, -25.4, 0, 2.5]],
     e: [[-9, -6.4, 0, 2.5], [-0.6, 1.8, 1, 2.3], [4, 6.6, 0, 2.5], [9, 11.4, 1, 2.3]],
     s: [[-24, -21.4, 0, 2.5]],
-    w: [[-4, -1.6, 1, 2.3]],
+    w: [[-0.8, 1.6, 1, 2.3]],
   });
   wall(UP, {
     n: [[-32, -29, 0.9, 2.5], [-28, -25.4, 0, 2.5]],
@@ -259,12 +259,12 @@ export function buildBlacktide() {
   b.wallX(-33.7, -18.3, 3, UP - 0.4, 0.2, 'plaster_white', [{ from: -26, to: -23.4, top: 2.5 }], UP);
   // Treppe im Haus an der Westwand
   const S4: Rect = [-33.5, 4.2, -31.1, 12.4];
-  floor(Q, UP, 'rubber', 0.4, [S4]);
+  floor(Q, UP, 'terrazzo', 0.4, [S4], 0xb4bcb4);
   stairs(S4, 0, UP, 'z', -1, []);
   rail('z', 4.2, 12.4, -31.04, UP);
   rail('x', -33.6, -31.1, 12.46, UP);
   // Fußboden innen
-  b.box(-33.7, -0.2, -11.7, -18.3, 0.012, 13.7, 'rubber', { noCollide: true });
+  b.box(-33.7, -0.2, -11.7, -18.3, 0.012, 13.7, 'terrazzo', { noCollide: true, tint: 0xb4bcb4 });
   piece('quarters', -26, 0, 1, 0, { size: V(16, PAD - 0.4, 26) });
   // Kantine: zwei Tischreihen, Theke; Umkleide: Spinde
   for (const [x, z] of [[-27.6, 1.6], [-22.4, 1.6], [-27.6, 9.4]] as const) solid(x - 1.3, 0, z - 0.45, x + 1.3, 0.78, z + 0.45, 'wood');
@@ -477,10 +477,10 @@ export function buildBlacktide() {
   // Bohrdeck und Turm
   for (const [x, z] of [[-4.6, -8], [4.6, -8], [-4.6, -17], [4.6, -17]] as const) L(x, UP + 5.4, z, COLD, 12, 14, z === -8);
   // Wohnblock
-  for (const [x, z] of [[-28, 4], [-22, 4], [-26, 10.6]] as const) L(x, 3.3, z, 0xfff0d8, 7, 11, x === -28);
-  for (const x of [-29, -22]) L(x, 3.3, -7, COLD, 6, 10);
-  for (const x of [-29, -22]) L(x, UP + 3.3, -5, 0xa8d8ff, 6, 10, x === -22);
-  L(-26, UP + 3.3, 8.4, 0xffd0a0, 5, 11);
+  for (const [x, z] of [[-28, 4], [-22, 4], [-26, 10.6]] as const) L(x, 3.3, z, 0xfff0d8, 13, 12, x === -28);
+  for (const x of [-29, -22]) L(x, 3.3, -7, COLD, 11, 12);
+  for (const x of [-29, -22]) L(x, UP + 3.3, -5, 0xa8d8ff, 9, 12, x === -22);
+  L(-26, UP + 3.3, 8.4, 0xffd0a0, 10, 12);
   // Kellerdeck
   for (const [x, z] of [[-8, -17], [8, -17], [-8, -4], [8, -4], [-8, 9], [6, 9], [-17, -18.5], [17, 11.5]] as const) L(x, -1.1, z, RED, 7, 12, z === -4);
   for (const x of [14.5, 20.5]) L(x, -1.2, -15, 0xffe0a0, 7, 10);
@@ -488,7 +488,7 @@ export function buildBlacktide() {
   for (const [x, z] of [[-20, -10.6], [-20, 12.6], [-42.6, 1], [-36, -10], [-36, 12]] as const) L(x, PAD + 0.5, z, 0x5dff8a, 3, 8);
   L(-19, PAD + 3, 1, WORK, 10, 18);
   // Werkstatt und Kran
-  L(12, 3.1, 21, 0xfff0d8, 7, 11);
+  for (const x of [9, 15]) L(x, 3, 21, 0xfff0d8, 9, 11, x === 9);
   L(28, 9.4, 1, WORK, 10, 16);
 
   // ------------------------------------------------------------------ Einstiege
