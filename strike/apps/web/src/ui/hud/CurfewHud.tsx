@@ -5,7 +5,7 @@ import { useHud } from '../../game/hudStore';
 import { keyLabel, useSettings } from '../../settings';
 import { fmtTime } from '../common';
 import { LootPic, LootTile, ToolIcon } from '../loot';
-import { useTicker } from './Hud';
+import { useTicker, waiting } from './Hud';
 
 const STAGES = ['Ausrüsten', 'Einstieg', 'Stromausfall', 'Letzter Zug', 'Abfahrt'];
 
@@ -42,7 +42,7 @@ export function CurfewBar({ game }: { game: Game }) {
       <div className={`timer ${cf.st === 2 || cf.st === 3 ? 'cf-hot' : ''}`}>
         {cf.st >= 4 ? '0:00' : fmtTime(r.timeLeft)}
         <div className="phase" data-testid="curfew-stage">
-          {STAGES[cf.st] ?? 'Ergebnis'}
+          {r.wait ? waiting(r.wait) : (STAGES[cf.st] ?? 'Ergebnis')}
         </div>
       </div>
       <div className="cf-squads">{squads.slice(2).map(block)}</div>

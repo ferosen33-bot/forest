@@ -5,7 +5,8 @@
 
 import { desktop } from '../desktop';
 import { patientTimeout } from './patience';
-import type { Career, CaseDrop, CaseId, Supply } from '@strike/shared';
+import type { Career, CaseDrop, CaseId, NightBook, ShiftBook, Supply } from '@strike/shared';
+import type { AnyMode, PlayWish } from './connection';
 
 const TOKEN_KEY = 'strike.session.v1';
 
@@ -39,6 +40,12 @@ export interface MeResponse {
   career?: Career;
   /** Kistenmarken, Splitter und Stand des Nachschubs */
   supply?: Supply;
+  /** Fortschritt in SPERRSTUNDE und LETZTE SCHICHT */
+  books?: Books;
+}
+export interface Books {
+  night: NightBook;
+  shift: ShiftBook;
 }
 
 interface Bag {
@@ -113,6 +120,8 @@ export interface ServerEntry {
   phase: string;
   score: [number, number];
   locked: boolean;
+  /** LETZTE SCHICHT: Schichtstufe */
+  tier?: number;
 }
 
 export interface StatsRow {
@@ -280,7 +289,10 @@ export const api = {
     return new Uint8Array(await r.arrayBuffer());
   },
   leaderboard: () => req<{ season: number; seasonName?: string; seasonStart?: number; entries: { pos: number; name: string; rank: string; matches: number; wins: number }[] }>('/api/leaderboard'),
-  servers: (mode: 'zombie' | 'casual' | 'deathmatch' | 'armsrace') => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
+  /** Auftrag tauschen, Werkzeug oder Schichtstufe wählen */
+  editBooks: (e: { swap?: number; tool?: number; tier?: number }) => req<{ books: Books }>('/api/books', e),
+  play: (mode: AnyMode, o: PlayWish) => req<{ reservation: unknown }>('/api/play', { mode, ...o }, 15_000),
+  servers: (mode: AnyMode) => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };
 
 // ---------------------------------------------------------------- Admin (Prüf-Oberfläche)

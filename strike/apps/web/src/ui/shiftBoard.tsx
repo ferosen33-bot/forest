@@ -1,24 +1,26 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { RARITY_NAMES, SET_AT, SET_BONUS, SHIFT, TAG_NAMES, TIERS, UPGRADES, FIRST_WIN, levelOf, tierOpen, type UpTag } from '@strike/shared';
-import { nightBook } from '../night';
-import { shiftBook } from '../shift';
+import { useBooks } from '../books';
 import { fmtTime } from './common';
 import { LevelBar } from './night';
 import { tagColor, UpgradeIcon } from './upgradeIcon';
 import { TokenIcon } from './vault/Vault';
 
-/** LETZTE SCHICHT zwischen den Läufen: Schichtstufe, Ruf, Sammlung. Gilt nur auf diesem Gerät. */
+/** LETZTE SCHICHT zwischen den Läufen: Schichtstufe, Ruf, Sammlung; das Buch des Kontos oder dieses Geräts (../books.ts) */
 
-/** Stufenwahl: Jede gewonnene Schicht öffnet die nächste */
-export function TierPick() {
-  const b = shiftBook.use();
+/** Stufenwahl: Jede gewonnene Schicht öffnet die nächste. Mit anderen (`room`) wählt nur einer für alle */
+export function TierPick({ room }: { room?: { tier: number; pick?: (t: number) => void } }) {
+  const books = useBooks(),
+    b = books.shift,
+    tier = room?.tier ?? b.tier,
+    pick = room ? room.pick : books.setTier;
   return (
     <div className="sb-tiers" role="radiogroup" aria-label="Schichtstufe">
       {TIERS.map((t, i) => {
         const open = tierOpen(b, i),
           won = b.wins[i] > 0;
         return (
-          <button key={t.name} role="radio" aria-checked={b.tier === i} disabled={!open} className={`${b.tier === i ? 'on' : ''} ${won ? 'won' : ''}`} onClick={() => shiftBook.setTier(i)} data-testid={`shift-tier-${i}`}>
+          <button key={t.name} role="radio" aria-checked={tier === i} disabled={!open || !pick} className={`${tier === i ? 'on' : ''} ${won ? 'won' : ''}`} onClick={() => pick?.(i)} data-testid={`shift-tier-${i}`}>
             <b>{t.name}</b>
             <span>{!open ? `Gewinne „${TIERS[i - 1].name}“` : i === 0 ? 'Zum Einsteigen' : `Gegner ${Math.round((t.hp - 1) * 100)} % zäher, Ruf ×${String(t.fame).replace('.', ',')}`}</span>
             <em>
@@ -41,7 +43,7 @@ export function TierPick() {
 
 /** Alle Verbesserungen nach Sorte; was man schon einmal hatte, ist aufgedeckt */
 export function UpgradeBook({ fresh = [] }: { fresh?: readonly string[] }) {
-  const { seen } = shiftBook.use();
+  const { seen } = useBooks().shift;
   return (
     <div className="sb-book" data-testid="shift-book">
       {(Object.keys(TAG_NAMES) as UpTag[]).map((t) => {
@@ -98,8 +100,8 @@ export function ShiftRules() {
 
 /** Vor der Schicht: Stufe, Start (`children`), Ruf, Sammlung */
 export function ShiftBoard({ children }: { children?: ReactNode }) {
-  const b = shiftBook.use(),
-    { fame } = nightBook.use();
+  const { shift: b, night } = useBooks(),
+    { fame } = night;
   return (
     <div className="sb" data-testid="shift-board" data-tier={b.tier}>
       <TierPick />

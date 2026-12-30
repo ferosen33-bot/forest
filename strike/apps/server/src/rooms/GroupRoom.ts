@@ -260,7 +260,7 @@ export class GroupRoom extends Room {
 
   private async seat(room: Parameters<typeof matchMaker.reserveSeatFor>[0], who: Member[]) {
     for (const m of who) {
-      const auth: AuthUser = { userId: m.userId, name: m.name, guest: m.guest, group: { id: this.roomId, size: this.members.length } };
+      const auth: AuthUser = { userId: m.userId, name: m.name, guest: m.guest, group: { id: this.roomId, size: this.members.length, lead: m.id === this.leader } };
       const reservation = await reserve(room, auth);
       m.client?.send('match', { reservation });
     }

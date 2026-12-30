@@ -1,6 +1,6 @@
 import type { Room } from '@colyseus/sdk';
 import type { GroupState } from '@strike/shared';
-import { colyseus, online, type OnlineConnection, type OpenMode } from './connection';
+import { colyseus, online, type AnyMode, type OnlineConnection, type PlayWish } from './connection';
 import { desktop } from '../desktop';
 import { Store } from './store';
 
@@ -140,7 +140,7 @@ export class GroupClient extends Store<GroupView> {
   }
   searchRanked = () => this.act('ranked');
   stopSearch = () => this.act('stop');
-  startOpen = (mode: OpenMode | 'zombie', mapId?: string) => this.act('open', { mode, mapId });
+  startOpen = (mode: AnyMode, mapId?: string, o: PlayWish = {}) => this.act('open', { mode, mapId, ...o });
   /** Die Gruppe auf den Server holen, dem der Leiter gerade beigetreten ist */
   bring = () => this.together && this.leading && this.act('bring');
   kick = (id: number) => this.act('kick', { id });

@@ -43,7 +43,7 @@ import { noticeSeen } from "../legal";
 import { GroupBox, GroupScreen } from "./GroupBox";
 import { group } from "../net/group";
 import { ranked } from "../net/ranked";
-import { roomPossible } from "../net/roomLink";
+import { friendsHere } from "./CrewPlay";
 import { OFFLINE_ONLY } from "../offline";
 
 export type Screen =
@@ -456,9 +456,6 @@ function Shell() {
     </div>
   );
 }
-
-/** Freunde-Spiel über den Live-Kanal des Artefakts; sonst führt die Hafenbar zur Gruppe */
-const friendsHere = () => roomPossible() || (OFFLINE_ONLY && !desktop);
 
 /** Menüpunkte, die einen Gameserver brauchen (im Offline-Build ausgeblendet). */
 const ONLINE_SCREENS = new Set<Screen>([

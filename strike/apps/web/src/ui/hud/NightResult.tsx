@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { RARITIES, SQUADS, TREASURE, bestTier, levelOf, type CurfewResult, type NightReport } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { audio } from '../../game/audio/audio';
-import { nightBook } from '../../night';
+import { useHud } from '../../game/hudStore';
+import { useBooks } from '../../books';
 import { Button } from '../common';
 import { LootTile } from '../loot';
 import { JobRow, LevelBar, NextNight, Vitrine } from '../night';
 import { TokenIcon } from '../vault/Vault';
+import { AgainButton } from './Again';
 
 /** Zeitplan der Abrechnung in Sekunden */
 const CARD = 0.34;
@@ -19,6 +21,7 @@ const FAME = 1.7;
 export function NightResult({ game, night, res, you }: { game: Game; night: NightReport; res: CurfewResult; you: number }) {
   const [t, setT] = useState(0);
   const [shelf, setShelf] = useState(false);
+  const again = useHud(game.hud, (s) => s.again);
   const { items } = night,
     fameAt = 0.7 + items.length * CARD + 0.4,
     end = fameAt + FAME;
@@ -62,7 +65,8 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
   const k = t >= end ? 1 : Math.max(0, Math.min(1, (t - fameAt) / FAME)),
     ease = 1 - (1 - k) ** 3,
     gain = night.fame.reduce((s, f) => s + f[1], 0);
-  const start = useMemo(() => nightBook.get().fame - gain, [gain]);
+  const { fame } = useBooks().night;
+  const [start] = useState(() => fame - gain);
   const level = levelOf(start + Math.round(gain * ease));
   const lvl = useRef(level.level);
   useEffect(() => {
@@ -138,10 +142,8 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
         </section>
       </div>
       <div className="nr-go" style={{ ['--c' as string]: squad.color } as CSSProperties}>
-        <NextNight i={night.next} big />
-        <Button kind="primary" onClick={() => void game.again()} testId="night-again">
-          Noch eine Nacht <kbd>Enter</kbd>
-        </Button>
+        <NextNight i={again?.night ?? night.next} big />
+        <AgainButton game={game} what="Noch eine Nacht" testId="night-again" />
         <Button onClick={() => setShelf(!shelf)} testId="night-shelf">
           {shelf ? 'Vitrine schließen' : 'Vitrine'}
         </Button>
@@ -158,7 +160,7 @@ function near(short: number): string {
 }
 
 function NewJobs({ night }: { night: NightReport }) {
-  const { jobs } = nightBook.use();
+  const { jobs } = useBooks().night;
   const old = new Set(night.jobs.filter((j) => !j.done).map((j) => j.job.id));
   return (
     <>

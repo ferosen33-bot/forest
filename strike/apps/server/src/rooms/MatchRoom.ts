@@ -26,12 +26,16 @@ import {
   isSeatMode,
   levelOf,
   matchWon,
-  NIGHTS,
+  nextNight,
+  stillEarly,
   SEATS,
   SHIFT,
   SHIFT_MAPS,
   ShiftMode,
   type ShiftWish,
+  tierOpen,
+  type AgainState,
+  type AgainWish,
   toolsAt,
   rankFor,
   REPORT_REASONS,
@@ -161,7 +165,7 @@ export interface AuthUser {
   name: string;
   guest: boolean;
   /** nur über eine Reservierung des Gruppen-Raums gesetzt: Gruppe, deren Mitglieder ins selbe Team kommen */
-  group?: { id: string; size: number };
+  group?: { id: string; size: number; lead?: boolean };
 }
 
 /** Versucht etwas mehrmals, mit Pausen (ms) dazwischen: Ein Neustart der Datenbank dauert ein paar Sekunden */
@@ -254,6 +258,8 @@ export class MatchRoom extends Room {
   private againKey = '';
   private settled = false;
   private tier = 0;
+  /** SPERRSTUNDE: Lage der nächsten Nacht, steht mit dem Ergebnis fest */
+  private night?: number;
   /** Konten, die erst spät auf den Platz eines Bots kamen: Dessen Beute und Wellen zählen nicht für ihren Fortschritt */
   private late = new Set<string>();
   protected ranked = false;
@@ -437,7 +443,7 @@ export class MatchRoom extends Room {
     const mates = group ? [...this.clientsBy.values()].filter((d) => d.group === group.id).map((d) => d.pid) : [];
     const seat = freeSeat(this.sim, { mates, size: group?.size, together: this.privateRoom });
     const p = seat && this.sim.sit(seat.id, { name, userId });
-    if (p && !this.early()) this.late.add(userId);
+    if (p && !stillEarly(this.sim)) this.late.add(userId);
     // Werkzeuge nach dem Ruf des Kontos; bis das Buch da ist, gilt die Grundausstattung
     const { mode } = this.sim;
     if (p && mode instanceof CurfewMode) {
@@ -454,28 +460,36 @@ export class MatchRoom extends Room {
   private nextRound() {
     const now = Date.now();
     const view = this.crowd.view(now),
-      key = JSON.stringify(view);
+      lead = this.crowd.lead,
+      key = JSON.stringify([view, lead, this.tier]);
     if (key !== this.againKey) {
       this.againKey = key;
-      if (view) for (const client of this.clients) if (this.clientsBy.has(client.sessionId)) client.send(MSG.AGAIN, view);
+      const tier = this.modeId === 'shift' ? { tier: this.tier, lead: this.clientsBy.get(lead ?? '')?.name } : { night: this.night };
+      if (view) for (const client of this.clients) if (this.clientsBy.has(client.sessionId)) client.send(MSG.AGAIN, { ...view, ...tier, ...(client.sessionId === lead && { me: true }) } satisfies AgainState);
     }
     if (!this.settled) return;
     const who = this.crowd.next(now);
     if (!who) return;
     if (!who.length) return void this.disconnect();
-    const mode = this.sim.mode,
-      night = mode instanceof CurfewMode ? (mode.night + 1 + Math.floor(Math.random() * (NIGHTS.length - 1))) % NIGHTS.length : undefined;
     this.crowd.start(who, now);
-    this.restart(this.sim.map.id, new Set(who), night);
+    this.restart(this.sim.map.id, new Set(who), this.night);
+    for (const client of this.clients) if (this.crowd.isOut(client.sessionId)) client.send(MSG.AGAIN, { n: 0, of: 0, left: 0, live: true } satisfies AgainState);
+  }
+  /** LETZTE SCHICHT: Der Erste im Raum wählt die Stufe der nächsten Schicht, sofern er sie offen hat */
+  private async pickTier(client: Client, d: ClientData, tier: number) {
+    if (this.modeId !== 'shift' || !this.ended || this.crowd.lead !== client.sessionId || tier === this.tier) return;
+    const { shift } = await getContext().store.books(d.userId);
+    if (!this.ended || !tierOpen(shift, tier)) return;
+    this.tier = tier;
+    this.nextRound();
   }
 
   /** Noch eine Runde: Läuft schon eine ohne ihn, bekommt der Spieler wieder einen Platz darin */
   private wantsMore(client: Client, d: ClientData) {
-    if (!this.crew) return;
     if (this.crowd.again(client.sessionId, Date.now())) return this.nextRound();
     if (!this.crowd.isOut(client.sessionId)) return;
     const p = this.takeSeat(d.userId, d.name, d.group ? { id: d.group, size: 1 } : undefined);
-    if (!p) return void client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: 'Gerade ist kein Platz frei', kind: 'warn' }]));
+    if (!p) return void client.send(MSG.AGAIN, { n: 0, of: 0, left: 0, live: true, full: true } satisfies AgainState);
     this.crowd.back(client.sessionId, Date.now());
     this.seated(client, d, p);
   }
@@ -1003,18 +1017,18 @@ export class MatchRoom extends Room {
         this.crowd.ready(client.sessionId);
         this.sim.waiting = this.crowd.waiting(Date.now());
       });
-      this.onMessage(MSG.AGAIN, (client) => {
+      this.onMessage(MSG.AGAIN, async (client, msg?: AgainWish) => {
         const d = this.heard(client);
-        if (d && c.chatLimiter.take(`again:${client.sessionId}`, 0.25)) this.wantsMore(client, d);
+        if (!d || !c.chatLimiter.take(`again:${client.sessionId}`, 0.25)) return;
+        if (Number.isInteger(msg?.tier)) await this.pickTier(client, d, msg!.tier!).catch((e) => console.error('[match] Schichtstufe konnte nicht geprüft werden', e));
+        if (msg?.go !== false && this.clientsBy.has(client.sessionId)) this.wantsMore(client, d);
       });
       this.onMessage(MSG.SHIFT, (client, msg: ShiftWish) => {
         const d = this.clientsBy.get(client.sessionId),
           { mode } = this.sim;
         if (!d || !(mode instanceof ShiftMode) || !c.chatLimiter.take(`shift:${client.sessionId}`, 0.25)) return;
         this.present(d);
-        if (typeof msg?.pick === 'number') mode.choose(d.pid, msg.pick);
-        else if (typeof msg?.vote === 'number') mode.ballot(d.pid, msg.vote);
-        else if (msg?.ready === true) mode.setReady(d.pid);
+        mode.wish(d.pid, msg);
       });
     }
     this.onMessage(MSG.RESYNC, (client) => {
@@ -1113,8 +1127,9 @@ export class MatchRoom extends Room {
         const w = d.rosterWire.write(r);
         if (w) client.send(MSG.ROSTER, w);
         this.checkIdle(client, d);
-        if (this.sim.mode instanceof CurfewMode && !this.ended) {
-          const t = this.sim.mode.stats(d.pid),
+        const own = this.sim.players.get(d.pid);
+        if (own && this.sim.mode instanceof CurfewMode && !this.ended && !this.late.has(d.userId)) {
+          const t = this.sim.mode.tally(own),
             key = JSON.stringify(t);
           if (key !== d.tally) client.send(MSG.TALLY, t);
           d.tally = key;
@@ -1188,16 +1203,11 @@ export class MatchRoom extends Room {
     await this.setMetadata(meta);
   }
 
-  /** Lohnt es sich noch einzusteigen? SPERRSTUNDE bis zum Stromausfall, LETZTE SCHICHT bis Welle 4 */
-  private early() {
-    const { mode } = this.sim;
-    return mode instanceof CurfewMode ? mode.stage <= 1 : mode instanceof ShiftMode && mode.st !== 'evac' && mode.st !== 'end' && mode.wave <= 4;
-  }
   private seatMeta(): Pick<ServerMeta, 'open' | 'fit' | 'tier'> {
     if (!this.crew) return {};
     const free = [0, 0, 0, 0];
     for (const p of this.sim.players.values()) if (p.bot && !p.away) free[p.squad ?? 0]++;
-    return { open: this.ended || this.early(), fit: Math.max(...free), ...(this.modeId === 'shift' && { tier: this.tier }) };
+    return { open: this.ended || stillEarly(this.sim), fit: Math.max(...free), ...(this.modeId === 'shift' && { tier: this.tier }) };
   }
 
   // ------------------------------------------------------------------ Matchende
@@ -1242,6 +1252,7 @@ export class MatchRoom extends Room {
     this.ended = true;
     this.endedAt = Date.now();
     this.crowd.end(this.endedAt);
+    this.night = nextNight(this.sim);
     this.againKey = '';
     const c = getContext();
     const { sim } = this;

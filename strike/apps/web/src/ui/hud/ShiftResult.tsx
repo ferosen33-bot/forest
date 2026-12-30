@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { FIRST_WIN, levelOf, SHIFT, TIERS, type ShiftReport, type ShiftResult as Result } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { audio } from '../../game/audio/audio';
-import { nightBook } from '../../night';
+import { useHud } from '../../game/hudStore';
+import { useBooks } from '../../books';
 import { Button, fmtTime } from '../common';
 import { LevelBar } from '../night';
 import { TierPick, UpgradeBook } from '../shiftBoard';
 import { UpgradeChip } from '../upgradeIcon';
 import { TokenIcon } from '../vault/Vault';
+import { AgainButton } from './Again';
 
 const FAME = 1.8;
 
@@ -48,7 +50,8 @@ export function ShiftResultView({ game, rep, res, you }: { game: Game; rep: Shif
     k = Math.max(0, Math.min(1, (t - (end - FAME)) / FAME)),
     ease = 1 - (1 - k) ** 3,
     gain = rep.fame.reduce((s, f) => s + f[1], 0);
-  const [start] = useState(() => nightBook.get().fame - gain);
+  const { fame } = useBooks().night;
+  const [start] = useState(() => fame - gain);
   const level = levelOf(start + Math.round(gain * ease));
   const lvl = useRef(level.level);
   useEffect(() => {
@@ -77,7 +80,7 @@ export function ShiftResultView({ game, rep, res, you }: { game: Game; rep: Shif
           <>So kurz davor: Es fehlte nur noch das Ende der letzten Welle.</>
         ) : (
           <>
-            Welle {res.wave} war zu viel. {rep.record ? 'Weiter warst du auf dieser Stufe noch nie.' : rep.best > rep.waves ? `Dein Bestwert auf dieser Stufe: ${rep.best} Wellen.` : ''}
+            Welle {Math.max(1, res.wave)} war zu viel. {rep.record ? 'Weiter warst du auf dieser Stufe noch nie.' : rep.best > rep.waves ? `Dein Bestwert auf dieser Stufe: ${rep.best} Wellen.` : ''}
           </>
         )}
         {rep.faster !== undefined && <mark>Schnellste Rettung</mark>}
@@ -142,11 +145,9 @@ export function ShiftResultView({ game, rep, res, you }: { game: Game; rep: Shif
           </ul>
         </section>
       </div>
-      <TierPick />
+      <NextTier game={game} />
       <div className="nr-go">
-        <Button kind="primary" onClick={() => void game.again()} testId="shift-again">
-          Noch eine Schicht <kbd>Enter</kbd>
-        </Button>
+        <AgainButton game={game} what="Noch eine Schicht" testId="shift-again" />
         <Button onClick={() => setOpen(!open)} testId="shift-book-open">
           {open ? 'Sammlung schließen' : rep.fresh.length ? `Sammlung (${rep.fresh.length} neu)` : 'Sammlung'}
         </Button>
@@ -182,5 +183,21 @@ export function ShiftResultView({ game, rep, res, you }: { game: Game; rep: Shif
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Stufe der nächsten Schicht; in einem gemeinsamen Raum wählt, wer am längsten dabei ist */
+export function NextTier({ game }: { game: Game }) {
+  const a = useHud(game.hud, (s) => s.again);
+  if (a?.tier === undefined) return <TierPick />;
+  return (
+    <>
+      <TierPick room={{ tier: a.tier, pick: a.me ? (tier) => void game.conn.more?.({ tier, go: false }) : undefined }} />
+      {!a.me && a.lead && (
+        <p className="muted" data-testid="shift-lead">
+          {a.lead} wählt die Stufe für alle.
+        </p>
+      )}
+    </>
   );
 }

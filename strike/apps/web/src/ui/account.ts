@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { emptyCareer, type Supply } from '@strike/shared';
-import { api, session, type MeResponse } from '../net/api';
+import { api, session, type Books, type MeResponse } from '../net/api';
 import { desktop } from '../desktop';
 import { OFFLINE_ONLY } from '../offline';
 
@@ -79,6 +79,21 @@ export const account = {
   /** Neuer Stand von Nachschub und Gegenständen nach einer Kiste */
   setBag(b: { supply: Supply; items: string[] }) {
     if (state.me) emit({ me: { ...state.me, supply: b.supply, career: { ...(state.me.career ?? emptyCareer()), items: b.items } } });
+  },
+  /** Neuer Fortschritt nach einer Runde SPERRSTUNDE oder LETZTE SCHICHT */
+  setBooks(books: Books) {
+    if (state.me) emit({ me: { ...state.me, books } });
+  },
+  /** Auftrag tauschen, Werkzeug oder Schichtstufe wählen: gleich zeigen, der Server hat das letzte Wort */
+  async editBooks(e: { swap?: number; tool?: number; tier?: number }) {
+    const b = state.me?.books;
+    if (!b) return;
+    if (e.tool !== undefined || e.tier !== undefined) account.setBooks({ night: { ...b.night, tool: e.tool ?? b.night.tool }, shift: { ...b.shift, tier: e.tier ?? b.shift.tier } });
+    try {
+      account.setBooks((await api.editBooks(e)).books);
+    } catch {
+      void account.refresh();
+    }
   },
   recoverySeen: () => emit({ recovery: null }),
   async remove(pw: string | undefined) {

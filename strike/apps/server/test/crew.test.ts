@@ -326,6 +326,54 @@ describe('LETZTE SCHICHT online', () => {
     await bye(s, n);
   });
 
+  it('nächste Schicht: nur die Gruppenleiterin wählt die Stufe, nur eine offene, und die gilt für alle', async () => {
+    const [lead, mate] = [await user('Leitung'), await user('Kollege')];
+    const { store } = getContext();
+    await store.settle(lead.id, 'offen1', { mode: 'shift', res: { win: true, wave: 10, tier: 0, time: 900, crew: [[1, 'x', 0, 9, 9, 0, 0, 1]], bosses: 2, storms: 0, tasks: 0 }, id: 1, up: [] });
+    const seats = new Map<string, Seat>();
+    const rooms: Room[] = [];
+    let state: GroupState | undefined;
+    for (const u of [lead, mate]) {
+      const g: Room = rooms.length ? await sdk(u.token).joinById(rooms[0].roomId) : await sdk(u.token).create('group');
+      g.onMessage('group', (x: GroupState) => (state = x));
+      // Der Kollege ist immer zuerst im Match
+      g.onMessage('match', async (m: { reservation: any }) => {
+        if (u === lead) await until(() => seats.get(mate.id), 'Kollege zuerst');
+        seats.set(u.id, seat(u, await sdk(u.token).consumeSeatReservation(m.reservation)));
+      });
+      g.onMessage('*', () => {});
+      rooms.push(g);
+    }
+    await until(() => state?.members.length === 2, 'Gruppe voll');
+    rooms[0].send('open', { mode: 'shift', closed: true });
+    await until(() => seats.size === 2 && [...seats.values()].every((s) => s.snap), 'beide im Match');
+    const [a, b] = [seats.get(lead.id)!, seats.get(mate.id)!];
+    expect(a.room.roomId).toBe(b.room.roomId);
+    const room = local(a.room.roomId);
+    for (const p of room.sim.players.values()) room.sim.killPlayer(p, null, 'sea', false, false, true);
+    for (let k = 0; k < 64 * 40 && !(room as unknown as { ended: boolean }).ended; k++) room.sim.step();
+    await until(() => a.again.at(-1) && b.again.at(-1), 'Stand der Zusagen');
+    expect(a.again.at(-1)).toMatchObject({ tier: 0, lead: lead.name, me: true });
+    expect(b.again.at(-1)).toMatchObject({ tier: 0, lead: lead.name });
+    expect(b.again.at(-1)!.me).toBeUndefined();
+    // Verschlossen, Unsinn oder nicht zuständig: bleibt Stufe 0
+    a.room.send(MSG.AGAIN, { tier: 2, go: false });
+    b.room.send(MSG.AGAIN, { tier: 1, go: false });
+    await sleep(500);
+    a.room.send(MSG.AGAIN, { tier: 'x', go: false });
+    await sleep(500);
+    expect(b.again.at(-1)).toMatchObject({ tier: 0, n: 0 });
+    a.room.send(MSG.AGAIN, { tier: 1, go: false });
+    await until(() => b.again.at(-1)?.tier === 1, 'neue Stufe für alle sichtbar');
+    expect(b.again.at(-1)!.n).toBe(0); // die Wahl ist noch keine Zusage
+    await sleep(2000);
+    for (const s of [a, b]) s.room.send(MSG.AGAIN, {});
+    await until(() => a.infos.length === 2 && b.infos.length === 2, 'nächste Schicht', 6000);
+    expect((room.sim.mode as ShiftMode).tier).toBe(1);
+    await bye(a, b);
+    await Promise.all(rooms.map((r) => r.leave(true)));
+  }, 40_000);
+
   it('Werkzeug und Stufe über die API, nur mit Anmeldung und nur Erlaubtes', async () => {
     const u = await user('Buch');
     expect((await api('/api/books', null, { tier: 0 })).status).toBe(401);

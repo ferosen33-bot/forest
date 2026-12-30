@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MAPS } from '@strike/shared';
+import { MAPS, TIERS } from '@strike/shared';
 import { api, type ServerEntry } from '../../net/api';
-import { online, type OpenMode } from '../../net/connection';
+import { online, type AnyMode } from '../../net/connection';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Slider, Spinner, Toggle } from '../common';
 import { useGroupLock } from '../GroupBox';
@@ -45,7 +45,7 @@ function useServerPing() {
   return ping;
 }
 
-export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mode: 'zombie' | OpenMode; nav: Nav; mapFilter?: string; hideFull?: boolean }) {
+export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mode: AnyMode; nav: Nav; mapFilter?: string; hideFull?: boolean }) {
   const [list, setList] = useState<ServerEntry[] | null>(null);
   const [err, setErr] = useState('');
   const ping = useServerPing();
@@ -65,6 +65,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
     };
   }, [mode]);
   const rows = useMemo(() => (list ?? []).filter((s) => (!mapFilter || s.mapId === mapFilter) && (!hideFull || s.humans < s.max)), [list, mapFilter, hideFull]);
+  const crew = mode === 'curfew' || mode === 'shift';
   const join = async (id: string) => {
     try {
       nav.start(await online.joinById(id));
@@ -92,7 +93,7 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
         {rows.length === 0 && (
           <tr>
             <td colSpan={7} className="empty">
-              Keine öffentlichen Server aktiv. Erstelle einen eigenen oder nutze Schnellbeitritt.
+              {crew ? 'Gerade läuft keine offene Runde. Fang eine an, andere können dann dazukommen.' : 'Keine öffentlichen Server aktiv. Erstelle einen eigenen oder nutze Schnellbeitritt.'}
             </td>
           </tr>
         )}
@@ -108,7 +109,8 @@ export function ServerList({ mode, nav, mapFilter = '', hideFull = false }: { mo
             <td>{ping === null ? '–' : `${ping} ms`}</td>
             <td>
               {PHASE[s.phase] ?? s.phase}
-              {mode !== 'zombie' && <span className="muted"> {s.score[0]}:{s.score[1]}</span>}
+              {s.tier !== undefined && <span className="muted"> {TIERS[s.tier]?.name}</span>}
+              {mode !== 'zombie' && !crew && <span className="muted"> {s.score[0]}:{s.score[1]}</span>}
             </td>
             <td>
               <Button onClick={() => join(s.roomId)} disabled={s.locked || s.humans >= s.max || !!lock} title={lock ?? ''}>

@@ -10,7 +10,8 @@ import { ItemPic, TokenIcon } from '../vault/Vault';
 import { ReportButton } from './Report';
 import { SquadTables } from './CurfewHud';
 import { NightResult } from './NightResult';
-import { ShiftResultView } from './ShiftResult';
+import { NextTier, ShiftResultView } from './ShiftResult';
+import { AgainButton } from './Again';
 
 export function ResultScreen({ game }: { game: Game }) {
   const r = useHud(game.hud, (s) => s.result);
@@ -83,6 +84,13 @@ export function ResultScreen({ game }: { game: Game }) {
       </div>
       {cf && r.night && <NightResult game={game} night={r.night} res={cf} you={r.you} />}
       {res.shift && r.shift && <ShiftResultView game={game} rep={r.shift} res={res.shift} you={r.you} />}
+      {(cf || res.shift) && !r.night && !r.shift && (
+        <>
+          {r.late && <p className="muted" data-testid="result-late">Du bist spät dazugekommen: Diese Runde zählt nicht für Ruf und Aufträge. Die nächste zählt ganz.</p>}
+          {res.shift && <NextTier game={game} />}
+          <AgainButton game={game} what={cf ? 'Noch eine Nacht' : 'Noch eine Schicht'} testId="late-again" />
+        </>
+      )}
       {cf && !r.night && (
         <p className="cf-verdict" style={{ color: SQUADS[cf.win]?.color }}>
           {cf.win >= 0 ? `Trupp ${SQUADS[cf.win].name} hat am meisten herausgeholt.` : 'Kein Trupp hat mehr herausgeholt als die anderen.'}

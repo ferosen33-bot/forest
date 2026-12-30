@@ -19,6 +19,8 @@ import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
 import { IdleWarning, VotePanel } from './Vote';
 
+/** Vorbereitung hält an, bis alle die Karte geladen haben */
+export const waiting = (n: number) => (n === 1 ? 'Ein Mitspieler lädt noch' : `${n} Mitspieler laden noch`);
 /** Wird für zeitabhängige Ausblendungen neu gerendert (Killfeed, Treffermarker …). */
 export function useTicker(ms: number) {
   const [, set] = useState(0);

@@ -233,6 +233,22 @@ describe('Gemeinsam beginnen und weiterspielen (Crowd)', () => {
     expect(c.waiting(62_000)).toBe(0);
   });
 
+  it('für alle spricht, wer am längsten hier ist; kam er mit einer Gruppe, deren Leiter – egal, wer zuerst geladen hatte', () => {
+    const c = new Crowd();
+    const g = { id: 'g', size: 2 };
+    c.join('freund', 0, g);
+    expect(c.lead).toBe('freund'); // die Leiterin ist noch nicht da
+    c.join('leiterin', 10, { ...g, lead: true });
+    c.join('fremd', 20, { id: 'x', size: 2, lead: true });
+    expect(c.lead).toBe('leiterin');
+    c.leave('leiterin');
+    expect(c.lead).toBe('freund');
+    // Wer nur zusieht, wählt nicht für die anderen
+    c.end(1000);
+    c.start(['fremd'], 5000);
+    expect(c.lead).toBe('fremd');
+  });
+
   it('wer aussetzt, kann später einsteigen oder macht nach langer Zeit Platz; will niemand, ist Schluss', () => {
     const c = new Crowd();
     c.join('a', 0);

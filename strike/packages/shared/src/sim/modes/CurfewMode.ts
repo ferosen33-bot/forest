@@ -4,6 +4,7 @@ import { BTN } from '../../input';
 import { anglesFromDir, dirFromAngles, hash32, q2, type Vec3 } from '../../math';
 import { launchGrenade, stepGrenade, type Grenade } from '../../projectiles';
 import type { Phase, RoundInfo, SoundId } from '../../protocol';
+import { tallyOf, type NightTally } from '../../night';
 import { WEAPON_BY_ID } from '../../weapons';
 import type { CurfewDef, SpawnPoint } from '../../world/types';
 import type { Simulation } from '../Simulation';
@@ -1005,6 +1006,12 @@ export class CurfewMode implements GameMode {
     if (p.alive && !p.safe) this.drop(p.move.pos, this.purse(p.id).items);
     this.purse(p.id).items = [];
     p.safe = false;
+  }
+
+  /** Was die Nacht diesem Spieler bisher gebracht hat (für die laufenden Aufträge) */
+  tally(p: SimPlayer): NightTally {
+    const u = this.purse(p.id);
+    return tallyOf(u.stats, this.result?.players.find((x) => x[0] === p.id) ?? [p.id, p.squad ?? 0, worth(u.saved), u.gold, p.safe ? 1 : 0, u.saved], !!u.stats.won);
   }
 
   /** Neuer Mensch auf dem Platz eines Bots: Rucksack und Stufe bleiben, die eigene Zählung beginnt neu */

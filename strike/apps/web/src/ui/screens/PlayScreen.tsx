@@ -1,23 +1,14 @@
-import { NightBoard } from '../night';
-import { shiftBook } from '../../shift';
-import { ShiftBoard } from '../shiftBoard';
 import { useState } from 'react';
-import { ARMS_LADDER, CURFEW, FRAG, MAPS, SHIFT, type ModeId, type Team } from '@strike/shared';
+import { ARMS_LADDER, CURFEW, FRAG, MAPS, type ModeId, type Team } from '@strike/shared';
 import { LocalConnection } from '../../net/connection';
 import { settings } from '../../settings';
 import { useAccount } from '../account';
 import { Button, Panel, Select, Slider } from '../common';
+import { CrewPlay, SKILLS } from '../CrewPlay';
 import type { Nav } from '../App';
 import { OFFLINE_ONLY } from '../../offline';
 import { BENCH_MAPS } from '../../game/benchmark';
 import { usePrefetchedMap } from '../usePrefetchedMap';
-
-const SKILLS = [
-  { value: '0.3', label: 'Leicht' },
-  { value: '0.55', label: 'Normal' },
-  { value: '0.8', label: 'Schwer' },
-  { value: '0.95', label: 'Experte' },
-];
 
 export function PlayScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();
@@ -31,7 +22,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
   const [zeBots, setZeBots] = useState(7);
   const [benchMap, setBenchMap] = usePrefetchedMap('ironworks', false);
 
-  const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t, tier: mode === 'shift' ? shiftBook.get().tier : undefined }));
+  const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t }));
   const online = acc.server === 'online';
   return (
     <Panel title="Spielen" onBack={() => nav.go('menu')} wide>
@@ -83,15 +74,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <p>
             Zu viert auf der Bohrinsel BLACKTIDE, mitten im Sturm. Zehn Wellen klettern über die Reling, das Meer steigt. Nach jeder Welle wählst du eine von drei Verbesserungen. Nach Welle 5 und 10 kommt ein Boss, danach holt euch der Hubschrauber.
           </p>
-          <ShiftBoard>
-            <div>
-              <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
-              <p className="tag offline">Offline · deine drei Kollegen sind als BOT gekennzeichnete Bots</p>
-              <Button kind="primary" onClick={() => local('shift', 'blacktide', SHIFT.crew - 1)} testId="play-offline-shift">
-                Schicht antreten
-              </Button>
-            </div>
-          </ShiftBoard>
+          <CrewPlay nav={nav} mode="shift" testId="play-offline-shift" />
         </section>
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h3>Sperrstunde</h3>
@@ -99,12 +82,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
             Vier Trupps zu dritt brechen nachts in Neon ein. Bohrt Kisten und Tresore auf, dann fällt der Strom aus: Infizierte jagen alles, was Lärm macht oder leuchtet. Wer stirbt, jagt als Infizierter weiter. Der letzte Zug hat {CURFEW.seats} Plätze für {CURFEW.squads * CURFEW.squadSize} Leute. Es gewinnt der Trupp
             mit der meisten Beute im Zug.
           </p>
-          <NightBoard />
-          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
-          <p className="tag offline">Offline · alle anderen elf sind als BOT gekennzeichnete Bots</p>
-          <Button kind="primary" onClick={() => local('curfew', 'neon', CURFEW.squads * CURFEW.squadSize - 1)} testId="play-offline-curfew">
-            Einbruch starten
-          </Button>
+          <CrewPlay nav={nav} mode="curfew" testId="play-offline-curfew" />
         </section>
         <section className="card">
           <h3>Offline Deathmatch und Wettrüsten</h3>

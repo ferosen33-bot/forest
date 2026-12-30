@@ -367,6 +367,13 @@ export class ShiftMode implements GameMode {
     if (!p.bot) this.sound('beep', p.move.pos, p.id);
   }
   /** Karte i aus der eigenen Auswahl nehmen */
+  /** Wunsch eines Spielers, ungeprüft aus dem Netz */
+  wish(pid: number, raw: unknown): boolean {
+    const w = raw as { pick?: unknown; vote?: unknown; ready?: unknown } | null | undefined;
+    if (typeof w?.pick === 'number') return this.choose(pid, w.pick);
+    if (typeof w?.vote === 'number') return this.ballot(pid, w.vote);
+    return w?.ready === true && this.setReady(pid);
+  }
   choose(pid: number, i: number): boolean {
     const p = this.sim.players.get(pid),
       c = this.crew.get(pid);

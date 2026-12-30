@@ -3406,6 +3406,15 @@ body > #root > .fatal {
   font: 700 18px var(--display);
   color: #ffc869;
 }
+.nr-again {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+.nr-again > span {
+  font-size: 13px;
+}
 .nr-go {
   display: flex;
   align-items: stretch;

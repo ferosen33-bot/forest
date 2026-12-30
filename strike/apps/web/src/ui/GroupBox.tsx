@@ -85,7 +85,7 @@ function NoGroup() {
   };
   return (
     <>
-      <p className="hint">Mit bis zu {GROUP_MAX - 1} Freunden zusammen suchen und im selben Team spielen: Ranked, Unranked und Zombie Escape.</p>
+      <p className="hint">Mit bis zu {GROUP_MAX - 1} Freunden zusammen spielen: Ranked, Unranked, SPERRSTUNDE, LETZTE SCHICHT und Zombie Escape.</p>
       <Button kind="primary" disabled={busy} onClick={() => run(group.create)} testId="group-create">
         Gruppe erstellen
       </Button>
@@ -152,7 +152,7 @@ function Members() {
           </li>
         ))}
       </ul>
-      <p className="hint">{lead ? 'Du startest die Matches: Ranked, Unranked oder Zombie Escape.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
+      <p className="hint">{lead ? 'Du startest die Matches: Geh durch ein Tor oder wähle einen Modus.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
       <Button kind="danger" onClick={() => void group.leave()} testId="group-leave">
         Gruppe verlassen
       </Button>

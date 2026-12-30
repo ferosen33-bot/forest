@@ -104,6 +104,7 @@ import {
   type VoteState,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
+import { booksOf } from '../books';
 import { nightBook } from '../night';
 import { shiftBook } from '../shift';
 import { account } from '../ui/account';
@@ -401,6 +402,7 @@ export class Game {
       onVoicePeers: (p) => this.voice?.setAllowed(Array.isArray(p) ? p.filter((x) => typeof x === 'number') : []),
       onVoiceSignal: (from, d) => void this.voice?.onSignal(from, d),
       onVote: (v) => this.onVote(v),
+      onAgain: (again) => this.hud.set({ again, ...((again.live || this.hud.get().again?.live) && { agreed: { yes: false, busy: false, error: '' } }) }),
       onIdle: (left) => {
         if (left && !this.hud.get().idleLeft) audio.uiClick('ready');
         this.hud.set({ idleLeft: left });
@@ -445,14 +447,22 @@ export class Game {
     await p;
   }
 
-  /** Dieselbe Art Match gleich noch einmal (nur auf diesem Gerät) */
+  /** Dieselbe Art Match noch einmal: mit anderen als Zusage an den Raum, sonst (oder wenn es den Raum nicht mehr gibt) gleich ein neues */
   async again() {
-    const next = this.disposed ? undefined : this.conn.again?.();
-    if (!next || !this.opts.onAgain) return;
-    const p = this.conn.leave();
-    this.dispose();
-    this.opts.onAgain(next);
-    await p;
+    if (this.disposed || this.hud.get().agreed.busy) return;
+    if (this.conn.more?.({})) return this.hud.set({ agreed: { yes: true, busy: false, error: '' } });
+    if (!this.conn.again || !this.opts.onAgain) return this.hud.set({ agreed: { yes: false, busy: false, error: 'Dieses Spiel gibt es nicht mehr.' } });
+    this.hud.set({ agreed: { yes: false, busy: true, error: '' } });
+    try {
+      const next = await this.conn.again();
+      if (this.disposed) return void next.leave();
+      const p = this.conn.leave();
+      this.dispose();
+      this.opts.onAgain(next);
+      await p;
+    } catch (e) {
+      this.hud.set({ agreed: { yes: false, busy: false, error: `Das hat nicht geklappt: ${(e as Error).message}` } });
+    }
   }
 
   dispose() {
@@ -520,6 +530,12 @@ export class Game {
   // ------------------------------------------------------------------ Netzwerk
 
   private onInfo(i: InfoMsg) {
+    // Nächste Runde im selben Raum: SPERRSTUNDE und LETZTE SCHICHT verändern ihre Karte, darum baut ein neues Spiel sie frisch auf
+    if (this.info && this.info.matchId !== i.matchId && (i.mode === 'curfew' || i.mode === 'shift') && this.conn.hold && this.opts.onAgain) {
+      this.conn.hold(i);
+      this.dispose();
+      return this.opts.onAgain(this.conn);
+    }
     // SPERRSTUNDE spielt auf derselben Karte mit anderen Dingen darauf
     const next = mapFor(i.mode, i.mapId),
       mapChanged = next !== this.map;
@@ -541,6 +557,7 @@ export class Game {
     const mapName = next.name;
     this.hud.set({ mode: i.mode, ranked: i.ranked, mapId: i.mapId, mapName, you: i.you, serverName: i.serverName ?? '', result: null, connLabel: this.conn.label });
     if (mapChanged) this.loadMap(i.mapId, false);
+    else if (!this.hud.get().loading) this.conn.ready?.(); // nach einem Verbindungsabbruch
   }
 
   private mapLoadToken = 0;
@@ -766,6 +783,7 @@ export class Game {
       if (token !== this.mapLoadToken) return;
       this.loadMs += performance.now();
       this.hud.set({ loading: false });
+      this.conn.ready?.();
       // „Noch eine Nacht“: Die Maus gehört gleich wieder dem Spiel, sofern der Browser das ohne neuen Klick erlaubt
       if (this.opts.direct) void this.input.lock();
     });
@@ -1086,8 +1104,11 @@ export class Game {
   }
 
   private onResult(r: ResultMsg) {
-    if (this.onServer) void account.refresh();
-    else if (r.result.mode !== 'practice' && this.hud.get().result?.result !== r.result) {
+    if (this.onServer) {
+      if (r.books) account.setBooks(r.books);
+      void account.refresh();
+    }
+    if (!this.onServer && r.result.mode !== 'practice' && this.hud.get().result?.result !== r.result) {
       const p = r.result.players.find((x) => x.id === r.you);
       if (p) {
         const before = deviceCareer.get();
@@ -1097,8 +1118,8 @@ export class Game {
         const supply = addSupply(deviceCareer.bag().supply, gain);
         deviceCareer.setBag({ ...deviceCareer.bag(), supply });
         const stats = this.conn.nightTally?.();
-        const night = r.result.curfew && stats ? nightBook.settle(r.result.curfew, r.you, stats) : undefined;
-        const shift = r.result.shift ? shiftBook.settle(r.result.shift, r.you, this.shiftInfo?.up ?? []) : undefined;
+        const night = r.result.curfew && stats && !r.late ? nightBook.settle(r.result.curfew, r.you, stats) : undefined;
+        const shift = r.result.shift && !r.late ? shiftBook.settle(r.result.shift, r.you, this.shiftInfo?.up ?? []) : undefined;
         r = { ...r, unlocks: newUnlocks(before, after), gain, supply, night, shift };
       }
     }
@@ -3690,7 +3711,7 @@ export class Game {
     const t = this.conn.nightTally();
     if (!t) return;
     const old = this.hud.get().jobs,
-      jobs = nightBook.get().jobs.map((job, k) => {
+      jobs = booksOf(this.onServer).night.jobs.map((job, k) => {
         const got = jobStep(job, t),
           done = got >= jobGoal(job);
         return { job, got, t: old[k] && got > old[k].got ? now : (old[k]?.t ?? 0), done };
@@ -3710,7 +3731,7 @@ export class Game {
     if (!c || (Object.keys(o) as (keyof typeof o)[]).some((k) => c[k] !== o[k])) this.curfewState = o;
     // Werkzeug, mit dem man einsteigt, für die nächste Nacht merken
     const info = this.lastSnap?.r.cf;
-    if (info?.st === 0 && info.tool) nightBook.setTool(info.tool[0]);
+    if (info?.st === 0 && info.tool && !this.onServer) nightBook.setTool(info.tool[0]); // im Konto merkt es sich der Server
     this.watchJobs();
     // Treffer, der nicht perfekt war: leises Einrasten
     const chk = this.lastSnap?.r.cf?.chk;

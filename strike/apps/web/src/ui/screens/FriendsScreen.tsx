@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAPS, MODE_NAMES } from '@strike/shared';
+import { isSeatMode, MAPS, MODE_NAMES } from '@strike/shared';
+import { booksOf } from '../../books';
 import { hostFriendsGame, joinFriendsGame, lobbyGames, LOBBY_TAG, type FriendsMode, type LobbyGame } from '../../net/friends';
 import { getRoom, type RoomLike, type RoomPeer } from '../../net/roomLink';
 import { settings, useSettings } from '../../settings';
 import { Button, Panel, Select, Slider, Spinner } from '../common';
 import type { Nav } from '../App';
+import { CREW_MAP, friendsPick } from '../CrewPlay';
+import { NightBoard } from '../night';
+import { TierPick } from '../shiftBoard';
 import { usePrefetchedMap } from '../usePrefetchedMap';
 
 const SKILLS = [
@@ -21,7 +25,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const s = useSettings();
   const [room, setRoom] = useState<RoomLike | null | undefined>(undefined);
   const [peers, setPeers] = useState<readonly RoomPeer[]>([]);
-  const [mode, setMode] = useState<FriendsMode>('casual');
+  const [mode, setMode] = useState<FriendsMode>(friendsPick.mode);
   const [map, setMap] = usePrefetchedMap('dustfront');
   const [zeMap, setZeMap] = usePrefetchedMap('ze_outbreak', false);
   const [size, setSize] = useState(3);
@@ -56,7 +60,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   const host = async () => {
     setBusy('host');
     try {
-      nav.start(await hostFriendsGame({ mode, mapId: mode === 'zombie' ? zeMap : map, playerName: name, bots: mode === 'zombie' ? zeBots : size, botSkill: +skill }));
+      nav.start(await hostFriendsGame({ mode, mapId: isSeatMode(mode) ? CREW_MAP[mode] : mode === 'zombie' ? zeMap : map, tier: mode === 'shift' ? booksOf(false).shift.tier : undefined, playerName: name, bots: mode === 'zombie' ? zeBots : size, botSkill: +skill }));
     } catch (e) {
       nav.error(`Hosten fehlgeschlagen: ${(e as Error).message}`);
       setBusy(null);
@@ -108,12 +112,24 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                   { value: 'casual', label: '5v5 Bombe (Bots füllen auf)' },
                   { value: 'deathmatch', label: 'Deathmatch (Bots füllen auf)' },
                   { value: 'armsrace', label: 'Wettrüsten (Bots füllen auf)' },
+                  { value: 'shift', label: 'Letzte Schicht (zu viert, Bots füllen auf)' },
+                  { value: 'curfew', label: 'Sperrstunde (bis zu sechs, Bots füllen auf)' },
                   { value: 'zombie', label: 'Zombie Escape' },
                   { value: 'practice', label: 'Granatenübung' },
                 ]}
-                onChange={setMode}
+                onChange={(m) => setMode((friendsPick.mode = m))}
               />
-              {mode !== 'zombie' ? (
+              {mode === 'shift' ? (
+                <>
+                  <p className="muted">Deine Freunde kämpfen auf der Bohrinsel an deiner Seite. Jeder sammelt Ruf und Sammlung auf seinem eigenen Gerät.</p>
+                  <TierPick />
+                </>
+              ) : mode === 'curfew' ? (
+                <>
+                  <p className="muted">Deine Freunde kommen in deinen Trupp, ab dem vierten in den nächsten. Jeder sammelt Ruf, Aufträge und Vitrine auf seinem eigenen Gerät.</p>
+                  <NightBoard next={false} />
+                </>
+              ) : mode !== 'zombie' ? (
                 <>
                   <Select label="Map" value={map} options={MAPS.filter((m) => m.mode === 'bomb').map((m) => ({ value: m.id, label: m.name }))} onChange={setMap} />
                   {mode !== 'practice' && <Slider label="Spieler pro Team" value={size} min={1} max={5} step={1} onChange={setSize} />}

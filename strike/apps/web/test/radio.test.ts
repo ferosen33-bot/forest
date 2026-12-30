@@ -28,7 +28,7 @@ describe('Funk und Musik', () => {
 
   it('Gegner bekommen den Funk nicht', () => {
     const e: SimEvent = { e: 'radio', p: 1, m: 'goA', v: 0 };
-    const team = (id: number): Team | undefined => ({ 1: 1, 2: 1, 3: 2 })[id] as Team | undefined;
-    expect([1, 2, 3, 99].map((me) => visibleTo(e, me, team))).toEqual([true, true, false, false]);
+    const side = (id: number) => ([1, 2, 3].includes(id) ? { team: (id === 3 ? 2 : 1) as Team } : undefined);
+    expect([1, 2, 3, 99].map((me) => visibleTo(e, me, side))).toEqual([true, true, false, false]);
   });
 });

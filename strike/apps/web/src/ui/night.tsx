@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react';
 import { JOB_PAY, LOOT_TIERS, NIGHTS, RARITIES, SHELF_PAY, TOOLS, TREASURE, jobGoal, jobText, levelGift, levelOf, lootColor, shelfFull, titleOf, toolsAt, type Job, type Level } from '@strike/shared';
-import { nightBook } from '../night';
+import { useBooks } from '../books';
 import { Button } from './common';
 import { LootPic, ToolIcon } from './loot';
 import { TokenIcon } from './vault/Vault';
 
-/** SPERRSTUNDE zwischen den Nächten: Ruf, Aufträge, Werkzeug, nächste Nacht, Vitrine. Gilt nur auf diesem Gerät. */
+/** SPERRSTUNDE zwischen den Nächten: Ruf, Aufträge, Werkzeug, nächste Nacht, Vitrine; das Buch des Kontos oder dieses Geräts (../books.ts) */
 
 const tint = (c: string) => ({ ['--r' as string]: c }) as CSSProperties;
 
@@ -70,7 +70,7 @@ export function NextNight({ i, big = false }: { i: number; big?: boolean }) {
 
 /** Vitrine: 25 Fundstücke auf fünf Regalen; ein volles Regal bringt Kistenmarken */
 export function Vitrine({ fresh = [] }: { fresh?: readonly number[] }) {
-  const { found } = nightBook.use();
+  const { found } = useBooks().night;
   return (
     <div className="nb-case" data-testid="night-case">
       {LOOT_TIERS.map((list, k) => {
@@ -103,8 +103,9 @@ export function Vitrine({ fresh = [] }: { fresh?: readonly number[] }) {
 }
 
 /** Vor dem Einstieg: alles auf einen Blick */
-export function NightBoard() {
-  const b = nightBook.use();
+export function NightBoard({ next = true }: { next?: boolean }) {
+  const books = useBooks(),
+    b = books.night;
   const [open, setOpen] = useState(false);
   const l = levelOf(b.fame),
     mine = toolsAt(l.level),
@@ -112,7 +113,7 @@ export function NightBoard() {
   return (
     <div className="nb" data-testid="night-board">
       <div className="nb-top">
-        <NextNight i={b.next} />
+        {next && <NextNight i={b.next} />}
         <LevelBar l={l} />
       </div>
       <div className="nb-mid">
@@ -120,7 +121,7 @@ export function NightBoard() {
           <h3>Aufträge</h3>
           <ul>
             {b.jobs.map((j, k) => (
-              <JobRow key={j.id} job={j} onSwap={b.swap ? () => nightBook.swap(k) : undefined} />
+              <JobRow key={j.id} job={j} onSwap={b.swap ? () => books.swap(k) : undefined} />
             ))}
           </ul>
         </section>
@@ -128,7 +129,7 @@ export function NightBoard() {
           <h3>Werkzeug für heute Nacht</h3>
           <div className="nb-tools" role="radiogroup" aria-label="Werkzeug">
             {TOOLS.map((t, i) => (
-              <button key={t.id} role="radio" aria-checked={b.tool === i} disabled={!mine.includes(i)} className={b.tool === i ? 'on' : ''} onClick={() => nightBook.setTool(i)} data-testid={`night-tool-${t.id}`}>
+              <button key={t.id} role="radio" aria-checked={b.tool === i} disabled={!mine.includes(i)} className={b.tool === i ? 'on' : ''} onClick={() => books.setTool(i)} data-testid={`night-tool-${t.id}`}>
                 <ToolIcon i={i} />
                 <span>
                   <b>

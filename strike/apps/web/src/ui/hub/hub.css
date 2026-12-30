@@ -500,6 +500,11 @@
   outline: 1px solid var(--aegis);
   outline-offset: -1px;
 }
+.crew {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .gate-ways {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));

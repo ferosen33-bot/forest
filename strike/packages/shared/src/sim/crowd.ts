@@ -22,12 +22,29 @@ interface Guest {
   again: boolean;
   /** spielt in dieser Runde nicht mit (sieht noch das Ergebnis der letzten) seit */
   out: number;
+  group?: string;
+  /** leitet seine Gruppe */
+  chief?: boolean;
 }
 /** Stand der Zusagen: Zahl, von wie vielen, Restzeit in s */
 export interface AgainState {
   n: number;
   of: number;
   left: number;
+  /** SPERRSTUNDE: Lage der nächsten Nacht (NIGHTS) */
+  night?: number;
+  /** LETZTE SCHICHT: Stufe der nächsten Schicht; wählt, wer am längsten hier ist (`lead`: Name, `me`: der Empfänger selbst) */
+  tier?: number;
+  lead?: string;
+  me?: boolean;
+  /** Die Runde läuft schon ohne den Empfänger; ein Klick setzt ihn auf einen freien Platz (`full`: gerade keiner frei) */
+  live?: boolean;
+  full?: boolean;
+}
+/** Client: Zusage; mit `go: false` nur die Stufe der nächsten Schicht wählen */
+export interface AgainWish {
+  tier?: number;
+  go?: boolean;
 }
 
 export class Crowd {
@@ -38,9 +55,9 @@ export class Crowd {
   private againAt = 0;
 
   /** Beitritt; `group`: Freunde, die gemeinsam kommen */
-  join(key: string, now: number, group?: { id: string; size: number }) {
+  join(key: string, now: number, group?: { id: string; size: number; lead?: boolean }) {
     this.first ||= now;
-    this.guests.set(key, { since: now, ready: false, again: !!this.endedAt, out: 0 });
+    this.guests.set(key, { since: now, ready: false, again: !!this.endedAt, out: 0, group: group?.id, chief: group?.lead });
     if (this.endedAt) this.againAt ||= now;
     if (!group || group.size < 2) return;
     let g = this.groups.get(group.id);
@@ -54,6 +71,12 @@ export class Crowd {
   ready(key: string) {
     const g = this.guests.get(key);
     if (g) g.ready = true;
+  }
+  /** Wer am längsten hier ist und mitspielt; kam er mit einer Gruppe, spricht deren Leiter */
+  get lead(): string | undefined {
+    const here = [...this.guests].filter(([, g]) => !g.out),
+      first = here[0];
+    return (first?.[1].group && here.find(([, g]) => g.chief && g.group === first[1].group)?.[0]) || first?.[0];
   }
   isOut(key: string) {
     return !!this.guests.get(key)?.out;

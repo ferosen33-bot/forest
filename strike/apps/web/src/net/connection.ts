@@ -43,9 +43,9 @@ import {
   type VoteKind,
   type VoteState,
   levelOf,
-  tallyOf,
   toolsAt,
-  worth,
+  type AgainState,
+  type AgainWish,
   type NightReport,
   type ShiftReport,
   type ShiftWish,
@@ -54,7 +54,7 @@ import {
 import { deviceCareer } from '../career';
 import { nightBook } from '../night';
 import { shiftBook } from '../shift';
-import { api, serverBase, session } from './api';
+import { api, serverBase, session, type Books } from './api';
 import { LocalRecording, type ReplayConnection } from './replay';
 import type { VoiceSignal } from './voice';
 
@@ -81,6 +81,9 @@ export interface ResultMsg {
   night?: NightReport;
   /** LETZTE SCHICHT: Abrechnung des Laufs auf diesem Gerät */
   shift?: ShiftReport;
+  /** Online: der Fortschritt des Kontos danach; `late` = zu spät eingestiegen, diese Runde zählt nicht dafür */
+  books?: Books;
+  late?: boolean;
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -99,6 +102,8 @@ export interface ConnHandlers {
   /** Nur online: Stand der Abstimmung im Team; Sekunden bis zum Rauswurf wegen Untätigkeit (0 = keine Warnung) */
   onVote?(v: VoteState): void;
   onIdle?(left: number): void;
+  /** SPERRSTUNDE, LETZTE SCHICHT mit anderen: wer noch eine Runde will */
+  onAgain?(s: AgainState): void;
   /** Nur Aufzeichnung: Sprung an eine andere Stelle; alles Bisherige gilt nicht mehr */
   onJump?(): void;
 }
@@ -140,7 +145,13 @@ export interface GameConnection {
   nightTally?(): NightTally | null;
   /** LETZTE SCHICHT: Karte wählen, über die nächste Welle abstimmen, bereit melden */
   shift?(w: ShiftWish): boolean;
-  again?(): GameConnection;
+  again?(): GameConnection | Promise<GameConnection>;
+  /** Mit anderen: Zusage für die nächste Runde im selben Raum; false = den Raum gibt es nicht mehr (dann `again`) */
+  more?(w: AgainWish): boolean;
+  /** Karte ist geladen: Darauf wartet die Vorbereitung */
+  ready?(): void;
+  /** Neue Runde im selben Raum: Ab hier sammeln, bis das nächste Spiel zuhört */
+  hold?(i: InfoMsg): void;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
   /** Nur lokal: Grundkurs anzeigen */
@@ -262,14 +273,11 @@ export class LocalConnection implements GameConnection {
   nightTally() {
     const m = this.localSim.mode,
       p = this.localSim.players.get(this.you);
-    if (!(m instanceof CurfewMode) || !p) return null;
-    const u = m.loot(p.id);
-    return tallyOf(u.stats, m.result?.players.find((x) => x[0] === p.id) ?? [p.id, p.squad ?? 0, worth(u.saved), u.gold, p.safe ? 1 : 0, u.saved], !!u.stats.won);
+    return m instanceof CurfewMode && p ? m.tally(p) : null;
   }
   shift(w: ShiftWish) {
     const m = this.localSim.mode;
-    if (!(m instanceof ShiftMode)) return false;
-    return w.pick !== undefined ? m.choose(this.you, w.pick) : w.vote !== undefined ? m.ballot(this.you, w.vote) : m.setReady(this.you);
+    return m instanceof ShiftMode && m.wish(this.you, w);
   }
   again() {
     return new LocalConnection(this.o.mode === 'shift' ? { ...this.o, tier: shiftBook.get().tier } : this.o);
@@ -406,6 +414,10 @@ export class OnlineConnection implements GameConnection {
   private away = false;
   private aliveAt = 0;
   private aliveTimer: ReturnType<typeof setTimeout> | undefined;
+  private voiceCfg: { ice: RTCIceServer[] } | null = null;
+  private tally: NightTally | null = null;
+  /** zuletzt gespielt: für eine neue Runde, wenn es den Raum nicht mehr gibt */
+  private last: { mode: ModeId; tier?: number } | null = null;
 
   constructor(
     room: Room,
@@ -425,8 +437,8 @@ export class OnlineConnection implements GameConnection {
         else this.buffered.push({ type, msg: m });
       });
     on(MSG.INFO, (m: InfoMsg) => {
-      this.label = m.serverName ?? 'Online';
-      this.h!.onInfo(m);
+      this.tally = null;
+      this.h!.onInfo(this.seen(m));
     });
     // Sofort entschlüsseln (jede Nachricht baut auf der vorigen auf), auch solange noch niemand zuhört
     const reader = new SnapReader();
@@ -453,7 +465,12 @@ export class OnlineConnection implements GameConnection {
     });
     on(MSG.RESULT, (m) => this.h!.onResult(m));
     on(MSG.PONG, (m: { t: number; st: number }) => this.h!.onPong(m.t, m.st));
-    on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => this.h!.onVoiceCfg?.(m));
+    on(MSG.VOICE_CFG, (m: { ice: RTCIceServer[] }) => {
+      this.voiceCfg = m;
+      this.h!.onVoiceCfg?.(m);
+    });
+    on(MSG.AGAIN, (m: AgainState) => this.h!.onAgain?.(m));
+    room.onMessage(MSG.TALLY, (m: NightTally) => (this.tally = m));
     on(MSG.VOICE_PEERS, (m: number[]) => this.h!.onVoicePeers?.(m));
     on(MSG.VOICE_SIGNAL, (m: { from: number; d: VoiceSignal }) => this.h!.onVoiceSignal?.(m.from, m.d));
     // Flüchtig: Was niemand sieht, muss nicht nachgereicht werden
@@ -537,15 +554,45 @@ export class OnlineConnection implements GameConnection {
     this.buffered = [];
     for (const x of b) {
       // erneut durch die Handler leiten
-      if (x.type === MSG.INFO) h.onInfo(x.msg as InfoMsg);
+      if (x.type === MSG.INFO) h.onInfo(this.seen(x.msg as InfoMsg));
       else if (x.type === MSG.SNAP) h.onSnapshot(x.msg as Snapshot);
       else if (x.type === MSG.EVENTS) h.onEvents(unpackEvents(x.msg as WireEvent[]));
       else if (x.type === MSG.ROSTER) h.onRoster(x.msg as RosterEntry[]);
       else if (x.type === MSG.RESULT) h.onResult(x.msg as ResultMsg);
-      else if (x.type === MSG.VOICE_CFG) h.onVoiceCfg?.(x.msg as { ice: RTCIceServer[] });
+      else if (x.type === MSG.AGAIN) h.onAgain?.(x.msg as AgainState);
+      else if (x.type === MSG.VOICE_CFG) h.onVoiceCfg?.((this.voiceCfg = x.msg as { ice: RTCIceServer[] }));
       else if (x.type === MSG.VOICE_PEERS) h.onVoicePeers?.(x.msg as number[]);
       else if (x.type === MSG.VOICE_SIGNAL) h.onVoiceSignal?.((x.msg as { from: number }).from, (x.msg as { d: VoiceSignal }).d);
     }
+  }
+  private seen(m: InfoMsg) {
+    this.label = m.serverName ?? 'Online';
+    this.last = { mode: m.mode };
+    return m;
+  }
+  hold(i: InfoMsg) {
+    this.h = null;
+    this.tally = null;
+    this.buffered = [{ type: MSG.INFO, msg: i }, ...(this.voiceCfg ? [{ type: MSG.VOICE_CFG, msg: this.voiceCfg }] : [])];
+  }
+  ready() {
+    this.send(MSG.READY);
+  }
+  nightTally() {
+    return this.tally;
+  }
+  shift(w: ShiftWish) {
+    this.send(MSG.SHIFT, w);
+    return true;
+  }
+  more(w: AgainWish) {
+    if (this.away || this.left) return false;
+    if (w.tier !== undefined && this.last) this.last.tier = w.tier;
+    this.send(MSG.AGAIN, w);
+    return true;
+  }
+  again() {
+    return online.play((this.last?.mode ?? 'casual') as AnyMode, { tier: this.last?.tier });
   }
   setSkins(skins: Record<string, string>) {
     this.send(MSG.SKINS, skins);
@@ -608,6 +655,14 @@ export class OnlineConnection implements GameConnection {
 
 /** Offene Online-Modi mit Bot-Auffüllung */
 export type OpenMode = 'casual' | 'deathmatch' | 'armsrace';
+/** Alle offenen Modi des Servers */
+export type AnyMode = OpenMode | 'zombie' | 'curfew' | 'shift';
+export interface PlayWish {
+  /** LETZTE SCHICHT: Schichtstufe */
+  tier?: number;
+  /** nur mit den eigenen Leuten; freie Plätze behalten Bots */
+  closed?: boolean;
+}
 
 export const online = {
   /** Begehbare Basis: irgendeine Insel mit freiem Platz */
@@ -627,6 +682,10 @@ export const online = {
       return new OnlineConnection(await (open[0] ? colyseus().joinById(open[0].roomId, {}).catch(() => colyseus().create('zombie', { mapId })) : colyseus().create('zombie', { mapId })));
     }
     return new OnlineConnection(await colyseus().joinOrCreate('zombie', {}));
+  },
+  /** Der Server sucht ein passendes Match oder öffnet eines und sagt den Platz zu */
+  async play(mode: AnyMode, o: PlayWish = {}) {
+    return online.reservation((await api.play(mode, o)).reservation);
   },
   async joinById(roomId: string) {
     return new OnlineConnection(await colyseus().joinById(roomId, {}));

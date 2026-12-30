@@ -615,9 +615,9 @@ export const MSG = {
   READY: 'rd',
   /** LETZTE SCHICHT, Client → Server: ShiftWish (Karte, Stimme oder bereit) */
   SHIFT: 'sw',
-  /** SPERRSTUNDE, Server → Client: NightStats des Empfängers, wenn sie sich geändert haben (Fortschritt der Aufträge) */
+  /** SPERRSTUNDE, Server → Client: NightTally des Empfängers, wenn sie sich geändert haben (Fortschritt der Aufträge) */
   TALLY: 'ty',
-  /** Client → Server nach dem Ergebnis: noch eine Runde · Server → Client: AgainState */
+  /** Nach dem Ergebnis: Client → Server AgainWish, Server → Client AgainState (sim/crowd.ts) */
   AGAIN: 'ag',
 } as const;
 

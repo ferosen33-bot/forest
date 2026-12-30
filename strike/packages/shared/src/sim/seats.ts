@@ -1,4 +1,6 @@
-import { CURFEW } from './curfew';
+import { CURFEW, NIGHTS } from './curfew';
+import { CurfewMode } from './modes/CurfewMode';
+import { ShiftMode } from './modes/ShiftMode';
 import { SHIFT } from './shift';
 import type { ModeId } from '../protocol';
 import type { Simulation } from './Simulation';
@@ -20,6 +22,13 @@ export function fillSeats(sim: Simulation) {
   if (!isSeatMode(sim.opts.mode)) return;
   while (sim.players.size < SEATS[sim.opts.mode]) sim.addBot(1);
 }
+
+/** Zählt die Runde noch ganz, wenn jetzt jemand einsteigt? SPERRSTUNDE bis zum Stromausfall, LETZTE SCHICHT bis Welle 4 */
+export function stillEarly({ mode }: Simulation) {
+  return mode instanceof CurfewMode ? mode.stage <= 1 : mode instanceof ShiftMode && mode.st !== 'evac' && mode.st !== 'end' && mode.wave <= 4;
+}
+/** Nachtlage der nächsten Runde: nie zweimal dieselbe hintereinander */
+export const nextNight = ({ mode }: Simulation) => (mode instanceof CurfewMode ? (mode.night + 1 + Math.floor(Math.random() * (NIGHTS.length - 1))) % NIGHTS.length : undefined);
 
 const taken = (p: SimPlayer) => !p.bot || !!p.away;
 

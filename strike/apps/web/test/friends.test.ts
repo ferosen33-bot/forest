@@ -1,8 +1,9 @@
+import { appendFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { FriendsClient, FriendsHost, lobbyGames, packBundle, visibleTo, type Bundle } from '../src/net/friends';
+import { FriendsClient, FriendsHost, friendsStats, lobbyGames, packBundle, visibleTo, type Bundle } from '../src/net/friends';
 import { decodePacked, encodePacked, PRESENCE_LIMIT, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from '../src/net/roomLink';
 import type { ConnHandlers, ResultMsg } from '../src/net/connection';
-import { BTN, GAME, NadePractice, Simulation, throwPath, type NadePlan, type SimEvent, type Snapshot } from '@strike/shared';
+import { BTN, CurfewMode, GAME, NadePractice, ShiftMode, type AgainState, Simulation, throwPath, type NadePlan, type SimEvent, type Snapshot } from '@strike/shared';
 
 /**
  * In-Memory-Nachbildung des Plattform-Raums: Presence wird je Teilnehmer gebündelt (neuester Stand gewinnt) und erst
@@ -73,7 +74,8 @@ class Hub {
 }
 
 interface Rec {
-  info: { you: number; mapId: string }[];
+  info: { you: number; mapId: string; matchId: string }[];
+  again: AgainState[];
   snaps: Snapshot[];
   events: SimEvent[];
   results: ResultMsg[];
@@ -81,7 +83,7 @@ interface Rec {
   status: string[];
 }
 const recorder = (): [ConnHandlers, Rec] => {
-  const r: Rec = { info: [], snaps: [], events: [], results: [], pongs: 0, status: [] };
+  const r: Rec = { info: [], again: [], snaps: [], events: [], results: [], pongs: 0, status: [] };
   return [
     {
       onInfo: (i) => r.info.push(i),
@@ -90,6 +92,7 @@ const recorder = (): [ConnHandlers, Rec] => {
       onRoster: () => undefined,
       onResult: (x) => r.results.push(x),
       onPong: () => r.pongs++,
+      onAgain: (a) => r.again.push(a),
       onStatus: (s) => r.status.push(s),
     },
     r,
@@ -178,7 +181,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
       const join = (peer: string, signal?: AbortSignal) => {
         const c = new FriendsClient(game, hub.lobby(peer), hub.chan('strike-zzzzz', peer), peer);
         let state = 'wartet';
-        void c.ready(signal).then(
+        void c.connected(signal).then(
           () => (state = 'drin'),
           (e: Error) => (state = e.message),
         );
@@ -206,7 +209,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
       const other = hub.chan('strike-yyyyy', 'H');
       await other.presence({ h: 1 });
       const gus = new FriendsClient({ ...game, code: 'yyyyy' }, hub.lobby('G'), hub.chan('strike-yyyyy', 'G'), 'G');
-      const late = gus.ready().catch((e: Error) => e.message);
+      const late = gus.connected().catch((e: Error) => e.message);
       await vi.advanceTimersByTimeAsync(80_000);
       expect(await late).toMatch(/antwortet nicht/);
     } finally {
@@ -301,13 +304,178 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
   it('Kodierung ist verlustfrei und Sichtbarkeit folgt den Server-Regeln', async () => {
     const v = { a: [1, 2.5, 'ä€'], b: { c: null } };
     expect(await decodePacked(await encodePacked(v))).toEqual(v);
-    const teamOf = (id: number) => (id < 10 ? 1 : 2) as 1 | 2;
-    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 3, teamOf)).toBe(true);
-    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 4, teamOf)).toBe(false);
-    expect(visibleTo({ e: 'buy', p: 3, item: 'ak', ok: true }, 12, teamOf)).toBe(false);
-    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: true, teamId: 2 } as SimEvent, 3, teamOf)).toBe(false);
-    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: false }, 3, teamOf)).toBe(true);
+    const sideOf = (id: number) => (id > 90 ? undefined : { team: (id < 10 ? 1 : 2) as 1 | 2 });
+    // SPERRSTUNDE: Teamchat, Funk und Käufe bleiben im Trupp; Infizierte jagen gemeinsam
+    const squads = (id: number) => ({ team: (id === 9 || id === 6 ? 2 : 1) as 1 | 2, squad: Math.floor((id - 1) / 3) });
+    const say = (p: number) => ({ e: 'msg', text: 'x', kind: 'chat', p, team: true, teamId: squads(p).team }) as SimEvent;
+    expect([1, 2, 3, 4, 6].map((id) => visibleTo(say(2), id, squads))).toEqual([true, true, true, false, false]);
+    expect(visibleTo({ e: 'radio', p: 2, id: 'go' } as unknown as SimEvent, 4, squads)).toBe(false);
+    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 3, sideOf)).toBe(true);
+    expect(visibleTo({ e: 'flash', p: 3, amount: 1, dur: 1 }, 4, sideOf)).toBe(false);
+    expect(visibleTo({ e: 'buy', p: 3, item: 'ak', ok: true }, 12, sideOf)).toBe(false);
+    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: true, teamId: 2 } as SimEvent, 3, sideOf)).toBe(false);
+    expect(visibleTo({ e: 'msg', text: 'x', kind: 'chat', team: false }, 3, sideOf)).toBe(true);
   });
+
+  /** Gastgeber und Freunde in einem Modus mit festen Plätzen, alle fertig geladen */
+  async function crew(mode: 'curfew' | 'shift', names: string[]) {
+    const hub = new Hub(),
+      lobby = hub.lobby('H');
+    const host = new FriendsHost({ mode, mapId: mode === 'curfew' ? 'neon' : 'blacktide', playerName: 'Anna', bots: 0, botSkill: 0.5 }, 'crew1', lobby, await lobby.join('strike-crew1'));
+    const own = recorder();
+    host.setHandlers(own[0]);
+    await run(hub, host, 1);
+    const guests: { name: string; c: FriendsClient; r: Rec; h: ConnHandlers }[] = [];
+    for (const name of names) {
+      const l = hub.lobby(name),
+        c = new FriendsClient(lobbyGames(hub.view('', name))[0], l, await l.join('strike-crew1'), name);
+      await tick();
+      hub.flush();
+      await run(hub, host, 2);
+      const [h, r] = recorder();
+      c.setHandlers(h);
+      guests.push({ name, c, r, h });
+    }
+    await run(hub, host, 2);
+    return { hub, host, own: own[1], ownH: own[0], guests };
+  }
+  const inner = (h: FriendsHost) => h as unknown as { crowd: { endedAt: number; againAt: number } };
+
+  it('LETZTE SCHICHT mit Freunden: warten, bis alle geladen haben, Karte wählen, Ergebnis, zusammen weiter; wer nicht will, steigt später ein', async () => {
+    const { hub, host, own, ownH, guests } = await crew('shift', ['Ben', 'Cem', 'Dana', 'Evi']);
+    // Vier Plätze: Evi kommt nicht mehr hinein, Bots gibt es keine mehr
+    const [ben, cem, dana, evi] = guests;
+    expect(evi.r.info).toHaveLength(0);
+    expect([...host.localSim.players.values()].map((p) => p.name).sort()).toEqual(['Anna', 'Ben', 'Cem', 'Dana']);
+    expect(host.localSim.mode).toBeInstanceOf(ShiftMode);
+    await evi.c.leave();
+
+    // Vorbereitung hält an, bis alle bereit sind
+    expect(host.localSim.waiting).toBe(4);
+    host.ready();
+    for (const g of [ben, cem, dana]) g.c.ready();
+    await run(hub, host, 45);
+    expect(host.localSim.waiting).toBe(0);
+    expect(ben.r.snaps.at(-1)!.r.sf).toMatchObject({ st: 'prep' });
+
+    // Eine Karte wählen kommt beim Gastgeber an, Unsinn nicht
+    const m = host.localSim.mode as ShiftMode,
+      you = ben.r.info[0].you;
+    ben.c.shift({ pick: 1 });
+    cem.c.shift({ pick: 99 });
+    dana.c.shift('x' as never);
+    await run(hub, host, 2);
+    expect(m.crew.get(you)!.pick).toBe(1);
+    expect(m.crew.get(cem.r.info[0].you)!.pick).toBe(-1);
+
+    // Teamchat kommt an
+    ben.c.chat('zu mir', true);
+    await run(hub, host, 2);
+    expect(cem.r.events.some((e) => e.e === 'msg' && e.text === 'zu mir')).toBe(true);
+
+    const end = async () => {
+      const sim = host.localSim,
+        mode = sim.mode as ShiftMode;
+      for (const p of sim.players.values()) sim.killPlayer(p, null, 'sea', false, false, true);
+      for (let i = 0; i < 64 * 40 && !mode.finished; i++) sim.step();
+      await run(hub, host, 4);
+    };
+    await end();
+    for (const r of [own, ben.r, cem.r, dana.r]) {
+      expect(r.results).toHaveLength(1);
+      expect(r.results[0].result.shift).toMatchObject({ win: false, tier: 0 });
+      expect(r.results[0].late).toBeUndefined();
+    }
+    // Der Gastgeber wählt die Stufe, die anderen sehen seinen Namen
+    await run(hub, host, 32);
+    expect(own.again.at(-1)).toMatchObject({ n: 0, of: 4, tier: 0, lead: 'Anna', me: true });
+    expect(ben.r.again.at(-1)).toMatchObject({ lead: 'Anna' });
+    expect(ben.r.again.at(-1)!.me).toBeUndefined();
+
+    // Drei wollen weiter, Dana sieht sich noch das Ergebnis an
+    host.more({});
+    ben.c.more({});
+    cem.c.more({});
+    await run(hub, host, 4);
+    expect(ben.r.again.at(-1)).toMatchObject({ n: 3, of: 4 });
+    inner(host).crowd.againAt -= 30_000;
+    inner(host).crowd.endedAt -= 30_000;
+    // Wie im Spiel: Bei neuer Runde hört erst das nächste Spiel wieder zu
+    const first = own.info.length;
+    await run(hub, host, 40);
+    expect(own.info.length).toBe(first + 1);
+    expect(own.info.at(-1)!.matchId).toBe('friends-crew1-1');
+    host.hold();
+    host.setHandlers(ownH);
+    expect(own.info.at(-1)!.matchId).toBe('friends-crew1-1');
+    expect(ben.r.info.at(-1)!.matchId).toBe('friends-crew1-1');
+    expect([...host.localSim.players.values()].filter((p) => !p.bot).map((p) => p.name).sort()).toEqual(['Anna', 'Ben', 'Cem']);
+    expect(host.localSim.players.size).toBe(4);
+    expect(dana.r.info.at(-1)!.matchId).toBe('friends-crew1');
+    expect(dana.r.again.at(-1)).toMatchObject({ live: true });
+    const seen = dana.r.snaps.length;
+    await run(hub, host, 4);
+    expect(dana.r.snaps.length).toBe(seen);
+    // … und steigt mit einem Klick ein
+    dana.c.more({});
+    await run(hub, host, 4);
+    expect(dana.r.info.at(-1)!.matchId).toBe('friends-crew1-1');
+    expect(dana.r.snaps.length).toBeGreaterThan(seen);
+    expect([...host.localSim.players.values()].some((p) => p.bot)).toBe(false);
+
+    // Zweites Ergebnis zählt ganz neu
+    await end();
+    for (const r of [own, ben.r, dana.r]) expect(r.results).toHaveLength(2);
+
+    // Wer geht, macht Platz für einen Bot
+    await ben.c.leave();
+    await run(hub, host, 2);
+    expect([...host.localSim.players.values()].some((p) => p.name === 'Ben')).toBe(false);
+    for (const g of [cem, dana]) await g.c.leave();
+    await host.leave();
+  }, 60_000);
+
+  it('SPERRSTUNDE zu sechst: zwei Trupps, Pakete passen in den Kanal, Werkzeug und Zählwerke, Spätkommer ohne Wertung', async () => {
+    const { hub, host, own, guests } = await crew('curfew', ['Ben', 'Cem', 'Dana', 'Evi', 'Finn']);
+    const sim = host.localSim,
+      mode = sim.mode as CurfewMode,
+      squads = [...sim.players.values()].filter((p) => !p.bot).map((p) => p.squad!);
+    expect(sim.players.size).toBe(12);
+    expect(squads).toHaveLength(6);
+    expect(new Set(squads).size).toBe(2);
+    host.ready();
+    for (const g of guests) g.c.ready();
+    // Eine ganze Nacht mit allen sechs: Größe jedes Pakets messen
+    const sizes: number[] = [];
+    let lost = 0;
+    const pres = hub.rooms.get('strike-crew1')!;
+    const t0 = friendsStats.dropped,
+      trim0 = [...friendsStats.trim];
+    while (!mode.result && sim.time < 600) {
+      for (let i = 0; i < 6; i++) (host as unknown as { advance(dt: number): void }).advance(1 / 30);
+      await tick();
+      sizes.push(new TextEncoder().encode(JSON.stringify(pres.get('H'))).length);
+      hub.flush();
+      // Menschen stehen nur herum; damit die Nacht lebendig bleibt, reicht das Treiben der sechs Bots und der Horde
+    }
+    lost = friendsStats.dropped - t0;
+    sizes.sort((a, b) => a - b);
+    const trim = friendsStats.trim.map((n, i) => n - trim0[i]);
+    if (process.env.MEASURE) appendFileSync(process.env.MEASURE, JSON.stringify({ median: sizes[sizes.length >> 1], max: sizes.at(-1), lost, trim, time: sim.time }) + '\n');
+    console.log(`[friends] Sperrstunde zu sechst: Median ${sizes[sizes.length >> 1]} B, größtes ${sizes.at(-1)} B, verworfen ${lost} von ${sizes.length * 4}`);
+    expect(sizes.at(-1)).toBeLessThanOrEqual(PRESENCE_LIMIT);
+    expect(lost).toBe(0);
+    expect(mode.result).toBeTruthy();
+    await run(hub, host, 200);
+    for (const r of [own, ...guests.map((g) => g.r)]) {
+      expect(r.results).toHaveLength(1);
+      expect(r.results[0].result.curfew).toBeTruthy();
+    }
+    for (const g of guests) expect(g.c.nightTally()).toMatchObject({ crates: expect.any(Number) });
+    expect(own.again.at(-1)!.night).not.toBe(mode.night);
+    for (const g of guests) await g.c.leave();
+    await host.leave();
+  }, 90_000);
 
   it('Granatenübung zu zweit: Mitspieler springt an eine Wurfstelle, wirft, sieht dieselbe Bahn und bekommt geteilte Stellen', async () => {
     const hub = new Hub();

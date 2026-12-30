@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, Job, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
+import type { AgainState, GrenadeKind, ModeId, NadeSpot, NadeStance, RadioId, RosterEntry, RoundInfo, Job, RoundMvp, Team, UseKind, VoteState } from '@strike/shared';
 import type { ConnStatus, ResultMsg } from '../net/connection';
 import type { HubView } from './hubPlay';
 import type { VoiceStatus } from '../net/voice';
@@ -173,6 +173,9 @@ export interface HudState {
   pointerLocked: boolean;
   debug: boolean;
   result: ResultMsg | null;
+  /** Nach dem Ergebnis: wer noch eine Runde will (nur mit anderen) und die eigene Zusage */
+  again: AgainState | null;
+  agreed: { yes: boolean; busy: boolean; error: string };
   net: { ping: number; jitter: number; interpMs: number; snapHz: number; tick: number; predErr: number; predMax: number; corrections: number; pending: number; loss: number };
   perf: { fps: number; frameMs: number; p99: number; worst: number; calls: number; tris: number; scale: number; gpu: string };
   training: { shots: number; hits: number; hs: number; last: { dist: number; region: string; dmg: number } | null; speed: number; reactionMs: number | null };
@@ -274,6 +277,8 @@ export const initialHud = (): HudState => ({
   pointerLocked: false,
   debug: false,
   result: null,
+  again: null,
+  agreed: { yes: false, busy: false, error: '' },
   net: { ping: 0, jitter: 0, interpMs: 0, snapHz: 0, tick: 0, predErr: 0, predMax: 0, corrections: 0, pending: 0, loss: 0 },
   perf: { fps: 0, frameMs: 0, p99: 0, worst: 0, calls: 0, tris: 0, scale: 1, gpu: '' },
   training: { shots: 0, hits: 0, hs: 0, last: null, speed: 0, reactionMs: null },

@@ -6,7 +6,24 @@
  * des gemeinsamen Kanals. Läuft der Tab des Hosts im Hintergrund, pausiert das Spiel für alle. Nichts wird gespeichert.
  */
 import {
-  GAME,
+  Crowd,
+  CurfewMode,
+  SEATS,
+  ShiftMode,
+  crewmates,
+  fillSeats,
+  freeSeat,
+  isSeatMode,
+  levelOf,
+  nextNight,
+  stillEarly,
+  tierOpen,
+  toolsAt,
+  type AgainState,
+  type AgainWish,
+  type NightTally,
+  type ShiftWish,
+  type SimPlayer,
   MAPS,
   Simulation,
   TICK_DT,
@@ -31,6 +48,8 @@ import {
   placeName,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
+import { nightBook } from '../night';
+import { shiftBook } from '../shift';
 import { LocalRecording } from './replay';
 import type { ConnHandlers, GameConnection, ResultMsg } from './connection';
 import { PRESENCE_LIMIT, decodePacked, encodePacked, getRoom, type NamedRoom, type PeersChange, type RoomLike, type RoomPeer } from './roomLink';
@@ -44,8 +63,10 @@ const CMD_WINDOW = 12;
 const ROSTER_EVERY_MS = 1000;
 /** Ereignisse, deren Verlust nur Effekte kostet – sie werden nicht wiederholt gesendet. */
 /** 'practice' ist hier immer die Granatenübung */
-export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'zombie', 'practice'] as const;
+export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'curfew', 'shift', 'zombie', 'practice'] as const;
 const PRACTICE_SEATS = 5;
+/** SPERRSTUNDE: zwei Trupps voll Freunde. Mehr passen nicht in ein Paket des Kanals (4 KiB, gemessen in friends.test.ts) */
+const CURFEW_SEATS = 6;
 export type FriendsMode = (typeof FRIENDS_MODES)[number];
 const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio', 'glass']);
 
@@ -75,6 +96,12 @@ export interface Bundle {
   rv?: number;
   inf: Omit<MatchInfo, 'you'>;
   res?: MatchResult;
+  /** SPERRSTUNDE: Zählwerke für die Aufträge, im Spiel reihum für einen, mit dem Ergebnis für alle */
+  tl?: Record<string, NightTally>;
+  /** nach dem Ergebnis: Stand der Zusagen für die nächste Runde */
+  ag?: Record<string, AgainState>;
+  /** zu spät eingestiegen: zählt nicht für Ruf und Aufträge */
+  lt?: string[];
 }
 
 export const cleanName = (raw: unknown) => {
@@ -83,7 +110,7 @@ export const cleanName = (raw: unknown) => {
 };
 
 /** Messwerte für Netz-Diagnose (Tests, Entwicklerkonsole): window.__strikeFriends */
-export const friendsStats = { built: 0, sent: 0, dropped: 0, encodeMs: 0, recv: 0, applied: 0, decodeMs: 0 };
+export const friendsStats = { built: 0, sent: 0, dropped: 0, encodeMs: 0, recv: 0, applied: 0, decodeMs: 0, /** wie oft welche Kürzungsstufe nötig war (0 = volles Paket) */ trim: [0, 0, 0, 0, 0] };
 try {
   (globalThis as { __strikeFriends?: typeof friendsStats }).__strikeFriends = friendsStats;
 } catch {
@@ -108,18 +135,25 @@ export function lobbyGames(peers: readonly RoomPeer[]): LobbyGame[] {
   return out;
 }
 
+/** Wer jemand ist: Team und in der SPERRSTUNDE der Trupp */
+export type Side = { team: Team; squad?: number };
 /** Ereignis für einen Teilnehmer sichtbar? (gleiche Regeln wie auf dem Gameserver) */
-export function visibleTo(e: SimEvent, me: number, teamOf: (id: number) => Team | undefined): boolean {
+export function visibleTo(e: SimEvent, me: number, sideOf: (id: number) => Side | undefined): boolean {
+  const mate = (id: number | undefined) => {
+    const a = id === undefined ? undefined : sideOf(id),
+      b = sideOf(me);
+    return !!a && !!b && crewmates(a, b);
+  };
   switch (e.e) {
     case 'buy':
-      return e.p === me || teamOf(e.p) === teamOf(me);
+      return e.p === me || mate(e.p);
     case 'flash':
     case 'report':
       return e.p === me;
     case 'radio':
-      return teamOf(e.p) !== undefined && teamOf(e.p) === teamOf(me);
+      return mate(e.p);
     case 'msg':
-      if (e.kind === 'chat' && e.team) return (e as { teamId?: number }).teamId === teamOf(me);
+      if (e.kind === 'chat' && e.team) return e.p !== undefined && sideOf(e.p) ? mate(e.p) : (e as { teamId?: number }).teamId === sideOf(me)?.team;
       return true;
     default:
       return true;
@@ -146,11 +180,14 @@ export function packBundle(b: Bundle): string | null {
     () => b,
     () => ({ ...b, cv: b.cv.filter((e) => e.e === 'hit' || e.e === 'shot') }),
     () => ({ ...b, cv: [], ev: b.ev.slice(-2), ro: undefined }),
-    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw, gl: b.sh.gl, ct: b.sh.ct, fx: b.sh.fx } }),
+    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, tl: b.res && b.tl }),
+    () => ({ ...b, cv: [], ev: b.ev.slice(-1), ro: undefined, sh: { t: b.sh.t, pl: b.sh.pl, doors: b.sh.doors, dw: b.sh.dw, gl: b.sh.gl, ct: b.sh.ct, fx: b.sh.fx, cf: b.sh.cf, sf: b.sh.sf } }),
   ];
-  for (const t of tries) {
+  for (const [i, t] of tries.entries()) {
     const s = encodePacked(t());
-    if (s.length <= budget) return s;
+    if (s.length > budget) continue;
+    friendsStats.trim[i]++;
+    return s;
   }
   return null;
 }
@@ -164,7 +201,12 @@ export interface HostOptions {
   /** Bomben-Modus: Spieler pro Team (mit Bots aufgefüllt). Zombie: Bot-Überlebende. */
   bots: number;
   botSkill: number;
+  /** LETZTE SCHICHT: Schichtstufe */
+  tier?: number;
 }
+
+/** Schlüssel des Gastgebers in der Runde (Mitspieler: ihr Peer-Label) */
+const HOST = 'host';
 
 /** So lange bleibt ein Mitspieler nach Verbindungsverlust im Spiel (gleiches Peer-Label kann zurückkehren). */
 const REJOIN_GRACE_MS = 20000;
@@ -178,6 +220,12 @@ interface Remote {
   order: number;
   team: number;
   nade: number;
+  shift: number;
+  again: number;
+  name: string;
+  late: boolean;
+  /** Werkzeuge schon gesetzt für: Runde und Ruf-Stufe */
+  tools?: string;
   clientT: number;
   /** zuletzt bestätigte Version der Spielerliste */
   rosterAck: number;
@@ -188,10 +236,17 @@ export class FriendsHost implements GameConnection {
   readonly label: string;
   readonly snapEvery = FRIENDS_SNAP_EVERY;
   readonly recorded: boolean;
-  readonly localSim: Simulation;
+  localSim: Simulation;
   private h: ConnHandlers | null = null;
   private acc = 0;
-  private you: number;
+  private you = -1;
+  private round = 0;
+  private tier: number;
+  private night = nightBook.get().next;
+  private readonly crowd = new Crowd();
+  private late = false;
+  private endedAt = 0;
+  private hostAgain = '';
   private remotes = new Map<string, Remote>();
   private k = 0;
   private evSeq = 0;
@@ -218,23 +273,140 @@ export class FriendsHost implements GameConnection {
     private lobby: RoomLike,
     private chan: NamedRoom,
   ) {
-    this.localSim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.mode === 'practice', skipWarmup: o.mode === 'practice' });
+    this.tier = o.tier ?? 0;
     this.label = `Freunde-Spiel (du hostest · Code ${code})`;
-    const me = this.localSim.addPlayer({ name: cleanName(o.playerName), ...(o.mode === 'practice' && { team: 1 }) });
-    this.you = me.id;
+    this.localSim = this.newSim();
+    if (this.crew) {
+      this.crowd.join(HOST, performance.now());
+      this.takeSeat(HOST);
+    } else this.you = this.localSim.addPlayer({ name: cleanName(o.playerName), ...(o.mode === 'practice' && { team: 1 }) }).id;
     this.balanceBots();
-    this.localSim.onMatchEnd = (w) => this.finish(w);
-    if (LocalRecording.wanted(this.localSim)) this.rec = new LocalRecording(this.localSim, 'Freunde-Spiel');
     this.recorded = !!this.rec;
     this.unsub = chan.onPeers((c) => this.onPeers(c));
     void this.advertise();
     this.stopClock = startClock((dt) => this.advance(dt));
   }
 
+  private newSim() {
+    const { o } = this;
+    const sim = new Simulation({ mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.mode === 'practice', skipWarmup: o.mode === 'practice', tier: this.tier, night: o.mode === 'curfew' ? this.night : undefined });
+    fillSeats(sim);
+    sim.onMatchEnd = (w) => this.finish(w);
+    if (LocalRecording.wanted(sim)) this.rec = new LocalRecording(sim, 'Freunde-Spiel');
+    return sim;
+  }
+
+  // ---- Feste Plätze (SPERRSTUNDE, LETZTE SCHICHT): wie auf dem Server, siehe seats.ts und crowd.ts
+
+  private get crew() {
+    return isSeatMode(this.o.mode);
+  }
+  private get matchId() {
+    return `friends-${this.code}${this.round ? `-${this.round}` : ''}`;
+  }
+  /** Einen freien Platz übernehmen; Freunde sitzen zusammen, solange im Trupp Platz ist */
+  private takeSeat(key: string): SimPlayer | null {
+    const sim = this.localSim,
+      r = this.remotes.get(key);
+    const free = freeSeat(sim, { mates: this.crowdIds(), size: this.remotes.size + 1, together: true });
+    const p = free && sim.sit(free.id, { name: r ? r.name : cleanName(this.o.playerName) });
+    if (!p) return null;
+    const late = !stillEarly(sim);
+    if (r) Object.assign(r, { pid: p.id, late });
+    else {
+      this.you = p.id;
+      this.late = late;
+      this.setTools(p, levelOf(nightBook.get().fame).level, nightBook.get().tool);
+    }
+    return p;
+  }
+  private crowdIds() {
+    return [this.you, ...[...this.remotes.values()].map((r) => r.pid)].filter((id) => this.localSim.players.get(id)?.bot === false);
+  }
+  /** Werkzeuge nach dem Ruf, den der Mitspieler von seinem Gerät meldet (der Gastgeber kann das nicht prüfen) */
+  private setTools(p: SimPlayer, level: number, tool: number) {
+    if (this.localSim.mode instanceof CurfewMode) this.localSim.mode.setTools(p, toolsAt(Math.max(1, Math.min(200, Math.round(level)))), tool);
+  }
+  /** Stand der Zusagen für einen Teilnehmer */
+  private againFor(key: string, now: number): AgainState | undefined {
+    if (!this.endedAt) return this.crowd.isOut(key) ? { n: 0, of: 0, left: 0, live: true, ...(!freeSeat(this.localSim) && { full: true }) } : undefined;
+    const v = this.crowd.view(now);
+    if (!v) return undefined;
+    // Die Stufe wählt immer der Gastgeber, denn bei ihm läuft die Schicht
+    return { ...v, ...(this.o.mode === 'shift' ? { tier: this.tier, lead: cleanName(this.o.playerName), ...(key === HOST && { me: true }) } : { night: this.night }) };
+  }
+  private wantsMore(key: string, w: unknown) {
+    const now = performance.now(),
+      wish = (w && typeof w === 'object' ? w : {}) as AgainWish;
+    if (this.o.mode === 'shift' && this.endedAt && key === HOST && Number.isInteger(wish.tier) && tierOpen(shiftBook.get(), wish.tier!)) this.tier = wish.tier!;
+    if (wish.go === false || this.crowd.again(key, now)) return this.crewTick();
+    if (this.crowd.isOut(key) && this.takeSeat(key)) {
+      this.crowd.back(key, now);
+      if (key === HOST) this.sendInfo();
+    }
+  }
+  /** Auf wen gewartet wird, wer weiterspielen will und ob die nächste Runde beginnt */
+  private crewTick() {
+    if (!this.crew) return;
+    const now = performance.now();
+    this.localSim.waiting = this.crowd.waiting(now);
+    const next = this.endedAt ? this.crowd.next(now) : null;
+    if (next?.length) this.nextRound(next, now);
+    const mine = this.againFor(HOST, now),
+      key = JSON.stringify(mine);
+    if (key === this.hostAgain) return;
+    this.hostAgain = key;
+    if (mine) this.h?.onAgain?.(mine);
+  }
+  private nextRound(who: string[], now: number) {
+    this.crowd.start(who, now);
+    this.round++;
+    this.ended = false;
+    this.endedAt = 0;
+    this.result = null;
+    this.startedAt = Date.now();
+    this.evHist = [];
+    this.cosmetic = [];
+    this.you = -1;
+    for (const r of this.remotes.values()) r.pid = -1;
+    this.localSim = this.newSim();
+    for (const key of who) this.takeSeat(key);
+    this.localSim.waiting = this.crowd.waiting(now);
+    void this.advertise();
+    if (who.includes(HOST)) this.sendInfo();
+  }
+  private sendInfo() {
+    this.h?.onInfo({ ...this.localSim.matchInfo(this.you, this.matchId), serverName: this.label });
+  }
+  hold() {
+    this.h = null; // setHandlers schickt den vollen Stand
+  }
+  ready() {
+    this.crowd.ready(HOST);
+    this.crewTick();
+  }
+  more(w: AgainWish) {
+    if (!this.crew || this.closed) return false;
+    this.wantsMore(HOST, w);
+    return true;
+  }
+  shift(w: ShiftWish) {
+    const m = this.localSim.mode;
+    return m instanceof ShiftMode && m.wish(this.you, w);
+  }
+  nightTally() {
+    return this.tallyOf(this.you);
+  }
+  private tallyOf(pid: number) {
+    const m = this.localSim.mode,
+      p = this.localSim.players.get(pid);
+    return m instanceof CurfewMode && p ? m.tally(p) : null;
+  }
+
   /** Bots an die Zahl der Menschen anpassen (Bots tragen immer das Präfix „BOT“). */
   private balanceBots() {
     const sim = this.localSim;
-    if (this.o.mode === 'practice') return;
+    if (this.o.mode === 'practice' || this.crew) return;
     if (this.o.mode !== 'zombie') {
       for (const t of [1, 2] as const) {
         const list = [...sim.players.values()].filter((p) => p.team === t);
@@ -255,10 +427,13 @@ export class FriendsHost implements GameConnection {
 
   private maxHumans() {
     if (this.o.mode === 'practice') return PRACTICE_SEATS;
+    if (isSeatMode(this.o.mode)) return Math.min(CURFEW_SEATS, SEATS[this.o.mode]);
     return this.o.mode !== 'zombie' ? Math.max(2, this.o.bots * 2) : 16;
   }
 
   private humans() {
+    // Wer noch das letzte Ergebnis ansieht, hat gerade keinen Platz, gehört aber dazu
+    if (this.crew) return this.remotes.size + 1;
     return [...this.localSim.players.values()].filter((p) => !p.bot).length;
   }
 
@@ -283,9 +458,10 @@ export class FriendsHost implements GameConnection {
 
   private dropRemote(r: Remote, why: string) {
     this.remotes.delete(r.peer);
+    this.crowd.leave(r.peer);
     const pl = this.localSim.players.get(r.pid);
-    if (pl) this.localSim.msg(`${pl.name} ${why}`, 'warn');
-    this.localSim.removePlayer(r.pid);
+    if (pl && !this.crew) this.localSim.msg(`${pl.name} ${why}`, 'warn');
+    if (pl && (!this.crew || !pl.bot || pl.away)) this.localSim.removePlayer(r.pid);
     this.balanceBots();
     void this.advertise();
   }
@@ -304,7 +480,8 @@ export class FriendsHost implements GameConnection {
     }
     if (!r) {
       if (pr.q === 1) return;
-      if (this.humans() >= this.maxHumans() || this.ended) return;
+      // Feste Plätze: Nach dem Ergebnis geht es im selben Spiel weiter, dazustoßen kann man jederzeit
+      if (this.humans() >= this.maxHumans() || (this.ended && !this.crew)) return;
       const sim = this.localSim;
       let team: Team | undefined;
       // Wer zusammen übt, ist ein Team: Namen und Karte zeigen, wo die anderen stehen
@@ -313,15 +490,38 @@ export class FriendsHost implements GameConnection {
         const hum = (t: Team) => [...sim.players.values()].filter((x) => x.team === t && !x.bot).length;
         team = hum(1) <= hum(2) ? 1 : 2;
       }
-      const pl = sim.addPlayer({ name: cleanName(pr.n), team });
-      r = { pid: pl.id, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), order: 0, nade: 0, clientT: 0, rosterAck: 0 };
+      const name = cleanName(pr.n);
+      r = { pid: -1, peer: p.peer, goneAt: 0, buy: num(pr.b, 0), chat: num(pr.ch, 0), team: num(pr.tm, 0), order: 0, nade: 0, shift: 0, again: 0, name, late: false, clientT: 0, rosterAck: 0 };
       this.remotes.set(p.peer, r);
+      const pl = this.crew ? this.takeSeat(p.peer) : sim.addPlayer({ name, team });
+      if (!pl) return void this.remotes.delete(p.peer);
+      r.pid = pl.id;
+      if (this.crew) this.crowd.join(p.peer, performance.now());
       this.balanceBots();
       sim.msg(`${pl.name} ist beigetreten`);
       void this.advertise();
     }
+    if (this.crew) {
+      // Geladen gemeldet wird die Runde: Eine alte Meldung gilt nicht für die neue Karte
+      if (pr.rd === this.matchId) this.crowd.ready(r.peer);
+      const ag = pr.aga;
+      if (Array.isArray(ag) && typeof ag[0] === 'number' && ag[0] > r.again) {
+        r.again = ag[0];
+        this.wantsMore(r.peer, ag[1]);
+      }
+    }
     const pl = this.localSim.players.get(r.pid);
     if (!pl) return;
+    const nb = pr.nb;
+    if (this.localSim.mode instanceof CurfewMode && this.localSim.mode.stage === 0 && Array.isArray(nb) && typeof nb[0] === 'number' && typeof nb[1] === 'number' && r.tools !== `${this.matchId}|${nb[0]}`) {
+      r.tools = `${this.matchId}|${nb[0]}`;
+      this.setTools(pl, nb[0], nb[1]);
+    }
+    const sw = pr.sw;
+    if (Array.isArray(sw) && typeof sw[0] === 'number' && sw[0] > r.shift) {
+      r.shift = sw[0];
+      if (this.localSim.mode instanceof ShiftMode) this.localSim.mode.wish(r.pid, sw[1]);
+    }
     if (Array.isArray(pr.c)) {
       for (const raw of (pr.c as unknown[]).slice(-CMD_WINDOW)) {
         if (!Array.isArray(raw)) continue;
@@ -370,7 +570,7 @@ export class FriendsHost implements GameConnection {
 
   private switchTeam(pid: number, t: Team) {
     const p = this.localSim.players.get(pid);
-    if (!p || p.team === t || this.o.mode === 'zombie' || this.o.mode === 'practice') return;
+    if (!p || p.team === t || this.o.mode === 'zombie' || this.o.mode === 'practice' || this.crew) return;
     const humans = [...this.localSim.players.values()].filter((x) => x.team === t && !x.bot).length;
     if (humans >= this.o.bots) return;
     if (p.alive) this.localSim.killPlayer(p, null, 'teamwechsel', false, false, true);
@@ -383,7 +583,7 @@ export class FriendsHost implements GameConnection {
   setHandlers(h: ConnHandlers) {
     this.h = h;
     h.onStatus('connected');
-    h.onInfo({ ...this.localSim.matchInfo(this.you, `friends-${this.code}`), serverName: this.label });
+    this.sendInfo();
     h.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
   }
 
@@ -443,19 +643,22 @@ export class FriendsHost implements GameConnection {
       n++;
       if (sim.tick % FRIENDS_SNAP_EVERY === 0) {
         const ev = sim.takeEvents();
-        const teamOf = (id: number) => sim.players.get(id)?.team;
-        const mine = ev.filter((e) => visibleTo(e, this.you, teamOf));
-        if (mine.length) this.h?.onEvents(mine);
         const shared = sim.sharedSnapshot();
         this.rec?.capture(ev, shared);
-        this.h?.onSnapshot(sim.snapshotFor(this.you, shared));
+        // Wer noch das letzte Ergebnis ansieht, bekommt von der neuen Runde nichts
+        if (this.you >= 0) {
+          const mine = ev.filter((e) => visibleTo(e, this.you, (id) => sim.players.get(id)));
+          if (mine.length) this.h?.onEvents(mine);
+          this.h?.onSnapshot(sim.snapshotFor(this.you, shared));
+        }
         this.broadcast(shared, ev);
       }
     }
+    this.crewTick();
     const now = performance.now();
-    if (now - this.ownRosterAt > ROSTER_EVERY_MS) {
+    if (now - this.ownRosterAt > ROSTER_EVERY_MS && this.you >= 0) {
       this.ownRosterAt = now;
-      this.h?.onRoster(sim.roster(sim.players.get(this.you)?.team ?? 0));
+      this.h?.onRoster(this.localSim.roster(this.localSim.players.get(this.you)?.team ?? 0));
     }
     if (now - this.advertAt > 3000) void this.advertise();
     for (const r of this.remotes.values()) if (r.goneAt && now - r.goneAt > REJOIN_GRACE_MS) this.dropRemote(r, 'hat die Verbindung verloren und wurde entfernt');
@@ -499,6 +702,20 @@ export class FriendsHost implements GameConnection {
     b.rv = this.rosterSeq;
     if (this.roster && [...this.remotes.values()].some((rem) => rem.rosterAck < this.rosterSeq)) b.ro = this.roster;
     if (this.result) b.res = this.result;
+    if (this.crew) {
+      const all = [...this.remotes.values()];
+      const count = (r: Remote | undefined) => {
+        const t = r && this.tallyOf(r.pid);
+        if (r && t) (b.tl ??= {})[r.peer] = t;
+      };
+      if (this.result) all.forEach(count);
+      else count(all[this.k % all.length]);
+      for (const r of all) {
+        const a = this.againFor(r.peer, now);
+        if (a) (b.ag ??= {})[r.peer] = a;
+      }
+      if (this.result) b.lt = all.filter((r) => r.late).map((r) => r.peer);
+    }
     friendsStats.built++;
     const t0 = performance.now();
     const z = packBundle(b);
@@ -516,7 +733,7 @@ export class FriendsHost implements GameConnection {
   }
 
   private info(): Omit<MatchInfo, 'you'> {
-    const { you: _you, ...rest } = this.localSim.matchInfo(0, `friends-${this.code}`);
+    const { you: _you, ...rest } = this.localSim.matchInfo(0, this.matchId);
     void _you;
     return rest;
   }
@@ -524,14 +741,22 @@ export class FriendsHost implements GameConnection {
   private finish(winner: Team) {
     if (this.ended) return;
     this.ended = true;
-    const sim = this.localSim;
+    const sim = this.localSim,
+      { mode } = sim;
     const r = sim.mode.roundInfo(null);
+    if (this.crew) {
+      this.endedAt = performance.now();
+      this.crowd.end(this.endedAt);
+      this.night = nextNight(sim) ?? 0;
+    }
     this.result = {
-      matchId: `friends-${this.code}`,
+      matchId: this.matchId,
       mode: sim.modeId,
       ranked: false,
       mapId: sim.map.id,
       winner,
+      ...(mode instanceof CurfewMode && mode.result ? { curfew: mode.result } : null),
+      ...(mode instanceof ShiftMode && mode.result ? { shift: mode.result } : null),
       score: r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),
@@ -540,7 +765,8 @@ export class FriendsHost implements GameConnection {
     const result = this.result;
     this.rec?.save(result);
     this.rec = null;
-    setTimeout(() => this.h?.onResult({ result, you: this.you, offline: true, friends: true, saved: false }), 0);
+    const you = this.you;
+    if (you >= 0) setTimeout(() => this.h?.onResult({ result, you, offline: true, friends: true, saved: false, ...(this.late && { late: true }) }), 0);
   }
 
   async leave() {
@@ -606,13 +832,16 @@ export class FriendsClient implements GameConnection {
   readonly snapEvery = FRIENDS_SNAP_EVERY;
   private h: ConnHandlers | null = null;
   private cmds: UserCmd[] = [];
-  private seqs = { b: 0, ch: 0, tm: 0, o: 0, na: 0 };
+  private seqs = { b: 0, ch: 0, tm: 0, o: 0, na: 0, sw: 0, ag: 0 };
+  private matchId = '';
+  private tally: NightTally | null = null;
+  private againKey = '';
   private calc: NadePractice | null = null;
   private lastK = 0;
   private lastEv = 0;
   private you = -1;
   private infoKey = '';
-  private teams = new Map<number, Team>();
+  private sides = new Map<number, Side>();
   private lastEcho = 0;
   private pendingZ: string | null = null;
   private resultSent = false;
@@ -644,7 +873,7 @@ export class FriendsClient implements GameConnection {
     });
     this.firstBundle.catch(() => undefined);
     this.unsub = chan.onPeers((c) => this.onPeers(c));
-    void chan.presence({ n: cleanName(name), t: 0 });
+    void chan.presence({ n: cleanName(name), t: 0, ...this.tools() });
     this.watchdog = setInterval(() => this.watch(), 1000);
   }
 
@@ -673,7 +902,7 @@ export class FriendsClient implements GameConnection {
    * Wartet auf das erste Bündel des Hosts. Solange der Host selbst noch lädt, steht seine Seite still und antwortet nicht –
    * auf langsamen Rechnern über 20 s. Beendet er das Spiel, ist das Warten sofort vorbei.
    */
-  async ready(signal?: AbortSignal, timeoutMs = 75_000) {
+  async connected(signal?: AbortSignal, timeoutMs = 75_000) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = new Promise<never>((_, rej) => {
       timer = setTimeout(() => rej(new Error('Der Host antwortet nicht (Spiel voll oder beendet?)')), timeoutMs);
@@ -741,6 +970,12 @@ export class FriendsClient implements GameConnection {
   private apply(b: Bundle) {
     const h = this.h!;
     friendsStats.applied++;
+    const ag = b.ag?.[this.me],
+      againKey = JSON.stringify(ag ?? null);
+    if (againKey !== this.againKey) {
+      this.againKey = againKey;
+      if (ag) h.onAgain?.(ag);
+    }
     const mine = b.p[this.me];
     if (!mine) {
       // Noch nicht aufgenommen (oder Spiel voll)
@@ -750,11 +985,20 @@ export class FriendsClient implements GameConnection {
     if (pid !== this.you || `${b.inf.matchId}|${b.inf.mapId}` !== this.infoKey) {
       this.you = pid;
       this.infoKey = `${b.inf.matchId}|${b.inf.mapId}`;
+      if (this.matchId !== b.inf.matchId) {
+        this.matchId = b.inf.matchId;
+        this.resultSent = false;
+        this.tally = null;
+        this.sides.clear();
+      }
       h.onInfo({ ...b.inf, you: pid, serverName: this.label });
+      // Neue Runde: Ein frisches Spiel hört gleich zu, der nächste Stand kommt in einer Zwanzigstelsekunde
+      if (!this.h) return;
     }
+    this.tally = b.tl?.[this.me] ?? this.tally;
     if (b.ro) {
-      for (const e of [...b.ro[1], ...b.ro[2], ...b.ro[0]]) this.teams.set(e.id, e.team);
-      const team = this.teams.get(pid) ?? 0;
+      for (const e of [...b.ro[1], ...b.ro[2], ...b.ro[0]]) this.sides.set(e.id, { team: e.team, squad: e.sq });
+      const team = this.sides.get(pid)?.team ?? 0;
       const list = (team === 1 ? b.ro[1] : team === 2 ? b.ro[2] : b.ro[0]).map((e) => ({ ...e, name: cleanRosterName(e) }));
       h.onRoster(list);
       const rv = typeof b.rv === 'number' ? b.rv : 0;
@@ -763,7 +1007,6 @@ export class FriendsClient implements GameConnection {
         this.push({ rv });
       }
     }
-    const teamOf = (id: number) => this.teams.get(id);
     const evs: SimEvent[] = [];
     for (const [seq, list] of b.ev) {
       if (seq <= this.lastEv || !Array.isArray(list)) continue;
@@ -771,7 +1014,7 @@ export class FriendsClient implements GameConnection {
       evs.push(...list);
     }
     evs.push(...(Array.isArray(b.cv) ? b.cv : []));
-    const vis = evs.filter((e) => e && typeof e === 'object' && visibleTo(e, pid, teamOf));
+    const vis = evs.filter((e) => e && typeof e === 'object' && visibleTo(e, pid, (id) => this.sides.get(id)));
     if (vis.length) h.onEvents(vis);
     const r = rDiff ? { ...b.r, ...rDiff } : b.r;
     h.onSnapshot({ ...b.sh, ack, me, r } as Snapshot);
@@ -779,16 +1022,45 @@ export class FriendsClient implements GameConnection {
       this.lastEcho = echo;
       h.onPong(echo, b.sh.t);
     }
-    if (b.res && !this.resultSent) {
+    // SPERRSTUNDE: Die Abrechnung braucht die Zählwerke; fehlen sie in diesem Paket, kommt das nächste gleich
+    if (b.res && !this.resultSent && (b.res.mode !== 'curfew' || this.tally)) {
       this.resultSent = true;
-      const res: ResultMsg = { result: b.res, you: pid, offline: true, friends: true, saved: false };
+      const res: ResultMsg = { result: b.res, you: pid, offline: true, friends: true, saved: false, ...(b.lt?.includes(this.me) && { late: true }) };
       h.onResult(res);
     }
   }
 
+  /** SPERRSTUNDE: Ruf-Stufe und Werkzeug von diesem Gerät; der Gastgeber gibt sie der Figur */
+  private tools() {
+    if (this.game.mode !== 'curfew') return null;
+    const b = nightBook.get();
+    return { nb: [levelOf(b.fame).level, b.tool] };
+  }
+  hold() {
+    this.h = null;
+    this.infoKey = this.againKey = '';
+    const t = this.tools();
+    if (t) this.push(t);
+  }
+  ready() {
+    this.push({ rd: this.matchId });
+  }
+  more(w: AgainWish) {
+    if (this.closed || this.ended) return false;
+    this.push({ aga: [++this.seqs.ag, w] });
+    return true;
+  }
+  shift(w: ShiftWish) {
+    this.push({ sw: [++this.seqs.sw, w] });
+    return true;
+  }
+  nightTally() {
+    return this.tally;
+  }
+
   setHandlers(h: ConnHandlers) {
     this.h = h;
-    h.onStatus(this.buffer ? 'connected' : 'connecting');
+    h.onStatus(this.buffer || this.lastBundleAt ? 'connected' : 'connecting');
     const b = this.buffer;
     this.buffer = null;
     if (b) this.apply(b);
@@ -852,7 +1124,7 @@ export async function joinFriendsGame(g: LobbyGame, playerName: string, signal?:
   const chan = await lobby.join(`strike-${g.code}`);
   const c = new FriendsClient(g, lobby, chan, playerName);
   try {
-    await c.ready(signal);
+    await c.connected(signal);
   } catch (e) {
     await c.leave();
     throw e;
@@ -860,4 +1132,3 @@ export async function joinFriendsGame(g: LobbyGame, playerName: string, signal?:
   return c;
 }
 
-void GAME;

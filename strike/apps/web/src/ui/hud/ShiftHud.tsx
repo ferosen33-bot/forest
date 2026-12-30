@@ -5,6 +5,7 @@ import { useHud } from '../../game/hudStore';
 import { keyLabel, useSettings } from '../../settings';
 import { fmtTime } from '../common';
 import { tagColor, UpgradeChip, UpgradeIcon } from '../upgradeIcon';
+import { waiting } from './Hud';
 
 /** LETZTE SCHICHT: Anzeige im Spiel. Alle Zahlen kommen aus `round.sf` (ShiftInfo). */
 
@@ -28,7 +29,7 @@ export function ShiftBar({ game }: { game: Game }) {
       </div>
       <div className={`timer ${sf.st === 'evac' ? 'cf-hot' : ''}`}>
         {timed ? fmtTime(r.timeLeft) : sf.st === 'end' ? '–' : sf.left}
-        <div className="phase">{{ prep: 'Vorbereiten', rest: 'Pause', wave: 'Gegner übrig', boss: 'Boss', evac: 'bis zum Abflug', end: 'Ende' }[sf.st]}</div>
+        <div className="phase">{r.wait ? waiting(r.wait) : { prep: 'Vorbereiten', rest: 'Pause', wave: 'Gegner übrig', boss: 'Boss', evac: 'bis zum Abflug', end: 'Ende' }[sf.st]}</div>
       </div>
       <div className="sh-side">
         <b>{TIERS[sf.tier].name}</b>
