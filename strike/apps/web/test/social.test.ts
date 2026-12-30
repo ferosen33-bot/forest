@@ -46,7 +46,7 @@ vi.mock('../src/net/connection', () => ({
 const store = new Map<string, string>();
 vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
 vi.stubGlobal('window', globalThis);
-const { INVITE_MS, SocialClient, socialNews } = await import('../src/net/social');
+const { INVITE_MS, inviteShown, LOUD_MS, SocialClient, socialNews } = await import('../src/net/social');
 const { group } = await import('../src/net/group');
 
 const f = (name: string, state: FriendEntry['state'], online?: boolean): FriendEntry => ({ id: name, name, state, ...(online && { online }) });
@@ -126,6 +126,15 @@ describe('Leitung', () => {
     await vi.advanceTimersByTimeAsync(2000);
     s.expire();
     expect(s.get().invites).toEqual([]);
+  });
+});
+
+describe('Einladung im Match', () => {
+  it('steht kurz im Bild und erst wieder, wenn die Maus frei ist', () => {
+    const i = { name: 'Ben', code: 'AAAAAA', until: 100_000 + INVITE_MS };
+    expect(inviteShown(i, 100_500, true)).toBe(true);
+    expect(inviteShown(i, 100_000 + LOUD_MS, true)).toBe(false);
+    expect(inviteShown(i, 100_000 + LOUD_MS, false)).toBe(true);
   });
 });
 

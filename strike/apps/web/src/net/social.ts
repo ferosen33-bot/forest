@@ -9,6 +9,11 @@ export const INVITE_MS = 60_000;
 /** Pausen zwischen den Versuchen, die Leitung wieder aufzubauen (ms) */
 const RETRY = [2000, 5000, 15_000, 30_000];
 
+/** Im Match verschwindet die Einladung nach dieser Zeit, bis die Maus frei ist (ms) */
+export const LOUD_MS = 12_000;
+/** Steht die Einladung gerade im Bild? `locked`: Die Maus steuert das Spiel */
+export const inviteShown = (i: Invite, now: number, locked: boolean) => !locked || i.until - now > INVITE_MS - LOUD_MS;
+
 export interface Invite extends SocialInvite {
   until: number;
 }

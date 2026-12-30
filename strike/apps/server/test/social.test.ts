@@ -188,7 +188,7 @@ describe('Freundesliste online', () => {
     await bye(closed, a.social, b.social);
   });
 
-  it('Ranked: Freunde sehen es, können aber nicht dazustoßen', async () => {
+  it('Ranked: Freunde sehen es, können aber nicht dazustoßen; danach stimmt der Rang', async () => {
     const [a, b] = await pair();
     const c = await account('Gegner');
     const rooms: Room[] = [];
@@ -203,7 +203,11 @@ describe('Freundesliste online', () => {
     expect(row(a, b)).toMatchObject({ at: 'competitive', ranked: true });
     expect(row(a, b)!.join).toBeUndefined();
     expect((await api('/play', a.token, { friend: row(a, b)!.id })).body.error).toBe('In ein Ranked-Match kann man nicht dazustoßen');
-    await bye(...rooms, a.social, b.social);
+    // Beide geben auf: Das Match zählt, Anna sieht ohne neue Anmeldung den neuen Stand
+    const rank = JSON.stringify(row(a, b)!.rank);
+    await bye(...rooms);
+    await until(() => !row(a, b)!.at && JSON.stringify(row(a, b)!.rank) !== rank, 'neuer Rang', 15_000);
+    await bye(a.social, b.social);
   });
 
   it('Einladen: Freund kommt in die Gruppe und stößt auch zu einer geschlossenen Runde', async () => {

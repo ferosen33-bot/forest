@@ -153,6 +153,11 @@ test('Freundesliste: anfragen, annehmen, einladen, mit einem Klick mitspielen', 
   await b.click('[data-testid=menu-play]');
   await b.getByTestId('crew-shift').getByTestId('crew-online').click();
   await expect(a.getByTestId('friend-Jonas')).toContainText('spielt Letzte Schicht', { timeout: 30_000 });
+  // Eine Einladung kommt auch mitten im Match an
+  await ready(b);
+  await a.getByTestId('friend-Jonas').getByTestId('friend-invite').click();
+  await expect(b.getByTestId('invites')).toContainText('Nach diesem Spiel geht es zusammen weiter', { timeout: 20_000 });
+  await shoot('immatch', b);
   await a.getByTestId('friend-Jonas').getByTestId('friend-join').click();
   await a.waitForSelector('.game-canvas', { timeout: 60_000 });
   await expect.poll(() => match(a), { timeout: 60_000 }).not.toBe('');

@@ -90,16 +90,24 @@ export class Social {
     void (async () => {
       const rooms = new Map<string, any>();
       if (wanted.size) for (const r of await matchMaker.query({})) if (wanted.has(r.roomId)) rooms.set(r.roomId, r);
-      const dirty = new Set<string>();
+      const dirty = new Set<string>(),
+        played = new Set<string>();
       for (const u of new Set([...this.here.keys(), ...this.doing.keys()])) {
         const now = this.look(u, rooms),
           key = now && JSON.stringify(now);
-        if ((key ?? undefined) === this.doing.get(u)) continue;
+        const was = this.doing.get(u);
+        if ((key ?? undefined) === was) continue;
+        // Ein Ranked-Match ist vorbei: Der Rang kann sich geändert haben
+        if (was?.includes('"ranked"') && !now?.ranked) played.add(u);
         if (key) this.doing.set(u, key);
         else this.doing.delete(u);
         dirty.add(u);
       }
-      if (dirty.size) for (const [u, ls] of this.links) if (ls.some((l) => l.state === 'friend' && dirty.has(l.userId))) this.push(u);
+      for (const [u, ls] of dirty.size ? this.links : []) {
+        const changed = ls.filter((l) => l.state === 'friend' && dirty.has(l.userId));
+        if (changed.some((l) => played.has(l.userId))) await this.reload(u);
+        else if (changed.length) this.push(u);
+      }
     })().catch((e) => console.error('[freunde] Status konnte nicht ermittelt werden', e));
   }
 

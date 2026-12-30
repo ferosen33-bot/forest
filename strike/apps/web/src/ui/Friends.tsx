@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MODE_NAMES, type FriendEntry, type ModeId } from '@strike/shared';
 import { online } from '../net/connection';
 import { group } from '../net/group';
-import { social, type Invite } from '../net/social';
+import { inviteShown, social, type Invite } from '../net/social';
 import type { Nav } from './App';
 import { useAccount } from './account';
 import { Button } from './common';
@@ -218,13 +218,19 @@ export function AddFriend({ name }: { name: string }) {
 export function Invites({ at }: { at?: 'match' | 'hub' }) {
   const { invites } = social.use();
   const [err, setErr] = useState('');
+  const [now, setNow] = useState(0);
   useEffect(() => {
     if (!invites.length) return;
     setErr('');
-    const t = setInterval(() => social.expire(), 1000);
+    setNow(Date.now());
+    const t = setInterval(() => {
+      social.expire();
+      setNow(Date.now());
+    }, 500);
     return () => clearInterval(t);
   }, [invites]);
-  if (!invites.length) return null;
+  const shown = invites.filter((i) => inviteShown(i, now, at === 'match' && !!document.pointerLockElement));
+  if (!shown.length) return null;
   const take = (i: Invite) =>
     void group.accept(i.code).then(
       () => {
@@ -234,8 +240,8 @@ export function Invites({ at }: { at?: 'match' | 'hub' }) {
       (e: Error) => setErr(e.message),
     );
   return (
-    <div className="invites" data-testid="invites">
-      {invites.map((i) => (
+    <div className={`invites ${at === 'match' ? 'in-match' : ''}`} data-testid="invites">
+      {shown.map((i) => (
         <div key={i.name + i.until} className="invite" role="alert">
           <p>
             <b>{i.name}</b> lädt dich ein{i.mode && `: ${modeName(i.mode)} läuft schon`}

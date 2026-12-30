@@ -15,12 +15,19 @@ Testplan: [`docs/TESTPLAN.md`](docs/TESTPLAN.md). Betrieb/Hosting: [`docs/DEPLOY
 ### Direkt im Claude-Artefakt (nichts installieren)
 
 Im Artefakt gibt es im Hauptmenü **„Mit Freunden“**: Einer klickt auf „Spiel hosten“, die anderen sehen das Spiel unter
-„Offene Spiele“ und klicken auf „Beitreten“. Dafür teilt der Besitzer das Artefakt über „Teilen“ mit den Freunden;
+„Offene Spiele“ und klicken auf „Beitreten“. Zur Wahl stehen alle Modi, auch Sperrstunde (bis sechs Leute) und Letzte Schicht
+(bis vier). Dafür teilt der Besitzer das Artefakt über „Teilen“ mit den Freunden;
 sie brauchen ein Claude-Konto und müssen angemeldet sein (über einen öffentlichen Link ohne Anmeldung gibt es keinen
 Live-Kanal). Technik: Der Browser des Hosts führt dieselbe Simulation aus wie der Gameserver, die Daten laufen über den
 Live-Kanal der Plattform (`room`, Presence). Grenzen: Der Host kann schummeln, alle Teilnehmer sehen die Spieldaten,
 nichts wird gespeichert, die Verzögerung hängt vom Plattform-Kanal ab. Lokal testbar mit zwei Tabs und `?roommock`
 in der URL (Nachbildung über BroadcastChannel, optional `?roommock=80` für 80 ms Latenz).
+
+### Auf einem eigenen Server
+
+Oben rechts im Menü (oder an der Station „Mit Freunden“ auf der Insel) steht das Feld **„Freunde“**. Mit einem Konto fügst du
+Freunde über ihren Namen hinzu, siehst, wer online ist, lädst sie mit einem Klick ein oder steigst direkt bei ihnen ein. Ohne
+Konto geht es über den Gruppencode oder den Einladungslink. Der Leiter der Gruppe startet den Modus für alle.
 
 ### Windows ohne Befehle (Doppelklick)
 

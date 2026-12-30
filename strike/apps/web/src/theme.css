@@ -4323,6 +4323,11 @@ body > #root > .fatal {
   gap: 8px;
   width: min(360px, calc(100vw - 36px));
 }
+/* zwischen Abschussliste und Waffen */
+.invites.in-match {
+  bottom: auto;
+  top: 36%;
+}
 .invite {
   display: flex;
   flex-wrap: wrap;
