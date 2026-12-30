@@ -3,9 +3,9 @@ import { readBook, settleNight, swapJob, toolsAt, levelOf, type CurfewResult, ty
 import { deviceCareer, random } from './career';
 
 /**
- * SPERRSTUNDE auf diesem Gerät: das Buch der Nächte (packages/shared/src/night.ts) im localStorage. Ruf, Aufträge und
- * Vitrine gelten nur hier, weil auch der Modus bisher nur hier läuft. Belohnungen sind Kistenmarken für das Depot dieses
- * Geräts.
+ * SPERRSTUNDE auf diesem Gerät: das Buch der Nächte (packages/shared/src/night.ts) im localStorage, für Runden gegen Bots und
+ * „Mit Freunden“ im Browser. Online führt der Server ein eigenes Buch je Konto; beide werden nie vermischt. Belohnungen sind
+ * Kistenmarken für das Depot dieses Geräts.
  */
 const KEY = 'strike.night.v1';
 const listeners = new Set<() => void>();

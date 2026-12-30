@@ -182,6 +182,15 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   und sucht zuerst Paarungen mit gleichen Gruppengrößen; eine Gruppe zählt nach `groupMmr` (Mittel aus Durchschnitt und stärkstem Mitglied
   plus Aufschlag). Unranked und Zombie Escape: Der Leiter holt alle über reservierte Plätze in denselben Raum und dasselbe Team.
   Konto-IDs verlassen den Server dabei nicht.
+  Stößt jemand später dazu, kann er dem laufenden Match des Leiters folgen (Nachricht `follow`), auch in eine geschlossene Runde.
+- SPERRSTUNDE und LETZTE SCHICHT online: `sim/seats.ts` verteilt Plätze und Trupps, `sim/crowd.ts` führt Laden, „noch eine Runde“ und die Stufenwahl.
+  Beides nutzen der Server (`MatchRoom`) und der Gastgeber im Browser (`net/friends.ts`) gemeinsam. Der Server rechnet das Ergebnis je Konto und
+  Runde genau einmal ab (`Store.settle`, Tabelle aus Migration 012); im Browser rechnet jedes Gerät sein eigenes Buch ab.
+- Freundesliste: Regeln in `friends.ts` (reine Funktion `relate`), je Seite eine Zeile in `user_links` (Migration 013), beide Zeilen ändern sich in
+  einer Transaktion. `Social` (`social.ts`) lebt im Hauptprozess und weiß, wer online ist und was er spielt; jede Seite hält dafür eine Verbindung
+  zum Raum `social`. Gesendet wird nur, wenn sich für jemanden etwas geändert hat. Status und Rang sehen nur bestätigte Freunde. Wer blockiert
+  wurde, bekommt denselben Satz wie bei einer vollen Liste. Der Client kennt nur Zeilen-Kennungen, keine Konto-IDs. Gäste haben keine Liste.
+  „Mitspielen“ geht über `POST /api/play {friend}` und nur in offene Runden mit freiem Platz, nie in Ranked.
 - Match-Regeln: Untätigkeit zählt die Simulation je Spieler (`Player.idle`, nur lebend, verbunden und während gespielt wird); `MatchRoom`
   warnt 30 s vorher und entfernt nach 80 s (Ranked: wie Verlassen, mit Sperre). Abstimmungen stehen in `votes.ts` (ohne Netz und Zeitgeber,
   damit prüfbar): Rauswurf, Aufgeben, Auszeit. Ein Rauswurf im Ranked gilt nicht als Verlassen, sperrt aber die Rückkehr in dieses Match.

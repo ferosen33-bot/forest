@@ -38,7 +38,7 @@ Ranked 5v5 bleibt daneben bestehen. SPERRSTUNDE wäre das, womit das Spiel auff�
 
 | Drin | Fehlt noch |
 | --- | --- |
-| Vier Dreiertrupps, zwölf Leute; elf davon Bots, alle gekennzeichnet | Online-Räume mit echten Leuten |
+| Vier Dreiertrupps, zwölf Leute; online mit echten Leuten und Freunden, freie Plätze füllen gekennzeichnete Bots | Balance mit echten Leuten |
 | 25 Fundstücke mit Bild, Namen, Wert und fünf Seltenheiten; der Rucksack hat sechs Plätze und behält das Wertvollste | Beute wird zu Teilen für Lacke und Kleidung (jetzt: Ruf, Vitrine, Kistenmarken) |
 | Bohren mit Timing: Klick im hellen Feld spart Zeit und ist leise, zwei perfekte Treffer öffnen das Geheimfach, daneben klemmt der Bohrer und kracht | eigene Karte (jetzt Neon District, umgebaut) |
 | Sechs Ereignisse je Nacht aus fünf Arten: Abwurf am Fallschirm, Alarm-Tresor, Tipp für einen Behälter, Notstrom, Nachtwächter | Pakt zwischen Trupps, Markierung beim Verrat |
@@ -58,6 +58,15 @@ Verluste zwischen den Nächten und nichts zu kaufen.
 - **Sammeln:** 25 Fundstücke in der Vitrine auf fünf Regalen. Ein volles Regal und jede Ruf-Stufe bringen Kistenmarken.
 - **Abrechnung:** Die Beute wird Stück für Stück aufgedeckt, dann stehen Ruf, Aufträge und Abstand zum Sieg da und daneben die nächste Nacht. Eine Taste, und es geht weiter.
 
+## Mit Freunden
+
+- **Über den Server:** Tor „Sperrstunde“ auf der Insel oder „Spielen“ im Menü. Allein kommt man in eine offene Nacht mit anderen. Mit einer Gruppe
+  landet ihr im selben Trupp, ab dem vierten im nächsten. „Nur meine Gruppe“ schließt die Nacht für Fremde.
+- **Im Tester ohne Server:** „Mit Freunden“ → Modus Sperrstunde. Bis zu sechs Leute, das Spiel rechnet im Browser des Gastgebers.
+- Die Vorbereitung wartet, bis alle geladen haben, höchstens 75 Sekunden. Bricht jemand ab, vertritt ihn ein Bot, bis er zurück ist.
+- Nach dem Ergebnis sagt jeder „Noch eine Nacht“; es geht weiter, sobald alle wollen oder die Zeit um ist. Alle spielen dieselbe Lage der Nacht.
+- Ruf, Aufträge und Vitrine: mit Konto oder als Gast auf dem Server, im Tester auf dem eigenen Gerät. Beides wird nicht vermischt.
+
 ## In Zahlen (nur Bots, mit Menschen noch nicht gemessen)
 
 - Ein Match dauert höchstens gut 6 Minuten: 12 s Ausrüsten, 2:20 Einstieg, 2:10 Stromausfall, 1:20 letzter Zug.
@@ -72,4 +81,4 @@ Verluste zwischen den Nächten und nichts zu kaufen.
 
 ## Nächster Schritt
 
-Spielen und sagen, was fehlt. Danach: online mit Freunden, dann Pakt, Sprachchat in der Nähe und eine eigene Karte.
+Mit Freunden spielen und sagen, was fehlt. Danach: Pakt, Sprachchat in der Nähe und eine eigene Karte.

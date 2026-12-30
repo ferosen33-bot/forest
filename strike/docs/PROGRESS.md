@@ -165,8 +165,10 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Stand 30.12. – LETZTE SCHICHT: Schichtbuch (Bestmarken, Stufen, Ruf und Kistenmarken gemeinsam mit der SPERRSTUNDE, Sammlung), Tor und Schnellwahl auf der Insel, Ergebnis mit „Noch eine Schicht“ | ✅ | `shiftBook.test.ts` (6), `upgradeIcon.test.ts` (2), E2E „Letzte Schicht“ |
 | Stand 30.12. – BLACKTIDE: Bild (Bohrinsel mit vier Decks, Meer mit echten Wellen, Sturmwolken, Blitze, Gasfackel, Kran, Hubschrauber, Fangarme) und Klang (24 Klänge in `fx_shift.mp3`) | 🔎 | Aufnahmen aus dem laufenden Spiel ohne Grafikfehler, 178–208 Zeichenaufrufe auf der Plattform, ohne Grafikkarte; Bildrate auf echter Grafikkarte nicht gemessen, Klang nicht an echten Boxen gehört |
 | Stand 30.12. – LETZTE SCHICHT: Balance | 🔎 | Nur Bots: Lehrling 6 von 16 gerettet, Bohrarbeiter 3 von 16, Vormann 1 von 12, Schichtführer 1 von 12, Letzter Mann 0 von 12. Mit Menschen nicht gemessen |
-| LETZTE SCHICHT online mit Freunden | ❌ | Regeln laufen in der gemeinsamen Simulation, es fehlen Server-Raum und Einladung |
-| SPERRSTUNDE online, Pakt, Sprachchat in der Nähe, eigene Karte, Beute als Teile für Lacke | ❌ | nächste Schritte in `SPIELIDEE.md` |
+| Stand 30.12. – **SPERRSTUNDE und LETZTE SCHICHT online**: Räume auf dem Server mit Trupps, Bots als Ersatz, gemeinsamem Laden, Ergebnis und Ruf je Konto, „Noch eine Nacht/Schicht“ zusammen; Gruppen landen im selben Trupp | ✅ | `crew.test.ts` (10), `seats.test.ts`, E2E „Letzte Schicht mit einem Freund“ |
+| Stand 30.12. – Beide Modi im Tester ohne Server („Mit Freunden“, Gastgeber im Browser): SPERRSTUNDE bis sechs, LETZTE SCHICHT bis vier Leute | ✅ | `friends.test.ts`, E2E „Sperrstunde ohne Server“ (zwei Fenster über den nachgebauten Kanal). Mit mehreren Menschen über den echten Kanal nicht geprüft |
+| Stand 30.12. – Last beider Modi (lokal, `loadtest --curfew 12 --shift 8`, 45 s) | 🔎 | SPERRSTUNDE mit 12 Verbindungen: Tick Ø 1,95 ms, p99 6,4 ms, 80 kbit/s je Client; LETZTE SCHICHT mit 4: Tick Ø 0,5 ms, p99 3,4 ms, 67 kbit/s; Budget 15,6 ms |
+| SPERRSTUNDE: Pakt, Sprachchat in der Nähe, eigene Karte, Beute als Teile für Lacke | ❌ | nächste Schritte in `SPIELIDEE.md` |
 
 ## Insel, Kisten und Skins
 
@@ -508,7 +510,7 @@ Vertex-Arbeit (Figuren 15k–26k Dreiecke, ab 20 m 5k–7k); die Waffen haben 4k
 
 ## Nächste Schritte (Priorität)
 
-0. LETZTE SCHICHT und SPERRSTUNDE: beide gegen Bots spielbar (`docs/LETZTE_SCHICHT.md`, `docs/SPIELIDEE.md`). Als Nächstes Rückmeldung vom Spielen, dann beide online mit Freunden.
+0. LETZTE SCHICHT und SPERRSTUNDE: gegen Bots, online und „Mit Freunden“ spielbar (`docs/LETZTE_SCHICHT.md`, `docs/SPIELIDEE.md`). Als Nächstes eine Runde mit echten Freunden und danach die Balance für Menschen.
 0. Steam: Schritte aus `docs/STEAM.md` (Partnerkonto, Gebühr, Altersfreigabe, Trailer mit echter Grafikkarte), danach Anmeldung, Einladungen und Erfolge mit echtem Steam prüfen. Insel auf der RTX 2070 messen.
 1. Leistungstest auf DUSTFRONT und NEON auf der RTX 2070 wiederholen; er nennt jetzt auch die echte Ladezeit (Ausgangswerte vor HD-Texturen, feinem Licht, Glas und Kantenglättung: Dustfront Ø 144 FPS; Neon Ø 136 FPS, 1 % low 71).
 2. Die vereinbarte Reihe (Look, Signal-Ränge/5v5, Anti-Cheat, Voice-Chat, Zombie Escape) ist umgesetzt. Zombie Escape danach: Balance mit echten Spielern prüfen (Bot-Messung vom 26.12.: siehe Rolltore). Voice danach: TURN ist im Docker-Stack vorbereitet (lokal geprüft) – Test mit echten Mikrofonen über das Internet auf einem echten Host. Anti-Cheat danach: Prüf-Oberfläche und Kalibrierwerkzeug sind da – Schwelle an geprüften echten Fällen festlegen, Kennzahlen je Konto über mehrere Matches sammeln (in einem Match reichen die Daten selten).

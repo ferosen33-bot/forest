@@ -45,6 +45,14 @@ Die Kletterstellen, Schränke, Einsätze und das Hubschrauberdeck stehen in `rig
 | Bild: Meer, Himmel, Inselteile, Gegner, Fangarme | `apps/web/src/game/render/rig*.ts`, `shift*.ts` |
 | Anzeige im Spiel, Ergebnis, Startseite | `apps/web/src/ui/hud/Shift*.tsx`, `ui/shiftBoard.tsx`, `ui/hub/ShiftScreen.tsx` |
 
+## Mit Freunden
+
+- **Über den Server:** Allein kommt man in eine offene Schicht, mit einer Gruppe spielt ihr zusammen; freie Plätze füllen gekennzeichnete Bots.
+  Mehr als vier passen nicht hinein. „Nur meine Gruppe“ schließt die Schicht für Fremde.
+- **Im Tester ohne Server:** „Mit Freunden“ → Modus Letzte Schicht. Das Spiel rechnet im Browser des Gastgebers.
+- Die Stufe wählt der Leiter der Gruppe, sonst wer am längsten da ist. Er kann nur Stufen wählen, die er selbst freigespielt hat.
+- „Noch eine Schicht“ gilt gemeinsam, das Ergebnis landet bei jedem im eigenen Schichtbuch.
+
 ## In Zahlen (nur Bots, mit Menschen noch nicht gemessen)
 
 Vier Bots allein, 30.12.2026:
@@ -61,6 +69,5 @@ Ein gewonnener Lauf dauert bei Bots 11 bis 12,5 Minuten. Menschen brauchen läng
 
 ## Was noch fehlt
 
-- Online mit Freunden: Die Regeln laufen schon in der gemeinsamen Simulation, es fehlen der Raum auf dem Server und die Einladung.
 - Balance mit echten Spielern.
 - Bildrate auf einer echten Grafikkarte. Bisher gibt es nur Aufnahmen ohne Grafikkarte.

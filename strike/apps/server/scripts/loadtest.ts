@@ -1,7 +1,7 @@
 /**
  * Lasttest: viele echte WebSocket-Clients (Colyseus-SDK) gegen einen Gameserver.
  *
- *   npm run loadtest -w @strike/server -- [--ranked 10] [--zombie 24] [--hub 0] [--seconds 60] [--warmup 10] [--workers 3] [--url http://host:port] [--json datei.json]
+ *   npm run loadtest -w @strike/server -- [--ranked 10] [--zombie 24] [--hub 0] [--curfew 0] [--shift 0] [--seconds 60] [--warmup 10] [--workers 3] [--url http://host:port] [--json datei.json]
  *
  * --workers: Matches auf so viele Arbeitsprozesse verteilen (Standard 0 = ein Prozess, `auto` = Kerne minus eins).
  * Ohne --url startet das Skript selbst einen Server in einem eigenen Prozess (In-Memory-Speicher,
@@ -10,7 +10,7 @@
  * weil alle Testkonten von einer IP kommen.
  *
  * Jeder Client meldet sich an (Ranked: registriertes Konto über Warteschlange + Ready-Check;
- * Zombie Escape: Gast, alle im selben Raum; Insel: Gast, der Server verteilt auf Räume), schickt Eingaben im Takt der Simulation (64 Hz, zwei
+ * Zombie Escape: Gast, alle im selben Raum; Insel, Sperrstunde und Letzte Schicht: Gast, der Server verteilt auf Räume), schickt Eingaben im Takt der Simulation (64 Hz, zwei
  * Kommandos je Paket wie der Browser bei ~32 FPS), läuft, springt, duckt und schießt zufällig und misst
  * Bytes auf der Leitung (nach Kompression der Nachrichten, ohne TCP/IP-Kopf), Snapshots/s und RTT.
  */
@@ -30,6 +30,8 @@ const arg = (name: string, def: string) => {
 const RANKED = Number(arg('ranked', '10'));
 const ZOMBIE = Number(arg('zombie', '24'));
 const HUB = Number(arg('hub', '0'));
+const CURFEW = Number(arg('curfew', '0'));
+const SHIFT = Number(arg('shift', '0'));
 const SECONDS = Number(arg('seconds', '60'));
 const WARMUP = Number(arg('warmup', '10'));
 const JSON_OUT = arg('json', '');
@@ -72,6 +74,8 @@ async function startServer() {
   throw new Error('Server startet nicht');
 }
 
+type OpenMode = 'zombie' | 'hub' | 'curfew' | 'shift';
+
 class Bot {
   room!: Room;
   bytesIn = 0;
@@ -90,7 +94,7 @@ class Bot {
   private buttons = 0;
   private rtt = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
-  constructor(readonly mode: 'ranked' | 'zombie' | 'hub') {}
+  constructor(readonly mode: 'ranked' | OpenMode) {}
 
   attach(room: Room) {
     this.room = room;
@@ -116,7 +120,11 @@ class Bot {
       this.rtt = performance.now() - m.t;
       this.rtts.push(this.rtt);
     });
-    for (const t of [MSG.INFO, MSG.EVENTS, MSG.ROSTER, MSG.RESULT, MSG.VOICE_CFG, MSG.VOICE_PEERS, MSG.VOICE_SIGNAL, MSG.CHAT, 'kicked', 'notice']) room.onMessage(t, (m: unknown) => this.count(t === MSG.EVENTS ? 'Ereignisse' : t === MSG.ROSTER ? 'Punktetafel' : 'Übriges', m));
+    room.onMessage(MSG.INFO, (m: unknown) => {
+      this.count('Übriges', m);
+      room.send(MSG.READY); // sonst warten die Trupp-Modi auf das Laden
+    });
+    for (const t of [MSG.EVENTS, MSG.ROSTER, MSG.RESULT, MSG.VOICE_CFG, MSG.VOICE_PEERS, MSG.VOICE_SIGNAL, MSG.CHAT, 'kicked', 'notice']) room.onMessage(t, (m: unknown) => this.count(t === MSG.EVENTS ? 'Ereignisse' : t === MSG.ROSTER ? 'Punktetafel' : 'Übriges', m));
     room.onMessage('*', () => {});
     // Eingaben: 64 Hz Simulation, ein Paket mit 2 Kommandos alle 31,25 ms
     this.timers.push(
@@ -204,14 +212,14 @@ async function startZombie(n: number): Promise<Bot[]> {
   return bots;
 }
 
-async function startHub(n: number): Promise<Bot[]> {
+async function startOpen(mode: OpenMode, n: number): Promise<Bot[]> {
   const bots: Bot[] = [];
   for (let i = 0; i < n; i++) {
-    const g = await api<{ token: string }>('/api/auth/guest', { name: `Insel${i}` });
+    const g = await api<{ token: string }>('/api/auth/guest', { name: `${mode}${i}` });
     const c = new Client(URL);
     c.auth.token = g.token;
-    const bot = new Bot('hub');
-    bot.attach(await c.joinOrCreate('hub'));
+    const bot = new Bot(mode);
+    bot.attach(await c.joinOrCreate(mode));
     bots.push(bot);
   }
   return bots;
@@ -240,24 +248,28 @@ function stats(bots: Bot[], secs: number) {
 
 async function main() {
   if (!URL) await startServer();
-  console.log(`Lasttest gegen ${URL}: ${RANKED} Ranked-Clients, ${ZOMBIE} Zombie-Escape-Clients, ${HUB} auf der Insel, ${WARMUP} s Aufwärmen + ${SECONDS} s Messung`);
+  console.log(`Lasttest gegen ${URL}: ${RANKED} Ranked-Clients, ${ZOMBIE} Zombie-Escape-Clients, ${HUB} auf der Insel, ${CURFEW} in der Sperrstunde, ${SHIFT} in der Letzten Schicht, ${WARMUP} s Aufwärmen + ${SECONDS} s Messung`);
   const ranked = await startRanked(RANKED);
   if (RANKED) console.log(`Ranked: ${ranked.length} Clients im Match`);
   const zombie = await startZombie(ZOMBIE);
   if (ZOMBIE) console.log(`Zombie Escape: ${zombie.length} Clients im Raum`);
-  const hub = await startHub(HUB);
-  if (HUB) console.log(`Insel: ${hub.length} Clients in ${new Set(hub.map((b) => b.room.roomId)).size} Räumen`);
+  const open: Record<string, Bot[]> = {};
+  for (const [name, mode, n] of [['Insel', 'hub', HUB], ['Sperrstunde', 'curfew', CURFEW], ['Letzte Schicht', 'shift', SHIFT]] as const) {
+    if (!n) continue;
+    const bots = (open[name] = await startOpen(mode, n));
+    console.log(`${name}: ${n} Clients in ${new Set(bots.map((b) => b.room.roomId)).size} Räumen`);
+  }
   await wait(WARMUP * 1000);
-  const all = [...ranked, ...zombie, ...hub];
+  const all = [...ranked, ...zombie, ...Object.values(open).flat()];
   for (const b of all) b.resetStats();
   await api('/api/metrics?reset=1').catch(() => null);
   const t0 = performance.now();
   await wait(SECONDS * 1000);
   const secs = (performance.now() - t0) / 1000;
   const m = await api<{ rooms: any[]; cpu: number; rssMb: number; heapMb: number; budgetMs: number; processes: { rooms: number; cpu: number; rssMb: number }[] }>('/api/metrics').catch(() => null);
-  const res = { when: new Date().toISOString(), seconds: +secs.toFixed(1), ranked: stats(ranked, secs), zombie: stats(zombie, secs), hub: stats(hub, secs), server: m };
+  const res = { when: new Date().toISOString(), seconds: +secs.toFixed(1), ranked: stats(ranked, secs), zombie: stats(zombie, secs), open: Object.fromEntries(Object.entries(open).map(([k, b]) => [k, stats(b, secs)])), server: m };
   console.log('\nClients (je Client, Nutzdaten auf der WebSocket-Leitung):');
-  for (const [k, s] of [['Ranked', res.ranked], ['Zombie Escape', res.zombie], ['Insel', res.hub]] as const) {
+  for (const [k, s] of [['Ranked', res.ranked], ['Zombie Escape', res.zombie], ...Object.entries(res.open)] as const) {
     if (!s) continue;
     console.log(`  ${k}: ${s.clients} Clients · ↓ Ø ${s.downKbitAvg} kbit/s (max ${s.downKbitMax}) · ↑ Ø ${s.upKbitAvg} kbit/s · Server-Ausgang gesamt ${s.serverOutMbit} Mbit/s · ${s.snapsPerSec} Snapshots/s · RTT p50 ${s.rttP50} ms / p99 ${s.rttP99} ms`);
     console.log(`    davon ${Object.entries(s.byType).map(([t, v]) => `${t} ${v}`).join(' · ')} kbit/s`);
