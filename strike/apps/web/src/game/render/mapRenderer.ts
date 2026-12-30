@@ -15,6 +15,8 @@ import type { HousePart } from './gardenFace';
 import { drawHouses } from './gardenHouses';
 import { buildSpray } from './waterSpray';
 import { LINING, planLinings, type Lining } from './roomWalls';
+import { drawLids, drawTrims } from './roomDetails';
+import { artGeometry, artTexture, drawFrames, planArt } from './wallArt';
 import { buildContainers, isContainer } from './containers';
 import { PlaceKit } from './placeKit';
 import { atlasTheme } from './placeTextures';
@@ -39,7 +41,7 @@ import { buildMountains, loadMountains, MOUNTAIN_RING } from './mountains';
 import { buildLandmark, scaleUv, windowTexture } from './landmarks';
 import { coverKit, HESCO_TINT, hescoDetails, hescoGeometry, hescoMaterial, kiosk, KioskLights, kioskMaterial, ledBlock, powerUnit, type BoxFn } from './covers';
 import { bevelSize, chamferedBox, exposedEdges, SolidIndex } from './bevel';
-import { isWall, planWall, skinScale, WALL_SKINS, type WallFace, type WallPlan } from './walls';
+import { isWall, planWall, roomTone, skinScale, WALL_SKINS, type WallFace, type WallPlan } from './walls';
 import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
@@ -49,7 +51,7 @@ import { HubScene } from './hubScene';
 import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
 import { buildGlow, planGlow } from './nightGlow';
-import { buildFacades, NF_WALL, type FacadePane } from './facades';
+import { buildFacades, NF_WALL, Solids, type FacadePane } from './facades';
 import type { PanePlane } from './glass';
 import { buildDecals } from './decals';
 import { hedgeGeometry, hedgeMaterial, leafMaterial } from './hedge';
@@ -1449,6 +1451,7 @@ export class MapRenderer {
         side.quad(...l.quad, l.n, l.plan.color, Math.abs(l.n.x) > 0.5 ? [2, 1] : [0, 1]);
         this.liningCount++;
       }
+      drawLids(side, this.map.theme, this.linings, (c) => roomTone(c));
     }
     // Ballast der Kräne: gestapelte Betonplatten in der Kollisionsbox
     for (const d of this.map.decor) {
@@ -1556,6 +1559,7 @@ export class MapRenderer {
       this.group.add(d.mesh);
       this.disposables.push(d.mesh.geometry, d.mesh.material as THREE.Material);
     }
+    this.buildRoomDetail(f.spots, f.plan.boxes, d.decals);
     // Bewegung: Dampf aus Kanaldeckeln/Dachlüftern, Vogelschwärme (siehe ambient.ts)
     const manholes = d.decals.filter((x) => x.cell === 'manhole').map((x) => x.c);
     this.ambient = planAmbient(this.map, manholes, f.plan.vents, this.quality.decorDetail);
@@ -1566,6 +1570,37 @@ export class MapRenderer {
       this.disposables.push(m.geometry, mat);
       if (mat.uniforms.uMap?.value) this.disposables.push(mat.uniforms.uMap.value as THREE.Texture);
     }
+  }
+
+  /** Bilder an den Wänden (Diagnose) */
+  artCount = 0;
+  /** Leisten und Bilder der Innenräume (nur Optik, siehe roomDetails.ts und wallArt.ts) */
+  private buildRoomDetail(spots: Parameters<typeof planArt>[2], boxes: Parameters<typeof planArt>[4], decals: Parameters<typeof planArt>[5]) {
+    const k = this.kit();
+    drawTrims(k, this.linings);
+    if (this.quality.decorDetail > 0.2) {
+      const W = new Solids(this.map, this.map.brushes.filter((b) => !b.noCollide));
+      const roof = (x: number, y: number, z: number) => {
+        for (let v = y + 0.4; v < y + 14; v += 0.25) if (W.solid(x, v, z)) return true;
+        return false;
+      };
+      const arts = planArt(this.map, this.linings, spots, { solid: (x, y, z) => W.solid(x, y, z), roof }, boxes, decals);
+      this.artCount = arts.length;
+      if (arts.length) {
+        drawFrames(k, arts, this.map.theme === 'desert' || this.map.theme === 'outbreak');
+        const map = artTexture(this.map.id, this.quality.textures === 'low');
+        const mesh = new THREE.Mesh(artGeometry(arts), new THREE.MeshStandardMaterial({ name: 'wallart', map, roughness: 0.62, metalness: 0 }));
+        mesh.name = 'brushes:art';
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        this.group.add(mesh);
+        this.disposables.push(mesh.geometry, mesh.material as THREE.Material, map);
+      }
+    }
+    const built = k.build();
+    if (!built) return;
+    this.group.add(built.group);
+    this.disposables.push(...built.geometries);
   }
 
   /** Dampfquellen und Vogelschwärme (Diagnose) */
@@ -1707,6 +1742,27 @@ export class MapRenderer {
     const top = hy + Math.abs(d.openOffset.y) + 0.35;
     for (const s of [-1, 1]) box(fixed, s < 0 ? -hl - 0.02 : hl - 0.14, s < 0 ? -hl + 0.14 : hl + 0.02, hy, top, -ht - 0.12, ht + 0.12, edge);
     box(fixed, -hl, hl, top - 0.4, top, -ht - 0.1, ht + 0.1, edge);
+    // breite Tore: Fachwerkträger mit Winden statt eines dünnen Rahmens vor dem Himmel
+    const portal = L > 6;
+    if (portal) {
+      const low = top - 1.25,
+        amber = new THREE.Color(0xc58f2c);
+      for (const t of [-ht - 0.1, ht - 0.04]) box(fixed, -hl, hl, low, low + 0.16, t, t + 0.14, amber);
+      const bays = Math.max(3, Math.round(L / 1.6));
+      for (let i = 0; i <= bays; i++) {
+        const u = -hl + 0.06 + ((L - 0.12) * i) / bays;
+        box(fixed, u - 0.05, u + 0.05, low, top - 0.4, -ht - 0.06, ht + 0.06, amber);
+        // Streben als kurze Stufen, abwechselnd steigend und fallend
+        if (i < bays)
+          for (let q = 0; q < 6; q++) {
+            const f = (q + 0.5) / 6,
+              x = u + f * ((L - 0.12) / bays),
+              y = low + 0.16 + (i % 2 ? 1 - f : f) * (top - 0.4 - low - 0.16);
+            box(fixed, x - (L / bays) * 0.1, x + (L / bays) * 0.1, y - 0.08, y + 0.08, -0.05, 0.05, amber);
+          }
+      }
+      for (const u of [-hl * 0.55, hl * 0.55]) box(fixed, u - 0.5, u + 0.5, top, top + 0.55, -ht - 0.18, ht + 0.18, edge);
+    }
     const frame = new THREE.Mesh(fixed.build(), surfaceMaterial('plaster_white', this.quality.textures));
     frame.position.copy(closed);
     frame.castShadow = frame.receiveShadow = true;
@@ -1717,6 +1773,13 @@ export class MapRenderer {
       for (const t of [-ht - 0.03, ht + 0.03]) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.12 : 0.06, 0.34, alongX ? 0.06 : 0.12), lamp);
         b.position.set(alongX ? u : t, hy + 0.35, alongX ? t : u);
+        b.userData.dynamic = b.userData.noShadow = true;
+        frame.add(b);
+      }
+    if (portal)
+      for (const u of [-hl * 0.55, 0, hl * 0.55]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.5 : 0.3, 0.12, alongX ? 0.3 : 0.5), lamp);
+        b.position.set(alongX ? u : 0, top - 1.31, alongX ? 0 : u);
         b.userData.dynamic = b.userData.noShadow = true;
         frame.add(b);
       }

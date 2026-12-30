@@ -4,7 +4,8 @@ import type { ThemeId } from '@strike/shared';
 
 /**
  * Farbstimmung je Map (Color Grading) als ein Effekt im bestehenden Effekt-Pass – kein zusätzlicher Pass.
- * Nach dem Tone-Mapping: Sättigung, Kontrast um Mittelgrau und getrennte Tönung von Schatten und Lichtern.
+ * Nach dem Tone-Mapping: Sättigung, Kontrast um Mittelgrau und getrennte Tönung von Schatten und Lichtern. Helle Bereiche
+ * laufen weich aus (SHOULDER), damit sonnige Wände trotz kräftigem Kontrast Zeichnung behalten.
  */
 export interface Grade {
   /** Farbe, mit der dunkle Bereiche multipliziert werden */
@@ -17,28 +18,31 @@ export interface Grade {
 
 export const GRADES: Record<ThemeId, Grade> = {
   // Sturmnacht auf See: Schatten petrolblau, alles Licht aus Flamme und Natriumlampen warm
-  ocean: { shadows: [0.88, 1.0, 1.1], highlights: [1.07, 1.0, 0.92], saturation: 1.04, contrast: 1.1 },
+  ocean: { shadows: [0.88, 1.0, 1.1], highlights: [1.07, 1.0, 0.92], saturation: 1.12, contrast: 1.2 },
   // warm, sonnig; Schatten leicht kühl für Tiefe
-  desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.05, 1.0, 0.93], saturation: 1.0, contrast: 1.07 },
+  desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.05, 1.0, 0.93], saturation: 1.1, contrast: 1.24 },
   // stählern kühle Schatten gegen warme Nachmittagssonne
-  industrial: { shadows: [0.94, 0.99, 1.07], highlights: [1.05, 1.0, 0.92], saturation: 0.99, contrast: 1.09 },
+  industrial: { shadows: [0.94, 0.99, 1.07], highlights: [1.05, 1.0, 0.92], saturation: 1.12, contrast: 1.28 },
   // Regennacht: kühle Schatten, Farbe kommt aus den Schildern, nicht aus dem Filter
-  neon: { shadows: [0.99, 0.95, 1.07], highlights: [1.0, 1.01, 1.03], saturation: 1.0, contrast: 1.08 },
+  neon: { shadows: [0.99, 0.95, 1.07], highlights: [1.0, 1.01, 1.03], saturation: 1.08, contrast: 1.12 },
   // klarer Wintertag: blaue Schatten, leicht warme Lichter
-  arctic: { shadows: [0.97, 0.995, 1.04], highlights: [1.03, 1.0, 0.97], saturation: 0.94, contrast: 1.07 },
+  arctic: { shadows: [0.97, 0.995, 1.04], highlights: [1.03, 1.0, 0.97], saturation: 1.06, contrast: 1.24 },
   // heller Sommertag im Grünen: Schatten leicht türkis, Laub satt
-  harbor: { shadows: [0.95, 0.99, 1.07], highlights: [1.06, 1.0, 0.93], saturation: 1.05, contrast: 1.08 },
-  garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.02, contrast: 1.07 },
+  harbor: { shadows: [0.95, 0.99, 1.07], highlights: [1.06, 1.0, 0.93], saturation: 1.12, contrast: 1.2 },
+  garden: { shadows: [0.95, 1.01, 1.04], highlights: [1.04, 1.01, 0.94], saturation: 1.12, contrast: 1.24 },
   training: { shadows: [1, 1, 1], highlights: [1, 1, 1], saturation: 1, contrast: 1 },
   // Abendrot: warme Lichter, violette Schatten
-  outbreak: { shadows: [0.97, 0.93, 1.04], highlights: [1.08, 0.98, 0.88], saturation: 1.02, contrast: 1.07 },
-  ruins: { shadows: [0.97, 0.99, 1.02], highlights: [1.03, 1.0, 0.95], saturation: 0.88, contrast: 1.03 },
+  outbreak: { shadows: [0.97, 0.93, 1.04], highlights: [1.08, 0.98, 0.88], saturation: 1.1, contrast: 1.2 },
+  ruins: { shadows: [0.97, 0.99, 1.02], highlights: [1.03, 1.0, 0.95], saturation: 1.0, contrast: 1.16 },
 };
 
 /** Schneesturm: blaue Dämmerung, warme Lampen und farbige Module heben sich ab */
-const STORM: Grade = { shadows: [0.92, 0.99, 1.12], highlights: [1.05, 1.0, 0.95], saturation: 1.06, contrast: 1.12 };
+const STORM: Grade = { shadows: [0.92, 0.99, 1.12], highlights: [1.05, 1.0, 0.95], saturation: 1.12, contrast: 1.2 };
 
 export const gradeFor = (map: { theme: ThemeId; storm?: boolean }): Grade => (map.storm ? STORM : GRADES[map.theme]);
+
+/** ab hier (linear) werden Lichter weich zusammengezogen statt abgeschnitten */
+export const SHOULDER = 0.6;
 
 const frag = /* glsl */ `
 uniform vec3 shadowTint;
@@ -51,6 +55,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = mix(vec3(l), c, saturation);
   c *= mix(shadowTint, highTint, smoothstep(0.02, 0.5, l));
   c = pow(c / 0.18 + 1e-6, vec3(contrast)) * 0.18;
+  vec3 over = max(c - ${SHOULDER.toFixed(2)}, 0.0) / ${(1 - SHOULDER).toFixed(2)};
+  c = min(c, ${SHOULDER.toFixed(2)}) + ${(1 - SHOULDER).toFixed(2)} * (1.0 - exp(-over));
   outputColor = vec4(c, inputColor.a);
 }`;
 

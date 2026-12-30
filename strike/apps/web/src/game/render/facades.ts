@@ -7,7 +7,8 @@ import { declash } from './declash';
 import { roofReach } from './roofs';
 import { insideRoom } from './gardenRooms';
 import { gardenFace, gardenWallFace, type HousePart } from './gardenFace';
-import { LINING } from './roomWalls';
+import { LINING, TALL } from './roomWalls';
+import { ROOM_LOOKS } from './walls';
 import { signGeometry, signMaterial } from './signs';
 import { PANE_GLSL, type PanePlane } from './glass';
 
@@ -136,6 +137,12 @@ export class Solids {
   inBounds(x: number, z: number) {
     const B = this.map.bounds;
     return x > B.min.x + 0.2 && x < B.max.x - 0.2 && z > B.min.z + 0.2 && z < B.max.z - 0.2;
+  }
+  /** Tiefster Körper über diesem Punkt (die Decke darüber) */
+  above(x: number, y: number, z: number): Brush | null {
+    let r: Brush | null = null;
+    for (const b of this.near(x, z)) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.min.y > y && (!r || b.min.y < r.min.y)) r = b;
+    return r;
   }
   /** Oberkante des höchsten Bodens unter (x,z), der nicht höher als maxY liegt. */
   ground(x: number, z: number, maxY: number): number {
@@ -684,6 +691,13 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
     for (let y = g + 2.7; y < g + 14; y += 0.25) if (W.solid(x, y, z)) return y;
     return null;
   };
+  /** Decke eines Raums mit Innenputz (roomWalls.ts) vor dieser Stelle der Wand; unter Blech und Gitter ist man draußen */
+  const lidAt = (f: Face, u: number, g: number): number | null => {
+    if (!LINING[map.theme]) return null;
+    const [x, , z] = pt(f, u, 0, 0.6);
+    const b = W.above(x, g + 1.9, z);
+    return b && b.min.y < g + TALL && !b.mat.startsWith('metal') ? b.min.y : null;
+  };
   /** Innenwand: Anstrich-Sockel mit Linie, Kabeltrasse unter der Decke, Wandgeräte in freien Achsen, Fluchtwegschild über Türen */
   const interiorAt = (f: Face, ua: number, ub: number, g: number, ceil: number, segs: [number, number][], free: boolean, door: readonly [number, number, number] | null, seed: number) => {
     const ind = style === 'ind';
@@ -693,7 +707,8 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const a1 = Math.max(a, f.u0 + 0.05),
         c1 = Math.min(c, f.u1 - 0.05);
       if (c1 - a1 < 0.1) continue;
-      if (clear(f, a1, c1, g, g + 0.95, 0.03)) {
+      // Räume mit eigenem Anstrich haben ihr Band schon auf der Wand (roomWalls.ts)
+      if (!(ROOM_LOOKS[map.theme] && ceil < g + TALL) && clear(f, a1, c1, g, g + 0.95, 0.03)) {
         box(f, a1, c1, g, g + 0.12, 0, 0.03, 'paint', [dado[0] * 0.55, dado[1] * 0.55, dado[2] * 0.55], 'interior');
         box(f, a1, c1, g + 0.12, g + 0.9, 0, 0.012, 'paint', dado, 'interior');
         box(f, a1, c1, g + 0.9, g + 0.95, 0, 0.016, 'paint', stripe, 'interior');
@@ -1016,8 +1031,12 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         const bA = uc - bwid / 2,
           bB = uc + bwid / 2;
         const balAxis = style !== 'ind' && !curtain && bwid >= 1.9 && bA >= f.u0 + 0.6 && bB <= f.u1 - 0.6 && hash32(bh, 77) % 100 < (style === 'med' ? 35 : 40);
+        // Halle über zwei Geschosse: an den Innenwänden gibt es keine Wohnungsfenster und Gesimse
+        const lid = lidAt(f, uc, g);
+        const hall = lid !== null && lid > g + 5.5;
         for (let k = 1; k <= maxUp; k++) {
           let fl = g + k * 3.2;
+          if (hall && fl < lid) continue;
           // Galerie oder Deck vor der Wand: Fenster auf Höhe dieses Bodens ausrichten
           const deck = W.ground(px, pz, fl + 1.6);
           if (deck > g + 2 && Math.abs(deck - fl) < 1.6) fl = deck;
@@ -1052,7 +1071,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
           windowAt(f, uc, sill, style === 'ind' ? 2.4 : style === 'med' ? 0.95 : 1.15, wH, hash32(bh, k, 9), false);
         }
         // Stahl-Lisene an der Achsgrenze (Obergeschosse)
-        if (fins && i > 0) {
+        if (fins && !hall && i > 0) {
           const va = g + 3.3,
             vb = f.top - 0.65;
           if (vb - va > 1.2 && clear(f, ua - 0.05, ua + 0.05, va, vb, 0.14)) box(f, ua - 0.04, ua + 0.04, va, vb, 0, 0.13, 'metal_dark', [0.5, 0.53, 0.58], 'fin');
@@ -1066,7 +1085,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
         // Gesims zwischen Erdgeschoss und 1. OG
         const la = Math.max(ua, f.u0 + 0.06),
           lb = Math.min(ub, f.u1 - 0.06);
-        const room = !!LINING[map.theme] && (ceilingAt(f, uc, g) ?? 99) < g + 5.5;
+        const room = lid !== null;
         if (ledge && !room && urban && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.2, 0.1)) box(f, la, lb, g + 3.02, g + 3.18, 0, 0.08, 'concrete', WHITE, 'ledge');
         // Wüste: schlankes, hell gestrichenes Geschossband (nicht hinter einem Ladenschild)
         if (ledge && style === 'med' && !signed && f.top >= g + 5 && clear(f, la, lb, g + 3.0, g + 3.18, 0.07)) box(f, la, lb, g + 3.02, g + 3.16, 0, 0.05, 'paint', [0.9, 0.85, 0.74], 'ledge');
@@ -1193,12 +1212,7 @@ export function facadePlan(map: MapDef): { boxes: FacadeBox[]; spots: FacadeSpot
       const cop: RGB = style === 'med' ? [0.9, 0.84, 0.72] : [0.78, 0.78, 0.78];
       const copM: FacadeMat = style === 'med' ? 'paint' : 'concrete';
       // Zimmerwand (Decke gleich über der Wand): Innenputz statt Mauergliederung wie im Freien
-      const room =
-        !!LINING[map.theme] &&
-        [0.2, 0.5, 0.8].every((k) => {
-          const [x, , z] = pt(f, f.u0 + L * k, 0, 0.5);
-          return [0.05, 0.3, 0.55].some((d) => W.solid(x, f.top + d, z));
-        });
+      const room = [0.2, 0.5, 0.8].every((k) => lidAt(f, f.u0 + L * k, Number.isFinite(gr) ? gr : f.base) !== null);
       // Abschlussband oben (über Kopfhöhe, darf etwas weiter vorstehen)
       if (!room && f.top - g >= 2.6) for (const [a, c] of freeRuns(f, f.top - 0.22, f.top, 0.08)) box(f, a, c, f.top - 0.22, f.top, 0, 0.06, copM, cop, 'cornice');
       if (style === 'garden' && !room) gardenWallFace(tools, f, Number.isFinite(gr) ? gr : f.base, fh);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getMap } from '@strike/shared';
 import { SolidIndex } from '../src/game/render/bevel';
-import { planLinings } from '../src/game/render/roomWalls';
+import { planLinings, TALL } from '../src/game/render/roomWalls';
 import { facadePlan } from '../src/game/render/facades';
 
 describe('Innenputz', () => {
@@ -17,7 +17,7 @@ describe('Innenputz', () => {
       const [a, b, c, d] = l.quad;
       const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
       expect(n.dot(l.n)).toBeGreaterThan(0.99);
-      expect(d.y - a.y).toBeLessThanOrEqual(5.01);
+      expect(d.y - a.y).toBeLessThanOrEqual(TALL);
       const mid = a.clone().add(c).multiplyScalar(0.5).addScaledVector(l.n, 0.1);
       expect(ix.gaps(mid.x, mid.z).some((g) => g.y0 <= mid.y && g.y1 >= mid.y), `${mid.x}/${mid.y}/${mid.z}`).toBe(true);
     }
@@ -43,6 +43,18 @@ describe('Innenputz', () => {
     }
     // Werkhallen behalten Ziegel und Blech
     expect(planLinings(getMap('ironworks').brushes, new SolidIndex(getMap('ironworks').brushes), 'industrial')).toEqual([]);
+  });
+
+  it('Halle und Empore sind ein Raum, benachbarte Räume haben verschiedene Farben', () => {
+    // Spielhalle auf Neon: Wände unter der Empore (Decke bei 3,65) und in der hohen Mitte
+    const hall = list.filter((l) => l.floor < 0.2 && l.quad.every((v) => v.x > -30 && v.x < -6 && v.z > 12 && v.z < 30.1));
+    expect(new Set(hall.map((l) => Math.round(l.top * 4))).size).toBeGreaterThan(1);
+    expect(new Set(hall.map((l) => l.room)).size).toBe(1);
+    // Dustfront: genug verschiedene Anstriche, und das Band sitzt immer unter Augenhöhe
+    const dust = getMap('dustfront');
+    const rooms = new Map(planLinings(dust.brushes, new SolidIndex(dust.brushes), 'desert').map((l) => [l.room, l.look]));
+    expect(new Set([...rooms.values()].map((l) => l!.wall)).size).toBe(6);
+    for (const l of rooms.values()) expect(l!.high).toBeLessThan(1.5);
   });
 
   it('ein Zimmer unter zwei aneinanderstoßenden Deckenplatten hat eine Wandfarbe', () => {

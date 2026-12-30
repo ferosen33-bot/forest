@@ -98,11 +98,66 @@ function paint(target: number, avg: readonly [number, number, number]): THREE.Co
   return new THREE.Color(t.r / a.r, t.g / a.g, t.b / a.b);
 }
 
-/** Vertexfarbe des Innenputzes eines Raums (roomWalls.ts) */
-export const indoorColor = (theme: ThemeId, k: number) => {
-  const l = INDOOR[theme] ?? [0xc0bcb4];
-  return paint(l[k % l.length], PHOTO_TEXTURES.wall_plaster.avg);
+/** Anstrich eines Raums: Wand, Sockelband darunter und die Leisten dazwischen */
+export interface RoomLook {
+  wall: number;
+  band: number;
+  /** Farbe von Fuß- und Wandleiste */
+  trim: number;
+  /** Oberkante des Bands über dem Boden (m) */
+  high: number;
+}
+/**
+ * Jeder Raum hat eigene Farben, damit man sich an ihm orientieren kann („der türkise Raum“). Die Wand bleibt mittelhell:
+ * Davor muss man Gegner erkennen. Nur das Band am Boden ist kräftig.
+ */
+export const ROOM_LOOKS: Partial<Record<ThemeId, readonly RoomLook[]>> = {
+  desert: [
+    { wall: 0xe6dac2, band: 0x4c7f80, trim: 0x5a4030, high: 1.2 },
+    { wall: 0xdab884, band: 0x7a4a3a, trim: 0x4a2c20, high: 1.05 },
+    { wall: 0xaec4c0, band: 0x40637a, trim: 0x6b4a34, high: 1.35 },
+    { wall: 0xd9ab94, band: 0x8c5244, trim: 0x5a3426, high: 1.2 },
+    { wall: 0xc2c5a6, band: 0x64745a, trim: 0x4d3b2a, high: 1.05 },
+    { wall: 0xe6d6ac, band: 0x4d6f64, trim: 0x5a4030, high: 1.35 },
+  ],
+  neon: [
+    { wall: 0xc4aab4, band: 0x6b3f58, trim: 0x2a2028, high: 1.05 },
+    { wall: 0xcdb994, band: 0x86503a, trim: 0x33241c, high: 1.2 },
+    { wall: 0xb2accb, band: 0x4c4780, trim: 0x23222e, high: 1.35 },
+    { wall: 0xa9b99f, band: 0x486a50, trim: 0x232b26, high: 1.05 },
+    { wall: 0xa3b8b8, band: 0x35606a, trim: 0x20262e, high: 1.2 },
+  ],
+  arctic: [
+    { wall: 0xcdd8d8, band: 0x447088, trim: 0x34424a, high: 1.2 },
+    { wall: 0xdccfb0, band: 0xa9694a, trim: 0x47403a, high: 1.05 },
+    { wall: 0xb4cbb6, band: 0x4a7060, trim: 0x36423c, high: 1.35 },
+    { wall: 0xdccb98, band: 0x7c4c42, trim: 0x463a34, high: 1.05 },
+    { wall: 0xb9c9dd, band: 0x506088, trim: 0x363e4c, high: 1.2 },
+  ],
+  outbreak: [
+    { wall: 0xa9b89e, band: 0x4f6c54, trim: 0x353a34, high: 1.35 },
+    { wall: 0xc6a97e, band: 0x70432f, trim: 0x3e2c22, high: 1.05 },
+    { wall: 0x9db2bc, band: 0x3b5a6e, trim: 0x33393e, high: 1.2 },
+    { wall: 0xc09a86, band: 0x7a3a34, trim: 0x40302a, high: 1.2 },
+  ],
 };
+
+/** Vertexfarbe, die den Innenputz auf diese Farbe bringt */
+export const roomTone = (target: number) => paint(target, PHOTO_TEXTURES.wall_plaster.avg);
+
+/** Anstrich des k-ten Raums; ohne eigene Farben die neutrale Innenfarbe ohne Band */
+export function roomPaint(theme: ThemeId, k: number): { color: THREE.Color; bandColor: THREE.Color; look: RoomLook | null } {
+  const looks = ROOM_LOOKS[theme],
+    avg = PHOTO_TEXTURES.wall_plaster.avg;
+  if (!looks) {
+    const l = INDOOR[theme] ?? [0xc0bcb4];
+    return { color: paint(l[k % l.length], avg), bandColor: new THREE.Color(1, 1, 1), look: null };
+  }
+  const look = looks[k % looks.length],
+    w = new THREE.Color(look.wall),
+    b = new THREE.Color(look.band);
+  return { color: paint(look.wall, avg), bandColor: new THREE.Color(b.r / w.r, b.g / w.g, b.b / w.b), look };
+}
 
 /** Senkrechte Bauteile: ganze Gebäudeblöcke und Wandstücke – keine Rahmen, Decken, Stufen oder Deko */
 export function isWall(b: Brush): boolean {

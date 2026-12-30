@@ -527,7 +527,7 @@ export function decalAtlas(): THREE.CanvasTexture {
   // Plakate (fiktive Veranstaltungen)
   const posters: [DecalCell, string, string, string, string][] = [
     ['poster1', '#e9e2d0', '#c8392e', 'NACHTMARKT', 'FREITAG 22 UHR'],
-    ['poster2', '#20262e', '#2fc6d8', 'RADIO 88.4', 'LIVE · LAUT · LOKAL'],
+    ['poster2', '#20262e', '#2fc6d8', 'RAUSCHEN 88,8', 'SENDET SEIT ELF JAHREN'],
     ['poster3', '#f0c23a', '#1d1d1b', 'BOXABEND', 'HALLE 3 · EINTRITT FREI'],
   ];
   for (const [name, bg, fg, title, sub] of posters) {
