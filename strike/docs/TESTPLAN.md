@@ -42,6 +42,9 @@
 | Unit | Vitest | `apps/web/test/island.test.ts`, `desktop.test.ts` | Gemeinsame Insel im Artefakt (Folgen, Verabschieden, Begrenzung fremder Angaben); Spielstanddatei des Windows-Programms |
 | Unit | node --test | `desktop/test/config.test.cjs` (`cd desktop && npm test`) | Windows-Programm: `strike.json`, Dateizugriff nur im Spielordner, Inhaltsrichtlinie, Fenster- und Spielstanddatei, Steam (Name, Ticket, Erfolge, Einladung, Beitritt) mit einem Ersatz für Steam, gleiche Version wie das Spiel |
 | Programmstart | GitHub Actions, `windows-latest` | `.github/workflows/strike-windows.yml` | baut das Windows-Programm, startet die fertige `PROJECT STRIKE.exe --selbsttest=<Ordner>`, geht vom Titelbild auf die Insel und fällt durch, wenn das Bild leer ist oder eine Datei fehlt; Bilder und Programm hängen am Lauf |
+| Unit | Vitest | `packages/shared/test/dossier.test.ts` | Leute und Stufen: jede Figur ist genau eine Person, jeder Auftrag erfüllbar, Erfahrung je Modus, Stufen, Waffenstufen, Belohnungen, kaputte Speicherstände |
+| Integration | Vitest (Arbeitsspeicher und PostgreSQL) | `apps/server/test/bookScenario.ts` (über `items.test.ts` und `pgstore.test.ts`) | Akte auf dem Server: jede Runde zählt einmal, Lohn landet im Nachschub, gleichzeitige Änderungen gehen nicht verloren |
+| Unit | Vitest | `apps/web/test/roomWalls.test.ts`, `wallArt.test.ts` | Räume: Halle und Empore gehören zusammen, Nachbarn haben verschiedene Farben; Bilder hängen an einer Wand, davor ist frei, nichts überlappt |
 | Bench | tsx | `packages/shared/scripts/movement-bench.ts` | reproduzierbarer Bewegungstest mit Soll-Werten |
 | Map-Prüfung | tsx | `packages/shared/scripts/map-report.ts` | Brushes, Navigationsgitter, Build-Zeit, Validierung |
 

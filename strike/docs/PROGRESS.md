@@ -170,6 +170,20 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 | Stand 30.12. – Last beider Modi (lokal, `loadtest --curfew 12 --shift 8`, 45 s) | 🔎 | SPERRSTUNDE mit 12 Verbindungen: Tick Ø 1,95 ms, p99 6,4 ms, 80 kbit/s je Client; LETZTE SCHICHT mit 4: Tick Ø 0,5 ms, p99 3,4 ms, 67 kbit/s; Budget 15,6 ms |
 | SPERRSTUNDE: Pakt, Sprachchat in der Nähe, eigene Karte, Beute als Teile für Lacke | ❌ | nächste Schritte in `SPIELIDEE.md` |
 
+## Welt, Leute und Stufen
+
+Einzelheiten: [`WELT.md`](WELT.md).
+
+| Funktion | Status | Nachweis |
+| --- | --- | --- |
+| Stand 30.12. – **Zwölf Personen** mit Namen, Aufgabe, Vorgeschichte und je vier Kapiteln (Aufträge für die normalen Modi). Es sind die zwölf vorhandenen Spielfiguren | ✅ | `dossier.test.ts` (jede Figur ist genau eine Person, jeder Auftrag ist erfüllbar) |
+| Sie stehen auf der Insel, drehen sich um, grüßen und geben Aufträge | ✅ / 🔎 | `hub.test.ts`, E2E „Leute und Stufen“, Bilder von allen zwölf |
+| Radiosender RAUSCHEN 88,8 und Sprechstimmen der Personen: künstliche Stimmen, immer mit Untertitel, abschaltbar | 🔎 | im Browser abgespielt und gemessen, **nicht gehört** |
+| **Stufen für alle Modi**: Erfahrung nach dem Match, jede Stufe bringt etwas, Waffenstufen, Titel, Kartenbilder, vier Lackierungen. Nichts ist käuflich, nichts macht stärker | ✅ | `dossier.test.ts` |
+| Mit Konto rechnet der Server: Der Browser kann Erfahrung nicht melden | ✅ | `bookScenario.ts` gegen Arbeitsspeicher (`items.test.ts`) und PostgreSQL (`pgstore.test.ts`) |
+| Abrechnung nach dem Match, Stufenaufstieg, Personalakte, Spielerkarte, Einblendung bei Abschüssen | ✅ / 🔎 | E2E „Leute und Stufen“ (ohne Einblendung), Bilder |
+| Ladebildschirm mit Bild des Ortes, Geschichte und Tipp; neuer Spielen-Bildschirm; Titelbild | ✅ / 🔎 | E2E „Leute und Stufen“ und „Hauptmenü“, Bilder |
+
 ## Insel, Kisten und Skins
 
 | Funktion | Status | Nachweis |
@@ -327,6 +341,9 @@ dass 0,9-m-Hindernisse (in der Trainingsarena ausgewiesen) mit einem normalen Sp
 
 | Funktion | Status | Nachweis |
 | --- | --- | --- |
+| Stand 30.12. – **Räume mit eigenem Gesicht**: Auf Dustfront, Neon, Frostline, Outbreak und Whiteout hat jeder Raum eine eigene Wandfarbe mit Farbband, Fußleiste und heller Decke; Halle und Empore gehören zusammen. Vorher waren alle Räume einer Karte gleich | ✅ / 🔎 | `roomWalls.test.ts`, `facades.test.ts`, Vorher-Nachher-Bilder |
+| Stand 30.12. – **Bilder an den Wänden**: Plakate, Porträts der Personen und Reisebilder der Karten, alle aus dem Spiel selbst, auf allen Bomben- und Zombie-Karten außer Terrarium | ✅ / 🔎 | `wallArt.test.ts` (hängt an einer Wand, davor ist frei, nichts überlappt), Bilder |
+| Stand 30.12. – **Kräftigere Farben** auf allen Karten, helle Stellen laufen weich aus statt auszubrennen; keine Hochhausfenster mehr in zweistöckigen Hallen; breite Tore auf den Zombie-Karten hängen an einem Fachwerkträger statt an einem dünnen Rahmen | 🔎 | Vorher-Nachher-Bilder, `facades.test.ts` |
 | Stand 30.12. – **Bewegungen der Figuren neu**: Vorher ein einziger Sprint-Clip, dessen Beine nur gedreht wurden; die Füße rutschten. Jetzt echte Bewegungsaufnahmen (100STYLE, CC BY 4.0; ACCAD, CC BY 3.0) für Gehen und Rennen vor, zurück und seitwärts, Hocke, Sprung, Drehen auf der Stelle und freie Arme. Jeder Fuß bleibt stehen, wo er auftritt. Rutschen der stehenden Füße im Mittel: vorwärts 0,16 m/s, seitlich hin und her 0,12, rückwärts 0,19, Zickzack 0,15, Anhalten und Loslaufen 0,07, Drehen im Stand 0,002 (vorher 0,37–2,80, etwas anders gemessen: damals zählte auch das erste Bild nach dem Aufsetzen). Größter Sprung eines Gelenks von Bild zu Bild: früher bis rund 56 m/s (Knie), jetzt unter 9,4 | ✅ | `moves.test.ts` (14 Tests, feste Startwerte), dazu 240 zufällige Läufe ohne Überschreitung; Bildfolgen von Rennen, Seitwärtslaufen, Kehrtwende, Sprung, Hocke, Messerlauf angesehen |
 | Stand 30.12. – **Zombies mit eigenen Bewegungen**: mehrere Gangarten, Rennen, vier Schläge und Ruhehaltungen aus Aufnahmen, je Zombie anders; der Kopf schaut beim Schlag zum Opfer. Rutschen der Füße 0,06–0,09 m/s (vorher 1,39) | ✅ / 🔎 | `moves.test.ts`, Bildfolgen von Zombie, Schwerem und Mutter |
 | Stand 30.12. – **Ich-Ansicht mit Gewicht** (`render/acting.ts`): Beim Nachladen kippt die Waffe zur Hand, wird beim Herausziehen des Magazins nach unten gerissen und beim Einrasten hochgestoßen, die Kamera geht ganz leicht mit. Ziehen schwingt über das Ziel hinaus und setzt sich, das Messer dreht sich dabei in die Hand. Ansehen (F) besteht aus Handgriffen: Magazin oder Trommel prüfen, andere Seite zeigen, Verschluss ziehen; Vector .45 wirbelt um den Finger, Messer und Granaten werden geworfen und gefangen. Beim Anlaufen, Stoppen, Springen, Landen und Ducken hinkt die Waffe nach. Zeiten der Spiellogik unverändert | ✅ / 🔎 | `acting.test.ts` (11 Tests: 60, 144 und 240 Bilder je Sekunde, Abbruch durch einen Schuss, Rückkehr in die Ruhelage), `motion.test.ts`, `fpanim.test.ts` (Ansehen verdeckt nie mehr als 25 % des Bildes); Bildfolgen aller Waffenarten angesehen, nicht auf echter Grafikkarte |

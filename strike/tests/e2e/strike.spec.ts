@@ -414,6 +414,86 @@ test('Kisten ohne Konto: auf der Insel zum Depot gehen, öffnen, anlegen, aus Sp
     })).toBe('o_weave');
 });
 
+test('Leute und Stufen: auf der Insel mit WESPE reden, Auftrag annehmen, Deathmatch, Abrechnung mit Aufstieg, Kapitel erledigt, bleibt nach Neuladen', async ({ page }) => {
+  test.setTimeout(420_000); // Insel und eine Karte laden, ohne Grafikkarte
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await lowGraphics(page, { home: 'hub', playerName: 'Neuling' });
+  await page.goto('/');
+  await page.click('.title-box button:has-text("Ohne Anmeldung")');
+  await page.click('[data-testid=enter-hub]');
+  // Beim Laden stehen Ort, eigene Karte und ein Tipp da
+  await expect(page.getByTestId('loading')).toContainText('SIGNAL BAY');
+  await expect(page.getByTestId('loading')).toContainText('Tipp');
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=travel-training]');
+  await expect.poll(async () => (await pos(page)).z, { timeout: 15_000 }).toBeLessThan(-30);
+  await onIsland(page);
+  // Zu WESPE umdrehen und hingehen
+  await page.evaluate(() => {
+    const g = (window as unknown as { __strike: { pred: { move: { pos: { x: number; z: number } } }; input: { yaw: number }; mapDef: { hub: { folk: { who: string; pos: { x: number; z: number } }[] } } } }).__strike;
+    const w = g.mapDef.hub.folk.find((f) => f.who === 'wespe')!.pos,
+      p = g.pred.move.pos;
+    g.input.yaw = Math.atan2(-(w.x - p.x), -(w.z - p.z));
+  });
+  await page.keyboard.down('KeyW');
+  await expect(page.getByTestId('hub-prompt')).toContainText('Mit WESPE reden', { timeout: 30_000 });
+  await page.keyboard.press('KeyE');
+  await page.keyboard.up('KeyW');
+  const talk = page.getByTestId('hub-talk');
+  await expect(talk).toContainText('Kapitel 1: Warmlaufen');
+  await talk.getByTestId('job-take').click();
+  await expect(talk.getByTestId('job-drop')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(talk).toHaveCount(0);
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-info]');
+  await page.click('[data-testid=info-simple]');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+
+  // Akte: der Auftrag läuft, wer erst später etwas zu sagen hat, sagt das
+  await page.click('[data-testid=menu-card]');
+  await page.click('[data-testid=file-people]');
+  await expect(page.getByTestId('people-wespe')).toContainText('Auftrag läuft');
+  await expect(page.getByTestId('people-rune')).toContainText('ab Stufe 10');
+  await page.click('[data-testid=back]');
+
+  await page.click('[data-testid=menu-play]');
+  await page.click('[data-testid=mode-deathmatch]');
+  await page.click('[data-testid=play-offline-frag]');
+  await enterGame(page);
+  // Match beenden, als wäre es gespielt: 17 Abschüsse, 12 davon mit dem Sturmgewehr, nach 21 Minuten
+  await page.evaluate(() => {
+    type P = { team: number; stats: Record<string, unknown> };
+    const g = (window as unknown as { __strike: { you: number; conn: { localSim: { players: Map<number, P> }; startedAt: number; finish(t: number): void } } }).__strike;
+    const me = g.conn.localSim.players.get(g.you)!;
+    Object.assign(me.stats, { kills: 17, deaths: 9, assists: 3, hs: 6, guns: { m4: 12, p9: 5 } });
+    g.conn.startedAt = Date.now() - 21 * 60_000;
+    g.conn.finish(me.team);
+  });
+  await expect(page.getByTestId('dossier-gain')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('gain-job-wespe')).toContainText('Erledigt', { timeout: 20_000 });
+  await expect(page.getByTestId('level-up')).toContainText('Stufe 2', { timeout: 20_000 });
+  await expect(page.getByTestId('level-up')).toContainText('Kistenmarke');
+  const book = await page.evaluate(() => ({ d: JSON.parse(localStorage.getItem('strike.dossier.v1')!), i: JSON.parse(localStorage.getItem('strike.items.v1')!) }));
+  expect(book.d).toMatchObject({ bonds: { wespe: 1 }, jobs: {}, guns: { m4: 12, p9: 5 } });
+  expect(book.d.xp).toBeGreaterThanOrEqual(450);
+  // zwei Marken zum Kennenlernen, dazu Aufstieg und Kapitel
+  expect(book.i.supply.tokens).toBeGreaterThanOrEqual(4);
+  await page.click('[data-testid=result-leave]');
+
+  await page.reload();
+  await page.click('[data-testid=menu-card]');
+  await expect(page.getByTestId('file')).toContainText('Stufe 2');
+  await page.click('[data-testid=file-people]');
+  await expect(page.getByTestId('people-wespe')).toContainText('Kapitel 2 von 4');
+  await page.click('[data-testid=file-guns]');
+  await expect(page.getByTestId('file')).toContainText('12 / 25');
+  expect(errors).toEqual([]);
+});
+
 test('Kisten im Konto: Der Server zieht, bucht ab und merkt sich den Fund; ohne Marke und Splitter gibt es nichts', async ({ page, baseURL }) => {
   test.setTimeout(180_000);
   await lowGraphics(page);

@@ -1,6 +1,6 @@
 # Spielidee: SPERRSTUNDE
 
-Der zweite eigene Modus, LETZTE SCHICHT (Wellen auf einer sinkenden Bohrinsel), steht in [`LETZTE_SCHICHT.md`](LETZTE_SCHICHT.md).
+Der zweite eigene Modus, LETZTE SCHICHT (Wellen auf einer sinkenden Bohrinsel), steht in [`LETZTE_SCHICHT.md`](LETZTE_SCHICHT.md). Die Welt dahinter, ihre zwölf Leute und die Stufen stehen in [`WELT.md`](WELT.md).
 
 Stand: 29.12.2026 · **Zweite, deutlich ausgebaute Fassung gegen Bots ist spielbar** (Insel → M → „Sperrstunde (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
 
