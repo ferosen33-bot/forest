@@ -691,9 +691,10 @@ export class Effects {
         f.light.intensity = 0;
         continue;
       }
-      f.t += dt;
-      const k = 1 - f.t / f.dur;
-      (f.sprite.material as THREE.SpriteMaterial).opacity = k;
+      // höchstens zwei Drittel je Bild: Auch bei niedriger Bildrate ist jeder Schuss mindestens ein Bild lang zu sehen
+      f.t += Math.min(dt, f.dur * 0.66);
+      // nie unter null: Additiv gezeichnet zöge eine negative Deckkraft Farbe ab (dunkelblaue Flamme im letzten Bild)
+      (f.sprite.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - f.t / f.dur);
       if (f.light.intensity > 0) f.light.intensity *= Math.pow(0.001, dt / f.dur);
       if (f.t >= f.dur) {
         f.light.distance = 6;

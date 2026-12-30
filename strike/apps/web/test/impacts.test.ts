@@ -87,3 +87,22 @@ describe('Einschläge je Material', () => {
     expect(a).toEqual({ sparks: 0, chips: 0, puffs: 0, glints: 0 });
   });
 });
+
+describe('Mündungsfeuer in der Welt', () => {
+  // Additiv gezeichnet zieht eine negative Deckkraft Farbe ab: Die Flamme endete mit einem dunkelblauen Bild
+  it.each([8, 15, 30, 60, 144, 240])('bei %i Bildern/s: jeder Schuss ist zu sehen, die Deckkraft wird nie negativ', (fps) => {
+    const fx = new Effects('high');
+    const own = (fx as unknown as { flashes: { sprite: THREE.Sprite }[] }).flashes;
+    for (const start of [() => fx.muzzleFlash(new THREE.Vector3()), () => fx.explosionFlash(new THREE.Vector3()), () => fx.flashbang(new THREE.Vector3())]) {
+      start();
+      const seen: number[] = [];
+      for (let t = 0; t < 1; t += 1 / fps) {
+        fx.update(1 / fps);
+        for (const f of own) if (f.sprite.visible) seen.push(f.sprite.material.opacity);
+      }
+      expect(Math.min(...seen)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...seen)).toBeGreaterThan(0.3);
+      expect(own.every((f) => !f.sprite.visible)).toBe(true);
+    }
+  });
+});
