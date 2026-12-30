@@ -44,6 +44,8 @@ const siren: AmbienceEvent = { sprite: 'siren', gain: 0.16, every: [35, 80], dis
 const drone: AmbienceEvent = { sprite: 'drone', gain: 0.22, every: [14, 30], dist: [30, 70], height: [0, 6], rate: [0.7, 0.9], lp: 1800 };
 
 export const AMBIENCE_PRESETS: Record<ThemeId, AmbiencePreset> = {
+  // Bohrinsel im Orkan: tiefes Tosen, Pfeifen im Stahl, Regen; Seegang, Gasflamme und Donner klingen aus render/rig… und game/rigAudio.ts
+  ocean: { beds: [{ bed: 'wind', gain: 0.4 }, { bed: 'hum', gain: 0.09, lp: 320 }], whistle: 0.9, rain: 0.2, events: [] },
   // Wüstenstadt am Tag: offene Luft, leichter Wind, vereinzelte Vögel
   desert: { beds: [{ bed: 'outdoor', gain: 0.2 }, { bed: 'wind', gain: 0.14, lp: 2500 }, { bed: 'birds', gain: 0.07 }], whistle: 0.25, events: [] },
   ruins: { beds: [{ bed: 'outdoor', gain: 0.2 }, { bed: 'wind', gain: 0.17, lp: 2500 }, { bed: 'birds', gain: 0.06 }], whistle: 0.3, events: [] },

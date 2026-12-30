@@ -1,4 +1,5 @@
 import type { MapDef } from '../world/types';
+import { buildBlacktide } from './blacktide';
 import { buildDustfront } from './dustfront';
 import { buildHub } from './hub';
 import { buildTraining } from './training';
@@ -27,6 +28,7 @@ export const MAPS: MapInfo[] = [
   { id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', build: buildZeOutbreak },
   { id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'Der letzte Zug aus der Industriestadt', mode: 'zombie', build: buildZeLastTrain },
   { id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', build: buildZeWhiteout },
+  { id: 'blacktide', name: 'BLACKTIDE', subtitle: 'Bohrinsel im Sturm', mode: 'shift', build: buildBlacktide },
   { id: 'training', name: 'PROVING GROUNDS', subtitle: 'Trainingsarena', mode: 'training', build: buildTraining },
 ];
 

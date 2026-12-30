@@ -32,6 +32,7 @@ const PHOTO: Partial<Record<MaterialId, { key: string; light?: number; metal?: n
   // Trittbleche nur zu einem Drittel metallisch: reines Metall zeigt allein Spiegelungen und wird in Räumen schwarz
   metal: { key: 'metal', metal: 0.35 },
   metal_dark: { key: 'metal_dark', light: 0.8, metal: 0.3 },
+  deck: { key: 'metal', tint: 0x7c8a86, dielectric: true, normal: 1.3 },
   container_red: { key: 'container', tint: 0xb8382a, dielectric: true, normal: 1.4 },
   container_blue: { key: 'container', tint: 0x2f6aa6, dielectric: true, normal: 1.4 },
   container_green: { key: 'container', tint: 0x3b8a4c, dielectric: true, normal: 1.4 },
@@ -87,6 +88,7 @@ export const MAT_SPECS: Record<MaterialId, MatSpec> = {
   metal: { color: C(0x8c939a), color2: C(0x6f767d), pattern: 'panels', scale: 2, roughness: 0.45, metalness: 0.85, bump: 0.6 },
   metal_dark: { color: C(0x4a4f56), color2: C(0x3a3e44), pattern: 'panels', scale: 2, roughness: 0.5, metalness: 0.8, bump: 0.6 },
   metal_grate: { color: C(0x5b6168), color2: C(0x1a1c1f), pattern: 'grate', scale: 1, roughness: 0.5, metalness: 0.8, bump: 1.2 },
+  deck: { color: C(0x5d6a66), color2: C(0x47524f), pattern: 'panels', scale: 2, roughness: 0.55, metalness: 0.1, bump: 0.6 },
   container_red: { color: C(0x9e2f25), color2: C(0x7c241c), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
   container_blue: { color: C(0x24527e), color2: C(0x1b3f62), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },
   container_green: { color: C(0x2e6b3c), color2: C(0x22532e), pattern: 'corrugated', scale: 2.4, roughness: 0.6, metalness: 0.55, bump: 1.4 },

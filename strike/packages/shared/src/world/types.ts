@@ -36,6 +36,7 @@ export type MaterialId =
   | 'neon_cyan'
   | 'neon_amber'
   | 'hazard'
+  | 'deck' // lackiertes Riffelblech (Bohrinsel)
   | 'clip';
 
 export type SurfaceClass = 'stone' | 'metal' | 'wood' | 'snow' | 'glass' | 'dirt' | 'tile';
@@ -83,6 +84,7 @@ export const MATERIALS: Record<MaterialId, MaterialInfo> = {
   neon_cyan: { surface: 'glass', penetrationLoss: 0.3 },
   neon_amber: { surface: 'glass', penetrationLoss: 0.3 },
   hazard: { surface: 'metal', penetrationLoss: 0.7 },
+  deck: { surface: 'metal', penetrationLoss: 0.75 },
   clip: { surface: 'stone', penetrationLoss: 1, invisible: true },
 };
 
@@ -418,7 +420,7 @@ export interface LightDef {
   important?: boolean;
 }
 
-export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins' | 'garden' | 'harbor';
+export type ThemeId = 'desert' | 'industrial' | 'neon' | 'arctic' | 'training' | 'outbreak' | 'ruins' | 'garden' | 'harbor' | 'ocean';
 
 export interface BombsiteDef {
   name: 'A' | 'B';
@@ -665,12 +667,80 @@ export interface CurfewDef {
   };
 }
 
+/** Bauteile der Bohrinsel, die nur der Client zeichnet (render/rig…); die Kollision setzt die Map in denselben Maßen */
+export type RigPieceKind =
+  | 'rail' // Geländer aus Rohr, size.x = Länge entlang der lokalen x-Achse
+  | 'stair' // Gitterroststufen, size = Breite × Höhe × Lauf; steigt in Richtung −z
+  | 'legs' // Tragsäule bis ins Meer, size.x = Durchmesser
+  | 'underdeck' // Träger unter einer Platte, size = Maße
+  | 'derrick'
+  | 'drawworks'
+  | 'doghouse'
+  | 'substructure'
+  | 'quarters'
+  | 'helideck'
+  | 'mudhall'
+  | 'mudtank'
+  | 'pump'
+  | 'workshop'
+  | 'crane'
+  | 'flare'
+  | 'piperack'
+  | 'lifeboat'
+  | 'riser'
+  | 'winch'
+  | 'manifold'
+  | 'locker' // Vorratsschrank, text = 'ammo' | 'med'
+  | 'task' // Stelle für einen Einsatz, text = Art
+  | 'mess' // Einrichtung der Kantine
+  | 'control' // Leitstand
+  | 'bunks'
+  | 'lampmast' // Flutlicht, size.y = Höhe
+  | 'beacon'
+  | 'hose'
+  | 'post';
+export interface RigPiece {
+  kind: RigPieceKind;
+  pos: Vec3;
+  yaw: number;
+  size?: Vec3;
+  to?: Vec3;
+  color?: number;
+  text?: string;
+}
+/** Stelle an der Bordkante: innen am Boden, `yaw` zeigt an Deck, `drop` = so tief liegt darunter offenes Meer (Deckhöhe − Fuß) */
+export interface ClimbPoint {
+  pos: Vec3;
+  yaw: number;
+  /** 0 Kellerdeck, 1 Hauptdeck */
+  deck: 0 | 1;
+}
+/** LETZTE SCHICHT auf der Bohrinsel (Regeln: sim/shift.ts, sim/modes/ShiftMode.ts) */
+export interface RigDef {
+  /** Meeresspiegel zu Beginn */
+  sea: number;
+  climbs: ClimbPoint[];
+  /** Treppenschächte: Hier kommt die Horde herauf, sobald das Kellerdeck unter Wasser steht */
+  wells: SpawnPoint[];
+  lockers: { kind: 'ammo' | 'med'; pos: Vec3; yaw: number }[];
+  /** Einsätze während einer Welle */
+  tasks: { name: string; done: string; pos: Vec3; yaw: number }[];
+  /** Mitte des Hubschrauberdecks und Halbmesser der Fläche, auf der man abgeholt wird */
+  pad: { pos: Vec3; r: number };
+  /** Stellen an der Bordkante, an denen ein Fangarm auftaucht: Fuß im Wasser außerhalb, `yaw` zur Insel */
+  arms: SpawnPoint[];
+  /** Haltepunkte der Bots */
+  stands: Vec3[];
+  pieces: RigPiece[];
+}
+
 export interface MapDef {
   id: string;
   name: string;
   subtitle: string;
-  mode: 'bomb' | 'zombie' | 'training' | 'hub';
+  mode: 'bomb' | 'zombie' | 'training' | 'hub' | 'shift';
   hub?: HubDef;
+  rig?: RigDef;
   theme: ThemeId;
   /** Schneesturm: dichter Nebel und vom Wind getriebener Schnee (nur Optik) */
   storm?: boolean;

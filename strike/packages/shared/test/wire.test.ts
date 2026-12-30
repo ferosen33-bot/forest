@@ -35,7 +35,7 @@ function expectSame(got: Snapshot, want: Snapshot) {
   got.npc?.forEach((a, i) => {
     const b = want.npc![i];
     for (const k of [0, 1, 6]) expect(a[k]).toBe(b[k]);
-    for (const k of [2, 3, 4]) expect(Math.abs(a[k] - b[k])).toBeLessThan(0.0051);
+    for (const k of [2, 3, 4]) expect(Math.abs(a[k]! - b[k]!)).toBeLessThan(0.0051);
     expect(ang(a[5], b[5])).toBeLessThan(0.0135);
     expect(Math.abs(a[7] - Math.max(0, b[7]))).toBeLessThan(0.003); // Tote: unter 0 zählt als 0
   });

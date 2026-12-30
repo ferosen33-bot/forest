@@ -15,6 +15,7 @@ const MIST_TINT = new THREE.Color(1.22, 1.34, 1.27);
 
 /** Umgebungslicht im Rauch und Anteil des Sonnenlichts je Map-Thema (lineare Farbwerte) */
 const LIGHT: Record<ThemeId, { amb: [number, number, number]; sun: number }> = {
+  ocean: { amb: [0.15, 0.17, 0.2], sun: 0.1 },
   desert: { amb: [0.34, 0.37, 0.42], sun: 0.1 },
   industrial: { amb: [0.29, 0.31, 0.34], sun: 0.1 },
   neon: { amb: [0.17, 0.175, 0.21], sun: 0.1 },

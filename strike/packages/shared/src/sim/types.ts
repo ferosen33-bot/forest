@@ -148,6 +148,8 @@ export interface SimOptions {
   nades?: boolean;
   /** SPERRSTUNDE: Lage der Nacht (Nummer in NIGHTS); sonst ausgelost */
   night?: number;
+  /** LETZTE SCHICHT: Schichtstufe (Nummer in TIERS) */
+  tier?: number;
   /** Deathmatch: Abschüsse bis zum Sieg (Standard FRAG.dmLimit) */
   fragLimit?: number;
   /** Serverseitiger Sichtbarkeitsfilter für Snapshots (Anti-Wallhack). Nur Bombenmodi, nur auf dem Server sinnvoll. */
@@ -191,6 +193,11 @@ export interface GameMode {
   botSpares?(p: SimPlayer, foe: SimPlayer): boolean;
   /** Bot: weiterlaufen (und einsteigen), statt für dieses Ziel stehen zu bleiben */
   botRuns?(p: SimPlayer, npc: boolean, foe: SimPlayer | null): boolean;
+  /** LETZTE SCHICHT: nachgeladen · durch so viele Gegner geht eine Kugel hindurch */
+  onReload?(p: SimPlayer): void;
+  pierce?(p: SimPlayer): number;
+  /** Jede Waffe ist für jedes Team käuflich */
+  readonly allWeapons?: boolean;
   /** Ansage aus dem Funkmenü. true = Bots im Team richten sich danach */
   onOrder?(p: SimPlayer, id: RadioId): boolean;
   /** Läuft gerade gewertetes Spiel (nicht Aufwärmen, Pause, Ende)? */

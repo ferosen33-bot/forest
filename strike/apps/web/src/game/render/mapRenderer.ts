@@ -682,7 +682,7 @@ function truckSign(n: number): THREE.Texture {
 /** Stärke des Boden-Streulichts relativ zur Sonne (heller Sand reflektiert mehr als dunkler Beton) */
 /** Anteil der Lampen, der neben dem Lichtvolumen als echte Lichtquelle bleibt */
 const LAMP_REST = 0.3;
-const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14, garden: 0.16, harbor: 0.16 };
+const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 0.12, neon: 0, arctic: 0.22, outbreak: 0.12, training: 0.14, garden: 0.16, harbor: 0.16, ocean: 0 };
 
 const SMALL_PARTS = new Set<PropId>(['carton', 'tote', 'toolbox', 'vice']);
 
@@ -914,6 +914,7 @@ export class MapRenderer {
       ruins: ['crate_wood', 'crate_plain'],
       garden: ['crate_plain', 'crate_metal'],
       harbor: ['crate_plain', 'crate_metal'],
+      ocean: ['crate_metal', 'crate_plain'],
     };
     const l = pal[this.map.theme];
     return l[hash32(Math.round(b.min.x * 100), Math.round(b.min.z * 100), Math.round(b.min.y * 100)) % l.length];

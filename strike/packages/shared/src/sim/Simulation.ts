@@ -2,6 +2,7 @@ import { ZOMBIE } from '../config';
 import { ECONOMY, GAME, MOVEMENT, TICK_DT } from '../config';
 import {
   activeHeld,
+  magOf,
   reloadProgress,
   activeWeapon,
   computeDamage,
@@ -37,6 +38,7 @@ import { FragMode } from './modes/FragMode';
 import { HubMode } from './modes/HubMode';
 import { ZombieMode } from './modes/ZombieMode';
 import { CurfewMode } from './modes/CurfewMode';
+import { ShiftMode } from './modes/ShiftMode';
 import { BotBrain } from './bots';
 import { DROPS, WeaponDrops } from './drops';
 import { giveWeapon, selectBest } from '../gunplay';
@@ -149,6 +151,7 @@ export class Simulation {
     this.friendlyFire = opts.friendlyFire ?? (opts.mode === 'competitive');
     if (opts.mode === 'zombie') this.mode = new ZombieMode(this);
     else if (opts.mode === 'curfew') this.mode = new CurfewMode(this);
+    else if (opts.mode === 'shift') this.mode = new ShiftMode(this);
     else if (opts.mode === 'hub') this.mode = new HubMode(this);
     else if (opts.mode === 'practice' && opts.nades) this.mode = new NadePractice(this);
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
@@ -255,7 +258,7 @@ export class Simulation {
   }
   /** Zombie Escape: Auch wer gerade infiziert ist, behält seine Figur für die nächste Runde als Überlebender */
   private lookSide(team: Team): LookSide {
-    return this.opts.mode === 'zombie' ? SURVIVORS : (team as LookSide);
+    return this.opts.mode === 'zombie' || this.opts.mode === 'shift' ? SURVIVORS : (team as LookSide);
   }
   /** Seitenwechsel zur Halbzeit: Wer keinen Wunsch hat, behält seine Nummer – das Team bleibt gemischt */
   swapTeam(p: SimPlayer, team: Team) {
@@ -319,7 +322,7 @@ export class Simulation {
       if (p.team === 1) a++;
       else if (p.team === 2) b++;
     }
-    if (this.opts.mode === 'zombie' || this.opts.mode === 'curfew') return 1;
+    if (this.opts.mode === 'zombie' || this.opts.mode === 'curfew' || this.opts.mode === 'shift') return 1;
     return a <= b ? 1 : 2;
   }
 
@@ -442,7 +445,7 @@ export class Simulation {
     if (this.fires.length) this.burn();
     this.mode.update(dt);
     // Ohne Runden (Aufwärmen, Deathmatch, Wettrüsten, Training) kommen neue Scheiben nach einer Weile
-    const rounds = this.mode instanceof ZombieMode || this.mode instanceof CurfewMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
+    const rounds = this.mode instanceof ZombieMode || this.mode instanceof CurfewMode || this.mode instanceof ShiftMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
     if (!rounds && this.tick % GAME.tickRate === 0) this.glass.regrow(this.time, [...this.players.values()].filter((p) => p.alive).map((p) => p.move.pos));
     this.drops?.step(dt);
     this.radio.update();
@@ -558,6 +561,7 @@ export class Simulation {
     }
     if (res.events.includes('reload')) {
       this.radio.say(p, 'reload');
+      this.mode.onReload?.(p);
       this.noise(p.move.pos, 7, p);
     }
     for (const shot of res.shots) this.fireShot(p, shot, cmd.viewTick);
@@ -688,7 +692,27 @@ export class Simulation {
             const at = { x: eye.x + dir.x * t - o.x + v.move.pos.x, y: eye.y + dir.y * t - o.y + v.move.pos.y, z: eye.z + dir.z * t - o.z + v.move.pos.z };
             hitDamage.set(v, { hp: dmg.health, ap: dmg.armor, region: bestPlayer.region, wall, dist: bestPlayer.t, dir, at, n: 1 });
           }
-        } else this.damageNpc(bestPlayer.npc, p, def, bestPlayer.region, bestPlayer.t, power, dir);
+        } else {
+          // Durchschlag: weitere Gegner auf derselben Bahn, solange keine Wand dazwischen ist
+          let more = this.mode.pierce?.(p) ?? 0;
+          const first = bestPlayer;
+          this.damageNpc(first.npc, p, def, first.region, first.t, power, dir);
+          if (more > 0) {
+            const stop = worldHits.find((w) => w.pane < 0 && !w.shootThrough && w.t > first.t)?.t ?? def.range;
+            const line = npcTargets
+              .filter((n) => n.id !== first.npc)
+              .flatMap((n) => {
+                const h = rayHitboxes(eye, dir, n.boxes, stop);
+                return h && h.t > first.t ? [{ ...h, id: n.id }] : [];
+              })
+              .sort((a, b) => a.t - b.t);
+            for (const h of line) {
+              if (more-- <= 0) break;
+              this.damageNpc(h.id, p, def, h.region, h.t, power * 0.8, dir);
+              end = h.t;
+            }
+          }
+        }
       } else if (power > 0) {
         // Trainingsziele (kein Spieler getroffen)
       }
@@ -1121,7 +1145,7 @@ export class Simulation {
       price = 400;
     } else if (def) {
       if (def.category === 'knife') return fail('Nicht käuflich');
-      if (!def.teams.includes(p.team as 1 | 2) && !free) return fail('Für dein Team nicht verfügbar');
+      if (!def.teams.includes(p.team as 1 | 2) && !free && !this.mode.allWeapons) return fail('Für dein Team nicht verfügbar');
       price = def.price;
       if (def.category === 'grenade') {
         const k = def.grenade!;
@@ -1145,7 +1169,7 @@ export class Simulation {
         const slot = def.slot as 1 | 2;
         // Die kostenlose Startpistole verschwindet einfach (sonst ließen sich mit Kauf und Rückgabe Pistolen stapeln)
         if (!free && p.gun.slots[slot]?.id !== DEFAULT_PISTOL[p.team as 1 | 2]) this.drops?.dropSlot(p, slot);
-        p.gun.slots[slot] = { id: def.id, mag: def.magSize, reserve: def.reserve };
+        p.gun.slots[slot] = { id: def.id, mag: magOf(p.gun, def), reserve: def.reserve };
         p.gun.active = 3;
         p.gun.slots[3] = p.gun.slots[3] ?? { id: 'knife', mag: 0, reserve: 0 };
         // direkt ausrüsten
@@ -1168,7 +1192,7 @@ export class Simulation {
     if (!def) return false;
     if (def.category === 'grenade') return p.gun.grenades.includes(def.grenade!) && !p.gun.pin;
     const h = p.gun.slots[def.slot as 1 | 2];
-    return !!h && h.id === def.id && h.mag === def.magSize && h.reserve === def.reserve;
+    return !!h && h.id === def.id && h.mag === magOf(p.gun, def) && h.reserve === def.reserve;
   }
 
   /** Kauf rückgängig machen; liefert einen Fehlertext, wenn es nicht geht */
@@ -1310,6 +1334,7 @@ export class Simulation {
                 sc: g.shotCounter,
                 ret: g.returnSlot,
                 swAt: g.switchAt,
+                ...(g.mod ? { mod: [g.mod.reload, g.mod.interval, g.mod.mag] as [number, number, number] } : null),
               },
               flash: Math.max(0, p.flashUntil - this.time),
               flashDur: p.flashDur,

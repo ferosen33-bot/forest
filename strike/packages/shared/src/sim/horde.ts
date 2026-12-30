@@ -10,16 +10,20 @@ import type { SpawnPoint } from '../world/types';
 import type { Simulation } from './Simulation';
 import type { SimPlayer } from './types';
 
-/** Zombie-Typen: normal, schnell, schwer */
+/** Zombie-Typen: normal, schnell, schwer; dazu in der LETZTEN SCHICHT Speier, Berster und der Vorarbeiter (Boss) */
 export const ZOMBIE_TYPES = [
   { name: 'Wandler', hp: 120, speed: 0.86, damage: 18, scale: 1, attackCd: 0.9 },
   { name: 'Sprinter', hp: 70, speed: 1.18, damage: 11, scale: 0.92, attackCd: 0.6 },
   { name: 'Koloss', hp: 520, speed: 0.66, damage: 38, scale: 1.18, attackCd: 1.4 },
+  { name: 'Speier', hp: 95, speed: 0.8, damage: 10, scale: 1.04, attackCd: 1 },
+  { name: 'Berster', hp: 88, speed: 1.02, damage: 0, scale: 1.08, attackCd: 1 },
+  { name: 'Der Vorarbeiter', hp: 6200, speed: 0.82, damage: 34, scale: 1.5, attackCd: 1.5 },
 ] as const;
+export type NpcType = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface Npc {
   id: number;
-  type: 0 | 1 | 2;
+  type: NpcType;
   move: MoveState;
   yaw: number;
   hp: number;
@@ -33,6 +37,10 @@ export interface Npc {
   stunUntil: number;
   /** Durch ein Ereignis der Route aufgetaucht: zählt nicht zum Bestand der Horde */
   extra?: boolean;
+  /** Klettert gerade über die Reling (Darstellung) */
+  climbing?: boolean;
+  /** Zustände für die Anzeige (NF) */
+  flags?: number;
 }
 
 /**
@@ -44,7 +52,9 @@ export class Horde {
   /** Schaden je Spieler an der Horde (Rundenauswertung) */
   readonly dealt = new Map<number, number>();
   nextId = 1;
-  onDeath?: (n: Npc, by: SimPlayer | null) => void;
+  onDeath?: (n: Npc, by: SimPlayer | null, how: { hs: boolean; weapon: string }) => void;
+  /** Der Modus rechnet den Schaden eines Treffers um (Verbesserungen); 0 = kein Treffer */
+  tune?: (n: Npc, by: SimPlayer, def: WeaponDef, region: HitRegion, dist: number, dmg: number) => number;
 
   constructor(
     private readonly sim: Simulation,
@@ -82,12 +92,12 @@ export class Horde {
   snapshot(): NpcSnap[] | undefined {
     if (!this.list.length) return undefined;
     return this.list.map(
-      (n) => [n.id, n.type, q2(n.move.pos.x), q2(n.move.pos.y), q2(n.move.pos.z), q3(n.yaw), n.alive ? (n.attacking > this.sim.time ? 1 : 0) : 2, q2(n.hp / n.maxHp)] as NpcSnap,
+      (n) => [n.id, n.type, q2(n.move.pos.x), q2(n.move.pos.y), q2(n.move.pos.z), q3(n.yaw), n.alive ? (n.climbing ? 3 : n.attacking > this.sim.time ? 1 : 0) : 2, q2(n.hp / n.maxHp), ...(n.flags ? [n.flags] : [])] as NpcSnap,
     );
   }
 
   /** Neuer Zombie an einem Punkt; `roll` streut Gleichzeitige auseinander */
-  add(at: SpawnPoint, type: 0 | 1 | 2, hpScale: number, roll: number): Npc {
+  add(at: SpawnPoint, type: NpcType, hpScale: number, roll: number): Npc {
     const hp = Math.round(ZOMBIE_TYPES[type].hp * hpScale);
     const n: Npc = {
       id: this.nextId++,
@@ -152,7 +162,8 @@ export class Horde {
     const eye = this.sim.eyePos(by);
     const n = this.list.find((x) => x.id === id && x.alive);
     if (!n) return;
-    const dmg = computeDamage(def, region, dist, 0, false, power).health * this.power(by);
+    let dmg = computeDamage(def, region, dist, 0, false, power).health * this.power(by);
+    if (this.tune) dmg = Math.round(this.tune(n, by, def, region, dist, dmg));
     by.stats.hits++;
     this.dealt.set(by.id, (this.dealt.get(by.id) ?? 0) + Math.min(dmg, Math.max(0, n.hp)));
     n.move.vel.x += dir.x * 0.6;
@@ -173,7 +184,7 @@ export class Horde {
       }
       this.sound('zdie', n);
       this.sim.events.push({ e: 'kill', a: by?.id ?? 0, v: -n.id, w: weapon, hs, wb: false, as: 0, npc: true });
-      this.onDeath?.(n, by);
+      this.onDeath?.(n, by, { hs, weapon });
     }
   }
 }

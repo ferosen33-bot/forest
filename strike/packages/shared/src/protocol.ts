@@ -4,10 +4,11 @@
  */
 import type { Vec3 } from './math';
 import type { ActId, CurfewInfo, CurfewResult, CurfewSnap, UseKind } from './sim/curfew';
+import type { ShiftInfo, ShiftSnap } from './sim/shift';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
-export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace' | 'hub' | 'curfew';
+export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathmatch' | 'armsrace' | 'hub' | 'curfew' | 'shift';
 /** Modi ohne Runden und Bombe, mit sofortigem Wiedereinstieg */
 export const isFragMode = (m: string | undefined): m is 'deathmatch' | 'armsrace' => m === 'deathmatch' || m === 'armsrace';
 export const MODE_NAMES: Record<ModeId, string> = {
@@ -19,6 +20,7 @@ export const MODE_NAMES: Record<ModeId, string> = {
   armsrace: 'Wettrüsten',
   hub: 'Basis',
   curfew: 'Sperrstunde',
+  shift: 'Letzte Schicht',
 };
 export type Team = 0 | 1 | 2;
 
@@ -34,7 +36,8 @@ export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
   zombie: { 1: 'ÜBERLEBENDE', 2: 'INFIZIERTE' },
 };
 /** Namen der beiden Seiten in einem Modus */
-export const teamNames = (mode: ModeId) => (mode === 'curfew' ? CURFEW_TEAMS : mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb);
+export const teamNames = (mode: ModeId) => (mode === 'curfew' ? CURFEW_TEAMS : mode === 'shift' ? SHIFT_TEAMS : mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb);
+const SHIFT_TEAMS: Record<1 | 2, string> = { 1: 'LETZTE SCHICHT', 2: 'DIE FLUT' };
 const CURFEW_TEAMS: Record<1 | 2, string> = { 1: 'EINSTEIGER', 2: 'INFIZIERTE' };
 export const TEAM_ROLE: Record<1 | 2, string> = { 1: 'Angreifer', 2: 'Verteidiger' };
 
@@ -84,6 +87,8 @@ export interface RoundInfo {
   };
   /** SPERRSTUNDE: Lage und Stand des Empfängers (sim/curfew.ts) */
   cf?: CurfewInfo;
+  /** LETZTE SCHICHT: Lage und Stand des Empfängers (sim/shift.ts) */
+  sf?: ShiftInfo;
 }
 
 /** Kompakter Spielerzustand im Snapshot:
@@ -152,8 +157,10 @@ export function actionOf(flags: number): ActionInfo {
   return { pin: flags & PF.PIN ? kind : 0, thrown: flags & PF.THROWN ? kind : 0, melee: flags & PF.MELEE ? kind : 0 };
 }
 
-/** NPC-Zombie: [id, type(0 normal,1 schnell,2 schwer), x, y, z, yaw, state(0 lauf,1 angriff,2 tot), hpFrac] */
-export type NpcSnap = [number, number, number, number, number, number, number, number];
+/** NPC-Zombie: [id, type (ZOMBIE_TYPES), x, y, z, yaw, state(0 lauf,1 angriff,2 tot,3 klettert), hpFrac, Zustände (NF)?] */
+export type NpcSnap = [number, number, number, number, number, number, number, number, number?];
+/** Zustände eines NPC (Bits) */
+export const NF = { BURN: 1, STUN: 2, CHARGE: 4, FUSE: 8 } as const;
 /** Granate im Flug: [id, kindIndex, x, y, z] */
 export type GrenadeSnap = [number, number, number, number, number];
 /** Rauch: [id, x, y, z, Restzeit, 1 = Nebel der Bewässerung] */
@@ -203,6 +210,8 @@ export interface SelfState {
     sc: number;
     ret: number;
     swAt: number;
+    /** Verbesserungen: Nachladen, Schussabstand, Magazin (Faktoren) */
+    mod?: [number, number, number];
   };
   flash: number;
   flashDur: number;
@@ -248,6 +257,8 @@ export interface Snapshot {
   fx?: ZeFx[];
   /** SPERRSTUNDE: Abschnitt, Behälter, Beutel, Zug (sim/curfew.ts) */
   cf?: CurfewSnap;
+  /** LETZTE SCHICHT: Meer, Geschosse, Pfützen, Fangarme (sim/shift.ts) */
+  sf?: ShiftSnap;
   r: RoundInfo;
 }
 
@@ -342,12 +353,20 @@ export type SimEvent =
   | { e: 'catch'; a: number; v: number; n: number }
   | { e: 'reborn'; v: number }
   | { e: 'act'; k: ActId; s: 0 | 1 | 2; x: number; y: number; z: number; q?: number; p?: number }
+  /** LETZTE SCHICHT: sichtbare Wirkung an a (und b), Größe r, ausgelöst von Spieler p */
+  | { e: 'fx'; k: FxKind; a: [number, number, number]; b?: [number, number, number]; r?: number; p?: number }
   | { e: 'door'; id: string; open: boolean }
   /** Scheibe i springt (1) oder bricht (2), getroffen bei x/y/z aus Richtung d */
   | { e: 'glass'; i: number; s: 1 | 2; x: number; y: number; z: number; d: [number, number, number] }
   /** Granatenübung: Spieler p hat so geworfen; p teilt eine eigene Wurfstelle mit den anderen */
   | { e: 'thrown'; p: number; t: NadeThrow }
   | { e: 'spot'; p: number; s: NadePlan };
+
+/**
+ * zap Blitz a→b · blast Explosion · ring Druckwelle · bolt Blitzschlag vom Himmel · spit/splat Säure · slam Aufschlag ·
+ * roar Gebrüll · ric Querschläger a→b · sever Fangarm getrennt · splash Gischt · climb Hand an der Reling · up gerettet · buddy Drohnenschuss a→b
+ */
+export type FxKind = 'zap' | 'blast' | 'ring' | 'bolt' | 'spit' | 'splat' | 'slam' | 'roar' | 'ric' | 'sever' | 'splash' | 'climb' | 'up' | 'buddy' | 'flare';
 
 /** Wie man bei einem Wurf steht: ruhig, im Lauf, im Sprung, geduckt */
 export type NadeStance = 0 | 1 | 2 | 3;

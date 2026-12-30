@@ -14,6 +14,13 @@ export interface HeldWeapon {
   reserve: number;
 }
 
+/** LETZTE SCHICHT: Faktoren aus Verbesserungen auf Nachladezeit, Schussabstand und Magazingröße */
+export interface GunMod {
+  reload: number;
+  interval: number;
+  mag: number;
+}
+
 /** Vollständiger Waffenzustand eines Spielers – wird vom Server autoritativ und vom Client vorhergesagt simuliert. */
 export interface GunState {
   slots: { 1: HeldWeapon | null; 2: HeldWeapon | null; 3: HeldWeapon | null };
@@ -45,7 +52,11 @@ export interface GunState {
   /** Zurück zur vorherigen Waffe nach Granatenwurf */
   returnSlot: WeaponSlot;
   switchAt: number;
+  mod?: GunMod;
 }
+
+/** Magazingröße dieser Waffe in diesen Händen */
+export const magOf = (g: GunState, def: WeaponDef) => (g.mod && def.magSize > 0 ? Math.max(1, Math.round(def.magSize * g.mod.mag)) : def.magSize);
 
 export const newGunState = (): GunState => ({
   slots: { 1: null, 2: null, 3: { id: 'knife', mag: 0, reserve: 0 } },
@@ -185,11 +196,13 @@ export function reloadSeconds(def: WeaponDef, empty: boolean, n: number): number
   if (s) return s.start + Math.max(1, n) * s.each + s.end + (empty ? s.pump : 0);
   return empty ? (def.reloadEmpty ?? def.reloadTime) : def.reloadTime;
 }
+/** Dauer des laufenden Nachladens in diesen Händen */
+export const reloadTimeOf = (g: GunState) => reloadSeconds(activeWeapon(g), g.loadEmpty, g.loads) * (g.mod?.reload ?? 1);
 export const canReload = (def: WeaponDef) => def.magSize > 0 && (def.reloadTime > 0 || !!def.shells);
 /** Fortschritt des laufenden Nachladens 0…1, sonst -1 */
 export function reloadProgress(g: GunState): number {
   if (g.reloadEnd <= 0) return -1;
-  return Math.min(1, Math.max(0, 1 - (g.reloadEnd - g.time) / reloadSeconds(activeWeapon(g), g.loadEmpty, g.loads)));
+  return Math.min(1, Math.max(0, 1 - (g.reloadEnd - g.time) / reloadTimeOf(g)));
 }
 /** So weit (Anteil) ist die Hand mit einer Patrone, wenn sie im Röhrenmagazin verschwindet */
 const SHELL_IN = 0.72;
@@ -238,8 +251,9 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
 
   // Schrotflinte: Patrone für Patrone; wer mit geladener Waffe abdrückt, bricht ab und schießt sofort
   if (g.reloadEnd > 0 && held && def.shells) {
-    const last = g.reloadEnd - def.shells.end - (g.loadEmpty ? def.shells.pump : 0);
-    while (g.loadsLeft > 0 && held.reserve > 0 && g.time >= last - (g.loadsLeft - SHELL_IN) * def.shells.each) {
+    const k = g.mod?.reload ?? 1,
+      last = g.reloadEnd - (def.shells.end + (g.loadEmpty ? def.shells.pump : 0)) * k;
+    while (g.loadsLeft > 0 && held.reserve > 0 && g.time >= last - (g.loadsLeft - SHELL_IN) * def.shells.each * k) {
       held.mag++;
       held.reserve--;
       g.loadsLeft--;
@@ -251,7 +265,7 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
   }
   // Nachladen abschließen
   if (g.reloadEnd > 0 && g.time >= g.reloadEnd && held) {
-    const take = Math.min(def.shells ? g.loadsLeft : def.magSize - held.mag, held.reserve);
+    const take = Math.max(0, Math.min(def.shells ? g.loadsLeft : magOf(g, def) - held.mag, held.reserve));
     held.mag += take;
     held.reserve -= take;
     g.reloadEnd = 0;
@@ -319,10 +333,11 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
 
   // Nachladen starten
   const wantReload = (cmd.buttons & BTN.RELOAD) !== 0 || (attack && held.mag === 0 && ready);
-  if (wantReload && g.reloadEnd === 0 && held.mag < def.magSize && held.reserve > 0 && g.time >= g.drawEnd) {
-    g.loads = g.loadsLeft = Math.min(def.magSize - held.mag, held.reserve);
+  const size = magOf(g, def);
+  if (wantReload && g.reloadEnd === 0 && held.mag < size && held.reserve > 0 && g.time >= g.drawEnd) {
+    g.loads = g.loadsLeft = Math.min(size - held.mag, held.reserve);
     g.loadEmpty = held.mag === 0;
-    g.reloadEnd = g.time + reloadSeconds(def, g.loadEmpty, g.loads);
+    g.reloadEnd = g.time + reloadTimeOf(g);
     g.zoom = -1;
     g.shotsFired = 0;
     res.events.push('reload');
@@ -360,7 +375,7 @@ export function stepWeapon(g: GunState, cmd: UserCmd, dt: number, m: MotionConte
     g.accum = Math.min(def.spread.max, g.accum + def.spread.perShot);
     g.lastShot = g.time;
     // Dauerfeuer: Die Feuerrate zählt ab dem Zeitpunkt, an dem der Schuss fällig war – sonst rundet jeder Tick sie nach unten
-    g.nextFire = (attackPressed ? g.time : Math.max(g.nextFire, g.drawEnd, g.time - dt)) + def.fireInterval;
+    g.nextFire = (attackPressed ? g.time : Math.max(g.nextFire, g.drawEnd, g.time - dt)) + def.fireInterval * (g.mod?.interval ?? 1);
     if (def.category === 'sniper') g.zoom = g.zoom >= 0 ? g.zoom : -1;
   }
   return res;

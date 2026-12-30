@@ -42,6 +42,7 @@ export type LitterKind = 'paper' | 'ball' | 'leaf' | 'stone' | 'can';
 export const LITTER_HEIGHT: Record<LitterKind, number> = { paper: 0.02, ball: 0.075, leaf: 0.012, stone: 0.045, can: 0.068 };
 
 const STYLES: Record<ThemeId, GroundStyle> = {
+  ocean: { grass: 0, base: 0, tip: 0, height: [0, 0], puddles: 0.9, drifts: false, litter: 0, mix: {}, leaf: [] },
   desert: { grass: 0.22, base: 0x6b5a32, tip: 0xc9b277, height: [0.22, 0.4], puddles: 0, drifts: false, litter: 0.55, mix: { stone: 5, leaf: 3, paper: 2, ball: 1, can: 1 }, leaf: [0x8a6a3a, 0xa88450, 0x6e5530] },
   ruins: { grass: 0.3, base: 0x5b5a30, tip: 0xb5a868, height: [0.22, 0.42], puddles: 0, drifts: false, litter: 0.6, mix: { stone: 5, leaf: 4, paper: 1, ball: 1 }, leaf: [0x7d6a3a, 0x94783e, 0x5e5a2e] },
   industrial: { grass: 0.18, base: 0x34401f, tip: 0x7d8a45, height: [0.18, 0.36], puddles: 0.06, drifts: false, litter: 0.7, mix: { stone: 4, paper: 3, leaf: 3, ball: 2, can: 2 }, leaf: [0x6b4a24, 0x8c5a22, 0x4e4a26] },

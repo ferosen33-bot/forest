@@ -16,6 +16,8 @@ export interface Grade {
 }
 
 export const GRADES: Record<ThemeId, Grade> = {
+  // Sturmnacht auf See: Schatten petrolblau, alles Licht aus Flamme und Natriumlampen warm
+  ocean: { shadows: [0.88, 1.0, 1.1], highlights: [1.07, 1.0, 0.92], saturation: 1.04, contrast: 1.1 },
   // warm, sonnig; Schatten leicht kühl für Tiefe
   desert: { shadows: [0.95, 0.98, 1.05], highlights: [1.05, 1.0, 0.93], saturation: 1.0, contrast: 1.07 },
   // stählern kühle Schatten gegen warme Nachmittagssonne

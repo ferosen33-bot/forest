@@ -29,6 +29,8 @@ export interface ThemeDef {
 }
 
 export const THEMES: Record<ThemeId, ThemeDef> = {
+  // Sturmnacht auf See: Das Hauptlicht ist die Gasflamme im Nordosten (rig.pieces „flare“), der Rest kommt von Lampen und Blitzen
+  ocean: { skyTop: 0x080d13, skyHorizon: 0x1d2a33, ground: 0x0a1216, fog: 0x141e25, fogDensity: 0.0085, sunColor: 0xff9a4e, sunIntensity: 1.5, sunDir: [0.74, 0.36, -0.57], hemiSky: 0x5a7488, hemiGround: 0x141c20, hemiIntensity: 0.55, exposure: 1.1, night: true, stars: false, snow: false, dust: false, backdrop: 'sea', rain: true, outerMat: 'metal_dark' },
   desert: { skyTop: 0x3d7fc4, skyHorizon: 0xe8d6b4, ground: 0xc8ad80, fog: 0xe3cfa8, fogDensity: 0.0045, sunColor: 0xfff0d6, sunIntensity: 3.4, sunDir: [0.45, 0.8, 0.35], hemiSky: 0xbcd4ef, hemiGround: 0xa8865a, hemiIntensity: 0.9, exposure: 1.0, night: false, stars: false, snow: false, dust: true, backdrop: 'city', outerMat: 'sand' },
   industrial: { skyTop: 0x4e6a86, skyHorizon: 0xc9c2b4, ground: 0x6b6b68, fog: 0xa9a9a4, fogDensity: 0.005, sunColor: 0xffd2a0, sunIntensity: 2.7, sunDir: [-0.55, 0.5, 0.45], hemiSky: 0x9fb4c8, hemiGround: 0x5a554e, hemiIntensity: 0.85, exposure: 1.05, night: false, stars: false, snow: false, dust: false, backdrop: 'harbor', outerMat: 'concrete_dark' },
   neon: { skyTop: 0x070816, skyHorizon: 0x2a1a3e, ground: 0x15151c, fog: 0x1c1230, fogDensity: 0.012, sunColor: 0x8aa2ff, sunIntensity: 0.45, sunDir: [0.3, 0.7, -0.4], hemiSky: 0x3a3a7a, hemiGround: 0x1a0f22, hemiIntensity: 0.75, exposure: 1.35, night: true, stars: true, snow: false, dust: false, rain: true, backdrop: 'neon_city', outerMat: 'asphalt' },

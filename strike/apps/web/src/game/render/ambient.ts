@@ -47,6 +47,7 @@ interface ThemeAmbient {
 }
 
 const AMBIENT: Record<ThemeId, ThemeAmbient> = {
+  ocean: { manholes: 0, vents: 0.5, flocks: 0, birds: [0, 0], birdColor: [0, 0, 0], span: 0, glide: 0 },
   desert: { manholes: 0, vents: 0, flocks: 2, birds: [6, 9], birdColor: [0.3, 0.3, 0.33], span: 0.65, glide: 0.25 },
   ruins: { manholes: 0, vents: 0, flocks: 2, birds: [5, 8], birdColor: [0.14, 0.14, 0.15], span: 0.9, glide: 0.4 },
   industrial: { manholes: 0.5, vents: 0.7, flocks: 3, birds: [3, 5], birdColor: [0.86, 0.87, 0.86], span: 1.35, glide: 0.75 },
@@ -163,6 +164,7 @@ export const AMBIENT_TIME = { value: 0 };
 
 /** Farbe des Dampfs je Thema (nachts vom Neonlicht leicht violett angehaucht) */
 const STEAM_TINT: Record<ThemeId, [number, number, number]> = {
+  ocean: [0.4, 0.43, 0.46],
   desert: [0.9, 0.88, 0.84],
   ruins: [0.85, 0.84, 0.82],
   industrial: [0.82, 0.83, 0.84],

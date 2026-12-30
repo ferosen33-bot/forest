@@ -22,8 +22,8 @@ interface Rest {
   x?: Partial<Record<Whole, unknown>>;
 }
 type Patch = Record<string, unknown>;
-type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'ct' | 'fx' | 'cf';
-const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'ct', 'fx', 'cf'];
+type Whole = 'dw' | 'doors' | 'tg' | 'gl' | 'ct' | 'fx' | 'cf' | 'sf';
+const WHOLE: Whole[] = ['dw', 'doors', 'tg', 'gl', 'ct', 'fx', 'cf', 'sf'];
 /** Schlüssel eines Patches mit der Liste entfernter Felder */
 const GONE = '';
 
@@ -263,10 +263,12 @@ export class SnapWriter {
       b.u8(s.npc.length);
       for (const n of s.npc) {
         b.u16(n[0]);
-        b.u8(n[1] | (n[6] << 2));
+        // Art (3 Bit), Haltung (2 Bit), oberstes Bit: es folgt ein Byte Zustände
+        b.u8(n[1] | (n[6] << 3) | (n[8] ? 128 : 0));
         b.pos(n[2], n[3], n[4]);
         b.u8(Math.round(n[5] * YAW8) & 0xff);
         b.u8(Math.max(0, Math.min(255, Math.round(n[7] * 100))));
+        if (n[8]) b.u8(n[8]);
       }
     }
     if (util) {
@@ -381,7 +383,9 @@ export class SnapReader {
           z = c.cm(),
           a = c.u8() / YAW8,
           hp = c.u8() / 100;
-        out.npc.push([id, k & 3, x, y, z, a > Math.PI ? a - TAU : a, k >> 2, hp] as NpcSnap);
+        const row: NpcSnap = [id, k & 7, x, y, z, a > Math.PI ? a - TAU : a, (k >> 3) & 3, hp];
+        if (k & 128) row.push(c.u8());
+        out.npc.push(row);
       }
     }
     if (f & F_UTIL) {

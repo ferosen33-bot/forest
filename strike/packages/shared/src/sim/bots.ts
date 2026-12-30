@@ -283,7 +283,7 @@ export class BotBrain {
         moveDir = this.skill > 0.6 || this.atCorner(1.6) ? null : this.strafe(now);
       }
       // Zombie Escape: Überlebende halten Abstand zu Zombies (jeder Treffer infiziert)
-      if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' || (sim.modeId === 'curfew' && (t.npc || !!sim.players.get(t.id)?.zclass)) ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
+      if (def.category !== 'knife' && dist < (this.sim.modeId === 'zombie' || sim.modeId === 'shift' || (sim.modeId === 'curfew' && (t.npc || !!sim.players.get(t.id)?.zclass)) ? 7 : 3) && p.zclass === 0) moveDir = { x: -d.x, y: 0, z: -d.z };
       // In Unterzahl auf Distanz (≥3 Gegner gleichzeitig in Sicht): Sichtlinie brechen statt Duell
       if (p.zclass === 0 && def.category !== 'knife' && dist > 18 && now > this.retreatUntil - 3 && !isFragMode(sim.modeId)) {
         let vis = 0;
@@ -295,7 +295,7 @@ export class BotBrain {
         this.retreatUntil = 0;
         const g = this.sim.botGoal(p);
         // Behälter warten, bis die Luft rein ist; in den Zug steigt er auch unter Beschuss
-        if (g?.use && (this.sim.modeId === 'zombie' || g.board)) holdUse = true;
+        if (g?.use && (this.sim.modeId === 'zombie' || sim.modeId === 'shift' || g.board)) holdUse = true;
         const next = g?.pos ? (g.direct ? g.pos : this.followPath(g.pos, now)) : null;
         if (next && g?.pos && Math.hypot(g.pos.x - p.move.pos.x, g.pos.z - p.move.pos.z) > 1.2) moveDir = { x: next.x - p.move.pos.x, y: 0, z: next.z - p.move.pos.z };
         else if (dist < 7) moveDir = { x: -d.x, y: 0, z: -d.z };
@@ -360,7 +360,7 @@ export class BotBrain {
         look(goal.look.yaw, goal.look.pitch, 0.25);
       }
       if (call && !goal.pos && !goal.look) look(0, 0, 0);
-      if (!this.target && held && held.mag < activeWeapon(p.gun).magSize * 0.4 && held.reserve > 0) cmd.buttons |= BTN.RELOAD;
+      if (!this.target && held && held.mag < activeWeapon(p.gun).magSize * (sim.modeId === 'shift' ? 0.85 : 0.4) && held.reserve > 0) cmd.buttons |= BTN.RELOAD;
       if (p.gun.zoom >= 0 && !this.target) cmd.buttons |= p.gun.attack2Held ? 0 : BTN.ATTACK2;
     }
     if (this.target) this.holding = false;
@@ -1097,7 +1097,8 @@ export class BotBrain {
       if (!sn || now - sn.last > 2) this.seen.set(t.id, { first: now, last: now });
       else sn.last = now;
       // Zombie Escape: infizierende Spielerzombies sind gefährlicher als die Horde → bevorzugt bekämpfen
-      const score = this.sim.modeId === 'zombie' && !t.npc ? d * 0.4 : d;
+      // LETZTE SCHICHT: beim einmal erfassten Gegner bleiben, sonst zielt ein Bot im Gedränge reihum und schießt nie
+      const score = this.sim.modeId === 'zombie' && !t.npc ? d * 0.4 : this.sim.modeId === 'shift' && this.target?.id === t.id ? d * 0.6 - 1 : d;
       if (score < bestD) {
         bestD = score;
         best = t;
@@ -1335,7 +1336,7 @@ export class BotBrain {
     // Weit entfernte Gegner locken niemanden vom Platz weg (sonst läuft er ihnen in die offene Straße entgegen)
     const far = this.lastKnown && p.team === 2 && Math.hypot(this.lastKnown.x - p.move.pos.x, this.lastKnown.z - p.move.pos.z) >= 40 && this.holdsSite();
     // Zuletzt gesehenen Gegner verfolgen – nicht einzeln, wenn sich die Verteidiger für die gelegte Bombe sammeln
-    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie' && sim.modeId !== 'curfew' && !far && !this.regroups() && !this.awaitsAttack()) return { pos: this.lastKnown, walk: false };
+    if (this.lastKnown && now - this.lastKnownAt < 5 && p.zclass === 0 && sim.modeId !== 'zombie' && sim.modeId !== 'curfew' && sim.modeId !== 'shift' && !far && !this.regroups() && !this.awaitsAttack()) return { pos: this.lastKnown, walk: false };
     if (sim.botGoal) {
       const g = sim.botGoal(p);
       if (g) return g;
@@ -1790,7 +1791,7 @@ export class BotBrain {
 
   private maybeBuy() {
     const sim = this.sim;
-    if (sim.modeId === 'zombie' || sim.modeId === 'curfew' || isFragMode(sim.modeId) || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
+    if (sim.modeId === 'zombie' || sim.modeId === 'curfew' || sim.modeId === 'shift' || isFragMode(sim.modeId) || (sim.modeId === 'practice' && sim.map.mode === 'training')) return;
     const mode = sim.mode as unknown as BombMode;
     if (mode.phase !== 'freeze' || this.boughtRound === mode.round) return;
     this.boughtRound = mode.round;

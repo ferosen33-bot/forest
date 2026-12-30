@@ -70,6 +70,7 @@ export function gunFromSelf(s: SelfState): GunState {
   g.shotCounter = s.gun.sc;
   g.returnSlot = s.gun.ret as GunState['returnSlot'];
   g.switchAt = s.gun.swAt;
+  if (s.gun.mod) g.mod = { reload: s.gun.mod[0], interval: s.gun.mod[1], mag: s.gun.mod[2] };
   return g;
 }
 
