@@ -54,6 +54,8 @@ const JOINTS = [
 const STEP = 1 / 90;
 const ITER = 7;
 const CALM = 0.75;
+/** schneller bewegt sich kein Körperteil gegenüber dem Rumpf (m/s) */
+const MAX_WHIP = 3.2;
 const GRAVITY = 9.8;
 const MAX_TIME = 6;
 
@@ -439,10 +441,17 @@ export class Ragdoll {
         prev[p + k] += (e * W[j]) / w;
       }
     }
+    // Tempo gegenüber dem Körper begrenzen, sonst peitscht ein Bein, dessen Gelenk an die Grenze stößt
+    const mean = d.set(0, 0, 0);
+    for (let i = 0; i < N * 3; i += 3) mean.set(mean.x + x[i] - prev[i], mean.y + x[i + 1] - prev[i + 1], mean.z + x[i + 2] - prev[i + 2]);
+    mean.divideScalar(N);
+    const top = MAX_WHIP * this.scale * STEP;
     for (let i = 0; i < N; i++) {
       const o = i * 3;
+      const rel = c.set(x[o] - prev[o], x[o + 1] - prev[o + 1], x[o + 2] - prev[o + 2]).sub(mean);
+      const cap = Math.min(1, top / (rel.length() || 1e-9));
       for (let k = 0; k < 3; k++) {
-        const v = x[o + k] - prev[o + k];
+        const v = mean.getComponent(k) + rel.getComponent(k) * cap;
         prev[o + k] = x[o + k];
         x[o + k] += v * damp;
       }

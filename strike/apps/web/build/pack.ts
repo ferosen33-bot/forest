@@ -40,7 +40,7 @@ function groups(): (path: string) => string {
   return (path) => {
     const [dir, file] = path.split('/'), id = file.replace('.gltf.json', '');
     if (dir === 'weapons') return 'waffen';
-    if (dir === 'characters') return /^(anims|body_male|fphands)$/.test(id) ? 'figuren' : /^(fig_z|fig_hazmat|fig_mutant|zombiearms)/.test(id) ? 'zombies' : /^fig_survivor/.test(id) ? 'ueberlebende' : id;
+    if (dir === 'characters') return /^(anims|motion|body_male|fphands)$/.test(id) ? 'figuren' : /^(fig_z|fig_hazmat|fig_mutant|zombiearms)/.test(id) ? 'zombies' : /^fig_survivor/.test(id) ? 'ueberlebende' : id;
     const on = use.get(id);
     if (!on) return id;
     // Name aus den Maps: bleibt gleich, solange sich die Verteilung nicht ändert

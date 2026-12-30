@@ -395,12 +395,23 @@ zusammengefasst, je Team umgefärbt, Aufschriften und Hoheitszeichen entfernt, e
 die Hose von „Zombie (Male 1)“, die Überlebenden und mehrere Team-Figuren kombinieren Teile verschiedener Soldatenmodelle. Die Autoren stehen in keiner Verbindung zu
 diesem Projekt.
 
+## Bewegungsaufnahmen der Figuren (CC BY 4.0 und CC BY 3.0)
+
+| Verwendung | Original | Autoren | Lizenz | Quelle |
+|---|---|---|---|---|
+| Gehen und Laufen in alle Richtungen, Kampfhaltung, Sprung aus dem Stand, Gänge und Läufe der Zombies | „100STYLE Dataset“ | Ian Mason, Sebastian Starke, Taku Komura | CC BY 4.0 | https://zenodo.org/record/8127870, https://ianxmason.github.io/100style |
+| Sprung im Lauf, Schläge der Zombies | „Open Motion Project“ | ACCAD / The Ohio State University | CC BY 3.0 | https://accad.osu.edu/research/motion-lab/mocap-system-and-data |
+
+„Open Motion Project by ACCAD/The Ohio State University is licensed under a Creative Commons Attribution 3.0 Unported
+License.“ Aufbereitet mit `tools/assets/prepare_motion.py`: geschnitten, auf das Skelett der Figuren umgerechnet, zu
+nahtlosen Zyklen gemittelt, Vortrieb herausgerechnet (`apps/web/public/assets/characters/motion.gltf.json`).
+
 ## Skelett und Animationen der Figuren – Quaternius (CC0)
 
 | Verwendung | Quelle | Autor | Lizenz |
 |---|---|---|---|
 | Skelett und Hautgewichte des Grundkörpers (männlich) | „Universal Base Characters“, https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 |
-| Animationen (Idle, Gehen, Rennen, Ducken, Springen, Sterben, Zielen, Nachladen, Bombe legen, Werfen, Zombie-Bewegungen, Gesten auf der Basis …) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
+| Animationen (ruhiger Stand, Hocke, Bombe legen, Gesten auf der Basis) | „Universal Animation Library“ und „Universal Animation Library 2“, https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 |
 
 Aufbereitet mit `tools/assets/prepare_characters.py`: Animationen auf die benötigten Clips gekürzt, Körper ohne
 Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber).

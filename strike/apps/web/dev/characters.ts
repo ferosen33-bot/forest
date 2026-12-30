@@ -25,7 +25,9 @@ const die = Q.get('die')?.split(',');
 const at = (Q.get('at') ?? '0,0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.6').split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
 const go = Q.get('go')?.split(',').map(Number);
-const times = go ? Array.from({ length: +(Q.get('n') ?? 8) }, () => -1) : kinds ? poses.map(() => -1) : act || die ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
+// seq = Bewegungsablauf „Dauer:vor:seite:Extras“ (j = springen, d = ducken, a = schlagen), at = Zeitpunkte der Bilder
+const seq = Q.get('seq')?.split(',').map((x) => x.split(':'));
+const times = seq ? at : go ? Array.from({ length: +(Q.get('n') ?? 8) }, () => -1) : kinds ? poses.map(() => -1) : act || die ? at.map(() => -1) : shots ?? (Q.get('reload') ?? '-1,0.2,0.33,0.45,0.55,0.8').split(',').map(Number);
 const w = +(Q.get('w') ?? 320), h = Math.round(w * +(Q.get('ar') ?? 1.1)), mag = +(Q.get('mag') ?? 0);
 const YAW = +(Q.get('yaw') ?? -0.75), dist = +(Q.get('dist') ?? 1.9), look = +(Q.get('y') ?? 1.25), pitch = +(Q.get('pitch') ?? 0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -34,7 +36,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.setClearColor(0x8d9299);
 r.setScissorTest(true);
 document.body.append(r.domElement);
-await Promise.all([preloadWeaponModels(), preloadCharacters(kinds ? kinds.map((k, i) => (k + (+(Q.get("looks")?.split(",")[i] ?? 0) ? +Q.get("looks")!.split(",")[i] + 1 : "")) as never) : undefined)]);
+await Promise.all([preloadWeaponModels(), preloadCharacters(kinds && !kinds.some((k) => /zombie|mother|boss/.test(k)) ? kinds.map((k, i) => (k + (+(Q.get("looks")?.split(",")[i] ?? 0) ? +Q.get("looks")!.split(",")[i] + 1 : "")) as never) : undefined)]);
 await new Promise((f) => setTimeout(f, 2500));
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
 const cam = new THREE.PerspectiveCamera(35, w / h, 0.05, 50);
@@ -53,7 +55,7 @@ ids.forEach((id, row) =>
     scene.add(c.root);
     const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch, duck: +(Q.get('duck') ?? 0), alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: def };
     const step = (dt: number) => (c.update(s, dt, 0), c.root.updateMatrixWorld(true), loose.update(dt));
-    const [pose, view] = kinds ? poses[col].split('@') : ['', ''];
+    const [pose, view] = kinds && !seq ? poses[col].split('@') : ['', ''];
     if (/^z|mother/.test(kinds?.[row] ?? '')) s.weapon = WEAPONS.find((x) => x.id === 'claws') ?? null;
     if (pose === 'run' || pose === 'walk') s.vz = pose === 'run' ? -5 : -1.2;
     if (pose === 'step') s.vz = -2.8;
@@ -94,7 +96,30 @@ ids.forEach((id, row) =>
       s.alive = false;
       for (let k = 0; k < Math.round(at[col] * 60); k++) step(1 / 60);
     }
-    if (go) {
+    if (seq) {
+      let vy = 0,
+        left = at[col];
+      for (let k = 0; k < 60; k++) step(1 / 60);
+      for (const [len, vz, vx, x = ''] of seq) {
+        if (x.includes('j')) ((vy = 6.35), (s.onGround = false));
+        for (let k = 0; k < +len * 120 && left > 0; k++, left -= 1 / 120) {
+          const a = 1 - Math.exp(-1 / 120 / 0.06);
+          s.vz += (-vz - s.vz) * a;
+          s.vx += (+vx - s.vx) * a;
+          if (Math.hypot(s.vx, s.vz) < 0.05) s.vx = s.vz = 0;
+          s.duck += Math.max(-1 / 14, Math.min(1 / 14, (x.includes('d') ? 1 : 0) - s.duck));
+          s.attackAnim = x.includes('a') ? Math.max(0, 1 - k / 120 / 0.45) : 0;
+          s.x += s.vx / 120;
+          s.z += s.vz / 120;
+          if (!s.onGround) {
+            vy -= 20 / 120;
+            s.y += vy / 120;
+            if (s.y <= 0) ((s.y = 0), (s.onGround = true));
+          }
+          step(1 / 120);
+        }
+      }
+    } else if (go) {
       s.vz = -go[0];
       s.vx = go[1] ?? 0;
       const sp = Math.hypot(s.vx, s.vz), len = 1.5 + ((col / times.length) * 2) / (1.7 + 0.21 * sp);
@@ -127,8 +152,8 @@ ids.forEach((id, row) =>
         step((t * len) / n);
       }
     }
-    cam.position.set(Math.sin(yaw) * dist, look + +(Q.get('h') ?? 0.15), -Math.cos(yaw) * dist);
-    cam.lookAt(0, look, -0.15);
+    cam.position.set(s.x + Math.sin(yaw) * dist, look + +(Q.get('h') ?? 0.15), s.z - Math.cos(yaw) * dist);
+    cam.lookAt(s.x, look, s.z - 0.15);
     r.setViewport(col * w, (ids.length - 1 - row) * h, w, h);
     r.setScissor(col * w, (ids.length - 1 - row) * h, w, h);
     r.render(scene, cam);

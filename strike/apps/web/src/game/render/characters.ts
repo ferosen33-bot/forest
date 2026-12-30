@@ -80,6 +80,7 @@ function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
 const KICK_BY: Record<string, number> = { pistol: 0.75, smg: 0.55, rifle: 0.9, dmr: 1.2, shotgun: 1.7, sniper: 1.9 };
 const KICK: Record<string, number> = { magnum: 1.6 };
 
+const DOWN = { x: 0, y: -1, z: 0 };
 const NO_ACTION: ActionInfo = { pin: 0, thrown: 0, melee: 0 };
 
 export interface CharState {
@@ -457,6 +458,11 @@ export class CharacterModel {
   blowOf: () => Blow | null = () => null;
   /** Kollision der Map für fallende Körper */
   world: SphereWorld | null = null;
+  /** Bodenhöhe unter einem Fuß: von Stufenhöhe über der Figur nach unten */
+  private readonly floorAt = (x: number, y: number, z: number) => {
+    const h = this.world?.raycast?.({ x, y: y + 0.5, z }, DOWN, 0.95);
+    return h && h.t > 0.02 ? y + 0.5 - h.t : null;
+  };
   /** Ort und Richtung im Moment des Todes: Leichen bewegen sich nur noch durch ihre Fallphysik */
   private grave: { x: number; y: number; z: number; yaw: number } | null = null;
   private living = false;
@@ -591,6 +597,8 @@ export class CharacterModel {
           empty: act.thrown !== 0,
           zombie: P.zombie,
           landed: this.landed,
+          vy: this.vy,
+          floor: this.lodInterval < LOD.offscreen && !this.lodFar ? this.floorAt : null,
         },
         adt,
       );

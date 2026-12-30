@@ -25,25 +25,11 @@ import numpy as np
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../apps/web/public/assets/characters')
 
 # Animationen: (Datei 1|2, Quellname, Zielname, Finger behalten)
+# Laufen, Springen, Zombies: prepare_motion.py; Waffen, Würfe, Schläge: Arme aus der Ich-Ansicht; Tod: Fallphysik
 CLIPS = [
     (1, 'Idle_Loop', 'idle', False),
-    (1, 'Walk_Loop', 'walk', False),
-    (1, 'Jog_Fwd_Loop', 'run', False),
     (1, 'Crouch_Idle_Loop', 'crouch', False),
-    (1, 'Crouch_Fwd_Loop', 'crouchWalk', False),
-    (1, 'Jump_Loop', 'jump', False),
-    (1, 'Death01', 'death', False),
-    (1, 'Pistol_Aim_Neutral', 'aim', True),
-    (1, 'Pistol_Aim_Up', 'aimUp', True),
-    (1, 'Pistol_Aim_Down', 'aimDown', True),
-    (1, 'Pistol_Reload', 'reload', True),
     (1, 'Fixing_Kneeling', 'plant', True),
-    (1, 'Punch_Cross', 'melee', True),
-    (2, 'Hit_Knockback', 'death2', False),
-    (2, 'OverhandThrow', 'throw', True),
-    (2, 'Zombie_Idle_Loop', 'zIdle', False),
-    (2, 'Zombie_Walk_Fwd_Loop', 'zWalk', False),
-    (2, 'Zombie_Scratch', 'zAttack', False),
 ]
 # Gesten der Basis: eigene Datei, die nur dort geladen wird
 EMOTES = [
@@ -52,7 +38,7 @@ EMOTES = [
     (2, 'Yes', 'yes', True),
     (2, 'Idle_No_Loop', 'no', True),
 ]
-SPEED_CLIPS = {'walk': 'Walk_Loop', 'run': 'Jog_Fwd_Loop', 'crouchWalk': 'Crouch_Fwd_Loop', 'zWalk': 'Zombie_Walk_Fwd_Loop'}
+SPEED_CLIPS = {}
 
 FINGERS = ('index', 'middle', 'pinky', 'ring', 'thumb')
 

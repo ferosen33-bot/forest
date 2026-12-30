@@ -159,6 +159,11 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Stirnvögel und Papageien (Terrarium)', 'saz_green_oropendola.wav (+1)', 'soundbytez', 'https://freesound.org/s/100039/'],
 ];
 
+const MOTIONS: typeof WEAPONS = [
+  ['Laufen, Seitschritt, Stand, Hüpfer, Zombie-Gänge (CC BY 4.0)', '100STYLE Dataset', 'Ian Mason, Sebastian Starke, Taku Komura', 'https://zenodo.org/record/8127870'],
+  ['Laufsprung, Zombie-Schläge (CC BY 3.0)', 'Open Motion Project', 'ACCAD / The Ohio State University', 'https://accad.osu.edu/research/motion-lab/mocap-system-and-data'],
+];
+
 function CreditTable({ rows }: { rows: typeof WEAPONS }) {
   return (
     <table>
@@ -222,6 +227,14 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           Team-Abzeichen ergänzt, Teile neu kombiniert. Die Autoren stehen in keiner Verbindung zu diesem Projekt.
         </p>
         <CreditTable rows={FIGURES} />
+        <h3>Bewegungsaufnahmen – CC BY 4.0 und CC BY 3.0</h3>
+        <p className="hint">
+          Lizenzen: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a> und{' '}
+          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">3.0 Unported</a>. „Open Motion Project by ACCAD/The Ohio
+          State University is licensed under a Creative Commons Attribution 3.0 Unported License.“ Geändert: geschnitten, auf das Skelett der Figuren umgerechnet,
+          zu nahtlosen Zyklen gemittelt.
+        </p>
+        <CreditTable rows={MOTIONS} />
         <h3>Ego-Arme – CC BY 4.0</h3>
         <p className="hint">
           Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. Geändert:
