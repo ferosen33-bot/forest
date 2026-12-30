@@ -279,7 +279,8 @@ const _v1 = new THREE.Vector3(),
   _v5 = new THREE.Vector3(),
   _q1 = new THREE.Quaternion(),
   _q2 = new THREE.Quaternion(),
-  _q3 = new THREE.Quaternion();
+  _q3 = new THREE.Quaternion(),
+  _turnP = new THREE.Quaternion();
 
 /** Dreht einen Knochen (Welt-Delta von → nach) */
 function rotateBoneWorld(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
@@ -292,7 +293,7 @@ function rotateBoneWorld(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Ve
   bone.updateMatrixWorld(true);
 }
 
-/** Dreht einen Knochen um eine Weltachse */
+/** Dreht einen Knochen um eine Weltachse. Die Matrizen darunter rechnet der Aufrufer am Ende einmal neu (`fitHead`) */
 function rotateBoneAxis(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
   if (Math.abs(angle) < 1e-5) return;
   _q1.setFromAxisAngle(axis, angle);
@@ -300,7 +301,6 @@ function rotateBoneAxis(bone: THREE.Object3D, axis: THREE.Vector3, angle: number
   _q2.premultiply(_q1);
   bone.parent!.getWorldQuaternion(_q3);
   bone.quaternion.copy(_q3.invert().multiply(_q2));
-  bone.updateMatrixWorld(true);
 }
 
 /** Anteil, mit dem das Schlüsselbein der Hand folgt */
@@ -748,6 +748,7 @@ export class RigCharacter {
       rotateBoneAxis(B.Head, right, F.head);
       if (F.twist) rotateBoneAxis(B.spine_03, UP, -F.twist);
       if (s.zombie) this.fitHead(root, s, dt);
+      else B.spine_01.updateMatrixWorld(true);
       this.legs(dt);
       return;
     }
@@ -892,16 +893,33 @@ export class RigCharacter {
   }
   private lastGesture: EmoteId | null = null;
 
-  /** Gelenke gleichmäßig drehen, bis der letzte Knochen die Welt-Drehung `to` hat */
+  /**
+   * Gelenke einer Kette gleichmäßig drehen, bis der letzte Knochen die Welt-Drehung `to` hat. Alle drehen um dieselbe Achse,
+   * deshalb reichen die Drehungen von vorher: Die Matrizen darunter werden nur einmal neu berechnet.
+   */
   private turn(bones: readonly string[], to: THREE.Quaternion, w = 1) {
-    const B = this.bones;
-    const d = _q1.copy(B[bones[bones.length - 1]].getWorldQuaternion(_q2)).invert().premultiply(to);
+    const B = this.bones,
+      first = B[bones[0]];
+    const up = first.parent!.getWorldQuaternion(_turnP);
+    _q2.copy(up);
+    for (const n of bones) _q2.multiply(B[n].quaternion);
+    const d = _q1.copy(_q2).invert().premultiply(to);
     if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
     const sin = Math.hypot(d.x, d.y, d.z);
-    if (sin < 1e-5) return;
+    if (sin < 1e-5) return void first.updateMatrixWorld(true);
     const axis = new THREE.Vector3(d.x, d.y, d.z).divideScalar(sin),
       angle = ((2 * Math.atan2(sin, d.w)) / bones.length) * w;
-    for (const n of bones) rotateBoneAxis(B[n], axis, angle);
+    if (Math.abs(angle) >= 1e-5) {
+      const R = _q3.setFromAxisAngle(axis, angle);
+      for (const n of bones) {
+        const q = B[n].quaternion,
+          own = _q2.copy(q);
+        // lokal = Eltern⁻¹ · R · Eltern · lokal, mit der Lage vor dem Drehen
+        q.premultiply(up).premultiply(R).premultiply(_q1.copy(up).invert());
+        up.multiply(own);
+      }
+    }
+    first.updateMatrixWorld(true);
   }
 
   /**
@@ -939,6 +957,7 @@ export class RigCharacter {
     this.play('armsWalk', G.phase, true, G.move * (1 - G.run) * 0.75 * w, ARM_BONES);
     this.play('runF', G.phase, true, G.move * G.run * 0.9 * w, ARM_BONES);
     if (G.fly > 0.01) this.play(G.run > 0.5 ? 'leap' : 'hop', G.airT, false, G.fly * 0.55 * w, ARM_BONES);
+    this.bones.spine_03.updateMatrixWorld(true);
   }
   /** Hängende Arme sind nie ganz durchgestreckt: kurz vor der Streckung bleibt der Ellbogen leicht gebeugt */
   private easeElbows(root: THREE.Object3D, both: boolean) {
@@ -969,7 +988,6 @@ export class RigCharacter {
       const q = m.tracks[n]?.q;
       if (q) this.bones[n].quaternion.slerp(readQ(q, at, _q1), Math.min(1, w));
     }
-    this.bones.spine_03.updateMatrixWorld(true);
   }
 
   /** Zombies: Haltung, Kopf und Arme der eigenen Gangart, Schläge aus mehreren Aufnahmen */
@@ -1066,13 +1084,13 @@ export class RigCharacter {
     if (w > 0.001) q.slerp(this.still.pelvis, w);
     pel.parent!.getWorldQuaternion(_q3).invert();
     pel.quaternion.copy(_q3.multiply(this.object.getWorldQuaternion(_q1)).multiply(q));
-    pel.updateMatrixWorld(true);
+    // nur was hier gebraucht wird; den ganzen Körper rechnet `pose` nach dem Neigen neu
+    for (const b of [pel, B.thigh_l, B.thigh_r]) b.updateWorldMatrix(false, false);
     // Hüftgelenke an die Stelle der Aufnahme schieben
     const mid = _v1.setFromMatrixPosition(B.thigh_l.matrixWorld).add(_v2.setFromMatrixPosition(B.thigh_r.matrixWorld)).multiplyScalar(0.5);
     const to = this.object.localToWorld(_v3.copy(o.hip).lerp(this.still.hip, w));
     const par = pel.parent!;
     pel.position.add(par.worldToLocal(to).sub(par.worldToLocal(mid)));
-    pel.updateMatrixWorld(true);
   }
 
   /** Beinhaltung der ruhenden Animation (Stand ohne Waffe, Hocke, Bombe, Geste) in den Körperraum übertragen */

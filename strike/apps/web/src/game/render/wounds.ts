@@ -166,7 +166,8 @@ export function woundSpot(mesh: THREE.SkinnedMesh, point: THREE.Vector3, dir: TH
     const along = x * dir.x + y * dir.y + z * dir.z;
     // Eintritt: die nächste Stelle; Austritt: am Strahl entlang die hinterste (Taschen und Westen haben auch Innenseiten)
     const off = x * x + y * y + z * z - along * along;
-    if (exit && (off > 0.004 || along < 0.08)) continue;
+    // (am Rücken liegen die Ecken weit auseinander: bis 10 cm neben dem Strahl, die nächste gewinnt)
+    if (exit && (off > 0.01 || along < 0.08)) continue;
     const c = exit ? 0.1 - along * 0.1 + off * 5 : off + along * along * 0.2;
     if (c >= best) continue;
     const facing = _n.fromBufferAttribute(nor, i).transformDirection(M).dot(dir);
