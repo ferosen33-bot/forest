@@ -68,16 +68,28 @@ test('Letzte Schicht mit einem Freund: Einladungslink, gemeinsame Schicht, Ergeb
   await a.click('[data-testid=mode-shift]');
   await expect(card).toContainText('Deine Gruppe (2)');
   await shoot('tor', a, b);
+  // Der Server läuft hier mit: vom ersten Augenblick an mitschreiben, auf wie viele er wartet. Die Seiten antworten beim Laden
+  // erst, wenn die Karte steht, also womöglich zu spät für einen einzelnen Blick darauf
+  const held: { t: number; n: number; prep: boolean }[] = [];
+  const t0 = Date.now();
+  const watch = setInterval(async () => {
+    const [r] = await matchMaker.query({ name: 'shift' });
+    const sim = r && (matchMaker.getLocalRoomById(r.roomId) as Room as MatchRoom | undefined)?.sim;
+    if (sim && held.at(-1)?.n !== sim.waiting) held.push({ t: Date.now() - t0, n: sim.waiting, prep: (sim.mode as ShiftMode).st === 'prep' });
+  }, 50);
   await card.getByTestId('crew-online').click();
   for (const p of [a, b]) await p.waitForSelector('.game-canvas', { timeout: 60_000 });
   const rooms = await matchMaker.query({ name: 'shift' });
   expect(rooms).toHaveLength(1);
   const room = matchMaker.getLocalRoomById(rooms[0].roomId) as Room as MatchRoom;
   await expect.poll(() => people(a), { timeout: 30_000 }).toBe(2);
-  // Die Vorbereitung wartet, bis beide geladen haben
-  expect(room.sim.waiting).toBeGreaterThan(0);
   await Promise.all([ready(a), ready(b)]);
   await expect.poll(() => room.sim.waiting, { timeout: 15_000 }).toBe(0);
+  clearInterval(watch);
+  // Die Vorbereitung hat auf beide gewartet und lief noch, als niemand mehr fehlte
+  if (process.env.SHOTS) console.log('gewartet', JSON.stringify(held));
+  expect(Math.max(...held.map((h) => h.n))).toBe(2);
+  expect(held.at(-1)).toMatchObject({ n: 0, prep: true });
   const first = await match(a);
   expect(await match(b)).toBe(first);
 
