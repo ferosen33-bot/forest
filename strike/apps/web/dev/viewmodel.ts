@@ -7,6 +7,8 @@
  *   Echter Ablauf mit der Waffenlogik des Spiels (Bilder zwischen zwei Zeitpunkten in s):
  *     ?ids=ak&play=switch|reload|empty|shot|shotreload|throw|melee|stab&from=0&to=0.5&n=12
  *   Laufen: ?ids=ak,p9&go=5.4&n=8 (m/s; ein ganzer Laufzyklus)
+ *   Bewegung in Abschnitten: ?ids=ak&seq=0.4:5:0,0.5:0:0,0.3:0:-5:j&n=16 (Sekunden : vor : rechts : j = springen, d = ducken)
+ *   Waffe ansehen: ?ids=ak&look=0.1,0.3,0.6 (Anteil der Zeit), dichter: ?ids=ak&look=all&n=24
  *   Nach dem Schuss (Schlitten, Repetieren): ?ids=awm,breacher&mag=4&shot=0.02,0.4,0.6 (Sekunden)
  */
 import * as THREE from 'three';
@@ -16,20 +18,22 @@ import { preloadZombieArms } from '../src/game/render/zombieArms';
 import { preloadFpHands } from '../src/game/render/fphands';
 import { STRIDE } from '../src/game/render/stride';
 import { fpData } from '../src/game/render/fpanim';
+import { lookOf } from '../src/game/render/acting';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
 const Q = new URLSearchParams(location.search);
 const ids = (Q.get('ids') ?? 'p9,vector45,magnum,wasp,mako,breacher,tempest,ak,m4,falcon,marksman,awm,scout,knife,frag,flash').split(',');
 const slashes = Q.get('slash')?.split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
-const look = Q.get('look')?.split(',').map(Number);
+const look = Q.get('look') === 'all' ? Array.from({ length: +(Q.get('n') ?? 24) }, (_, i, n = +(Q.get('n') ?? 24)) => (i + 0.5) / n) : Q.get('look')?.split(',').map(Number);
+const seq = Q.get('seq')?.split(',').map((x) => x.split(':'));
 const reload = slashes ?? shots ?? look ?? (Q.get('reload') ?? '-1').split(',').map(Number);
 const team = (Q.get('team') ?? 'raven') as 'raven';
 const cols = +(Q.get('cols') ?? 4), w = +(Q.get('w') ?? 480), crop = Q.has('crop'), h = Math.round((w * 9) / 16);
 const clip = Q.get('clip'), count = +(Q.get('n') ?? 12);
 const act = Q.get('play'), from = +(Q.get('from') ?? 0), to = +(Q.get('to') ?? 1);
 const go = Q.get('go');
-if (clip || act || go) reload.splice(0, reload.length, ...Array.from({ length: count }, (_, i) => i / (count - 1)));
+if (clip || act || go || seq) reload.splice(0, reload.length, ...Array.from({ length: count }, (_, i) => i / (count - 1)));
 const cells = ids.flatMap((id) => reload.map((r) => [id, r] as const));
 const rows = Math.ceil(cells.length / cols);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -88,14 +92,38 @@ cells.forEach(([id, rel], i) => {
     step(0.001);
     step(0.001);
   }
+  if (seq) {
+    // Tempo wie im Spiel mit begrenzter Beschleunigung, Sprung mit Schwerkraft
+    const v = { f: 0, s: 0, y: 0, h: 0, d: 0 }, dt = 1 / 144, all = seq.reduce((a, x) => a + +x[0], 0);
+    let hop = -1;
+    for (let k = -144; k < rel * all * 144; k++) {
+      let t = Math.max(0, k * dt), j = 0;
+      while (j < seq.length - 1 && t >= +seq[j][0]) t -= +seq[j++][0];
+      const [, f, s, x = ''] = k < 0 ? ['', '0', '0'] : seq[j], ease = (a: number, b: number) => a + Math.max(-45 * dt, Math.min(45 * dt, b - a));
+      v.f = ease(v.f, +f);
+      v.s = ease(v.s, +s);
+      v.d += ((x.includes('d') ? 1 : 0) - v.d) * Math.min(1, dt * 14);
+      if (x.includes('j') && hop !== j) {
+        v.y = 7.6;
+        hop = j;
+      }
+      if (v.y || v.h) {
+        v.h += v.y * dt;
+        v.y -= 20 * dt;
+        if (v.h <= 0) v.h = v.y = 0;
+      }
+      vm.update(dt, k * dt, gun, { speed: Math.hypot(v.f, v.s), side: v.s, fwd: v.f, vy: v.y, onGround: !v.h, yaw: 0, pitch: 0, duck: v.d, scoped: false, bob: true });
+    }
+  }
   // ?look=0.3,0.7: Waffe ansehen (Anteil der Zeit)
   if (go) for (let k = 0; k < Math.round((1.5 + (rel * 2 * STRIDE) / +go) * 144); k++) vm.update(1 / 144, k / 144, gun, { speed: +go, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
   else if (act) film(def, from + (to - from) * rel);
-  else if (clip) void 0;
+  else if (clip || seq) void 0;
   else if (look) {
     (vm as unknown as { inspectT: number }).inspectT = 99;
     vm.inspect();
-    for (let k = 0; k < 60; k++) step((rel * 3.4) / 60);
+    const n = Math.max(1, Math.round(rel * lookOf(fpData(id), def).len * 60));
+    for (let k = 0; k < n; k++) step(1 / 60);
   } else if (shots) {
     vm.onShot(def);
     for (let k = 0; k < 30; k++) step(rel / 30);

@@ -2916,7 +2916,9 @@ export class Game {
     }
     this.camera.position.copy(eye);
     if (pred.alive && !(this.hubPlay && !this.hubPlay.first)) this.camera.position.y += P.dip * 0.3;
-    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + this.jolt.pitch.v * DEG, yaw + (Math.random() - 0.5) * sh, this.jolt.roll.v * DEG, 'YXZ');
+    // Handgriffe, Schläge und Landungen nimmt der Kopf ein wenig mit
+    const tilt = this.vm?.visible ? this.vm.heft.cam : null;
+    this.camera.rotation.set(pitch + (Math.random() - 0.5) * sh + this.jolt.pitch.v * DEG + (tilt?.pitch ?? 0), yaw + (Math.random() - 0.5) * sh, this.jolt.roll.v * DEG + (tilt?.roll ?? 0), 'YXZ');
     // Leistungstest: Kamerafahrt erst nach dem Laden (Aufwärmphase inklusive)
     if (this.bench && !this.hud.get().loading) this.benchFrame(dt);
     // Nur im Entwicklungsmodus: freie Kamera für Kontrollbilder (im Produktions-Build entfernt)
@@ -3189,6 +3191,8 @@ export class Game {
       scoped: zoom < 1,
       bob: this.s.viewmodelBob,
       side: (r ? r.vx : pred.move.vel.x) * Math.cos(yaw) - (r ? r.vz : pred.move.vel.z) * Math.sin(yaw),
+      fwd: -(r ? r.vx : pred.move.vel.x) * Math.sin(yaw) - (r ? r.vz : pred.move.vel.z) * Math.cos(yaw),
+      vy: r ? 0 : pred.move.vel.y,
       step: id === null && this.stepping ? this.stepAcc / STRIDE : undefined,
       ahead: id === null ? this.acc : 0,
     });

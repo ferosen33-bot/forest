@@ -4,7 +4,8 @@ import { buildWeaponModel } from './weaponModels';
 import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Side } from './zombieArms';
 import type { WearPaint } from './paints';
 import { FpHands, onFpHandsReady, type HandsLook } from './fphands';
-import { FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, shotFrame, stillFrame, turnHands, type Clip, type Frame } from './fpanim';
+import { ARM_JOINTS, FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, stillFrame, turnHands, type Clip, type Frame, type ReloadPlan } from './fpanim';
+import { Heft, armDrop, drawView, lookFrame, lookOf, reloadHits, reloadKeys, tossAt, track, type Hit, type Key } from './acting';
 import { brass, casingGeo, shell } from './casings';
 import type { ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
@@ -34,27 +35,6 @@ export interface PlaceLight {
   shadow: number;
 }
 
-/** Gedämpfte Feder (je Achse), für Rückstoß, Landen und Wechsel – überschwingt leicht wie eine echte Waffe in der Hand. */
-class Spring3 {
-  readonly v = new THREE.Vector3();
-  readonly vel = new THREE.Vector3();
-  constructor(
-    private k: number,
-    private damp: number,
-  ) {}
-  step(dt: number) {
-    // semi-implizit, in kleinen Schritten (stabil auch bei 30 FPS)
-    let t = dt;
-    while (t > 0) {
-      const h = Math.min(t, 1 / 240);
-      this.vel.addScaledVector(this.v, -this.k * h);
-      this.vel.multiplyScalar(Math.max(0, 1 - this.damp * h));
-      this.v.addScaledVector(this.vel, h);
-      t -= h;
-    }
-  }
-}
-
 interface Casing {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
@@ -72,7 +52,9 @@ export const flashLevel = (t: number) => Math.max(0, 1 - t);
 export const verticalFov = (f: number) => (Math.atan(Math.tan((f * Math.PI) / 360) * 0.75) * 360) / Math.PI;
 
 const { smoothstep } = THREE.MathUtils;
-const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _e = new THREE.Euler();
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0), _z = new THREE.Vector3(0, 0, 1);
+const _add = [0, 0, 0, 0, 0, 0];
+let openHand: Float32Array | null = null;
 
 const motionMatrix = (m: THREE.Matrix4, [rx, ry, rz, x, y, z]: number[]) => m.makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z);
 
@@ -143,8 +125,17 @@ export class Viewmodel {
   private muzzleSprite2: THREE.Sprite;
   private muzzleLight: THREE.PointLight;
   private flashT = 1;
-  private posSpring = new Spring3(210, 13);
-  private rotSpring = new Spring3(170, 11);
+  /** Trägheit, Sprung, Landung und Stöße der Handgriffe; neigt auch die Kamera ein wenig */
+  readonly heft = new Heft();
+  /** Regie des laufenden Nachladens */
+  private loadAct: { plan: ReloadPlan; keys: Key[]; hits: Hit[] } | null = null;
+  /** Schwerpunkt der Waffe (für Wurf und Fang) und Lage des Abzugsfingers */
+  private mass = new THREE.Vector3();
+  private finger = new THREE.Vector3();
+  /** Waffe in der Luft oder am Finger: Höhe (m), Drehung, offene Hand, Drehpunkt */
+  private air = { up: 0, turn: 0, open: 0, about: this.mass };
+  /** linke Hand hat losgelassen (0…1) */
+  private away = 0;
   /** Rückstoß der Waffe in der Hand: zurück, hoch, Mündung hoch, seitlich, verkantet */
   private kick = { back: new Shock(48, 0.6), up: new Shock(48, 0.7), pitch: new Shock(48, 0.55), yaw: new Shock(40, 0.5), roll: new Shock(36, 0.45) };
   /** Dauerfeuer drückt die Waffe zusätzlich nach hinten (0…1), `held` folgt weich */
@@ -164,7 +155,6 @@ export class Viewmodel {
   private stab = false;
   /** Sekunden, seit der Stift gezogen wird */
   private pinT = 0;
-  private wasOnGround = true;
   private duck = 0;
   /** zählt Bewegungen, damit dieselbe zweimal hintereinander neu beginnt */
   private serial = 0;
@@ -174,13 +164,11 @@ export class Viewmodel {
   /** Nachladen: Sekunden seit Beginn; läuft nach dem Ende der Sperre noch kurz weiter */
   private loadT = new SoftClock();
   private load = { len: 0, empty: false, n: 1, before: 0 };
-  /** Waffe beim Nachladen ins Bild gehoben (0…1) */
-  private lift = 0;
   private idleT = 0;
   private casings: Casing[] = [];
   /** Sekunden seit Beginn des Ansehens */
   private inspectT = 99;
-  /** Drehung und Verschiebung beim Ansehen; folgt weich, damit ein Schuss es ohne Sprung abbricht */
+  /** Haltung der Waffe beim Ziehen, Nachladen und Ansehen; folgt weich, damit ein Schuss es ohne Sprung abbricht */
   private look = [0, 0, 0, 0, 0, 0];
   /** Lage der Waffe im Bild laut Einstellungen: rechts, hoch, vor (m) */
   readonly offset = new THREE.Vector3();
@@ -363,7 +351,9 @@ export class Viewmodel {
     this.slash = this.throwT = this.sinceShot = 9;
     this.inspectT = 99;
     this.cycled = true;
-    this.lift = 0;
+    this.loadAct = null;
+    this.heft.clear();
+    this.air.up = this.air.turn = this.air.open = this.away = 0;
     this.loadT.stop();
     this.drawT.stop();
     for (const k of Object.values(this.kick)) k.v = k.vel = 0;
@@ -379,6 +369,11 @@ export class Viewmodel {
     w.scale.setScalar(M.len / (w.userData.length as number));
     const R = this.rig, place = placeInView(R, def, M);
     this.player.apply([], w, this.parts);
+    w.updateWorldMatrix(true, true);
+    new THREE.Box3().setFromObject(w).getCenter(this.mass);
+    w.worldToLocal(this.mass).multiplyScalar(0.6);
+    const trigger = this.parts[M.parts.indexOf('trigger')];
+    if (trigger) w.worldToLocal(new THREE.Box3().setFromObject(trigger).getCenter(this.finger));
     // Drehpunkt für Rückstoß und Schwanken: hinter dem Griff
     this.pivot.copy(place).add(new THREE.Vector3(0, 0, 0.12));
     R.position.sub(this.pivot);
@@ -437,10 +432,13 @@ export class Viewmodel {
     this.slash = 0;
     this.stab = heavy;
     if (!heavy || this.zombie) this.slashSide = this.slashSide === 'r' ? 'l' : 'r';
+    // der ganze Körper geht mit dem Schlag mit
+    this.heft.push([0, 0, 0, 0, 0, 0], heavy ? [-0.5, 0.35] : [0, this.slashSide === 'r' ? 0.75 : -0.75]);
   }
   onThrow() {
     this.act();
     this.throwT = 0;
+    this.heft.push([0, 0, 0, 0, 0, 0], [-0.35, 0.6]);
   }
   /** Eine neue Handlung beginnt: alles andere bricht ab (der Übergang bleibt weich) */
   private act() {
@@ -451,10 +449,13 @@ export class Viewmodel {
     this.loadT.stop();
   }
   inspect() {
-    if (this.inspectT > INSPECT) {
+    if (!this.inspecting) {
       this.inspectT = 0;
       this.serial++;
     }
+  }
+  private get inspecting() {
+    return !!this.def && !!this.player && this.inspectT < lookOf(this.player.d, this.def).len;
   }
 
   /** freies Teil aus dem Vorrat (höchstens 14 gleichzeitig) */
@@ -525,6 +526,9 @@ export class Viewmodel {
     // Verschluss bleibt nach dem letzten Schuss offen
     const last = P.clip('fireLast');
     if (mag === 0 && last) return stillFrame('open', last[1], 0.1);
+    // Ansehen: Hände prüfen Magazin und Verschluss
+    const handle = this.inspecting ? lookFrame(P.d, lookOf(P.d, def), this.inspectT) : null;
+    if (handle) return own(handle);
     this.idleT += dt;
     // Ruhe: leises Atmen der Hände, langsam hin und her
     const A = P.clip('ambient');
@@ -535,7 +539,7 @@ export class Viewmodel {
     return stillFrame('still', P.clip('idle')![0], 0.25);
   }
 
-  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Tempo nach rechts (m/s) */ side?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
+  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Tempo nach rechts, nach vorn, nach oben (m/s) */ side?: number; fwd?: number; vy?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
     const ahead = s.ahead ?? 0;
     const lock = gun.drawEnd - gun.time - ahead;
     // Der geworfene Typ ist schon aus dem Inventar, sein Wurf läuft aber noch zu Ende
@@ -553,6 +557,7 @@ export class Viewmodel {
       this.act();
       this.drawT.t = 0;
       this.drawLock = lock;
+      if (def && !this.zombie) this.look = drawView(def, 0);
     } else if (this.drawT.t < this.drawLock) this.drawT.follow(dt, this.drawLock - lock);
     else this.drawT.run(dt);
     // Nachladen
@@ -573,26 +578,22 @@ export class Viewmodel {
     else this.loadT.run(dt);
     const now = this.loadT.t, loading = now < L.len;
     if (this.player && def) this.player.update(dt, this.pick(dt, def, gun));
-    const ev = def && loading ? reloadPlan(def, L.empty, L.n) : null;
-    if (ev)
-      for (const [x, f] of [...ev.in.map((x) => [x, 1]), [ev.bolt ?? 99, 0.7]])
-        if (L.before < x && now >= x) {
-          // Magazin rastet ein, Verschluss schnellt vor: kleiner Ruck
-          this.posSpring.vel.y += 0.3 * f;
-          this.rotSpring.vel.x -= 2 * f;
-        }
-    // Landen: Einfedern
-    if (s.onGround && !this.wasOnGround) {
-      this.posSpring.vel.y -= 0.7;
-      this.rotSpring.vel.x -= 3;
+    if (!def || !loading) this.loadAct = null;
+    else if (!this.loadAct || now < L.before) {
+      const plan = reloadPlan(def, L.empty, L.n);
+      this.loadAct = { plan, keys: reloadKeys(def, plan, L.len), hits: reloadHits(def, plan) };
     }
-    this.wasOnGround = s.onGround;
+    const ev = this.loadAct?.plan ?? null;
+    // Magazin raus und rein, Verschluss: Jeder Handgriff gibt der Waffe einen Stoß
+    for (const [x, kind, f] of this.loadAct?.hits ?? []) if (L.before < x && now >= x) this.heft.hit(kind, f);
     // (Tempo und Ducken ändern sich nur je Tick, deshalb weich nachgeführt)
     this.duck += (s.duck - this.duck) * (1 - Math.exp(-dt * 22));
     const own = def?.category === 'knife' || def?.category === 'grenade';
     const busy = this.sinceShot < 0.6 || loading || this.drawT.t < this.drawLock || this.slash < 0.7 || this.throwT < 0.9 || this.pinT > 0;
     const run = this.stride.update(dt, { ...s, ready: busy, light: own || this.zombie });
-    const breathe = Math.sin(t * 1.4) * 0.0016;
+    const drawing = this.drawT.t < this.drawLock * 1.15;
+    const heft = this.heft.step(dt, { side: s.side ?? 0, fwd: s.fwd ?? 0, vy: s.vy ?? 0, onGround: s.onGround, duck: this.duck }, t, busy ? 0.4 : 1 - 0.6 * Math.min(1, this.stride.go));
+    if (!s.bob) this.heft.cam.pitch = this.heft.cam.roll = 0;
     // Schwanken durch Mausbewegung (Waffe hängt der Blickrichtung nach)
     let dyaw = s.yaw - this.lastYaw;
     if (dyaw > Math.PI) dyaw -= Math.PI * 2;
@@ -602,34 +603,28 @@ export class Viewmodel {
     this.lastPitch = s.pitch;
     this.swayX = THREE.MathUtils.lerp(this.swayX, clamp(dyaw * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
     this.swayY = THREE.MathUtils.lerp(this.swayY, clamp(dpitch * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
-    this.posSpring.step(dt);
-    this.rotSpring.step(dt);
     const K = this.kick;
     for (const s of [K.back, K.up, K.pitch, K.yaw, K.roll]) s.step(dt);
     if (this.sinceShot > 0.13) this.heat *= Math.exp(-dt * 9);
     this.held += (this.heat - this.held) * (1 - Math.exp(-dt / 0.05));
     const pos = this.zombie ? new THREE.Vector3() : this.pivot.clone().add(this.offset);
     pos.x += this.swayX * 0.4;
-    pos.y += breathe - this.swayY * 0.4 - this.duck * 0.012;
-    pos.addScaledVector(this.posSpring.v, 0.12);
+    pos.y += -this.swayY * 0.4 - this.duck * 0.012;
     pos.z += K.back.v + this.held * 0.012;
     pos.y += K.up.v - this.held * 0.004;
-    let rx = this.rotSpring.v.x * 0.045 + breathe * 2 + K.pitch.v + this.held * 0.018,
-      ry = this.swayX * 0.9 + this.rotSpring.v.y * 0.02 + K.yaw.v,
-      rz = -this.swayX * 0.9 + this.rotSpring.v.z * 0.02 + K.roll.v;
-    // Nachladen: Waffe etwas ins Bild heben, damit das Magazin zu sehen ist
+    let rx = K.pitch.v + this.held * 0.018,
+      ry = this.swayX * 0.9 + K.yaw.v,
+      rz = -this.swayX * 0.9 + K.roll.v;
     // Ziehen: von unten ins Bild, nie schon im ersten Bild sichtbar
     const rise = def?.category === 'grenade' ? 0 : Math.max(0, 1 - this.drawT.t / 0.16);
     pos.y -= 0.12 * rise * rise;
-    this.lift += ((loading && now < L.len * 0.8 ? 1 : 0) - this.lift) * (1 - Math.exp(-dt * 9));
-    pos.y += 0.022 * smoothstep(this.lift, 0, 1);
     if (this.zombie) {
-      rx += run[0];
-      ry += run[1];
-      rz += run[2];
-      pos.x += run[3];
-      pos.y += run[4];
-      pos.z += run[5];
+      rx += run[0] + heft[0];
+      ry += run[1] + heft[1];
+      rz += run[2] + heft[2];
+      pos.x += run[3] + heft[3];
+      pos.y += run[4] + heft[4];
+      pos.z += run[5] + heft[5];
     }
     if (this.zombie && this.slash < 0.45) {
       const k = Math.sin((this.slash / 0.45) * Math.PI) * 0.08;
@@ -648,14 +643,39 @@ export class Viewmodel {
     } else if (this.player && this.weapon) {
       if (this.hands) {
         this.player.apply(this.hands.bones, this.weapon, this.parts);
-        // Laufen und Ansehen: Hände und Waffe drehen sich um den Griff, die Schultern bleiben und die Ellbogen geben nach
-        const want = this.inspectT < INSPECT && def ? inspectView(this.inspectT / INSPECT, def.category) : null, k = 1 - Math.exp(-dt * 22);
-        const M = motionMatrix(_m2, run);
+        // Laufen, Nachladen und Ansehen: Hände und Waffe drehen sich um den Griff, die Schultern bleiben und die Ellbogen geben nach
+        const L = def && this.inspecting ? lookOf(this.player.d, def) : null,
+          act = this.loadAct;
+        const want = def && drawing ? drawView(def, this.drawT.t / (this.drawLock * 1.15)) : act ? track(act.keys, now) : L ? track(L.view, this.inspectT) : null;
+        const k = 1 - Math.exp(-dt * (drawing || act ? 34 : 20));
         for (let i = 0; i < 6; i++) this.look[i] += ((want?.[i] ?? 0) - this.look[i]) * k;
-        M.multiply(motionMatrix(_m1, this.look));
+        const toss = L?.toss.map((x) => tossAt(x, this.inspectT)).find(Boolean) ?? null;
+        for (let i = 0; i < 6; i++) _add[i] = run[i] + heft[i];
+        if (toss) _add[4] += toss.dip;
+        const M = motionMatrix(_m2, _add).multiply(motionMatrix(_m1, this.look));
         this.rig.updateMatrix();
         const inv = _m1.copy(this.rig.matrix).invert();
-        turnHands(this.hands.bones, this.weapon, M.premultiply(inv).multiply(this.rig.matrix), own ? 'r' : 'both');
+        const T = M.premultiply(inv).multiply(this.rig.matrix),
+          drop = act || drawing ? 0 : armDrop(def?.category, this.look);
+        // linke Hand lässt los, solange die Waffe wirbelt
+        const go = L?.free ? smoothstep(this.inspectT, L.free[0], L.free[0] + 0.25) * (1 - smoothstep(this.inspectT, L.free[1] - 0.3, L.free[1])) : 0;
+        this.away += (go - this.away) * (1 - Math.exp(-dt * 20));
+        const apart = !own && this.away > 1e-3;
+        turnHands(this.hands.bones, this.weapon, T, own || apart ? 'r' : 'both', drop);
+        if (apart) turnHands(this.hands.bones, null, T.premultiply(_m1.makeTranslation(4 * this.away, -17 * this.away, -3 * this.away)), 'l', drop);
+        // Messer beim Ziehen aus der Drehung in die Hand
+        const flip = def?.category === 'knife' && drawing ? Math.max(0, 1 - this.drawT.t / 0.3) : 0;
+        const A = this.air;
+        if (toss) (A.up = toss.up), (A.turn = toss.turn), (A.open = toss.open * (toss.finger ? 0.45 : 1)), (A.about = toss.finger ? this.finger : this.mass);
+        else if (flip > 0) (A.up = 0), (A.turn = -Math.PI * 2 * flip * flip), (A.open = 0.75 * flip), (A.about = this.mass);
+        else {
+          // mitten im Wirbeln abgebrochen (Schuss): schnell auf dem kürzesten Weg zurück in die Hand
+          const f = Math.exp(-dt * 38);
+          A.turn = (A.turn - Math.round(A.turn / (Math.PI * 2)) * Math.PI * 2) * f;
+          A.up *= f;
+          A.open *= f;
+        }
+        if (Math.abs(A.turn) + A.up + A.open > 1e-3) this.fly(A.up, A.turn, A.open, A.about);
         if (own) turnHands(this.hands.bones, null, motionMatrix(M, this.stride.left).premultiply(inv).multiply(this.rig.matrix), 'l');
       }
       // Granate verlässt die Hand kurz nach dem Loslassen
@@ -699,54 +719,34 @@ export class Viewmodel {
     }
   }
 
+  /** Waffe löst sich aus der rechten Hand: steigt `up` Meter, dreht sich um ihren Schwerpunkt; die Finger öffnen sich */
+  private fly(up: number, turn: number, open: number, about: THREE.Vector3) {
+    const w = this.weapon!,
+      B = this.hands!.bones,
+      d = fpData('frag');
+    const c = _v.copy(about).multiply(w.scale).applyQuaternion(w.quaternion).add(w.position);
+    // das Messer liegt quer im Bild: es überschlägt sich in der Bildebene
+    _q.setFromAxisAngle(this.def!.category === 'knife' ? _z : _x, turn);
+    w.position.sub(c).applyQuaternion(_q).add(c);
+    w.position.y += up / this.rig.scale.y;
+    w.quaternion.premultiply(_q);
+    const T = d?.meta.clips.throw;
+    if (!T || open <= 0) return;
+    // offene Hand: letztes Bild des Wurfs
+    if (!openHand) samplePose(d, T[0] + (T[1] - T[0]) * 0.5, (openHand = new Float32Array(d.meta.stride)));
+    for (let i = ARM_JOINTS.length / 2 + 4; i < ARM_JOINTS.length; i++) if (B[i]) B[i].quaternion.slerp(_q.fromArray(openHand, i * 4), open);
+  }
+
   dispose() {
     this.disposed = true;
     this.claws?.dispose();
   }
 }
 
-/** Dauer des Ansehens (s) und Tempo der Messerschläge gegenüber der Aufnahme */
-const INSPECT = 3.4;
+/** Tempo der Messerschläge gegenüber der Aufnahme */
 const SLASH = 1.35;
 /** Granate fliegt so lange nach dem Loslassen aus der Hand (s) */
 const RELEASE = 0.08;
-
-/** Waffe ansehen: linke Seite zeigen, halten, zur rechten Seite drehen, zurück. [Neigung, Drehung, Verkanten, x, y, z] */
-export function inspectView(x: number, category: WeaponDef['category']): number[] {
-  const keys = (category === 'knife' ? INSPECT_VIEW.knife : category === 'pistol' ? INSPECT_VIEW.pistol : INSPECT_VIEW.gun) as [number, number[]][];
-  const i = Math.max(1, keys.findIndex(([t]) => x <= t));
-  const [t0, a] = keys[i - 1], [t1, b] = keys[i], k = smoothstep(x, t0, t1);
-  return a.map((v, j) => v + (b[j] - v) * k);
-}
-// Vor dem Drehen geht die Waffe ein Stück nach vorn: Am Körper gedreht käme der Schaft vor die Kamera und verdeckte das
-// halbe Bild (gemessen 41 % beim Sturmgewehr, jetzt 18 %). Ausgestreckt sieht man sie ganz, mitsamt ihrem Skin.
-const GUN_VIEW: [number, number[]][] = [
-  [0, [0, 0, 0, 0, 0, 0]],
-  [0.18, [0.1, 0.72, -0.42, -0.1, -0.02, -0.3]],
-  [0.44, [0.12, 0.82, -0.5, -0.08, -0.015, -0.32]],
-  [0.54, [0.16, 0.1, 0.1, -0.1, -0.03, -0.34]],
-  [0.64, [0.1, -0.74, 0.4, -0.1, -0.02, -0.34]],
-  [0.84, [0.11, -0.84, 0.48, -0.1, -0.015, -0.36]],
-  [1, [0, 0, 0, 0, 0, 0]],
-];
-const PISTOL_VIEW: [number, number[]][] = [
-  [0, [0, 0, 0, 0, 0, 0]],
-  [0.18, [0.15, 0.75, -0.35, -0.05, 0.02, -0.1]],
-  [0.44, [0.18, 0.88, -0.45, -0.04, 0.025, -0.1]],
-  [0.64, [0.12, -0.75, 0.3, -0.08, 0.02, -0.12]],
-  [0.84, [0.14, -0.88, 0.38, -0.08, 0.025, -0.12]],
-  [1, [0, 0, 0, 0, 0, 0]],
-];
-/** Klinge flach zur Kamera, erst schräg nach oben, dann quer */
-const KNIFE_VIEW: [number, number[]][] = [
-  [0, [0, 0, 0, 0, 0, 0]],
-  [0.18, [0.85, -0.75, 0.25, -0.17, -0.03, -0.1]],
-  [0.44, [0.95, -0.85, 0.35, -0.17, -0.03, -0.1]],
-  [0.62, [0.74, 0.1, 0.03, -0.08, 0, -0.12]],
-  [0.84, [0.72, 0.22, 0, -0.08, 0, -0.12]],
-  [1, [0, 0, 0, 0, 0, 0]],
-];
-export const INSPECT_VIEW = { gun: GUN_VIEW, pistol: PISTOL_VIEW, knife: KNIFE_VIEW };
 
 let vmEnv: THREE.Texture | null = null;
 /**

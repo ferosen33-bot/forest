@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { WEAPONS, canReload, reloadSeconds } from '@strike/shared';
 import { ARM_JOINTS, FpPlayer, cycleTime, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, stillFrame, turnHands, type Clip } from '../src/game/render/fpanim';
 import { initFpHands, FpHands } from '../src/game/render/fphands';
-import { inspectView, placeInView, verticalFov } from '../src/game/render/viewmodel';
+import { placeInView, verticalFov } from '../src/game/render/viewmodel';
+import { armDrop, lookFrame, lookOf, track } from '../src/game/render/acting';
 import { loadWeapon, readModel } from './weaponFile';
 
 const all = WEAPONS.filter((w) => w.id !== 'claws');
@@ -161,9 +162,10 @@ describe('Waffe ansehen', () => {
       const before = [rel('R_wrist'), rel('L_wrist')], sh = at('L_arm').y, low = [at('R_wrist'), at('L_wrist')];
       for (const x of [0.2, 0.42, 0.62, 0.82]) {
         show(m.clips.idle![0]);
-        const [rx, ry, rz, px, py, pz] = inspectView(x, w.category);
+        const L = lookOf(fpData(w.id), w),
+          [rx, ry, rz, px, py, pz] = track(L.view, x * L.len);
         const T = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px / m.unit, py / m.unit, pz / m.unit);
-        turnHands(hands.bones, gun, T.premultiply(PI2).multiply(PI2), 'both');
+        turnHands(hands.bones, gun, T.premultiply(PI2).multiply(PI2), 'both', armDrop(w.category, [0, 0, 0, 0, 0, pz]));
         rig.updateMatrixWorld(true);
         [rel('R_wrist'), rel('L_wrist')].forEach((p, i) => expect(p.distanceTo(before[i]) * w.visual.length, `${w.id} ${x} Hand ${i}`).toBeLessThan(0.002));
         expect(at('L_arm').y, w.id).toBeLessThan(sh);
@@ -210,13 +212,14 @@ describe('Waffe ansehen: freie Sicht', () => {
       const { m, show, gun, hands, rig } = setup(w.id);
       const pivot = placeInView(rig, w, m).add(new THREE.Vector3(0, 0, 0.12));
       gun.scale.setScalar(m.len / (models[w.id].userData.length as number));
-      for (let x = 0.08; x < 0.95; x += 0.12) {
-        show(m.clips.idle![0]);
-        const [rx, ry, rz, px, py, pz] = inspectView(x, w.category);
+      const L = lookOf(fpData(w.id), w);
+      for (let x = 0.04; x < 0.97; x += 0.08) {
+        show(lookFrame(fpData(w.id)!, L, x * L.len)?.frame ?? m.clips.idle![0]);
+        const [rx, ry, rz, px, py, pz] = track(L.view, x * L.len);
         const T = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px, py, pz);
         T.premultiply(new THREE.Matrix4().makeTranslation(pivot)).multiply(new THREE.Matrix4().makeTranslation(pivot.clone().negate()));
         rig.updateMatrix();
-        turnHands(hands.bones, gun, T.premultiply(rig.matrix.clone().invert()).multiply(rig.matrix), 'both');
+        turnHands(hands.bones, gun, T.premultiply(rig.matrix.clone().invert()).multiply(rig.matrix), 'both', armDrop(w.category, [0, 0, 0, 0, 0, pz]));
         worst[w.id] = Math.max(worst[w.id] ?? 0, covered(rig));
       }
     }

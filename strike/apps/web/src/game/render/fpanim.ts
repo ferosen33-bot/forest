@@ -197,9 +197,10 @@ const _t = { q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vec
 /**
  * Waffe und Hände um `T` (Raum des Skeletts) bewegen, die Schultern bleiben, wo sie sind: Der Ellbogen weicht aus.
  * `arms` = welche Hände mitgehen; ohne `gun` bewegen sich nur die Hände. Reicht der Arm nicht, wird der (nie sichtbare) Oberarm
- * länger; würde die Schulter mitgehen, käme das offene Ärmelende ins Bild.
+ * länger; würde die Schulter mitgehen, käme das offene Ärmelende ins Bild. `drop` senkt die Schultern: Der Unterarm kommt dann
+ * steil von unten statt quer durchs Bild.
  */
-export function turnHands(bones: readonly THREE.Object3D[], gun: THREE.Object3D | null, T: THREE.Matrix4, arms: 'both' | 'r' | 'l') {
+export function turnHands(bones: readonly THREE.Object3D[], gun: THREE.Object3D | null, T: THREE.Matrix4, arms: 'both' | 'r' | 'l', drop = 0) {
   T.decompose(_t.p, _t.q, _t.s);
   const k = Math.min(1, 2 * Math.acos(Math.min(1, Math.abs(_t.q.w))) / 0.5);
   gun?.position.applyMatrix4(T);
@@ -212,7 +213,7 @@ export function turnHands(bones: readonly THREE.Object3D[], gun: THREE.Object3D 
     elbow.position.copy(rest);
     const from = arm.position.clone(), qa = arm.quaternion.clone();
     // Schulter nach unten hinten aus dem Bild
-    const A = arm.position.add(_t.s.set(0, -9 * k, -7 * k));
+    const A = arm.position.add(_t.s.set(0, -9 * k - drop, -7 * k));
     const E = elbow.position.clone().applyQuaternion(qa).add(from), qe = qa.clone().multiply(elbow.quaternion);
     const W = wrist.position.clone().applyQuaternion(qe).add(E), qw = qe.clone().multiply(wrist.quaternion);
     const W2 = W.clone().applyMatrix4(T);

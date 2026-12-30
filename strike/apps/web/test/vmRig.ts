@@ -38,7 +38,8 @@ export async function rig(fps = 144, jitter = 0) {
   const gun: GunState = newGunState();
   const cmd = { buttons: 0, yaw: 0, pitch: 0, seq: 0 } as unknown as UserCmd;
   const X = vm as unknown as { hands: { object: THREE.Object3D; bones: THREE.Object3D[] }; weapon: THREE.Group; player: { key: string }; rig: THREE.Group };
-  const world = { vm, gun, cmd, t: 0, acc: 0, out: [] as Sample[], record: true };
+  const move = { speed: 0, side: 0, fwd: 0, vy: 0, onGround: true, duck: 0, bob: false };
+  const world = { vm, gun, cmd, move, t: 0, acc: 0, out: [] as Sample[], record: true };
   let n = 0;
   const frame = () => {
     // Bilder kommen nie exakt gleichmäßig (Zeitstempel des Browsers)
@@ -54,7 +55,7 @@ export async function rig(fps = 144, jitter = 0) {
       if (r.throwGrenade) vm.onThrow();
       cmd.sw = 0 as never;
     }
-    vm.update(dt, world.t, gun, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: false, ahead: world.acc } as never);
+    vm.update(dt, world.t, gun, { yaw: 0, pitch: 0, scoped: false, ...move, ahead: world.acc } as never);
     if (!world.record || !X.weapon) return;
     vm.camera.updateMatrixWorld(true);
     const inv = vm.camera.matrixWorldInverse, p: Sample['p'] = {};
@@ -92,4 +93,29 @@ export async function rig(fps = 144, jitter = 0) {
       return activeWeapon(gun);
     },
   };
+}
+
+/** Anteil der Bilder, in denen ein Punkt stehen bleibt, obwohl er davor und danach unterwegs ist; größter Tempowechsel (m/s) */
+export function judge(s: Sample[], points = ['gun', 'L_wrist', 'R_wrist', 'mag']) {
+  let still = 0, jerk = 0, at = '';
+  for (const k of points) {
+    const v: THREE.Vector3[] = [];
+    for (let i = 1; i < s.length; i++) if (s[i].p[k] && s[i - 1].p[k]) v.push(s[i].p[k].clone().sub(s[i - 1].p[k]).divideScalar(s[i].t - s[i - 1].t));
+    const l = v.map((x) => x.length());
+    let moving = 0, stuck = 0;
+    for (let i = 2; i < v.length - 2; i++) {
+      const near = (l[i - 2] + l[i - 1] + l[i + 1] + l[i + 2]) / 4;
+      if (near > 0.05) {
+        moving++;
+        // (Umkehrpunkte zählen nicht: davor und danach geht es in dieselbe Richtung)
+        if (l[i] < near * 0.15 && v[i - 1].dot(v[i + 1]) > 0) stuck++;
+      }
+    }
+    for (let i = 1; i < v.length; i++) {
+      const j = v[i].distanceTo(v[i - 1]);
+      if (j > jerk) (jerk = j), (at = `${k} ${s[i].key} ${(s[i].t - s[0].t).toFixed(2)} s`);
+    }
+    if (moving > 20) still = Math.max(still, stuck / moving);
+  }
+  return { still, jerk, at };
 }

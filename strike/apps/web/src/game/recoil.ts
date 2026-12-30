@@ -35,6 +35,11 @@ export class Shock {
     this.v += amp * 0.45;
     this.vel += amp * 0.8 * this.w;
   }
+  /** Stoß ohne Sprung: beginnt in Ruhe und erreicht ungefähr `amp` */
+  push(amp: number) {
+    const q = Math.sqrt(1 - this.z * this.z);
+    this.vel += amp * this.w * Math.exp((this.z / q) * Math.acos(this.z));
+  }
   step(dt: number) {
     for (let t = dt; t > 1e-6; ) {
       const h = Math.min(t, 1 / 480);
