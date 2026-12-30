@@ -1,4 +1,4 @@
-import { isFragMode, teamNames, type RosterEntry, type Team } from '@strike/shared';
+import { isFragMode, SHIFT, teamNames, type RosterEntry, type Team } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { RankBadge } from '../RankBadge';
@@ -66,13 +66,15 @@ export function Scoreboard({ game }: { game: Game }) {
   const points = mode === 'armsrace' ? 'Stufe' : undefined;
   const curfew = mode === 'curfew';
   const res = useHud(game.hud, (s) => s.round?.cf?.res);
+  const wave = useHud(game.hud, (s) => s.round?.sf?.wave);
+  const shift = mode === 'shift';
   const spect = roster.filter((r) => r.team === 0);
   return (
     <div className="scoreboard" data-testid="scoreboard">
       <div className="sb-head">
         <span>{mapName}</span>
         <span className="big">
-          {curfew ? 'Sperrstunde' : score ? `${score[0]} : ${score[1]}` : ''}
+          {curfew ? 'Sperrstunde' : shift ? `Welle ${wave || 1} von ${SHIFT.waves}` : score ? `${score[0]} : ${score[1]}` : ''}
         </span>
         <span className="muted">{server}</span>
       </div>
@@ -81,7 +83,7 @@ export function Scoreboard({ game }: { game: Game }) {
       ) : (
         <>
       <TeamTable rows={roster} team={1} label={names[1]} you={you} showMoney={myTeam === 1 && money} points={points} />
-      <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && money} points={points} />
+      {!shift && <TeamTable rows={roster} team={2} label={names[2]} you={you} showMoney={myTeam === 2 && money} points={points} />}
         </>
       )}
       {spect.length > 0 && <div className="muted">Zuschauer: {spect.map((s) => s.name).join(', ')}</div>}

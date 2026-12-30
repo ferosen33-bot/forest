@@ -369,8 +369,8 @@ export interface ShiftInfo {
   task?: [number, number, number];
   /** benutzte Schränke (Bitmaske) */
   used: number;
-  /** laufender Handgriff: Aufhelfen 1, Einsatz 2, Fortschritt */
-  act?: [1 | 2, number];
+  /** laufender Handgriff: Aufhelfen 1, Einsatz 2; Fortschritt; Spieler bzw. Einsatzstelle */
+  act?: [1 | 2, number, number];
   /** In Reichweite: Schrank i (0…), Einsatz (100), liegender Mitspieler (200 + Spieler) */
   near?: number;
   /** Reling unter Strom: Restzeit */

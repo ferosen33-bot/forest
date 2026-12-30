@@ -1756,7 +1756,7 @@ export class ShiftMode implements GameMode {
       }),
       ...(this.task ? { task: [this.task.i, Math.ceil(this.task.until - now), Math.round((this.task.t / SHIFT.task.time) * 50) / 50] as [number, number, number] } : null),
       used: c?.used ?? 0,
-      ...(c?.act ? { act: [c.act.k, Math.round((c.act.t / (c.act.k === 1 ? SHIFT.revive.time : SHIFT.task.time)) * 50) / 50] as [1 | 2, number] } : null),
+      ...(c?.act ? { act: [c.act.k, Math.round((c.act.t / (c.act.k === 1 ? SHIFT.revive.time : SHIFT.task.time)) * 50) / 50, c.act.id] as [1 | 2, number, number] } : null),
       ...(near === undefined ? null : { near }),
       ...(this.fence > now ? { fence: Math.ceil(this.fence - now) } : null),
       ...(this.result ? { result: this.result } : null),

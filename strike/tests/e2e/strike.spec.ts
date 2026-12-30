@@ -712,6 +712,8 @@ test('Letzte Schicht: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmun
   await page.keyboard.press('KeyB');
   await expect(page.getByTestId('buy-menu')).toBeVisible();
   await page.keyboard.press('KeyB');
+  await expect(page.getByTestId('buy-menu')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null)).toBe(true);
   await expect(page.getByTestId('shift-ready')).toBeVisible();
   await page.keyboard.press('KeyJ');
   await expect.poll(state, { timeout: 30_000 }).toMatchObject({ st: 'wave', wave: 1 });

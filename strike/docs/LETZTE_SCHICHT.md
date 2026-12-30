@@ -11,19 +11,19 @@ Zu viert auf einer sinkenden Bohrinsel: zehn Wellen klettern über die Reling, n
 | Abschnitt | Was passiert |
 | --- | --- |
 | **Vorbereiten** (22 s) | Drei Karten, eine nehmen; Waffen kaufen (jede ist erlaubt); mit J „bereit“ melden |
-| **Welle** | Gegner klettern an mehr als zwanzig Stellen über die Reling. Ab Welle 2 ruft die Insel einmal je Welle um Hilfe: hinlaufen, E halten, dafür gibt es sofort Hilfe und danach eine Karte mehr |
+| **Welle** | Gegner klettern an 30 Stellen über die Reling. Ab Welle 2 ruft die Insel einmal je Welle um Hilfe: hinlaufen, E halten, dafür gibt es sofort Hilfe und danach eine Karte mehr |
 | **Pause** (30 s) | Geld, Heilung, Karten. Danach stimmt die Mannschaft ab: ruhige See oder Sturm |
 | **Boss** in Welle 5 | Der Vorarbeiter: stürmt los und schlägt auf das Deck. Rennt er gegen eine Wand, ist er kurz verwundbar |
-| **Boss** in Welle 10 | Die Tiefe: Fangarme schlagen auf das Deck, dort sind sie am besten zu treffen |
+| **Boss** in Welle 10 | Der Grund: Fangarme schlagen auf das Deck, dort sind sie am besten zu treffen |
 | **Rettung** (55 s) | Aufs Hubschrauberdeck. Nur wer dort steht, gilt als gerettet |
 
 Wer fällt, liegt 40 Sekunden am Boden und kann aufgeholfen werden. Danach ist er bis zur nächsten Pause raus. Liegen alle, ist die Schicht vorbei.
 
 ## Was daran anders ist
 
-1. **Kein Lauf gleicht dem anderen.** 31 Verbesserungen in sechs Sorten (Kugel, Feuer, Strom, Sprengung, Leben, Gerät) und drei Seltenheiten. Drei Stufen einer Sorte ergeben einen Satz mit eigener Wirkung. Verbesserungen greifen ineinander: Querschläger, die Brennende treffen, Tote, die im Ölfilm explodieren.
-2. **Mehr wagen, mehr bekommen.** Ein Sturm macht die nächste Welle auf eine von sieben Arten gefährlicher (Blutrausch, Blackout, Kolosse, Pulverfass, Gewitter, Säureregen, doppelte Flut) und bringt vier bessere Karten und mehr Geld.
-3. **Die Karte ändert sich.** Das Meer steigt von Welle zu Welle. Nach dem ersten Boss steht das Kellerdeck unter Wasser, mit ihm seine Kletterstellen, Schränke und Einsätze.
+1. **Kein Lauf gleicht dem anderen.** 31 Verbesserungen in sechs Sorten (Kugel, Feuer, Strom, Sprengung, Leben, Gerät) und drei Seltenheiten. Drei Stufen einer Sorte ergeben einen Satz mit eigener Wirkung. Verbesserungen greifen ineinander: Leuchtspur setzt in Brand, Weißglut macht das Feuer stärker, und mit Ölfilm steckt jeder brennende Tote die Gegner ringsum an.
+2. **Mehr wagen, mehr bekommen.** Ein Sturm macht die nächste Welle auf eine von sieben Arten gefährlicher (Blutrausch, Stromausfall, Kolosse, Pulverfass, Blitzschlag, Säureregen, Doppelschicht) und bringt vier bessere Karten und mehr Geld.
+3. **Die Karte ändert sich.** Das Meer steigt von Welle zu Welle. Ab Welle 8 steht das Kellerdeck unter Wasser, mit ihm seine neun Kletterstellen, Schränke und Einsätze.
 4. **Fünf Schichtstufen.** Jede gewonnene Schicht öffnet die nächste: Lehrling, Bohrarbeiter, Vormann, Schichtführer, Letzter Mann.
 
 Nichts davon kostet Geld, und nichts läuft ab. Ruf und Kistenmarken sind dieselben wie in der SPERRSTUNDE.

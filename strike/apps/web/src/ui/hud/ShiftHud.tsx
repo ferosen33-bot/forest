@@ -237,8 +237,8 @@ export function ShiftCenter({ game }: { game: Game }) {
       </div>
     );
   if (!sf.act) return null;
-  const [kind, at] = sf.act,
-    who = sf.near !== undefined && sf.near >= 200 ? roster.find((p) => p.id === sf.near! - 200)?.name : undefined;
+  const [kind, at, id] = sf.act,
+    who = kind === 1 ? roster.find((p) => p.id === id)?.name : undefined;
   return (
     <div className={`cf-use ${kind === 1 ? 'k3' : ''}`} data-testid="shift-act">
       <svg viewBox="0 0 54 54" width="54" height="54">
