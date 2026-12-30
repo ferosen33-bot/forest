@@ -41,6 +41,8 @@ export { BombMode } from './sim/modes/BombMode';
 export { hordeFactor, ZombieMode, ZOMBIE_TYPES } from './sim/modes/ZombieMode';
 export * from './sim/curfew';
 export * from './sim/shift';
+export * from './sim/seats';
+export * from './sim/crowd';
 export { ShiftMode } from './sim/modes/ShiftMode';
 export * from './sim/loot';
 export * from './night';

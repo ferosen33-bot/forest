@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { itemOf, MSG, RosterReader, type RosterEntry, type WireRoster } from '@strike/shared';
 import { createGameServer } from '../src/app';
 import { MemoryStore } from '../src/store';
+import { bookScenario } from './bookScenario';
 import { itemScenario } from './itemScenario';
 
 const PORT = 27000 + Math.floor(Math.random() * 2000);
@@ -34,6 +35,7 @@ const until = async (f: () => unknown, what: string) => {
 
 describe('Kisten', () => {
   it('Regeln im Speicher', () => itemScenario(new MemoryStore(), 'Mem'));
+  it('Buch der Nächte und Schichtbuch im Speicher', () => bookScenario(new MemoryStore(), 'Mem'));
 
   it('öffnen, bauen und Fehler über HTTP', async () => {
     const a = (await api('/auth/guest', { name: 'Kistenfan' })).data;

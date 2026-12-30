@@ -78,17 +78,19 @@ export function sanitizeSignal(d: unknown): VoiceSignal | null {
 export interface VoiceParty {
   id: number;
   team: number;
+  /** SPERRSTUNDE: nur der eigene Trupp hört mit, auch wenn einer davon infiziert ist */
+  squad?: number;
   bot: boolean;
   connected: boolean;
   /** Chatsperre durch den Betreiber */
   silenced?: boolean;
 }
 
-/** Sprachverbindung erlaubt: beide menschlich, verbunden, im selben Spielteam (Zuschauer ohne Team: nein), keiner gesperrt. */
+/** Sprachverbindung erlaubt: beide menschlich, verbunden, im selben Spielteam bzw. Trupp (Zuschauer ohne Team: nein), keiner gesperrt. */
 export function voiceAllowed(a: VoiceParty | undefined, b: VoiceParty | undefined): boolean {
   if (!a || !b || a.id === b.id) return false;
   if (a.bot || b.bot || !a.connected || !b.connected || a.silenced || b.silenced) return false;
-  return a.team !== 0 && a.team === b.team;
+  return a.team !== 0 && (a.squad === undefined ? a.team === b.team : a.squad === b.squad);
 }
 
 /** Sprachpartner eines Spielers (sortiert, für Änderungserkennung). */

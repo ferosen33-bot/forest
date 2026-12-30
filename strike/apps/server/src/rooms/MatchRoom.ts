@@ -2,6 +2,7 @@ import { promisify } from 'node:util';
 import { deflateRaw } from 'node:zlib';
 import { Room, type AuthContext, type Client, CloseCode } from '@colyseus/core';
 import {
+  allied,
   BOMB_MAPS,
   BombMode,
   GAME,
@@ -15,8 +16,23 @@ import {
   TICK_DT,
   ZOMBIE_MAPS,
   computeRatingChanges,
-
+  Crowd,
+  crewmates,
+  CurfewMode,
+  CURFEW_MAPS,
+  fillSeats,
+  freeSeat,
   isMapId,
+  isSeatMode,
+  levelOf,
+  matchWon,
+  NIGHTS,
+  SEATS,
+  SHIFT,
+  SHIFT_MAPS,
+  ShiftMode,
+  type ShiftWish,
+  toolsAt,
   rankFor,
   REPORT_REASONS,
   type ReportReasonId,
@@ -54,6 +70,7 @@ import { AimMonitor } from '../anticheat';
 import { iceServers, sanitizeSignal, voiceAllowed, voiceLimiter, voicePeersOf } from '../voice';
 import { badName, cleanChat } from '../wordfilter';
 import { castVote, openVote, voteBlocked, voteResult, voteView, type Vote, type Voter } from '../votes';
+import type { Settle, Settled } from '../books';
 import { getContext } from '../ctx';
 import { roomError } from '../errors';
 import { abandonPenaltySeconds } from '../matchmaking';
@@ -80,7 +97,9 @@ export interface MatchRoomOptions {
   private?: boolean;
   botFill?: boolean;
   botSkill?: number;
-  /** nur Ranked (vom Queue-Raum gesetzt) */
+  /** LETZTE SCHICHT: Schichtstufe; zählt nur mit `secret`, weil der Server prüft, ob sie offen ist (play.ts) */
+  tier?: number;
+  /** nur vom Server selbst gesetzt (Ranked, Schichtstufe) */
   secret?: string;
   roster?: RosterSeat[];
   token?: string;
@@ -90,6 +109,7 @@ export interface MatchRoomOptions {
 interface ClientData {
   pid: number;
   userId: string;
+  name: string;
   /** Stand von socket.bytesWritten bei der letzten Nachricht des Clients */
   heardAt: number;
   /** Sendepause seit (ms): Der Client liest nicht mit. Endet mit seiner nächsten Nachricht (voller Stand in resync). */
@@ -116,6 +136,10 @@ interface ClientData {
   wantSkins?: Record<string, string>;
   wantFrame?: unknown;
   wantWear?: Wear;
+  /** SPERRSTUNDE: zuletzt gemeldete eigene Zählung (Änderungserkennung) */
+  tally?: string;
+  /** Die neue Runde begann, während die Verbindung weg war: sitzt wieder, sobald sie steht */
+  missed?: boolean;
 }
 
 /** Plätze auf einer Basis; sind alle belegt, öffnet die nächste */
@@ -167,26 +191,36 @@ export interface ServerMeta {
   score: [number, number];
   ranked: boolean;
   version: string;
+  /** SPERRSTUNDE, LETZTE SCHICHT: Lohnt es sich, jetzt noch einzusteigen? Freie Plätze im leersten Trupp · Schichtstufe */
+  open?: boolean;
+  fit?: number;
+  tier?: number;
 }
 
 /** Ereignisse, die nur der betroffene Spieler (bzw. dessen Team) sehen darf. */
 export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: Map<number, SimPlayer>, vis?: VisibilityFilter | null): boolean {
   switch (e.e) {
-    case 'buy':
-      return !!me && (e.p === me.id || players.get(e.p)?.team === me.team);
+    case 'buy': {
+      const by = players.get(e.p);
+      return !!me && (e.p === me.id || (!!by && crewmates(by, me)));
+    }
     case 'flash':
     case 'report':
       return !!me && e.p === me.id;
-    case 'radio':
-      return !!me && me.team !== 0 && players.get(e.p)?.team === me.team;
-    case 'msg':
-      if (e.kind === 'chat' && e.team) return !!me && (e as { teamId?: number }).teamId === me.team;
-      return true;
+    case 'radio': {
+      const by = players.get(e.p);
+      return !!me && me.team !== 0 && !!by && crewmates(by, me);
+    }
+    case 'msg': {
+      if (e.kind !== 'chat' || !e.team) return true;
+      const by = me?.squad !== undefined && e.p ? players.get(e.p) : undefined;
+      return !!me && (by ? crewmates(by, me) : (e as { teamId?: number }).teamId === me.team);
+    }
     case 'snd': {
       // Geräusche gegnerischer Spieler (Schritte, Nachladen …) nur in Hörweite oder wenn der Gegner ohnehin übertragen wird
       if (!vis || !e.p || !me) return true;
       const src = players.get(e.p);
-      if (!src || src.team === me.team || src.team === 0) return true;
+      if (!src || allied(src, me) || src.team === 0) return true;
       const range = SOUND_RANGE[e.s];
       if (!range) return true;
       if (vis.allows(me, src)) return true;
@@ -211,6 +245,17 @@ export class MatchRoom extends Room {
   private get lobby() {
     return this.modeId === 'hub';
   }
+  /** SPERRSTUNDE, LETZTE SCHICHT: feste Plätze (shared/src/sim/seats.ts), nach dem Ergebnis geht es im selben Raum weiter */
+  private get crew() {
+    return isSeatMode(this.modeId);
+  }
+  private crowd = new Crowd();
+  /** zuletzt gemeldeter Stand der Zusagen; Ergebnis dieser Runde ist verschickt */
+  private againKey = '';
+  private settled = false;
+  private tier = 0;
+  /** Konten, die erst spät auf den Platz eines Bots kamen: Dessen Beute und Wellen zählen nicht für ihren Fortschritt */
+  private late = new Set<string>();
   protected ranked = false;
   sim!: Simulation;
   matchId = '';
@@ -266,7 +311,7 @@ export class MatchRoom extends Room {
     }
     let mapId = options.mapId && isMapId(options.mapId) ? options.mapId : '';
     this.teams5 = this.modeId === 'casual' || isFragMode(this.modeId);
-    const allowed: readonly string[] = this.lobby ? ['hub'] : this.modeId === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
+    const allowed: readonly string[] = this.lobby ? ['hub'] : this.modeId === 'zombie' ? ZOMBIE_MAPS : this.modeId === 'curfew' ? CURFEW_MAPS : this.modeId === 'shift' ? SHIFT_MAPS : BOMB_MAPS;
     if (!allowed.includes(mapId)) mapId = allowed[Math.floor(Math.random() * allowed.length)];
     this.rotationMaps = [...allowed];
     this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
@@ -275,8 +320,9 @@ export class MatchRoom extends Room {
     this.privateRoom = !!options.private && !this.lobby;
     this.botFill = (this.teams5 || this.modeId === 'zombie') && options.botFill !== false;
     this.targetPerTeam = this.ranked ? c.rankedTeamSize : 5;
+    if (options.secret === c.internalSecret && Number.isInteger(options.tier)) this.tier = options.tier!;
     const defMax = this.ranked ? this.roster.length : this.modeId === 'zombie' ? 20 : 10;
-    this.maxClients = this.lobby ? HUB_SEATS : Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
+    this.maxClients = isSeatMode(this.modeId) ? SEATS[this.modeId] : this.lobby ? HUB_SEATS : Math.max(2, Math.min(this.modeId === 'zombie' ? 32 : 10, Math.floor(Number(options.maxClients) || defMax)));
     this.autoDispose = true;
     this.createSim(mapId, options.botSkill);
     if (this.privateRoom) await this.setPrivate(true);
@@ -288,7 +334,7 @@ export class MatchRoom extends Room {
     await this.updateMeta(true);
   }
 
-  private createSim(mapId: string, botSkill?: number) {
+  private createSim(mapId: string, botSkill?: number, night?: number) {
     this.sim = new Simulation({
       mode: this.modeId,
       mapId,
@@ -298,9 +344,15 @@ export class MatchRoom extends Room {
       botSkill: typeof botSkill === 'number' ? Math.max(0.1, Math.min(1, botSkill)) : 0.55,
       // Anti-Wallhack: Gegner nur übertragen, wenn sie sichtbar/hörbar sein können (Bombenmodi)
       visibilityFilter: process.env.VISIBILITY_FILTER !== '0',
+      ...(night !== undefined && { night }),
+      ...(this.modeId === 'shift' && { tier: this.tier }),
     });
+    if (this.crew) {
+      fillSeats(this.sim);
+      this.sim.waiting = this.crowd.waiting(Date.now());
+    }
     this.sim.onMatchEnd = (w) => void this.handleMatchEnd(w);
-    this.rec = process.env.REPLAYS === '0' || this.lobby ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
+    this.rec = process.env.REPLAYS === '0' || this.lobby || this.crew ? null : new ReplayRecorder(this.sim, { matchId: '', title: this.serverName, ranked: this.ranked }, deflate);
     this.aim = this.sim.vis ? new AimMonitor(this.sim) : null;
     this.reported.clear();
     this.said = [];
@@ -309,7 +361,7 @@ export class MatchRoom extends Room {
       const aim = this.aim;
       this.sim.onPlayerHit = (a, v, r, k, w) => aim.onHit(a, v, r, k, w);
     }
-    this.ended = false;
+    this.ended = this.settled = false;
     this.savedResult = null;
     if (this.botFill) this.balanceBots();
   }
@@ -328,7 +380,7 @@ export class MatchRoom extends Room {
     if (this.banned.has(user.userId)) throw new Error('Dein Team hat dich aus diesem Match gewählt');
     if (!this.ranked && !this.byUser.has(user.userId)) {
       const humans = [...this.sim.players.values()].filter((p) => !p.bot && p.connected).length;
-      if (humans >= this.maxClients) throw new Error('Server voll');
+      if (humans >= this.maxClients || (this.crew && !freeSeat(this.sim))) throw new Error('Server voll');
     }
     return user;
   }
@@ -356,13 +408,19 @@ export class MatchRoom extends Room {
       }
       if (!team && this.teams5) team = this.pickCasualTeam(auth.group);
       if (team && this.botFill) this.removeBotFrom(team);
-      p = this.sim.addPlayer({ name: auth.name, userId: auth.userId, team, rankLabel: seat ? rankFor(seat.mmr, seat.matches) : undefined });
+      if (this.crew) p = this.takeSeat(auth.userId, auth.name, auth.group)!;
+      else p = this.sim.addPlayer({ name: auth.name, userId: auth.userId, team, rankLabel: seat ? rankFor(seat.mmr, seat.matches) : undefined });
+      if (!p) throw new Error('Server voll'); // Der letzte Platz ging zwischen Anfrage und Beitritt weg
       pid = p.id;
       this.byUser.set(auth.userId, pid);
       if (this.botFill) this.balanceBots();
     }
-    const data: ClientData = { pid: p.id, userId: auth.userId, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer(), group: auth.group?.id ?? this.roster.find((r) => r.userId === auth.userId)?.group };
+    const data: ClientData = { pid: p.id, userId: auth.userId, name: auth.name, heardAt: bytesWritten(client), wire: new SnapWriter(), rosterWire: new RosterWriter(), career: emptyCareer(), group: auth.group?.id ?? this.roster.find((r) => r.userId === auth.userId)?.group };
     this.clientsBy.set(client.sessionId, data);
+    if (this.crew) {
+      this.crowd.join(client.sessionId, Date.now(), auth.group);
+      this.sim.waiting = this.crowd.waiting(Date.now());
+    }
     void this.loadCareer(data);
     void this.loadChatBans();
     if (!this.lobby) c.activeMatches.set(auth.userId, { roomId: this.roomId, mode: this.modeId, ranked: this.ranked });
@@ -371,6 +429,68 @@ export class MatchRoom extends Room {
     client.send(MSG.VOICE_CFG, { ice: iceServers() });
     this.syncVoice();
     void this.updateMeta(true);
+  }
+
+  // ---- Feste Plätze (SPERRSTUNDE, LETZTE SCHICHT)
+
+  private takeSeat(userId: string, name: string, group?: { id: string; size: number }): SimPlayer | null {
+    const mates = group ? [...this.clientsBy.values()].filter((d) => d.group === group.id).map((d) => d.pid) : [];
+    const seat = freeSeat(this.sim, { mates, size: group?.size, together: this.privateRoom });
+    const p = seat && this.sim.sit(seat.id, { name, userId });
+    if (p && !this.early()) this.late.add(userId);
+    // Werkzeuge nach dem Ruf des Kontos; bis das Buch da ist, gilt die Grundausstattung
+    const { mode } = this.sim;
+    if (p && mode instanceof CurfewMode) {
+      mode.setTools(p, toolsAt(1), 0);
+      getContext()
+        .store.books(userId)
+        .then(({ night }) => this.sim.mode === mode && p.userId === userId && mode.setTools(p, toolsAt(levelOf(night.fame).level), night.tool))
+        .catch((e) => console.error('[match] Buch der Nächte konnte nicht geladen werden', e));
+    }
+    return p;
+  }
+
+  /** Nach dem Ergebnis: Zusagen zählen und weiterspielen, sobald alle wollen (1×/s und bei jeder Zusage) */
+  private nextRound() {
+    const now = Date.now();
+    const view = this.crowd.view(now),
+      key = JSON.stringify(view);
+    if (key !== this.againKey) {
+      this.againKey = key;
+      if (view) for (const client of this.clients) if (this.clientsBy.has(client.sessionId)) client.send(MSG.AGAIN, view);
+    }
+    if (!this.settled) return;
+    const who = this.crowd.next(now);
+    if (!who) return;
+    if (!who.length) return void this.disconnect();
+    const mode = this.sim.mode,
+      night = mode instanceof CurfewMode ? (mode.night + 1 + Math.floor(Math.random() * (NIGHTS.length - 1))) % NIGHTS.length : undefined;
+    this.crowd.start(who, now);
+    this.restart(this.sim.map.id, new Set(who), night);
+  }
+
+  /** Noch eine Runde: Läuft schon eine ohne ihn, bekommt der Spieler wieder einen Platz darin */
+  private wantsMore(client: Client, d: ClientData) {
+    if (!this.crew) return;
+    if (this.crowd.again(client.sessionId, Date.now())) return this.nextRound();
+    if (!this.crowd.isOut(client.sessionId)) return;
+    const p = this.takeSeat(d.userId, d.name, d.group ? { id: d.group, size: 1 } : undefined);
+    if (!p) return void client.send(MSG.EVENTS, packEvents([{ e: 'msg', text: 'Gerade ist kein Platz frei', kind: 'warn' }]));
+    this.crowd.back(client.sessionId, Date.now());
+    this.seated(client, d, p);
+  }
+  /** Der Spieler sitzt in einer neuen Runde: alles Alte vergessen und den vollen Stand schicken */
+  private seated(client: Client | undefined, d: ClientData, p: SimPlayer) {
+    d.pid = p.id;
+    d.tally = undefined;
+    d.idleLeft = undefined;
+    this.byUser.set(d.userId, p.id);
+    getContext().activeMatches.set(d.userId, { roomId: this.roomId, mode: this.modeId, ranked: false });
+    this.applyLook(d);
+    d.wire.reset();
+    d.rosterWire.reset();
+    d.voiceKey = undefined;
+    if (client) this.sendInfo(client, p.id);
   }
 
   /** Skins und Rahmen des Spielers setzen – nur, was laut Laufbahn freigeschaltet ist */
@@ -417,7 +537,7 @@ export class MatchRoom extends Room {
     return until > Date.now() ? until : 0;
   }
   private voiceParty(p: SimPlayer | undefined) {
-    return p && { id: p.id, team: p.team, bot: p.bot, connected: p.connected, silenced: !!this.chatBan(p.userId) };
+    return p && { id: p.id, team: p.team, squad: p.squad, bot: p.bot, connected: p.connected, silenced: !!this.chatBan(p.userId) };
   }
 
   /** Sendet jedem Client die erlaubten Sprachpartner, sobald sich die Menge ändert (Teamwechsel, Infektion, Verbindung). */
@@ -472,6 +592,8 @@ export class MatchRoom extends Room {
     d.heardAt = bytesWritten(client);
     d.paused = undefined;
     this.sim.setConnected(d.pid, true);
+    if (d.missed) this.wantsMore(client, d);
+    d.missed = false;
     d.wire.reset();
     d.rosterWire.reset();
     // INFO/Roster schickt der Server auf Anfrage (MSG.RESYNC), sobald der Client den Reconnect abgeschlossen hat –
@@ -482,6 +604,7 @@ export class MatchRoom extends Room {
     const d = this.clientsBy.get(client.sessionId);
     if (!d) return;
     this.clientsBy.delete(client.sessionId);
+    this.crowd.leave(client.sessionId);
     // Benutzer hat schon eine neuere Sitzung → nichts tun
     if ([...this.clientsBy.values()].some((x) => x.userId === d.userId)) return;
     this.sim.setConnected(d.pid, false);
@@ -618,12 +741,12 @@ export class MatchRoom extends Room {
     client.send(MSG.IDLE, { left: show });
   }
 
-  /** Verbundene Mitspieler; in Zombie Escape (Seiten wechseln ständig) alle */
-  private mates(team: Team): (Voter & { name: string; userId: string })[] {
+  /** Verbundene Mitspieler des Teams bzw. Trupps; in Zombie Escape (Seiten wechseln ständig) alle */
+  private mates(me: SimPlayer): (Voter & { name: string; userId: string })[] {
     const out = [];
     for (const d of this.clientsBy.values()) {
       const p = this.sim.players.get(d.pid);
-      if (p && !p.abandoned && p.connected && !d.expelled && (this.modeId === 'zombie' || p.team === team)) out.push({ pid: p.id, name: p.name, userId: d.userId, group: d.group });
+      if (p && !p.bot && !p.abandoned && p.connected && !d.expelled && (this.modeId === 'zombie' || crewmates(p, me))) out.push({ pid: p.id, name: p.name, userId: d.userId, group: d.group });
     }
     return out;
   }
@@ -636,7 +759,7 @@ export class MatchRoom extends Room {
     const me = this.sim.players.get(d.pid);
     if (!me || this.ended || (me.team !== 1 && me.team !== 2)) return;
     if (this.voteOf(me.id)) return no('Es läuft schon eine Abstimmung');
-    const all = this.mates(me.team);
+    const all = this.mates(me);
     const now = Date.now();
     const mode = this.sim.mode instanceof BombMode ? this.sim.mode : null;
     const target = kind === 'kick' ? all.find((x) => x.pid === targetPid && x.pid !== me.id) : undefined;
@@ -875,6 +998,25 @@ export class MatchRoom extends Room {
       const v = this.voteOf(p.id);
       if (v && typeof msg?.yes === 'boolean' && castVote(v, p.id, msg.yes)) this.checkVotes();
     });
+    if (this.crew) {
+      this.onMessage(MSG.READY, (client) => {
+        this.crowd.ready(client.sessionId);
+        this.sim.waiting = this.crowd.waiting(Date.now());
+      });
+      this.onMessage(MSG.AGAIN, (client) => {
+        const d = this.heard(client);
+        if (d && c.chatLimiter.take(`again:${client.sessionId}`, 0.25)) this.wantsMore(client, d);
+      });
+      this.onMessage(MSG.SHIFT, (client, msg: ShiftWish) => {
+        const d = this.clientsBy.get(client.sessionId),
+          { mode } = this.sim;
+        if (!d || !(mode instanceof ShiftMode) || !c.chatLimiter.take(`shift:${client.sessionId}`, 0.25)) return;
+        this.present(d);
+        if (typeof msg?.pick === 'number') mode.choose(d.pid, msg.pick);
+        else if (typeof msg?.vote === 'number') mode.ballot(d.pid, msg.vote);
+        else if (msg?.ready === true) mode.setReady(d.pid);
+      });
+    }
     this.onMessage(MSG.RESYNC, (client) => {
       const d = this.heard(client);
       if (d) this.resync(client, d);
@@ -963,21 +1105,32 @@ export class MatchRoom extends Room {
       const byTeam = new Map<Team, RosterEntry[]>();
       for (const client of this.clients) {
         const d = this.clientsBy.get(client.sessionId);
-        if (!d || !this.listening(client, d)) continue;
+        if (this.crowd.stale(client.sessionId, wall)) client.leave(CloseCode.CONSENTED, 'Zu lange untätig');
+        if (!d || this.crowd.isOut(client.sessionId) || !this.listening(client, d)) continue;
         const team: Team = this.sim.players.get(d.pid)?.team ?? 0;
         let r = byTeam.get(team);
         if (!r) byTeam.set(team, (r = this.sim.roster(team)));
         const w = d.rosterWire.write(r);
         if (w) client.send(MSG.ROSTER, w);
         this.checkIdle(client, d);
+        if (this.sim.mode instanceof CurfewMode && !this.ended) {
+          const t = this.sim.mode.stats(d.pid),
+            key = JSON.stringify(t);
+          if (key !== d.tally) client.send(MSG.TALLY, t);
+          d.tally = key;
+        }
+      }
+      if (this.crew) {
+        this.sim.waiting = this.crowd.waiting(wall);
+        if (this.ended) this.nextRound();
       }
       if (this.votes.length) this.checkVotes();
     }
     this.failing = 0;
     if (wall - this.metaAt > 2000) void this.updateMeta();
     if (this.ranked && !this.noShowChecked && wall - this.createdAt > getContext().noShowSec * 1000) void this.checkNoShows();
-    if (this.ended && wall - this.endedAt > (this.modeId === 'zombie' ? 15000 : 25000)) {
-      if (this.modeId === 'zombie' && this.clients.length > 0) this.rotateMap();
+    if (this.ended && !this.crew && wall - this.endedAt > (this.modeId === 'zombie' ? 15000 : 25000)) {
+      if (this.modeId === 'zombie' && this.clients.length > 0) this.restart(this.rotationMaps[(this.rotationMaps.indexOf(this.sim.map.id) + 1) % this.rotationMaps.length]);
       else void this.disconnect();
     }
   }
@@ -988,7 +1141,7 @@ export class MatchRoom extends Room {
     this.rec?.capture(events, shared);
     for (const client of this.clients) {
       const d = this.clientsBy.get(client.sessionId);
-      if (!d || !this.listening(client, d)) continue;
+      if (!d || this.crowd.isOut(client.sessionId) || !this.listening(client, d)) continue;
       const me = this.sim.players.get(d.pid);
       if (events.length) {
         const mine = events.filter((e) => eventVisibleTo(e, me, this.sim.players, this.sim.vis));
@@ -1029,22 +1182,38 @@ export class MatchRoom extends Room {
       score: r.score,
       ranked: this.ranked,
       version: GAME.version,
+      ...this.seatMeta(),
     };
     getContext().metrics.setPlayers(this.roomId, meta.humans, meta.bots);
     await this.setMetadata(meta);
+  }
+
+  /** Lohnt es sich noch einzusteigen? SPERRSTUNDE bis zum Stromausfall, LETZTE SCHICHT bis Welle 4 */
+  private early() {
+    const { mode } = this.sim;
+    return mode instanceof CurfewMode ? mode.stage <= 1 : mode instanceof ShiftMode && mode.st !== 'evac' && mode.st !== 'end' && mode.wave <= 4;
+  }
+  private seatMeta(): Pick<ServerMeta, 'open' | 'fit' | 'tier'> {
+    if (!this.crew) return {};
+    const free = [0, 0, 0, 0];
+    for (const p of this.sim.players.values()) if (p.bot && !p.away) free[p.squad ?? 0]++;
+    return { open: this.ended || this.early(), fit: Math.max(...free), ...(this.modeId === 'shift' && { tier: this.tier }) };
   }
 
   // ------------------------------------------------------------------ Matchende
 
   private buildResult(winner: Team): MatchResult {
     const r = this.sim.mode.roundInfo(null);
+    const { mode } = this.sim;
     return {
+      ...(mode instanceof CurfewMode && mode.result && { curfew: mode.result }),
+      ...(mode instanceof ShiftMode && mode.result && { shift: mode.result }),
       matchId: this.matchId,
       mode: this.modeId,
       ranked: this.ranked,
       mapId: this.sim.map.id,
       winner,
-      score: r.score,
+      score: mode instanceof ShiftMode ? [mode.wave, SHIFT.waves] : r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.createdAt) / 1000),
       players: [...this.sim.players.values()]
@@ -1072,7 +1241,10 @@ export class MatchRoom extends Room {
     if (this.ended) return;
     this.ended = true;
     this.endedAt = Date.now();
+    this.crowd.end(this.endedAt);
+    this.againKey = '';
     const c = getContext();
+    const { sim } = this;
     const result = this.buildResult(winner);
     this.savedResult = result;
     // Benutzer-IDs gehen niemanden etwas an, auch nicht in der Aufzeichnung
@@ -1109,7 +1281,7 @@ export class MatchRoom extends Room {
     }
     for (const p of result.players) {
       const e = extra.get(p.id);
-      if (e) e.supply = supplyGain({ durationSec: result.durationSec, won: winner !== 0 && p.team === winner, kills: p.kills, mvps: p.mvps, abandoned: p.abandoned });
+      if (e) e.supply = supplyGain({ durationSec: result.durationSec, won: matchWon(result, p), kills: p.kills, mvps: p.mvps, abandoned: p.abandoned });
     }
     const log = { serverName: this.serverName, rounds: result.rounds };
     const saved = await persist(() => c.store.saveMatch(result, extra, log), c.saveRetry.quick);
@@ -1122,6 +1294,7 @@ export class MatchRoom extends Room {
         });
     // Das Ergebnis wartet nicht auf die Aufzeichnung
     Promise.all([replay, later]).then(([f, ok]) => (f && ok ? c.store.saveReplay(result.matchId, f) : undefined)).catch((e: unknown) => console.error('[match] Aufzeichnung konnte nicht gespeichert werden', e));
+    const books = this.crew ? await this.settle(result, sim) : new Map<ClientData, Settled>();
     const fresh = new Map<ClientData, string[]>();
     const bags = new Map<ClientData, Supply>();
     if (saved)
@@ -1136,7 +1309,7 @@ export class MatchRoom extends Room {
       if (!d) continue;
       // Verstecktes MMR: nur Rang und Richtung werden übertragen, nicht der Zahlenwert.
       const supply = bags.get(d);
-      client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [], ...(supply && { supply, gain: extra.get(d.pid)?.supply ?? 0 }) });
+      client.send(MSG.RESULT, { result: open, you: d.pid, saved, ...personal.get(d.pid), unlocks: fresh.get(d) ?? [], ...(supply && { supply, gain: extra.get(d.pid)?.supply ?? 0 }), ...books.get(d), ...(this.late.has(d.userId) && { late: true }) });
     }
     for (const p of result.players) if (p.userId) this.forgetMatch(p.userId);
     // Aim-Analyse: auffällige Werte als automatische Meldung zur manuellen Prüfung speichern (keine Sperre)
@@ -1147,37 +1320,64 @@ export class MatchRoom extends Room {
         console.error('[report] automatische Meldung fehlgeschlagen', e);
       }
     }
-    if (!this.ranked && this.modeId !== 'zombie') await this.lock();
+    this.settled = true;
+    if (!this.ranked && !this.crew && this.modeId !== 'zombie') await this.lock();
   }
 
-  private rotateMap() {
-    const cur = this.rotationMaps.indexOf(this.sim.map.id);
-    const next = this.rotationMaps[(cur + 1) % this.rotationMaps.length];
-    const humans = [...this.clientsBy.entries()];
+  /** SPERRSTUNDE, LETZTE SCHICHT: Ruf, Aufträge und Kistenmarken auf die Konten derer buchen, die bis zum Schluss dabei waren */
+  private async settle(result: MatchResult, sim: Simulation) {
+    const { store } = getContext(),
+      { mode } = sim,
+      out = new Map<ClientData, Settled>();
+    await Promise.all(
+      [...this.clientsBy.values()].map(async (d) => {
+        const p = sim.players.get(d.pid);
+        if (!p || p.bot || this.late.has(d.userId) || this.byUser.get(d.userId) !== d.pid) return;
+        let s: Settle | null = null;
+        if (mode instanceof CurfewMode && result.curfew) s = { mode: 'curfew', res: result.curfew, id: d.pid, stats: { ...mode.stats(d.pid) }, tool: mode.loot(d.pid).tool };
+        else if (mode instanceof ShiftMode && result.shift) s = { mode: 'shift', res: result.shift, id: d.pid, up: mode.roundInfo(p).sf!.up };
+        if (!s) return;
+        try {
+          const r = await store.settle(d.userId, result.matchId, s);
+          if (r) out.set(d, r);
+        } catch (e) {
+          console.error('[match] Fortschritt konnte nicht gespeichert werden', e);
+        }
+      }),
+    );
+    return out;
+  }
+
+  /** Neue Runde im selben Raum: Zombie Escape auf der nächsten Map, SPERRSTUNDE und LETZTE SCHICHT mit allen, die weiterspielen */
+  private restart(mapId: string, only?: Set<string>, night?: number) {
     const names = new Map<string, string>();
-    for (const [, d] of humans) {
-      const p = this.sim.players.get(d.pid);
-      if (p) names.set(d.userId, p.name);
-    }
-    this.createSim(next);
+    for (const d of this.clientsBy.values()) names.set(d.userId, this.sim.players.get(d.pid)?.name ?? d.name);
+    this.createSim(mapId, undefined, night);
+    this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
+    this.createdAt = Date.now();
     this.votes = [];
     this.byUser.clear();
+    this.late.clear();
     // Frei gehaltene Plätze gehören zur alten Runde; wer jetzt zurückkommt, steigt neu ein
     for (const uid of [...this.held.keys()]) {
       this.releaseSeat(uid);
       this.forgetMatch(uid);
     }
-    for (const [sid, d] of humans) {
-      const p = this.sim.addPlayer({ name: names.get(d.userId) ?? 'Spieler', userId: d.userId });
-      d.pid = p.id;
-      this.byUser.set(d.userId, p.id);
-      getContext().activeMatches.set(d.userId, { roomId: this.roomId, mode: this.modeId, ranked: false });
-      const client = this.clients.get(sid);
-      if (client) this.sendInfo(client, p.id);
+    const all = [...this.clientsBy].filter(([sid]) => !only || only.has(sid)),
+      size = (d: ClientData) => (d.group ? all.filter(([, x]) => x.group === d.group).length : 1);
+    for (const [sid, d] of this.clientsBy)
+      if (only && !only.has(sid)) {
+        d.pid = 0;
+        d.missed = d.droppedAt !== undefined;
+      }
+    // Gruppen zuerst, solange noch ganze Trupps frei sind
+    for (const [sid, d] of all.sort((a, b) => size(b[1]) - size(a[1]))) {
+      const name = names.get(d.userId)!;
+      const p = this.crew ? this.takeSeat(d.userId, name, d.group ? { id: d.group, size: size(d) } : undefined) : this.sim.addPlayer({ name, userId: d.userId });
+      if (p) this.seated(this.clients.get(sid), d, p);
+      else d.pid = 0;
     }
     if (this.botFill) this.balanceBots();
-    this.matchId = `${this.modeId}-${this.roomId}-${Date.now().toString(36)}`;
-    this.createdAt = Date.now();
     void this.updateMeta(true);
   }
 
@@ -1208,6 +1408,12 @@ export class ArmsRaceRoom extends MatchRoom {
 }
 export class ZombieRoom extends MatchRoom {
   protected override modeId: ModeId = 'zombie';
+}
+export class CurfewRoom extends MatchRoom {
+  protected override modeId: ModeId = 'curfew';
+}
+export class ShiftRoom extends MatchRoom {
+  protected override modeId: ModeId = 'shift';
 }
 export class RankedRoom extends MatchRoom {
   protected override modeId: ModeId = 'competitive';

@@ -36,6 +36,20 @@ export const VISIBILITY = {
   audibleSec: 0.5,
 } as const;
 
+/**
+ * Stehen beide auf derselben Seite? Mit Trupps (SPERRSTUNDE) zählt unter Menschen nur der eigene, und wer infiziert wurde,
+ * gehört weiter dazu; Infizierte tun einander nichts.
+ */
+export function allied(a: Pick<SimPlayer, 'team' | 'squad'>, b: Pick<SimPlayer, 'team' | 'squad'>): boolean {
+  if (a.squad === undefined || b.squad === undefined) return a.team === b.team;
+  return a.squad === b.squad || (a.team === 2 && b.team === 2);
+}
+
+/** Wer hört Teamchat, Funk und Sprache mit? Mit Trupps nur der eigene, auch wenn jemand davon infiziert ist. */
+export function crewmates(a: Pick<SimPlayer, 'team' | 'squad'>, b: Pick<SimPlayer, 'team' | 'squad'>): boolean {
+  return a.squad === undefined || b.squad === undefined ? a.team === b.team : a.squad === b.squad;
+}
+
 export interface VisibilitySource {
   readonly players: Map<number, SimPlayer>;
   readonly world: CollisionWorld;
@@ -49,8 +63,8 @@ export class VisibilityFilter {
   private seen = new Map<number, number>();
   /** Zeitpunkt des letzten hörbaren Geräuschs je Spieler (Schritt/Sprung/Landung) und Reichweite */
   private noise = new Map<number, { t: number; range: number }>();
-  /** Ergebnis des letzten update(): je Team die Menge der gegnerischen IDs, die übertragen werden dürfen */
-  private allowed: Record<1 | 2, Set<number>> = { 1: new Set(), 2: new Set() };
+  /** Ergebnis des letzten update(): je Spieler die Gegner, die er übertragen bekommt (was die eigene Seite sieht oder hört) */
+  private allowed = new Map<number, Set<number>>();
   /** je Spieler die Gegner, die er selbst (nicht nur sein Team) gerade sieht – für die Aim-Analyse */
   private own = new Map<number, Set<number>>();
   /** Zahl der Sichtlinien-Prüfungen im letzten update() (Messung/Tests) */
@@ -68,40 +82,47 @@ export class VisibilityFilter {
   update() {
     const { players, time } = this.src;
     this.rays = 0;
-    const alive = [...players.values()].filter((p) => p.alive && (p.team === 1 || p.team === 2));
-    const allowed: Record<1 | 2, Set<number>> = { 1: new Set(), 2: new Set() };
+    const alive = [...players.values()].filter((p) => p.alive && !p.safe && (p.team === 1 || p.team === 2));
+    // Übertragen wird nur an Menschen: Was reine Bot-Trupps sehen, braucht niemand (spart bei zwölf Leuten in vier Trupps viel)
+    const people = [...players.values()].filter((p) => !p.bot || p.squad === undefined),
+      eyes = alive.filter((v) => people.some((p) => allied(p, v)));
     this.own.clear();
-    for (const v of alive) {
+    /** Was dieser Spieler selbst sieht oder hört */
+    const found = new Map<number, Set<number>>();
+    for (const v of eyes) {
       const mine = new Set<number>();
       this.own.set(v.id, mine);
       for (const t of alive) {
-        if (t.team === v.team) continue;
+        if (allied(v, t)) continue;
         const key = v.id * 65536 + t.id;
         let vis = this.canSee(v, t);
         if (vis) this.seen.set(key, time);
         else if (time - (this.seen.get(key) ?? -1e9) <= VISIBILITY.holdSec) vis = true;
-        if (vis) {
-          mine.add(t.id);
-          allowed[v.team as 1 | 2].add(t.id);
-        }
+        if (vis) mine.add(t.id);
       }
+      found.set(v.id, new Set(mine));
     }
-    // Hörbare Gegner: für das ganze gegnerische Team, wenn irgendein lebendes Mitglied in Hörweite ist
     for (const t of alive) {
       const n = this.noise.get(t.id);
       if (!n || time - n.t > VISIBILITY.audibleSec) continue;
-      const other = (t.team === 1 ? 2 : 1) as 1 | 2;
-      if (allowed[other].has(t.id)) continue;
-      for (const v of alive) {
-        if (v.team !== other) continue;
+      for (const v of eyes) {
+        if (allied(v, t)) continue;
         const d = Math.hypot(v.move.pos.x - t.move.pos.x, v.move.pos.y - t.move.pos.y, v.move.pos.z - t.move.pos.z);
-        if (d <= n.range) {
-          allowed[other].add(t.id);
-          break;
-        }
+        if (d <= n.range) found.get(v.id)!.add(t.id);
       }
     }
-    this.allowed = allowed;
+    // Die ganze Seite teilt, was einer von ihr sieht oder hört. Spieler derselben Seite haben dasselbe Ergebnis
+    this.allowed.clear();
+    const sides = new Map<number, Set<number>>();
+    for (const p of people) {
+      const side = p.squad === undefined ? p.team : 10 + p.squad * 2 + (p.team === 2 ? 1 : 0);
+      let all = sides.get(side);
+      if (!all) {
+        sides.set(side, (all = new Set()));
+        for (const v of eyes) if (allied(p, v)) for (const id of found.get(v.id)!) all.add(id);
+      }
+      this.allowed.set(p.id, all);
+    }
     // alte Einträge aufräumen
     if (this.seen.size > 4096) for (const [k, t] of this.seen) if (time - t > 5) this.seen.delete(k);
   }
@@ -110,9 +131,9 @@ export class VisibilityFilter {
   allows(viewer: SimPlayer | undefined, target: SimPlayer): boolean {
     if (!viewer) return false;
     if (viewer.team !== 1 && viewer.team !== 2) return true; // Zuschauer (nur Unranked)
-    if (target.team === viewer.team || target.team === 0) return true;
-    if (!target.alive) return true; // Tote verraten nichts mehr
-    return this.allowed[viewer.team as 1 | 2].has(target.id);
+    if (target.team === 0 || allied(viewer, target)) return true;
+    if (!target.alive || target.safe) return true; // Tote und Leute im Zug verraten nichts mehr
+    return this.allowed.get(viewer.id)?.has(target.id) ?? false;
   }
 
   /** Sieht `viewer` selbst (nicht sein Team) gerade `target`? Für die Aim-Analyse. */

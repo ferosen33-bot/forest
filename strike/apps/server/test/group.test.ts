@@ -170,6 +170,27 @@ describe('Gruppe', () => {
     await leaveAll(g);
   });
 
+  it('LETZTE SCHICHT: geschlossene Runde nur für die Gruppe, der Rest sind Bots; die Stufe muss der Leiter offen haben', async () => {
+    const [a, b] = [await user('Boss', true), await user('Hand', true)];
+    const g = await party(a, b);
+    g[0].room.send('open', { mode: 'shift', tier: 2, closed: true });
+    await until(() => g[0].notes.some((t) => /verschlossen/.test(t)), 5000, 'Stufe verschlossen');
+    g[0].room.send('open', { mode: 'shift', closed: true });
+    await until(() => g.every((x) => x.match.length && x.roster?.length), 10_000, 'beide im Match');
+    expect(g[0].match[0].roomId).toBe(g[1].match[0].roomId);
+    await until(() => g[0].roster!.filter((e) => !e.bot).length === 2, 5000, 'beide sitzen');
+    expect(g[0].roster!.map((e) => e.name).filter((x) => !x.startsWith('BOT ')).sort()).toEqual([a.name, b.name].sort());
+    expect(g[0].roster).toHaveLength(4);
+    // Die Suche eines Fremden führt nicht hierher
+    const c = await user('Extern', true);
+    const r = await fetch(`${URL}/api/play`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.token}` }, body: JSON.stringify({ mode: 'shift' }) });
+    const { reservation } = (await r.json()) as { reservation: any };
+    const own = await sdk(c.token).consumeSeatReservation(reservation);
+    expect(own.roomId).not.toBe(g[0].match[0].roomId);
+    await own.leave(true);
+    await leaveAll(g);
+  }, 30_000);
+
   it('Ranked: Gruppe gegen zwei Einzelspieler, die Gruppe bleibt zusammen', async () => {
     const us = await Promise.all([user('Rot'), user('Blau'), user('Solo'), user('Mono')]);
     const g = await party(us[0], us[1]);

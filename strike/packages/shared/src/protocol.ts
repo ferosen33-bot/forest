@@ -59,6 +59,8 @@ export interface RoundInfo {
   buyTimeLeft?: number;
   /** In dieser Runde gekauft und noch unbenutzt: kann in der Kaufzeit zurückgegeben werden */
   refund?: string[];
+  /** So viele Mitspieler laden noch: Die Vorbereitung wartet auf sie (SPERRSTUNDE, LETZTE SCHICHT) */
+  wait?: number;
   winner?: Team;
   reason?: string;
   halftimeIn?: number;
@@ -609,6 +611,14 @@ export const MSG = {
   IDLE: 'id',
   /** Client → Server, nur auf der Basis: { to: Station } Schnellreise oder { emote: EmoteId } Geste */
   HUB: 'hb',
+  /** Client → Server: Karte ist geladen, es kann losgehen (die Vorbereitung wartet darauf, siehe sim/crowd.ts) */
+  READY: 'rd',
+  /** LETZTE SCHICHT, Client → Server: ShiftWish (Karte, Stimme oder bereit) */
+  SHIFT: 'sw',
+  /** SPERRSTUNDE, Server → Client: NightStats des Empfängers, wenn sie sich geändert haben (Fortschritt der Aufträge) */
+  TALLY: 'ty',
+  /** Client → Server nach dem Ergebnis: noch eine Runde · Server → Client: AgainState */
+  AGAIN: 'ag',
 } as const;
 
 /** Wunsch an die Basis (siehe HubMode) */

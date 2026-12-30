@@ -9,8 +9,10 @@ import { HttpError, RateLimiter, publicUser } from './auth';
 import { initContext, type ServerContext } from './ctx';
 import { backupState } from './backup';
 import { ErrorLog } from './errors';
+import { bookEdit } from './books';
 import { legalInfo } from './legal';
 import { ProcessUsage } from './metrics';
+import { findMatch, openMode, reserve } from './play';
 import { WorkerPool } from './pool';
 import { roomServer } from './rooms';
 import type { ServerMeta } from './rooms/MatchRoom';
@@ -248,7 +250,32 @@ export function createGameServer(o: GameServerOptions) {
             // Laufbahn für Freischaltungen (Skins, Emblem-Rahmen)
             career: await ctx.store.career(u.id),
             supply: (await ctx.store.inventory(u.id)).supply,
+            // Fortschritt in SPERRSTUNDE und LETZTE SCHICHT
+            books: await ctx.store.books(u.id),
           });
+        }),
+      );
+      // Auftrag tauschen, Werkzeug oder Schichtstufe wählen
+      app.post(
+        '/api/books',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          const e = bookEdit(req.body);
+          if (!e) throw new HttpError(400, 'Ungültige Änderung');
+          res.json({ books: await ctx.store.editBooks(u.id, e) });
+        }),
+      );
+      // Sofort spielen: passendes Match suchen oder öffnen und den Platz darin zusagen
+      app.post(
+        '/api/play',
+        wrap(async (req, res) => {
+          const u = await requireUser(req);
+          const mode = openMode(req.body?.mode);
+          if (!mode) throw new HttpError(400, 'Unbekannter Modus');
+          if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Du bist noch in einem Match');
+          const room = await findMatch(mode, [u.id], req.body);
+          if (typeof room === 'string') throw new HttpError(409, room);
+          res.json({ reservation: await reserve(room, { userId: u.id, name: u.name, guest: u.guest }) });
         }),
       );
       // Kisten: gezogen wird hier, der Client zeigt nur das Ergebnis
@@ -477,7 +504,7 @@ export function createGameServer(o: GameServerOptions) {
       app.get(
         '/api/servers',
         wrap(async (req, res) => {
-          const mode = ['casual', 'deathmatch', 'armsrace'].find((m) => m === req.query.mode) ?? 'zombie';
+          const mode = openMode(req.query.mode) ?? 'zombie';
           const rooms = await matchMaker.query({ name: mode });
           res.setHeader('Cache-Control', 'no-store');
           res.json({
@@ -485,7 +512,7 @@ export function createGameServer(o: GameServerOptions) {
               .filter((r) => !r.private && r.metadata)
               .map((r) => {
                 const m = r.metadata as ServerMeta;
-                return { roomId: r.roomId, name: m.name, mapId: m.mapId, mapName: mapName(m.mapId), humans: m.humans, bots: m.bots, max: m.max, phase: m.phase, score: m.score, locked: !!r.locked };
+                return { roomId: r.roomId, name: m.name, mapId: m.mapId, mapName: mapName(m.mapId), humans: m.humans, bots: m.bots, max: m.max, phase: m.phase, score: m.score, locked: !!r.locked, tier: m.tier };
               }),
           });
         }),

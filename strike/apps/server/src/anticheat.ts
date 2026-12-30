@@ -1,4 +1,4 @@
-import type { HitRegion, SimPlayer, Simulation } from '@strike/shared';
+import { allied, type HitRegion, type SimPlayer, type Simulation } from '@strike/shared';
 
 /**
  * Aim-Analyse (serverseitig, nur Statistik).
@@ -104,7 +104,7 @@ export class AimMonitor {
       }
       if (!vis) continue;
       for (const e of this.sim.players.values()) {
-        if (e.team === p.team || !e.alive || (e.team !== 1 && e.team !== 2)) continue;
+        if (allied(e, p) || !e.alive || e.safe || (e.team !== 1 && e.team !== 2)) continue;
         // Reaktionszeit startet erst, wenn der Gegner wirklich zu sehen ist: im Blickfeld (±50°) und mit
         // direkter Sichtlinie auf Kopf oder Brust – nicht schon beim großzügigen Übertragen
         const shown = vis.seesDirectly(p.id, e.id) && this.inView(p, e);
@@ -141,7 +141,7 @@ export class AimMonitor {
   /** Treffer eines Spielers auf einen anderen (aus Simulation.onPlayerHit). */
   onHit(attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon = '') {
     // nur Schusswaffen: Granaten, Messer, Fall-/Bombenschaden sagen nichts über das Zielen
-    if (attacker.team === victim.team || weapon === 'frag' || weapon === 'fire' || weapon === 'knife' || weapon === 'claws') return;
+    if (allied(attacker, victim) || weapon === 'frag' || weapon === 'fire' || weapon === 'knife' || weapon === 'claws') return;
     const t = this.track(attacker);
     if (!t) return;
     const now = this.sim.time;

@@ -313,7 +313,9 @@ export class ShiftMode implements GameMode {
     this.crew.set(p.id, c);
     if (this.st === 'prep' || this.st === 'rest') this.deal(p, c, 'calm', 3);
     this.sim.spawnPlayer(p);
-    if (!p.alive) return;
+    if (p.alive) this.gear(p, c);
+  }
+  private gear(p: SimPlayer, c: Crew) {
     p.gun = newGunState();
     giveWeapon(p.gun, 'knife');
     giveWeapon(p.gun, 'p9');
@@ -325,6 +327,26 @@ export class ShiftMode implements GameMode {
   }
   onLeave(p: SimPlayer) {
     this.crew.delete(p.id);
+  }
+  /** Neuer Mensch auf dem Platz eines Bots: Waffen, Geld und Verbesserungen bleiben. Vor der ersten Welle fängt er frisch an. */
+  onSeat(p: SimPlayer, who: 'new' | 'back' | 'bot') {
+    const c = this.crew.get(p.id);
+    if (!c) return;
+    c.act = null;
+    this.goals.delete(p.id);
+    if (who === 'bot') {
+      c.thinkAt = this.sim.time + 1;
+      return;
+    }
+    if (who === 'back') return;
+    this.horde.dealt.delete(p.id);
+    c.kills = c.raised = c.downs = 0;
+    c.vote = -1;
+    c.ready = false;
+    if (this.st === 'prep') {
+      p.maxHp = 100;
+      this.onJoin(p);
+    } else if (c.pick < 0 && c.offer.length) this.sound('beep', p.move.pos, p.id);
   }
 
   /** Verbesserungen auf Waffe, Leben und Tempo übertragen */
@@ -859,6 +881,8 @@ export class ShiftMode implements GameMode {
   }
 
   private rest(now: number) {
+    const waiting = this.st === 'prep' && this.sim.waiting > 0;
+    if (waiting) this.stageEnd += TICK_DT;
     let humans = 0,
       ready = 0;
     for (const p of this.sim.players.values()) {
@@ -875,7 +899,7 @@ export class ShiftMode implements GameMode {
       humans++;
       if (c.ready) ready++;
     }
-    if (humans && ready === humans && this.stageEnd - now > SHIFT.hurry) this.stageEnd = now + SHIFT.hurry;
+    if (humans && ready === humans && !waiting && this.stageEnd - now > SHIFT.hurry) this.stageEnd = now + SHIFT.hurry;
     if (now < this.stageEnd) return;
     for (const [id, c] of this.crew) if (c.pick < 0 && c.offer.length) this.choose(id, this.taste(c));
     this.begin(this.wave + 1);
@@ -1775,6 +1799,7 @@ export class ShiftMode implements GameMode {
       score: [0, 0],
       objective: { label, progress: this.wave / SHIFT.waves, timer: 0, stage: this.wave, stages: SHIFT.waves },
       bomb: evac ? { state: 5, x: pad.pos.x, y: pad.pos.y + 1.6, z: pad.pos.z, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 } : undefined,
+      ...(this.st === 'prep' && this.sim.waiting > 0 ? { wait: this.sim.waiting } : null),
       canBuy: !!p && this.canBuy(p),
       sf: this.info(p),
       winner: this.result ? (this.result.win ? 1 : 2) : undefined,

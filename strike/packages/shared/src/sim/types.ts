@@ -129,6 +129,8 @@ export interface SimPlayer {
   light?: boolean;
   /** Sitzt im Zug: unangreifbar, unsichtbar für Gegner, der Modus führt die Position */
   safe?: boolean;
+  /** Feste Plätze (seats.ts): Ein Bot vertritt diesen Menschen, solange er getrennt ist; der Platz bleibt ihm */
+  away?: Pick<SimPlayer, 'name' | 'userId' | 'skins' | 'frame' | 'wear' | 'lookWish'>;
   brain?: unknown;
 }
 
@@ -162,6 +164,8 @@ export interface GameMode {
   update(dt: number): void;
   onJoin(p: SimPlayer): void;
   onLeave(p: SimPlayer): void;
+  /** Feste Plätze: Ein neuer Mensch sitzt hier (`new`), derselbe ist zurück (`back`), oder ein Bot spielt weiter (`bot`) */
+  onSeat?(p: SimPlayer, who: 'new' | 'back' | 'bot'): void;
   canMove(p: SimPlayer): boolean;
   canFire(p: SimPlayer): boolean;
   canBuy(p: SimPlayer): boolean;

@@ -40,10 +40,11 @@ import { ZombieMode } from './modes/ZombieMode';
 import { CurfewMode } from './modes/CurfewMode';
 import { ShiftMode } from './modes/ShiftMode';
 import { BotBrain } from './bots';
+import { isSeatMode } from './seats';
 import { DROPS, WeaponDrops } from './drops';
 import { giveWeapon, selectBest } from '../gunplay';
 import { Radio } from './radio';
-import { VISIBILITY, VisibilityFilter } from './visibility';
+import { allied, VISIBILITY, VisibilityFilter } from './visibility';
 import { newStats, type GameMode, type SimOptions, type SimPlayer } from './types';
 
 export interface Smoke {
@@ -125,7 +126,7 @@ export class Simulation {
   onMatchEnd?: (winner: Team) => void;
   /** Treffer Spieler → Spieler (Server: Aim-Analyse). */
   onPlayerHit?: (attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon: string, wallbang: boolean) => void;
-  /** Sichtbarkeitsfilter (nur Server, Bombenmodi) – siehe visibility.ts */
+  /** Sichtbarkeitsfilter (nur Server; Bombenmodi, Deathmatch, SPERRSTUNDE) – siehe visibility.ts */
   readonly vis: VisibilityFilter | null;
   /** Waffen am Boden (nur Bombenmodi) – siehe drops.ts */
   readonly drops: WeaponDrops | null;
@@ -133,6 +134,9 @@ export class Simulation {
   readonly glass: GlassPanes;
   /** Schotts und Bewässerung (nur Maps, die welche haben) */
   readonly controls: Controls;
+
+  /** So viele Mitspieler laden noch oder sind unterwegs: Die Vorbereitung in SPERRSTUNDE und LETZTE SCHICHT wartet auf sie */
+  waiting = 0;
 
   /** Startwert dieses Matches (für Entscheidungen, die je Runde gleich bleiben, aber je Match verschieden sein sollen) */
   readonly seed: number;
@@ -157,7 +161,7 @@ export class Simulation {
     else if (opts.mode === 'practice' && this.map.mode === 'training') this.mode = new PracticeMode(this);
     else if (isFragMode(opts.mode)) this.mode = new FragMode(this, opts.mode, opts.fragLimit);
     else this.mode = new BombMode(this, opts);
-    this.vis = opts.visibilityFilter && (this.mode instanceof BombMode || this.mode instanceof FragMode) ? new VisibilityFilter(this) : null;
+    this.vis = opts.visibilityFilter && (this.mode instanceof BombMode || this.mode instanceof FragMode || this.mode instanceof CurfewMode) ? new VisibilityFilter(this) : null;
     const bomb = this.mode instanceof BombMode ? this.mode : null;
     this.drops = bomb && new WeaponDrops(this, () => (bomb.phase === 'warmup' ? DROPS.warmupLife : Infinity));
     this.mode.start();
@@ -276,16 +280,73 @@ export class Simulation {
     p.look = want;
   }
 
+  private botName() {
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    return `BOT ${BOT_NAMES.find((n) => !used.has(`BOT ${n}`)) ?? this.nextId}`;
+  }
   /** Bots ausdrücklich als Bots hinzufügen (Name mit Präfix „BOT“). */
   addBot(team: Team, skill = this.opts.botSkill ?? 0.5) {
-    const used = new Set([...this.players.values()].map((p) => p.name));
-    const base = BOT_NAMES.find((n) => !used.has(`BOT ${n}`)) ?? `${this.nextId}`;
-    return this.addPlayer({ name: `BOT ${base}`, bot: true, skill, team });
+    return this.addPlayer({ name: this.botName(), bot: true, skill, team });
+  }
+
+  // ---- Feste Plätze (seats.ts)
+
+  /** Ein Mensch übernimmt den Platz eines Bots: Ort, Waffen, Beute und Verbesserungen bleiben, die Statistik beginnt neu. */
+  sit(id: number, o: { name: string; userId?: string }): SimPlayer | null {
+    const p = this.players.get(id);
+    if (!p || !p.bot || p.away) return null;
+    p.name = o.name.slice(0, 24);
+    p.userId = o.userId;
+    p.stats = newStats();
+    p.bought = [];
+    p.dealt.clear();
+    p.roundDamage.clear();
+    this.human(p, 'new');
+    return p;
+  }
+  private human(p: SimPlayer, who: 'new' | 'back') {
+    p.bot = false;
+    p.brain = undefined;
+    p.connected = true;
+    this.fresh(p);
+    // Der Browser übernimmt Ort und Blick wie bei einem Einstieg
+    p.spawnCount = (p.spawnCount ?? 0) + 1;
+    p.spawnAim = { yaw: p.yaw, pitch: p.pitch };
+    this.mode.onSeat?.(p, who);
+  }
+  /** Ein Bot spielt auf diesem Platz weiter. Mit `hold` bleibt der Platz dem Menschen, bis er zurück ist. */
+  private standIn(p: SimPlayer, hold: boolean) {
+    if (!p.bot) {
+      const { name, userId, skins, frame, wear, lookWish } = p;
+      p.away = { name, userId, skins, frame, wear, lookWish };
+      p.bot = true;
+      p.name = this.botName();
+      p.userId = p.skins = p.frame = p.wear = p.lookWish = undefined;
+      p.ping = 0;
+      p.brain = new BotBrain(this, p);
+      if (p.alive) (p.brain as BotBrain).onSpawn();
+      this.fresh(p);
+      this.mode.onSeat?.(p, 'bot');
+      this.msg(hold ? `${name} hat die Verbindung verloren, ${p.name} vertritt den Platz` : `${name} ist gegangen, ${p.name} übernimmt`, 'warn');
+    }
+    if (!hold) p.away = undefined;
+  }
+  private fresh(p: SimPlayer) {
+    p.queue.length = 0;
+    p.lastSeq = -1;
+    p.tokens = GAME.maxCmdBurst;
+    p.lastButtons = 0;
+    p.idle = p.turns = 0;
+    p.acted = false;
+    p.face = undefined;
+    p.action = null;
+    p.gun.zoom = -1;
   }
 
   removePlayer(id: number) {
     const p = this.players.get(id);
     if (!p) return;
+    if (isSeatMode(this.opts.mode)) return this.standIn(p, false);
     this.mode.onLeave(p);
     if (p.alive) this.killPlayer(p, null, 'disconnect', false, false, true);
     this.players.delete(id);
@@ -294,10 +355,21 @@ export class Simulation {
   /**
    * Verbindungsstatus (Server): Getrennte Spieler sterben sofort (Bombe fällt), spawnen nicht neu und
    * können innerhalb des Reconnect-Fensters wieder übernehmen. Sequenznummern beginnen danach neu.
+   * Mit festen Plätzen (SPERRSTUNDE, LETZTE SCHICHT) spielt stattdessen ein Bot weiter.
    */
   setConnected(id: number, connected: boolean) {
     const p = this.players.get(id);
-    if (!p || p.connected === connected) return;
+    if (!p) return;
+    if (isSeatMode(this.opts.mode)) {
+      if (!connected) this.standIn(p, true);
+      else if (p.away) {
+        Object.assign(p, p.away, { away: undefined });
+        this.human(p, 'back');
+        this.msg(`${p.name} ist wieder da`);
+      }
+      return;
+    }
+    if (p.connected === connected) return;
     p.connected = connected;
     p.queue.length = 0;
     p.lastSeq = -1;
@@ -326,13 +398,9 @@ export class Simulation {
     return a <= b ? 1 : 2;
   }
 
-  /**
-   * Stehen beide auf derselben Seite? In SPERRSTUNDE zählt unter Menschen nur der eigene Trupp, und wer infiziert wurde,
-   * gehört weiter dazu; Infizierte tun einander nichts.
-   */
+  /** Stehen beide auf derselben Seite? (siehe visibility.ts) */
   allied(a: SimPlayer, b: SimPlayer): boolean {
-    if (a.squad === undefined || b.squad === undefined) return a.team === b.team;
-    return a.squad === b.squad || (a.team === 2 && b.team === 2);
+    return allied(a, b);
   }
 
   /** Etwas war zu hören (Reichweite in m) */
@@ -429,7 +497,7 @@ export class Simulation {
         // Kein Kommando: Schwerkraft/Physik trotzdem fortsetzen (Spieler schwebt nicht bei Paketverlust)
         if (!p.move.onGround) this.simulateIdle(p);
       }
-      if (p.alive && p.connected && this.mode.canMove(p) && this.mode.inPlay()) p.idle += dt;
+      if (p.alive && p.connected && !p.safe && this.mode.canMove(p) && this.mode.inPlay()) p.idle += dt;
     }
     // Granaten
     for (let i = this.grenades.length - 1; i >= 0; i--) {

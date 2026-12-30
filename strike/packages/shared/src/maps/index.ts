@@ -37,6 +37,8 @@ export const HUB_MAP: MapInfo = { id: 'hub', name: 'SIGNAL BAY', subtitle: 'Dein
 
 export const BOMB_MAPS = MAPS.filter((m) => m.mode === 'bomb').map((m) => m.id);
 export const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie').map((m) => m.id);
+/** Karten, auf denen LETZTE SCHICHT läuft */
+export const SHIFT_MAPS = MAPS.filter((m) => m.mode === 'shift').map((m) => m.id);
 
 const cache = new Map<string, MapDef>();
 export function getMap(id: string): MapDef {

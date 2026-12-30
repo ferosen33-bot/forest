@@ -1,10 +1,11 @@
 import { Room, type AuthContext, type Client, CloseCode, matchMaker } from '@colyseus/core';
 import { randomInt } from 'node:crypto';
-import { BOMB_MAPS, GROUP_MAX, rankFor, ZOMBIE_MAPS, type GroupState } from '@strike/shared';
+import { GROUP_MAX, rankFor, type GroupState } from '@strike/shared';
 import { roomError } from '../errors';
 import { getContext } from '../ctx';
 import { rankedBlock, type GroupTicket } from '../matchmaking';
-import type { AuthUser, ServerMeta } from './MatchRoom';
+import { findMatch, openMode, reserve, type PlayWish } from '../play';
+import type { AuthUser } from './MatchRoom';
 
 interface Member {
   /** Kennung innerhalb der Gruppe (Konto-IDs verlassen den Server nicht) */
@@ -18,8 +19,6 @@ interface Member {
   busy: boolean;
 }
 
-type OpenModeId = 'casual' | 'deathmatch' | 'armsrace' | 'zombie';
-const OPEN_MODES: OpenModeId[] = ['casual', 'deathmatch', 'armsrace', 'zombie'];
 /** ohne I, L, O, 0, 1: beim Vorlesen verwechselt man die */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -217,26 +216,18 @@ export class GroupRoom extends Room {
     }
   }
 
-  /** Unranked, Deathmatch, Wettrüsten, Zombie Escape: ein Match mit genug Platz suchen, sonst ein neues öffnen */
-  private async startOpen(o: { mode?: unknown; mapId?: unknown }) {
-    const mode = OPEN_MODES.find((m) => m === o.mode);
+  /** Alles außer Ranked: ein Match mit genug Platz suchen, sonst ein neues öffnen */
+  private async startOpen(o: PlayWish & { mode?: unknown }) {
+    const mode = openMode(o.mode);
     if (!mode || this.starting || this.ticket) return;
     const why = this.notReady();
     if (why) return this.tell(why);
     this.starting = true;
     try {
-      const maps: readonly string[] = mode === 'zombie' ? ZOMBIE_MAPS : BOMB_MAPS;
-      const mapId = typeof o.mapId === 'string' && maps.includes(o.mapId) ? o.mapId : undefined;
-      const n = this.members.length;
-      const rooms = (await matchMaker.query({ name: mode, private: false, locked: false }))
-        .filter((r) => {
-          const m = r.metadata as ServerMeta | undefined;
-          if (!m || r.maxClients - r.clients < n || (mapId && m.mapId !== mapId)) return false;
-          return mode === 'zombie' || Math.min(...m.teamHumans) + n <= 5; // zusammen in ein Team
-        })
-        .sort((a, b) => (b.metadata as ServerMeta).humans - (a.metadata as ServerMeta).humans);
-      const room = rooms[0] ?? (await matchMaker.createRoom(mode, mapId ? { mapId } : {}));
-      await this.seat(room, this.members);
+      const all = [...this.members].sort((a, b) => +(b.id === this.leader) - +(a.id === this.leader));
+      const room = await findMatch(mode, all.map((m) => m.userId), o);
+      if (typeof room === 'string') return this.tell(room);
+      await this.seat(room, all);
     } catch (e) {
       console.error('[gruppe] Start fehlgeschlagen', e);
       this.tell('Das Match konnte nicht gestartet werden');
@@ -270,7 +261,7 @@ export class GroupRoom extends Room {
   private async seat(room: Parameters<typeof matchMaker.reserveSeatFor>[0], who: Member[]) {
     for (const m of who) {
       const auth: AuthUser = { userId: m.userId, name: m.name, guest: m.guest, group: { id: this.roomId, size: this.members.length } };
-      const reservation = await matchMaker.reserveSeatFor(room, {}, auth);
+      const reservation = await reserve(room, auth);
       m.client?.send('match', { reservation });
     }
   }

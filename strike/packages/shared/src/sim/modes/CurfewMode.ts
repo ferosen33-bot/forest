@@ -274,6 +274,7 @@ export class CurfewMode implements GameMode {
 
   update(dt: number) {
     const now = this.sim.time;
+    if (this.stage === 0 && this.sim.waiting > 0) this.stageEnd += dt;
     this.paths = 2;
     if (this.phase === 'live') {
       this.gather();
@@ -1006,6 +1007,19 @@ export class CurfewMode implements GameMode {
     p.safe = false;
   }
 
+  /** Neuer Mensch auf dem Platz eines Bots: Rucksack und Stufe bleiben, die eigene Zählung beginnt neu */
+  onSeat(p: SimPlayer, who: 'new' | 'back' | 'bot') {
+    this.using.delete(p.id);
+    if (who === 'bot') {
+      if (this.stage >= 2 && p.team === 1 && p.alive && !p.safe) p.light = true;
+      return;
+    }
+    this.minds.delete(p.id);
+    if (who === 'back') return;
+    this.purse(p.id).stats = nightStats();
+    if (this.stage === 0) this.spawnHuman(p);
+  }
+
   /** Welcher Trupp wo einsteigt, wird je Match ausgelost: Kein Ort ist gleich gut */
   entry(squad: number): SpawnPoint[] {
     const { entries } = this.def;
@@ -1664,6 +1678,7 @@ export class CurfewMode implements GameMode {
       score: [0, 0],
       objective: { label, progress: this.stage / 5, timer: 0, stage: this.stage, stages: 5 },
       bomb: open && !p?.safe ? { state: 5, x: train.stop, y: 1.6, z: train.z + (train.half + 0.5) * train.side, carrier: 0, timer: 0, site: '', defuser: 0, progress: 0 } : undefined,
+      ...(this.stage === 0 && this.sim.waiting > 0 ? { wait: this.sim.waiting } : null),
       canBuy: !!p && this.canBuy(p),
       cf: this.info(p),
       winner: this.phase === 'roundend' || this.phase === 'matchend' ? 0 : undefined,

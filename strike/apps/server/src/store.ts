@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { addSupply, craftItem, emptyCareer, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
+import { addSupply, craftItem, emptyCareer, matchWon, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
+import { editBooks, readBooks, settleBooks, type BookEdit, type Books, type Settle, type Settled } from './books';
 
 export interface SeasonInfo {
   id: number;
@@ -52,6 +53,8 @@ export interface UserData {
   matches: HistoryRow[];
   /** Nachschub, gefundene Gegenstände und geöffnete Kisten */
   ausruestung: { nachschub: Supply; gegenstaende: { id: string; seit: string }[]; kisten: { kiste: string; gegenstand: string; doppelt: boolean; zeit: string }[] };
+  /** Buch der Nächte und Schichtbuch (SPERRSTUNDE, LETZTE SCHICHT) */
+  fortschritt: Books;
   /** Meldungen dieses Kontos über andere (ohne deren Namen) und Zahl der Meldungen über dieses Konto */
   meldungen: { abgegeben: { match: string; grund: string; zeit: string }[]; erhalten: number };
 }
@@ -197,6 +200,11 @@ export interface Store {
   openCase(userId: string, id: CaseId, rnd: RandomInt): Promise<(Inventory & { drop: CaseDrop }) | null>;
   /** Gegenstand aus Splittern bauen; null = zu wenige oder schon vorhanden */
   craft(userId: string, item: string): Promise<Inventory | null>;
+  /** Fortschritt in SPERRSTUNDE und LETZTE SCHICHT (wird beim ersten Mal angelegt) */
+  books(userId: string): Promise<Books>;
+  editBooks(userId: string, e: BookEdit): Promise<Books>;
+  /** Runde abrechnen: Buch fortschreiben, Kistenmarken gutschreiben; null = für dieses Match schon geschehen oder Konto weg */
+  settle(userId: string, matchId: string, s: Settle): Promise<Settled | null>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
   /** Aufzeichnung zu einem gespeicherten Match ablegen; räumt dabei alte weg */
   saveReplay(matchId: string, file: Uint8Array): Promise<void>;
@@ -358,6 +366,7 @@ export class MemoryStore implements Store {
     this.created.delete(userId);
     this.penalties.delete(userId);
     this.bags.delete(userId);
+    this.bookRows.delete(userId);
     for (const [n, id] of this.former) if (id === userId) this.former.delete(n);
     this.results = this.results.filter((r) => r.userId !== userId);
     this.reportRows = this.reportRows.filter((r) => r.targetId !== userId);
@@ -386,6 +395,7 @@ export class MemoryStore implements Store {
         gegenstaende: [...this.bag(userId).items].map(([id, at]) => ({ id, seit: new Date(at).toISOString() })),
         kisten: this.bag(userId).log.map((l) => ({ kiste: l.id, gegenstand: l.item, doppelt: l.dup, zeit: new Date(l.at).toISOString() })),
       },
+      fortschritt: await this.books(userId),
       meldungen: {
         abgegeben: this.reportRows.filter((r) => r.reporterId === userId).map((r) => ({ match: r.matchId, grund: r.reason, zeit: new Date(r.at).toISOString() })),
         erhalten: this.reportRows.filter((r) => r.targetId === userId).length,
@@ -432,7 +442,7 @@ export class MemoryStore implements Store {
       for (const p of m.players) {
         if (extra.get(p.id)?.userId !== userId) continue;
         s.matches++;
-        if (m.winner === p.team) s.wins++;
+        if (matchWon(m, p)) s.wins++;
         else if (m.winner !== 0) s.losses++;
         s.kills += p.kills;
         s.deaths += p.deaths;
@@ -459,7 +469,7 @@ export class MemoryStore implements Store {
           if (n >= RATING.placementMatches && e.mmrBefore !== undefined) c.peak = Math.max(c.peak, rankIndex(e.mmrBefore + (e.mmrDelta ?? 0)));
         }
         if (p.abandoned) continue;
-        const won = m.winner === p.team;
+        const won = matchWon(m, p);
         c.matches++;
         c.wins += +won;
         c.zeWins += +(won && m.mode === 'zombie');
@@ -468,6 +478,32 @@ export class MemoryStore implements Store {
         c.mvps += p.mvps;
       }
     return c;
+  }
+  private bookRows = new Map<string, Books & { last?: string }>();
+  private bookRow(userId: string) {
+    let b = this.bookRows.get(userId);
+    if (!b) {
+      b = readBooks(null, null);
+      if (this.users.has(userId)) this.bookRows.set(userId, b);
+    }
+    return b;
+  }
+  async books(userId: string): Promise<Books> {
+    const { night, shift } = this.bookRow(userId);
+    return { night, shift };
+  }
+  async editBooks(userId: string, e: BookEdit) {
+    Object.assign(this.bookRow(userId), editBooks(this.bookRow(userId), e));
+    return this.books(userId);
+  }
+  async settle(userId: string, matchId: string, s: Settle) {
+    const row = this.bookRow(userId);
+    if (!this.users.has(userId) || row.last === matchId) return null;
+    const r = settleBooks({ night: row.night, shift: row.shift }, s);
+    Object.assign(row, r.books, { last: matchId });
+    const bag = this.bag(userId);
+    bag.supply = { ...bag.supply, tokens: bag.supply.tokens + r.tokens };
+    return r;
   }
   private bags = new Map<string, { supply: Supply; items: Map<string, number>; log: { id: CaseId; item: string; dup: boolean; at: number }[] }>();
   private bag(userId: string) {
@@ -509,8 +545,8 @@ export class MemoryStore implements Store {
         mode: m.mode,
         ranked: m.ranked,
         mapId: m.mapId,
-        won: m.winner === p.team,
-        draw: m.winner === 0,
+        won: matchWon(m, p),
+        draw: m.winner === 0 && m.mode !== 'curfew',
         score: m.score,
         team: p.team,
         kills: p.kills,
@@ -787,7 +823,7 @@ export class PgStore implements Store {
     const u = (await this.pool.query('SELECT *, (SELECT count(*)::int FROM reports WHERE target_id = $1) got FROM users WHERE id = $1', [userId])).rows[0];
     if (!u) return null;
     const iso = (d: unknown) => new Date(d as string).toISOString();
-    const [sess, pen, seasons, matches, sent, inv, items, cases] = await Promise.all([
+    const [sess, pen, seasons, matches, sent, inv, items, cases, books] = await Promise.all([
       this.pool.query('SELECT expires_at FROM sessions WHERE user_id = $1 ORDER BY expires_at', [userId]),
       this.getPenalty(userId),
       this.seasonResults(userId),
@@ -796,6 +832,7 @@ export class PgStore implements Store {
       this.inventory(userId),
       this.pool.query('SELECT item_id, at FROM user_items WHERE user_id = $1 ORDER BY at', [userId]),
       this.pool.query('SELECT case_id, item_id, dup, at FROM case_openings WHERE user_id = $1 ORDER BY id', [userId]),
+      this.books(userId),
     ]);
     return {
       konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash, steamId: u.steam_id ?? null },
@@ -809,6 +846,7 @@ export class PgStore implements Store {
         gegenstaende: items.rows.map((r) => ({ id: r.item_id, seit: iso(r.at) })),
         kisten: cases.rows.map((r) => ({ kiste: r.case_id, gegenstand: r.item_id, doppelt: r.dup, zeit: iso(r.at) })),
       },
+      fortschritt: books,
       meldungen: { abgegeben: sent.rows.map((r) => ({ match: r.match_id, grund: r.reason, zeit: iso(r.created_at) })), erhalten: u.got },
     };
   }
@@ -852,7 +890,7 @@ export class PgStore implements Store {
         const e = gone ? undefined : saved;
         await c.query(
           'INSERT INTO match_players (match_id, user_id, name, team, bot, won, kills, deaths, assists, hs, shots, hits, damage, mvps, abandoned, mmr_before, mmr_delta) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
-          [r.matchId, e?.userId ?? null, gone ? GONE : p.name, p.team, p.bot, r.winner === p.team, p.kills, p.deaths, p.assists, p.hs, p.shots, p.hits, p.damage, p.mvps, p.abandoned, e?.mmrBefore ?? null, e?.mmrDelta ?? null],
+          [r.matchId, e?.userId ?? null, gone ? GONE : p.name, p.team, p.bot, matchWon(r, p), p.kills, p.deaths, p.assists, p.hs, p.shots, p.hits, p.damage, p.mvps, p.abandoned, e?.mmrBefore ?? null, e?.mmrDelta ?? null],
         );
         if (e?.userId && e.supply) await this.putSupply(c, e.userId, addSupply(await this.lockSupply(c, e.userId), e.supply));
         if (r.ranked && e?.userId) await c.query('UPDATE users SET mmr = mmr + $2, ranked_matches = ranked_matches + 1 WHERE id = $1', [e.userId, e.mmrDelta ?? 0]);
@@ -937,6 +975,43 @@ export class PgStore implements Store {
     });
   }
   /** limit null = alle */
+  /** Buch eines Kontos sperren (legt die Zeile beim ersten Mal an); null = Konto gelöscht */
+  private async lockBooks(c: pg.PoolClient, userId: string): Promise<(Books & { last: string | null }) | null> {
+    const b = readBooks(null, null);
+    await c.query('INSERT INTO user_books (user_id, night, shift) SELECT id, $2, $3 FROM users WHERE id = $1 ON CONFLICT DO NOTHING', [userId, JSON.stringify(b.night), JSON.stringify(b.shift)]);
+    const row = (await c.query('SELECT night, shift, last_match FROM user_books WHERE user_id = $1 FOR UPDATE', [userId])).rows[0];
+    return row ? { ...readBooks(row.night, row.shift), last: row.last_match } : null;
+  }
+  private async putBooks(c: pg.PoolClient, userId: string, b: Books, last: string | null) {
+    await c.query('UPDATE user_books SET night = $2, shift = $3, last_match = $4 WHERE user_id = $1', [userId, JSON.stringify(b.night), JSON.stringify(b.shift), last]);
+  }
+  async books(userId: string): Promise<Books> {
+    const row = (await this.pool.query('SELECT night, shift FROM user_books WHERE user_id = $1', [userId])).rows[0];
+    if (row) return readBooks(row.night, row.shift);
+    const b = await this.tx((c) => this.lockBooks(c, userId));
+    return b ? { night: b.night, shift: b.shift } : readBooks(null, null);
+  }
+  editBooks(userId: string, e: BookEdit) {
+    return this.tx(async (c) => {
+      const row = await this.lockBooks(c, userId);
+      const b = editBooks(row ? { night: row.night, shift: row.shift } : readBooks(null, null), e);
+      if (row) await this.putBooks(c, userId, b, row.last);
+      return b;
+    });
+  }
+  settle(userId: string, matchId: string, s: Settle) {
+    return this.tx(async (c) => {
+      const row = await this.lockBooks(c, userId);
+      if (!row || row.last === matchId) return null;
+      const r = settleBooks({ night: row.night, shift: row.shift }, s);
+      await this.putBooks(c, userId, r.books, matchId);
+      if (r.tokens) {
+        const bag = await this.lockSupply(c, userId);
+        await this.putSupply(c, userId, { ...bag, tokens: bag.tokens + r.tokens });
+      }
+      return r;
+    });
+  }
   async history(userId: string, limit: number | null) {
     const r = await this.pool.query(
       `SELECT m.id, m.mode, m.ranked, m.map_id, m.winner, m.score1, m.score2, m.created_at, mp.team, mp.won, mp.kills, mp.deaths, mp.assists, mp.hs, mp.mmr_delta,
@@ -950,7 +1025,7 @@ export class PgStore implements Store {
       ranked: x.ranked,
       mapId: x.map_id,
       won: x.won,
-      draw: x.winner === 0,
+      draw: x.winner === 0 && x.mode !== 'curfew',
       score: [x.score1, x.score2] as [number, number],
       team: x.team,
       kills: x.kills,
