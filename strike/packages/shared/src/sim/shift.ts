@@ -377,6 +377,12 @@ export interface ShiftInfo {
   fence?: number;
   result?: ShiftResult;
 }
+/** Wunsch eines Spielers in der Pause: genau eines davon */
+export interface ShiftWish {
+  pick?: number;
+  vote?: 0 | 1;
+  ready?: true;
+}
 export interface ShiftResult {
   win: boolean;
   wave: number;

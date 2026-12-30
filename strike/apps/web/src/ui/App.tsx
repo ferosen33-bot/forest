@@ -9,6 +9,7 @@ import { account, useAccount } from "./account";
 import { Button, fmtTime } from "./common";
 import { GameView } from "./GameView";
 import { DrillScreen, GateScreen, type Drill } from "./hub/GateScreen";
+import { ShiftScreen } from "./hub/ShiftScreen";
 import { HubView } from "./hub/HubView";
 import { DeviceCareer, InfoScreen } from "./hub/InfoScreen";
 import { TitleScreen } from "./hub/TitleScreen";
@@ -68,6 +69,7 @@ export type Screen =
   // nur auf der Basis: Tore, Übungen, Auskunft
   | "gate"
   | "zegate"
+  | "shift"
   | Drill
   | "info"
   | "exit";
@@ -79,6 +81,7 @@ const PANEL: Record<HubPanelId, Screen> = {
   ranked: "ranked",
   unranked: "gate",
   zombie: "zegate",
+  shift: "shift",
   training: "training",
   tutorial: "tutorial",
   nades: "nades",
@@ -322,6 +325,7 @@ function Shell() {
       {screen === "zombie" && <ServerBrowser nav={nav} mode="zombie" />}
       {screen === "servers" && <ServerBrowser nav={nav} mode="all" />}
       {(screen === "gate" || screen === "zegate") && <GateScreen key={screen} nav={nav} station={station} zombie={screen === "zegate"} />}
+      {screen === "shift" && <ShiftScreen nav={nav} />}
       {isDrill(screen) && <DrillScreen key={screen} nav={nav} drill={screen} />}
       {screen === "loadout" && <ArmoryScreen nav={nav} />}
       {screen === "cases" && <DepotScreen nav={nav} />}

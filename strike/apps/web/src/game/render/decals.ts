@@ -135,6 +135,13 @@ export function planDecals(map: MapDef, spots: FacadeSpot[]): Decal[] {
         else floor(r < 0.15 ? 'debris' : 'wet', cx, cz, len, dep, along, r < 0.15 ? [1, 1, 1, 0.95] : [1, 1, 1, 0.6]);
         continue;
       }
+      // Stahldeck der Bohrinsel: Öl und stehendes Wasser statt Rissen und Kanaldeckeln
+      if (map.rig && f.mat === 'deck') {
+        if (r < 0.13) floor('oil', px, pz, 0.8 + rnd(h, 8) * 1.5, 0.8 + rnd(h, 9) * 1.2, rot, [dark, dark, dark, 0.7]);
+        else if (r < 0.3) floor('wet', px, pz, 1.2 + rnd(h, 12) * 1.8, 0.9 + rnd(h, 13) * 1.2, rot, [1, 1, 1, 0.55]);
+        else if (r < 0.35) floor('debris', px, pz, 0.9 + rnd(h, 14) * 0.8, 0.9 + rnd(h, 14) * 0.8, rot, [1, 1, 1, 0.8]);
+        continue;
+      }
       if (!hard) continue;
       const car = r < 0.07 || (r >= 0.26 && r < 0.305); // Öl, Reifenspuren, Kanaldeckel
       if (car && !street(px, f.y, pz)) continue;

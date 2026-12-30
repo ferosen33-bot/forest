@@ -71,7 +71,7 @@ export function ReplaysScreen({ nav }: { nav: Nav }) {
             {local.data.map((r) => (
               <tr key={r.id}>
                 <td>{when(r.head.at)}</td>
-                <td>{isFragMode(r.head.mode) || r.head.mode === 'zombie' || r.head.mode === 'curfew' ? MODE_NAMES[r.head.mode] : r.head.title}</td>
+                <td>{isFragMode(r.head.mode) || r.head.mode === 'zombie' || r.head.mode === 'curfew' || r.head.mode === 'shift' ? MODE_NAMES[r.head.mode] : r.head.title}</td>
                 <td>{mapName(r.head.map)}</td>
                 <td>{r.head.result ? `${r.head.result.score[0]}:${r.head.result.score[1]}` : 'nicht zu Ende gespielt'}</td>
                 <td>{fmtTime((r.head.to - r.head.from) / GAME.tickRate)} min</td>

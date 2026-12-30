@@ -4,7 +4,7 @@ import { getMap, MAPS } from '@strike/shared';
 import { propsFor } from '../src/game/render/props';
 import { fromText, toDense } from '../src/game/render/bytes';
 import type { Pack } from '../src/game/render/packCodec';
-import { BIG, imageType, packModel, type Gltf } from './packModel';
+import { BIG, imageType, packBytes, packModel, type Gltf } from './packModel';
 
 /**
  * Letzter Schritt des Builds: fasst die Modelle unter `assets/` zu Paketen zusammen (Format siehe `packCodec.ts`),
@@ -79,6 +79,12 @@ for (const [path, j] of models) {
   });
   drop.add(path);
 }
+// Winzige Pakete in eine gemeinsame Datei: Sie laden ohnehin sofort, und jede Datei zählt gegen die Grenze der Artefakt-Seite
+const tiny = [...packs].filter(([, p]) => JSON.stringify(p).length < 100 * 1024 && Object.keys(p).every((k) => k.startsWith('props/')));
+if (tiny.length > 1) {
+  packs.set('kleinzeug', Object.assign({}, ...tiny.map(([, p]) => p)) as Pack);
+  for (const [name] of tiny) packs.delete(name);
+}
 const index: Record<string, string[]> = {};
 for (const [name, pack] of packs) {
   write(`packs/${name}.json`, JSON.stringify(pack));
@@ -88,11 +94,18 @@ for (const f of drop) {
   if (!f.endsWith('.json')) before += statSync(join(assets, f)).size;
   rmSync(join(assets, f));
 }
-// Licht, Himmel und Bergketten: dieselben Bytes in der dichteren Schreibweise
+// Licht, Himmel und Bergketten: dieselben Bytes in der dichteren Schreibweise. Himmelslicht (RGBE) und Höhen (16 Bit)
+// schrumpfen dazu mit Differenz und Deflate auf gut die Hälfte, die Lichtdateien sind schon gepackt
 for (const dir of ['gi', 'sky', 'backdrop'])
   for (const f of readdirSync(join(assets, dir)).filter((f) => f.endsWith('.json'))) {
     const j = JSON.parse(readFileSync(join(assets, dir, f), 'utf8')) as Record<string, unknown>;
-    for (const k of ['data', 'tiles', 'light', 'heights']) if (typeof j[k] === 'string' && (j[k] as string)[0] !== '~') j[k] = toDense(fromText(j[k] as string));
+    for (const [k, cs, per] of [['data', 1, 4], ['heights', 2, 1]] as const) {
+      if (dir === 'gi' || typeof j[k] !== 'string') continue;
+      const { text, cut } = packBytes(fromText(j[k] as string), cs, per);
+      j[k] = text;
+      j.cut = cut;
+    }
+    for (const k of ['data', 'tiles', 'light']) if (typeof j[k] === 'string' && (j[k] as string)[0] !== '~') j[k] = toDense(fromText(j[k] as string));
     writeFileSync(join(assets, dir, f), JSON.stringify(j));
   }
 

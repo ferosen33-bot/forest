@@ -14,10 +14,30 @@ describe('Klangquellen an Map-Objekten', () => {
     for (const info of MAPS) {
       const map = getMap(info.id);
       for (const e of mapEmitters(map)) {
+        if (map.rig && (e.kind === 'swell' || e.kind === 'flare')) continue; // Bohrinsel: See und Fackel, eigener Test
         const near = map.decor.some((d) => Math.hypot(d.pos.x - e.pos.x, d.pos.z - e.pos.z) < 0.01 && Math.abs(d.pos.y - e.pos.y) < (e.kind === 'jungle' ? 6 : 3)) // Regenwald: im Raum unter der Kuppel;
         expect(near, `${info.id} ${e.kind}`).toBe(true);
       }
     }
+  });
+
+  it('Bohrinsel: die See klingt an allen vier Seiten auf Meereshöhe, die Fackel an ihrer Spitze', () => {
+    const map = getMap('blacktide'),
+      list = mapEmitters(map),
+      sea = list.filter((e) => e.kind === 'swell'),
+      flare = map.rig!.pieces.find((p) => p.kind === 'flare')!;
+    expect(sea.length).toBe(4);
+    for (const [i, e] of sea.entries()) {
+      expect(e.pos.y).toBe(map.rig!.sea);
+      expect(e.to).toEqual(sea[(i + 1) % 4].pos); // schließt an die nächste Seite an
+    }
+    const x = Math.max(...sea.map((e) => Math.abs(e.pos.x))),
+      z = Math.max(...sea.map((e) => Math.abs(e.pos.z)));
+    // Die Fangarme stehen im Wasser vor den Decks, also knapp außerhalb der klingenden Kante
+    for (const a of map.rig!.arms) expect(Math.abs(a.pos.x) <= x + 5 && Math.abs(a.pos.z) <= z + 5).toBe(true);
+    const fire = list.filter((e) => e.kind === 'flare');
+    expect(fire.length).toBe(1);
+    expect(Math.hypot(fire[0].pos.x - flare.to!.x, fire[0].pos.z - flare.to!.z)).toBeLessThan(0.01);
   });
 
   it('erwartete Quellen je Map: Klimageräte, Neonschilder, Radar, Rohre', () => {

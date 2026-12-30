@@ -6,7 +6,7 @@ import { fromText } from './bytes';
  * tragen ihre Daten als Base64-Text (ein Drittel mehr Umfang).
  *
  * Geometrie wird je Abschnitt umsortiert (Differenz zum vorigen Eckpunkt, dann nach Bytestelle getrennt) und mit Deflate
- * gepackt; kleine Bilder hängen ungepackt dahinter. Beides steht als dichter Text in der JSON-Datei (`bytes.ts`). Entpackt entsteht derselbe Puffer wie in der glTF-Datei.
+ * gepackt; kleine Bilder hängen dahinter, mit Deflate nur, wo es Platz spart. Beides steht als dichter Text in der JSON-Datei (`bytes.ts`). Entpackt entsteht derselbe Puffer wie in der glTF-Datei.
  */
 export interface PackedModel {
   /** glTF ohne Puffer; seine Ansichten zeigen in Geometrie + Bilder */
@@ -19,6 +19,8 @@ export interface PackedModel {
   geo: string;
   /** Bilder, aneinandergehängt, dichter Text */
   img: string;
+  /** Länge der Bilder, wenn sie mit Deflate gepackt sind */
+  imgSize?: number;
 }
 export type Pack = Record<string, PackedModel>;
 
@@ -56,6 +58,17 @@ export function unfilter(src: Uint8Array, at: number, len: number, cs: number, p
   }
 }
 
+/** Zerlegung einzelner Daten: Bytes je Wert, Werte je Punkt, Länge entpackt */
+export type Cut = [cs: number, per: number, len: number];
+
+/** Einzelne Daten einer JSON-Datei (Himmelslicht, Bergketten). Ohne `cut` steht der Text so da wie in `public/` */
+export async function readBytes(text: string, cut?: Cut): Promise<Uint8Array<ArrayBuffer>> {
+  if (!cut) return fromText(text);
+  const [cs, per, len] = cut, raw = await inflate(fromText(text), len), out = new Uint8Array(len);
+  unfilter(raw, 0, len, cs, per, out);
+  return out;
+}
+
 async function inflate(z: Uint8Array<ArrayBuffer>, size: number): Promise<Uint8Array> {
   const r = new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const out = new Uint8Array(size);
@@ -72,7 +85,7 @@ async function inflate(z: Uint8Array<ArrayBuffer>, size: number): Promise<Uint8A
 
 /** Geometrie und Bilder eines Modells, so wie sie im Puffer der glTF-Datei lägen */
 export async function unpackModel(m: PackedModel): Promise<Uint8Array<ArrayBuffer>> {
-  const img = fromText(m.img), out = new Uint8Array(m.size + img.length);
+  const img = m.imgSize ? await inflate(fromText(m.img), m.imgSize) : fromText(m.img), out = new Uint8Array(m.size + img.length);
   if (m.size) {
     const raw = await inflate(fromText(m.geo), m.size);
     let at = 0;

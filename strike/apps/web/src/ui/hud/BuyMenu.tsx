@@ -100,8 +100,8 @@ export function BuyMenu({ game }: { game: Game }) {
   const money = useHud(game.hud, (s) => s.money);
   const team = useHud(game.hud, (s) => s.team);
   const you = useHud(game.hud, (s) => s.you);
-  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie' || s.mode === 'curfew' || s.mode === 'deathmatch');
-  const bombMode = useHud(game.hud, (s) => s.mode !== 'deathmatch' && s.mode !== 'curfew');
+  const free = useHud(game.hud, (s) => s.mode === 'practice' || s.mode === 'zombie' || s.mode === 'curfew' || s.mode === 'shift' || s.mode === 'deathmatch');
+  const bombMode = useHud(game.hud, (s) => s.mode !== 'deathmatch' && s.mode !== 'curfew' && s.mode !== 'shift');
   const buyLeft = useHud(game.hud, (s) => s.round?.buyTimeLeft);
   const canBuy = useHud(game.hud, (s) => s.round?.canBuy);
   const refund = useHud(game.hud, (s) => s.round?.refund)?.join() ?? '';

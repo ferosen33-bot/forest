@@ -664,6 +664,115 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   expect(errors).toEqual([]);
 });
 
+test('Letzte Schicht: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmung, am Boden, Ergebnis, noch eine Schicht', async ({ page }) => {
+  test.setTimeout(600_000); // Insel und Bohrinsel laden ohne Grafikkarte
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await lowGraphics(page, { home: 'hub', playerName: 'Schichtler' });
+  await page.goto('/');
+  await page.click('.title-box button:has-text("Ohne Anmeldung")');
+  await page.click('[data-testid=enter-hub]');
+  await onIsland(page);
+  await page.keyboard.press('KeyM');
+  await page.click('[data-testid=quick-blacktide]');
+  const gate = page.getByTestId('gate');
+  await expect(gate).toContainText('BLACKTIDE');
+  await expect(gate).toContainText('Drei als BOT gekennzeichnete Kollegen');
+  // erste Schicht: nur die unterste Stufe ist offen, noch nichts entdeckt
+  await expect(page.getByTestId('shift-tier-0')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('shift-tier-1')).toBeDisabled();
+  await expect(page.getByTestId('shift-board')).toContainText('0 von 31 entdeckt');
+  await page.click('[data-testid=gate-local]');
+  await enterGame(page);
+
+  type Sim = {
+    time: number;
+    players: Map<number, { id: number; name: string; alive: boolean; bot: unknown; protectUntil: number }>;
+    killPlayer(v: unknown, by: unknown, weapon: string, head: boolean, wall: boolean): void;
+    mode: { st: string; wave: number; stageEnd: number; queue: number; crew: Map<number, { up: Record<string, number>; until: number }>; horde: { list: { length: number } } };
+  };
+  type Shift = { you: number; conn: { localSim: Sim } };
+  const state = () =>
+    page.evaluate(() => {
+      const g = (window as unknown as { __strike: Shift }).__strike,
+        m = g.conn.localSim.mode;
+      return { st: m.st, wave: m.wave, up: Object.values(m.crew.get(g.you)!.up).reduce((a, b) => a + b, 0) };
+    });
+  // Vorbereitung: drei Karten, Taste 2 nimmt die mittlere
+  const roster = (await hud(page)).roster;
+  expect(roster).toHaveLength(4);
+  expect(roster.filter((r) => r.bot && r.name.startsWith('BOT'))).toHaveLength(3);
+  await expect(page.getByTestId('shift-choice')).toHaveAttribute('data-step', 'pick');
+  await expect(page.locator('.sh-card')).toHaveCount(3);
+  expect((await state()).up).toBe(0);
+  await page.keyboard.press('Digit2');
+  await expect.poll(async () => (await state()).up).toBe(1);
+  await expect(page.locator('.sh-ups .up-chip')).toHaveCount(1);
+  // alles darf gekauft werden, danach „bereit“: Die Welle beginnt nach drei Sekunden statt nach zwanzig
+  await page.keyboard.press('KeyB');
+  await expect(page.getByTestId('buy-menu')).toBeVisible();
+  await page.keyboard.press('KeyB');
+  await expect(page.getByTestId('shift-ready')).toBeVisible();
+  await page.keyboard.press('KeyJ');
+  await expect.poll(state, { timeout: 30_000 }).toMatchObject({ st: 'wave', wave: 1 });
+  await expect(page.getByTestId('shift-bar')).toContainText('Gegner übrig');
+
+  /** Welle beenden, statt sie auszuspielen */
+  const clear = () =>
+    page.evaluate(() => {
+      const m = (window as unknown as { __strike: Shift }).__strike.conn.localSim.mode;
+      m.queue = 0;
+      m.horde.list.length = 0;
+    });
+  await clear();
+  await expect.poll(async () => (await state()).st, { timeout: 20_000 }).toBe('rest');
+  await page.getByTestId('shift-card-0').waitFor();
+  await page.keyboard.press('Digit1');
+  await expect.poll(async () => (await state()).up).toBeGreaterThanOrEqual(2);
+  // Abstimmung: ruhige See
+  await expect(page.getByTestId('shift-choice')).toHaveAttribute('data-step', 'vote');
+  await expect(page.getByTestId('shift-danger')).toContainText('Sturm');
+  await page.keyboard.press('Digit1');
+  await page.getByTestId('shift-ready').waitFor();
+  await page.keyboard.press('KeyJ');
+  await expect.poll(state, { timeout: 30_000 }).toMatchObject({ st: 'wave', wave: 2 });
+
+  // Fällt man, liegt man am Boden; liegen alle, ist die Schicht vorbei
+  const kill = (all: boolean) =>
+    page.evaluate((all) => {
+      const g = (window as unknown as { __strike: Shift }).__strike,
+        sim = g.conn.localSim;
+      for (const p of sim.players.values())
+        if (p.alive && (all || p.id === g.you)) {
+          p.protectUntil = 0;
+          sim.killPlayer(p, null, 'zombie', false, false);
+        }
+    }, all);
+  await kill(false);
+  await expect(page.getByTestId('shift-down')).toContainText('Du liegst am Boden');
+  await kill(true);
+  const result = page.getByTestId('result');
+  await expect(result).toBeVisible({ timeout: 60_000 });
+  await expect(result).toContainText('Untergegangen');
+  await expect(page.locator('[data-testid=shift-result][data-done="1"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('shift-result')).toHaveAttribute('data-waves', '1');
+  await expect(page.getByTestId('shift-verdict')).toContainText('Welle 2 war zu viel');
+  await expect(result.locator('.sr-crew tbody tr')).toHaveCount(4);
+  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem('strike.shift.v1')!) as { runs: number; best: number[]; seen: string[] });
+  const b = await book();
+  expect(b).toMatchObject({ runs: 1, best: [1, 0, 0, 0, 0] });
+  expect(b.seen.length).toBeGreaterThanOrEqual(1);
+  // „Noch eine Schicht“: gleich weiter, ohne Verbesserungen
+  await page.click('[data-testid=shift-again]');
+  await expect(result).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForSelector('[data-testid=loading]', { state: 'detached', timeout: 90_000 });
+  await expect.poll(state, { timeout: 30_000 }).toMatchObject({ st: 'prep', up: 0 });
+  await page.evaluate(() => document.exitPointerLock());
+  await page.click('[data-testid=leave]');
+  await expect(page.getByTestId('hub')).toBeVisible({ timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
 test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück zum letzten Wurf', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

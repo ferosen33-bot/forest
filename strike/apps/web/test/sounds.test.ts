@@ -74,7 +74,7 @@ describe('Spielklänge', () => {
     }
   });
 
-  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel, Kisten und Sperrstunde laden erst bei Bedarf und bleiben klein', () => {
+  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel, Kisten, Sperrstunde und Bohrinsel laden erst bei Bedarf und bleiben klein', () => {
     const garden = SOUND_MANIFEST.clips.mist.file,
       controls = SOUND_MANIFEST.clips.gate_move.file;
     expect(garden).not.toBe(controls);
@@ -85,9 +85,10 @@ describe('Spielklänge', () => {
     const hub = SOUND_MANIFEST.clips.splash.file,
       crate = SOUND_MANIFEST.clips.case_drop.file,
       curfew = SOUND_MANIFEST.clips.cf_drill.file,
-      lazy = [garden, controls, hub, crate, curfew];
-    expect(new Set(lazy).size).toBe(5);
-    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, CURFEW_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
+      shift = SOUND_MANIFEST.clips.storm_loop.file,
+      lazy = [garden, controls, hub, crate, curfew, shift];
+    expect(new Set(lazy).size).toBe(6);
+    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, CURFEW_PACK, SHIFT_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
     for (const n of ['sea_loop', 'splash']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(hub);
     for (const n of ['case_drop', 'case_tick', 'case_lock', 'case_lid', 'case_find']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(crate);
     expect(statSync(join(PUB, hub)).size + statSync(join(PUB, crate)).size).toBeLessThan(1.2e6);
@@ -96,6 +97,11 @@ describe('Spielklänge', () => {
       ...['cf_tube', 'cf_box', 'cf_stim', 'cf_sonar', 'cf_thermite', 'cf_scream', 'cf_act', 'cf_rise'],
     ]) expect(SOUND_MANIFEST.clips[n].file, n).toBe(curfew);
     expect(statSync(join(PUB, curfew)).size).toBeLessThan(1.8e6);
+    expect(statSync(join(PUB, shift)).size).toBeLessThan(1.8e6);
+    for (const n of [
+      ...['arm_cut', 'arm_hit', 'arm_rise', 'bolt_warn', 'boss_cue', 'boss_roar', 'cards', 'climb', 'drone_shot', 'fire_ring', 'flare_loop', 'heli_loop'],
+      ...['pick', 'raise', 'shift_clear', 'shift_horn', 'spit', 'splat', 'storm_loop', 'task_cue', 'thunder_far', 'thunder_near', 'wave_ring', 'zap'],
+    ]) expect(SOUND_MANIFEST.clips[n].file, n).toBe(shift);
     const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => !lazy.includes(f)).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });

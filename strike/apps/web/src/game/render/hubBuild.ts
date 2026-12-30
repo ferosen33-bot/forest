@@ -557,6 +557,66 @@ const range: Build = (c, p) => {
   }
 };
 
+/** Tor zur Bohrinsel: zwei Bohrturm-Stiele mit Fachwerk, Laufsteg, Warnleuchten und Rettungsring */
+const rigGate: Build = (c, p) => {
+  const { x: W, y: H, z: D } = p.size!,
+    C = p.color!,
+    Y = 0xe9a91c,
+    st = 0x4a5257;
+  const beam = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t: number, col: Col = Y) => {
+    const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0),
+      n = d.length();
+    const g = new THREE.BoxGeometry(t, n, t).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    c.k.add('blech', g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), col);
+  };
+  for (const s of [-1, 1]) {
+    const x0 = s * (W / 2 - 1),
+      x1 = s * (W / 2),
+      z0 = -D / 2 + 0.06,
+      z1 = D / 2 - 0.06;
+    for (const x of [x0 + s * 0.07, x1 - s * 0.07]) for (const z of [z0, z1]) c.k.box('blech', x, 0, z, 0.14, H, 0.14, Y);
+    for (let y = 0.1; y < H - 0.5; y += 1.02) {
+      const u = y + 1.02;
+      for (const z of [z0, z1]) {
+        beam(x0, y, z, x1, u, z, 0.07);
+        beam(x1, y, z, x0, u, z, 0.07);
+        beam(x0, u, z, x1, u, z, 0.08);
+      }
+      beam(x1 - s * 0.07, y, z0, x1 - s * 0.07, u, z1, 0.07);
+    }
+    c.k.box('metal_dark', s * (W / 2 - 0.5), 0, 0, 1.24, 0.1, D + 0.24, 0x8f9498);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) c.k.cyl('chrome', x, 0.1, z, 0.035, 0.035, 0.05, 0xb4babe, 1, 8);
+    // Warnleuchte oben, Sturmlampe in Kopfhöhe
+    c.k.cyl('metal_dark', s * (W / 2 - 0.5), H, 0, 0.17, 0.17, 0.1, 0x6d7478, 1, 20);
+    c.k.cyl('glow', s * (W / 2 - 0.5), H + 0.1, 0, 0.13, 0.11, 0.24, C, 2.6, 20);
+    c.k.box('blech', x0 + s * 0.16, 2.5, z1 + 0.12, 0.2, 0.05, 0.2, st);
+    c.k.cyl('glow', x0 + s * 0.16, 2.22, z1 + 0.12, 0.07, 0.07, 0.26, WARM, 2, 14);
+    c.k.cyl('metal_dark', x0 + s * 0.16, 2.12, z1 + 0.12, 0.09, 0.09, 0.09, 0x3c4246, 1, 14);
+  }
+  // Querträger als Gitterbalken, davor das Schild mit Warnstreifen
+  for (const z of [-D / 2 + 0.08, D / 2 - 0.08]) {
+    for (const y of [H - 1.62, H - 0.1]) c.k.box('blech', 0, y, z, W - 1.9, 0.12, 0.12, Y);
+    for (let i = 0; i < 6; i++) beam(-2.3 + i * 0.77, H - 1.55, z, -1.53 + i * 0.77, H - 0.05, z, 0.07);
+  }
+  c.k.box('blech', 0, H - 1.42, D / 2 + 0.05, 4.7, 1.2, 0.08, 0x15191c);
+  for (const y of [H - 1.42, H - 0.3]) for (let i = 0; i < 16; i++) c.k.box('blech', -2.2 + i * 0.2933, y, D / 2 + 0.095, 0.147, 0.08, 0.012, i % 2 ? 0x15191c : Y);
+  label(c, 'LETZTE SCHICHT', 0, H - 0.72, D / 2 + 0.103, 0.42, 0xffe3d8, 1.9, { px: 88 });
+  label(c, 'BOHRINSEL BLACKTIDE', 0, H - 1.13, D / 2 + 0.103, 0.18, C, 1.7, { px: 48 });
+  // Laufsteg mit Geländer oben auf dem Träger
+  c.k.box('metal_dark', 0, H, 0, W, 0.05, D - 0.1, 0x7d8488);
+  for (const z of [-D / 2 + 0.1, D / 2 - 0.1]) {
+    for (const y of [0.55, 1.05]) c.k.box('blech', 0, H + y, z, W - 0.1, 0.045, 0.045, Y);
+    for (let i = 0; i <= 5; i++) c.k.box('blech', -W / 2 + 0.05 + (i * (W - 0.1)) / 5, H, z, 0.045, 1.08, 0.045, Y);
+  }
+  // Rettungsring
+  const ring = new THREE.TorusGeometry(0.31, 0.085, 14, 40);
+  c.k.add('blech', ring.translate(-(W / 2 - 0.5), 1.55, D / 2 + 0.05), 0xf2efe6);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2 + 0.4;
+    c.k.add('blech', new THREE.TorusGeometry(0.31, 0.089, 14, 8, 0.5).rotateZ(a).translate(-(W / 2 - 0.5), 1.55, D / 2 + 0.05), 0xd8321e);
+  }
+};
+
 const fame: Build = (c, p) => {
   const { x: W, y: H } = p.size!;
   // Rückwand aus dunklem Holz mit Messingfugen
@@ -924,7 +984,7 @@ const post: Build = (c, p) => {
   // Ziele in Weltrichtung; jede Tafel zeigt mit der Spitze dorthin
   const T: [string, number, number, number][] =
     p.pos.z > 0
-      ? [['ARENA', 0, -50, HUB_COLOR.ranked], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARSENAL', 44, 34, HUB_COLOR.arsenal], ['QUARANTÄNE', -50, -6, HUB_COLOR.zombie], ['HAFENBAR', -25, 26, HUB_COLOR.bar]]
+      ? [['ARENA', 0, -50, HUB_COLOR.ranked], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARSENAL', 44, 34, HUB_COLOR.arsenal], ['QUARANTÄNE', -50, -6, HUB_COLOR.zombie], ['HAFENBAR', -25, 26, HUB_COLOR.bar], ['BOHRINSEL', 20.5, 44.5, HUB_COLOR.shift]]
       : [['PROVING GROUNDS', 40, -42, HUB_COLOR.training], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARENA', 0, -44, HUB_COLOR.ranked], ['RUHMESHALLE', -40, -42, HUB_COLOR.fame]];
   T.forEach(([name, tx, tz, col], i) => {
     const y = 2.72 - i * 0.36,
@@ -971,4 +1031,4 @@ const planks: Build = (c, p) => {
   for (let i = 0; i < n; i++) c.k.cyl('glow', -w / 2 + ((i + 0.5) * w) / n, 0.001, d / 2 - 0.2, 0.045, 0.045, 0.008, WARM, 1.8, 12);
 };
 
-export const BUILD: Partial<Record<HubPiece['kind'], Build>> = { rail, mast, halo, arena, gate, terminal, quarantine, range, fame, board, arsenal, bar, ferry, bench, bed, pontoon, sunbed, parasol, post, planks };
+export const BUILD: Partial<Record<HubPiece['kind'], Build>> = { rail, mast, halo, arena, gate, terminal, quarantine, range, rigGate, fame, board, arsenal, bar, ferry, bench, bed, pontoon, sunbed, parasol, post, planks };

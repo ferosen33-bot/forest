@@ -16,7 +16,7 @@ import { LoginForm } from '../screens/AccountBox';
 import { ServerList } from '../screens/ServerBrowser';
 import { usePrefetchedMap } from '../usePrefetchedMap';
 
-const SKILLS = [
+export const SKILLS = [
   { value: '0.3', label: 'Leicht' },
   { value: '0.55', label: 'Normal' },
   { value: '0.8', label: 'Schwer' },

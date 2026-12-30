@@ -107,6 +107,7 @@ export interface HudState {
   weaponId: string;
   weaponName: string;
   mag: number;
+  magMax: number;
   reserve: number;
   reloading: number; // 0..1 oder -1
   slots: { slot: number; id: string; name: string; active: boolean }[];
@@ -193,6 +194,8 @@ export interface HudState {
   zNear: number;
   /** SPERRSTUNDE: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug, Lage der Nacht, Notstrom (Restzeit in s) */
   curfew: { squad: number; dark: boolean; light: boolean; ride: boolean; night: number; power: number } | null;
+  /** LETZTE SCHICHT: Meeresspiegel (m, 0 = Hauptdeck), sonst null */
+  sea: number | null;
   /** Fundkarten der letzten Sekunden */
   loot: LootCard[];
   /** SPERRSTUNDE: eigene Aufträge mit Stand; `t` = zuletzt vorgerückt (s) */
@@ -233,6 +236,7 @@ export const initialHud = (): HudState => ({
   weaponId: '',
   weaponName: '',
   mag: 0,
+  magMax: 0,
   reserve: 0,
   reloading: -1,
   slots: [],
@@ -284,6 +288,7 @@ export const initialHud = (): HudState => ({
   idleLeft: 0,
   zNear: 0,
   curfew: null,
+  sea: null,
   loot: [],
   jobs: [],
 });

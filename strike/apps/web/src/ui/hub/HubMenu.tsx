@@ -12,11 +12,11 @@ import { curfewStation } from './GateScreen';
 
 /** Schnellwahl in sinnvoller Reihenfolge; alles hier steht auch als Ort auf der Insel */
 const GROUPS: { name: string; ids: string[] }[] = [
-  { name: 'Spielen', ids: ['curfew', 'ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
+  { name: 'Spielen', ids: ['blacktide', 'curfew', 'ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
   { name: 'Ausrüstung', ids: ['weapons', 'cases', 'outfit'] },
   { name: 'Treffen und Ansehen', ids: ['friends', 'leaderboard', 'profile', 'stats', 'replays', 'info'] },
 ];
-const LABEL: Record<string, string> = { curfew: 'Sperrstunde (neu)', ranked: 'Ranked 5v5', unranked: 'Unranked und gegen Bots', ze_outbreak: 'Zombie Escape', weapons: 'Waffen', cases: 'Kisten', outfit: 'Kleidung und Handschuhe', friends: 'Mit Freunden', info: 'Auskunft' };
+const LABEL: Record<string, string> = { blacktide: 'Letzte Schicht (neu)', curfew: 'Sperrstunde', ranked: 'Ranked 5v5', unranked: 'Unranked und gegen Bots', ze_outbreak: 'Zombie Escape', weapons: 'Waffen', cases: 'Kisten', outfit: 'Kleidung und Handschuhe', friends: 'Mit Freunden', info: 'Auskunft' };
 
 /** Inselkarte: Klick auf einen Ort bringt einen hin; die Liste daneben öffnet ihn sofort */
 export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; onOpen: (s: HubStation) => void; onQuit: () => void }) {

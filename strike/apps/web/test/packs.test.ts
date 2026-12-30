@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BIG, packModel, type Gltf } from '../build/packModel';
-import { filter, unfilter, unpackModel } from '../src/game/render/packCodec';
+import { BIG, packBytes, packModel, type Gltf } from '../build/packModel';
+import { filter, readBytes, unfilter, unpackModel } from '../src/game/render/packCodec';
 
 const PUB = join(__dirname, '../public/assets');
 const read = (path: string) => JSON.parse(readFileSync(join(PUB, path), 'utf8')) as Gltf;
@@ -30,6 +30,19 @@ describe('Pakete im fertigen Build', () => {
           unfilter(packed, 4, len, cs, per, back);
           expect([...back.subarray(4, 4 + len)], `${cs}/${per}/${len}`).toEqual([...src]);
         }
+  });
+
+  it('Himmelslicht und Bergketten: Byte für Byte gleich und gut halb so groß', async () => {
+    const files = [...readdirSync(join(PUB, 'sky')).filter((f) => f.endsWith('_env.json')).map((f) => [`sky/${f}`, 'data', 1, 4]), ...readdirSync(join(PUB, 'backdrop')).filter((f) => f.endsWith('.json')).map((f) => [`backdrop/${f}`, 'heights', 2, 1])] as [string, string, number, number][];
+    expect(files.length).toBeGreaterThanOrEqual(12);
+    for (const [f, k, cs, per] of files) {
+      const text = (read(f) as unknown as Record<string, string>)[k],
+        was = await readBytes(text),
+        packed = packBytes(was, cs, per),
+        now = await readBytes(packed.text, packed.cut);
+      expect(Buffer.compare(Buffer.from(now), Buffer.from(was)), f).toBe(0);
+      expect(packed.text.length, f).toBeLessThan(text.length * 0.65);
+    }
   });
 
   // PACKS_ALL=1 prüft alle Modelle (rund 20 s), sonst je Bauart eines

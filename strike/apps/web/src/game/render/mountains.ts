@@ -1,4 +1,4 @@
-import { fromText } from './bytes';
+import { readBytes, type Cut } from './packCodec';
 import * as THREE from 'three';
 import { track } from './assets';
 import { getImage, getJson } from './download';
@@ -235,6 +235,8 @@ export interface MountainFile {
   open: number | null;
   /** Höhen in Zentimetern (Int16, als Text: `bytes.ts`), Ring für Ring von innen nach außen */
   heights: string;
+  /** nur im fertigen Build: so sind die Höhen gepackt */
+  cut?: Cut;
 }
 
 /** In so viele Stücke zerfällt der Ring, damit nur der Teil im Blickfeld gezeichnet wird */
@@ -278,7 +280,7 @@ export async function loadMountains(mapId: string, o: { cx: number; cz: number; 
     track(getImage(image), image).then((img) => new THREE.Texture(img)),
   ]);
   map.needsUpdate = true;
-  const h = new Int16Array(fromText(f.heights).buffer);
+  const h = new Int16Array((await readBytes(f.heights, f.cut)).buffer);
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;

@@ -30,7 +30,7 @@ export class Ink {
   private seen = new Map<string, Cell>();
   constructor(
     readonly size = 2048,
-    readonly height = 3072,
+    readonly height = 3456,
   ) {
     this.c = canvas(size, height);
     this.tex = finish(this.c);

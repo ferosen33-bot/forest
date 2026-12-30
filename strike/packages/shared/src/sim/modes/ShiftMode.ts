@@ -23,7 +23,6 @@ import {
   SEA_EVAC,
   SET_AT,
   SHIFT,
-  STORMS,
   stormFor,
   tagLevel,
   TASK_GAIN,
@@ -239,7 +238,7 @@ export class ShiftMode implements GameMode {
     this.go('prep', SHIFT.prep);
     this.nextStorm = stormFor(sim.seed, 1, null);
     sim.events.push({ e: 'round', phase: 'live' });
-    sim.msg('LETZTE SCHICHT: Die Insel sinkt. Haltet zehn Wellen durch, dann holt euch der Hubschrauber.', 'round');
+    sim.msg('LETZTE SCHICHT: Die Insel sinkt. Haltet zehn Wellen durch, dann holt euch der Hubschrauber.', 'info');
   }
 
   private go(st: ShiftInfo['st'], seconds: number) {
@@ -916,10 +915,8 @@ export class ShiftMode implements GameMode {
       const p = this.sim.players.get(id);
       if (p?.alive && c.up.vest) p.armor = Math.min(100, p.armor + V.vest(c.up.vest));
     }
-    const s = this.storm && STORMS[this.storm];
     if (wave === 5) this.callBrute();
     else if (wave === 10) this.callDeep();
-    else this.sim.msg(s ? `Welle ${wave} – STURMWARNUNG: ${s.name}. ${s.text}.` : `Welle ${wave} von ${SHIFT.waves}`, s ? 'warn' : 'round');
   }
 
   private waveDone() {
@@ -946,7 +943,6 @@ export class ShiftMode implements GameMode {
     this.storm = null;
     this.go('rest', SHIFT.rest);
     for (const [id, c] of this.crew) this.deal(this.sim.players.get(id)!, c, kind, Math.min(4, n));
-    this.sim.msg(`Welle ${this.wave} geschafft. Wählt eine Verbesserung.`, 'round');
   }
 
   private callHeli() {
@@ -957,7 +953,6 @@ export class ShiftMode implements GameMode {
     this.total = 0;
     this.spawnAt = this.sim.time + 3;
     this.taskAt = Infinity;
-    this.sim.msg('Die Insel geht unter! Alle auf das Hubschrauberdeck!', 'round');
     this.fx('roar', { x: 0, y: 0, z: 0 }, undefined, 0.6);
   }
   private onPad(p: Vec3) {
@@ -991,7 +986,7 @@ export class ShiftMode implements GameMode {
     this.result = { win, wave: this.wave, tier: this.tier, time: Math.round(this.sim.time - this.startedAt), crew, ...this.tally };
     const reason = win ? 'Die Schicht ist gerettet' : `Die Schicht ging in Welle ${Math.max(1, this.wave)} unter`;
     this.sim.events.push({ e: 'round', phase: 'roundend', winner: win ? 1 : 2, reason });
-    this.sim.msg(`${reason}.`, 'round');
+    this.sim.msg(`${reason}.`, 'info');
   }
 
   // ---------------------------------------------------------------- Einsätze
@@ -1004,7 +999,6 @@ export class ShiftMode implements GameMode {
       this.task = { i, until: now + SHIFT.task.limit, t: 0 };
       this.lastTask = i;
       this.taskAt = Infinity;
-      this.sim.msg(`Einsatz: ${this.rig.tasks[i].name}`, 'info');
       this.sound('beep', this.rig.tasks[i].pos);
       return;
     }
@@ -1317,7 +1311,6 @@ export class ShiftMode implements GameMode {
     this.boss = this.release(this.entryPoint(), 0, 5);
     this.bossAct = null;
     this.bossReady = { charge: this.sim.time + 6, slam: this.sim.time + 4 };
-    this.sim.msg('DER VORARBEITER steigt an Deck. Weich seinem Ansturm aus: Prallt er gegen etwas, ist er verwundbar.', 'warn');
     this.fx('roar', this.boss.move.pos, undefined, 1);
   }
   private brute(n: Npc, target: SimPlayer | null, td: number, sees: boolean, goal: Vec3 | null, stunned: boolean, dt: number, now: number) {
@@ -1416,7 +1409,6 @@ export class ShiftMode implements GameMode {
   private callDeep() {
     this.armPool = this.armPoolMax = SHIFT.deep.hp * this.bossScale();
     this.armAt = this.sim.time + 2.5;
-    this.sim.msg('ETWAS steigt aus der Tiefe. Weicht den Schlägen aus und schießt auf die leuchtenden Stellen!', 'warn');
     this.fx('roar', { x: 0, y: -6, z: -34 }, undefined, 0.5);
   }
   private curve(a: Arm): Vec3[] {

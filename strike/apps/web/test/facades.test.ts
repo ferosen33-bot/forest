@@ -16,11 +16,13 @@ describe('Fassaden-Details', () => {
     const solids: Brush[] = [...map.brushes.filter((b) => !b.noCollide), ...map.dynamics];
 
     it(`${info.id}: erzeugt Details und ist deterministisch`, () => {
-      expect(boxes.length).toBeGreaterThan(500);
+      // Bohrinsel: sieben kleine Stahlhäuser statt ganzer Straßenzüge
+      expect(boxes.length).toBeGreaterThan(map.rig ? 250 : 500);
       expect(facadeBoxes(map)).toEqual(boxes);
       const kinds = new Set(boxes.map((b) => b.kind));
-      expect(kinds.has('window')).toBe(true);
-      expect(kinds.has('door')).toBe(true);
+      // Bohrinsel: Fenster und Türen sind echte Öffnungen in den Stahlwänden, keine aufgesetzten Teile
+      expect(kinds.has('window')).toBe(!map.rig);
+      expect(kinds.has('door')).toBe(!map.rig);
     });
 
     it(`${info.id}: keine Überschneidung mit Kollisionskörpern, alles innerhalb der Map`, () => {
@@ -79,7 +81,8 @@ describe('Fassaden-Details', () => {
       const allowed = roofReach(map);
       const roofs = map.brushes.filter((b) => !b.noCollide && allowed(b));
       const parts = boxes.filter((b) => b.kind === 'roof');
-      expect(parts.length).toBeGreaterThan(0);
+      // Bohrinsel: Alle Dächer sind begehbar, dort stehen nur Aufbauten mit Kollision
+      expect(parts.length > 0).toBe(!map.rig);
       const bad: string[] = [];
       for (const b of parts) {
         // steht über der Augenhöhe aller Spieler …
@@ -127,7 +130,7 @@ describe('Fassaden-Details', () => {
     });
 
     it(`${info.id}: Ladenschilder: Schriftfeld liegt direkt vor einer Schildtafel`, () => {
-      expect(plan.signs.length).toBeGreaterThan(0);
+      expect(plan.signs.length > 0).toBe(!map.rig); // auf der Bohrinsel gibt es keine Läden
       expect(facadePlan(map).signs).toEqual(plan.signs);
       const boards = boxes.filter((b) => b.kind === 'sign');
       for (const q of plan.signs) {

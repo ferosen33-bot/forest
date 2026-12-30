@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { toDense } from '../src/game/render/bytes';
-import { filter, type PackedModel } from '../src/game/render/packCodec';
+import { filter, type Cut, type PackedModel } from '../src/game/render/packCodec';
 
 /** Größere Bilder werden eigene Dateien, weil Base64 sie um ein Drittel aufbläht; kleinere wandern ins Paket. */
 export const BIG = 160 * 1024;
@@ -49,6 +49,13 @@ export interface Pictures {
 export function imageType(d: Uint8Array): string {
   if (d[0] === 0xff && d[1] === 0xd8) return 'image/jpeg';
   return d[0] === 0x52 && d[1] === 0x49 && d[2] === 0x46 && d[3] === 0x46 && d[8] === 0x57 && d[9] === 0x45 ? 'image/webp' : '';
+}
+
+/** Packt einzelne Daten (Gegenstück zu `readBytes`): Differenz zum Nachbarn, Deflate, dichter Text */
+export function packBytes(d: Uint8Array, cs: number, per: number): { text: string; cut: Cut } {
+  const src = d.slice(), out = new Uint8Array(d.length); // Kopie: beginnt bei Byte 0, also ausgerichtet
+  filter(src, cs, per, out, 0);
+  return { text: toDense(deflateSync(out, { level: 9 })), cut: [cs, per, d.length] };
 }
 
 /** Packt ein Modell; verändert `j` */
@@ -111,5 +118,6 @@ export function packModel(j: Gltf, pics: Pictures): PackedModel {
     imgSize += d.length;
   });
   j.buffers = [{ byteLength: size + imgSize }];
-  return { gltf: j, size, views: layout, geo: toDense(deflateSync(Buffer.concat(geo), { level: 9 })), img: toDense(Buffer.concat(imgs)) };
+  const img = Buffer.concat(imgs), small = deflateSync(img, { level: 9 }), dense = small.length < img.length * 0.99;
+  return { gltf: j, size, views: layout, geo: toDense(deflateSync(Buffer.concat(geo), { level: 9 })), img: toDense(dense ? small : img), ...(dense && { imgSize: img.length }) };
 }

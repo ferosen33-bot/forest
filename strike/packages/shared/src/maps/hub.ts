@@ -14,7 +14,7 @@ const PI = Math.PI;
 const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 
 /** Farben der Bereiche: Lichtlinien im Boden, Tore und Karte */
-export const HUB_COLOR = { ranked: 0xff6a1a, unranked: 0x2fb8ff, zombie: 0x6dff5a, training: 0xffc83a, arsenal: 0xc46bff, fame: 0xffe2a8, bar: 0xff7ab0, info: 0x19d3ff } as const;
+export const HUB_COLOR = { ranked: 0xff6a1a, unranked: 0x2fb8ff, zombie: 0x6dff5a, shift: 0xff4a34, training: 0xffc83a, arsenal: 0xc46bff, fame: 0xffe2a8, bar: 0xff7ab0, info: 0x19d3ff } as const;
 
 export function buildHub() {
   const b = new MapBuilder({ id: 'hub', name: 'SIGNAL BAY', subtitle: 'Deine Basis', mode: 'hub', theme: 'harbor', half: 66, height: 40 });
@@ -295,6 +295,13 @@ export function buildHub() {
   solid(4.4, 0, 35.4, 5.6, 2.3, 35.9, 'metal_dark');
   piece('board', 5, 0, 35.65, 0, { size: V(1.2, 2.3, 0.4), color: HUB_COLOR.info, text: 'info' });
   station({ id: 'info', panel: 'info', name: 'AUSKUNFT', hint: 'Was es hier gibt, Einstellungen und Mitwirkende', pos: V(5, 0, 36.6), yaw: 0, reach: [1.4, 1.1], color: HUB_COLOR.info, arrive: at(0, 0, 40, 0) });
+
+  // Tor zur Bohrinsel: steht mit dem Rücken zum Meer auf der Promenade
+  for (const x of [17.6, 23.4]) solid(x - 0.5, 0, 44.2, x + 0.5, 6.2, 45.6, 'metal_dark');
+  solid(18.1, 4.2, 44.2, 22.9, 6.2, 45.6, 'metal_dark');
+  piece('rigGate', 20.5, 0, 44.9, PI, { size: V(6.8, 6.2, 1.4), color: HUB_COLOR.shift });
+  piece('gate', 20.5, 0, 45, PI, { size: V(4.4, 4.1, 1.4), color: HUB_COLOR.shift, text: 'blacktide' });
+  station({ id: 'blacktide', panel: 'shift', name: 'LETZTE SCHICHT', hint: 'Zehn Wellen auf der Bohrinsel BLACKTIDE überstehen', pos: V(20.5, 0, 44.7), yaw: PI, reach: [2.1, 1.2], color: HUB_COLOR.shift, gate: true, map: 'blacktide', arrive: at(20.5, 0, 37.6, PI) });
 
   // ------------------------------------------------------------------ Oberer Rundweg: Terrasse → Terminal → Dach des Arsenals
   b.stairs(15, -41.5, 20.4, -38.5, 3, AR, 'x', 1, 'terrazzo', 6);

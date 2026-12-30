@@ -1466,7 +1466,7 @@ export class AudioEngine {
     g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
   }
   /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
-  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent, who = -1) {
+  reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent, who = -1, slow = 1) {
     this.stopReload(who);
     const o = this.out(pos, 1.6, 26, pos ? 1.1 : 0.46);
     if (!o) return;
@@ -1476,7 +1476,9 @@ export class AudioEngine {
     const empty = spent >= def.magSize;
     const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
     // Zeitpunkte kommen aus der Bewegung der Waffe (fpanim.ts)
-    const E = reloadPlan(def, empty, Math.max(1, loaded));
+    const plan = reloadPlan(def, empty, Math.max(1, loaded));
+    // `slow` < 1: schneller nachladen (Verbesserung in LETZTE SCHICHT)
+    const E = slow === 1 ? plan : { ...plan, in: plan.in.map((x) => x * slow), out: plan.out && plan.out * slow, bolt: plan.bolt && plan.bolt * slow, open: plan.open && plan.open * slow };
     if (def.id === 'magnum') {
       // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – sechs Patronen hinein – Trommel zu
       at('dry', E.open!, { rate: 0.82, gain: 1.9 });

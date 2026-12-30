@@ -559,8 +559,9 @@ export class Viewmodel {
     const L = this.load;
     L.before = this.loadT.t;
     if (gun.reloadEnd > 0 && def && canReload(def)) {
-      const len = reloadSeconds(def, gun.loadEmpty, gun.loads);
-      if (this.loadT.follow(dt, len - (gun.reloadEnd - gun.time) + ahead)) {
+      const len = reloadSeconds(def, gun.loadEmpty, gun.loads),
+        fast = 1 / (gun.mod?.reload ?? 1); // Verbesserung „schneller nachladen“: dieselbe Bewegung, nur zügiger
+      if (this.loadT.follow(dt * fast, len - (gun.reloadEnd - gun.time - ahead) * fast)) {
         const t = this.loadT.t;
         this.act();
         L.before = this.loadT.t = t;

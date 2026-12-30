@@ -36,6 +36,8 @@ set(book);
 export const nightBook = {
   get: () => book,
   use: () => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), nightBook.get),
+  /** Ruf aus einem anderen Modus (LETZTE SCHICHT) */
+  earn: (fame: number) => set({ ...book, fame: book.fame + Math.max(0, Math.round(fame)) }),
   swap: (k: number) => set(swapJob(book, k, random)),
   /** Werkzeug merken; Gesperrtes bleibt gesperrt */
   setTool(i: number) {

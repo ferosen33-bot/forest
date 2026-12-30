@@ -92,7 +92,7 @@ export class HubScene {
     this.mesh(gateField(w, h), mat, `gate:${id}`, at);
     this.gates.push({ id, mat, pos: new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z), near: 0 });
     // Name über dem Tor
-    if (id === 'ranked') return;
+    if (id === 'ranked' || p.color === HUB_COLOR.shift) return;
     const zone = p.color === HUB_COLOR.zombie ? { y: 5.41, z: d / 2 + 0.76, s: 0.4 } : p.color === HUB_COLOR.training ? { y: 5.25, z: 1.86, s: 0.5 } : { y: h + 0.62, z: d / 2 + 0.105, s: 0.42 };
     const text = SHORT[id] ?? st.name;
     label(c, text, 0, zone.y, zone.z, zone.s, 0xffffff, 1.7, { px: 88 });

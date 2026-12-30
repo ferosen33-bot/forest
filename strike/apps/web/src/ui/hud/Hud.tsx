@@ -13,6 +13,7 @@ import { BuyMenu } from './BuyMenu';
 import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
+import { ShiftBar, ShiftCenter, ShiftChoice, ShiftCrew, ShiftMarks, ShiftTask, ShiftUps } from './ShiftHud';
 import { CurfewBar, CurfewCenter, CurfewJobs, CurfewLoot, CurfewMarks, CurfewNight, CurfewPack } from './CurfewHud';
 import { ReplayBar } from './ReplayBar';
 import { Scoreboard } from './Scoreboard';
@@ -211,7 +212,7 @@ function Vitals({ game }: { game: Game }) {
         </div>
       )}
       {zombie && <ZombieAbility game={game} zclass={zclass} />}
-      {mode !== 'zombie' && mode !== 'curfew' && mode !== 'practice' && !isFragMode(mode) && (
+      {mode !== 'zombie' && mode !== 'curfew' && mode !== 'shift' && mode !== 'practice' && !isFragMode(mode) && (
         <div className="money" data-testid="money">
           ${money}
         </div>
@@ -256,6 +257,7 @@ function Ammo({ game }: { game: Game }) {
   const name = useHud(game.hud, (s) => s.weaponName);
   const id = useHud(game.hud, (s) => s.weaponId);
   const mag = useHud(game.hud, (s) => s.mag);
+  const magMax = useHud(game.hud, (s) => s.magMax);
   const reserve = useHud(game.hud, (s) => s.reserve);
   const reloading = useHud(game.hud, (s) => s.reloading);
   const slots = useHud(game.hud, (s) => s.slots);
@@ -282,7 +284,7 @@ function Ammo({ game }: { game: Game }) {
       <div className="wname">{name}</div>
       {showAmmo && (
         <div className="count">
-          <span className={`mag ${mag <= Math.ceil((def?.magSize ?? 1) * 0.2) ? 'low' : ''}`} data-testid="mag">
+          <span className={`mag ${mag <= Math.ceil(magMax * 0.2) ? 'low' : ''}`} data-testid="mag">
             {mag}
           </span>
           <span className="res"> / {reserve}</span>
@@ -487,7 +489,7 @@ function Center({ game }: { game: Game }) {
   const pickup = useHud(game.hud, (s) => s.pickup);
   const zombie = useHud(game.hud, (s) => s.zclass > 0);
   const rounds = useHud(game.hud, (s) => s.mode === 'casual' || s.mode === 'competitive');
-  const curfew = useHud(game.hud, (s) => s.mode === 'curfew');
+  const curfew = useHud(game.hud, (s) => s.mode === 'curfew' || s.mode === 'shift');
   const mvp = useHud(game.hud, (s) => s.mvp);
   const replay = useHud(game.hud, (s) => s.replay);
   const keys = useSettings().keys;
@@ -975,6 +977,7 @@ function Loading({ game }: { game: Game }) {
 export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const canShop = useHud(game.hud, (s) => s.mode !== 'armsrace');
   const curfew = useHud(game.hud, (s) => s.mode === 'curfew');
+  const shift = useHud(game.hud, (s) => s.mode === 'shift');
   const s = useSettings();
   const spread = useHud(game.hud, (x) => x.spread);
   const scoped = useHud(game.hud, (x) => x.scoped);
@@ -1022,7 +1025,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       </div>
       <IdleWarning game={game} />
       <RadioMenu game={game} />
-      {curfew ? <CurfewBar game={game} /> : <RoundBar game={game} />}
+      {curfew ? <CurfewBar game={game} /> : shift ? <ShiftBar game={game} /> : <RoundBar game={game} />}
       <Killfeed game={game} />
       <DamageReport game={game} />
       <Center game={game} />
@@ -1032,6 +1035,18 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       {curfew && !result && <CurfewLoot game={game} />}
       {curfew && !result && <CurfewPack game={game} />}
       {curfew && !result && <CurfewMarks game={game} />}
+      {shift && !result && (
+        <>
+          <div className="sh-left">
+            <ShiftCrew game={game} />
+            <ShiftTask game={game} />
+          </div>
+          <ShiftMarks game={game} />
+          <ShiftCenter game={game} />
+          <ShiftUps game={game} />
+          <ShiftChoice game={game} />
+        </>
+      )}
       <Chat game={game} />
       <Vitals game={game} />
       <Ammo game={game} />
@@ -1064,6 +1079,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
                   [`${keyLabel(keys.chat)} / ${keyLabel(keys.teamChat)}`, 'Chat'],
                   [keyLabel(keys.radio), 'Funk'],
                   game.voice && [keyLabel(keys.voice), 'Sprechen'],
+                  shift && [keyLabel(keys.use), 'Aufhelfen, Einsätze, Schränke'],
                   curfew && [keyLabel(keys.use), 'Bohren, einsteigen'],
                   curfew && [keyLabel(keys.light), 'Taschenlampe'],
                   curfew && [keyLabel(keys.gadget), 'Werkzeug wechseln'],

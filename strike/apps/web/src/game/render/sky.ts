@@ -1,4 +1,4 @@
-import { fromText } from './bytes';
+import { readBytes, type Cut } from './packCodec';
 import * as THREE from 'three';
 import type { ThemeDef } from './themes';
 import { track } from './assets';
@@ -95,10 +95,10 @@ export function loadSkyBackground(themeId: string): Promise<THREE.Texture> {
 export function loadSkyEnvironment(renderer: THREE.WebGLRenderer, themeId: string): Promise<THREE.Texture> {
   const path = `sky/${themeId}_env.json`;
   return track(
-    getJson<{ format: string; width: number; height: number; data: string }>(path)
-      .then((j) => {
+    getJson<{ format: string; width: number; height: number; data: string; cut?: Cut }>(path)
+      .then(async (j) => {
         if (j.format !== 'rgbe') throw new Error('unbekanntes Format');
-        const bin = fromText(j.data);
+        const bin = await readBytes(j.data, j.cut);
         const n = j.width * j.height;
         const px = new Uint16Array(n * 4);
         for (let i = 0; i < n; i++) {

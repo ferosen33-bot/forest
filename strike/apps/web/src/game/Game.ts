@@ -66,6 +66,11 @@ import {
   type NpcSnap,
   NF,
   UPGRADES,
+  magOf,
+  CELLAR_SHUT,
+  SEA_AT,
+  STORMS,
+  type ShiftInfo,
   type PlayerSnap,
   reloadBetween,
   type ReportReasonId,
@@ -100,6 +105,7 @@ import {
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
 import { nightBook } from '../night';
+import { shiftBook } from '../shift';
 import { account } from '../ui/account';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
@@ -1092,7 +1098,8 @@ export class Game {
         deviceCareer.setBag({ ...deviceCareer.bag(), supply });
         const stats = this.conn.nightTally?.();
         const night = r.result.curfew && stats ? nightBook.settle(r.result.curfew, r.you, stats) : undefined;
-        r = { ...r, unlocks: newUnlocks(before, after), gain, supply, night };
+        const shift = r.result.shift ? shiftBook.settle(r.result.shift, r.you, this.shiftInfo?.up ?? []) : undefined;
+        r = { ...r, unlocks: newUnlocks(before, after), gain, supply, night, shift };
       }
     }
     this.input.unlock();
@@ -1656,6 +1663,13 @@ export class Game {
     const mode = this.info?.mode;
     const names = teamNames(mode ?? 'casual');
     if (mode === 'curfew') return this.onCurfewPhase(phase, reason);
+    if (mode === 'shift') {
+      if (phase !== 'roundend') return;
+      const saved = winner === 1;
+      this.hud.patch({ center: { text: saved ? 'Gerettet!' : 'Die Insel ist verloren', sub: reason, t: now, color: saved ? '#4dff88' : '#ff5a4d' }, buyOpen: false });
+      audio.uiClick(saved ? 'win' : 'lose');
+      return;
+    }
     if (isFragMode(mode) && phase !== 'roundend' && phase !== 'matchend') {
       const dm = mode === 'deathmatch';
       if (phase === 'freeze') this.hud.patch({ center: { text: MODE_NAMES[mode], sub: dm ? 'B – Waffen frei wählen' : 'Jeder Abschuss gibt die nächste Waffe', t: now, color: '#ffd166' } });
@@ -1885,7 +1899,8 @@ export class Game {
         break;
       case 'voteYes':
       case 'voteNo':
-        this.castVote(a === 'voteYes');
+        if (a === 'voteYes' && this.shiftInfo?.ready && !h.vote?.can) this.shiftReady();
+        else this.castVote(a === 'voteYes');
         break;
       case 'nadeMenu':
         this.hud.set({ nadeMenu: true });
@@ -2220,6 +2235,69 @@ export class Game {
   private get shiftInfo() {
     return this.lastSnap?.r.sf;
   }
+  get rig() {
+    return this.map?.rig;
+  }
+  shiftPick(i: number) {
+    if (!this.conn.shift?.({ pick: i })) audio.uiClick('error');
+  }
+  shiftVote(v: 0 | 1) {
+    audio.uiClick(this.conn.shift?.({ vote: v }) ? 'click' : 'error');
+  }
+  private shiftReady() {
+    audio.uiClick(this.conn.shift?.({ ready: true }) ? 'ready' : 'error');
+  }
+  /** Solange in der Pause etwas zu wählen ist, gehören die Zifferntasten den Karten */
+  private shiftDigit = (n: number) => {
+    const sf = this.shiftInfo;
+    if (sf?.offer && sf.offer.i < 0) this.shiftPick(n - 1);
+    else if (n === 1 || n === 2) this.shiftVote((n - 1) as 0 | 1);
+  };
+  private shiftSeen = { st: '', wave: 0, boss: false, task: -1, state: 0 };
+  /** Abschnitt, Einsatz und eigener Zustand: Überschriften und Klangzeichen bei jedem Wechsel */
+  private watchShift(sf: ShiftInfo) {
+    const old = this.shiftSeen,
+      now = performance.now() / 1000,
+      say = (text: string, sub: string | undefined, color: string) => this.hud.patch({ center: { text, sub, t: now, color } }),
+      state = sf.crew.find((c) => c[0] === this.you)?.[1] ?? 0,
+      task = sf.task?.[0] ?? -1;
+    if (sf.st !== old.st || sf.wave !== old.wave) {
+      const storm = sf.storm && STORMS[sf.storm];
+      if (sf.st === 'prep') {
+        audio.shiftCue('cards');
+        say('Letzte Schicht', 'Haltet zehn Wellen durch, dann holt euch der Hubschrauber', '#ffd166');
+      } else if (sf.st === 'wave') {
+        audio.shiftCue('horn');
+        // Wer mitten in der Pause weiterläuft, hört auch, wie das Meer steigt
+        const flood = SEA_AT[sf.wave] > CELLAR_SHUT - 0.8 && SEA_AT[sf.wave - 1] <= CELLAR_SHUT - 0.8;
+        say(`Welle ${sf.wave}`, storm ? `Sturm: ${storm.name}. ${storm.text}` : flood ? 'Das Kellerdeck läuft voll' : sf.wave === 1 ? 'Sie kommen über die Reling' : undefined, storm ? '#ff7a5c' : '#ffffff');
+      } else if (sf.st === 'boss') {
+        audio.shiftCue('boss');
+        say(sf.wave === 5 ? 'Der Vorarbeiter' : 'Die Tiefe', sf.wave === 5 ? 'Weich dem roten Streifen aus. Rennt er gegen eine Wand, trifft jeder Schuss härter' : 'Schieß auf die Fangarme, am besten wenn sie auf dem Deck liegen', '#ff5a4d');
+      } else if (sf.st === 'rest') {
+        audio.shiftCue('clear');
+        audio.shiftCue('cards');
+      } else if (sf.st === 'evac') {
+        audio.shiftCue('boss');
+        say('Die Insel geht unter', 'Lauft zum Hubschrauberdeck. Nur wer dort steht, wird gerettet', '#ffd166');
+      }
+    }
+    if (task >= 0 && task !== old.task) audio.shiftCue('task');
+    if (state === 0 && old.state > 0) audio.shiftCue('raise');
+    this.shiftSeen = { st: sf.st, wave: sf.wave, boss: !!sf.boss, task, state };
+    const h = this.hud.get(),
+      choose = (sf.st === 'rest' || sf.st === 'prep') && ((sf.offer && sf.offer.i < 0) || (sf.vote && sf.vote.mine < 0)) && !h.buyOpen && !h.radioMenu && h.chatOpen === null;
+    if (choose) this.input.onDigit = this.shiftDigit;
+    else if (this.input.onDigit === this.shiftDigit) this.input.onDigit = null;
+  }
+  /** Was E hier bewirkt */
+  private shiftHint(): string | null {
+    const near = this.shiftInfo?.near;
+    if (near === undefined) return null;
+    if (near >= 200) return `${this.name(near - 200)} aufhelfen (halten)`;
+    if (near === 100) return `${this.map!.rig!.tasks[this.shiftInfo!.task?.[0] ?? 0].name} (halten)`;
+    return this.map!.rig!.lockers[near]?.kind === 'med' ? 'Wunden versorgen' : 'Munition auffüllen';
+  }
 
   /** Brennen, Lähmung, Zündung und Staub der Horde */
   private npcState(model: CharacterModel, s: NpcSnap, dt: number) {
@@ -2254,7 +2332,9 @@ export class Game {
   private updateShift(dt: number, now: number) {
     const fx = this.shift;
     if (!fx || !this.world) return;
-    const info = this.shiftInfo,
+    const info = this.shiftInfo;
+    if (info && !this.hud.get().result) this.watchShift(info);
+    const
       eye = this.camera.position;
     let boss: THREE.Vector3 | null = null;
     for (const n of this.npcs.values()) if (n.buf.at(-1)?.s[1] === 5) boss = n.model.root.position;
@@ -2637,8 +2717,9 @@ export class Game {
         const def = activeWeapon(pred.gun);
         if (ev === 'reload') {
           const held = activeHeld(pred.gun);
-          const spent = def.magSize - (held?.mag ?? 0);
-          audio.reload(def, null, spent, Math.min(spent, held?.reserve ?? spent));
+          const left = held?.mag ?? 0,
+            spent = left > 0 ? Math.min(def.magSize - 1, magOf(pred.gun, def) - left) : def.magSize;
+          audio.reload(def, null, spent, Math.min(spent, held?.reserve ?? spent), -1, pred.gun.mod?.reload);
         }
         if (ev === 'draw' || ev === 'reloadStop') audio.stopReload();
         if (ev === 'draw') audio.draw(null, def);
@@ -3432,7 +3513,9 @@ export class Game {
   private useHint(): string | null {
     const p = this.pred;
     if (!p?.alive || !this.map || this.killcam) return null;
-    const pos = p.move.pos;
+    const pos = p.move.pos,
+      shift = this.shiftHint();
+    if (shift) return shift;
     // Infizierte bedienen nichts, sie schlagen geschlossene Tore ein
     if (this.zclass()) return this.gateToBreak(pos);
     const hit = aimedSwitch(this.map, { x: pos.x, y: pos.y + eyeHeight(p.move.duck), z: pos.z }, this.input.yaw, this.input.pitch);
@@ -3571,6 +3654,7 @@ export class Game {
       weaponId: def2.id,
       weaponName: def2.name,
       mag: held?.mag ?? 0,
+      magMax: magOf(g, def2),
       reserve: held?.reserve ?? 0,
       reloading: reloadProgress(g),
       slots,
@@ -3585,6 +3669,7 @@ export class Game {
       team: this.team,
       zclass: this.nameOf.get(this.you) ? this.zclass() : 0,
       curfew: this.info?.mode === 'curfew' ? this.curfewHud() : null,
+      sea: s?.sf ? Math.round(s.sf.s / 10) / 10 : null,
       recoil: def2.pattern.length ? { pattern: def2.pattern, index: g.shotsFired, yaw: g.recoilYaw, pitch: g.recoilPitch } : null,
       training: { ...this.hud.get().training, speed: horizontalSpeed(pred.move) },
     });

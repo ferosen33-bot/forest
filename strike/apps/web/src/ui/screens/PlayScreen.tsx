@@ -1,4 +1,6 @@
 import { NightBoard } from '../night';
+import { shiftBook } from '../../shift';
+import { ShiftBoard } from '../shiftBoard';
 import { useState } from 'react';
 import { ARMS_LADDER, CURFEW, FRAG, MAPS, SHIFT, type ModeId, type Team } from '@strike/shared';
 import { LocalConnection } from '../../net/connection';
@@ -29,7 +31,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
   const [zeBots, setZeBots] = useState(7);
   const [benchMap, setBenchMap] = usePrefetchedMap('ironworks', false);
 
-  const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t }));
+  const local = (mode: ModeId, mapId: string, n: number, t?: Team) => nav.start(new LocalConnection({ mode, mapId, playerName: name, bots: n, botSkill: +skill, team: t, tier: mode === 'shift' ? shiftBook.get().tier : undefined }));
   const online = acc.server === 'online';
   return (
     <Panel title="Spielen" onBack={() => nav.go('menu')} wide>
@@ -81,11 +83,15 @@ export function PlayScreen({ nav }: { nav: Nav }) {
           <p>
             Zu viert auf der Bohrinsel BLACKTIDE, mitten im Sturm. Zehn Wellen klettern über die Reling, das Meer steigt. Nach jeder Welle wählst du eine von drei Verbesserungen. Nach Welle 5 und 10 kommt ein Boss, danach holt euch der Hubschrauber.
           </p>
-          <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
-          <p className="tag offline">Offline · deine drei Kollegen sind als BOT gekennzeichnete Bots</p>
-          <Button kind="primary" onClick={() => local('shift', 'blacktide', SHIFT.crew - 1)} testId="play-offline-shift">
-            Schicht antreten
-          </Button>
+          <ShiftBoard>
+            <div>
+              <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />
+              <p className="tag offline">Offline · deine drei Kollegen sind als BOT gekennzeichnete Bots</p>
+              <Button kind="primary" onClick={() => local('shift', 'blacktide', SHIFT.crew - 1)} testId="play-offline-shift">
+                Schicht antreten
+              </Button>
+            </div>
+          </ShiftBoard>
         </section>
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h3>Sperrstunde</h3>

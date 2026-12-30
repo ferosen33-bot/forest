@@ -4,7 +4,7 @@
  */
 import type { Vec3 } from './math';
 import type { ActId, CurfewInfo, CurfewResult, CurfewSnap, UseKind } from './sim/curfew';
-import type { ShiftInfo, ShiftSnap } from './sim/shift';
+import type { ShiftInfo, ShiftResult, ShiftSnap } from './sim/shift';
 import type { GrenadeKind, HitRegion } from './weapons';
 import type { MaterialId } from './world/types';
 
@@ -532,6 +532,8 @@ export interface MatchResult {
   }[];
   /** SPERRSTUNDE: Beute je Trupp und Spieler */
   curfew?: CurfewResult;
+  /** LETZTE SCHICHT: Ende des Laufs */
+  shift?: ShiftResult;
 }
 /** Hat dieser Spieler gewonnen? In der SPERRSTUNDE gewinnt ein Trupp, sonst eine Seite */
 export const matchWon = (r: Pick<MatchResult, 'winner' | 'curfew'>, p: { id: number; team: Team } | undefined): boolean =>

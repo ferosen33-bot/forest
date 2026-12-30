@@ -570,7 +570,7 @@ export interface MapFloor {
 export type RoomStyle = 'lab' | 'foyer' | 'cafe' | 'expo';
 
 /** Was eine Station auf der Basis öffnet (apps/web/src/ui/hub) */
-export type HubPanelId = 'ranked' | 'unranked' | 'zombie' | 'training' | 'tutorial' | 'nades' | 'weapons' | 'cases' | 'outfit' | 'leaderboard' | 'profile' | 'stats' | 'replays' | 'friends' | 'info';
+export type HubPanelId = 'ranked' | 'unranked' | 'zombie' | 'shift' | 'training' | 'tutorial' | 'nades' | 'weapons' | 'cases' | 'outfit' | 'leaderboard' | 'profile' | 'stats' | 'replays' | 'friends' | 'info';
 
 /** Ort auf der Basis, an dem man etwas öffnet: hingehen und E drücken, bei Toren (`gate`) genügt Durchgehen */
 export interface HubStation {
@@ -601,6 +601,7 @@ export type HubPieceKind =
   | 'terminal'
   | 'quarantine'
   | 'range'
+  | 'rigGate' // Bohrturm-Rahmen um das Tor zur Bohrinsel
   | 'fame'
   | 'arsenal'
   | 'bar'

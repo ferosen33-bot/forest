@@ -5,6 +5,7 @@ import {
   CURFEW,
   CurfewMode,
   SHIFT,
+  ShiftMode,
   GAME,
   MSG,
   sanitizeLooks,
@@ -46,10 +47,13 @@ import {
   toolsAt,
   worth,
   type NightReport,
+  type ShiftReport,
+  type ShiftWish,
   type NightTally,
 } from '@strike/shared';
 import { deviceCareer } from '../career';
 import { nightBook } from '../night';
+import { shiftBook } from '../shift';
 import { api, serverBase, session } from './api';
 import { LocalRecording, type ReplayConnection } from './replay';
 import type { VoiceSignal } from './voice';
@@ -75,6 +79,8 @@ export interface ResultMsg {
   supply?: Supply;
   /** SPERRSTUNDE: Abrechnung der Nacht (Ruf, Aufträge, Vitrine) auf diesem Gerät */
   night?: NightReport;
+  /** LETZTE SCHICHT: Abrechnung des Laufs auf diesem Gerät */
+  shift?: ShiftReport;
 }
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -132,6 +138,8 @@ export interface GameConnection {
   hub?(wish: HubWish): void;
   /** Nur lokal, SPERRSTUNDE: was die Nacht bisher gebracht hat; dieselbe Verbindung noch einmal, für die nächste Nacht */
   nightTally?(): NightTally | null;
+  /** LETZTE SCHICHT: Karte wählen, über die nächste Welle abstimmen, bereit melden */
+  shift?(w: ShiftWish): boolean;
   again?(): GameConnection;
   /** Nur lokal: Leistungstest (feste Kamerafahrt, Spieler schaut nur zu) */
   readonly benchmark?: boolean;
@@ -258,8 +266,13 @@ export class LocalConnection implements GameConnection {
     const u = m.loot(p.id);
     return tallyOf(u.stats, m.result?.players.find((x) => x[0] === p.id) ?? [p.id, p.squad ?? 0, worth(u.saved), u.gold, p.safe ? 1 : 0, u.saved], !!u.stats.won);
   }
+  shift(w: ShiftWish) {
+    const m = this.localSim.mode;
+    if (!(m instanceof ShiftMode)) return false;
+    return w.pick !== undefined ? m.choose(this.you, w.pick) : w.vote !== undefined ? m.ballot(this.you, w.vote) : m.setReady(this.you);
+  }
   again() {
-    return new LocalConnection(this.o);
+    return new LocalConnection(this.o.mode === 'shift' ? { ...this.o, tier: shiftBook.get().tier } : this.o);
   }
 
   get nades() {
@@ -338,6 +351,7 @@ export class LocalConnection implements GameConnection {
       mapId: this.localSim.map.id,
       winner,
       ...(this.localSim.mode instanceof CurfewMode && this.localSim.mode.result ? { curfew: this.localSim.mode.result } : null),
+      ...(this.localSim.mode instanceof ShiftMode && this.localSim.mode.result ? { shift: this.localSim.mode.result } : null),
       score: r.score,
       rounds: r.round,
       durationSec: Math.round((Date.now() - this.startedAt) / 1000),
