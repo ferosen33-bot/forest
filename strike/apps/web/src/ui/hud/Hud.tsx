@@ -1020,6 +1020,13 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       {!result && <TeamIntro game={game} />}
       <div className="tl">
         <Minimap game={game} />
+        {curfew && !result && <CurfewJobs game={game} />}
+        {shift && !result && (
+          <div className="sh-left">
+            <ShiftCrew game={game} />
+            <ShiftTask game={game} />
+          </div>
+        )}
         <VoicePanel game={game} />
         <VotePanel game={game} />
         <RadioLog game={game} />
@@ -1032,17 +1039,12 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <DamageReport game={game} />
       <Center game={game} />
       {curfew && !result && <CurfewNight game={game} />}
-      {curfew && !result && <CurfewJobs game={game} />}
       {curfew && !result && <CurfewCenter game={game} />}
       {curfew && !result && <CurfewLoot game={game} />}
       {curfew && !result && <CurfewPack game={game} />}
       {curfew && !result && <CurfewMarks game={game} />}
       {shift && !result && (
         <>
-          <div className="sh-left">
-            <ShiftCrew game={game} />
-            <ShiftTask game={game} />
-          </div>
           <ShiftMarks game={game} />
           <ShiftCenter game={game} />
           <ShiftUps game={game} />

@@ -58,7 +58,10 @@ interface Tracked {
 
 function track(room: Room): Tracked {
   const t: Tracked = { room, events: [], voiceIn: [], snaps: 0 };
-  room.onMessage(MSG.INFO, (m: MatchInfo) => (t.info = m));
+  room.onMessage(MSG.INFO, (m: MatchInfo) => {
+    t.info = m;
+    room.send(MSG.READY); // wie der Web-Client, sobald er geladen hat
+  });
   const reader = new SnapReader();
   let alive = 0;
   room.onMessage(MSG.SNAP, (m: WireSnap) => {
@@ -165,6 +168,19 @@ describe('Unranked-Raum', () => {
     expect(list.data.servers.map((x: any) => x.roomId)).toContain(r.room.roomId);
     await r.room.leave();
   }, 45000);
+
+  it('„fertig geladen“ meldet der Client in jedem Modus, ohne getrennt zu werden', async () => {
+    const { data } = await api('/api/auth/guest', { name: 'Lader' });
+    for (const mode of ['casual', 'deathmatch', 'armsrace', 'zombie', 'hub', 'curfew', 'shift']) {
+      const room = await sdk(data.token).joinOrCreate(mode);
+      let left = 0;
+      room.onLeave((c) => (left = c || 1));
+      const t = track(room);
+      await until(() => t.info && t.snaps > 10, 8000, mode);
+      expect(left, mode).toBe(0);
+      await room.leave(true);
+    }
+  });
 
   it('zwei Clients: Snapshots, BOT-Auffüllung, serverseitige Bewegung, Team-Chat nur fürs Team', async () => {
     const a = await api('/api/auth/guest', { name: 'Anna' });

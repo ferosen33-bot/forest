@@ -1,3 +1,4 @@
+import { AddFriend } from '../Friends';
 import { useState } from 'react';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
@@ -111,6 +112,7 @@ export function Players({ game }: { game: Game }) {
                 {r.name}
                 {peer && <span className={`state ${peer.state === 'failed' ? 'warn' : 'muted'}`}> Voice {STATE_LABEL[peer.state] ?? peer.state}</span>}
               </span>
+              {game.conn.kind === 'online' && <AddFriend name={r.name} />}
               <button className="btn ghost small" onClick={() => mutes.toggle(r.name, !muted)} data-testid={`mute-${r.id}`} title="Text- und Sprachchat dieses Spielers">
                 {muted ? 'Stumm aufheben' : 'Stummschalten'}
               </button>

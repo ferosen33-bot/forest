@@ -6,6 +6,7 @@ import { useHud } from '../../game/hudStore';
 import { keyLabel } from '../../settings';
 import { useSettings } from '../../settings';
 import { Wordmark } from '../brand';
+import { useFriendCount } from '../Friends';
 import { Chat, ConnBanner, LoadBar, PerfNet, useTicker } from '../hud/Hud';
 import { Minimap } from '../hud/Minimap';
 import { IdleWarning } from '../hud/Vote';
@@ -16,6 +17,7 @@ const fmtRun = (t: number) => `${t.toFixed(2).replace('.', ',')} s`;
 /** Anzeigen beim Herumlaufen auf der Basis: Station vor einem, Gesten, Sprungstrecke, Chat */
 export function HubHud({ game, children }: { game: Game; children?: ReactNode }) {
   const hub = useHud(game.hud, (s) => s.hub);
+  const mates = useFriendCount();
   const loading = useHud(game.hud, (s) => s.loading);
   const menu = useHud(game.hud, (s) => s.menuOpen);
   const chat = useHud(game.hud, (s) => s.chatOpen);
@@ -36,6 +38,7 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
             <Minimap game={game} />
             <div className="hub-people" data-testid="hub-people">
               {hub.people === 1 ? 'Du bist gerade allein auf der Insel' : `${hub.people} Spieler auf der Insel`}
+              {(mates.online > 0 || mates.asks > 0) && <b>{mates.asks > 0 ? `${mates.asks} neue ${mates.asks === 1 ? 'Freundschaftsanfrage' : 'Freundschaftsanfragen'}` : `${mates.online} ${mates.online === 1 ? 'Freund' : 'Freunde'} online`}</b>}
             </div>
           </div>
           {hub.emotes ? <Emotes /> : <Prompt hub={hub} />}

@@ -687,6 +687,10 @@ export const online = {
   async play(mode: AnyMode, o: PlayWish = {}) {
     return online.reservation((await api.play(mode, o)).reservation);
   },
+  /** Dem Match eines Freundes beitreten */
+  async joinFriend(friend: string) {
+    return online.reservation((await api.playFriend(friend)).reservation);
+  },
   async joinById(roomId: string) {
     return new OnlineConnection(await colyseus().joinById(roomId, {}));
   },

@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { addSupply, craftItem, emptyCareer, matchWon, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
+import { addSupply, craftItem, emptyCareer, matchWon, newSupply, openCase, parseRank, RATING, rankIndex, rankInfo, softResetMmr, type Career, type CaseDrop, type CaseId, type LinkState, type MatchResult, type RandomInt, type Supply } from '@strike/shared';
+import { relate, type Counts, type Link, type LinkAct } from './friends';
 import { editBooks, readBooks, settleBooks, type BookEdit, type Books, type Settle, type Settled } from './books';
 
 export interface SeasonInfo {
@@ -43,6 +44,10 @@ export interface User {
 /** Steht statt des Namens in gespeicherten Matches, wenn das Konto gelöscht wurde */
 export const GONE = 'Gelöscht';
 
+const NO_ACCOUNT = 'Dieses Konto gibt es nicht (mehr)';
+const LINK_TEXT: Record<LinkState, string> = { friend: 'befreundet', out: 'Anfrage gestellt', in: 'Anfrage erhalten', blocked: 'blockiert' };
+const linkData = (ls: readonly Link[]) => ls.map((l) => ({ name: l.name, stand: LINK_TEXT[l.state], seit: new Date(l.at).toISOString() }));
+
 /** Alles, was zu einem Konto gespeichert ist (Auskunft, „Meine Daten herunterladen“) */
 export interface UserData {
   konto: { name: string; gast: boolean; erstellt: string; mmr: number; rankedMatches: number; abgebrocheneMatches: number; wiederherstellungscode: boolean; steamId: string | null };
@@ -55,6 +60,8 @@ export interface UserData {
   ausruestung: { nachschub: Supply; gegenstaende: { id: string; seit: string }[]; kisten: { kiste: string; gegenstand: string; doppelt: boolean; zeit: string }[] };
   /** Buch der Nächte und Schichtbuch (SPERRSTUNDE, LETZTE SCHICHT) */
   fortschritt: Books;
+  /** Freunde, offene Anfragen und blockierte Konten */
+  freundesliste: { name: string; stand: string; seit: string }[];
   /** Meldungen dieses Kontos über andere (ohne deren Namen) und Zahl der Meldungen über dieses Konto */
   meldungen: { abgegeben: { match: string; grund: string; zeit: string }[]; erhalten: number };
 }
@@ -205,6 +212,10 @@ export interface Store {
   editBooks(userId: string, e: BookEdit): Promise<Books>;
   /** Runde abrechnen: Buch fortschreiben, Kistenmarken gutschreiben; null = für dieses Match schon geschehen oder Konto weg */
   settle(userId: string, matchId: string, s: Settle): Promise<Settled | null>;
+  /** Freunde, Anfragen und Sperrliste eines Kontos, nach Namen */
+  links(userId: string): Promise<Link[]>;
+  /** Anfragen, annehmen, beenden, blockieren (Regeln: friends.ts); gibt bei einem Hindernis den Grund zurück */
+  relate(userId: string, other: string, act: LinkAct): Promise<string | null>;
   history(userId: string, limit: number): Promise<HistoryRow[]>;
   /** Aufzeichnung zu einem gespeicherten Match ablegen; räumt dabei alte weg */
   saveReplay(matchId: string, file: Uint8Array): Promise<void>;
@@ -367,6 +378,7 @@ export class MemoryStore implements Store {
     this.penalties.delete(userId);
     this.bags.delete(userId);
     this.bookRows.delete(userId);
+    this.linkRows = this.linkRows.filter((l) => l.userId !== userId && l.other !== userId);
     for (const [n, id] of this.former) if (id === userId) this.former.delete(n);
     this.results = this.results.filter((r) => r.userId !== userId);
     this.reportRows = this.reportRows.filter((r) => r.targetId !== userId);
@@ -396,6 +408,7 @@ export class MemoryStore implements Store {
         kisten: this.bag(userId).log.map((l) => ({ kiste: l.id, gegenstand: l.item, doppelt: l.dup, zeit: new Date(l.at).toISOString() })),
       },
       fortschritt: await this.books(userId),
+      freundesliste: linkData(await this.links(userId)),
       meldungen: {
         abgegeben: this.reportRows.filter((r) => r.reporterId === userId).map((r) => ({ match: r.matchId, grund: r.reason, zeit: new Date(r.at).toISOString() })),
         erhalten: this.reportRows.filter((r) => r.targetId === userId).length,
@@ -495,6 +508,30 @@ export class MemoryStore implements Store {
   async editBooks(userId: string, e: BookEdit) {
     Object.assign(this.bookRow(userId), editBooks(this.bookRow(userId), e));
     return this.books(userId);
+  }
+  private linkRows: { id: string; userId: string; other: string; state: LinkState; at: number }[] = [];
+  async links(userId: string): Promise<Link[]> {
+    return this.linkRows
+      .filter((l) => l.userId === userId)
+      .map((l) => {
+        const u = this.users.get(l.other)!;
+        return { id: l.id, userId: l.other, name: u.name, mmr: u.mmr, rankedMatches: u.rankedMatches, state: l.state, at: l.at };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async relate(userId: string, other: string, act: LinkAct) {
+    if (userId === other || !this.users.has(userId) || !this.users.has(other)) return NO_ACCOUNT;
+    const row = (a: string, b: string) => this.linkRows.find((l) => l.userId === a && l.other === b);
+    const count = (id: string) => this.linkRows.filter((l) => l.userId === id).reduce<Counts>((n, l) => ({ ...n, [l.state]: (n[l.state] ?? 0) + 1 }), {});
+    const r = relate(row(userId, other)?.state, row(other, userId)?.state, act, count(userId), count(other));
+    if ('error' in r) return r.error;
+    for (const [a, b, state] of [[userId, other, r.mine], [other, userId, r.theirs]] as const) {
+      const old = row(a, b);
+      if (!state) this.linkRows = this.linkRows.filter((l) => l !== old);
+      else if (!old) this.linkRows.push({ id: randomUUID(), userId: a, other: b, state, at: Date.now() });
+      else if (old.state !== state) Object.assign(old, { state, at: Date.now() });
+    }
+    return null;
   }
   async settle(userId: string, matchId: string, s: Settle) {
     const row = this.bookRow(userId);
@@ -815,6 +852,31 @@ export class PgStore implements Store {
       return true;
     });
   }
+  async links(userId: string): Promise<Link[]> {
+    const r = await this.pool.query('SELECT l.id, l.other_id, l.state, l.at, u.name, u.mmr, u.ranked_matches FROM user_links l JOIN users u ON u.id = l.other_id WHERE l.user_id = $1 ORDER BY u.name_lower', [userId]);
+    return r.rows.map((x) => ({ id: x.id, userId: x.other_id, name: x.name, mmr: x.mmr, rankedMatches: x.ranked_matches, state: x.state, at: new Date(x.at).getTime() }));
+  }
+  relate(userId: string, other: string, act: LinkAct) {
+    if (userId === other) return Promise.resolve(NO_ACCOUNT);
+    return this.tx(async (c) => {
+      // Beide Konten sperren (immer in derselben Reihenfolge): Gleichzeitige Anfragen hin und her laufen nacheinander
+      if ((await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[userId, other]])).rowCount !== 2) return NO_ACCOUNT;
+      const row = async (a: string, b: string) => (await c.query('SELECT state FROM user_links WHERE user_id = $1 AND other_id = $2', [a, b])).rows[0]?.state as LinkState | undefined;
+      const count = async (id: string): Promise<Counts> => Object.fromEntries((await c.query('SELECT state, count(*)::int n FROM user_links WHERE user_id = $1 GROUP BY state', [id])).rows.map((x) => [x.state, x.n]));
+      const r = relate(await row(userId, other), await row(other, userId), act, await count(userId), await count(other));
+      if ('error' in r) return r.error;
+      for (const [a, b, state] of [[userId, other, r.mine], [other, userId, r.theirs]] as const) {
+        if (!state) await c.query('DELETE FROM user_links WHERE user_id = $1 AND other_id = $2', [a, b]);
+        else
+          await c.query(
+            `INSERT INTO user_links (id, user_id, other_id, state) VALUES ($1,$2,$3,$4)
+              ON CONFLICT (user_id, other_id) DO UPDATE SET state = $4, at = CASE WHEN user_links.state = $4 THEN user_links.at ELSE now() END`,
+            [randomUUID(), a, b, state],
+          );
+      }
+      return null;
+    });
+  }
   /** Vermerken, damit eine später eingespielte ältere Sicherung das Konto nicht zurückbringt */
   async markDeleted(ids: string[], c: pg.Pool | pg.PoolClient = this.pool) {
     await c.query('INSERT INTO deleted_accounts (id) SELECT unnest($1::uuid[]) ON CONFLICT DO NOTHING', [ids]);
@@ -823,7 +885,7 @@ export class PgStore implements Store {
     const u = (await this.pool.query('SELECT *, (SELECT count(*)::int FROM reports WHERE target_id = $1) got FROM users WHERE id = $1', [userId])).rows[0];
     if (!u) return null;
     const iso = (d: unknown) => new Date(d as string).toISOString();
-    const [sess, pen, seasons, matches, sent, inv, items, cases, books] = await Promise.all([
+    const [sess, pen, seasons, matches, sent, inv, items, cases, books, links] = await Promise.all([
       this.pool.query('SELECT expires_at FROM sessions WHERE user_id = $1 ORDER BY expires_at', [userId]),
       this.getPenalty(userId),
       this.seasonResults(userId),
@@ -833,6 +895,7 @@ export class PgStore implements Store {
       this.pool.query('SELECT item_id, at FROM user_items WHERE user_id = $1 ORDER BY at', [userId]),
       this.pool.query('SELECT case_id, item_id, dup, at FROM case_openings WHERE user_id = $1 ORDER BY id', [userId]),
       this.books(userId),
+      this.links(userId),
     ]);
     return {
       konto: { name: u.name, gast: u.guest, erstellt: iso(u.created_at), mmr: u.mmr, rankedMatches: u.ranked_matches, abgebrocheneMatches: u.abandons, wiederherstellungscode: !!u.recovery_hash, steamId: u.steam_id ?? null },
@@ -847,6 +910,7 @@ export class PgStore implements Store {
         kisten: cases.rows.map((r) => ({ kiste: r.case_id, gegenstand: r.item_id, doppelt: r.dup, zeit: iso(r.at) })),
       },
       fortschritt: books,
+      freundesliste: linkData(links),
       meldungen: { abgegeben: sent.rows.map((r) => ({ match: r.match_id, grund: r.reason, zeit: iso(r.created_at) })), erhalten: u.got },
     };
   }

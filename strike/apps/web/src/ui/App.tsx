@@ -44,6 +44,8 @@ import { GroupBox, GroupScreen } from "./GroupBox";
 import { group } from "../net/group";
 import { ranked } from "../net/ranked";
 import { friendsHere } from "./CrewPlay";
+import { Invites } from "./Friends";
+import { social } from "../net/social";
 import { OFFLINE_ONLY } from "../offline";
 
 export type Screen =
@@ -224,6 +226,8 @@ function Shell() {
       // Kommt einer nicht in die Warteschlange, sucht auch der Rest nicht weiter
       ranked.start(ticket).catch(() => group.stopSearch());
     };
+    social.onNews = nav.info;
+    social.onInvite = () => audio.uiClick("ready");
     ranked.onMatch = enterMatch;
     ranked.onReady = () => {
       audio.uiClick("ready");
@@ -241,7 +245,15 @@ function Shell() {
     void group.leave(); // abgemeldet
     if (at.current.hub?.kind === "online") leaveHub();
   }, [acc.me]);
-  useEffect(() => group.setPlaying(!!conn && conn.kind !== "online"), [conn]);
+  useEffect(() => {
+    const solo = !!conn && conn.kind !== "online";
+    group.setPlaying(solo);
+    social.setPlaying(solo);
+  }, [conn]);
+  const member = acc.me?.user.guest === false;
+  useEffect(() => {
+    if (!OFFLINE_ONLY) social.attach(member);
+  }, [member]);
   useEffect(() => {
     if (party.note) setToast({ text: party.note, info: true });
   }, [party.note]);
@@ -271,7 +283,13 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (conn) return <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} direct={direct} />;
+  if (conn)
+    return (
+      <>
+        <GameView key={run} conn={conn} onLeave={onLeave} onAgain={onAgain} direct={direct} />
+        <Invites at="match" />
+      </>
+    );
 
   const rejoin = async () => {
     const am = acc.me?.activeMatch;
@@ -360,6 +378,7 @@ function Shell() {
   const over = (
     <>
       <RecoveryDialog />
+      <Invites at={hub ? "hub" : undefined} />
       {toast && (
         <div
           className={`toast ${toast.info ? "info" : ""}`}
@@ -431,7 +450,7 @@ function Shell() {
                     ? "Server nicht erreichbar – Offline-Modi verfügbar"
                     : "Prüfe Server …"}
             </div>
-            {acc.me && acc.server === "online" && <GroupBox screen={screen} />}
+            {acc.me && acc.server === "online" && <GroupBox screen={screen} nav={nav} />}
             {!OFFLINE_ONLY && <AccountBox nav={nav} />}
           </header>
           {banners}

@@ -3437,9 +3437,7 @@ body > #root > .fatal {
 }
 /* im Spiel: unter der Karte */
 .cf-jobs {
-  position: absolute;
-  left: 16px;
-  top: 276px;
+  margin-top: 8px;
   width: 222px;
   display: grid;
   gap: 4px;
@@ -3642,9 +3640,7 @@ body > #root > .fatal {
   color: #ff7a5c;
 }
 .sh-left {
-  position: absolute;
-  left: 16px;
-  top: 276px;
+  margin-top: 8px;
   width: 222px;
   display: grid;
   gap: 8px;
@@ -4225,5 +4221,144 @@ body > #root > .fatal {
   .sr-waves i,
   .sb-book figure {
     animation: none !important;
+  }
+}
+
+/* ------------------------------------------------------------ Freundesliste und Einladungen */
+.group-panel {
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+}
+.group-asks {
+  min-width: 20px;
+  padding: 1px 6px;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 700;
+  color: #140801;
+  background: var(--raven);
+  clip-path: var(--chamfer-sm);
+}
+.group-on {
+  font-size: 12px;
+  color: #6fe08a;
+}
+.fl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.group-panel .fl,
+.group-screen .fl {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.fl h4 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.fl h4 small {
+  font-family: var(--body, inherit);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--muted);
+}
+.fl .gm-name em {
+  display: block;
+  font-style: normal;
+}
+.fl li.on .gm-name em {
+  color: #6fe08a;
+}
+.fl-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4a545f;
+}
+.fl li.on .fl-dot {
+  background: #4dff88;
+  box-shadow: 0 0 8px rgba(77, 255, 136, 0.7);
+}
+.fl-in {
+  flex-wrap: wrap;
+}
+.gm-act.yes {
+  padding: 4px 9px;
+  font-weight: 600;
+  color: #06222b;
+  background: var(--aegis-hi);
+  clip-path: var(--chamfer-sm);
+}
+.gm-act.yes:hover {
+  text-decoration: none;
+  filter: brightness(1.12);
+}
+.gm-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.gm-act:focus-visible {
+  outline: 2px solid var(--aegis-hi);
+  outline-offset: 2px;
+}
+.hub-people b {
+  display: block;
+  font-weight: 600;
+  color: #6fe08a;
+}
+.invites {
+  position: fixed;
+  right: 18px;
+  bottom: 118px;
+  z-index: 70;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 36px));
+}
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+  background: rgba(10, 22, 32, 0.96);
+  border: 1px solid rgba(25, 211, 255, 0.45);
+  border-left: 3px solid var(--aegis);
+  animation: invite-in 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.invite p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.invite small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.invite small.error {
+  color: var(--bad);
+}
+@keyframes invite-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .invite {
+    animation: none;
+  }
+}
+/* Niedrige Fenster: Karte und Listen links kleiner, damit der Chat darunter frei bleibt */
+@media (max-height: 680px) {
+  .hud .tl {
+    zoom: 0.72;
   }
 }

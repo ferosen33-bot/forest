@@ -55,7 +55,7 @@ export function createGameServer(o: GameServerOptions) {
   const errorTotal = new RateLimiter(60, 1);
   // IP-Adressen nur so lange im Arbeitsspeicher halten, wie die Begrenzung sie braucht
   const limits = [authLimit, apiLimit, errorLimit, voiceLimiter, ctx.chatLimiter];
-  setInterval(() => limits.forEach((l) => l.prune()), 60_000).unref();
+  setInterval(() => (limits.forEach((l) => l.prune()), ctx.social.prune()), 60_000).unref();
 
   const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
@@ -189,7 +189,9 @@ export function createGameServer(o: GameServerOptions) {
       app.post(
         '/api/account/password',
         wrap(async (req, res) => {
-          await ctx.auth.changePassword(await requireUser(req), bearer(req), req.body?.old, req.body?.password);
+          const u = await requireUser(req);
+          await ctx.auth.changePassword(u, bearer(req), req.body?.old, req.body?.password);
+          ctx.social.kick(u.id);
           res.json({ ok: true });
         }),
       );
@@ -202,7 +204,10 @@ export function createGameServer(o: GameServerOptions) {
         wrap(async (req, res) => {
           const u = await requireUser(req);
           if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Du hast noch ein laufendes Match – bitte erst beenden oder kurz warten');
+          const list = await ctx.social.around(u.id);
           await ctx.auth.deleteAccount(u, req.body?.password, u.steamId && ctx.steam && req.body?.ticket ? await ctx.steam(req.body.ticket) : undefined);
+          ctx.social.kick(u.id);
+          await list.done();
           res.json({ ok: true });
         }),
       );
@@ -271,11 +276,32 @@ export function createGameServer(o: GameServerOptions) {
         wrap(async (req, res) => {
           const u = await requireUser(req);
           const mode = openMode(req.body?.mode);
-          if (!mode) throw new HttpError(400, 'Unbekannter Modus');
+          if (!mode && !req.body?.friend) throw new HttpError(400, 'Unbekannter Modus');
           if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Du bist noch in einem Match');
-          const room = await findMatch(mode, [u.id], req.body);
+          const room = mode ? await findMatch(mode, [u.id], req.body) : await ctx.social.matchOf(u, req.body.friend);
           if (typeof room === 'string') throw new HttpError(409, room);
           res.json({ reservation: await reserve(room, { userId: u.id, name: u.name, guest: u.guest }) });
+        }),
+      );
+      // Freundesliste. Änderungen kommen zusätzlich über den Raum „social“ bei beiden an
+      app.get(
+        '/api/friends',
+        wrap(async (req, res) => {
+          res.setHeader('Cache-Control', 'no-store');
+          res.json(await ctx.social.state((await requireUser(req)).id));
+        }),
+      );
+      app.post(
+        '/api/friends',
+        wrap(async (req, res) => {
+          const u = await requireUser(req),
+            b = (req.body ?? {}) as Record<string, unknown>;
+          const act = (['accept', 'drop', 'block', 'unblock'] as const).find((k) => k in b);
+          if ('ask' in b) await ctx.social.ask(u, b.ask);
+          else if ('invite' in b) await ctx.social.invite(u, b.invite);
+          else if (act) await ctx.social.act(u, b[act], act);
+          else throw new HttpError(400, 'Ungültige Änderung');
+          res.json(await ctx.social.state(u.id));
         }),
       );
       // Kisten: gezogen wird hier, der Client zeigt nur das Ergebnis
@@ -411,6 +437,7 @@ export function createGameServer(o: GameServerOptions) {
             for (let i = 0; i < 20; i++) {
               const name = `Spieler${randomInt(10_000, 100_000)}`;
               if (!(await ctx.store.rename(u.id, name))) continue;
+              await (await ctx.social.around(u.id)).done();
               console.log(`[admin] Name eines Kontos geändert: jetzt ${name}`);
               res.json({ name });
               return;
@@ -438,7 +465,10 @@ export function createGameServer(o: GameServerOptions) {
           wrap(async (req, res) => {
             const u = await namedAccount(req);
             if (ctx.activeMatches.has(u.id)) throw new HttpError(409, 'Dieser Spieler ist gerade in einem Match');
+            const list = await ctx.social.around(u.id);
             await ctx.store.deleteUser(u.id);
+            ctx.social.kick(u.id);
+            await list.done();
             res.json({ name: u.name });
           }),
         );

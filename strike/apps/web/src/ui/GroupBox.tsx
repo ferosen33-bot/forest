@@ -6,11 +6,13 @@ import type { Nav } from './App';
 import { useAccount } from './account';
 import { Button, Panel } from './common';
 import { RankBadge } from './RankBadge';
+import { FriendsList, useFriendCount } from './Friends';
 import { LoginForm } from './screens/AccountBox';
 
 /** Gruppe in der Kopfzeile: Mitglieder auf einen Blick, Einladen und Verwalten im aufklappbaren Feld */
-export function GroupBox({ screen }: { screen: string }) {
+export function GroupBox({ screen, nav }: { screen: string; nav: Nav }) {
   const g = group.use();
+  const n = useFriendCount();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // Das Feld verdeckt Knöpfe darunter: beim Wechsel des Bildschirms und bei Klick daneben zu
@@ -24,8 +26,15 @@ export function GroupBox({ screen }: { screen: string }) {
   const s = g.state;
   return (
     <div className="group-box" ref={box}>
-      <button className={`group-tab ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} data-testid="group-open" title="Gruppe">
-        <span className="group-title">Gruppe</span>
+      <button className={`group-tab ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} data-testid="group-open" title="Freunde und Gruppe">
+        <span className="group-title">Freunde</span>
+        {n.asks > 0 ? (
+          <span className="group-asks" title="Neue Freundschaftsanfragen" data-testid="friend-asks">
+            {n.asks}
+          </span>
+        ) : (
+          n.online > 0 && <span className="group-on">{n.online} online</span>
+        )}
         {s ? (
           Array.from({ length: GROUP_MAX }, (_, i) => {
             const m = s.members[i];
@@ -36,7 +45,7 @@ export function GroupBox({ screen }: { screen: string }) {
             );
           })
         ) : (
-          <span className="muted">Freunde einladen</span>
+          n.online + n.asks === 0 && <span className="muted">einladen</span>
         )}
       </button>
       {open && (
@@ -47,6 +56,7 @@ export function GroupBox({ screen }: { screen: string }) {
               {g.note}
             </p>
           )}
+          <FriendsList nav={nav} />
         </div>
       )}
     </div>
@@ -68,6 +78,7 @@ export function GroupScreen({ nav }: { nav: Nav }) {
           <>
             {g.state ? <Members /> : <NoGroup />}
             {g.note && <p className="warn">{g.note}</p>}
+            <FriendsList nav={nav} />
           </>
         )}
       </div>
@@ -152,6 +163,11 @@ function Members() {
           </li>
         ))}
       </ul>
+      {s.follow && !s.members.find((m) => m.id === s.you)?.playing && (
+        <Button kind="primary" onClick={group.follow} testId="group-follow">
+          Ins laufende Match dazustoßen
+        </Button>
+      )}
       <p className="hint">{lead ? 'Du startest die Matches: Geh durch ein Tor oder wähle einen Modus.' : 'Der Leiter startet die Matches, du kommst automatisch mit.'}</p>
       <Button kind="danger" onClick={() => void group.leave()} testId="group-leave">
         Gruppe verlassen

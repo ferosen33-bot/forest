@@ -32,6 +32,8 @@ export interface GroupView {
 export class GroupClient extends Store<GroupView> {
   private room: Room | null = null;
   private playing = false;
+  /** Einladung angenommen: gleich in das laufende Match des Leiters */
+  private eager = false;
   /** Der Server hat Plätze reserviert: Match starten */
   onMatch: (c: OnlineConnection) => void = () => {};
   /** Der Leiter hat die Ranked-Suche gestartet: mit diesem Schein in die Warteschlange */
@@ -72,6 +74,22 @@ export class GroupClient extends Store<GroupView> {
     return this.open(() => colyseus().joinById(c, {}));
   }
 
+  /** Einladung eines Freundes: in die Gruppe, und wenn der Leiter schon spielt, gleich hinterher */
+  async accept(code: string) {
+    if (this.get().state?.code !== cleanCode(code)) await this.join(code);
+    this.eager = true;
+    this.chase();
+  }
+  private chase() {
+    const s = this.get().state;
+    if (!this.eager || !s || this.playing) return;
+    // Der Leiter lädt vielleicht noch; bis dahin bleibt die Absicht stehen
+    if (s.follow && !s.members.find((m) => m.id === s.you)?.playing) {
+      this.eager = false;
+      this.follow();
+    }
+  }
+
   private async open(connect: () => Promise<Room>) {
     if (this.get().busy) return;
     this.set({ busy: true, note: '' });
@@ -92,7 +110,10 @@ export class GroupClient extends Store<GroupView> {
     room.reconnection.maxRetries = 20;
     sessionStorage.setItem(KEY, room.roomId);
     let out = '';
-    room.onMessage('group', (state: GroupState) => this.set({ state }));
+    room.onMessage('group', (state: GroupState) => {
+      this.set({ state });
+      this.chase();
+    });
     room.onMessage('note', (m: { text: string }) => this.set({ note: m.text }));
     room.onMessage('kicked', () => (out = 'Du wurdest aus der Gruppe entfernt'));
     room.onMessage('queue', (m: { ticket: string }) => this.onSearch(m.ticket));
@@ -115,6 +136,7 @@ export class GroupClient extends Store<GroupView> {
   async leave() {
     const r = this.room;
     this.room = null;
+    this.eager = false;
     sessionStorage.removeItem(KEY);
     this.set({ state: null, note: '' });
     await Promise.race([r?.leave(true).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
@@ -141,6 +163,8 @@ export class GroupClient extends Store<GroupView> {
   searchRanked = () => this.act('ranked');
   stopSearch = () => this.act('stop');
   startOpen = (mode: AnyMode, mapId?: string, o: PlayWish = {}) => this.act('open', { mode, mapId, ...o });
+  /** Zum laufenden Match des Leiters dazustoßen */
+  follow = () => this.act('follow');
   /** Die Gruppe auf den Server holen, dem der Leiter gerade beigetreten ist */
   bring = () => this.together && this.leading && this.act('bring');
   kick = (id: number) => this.act('kick', { id });

@@ -175,9 +175,9 @@ export class WorkerPool {
     return (this.driver as any)[fn](...args);
   }
 
-  /** Prozess für einen neuen Raum: Gruppen und Warteschlange bleiben hier, Matches gehen an den freiesten Arbeitsprozess */
+  /** Prozess für einen neuen Raum: Gruppen, Warteschlange und Freundesliste bleiben hier, Matches gehen an den freiesten Arbeitsprozess */
   pick(roomName: string): string {
-    if (roomName === 'group' || roomName === 'ranked_queue') return matchMaker.processId;
+    if (roomName === 'group' || roomName === 'ranked_queue' || roomName === 'social') return matchMaker.processId;
     const now = Date.now();
     let best: Worker | null = null;
     let least = Infinity;

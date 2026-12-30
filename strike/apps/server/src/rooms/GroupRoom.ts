@@ -5,7 +5,7 @@ import { roomError } from '../errors';
 import { getContext } from '../ctx';
 import { rankedBlock, type GroupTicket } from '../matchmaking';
 import { findMatch, openMode, reserve, type PlayWish } from '../play';
-import type { AuthUser } from './MatchRoom';
+import type { AuthUser, ServerMeta } from './MatchRoom';
 
 interface Member {
   /** Kennung innerhalb der Gruppe (Konto-IDs verlassen den Server nicht) */
@@ -34,6 +34,7 @@ export class GroupRoom extends Room {
   private ticket: GroupTicket | null = null;
   private starting = false;
   private lastState = '';
+  private follow = false;
 
   override onUncaughtException(e: Error, method: string) {
     roomError(getContext().errors, 'gruppe', e, method);
@@ -46,7 +47,7 @@ export class GroupRoom extends Room {
     this.maxClients = GROUP_MAX + 3;
     this.setPatchRate(null);
     await this.setPrivate(true);
-    this.clock.setInterval(() => this.push(), 1000);
+    this.clock.setInterval(() => void this.lookAhead(), 1000);
     const lead = (type: string, fn: (msg: any, me: Member) => unknown) =>
       this.onMessage(type, async (client, msg) => {
         const me = this.of(client);
@@ -75,6 +76,10 @@ export class GroupRoom extends Room {
       this.push();
     });
     this.onMessage('stop', (client) => this.of(client) && this.stop());
+    this.onMessage('follow', async (client) => {
+      const me = this.of(client);
+      if (me && getContext().chatLimiter.take(`grp:${client.sessionId}`, 0.5)) await this.followLead(me);
+    });
   }
 
   override async onAuth(_client: Client, options: { token?: string }, context: AuthContext): Promise<Omit<Member, 'id' | 'client' | 'busy'>> {
@@ -98,8 +103,9 @@ export class GroupRoom extends Room {
       this.stop(`${m.name} ist beigetreten`); // die Suche lief ohne das neue Mitglied
       this.tell(`${m.name} ist der Gruppe beigetreten`, m);
     }
+    getContext().groups.set(m.userId, this.roomId);
     this.lastState = '';
-    this.push();
+    void this.lookAhead();
   }
 
   override onDrop(client: Client) {
@@ -126,6 +132,17 @@ export class GroupRoom extends Room {
 
   override onDispose() {
     this.stop();
+    for (const m of this.members) this.away(m);
+  }
+
+  private away(m: Member) {
+    const { groups } = getContext();
+    if (groups.get(m.userId) === this.roomId) groups.delete(m.userId);
+  }
+  /** Grund, warum jemand nicht eingeladen werden kann (null = Platz ist da) */
+  roomFor(userId: string): string | null {
+    if (this.members.some((m) => m.userId === userId)) return 'Ihr seid schon in derselben Gruppe';
+    return this.members.length >= GROUP_MAX ? `Die Gruppe ist voll (${GROUP_MAX} Spieler)` : null;
   }
 
   private of(client: Client) {
@@ -136,6 +153,7 @@ export class GroupRoom extends Room {
     const i = this.members.indexOf(m);
     if (i < 0) return;
     this.members.splice(i, 1);
+    this.away(m);
     this.stop(`${m.name} ${why}`);
     if (this.leader === m.id) this.leader = (this.members.find((x) => x.client) ?? this.members[0])?.id ?? 0;
     this.tell(`${m.name} ${why}`);
@@ -156,6 +174,7 @@ export class GroupRoom extends Room {
       code: this.roomId,
       leader: this.leader,
       searching: !!this.ticket,
+      ...(this.follow && { follow: true }),
       members: this.members.map((m) => ({ id: m.id, name: m.name, guest: m.guest, rank: m.rank, online: !!m.client, playing: m.busy || c.activeMatches.has(m.userId) })),
     };
     const key = JSON.stringify(base);
@@ -256,6 +275,36 @@ export class GroupRoom extends Room {
     } finally {
       this.starting = false;
     }
+  }
+
+  /** Match des Leiters, sofern ein weiteres Mitglied hineinpasst; geschlossene Runden stehen der Gruppe offen */
+  private async leadMatch() {
+    const at = getContext().activeMatches.get(this.members.find((m) => m.id === this.leader)?.userId ?? '');
+    if (!at || at.ranked) return null;
+    const [room] = await matchMaker.query({ roomId: at.roomId });
+    const m = room?.metadata as ServerMeta | undefined;
+    return room && m && room.clients < room.maxClients && m.humans < m.max ? room : null;
+  }
+  private async lookAhead() {
+    const c = getContext();
+    try {
+      const alone = this.members.some((m) => m.id !== this.leader && m.client && !c.activeMatches.has(m.userId));
+      this.follow = alone && !!(await this.leadMatch());
+    } catch (e) {
+      this.follow = false;
+      console.error('[gruppe] Match des Leiters nicht lesbar', e);
+    }
+    this.push();
+  }
+  /** Ein Mitglied (etwa gerade erst eingeladen) stößt zum laufenden Match des Leiters */
+  private async followLead(me: Member) {
+    if (me.id === this.leader || getContext().activeMatches.has(me.userId)) return;
+    const room = await this.leadMatch();
+    if (!room) return this.note(me.client, 'Im Match des Leiters ist gerade kein Platz frei');
+    await this.seat(room, [me]).catch((e: Error) => {
+      console.error('[gruppe] Nachkommen fehlgeschlagen', e);
+      this.note(me.client, 'Das Match ist gerade nicht erreichbar');
+    });
   }
 
   private async seat(room: Parameters<typeof matchMaker.reserveSeatFor>[0], who: Member[]) {

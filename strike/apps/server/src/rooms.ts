@@ -3,6 +3,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { GroupRoom } from './rooms/GroupRoom';
 import { ArmsRaceRoom, CasualRoom, CurfewRoom, DeathmatchRoom, HubRoom, RankedRoom, ShiftRoom, ZombieRoom } from './rooms/MatchRoom';
 import { QueueRoom } from './rooms/QueueRoom';
+import { SocialRoom } from './rooms/SocialRoom';
 
 /** Colyseus-Server mit allen Raumarten – gleich im Hauptprozess und in den Arbeitsprozessen */
 export function roomServer(o: ServerOptions) {
@@ -18,5 +19,6 @@ export function roomServer(o: ServerOptions) {
   server.define('ranked', RankedRoom);
   server.define('ranked_queue', QueueRoom);
   server.define('group', GroupRoom);
+  server.define('social', SocialRoom);
   return { server, transport };
 }

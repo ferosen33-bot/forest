@@ -8,6 +8,7 @@ import type { MatchResult } from '@strike/shared';
 import { GONE, PgStore } from '../src/store';
 import { accountScenario } from './accountScenario';
 import { bookScenario } from './bookScenario';
+import { friendScenario } from './friendScenario';
 import { itemScenario } from './itemScenario';
 import { fullSeason } from './fullSeason';
 import { errorScenario, moderationScenario } from './moderationScenario';
@@ -141,6 +142,8 @@ describe.skipIf(!url)('PgStore (PostgreSQL)', () => {
     expect(await store.reviewReport(row.id!, 'open', null)).toBe(true);
     expect((await store.reports(1, 'open'))[0]).toMatchObject({ id: row.id, reviewedAt: null });
   });
+
+  it('Freundesliste (Migration 013)', () => friendScenario(store, `P${Date.now() % 100000}`));
 
   it('Buch der Nächte und Schichtbuch (Migration 012)', () => bookScenario(store, `Pg${Date.now() % 100000}`));
 

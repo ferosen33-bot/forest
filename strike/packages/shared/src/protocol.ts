@@ -561,7 +561,34 @@ export interface GroupState {
   leader: number;
   /** gemeinsame Ranked-Suche läuft */
   searching: boolean;
+  /** Der Leiter spielt schon, und dort ist noch Platz: Wer kein Match hat, kann ihm folgen */
+  follow?: boolean;
   members: { id: number; name: string; guest: boolean; rank: string | null; online: boolean; playing: boolean }[];
+}
+
+/** Verhältnis zu einem anderen Konto: befreundet, Anfrage gestellt, Anfrage bekommen, blockiert */
+export type LinkState = 'friend' | 'out' | 'in' | 'blocked';
+/** Zeile der Freundesliste; was jemand gerade tut, steht nur bei bestätigten Freunden */
+export interface FriendEntry {
+  id: string;
+  name: string;
+  state: LinkState;
+  rank?: string;
+  online?: boolean;
+  /** Modus des laufenden Spiels; `solo`: Training oder gegen Bots */
+  at?: string;
+  ranked?: boolean;
+  /** Man kann direkt dazustoßen */
+  join?: boolean;
+}
+export interface SocialState {
+  friends: FriendEntry[];
+}
+/** Einladung in die Gruppe eines Freundes; `mode`: Dort läuft schon ein Match */
+export interface SocialInvite {
+  name: string;
+  code: string;
+  mode?: string;
 }
 
 export const MSG = {

@@ -103,7 +103,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
             Gerade auf dieser Seite: {here} {here === 1 ? 'Person (du)' : 'Personen'} · offene Spiele: {games.length}
           </p>
           <div className="cards">
-            <section className="card">
+            <section className="card" style={isSeatMode(mode) ? { gridColumn: '1 / -1' } : undefined}>
               <h3>Spiel hosten</h3>
               <Select
                 label="Modus"

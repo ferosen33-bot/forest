@@ -1012,11 +1012,13 @@ export class MatchRoom extends Room {
       const v = this.voteOf(p.id);
       if (v && typeof msg?.yes === 'boolean' && castVote(v, p.id, msg.yes)) this.checkVotes();
     });
+    // Fertig geladen: Das meldet der Client in jedem Modus. Ohne Empfänger würde Colyseus ihn trennen; gewartet wird nur in den Trupp-Modi
+    this.onMessage(MSG.READY, (client) => {
+      if (!this.crew) return;
+      this.crowd.ready(client.sessionId);
+      this.sim.waiting = this.crowd.waiting(Date.now());
+    });
     if (this.crew) {
-      this.onMessage(MSG.READY, (client) => {
-        this.crowd.ready(client.sessionId);
-        this.sim.waiting = this.crowd.waiting(Date.now());
-      });
       this.onMessage(MSG.AGAIN, async (client, msg?: AgainWish) => {
         const d = this.heard(client);
         if (!d || !c.chatLimiter.take(`again:${client.sessionId}`, 0.25)) return;

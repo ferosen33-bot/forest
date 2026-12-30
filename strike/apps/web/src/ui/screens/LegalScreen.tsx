@@ -218,6 +218,13 @@ function Privacy({ info }: { info: LegalInfo }) {
         </li>
       </ul>
 
+      <h3>Freundesliste</h3>
+      <p>
+        Mit einem Konto kannst du andere Konten zu deiner Freundesliste hinzufügen. Wir speichern, wer mit wem befreundet ist, offene Anfragen und welche Konten du blockiert hast, jeweils
+        mit Zeitpunkt. Bestätigte Freunde sehen deinen Rang, ob du online bist und welchen Modus du spielst; alle anderen sehen das nicht. Ob du online bist, speichern wir nicht. Wen du
+        blockierst, erfährt der andere nicht. Einträge verschwinden, wenn einer von beiden sie entfernt oder sein Konto löscht.
+      </p>
+
       <h3>Kisten und Ausrüstung</h3>
       <p>
         Wir speichern deinen Nachschub, deine Marken und Splitter, die Gegenstände, die dir gehören, und jede geöffnete Kiste mit Ergebnis und Zeitpunkt. Was du trägst, sehen deine

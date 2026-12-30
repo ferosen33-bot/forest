@@ -5,7 +5,7 @@
 
 import { desktop } from '../desktop';
 import { patientTimeout } from './patience';
-import type { Career, CaseDrop, CaseId, NightBook, ShiftBook, Supply } from '@strike/shared';
+import type { Career, CaseDrop, CaseId, NightBook, ShiftBook, SocialState, Supply } from '@strike/shared';
 import type { AnyMode, PlayWish } from './connection';
 
 const TOKEN_KEY = 'strike.session.v1';
@@ -156,6 +156,9 @@ export interface HistoryRow {
   replay: boolean;
 }
 
+/** Änderung an der Freundesliste: Anfrage an einen Namen, sonst die Kennung der Zeile */
+export type FriendEdit = { ask: string } | { accept: string } | { drop: string } | { block: string } | { unblock: string } | { invite: string };
+
 /** Basis-URL des Gameservers. Standard: gleicher Host (Vite-Proxy bzw. Produktion hinter einem Reverse-Proxy). */
 export function serverBase(): string {
   if (desktop?.server) return desktop.server;
@@ -292,6 +295,9 @@ export const api = {
   /** Auftrag tauschen, Werkzeug oder Schichtstufe wählen */
   editBooks: (e: { swap?: number; tool?: number; tier?: number }) => req<{ books: Books }>('/api/books', e),
   play: (mode: AnyMode, o: PlayWish) => req<{ reservation: unknown }>('/api/play', { mode, ...o }, 15_000),
+  /** Dem Match eines Freundes beitreten (Kennung aus der Freundesliste) */
+  playFriend: (friend: string) => req<{ reservation: unknown }>('/api/play', { friend }, 15_000),
+  editFriends: (e: FriendEdit) => req<SocialState>('/api/friends', e),
   servers: (mode: AnyMode) => req<{ servers: ServerEntry[] }>(`/api/servers?mode=${mode}`),
 };
 

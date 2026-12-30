@@ -4,6 +4,7 @@ import { DodgeTracker, type GroupTicket } from './matchmaking';
 import { TickMetrics } from './metrics';
 import { ErrorLog } from './errors';
 import { steamVerifier, type SteamVerify } from './steam';
+import { Social } from './social';
 import type { Store } from './store';
 
 export interface ActiveMatch {
@@ -27,6 +28,10 @@ export interface ServerContext {
   activeMatches: Map<string, ActiveMatch>;
   /** laufende gemeinsame Ranked-Suchen (Schein-ID → Schein) */
   tickets: Map<string, GroupTicket>;
+  /** userId → Code der Gruppe, in der jemand gerade ist */
+  groups: Map<string, string>;
+  /** Freundesliste: Online-Status und Einladungen */
+  social: Social;
   /** So lange (s) bleibt ein Gruppenplatz nach einem Verbindungsabbruch frei */
   groupReconnect: number;
   chatLimiter: RateLimiter;
@@ -71,6 +76,8 @@ export function initContext(store: Store, o: Partial<ServerContext> = {}): Serve
     dodges: new DodgeTracker(),
     activeMatches: new Map(),
     tickets: new Map(),
+    groups: new Map(),
+    social: new Social(getContext),
     groupReconnect: 120,
     chatLimiter: new RateLimiter(4, 0.6),
     reconnectRanked: 120,
