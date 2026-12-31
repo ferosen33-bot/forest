@@ -5,7 +5,7 @@ import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Si
 import type { WearPaint } from './paints';
 import { FpHands, onFpHandsReady, type HandsLook } from './fphands';
 import { ARM_JOINTS, FpPlayer, SoftClock, clipFrame, drawLength, fpData, reloadFrame, reloadPlan, samplePose, shotFrame, stillFrame, turnHands, type Clip, type Frame, type ReloadPlan } from './fpanim';
-import { Heft, armDrop, drawView, lookFrame, lookOf, reloadHits, reloadKeys, tossAt, track, type Hit, type Key } from './acting';
+import { Heft, armDrop, carryOf, drawView, lookFrame, lookOf, reloadHits, reloadKeys, tossAt, track, type Hit, type Key } from './acting';
 import { brass, casingGeo, shell } from './casings';
 import type { ThemeDef } from './themes';
 import type { GiVolume } from './gi/volume';
@@ -539,7 +539,7 @@ export class Viewmodel {
     return stillFrame('still', P.clip('idle')![0], 0.25);
   }
 
-  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Tempo nach rechts, nach vorn, nach oben (m/s) */ side?: number; fwd?: number; vy?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
+  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Waffe beim Rennen gesenkt tragen */ carry?: boolean; /** Tempo nach rechts, nach vorn, nach oben (m/s) */ side?: number; fwd?: number; vy?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
     const ahead = s.ahead ?? 0;
     const lock = gun.drawEnd - gun.time - ahead;
     // Der geworfene Typ ist schon aus dem Inventar, sein Wurf läuft aber noch zu Ende
@@ -590,7 +590,7 @@ export class Viewmodel {
     this.duck += (s.duck - this.duck) * (1 - Math.exp(-dt * 22));
     const own = def?.category === 'knife' || def?.category === 'grenade';
     const busy = this.sinceShot < 0.6 || loading || this.drawT.t < this.drawLock || this.slash < 0.7 || this.throwT < 0.9 || this.pinT > 0;
-    const run = this.stride.update(dt, { ...s, ready: busy, light: own || this.zombie });
+    const run = this.stride.update(dt, { ...s, ready: busy || this.inspecting, now: this.sinceShot < 0.1, light: own || this.zombie, carry: s.carry !== false && def && !this.zombie ? carryOf(def) : null });
     const drawing = this.drawT.t < this.drawLock * 1.15;
     const heft = this.heft.step(dt, { side: s.side ?? 0, fwd: s.fwd ?? 0, vy: s.vy ?? 0, onGround: s.onGround, duck: this.duck }, t, busy ? 0.4 : 1 - 0.6 * Math.min(1, this.stride.go));
     if (!s.bob) this.heft.cam.pitch = this.heft.cam.roll = 0;
@@ -652,7 +652,7 @@ export class Viewmodel {
         const toss = L?.toss.map((x) => tossAt(x, this.inspectT)).find(Boolean) ?? null;
         for (let i = 0; i < 6; i++) _add[i] = run[i] + heft[i];
         if (toss) _add[4] += toss.dip;
-        const M = motionMatrix(_m2, _add).multiply(motionMatrix(_m1, this.look));
+        const M = motionMatrix(_m2, _add).multiply(motionMatrix(_m1, this.stride.pose)).multiply(motionMatrix(_m1, this.look));
         this.rig.updateMatrix();
         const inv = _m1.copy(this.rig.matrix).invert();
         const T = M.premultiply(inv).multiply(this.rig.matrix),

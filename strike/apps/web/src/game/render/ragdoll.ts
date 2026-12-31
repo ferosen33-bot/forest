@@ -496,6 +496,11 @@ export class Ragdoll {
       for (const [i, j, l] of this.rigid) this.spring(i, j, l, 1);
       if (n === 3) this.collide(false);
     }
+    // Knochenlängen und Boden haben das letzte Wort: Verklemmte Gelenkgrenzen verkürzten sonst den Oberschenkel, das Knie stand im Boden
+    for (let n = 0; n < 3; n++) {
+      this.collide(false);
+      for (const [i, j, l] of this.rigid) this.spring(i, j, l, 1);
+    }
     this.collide(true);
     this.conserve();
     this.updateTurns();

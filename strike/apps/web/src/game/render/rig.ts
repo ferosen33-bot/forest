@@ -41,6 +41,8 @@ interface FigureAsset {
   backZ: number;
   /** Scheitel (Mitte, oberster Punkt) und Halbmesser des Schädels im Modellraum, für Kopfbedeckungen */
   crown: THREE.Vector4;
+  /** halbe Breite von Bauch und Gürtel samt Taschen: so weit außen hängen die Arme */
+  flank: number;
   /** Augenpunkte im Modellraum (nur Zombies, für das Leuchten) */
   eyes: THREE.BufferGeometry | null;
 }
@@ -163,13 +165,17 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
   const body = geo('Body');
   const pos = body.getAttribute('position');
   const v = new THREE.Vector3();
+  const side: number[] = [];
   let backZ = 0,
     top = 0;
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i).applyMatrix4(toWorld);
     if (Math.abs(v.y - 1.25) < 0.12 && Math.abs(v.x) < 0.1) backZ = Math.min(backZ, v.z);
+    if (v.y > 0.98 && v.y < 1.22 && Math.abs(v.z) < 0.13) side.push(Math.abs(v.x));
     top = Math.max(top, v.y);
   }
+  side.sort((a, b) => a - b);
+  const flank = side[Math.floor(side.length * 0.97)] ?? 0.18;
   // Schädel: Streifen 4 bis 9 cm unter dem Scheitel
   const skull = new THREE.Box3();
   for (let i = 0; i < pos.count; i++) if ((v.fromBufferAttribute(pos, i).applyMatrix4(toWorld), v.y > top - 0.09 && v.y < top - 0.04)) skull.expandByPoint(v);
@@ -210,7 +216,7 @@ function prepareFigure(name: Figure, scene: THREE.Object3D, toWorld: THREE.Matri
   }
   const at = scene.userData.eyes as [number, number, number][] | undefined;
   const eyes = at ? mergeGeometries(at.map((p) => new THREE.SphereGeometry(0.0125, 8, 6).translate(...p))) : null;
-  return { body, far: geo('BodyLod'), material, backZ, crown, eyes };
+  return { body, far: geo('BodyLod'), material, backZ, crown, flank, eyes };
 }
 
 /** Becken-Translation auf die Beinlänge des Körpers skalieren, jede Animation in Unter-/Oberkörper teilen */
@@ -407,6 +413,7 @@ const softReach = (d: number, l: number) => (d < l * 0.975 ? d : l * (1 - 0.025 
 /** Höhe des Zehengelenks über dem Boden, wenn der Fuß flach steht */
 const BALL_UP = 0.012;
 const ARM_BONES = ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r'];
+const CLAVICLES = ['clavicle_l', 'clavicle_r'];
 const ZOMBIE_BONES = ['neck_01', 'Head', ...ARM_BONES];
 /** Krallenhaltung der Zombie-Finger (Reihenfolge wie Grip.c) */
 const CLAWS = [34, 46, 30, 30, 50, 34, 26, 48, 36, 38, 44, 32, 6, 22, 24, 6, 4];
@@ -415,7 +422,22 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _leanE = new THREE.Euler();
 const POSED = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => [`clavicle_${s}`, `upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`])];
 /** locker gekrümmte Finger der freien Hand (Reihenfolge wie Grip.c) */
-const RELAXED = [16, 24, 14, 22, 28, 18, 28, 32, 20, 34, 36, 22, 8, 14, 12, 0, 0];
+export const RELAXED = [22, 32, 18, 26, 34, 20, 30, 38, 22, 34, 42, 24, 8, 14, 12, 20, 0];
+/** lockere Faust beim Rennen */
+export const FIST = [56, 80, 44, 60, 84, 46, 64, 86, 46, 66, 86, 46, 45, 40, 40, 30, 0];
+/** Trägt die Figur beim Rennen die Waffe gesenkt vor dem Körper: Lage zur Brust und Neigung (hoch, links, gekippt) */
+const CARRY = { off: new THREE.Vector3(0.125, -0.045, -0.265), rot: new THREE.Euler(-0.5, 0.74, -0.32, 'YXZ') };
+/** Lauf der Kurzwaffe in der schwingenden Hand: schräg nach unten vorn */
+const DOWN = new THREE.Euler(-0.95, 0.12, -0.1, 'YXZ');
+
+/** frei hängender oder schwingender Arm (Weltkoordinaten) */
+interface FreeArm {
+  hand: THREE.Vector3;
+  elbow: THREE.Vector3;
+  q: THREE.Quaternion;
+}
+const freeArm = (): FreeArm => ({ hand: new THREE.Vector3(), elbow: new THREE.Vector3(), q: new THREE.Quaternion() });
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Brustdrehung im Gewehranschlag (rad) */
 const BLADE = 0.42;
@@ -516,6 +538,9 @@ export class RigCharacter {
   /** Scheitel und Halbmesser des Schädels (Modellraum) */
   readonly crown: THREE.Vector4;
   readonly mesh: THREE.SkinnedMesh;
+  private readonly flank: number;
+  /** Finger- und Daumenrichtung im Raum der Hand (als Drehung), je Seite */
+  private readonly handBasis: Record<'l' | 'r', THREE.Quaternion>;
   private readonly arms: ArmHelpers;
   private readonly wounds: Wounds;
   private far = false;
@@ -537,6 +562,15 @@ export class RigCharacter {
     const toModel = this.object.matrixWorld.clone().invert();
     this.fingers = { l: fingerJoints(this.bones, 'l', toModel), r: fingerJoints(this.bones, 'r', toModel) };
     this.arms = new ArmHelpers(this.object);
+    const basis = (n: 'l' | 'r') => {
+      const h = this.bones[`hand_${n}`],
+        at = (b: string) => h.worldToLocal(this.bones[`${b}_${n}`].getWorldPosition(new THREE.Vector3()));
+      const y = at('middle_01').normalize(),
+        x = at('index_01').sub(at('pinky_01'));
+      x.addScaledVector(y, -x.dot(y)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y))).invert();
+    };
+    this.handBasis = { l: basis('l'), r: basis('r') };
     this.posed = POSED.map((n) => ({ bone: this.bones[n], clean: this.bones[n].quaternion.clone() }));
     this.pelvisAt.copy(this.bones.pelvis.position);
     const pick = (n: number) => 1 + Math.floor(Math.random() * n);
@@ -549,6 +583,7 @@ export class RigCharacter {
     this.skeleton = this.mesh.skeleton;
     this.bindMatrix.copy(this.mesh.bindMatrix);
     this.backZ = fig.backZ;
+    this.flank = fig.flank;
     this.crown = fig.crown;
     if (fig.eyes && look.glow !== undefined) this.attach(new THREE.Mesh(fig.eyes, glowMaterial(look.glow)), 'Head', new THREE.Vector3());
     this.mixer = new THREE.AnimationMixer(this.object);
@@ -752,10 +787,9 @@ export class RigCharacter {
       this.legs(dt);
       return;
     }
-    const loose = s.armed === 'none' || s.armed === 'melee';
-    if (loose) this.swingArms(1 - this.emW);
+    this.carry(s, dt);
+    if (s.armed === 'none' && G.fly > 0.01) this.leapArms(1 - this.emW);
     this.steady(s, root, dt);
-    if (loose) this.easeElbows(root, s.armed === 'none');
     // Blickneigung: Brust/Hals/Kopf nach rechts-Achse des Körpers drehen
     const p = s.pitch * (1 - this.emW);
     rotateBoneAxis(B.spine_02, right, p * 0.22 + F.back * 0.5);
@@ -786,7 +820,7 @@ export class RigCharacter {
     this.legs(dt);
     if (s.armed === 'none') {
       this.weaponHolder.visible = false;
-      this.freeHands(root);
+      this.freeHands(s, root, dt);
       return;
     }
     this.weaponHolder.visible = !s.empty;
@@ -801,22 +835,34 @@ export class RigCharacter {
     off.z += K * 0.034 + tilt * (pistol ? 0.1 : 0.03);
     off.y -= tilt * 0.03;
     if (A.dip) off.add(_v2.set(0, -0.26, 0.06).multiplyScalar(A.dip));
-    // Laufen: Waffe wippt im Schritt mit und hängt beim Rennen etwas tiefer, solange nicht geschossen wird
-    const ready = s.firing || this.pull < 0.6 || tilt > 0 ? 1 : 0;
-    this.raised += (ready - this.raised) * (1 - Math.exp(-dt * (ready ? 22 : 5)));
-    const low = melee ? 0 : this.upright * (1 - this.raised);
+    // Laufen: Waffe wippt im Schritt mit; beim Rennen wird sie gesenkt getragen, zum Schießen kommt sie sofort hoch
+    const low = this.low;
     const calm = 1 - 0.7 * this.raised;
     off.x += this.step * 0.012 * calm;
-    off.y += this.beat * 0.022 * calm - low * 0.05;
-    if (melee) off.add(_v2.set(-0.02, 0.02, -0.07).multiplyScalar(this.step * this.upright));
+    off.y += this.beat * 0.022 * calm;
     const aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(p + tilt * 0.3 + K * (pistol ? 0.13 : 0.035), tilt * 0.2 + this.kickSide * K, -tilt * 0.45));
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(_v2.set(1, 0, 0), p);
-    aimQ.multiply(_q1.setFromEuler(_leanE.set(-this.beat * 0.03 * calm - low * 0.1 - this.dip * 1.6, this.step * 0.025 * calm + low * 0.06 + this.lagYaw * 0.3, -this.step * 0.04 * calm - this.lagYaw * 0.35, 'XYZ')));
+    aimQ.multiply(_q1.setFromEuler(_leanE.set(-this.beat * 0.03 * calm - this.dip * 1.6, this.step * 0.025 * calm + this.lagYaw * 0.3, -this.step * 0.04 * calm - this.lagYaw * 0.35, 'XYZ')));
     off.y -= this.dip * 0.4;
     if (melee) aimQ.multiply(_q1.setFromEuler(A.rot));
     if (A.dip) aimQ.multiply(_q1.setFromAxisAngle(_v2.set(1, 0, 0), -0.6 * A.dip));
     off.applyQuaternion(pitchQ);
-    this.weaponHolder.position.copy(chest).add(off);
+    off.add(chest);
+    // Kurzwaffe, Messer und Granate schwingen beim Rennen in der Hand mit, die andere Hand schwingt frei
+    const pump = low > 0.002 && s.armed !== 'gun' && s.gun ? low : 0;
+    if (pump) {
+      const f = this.freeArm('r', s, root, this.freeR);
+      if (melee) _q3.copy(root.getWorldQuaternion(_q2)).invert().multiply(f.q).multiply(_q1.copy(s.gun!.right.q).invert());
+      else _q3.setFromEuler(_leanE.set(DOWN.x + this.swingOf('r', s) * 0.42, DOWN.y, DOWN.z, 'YXZ'));
+      aimQ.slerp(_q3, pump);
+      off.lerp(root.worldToLocal(_v3.copy(f.hand)).sub(_v2.copy(s.gun!.right.p).applyQuaternion(aimQ)), pump);
+    } else if (low > 0.002) {
+      const st = this.step,
+        be = this.beat;
+      off.lerp(_v2.copy(CARRY.off).add(_v3.set(st * 0.045, be * 0.05, Math.abs(st) * 0.012)).add(chest), low);
+      aimQ.slerp(_q3.setFromEuler(_leanE.set(CARRY.rot.x + be * 0.09, CARRY.rot.y + st * 0.16, CARRY.rot.z - st * 0.1, 'YXZ')), low);
+    }
+    this.weaponHolder.position.copy(off);
     this.weaponHolder.quaternion.copy(aimQ);
     this.weaponHolder.updateMatrixWorld(true);
     if (s.gun?.left && !melee) {
@@ -834,21 +880,24 @@ export class RigCharacter {
     // Hände an die Waffe (IK); Ellbogen nach unten/außen
     const bodyPt = (x: number, y: number, z: number) => root.localToWorld(new THREE.Vector3(x, y, z));
     const holdQ = this.weaponHolder.getWorldQuaternion(new THREE.Quaternion());
-    const place = (side: 'l' | 'r', g: Grasp, pole: THREE.Vector3, grip = 1) => {
+    const place = (side: 'l' | 'r', g: Grasp, pole: THREE.Vector3, grip = 1, free: FreeArm | null = null) => {
       const hand = B[`hand_${side}`];
       const to = this.weaponHolder.localToWorld(g.p.clone());
+      if (free && side === 'l') to.lerp(free.hand, pump);
       // Das Schlüsselbein geht ein Stück mit zur Waffe
       const cl = B[`clavicle_${side}`];
       const from = B[`upperarm_${side}`].getWorldPosition(new THREE.Vector3()).sub(cl.getWorldPosition(_v5));
       const reach = to.clone().sub(_v5).normalize().multiplyScalar(from.length());
       rotateBoneWorld(cl, from, reach.lerp(from, 1 - SHRUG).clone());
       const q = holdQ.clone().multiply(g.q);
+      if (free && side === 'l') q.slerp(free.q, pump);
       // Ellbogen in die Verlängerung der Hand schieben, dann knickt das Handgelenk am wenigsten
       pole.lerp(_v5.set(0, -0.8, 0).applyQuaternion(q).add(to), 0.5);
+      if (free) pole.lerp(free.elbow, pump);
       solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, to, pole);
       this.arms.align(side);
       hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
-      this.curl(side, g.c, grip);
+      this.curl(side, free && side === 'l' ? g.c.map((v, i) => mix(v, FIST[i], pump)) : g.c, grip);
       hand.updateMatrixWorld(true);
     };
     if (!s.gun) return;
@@ -856,10 +905,10 @@ export class RigCharacter {
     const over = melee ? Math.max(0, Math.min(1, A.off.y / 0.3)) : 0;
     const grip = melee ? s.gun.right : { ...s.gun.right, c: this.trigger(s.gun.right.c) };
     const out = s.armed === 'gun' ? 0.35 : 0;
-    place('r', grip, bodyPt(chest.x + 0.75 + out + over * 0.45, chest.y - 1.2 + out + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open);
+    place('r', grip, bodyPt(chest.x + 0.75 + out + over * 0.45, chest.y - 1.2 + out + over * 1.1, chest.z + 0.4 - over * 0.3), 1 - A.open, pump ? this.freeR : null);
     if (melee) {
-      // beim Rennen eine lockere Faust statt gespreizter Finger
-      this.curl('l', RELAXED, 1 + 0.9 * this.upright);
+      this.letSwing('l', this.freeArm('l', s, root, this.freeL), 1);
+      this.loosen('l', 1);
       // freie Hand: Stift ziehen, Gegengewicht beim Ausholen
       if (A.leftW > 0.01) {
         const hand = B.hand_l.getWorldPosition(new THREE.Vector3());
@@ -868,23 +917,123 @@ export class RigCharacter {
       }
       return;
     }
-    if (!s.gun.left) return;
-    place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3));
+    if (!s.gun.left) {
+      this.letSwing('l', this.freeArm('l', s, root, this.freeL), 1);
+      this.loosen('l', 1);
+      return;
+    }
+    place('l', s.gun.left, bodyPt(chest.x - 0.6, chest.y - 1.2, chest.z + 0.3), 1, pump ? this.freeArm('l', s, root, this.freeL) : null);
+  }
+
+  // ------------------------------------------------------------------ Freie Arme
+
+  private readonly freeL = freeArm();
+  private readonly freeR = freeArm();
+  /** Anteil der gesenkten Tragehaltung beim Rennen */
+  private low = 0;
+  /** Wird die Waffe gerade gebraucht (Schuss, Nachladen, Hieb, Wurf), kommt sie in gut 80 ms hoch; danach bleibt sie einen Moment oben */
+  private carry(s: RigInput, dt: number) {
+    const A = s.action;
+    const ready = s.firing || this.pull < 1.1 || (s.gun?.tilt ?? 0) > 0 || Math.abs(s.pitch) > 0.75 || (s.armed === 'melee' && (A.leftW > 0.01 || Math.abs(A.twist) > 0.01 || A.open > 0.01)) ? 1 : 0;
+    this.raised += (ready - this.raised) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * (ready ? 26 : 5)));
+    const ahead = s.speed > 0.5 ? smooth(0.35, 0.8, s.fwd / s.speed) : 0;
+    const want = ready ? 0 : this.upright * ahead * smooth(3, 4.4, s.speed);
+    this.low += (want - this.low) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * (ready ? 26 : want < this.low ? 11 : 6)));
+  }
+
+  /** Armschwung −1 (hinten) bis 1 (vorn): gegengleich zum Bein derselben Seite, einen Hauch später */
+  private swingOf(side: 'l' | 'r', s: RigInput) {
+    // beim Ausrollen klingt der Schwung mit dem Tempo aus
+    const ahead = s.fwd / Math.max(1.4, s.speed);
+    return Math.cos(this.gait.phase * Math.PI * 2 - 0.3) * (side === 'r' ? 1 : -1) * ahead;
+  }
+
+  /**
+   * Haltung eines Arms ohne Waffe. Stand: hängt locker neben dem Körper; Gehen: pendelt aus der Schulter; Rennen:
+   * Ellbogen rechtwinklig, hinten eng am Körper vorbei, vorn kommt die Faust bis vor die Brust.
+   */
+  private freeArm(side: 'l' | 'r', s: RigInput, root: THREE.Object3D, out: FreeArm): FreeArm {
+    const B = this.bones,
+      G = this.gait,
+      x = side === 'r' ? 1 : -1,
+      run = this.upright,
+      go = G.move,
+      crouch = Math.min(1, s.duck),
+      fly = G.fly,
+      w = this.swingOf(side, s);
+    const sh = root.worldToLocal(B[`upperarm_${side}`].getWorldPosition(_v1)),
+      el = root.worldToLocal(B[`lowerarm_${side}`].getWorldPosition(_v2)),
+      ha = root.worldToLocal(B[`hand_${side}`].getWorldPosition(_v3));
+    const la = sh.distanceTo(el),
+      lb = el.distanceTo(ha);
+    const breath = Math.sin(this.breath + (side === 'r' ? 0.4 : 0)) * 0.012;
+    // Oberarm vor/zurück, Beugung im Ellbogen, Abstand vom Körper, Unterarm nach innen
+    let theta = mix(mix(0.02, 0.3 * w + 0.03, go), 0.68 * w - 0.2, run) + breath,
+      flex = mix(mix(0.3, 0.42 + 0.12 * w, go), 1.5 + 0.12 * w, run),
+      abd = Math.asin(Math.max(0.05, Math.min(0.27, (this.flank + 0.045 - Math.abs(sh.x)) / la))) + run * (0.05 - 0.07 * w),
+      inward = mix(mix(0.25, 0.3, go), 0.4 + 0.3 * w, run);
+    theta += crouch * (1 - run) * 0.45;
+    flex += crouch * (1 - run) * 0.7;
+    if (fly > 0.01) {
+      theta = mix(theta, 0.25 * x * (this.fallSide || 1), fly * 0.7);
+      flex = mix(flex, 1.05, fly * 0.7);
+      abd += fly * 0.42;
+    }
+    const e = out.elbow.set(x * Math.sin(abd) * la, -Math.cos(abd) * Math.cos(theta) * la, -Math.cos(abd) * Math.sin(theta) * la).add(sh);
+    // Unterarm: in der Schwungebene weitergebeugt, dann nach innen gedreht
+    const phi = theta + flex,
+      fwd = Math.sin(phi);
+    const d = _v5.set(x * (Math.sin(abd) * 0.55 * Math.cos(phi) - Math.sin(inward) * Math.max(0, fwd)), -Math.cos(phi), -fwd * Math.cos(inward * Math.max(0, fwd))).normalize();
+    out.hand.copy(e).addScaledVector(d, lb);
+    // Daumen: hängend nach vorn, mit gebeugtem Arm nach oben; Handrücken etwas nach vorn gedreht
+    const t = _v4.set(0, Math.sin(phi), -Math.cos(phi));
+    t.x = -x * mix(0.42, 0.25, run);
+    t.addScaledVector(d, -t.dot(d)).normalize();
+    // Handgelenk leicht eingerollt
+    const y = _v2.copy(d).addScaledVector(t, mix(0.05, 0.12, run)).normalize();
+    t.addScaledVector(y, -t.dot(y)).normalize();
+    out.q.setFromRotationMatrix(_attachM.makeBasis(t, y, _v3.crossVectors(t, y))).multiply(this.handBasis[side]);
+    out.q.premultiply(root.getWorldQuaternion(_q1));
+    root.localToWorld(out.hand);
+    root.localToWorld(out.elbow);
+    return out;
+  }
+  private fallSide = 0;
+  private breath = Math.random() * 6;
+
+  /** Arm aus der Aufnahme (Geste, Stand) zur freien Haltung führen */
+  private letSwing(side: 'l' | 'r', f: FreeArm, w: number) {
+    if (w < 0.004) return;
+    const B = this.bones,
+      hand = B[`hand_${side}`],
+      q = hand.getWorldQuaternion(new THREE.Quaternion());
+    const to = hand.getWorldPosition(new THREE.Vector3()).lerp(f.hand, w),
+      pole = B[`lowerarm_${side}`].getWorldPosition(new THREE.Vector3()).lerp(f.elbow, w);
+    solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], hand, to, pole);
+    this.arms.align(side);
+    hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q.slerp(f.q, w)));
+    hand.updateMatrixWorld(true);
+  }
+  /** Finger: locker im Stand, Faust beim Rennen */
+  private loosen(side: 'l' | 'r', k: number, open = 0) {
+    for (const j of this.fingers[side]) {
+      const c = (i: number) => ((mix(RELAXED[i], FIST[i], this.upright) * (1 - 0.85 * open)) * Math.PI) / 180;
+      _q2.copy(j.rest).premultiply(_q1.setFromAxisAngle(j.axis, c(j.i)));
+      if (j.extra) _q2.premultiply(_q1.setFromAxisAngle(j.extra.axis, c(j.extra.i)));
+      j.bone.quaternion.slerp(_q2, k);
+    }
   }
 
   private gestW = 0;
   private gestT = 0;
   /** Ohne Waffe: locker gekrümmte Finger, dazu Winken und Jubeln */
-  private freeHands(root: THREE.Object3D) {
+  private freeHands(s: RigInput, root: THREE.Object3D, dt: number) {
     const k = 1 - this.emW;
+    this.breath += dt * 1.6;
     if (k > 0.01)
       for (const side of ['l', 'r'] as const) {
-        const open = this.gestW > 0.02 && (side === 'r' || this.lastGesture === 'cheer') ? this.gestW : 0;
-        const grip = (1 + 0.9 * this.upright) * (1 - 0.85 * open);
-        for (const j of this.fingers[side]) {
-          _q2.copy(j.rest).premultiply(_q1.setFromAxisAngle(j.axis, (RELAXED[j.i] * grip * Math.PI) / 180));
-          j.bone.quaternion.slerp(_q2, k);
-        }
+        this.letSwing(side, this.freeArm(side, s, root, side === 'l' ? this.freeL : this.freeR), k);
+        this.loosen(side, k, this.gestW > 0.02 && (side === 'r' || this.lastGesture === 'cheer') ? this.gestW : 0);
       }
     if (this.em && !emoteClips.has(this.em.id)) this.lastGesture = this.em.id;
     if (this.gestW < 0.01 || !this.lastGesture) return;
@@ -933,13 +1082,13 @@ export class RigCharacter {
       crouch = Math.min(1, s.duck),
       go = G.move * Math.max(G.run, 0.4) * (1 - crouch);
     // Gewehr: linke Schulter vor, rechte zurück, sonst klemmt der rechte Arm zwischen Schulter und Griff
-    this.blade += ((s.armed === 'gun' ? BLADE : 0) - this.blade) * (dt <= 0 ? 1 : 1 - Math.exp(-10 * dt));
+    this.blade += ((s.armed === 'gun' ? BLADE * (1 - 0.75 * this.low) : 0) - this.blade) * (dt <= 0 ? 1 : 1 - Math.exp(-10 * dt));
     const ahead = s.fwd / Math.max(1.4, s.speed),
       aside = s.side / Math.max(1.4, s.speed);
     // Schwung der Aufnahme (Körperraum) → Raum der Figur (vorne = −z)
     const w = G.pose.sway;
     const r = _leanE.setFromQuaternion(_q3.set(-w.x, w.y, -w.z, w.w), 'YXZ');
-    const swing = _q2.setFromEuler(free ? r.set(r.x * 0.45, r.y * 1.25, r.z * 0.5, 'YXZ') : r.set(r.x * 0.25, r.y * 0.55, r.z * 0.35, 'YXZ')).clone();
+    const swing = _q2.setFromEuler(free ? r.set(r.x * 0.45, r.y * 1.25, r.z * 0.5, 'YXZ') : r.set(r.x * mix(0.25, 0.4, this.low), r.y * mix(0.55, 1.15, this.low), r.z * mix(0.35, 0.5, this.low), 'YXZ')).clone();
     const want = new THREE.Quaternion()
       .setFromEuler(_leanE.set(-(0.05 + 0.13 * Math.max(0, ahead) - 0.03 * Math.min(0, ahead)) * go - 0.3 * crouch - this.dip * 1.5 - 0.06 * G.fly, this.lagYaw * 0.8, -aside * 0.05 * go, 'YXZ'))
       .multiply(swing)
@@ -951,34 +1100,11 @@ export class RigCharacter {
     this.turn(NECK, rootQ.multiply(head), k);
   }
 
-  /** Freie Arme schwingen wie in der Aufnahme */
-  private swingArms(w: number) {
+  /** Schlüsselbeine beim Sprung wie in der Aufnahme */
+  private leapArms(w: number) {
     const G = this.gait;
-    this.play('armsWalk', G.phase, true, G.move * (1 - G.run) * 0.75 * w, ARM_BONES);
-    this.play('runF', G.phase, true, G.move * G.run * 0.9 * w, ARM_BONES);
-    if (G.fly > 0.01) this.play(G.run > 0.5 ? 'leap' : 'hop', G.airT, false, G.fly * 0.55 * w, ARM_BONES);
+    this.play(G.run > 0.5 ? 'leap' : 'hop', G.airT, false, G.fly * 0.55 * w, CLAVICLES);
     this.bones.spine_03.updateMatrixWorld(true);
-  }
-  /** Hängende Arme sind nie ganz durchgestreckt: kurz vor der Streckung bleibt der Ellbogen leicht gebeugt */
-  private easeElbows(root: THREE.Object3D, both: boolean) {
-    const B = this.bones,
-      w = 1 - this.emW;
-    for (const side of both ? (['l', 'r'] as const) : (['l'] as const)) {
-      const sh = B[`upperarm_${side}`].getWorldPosition(new THREE.Vector3()),
-        el = B[`lowerarm_${side}`].getWorldPosition(_v2),
-        hand = B[`hand_${side}`].getWorldPosition(new THREE.Vector3());
-      const l = sh.distanceTo(el) + el.distanceTo(hand),
-        d = sh.distanceTo(hand) / l,
-        over = d - 0.94;
-      if (over <= 0) continue;
-      const to = 0.94 + 0.035 * (1 - Math.exp(-over / 0.035));
-      const x = side === 'l' ? -1 : 1;
-      const pole = root.localToWorld(_v3.set(x * 0.55, 0.9, 1.4)).clone();
-      const q = B[`hand_${side}`].getWorldQuaternion(new THREE.Quaternion());
-      solveArm(B[`upperarm_${side}`], B[`lowerarm_${side}`], B[`hand_${side}`], hand.sub(sh).multiplyScalar(1 + (to / d - 1) * w).add(sh), pole);
-      B[`hand_${side}`].quaternion.copy(B[`lowerarm_${side}`].getWorldQuaternion(_q1).invert().multiply(q));
-      B[`hand_${side}`].updateMatrixWorld(true);
-    }
   }
   private play(name: string, t: number, wrap: boolean, w: number, bones: readonly string[]) {
     if (w < 0.004) return;

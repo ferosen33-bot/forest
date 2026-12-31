@@ -1,7 +1,7 @@
 import { clamp, type WeaponDef } from '@strike/shared';
 import { Shock } from '../recoil';
 import type { Clip, FpData, Frame, ReloadPlan } from './fpanim';
-import type { Motion } from './stride';
+import type { Carry, Motion } from './stride';
 
 /**
  * Regie der Ich-Ansicht: Die Aufnahmen (fpanim.ts) bewegen Hände und Teile, die Waffe selbst stünde dabei still. Hier
@@ -126,6 +126,16 @@ const DRAW_SMALL: Key[] = [
   [1, [0, 0, 0, 0, 0, 0]],
 ];
 export const drawView = (def: WeaponDef, x: number) => track(def.category === 'pistol' || def.category === 'knife' || def.category === 'grenade' ? DRAW_SMALL : DRAW_GUN, x);
+
+// ------------------------------------------------------------------ Tragen beim Rennen
+
+/** Gewehr quer vor der Brust, Mündung links oben; beide Arme arbeiten mit den Schritten */
+const CARRY_LONG: Carry = { pose: [0.19, 0.58, -0.34, -0.1, -0.034, -0.2], swing: [0.02, 0.06, -0.075, 0.02, 0.004, 0.014], beat: [0.04, 0, 0, 0, 0.014, 0.004] };
+/** Kurzwaffe: beide Hände vor der Brust, Mündung nach links oben */
+const CARRY_SHORT: Carry = { pose: [0.2, 0.36, -0.3, -0.05, -0.018, -0.045], swing: [0.03, 0.08, -0.08, 0.022, 0, 0.016], beat: [0.05, 0, 0, 0, 0.014, 0] };
+/** Messer und Granate: der Arm schwingt frei aus der Schulter */
+const CARRY_LIGHT: Carry = { pose: [-0.12, 0.1, 0.1, 0, -0.01, 0.02], swing: [0.4, 0.12, 0.06, -0.022, 0.05, -0.085], beat: [0.03, 0, 0, 0, 0.016, 0] };
+export const carryOf = (def: WeaponDef): Carry => (def.category === 'knife' || def.category === 'grenade' ? CARRY_LIGHT : def.category === 'pistol' ? CARRY_SHORT : CARRY_LONG);
 
 // ------------------------------------------------------------------ Ansehen
 

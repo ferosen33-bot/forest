@@ -3290,6 +3290,7 @@ export class Game {
       duck: r?.last ? r.last[6] : pred.move.duck,
       scoped: zoom < 1,
       bob: this.s.viewmodelBob,
+      carry: this.s.viewmodelCarry,
       side: (r ? r.vx : pred.move.vel.x) * Math.cos(yaw) - (r ? r.vz : pred.move.vel.z) * Math.sin(yaw),
       fwd: -(r ? r.vx : pred.move.vel.x) * Math.sin(yaw) - (r ? r.vz : pred.move.vel.z) * Math.cos(yaw),
       vy: r ? 0 : pred.move.vel.y,

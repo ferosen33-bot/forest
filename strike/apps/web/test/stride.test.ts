@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { WEAPON_BY_ID } from '@strike/shared';
+import { carryOf } from '../src/game/render/acting';
 import { STRIDE, Stride, paceOf } from '../src/game/render/stride';
 
-const base = { speed: 6.2, onGround: true, ready: false, bob: true, light: false };
+const base = { speed: 6.2, onGround: true, ready: false, bob: true, light: false, carry: carryOf(WEAPON_BY_ID.ak) };
 /** Läuft `t` Sekunden; `step` wie im Spiel: Weg seit dem letzten Schrittgeräusch, nur je Tick neu */
 function run(t: number, o: Partial<typeof base> = {}, sync = false, fps = 144) {
   const s = new Stride(), opt = { ...base, ...o }, out: { t: number; m: number[]; sound: boolean }[] = [];
@@ -52,14 +54,30 @@ describe('Laufen in der Ich-Ansicht', () => {
     expect(low()).toBeGreaterThan(0.95);
     for (let k = 0; k < 21; k++) s.update(1 / 144, { ...base, ready: true });
     expect(low()).toBeLessThan(0.05);
+    // nach einem Schuss in unter 0,07 s
+    for (let k = 0; k < 288; k++) s.update(1 / 144, base);
+    expect(low()).toBeGreaterThan(0.95);
+    for (let k = 0; k < 10; k++) s.update(1 / 144, { ...base, ready: true, now: true });
+    expect(low()).toBeLessThan(0.05);
+  });
+
+  it('gesenkt wird die Waffe nur beim Rennen geradeaus und nur mit eingeschalteter Einstellung', () => {
+    const end = (o: object) => {
+      const s = new Stride();
+      for (let k = 0; k < 288; k++) s.update(1 / 144, { ...base, ...o });
+      return Math.max(...s.pose.map(Math.abs));
+    };
+    expect(end({ fwd: 6.2 })).toBeGreaterThan(0.3);
+    for (const o of [{ fwd: 0, side: 6.2 }, { fwd: -6.2 }, { speed: 2.5, fwd: 2.5 }, { onGround: false }, { carry: null }]) expect(end(o), JSON.stringify(o)).toBeLessThan(1e-6);
   });
 
   it('freie linke Hand schwingt gegen die rechte', () => {
     const s = new Stride();
     let sum = 0;
     for (let k = 0; k < 600; k++) {
-      s.update(1 / 144, { ...base, light: true });
-      if (k > 200) sum += (s.out[5] - 0.006 * s.go) * s.left[5];
+      const carry = carryOf(WEAPON_BY_ID.knife);
+      s.update(1 / 144, { ...base, light: true, carry });
+      if (k > 200) sum += (s.pose[5] - carry.pose[5]) * s.left[5];
     }
     expect(sum).toBeLessThan(0);
   });

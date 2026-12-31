@@ -116,6 +116,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Waffe hoch/tief" value={s.viewmodelY} min={-5} max={3} step={0.5} onChange={(v) => set({ viewmodelY: v })} fmt={(v) => (v ? `${Math.abs(v)} cm ${v > 0 ? 'höher' : 'tiefer'}` : 'normal')} />
             <Slider label="Waffe nah/fern" value={s.viewmodelZ} min={-4} max={8} step={0.5} onChange={(v) => set({ viewmodelZ: v })} fmt={(v) => (v ? `${Math.abs(v)} cm ${v > 0 ? 'weiter weg' : 'näher'}` : 'normal')} />
             <Toggle label="Waffe wippt beim Laufen" value={s.viewmodelBob} onChange={(v) => set({ viewmodelBob: v })} />
+            <Toggle label="Waffe beim Rennen senken" value={s.viewmodelCarry} onChange={(v) => set({ viewmodelCarry: v })} />
             <Slider label="Minimap: Ausschnitt" value={s.radarZoom} min={1} max={3} step={0.1} onChange={(v) => set({ radarZoom: v })} fmt={(v) => (v > 1.05 ? `${v.toFixed(1)}×` : 'ganze Map')} />
             {s.radarZoom > 1.05 && <Toggle label="Minimap dreht mit" value={s.radarRotate} onChange={(v) => set({ radarRotate: v })} />}
             <Toggle label="Erfahrung bei Abschüssen einblenden" value={s.xpPops} onChange={(v) => set({ xpPops: v })} />

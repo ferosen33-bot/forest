@@ -18,7 +18,7 @@ import { preloadZombieArms } from '../src/game/render/zombieArms';
 import { preloadFpHands } from '../src/game/render/fphands';
 import { STRIDE } from '../src/game/render/stride';
 import { fpData } from '../src/game/render/fpanim';
-import { lookOf } from '../src/game/render/acting';
+import { carryOf, lookOf } from '../src/game/render/acting';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
 const Q = new URLSearchParams(location.search);
@@ -81,8 +81,11 @@ function film(def: (typeof WEAPONS)[number], end: number) {
     frame();
   }
 }
+// ?poses=a,b,c,d,e,f;… : Tragehaltung beim Rennen je Zeile ausprobieren (mit go)
+const poses = Q.get('poses')?.split(';').map((x) => x.split(',').map(Number));
 cells.forEach(([id, rel], i) => {
   const def = WEAPONS.find((x) => x.id === id)!;
+  poses?.[Math.floor(i / reload.length)]?.forEach((v, k) => (carryOf(def).pose[k] = v));
   const gun = { slots: [{ id, mag: +(Q.get('mag') ?? 0), reserve: 90 }], active: 0, time: 100, drawEnd: 0, reloadEnd: 0, loads: 1, loadEmpty: false } as unknown as GunState;
   const step = (dt: number) => vm.update(dt, 0, gun, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
   for (let k = 0; k < 90; k++) step(1 / 60);

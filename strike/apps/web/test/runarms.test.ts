@@ -54,7 +54,10 @@ describe('Arme beim Laufen', () => {
       if (process.env.MESSEN) console.log(text);
       // vor der Änderung drehte sich die Brust beim Rennen um 85 Grad je Laufzyklus hin und her
       expect(range(m.chest.yaw), text).toBeLessThan(free ? 30 : 16);
-      expect(Math.max(...m.chest.yaw.map(Math.abs)), text).toBeLessThan(free ? 18 : 12);
+      // gesenktes Gewehr: Die Brust dreht sich aus dem Anschlag nach vorn und schwingt um diese Mitte
+      const mid = gun && n === 'rennt' ? (Math.max(...m.chest.yaw) + Math.min(...m.chest.yaw)) / 2 : 0;
+      expect(Math.abs(mid), text).toBeLessThan(22);
+      expect(Math.max(...m.chest.yaw.map((v) => Math.abs(v - mid))), text).toBeLessThan(free ? 18 : 12);
       expect(range(m.chest.pitch), text).toBeLessThan(6);
       expect(range(m.chest.roll), text).toBeLessThan(8);
       // Ellbogen der Schusshand: vorher 16 bis 93 Grad mit dem Gewehr, 47 bis 175 mit der Pistole
@@ -67,10 +70,11 @@ describe('Arme beim Laufen', () => {
     }
   });
 
-  it('beim Rennen mit freier Hand schwingt die Brust mit den Schritten, mit Gewehr viel weniger', () => {
-    const free = range(watch('knife', 0, -5.4).chest.yaw), gun = range(watch('ak', 0, -5.4).chest.yaw);
+  it('beim Rennen schwingt die Brust mit den Schritten, mit dem Gewehr im Anschlag viel weniger als gesenkt', () => {
+    const free = range(watch('knife', 0, -5.4).chest.yaw), low = range(watch('ak', 0, -5.4).chest.yaw), gun = range(watch('ak', 0, -5.4, { firing: true }).chest.yaw);
     expect(free).toBeGreaterThan(12);
     expect(gun).toBeGreaterThan(4);
     expect(free).toBeGreaterThan(gun * 1.3);
+    expect(low).toBeGreaterThan(gun * 1.3);
   });
 });

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CollisionWorld, WEAPONS, reloadSeconds, type ActionInfo } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
-import { preloadCharacters } from '../src/game/render/rig';
+import { FIST, RELAXED, preloadCharacters } from '../src/game/render/rig';
 import { CharacterModel, type CharKind, type CharState } from '../src/game/render/characters';
 import { LooseParts } from '../src/game/render/looseParts';
 
@@ -38,11 +38,14 @@ r.setScissorTest(true);
 document.body.append(r.domElement);
 await Promise.all([preloadWeaponModels(), preloadCharacters(kinds && !kinds.some((k) => /zombie|mother|boss/.test(k)) ? kinds.map((k, i) => (k + (+(Q.get("looks")?.split(",")[i] ?? 0) ? +Q.get("looks")!.split(",")[i] + 1 : "")) as never) : undefined)]);
 await new Promise((f) => setTimeout(f, 2500));
+// hands=1: jede Zeile eine eigene Fingerhaltung (17 Werte je Zeile, durch ; getrennt), zum Einstellen
+const hands = Q.get('hands')?.split(';').map((x) => x.split(',').map(Number));
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
 const cam = new THREE.PerspectiveCamera(35, w / h, 0.05, 50);
 ids.forEach((id, row) =>
   times.forEach((t, col) => {
     const def = WEAPONS.find((x) => x.id === id)!;
+    hands?.[row]?.forEach((v, i) => (RELAXED[i] = FIST[i] = v));
     const scene = new THREE.Scene();
     scene.environment = env;
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -53,7 +56,7 @@ ids.forEach((id, row) =>
     const loose = new LooseParts();
     c.onDrop = (part, vel, life) => loose.add(part, vel, 0, life);
     scene.add(c.root);
-    const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch, duck: +(Q.get('duck') ?? 0), alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: def };
+    const s: CharState = { x: 0, y: 0, z: 0, yaw: 0, pitch, duck: +(Q.get('duck') ?? 0), alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: def ?? null };
     const step = (dt: number) => (c.update(s, dt, 0), c.root.updateMatrixWorld(true), loose.update(dt));
     const [pose, view] = kinds && !seq ? poses[col].split('@') : ['', ''];
     if (/^z|mother/.test(kinds?.[row] ?? '')) s.weapon = WEAPONS.find((x) => x.id === 'claws') ?? null;
