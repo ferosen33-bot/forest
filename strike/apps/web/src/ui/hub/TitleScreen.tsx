@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GAME, WORLD } from '@strike/shared';
 import { rauschen } from '../../game/audio/speech';
+import { NowPlaying } from '../NowPlaying';
 import { OnAir } from '../Speech';
 import { OFFLINE_ONLY } from '../../offline';
 import { settings } from '../../settings';
@@ -90,6 +91,7 @@ export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => v
         )}
         <small>v{GAME.version}</small>
       </div>
+      <NowPlaying stay />
     </div>
   );
 }

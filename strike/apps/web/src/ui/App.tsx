@@ -145,10 +145,14 @@ function Shell() {
     return () => clearInterval(t);
   }, []);
 
-  // Menümusik: Browser erlauben Ton erst nach der ersten Eingabe
+  // Browser erlauben Ton erst nach der ersten Eingabe
   const inGame = conn !== null || hub !== null;
   useEffect(() => {
-    audio.setMenuMusic(!inGame);
+    // Die Insel stellt ihr Radio selbst ein, sobald sie steht (Game.ts); bis dahin läuft die Titelmusik weiter
+    if (conn) audio.music.go('off');
+    else if (!hub) audio.music.go('title');
+  }, [conn, hub]);
+  useEffect(() => {
     if (inGame) return;
     const stopWatch = watchRefresh();
     const wake = () => audio.ensure();

@@ -442,7 +442,7 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Atmo: dunkle Drones (Outbreak) | „Dark Ambiences“, https://opengameart.org/content/dark-ambiences | Ogrebane | CC0 |
 | Klimageräte (Lüfter) | „Sound Effect - Large Fan Loop“, https://opengameart.org/content/sound-effect-large-fan-loop | Kresiek The Furry | CC0 |
 | Motoren: Klimakompressor, Radar, Hubschrauber-Turbine, Rohrströmung | „Generator Loop“, https://opengameart.org/content/generator-loop | YCbCr | CC0 |
-| Musik: Menü, Runde gewonnen/verloren | „Dark Sci-Fi Audio Pack“, https://opengameart.org/content/dark-sci-fi-audio-pack | SRG774 | CC0 |
+| Musik: Runde gewonnen/verloren | „Dark Sci-Fi Audio Pack“, https://opengameart.org/content/dark-sci-fi-audio-pack | SRG774 | CC0 |
 | Funksprüche (synthetische Stimme) | Stimmen „Thorsten-Voice“, https://github.com/thorstenMueller/Thorsten-Voice, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller | CC0 (Datensatz) |
 | Stimmen der zwölf Leute von SIGNAL BAY und der Radiostimme STATIC (synthetisch) | Stimmen „Thorsten-Voice“ (neutral und emotional), https://github.com/thorstenMueller/Thorsten-Voice, und „Kerstin“, https://github.com/rhasspy/dataset-voice-kerstin, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller; Datensatz „Kerstin“ (rhasspy) | CC0 (Datensätze) |
 | Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
@@ -583,10 +583,37 @@ Lautheit gebracht und durch Überblendung zu nahtlosen Schleifen gemacht; Einzel
 (gefiltertes Rauschen) und stammt aus keiner Aufnahme. Ebenfalls prozedural: Summen und Knistern der
 Neonschilder sowie das Rotor-Wummern des Hubschraubers (gepulstes, gefiltertes Rauschen).
 
+## Musik
+
+Zugeschnitten und auf gleiche Lautheit gebracht mit `tools/assets/prepare_music.py`. Auf den Seiten des Free Music Archive sind alle
+Stücke als „AI generated? No“ angegeben. Stücke von Scott Buckley: released under CC-BY 4.0, www.scottbuckley.com.au.
+
+| Stück | Künstler | Lizenz | Quelle |
+| --- | --- | --- | --- |
+| Neon | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/neon/ |
+| Back To The Sea | Shaloza | CC0 1.0 | https://freemusicarchive.org/music/shaloza/tropical-house/back-to-the-sea-1/ |
+| Blue Skies | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/lazy-summer-lofi-1/blue-skiesmp3/ |
+| Maalhos | Shaloza | CC0 1.0 | https://freemusicarchive.org/music/shaloza/tropical-house/maalhos/ |
+| Roof Tops | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/summer-air-lo-fi/roof-tops/ |
+| City Lights | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/be-happy-with-who-you-are/city-lights-1/ |
+| Ocean Memory | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/ocean-memory-lo-fi-chill/ocean-memory/ |
+| The Last Long Day | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/summer-air-lo-fi/the-last-long-day/ |
+| Lost In The City | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/lost/lost-in-the-city/ |
+| Busted Jazz | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/busted-jazz/ |
+| 3 (Jazz) | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/busted-guitar-jazz/3-jazz/ |
+| Ghost Surf Rock | Loyalty Freak Music | CC0 1.0 | https://freemusicarchive.org/music/Loyalty_Freak_Music/WITCHY_BATTY_SPOOKY_HALLOWEEN_IN_SEPTEMBER_/Ghost_Surf_Rock/ |
+| Make Funk | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/bassic/make-funk/ |
+| Electric Dreams | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/electric-dreams/ |
+| Unwind | HoliznaCC0 | CC0 1.0 | https://freemusicarchive.org/music/holiznacc0/kick-it-laid-back-hiphop/unwind/ |
+| Simulacra | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/simulacra/ |
+| Victor Lux | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/victor-lux/ |
+| Undertow | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/undertow/ |
+| Juggernaut | Scott Buckley | CC BY 4.0 | https://www.scottbuckley.com.au/library/juggernaut/ |
+
 Die Funksprüche sind **keine Aufnahmen eines Sprechers**, sondern mit `tools/assets/prepare_radio.py` künstlich erzeugt
 (Sprachsynthese „Piper“ mit den Stimmen „Thorsten-Voice“) und durch einen Funkfilter geschickt; je Spruch wird aus
-mehreren Versuchen der verständlichste genommen (geprüft mit Spracherkennung). Dasselbe Skript kürzt die Musik und
-macht aus dem Menüstück eine nahtlose Schleife. Das Syntheseprogramm selbst wird nicht mit ausgeliefert.
+mehreren Versuchen der verständlichste genommen (geprüft mit Spracherkennung). Dasselbe Skript kürzt die Musik
+zum Rundenende. Das Syntheseprogramm selbst wird nicht mit ausgeliefert.
 
 Auch die Leute von SIGNAL BAY und die Radiostimme STATIC sind **künstliche Stimmen** (`tools/cast/voices.py`): Tonhöhe,
 Tempo und Klang (Maske, Helm, Funk) sind je Person eigens eingestellt, die Texte stehen in `packages/shared/src/cast.ts`.

@@ -81,6 +81,47 @@
 .title-foot small {
   margin-left: auto;
 }
+/* Was gerade läuft: schmale Zeile oben rechts, fährt nach jedem Wechsel herein */
+.now-playing {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 9px 12px;
+  border-right: 2px solid var(--accent, #ffb25e);
+  background: linear-gradient(270deg, rgb(6 12 18 / 0.82) 55%, rgb(6 12 18 / 0.25));
+  text-align: right;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+  pointer-events: none;
+  animation: now-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.now-playing small {
+  display: block;
+  color: #a9bccb;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.now-playing b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.now-playing span:not(.meter) {
+  color: #b9cad6;
+  font-size: 12.5px;
+}
+.hub-hud .now-playing {
+  top: 64px;
+}
+@keyframes now-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
 @media (max-width: 860px) {
   .title {
     grid-template-columns: 1fr;

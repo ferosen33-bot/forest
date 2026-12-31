@@ -502,6 +502,7 @@ export class Game {
     this.unsubMutes();
     this.unsubFile();
     clearTimeout(this.radioTimer);
+    audio.music.sceneStop(2.5);
     this.input.dispose();
     this.voice?.dispose();
     window.removeEventListener('resize', this.onResize);
@@ -1151,7 +1152,7 @@ export class Game {
     }
     this.input.unlock();
     const won = matchWon(r.result, r.result.players.find((p) => p.id === r.you));
-    audio.uiClick(won ? 'win' : 'lose');
+    if (!audio.music.sceneStart(won ? 'win' : 'lose')) audio.uiClick(won ? 'win' : 'lose');
     this.hud.set({ result: r, buyOpen: false, showScoreboard: false });
   }
 
@@ -1727,7 +1728,7 @@ export class Game {
       const mine = winner === this.team;
       const text = winner ? `${names[winner as 1 | 2]} ${phase === 'matchend' || isFragMode(mode) ? 'wins the match' : 'wins the round'}` : 'Draw';
       this.hud.patch({ center: { text, sub: reason, t: now, color: winner ? (mine ? '#4dff88' : '#ff5a4d') : '#fff' } });
-      audio.uiClick(mine ? 'win' : 'lose');
+      if (phase !== 'matchend' || !audio.music.sceneStart(mine ? 'win' : 'lose')) audio.uiClick(mine ? 'win' : 'lose');
       this.hud.patch({ buyOpen: false });
     } else if (phase === 'freeze') {
       this.kills = 0;
@@ -1850,6 +1851,7 @@ export class Game {
     const me = this.nameOf.get(this.you);
     const row = me ? [...mates.slice(0, Math.floor(mates.length / 2)), me, ...mates.slice(Math.floor(mates.length / 2))] : mates;
     if (!row.length) return;
+    audio.music.sceneStart('entrance');
     const arms = team === 1 ? ['ak', 'awm', 'mako', 'falcon'] : ['m4', 'awm', 'mako', 'm4'];
     this.mvpStage ??= new MvpStage(this.rs.renderer);
     this.introDrawn = false;
@@ -1863,6 +1865,7 @@ export class Game {
   hideIntro() {
     if (!this.hud.get().intro) return;
     this.mvpStage?.hide();
+    audio.music.sceneStop(3, 'entrance');
     this.hud.patch({ intro: null });
   }
 
@@ -1998,6 +2001,8 @@ export class Game {
     this.input.loose = !!this.hubPlay;
     this.hud.set({ hub: this.hubPlay?.view ?? null });
     if (!this.hubPlay) return;
+    const bar = map.hub!.pieces.find((p) => p.kind === 'bar')!;
+    audio.music.go('island', { pos: { ...bar.pos, y: bar.pos.y + 2.4 }, near: 6, far: 34 });
     this.hubPlay.onStation = (s) => {
       audio.uiClick('ready');
       this.opts.onStation?.(s);
@@ -2379,8 +2384,10 @@ export class Game {
         say(`Wave ${sf.wave}`, storm ? `${storm.name}: ${storm.text}` : flood ? 'Das Kellerdeck läuft voll' : sf.wave === 1 ? 'Sie kommen über die Reling' : undefined, storm ? '#ff7a5c' : '#ffffff');
       } else if (sf.st === 'boss') {
         audio.shiftCue('boss');
+        audio.music.sceneStart('boss');
         say(sf.wave === 5 ? 'The Foreman' : 'The Deep', sf.wave === 5 ? 'Weich dem roten Streifen aus. Rennt er gegen eine Wand, trifft jeder Schuss härter' : 'Schieß auf die Fangarme, am besten wenn sie auf dem Deck liegen', '#ff5a4d');
       } else if (sf.st === 'rest') {
+        audio.music.sceneStop(4, 'boss');
         audio.shiftCue('clear');
         audio.shiftCue('cards');
       } else if (sf.st === 'evac') {

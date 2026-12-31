@@ -9,6 +9,7 @@ import { rauschen, speaking } from '../../game/audio/speech';
 import { useFile } from '../../dossier';
 import { Button } from '../common';
 import { LoadingScreen } from '../LoadingScreen';
+import { NowPlaying } from '../NowPlaying';
 import { PersonSheet } from '../Person';
 import { useFriendCount } from '../Friends';
 import { Chat, ConnBanner, PerfNet, useTicker } from '../hud/Hud';
@@ -51,6 +52,7 @@ export function HubHud({ game, children }: { game: Game; children?: ReactNode })
       )}
       {!loading && hub?.talk && <Talk game={game} who={hub.talk} />}
       {!loading && <Life game={game} />}
+      {!loading && <NowPlaying />}
       <Chat game={game} />
       <IdleWarning game={game} />
       <PerfNet game={game} />

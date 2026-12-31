@@ -1,3 +1,5 @@
+import { PIECES, type PieceId } from '../../game/audio/musicManifest.gen';
+import { PROGRAMS } from '../../game/audio/music';
 import { useState } from 'react';
 import { desktop } from '../../desktop';
 import { Panel } from '../common';
@@ -57,6 +59,13 @@ const ARMS: [game: string, title: string, author: string, url: string][] = [
 ];
 
 /** Map-Props unter CC BY 4.0 */
+const WHERE: Partial<Record<PieceId, string>> = { neon: 'Titelbild', simulacra: 'Einmarsch der Teams', victorlux: 'Match gewonnen', undertow: 'Match verloren', juggernaut: 'Bosskampf (Last Shift)' };
+const MUSIC = (Object.keys(PIECES) as PieceId[]).map((id): [string, string, string, string] => [
+  WHERE[id] ?? (PROGRAMS.day.includes(id) ? 'Inselradio am Tag' : PROGRAMS.night.includes(id) ? 'Inselradio in der Nacht' : 'Musikbox der Harbor Bar'),
+  PIECES[id].title,
+  PIECES[id].artist,
+  PIECES[id].url,
+]);
 const PROPS: [game: string, title: string, author: string, url: string][] = [
   ['Holzkiste', 'Crate_Low_new', 'zubairafzaltanoli', 'https://sketchfab.com/3d-models/crate-low-new-21b3bf90e25d4f07af3bea232fbc239e'],
   ['Kiste mit Metallkanten', 'Old Crate', 'Mr NISHKE', 'https://sketchfab.com/3d-models/old-crate-22d789c645db4f0b908b66e31240638e'],
@@ -253,6 +262,13 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           CREDITS.md. Geändert: geschnitten, gefiltert, Tonhöhe und Lautheit angepasst, mit anderen Aufnahmen gemischt.
         </p>
         <CreditTable rows={SOUNDS} />
+        <h3>Musik – CC BY 4.0 und CC0</h3>
+        <p className="hint">
+          Stücke von Scott Buckley: „released under CC-BY 4.0. www.scottbuckley.com.au“, Lizenz:{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>. HoliznaCC0, Shaloza und
+          Loyalty Freak Music haben ihre Musik der Allgemeinheit geschenkt (CC0 1.0). Geändert: gekürzt, ein- und ausgeblendet, Lautheit angeglichen.
+        </p>
+        <CreditTable rows={MUSIC} />
         <h3>Schriften – SIL Open Font License 1.1</h3>
         <ul>
           <li>„Chakra Petch“ – The Chakra Petch Project Authors (Cadson Demak), eingebunden über das npm-Paket @fontsource/chakra-petch</li>
@@ -297,7 +313,7 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           </li>
           <li>Klang der Tore, Vorhänge und Schalter (freesound.org aus FSD50K): bokal, CarloVan19, hintringer, metrostock99, totalcult</li>
           <li>Klang von Terrarium (freesound.org aus FSD50K): Adam_N, AGC66, celadon_noise, iut_Paris8, mas123456, Maxyspb, mickyman5000, simgo, Yoyodaman234</li>
-          <li>Musik (Menü, Rundenende): „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt und zur Schleife geschnitten</li>
+          <li>Musik am Rundenende: „Dark Sci-Fi Audio Pack“ – SRG774 (OpenGameArt), gekürzt</li>
           <li>
             Funksprüche: künstlich erzeugte Stimme (Sprachsynthese Piper mit den Stimmen „Thorsten-Voice“ von Thorsten Müller), mit Funkfilter bearbeitet –
             keine echten Aufnahmen

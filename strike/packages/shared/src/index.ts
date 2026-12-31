@@ -49,6 +49,7 @@ export * from './sim/crowd';
 export { ShiftMode } from './sim/modes/ShiftMode';
 export * from './sim/loot';
 export * from './night';
+export * from './clock';
 export * from './shiftBook';
 export { CurfewMode } from './sim/modes/CurfewMode';
 export { ZE_GATE } from './sim/modes/zeGates';

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { getMap, MAPS } from '@strike/shared';
 import { propsFor } from '../src/game/render/props';
 import { fromText, toDense } from '../src/game/render/bytes';
+import { PIECES } from '../src/game/audio/musicManifest.gen';
 import type { Pack } from '../src/game/render/packCodec';
 import { BIG, imageType, packBytes, packModel, type Gltf } from './packModel';
 
@@ -108,6 +109,9 @@ for (const dir of ['gi', 'sky', 'backdrop'])
     for (const k of ['data', 'tiles', 'light']) if (typeof j[k] === 'string' && (j[k] as string)[0] !== '~') j[k] = toDense(fromText(j[k] as string));
     writeFileSync(join(assets, dir, f), JSON.stringify(j));
   }
+
+// Der Tester auf der Artefakt-Seite hat nur begrenzt Platz: dort nur die Stücke, die music.ts ihm zuteilt
+if (process.argv.includes('--artefakt')) for (const [id, p] of Object.entries(PIECES)) if (!('tester' in p)) rmSync(join(assets, 'music', `${id}.mp3`));
 
 const html = join(out, 'index.html'), page = readFileSync(html, 'utf8'), mark = '<script type="module"';
 if (!page.includes(mark)) throw new Error('index.html ohne Einstiegsskript');

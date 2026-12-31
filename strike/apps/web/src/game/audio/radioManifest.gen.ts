@@ -146,4 +146,4 @@ export const RADIO_TEXT: Record<RadioId, string[]> = {
   keep: ["Das wird nichts, rettet eure Waffen!", "Zu riskant, ich rette meine Waffe!"],
   gift: ["Hier, nimm die Waffe!", "Die Waffe ist für dich!"],
 };
-export const MUSIC: Record<"menu" | "win" | "lose", { file: string; loop?: [number, number] }> = {"menu": {"file": "sounds/music_menu.mp3", "loop": [0.25, 90.25]}, "win": {"file": "sounds/music_win.mp3"}, "lose": {"file": "sounds/music_lose.mp3"}};
+export const MUSIC: Record<"win" | "lose", { file: string }> = {"win": {"file": "sounds/music_win.mp3"}, "lose": {"file": "sounds/music_lose.mp3"}};

@@ -82,9 +82,8 @@ CALM = {'goA', 'goB', 'bombUp', 'win', 'lose', 'clear', 'yes', 'no', 'nice', 'sa
 
 # Name → (Datei, Start s, Länge s, Einblenden, Ausblenden, Tempo, Schleifen-Überblendung oder 0, Kanäle, kbit/s, LUFS-Ziel dB RMS)
 MUSIC = {
-    'menu': ('z_title.ogg', 0.0, 94.0, 0, 0, 1.0, 4.0, 2, 192, -21.0),
-    'win': ('z_victory.ogg', 0.0, 5.4, 0.01, 1.6, 1.0, 0, 2, 192, -17.0),
-    'lose': ('z_transmission.ogg', 6.6, 5.4, 0.25, 2.6, 0.84, 0, 2, 192, -19.0),
+    'win': ('z_victory.ogg', 0.0, 5.4, 0.01, 1.6, 1.0, 2, 192, -17.0),
+    'lose': ('z_transmission.ogg', 6.6, 5.4, 0.25, 2.6, 0.84, 2, 192, -19.0),
 }
 
 
@@ -236,16 +235,9 @@ def known():
 def music(src):
     out = {}
     sr = 44100
-    for name, (f, start, length, fin, fout, tempo, xf, ch, kbps, rms) in MUSIC.items():
+    for name, (f, start, length, fin, fout, tempo, ch, kbps, rms) in MUSIC.items():
         r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(start), '-t', str(length), '-i', os.path.join(src, 'music/pack', f), '-af', f'asetrate=44100*{tempo},aresample=44100', '-ac', str(ch), '-ar', str(sr), '-f', 'f32le', '-'], capture_output=True)
         x = np.frombuffer(r.stdout, np.float32).reshape(-1, ch).astype(np.float64)
-        if xf:
-            n = int(xf * sr)
-            t = np.linspace(0, np.pi / 2, n)[:, None]
-            body = x[:-n].copy()
-            body[:n] = x[:n] * np.sin(t) + x[-n:] * np.cos(t)
-            pad = int(0.25 * sr)
-            x = np.concatenate([body[-pad:], body, body[:pad]])
         if fin:
             n = int(fin * sr)
             x[:n] *= np.linspace(0, 1, n)[:, None]
@@ -255,7 +247,7 @@ def music(src):
         x *= 10 ** (rms / 20) / np.sqrt(np.mean(x ** 2))
         x /= max(1, np.abs(x).max() / 0.95)
         encode(x, sr, f'music_{name}.mp3', kbps, ch)
-        out[name] = {'file': f'sounds/music_{name}.mp3', **({'loop': [0.25, round(len(x) / sr - 0.25, 3)]} if xf else {})}
+        out[name] = {'file': f'sounds/music_{name}.mp3'}
     return out
 
 
@@ -280,7 +272,7 @@ def main():
         for k, a in LINES.items():
             f.write(f'  {k}: {js(a, ensure_ascii=False)},\n')
         f.write('};\n')
-        f.write(f"export const MUSIC: Record<{' | '.join(js(k) for k in m)}, {{ file: string; loop?: [number, number] }}> = {js(m)};\n")
+        f.write(f"export const MUSIC: Record<{' | '.join(js(k) for k in m)}, {{ file: string }}> = {js(m)};\n")
 
 
 if __name__ == '__main__':

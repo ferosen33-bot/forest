@@ -1,6 +1,7 @@
 import { MATERIALS, type MaterialId, type RadioId, type SurfaceClass, type ThemeId, type WeaponDef } from '@strike/shared';
 import { settings } from '../../settings';
 import { getBuffer } from '../render/download';
+import { MusicDesk } from './music';
 import { SOUND_MANIFEST, type SoundSprite } from './soundManifest.gen';
 import { MUSIC, RADIO_TEXT, RADIO_VOICES } from './radioManifest.gen';
 import { AMBIENCE_MANIFEST } from './ambienceManifest.gen';
@@ -357,7 +358,7 @@ export class AudioEngine {
     this.startAmbience();
     this.wantOwn();
     document.addEventListener('visibilitychange', () => this.applyMusicGain());
-    this.startMusic();
+    this.music.attach(ctx, this.musicBus);
   }
 
   // ------------------------------------------------------------------ Ausgabe: Kopfhörer, zwei Boxen, 5.1, 7.1
@@ -554,9 +555,8 @@ export class AudioEngine {
   private radioBus!: GainNode;
   private musicBus!: GainNode;
   private radioBusy = 0;
-  private menuWanted = false;
-  private menu: { gain: GainNode; src: AudioBufferSourceNode } | null = null;
-  private menuLoading = false;
+  /** Titelmusik, Inselradio, Musikbox und Szenen (music.ts); läuft auch schon vor der ersten Eingabe an */
+  readonly music = new MusicDesk();
 
   /**
    * Funkspruch eines Mitspielers. Jeder Spieler behält seine Stimme (Aufnahme und Tonhöhe hängen an der Nummer).
@@ -651,53 +651,6 @@ export class AudioEngine {
         o.stop(t + long + 0.05);
       }
     });
-  }
-
-  /** Menümusik an/aus; darf vor ensure() gerufen werden (Browser erlauben Ton erst nach einer Eingabe) */
-  setMenuMusic(on: boolean) {
-    this.menuWanted = on;
-    this.startMusic();
-  }
-
-  get menuMusicPlaying() {
-    return this.menu !== null;
-  }
-
-  private startMusic() {
-    if (!this.ctx) return;
-    const want = this.menuWanted && settings.get().musicVolume > 0;
-    if (!want) {
-      if (!this.menu) return;
-      const { gain, src } = this.menu;
-      this.menu = null;
-      gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
-      src.stop(this.ctx.currentTime + 2);
-      // rund 30 MB Rohdaten nicht im Match mitschleppen
-      this.buffers.delete(MUSIC.menu.file);
-      return;
-    }
-    if (this.menu || this.menuLoading) return;
-    this.menuLoading = true;
-    void getBuffer(MUSIC.menu.file, { later: true })
-      .then((b) => this.ctx!.decodeAudioData(b))
-      .then((buf) => {
-        this.menuLoading = false;
-        if (!this.menuWanted || this.menu || !this.ctx) return;
-        const src = this.ctx.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-        [src.loopStart, src.loopEnd] = MUSIC.menu.loop ?? [0, buf.duration];
-        const gain = this.ctx.createGain();
-        gain.gain.value = 0;
-        gain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.9);
-        src.connect(gain).connect(this.musicBus);
-        src.start(0, src.loopStart);
-        this.menu = { gain, src };
-      })
-      .catch((e: unknown) => {
-        this.menuLoading = false;
-        console.warn('Musik nicht geladen:', e);
-      });
   }
 
   private applyMusicGain() {
@@ -1375,7 +1328,7 @@ export class AudioEngine {
     this.eq.forEach((f, i) => (f.gain.value = st.eq[i]));
     for (const c of this.comps) [c.threshold.value, c.ratio.value] = st.comp;
     this.applyMusicGain();
-    this.startMusic();
+    this.music.enable(settings.get().musicVolume > 0);
     this.ambGainTarget = -1;
     this.applyAmbGain();
   }
@@ -1385,6 +1338,7 @@ export class AudioEngine {
     this.listenerPos = pos;
     this.ring4.forEach((p, i) => p.move(this.ringPos(i), 0.01));
     this.field.listen(pos, fwd);
+    this.music.listen(pos, fwd);
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
     if (l.positionX) {
