@@ -100,7 +100,7 @@ describe('Skins auf den Modellen', () => {
       const { json } = await readModel(`weapons/${w.id}`);
       expect(json.asset.extras.tone, w.id).toBeGreaterThan(0.001);
       expect(json.asset.extras.tone, w.id).toBeLessThan(0.3);
-      if (['scout', 'awm', 'marksman'].includes(w.id)) expect(json.materials.map((m: { name: string }) => m.name), w.id).toContain('lens');
+      if (['scout', 'awm'].includes(w.id)) expect(json.materials.map((m: { name: string }) => m.name), w.id).toContain('lens');
     }
   });
 });

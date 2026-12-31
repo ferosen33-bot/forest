@@ -18,7 +18,6 @@ const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Ravager AR', 'fps AK animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-ak-animated-b0b1bae40337449189483f6187cf7af7'],
   ['Sentinel M7', 'fps animated carbine', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87'],
   ['Falcon Carbine', 'heavyrifle Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavyrifle-animated-0f0f27acdcb94ba5bd94a04a927ae850'],
-  ['Lancer DMR', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-04f3b1160fb84c159030bec4e21b3780'],
   ['Longbow .338', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27'],
   ['Swift Scout', 'sniper animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/sniper-animated-b48999a250b2433da59f705c371a49b2'],
   ['Kampfmesser', 'knife Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8'],

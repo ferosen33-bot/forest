@@ -40,7 +40,7 @@ export interface Goal {
   /** nur mit dieser Waffengattung oder Waffe */
   gun?: WeaponCategory | (string & {});
 }
-const GUNS: Partial<Record<WeaponCategory, string>> = { pistol: 'Pistolen', smg: 'Maschinenpistolen', shotgun: 'Schrotflinten', lmg: 'Maschinengewehren', rifle: 'Sturmgewehren', dmr: 'Präzisionsgewehren', sniper: 'Scharfschützengewehren', knife: 'dem Messer', grenade: 'Granaten' };
+const GUNS: Partial<Record<WeaponCategory, string>> = { pistol: 'Pistolen', smg: 'Maschinenpistolen', shotgun: 'Schrotflinten', lmg: 'Maschinengewehren', rifle: 'Sturmgewehren', sniper: 'Scharfschützengewehren', knife: 'dem Messer', grenade: 'Granaten' };
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 const COUNT: Record<GoalWhat, (n: string, one: boolean) => string> = {
   kills: (n, one) => `${n} ${one ? 'Abschuss' : 'Abschüsse'}`,
@@ -230,7 +230,7 @@ export const CAST: readonly Person[] = [
       { title: 'Grundausstattung', ask: 'Bevor du hier was Teures anfasst: zwanzig Abschüsse mit Sturmgewehren. Ich will wissen, ob du am richtigen Ende hältst.', done: 'Richtiges Ende, sauberer Abzug. Und du hast sie abgeputzt. Ich hab da was im Auge. Öl. Es ist Öl.', goal: { what: 'kills', n: 20, gun: 'rifle' } },
       { title: 'Nahbereich', ask: 'Die Schrotflinten schmollen. Keiner nimmt sie mit, alle wollen nur Reichweite. Geh mit ihnen aus. Fünfzehnmal.', done: 'Schau, wie sie glänzen. Die hatten einen schönen Tag. Danke, dass du dir Zeit genommen hast.', goal: { what: 'kills', n: 15, gun: 'shotgun' } },
       { title: 'Belastungsprobe', ask: 'Ich brauch Zahlen für mein Heft. Fünfundzwanzigtausend Schaden, egal womit. Und ich will hinterher keine Kratzer sehen.', done: 'Fünfundzwanzigtausend. Ein Kratzer. Einer. Ich hab ihn schon poliert, wir reden nicht darüber.', goal: { what: 'damage', n: 25000 } },
-      { title: 'Lancer', ask: 'Die Lancer DMR hängt seit Jahren an der Wand. Sie gehörte meinem Bruder. Der ist damals zu RAVEN gegangen. Dreißig Abschüsse damit. Sie soll wieder arbeiten.', done: 'Er war gestern hier. Mein Bruder. Hat gesagt, er hat die Lancer im Funk gehört, am Klang erkannt. Wir haben zusammen den Lauf geputzt. Kein Wort geredet. War schön. Nimm das.', goal: { what: 'kills', n: 30, gun: 'marksman' } },
+      { title: 'Der alte Scout', ask: 'Der Swift Scout hängt seit Jahren an der Wand. Er gehörte meinem Bruder. Der ist damals zu RAVEN gegangen. Dreißig Abschüsse damit. Er soll wieder arbeiten.', done: 'Er war gestern hier. Mein Bruder. Hat gesagt, er hat den Scout im Funk gehört, am Klang erkannt. Wir haben zusammen den Lauf geputzt. Kein Wort geredet. War schön. Nimm das.', goal: { what: 'kills', n: 30, gun: 'scout' } },
     ],
   },
   {

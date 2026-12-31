@@ -181,6 +181,8 @@ export interface HudState {
   net: { ping: number; jitter: number; interpMs: number; snapHz: number; tick: number; predErr: number; predMax: number; corrections: number; pending: number; loss: number };
   perf: { fps: number; frameMs: number; p99: number; worst: number; calls: number; tris: number; scale: number; gpu: string };
   training: { shots: number; hits: number; hs: number; last: { dist: number; region: string; dmg: number } | null; speed: number; reactionMs: number | null };
+  /** Trefferbild der letzten Salve (nur Übungsplatz) */
+  spray: import('./spray').SprayState | null;
   /** Grundkurs (nur Training mit tutorial) */
   tutorial: import('./tutorial').TutorialState | null;
   /** Killcam läuft (Wiederholung aus Sicht des Gegners) */
@@ -286,6 +288,7 @@ export const initialHud = (): HudState => ({
   net: { ping: 0, jitter: 0, interpMs: 0, snapHz: 0, tick: 0, predErr: 0, predMax: 0, corrections: 0, pending: 0, loss: 0 },
   perf: { fps: 0, frameMs: 0, p99: 0, worst: 0, calls: 0, tris: 0, scale: 1, gpu: '' },
   training: { shots: 0, hits: 0, hs: 0, last: null, speed: 0, reactionMs: null },
+  spray: null,
   tutorial: null,
   killcam: null,
   recoil: null,

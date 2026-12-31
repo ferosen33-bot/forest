@@ -142,7 +142,6 @@ kommen aus dem Objaverse-Datensatz (https://huggingface.co/datasets/allenai/obja
 | Ravager AR | „fps AK animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-ak-animated-b0b1bae40337449189483f6187cf7af7 |
 | Sentinel M7 | „fps animated carbine“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87 |
 | Falcon Carbine | „heavyrifle Animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/heavyrifle-animated-0f0f27acdcb94ba5bd94a04a927ae850 |
-| Lancer DMR | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-04f3b1160fb84c159030bec4e21b3780 |
 | Longbow .338 | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27 |
 | Swift Scout | „sniper animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/sniper-animated-b48999a250b2433da59f705c371a49b2 |
 | Kampfmesser | „knife Animated“ | DJMaesen (bumstrum) | https://sketchfab.com/3d-models/knife-animated-f3140db917cc43389c14b5b2536c1dc8 |
@@ -154,11 +153,10 @@ kommen aus dem Objaverse-Datensatz (https://huggingface.co/datasets/allenai/obja
 **Änderungen an Schusswaffen und Messer** (mit `tools/assets/convert_fp.py`): Ausrichtung (Lauf nach −Z), Normierung auf
 Länge 1, Ursprung am Griff, Texturen neu kodiert und zum Teil verkleinert; Bewegungen in Abschnitte geschnitten, von drei verschiedenen
 Armskeletten auf ein gemeinsames übertragen und als 30 Bilder/s gespeichert. Weggelassen: Mündungsaufsatz (Kestrel P9),
-Schalldämpfer (Swift Scout), Projektor- und Absehen-Flächen (Lancer, Longbow), Leuchtpunktvisiere (Wasp SMG, Sentinel M7).
-Eigene Ergänzungen: selbsttätiger Verschluss der Lancer DMR, Klappvisiere auf Wasp SMG und Sentinel M7
+Schalldämpfer (Swift Scout), Absehen-Fläche (Longbow), Leuchtpunktvisiere (Wasp SMG, Sentinel M7).
+Eigene Ergänzungen: Klappvisiere auf Wasp SMG und Sentinel M7
 (`tools/assets/iron_sights.py`), geschlossener Verschluss beim Nachladen mit Patrone im Lauf (Merlin, Harrier), Gurt der Bastion
-bleibt beim Wechsel am Kasten; Holz und Messing der Lancer zu
-olivgrünem Kunststoff und Stahl umgefärbt, Linsen des Swift Scout als eigenes Glas, Stahl der Vector .45 mattiert, zweite Hand
+bleibt beim Wechsel am Kasten; Linsen des Swift Scout als eigenes Glas, Stahl der Vector .45 mattiert, zweite Hand
 an Kestrel P9 und Harrier (Griff der Vector .45).
 
 **Änderungen an den Granaten** (mit `tools/assets/convert_guns_textured.mjs`): Ausrichtung, Normierung, Materialien zu einem

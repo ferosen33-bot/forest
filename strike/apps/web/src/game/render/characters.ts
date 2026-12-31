@@ -77,7 +77,7 @@ function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
 }
 
 /** Rückstoß auf Schultern und Arme (1 = Sturmgewehr) */
-const KICK_BY: Record<string, number> = { pistol: 0.75, smg: 0.55, rifle: 0.9, lmg: 0.75, dmr: 1.2, shotgun: 1.7, sniper: 1.9 };
+const KICK_BY: Record<string, number> = { pistol: 0.75, smg: 0.55, rifle: 0.9, lmg: 0.75, shotgun: 1.7, sniper: 1.9 };
 const KICK: Record<string, number> = { harrier: 1.5 };
 
 const DOWN = { x: 0, y: -1, z: 0 };

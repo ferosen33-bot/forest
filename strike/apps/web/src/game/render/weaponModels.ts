@@ -233,8 +233,7 @@ function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): 
       break;
     }
     case 'rifle':
-    case 'lmg':
-    case 'dmr': {
+    case 'lmg': {
       b(g, 0.05, 0.07, L * 0.45, body, 0, 0.05, -L * 0.22); // Gehäuse
       b(g, 0.055, 0.06, L * 0.25, acc, 0, 0.045, -L * 0.55); // Handschutz
       cyl(g, 0.012, L * 0.3, dark, 0, 0.055, -L * 0.8, seg);
@@ -244,7 +243,7 @@ function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): 
       mag.position.z = curved ? -0.13 : -0.12;
       b(g, 0.04, 0.07, 0.22, curved ? acc : body, 0, 0.035, 0.15); // Schaft
       b(g, 0.014, 0.025, 0.24, dark, 0, 0.1, -0.2); // Schiene
-      if (def.visual.body === 'dmr' || def.zoom) {
+      if (def.zoom) {
         cyl(g, 0.022, 0.2, dark, 0, 0.13, -0.18, seg);
         cyl(g, 0.026, 0.03, dark, 0, 0.13, -0.29, seg);
       } else {

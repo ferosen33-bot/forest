@@ -12,7 +12,7 @@
  *   Nach dem Schuss (Schlitten, Repetieren): ?ids=awm,breacher&mag=4&shot=0.02,0.4,0.6 (Sekunden)
  */
 import * as THREE from 'three';
-import { BTN, SKIN_BY_ID, TICK_DT, WEAPONS, newGunState, reloadSeconds, stepWeapon, type GunState, type UserCmd } from '@strike/shared';
+import { BTN, SKIN_BY_ID, TICK_DT, VIEW_RECOIL, WEAPONS, newGunState, reloadSeconds, stepWeapon, type GunState, type UserCmd } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadZombieArms } from '../src/game/render/zombieArms';
 import { preloadFpHands } from '../src/game/render/fphands';
@@ -23,7 +23,7 @@ import { carryOf, lookOf } from '../src/game/render/acting';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
 const Q = new URLSearchParams(location.search);
-const ids = (Q.get('ids') ?? 'p9,merlin,vector45,harrier,wasp,mako,hornet,breacher,tempest,bastion,falcon,ak,m4,scout,marksman,awm,knife,frag,flash').split(',');
+const ids = (Q.get('ids') ?? 'p9,merlin,vector45,harrier,wasp,mako,hornet,breacher,tempest,bastion,falcon,ak,m4,scout,awm,knife,frag,flash').split(',');
 const slashes = Q.get('slash')?.split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
 const look = Q.get('look') === 'all' ? Array.from({ length: +(Q.get('n') ?? 24) }, (_, i, n = +(Q.get('n') ?? 24)) => (i + 0.5) / n) : Q.get('look')?.split(',').map(Number);
@@ -64,7 +64,9 @@ function film(def: (typeof WEAPONS)[number], end: number) {
   else g.slots[def.slot as 1] = { id: def.id, mag, reserve: 90 };
   g.slots[other as 1] = { id: other === 1 ? 'ak' : 'p9', mag: 10, reserve: 90 };
   g.active = (act === 'switch' ? other : def.slot) as 1;
-  let acc = 0;
+  // ?turn=2 (rad/s): umsehen, ?wall=0.4 (m): Wand davor
+  const turnRate = +(Q.get('turn') ?? 0), wall = +(Q.get('wall') ?? 9);
+  let acc = 0, turn = 0;
   const dt = 1 / 144;
   const frame = () => {
     acc += dt;
@@ -72,17 +74,18 @@ function film(def: (typeof WEAPONS)[number], end: number) {
       acc -= TICK_DT;
       cmd.seq++;
       const x = stepWeapon(g, cmd, TICK_DT, { speed: 0, maxSpeed: 5, onGround: true, duck: 0 }, 1);
-      for (const s of x.shots) vm.onShot(s.weapon);
+      for (const s of x.shots) vm.onShot(s.weapon, Math.max(0, Math.floor(g.shotsFired) - 1));
       if (x.melee) vm.onMelee(x.melee.heavy);
       if (x.throwGrenade) vm.onThrow();
       cmd.sw = 0;
     }
-    vm.update(dt, 0, g, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true, ahead: acc });
+    turn += turnRate * dt;
+    vm.update(dt, 0, g, { speed: 0, onGround: true, yaw: turn, pitch: 0, duck: 0, scoped: false, bob: true, ahead: acc, hiddenYaw: g.recoilYaw * (1 - VIEW_RECOIL), hiddenPitch: g.recoilPitch * (1 - VIEW_RECOIL), wall });
   };
   for (let k = 0; k < 100; k++) frame();
   if (act === 'switch') cmd.sw = def.slot;
   for (let t = 0; t < end; t += dt) {
-    cmd.buttons = act === 'reload' || act === 'empty' ? (t < 0.05 ? BTN.RELOAD : 0) : act === 'shotreload' ? (t < 0.02 ? BTN.ATTACK : t > 0.1 && t < 0.15 ? BTN.RELOAD : 0) : act === 'throw' ? (t < 0.4 ? BTN.ATTACK : 0) : act === 'shot' || act === 'melee' ? (t < 0.02 ? BTN.ATTACK : 0) : act === 'stab' ? (t < 0.02 ? BTN.ATTACK2 : 0) : 0;
+    cmd.buttons = act === 'reload' || act === 'empty' ? (t < 0.05 ? BTN.RELOAD : 0) : act === 'shotreload' ? (t < 0.02 ? BTN.ATTACK : t > 0.1 && t < 0.15 ? BTN.RELOAD : 0) : act === 'throw' ? (t < 0.4 ? BTN.ATTACK : 0) : act === 'burst' ? (t < 1 ? BTN.ATTACK : 0) : act === 'shot' || act === 'melee' ? (t < 0.02 ? BTN.ATTACK : 0) : act === 'stab' ? (t < 0.02 ? BTN.ATTACK2 : 0) : 0;
     frame();
   }
 }

@@ -1493,7 +1493,8 @@ export class AudioEngine {
 
   // ------------------------------------------------------------------ Waffen
 
-  gunshot(def: WeaponDef, pos: Vec | null, own: boolean) {
+  /** `left`: Schuss, die nach diesem noch im Magazin sind (nur eigene Waffe) */
+  gunshot(def: WeaponDef, pos: Vec | null, own: boolean, left = 99) {
     if (def.category === 'knife') {
       this.play('knife_swing', pos, { gain: own ? 0.72 : 1, ref: 2, max: 25 });
       return;
@@ -1516,6 +1517,16 @@ export class AudioEngine {
     const farOk = mix > 0 && this.sprite(gs?.far, o.node, t, { gain: 0.6 + mix * 1.3, rate, filter: 13000 - mix * 7000 });
     if (!nearOk && !farOk) this.burst(o.node, t, { type: 'lowpass', freq: 2400, q: 0.7, peak: 0.9, decay: 0.22 }); // Aufnahmen laden noch
     if (own) this.afterShot(def, t);
+    if (own && left < 99) this.lastRounds(def, t, left);
+  }
+  /** Die letzten Patronen hört man: Der Verschluss klackt heller und lauter, beim letzten Schuss bleibt er offen stehen */
+  private lastRounds(def: WeaponDef, t: number, left: number) {
+    const from = Math.max(2, Math.ceil(def.magSize * 0.2));
+    if (def.shells || cycleTime(def.id, def.fireInterval) !== null || left >= from) return;
+    const k = 1 - left / from;
+    this.play('dry', null, { gain: 0.35 + 0.5 * k, rate: 1.12 + 0.3 * k, at: t + 0.018 });
+    const last = { gain: 0.42, rate: 1.22, at: t + 0.03 };
+    if (left === 0) def.category === 'pistol' ? this.play('pistol_slide', null, last) : this.play('rifle_bolt', null, last);
   }
   private lastShotVar = 0;
 
@@ -1578,7 +1589,7 @@ export class AudioEngine {
       const rate = c === 'smg' ? 1.08 : c === 'sniper' ? 0.93 : def.id === 'ak' ? 0.96 : 1;
       at('rifle_out', E.out!, { rate });
       at('rifle_in', E.in[0], { rate });
-      if (E.bolt) at(c === 'sniper' || def.id === 'marksman' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
+      if (E.bolt) at(c === 'sniper' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
     }
   }
 

@@ -2,7 +2,7 @@
  * Waffenarsenal – alle Balancing-Werte zentral. Eigene Namen und Designs.
  * Einheiten: Schaden in HP, Zeiten in Sekunden, Winkel in Grad, Distanzen in Metern.
  */
-export type WeaponCategory = 'pistol' | 'smg' | 'shotgun' | 'lmg' | 'rifle' | 'dmr' | 'sniper' | 'knife' | 'grenade';
+export type WeaponCategory = 'pistol' | 'smg' | 'shotgun' | 'lmg' | 'rifle' | 'sniper' | 'knife' | 'grenade';
 export type WeaponSlot = 1 | 2 | 3 | 4;
 export type GrenadeKind = 'smoke' | 'flash' | 'frag' | 'fire';
 /** Reihenfolge für die Übertragung (Granaten im Flug) */
@@ -80,20 +80,33 @@ function pattern(n: number, climb: number, settle: number, sway: number, swayPer
 
 /**
  * Sprühmuster aus Stützpunkten [Schuss, rechts, hoch] in Grad: So weit liegt der nächste Treffer nach diesem Schuss neben
- * dem Zielpunkt. Immer gleich, also lernbar: erst steil nach oben, dann erkennbare Bögen zur Seite.
+ * dem Zielpunkt. Immer gleich, also lernbar. Zwischen den Stützen läuft eine runde Kurve; jeder Schuss reißt ein klein
+ * wenig anders (`rough` Grad, ebenfalls immer gleich), damit es nach Waffe aussieht und nicht nach Lineal.
+ * Jede Waffe hat ihre eigene Handschrift: siehe Kommentar an der Waffe.
  */
-function spray(n: number, keys: [number, number, number][]): [number, number][] {
+function spray(n: number, keys: [number, number, number][], rough = 0.07): [number, number][] {
+  const K: [number, number, number][] = [[0, 0, 0], ...keys],
+    m = K.length;
+  // Steigung an jeder Stütze: dazwischen kein Überschwingen
+  const slope = (j: number, c: 1 | 2) => {
+    if (j === 0) return (K[1][c] - K[0][c]) / (K[1][0] - K[0][0]);
+    if (j === m - 1) return (K[j][c] - K[j - 1][c]) / (K[j][0] - K[j - 1][0]);
+    const u = (K[j][c] - K[j - 1][c]) / (K[j][0] - K[j - 1][0]),
+      v = (K[j + 1][c] - K[j][c]) / (K[j + 1][0] - K[j][0]);
+    return u * v <= 0 ? 0 : Math.sign(u) * Math.min(Math.abs(u + v) / 2, 3 * Math.min(Math.abs(u), Math.abs(v)));
+  };
   const at = (i: number): [number, number] => {
     if (i <= 0) return [0, 0];
-    let a: [number, number, number] = [0, 0, 0];
-    for (const b of keys) {
-      if (i <= b[0]) {
-        const t = (i - a[0]) / (b[0] - a[0]);
-        return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-      }
-      a = b;
-    }
-    return [a[1], a[2]];
+    let j = 0;
+    while (j < m - 2 && i > K[j + 1][0]) j++;
+    const h = K[j + 1][0] - K[j][0],
+      k = Math.min(1, (i - K[j][0]) / h),
+      k2 = k * k,
+      k3 = k2 * k;
+    const c = (q: 1 | 2) => K[j][q] + (K[j + 1][q] - K[j][q]) * (3 * k2 - 2 * k3) + h * ((k3 - 2 * k2 + k) * slope(j, q) + (k3 - k2) * slope(j + 1, q));
+    // die ersten beiden Schuss bleiben sauber
+    const r = i > 2 ? rough : 0;
+    return [c(1) + r * Math.sin(i * 12.99 + n), c(2) + r * 0.6 * Math.sin(i * 7.23 + n * 2)];
   };
   return Array.from({ length: n }, (_, i) => {
     const p = at(i),
@@ -138,7 +151,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.98,
     penetration: 0.25,
     spread: { stand: 0.35, crouch: 0.25, move: 2.6, air: 6, perShot: 0.55, max: 4.5, recovery: 9 },
-    pattern: pattern(15, 1.35, 4, 0.5, 6, 0.3),
+    // springt sauber hoch, kippt spät nach links
+    pattern: spray(15, [[1, 0.1, 1.3], [2, 0.3, 2.45], [3, 0.35, 3.4], [5, -0.1, 4.6], [8, -0.7, 5.6], [11, 0.2, 6.3], [15, 0.8, 6.9]]),
     recoilRecovery: 9,
     visual: { body: 'pistol', color: 0x2a2d31, accent: 0x8a6a3a, length: 0.215 },
     sound: { pitch: 1.25, body: 0.5, crack: 0.8, tail: 0.35 },
@@ -164,7 +178,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.98,
     penetration: 0.25,
     spread: { stand: 0.32, crouch: 0.24, move: 2.2, air: 6, perShot: 0.45, max: 4, recovery: 10 },
-    pattern: pattern(18, 1.1, 4, 0.45, 6, -0.25),
+    // weich und schnell, wandert erst nach links
+    pattern: spray(18, [[1, -0.1, 1.05], [2, -0.3, 2], [3, -0.3, 2.85], [5, 0.2, 3.9], [8, 0.8, 4.8], [11, 0.1, 5.4], [14, -0.6, 5.9], [18, 0.1, 6.3]]),
     recoilRecovery: 9.5,
     visual: { body: 'pistol', color: 0x1f2124, accent: 0x3a3d41, length: 0.194 },
     sound: { pitch: 1.2, body: 0.55, crack: 0.85, tail: 0.35 },
@@ -189,7 +204,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.96,
     penetration: 0.35,
     spread: { stand: 0.45, crouch: 0.35, move: 3, air: 7, perShot: 0.9, max: 5, recovery: 7 },
-    pattern: pattern(8, 2.6, 3, 0.8, 4, -0.4),
+    // harter Schlag, der zweite Schuss sitzt nur mit Geduld
+    pattern: spray(8, [[1, -0.25, 2.6], [2, 0.1, 4.8], [3, 0.6, 6.3], [5, -0.3, 7.5], [8, 0.5, 8.7]]),
     recoilRecovery: 7.5,
     visual: { body: 'pistol', color: 0x55524c, accent: 0x1b1b1b, length: 0.262 },
     sound: { pitch: 0.95, body: 0.8, crack: 0.9, tail: 0.5 },
@@ -215,7 +231,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.93,
     penetration: 0.8,
     spread: { stand: 0.3, crouch: 0.2, move: 4, air: 9, perShot: 2.1, max: 6, recovery: 5 },
-    pattern: pattern(7, 3.9, 2, 1, 3, 0.5),
+    // tritt wie ein Pferd
+    pattern: spray(7, [[1, 0.2, 3.9], [2, -0.4, 6.5], [4, 0.5, 8.4], [7, -0.3, 9.8]]),
     recoilRecovery: 5.5,
     visual: { body: 'pistol', color: 0x33363c, accent: 0x7a3f1f, length: 0.38 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.1, tail: 0.8 },
@@ -243,7 +260,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.97,
     penetration: 0.3,
     spread: { stand: 0.55, crouch: 0.45, move: 1.4, air: 5, perShot: 0.22, max: 3.2, recovery: 8 },
-    pattern: spray(30, [[1, 0.1, 0.4], [3, 0.2, 1.3], [5, 0.1, 2.3], [7, -0.2, 3.2], [9, -0.6, 3.9], [11, -0.9, 4.3], [14, 0, 4.7], [17, 1.2, 4.9], [20, 1.6, 5], [24, 0.2, 5.2], [27, -1.2, 5.2], [30, -1.5, 5.2]]),
+    // Zittern: kaum Höhe, dafür schnell hin und her, immer weiter
+    pattern: spray(30, [[1, 0.12, 0.42], [2, -0.05, 0.9], [3, 0.2, 1.4], [5, -0.25, 2.4], [7, 0.4, 3.2], [9, -0.5, 3.8], [11, 0.65, 4.2], [13, -0.75, 4.5], [16, 0.95, 4.7], [19, -1.05, 4.9], [22, 1.1, 5], [25, -1.1, 5.1], [28, 0.9, 5.2], [30, 0.1, 5.2]]),
     recoilRecovery: 8.5,
     visual: { body: 'smg', color: 0x2c2f33, accent: 0xc9a227, length: 0.39 },
     sound: { pitch: 1.3, body: 0.45, crack: 0.6, tail: 0.3 },
@@ -270,7 +288,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.95,
     penetration: 0.35,
     spread: { stand: 0.45, crouch: 0.35, move: 1.6, air: 5, perShot: 0.2, max: 3, recovery: 8 },
-    pattern: spray(30, [[1, -0.1, 0.45], [3, -0.3, 1.5], [5, -0.2, 2.6], [7, 0.3, 3.6], [9, 0.9, 4.4], [11, 1.2, 4.9], [14, 0.3, 5.3], [17, -1.3, 5.5], [20, -2, 5.6], [24, -0.4, 5.8], [27, 1.3, 5.8], [30, 1.9, 5.8]]),
+    // Sichel: ein einziger langer Bogen nach rechts und zurück
+    pattern: spray(30, [[1, 0, 0.48], [3, 0.1, 1.6], [5, 0.4, 2.7], [7, 0.9, 3.6], [9, 1.45, 4.2], [11, 1.95, 4.7], [14, 2.35, 5], [17, 2.2, 5.3], [20, 1.5, 5.5], [24, 0.3, 5.7], [27, -0.5, 5.8], [30, -1.1, 5.9]]),
     recoilRecovery: 8.5,
     visual: { body: 'smg', color: 0x3c4148, accent: 0x7a8c99, length: 0.588 },
     sound: { pitch: 1.15, body: 0.55, crack: 0.7, tail: 0.35 },
@@ -296,7 +315,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.92,
     penetration: 0.35,
     spread: { stand: 0.5, crouch: 0.38, move: 1.5, air: 5, perShot: 0.17, max: 3, recovery: 8 },
-    pattern: spray(50, [[1, 0.05, 0.35], [3, 0.2, 1.1], [5, 0.45, 2], [7, 0.4, 2.8], [9, 0, 3.5], [12, -0.8, 4.1], [15, -1.2, 4.5], [19, -0.2, 4.8], [23, 1.3, 5], [27, 1.7, 5.1], [32, 0.3, 5.2], [37, -1.4, 5.3], [42, -1.6, 5.4], [46, 0.2, 5.4], [50, 1.4, 5.5]]),
+    // Acht: zieht langsam eine liegende Acht
+    pattern: spray(50, [[1, 0.05, 0.35], [4, -0.3, 1.5], [7, -0.85, 2.7], [10, -0.95, 3.6], [13, -0.2, 4.2], [16, 0.9, 4.6], [19, 1.45, 5], [22, 1.1, 5.35], [25, 0, 5.5], [29, -1.2, 5.3], [33, -1.6, 4.9], [37, -1, 4.6], [41, 0.2, 4.7], [45, 1.2, 5.1], [50, 1, 5.5]]),
     recoilRecovery: 8.5,
     visual: { body: 'smg', color: 0x2a2c2f, accent: 0x5b5f64, length: 0.606 },
     sound: { pitch: 1.2, body: 0.5, crack: 0.65, tail: 0.3 },
@@ -353,7 +373,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.92,
     penetration: 0.1,
     spread: { stand: 3.6, crouch: 3.4, move: 1, air: 3, perShot: 0.3, max: 4.5, recovery: 6 },
-    pattern: pattern(8, 2.8, 2, 0.7, 3, 0),
+    // schiebt schwer nach oben und wackelt
+    pattern: spray(8, [[1, 0.2, 2.8], [2, -0.3, 4.8], [4, 0.6, 6.1], [6, -0.4, 6.9], [8, 0.3, 7.5]]),
     recoilRecovery: 5.5,
     visual: { body: 'shotgun', color: 0x24272b, accent: 0x6b6f75, length: 0.69 },
     sound: { pitch: 0.75, body: 1.1, crack: 0.6, tail: 0.8 },
@@ -378,7 +399,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.77,
     penetration: 1.1,
     spread: { stand: 0.62, crouch: 0.26, move: 7.5, air: 12, perShot: 0.3, max: 3.4, recovery: 5.5 },
-    pattern: spray(100, [[1, -0.1, 0.5], [2, 0, 1.2], [3, 0.2, 2.1], [4, 0.3, 3], [6, 0, 4.5], [8, -0.6, 5.6], [10, -1.1, 6.3], [13, -0.7, 6.9], [16, 0.9, 7.2], [20, 2.3, 7.4], [25, 1.6, 7.7], [30, -0.8, 7.9], [36, -2.5, 7.9], [42, -1.4, 8.1], [50, 1.5, 8.2], [58, 2.6, 8.2], [66, 0.4, 8.4], [75, -2.2, 8.4], [84, -0.6, 8.6], [92, 1.9, 8.6], [100, 0.6, 8.7]]),
+    // Sturm und Ruhe: die ersten zehn Schuss reißen, danach liegt sie fast still – dranbleiben lohnt sich
+    pattern: spray(100, [[1, 0.1, 0.5], [2, 0.3, 1.2], [3, 0.2, 2.1], [4, -0.2, 3], [6, -0.9, 4.5], [8, -1.2, 5.6], [10, -0.6, 6.3], [13, 0.8, 6.9], [16, 1.9, 7.2], [20, 2.2, 7.4], [25, 1, 7.7], [30, -0.6, 7.9], [36, -1.4, 8], [42, -0.9, 8.1], [50, 0.6, 8.2], [58, 1.2, 8.3], [66, 0.4, 8.4], [75, -0.9, 8.5], [85, -0.7, 8.6], [93, 0.5, 8.6], [100, 0.8, 8.7]]),
     recoilRecovery: 6.5,
     visual: { body: 'lmg', color: 0x2b2c2e, accent: 0x5a5c3c, length: 0.841 },
     sound: { pitch: 0.8, body: 1.1, crack: 1.0, tail: 0.75 },
@@ -405,7 +427,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.9,
     penetration: 0.6,
     spread: { stand: 0.3, crouch: 0.22, move: 4.2, air: 8, perShot: 0.38, max: 3.4, recovery: 7 },
-    pattern: spray(30, [[1, 0.2, 0.6], [2, 0.35, 1.5], [3, 0.5, 2.5], [4, 0.4, 3.5], [5, 0, 4.4], [6, -0.5, 5.1], [7, -0.9, 5.7], [8, -0.9, 6.2], [10, 0.2, 6.6], [12, 1.6, 6.7], [15, 2.4, 6.9], [18, 0.9, 7.2], [21, -1.4, 7.1], [24, -2.2, 7.2], [27, -0.8, 7.4], [30, 1.2, 7.4]]),
+    // Treppe: hoch, rüber, hoch, rüber
+    pattern: spray(30, [[1, 0.05, 0.65], [2, 0.1, 1.5], [3, 0.15, 2.5], [4, 0.6, 3.3], [5, 1.05, 3.8], [6, 1.15, 4.6], [7, 1.1, 5.4], [8, 0.6, 5.9], [9, -0.1, 6.1], [10, -0.35, 6.4], [12, -0.45, 6.9], [14, -1.2, 7.05], [16, -2, 7.1], [18, -2.2, 7.25], [21, -1.2, 7.35], [24, 0.5, 7.35], [27, 1.7, 7.4], [30, 2, 7.6]]),
     recoilRecovery: 8,
     visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.922 },
     sound: { pitch: 1.05, body: 0.8, crack: 0.85, tail: 0.5 },
@@ -432,7 +455,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.86,
     penetration: 0.9,
     spread: { stand: 0.18, crouch: 0.12, move: 5.5, air: 9, perShot: 0.42, max: 3.6, recovery: 6.5 },
-    pattern: spray(30, [[1, 0.15, 0.75], [2, 0.1, 1.9], [3, -0.1, 3.3], [4, 0, 4.7], [5, 0.35, 5.9], [6, 0.65, 6.9], [7, 0.7, 7.7], [8, 0.25, 8.2], [9, -0.7, 8.4], [10, -1.7, 8.4], [12, -2.9, 8.5], [14, -2.5, 8.8], [16, -0.9, 9.1], [18, 1.1, 9], [20, 2.7, 8.9], [23, 3.2, 9.2], [26, 1.9, 9.5], [28, 0.2, 9.6], [30, -1.1, 9.5]]),
+    // Haken: sieben Schuss steil hoch, dann ein harter Haken nach rechts und der lange Weg zurück
+    pattern: spray(30, [[1, -0.1, 0.78], [2, 0, 1.95], [3, 0.15, 3.35], [4, 0.1, 4.75], [5, -0.2, 5.95], [6, -0.5, 6.95], [7, -0.5, 7.7], [8, 0.05, 8.2], [9, 0.95, 8.4], [10, 1.85, 8.5], [12, 2.8, 8.6], [14, 3, 8.9], [16, 2.4, 9.1], [18, 1.1, 9.1], [20, -0.5, 9.1], [22, -1.9, 9.2], [24, -2.7, 9.3], [26, -2.7, 9.4], [28, -1.9, 9.5], [30, -0.8, 9.6]]),
     recoilRecovery: 7.5,
     visual: { body: 'rifle', color: 0x3b3126, accent: 0x9a6b3a, length: 0.861 },
     sound: { pitch: 0.85, body: 1.0, crack: 1.0, tail: 0.65 },
@@ -459,7 +483,8 @@ export const WEAPONS: WeaponDef[] = [
     speedFactor: 0.88,
     penetration: 0.8,
     spread: { stand: 0.15, crouch: 0.1, move: 5.2, air: 9, perShot: 0.36, max: 3.2, recovery: 7 },
-    pattern: spray(30, [[1, -0.1, 0.6], [2, -0.15, 1.4], [3, 0.05, 2.5], [4, 0.25, 3.6], [5, 0.1, 4.6], [6, -0.35, 5.4], [7, -0.7, 6.1], [8, -0.6, 6.6], [9, 0.1, 6.9], [10, 1, 7], [12, 2.1, 7.1], [14, 2.3, 7.3], [16, 1.2, 7.5], [18, -0.5, 7.5], [20, -1.9, 7.4], [23, -2.5, 7.6], [26, -1.3, 7.8], [30, 0.8, 7.8]]),
+    // Welle: gleichmäßiges S, das langsam breiter wird
+    pattern: spray(30, [[1, 0.1, 0.6], [2, 0.25, 1.4], [3, 0.2, 2.45], [4, -0.05, 3.5], [5, -0.4, 4.5], [6, -0.6, 5.3], [7, -0.45, 5.95], [8, 0.05, 6.4], [9, 0.7, 6.7], [10, 1.25, 6.9], [12, 1.8, 7.1], [14, 1.45, 7.3], [16, 0.4, 7.4], [18, -0.9, 7.45], [20, -1.75, 7.5], [22, -1.95, 7.6], [24, -1.3, 7.65], [26, -0.1, 7.7], [28, 1, 7.75], [30, 1.6, 7.8]]),
     recoilRecovery: 8,
     visual: { body: 'rifle', color: 0x2b2e33, accent: 0x4b5a3a, length: 0.788 },
     sound: { pitch: 1.0, body: 0.85, crack: 0.9, tail: 0.55 },
@@ -491,33 +516,6 @@ export const WEAPONS: WeaponDef[] = [
     zoomSpread: 0.03,
     visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.952 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.3, tail: 0.9 },
-  }),
-  W({
-    id: 'marksman',
-    name: 'Lancer DMR',
-    blurb: 'Halbautomatisches Präzisionsgewehr mit 2-fach-Optik.',
-    category: 'dmr',
-    slot: 1,
-    price: 3300,
-    damage: 62,
-    armorPen: 0.85,
-    falloff: 0.98,
-    range: 250,
-    fireInterval: 0.28,
-    auto: false,
-    magSize: 15,
-    reserve: 45,
-    reloadTime: 2.9,
-    drawTime: 1.25,
-    speedFactor: 0.82,
-    penetration: 1.2,
-    spread: { stand: 0.6, crouch: 0.45, move: 7, air: 12, perShot: 1.1, max: 4, recovery: 5 },
-    pattern: pattern(15, 1.7, 3, 0.7, 5, 0.3),
-    recoilRecovery: 6.5,
-    zoom: [0.5],
-    zoomSpread: 0.06,
-    visual: { body: 'dmr', color: 0x2f3236, accent: 0x8d7b5a, length: 1.139 },
-    sound: { pitch: 0.8, body: 1.05, crack: 1.1, tail: 0.75 },
   }),
   W({
     id: 'awm',
@@ -743,14 +741,14 @@ export const WEAPON_CLASSES: readonly { name: string; cats: readonly WeaponCateg
   { name: 'Maschinenpistolen', cats: ['smg'] },
   { name: 'Schwere Waffen', cats: ['shotgun', 'lmg'] },
   { name: 'Sturmgewehre', cats: ['rifle'] },
-  { name: 'Präzision', cats: ['dmr', 'sniper'] },
+  { name: 'Präzision', cats: ['sniper'] },
 ];
 
 /** Scharfschützengewehre (alle mit Zielfernrohr) zeigen aus der Hüfte kein Fadenkreuz: Gezielt wird nur durchs Fernrohr. */
-export const hipCrosshair = (id: string) => !['dmr', 'sniper'].includes(WEAPON_BY_ID[id]?.category ?? '');
+export const hipCrosshair = (id: string) => WEAPON_BY_ID[id]?.category !== 'sniper';
 
 /** Waffen, die es nicht mehr gibt → wer ihren Platz einnimmt (alte Spielstände: Lackierung, Abschüsse, Ausrüstung) */
-export const RETIRED_WEAPONS: Readonly<Record<string, string>> = { magnum: 'harrier' };
+export const RETIRED_WEAPONS: Readonly<Record<string, string>> = { magnum: 'harrier', marksman: 'scout' };
 export const currentWeapon = (id: string) => RETIRED_WEAPONS[id] ?? id;
 
 /** Default-Loadouts je Team (Rundenstart / Training). */

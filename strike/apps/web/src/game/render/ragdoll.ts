@@ -28,7 +28,7 @@ export interface Blow {
   power: number;
 }
 
-const POWER: Partial<Record<WeaponDef['category'], number>> = { pistol: 0.8, smg: 0.8, dmr: 1.25, lmg: 1.05, shotgun: 1.8, sniper: 1.7, knife: 0.7 };
+const POWER: Partial<Record<WeaponDef['category'], number>> = { pistol: 0.8, smg: 0.8, lmg: 1.05, shotgun: 1.8, sniper: 1.7, knife: 0.7 };
 /** Wucht der Waffe (1 = Sturmgewehr) */
 export const blowPower = (w: WeaponDef | null) => (w ? (w.id === 'harrier' ? 1.3 : (POWER[w.category] ?? 1)) : 1);
 

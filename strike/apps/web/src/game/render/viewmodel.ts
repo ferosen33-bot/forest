@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { activeHeld, activeWeapon, canReload, clamp, itemOf, reloadSeconds, type GunState, type WeaponDef, type Wear } from '@strike/shared';
+import { activeHeld, activeWeapon, canReload, itemOf, reloadSeconds, type GunState, type WeaponDef, type Wear } from '@strike/shared';
 import { buildWeaponModel } from './weaponModels';
 import { ZOMBIE, ZombieArms, gripToWorld, mixTargets, onZombieArmsReady, type Side } from './zombieArms';
 import type { WearPaint } from './paints';
@@ -12,6 +12,8 @@ import type { GiVolume } from './gi/volume';
 import { flashAtlas, shuffleFlash } from './flash';
 import { kickOf, Shock } from '../recoil';
 import { Stride } from './stride';
+import { Hold, handlingOf, kickSide } from './handling';
+import { MuzzleSmoke } from './muzzleSmoke';
 
 /** Skelettraum (+Z vorn) so vor die Kamera stellen, dass der Griff an seinem Platz im Bild liegt; gibt diesen Platz zurück */
 export function placeInView(R: THREE.Object3D, def: WeaponDef, m: { unit: number; grip: number[] }): THREE.Vector3 {
@@ -147,17 +149,17 @@ export class Viewmodel {
   private away = 0;
   /** Rückstoß der Waffe in der Hand: zurück, hoch, Mündung hoch, seitlich, verkantet */
   private kick = { back: new Shock(48, 0.6), up: new Shock(48, 0.7), pitch: new Shock(48, 0.55), yaw: new Shock(40, 0.5), roll: new Shock(36, 0.45) };
-  /** Dauerfeuer drückt die Waffe zusätzlich nach hinten (0…1), `held` folgt weich */
-  private heat = 0;
-  private held = 0;
+  /** Gewicht beim Umsehen, Druck im Dauerfeuer, steigender Lauf, Ausweichen vor Wänden */
+  private hold = new Hold();
+  private readonly smoke: MuzzleSmoke;
+  /** Helligkeit des Ortes für den Rauch aus dem Lauf */
+  private level = 1;
   private sinceShot = 9;
   private cycled = true;
   private flashSize = 1;
   private stride = new Stride();
-  private lastYaw = 0;
+  private lastYaw: number | null = null;
   private lastPitch = 0;
-  private swayX = 0;
-  private swayY = 0;
   /** Sekunden seit Schlag und Wurf */
   private slash = 9;
   private throwT = 9;
@@ -196,6 +198,7 @@ export class Viewmodel {
    * `level` = Helligkeit im Verhältnis zum Freien, `sun` = Anteil direkter Sonne (0 im Schatten).
    */
   setLight(up: THREE.Color, down: THREE.Color, level: number, sun: number) {
+    this.level = Math.min(1, 0.16 + 0.5 * level + 0.25 * sun);
     if (this.place) {
       this.key.intensity = this.place.sun.intensity * sun;
       // im Schatten der Häuser braucht die Waffe keinen eigenen Schatten
@@ -214,6 +217,7 @@ export class Viewmodel {
   private readonly shade = shadeQuad();
   /** Raum ohne Licht: Waffe und Arme abdunkeln (1 = unverändert). Mündungsfeuer bleibt hell */
   dim(k: number) {
+    this.level = Math.min(this.level, Math.max(0.03, k));
     this.shade.visible = k < 0.995;
     this.shade.material.color.setScalar(k);
   }
@@ -265,6 +269,7 @@ export class Viewmodel {
     this.camera = new THREE.PerspectiveCamera(verticalFov(fov), 16 / 9, 0.01, 10);
     this.scene.add(this.camera);
     this.camera.add(this.sway);
+    this.smoke = new MuzzleSmoke(this.camera);
     this.sway.add(this.holder);
     this.holder.add(this.rig);
     // Himmel-/Bodenfarbe nur halb übernehmen (sonst färbt der Himmel die Waffe blau)
@@ -365,6 +370,7 @@ export class Viewmodel {
     this.cycled = true;
     this.loadAct = null;
     this.heft.clear();
+    this.hold.clear();
     this.air.up = this.air.turn = this.air.open = this.away = 0;
     this.loadT.stop();
     this.drawT.stop();
@@ -398,7 +404,8 @@ export class Viewmodel {
     }
   }
 
-  onShot(def: WeaponDef) {
+  /** `shot`: der wievielte Schuss der Salve (0 = erster); ohne Angabe zufällig zur Seite */
+  onShot(def: WeaponDef, shot = -1) {
     const cat = def.category;
     if (cat === 'knife' || cat === 'grenade') return;
     // Harter Ruck nach hinten, der schon im nächsten Bild zu sehen ist und vor dem nächsten Schuss abklingt
@@ -411,9 +418,12 @@ export class Viewmodel {
     K.back.hit(k.back * (0.9 + Math.random() * 0.2));
     K.up.hit(k.up);
     K.pitch.hit(k.pitch * (0.85 + Math.random() * 0.3));
-    K.yaw.hit(k.yaw * side());
-    K.roll.hit(k.roll * side());
-    this.heat = Math.min(1, this.heat + (def.auto ? 0.2 : 0));
+    // seitlich dorthin, wohin das Sprühmuster wandert: so liest man es an der Waffe ab
+    const to = shot < 0 ? side() : kickSide(def, shot);
+    K.yaw.hit(k.yaw * 1.5 * to);
+    K.roll.hit(k.roll * (shot < 0 ? side() : to * 0.6 + side() * 0.4));
+    this.hold.shot(def);
+    this.smoke.shot(handlingOf(def).smoke);
     this.act();
     this.sinceShot = 0;
     this.cycled = !this.player?.clip('cycle');
@@ -446,6 +456,10 @@ export class Viewmodel {
     if (!heavy || this.zombie) this.slashSide = this.slashSide === 'r' ? 'l' : 'r';
     // der ganze Körper geht mit dem Schlag mit
     this.heft.push([0, 0, 0, 0, 0, 0], heavy ? [-0.5, 0.35] : [0, this.slashSide === 'r' ? 0.75 : -0.75]);
+  }
+  /** Abzug auf leerem Magazin: der Schlagbolzen klackt, die Waffe nickt */
+  onDry() {
+    this.heft.push([-0.014, 0.004, 0.012, 0, -0.0015, -0.001]);
   }
   onThrow() {
     this.act();
@@ -575,7 +589,7 @@ export class Viewmodel {
     return stillFrame('still', P.clip('idle')![0], 0.25);
   }
 
-  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Waffe beim Rennen gesenkt tragen */ carry?: boolean; /** Tempo nach rechts, nach vorn, nach oben (m/s) */ side?: number; fwd?: number; vy?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number }) {
+  update(dt: number, t: number, gun: GunState, s: { speed: number; onGround: boolean; yaw: number; pitch: number; duck: number; scoped: boolean; bob: boolean; /** Waffe beim Rennen gesenkt tragen */ carry?: boolean; /** Tempo nach rechts, nach vorn, nach oben (m/s) */ side?: number; fwd?: number; vy?: number; /** Weg seit dem letzten Schrittgeräusch, 0…1 */ step?: number; /** Sekunden seit dem letzten Tick von `gun` */ ahead?: number; /** Rückstoß, den die Kamera nicht zeigt: nach rechts, nach oben (Grad) */ hiddenYaw?: number; hiddenPitch?: number; /** Abstand zur Wand vor dem Auge (m) */ wall?: number }) {
     const ahead = s.ahead ?? 0;
     const lock = gun.drawEnd - gun.time - ahead;
     // Der geworfene Typ ist schon aus dem Inventar, sein Wurf läuft aber noch zu Ende
@@ -630,27 +644,24 @@ export class Viewmodel {
     const drawing = this.drawT.t < this.drawLock * 1.15;
     const heft = this.heft.step(dt, { side: s.side ?? 0, fwd: s.fwd ?? 0, vy: s.vy ?? 0, onGround: s.onGround, duck: this.duck }, t, busy ? 0.4 : 1 - 0.6 * Math.min(1, this.stride.go));
     if (!s.bob) this.heft.cam.pitch = this.heft.cam.roll = 0;
-    // Schwanken durch Mausbewegung (Waffe hängt der Blickrichtung nach)
-    let dyaw = s.yaw - this.lastYaw;
+    // Umsehen: Tempo statt Weg je Bild, sonst schwankte die Waffe bei 144 Bildern je Sekunde weniger als bei 60
+    let dyaw = s.yaw - (this.lastYaw ?? s.yaw);
     if (dyaw > Math.PI) dyaw -= Math.PI * 2;
     if (dyaw < -Math.PI) dyaw += Math.PI * 2;
-    const dpitch = s.pitch - this.lastPitch;
+    const dpitch = this.lastYaw === null ? 0 : s.pitch - this.lastPitch;
     this.lastYaw = s.yaw;
     this.lastPitch = s.pitch;
-    this.swayX = THREE.MathUtils.lerp(this.swayX, clamp(dyaw * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
-    this.swayY = THREE.MathUtils.lerp(this.swayY, clamp(dpitch * 2.0, -0.07, 0.07), 1 - Math.exp(-dt * 9));
+    const step = Math.max(dt, 1e-4),
+      own6 = def ? this.hold.step(dt, def, { yaw: dyaw / step, pitch: dpitch / step, hiddenYaw: s.hiddenYaw ?? 0, hiddenPitch: s.hiddenPitch ?? 0, wall: s.wall ?? 9, busy: busy || this.inspecting }) : [0, 0, 0, 0, 0, 0];
     const K = this.kick;
     for (const s of [K.back, K.up, K.pitch, K.yaw, K.roll]) s.step(dt);
-    if (this.sinceShot > 0.13) this.heat *= Math.exp(-dt * 9);
-    this.held += (this.heat - this.held) * (1 - Math.exp(-dt / 0.05));
     const pos = this.zombie ? new THREE.Vector3() : this.pivot.clone().add(this.offset);
-    pos.x += this.swayX * 0.4;
-    pos.y += -this.swayY * 0.4 - this.duck * 0.012;
-    pos.z += K.back.v + this.held * 0.012;
-    pos.y += K.up.v - this.held * 0.004;
-    let rx = K.pitch.v + this.held * 0.018,
-      ry = this.swayX * 0.9 + K.yaw.v,
-      rz = -this.swayX * 0.9 + K.roll.v;
+    pos.x += own6[3];
+    pos.y += own6[4] - this.duck * 0.012 + K.up.v;
+    pos.z += own6[5] + K.back.v;
+    let rx = K.pitch.v + own6[0],
+      ry = K.yaw.v + own6[1],
+      rz = K.roll.v + own6[2];
     // Ziehen: von unten ins Bild, nie schon im ersten Bild sichtbar
     const rise = def?.category === 'grenade' ? 0 : Math.max(0, 1 - this.drawT.t / 0.16);
     pos.y -= (LOW[def?.id ?? ''] ?? 0.12) * rise * rise;
@@ -738,6 +749,7 @@ export class Viewmodel {
     this.camera.updateMatrixWorld(true);
     // Mündungsfeuer
     const mz = this.weapon?.getObjectByName('muzzle');
+    this.smoke.step(dt, mz && this.holder.visible ? this.camera.worldToLocal(mz.getWorldPosition(_v)) : null, this.level, dyaw, dpitch);
     if (this.flashT < 1 && mz && this.holder.visible) {
       this.flashT += dt / 0.042;
       const big = this.flashSize;

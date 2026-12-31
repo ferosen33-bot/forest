@@ -16,7 +16,7 @@ describe('Waffen', () => {
   it('mindestens 12 Feuerwaffen in allen Kategorien', () => {
     const guns = WEAPONS.filter((w) => !['knife', 'grenade'].includes(w.category));
     expect(guns.length).toBeGreaterThanOrEqual(12);
-    for (const c of ['pistol', 'smg', 'rifle', 'dmr', 'shotgun', 'lmg', 'sniper']) expect(guns.some((w) => w.category === c)).toBe(true);
+    for (const c of ['pistol', 'smg', 'rifle', 'shotgun', 'lmg', 'sniper']) expect(guns.some((w) => w.category === c)).toBe(true);
   });
 
   it('Anordnung: jede Schusswaffe steht in genau einer Spalte, höchstens vier je Spalte, nach Preis aufsteigend', () => {
@@ -24,15 +24,15 @@ describe('Waffen', () => {
     for (const w of guns) expect(WEAPON_CLASSES.filter((c) => c.cats.includes(w.category)), w.id).toHaveLength(1);
     for (const c of WEAPON_CLASSES) {
       const p = guns.filter((w) => c.cats.includes(w.category)).map((w) => w.price);
-      expect(p.length, c.name).toBeGreaterThanOrEqual(3);
+      expect(p.length, c.name).toBeGreaterThanOrEqual(2);
       expect(p.length, c.name).toBeLessThanOrEqual(4);
       expect(p, c.name).toEqual([...p].sort((a, b) => a - b));
     }
   });
 
   it('Fadenkreuz aus der Hüfte: alle außer den Gewehren mit Zielfernrohr', () => {
-    expect(WEAPONS.filter((w) => !hipCrosshair(w.id)).map((w) => w.id)).toEqual(['scout', 'marksman', 'awm']);
-    for (const id of ['scout', 'marksman', 'awm']) expect(WEAPON_BY_ID[id].zoom, id).toBeTruthy();
+    expect(WEAPONS.filter((w) => !hipCrosshair(w.id)).map((w) => w.id)).toEqual(['scout', 'awm']);
+    for (const id of ['scout', 'awm']) expect(WEAPON_BY_ID[id].zoom, id).toBeTruthy();
   });
 
   it('ausgemusterte Waffen gibt es nicht mehr, ihre Nachfolgerinnen schon', () => {
@@ -166,7 +166,7 @@ describe('Waffen', () => {
     expect(spray.top).toBeGreaterThan(8);
     expect(spray.s).toBeLessThan(0.45);
     // einzelne Schüsse: Bild steht nicht bis zum nächsten möglichen Schuss schief
-    for (const id of ['awm', 'breacher', 'harrier', 'marksman']) expect(rest(id, 2).s, id).toBeLessThan(0.65);
+    for (const id of ['awm', 'breacher', 'harrier']) expect(rest(id, 2).s, id).toBeLessThan(0.65);
     expect(rest('ak', 2).s).toBeLessThan(0.2);
   });
 

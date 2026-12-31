@@ -24,12 +24,12 @@ export type OpenCue = 'drop' | 'tick' | 'lock' | 'lid' | 'reveal' | 'done';
 /** Waffe, auf der ein Lack gezeigt wird (jede Kiste zeigt so verschiedene Waffen) */
 const SHOWN_ON: Record<string, string> = {
   digital: 'm4', walnut: 'ak', temper: 'harrier', seigaiha: 'falcon', damascus: 'knife', sakura: 'm4', baroque: 'ak', koi: 'awm',
-  knurl: 'vector45', dune: 'marksman', circuit: 'tempest', halftone: 'mako', graffiti: 'ak', nebula: 'awm', prisma: 'm4',
-  leaves: 'scout', nylon: 'wasp', twill: 'falcon', serpent: 'mako', frost: 'awm', kintsugi: 'marksman', magma: 'ak', opal: 'tempest', prototype: 'm4',
+  knurl: 'vector45', dune: 'scout', circuit: 'tempest', halftone: 'mako', graffiti: 'ak', nebula: 'awm', prisma: 'm4',
+  leaves: 'scout', nylon: 'wasp', twill: 'falcon', serpent: 'mako', frost: 'awm', kintsugi: 'bastion', magma: 'ak', opal: 'tempest', prototype: 'm4',
   bluesteel: 'scout', emerald: 'falcon', coral: 'wasp', bluefire: 'tempest', redstorm: 'awm',
   thief: 'mako', fuji: 'ak', lilies: 'mako', dragon: 'm4', lion: 'ak', vanitas: 'ak', durer: 'awm', cypress: 'm4', irises: 'm4', wave: 'awm',
   splinter: 'm4', forged: 'vector45', contour: 'scout', pour: 'mako', clockwork: 'ak', flames: 'ak', coldflame: 'breacher', neontiger: 'm4', lightning: 'ak',
-  aurora: 'falcon', raden: 'tempest', synth: 'marksman', jelly: 'awm',
+  aurora: 'falcon', raden: 'tempest', synth: 'hornet', jelly: 'awm',
 };
 /** Wer die Kleidung einer Kiste vorführt */
 const SHOWN_BY: Record<CaseId, LookSide> = { harbor: 1, night: 2, quarantine: 3, gallery: 2, storm: 1 };

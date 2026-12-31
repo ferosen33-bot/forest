@@ -29,16 +29,6 @@ const sharp = require('sharp');
  */
 const GUNS = {
   vector45: { muzzle: '+X', grip: [0.2, 0.42] },
-  // Colt Python (HYQQM): liegt im Original leicht verdreht; Wappen auf Rahmen und Griffmedaillon geglättet
-  // parts: bewegliche Teile bleiben eigene Knoten (Nachladen in der Ego-Ansicht, siehe render/revolver.ts)
-  magnum: {
-    muzzle: '-Z',
-    grip: [0.14, 0.45],
-    roll: 19.2,
-    detail: true,
-    erase: { M_WP_Revolver: [[294, 281, 36, 34], [380, 262, 58, 62]] },
-    parts: { cylinder: /^wheel_low/, ejector: /^(handle|wheel_pan)_low/, crane: /^wheel_rot/, hammer: /^hammer/i, trigger: /^trigger/ },
-  },
   mako: { muzzle: '-X', grip: [0.48, 0.42], opaque: true, detail: true }, // MP5 (so_O)
   falcon: { muzzle: '+Z', grip: [0.44, 0.38], detail: true, simplify: 0.6 }, // FAMAS (Frostoise)
   awm: { muzzle: '+X', grip: [0.27, 0.45] },
@@ -58,7 +48,6 @@ const GUNS = {
   flash: { upright: true, nodes: /low\.001/, detail: true }, // M84 (vanillatography)
   smoke: { upright: true, nodes: /PainterExport_Smoke/, detail: true, erase: { SmokeGrenade: [[130, 217, 157, 60, 130, 285]] } }, // M18 (vanillatography), Aufdruck „RED“ entfernt
   fire: { upright: true, detail: true }, // Incendiary Grenade (R.Linden)
-  marksman: { muzzle: '-Z', grip: [0.36, 0.45] },
   // Untexturierte Modelle bekommen PBR-Farben (Name des Quellmaterials → [Farbe sRGB, Rauheit, Metall])
   p9: { muzzle: '+Z', grip: [0.21, 0.5], opaque: true, detail: true }, // H&K USP (Urpo)
   wasp: { muzzle: '+X', grip: [0.32, 0.54], simplify: 0.25, brightness: 0.5 }, // Originaltextur fast weiß (Chrom)

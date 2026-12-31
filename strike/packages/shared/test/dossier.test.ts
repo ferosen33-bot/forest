@@ -34,7 +34,7 @@ describe('Leute von SIGNAL BAY', () => {
       }
     expect(goalText({ what: 'kills', n: 20, once: true })).toBe('In einem Match: 20 Abschüsse');
     expect(goalText({ what: 'damage', n: 25000 })).toBe('25.000 Schaden');
-    expect(goalText({ what: 'kills', n: 30, gun: 'marksman' })).toBe('30 Abschüsse mit Lancer DMR');
+    expect(goalText({ what: 'kills', n: 30, gun: 'scout' })).toBe('30 Abschüsse mit Swift Scout');
     expect(goalText({ what: 'wins', n: 1, mode: 'shift' })).toBe('1 Sieg in der LETZTEN SCHICHT');
   });
 });

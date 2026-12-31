@@ -189,20 +189,6 @@ export const SOUND_MANIFEST: {
         "count": 3
       }
     },
-    "marksman": {
-      "near": {
-        "file": "sounds/gun_marksman_near.mp3",
-        "start": 0.0,
-        "slot": 1.62,
-        "count": 4
-      },
-      "far": {
-        "file": "sounds/gun_marksman_far.mp3",
-        "start": 0.0,
-        "slot": 2.62,
-        "count": 3
-      }
-    },
     "awm": {
       "near": {
         "file": "sounds/gun_awm_near.mp3",

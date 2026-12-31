@@ -106,6 +106,7 @@ import {
   type HubStation,
   type Vec3,
   type VoteState,
+  VIEW_RECOIL,
 } from '@strike/shared';
 import { deviceCareer, serverCareer } from '../career';
 import { booksOf } from '../books';
@@ -123,6 +124,7 @@ import { EMITTER_RADIUS, mapEmitters, type Emitter } from './audio/emitters';
 import { HudStore, INTRO_SHOW, MVP_DELAY, MVP_SHOW, type HudState, type KillEntry, type ReportRow } from './hudStore';
 import { InputManager, type UiAction } from './input';
 import { kickOf, Shock, ViewRecoil } from './recoil';
+import { SprayBook } from './spray';
 import { mutes } from '../net/mutes';
 import { VoiceChat } from '../net/voice';
 import { Predictor } from './predict';
@@ -2822,7 +2824,10 @@ export class Game {
         }
         if (ev === 'draw' || ev === 'reloadStop') audio.stopReload();
         if (ev === 'draw') audio.draw(null, def);
-        if (ev === 'dry') audio.dry(null);
+        if (ev === 'dry') {
+          audio.dry(null);
+          this.vm?.onDry();
+        }
       }
       if (out.melee) {
         this.vm?.onMelee(out.melee.heavy);
@@ -2868,13 +2873,13 @@ export class Game {
     if (def.category === 'knife' || def.category === 'grenade' || !held || held.mag <= 0 || g.reloadEnd > 0) return;
     if (g.time + TICK_DT < Math.max(g.nextFire, g.drawEnd)) return;
     this.eager = { id: def.id, until: nowSec + 0.05 };
-    this.shotFeel(def);
+    this.shotFeel(def, Math.floor(g.shotsFired), held.mag - 1);
   }
 
   /** Alles, was man vom eigenen Schuss sofort spürt */
-  private shotFeel(def: WeaponDef) {
-    this.vm?.onShot(def);
-    audio.gunshot(def, null, true);
+  private shotFeel(def: WeaponDef, shot: number, left: number) {
+    this.vm?.onShot(def, shot);
+    audio.gunshot(def, null, true, left);
     if (def.category === 'knife' || def.category === 'grenade') return;
     const k = kickOf(def);
     this.jolt.pitch.hit(k.view);
@@ -2892,7 +2897,7 @@ export class Game {
     const eye = pred.shotEye(shot.back);
     // Knall und Ruck liefen beim Klick schon an (eagerShot)
     if (this.eager && this.eager.id === def.id && nowSec < this.eager.until) this.eager = null;
-    else this.shotFeel(def);
+    else this.shotFeel(def, Math.max(0, Math.floor(pred.gun.shotsFired) - 1), activeHeld(pred.gun)?.mag ?? 9);
     if (def.category === 'knife' || def.category === 'grenade') return;
     const dirs = shotDirections(shot);
     const eyeV = new THREE.Vector3(eye.x, eye.y, eye.z);
@@ -2918,7 +2923,7 @@ export class Game {
     }
     if (this.recentLocalImpacts.length > 64) this.recentLocalImpacts.splice(0, this.recentLocalImpacts.length - 64);
     const tr = this.hud.get().training;
-    if (this.info?.mode === 'practice') this.hud.patch({ training: { ...tr, shots: tr.shots + 1 } });
+    if (this.info?.mode === 'practice') this.hud.patch({ training: { ...tr, shots: tr.shots + 1 }, spray: (this.sprayBook ??= new SprayBook(localStorage)).shot(def, shot.yaw, shot.pitch, nowSec) });
     this.tutorial?.onShot(nowSec, horizontalSpeed(pred.move), MOVEMENT.runSpeed * def.speedFactor * 0.34);
   }
 
@@ -2927,6 +2932,7 @@ export class Game {
     const s = this.lastSnap;
     let eye: THREE.Vector3;
     this.viewId = null;
+    this.hiddenRecoil = [0, 0];
     let yaw = this.input.yaw,
       pitch = this.input.pitch;
     const kcv = !pred.alive && this.killcam ? this.killcamView() : null;
@@ -2943,7 +2949,10 @@ export class Game {
       // Rückstoß zwischen den letzten beiden Ticks, weich nachgeführt
       const r0 = pred.prevRecoil,
         g = pred.gun;
-      this.viewRecoil.update(dt, r0.yaw + (g.recoilYaw - r0.yaw) * alpha, r0.pitch + (g.recoilPitch - r0.pitch) * alpha);
+      const ry = r0.yaw + (g.recoilYaw - r0.yaw) * alpha,
+        rp = r0.pitch + (g.recoilPitch - r0.pitch) * alpha;
+      this.viewRecoil.update(dt, ry, rp);
+      this.hiddenRecoil = [ry * (1 - VIEW_RECOIL), rp * (1 - VIEW_RECOIL)];
       yaw -= this.viewRecoil.yaw * DEG;
       pitch += this.viewRecoil.pitch * DEG;
       const seat = this.seatEye(now);
@@ -2972,6 +2981,7 @@ export class Game {
           const mate = this.mate(r.id);
           eye = head;
           this.viewRecoil.update(dt, mate?.[6] ?? 0, mate?.[7] ?? 0);
+          this.hiddenRecoil = [(mate?.[6] ?? 0) * (1 - VIEW_RECOIL), (mate?.[7] ?? 0) * (1 - VIEW_RECOIL)];
           yaw = l[4] - this.viewRecoil.yaw * DEG;
           pitch = l[5] + this.viewRecoil.pitch * DEG;
           this.viewId = r.id;
@@ -3232,6 +3242,7 @@ export class Game {
     if (v.thrown) this.vm?.onThrow();
     return v.gun;
   }
+  private sprayBook: SprayBook | null = null;
   /** Nachladestand der Mitspieler zum dargestellten Zeitpunkt */
   private reloadOf = new Map<number, ReloadInfo | null>();
 
@@ -3290,6 +3301,21 @@ export class Game {
     this.rs.focus += (want - this.rs.focus) * (1 - Math.exp(-dt * (want < this.rs.focus ? 26 : 9)));
   }
 
+  /** Rückstoß, den die Kugeln haben, das Bild aber nicht zeigt (Grad): nach rechts, nach oben */
+  private hiddenRecoil: [number, number] = [0, 0];
+  private wall = { at: 0, d: 9 };
+  /** Abstand zur Wand vor dem Auge; zwanzigmal je Sekunde genügt, die Bewegung ist weich */
+  private wallAhead(now: number, yaw: number, pitch: number) {
+    const W = this.wall;
+    if (this.world && now - W.at > 0.05) {
+      W.at = now;
+      const e = this.lastEye,
+        hit = this.world.raycast({ x: e.x, y: e.y - 0.08, z: e.z }, dirFromAngles(yaw, pitch), 1.6);
+      W.d = hit ? hit.t : 9;
+    }
+    return W.d;
+  }
+
   private updateViewmodel(dt: number, now: number, yaw: number, pitch: number, zoom: number) {
     const pred = this.pred!;
     const id = this.viewId;
@@ -3315,6 +3341,9 @@ export class Game {
       vy: r ? 0 : pred.move.vel.y,
       step: id === null && this.stepping ? this.stepAcc / STRIDE : undefined,
       ahead: id === null ? this.acc : 0,
+      hiddenYaw: this.hiddenRecoil[0],
+      hiddenPitch: this.hiddenRecoil[1],
+      wall: this.wallAhead(now, yaw, pitch),
     });
     this.followLook(dt, horizontalSpeed(pred.move));
     this.hud.patch({ scoped: zoom < 1 && activeWeapon(gun).category === 'sniper', zoom });

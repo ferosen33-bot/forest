@@ -1302,6 +1302,51 @@ h3 {
   font-size: 12.5px;
   text-align: center;
 }
+.spray-card {
+  position: absolute;
+  right: 18px;
+  top: 34%;
+  width: 222px;
+  padding: 10px 14px 10px;
+  background: rgba(7, 10, 15, 0.82);
+  border-right: 3px solid var(--accent, #ff6a1a);
+  font-size: 13px;
+}
+.spray-card svg {
+  display: block;
+  width: 100%;
+  margin: 6px 0 4px;
+}
+.spray-head,
+.spray-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #aeb9c7;
+}
+.spray-head b,
+.spray-foot b {
+  color: #fff;
+}
+.spray-free {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.13);
+  stroke-width: 1;
+}
+.spray-ghost {
+  fill: rgba(255, 255, 255, 0.34);
+}
+.spray-headring {
+  fill: rgba(25, 211, 255, 0.1);
+  stroke: rgba(25, 211, 255, 0.65);
+  stroke-width: 1;
+}
+.spray-shot {
+  fill: #ff9a3d;
+}
+.spray-shot.now {
+  fill: #fff;
+}
 .nades {
   width: 236px;
   margin-top: 10px;

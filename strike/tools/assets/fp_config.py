@@ -5,17 +5,6 @@ Einstellungen für convert_fp.py. Je Waffe: Ordner der Quelle, Skelett der Vorla
 import numpy as np
 
 
-def semi_auto(parts, order, clips, L, gun, unit):
-    """Lancer: Vorlage ist ein Repetierer; beim Schuss läuft der Verschluss hier von selbst zurück"""
-    for m in ('bolt', 'bullet'):
-        a, b = clips['fire']
-        for i in range(a, b + 1):
-            D = np.eye(4)
-            if m == 'bolt':
-                D[2, 3] = [0, 0.9, 1, 0.55, 0.12, 0, 0, 0, 0, 0, 0][i - a] * 8 / L
-            parts[m][i] = D
-
-
 def belt(parts, order, clips, L, G, unit):
     """Gurt: Sobald der leere Kasten ab ist, fliegen die Patronen der Vorlage einzeln durch die Luft. Bis der neue Kasten
     da ist (beide sind dann außerhalb des Bildes), bleiben sie so am Kasten hängen, wie sie zuletzt lagen."""
@@ -34,26 +23,6 @@ def closed(part):
         a, b = clips['reload']
         parts[part][a:b + 1] = np.eye(4)
     return fix
-
-
-def olive_stock(base, orm):
-    """Lancer: Holzschaft als olivgrüner Kunststoff, Messingbeschläge brüniert (Patrone bleibt Messing)"""
-    from PIL import Image
-    a = np.asarray(base).astype(np.float32) / 255
-    mx, mn = a.max(2), a.min(2)
-    sat = (mx - mn) / np.maximum(mx, 1e-3)
-    w = np.clip((sat - 0.3) / 0.15, 0, 1) * (a[..., 0] >= a[..., 2])
-    h, b = w.shape
-    w[int(h * 0.265):int(h * 0.405), int(b * 0.81):int(b * 0.935)] = 0
-    lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
-    brass = np.clip((mx - 0.5) / 0.1, 0, 1)
-    # Maserung stark abschwächen, Kanten und Schmutz bleiben
-    grain = np.clip(0.75 + 0.25 * lum / 0.27, 0.35, 1.3)
-    wood = np.array([0.215, 0.225, 0.165], np.float32) * grain[..., None]
-    steel = np.array([0.2, 0.205, 0.215], np.float32) * np.clip(lum / 0.55, 0.4, 1.3)[..., None]
-    new = wood * (1 - brass[..., None]) + steel * brass[..., None]
-    a = a * (1 - w[..., None]) + new * w[..., None]
-    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), orm
 
 
 def brushed_steel(base, orm):
@@ -126,11 +95,6 @@ GUNS = {
         'dir': 'heavy', 'rig': 'B', 'tex': 'heavyrifle', 'child': {'bullet': 'mag'},
         'clips': {'idle': (0, 0), 'fire': (0, 9), 'reload': (93, 152), 'empty': (10, 93), 'draw': (164, 209), 'ambient': (210, 238)},
         'ev': {'reload': {'out': 110, 'in': 131}, 'empty': {'out': 26, 'in': 47, 'bolt': 66}},
-    },
-    'marksman': {
-        'rig': 'B', 'tex': 'sniper', 'drop': ['projector'], 'glass': {'glass': 'lens'}, 'child': {'bullet': 'mag'}, 'fix': semi_auto, 'recolor': olive_stock,
-        'clips': {'idle': (0, 0), 'fire': (0, 10), 'reload': [(60, 104), (12, 60)], 'draw': (114, 164), 'ambient': (164, 185)},
-        'ev': {'reload': {'out': 70, 'in': 88, 'bolt': 25}},
     },
     'awm': {
         'rig': 'B', 'tex': 'sniper', 'drop': ['scoperender', 'reticle'], 'glass': {'lens': 'lens'}, 'child': {'bullet': 'mag', 'bolt': 'boltback'},

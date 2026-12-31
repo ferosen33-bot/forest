@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { vi } from 'vitest';
-import { activeWeapon, newGunState, stepWeapon, switchTo, TICK_DT, WEAPONS, WEAPON_BY_ID, type GunState, type UserCmd, type WeaponSlot } from '@strike/shared';
+import { activeWeapon, newGunState, stepWeapon, switchTo, TICK_DT, VIEW_RECOIL, WEAPONS, WEAPON_BY_ID, type GunState, type UserCmd, type WeaponSlot } from '@strike/shared';
 import { loadWeapon, readModel } from './weaponFile';
 
 /** Ego-Ansicht ohne Grafikkarte: echte Waffenlogik mit 64 Ticks/s, Bilder mit beliebiger Rate, Wege je Bild in Metern */
@@ -63,12 +63,14 @@ export async function rig(fps = 144, jitter = 0) {
       world.acc -= TICK_DT;
       cmd.seq++;
       const r = stepWeapon(gun, cmd, TICK_DT, { speed: 0, maxSpeed: 5, onGround: true, duck: 0 }, 1);
-      for (const s of r.shots) vm.onShot(s.weapon);
+      for (const s of r.shots) vm.onShot(s.weapon, Math.max(0, Math.floor(gun.shotsFired) - 1));
       if (r.melee) vm.onMelee(r.melee.heavy);
       if (r.throwGrenade) vm.onThrow();
       cmd.sw = 0 as never;
     }
-    vm.update(dt, world.t, gun, { yaw: 0, pitch: 0, scoped: false, ...move, ahead: world.acc } as never);
+    // Kamera folgt einem Teil des Rückstoßes wie im Spiel, den Rest zeigt der Lauf
+    const hidden = 1 - VIEW_RECOIL;
+    vm.update(dt, world.t, gun, { yaw: 0, pitch: 0, scoped: false, hiddenYaw: gun.recoilYaw * hidden, hiddenPitch: gun.recoilPitch * hidden, ...move, ahead: world.acc } as never);
     if (!world.record || !X.weapon) return;
     vm.camera.updateMatrixWorld(true);
     const inv = vm.camera.matrixWorldInverse, p: Sample['p'] = {}, f = Math.tan((vm.camera.fov * Math.PI) / 360);

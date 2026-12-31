@@ -828,6 +828,8 @@ function TrainingPanel({ game }: { game: Game }) {
   if (mode !== 'practice' || game.nades) return null;
   const acc = t.shots ? ((t.hits / t.shots) * 100).toFixed(0) : '–';
   return (
+    <>
+    <SprayCard game={game} />
     <div className="training" data-testid="training">
       <div>
         <b>Training</b> · Tempo <span data-testid="speed">{t.speed.toFixed(2)}</span> m/s
@@ -841,6 +843,52 @@ function TrainingPanel({ game }: { game: Game }) {
         </div>
       )}
       <div className="muted small">Ausrüstung frei: B öffnet das Kaufmenü (gratis).</div>
+    </div>
+    </>
+  );
+}
+
+/** Trefferbild der letzten Salve: grau, wohin sie ohne Gegenhalten gewandert wäre, farbig die eigenen Schüsse */
+function SprayCard({ game }: { game: Game }) {
+  const s = useHud(game.hud, (x) => x.spray);
+  const def = s && WEAPON_BY_ID[s.id];
+  if (!s || !def) return null;
+  // Bildausschnitt: ganzes Muster der Waffe, damit der Maßstab während der Salve ruhig bleibt
+  let x = 0,
+    y = 0;
+  const all = def.pattern.slice(0, -1).map(([a, b]) => [(x += a), (y += b)]);
+  const top = Math.max(2, ...all.map((p) => p[1])) + 0.6,
+    k = 150 / (top + 1.4),
+    wide = 92 / k;
+  const at = ([a, b]: readonly number[]) => [100 + Math.max(-wide, Math.min(wide, a)) * k, 10 + (top - Math.max(-1.2, Math.min(top + 0.4, b))) * k];
+  const head = (Math.atan(0.135 / 15) * 180) / Math.PI;
+  return (
+    <div className="spray-card" data-testid="spray-card">
+      <div className="spray-head">
+        <b>{def.name}</b>
+        <span>{s.pts.length} Schuss</span>
+      </div>
+      <svg viewBox="0 0 200 172" role="img" aria-label={`Trefferbild, ${s.held} Prozent ausgeglichen`}>
+        <circle cx={at([0, 0])[0]} cy={at([0, 0])[1]} r={head * k} className="spray-headring" />
+        <polyline points={all.map((p) => at(p).map((v) => v.toFixed(1)).join()).join(' ')} className="spray-free" />
+        {s.free.map((p, i) => (
+          <circle key={`f${i}`} cx={at(p)[0]} cy={at(p)[1]} r={1.7} className="spray-ghost" />
+        ))}
+        {s.pts.map((p, i) => (
+          <circle key={i} cx={at(p)[0]} cy={at(p)[1]} r={i === s.pts.length - 1 ? 3.6 : 2.6} className={i === s.pts.length - 1 ? 'spray-shot now' : 'spray-shot'} />
+        ))}
+      </svg>
+      <div className="spray-foot">
+        {s.rated ? (
+          <>
+            Gegengehalten <b data-testid="spray-held">{s.held} %</b>
+          </>
+        ) : (
+          <>Weiter schießen und gegenhalten</>
+        )}
+        {s.best > 0 && <span>Bestwert {s.best} %</span>}
+      </div>
+      <div className="muted small">Kreis: ein Kopf auf 15 m</div>
     </div>
   );
 }

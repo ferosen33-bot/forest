@@ -323,7 +323,6 @@ GUNS = {
     'ak': ('rifle', 'AK-47/C_28P', 'AK-47/C_31P', 0.96, None),
     'm4': ('rifle', 'AR-15/D_32P', 'AR-15/D_24P', 1.0, None),
     'falcon': ('rifle', 'SKS/U_14P', 'SKS/U_19P', 1.03, None),
-    'marksman': ('dmr', 'Savage 10 .300 Blackout/T_27P', 'Savage 10 .300 Blackout/T_17P', 0.95, ('Marlin 336/I_22P', 1.0, -5)),
     'awm': ('sniper', '1917/B_24P', '1917/B_16P', 0.9, ('Mosin Nagant/M_21P', 0.82, -2)),
     'scout': ('sniper', 'Tikka/W_29P', 'Tikka/W_24P', 1.0, None),
 }
@@ -335,7 +334,6 @@ CLS = {
     'smg': dict(body=(-11, 0.55, 0.045), sub=(150, 66, 0.026, -20), mid=-8, tail=-21, mech=(0.026, -13), loud=-15.5, slot=1.0, drive=1.7),
     'rifle': dict(body=(-8, 0.5, 0.065), sub=(140, 56, 0.036, -17), mid=-6, tail=-18, mech=(0.030, -14), loud=-13.0, slot=1.35, drive=2.0),
     'lmg': dict(body=(-7, 0.48, 0.07), sub=(128, 50, 0.04, -15), mid=-6, tail=-17, mech=(0.036, -11), loud=-12.8, slot=1.45, drive=2.1),
-    'dmr': dict(body=(-7, 0.5, 0.08), sub=(125, 50, 0.045, -15), mid=-6, tail=-15, mech=(0.036, -15), loud=-12.5, slot=1.6, drive=2.0),
     'shotgun': dict(body=(-5, 0.5, 0.10), sub=(110, 46, 0.055, -14), mid=-5, tail=-15, mech=None, loud=-12.0, slot=1.7, drive=2.1),
     'sniper': dict(body=(-5, 0.46, 0.11), sub=(108, 40, 0.065, -13), mid=-4, tail=-11, mech=None, loud=-11.0, slot=2.4, drive=2.2),
 }

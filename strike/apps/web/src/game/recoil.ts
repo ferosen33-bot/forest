@@ -80,7 +80,6 @@ const BY_ID: Record<string, Partial<Kick>> = {
   merlin: { back: 0.021, pitch: 0.074, w: 45, view: 0.15 },
   hornet: { back: 0.021, pitch: 0.012, w: 61, view: 0.07 },
   vector45: { pitch: 0.105, w: 34, view: 0.25 },
-  marksman: { back: 0.036, pitch: 0.036, w: 34, view: 0.4, flash: 1.3 },
   tempest: { back: 0.034, pitch: 0.05, w: 30, view: 0.45 },
 };
 
