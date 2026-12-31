@@ -86,7 +86,7 @@ describe('Saison-API', () => {
 
     me = await call('/api/me', { token: tok });
     expect(me.data.season).toMatchObject({ id: 2, name: 'Saison 2 – Frost' });
-    expect(me.data.pastSeasons).toEqual([{ season: 1, name: 'Saison 1', rank: 'Unplatziert', matches: 1 }]);
+    expect(me.data.pastSeasons).toEqual([{ season: 1, name: 'Saison 1', rank: 'Unplaced', matches: 1 }]);
     expect(me.data.placement).toEqual({ played: 0, of: RATING.placementMatches });
     expect(me.data.rankedMatches).toBe(0);
     expect((await call('/api/leaderboard')).data).toMatchObject({ season: 2, seasonName: 'Saison 2 – Frost', entries: [] });

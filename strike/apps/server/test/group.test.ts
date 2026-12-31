@@ -170,7 +170,7 @@ describe('Gruppe', () => {
     await leaveAll(g);
   });
 
-  it('LETZTE SCHICHT: geschlossene Runde nur für die Gruppe, der Rest sind Bots; die Stufe muss der Leiter offen haben', async () => {
+  it('LAST SHIFT: geschlossene Runde nur für die Gruppe, der Rest sind Bots; die Stufe muss der Leiter offen haben', async () => {
     const [a, b] = [await user('Boss', true), await user('Hand', true)];
     const g = await party(a, b);
     g[0].room.send('open', { mode: 'shift', tier: 2, closed: true });

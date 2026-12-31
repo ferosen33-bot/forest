@@ -9,7 +9,7 @@ import { cloudNoise } from './stormSky';
 import { buildHeli } from './vehicles';
 
 /**
- * LETZTE SCHICHT: alles, was der Modus auf der Bohrinsel bewegt – Fangarme (shiftArms.ts), Säure, angekündigte Blitze und
+ * LAST SHIFT: alles, was der Modus auf der Bohrinsel bewegt – Fangarme (shiftArms.ts), Säure, angekündigte Blitze und
  * Schläge, Ketten- und Drohnenschüsse, Zustand der Schränke und des Einsatzes, Drohne, Hubschrauber. Der Stand kommt aus
  * dem Snapshot (`sf`) und den `fx`-Ereignissen, gerechnet wird hier nur die Darstellung.
  */

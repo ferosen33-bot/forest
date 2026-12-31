@@ -48,7 +48,7 @@ export function UnrankedScreen({ nav }: { nav: Nav }) {
               options={[
                 { value: 'casual', label: '5v5 Bombe' },
                 { value: 'deathmatch', label: 'Deathmatch' },
-                { value: 'armsrace', label: 'Wettrüsten' },
+                { value: 'armsrace', label: 'Arms Race' },
               ]}
               onChange={setMode}
             />

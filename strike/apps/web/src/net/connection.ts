@@ -80,9 +80,9 @@ export interface ResultMsg {
   /** Nachschub durch dieses Match und der Stand danach */
   gain?: number;
   supply?: Supply;
-  /** SPERRSTUNDE: Abrechnung der Nacht (Ruf, Aufträge, Vitrine) auf diesem Gerät */
+  /** CURFEW: Abrechnung der Nacht (Ruf, Aufträge, Vitrine) auf diesem Gerät */
   night?: NightReport;
-  /** LETZTE SCHICHT: Abrechnung des Laufs auf diesem Gerät */
+  /** LAST SHIFT: Abrechnung des Laufs auf diesem Gerät */
   shift?: ShiftReport;
   /** Online: der Fortschritt des Kontos danach; `late` = zu spät eingestiegen, diese Runde zählt nicht dafür */
   /** Abrechnung der Akte (Stufe, Waffen, Aufträge): vom Server oder von diesem Gerät */
@@ -107,7 +107,7 @@ export interface ConnHandlers {
   /** Nur online: Stand der Abstimmung im Team; Sekunden bis zum Rauswurf wegen Untätigkeit (0 = keine Warnung) */
   onVote?(v: VoteState): void;
   onIdle?(left: number): void;
-  /** SPERRSTUNDE, LETZTE SCHICHT mit anderen: wer noch eine Runde will */
+  /** CURFEW, LAST SHIFT mit anderen: wer noch eine Runde will */
   onAgain?(s: AgainState): void;
   /** Nur Aufzeichnung: Sprung an eine andere Stelle; alles Bisherige gilt nicht mehr */
   onJump?(): void;
@@ -146,9 +146,9 @@ export interface GameConnection {
   nade?(wish: NadeWish): boolean;
   /** Basis: Schnellreise oder Geste */
   hub?(wish: HubWish): void;
-  /** Nur lokal, SPERRSTUNDE: was die Nacht bisher gebracht hat; dieselbe Verbindung noch einmal, für die nächste Nacht */
+  /** Nur lokal, CURFEW: was die Nacht bisher gebracht hat; dieselbe Verbindung noch einmal, für die nächste Nacht */
   nightTally?(): NightTally | null;
-  /** LETZTE SCHICHT: Karte wählen, über die nächste Welle abstimmen, bereit melden */
+  /** LAST SHIFT: Karte wählen, über die nächste Welle abstimmen, bereit melden */
   shift?(w: ShiftWish): boolean;
   again?(): GameConnection | Promise<GameConnection>;
   /** Mit anderen: Zusage für die nächste Runde im selben Raum; false = den Raum gibt es nicht mehr (dann `again`) */
@@ -190,7 +190,7 @@ export interface LocalOptions {
   tutorial?: boolean;
   /** Granatenübung auf einer Bombenmap (mode 'practice') */
   nades?: boolean;
-  /** Letzte Schicht: Schwierigkeit (TIERS) */
+  /** Last Shift: Schwierigkeit (TIERS) */
   tier?: number;
 }
 
@@ -224,7 +224,7 @@ export class LocalConnection implements GameConnection {
     this.localSim = new Simulation({ night: o.mode === 'curfew' ? nightBook.get().next : undefined, tier: o.tier, mode: o.mode, mapId: o.mapId, seed: (Math.random() * 2 ** 31) | 0, botSkill: o.botSkill, nades: o.nades, skipWarmup: o.mode === 'practice' || o.mode === 'casual' });
     this.benchmark = !!o.benchmark;
     this.tutorial = !!o.tutorial && o.mode === 'practice';
-    this.label = o.mode === 'hub' ? 'Basis' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Grundkurs (offline)' : o.nades ? 'Granatenübung (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' || o.mode === 'shift' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
+    this.label = o.mode === 'hub' ? 'Signal Bay' : o.benchmark ? 'Leistungstest (offline)' : this.tutorial ? 'Basic Training (offline)' : o.nades ? 'Grenade Lab (offline)' : o.mode === 'practice' ? 'Offline-Training' : isFragMode(o.mode) || o.mode === 'curfew' || o.mode === 'shift' ? `${MODE_NAMES[o.mode]} gegen Bots` : 'Offline gegen Bots';
     const me = this.localSim.addPlayer({ name: o.playerName || 'Spieler', team: o.benchmark ? 0 : o.team });
     this.you = me.id;
     if (o.benchmark) {
@@ -680,7 +680,7 @@ export type OpenMode = 'casual' | 'deathmatch' | 'armsrace';
 /** Alle offenen Modi des Servers */
 export type AnyMode = OpenMode | 'zombie' | 'curfew' | 'shift';
 export interface PlayWish {
-  /** LETZTE SCHICHT: Schichtstufe */
+  /** LAST SHIFT: Schichtstufe */
   tier?: number;
   /** nur mit den eigenen Leuten; freie Plätze behalten Bots */
   closed?: boolean;

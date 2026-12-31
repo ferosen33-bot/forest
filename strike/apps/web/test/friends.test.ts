@@ -305,7 +305,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     const v = { a: [1, 2.5, 'ä€'], b: { c: null } };
     expect(await decodePacked(await encodePacked(v))).toEqual(v);
     const sideOf = (id: number) => (id > 90 ? undefined : { team: (id < 10 ? 1 : 2) as 1 | 2 });
-    // SPERRSTUNDE: Teamchat, Funk und Käufe bleiben im Trupp; Infizierte jagen gemeinsam
+    // CURFEW: Teamchat, Funk und Käufe bleiben im Trupp; Infizierte jagen gemeinsam
     const squads = (id: number) => ({ team: (id === 9 || id === 6 ? 2 : 1) as 1 | 2, squad: Math.floor((id - 1) / 3) });
     const say = (p: number) => ({ e: 'msg', text: 'x', kind: 'chat', p, team: true, teamId: squads(p).team }) as SimEvent;
     expect([1, 2, 3, 4, 6].map((id) => visibleTo(say(2), id, squads))).toEqual([true, true, true, false, false]);
@@ -341,7 +341,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
   }
   const inner = (h: FriendsHost) => h as unknown as { crowd: { endedAt: number; againAt: number } };
 
-  it('LETZTE SCHICHT mit Freunden: warten, bis alle geladen haben, Karte wählen, Ergebnis, zusammen weiter; wer nicht will, steigt später ein', async () => {
+  it('LAST SHIFT mit Freunden: warten, bis alle geladen haben, Karte wählen, Ergebnis, zusammen weiter; wer nicht will, steigt später ein', async () => {
     const { hub, host, own, ownH, guests } = await crew('shift', ['Ben', 'Cem', 'Dana', 'Evi']);
     // Vier Plätze: Evi kommt nicht mehr hinein, Bots gibt es keine mehr
     const [ben, cem, dana, evi] = guests;
@@ -435,7 +435,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     await host.leave();
   }, 60_000);
 
-  it('SPERRSTUNDE zu sechst: zwei Trupps, Pakete passen in den Kanal, Werkzeug und Zählwerke, Spätkommer ohne Wertung', async () => {
+  it('CURFEW zu sechst: zwei Trupps, Pakete passen in den Kanal, Werkzeug und Zählwerke, Spätkommer ohne Wertung', async () => {
     const { hub, host, own, guests } = await crew('curfew', ['Ben', 'Cem', 'Dana', 'Evi', 'Finn']);
     const sim = host.localSim,
       mode = sim.mode as CurfewMode,
@@ -462,7 +462,7 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     sizes.sort((a, b) => a - b);
     const trim = friendsStats.trim.map((n, i) => n - trim0[i]);
     if (process.env.MEASURE) appendFileSync(process.env.MEASURE, JSON.stringify({ median: sizes[sizes.length >> 1], max: sizes.at(-1), lost, trim, time: sim.time }) + '\n');
-    console.log(`[friends] Sperrstunde zu sechst: Median ${sizes[sizes.length >> 1]} B, größtes ${sizes.at(-1)} B, verworfen ${lost} von ${sizes.length * 4}`);
+    console.log(`[friends] Curfew zu sechst: Median ${sizes[sizes.length >> 1]} B, größtes ${sizes.at(-1)} B, verworfen ${lost} von ${sizes.length * 4}`);
     expect(sizes.at(-1)).toBeLessThanOrEqual(PRESENCE_LIMIT);
     expect(lost).toBe(0);
     expect(mode.result).toBeTruthy();

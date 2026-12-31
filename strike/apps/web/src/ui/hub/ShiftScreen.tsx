@@ -5,12 +5,12 @@ import { CREW_MAP, CrewPlay } from '../CrewPlay';
 import { usePrefetchedMap } from '../usePrefetchedMap';
 import { artOf } from '../places';
 
-/** Hinter dem Tor am Hafen: LETZTE SCHICHT */
+/** Hinter dem Tor am Hafen: LAST SHIFT */
 export function ShiftScreen({ nav }: { nav: Nav }) {
   usePrefetchedMap(CREW_MAP.shift);
   const map = getMap(CREW_MAP.shift);
   return (
-    <Panel title="Letzte Schicht" onBack={() => nav.go('menu')} wide>
+    <Panel title="Last Shift" onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
         <div className="gate-hero" style={{ backgroundImage: `url(${artOf(map.id)})` }}>
           <div>

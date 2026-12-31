@@ -8,12 +8,12 @@ const W = 512,
   H = 162;
 type Draw = (c: Ctx, x: number, y: number, r: number) => void;
 const SIGNS: Record<ControlSign, { title: string; sub: string; bg: string; ink: string; mark: string; draw: Draw }> = {
-  gate: { title: 'SCHOTT', sub: 'Taste schließt und öffnet', bg: '#3a2a10', ink: '#fff0d0', mark: '#f0a83a', draw: arrows(1, 0) },
-  lock: { title: 'SCHLEUSE', sub: 'Immer nur eine Tür offen', bg: '#10324a', ink: '#e4f4ff', mark: '#5cc4ff', draw: arrows(1, 0) },
-  roll: { title: 'ROLLTOR', sub: 'Drücken · Halt · Umkehren', bg: '#3a2a10', ink: '#fff0d0', mark: '#f0a83a', draw: arrows(0, 1) },
-  veil: { title: 'VORHANG', sub: 'Nimmt nur die Sicht', bg: '#4a1a1e', ink: '#ffe9d0', mark: '#f0b060', draw: folds },
-  light: { title: 'LICHT', sub: 'Ganzes Parkhaus', bg: '#1a2236', ink: '#e8eeff', mark: '#ffd84a', draw: bulb },
-  mist: { title: 'BEWÄSSERUNG', sub: 'Kuppel · Düsen 1–4', bg: '#12382c', ink: '#eaf6ee', mark: '#5fe0a0', draw: drop },
+  gate: { title: 'BULKHEAD', sub: 'Taste schließt und öffnet', bg: '#3a2a10', ink: '#fff0d0', mark: '#f0a83a', draw: arrows(1, 0) },
+  lock: { title: 'AIRLOCK', sub: 'Immer nur eine Tür offen', bg: '#10324a', ink: '#e4f4ff', mark: '#5cc4ff', draw: arrows(1, 0) },
+  roll: { title: 'SHUTTER', sub: 'Drücken · Halt · Umkehren', bg: '#3a2a10', ink: '#fff0d0', mark: '#f0a83a', draw: arrows(0, 1) },
+  veil: { title: 'CURTAIN', sub: 'Nimmt nur die Sicht', bg: '#4a1a1e', ink: '#ffe9d0', mark: '#f0b060', draw: folds },
+  light: { title: 'LIGHTS', sub: 'Ganzes Parkhaus', bg: '#1a2236', ink: '#e8eeff', mark: '#ffd84a', draw: bulb },
+  mist: { title: 'IRRIGATION', sub: 'Kuppel · Düsen 1–4', bg: '#12382c', ink: '#eaf6ee', mark: '#5fe0a0', draw: drop },
 };
 
 function arrows(dx: number, dy: number): Draw {

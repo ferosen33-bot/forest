@@ -45,7 +45,7 @@ const until = (sim: Simulation, ok: () => boolean, max = 120) => {
   return ok();
 };
 
-describe('LETZTE SCHICHT', () => {
+describe('LAST SHIFT', () => {
   it('Karten: nie doppelt, nie über die höchste Stufe, nach dem Boss keine gewöhnliche', () => {
     const rnd = mulberry32(3);
     const own: Owned = {};

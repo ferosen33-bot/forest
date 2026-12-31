@@ -1,3 +1,4 @@
+import { DEAD_AIR_WAVE, KRAWALL_WAVE, wave } from './teamSign';
 import * as THREE from 'three';
 import { CAST, hash32, WORLD, type MapDef } from '@strike/shared';
 import type { Decal } from './decals';
@@ -7,7 +8,7 @@ import type { PlaceKit } from './placeKit';
 import type { Lining } from './roomWalls';
 
 /**
- * Bilder an den Wänden der Räume: Plakate von RAUSCHEN, RAVEN und AEGIS, die Abmachung, Porträts der Leute von SIGNAL BAY
+ * Bilder an den Wänden der Räume: Plakate von STATIC, KRAWALL und DEAD AIR, THE DEAL, Porträts der Leute von SIGNAL BAY
  * und gerahmte Reiseplakate mit Aufnahmen der anderen Karten. Alles im Spiel gezeichnet, dazu die vorhandenen Bilder aus
  * assets/art und assets/cast – keine zusätzlichen Dateien. Nur Optik, höchstens 3 cm vor der Wand.
  * - `planArt` ist rein und deterministisch (test/wallArt.test.ts), `ArtMesh` zeichnet Bilder und Rahmen.
@@ -282,7 +283,7 @@ function bars(g: CanvasRenderingContext2D, x: number, y: number, s: number, a: s
 
 type Draw = (g: CanvasRenderingContext2D) => void;
 const POSTERS: Draw[] = [
-  // RAUSCHEN: Sendeturm mit Wellen
+  // STATIC: Sendeturm mit Wellen
   (g) => {
     g.fillStyle = '#0d1420';
     g.fillRect(0, 0, CW, CH);
@@ -315,71 +316,70 @@ const POSTERS: Draw[] = [
     g.fill();
     g.textAlign = 'center';
     g.fillStyle = '#f2ead8';
-    fit(g, 900, 'RAUSCHEN', CW - 70, 110);
-    g.fillText('RAUSCHEN', CW / 2, 545);
+    fit(g, 900, 'STATIC', CW - 70, 118);
+    g.fillText('STATIC', CW / 2, 562);
     g.fillStyle = RAVEN;
     g.font = `900 74px ${FONT}`;
-    g.fillText(WORLD.freq, CW / 2, 620);
+    g.fillText(WORLD.freq, CW / 2, 632);
     g.fillStyle = '#f2ead8';
     g.font = `600 24px ${FONT}`;
-    g.fillText('Sendet seit elf Jahren. Ohne Aufsicht.', CW / 2, 672);
+    g.fillText('Eleven years on air. No supervision.', CW / 2, 678);
   },
-  // RAVEN
+  // KRAWALL: die Welle schlägt über das Blatt hinaus
   (g) => {
     g.fillStyle = RAVEN;
     g.fillRect(0, 0, CW, CH);
-    g.fillStyle = '#17110d';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(CW, 0);
-    g.lineTo(CW, 190);
-    g.lineTo(0, 330);
-    g.fill();
-    bars(g, 60, 66, 130, RAVEN, '#ffe7d4');
-    g.fillStyle = '#17110d';
-    g.textAlign = 'left';
-    for (const [i, t] of ['DAS', 'SIGNAL', 'GEHÖRT', 'ALLEN.'].entries()) {
-      fit(g, 900, t, CW - 80, 92);
-      g.fillText(t, 40, 398 + i * 84);
+    g.lineJoin = 'miter';
+    g.miterLimit = 20;
+    for (const [w, c, k] of [
+      [46, '#17110d', 1],
+      [13, '#ffe7d4', 0.94],
+    ] as const) {
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      wave(g, KRAWALL_WAVE, -30, 212, CW + 60, 205 * k);
     }
-    g.font = `700 22px ${FONT}`;
+    g.fillStyle = '#17110d';
+    g.fillRect(0, 436, CW, CH);
+    g.textAlign = 'center';
+    g.fillStyle = RAVEN;
+    fit(g, 900, 'KRAWALL', CW - 56, 150);
+    g.fillText('KRAWALL', CW / 2, 566);
     g.fillStyle = '#ffe7d4';
-    g.fillText('RAVEN', 330, 150);
+    fit(g, 800, 'TURN IT UP.', CW - 200, 52);
+    g.fillText('TURN IT UP.', CW / 2, 634);
+    g.font = `600 22px ${FONT}`;
+    g.fillText('Das Signal gehört allen.', CW / 2, 680);
   },
-  // AEGIS
+  // DEAD AIR: eine gerade Linie auf leerem Schirm
   (g) => {
-    g.fillStyle = '#0c2333';
+    g.fillStyle = '#0b1a25';
     g.fillRect(0, 0, CW, CH);
-    g.strokeStyle = AEGIS;
-    for (let i = 0; i < 6; i++) {
-      g.globalAlpha = 1 - i * 0.14;
-      g.lineWidth = 12 - i * 1.4;
-      const s = 70 + i * 34;
+    g.strokeStyle = 'rgba(25,211,255,.13)';
+    g.lineWidth = 1.5;
+    for (let i = 0; i < 15; i++) {
       g.beginPath();
-      g.moveTo(CW / 2 - s, 220 - s * 0.7);
-      g.lineTo(CW / 2, 220 - s);
-      g.lineTo(CW / 2 + s, 220 - s * 0.7);
-      g.lineTo(CW / 2 + s * 0.85, 220 + s * 0.35);
-      g.lineTo(CW / 2, 220 + s);
-      g.lineTo(CW / 2 - s * 0.85, 220 + s * 0.35);
-      g.closePath();
+      g.moveTo(0, 26 + i * 28);
+      g.lineTo(CW, 26 + i * 28);
+      g.moveTo(16 + i * 34, 26);
+      g.lineTo(16 + i * 34, 418);
       g.stroke();
     }
-    g.globalAlpha = 1;
-    g.fillStyle = '#0c2333';
-    g.fillRect(0, 462, CW, CH);
+    g.strokeStyle = AEGIS;
+    g.lineWidth = 9;
+    wave(g, DEAD_AIR_WAVE, -10, 222, CW + 20, 150);
     g.fillStyle = '#e9f6fb';
     g.textAlign = 'center';
-    fit(g, 900, 'ORDNUNG IST', CW - 70, 80);
-    g.fillText('ORDNUNG IST', CW / 2, 548);
+    fit(g, 900, 'DEAD AIR', CW - 56, 150);
+    g.fillText('DEAD AIR', CW / 2, 560);
     g.fillStyle = AEGIS;
-    fit(g, 900, 'KEIN LÄRM.', CW - 70, 90);
-    g.fillText('KEIN LÄRM.', CW / 2, 632);
-    g.fillStyle = '#e9f6fb';
-    g.font = `700 22px ${FONT}`;
-    g.fillText('AEGIS', CW / 2, 682);
+    fit(g, 800, 'SILENCE KEEPS US ALIVE.', CW - 80, 52);
+    g.fillText('SILENCE KEEPS US ALIVE.', CW / 2, 622);
+    g.fillStyle = '#9db7c4';
+    g.font = `600 22px ${FONT}`;
+    g.fillText('Psst.', CW / 2, 672);
   },
-  // Die Abmachung
+  // THE DEAL
   (g) => {
     g.fillStyle = '#efe5cd';
     g.fillRect(0, 0, CW, CH);
@@ -389,9 +389,9 @@ const POSTERS: Draw[] = [
     g.fillStyle = '#26211a';
     g.textAlign = 'center';
     g.font = `700 26px ${FONT}`;
-    g.fillText('SIGNAL BAY', CW / 2, 86);
-    fit(g, 900, 'DIE ABMACHUNG', CW - 100, 80);
-    g.fillText('DIE ABMACHUNG', CW / 2, 150);
+    g.fillText('SIGNAL BAY', CW / 2, 76);
+    fit(g, 900, 'THE DEAL', CW - 100, 84);
+    g.fillText('THE DEAL', CW / 2, 156);
     bars(g, CW / 2 - 44, 178, 62, RAVEN, '#0a8fb0');
     g.textAlign = 'left';
     let y = 312;

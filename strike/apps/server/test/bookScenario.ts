@@ -3,7 +3,7 @@ import { nightStats, rungOf, SHIFT, type CurfewResult, type FileTally, type Shif
 import { bookEdit, type Settle } from '../src/books';
 import type { Store } from '../src/store';
 
-/** Akte und Fortschritt in SPERRSTUNDE und LETZTE SCHICHT: läuft gegen den Speicher im RAM und gegen PostgreSQL */
+/** Akte und Fortschritt in CURFEW und LAST SHIFT: läuft gegen den Speicher im RAM und gegen PostgreSQL */
 export async function bookScenario(store: Store, tag: string) {
   const u = await store.createUser(`Nacht${tag}`, null, true);
   const first = await store.books(u.id);

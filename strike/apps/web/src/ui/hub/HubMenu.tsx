@@ -11,12 +11,14 @@ import { cssColor } from './HubHud';
 import { curfewStation } from './GateScreen';
 
 /** Schnellwahl in sinnvoller Reihenfolge; alles hier steht auch als Ort auf der Insel */
+/** Stationsschilder stehen in Großbuchstaben, in der Liste nur die Anfangsbuchstaben groß */
+const titleCase = (n: string) => n.toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
 const GROUPS: { name: string; ids: string[] }[] = [
-  { name: 'Spielen', ids: ['blacktide', 'curfew', 'ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
-  { name: 'Ausrüstung', ids: ['weapons', 'cases', 'outfit'] },
-  { name: 'Treffen und Ansehen', ids: ['friends', 'leaderboard', 'profile', 'stats', 'replays', 'info'] },
+  { name: 'Play', ids: ['blacktide', 'curfew', 'ranked', 'unranked', 'ze_outbreak', 'training', 'tutorial', 'nades'] },
+  { name: 'Gear', ids: ['weapons', 'cases', 'outfit'] },
+  { name: 'Social', ids: ['friends', 'leaderboard', 'profile', 'stats', 'replays', 'info'] },
 ];
-const LABEL: Record<string, string> = { blacktide: 'Letzte Schicht (neu)', curfew: 'Sperrstunde', ranked: 'Ranked 5v5', unranked: 'Unranked und gegen Bots', ze_outbreak: 'Zombie Escape', weapons: 'Waffen', cases: 'Kisten', outfit: 'Kleidung und Handschuhe', friends: 'Mit Freunden', info: 'Auskunft' };
+const LABEL: Record<string, string> = { blacktide: 'Last Shift', curfew: 'Curfew', ranked: 'Ranked 5v5', unranked: 'Unranked & Bots', ze_outbreak: 'Zombie Escape', weapons: 'Armory', cases: 'Depot', outfit: 'Atelier', friends: 'Squad Up', info: 'Info Desk' };
 
 /** Inselkarte: Klick auf einen Ort bringt einen hin; die Liste daneben öffnet ihn sofort */
 export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; onOpen: (s: HubStation) => void; onQuit: () => void }) {
@@ -44,7 +46,7 @@ export function HubMenu({ game, nav, onOpen, onQuit }: { game: Game; nav: Nav; o
                 return (
                   s && (
                     <button key={id} className="hub-q" style={{ ['--c' as string]: cssColor(s.color) }} onClick={() => onOpen(s)} title={s.hint} data-testid={`quick-${id}`}>
-                      {LABEL[id] ?? s.name}
+                      {LABEL[id] ?? titleCase(s.name)}
                     </button>
                   )
                 );

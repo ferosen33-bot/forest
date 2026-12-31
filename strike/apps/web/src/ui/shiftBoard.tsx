@@ -6,7 +6,7 @@ import { LevelBar } from './night';
 import { tagColor, UpgradeIcon } from './upgradeIcon';
 import { TokenIcon } from './vault/Vault';
 
-/** LETZTE SCHICHT zwischen den Läufen: Schichtstufe, Ruf, Sammlung; das Buch des Kontos oder dieses Geräts (../books.ts) */
+/** LAST SHIFT zwischen den Läufen: Schichtstufe, Ruf, Sammlung; das Buch des Kontos oder dieses Geräts (../books.ts) */
 
 /** Stufenwahl: Jede gewonnene Schicht öffnet die nächste. Mit anderen (`room`) wählt nur einer für alle */
 export function TierPick({ room }: { room?: { tier: number; pick?: (t: number) => void } }) {
@@ -83,7 +83,7 @@ export function ShiftRules() {
     ['Ruhige See oder Sturm', 'Vor den meisten Wellen stimmt ihr ab. Ein Sturm macht die Welle gefährlicher und bringt vier bessere Karten und mehr Geld.'],
     ['Einsätze', `Mitten in der Welle ruft die Insel um Hilfe: Lauf hin und halte E. Das hilft sofort und bringt eine Karte mehr.`],
     ['Wer fällt, liegt erst einmal', `Kollegen können ${SHIFT.revive.bleed} Sekunden lang aufhelfen (E halten). Liegen alle vier, ist die Schicht vorbei.`],
-    ['Boss in Welle 5 und 10', 'Der Vorarbeiter stürmt los und schlägt auf das Deck. Am Ende greifen Fangarme aus der Tiefe nach der Insel.'],
+    ['Boss in Welle 5 und 10', 'The Foreman stürmt los und schlägt auf das Deck. Am Ende greifen Fangarme aus der Tiefe nach der Insel.'],
     ['Rettung', `Danach habt ihr ${SHIFT.evac} Sekunden bis zum Hubschrauberdeck.`],
   ];
   return (

@@ -7,7 +7,7 @@ import { fmtTime } from '../common';
 import { LootPic, LootTile, ToolIcon } from '../loot';
 import { useTicker, waiting } from './Hud';
 
-const STAGES = ['Ausrüsten', 'Einstieg', 'Stromausfall', 'Letzter Zug', 'Abfahrt'];
+const STAGES = ['Loadout', 'Break-In', 'Blackout', 'Last Train', 'Departure'];
 
 /** Trupps, Abschnitt, Restzeit und was gerade zählt */
 export function CurfewBar({ game }: { game: Game }) {
@@ -81,7 +81,7 @@ export function CurfewNight({ game }: { game: Game }) {
       <span style={{ color: SQUADS[me.squad].color }}>
         Euer Trupp <b data-testid="curfew-sum">{sum}</b>
       </span>
-      {me.power > 0 && <span className="cf-power">Notstrom {me.power} s</span>}
+      {me.power > 0 && <span className="cf-power">Emergency Power {me.power} s</span>}
     </div>
   );
 }
@@ -164,7 +164,7 @@ export function CurfewPack({ game }: { game: Game }) {
             </i>
           );
         })}
-        {eye && <em>Du trägst das Nachtauge: Alle sehen, wo du bist</em>}
+        {eye && <em>Du trägst das Night Eye: Alle sehen, wo du bist</em>}
         {full && !eye && <em>Voll: Das Wertvollste bleibt, der Rest fällt heraus</em>}
       </div>
       <div className="cf-worth">
@@ -175,7 +175,7 @@ export function CurfewPack({ game }: { game: Game }) {
   );
 }
 
-const FROM = ['Lagerkiste', 'Tresor', 'Haupttresor', 'Zug', 'Haupttresor', 'Abwurf', 'Mit der Rohrpost gesichert', 'Gefunden'];
+const FROM = ['Crate', 'Safe', 'Vault', 'Zug', 'Vault', 'Supply Drop', 'Mit der Tube Mail gesichert', 'Gefunden'];
 /** So lange bleibt eine Fundkarte stehen (s), je seltener, desto länger */
 const stay = (items: number[]) => 2.6 + bestTier(items) * 0.55;
 
@@ -218,8 +218,8 @@ export function CurfewCenter({ game }: { game: Game }) {
   const [kind, prog, at] = u ?? [0, 0, 0];
   const box = kind < 3 ? BOXES[kind as 0 | 1 | 2] : null;
   const drilling = alive && !!box && !!cf.chk;
-  const label = !u ? '' : box ? `${box.name} aufbohren` : kind === 4 ? 'Haupttresor – öffnet erst bei Stromausfall' : kind === 5 ? 'Abwurf aufbrechen' : kind === 6 ? 'Rohrpost: bestes Stück sofort sichern' : cf.free ? 'Einsteigen' : 'Zug ist voll';
-  const hint = !u || kind === 4 || (kind === 3 && !cf.free) ? '' : kind === 3 ? 'Halten. Die Beute im Rucksack ist dann sicher.' : kind === 5 ? 'Halten. Drei Stücke, episch oder besser.' : kind === 6 ? 'Halten. Geht einmal je Nacht und ist gut zu hören.' : cf.tip === at ? 'Hier liegt etwas Legendäres' : `${box!.loot} Stücke · höchstens ${box!.time} s · laut`;
+  const label = !u ? '' : box ? `${box.name} aufbohren` : kind === 4 ? 'Vault – öffnet erst beim Blackout' : kind === 5 ? 'Supply Drop aufbrechen' : kind === 6 ? 'Tube Mail: bestes Stück sofort sichern' : cf.free ? 'Einsteigen' : 'Zug ist voll';
+  const hint = !u || kind === 4 || (kind === 3 && !cf.free) ? '' : kind === 3 ? 'Halten. Die Beute im Rucksack ist dann sicher.' : kind === 5 ? 'Halten. Drei Stücke, Epic oder besser.' : kind === 6 ? 'Halten. Geht einmal je Nacht und ist gut zu hören.' : cf.tip === at ? 'Hier liegt etwas Legendary' : `${box!.loot} Stücke · höchstens ${box!.time} s · laut`;
   return (
     <>
       {drilling && <DrillRing game={game} kind={kind as 0 | 1 | 2} />}
@@ -331,7 +331,7 @@ function DrillRing({ game, kind }: { game: Game; kind: 0 | 1 | 2 }) {
 }
 
 type MarkKind = 'tip' | 'drop' | 'alarm' | 'boss' | 'eye' | 'man' | 'inf' | 'box';
-const MARK_TEXT: Record<MarkKind, string> = { tip: 'Legendär', drop: 'Abwurf', alarm: 'Alarm-Tresor', boss: 'Nachtwächter', eye: 'Nachtauge', man: '', inf: '', box: '' };
+const MARK_TEXT: Record<MarkKind, string> = { tip: 'Legendary', drop: 'Supply Drop', alarm: 'Alarm Vault', boss: 'Watchman', eye: 'Night Eye', man: '', inf: '', box: '' };
 const POOL = 26;
 
 /** Marker im Raum: der wartende Zug, Ereignisse, das Nachtauge, Sonar und, für Infizierte, Lärm. Läuft an React vorbei, weil sie jedem Bild folgen. */

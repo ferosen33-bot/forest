@@ -14,7 +14,7 @@ export interface Lore {
   clue?: true;
 }
 /** RAUSCHEN ist keine Figur, erzählt aber mit */
-export const NARRATOR = { id: 'rauschen', name: 'RAUSCHEN', color: '#ff7a1a' } as const;
+export const NARRATOR = { id: 'rauschen', name: 'STATIC', color: '#ff7a1a' } as const;
 export const teller = (id: string) => (id === NARRATOR.id ? NARRATOR : PERSON[id]);
 
 const L = (who: string, text: string, clue?: true): Lore => (clue ? { who, text, clue } : { who, text });
@@ -24,7 +24,7 @@ export const LORE: Record<string, Lore> = {
   urban: L('amboss', 'Das erste Muster, das ich nach dem Stillen Tag gemischt habe. Drei Dosen Grau, mehr war nicht da. Es sieht aus wie die Stadt an dem Morgen danach.'),
   desert: L('elster', 'Farbe aus einem Container auf DUSTFRONT. Auf der Rechnung stand ‚Fassadenanstrich, Kindergarten‘. Ich hab eine Dose zurückgebracht. Eine.'),
   arctic: L('polar', 'Weiß auf Weiß. Ich hab mal vier Stunden nach so einer gesucht. Sie lag in meiner Hand.'),
-  carbon: L('wespe', 'Wiegt nichts! Also fast nichts! Amboss sagt, es sind sechs Gramm weniger. SECHS GRAMM!'),
+  carbon: L('wespe', 'Wiegt nichts! Also fast nichts! Anvil sagt, es sind sechs Gramm weniger. SECHS GRAMM!'),
   signal: L('antenne', 'Die Bahnen darauf sind kein Muster. Das ist der Schaltplan von meinem ersten Empfänger. Die Kuchengabel ist unten links.'),
   tiger: L('wespe', 'Streifen machen schneller. Das ist wissenschaftlich bewiesen. Von mir. Gerade eben.'),
   oxide: L('kutter', 'So sieht Kupfer nach elf Jahren Salzluft aus. Ich auch, sagt Polar.'),
@@ -88,11 +88,11 @@ export const LORE: Record<string, Lore> = {
   p_halftone: L('prisma', 'Die letzte Zeitung. Abendausgabe vom Dienstag. Gedruckt wurde sie um 13:50. Darin steht, dass morgen schönes Wetter wird. Das stimmte.'),
   o_seigaiha: L('kutter', 'Hat mir die Näherin gemacht. ‚Für einen, der die See mag.‘ Ich mag die See nich. Wir haben nur dasselbe Auto.'),
   p_graffiti: L('antenne', 'Das ist die Wand hinter dem Sender! Alle durften einmal sprühen. Bollwerk hat einen Punkt gemacht. Er hat zwei Stunden dafür gebraucht.'),
-  g_weave: L('wespe', 'Leuchten im Dunkeln! Dann sieht man, wie schnell meine Hände sind! Uhu sagt, das ist der Fehler daran! Egal!'),
+  g_weave: L('wespe', 'Leuchten im Dunkeln! Dann sieht man, wie schnell meine Hände sind! Nightjar sagt, das ist der Fehler daran! Egal!'),
   o_weave: L('rune', 'Der Faden glimmt, solange man warm ist. Ich hab ihn für den Winter genäht. Für einen, den man wiederfinden soll.'),
   p_nebula: L('uhu', 'Seit die Lichter aus sind, sieht man von hier aus alles. Ich hab mir einen Nebel ausgesucht und gebe ihm jede Nacht einen Namen. Er hat schon viertausend.'),
   p_emerald: L('prisma', 'Dieses Licht ist vor sechstausend Jahren losgeflogen. Es ist an einem Dienstag um 14:07 angekommen. Niemand hat hingesehen. Ich habe nachgetragen, dass es da war.'),
-  g_nebula: L('polar', 'Kalte Hände, warme Sterne. Hab ich mal so gesagt. Hat Antenne im Radio wiederholt. Jetzt steht es auf einer Tasse.'),
+  g_nebula: L('polar', 'Kalte Hände, warme Sterne. Hab ich mal so gesagt. Hat Reverb im Radio wiederholt. Jetzt steht es auf einer Tasse.'),
   p_prisma: L('prisma', 'Spiegel aus dem Leuchtturm. Er hat am Stillen Tag weitergeblinkt, drei Mal kurz, drei Mal lang, drei Mal kurz. Es war kein Mensch im Turm.', true),
 
   // ---------------------------------------------------------------- Quarantänekiste
@@ -100,13 +100,13 @@ export const LORE: Record<string, Lore> = {
   p_nylon: L('hydrant', 'Gewebeband. Einmal rum, zweimal rum, hält. Hab damit schon Leitern geflickt, Schläuche und einen Kollegen.'),
   g_hazard: L('kamin', 'Das Gelb brennt bei zweihundertachtzig Grad, das Schwarz bei dreihundertzehn. Woher ich das weiß? Schau dir die Finger an.'),
   o_nylon: L('hydrant', 'Dienstkleidung. Taschen für alles. In der linken lag ein Zettel: ‚Bin gleich zurück.‘ Ich hab ihn dringelassen.'),
-  p_twill: L('wespe', 'Kupfer, damit es edel aussieht! Karbon, damit es schnell ist! Ich hab gesagt: nur Karbon! Amboss hat gesagt: raus!'),
+  p_twill: L('wespe', 'Kupfer, damit es edel aussieht! Karbon, damit es schnell ist! Ich hab gesagt: nur Karbon! Anvil hat gesagt: raus!'),
   p_serpent: L('bollwerk', 'Schlange im Terrarium. Schläft auf Klaus. Klaus hat nichts dagegen.'),
   p_coral: L('rune', 'Rot auf Schwarz: harmlos. Rot auf Gelb: nicht mehr. Oder war es umgekehrt? Siehst du. Genau so fühlt sich die andere Seite, wenn du kommst.'),
   o_hazard: L('hydrant', 'Absperrband hält niemanden auf. Es sagt nur: Jemand war hier und hat sich Gedanken gemacht. Das reicht oft.'),
   p_frost: L('polar', 'Am Fenster der Station ist jeden Morgen dieselbe Eisblume gewachsen. Ich hab sie weggekratzt. Am nächsten Tag war sie wieder da. Sie sah aus wie ein Ohr.', true),
   p_kintsugi: L('rune', 'Man klebt es mit Gold, damit man die Stelle sieht. Nur Feiglinge verstecken einen Bruch.'),
-  g_magma: L('kamin', 'Innen Asbest, außen Angeberei. Amboss hat gesagt, das darf man nicht mehr verkaufen. Tu ich ja nicht. Die lagen in einer Kiste.'),
+  g_magma: L('kamin', 'Innen Asbest, außen Angeberei. Anvil hat gesagt, das darf man nicht mehr verkaufen. Tu ich ja nicht. Die lagen in einer Kiste.'),
   p_magma: L('kamin', 'Unter jeder Kruste ist es noch warm. Gilt für Lava, für Brot und für Bollwerk.'),
   p_bluefire: L('kamin', 'Blaue Flammen sind die heißesten. Und die leisesten. Rot ist nur für die Leute.'),
   p_redstorm: L('kutter', 'Rote Blitze, drei Nächte lang, genau über BLACKTIDE. War die Woche vorm Stillen Tag. Hat keiner aufgeschrieben. Nur ich, aufm Bierdeckel.', true),
@@ -139,12 +139,12 @@ export const LORE: Record<string, Lore> = {
   o_tartan: L('polar', 'Wolle vom alten Schäfer. Kratzt. Hält aber warm, auch wenn sie nass ist. Wie er.'),
   p_contour: L('prisma', 'Die Linien sind Lautstärke, nicht Höhe. Gemessen an der Station WHITEOUT, eine Minute lang. Es war niemand dort, der hätte sprechen können.', true),
   p_pour: L('rune', 'Man kippt und lässt los. Das Loslassen ist der schwere Teil.'),
-  g_forged: L('amboss', 'Passt sich der Hand an. Nach einer Woche passt er nur noch dir. Verleihen zwecklos. Klauen auch, Elster.'),
+  g_forged: L('amboss', 'Passt sich der Hand an. Nach einer Woche passt er nur noch dir. Verleihen zwecklos. Klauen auch, Magpie.'),
   o_splinter: L('uhu', 'Darin hab ich mich mal selbst im Spiegel nicht gefunden. Es war aber auch kein Spiegel. Es war ein Fenster.'),
   p_clockwork: L('amboss', 'Das Werk läuft. Halt sie still, dann hörst du es. Es geht elf Jahre nach. Ich stell es nicht vor. Einer muss sich ja erinnern.'),
   p_flames: L('kamin', 'Flammen auf eine Waffe malen. Mein Traum mit sechzehn. Jetzt bin ich fünfzig und finde es immer noch das Beste, was es gibt.'),
-  p_coldflame: L('polar', 'Kamin sagt, das geht nicht. Feuer ist nicht kalt. Der war noch nie im August auf WHITEOUT.'),
-  g_lightning: L('antenne', 'Wer die trägt, darf nicht ans Mischpult. Nicht noch mal. Zwei Stunden Stille. ZWEI STUNDEN. RAUSCHEN hat geschrien. Ich wusste nicht, dass es das kann.', true),
+  p_coldflame: L('polar', 'Soot sagt, das geht nicht. Feuer ist nicht kalt. Der war noch nie im August auf WHITEOUT.'),
+  g_lightning: L('antenne', 'Wer die trägt, darf nicht ans Mischpult. Nicht noch mal. Zwei Stunden Stille. ZWEI STUNDEN. STATIC hat geschrien. Ich wusste nicht, dass es das kann.', true),
   o_neontiger: L('uhu', 'Ein Jäger, der leuchtet. Mutig. Oder dumm. Von Weitem ist das dasselbe.'),
   p_neontiger: L('antenne', 'Vom Dach des Kinos auf NEON! Der Tiger hat noch geblinkt, als sonst alles aus war. Keiner weiß, wo sein Strom herkam.'),
   p_lightning: L('kutter', 'Hab gesehn, wie der Blitz in den Bohrturm geht un nich wieder raus. Blieb drin. Hat gebrummt. Bis einer das Kabel durchhatte.', true),

@@ -132,7 +132,7 @@ const KITS = [
 const POD_GOAL = 100;
 
 /**
- * SPERRSTUNDE: Vier Dreiertrupps steigen in dieselbe gesperrte Stadt ein und holen Beute. Dann fällt der Strom aus,
+ * CURFEW: Vier Dreiertrupps steigen in dieselbe gesperrte Stadt ein und holen Beute. Dann fällt der Strom aus,
  * Infizierte kommen und laufen dem Lärm nach. Wer stirbt, verliert seine Beute und spielt als Infizierter weiter.
  * Im letzten Zug sind sechs Plätze für zwölf Leute. Damit keine Nacht der anderen gleicht, werden Beute, Fundorte, Ereignisse
  * und die Lage der Nacht je Match ausgelost.
@@ -187,7 +187,7 @@ export class CurfewMode implements GameMode {
   private paths = 0;
 
   constructor(private readonly sim: Simulation) {
-    if (!sim.map.curfew) throw new Error(`Keine Sperrstunde auf ${sim.map.id}`);
+    if (!sim.map.curfew) throw new Error(`Kein Curfew auf ${sim.map.id}`);
     this.def = sim.map.curfew;
     this.horde = new Horde(sim);
     this.drilled = this.def.boxes.map(() => 0);
@@ -324,7 +324,7 @@ export class CurfewMode implements GameMode {
       if (p.bot && p.team === 1) p.light = true;
     }
     this.sound('blackout', { x: 0, y: 6, z: 0 });
-    this.sim.msg('Stromausfall! Die Haupttresore sind entriegelt, in einem liegt das Nachtauge. Die Infizierten laufen dem Lärm nach.', 'warn');
+    this.sim.msg('Blackout! Die Vaults sind entriegelt, in einem liegt das Night Eye. Die Infizierten laufen dem Lärm nach.', 'warn');
   }
 
   private callTrain() {
@@ -505,7 +505,7 @@ export class CurfewMode implements GameMode {
     if (!had && u.items.includes(NIGHT_EYE)) {
       u.stats.eye = 1;
       this.eye = { at: { ...p.move.pos }, id: p.id, t: this.sim.time };
-      this.sim.msg(`Trupp ${SQUADS[p.squad ?? 0].name} hat das Nachtauge! Alle sehen, wo es ist.`, 'warn');
+      this.sim.msg(`Trupp ${SQUADS[p.squad ?? 0].name} hat das Night Eye! Alle sehen, wo es ist.`, 'warn');
     }
     return all.slice(CURFEW.bag);
   }
@@ -526,7 +526,7 @@ export class CurfewMode implements GameMode {
     else this.bags.push({ id: this.nextBag++, at: { ...at }, items: [...items].sort(byWorth) });
     if (items.includes(NIGHT_EYE)) {
       this.eye = { at: { ...at }, id: 0, t: this.sim.time };
-      if (this.stage < 4) this.sim.msg('Das Nachtauge liegt am Boden!', 'warn');
+      if (this.stage < 4) this.sim.msg('Das Night Eye liegt am Boden!', 'warn');
     }
   }
 
@@ -939,18 +939,18 @@ export class CurfewMode implements GameMode {
       const i = free[this.dice(free.length, 97, this.pods.length)];
       this.pods.push({ k: i, s: 0, t: sim.tick, items: this.draw(DROP_LOOT.odds, DROP_LOOT.n, 340 + i) });
       this.act('drop', 0, def.drops[i]);
-      sim.msg('Abwurf im Anflug! Darin liegt nur Episches und Legendäres.', 'warn');
+      sim.msg('Supply Drop im Anflug! Darin liegt nur Epic und Legendary.', 'warn');
     } else if (k === 'alarm') {
       const v = def.boxes.map((_, i) => i).filter((i) => def.boxes[i].kind === 2);
       const i = v[this.dice(v.length, 98)];
       this.alarm = { i, until: now + CURFEW.alarm };
       this.act('alarm', 0, def.boxes[i].pos);
-      sim.msg(`Fehlalarm: Ein Haupttresor steht ${CURFEW.alarm} Sekunden lang offen!`, 'warn');
+      sim.msg(`Fehlalarm: Ein Vault steht ${CURFEW.alarm} Sekunden lang offen!`, 'warn');
     } else if (k === 'power') {
       this.power = [sim.tick, sim.tick + CURFEW.power.time * 64];
       this.sound('power', { x: 0, y: 6, z: 0 });
       this.act('power', 0, { x: 0, y: 6, z: 0 });
-      sim.msg(`Notstrom! ${CURFEW.power.time} Sekunden Licht: Alle sehen alles, und die Bohrer laufen doppelt so schnell.`, 'warn');
+      sim.msg(`Emergency Power! ${CURFEW.power.time} Sekunden Licht: Alle sehen alles, und die Bohrer laufen doppelt so schnell.`, 'warn');
     } else {
       const at = this.hiddenPoint(null),
         n = this.horde.add(at, 2, 1, 2);
@@ -958,7 +958,7 @@ export class CurfewMode implements GameMode {
       n.extra = true;
       this.boss = n.id;
       this.act('guard', 0, at.pos);
-      sim.msg('Der Nachtwächter ist wach. Er trägt drei Fundstücke bei sich.', 'warn');
+      sim.msg('The Watchman ist wach. Er trägt drei Fundstücke bei sich.', 'warn');
     }
   }
 
@@ -967,7 +967,7 @@ export class CurfewMode implements GameMode {
     this.drop(n.move.pos, this.draw(GUARD_LOOT.odds, GUARD_LOOT.n, 360));
     if (by) this.purse(by.id).stats.guard++;
     this.act('guard', 2, n.move.pos, by ? { p: by.id } : undefined);
-    this.sim.msg('Der Nachtwächter liegt am Boden – seine Beute auch.', 'round');
+    this.sim.msg('The Watchman liegt am Boden – seine Beute auch.', 'round');
   }
 
   /** Das Nachtauge verrät alle paar Sekunden, wo es ist */
@@ -1677,7 +1677,7 @@ export class CurfewMode implements GameMode {
   roundInfo(p: SimPlayer | null = null): RoundInfo {
     const { train } = this.def;
     const open = this.stage === 3 && !!this.train;
-    const label = ['Ausrüsten – gleich geht es los', 'Holt Beute, bevor der Strom ausfällt', 'Stromausfall – sie laufen dem Lärm nach', this.train?.[0] === 1 ? `Einsteigen! Nur ${this.maxSeats === 4 ? 'vier' : 'sechs'} Plätze` : 'Der letzte Zug fährt ein', 'Der Zug fährt ab', 'Abrechnung'][this.stage];
+    const label = ['Ausrüsten – gleich geht es los', 'Holt Beute, bevor der Strom ausfällt', 'Blackout – sie laufen dem Lärm nach', this.train?.[0] === 1 ? `Einsteigen! Nur ${this.maxSeats === 4 ? 'vier' : 'sechs'} Plätze` : 'Der letzte Zug fährt ein', 'Der Zug fährt ab', 'Abrechnung'][this.stage];
     return {
       phase: this.phase,
       timeLeft: Math.round(Math.max(0, this.stageEnd - this.sim.time) * 10) / 10,

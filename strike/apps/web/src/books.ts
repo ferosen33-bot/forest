@@ -5,7 +5,7 @@ import { shiftBook } from './shift';
 import { account, useAccount } from './ui/account';
 
 /**
- * Fortschritt in SPERRSTUNDE und LETZTE SCHICHT: Auf dem Server gehört er zum Konto und wird dort abgerechnet, gegen Bots
+ * Fortschritt in CURFEW und LAST SHIFT: Auf dem Server gehört er zum Konto und wird dort abgerechnet, gegen Bots
  * und „Mit Freunden“ gilt das Buch dieses Geräts. Anzeigen lesen über `useBooks`, welches von beiden gemeint ist.
  */
 type CrewBooks = Omit<Books, 'file'>;

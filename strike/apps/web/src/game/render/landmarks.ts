@@ -1,3 +1,4 @@
+import { DEAD_AIR_WAVE, wave } from './teamSign';
 import * as THREE from 'three';
 import { STEADY_GLOW } from './blending';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -825,7 +826,7 @@ export function windowTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Motiv der Hologramm-Tafel: Aegis-Wappen (Sechseck) mit Schriftzug – eigene Spielwelt, keine echte Marke */
+/** Motiv der Hologramm-Tafel: DEAD AIR wirbt um Ruhe – eigene Spielwelt, keine echte Marke */
 function holoAdTexture(): THREE.CanvasTexture {
   const W = 512,
     H = 690;
@@ -834,38 +835,29 @@ function holoAdTexture(): THREE.CanvasTexture {
   c.height = H;
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, W, H);
-  const hex = (cx: number, cy: number, r: number) => {
+  g.strokeStyle = 'rgba(255,255,255,0.2)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 9; i++) {
     g.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-      g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    g.closePath();
-  };
-  g.lineWidth = 14;
+    g.moveTo(52, 70 + i * 40);
+    g.lineTo(W - 52, 70 + i * 40);
+    g.moveTo(52 + i * 51, 70);
+    g.lineTo(52 + i * 51, 390);
+    g.stroke();
+  }
   g.strokeStyle = '#fff';
-  hex(W / 2, 250, 170);
-  g.stroke();
-  g.lineWidth = 6;
-  hex(W / 2, 250, 128);
-  g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.85)';
-  g.beginPath();
-  g.moveTo(W / 2, 150);
-  g.lineTo(W / 2 + 75, 320);
-  g.lineTo(W / 2 + 30, 320);
-  g.lineTo(W / 2, 250);
-  g.lineTo(W / 2 - 30, 320);
-  g.lineTo(W / 2 - 75, 320);
-  g.closePath();
-  g.fill();
-  g.font = 'bold 112px sans-serif';
+  g.lineWidth = 7;
+  g.strokeRect(52, 70, W - 104, 320);
+  g.lineWidth = 13;
+  g.lineJoin = 'round';
+  wave(g, DEAD_AIR_WAVE, 58, 230, W - 116, 150);
   g.textAlign = 'center';
   g.fillStyle = '#fff';
-  g.fillText('AEGIS', W / 2, 530);
-  g.font = '26px sans-serif';
+  g.font = 'bold 96px sans-serif';
+  g.fillText('DEAD AIR', W / 2, 520, W - 60);
+  g.font = '30px sans-serif';
   g.fillStyle = 'rgba(255,255,255,0.75)';
-  g.fillText('SICHERHEIT · RUND UM DIE UHR', W / 2, 590);
+  g.fillText('QUIET IS A SERVICE', W / 2, 582, W - 80);
   g.fillRect(60, 620, W - 120, 4);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

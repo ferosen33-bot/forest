@@ -1,6 +1,6 @@
 # PROJECT STRIKE
 
-Taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Wettrüsten, Zombie Escape, Sperrstunde, Letzte Schicht) mit autoritativem Gameserver, im Browser und als
+Taktischer Competitive-Shooter (5v5 Bombe, Deathmatch, Arms Race, Zombie Escape, Curfew, Last Shift) mit autoritativem Gameserver, im Browser und als
 Windows-Programm. Statt eines Menüs gibt es die begehbare Insel SIGNAL BAY; Kisten, Lackierungen und Kleidung verdient man durchs Spielen.
 Eigene Identität: eigene Maps, Waffen und Namen. Texturen, Himmel und Figuren-Animationen stammen aus CC0-Quellen, Geräusche aus CC0- und CC-BY-3.0-Aufnahmen, Figuren, Waffen und einige Pflanzen von Sketchfab-Autoren unter CC BY 4.0 (Namensnennung im Menü „Credits“); die vollständige Liste steht in [CREDITS.md](CREDITS.md).
 
@@ -15,7 +15,7 @@ Testplan: [`docs/TESTPLAN.md`](docs/TESTPLAN.md). Betrieb/Hosting: [`docs/DEPLOY
 ### Direkt im Claude-Artefakt (nichts installieren)
 
 Im Artefakt gibt es im Hauptmenü **„Mit Freunden“**: Einer klickt auf „Spiel hosten“, die anderen sehen das Spiel unter
-„Offene Spiele“ und klicken auf „Beitreten“. Zur Wahl stehen alle Modi, auch Sperrstunde (bis sechs Leute) und Letzte Schicht
+„Offene Spiele“ und klicken auf „Beitreten“. Zur Wahl stehen alle Modi, auch Curfew (bis sechs Leute) und Last Shift
 (bis vier). Dafür teilt der Besitzer das Artefakt über „Teilen“ mit den Freunden;
 sie brauchen ein Claude-Konto und müssen angemeldet sein (über einen öffentlichen Link ohne Anmeldung gibt es keinen
 Live-Kanal). Technik: Der Browser des Hosts führt dieselbe Simulation aus wie der Gameserver, die Daten laufen über den
@@ -68,7 +68,7 @@ npm run dev          # Gameserver (http://localhost:2567) + Vite-Client (http://
 ```
 
 Dann `http://localhost:5173` öffnen. Ohne laufenden Server funktionieren die **Offline-Modi** (Training, Granatenübung, Offline gegen
-Bots, Sperrstunde, Letzte Schicht, Deathmatch, Wettrüsten, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
+Bots, Curfew, Last Shift, Deathmatch, Arms Race, Offline Zombie Escape) – die identische Simulation läuft dann im Browser und ist im UI als „Offline“ gekennzeichnet.
 
 Mit PostgreSQL:
 
@@ -90,7 +90,7 @@ ALLOW_MEMORY_STORE=1 npm start     # ohne DB; mit DATABASE_URL entfällt ALLOW_M
 ### Offline-Testversion (ohne Gameserver)
 
 `npm run build:offline -w @strike/web` erzeugt `apps/web/dist-offline/`: eine rein statische Version mit Trainingsarena,
-Granatenübung, Offline-Bots, Sperrstunde, Letzte Schicht und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
+Granatenübung, Offline-Bots, Curfew, Last Shift und Offline-Zombie-Escape. Sie läuft unter beliebigem Pfad (relative Asset-Pfade) und braucht keinen Server.
 Online-Modi, Konten und Ranglisten sind dort ausgeblendet (nicht nur deaktiviert).
 
 ### Windows-Programm und Steam

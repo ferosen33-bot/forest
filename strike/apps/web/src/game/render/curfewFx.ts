@@ -7,7 +7,7 @@ import { text, type Ctx } from './placeInk';
 import type { PlaceKit } from './placeKit';
 
 /**
- * SPERRSTUNDE: alles, was dieser Modus auf die Karte stellt – Lagerkisten, Tresore und Haupttresore mit beweglichen Türen, Bohrgeräte,
+ * CURFEW: alles, was dieser Modus auf die Karte stellt – Lagerkisten, Tresore und Haupttresore mit beweglichen Türen, Bohrgeräte,
  * Beutel, Gleis, Tunnelportal und den letzten Zug samt Innenraum. Gleiche Teile sind Instanzen, damit die Zahl der
  * Zeichenaufrufe klein bleibt. Dazu gehört das Licht im Stromausfall (`blackout`).
  */
@@ -63,9 +63,9 @@ function signSheet() {
   c.fillStyle = '#07090b';
   c.fillRect(0, 0, 1024, 512);
   c.fillStyle = '#ffb648';
-  text(c, 'LETZTER ZUG', 512, 78, 900, 112);
+  text(c, 'LAST TRAIN', 512, 78, 900, 112);
   c.fillStyle = '#f2f5f7';
-  text(c, 'GLEIS 1 · LETZTER ZUG', 512, 262, 940, 86);
+  text(c, 'TRACK 1 · LAST TRAIN', 512, 262, 940, 86);
   c.fillStyle = '#ffb648';
   c.fillRect(0, 330, 1024, 14);
   c.fillStyle = '#ffb648';
@@ -82,9 +82,9 @@ function signSheet() {
   c.fillStyle = '#2f3940';
   c.fillRect(520, 360, 504, 150);
   c.fillStyle = '#e8edf0';
-  text(c, 'SPERRGUT', 772, 420, 440, 76);
+  text(c, 'BULKY GOODS', 772, 420, 440, 76);
   c.fillStyle = '#ffb648';
-  text(c, 'NICHT ÖFFNEN', 772, 480, 420, 34);
+  text(c, 'DO NOT OPEN', 772, 480, 420, 34);
   sheet = new THREE.CanvasTexture(cv);
   sheet.colorSpace = THREE.SRGBColorSpace;
   sheet.anisotropy = 8;

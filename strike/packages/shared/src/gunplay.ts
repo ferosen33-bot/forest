@@ -14,7 +14,7 @@ export interface HeldWeapon {
   reserve: number;
 }
 
-/** LETZTE SCHICHT: Faktoren aus Verbesserungen auf Nachladezeit, Schussabstand und Magazingröße */
+/** LAST SHIFT: Faktoren aus Verbesserungen auf Nachladezeit, Schussabstand und Magazingröße */
 export interface GunMod {
   reload: number;
   interval: number;

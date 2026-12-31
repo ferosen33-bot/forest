@@ -179,10 +179,10 @@ export const ZOMBIE = {
 /** Zufällige Runden-Mutationen im Zombie Escape (Runde 1 immer Standard). */
 export const ZE_MUTATIONS = {
   none: { label: 'Standard', desc: 'Normale Horde' },
-  sprinter: { label: 'Sprinter-Welle', desc: 'Die Horde besteht vor allem aus schnellen Sprintern' },
-  giants: { label: 'Kolosse', desc: 'Weniger, aber deutlich zähere Zombies' },
-  supply: { label: 'Nachschub', desc: 'Doppelte Munition und eine Blendgranate extra' },
-  frenzy: { label: 'Raserei', desc: 'Infizierte sind schneller, halten aber weniger aus' },
-  blackout: { label: 'Stromausfall', desc: 'Dichter Nebel – die Horde kommt aus dem Nichts' },
+  sprinter: { label: 'Sprinter Wave', desc: 'Die Horde besteht vor allem aus schnellen Sprintern' },
+  giants: { label: 'Giants', desc: 'Weniger, aber deutlich zähere Zombies' },
+  supply: { label: 'Resupply', desc: 'Doppelte Munition und eine Blendgranate extra' },
+  frenzy: { label: 'Frenzy', desc: 'Infizierte sind schneller, halten aber weniger aus' },
+  blackout: { label: 'Blackout', desc: 'Dichter Nebel – die Horde kommt aus dem Nichts' },
 } as const;
 export type ZeMutationId = keyof typeof ZE_MUTATIONS;

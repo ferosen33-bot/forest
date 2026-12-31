@@ -35,7 +35,7 @@ export const BODY = {
   range: 1.6,
 } as const;
 
-/** Zombie Escape, SPERRSTUNDE, LETZTE SCHICHT und die Basis schieben nur, alle anderen Modi blockieren */
+/** Zombie Escape, CURFEW, LAST SHIFT und die Basis schieben nur, alle anderen Modi blockieren */
 export const softBodies = (mode: ModeId) => mode === 'zombie' || mode === 'curfew' || mode === 'shift' || mode === 'hub';
 
 /** Zombies drängen Menschen nicht weg (sonst trüge die Horde sie vor sich her); umgekehrt weicht der Zombie aus. */

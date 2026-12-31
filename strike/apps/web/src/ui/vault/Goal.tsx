@@ -1,6 +1,6 @@
 import { onlineOnly, REWARD_BY_ID, rewardAt, type Career } from '@strike/shared';
 
-/** Ziel und Stand einer Freischaltung (der jeweils weitere der beiden Stände); beim Meisterschliff zählt die gezeigte Waffe */
+/** Ziel und Stand einer Freischaltung (der jeweils weitere der beiden Stände); beim Master Cut zählt die gezeigte Waffe */
 export function Goal({ id, local, server, weapon }: { id: string; local: Career; server: Career | null; weapon?: string }) {
   const r = REWARD_BY_ID[id];
   if (!r) return null;

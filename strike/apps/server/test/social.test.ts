@@ -169,7 +169,7 @@ describe('Freundesliste online', () => {
 
     expect((await api('/play', a.token, { friend: row(a, b)!.id })).body.error).toMatch(/spielt gerade nicht/);
     const mb = await play(b, { mode: 'shift' });
-    await until(() => row(a, b)?.at === 'shift' && row(a, b)?.join, 'spielt Letzte Schicht, Platz frei');
+    await until(() => row(a, b)?.at === 'shift' && row(a, b)?.join, 'spielt Last Shift, Platz frei');
     const ma = await play(a, { friend: row(a, b)!.id });
     expect(ma.roomId).toBe(mb.roomId);
     await until(() => row(b, a)?.at === 'shift', 'Ben sieht Anna im Match');

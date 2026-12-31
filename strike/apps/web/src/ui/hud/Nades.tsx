@@ -19,7 +19,7 @@ export function NadePanel({ game }: { game: Game }) {
   const { held, near, last, friend } = n;
   return (
     <div className="nades" data-testid="nades">
-      <h3>Granatenübung</h3>
+      <h3>Grenade Lab</h3>
       {held ? (
         <p>
           <WeaponIcon id={held} h={20} /> <b>{WEAPON_BY_ID[held].name}</b>

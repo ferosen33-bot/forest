@@ -5,7 +5,7 @@ import type { RigCharacter } from './rig';
 import { sacMaterial } from './shiftArms';
 
 /**
- * Was die besonderen Gegner der LETZTEN SCHICHT von gewöhnlichen Zombies unterscheidet, an die Knochen gehängt: der
+ * Was die besonderen Gegner von LAST SHIFT von gewöhnlichen Zombies unterscheidet, an die Knochen gehängt: der
  * Kehlsack des Speiers, die Zysten des Bersters, Helm und Warnweste des Vorarbeiters. So erkennt man sie im Dunkeln.
  * Maße im Modellraum (Blick nach +z, Füße bei 0).
  */

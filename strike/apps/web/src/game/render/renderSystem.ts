@@ -86,7 +86,7 @@ export class RenderSystem {
   focus = 0;
   private blackPass: BlackoutPass | null = null;
   private black: Blackout | null = null;
-  /** Stromausfall (SPERRSTUNDE; null = gibt es in diesem Modus nicht) */
+  /** Stromausfall (CURFEW; null = gibt es in diesem Modus nicht) */
   setBlackout(b: Blackout | null) {
     this.black = b;
     if (this.blackPass) this.blackPass.state = b;

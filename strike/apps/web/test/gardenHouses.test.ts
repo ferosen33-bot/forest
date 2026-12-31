@@ -88,8 +88,8 @@ describe('Gewächshäuser auf Terrarium', () => {
     for (const d of map.dynamics) w.setEnabled(d.id, false);
     const nav = new NavGrid(map, w);
     const names = (si: number) => siteRoutes(map, nav, si).map((r) => new Set(r.way.map((p) => placeName(map, p))));
-    expect(names(0).some((s) => s.has('Palmenhaus') && !s.has('Regenwald'))).toBe(true);
-    expect(names(1).some((s) => s.has('Wüstenhaus') && !s.has('Regenwald'))).toBe(true);
+    expect(names(0).some((s) => s.has('Palm House') && !s.has('Rainforest'))).toBe(true);
+    expect(names(1).some((s) => s.has('Desert House') && !s.has('Rainforest'))).toBe(true);
   });
 });
 

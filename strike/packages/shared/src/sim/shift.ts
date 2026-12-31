@@ -2,7 +2,7 @@ import { hash32, type Vec3 } from '../math';
 import type { SpawnPoint } from '../world/types';
 
 /**
- * LETZTE SCHICHT: Zahlen und gemeinsame Rechnungen des Modus (Zeiten in s, Strecken in m). Server, Bots und Darstellung
+ * LAST SHIFT: Zahlen und gemeinsame Rechnungen des Modus (Zeiten in s, Strecken in m). Server, Bots und Darstellung
  * lesen dieselben Werte; die Regeln stehen in sim/modes/ShiftMode.ts.
  */
 export const SHIFT = {
@@ -61,9 +61,9 @@ export const CELLAR_SHUT = -4.1;
 
 export type UpTag = 'kugel' | 'feuer' | 'strom' | 'spreng' | 'leben' | 'geraet';
 export type Rarity = 0 | 1 | 2;
-export const TAG_NAMES: Record<UpTag, string> = { kugel: 'Kugel', feuer: 'Feuer', strom: 'Strom', spreng: 'Sprengung', leben: 'Leben', geraet: 'Gerät' };
+export const TAG_NAMES: Record<UpTag, string> = { kugel: 'Bullet', feuer: 'Fire', strom: 'Volt', spreng: 'Blast', leben: 'Life', geraet: 'Gear' };
 export const TAG_COLOR: Record<UpTag, number> = { kugel: 0xffc24a, feuer: 0xff6a2a, strom: 0x59d8ff, spreng: 0xff4d5e, leben: 0x6fe08a, geraet: 0xb9c4cf };
-export const RARITY_NAMES = ['Gewöhnlich', 'Selten', 'Legendär'] as const;
+export const RARITY_NAMES = ['Common', 'Rare', 'Legendary'] as const;
 /** Ab drei Stufen einer Sorte wirkt ihr Satz */
 export const SET_AT = 3;
 export const SET_BONUS: Record<UpTag, string> = {
@@ -120,37 +120,37 @@ export const V = {
 } as const;
 
 export const UPGRADES: readonly Upgrade[] = [
-  U('ricochet', 'Querschläger', 'kugel', 0, 3, (n) => `Kugeln springen auf ${n === 1 ? 'einen weiteren Gegner' : `${n} weitere Gegner`} über (45 % Schaden)`),
-  U('pierce', 'Durchschlag', 'kugel', 0, 2, (n) => `Kugeln gehen durch ${n === 1 ? 'einen Gegner' : `${n} Gegner`} hindurch`),
-  U('crit', 'Ruhige Hand', 'kugel', 0, 3, (n) => `Kopftreffer machen ${pct(V.crit(n))} mehr Schaden`),
-  U('close', 'Rohr an Rohr', 'kugel', 0, 3, (n) => `${pct(V.close(n))} mehr Schaden unter 7 m`),
-  U('far', 'Ausguck', 'kugel', 0, 3, (n) => `${pct(V.far(n))} mehr Schaden über 14 m`),
-  U('execute', 'Gnadenschuss', 'kugel', 1, 2, (n) => `Gegner unter ${pct(V.execute(n))} Leben fallen sofort`),
-  U('double', 'Vierter Schlag', 'kugel', 2, 1, () => 'Jeder vierte Treffer zählt vierfach'),
-  U('tracer', 'Leuchtspur', 'feuer', 0, 3, (n) => (n >= 3 ? 'Jede Kugel setzt in Brand' : `Das letzte ${n === 1 ? 'Drittel' : 'Stück (60 %)'} des Magazins setzt in Brand`)),
-  U('hotter', 'Weißglut', 'feuer', 0, 3, (n) => `Feuer brennt ${pct(V.hotter(n) - 1)} stärker`),
-  U('oil', 'Ölfilm', 'feuer', 1, 1, () => 'Wer brennend stirbt, geht in Flammen auf und verbrennt alles ringsum'),
-  U('phoenix', 'Fackelturm', 'feuer', 2, 1, () => 'Nachladen stößt einen Feuerring aus'),
-  U('chain', 'Kettenblitz', 'strom', 1, 3, (n) => `Jeder ${V.chain(n).every}. Treffer schleudert einen Blitz auf ${V.chain(n).targets} Gegner`),
-  U('numb', 'Kriechstrom', 'strom', 0, 3, (n) => `Treffer bremsen Gegner um ${pct(V.numb(n))}`),
-  U('fence', 'Weidezaun', 'strom', 1, 1, () => 'Wer dich schlägt, bekommt einen Stromschlag'),
-  U('storm', 'Sturmrufer', 'strom', 2, 1, () => 'Alle paar Sekunden trifft ein Blitz den stärksten Gegner in der Nähe'),
-  U('boom', 'Sprengkopf', 'spreng', 1, 2, (n) => `Kopftreffer, die töten, explodieren${n > 1 ? ' doppelt so stark' : ''}`),
-  U('nades', 'Volle Taschen', 'spreng', 0, 2, (n) => `Granaten ${pct(V.nades(n) - 1)} stärker, dazu ${n === 1 ? 'eine' : 'zwei'} nach jeder Welle`),
-  U('shock', 'Druckwelle', 'spreng', 1, 1, () => 'Unter 40 Leben schleudert ein Knall alles um dich weg'),
-  U('spark', 'Kettenreaktion', 'spreng', 2, 1, () => 'Jeder dritte getötete Gegner explodiert'),
-  U('leech', 'Blutzoll', 'leben', 1, 2, (n) => `Jeder Abschuss heilt ${V.leech(n)} Leben`),
-  U('hide', 'Dickes Fell', 'leben', 0, 3, (n) => `${V.hide(n)} mehr Leben`),
-  U('regen', 'Zähigkeit', 'leben', 0, 3, (n) => `Nach 4 s ohne Treffer ${V.regen(n)} Leben je Sekunde`),
-  U('vest', 'Schwimmweste', 'leben', 0, 2, (n) => `${V.vest(n)} Rüstung zu jeder Welle`),
-  U('again', 'Zweite Luft', 'leben', 2, 1, () => 'Einmal stehst du von selbst wieder auf'),
-  U('reload', 'Schnelle Hände', 'geraet', 0, 3, (n) => `Nachladen dauert ${pct(1 - V.reload(n))} weniger`),
-  U('mag', 'Großes Magazin', 'geraet', 0, 3, (n) => `${pct(V.mag(n) - 1)} mehr Patronen im Magazin`),
-  U('rate', 'Heißlauf', 'geraet', 1, 2, (n) => `${pct(0.13 * n)} höhere Feuerrate`),
-  U('legs', 'Seebeine', 'geraet', 0, 3, (n) => `${pct(V.legs(n))} schneller, auch im Wasser`),
-  U('money', 'Gefahrenzulage', 'geraet', 0, 2, (n) => `${pct(V.money(n))} mehr Geld`),
-  U('refund', 'Nachschub', 'geraet', 1, 2, (n) => `Jeder Abschuss steckt ${V.refund(n)} Patronen ins Magazin`),
-  U('drone', 'Drohne', 'geraet', 2, 1, () => 'Eine Drohne fliegt mit und schießt auf alles in der Nähe'),
+  U('ricochet', 'Ricochet', 'kugel', 0, 3, (n) => `Kugeln springen auf ${n === 1 ? 'einen weiteren Gegner' : `${n} weitere Gegner`} über (45 % Schaden)`),
+  U('pierce', 'Pierce', 'kugel', 0, 2, (n) => `Kugeln gehen durch ${n === 1 ? 'einen Gegner' : `${n} Gegner`} hindurch`),
+  U('crit', 'Steady Hand', 'kugel', 0, 3, (n) => `Kopftreffer machen ${pct(V.crit(n))} mehr Schaden`),
+  U('close', 'Point Blank', 'kugel', 0, 3, (n) => `${pct(V.close(n))} mehr Schaden unter 7 m`),
+  U('far', 'Long Watch', 'kugel', 0, 3, (n) => `${pct(V.far(n))} mehr Schaden über 14 m`),
+  U('execute', 'Mercy Kill', 'kugel', 1, 2, (n) => `Gegner unter ${pct(V.execute(n))} Leben fallen sofort`),
+  U('double', 'Fourth Strike', 'kugel', 2, 1, () => 'Jeder vierte Treffer zählt vierfach'),
+  U('tracer', 'Tracer Rounds', 'feuer', 0, 3, (n) => (n >= 3 ? 'Jede Kugel setzt in Brand' : `Das letzte ${n === 1 ? 'Drittel' : 'Stück (60 %)'} des Magazins setzt in Brand`)),
+  U('hotter', 'White Heat', 'feuer', 0, 3, (n) => `Feuer brennt ${pct(V.hotter(n) - 1)} stärker`),
+  U('oil', 'Oil Slick', 'feuer', 1, 1, () => 'Wer brennend stirbt, geht in Flammen auf und verbrennt alles ringsum'),
+  U('phoenix', 'Flare Stack', 'feuer', 2, 1, () => 'Nachladen stößt einen Feuerring aus'),
+  U('chain', 'Chain Lightning', 'strom', 1, 3, (n) => `Jeder ${V.chain(n).every}. Treffer schleudert einen Blitz auf ${V.chain(n).targets} Gegner`),
+  U('numb', 'Live Wire', 'strom', 0, 3, (n) => `Treffer bremsen Gegner um ${pct(V.numb(n))}`),
+  U('fence', 'Electric Fence', 'strom', 1, 1, () => 'Wer dich schlägt, bekommt einen Stromschlag'),
+  U('storm', 'Stormcaller', 'strom', 2, 1, () => 'Alle paar Sekunden trifft ein Blitz den stärksten Gegner in der Nähe'),
+  U('boom', 'Warhead', 'spreng', 1, 2, (n) => `Kopftreffer, die töten, explodieren${n > 1 ? ' doppelt so stark' : ''}`),
+  U('nades', 'Deep Pockets', 'spreng', 0, 2, (n) => `Granaten ${pct(V.nades(n) - 1)} stärker, dazu ${n === 1 ? 'eine' : 'zwei'} nach jeder Welle`),
+  U('shock', 'Shockwave', 'spreng', 1, 1, () => 'Unter 40 Leben schleudert ein Knall alles um dich weg'),
+  U('spark', 'Chain Reaction', 'spreng', 2, 1, () => 'Jeder dritte getötete Gegner explodiert'),
+  U('leech', 'Blood Toll', 'leben', 1, 2, (n) => `Jeder Abschuss heilt ${V.leech(n)} Leben`),
+  U('hide', 'Thick Hide', 'leben', 0, 3, (n) => `${V.hide(n)} mehr Leben`),
+  U('regen', 'Grit', 'leben', 0, 3, (n) => `Nach 4 s ohne Treffer ${V.regen(n)} Leben je Sekunde`),
+  U('vest', 'Life Vest', 'leben', 0, 2, (n) => `${V.vest(n)} Rüstung zu jeder Welle`),
+  U('again', 'Second Wind', 'leben', 2, 1, () => 'Einmal stehst du von selbst wieder auf'),
+  U('reload', 'Fast Hands', 'geraet', 0, 3, (n) => `Nachladen dauert ${pct(1 - V.reload(n))} weniger`),
+  U('mag', 'Big Mag', 'geraet', 0, 3, (n) => `${pct(V.mag(n) - 1)} mehr Patronen im Magazin`),
+  U('rate', 'Hot Barrel', 'geraet', 1, 2, (n) => `${pct(0.13 * n)} höhere Feuerrate`),
+  U('legs', 'Sea Legs', 'geraet', 0, 3, (n) => `${pct(V.legs(n))} schneller, auch im Wasser`),
+  U('money', 'Hazard Pay', 'geraet', 0, 2, (n) => `${pct(V.money(n))} mehr Geld`),
+  U('refund', 'Resupply', 'geraet', 1, 2, (n) => `Jeder Abschuss steckt ${V.refund(n)} Patronen ins Magazin`),
+  U('drone', 'Drone', 'geraet', 2, 1, () => 'Eine Drohne fliegt mit und schießt auf alles in der Nähe'),
 ];
 export const UPGRADE_BY_ID: Record<string, Upgrade> = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const UPGRADE_INDEX: Record<string, number> = Object.fromEntries(UPGRADES.map((u, i) => [u.id, i]));
@@ -192,23 +192,23 @@ export function drawCards(rnd: () => number, own: Owned, kind: keyof typeof DRAW
 
 export type StormId = 'rush' | 'dark' | 'giants' | 'powder' | 'bolts' | 'acid' | 'double';
 export const STORMS: Record<StormId, { name: string; text: string; from: number }> = {
-  rush: { name: 'Blutrausch', text: 'Nur Sprinter, und sie sind schneller', from: 1 },
-  dark: { name: 'Stromausfall', text: 'Alle Lichter fallen aus, nur Lampen und Blitze', from: 2 },
-  giants: { name: 'Kolosse', text: 'Wenige, aber riesige Gegner', from: 3 },
-  powder: { name: 'Pulverfass', text: 'Jeder zweite Gegner explodiert', from: 3 },
-  bolts: { name: 'Blitzschlag', text: 'Blitze schlagen auf dem Deck ein – auch in die Horde', from: 2 },
-  acid: { name: 'Säureregen', text: 'Speier überall', from: 4 },
-  double: { name: 'Doppelschicht', text: 'Doppelt so viele Gegner, dafür schwächer', from: 2 },
+  rush: { name: 'Bloodlust', text: 'Nur Sprinter, und sie sind schneller', from: 1 },
+  dark: { name: 'Blackout', text: 'Alle Lichter fallen aus, nur Lampen und Blitze', from: 2 },
+  giants: { name: 'Giants', text: 'Wenige, aber riesige Gegner', from: 3 },
+  powder: { name: 'Powder Keg', text: 'Jeder zweite Gegner explodiert', from: 3 },
+  bolts: { name: 'Thunderstrike', text: 'Blitze schlagen auf dem Deck ein – auch in die Horde', from: 2 },
+  acid: { name: 'Acid Rain', text: 'Spitter überall', from: 4 },
+  double: { name: 'Double Shift', text: 'Doppelt so viele Gegner, dafür schwächer', from: 2 },
 };
 export const STORM_IDS = Object.keys(STORMS) as StormId[];
 
 /** Schichtstufen: Jede gewonnene Schicht schaltet die nächste frei */
 export const TIERS = [
-  { name: 'Lehrling', hp: 1, count: 1, damage: 1, fame: 1 },
-  { name: 'Bohrarbeiter', hp: 1.14, count: 1.05, damage: 1.1, fame: 1.4 },
-  { name: 'Vormann', hp: 1.3, count: 1.1, damage: 1.2, fame: 1.9 },
-  { name: 'Schichtführer', hp: 1.5, count: 1.16, damage: 1.32, fame: 2.5 },
-  { name: 'Letzter Mann', hp: 1.75, count: 1.22, damage: 1.45, fame: 3.2 },
+  { name: 'Rookie', hp: 1, count: 1, damage: 1, fame: 1 },
+  { name: 'Roughneck', hp: 1.14, count: 1.05, damage: 1.1, fame: 1.4 },
+  { name: 'Driller', hp: 1.3, count: 1.1, damage: 1.2, fame: 1.9 },
+  { name: 'Toolpusher', hp: 1.5, count: 1.16, damage: 1.32, fame: 2.5 },
+  { name: 'Last Man', hp: 1.75, count: 1.22, damage: 1.45, fame: 3.2 },
 ] as const;
 
 /** Mischung der Gegner einer Welle: Anteile Wandler, Sprinter, Koloss, Speier, Berster */

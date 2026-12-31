@@ -7,7 +7,7 @@ import { fmtTime } from '../common';
 import { tagColor, UpgradeChip, UpgradeIcon } from '../upgradeIcon';
 import { waiting } from './Hud';
 
-/** LETZTE SCHICHT: Anzeige im Spiel. Alle Zahlen kommen aus `round.sf` (ShiftInfo). */
+/** LAST SHIFT: Anzeige im Spiel. Alle Zahlen kommen aus `round.sf` (ShiftInfo). */
 
 const useShift = (game: Game) => useHud(game.hud, (s) => s.round?.sf);
 /** eigene Verbesserungen als Nachschlagetabelle */

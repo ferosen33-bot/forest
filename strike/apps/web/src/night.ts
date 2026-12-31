@@ -3,7 +3,7 @@ import { readBook, settleNight, swapJob, toolsAt, levelOf, type CurfewResult, ty
 import { deviceCareer, random } from './career';
 
 /**
- * SPERRSTUNDE auf diesem Gerät: das Buch der Nächte (packages/shared/src/night.ts) im localStorage, für Runden gegen Bots und
+ * CURFEW auf diesem Gerät: das Buch der Nächte (packages/shared/src/night.ts) im localStorage, für Runden gegen Bots und
  * „Mit Freunden“ im Browser. Online führt der Server ein eigenes Buch je Konto; beide werden nie vermischt. Belohnungen sind
  * Kistenmarken für das Depot dieses Geräts.
  */
@@ -36,7 +36,7 @@ set(book);
 export const nightBook = {
   get: () => book,
   use: () => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), nightBook.get),
-  /** Ruf aus einem anderen Modus (LETZTE SCHICHT) */
+  /** Ruf aus einem anderen Modus (LAST SHIFT) */
   earn: (fame: number) => set({ ...book, fame: book.fame + Math.max(0, Math.round(fame)) }),
   swap: (k: number) => set(swapJob(book, k, random)),
   /** Werkzeug merken; Gesperrtes bleibt gesperrt */

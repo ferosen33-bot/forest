@@ -1047,6 +1047,10 @@
   padding: 0 2px 7px;
   font-size: 12px;
 }
+.look-row button:first-child {
+  grid-column: 1 / -1;
+  height: 34px;
+}
 .look-row .face {
   width: 78px;
   margin-bottom: -26px;

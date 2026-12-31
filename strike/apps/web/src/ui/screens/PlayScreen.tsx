@@ -73,7 +73,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
   const online = !OFFLINE_ONLY && acc.server === 'online';
   const strength = <Select label="Bot-Stärke" value={skill} options={SKILLS} onChange={setSkill} />;
   return (
-    <Panel title="Spielen" onBack={() => nav.go('menu')} wide>
+    <Panel title="Play" onBack={() => nav.go('menu')} wide>
       <div className="play" style={{ ['--tint' as string]: p.tint }}>
         <div className="play-list" role="tablist" aria-label="Spielart">
           {PLAYS.map((x) => (
@@ -127,8 +127,8 @@ export function PlayScreen({ nav }: { nav: Nav }) {
                     value={team}
                     options={[
                       { value: '0', label: 'Automatisch' },
-                      { value: '1', label: 'Angreifer (RAVEN)' },
-                      { value: '2', label: 'Verteidiger (AEGIS)' },
+                      { value: '1', label: 'KRAWALL (Angriff)' },
+                      { value: '2', label: 'DEAD AIR (Verteidigung)' },
                     ]}
                     onChange={setTeam}
                   />
@@ -155,16 +155,16 @@ export function PlayScreen({ nav }: { nav: Nav }) {
               <div className="gate-ways">
                 <section className="card">
                   <h3>Trainingsarena</h3>
-                  <p>Anzeige von Tempo, Treffern und Rückstoß. Der Grundkurs führt dich einmal durch alles.</p>
+                  <p>Anzeige von Tempo, Treffern und Rückstoß. Das Basic Training führt dich einmal durch alles.</p>
                   <Button kind="primary" onClick={() => local('practice', 'training', 0)} testId="play-training">
                     Training starten
                   </Button>
                   <Button onClick={() => local('practice', 'training', 0, { tutorial: true })} testId="play-tutorial">
-                    Grundkurs (geführt)
+                    Basic Training (geführt)
                   </Button>
                 </section>
                 <section className="card">
-                  <h3>Granatenübung</h3>
+                  <h3>Grenade Lab</h3>
                   <p>Du siehst die Flugbahn vor dem Wurf und alle Stellen, von denen Bots werfen. Eigene Würfe speicherst du mit einem Tastendruck.</p>
                   <Button kind="primary" onClick={() => local('practice', map, 0, { nades: true, team: 1 })} testId="play-nades">
                     Übung auf {bombMaps.find((m) => m.id === map)?.name} starten
@@ -178,7 +178,7 @@ export function PlayScreen({ nav }: { nav: Nav }) {
                   </Button>
                 </section>
               </div>
-              <h4>Karte für Granatenübung und Leistungstest</h4>
+              <h4>Karte für Grenade Lab und Leistungstest</h4>
               <MapPicker maps={bombMaps} value={map} onChange={setMap} testId="play-map" />
             </>
           )}

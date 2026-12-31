@@ -45,7 +45,7 @@ const TEXT = {
   },
 };
 
-/** SPERRSTUNDE oder LETZTE SCHICHT: Fortschritt, Vorbereitung und Start, mit echten Spielern oder allein mit Bots */
+/** CURFEW oder LAST SHIFT: Fortschritt, Vorbereitung und Start, mit echten Spielern oder allein mit Bots */
 export function CrewPlay({ nav, mode, testId }: { nav: Nav; mode: CrewMode; testId: string }) {
   const acc = useAccount();
   const [pick, setPick] = useState<boolean | null>(null);
@@ -191,10 +191,10 @@ function WithBots({ nav, mode, testId }: { nav: Nav; mode: CrewMode; testId: str
 export function CurfewRules() {
   const min = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const steps = [
-    [`Einstieg · ${min(CURFEW.heist)}`, 'E halten zum Bohren. Klick, wenn der Zeiger im hellen Feld steht: Das geht schneller und ist leiser. Die Rohrpost bringt ein Stück sofort in Sicherheit.'],
-    [`Stromausfall · ${min(CURFEW.dark)}`, 'Die Haupttresore gehen auf, in einem liegt das Nachtauge. Infizierte laufen dem Lärm und dem Licht nach.'],
+    [`Break-In · ${min(CURFEW.heist)}`, 'E halten zum Bohren. Klick, wenn der Zeiger im hellen Feld steht: Das geht schneller und ist leiser. Die Tube Mail bringt ein Stück sofort in Sicherheit.'],
+    [`Blackout · ${min(CURFEW.dark)}`, 'Die Vaults gehen auf, in einem liegt das Night Eye. Infizierte laufen dem Lärm und dem Licht nach.'],
     ['Wer stirbt, macht weiter', `Deine Beute bleibt liegen, du kommst als Infizierter zurück und jagst die anderen: ${CURFEW.bounty} Punkte je Mensch. Nach ${CURFEW.reborn} Fängen bist du einmal wieder Mensch.`],
-    [`Letzter Zug · ${min(CURFEW.train)}`, `${CURFEW.seats} Plätze für ${CURFEW.squads * CURFEW.squadSize} Leute. Nur Beute im Zug und aus der Rohrpost zählt.`],
+    [`Last Train · ${min(CURFEW.train)}`, `${CURFEW.seats} Plätze für ${CURFEW.squads * CURFEW.squadSize} Leute. Nur Beute im Zug und aus der Tube Mail zählt.`],
   ];
   return (
     <ol className="curfew-steps" data-testid="curfew-rules">

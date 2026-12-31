@@ -106,7 +106,7 @@ export function DossierGain({ r, file }: { r: ResultMsg; file: DossierReport }) 
                   <span className="gain-bar thin">
                     <i style={{ transform: `scaleX(${next ? (g.from + (g.to - g.from) * ease - (up ? 0 : low)) / (next.need - (up ? 0 : low)) : 1})` }} />
                   </span>
-                  <small>{next ? `${g.to} / ${next.need} Abschüsse` : 'Meisterschliff freigeschaltet'}</small>
+                  <small>{next ? `${g.to} / ${next.need} Abschüsse` : 'Master Cut freigeschaltet'}</small>
                 </div>
               );
             })}

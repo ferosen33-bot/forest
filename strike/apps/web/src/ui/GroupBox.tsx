@@ -68,7 +68,7 @@ export function GroupScreen({ nav }: { nav: Nav }) {
   const g = group.use();
   const acc = useAccount();
   return (
-    <Panel title="Mit Freunden" onBack={() => nav.go('menu')}>
+    <Panel title="Squad Up" onBack={() => nav.go('menu')}>
       <div className="group-screen" data-testid="group-screen">
         {acc.server !== 'online' ? (
           <p className="error">Gruppen brauchen den Server. Er ist gerade nicht erreichbar.</p>
@@ -96,7 +96,7 @@ function NoGroup() {
   };
   return (
     <>
-      <p className="hint">Mit bis zu {GROUP_MAX - 1} Freunden zusammen spielen: Ranked, Unranked, SPERRSTUNDE, LETZTE SCHICHT und Zombie Escape.</p>
+      <p className="hint">Mit bis zu {GROUP_MAX - 1} Freunden zusammen spielen: Ranked, Unranked, CURFEW, LAST SHIFT und Zombie Escape.</p>
       <Button kind="primary" disabled={busy} onClick={() => run(group.create)} testId="group-create">
         Gruppe erstellen
       </Button>

@@ -47,7 +47,7 @@ interface Ghost {
 }
 
 /**
- * Figuren durch Wände sehen (Sonar und Schrei in der SPERRSTUNDE). Gezeichnet wird erst nach dem fertigen Bild und nur
+ * Figuren durch Wände sehen (Sonar und Schrei in CURFEW). Gezeichnet wird erst nach dem fertigen Bild und nur
  * während die Fähigkeit wirkt; Körper und Haltung kommen direkt von der Spielfigur.
  */
 export class Xray {

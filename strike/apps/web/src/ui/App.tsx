@@ -354,15 +354,15 @@ function Shell() {
       {screen === "cases" && <DepotScreen nav={nav} />}
       {screen === "outfit" && <AtelierScreen nav={nav} onSide={(t) => hub?.team(t)} />}
       {screen === "file" && <DossierScreen nav={nav} />}
-      {screen === "profile" && (serverOn ? <ProfileScreen nav={nav} /> : <DeviceCareer nav={nav} title="Profil" />)}
-      {screen === "leaderboard" && (serverOn ? <LeaderboardScreen nav={nav} /> : <DeviceCareer nav={nav} title="Rangliste" />)}
-      {screen === "stats" && (serverOn ? <StatsScreen nav={nav} /> : <DeviceCareer nav={nav} title="Statistiken" />)}
+      {screen === "profile" && (serverOn ? <ProfileScreen nav={nav} /> : <DeviceCareer nav={nav} title="Profile" />)}
+      {screen === "leaderboard" && (serverOn ? <LeaderboardScreen nav={nav} /> : <DeviceCareer nav={nav} title="Leaderboard" />)}
+      {screen === "stats" && (serverOn ? <StatsScreen nav={nav} /> : <DeviceCareer nav={nav} title="Stats" />)}
       {screen === "replays" && <ReplaysScreen nav={nav} />}
       {screen === "info" && (
         <InfoScreen
           nav={nav}
           onTravel={(s) => {
-            // SPERRSTUNDE hat keinen eigenen Ort auf der Insel: gleich öffnen
+            // CURFEW hat keinen eigenen Ort auf der Insel: gleich öffnen
             if (s.id === "curfew") return openStation(s);
             hub?.hub?.({ to: s.id });
             back();
@@ -498,31 +498,31 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
   const all: { id: Screen; label: string; sub: string }[] = [
     {
       id: "play",
-      label: "Spielen",
+      label: "Play",
       sub: OFFLINE_ONLY
         ? "Training, Bots, Zombie Escape"
         : "Training, Offline gegen Bots, Online",
     },
     {
       id: "friends",
-      label: "Mit Freunden",
+      label: "Squad Up",
       sub: "Gemeinsam in diesem Artefakt spielen",
     },
     { id: "ranked", label: "Ranked", sub: "5v5 · Matchmaking mit Wertung" },
     { id: "unranked", label: "Unranked", sub: "5v5 · lockeres Matchmaking" },
     { id: "zombie", label: "Zombie Escape", sub: "Koop gegen die Horde" },
-    { id: "loadout", label: "Waffenkammer", sub: "Lackierungen und Schnellkauf" },
+    { id: "loadout", label: "Armory", sub: "Lackierungen und Quick Buy" },
     { id: "outfit", label: "Atelier", sub: "Figur, Kleidung, Handschuhe" },
     { id: "cases", label: "Depot", sub: "Kisten öffnen, Sammlung" },
-    { id: "file", label: "Personalakte", sub: "Stufe, Leute, Aufträge" },
-    { id: "profile", label: "Profil", sub: "Konto, Rang, Verlauf" },
-    { id: "leaderboard", label: "Rangliste", sub: "Aktuelle Saison" },
-    { id: "stats", label: "Statistiken", sub: "Deine Leistungswerte" },
-    { id: "replays", label: "Aufzeichnungen", sub: "Matches noch einmal ansehen" },
-    { id: "settings", label: "Einstellungen", sub: "Steuerung, Grafik, Audio" },
-    { id: "servers", label: "Serverliste", sub: "Laufende Server" },
+    { id: "file", label: "Dossier", sub: "Stufe, Leute, Aufträge" },
+    { id: "profile", label: "Profile", sub: "Konto, Rang, Verlauf" },
+    { id: "leaderboard", label: "Leaderboard", sub: "Aktuelle Saison" },
+    { id: "stats", label: "Stats", sub: "Deine Leistungswerte" },
+    { id: "replays", label: "Replays", sub: "Matches noch einmal ansehen" },
+    { id: "settings", label: "Settings", sub: "Steuerung, Grafik, Audio" },
+    { id: "servers", label: "Servers", sub: "Laufende Server" },
     { id: "credits", label: "Credits", sub: "Lizenzen & Autoren der Assets" },
-    { id: "exit", label: "Beenden", sub: "" },
+    { id: "exit", label: "Quit", sub: "" },
   ];
   // „Mit Freunden“ im Artefakt-Build immer (die Seite erklärt, falls kein Kanal kommt), sonst nur mit Live-Kanal
   const items = all.filter(
@@ -533,11 +533,11 @@ function MainMenu({ nav, onHub }: { nav: Nav; onHub: () => void }) {
   return (
     <div className="menu-home">
       <nav className="main-menu" data-testid="main-menu">
-        <button className="menu-card" onClick={() => nav.go("file")} title="Zur Personalakte" data-testid="menu-card">
+        <button className="menu-card" onClick={() => nav.go("file")} title="Zum Dossier" data-testid="menu-card">
           <MyCard small />
         </button>
         <Button onClick={onHub} testId="menu-hub">
-          <span className="mm-label">Basis betreten</span>
+          <span className="mm-label">Enter the Island</span>
           <span className="mm-sub">Die begehbare Insel statt dieses Menüs</span>
         </Button>
         {items.map((i) => (

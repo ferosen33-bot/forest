@@ -1,7 +1,7 @@
 import { ECONOMY, ROUND, type RoundConfig } from '../../config';
 import { giveWeapon, newGunState, selectBest } from '../../gunplay';
 import { hash32, q2, type Vec3 } from '../../math';
-import type { Phase, RadioId, RoundInfo, RoundMvp, Team } from '../../protocol';
+import { TEAM_NAMES, type Phase, type RadioId, type RoundInfo, type RoundMvp, type Team } from '../../protocol';
 import { DEFAULT_PISTOL, WEAPON_BY_ID, type GrenadeKind } from '../../weapons';
 import { placeName } from '../../world/places';
 import type { Zone } from '../../world/types';
@@ -235,10 +235,10 @@ export class BombMode implements GameMode {
    * Taktische Auszeit: verlängert die laufende bzw. nächste Kaufphase. Liefert den Grund, wenn es gerade nicht geht.
    */
   timeoutBlocked(team: Team): string | null {
-    if (team !== 1 && team !== 2) return 'Nur Teams können eine Auszeit nehmen';
+    if (team !== 1 && team !== 2) return 'Nur Teams können einen Timeout nehmen';
     if (this.phase === 'warmup' || this.phase === 'matchend') return 'Gerade läuft keine Runde';
-    if (this.pause || this.pauseNext) return 'Es ist schon eine Auszeit angesagt';
-    if (!this.timeouts[team]) return 'Dein Team hat keine Auszeit mehr';
+    if (this.pause || this.pauseNext) return 'Es ist schon ein Timeout angesagt';
+    if (!this.timeouts[team]) return 'Dein Team hat keinen Timeout mehr';
     return null;
   }
   requestTimeout(team: 1 | 2): boolean {
@@ -247,7 +247,7 @@ export class BombMode implements GameMode {
     if (this.phase === 'freeze') this.beginTimeout(team);
     else {
       this.pauseNext = team;
-      this.sim.msg(`Auszeit für ${team === 1 ? 'die Angreifer' : 'die Verteidiger'} vor der nächsten Runde`, 'round');
+      this.sim.msg(`Timeout für ${TEAM_NAMES.bomb[team as 1 | 2]} vor der nächsten Runde`, 'round');
     }
     return true;
   }
@@ -255,7 +255,7 @@ export class BombMode implements GameMode {
     this.pauseNext = 0;
     this.pause = team;
     this.phaseEnd += this.rules.timeoutTime;
-    this.sim.msg(`Taktische Auszeit: ${team === 1 ? 'Angreifer' : 'Verteidiger'} (${this.rules.timeoutTime} s)`, 'round');
+    this.sim.msg(`Tactical Timeout: ${TEAM_NAMES.bomb[team as 1 | 2]} (${this.rules.timeoutTime} s)`, 'round');
   }
 
   update() {
@@ -303,7 +303,7 @@ export class BombMode implements GameMode {
       case 'live':
         this.updateBombCarrier();
         this.checkClutch();
-        if (left <= 0) this.endRound(2, 'Zeit abgelaufen');
+        if (left <= 0) this.endRound(2, 'Time’s up');
         else this.checkElimination();
         break;
       case 'planted': {
@@ -355,8 +355,8 @@ export class BombMode implements GameMode {
     const a = this.sim.teamCount(1, true),
       d = this.sim.teamCount(2, true);
     if (this.sim.teamCount(1) === 0 || this.sim.teamCount(2) === 0) return;
-    if (a === 0 && this.phase === 'live') this.endRound(2, 'Angreifer eliminiert');
-    else if (d === 0) this.endRound(1, 'Verteidiger eliminiert');
+    if (a === 0 && this.phase === 'live') this.endRound(2, 'KRAWALL eliminated');
+    else if (d === 0) this.endRound(1, 'DEAD AIR eliminated');
   }
 
   private explode() {
@@ -370,7 +370,7 @@ export class BombMode implements GameMode {
       const dmg = Math.round(500 * Math.exp(-(d * d) / (2 * 9 * 9)));
       if (dmg > 0) this.sim.applyDamage(p, p.armor > 0 ? dmg * 0.6 : dmg, 0, null, 'bomb', 'chest', false);
     }
-    this.endRound(1, 'Bombe detoniert');
+    this.endRound(1, 'Bomb exploded');
   }
 
   endRound(winner: 1 | 2, reason: string) {
@@ -381,7 +381,7 @@ export class BombMode implements GameMode {
     this.score[winner]++;
     const loser: 1 | 2 = winner === 1 ? 2 : 1;
     // Wirtschaft
-    const bombWin = reason === 'Bombe detoniert' || reason === 'Bombe entschärft';
+    const bombWin = reason === 'Bomb exploded' || reason === 'Bomb defused';
     const loss = ECONOMY.lossStreak[Math.min(this.lossStreak[loser], ECONOMY.lossStreak.length - 1)];
     this.lossStreak[winner] = Math.max(0, this.lossStreak[winner] - 1);
     this.lossStreak[loser]++;
@@ -389,7 +389,7 @@ export class BombMode implements GameMode {
       if (p.team === winner) this.addMoney(p, bombWin ? ECONOMY.bombWinReward : ECONOMY.winReward);
       else if (p.team === loser) {
         // Angreifer, die die Zeit überleben, bekommen keine Niederlagen-Prämie
-        const timeoutSurvivor = loser === 1 && reason === 'Zeit abgelaufen' && p.alive;
+        const timeoutSurvivor = loser === 1 && reason === 'Time’s up' && p.alive;
         if (!timeoutSurvivor) this.addMoney(p, loss + (loser === 1 && this.plantedBy ? ECONOMY.plantedLossBonus : 0));
       }
     }
@@ -407,7 +407,7 @@ export class BombMode implements GameMode {
       done = false;
       this.overtimePending = true;
     }
-    this.sim.msg(`${winner === 1 ? 'Angreifer' : 'Verteidiger'} gewinnen die Runde – ${reason}`, 'round');
+    this.sim.msg(`${TEAM_NAMES.bomb[winner]} gewinnt die Runde – ${reason}`, 'round');
     if (done) {
       const w: Team = this.score[1] > this.score[2] ? 1 : this.score[2] > this.score[1] ? 2 : 0;
       this.lastWinner = w;
@@ -433,9 +433,9 @@ export class BombMode implements GameMode {
     const last = this.clutch[winner];
     const hero = last && this.sim.players.get(last.p);
     if (hero && hero.team === winner) return make(hero, 'clutch', last.n);
-    const defuser = reason === 'Bombe entschärft' ? this.sim.players.get(this.bomb.defuser) : undefined;
+    const defuser = reason === 'Bomb defused' ? this.sim.players.get(this.bomb.defuser) : undefined;
     if (defuser) return make(defuser, 'defuse');
-    const planter = reason === 'Bombe detoniert' ? this.sim.players.get(this.plantedBy) : undefined;
+    const planter = reason === 'Bomb exploded' ? this.sim.players.get(this.plantedBy) : undefined;
     if (planter) return make(planter, 'plant');
     return best && (best.stats.roundKills > 0 || damage(best.id) > 0) ? make(best, 'kills') : null;
   }
@@ -500,14 +500,14 @@ export class BombMode implements GameMode {
       this.overtimePending = false;
       this.overtime++;
       this.resetEconomy(this.rules.overtimeMoney);
-      this.sim.msg(`Gleichstand – Verlängerung ${this.overtime} (erste Mannschaft mit ${this.limits().winAt} Runden gewinnt)`, 'round');
+      this.sim.msg(`Gleichstand – Overtime ${this.overtime} (erste Mannschaft mit ${this.limits().winAt} Runden gewinnt)`, 'round');
       this.setPhase('halftime', this.rules.halftimeTime);
       return;
     }
     if (total === this.limits().swapAt) {
       // Seitenwechsel: Spieler wechseln die Teams, Punktestände wandern mit den Spielern
       this.swapSides(this.overtime > 0 ? this.rules.overtimeMoney : ECONOMY.startMoney);
-      this.sim.msg(this.overtime > 0 ? `Verlängerung ${this.overtime} – Seitenwechsel` : 'Halbzeit – Seitenwechsel', 'round');
+      this.sim.msg(this.overtime > 0 ? `Overtime ${this.overtime} – Switching Sides` : 'Halftime – Switching Sides', 'round');
       this.setPhase('halftime', this.rules.halftimeTime);
       return;
     }
@@ -700,7 +700,7 @@ export class BombMode implements GameMode {
         this.bomb.state = 3;
         p.money = Math.min(ECONOMY.maxMoney, p.money + ECONOMY.defuseReward);
         this.sim.events.push({ e: 'snd', s: 'defused', x: q2(p.move.pos.x), y: q2(p.move.pos.y), z: q2(p.move.pos.z), p: 2 });
-        this.endRound(2, 'Bombe entschärft');
+        this.endRound(2, 'Bomb defused');
       }
     }
   }

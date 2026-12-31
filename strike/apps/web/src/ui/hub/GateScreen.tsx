@@ -16,14 +16,14 @@ import { ServerList } from '../screens/ServerBrowser';
 import { usePrefetchedMap } from '../usePrefetchedMap';
 
 type GateMode = OpenMode | 'zombie';
-/** SPERRSTUNDE spielt nur auf Neon District; eigenes Ziel ohne eigenen Ort auf der Insel */
+/** CURFEW spielt nur auf Neon District; eigenes Ziel ohne eigenen Ort auf der Insel */
 const CURFEW_MAP = CREW_MAP.curfew;
-export const curfewStation = (): HubStation => ({ ...getMap('hub').hub!.stations.find((s) => s.id === CURFEW_MAP)!, id: 'curfew', name: 'SPERRSTUNDE', hint: 'Vier Trupps, eine dunkle Stadt, ein letzter Zug', color: 0xffd166 });
+export const curfewStation = (): HubStation => ({ ...getMap('hub').hub!.stations.find((s) => s.id === CURFEW_MAP)!, id: 'curfew', name: 'CURFEW', hint: 'Vier Trupps, eine dunkle Stadt, ein letzter Zug', color: 0xffd166 });
 const MODES: { id: OpenMode | 'curfew'; name: string; text: string }[] = [
   { id: 'casual', name: '5v5 Bombe', text: 'Ein Team legt die Bombe, das andere verhindert es. Wer zuerst 13 Runden hat, gewinnt.' },
   { id: 'deathmatch', name: 'Deathmatch', text: `Sofort wieder dabei, freie Waffenwahl. Das erste Team mit ${FRAG.dmLimit} Abschüssen gewinnt.` },
-  { id: 'armsrace', name: 'Wettrüsten', text: `Jeder Abschuss bringt die nächste Waffe, ${ARMS_LADDER.length} Stufen bis zum Messer.` },
-  { id: 'curfew', name: 'Sperrstunde', text: `Vier Dreiertrupps stehlen Beute, dann fällt der Strom aus. Im letzten Zug sind ${CURFEW.seats} Plätze.` },
+  { id: 'armsrace', name: 'Arms Race', text: `Jeder Abschuss bringt die nächste Waffe, ${ARMS_LADDER.length} Stufen bis zum Messer.` },
+  { id: 'curfew', name: 'Curfew', text: `Vier Dreiertrupps stehlen Beute, dann fällt der Strom aus. Im letzten Zug sind ${CURFEW.seats} Plätze.` },
 ];
 const playerName = () => settings.get().playerName || 'Spieler';
 
@@ -68,7 +68,7 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
   const ranked = station?.id === 'ranked';
 
   return (
-    <Panel title={night ? 'Sperrstunde' : fixed ? info.name : ranked ? 'Signal-Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
+    <Panel title={night ? 'Curfew' : fixed ? info.name : ranked ? 'Signal Arena' : zombie ? 'Zombie Escape' : 'Terminal'} onBack={() => nav.go('menu')} wide>
       <div className="gate" data-testid="gate">
         {ranked && <p className="gate-note">Ranked braucht den Online-Server. Hier spielst du die gleichen Regeln gegen Bots, ohne Wertung.</p>}
         <div className="gate-hero" style={{ backgroundImage: `url(${artOf(curfew ? 'curfew' : info.id)})` }}>
@@ -129,8 +129,8 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
                 value={team}
                 options={[
                   { value: '0', label: 'Automatisch' },
-                  { value: '1', label: 'Angreifer (RAVEN)' },
-                  { value: '2', label: 'Verteidiger (AEGIS)' },
+                  { value: '1', label: 'KRAWALL (Angriff)' },
+                  { value: '2', label: 'DEAD AIR (Verteidigung)' },
                 ]}
                 onChange={setTeam}
               />
@@ -178,8 +178,8 @@ export function GateScreen({ nav, station, zombie }: { nav: Nav; station: HubSta
 
 const DRILLS = {
   training: { title: 'Proving Grounds', text: 'Freies Training: Geraden, Kurven, Sprünge, stehende und bewegte Ziele. Du siehst Tempo, Treffer und Rückstoß.', go: 'Training starten' },
-  tutorial: { title: 'Grundkurs', text: 'Laufen, zielen, schießen, nachladen, werfen, Bombe legen: Schritt für Schritt erklärt.', go: 'Grundkurs starten' },
-  nades: { title: 'Granatenübung', text: 'Alle Granaten ohne Ende, ohne Gegner. Du siehst die Flugbahn vor dem Wurf und kannst gute Würfe speichern.', go: 'Übung starten' },
+  tutorial: { title: 'Basic Training', text: 'Laufen, zielen, schießen, nachladen, werfen, Bombe legen: Schritt für Schritt erklärt.', go: 'Training starten' },
+  nades: { title: 'Grenade Lab', text: 'Alle Granaten ohne Ende, ohne Gegner. Du siehst die Flugbahn vor dem Wurf und kannst gute Würfe speichern.', go: 'Übung starten' },
 } as const;
 export type Drill = keyof typeof DRILLS;
 

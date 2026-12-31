@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nightStats, type CurfewMode, type CurfewResult } from '@strike/shared';
 
-describe('Sperrstunde: Buch der Nächte auf diesem Gerät', () => {
+describe('Curfew: Buch der Nächte auf diesem Gerät', () => {
   const store = new Map<string, string>();
   beforeEach(() => {
     store.clear();

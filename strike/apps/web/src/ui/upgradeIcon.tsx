@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { TAG_COLOR, UPGRADES, type UpTag } from '@strike/shared';
 
-/** Zeichen der Verbesserungen (LETZTE SCHICHT), selbst gezeichnet: Strichbilder auf 24 × 24, je Kennung eines */
+/** Zeichen der Verbesserungen (LAST SHIFT), selbst gezeichnet: Strichbilder auf 24 × 24, je Kennung eines */
 const L = (d: string, fill?: string) => (
   <>
     {fill && <path d={fill} fill="currentColor" stroke="none" />}

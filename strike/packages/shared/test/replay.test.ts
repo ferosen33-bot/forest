@@ -76,7 +76,7 @@ describe('Match-Aufzeichnung', () => {
     expect(await match(12).rec.finish()).toBeNull();
   }, 30_000);
 
-  it('Letzte Schicht: Meer, Horde und Mannschaft stehen in der Aufzeichnung', async () => {
+  it('Last Shift: Meer, Horde und Mannschaft stehen in der Aufzeichnung', async () => {
     const sim = new Simulation({ mode: 'shift', mapId: 'blacktide', seed: 3 });
     for (let i = 0; i < 4; i++) sim.addBot(1);
     const rec = new ReplayRecorder(sim, { matchId: 'm2', title: 'Test', ranked: false }, pack);

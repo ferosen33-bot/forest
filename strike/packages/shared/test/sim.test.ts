@@ -142,7 +142,7 @@ describe('Bombenmodus', () => {
     sim.spawnPlayer(c1, { pos: { x: 45.5, y: 1.2, z: -34 }, yaw: 0 }, true);
     drive(sim, Math.ceil(mode.rules.defuseTime * 64) + 3, [[c1, () => BTN.USE]]);
     expect(mode.phase).toBe('roundend');
-    expect(mode.lastReason).toBe('Bombe entschärft');
+    expect(mode.lastReason).toBe('Bomb defused');
     expect(mode.score[2]).toBe(1);
   });
 
@@ -155,7 +155,7 @@ describe('Bombenmodus', () => {
     drive(sim, Math.ceil(mode.rules.plantTime * 64) + 3, [[carrier, () => BTN.USE]]);
     expect(mode.bomb.site).toBe('B');
     drive(sim, 2 * 64 + 5);
-    expect(mode.lastReason).toBe('Bombe detoniert');
+    expect(mode.lastReason).toBe('Bomb exploded');
     expect(mode.score[1]).toBe(1);
   });
 
@@ -210,7 +210,7 @@ describe('Bombenmodus', () => {
       kill(d[2], a[2]);
       expect(mode.mvp).toMatchObject({ p: a[1].id, why: 'kills', k: 1 });
       const r = live();
-      r.mode.endRound(2, 'Zeit abgelaufen');
+      r.mode.endRound(2, 'Time’s up');
       expect(r.mode.mvp).toBeNull();
       expect([...r.sim.players.values()].every((p) => p.stats.mvps === 0)).toBe(true);
     });

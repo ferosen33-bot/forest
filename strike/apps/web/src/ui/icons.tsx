@@ -64,7 +64,7 @@ const S: Record<string, { label: string; d: ReactNode }> = {
     d: <path d="M12 2 5.5 9.5h4V15h5V9.5h4ZM5 18h14v2.4H5z" fill="currentColor" />,
   },
   flash: {
-    label: 'Vorlage durch Blendgranate',
+    label: 'Flash Assist',
     d: <path d="m12 1.5 1.9 6.2 5.7-3.2-3.2 5.7 6.1 1.8-6.1 1.9 3.2 5.7-5.7-3.2L12 22.5l-1.9-6.1-5.7 3.2 3.2-5.7L1.5 12l6.1-1.8-3.2-5.7 5.7 3.2Z" fill="currentColor" />,
   },
   skull: {
@@ -72,7 +72,7 @@ const S: Record<string, { label: string; d: ReactNode }> = {
     d: <path fillRule="evenodd" d="M12 2.5c-5 0-8.5 3.4-8.5 8 0 2.9 1.3 4.9 3.3 6.2V20c0 .8.6 1.5 1.5 1.5h7.4c.9 0 1.5-.7 1.5-1.5v-3.3c2-1.3 3.3-3.3 3.3-6.2 0-4.6-3.5-8-8.5-8ZM8.6 9.3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm6.8 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM12 14l1.2 2.3h-2.4Z" fill="currentColor" />,
   },
   kevlar: {
-    label: 'Schutzweste',
+    label: 'Kevlar Vest',
     d: <path d="M7.5 2.5 3 5v5.5l1.8 1V20c2.3 1 4.7 1.5 7.2 1.5s4.9-.5 7.2-1.5v-8.5l1.8-1V5l-4.5-2.5C15.8 5 14.2 6.2 12 6.2S8.2 5 7.5 2.5Z" fill="currentColor" />,
   },
   bag: {
@@ -80,11 +80,11 @@ const S: Record<string, { label: string; d: ReactNode }> = {
     d: <path fillRule="evenodd" d="M9 5V4a3 3 0 0 1 6 0v1c2.8.9 4.5 3.2 4.5 6.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20v-8.5C4.5 8.2 6.2 5.9 9 5Zm1.8-.4h2.4V4a1.2 1.2 0 0 0-2.4 0ZM7.5 13v5.5h9V13Zm3.4 1.8h2.2v1.8h-2.2Z" fill="currentColor" />,
   },
   helmet: {
-    label: 'Weste und Helm',
+    label: 'Vest + Helmet',
     d: <path d="M12 3C6.8 3 3 6.7 3 11.8V16h4.2l1.3 3.5H12L10.8 15H21v-3.2C21 6.7 17.2 3 12 3Z" fill="currentColor" />,
   },
   defuser: {
-    label: 'Entschärfer-Set',
+    label: 'Defuse Kit',
     d: <path d="M8.2 2.5 12 9.2l3.8-6.7 2.2 1.3-4.6 8.1c2 .3 3.6 2 3.6 4.2a4.2 4.2 0 0 1-8 1.9 4.2 4.2 0 0 1-3.3-6.1c.6-1.1 1.7-1.8 2.9-2L6 3.8Zm-1 12a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Zm5.7-.3a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Z" fillRule="evenodd" fill="currentColor" />,
   },
   bomb: {

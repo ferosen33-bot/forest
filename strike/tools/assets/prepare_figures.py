@@ -247,6 +247,10 @@ def grade(im, tint=None, k=0.0, gain=1.0, gamma=1.0, contrast=1.0):
     return Image.fromarray((a * 255 + 0.5).astype(np.uint8))
 
 
+KRAWALL = [(0, 0), (0.13, 0), (0.2, -0.3), (0.27, 0.42), (0.36, -0.98), (0.46, 0.94), (0.55, -0.72), (0.63, 0.86), (0.71, -0.36), (0.78, 0.2), (0.85, 0), (1, 0)]
+DEAD_AIR = [(0, 0), (0.12, 0), (0.16, -0.34), (0.205, 0.26), (0.24, 0), (1, 0)]
+
+
 def patch(color, kind):
     """Eigenes Team-Abzeichen auf dunklem Stoff"""
     im = Image.new('RGB', (512, 512), (22, 25, 30))
@@ -255,13 +259,10 @@ def patch(color, kind):
     for y in range(0, 512, 6):
         d.line([(0, y), (512, y)], fill=(27, 30, 36))
     d.rectangle([14, 14, 497, 497], outline=c, width=14)
-    if kind == 'shield':
-        d.polygon([(256, 84), (404, 138), (396, 286), (256, 424), (116, 286), (108, 138)], fill=c)
-        d.polygon([(256, 150), (346, 184), (338, 268), (256, 350), (174, 268), (166, 184)], fill=(22, 25, 30))
-        d.rectangle([242, 120, 270, 390], fill=c)
-    else:  # fliegender Vogel
-        d.polygon([(60, 170), (190, 200), (256, 262), (322, 200), (452, 170), (372, 262), (300, 300), (256, 410), (212, 300), (140, 262)], fill=c)
-        d.polygon([(256, 150), (286, 200), (256, 236), (226, 200)], fill=c)
+    # dieselben Linienzüge wie apps/web/src/game/render/teamSign.ts
+    line = DEAD_AIR if kind == 'flat' else KRAWALL
+    amp = 175 if kind == 'flat' else 190
+    d.line([(34 + x * 444, 256 + y * amp) for x, y in line], fill=c, width=30 if kind == 'flat' else 34, joint='curve')
     return im
 
 
@@ -430,7 +431,9 @@ def lettering(im, box, text, color, mirrored=False):
     if text:
         w, h = b[2] - b[0], b[3] - b[1]
         t = Image.new('L', (w, h), 0)
-        f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', int(h * 0.86))
+        path = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+        f = ImageFont.truetype(path, int(h * 0.86))
+        f = ImageFont.truetype(path, int(h * 0.86 * min(1, 0.94 * w / f.getlength(text))))
         ImageDraw.Draw(t).text((w / 2, h / 2), text, 255, f, anchor='mm')
         if mirrored:
             t = t.transpose(Image.FLIP_LEFT_RIGHT)
@@ -569,8 +572,8 @@ FIGS = {
                 ((0.58, 0.0, 1.0, 0.48, 'warm'), dict()),
                 ((0.0, 0.49, 0.505, 1.0), dict(tint=0x2a2e35, k=0.88, gain=0.55)),
                 ((0.0, 0.49, 0.505, 1.0, 'violet'), dict(tint=0x38b6ff, k=1.0, gain=1.9))])),
-            ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('shield', 0x35c4ff))),
-            ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('shield', 0x35c4ff), front=True)),
+            ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('flat', 0x35c4ff))),
+            ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('flat', 0x35c4ff), front=True)),
         ],
     },
     'raven': {
@@ -589,7 +592,7 @@ FIGS = {
             (GASMASK, r'^pol hand$', dict(cell=512, tint=0x4a3a28, k=0.6, gain=1.5)),
             (GASMASK, r'^magb', dict(cell=512, tint=0x8c7048, k=0.6, gain=1.5)),
             (GASMASK, r'^boot', dict(cell=512, tint=0x5a4028, k=0.7, gain=1.5)),
-            ('decal', (-0.05, 0.05, 1.35, 1.45), dict(cell=256, patch=('bird', 0xff7a1a))),
+            ('decal', (-0.05, 0.05, 1.35, 1.45), dict(cell=256, patch=('loud', 0xff7a1a))),
         ],
     },
     # Weitere Figuren je Team: gleiche Teamfarben, anderer Helm, andere Weste, anderes Gesicht. Texturen in der Datei
@@ -607,8 +610,8 @@ FIGS = {
             (SOLDIER, r'Gloves', dict(cell=512, tint=0x23272d, k=0.8, gain=1.0)),
             (SOLDIER, r'Boots', dict(cell=512, tint=0x24272c, k=0.8, gain=0.75)),
             (SOLDIER, r'SunGlusses', dict(cell=256, flat=(10, 14, 20), rough=0.12, metal=0.3)),
-            ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('shield', 0x35c4ff))),
-            ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('shield', 0x35c4ff), front=True)),
+            ('decal', (-0.055, 0.055, 1.37, 1.48), dict(cell=256, patch=('flat', 0x35c4ff))),
+            ('decal', (-0.04, 0.04, 1.345, 1.425), dict(cell=256, patch=('flat', 0x35c4ff), front=True)),
         ],
     },
     'aegis3': {
@@ -616,7 +619,7 @@ FIGS = {
         'wide': 2,
         'embed': True,
         'parts': [
-            (RECON, r'^Object_(18|19)$', dict(cell=2048, pad=True, cap=62, zones=[('all', dict(tint=0x41536c, k=0.75, gain=1.75))], paste=[((0.785, 0.64, 0.985, 0.79), 'shield', 0x35c4ff)])),
+            (RECON, r'^Object_(18|19)$', dict(cell=2048, pad=True, cap=62, zones=[('all', dict(tint=0x41536c, k=0.75, gain=1.75))], paste=[((0.785, 0.64, 0.985, 0.79), 'flat', 0x35c4ff)])),
             (RECON, r'^Object_9$', dict(cell=1024, pad=True, cap=34, shine=0.0, dry=0.3, zones=[('all', dict(tint=0x3a4759, k=0.8, gain=1.5))])),
             (RECON, r'^Object_(12|13)$', dict(cell=256, tint=0x2b323c, k=0.7)),
             (RECON, r'^Object_6$', dict(cell=512, tint=0x2b323c, k=0.7, gain=1.3)),
@@ -630,7 +633,7 @@ FIGS = {
             (RECON, r'^Object_(23|24)$', dict(cell=256, gain=1.6)),
             (RECON, r'^Object_5$', dict(cell=256, flat=(40, 170, 225), rough=0.08, metal=0.6)),
             (SOLDIER, r'Gloves', dict(cell=512, tint=0x2b3038, k=0.85, gain=1.15)),
-            ('decal', (-0.05, 0.05, 1.33, 1.43), dict(cell=256, patch=('shield', 0x35c4ff))),
+            ('decal', (-0.05, 0.05, 1.33, 1.43), dict(cell=256, patch=('flat', 0x35c4ff))),
         ],
     },
     'aegis4': {
@@ -638,7 +641,7 @@ FIGS = {
         'wide': 2,
         'embed': True,
         'parts': [
-            (HEAVY, r'^defaultMaterial(#[12])?$', dict(cell=1024, torso=True, text=[((0.03, 0.615, 0.247, 0.687), 'AEGIS', 0x35c4ff, True)], tint=0x3b5270, k=0.6, gain=1.35)),
+            (HEAVY, r'^defaultMaterial(#[12])?$', dict(cell=1024, torso=True, text=[((0.03, 0.615, 0.247, 0.687), 'DEAD AIR', 0x35c4ff, True)], tint=0x3b5270, k=0.6, gain=1.35)),
             (HEAVY, r'^defaultMaterial#3$', dict(cell=512, tint=0x33455c, k=0.6, gain=1.1)),
             (HEAVY, r'^defaultMaterial#[56]$', dict(cell=1024, gain=1.5)),
             (VISOR, r'.', dict(cell=1024, zones=[('olive', dict(tint=0x40536e, k=0.95, gain=0.85)), ('light', dict(tint=0x35c4ff, k=0.9, gain=0.8))])),
@@ -659,7 +662,7 @@ FIGS = {
             (FIGHTER, r'^[12]$', dict(cell=1024, tint=0x4b4434, k=0.75, gain=0.75, skin=True)),
             (FIGHTER, r'Cap_', dict(cell=512, tint=0x6a5638, k=0.6, gain=1.0)),
             (FIGHTER, r'^4$', dict(cell=512, headset=True)),
-            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('bird', 0xff7a1a))),
+            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('loud', 0xff7a1a))),
         ],
     },
     'raven3': {
@@ -669,7 +672,7 @@ FIGS = {
         'parts': [
             (DESERT, r'#[12]$', dict(cell=2048, floor=(52, 42, 29), blank=([(0.17, 0.738, 0.213, 0.79)], (0.172, 0.78, 0.2, 0.79)), cut=((0.034, -0.032, 0.11), (0.128, 0.06, 0.15)), tint=0xa07c50, k=0.5, gain=0.84)),
             (DESERT, r'^[^#]*$', dict(cell=256, flat=(190, 78, 12), rough=0.08, metal=0.7)),
-            ('decal', (-0.05, 0.05, 1.36, 1.46), dict(cell=256, patch=('bird', 0xff7a1a))),
+            ('decal', (-0.05, 0.05, 1.36, 1.46), dict(cell=256, patch=('loud', 0xff7a1a))),
         ],
     },
     'raven4': {
@@ -684,7 +687,7 @@ FIGS = {
             (RIDER, r'Material.001', dict(cell=256, flat=(232, 96, 14), rough=0.08, metal=0.6)),
             (RIDER, r'_boots_0', dict(cell=512, tint=0x5a4028, k=0.8, gain=1.6)),
             (FIGHTER, r'Gloves', dict(cell=512, tint=0x5b452c, k=0.7, gain=0.9)),
-            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('bird', 0xff7a1a))),
+            ('decal', (-0.055, 0.055, 1.33, 1.44), dict(cell=256, patch=('loud', 0xff7a1a))),
         ],
     },
     'survivor': {

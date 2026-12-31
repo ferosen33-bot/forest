@@ -54,19 +54,19 @@ export interface TitleDef {
 }
 export const LEVEL_TITLES: readonly TitleDef[] = (
   [
-    [1, 'Frischling am Mikro'],
-    [3, 'Störgeräusch'],
-    [5, 'Testton'],
-    [8, 'Kurzwelle'],
-    [12, 'Stammhörer'],
-    [16, 'Nachtsendung'],
-    [20, 'Mittelwelle'],
-    [25, 'Funkturm'],
-    [30, 'Trägerwelle'],
-    [40, 'Dauersendung'],
-    [50, 'Stimme der Bucht'],
-    [75, 'Sendegewalt'],
-    [100, 'Das Signal'],
+    [1, 'Mic Check'],
+    [3, 'Interference'],
+    [5, 'Test Tone'],
+    [8, 'Shortwave'],
+    [12, 'Regular Listener'],
+    [16, 'Late Show'],
+    [20, 'Medium Wave'],
+    [25, 'Radio Tower'],
+    [30, 'Carrier Wave'],
+    [40, 'Non-Stop'],
+    [50, 'Voice of the Bay'],
+    [75, 'Broadcast Power'],
+    [100, 'The Signal'],
   ] as const
 ).map(([level, name]) => ({ id: `t${level}`, name, level }));
 export const TITLES_ALL: readonly TitleDef[] = [...LEVEL_TITLES, ...CAST.map((p) => ({ id: `t_${p.id}`, name: p.title, person: p.id }))];
@@ -81,19 +81,19 @@ export interface CardDef {
 }
 export type CardArt = 'wave' | 'grid' | 'rings' | 'rays' | 'topo' | 'hex' | 'bars' | 'stars' | 'noise' | 'bolt';
 export const CARDS: readonly CardDef[] = [
-  { id: 'c1', name: 'Ruhesignal', level: 1, look: ['#1b2733', '#7fb4cc', 'wave'] },
-  { id: 'c4', name: 'Raster', level: 4, look: ['#1a2330', '#4fb7ff', 'grid'] },
-  { id: 'c7', name: 'Echolot', level: 7, look: ['#0f2a2c', '#3fe0c5', 'rings'] },
-  { id: 'c10', name: 'Morgenröte', level: 10, look: ['#38203a', '#ff8d6b', 'rays'] },
-  { id: 'c14', name: 'Seekarte', level: 14, look: ['#10283c', '#8fd3ff', 'topo'] },
-  { id: 'c18', name: 'Bienenstock', level: 18, look: ['#2f2410', '#ffc23c', 'hex'] },
-  { id: 'c22', name: 'Vollausschlag', level: 22, look: ['#1d2a18', '#a5f24a', 'bars'] },
-  { id: 'c28', name: 'Klare Nacht', level: 28, look: ['#141833', '#b3b9ff', 'stars'] },
-  { id: 'c35', name: 'Bildstörung', level: 35, look: ['#2a1a2e', '#ff5fd0', 'noise'] },
-  { id: 'c45', name: 'Gewitterfront', level: 45, look: ['#17213c', '#ffe14d', 'bolt'] },
-  { id: 'c60', name: 'Goldwelle', level: 60, look: ['#32260c', '#ffd873', 'wave'] },
-  { id: 'c100', name: 'Achtundachtzig Komma acht', level: 100, look: ['#3a0f14', '#ff4b3e', 'rays'] },
-  ...CAST.map((p, i) => ({ id: `c_${p.id}`, name: `Von ${p.name}`, person: p.id, look: ['#1c2026', p.color, (['rays', 'wave', 'bolt', 'grid', 'rings', 'hex', 'bars', 'topo', 'wave', 'bars', 'stars', 'noise'] as const)[i]] as const })),
+  { id: 'c1', name: 'Idle Signal', level: 1, look: ['#1b2733', '#7fb4cc', 'wave'] },
+  { id: 'c4', name: 'Grid', level: 4, look: ['#1a2330', '#4fb7ff', 'grid'] },
+  { id: 'c7', name: 'Sonar', level: 7, look: ['#0f2a2c', '#3fe0c5', 'rings'] },
+  { id: 'c10', name: 'Daybreak', level: 10, look: ['#38203a', '#ff8d6b', 'rays'] },
+  { id: 'c14', name: 'Sea Chart', level: 14, look: ['#10283c', '#8fd3ff', 'topo'] },
+  { id: 'c18', name: 'Beehive', level: 18, look: ['#2f2410', '#ffc23c', 'hex'] },
+  { id: 'c22', name: 'Redline', level: 22, look: ['#1d2a18', '#a5f24a', 'bars'] },
+  { id: 'c28', name: 'Clear Night', level: 28, look: ['#141833', '#b3b9ff', 'stars'] },
+  { id: 'c35', name: 'Glitch', level: 35, look: ['#2a1a2e', '#ff5fd0', 'noise'] },
+  { id: 'c45', name: 'Thunderhead', level: 45, look: ['#17213c', '#ffe14d', 'bolt'] },
+  { id: 'c60', name: 'Golden Wave', level: 60, look: ['#32260c', '#ffd873', 'wave'] },
+  { id: 'c100', name: 'Eighty-Eight Point Eight', level: 100, look: ['#3a0f14', '#ff4b3e', 'rays'] },
+  ...CAST.map((p, i) => ({ id: `c_${p.id}`, name: `By ${p.name}`, person: p.id, look: ['#1c2026', p.color, (['rays', 'wave', 'bolt', 'grid', 'rings', 'hex', 'bars', 'topo', 'wave', 'bars', 'stars', 'noise'] as const)[i]] as const })),
 ];
 type Need = { level?: number; person?: string };
 /** Hat man, was Titel oder Karte verlangen? */
@@ -136,14 +136,14 @@ export function giftAt(level: number): Gift {
 // ------------------------------------------------------------------ Waffenstufen
 
 export const GUN_STAGES: readonly { need: number; name: string }[] = [
-  { need: 25, name: 'Bekannt' },
-  { need: 75, name: 'Vertraut' },
-  { need: 175, name: 'Geübt' },
-  { need: 350, name: 'Verwachsen' },
-  { need: 700, name: 'Meister' },
+  { need: 25, name: 'Known' },
+  { need: 75, name: 'Trusted' },
+  { need: 175, name: 'Seasoned' },
+  { need: 350, name: 'Bonded' },
+  { need: 700, name: 'Master' },
 ];
 export const gunStage = (kills: number) => GUN_STAGES.filter((s) => kills >= s.need).length;
-/** „Meisterschliff“ gibt es je Waffe einzeln */
+/** „Master Cut“ gibt es je Waffe einzeln */
 export const MASTER_PAINT = 'master';
 export const mastered = (guns: Record<string, number> | undefined, weapon: string) => gunStage(guns?.[weapon] ?? 0) >= GUN_STAGES.length;
 

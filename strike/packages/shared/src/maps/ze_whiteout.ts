@@ -24,7 +24,7 @@ const HP = 900;
  * Helikopter landet erst kurz vor Schluss.
  */
 export function buildZeWhiteout() {
-  const b = new MapBuilder({ id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Schneesturm über der Polarstation', mode: 'zombie', theme: 'arctic', half: 80 });
+  const b = new MapBuilder({ id: 'ze_whiteout', name: 'ZE WHITEOUT', subtitle: 'Blizzard at the Polar Station', mode: 'zombie', theme: 'arctic', half: 80 });
   b.def.storm = true;
   b.def.look = 'station';
   const areas: Area[] = [
@@ -176,14 +176,14 @@ export function buildZeWhiteout() {
     stages: [
       {
         id: 'w1',
-        label: 'Frachtfeld',
+        label: 'Cargo Field',
         trigger: zone(-4, -1, -74, 12, 6, -52),
         action: { kind: 'hold', seconds: 25, opens: ['w_gate1'] },
         zombieSpawns: [sp(62, -64, Math.PI / 2), sp(47, -54, Math.PI / 2)],
       },
       {
         id: 'w2',
-        label: 'Generatorhalle',
+        label: 'Generator Hall',
         trigger: zone(-42, -1, 4, -8, 5, 26),
         tip: 'Schließt Tunneltor und Schluchttor hinter euch (E am gelben Kasten) – sie halten die Horde eine Weile auf!',
         action: { kind: 'switch', switchPos: { x: -51, y: 0, z: 13 }, opens: ['w_gate2'], delay: 8 },
@@ -192,7 +192,7 @@ export function buildZeWhiteout() {
       },
       {
         id: 'w3',
-        label: 'Innenhof',
+        label: 'Courtyard',
         trigger: zone(28, -1, -24, 46, 6, -8),
         action: { kind: 'hold', seconds: 25, opens: ['w_gate3'] },
         closes: ['w_gate2'],
@@ -201,7 +201,7 @@ export function buildZeWhiteout() {
       },
       {
         id: 'w4',
-        label: 'Landeplatz',
+        label: 'Landing Pad',
         trigger: zone(54, 1, -24, 74, 8, -8),
         action: { kind: 'evac', seconds: 22, zone: zone(56, 1, 10, 74, 9, 36) },
         // Schleuse wie auf den anderen Maps: Das Tor am Fuß der Rampe schließt 8 s nach Erreichen des Landeplatzes
@@ -278,17 +278,17 @@ export function buildZeWhiteout() {
   b.decor('antenna', -60, 7, 30);
   b.decor('vehicle', 65, 2, 28, { color: 0x2c3e50, text: 'heli', yaw: Math.PI, ev: 'heli' });
   b.decor('helipad', 65, 2, 14, { size: { x: 5.9, y: 0, z: 0 } });
-  b.decor('banner', 46, 7, -16, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0481c, text: 'LANDEPLATZ' });
-  b.callout('Wohnmodul', 50, -74, 74, -52);
-  b.callout('Frachtfeld', -4, -74, 50, -52);
-  b.callout('Weggabelung', -42, -74, -4, -46);
-  b.callout('Versorgungstunnel', -18, -46, -8, 4);
-  b.callout('Eisschlucht', -42, -46, -30, 4);
-  b.callout('Generatorhalle', -42, 4, -8, 26);
-  b.callout('Schaltraum', -54, 8, -42, 18);
-  b.callout('Windgasse', -28, 26, 4, 42);
-  b.callout('Innenhof', 4, -24, 46, 42);
-  b.callout('Landeplatz', 46, -24, 74, 36, 2);
+  b.decor('banner', 46, 7, -16, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0481c, text: 'LANDING PAD' });
+  b.callout('Living Module', 50, -74, 74, -52);
+  b.callout('Cargo Field', -4, -74, 50, -52);
+  b.callout('Fork', -42, -74, -4, -46);
+  b.callout('Supply Tunnel', -18, -46, -8, 4);
+  b.callout('Ice Gorge', -42, -46, -30, 4);
+  b.callout('Generator Hall', -42, 4, -8, 26);
+  b.callout('Switch Room', -54, 8, -42, 18);
+  b.callout('Wind Alley', -28, 26, 4, 42);
+  b.callout('Courtyard', 4, -24, 46, 42);
+  b.callout('Landing Pad', 46, -24, 74, 36, 2);
   b.furnishInteriors();
   return b.def;
 }

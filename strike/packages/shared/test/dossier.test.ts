@@ -35,7 +35,7 @@ describe('Leute von SIGNAL BAY', () => {
     expect(goalText({ what: 'kills', n: 20, once: true })).toBe('In einem Match: 20 Abschüsse');
     expect(goalText({ what: 'damage', n: 25000 })).toBe('25.000 Schaden');
     expect(goalText({ what: 'kills', n: 30, gun: 'scout' })).toBe('30 Abschüsse mit Swift Scout');
-    expect(goalText({ what: 'wins', n: 1, mode: 'shift' })).toBe('1 Sieg in der LETZTEN SCHICHT');
+    expect(goalText({ what: 'wins', n: 1, mode: 'shift' })).toBe('1 Sieg in LAST SHIFT');
   });
 });
 
@@ -87,7 +87,7 @@ describe('Akte', () => {
     expect(Object.keys(b.dossier.jobs)).toEqual(['polar']);
     expect(b.report.after - b.report.before).toBe(sum(game()) + 500);
     expect(b.report.tokens).toBeGreaterThanOrEqual(2);
-    expect(chapterOf(b.dossier, 'antenne')!.title).toBe('Störsender');
+    expect(chapterOf(b.dossier, 'antenne')!.title).toBe('Jammer');
     expect(dropJob(b.dossier, 'polar').jobs).toEqual({});
     // Der Ausgangsstand bleibt unberührt
     expect(d.jobs.antenne).toBe(0);
@@ -104,7 +104,7 @@ describe('Akte', () => {
     expect(settleDossier(at('elster', 2), game()).dossier.jobs.elster).toBe(4);
     expect(settleDossier(at('uhu', 0), game()).report.jobs).toEqual([]);
   });
-  it('Waffenstufen: Horden zählen zu einem Drittel, jede Stufe gibt eine Kistenmarke, die letzte den Meisterschliff nur für diese Waffe', () => {
+  it('Waffenstufen: Horden zählen zu einem Drittel, jede Stufe gibt eine Kistenmarke, die letzte den Master Cut nur für diese Waffe', () => {
     expect(settleDossier(emptyDossier(), game({ mode: 'shift', guns: { ak: 30, p9: 2, claws: 9 } })).dossier.guns).toEqual({ ak: 10 });
     const near = { ...emptyDossier(), xp: xpAt(10), guns: { ak: GUN_STAGES[4].need - 5 } };
     const r = settleDossier(near, game({ guns: { ak: 5 }, secs: 60, won: false, kills: 5, hs: 0, assists: 0, mvps: 0 }));
@@ -122,7 +122,7 @@ describe('Akte', () => {
     expect([unlocked('s_polar', c), unlocked('s_uhu', c)]).toEqual([true, false]);
     expect(chapterOf(d, 'polar')).toBeNull();
     expect(takeJob(d, 'polar')).toBe(d);
-    expect(titleFor(wearTitle(d, 't_polar')).name).toBe('Stammgast');
+    expect(titleFor(wearTitle(d, 't_polar')).name).toBe('House Regular');
     expect(wearTitle(d, 't_uhu')).toBe(d);
     expect(cardFor(wearCard(d, 'c_polar')).id).toBe('c_polar');
     expect(titleFor(emptyDossier()).id).toBe('t1');

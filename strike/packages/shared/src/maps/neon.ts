@@ -12,7 +12,7 @@ const UP = 4; // Fußboden der oberen Ebene (Dachterrasse, Hotel, Karaoke, Parkd
 const ROOM = 3.4; // Raumhöhe oben
 
 export function buildNeonDistrict() {
-  const b = new MapBuilder({ id: 'neon', name: 'NEON DISTRICT', subtitle: 'Großstadt bei Nacht', mode: 'bomb', theme: 'neon', half: 64 });
+  const b = new MapBuilder({ id: 'neon', name: 'NEON DISTRICT', subtitle: 'Big City at Night', mode: 'bomb', theme: 'neon', half: 64 });
   const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'concrete', mat: Area['mat'] = 'tile'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete', rise: 5 });
   const areas: Area[] = [
     { x0: -14, z0: 46, x1: 14, z1: 60, mat: 'tile' }, // T-Spawn Nachtmarkt
@@ -152,7 +152,7 @@ export function buildNeonDistrict() {
   b.def.darks = [
     {
       id: 'garage',
-      name: 'Licht im Parkhaus',
+      name: 'Parking Lights',
       zone: { min: { x: -56, y: 0, z: -44 }, max: { x: -30, y: UP + ROOM, z: -14.1 } },
       switches: [
         { pos: { x: -44.5, y: 1.3, z: -14.05 }, yaw: Math.PI },
@@ -199,36 +199,36 @@ export function buildNeonDistrict() {
   b.buyzone(1, -14, 46, 14, 60);
   b.buyzone(2, -14, -60, 14, -46);
   // Obere Orte zuerst (gleiche Grundfläche wie die Wege darunter)
-  b.callout('Dachbar', 46.6, -31.4, 52, -24.6, UP);
-  b.callout('Dachterrasse', 26, -44, 56, -16, UP);
+  b.callout('Roof Bar', 46.6, -31.4, 52, -24.6, UP);
+  b.callout('Rooftop', 26, -44, 56, -16, UP);
   b.callout('Suite', 20, -16, 34, -4, UP, 3);
   b.callout('Hotel', 6, -4, 30, 40, UP, 3);
-  b.callout('Hotelbrücke', -6, 19, 6, 23, UP, 3);
-  b.callout('Himmelsbrücke', -6, -26, 26, -10, UP, 3);
+  b.callout('Hotel Bridge', -6, 19, 6, 23, UP, 3);
+  b.callout('Skybridge', -6, -26, 26, -10, UP, 3);
   b.callout('Karaoke', -30, -24, -6, -18, UP, 3);
-  b.callout('Flur West', -24, -18, -18, 12, UP, 3);
-  b.callout('Empore', -30, 12, -6, 26, UP, 3);
-  b.callout('Oberes Parkdeck', -56, -44, -46, -16, UP, 3);
-  b.callout('Steg', -46, -24, -30, -21, UP, 3);
-  b.callout('Schrein', -44, 35, -36, 42);
-  b.callout('Winkekatze', 43, 47, 48, 52);
-  b.callout('Nachtmarkt', -14, 46, 14, 60);
-  b.callout('Metro-Platz', -14, -60, 14, -46);
-  b.callout('Arkade', 36, -10, 48, 52);
-  b.callout('Mittelgasse', -6, -30, 6, 46);
-  b.callout('Hinterhof', -44, 8, -30, 52);
-  b.callout('Einfahrt', -44, -14, -30, 8);
-  b.callout('Spielhalle', -30, 12, -6, 30);
-  b.callout('Hotel-Eingang', 18, 30, 22, 40);
-  b.callout('Hauptstraße', 14, 40, 36, 52);
-  b.callout('Hintergasse', -30, 40, -14, 52);
-  b.callout('Treppenhof', 36, -16, 48, -10);
-  b.callout('Brückentreppe', 6, -20, 12, -8);
-  b.callout('AEGIS-Mitte', -6, -46, 6, -30);
-  b.callout('AEGIS nach A', 14, -56, 44, -44);
-  b.callout('AEGIS nach B', -36, -56, -14, -44);
-  b.callout('Parkdeck', -56, -44, -30, -14);
-  b.callout('Ramen-Bar', -30, -24, -6, -18);
+  b.callout('West Hall', -24, -18, -18, 12, UP, 3);
+  b.callout('Mezzanine', -30, 12, -6, 26, UP, 3);
+  b.callout('Upper Parking', -56, -44, -46, -16, UP, 3);
+  b.callout('Catwalk', -46, -24, -30, -21, UP, 3);
+  b.callout('Shrine', -44, 35, -36, 42);
+  b.callout('Lucky Cat', 43, 47, 48, 52);
+  b.callout('Night Market', -14, 46, 14, 60);
+  b.callout('Metro Plaza', -14, -60, 14, -46);
+  b.callout('Colonnade', 36, -10, 48, 52);
+  b.callout('Mid Alley', -6, -30, 6, 46);
+  b.callout('Backyard', -44, 8, -30, 52);
+  b.callout('Driveway', -44, -14, -30, 8);
+  b.callout('Arcade', -30, 12, -6, 30);
+  b.callout('Hotel Entrance', 18, 30, 22, 40);
+  b.callout('Main Street', 14, 40, 36, 52);
+  b.callout('Back Alley', -30, 40, -14, 52);
+  b.callout('Stair Court', 36, -16, 48, -10);
+  b.callout('Bridge Stairs', 6, -20, 12, -8);
+  b.callout('Defender Mid', -6, -46, 6, -30);
+  b.callout('Defender A', 14, -56, 44, -44);
+  b.callout('Defender B', -36, -56, -14, -44);
+  b.callout('Parking', -56, -44, -30, -14);
+  b.callout('Ramen Bar', -30, -24, -6, -18);
 
   // Neon-Schilder (fiktive Schriftzeichen/Marken)
   const signs: [number, number, number, number, number, string][] = [

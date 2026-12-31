@@ -1,4 +1,4 @@
-/** Feste Plätze (SPERRSTUNDE, LETZTE SCHICHT): Bots füllen auf, Menschen übernehmen und geben zurück; gemeinsamer Start und nächste Runde. */
+/** Feste Plätze (CURFEW, LAST SHIFT): Bots füllen auf, Menschen übernehmen und geben zurück; gemeinsamer Start und nächste Runde. */
 import { describe, expect, it } from 'vitest';
 import { crewmates, Crowd, CROWD, CurfewMode, emptyCmd, fillSeats, freeSeat, SEATS, ShiftMode, Simulation, type SimPlayer } from '../src';
 
@@ -148,7 +148,7 @@ describe('Feste Plätze', () => {
   });
 });
 
-describe('SPERRSTUNDE: Was über die Leitung geht', () => {
+describe('CURFEW: Was über die Leitung geht', () => {
   it('fremde Trupps nur mit Sicht oder Geräusch, eigene immer – auch wenn einer davon infiziert ist', () => {
     const { sim, m, all } = curfew(true);
     expect(sim.vis).not.toBeNull();

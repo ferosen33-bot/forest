@@ -442,9 +442,9 @@ const terminal: Build = (c, p) => {
       c.k.box('blech', x + i * 1.12, 1.1, z + 0.5, 0.94, 0.56, 0.04, DARK, 1, [-0.18, 0, 0]);
       c.k.cyl('chrome', x + i * 1.12, 1.08, z + 0.4, 0.04, 0.04, 0.2, 0xb9bfc4);
     }
-    label(c, 'AUSWAHL', x - 1.12, 1.44, z + 0.6, 0.15, 0x8fdcff, 1.7, { tilt: -0.18, px: 60 });
-    label(c, 'KARTEN', x, 1.44, z + 0.6, 0.15, 0xffffff, 1.7, { tilt: -0.18, px: 60 });
-    label(c, 'MODI', x + 1.12, 1.44, z + 0.6, 0.15, 0xffb27c, 1.7, { tilt: -0.18, px: 60 });
+    label(c, 'SELECT', x - 1.12, 1.44, z + 0.6, 0.15, 0x8fdcff, 1.7, { tilt: -0.18, px: 60 });
+    label(c, 'MAPS', x, 1.44, z + 0.6, 0.15, 0xffffff, 1.7, { tilt: -0.18, px: 60 });
+    label(c, 'MODES', x + 1.12, 1.44, z + 0.6, 0.15, 0xffb27c, 1.7, { tilt: -0.18, px: 60 });
   }
   // Leitstreifen von der Halle zu den Toren
   for (let i = 0; i < 5; i++) {
@@ -497,8 +497,8 @@ const quarantine: Build = (c, p) => {
   }
   // Schriftzug und Zeichen: Warnung vor Ansteckung als eigenes Dreiklang-Zeichen
   for (const [x, i] of [[5.5, 0], [-5.5, 1]] as const) {
-    label(c, 'QUARANTÄNE', x, 6.7, 0.08, 0.86, 0xeaffe0, 1.5, { px: 120 });
-    label(c, i ? 'ZUTRITT NUR IM TEAM' : 'ZOMBIE ESCAPE', x, 5.86, 0.08, 0.42, G, 1.5, { px: 72 });
+    label(c, 'QUARANTINE', x, 6.7, 0.08, 0.86, 0xeaffe0, 1.5, { px: 120 });
+    label(c, i ? 'TEAMS ONLY' : 'ZOMBIE ESCAPE', x, 5.86, 0.08, 0.42, G, 1.5, { px: 72 });
     for (let k = 0; k < 3; k++) {
       const a = PI / 2 + (k * PI * 2) / 3;
       c.k.add('glow', new THREE.TorusGeometry(0.4, 0.075, 6, 26, 4.9).rotateZ(a - 2.45).translate(x + Math.cos(a) * 0.46, 3.7 + Math.sin(a) * 0.46, 0.1), G, 1.5);
@@ -600,8 +600,8 @@ const rigGate: Build = (c, p) => {
   }
   c.k.box('blech', 0, H - 1.42, D / 2 + 0.05, 4.7, 1.2, 0.08, 0x15191c);
   for (const y of [H - 1.42, H - 0.3]) for (let i = 0; i < 16; i++) c.k.box('blech', -2.2 + i * 0.2933, y, D / 2 + 0.095, 0.147, 0.08, 0.012, i % 2 ? 0x15191c : Y);
-  label(c, 'LETZTE SCHICHT', 0, H - 0.72, D / 2 + 0.103, 0.42, 0xffe3d8, 1.9, { px: 88 });
-  label(c, 'BOHRINSEL BLACKTIDE', 0, H - 1.13, D / 2 + 0.103, 0.18, C, 1.7, { px: 48 });
+  label(c, 'LAST SHIFT', 0, H - 0.72, D / 2 + 0.103, 0.42, 0xffe3d8, 1.9, { px: 88 });
+  label(c, 'OIL RIG BLACKTIDE', 0, H - 1.13, D / 2 + 0.103, 0.18, C, 1.7, { px: 48 });
   // Laufsteg mit Geländer oben auf dem Träger
   c.k.box('metal_dark', 0, H, 0, W, 0.05, D - 0.1, 0x7d8488);
   for (const z of [-D / 2 + 0.1, D / 2 - 0.1]) {
@@ -650,7 +650,7 @@ const fame: Build = (c, p) => {
   c.k.box('chrome', 0, 6.44, 3.77, W + 1, 0.05, 0.02, 0xe0b45e);
   glow(c, 0, 6.38, 2.2, W, 0.03, 0.12, WARM, 2);
   glow(c, 0, 6.38, -2.2, W, 0.03, 0.12, WARM, 2);
-  label(c, 'RUHMESHALLE', 0, 6.79, 3.79, 0.52, 0xffe2a8, 1.7, { px: 88 });
+  label(c, 'HALL OF FAME', 0, 6.79, 3.79, 0.52, 0xffe2a8, 1.7, { px: 88 });
   // Kassettendecke
   for (let i = 0; i <= 18; i++) c.k.box('larch', -W / 2 + (i * W) / 18, 6.24, 0.4, 0.12, 0.16, 5.8, 0xc99a68);
   // Pokale auf Sockeln zwischen den Tafeln
@@ -687,7 +687,7 @@ const arsenal: Build = (c, p) => {
   c.k.box('larch', 0, AR - 0.06, F - 0.05, W, 0.1, 0.5, 0xd9a878);
   glow(c, 0, 3.38, F - 0.12, W - 0.8, 0.03, 0.2, A, 2);
   label(c, 'ARSENAL', 0, 4.02, F + 0.075, 0.82, 0xffffff, 1.9, { px: 140 });
-  for (const [x, t] of [[-8, 'WAFFENKAMMER'], [8, 'ATELIER']] as const) label(c, t, x, 4.02, F + 0.075, 0.4, A, 1.7, { px: 72 });
+  for (const [x, t] of [[-8, 'ARMORY'], [8, 'ATELIER']] as const) label(c, t, x, 4.02, F + 0.075, 0.4, A, 1.7, { px: 72 });
   label(c, 'DEPOT', 0, 3.02, F - 0.42, 0.01, A, 0); // hält das Feld im Bogen bereit
   // Schaufenster und Eingangsrahmen
   for (const [a, b] of [[-11.6, -10], [-6, -4.4], [-3.6, -2], [2, 3.6], [4.4, 6], [10, 11.6]]) {
@@ -836,7 +836,7 @@ const bar: Build = (c, p) => {
       c.k.lathe('gloss', x, 1.15 + j * 0.62, -3.42, [[0.042, 0], [0.046, 0.02], [0.046, h * 0.6], [0.018, h * 0.8], [0.016, h], [0.02, h + 0.02]], col, 1, 8);
     }
   }
-  label(c, 'HAFENBAR', 0, 3.86, 4.66, 0.78, 0xffe8f2, 2, { px: 140 });
+  label(c, 'HARBOR BAR', 0, 3.86, 4.66, 0.78, 0xffe8f2, 2, { px: 140 });
   for (let i = -4; i <= 4; i++) c.k.box('metal_dark', i * 0.62, 3.5, 4.6, 0.04, 0.22, 0.04, 0x8d9296);
   // Tresen
   c.k.box('oak', 0, 0.1, -1.05, 11.8, 0.92, 0.56, 0x9a6a40);
@@ -942,7 +942,7 @@ const pontoon: Build = (c, p) => {
     c.k.cyl('chrome', 1.7, 0, 1.7, 0.1, 0.05, 1.15, 0xb9bfc4, 1, 14);
     c.k.cyl('blech', 1.7, 1.3, 1.7, 0.09, 0.13, 0.62, GRAPH, 1, 16, 'z');
     for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) c.k.box('blech', x, -2.96, z, 0.3, 2.7, 0.3, WHITE);
-    label(c, 'AUSGUCK', 0, -0.16, d / 2 + 0.012, 0.2, 0xffffff, 1.6, { px: 72 });
+    label(c, 'LOOKOUT', 0, -0.16, d / 2 + 0.012, 0.2, 0xffffff, 1.6, { px: 72 });
   } else if (h > 0.6) c.k.box('blech', 0, -h, 0, w * 0.86, h - 0.28, d * 0.86, GRAPH);
 };
 
@@ -984,8 +984,8 @@ const post: Build = (c, p) => {
   // Ziele in Weltrichtung; jede Tafel zeigt mit der Spitze dorthin
   const T: [string, number, number, number][] =
     p.pos.z > 0
-      ? [['ARENA', 0, -50, HUB_COLOR.ranked], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARSENAL', 44, 34, HUB_COLOR.arsenal], ['QUARANTÄNE', -50, -6, HUB_COLOR.zombie], ['HAFENBAR', -25, 26, HUB_COLOR.bar], ['BOHRINSEL', 20.5, 44.5, HUB_COLOR.shift]]
-      : [['PROVING GROUNDS', 40, -42, HUB_COLOR.training], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARENA', 0, -44, HUB_COLOR.ranked], ['RUHMESHALLE', -40, -42, HUB_COLOR.fame]];
+      ? [['ARENA', 0, -50, HUB_COLOR.ranked], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARSENAL', 44, 34, HUB_COLOR.arsenal], ['QUARANTINE', -50, -6, HUB_COLOR.zombie], ['HARBOR BAR', -25, 26, HUB_COLOR.bar], ['OIL RIG', 20.5, 44.5, HUB_COLOR.shift]]
+      : [['PROVING GROUNDS', 40, -42, HUB_COLOR.training], ['TERMINAL', 50, -2, HUB_COLOR.unranked], ['ARENA', 0, -44, HUB_COLOR.ranked], ['HALL OF FAME', -40, -42, HUB_COLOR.fame]];
   T.forEach(([name, tx, tz, col], i) => {
     const y = 2.72 - i * 0.36,
       yaw = Math.atan2(-(tz - p.pos.z), tx - p.pos.x); // Ortsachse x zeigt zum Ziel

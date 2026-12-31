@@ -11,7 +11,7 @@ import { PlaceKit } from './placeKit';
 /** Bauten der Basis (Karte „hub“): alles Feste liegt in wenigen großen Netzen, dazu Tore, Leuchtwände und die Waffenwand */
 
 const PI = Math.PI;
-const SHORT: Record<string, string> = { ranked: 'RANKED', training: 'SCHIESSSTAND', tutorial: 'GRUNDKURS', nades: 'GRANATEN' };
+const SHORT: Record<string, string> = { ranked: 'RANKED', training: 'RANGE', tutorial: 'BASICS', nades: 'GRENADES' };
 
 interface Gate {
   id: string;
@@ -101,7 +101,7 @@ export class HubScene {
   private board(c: Ctx, p: HubPiece) {
     const { x: w, y: h, z: d } = p.size!;
     if (p.text === 'info') {
-      const cell = c.ink.cell('board:info', 256, 480, boardFace('info', 'AUSKUNFT'));
+      const cell = c.ink.cell('board:info', 256, 480, boardFace('info', 'INFO DESK'));
       for (const s of [1, -1]) quad(c, cell, 0, h * 0.53, s * (d * 0.3 + 0.004), w - 0.12, h - 0.34, 0xffffff, 1.25, s > 0 ? 0 : PI);
       return;
     }
@@ -136,7 +136,7 @@ export class HubScene {
   }
 
   private terminal(c: Ctx) {
-    const parts = ['ABFLUG JEDERZEIT', ...OPEN_MODES, 'DURCH EIN TOR GEHEN'];
+    const parts = ['DEPARTS ANYTIME', ...OPEN_MODES, 'WALK THROUGH A GATE'];
     const tex = ticker(parts, HUB_COLOR.unranked);
     this.trash.push(tex);
     const s = this.led(c.at, tex, -1.5, 6.55, -7.86, 32, 0.75, 'ticker', { pitch: 0.055, gain: 1.7, scroll: 0.012 });

@@ -126,7 +126,7 @@ export class Simulation {
   onMatchEnd?: (winner: Team) => void;
   /** Treffer Spieler → Spieler (Server: Aim-Analyse). */
   onPlayerHit?: (attacker: SimPlayer, victim: SimPlayer, region: HitRegion, killed: boolean, weapon: string, wallbang: boolean) => void;
-  /** Sichtbarkeitsfilter (nur Server; Bombenmodi, Deathmatch, SPERRSTUNDE) – siehe visibility.ts */
+  /** Sichtbarkeitsfilter (nur Server; Bombenmodi, Deathmatch, CURFEW) – siehe visibility.ts */
   readonly vis: VisibilityFilter | null;
   /** Waffen am Boden (nur Bombenmodi) – siehe drops.ts */
   readonly drops: WeaponDrops | null;
@@ -135,7 +135,7 @@ export class Simulation {
   /** Schotts und Bewässerung (nur Maps, die welche haben) */
   readonly controls: Controls;
 
-  /** So viele Mitspieler laden noch oder sind unterwegs: Die Vorbereitung in SPERRSTUNDE und LETZTE SCHICHT wartet auf sie */
+  /** So viele Mitspieler laden noch oder sind unterwegs: Die Vorbereitung in CURFEW und LAST SHIFT wartet auf sie */
   waiting = 0;
 
   /** Startwert dieses Matches (für Entscheidungen, die je Runde gleich bleiben, aber je Match verschieden sein sollen) */
@@ -355,7 +355,7 @@ export class Simulation {
   /**
    * Verbindungsstatus (Server): Getrennte Spieler sterben sofort (Bombe fällt), spawnen nicht neu und
    * können innerhalb des Reconnect-Fensters wieder übernehmen. Sequenznummern beginnen danach neu.
-   * Mit festen Plätzen (SPERRSTUNDE, LETZTE SCHICHT) spielt stattdessen ein Bot weiter.
+   * Mit festen Plätzen (CURFEW, LAST SHIFT) spielt stattdessen ein Bot weiter.
    */
   setConnected(id: number, connected: boolean) {
     const p = this.players.get(id);
@@ -512,7 +512,7 @@ export class Simulation {
     if (this.controls.any) this.controls.step();
     if (this.fires.length) this.burn();
     this.mode.update(dt);
-    // Ohne Runden (Aufwärmen, Deathmatch, Wettrüsten, Training) kommen neue Scheiben nach einer Weile
+    // Ohne Runden (Aufwärmen, Deathmatch, Arms Race, Training) kommen neue Scheiben nach einer Weile
     const rounds = this.mode instanceof ZombieMode || this.mode instanceof CurfewMode || this.mode instanceof ShiftMode || (this.mode instanceof BombMode && this.mode.phase !== 'warmup');
     if (!rounds && this.tick % GAME.tickRate === 0) this.glass.regrow(this.time, [...this.players.values()].filter((p) => p.alive).map((p) => p.move.pos));
     this.drops?.step(dt);
@@ -522,7 +522,7 @@ export class Simulation {
   }
 
   /**
-   * Reihenfolge, in der alle drankommen. In SPERRSTUNDE wandert sie mit jedem Schritt: Bei fester Reihenfolge wählte der
+   * Reihenfolge, in der alle drankommen. In CURFEW wandert sie mit jedem Schritt: Bei fester Reihenfolge wählte der
    * erste Trupp immer zuerst seinen Behälter und schoss bei Gleichstand zuerst (gemessen: 35 zu 12 Siege in 96 Matches).
    */
   private turn(): Iterable<SimPlayer> {

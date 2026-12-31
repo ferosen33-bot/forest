@@ -68,7 +68,7 @@ describe('Deathmatch', () => {
   });
 });
 
-describe('Wettrüsten', () => {
+describe('Arms Race', () => {
   it('Leiter nutzt nur vorhandene Waffen und endet mit dem Messer', () => {
     for (const w of ARMS_LADDER) expect(WEAPON_BY_ID[w]).toBeTruthy();
     expect(new Set(ARMS_LADDER).size).toBe(ARMS_LADDER.length);

@@ -149,12 +149,12 @@ export function arenaScreen(): THREE.CanvasTexture {
     (g as unknown as { letterSpacing: string }).letterSpacing = '22px';
     g.font = `700 236px ${FONT}`;
     g.fillStyle = '#fff4ea';
-    g.fillText('SIGNAL-ARENA', W / 2 + 11, 494, W - 120);
+    g.fillText('SIGNAL ARENA', W / 2 + 11, 494, W - 120);
     g.fillStyle = '#ff7a2a';
     g.fillRect(180, 640, W - 360, 6);
     g.font = `600 108px ${FONT}`;
     g.fillStyle = '#ffb27c';
-    g.fillText('RANKED  5 GEGEN 5', W / 2 + 11, 746);
+    g.fillText('RANKED  5 V 5', W / 2 + 11, 746);
     t.needsUpdate = true;
   };
   go();
@@ -235,7 +235,7 @@ export function ticker(parts: string[], color: number): THREE.CanvasTexture {
   return t;
 }
 
-export const OPEN_MODES = ['UNRANKED', 'DEATHMATCH', 'WETTRÜSTEN', 'GEGEN BOTS'];
+export const OPEN_MODES = ['UNRANKED', 'DEATHMATCH', 'ARMS RACE', 'VS BOTS'];
 
 /** Tafeln der Ruhmeshalle und Auskunft: gezeichnete Sinnbilder, bewusst ohne erfundene Zahlen und Namen */
 export function boardFace(id: string, title: string): Draw {

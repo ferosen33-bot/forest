@@ -6,7 +6,7 @@ import { RANKS, RANK_TIERS, parseRank } from '@strike/shared';
  * die Unterstufe (I–III) als 1–3 Winkel. Glanz-Streifen und Leuchten per CSS-Animation (theme.css → .rank-badge).
  */
 const FRAMES = [
-  // Rekrut: schlichtes Schild
+  // Recruit: schlichtes Schild
   'M50 8 L84 20 V50 C84 70 68 84 50 92 C32 84 16 70 16 50 V20 Z',
   // Operator: abgeschrägtes Sechseck-Schild
   'M30 8 H70 L86 24 V60 L50 92 L14 60 V24 Z',

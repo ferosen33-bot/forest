@@ -1,4 +1,4 @@
-/** SPERRSTUNDE und LETZTE SCHICHT auf dem echten Server: Plätze, Trupps, Vertretung, Teamchat, Ergebnis mit Fortschritt, nächste Runde zusammen. */
+/** CURFEW und LAST SHIFT auf dem echten Server: Plätze, Trupps, Vertretung, Teamchat, Ergebnis mit Fortschritt, nächste Runde zusammen. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { matchMaker, type Room as ServerRoom } from '@colyseus/core';
 import { Client as Sdk, type Room } from '@colyseus/sdk';
@@ -120,7 +120,7 @@ afterAll(async () => {
   await server.gracefullyShutdown(false).catch(() => {});
 });
 
-describe('SPERRSTUNDE online', () => {
+describe('CURFEW online', () => {
   it('zwei Fremde landen in derselben Nacht, in verschiedenen Trupps; der Rest sind gekennzeichnete Bots', async () => {
     const a = await play(await user('Nacht1'), { mode: 'curfew' });
     const b = await play(await user('Nacht2'), { mode: 'curfew' });
@@ -273,7 +273,7 @@ describe('SPERRSTUNDE online', () => {
   });
 });
 
-describe('LETZTE SCHICHT online', () => {
+describe('LAST SHIFT online', () => {
   it('vier Plätze; Karte wählen, bereit melden, Ergebnis mit Schichtbuch; fünfte Person bekommt eine neue Schicht', async () => {
     const ss: Seat[] = [];
     for (let i = 0; i < 4; i++) ss.push(await play(await user(`Crew${i}`), { mode: 'shift' }));

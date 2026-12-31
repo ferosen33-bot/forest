@@ -44,7 +44,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
 - `BombMode`: Aufwärmen, Kaufphase, Runde, Bombe (2 Zonen je Map, Legen 3,2 s, Timer 40 s, Entschärfen 10 s / 5 s mit Set),
   Rundenende, Halbzeit mit Seitenwechsel (Ranked MR12 → 13 Siegrunden; Unranked 8), Wirtschaft (Siegesprämie, Verlustserie,
   Kill-Belohnung je Waffe, dazu 50 für jeden Verteidiger je ausgeschaltetem Angreifer), Matchende. Bei Abbruch eines kompletten Teams: Aufgabe (`forfeit`).
-- `FragMode` (Deathmatch, Wettrüsten): keine Runden. Einstiegspunkte werden aus dem Navigationsraster über die Map verteilt
+- `FragMode` (Deathmatch, Arms Race): keine Runden. Einstiegspunkte werden aus dem Navigationsraster über die Map verteilt
   (`points`) und nach Abstand und Sichtlinie zu Gegnern bewertet (`pickPoint`). Der Sichtbarkeitsfilter gilt auch hier.
 - `nav.ts`: Navigationsraster (1 m) für Bots und Horde. `ground` markiert, was zu Fuß ab einem Einstieg erreichbar ist; Ziele immer mit
   `nearest(p, r, true)` suchen, sonst landen sie auf Tischen oder Kisten. Vergebliche Suchen wiederholt `followPath` erst nach einer Pause.
@@ -112,7 +112,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   `applyZeParts` schaltet sie in der Kollision auf Server und Client gleich. Im Client zeichnet `render/zeEvents.ts` (`ZeEventFx`) sie
   statt `mapRenderer` (Deko mit `ev`), die Bewegungen stehen als reine Funktionen in `render/zeMotion.ts`. Nach Änderungen an
   Brushes das Licht neu backen (`late` und `part` zählen nicht mit).
-- `CurfewMode` (SPERRSTUNDE, bisher nur gegen Bots im Browser): ein Match, fünf Abschnitte (`stage` 0 Ausrüsten, 1 Einstieg,
+- `CurfewMode` (CURFEW, bisher nur gegen Bots im Browser): ein Match, fünf Abschnitte (`stage` 0 Ausrüsten, 1 Einstieg,
   2 Stromausfall, 3 letzter Zug, 4 Abfahrt). Alle Zahlen stehen in `sim/curfew.ts` (`CURFEW`, `BOXES`, `SQUADS`). Die Karte entsteht aus
   Neon: `mapFor('curfew', 'neon')` legt Behälter, Gleis und Zug dazu und nimmt Bombenplätze und Deko auf dem Gleis weg; die Grundkarte
   und ihr gebackenes Licht bleiben unberührt. Trupps sind `SimPlayer.squad` (0–3) und bleiben nach der Infektion bestehen; `team` ist
@@ -131,11 +131,11 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   gebackenes Licht noch neue Material-Shader; der Preis: Taschenlampen werfen keine Schatten. Während der Fahrt ist die Karte ausgeblendet und der Tunnel hinter den Fenstern gerechnet statt gebaut.
   Abwurf, Rohrpost, Spieluhr, Sirene, Thermit und Lichtsäulen zeichnet `render/curfewActs.ts`. Sonar und Schrei zeigen die echten Figuren
   durch Wände: `render/xray.ts` zeichnet ihre Körper mit demselben Skelett nach dem fertigen Bild noch einmal, nur solange es wirkt.
-- Fortschritt der SPERRSTUNDE: `packages/shared/src/night.ts` ist reine Rechnung ohne Speicher und ohne Browser (`NightBook`, `settleNight`,
+- Fortschritt der CURFEW: `packages/shared/src/night.ts` ist reine Rechnung ohne Speicher und ohne Browser (`NightBook`, `settleNight`,
   `swapJob`, `readBook` prüft fremde Daten), damit ein Server sie später unverändert nutzen kann. Bisher liegt das Buch nur im Browser
   (`apps/web/src/night.ts`, `strike.night.v1`). „Noch eine Nacht“ baut über `LocalConnection.again()` ein neues Match und tauscht nur
   die Spielansicht (`App.onAgain`), ohne Umweg über Insel oder Menü.
-- `ShiftMode` (LETZTE SCHICHT, bisher nur gegen Bots im Browser; Beschreibung in `docs/LETZTE_SCHICHT.md`): Abschnitte `st` = `prep`, `wave`, `rest`, `evac`,
+- `ShiftMode` (LAST SHIFT, bisher nur gegen Bots im Browser; Beschreibung in `docs/LETZTE_SCHICHT.md`): Abschnitte `st` = `prep`, `wave`, `rest`, `evac`,
   `end`. Alle Zahlen stehen in `sim/shift.ts` (`SHIFT`, `UPGRADES`, `STORMS`, `TIERS`, `SEA_AT`). Die Karte beschreibt in `MapDef.rig`, was
   der Modus braucht: Kletterstellen, Treppenschächte, Schränke, Einsätze, Fangarme, Hubschrauberdeck. Das Meer ist kein Körper: Die Simulation
   kennt nur seinen Stand (`sea`), Waten, Ertrinken und über Bord gehen folgen daraus. Verbesserungen ändern keine Waffenwerte in den Tabellen,
@@ -183,7 +183,7 @@ exakt mit dem Server überein (gemessen: Vorhersagefehler 0 cm in Unit-Test und 
   plus Aufschlag). Unranked und Zombie Escape: Der Leiter holt alle über reservierte Plätze in denselben Raum und dasselbe Team.
   Konto-IDs verlassen den Server dabei nicht.
   Stößt jemand später dazu, kann er dem laufenden Match des Leiters folgen (Nachricht `follow`), auch in eine geschlossene Runde.
-- SPERRSTUNDE und LETZTE SCHICHT online: `sim/seats.ts` verteilt Plätze und Trupps, `sim/crowd.ts` führt Laden, „noch eine Runde“ und die Stufenwahl.
+- CURFEW und LAST SHIFT online: `sim/seats.ts` verteilt Plätze und Trupps, `sim/crowd.ts` führt Laden, „noch eine Runde“ und die Stufenwahl.
   Beides nutzen der Server (`MatchRoom`) und der Gastgeber im Browser (`net/friends.ts`) gemeinsam. Der Server rechnet das Ergebnis je Konto und
   Runde genau einmal ab (`Store.settle`, Tabelle aus Migration 012); im Browser rechnet jedes Gerät sein eigenes Buch ab.
 - Freundesliste: Regeln in `friends.ts` (reine Funktion `relate`), je Seite eine Zeile in `user_links` (Migration 013), beide Zeilen ändern sich in
@@ -412,7 +412,7 @@ simulierten Zielhilfen in Bot-Matches – sie ersetzt keine echten Fälle.
 - Waffen am Boden: `packages/shared/src/sim/drops.ts` (nur Bombenmodi). `aimedDrop` ist die gemeinsame Regel für „angesehene Waffe“ – der Server entscheidet damit, der Client zeigt damit den Hinweis. Snapshot-Feld `dw` (Zentimeter, ganze Zahlen), je Team gefiltert über `seen`. `render/groundWeapons.ts` zeigt sie mit derselben Verzögerung wie die Figuren. Das Aufheben wird im Client nicht vorhergesagt, sondern kommt mit dem nächsten Snapshot.
 - Rechenzeit der Figuren: `rotateBoneAxis` und `turn` rechnen die Matrizen darunter nicht mehr selbst neu; `fitHead` tut es am Ende einmal. Wer dazwischen `matrixWorld` direkt liest, muss vorher aktualisieren (`getWorldPosition` und `localToWorld` tun das selbst).
 - Haltung beim Laufen: `steady` dreht die Brust auf die Schießhaltung aus dem ruhigen Stand (`stance`), plus Vorlage nach Lauftempo und das gedämpfte Schwingen der Brust aus der Aufnahme (`gait.pose.sway`); der Kopf wird zurückgedreht, damit er in der Trefferkugel des Servers bleibt. `hips` verteilt seitliches Laufen auf Becken und Beine.
-- Aussehen der Figuren: `packages/shared/src/looks.ts` (`TEAM_LOOKS`, `lookOf`), je Seite vier: 1 RAVEN, 2 AEGIS, 3 Überlebende in Zombie Escape (`SURVIVORS`). `Simulation.joinTeam`/`swapTeam`/`setLooks` vergeben die Nummer, das Roster überträgt sie als `lk`, der Wunsch kommt über `MSG.LOOKS` (Einstellung `looks`). Eine neue Figur braucht: Eintrag in `SOURCES`/`FIGS` von `tools/assets/prepare_figures.py`, Datei `characters/fig_<figur>.gltf.json` mit eingebetteten Texturen (Farbe/Normalen/ORM), Eintrag in `FIGURES` (`render/rig.ts`), Griffe (`gripFit.ts`, eigene Datei oder Verweis auf eine Figur mit gleichen Händen) und Credits. `fitDetail` halbiert die Texturen im Profil Wettkampf und auf Grafikkarten ohne Kompression.
+- Aussehen der Figuren: `packages/shared/src/looks.ts` (`TEAM_LOOKS`, `lookOf`), je Seite vier: 1 KRAWALL, 2 DEAD AIR, 3 Überlebende in Zombie Escape (`SURVIVORS`). `Simulation.joinTeam`/`swapTeam`/`setLooks` vergeben die Nummer, das Roster überträgt sie als `lk`, der Wunsch kommt über `MSG.LOOKS` (Einstellung `looks`). Eine neue Figur braucht: Eintrag in `SOURCES`/`FIGS` von `tools/assets/prepare_figures.py`, Datei `characters/fig_<figur>.gltf.json` mit eingebetteten Texturen (Farbe/Normalen/ORM), Eintrag in `FIGURES` (`render/rig.ts`), Griffe (`gripFit.ts`, eigene Datei oder Verweis auf eine Figur mit gleichen Händen) und Credits. `fitDetail` halbiert die Texturen im Profil Wettkampf und auf Grafikkarten ohne Kompression.
 - Finger der Figuren: Die Griffe kommen aus den Ego-Bewegungen, passen aber nicht auf die dickeren Handschuhe. `apps/web/test/gripfit.test.ts` rechnet deshalb je Figur und Waffe Handversatz und Fingerbeugung aus und schreibt `render/gripFit.<figur>.json`. Nach Änderungen an Waffenmodellen, Figuren oder Ego-Bewegungen neu rechnen (rund 30 s): `for k in aegis raven survivor; do BAKE=$k npx vitest run apps/web/test/gripfit.test.ts & done; wait`. `CharGun.fitted` blendet die Anpassung aus, sobald die Hand den Griff verlässt (Nachladen).
 - Laufen in der Ich-Ansicht: `render/stride.ts` liefert Drehung und Verschiebung um den Griff; der Takt rastet auf den Weg seit dem letzten Schrittgeräusch ein. `turnHands` bewegt damit Hände und Waffe, die Schultern bleiben stehen.
 - Detailstufe der Figuren: `render/lod.ts` legt aus Kameraabstand und Sichtkegel fest, wie oft der `AnimationMixer` samt IK läuft (1/2/3/6 Bilder) ab wann das einfachere Netz gezeigt wird (20 m, durchs Zielfernrohr zählt die scheinbare Entfernung) und ab wann Figur und Waffe keinen Schatten mehr werfen; `Game.lodFor` setzt das je Figur vor `CharacterModel.update`.

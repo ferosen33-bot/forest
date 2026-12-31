@@ -12,7 +12,7 @@ const UP = 4.2; // Fußboden der Obergeschosse
 const ROOM = 3.2; // Raumhöhe oben
 
 export function buildFrostline() {
-  const b = new MapBuilder({ id: 'frostline', name: 'FROSTLINE', subtitle: 'Arktische Forschungsanlage', mode: 'bomb', theme: 'arctic', half: 64 });
+  const b = new MapBuilder({ id: 'frostline', name: 'FROSTLINE', subtitle: 'Arctic Research Site', mode: 'bomb', theme: 'arctic', half: 64 });
   const upper = (x0: number, z0: number, x1: number, z1: number, mat: Area['mat'] = 'tile', smooth = false): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'concrete', roofMat: 'concrete', rise: 2, smooth });
   const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'concrete', base: 'concrete', roofMat: 'concrete', rise: 2 });
   const areas: Area[] = [
@@ -100,7 +100,7 @@ export function buildFrostline() {
     {
       id: 'aussen',
       lock: 'innen',
-      name: 'Schleuse',
+      name: 'Airlock',
       axis: 'z',
       a0: -2.6,
       a1: 3.6,
@@ -116,7 +116,7 @@ export function buildFrostline() {
     {
       id: 'innen',
       lock: 'aussen',
-      name: 'Schleuse',
+      name: 'Airlock',
       axis: 'z',
       a0: -3.8,
       a1: 0.2,
@@ -208,29 +208,29 @@ export function buildFrostline() {
   b.buyzone(1, -58, 30, -30, 58);
   b.buyzone(2, 28, -58, 56, -40);
   // Obere Orte zuerst (gleiche Grundfläche wie die Wege darunter)
-  b.callout('Schlafsaal', -44, 4, -30, 24, UP, 3);
-  b.callout('Kantine', -44, -10, -30, 4, UP, 3);
-  b.callout('Balkon A', -44, -25, -32, -10, UP, 3);
-  b.callout('Brücke', -30, -6, 16, 0, UP, 3);
-  b.callout('Korridor oben', 16, -4, 26, 6, UP, 3);
-  b.callout('Laborgalerie', 25, -20, 40, 20, UP, 3);
-  b.callout('Radarkontrolle', -31, -50, -16, -30, UP, 3);
-  b.callout('Funkraum', 20, -38, 38, -20, UP, 3);
-  b.callout('Landeplatz', -58, 30, -30, 58);
-  b.callout('Kommandobunker', 28, -58, 56, -40);
-  b.callout('Gratweg', -58, -22, -44, 30);
-  b.callout('Radarplateau', -54, -50, -28, -22, 1.8);
-  b.callout('Innenhof', -16, -24, 16, 24);
-  b.callout('Generatorraum', -28, -32, -16, -20);
-  b.callout('Servicetunnel', -16, 40, 46, 48);
-  b.callout('Tunnelzugang', -30, 40, -16, 48);
-  b.callout('Weg zum Innenhof', -42, 18, -16, 40);
-  b.callout('Gewächshaus', 34, 20, 46, 40);
-  b.callout('Korridor', 16, -4, 26, 6);
-  b.callout('AEGIS-Hof', 8, -50, 32, -24);
-  b.callout('Labor', 26, -8, 54, 20);
+  b.callout('Dorm', -44, 4, -30, 24, UP, 3);
+  b.callout('Canteen', -44, -10, -30, 4, UP, 3);
+  b.callout('A Balcony', -44, -25, -32, -10, UP, 3);
+  b.callout('Bridge', -30, -6, 16, 0, UP, 3);
+  b.callout('Upper Corridor', 16, -4, 26, 6, UP, 3);
+  b.callout('Lab Gallery', 25, -20, 40, 20, UP, 3);
+  b.callout('Radar Control', -31, -50, -16, -30, UP, 3);
+  b.callout('Radio Room', 20, -38, 38, -20, UP, 3);
+  b.callout('Landing Pad', -58, 30, -30, 58);
+  b.callout('Command Bunker', 28, -58, 56, -40);
+  b.callout('Ridge', -58, -22, -44, 30);
+  b.callout('Radar Plateau', -54, -50, -28, -22, 1.8);
+  b.callout('Courtyard', -16, -24, 16, 24);
+  b.callout('Generator Room', -28, -32, -16, -20);
+  b.callout('Service Tunnel', -16, 40, 46, 48);
+  b.callout('Tunnel Entry', -30, 40, -16, 48);
+  b.callout('Courtyard Path', -42, 18, -16, 40);
+  b.callout('Greenhouse', 34, 20, 46, 40);
+  b.callout('Corridor', 16, -4, 26, 6);
+  b.callout('Defender Yard', 8, -50, 32, -24);
+  b.callout('Lab', 26, -8, 54, 20);
   b.callout('Hangar', 40, -40, 52, -8);
-  b.callout('Ringstraße', -32, -58, 28, -50);
+  b.callout('Ring Road', -32, -58, 28, -50);
 
   // Licht und Einrichtung der oberen Räume: Rücken zur Wand (Vorderseite lokal +z)
   for (const [x, y, z, c] of [

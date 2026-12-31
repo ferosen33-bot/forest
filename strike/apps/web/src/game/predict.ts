@@ -101,7 +101,7 @@ export class Predictor {
   corrections = 0;
   /** Optischer Korrekturversatz, baut sich exponentiell ab */
   smooth: Vec3 = { x: 0, y: 0, z: 0 };
-  /** Fährt im Zug mit (SPERRSTUNDE): Der Server setzt den Platz, hier bewegt sich nichts */
+  /** Fährt im Zug mit (CURFEW): Der Server setzt den Platz, hier bewegt sich nichts */
   ride = false;
   private initialized = false;
   /** Wird beim (Re-)Spawn mit der Spawn-Blickrichtung des Servers aufgerufen */

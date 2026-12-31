@@ -1,6 +1,6 @@
 /** Aussehen je Seite; die Figuren dazu stehen in apps/web/src/game/render/rig.ts */
 export const TEAM_LOOKS = 4;
-/** Seite, für die man eine Figur wählt: 1 RAVEN, 2 AEGIS, 3 Überlebende in Zombie Escape */
+/** Seite, für die man eine Figur wählt: 1 KRAWALL, 2 DEAD AIR, 3 Überlebende in Zombie Escape */
 export type LookSide = 1 | 2 | 3;
 export const SURVIVORS = 3 satisfies LookSide;
 /** Wunsch des Spielers je Seite (0 … TEAM_LOOKS − 1); fehlt eine Seite, verteilt die Simulation */

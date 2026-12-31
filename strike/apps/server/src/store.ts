@@ -58,7 +58,7 @@ export interface UserData {
   matches: HistoryRow[];
   /** Nachschub, gefundene Gegenstände und geöffnete Kisten */
   ausruestung: { nachschub: Supply; gegenstaende: { id: string; seit: string }[]; kisten: { kiste: string; gegenstand: string; doppelt: boolean; zeit: string }[] };
-  /** Buch der Nächte und Schichtbuch (SPERRSTUNDE, LETZTE SCHICHT) */
+  /** Buch der Nächte und Schichtbuch (CURFEW, LAST SHIFT) */
   fortschritt: Books;
   /** Freunde, offene Anfragen und blockierte Konten */
   freundesliste: { name: string; stand: string; seit: string }[];
@@ -207,7 +207,7 @@ export interface Store {
   openCase(userId: string, id: CaseId, rnd: RandomInt): Promise<(Inventory & { drop: CaseDrop }) | null>;
   /** Gegenstand aus Splittern bauen; null = zu wenige oder schon vorhanden */
   craft(userId: string, item: string): Promise<Inventory | null>;
-  /** Akte und Fortschritt in SPERRSTUNDE und LETZTE SCHICHT (wird beim ersten Mal angelegt) */
+  /** Akte und Fortschritt in CURFEW und LAST SHIFT (wird beim ersten Mal angelegt) */
   books(userId: string): Promise<Books>;
   editBooks(userId: string, e: BookEdit): Promise<Books>;
   /** Runde abrechnen: Bücher fortschreiben, Kistenmarken und Splitter gutschreiben; null = für dieses Match schon geschehen oder Konto weg */

@@ -7,7 +7,7 @@ import type { TrainingTarget } from '../world/types';
  * und eine Bot-Arena mit Deckung.
  */
 export function buildTraining() {
-  const b = new MapBuilder({ id: 'training', name: 'PROVING GROUNDS', subtitle: 'Trainingsarena', mode: 'training', theme: 'training', half: 52 });
+  const b = new MapBuilder({ id: 'training', name: 'PROVING GROUNDS', subtitle: 'Training Arena', mode: 'training', theme: 'training', half: 52 });
   const areas: Area[] = [
     { x0: -16, z0: 18, x1: 16, z1: 46, mat: 'concrete' }, // Hub
     { x0: -16, z0: -46, x1: 16, z1: 18, mat: 'concrete_dark' }, // Schießstand
@@ -76,10 +76,10 @@ export function buildTraining() {
   for (let i = 0; i < 10; i++) b.spawn(2, -40 + (i % 2) * 10, -40 + i * 8, Math.PI / 2);
   b.buyzone(1, -16, 18, 16, 46);
   b.buyzone(2, -46, -46, -20, 46);
-  b.callout('Verteiler', -16, 18, 16, 46);
-  b.callout('Schießstand', -16, -46, 16, 18);
-  b.callout('Laufparcours', 20, -46, 46, 46);
-  b.callout('Bot-Arena', -46, -46, -20, 46);
+  b.callout('Hub', -16, 18, 16, 46);
+  b.callout('Range', -16, -46, 16, 18);
+  b.callout('Movement Course', 20, -46, 46, 46);
+  b.callout('Bot Arena', -46, -46, -20, 46);
   for (const [x, z] of [
     [0, 40],
     [-30, 40],

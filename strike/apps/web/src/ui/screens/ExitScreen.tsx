@@ -7,7 +7,7 @@ import type { Nav } from '../App';
 export function ExitScreen({ nav }: { nav: Nav }) {
   if (desktop)
     return (
-      <Panel title="Beenden" onBack={() => nav.go('menu')}>
+      <Panel title="Quit" onBack={() => nav.go('menu')}>
         <p>Danke fürs Spielen von {GAME.name}.</p>
         <div className="row-actions">
           <Button kind="danger" onClick={() => desktop?.quit()} testId="quit">
@@ -18,7 +18,7 @@ export function ExitScreen({ nav }: { nav: Nav }) {
       </Panel>
     );
   return (
-    <Panel title="Beenden" onBack={() => nav.go('menu')}>
+    <Panel title="Quit" onBack={() => nav.go('menu')}>
       <p>Danke fürs Spielen von {GAME.name}. Einstellungen sind lokal gespeichert.</p>
       <p className="hint">Ein Browserspiel kann seinen Tab nicht selbst schließen. Schließe den Tab oder das Fenster, um das Spiel zu beenden.</p>
       <div className="row-actions">

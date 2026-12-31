@@ -3,7 +3,7 @@ import { readShiftBook, settleShift, tierOpen, type ShiftBook, type ShiftReport,
 import { deviceCareer } from './career';
 import { nightBook } from './night';
 
-/** LETZTE SCHICHT auf diesem Gerät: das Schichtbuch (packages/shared/src/shiftBook.ts) im localStorage. Der Ruf steht im Buch der Nächte. */
+/** LAST SHIFT auf diesem Gerät: das Schichtbuch (packages/shared/src/shiftBook.ts) im localStorage. Der Ruf steht im Buch der Nächte. */
 const KEY = 'strike.shift.v1';
 const listeners = new Set<() => void>();
 

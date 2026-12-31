@@ -741,7 +741,7 @@ export class MapRenderer {
   controls: ControlsFx | null = null;
   /** Bereiche mit Lichtschalter */
   darks: DarkZones | null = null;
-  /** SPERRSTUNDE: Behälter, Beutel, Zug und Stromausfall */
+  /** CURFEW: Behälter, Beutel, Zug und Stromausfall */
   curfew: CurfewFx | null = null;
   /** Lichthöfe und Lichtpfützen: weg, sobald der Strom ausfällt */
   private readonly powered: THREE.Object3D[] = [];

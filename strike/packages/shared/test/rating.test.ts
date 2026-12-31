@@ -59,7 +59,7 @@ describe('Signal-Ränge', () => {
   it('15 Ränge, aufsteigende Schwellen, je Stufe I–III', () => {
     expect(RANKS).toHaveLength(15);
     for (let i = 1; i < RANKS.length; i++) expect(RANKS[i].min).toBeGreaterThan(RANKS[i - 1].min);
-    expect(RANKS.map((r) => r.name).slice(0, 3)).toEqual(['Rekrut I', 'Rekrut II', 'Rekrut III']);
+    expect(RANKS.map((r) => r.name).slice(0, 3)).toEqual(['Recruit I', 'Recruit II', 'Recruit III']);
     expect(RANKS[14].name).toBe('Apex III');
     expect(new Set(RANKS.map((r) => r.tier)).size).toBe(RANK_TIERS.length);
   });
@@ -72,7 +72,7 @@ describe('Signal-Ränge', () => {
     expect(r.next).toBe('Operator II');
     expect(r.progress).toBeCloseTo(0.5, 2); // 950..1050
     expect(rankInfo(5000, p)).toMatchObject({ name: 'Apex III', progress: 1, next: null });
-    expect(rankInfo(-50, p).name).toBe('Rekrut I');
+    expect(rankInfo(-50, p).name).toBe('Recruit I');
   });
 
   it('parseRank ordnet Server-Bezeichnungen zu', () => {

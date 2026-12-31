@@ -46,10 +46,10 @@ export function PauseMenu({ game }: { game: Game }) {
         {canSwitch && (
           <div className="row-actions">
             <Button onClick={() => (game.chooseTeam(1), game.resume())} disabled={team === 1}>
-              {frag ? 'Zu RAVEN' : 'Zu den Angreifern'}
+              {'Zu KRAWALL'}
             </Button>
             <Button onClick={() => (game.chooseTeam(2), game.resume())} disabled={team === 2}>
-              {frag ? 'Zu AEGIS' : 'Zu den Verteidigern'}
+              {'Zu DEAD AIR'}
             </Button>
           </div>
         )}

@@ -48,12 +48,12 @@ export interface Reward {
 const tierStart = (id: string) => RANK_TIERS.findIndex((t) => t.id === id) * 3;
 
 export const EMBLEM_FRAMES = [
-  { id: 'f_steel', name: 'Stahlring' },
-  { id: 'f_blades', name: 'Klingen' },
-  { id: 'f_hazard', name: 'Quarantäne' },
-  { id: 'f_laurel', name: 'Lorbeer' },
-  { id: 'f_season', name: 'Saisonring' },
-  { id: 'f_crown', name: 'Krone' },
+  { id: 'f_steel', name: 'Steel Ring' },
+  { id: 'f_blades', name: 'Blades' },
+  { id: 'f_hazard', name: 'Quarantine' },
+  { id: 'f_laurel', name: 'Laurel' },
+  { id: 'f_season', name: 'Season Ring' },
+  { id: 'f_crown', name: 'Crown' },
 ] as const;
 export type EmblemFrameId = (typeof EMBLEM_FRAMES)[number]['id'];
 
@@ -76,7 +76,7 @@ export const REWARDS: Reward[] = [
   ...CAST.map((p): Reward => ({ id: p.paint, kind: 'skin', stat: 'bond', need: 1, who: p.id, goal: `Alle Aufträge von ${p.name} erledigen` })),
   { id: MASTER_PAINT, kind: 'skin', stat: 'gun', need: GUN_STAGES.at(-1)!.need, goal: `Mit dieser Waffe Stufe „${GUN_STAGES.at(-1)!.name}“ erreichen (${GUN_STAGES.at(-1)!.need} Abschüsse)` },
 ];
-/** Stand eines Ziels; beim Meisterschliff zählt die beste Waffe, wenn keine genannt ist */
+/** Stand eines Ziels; beim Master Cut zählt die beste Waffe, wenn keine genannt ist */
 export const rewardAt = (r: Reward, c: Career, weapon?: string): number =>
   r.stat === 'bond' ? +!!c.bonds?.includes(r.who!) : r.stat === 'gun' ? (weapon ? (c.guns?.[weapon] ?? 0) : Math.max(0, ...Object.values(c.guns ?? {}))) : (c[r.stat] ?? 0);
 export const REWARD_BY_ID: Record<string, Reward> = Object.fromEntries(REWARDS.map((r) => [r.id, r]));

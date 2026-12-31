@@ -58,22 +58,22 @@ export const ACTION_LABELS: Record<Action, string> = {
   slot3: 'Messer',
   slot4: 'Granaten (wechseln)',
   lastWeapon: 'Letzte Waffe',
-  buy: 'Kaufmenü',
+  buy: 'Buy Menu',
   scoreboard: 'Punktetafel',
   chat: 'Chat (alle)',
   teamChat: 'Chat (Team)',
-  quickBuy: 'Schnellkauf (Loadout)',
+  quickBuy: 'Quick Buy',
   voice: 'Sprechen (Team-Voice, gedrückt halten)',
   radio: 'Funkmenü (Ansagen ans Team), Basis: Gesten',
   voteYes: 'Abstimmung: Ja',
   voteNo: 'Abstimmung: Nein',
-  light: 'Sperrstunde: Taschenlampe an/aus',
-  gadget: 'Sperrstunde: Werkzeug, als Infizierter Schrei',
-  nadeMenu: 'Granatenübung: Wurfstellen',
-  nadeBack: 'Granatenübung: zurück zum letzten Wurf',
-  nadeLine: 'Granatenübung: Flugbahn an/aus',
-  nadeClear: 'Granatenübung: aufräumen',
-  nadeSave: 'Granatenübung: letzten Wurf speichern',
+  light: 'Curfew: Taschenlampe an/aus',
+  gadget: 'Curfew: Werkzeug, als Infizierter Schrei',
+  nadeMenu: 'Grenade Lab: Wurfstellen',
+  nadeBack: 'Grenade Lab: zurück zum letzten Wurf',
+  nadeLine: 'Grenade Lab: Flugbahn an/aus',
+  nadeClear: 'Grenade Lab: aufräumen',
+  nadeSave: 'Grenade Lab: letzten Wurf speichern',
   map: 'Basis: Inselkarte',
   debug: 'Debug-Overlay',
 };
@@ -162,7 +162,7 @@ export function codeToCrosshair(code: string): CrosshairSettings | null {
 }
 
 export interface Loadout {
-  /** Bevorzugte Primärwaffe je Team (Schnellkauf) */
+  /** Bevorzugte Primärwaffe je Team (Quick Buy) */
   primary: { 1: string; 2: string };
   pistol: { 1: string; 2: string };
   grenades: string[];

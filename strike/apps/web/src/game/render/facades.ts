@@ -177,18 +177,18 @@ export interface SignQuad {
 
 /** Texte der Ladenschilder je Gruppe (alle erfunden). Reihenfolge = Feld im Schild-Atlas. */
 export const SIGN_TEXTS = {
-  neon: ['RAMEN', 'KARAOKE', 'BAR 99', 'PFANDHAUS', 'KIOSK 24', 'NUDELBAR', 'TATTOO', 'SPIELHALLE'],
+  neon: ['RAMEN', 'KARAOKE', 'BAR 99', 'PAWN SHOP', 'KIOSK 24', 'NOODLE BAR', 'TATTOO', 'ARCADE'],
   outbreak: ['APOTHEKE', 'BÄCKEREI', 'WÄSCHEREI', 'ELEKTRO', 'FRISEUR', 'METZGEREI', 'REISEBÜRO', 'CAFÉ'],
-  arctic: ['LAGER 3', 'WERKSTATT', 'LABOR B', 'FUNKRAUM', 'KANTINE', 'GENERATOR', 'TECHNIK', 'SANITÄT'],
-  med: ['SOUK', 'TEEHAUS', 'GEWÜRZE', 'BAZAR', 'SCHNEIDER', 'BÄCKER', 'TEPPICHE', 'BARBIER'],
-  garden: ['TROPENHAUS', 'SAATGUT', 'LABOR 2', 'KEIMRAUM', 'ALGENWERK', 'TECHNIK', 'KANTINE', 'WERKSTATT'],
+  arctic: ['STORAGE 3', 'WORKSHOP', 'LAB B', 'RADIO', 'CANTEEN', 'GENERATOR', 'TECH', 'MEDICAL'],
+  med: ['SOUK', 'TEA HOUSE', 'SPICES', 'BAZAAR', 'TAILOR', 'BAKERY', 'CARPETS', 'BARBER'],
+  garden: ['TROPICS', 'SEEDS', 'LAB 2', 'NURSERY', 'ALGAE', 'TECH', 'CANTEEN', 'WORKSHOP'],
   ind: ['TOR 1', 'TOR 2', 'TOR 3', 'TOR 4', 'HALLE 5', 'VERSAND', 'LAGER', 'WERKSTATT'],
 } as const;
 export type SignGroup = keyof typeof SIGN_TEXTS;
 export const SIGN_GROUPS = Object.keys(SIGN_TEXTS) as SignGroup[];
 /**
  * Near-Future-Lichtbänder je Theme: [Akzent, Grundlicht]. Werte über 1 leuchten (Bloom).
- * Akzent orientiert sich an den Teamfarben (RAVEN-Orange, AEGIS-Cyan).
+ * Akzent orientiert sich an den Teamfarben (KRAWALL-Orange, DEAD-AIR-Cyan).
  */
 const LED: Record<ThemeId, [RGB, RGB]> = {
   desert: [[1.7, 0.72, 0.28], [1.35, 1.28, 1.15]],

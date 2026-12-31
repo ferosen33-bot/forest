@@ -28,7 +28,7 @@ export function DossierScreen({ nav }: { nav: Nav }) {
   const d = f.file;
   return (
     <Panel
-      title="Personalakte"
+      title="Dossier"
       onBack={() => nav.go('menu')}
       wide
       actions={
@@ -228,7 +228,7 @@ function Guns({ d }: { d: Dossier }) {
   return (
     <>
       <p className="muted">
-        Abschüsse zählen je Waffe, in Horden-Modi ein Drittel. Jede Stufe bringt eine Kistenmarke, „{GUN_STAGES.at(-1)!.name}“ dazu den Meisterschliff für genau diese Waffe.
+        Abschüsse zählen je Waffe, in Horden-Modi ein Drittel. Jede Stufe bringt eine Kistenmarke, „{GUN_STAGES.at(-1)!.name}“ dazu den Master Cut für genau diese Waffe.
       </p>
       <div className="gain-guns file-guns">
         {list.map((w) => (
@@ -254,7 +254,7 @@ export function GunTile({ w, kills }: { w: WeaponDef; kills: number }) {
       <span className="gain-bar thin">
         <i style={{ transform: `scaleX(${next ? (kills - low) / (next.need - low) : 1})` }} />
       </span>
-      <small>{next ? `${de(kills)} / ${de(next.need)} bis „${next.name}“` : `${de(kills)} Abschüsse, Meisterschliff frei`}</small>
+      <small>{next ? `${de(kills)} / ${de(next.need)} bis „${next.name}“` : `${de(kills)} Abschüsse, Master Cut frei`}</small>
     </div>
   );
 }

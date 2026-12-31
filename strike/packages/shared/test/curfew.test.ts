@@ -62,7 +62,7 @@ function clear(ps: SimPlayer[], ...keep: SimPlayer[]) {
   ps.filter((p) => !keep.includes(p)).forEach((p, k) => put(p, 40 + (k % 4) * 1.2, 0, 24 + Math.floor(k / 4) * 1.2));
 }
 
-describe('SPERRSTUNDE', () => {
+describe('CURFEW', () => {
   it('zwölf Leute, vier Dreiertrupps; jeder Trupp hat einen eigenen Einstieg', () => {
     const { mode, ps } = match();
     expect(ps.map((p) => p.squad)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
@@ -325,7 +325,7 @@ describe('SPERRSTUNDE', () => {
   });
 });
 
-describe('SPERRSTUNDE: Beute und Bohren', () => {
+describe('CURFEW: Beute und Bohren', () => {
   it('Fundstücke: eindeutige Kennungen, Wert steigt mit der Seltenheit, das Nachtauge gibt es genau einmal', () => {
     expect(new Set(TREASURE.map((t) => t.id)).size).toBe(TREASURE.length);
     const [a, b, c, d] = LOOT_TIERS.map((l) => l.map((i) => TREASURE[i].value));
@@ -443,7 +443,7 @@ describe('SPERRSTUNDE: Beute und Bohren', () => {
   });
 });
 
-describe('SPERRSTUNDE: Ereignisse der Nacht', () => {
+describe('CURFEW: Ereignisse der Nacht', () => {
   it('jede Nacht hat drei Ereignisse bei Licht und drei im Dunkeln, die Reihenfolge wechselt', () => {
     const orders = new Set<string>();
     for (let seed = 1; seed <= 8; seed++) {
@@ -574,7 +574,7 @@ function sim2(sim: Simulation, p: SimPlayer) {
   expect(p.zclass).toBe(2);
 }
 
-describe('SPERRSTUNDE: Werkzeuge und Infizierte', () => {
+describe('CURFEW: Werkzeuge und Infizierte', () => {
   const dark = () => {
     const m = match();
     skip(m.sim, m.mode);
@@ -703,7 +703,7 @@ describe('SPERRSTUNDE: Werkzeuge und Infizierte', () => {
   });
 });
 
-describe('SPERRSTUNDE mit Bots', () => {
+describe('CURFEW mit Bots', () => {
   it('ein ganzes Match: Beute, Infizierte, Zug, Ergebnis', () => {
     // Ein Match, in dem jemand den Zug erreicht: In etwa jedem zehnten schafft es niemand, dann fällt die Abfahrt aus
     const sim = new Simulation({ mode: 'curfew', mapId: 'neon', seed: 204, botSkill: 0.5 });

@@ -105,7 +105,7 @@ export function NightResult({ game, night, res, you }: { game: Game; night: Nigh
             {items.map((i, n) => (n < shown ? <LootTile key={n} i={i} className={night.fresh.includes(i) && items.indexOf(i) === n ? 'fresh' : ''} /> : <i key={n} />))}
           </div>
         ) : (
-          <p className="muted">Diesmal nichts gerettet. Die Rohrpost sichert ein Stück, auch wenn du den Zug verpasst.</p>
+          <p className="muted">Diesmal nichts gerettet. Die Tube Mail sichert ein Stück, auch wenn du den Zug verpasst.</p>
         )}
       </section>
       <div className="nr-two">

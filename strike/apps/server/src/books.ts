@@ -26,7 +26,7 @@ import {
   type ShiftResult,
 } from '@strike/shared';
 
-/** Fortschritt eines Kontos: die Akte (alle Modi), SPERRSTUNDE und LETZTE SCHICHT. Gerechnet wird mit denselben Regeln wie offline im Browser. */
+/** Fortschritt eines Kontos: die Akte (alle Modi), CURFEW und LAST SHIFT. Gerechnet wird mit denselben Regeln wie offline im Browser. */
 export interface Books {
   night: NightBook;
   shift: ShiftBook;

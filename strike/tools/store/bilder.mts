@@ -45,7 +45,7 @@ interface Pic {
   quality?: number;
 }
 
-/** RAVEN und AEGIS Rücken an Rücken; h und y in % der Bildhöhe, cx = Berührungspunkt, gap = halber Abstand in % der Breite */
+/** KRAWALL und DEAD AIR Rücken an Rücken; h und y in % der Bildhöhe, cx = Berührungspunkt, gap = halber Abstand in % der Breite */
 const DUO = (h: number, y: number, cx = 50, gap = 13): Fig[] => [
   { f: 'raven.webp', h, x: cx - gap, y, z: 1 },
   { f: 'aegis.webp', h: h * 0.98, x: cx + gap, y, z: 2 },

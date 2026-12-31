@@ -62,8 +62,8 @@ export async function seasonScenario(store: Store, tag: string) {
   // Archiv: Endrang der alten Saison bleibt, Gast nicht archiviert
   const past = await store.seasonResults(a.id);
   expect(past[0]).toMatchObject({ season: s1.id, matches: 6 });
-  expect(past[0].rank).not.toBe('Unplatziert');
-  expect((await store.seasonResults(b.id))[0]).toMatchObject({ season: s1.id, rank: 'Unplatziert', matches: 2 });
+  expect(past[0].rank).not.toBe('Unplaced');
+  expect((await store.seasonResults(b.id))[0]).toMatchObject({ season: s1.id, rank: 'Unplaced', matches: 2 });
   expect(await store.seasonResults(g.id)).toEqual([]);
 
   // Neue Saison: Statistik leer, Rangliste ohne A (erst nach neuen Platzierungsspielen), alte Statistik abrufbar

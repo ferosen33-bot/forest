@@ -30,7 +30,7 @@ export function ReplaysScreen({ nav }: { nav: Nav }) {
   };
   const server = online.data?.history.filter((h) => h.replay) ?? [];
   return (
-    <Panel title="Aufzeichnungen" onBack={() => nav.go('menu')} wide>
+    <Panel title="Replays" onBack={() => nav.go('menu')} wide>
       <p className="muted">Sieh dir gespielte Matches noch einmal an: aus der Sicht jedes Spielers oder mit freier Kamera, mit Zeitlupe und Sprung zu jeder Runde.</p>
       {!OFFLINE_ONLY && (
         <>

@@ -102,7 +102,7 @@ describe('Bots: Seitenbalance', () => {
     // vorher (gemessen): 79–100 % je Map; Ziel ist eine offene Seite, keine exakte Quote
     expect(att).toBeGreaterThan(0.25);
     expect(att).toBeLessThan(0.75);
-    expect(res.filter((r) => r.reason === 'Bombe entschärft').length).toBeGreaterThan(0);
+    expect(res.filter((r) => r.reason === 'Bomb defused').length).toBeGreaterThan(0);
   }, 180000);
 });
 

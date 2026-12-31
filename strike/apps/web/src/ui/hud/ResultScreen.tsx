@@ -34,7 +34,7 @@ export function ResultScreen({ game }: { game: Game }) {
     return () => clearTimeout(t);
   }, [r]);
   const levels = new Map(useHud(game.hud, (s) => s.roster).map((p) => [p.id, p.lv]));
-  // Gegen Bots geht es auf Wunsch gleich weiter; SPERRSTUNDE und LETZTE SCHICHT haben dafür ihre eigenen Knöpfe
+  // Gegen Bots geht es auf Wunsch gleich weiter; CURFEW und LAST SHIFT haben dafür ihre eigenen Knöpfe
   const more = !!r?.offline && !r.friends && !r.night && !r.shift && !!game.conn.again && r.result.mode !== 'practice';
   useEffect(() => {
     if (!more) return;
@@ -102,7 +102,7 @@ export function ResultScreen({ game }: { game: Game }) {
     <div className="result" data-testid="result">
       <header className="res-head">
         <MapArt id={cf ? 'curfew' : res.mapId} />
-        <h1 className={draw ? '' : won ? 'win' : 'lose'}>{res.shift ? (res.shift.win ? 'Gerettet' : 'Untergegangen') : draw ? 'Unentschieden' : won ? 'Sieg' : 'Niederlage'}</h1>
+        <h1 className={draw ? '' : won ? 'win' : 'lose'}>{res.shift ? (res.shift.win ? 'Rescued' : 'Lost at Sea') : draw ? 'Draw' : won ? 'Victory' : 'Defeat'}</h1>
         <div className="res-meta">
         {MAPS.find((m) => m.id === res.mapId)?.name ?? res.mapId} · {res.rounds > 0 && !res.shift ? `${res.rounds} ${res.rounds === 1 ? 'Runde' : 'Runden'} · ` : ''}
         {Math.round(res.durationSec / 60)} min · {isFragMode(res.mode) || cf ? `${MODE_NAMES[res.mode]} · ` : ''}{res.ranked ? 'Ranked' : res.mode === 'zombie' ? 'Zombie Escape' : r.friends ? 'Freunde-Spiel' : r.offline ? 'Offline' : 'Unranked'}

@@ -40,7 +40,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   { id: 'stop', title: 'Stoppen vor dem Schuss', hint: (k) => `Im Laufen streuen Waffen stark. Lauf, lass los (oder kurz Gegenrichtung, z. B. ${k('left')} nach ${k('right')}) und triff im Stand.` },
   { id: 'head', title: 'Kopftreffer', hint: () => 'Triff ein Ziel am Kopf – Kopftreffer machen ein Vielfaches an Schaden.' },
   { id: 'reload', title: 'Nachladen', hint: (k) => `Lade mit ${k('reload')} nach. Während des Nachladens kannst du nicht schießen.` },
-  { id: 'buy', title: 'Ausrüstung kaufen', hint: (k) => `Öffne mit ${k('buy')} das Kaufmenü und kaufe eine andere Waffe (im Training gratis).` },
+  { id: 'buy', title: 'Ausrüstung kaufen', hint: (k) => `Öffne mit ${k('buy')} das Buy Menu und kaufe eine andere Waffe (im Training gratis).` },
   { id: 'nade', title: 'Granate werfen', hint: (k) => `Kaufe eine Granate, wähle sie mit ${k('slot4')} und wirf sie mit Linksklick.` },
 ];
 

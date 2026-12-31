@@ -1,7 +1,7 @@
 import { RARITIES } from '../items';
 
 /**
- * SPERRSTUNDE: Fundstücke. Seltenheit und Farben sind dieselben wie bei den Skins (`RARITIES`). Die Beute zählt nur für das
+ * CURFEW: Fundstücke. Seltenheit und Farben sind dieselben wie bei den Skins (`RARITIES`). Die Beute zählt nur für das
  * Match und für die Vitrine; stärker macht sie niemanden.
  */
 export type LootTier = 0 | 1 | 2 | 3 | 4;
@@ -15,31 +15,31 @@ const row = (id: string, name: string, tier: LootTier, value: number): Loot => (
 
 /** Die Reihenfolge ist Teil des Netzformats und der gespeicherten Vitrine: Neues kommt vor das Nachtauge ans Ende einer neuen Version */
 export const TREASURE: readonly Loot[] = [
-  row('duck', 'Quietscheente', 0, 8),
-  row('clock', 'Wecker', 0, 10),
-  row('glasses', 'Runde Brille', 0, 10),
-  row('walkman', 'Kassettenspieler', 0, 12),
+  row('duck', 'Rubber Duck', 0, 8),
+  row('clock', 'Alarm Clock', 0, 10),
+  row('glasses', 'Round Glasses', 0, 10),
+  row('walkman', 'Cassette Player', 0, 12),
   row('gamepad', 'Gamepad', 0, 14),
-  row('lighter', 'Sturmfeuerzeug', 0, 14),
-  row('watch', 'Digitaluhr', 0, 16),
-  row('tea', 'Teeservice', 0, 18),
+  row('lighter', 'Storm Lighter', 0, 14),
+  row('watch', 'Digital Watch', 0, 16),
+  row('tea', 'Tea Set', 0, 18),
   row('ukulele', 'Ukulele', 1, 30),
-  row('candles', 'Messingleuchter', 1, 32),
-  row('radio', 'Funkgerät', 1, 34),
-  row('camera', 'Fotoapparat', 1, 36),
-  row('board', 'Schaltplatine', 1, 38),
-  row('laptop', 'Alter Laptop', 1, 40),
-  row('chess', 'Schachspiel', 1, 42),
-  row('elephant', 'Geschnitzter Elefant', 2, 72),
-  row('pocketwatch', 'Taschenuhr', 2, 78),
-  row('mantelclock', 'Kaminuhr', 2, 84),
-  row('vase', 'Alte Vase', 2, 90),
-  row('ship', 'Schiffsmodell', 2, 96),
-  row('horse', 'Porzellanpferd', 3, 165),
-  row('bust', 'Marmorbüste', 3, 180),
-  row('katana', 'Schwert des Meisters', 3, 195),
-  row('chest', 'Schatztruhe', 3, 220),
-  row('nighteye', 'Das Nachtauge', 4, 400),
+  row('candles', 'Brass Candlestick', 1, 32),
+  row('radio', 'Two-Way Radio', 1, 34),
+  row('camera', 'Camera', 1, 36),
+  row('board', 'Circuit Board', 1, 38),
+  row('laptop', 'Old Laptop', 1, 40),
+  row('chess', 'Chess Set', 1, 42),
+  row('elephant', 'Carved Elephant', 2, 72),
+  row('pocketwatch', 'Pocket Watch', 2, 78),
+  row('mantelclock', 'Mantel Clock', 2, 84),
+  row('vase', 'Old Vase', 2, 90),
+  row('ship', 'Model Ship', 2, 96),
+  row('horse', 'Porcelain Horse', 3, 165),
+  row('bust', 'Marble Bust', 3, 180),
+  row('katana', 'Master’s Blade', 3, 195),
+  row('chest', 'Treasure Chest', 3, 220),
+  row('nighteye', 'The Night Eye', 4, 400),
 ];
 /** Das Nachtauge: gibt es je Match genau einmal, sein Träger ist für alle sichtbar */
 export const NIGHT_EYE = TREASURE.length - 1;

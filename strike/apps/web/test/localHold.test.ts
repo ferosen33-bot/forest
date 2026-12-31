@@ -36,7 +36,7 @@ describe('Match gegen Bots wartet, bis die Karte geladen ist', () => {
     expect(c.localSim.tick - HOLD_AFTER).toBeGreaterThan(180);
   });
 
-  it('gilt auch für Sperrstunde, Letzte Schicht und Zombie Escape, nicht für Insel und Leistungstest', () => {
+  it('gilt auch für Curfew, Last Shift und Zombie Escape, nicht für Insel und Leistungstest', () => {
     for (const o of [{ mode: 'curfew', mapId: 'neon' }, { mode: 'shift', mapId: 'blacktide' }, { mode: 'zombie', mapId: 'ze_outbreak' }] as const) {
       const c = open(o);
       draw(c, 2);

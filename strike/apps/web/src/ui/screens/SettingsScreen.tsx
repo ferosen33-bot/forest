@@ -24,7 +24,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
   ];
   return (
     <Panel
-      title="Einstellungen"
+      title="Settings"
       onBack={onBack}
       wide
       actions={
@@ -165,7 +165,7 @@ export function SettingsScreen({ onBack, inGame }: { onBack: () => void; inGame?
             <Slider label="Oberfläche" value={s.uiVolume} min={0} max={1} step={0.01} onChange={(v) => set({ uiVolume: v })} fmt={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Musik (Menü, Rundenende)" value={s.musicVolume} min={0} max={1} step={0.01} onChange={(v) => set({ musicVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
             <Slider label="Funksprüche der Mitspieler" value={s.radioVolume} min={0} max={1} step={0.01} onChange={(v) => set({ radioVolume: v })} fmt={(v) => (v ? `${Math.round(v * 100)} %` : 'Aus')} />
-            <Toggle label="Radiostimme RAUSCHEN" value={s.radioHost} onChange={(v) => set({ radioHost: v })} hint="Kommentiert Ladebildschirme, Ergebnisse und den Alltag auf der Insel" />
+            <Toggle label="Radiostimme STATIC" value={s.radioHost} onChange={(v) => set({ radioHost: v })} hint="Kommentiert Ladebildschirme, Ergebnisse und den Alltag auf der Insel" />
             <Toggle label="Funksprüche als Text zeigen" value={s.radioText} onChange={(v) => set({ radioText: v })} />
             <h3 className="settings-sub">Raumklang</h3>
             <SoundOutput s={s} set={set} />

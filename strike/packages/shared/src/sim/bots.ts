@@ -1097,7 +1097,7 @@ export class BotBrain {
       if (!sn || now - sn.last > 2) this.seen.set(t.id, { first: now, last: now });
       else sn.last = now;
       // Zombie Escape: infizierende Spielerzombies sind gefährlicher als die Horde → bevorzugt bekämpfen
-      // LETZTE SCHICHT: beim einmal erfassten Gegner bleiben, sonst zielt ein Bot im Gedränge reihum und schießt nie
+      // LAST SHIFT: beim einmal erfassten Gegner bleiben, sonst zielt ein Bot im Gedränge reihum und schießt nie
       const score = this.sim.modeId === 'zombie' && !t.npc ? d * 0.4 : this.sim.modeId === 'shift' && this.target?.id === t.id ? d * 0.6 - 1 : d;
       if (score < bestD) {
         bestD = score;

@@ -46,7 +46,7 @@ test('Hauptmenü: Server online, alle Bereiche erreichbar', async ({ page }) => 
   await expect(page.locator('.server-state.online')).toBeVisible();
   for (const id of ['play', 'ranked', 'unranked', 'zombie', 'loadout', 'outfit', 'cases', 'profile', 'leaderboard', 'stats', 'replays', 'settings', 'servers', 'exit']) {
     await page.click(`[data-testid=menu-${id}]`);
-    // Waffenkammer, Atelier und Depot sind eigene Räume mit 3D-Bühne, der Rest sind Fenster
+    // Armory, Atelier und Depot sind eigene Räume mit 3D-Bühne, der Rest sind Fenster
     await expect(page.locator('.panel h2, .vault h2').first()).toBeVisible();
     await page.click('[data-testid=back]');
     await expect(page.getByTestId('main-menu')).toBeVisible();
@@ -140,7 +140,7 @@ test('Basis ohne Anmeldung: allein auf der Insel, Auskunft, Einstellungen, einfa
   await expect(page.getByTestId('hub-people')).toContainText('allein');
   await page.keyboard.press('KeyM');
   await page.click('[data-testid=quick-info]');
-  await expect(page.getByTestId('info')).toContainText('WAFFENKAMMER');
+  await expect(page.getByTestId('info')).toContainText('ARMORY');
   await page.click('[data-testid=info-credits]');
   await expect(page.getByTestId('credits')).toBeVisible();
   // Esc schließt den Bildschirm, die Insel läuft weiter
@@ -414,7 +414,7 @@ test('Kisten ohne Konto: auf der Insel zum Depot gehen, öffnen, anlegen, aus Sp
     })).toBe('o_weave');
 });
 
-test('Leute und Stufen: auf der Insel mit WESPE reden, Auftrag annehmen, Deathmatch, Abrechnung mit Aufstieg, Kapitel erledigt, bleibt nach Neuladen', async ({ page }) => {
+test('Leute und Stufen: auf der Insel mit JITTER reden, Auftrag annehmen, Deathmatch, Abrechnung mit Aufstieg, Kapitel erledigt, bleibt nach Neuladen', async ({ page }) => {
   test.setTimeout(420_000); // Insel und eine Karte laden, ohne Grafikkarte
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -430,7 +430,7 @@ test('Leute und Stufen: auf der Insel mit WESPE reden, Auftrag annehmen, Deathma
   await page.click('[data-testid=travel-training]');
   await expect.poll(async () => (await pos(page)).z, { timeout: 15_000 }).toBeLessThan(-30);
   await onIsland(page);
-  // Zu WESPE umdrehen und hingehen
+  // Zu JITTER umdrehen und hingehen
   await page.evaluate(() => {
     const g = (window as unknown as { __strike: { pred: { move: { pos: { x: number; z: number } } }; input: { yaw: number }; mapDef: { hub: { folk: { who: string; pos: { x: number; z: number } }[] } } } }).__strike;
     const w = g.mapDef.hub.folk.find((f) => f.who === 'wespe')!.pos,
@@ -438,7 +438,7 @@ test('Leute und Stufen: auf der Insel mit WESPE reden, Auftrag annehmen, Deathma
     g.input.yaw = Math.atan2(-(w.x - p.x), -(w.z - p.z));
   });
   await page.keyboard.down('KeyW');
-  await expect(page.getByTestId('hub-prompt')).toContainText('Mit WESPE reden', { timeout: 30_000 });
+  await expect(page.getByTestId('hub-prompt')).toContainText('Mit JITTER reden', { timeout: 30_000 });
   await page.keyboard.press('KeyE');
   await page.keyboard.up('KeyW');
   const talk = page.getByTestId('hub-talk');
@@ -602,7 +602,7 @@ test('Training: Bewegung, Schießen, Nachladen, Kaufmenü', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall, als Infizierter weiterspielen, letzter Zug, Abrechnung, noch eine Nacht', async ({ page }) => {
+test('Curfew: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall, als Infizierter weiterspielen, letzter Zug, Abrechnung, noch eine Nacht', async ({ page }) => {
   test.setTimeout(600_000); // Insel und Karte (zweimal) laden ohne Grafikkarte, dazu die Bohrzeit und der Rückweg als Infizierter
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -613,7 +613,7 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   await onIsland(page);
   await page.keyboard.press('KeyM');
   await page.click('[data-testid=quick-curfew]');
-  await expect(page.getByTestId('gate')).toContainText('Stromausfall');
+  await expect(page.getByTestId('gate')).toContainText('Blackout');
   await expect(page.getByTestId('gate')).toContainText('Alle sind als BOT gekennzeichnet');
   // erste Nacht: ohne Besonderheit, Stufe 1, drei Aufträge, zwei der vier Werkzeuge
   await expect(page.getByTestId('night-next')).toContainText('Klare Nacht');
@@ -634,7 +634,7 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   await expect(page.getByTestId('curfew-gadget')).toContainText('Adrenalin');
   await expect(page.getByTestId('curfew-jobs').locator('li')).toHaveCount(3);
   // vier Dreiertrupps, elf davon sind gekennzeichnete Bots
-  await expect(page.getByTestId('curfew-bar')).toContainText('Ausrüsten');
+  await expect(page.getByTestId('curfew-bar')).toContainText('Loadout');
   await expect(page.locator('.cf-squad')).toHaveCount(4);
   const roster = (await hud(page)).roster;
   expect(roster).toHaveLength(12);
@@ -670,8 +670,8 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
     });
 
   await next();
-  await expect(page.getByTestId('curfew-stage')).toContainText('Einstieg');
-  // vor eine Lagerkiste stellen (die Bots sind weit weg) und E halten
+  await expect(page.getByTestId('curfew-stage')).toContainText('Break-In');
+  // vor eine Crate stellen (die Bots sind weit weg) und E halten
   await page.evaluate(() => {
     const g = (window as unknown as { __strike: Cf }).__strike,
       sim = g.conn.localSim,
@@ -685,14 +685,14 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
     g.input.pitch = -0.4;
   });
   await page.keyboard.down('KeyE');
-  await expect(page.getByTestId('curfew-use')).toContainText('Lagerkiste');
+  await expect(page.getByTestId('curfew-use')).toContainText('Crate');
   await expect(page.getByTestId('curfew-drill')).toBeVisible();
   await expect.poll(bag, { timeout: 60_000 }).toBeGreaterThan(0);
   await page.keyboard.up('KeyE');
   await expect(page.getByTestId('curfew-bag').locator('.loot-pic').first()).toBeVisible();
 
   await next();
-  await expect(page.getByTestId('curfew-stage')).toContainText('Stromausfall');
+  await expect(page.getByTestId('curfew-stage')).toContainText('Blackout');
   await expect(page.getByTestId('curfew-lamp')).toBeVisible();
   await page.keyboard.press('KeyT');
   await expect(page.locator('.cf-lamp.on')).toBeVisible();
@@ -712,7 +712,7 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   expect((await hud(page)).team).toBe(2);
 
   await next();
-  await expect(page.getByTestId('curfew-stage')).toContainText('Letzter Zug');
+  await expect(page.getByTestId('curfew-stage')).toContainText('Last Train');
   await expect(page.getByTestId('curfew-seats')).toContainText('Plätze');
   await next();
   const result = page.getByTestId('result');
@@ -738,7 +738,7 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null), { timeout: 20_000 }).toBe(true);
   await expect(page.getByTestId('resume')).toHaveCount(0);
   await expect(page.getByTestId('curfew-night')).toContainText(name);
-  await expect(page.getByTestId('curfew-stage')).toContainText('Ausrüsten');
+  await expect(page.getByTestId('curfew-stage')).toContainText('Loadout');
   expect((await book()).nights).toBe(1);
   await page.evaluate(() => document.exitPointerLock());
   await page.click('[data-testid=leave]');
@@ -746,7 +746,7 @@ test('Sperrstunde: Werkzeug und Aufträge am Tor, Kiste aufbohren, Stromausfall,
   expect(errors).toEqual([]);
 });
 
-test('Letzte Schicht: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmung, am Boden, Ergebnis, noch eine Schicht', async ({ page }) => {
+test('Last Shift: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmung, am Boden, Ergebnis, noch eine Schicht', async ({ page }) => {
   test.setTimeout(600_000); // Insel und Bohrinsel laden ohne Grafikkarte
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -837,7 +837,7 @@ test('Letzte Schicht: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmun
   await kill(true);
   const result = page.getByTestId('result');
   await expect(result).toBeVisible({ timeout: 60_000 });
-  await expect(result).toContainText('Untergegangen');
+  await expect(result).toContainText('Lost at Sea');
   await expect(page.locator('[data-testid=shift-result][data-done="1"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('shift-result')).toHaveAttribute('data-waves', '1');
   await expect(page.getByTestId('shift-verdict')).toContainText('Welle 2 war zu viel');
@@ -857,7 +857,7 @@ test('Letzte Schicht: Tor auf der Insel, Karte wählen, bereit, Welle, Abstimmun
   expect(errors).toEqual([]);
 });
 
-test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück zum letzten Wurf', async ({ page }) => {
+test('Grenade Lab: von einer Wurfstelle der Bots werfen, aufräumen, zurück zum letzten Wurf', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await lowGraphics(page);
@@ -905,7 +905,7 @@ test('Granatenübung: von einer Wurfstelle der Bots werfen, aufräumen, zurück 
   expect(errors).toEqual([]);
 });
 
-test('Grundkurs: Schritte werden durch echtes Spielen abgehakt', async ({ page }) => {
+test('Basic Training: Schritte werden durch echtes Spielen abgehakt', async ({ page }) => {
   await lowGraphics(page);
   await page.goto('/');
   await page.click('[data-testid=menu-play]');
@@ -1226,7 +1226,7 @@ test('Ranked (1v1-Testkonfiguration): Registrierung, Warteschlange, Ready-Check,
       const name = `${base}${Date.now() % 100000}`;
       await register(page, name);
       await page.click('[data-testid=menu-ranked]');
-      await expect(page.getByTestId('rank-name')).toHaveText('Unplatziert', { timeout: 20_000 });
+      await expect(page.getByTestId('rank-name')).toHaveText('Unplaced', { timeout: 20_000 });
       return { ctx, page };
     }),
   );
@@ -1434,7 +1434,7 @@ test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnun
 
   const result = win.page.getByTestId('result');
   await expect(result).toBeVisible({ timeout: 30_000 });
-  await expect(result.locator('h1')).toHaveText('Sieg');
+  await expect(result.locator('h1')).toHaveText('Victory');
   await expect(result.locator('tr', { hasText: quit.name })).toContainText('Abbruch');
   await expect(win.page.getByTestId('rank-change')).toContainText('Platzierungsspiel 1/5');
   await expect(result).toContainText('Ergebnis gespeichert.');
@@ -1461,10 +1461,10 @@ test('Ranked-Ergebnis nach Abbruch und Saisonwechsel: Sieg, Abbruch-Kennzeichnun
   await win.page.click('[data-testid=menu-profile]');
   const past = win.page.getByTestId('past-seasons');
   await expect(past).toContainText(`Saison ${cur}`);
-  await expect(past).toContainText('Unplatziert');
+  await expect(past).toContainText('Unplaced');
   await expect(past).toContainText('1 Ranked-Matches');
   await win.page.click('[data-testid=back]');
   await win.page.click('[data-testid=menu-leaderboard]');
-  await expect(win.page.locator('.panel-head h2')).toHaveText('Rangliste – E2E-Saison');
+  await expect(win.page.locator('.panel-head h2')).toHaveText('Leaderboard – E2E-Saison');
   for (const p of [...players.map((x) => x.ctx), ctx]) await p.close();
 });

@@ -548,7 +548,7 @@ export const WEAPONS: WeaponDef[] = [
   // ---------------- Messer ----------------
   W({
     id: 'knife',
-    name: 'Kampfmesser',
+    name: 'Combat Knife',
     blurb: 'Nahkampf. Linksklick: Schnitt, Rechtsklick: Stich.',
     category: 'knife',
     slot: 3,
@@ -574,7 +574,7 @@ export const WEAPONS: WeaponDef[] = [
   }),
   W({
     id: 'claws',
-    name: 'Klauen',
+    name: 'Claws',
     blurb: 'Zombie-Nahkampf. Ein Treffer infiziert Überlebende.',
     category: 'knife',
     slot: 3,
@@ -601,7 +601,7 @@ export const WEAPONS: WeaponDef[] = [
   // ---------------- Granaten ----------------
   W({
     id: 'frag',
-    name: 'Splittergranate',
+    name: 'Frag Grenade',
     blurb: 'Explosiver Flächenschaden. Wird durch Wände blockiert.',
     category: 'grenade',
     slot: 4,
@@ -627,7 +627,7 @@ export const WEAPONS: WeaponDef[] = [
   }),
   W({
     id: 'flash',
-    name: 'Blendgranate',
+    name: 'Flashbang',
     blurb: 'Blendet alle, die in Richtung der Explosion blicken.',
     category: 'grenade',
     slot: 4,
@@ -653,7 +653,7 @@ export const WEAPONS: WeaponDef[] = [
   }),
   W({
     id: 'smoke',
-    name: 'Rauchgranate',
+    name: 'Smoke',
     blurb: 'Blockiert 18 Sekunden lang die Sicht.',
     category: 'grenade',
     slot: 4,
@@ -679,7 +679,7 @@ export const WEAPONS: WeaponDef[] = [
   }),
   W({
     id: 'fire',
-    name: 'Brandgranate',
+    name: 'Firebomb',
     blurb: 'Setzt den Boden 7 Sekunden in Brand. Rauch löscht das Feuer.',
     category: 'grenade',
     slot: 4,
@@ -710,9 +710,9 @@ export const WEAPON_INDEX: Record<string, number> = Object.fromEntries(WEAPONS.m
 export const weaponByIndex = (i: number) => WEAPONS[i];
 
 export const EQUIPMENT = {
-  kevlar: { id: 'kevlar', name: 'Schutzweste', price: 650 },
-  helmet: { id: 'helmet', name: 'Weste + Helm', price: 1000 },
-  defuser: { id: 'defuser', name: 'Entschärfer-Set', price: 400 },
+  kevlar: { id: 'kevlar', name: 'Kevlar Vest', price: 650 },
+  helmet: { id: 'helmet', name: 'Vest + Helmet', price: 1000 },
+  defuser: { id: 'defuser', name: 'Defuse Kit', price: 400 },
 } as const;
 
 export const GRENADE_RULES = {
@@ -737,11 +737,11 @@ export type HitRegion = keyof typeof HIT_MULT;
 
 /** Klassen, wie sie Kaufmenü und Ausrüstung zeigen (Reihenfolge = Spalten); darin aufsteigend nach Preis */
 export const WEAPON_CLASSES: readonly { name: string; cats: readonly WeaponCategory[] }[] = [
-  { name: 'Pistolen', cats: ['pistol'] },
-  { name: 'Maschinenpistolen', cats: ['smg'] },
-  { name: 'Schwere Waffen', cats: ['shotgun', 'lmg'] },
-  { name: 'Sturmgewehre', cats: ['rifle'] },
-  { name: 'Präzision', cats: ['sniper'] },
+  { name: 'Pistols', cats: ['pistol'] },
+  { name: 'SMGs', cats: ['smg'] },
+  { name: 'Heavy', cats: ['shotgun', 'lmg'] },
+  { name: 'Rifles', cats: ['rifle'] },
+  { name: 'Snipers', cats: ['sniper'] },
 ];
 
 /** Scharfschützengewehre (alle mit Zielfernrohr) zeigen aus der Hüfte kein Fadenkreuz: Gezielt wird nur durchs Fernrohr. */

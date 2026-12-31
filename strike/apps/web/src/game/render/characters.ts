@@ -204,7 +204,7 @@ export class CharacterModel {
     this.growth = growthFor(this.kind, this.rig);
   }
 
-  /** Auswüchse der besonderen Zombies (LETZTE SCHICHT): schwellen an, wenn sie gleich zuschlagen */
+  /** Auswüchse der besonderen Zombies (LAST SHIFT): schwellen an, wenn sie gleich zuschlagen */
   private growth: Growth | null = null;
   swell(k: number) {
     this.growth?.set(k);

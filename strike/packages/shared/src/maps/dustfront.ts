@@ -12,7 +12,7 @@ const UP = 4; // Fußboden der Obergeschosse
 const ROOM = 3.4; // Raumhöhe oben
 
 export function buildDustfront() {
-  const b = new MapBuilder({ id: 'dustfront', name: 'DUSTFRONT', subtitle: 'Moderne Wüstenstadt', mode: 'bomb', theme: 'desert', half: 64 });
+  const b = new MapBuilder({ id: 'dustfront', name: 'DUSTFRONT', subtitle: 'Modern Desert City', mode: 'bomb', theme: 'desert', half: 64 });
   const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'plaster', mat: Area['mat'] = 'tile'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'sandstone_dark', rise: 2 });
   /** Treppenhaus von Höhe y bis ins Obergeschoss (Decke auf gleicher Höhe wie oben) */
   const stairwell = (x0: number, z0: number, x1: number, z1: number, y = 0): Area => ({ x0, z0, x1, z1, y, roof: UP + ROOM - y, mat: 'tile', base: 'plaster', roofMat: 'sandstone_dark', rise: 2 });
@@ -71,7 +71,7 @@ export function buildDustfront() {
   b.def.gates = [
     {
       id: 'long',
-      name: 'Vorhang Osttor',
+      name: 'East Gate Curtain',
       kind: 'veil',
       axis: 'x',
       a0: 50,
@@ -87,7 +87,7 @@ export function buildDustfront() {
     },
     {
       id: 'connector',
-      name: 'Vorhang im Gang',
+      name: 'Corridor Curtain',
       kind: 'veil',
       axis: 'z',
       a0: -22,
@@ -436,38 +436,38 @@ export function buildDustfront() {
   b.buyzone(1, -22, 44, 22, 60);
   b.buyzone(2, -18, -60, 18, -46);
   // Obere Orte zuerst (gleiche Grundfläche wie die Straße darunter)
-  b.callout('A-Balkon', 38, -18.6, 46, -6, UP, 3);
-  b.callout('Eckzimmer', 34, -6, 46, 2, UP, 3);
-  b.callout('Mittelbalkon', 3.2, 14, 18, 20, UP, 3);
-  b.callout('Karawanserei', 18, -8, 40, 36, UP, 3);
-  b.callout('Torhaus', -12, -46, 12, -14.4, UP, 3);
-  b.callout('B-Terrasse', -58, -15, -46, -4, UP, 3);
-  b.callout('Galerie', -52, -4, -32, 30, UP, 3);
-  b.callout('Tempel', 34, -40.6, 41.4, -33.4, 1.2);
-  b.callout('Tankstelle', 46, 26, 58, 38);
-  b.callout('Brunnenplatz', -10, 24, 10, 36);
-  b.callout('Färberhof', -26, -6, -16, 8);
-  b.callout('Stadttor', -5, -60, 5, -57);
-  b.callout('RAVEN-Start', -22, 44, 22, 60);
-  b.callout('AEGIS-Start', -18, -60, 18, -46);
-  b.callout('Osttor', 46, 8, 58, 16);
-  b.callout('A-Rampe', 46, -16, 58, -8);
-  b.callout('Oststraße', 46, -8, 58, 46);
+  b.callout('A Balcony', 38, -18.6, 46, -6, UP, 3);
+  b.callout('Corner Room', 34, -6, 46, 2, UP, 3);
+  b.callout('Mid Balcony', 3.2, 14, 18, 20, UP, 3);
+  b.callout('Caravanserai', 18, -8, 40, 36, UP, 3);
+  b.callout('Gatehouse', -12, -46, 12, -14.4, UP, 3);
+  b.callout('B Terrace', -58, -15, -46, -4, UP, 3);
+  b.callout('Gallery', -52, -4, -32, 30, UP, 3);
+  b.callout('Temple', 34, -40.6, 41.4, -33.4, 1.2);
+  b.callout('Gas Station', 46, 26, 58, 38);
+  b.callout('Fountain', -10, 24, 10, 36);
+  b.callout('Dye Yard', -26, -6, -16, 8);
+  b.callout('City Gate', -5, -60, 5, -57);
+  b.callout('Attacker Spawn', -22, 44, 22, 60);
+  b.callout('Defender Spawn', -18, -60, 18, -46);
+  b.callout('East Gate', 46, 8, 58, 16);
+  b.callout('A Ramp', 46, -16, 58, -8);
+  b.callout('East Street', 46, -8, 58, 46);
   b.callout('Garage', 34, 18, 46, 26, 0, 3.9);
-  b.callout('Brunnenplatz Süd', -10, 22, 10, 44);
-  b.callout('Mitte', -6, -24, 6, 22);
-  b.callout('Mauergang', 0, -16, 38, -8, 1.2);
-  b.callout('Treppenhaus', 8, -24, 28, 36);
-  b.callout('RAVEN-Ausgang A', 14, 36, 46, 46);
-  b.callout('RAVEN-Ausgang B', -32, 36, -14, 46);
-  b.callout('Basar', -44, 8, -32, 46);
-  b.callout('Hinterhof B', -44, -12, -32, 8);
-  b.callout('Verbindungsgang', -30, -22, -6, -16);
-  b.callout('Werkhof', -32, -6, -6, 8);
-  b.callout('AEGIS-Mitte', -6, -46, 6, -24);
-  b.callout('AEGIS-Treppe', -12, -46, -8, -30);
-  b.callout('AEGIS nach A', 18, -56, 36, -44);
-  b.callout('AEGIS nach B', -34, -56, -18, -44);
+  b.callout('Fountain South', -10, 22, 10, 44);
+  b.callout('Mid', -6, -24, 6, 22);
+  b.callout('Wall Walk', 0, -16, 38, -8, 1.2);
+  b.callout('Stairwell', 8, -24, 28, 36);
+  b.callout('Attacker Exit A', 14, 36, 46, 46);
+  b.callout('Attacker Exit B', -32, 36, -14, 46);
+  b.callout('Bazaar', -44, 8, -32, 46);
+  b.callout('B Backyard', -44, -12, -32, 8);
+  b.callout('Connector', -30, -22, -6, -16);
+  b.callout('Workyard', -32, -6, -6, 8);
+  b.callout('Defender Mid', -6, -46, 6, -24);
+  b.callout('Defender Stairs', -12, -46, -8, -30);
+  b.callout('Defender A', 18, -56, 36, -44);
+  b.callout('Defender B', -34, -56, -18, -44);
 
   // --- Dekoration ---
   for (const [x, z] of [

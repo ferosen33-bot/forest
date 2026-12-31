@@ -75,7 +75,7 @@ export function Scoreboard({ game }: { game: Game }) {
       <div className="sb-head">
         <span>{mapName}</span>
         <span className="big">
-          {curfew ? 'Sperrstunde' : shift ? `Welle ${wave || 1} von ${SHIFT.waves}` : score ? `${score[0]} : ${score[1]}` : ''}
+          {curfew ? 'Curfew' : shift ? `Welle ${wave || 1} von ${SHIFT.waves}` : score ? `${score[0]} : ${score[1]}` : ''}
         </span>
         <span className="muted">{server}</span>
       </div>

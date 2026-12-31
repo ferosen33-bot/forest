@@ -10,13 +10,13 @@ import type { Nav } from '../App';
 import { LoginForm } from './AccountBox';
 
 const PHASE: Record<string, string> = {
-  warmup: 'Aufwärmen',
-  freeze: 'Vorbereitung',
-  live: 'Läuft',
-  planted: 'Bombe gelegt',
-  roundend: 'Rundenende',
-  halftime: 'Halbzeit',
-  matchend: 'Matchende',
+  warmup: 'Warmup',
+  freeze: 'Setup',
+  live: 'Live',
+  planted: 'Bomb planted',
+  roundend: 'Round over',
+  halftime: 'Halftime',
+  matchend: 'Match over',
   countdown: 'Countdown',
   practice: 'Training',
 };
@@ -147,7 +147,7 @@ export function ServerBrowser({ nav, mode }: { nav: Nav; mode: 'zombie' | 'all' 
   };
 
   const lock = useGroupLock();
-  const title = mode === 'zombie' ? 'Zombie Escape – Server' : 'Serverliste';
+  const title = mode === 'zombie' ? 'Zombie Escape – Servers' : 'Servers';
   return (
     <Panel title={title} onBack={() => nav.go('menu')} wide>
       {acc.server !== 'online' ? (

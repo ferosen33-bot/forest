@@ -71,6 +71,7 @@ import {
   RosterWriter,
   SnapWriter,
   type Team,
+  TEAM_NAMES,
   placeName,
   type VoteKind,
 } from '@strike/shared';
@@ -105,7 +106,7 @@ export interface MatchRoomOptions {
   private?: boolean;
   botFill?: boolean;
   botSkill?: number;
-  /** LETZTE SCHICHT: Schichtstufe; zählt nur mit `secret`, weil der Server prüft, ob sie offen ist (play.ts) */
+  /** LAST SHIFT: Schichtstufe; zählt nur mit `secret`, weil der Server prüft, ob sie offen ist (play.ts) */
   tier?: number;
   /** nur vom Server selbst gesetzt (Ranked, Schichtstufe) */
   secret?: string;
@@ -146,7 +147,7 @@ interface ClientData {
   wantSkins?: Record<string, string>;
   wantFrame?: unknown;
   wantWear?: Wear;
-  /** SPERRSTUNDE: zuletzt gemeldete eigene Zählung (Änderungserkennung) */
+  /** CURFEW: zuletzt gemeldete eigene Zählung (Änderungserkennung) */
   tally?: string;
   /** Die neue Runde begann, während die Verbindung weg war: sitzt wieder, sobald sie steht */
   missed?: boolean;
@@ -201,7 +202,7 @@ export interface ServerMeta {
   score: [number, number];
   ranked: boolean;
   version: string;
-  /** SPERRSTUNDE, LETZTE SCHICHT: Lohnt es sich, jetzt noch einzusteigen? Freie Plätze im leersten Trupp · Schichtstufe */
+  /** CURFEW, LAST SHIFT: Lohnt es sich, jetzt noch einzusteigen? Freie Plätze im leersten Trupp · Schichtstufe */
   open?: boolean;
   fit?: number;
   tier?: number;
@@ -249,13 +250,13 @@ export function eventVisibleTo(e: SimEvent, me: SimPlayer | undefined, players: 
  */
 export class MatchRoom extends Room {
   protected modeId: ModeId = 'casual';
-  /** Offenes 5 gegen 5 mit Bot-Auffüllung und freier Teamwahl (Unranked, Deathmatch, Wettrüsten) */
+  /** Offenes 5 gegen 5 mit Bot-Auffüllung und freier Teamwahl (Unranked, Deathmatch, Arms Race) */
   private teams5 = false;
   /** Basis: kein Match – nichts wird gewertet, aufgezeichnet oder als „laufendes Match“ gemerkt */
   private get lobby() {
     return this.modeId === 'hub';
   }
-  /** SPERRSTUNDE, LETZTE SCHICHT: feste Plätze (shared/src/sim/seats.ts), nach dem Ergebnis geht es im selben Raum weiter */
+  /** CURFEW, LAST SHIFT: feste Plätze (shared/src/sim/seats.ts), nach dem Ergebnis geht es im selben Raum weiter */
   private get crew() {
     return isSeatMode(this.modeId);
   }
@@ -264,7 +265,7 @@ export class MatchRoom extends Room {
   private againKey = '';
   private settled = false;
   private tier = 0;
-  /** SPERRSTUNDE: Lage der nächsten Nacht, steht mit dem Ergebnis fest */
+  /** CURFEW: Lage der nächsten Nacht, steht mit dem Ergebnis fest */
   private night?: number;
   /** Konten, die erst spät auf den Platz eines Bots kamen: Dessen Beute und Wellen zählen nicht für ihren Fortschritt */
   private late = new Set<string>();
@@ -446,7 +447,7 @@ export class MatchRoom extends Room {
     void this.updateMeta(true);
   }
 
-  // ---- Feste Plätze (SPERRSTUNDE, LETZTE SCHICHT)
+  // ---- Feste Plätze (CURFEW, LAST SHIFT)
 
   private takeSeat(userId: string, name: string, group?: { id: string; size: number }): SimPlayer | null {
     const mates = group ? [...this.clientsBy.values()].filter((d) => d.group === group.id).map((d) => d.pid) : [];
@@ -484,7 +485,7 @@ export class MatchRoom extends Room {
     this.restart(this.sim.map.id, new Set(who), this.night);
     for (const client of this.clients) if (this.crowd.isOut(client.sessionId)) client.send(MSG.AGAIN, { n: 0, of: 0, left: 0, live: true } satisfies AgainState);
   }
-  /** LETZTE SCHICHT: Der Erste im Raum wählt die Stufe der nächsten Schicht, sofern er sie offen hat */
+  /** LAST SHIFT: Der Erste im Raum wählt die Stufe der nächsten Schicht, sofern er sie offen hat */
   private async pickTier(client: Client, d: ClientData, tier: number) {
     if (this.modeId !== 'shift' || !this.ended || this.crowd.lead !== client.sessionId || tier === this.tier) return;
     const { shift } = await getContext().store.books(d.userId);
@@ -840,7 +841,7 @@ export class MatchRoom extends Room {
       this.expel(target, 'Dein Team hat dich aus dem Match gewählt');
     } else if (this.sim.mode instanceof BombMode && me && (me.team === 1 || me.team === 2)) {
       if (v.kind === 'timeout') this.sim.mode.requestTimeout(me.team);
-      else this.sim.mode.forfeit(me.team, `${me.team === 1 ? 'Angreifer' : 'Verteidiger'} haben aufgegeben`);
+      else this.sim.mode.forfeit(me.team, `${TEAM_NAMES.bomb[me.team as 1 | 2]} hat aufgegeben`);
     }
   }
 
@@ -1364,7 +1365,7 @@ export class MatchRoom extends Room {
     return out;
   }
 
-  /** Neue Runde im selben Raum: Zombie Escape auf der nächsten Map, SPERRSTUNDE und LETZTE SCHICHT mit allen, die weiterspielen */
+  /** Neue Runde im selben Raum: Zombie Escape auf der nächsten Map, CURFEW und LAST SHIFT mit allen, die weiterspielen */
   private restart(mapId: string, only?: Set<string>, night?: number) {
     const names = new Map<string, string>();
     for (const d of this.clientsBy.values()) names.set(d.userId, this.sim.players.get(d.pid)?.name ?? d.name);

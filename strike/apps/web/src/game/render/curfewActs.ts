@@ -6,7 +6,7 @@ import { text, type Ctx } from './placeInk';
 import type { PlaceKit } from './placeKit';
 
 /**
- * SPERRSTUNDE, Ereignisse der Nacht: Abwurf am Fallschirm, Rohrpost an den Hauswänden, Alarmleuchte auf dem Haupttresor,
+ * CURFEW, Ereignisse der Nacht: Abwurf am Fallschirm, Rohrpost an den Hauswänden, Alarmleuchte auf dem Haupttresor,
  * Spieluhren, brennendes Thermit und der Lichtstrahl über seltener Beute.
  */
 const STEEL = 0x8d979f,
@@ -88,9 +88,9 @@ function tubeSign() {
   c.fillStyle = '#10333a';
   c.fillRect(0, 0, 512, 128);
   c.fillStyle = '#ffd98a';
-  text(c, 'ROHRPOST', 256, 52, 440, 72);
+  text(c, 'TUBE MAIL', 256, 52, 440, 72);
   c.fillStyle = '#e8f3f4';
-  text(c, 'EINE SENDUNG JE NACHT', 256, 104, 420, 28);
+  text(c, 'ONE DELIVERY PER NIGHT', 256, 104, 420, 28);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

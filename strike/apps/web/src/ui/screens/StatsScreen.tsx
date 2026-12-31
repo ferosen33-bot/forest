@@ -40,9 +40,9 @@ export function StatsScreen({ nav }: { nav: Nav }) {
   const [mode, setMode] = useState<'ranked' | 'casual' | 'zombie'>('ranked');
   const st = useAsync(() => (acc.me ? api.stats(mode) : Promise.resolve(null)), [mode, acc.me?.user.id]);
   return (
-    <Panel title="Statistiken" onBack={() => nav.go('menu')} wide>
+    <Panel title="Stats" onBack={() => nav.go('menu')} wide>
       {!acc.me ? (
-        <p>Melde dich an, um deine Online-Werte zu sehen. Spiele gegen Bots zählen in der Personalakte dieses Geräts.</p>
+        <p>Melde dich an, um deine Online-Werte zu sehen. Spiele gegen Bots zählen im Dossier dieses Geräts.</p>
       ) : (
         <>
           <div className="tabs">

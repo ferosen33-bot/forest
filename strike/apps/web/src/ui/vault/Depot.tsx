@@ -134,7 +134,7 @@ export function DepotScreen({ nav }: { nav: Nav }) {
         <>
           <h3>Inhalt und Chancen</h3>
           <p className="vault-note" data-testid="pity">
-            {sure <= 1 ? 'Diese Kiste enthält sicher Episch oder besser.' : `Spätestens in ${sure} Kisten ist Episch oder besser dabei.`} Was dir fehlt, kommt zuerst; Doppeltes wird zu Splittern.
+            {sure <= 1 ? 'Diese Kiste enthält sicher Epic oder besser.' : `Spätestens in ${sure} Kisten ist Epic oder besser dabei.`} Was dir fehlt, kommt zuerst; Doppeltes wird zu Splittern.
           </p>
           {[...RARITIES].reverse().map((r) => {
             const list = pool.filter((i) => i.rarity === r.id);

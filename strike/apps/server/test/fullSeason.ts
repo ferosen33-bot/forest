@@ -128,7 +128,7 @@ export async function fullSeason(store: Store, tag: string, o: { players: number
     expect(u.rankedMatches).toBe(0);
     const past = (await store.seasonResults(p.id))[0];
     expect(past).toMatchObject({ season: roll.from.id, matches: b.rankedMatches });
-    expect(past.rank).toBe(b.rankedMatches >= RATING.placementMatches ? rankFor(b.mmr, b.rankedMatches) : 'Unplatziert');
+    expect(past.rank).toBe(b.rankedMatches >= RATING.placementMatches ? rankFor(b.mmr, b.rankedMatches) : 'Unplaced');
     const c = await store.career(p.id);
     expect(c.bestSeason).toBe(parseRank(past.rank));
     expect(c.seasons).toBe(b.rankedMatches >= RATING.placementMatches ? 1 : 0);

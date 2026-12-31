@@ -552,13 +552,13 @@ export class Game {
   // ------------------------------------------------------------------ Netzwerk
 
   private onInfo(i: InfoMsg) {
-    // Nächste Runde im selben Raum: SPERRSTUNDE und LETZTE SCHICHT verändern ihre Karte, darum baut ein neues Spiel sie frisch auf
+    // Nächste Runde im selben Raum: CURFEW und LAST SHIFT verändern ihre Karte, darum baut ein neues Spiel sie frisch auf
     if (this.info && this.info.matchId !== i.matchId && (i.mode === 'curfew' || i.mode === 'shift') && this.conn.hold && this.opts.onAgain) {
       this.conn.hold(i);
       this.dispose();
       return this.opts.onAgain(this.conn);
     }
-    // SPERRSTUNDE spielt auf derselben Karte mit anderen Dingen darauf
+    // CURFEW spielt auf derselben Karte mit anderen Dingen darauf
     const next = mapFor(i.mode, i.mapId),
       mapChanged = next !== this.map;
     const newMatch = mapChanged || this.info?.matchId !== i.matchId || this.you !== i.you;
@@ -1070,15 +1070,15 @@ export class Game {
     this.hud.set({ killfeed: [], center: null, radio: [], chat: [] });
   }
 
-  /** Modus mit Infizierten (Zombie Escape, SPERRSTUNDE): Überlebende gegen Zombies statt RAVEN gegen AEGIS */
+  /** Modus mit Infizierten (Zombie Escape, CURFEW): Überlebende gegen Zombies statt KRAWALL gegen DEAD AIR */
   private get horde() {
     return this.info?.mode === 'zombie' || this.info?.mode === 'curfew' || this.info?.mode === 'shift';
   }
-  /** SPERRSTUNDE: Trupp eines Spielers, sonst undefined */
+  /** CURFEW: Trupp eines Spielers, sonst undefined */
   private squadOf(id: number): number | undefined {
     return this.info?.mode === 'curfew' ? this.nameOf.get(id)?.sq : undefined;
   }
-  /** Gehört jemand zur eigenen Seite? In der SPERRSTUNDE zählt der Trupp; Infizierte jagen alle gemeinsam (wie Simulation.allied) */
+  /** Gehört jemand zur eigenen Seite? In CURFEW zählt der Trupp; Infizierte jagen alle gemeinsam (wie Simulation.allied) */
   private ours(id: number): boolean {
     const team = this.nameOf.get(id)?.team ?? 0;
     if (this.info?.mode !== 'curfew') return team === this.team;
@@ -1359,7 +1359,7 @@ export class Game {
         case 'msg':
           if (e.kind === 'chat' && !this.showsChat(e)) break;
           this.pushChat({ from: e.from, text: e.text, team: e.team, at: e.at, kind: e.kind ?? 'info' });
-          // Sperrstunde: Die Abschnitte haben eigene, kurze Überschriften
+          // Curfew: Die Abschnitte haben eigene, kurze Überschriften
           if (e.kind === 'round' && this.info?.mode !== 'curfew') this.hud.patch({ center: { text: e.text, t: now } });
           break;
         case 'round':
@@ -1377,7 +1377,7 @@ export class Game {
         case 'clutch':
           if (this.ours(e.p)) {
             const me = e.p === this.you;
-            this.hud.patch({ center: { text: me ? `Nur noch du – 1 gegen ${e.n}` : `1 gegen ${e.n}`, sub: me ? undefined : `${this.name(e.p)} ist allein`, t: performance.now() / 1000, color: '#ffd166' } });
+            this.hud.patch({ center: { text: me ? `Clutch – 1 v ${e.n}` : `1 v ${e.n}`, sub: me ? undefined : `${this.name(e.p)} ist allein`, t: performance.now() / 1000, color: '#ffd166' } });
             if (me) audio.uiClick('round');
           }
           break;
@@ -1408,7 +1408,7 @@ export class Game {
           // dort steht der Abschuss schon in der Liste, die Verwandlung folgt erst beim Wiedereinstieg
           if (!curfew) this.hud.patch({ killfeed: [...this.hud.get().killfeed.slice(-5), k] });
           if (e.v === this.you) {
-            this.hud.patch({ center: { text: 'Du wurdest infiziert!', sub: curfew ? `Jag die anderen Trupps: ${CURFEW.bounty} Kopfgeld je Mensch` : 'Jage die Überlebenden', t: now, color: INFECTED } });
+            this.hud.patch({ center: { text: 'You’re infected!', sub: curfew ? `Jag die anderen Trupps: ${CURFEW.bounty} Kopfgeld je Mensch` : 'Jage die Überlebenden', t: now, color: INFECTED } });
             this.flashUntil = now + 0.6;
             this.flashDur = 0.6;
           }
@@ -1418,18 +1418,18 @@ export class Game {
           if (e.p === this.you) {
             this.hud.patch({ loot: [...this.hud.get().loot.slice(-3), { id: ++this.killId, items: e.i, from: e.k, secret: !!e.s, t: now }] });
             if (e.k !== 6) audio.curfewFind(bestTier(e.i));
-          } else if (e.i.includes(NIGHT_EYE)) this.pushChat({ text: `${this.name(e.p)} (Trupp ${SQUADS[this.squadOf(e.p) ?? 0].name}) hat das Nachtauge. Alle sehen, wo es ist.`, kind: 'warn' });
+          } else if (e.i.includes(NIGHT_EYE)) this.pushChat({ text: `${this.name(e.p)} (Trupp ${SQUADS[this.squadOf(e.p) ?? 0].name}) hat das Night Eye. Alle sehen, wo es ist.`, kind: 'warn' });
           break;
         case 'catch':
           if (e.a === this.you) {
             const lvl = Math.min(CURFEW.levels, this.hud.get().round?.cf?.lvl ?? 0);
-            this.hud.patch({ center: { text: 'Gefangen!', sub: `+${e.n} Kopfgeld · ${this.name(e.v)} · Stufe ${Math.min(CURFEW.levels, lvl + 1)}`, t: now, color: INFECTED } });
+            this.hud.patch({ center: { text: 'Caught!', sub: `+${e.n} Kopfgeld · ${this.name(e.v)} · Stufe ${Math.min(CURFEW.levels, lvl + 1)}`, t: now, color: INFECTED } });
             audio.curfewCue('rise');
           }
           break;
         case 'reborn':
           if (e.v === this.you) {
-            this.hud.patch({ center: { text: 'Du bist wieder ein Mensch', sub: 'Schnapp dir Beute und schaff es in den Zug.', t: now, color: '#ffd166' } });
+            this.hud.patch({ center: { text: 'Human again', sub: 'Schnapp dir Beute und schaff es in den Zug.', t: now, color: '#ffd166' } });
             audio.curfewCue('rise');
           } else if (this.squadOf(e.v) === this.squadOf(this.you)) this.pushChat({ text: `${this.name(e.v)} ist wieder ein Mensch`, kind: 'info' });
           break;
@@ -1537,7 +1537,7 @@ export class Game {
         this.planter = e.p ? { id: e.p, t: performance.now() / 1000 } : null;
         break;
       case 'planted':
-        this.hud.patch({ center: { text: 'Die Bombe wurde gelegt', t: performance.now() / 1000, color: '#ff6a4d' } });
+        this.hud.patch({ center: { text: 'Bomb planted', t: performance.now() / 1000, color: '#ff6a4d' } });
         audio.planted(p);
         audio.uiClick('round');
         this.bombLast = false;
@@ -1713,19 +1713,19 @@ export class Game {
     if (mode === 'shift') {
       if (phase !== 'roundend') return;
       const saved = winner === 1;
-      this.hud.patch({ center: { text: saved ? 'Gerettet!' : 'Die Insel ist verloren', sub: reason, t: now, color: saved ? '#4dff88' : '#ff5a4d' }, buyOpen: false });
+      this.hud.patch({ center: { text: saved ? 'Rescued!' : 'The rig is lost', sub: reason, t: now, color: saved ? '#4dff88' : '#ff5a4d' }, buyOpen: false });
       audio.uiClick(saved ? 'win' : 'lose');
       return;
     }
     if (isFragMode(mode) && phase !== 'roundend' && phase !== 'matchend') {
       const dm = mode === 'deathmatch';
       if (phase === 'freeze') this.hud.patch({ center: { text: MODE_NAMES[mode], sub: dm ? 'B – Waffen frei wählen' : 'Jeder Abschuss gibt die nächste Waffe', t: now, color: '#ffd166' } });
-      else if (phase === 'live') this.hud.patch({ center: { text: 'Los!', t: now, color: '#ffd166' } });
+      else if (phase === 'live') this.hud.patch({ center: { text: 'Go!', t: now, color: '#ffd166' } });
       return;
     }
     if (phase === 'roundend' || phase === 'matchend') {
       const mine = winner === this.team;
-      const text = winner ? `${names[winner as 1 | 2]} gewinnt${phase === 'matchend' || isFragMode(mode) ? ' das Match' : ' die Runde'}` : 'Unentschieden';
+      const text = winner ? `${names[winner as 1 | 2]} ${phase === 'matchend' || isFragMode(mode) ? 'wins the match' : 'wins the round'}` : 'Draw';
       this.hud.patch({ center: { text, sub: reason, t: now, color: winner ? (mine ? '#4dff88' : '#ff5a4d') : '#fff' } });
       audio.uiClick(mine ? 'win' : 'lose');
       this.hud.patch({ buyOpen: false });
@@ -1737,15 +1737,15 @@ export class Game {
       this.hideMvp();
       this.effects?.clearDecals();
       this.glass?.reset();
-      this.hud.patch({ center: { text: 'Kaufphase', sub: 'B – Kaufmenü', t: now } });
+      this.hud.patch({ center: { text: 'Buy Phase', sub: 'B – Buy Menu', t: now } });
       audio.uiClick('round');
     } else if (phase === 'live') {
-      this.hud.patch({ center: { text: 'Los!', t: now, color: '#ffd166' } });
+      this.hud.patch({ center: { text: 'Go!', t: now, color: '#ffd166' } });
     } else if (phase === 'halftime') {
       this.hideMvp();
-      this.hud.patch({ center: { text: 'Halbzeit – Seitenwechsel', t: now } });
+      this.hud.patch({ center: { text: 'Halftime – Switching Sides', t: now } });
     } else if (phase === 'countdown') {
-      this.hud.patch({ center: { text: 'Infektion beginnt bald', sub: 'Folgt der Route zum Ausgang!', t: now, color: '#ffd166' } });
+      this.hud.patch({ center: { text: 'Infection incoming', sub: 'Folgt der Route zum Ausgang!', t: now, color: '#ffd166' } });
     }
   }
 
@@ -2010,7 +2010,7 @@ export class Game {
     people.onHello = (who) => void (!speaking() && !this.hubPlay?.view.open && greet(who));
     this.hubPlay.folk = (p, busy) => people.near(p, this.input.yaw, busy);
     this.hubPlay.onTalk = (who) => this.hubTalk(who);
-    // Der Klick auf „Basis betreten“ gilt noch: Die Maus gehört gleich dem Spiel, außer etwas liegt darüber
+    // Der Klick auf „Enter the Island“ gilt noch: Die Maus gehört gleich dem Spiel, außer etwas liegt darüber
     if (this.covered) this.hubPanel(true);
     else void this.input.lock();
   }
@@ -2331,7 +2331,7 @@ export class Game {
     L.fresh = false;
   }
 
-  // ------------------------------------------------------------------ LETZTE SCHICHT
+  // ------------------------------------------------------------------ LAST SHIFT
 
   private shift: ShiftFx | null = null;
   /** Sturmwarnung „Stromausfall“: nur Lampen, Blitze und was von selbst leuchtet */
@@ -2371,21 +2371,21 @@ export class Game {
       const storm = sf.storm && STORMS[sf.storm];
       if (sf.st === 'prep') {
         audio.shiftCue('cards');
-        say('Letzte Schicht', 'Haltet zehn Wellen durch, dann holt euch der Hubschrauber', '#ffd166');
+        say('Last Shift', 'Haltet zehn Wellen durch, dann holt euch der Hubschrauber', '#ffd166');
       } else if (sf.st === 'wave') {
         audio.shiftCue('horn');
         // Wer mitten in der Pause weiterläuft, hört auch, wie das Meer steigt
         const flood = SEA_AT[sf.wave] > CELLAR_SHUT - 0.8 && SEA_AT[sf.wave - 1] <= CELLAR_SHUT - 0.8;
-        say(`Welle ${sf.wave}`, storm ? `Sturm: ${storm.name}. ${storm.text}` : flood ? 'Das Kellerdeck läuft voll' : sf.wave === 1 ? 'Sie kommen über die Reling' : undefined, storm ? '#ff7a5c' : '#ffffff');
+        say(`Wave ${sf.wave}`, storm ? `${storm.name}: ${storm.text}` : flood ? 'Das Kellerdeck läuft voll' : sf.wave === 1 ? 'Sie kommen über die Reling' : undefined, storm ? '#ff7a5c' : '#ffffff');
       } else if (sf.st === 'boss') {
         audio.shiftCue('boss');
-        say(sf.wave === 5 ? 'Der Vorarbeiter' : 'Die Tiefe', sf.wave === 5 ? 'Weich dem roten Streifen aus. Rennt er gegen eine Wand, trifft jeder Schuss härter' : 'Schieß auf die Fangarme, am besten wenn sie auf dem Deck liegen', '#ff5a4d');
+        say(sf.wave === 5 ? 'The Foreman' : 'The Deep', sf.wave === 5 ? 'Weich dem roten Streifen aus. Rennt er gegen eine Wand, trifft jeder Schuss härter' : 'Schieß auf die Fangarme, am besten wenn sie auf dem Deck liegen', '#ff5a4d');
       } else if (sf.st === 'rest') {
         audio.shiftCue('clear');
         audio.shiftCue('cards');
       } else if (sf.st === 'evac') {
         audio.shiftCue('boss');
-        say('Die Insel geht unter', 'Lauft zum Hubschrauberdeck. Nur wer dort steht, wird gerettet', '#ffd166');
+        say('She’s going down', 'Lauft zum Hubschrauberdeck. Nur wer dort steht, wird gerettet', '#ffd166');
       }
     }
     if (task >= 0 && task !== old.task) audio.shiftCue('task');
@@ -2464,7 +2464,7 @@ export class Game {
     }
   }
 
-  // ------------------------------------------------------------------ SPERRSTUNDE
+  // ------------------------------------------------------------------ CURFEW
 
   /** Sitzt jemand im letzten Zug? */
   private riding(id: number) {
@@ -2541,9 +2541,9 @@ export class Game {
     this.curfewStage = st;
     if (from !== st - 1) return;
     const say: Record<number, [string, string, string]> = {
-      1: ['Einstieg', 'Holt Beute aus Kisten und Tresoren. Bohren ist laut.', '#ffffff'],
-      2: ['Stromausfall', 'Die Haupttresore sind offen. Sie laufen dem Lärm nach.', '#ff7a5c'],
-      3: ['Der letzte Zug', `${this.lastSnap?.r.cf?.seats ?? CURFEW.seats} Plätze. Wer nicht einsteigt, bleibt hier.`, '#ffd166'],
+      1: ['Break-In', 'Holt Beute aus Crates und Safes. Bohren ist laut.', '#ffffff'],
+      2: ['Blackout', 'Die Vaults sind offen. Sie laufen dem Lärm nach.', '#ff7a5c'],
+      3: ['Last Train', `${this.lastSnap?.r.cf?.seats ?? CURFEW.seats} Plätze. Wer nicht einsteigt, bleibt hier.`, '#ffd166'],
     };
     if (say[st]) this.hud.patch({ center: { text: say[st][0], sub: say[st][1], t, color: say[st][2] } });
   }
@@ -2556,14 +2556,14 @@ export class Game {
       // Die Lage der Nacht steht erst im Snapshot, der gleich nach diesem Ereignis kommt
       queueMicrotask(() => {
         const n = NIGHTS[this.lastSnap?.cf?.n ?? 0];
-        this.hud.patch({ loot: [], center: { text: n.id === 'clear' ? 'SPERRSTUNDE' : n.name, sub: n.id === 'clear' ? 'Vier Trupps, ein Zug, sechs Plätze' : n.text, t: now + 0.5, color: n.color } });
+        this.hud.patch({ loot: [], center: { text: n.id === 'clear' ? 'CURFEW' : n.name, sub: n.id === 'clear' ? 'Vier Trupps, ein Zug, sechs Plätze' : n.text, t: now + 0.5, color: n.color } });
       });
       audio.uiClick('round');
     } else if (phase === 'live') audio.uiClick('round');
     else if (phase === 'roundend') {
       const q = this.squadOf(this.you),
         win = this.lastSnap?.r.cf?.res?.win ?? -1;
-      this.hud.patch({ center: { text: 'Der Zug ist weg', sub: reason, t: now, color: win >= 0 ? SQUADS[win].color : '#fff' }, buyOpen: false });
+      this.hud.patch({ center: { text: 'The train is gone', sub: reason, t: now, color: win >= 0 ? SQUADS[win].color : '#fff' }, buyOpen: false });
       audio.uiClick(win >= 0 && win === q ? 'win' : 'lose');
     }
   }
@@ -2581,12 +2581,12 @@ export class Game {
     if (e.k === 'tip' && e.q !== this.squadOf(this.you)) return;
     if (e.k === 'tip' && this.zclass()) return;
     const say: Partial<Record<string, [string, string, string]>> = {
-      tip0: ['Tipp für euren Trupp', 'In einem Behälter liegt etwas Legendäres. Er ist markiert.', '#ffb02e'],
-      drop0: ['Abwurf', 'Eine Kapsel mit drei seltenen Stücken fällt. Jeder hat es gehört.', '#ff8a3c'],
-      alarm0: ['Alarm-Tresor', `Ein Haupttresor lässt sich ${CURFEW.alarm} Sekunden lang schon jetzt aufbohren.`, '#ff5d5d'],
-      power0: ['Notstrom', `${CURFEW.power.time} Sekunden Licht. Bohrer laufen doppelt so schnell.`, '#8fe0ff'],
-      power2: ['Wieder dunkel', 'Der Notstrom ist aus.', '#ff7a5c'],
-      guard0: ['Der Nachtwächter ist wach', 'Er ist zäh und trägt drei wertvolle Stücke.', '#b06cff'],
+      tip0: ['Inside Tip', 'In einem Behälter liegt etwas Legendary. Er ist markiert.', '#ffb02e'],
+      drop0: ['Supply Drop', 'Eine Kapsel mit drei seltenen Stücken fällt. Jeder hat es gehört.', '#ff8a3c'],
+      alarm0: ['Alarm Vault', `Ein Vault lässt sich ${CURFEW.alarm} Sekunden lang schon jetzt aufbohren.`, '#ff5d5d'],
+      power0: ['Emergency Power', `${CURFEW.power.time} Sekunden Licht. Bohrer laufen doppelt so schnell.`, '#8fe0ff'],
+      power2: ['Lights Out', 'Die Emergency Power ist aus.', '#ff7a5c'],
+      guard0: ['The Watchman is awake', 'Er ist zäh und trägt drei wertvolle Stücke.', '#b06cff'],
     };
     const s = say[`${e.k}${e.s}`];
     if (!s) return;
@@ -2607,7 +2607,7 @@ export class Game {
   playerName(id: number) {
     return id === this.you ? 'du' : this.name(id);
   }
-  /** Zeit des Servers in Ticks, für Zeiger und Restzeiten der SPERRSTUNDE. Ein Klick braucht die halbe Laufzeit bis dorthin. */
+  /** Zeit des Servers in Ticks, für Zeiger und Restzeiten von CURFEW. Ein Klick braucht die halbe Laufzeit bis dorthin. */
   curfewTick() {
     const now = performance.now();
     return this.conn.replay ? this.renderTick(now) : this.clock.serverTick(now) + (this.ping / 2000) * GAME.tickRate;
@@ -3491,7 +3491,7 @@ export class Game {
         r.kind = kind;
         this.scene.add(r.model.root);
       }
-      // Seiten können mitten im Match wechseln (SPERRSTUNDE: Infizierte jagen gemeinsam)
+      // Seiten können mitten im Match wechseln (CURFEW: Infizierte jagen gemeinsam)
       const tag = this.ours(r.id) || !!hub,
         ent = this.nameOf.get(r.id);
       if (ent && !kc && (hub || r.id !== this.you)) this.namePlate(r, ent, tag, team as Team);
@@ -3789,7 +3789,7 @@ export class Game {
       });
     }
     const def2 = def;
-    // Wettrüsten: neue Stufe kurz ansagen
+    // Arms Race: neue Stufe kurz ansagen
     const lv = s?.r.frag?.level ?? 0;
     if (lv !== this.fragLevel) {
       if (lv > this.fragLevel && this.fragLevel > 0 && s?.r.phase === 'live') {
@@ -3839,7 +3839,7 @@ export class Game {
     void this.lastHitT;
   }
   private jobsAt = 0;
-  /** Aufträge der SPERRSTUNDE: laufend mitzählen; ein erledigter meldet sich sofort */
+  /** Aufträge von CURFEW: laufend mitzählen; ein erledigter meldet sich sofort */
   private watchJobs() {
     const now = performance.now() / 1000;
     if (now < this.jobsAt || !this.conn.nightTally || this.hud.get().result) return;
@@ -3990,7 +3990,7 @@ export class Game {
     const st = tu.state();
     if (tu.index !== before) {
       audio.uiClick(tu.done ? 'buy' : 'hover');
-      this.hud.patch({ center: { text: tu.done ? 'Grundkurs abgeschlossen' : `✓ ${TUTORIAL_STEPS[before].title}`, sub: tu.done ? 'Weiter geht es mit „Offline gegen Bots“' : undefined, t: performance.now() / 1000, color: '#5ee6a8' } });
+      this.hud.patch({ center: { text: tu.done ? 'Basic Training complete' : `✓ ${TUTORIAL_STEPS[before].title}`, sub: tu.done ? 'Weiter geht es mit „Offline gegen Bots“' : undefined, t: performance.now() / 1000, color: '#5ee6a8' } });
     }
     const q = Math.round(st.progress * 20);
     if (tu.index !== before || q !== this.tutorialProg) {
@@ -3999,7 +3999,6 @@ export class Game {
     }
   }
 
-  /** Farbe eines Mitspielers in den Fünferteams (sonst null: Teamfarbe) */
   /** Schild über dem Kopf: auf der Insel für alle (auch über einem selbst), im Match nur für das eigene Team */
   private namePlate(r: Remote, ent: RosterEntry, show: boolean, team: Team) {
     const model = r.model!;
@@ -4009,7 +4008,7 @@ export class Game {
       color = this.mateColor(r.id) ?? (hub ? '#f1f5f9' : team === 2 ? '#9fd8ff' : '#ffc89a');
     let lv = ent.bot ? undefined : ent.lv;
     if (mine && lv !== undefined) lv = this.ownLevel(lv, model.plate?.shown === 1);
-    model.setNameTag({ name: ent.name, color, lv, bot: !!ent.bot, sub: hub && ent.ti ? TITLE_BY_ID[ent.ti]?.name : undefined, match: !hub }, () => {
+    model.setNameTag({ name: ent.bot ? ent.name.replace(/^BOT /, '') : ent.name, color, lv, bot: !!ent.bot, sub: hub && ent.ti ? TITLE_BY_ID[ent.ti]?.name : undefined, match: !hub }, () => {
       if (mine) audio.uiClick('level');
       audio.play('case_find', mine ? null : model.root.position, { variant: Math.min(4, levelTier(ent.lv ?? 1)), gain: mine ? 0.7 : 0.9 });
     });

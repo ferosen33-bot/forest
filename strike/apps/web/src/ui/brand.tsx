@@ -1,8 +1,8 @@
 import { GAME } from '@strike/shared';
 
 /**
- * Markenzeichen: zwei Signal-Balken („//“) in den Teamfarben in einem abgeschrägten Rahmen – Orange für RAVEN
- * (Angreifer), Cyan für AEGIS (Verteidiger). Reines SVG, keine Fremd-Assets.
+ * Markenzeichen: zwei Signal-Balken („//“) in den Teamfarben in einem abgeschrägten Rahmen – Orange für KRAWALL
+ * (Angreifer), Cyan für DEAD AIR (Verteidiger). Reines SVG, keine Fremd-Assets.
  */
 export function BrandMark({ size = 40, glow = true }: { size?: number; glow?: boolean }) {
   return (

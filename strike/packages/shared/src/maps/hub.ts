@@ -17,7 +17,7 @@ const V = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 export const HUB_COLOR = { ranked: 0xff6a1a, unranked: 0x2fb8ff, zombie: 0x6dff5a, shift: 0xff4a34, training: 0xffc83a, arsenal: 0xc46bff, fame: 0xffe2a8, bar: 0xff7ab0, info: 0x19d3ff } as const;
 
 export function buildHub() {
-  const b = new MapBuilder({ id: 'hub', name: 'SIGNAL BAY', subtitle: 'Deine Basis', mode: 'hub', theme: 'harbor', half: 66, height: 40 });
+  const b = new MapBuilder({ id: 'hub', name: 'SIGNAL BAY', subtitle: 'Your Island', mode: 'hub', theme: 'harbor', half: 66, height: 40 });
   const pieces: HubPiece[] = [];
   const stations: HubStation[] = [];
   const piece = (kind: HubPiece['kind'], x: number, y: number, z: number, yaw = 0, extra: Partial<HubPiece> = {}) => pieces.push({ kind, pos: V(x, y, z), yaw, ...extra });
@@ -170,7 +170,7 @@ export function buildHub() {
   for (const s of [-1, 1]) for (const x of [7.4, 11.4, 15.4, 19.4, 23.4]) solid(s * x - 0.35, 3, -49.4, s * x + 0.35, 15, -47.8, 'plaster_white');
   piece('arena', 0, 3, -52, 0, { size: V(52, 14, 10), color: HUB_COLOR.ranked });
   piece('gate', 0, 3, -53.6, 0, { size: V(9.6, 7.6, 1.2), color: HUB_COLOR.ranked, text: 'ranked' });
-  station({ id: 'ranked', panel: 'ranked', name: 'SIGNAL-ARENA', hint: 'Ranked 5v5 – gewertete Spiele mit Rang', pos: V(0, 3, -52.8), yaw: 0, reach: [4.8, 1.8], color: HUB_COLOR.ranked, gate: true, arrive: at(0, 3, -43.5, 0) });
+  station({ id: 'ranked', panel: 'ranked', name: 'SIGNAL ARENA', hint: 'Ranked 5v5 – gewertete Spiele mit Rang', pos: V(0, 3, -52.8), yaw: 0, reach: [4.8, 1.8], color: HUB_COLOR.ranked, gate: true, arrive: at(0, 3, -43.5, 0) });
 
   // ------------------------------------------------------------------ Osten: Terminal (Karten und offene Modi)
   solid(58.4, 0, -22, 60, 7.5, 14.6, 'plaster_white');
@@ -180,7 +180,7 @@ export function buildHub() {
     for (const s of [-1, 1]) solid(56.6, 0, z + s * 2.5 - 0.3, 58.4, 4.4, z + s * 2.5 + 0.3, 'metal_dark');
     solid(56.6, 4.4, z - 2.8, 58.4, 5, z + 2.8, 'metal_dark');
     piece('gate', 57.5, 0, z, -PI / 2, { size: V(4.4, 4.3, 1.8), color: HUB_COLOR.unranked, text: map });
-    station({ id: map, panel: 'unranked', name, hint: 'Unranked, Deathmatch, Wettrüsten oder gegen Bots', pos: V(57.2, 0, z), yaw: -PI / 2, reach: [2.1, 1.3], color: HUB_COLOR.unranked, gate: true, map, arrive: at(51, 0, z, -PI / 2) });
+    station({ id: map, panel: 'unranked', name, hint: 'Unranked, Deathmatch, Arms Race oder gegen Bots', pos: V(57.2, 0, z), yaw: -PI / 2, reach: [2.1, 1.3], color: HUB_COLOR.unranked, gate: true, map, arrive: at(51, 0, z, -PI / 2) });
   });
   for (const z of [-20, -8.6, 2.8, 14]) solid(43.6, 0, z - 0.25, 44.1, 8.6, z + 0.25, 'plaster_white');
   b.box(41, 8.6, -23, 60, 8.9, 16, 'glass', { style: 'proxy', shootThrough: true });
@@ -212,9 +212,9 @@ export function buildHub() {
   for (const x of [32, 40, 48]) solid(x - 2.4, 4.2, -45.4, x + 2.4, 6.4, -42.6, 'concrete');
   piece('range', 40, 0, -42.6, 0, { size: V(28, 6.4, 5.4), color: HUB_COLOR.training });
   const training: [string, HubStation['panel'], string, string][] = [
-    ['training', 'training', 'SCHIESSSTAND', 'Zielscheiben, Bewegungsstrecke und Bots zum Üben'],
-    ['tutorial', 'tutorial', 'GRUNDKURS', 'Die wichtigsten Griffe in wenigen Minuten'],
-    ['nades', 'nades', 'GRANATENÜBUNG', 'Würfe auf den echten Karten lernen'],
+    ['training', 'training', 'RANGE', 'Zielscheiben, Bewegungsstrecke und Bots zum Üben'],
+    ['tutorial', 'tutorial', 'BASIC TRAINING', 'Die wichtigsten Griffe in wenigen Minuten'],
+    ['nades', 'nades', 'GRENADE LAB', 'Würfe auf den echten Karten lernen'],
   ];
   training.forEach(([id, panel, name, hint], i) => {
     const x = 32 + i * 8;
@@ -225,10 +225,10 @@ export function buildHub() {
   // ------------------------------------------------------------------ Nordwesten: Ruhmeshalle
   solid(-54, 0, -48, -26, 7, -46.6, 'plaster_white');
   const fame: [string, HubStation['panel'], string, string][] = [
-    ['leaderboard', 'leaderboard', 'RANGLISTE', 'Die besten Spieler der Saison'],
-    ['profile', 'profile', 'PROFIL', 'Dein Rang, dein Emblem, deine Belohnungen'],
-    ['stats', 'stats', 'STATISTIK', 'Deine Werte aus allen Spielen'],
-    ['replays', 'replays', 'AUFZEICHNUNGEN', 'Gespielte Runden noch einmal ansehen'],
+    ['leaderboard', 'leaderboard', 'LEADERBOARD', 'Die besten Spieler der Saison'],
+    ['profile', 'profile', 'PROFILE', 'Dein Rang, dein Emblem, deine Belohnungen'],
+    ['stats', 'stats', 'STATS', 'Deine Werte aus allen Spielen'],
+    ['replays', 'replays', 'REPLAYS', 'Gespielte Runden noch einmal ansehen'],
   ];
   fame.forEach(([id, panel, name, hint], i) => {
     const x = -30 - i * 6.4;
@@ -259,7 +259,7 @@ export function buildHub() {
   // Schaufenster: Sockel mit Waffen (z 23,2 / 28,8 / 31,2 / 36,8) und zwei Puppen (39,2 / 44,8)
   for (const z of [23.2, 28.8, 31.2, 36.8]) solid(41.29, 0, z - 0.31, 41.91, 1.04, z + 0.31, 'metal_dark');
   for (const z of [39.2, 44.8]) solid(41.15, 0, z - 0.45, 42.05, 0.24, z + 0.45, 'metal_dark'), solid(41.35, 0.24, z - 0.25, 41.85, 2.05, z + 0.25, 'metal_dark');
-  station({ id: 'weapons', panel: 'weapons', name: 'WAFFENKAMMER', hint: 'Waffen ansehen und Skins anlegen', pos: V(55, 0, 26), yaw: -PI / 2, reach: [2.6, 1.7], color: HUB_COLOR.arsenal, arrive: at(47, 0, 26, -PI / 2) });
+  station({ id: 'weapons', panel: 'weapons', name: 'ARMORY', hint: 'Waffen ansehen und Skins anlegen', pos: V(55, 0, 26), yaw: -PI / 2, reach: [2.6, 1.7], color: HUB_COLOR.arsenal, arrive: at(47, 0, 26, -PI / 2) });
   station({ id: 'cases', panel: 'cases', name: 'DEPOT', hint: 'Verdiente Kisten öffnen', pos: V(51.4, 0, 34), yaw: -PI / 2, reach: [2, 1.6], color: HUB_COLOR.arsenal, arrive: at(45, 0, 34, -PI / 2) });
   station({ id: 'outfit', panel: 'outfit', name: 'ATELIER', hint: 'Kleidung, Handschuhe und Figur wählen', pos: V(53.4, 0, 42), yaw: -PI / 2, reach: [2, 1.6], color: HUB_COLOR.arsenal, arrive: at(47, 0, 42, -PI / 2) });
 
@@ -269,7 +269,7 @@ export function buildHub() {
   for (const x of [-31.8, -28, -22, -18.2]) solid(x - 0.12, 0, 28.7, x + 0.12, 3.2, 28.94, 'metal_dark');
   b.box(-32.6, 3.3, 20.6, -17.4, 3.5, 29.6, 'larch', { style: 'proxy' });
   piece('bar', -25, 0, 25, 0, { size: V(14.4, 3.3, 8.4), color: HUB_COLOR.bar });
-  station({ id: 'friends', panel: 'friends', name: 'HAFENBAR', hint: 'Mit Freunden treffen und zusammen spielen', pos: V(-25, 0, 25.4), yaw: 0, reach: [5, 1.2], color: HUB_COLOR.bar, arrive: at(-25, 0, 32, 0) });
+  station({ id: 'friends', panel: 'friends', name: 'HARBOR BAR', hint: 'Mit Freunden treffen und zusammen spielen', pos: V(-25, 0, 25.4), yaw: 0, reach: [5, 1.2], color: HUB_COLOR.bar, arrive: at(-25, 0, 32, 0) });
   for (const x of [-29.5, -27, -23, -20.5]) solid(x - 0.18, 0, 24.67, x + 0.18, 0.78, 25.03, 'wood'); // Hocker
   for (const [x, z] of [[-29, 32.2], [-21, 32.2]]) solid(x - 0.35, 0, z - 0.35, x + 0.35, 0.74, z + 0.35, 'wood');
   const lounger = (x: number, z: number, y: number) => {
@@ -294,14 +294,14 @@ export function buildHub() {
   piece('ferry', 9, -0.9, 61.4, 0, { size: V(8, 2.6, 8.8) });
   solid(4.4, 0, 35.4, 5.6, 2.3, 35.9, 'metal_dark');
   piece('board', 5, 0, 35.65, 0, { size: V(1.2, 2.3, 0.4), color: HUB_COLOR.info, text: 'info' });
-  station({ id: 'info', panel: 'info', name: 'AUSKUNFT', hint: 'Was es hier gibt, Einstellungen und Mitwirkende', pos: V(5, 0, 36.6), yaw: 0, reach: [1.4, 1.1], color: HUB_COLOR.info, arrive: at(0, 0, 40, 0) });
+  station({ id: 'info', panel: 'info', name: 'INFO DESK', hint: 'Was es hier gibt, Einstellungen und Mitwirkende', pos: V(5, 0, 36.6), yaw: 0, reach: [1.4, 1.1], color: HUB_COLOR.info, arrive: at(0, 0, 40, 0) });
 
   // Tor zur Bohrinsel: steht mit dem Rücken zum Meer auf der Promenade
   for (const x of [17.6, 23.4]) solid(x - 0.5, 0, 44.2, x + 0.5, 6.2, 45.6, 'metal_dark');
   solid(18.1, 4.2, 44.2, 22.9, 6.2, 45.6, 'metal_dark');
   piece('rigGate', 20.5, 0, 44.9, PI, { size: V(6.8, 6.2, 1.4), color: HUB_COLOR.shift });
   piece('gate', 20.5, 0, 45, PI, { size: V(4.4, 4.1, 1.4), color: HUB_COLOR.shift, text: 'blacktide' });
-  station({ id: 'blacktide', panel: 'shift', name: 'LETZTE SCHICHT', hint: 'Zehn Wellen auf der Bohrinsel BLACKTIDE überstehen', pos: V(20.5, 0, 44.7), yaw: PI, reach: [2.1, 1.2], color: HUB_COLOR.shift, gate: true, map: 'blacktide', arrive: at(20.5, 0, 37.6, PI) });
+  station({ id: 'blacktide', panel: 'shift', name: 'LAST SHIFT', hint: 'Zehn Wellen auf der Bohrinsel BLACKTIDE überstehen', pos: V(20.5, 0, 44.7), yaw: PI, reach: [2.1, 1.2], color: HUB_COLOR.shift, gate: true, map: 'blacktide', arrive: at(20.5, 0, 37.6, PI) });
 
   // ------------------------------------------------------------------ Oberer Rundweg: Terrasse → Terminal → Dach des Arsenals
   b.stairs(15, -41.5, 20.4, -38.5, 3, AR, 'x', 1, 'terrazzo', 6);
@@ -368,20 +368,20 @@ export function buildHub() {
   b.spawn(2, 0, 40, 0);
 
   const c = (n: string, x0: number, z0: number, x1: number, z1: number, y = 0, h = 8) => b.callout(n, x0, z0, x1, z1, y, h);
-  c('Ausguck', 54.6, 27, 59.4, 31.8, AR + 3, 4);
-  c('Dachterrasse', 40, 22, 60, 46, AR, 4);
-  c('Oberer Rundweg', 20.4, -41.5, 40, 22, AR, 4);
-  c('Signal-Arena', -26, -62, 26, -32, 0, 20);
+  c('Lookout', 54.6, 27, 59.4, 31.8, AR + 3, 4);
+  c('Rooftop', 40, 22, 60, 46, AR, 4);
+  c('Upper Walk', 20.4, -41.5, 40, 22, AR, 4);
+  c('Signal Arena', -26, -62, 26, -32, 0, 20);
   c('Proving Grounds', 26, -48, 54, -24);
-  c('Ruhmeshalle', -54, -48, -26, -24);
+  c('Hall of Fame', -54, -48, -26, -24);
   c('Terminal', 34, -24, 60, 18);
-  c('Quarantäne', -60, -24, -34, 12);
+  c('Quarantine', -60, -24, -34, 12);
   c('Arsenal', 34, 18, 60, 46);
-  c('Hafenbar', -33, 20, -17, 34);
-  c('Strand', -58, 12, -34, 46, -2, 8);
-  c('Anleger', -30, 46, 60, 66, -1.4);
+  c('Harbor Bar', -33, 20, -17, 34);
+  c('Beach', -58, 12, -34, 46, -2, 8);
+  c('Pier', -30, 46, 60, 66, -1.4);
   c('Promenade', -34, 34, 34, 46);
-  c('Signalplatz', -34, -32, 34, 34);
+  c('Signal Square', -34, -32, 34, 34);
 
   // ------------------------------------------------------------------ Die Leute: neben ihrer Station, nie im Weg zu ihr
   const folk: HubFolk[] = [];
@@ -411,7 +411,7 @@ export function buildHub() {
     pieces,
     folk,
     course: {
-      name: 'Sprungstrecke',
+      name: 'Jump Course',
       gates: [zone(29.2, -1.6, 49.8, 34.1, 1, 52.2), zone(52.1, 0.8, 49.7, 54.3, 3, 51.9), zone(42.4, 4.4, 43, 46, 7, 46.4), zone(54.6, AR + 2.9, 27, 59.4, AR + 6, 31.8)],
     },
   };

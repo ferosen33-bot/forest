@@ -8,7 +8,7 @@ import { AccountManage } from './AccountManage';
 import { RankBadge } from '../RankBadge';
 import { useSettings } from '../../settings';
 
-const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training', deathmatch: 'Deathmatch', armsrace: 'Wettrüsten' };
+const MODE_LABEL: Record<string, string> = { competitive: 'Ranked', casual: 'Unranked', zombie: 'Zombie Escape', practice: 'Training', deathmatch: 'Deathmatch', armsrace: 'Arms Race' };
 
 export function ProfileScreen({ nav }: { nav: Nav }) {
   const acc = useAccount();
@@ -17,7 +17,7 @@ export function ProfileScreen({ nav }: { nav: Nav }) {
   const frame = ownedFrame(useSettings().emblemFrame, me?.career ?? emptyCareer());
   const hist = useAsync(() => (me ? api.history() : Promise.resolve(null)), [me?.user.id]);
   return (
-    <Panel title="Profil" onBack={() => nav.go('menu')} wide>
+    <Panel title="Profile" onBack={() => nav.go('menu')} wide>
       {acc.server !== 'online' && <p className="error">Server nicht erreichbar.</p>}
       {!me ? (
         acc.server === 'online' && (

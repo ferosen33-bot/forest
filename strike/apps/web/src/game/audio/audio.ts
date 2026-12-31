@@ -68,7 +68,7 @@ const CONTROL_CLIP = {
   lightson: ['breaker_on', 1.1, 6, 80],
   mist: ['mist', 0.75, 3.2, 45],
 } as const;
-/** SPERRSTUNDE: Klang, Pegel, Abstand voller Lautstärke, Hörweite (m), Anteil im Raumecho */
+/** CURFEW: Klang, Pegel, Abstand voller Lautstärke, Hörweite (m), Anteil im Raumecho */
 const CURFEW_CLIP = {
   drill: ['cf_drill', 0.95, 3, 55, 0.2],
   vault: ['cf_vault', 1.1, 4, 70, 0.3],
@@ -92,7 +92,7 @@ const CURFEW_CLIP = {
   scream: ['cf_scream', 1.25, 9, 130, 0.6],
 } as const;
 export type CurfewSound = keyof typeof CURFEW_CLIP;
-/** LETZTE SCHICHT: Klang, Pegel, Abstand voller Lautstärke, größter Hörabstand, Echo, nie dem Stimmenlimit opfern */
+/** LAST SHIFT: Klang, Pegel, Abstand voller Lautstärke, größter Hörabstand, Echo, nie dem Stimmenlimit opfern */
 const SHIFT_CLIP = {
   zap: ['zap', 0.85, 3, 60, 0.2, false],
   blast: ['explosion', 0.8, 7, 170, 0.4, false],
@@ -1003,7 +1003,7 @@ export class AudioEngine {
     }
   }
 
-  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: SPERRSTUNDE, `events`: Fluchtroute mit Ereignissen */
+  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: CURFEW, `events`: Fluchtroute mit Ereignissen */
   setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew, shift = this.wantShift, events = this.wantEvents) {
     this.wantControls = controls;
     this.wantCurfew = curfew;
@@ -1565,7 +1565,7 @@ export class AudioEngine {
     const at = (name: string, k: number, p: { rate?: number; gain?: number } = {}) => this.clip(name, o.node, t0 + k, { ...p, rate: (p.rate ?? 1) * (0.98 + Math.random() * 0.04) });
     // Zeitpunkte kommen aus der Bewegung der Waffe (fpanim.ts)
     const plan = reloadPlan(def, empty, Math.max(1, loaded));
-    // `slow` < 1: schneller nachladen (Verbesserung in LETZTE SCHICHT)
+    // `slow` < 1: schneller nachladen (Verbesserung in LAST SHIFT)
     const E = slow === 1 ? plan : { ...plan, in: plan.in.map((x) => x * slow), out: plan.out && plan.out * slow, bolt: plan.bolt && plan.bolt * slow, open: plan.open && plan.open * slow, close: plan.close && plan.close * slow };
     if (c === 'lmg') {
       // Verschluss spannen – Deckel auf – leerer Kasten ab – neuer Kasten dran, Gurt einlegen – Deckel zu – Verschluss vor
@@ -1870,7 +1870,7 @@ export class AudioEngine {
     this.play(clip, pos, { gain, ref, max, rate: rate * (0.97 + Math.random() * 0.06) });
   }
 
-  /** Geräusche der SPERRSTUNDE: Bohrer, Tresor, Beute, Stromausfall, Zug, Taschenlampe */
+  /** Geräusche von CURFEW: Bohrer, Tresor, Beute, Stromausfall, Zug, Taschenlampe */
   private drillTurn = 0;
   curfew(kind: CurfewSound, pos: Vec, own: boolean, turn = 0) {
     const [clip, gain, ref, max, echo] = CURFEW_CLIP[kind];
@@ -1888,7 +1888,7 @@ export class AudioEngine {
     this.play(`cf_${kind}`, null, { gain: 0.6, bus: 'ui' });
   }
 
-  /** Kampfgeräusche der LETZTEN SCHICHT; `own` = selbst ausgelöst */
+  /** Kampfgeräusche von LAST SHIFT; `own` = selbst ausgelöst */
   shift(kind: ShiftSound, pos: Vec, own = false) {
     const [clip, gain, ref, max, echo, prio] = SHIFT_CLIP[kind];
     this.play(clip, pos, { gain: own && kind === 'buddy' ? gain * 0.7 : gain, ref, max, echo, prio, rate: 0.94 + Math.random() * 0.12 });

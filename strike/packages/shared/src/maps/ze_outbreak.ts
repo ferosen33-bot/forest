@@ -13,7 +13,7 @@ const HP = { street: 950, metro: 950 };
  * Ereignisse: Der Rummel springt an und lockt Zombies, die Brücke bricht hinter der Gruppe weg, der Helikopter setzt auf.
  */
 export function buildZeOutbreak() {
-  const b = new MapBuilder({ id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Flucht durch die Quarantänezone', mode: 'zombie', theme: 'outbreak', half: 80 });
+  const b = new MapBuilder({ id: 'ze_outbreak', name: 'ZE OUTBREAK', subtitle: 'Escape the Quarantine Zone', mode: 'zombie', theme: 'outbreak', half: 80 });
   const areas: Area[] = [
     { x0: -72, z0: 48, x1: -52, z1: 72, roof: 4.5, roofMat: 'concrete', mat: 'tile' }, // Unterschlupf
     { x0: -52, z0: 50, x1: 40, z1: 68, mat: 'asphalt' }, // Straße
@@ -152,7 +152,7 @@ export function buildZeOutbreak() {
     stages: [
       {
         id: 's1',
-        label: 'Straßensperre',
+        label: 'Roadblock',
         trigger: zone(26, -1, 50, 40, 6, 68),
         tip: 'Schließt das Rolltor hinter euch (E am gelben Kasten) – es hält die Horde eine Weile auf!',
         action: { kind: 'hold', seconds: 25, opens: ['gate1'] },
@@ -160,7 +160,7 @@ export function buildZeOutbreak() {
       },
       {
         id: 's2',
-        label: 'U-Bahn-Stellwerk',
+        label: 'Subway Signal Box',
         trigger: zone(56, -1, -12, 72, 6, 8),
         action: { kind: 'switch', switchPos: { x: 50, y: 0, z: -4 }, opens: ['gate2'], delay: 8 },
         closes: ['gate1'],
@@ -168,7 +168,7 @@ export function buildZeOutbreak() {
       },
       {
         id: 's3',
-        label: 'Marktplatz',
+        label: 'Market Square',
         // Haltepunkt am Westrand vor Tor 3: erst den Platz queren, dann mit dem Rücken zum Ausgang verteidigen
         trigger: zone(-9, -1, -68, 14, 6, -44),
         action: { kind: 'hold', seconds: 26, opens: ['gate3'] },
@@ -177,7 +177,7 @@ export function buildZeOutbreak() {
       },
       {
         id: 's4',
-        label: 'Helikopter',
+        label: 'Helicopter',
         trigger: zone(-60, -1, -64, -40, 6, -52),
         action: { kind: 'evac', seconds: 22, zone: zone(-78, -2, -78, -66, 8, -40) },
         // Statt einer Schleuse bricht 8 s nach Erreichen der Brücke das Feld dahinter weg (Ereignis „bridge“):
@@ -238,13 +238,13 @@ export function buildZeOutbreak() {
   b.decor('vehicle', -72, 0, -45.5, { color: 0x2c3e50, text: 'heli', yaw: Math.PI, ev: 'heli' });
   b.decor('site_marker', -72, 0.02, -60, { text: 'H', size: { x: 4, y: 0, z: 0 } });
   b.decor('clinic', -72, 0, -77.98); // Klinik: Notaufnahme hinter dem Landeplatz
-  b.decor('banner', 40.6, 6.8, 59, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0281c, text: 'QUARANTÄNE' });
-  b.callout('Unterschlupf', -72, 48, -52, 72);
-  b.callout('Straße', -52, 50, 40, 68);
-  b.callout('Parkplatz', 40, 28, 72, 68);
-  b.callout('U-Bahn', 56, -30, 72, 28);
-  b.callout('Marktplatz', -12, -72, 72, -30);
-  b.callout('Brücke', -70, -64, -12, -52);
+  b.decor('banner', 40.6, 6.8, 59, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0xb0281c, text: 'QUARANTINE' });
+  b.callout('Safehouse', -72, 48, -52, 72);
+  b.callout('Street', -52, 50, 40, 68);
+  b.callout('Parking Lot', 40, 28, 72, 68);
+  b.callout('Subway', 56, -30, 72, 28);
+  b.callout('Market Square', -12, -72, 72, -30);
+  b.callout('Bridge', -70, -64, -12, -52);
   b.callout('Helipad', -78, -78, -66, -40);
   // Straßenmobiliar an den Bordsteinkanten (Modelle von Poly Haven, Kollision in Modellgröße)
   b.streetFurniture(['trashcan', 'utility_box', 'hydrant', 'barrier']);

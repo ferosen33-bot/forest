@@ -79,7 +79,7 @@ describe('Spielklänge', () => {
     }
   });
 
-  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel, Kisten, Sperrstunde und Bohrinsel laden erst bei Bedarf und bleiben klein', () => {
+  it('beim Start unter 12 MB; Terrarium, Anlagen, Insel, Kisten, Curfew und Bohrinsel laden erst bei Bedarf und bleiben klein', () => {
     const garden = SOUND_MANIFEST.clips.mist.file,
       controls = SOUND_MANIFEST.clips.gate_move.file;
     expect(garden).not.toBe(controls);

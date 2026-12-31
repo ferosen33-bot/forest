@@ -40,8 +40,8 @@ describe('Minimap', () => {
     const map = getMap('ironworks');
     const below = placeName(map, { x: 0, y: 0.05, z: -10 }),
       above = placeName(map, { x: 0, y: 4.05, z: -10 });
-    expect(above).toBe('Brücke');
-    expect(below).toBe('Gleisfeld');
+    expect(above).toBe('Bridge');
+    expect(below).toBe('Rail Yard');
     expect(UPPER_Y).toBeLessThan(4);
   });
 

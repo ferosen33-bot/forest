@@ -78,7 +78,7 @@ export function sanitizeSignal(d: unknown): VoiceSignal | null {
 export interface VoiceParty {
   id: number;
   team: number;
-  /** SPERRSTUNDE: nur der eigene Trupp hört mit, auch wenn einer davon infiziert ist */
+  /** CURFEW: nur der eigene Trupp hört mit, auch wenn einer davon infiziert ist */
   squad?: number;
   bot: boolean;
   connected: boolean;

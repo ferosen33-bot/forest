@@ -10,14 +10,14 @@ import type { SpawnPoint } from '../world/types';
 import type { Simulation } from './Simulation';
 import { countGun, type SimPlayer } from './types';
 
-/** Zombie-Typen: normal, schnell, schwer; dazu in der LETZTEN SCHICHT Speier, Berster und der Vorarbeiter (Boss) */
+/** Zombie-Typen: normal, schnell, schwer; dazu in LAST SHIFT Speier, Berster und der Vorarbeiter (Boss) */
 export const ZOMBIE_TYPES = [
-  { name: 'Wandler', hp: 120, speed: 0.86, damage: 18, scale: 1, attackCd: 0.9 },
+  { name: 'Walker', hp: 120, speed: 0.86, damage: 18, scale: 1, attackCd: 0.9 },
   { name: 'Sprinter', hp: 70, speed: 1.18, damage: 11, scale: 0.92, attackCd: 0.6 },
-  { name: 'Koloss', hp: 520, speed: 0.66, damage: 38, scale: 1.18, attackCd: 1.4 },
-  { name: 'Speier', hp: 95, speed: 0.8, damage: 10, scale: 1.04, attackCd: 1 },
-  { name: 'Berster', hp: 88, speed: 1.02, damage: 0, scale: 1.08, attackCd: 1 },
-  { name: 'Der Vorarbeiter', hp: 6200, speed: 0.82, damage: 34, scale: 1.5, attackCd: 1.5 },
+  { name: 'Giant', hp: 520, speed: 0.66, damage: 38, scale: 1.18, attackCd: 1.4 },
+  { name: 'Spitter', hp: 95, speed: 0.8, damage: 10, scale: 1.04, attackCd: 1 },
+  { name: 'Burster', hp: 88, speed: 1.02, damage: 0, scale: 1.08, attackCd: 1 },
+  { name: 'The Foreman', hp: 6200, speed: 0.82, damage: 34, scale: 1.5, attackCd: 1.5 },
 ] as const;
 export type NpcType = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -45,7 +45,7 @@ export interface Npc {
 
 /**
  * Körper der serverseitigen Zombies: Treffer, Schaden, Tod, Hindernis und Netzformat. Wohin sie laufen, entscheidet der
- * Modus (Zombie Escape: immer zu den Überlebenden, SPERRSTUNDE: dem Lärm nach).
+ * Modus (Zombie Escape: immer zu den Überlebenden, CURFEW: dem Lärm nach).
  */
 export class Horde {
   list: Npc[] = [];

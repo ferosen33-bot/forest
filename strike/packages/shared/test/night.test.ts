@@ -10,7 +10,7 @@ const result = (items: number[], o: Partial<CurfewResult> = {}): CurfewResult =>
   return { win: 0, night: 0, squads: [[v, 0, 1], [40, 0, 1], [0, 0, 0], [0, 0, 0]], players: [[7, 0, v, 0, 1, items]], ...o };
 };
 
-describe('Sperrstunde: Buch der Nächte', () => {
+describe('Curfew: Buch der Nächte', () => {
   it('Aufträge: jede Schwierigkeit hat genug Auswahl, jeder Text nennt sein Ziel', () => {
     for (const grade of [1, 2, 3] as const) {
       const list = JOBS.filter((j) => j.goal[grade - 1] > 0);
@@ -59,7 +59,7 @@ describe('Sperrstunde: Buch der Nächte', () => {
     expect(report.fresh.sort()).toEqual([1, 15]);
     expect(book.found[1]).toBe(2);
     expect(book.fame).toBe(report.fame.reduce((s, f) => s + f[1], 0));
-    expect(report.fame.map((f) => f[0]).join()).toMatch(/Letzter Zug.*Sieg.*Beute.*Auftrag: Öffne 4 Lagerkisten/);
+    expect(report.fame.map((f) => f[0]).join()).toMatch(/Letzter Zug.*Sieg.*Beute.*Auftrag: Öffne 4 Crates/);
     expect(report.short).toBe(0);
     expect(report.record).toBe(true);
     expect(report.after).toEqual(levelOf(book.fame));

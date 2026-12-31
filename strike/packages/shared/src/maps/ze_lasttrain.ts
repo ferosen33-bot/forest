@@ -24,7 +24,7 @@ const RUN = { x: 24, from: -52, to: 46.5, start: 1.5, lead: 10.58 };
  * der die Gleistrasse hinunterrollt und das Brückentor sprengt; die Lok pfeift zur Abfahrt.
  */
 export function buildZeLastTrain() {
-  const b = new MapBuilder({ id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'Der letzte Zug aus der Industriestadt', mode: 'zombie', theme: 'industrial', half: 80 });
+  const b = new MapBuilder({ id: 'ze_lasttrain', name: 'ZE LAST TRAIN', subtitle: 'The Last Train out of Town', mode: 'zombie', theme: 'industrial', half: 80 });
   const areas: Area[] = [
     { x0: -74, z0: -74, x1: -50, z1: -50, roof: 6, roofMat: 'metal_dark', mat: 'concrete' }, // Lagerhalle
     { x0: -50, z0: -74, x1: 10, z1: -44, mat: 'asphalt' }, // Containerhof
@@ -127,7 +127,7 @@ export function buildZeLastTrain() {
     stages: [
       {
         id: 'l1',
-        label: 'Containerhof',
+        label: 'Container Yard',
         trigger: zone(-8, -1, -74, 10, 6, -44),
         tip: 'Schließt die beiden Hoftore hinter euch (E am gelben Kasten) – sie halten die Horde eine Weile auf!',
         action: { kind: 'hold', seconds: 25, opens: ['yt1'] },
@@ -135,7 +135,7 @@ export function buildZeLastTrain() {
       },
       {
         id: 'l2',
-        label: 'Stellwerk',
+        label: 'Signal Box',
         trigger: zone(10, -1, -30, 30, 6, -8),
         action: { kind: 'switch', switchPos: { x: 36, y: 0, z: -14 }, opens: ['bridge_gate'], delay: 10 },
         closes: ['yt1'],
@@ -143,7 +143,7 @@ export function buildZeLastTrain() {
       },
       {
         id: 'l3',
-        label: 'Brücke',
+        label: 'Bridge',
         trigger: zone(10, -1, 41.5, 30, 6, 52), // Südende: ~22 m Abstand zum Zombie-Spawn am Nordende
         action: { kind: 'hold', seconds: 24, opens: ['platform_gate'] },
         // Verfolger kommen über die Gleistrasse nach (Brücke halten), nicht vom Nordende, an dem der Weg weitergeht
@@ -151,7 +151,7 @@ export function buildZeLastTrain() {
       },
       {
         id: 'l4',
-        label: 'Der letzte Zug',
+        label: 'Last Train',
         trigger: zone(30, -1, 56, 44, 6, 74),
         action: { kind: 'evac', seconds: 24, zone: zone(50, -2, 56, 74, 8, 70) },
         // Schleuse wie am Helikopter: 8 s nach dem ersten Schritt auf den Bahnsteig schließt das Tor
@@ -208,13 +208,13 @@ export function buildZeLastTrain() {
     [-62, -54],
   ])
     b.light(x, 5.5, z, 0xfff1d6, 8, 14, true);
-  b.decor('banner', 30.6, 7, 65, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0x1c4a7a, text: 'LETZTER ZUG' });
-  b.callout('Lagerhalle', -74, -74, -50, -50);
-  b.callout('Containerhof', -50, -74, 10, -44);
-  b.callout('Gleistrasse', 10, -74, 30, 40);
-  b.callout('Stellwerk', 30, -20, 40, -8);
-  b.callout('Brücke', 10, 40, 30, 74);
-  b.callout('Bahnsteig', 30, 56, 74, 74);
+  b.decor('banner', 30.6, 7, 65, { yaw: -Math.PI / 2, size: { x: 8, y: 1.2, z: 0.05 }, color: 0x1c4a7a, text: 'LAST TRAIN' });
+  b.callout('Warehouse', -74, -74, -50, -50);
+  b.callout('Container Yard', -50, -74, 10, -44);
+  b.callout('Railway', 10, -74, 30, 40);
+  b.callout('Signal Box', 30, -20, 40, -8);
+  b.callout('Bridge', 10, 40, 30, 74);
+  b.callout('Platform', 30, 56, 74, 74);
   b.furnishInteriors();
   return b.def;
 }

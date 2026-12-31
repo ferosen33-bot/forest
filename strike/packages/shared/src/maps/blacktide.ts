@@ -3,7 +3,7 @@ import type { Vec3 } from '../math';
 import { MapBuilder } from './builder';
 
 /**
- * BLACKTIDE – eine sinkende Bohrinsel im Sturm (LETZTE SCHICHT). Norden ist −z.
+ * BLACKTIDE – eine sinkende Bohrinsel im Sturm (LAST SHIFT). Norden ist −z.
  *
  * Drei Ebenen: Kellerdeck (−5 m, Gitterroste über dem offenen Meer), Hauptdeck (0 m) und der obere Rundweg (4 m) aus
  * Galerie, Bohrdeck und Hallendach; über dem Wohnblock im Westen das Hubschrauberdeck (8 m). Der Rand ist überall das
@@ -35,7 +35,7 @@ export function cut(r: Rect, holes: readonly Rect[]): Rect[] {
 }
 
 export function buildBlacktide() {
-  const b = new MapBuilder({ id: 'blacktide', name: 'BLACKTIDE', subtitle: 'Bohrinsel im Sturm', mode: 'shift', theme: 'ocean', half: 48, height: 30 });
+  const b = new MapBuilder({ id: 'blacktide', name: 'BLACKTIDE', subtitle: 'Oil Rig in the Storm', mode: 'shift', theme: 'ocean', half: 48, height: 30 });
   b.def.bounds.min.y = -14;
   const pieces: RigPiece[] = [];
   const piece = (kind: RigPiece['kind'], x: number, y: number, z: number, yaw = 0, extra: Partial<RigPiece> = {}) => pieces.push({ kind, pos: V(x, y, z), yaw, ...extra });

@@ -120,7 +120,7 @@ const inside = (a: Vec3, b: Vec3, r: number, dy = 1.6) => flat(a, b) < r && Math
 /** Kaufliste der Bots, bestes zuerst */
 const BOT_BUYS = ['ak', 'falcon', 'tempest', 'mako', 'wasp', 'breacher'];
 
-/** LETZTE SCHICHT: vier Leute, zehn Wellen, eine sinkende Bohrinsel. Zahlen und Texte stehen in sim/shift.ts. */
+/** LAST SHIFT: vier Leute, zehn Wellen, eine sinkende Bohrinsel. Zahlen und Texte stehen in sim/shift.ts. */
 export class ShiftMode implements GameMode {
   readonly id = 'shift' as const;
   readonly allWeapons = true;
@@ -238,7 +238,7 @@ export class ShiftMode implements GameMode {
     this.go('prep', SHIFT.prep);
     this.nextStorm = stormFor(sim.seed, 1, null);
     sim.events.push({ e: 'round', phase: 'live' });
-    sim.msg('LETZTE SCHICHT: Die Insel sinkt. Haltet zehn Wellen durch, dann holt euch der Hubschrauber.', 'info');
+    sim.msg('LAST SHIFT: Die Insel sinkt. Haltet zehn Wellen durch, dann holt euch der Hubschrauber.', 'info');
   }
 
   private go(st: ShiftInfo['st'], seconds: number) {
@@ -780,7 +780,7 @@ export class ShiftMode implements GameMode {
       this.boss = null;
       this.bossAct = null;
       this.tally.bosses++;
-      this.sim.msg('Der Vorarbeiter ist gefallen!', 'round');
+      this.sim.msg('The Foreman ist gefallen!', 'round');
       this.fx('roar', at, undefined, 1);
       for (const [id] of this.crew) {
         const p = this.sim.players.get(id);

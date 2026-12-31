@@ -12,25 +12,26 @@ const root = path.join(import.meta.dirname, '../..');
 const out = path.join(root, 'desktop/steam/erfolge');
 mkdirSync(out, { recursive: true });
 
-const ENGLISH: Record<string, [string, string]> = {
-  MATCH_1: ['Arrived', 'Finish your first match'],
-  MATCH_50: ['Regular', 'Finish 50 matches'],
-  WIN_1: ['First Win', 'Win a match'],
-  WIN_40: ['Laurels', 'Win 40 matches'],
-  KILL_100: ['Warmed Up', 'Take out 100 opponents'],
-  KILL_1000: ['Feared', 'Take out 1000 opponents'],
-  HEADSHOT_25: ['Steady Hand', '25 headshots'],
-  HEADSHOT_150: ['Between the Eyes', '150 headshots'],
-  MVP_10: ['Round Hero', 'Be the most valuable player of a round 10 times'],
-  ESCAPE_1: ['Escaped', 'Win a match of Zombie Escape'],
-  ESCAPE_10: ['Immune', 'Win 10 matches of Zombie Escape'],
-  RANK_PLACED: ['Placed', 'Finish your Ranked placement matches'],
-  RANK_VANGUARD: ['Vanguard', 'Reach the rank Vanguard'],
-  RANK_APEX: ['Signal to All', 'Reach the rank Apex'],
-  CASE_1: ['Unboxed', 'Get your first item from a case'],
-  CASE_12: ['Collection', 'Own 12 items from cases'],
-  CASE_RARE: ['Lucky Strike', 'Own an item of the Icon tier'],
-  DRESSED: ['Tailored', 'Own gloves and an outfit from cases'],
+/** Namen sind in beiden Sprachen gleich, nur die Beschreibung wird übersetzt */
+const ENGLISH: Record<string, string> = {
+  MATCH_1: 'Finish your first match',
+  MATCH_50: 'Finish 50 matches',
+  WIN_1: 'Win a match',
+  WIN_40: 'Win 40 matches',
+  KILL_100: 'Take out 100 opponents',
+  KILL_1000: 'Take out 1000 opponents',
+  HEADSHOT_25: '25 headshots',
+  HEADSHOT_150: '150 headshots',
+  MVP_10: 'Be the most valuable player of a round 10 times',
+  ESCAPE_1: 'Win a match of Zombie Escape',
+  ESCAPE_10: 'Win 10 matches of Zombie Escape',
+  RANK_PLACED: 'Finish your Ranked placement matches',
+  RANK_VANGUARD: 'Reach the rank Vanguard',
+  RANK_APEX: 'Reach the rank Apex',
+  CASE_1: 'Get your first item from a case',
+  CASE_12: 'Own 12 items from cases',
+  CASE_RARE: 'Own an item of the Icon tier',
+  DRESSED: 'Own gloves and an outfit from cases',
 };
 for (const a of ACHIEVEMENTS) if (!ENGLISH[a.id]) throw new Error(`Englischer Text fehlt: ${a.id}`);
 
@@ -38,7 +39,7 @@ const q = (s: string) => `"${s.replaceAll('"', '""')}"`;
 writeFileSync(path.join(out, 'definitions.csv'), ['api_name,setid,permission,spoiler,archived,progress_stat_name,progress_stat_min,progress_stat_max', ...ACHIEVEMENTS.map((a) => `${a.id},,Client,false,false,,,`)].join('\n') + '\n');
 writeFileSync(
   path.join(out, 'localization.csv'),
-  ['api_name,field,english,german', ...ACHIEVEMENTS.flatMap((a) => [`${a.id},name,${q(ENGLISH[a.id][0])},${q(a.name)}`, `${a.id},description,${q(ENGLISH[a.id][1])},${q(a.text)}`])].join('\n') + '\n',
+  ['api_name,field,english,german', ...ACHIEVEMENTS.flatMap((a) => [`${a.id},name,${q(a.name)},${q(a.name)}`, `${a.id},description,${q(ENGLISH[a.id])},${q(a.text)}`])].join('\n') + '\n',
 );
 
 /** Zeichen in einem Feld von 100 × 100 */

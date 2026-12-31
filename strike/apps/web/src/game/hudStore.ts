@@ -28,7 +28,7 @@ export interface KillEntry {
   /** Vorlage */
   assist?: string;
   assistTeam?: Team;
-  /** SPERRSTUNDE: Farben von Täter, Opfer und Vorlage (sonst Teamfarben) */
+  /** CURFEW: Farben von Täter, Opfer und Vorlage (sonst Teamfarben) */
   colors?: (string | undefined)[];
 }
 
@@ -200,13 +200,13 @@ export interface HudState {
   idleLeft: number;
   /** Zombie Escape: Nähe des nächsten Zombies 0 (weit) … 1 (direkt dran) – für Herzschlag und Warnrand */
   zNear: number;
-  /** SPERRSTUNDE: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug, Lage der Nacht, Notstrom (Restzeit in s) */
+  /** CURFEW: eigener Trupp, Strom weg, Taschenlampe an, man sitzt im Zug, Lage der Nacht, Notstrom (Restzeit in s) */
   curfew: { squad: number; dark: boolean; light: boolean; ride: boolean; night: number; power: number } | null;
-  /** LETZTE SCHICHT: Meeresspiegel (m, 0 = Hauptdeck), sonst null */
+  /** LAST SHIFT: Meeresspiegel (m, 0 = Hauptdeck), sonst null */
   sea: number | null;
   /** Fundkarten der letzten Sekunden */
   loot: LootCard[];
-  /** SPERRSTUNDE: eigene Aufträge mit Stand; `t` = zuletzt vorgerückt (s) */
+  /** CURFEW: eigene Aufträge mit Stand; `t` = zuletzt vorgerückt (s) */
   jobs: { job: Job; got: number; t: number; done: boolean }[];
 }
 /** Was man gerade eingesteckt hat; `from` = woraus, `secret` = Geheimfach */

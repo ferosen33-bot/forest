@@ -69,7 +69,7 @@ function stencil(name: string, color: string) {
   g.textBaseline = 'middle';
   g.fillText(name.toUpperCase(), 118, 78);
   g.font = '700 34px "Chakra Petch", sans-serif';
-  g.fillText('SIGNAL BAY  //  NUR DURCH SPIELEN', 120, 160);
+  g.fillText('SIGNAL BAY  //  EARNED BY PLAYING', 120, 160);
   // Zeichen der Marke: zwei Balken
   for (const x of [10, 52]) {
     g.beginPath();

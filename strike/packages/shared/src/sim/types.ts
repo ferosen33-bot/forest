@@ -129,7 +129,7 @@ export interface SimPlayer {
   speedBonus?: number;
   /** Zombie Escape: Sprung des Zombies wieder bereit ab (Simulationszeit) */
   leapReady?: number;
-  /** SPERRSTUNDE: Trupp (0–3). Bleibt auch als Infizierter: Man schadet dem eigenen Trupp nie. */
+  /** CURFEW: Trupp (0–3). Bleibt auch als Infizierter: Man schadet dem eigenen Trupp nie. */
   squad?: number;
   /** Taschenlampe an */
   light?: boolean;
@@ -154,9 +154,9 @@ export interface SimOptions {
   botSkill?: number;
   /** Mit mode 'practice' auf einer Bombenmap: Granatenübung statt Bombenspiel */
   nades?: boolean;
-  /** SPERRSTUNDE: Lage der Nacht (Nummer in NIGHTS); sonst ausgelost */
+  /** CURFEW: Lage der Nacht (Nummer in NIGHTS); sonst ausgelost */
   night?: number;
-  /** LETZTE SCHICHT: Schichtstufe (Nummer in TIERS) */
+  /** LAST SHIFT: Schichtstufe (Nummer in TIERS) */
   tier?: number;
   /** Deathmatch: Abschüsse bis zum Sieg (Standard FRAG.dmLimit) */
   fragLimit?: number;
@@ -193,7 +193,7 @@ export interface GameMode {
   readonly keepNades?: boolean;
   /** Nichts verletzt (auch kein Sturz) */
   readonly harmless?: boolean;
-  /** Etwas war zu hören: Ort, Reichweite in m und Verursacher (SPERRSTUNDE: lockt Infizierte an) */
+  /** Etwas war zu hören: Ort, Reichweite in m und Verursacher (CURFEW: lockt Infizierte an) */
   onNoise?(at: Vec3, range: number, by: SimPlayer | null): void;
   /** Liegt dieser Punkt gerade im Dunkeln? */
   dark?(at: Vec3): boolean;
@@ -203,7 +203,7 @@ export interface GameMode {
   botSpares?(p: SimPlayer, foe: SimPlayer): boolean;
   /** Bot: weiterlaufen (und einsteigen), statt für dieses Ziel stehen zu bleiben */
   botRuns?(p: SimPlayer, npc: boolean, foe: SimPlayer | null): boolean;
-  /** LETZTE SCHICHT: nachgeladen · durch so viele Gegner geht eine Kugel hindurch */
+  /** LAST SHIFT: nachgeladen · durch so viele Gegner geht eine Kugel hindurch */
   onReload?(p: SimPlayer): void;
   pierce?(p: SimPlayer): number;
   /** Jede Waffe ist für jedes Team käuflich */

@@ -255,7 +255,7 @@ export function createGameServer(o: GameServerOptions) {
             // Laufbahn für Freischaltungen (Skins, Emblem-Rahmen)
             career: await ctx.store.career(u.id),
             supply: (await ctx.store.inventory(u.id)).supply,
-            // Fortschritt in SPERRSTUNDE und LETZTE SCHICHT
+            // Fortschritt in CURFEW und LAST SHIFT
             books: await ctx.store.books(u.id),
           });
         }),

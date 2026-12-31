@@ -1,11 +1,11 @@
 /**
- * RAUSCHEN, die Sendeautomatik von SIGNAL BAY: kommentiert Ladebildschirme, Ergebnisse, Aufstiege und den Alltag auf der
+ * STATIC, die Sendeautomatik von SIGNAL BAY: kommentiert Ladebildschirme, Ergebnisse, Aufstiege und den Alltag auf der
  * Insel. Die Texte stehen hier (Untertitel), die Aufnahmen in castVoice.gen.ts (künstlich erzeugt, tools/cast/voices.py).
  */
 export const RAUSCHEN = {
-  hello: ['Ach. Da ist ja jemand. Willkommen in Signal Bay. Ich bin Rauschen. Früher war ich das zwischen den Sendern. Jetzt bin ich der Sender.'],
+  hello: ['Ach. Da ist ja jemand. Willkommen in Signal Bay. Ich bin Static. Das Rauschen zwischen den Sendern. Und jetzt bin ich der Sender.'],
   title: [
-    'Hier ist Rauschen, auf der achtundachtzig Komma acht. Elf Jahre am Stück, und keiner hat mich gefragt.',
+    'Hier ist Static, auf der achtundachtzig Komma acht. Elf Jahre am Stück, und keiner hat mich gefragt.',
     'Signal Bay, guten Abend. Das Wetter: ja.',
     'Sie hören den einzigen Sender der Welt. Umschalten ist zwecklos.',
   ],
@@ -31,11 +31,11 @@ export const RAUSCHEN = {
   idle: [
     'Es ist spät. Oder früh. Meine Uhr ist am Stillen Tag stehen geblieben, und ich fand das höflich.',
     'Eine Durchsage: Wer das gelbe Boot vor der Bar geparkt hat, es schwimmt. Weg.',
-    'Raven und Aegis sitzen heute wieder an einem Tisch. Darunter treten sie sich. Das ist Fortschritt.',
+    'Krawall und Dead Air sitzen heute wieder an einem Tisch. Einer schreit, einer flüstert. Das ist Fortschritt.',
     'Ich werde oft gefragt, ob ich einsam bin. Nein. Ich werde nie etwas gefragt.',
     'Das Wetter morgen: irgendetwas mit Wasser. Wir sind eine Insel.',
-    'Eine Verkehrsmeldung: Wespe.',
-    'Verloren gegangen: ein Paar Handschellen. Hinweise bitte an Aegis. Oder an Elster. Vor allem an Elster.',
+    'Eine Verkehrsmeldung: Jitter.',
+    'Verloren gegangen: ein Paar Handschellen. Hinweise bitte an Dead Air. Oder an Magpie. Vor allem an Magpie.',
     'Es folgt eine Minute Stille. Das war gelogen. Ich kann das gar nicht.',
     'Geburtstage heute: keiner. Ich gratuliere trotzdem. Man weiß ja nie.',
     'Falls da draußen jemand zuhört, auf dem Festland: Wir haben Suppe.',

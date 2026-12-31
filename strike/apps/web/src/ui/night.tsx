@@ -5,7 +5,7 @@ import { Button } from './common';
 import { LootPic, ToolIcon } from './loot';
 import { TokenIcon } from './vault/Vault';
 
-/** SPERRSTUNDE zwischen den Nächten: Ruf, Aufträge, Werkzeug, nächste Nacht, Vitrine; das Buch des Kontos oder dieses Geräts (../books.ts) */
+/** CURFEW zwischen den Nächten: Ruf, Aufträge, Werkzeug, nächste Nacht, Vitrine; das Buch des Kontos oder dieses Geräts (../books.ts) */
 
 const tint = (c: string) => ({ ['--r' as string]: c }) as CSSProperties;
 

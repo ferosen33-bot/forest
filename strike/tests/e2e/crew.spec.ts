@@ -35,7 +35,7 @@ const shoot = async (name: string, ...ps: Page[]) => {
   if (process.env.SHOTS) for (const [i, p] of ps.entries()) await p.screenshot({ path: `${process.env.SHOTS}/${name}${i}.png` });
 };
 
-test('Letzte Schicht mit einem Freund: Einladungslink, gemeinsame Schicht, Ergebnis im Konto, zusammen weiter im selben Raum', async ({ browser }) => {
+test('Last Shift mit einem Freund: Einladungslink, gemeinsame Schicht, Ergebnis im Konto, zusammen weiter im selben Raum', async ({ browser }) => {
   test.setTimeout(900_000); // zwei Browser laden die Bohrinsel ohne Grafikkarte je zweimal
   const open = async (name: string, path = '/') => {
     const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
@@ -168,7 +168,7 @@ test('Freundesliste: anfragen, annehmen, einladen, mit einem Klick mitspielen', 
   await b.click('[data-testid=menu-play]');
   await b.click('[data-testid=mode-shift]');
   await b.getByTestId('crew-shift').getByTestId('crew-online').click();
-  await expect(a.getByTestId('friend-Jonas')).toContainText('spielt Letzte Schicht', { timeout: 30_000 });
+  await expect(a.getByTestId('friend-Jonas')).toContainText('spielt Last Shift', { timeout: 30_000 });
   // Eine Einladung kommt auch mitten im Match an
   await ready(b);
   await a.getByTestId('friend-Jonas').getByTestId('friend-invite').click();
@@ -182,7 +182,7 @@ test('Freundesliste: anfragen, annehmen, einladen, mit einem Klick mitspielen', 
   await Promise.all([a.context().close(), b.context().close()]);
 });
 
-test('Sperrstunde ohne Server: Gastgeberin im Browser, Freund im selben Trupp, Ergebnis auf jedem Gerät, nächste Nacht zusammen', async ({ browser }) => {
+test('Curfew ohne Server: Gastgeberin im Browser, Freund im selben Trupp, Ergebnis auf jedem Gerät, nächste Nacht zusammen', async ({ browser }) => {
   test.setTimeout(900_000);
   // Ein Kontext, zwei Tabs: Die Nachbildung des Kanals aus dem Tester läuft über BroadcastChannel (wie in strike.spec.ts)
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });

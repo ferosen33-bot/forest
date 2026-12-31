@@ -35,13 +35,13 @@ export function useTicker(ms: number) {
 }
 
 const PHASE_LABEL: Record<string, string> = {
-  warmup: 'Aufwärmen',
-  freeze: 'Kaufphase',
+  warmup: 'Warmup',
+  freeze: 'Buy Phase',
   live: '',
-  planted: 'Bombe gelegt',
-  roundend: 'Rundenende',
-  halftime: 'Halbzeit',
-  matchend: 'Matchende',
+  planted: 'Bomb planted',
+  roundend: 'Round over',
+  halftime: 'Halftime',
+  matchend: 'Match over',
   countdown: 'Countdown',
   practice: 'Training',
 };
@@ -71,16 +71,16 @@ function RoundBar({ game }: { game: Game }) {
             ◆<small>{b.site}</small>
           </span>
         ) : mode === 'practice' ? '∞' : fmtTime(r.timeLeft)}
-        <div className="phase">{r.frag ? (r.phase === 'freeze' ? 'Gleich geht es los' : r.phase === 'live' ? MODE_NAMES[mode] : 'Ende') : r.pause ? `Auszeit ${names[r.pause]}` : (PHASE_LABEL[r.phase] ?? r.phase)}</div>
+        <div className="phase">{r.frag ? (r.phase === 'freeze' ? 'Get Ready' : r.phase === 'live' ? MODE_NAMES[mode] : 'Finish') : r.pause ? `Timeout ${names[r.pause]}` : (PHASE_LABEL[r.phase] ?? r.phase)}</div>
         {mode !== 'practice' && mode !== 'zombie' && r.round > 0 && (
           <div className="round-no" data-testid="round-no">
-            Runde {r.round}
-            {r.overtime ? ` · Verlängerung ${r.overtime}` : ''}
+            Round {r.round}
+            {r.overtime ? ` · Overtime ${r.overtime}` : ''}
           </div>
         )}
         {r.matchPoint && mode !== 'zombie' && (
           <div className={`match-point mp${r.matchPoint}`} data-testid="match-point">
-            {r.matchPoint === 3 ? 'Matchball beide' : `Matchball ${names[r.matchPoint]}`}
+            {r.matchPoint === 3 ? 'Match Point' : `Match Point ${names[r.matchPoint]}`}
           </div>
         )}
       </div>
@@ -132,7 +132,7 @@ function RoundBar({ game }: { game: Game }) {
           {r.ze.lastStand && <span className="ze-last">Letztes Gefecht</span>}
         </div>
       )}
-      {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">{r.overtime ? 'Seitenwechsel' : 'Halbzeit'} in {r.halftimeIn} {r.halftimeIn === 1 ? 'Runde' : 'Runden'}</div>}
+      {r.halftimeIn !== undefined && r.halftimeIn > 0 && r.phase === 'freeze' && mode !== 'practice' && <div className="muted small">{r.overtime ? 'Side switch' : 'Halftime'} in {r.halftimeIn} {r.halftimeIn === 1 ? 'round' : 'rounds'}</div>}
     </div>
   );
 }
@@ -513,7 +513,7 @@ function Center({ game }: { game: Game }) {
       )}
       {action > 0 && (
         <div className={`action-wrap ${team === 1 ? 'plant' : 'defuse'}`}>
-          {team === 1 ? 'Bombe wird gelegt' : 'Bombe wird entschärft'} · {Math.round(action * 100)} %
+          {team === 1 ? 'Planting' : 'Defusing'} · {Math.round(action * 100)} %
           <div className="action-bar">
             <div style={{ width: `${action * 100}%` }} />
           </div>
@@ -566,13 +566,13 @@ export function mvpText(m: Pick<NonNullable<HudState['mvp']>, 'why' | 'k' | 'n'>
   const kills = m.k === 1 ? '1 Abschuss' : `${m.k} Abschüsse`;
   switch (m.why) {
     case 'ace':
-      return { head: 'Ass!', line: `Alle ${m.n} Gegner allein ausgeschaltet` };
+      return { head: 'Ace!', line: `Alle ${m.n} Gegner allein ausgeschaltet` };
     case 'clutch':
-      return { head: `1 gegen ${m.n} gewonnen`, line: m.k ? `Als Letzter übrig, ${kills}` : 'Als Letzter übrig' };
+      return { head: `1 v ${m.n} Clutch`, line: m.k ? `Als Letzter übrig, ${kills}` : 'Als Letzter übrig' };
     case 'defuse':
-      return { head: 'Bombe entschärft', line: m.k ? kills : 'Runde gerettet' };
+      return { head: 'Bomb defused', line: m.k ? kills : 'Runde gerettet' };
     case 'plant':
-      return { head: 'Bombe gelegt', line: m.k ? kills : 'Bis zur Detonation gehalten' };
+      return { head: 'Bomb planted', line: m.k ? kills : 'Bis zur Detonation gehalten' };
     default:
       return { head: 'Bester Spieler', line: m.k ? kills : 'Meister Schaden im Team' };
   }
@@ -842,7 +842,7 @@ function TrainingPanel({ game }: { game: Game }) {
           Letzter Treffer: {t.last.region} · {t.last.dist.toFixed(1)} m · {Math.round(t.last.dmg)} Schaden
         </div>
       )}
-      <div className="muted small">Ausrüstung frei: B öffnet das Kaufmenü (gratis).</div>
+      <div className="muted small">Ausrüstung frei: B öffnet das Buy Menu (gratis).</div>
     </div>
     </>
   );
@@ -976,7 +976,7 @@ function TutorialPanel({ game }: { game: Game }) {
   return (
     <div className="tutorial" data-testid="tutorial">
       <div className="tu-head">
-        <b>Grundkurs</b>
+        <b>Basic Training</b>
         <span className="muted">
           {Math.min(t.index + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
         </span>

@@ -4,7 +4,7 @@ import type { CurfewDef, MapDef, SpawnPoint } from '../world/types';
 import { getMap } from '../maps';
 import type { LootOdds } from './loot';
 
-/** SPERRSTUNDE: Zahlen des Modus (Zeiten in s, Strecken in m). Der Client nutzt sie für Anzeige und Darstellung mit. */
+/** CURFEW: Zahlen des Modus (Zeiten in s, Strecken in m). Der Client nutzt sie für Anzeige und Darstellung mit. */
 export const CURFEW = {
   squads: 4,
   squadSize: 3,
@@ -79,10 +79,10 @@ export const CURFEW = {
 } as const;
 
 export const SQUADS = [
-  { name: 'Rot', color: '#ff5d5d' },
-  { name: 'Blau', color: '#4fb4ff' },
-  { name: 'Gelb', color: '#ffc93c' },
-  { name: 'Grün', color: '#5fe08a' },
+  { name: 'Red', color: '#ff5d5d' },
+  { name: 'Blue', color: '#4fb4ff' },
+  { name: 'Yellow', color: '#ffc93c' },
+  { name: 'Green', color: '#5fe08a' },
 ] as const;
 
 /**
@@ -90,9 +90,9 @@ export const SQUADS = [
  * `secret` die Zahl perfekter Treffer beim Bohren, ab der ein Geheimfach mit einem weiteren Stück aufgeht (0 = keins).
  */
 export const BOXES = [
-  { name: 'Lagerkiste', loot: 2, odds: [62, 30, 7, 1], secret: 0, time: 5, noise: 17, w: 1.1, d: 0.72, h: 0.8 },
-  { name: 'Tresor', loot: 2, odds: [18, 50, 27, 5], secret: 2, time: 10, noise: 32, w: 0.92, d: 0.8, h: 1.3 },
-  { name: 'Haupttresor', loot: 3, odds: [0, 30, 50, 20], secret: 3, time: 14, noise: 42, w: 1.5, d: 0.92, h: 1.95 },
+  { name: 'Crate', loot: 2, odds: [62, 30, 7, 1], secret: 0, time: 5, noise: 17, w: 1.1, d: 0.72, h: 0.8 },
+  { name: 'Safe', loot: 2, odds: [18, 50, 27, 5], secret: 2, time: 10, noise: 32, w: 0.92, d: 0.8, h: 1.3 },
+  { name: 'Vault', loot: 3, odds: [0, 30, 50, 20], secret: 3, time: 14, noise: 42, w: 1.5, d: 0.92, h: 1.95 },
 ] as const;
 /** Andere Fundorte: lose am Boden, Abwurf, Nachtwächter */
 export const FIND_ODDS: LootOdds = [70, 26, 4, 0];
@@ -101,21 +101,21 @@ export const GUARD_LOOT = { n: 3, odds: [0, 15, 50, 35] as LootOdds };
 
 /** Lage der Nacht, je Match eine */
 export const NIGHTS = [
-  { id: 'clear', name: 'Klare Nacht', text: 'Alles wie immer.', color: '#8fd3ff' },
-  { id: 'gold', name: 'Goldene Nacht', text: 'Die Beute ist öfter selten.', color: '#ffb02e' },
-  { id: 'moon', name: 'Blutmond', text: 'Infizierte sind schneller, Kopfgeld zählt doppelt.', color: '#ff4d5e' },
-  { id: 'fog', name: 'Nebelnacht', text: 'Man sieht nicht weit. Die Infizierten auch nicht.', color: '#a9bccb' },
-  { id: 'short', name: 'Kurzer Zug', text: 'Nur vier Plätze, aber Beute im Zug zählt anderthalbfach.', color: '#ff8a3c' },
+  { id: 'clear', name: 'Clear Night', text: 'Alles wie immer.', color: '#8fd3ff' },
+  { id: 'gold', name: 'Golden Night', text: 'Die Beute ist öfter selten.', color: '#ffb02e' },
+  { id: 'moon', name: 'Blood Moon', text: 'Infizierte sind schneller, Kopfgeld zählt doppelt.', color: '#ff4d5e' },
+  { id: 'fog', name: 'Fog Night', text: 'Man sieht nicht weit. Die Infizierten auch nicht.', color: '#a9bccb' },
+  { id: 'short', name: 'Short Train', text: 'Nur vier Plätze, aber Beute im Zug zählt anderthalbfach.', color: '#ff8a3c' },
 ] as const;
 export type NightId = (typeof NIGHTS)[number]['id'];
 export const NIGHT = { lift: 0.28, moonSpeed: 1.08, moonBounty: 2, fogSight: 0.65, shortSeats: 4, shortPay: 1.5 } as const;
 
 /** Werkzeuge: eins je Match, `n` Mal, dazwischen `cd` s Pause; `level` = Ruf-Stufe, ab der man es mitnehmen darf */
 export const TOOLS = [
-  { id: 'lure', name: 'Spieluhr', n: 2, cd: 4, level: 1, text: 'Werfen: Sie spielt zehn Sekunden und lockt alle Infizierten an.' },
-  { id: 'stim', name: 'Adrenalin', n: 2, cd: 6, level: 1, text: 'Vier Sekunden schnell, auch mit vollem Rucksack, und 30 Leben zurück.' },
+  { id: 'lure', name: 'Music Box', n: 2, cd: 4, level: 1, text: 'Werfen: Sie spielt zehn Sekunden und lockt alle Infizierten an.' },
+  { id: 'stim', name: 'Adrenaline', n: 2, cd: 6, level: 1, text: 'Vier Sekunden schnell, auch mit vollem Rucksack, und 30 Leben zurück.' },
   { id: 'sonar', name: 'Sonar', n: 3, cd: 12, level: 3, text: 'Zeigt vier Sekunden lang Gegner und Behälter durch Wände.' },
-  { id: 'thermite', name: 'Thermit', n: 1, cd: 0, level: 5, text: 'Brennt den Behälter vor dir in zwei Sekunden auf. Sehr laut.' },
+  { id: 'thermite', name: 'Thermite', n: 1, cd: 0, level: 5, text: 'Brennt den Behälter vor dir in zwei Sekunden auf. Sehr laut.' },
 ] as const;
 export type ToolId = (typeof TOOLS)[number]['id'];
 export const TOOL = { lure: { time: 10, noise: 46 }, stim: { time: 4, speed: 1.24, hp: 30 }, sonar: { time: 4, range: 32 }, thermite: { time: 2, noise: 48 } } as const;
@@ -171,7 +171,7 @@ export type BoxKind = 0 | 1 | 2;
 
 /** Abschnitte: Ausrüsten, Einstieg, Stromausfall, letzter Zug, Abfahrt, Ergebnis */
 export type CurfewStage = 0 | 1 | 2 | 3 | 4 | 5;
-export const STAGE_NAMES = ['Ausrüsten', 'Einstieg', 'Stromausfall', 'Letzter Zug', 'Abfahrt', 'Ergebnis'] as const;
+export const STAGE_NAMES = ['Loadout', 'Break-In', 'Blackout', 'Last Train', 'Departure', 'Results'] as const;
 
 /** Teile der Kollisionswelt: Behälter und geräumtes Gleis (von Beginn an), stehender Zug */
 export const CF_BASE = 'cf';
@@ -287,11 +287,11 @@ export const trainDoors = (def: CurfewDef): Vec3[] => def.train.doors.map((d) =>
 export const seatPos = (def: CurfewDef, k: number, x: number): Vec3 => ({ x: x + def.train.seats[k][0], y: def.train.floor, z: def.train.z + def.train.seats[k][1] });
 
 const cache = new Map<string, MapDef>();
-/** Karten, auf denen SPERRSTUNDE läuft */
+/** Karten, auf denen CURFEW läuft */
 export const CURFEW_MAPS = ['neon'] as const;
 
 /**
- * Karte für einen Modus. SPERRSTUNDE spielt auf einer vorhandenen Karte mit zusätzlichen Körpern (`MapDef.late`):
+ * Karte für einen Modus. CURFEW spielt auf einer vorhandenen Karte mit zusätzlichen Körpern (`MapDef.late`):
  * Die Grundkarte bleibt unangetastet, auch ihr berechnetes Licht.
  */
 export function mapFor(mode: ModeId, id: string): MapDef {
@@ -351,10 +351,10 @@ const E = Math.PI / 2,
 const CURFEW_PLANS: Record<string, CurfewDef> = {
   neon: {
     entries: [
-      { name: 'Nachtmarkt', at: spawns(0, 0.12, 56, 0, 2.2, 0) },
-      { name: 'Hinterhof', at: spawns(-37, 0.12, 33, -Math.PI / 2, 0, 2.2) },
-      { name: 'Arkade', at: spawns(42, 0, 27, Math.PI / 2, 0, 2.2) },
-      { name: 'Metro-Platz', at: spawns(0, 0.12, -49, Math.PI, 2.2, 0) },
+      { name: 'Night Market', at: spawns(0, 0.12, 56, 0, 2.2, 0) },
+      { name: 'Backyard', at: spawns(-37, 0.12, 33, -Math.PI / 2, 0, 2.2) },
+      { name: 'Colonnade', at: spawns(42, 0, 27, Math.PI / 2, 0, 2.2) },
+      { name: 'Metro Plaza', at: spawns(0, 0.12, -49, Math.PI, 2.2, 0) },
     ],
     boxes: [
       box(0, -21.5, 0.12, 51.5, S),

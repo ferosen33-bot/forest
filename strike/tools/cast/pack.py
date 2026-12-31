@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Legt die Porträts aus portraits.cjs in ein Bild: vier Spalten, drei Zeilen (RAVEN, AEGIS, Überlebende; je Figur 1–4).
+Legt die Porträts aus portraits.cjs in ein Bild: vier Spalten, drei Zeilen (KRAWALL, DEAD AIR, Überlebende; je Figur 1–4).
 Der Kopf sitzt danach bei allen an derselben Stelle.
 
 Aufruf:  python3 -I tools/cast/pack.py <ordner mit png>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Stimmen der Leute von SIGNAL BAY und der Radiostimme RAUSCHEN.
+Stimmen der Leute von SIGNAL BAY und der Radiostimme STATIC.
 
 Alle Stimmen sind künstlich erzeugt, mit Piper aus frei nutzbaren Modellen (Datensätze CC0): „Thorsten-Voice“ (neutral und
 emotional) und „Kerstin“. Jede Person bekommt eine eigene Tonhöhe, Sprechweise und einen eigenen Klang (Maske, Helm, Funk).
@@ -46,6 +46,13 @@ WHO = {
     'rune': ('kerstin', None, -2.0, 1.12, 0.4, 'highpass=f=100,equalizer=f=240:t=q:w=1:g=3'),
 }
 
+# Englische Namen in Lautschrift: Die Modelle kennen nur deutsche Aussprache. Der angezeigte Text bleibt, wie er ist
+SAY = {'Static': 'Stättick', 'KRAWALL': 'Krawall', 'DEAD AIR': 'Dedd Ähr', 'Dead Air': 'Dedd Ähr', 'Jitter': 'Dschitter', 'Magpie': 'Mäggpai'}
+
+
+def spoken(text):
+    return re.sub('|'.join(SAY), lambda m: SAY[m[0]], text)
+
 
 def run(x, af, rate=SR):
     r = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-af', af, '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-'], input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
@@ -80,7 +87,7 @@ def clarity(ear, y, text):
     r = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-ar', '16000', '-f', 'f32le', '-'], input=np.concatenate([np.zeros(SR // 4), y, np.zeros(SR // 4)]).astype(np.float32).tobytes(), capture_output=True)
     got = ' '.join(q.text for q in ear.transcribe(np.frombuffer(r.stdout, np.float32), language='de', beam_size=2)[0]).strip()
     norm = lambda s: re.sub(r'[^a-zäöüß ]', '', s.lower()).strip()
-    return difflib.SequenceMatcher(None, norm(text), norm(got)).ratio(), got
+    return max(difflib.SequenceMatcher(None, norm(t), norm(got)).ratio() for t in (text, spoken(text))), got
 
 
 def work(job):
@@ -92,7 +99,7 @@ def work(job):
     for key, who, text in lines:
         name, speaker, semi, length, pause, tone = WHO[who]
         # Unveränderte Zeilen kommen aus dem Zwischenspeicher
-        kept = os.path.join(src, 'cast_cache', hashlib.sha1(repr((text, WHO[who], 2)).encode()).hexdigest() + '.npy')
+        kept = os.path.join(src, 'cast_cache', hashlib.sha1(repr((spoken(text), WHO[who], 2)).encode()).hexdigest() + '.npy')
         if os.path.exists(kept):
             out.append((key, np.load(kept)))
             continue
@@ -105,7 +112,7 @@ def work(job):
         for _ in range(5):
             parts = []
             # Tonhöhe über die Abtastrate: tiefere Stimmen klingen dadurch auch größer. Das Tempo gleicht die Länge aus.
-            for c in v.synthesize(text, syn_config=SynthesisConfig(speaker_id=speaker, length_scale=length * k, noise_scale=0.35 if name == 'kerstin' else 0.6, noise_w_scale=0.4 if name == 'kerstin' else 0.6)):
+            for c in v.synthesize(spoken(text), syn_config=SynthesisConfig(speaker_id=speaker, length_scale=length * k, noise_scale=0.35 if name == 'kerstin' else 0.6, noise_w_scale=0.4 if name == 'kerstin' else 0.6)):
                 parts += [c.audio_float_array, np.zeros(int(pause * rate * k))]
             x = trim(run(np.concatenate(parts[:-1]).astype(np.float64), f'asetrate={int(rate * k)},aresample={SR}:filter_size=64:cutoff=0.97', rate))
             if tone == 'radio':

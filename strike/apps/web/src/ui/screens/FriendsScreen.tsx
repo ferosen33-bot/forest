@@ -78,7 +78,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
   };
 
   return (
-    <Panel title="Mit Freunden spielen" onBack={() => nav.go('menu')} wide>
+    <Panel title="Squad Up" onBack={() => nav.go('menu')} wide>
       {room === undefined && (
         <p className="muted">
           <Spinner /> Verbinde mit dem Live-Kanal des Artefakts …
@@ -111,11 +111,11 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
                 options={[
                   { value: 'casual', label: '5v5 Bombe (Bots füllen auf)' },
                   { value: 'deathmatch', label: 'Deathmatch (Bots füllen auf)' },
-                  { value: 'armsrace', label: 'Wettrüsten (Bots füllen auf)' },
-                  { value: 'shift', label: 'Letzte Schicht (zu viert, Bots füllen auf)' },
-                  { value: 'curfew', label: 'Sperrstunde (bis zu sechs, Bots füllen auf)' },
+                  { value: 'armsrace', label: 'Arms Race (Bots füllen auf)' },
+                  { value: 'shift', label: 'Last Shift (zu viert, Bots füllen auf)' },
+                  { value: 'curfew', label: 'Curfew (bis zu sechs, Bots füllen auf)' },
                   { value: 'zombie', label: 'Zombie Escape' },
-                  { value: 'practice', label: 'Granatenübung' },
+                  { value: 'practice', label: 'Grenade Lab' },
                 ]}
                 onChange={(m) => setMode((friendsPick.mode = m))}
               />
@@ -152,7 +152,7 @@ export function FriendsScreen({ nav }: { nav: Nav }) {
               {games.map((g) => (
                 <div key={g.peer + g.code} className="row">
                   <span>
-                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {g.mode === 'practice' ? 'Granatenübung' : MODE_NAMES[g.mode]} · {g.humans}/{g.max}
+                    {g.host} · {MAPS.find((m) => m.id === g.mapId)?.name} · {g.mode === 'practice' ? 'Grenade Lab' : MODE_NAMES[g.mode]} · {g.humans}/{g.max}
                   </span>
                   <Button onClick={() => void join(g)} disabled={!!busy || g.humans >= g.max} testId="friends-join">
                     {busy === g.code ? 'Verbinde …' : g.humans >= g.max ? 'Voll' : 'Beitreten'}

@@ -12,7 +12,7 @@ import { WeaponIcon } from './icons';
 
 const KINDS = { 1: 'raven', 2: 'aegis', 3: 'survivor' } as const;
 const SIDES: Record<LookSide, string> = { ...TEAM_NAMES.bomb, 3: TEAM_NAMES.zombie[1] };
-/** Licht auf der Figur (warmes Licht färbt das Blau von AEGIS grau) und Schimmer auf dem Boden */
+/** Licht auf der Figur (warmes Licht färbt das Blau von DEAD AIR grau) und Schimmer auf dem Boden */
 const KEY_LIGHT = { 1: 0xfff1e2, 2: 0xcfe2ff, 3: 0xf4f2ea };
 const GLOW = { 1: 0xff6a1a, 2: 0x19d3ff, 3: 0x4fe39a };
 

@@ -39,7 +39,7 @@ describe('Aussehen im Team', () => {
     const me = sim.addPlayer({ name: 'Ich', team: 1 });
     for (let i = 0; i < 7; i++) sim.addBot(1);
     expect(Array.from({ length: TEAM_LOOKS }, (_, n) => looksOf(sim, 1).filter((l) => l === n).length)).toEqual([2, 2, 2, 2]);
-    // Der Wunsch für RAVEN gilt hier nicht, der für Überlebende schon – auch solange man infiziert ist
+    // Der Wunsch für KRAWALL gilt hier nicht, der für Überlebende schon – auch solange man infiziert ist
     const before = me.look;
     sim.setLooks(me, { 1: (before + 1) % TEAM_LOOKS });
     expect(me.look).toBe(before);

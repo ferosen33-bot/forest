@@ -7,7 +7,7 @@ import type { Simulation } from './Simulation';
 import type { SimPlayer } from './types';
 
 /**
- * Feste Plätze: In SPERRSTUNDE spielen immer zwölf, in LETZTE SCHICHT immer vier. Alle Plätze gehören zuerst Bots; ein
+ * Feste Plätze: In CURFEW spielen immer zwölf, in LAST SHIFT immer vier. Alle Plätze gehören zuerst Bots; ein
  * Mensch übernimmt einen davon mit allem, was der Bot gerade hat, und gibt ihn beim Gehen wieder ab. So startet jede Runde
  * sofort, auch allein, und niemand hinterlässt eine Lücke.
  */
@@ -23,7 +23,7 @@ export function fillSeats(sim: Simulation) {
   while (sim.players.size < SEATS[sim.opts.mode]) sim.addBot(1);
 }
 
-/** Zählt die Runde noch ganz, wenn jetzt jemand einsteigt? SPERRSTUNDE bis zum Stromausfall, LETZTE SCHICHT bis Welle 4 */
+/** Zählt die Runde noch ganz, wenn jetzt jemand einsteigt? CURFEW bis zum Stromausfall, LAST SHIFT bis Welle 4 */
 export function stillEarly({ mode }: Simulation) {
   return mode instanceof CurfewMode ? mode.stage <= 1 : mode instanceof ShiftMode && mode.st !== 'evac' && mode.st !== 'end' && mode.wave <= 4;
 }

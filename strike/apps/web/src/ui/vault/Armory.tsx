@@ -15,7 +15,7 @@ const GROUPS = [...WEAPON_CLASSES, { name: 'Nahkampf', cats: ['knife'] as const 
 const SKINNABLE = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws');
 const RANK = (id: string) => RARITIES.findIndex((r) => r.id === itemOf(id)?.rarity);
 
-/** Waffenkammer: Lackierung je Waffe und das Paket für den Schnellkauf */
+/** Waffenkammer: Lackierung je Waffe und das Paket für Quick Buy */
 export function ArmoryScreen({ nav }: { nav: Nav }) {
   const s = useSettings();
   const c = useCareers();
@@ -62,14 +62,14 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
   return (
     <Vault
       testId="armory"
-      title="Waffenkammer"
+      title="Armory"
       onBack={() => nav.go('menu')}
       onEsc={() => (peek ? setPeek(null) : nav.go('menu'))}
       show={show}
       tint={tab === 'skins' ? (rarityOf(seen)?.color ?? null) : side === 1 ? '#ff6a1a' : '#19d3ff'}
       head={
         <>
-          <Tabs value={tab} set={setTab} tabs={[['skins', 'Lackierungen'], ['buy', 'Schnellkauf']]} />
+          <Tabs value={tab} set={setTab} tabs={[['skins', 'Lackierungen'], ['buy', 'Quick Buy']]} />
           {tab === 'skins' && <Wallet source={source} onSource={setSource} both={both} />}
         </>
       }
@@ -138,7 +138,7 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
         ) : (
           <div className="look">
             <span>
-              <b>Schnellkauf mit {s.keys.quickBuy.replace('Key', '')}</b>
+              <b>Quick Buy mit {s.keys.quickBuy.replace('Key', '')}</b>
               <small>Kauft in der Kaufphase dieses Paket, soweit das Geld reicht: Rüstung, Primärwaffe, Pistole, Granaten, Entschärfer.</small>
             </span>
           </div>
@@ -172,9 +172,9 @@ export function Tabs<T extends string>({ value, set, tabs }: { value: T; set: (t
 }
 
 const SIDE = {
-  1: { name: 'RAVEN', sub: 'Angreifer', color: 'var(--raven)' },
-  2: { name: 'AEGIS', sub: 'Verteidiger', color: 'var(--aegis)' },
-  3: { name: 'Überlebende', sub: 'Zombie Escape', color: '#4fe39a' },
+  1: { name: 'KRAWALL', sub: 'Angriff', color: 'var(--raven)' },
+  2: { name: 'DEAD AIR', sub: 'Verteidigung', color: 'var(--aegis)' },
+  3: { name: 'Survivors', sub: 'Zombie Escape', color: '#4fe39a' },
 } as const;
 export function SideCards({ side, set, sides }: { side: LookSide; set: (s: LookSide) => void; sides: LookSide[] }) {
   return (
@@ -227,7 +227,7 @@ function BuyPack({ side }: { side: 1 | 2 }) {
       {WEAPONS.filter((w) => w.category === 'grenade').map((n) => (
         <Toggle key={n.id} label={`${n.name} – $${n.price}`} value={L.grenades.includes(n.id)} onChange={(on) => set({ grenades: on ? [...L.grenades, n.id] : L.grenades.filter((g) => g !== n.id) })} />
       ))}
-      <Toggle label={`${EQUIPMENT.defuser.name} (nur AEGIS) – $${EQUIPMENT.defuser.price}`} value={L.defuser} onChange={(v) => set({ defuser: v })} />
+      <Toggle label={`${EQUIPMENT.defuser.name} (nur DEAD AIR) – $${EQUIPMENT.defuser.price}`} value={L.defuser} onChange={(v) => set({ defuser: v })} />
       <p className="buy-total">
         Zusammen <b>${cost}</b>
       </p>

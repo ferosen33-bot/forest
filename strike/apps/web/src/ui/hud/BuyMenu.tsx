@@ -6,7 +6,7 @@ import { keyLabel, useSettings } from '../../settings';
 import { Sym, WeaponIcon, type SymbolId } from '../icons';
 
 /** fünf Waffenspalten nach Preis, darunter Granaten und Ausrüstung */
-const GROUPS = [...WEAPON_CLASSES, { name: 'Granaten', cats: ['grenade'] as const }];
+const GROUPS = [...WEAPON_CLASSES, { name: 'Grenades', cats: ['grenade'] as const }];
 const GUNS = WEAPONS.filter((w) => w.category !== 'knife' && w.category !== 'grenade');
 
 /** Treffer bis zum Ausschalten auf 15 m, Gegner mit Weste und Helm */
@@ -119,7 +119,7 @@ export function BuyMenu({ game }: { game: Game }) {
   const cols: { label: string; items: { id: string; name: string; price: number; ok: boolean }[] }[] = [
     ...GROUPS.map((g) => ({ label: g.name, items: WEAPONS.filter((w) => (g.cats as readonly string[]).includes(w.category) && w.price > 0 && (free || w.teams.includes(side))).map((w) => ({ id: w.id, name: w.name, price: w.price, ok: true })) })),
     {
-      label: 'Ausrüstung',
+      label: 'Gear',
       items: [
         { id: 'kevlar', name: EQUIPMENT.kevlar.name, price: EQUIPMENT.kevlar.price, ok: armor < 100 },
         { id: 'helmet', name: EQUIPMENT.helmet.name, price: armor >= 100 && !helmet ? EQUIPMENT.helmet.price - EQUIPMENT.kevlar.price : EQUIPMENT.helmet.price, ok: !(armor >= 100 && helmet) },
@@ -167,11 +167,11 @@ export function BuyMenu({ game }: { game: Game }) {
   return (
     <div className={`buy-menu t${side}`} data-testid="buy-menu" onContextMenu={(e) => e.preventDefault()}>
       <div className="buy-head">
-        <h2>Kaufmenü</h2>
+        <h2>Buy Menu</h2>
         <div className="money">{free ? 'Ausrüstung frei' : `$${money}`}</div>
         {buyLeft !== undefined && <div className="muted">Kaufzeit: {Math.ceil(buyLeft)} s</div>}
         <button className="buy-quick" onClick={() => game.quickBuy()} data-testid="buy-quick">
-          Schnellkauf (Loadout)
+          Quick Buy
         </button>
         <button className="close" onClick={() => game.closeBuy()}>
           Schließen ({keyLabel(keys.buy)} / Esc)

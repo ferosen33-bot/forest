@@ -40,7 +40,7 @@ export interface MeResponse {
   career?: Career;
   /** Kistenmarken, Splitter und Stand des Nachschubs */
   supply?: Supply;
-  /** Fortschritt in SPERRSTUNDE und LETZTE SCHICHT */
+  /** Fortschritt in CURFEW und LAST SHIFT */
   books?: Books;
 }
 export interface Books {
@@ -130,7 +130,7 @@ export interface ServerEntry {
   phase: string;
   score: [number, number];
   locked: boolean;
-  /** LETZTE SCHICHT: Schichtstufe */
+  /** LAST SHIFT: Schichtstufe */
   tier?: number;
 }
 

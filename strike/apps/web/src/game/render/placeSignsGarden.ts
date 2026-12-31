@@ -59,17 +59,17 @@ function graph(c: Ctx, x: number, y: number, w: number, h: number, col: string, 
   c.stroke();
 }
 
-const climate = screen('KUPPELKLIMA', '#5fe0a0', (c, w, h) => {
+const climate = screen('DOME CLIMATE', '#5fe0a0', (c, w, h) => {
   c.fillStyle = '#d8ffe8';
   text(c, '27,4 °C', w * 0.05, h * 0.33, w * 0.4, h * 0.22, SANS, 'left');
   text(c, '88 %', w * 0.6, h * 0.33, w * 0.36, h * 0.22, SANS, 'left');
   c.fillStyle = '#7fd8ac';
   text(c, 'LUFT', w * 0.05, h * 0.5, w * 0.3, h * 0.09, COND, 'left');
-  text(c, 'FEUCHTE', w * 0.6, h * 0.5, w * 0.3, h * 0.09, COND, 'left');
+  text(c, 'HUMIDITY', w * 0.6, h * 0.5, w * 0.3, h * 0.09, COND, 'left');
   graph(c, w * 0.05, h * 0.58, w * 0.9, h * 0.36, '#5fe0a0', 3);
 });
 
-const algaeScreen = screen('REAKTOR A', '#b8ff4a', (c, w, h) => {
+const algaeScreen = screen('REACTOR A', '#b8ff4a', (c, w, h) => {
   const v = [0.82, 0.64, 0.9, 0.71, 0.55];
   v.forEach((q, i) => {
     const x = w * (0.08 + i * 0.18);
@@ -77,7 +77,7 @@ const algaeScreen = screen('REAKTOR A', '#b8ff4a', (c, w, h) => {
     fill(c, '#b8ff4a', x, h * (0.8 - 0.56 * q), w * 0.12, h * 0.56 * q);
   });
   c.fillStyle = '#e8ffc8';
-  text(c, 'DICHTE 4,2 g/l', w * 0.5, h * 0.9, w * 0.9, h * 0.11, COND);
+  text(c, 'DENSITY 4.2 g/l', w * 0.5, h * 0.9, w * 0.9, h * 0.11, COND);
 });
 
 /** Schubladen des Samenarchivs: je Feld ein Etikett mit Nummer und erfundener Art */
@@ -160,7 +160,7 @@ const plan: Paint = (c, w, h) => {
   pin('2', 28, 52, '#ffd98a');
   pin('3', -30, 8, '#f2f7ee');
   c.fillStyle = '#eafff4';
-  text(c, 'LAGEPLAN', w * 0.03, h * 0.1, w * 0.24, h * 0.085, SANS, 'left');
+  text(c, 'SITE MAP', w * 0.03, h * 0.1, w * 0.24, h * 0.085, SANS, 'left');
   c.fillStyle = '#7fd8ac';
   text(c, 'Forschungsgarten Terrarium', w * 0.03, h * 0.175, w * 0.25, h * 0.042, COND, 'left');
   [['1', 'Kuppel', '#a8ffd4'], ['A', 'Wasserwerk', '#7ad0ff'], ['B', 'Hydrokultur', '#ff9ade'], ['2', 'Samenarchiv', '#ffd98a'], ['3', 'Café', '#f2f7ee']].forEach(([n, s2, col], i) => {
@@ -322,12 +322,12 @@ export const GARDEN: Record<string, Cell> = {
   herb2: { w: 330, h: 440, paint: herb(2, 'Nebelranke', 'Nebulivitis scandens', 'Blatt 31') },
   herb3: { w: 330, h: 440, paint: herb(3, 'Basaltrose', 'Petrosemper viridis', 'Blatt 40') },
   white: { w: 640, h: 320, paint: white },
-  dome: { w: 1024, h: 160, paint: house('TERRARIUM', 'Forschungsgarten unter Glas') },
-  water: { w: 760, h: 140, paint: house('WASSERWERK', 'Algenreaktoren · Aufbereitung · A', PAPER, INK, '#2b6f9a') },
-  hydro: { w: 760, h: 140, paint: house('HYDROKULTUR', 'Pflanzhalle · B', PAPER, INK, '#a03a86') },
-  archive: { w: 760, h: 140, paint: house('SAMENARCHIV', 'Lagerung bei −18 °C', PAPER, INK, '#8a6a2a') },
-  mist: { w: 380, h: 120, paint: house('BEWÄSSERUNG', 'Kuppel · Düsen 1–4', '#12382c', '#eaf6ee', '#5fe0a0') },
-  gate: { w: 380, h: 120, paint: house('SCHOTT', 'Taste schließt und öffnet', '#3a2a10', '#fff0d0', '#f0a83a') },
+  dome: { w: 1024, h: 160, paint: house('TERRARIUM', 'Research Garden Under Glass') },
+  water: { w: 760, h: 140, paint: house('WATERWORKS', 'Algae Reactors · Treatment · A', PAPER, INK, '#2b6f9a') },
+  hydro: { w: 760, h: 140, paint: house('HYDROPONICS', 'Planting Hall · B', PAPER, INK, '#a03a86') },
+  archive: { w: 760, h: 140, paint: house('SEED VAULT', 'Stored at −18 °C', PAPER, INK, '#8a6a2a') },
+  mist: { w: 380, h: 120, paint: house('IRRIGATION', 'Kuppel · Düsen 1–4', '#12382c', '#eaf6ee', '#5fe0a0') },
+  gate: { w: 380, h: 120, paint: house('BULKHEAD', 'Taste schließt und öffnet', '#3a2a10', '#fff0d0', '#f0a83a') },
   climate: { w: 420, h: 260, paint: climate },
   algaeScreen: { w: 420, h: 260, paint: algaeScreen },
   // Bildschirme von Leitstand und Labor (controldesk, labbench)
@@ -362,7 +362,7 @@ export const GARDEN: Record<string, Cell> = {
       c.fillStyle = INK;
       text(c, 'M1', h * 0.65, h * 0.52, h * 0.8, h * 0.4, SANS);
       c.fillStyle = '#eafff2';
-      text(c, 'KUPPELBAHNHOF', h * 1.35, h * 0.52, w - h * 1.6, h * 0.5, SANS, 'left');
+      text(c, 'DOME STATION', h * 1.35, h * 0.52, w - h * 1.6, h * 0.5, SANS, 'left');
     },
   },
 };

@@ -25,13 +25,13 @@ export const FRAG = {
   end: 7,
 } as const;
 
-/** Wettrüsten: Waffenfolge, jeder Abschuss eine Stufe weiter; wer mit dem Messer trifft, gewinnt */
+/** Arms Race: Waffenfolge, jeder Abschuss eine Stufe weiter; wer mit dem Messer trifft, gewinnt */
 export const ARMS_LADDER = ['hornet', 'mako', 'wasp', 'bastion', 'ak', 'm4', 'falcon', 'tempest', 'breacher', 'scout', 'awm', 'harrier', 'vector45', 'merlin', 'p9', 'knife'] as const;
 
 const BOT_GUNS = ['ak', 'm4', 'falcon', 'mako', 'wasp', 'ak', 'm4', 'scout', 'breacher', 'hornet', 'bastion'];
 
 /**
- * Deathmatch und Wettrüsten auf den Bombenmaps: zwei Teams, sofortiger Wiedereinstieg an einem Punkt abseits der
+ * Deathmatch und Arms Race auf den Bombenmaps: zwei Teams, sofortiger Wiedereinstieg an einem Punkt abseits der
  * Gegner, keine Bombe und keine Runden. Beide laufen auf dem Server wie allein gegen Bots mit demselben Code.
  */
 export class FragMode implements GameMode {
@@ -44,7 +44,7 @@ export class FragMode implements GameMode {
   reason = '';
   mvp: RoundMvp | null = null;
   readonly limit: number;
-  /** Stufe je Spieler (nur Wettrüsten) */
+  /** Stufe je Spieler (nur Arms Race) */
   readonly level = new Map<number, number>();
   private readonly loadout = new Map<number, string[]>();
   private readonly spawnedAt = new Map<number, number>();

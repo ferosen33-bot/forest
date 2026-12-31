@@ -83,7 +83,7 @@ export function Minimap({ game }: { game: Game }) {
         g.fillText(n, 0, 0);
         g.restore();
       }
-      // Sperrstunde: Behälter (hell = noch voll) und das Gleis mit dem Zug
+      // Curfew: Behälter (hell = noch voll) und das Gleis mit dem Zug
       const cf = map.curfew;
       if (cf) {
         const t = cf.train,

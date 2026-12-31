@@ -1,6 +1,6 @@
 /**
- * LETZTE SCHICHT: das Schichtbuch. Was von Lauf zu Lauf bleibt: freigeschaltete Schichtstufen, die eigenen Bestmarken und
- * die Sammlung der Verbesserungen, die man schon einmal hatte. Der Ruf ist derselbe wie in der SPERRSTUNDE (night.ts).
+ * LAST SHIFT: das Schichtbuch. Was von Lauf zu Lauf bleibt: freigeschaltete Schichtstufen, die eigenen Bestmarken und
+ * die Sammlung der Verbesserungen, die man schon einmal hatte. Der Ruf ist derselbe wie in CURFEW (night.ts).
  * Nur Rechenregeln, kein Speicher.
  */
 import { levelGift, levelOf, type Level } from './night';

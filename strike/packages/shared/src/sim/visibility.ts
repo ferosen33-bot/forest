@@ -37,7 +37,7 @@ export const VISIBILITY = {
 } as const;
 
 /**
- * Stehen beide auf derselben Seite? Mit Trupps (SPERRSTUNDE) zählt unter Menschen nur der eigene, und wer infiziert wurde,
+ * Stehen beide auf derselben Seite? Mit Trupps (CURFEW) zählt unter Menschen nur der eigene, und wer infiziert wurde,
  * gehört weiter dazu; Infizierte tun einander nichts.
  */
 export function allied(a: Pick<SimPlayer, 'team' | 'squad'>, b: Pick<SimPlayer, 'team' | 'squad'>): boolean {

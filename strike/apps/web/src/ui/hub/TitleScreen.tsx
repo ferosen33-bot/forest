@@ -56,7 +56,7 @@ export function TitleScreen({ nav, onEnter, busy }: { nav: Nav; onEnter: () => v
               </label>
             )}
             <Button kind="primary" onClick={onEnter} testId="enter-hub">
-              Basis betreten
+              Enter the Island
             </Button>
             {acc.me && (
               <button className="link" onClick={() => void account.logout()}>

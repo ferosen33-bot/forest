@@ -27,7 +27,7 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
     ['Mausrad', 'Kamera näher oder weiter weg'],
   ];
   return (
-    <Panel title="Auskunft" onBack={() => nav.go('menu')} wide>
+    <Panel title="Info Desk" onBack={() => nav.go('menu')} wide>
       <div className="info-page" data-testid="info">
         <section>
           <h3>Was es hier gibt</h3>
@@ -35,7 +35,7 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
             {places.map((s) => (
               <li key={s.id} style={{ ['--c' as string]: cssColor(s.color) }}>
                 <button onClick={() => onTravel(s)}>
-                  <b>{s.id === 'curfew' ? s.name : s.panel === 'zombie' ? 'QUARANTÄNE' : s.panel === 'unranked' ? 'TERMINAL' : s.name}</b>
+                  <b>{s.id === 'curfew' ? s.name : s.panel === 'zombie' ? 'QUARANTINE' : s.panel === 'unranked' ? 'TERMINAL' : s.name}</b>
                   <span>{s.id === 'curfew' ? s.hint : s.panel === 'zombie' ? 'Drei Tore zu den Zombie-Karten' : s.panel === 'unranked' ? 'Fünf Tore zu den Bombenkarten, am Tisch die Übersicht' : s.hint}</span>
                 </button>
               </li>
@@ -59,7 +59,7 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
             <Button onClick={() => nav.go('credits')} testId="info-credits">
               Mitwirkende und Lizenzen
             </Button>
-            <Button onClick={onSimple} title="Läuft auch auf schwachen Rechnern. Zurück geht es jederzeit über „Basis betreten“." testId="info-simple">
+            <Button onClick={onSimple} title="Läuft auch auf schwachen Rechnern. Zurück geht es jederzeit über „Enter the Island“." testId="info-simple">
               Einfaches Menü statt Basis
             </Button>
           </div>

@@ -36,7 +36,7 @@ export function softResetMmr(mmr: number): number {
  * Farben/Embleme sind reine Darstellung im Client (`RankBadge`).
  */
 export const RANK_TIERS = [
-  { id: 'rekrut', name: 'Rekrut', color: '#9aa7b4' },
+  { id: 'rekrut', name: 'Recruit', color: '#9aa7b4' },
   { id: 'operator', name: 'Operator', color: '#3fd8a2' },
   { id: 'vanguard', name: 'Vanguard', color: '#19d3ff' },
   { id: 'spectre', name: 'Spectre', color: '#b07cff' },
@@ -74,7 +74,7 @@ export function rankIndex(mmr: number): number {
 
 export function rankInfo(mmr: number, matches: number): RankInfo {
   if (matches < RATING.placementMatches) {
-    return { index: -1, name: 'Unplatziert', tier: -1, division: 0, progress: matches / RATING.placementMatches, next: null, placement: { played: matches, of: RATING.placementMatches } };
+    return { index: -1, name: 'Unplaced', tier: -1, division: 0, progress: matches / RATING.placementMatches, next: null, placement: { played: matches, of: RATING.placementMatches } };
   }
   const i = rankIndex(mmr);
   const r = RANKS[i];

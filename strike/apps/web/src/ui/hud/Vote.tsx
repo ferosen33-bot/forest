@@ -8,7 +8,7 @@ import { Button } from '../common';
 const TITLE: Record<VoteKind, (v: VoteState) => string> = {
   kick: (v) => `${v.target} aus dem Match werfen?`,
   surrender: () => 'Aufgeben?',
-  timeout: () => 'Taktische Auszeit nehmen?',
+  timeout: () => 'Taktischen Timeout nehmen?',
 };
 
 /** Laufende Abstimmung des Teams unter der Minimap; gestimmt wird mit den Tasten, gelaufen und gezielt wird weiter */
@@ -80,7 +80,7 @@ export function VoteMenu({ game }: { game: Game }) {
         {ranked && (
           <>
             <Button onClick={() => call('timeout')} disabled={running || !left} testId="vote-timeout">
-              Auszeit ({left} übrig)
+              Timeout ({left} übrig)
             </Button>
             <Button onClick={() => call('surrender')} disabled={running} testId="vote-surrender">
               Aufgeben

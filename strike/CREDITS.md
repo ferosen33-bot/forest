@@ -9,7 +9,7 @@ geschnitten. Am Inhalt wurde nichts erfunden oder hinzugefügt.
 
 Alles, was hier nicht aufgeführt ist, wird zur Laufzeit prozedural erzeugt. Dazu gehören:
 
-- Team-Abzeichen der Figuren (AEGIS-Schild, RAVEN-Vogel)
+- Team-Abzeichen der Figuren (DEAD AIR: flache Linie, KRAWALL: wilde Welle)
 - übrige Deko-Objekte (Laternen-Stelen mit LED-Ring, Buchs-Hecken in den Pflanzkübeln, Palmen, Markisen, Antennen usw.)
 - Near-Future-Elemente: LED-Lichtbänder, Glasfassaden-Bänder und Stahl-Lisenen an den Fassaden, Holo-Markierungen
   der Bombenplätze, die Bombe („Signal-Ladung“) mit Lichtsäule
@@ -310,7 +310,7 @@ Kabinenmitte verlegt, Hauptrotor als eigener Knoten (dreht sich im Spiel), Mater
 Metal/Rough umgestellt, Geometrie quantisiert. Die Kollision im Spiel folgt den Maßen von Kabine, Heckausleger und
 Leitwerk.
 
-## Fundstücke der SPERRSTUNDE – Poly Haven (CC0)
+## Fundstücke der CURFEW – Poly Haven (CC0)
 
 Bilder in `assets/paint/loot.webp`, gerendert mit `tools/assets/loot_icons.cjs` aus den Original-Modellen; die Modelle selbst
 liegen dem Spiel nicht bei. Das „Nachtauge“ ist eigens dafür erzeugt.
@@ -367,16 +367,16 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 
 | Verwendung | Werk | Autor |
 |---|---|---|
-| AEGIS (Figur 1) | „S.W.A.T. Operator- 4k Followers Special Remaster“, https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268 – laut Autor mit CC-BY-Teilen von bobeer (Handschuhe, https://skfb.ly/6TICP), VassKacsoHunor (Nachtsichtgerät, https://skfb.ly/6XssB), Simon Coenen (Helm, https://skfb.ly/JEny), Bzovius (Uniform, https://skfb.ly/6VM8q), Albin (Stiefel, https://blendswap.com/blend/18191) und Shedmon (Sturmhaube, https://skfb.ly/6R8CW) | Mateusz Woliński (https://sketchfab.com/jeandiz) |
-| RAVEN (Figur 1), AEGIS (Figur 4: Kopf) | „Polish soldier“, https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00 | buh (https://sketchfab.com/inobi_ll) |
-| AEGIS (Figur 3) | „Modern Soldier“, https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a | Blue Spirit (https://sketchfab.com/Blue-Spirit) |
-| AEGIS (Figur 4: Rüstung) | „demo set of tactical light armor“, https://sketchfab.com/3d-models/demo-set-of-tactical-light-armor-5999a2d0e5c14de5b74fa139329d36f3 | DEYMAR (https://sketchfab.com/deymar) |
-| AEGIS (Figur 4: Helm) | „Spetsnaz Ballistic Helmet // Concept“, https://sketchfab.com/3d-models/spetsnaz-ballistic-helmet-concept-469cb9a13815463ea03fd93eb90f6c4f | KPrenders (https://sketchfab.com/kp_renders) |
-| RAVEN (Figur 3) | „Sand soldier (outdated)“, https://sketchfab.com/3d-models/sand-soldier-outdated-98e1431914c1408f958d9c694352cc92 – laut Autor überwiegend aus CC0-Bausätzen von britdawgmasterfunk | buh (https://sketchfab.com/buh-late) |
-| RAVEN (Figur 4: Anzug) | „Game Ready low poly character tactical“, https://sketchfab.com/3d-models/game-ready-low-poly-character-tactical-342501b0c84843a3a418319c31ea26fa | DanlyVostok (https://sketchfab.com/1799danly) |
-| RAVEN (Figur 4: Farben) | „Jumpsuit Low Poly Game Ready (Striker14)“, https://sketchfab.com/3d-models/jumpsuit-low-poly-game-ready-striker14-da288adbddf949aa85962968732f0999 | DanlyVostok (https://sketchfab.com/1799danly) |
-| Überlebende (Figur 1: Kleidung, Handschuhe von Figur 2 bis 4), AEGIS (Figur 2, Handschuhe von Figur 3 und 4) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
-| Überlebende (Figur 1: Kappe), RAVEN (Figur 2, Handschuhe von Figur 4) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
+| DEAD AIR (Figur 1) | „S.W.A.T. Operator- 4k Followers Special Remaster“, https://sketchfab.com/3d-models/swat-operator-4k-followers-special-remaster-f6923917c8014578b1c1cb2b4c249268 – laut Autor mit CC-BY-Teilen von bobeer (Handschuhe, https://skfb.ly/6TICP), VassKacsoHunor (Nachtsichtgerät, https://skfb.ly/6XssB), Simon Coenen (Helm, https://skfb.ly/JEny), Bzovius (Uniform, https://skfb.ly/6VM8q), Albin (Stiefel, https://blendswap.com/blend/18191) und Shedmon (Sturmhaube, https://skfb.ly/6R8CW) | Mateusz Woliński (https://sketchfab.com/jeandiz) |
+| KRAWALL (Figur 1), DEAD AIR (Figur 4: Kopf) | „Polish soldier“, https://sketchfab.com/3d-models/polish-soldier-fb96a663fc4a4246a57ca85de3228c00 | buh (https://sketchfab.com/inobi_ll) |
+| DEAD AIR (Figur 3) | „Modern Soldier“, https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a | Blue Spirit (https://sketchfab.com/Blue-Spirit) |
+| DEAD AIR (Figur 4: Rüstung) | „demo set of tactical light armor“, https://sketchfab.com/3d-models/demo-set-of-tactical-light-armor-5999a2d0e5c14de5b74fa139329d36f3 | DEYMAR (https://sketchfab.com/deymar) |
+| DEAD AIR (Figur 4: Helm) | „Spetsnaz Ballistic Helmet // Concept“, https://sketchfab.com/3d-models/spetsnaz-ballistic-helmet-concept-469cb9a13815463ea03fd93eb90f6c4f | KPrenders (https://sketchfab.com/kp_renders) |
+| KRAWALL (Figur 3) | „Sand soldier (outdated)“, https://sketchfab.com/3d-models/sand-soldier-outdated-98e1431914c1408f958d9c694352cc92 – laut Autor überwiegend aus CC0-Bausätzen von britdawgmasterfunk | buh (https://sketchfab.com/buh-late) |
+| KRAWALL (Figur 4: Anzug) | „Game Ready low poly character tactical“, https://sketchfab.com/3d-models/game-ready-low-poly-character-tactical-342501b0c84843a3a418319c31ea26fa | DanlyVostok (https://sketchfab.com/1799danly) |
+| KRAWALL (Figur 4: Farben) | „Jumpsuit Low Poly Game Ready (Striker14)“, https://sketchfab.com/3d-models/jumpsuit-low-poly-game-ready-striker14-da288adbddf949aa85962968732f0999 | DanlyVostok (https://sketchfab.com/1799danly) |
+| Überlebende (Figur 1: Kleidung, Handschuhe von Figur 2 bis 4), DEAD AIR (Figur 2, Handschuhe von Figur 3 und 4) | „Soldier Full Tactical Gear (LowPolyGameReady)“, https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9 | DanlyVostok (https://sketchfab.com/1799danly) |
+| Überlebende (Figur 1: Kappe), KRAWALL (Figur 2, Handschuhe von Figur 4) | „Military tactical suit (LowPolyGameReady)“, https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed | DanlyVostok (https://sketchfab.com/1799danly) |
 | Überlebende (Figur 2: Feuerwehrmann) | „Firefighter (free download)“, https://sketchfab.com/3d-models/firefighter-free-download-042691a0afb8497798bc50174f633e68 | Jakob Scheidt (https://sketchfab.com/JaJuS-CG) |
 | Überlebende (Figur 3: Polarforscher) | „Arctic Explorer Male Character“, https://sketchfab.com/3d-models/arctic-explorer-male-character-edea9d0701044ba3965dfb8cbdd20141 | chloerobyn (https://sketchfab.com/chloerobyn) |
 | Überlebende (Figur 4: Jägerin) | „Winter Girl (free download)“, https://sketchfab.com/3d-models/winter-girl-free-download-f9fc06b8d4044a50a09e75ec3736ac5e | jakobscheidt (https://sketchfab.com/jakobscheidt) |
@@ -386,7 +386,7 @@ Lizenz: http://creativecommons.org/licenses/by/4.0/
 | Mutterzombie | „Zombie Mutant“, https://sketchfab.com/3d-models/zombie-mutant-795f6432ebcb4c39a2aa5039752be92a | L. (A2555) (https://sketchfab.com/A2555) |
 
 Geprüft am 25.12.2026 über die Schnittstelle von Sketchfab: Alle 95 im Projekt verwendeten Sketchfab-Modelle stehen dort auf CC BY (93) oder CC0 (2).
-Teile von AEGIS (Figur 1): Handschuhe („Gloves for fps game“), Nachtsichtgerät („Quad Night Vision Goggle“), Helm („PBR Tactical Helmet“), Uniform
+Teile von DEAD AIR (Figur 1): Handschuhe („Gloves for fps game“), Nachtsichtgerät („Quad Night Vision Goggle“), Helm („PBR Tactical Helmet“), Uniform
 („Russian Soldier“) und Stiefel („Army boots“, BlendSwap) stehen heute auf CC BY. Die Sturmhaube („Balaclava“ von Shedmon) lässt sich heute nicht mehr
 herunterladen und zeigt keine Lizenz; der Stand im Internet Archive vom 12.12.2023
 (https://web.archive.org/web/20231212212547/https://sketchfab.com/3d-models/balaclava-01ba582bfa254779af71baac65bb1a72) weist CC BY 4.0 aus. Diese Lizenz kann
@@ -444,7 +444,7 @@ Haare/Kleidung exportiert (sichtbar sind die Figuren aus dem Abschnitt darüber)
 | Motoren: Klimakompressor, Radar, Hubschrauber-Turbine, Rohrströmung | „Generator Loop“, https://opengameart.org/content/generator-loop | YCbCr | CC0 |
 | Musik: Menü, Runde gewonnen/verloren | „Dark Sci-Fi Audio Pack“, https://opengameart.org/content/dark-sci-fi-audio-pack | SRG774 | CC0 |
 | Funksprüche (synthetische Stimme) | Stimmen „Thorsten-Voice“, https://github.com/thorstenMueller/Thorsten-Voice, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller | CC0 (Datensatz) |
-| Stimmen der zwölf Leute von SIGNAL BAY und der Radiostimme RAUSCHEN (synthetisch) | Stimmen „Thorsten-Voice“ (neutral und emotional), https://github.com/thorstenMueller/Thorsten-Voice, und „Kerstin“, https://github.com/rhasspy/dataset-voice-kerstin, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller; Datensatz „Kerstin“ (rhasspy) | CC0 (Datensätze) |
+| Stimmen der zwölf Leute von SIGNAL BAY und der Radiostimme STATIC (synthetisch) | Stimmen „Thorsten-Voice“ (neutral und emotional), https://github.com/thorstenMueller/Thorsten-Voice, und „Kerstin“, https://github.com/rhasspy/dataset-voice-kerstin, gesprochen von Piper, https://github.com/OHF-Voice/piper1-gpl | Thorsten Müller; Datensatz „Kerstin“ (rhasspy) | CC0 (Datensätze) |
 | Dampfstöße aus Rohren | „Steam Release Sounds“, https://opengameart.org/content/steam-release-sounds | bart | CC0 |
 | Feuer (Brandgranate, brennende Fässer) | „Fireplace Sound loop“, https://opengameart.org/content/fireplace-sound-loop | StarNinjas | CC0 |
 
@@ -489,17 +489,17 @@ https://huggingface.co/datasets/Fhrozen/FSD50k. Jede Aufnahme hat ihre eigene Li
 | Zombie stirbt | „Dying Breath“ (169747) | qubodup | CC BY 3.0 |
 | Einschläge, Schritte, Mechanik, Explosionen, Bedienklänge | „hit - wooden 04.wav“ (406270); „hit - wooden 03.wav“ (406271); „hit - wooden 02.wav“ (406272); „hit - wooden 07.wav“ (406275); „hit - wooden 06.wav“ (406276); „hit - wooden 05.wav“ (406277); „hit - wooden 09.wav“ (406278) | Anthousai | CC0 |
 | Zerbrechende Fensterscheiben | „030.wav“ (173622); „028.wav“ (173621); „016.wav“ (173614); „012.wav“ (173604); „019.wav“ (173591) | gevaroy | CC0 |
-| Sperrstunde: Bohrer | „Pneumatic drill - Atlas Copco unknown - Through“ (386266); „Pneumatic drill - Atlas Copco npk nrd14r - Run aggressive“ (386264) | ldezem | CC0 |
-| Sperrstunde: Horn der Bahn | „Locomotive Horn (whistle)“ (278176) | kangaroovindaloo | CC0 |
-| Sperrstunde: Bahn fährt ein und ab, Türen, Druckluft | „train arrive slow 1“ (341203); „train door open 1a“ (341198); „Tilt Train Door Close 3A“ (349136) | Yoyodaman234 | CC0 |
-| Sperrstunde: Taschenlampe | „Flashlight clicking.wav“ (366897) | Marissrar | CC0 |
-| Sperrstunde: Zündschnur und Brennen des Thermits | „fuse_burning_48khz.wav“ (45650) | elonen | CC0 |
-| Sperrstunde: Treffer beim Bohren (Amboss) | „Anvil – Lokomo 125 kg – Hammer on 3mm steel 1 time short“ (386113) | ldezem | CC0 |
-| Sperrstunde: Spieluhr, Fundstücke | „Celesta_C#4.wav“ (413761) | pjcohen | CC0 |
-| Sperrstunde: Fundstücke | „Glockenspiel_32_c4_01“ (348911) | cabled_mess | CC0 |
-| Sperrstunde: Kopfgeld, Münzen | „Natural Metal Coin Sound 3.wav“ (400113) | shnur_ | CC0 |
-| Sperrstunde: Schrei der Infizierten | „MONTECOT_Mélissa_2015_2016_monsters_voices.wav“ (345034) | iut_Paris8 | CC0 |
-| Sperrstunde: Sirene am Alarm-Tresor | „Warning Siren / War Siren – Trondheim Norway.mp3“ (262278) | Ubehag | CC0 |
+| Curfew: Bohrer | „Pneumatic drill - Atlas Copco unknown - Through“ (386266); „Pneumatic drill - Atlas Copco npk nrd14r - Run aggressive“ (386264) | ldezem | CC0 |
+| Curfew: Horn der Bahn | „Locomotive Horn (whistle)“ (278176) | kangaroovindaloo | CC0 |
+| Curfew: Bahn fährt ein und ab, Türen, Druckluft | „train arrive slow 1“ (341203); „train door open 1a“ (341198); „Tilt Train Door Close 3A“ (349136) | Yoyodaman234 | CC0 |
+| Curfew: Taschenlampe | „Flashlight clicking.wav“ (366897) | Marissrar | CC0 |
+| Curfew: Zündschnur und Brennen des Thermits | „fuse_burning_48khz.wav“ (45650) | elonen | CC0 |
+| Curfew: Treffer beim Bohren (Amboss) | „Anvil – Lokomo 125 kg – Hammer on 3mm steel 1 time short“ (386113) | ldezem | CC0 |
+| Curfew: Spieluhr, Fundstücke | „Celesta_C#4.wav“ (413761) | pjcohen | CC0 |
+| Curfew: Fundstücke | „Glockenspiel_32_c4_01“ (348911) | cabled_mess | CC0 |
+| Curfew: Kopfgeld, Münzen | „Natural Metal Coin Sound 3.wav“ (400113) | shnur_ | CC0 |
+| Curfew: Schrei der Infizierten | „MONTECOT_Mélissa_2015_2016_monsters_voices.wav“ (345034) | iut_Paris8 | CC0 |
+| Curfew: Sirene am Alarm-Tresor | „Warning Siren / War Siren – Trondheim Norway.mp3“ (262278) | Ubehag | CC0 |
 | Scheibe springt | „breaking_small_window.wav“ (163364) | MikaF | CC0 |
 | Terrarium: Tür der Magnetbahn, Schott | „train door open 2a (no beeping)“ (341328) | Yoyodaman234 | CC0 |
 | Ironworks: Motor des Rolltors | „Opening Garage.mp3“ (414820) | bokal | CC0 |
@@ -588,6 +588,6 @@ Die Funksprüche sind **keine Aufnahmen eines Sprechers**, sondern mit `tools/as
 mehreren Versuchen der verständlichste genommen (geprüft mit Spracherkennung). Dasselbe Skript kürzt die Musik und
 macht aus dem Menüstück eine nahtlose Schleife. Das Syntheseprogramm selbst wird nicht mit ausgeliefert.
 
-Auch die Leute von SIGNAL BAY und die Radiostimme RAUSCHEN sind **künstliche Stimmen** (`tools/cast/voices.py`): Tonhöhe,
+Auch die Leute von SIGNAL BAY und die Radiostimme STATIC sind **künstliche Stimmen** (`tools/cast/voices.py`): Tonhöhe,
 Tempo und Klang (Maske, Helm, Funk) sind je Person eigens eingestellt, die Texte stehen in `packages/shared/src/cast.ts`.
 Die Porträts (`assets/cast/people.webp`) und die Bilder der Orte (`assets/art/`) sind im Spiel selbst aufgenommen.

@@ -1,6 +1,6 @@
-# LETZTE SCHICHT
+# LAST SHIFT
 
-Stand: 30.12.2026 · **Spielbar mit drei Bots** (Insel → Tor „LETZTE SCHICHT“ an der Promenade oder M → „Letzte Schicht (neu)“). Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
+Stand: 30.12.2026 · **Spielbar mit drei Bots** (Insel → Tor „LAST SHIFT“ an der Promenade oder M → „Last Shift“). Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
 
 ## In einem Satz
 
@@ -26,7 +26,7 @@ Wer fällt, liegt 40 Sekunden am Boden und kann aufgeholfen werden. Danach ist e
 3. **Die Karte ändert sich.** Das Meer steigt von Welle zu Welle. Ab Welle 8 steht das Kellerdeck unter Wasser, mit ihm seine neun Kletterstellen, Schränke und Einsätze.
 4. **Fünf Schichtstufen.** Jede gewonnene Schicht öffnet die nächste: Lehrling, Bohrarbeiter, Vormann, Schichtführer, Letzter Mann.
 
-Nichts davon kostet Geld, und nichts läuft ab. Ruf und Kistenmarken sind dieselben wie in der SPERRSTUNDE.
+Nichts davon kostet Geld, und nichts läuft ab. Ruf und Kistenmarken sind dieselben wie in der CURFEW.
 
 ## Die Karte BLACKTIDE
 
@@ -49,7 +49,7 @@ Die Kletterstellen, Schränke, Einsätze und das Hubschrauberdeck stehen in `rig
 
 - **Über den Server:** Allein kommt man in eine offene Schicht, mit einer Gruppe spielt ihr zusammen; freie Plätze füllen gekennzeichnete Bots.
   Mehr als vier passen nicht hinein. „Nur meine Gruppe“ schließt die Schicht für Fremde.
-- **Im Tester ohne Server:** „Mit Freunden“ → Modus Letzte Schicht. Das Spiel rechnet im Browser des Gastgebers.
+- **Im Tester ohne Server:** „Mit Freunden“ → Modus Last Shift. Das Spiel rechnet im Browser des Gastgebers.
 - Die Stufe wählt der Leiter der Gruppe, sonst wer am längsten da ist. Er kann nur Stufen wählen, die er selbst freigespielt hat.
 - „Noch eine Schicht“ gilt gemeinsam, das Ergebnis landet bei jedem im eigenen Schichtbuch.
 

@@ -1,5 +1,5 @@
 /**
- * SPERRSTUNDE: das Buch der Nächte. Was von Nacht zu Nacht bleibt: Ruf mit Stufen, drei Aufträge, die Vitrine mit den
+ * CURFEW: das Buch der Nächte. Was von Nacht zu Nacht bleibt: Ruf mit Stufen, drei Aufträge, die Vitrine mit den
  * geretteten Fundstücken und die eigenen Bestwerte. Nur Rechenregeln, kein Speicher: Wer das Buch aufbewahrt, entscheidet
  * der Aufrufer. Nichts davon läuft ab, geht verloren oder kostet Geld.
  */
@@ -30,17 +30,17 @@ const many = (one: string, more: string) => (n: number) => (n === 1 ? one : more
 const J = (id: string, goal: JobDef['goal'], get: JobDef['get'], text: JobDef['text'], once?: true): JobDef => ({ id, goal, get, text, once });
 /** 0 = in dieser Schwierigkeit nicht im Angebot */
 export const JOBS: readonly JobDef[] = [
-  J('crates', [4, 8, 14], (t) => t.crates, many('Öffne eine Lagerkiste', 'Öffne # Lagerkisten')),
-  J('safes', [2, 4, 7], (t) => t.safes, many('Öffne einen Tresor', 'Öffne # Tresore')),
-  J('vaults', [0, 1, 3], (t) => t.vaults, many('Öffne einen Haupttresor', 'Öffne # Haupttresore')),
+  J('crates', [4, 8, 14], (t) => t.crates, many('Öffne eine Crate', 'Öffne # Crates')),
+  J('safes', [2, 4, 7], (t) => t.safes, many('Öffne einen Safe', 'Öffne # Safes')),
+  J('vaults', [0, 1, 3], (t) => t.vaults, many('Öffne einen Vault', 'Öffne # Vaults')),
   J('boxes', [3, 5, 7], (t) => t.boxes, many('', 'Öffne in einer Nacht # Behälter'), true),
   J('perfect', [5, 12, 24], (t) => t.perfect, many('', 'Bohre # perfekte Treffer')),
   J('chain', [2, 4, 7], (t) => t.chain, many('', 'Bohre # perfekte Treffer hintereinander'), true),
   J('secrets', [1, 2, 4], (t) => t.secrets, many('Finde ein Geheimfach', 'Finde # Geheimfächer')),
-  J('drops', [0, 1, 2], (t) => t.drops, many('Brich einen Abwurf auf', 'Brich # Abwürfe auf')),
+  J('drops', [0, 1, 2], (t) => t.drops, many('Brich einen Supply Drop auf', 'Brich # Supply Drops auf')),
   J('tips', [1, 2, 4], (t) => t.tips, many('Hole das legendäre Stück aus dem Tipp', 'Hole # legendäre Stücke aus Tipps')),
-  J('guard', [0, 0, 1], (t) => t.guard, many('Schalte den Nachtwächter aus', '')),
-  J('sent', [1, 2, 4], (t) => t.sent, many('Schicke ein Stück mit der Rohrpost', 'Schicke # Stücke mit der Rohrpost')),
+  J('guard', [0, 0, 1], (t) => t.guard, many('Schalte den Watchman aus', '')),
+  J('sent', [1, 2, 4], (t) => t.sent, many('Schicke ein Stück mit der Tube Mail', 'Schicke # Stücke mit der Tube Mail')),
   J('tools', [2, 4, 8], (t) => t.tools, many('', 'Setze # Werkzeuge ein')),
   J('zombies', [6, 15, 35], (t) => t.zombies, many('', 'Schalte # Infizierte aus')),
   J('humans', [1, 3, 6], (t) => t.humans, many('Schalte einen Gegner eines anderen Trupps aus', 'Schalte # Gegner anderer Trupps aus')),
@@ -90,15 +90,15 @@ export function levelOf(fame: number): Level {
   return { level, at, of: fameStep(level) };
 }
 const TITLES: readonly (readonly [number, string])[] = [
-  [1, 'Neuling'],
-  [3, 'Taschendieb'],
-  [6, 'Einbrecher'],
-  [10, 'Nachtfalke'],
-  [15, 'Tresorknacker'],
-  [20, 'Schattenläufer'],
-  [27, 'Meisterdieb'],
+  [1, 'Rookie'],
+  [3, 'Pickpocket'],
+  [6, 'Burglar'],
+  [10, 'Nighthawk'],
+  [15, 'Safecracker'],
+  [20, 'Shadow Runner'],
+  [27, 'Master Thief'],
   [35, 'Phantom'],
-  [45, 'Legende der Sperrstunde'],
+  [45, 'Curfew Legend'],
 ];
 export const titleOf = (level: number) => TITLES.filter((t) => level >= t[0]).at(-1)![1];
 /** Was eine Stufe außer einer Kistenmarke noch bringt */

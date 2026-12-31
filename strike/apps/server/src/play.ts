@@ -10,7 +10,7 @@ export const openMode = (m: unknown) => OPEN_MODES.find((x) => x === m);
 
 export interface PlayWish {
   mapId?: unknown;
-  /** LETZTE SCHICHT: Schichtstufe */
+  /** LAST SHIFT: Schichtstufe */
   tier?: unknown;
   /** nur für die, die hier zusammen starten: nicht in der Serverliste, freie Plätze bleiben bei Bots */
   closed?: unknown;

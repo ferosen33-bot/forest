@@ -68,7 +68,7 @@ const ROSTER_EVERY_MS = 1000;
 /** 'practice' ist hier immer die Granatenübung */
 export const FRIENDS_MODES = ['casual', 'deathmatch', 'armsrace', 'curfew', 'shift', 'zombie', 'practice'] as const;
 const PRACTICE_SEATS = 5;
-/** SPERRSTUNDE: zwei Trupps voll Freunde. Mehr passen nicht in ein Paket des Kanals (4 KiB, gemessen in friends.test.ts) */
+/** CURFEW: zwei Trupps voll Freunde. Mehr passen nicht in ein Paket des Kanals (4 KiB, gemessen in friends.test.ts) */
 const CURFEW_SEATS = 6;
 export type FriendsMode = (typeof FRIENDS_MODES)[number];
 const COSMETIC = new Set<SimEvent['e']>(['shot', 'impact', 'snd', 'hit', 'tgt', 'nade', 'radio', 'glass']);
@@ -99,7 +99,7 @@ export interface Bundle {
   rv?: number;
   inf: Omit<MatchInfo, 'you'>;
   res?: MatchResult;
-  /** SPERRSTUNDE: Zählwerke für die Aufträge, im Spiel reihum für einen, mit dem Ergebnis für alle */
+  /** CURFEW: Zählwerke für die Aufträge, im Spiel reihum für einen, mit dem Ergebnis für alle */
   tl?: Record<string, NightTally>;
   /** nach dem Ergebnis: Stand der Zusagen für die nächste Runde */
   ag?: Record<string, AgainState>;
@@ -138,7 +138,7 @@ export function lobbyGames(peers: readonly RoomPeer[]): LobbyGame[] {
   return out;
 }
 
-/** Wer jemand ist: Team und in der SPERRSTUNDE der Trupp */
+/** Wer jemand ist: Team und in CURFEW der Trupp */
 export type Side = { team: Team; squad?: number };
 /** Ereignis für einen Teilnehmer sichtbar? (gleiche Regeln wie auf dem Gameserver) */
 export function visibleTo(e: SimEvent, me: number, sideOf: (id: number) => Side | undefined): boolean {
@@ -204,7 +204,7 @@ export interface HostOptions {
   /** Bomben-Modus: Spieler pro Team (mit Bots aufgefüllt). Zombie: Bot-Überlebende. */
   bots: number;
   botSkill: number;
-  /** LETZTE SCHICHT: Schichtstufe */
+  /** LAST SHIFT: Schichtstufe */
   tier?: number;
 }
 
@@ -299,7 +299,7 @@ export class FriendsHost implements GameConnection {
     return sim;
   }
 
-  // ---- Feste Plätze (SPERRSTUNDE, LETZTE SCHICHT): wie auf dem Server, siehe seats.ts und crowd.ts
+  // ---- Feste Plätze (CURFEW, LAST SHIFT): wie auf dem Server, siehe seats.ts und crowd.ts
 
   private get crew() {
     return isSeatMode(this.o.mode);
@@ -1026,7 +1026,7 @@ export class FriendsClient implements GameConnection {
       this.lastEcho = echo;
       h.onPong(echo, b.sh.t);
     }
-    // SPERRSTUNDE: Die Abrechnung braucht die Zählwerke; fehlen sie in diesem Paket, kommt das nächste gleich
+    // CURFEW: Die Abrechnung braucht die Zählwerke; fehlen sie in diesem Paket, kommt das nächste gleich
     if (b.res && !this.resultSent && (b.res.mode !== 'curfew' || this.tally)) {
       this.resultSent = true;
       const res: ResultMsg = { result: b.res, you: pid, offline: true, friends: true, saved: false, ...(b.lt?.includes(this.me) && { late: true }) };
@@ -1034,7 +1034,7 @@ export class FriendsClient implements GameConnection {
     }
   }
 
-  /** SPERRSTUNDE: Ruf-Stufe und Werkzeug von diesem Gerät; der Gastgeber gibt sie der Figur */
+  /** CURFEW: Ruf-Stufe und Werkzeug von diesem Gerät; der Gastgeber gibt sie der Figur */
   private tools() {
     if (this.game.mode !== 'curfew') return null;
     const b = nightBook.get();

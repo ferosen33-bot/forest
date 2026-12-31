@@ -13,7 +13,7 @@ const UP = 4; // Fußboden der Obergeschosse
 const ROOM = 3.4; // Raumhöhe oben
 
 export function buildIronworks() {
-  const b = new MapBuilder({ id: 'ironworks', name: 'IRONWORKS', subtitle: 'Industrie- und Hafenareal', mode: 'bomb', theme: 'industrial', half: 64 });
+  const b = new MapBuilder({ id: 'ironworks', name: 'IRONWORKS', subtitle: 'Harbor and Heavy Industry', mode: 'bomb', theme: 'industrial', half: 64 });
   const upper = (x0: number, z0: number, x1: number, z1: number, base: Area['base'] = 'brick', mat: Area['mat'] = 'concrete'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base, roofMat: 'concrete', rise: 2 });
   /** Treppenhaus: Boden unten, Decke auf gleicher Höhe wie in den Obergeschossen */
   const stairwell = (x0: number, z0: number, x1: number, z1: number): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'concrete_dark', base: 'brick', roofMat: 'concrete', rise: 2 });
@@ -84,7 +84,7 @@ export function buildIronworks() {
   b.def.gates = [
     {
       id: 'dock',
-      name: 'Rolltor Halle A',
+      name: 'A Hall Shutter',
       kind: 'roll',
       axis: 'x',
       a0: -49.8,
@@ -329,30 +329,30 @@ export function buildIronworks() {
   b.buyzone(1, -58, 36, -34, 60);
   b.buyzone(2, 30, -60, 58, -40);
   // Obere Orte zuerst (gleiche Grundfläche wie die Wege darunter)
-  b.callout('Leitstand', -58, -54, -50, -26, UP, 3);
-  b.callout('Galerie A', -50, -54, -22, -40, UP, 3);
-  b.callout('Rohrgang', -37, -29, -28.6, -14, UP, 3);
-  b.callout('Werkhalle oben', -40, -14, -16, 3, UP, 3);
-  b.callout('Brücke', -16, -12, 16, -8, UP, 3);
-  b.callout('Stellwerk', 16, -30, 32, 9, UP, 3);
-  b.callout('Hafenbüro', 51, -18, 60, 37, UP, 3);
-  b.callout('Lagerbüro', 34, 37, 60, 50, UP, 3);
-  b.callout('RAVEN-Start', -58, 36, -34, 60);
-  b.callout('AEGIS-Start', 30, -60, 58, -40);
-  b.callout('Laderampe', -58, -26, -48, 36);
-  b.callout('Halle A', -50, -54, -22, -26);
-  b.callout('Gleisfeld', -16, -30, 16, 36);
-  b.callout('Werkhalle', -46, -14, -16, 10);
-  b.callout('AEGIS-Hof', 12, -44, 32, -18);
-  b.callout('Mitte nach B', 16, -2, 32, 12);
+  b.callout('Control Room', -58, -54, -50, -26, UP, 3);
+  b.callout('A Gallery', -50, -54, -22, -40, UP, 3);
+  b.callout('Pipes', -37, -29, -28.6, -14, UP, 3);
+  b.callout('Upper Workshop', -40, -14, -16, 3, UP, 3);
+  b.callout('Bridge', -16, -12, 16, -8, UP, 3);
+  b.callout('Signal Box', 16, -30, 32, 9, UP, 3);
+  b.callout('Harbor Office', 51, -18, 60, 37, UP, 3);
+  b.callout('Storage Office', 34, 37, 60, 50, UP, 3);
+  b.callout('Attacker Spawn', -58, 36, -34, 60);
+  b.callout('Defender Spawn', 30, -60, 58, -40);
+  b.callout('Loading Ramp', -58, -26, -48, 36);
+  b.callout('A Hall', -50, -54, -22, -26);
+  b.callout('Rail Yard', -16, -30, 16, 36);
+  b.callout('Workshop', -46, -14, -16, 10);
+  b.callout('Defender Yard', 12, -44, 32, -18);
+  b.callout('Mid to B', 16, -2, 32, 12);
   b.callout('B', 22, 10, 54, 40);
-  b.callout('Treppenhaus', 34, 40, 60, 54);
-  b.callout('Treppenhaus', 54, -18, 60, 0);
-  b.callout('Treppenhaus', -58, -46, -54, -26);
-  b.callout('Maschinenraum', -22, -36, -16, -28);
-  b.callout('Unterführung', -16, 44, 22, 54);
-  b.callout('Kai', -24, -60, 30, -48);
-  b.callout('Kranhof', 40, -40, 54, 10);
+  b.callout('Stairwell', 34, 40, 60, 54);
+  b.callout('Stairwell', 54, -18, 60, 0);
+  b.callout('Stairwell', -58, -46, -54, -26);
+  b.callout('Engine Room', -22, -36, -16, -28);
+  b.callout('Underpass', -16, 44, 22, 54);
+  b.callout('Docks', -24, -60, 30, -48);
+  b.callout('Crane Yard', 40, -40, 54, 10);
 
   // Kräne als Landmarken
   b.decor('crane', 36, 0, 26, { yaw: 0.3, size: { x: 1, y: 30, z: 1 }, color: 0xd9a21c });

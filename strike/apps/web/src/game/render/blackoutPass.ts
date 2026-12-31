@@ -3,7 +3,7 @@ import { Pass } from 'postprocessing';
 import type { DarkSpot } from './darkPass';
 
 /**
- * SPERRSTUNDE: Stromausfall über der ganzen Karte.
+ * CURFEW: Stromausfall über der ganzen Karte.
  *
  * Das Licht der Karten ist vorberechnet. Statt eines zweiten Satzes Lichtdaten nimmt dieser Durchgang dem fertigen
  * HDR-Bild das Licht wieder weg und schätzt aus dem Rest die Farbe der Oberfläche. Darauf setzt er, was im Dunkeln

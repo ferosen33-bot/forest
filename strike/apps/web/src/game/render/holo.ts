@@ -68,7 +68,7 @@ export function holoTexture(letter: string, panel: boolean): THREE.CanvasTexture
     g.shadowBlur = 0;
     g.font = '600 22px "Chakra Petch", "Segoe UI", sans-serif';
     g.fillStyle = AEGIS;
-    g.fillText(letter === 'H' ? 'LANDEPLATZ' : 'BOMBENPLATZ', S / 2, 58);
+    g.fillText(letter === 'H' ? 'LANDING PAD' : 'BOMB SITE', S / 2, 58);
   }
   // Scanlines
   g.shadowBlur = 0;

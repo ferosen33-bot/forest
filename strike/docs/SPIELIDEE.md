@@ -1,8 +1,8 @@
-# Spielidee: SPERRSTUNDE
+# Spielidee: CURFEW
 
-Der zweite eigene Modus, LETZTE SCHICHT (Wellen auf einer sinkenden Bohrinsel), steht in [`LETZTE_SCHICHT.md`](LETZTE_SCHICHT.md). Die Welt dahinter, ihre zwölf Leute und die Stufen stehen in [`WELT.md`](WELT.md).
+Der zweite eigene Modus, LAST SHIFT (Wellen auf einer sinkenden Bohrinsel), steht in [`LETZTE_SCHICHT.md`](LETZTE_SCHICHT.md). Die Welt dahinter, ihre zwölf Leute und die Stufen stehen in [`WELT.md`](WELT.md).
 
-Stand: 29.12.2026 · **Zweite, deutlich ausgebaute Fassung gegen Bots ist spielbar** (Insel → M → „Sperrstunde (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
+Stand: 29.12.2026 · **Zweite, deutlich ausgebaute Fassung gegen Bots ist spielbar** (Insel → M → „Curfew (neu)“). Was davon schon drin ist, steht unten. Der Name ist ein Arbeitstitel, seine Markenlage ist nicht geprüft.
 
 ## In einem Satz
 
@@ -25,7 +25,7 @@ Vier Dreierteams steigen in dieselbe gesperrte Stadt ein und holen Beute, dann f
 5. **Die Beute sind Skins.** Aus dem Zug bringt man Teile mit, aus denen im Atelier Lacke und Kleidung entstehen. Nichts davon macht stärker.
 6. **Auch allein.** Eigene Suche nur für Einzelspieler; Bots füllen auf und sind immer als Bots gekennzeichnet.
 
-Ranked 5v5 bleibt daneben bestehen. SPERRSTUNDE wäre das, womit das Spiel auffällt.
+Ranked 5v5 bleibt daneben bestehen. CURFEW wäre das, womit das Spiel auffällt.
 
 ## Warum das gerade passt
 
@@ -60,9 +60,9 @@ Verluste zwischen den Nächten und nichts zu kaufen.
 
 ## Mit Freunden
 
-- **Über den Server:** Tor „Sperrstunde“ auf der Insel oder „Spielen“ im Menü. Allein kommt man in eine offene Nacht mit anderen. Mit einer Gruppe
+- **Über den Server:** Tor „Curfew“ auf der Insel oder „Spielen“ im Menü. Allein kommt man in eine offene Nacht mit anderen. Mit einer Gruppe
   landet ihr im selben Trupp, ab dem vierten im nächsten. „Nur meine Gruppe“ schließt die Nacht für Fremde.
-- **Im Tester ohne Server:** „Mit Freunden“ → Modus Sperrstunde. Bis zu sechs Leute, das Spiel rechnet im Browser des Gastgebers.
+- **Im Tester ohne Server:** „Mit Freunden“ → Modus Curfew. Bis zu sechs Leute, das Spiel rechnet im Browser des Gastgebers.
 - Die Vorbereitung wartet, bis alle geladen haben, höchstens 75 Sekunden. Bricht jemand ab, vertritt ihn ein Bot, bis er zurück ist.
 - Nach dem Ergebnis sagt jeder „Noch eine Nacht“; es geht weiter, sobald alle wollen oder die Zeit um ist. Alle spielen dieselbe Lage der Nacht.
 - Ruf, Aufträge und Vitrine: mit Konto oder als Gast auf dem Server, im Tester auf dem eigenen Gerät. Beides wird nicht vermischt.

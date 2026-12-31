@@ -13,33 +13,33 @@ export type ModeId = 'competitive' | 'casual' | 'zombie' | 'practice' | 'deathma
 export const isFragMode = (m: string | undefined): m is 'deathmatch' | 'armsrace' => m === 'deathmatch' || m === 'armsrace';
 export const MODE_NAMES: Record<ModeId, string> = {
   competitive: 'Ranked 5v5',
-  casual: '5v5 Bombe',
+  casual: 'Unranked 5v5',
   zombie: 'Zombie Escape',
   practice: 'Training',
   deathmatch: 'Deathmatch',
-  armsrace: 'Wettrüsten',
-  hub: 'Basis',
-  curfew: 'Sperrstunde',
-  shift: 'Letzte Schicht',
+  armsrace: 'Arms Race',
+  hub: 'Signal Bay',
+  curfew: 'Curfew',
+  shift: 'Last Shift',
 };
 export type Team = 0 | 1 | 2;
 
 /** Gesten auf der Basis */
 export const EMOTES = ['wave', 'dance', 'cheer', 'fold', 'yes', 'no'] as const;
 export type EmoteId = (typeof EMOTES)[number];
-export const EMOTE_NAMES: Record<EmoteId, string> = { wave: 'Winken', dance: 'Tanzen', cheer: 'Jubeln', fold: 'Arme verschränken', yes: 'Ja', no: 'Nein' };
+export const EMOTE_NAMES: Record<EmoteId, string> = { wave: 'Wave', dance: 'Dance', cheer: 'Cheer', fold: 'Cross Arms', yes: 'Yes', no: 'Nope' };
 /** So lange dauert eine Geste (s); 0 = bis man weiterläuft */
 export const EMOTE_TIME: Record<EmoteId, number> = { wave: 2.8, dance: 0, cheer: 3, fold: 0, yes: 2, no: 2.4 };
 
 export const TEAM_NAMES: Record<'bomb' | 'zombie', Record<1 | 2, string>> = {
-  bomb: { 1: 'RAVEN', 2: 'AEGIS' },
-  zombie: { 1: 'ÜBERLEBENDE', 2: 'INFIZIERTE' },
+  bomb: { 1: 'KRAWALL', 2: 'DEAD AIR' },
+  zombie: { 1: 'SURVIVORS', 2: 'INFECTED' },
 };
 /** Namen der beiden Seiten in einem Modus */
 export const teamNames = (mode: ModeId) => (mode === 'curfew' ? CURFEW_TEAMS : mode === 'shift' ? SHIFT_TEAMS : mode === 'zombie' ? TEAM_NAMES.zombie : TEAM_NAMES.bomb);
-const SHIFT_TEAMS: Record<1 | 2, string> = { 1: 'LETZTE SCHICHT', 2: 'DIE FLUT' };
-const CURFEW_TEAMS: Record<1 | 2, string> = { 1: 'EINSTEIGER', 2: 'INFIZIERTE' };
-export const TEAM_ROLE: Record<1 | 2, string> = { 1: 'Angreifer', 2: 'Verteidiger' };
+const SHIFT_TEAMS: Record<1 | 2, string> = { 1: 'LAST SHIFT', 2: 'THE TIDE' };
+const CURFEW_TEAMS: Record<1 | 2, string> = { 1: 'CREWS', 2: 'INFECTED' };
+export const TEAM_ROLE: Record<1 | 2, string> = { 1: 'Attackers', 2: 'Defenders' };
 
 export type Phase = 'warmup' | 'freeze' | 'live' | 'planted' | 'roundend' | 'halftime' | 'matchend' | 'countdown' | 'practice';
 
@@ -59,7 +59,7 @@ export interface RoundInfo {
   buyTimeLeft?: number;
   /** In dieser Runde gekauft und noch unbenutzt: kann in der Kaufzeit zurückgegeben werden */
   refund?: string[];
-  /** So viele Mitspieler laden noch: Die Vorbereitung wartet auf sie (SPERRSTUNDE, LETZTE SCHICHT) */
+  /** So viele Mitspieler laden noch: Die Vorbereitung wartet auf sie (CURFEW, LAST SHIFT) */
   wait?: number;
   winner?: Team;
   reason?: string;
@@ -72,7 +72,7 @@ export interface RoundInfo {
   /** Team, das mit der nächsten gewonnenen Runde das Match gewinnt (beide = 3) */
   matchPoint?: 1 | 2 | 3;
   mvp?: number;
-  /** Deathmatch/Wettrüsten: Ziel (Abschüsse bzw. Stufen), eigene Stufe, Führender */
+  /** Deathmatch/Arms Race: Ziel (Abschüsse bzw. Stufen), eigene Stufe, Führender */
   frag?: { limit: number; level?: number; lead?: number; leadLevel?: number };
   /** Zombie Escape: Lage und persönliche Fähigkeiten des Empfängers */
   ze?: {
@@ -87,9 +87,9 @@ export interface RoundInfo {
     /** nur für Zombies: Sekunden bis Ende der Erwachens-/Verwandlungsstarre */
     awaken?: number;
   };
-  /** SPERRSTUNDE: Lage und Stand des Empfängers (sim/curfew.ts) */
+  /** CURFEW: Lage und Stand des Empfängers (sim/curfew.ts) */
   cf?: CurfewInfo;
-  /** LETZTE SCHICHT: Lage und Stand des Empfängers (sim/shift.ts) */
+  /** LAST SHIFT: Lage und Stand des Empfängers (sim/shift.ts) */
   sf?: ShiftInfo;
 }
 
@@ -257,9 +257,9 @@ export interface Snapshot {
   ct?: number[];
   /** Ereignisse der Fluchtroute, die in dieser Runde begonnen haben; fehlt = keine */
   fx?: ZeFx[];
-  /** SPERRSTUNDE: Abschnitt, Behälter, Beutel, Zug (sim/curfew.ts) */
+  /** CURFEW: Abschnitt, Behälter, Beutel, Zug (sim/curfew.ts) */
   cf?: CurfewSnap;
-  /** LETZTE SCHICHT: Meer, Geschosse, Pfützen, Fangarme (sim/shift.ts) */
+  /** LAST SHIFT: Meer, Geschosse, Pfützen, Fangarme (sim/shift.ts) */
   sf?: ShiftSnap;
   r: RoundInfo;
 }
@@ -350,12 +350,12 @@ export type SimEvent =
   | { e: 'buy'; p: number; item: string; ok: boolean; reason?: string }
   | { e: 'tgt'; i: number; d: number; r: HitRegion; dist: number }
   | { e: 'infect'; v: number; a: number }
-  /** SPERRSTUNDE: Beute genommen (p) · Fang (a hat v erwischt, n Kopfgeld) · wieder Mensch · Ereignis beginnt (s 0) oder endet */
+  /** CURFEW: Beute genommen (p) · Fang (a hat v erwischt, n Kopfgeld) · wieder Mensch · Ereignis beginnt (s 0) oder endet */
   | { e: 'loot'; p: number; i: number[]; k: UseKind | 7; s?: 1; x: number; y: number; z: number }
   | { e: 'catch'; a: number; v: number; n: number }
   | { e: 'reborn'; v: number }
   | { e: 'act'; k: ActId; s: 0 | 1 | 2; x: number; y: number; z: number; q?: number; p?: number }
-  /** LETZTE SCHICHT: sichtbare Wirkung an a (und b), Größe r, ausgelöst von Spieler p */
+  /** LAST SHIFT: sichtbare Wirkung an a (und b), Größe r, ausgelöst von Spieler p */
   | { e: 'fx'; k: FxKind; a: [number, number, number]; b?: [number, number, number]; r?: number; p?: number }
   | { e: 'door'; id: string; open: boolean }
   /** Scheibe i springt (1) oder bricht (2), getroffen bei x/y/z aus Richtung d */
@@ -430,7 +430,7 @@ export type SoundId =
   | 'breaker'
   | 'mist'
   | 'alarm'
-  // SPERRSTUNDE
+  // CURFEW
   | 'drill'
   | 'vault'
   | 'loot'
@@ -480,7 +480,7 @@ export interface RosterEntry {
   /** Handschuhe und Kleidung aus Kisten (Gegenstand-IDs) */
   gl?: string;
   of?: string;
-  /** SPERRSTUNDE: Trupp (0–3), auch wenn der Spieler inzwischen infiziert ist */
+  /** CURFEW: Trupp (0–3), auch wenn der Spieler inzwischen infiziert ist */
   sq?: number;
   /** Aussehen im Team (0 … TEAM_LOOKS − 1); fehlt in älteren Aufzeichnungen */
   lk?: number;
@@ -538,12 +538,12 @@ export interface MatchResult {
     /** Abschüsse je Waffe */
     guns?: Record<string, number>;
   }[];
-  /** SPERRSTUNDE: Beute je Trupp und Spieler */
+  /** CURFEW: Beute je Trupp und Spieler */
   curfew?: CurfewResult;
-  /** LETZTE SCHICHT: Ende des Laufs */
+  /** LAST SHIFT: Ende des Laufs */
   shift?: ShiftResult;
 }
-/** Hat dieser Spieler gewonnen? In der SPERRSTUNDE gewinnt ein Trupp, sonst eine Seite */
+/** Hat dieser Spieler gewonnen? In CURFEW gewinnt ein Trupp, sonst eine Seite */
 export const matchWon = (r: Pick<MatchResult, 'winner' | 'curfew'>, p: { id: number; team: Team } | undefined): boolean =>
   !p ? false : r.curfew ? r.curfew.win >= 0 && r.curfew.players.some((x) => x[0] === p.id && x[1] === r.curfew!.win) : r.winner !== 0 && r.winner === p.team;
 
@@ -646,9 +646,9 @@ export const MSG = {
   HUB: 'hb',
   /** Client → Server: Karte ist geladen, es kann losgehen (die Vorbereitung wartet darauf, siehe sim/crowd.ts) */
   READY: 'rd',
-  /** LETZTE SCHICHT, Client → Server: ShiftWish (Karte, Stimme oder bereit) */
+  /** LAST SHIFT, Client → Server: ShiftWish (Karte, Stimme oder bereit) */
   SHIFT: 'sw',
-  /** SPERRSTUNDE, Server → Client: NightTally des Empfängers, wenn sie sich geändert haben (Fortschritt der Aufträge) */
+  /** CURFEW, Server → Client: NightTally des Empfängers, wenn sie sich geändert haben (Fortschritt der Aufträge) */
   TALLY: 'ty',
   /** Nach dem Ergebnis: Client → Server AgainWish, Server → Client AgainState (sim/crowd.ts) */
   AGAIN: 'ag',

@@ -81,4 +81,4 @@ export function greet(who: string): string {
 }
 export const speaking = () => now;
 export const useSpeech = () => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), speaking);
-export const speakerName = (who: string) => PERSON[who]?.name ?? 'RAUSCHEN';
+export const speakerName = (who: string) => PERSON[who]?.name ?? 'STATIC';

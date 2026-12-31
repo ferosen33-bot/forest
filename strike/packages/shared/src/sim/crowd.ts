@@ -31,9 +31,9 @@ export interface AgainState {
   n: number;
   of: number;
   left: number;
-  /** SPERRSTUNDE: Lage der nächsten Nacht (NIGHTS) */
+  /** CURFEW: Lage der nächsten Nacht (NIGHTS) */
   night?: number;
-  /** LETZTE SCHICHT: Stufe der nächsten Schicht; wählt, wer am längsten hier ist (`lead`: Name, `me`: der Empfänger selbst) */
+  /** LAST SHIFT: Stufe der nächsten Schicht; wählt, wer am längsten hier ist (`lead`: Name, `me`: der Empfänger selbst) */
   tier?: number;
   lead?: string;
   me?: boolean;

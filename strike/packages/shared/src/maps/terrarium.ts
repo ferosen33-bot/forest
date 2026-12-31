@@ -25,7 +25,7 @@ export const domeHeight = (d: number, D: { r: number; y: number; h: number } = D
 };
 
 export function buildTerrarium() {
-  const b = new MapBuilder({ id: 'terrarium', name: 'TERRARIUM', subtitle: 'Regenwald unter Glas', mode: 'bomb', theme: 'garden', half: 64 });
+  const b = new MapBuilder({ id: 'terrarium', name: 'TERRARIUM', subtitle: 'Rainforest Under Glass', mode: 'bomb', theme: 'garden', half: 64 });
   const upper = (x0: number, z0: number, x1: number, z1: number, room: RoomStyle, mat: Area['mat'] = 'terrazzo'): Area => ({ x0, z0, x1, z1, y: UP, roof: ROOM, mat, base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, room });
   const stairwell = (x0: number, z0: number, x1: number, z1: number, room: RoomStyle): Area => ({ x0, z0, x1, z1, roof: UP + ROOM, mat: 'terrazzo', base: 'plaster_white', roofMat: 'plaster_white', rise: 1.5, room });
   const hall = (x0: number, z0: number, x1: number, z1: number, roof: number, room?: RoomStyle, cap = 1.2, mat: Area['mat'] = room ? 'terrazzo' : 'tile'): Area => ({ x0, z0, x1, z1, roof, mat, base: 'plaster_white', roofMat: 'plaster_white', cap, rise: 1.5, room });
@@ -469,7 +469,7 @@ export function buildTerrarium() {
 
   (b.def.mists ??= []).push({
     id: 'dome',
-    name: 'Bewässerung',
+    name: 'Irrigation',
     nozzles: [[-12.6, 0.1, 6.6], [12, 0.1, -2.2], [-11.4, 0.1, -7.4], [7.4, 0.1, 12]].map(([x, y, z]): Vec3 => ({ x, y, z })),
     switches: [
       { pos: { x: 3.9, y: 1.2, z: 17.85 }, yaw: Math.PI },
@@ -504,39 +504,39 @@ export function buildTerrarium() {
   }
 
   // Obere Orte zuerst
-  b.callout('Ausstellung', 10, 18, 20, 44, UP, 3);
-  b.callout('Labor', 10, -46, 20, -18, UP, 3);
-  b.callout('Übergang West', -28, -12, -22, -4, UP, 3);
-  b.callout('Übergang Ost', 22, -12, 26, -4, UP, 3);
-  b.callout('Baumwipfelpfad', -22, -18, 22, 18, UP, 3);
-  b.callout('Rohrsteg', -31, -28, -28, -4, UP, 3);
-  b.callout('Leitstand', -36, -38, -12, -28, UP, 3);
-  b.callout('Galerie', 26, -34, 30, -4, UP, 3);
-  b.callout('Bahnhof', -16, 44, 16, 62);
-  b.callout('Zentrale', -18, -62, 18, -46);
-  b.callout('Vorplatz', -10, 30, 14, 44);
-  b.callout('Foyer', -10, 18, 10, 30);
-  b.callout('Palmenhaus', -38, 20, -10, 30);
-  b.callout('Wüstenhaus', 10, 14, 42, 28, 0, 4);
-  b.callout('Pumpenraum', -36, -38, -12, -28, 0, 4);
-  b.callout('Kühlgang', 16, -34, 26, -24, 0, 4);
-  b.callout('Höhle', -1.6, -5, 5.6, 5, 0, 3);
-  b.callout('Wasserfall', -6, 5, 6, 10, 0, 3);
-  b.callout('Schleuse West', -28, -12, -22, -4, 0, 3);
-  b.callout('Schleuse Ost', 22, -12, 26, -4, 0, 3);
-  b.callout('Regenwald', -22, -18, 22, 18);
+  b.callout('Exhibition', 10, 18, 20, 44, UP, 3);
+  b.callout('Lab', 10, -46, 20, -18, UP, 3);
+  b.callout('West Crossing', -28, -12, -22, -4, UP, 3);
+  b.callout('East Crossing', 22, -12, 26, -4, UP, 3);
+  b.callout('Canopy Walk', -22, -18, 22, 18, UP, 3);
+  b.callout('Pipe Walk', -31, -28, -28, -4, UP, 3);
+  b.callout('Control Room', -36, -38, -12, -28, UP, 3);
+  b.callout('Gallery', 26, -34, 30, -4, UP, 3);
+  b.callout('Station', -16, 44, 16, 62);
+  b.callout('Central', -18, -62, 18, -46);
+  b.callout('Forecourt', -10, 30, 14, 44);
+  b.callout('Lobby', -10, 18, 10, 30);
+  b.callout('Palm House', -38, 20, -10, 30);
+  b.callout('Desert House', 10, 14, 42, 28, 0, 4);
+  b.callout('Pump Room', -36, -38, -12, -28, 0, 4);
+  b.callout('Cold Storage', 16, -34, 26, -24, 0, 4);
+  b.callout('Cave', -1.6, -5, 5.6, 5, 0, 3);
+  b.callout('Waterfall', -6, 5, 6, 10, 0, 3);
+  b.callout('West Airlock', -28, -12, -22, -4, 0, 3);
+  b.callout('East Airlock', 22, -12, 26, -4, 0, 3);
+  b.callout('Rainforest', -22, -18, 22, 18);
   b.callout('Café', -38, 4, -22, 12);
-  b.callout('Westweg', -52, 48, -16, 58);
+  b.callout('West Path', -52, 48, -16, 58);
   b.callout('Promenade', -52, 2, -38, 48);
-  b.callout('Wasserwerk', -56, -28, -28, 2);
-  b.callout('Samenarchiv', 16, 48, 40, 56);
-  b.callout('Keimhalle', 40, 24, 52, 56);
-  b.callout('Lichtgang', 42, -4, 52, 24);
-  b.callout('Hydrokultur', 26, -34, 56, -4);
-  b.callout('Nordschleuse', -6, -30, 6, -18);
-  b.callout('Innenhof', -12, -46, 16, -30);
-  b.callout('Nordweg', -48, -58, -18, -28);
-  b.callout('Anlieferung', 18, -58, 50, -34);
+  b.callout('Waterworks', -56, -28, -28, 2);
+  b.callout('Seed Vault', 16, 48, 40, 56);
+  b.callout('Nursery', 40, 24, 52, 56);
+  b.callout('Skylight', 42, -4, 52, 24);
+  b.callout('Hydroponics', 26, -34, 56, -4);
+  b.callout('North Airlock', -6, -30, 6, -18);
+  b.callout('Courtyard', -12, -46, 16, -30);
+  b.callout('North Path', -48, -58, -18, -28);
+  b.callout('Delivery', 18, -58, 50, -34);
 
   b.streetFurniture(['trashcan', 'utility_box']);
   // Spinde und Regale nur in der Keimhalle

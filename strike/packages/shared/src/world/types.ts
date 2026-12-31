@@ -646,7 +646,7 @@ export interface HubDef {
   course: { name: string; gates: Zone[] };
 }
 
-/** SPERRSTUNDE auf einer vorhandenen Karte (Pläne: sim/curfew.ts) */
+/** CURFEW auf einer vorhandenen Karte (Pläne: sim/curfew.ts) */
 export interface CurfewDef {
   /** Einstiege der vier Trupps */
   entries: { name: string; at: SpawnPoint[] }[];
@@ -724,7 +724,7 @@ export interface ClimbPoint {
   /** 0 Kellerdeck, 1 Hauptdeck */
   deck: 0 | 1;
 }
-/** LETZTE SCHICHT auf der Bohrinsel (Regeln: sim/shift.ts, sim/modes/ShiftMode.ts) */
+/** LAST SHIFT auf der Bohrinsel (Regeln: sim/shift.ts, sim/modes/ShiftMode.ts) */
 export interface RigDef {
   /** Meeresspiegel zu Beginn */
   sea: number;

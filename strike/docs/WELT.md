@@ -1,15 +1,22 @@
 # SIGNAL BAY: Welt, Leute und Stufen
 
-Stand: 30.12.2026. Was davon geprüft ist, steht in [PROGRESS.md](PROGRESS.md).
+Stand: 31.12.2026. Was davon geprüft ist, steht in [PROGRESS.md](PROGRESS.md).
 
 ## Die Geschichte in fünf Sätzen
 
 Vor elf Jahren ging das Netz aus, überall, an einem Dienstag: der **Stille Tag**. Auf einer kleinen Insel lief ein alter Sender
-weiter, weil ihn niemand abgeschaltet hat. **RAVEN** will, dass das Signal allen gehört, **AEGIS** will Ordnung darin. Statt die
-Insel zu zerlegen, gibt es **die Abmachung**: Gestritten wird draußen, in Runden, und wer gewinnt, bestimmt das Programm.
-Angesagt wird alles von **RAUSCHEN** auf 88,8, der Sendeautomatik, die seit elf Jahren ohne Aufsicht läuft.
+weiter, weil ihn niemand abgeschaltet hat. **KRAWALL** (Angriff, Orange, Zeichen: eine wilde Welle) will, dass das Signal allen gehört
+und laut ist. **DEAD AIR** (Verteidigung, Cyan, Zeichen: eine flache Linie; im Funk heißt so die Stille auf Sendung) will Ruhe im Äther. Statt die
+Insel zu zerlegen, gibt es **THE DEAL**: Gestritten wird draußen, in Runden, und wer gewinnt, bestimmt das Programm.
+Angesagt wird alles von **STATIC** auf 88,8, der Sendeautomatik, die seit elf Jahren ohne Aufsicht läuft.
 
 Text und Zahlen stehen in `packages/shared/src/cast.ts` (Leute) und `packages/shared/src/dossier.ts` (Rechenregeln).
+
+## Namen
+
+Eigennamen sind überwiegend englisch, mit etwas Deutsch dazwischen (KRAWALL, BOLLWERK, KUTTER, der Stille Tag). Erklärungen, Aufträge und
+Gespräche bleiben deutsch. Im Quelltext heißen die Seiten weiter `raven` (1) und `aegis` (2) und die Leute wie früher (`kamin`, `wespe` …),
+damit gespeicherte Stände und Aufzeichnungen gültig bleiben. Beide Zeichen stehen als Linienzug in `apps/web/src/game/render/teamSign.ts`.
 
 ## Die zwölf Leute
 
@@ -17,17 +24,17 @@ Jede der zwölf Spielfiguren ist eine Person mit Namen, Eigenheiten und einer Ge
 
 | Name | Seite | Aufgabe | Aufträge ab Stufe |
 | --- | --- | --- | --- |
-| ANTENNE | RAVEN | Piratenfunk | 1 |
-| WESPE | RAVEN | Zuerst durch die Tür | 1 |
-| ELSTER | RAVEN | Kisten, Fracht, Fundsachen | 3 |
-| KAMIN | RAVEN | Rauch und Feuer | 6 |
-| UHU | AEGIS | Nachtwache | 1 |
-| AMBOSS | AEGIS | Waffenmeister | 1 |
-| PRISMA | AEGIS | Auswertung | 8 |
-| BOLLWERK | AEGIS | Mauer. Beruflich. | 12 |
+| REVERB | KRAWALL | Piratenfunk | 1 |
+| JITTER | KRAWALL | Zuerst durch die Tür | 1 |
+| MAGPIE | KRAWALL | Kisten, Fracht, Fundsachen | 3 |
+| SOOT | KRAWALL | Rauch und Feuer | 6 |
+| NIGHTJAR | DEAD AIR | Nachtwache | 1 |
+| ANVIL | DEAD AIR | Waffenmeister | 1 |
+| PRISM | DEAD AIR | Auswertung | 8 |
+| BOLLWERK | DEAD AIR | Mauer. Beruflich. | 12 |
 | KUTTER | frei | Fähre nach BLACKTIDE | 3 |
 | HYDRANT | frei | Feuerwehr, Restbestand | 4 |
-| POLAR | frei | Wirt der Hafenbar | 1 |
+| POLAR | frei | Wirt der Harbor Bar | 1 |
 | RUNE | frei | Atelier und Bemalung | 10 |
 
 - Sie **stehen auf der Insel** an ihren Plätzen (`maps/hub.ts`), drehen sich um, grüßen und haben Aufträge (Sprechblase mit „!“).
@@ -51,12 +58,12 @@ Eine Akte für alle Modi. Nichts davon ist käuflich, nichts verfällt, nichts m
 - Von Stufe *n* zur nächsten: 450 + 75 × (*n* − 1), höchstens 3.000. Kurzbesuche unter 45 Sekunden zählen nirgends.
 - **Jede Stufe bringt etwas**: eine Kistenmarke, alle fünf Stufen zwei und 10 Splitter. Dazu 13 Titel, 12 Kartenbilder und vier
   Lackierungen (Stufe 10, 25, 50, 100).
-- **Waffenstufen**: 25 / 75 / 175 / 350 / 700 Abschüsse mit derselben Waffe (Bekannt, Vertraut, Geübt, Verwachsen, Meister). „Meister“
-  schaltet den Meisterschliff für genau diese Waffe frei.
+- **Waffenstufen**: 25 / 75 / 175 / 350 / 700 Abschüsse mit derselben Waffe (@@). „Master“
+  schaltet den Master Cut für genau diese Waffe frei.
 
 ## Wo man es sieht
 
-- **Personalakte** (Stufen, Leute, Waffen) im Menü und auf der Insel, **Spielerkarte** mit Bild, Titel und Stufe
+- **Dossier** (Stufen, Leute, Waffen) im Menü und auf der Insel, **Spielerkarte** mit Bild, Titel und Stufe
 - **Abrechnung** nach jedem Match, Posten für Posten, mit Aufträgen, Waffen und Stufenaufstieg
 - Einblendung am Fadenkreuz bei Abschüssen, Karte des Gegners in der Wiederholung
 - **Ladebildschirm** mit Bild des Ortes, seiner Geschichte, einem Funkspruch und einem Tipp
@@ -70,7 +77,7 @@ Eine Akte für alle Modi. Nichts davon ist käuflich, nichts verfällt, nichts m
 
 ## Stimmen und Bilder
 
-- RAUSCHEN und die zwölf Leute sprechen mit **künstlichen Stimmen** (Piper, Stimmen Thorsten und Kerstin, CC0), nachbearbeitet mit
+- STATIC und die zwölf Leute sprechen mit **künstlichen Stimmen** (Piper, Stimmen Thorsten und Kerstin, CC0), nachbearbeitet mit
   Funkklang. Untertitel stehen immer dabei.
 - Porträts und Kartenbilder sind **Aufnahmen aus dem Spiel selbst**, keine Zeichnungen und keine Bilder aus dem Netz.
 - Abschaltbar in den Einstellungen: die Radiostimme und die Einblendung der Erfahrung am Fadenkreuz.
