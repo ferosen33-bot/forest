@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash32, type HubPiece } from '@strike/shared';
+import { hash32, LANTERN_ARM, LANTERN_DROP, type HubPiece } from '@strike/shared';
 import type { Col, PlaceKit } from '../placeKit';
 import type { Ink } from '../hubInk';
 import { LOW_MATS, type LowMat } from './lowtideMats';
@@ -214,15 +214,6 @@ const lantern: Build = (c, p) => {
   c.k.tube('metal_dark', [V(lx, y - 0.22, lz), V(lx + 0.1, y - 0.03, lz), V(lx + 0.2, y + 0.02, lz), V(LANTERN_ARM, y - 0.02, lz * 0.5), V(LANTERN_ARM, y - 0.07, 0)], 0.009, 0x4a4038, 12, 6);
   bulb(c, LANTERN_ARM, h - LANTERN_DROP + 0.19, 0, 0.034, 0.95);
 };
-/** Lage der Lampe am Arm: seitlich und unter der Pfostenspitze */
-const LANTERN_ARM = 0.27,
-  LANTERN_DROP = 0.64;
-/** Ort der Lampe an einer Laterne in Weltkoordinaten (Modell in nature.ts) */
-export const lampSpot = (p: { pos: { x: number; y: number; z: number }; yaw: number; size?: { y: number } }) => ({
-  x: p.pos.x + Math.cos(p.yaw) * LANTERN_ARM,
-  y: p.pos.y + p.size!.y - LANTERN_DROP,
-  z: p.pos.z - Math.sin(p.yaw) * LANTERN_ARM,
-});
 
 const waymark: Build = (c, p) => {
   const s = seedOf(p),

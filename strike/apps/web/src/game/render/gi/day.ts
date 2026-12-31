@@ -1,6 +1,7 @@
+import type { Zone } from '@strike/shared';
 import { sunAt, type V3 } from '../island/dayCycle';
 import { decodeCompact, fullLight, isCompact, type Light } from './compact';
-import { decodePlanes, fromFile, GI_SOLID_W, type GiData, type GiFile } from './format';
+import { decodePlanes, fromFile, GI_CELL, GI_SOLID_W, type GiData, type GiFile } from './format';
 
 /**
  * Indirektes Licht über den ganzen Tag. Gerechnet sind sieben Anteile, jeder für Licht der Stärke 1 (tools/gi/bake.ts):
@@ -48,7 +49,8 @@ export class DayParts {
   private parts = new Map<DayPart, Part>();
   readonly data: GiData;
 
-  constructor(f: GiFile) {
+  /** `town`: Fläche (m), auf der die übliche Helligkeit im Freien gemessen wird; ohne Angabe das ganze Raster */
+  constructor(f: GiFile, town?: Zone) {
     let grid: Grid | null = null;
     for (const k of DAY_PARTS) {
       const text = k === 'sky' ? f.data : f.parts?.[k];
@@ -62,7 +64,7 @@ export class DayParts {
       }
       grid ??= g;
       if (g.hash !== grid.hash || g.nx !== grid.nx || g.nz !== grid.nz) throw new Error(`Lichtanteil ${k} passt nicht zu den anderen`);
-      this.parts.set(k, { ...l, open: openOf(g, l) });
+      this.parts.set(k, { ...l, open: openOf(g, l, town) });
     }
     const { nx, ny, nz, min, hash, valid } = grid!,
       n = nx * ny * nz,
@@ -122,10 +124,15 @@ export class DayParts {
 }
 
 /** Mittlere Farbe des hellsten Fünftels der Punkte in Augenhöhe */
-function openOf(g: Grid, l: Light): V3 {
+function openOf(g: Grid, l: Light, town?: Zone): V3 {
   const list: { l: number; c: V3 }[] = [];
   for (let i = g.nx * g.nz; i < 2 * g.nx * g.nz; i++) {
     if (!g.valid[i]) continue;
+    if (town) {
+      const x = g.min[0] + ((i % g.nx) + 0.5) * GI_CELL,
+        z = g.min[2] + ((Math.floor(i / g.nx) % g.nz) + 0.5) * GI_CELL;
+      if (x < town.min.x || z < town.min.z || x > town.max.x || z > town.max.z) continue;
+    }
     const c = [0, 1, 2].map((k) => l.e[k][i]) as V3;
     list.push({ l: c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, c });
   }

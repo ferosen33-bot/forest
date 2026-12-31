@@ -9,9 +9,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { getMap, MAPS } from '../../packages/shared/src/index';
-import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, giHash, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
+import { decodeGi, fromFile, GI_CELL_Y, GI_SOLID_W, giEval, giFloors, giHash, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
 import { encodeTable, packRatio, TILE, TILE_FRONT, TILE_LAYER, TILE_NEAR, TILE_PITCH, TILE_SLOTS, TILE_TEX, tileDim, tileSlot, TILES_PER_LAYER, type TileTable } from '../../apps/web/src/game/render/gi/tiles';
-import { buildScene, ROOT, Tracer, type Scene } from './scene';
+import { buildScene, gridAt, ROOT, Tracer, type Scene } from './scene';
 
 const RAYS = Number(process.env.GI_TILE_RAYS ?? 64);
 /** Mindesthelligkeit der Flächen im Verhältnis zur Mindesthelligkeit des Volumens: Ecken dürfen etwas dunkler werden */
@@ -46,9 +46,11 @@ export function planesOf(s: Scene): Plane[] {
 }
 
 /** Einstrahlung laut Volumen, Punkt für Punkt wie im Shader (giFetch + giIrradiance) */
+const G = [0, 0, 0];
 function volumeAt(g: GiData, x: number, y: number, z: number, n: readonly number[], out: Float64Array) {
-  const cl = (v: number, m: number) => Math.min(m - 0.5, Math.max(0.5, v)) - 0.5;
-  const gx = cl((x + n[0] * 0.65 - g.min[0]) / GI_CELL, g.nx), gy = cl((y + n[1] * 0.65 - g.min[1]) / GI_CELL_Y, g.ny), gz = cl((z + n[2] * 0.65 - g.min[2]) / GI_CELL, g.nz);
+  const cl = (v: number, m: number) => Math.min(m - 1, Math.max(0, v));
+  gridAt(g, x + n[0] * 0.65, y + n[1] * 0.65, z + n[2] * 0.65, G);
+  const gx = cl(G[0], g.nx), gy = cl(G[1], g.ny), gz = cl(G[2], g.nz);
   const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz);
   let W = 0;
   const e = [0, 0, 0], d = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -91,8 +93,7 @@ function gather(s: Scene, tr: Tracer, g: GiData, p: readonly number[], axis: num
     d[va] = Math.sin(a) * sr;
     if (tr.cast(o[0], o[1], o[2], d[0], d[1], d[2], 400, false)) {
       const m = tr.hit * 3, t = tr.t;
-      hn[0] = hn[1] = hn[2] = 0;
-      hn[tr.axis] = tr.sign;
+      hn[0] = tr.n[0]; hn[1] = tr.n[1]; hn[2] = tr.n[2];
       const hx = o[0] + d[0] * t + hn[0] * 0.01, hy = o[1] + d[1] * t + hn[1] * 0.01, hz = o[2] + d[2] * t + hn[2] * 0.01;
       let sun = Math.max(0, hn[0] * sx + hn[1] * sy + hn[2] * sz);
       if (sun > 0 && tr.cast(hx, hy, hz, sx, sy, sz, 400, true)) sun = 0;
@@ -258,6 +259,7 @@ export async function bakeTiles(id: string, pool: Worker[]): Promise<void> {
   const t0 = Date.now(), file = `${ROOT}gi/${id}.json`;
   const json = JSON.parse(readFileSync(file, 'utf8')) as GiFile;
   const g = decodeGi(fromFile(json)), map = getMap(id);
+  g.floor = giFloors(map);
   if (g.hash !== giHash(map)) throw new Error(`${id}: Lichtvolumen veraltet, zuerst tools/gi/bake.ts`);
   const s = buildScene(map, map.hub && 'sky'), planes = planesOf(s);
   const done: Baked[] = new Array(planes.length);
@@ -345,6 +347,7 @@ if (isMainThread && process.argv[1]?.endsWith('tiles.ts')) {
         s = buildScene(getMap(m.id), getMap(m.id).hub && 'sky');
         tr = new Tracer(s);
         g = decodeGi(fromFile(JSON.parse(readFileSync(`${ROOT}gi/${m.id}.json`, 'utf8')) as GiFile));
+        g.floor = giFloors(getMap(m.id));
         planes = planesOf(s);
         floor = floorOf(g);
         id = m.id;

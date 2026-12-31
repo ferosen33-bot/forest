@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { getMap, type HubStation } from '@strike/shared';
+import { getMap, worldBounds, type HubStation } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { Button } from '../common';
@@ -77,7 +77,7 @@ function IslandMap({ game, stations }: { game: Game; stations: HubStation[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const dots = useRef<HTMLCanvasElement>(null);
   const map = getMap('hub');
-  const { min, max } = map.bounds;
+  const { min, max } = worldBounds(map);
   const w = max.x - min.x,
     h = max.z - min.z;
   useEffect(() => {
@@ -128,13 +128,21 @@ function IslandMap({ game, stations }: { game: Game; stations: HubStation[] }) {
     return () => cancelAnimationFrame(raf);
   }, [game, min.x, min.z, w]);
   return (
-    <div className="hub-map">
+    <div className="hub-map" style={{ ['--ratio' as string]: w / h }}>
       <canvas ref={ref} />
+      {map.hub!.spots.map((s) => (
+        <button key={s.id} className="hub-pin spot" style={{ left: `${((s.arrive.pos.x - min.x) / w) * 100}%`, top: `${((s.arrive.pos.z - min.z) / h) * 100}%` }} onClick={() => game.travel(s.id)} title={s.hint.de} data-testid={`travel-${s.id}`}>
+          <i />
+          <span>{s.name}</span>
+        </button>
+      ))}
       {stations.map((s) => {
         const x = ((s.pos.x - min.x) / w) * 100,
           y = ((s.pos.z - min.z) / h) * 100;
-        // Am Rand stehen die Namen neben der Karte, in den engen Reihen oben schräg darüber
-        const side = y < 18 && Math.abs(x - 50) > 15 ? 'up' : x > 88 ? 'right' : x > 60 ? 'left' : x < 12 ? 'left' : '';
+        // Seite nach der Lage in der Stadt: Am Rand stehen die Namen neben der Karte, in den engen Reihen oben schräg darüber
+        const u = (s.pos.x - map.bounds.min.x) / (map.bounds.max.x - map.bounds.min.x),
+          v = (s.pos.z - map.bounds.min.z) / (map.bounds.max.z - map.bounds.min.z);
+        const side = v < 0.18 && Math.abs(u - 0.5) > 0.15 ? 'up' : u > 0.88 ? 'right' : u > 0.6 || u < 0.12 ? 'left' : '';
         return (
           <button key={s.id} className={`hub-pin ${side}`} style={{ left: `${x}%`, top: `${y}%`, ['--c' as string]: cssColor(s.color) }} onClick={() => game.travel(s.id)} data-testid={`travel-${s.id}`}>
             <i />

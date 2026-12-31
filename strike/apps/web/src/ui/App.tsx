@@ -367,7 +367,7 @@ function Shell() {
           nav={nav}
           onTravel={(s) => {
             // CURFEW hat keinen eigenen Ort auf der Insel: gleich öffnen
-            if (s.id === "curfew") return openStation(s);
+            if (s.id === "curfew") return openStation(s as HubStation);
             hub?.hub?.({ to: s.id });
             back();
           }}

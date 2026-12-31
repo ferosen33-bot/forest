@@ -67,7 +67,7 @@ describe('Licht der Insel über den Tag', () => {
     for (let c = 0; c < 3; c++) expect(full.data.e[c]).toEqual(whole[c]);
   });
 
-  it('die kleine Fassung für den Tester bleibt unter 1,2 MB und nah an der vollen', () => {
+  it('die kleine Fassung für den Tester bleibt unter 69 Bytes je Quadratmeter und nah an der vollen', () => {
     let bytes = 0;
     const small = (id: string, text: string) => {
       const b = encodeCompact(decodePlanes(fromFile({ data: text })), compactOf(id));
@@ -76,7 +76,7 @@ describe('Licht der Insel über den Tag', () => {
     };
     const parts = Object.fromEntries(Object.entries(file.parts!).map(([k, v]) => [k, small(k, v)]));
     const tiny = new DayParts({ ...file, data: small('sky', file.data), parts } as GiFile);
-    expect(bytes).toBeLessThan(1.2e6);
+    expect(bytes / (full.data.nx * full.data.nz)).toBeLessThan(69);
     for (const m of [NOON, NIGHT]) {
       const a = run(full, m),
         b = run(tiny, m);

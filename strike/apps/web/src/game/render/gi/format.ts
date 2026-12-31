@@ -1,7 +1,7 @@
 import { placeLamps } from '../placeLamps';
 import { unzlibSync, zlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { fromText } from '../bytes';
-import type { MapDef } from '@strike/shared';
+import { Terrain, worldBounds, type MapDef } from '@strike/shared';
 import { lightSetup } from '../themes';
 
 /**
@@ -26,6 +26,8 @@ export interface GiData {
   nz: number;
   min: [number, number, number];
   hash: number;
+  /** Boden unter dem Raster je Spalte (x, dann z), wenn zur Map Gelände gehört: Das Raster folgt ihm (giFloors) */
+  floor?: Float32Array | null;
   /** 1 = freier Messpunkt */
   valid: Uint8Array;
   /** mittlere Einstrahlung (Reihenfolge x, dann z, dann y) */
@@ -61,6 +63,11 @@ export function giHash(map: MapDef): number {
     add(d.pos.x), add(d.pos.y), add(d.pos.z), add(d.yaw ?? 0), add(d.color ?? 0);
     if (d.size) add(d.size.x), add(d.size.y), add(d.size.z);
   }
+  if (map.terrain) {
+    const t = map.terrain;
+    add(t.x0), add(t.z0), add(t.nx), add(t.cell);
+    for (let i = 0; i < t.h.length; i++) h = Math.imul(h ^ (Math.round(t.h[i] * 20) * 8 + t.ground[i]), 16777619);
+  }
   // Insel: Licht in Anteilen für den ganzen Tag (day.ts); zählt deren Rechenweg mit
   if (map.hub) add(DAY_LIGHT);
   const L = lightSetup(map);
@@ -69,13 +76,51 @@ export function giHash(map: MapDef): number {
 }
 
 export function giSize(map: MapDef): { nx: number; ny: number; nz: number; min: [number, number, number] } {
-  const b = map.bounds;
+  const b = worldBounds(map);
   return {
     nx: Math.round((b.max.x - b.min.x) / GI_CELL),
     ny: Math.round(GI_TOP / GI_CELL_Y),
     nz: Math.round((b.max.z - b.min.z) / GI_CELL),
     min: [b.min.x, 0, b.min.z],
   };
+}
+
+/** So weit (m) geht der Boden des Rasters vom Rand der Map ins Gelände über */
+const FLOOR_BLEND = 6;
+/**
+ * Boden des Rasters je Spalte: im Gelände die Oberfläche (oder der Meeresspiegel), auf der Map selbst 0. So reichen
+ * elf Meter Höhe für den Strand wie für die Kuppe des Hügels. Null = Map ohne Gelände.
+ */
+export function giFloors(map: MapDef): Float32Array | null {
+  if (!map.terrain) return null;
+  const land = new Terrain(map.terrain),
+    { nx, nz, min } = giSize(map),
+    b = map.bounds,
+    sea = map.hub?.sea ?? -Infinity,
+    out = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = min[0] + (i + 0.5) * GI_CELL,
+        z = min[2] + (j + 0.5) * GI_CELL,
+        away = Math.max(b.min.x - x, x - b.max.x, b.min.z - z, z - b.max.z);
+      if (away <= 0) continue;
+      const k = Math.min(1, away / FLOOR_BLEND);
+      out[j * nx + i] = Math.max(land.height(x, z), sea) * k * k * (3 - 2 * k);
+    }
+  return out;
+}
+/** Boden des Rasters an einer Stelle; `gx`, `gz` in Zellen ab der ersten Zellenmitte */
+export function floorAt(g: Pick<GiData, 'nx' | 'nz' | 'floor'>, gx: number, gz: number): number {
+  const f = g.floor;
+  if (!f) return 0;
+  const x = Math.min(g.nx - 1, Math.max(0, gx)),
+    z = Math.min(g.nz - 1, Math.max(0, gz)),
+    i = Math.min(g.nx - 2, Math.floor(x)),
+    j = Math.min(g.nz - 2, Math.floor(z)),
+    u = x - i,
+    v = z - j,
+    o = j * g.nx + i;
+  return (f[o] * (1 - u) + f[o + 1] * u) * (1 - v) + (f[o + g.nx] * (1 - u) + f[o + g.nx + 1] * u) * v;
 }
 
 /** Dateiform: Bytes als Text in JSON (`bytes.ts`) – lädt überall, auch dort, wo nur Textdateien ausgeliefert werden (Artefakt) */

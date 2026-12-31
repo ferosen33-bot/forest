@@ -3640,6 +3640,21 @@ export class Game {
     for (const r of this.remotes.values()) if (r.last && r.last[7] & PF.ALIVE) yield { x: r.last[1], y: r.last[2], z: r.last[3] };
   }
 
+  /** Wer gerade durch die Wiese läuft: man selbst und die drei nächsten anderen */
+  private feetNear(): { x: number; y: number; z: number }[] {
+    const me = this.pred?.alive ? this.pred.move.pos : null,
+      c = this.camera.position,
+      near: { x: number; y: number; z: number; d: number }[] = [];
+    for (const r of this.remotes.values()) {
+      const l = r.last;
+      if (!l || !(l[7] & PF.ALIVE)) continue;
+      const d = (l[1] - c.x) ** 2 + (l[3] - c.z) ** 2;
+      if (d < 900) near.push({ x: l[1], y: l[2], z: l[3], d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    return me ? [me, ...near.slice(0, 3)] : near.slice(0, 4);
+  }
+
   private updateWorldBits(dt: number, now: number) {
     this.updateZombieFx(dt, now);
     const ev = this.mapR!.events;
@@ -3654,6 +3669,7 @@ export class Game {
       this.islandDay.update(islandClock.now(), dt);
       this.mapR!.renewProbes(this.rs.renderer, this.scene, dt);
     }
+    if (this.map?.terrain) this.mapR!.feet = this.feetNear();
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     const dark = this.mapR!.darks;

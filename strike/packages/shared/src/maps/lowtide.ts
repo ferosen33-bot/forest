@@ -32,6 +32,15 @@ export function trailGap(x: number, z: number): number {
   return best;
 }
 
+/** Laterne: Arm zur Seite und wie tief sie darunter hängt */
+export const LANTERN_ARM = 0.27,
+  LANTERN_DROP = 0.64;
+export const lampSpot = (p: { pos: { x: number; y: number; z: number }; yaw: number; size?: { y: number } }) => ({
+  x: p.pos.x + Math.cos(p.yaw) * LANTERN_ARM,
+  y: p.pos.y + p.size!.y - LANTERN_DROP,
+  z: p.pos.z - Math.sin(p.yaw) * LANTERN_ARM,
+});
+
 export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
   const land = new Terrain((b.def.terrain = lowtideLand()));
   const g = (x: number, z: number) => Math.max(land.height(x, z), TIDE - 6);
@@ -67,10 +76,12 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
     else solid(c - t, y, a0, c + t, y + 0.95, a1, 'wood', true);
     piece('rope', axis === 'x' ? m : c, y, axis === 'x' ? c : m, axis === 'x' ? 0 : PI / 2, { size: V(a1 - a0, 0.95, 0.12) });
   };
-  const lantern = (x: number, z: number, y = g(x, z), h = 1.9, light = 0) => {
+  const lantern = (x: number, z: number, y = g(x, z), h = 1.9, light = 4) => {
     solid(x - 0.07, y - 0.3, z - 0.07, x + 0.07, y + h, z + 0.07, 'wood');
-    piece('lantern', x, y, z, hash32(Math.round(x * 4), Math.round(z * 4), 5) % 7, { size: V(0.14, h, 0.14) });
-    if (light) L(x, y + h - 0.1, z, 0xffa857, light, 9);
+    const p = { pos: V(x, y, z), yaw: hash32(Math.round(x * 4), Math.round(z * 4), 5) % 7, size: V(0.14, h, 0.14) };
+    piece('lantern', x, y, z, p.yaw, { size: p.size });
+    const s = lampSpot(p);
+    L(s.x, s.y, s.z, 0xffa857, light, 9);
   };
 
   // Hinüber: drei versetzte Stücke, in der Mitte eine Nische mit Bank zum Stehenbleiben
@@ -90,14 +101,14 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
   rope('x', -70.4, -57, 52.24);
   piece('bench', -49.5, DECK, 48.5, 0);
   solid(-50.5, DECK, 48.25, -48.5, DECK + 0.45, 48.75, 'wood');
-  for (const [x, z, l] of [[-34, 52.05, 0], [-42.9, 49.95, 4], [-50, 52.75, 0], [-56.9, 50.65, 4], [-63.5, 52.15, 0], [-70.3, 50.05, 0], [-70.3, 52.15, 5]] as const) lantern(x, z, DECK, 1.7, l);
+  for (const [x, z, l] of [[-34, 52.05, 4], [-42.9, 49.95, 4], [-50, 52.75, 4], [-56.9, 50.65, 4], [-63.5, 52.15, 4], [-70.3, 50.05, 4], [-70.3, 52.15, 5]] as const) lantern(x, z, DECK, 1.7, l);
 
   // ------------------------------------------------------------------ Ankunft: Bogen aus Treibholz, Ruderboot, Bake im Wasser
   const ay = g(-76.4, 51);
   for (const s of [-1, 1]) solid(-76.6, ay - 0.4, 51 + s * 2.35 - 0.2, -76.2, ay + 3.5, 51 + s * 2.35 + 0.2, 'wood');
   piece('arch', -76.4, ay, 51, PI / 2, { size: V(4.7, 3.5, 0.4), text: 'LOWTIDE' });
   lantern(-78.4, 48, undefined, 1.8, 5);
-  lantern(-79, 54.4, undefined, 1.9, 0);
+  lantern(-79, 54.4);
   const boat = (x: number, z: number, yaw: number, y = g(x, z)) => {
     beam(x, y - 0.1, z, yaw, 3.4, 0.62, 1.25, 'wood');
     piece('dinghy', x, y, z, yaw, { size: V(3.8, 0.6, 1.4) });
@@ -115,7 +126,7 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
   const fy = g(-95, 67);
   solid(-95.55, fy - 0.1, 66.45, -94.45, fy + 0.34, 67.55, 'concrete');
   piece('firepit', -95, fy, 67);
-  L(-95, fy + 0.9, 67, 0xff7a2a, 16, 15, true);
+  L(-95, fy + 0.9, 67, 0xff8e42, 16, 15, true);
   const log = (x: number, z: number, yaw: number, len: number) => {
     const y = g(x, z);
     beam(x, y - 0.1, z, yaw, len - 0.1, 0.5, 0.42, 'wood');

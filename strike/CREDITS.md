@@ -26,6 +26,8 @@ Handschuhe und Kleidung samt Kistenklappen (`tools/skins/`), Markenzeichen, Prog
 |---|---|---|---|
 | Chakra Petch (500/600/700) – Überschriften, Logo, HUD-Zahlen | The Chakra Petch Project Authors (Cadson Demak) | Google Fonts, eingebunden über npm `@fontsource/chakra-petch` | OFL 1.1 |
 | Inter (400–700) – Fließtext | The Inter Project Authors (Rasmus Andersson) | https://rsms.me/inter, eingebunden über npm `@fontsource/inter` | OFL 1.1 |
+| Londrina Solid (400) – aufgemalte Schriften auf LOWTIDE | The Londrina Solid Authors (Marcelo Magalhães) | https://github.com/marcelommp/Londrina-Typeface, eingebunden über npm `@fontsource/londrina-solid` | OFL 1.1 |
+| Covered By Your Grace (400) – Handschriften auf LOWTIDE | Kimberly Geswein | https://kimberlygeswein.com, eingebunden über npm `@fontsource/covered-by-your-grace` | OFL 1.1 |
 
 Die Schriftdateien (woff2, nur lateinischer Zeichensatz) werden beim Build unverändert mitgeliefert.
 Lizenztext: https://openfontlicense.org
@@ -321,6 +323,28 @@ vereinfacht und auf JPEG-Texturen umgestellt. Ihre Kollision folgt den vermessen
 Kabinenmitte verlegt, Hauptrotor als eigener Knoten (dreht sich im Spiel), Materialien von Spec/Gloss auf
 Metal/Rough umgestellt, Geometrie quantisiert. Die Kollision im Spiel folgt den Maßen von Kabine, Heckausleger und
 Leitwerk.
+
+## LOWTIDE (Natur und Material der Insel) – Poly Haven (CC0)
+
+**Änderungen** (`tools/assets/convert_land.py`, `convert_ground.py`, `convert_meadow.py`, `convert_lowtide.py`): Netze vereinfacht, Laub zu
+größeren Karten zusammengefasst, Texturen neu gespeichert (Farbe WebP, übrige JPEG, bis 4096 Bildpunkte) und farblich angeglichen;
+die Jacaranda blüht, das Glas der Handlampe ist entfernt. Einzeln liegen sie unter `assets/props/` und `assets/land/`.
+
+| Im Spiel | Original | Autor |
+|---|---|---|
+| Felswände | Namaqualand Cliff 01, Cliff 02 | Jenelle van Heerden, Dario Barresi, Rico Cilliers |
+| Felsblöcke | Namaqualand Boulder 02–06 | Greg Zaal, Jenelle van Heerden, Dario Barresi, Rico Cilliers |
+| Bäume | Jacaranda Tree, Island Tree 02 | Rico Cilliers, Rob Tuytel |
+| Farn, Sträucher, Blumen | Fern 02, Shrub 02, Flower Gazania | Rob Tuytel, Rico Cilliers, James Ray Cock, Jenelle van Heerden |
+| Gras | Grass Medium 01, Grass Medium 02 | Rob Tuytel, Rico Cilliers |
+| Baumstumpf, Treibholz | Tree Stump 01, Dry Branches Medium 01 | Rob Tuytel, Rico Cilliers |
+| Feuerstelle | Stone Fire Pit | Sebastian Platen |
+| Ukulele am Lagerfeuer | Ukulele 01 | Joseph Burgan |
+| Handlampen | Wooden Lantern 01 | James Ray Cock |
+| Seezeichen | Lateral Sea Marker | Kuutti Siitonen, James Ray Cock |
+| Funkgerät der Station 88,8 | Vintage Radio Transceiver | Mateusz Sadek |
+| Boden (Sand, nasser Sand, Wiese, Weg, Fels, Blüten) | Sand 03, Damp Beach Sand, Forest Ground 01, Grass Path 3, Rock Face 03, Flower Scattered Dirt | Charlotte Baglioni, Dimitrios Savva, Rob Tuytel, Dario Barresi, Rico Cilliers |
+| Holz und Blech der Bauten | Rough Wood, Blue Painted Planks, Worn Planks, Worn Corrugated Iron | Rob Tuytel, Dimitrios Savva, Jenelle van Heerden |
 
 ## Fundstücke der CURFEW – Poly Haven (CC0)
 

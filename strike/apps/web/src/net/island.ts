@@ -3,7 +3,7 @@
  * roomLink.ts). Jeder rechnet nur sich selbst, die anderen folgen als Figuren ihrem zuletzt gemeldeten Stand. Auf der
  * Insel gibt es nichts zu gewinnen – deshalb genügt es, fremde Angaben zu begrenzen, statt sie nachzurechnen.
  */
-import { EMOTES, getMap, readBadge, sanitizeWear, TEAM_LOOKS, TICK_DT, type Badge, type EmoteId, type SimPlayer, type Simulation, type Team, type Wear } from '@strike/shared';
+import { EMOTES, getMap, readBadge, sanitizeWear, TEAM_LOOKS, TICK_DT, type Badge, type EmoteId, type SimPlayer, type Simulation, type Team, type Wear, worldBounds } from '@strike/shared';
 import { cleanName, LOBBY_TAG } from './friends';
 import { getRoom, type RoomLike, type RoomPeer } from './roomLink';
 
@@ -41,12 +41,12 @@ export function readGuest(p: RoomPeer): Guest | null {
   const pr = p.presence as { s?: unknown; i?: unknown };
   if (p.sameTab || pr.s !== LOBBY_TAG || !Array.isArray(pr.i) || pr.i.length < 15) return null;
   const w = pr.i as unknown[],
-    b = getMap('hub').bounds;
+    b = worldBounds(getMap('hub'));
   return {
     name: cleanName(w[0]),
     team: w[1] === 2 ? 2 : 1,
     look: Math.floor(num(w[2], 0, TEAM_LOOKS - 1)),
-    pos: { x: num(w[3], b.min.x, b.max.x), y: num(w[4], (getMap('hub').hub?.sea ?? -4) - 1, 20), z: num(w[5], b.min.z, b.max.z) },
+    pos: { x: num(w[3], b.min.x, b.max.x), y: num(w[4], (getMap('hub').hub?.sea ?? -4) - 1, 60), z: num(w[5], b.min.z, b.max.z) },
     yaw: num(w[6], -7, 7),
     duck: num(w[7], 0, 1),
     ground: w[8] === 1,

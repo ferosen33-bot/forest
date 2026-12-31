@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CONTROLS, darkOff, gateStep, type GrenadeKind, type MapDef } from '@strike/shared';
+import { CONTROLS, darkOff, gateStep, type GrenadeKind, type MapDef, worldBounds } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { NADE_COLOR } from '../../game/render/nadeOverlay';
 import { settings } from '../../settings';
@@ -35,10 +35,12 @@ export function Minimap({ game }: { game: Game }) {
       }
       if (name !== shown && place.current) place.current.textContent = shown = name;
       const { radarZoom, radarRotate } = settings.get();
-      const { min, max } = map.bounds;
-      const whole = Math.max(max.x - min.x, max.z - min.z);
+      const { min, max } = worldBounds(map);
       const me = points.find((p) => p.kind === 'me');
       const follow = !!me && radarZoom > 1.05;
+      // Wer mitläuft, sieht überall denselben Maßstab, auch wenn zur Karte noch Gelände gehört
+      const span = follow ? map.bounds : { min, max };
+      const whole = Math.max(span.max.x - span.min.x, span.max.z - span.min.z);
       // Bildpunkte je Meter; Mitte = Spieler oder Mitte der Map
       const scale = ((SIZE - 8) / whole) * (follow ? radarZoom : 1);
       const cx = follow ? me.x : (min.x + max.x) / 2,

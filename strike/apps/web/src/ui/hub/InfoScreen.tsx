@@ -1,4 +1,4 @@
-import { getMap, WEAPONS, type HubPanelId, type HubStation } from '@strike/shared';
+import { getMap, WEAPONS, type HubPanelId, type HubSpot, type HubStation } from '@strike/shared';
 import { useCareers } from '../../career';
 import { useFile } from '../../dossier';
 import { keyLabel, type Action } from '../../settings';
@@ -12,7 +12,7 @@ import { cssColor } from './HubHud';
 import { curfewStation } from './GateScreen';
 
 /** Auskunft: was wo ist, wie man sich bewegt, dazu alles, was keinen eigenen Ort hat */
-export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s: HubStation) => void; onSimple: () => void }) {
+export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s: HubStation | HubSpot) => void; onSimple: () => void }) {
   const keys = useSettings().keys;
   const seen = new Set<HubPanelId>();
   // Je Bereich eine Zeile: Die Tore zu den einzelnen Karten stehen für sich auf der Insel
@@ -37,6 +37,19 @@ export function InfoScreen({ nav, onTravel, onSimple }: { nav: Nav; onTravel: (s
                 <button onClick={() => onTravel(s)}>
                   <b>{s.id === 'curfew' ? s.name : s.panel === 'zombie' ? 'QUARANTINE' : s.panel === 'unranked' ? 'TERMINAL' : s.name}</b>
                   <span>{s.id === 'curfew' ? s.hint : s.panel === 'zombie' ? 'Drei Tore zu den Zombie-Karten' : s.panel === 'unranked' ? 'Fünf Tore zu den Bombenkarten, am Tisch die Übersicht' : s.hint}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3>LOWTIDE: Ruhe nach dem Match</h3>
+          <ul className="info-places" data-testid="info-spots">
+            {getMap('hub').hub!.spots.map((s) => (
+              <li key={s.id} style={{ ['--c' as string]: '#ffb35c' }}>
+                <button onClick={() => onTravel(s)}>
+                  <b>{s.name}</b>
+                  <span>{s.hint.de}</span>
                 </button>
               </li>
             ))}

@@ -280,7 +280,7 @@
   inset: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(300px, 400px);
+  grid-template-columns: minmax(0, auto) clamp(280px, 24vw, 400px);
   justify-content: center;
   align-items: center;
   gap: clamp(18px, 3vw, 56px);
@@ -297,10 +297,10 @@
 }
 .hub-map {
   position: relative;
-  width: min(74vh, 44vw);
-  aspect-ratio: 1;
+  width: min(calc(76vh * var(--ratio, 1)), calc(64vw - 130px));
+  aspect-ratio: var(--ratio, 1);
   /* Platz für die Namen am Rand */
-  margin: 5vh 130px 0;
+  margin: 5vh 110px 0 20px;
 }
 .hub-map canvas {
   position: absolute;
@@ -350,6 +350,16 @@
 }
 .hub-pin.right {
   transform: translate(-11px, -50%);
+}
+/* Orte zum Bleiben: runde Punkte in Laternenlicht */
+.hub-pin.spot {
+  --c: #ffb35c;
+  font-weight: 600;
+}
+.hub-pin.spot i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
 }
 /* schräg nach oben, damit enge Reihen lesbar bleiben */
 .hub-pin.up {
@@ -650,7 +660,7 @@
     align-items: start;
   }
   .hub-map {
-    width: min(74vh, 60vw);
+    width: min(calc(74vh * var(--ratio, 1)), 76vw);
     margin: 60px auto 0;
   }
 }

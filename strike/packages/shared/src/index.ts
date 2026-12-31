@@ -66,4 +66,4 @@ export { TACTICS, gateState } from './sim/tactics';
 export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route } from './sim/routes';
 export * from './replay';
 export { ACHIEVEMENTS, achieved, type Achievement } from './achievements';
-export { trailGap } from './maps/lowtide';
+export { LANTERN_ARM, LANTERN_DROP, lampSpot, trailGap } from './maps/lowtide';

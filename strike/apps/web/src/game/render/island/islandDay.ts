@@ -14,7 +14,7 @@ import { IslandSky, skyBloom } from './islandSky';
 /** So oft wandert der Schatten weiter (s); die Sonne rückt dabei um ein Achtel Grad */
 const SHADOW_STEP = 1;
 /** In dieser Zeit (s) ist das Lichtraster einmal rundum neu gemischt */
-const GI_ROUND = 3;
+const GI_ROUND = 6;
 /** Lampenlicht im Lichtraster: warme Lichtkreise sollen die Nacht tragen */
 const LAMP_GAIN = 2.4;
 

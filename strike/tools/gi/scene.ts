@@ -3,13 +3,13 @@ import { placeLamps } from '../../apps/web/src/game/render/placeLamps';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import type { MapDef, MaterialId } from '../../packages/shared/src/index';
+import { Terrain, worldBounds, type MapDef, type MaterialId } from '../../packages/shared/src/index';
 import { PANEL_COLOR, planDressing } from '../../apps/web/src/game/render/dressing';
 import { facadePlan } from '../../apps/web/src/game/render/facades';
 import { hasPhotoSky, lightSetup, skyKey, themeFor } from '../../apps/web/src/game/render/themes';
 import { isWall, planWall, WALL_SKINS } from '../../apps/web/src/game/render/walls';
 import { SolidIndex } from '../../apps/web/src/game/render/bevel';
-import { giSize } from '../../apps/web/src/game/render/gi/format';
+import { floorAt, GI_CELL, GI_CELL_Y, giFloors, giSize } from '../../apps/web/src/game/render/gi/format';
 import { partSun, type DayPart } from '../../apps/web/src/game/render/gi/day';
 
 export const ROOT = fileURLToPath(new URL('../../apps/web/public/assets/', import.meta.url));
@@ -31,6 +31,10 @@ const ALBEDO: Partial<Record<MaterialId, [number, number, number]>> = {
   pavement: [0.215, 0.176, 0.134], basalt: [0.15, 0.144, 0.093], forest: [0.279, 0.242, 0.109], larch: [0.21, 0.133, 0.082], terrazzo: [0.43, 0.393, 0.352], oak: [0.36, 0.21, 0.1], hazard: [0.25, 0.2, 0.03],
 };
 
+/** Gelände: Mittelfarben der Bodenbilder (sRGB, island/land.ts) in der Reihenfolge von TERRAIN_GROUND: Sand, Wiese, Fels, Weg, Kies */
+const LAND_TONE = [[188, 165, 130], [115, 121, 63], [130, 107, 82], [138, 118, 81], [150, 138, 118]];
+const LAND_GAIN = 1.2;
+
 export interface Lamp {
   x: number; y: number; z: number;
   rgb: [number, number, number];
@@ -45,6 +49,7 @@ export interface Scene {
   flat: Uint8Array;
   /** je Quader: min xyz, max xyz */
   box: Float32Array;
+  /** je Quader, danach je Untergrund des Geländes */
   alb: Float32Array;
   emi: Float32Array;
   lamps: Lamp[];
@@ -54,6 +59,11 @@ export interface Scene {
   ground: [number, number, number];
   bounds: [number, number, number, number];
   nx: number; ny: number; nz: number; min: [number, number, number];
+  land: Terrain | null;
+  /** Wasserspiegel: Strahlen ins Wasser treffen nichts */
+  sea: number;
+  /** Boden des Rasters (giFloors) */
+  floor: Float32Array | null;
 }
 
 const lin = (hex: number): [number, number, number] => {
@@ -178,16 +188,30 @@ export function buildScene(map: MapDef, part?: DayPart): Scene {
       hor = lin(T.skyHorizon);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) px[(y * w + x) * 3 + c] = (hor[c] + (top[c] - hor[c]) * Math.max(0, Math.sin((0.5 - (y + 0.5) / h) * Math.PI)) ** 0.55) * L.envIntensity * L.giSky;
   }
-  const b = map.bounds;
+  for (const t of LAND_TONE) {
+    alb.push(...lin((t[0] << 16) | (t[1] << 8) | t[2]).map((v) => v * LAND_GAIN));
+    emi.push(0, 0, 0);
+  }
+  const b = worldBounds(map);
   return {
     flat: Uint8Array.from(flat), box: new Float32Array(box), alb: new Float32Array(alb), emi: new Float32Array(part && part !== 'lamps' ? emi.map(() => 0) : emi), lamps: part && part !== 'lamps' ? [] : lamps, sky: { w, h, px },
     sun: part ? { dir: partSun(part) ?? [0, 1, 0], e: partSun(part) ? [1, 1, 1] : [0, 0, 0] } : { dir: L.sunDir, e: mul(lin(T.sunColor), L.sunIntensity) },
     hemi: part ? { up: [0, 0, 0], down: [0, 0, 0] } : { up: mul(lin(T.hemiSky), L.hemiIntensity / Math.PI), down: mul(lin(T.hemiGround), L.hemiIntensity / Math.PI) },
     ground: mul(lin(T.ground), 0.6), bounds: [b.min.x, b.min.z, b.max.x, b.max.z], ...giSize(map),
+    land: map.terrain ? new Terrain(map.terrain) : null, sea: map.hub?.sea ?? -Infinity, floor: giFloors(map),
   };
 }
 
-/** Quader in einem 2-m-Raster (x/z); Strahlen laufen Zelle für Zelle. */
+/** Mitte eines Messpunkts (Höhe ab dem Boden des Rasters) */
+export const probeY = (s: Scene, ix: number, iy: number, iz: number) => s.min[1] + (s.floor ? s.floor[iz * s.nx + ix] : 0) + (iy + 0.5) * GI_CELL_Y;
+/** Lage einer Stelle im Raster, in Zellen ab der ersten Zellenmitte */
+export function gridAt(g: { nx: number; nz: number; min: readonly number[]; floor?: Float32Array | null }, x: number, y: number, z: number, out: number[]) {
+  out[0] = (x - g.min[0]) / GI_CELL - 0.5;
+  out[2] = (z - g.min[2]) / GI_CELL - 0.5;
+  out[1] = (y - g.min[1] - floorAt(g, out[0], out[2])) / GI_CELL_Y - 0.5;
+}
+
+/** Quader in einem 2-m-Raster (x/z); Strahlen laufen Zelle für Zelle, danach das Gelände. */
 export class Tracer {
   private readonly cell = 2;
   private readonly gx: number;
@@ -195,14 +219,19 @@ export class Tracer {
   private readonly lists: Uint16Array[];
   private readonly stamp: Uint32Array;
   private tick = 0;
-  /** Treffer des letzten Strahls: Entfernung, Quader, Achse (0..2), Vorzeichen der Flächennormale */
-  t = 0; hit = -1; axis = 0; sign = 1;
+  private axis = 0;
+  private readonly count: number;
+  /** größte Geländehöhe je Zelle und je Block aus 8 × 8 Zellen */
+  private readonly tops: [Float32Array, Float32Array, number] | null;
+  /** Treffer des letzten Strahls: Entfernung, Nummer in `alb`, Normale der Fläche */
+  t = 0; hit = -1;
+  readonly n: [number, number, number] = [0, 0, 0];
   constructor(readonly s: Scene) {
     const [x0, z0, x1, z1] = s.bounds;
     this.gx = Math.ceil((x1 - x0) / this.cell);
     this.gz = Math.ceil((z1 - z0) / this.cell);
     const lists: number[][] = Array.from({ length: this.gx * this.gz }, () => []);
-    const n = s.box.length / 6;
+    const n = (this.count = s.box.length / 6);
     for (let i = 0; i < n; i++) {
       const b = i * 6;
       const ax = Math.max(0, Math.floor((s.box[b] - x0) / this.cell)), bx = Math.min(this.gx - 1, Math.floor((s.box[b + 3] - x0 - 1e-6) / this.cell));
@@ -211,10 +240,63 @@ export class Tracer {
     }
     this.lists = lists.map((l) => Uint16Array.from(l));
     this.stamp = new Uint32Array(n);
+    this.tops = null;
+    if (s.land) {
+      const { nx, nz, h } = s.land.def, W = nx - 1, H = nz - 1, bw = Math.ceil(W / 8);
+      const cell = new Float32Array(W * H), block = new Float32Array(bw * Math.ceil(H / 8)).fill(-Infinity);
+      for (let j = 0; j < H; j++)
+        for (let i = 0; i < W; i++) {
+          const k = j * nx + i, m = (cell[j * W + i] = Math.max(h[k], h[k + 1], h[k + nx], h[k + nx + 1])), q = (j >> 3) * bw + (i >> 3);
+          if (m > block[q]) block[q] = m;
+        }
+      this.tops = [cell, block, bw];
+    }
+  }
+  /** Gelände oberhalb des Meeresspiegels: derselbe Treffer wie `Terrain.cast`, nur schneller (Blöcke, dann Zellen) */
+  private castLand(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): boolean {
+    const land = this.s.land!, { x0, z0, nx, nz, cell: C, h, ground } = land.def, [cells, blocks, bw] = this.tops!, W = nx - 1, H = nz - 1;
+    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
+    const ax = (x0 - ox) * ix, bx = (land.x1 - ox) * ix, az = (z0 - oz) * iz, bz = (land.z1 - oz) * iz;
+    let t = Math.max(0, Math.min(ax, bx), Math.min(az, bz)), end = Math.min(max, Math.max(ax, bx), Math.max(az, bz));
+    if (iy > 0) end = Math.min(end, (land.top - oy) * iy);
+    else (t = Math.max(t, (land.top - oy) * iy)), (end = Math.min(end, (this.s.sea - oy) * iy));
+    // (nach dem Kehrwert, damit auch ein Strahl genau längs einer Achse vorankommt)
+    const sx = ix > 0 ? 1 : 0, sz = iz > 0 ? 1 : 0, E = 1e-5;
+    while (t < end) {
+      const px = (ox + dx * (t + E) - x0) / C, pz = (oz + dz * (t + E) - z0) / C;
+      const i = Math.min(W - 1, Math.max(0, Math.floor(px))), j = Math.min(H - 1, Math.max(0, Math.floor(pz)));
+      const bi = i >> 3, bj = j >> 3;
+      const tb = Math.max(t + E, Math.min((x0 + (bi + sx) * 8 * C - ox) * ix, (z0 + (bj + sz) * 8 * C - oz) * iz));
+      if (oy + dy * (dy < 0 ? Math.min(tb, end) : t) > blocks[bj * bw + bi]) { t = tb; continue; }
+      const te = Math.max(t + E, Math.min((x0 + (i + sx) * C - ox) * ix, (z0 + (j + sz) * C - oz) * iz));
+      if (oy + dy * (dy < 0 ? Math.min(te, end) : t) <= cells[j * W + i]) {
+        const k = j * nx + i, a = h[k], b = h[k + 1], c = h[k + nx], e = h[k + nx + 1], cx = x0 + i * C, cz = z0 + j * C;
+        let best = Infinity, nX = 0, nZ = 0;
+        for (let tri = 0; tri < 2; tri++) {
+          const gx = (tri ? e - c : b - a) / C, gz = (tri ? e - b : c - a) / C, den = dy - gx * dx - gz * dz;
+          if (den >= -1e-12) continue;
+          const th = ((tri ? e - gx * C - gz * C : a) + (ox - cx) * gx + (oz - cz) * gz - oy) / den;
+          if (th < t - 1e-4 || th > te + 1e-4 || th >= best) continue;
+          const s = (ox + dx * th - cx + oz + dz * th - cz) / C;
+          if (tri ? s < 1 - 1e-5 : s > 1 + 1e-5) continue;
+          best = th; nX = gx; nZ = gz;
+        }
+        if (best < end) {
+          const l = Math.sqrt(nX * nX + nZ * nZ + 1), n = this.n;
+          this.t = Math.max(0, best);
+          this.hit = this.count + ground[Math.min(nz - 1, Math.max(0, Math.round((oz + dz * best - z0) / C))) * nx + Math.min(nx - 1, Math.max(0, Math.round((ox + dx * best - x0) / C)))];
+          n[0] = -nX / l; n[1] = 1 / l; n[2] = -nZ / l;
+          return true;
+        }
+      }
+      t = te;
+    }
+    return false;
   }
   /** Punkt in einem Quader? */
   solid(x: number, y: number, z: number): boolean {
-    const [x0, z0] = this.s.bounds, B = this.s.box;
+    const [x0, z0] = this.s.bounds, B = this.s.box, land = this.s.land;
+    if (land?.inside(x, z) && y < land.height(x, z)) return true;
     const cx = Math.floor((x - x0) / this.cell), cz = Math.floor((z - z0) / this.cell);
     if (cx < 0 || cz < 0 || cx >= this.gx || cz >= this.gz) return false;
     for (const i of this.lists[cz * this.gx + cx]) {
@@ -261,9 +343,12 @@ export class Tracer {
       if (tx < tz) { cx += sx; tx += ux; if (cx < 0 || cx >= this.gx) break; }
       else { cz += sz; tz += uz; if (cz < 0 || cz >= this.gz) break; }
     }
+    const n = this.n;
+    if (this.s.land && this.castLand(ox, oy, oz, dx, dy, dz, best)) return true;
     if (this.hit < 0) return false;
     this.t = best;
-    this.sign = (this.axis === 0 ? dx : this.axis === 1 ? dy : dz) > 0 ? -1 : 1;
+    n[0] = n[1] = n[2] = 0;
+    n[this.axis] = (this.axis === 0 ? dx : this.axis === 1 ? dy : dz) > 0 ? -1 : 1;
     return true;
   }
 }

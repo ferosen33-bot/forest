@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getMap, HUB_MAP, MAPS } from '@strike/shared';
-import { decodeGi, encodeGi, fromFile, GI_CELL, GI_CELL_Y, giEval, giHash, giSize, type GiData, type GiFile } from '../src/game/render/gi/format';
+import { getMap, HUB_MAP, MAPS, Terrain } from '@strike/shared';
+import { decodeGi, encodeGi, floorAt, fromFile, GI_CELL, GI_CELL_Y, giEval, giFloors, giHash, giSize, type GiData, type GiFile } from '../src/game/render/gi/format';
 
 const file = (id: string) => new URL(`../public/assets/gi/${id}.json`, import.meta.url);
 const bytes = (id: string) => fromFile(JSON.parse(readFileSync(file(id), 'utf8')) as GiFile);
@@ -25,7 +25,7 @@ describe('Lichtvolumen', () => {
     expect(g.hash).toBe(giHash(map));
     expect({ nx: g.nx, ny: g.ny, nz: g.nz, min: g.min }).toEqual(giSize(map));
     // Die Insel trägt das Licht des ganzen Tages in sieben Anteilen (gi/day.ts)
-    expect(statSync(file(id)).size).toBeLessThan(map.hub ? 11e6 : 1.8e6);
+    expect(statSync(file(id)).size).toBeLessThan(map.hub ? 30e6 : 1.8e6);
   });
 
   it('kein freier Messpunkt ist schwarz, ungültig oder überstrahlt', () => {
@@ -42,6 +42,21 @@ describe('Lichtvolumen', () => {
       expect(low, m.id).toBeGreaterThan(0.03);
       expect(high, m.id).toBeLessThan(25);
     }
+  });
+
+  it('Insel: das Raster folgt dem Gelände, auf der Stadtinsel liegt es bei null', () => {
+    const map = getMap('hub'),
+      g = giSize(map),
+      floor = giFloors(map)!,
+      land = new Terrain(map.terrain!),
+      at = (x: number, z: number) => floorAt({ ...g, floor }, (x - g.min[0]) / GI_CELL - 0.5, (z - g.min[2]) / GI_CELL - 0.5);
+    expect(giFloors(getMap('dustfront'))).toBeNull();
+    expect(at(0, 0)).toBe(0);
+    expect(at(map.bounds.min.x + 1, 20)).toBe(0);
+    // Kuppe, Wiese, Strand: höchstens eine halbe Rasterhöhe neben der Oberfläche
+    for (const [x, z] of [[-146.4, 1.6], [-139.5, 10], [-120, 30], [-95, 67], [-104.6, 43.4]]) expect(Math.abs(at(x, z) - land.height(x, z)), `${x} ${z}`).toBeLessThan(GI_CELL_Y / 2);
+    // draußen auf See der Wasserspiegel
+    expect(at(-198, 128)).toBeCloseTo(map.hub!.sea, 2);
   });
 
   it('Dustfront: im Tunnel ist es dunkler als auf dem offenen Platz', () => {

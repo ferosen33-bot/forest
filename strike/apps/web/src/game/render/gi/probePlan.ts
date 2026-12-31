@@ -1,5 +1,5 @@
 import type { CollisionWorld } from '@strike/shared';
-import { GI_CELL, GI_CELL_Y, type GiData } from './format';
+import { floorAt, GI_CELL, GI_CELL_Y, type GiData } from './format';
 
 /**
  * Wo Spiegelungen aufgenommen werden (rein, ohne three.js; siehe `probes.ts`).
@@ -29,7 +29,7 @@ const EYE = 1.55;
 /** Offener Himmel: Der Quader ist dort weit weg */
 const FAR = 90;
 
-export function planProbes(world: CollisionWorld, g: Pick<GiData, 'nx' | 'ny' | 'nz' | 'min' | 'valid'>, count: number): ProbePlan {
+export function planProbes(world: CollisionWorld, g: Pick<GiData, 'nx' | 'ny' | 'nz' | 'min' | 'valid' | 'floor'>, count: number): ProbePlan {
   const n = g.nx * g.ny * g.nz;
   const plan: ProbePlan = { probes: [], a: new Uint8Array(n), b: new Uint8Array(n) };
   if (count < 1) return plan;
@@ -39,10 +39,10 @@ export function planProbes(world: CollisionWorld, g: Pick<GiData, 'nx' | 'ny' | 
     for (let x = 1; x < g.nx; x += 2) {
       const px = g.min[0] + (x + 0.5) * GI_CELL,
         pz = g.min[2] + (z + 0.5) * GI_CELL;
-      let last = -9;
+      let last = -99;
       for (let y = 0; y < g.ny; y++) {
         if (!g.valid[(y * g.nz + z) * g.nx + x]) continue;
-        const py = g.min[1] + (y + 0.5) * GI_CELL_Y;
+        const py = g.min[1] + floorAt(g, x, z) + (y + 0.5) * GI_CELL_Y;
         const floor = world.supportHeight(px, pz, 0.3, py - GI_CELL_Y * 1.2, py);
         if (!Number.isFinite(floor) || floor - last < 1) continue;
         last = floor;
@@ -83,7 +83,7 @@ export function planProbes(world: CollisionWorld, g: Pick<GiData, 'nx' | 'ny' | 
       for (let x = 0; x < g.nx; x++) {
         const i = (y * g.nz + z) * g.nx + x;
         if (!g.valid[i]) continue;
-        const q = { x: g.min[0] + (x + 0.5) * GI_CELL, y: g.min[1] + (y + 0.5) * GI_CELL_Y, z: g.min[2] + (z + 0.5) * GI_CELL };
+        const q = { x: g.min[0] + (x + 0.5) * GI_CELL, y: g.min[1] + floorAt(g, x, z) + (y + 0.5) * GI_CELL_Y, z: g.min[2] + (z + 0.5) * GI_CELL };
         const near = picked
           .map((p, k) => [Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z), k])
           .filter(([d]) => d < REACH * 1.6)

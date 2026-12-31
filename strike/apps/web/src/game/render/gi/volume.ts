@@ -7,7 +7,11 @@ import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
 import type { ProbePlan } from './probePlan';
 import { FLASH_U } from '../stormFlash';
 import { DayParts, type DayMix } from './day';
-import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
+import { decodeGi, floorAt, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, giFloors, type GiData, type GiFile } from './format';
+
+/** Kennzeichen in `resolution.y`: Das Raster folgt dem Gelände; der Boden steht als −(Höhe + 8) im vierten Block */
+const TALL = 0.25,
+  FLOOR_OFF = 8;
 
 /**
  * Bindet das vorberechnete Lichtvolumen (siehe `format.ts`, `tools/gi/bake.ts`) in alle beleuchteten Materialien ein.
@@ -31,18 +35,28 @@ ${PROBE_PARS}
 #ifdef STANDARD
 ${TILE_PARS}
 #endif
+// Raster über Gelände: Höhe ab dessen Boden (giFloors); auf Maps ohne Gelände kostet das nichts
+vec3 giLocal( vec3 pos, vec3 off ) {
+  vec3 p = pos + off - probesMin[ 0 ];
+  if ( fract( probesResolution[ 0 ].y ) > 0.1 ) {
+    vec3 res = floor( probesResolution[ 0 ] );
+    vec2 c = clamp( p.xz / ( probesMax[ 0 ].xz - probesMin[ 0 ].xz ) * res.xz, vec2( 0.5 ), res.xz - 0.5 );
+    p.y += texture( probesSH[ 0 ], vec3( c.x / res.x, 0.5 / res.y, ( c.y + 1.0 ) / ( 4.0 * ( res.z + 2.0 ) ) + 0.75 ) ).a + ${FLOOR_OFF.toFixed(1)};
+  }
+  return p;
+}
 // welche zwei Spiegelaufnahmen hier gelten (freie Kanäle der Richtungsblöcke, 0 = keine)
 vec2 giPickAt( vec3 pos, vec3 n ) {
   ivec3 res = ivec3( probesResolution[ 0 ] );
-  ivec3 c = clamp( ivec3( floor( ( pos + n * 0.5 - probesMin[ 0 ] ) / ( probesMax[ 0 ] - probesMin[ 0 ] ) * probesResolution[ 0 ] ) ), ivec3( 0 ), res - 1 );
+  ivec3 c = clamp( ivec3( floor( giLocal( pos, n * 0.5 ) / ( probesMax[ 0 ] - probesMin[ 0 ] ) * vec3( res ) ) ), ivec3( 0 ), res - 1 );
   int l = res.z + 2;
   return vec2( texelFetch( probesSH[ 0 ], ivec3( c.xy, c.z + 1 + l ), 0 ).w, texelFetch( probesSH[ 0 ], ivec3( c.xy, c.z + 1 + 2 * l ), 0 ).w );
 }
 // Raster: x → u, Höhe → v, z → w; vier Blöcke hintereinander in w (Mittel und drei Richtungen), je mit Randschicht
 GiSample giFetch( vec3 pos, vec3 n ) {
-  vec3 res = probesResolution[ 0 ];
+  vec3 res = floor( probesResolution[ 0 ] );
   vec3 cell = ( probesMax[ 0 ] - probesMin[ 0 ] ) / res;
-  vec3 g = ( pos + n * 0.65 - probesMin[ 0 ] ) / cell;
+  vec3 g = giLocal( pos, n * 0.65 ) / cell;
   GiSample s;
   vec2 edge = min( g.xz, res.xz - g.xz );
   s.inside = clamp( min( edge.x, edge.y ) * 0.5, 0.0, 1.0 );
@@ -171,7 +185,7 @@ export class GiVolume extends THREE.Object3D {
     super();
     this.name = 'gi';
     const { nx, ny, nz, min, valid, e, d } = data;
-    this.resolution.set(nx, ny, nz);
+    this.resolution.set(nx, data.floor ? ny + TALL : ny, nz);
     this.boundingBox.min.set(...min);
     this.boundingBox.max.set(min[0] + nx * GI_CELL, min[1] + ny * GI_CELL_Y, min[2] + nz * GI_CELL);
     const layers = nz + 2;
@@ -193,6 +207,7 @@ export class GiVolume extends THREE.Object3D {
             px[o + 3 * step + c] = half(d[2][c][i] * v);
           }
           px[o + 3] = half(w);
+          if (data.floor) px[o + 3 * step + 3] = half(-data.floor[z * nx + x] - FLOOR_OFF);
         }
     }
     const t = new THREE.Data3DTexture(px, nx, ny, layers * 4);
@@ -230,6 +245,7 @@ export class GiVolume extends THREE.Object3D {
 
   /** Trägt ein, wo freier Himmel ist (freier Kanal des dritten Richtungsblocks): dort erhellt ein Blitz die Karte */
   setOpen(roof: (x: number, z: number) => number) {
+    if (this.data.floor) throw new Error('freier Himmel und Gelände teilen sich einen Kanal');
     const { nx, ny, nz, min, valid } = this.data,
       layers = nz + 2,
       px = this.texture.image.data as Uint16Array,
@@ -298,8 +314,8 @@ export class GiVolume extends THREE.Object3D {
     const cx = GI_CELL,
       cy = GI_CELL_Y;
     const gx = (p.x - b.min.x) / cx - 0.5,
-      gy = Math.min(g.ny - 1, Math.max(0, (p.y - b.min.y) / cy - 0.5)),
-      gz = (p.z - b.min.z) / cx - 0.5;
+      gz = (p.z - b.min.z) / cx - 0.5,
+      gy = Math.min(g.ny - 1, Math.max(0, (p.y - b.min.y - floorAt(g, gx, gz)) / cy - 0.5));
     const x0 = Math.floor(gx),
       y0 = Math.floor(gy),
       z0 = Math.floor(gz);
@@ -354,8 +370,9 @@ export function loadGi(map: MapDef): Promise<GiVolume> {
   return track(
     file
       .then(async (f) => {
-        const day = f.parts ? new DayParts(f) : null,
+        const day = f.parts ? new DayParts(f, map.bounds) : null,
           g = day?.data ?? decodeGi(fromFile(f));
+        g.floor = giFloors(map);
         // fehlt das feine Licht oder ist es beschädigt, bleibt das Volumen allein
         return new GiVolume(g, await readLightTiles(f, g).catch(() => null), day);
       }),

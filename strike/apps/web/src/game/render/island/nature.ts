@@ -1,6 +1,5 @@
-import { GROUND, hash32, Terrain, trailGap, type MapDef } from '@strike/shared';
+import { GROUND, hash32, lampSpot, Terrain, trailGap, type MapDef } from '@strike/shared';
 import type { TreeSpot } from '../trees';
-import { lampSpot } from './lowtideBuild';
 
 /**
  * Was außer Bäumen und Gras auf LOWTIDE wächst und liegt: Felsen (Kollision in maps/lowtide.ts), Farn im Schatten der Bäume,

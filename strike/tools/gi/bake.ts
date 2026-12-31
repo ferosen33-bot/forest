@@ -7,10 +7,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { getMap, MAPS } from '../../packages/shared/src/index';
-import { encodeGi, GI_CELL, GI_CELL_Y, giHash, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
+import { getMap, MAPS, type MapDef } from '../../packages/shared/src/index';
+import { encodeGi, GI_CELL, giHash, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
 import { DAY_PARTS, type DayPart } from '../../apps/web/src/game/render/gi/day';
-import { buildScene, ROOT, Tracer, type Scene } from './scene';
+import { buildScene, gridAt, probeY, ROOT, Tracer, type Scene } from './scene';
 import { bakeTiles, tilePool } from './tiles';
 
 const RAYS = Number(process.env.GI_RAYS ?? 320);
@@ -32,9 +32,11 @@ function directions(n: number): Float32Array {
 /** 12 Werte je Punkt: Mittel RGB, dann Richtungsanteil x/y/z je RGB (absolut, nicht relativ) */
 type Field = Float32Array;
 
+const G = [0, 0, 0];
 function sample(s: Scene, valid: Uint8Array, f: Field, x: number, y: number, z: number, n: [number, number, number], out: Float32Array) {
   // wie im Shader: Messstelle ein Stück vor der Fläche, nur freie Punkte zählen
-  const gx = (x + n[0] * 0.65 - s.min[0]) / GI_CELL - 0.5, gy = (y + n[1] * 0.65 - s.min[1]) / GI_CELL_Y - 0.5, gz = (z + n[2] * 0.65 - s.min[2]) / GI_CELL - 0.5;
+  gridAt(s, x + n[0] * 0.65, y + n[1] * 0.65, z + n[2] * 0.65, G);
+  const [gx, gy, gz] = G;
   const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz);
   const acc = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   let W = 0;
@@ -60,7 +62,7 @@ function sample(s: Scene, valid: Uint8Array, f: Field, x: number, y: number, z: 
   }
 }
 
-function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, y0: number, y1: number, first: boolean, rays: number) {
+function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, y0: number, y1: number, first: boolean, rays: number, skip: Uint8Array) {
   const D = directions(rays);
   const [sx, sy, sz] = s.sun.dir;
   const E = new Float32Array(3);
@@ -74,8 +76,8 @@ function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, 
     for (let iz = 0; iz < s.nz; iz++)
       for (let ix = 0; ix < s.nx; ix++) {
         const i = (iy * s.nz + iz) * s.nx + ix;
-        if (!valid[i]) continue;
-        const px = s.min[0] + (ix + 0.5) * GI_CELL, py = s.min[1] + (iy + 0.5) * GI_CELL_Y, pz = s.min[2] + (iz + 0.5) * GI_CELL;
+        if (!valid[i] || skip[iz * s.nx + ix]) continue;
+        const px = s.min[0] + (ix + 0.5) * GI_CELL, py = probeY(s, ix, iy, iz), pz = s.min[2] + (iz + 0.5) * GI_CELL;
         const o = i * 12;
         const add = (r: number, g: number, b: number, dx: number, dy: number, dz: number) => {
           out[o] += r; out[o + 1] += g; out[o + 2] += b;
@@ -99,8 +101,7 @@ function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, 
           let r: number, g: number, b: number;
           if (tr.cast(px, py, pz, dx, dy, dz, 400, false)) {
             const h = tr.hit * 3, t = tr.t;
-            const n: [number, number, number] = [0, 0, 0];
-            n[tr.axis] = tr.sign;
+            const n: [number, number, number] = [tr.n[0], tr.n[1], tr.n[2]];
             const hx = px + dx * t + n[0] * 0.01, hy = py + dy * t + n[1] * 0.01, hz = pz + dz * t + n[2] * 0.01;
             let sun = n[0] * sx + n[1] * sy + n[2] * sz;
             if (sun > 0 && tr.cast(hx, hy, hz, sx, sy, sz, 400, true)) sun = 0;
@@ -123,6 +124,45 @@ function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, 
       }
 }
 
+/** Auf offener See ändert sich das Licht kaum: Dort wird nur jede vierte Spalte je Richtung gerechnet, die übrigen gemittelt */
+const WIDE = 4;
+function openSea(s: Scene, map: MapDef): Uint8Array {
+  const skip = new Uint8Array(new SharedArrayBuffer(s.nx * s.nz)), R = 10, b = map.bounds;
+  if (!s.land) return skip;
+  const near = new Uint8Array(s.nx * s.nz);
+  for (let z = 0; z < s.nz; z++)
+    for (let x = 0; x < s.nx; x++) {
+      const wx = s.min[0] + (x + 0.5) * GI_CELL, wz = s.min[2] + (z + 0.5) * GI_CELL;
+      if (s.land.height(wx, wz) < s.sea - 0.4 && (wx < b.min.x - R || wz < b.min.z - R || wx > b.max.x + R || wz > b.max.z + R)) continue;
+      for (let j = Math.max(0, z - R); j <= Math.min(s.nz - 1, z + R); j++) near.fill(1, j * s.nx + Math.max(0, x - R), j * s.nx + Math.min(s.nx, x + R + 1));
+    }
+  // Stege, Bojen und Boote weiter draußen
+  for (let i = 0; i < s.box.length; i += 6)
+    for (let z = Math.max(0, Math.floor(s.box[i + 2] - s.min[2]) - R); z <= Math.min(s.nz - 1, s.box[i + 5] - s.min[2] + R); z++)
+      for (let x = Math.max(0, Math.floor(s.box[i] - s.min[0]) - R); x <= Math.min(s.nx - 1, s.box[i + 3] - s.min[0] + R); x++) near[z * s.nx + x] = 1;
+  for (let i = 0; i < near.length; i++) skip[i] = near[i] || (i % s.nx % WIDE === 0 && Math.floor(i / s.nx) % WIDE === 0) ? 0 : 1;
+  return skip;
+}
+function fillSea(s: Scene, skip: Uint8Array, valid: Uint8Array, f: Field) {
+  const lx = Math.floor((s.nx - 1) / WIDE), lz = Math.floor((s.nz - 1) / WIDE);
+  for (let z = 0; z < s.nz; z++)
+    for (let x = 0; x < s.nx; x++) {
+      if (!skip[z * s.nx + x]) continue;
+      const u = Math.min(lx, x / WIDE), v = Math.min(lz, z / WIDE), i0 = Math.min(lx, Math.floor(u)), j0 = Math.min(lz, Math.floor(v));
+      for (let y = 0; y < s.ny; y++) {
+        const o = ((y * s.nz + z) * s.nx + x) * 12;
+        let W = 0;
+        for (let k = 0; k < 4; k++) {
+          const i = Math.min(lx, i0 + (k & 1)), j = Math.min(lz, j0 + (k >> 1)), w = (k & 1 ? u - i0 : 1 - u + i0) * (k >> 1 ? v - j0 : 1 - v + j0), q = (y * s.nz + j * WIDE) * s.nx + i * WIDE;
+          if (w <= 0 || !valid[q]) continue;
+          W += w;
+          for (let c = 0; c < 12; c++) f[o + c] += f[q * 12 + c] * w;
+        }
+        if (W > 0) for (let c = 0; c < 12; c++) f[o + c] /= W;
+      }
+    }
+}
+
 async function bake(id: string, pool: Worker[], part?: DayPart): Promise<string> {
   const t0 = Date.now();
   const map = getMap(id);
@@ -133,8 +173,9 @@ async function bake(id: string, pool: Worker[], part?: DayPart): Promise<string>
   // frei = nicht in einem Körper und nicht in einem abgeschlossenen Hohlraum unter der Map
   for (let i = 0; i < n; i++) {
     const ix = i % s.nx, iz = Math.floor(i / s.nx) % s.nz, iy = Math.floor(i / (s.nx * s.nz));
-    valid[i] = tr.solid(s.min[0] + (ix + 0.5) * GI_CELL, s.min[1] + (iy + 0.5) * GI_CELL_Y, s.min[2] + (iz + 0.5) * GI_CELL) ? 0 : 1;
+    valid[i] = tr.solid(s.min[0] + (ix + 0.5) * GI_CELL, probeY(s, ix, iy, iz), s.min[2] + (iz + 0.5) * GI_CELL) ? 0 : 1;
   }
+  const skip = openSea(s, map);
   let prev = new Float32Array(new SharedArrayBuffer(n * 48));
   for (let p = 0; p < PASS_RAYS.length; p++) {
     const out = new Float32Array(new SharedArrayBuffer(n * 48));
@@ -148,12 +189,13 @@ async function bake(id: string, pool: Worker[], part?: DayPart): Promise<string>
               if (next >= s.ny) return res();
               const y = next++;
               w.once('message', (m: { error?: string }) => (m.error ? rej(new Error(m.error)) : step()));
-              w.postMessage({ id, part, valid, prev, out, y, first: p === 0, rays: PASS_RAYS[p] });
+              w.postMessage({ id, part, valid, prev, out, y, first: p === 0, rays: PASS_RAYS[p], skip });
             };
             step();
           }),
       ),
     );
+    fillSea(s, skip, valid, out);
     prev = out;
   }
   const g: GiData = { nx: s.nx, ny: s.ny, nz: s.nz, min: s.min, hash: giHash(map), valid: Uint8Array.from(valid), e: [0, 1, 2].map(() => new Float32Array(n)) as GiData['e'], d: [0, 1, 2].map(() => [0, 1, 2].map(() => new Float32Array(n))) as GiData['d'] };
@@ -220,7 +262,7 @@ if (isMainThread) {
   await Promise.all(fine.map((w) => w.terminate()));
 } else if (workerData) {
   let id = '', s: Scene, tr: Tracer;
-  parentPort!.on('message', (m: { id: string; part?: DayPart; valid: Uint8Array; prev: Field; out: Field; y: number; first: boolean; rays: number }) => {
+  parentPort!.on('message', (m: { id: string; part?: DayPart; valid: Uint8Array; prev: Field; out: Field; y: number; first: boolean; rays: number; skip: Uint8Array }) => {
     try {
       const key = `${m.id}:${m.part}`;
       if (key !== id) {
@@ -228,7 +270,7 @@ if (isMainThread) {
         tr = new Tracer(s);
         id = key;
       }
-      pass(s, tr, m.valid, m.prev, m.out, m.y, m.y + 1, m.first, m.rays);
+      pass(s, tr, m.valid, m.prev, m.out, m.y, m.y + 1, m.first, m.rays, m.skip);
       parentPort!.postMessage({});
     } catch (e) {
       parentPort!.postMessage({ error: String((e as Error).stack) });

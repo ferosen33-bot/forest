@@ -282,6 +282,8 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
         <ul>
           <li>„Chakra Petch“ – The Chakra Petch Project Authors (Cadson Demak), eingebunden über das npm-Paket @fontsource/chakra-petch</li>
           <li>„Inter“ – The Inter Project Authors (Rasmus Andersson), eingebunden über das npm-Paket @fontsource/inter</li>
+          <li>„Londrina Solid“ – The Londrina Solid Authors (Marcelo Magalhães), eingebunden über das npm-Paket @fontsource/londrina-solid</li>
+          <li>„Covered By Your Grace“ – Kimberly Geswein, eingebunden über das npm-Paket @fontsource/covered-by-your-grace</li>
         </ul>
         <p className="hint">
           Lizenz: <a href="https://openfontlicense.org" target="_blank" rel="noopener noreferrer">SIL Open Font License 1.1</a>. Unverändert, nur der lateinische Zeichensatz.
@@ -310,6 +312,11 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           <li>
             Regale und Werkbänke: Poly Haven – Luca B („Worn Metal Rack“), Gabriel Radić („Wooden Table 03“), Rahul Chaudhary („Cardboard Box 01“), Galo
             Benivegna („Industrial Plastic Container“), Mateusz Sadek („Metal Toolbox“), Yann Kervran und Antanas Kep („Bench Vice 01“)
+          </li>
+          <li>
+            LOWTIDE: Poly Haven – Rico Cilliers, Rob Tuytel, Jenelle van Heerden, Dario Barresi, Greg Zaal, James Ray Cock (Felsen, Bäume, Gras, Farn, Blumen,
+            Treibholz, Handlampen), Sebastian Platen („Stone Fire Pit“), Joseph Burgan („Ukulele 01“), Kuutti Siitonen („Lateral Sea Marker“), Mateusz
+            Sadek („Vintage Radio Transceiver“), Charlotte Baglioni und Dimitrios Savva (Sand, Erde, Holz, Wellblech)
           </li>
           <li>
             Geräusche: „The Free Firearm Sound Library“ (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney) sowie Nachlade- und Schrittgeräusche
