@@ -501,6 +501,17 @@ export class MapBuilder {
         // Stammhöhe bis zum Laubansatz
         solid(0.25, 2.2, 0.25, 'wood');
         break;
+      case 'jacaranda': {
+        // Stamm bis zur ersten Gabel, im Maß des Modells (19,5 m hoch)
+        const k = (extra.size?.y ?? 14) / 19.5;
+        solid(0.95 * k, 3.4 * k, 0.95 * k, 'wood');
+        break;
+      }
+      case 'islandtree': {
+        const k = (extra.size?.y ?? 4) / 3.4;
+        solid(0.3 * k, 1.2 * k, 0.3 * k, 'wood');
+        break;
+      }
       case 'pine':
         solid(0.25, 2.4, 0.25, 'wood');
         break;

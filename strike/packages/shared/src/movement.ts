@@ -235,8 +235,8 @@ export function stepMove(s: MoveState, inp: MoveInput, world: CollisionWorld, dt
         s.pos[axis] = res.value;
         continue;
       }
-      // Stufe hochsteigen (nur mit Bodenkontakt)
-      if (wasGround || s.onGround) {
+      // Stufen nur mit Bodenkontakt; auf Gelände auch beim Aufsetzen am Hang, sonst bliebe man dort hängen
+      if ((wasGround || s.onGround || res.soft) && !res.steep) {
         const up = s.pos.y + P.stepHeight;
         const tx = axis === 'x' ? s.pos.x + d : s.pos.x;
         const tz = axis === 'z' ? s.pos.z + d : s.pos.z;

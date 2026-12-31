@@ -1,6 +1,7 @@
 import type { HubFolk, HubPiece, HubStation, MaterialId, SpawnPoint } from '../world/types';
 import type { Vec3 } from '../math';
 import { MapBuilder, zone } from './builder';
+import { buildLowtide } from './lowtide';
 
 /**
  * SIGNAL BAY – die begehbare Basis: eine künstliche Insel vor der Küste. Hier wählt man den Modus, indem man hingeht,
@@ -403,11 +404,14 @@ export function buildHub() {
   person('polar', -19.4, 26.3, 0.3);
   person('rune', 52, 44.6, -PI / 2 - 0.4);
 
+  const spots = buildLowtide(b, piece);
+
   b.def.hub = {
     sea: SEA,
     // Uferlinien für das Meeresrauschen: Norden, Osten, Steg, Strand, Westen
-    shore: [[-26, -62, 26, -62], [60, -24, 60, 46], [-30, 56, 30, 56], [-54, 12, -54, 46], [-60, -24, -60, 12]],
+    shore: [[-26, -62, 26, -62], [60, -24, 60, 46], [-30, 56, 30, 56], [-54, 12, -54, 46], [-60, -24, -60, 12], [-72, 58, -104, 74], [-120, 84, -160, 62], [-180, 36, -178, 60], [-176, 0, -150, -28], [-120, -24, -100, -12]],
     stations,
+    spots,
     pieces,
     folk,
     course: {

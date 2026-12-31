@@ -12,8 +12,10 @@ import { embedImages } from './props';
  * Bäume in der Spielfläche stehen genau auf ihrer Kollisionsbox; weitere stehen als Kulisse hinter der Begrenzung.
  * Ein InstancedMesh je Material, das Laub bewegt sich leicht im Wind (Vertex-Shader).
  */
-const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'], sakura: ['sakura'], acacia: ['acacia'], birch: ['birch'], jungletree: ['jungletree'] };
+const KINDS: Partial<Record<Decor['kind'], string[]>> = { palm: ['palm'], pine: ['pine_a', 'pine_b'], sakura: ['sakura'], acacia: ['acacia'], birch: ['birch'], jungletree: ['jungletree'], jacaranda: ['jacaranda'], islandtree: ['islandtree'] };
 export const isTree = (k: Decor['kind']) => k in KINDS;
+/** Bäume, deren Höhe die Map frei wählt: Höhe im Modell (m) */
+const GROWN: Record<string, number> = { jacaranda: 19.5, islandtree: 3.4 };
 const SCENERY: Partial<Record<MapDef['theme'], { kind: 'palm' | 'pine' | 'birch'; count: number; from: number; to: number; clump: number }>> = {
   desert: { kind: 'palm', count: 26, from: 4, to: 46, clump: 3 },
   industrial: { kind: 'birch', count: 70, from: 5, to: 60, clump: 5 },
@@ -26,7 +28,7 @@ const TINT: Record<string, [number, number]> = { acacia: [0xd8ccc0, 0xb4c478], b
 
 interface Tree {
   /** `node`: Name der Pflanze in Dateien mit mehreren (flora) */
-  parts: { node: string; geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; matrix: THREE.Matrix4 }[];
+  parts: { node: string; geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; matrix: THREE.Matrix4; /** weniger, größere Wedel für die Ferne */ thin?: THREE.BufferGeometry }[];
   height: number;
 }
 const cache = new Map<string, Promise<Tree>>();
@@ -54,7 +56,8 @@ function load(id: string): Promise<Tree> {
       if (mask && !mat.alphaMap) leaf(mat, mask);
       if (TINT[id]) mat.color.set(TINT[id][mask ? 1 : 0]);
       const top = gltf.scene.children.find((c) => c === o || c.getObjectById(o.id));
-      parts.push({ node: top?.name ?? '', geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone() });
+      const card = mat.userData.card as number | undefined;
+      parts.push({ node: top?.name ?? '', geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone(), thin: card ? thinCards(m.geometry, card) : undefined });
     });
     packModel(gltf.scene, true);
     const size = (gltf.parser.json as { asset?: { extras?: { size?: number[] } } }).asset?.extras?.size;
@@ -64,6 +67,44 @@ function load(id: string): Promise<Tree> {
   cache.set(id, p);
   return p;
 }
+
+/** Laub für die Ferne: jeder vierte Wedel, dafür größer. `card`: Ecken je Wedel (liegen in der Datei hintereinander) */
+export function thinCards(g: THREE.BufferGeometry, card: number, every = 4, grow = 1.85): THREE.BufferGeometry {
+  const p = g.getAttribute('position'),
+    n = Math.floor(p.count / card),
+    take: number[] = [];
+  for (let i = 0; i < n; i++) if ((Math.imul(i, 2654435761) >>> 0) % every === 0) take.push(i);
+  const out = new THREE.BufferGeometry();
+  const pos = new Float32Array(take.length * card * 3);
+  take.forEach((c, k) => {
+    let x = 0,
+      y = 0,
+      z = 0;
+    for (let j = 0; j < card; j++) (x += p.getX(c * card + j)), (y += p.getY(c * card + j)), (z += p.getZ(c * card + j));
+    (x /= card), (y /= card), (z /= card);
+    for (let j = 0; j < card; j++) {
+      const v = c * card + j;
+      pos.set([x + (p.getX(v) - x) * grow, y + (p.getY(v) - y) * grow, z + (p.getZ(v) - z) * grow], (k * card + j) * 3);
+    }
+  });
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  for (const [name, a] of Object.entries(g.attributes)) {
+    if (name === 'position') continue;
+    const s = a.itemSize,
+      arr = new Float32Array(take.length * card * s);
+    take.forEach((c, k) => {
+      for (let j = 0; j < card; j++) for (let e = 0; e < s; e++) arr[(k * card + j) * s + e] = a.getComponent(c * card + j, e);
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, s));
+  }
+  const idx: number[] = [];
+  for (let k = 0; k < take.length; k++) for (let q = 0; q + 3 < card; q += 2) idx.push(k * card + q, k * card + q + 1, k * card + q + 2, k * card + q + 2, k * card + q + 1, k * card + q + 3);
+  out.setIndex(idx);
+  return out;
+}
+
+/** Ab hier (m) steht das dichte Laub */
+const DENSE = 42;
 
 function leaf(m: THREE.MeshStandardMaterial, url: string) {
   // ohne Maske bleiben die Blätter unsichtbar statt eckig
@@ -138,7 +179,7 @@ export function planTrees(map: MapDef, detail: number, avoid?: { x: number; z: n
     const id = ids[i % ids.length];
     const h = d.size?.y ?? 7;
     // nur in der Höhe leicht verschieden: Der Stamm soll zur Kollisionsbox passen
-    out.push({ id, x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: rnd(i + 3) * Math.PI * 2, scale: 0.94 + ((h * 10) % 10) * 0.014 });
+    out.push({ id, x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: rnd(i + 3) * Math.PI * 2, scale: GROWN[id] ? h / GROWN[id] : 0.94 + ((h * 10) % 10) * 0.014 });
   });
   const sc = SCENERY[map.theme];
   if (!sc || detail < 0.5) return out;
@@ -187,10 +228,12 @@ function pitGeometry(): THREE.BufferGeometry {
 }
 
 /** Lädt die nötigen Modelle und stellt die Bäume auf. */
-export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Group; animate: (t: number) => void; dispose: () => void }> {
+export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Group; animate: (t: number) => void; focus: (cam: THREE.Vector3) => void; dispose: () => void }> {
   const group = new THREE.Group();
   group.name = 'trees';
   const meshes: THREE.InstancedMesh[] = [];
+  /** Laub in zwei Dichten: nah alle Wedel, fern weniger */
+  const lods: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; at: THREE.Vector3[]; m: THREE.Matrix4[]; now: string }[] = [];
   const keyOf = (s: TreeSpot) => `${s.id} ${s.scenery ? 1 : 0} ${s.area ?? ''}`;
   for (const key of new Set(spots.map(keyOf))) {
     const [id, sc] = key.split(' '),
@@ -220,6 +263,17 @@ export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Grou
       im.name = `trees:${id}`;
       group.add(im);
       meshes.push(im);
+      if (!p.thin) continue;
+      const far = new THREE.InstancedMesh(p.thin, p.material, list.length);
+      far.name = im.name;
+      far.castShadow = im.castShadow;
+      far.receiveShadow = im.receiveShadow;
+      // Die Auswahl wechselt je Standort, die Hülle gilt für alle
+      far.boundingSphere = im.boundingSphere!.clone();
+      im.frustumCulled = far.frustumCulled = list.length < 3;
+      group.add(far);
+      meshes.push(far);
+      lods.push({ near: im, far, at: list.map((s) => new THREE.Vector3(s.x, s.y, s.z)), m: list.map((_, i) => new THREE.Matrix4().fromArray(im.instanceMatrix.array, i * 16)), now: '' });
     }
   }
   const pits = spots.filter((s) => !s.scenery && (s.id === 'sakura' || s.id === 'acacia'));
@@ -236,5 +290,21 @@ export async function buildTrees(spots: TreeSpot[]): Promise<{ group: THREE.Grou
     meshes.push(im);
     own.push(g, m);
   }
-  return { group, animate: (t) => void (wind.value = t), dispose: () => [...meshes, ...own].forEach((m) => m.dispose()) };
+  const focus = (cam: THREE.Vector3) => {
+    for (const l of lods) {
+      const near = l.at.map((p) => Math.hypot(p.x - cam.x, p.z - cam.z) < DENSE),
+        now = near.map(Number).join('');
+      if (now === l.now) continue;
+      l.now = now;
+      for (const [im, want] of [[l.near, true], [l.far, false]] as const) {
+        let n = 0;
+        l.m.forEach((m, i) => near[i] === want && im.setMatrixAt(n++, m));
+        im.count = n;
+        im.visible = n > 0;
+        im.instanceMatrix.needsUpdate = true;
+      }
+    }
+  };
+  focus(new THREE.Vector3(1e6, 0, 0));
+  return { group, animate: (t) => void (wind.value = t), focus, dispose: () => [...meshes, ...own].forEach((m) => m.dispose()) };
 }

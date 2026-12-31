@@ -395,7 +395,7 @@ export function buildBay(o: { sea: number; sun: THREE.Vector3; sunCol: THREE.Col
   for (let i = 0; i < 6; i++) {
     const m = mesh(yacht(sails[i % 4]), drift, 'yacht');
     group.add(m);
-    const [cx, cz] = polar([2.75, 3.35, 3.9, 1.95, 1.2, 2.3][i], [150, 205, 175, 190, 165, 270][i]);
+    const [cx, cz] = polar([2.75, 3.35, 3.9, 1.95, 1.2, 2.3][i], [310, 345, 320, 225, 175, 300][i]);
     movers.push((t) => {
       const w = 0.018 + rnd(i, 50) * 0.012,
         R = 26 + rnd(i, 51) * 30,

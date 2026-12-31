@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PHOTO_TEXTURES } from './assetManifest.gen';
 import { keepImage } from './download';
-import { packLater, packWanted } from './texPack';
+import { packLater, packStack, packWanted } from './texPack';
 
 /**
  * Laden externer Assets (CC0, siehe CREDITS.md) aus `public/assets/`.
@@ -147,6 +147,25 @@ export function assetTexture(path: string, o: TexOpts): THREE.Texture {
     }),
     path,
   ).catch(() => undefined);
+  return t;
+}
+
+/**
+ * Mehrere gleich große Bilder als Schichten einer Textur (Böden des Geländes): sofort benutzbar in den mittleren Farben,
+ * scharf nach dem Packen (`TexPacker.run`, hinter dem Ladebildschirm).
+ */
+export function assetStack(paths: string[], o: { srgb: boolean; pack: 'color' | 'normal'; tones: Tone[] }): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(new Uint8Array(o.tones.flatMap((c) => [...c, 255])), 1, 1, paths.length);
+  t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  void Promise.all(paths.map((p) => track(new Promise<HTMLImageElement>((yes, no) => void keepImage(p, no).then((i) => i && yes(i))), p).catch(() => null))).then((all) => {
+    const images = all.filter((i) => i !== null);
+    if (images.length !== paths.length) return;
+    packStack(t, images, o.pack);
+    arrived();
+  });
   return t;
 }
 

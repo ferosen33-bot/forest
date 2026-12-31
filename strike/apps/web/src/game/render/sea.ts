@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash32, type MapDef } from '@strike/shared';
+import { hash32, worldBounds, type MapDef } from '@strike/shared';
 import { AMBIENT_TIME } from './ambient';
 import { MOVING_ALPHA } from './blending';
 import { WET_RMAT } from './textures';
@@ -78,10 +78,11 @@ export interface ShoreMap {
 }
 
 /** Abstand zu allem, was aus dem Wasser ragt, und Tiefe über dem Strand */
-export function shoreMap(map: Pick<MapDef, 'brushes' | 'ramps' | 'bounds'>, sea: number, size = 256): ShoreMap {
-  const span = Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) + 40;
-  const x0 = (map.bounds.min.x + map.bounds.max.x - span) / 2,
-    z0 = (map.bounds.min.z + map.bounds.max.z - span) / 2,
+export function shoreMap(map: Pick<MapDef, 'brushes' | 'ramps' | 'bounds' | 'terrain'>, sea: number, size = map.terrain ? 640 : 256): ShoreMap {
+  const { min, max } = worldBounds(map),
+    span = Math.max(max.x - min.x, max.z - min.z) + 40;
+  const x0 = (min.x + max.x - span) / 2,
+    z0 = (min.z + max.z - span) / 2,
     c = span / size;
   const d = new Float32Array(size * size).fill(1e6),
     depth = new Float32Array(size * size).fill(3);
@@ -101,6 +102,26 @@ export function shoreMap(map: Pick<MapDef, 'brushes' | 'ramps' | 'bounds'>, sea:
         const y = r.min.y + (r.max.y - r.min.y) * (r.dir > 0 ? t : 1 - t);
         if (y >= sea) d[j * size + i] = 0;
         else depth[j * size + i] = Math.min(3, sea - y);
+      }
+  }
+  if (map.terrain) {
+    const t = map.terrain;
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        const u = (x0 + (i + 0.5) * c - t.x0) / t.cell,
+          v = (z0 + (j + 0.5) * c - t.z0) / t.cell,
+          a = Math.floor(u),
+          b = Math.floor(v);
+        if (a < 0 || b < 0 || a >= t.nx - 1 || b >= t.nz - 1) continue;
+        const k = b * t.nx + a,
+          p = u - a,
+          q = v - b,
+          y = (t.h[k] * (1 - p) + t.h[k + 1] * p) * (1 - q) + (t.h[k + t.nx] * (1 - p) + t.h[k + t.nx + 1] * p) * q;
+        if (y >= sea) d[j * size + i] = 0;
+        // am Rand des Geländes fällt der Grund weich ab, sonst stünde dort eine Kante im Wasser
+        const rim = Math.min(u, v, t.nx - 1 - u, t.nz - 1 - v) * t.cell,
+          deep = 3 * Math.max(0, 1 - rim / 14) ** 2;
+        depth[j * size + i] = Math.min(depth[j * size + i], Math.max(0, Math.min(3, sea - y + deep)));
       }
   }
   // zwei Durchgänge mit Nachbarabständen: auf wenige Prozent genau
@@ -234,10 +255,14 @@ void main() {
   // Schaum: Saum an Mauern, laufende Brandung am Strand, ein paar Schaumkronen draußen
   float fz = texture2D(tWave, p / 3.1 + vec2(uT * 0.02, -uT * 0.013)).b * 0.6 + texture2D(tWave, p.yx / 1.13 - vec2(uT * 0.03, 0.0)).b * 0.4;
   float wall = smoothstep(1.5, 0.0, shore + fz * 0.9) * step(2.9, depth) * 0.55;
-  float run = depth * 3.4 + uT * 0.42 + texture2D(tWave, p / 23.0).b * 0.8;
-  float crest = smoothstep(0.72, 1.0, 1.0 - abs(fract(run) - 0.5) * 2.0) * smoothstep(1.9, 0.5, depth) * step(depth, 2.89);
-  float edge = smoothstep(0.17, 0.0, depth) * step(depth, 2.89);
-  float foam = clamp(wall * smoothstep(-0.25, 0.55, fz) + max(crest * smoothstep(-0.2, 0.7, fz + 0.25), edge) * 0.95, 0.0, 1.0);
+  // jede Welle läuft anders weit auf und bricht nur auf einem Teil ihrer Länge; hinter dem Kamm bleiben Schaumfetzen
+  float n1 = texture2D(tWave, p / 41.0 + uT * 0.004).b, n2 = texture2D(tWave, p.yx / 17.0 - uT * 0.006).b;
+  float run = depth * 1.55 + uT * 0.17 + n1 * 0.55, phase = fract(run), wid = floor(run);
+  float brk = smoothstep(-0.25, 0.55, n2 + sin(wid * 2.4 + dot(p, vec2(0.071, 0.053))) * 0.55);
+  float front = smoothstep(0.86, 0.985, phase) * smoothstep(1.0, 0.99, phase), lace = smoothstep(0.25, 0.9, phase) * smoothstep(0.1, 0.75, fz) * 0.55;
+  float crest = max(front, lace) * brk * smoothstep(1.75, 0.35, depth) * step(depth, 2.89);
+  float edge = smoothstep(0.11 + 0.07 * sin(uT * 1.07 + n1 * 5.0), 0.0, depth) * smoothstep(-0.55, 0.35, fz + 0.25) * step(depth, 2.89);
+  float foam = clamp(wall * smoothstep(-0.25, 0.55, fz) + max(crest * smoothstep(-0.35, 0.5, fz + 0.2), edge) * 0.92, 0.0, 1.0);
   float cap = smoothstep(1.55, 2.1, a.b + b.b * 0.8 + c.b * 0.5) * smoothstep(12.0, 16.0, shore) * exp(-dist * 0.006);
   foam = max(foam, cap * 0.5 * smoothstep(0.0, 0.5, fz + 0.2));
   col = mix(col, uFoam, foam);
@@ -253,7 +278,7 @@ export class Sea {
   private mat: THREE.ShaderMaterial;
   private tex: THREE.Texture[] = [];
 
-  constructor(map: Pick<MapDef, 'brushes' | 'ramps' | 'bounds'>, y: number, o: { sun: THREE.Vector3; sunCol: THREE.Color; haze: HazeUniforms }) {
+  constructor(map: Pick<MapDef, 'brushes' | 'ramps' | 'bounds' | 'terrain'>, y: number, o: { sun: THREE.Vector3; sunCol: THREE.Color; haze: HazeUniforms }) {
     this.y = y;
     const sm = shoreMap(map, y),
       shore = new THREE.DataTexture(sm.data, sm.size, sm.size);
@@ -299,7 +324,8 @@ export class Sea {
     g.computeBoundingSphere();
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.name = 'sea';
-    this.mesh.position.set((map.bounds.min.x + map.bounds.max.x) / 2, y, (map.bounds.min.z + map.bounds.max.z) / 2);
+    const { min, max } = worldBounds(map);
+    this.mesh.position.set((min.x + max.x) / 2, y, (min.z + max.z) / 2);
   }
 
   /** Licht der Uhrzeit: Richtung des Glitzerns, Farbe von Sonne oder Mond, Einstrahlung des Himmels */

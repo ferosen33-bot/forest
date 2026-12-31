@@ -11,8 +11,8 @@ import { IslandSky, skyBloom } from './islandSky';
  * Schatten, indirektes Licht, Dunst, Meer, Stadt gegenüber, Lampen, Farbstimmung und Bildhelligkeit.
  */
 
-/** So oft wandert der Schatten weiter (s); die Sonne rückt dabei um etwa ein Sechzehntel Grad */
-const SHADOW_STEP = 0.5;
+/** So oft wandert der Schatten weiter (s); die Sonne rückt dabei um ein Achtel Grad */
+const SHADOW_STEP = 1;
 /** In dieser Zeit (s) ist das Lichtraster einmal rundum neu gemischt */
 const GI_ROUND = 3;
 /** Lampenlicht im Lichtraster: warme Lichtkreise sollen die Nacht tragen */

@@ -1,8 +1,14 @@
 import type { Vec3 } from '../math';
 import { CONTROLS, gateSlices, gateSliceId } from '../sim/controls';
+import { MAX_SLOPE, Terrain, worldBounds, type TerrainHit } from './terrain';
 import { MATERIALS, paneId, type Brush, type DynamicBrush, type MapDef, type MaterialId, type Ramp } from './types';
 
 const EPS = 1e-4;
+
+/** Flachste Neigung der Flächennormale, auf der man noch geht */
+const MIN_NORMAL = 1 / Math.sqrt(1 + MAX_SLOPE * MAX_SLOPE);
+const slope: Vec3 = { x: 0, y: 1, z: 0 };
+const ground: TerrainHit = { t: 0, nx: 0, ny: 0, nz: 0 };
 
 interface Solid {
   minx: number;
@@ -89,8 +95,11 @@ export class CollisionWorld {
   private stamps: Uint32Array = new Uint32Array(0);
   private readonly byId = new Map<string, number>();
   private readonly parts = new Map<string, { i: number; late: boolean }[]>();
+  /** Natürliches Gelände (nur Insel). Die Füße stehen auf der Höhe unter der Körpermitte. */
+  readonly terrain: Terrain | null;
 
-  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes' | 'late' | 'gates'>) {
+  constructor(map: Pick<MapDef, 'bounds' | 'brushes' | 'ramps' | 'dynamics' | 'panes' | 'late' | 'gates' | 'terrain'>) {
+    this.terrain = map.terrain ? new Terrain(map.terrain) : null;
     for (const b of map.brushes) if (!b.noCollide) this.addPart(this.addBox(b, false), b.part, false);
     for (const b of map.late ?? []) this.addPart(this.addBox(b, false), b.part, true);
     for (const r of map.ramps) this.addRamp(r);
@@ -100,10 +109,11 @@ export class CollisionWorld {
     for (const g of map.gates ?? [])
       if (g.kind !== 'veil')
         for (let k = 0; k < CONTROLS.steps; k++) gateSlices(g, k).forEach((z, side) => (this.solids[this.addBox({ ...z, mat: 'metal_dark', id: gateSliceId(g.id, k, side as 0 | 1) }, false)].enabled = false));
-    this.ox = map.bounds.min.x - 8;
-    this.oz = map.bounds.min.z - 8;
-    this.nx = Math.ceil((map.bounds.max.x - map.bounds.min.x + 16) / this.cellSize);
-    this.nz = Math.ceil((map.bounds.max.z - map.bounds.min.z + 16) / this.cellSize);
+    const { min, max } = worldBounds(map);
+    this.ox = min.x - 8;
+    this.oz = min.z - 8;
+    this.nx = Math.ceil((max.x - min.x + 16) / this.cellSize);
+    this.nz = Math.ceil((max.z - min.z + 16) / this.cellSize);
     this.cells = Array.from({ length: this.nx * this.nz }, () => []);
     this.solids.forEach((s, i) => {
       if (this.dynamicIdx.includes(i)) return;
@@ -253,6 +263,7 @@ export class CollisionWorld {
 
   /** Überlappt eine Spieler-Hülle (Füße bei y) einen Solid? */
   hullOverlaps(x: number, y: number, z: number, r: number, h: number): boolean {
+    if (this.terrain && this.terrain.height(x, z) > y + EPS) return true;
     const minx = x - r,
       maxx = x + r,
       minz = z - r,
@@ -275,7 +286,7 @@ export class CollisionWorld {
    * Begrenzt eine Achsenbewegung: liefert die maximal erlaubte Koordinate, wenn die Hülle
    * auf der Zielposition mit Solids überlappt (für Quader exakt bis zur Fläche).
    */
-  clampAxis(x: number, y: number, z: number, r: number, h: number, axis: 'x' | 'z', delta: number): { value: number; blocked: boolean } {
+  clampAxis(x: number, y: number, z: number, r: number, h: number, axis: 'x' | 'z', delta: number): { value: number; blocked: boolean; steep?: boolean; soft?: boolean } {
     const tx = axis === 'x' ? x + delta : x;
     const tz = axis === 'z' ? z + delta : z;
     const minx = tx - r,
@@ -286,6 +297,18 @@ export class CollisionWorld {
       maxy = y + h;
     let limit = axis === 'x' ? tx : tz;
     let blocked = false;
+    // Gelände: bergauf übernimmt das Steigen von Stufen, an zu steilen Hängen ist Schluss
+    let steep = false,
+      soft = false;
+    if (this.terrain) {
+      const up = this.terrain.height(tx, tz) - y;
+      if (up > EPS) {
+        steep = this.terrain.normal(tx, tz, slope).y < MIN_NORMAL;
+        soft = !steep;
+        blocked = true;
+        limit = axis === 'x' ? x : z;
+      }
+    }
     this.query(minx, minz, maxx, maxz, (s) => {
       if (s.minx >= maxx - EPS || s.maxx <= minx + EPS || s.minz >= maxz - EPS || s.maxz <= minz + EPS) return;
       if (s.miny >= maxy - EPS) return;
@@ -305,7 +328,7 @@ export class CollisionWorld {
     // Nie rückwärts schieben (z. B. bei Rampen, deren Fläche schräg ist).
     if (delta > 0) limit = Math.max(start, Math.min(limit, start + delta));
     else limit = Math.min(start, Math.max(limit, start + delta));
-    return { value: limit, blocked };
+    return this.terrain ? { value: limit, blocked, steep, soft } : { value: limit, blocked };
   }
 
   /**
@@ -318,6 +341,10 @@ export class CollisionWorld {
       minz = z - r,
       maxz = z + r;
     let best = -Infinity;
+    if (this.terrain) {
+      const g = this.terrain.height(x, z);
+      if (g >= yLow - EPS && g <= yHigh + EPS) best = g;
+    }
     this.query(minx, minz, maxx, maxz, (s) => {
       if (s.minx >= maxx - EPS || s.maxx <= minx + EPS || s.minz >= maxz - EPS || s.maxz <= minz + EPS) return;
       const top = CollisionWorld.topOver(s, minx, minz, maxx, maxz);
@@ -346,6 +373,22 @@ export class CollisionWorld {
    */
   pushSphere(p: Vec3, r: number, n: Vec3): boolean {
     let hit = false;
+    if (this.terrain) {
+      const g = this.terrain.height(p.x, p.z);
+      if (g > -Infinity) {
+        this.terrain.normal(p.x, p.z, slope);
+        const d = (p.y - g) * slope.y;
+        if (d < r) {
+          n.x = slope.x;
+          n.y = slope.y;
+          n.z = slope.z;
+          p.x += n.x * (r - d);
+          p.y += n.y * (r - d);
+          p.z += n.z * (r - d);
+          hit = true;
+        }
+      }
+    }
     this.query(p.x - r, p.z - r, p.x + r, p.z + r, (s) => {
       if (p.x + r <= s.minx || p.x - r >= s.maxx || p.z + r <= s.minz || p.z - r >= s.maxz || p.y + r <= s.miny || p.y - r >= s.maxy) return;
       if (s.kind === 1) {
@@ -507,7 +550,15 @@ export class CollisionWorld {
       }
       return best !== null && best.t <= tCellExit;
     });
-    return best;
+    const g = this.groundHit(o, d, best ? (best as RayHit).t : maxT);
+    return g ?? best;
+  }
+
+  /** Treffer im Gelände; der Boden ist beliebig dick */
+  private groundHit(o: Vec3, d: Vec3, maxT: number): RayHit | null {
+    if (!this.terrain?.cast(o, d, maxT, ground)) return null;
+    const { t, nx, ny, nz } = ground;
+    return { t, tExit: t + 1e3, nx, ny, nz, mat: this.terrain.ground(o.x + d.x * t, o.z + d.z * t), shootThrough: false, solid: -1, pane: -1 };
   }
 
   /** Alle Treffer entlang des Strahls, nach Eintrittsdistanz sortiert (für Durchschuss). */
@@ -518,6 +569,8 @@ export class CollisionWorld {
       if (CollisionWorld.clip(s, o.x, o.y, o.z, d.x, d.y, d.z, maxT, tmp, i)) hits.push({ ...tmp });
       return false;
     });
+    const g = this.groundHit(o, d, maxT);
+    if (g) hits.push(g);
     hits.sort((a, b) => a.t - b.t);
     return hits;
   }

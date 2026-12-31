@@ -1,3 +1,5 @@
+import type { Bi } from '../lang';
+import type { TerrainDef } from './terrain';
 import type { Vec3 } from '../math';
 
 /** Oberflächenmaterialien: bestimmen Textur (Client), Schrittgeräusch, Einschlagseffekt und Durchschlag. */
@@ -143,6 +145,8 @@ export type DecorKind =
   | 'sakura'
   | 'acacia'
   | 'birch'
+  | 'jacaranda' // großer blühender Schattenbaum, size.y = Höhe
+  | 'islandtree' // knorriger Küstenbaum, size.y = Höhe
   | 'ac_unit'
   | 'antenna'
   | 'light_strip'
@@ -615,6 +619,21 @@ export type HubPieceKind =
   | 'board' // Leuchttafel, text = Inhalt
   | 'post' // Wegweiser
   | 'planks' // Holzdeck auf Pfählen, size = Maße
+  // LOWTIDE (maps/lowtide.ts)
+  | 'rope' // Seilgeländer, size.x = Länge entlang der lokalen x-Achse
+  | 'arch' // Bogen aus Treibholz mit dem Namen der Insel, size = lichte Breite und Höhe
+  | 'waymark' // Wegweiser aus Brettern, text = „Name@x,z|…“
+  | 'lantern' // Laterne am Pfahl, size.y = Höhe
+  | 'firepit'
+  | 'log' // Baumstamm als Sitz, size.x = Länge
+  | 'uke'
+  | 'hut' // Funkstation 88,8, size = Maße
+  | 'lattice' // Gittermast mit Drehlicht, size.y = Höhe
+  | 'telescope'
+  | 'hammock' // zwischen zwei Pfosten, size.x = Abstand
+  | 'dinghy' // Ruderboot auf dem Sand
+  | 'rock' // Fels, text = Modell, size.x = Maßstab
+  | 'buoy'
   | 'mast';
 export interface HubPiece {
   kind: HubPieceKind;
@@ -633,12 +652,21 @@ export interface HubFolk {
   yaw: number;
 }
 
+/** Ort zum Verweilen: Schnellreise und Name auf der Karte, ohne Bildschirm dahinter */
+export interface HubSpot {
+  id: string;
+  name: string;
+  hint: Bi;
+  arrive: SpawnPoint;
+}
+
 export interface HubDef {
   /** Höhe des Meeresspiegels; wer tiefer als `sea - 1.1` steht, wird an Land gesetzt */
   sea: number;
   /** Uferlinien x0, z0, x1, z1 (Klang des Meeres) */
   shore: [number, number, number, number][];
   stations: HubStation[];
+  spots: HubSpot[];
   pieces: HubPiece[];
   /** Die Leute von SIGNAL BAY (cast.ts) und ihre festen Plätze; yaw = Blickrichtung wie bei Spielern */
   folk: HubFolk[];
@@ -756,6 +784,8 @@ export interface MapDef {
   /** Eigene Fassaden-Bauweise statt der des Themes, z. B. Blechmodule einer Polarstation (nur Optik) */
   look?: 'station';
   bounds: Zone;
+  /** Natürliches Gelände neben der gebauten Fläche (terrain.ts); liegt auch außerhalb von `bounds` */
+  terrain?: TerrainDef;
   brushes: Brush[];
   ramps: Ramp[];
   dynamics: DynamicBrush[];

@@ -48,6 +48,9 @@ import { PlanarReflection, dominantFloorY } from './reflection';
 import { harborWater, Sea, hazeUniforms, type HazeUniforms } from './sea';
 import { buildBay, type Bay } from './bay';
 import { HubScene } from './hubScene';
+import { Meadow, planGrass } from './island/grass';
+import { buildLand } from './island/land';
+import { planNature } from './island/nature';
 import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
 import { buildGlow, planGlow } from './nightGlow';
@@ -689,6 +692,9 @@ const BOUNCE: Record<ThemeId, number> = { desert: 0.2, ruins: 0.17, industrial: 
 
 const SMALL_PARTS = new Set<PropId>(['carton', 'tote', 'toolbox', 'vice']);
 
+/** Halbe Kantenlänge (m) des mitwandernden Schattenausschnitts auf der Insel */
+const SHADOW_REACH = 75;
+
 export class MapRenderer {
   readonly group = new THREE.Group();
   readonly theme: ThemeDef;
@@ -742,9 +748,29 @@ export class MapRenderer {
   /** Licht wandert über den Tag (nur Insel): Sonne oder Mond steht neu, die Schatten der festen Teile entstehen neu */
   turnSun(d: readonly number[]) {
     this.sunDirection.set(d[0], d[1], d[2]);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 120);
+    this.placeSun();
+  }
+
+  private placeSun() {
+    const { position, target } = this.sun;
+    position.copy(target.position).addScaledVector(this.sunDirection, 120);
+    target.updateMatrixWorld();
     this.shadowCache?.refresh();
   }
+
+  /** Große Karten: Ausschnitt der Schattenkarte vor die Kamera legen, in Schritten, damit er selten neu entsteht */
+  private shadowFocus(cam: THREE.PerspectiveCamera) {
+    if (!this.map.terrain || !this.sun.castShadow) return;
+    const f = cam.getWorldDirection(this.look),
+      l = Math.hypot(f.x, f.z) || 1,
+      x = cam.position.x + (f.x / l) * SHADOW_REACH * 0.15,
+      z = cam.position.z + (f.z / l) * SHADOW_REACH * 0.15,
+      t = this.sun.target.position;
+    if (Math.hypot(x - t.x, z - t.z) < SHADOW_REACH * 0.13) return;
+    t.set(Math.round(x), 0, Math.round(z));
+    this.placeSun();
+  }
+  private readonly look = new THREE.Vector3();
 
   private bay: Bay | null = null;
   private lampK = 1;
@@ -828,7 +854,8 @@ export class MapRenderer {
     this.sun = new THREE.DirectionalLight(T.sunColor, L.sunIntensity);
     const d = new THREE.Vector3(...L.sunDir);
     this.sunDirection = d.clone();
-    const half = Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) / 2;
+    // Die Insel ist zu groß für eine einzige Schattenkarte: Dort wandert ein Ausschnitt mit der Kamera (shadowFocus)
+    const half = map.terrain ? SHADOW_REACH : Math.max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z) / 2;
     const cx = (map.bounds.max.x + map.bounds.min.x) / 2,
       cz = (map.bounds.max.z + map.bounds.min.z) / 2;
     this.sun.position.set(cx + d.x * 120, d.y * 120, cz + d.z * 120);
@@ -1018,8 +1045,11 @@ export class MapRenderer {
   }
 
   /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
+  private treeFocus: ((cam: THREE.Vector3) => void) | null = null;
+  private meadow: Meadow | null = null;
+
   private plantTrees(): Promise<void> | undefined {
-    const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail, this.houses)];
+    const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail, this.houses), ...(this.sea ? planNature(this.map, this.sea.y, this.quality.decorDetail) : [])];
     if (!spots.length) return;
     return buildTrees(spots).then(
       (t) => {
@@ -1027,6 +1057,7 @@ export class MapRenderer {
         this.group.add(t.group);
         this.disposables.push(t);
         this.animated.push(t.animate);
+        this.treeFocus = t.focus;
       },
       (e: unknown) => {
         console.warn('Bäume und Pflanzen nicht geladen', e);
@@ -1889,6 +1920,9 @@ export class MapRenderer {
   private frustum = new THREE.Frustum();
   private viewProj = new THREE.Matrix4();
 
+  /** Wer gerade durch die Wiese läuft (Füße), eigener Spieler zuerst */
+  feet: readonly { x: number; y: number; z: number }[] = [];
+
   update(t: number, dt: number, cam: THREE.PerspectiveCamera) {
     const camPos = cam.position;
     if (this.curfew) {
@@ -1912,8 +1946,11 @@ export class MapRenderer {
       }
     }
     AMBIENT_TIME.value = t;
+    this.shadowFocus(cam);
     for (const a of this.animated) a(t, dt);
     this.hub?.focus(camPos);
+    this.treeFocus?.(camPos);
+    this.meadow?.update(camPos, this.feet);
     this.train?.update(t);
     this.rain?.update(t, camPos);
     this.storm?.update(t, dt, camPos, this.events?.squall ?? 0);
@@ -2669,6 +2706,15 @@ export class MapRenderer {
     this.sea = new Sea(this.map, level, { sun, sunCol: lin(T.sunColor, L.sunIntensity), haze: this.hazeU });
     this.group.add(this.sea.mesh);
     this.disposables.push(this.sea);
+    if (this.map.terrain) {
+      const land = buildLand(this.map.terrain, level, this.map.decor.filter((d) => d.kind === 'jacaranda').map((d) => ({ x: d.pos.x, z: d.pos.z, r: (d.size?.y ?? 10) * 0.62 })));
+      this.group.add(land);
+      this.disposables.push(land.material as THREE.Material);
+      const thick = this.quality.decorDetail >= 0.75 ? 1 : this.quality.decorDetail >= 0.4 ? 0.7 : 0.4;
+      this.meadow = new Meadow(planGrass(this.map, this.map.terrain, land.geometry.getAttribute('lay').array, level, thick), this.quality.decorDetail);
+      this.group.add(this.meadow.group);
+      this.disposables.push(this.meadow);
+    }
     const name = airshipLettering();
     this.disposables.push(name);
     const bay = this.bay = buildBay({ sea: level, sun: new THREE.Vector3(...L.sunDir), sunCol: lin(T.sunColor, L.sunIntensity), amb: lin(T.hemiSky, 0.42), haze: this.hazeU, detail: this.quality.decorDetail, screen: name });

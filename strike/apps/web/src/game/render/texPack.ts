@@ -21,6 +21,15 @@ export function packLater(t: THREE.Texture, kind: Kind, ofMap = false) {
   waiting.set(t, waiting.get(t) === 'color' ? 'color' : kind);
   if (ofMap) local.add(t);
 }
+/** Schichttexturen (Böden des Geländes): die Bilder warten hier, bis feststeht, ob die Grafikkarte sie gepackt nimmt */
+interface Stack {
+  images: HTMLImageElement[];
+  kind: Kind;
+}
+const stacks = new Map<THREE.DataArrayTexture, Stack>();
+/** Ohne gepackte Formate ist jede Schicht höchstens so groß */
+const STACK_PLAIN = 1024;
+export const packStack = (t: THREE.DataArrayTexture, images: HTMLImageElement[], kind: Kind) => void stacks.set(t, { images, kind });
 /** Eine neue Map wird aufgebaut */
 export const packNewMap = () => wanted.clear();
 /** Die laufende Map benutzt diese Textur */
@@ -205,6 +214,13 @@ export class TexPacker {
    * Bilder früherer Maps bleiben liegen, wenn sie in `scene` nicht vorkommen.
    */
   async run(alive: () => boolean = () => true, scene?: THREE.Object3D): Promise<void> {
+    for (const [t, s] of [...stacks]) {
+      if (!alive()) return;
+      stacks.delete(t);
+      const a = performance.now();
+      if (!(await this.stack(t, s, alive))) this.plain(t, s.images);
+      this.stats.ms += performance.now() - a;
+    }
     if (!this.fmt) return;
     const here = scene ? texturesIn(scene) : null;
     const todo = [...waiting].filter(([t]) => !this.done.has(t) && this.ready(t) && (!here || !local.has(t) || wanted.has(t) || here.has(t)));
@@ -258,6 +274,70 @@ export class TexPacker {
     this.r.resetState();
   }
 
+  /** Alle Schichten einzeln hochladen, packen und in eine gemeinsame Textur legen */
+  private async stack(t: THREE.DataArrayTexture, s: Stack, alive: () => boolean): Promise<boolean> {
+    const gl = this.gl,
+      f = this.fmt,
+      props = this.r.properties,
+      { width: w, height: h } = s.images[0];
+    if (!f || !this.program() || s.images.some((i) => i.width !== w || i.height !== h)) return false;
+    const mode = s.kind === 'normal' ? 2 : t.colorSpace === THREE.SRGBColorSpace ? 1 : 0,
+      format = [f.bc7, f.bc7s, f.bc5][mode],
+      levels = Math.floor(Math.log2(Math.max(w, h))) + 1,
+      an = gl.getExtension('EXT_texture_filter_anisotropic');
+    const neu = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, neu);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, format, w, h, s.images.length);
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+    if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
+    this.r.resetState();
+    for (let i = 0; i < s.images.length; i++) {
+      const one = new THREE.Texture(s.images[i]);
+      one.colorSpace = t.colorSpace;
+      one.flipY = false;
+      one.needsUpdate = true;
+      this.r.initTexture(one);
+      const src = (props.get(one) as { __webglTexture: WebGLTexture }).__webglTexture;
+      this.blocks(src, w, h, mode, gl.TEXTURE_2D_ARRAY, neu, (l, lw, lh, bytes) => gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, i, lw, lh, 1, format, bytes, 0));
+      this.r.resetState();
+      one.dispose();
+      await new Promise((x) => setTimeout(x));
+      if (!alive()) {
+        gl.deleteTexture(neu);
+        stacks.set(t, s); // beim nächsten Laden dieser Karte
+        return true;
+      }
+    }
+    this.r.initTexture(t);
+    const p = props.get(t) as { __webglTexture?: WebGLTexture };
+    if (p.__webglTexture) gl.deleteTexture(p.__webglTexture);
+    p.__webglTexture = neu;
+    this.r.resetState();
+    this.stats.count++;
+    return true;
+  }
+
+  /** Ohne gepackte Formate: verkleinerte Bilder als gewöhnliche Schichttextur */
+  private plain(t: THREE.DataArrayTexture, images: HTMLImageElement[]) {
+    const n = Math.min(images[0].width, forced('hd') ? 2048 : STACK_PLAIN),
+      px = new Uint8Array(n * n * 4 * images.length),
+      c = document.createElement('canvas');
+    c.width = c.height = n;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.imageSmoothingQuality = 'high';
+    images.forEach((im, i) => {
+      x.drawImage(im, 0, 0, n, n);
+      px.set(x.getImageData(0, 0, n, n).data, i * n * n * 4);
+    });
+    t.dispose();
+    t.image = { data: px, width: n, height: n, depth: images.length };
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+  }
+
   private program() {
     const gl = this.gl;
     if (this.prog) return this.prog;
@@ -299,6 +379,16 @@ export class TexPacker {
     gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h);
     for (const [k, v] of keep) gl.texParameterf(gl.TEXTURE_2D, k, v);
 
+    this.blocks(old, w, h, mode, gl.TEXTURE_2D, neu, (l, lw, lh, bytes) => gl.compressedTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, lw, lh, format, bytes, 0));
+    this.stats.count++;
+    return neu;
+  }
+
+  /** Rechnet jede Verkleinerungsstufe von `old` in Blöcke um; `put` legt sie aus dem gebundenen Puffer in `neu` ab */
+  private blocks(old: WebGLTexture, w: number, h: number, mode: 0 | 1 | 2, target2: number, neu: WebGLTexture, put: (level: number, w: number, h: number, bytes: number) => void) {
+    const gl = this.gl,
+      levels = Math.floor(Math.log2(Math.max(w, h))) + 1,
+      prog = this.prog!;
     const bw = Math.ceil(w / 4),
       bh = Math.ceil(h / 4);
     const target = gl.createTexture()!,
@@ -317,6 +407,7 @@ export class TexPacker {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.useProgram(prog);
     gl.bindVertexArray(vao);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(this.u!.src, 0);
     gl.uniform1i(this.u!.mode, mode);
     let bytes = 0;
@@ -334,8 +425,8 @@ export class TexPacker {
       gl.readPixels(0, 0, cw, ch, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
-      gl.bindTexture(gl.TEXTURE_2D, neu);
-      gl.compressedTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, lw, lh, format, cw * ch * 16, 0);
+      gl.bindTexture(target2, neu);
+      put(l, lw, lh, cw * ch * 16);
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
       bytes += cw * ch * 16;
       this.stats.before += lw * lh * 4;
@@ -347,8 +438,6 @@ export class TexPacker {
     gl.deleteBuffer(buf);
     gl.deleteVertexArray(vao);
     this.stats.after += bytes;
-    this.stats.count++;
-    return neu;
   }
 
   dispose() {

@@ -49,7 +49,8 @@ export class HubMode implements GameMode {
   private ashore(p: SimPlayer) {
     const at = p.move.pos;
     this.sim.events.push({ e: 'splash', p: p.id, x: q2(at.x), z: q2(at.z) });
-    const spots = [...this.sim.map.hub!.stations.map((s) => s.arrive), ...this.sim.map.spawns[1]];
+    const hub = this.sim.map.hub!,
+      spots = [...hub.stations, ...hub.spots].map((s) => s.arrive).concat(this.sim.map.spawns[1]);
     let best = spots[0];
     for (const s of spots) if (dist2(s.pos, at) < dist2(best.pos, at)) best = s;
     this.put(p, best);
@@ -74,9 +75,10 @@ export class HubMode implements GameMode {
     return false;
   }
 
-  /** Schnellreise zu einer Station */
-  travel(p: SimPlayer, station: string) {
-    const s = this.sim.map.hub!.stations.find((q) => q.id === station);
+  /** Schnellreise zu einer Station oder einem Ort */
+  travel(p: SimPlayer, to: string) {
+    const hub = this.sim.map.hub!,
+      s = [...hub.stations, ...hub.spots].find((q) => q.id === to);
     if (!s || !p.alive || this.wait(p)) return false;
     this.put(p, s.arrive);
     return true;
