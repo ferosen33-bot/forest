@@ -8,7 +8,9 @@ import { Ink } from '../hubInk';
 import type { PlaceKit } from '../placeKit';
 import { getProp, preloadProps } from '../props';
 import { lowtideMaterials } from './lowtideMats';
-import { LOWTIDE_BUILD, sagging, type Bulb, type Low } from './lowtideBuild';
+import { LOWTIDE_BUILD, sagging, type Bulb, type Low, type Paint } from './lowtideBuild';
+import { LUNA_BUILD } from './lunaBuild';
+import { LunaScene } from './lunaScene';
 
 /**
  * Alles Gebaute und Bewegte auf LOWTIDE: Bauten aus lowtideBuild.ts, gemalte Schrift, Glühbirnen mit Schein, das Lagerfeuer,
@@ -27,7 +29,29 @@ function sprite(n: number, attrs: Record<string, [Float32Array, number]>): THREE
   return g;
 }
 
+/** Bemalung: beleuchtet wie das Holz darunter, nicht selbst leuchtend */
+const PAINT: THREE.MeshStandardMaterialParameters = { vertexColors: true, roughness: 0.82, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, userData: { smooth: true } };
+export function letters(paint: readonly Paint[]): THREE.BufferGeometry {
+  const list = paint.map((q) => {
+    const g = new THREE.PlaneGeometry(q.w, q.h),
+      uv = g.getAttribute('uv') as THREE.BufferAttribute,
+      col = new Float32Array(uv.count * 3),
+      [u0, v0, u1, v1] = q.cell,
+      rgb = typeof q.color === 'number' ? new THREE.Color(q.color).toArray() : q.color;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
+      col.set(rgb, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g.applyMatrix4(q.m);
+  });
+  const all = mergeGeometries(list)!;
+  for (const g of list) g.dispose();
+  return all;
+}
+
 export class LowtideScene {
+  private luna: LunaScene;
   readonly group = new THREE.Group();
   private trash: { dispose(): void }[] = [];
   private lamp = { value: 0 };
@@ -47,16 +71,18 @@ export class LowtideScene {
     private map: MapDef,
     kit: PlaceKit,
     private sea: number,
+    /** Weltzeit (ms): danach dreht sich das Riesenrad */
+    now: () => number = Date.now,
   ) {
     this.group.name = 'lowtide';
     const mats = lowtideMaterials();
     kit.own = mats.of;
     this.trash.push(mats);
     const land = new Terrain(map.terrain!),
-      ink = new Ink(1536, 1536),
+      ink = new Ink(2048, 3072),
       c: Low = { k: kit, ink, at: new THREE.Matrix4(), paint: [], bulbs: [], ground: (x, z) => land.height(x, z) };
     for (const p of map.hub!.pieces) {
-      const build = LOWTIDE_BUILD[p.kind];
+      const build = LOWTIDE_BUILD[p.kind] ?? LUNA_BUILD[p.kind];
       if (!build) continue;
       kit.place(p.pos.x, p.pos.y, p.pos.z, p.yaw);
       c.at.makeRotationY(p.yaw).setPosition(p.pos.x, p.pos.y, p.pos.z);
@@ -65,13 +91,24 @@ export class LowtideScene {
       if (p.kind === 'lattice') this.beacons(p.pos.x, p.pos.y, p.pos.z, p.size!.y);
     }
     this.jars(c);
+    this.luna = new LunaScene(kit, ink, this.lamp, now);
+    this.group.add(this.luna.group);
+    this.trash.push(this.luna);
     const built = kit.build();
     if (built) {
       built.group.name = 'lowtide:built';
       this.group.add(built.group);
       this.trash.push(...built.geometries);
     }
-    this.lettering(c);
+    const paint = new THREE.MeshStandardMaterial(PAINT);
+    paint.map = ink.tex;
+    this.trash.push(paint);
+    if (c.paint.length) {
+      const o = this.mesh(letters(c.paint), paint, 'paint');
+      o.renderOrder = 1;
+      o.receiveShadow = true;
+    }
+    this.luna.letter(paint);
     void ink.draw();
     this.trash.push(ink.tex);
     this.lights(c.bulbs);
@@ -111,29 +148,6 @@ export class LowtideScene {
       c.k.cyl('metal', px, py + 0.125, pz, 0.041, 0.041, 0.02, [0xb8432c, 0xc8ccd0, 0xd8a23a][i % 3], 1, 14);
       c.bulbs.push({ p: V(px, py + 0.045, pz), r: 0.017, halo: 0.62, color: i % 4 === 1 ? 0xffd08a : 0xffb45e });
     }
-  }
-
-  /** Bemalung: beleuchtet wie das Holz darunter, nicht selbst leuchtend */
-  private lettering(c: Low) {
-    if (!c.paint.length) return;
-    const list = c.paint.map((q) => {
-      const g = new THREE.PlaneGeometry(q.w, q.h),
-        uv = g.getAttribute('uv') as THREE.BufferAttribute,
-        col = new Float32Array(uv.count * 3),
-        [u0, v0, u1, v1] = q.cell,
-        rgb = typeof q.color === 'number' ? new THREE.Color(q.color).toArray() : q.color;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
-        col.set(rgb, i * 3);
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      return g.applyMatrix4(q.m);
-    });
-    const m = new THREE.MeshStandardMaterial({ map: c.ink.tex, vertexColors: true, roughness: 0.82, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, userData: { smooth: true } });
-    const o = this.mesh(mergeGeometries(list)!, m, 'paint');
-    o.renderOrder = 1;
-    o.receiveShadow = true;
-    for (const g of list) g.dispose();
   }
 
   /** Glühbirnen und ihr Schein: je ein Draw Call, egal wie viele */
@@ -347,6 +361,7 @@ void main() {
   }
 
   animate = (t: number) => {
+    this.luna.animate(t);
     for (const b of this.blink) b.m.color.copy(b.full).multiplyScalar(0.02 + b.at(t) * (0.25 + 0.75 * this.lamp.value));
     for (const b of this.buoys) {
       const s = t * 0.9 + b.seed;

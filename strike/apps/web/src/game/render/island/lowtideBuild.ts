@@ -10,17 +10,17 @@ import { LOW_MATS, type LowMat } from './lowtideMats';
  * Ursprung unten mittig, Vorderseite +z.
  */
 const PI = Math.PI;
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Farbe, die auf dieser Oberfläche im Mittel den gewünschten Ton ergibt; die Maserung bleibt sichtbar */
-const tint = (hex: number, mat: LowMat = 'drift', keep = 0): [number, number, number] => {
+export const tint = (hex: number, mat: LowMat = 'drift', keep = 0): [number, number, number] => {
   const q = new THREE.Color(hex),
     m = LOW_MATS[mat].mean;
   return [q.r / m[0], q.g / m[1], q.b / m[2]].map((v) => v * (1 - keep) + keep) as [number, number, number];
 };
 export const HEMP = 0xb9a276,
   RUST = 0x7a4a30;
-const DRIFT = tint(0x9c8f7d);
-const times = (c: readonly [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
+export const DRIFT = tint(0x9c8f7d);
+export const times = (c: readonly [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
 const DUSK = 0xffb566;
 
 export interface Paint {
@@ -46,14 +46,14 @@ export interface Low {
   /** Bodenhöhe in Weltkoordinaten */
   ground: (x: number, z: number) => number;
 }
-type Build = (c: Low, p: HubPiece) => void;
+export type Build = (c: Low, p: HubPiece) => void;
 
-const seedOf = (p: HubPiece) => hash32(Math.round(p.pos.x * 10), Math.round(p.pos.z * 10), 77);
-const rnd = (s: number, i: number) => (hash32(s, i, 0x51f) % 100000) / 100000;
+export const seedOf = (p: HubPiece) => hash32(Math.round(p.pos.x * 10), Math.round(p.pos.z * 10), 77);
+export const rnd = (s: number, i: number) => (hash32(s, i, 0x51f) % 100000) / 100000;
 
 /** Gemaltes auf Holz, Zeilenhöhe `h`; gibt die Breite zurück */
-function paint(c: Low, s: string, x: number, y: number, z: number, h: number, color: Col, o: { yaw?: number; turn?: number; tilt?: number; hand?: boolean; max?: number; wear?: number } = {}): number {
-  const t = c.ink.text(s, o.hand ? 72 : 104, { font: o.hand ? '"Covered By Your Grace"' : '"Londrina Solid"', weight: 400, spacing: o.hand ? 0 : 0.035, wear: o.wear ?? (o.hand ? 0 : 0.5) });
+export function paint(c: Low, s: string, x: number, y: number, z: number, h: number, color: Col, o: { yaw?: number; turn?: number; tilt?: number; hand?: boolean; max?: number; wear?: number } = {}): number {
+  const t = c.ink.text(s, h < 0.16 ? 56 : o.hand ? 72 : h < 0.25 ? 84 : 104, { font: o.hand ? '"Covered By Your Grace"' : '"Londrina Solid"', weight: 400, spacing: o.hand ? 0 : 0.035, wear: o.wear ?? (o.hand ? 0 : 0.5) });
   let w = h * t.aspect;
   if (o.max && w > o.max) (h *= o.max / w), (w = o.max);
   const m = c.at
@@ -63,7 +63,7 @@ function paint(c: Low, s: string, x: number, y: number, z: number, h: number, co
   c.paint.push({ cell: t.cell, m, w, h, color });
   return w;
 }
-const bulb = (c: Low, x: number, y: number, z: number, r: number, halo: number, color = DUSK) => c.bulbs.push({ p: V(x, y, z).applyMatrix4(c.at), r, halo, color });
+export const bulb = (c: Low, x: number, y: number, z: number, r: number, halo: number, color = DUSK) => c.bulbs.push({ p: V(x, y, z).applyMatrix4(c.at), r, halo, color });
 
 /** Gewachsenes Rundholz entlang einer Linie: unrunder Querschnitt, Äste als Knubbel, Enden geschlossen */
 export function trunk(pts: THREE.Vector3[], r: (t: number) => number, seed: number, o: { seg?: number; rough?: number; around?: number } = {}): THREE.BufferGeometry {
@@ -115,7 +115,7 @@ export function trunk(pts: THREE.Vector3[], r: (t: number) => number, seed: numb
   return g;
 }
 /** Maserung der Länge nach auf ein Bauteil legen: `along` ist seine Längsachse; jedes bekommt einen anderen Ausschnitt */
-function grain(geo: THREE.BufferGeometry, along: 0 | 1 | 2, seed: number, mat: LowMat = 'drift'): THREE.BufferGeometry {
+export function grain(geo: THREE.BufferGeometry, along: 0 | 1 | 2, seed: number, mat: LowMat = 'drift'): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo,
     p = g.getAttribute('position'),
     n = g.getAttribute('normal'),
@@ -135,7 +135,7 @@ function grain(geo: THREE.BufferGeometry, along: 0 | 1 | 2, seed: number, mat: L
   return g;
 }
 /** Kantholz oder Brett aus verwittertem Holz: Mitte x/z, Unterkante y */
-const beam = (c: Low, x: number, y: number, z: number, w: number, h: number, d: number, color: Col = DRIFT, k = 1, mat: LowMat = 'drift') => {
+export const beam = (c: Low, x: number, y: number, z: number, w: number, h: number, d: number, color: Col = DRIFT, k = 1, mat: LowMat = 'drift') => {
   const along = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
   c.k.add(mat, grain(new THREE.BoxGeometry(w, h, d), along, hash32(Math.round(x * 97), Math.round(y * 97), Math.round(z * 97)), mat).translate(x, y + h / 2, z), typeof color === 'number' ? tint(color, mat) : color, k);
 };
@@ -150,7 +150,7 @@ export function sagging(a: THREE.Vector3, b: THREE.Vector3, sag: number, n = 10)
   });
 }
 /** Von Hand gesägtes Brett: Kanten nicht parallel, Ecken ungleich */
-function plank(w: number, h: number, d: number, seed: number, point = 0): THREE.BufferGeometry {
+export function plank(w: number, h: number, d: number, seed: number, point = 0): THREE.BufferGeometry {
   const j = (i: number, k: number) => (rnd(seed, i) - 0.5) * k,
     s = new THREE.Shape();
   s.moveTo(-w / 2 + j(1, 0.03), -h / 2 + j(2, 0.02));
@@ -164,7 +164,7 @@ function plank(w: number, h: number, d: number, seed: number, point = 0): THREE.
   return grain(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1 }).translate(0, 0, -d / 2), 0, seed);
 }
 /** Lichterkette mit Birnen, von Weltpunkt zu Weltpunkt (in Ortskoordinaten) */
-function festoon(c: Low, a: THREE.Vector3, b: THREE.Vector3, sag: number, gap = 0.42) {
+export function festoon(c: Low, a: THREE.Vector3, b: THREE.Vector3, sag: number, gap = 0.42) {
   const n = Math.max(3, Math.round(a.distanceTo(b) / gap)),
     pts = sagging(a, b, sag, n * 2);
   c.k.tube('plain', pts, 0.006, 0x1b1c1c, n * 2, 4);
@@ -381,6 +381,51 @@ const hammock: Build = (c, p) => {
 
 // ------------------------------------------------------------------ Boote
 
+/** Rumpf eines Ruderboots, Heckspiegel bei −x: Querschnitte über `t` = 0 … 1 (Heck … Bug) */
+export const HULL = {
+  half: (t: number) => (t < 0.35 ? 0.52 + 0.16 * Math.sin((t / 0.35) * (PI / 2)) : 0.68 * Math.pow(Math.max(0, 1 - Math.pow((t - 0.35) / 0.65, 2.3)), 0.62)),
+  keel: (t: number) => 0.02 + 0.34 * Math.pow(Math.max(0, (t - 0.72) / 0.28), 2),
+  sheer: (t: number) => 0.5 + 0.2 * Math.pow(Math.max(0, t - 0.3) / 0.7, 2) + 0.05 * Math.pow(1 - t, 2),
+};
+/** Außen- oder Innenhaut in Klinkerbauweise; `painted` = Farbe des Anstrichs, `bare` = Holz, wo er ab ist */
+export function hullSkin(L: number, s: number, inside: boolean, painted: THREE.Color, bare: THREE.Color): THREE.BufferGeometry {
+  const { half, keel, sheer } = HULL,
+    N = 26,
+    M = 9;
+  const pos: number[] = [],
+    col: number[] = [],
+    uv: number[] = [],
+    idx: number[] = [],
+    th = inside ? 0.024 : 0;
+  for (let i = 0; i <= N; i++)
+    for (let q = -M; q <= M; q++) {
+      const t = i / N,
+        a = Math.abs(q) / M,
+        hw = Math.max(0, half(t) - th),
+        y0 = keel(t) + th,
+        y = y0 + (sheer(t) - y0) * Math.pow(a, 1.7),
+        z = Math.sign(q) * hw * Math.pow(a, 0.62),
+        // Klinker: jede Planke steht ein wenig über der nächsten
+        clink = inside ? 0 : 0.012 * (1 - ((a * 5) % 1));
+      pos.push(-L / 2 + t * L * (1 - 0.02 * (1 - a)), y, z + Math.sign(q) * clink);
+      const wear = THREE.MathUtils.clamp(rnd(s, i * 3 + q * 41) * 0.8 + (a > 0.93 ? 0.4 : 0) + (a < 0.2 ? 0.35 : 0) - 0.25, 0, 1),
+        k = (inside ? bare : painted).clone().lerp(bare, inside ? 0 : wear).multiplyScalar((inside ? 0.6 + 0.4 * a : 1) * ((a * 5) % 1 < 0.1 ? 0.55 : 1));
+      col.push(k.r, k.g, k.b);
+      uv.push(a * 1.1 + (q < 0 ? 0.37 : 0), (t * L) / 0.62);
+      if (i < N && q < M) {
+        const b = i * (2 * M + 1) + q + M,
+          e = b + 2 * M + 1;
+        idx.push(...(inside ? [b, b + 1, e, e, b + 1, e + 1] : [b, e, b + 1, b + 1, e, e + 1]));
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 const dinghy: Build = (c, p) => {
   const s = seedOf(p),
     L = 3.7,
@@ -388,47 +433,8 @@ const dinghy: Build = (c, p) => {
     hue = tint(first ? 0x8f3a2a : 0x2f6a6e, 'drift', 0.1),
     paintCol = new THREE.Color(...hue),
     bare = new THREE.Color(...DRIFT);
-  // Querschnitte vom Heckspiegel (−x) zum Bug (+x)
-  const N = 26,
-    M = 9,
-    half = (t: number) => (t < 0.35 ? 0.52 + 0.16 * Math.sin((t / 0.35) * (PI / 2)) : 0.68 * Math.pow(Math.max(0, 1 - Math.pow((t - 0.35) / 0.65, 2.3)), 0.62)),
-    keel = (t: number) => 0.02 + 0.34 * Math.pow(Math.max(0, (t - 0.72) / 0.28), 2),
-    sheer = (t: number) => 0.5 + 0.2 * Math.pow(Math.max(0, t - 0.3) / 0.7, 2) + 0.05 * Math.pow(1 - t, 2);
-  const skin = (inside: boolean) => {
-    const pos: number[] = [],
-      col: number[] = [],
-      uv: number[] = [],
-      idx: number[] = [],
-      th = inside ? 0.024 : 0;
-    for (let i = 0; i <= N; i++)
-      for (let q = -M; q <= M; q++) {
-        const t = i / N,
-          a = Math.abs(q) / M,
-          hw = Math.max(0, half(t) - th),
-          y0 = keel(t) + th,
-          y = y0 + (sheer(t) - y0) * Math.pow(a, 1.7),
-          z = Math.sign(q) * hw * Math.pow(a, 0.62),
-          // Klinker: jede Planke steht ein wenig über der nächsten
-          clink = inside ? 0 : 0.012 * (1 - ((a * 5) % 1));
-        pos.push(-L / 2 + t * L * (1 - 0.02 * (1 - a)), y, z + Math.sign(q) * clink);
-        const wear = THREE.MathUtils.clamp(rnd(s, i * 3 + q * 41) * 0.8 + (a > 0.93 ? 0.4 : 0) + (a < 0.2 ? 0.35 : 0) - 0.25, 0, 1),
-          k = (inside ? bare : paintCol).clone().lerp(bare, inside ? 0 : wear).multiplyScalar((inside ? 0.6 + 0.4 * a : 1) * ((a * 5) % 1 < 0.1 ? 0.55 : 1));
-        col.push(k.r, k.g, k.b);
-        uv.push(a * 1.1 + (q < 0 ? 0.37 : 0), (t * L) / 0.62);
-        if (i < N && q < M) {
-          const b = i * (2 * M + 1) + q + M,
-            e = b + 2 * M + 1;
-          idx.push(...(inside ? [b, b + 1, e, e, b + 1, e + 1] : [b, e, b + 1, b + 1, e, e + 1]));
-        }
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  };
+  const { half, sheer } = HULL,
+    skin = (inside: boolean) => hullSkin(L, s, inside, paintCol, bare);
   const lay = new THREE.Matrix4().makeRotationX(first ? 0.16 : -0.12).multiply(new THREE.Matrix4().makeRotationZ(0.03));
   const put = (mat: 'drift' | 'cloth' | 'metal', g: THREE.BufferGeometry, col: Col = 0xffffff, k = 1) => c.k.add(mat, g.applyMatrix4(lay), col, k);
   put('drift', skin(false));

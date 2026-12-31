@@ -43,6 +43,13 @@ scene.add(low.group);
 const land = new THREE.Mesh(landGeometry(map.terrain!, sea), new THREE.MeshStandardMaterial({ color: 0x8b8a5c, roughness: 1 }));
 land.receiveShadow = land.castShadow = true;
 scene.add(land);
+// Bohlen zeichnet im Spiel die Karte selbst
+for (const b of map.brushes)
+  if (b.mat === 'larch' && b.min.x < -60) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z).translate((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2), new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.9 }));
+    m.receiveShadow = m.castShadow = true;
+    scene.add(m);
+  }
 const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2).translate(-120, sea, 40), new THREE.MeshStandardMaterial({ color: 0x2b6470, roughness: 0.2 }));
 scene.add(water);
 // nur Gescanntes, das zu den Bauten gehört

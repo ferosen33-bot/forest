@@ -3,6 +3,7 @@ import { GROUND, Terrain } from '../world/terrain';
 import type { DecorKind, HubPiece, HubSpot, MaterialId, SpawnPoint } from '../world/types';
 import type { MapBuilder } from './builder';
 import { lowtideLand, PADS, TIDE, TRAILS } from './lowtideLand';
+import { buildLunaPier } from './lunaPier';
 import { ROCKS } from './rocks.gen';
 
 /**
@@ -119,7 +120,7 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
 
   // ------------------------------------------------------------------ Wegkreuz auf der Wiese
   solid(-104.75, g(-104.6, 43.4) - 0.3, 43.25, -104.45, g(-104.6, 43.4) + 2.6, 43.55, 'wood');
-  piece('waymark', -104.6, g(-104.6, 43.4), 43.4, 0, { size: V(0.2, 2.6, 0.2), text: 'BEACH FIRE@-95,66|STATION 88,8@-143,0|GLOW COVE@-108,-8|SUNSET JETTY@-184,44|SIGNAL BAY@-40,51' });
+  piece('waymark', -104.6, g(-104.6, 43.4), 43.4, 0, { size: V(0.2, 2.6, 0.2), text: 'BEACH FIRE@-95,66|STATION 88,8@-143,0|GLOW COVE@-108,-8|SUNSET JETTY@-184,44|LUNA PIER@-120,90|SIGNAL BAY@-40,51' });
   lantern(-103.2, 42.6, undefined, 2, 6);
 
   // ------------------------------------------------------------------ Feuerstelle am Strand
@@ -272,6 +273,8 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
   // Die Wände stehen vor dem Hang: Rückseite steckt im Boden, Fuß unter Wasser. Nord = Blick nach −z, West = nach −x
   for (const [id, x, y, z, turn, k, skew] of CLIFFS) rock(id, x, z, turn, k, 0, y, skew);
 
+  const luna = buildLunaPier(b, piece, beam);
+
   // ------------------------------------------------------------------ Namen der Orte (Ansage oben links) und Schnellreise
   const c = (n: string, x0: number, z0: number, x1: number, z1: number, y = -2, h = 14) => b.callout(n, x0, z0, x1, z1, y, h);
   c('Station 88,8', -154, -10, -134, 11, 14, 12);
@@ -287,6 +290,7 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
     { id: 'station888', name: 'STATION 88,8', hint: { de: 'Hier sendet STATIC. Die Tür war noch nie offen.', en: 'STATIC broadcasts from here. Nobody has ever seen that door open.' }, arrive: at(-139.4, 1.4, PI / 2) },
     { id: 'glowcove', name: 'GLOW COVE', hint: { de: 'Nachts kommen. Steine ins Wasser werfen erlaubt.', en: 'Come at night. Skipping stones is allowed.' }, arrive: at(-107.2, -4.6, 0) },
     { id: 'jetty', name: 'SUNSET JETTY', hint: { de: 'Um acht geht die Sonne genau am Ende vom Steg unter.', en: 'Around eight the sun goes down right off the end of it.' }, arrive: at(-180, 44.1, PI / 2, DECK) },
+    ...luna,
   ];
 }
 

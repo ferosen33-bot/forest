@@ -51,6 +51,7 @@ import { HubScene } from './hubScene';
 import { Meadow, planGrass } from './island/grass';
 import { buildLand } from './island/land';
 import { LowtideScene } from './island/lowtideScene';
+import { islandClock } from '../islandClock';
 import { planNature } from './island/nature';
 import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
@@ -1391,7 +1392,7 @@ export class MapRenderer {
       this.animated.push(this.hub.animate);
     }
     if (this.map.hub && this.map.terrain && this.sea) {
-      const low = (this.lowtide = new LowtideScene(this.map, kit(), this.sea.y));
+      const low = (this.lowtide = new LowtideScene(this.map, kit(), this.sea.y, islandClock.now));
       this.group.add(low.group);
       this.disposables.push(low);
       this.animated.push(low.animate);

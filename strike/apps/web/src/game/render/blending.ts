@@ -28,6 +28,9 @@ export const MOVING = {
 export const MOVING_ALPHA = 1.5;
 THREE.ShaderChunk.opaque_fragment += `\n#if defined( MOVING ) && defined( OPAQUE )\n\tgl_FragColor.a = ${MOVING_ALPHA.toFixed(1)};\n#endif\n`;
 
+// Großes, das sich langsam dreht (Riesenrad): nur aus der Nähe, sonst flimmern dünne Streben in der Ferne
+THREE.ShaderChunk.opaque_fragment += `\n#if defined( MOVING_NEAR ) && defined( OPAQUE ) && defined( STANDARD )\n\tgl_FragColor.a = mix( ${MOVING_ALPHA.toFixed(1)}, 1.0, smoothstep( 18.0, 50.0, length( vViewPosition ) ) );\n#endif\n`;
+
 /** Festes, das sich bewegt (Figuren, Waffen, Bombe). Nach `clone()` erneut aufrufen: three verwirft die Schalter dabei. */
 export function moving<T extends THREE.Material>(m: T): T {
   m.defines = { ...m.defines, MOVING: '' };

@@ -67,3 +67,4 @@ export { findRoutes, siteRoutes, ROUTE_MAX_DETOUR, ROUTE_MAX_SHARED, type Route 
 export * from './replay';
 export { ACHIEVEMENTS, achieved, type Achievement } from './achievements';
 export { LANTERN_ARM, LANTERN_DROP, lampSpot, trailGap } from './maps/lowtide';
+export { boatAxle, FLOOR, PIER, WHEEL, wheelAngle } from './maps/lunaPier';

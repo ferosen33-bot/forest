@@ -634,6 +634,22 @@ export type HubPieceKind =
   | 'dinghy' // Ruderboot auf dem Sand
   | 'rock' // Fels, text = Modell, size.x = Maßstab
   | 'buoy'
+  // LUNA PIER (maps/lunaPier.ts)
+  | 'pier' // Bohlenplatz auf hohen Pfählen, size = Maße
+  | 'pierrail' // Eisengeländer, size.x = Länge entlang der lokalen x-Achse
+  | 'pierlamp'
+  | 'lightline' // Lichterkette, pos → to
+  | 'lunagate'
+  | 'wheel' // Böcke und Einstieg des Riesenrads; was sich dreht, zeichnet lunaScene.ts
+  | 'wheelhouse'
+  | 'dancefloor'
+  | 'bassboat'
+  | 'speakers'
+  | 'truss'
+  | 'fishstand'
+  | 'photobooth'
+  | 'pierbench'
+  | 'anglers'
   | 'mast';
 export interface HubPiece {
   kind: HubPieceKind;

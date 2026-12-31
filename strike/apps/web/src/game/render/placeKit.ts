@@ -225,7 +225,7 @@ export class PlaceKit {
   }
 
   private scale(mat: PlaceMat) {
-    return mat === 'zellige' || mat === 'kachel' ? 1.6 : mat === 'akustik' ? 2.4 : mat === 'innen' ? 4 : OWN.has(mat) ? 2 : matScale(mat as MaterialId);
+    return mat === 'zellige' || mat === 'kachel' ? 1.6 : mat === 'akustik' ? 2.4 : mat === 'innen' ? 4 : OWN.has(mat) || this.own.has(mat) ? 2 : matScale(mat as MaterialId);
   }
 
   /** Quader: Mitte x/z, Unterkante y; UVs in Metern der jeweiligen Oberfläche. `rot` dreht um die eigene Mitte. */
@@ -301,7 +301,15 @@ export class PlaceKit {
 
   /** Rohr/Seil durch Punkte */
   tube(mat: PlaceMat, pts: THREE.Vector3[], r: number, color: Col, seg = 12, radial = 5) {
-    this.add(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, radial), color);
+    const cv = new THREE.CatmullRomCurve3(pts),
+      g = new THREE.TubeGeometry(cv, seg, r, radial);
+    if (this.own.has(mat)) {
+      const uv = g.getAttribute('uv') as THREE.BufferAttribute,
+        s = this.scale(mat),
+        L = cv.getLength();
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getY(i) * Math.PI * 2 * r) / s + pts[0].x * 0.31, (uv.getX(i) * L) / s + pts[0].z * 0.17);
+    }
+    this.add(mat, g, color);
   }
 
   /** Papierlampion: gerippter, leuchtender Körper (innen heller), dunkle Ringe oben und unten; y = Mitte */

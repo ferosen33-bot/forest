@@ -142,7 +142,7 @@ function IslandMap({ game, stations }: { game: Game; stations: HubStation[] }) {
         // Seite nach der Lage in der Stadt: Am Rand stehen die Namen neben der Karte, in den engen Reihen oben schräg darüber
         const u = (s.pos.x - map.bounds.min.x) / (map.bounds.max.x - map.bounds.min.x),
           v = (s.pos.z - map.bounds.min.z) / (map.bounds.max.z - map.bounds.min.z);
-        const side = v < 0.18 && Math.abs(u - 0.5) > 0.15 ? 'up' : u > 0.88 ? 'right' : u > 0.6 || u < 0.12 ? 'left' : '';
+        const side = v < 0.18 && Math.abs(u - 0.5) > 0.15 ? 'up' : u > 0.88 || (v > 0.8 && u > 0.6) ? 'right' : u > 0.6 || u < 0.12 ? 'left' : '';
         return (
           <button key={s.id} className={`hub-pin ${side}`} style={{ left: `${x}%`, top: `${y}%`, ['--c' as string]: cssColor(s.color) }} onClick={() => game.travel(s.id)} data-testid={`travel-${s.id}`}>
             <i />
