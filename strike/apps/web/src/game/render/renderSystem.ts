@@ -5,6 +5,7 @@ import { GRADES, GradeEffect, type Grade } from './grade';
 import { RaysEffect, type RaysDef } from './rays';
 import { BlackoutPass, type Blackout } from './blackoutPass';
 import { DarkPass, type DarkZones } from './darkPass';
+import { FocusPass } from './focusPass';
 import { SmokePass, type SmokeClouds } from './smoke';
 import { TaaPass } from './taa';
 import { GpuTimer } from './gpuTimer';
@@ -80,6 +81,9 @@ export class RenderSystem {
     this.darks = d;
     if (this.darkPass) this.darkPass.zones = d;
   }
+  private focusPass: FocusPass | null = null;
+  /** Hintergrund weich zeichnen, solange die Waffe angesehen wird (0 … 1) */
+  focus = 0;
   private blackPass: BlackoutPass | null = null;
   private black: Blackout | null = null;
   /** Stromausfall (SPERRSTUNDE; null = gibt es in diesem Modus nicht) */
@@ -193,7 +197,11 @@ export class RenderSystem {
     this.composer.addPass(this.blackPass);
     this.taa = s.aa === 'taa' ? new TaaPass(depthCopy.texture) : null;
     if (this.taa) this.composer.addPass(this.taa);
+    this.focusPass = null;
     if (this.vmScene && this.vmCamera) {
+      this.focusPass = new FocusPass();
+      this.focusPass.enabled = false;
+      this.composer.addPass(this.focusPass);
       this.composer.addPass(new ClearPass(false, true, false));
       this.vmPass = new RenderPass(this.vmScene, this.vmCamera);
       this.vmPass.clear = false;
@@ -268,6 +276,7 @@ export class RenderSystem {
     for (const h of hands) jobs.push(r.compileAsync(h.scene, h.camera));
     if (hands[0]) jobs.push(r.compileAsync(held, hands[0].camera, hands[0].scene));
     if (this.smokePass) jobs.push(this.smokePass.precompile(r));
+    if (this.focusPass) jobs.push(this.focusPass.precompile(r));
     if (this.darkPass && this.darks) jobs.push(this.darkPass.precompile(r));
     if (this.blackPass && this.black) jobs.push(this.blackPass.precompile(r));
     r.setRenderTarget(prev);
@@ -332,6 +341,10 @@ export class RenderSystem {
     // Tiefenkopie, Rauch und Dunkelheit nur, wenn sie gebraucht werden
     const smoke = this.smokes?.active ?? false;
     if (this.smokePass) this.smokePass.enabled = smoke;
+    if (this.focusPass) {
+      this.focusPass.amount = this.focus;
+      this.focusPass.enabled = this.focus > 0.02;
+    }
     const black = (this.black?.level ?? 0) > 0;
     if (this.blackPass) this.blackPass.enabled = black;
     // ohne Strom zählt kein Lichtschalter mehr

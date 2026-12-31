@@ -115,7 +115,7 @@ import { shiftBook } from '../shift';
 import { account } from '../ui/account';
 import { settings, type Settings } from '../settings';
 import type { ConnHandlers, GameConnection, InfoMsg, ResultMsg } from '../net/connection';
-import { audio, type CurfewSound } from './audio/audio';
+import { audio, LOOK_SOUND, type CurfewSound } from './audio/audio';
 import { enclosure } from './audio/ambience';
 import { occlusion, roomAcoustics } from './audio/acoustics';
 import { findEchoes } from './audio/echoes';
@@ -3271,6 +3271,25 @@ export class Game {
     this.vm = null;
   }
 
+  private lookNo = -1;
+  /** Beim Ansehen der eigenen Waffe: Handgriffe hören, Karte zur Lackierung zeigen, Hintergrund weich */
+  private followLook(dt: number, speed: number) {
+    const L = this.viewId === null && this.vm?.visible ? this.vm.looking : null,
+      no = L ? L.serial : -1;
+    if (no !== this.lookNo) {
+      this.lookNo = no;
+      if (L) audio.handle(L.sounds);
+      else audio.stopReload(LOOK_SOUND);
+    }
+    const show = L && L.t > 0.35 && L.t < L.len - 0.45,
+      h = this.hud.get().look;
+    if (!show && h) this.hud.patch({ look: null });
+    else if (show && L && h?.weapon !== L.id) this.hud.patch({ look: { weapon: L.id, skin: this.mySkin(L.id) } });
+    // im Laufen bleibt das Bild klar, damit niemand blind um eine Ecke geht
+    const want = this.s.inspectBlur && this.s.effects !== 'low' && L ? Math.min(1, L.t / 0.45, Math.max(0, L.len - L.t) / 0.45) * (1 - Math.min(1, speed / 3)) : 0;
+    this.rs.focus += (want - this.rs.focus) * (1 - Math.exp(-dt * (want < this.rs.focus ? 26 : 9)));
+  }
+
   private updateViewmodel(dt: number, now: number, yaw: number, pitch: number, zoom: number) {
     const pred = this.pred!;
     const id = this.viewId;
@@ -3297,6 +3316,7 @@ export class Game {
       step: id === null && this.stepping ? this.stepAcc / STRIDE : undefined,
       ahead: id === null ? this.acc : 0,
     });
+    this.followLook(dt, horizontalSpeed(pred.move));
     this.hud.patch({ scoped: zoom < 1 && activeWeapon(gun).category === 'sniper', zoom });
   }
 

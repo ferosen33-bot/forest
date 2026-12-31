@@ -94,7 +94,7 @@ export class Stride {
     l[1] = -0.1 * over * f;
     l[2] = -0.12 * f;
     l[3] = 0.018 * over * f + 0.03 * f;
-    l[4] = 0.0068 * y * go + (0.05 - 0.055 * over) * f;
+    l[4] = 0.0068 * y * go + (0.028 - 0.045 * over) * f;
     l[5] = 0.075 * over * f - 0.03 * f;
     return o;
   }

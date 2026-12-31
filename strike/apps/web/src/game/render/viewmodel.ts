@@ -99,6 +99,7 @@ function shadeQuad() {
   return q;
 }
 
+const RIM = new THREE.Vector3(-1, 0.4, -0.6);
 export class Viewmodel {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -168,8 +169,11 @@ export class Viewmodel {
   private casings: Casing[] = [];
   /** Sekunden seit Beginn des Ansehens */
   private inspectT = 99;
+  /** welcher Ablauf (sie wechseln sich ab) */
+  private inspectN = 1;
   /** Haltung der Waffe beim Ziehen, Nachladen und Ansehen; folgt weich, damit ein Schuss es ohne Sprung abbricht */
   private look = [0, 0, 0, 0, 0, 0];
+  private readonly lookV = [0, 0, 0, 0, 0, 0];
   /** Lage der Waffe im Bild laut Einstellungen: rechts, hoch, vor (m) */
   readonly offset = new THREE.Vector3();
   visible = true;
@@ -221,7 +225,7 @@ export class Viewmodel {
     this.scene.add(p.gi.share(), this.key.target);
     // Kantenlicht bleibt im Bild, wo es ist, nur schwächer
     this.camera.add(this.rim, this.rim.target);
-    this.rim.intensity = 0.16;
+    this.rim.intensity = this.rimBase = 0.16;
     this.key.color.copy(p.sun.color);
     if (!p.shadow) return;
     const k = this.key,
@@ -262,7 +266,7 @@ export class Viewmodel {
     this.keyBase = key.intensity;
     key.position.set(0.6, 1, 0.4);
     const rim = (this.rim = new THREE.DirectionalLight(0xe6ebf2, 0.45));
-    rim.position.set(-1, 0.4, -0.6);
+    rim.position.copy(RIM);
     this.scene.add(hemi, key, rim, this.shade);
     this.scene.environmentIntensity = this.envBase = theme?.night ? 0.35 : 0.55;
     this.zombie = team === 'zombie';
@@ -451,11 +455,35 @@ export class Viewmodel {
   inspect() {
     if (!this.inspecting) {
       this.inspectT = 0;
+      this.inspectN++;
       this.serial++;
     }
   }
+  /** Beim Ansehen wandert ein Glanzlicht über Waffe und Lack, danach steht das Kantenlicht wieder an seinem Platz */
+  private sheen(dt: number) {
+    const on = this.inspecting ? 1 : 0;
+    this.gleam += (on - this.gleam) * (1 - Math.exp(-dt * (on ? 5 : 9)));
+    if (this.gleam < 0.004 && !on) {
+      if (this.gleam) this.rim.position.copy(RIM), (this.rim.intensity = this.rimBase), (this.gleam = 0);
+      return;
+    }
+    const a = this.inspectT * 1.25 - 1.1,
+      k = this.gleam;
+    this.rim.position.set(THREE.MathUtils.lerp(RIM.x, Math.sin(a) * 1.5, k), THREE.MathUtils.lerp(RIM.y, 0.95 + 0.25 * Math.cos(a * 0.7), k), THREE.MathUtils.lerp(RIM.z, 0.75, k));
+    this.rim.intensity = this.rimBase + k * 1.15;
+  }
+  private gleam = 0;
+  private rimBase = 0.45;
+  private get lookPlan() {
+    return this.def && this.player ? lookOf(this.player.d, this.def, this.inspectN) : null;
+  }
   private get inspecting() {
-    return !!this.def && !!this.player && this.inspectT < lookOf(this.player.d, this.def).len;
+    return this.inspectT < (this.lookPlan?.len ?? 0);
+  }
+  /** Die Waffe wird gerade angesehen: Zeit seit Beginn, Dauer und die Handgriffe, die man dabei hört */
+  get looking() {
+    const L = this.inspectT < 90 ? this.lookPlan : null;
+    return L && this.inspectT < L.len && this.def ? { id: this.def.id, t: this.inspectT, len: L.len, sounds: L.sounds, serial: this.serial } : null;
   }
 
   /** freies Teil aus dem Vorrat (höchstens 14 gleichzeitig) */
@@ -527,7 +555,7 @@ export class Viewmodel {
     const last = P.clip('fireLast');
     if (mag === 0 && last) return stillFrame('open', last[1], 0.1);
     // Ansehen: Hände prüfen Magazin und Verschluss
-    const handle = this.inspecting ? lookFrame(P.d, lookOf(P.d, def), this.inspectT) : null;
+    const handle = this.inspecting ? lookFrame(P.d, this.lookPlan!, this.inspectT) : null;
     if (handle) return own(handle);
     this.idleT += dt;
     // Ruhe: leises Atmen der Hände, langsam hin und her
@@ -644,11 +672,22 @@ export class Viewmodel {
       if (this.hands) {
         this.player.apply(this.hands.bones, this.weapon, this.parts);
         // Laufen, Nachladen und Ansehen: Hände und Waffe drehen sich um den Griff, die Schultern bleiben und die Ellbogen geben nach
-        const L = def && this.inspecting ? lookOf(this.player.d, def) : null,
+        const L = def && this.inspecting ? this.lookPlan : null,
           act = this.loadAct;
         const want = def && drawing ? drawView(def, this.drawT.t / (this.drawLock * 1.15)) : act ? track(act.keys, now) : L ? track(L.view, this.inspectT) : null;
         const k = 1 - Math.exp(-dt * (drawing || act ? 34 : 20));
-        for (let i = 0; i < 6; i++) this.look[i] += ((want?.[i] ?? 0) - this.look[i]) * k;
+        for (let i = 0; i < 6; i++) {
+          const from = this.look[i];
+          if (want) this.look[i] += (want[i] - from) * k;
+          else {
+            // zurück in die Hand wie an einer gedämpften Feder: sofort unterwegs, aber ohne Ruck im ersten Bild
+            const w = 36,
+              e = Math.exp(-w * dt),
+              c = this.lookV[i] + w * from;
+            this.look[i] = (from + c * dt) * e;
+          }
+          this.lookV[i] = (this.look[i] - from) / Math.max(dt, 1e-4);
+        }
         const toss = L?.toss.map((x) => tossAt(x, this.inspectT)).find(Boolean) ?? null;
         for (let i = 0; i < 6; i++) _add[i] = run[i] + heft[i];
         if (toss) _add[4] += toss.dip;
@@ -684,6 +723,7 @@ export class Viewmodel {
       const top = this.parts[this.player.d.meta.parts.indexOf('bullet')];
       if (top) top.visible = (activeHeld(gun)?.mag ?? 0) > 0 || (!!ev && now > ((ev.out ?? 0) + ev.in[0]) / 2);
     }
+    this.sheen(dt);
     this.camera.updateMatrixWorld(true);
     // Mündungsfeuer
     const mz = this.weapon?.getObjectByName('muzzle');

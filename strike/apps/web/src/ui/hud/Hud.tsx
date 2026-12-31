@@ -15,6 +15,7 @@ import { BuyMenu } from './BuyMenu';
 import { NadeMenu, NadePanel } from './Nades';
 import { Crosshair } from './Crosshair';
 import { Minimap } from './Minimap';
+import { LookCard } from './LookCard';
 import { ShiftBar, ShiftCenter, ShiftChoice, ShiftCrew, ShiftMarks, ShiftTask, ShiftUps } from './ShiftHud';
 import { CurfewBar, CurfewCenter, CurfewJobs, CurfewLoot, CurfewMarks, CurfewNight, CurfewPack } from './CurfewHud';
 import { ReplayBar } from './ReplayBar';
@@ -1065,6 +1066,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
       <TutorialPanel game={game} />
       <KillcamOverlay game={game} />
       <SpecCard game={game} />
+      {!result && <LookCard game={game} />}
       {replay && !loading && <ReplayBar game={game} />}
       <ConnBanner game={game} />
       {sb && !result && <Scoreboard game={game} />}

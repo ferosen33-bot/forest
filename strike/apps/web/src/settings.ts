@@ -240,6 +240,8 @@ export interface Settings {
   viewmodelBob: boolean;
   /** Waffe beim Rennen gesenkt tragen, die Arme schwingen mit */
   viewmodelCarry: boolean;
+  /** Hintergrund beim Ansehen der Waffe weich zeichnen */
+  inspectBlur: boolean;
   /** Einschüsse und Blut an Figuren, Spritzer und Lachen */
   gore: boolean;
   /** Killcam nach dem eigenen Tod (nur Unranked/offline) */
@@ -310,6 +312,7 @@ export const DEFAULT_SETTINGS: Settings = {
   viewmodelZ: 0,
   viewmodelBob: true,
   viewmodelCarry: true,
+  inspectBlur: true,
   gore: true,
   killcam: true,
   showHitboxes: false,

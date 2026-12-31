@@ -12,12 +12,13 @@
  *   Nach dem Schuss (Schlitten, Repetieren): ?ids=awm,breacher&mag=4&shot=0.02,0.4,0.6 (Sekunden)
  */
 import * as THREE from 'three';
-import { BTN, TICK_DT, WEAPONS, newGunState, reloadSeconds, stepWeapon, type GunState, type UserCmd } from '@strike/shared';
+import { BTN, SKIN_BY_ID, TICK_DT, WEAPONS, newGunState, reloadSeconds, stepWeapon, type GunState, type UserCmd } from '@strike/shared';
 import { preloadWeaponModels } from '../src/game/render/weaponModels';
 import { preloadZombieArms } from '../src/game/render/zombieArms';
 import { preloadFpHands } from '../src/game/render/fphands';
 import { STRIDE } from '../src/game/render/stride';
 import { fpData } from '../src/game/render/fpanim';
+import { loadPaint } from '../src/game/render/paints';
 import { carryOf, lookOf } from '../src/game/render/acting';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
@@ -47,7 +48,11 @@ await new Promise((f) => setTimeout(f, 3000));
 // ?at=8,15,15,0,1.5: Lage im Bild ausprobieren (gilt für alle gezeigten Waffen)
 if (Q.has('at')) for (const id of ids) PLACE[id] = Q.get('at')!.split(',').map(Number) as (typeof PLACE)[string];
 const vm = new Viewmodel(+(Q.get('fov') ?? 68), null, team);
-if (Q.has('skin')) vm.skinOf = () => Q.get('skin')!;
+if (Q.has('skin')) {
+  vm.skinOf = () => Q.get('skin')!;
+  const paint = SKIN_BY_ID[Q.get('skin')!]?.paint;
+  if (paint) await loadPaint(paint, true);
+}
 vm.scene.environment = viewmodelEnvironment(r);
 // ?crop: nur der untere rechte Bildteil, doppelt so groß (?crop=0.4: linker Rand)
 if (crop) vm.camera.setViewOffset(w * 2, h * 2, w * (+Q.get('crop')! || 0.72), h, w, h);
@@ -86,6 +91,9 @@ const poses = Q.get('poses')?.split(';').map((x) => x.split(',').map(Number));
 cells.forEach(([id, rel], i) => {
   const def = WEAPONS.find((x) => x.id === id)!;
   poses?.[Math.floor(i / reload.length)]?.forEach((v, k) => (carryOf(def).pose[k] = v));
+  // ?hold=a,b,c,d,e,f;… mit look: feste Haltung je Zeile beim Ansehen
+  const hold = Q.get('hold')?.split(';')[Math.floor(i / reload.length)]?.split(',').map(Number);
+  if (hold) Object.assign(lookOf(fpData(id), def, +(Q.get('variant') ?? 0)), { view: [[0, hold], [9, hold]], steps: [], toss: [] });
   const gun = { slots: [{ id, mag: +(Q.get('mag') ?? 0), reserve: 90 }], active: 0, time: 100, drawEnd: 0, reloadEnd: 0, loads: 1, loadEmpty: false } as unknown as GunState;
   const step = (dt: number) => vm.update(dt, 0, gun, { speed: 0, onGround: true, yaw: 0, pitch: 0, duck: 0, scoped: false, bob: true });
   for (let k = 0; k < 90; k++) step(1 / 60);
@@ -124,8 +132,9 @@ cells.forEach(([id, rel], i) => {
   else if (clip || seq) void 0;
   else if (look) {
     (vm as unknown as { inspectT: number }).inspectT = 99;
+    (vm as unknown as { inspectN: number }).inspectN = +(Q.get('variant') ?? 0) + 1;
     vm.inspect();
-    const n = Math.max(1, Math.round(rel * lookOf(fpData(id), def).len * 60));
+    const n = Math.max(1, Math.round(rel * lookOf(fpData(id), def, +(Q.get('variant') ?? 0)).len * 60));
     for (let k = 0; k < n; k++) step(1 / 60);
   } else if (shots) {
     vm.onShot(def);

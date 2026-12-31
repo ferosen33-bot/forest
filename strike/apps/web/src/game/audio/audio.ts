@@ -195,6 +195,9 @@ function ceiling() {
   return c;
 }
 
+/** Kennung der Geräusche beim Ansehen der eigenen Waffe (siehe `handle`) */
+export const LOOK_SOUND = -2;
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -1571,6 +1574,16 @@ export class AudioEngine {
       at('rifle_in', E.in[0], { rate });
       if (E.bolt) at(c === 'sniper' || def.id === 'marksman' ? 'bolt' : 'rifle_bolt', E.bolt, { rate });
     }
+  }
+
+  /** Handgriffe beim Ansehen der eigenen Waffe; bricht mit `stopReload(LOOK_SOUND)` ab */
+  handle(list: readonly (readonly [t: number, clip: string, rate: number, gain: number])[]) {
+    this.stopReload(LOOK_SOUND);
+    const o = this.out(null, 1, 2, 0.5);
+    if (!o) return;
+    this.reloads.set(LOOK_SOUND, o.node as GainNode);
+    const t0 = this.ctx!.currentTime + o.delay;
+    for (const [t, name, rate, gain] of list) this.clip(name, o.node, t0 + t, { rate: rate * (0.97 + Math.random() * 0.06), gain });
   }
 
   dry(pos: Vec | null) {

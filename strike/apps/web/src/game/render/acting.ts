@@ -164,34 +164,85 @@ export interface Look {
   toss: Toss[];
   /** linke Hand lässt los: Beginn, Ende (s) */
   free?: [number, number];
+  /** Handgriffe, die man hört: Zeitpunkt (s), Klang, Tempo, Lautstärke */
+  sounds: LookSound[];
 }
+export type LookSound = readonly [t: number, clip: string, rate: number, gain: number];
 
 // Vor dem Drehen geht die Waffe ein Stück nach vorn: Am Körper gedreht käme der Schaft vor die Kamera und verdeckte das
 // halbe Bild. Ausgestreckt sieht man sie ganz, mitsamt ihrem Skin.
-const LEFT = [0.11, 0.78, -0.46, -0.1, -0.018, -0.31];
-const RIGHT = [0.1, -0.76, 0.42, -0.1, -0.02, -0.34];
-const LEFT_SMALL = [0.2, 0.82, -0.36, -0.045, -0.002, -0.07];
-const RIGHT_SMALL = [0.16, -0.82, 0.32, -0.075, -0.002, -0.08];
+const LEFT = [0.07, 0.98, -0.34, -0.15, -0.045, -0.42];
+const RIGHT = [0.08, -0.96, 0.32, -0.09, -0.045, -0.44];
+/** Magazin prüfen: Schacht zur Kamera */
+const WELL = [0.46, 1.06, -0.82, -0.12, -0.012, -0.41];
+/** von oben: Visier, Deckel und Auswurf */
+const TOP = [-0.28, 0.88, 0.64, -0.12, -0.014, -0.42];
+/** Mündung nach oben, erst die linke, dann die rechte Seite */
+const RAISE_L = [0.72, 0.62, -0.5, -0.19, -0.05, -0.44];
+const RAISE_R = [0.74, -0.5, 0.42, -0.1, -0.05, -0.45];
+const LEFT_SMALL = [0.2, 0.94, -0.34, -0.05, -0.012, -0.11];
+const RIGHT_SMALL = [0.16, -0.94, 0.3, -0.08, -0.012, -0.12];
+const WELL_SMALL = [0.44, 1, -0.78, -0.05, -0.014, -0.13];
+const TOP_SMALL = [-0.26, 0.86, 0.62, -0.05, -0.006, -0.12];
+const RAISE_L_SMALL = [0.66, 0.52, -0.46, -0.07, -0.024, -0.13];
+const RAISE_R_SMALL = [0.72, -0.46, 0.44, -0.06, -0.024, -0.13];
 const REST = [0, 0, 0, 0, 0, 0];
 const drift = (v: number[], k: number) => v.map((x, i) => (i < 3 ? x * (1 + k) : x));
 const looks = new Map<string, Look>();
 
-/** Ansehen mit echten Handgriffen: linke Seite, Magazin (Trommel, Vorderschaft) prüfen, rechte Seite, Verschluss */
-export function lookOf(d: FpData | null, def: WeaponDef): Look {
-  let L = looks.get(def.id);
+/** So viele verschiedene Abläufe gibt es je Waffe; sie wechseln sich ab */
+export const LOOKS = 2;
+
+/**
+ * Ansehen mit echten Handgriffen. Ablauf 0: linke Seite, Magazin (Trommel, Vorderschaft) prüfen, von oben über Visier und
+ * Deckel, rechte Seite, Verschluss. Ablauf 1: Mündung nach oben, langsam um den Lauf drehen, beide Seiten.
+ */
+export function lookOf(d: FpData | null, def: WeaponDef, n = 0): Look {
+  const key = `${def.id}/${n % LOOKS}`;
+  let L = looks.get(key);
   if (L && d) return L;
-  L = plan(d, def);
-  if (d) looks.set(def.id, L);
+  L = plan(d, def, n % LOOKS);
+  if (d) looks.set(key, L);
   return L;
 }
 
-function plan(d: FpData | null, def: WeaponDef): Look {
+function plan(d: FpData | null, def: WeaponDef, n: number): Look {
   const m = d?.meta,
     steps: Step[] = [];
+  if (def.category === 'knife' && n === 1)
+    // Klinge gegen das Licht drehen, dann hoch werfen: zwei Umdrehungen
+    return {
+      len: 4.3,
+      steps,
+      sounds: [
+        [0.1, 'gear', 1.2, 0.5],
+        [1.3, 'gear', 1.4, 0.4],
+        [2.5, 'throw', 1.3, 0.4],
+        [3.12, 'gear', 1.5, 0.75],
+      ],
+      toss: [{ from: 2.5, to: 3.12, high: 0.3, turns: 2 }],
+      view: [
+        [0, REST],
+        [0.45, [0.35, 0.85, 0.35, -0.14, 0.02, -0.12]],
+        [1.2, [0.45, 1.05, 0.5, -0.14, 0.025, -0.12]],
+        [1.9, [0.95, -0.55, 0.5, -0.14, -0.01, -0.12]],
+        [2.45, [0.5, -0.2, 0.15, -0.11, -0.05, -0.13]],
+        [3.1, [0.4, -0.1, 0.05, -0.1, -0.02, -0.13]],
+        [3.6, [0.2, 0.02, 0, -0.05, -0.012, -0.07]],
+        [4.3, REST],
+      ],
+    };
   if (def.category === 'knife')
     return {
       len: 4,
       steps,
+      sounds: [
+        [0.1, 'gear', 1.2, 0.5],
+        [1.2, 'throw', 1.5, 0.35],
+        [1.7, 'gear', 1.5, 0.6],
+        [2.9, 'throw', 1.7, 0.3],
+        [3.28, 'gear', 1.6, 0.6],
+      ],
       toss: [
         { from: 1.22, to: 1.72, high: 0.17, turns: 1 },
         { from: 2.92, to: 3.3, high: 0.09, turns: -1 },
@@ -212,6 +263,11 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     return {
       len: 3.2,
       steps,
+      sounds: [
+        [0.1, 'gear', 1.1, 0.5],
+        [1.68, 'throw', 1.4, 0.35],
+        [2.14, 'gear', 1.3, 0.7],
+      ],
       toss: [{ from: 1.7, to: 2.16, high: 0.11, turns: 1 }],
       view: [
         [0, REST],
@@ -230,6 +286,14 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     [0.5, drift(A, -0.06)],
     [1.15, drift(A, 0.06)],
   ];
+  const sounds: LookSound[] = [[0.06, 'gear', small ? 1.15 : 0.95, 0.75]];
+  if (n === 1) {
+    // Mündung nach oben, einmal langsam herum, dann abgesenkt die andere Seite
+    const [U, V] = small ? [RAISE_L_SMALL, RAISE_R_SMALL] : [RAISE_L, RAISE_R];
+    sounds.push([1.3, 'gear', 1.05, 0.5], [2.6, 'gear', 0.9, 0.55], [3.9, 'gear', 1.1, 0.5]);
+    view.splice(1, 2, [0.62, drift(U, -0.05)], [1.5, drift(U, 0.07)], [2.25, drift(V, -0.05)], [3.1, drift(V, 0.07)], [3.7, drift(B, -0.04)], [4.4, drift(B, 0.06)], [4.95, REST]);
+    return { len: 4.95, view, steps, toss: [], sounds };
+  }
   let t = 1.15;
   const R = m?.clips.reload,
     E = m?.ev.reload;
@@ -238,8 +302,14 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     const len = (b - a) / 30 / pace;
     steps.push({ clip, a, b, from: t, to: t + len, fade: 0.18 }, { clip, a: b, b: a, from: t + len + hold, to: t + 2 * len + hold, fade: 0 });
     // Schacht etwas zur Kamera, nah genug, dass man das Magazin sieht
-    const mid = small ? [0.26, 0.5, -0.5, -0.04, -0.024, -0.1] : [0.12, 0.44, -0.4, -0.075, 0.012, -0.2];
+    const mid = small ? WELL_SMALL : WELL;
     view.push([t + len * 0.75, drift(mid, -0.05)], [t + len + hold + 0.1, drift(mid, 0.05)]);
+    // Klang genau dann, wenn das Magazin den Schacht verlässt bzw. wieder einrastet
+    const [out, back] = def.id === 'magnum' ? ['dry', 'dry'] : clip === 'cycle' ? ['rack', ''] : small ? ['pistol_out', 'pistol_in'] : ['rifle_out', 'rifle_in'];
+    if (clip !== 'start') {
+      sounds.push([t + len * 0.72, out, 0.97, 0.62]);
+      if (back) sounds.push([t + len * 1.35 + hold, back, 1, 0.66]);
+    } else sounds.push([t + 0.1, 'gear', 1, 0.6]);
     t += 2 * len + hold;
   };
   const toss: Toss[] = [];
@@ -248,6 +318,7 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     // schwere Pistole einmal um den Finger wirbeln
     const mid = [0.12, 0.12, -0.08, -0.04, 0.012, -0.07];
     toss.push({ from: t + 0.42, to: t + 0.86, high: 0, turns: -1, finger: true });
+    sounds.push([t + 0.42, 'throw', 1.5, 0.3], [t + 0.86, 'gear', 1.3, 0.8]);
     free = [t + 0.1, t + 1.15];
     view.push([t + 0.36, mid], [t + 0.9, [0.02, 0.1, -0.05, -0.04, 0, -0.07]]);
     t += 1.05;
@@ -259,14 +330,19 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     else peek('reload', at(0), at(E.out! + (0.05)), 0.4);
   } else if (m?.clips.cycle) peek('cycle', m.clips.cycle[0], m.clips.cycle[0] + (m.clips.cycle[1] - m.clips.cycle[0]) * 0.45, 0.35, 0.7);
   else if (m?.clips.start) peek('start', m.clips.start[0], m.clips.start[1], 0.4, 0.9);
-  // ---------------- rechte Seite
-  view.push([t + 0.42, drift(B, -0.06)], [t + 1.1, drift(B, 0.06)]);
-  t += 1.1;
+  // ---------------- von oben über Visier und Deckel, dann rechte Seite
+  const T = small ? TOP_SMALL : TOP;
+  view.push([t + 0.42, drift(T, -0.05)], [t + 0.95, drift(T, 0.08)]);
+  t += 0.95;
+  sounds.push([t + 0.05, 'gear', 1.05, 0.55]);
+  view.push([t + 0.5, drift(B, -0.06)], [t + 1.2, drift(B, 0.06)]);
+  t += 1.2;
   // ---------------- Verschluss
   const run = (clip: Clip, a: number, b: number) => {
     const len = (b - a) / 30;
     steps.push({ clip, a, b, from: t + 0.1, to: t + 0.1 + len, fade: 0.32 });
     view.push([t + 0.45, [0.06, -0.1, 0.04, -0.045, -0.004, small ? -0.09 : -0.14]], [t + 0.1 + len, [0.03, -0.05, 0.02, -0.02, 0, small ? -0.04 : -0.07]]);
+    sounds.push([t + 0.1 + len * (def.shells || clip === 'cycle' ? 0.22 : 0.4), def.shells ? 'rack' : small ? 'pistol_slide' : clip === 'cycle' ? 'bolt' : 'rifle_bolt', 1, 0.6]);
     t += 0.1 + len;
   };
   const Z = m?.clips.empty ? 'empty' : 'reload',
@@ -277,7 +353,7 @@ function plan(d: FpData | null, def: WeaponDef): Look {
     // erst nach dem Einrasten, sonst flöge ein Magazin in die Waffe
     run(Z, z[0] + Math.max((m?.ev[Z]?.in ?? 0) + 0.03, bolt - (small ? 0.26 : 0.16)) * (z[1] - z[0]), Math.min(z[1], z[0] + (bolt + 0.12) * (z[1] - z[0])));
   view.push([t + 0.5, REST]);
-  return { len: t + 0.5, view, steps, toss, free };
+  return { len: t + 0.5, view, steps, toss, free, sounds };
 }
 
 /** So weit sinken die Schultern (Einheiten des Skeletts), wenn die Waffe beim Ansehen nach vorn geht */

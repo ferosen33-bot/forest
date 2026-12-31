@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BTN, WEAPONS, WEAPON_BY_ID, canReload, reloadSeconds, type WeaponSlot } from '@strike/shared';
-import { Heft, lookFrame, lookOf, reloadHits, reloadKeys, tossAt, track, type Move } from '../src/game/render/acting';
+import { Heft, LOOKS, lookFrame, lookOf, reloadHits, reloadKeys, tossAt, track, type Move } from '../src/game/render/acting';
 import { fpData, reloadPlan } from '../src/game/render/fpanim';
 import { judge, loadAll, rig } from './vmRig';
 
@@ -96,11 +96,14 @@ describe('Trägheit', () => {
 
 describe('Waffe ansehen mit Handgriffen', () => {
   it('jede Schusswaffe prüft Magazin, Trommel oder Verschluss; Bilder bleiben in der Aufnahme', () => {
-    for (const w of all) {
-      const d = fpData(w.id)!, L = lookOf(d, w);
+    for (const w of all) for (let n = 0; n < LOOKS; n++) {
+      const d = fpData(w.id)!, L = lookOf(d, w, n);
       expect(L.len, w.id).toBeGreaterThan(2.5);
-      expect(L.len, w.id).toBeLessThan(8);
-      expect(L.steps.length + L.toss.length, w.id).toBeGreaterThan(0);
+      expect(L.len, w.id).toBeLessThan(8.5);
+      if (!n) expect(L.steps.length + L.toss.length, w.id).toBeGreaterThan(0);
+      // jeder Handgriff ist zu hören, solange die Waffe angesehen wird, und nacheinander
+      expect(L.sounds.length, w.id).toBeGreaterThan(1);
+      for (const [t] of L.sounds) expect(t > 0 && t < L.len, `${w.id} Klang bei ${t}`).toBe(true);
       for (let i = 1; i < L.view.length; i++) expect(L.view[i][0], `${w.id} ${i}`).toBeGreaterThan(L.view[i - 1][0]);
       for (let t = 0; t < L.len; t += 0.01) {
         const f = lookFrame(d, L, t);
@@ -114,11 +117,12 @@ describe('Waffe ansehen mit Handgriffen', () => {
   });
 
   it('läuft flüssig, bei 60, 144 und 240 Bildern', async () => {
-    for (const fps of [60, 144, 240])
+    for (const [fps, n] of [[60, 0], [144, 0], [240, 0], [60, 1], [144, 1]])
       for (const w of all) {
         const r = await held(w.id, fps);
+        (r.vm as unknown as { inspectN: number }).inspectN = n + 1;
         r.vm.inspect();
-        r.run(lookOf(fpData(w.id), w).len + 1);
+        r.run(lookOf(fpData(w.id), w, n).len + 1);
         const q = judge(r.out);
         expect(q.still, `${w.id} stehende Bilder`).toBeLessThan(0.05);
         expect(q.jerk, `${fps} Hz ${w.id}: ${q.at}`).toBeLessThan(fps < 100 ? 4.4 : 3);
@@ -126,6 +130,21 @@ describe('Waffe ansehen mit Handgriffen', () => {
         for (const k of ['gun', 'R_wrist', 'L_wrist']) expect(a[k].distanceTo(b[k]), `${w.id} ${k} am Ende`).toBeLessThan(0.022); // so weit bewegt sie auch das Atmen in Ruhe
       }
   }, 60000);
+
+  it('die beiden Abläufe wechseln sich ab; wer noch hinsieht, fängt nicht von vorn an', async () => {
+    const r = await held('ak');
+    r.vm.inspect();
+    const first = r.vm.looking!;
+    expect(first.len).toBe(lookOf(fpData('ak'), WEAPON_BY_ID.ak, 0).len);
+    r.run(1);
+    r.vm.inspect();
+    expect(r.vm.looking!.serial).toBe(first.serial);
+    expect(r.vm.looking!.t).toBeGreaterThan(0.9);
+    r.run(first.len);
+    expect(r.vm.looking).toBe(null);
+    r.vm.inspect();
+    expect(r.vm.looking!.len).toBe(lookOf(fpData('ak'), WEAPON_BY_ID.ak, 1).len);
+  });
 
   it('ein Schuss bricht das Ansehen ab, ohne dass etwas springt', async () => {
     for (const id of ['ak', 'vector45', 'awm'])

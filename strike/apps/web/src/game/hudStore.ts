@@ -130,6 +130,8 @@ export interface HudState {
   hit: { t: number; hs: boolean; kill: boolean };
   /** letzter eigener Abschuss (Einblendung); n = Abschüsse in dieser Runde bzw. in diesem Leben */
   myKill: { t: number; name: string; team: Team; hs: boolean; n: number } | null;
+  /** Die eigene Waffe wird gerade angesehen: Waffe und Lackierung */
+  look: { weapon: string; skin?: string } | null;
   /** letzte eigene Vorlage */
   myAssist: { t: number; name: string } | null;
   damage: { angle: number; t: number; amount: number }[];
@@ -257,6 +259,7 @@ export const initialHud = (): HudState => ({
   center: null,
   hit: { t: -10, hs: false, kill: false },
   myKill: null,
+  look: null,
   myAssist: null,
   damage: [],
   burnAt: -9,

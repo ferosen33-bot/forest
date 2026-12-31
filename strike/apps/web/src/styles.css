@@ -2199,3 +2199,92 @@ h3 {
 .replay-actions .btn + .btn {
   margin-left: 6px;
 }
+
+/* Karte neben der Waffe beim Ansehen */
+.lookcard {
+  position: absolute;
+  right: 3.2vw;
+  top: 44%;
+  width: min(340px, 27vw);
+  padding: 14px 18px 14px 20px;
+  color: var(--text);
+  background: linear-gradient(100deg, rgba(8, 11, 16, 0.82), rgba(8, 11, 16, 0.5));
+  clip-path: var(--chamfer);
+  animation: look-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lookcard::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--rc);
+  box-shadow: 0 0 22px var(--rc);
+  transform-origin: top;
+  animation: look-bar 0.6s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lookcard header small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lookcard h3 {
+  margin: 1px 0 0;
+  font-size: 25px;
+  line-height: 1.1;
+  color: #fff;
+}
+.lookcard header i {
+  font-style: normal;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--rc) 72%, #fff);
+}
+.lookcard blockquote {
+  margin: 11px 0 0;
+  font-size: 14px;
+  line-height: 1.48;
+  text-wrap: pretty;
+  animation: look-in 0.5s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lookcard cite {
+  display: block;
+  margin-top: 5px;
+  font: 600 12.5px var(--display);
+  color: var(--pc);
+}
+.lookcard footer {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  animation: look-in 0.5s 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lookcard footer b {
+  color: var(--text);
+}
+.lookbar {
+  height: 3px;
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.lookbar i {
+  display: block;
+  height: 100%;
+  background: var(--rc);
+}
+@keyframes look-in {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+@keyframes look-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lookcard,
+  .lookcard * ,
+  .lookcard::before {
+    animation: none;
+  }
+}
