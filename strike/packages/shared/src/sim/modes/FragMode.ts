@@ -26,9 +26,9 @@ export const FRAG = {
 } as const;
 
 /** Wettrüsten: Waffenfolge, jeder Abschuss eine Stufe weiter; wer mit dem Messer trifft, gewinnt */
-export const ARMS_LADDER = ['mako', 'wasp', 'ak', 'm4', 'falcon', 'tempest', 'breacher', 'marksman', 'scout', 'awm', 'magnum', 'vector45', 'p9', 'knife'] as const;
+export const ARMS_LADDER = ['hornet', 'mako', 'wasp', 'bastion', 'ak', 'm4', 'falcon', 'tempest', 'breacher', 'marksman', 'scout', 'awm', 'harrier', 'vector45', 'merlin', 'p9', 'knife'] as const;
 
-const BOT_GUNS = ['ak', 'm4', 'falcon', 'mako', 'wasp', 'ak', 'm4', 'scout', 'breacher', 'marksman'];
+const BOT_GUNS = ['ak', 'm4', 'falcon', 'mako', 'wasp', 'ak', 'm4', 'scout', 'breacher', 'marksman', 'hornet', 'bastion'];
 
 /**
  * Deathmatch und Wettrüsten auf den Bombenmaps: zwei Teams, sofortiger Wiedereinstieg an einem Punkt abseits der

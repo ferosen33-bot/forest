@@ -640,8 +640,7 @@ export class BombMode implements GameMode {
   }
 
   private killReward(id: string) {
-    const r: Record<string, number> = { wasp: 600, mako: 600, breacher: 900, tempest: 900, awm: 100, knife: 1500 };
-    return r[id] ?? 300;
+    return WEAPON_BY_ID[id]?.killReward ?? 300;
   }
 
   allowDamage(a: SimPlayer, v: SimPlayer) {

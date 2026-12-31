@@ -53,8 +53,8 @@ describe('Waffen der Figuren', () => {
       expect(onlyParts, w.id).toBe(true);
       expect(moved, w.id).toBeGreaterThan(0.08);
       const shells = w.category === 'shotgun';
-      // Revolver: sechs Hülsen; Schrotflinten verlieren nichts
-      expect(drops.length, w.id).toBe(w.id === 'magnum' ? 6 : shells ? 0 : 1);
+      // Schrotflinten verlieren nichts
+      expect(drops.length, w.id).toBe(shells ? 0 : 1);
       for (const d of drops) expect(d.parent, w.id).toBe(scene);
       // weich zurück in die Ruhehaltung
       for (let i = 0; i < 14; i++) gun.update(0.016, null, false, true);

@@ -311,12 +311,15 @@ def pack(name, groups, ch, kbps):
 # Waffe → (Klasse, Nahaufnahme, Mitteldistanz, Tonhöhe, zusätzliche Schicht (Datei, Tonhöhe, Pegel))
 GUNS = {
     'p9': ('pistol', 'Walther PPQ/X_39P', 'Walther PPQ/X_31P', 1.0, None),
+    'merlin': ('pistol', 'Bersa/F_47P', 'Bersa/F_41P', 1.03, None),
     'vector45': ('pistol', '1911/A_42P', '1911/A_34P', 0.94, None),
-    'magnum': ('magnum', 'Smith & Wesson 642/V_27P', 'Marlin 336/I_17P', 0.88, ('Marlin 336/I_22P', 0.92, -3)),
+    'harrier': ('cannon', 'Smith & Wesson 642/V_27P', 'Marlin 336/I_17P', 0.92, ('1911/A_42P', 0.8, -3)),
     'wasp': ('smg', 'Carl Gustav M45/G_31P', 'Carl Gustav M45/G_20P', 1.04, None),
     'mako': ('smg', 'PPSh/P_30P', 'PPSh/P_16P', 0.97, None),
+    'hornet': ('smg', 'PPSh/P_34P', 'PPSh/P_22P', 1.09, None),
     'breacher': ('shotgun', 'Mossberg/N_30P', 'Mossberg/N_26P', 0.95, ('Model 12/K_22P', 0.9, -4)),
     'tempest': ('shotgun', 'Nova/O_21P', 'Nova/O_17P', 1.0, None),
+    'bastion': ('lmg', 'Mosin Nagant/M_26P', 'AK-47/C_34P', 0.94, ('AK-47/C_29P', 0.88, -3)),
     'ak': ('rifle', 'AK-47/C_28P', 'AK-47/C_31P', 0.96, None),
     'm4': ('rifle', 'AR-15/D_32P', 'AR-15/D_24P', 1.0, None),
     'falcon': ('rifle', 'SKS/U_14P', 'SKS/U_19P', 1.03, None),
@@ -328,9 +331,10 @@ GUNS = {
 # mech: Verschlussgeräusch (Zeit s, dB) – loud: Ziellautheit – slot: Länge s
 CLS = {
     'pistol': dict(body=(-10, 0.55, 0.05), sub=(165, 70, 0.028, -19), mid=-8, tail=-19, mech=(0.030, -14), loud=-15.0, slot=1.15, drive=1.7),
-    'magnum': dict(body=(-6, 0.48, 0.08), sub=(130, 52, 0.045, -15), mid=-6, tail=-15, mech=None, loud=-12.5, slot=1.6, drive=2.0),
+    'cannon': dict(body=(-6, 0.48, 0.08), sub=(130, 52, 0.045, -15), mid=-6, tail=-15, mech=(0.034, -13), loud=-12.5, slot=1.6, drive=2.0),
     'smg': dict(body=(-11, 0.55, 0.045), sub=(150, 66, 0.026, -20), mid=-8, tail=-21, mech=(0.026, -13), loud=-15.5, slot=1.0, drive=1.7),
     'rifle': dict(body=(-8, 0.5, 0.065), sub=(140, 56, 0.036, -17), mid=-6, tail=-18, mech=(0.030, -14), loud=-13.0, slot=1.35, drive=2.0),
+    'lmg': dict(body=(-7, 0.48, 0.07), sub=(128, 50, 0.04, -15), mid=-6, tail=-17, mech=(0.036, -11), loud=-12.8, slot=1.45, drive=2.1),
     'dmr': dict(body=(-7, 0.5, 0.08), sub=(125, 50, 0.045, -15), mid=-6, tail=-15, mech=(0.036, -15), loud=-12.5, slot=1.6, drive=2.0),
     'shotgun': dict(body=(-5, 0.5, 0.10), sub=(110, 46, 0.055, -14), mid=-5, tail=-15, mech=None, loud=-12.0, slot=1.7, drive=2.1),
     'sniper': dict(body=(-5, 0.46, 0.11), sub=(108, 40, 0.065, -13), mid=-4, tail=-11, mech=None, loud=-11.0, slot=2.4, drive=2.2),

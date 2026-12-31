@@ -27,7 +27,7 @@ describe('Match-Aufzeichnung', () => {
     const { rec, seen, sim } = match(100);
     const file = (await rec.finish())!;
     const { head } = replayHead(file);
-    expect(head).toMatchObject({ v: 1, map: 'dustfront', mode: 'competitive', matchId: 'm1' });
+    expect(head).toMatchObject({ v: 2, map: 'dustfront', mode: 'competitive', matchId: 'm1' });
     const r = new ReplayFile(file, unpack);
     expect(r.count).toBe(10);
     const all = (await Promise.all(Array.from({ length: r.count }, (_, i) => r.block(i)))).flat();

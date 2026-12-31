@@ -219,7 +219,6 @@ function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): 
       b(g, 0.03, 0.1, 0.045, grip, 0, -0.02, 0.02, 0.25); // Griff
       b(g, 0.008, 0.03, 0.04, dark, 0, 0.0, -0.05); // Abzugbügel
       b(g, 0.01, 0.012, 0.01, acc, 0, 0.083, -L * 0.75); // Korn
-      if (def.id === 'magnum') cyl(g, 0.012, L * 0.25, dark, 0, 0.06, -L * 0.85, seg);
       muzzle.position.set(0, 0.06, -L * 0.82);
       break;
     }
@@ -234,6 +233,7 @@ function buildProcedural(g: THREE.Group, def: WeaponDef, firstPerson: boolean): 
       break;
     }
     case 'rifle':
+    case 'lmg':
     case 'dmr': {
       b(g, 0.05, 0.07, L * 0.45, body, 0, 0.05, -L * 0.22); // Gehäuse
       b(g, 0.055, 0.06, L * 0.25, acc, 0, 0.045, -L * 0.55); // Handschutz

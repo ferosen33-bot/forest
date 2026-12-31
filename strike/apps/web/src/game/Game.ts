@@ -488,7 +488,7 @@ export class Game {
     errorPlace.game = '';
     place.stop();
     audio.setAmbience(null);
-    audio.setEmitters([], false);
+    audio.setEmitters([], false, false, false, false);
     audio.setFires([]);
     this.stopLoop();
     this.unsub();
@@ -669,7 +669,7 @@ export class Game {
     const rv = REVERB[map.theme] ?? [1.2, 0.5];
     audio.setEnvironment(rv[0], rv[1]);
     audio.setAmbience(map.theme);
-    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : []), ...(map.rig ? [this.rotor] : [])], !!(map.gates || map.mists || map.darks), !!map.curfew, !!map.rig);
+    audio.setEmitters([...mapEmitters(map), ...(mapR.train ? [mapR.train.emitter] : []), ...(map.rig ? [this.rotor] : [])], !!(map.gates || map.mists || map.darks), !!map.curfew, !!map.rig, !!map.ze);
     this.ambEnc = -1;
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);

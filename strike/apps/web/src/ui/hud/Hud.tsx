@@ -1,9 +1,9 @@
 import { LevelBadge, Portrait } from '../PlayerCard';
 import { LoadingScreen } from '../LoadingScreen';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PERSON, TITLE_BY_ID, ASSIST_XP, killXp, ARMS_LADDER, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, teamNames, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
+import { PERSON, TITLE_BY_ID, ASSIST_XP, killXp, ARMS_LADDER, hipCrosshair, isFragMode, KF, MODE_NAMES, ORDERS, parseEquipment, parseRank, TEAM_NAMES, TEAM_ROLE, teamNames, WEAPON_BY_ID, ZE_MUTATIONS, type RosterEntry, type ZeMutationId } from '@strike/shared';
 import type { Game } from '../../game/Game';
-import { INTRO_SHOW, MVP_SHOW, useHud, type HudState } from '../../game/hudStore';
+import { INTRO_SHOW, MVP_SHOW, shownWeapon, useHud, type HudState } from '../../game/hudStore';
 import { keyLabel, settings, useSettings } from '../../settings';
 import { benchText, loadText } from '../../game/benchmark';
 import { initials } from '../../game/teamColors';
@@ -990,7 +990,7 @@ export function Hud({ game, children }: { game: Game; children?: ReactNode }) {
   const spread = useHud(game.hud, (x) => x.spread);
   const scoped = useHud(game.hud, (x) => x.scoped);
   // im letzten Zug ist die Waffe weggesteckt: kein Fadenkreuz, keine Waffenleiste
-  const aims = useHud(game.hud, (x) => (x.alive && !x.curfew?.ride) || !!x.killcam || !!(x.spec?.first && x.spec.hp > 0));
+  const aims = useHud(game.hud, (x) => ((x.alive && !x.curfew?.ride) || !!x.killcam || !!(x.spec?.first && x.spec.hp > 0)) && hipCrosshair(shownWeapon(x)));
   // Tastenhilfe nur, wenn Zeit zum Lesen ist
   const calm = useHud(game.hud, (x) => x.mode === 'practice' || (x.alive && ['warmup', 'freeze', 'countdown'].includes(x.round?.phase ?? '')));
   const sb = useHud(game.hud, (x) => x.showScoreboard);

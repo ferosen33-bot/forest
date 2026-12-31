@@ -798,7 +798,7 @@ export class Simulation {
         v.knock.z += h.dir.z * k;
       }
     }
-    this.noise(eye, def.category === 'pistol' ? 38 : def.category === 'sniper' ? 56 : 46, p);
+    this.noise(eye, def.category === 'pistol' ? 38 : def.category === 'sniper' ? 56 : def.category === 'lmg' ? 52 : 46, p);
     this.events.push({ e: 'shot', p: p.id, w: WEAPON_INDEX[def.id], o: [q2(eye.x), q2(eye.y), q2(eye.z)], h: ends });
   }
 

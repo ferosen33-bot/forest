@@ -50,7 +50,9 @@ const CONTROL_PACK = SOUND_MANIFEST.clips.gate_move.file;
 const CASE_PACK = SOUND_MANIFEST.clips.case_drop.file;
 const CURFEW_PACK = SOUND_MANIFEST.clips.cf_drill.file;
 const SHIFT_PACK = SOUND_MANIFEST.clips.storm_loop.file;
-const LAZY_PACKS = new Set([CASE_PACK, CURFEW_PACK, SHIFT_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
+/** Fluchtrouten im Zombie-Modus: Brücke, Karussell, Eis, Tore */
+const EVENT_PACK = SOUND_MANIFEST.clips.bridge_fall.file;
+const LAZY_PACKS = new Set([CASE_PACK, CURFEW_PACK, SHIFT_PACK, EVENT_PACK, SOUND_MANIFEST.clips.mist.file, SOUND_MANIFEST.clips.splash.file, CONTROL_PACK]);
 /** Anlagen: Klang, Pegel, Bezugsentfernung, hörbar bis (m) */
 const CONTROL_CLIP = {
   switch: ['switch', 1.15, 1.8, 24],
@@ -811,6 +813,7 @@ export class AudioEngine {
   private wantControls = false;
   private wantCurfew = false;
   private wantShift = false;
+  private wantEvents = false;
   private ambWanted = new Set<string>();
   /** Aufnahme der Umgebung; fehlt sie noch, wird sie jetzt geladen (jede Map braucht nur einen Teil davon) */
   private ambSample(file: string | undefined): AudioBuffer | undefined {
@@ -1000,11 +1003,12 @@ export class AudioEngine {
     }
   }
 
-  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: SPERRSTUNDE */
-  setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew, shift = this.wantShift) {
+  /** Klangquellen der aktuellen Map (aus emitters.ts, mapEmitters). Leere Liste = keine. `controls`: Map mit schaltbaren Anlagen, `curfew`: SPERRSTUNDE, `events`: Fluchtroute mit Ereignissen */
+  setEmitters(list: Emitter[], controls = this.wantControls, curfew = this.wantCurfew, shift = this.wantShift, events = this.wantEvents) {
     this.wantControls = controls;
     this.wantCurfew = curfew;
     this.wantShift = shift;
+    this.wantEvents = events;
     for (const l of this.emitLive.values()) l.stop();
     this.emitLive.clear();
     this.emitters = list;
@@ -1016,6 +1020,7 @@ export class AudioEngine {
     if (this.wantControls) this.ambSample(CONTROL_PACK);
     if (this.wantCurfew) this.ambSample(CURFEW_PACK);
     if (this.wantShift) this.ambSample(SHIFT_PACK);
+    if (this.wantEvents) this.ambSample(EVENT_PACK);
     for (const e of this.emitters) this.ambSample(OWN_LOOP[e.kind]?.file);
   }
 
@@ -1524,7 +1529,6 @@ export class AudioEngine {
       this.play(shotgun ? 'rack' : 'bolt', null, { gain: 0.9, at });
       drop = at + 0.62;
     }
-    if (def.id === 'magnum') return; // die Hülsen bleiben in der Trommel (siehe reload)
     const small = def.category === 'pistol' || def.category === 'smg';
     this.play(shotgun ? 'casing_shell' : small ? 'casing' : 'casing_rifle', null, { gain: 0.25 + Math.random() * 0.31, rate: 0.94 + Math.random() * 0.12, at: drop });
   }
@@ -1538,7 +1542,7 @@ export class AudioEngine {
     this.reloads.delete(who);
     g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
   }
-  /** `spent`: leere Hülsen in der Trommel (nur Revolver) */
+  /** `spent`: verschossene Patronen (leergeschossen: mit Durchladen) */
   reload(def: WeaponDef, pos: Vec | null, spent = def.magSize, loaded = spent, who = -1, slow = 1) {
     this.stopReload(who);
     const o = this.out(pos, 1.6, 26, pos ? 1.1 : 0.46);
@@ -1551,14 +1555,16 @@ export class AudioEngine {
     // Zeitpunkte kommen aus der Bewegung der Waffe (fpanim.ts)
     const plan = reloadPlan(def, empty, Math.max(1, loaded));
     // `slow` < 1: schneller nachladen (Verbesserung in LETZTE SCHICHT)
-    const E = slow === 1 ? plan : { ...plan, in: plan.in.map((x) => x * slow), out: plan.out && plan.out * slow, bolt: plan.bolt && plan.bolt * slow, open: plan.open && plan.open * slow };
-    if (def.id === 'magnum') {
-      // Trommel auf – Ausstoßer, Hülsen klimpern am Boden – sechs Patronen hinein – Trommel zu
-      at('dry', E.open!, { rate: 0.82, gain: 1.9 });
-      at('pistol_out', E.out!, { rate: 1.12, gain: 0.9 });
-      for (let i = 0; i < Math.min(3, spent); i++) this.clip('casing_rifle', o.node, t0 + E.out! + 0.38 + i * 0.07 + Math.random() * 0.05, { rate: 0.98 + Math.random() * 0.14, gain: 1.3 });
-      at('pistol_in', E.in[0], { rate: 0.92 });
-      at('dry', E.bolt!, { rate: 0.68, gain: 2.6 });
+    const E = slow === 1 ? plan : { ...plan, in: plan.in.map((x) => x * slow), out: plan.out && plan.out * slow, bolt: plan.bolt && plan.bolt * slow, open: plan.open && plan.open * slow, close: plan.close && plan.close * slow };
+    if (c === 'lmg') {
+      // Verschluss spannen – Deckel auf – leerer Kasten ab – neuer Kasten dran, Gurt einlegen – Deckel zu – Verschluss vor
+      at('rifle_bolt', E.open! * 0.36, { rate: 0.86 });
+      at('rack', E.open!, { rate: 0.8, gain: 0.8 });
+      at('rifle_out', E.out!, { rate: 0.8, gain: 1.1 });
+      at('rifle_in', E.in[0], { rate: 0.8, gain: 1.15 });
+      for (let i = 0; i < 4; i++) at('casing_rifle', E.in[0] + 0.32 + i * 0.09, { rate: 0.8 + i * 0.04, gain: 0.5 });
+      if (E.close) at('rifle_in', E.close, { rate: 0.68, gain: 1.2 });
+      if (E.bolt) at('rifle_bolt', E.bolt, { rate: 0.84 });
     } else if (c === 'pistol') {
       at('pistol_out', E.out!);
       at('pistol_in', E.in[0]);

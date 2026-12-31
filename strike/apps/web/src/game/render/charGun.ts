@@ -142,20 +142,17 @@ export class CharGun {
     this.player!.apply([], HIDDEN, this.nodes);
   }
 
-  /** Altes Magazin bzw. leere Hülsen lösen sich, wenn die Hand unten ist */
+  /** Altes Magazin löst sich, wenn die Hand unten ist */
   private fall(plan: ReloadPlan, t: number) {
     if (plan.out === undefined) return;
     const names = this.player!.d.meta.parts;
-    const revolver = names.includes('cylinder');
-    const at = revolver ? plan.out : plan.out + (plan.in[0] - plan.out) * 0.45;
+    const at = plan.out + (plan.in[0] - plan.out) * 0.45;
     if (this.lastT < 0 || this.lastT >= at || t < at) return;
     let world: THREE.Object3D | null = this.whole;
     while (world.parent) world = world.parent;
     if (world === this.whole) return;
-    for (const n of revolver ? names.filter((n) => n.startsWith('bullet')) : ['mag']) {
-      const part = this.nodes[names.indexOf(n)] as THREE.Mesh | null;
-      if (part) this.drop(loose(part, world), new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.3, (Math.random() - 0.5) * 0.4), revolver ? 5 : 9);
-    }
+    const part = this.nodes[names.indexOf('mag')] as THREE.Mesh | null;
+    if (part) this.drop(loose(part, world), new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.3, (Math.random() - 0.5) * 0.4), 9);
   }
 }
 

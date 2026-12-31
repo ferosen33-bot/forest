@@ -16,33 +16,24 @@ def semi_auto(parts, order, clips, L, gun, unit):
             parts[m][i] = D
 
 
-def moon_clip(parts, order, clips, L, gun, unit):
-    """Basilisk: die leeren Hülsen fallen heraus, danach kommen alle sechs Patronen auf einmal (Vorlage: einzeln)"""
-    a, b = clips['reload']
-    cut = next(i for i in range(a, b + 1) if order[i][2] == 1)
-    out = next(i for i in range(a, b + 1) if order[i][0] == 39)
-    names = [f'bullet{k}' for k in range(1, 7)]
-    cyl = parts['cylinder']
-    for k, m in enumerate(names):
-        M0 = gun[out] @ parts[m][out]
-        # Mitte der Patrone, um die sie sich beim Fallen dreht (Waffenraum, Trommel sitzt vor dem Griff)
-        c = (M0 @ [0, 0.2, -0.26, 1])[:3]
-        back = M0[:3, 2] / np.linalg.norm(M0[:3, 2])
-        for i in range(out, cut):
-            t = (order[i][0] - 39) / 30
-            w = np.array([3 + k, 2 - k * 1.1, 4 - k]) * t * 1.6
-            a1, n = np.linalg.norm(w) or 1e-9, w / (np.linalg.norm(w) or 1)
-            K = np.array([[0, -n[2], n[1]], [n[2], 0, -n[0]], [-n[1], n[0], 0]])
-            R = np.eye(3) + np.sin(a1) * K + (1 - np.cos(a1)) * K @ K
-            T = np.eye(4)
-            T[:3, :3] = R
-            T[:3, 3] = c - R @ c + (back * (0.7 + 0.06 * k) + np.array([0.12 * (k - 2.5) / 2.5, 0, 0])) * t / unit - np.array([0, 4.9 * t * t / unit, 0])
-            parts[m][i] = np.linalg.inv(gun[i]) @ T @ M0
-    rel = [np.linalg.inv(cyl[i]) @ np.stack([parts[m][i] for m in names]) for i in range(cut, b + 1)]
-    lead = max(range(6), key=lambda k: max(np.linalg.norm(r[k][:3, 3]) for r in rel))
-    for i in range(cut, b + 1):
-        for m in names:
-            parts[m][i] = cyl[i] @ rel[i - cut][lead]
+def belt(parts, order, clips, L, G, unit):
+    """Gurt: Sobald der leere Kasten ab ist, fliegen die Patronen der Vorlage einzeln durch die Luft. Bis der neue Kasten
+    da ist (beide sind dann außerhalb des Bildes), bleiben sie so am Kasten hängen, wie sie zuletzt lagen."""
+    a = clips['reload'][0]
+    last, new = a + 64, a + 73
+    box = parts['mag']
+    for m, D in parts.items():
+        if m.startswith('bullet'):
+            for i in range(last + 1, new):
+                D[i] = box[i] @ np.linalg.inv(box[last]) @ D[last]
+
+
+def closed(part):
+    """Nachladen mit Patrone im Lauf: Der Verschluss bleibt zu (in der Vorlage springt er mit dem Magazin auf)"""
+    def fix(parts, order, clips, L, gun, unit):
+        a, b = clips['reload']
+        parts[part][a:b + 1] = np.eye(4)
+    return fix
 
 
 def olive_stock(base, orm):
@@ -88,16 +79,33 @@ GUNS = {
         'clips': {'idle': (0, 0), 'fire': (0, 13), 'fireLast': (86, 98), 'reload': (98, 150), 'draw': (161, 193), 'ambient': (194, 220)},
         'ev': {'reload': {'out': 109, 'in': 135, 'bolt': 138}},
     },
-    'magnum': {
-        'tex': 'revolver', 'rename': {'release': 'crane'}, 'fix': moon_clip,
-        'child': {'ejector': 'crane', 'cylinder': 'crane'},
-        'clips': {'idle': (0, 0), 'fire': (0, 13), 'reload': [(14, 47), (167, 188), (194, 222)], 'draw': (234, 268), 'ambient': (269, 295)},
-        'ev': {'reload': {'open': 26, 'out': 38, 'in': 179, 'bolt': 203}},
+    'merlin': {
+        'tex': 'beretta', 'drop': ['shell', 'shell_1', 'bullet_2'], 'child': {'bullet': 'mag'}, 'fix': closed('slide'),
+        'clips': {'idle': (0, 0), 'fire': (0, 11), 'fireLast': (83, 94), 'reload': [(12, 51), (57, 82)], 'empty': (95, 175), 'draw': (187, 233), 'ambient': (234, 264)},
+        'ev': {'reload': {'out': 23, 'in': 48}, 'empty': {'out': 104, 'in': 125, 'bolt': 152}},
+    },
+    'harrier': {
+        'dip': {'empty': (20, 8, 12)},
+        'rig': 'B', 'tex': 'pistol1', 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag'}, 'fix': closed('bolt'),
+        'clips': {'idle': (0, 0), 'fire': (0, 9), 'fireLast': (57, 66), 'reload': (10, 55), 'empty': (67, 125), 'draw': (199, 214), 'ambient': (167, 195)},
+        'ev': {'reload': {'out': 18, 'in': 39}, 'empty': {'out': 73, 'in': 94, 'bolt': 115}},
+        # wie beim P9: linke Hand stützt, beim Nachladen ist sie frei
+        'support': 'vector45', 'free': {'reload': ((0, 7), (31, 44)), 'empty': ((0, 6), (50, 58)), 'draw': (None, (4, 15))},
     },
     'wasp': {
-        'tex': 'smg9', 'glass': {'lens': 'clear'}, 'child': {'bullet': 'mag'},
+        'tex': 'smg9', 'drop': ['scope', 'lens'], 'sights': [(6.2, 11.21, 0.85, 'rear'), (-24.4, 11.21, 0.85, 'front')], 'child': {'bullet': 'mag'},
         'clips': {'idle': (0, 0), 'fire': (0, 6), 'reload': (78, 131), 'empty': (6, 77), 'draw': (142, 177), 'ambient': (179, 203)},
         'ev': {'reload': {'out': 91, 'in': 114}, 'empty': {'out': 19, 'in': 42, 'bolt': 60}},
+    },
+    'hornet': {
+        'rig': 'B', 'tex': 'material', 'child': {'bullet': 'mag'},
+        'clips': {'idle': (0, 0), 'fire': (0, 7), 'reload': (88, 150), 'empty': (8, 87), 'draw': (163, 206), 'ambient': (207, 235)},
+        'ev': {'reload': {'out': 107, 'in': 128}, 'empty': {'out': 27, 'in': 48, 'bolt': 72}},
+    },
+    'bastion': {
+        'tex': 'material', 'child': {}, 'fix': belt,
+        'clips': {'idle': (0, 0), 'fire': (0, 11), 'reload': (13, 184), 'draw': (195, 218), 'ambient': (218, 250)},
+        'ev': {'reload': {'open': 59, 'out': 74, 'in': 99, 'close': 129, 'bolt': 168}},
     },
     'mako': {
         'tex': 'smg45', 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag'},
@@ -110,7 +118,7 @@ GUNS = {
         'ev': {'reload': {'out': 112, 'in': 137}, 'empty': {'out': 22, 'in': 47, 'bolt': 70}},
     },
     'm4': {
-        'tex': 'carbine', 'glass': {'lens': 'clear'}, 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag', 'handle2': 'handle'},
+        'tex': 'carbine', 'drop': ['scope', 'lens'], 'sights': [(-1.0, 14.16, 1.0, 'rear'), (-32.6, 14.17, 1.0, 'front')], 'rename': {'clip': 'mag'}, 'child': {'bullet': 'mag', 'handle2': 'handle'},
         'clips': {'idle': (0, 0), 'fire': (0, 7), 'reload': (9, 68), 'empty': (69, 134), 'draw': (143, 177), 'ambient': (180, 202)},
         'ev': {'reload': {'out': 23, 'in': 44}, 'empty': {'out': 83, 'in': 104, 'bolt': 115}},
     },

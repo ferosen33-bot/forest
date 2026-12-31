@@ -21,6 +21,20 @@ export const SOUND_MANIFEST: {
         "count": 3
       }
     },
+    "merlin": {
+      "near": {
+        "file": "sounds/gun_merlin_near.mp3",
+        "start": 0.0,
+        "slot": 1.18,
+        "count": 4
+      },
+      "far": {
+        "file": "sounds/gun_merlin_far.mp3",
+        "start": 0.0,
+        "slot": 2.18,
+        "count": 3
+      }
+    },
     "vector45": {
       "near": {
         "file": "sounds/gun_vector45_near.mp3",
@@ -35,15 +49,15 @@ export const SOUND_MANIFEST: {
         "count": 3
       }
     },
-    "magnum": {
+    "harrier": {
       "near": {
-        "file": "sounds/gun_magnum_near.mp3",
+        "file": "sounds/gun_harrier_near.mp3",
         "start": 0.0,
         "slot": 1.62,
         "count": 4
       },
       "far": {
-        "file": "sounds/gun_magnum_far.mp3",
+        "file": "sounds/gun_harrier_far.mp3",
         "start": 0.0,
         "slot": 2.62,
         "count": 3
@@ -77,6 +91,20 @@ export const SOUND_MANIFEST: {
         "count": 3
       }
     },
+    "hornet": {
+      "near": {
+        "file": "sounds/gun_hornet_near.mp3",
+        "start": 0.0,
+        "slot": 1.02,
+        "count": 4
+      },
+      "far": {
+        "file": "sounds/gun_hornet_far.mp3",
+        "start": 0.0,
+        "slot": 2.02,
+        "count": 3
+      }
+    },
     "breacher": {
       "near": {
         "file": "sounds/gun_breacher_near.mp3",
@@ -102,6 +130,20 @@ export const SOUND_MANIFEST: {
         "file": "sounds/gun_tempest_far.mp3",
         "start": 0.0,
         "slot": 2.72,
+        "count": 3
+      }
+    },
+    "bastion": {
+      "near": {
+        "file": "sounds/gun_bastion_near.mp3",
+        "start": 0.0,
+        "slot": 1.48,
+        "count": 5
+      },
+      "far": {
+        "file": "sounds/gun_bastion_far.mp3",
+        "start": 0.0,
+        "slot": 2.48,
         "count": 3
       }
     },

@@ -329,6 +329,9 @@ export class HudStore {
   }
 }
 
+/** Waffe, durch deren Augen man gerade schaut: Abschusskamera, eigene oder die des Mitspielers */
+export const shownWeapon = (x: Pick<HudState, 'killcam' | 'alive' | 'weaponId' | 'spec'>) => (x.killcam ? x.killcam.weapon : x.alive ? x.weaponId : (x.spec?.weapon ?? ''));
+
 export function useHud<T>(store: HudStore, sel: (s: HudState) => T): T {
   return useSyncExternalStore(store.subscribe, () => sel(store.get()));
 }

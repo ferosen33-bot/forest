@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CASES, EQUIPMENT, itemOf, ITEMS, RARITIES, SKINS, WEAPONS, type LookSide } from '@strike/shared';
+import { CASES, EQUIPMENT, itemOf, ITEMS, RARITIES, SKINS, WEAPON_CLASSES, WEAPONS, type LookSide } from '@strike/shared';
 import type { Show } from '../../game/render/itemStage';
 import { audio } from '../../game/audio/audio';
 import { useCareers } from '../../career';
@@ -11,13 +11,7 @@ import { CraftButton } from './Depot';
 import { Goal } from './Goal';
 import { goalOf, ItemPic, ItemTile, nameOf, rarityOf, RarityTag, useSource, Vault, Wallet } from './Vault';
 
-const GROUPS = [
-  { name: 'Gewehre', cats: ['rifle', 'dmr', 'sniper'] },
-  { name: 'Maschinenpistolen', cats: ['smg'] },
-  { name: 'Schrotflinten', cats: ['shotgun'] },
-  { name: 'Pistolen', cats: ['pistol'] },
-  { name: 'Nahkampf', cats: ['knife'] },
-];
+const GROUPS = [...WEAPON_CLASSES, { name: 'Nahkampf', cats: ['knife'] as const }];
 const SKINNABLE = WEAPONS.filter((w) => w.category !== 'grenade' && w.id !== 'claws');
 const RANK = (id: string) => RARITIES.findIndex((r) => r.id === itemOf(id)?.rarity);
 
@@ -84,7 +78,7 @@ export function ArmoryScreen({ nav }: { nav: Nav }) {
           GROUPS.map((g) => (
             <section key={g.name}>
               <h3>{g.name}</h3>
-              {SKINNABLE.filter((w) => g.cats.includes(w.category)).map((w) => (
+              {SKINNABLE.filter((w) => (g.cats as readonly string[]).includes(w.category)).map((w) => (
                 <button
                   key={w.id}
                   className={`gun-row ${w.id === weapon ? 'active' : ''}`}

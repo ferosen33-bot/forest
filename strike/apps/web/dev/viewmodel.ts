@@ -23,7 +23,7 @@ import { carryOf, lookOf } from '../src/game/render/acting';
 import { PLACE, Viewmodel, viewmodelEnvironment } from '../src/game/render/viewmodel';
 
 const Q = new URLSearchParams(location.search);
-const ids = (Q.get('ids') ?? 'p9,vector45,magnum,wasp,mako,breacher,tempest,ak,m4,falcon,marksman,awm,scout,knife,frag,flash').split(',');
+const ids = (Q.get('ids') ?? 'p9,merlin,vector45,harrier,wasp,mako,hornet,breacher,tempest,bastion,falcon,ak,m4,scout,marksman,awm,knife,frag,flash').split(',');
 const slashes = Q.get('slash')?.split(',').map(Number);
 const shots = Q.get('shot')?.split(',').map(Number);
 const look = Q.get('look') === 'all' ? Array.from({ length: +(Q.get('n') ?? 24) }, (_, i, n = +(Q.get('n') ?? 24)) => (i + 0.5) / n) : Q.get('look')?.split(',').map(Number);

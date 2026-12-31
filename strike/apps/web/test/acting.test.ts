@@ -50,7 +50,7 @@ describe('Nachladen mit Gewicht', () => {
         expect(most / DEG, w.id).toBeLessThan(25);
         expect(track(K, K.at(-1)![0])).toEqual([0, 0, 0, 0, 0, 0]);
         // jedes Einrasten hat genau einen Stoß zur selben Zeit
-        expect(hits.filter((h) => h[1] === 'in').map((h) => h[0])).toEqual(plan.in);
+        expect(hits.filter((h) => h[1] === 'in').map((h) => h[0])).toEqual([...plan.in, ...(plan.close === undefined ? [] : [plan.close])]);
         expect(hits.every((h) => h[0] > 0 && h[0] < len * 1.1), w.id).toBe(true);
       }
   });

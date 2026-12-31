@@ -1819,7 +1819,7 @@ export class BotBrain {
     };
     if (plan === 'pistol') {
       // zwei stärkere Pistolen bzw. Granaten, der Rest geht mit Weste voran; ein Verteidiger nimmt das Entschärfer-Set
-      if (role === 0) get('vector45', 500);
+      if (role === 0) (hash32(sim.seed, p.id, 77) >>> 9) % 2 ? get('merlin', 300) && get('smoke', 300) : get('vector45', 500);
       else if (role === 1) get('smoke', 300);
       if (role === 1 && team === 2) get('defuser', 400);
       else if (role > 1) get('kevlar', 650);
@@ -1830,20 +1830,22 @@ export class BotBrain {
       // nur ausgeben, was nächste Runde nicht für Gewehr und Weste fehlt
       const keep = Math.max(0, cost + 1000 - mode.lossBonus(team));
       if (p.gun.slots[1]) p.armor < 50 && get('kevlar', 650, keep);
-      else get('vector45', 500, keep);
+      else get('harrier', 700, keep) || get('vector45', 500, keep) || get('merlin', 300, keep);
       get('flash', 200, keep);
       return;
     }
     if (!p.gun.slots[1]) {
       const kit = p.armor >= 50 ? 0 : 650;
       if (this.skill > 0.6 && plan === 'full' && (hash32(sim.seed, p.id, mode.round) >>> 9) % 8 === 0 && p.money >= 4750 + kit) sim.buy(p.id, 'awm');
+      // einer hält mit dem Maschinengewehr einen Weg zu, wenn Geld übrig ist
+      else if (plan === 'full' && team === 2 && (hash32(sim.seed, p.id, mode.round, 3) >>> 9) % 10 === 0 && p.money >= WEAPON_BY_ID.bastion.price + kit + 1000) sim.buy(p.id, 'bastion');
       else if (p.money >= cost + kit) sim.buy(p.id, rifle);
       else {
         const pick = hash32(sim.seed, p.id, mode.round) >>> 9;
-        const guns = [...(pick % 2 ? ['falcon'] : []), 'mako', 'wasp', 'breacher'];
+        const guns = [...(pick % 3 === 1 ? ['hornet'] : []), ...(pick % 2 ? ['falcon'] : []), 'mako', 'wasp', 'breacher'];
         const g = guns.find((id) => p.money >= WEAPON_BY_ID[id].price + kit);
         if (g) sim.buy(p.id, g);
-        else get('vector45', 500);
+        else get('vector45', 500) || get('merlin', 300);
       }
     }
     if (p.armor < 50) get('helmet', 1000) || get('kevlar', 650);

@@ -27,7 +27,7 @@ export const SMOKE = {
   holeSoft: 0.7,
   tunnel: { open: 0.03, hold: 0.22, close: 0.7 },
   /** Tunnel-Halbmesser je Waffenart (m) */
-  tunnelRadius: { pistol: 0.17, smg: 0.18, rifle: 0.23, dmr: 0.3, sniper: 0.42, shotgun: 0.2 } as Record<string, number>,
+  tunnelRadius: { pistol: 0.17, smg: 0.18, rifle: 0.23, dmr: 0.3, sniper: 0.42, shotgun: 0.2, lmg: 0.25 } as Record<string, number>,
   /** Höchstens so viele Löcher gleichzeitig (die ältesten schließen sich zuerst) */
   maxHoles: 12,
 } as const;

@@ -21,12 +21,12 @@ describe('Kaufen: Rückgabe und Weitergabe', () => {
   it('gibt unbenutzte Käufe dieser Runde zum vollen Preis zurück', () => {
     const { sim, a } = setup();
     expect(sim.mode.canBuy(a)).toBe(true);
-    for (const i of ['ak', 'smoke', 'helmet', 'magnum']) expect(sim.buy(a.id, i)).toBe(true);
-    const cost = WEAPON_BY_ID.ak.price + WEAPON_BY_ID.smoke.price + 1000 + WEAPON_BY_ID.magnum.price;
+    for (const i of ['ak', 'smoke', 'helmet', 'harrier']) expect(sim.buy(a.id, i)).toBe(true);
+    const cost = WEAPON_BY_ID.ak.price + WEAPON_BY_ID.smoke.price + 1000 + WEAPON_BY_ID.harrier.price;
     expect(a.money).toBe(9000 - cost);
-    expect(new Set(sim.refundable(a))).toEqual(new Set(['ak', 'smoke', 'helmet', 'magnum']));
+    expect(new Set(sim.refundable(a))).toEqual(new Set(['ak', 'smoke', 'helmet', 'harrier']));
     expect(sim.mode.roundInfo(a).refund?.length).toBe(4);
-    for (const i of ['-ak', '-smoke', '-helmet', '-magnum']) expect(sim.buy(a.id, i)).toBe(true);
+    for (const i of ['-ak', '-smoke', '-helmet', '-harrier']) expect(sim.buy(a.id, i)).toBe(true);
     expect(a.money).toBe(9000);
     expect(a.gun.slots[1]).toBeNull();
     expect(a.gun.slots[2]?.id).toBe('p9');

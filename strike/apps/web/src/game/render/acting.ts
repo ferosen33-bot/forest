@@ -56,8 +56,8 @@ class Follow {
   }
 }
 
-type Kind = 'mag' | 'pistol' | 'revolver' | 'shells';
-const kindOf = (def: WeaponDef): Kind => (def.shells ? 'shells' : def.id === 'magnum' ? 'revolver' : def.category === 'pistol' ? 'pistol' : 'mag');
+type Kind = 'mag' | 'pistol' | 'shells';
+const kindOf = (def: WeaponDef): Kind => (def.shells ? 'shells' : def.category === 'pistol' ? 'pistol' : 'mag');
 
 /**
  * Haltung der Waffe während des Nachladens: [Neigung, Drehung, Verkanten, rechts, hoch, zurück] (Bogenmaß, m).
@@ -65,7 +65,7 @@ const kindOf = (def: WeaponDef): Kind => (def.shells ? 'shells' : def.id === 'ma
  */
 export function reloadKeys(def: WeaponDef, plan: ReloadPlan, len: number): Key[] {
   const kind = kindOf(def),
-    s = kind === 'pistol' ? 1.25 : def.category === 'sniper' ? 0.8 : 1;
+    s = kind === 'pistol' ? 1.25 : def.category === 'sniper' ? 0.8 : def.category === 'lmg' ? 0.6 : 1;
   const zero = [0, 0, 0, 0, 0, 0],
     first = plan.in[0],
     last = plan.in[plan.in.length - 1];
@@ -106,6 +106,7 @@ export function reloadHits(def: WeaponDef, plan: ReloadPlan): Hit[] {
   if (plan.open !== undefined) h.push([plan.open, 'open', s]);
   if (plan.out !== undefined) h.push([plan.out, 'out', s]);
   for (const t of plan.in) h.push([t, 'in', s]);
+  if (plan.close !== undefined) h.push([plan.close, 'in', s]);
   if (plan.bolt !== undefined) h.push([plan.bolt - 0.13, 'pull', s], [plan.bolt, 'snap', s]);
   return h.sort((a, b) => a[0] - b[0]);
 }
@@ -305,7 +306,7 @@ function plan(d: FpData | null, def: WeaponDef, n: number): Look {
     const mid = small ? WELL_SMALL : WELL;
     view.push([t + len * 0.75, drift(mid, -0.05)], [t + len + hold + 0.1, drift(mid, 0.05)]);
     // Klang genau dann, wenn das Magazin den Schacht verlässt bzw. wieder einrastet
-    const [out, back] = def.id === 'magnum' ? ['dry', 'dry'] : clip === 'cycle' ? ['rack', ''] : small ? ['pistol_out', 'pistol_in'] : ['rifle_out', 'rifle_in'];
+    const [out, back] = clip === 'cycle' ? ['rack', ''] : small ? ['pistol_out', 'pistol_in'] : ['rifle_out', 'rifle_in'];
     if (clip !== 'start') {
       sounds.push([t + len * 0.72, out, 0.97, 0.62]);
       if (back) sounds.push([t + len * 1.35 + hold, back, 1, 0.66]);
@@ -326,7 +327,8 @@ function plan(d: FpData | null, def: WeaponDef, n: number): Look {
   else if (R && E) {
     const span = R[1] - R[0],
       at = (x: number) => R[0] + x * span;
-    if (def.id === 'magnum') peek('reload', at(0), at((E.open! + E.out!) / 2 + 0.02), 0.6);
+    // Maschinengewehr: Deckel auf, Blick auf den Gurt
+    if (E.open) peek('reload', at(E.open - 0.09), at((E.open + E.out!) / 2 + 0.02), 0.6);
     else peek('reload', at(0), at(E.out! + (0.05)), 0.4);
   } else if (m?.clips.cycle) peek('cycle', m.clips.cycle[0], m.clips.cycle[0] + (m.clips.cycle[1] - m.clips.cycle[0]) * 0.45, 0.35, 0.7);
   else if (m?.clips.start) peek('start', m.clips.start[0], m.clips.start[1], 0.4, 0.9);
@@ -349,7 +351,7 @@ function plan(d: FpData | null, def: WeaponDef, n: number): Look {
     z = m?.clips[Z],
     bolt = m?.ev[Z]?.bolt;
   if (m?.clips.cycle && !def.shells) run('cycle', ...m.clips.cycle);
-  else if (z && bolt !== undefined && def.id !== 'magnum' && !toss.length)
+  else if (z && bolt !== undefined && !toss.length)
     // erst nach dem Einrasten, sonst flöge ein Magazin in die Waffe
     run(Z, z[0] + Math.max((m?.ev[Z]?.in ?? 0) + 0.03, bolt - (small ? 0.26 : 0.16)) * (z[1] - z[0]), Math.min(z[1], z[0] + (bolt + 0.12) * (z[1] - z[0])));
   view.push([t + 0.5, REST]);

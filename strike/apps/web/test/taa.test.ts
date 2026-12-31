@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WEAPON_BY_ID } from '@strike/shared';
 import { halton, jitterAt, TAA, TaaPass } from '../src/game/render/taa';
 import { moving, MOVING, STEADY_GLOW } from '../src/game/render/blending';
 
@@ -58,5 +59,11 @@ describe('Einstellung Kantenglättung', () => {
     expect((await load({ profile: 'competitive' })).aa).toBe('smaa');
     expect((await load({ profile: 'ultra' })).aa).toBe('taa');
     expect((await load({ profile: 'ultra', aa: 'smaa' })).aa).toBe('smaa');
+  });
+  it('Ausrüstung mit einer Waffe, die es nicht mehr gibt, bekommt eine passende', async () => {
+    const l = (await load({ loadout: { primary: { 1: 'laser', 2: 'p9' }, pistol: { 1: 'magnum', 2: 'ak' } } })).loadout;
+    expect(l.pistol[1]).toBe('harrier');
+    expect(l.pistol[2]).toBe('p9');
+    expect([l.primary[1], l.primary[2]].every((id) => WEAPON_BY_ID[id]?.slot === 1)).toBe(true);
   });
 });

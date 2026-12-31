@@ -15,6 +15,8 @@ export interface ReloadTimes {
   open?: number;
   out?: number;
   in?: number;
+  /** Deckel zu (Maschinengewehr) */
+  close?: number;
   bolt?: number;
 }
 
@@ -242,6 +244,7 @@ export interface ReloadPlan {
   /** Magazin gelöst, eingerastet; bei Schrotflinten verschwindet zu diesen Zeiten je eine Patrone in der Röhre */
   out?: number;
   in: number[];
+  close?: number;
   bolt?: number;
 }
 /**
@@ -269,7 +272,7 @@ export function reloadPlan(def: WeaponDef, empty: boolean, n: number): ReloadPla
   if (!m) return { out: 0.25 * G, in: [0.6 * G], ...(empty && { bolt: 0.8 * G }) };
   const { c, len } = magClip(m, def, empty), e = m.ev[c]!, s = (x?: number) => (x === undefined ? undefined : x * len);
   // Repetierer spannen immer durch (Schnitt aus zwei Bewegungen), andere nur leergeschossen
-  return { open: s(e.open), out: s(e.out), in: [e.in! * len], bolt: empty || c === 'reload' ? s(e.bolt) : undefined };
+  return { open: s(e.open), out: s(e.out), in: [e.in! * len], ...(e.close && { close: s(e.close) }), bolt: empty || c === 'reload' ? s(e.bolt) : undefined };
 }
 
 export interface Frame {

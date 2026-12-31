@@ -128,20 +128,36 @@ describe('Bausteine der Wiedergabe', () => {
   });
 
   it('lose Teile fliegen nicht durch die Waffe, sondern wechseln verdeckt den Platz', () => {
-    const w = WEAPON_BY_ID.magnum, d = fpData('magnum')!, m = d.meta, j = m.parts.indexOf('bullet1');
-    const o = 38 * 4 + 13 + j * 7, len = reloadSeconds(w, true, 6);
-    const pose = new Float32Array(m.stride), way: number[] = [];
-    let last: THREE.Vector3 | null = null;
-    for (let t = 0; t < len; t += 1 / 240) {
-      const f = clipFrame(m, 'reload', t, len, 0);
-      samplePose(d, f.frame, pose, f.range);
-      const p = new THREE.Vector3().fromArray(pose, o);
-      if (last) way.push(p.distanceTo(last));
-      last = p;
+    for (const id of ['merlin', 'harrier']) {
+      const w = WEAPON_BY_ID[id], d = fpData(id)!, m = d.meta, j = m.parts.indexOf('mag');
+      const o = 38 * 4 + 13 + j * 7, len = reloadSeconds(w, true, w.magSize);
+      const pose = new Float32Array(m.stride), way: number[] = [];
+      let last: THREE.Vector3 | null = null;
+      for (let t = 0; t < len; t += 1 / 240) {
+        const f = clipFrame(m, 'empty', t, len, 0);
+        samplePose(d, f.frame, pose, f.range);
+        const p = new THREE.Vector3().fromArray(pose, o);
+        if (last) way.push(p.distanceTo(last));
+        last = p;
+      }
+      // genau ein Platzwechsel (altes Magazin weg, neues da), sonst nur kurze Wege je Bild
+      expect(way.filter((x) => x > 0.3), id).toHaveLength(1);
+      expect(way.filter((x) => x > 0.12 && x <= 0.3), id).toHaveLength(0);
+      expect(reloadPlan(w, true, w.magSize).in[0]).toBeLessThan(len);
     }
-    // genau ein Platzwechsel, sonst nur kurze Wege je Bild
-    expect(way.filter((x) => x > 0.3)).toHaveLength(1);
-    expect(way.filter((x) => x > 0.12 && x <= 0.3)).toHaveLength(0);
-    expect(reloadPlan(w, true, 6).in[0]).toBeLessThan(len);
+  });
+
+  it('Bastion: der alte Gurt bleibt am Kasten hängen, bis der neue da ist', () => {
+    const w = WEAPON_BY_ID.bastion, d = fpData('bastion')!, m = d.meta, [a] = m.clips.reload!, pose = new Float32Array(m.stride);
+    const at = (name: string) => new THREE.Vector3().fromArray(pose, 38 * 4 + 13 + m.parts.indexOf(name) * 7);
+    const rows: number[][] = [];
+    for (let f = a + 66; f <= a + 70; f++) {
+      samplePose(d, f, pose, m.clips.reload);
+      // Abstand der Patronen untereinander: ändert sich nicht, solange sie zusammenhängen
+      const p = Array.from({ length: 9 }, (_, i) => at(`bullet${i}`));
+      rows.push(p.slice(1).map((x, i) => x.distanceTo(p[i])));
+    }
+    for (const r of rows) r.forEach((x, i) => expect(x).toBeCloseTo(rows[0][i], 1));
+    expect(reloadSeconds(w, true, w.magSize)).toBeGreaterThan(5);
   });
 });

@@ -71,11 +71,14 @@ const BY_CATEGORY: Record<string, Kick> = {
   smg: { back: 0.022, up: 0.002, pitch: 0.013, yaw: 0.007, roll: 0.016, w: 58, view: 0.08, flash: 0.75 },
   pistol: { back: 0.022, up: 0.006, pitch: 0.085, yaw: 0.012, roll: 0.02, w: 40, view: 0.18, flash: 0.7 },
   shotgun: { back: 0.05, up: 0.008, pitch: 0.075, yaw: 0.012, roll: 0.03, w: 22, view: 0.7, flash: 1.5 },
+  lmg: { back: 0.026, up: 0.003, pitch: 0.015, yaw: 0.01, roll: 0.022, w: 46, view: 0.12, flash: 1.2 },
   sniper: { back: 0.062, up: 0.008, pitch: 0.07, yaw: 0.01, roll: 0.03, w: 18, view: 0.9, flash: 1.6 },
 };
 const BY_ID: Record<string, Partial<Kick>> = {
   ak: { back: 0.04, pitch: 0.03, roll: 0.028, view: 0.16, flash: 1.15 },
-  magnum: { back: 0.03, up: 0.012, pitch: 0.17, roll: 0.03, w: 24, view: 0.5, flash: 1.2 },
+  harrier: { back: 0.03, up: 0.01, pitch: 0.15, roll: 0.03, w: 26, view: 0.45, flash: 1.3 },
+  merlin: { back: 0.021, pitch: 0.074, w: 45, view: 0.15 },
+  hornet: { back: 0.021, pitch: 0.012, w: 61, view: 0.07 },
   vector45: { pitch: 0.105, w: 34, view: 0.25 },
   marksman: { back: 0.036, pitch: 0.036, w: 34, view: 0.4, flash: 1.3 },
   tempest: { back: 0.034, pitch: 0.05, w: 30, view: 0.45 },

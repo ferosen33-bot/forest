@@ -28,9 +28,9 @@ export interface Blow {
   power: number;
 }
 
-const POWER: Partial<Record<WeaponDef['category'], number>> = { pistol: 0.8, smg: 0.8, dmr: 1.25, shotgun: 1.8, sniper: 1.7, knife: 0.7 };
+const POWER: Partial<Record<WeaponDef['category'], number>> = { pistol: 0.8, smg: 0.8, dmr: 1.25, lmg: 1.05, shotgun: 1.8, sniper: 1.7, knife: 0.7 };
 /** Wucht der Waffe (1 = Sturmgewehr) */
-export const blowPower = (w: WeaponDef | null) => (w ? (w.id === 'magnum' ? 1.3 : (POWER[w.category] ?? 1)) : 1);
+export const blowPower = (w: WeaponDef | null) => (w ? (w.id === 'harrier' ? 1.3 : (POWER[w.category] ?? 1)) : 1);
 
 export interface SphereWorld {
   pushSphere(p: { x: number; y: number; z: number }, r: number, n: { x: number; y: number; z: number }): boolean;

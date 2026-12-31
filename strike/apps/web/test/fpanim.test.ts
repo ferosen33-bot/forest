@@ -110,7 +110,7 @@ describe('Ablauf für Ton und Anzeige', () => {
     for (const w of guns)
       for (const empty of [true, false])
         for (const n of [1, w.magSize]) {
-          const p = reloadPlan(w, empty, n), len = reloadSeconds(w, empty, n), t = [p.open ?? 0, p.out ?? 0, ...p.in, p.bolt ?? len];
+          const p = reloadPlan(w, empty, n), len = reloadSeconds(w, empty, n), t = [p.open ?? 0, p.out ?? 0, ...p.in, p.close ?? 0, p.bolt ?? len].filter(Boolean);
           for (let i = 1; i < t.length; i++) if (t[i] && t[i - 1]) expect(t[i], `${w.id} ${JSON.stringify(p)}`).toBeGreaterThan(t[i - 1]);
           expect(p.in.length, w.id).toBe(w.category === 'shotgun' ? n : 1);
           expect(Math.max(...p.in, p.bolt ?? 0), w.id).toBeLessThan(len);
@@ -135,20 +135,27 @@ describe('Ablauf für Ton und Anzeige', () => {
     expect(['awm', 'scout', 'breacher'].every((id) => fpData(id)!.meta.clips.cycle)).toBe(true);
   });
 
-  it('Basilisk: beim Nachladen fallen alle sechs Hülsen heraus und sechs neue kommen hinein', () => {
-    const { P, m, show, parts } = setup('magnum');
-    const bullets = m.parts.flatMap((n, i) => (n.startsWith('bullet') ? [parts[i]!] : []));
-    expect(bullets).toHaveLength(6);
-    const cylinder = parts[m.parts.indexOf('cylinder')]!;
-    const w = guns.find((x) => x.id === 'magnum')!;
-    const off = (t: number) => {
-      show(reloadFrame(P.d, w, t, true, 6)?.frame ?? m.clips.idle![0]);
-      return bullets.map((b) => b.position.distanceTo(cylinder.position));
+  it('Bastion: Deckel auf, leerer Kasten ab, neuer Gurt hinein, Deckel zu – in dieser Reihenfolge', () => {
+    const { P, m, show, parts } = setup('bastion');
+    const belt = Array.from({ length: 9 }, (_, i) => parts[m.parts.indexOf(`bullet${i}`)]!), lid = parts[m.parts.indexOf('lid')]!, box = parts[m.parts.indexOf('mag')]!;
+    for (const b of belt) expect(b).toBeTruthy();
+    const w = guns.find((x) => x.id === 'bastion')!, plan = reloadPlan(w, true, w.magSize);
+    expect(plan.close).toBeGreaterThan(plan.in[0]);
+    expect(plan.close).toBeLessThan(plan.bolt!);
+    show(m.clips.idle![0]);
+    const rest = { lid: lid.quaternion.clone(), box: box.position.clone(), belt: belt.map((b) => b.position.clone()) };
+    const at = (t: number) => {
+      show(reloadFrame(P.d, w, t, true, w.magSize)?.frame ?? m.clips.idle![0]);
+      return { lid: lid.quaternion.angleTo(rest.lid), box: box.position.distanceTo(rest.box), belt: Math.max(...belt.map((b, i) => b.position.distanceTo(rest.belt[i]))) };
     };
-    const plan = reloadPlan(w, true, 6);
-    for (const d of off(0)) expect(d).toBeLessThan(0.02);
-    for (const d of off(plan.out! + 0.25)) expect(d).toBeGreaterThan(0.2);
-    for (const d of off(9)) expect(d).toBeLessThan(0.02);
+    expect(at(plan.open! * 0.5).lid).toBeLessThan(0.1);
+    const open = at((plan.out! + plan.in[0]) / 2);
+    expect(open.lid).toBeGreaterThan(1);
+    expect(open.box).toBeGreaterThan(0.1);
+    const end = at(reloadSeconds(w, true, w.magSize) + 1);
+    expect(end.lid).toBeLessThan(0.02);
+    expect(end.box).toBeLessThan(0.01);
+    expect(end.belt).toBeLessThan(0.01);
   });
 });
 

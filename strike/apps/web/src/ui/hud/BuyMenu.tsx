@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { computeDamage, EQUIPMENT, MOVEMENT, parseEquipment, WEAPON_BY_ID, WEAPONS, type WeaponCategory, type WeaponDef } from '@strike/shared';
+import { computeDamage, EQUIPMENT, MOVEMENT, parseEquipment, WEAPON_BY_ID, WEAPON_CLASSES, WEAPONS, type WeaponDef } from '@strike/shared';
 import type { Game } from '../../game/Game';
 import { useHud } from '../../game/hudStore';
 import { keyLabel, useSettings } from '../../settings';
 import { Sym, WeaponIcon, type SymbolId } from '../icons';
 
-const GROUPS: { label: string; cats: WeaponCategory[] }[] = [
-  { label: 'Pistolen', cats: ['pistol'] },
-  { label: 'MPs & Schrot', cats: ['smg', 'shotgun'] },
-  { label: 'Gewehre', cats: ['rifle', 'dmr', 'sniper'] },
-  { label: 'Granaten', cats: ['grenade'] },
-];
+/** fünf Waffenspalten nach Preis, darunter Granaten und Ausrüstung */
+const GROUPS = [...WEAPON_CLASSES, { name: 'Granaten', cats: ['grenade'] as const }];
 const GUNS = WEAPONS.filter((w) => w.category !== 'knife' && w.category !== 'grenade');
 
 /** Treffer bis zum Ausschalten auf 15 m, Gegner mit Weste und Helm */
@@ -121,7 +117,7 @@ export function BuyMenu({ game }: { game: Game }) {
   const owned = new Set(slots.map((s) => s.id));
   const side = (team || 1) as 1 | 2;
   const cols: { label: string; items: { id: string; name: string; price: number; ok: boolean }[] }[] = [
-    ...GROUPS.map((g) => ({ label: g.label, items: WEAPONS.filter((w) => g.cats.includes(w.category) && w.price > 0 && (free || w.teams.includes(side))).map((w) => ({ id: w.id, name: w.name, price: w.price, ok: true })) })),
+    ...GROUPS.map((g) => ({ label: g.name, items: WEAPONS.filter((w) => (g.cats as readonly string[]).includes(w.category) && w.price > 0 && (free || w.teams.includes(side))).map((w) => ({ id: w.id, name: w.name, price: w.price, ok: true })) })),
     {
       label: 'Ausrüstung',
       items: [
@@ -160,7 +156,7 @@ export function BuyMenu({ game }: { game: Game }) {
         setHover(it.id);
         game.buy(it.id);
         // Granaten und Ausrüstung kauft man oft zu mehreren: Spalte offen lassen
-        if (c.group < 3) setGroup(-1);
+        if (c.group < WEAPON_CLASSES.length) setGroup(-1);
       }
     };
     window.addEventListener('keydown', on, true);
@@ -184,42 +180,44 @@ export function BuyMenu({ game }: { game: Game }) {
       <div className="buy-body">
         <div className="buy-cols">
           {cols.map((c, gi) => (
-            <div className={`buy-col ${group === gi ? 'sel' : group >= 0 ? 'dim' : ''}`} key={c.label}>
+            <div className={`buy-col ${gi < WEAPON_CLASSES.length ? 'guns' : 'gear'} ${group === gi ? 'sel' : group >= 0 ? 'dim' : ''}`} key={c.label}>
               <h3>
                 <kbd>{gi + 1}</kbd> {c.label}
               </h3>
-              {c.items.map((it, i) => {
-                const def = WEAPON_BY_ID[it.id];
-                const have = def ? owned.has(def.id) : it.id === 'kevlar' ? armor > 0 : it.id === 'helmet' ? helmet : kit;
-                const afford = free || money >= it.price;
-                const can = afford && it.ok;
-                const gun = !!def && def.category !== 'grenade';
-                return (
-                  <div key={it.id} className={`buy-card ${can ? '' : 'disabled'} ${have ? 'have' : ''} ${gun ? '' : 'small'}`} onMouseEnter={() => setHover(it.id)}>
-                    <button className="buy-item" onClick={() => can && game.buy(it.id)} onFocus={() => setHover(it.id)} data-testid={`buy-${it.id}`}>
-                      <span className="bi-pic">{def ? <WeaponIcon id={it.id} h={gun ? 30 : 32} /> : <Sym id={it.id as SymbolId} size={32} />}</span>
-                      <span className="bi-name">
-                        {group === gi && <kbd>{i + 1}</kbd>} {it.name}
-                      </span>
-                      <span className="bi-price">{free ? 'gratis' : `$${it.price}`}</span>
-                    </button>
-                    {!free && (back.includes(it.id) || (gun && money >= it.price)) && (
-                      <div className="bc-act">
-                        {gun && money >= it.price && (
-                          <button onClick={() => game.gift(it.id)} title="Für einen Mitspieler kaufen und vor die Füße legen" data-testid={`gift-${it.id}`}>
-                            verschenken
-                          </button>
-                        )}
-                        {back.includes(it.id) && (
-                          <button className="ref" onClick={() => game.refund(it.id)} title="Unbenutzt zum vollen Preis zurückgeben" data-testid={`refund-${it.id}`}>
-                            zurückgeben
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              <div className="buy-items">
+                {c.items.map((it, i) => {
+                  const def = WEAPON_BY_ID[it.id];
+                  const have = def ? owned.has(def.id) : it.id === 'kevlar' ? armor > 0 : it.id === 'helmet' ? helmet : kit;
+                  const afford = free || money >= it.price;
+                  const can = afford && it.ok;
+                  const gun = !!def && def.category !== 'grenade';
+                  return (
+                    <div key={it.id} className={`buy-card ${can ? '' : 'disabled'} ${have ? 'have' : ''} ${gun ? '' : 'small'}`} onMouseEnter={() => setHover(it.id)}>
+                      <button className="buy-item" onClick={() => can && game.buy(it.id)} onFocus={() => setHover(it.id)} data-testid={`buy-${it.id}`}>
+                        <span className="bi-pic">{def ? <WeaponIcon id={it.id} h={gun ? 38 : 30} /> : <Sym id={it.id as SymbolId} size={30} />}</span>
+                        <span className="bi-name">
+                          {group === gi && <kbd>{i + 1}</kbd>} {gun ? it.name : it.name.replace(/granate$/, '')}
+                        </span>
+                        <span className="bi-price">{free ? 'gratis' : `$${it.price}`}</span>
+                      </button>
+                      {!free && (back.includes(it.id) || (gun && money >= it.price)) && (
+                        <div className="bc-act">
+                          {gun && money >= it.price && (
+                            <button onClick={() => game.gift(it.id)} title="Für einen Mitspieler kaufen und vor die Füße legen" data-testid={`gift-${it.id}`}>
+                              verschenken
+                            </button>
+                          )}
+                          {back.includes(it.id) && (
+                            <button className="ref" onClick={() => game.refund(it.id)} title="Unbenutzt zum vollen Preis zurückgeben" data-testid={`refund-${it.id}`}>
+                              zurückgeben
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </div>

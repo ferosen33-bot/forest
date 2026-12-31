@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PF, WEAPON_BY_ID, WEAPONS, type PlayerSnap } from '@strike/shared';
+import { shownWeapon } from '../src/game/hudStore';
 import { pickMate, ViewGun } from '../src/game/spectate';
 import { initials, mateColor, MATE_COLORS } from '../src/game/teamColors';
 
@@ -22,6 +23,13 @@ describe('Zuschauen: wem', () => {
 });
 
 describe('Zuschauen: Waffe in der Hand', () => {
+  it('Fadenkreuz richtet sich nach der Waffe, durch deren Augen man schaut', () => {
+    const spec = { weapon: 'scout' } as never, killcam = { weapon: 'awm' } as never;
+    expect(shownWeapon({ alive: true, weaponId: 'ak', spec: null, killcam: null })).toBe('ak');
+    expect(shownWeapon({ alive: false, weaponId: 'ak', spec, killcam: null })).toBe('scout');
+    expect(shownWeapon({ alive: false, weaponId: 'ak', spec, killcam })).toBe('awm');
+    expect(shownWeapon({ alive: false, weaponId: 'ak', spec: null, killcam: null })).toBe('');
+  });
   const idx = (id: string) => WEAPONS.indexOf(WEAPON_BY_ID[id]);
   const row = (weapon: string, flags = 0) => [4, 0, 0, 0, 0, 0, 0, flags, idx(weapon), 0, 100] as unknown as PlayerSnap;
 

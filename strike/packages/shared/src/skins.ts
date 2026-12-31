@@ -1,6 +1,6 @@
 import { MASTER_PAINT } from './dossier';
 import { ITEMS } from './items';
-import { WEAPON_BY_ID } from './weapons';
+import { currentWeapon, WEAPON_BY_ID } from './weapons';
 
 /**
  * Waffen-Skins: rein kosmetische Lackierungen, die über die vorhandenen Waffentexturen gelegt werden (Shader im Client).
@@ -66,7 +66,7 @@ for (const i of ITEMS) if (i.kind === 'skin') SKINS.push({ id: i.id, name: i.nam
 export const SKIN_BY_ID: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 
 /** Höchstzahl an Waffen mit eigenem Skin je Spieler (begrenzt die Größe der Spielerliste im Netz) */
-export const MAX_SKINNED_WEAPONS = 16;
+export const MAX_SKINNED_WEAPONS = 24;
 
 /** Prüft eine vom Client gesendete Auswahl: nur bekannte Waffen (keine Granaten/Klauen) und bekannte Skins. */
 export function sanitizeSkins(v: unknown): Record<string, string> {
@@ -74,10 +74,13 @@ export function sanitizeSkins(v: unknown): Record<string, string> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
   for (const [w, s] of Object.entries(v as Record<string, unknown>)) {
     if (Object.keys(out).length >= MAX_SKINNED_WEAPONS) break;
-    const def = WEAPON_BY_ID[w];
+    // Lack einer ausgemusterten Waffe geht an ihre Nachfolgerin, außer die hat schon einen eigenen
+    const to = currentWeapon(w),
+      def = WEAPON_BY_ID[to];
+    if (to !== w && Object.hasOwn(v, to)) continue;
     if (!def || def.category === 'grenade' || def.id === 'claws') continue;
     if (typeof s !== 'string' || !SKIN_BY_ID[s]) continue;
-    out[w] = s;
+    out[to] = s;
   }
   return out;
 }

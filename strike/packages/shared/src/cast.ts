@@ -40,7 +40,7 @@ export interface Goal {
   /** nur mit dieser Waffengattung oder Waffe */
   gun?: WeaponCategory | (string & {});
 }
-const GUNS: Partial<Record<WeaponCategory, string>> = { pistol: 'Pistolen', smg: 'Maschinenpistolen', shotgun: 'Schrotflinten', rifle: 'Sturmgewehren', dmr: 'Präzisionsgewehren', sniper: 'Scharfschützengewehren', knife: 'dem Messer', grenade: 'Granaten' };
+const GUNS: Partial<Record<WeaponCategory, string>> = { pistol: 'Pistolen', smg: 'Maschinenpistolen', shotgun: 'Schrotflinten', lmg: 'Maschinengewehren', rifle: 'Sturmgewehren', dmr: 'Präzisionsgewehren', sniper: 'Scharfschützengewehren', knife: 'dem Messer', grenade: 'Granaten' };
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 const COUNT: Record<GoalWhat, (n: string, one: boolean) => string> = {
   kills: (n, one) => `${n} ${one ? 'Abschuss' : 'Abschüsse'}`,

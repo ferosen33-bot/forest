@@ -23,7 +23,7 @@ export type OpenCue = 'drop' | 'tick' | 'lock' | 'lid' | 'reveal' | 'done';
 
 /** Waffe, auf der ein Lack gezeigt wird (jede Kiste zeigt so verschiedene Waffen) */
 const SHOWN_ON: Record<string, string> = {
-  digital: 'm4', walnut: 'ak', temper: 'magnum', seigaiha: 'falcon', damascus: 'knife', sakura: 'm4', baroque: 'ak', koi: 'awm',
+  digital: 'm4', walnut: 'ak', temper: 'harrier', seigaiha: 'falcon', damascus: 'knife', sakura: 'm4', baroque: 'ak', koi: 'awm',
   knurl: 'vector45', dune: 'marksman', circuit: 'tempest', halftone: 'mako', graffiti: 'ak', nebula: 'awm', prisma: 'm4',
   leaves: 'scout', nylon: 'wasp', twill: 'falcon', serpent: 'mako', frost: 'awm', kintsugi: 'marksman', magma: 'ak', opal: 'tempest', prototype: 'm4',
   bluesteel: 'scout', emerald: 'falcon', coral: 'wasp', bluefire: 'tempest', redstorm: 'awm',

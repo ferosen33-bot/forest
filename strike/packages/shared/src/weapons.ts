@@ -2,7 +2,7 @@
  * Waffenarsenal – alle Balancing-Werte zentral. Eigene Namen und Designs.
  * Einheiten: Schaden in HP, Zeiten in Sekunden, Winkel in Grad, Distanzen in Metern.
  */
-export type WeaponCategory = 'pistol' | 'smg' | 'rifle' | 'dmr' | 'shotgun' | 'sniper' | 'knife' | 'grenade';
+export type WeaponCategory = 'pistol' | 'smg' | 'shotgun' | 'lmg' | 'rifle' | 'dmr' | 'sniper' | 'knife' | 'grenade';
 export type WeaponSlot = 1 | 2 | 3 | 4;
 export type GrenadeKind = 'smoke' | 'flash' | 'frag' | 'fire';
 /** Reihenfolge für die Übertragung (Granaten im Flug) */
@@ -61,7 +61,7 @@ export interface WeaponDef {
   /** Streuung im Zoom (ersetzt stand/crouch). */
   zoomSpread?: number;
   /** Visuelle Parameter */
-  visual: { body: 'pistol' | 'smg' | 'rifle' | 'dmr' | 'shotgun' | 'sniper' | 'knife' | 'grenade'; color: number; accent: number; length: number };
+  visual: { body: WeaponCategory; color: number; accent: number; length: number };
   /** Klangparameter für die prozedurale Audio-Synthese */
   sound: { pitch: number; body: number; crack: number; tail: number };
   grenade?: GrenadeKind;
@@ -144,6 +144,32 @@ export const WEAPONS: WeaponDef[] = [
     sound: { pitch: 1.25, body: 0.5, crack: 0.8, tail: 0.35 },
   }),
   W({
+    id: 'merlin',
+    name: 'Merlin M3',
+    blurb: 'Dienstpistole mit großem Magazin. Wenig Rückstoß, schnelle Folgeschüsse.',
+    category: 'pistol',
+    slot: 2,
+    price: 300,
+    damage: 28,
+    armorPen: 0.55,
+    falloff: 0.86,
+    range: 120,
+    fireInterval: 0.125,
+    auto: false,
+    magSize: 18,
+    reserve: 54,
+    reloadTime: 2.05,
+    reloadEmpty: 2.45,
+    drawTime: 0.9,
+    speedFactor: 0.98,
+    penetration: 0.25,
+    spread: { stand: 0.32, crouch: 0.24, move: 2.2, air: 6, perShot: 0.45, max: 4, recovery: 10 },
+    pattern: pattern(18, 1.1, 4, 0.45, 6, -0.25),
+    recoilRecovery: 9.5,
+    visual: { body: 'pistol', color: 0x1f2124, accent: 0x3a3d41, length: 0.194 },
+    sound: { pitch: 1.2, body: 0.55, crack: 0.85, tail: 0.35 },
+  }),
+  W({
     id: 'vector45',
     name: 'Vector .45',
     blurb: 'Schwere Kompaktpistole. Hoher Schaden, langsame Kadenz.',
@@ -169,28 +195,29 @@ export const WEAPONS: WeaponDef[] = [
     sound: { pitch: 0.95, body: 0.8, crack: 0.9, tail: 0.5 },
   }),
   W({
-    id: 'magnum',
-    name: 'Basilisk .50',
-    blurb: 'Hochkalibriger Revolver. Ein Kopftreffer – eine Entscheidung.',
+    id: 'harrier',
+    name: 'Harrier .44',
+    blurb: 'Lange Magnum-Pistole mit Mündungsbremse und Holzgriff. Ein Kopftreffer – eine Entscheidung.',
     category: 'pistol',
     slot: 2,
     price: 700,
-    damage: 58,
+    damage: 57,
     armorPen: 0.88,
     falloff: 0.9,
     range: 160,
-    fireInterval: 0.26,
+    fireInterval: 0.28,
     auto: false,
-    magSize: 6,
-    reserve: 30,
-    reloadTime: 2.5,
-    drawTime: 0.95,
-    speedFactor: 0.92,
+    magSize: 7,
+    reserve: 28,
+    reloadTime: 2.1,
+    reloadEmpty: 2.5,
+    drawTime: 1.0,
+    speedFactor: 0.93,
     penetration: 0.8,
-    spread: { stand: 0.4, crouch: 0.3, move: 4, air: 9, perShot: 2.2, max: 6, recovery: 5 },
-    pattern: pattern(6, 4.2, 2, 1, 3, 0.6),
+    spread: { stand: 0.3, crouch: 0.2, move: 4, air: 9, perShot: 2.1, max: 6, recovery: 5 },
+    pattern: pattern(7, 3.9, 2, 1, 3, 0.5),
     recoilRecovery: 5.5,
-    visual: { body: 'pistol', color: 0xb8b8b0, accent: 0x2d2d2d, length: 0.297 },
+    visual: { body: 'pistol', color: 0x33363c, accent: 0x7a3f1f, length: 0.38 },
     sound: { pitch: 0.7, body: 1.1, crack: 1.1, tail: 0.8 },
   }),
   // ---------------- Maschinenpistolen ----------------
@@ -248,7 +275,33 @@ export const WEAPONS: WeaponDef[] = [
     visual: { body: 'smg', color: 0x3c4148, accent: 0x7a8c99, length: 0.588 },
     sound: { pitch: 1.15, body: 0.55, crack: 0.7, tail: 0.35 },
   }),
-  // ---------------- Schrotflinten ----------------
+  W({
+    id: 'hornet',
+    name: 'Hornet 50',
+    blurb: 'Lange MP mit 50 Schuss. Hört nicht auf zu stechen, wenn andere nachladen.',
+    category: 'smg',
+    slot: 1,
+    price: 2150,
+    damage: 25,
+    armorPen: 0.65,
+    falloff: 0.85,
+    range: 90,
+    fireInterval: 0.07,
+    auto: true,
+    magSize: 50,
+    reserve: 100,
+    reloadTime: 2.3,
+    reloadEmpty: 2.85,
+    drawTime: 1.05,
+    speedFactor: 0.92,
+    penetration: 0.35,
+    spread: { stand: 0.5, crouch: 0.38, move: 1.5, air: 5, perShot: 0.17, max: 3, recovery: 8 },
+    pattern: spray(50, [[1, 0.05, 0.35], [3, 0.2, 1.1], [5, 0.45, 2], [7, 0.4, 2.8], [9, 0, 3.5], [12, -0.8, 4.1], [15, -1.2, 4.5], [19, -0.2, 4.8], [23, 1.3, 5], [27, 1.7, 5.1], [32, 0.3, 5.2], [37, -1.4, 5.3], [42, -1.6, 5.4], [46, 0.2, 5.4], [50, 1.4, 5.5]]),
+    recoilRecovery: 8.5,
+    visual: { body: 'smg', color: 0x2a2c2f, accent: 0x5b5f64, length: 0.606 },
+    sound: { pitch: 1.2, body: 0.5, crack: 0.65, tail: 0.3 },
+  }),
+  // ---------------- Schwere Waffen ----------------
   W({
     id: 'breacher',
     name: 'Breacher 12',
@@ -305,7 +358,58 @@ export const WEAPONS: WeaponDef[] = [
     visual: { body: 'shotgun', color: 0x24272b, accent: 0x6b6f75, length: 0.69 },
     sound: { pitch: 0.75, body: 1.1, crack: 0.6, tail: 0.8 },
   }),
+  W({
+    id: 'bastion',
+    name: 'Bastion LMG',
+    blurb: 'Leichtes Maschinengewehr, 100 Schuss im Gurt. Hält einen Weg allein zu. Geduckt am ruhigsten.',
+    category: 'lmg',
+    slot: 1,
+    price: 4300,
+    damage: 33,
+    armorPen: 0.75,
+    falloff: 0.96,
+    range: 200,
+    fireInterval: 0.083,
+    auto: true,
+    magSize: 100,
+    reserve: 200,
+    reloadTime: 5.6,
+    drawTime: 1.35,
+    speedFactor: 0.77,
+    penetration: 1.1,
+    spread: { stand: 0.62, crouch: 0.26, move: 7.5, air: 12, perShot: 0.3, max: 3.4, recovery: 5.5 },
+    pattern: spray(100, [[1, -0.1, 0.5], [2, 0, 1.2], [3, 0.2, 2.1], [4, 0.3, 3], [6, 0, 4.5], [8, -0.6, 5.6], [10, -1.1, 6.3], [13, -0.7, 6.9], [16, 0.9, 7.2], [20, 2.3, 7.4], [25, 1.6, 7.7], [30, -0.8, 7.9], [36, -2.5, 7.9], [42, -1.4, 8.1], [50, 1.5, 8.2], [58, 2.6, 8.2], [66, 0.4, 8.4], [75, -2.2, 8.4], [84, -0.6, 8.6], [92, 1.9, 8.6], [100, 0.6, 8.7]]),
+    recoilRecovery: 6.5,
+    visual: { body: 'lmg', color: 0x2b2c2e, accent: 0x5a5c3c, length: 0.841 },
+    sound: { pitch: 0.8, body: 1.1, crack: 1.0, tail: 0.75 },
+  }),
   // ---------------- Sturmgewehre ----------------
+  W({
+    id: 'falcon',
+    name: 'Falcon Carbine',
+    blurb: 'Günstiges Sturmgewehr für beide Seiten. Hohe Kadenz, leichteres Kaliber.',
+    category: 'rifle',
+    slot: 1,
+    price: 2000,
+    damage: 30,
+    armorPen: 0.7,
+    falloff: 0.94,
+    range: 160,
+    fireInterval: 0.088,
+    auto: true,
+    magSize: 30,
+    reserve: 90,
+    reloadTime: 2.1,
+    reloadEmpty: 2.7,
+    drawTime: 1.15,
+    speedFactor: 0.9,
+    penetration: 0.6,
+    spread: { stand: 0.3, crouch: 0.22, move: 4.2, air: 8, perShot: 0.38, max: 3.4, recovery: 7 },
+    pattern: spray(30, [[1, 0.2, 0.6], [2, 0.35, 1.5], [3, 0.5, 2.5], [4, 0.4, 3.5], [5, 0, 4.4], [6, -0.5, 5.1], [7, -0.9, 5.7], [8, -0.9, 6.2], [10, 0.2, 6.6], [12, 1.6, 6.7], [15, 2.4, 6.9], [18, 0.9, 7.2], [21, -1.4, 7.1], [24, -2.2, 7.2], [27, -0.8, 7.4], [30, 1.2, 7.4]]),
+    recoilRecovery: 8,
+    visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.922 },
+    sound: { pitch: 1.05, body: 0.8, crack: 0.85, tail: 0.5 },
+  }),
   W({
     id: 'ak',
     name: 'Ravager AR',
@@ -360,33 +464,34 @@ export const WEAPONS: WeaponDef[] = [
     visual: { body: 'rifle', color: 0x2b2e33, accent: 0x4b5a3a, length: 0.788 },
     sound: { pitch: 1.0, body: 0.85, crack: 0.9, tail: 0.55 },
   }),
+  // ---------------- Präzision ----------------
   W({
-    id: 'falcon',
-    name: 'Falcon Carbine',
-    blurb: 'Günstiges Sturmgewehr für beide Seiten. Hohe Kadenz, leichteres Kaliber.',
-    category: 'rifle',
+    id: 'scout',
+    name: 'Swift Scout',
+    blurb: 'Leichtes Scharfschützengewehr. Beweglich, Kopftreffer entscheidend.',
+    category: 'sniper',
     slot: 1,
-    price: 2000,
-    damage: 30,
-    armorPen: 0.7,
-    falloff: 0.94,
-    range: 160,
-    fireInterval: 0.088,
-    auto: true,
-    magSize: 30,
+    price: 1700,
+    damage: 88,
+    armorPen: 0.85,
+    falloff: 0.98,
+    range: 350,
+    fireInterval: 1.15,
+    auto: false,
+    magSize: 10,
     reserve: 90,
-    reloadTime: 2.1,
-    reloadEmpty: 2.7,
-    drawTime: 1.15,
-    speedFactor: 0.9,
-    penetration: 0.6,
-    spread: { stand: 0.3, crouch: 0.22, move: 4.2, air: 8, perShot: 0.38, max: 3.4, recovery: 7 },
-    pattern: spray(30, [[1, 0.2, 0.6], [2, 0.35, 1.5], [3, 0.5, 2.5], [4, 0.4, 3.5], [5, 0, 4.4], [6, -0.5, 5.1], [7, -0.9, 5.7], [8, -0.9, 6.2], [10, 0.2, 6.6], [12, 1.6, 6.7], [15, 2.4, 6.9], [18, 0.9, 7.2], [21, -1.4, 7.1], [24, -2.2, 7.2], [27, -0.8, 7.4], [30, 1.2, 7.4]]),
-    recoilRecovery: 8,
-    visual: { body: 'rifle', color: 0x5a5548, accent: 0x1e1e1e, length: 0.922 },
-    sound: { pitch: 1.05, body: 0.8, crack: 0.85, tail: 0.5 },
+    reloadTime: 2.9,
+    drawTime: 1.1,
+    speedFactor: 0.92,
+    penetration: 1.5,
+    spread: { stand: 2.8, crouch: 2.4, move: 6, air: 4, perShot: 0, max: 8, recovery: 4 },
+    pattern: pattern(10, 2.5, 1, 0.3, 2, 0),
+    recoilRecovery: 5.5,
+    zoom: [0.35, 0.15],
+    zoomSpread: 0.03,
+    visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.952 },
+    sound: { pitch: 0.7, body: 1.1, crack: 1.3, tail: 0.9 },
   }),
-  // ---------------- Präzisionsgewehre ----------------
   W({
     id: 'marksman',
     name: 'Lancer DMR',
@@ -414,7 +519,6 @@ export const WEAPONS: WeaponDef[] = [
     visual: { body: 'dmr', color: 0x2f3236, accent: 0x8d7b5a, length: 1.139 },
     sound: { pitch: 0.8, body: 1.05, crack: 1.1, tail: 0.75 },
   }),
-  // ---------------- Scharfschützengewehre ----------------
   W({
     id: 'awm',
     name: 'Longbow .338',
@@ -442,33 +546,6 @@ export const WEAPONS: WeaponDef[] = [
     zoomSpread: 0.02,
     visual: { body: 'sniper', color: 0x3b4532, accent: 0x1b1d1a, length: 1.197 },
     sound: { pitch: 0.55, body: 1.4, crack: 1.4, tail: 1.2 },
-  }),
-  W({
-    id: 'scout',
-    name: 'Swift Scout',
-    blurb: 'Leichtes Scharfschützengewehr. Beweglich, Kopftreffer entscheidend.',
-    category: 'sniper',
-    slot: 1,
-    price: 1700,
-    damage: 88,
-    armorPen: 0.85,
-    falloff: 0.98,
-    range: 350,
-    fireInterval: 1.15,
-    auto: false,
-    magSize: 10,
-    reserve: 90,
-    reloadTime: 2.9,
-    drawTime: 1.1,
-    speedFactor: 0.92,
-    penetration: 1.5,
-    spread: { stand: 2.8, crouch: 2.4, move: 6, air: 4, perShot: 0, max: 8, recovery: 4 },
-    pattern: pattern(10, 2.5, 1, 0.3, 2, 0),
-    recoilRecovery: 5.5,
-    zoom: [0.35, 0.15],
-    zoomSpread: 0.03,
-    visual: { body: 'sniper', color: 0x4b5257, accent: 0x2c2c2c, length: 0.952 },
-    sound: { pitch: 0.7, body: 1.1, crack: 1.3, tail: 0.9 },
   }),
   // ---------------- Messer ----------------
   W({
@@ -659,6 +736,22 @@ export const GRENADE_RULES = {
 /** Trefferzonen-Multiplikatoren */
 export const HIT_MULT = { head: 4, chest: 1, stomach: 1.25, legs: 0.75 } as const;
 export type HitRegion = keyof typeof HIT_MULT;
+
+/** Klassen, wie sie Kaufmenü und Ausrüstung zeigen (Reihenfolge = Spalten); darin aufsteigend nach Preis */
+export const WEAPON_CLASSES: readonly { name: string; cats: readonly WeaponCategory[] }[] = [
+  { name: 'Pistolen', cats: ['pistol'] },
+  { name: 'Maschinenpistolen', cats: ['smg'] },
+  { name: 'Schwere Waffen', cats: ['shotgun', 'lmg'] },
+  { name: 'Sturmgewehre', cats: ['rifle'] },
+  { name: 'Präzision', cats: ['dmr', 'sniper'] },
+];
+
+/** Scharfschützengewehre (alle mit Zielfernrohr) zeigen aus der Hüfte kein Fadenkreuz: Gezielt wird nur durchs Fernrohr. */
+export const hipCrosshair = (id: string) => !['dmr', 'sniper'].includes(WEAPON_BY_ID[id]?.category ?? '');
+
+/** Waffen, die es nicht mehr gibt → wer ihren Platz einnimmt (alte Spielstände: Lackierung, Abschüsse, Ausrüstung) */
+export const RETIRED_WEAPONS: Readonly<Record<string, string>> = { magnum: 'harrier' };
+export const currentWeapon = (id: string) => RETIRED_WEAPONS[id] ?? id;
 
 /** Default-Loadouts je Team (Rundenstart / Training). */
 export const DEFAULT_PISTOL: Record<1 | 2, string> = { 1: 'p9', 2: 'p9' };

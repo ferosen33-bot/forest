@@ -21,11 +21,24 @@ export async function loadAll() {
   initFpHands((await readModel('characters/fphands')).scene);
 }
 
+/** Liegt das Magazin mit jedem seiner Punkte unter dem unteren Bildrand? (`m`: Magazin → Kamera, `f`: halbe Bildhöhe in 1 m Abstand) */
+function below(o: THREE.Object3D, m: THREE.Matrix4, f: number) {
+  const g = (o as THREE.Mesh).geometry ?? (o.children.find((c) => (c as THREE.Mesh).geometry) as THREE.Mesh).geometry, v = new THREE.Vector3();
+  // (alle Teile einer Waffe teilen sich einen Punktvorrat, deshalb über die Dreiecke)
+  for (let i = 0; i < g.index!.count; i++) {
+    v.fromBufferAttribute(g.attributes.position, g.index!.getX(i)).applyMatrix4(m);
+    if (v.y > v.z * f) return false;
+  }
+  return true;
+}
+
 export const POINTS = ['gun', 'muzzle', 'R_wrist', 'L_wrist', 'R_point3', 'L_point3', 'L_thumb3', 'mag'] as const;
 export interface Sample {
   t: number;
   key: string;
   p: Record<string, THREE.Vector3>;
+  /** Magazinwechsel außerhalb des Bildes: kein Weg, den jemand sieht */
+  swap?: boolean;
 }
 
 export async function rig(fps = 144, jitter = 0) {
@@ -40,7 +53,7 @@ export async function rig(fps = 144, jitter = 0) {
   const X = vm as unknown as { hands: { object: THREE.Object3D; bones: THREE.Object3D[] }; weapon: THREE.Group; player: { key: string }; rig: THREE.Group };
   const move = { speed: 0, side: 0, fwd: 0, vy: 0, onGround: true, duck: 0, bob: false };
   const world = { vm, gun, cmd, move, t: 0, acc: 0, out: [] as Sample[], record: true };
-  let n = 0;
+  let n = 0, magWas: THREE.Matrix4 | undefined;
   const frame = () => {
     // Bilder kommen nie exakt gleichmäßig (Zeitstempel des Browsers)
     const dt = (1 / fps) * (1 + jitter * Math.sin(n++ * 2.399));
@@ -58,7 +71,7 @@ export async function rig(fps = 144, jitter = 0) {
     vm.update(dt, world.t, gun, { yaw: 0, pitch: 0, scoped: false, ...move, ahead: world.acc } as never);
     if (!world.record || !X.weapon) return;
     vm.camera.updateMatrixWorld(true);
-    const inv = vm.camera.matrixWorldInverse, p: Sample['p'] = {};
+    const inv = vm.camera.matrixWorldInverse, p: Sample['p'] = {}, f = Math.tan((vm.camera.fov * Math.PI) / 360);
     for (const k of POINTS) {
       const o = k === 'gun' ? X.weapon : k === 'muzzle' || k === 'mag' ? X.weapon.getObjectByName(k) : X.hands.bones[ARM_JOINTS.indexOf(k)];
       if (!o) continue;
@@ -66,7 +79,11 @@ export async function rig(fps = 144, jitter = 0) {
       if (k === 'mag') v.set(0, -0.15, -0.15); // Punkt im Magazin statt Ursprung der Waffe
       p[k] = v.applyMatrix4(o.matrixWorld).applyMatrix4(inv);
     }
-    world.out.push({ t: world.t, key: X.player?.key ?? '', p });
+    // Altes Magazin gegen neues getauscht: vorher und nachher ganz außerhalb des Bildes?
+    const o = X.weapon.getObjectByName('mag'), now = o && inv.clone().multiply(o.matrixWorld), was = world.out.at(-1)?.p.mag;
+    const swap = !!o && !!was && !!magWas && p.mag.distanceTo(was) > 0.1 && below(o, magWas, f) && below(o, now!, f);
+    magWas = now;
+    world.out.push({ t: world.t, key: X.player?.key ?? '', p, swap });
   };
   return {
     ...world,
@@ -100,7 +117,7 @@ export function judge(s: Sample[], points = ['gun', 'L_wrist', 'R_wrist', 'mag']
   let still = 0, jerk = 0, at = '';
   for (const k of points) {
     const v: THREE.Vector3[] = [];
-    for (let i = 1; i < s.length; i++) if (s[i].p[k] && s[i - 1].p[k]) v.push(s[i].p[k].clone().sub(s[i - 1].p[k]).divideScalar(s[i].t - s[i - 1].t));
+    for (let i = 1; i < s.length; i++) if (s[i].p[k] && s[i - 1].p[k] && !(k === 'mag' && s[i].swap)) v.push(s[i].p[k].clone().sub(s[i - 1].p[k]).divideScalar(s[i].t - s[i - 1].t));
     const l = v.map((x) => x.length());
     let moving = 0, stuck = 0;
     for (let i = 2; i < v.length - 2; i++) {

@@ -338,6 +338,7 @@ def material(name, files):
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fp_config import GRENADES, GUNS  # noqa: E402
+from iron_sights import build, quiet_patch  # noqa: E402
 
 
 def timeline(g):
@@ -450,6 +451,11 @@ def convert(root, wid, A):
     O = T @ np.array([g.get('mid', 0.0), wr[1] - 0.012 / UNIT, wr[2] - 0.064 / UNIT])
     C = mat(T * L, O)  # Waffenraum (Länge 1) → Raum des Waffenkörpers
     Ci = np.linalg.inv(C)
+    if 'sights' in g:
+        # Klappvisier auf der Schiene (statt des Leuchtpunktvisiers der Vorlage)
+        cm = L * UNIT * 100
+        p, nn, uv, idx = build(g['sights'], quiet_patch(src.tex(f'{g["tex"]}_baseColor'), src.tex(f'{g["tex"]}_normal')))
+        geo['sights'] = [(np.c_[p / cm, np.ones(len(p))] @ C.T)[:, :3], nn @ T.T, uv, idx, None]
     # bewegliche Teile: Lage gegenüber der Ruhe, im Raum der Waffe
     parts = {}
     for m, i in names.items():
@@ -459,6 +465,13 @@ def convert(root, wid, A):
         parts[m] = np.array([np.linalg.inv(S @ world(f)[0][base] @ C) @ S @ world(f)[0][i] @ inv0 @ B0 @ C for f, _, _ in order])
     if 'fix' in g:
         g['fix'](parts, order, clips, L, np.array([S @ world(f)[0][base] @ C for f, _, _ in order]), UNIT)
+    dips = dip(g, clips)
+    for i, d in dips.items():
+        # Hand und neues Magazin zusammen tiefer, im Raum der Kamera
+        Gw = S @ world(order[i][0])[0][base] @ C
+        for m in ('clip', 'mag', 'bullet'):
+            if m in parts:
+                parts[m][i] = np.linalg.inv(Gw) @ d @ Gw @ parts[m][i]
     moves = {m: max(np.abs(D[:, :3, 3]).max(), np.abs(D[:, :3, :3] - np.eye(3)).max() * 0.1) > 0.0015 for m, D in parts.items()}
     rename, child = g.get('rename', {}), {c: p for c, p in g.get('child', {}).items() if moves.get(c)}
     out = Out()
@@ -511,7 +524,7 @@ def convert(root, wid, A):
     inside = {m: next(x for x in parts if rename.get(x, x) == child[m]) for m in tr if m in child}
     arm = support(root, g, order, clips, world) if 'support' in g else lambda i, p: p
     data = np.array([
-        frame(arm(i, world(f)[1]), S @ world(f)[0][base] @ C, [np.linalg.inv(parts[inside[m]][i]) @ parts[m][i] if m in inside else parts[m][i] for m in tr], A)
+        frame(moved(arm(i, world(f)[1]), 'L', dips.get(i, np.eye(4))), S @ world(f)[0][base] @ C, [np.linalg.inv(parts[inside[m]][i]) @ parts[m][i] if m in inside else parts[m][i] for m in tr], A)
         for i, (f, _, _) in enumerate(order)], np.int16)
     G0 = S @ W0[base] @ C
     ev = {}
@@ -532,6 +545,19 @@ GLASS = {
     'clear': {'pbrMetallicRoughness': {'baseColorFactor': [0.35, 0.5, 0.6, 0.16], 'metallicFactor': 0, 'roughnessFactor': 0.04}, 'alphaMode': 'BLEND', 'doubleSided': True},
     'lens': {'pbrMetallicRoughness': {'baseColorFactor': [0.012, 0.03, 0.035, 1], 'metallicFactor': 0.6, 'roughnessFactor': 0.07}, 'doubleSided': True},
 }
+
+
+def dip(g, clips):
+    """Neues Magazin taucht in der Vorlage mitten im Bild auf: Hand und Magazin kommen stattdessen von unten herein.
+    `dip`: Bewegung → (Bild des Wechsels, Dauer in Bildern, cm tiefer)"""
+    out = {}
+    for c, (at, n, cm) in g.get('dip', {}).items():
+        a, b = clips[c]
+        for i in range(a + at, min(b, a + at + n)):
+            k = (i - a - at) / n
+            out[i] = np.eye(4)
+            out[i][1, 3] = -cm / 100 / UNIT * (1 - k * k * (3 - 2 * k))
+    return out
 
 
 def support(root, g, order, clips, world):

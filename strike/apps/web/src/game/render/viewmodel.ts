@@ -23,6 +23,9 @@ export function placeInView(R: THREE.Object3D, def: WeaponDef, m: { unit: number
   return place;
 }
 
+/** sichtbare Patronen im Gurt des Maschinengewehrs */
+const BELT = 9;
+
 /** Halbe Kantenlänge des Bereichs um Hände und Waffe, der sich selbst beschattet (m) */
 const SHADE = 0.55;
 
@@ -62,13 +65,18 @@ const motionMatrix = (m: THREE.Matrix4, [rx, ry, rz, x, y, z]: number[]) => m.ma
 type Place = [number, number, number, number?, number?, number?];
 const RIFLE: Place = [8.6, 15.4, 17.5, 0, 1.5];
 const PISTOL: Place = [5.8, 12.2, 26.5, 0, 1.5];
+/** Ziehen: wie weit die Waffe anfangs unter ihrer Aufnahme liegt (m); die der Harrier beginnt schon halb im Bild */
+const LOW: Record<string, number> = { harrier: 0.26 };
 export const PLACE: Record<string, Place> = {
   // große Zielfernrohre etwas tiefer: sie sollen neben dem Fadenkreuz nichts verdecken
   awm: [8.8, 18, 20, 0, 1.5],
   scout: [8.8, 17.4, 19, 0, 1.5],
-  m4: [8.6, 17, 19.5, 0, 1.5],
+  m4: [8.8, 15.8, 18.5, 0, 1.5],
   mako: [8.6, 15.8, 23, 0, 1.5],
-  wasp: [8.4, 15, 20, 0, 1.5],
+  wasp: [8.6, 15.4, 21.5, 0, 1.5],
+  hornet: [8.6, 15.6, 22.5, 0, 1.5],
+  // Lochkimme auf hohem Fuß: tiefer, damit sie neben dem Fadenkreuz bleibt
+  bastion: [9.2, 18.2, 21, 0, 1.5],
   falcon: [8.8, 15.8, 19, 0, 1.5],
   knife: [12, 14, 30],
   frag: [8.5, 10.5, 32],
@@ -413,8 +421,8 @@ export class Viewmodel {
     this.flashT = 0;
     shuffleFlash(this.muzzleSprite.material);
     shuffleFlash(this.muzzleSprite2.material);
-    // Repetierer und Pumpflinte werfen erst beim Durchladen aus, der Revolver (Basilisk) gar nicht
-    if (this.cycled && def.id !== 'magnum') this.ejectCasing(cat === 'shotgun');
+    // Repetierer und Pumpflinte werfen erst beim Durchladen aus
+    if (this.cycled) this.ejectCasing(cat === 'shotgun');
   }
   /**
    * Mündung in Weltkoordinaten der Spielkamera, genau dort, wo sie im Bild zu sehen ist (die Waffe hat ein eigenes
@@ -645,7 +653,7 @@ export class Viewmodel {
       rz = -this.swayX * 0.9 + K.roll.v;
     // Ziehen: von unten ins Bild, nie schon im ersten Bild sichtbar
     const rise = def?.category === 'grenade' ? 0 : Math.max(0, 1 - this.drawT.t / 0.16);
-    pos.y -= 0.12 * rise * rise;
+    pos.y -= (LOW[def?.id ?? ''] ?? 0.12) * rise * rise;
     if (this.zombie) {
       rx += run[0] + heft[0];
       ry += run[1] + heft[1];
@@ -721,7 +729,10 @@ export class Viewmodel {
       this.weapon.visible = this.throwT < RELEASE || this.throwT >= 9 || def?.category !== 'grenade';
       // leeres Magazin: keine Patrone obenauf, bis das neue da ist
       const top = this.parts[this.player.d.meta.parts.indexOf('bullet')];
-      if (top) top.visible = (activeHeld(gun)?.mag ?? 0) > 0 || (!!ev && now > ((ev.out ?? 0) + ev.in[0]) / 2);
+      const mag = activeHeld(gun)?.mag ?? 0, fresh = !!ev && now > ((ev.out ?? 0) + ev.in[0]) / 2;
+      if (top) top.visible = mag > 0 || fresh;
+      // Gurt: die letzten Schuss sieht man weniger werden, vom Kasten her zuerst
+      if (def?.category === 'lmg') for (let i = 0; i < BELT; i++) this.weapon.getObjectByName(`bullet${i}`)!.visible = fresh || mag > BELT - 1 - i;
     }
     this.sheen(dt);
     this.camera.updateMatrixWorld(true);

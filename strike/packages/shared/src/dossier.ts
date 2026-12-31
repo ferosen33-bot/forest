@@ -1,7 +1,7 @@
 import { CAST, GOAL_MODES, PERSON, type Chapter, type Goal } from './cast';
 import type { MatchResult, ModeId } from './protocol';
 import { matchWon } from './protocol';
-import { WEAPON_BY_ID } from './weapons';
+import { currentWeapon, WEAPON_BY_ID } from './weapons';
 
 /**
  * Die Akte: Fortschritt eines Spielers über alle Modi. Stufe, Waffenstufen und die Geschichten der Leute von SIGNAL BAY.
@@ -327,7 +327,11 @@ export function readDossier(raw: unknown): Dossier {
     entries = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>) : []);
   if (typeof o !== 'object') return d;
   d.xp = int(o.xp);
-  for (const [k, v] of entries(o.guns)) if (Object.hasOwn(WEAPON_BY_ID, k) && int(v)) d.guns[k] = int(v);
+  for (const [old, v] of entries(o.guns)) {
+    // Abschüsse mit einer ausgemusterten Waffe zählen bei ihrer Nachfolgerin weiter
+    const k = currentWeapon(old);
+    if (Object.hasOwn(WEAPON_BY_ID, k) && int(v)) d.guns[k] = (d.guns[k] ?? 0) + int(v);
+  }
   for (const [k, v] of entries(o.bonds)) if (Object.hasOwn(PERSON, k) && int(v)) d.bonds[k] = int(v, PERSON[k].chapters.length);
   for (const [k, v] of entries(o.jobs)) {
     const c = Object.hasOwn(PERSON, k) && chapterOf(d, k);

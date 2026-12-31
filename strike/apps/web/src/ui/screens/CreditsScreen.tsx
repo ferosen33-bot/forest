@@ -6,12 +6,15 @@ import type { Nav } from '../App';
 /** Waffenmodelle unter CC BY 4.0 – Namensnennung ist Pflicht (siehe CREDITS.md im Repository). */
 const WEAPONS: [game: string, title: string, author: string, url: string][] = [
   ['Kestrel P9', 'fps pistol Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-pistol-animated-a8cdd6c2e936484aaf67e1786c8320d9'],
+  ['Merlin M3', 'animated pistol', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/animated-pistol-bd896167e7ca44f19597d3afe6a8d83f'],
   ['Vector .45', 'heavy pistol animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavy-pistol-animated-b7c78c533ced40cd986c44594b778ed6'],
-  ['Basilisk .50', 'revolver animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/revolver-animated-a34b6d0ddc774744bc3567d6afc0878f'],
+  ['Harrier .44', 'pistol animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/pistol-animated-cbe1e14b09094a09b8b59deca84e2922'],
   ['Wasp SMG', 'fps smg9 animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-smg9-animated-e77e2cd81dc048b998fd4652da644eb0'],
   ['Mako MP', 'fps animated smg', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579'],
+  ['Hornet 50', 'smg animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/smg-animated-d5309f6b1e364ff7a7dd2e266756e722'],
   ['Breacher 12', 'shotgun animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/shotgun-animated-c3d3cf425869463a84d650c15e3af0d2'],
   ['Tempest Auto-12', 'shotgun animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/shotgun-animated-226237e0f49c4f69a9fc5a78df6a236c'],
+  ['Bastion LMG', 'lmg animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/lmg-animated-c02dc6663f344008a502148e751c9974'],
   ['Ravager AR', 'fps AK animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-ak-animated-b0b1bae40337449189483f6187cf7af7'],
   ['Sentinel M7', 'fps animated carbine', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87'],
   ['Falcon Carbine', 'heavyrifle Animated', 'DJMaesen (bumstrum)', 'https://sketchfab.com/3d-models/heavyrifle-animated-0f0f27acdcb94ba5bd94a04a927ae850'],

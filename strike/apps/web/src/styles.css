@@ -1652,9 +1652,6 @@ h3 {
   background: #0b0f15;
 }
 @media (max-width: 900px) {
-  .buy-cols {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .ranked,
   .crosshair-editor {
     grid-template-columns: 1fr;

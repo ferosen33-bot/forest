@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WEAPONS } from '@strike/shared';
+import { getMap, MAPS, WEAPONS } from '@strike/shared';
 import { BOMB_BEEP } from '../src/game/audio/audio';
 import { SOUND_MANIFEST, type SoundSprite } from '../src/game/audio/soundManifest.gen';
 
 const PUB = join(__dirname, '../public/assets');
 const src = readFileSync(join(__dirname, '../src/game/audio/audio.ts'), 'utf8');
+const game = readFileSync(join(__dirname, '../src/game/Game.ts'), 'utf8');
 const all: [string, SoundSprite][] = [
   ...Object.entries(SOUND_MANIFEST.guns).flatMap(([k, g]) => [[`${k} nah`, g.near], [`${k} fern`, g.far]] as [string, SoundSprite][]),
   ...Object.entries(SOUND_MANIFEST.clips),
@@ -52,10 +53,14 @@ describe('Spielklänge', () => {
     }
   });
 
+  it('zu keiner Waffe, die es nicht mehr gibt, liegen noch Aufnahmen herum', () => {
+    expect(Object.keys(SOUND_MANIFEST.guns).filter((id) => !WEAPONS.some((w) => w.id === id))).toEqual([]);
+  });
+
   it('jeder im Code abgespielte Klangname ist vorhanden', () => {
     const names = [...src.matchAll(/(?:\bplay|\bclip|\bat)\(([^;{]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]));
     expect(names.length).toBeGreaterThan(35);
-    for (const n of new Set(names)) if (!['knife', 'shotgun', 'sniper', 'grenade', 'magnum', 'metal', 'ak', 'smg', 'marksman'].includes(n)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
+    for (const n of new Set(names)) if (!['knife', 'shotgun', 'sniper', 'grenade', 'metal', 'ak', 'smg', 'marksman'].includes(n)) expect(SOUND_MANIFEST.clips, n).toHaveProperty(n);
     for (const s of ['stone', 'tile', 'wood', 'metal', 'dirt', 'snow', 'glass']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
     for (const s of ['hover', 'click', 'error', 'buy', 'round', 'ready']) expect(SOUND_MANIFEST.clips).toHaveProperty(s);
   });
@@ -86,9 +91,10 @@ describe('Spielklänge', () => {
       crate = SOUND_MANIFEST.clips.case_drop.file,
       curfew = SOUND_MANIFEST.clips.cf_drill.file,
       shift = SOUND_MANIFEST.clips.storm_loop.file,
-      lazy = [garden, controls, hub, crate, curfew, shift];
-    expect(new Set(lazy).size).toBe(6);
-    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, CURFEW_PACK, SHIFT_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
+      escape = SOUND_MANIFEST.clips.bridge_fall.file,
+      lazy = [garden, controls, hub, crate, curfew, shift, escape];
+    expect(new Set(lazy).size).toBe(7);
+    expect(src).toMatch(/LAZY_PACKS = new Set\(\[CASE_PACK, CURFEW_PACK, SHIFT_PACK, EVENT_PACK, SOUND_MANIFEST\.clips\.mist\.file, SOUND_MANIFEST\.clips\.splash\.file, CONTROL_PACK\]\)/);
     for (const n of ['sea_loop', 'splash']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(hub);
     for (const n of ['case_drop', 'case_tick', 'case_lock', 'case_lid', 'case_find']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(crate);
     expect(statSync(join(PUB, hub)).size + statSync(join(PUB, crate)).size).toBeLessThan(1.2e6);
@@ -102,6 +108,11 @@ describe('Spielklänge', () => {
       ...['arm_cut', 'arm_hit', 'arm_rise', 'bolt_warn', 'boss_cue', 'boss_roar', 'cards', 'climb', 'drone_shot', 'fire_ring', 'flare_loop', 'heli_loop'],
       ...['pick', 'raise', 'shift_clear', 'shift_horn', 'spit', 'splat', 'storm_loop', 'task_cue', 'thunder_far', 'thunder_near', 'wave_ring', 'zap'],
     ]) expect(SOUND_MANIFEST.clips[n].file, n).toBe(shift);
+    for (const n of ['bridge_creak', 'bridge_fall', 'cable_snap', 'carousel_loop', 'container_fall', 'gate_burst', 'gust', 'ice_burst', 'ice_crack', 'rail_loop', 'steam_whistle']) expect(SOUND_MANIFEST.clips[n].file, n).toBe(escape);
+    // Die Fluchtrouten fordern ihr Paket beim Laden der Karte an; Tore zum Aufbrechen gibt es nur dort
+    expect(game).toMatch(/!!map\.rig, !!map\.ze\)/);
+    for (const m of MAPS.map((x) => getMap(x.id))) if (m.gates?.some((g) => g.hp)) expect(m.ze, m.id).toBeTruthy();
+    expect(statSync(join(PUB, escape)).size).toBeLessThan(1.5e6);
     const sum = [...new Set(all.map(([, s]) => s.file))].filter((f) => !lazy.includes(f)).reduce((s, f) => s + statSync(join(PUB, f)).size, 0);
     expect(sum).toBeLessThan(12e6);
   });

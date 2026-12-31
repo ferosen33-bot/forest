@@ -13,7 +13,7 @@ import { packEvents, RosterReader, RosterWriter, SnapReader, SnapWriter, unpackE
  * Datei: "PSR1" · Länge + Kopf (JSON) · je Abschnitt Länge + gepackte Bytes
  * Abschnitt: Folge aus Art (1 Byte) · Tick (4) · Länge (4) · Inhalt
  */
-export const REPLAY_VERSION = 1;
+export const REPLAY_VERSION = 2;
 /** Ticks zwischen zwei Spielerständen (16 je Sekunde; dazwischen wird beim Abspielen geglättet wie im Online-Spiel) */
 export const REPLAY_EVERY = 4;
 export const REPLAY_BLOCK = 10 * GAME.tickRate;

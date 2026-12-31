@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, canReload, computeDamage, reloadProgress, reloadSeconds, currentInaccuracy, giveWeapon, newGunState, selectBest, shotDirections, stepWeapon, TICK_DT, WEAPON_BY_ID, WEAPONS, emptyCmd } from '../src';
+import { BTN, canReload, computeDamage, reloadProgress, reloadSeconds, currentInaccuracy, giveWeapon, newGunState, currentWeapon, hipCrosshair, RETIRED_WEAPONS, selectBest, shotDirections, stepWeapon, TICK_DT, WEAPON_BY_ID, WEAPON_CLASSES, WEAPONS, emptyCmd } from '../src';
 
 const still = { speed: 0, maxSpeed: 5, onGround: true, duck: 0 };
 
@@ -16,7 +16,41 @@ describe('Waffen', () => {
   it('mindestens 12 Feuerwaffen in allen Kategorien', () => {
     const guns = WEAPONS.filter((w) => !['knife', 'grenade'].includes(w.category));
     expect(guns.length).toBeGreaterThanOrEqual(12);
-    for (const c of ['pistol', 'smg', 'rifle', 'dmr', 'shotgun', 'sniper']) expect(guns.some((w) => w.category === c)).toBe(true);
+    for (const c of ['pistol', 'smg', 'rifle', 'dmr', 'shotgun', 'lmg', 'sniper']) expect(guns.some((w) => w.category === c)).toBe(true);
+  });
+
+  it('Anordnung: jede Schusswaffe steht in genau einer Spalte, höchstens vier je Spalte, nach Preis aufsteigend', () => {
+    const guns = WEAPONS.filter((w) => !['knife', 'grenade'].includes(w.category));
+    for (const w of guns) expect(WEAPON_CLASSES.filter((c) => c.cats.includes(w.category)), w.id).toHaveLength(1);
+    for (const c of WEAPON_CLASSES) {
+      const p = guns.filter((w) => c.cats.includes(w.category)).map((w) => w.price);
+      expect(p.length, c.name).toBeGreaterThanOrEqual(3);
+      expect(p.length, c.name).toBeLessThanOrEqual(4);
+      expect(p, c.name).toEqual([...p].sort((a, b) => a - b));
+    }
+  });
+
+  it('Fadenkreuz aus der Hüfte: alle außer den Gewehren mit Zielfernrohr', () => {
+    expect(WEAPONS.filter((w) => !hipCrosshair(w.id)).map((w) => w.id)).toEqual(['scout', 'marksman', 'awm']);
+    for (const id of ['scout', 'marksman', 'awm']) expect(WEAPON_BY_ID[id].zoom, id).toBeTruthy();
+  });
+
+  it('ausgemusterte Waffen gibt es nicht mehr, ihre Nachfolgerinnen schon', () => {
+    for (const [old, now] of Object.entries(RETIRED_WEAPONS)) {
+      expect(WEAPON_BY_ID[old]).toBeUndefined();
+      expect(WEAPON_BY_ID[now]).toBeTruthy();
+      expect(currentWeapon(old)).toBe(now);
+    }
+    expect(currentWeapon('ak')).toBe('ak');
+  });
+
+  it('Bastion: im Stehen streut sie deutlich, in der Hocke hält sie den Weg zu', () => {
+    const at = (duck: number) => {
+      const g = gunWith('bastion');
+      for (let i = 0; i < 40; i++) stepWeapon(g, { ...emptyCmd(i), buttons: BTN.ATTACK }, TICK_DT, { ...still, duck }, 7);
+      return currentInaccuracy(g, WEAPON_BY_ID.bastion, { ...still, duck });
+    };
+    expect(at(1)).toBeLessThan(at(0) * 0.75);
   });
 
   it('erzwingt die Feuerrate (Dauerfeuer über 1 s)', () => {
@@ -132,7 +166,7 @@ describe('Waffen', () => {
     expect(spray.top).toBeGreaterThan(8);
     expect(spray.s).toBeLessThan(0.45);
     // einzelne Schüsse: Bild steht nicht bis zum nächsten möglichen Schuss schief
-    for (const id of ['awm', 'breacher', 'magnum', 'marksman']) expect(rest(id, 2).s, id).toBeLessThan(0.65);
+    for (const id of ['awm', 'breacher', 'harrier', 'marksman']) expect(rest(id, 2).s, id).toBeLessThan(0.65);
     expect(rest('ak', 2).s).toBeLessThan(0.2);
   });
 

@@ -25,4 +25,10 @@ describe('Waffen-Skins', () => {
     expect(Object.keys(all).length).toBeLessThanOrEqual(MAX_SKINNED_WEAPONS);
     expect(sanitizeSkins(all)).toEqual(all);
   });
+
+  it('ausgemusterte Waffe: Lack zieht auf die Nachfolgerin um, ein eigener Lack dort bleibt', () => {
+    expect(sanitizeSkins({ magnum: 'tiger', ak: 'carbon' })).toEqual({ harrier: 'tiger', ak: 'carbon' });
+    expect(sanitizeSkins({ magnum: 'tiger', harrier: 'carbon' })).toEqual({ harrier: 'carbon' });
+    expect(sanitizeSkins({ harrier: 'carbon', magnum: 'tiger' })).toEqual({ harrier: 'carbon' });
+  });
 });

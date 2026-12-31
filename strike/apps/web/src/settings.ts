@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { sanitizeSkins, sanitizeWear, type Wear } from '@strike/shared';
+import { currentWeapon, sanitizeSkins, sanitizeWear, WEAPON_BY_ID, type Wear } from '@strike/shared';
 import type { AudioOutput } from './game/audio/spatial';
 /** Lokal gespeicherte Einstellungen (localStorage). Keine Geheimnisse. */
 
@@ -347,6 +347,12 @@ export function loadSettings(): Settings {
     // freie Schlüssel (merge übernimmt nur bekannte): Skins einzeln prüfen
     s.skins = sanitizeSkins(parsed?.skins);
     s.wear = sanitizeWear(parsed?.wear);
+    // Ausrüstung mit einer Waffe, die es nicht mehr gibt
+    for (const [kind, slot] of [['primary', 1], ['pistol', 2]] as const)
+      for (const t of [1, 2] as const) {
+        const w = currentWeapon(s.loadout[kind][t]);
+        s.loadout[kind][t] = WEAPON_BY_ID[w]?.slot === slot ? w : DEFAULT_SETTINGS.loadout[kind][t];
+      }
     return s;
   } catch {
     return structuredClone(DEFAULT_SETTINGS);

@@ -135,6 +135,10 @@ describe('Akte', () => {
     expect(d).toEqual({ v: 1, xp: 900, guns: { ak: 5 }, bonds: { polar: 4 }, jobs: { uhu: 9, antenne: 1, amboss: 2 }, title: '', card: 'c7' });
     expect(readDossier(JSON.parse(JSON.stringify(d)))).toEqual(d);
   });
+  it('Abschüsse mit einer ausgemusterten Waffe zählen bei ihrer Nachfolgerin weiter', () => {
+    expect(readDossier({ guns: { magnum: 40 } }).guns).toEqual({ harrier: 40 });
+    expect(readDossier({ guns: { harrier: 2, magnum: 40 } }).guns).toEqual({ harrier: 42 });
+  });
   it('Plakette: was ein Mitspieler meldet, passt zu seiner Stufe', () => {
     expect(badgeOf({ ...emptyDossier(), xp: xpAt(12) })).toEqual({ lv: 12, ti: 't12', ca: 'c10' });
     expect(readBadge({ lv: 3, ti: 't100', ca: 'c100' })).toEqual({ lv: 3, ti: 't1', ca: 'c1' });
