@@ -368,9 +368,9 @@ describe('Freunde-Spiel (Host im Browser, Presence-Kanal)', () => {
     expect(m.crew.get(you)!.pick).toBe(1);
     expect(m.crew.get(cem.r.info[0].you)!.pick).toBe(-1);
 
-    // Teamchat kommt an
+    // Teamchat kommt an: ein Bild bis zum Gastgeber, dann höchstens zwei, bis er wieder sendet (jeder dritte Tick, zwei Ticks je Bild)
     ben.c.chat('zu mir', true);
-    await run(hub, host, 2);
+    await run(hub, host, 3);
     expect(cem.r.events.some((e) => e.e === 'msg' && e.text === 'zu mir')).toBe(true);
 
     const end = async () => {

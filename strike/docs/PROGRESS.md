@@ -183,6 +183,8 @@ Einzelheiten: [`WELT.md`](WELT.md).
 | Mit Konto rechnet der Server: Der Browser kann Erfahrung nicht melden | ✅ | `bookScenario.ts` gegen Arbeitsspeicher (`items.test.ts`) und PostgreSQL (`pgstore.test.ts`) |
 | Abrechnung nach dem Match, Stufenaufstieg, Personalakte, Spielerkarte, Einblendung bei Abschüssen | ✅ / 🔎 | E2E „Leute und Stufen“ (ohne Einblendung), Bilder |
 | Ladebildschirm mit Bild des Ortes, Geschichte und Tipp; neuer Spielen-Bildschirm; Titelbild | ✅ / 🔎 | E2E „Leute und Stufen“ und „Hauptmenü“, Bilder |
+| Ein Match gegen Bots wartet, bis die Karte geladen ist; Vorbereitungszeit und Team-Vorstellung gehen auf langsamen Rechnern nicht mehr verloren (nicht bei Insel und Leistungstest) | ✅ | `localHold.test.ts`, E2E „Menü-Figur …“ |
+| Werte ohne Konto: Spielerkarte, Zahlen, die drei besten Waffen; Hauptmenü passt auf niedrige Bildschirme | 🔎 | Bilder in 1280 × 720 und 1920 × 1080 |
 
 ## Insel, Kisten und Skins
 
