@@ -1294,7 +1294,7 @@ h3 {
 .training {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 44px;
   transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.55);
   padding: 6px 14px;

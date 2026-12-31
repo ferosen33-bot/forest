@@ -107,7 +107,9 @@ import {
   type Vec3,
   type VoteState,
   VIEW_RECOIL,
+  TITLE_BY_ID,
 } from '@strike/shared';
+import { levelTier } from '../levelLook';
 import { deviceCareer, serverCareer } from '../career';
 import { booksOf } from '../books';
 import { deviceFile } from '../dossier';
@@ -176,6 +178,7 @@ import { torchCones, type Torch } from './render/curfewFx';
 import { ShiftFx } from './render/shiftFx';
 import { Blackout, blackoutLevel } from './render/blackoutPass';
 import { FLASH } from './render/stormFlash';
+import { drawPlates } from './render/namePlate';
 import { Xray, type XrayKind } from './render/xray';
 import { KillcamRecorder, type KillcamPlan } from './killcam';
 
@@ -203,7 +206,9 @@ interface Remote {
   kind: CharKind | null;
   look?: number;
   /** Namensschild: gehört zur eigenen Seite */
-  tag?: boolean;
+  /** Schild frei zu sehen? zuletzt geprüft (s) und Ergebnis */
+  seenAt?: number;
+  seen?: boolean;
   buf: Sample[];
   last: PlayerSnap | null;
   vx: number;
@@ -1998,7 +2003,7 @@ export class Game {
       this.opts.onStation?.(s);
     };
     this.hubPlay.onBest = () => audio.uiClick('buy');
-    const people = (this.people = new HubPeople(map.hub!.folk, (m, x, y, z) => this.lodFor(m, x, y, z)));
+    const people = (this.people = new HubPeople(map.hub!.folk, (m, x, y, z) => this.lodFor(m, x, y, z), (x, y, z) => this.freeTo(x, y, z)));
     people.offers(this.folkJobs);
     this.scene.add(people.group);
     // Von sich aus grüßt nur, wer niemandem ins Wort fällt
@@ -2729,7 +2734,10 @@ export class Game {
     const refl = this.mapR.reflection,
       show = this.mapR.hub?.show;
     const t2 = performance.now();
-    if (this.hud.get().loading ? this.coverPace.next(now, rawMs) : !this.resting || this.redraw-- > 0) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, this.mvpStage?.active ? () => this.drawMvp(dt, now / 1000) : undefined);
+    if (this.hud.get().loading ? this.coverPace.next(now, rawMs) : !this.resting || this.redraw-- > 0) this.rs.render(dt, dtMs, refl ? () => show?.reflect(this.rs.renderer, this.scene, this.camera) || refl.update(this.rs.renderer, this.scene, this.camera) : undefined, () => {
+      if (this.mvpStage?.active) this.drawMvp(dt, now / 1000);
+      else drawPlates(this.rs.renderer, this.camera);
+    });
     this.updateXray(dt);
     this.xray?.draw(this.rs.renderer, this.camera);
     const t3 = performance.now();
@@ -3482,15 +3490,11 @@ export class Game {
         this.equip(r.model, pid);
         r.kind = kind;
         this.scene.add(r.model.root);
-        r.tag = undefined;
       }
       // Seiten können mitten im Match wechseln (SPERRSTUNDE: Infizierte jagen gemeinsam)
       const tag = this.ours(r.id) || !!hub,
         ent = this.nameOf.get(r.id);
-      if (tag !== r.tag && ent && r.id !== this.you) {
-        r.tag = tag;
-        r.model.setNameTag(tag ? ent.name : null, this.mateColor(r.id) ?? (team === 2 ? '#9fd8ff' : '#ffc89a'));
-      }
+      if (ent && !kc && (hub || r.id !== this.you)) this.namePlate(r, ent, tag, team as Team);
       r.model.root.visible = true;
       if (cur[10] === 0) r.model.setWear(this.wearOf(r.id));
       // Geschwindigkeit für Animation
@@ -3508,7 +3512,7 @@ export class Game {
         nowS,
       );
       if (!kc) this.bloodPool(r.model, cur[10] > 0);
-      r.model.updateNameTag(this.camera, kc ? 0 : Math.hypot(x - this.camera.position.x, y + 1.6 - this.camera.position.y, z - this.camera.position.z), this.camera.aspect);
+      r.model.updateNameTag(this.camera, kc || (hub && this.talkAt) ? 0 : Math.hypot(x - this.camera.position.x, y + 1.6 - this.camera.position.y, z - this.camera.position.z), this.camera.aspect, nowS, !hub || r === own || this.sees(r, x, y, z, nowS));
       if (!kc) this.reloadOf.set(r.id, reloadBetween(A, B, ff));
       // Wer selbst schaut, sieht seinen eigenen Körper nicht (auch nicht, wenn eine Wand den Schulterblick bis zum Kopf schiebt)
       if (r.id === this.viewId || (!kc && (hub || !this.pred!.alive) && (r.id === this.specId || r === own) && this.camera.position.distanceTo(_head.set(x, y + 1.5, z)) < 0.7)) r.model.root.visible = false;
@@ -3996,6 +4000,57 @@ export class Game {
   }
 
   /** Farbe eines Mitspielers in den Fünferteams (sonst null: Teamfarbe) */
+  /** Schild über dem Kopf: auf der Insel für alle (auch über einem selbst), im Match nur für das eigene Team */
+  private namePlate(r: Remote, ent: RosterEntry, show: boolean, team: Team) {
+    const model = r.model!;
+    if (!show) return model.setNameTag(null);
+    const mine = r.id === this.you,
+      hub = !!this.mapR?.hub,
+      color = this.mateColor(r.id) ?? (hub ? '#f1f5f9' : team === 2 ? '#9fd8ff' : '#ffc89a');
+    let lv = ent.bot ? undefined : ent.lv;
+    if (mine && lv !== undefined) lv = this.ownLevel(lv, model.plate?.shown === 1);
+    model.setNameTag({ name: ent.name, color, lv, bot: !!ent.bot, sub: hub && ent.ti ? TITLE_BY_ID[ent.ti]?.name : undefined, match: !hub }, () => {
+      if (mine) audio.uiClick('level');
+      audio.play('case_find', mine ? null : model.root.position, { variant: Math.min(4, levelTier(ent.lv ?? 1)), gain: mine ? 0.7 : 0.9 });
+    });
+  }
+
+  /** Eigene Stufe auf dem Schild: Was seit dem letzten Besuch dazukam, springt erst vor den eigenen Augen um */
+  private ownLevel(lv: number, shown: boolean): number {
+    const P = this.plateLv;
+    if (P.shown === lv) return lv;
+    P.shown ??= Number(localStorage.getItem('strike.schild.v1')) || lv;
+    if (shown) P.since ||= performance.now();
+    if (lv < P.shown || (P.since && performance.now() - P.since > 1400)) {
+      P.shown = lv;
+      P.since = 0;
+    }
+    if (P.shown === lv)
+      try {
+        localStorage.setItem('strike.schild.v1', String(lv));
+      } catch {
+        // ohne Speicher wird beim nächsten Mal noch einmal gefeiert
+      }
+    return P.shown;
+  }
+  private plateLv: { shown?: number; since: number } = { since: 0 };
+
+  /** Steht zwischen Kamera und Kopf eine Wand? (5-mal je Sekunde geprüft) */
+  private sees(r: Remote, x: number, y: number, z: number, now: number): boolean {
+    if (r.seenAt === undefined || now - r.seenAt > 0.2) {
+      r.seenAt = now + Math.random() * 0.05;
+      r.seen = this.freeTo(x, y + 1.75, z);
+    }
+    return r.seen!;
+  }
+  private freeTo(x: number, y: number, z: number): boolean {
+    const c = this.camera.position,
+      d = Math.hypot(x - c.x, y - c.y, z - c.z);
+    if (!this.world || d < 0.5) return true;
+    const hit = this.world.raycast({ x: c.x, y: c.y, z: c.z }, { x: (x - c.x) / d, y: (y - c.y) / d, z: (z - c.z) / d }, d);
+    return !hit || hit.t > d - 0.4;
+  }
+
   mateColor(id: number): string | null {
     const m = this.info?.mode;
     return m === 'casual' || m === 'competitive' ? mateColor([...this.nameOf.values()], id) : (this.nameColor(id) ?? null);

@@ -880,13 +880,13 @@ function SprayCard({ game }: { game: Game }) {
       </svg>
       <div className="spray-foot">
         {s.rated ? (
-          <>
-            Gegengehalten <b data-testid="spray-held">{s.held} %</b>
-          </>
+          <span>
+            Gegengehalten <b data-testid="spray-held">{s.held}{'\u00a0'}%</b>
+          </span>
         ) : (
-          <>Weiter schießen und gegenhalten</>
+          <span>Weiter schießen und gegenhalten</span>
         )}
-        {s.best > 0 && <span>Bestwert {s.best} %</span>}
+        {s.best > 0 && <span>Beste {s.best}{'\u00a0'}%</span>}
       </div>
       <div className="muted small">Kreis: ein Kopf auf 15 m</div>
     </div>

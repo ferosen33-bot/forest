@@ -12,6 +12,7 @@ import type { WearPaint } from './paints';
 import { RigCharacter, onRigReady, rigReady, type Figure } from './rig';
 import type { Blow, SphereWorld } from './ragdoll';
 import { AnimThrottle, LOD, animInterval } from './lod';
+import { NamePlate, type PlateInfo } from './namePlate';
 import { stackTags } from './tagStack';
 
 /**
@@ -106,12 +107,6 @@ export interface CharState {
   bomb?: boolean;
 }
 
-const _tag = new THREE.Vector3();
-/** Namenstafel in fester Bildschirmgröße: Breite, Höhe, Abstand über dem Kopf und Zeilenhöhe in Tafelhöhen */
-const TAG_W = 0.176,
-  TAG_H = 0.033,
-  TAG_LIFT = -0.45,
-  TAG_ROW = 0.68;
 
 export class CharacterModel {
   readonly root = new THREE.Group();
@@ -135,10 +130,7 @@ export class CharacterModel {
   private recoil = 0;
   private wasFiring = false;
   readonly scale: number;
-  nameTag: THREE.Sprite | null = null;
-  /** Breite des Namens als Anteil der Tafel (für `placeNames`) */
-  private tagW = 1;
-  private marker: THREE.Sprite | null = null;
+  plate: NamePlate | null = null;
 
   private rig: RigCharacter | null = null;
   /** Körper samt Haltung (für Umrisse durch Wände) */
@@ -692,91 +684,23 @@ export class CharacterModel {
     }
   }
 
-  setNameTag(text: string | null, color = '#cfe8ff') {
-    for (const t of [this.nameTag, this.marker])
-      if (t) {
-        this.root.remove(t);
-        t.material.map?.dispose();
-        t.material.dispose();
-      }
-    this.nameTag = this.marker = null;
-    if (!text) return;
-    // Beide in fester Bildschirmgröße: nah wird nichts riesig, fern bleibt es lesbar
-    const sprite = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      draw(c.getContext('2d')!);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false, fog: false }));
-      s.position.y = 2.02;
-      s.renderOrder = 10;
-      s.visible = false;
-      this.root.add(s);
-      return s;
-    };
-    this.nameTag = sprite(256, 48, (g) => {
-      g.font = '600 25px "Segoe UI", system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      g.lineWidth = 6;
-      g.strokeStyle = 'rgba(0,0,0,0.75)';
-      this.tagW = Math.min(244, g.measureText(text).width + 8) / 256;
-      g.strokeText(text, 128, 24, 244);
-      g.fillStyle = color;
-      g.fillText(text, 128, 24, 244);
-    });
-    this.nameTag.scale.set(TAG_W, TAG_H, 1);
-    this.nameTag.center.set(0.5, TAG_LIFT);
-    this.marker = sprite(32, 32, (g) => {
-      g.beginPath();
-      g.moveTo(5, 8);
-      g.lineTo(27, 8);
-      g.lineTo(16, 25);
-      g.closePath();
-      g.lineWidth = 5;
-      g.strokeStyle = 'rgba(0,0,0,0.75)';
-      g.stroke();
-      g.fillStyle = color;
-      g.fill();
-    });
-    this.marker.scale.set(0.015, 0.015, 1);
-    this.marker.center.set(0.5, 0);
+  /** Schild über dem Kopf; `onRise` im Augenblick, in dem eine neue Stufe einschlägt */
+  setNameTag(info: PlateInfo | null, onRise?: () => void) {
+    if (info && this.plate?.accept(info, onRise)) return;
+    this.plate?.dispose();
+    this.plate = info ? new NamePlate(this.root, info) : null;
   }
-
-  /**
-   * Markierung über Mitspielern: ein kleines Dreieck, der Name nur beim Hinsehen. Verschwindet dicht vor der Kamera und
-   * hinter der Anzeige am oberen Bildrand.
-   */
-  updateNameTag(camera: THREE.Camera, dist: number, wide: number) {
-    const tag = this.nameTag,
-      mark = this.marker;
-    if (!tag || !mark) return;
-    const alive = !!this.lastState?.alive;
-    _tag.set(this.root.position.x, this.root.position.y + 2.02, this.root.position.z).project(camera);
-    const show = alive && dist > 1.6 && _tag.z < 1 && !(_tag.y > 0.72 && Math.abs(_tag.x) < 0.62);
-    // Abstand zur Bildmitte in halben Bildhöhen
-    const off = Math.hypot(_tag.x * wide, _tag.y + (1.1 / Math.max(2, dist)) * 0.9);
-    const near = off < 0.3 ? 1 : 0;
-    mark.visible = show;
-    tag.visible = show && near > 0;
-    mark.material.opacity = near ? 0.95 : dist > 40 ? 0.35 : 0.6;
-    this.tagAt = tag.visible ? { x: _tag.x * wide, y: _tag.y - TAG_LIFT * TAG_H * camera.projectionMatrix.elements[5], dist } : null;
+  updateNameTag(camera: THREE.Camera, dist: number, wide: number, t: number, seen = true) {
+    this.plate?.update(camera, dist, wide, !!this.lastState?.alive, t, seen);
   }
-  private tagAt: { x: number; y: number; dist: number } | null = null;
 
   /** Nach allen `updateNameTag`: Namen in derselben Richtung übereinander stellen statt aufeinander */
   static placeNames(models: Iterable<CharacterModel>, camera: THREE.Camera) {
-    const list = [...models].filter((m) => m.nameTag?.visible && m.tagAt);
+    const list = [...models].flatMap((m) => (m.plate?.at ? [m.plate] : []));
     if (!list.length) return;
     const f = camera.projectionMatrix.elements[5]; // Sprites fester Größe: Maß × f = halbe Bildhöhen
-    const up = stackTags(list.map((m) => ({ ...m.tagAt!, w: (m.tagW * TAG_W * f) / 2, h: TAG_H * TAG_ROW * f })));
-    list.forEach((m, i) => {
-      if (up[i] < 0) m.nameTag!.visible = false;
-      else m.nameTag!.center.y = TAG_LIFT - up[i] / (TAG_H * f);
-    });
+    const up = stackTags(list.map((p) => ({ ...p.at!, w: (p.wide * p.width * f) / 2, h: p.height * f })));
+    list.forEach((p, i) => p.raise(up[i], f));
   }
 
   /** Treffer-Reaktion; dir = Flugrichtung des Geschosses (Weltkoordinaten) */

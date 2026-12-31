@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PERSON, type EmoteId, type HubFolk, type Person } from '@strike/shared';
 import { CharacterModel, type CharKind } from './render/characters';
+import { pin, unpin } from './render/namePlate';
 import { preloadCharacters, type Figure } from './render/rig';
 
 /** So nah (m) spricht man jemanden an, wird begrüßt, dreht er sich um, wird er geladen bzw. bewegt */
@@ -11,8 +12,9 @@ const HELLO = 5.5,
   MOVE = 48;
 /** So lange (s) grüßt dieselbe Person nicht noch einmal von sich aus */
 const HELLO_AGAIN = 150;
-/** Zeichen für einen neuen Auftrag: so weit über dem Kopf (in eigenen Höhen), der Name passt darunter */
-const LIFT = -0.5;
+/** Zeichen für einen neuen Auftrag: so weit über dem Kopf (in eigenen Höhen); steht das Schild, rückt es darüber */
+const LIFT = -0.5,
+  OVER = -1.3;
 const KIND: Record<1 | 2 | 3, CharKind> = { 1: 'raven', 2: 'aegis', 3: 'survivor' };
 /** Wer beim Warten die Arme verschränkt */
 const FOLDS = new Set(['bollwerk', 'amboss', 'uhu', 'polar', 'kutter']);
@@ -29,6 +31,9 @@ interface One {
   next: number;
   seed: number;
   mark: THREE.Sprite;
+  /** Schild nur zeigen, wenn keine Wand davor steht: zuletzt geprüft, Ergebnis */
+  lookAt: number;
+  free: boolean;
 }
 
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -56,7 +61,7 @@ function bubble(color: string): THREE.Sprite {
   g.fillRect(28.5, 32, 7, 7);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false, fog: false }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false }));
   s.scale.setScalar(0.056);
   s.center.set(0.5, LIFT);
   s.position.y = 2.02;
@@ -81,6 +86,7 @@ export class HubPeople {
   constructor(
     folk: readonly HubFolk[],
     private lod: (m: CharacterModel, x: number, y: number, z: number) => void,
+    private sight: (x: number, y: number, z: number) => boolean = () => true,
   ) {
     this.group.name = 'hub:folk';
     this.list = folk
@@ -88,9 +94,11 @@ export class HubPeople {
       .map((at, i) => {
         const who = PERSON[at.who],
           mark = bubble(who.color);
-        this.group.add(mark);
-        mark.position.set(at.pos.x, at.pos.y + 2.02, at.pos.z);
-        return { at, who, model: null, loading: false, yaw: at.yaw, turning: false, hello: -Infinity, next: 4 + i * 1.7, seed: 200 + i * 7, mark };
+        const spot = new THREE.Object3D();
+        spot.position.set(at.pos.x, at.pos.y, at.pos.z);
+        this.group.add(spot);
+        pin(mark, spot);
+        return { at, who, model: null, loading: false, yaw: at.yaw, turning: false, hello: -Infinity, next: 4 + i * 1.7, seed: 200 + i * 7, mark, lookAt: -i * 0.03, free: false };
       });
   }
 
@@ -165,10 +173,14 @@ export class HubPeople {
         this.lod(m, p.x, p.y, p.z);
         m.update({ x: p.x, y: p.y, z: p.z, yaw: o.yaw, pitch: -0.02, duck: 0, alive: true, onGround: true, vx: 0, vz: 0, firing: false, reload: null, planting: false, weapon: null }, dt, t + o.seed);
       }
-      m.updateNameTag(camera, this.talk || far > 26 ? 0 : far, camera.aspect);
+      if (far < 26 && t - o.lookAt > 0.22) {
+        o.lookAt = t;
+        o.free = this.sight(p.x, p.y + 1.75, p.z);
+      }
+      m.updateNameTag(camera, this.talk || far > 26 ? 0 : far, camera.aspect, t, o.free);
       o.mark.visible = !this.talk && this.jobs.has(o.who.id) && far > 1.6 && far < 70;
       o.mark.material.opacity = Math.min(1, (74 - far) / 12);
-      o.mark.center.y = LIFT - 0.06 * Math.sin(t * 2.4 + o.seed);
+      o.mark.center.y = LIFT + OVER * (m.plate?.shown ?? 0) - 0.06 * Math.sin(t * 2.4 + o.seed);
     }
   }
   /** Für die Namensstaffelung zusammen mit den Spielern */
@@ -187,7 +199,7 @@ export class HubPeople {
       .then(() => {
         if (this.gone) return;
         const m = (o.model = new CharacterModel(kind, 1, o.seed, o.who.look));
-        m.setNameTag(o.who.name, o.who.color);
+        m.setNameTag({ name: o.who.name, color: o.who.color, sub: o.who.job });
         this.group.add(m.root);
       })
       .catch(() => {
@@ -200,6 +212,7 @@ export class HubPeople {
     this.gone = true;
     for (const o of this.list) {
       o.model?.dispose();
+      unpin(o.mark);
       o.mark.material.map?.dispose();
       o.mark.material.dispose();
     }

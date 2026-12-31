@@ -2,20 +2,12 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
 import { badgeOf, CARD_BY_ID, CARDS, PERSON, personOf, rungOf, TITLE_BY_ID, type Badge, type CardArt } from '@strike/shared';
 import { assetUrl } from '../game/render/assets';
 import { useFile } from '../dossier';
+import { levelTint } from '../levelLook';
 import { useSettings } from '../settings';
 import { useAccount } from './account';
 import { mySide, myFace } from './side';
 
-/** Farbe einer Stufe: alle paar Stufen ein neuer Ton, damit man sie auch aus dem Augenwinkel erkennt */
-const TINTS: readonly [number, string][] = [
-  [1, '#9fb2c4'],
-  [10, '#5fd6a4'],
-  [25, '#4fb7ff'],
-  [50, '#b98cff'],
-  [75, '#ffc04a'],
-  [100, '#ff5a48'],
-];
-export const levelTint = (lv: number) => TINTS.filter((t) => lv >= t[0]).at(-1)![1];
+export { levelTint };
 
 /** Stufenplakette: abgeschrägtes Schild wie im Logo; `share` füllt den Rand bis zur nächsten Stufe */
 export function LevelBadge({ lv, share, size = 22, title }: { lv: number; share?: number; size?: number; title?: string }) {
