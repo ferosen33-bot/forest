@@ -170,6 +170,12 @@ const SOUNDS: [game: string, title: string, author: string, url: string][] = [
   ['Stirnvögel und Papageien (Terrarium)', 'saz_green_oropendola.wav (+1)', 'soundbytez', 'https://freesound.org/s/100039/'],
 ];
 
+const SKY: typeof WEAPONS = [
+  ['Milchstraße', 'Deep Star Maps 2020', 'NASA/Goddard Space Flight Center Scientific Visualization Studio, Ernie Wright; Gaia DR2: Gaia team/ESA', 'https://science.nasa.gov/svs/deep-star-maps-2020/'],
+  ['Mond', 'CGI Moon Kit', 'NASA/Goddard Space Flight Center Scientific Visualization Studio, Ernie Wright; Lunar Reconnaissance Orbiter', 'https://science.nasa.gov/svs/cgi-moon-kit/'],
+  ['Sterne', 'Bright Star Catalogue, 5. Ausgabe', 'Dorrit Hoffleit, Wayne H. Warren Jr. (Yale University Observatory)', 'http://tdc-www.harvard.edu/catalogs/bsc5.html'],
+];
+
 const MOTIONS: typeof WEAPONS = [
   ['Laufen, Seitschritt, Stand, Hüpfer, Zombie-Gänge (CC BY 4.0)', '100STYLE Dataset', 'Ian Mason, Sebastian Starke, Taku Komura', 'https://zenodo.org/record/8127870'],
   ['Laufsprung, Zombie-Schläge (CC BY 3.0)', 'Open Motion Project', 'ACCAD / The Ohio State University', 'https://accad.osu.edu/research/motion-lab/mocap-system-and-data'],
@@ -269,6 +275,9 @@ export function CreditsScreen({ nav }: { nav: Nav }) {
           Loyalty Freak Music haben ihre Musik der Allgemeinheit geschenkt (CC0 1.0). Geändert: gekürzt, ein- und ausgeblendet, Lautheit angeglichen.
         </p>
         <CreditTable rows={MUSIC} />
+        <h3>Nachthimmel der Insel – NASA und Yale</h3>
+        <p className="hint">Geändert: verkleinert, Helligkeit angepasst, Mond auf seine Vorderseite umgerechnet. Die NASA steht in keiner Verbindung zu diesem Projekt.</p>
+        <CreditTable rows={SKY} />
         <h3>Schriften – SIL Open Font License 1.1</h3>
         <ul>
           <li>„Chakra Petch“ – The Chakra Petch Project Authors (Cadson Demak), eingebunden über das npm-Paket @fontsource/chakra-petch</li>

@@ -34,6 +34,8 @@ export interface GiData {
   d: [Float32Array, Float32Array, Float32Array][];
 }
 
+/** Erhöhen, wenn sich die Anteile des Tageslichts ändern (day.ts) */
+const DAY_LIGHT = 1;
 const LOG_K = 48;
 
 /** Kennung von Geometrie, Lampen und Himmelslicht, aus denen das Licht berechnet wurde */
@@ -59,6 +61,8 @@ export function giHash(map: MapDef): number {
     add(d.pos.x), add(d.pos.y), add(d.pos.z), add(d.yaw ?? 0), add(d.color ?? 0);
     if (d.size) add(d.size.x), add(d.size.y), add(d.size.z);
   }
+  // Insel: Licht in Anteilen für den ganzen Tag (day.ts); zählt deren Rechenweg mit
+  if (map.hub) add(DAY_LIGHT);
   const L = lightSetup(map);
   add(L.sunIntensity), add(L.envIntensity), add(L.hemiIntensity), add(L.giSky);
   return h >>> 0;
@@ -77,12 +81,14 @@ export function giSize(map: MapDef): { nx: number; ny: number; nz: number; min: 
 /** Dateiform: Bytes als Text in JSON (`bytes.ts`) – lädt überall, auch dort, wo nur Textdateien ausgeliefert werden (Artefakt) */
 export interface GiFile {
   data: string;
+  /** Tageslicht in Anteilen (day.ts); `data` ist dann der freie Himmel */
+  parts?: Record<string, string>;
   /** feines Licht auf den Flächen (tiles.ts): Tabelle, Bild mit allen Kacheln (JPEG) und Kennung der Map dazu */
   tiles?: string;
   light?: string;
   lit?: number;
 }
-export const fromFile = (f: GiFile): Uint8Array => fromText(f.data);
+export const fromFile = (f: Pick<GiFile, 'data'>): Uint8Array => fromText(f.data);
 
 /** Kopf (JSON) + verkettete, gepackte Ebenen mit je einem Byte pro Messpunkt */
 export function encodeGi(g: GiData): Uint8Array {
@@ -115,28 +121,32 @@ export function encodeGi(g: GiData): Uint8Array {
   return out;
 }
 
-export function decodeGi(buf: Uint8Array): GiData {
+/** Entpackte Datei: je Punkt ein Byte und Ebene (3 Farben, dann 3 Achsen × 3 Farben), `lut` = Einstrahlung je Farbbyte */
+export interface GiPlanes extends Pick<GiData, 'nx' | 'ny' | 'nz' | 'min' | 'hash' | 'valid'> {
+  planes: Uint8Array;
+  lut: Float32Array;
+}
+export function decodePlanes(buf: Uint8Array): GiPlanes {
   const hl = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(0, true);
   if (hl > 4096) throw new Error('kein Lichtvolumen');
   const h = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))) as { v: number; nx: number; ny: number; nz: number; min: [number, number, number]; hash: number; top: number };
   if (h.v !== GI_VERSION) throw new Error(`Lichtvolumen Version ${h.v}, erwartet ${GI_VERSION}`);
   const n = h.nx * h.ny * h.nz;
-  const planes = unzlibSync(buf.subarray(4 + hl));
-  if (planes.length !== n * 13) throw new Error('Lichtvolumen unvollständig');
-  let o = 0;
-  const get = (): Uint8Array => {
-    const p = planes.subarray(o, o + n);
-    o += n;
-    let last = 0;
-    for (let i = 0; i < n; i++) p[i] = last = (last + p[i]) & 255;
-    return p;
-  };
-  const valid = get().slice();
+  const all = unzlibSync(buf.subarray(4 + hl));
+  if (all.length !== n * 13) throw new Error('Lichtvolumen unvollständig');
+  for (let k = 0; k < 13; k++) for (let i = k * n, last = 0, end = i + n; i < end; i++) all[i] = last = (last + all[i]) & 255;
   const L = Math.log2(1 + h.top * LOG_K);
   const lut = Float32Array.from({ length: 256 }, (_, i) => (2 ** ((i / 255) * L) - 1) / LOG_K);
-  const e = [0, 1, 2].map(() => Float32Array.from(get(), (v) => lut[v])) as GiData['e'];
-  const d = [0, 1, 2].map(() => [0, 1, 2].map(() => Float32Array.from(get(), (v) => (v - 128) / 127))) as GiData['d'];
-  return { nx: h.nx, ny: h.ny, nz: h.nz, min: h.min, hash: h.hash, valid, e, d };
+  return { nx: h.nx, ny: h.ny, nz: h.nz, min: h.min, hash: h.hash, valid: all.slice(0, n), planes: all.subarray(n), lut };
+}
+
+export function decodeGi(buf: Uint8Array): GiData {
+  const { planes, lut, ...g } = decodePlanes(buf),
+    n = g.nx * g.ny * g.nz,
+    at = (k: number) => planes.subarray(k * n, (k + 1) * n);
+  const e = [0, 1, 2].map((c) => Float32Array.from(at(c), (v) => lut[v])) as GiData['e'];
+  const d = [0, 1, 2].map((a) => [0, 1, 2].map((c) => Float32Array.from(at(3 + a * 3 + c), (v) => (v - 128) / 127))) as GiData['d'];
+  return { ...g, e, d };
 }
 
 /**

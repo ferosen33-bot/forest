@@ -57,6 +57,11 @@ export class ShadowCache {
     });
   }
 
+  /** Die Sonne ist weitergewandert: beim nächsten Bild auch die festen Teile neu zeichnen */
+  refresh() {
+    this.dirty = true;
+  }
+
   get fixedCount() {
     return this.fixed.length;
   }

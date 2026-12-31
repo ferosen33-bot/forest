@@ -24,7 +24,8 @@ describe('Lichtvolumen', () => {
       g = load(id);
     expect(g.hash).toBe(giHash(map));
     expect({ nx: g.nx, ny: g.ny, nz: g.nz, min: g.min }).toEqual(giSize(map));
-    expect(statSync(file(id)).size).toBeLessThan(1.8e6);
+    // Die Insel trägt das Licht des ganzen Tages in sieben Anteilen (gi/day.ts)
+    expect(statSync(file(id)).size).toBeLessThan(map.hub ? 11e6 : 1.8e6);
   });
 
   it('kein freier Messpunkt ist schwarz, ungültig oder überstrahlt', () => {

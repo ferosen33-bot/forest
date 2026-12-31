@@ -259,7 +259,7 @@ export async function bakeTiles(id: string, pool: Worker[]): Promise<void> {
   const json = JSON.parse(readFileSync(file, 'utf8')) as GiFile;
   const g = decodeGi(fromFile(json)), map = getMap(id);
   if (g.hash !== giHash(map)) throw new Error(`${id}: Lichtvolumen veraltet, zuerst tools/gi/bake.ts`);
-  const s = buildScene(map), planes = planesOf(s);
+  const s = buildScene(map, map.hub && 'sky'), planes = planesOf(s);
   const done: Baked[] = new Array(planes.length);
   // große Ebenen zuerst
   const size = (P: Plane) => P.rects.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0);
@@ -342,7 +342,7 @@ if (isMainThread && process.argv[1]?.endsWith('tiles.ts')) {
   parentPort!.on('message', (m: { id: string; plane: number }) => {
     try {
       if (m.id !== id) {
-        s = buildScene(getMap(m.id));
+        s = buildScene(getMap(m.id), getMap(m.id).hub && 'sky');
         tr = new Tracer(s);
         g = decodeGi(fromFile(JSON.parse(readFileSync(`${ROOT}gi/${m.id}.json`, 'utf8')) as GiFile));
         planes = planesOf(s);

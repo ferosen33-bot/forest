@@ -164,7 +164,7 @@ ${HAZE_GLSL}
 uniform float uT, uReflOn;
 uniform sampler2D tWave, tShore, tRefl;
 uniform vec4 uShore; // x, z, 1/span
-uniform vec3 uSun, uSunCol, uDeep, uShallow, uSand;
+uniform vec3 uSun, uSunCol, uDeep, uShallow, uSand, uDay, uFoam;
 varying vec3 vW;
 uniform mat4 uReflM;
 #define PI 3.14159265
@@ -219,6 +219,7 @@ void main() {
   vec3 floorCol = uSand * (0.8 + 0.35 * smoothstep(0.35, 1.0, c.b * 0.5 + e.b * 0.5 + 0.5));
   body = mix(mix(uShallow * 0.55, body, smoothstep(0.7, 2.9, depth)), floorCol, clear);
   body = mix(body, uShallow * 0.42, 0.35 * exp(-shore * 0.5) * step(2.9, depth));
+  body *= uDay;
 
   vec3 col = mix(body, refl, F);
 
@@ -239,8 +240,7 @@ void main() {
   float foam = clamp(wall * smoothstep(-0.25, 0.55, fz) + max(crest * smoothstep(-0.2, 0.7, fz + 0.25), edge) * 0.95, 0.0, 1.0);
   float cap = smoothstep(1.55, 2.1, a.b + b.b * 0.8 + c.b * 0.5) * smoothstep(12.0, 16.0, shore) * exp(-dist * 0.006);
   foam = max(foam, cap * 0.5 * smoothstep(0.0, 0.5, fz + 0.2));
-  vec3 white = uSkyTop * 0.32 + uSunCol * 0.09 + 0.2;
-  col = mix(col, white, foam);
+  col = mix(col, uFoam, foam);
 
   // Dunst: in jeder Richtung genau die Himmelsfarbe über dem Horizont
   col = haze(col, toEye, dist);
@@ -275,7 +275,10 @@ export class Sea {
         tRefl: { value: null },
         uReflOn: { value: 0 },
         uSun: { value: o.sun.clone().normalize() },
-        uSunCol: { value: o.sunCol },
+        uSunCol: { value: o.sunCol.clone() },
+        // Tageslicht im Wasser (1 = wie auf den Farben unten gemalt) und beschienener Schaum
+        uDay: { value: C(0xffffff) },
+        uFoam: { value: o.haze.uSkyTop.value.clone().multiplyScalar(0.32).add(o.sunCol.clone().multiplyScalar(0.09)).addScalar(0.2) },
         uDeep: { value: C(0x0a3340) },
         uShallow: { value: C(0x2fa79f) },
         uSand: { value: C(0xb59a72) },
@@ -297,6 +300,16 @@ export class Sea {
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.name = 'sea';
     this.mesh.position.set((map.bounds.min.x + map.bounds.max.x) / 2, y, (map.bounds.min.z + map.bounds.max.z) / 2);
+  }
+
+  /** Licht der Uhrzeit: Richtung des Glitzerns, Farbe von Sonne oder Mond, Einstrahlung des Himmels */
+  setDaylight(glint: readonly number[], sun: THREE.Color, amb: THREE.Color, down: number) {
+    const u = this.mat.uniforms;
+    (u.uSun.value as THREE.Vector3).set(glint[0], glint[1], glint[2]);
+    (u.uSunCol.value as THREE.Color).copy(sun);
+    const all = (u.uFoam.value as THREE.Color).copy(sun).multiplyScalar(down).add(amb);
+    (u.uDay.value as THREE.Color).copy(all).multiplyScalar(0.3);
+    all.multiplyScalar(0.25);
   }
 
   setReflection(t: THREE.Texture | null) {

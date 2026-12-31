@@ -117,8 +117,20 @@ Jedes HDRI liegt in zwei Fassungen in `public/assets/sky/`:
 | training | Autumn Field (Pure Sky) | Jarod Guest, Sergej Majboroda |
 | outbreak | Belfast Sunset (Pure Sky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
 | garden (TERRARIUM) | Sunflowers (Pure Sky) | Jarod Guest, Sergej Majboroda |
-| harbor (Basis SIGNAL BAY) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest |
 | ruins | Overcast Soil (Pure Sky) | Jarod Guest, Sergej Majboroda |
+
+## Nachthimmel der Insel – NASA und Yale
+
+Der Himmel über SIGNAL BAY ist gerechnet (Tag, Dämmerung, Wolken: `render/island/`). Sterne, Milchstraße und Mond stammen aus
+Aufnahmen und Messungen, aufbereitet mit `tools/assets/prepare_island_sky.py`:
+
+| Teil | Quelle | Urheber |
+|---|---|---|
+| Milchstraße (`milkyway.jpg`) | Deep Star Maps 2020, https://science.nasa.gov/svs/deep-star-maps-2020/ | NASA/Goddard Space Flight Center Scientific Visualization Studio, Ernie Wright (USRA); Gaia DR2: Gaia team/ESA |
+| Mond (`moon.jpg`) | CGI Moon Kit, https://science.nasa.gov/svs/cgi-moon-kit/ | NASA/Goddard Space Flight Center Scientific Visualization Studio, Ernie Wright (USRA); Daten der Kamera- und Höhenmesser-Teams des Lunar Reconnaissance Orbiter |
+| Sterne (`stars.json`) | Bright Star Catalogue, 5. Ausgabe, http://tdc-www.harvard.edu/catalogs/bsc5.html | Dorrit Hoffleit, Wayne H. Warren Jr. (Yale University Observatory) |
+
+Geändert: verkleinert, Helligkeit angepasst, der Mond auf seine Vorderseite umgerechnet. Die NASA steht in keiner Verbindung zu diesem Projekt.
 
 ## Waffenmodelle – Sketchfab-Autoren (CC BY 4.0)
 

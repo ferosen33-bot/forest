@@ -57,6 +57,14 @@ export class RenderSystem {
     this.gradeFx?.set(g);
   }
   private bloom: BloomEffect | null = null;
+  private bloomAt = { threshold: 0.82, smoothing: 0.2 };
+  /** Ab welcher Helligkeit etwas überstrahlt: unter hellem Himmel später und weicher */
+  setBloom(threshold: number, smoothing: number) {
+    this.bloomAt = { threshold, smoothing };
+    if (!this.bloom) return;
+    this.bloom.luminanceMaterial.threshold = threshold;
+    this.bloom.luminanceMaterial.smoothing = smoothing;
+  }
   private rays: RaysEffect | null = null;
   private raysDef: RaysDef | null = null;
   private sunDir: THREE.Vector3 | null = null;
@@ -211,7 +219,7 @@ export class RenderSystem {
     const effects: Effect[] = [];
     this.bloom = null;
     if (s.bloom) {
-      this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7 });
+      this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: this.bloomAt.threshold, luminanceSmoothing: this.bloomAt.smoothing, mipmapBlur: true, radius: 0.7 });
       effects.push(this.bloom);
     }
     this.rays = s.effects === 'high' ? new RaysEffect(depthCopy.texture) : null;

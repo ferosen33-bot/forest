@@ -46,7 +46,7 @@ import { setupDrift } from './drift';
 import { snowPile } from './snow';
 import { PlanarReflection, dominantFloorY } from './reflection';
 import { harborWater, Sea, hazeUniforms, type HazeUniforms } from './sea';
-import { buildBay } from './bay';
+import { buildBay, type Bay } from './bay';
 import { HubScene } from './hubScene';
 import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
@@ -56,7 +56,7 @@ import type { PanePlane } from './glass';
 import { buildDecals } from './decals';
 import { hedgeGeometry, hedgeMaterial, leafMaterial } from './hedge';
 import { planFlora } from './flora';
-import { AMBIENT_TIME, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
+import { AMBIENT_TIME, BIRD_LIGHT, buildBirds, buildSteam, planAmbient, type AmbientPlan } from './ambient';
 import { buildHeli } from './vehicles';
 import { Snowstorm } from './snowstorm';
 import { ZeEventFx } from './zeEvents';
@@ -727,12 +727,65 @@ export class MapRenderer {
     this.hazeU.uSkyOn.value = 1;
   }
 
-  /** Gerechneter Sturmhimmel (stormSky.ts): Rundumbild für die Spiegelung in der See */
-  setPanorama(rt: THREE.WebGLRenderTarget) {
-    this.disposables.push(rt);
+  /** Gerechneter Himmel (stormSky.ts, islandSky.ts): Rundumbild für die Spiegelung in der See */
+  setPanorama(t: THREE.Texture) {
     if (!this.hazeU) return;
-    this.hazeU.tSky.value = rt.texture;
+    this.hazeU.tSky.value = t;
     this.hazeU.uSkyOn.value = 1;
+  }
+
+  /** Gehört zur Map und wird mit ihr freigegeben */
+  keep(d: { dispose(): void }) {
+    this.disposables.push(d);
+  }
+
+  /** Licht wandert über den Tag (nur Insel): Sonne oder Mond steht neu, die Schatten der festen Teile entstehen neu */
+  turnSun(d: readonly number[]) {
+    this.sunDirection.set(d[0], d[1], d[2]);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 120);
+    this.shadowCache?.refresh();
+  }
+
+  private bay: Bay | null = null;
+  private lampK = 1;
+  /** Leuchtendes, das tagsüber aus ist: Material, volle Stärke, Rest am Tag */
+  private lampMats: { m: THREE.Material; full: THREE.Color | number; day: number }[] | null = null;
+
+  /** Einstrahlung von Sonne oder Mond (`sun`) und Himmel (`amb`), Lampen 0 … 1, `glint` wohin Sonne oder Mond wirklich stehen */
+  setDaylight(o: { sun: THREE.Color; amb: THREE.Color; lamps: number; glint: readonly number[]; light: readonly number[]; hour: number }) {
+    this.sea?.setDaylight(o.glint, o.sun, o.amb, Math.max(0.1, o.light[1]));
+    // nach Mitternacht gehen in der Stadt die Lichter aus, am Abend sind die meisten zu Hause
+    const h = o.hour < 12 ? o.hour + 24 : o.hour,
+      late = o.lamps * (1 - 0.75 * THREE.MathUtils.smoothstep(h, 23.5, 27));
+    this.bay?.setDaylight(o.light, o.sun, o.amb, 0.12 + 0.4 * o.lamps, late);
+    const lit = 0.3 * Math.max(0.1, o.light[1]);
+    BIRD_LIGHT.value.set(Math.min(1, 0.04 + 0.5 * o.amb.r + lit * o.sun.r), Math.min(1, 0.04 + 0.5 * o.amb.g + lit * o.sun.g), Math.min(1, 0.05 + 0.5 * o.amb.b + lit * o.sun.b), 1 - o.lamps);
+    if (Math.abs(o.lamps - this.lampK) < 0.002 && this.lampMats) return;
+    this.lampK = o.lamps;
+    this.dimLamps();
+  }
+
+  private dimLamps() {
+    const k = this.lampK;
+    for (const p of this.pointLights) p.intensity = (p.userData.full as number) * (this.gi ? LAMP_REST : 1) * k;
+    for (const o of this.powered) o.visible = k > 0.01;
+    if (!this.lampMats) {
+      const DAY: Record<string, number> = { facadeLit: 0.4, nightGlow: 0, 'place:glow': 0.5, 'place:innen': 0.6, 'place:lit': 0.5 };
+      const seen = new Set<THREE.Material>();
+      this.group.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (!m || Array.isArray(m) || seen.has(m)) return;
+        seen.add(m);
+        if (m.name in DAY && m instanceof THREE.MeshBasicMaterial) (this.lampMats ??= []).push({ m, full: m.color.clone(), day: DAY[m.name] });
+        else if (o.name === 'lampLeds') (this.lampMats ??= []).push({ m, full: (m as THREE.MeshStandardMaterial).emissiveIntensity, day: 0.02 });
+      });
+      this.lampMats ??= [];
+    }
+    for (const { m, full, day } of this.lampMats) {
+      const f = day + (1 - day) * k;
+      if (typeof full === 'number') (m as THREE.MeshStandardMaterial).emissiveIntensity = full * f;
+      else (m as THREE.MeshBasicMaterial).color.copy(full).multiplyScalar(f);
+    }
   }
 
   /** Bewegliches auf der Fluchtroute (Zombie Escape); null auf Maps ohne Ereignisse */
@@ -811,7 +864,17 @@ export class MapRenderer {
     this.buildLights();
     this.buildWeather();
     this.dressBare();
-    this.ready = Promise.all([this.attachProps(), this.plantTrees()]).then(() => this.dressBare());
+    this.ready = Promise.all([this.attachProps(), this.plantTrees()]).then(() => {
+      this.dressBare();
+      // nachgeladene Laternen gehören jetzt auch zu den Lampen
+      if (this.disposed || !this.lampMats) return;
+      const k = this.lampK;
+      this.lampK = 1;
+      this.dimLamps();
+      this.lampMats = null;
+      this.lampK = k;
+      this.dimLamps();
+    });
   }
 
   /** Teile ohne eigenes Bild bekommen eine echte Oberfläche (surfaceDetail.ts), fehlende Eckfarben werden weiß statt schwarz */
@@ -861,32 +924,11 @@ export class MapRenderer {
     const gi = this.gi;
     if (!gi || !q.count || this.probes) return;
     const maps = new ProbeMaps(renderer, planProbes(world, gi.data, q.count), q.size);
-    const pm = new THREE.PMREMGenerator(renderer),
-      sm = renderer.shadowMap,
-      auto = sm.autoUpdate;
+    const pm = new THREE.PMREMGenerator(renderer);
     try {
       for (let k = 0; k < maps.plan.probes.length; k++) {
-        const hidden: THREE.Object3D[] = [];
-        for (const c of scene.children) {
-          if (c === this.group || c.name === 'sky') continue;
-          c.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine) && hidden.push(o));
-        }
-        // Lichter bleiben an, sonst übersetzt three.js alle Shader neu
-        const layers = hidden.map((o) => o.layers.mask);
-        for (const o of hidden) o.layers.mask = 0;
-        for (const c of this.culled) c.showAll();
-        const wet = WET_RON.value;
-        WET_RON.value = 0;
         // Schatten der Sonne stimmen für alle sechs Seiten: nur einmal je Aufnahme
-        sm.autoUpdate = false;
-        sm.needsUpdate = k === 0;
-        try {
-          maps.capture(k, scene, pm, 400);
-        } finally {
-          hidden.forEach((o, i) => (o.layers.mask = layers[i]));
-          sm.autoUpdate = auto;
-          WET_RON.value = wet;
-        }
+        this.mapOnly(renderer, scene, k === 0, () => maps.capture(k, scene, pm, 400));
         await new Promise((r) => setTimeout(r));
         if (!alive() || this.disposed) return maps.dispose();
       }
@@ -896,6 +938,47 @@ export class MapRenderer {
       this.disposables.push(maps);
     } finally {
       pm.dispose();
+    }
+  }
+
+  private renewAt = 0;
+  private renewed = 0;
+  /**
+   * Insel: Das Licht ändert sich, also werden die Spiegelungen reihum erneuert, je Schritt eine Würfelseite.
+   * 0,4 s je Schritt: Eine Runde dauert etwa eine Minute, das ist eine halbe Inselstunde.
+   */
+  renewProbes(renderer: THREE.WebGLRenderer, scene: THREE.Scene, dt: number) {
+    const maps = this.probes;
+    if (!maps || (this.renewAt += dt) < 0.4) return;
+    this.renewAt = 0;
+    const n = maps.plan.probes.length * 7;
+    this.mapOnly(renderer, scene, false, () => maps.renew(Math.floor(this.renewed / 7) % maps.plan.probes.length, this.renewed % 7, scene, 400));
+    this.renewed = (this.renewed + 1) % n;
+  }
+
+  /** Nur die Map zeichnen, ohne Spieler, Waffen und Effekte */
+  private mapOnly(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadows: boolean, draw: () => void) {
+    const sm = renderer.shadowMap,
+      auto = sm.autoUpdate,
+      hidden: THREE.Object3D[] = [];
+    for (const c of scene.children) {
+      if (c === this.group || c.name === 'sky') continue;
+      c.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite || (o as THREE.Line).isLine) && hidden.push(o));
+    }
+    // Lichter bleiben an, sonst übersetzt three.js alle Shader neu
+    const layers = hidden.map((o) => o.layers.mask);
+    for (const o of hidden) o.layers.mask = 0;
+    for (const c of this.culled) c.showAll();
+    const wet = WET_RON.value;
+    WET_RON.value = 0;
+    sm.autoUpdate = false;
+    sm.needsUpdate = shadows;
+    try {
+      draw();
+    } finally {
+      hidden.forEach((o, i) => (o.layers.mask = layers[i]));
+      sm.autoUpdate = auto;
+      WET_RON.value = wet;
     }
   }
 
@@ -913,7 +996,7 @@ export class MapRenderer {
     if (v.tiles) this.group.traverse((o) => o.name === 'contactShadows' && (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uK.value = 0.35));
     this.group.remove(this.hemi);
     if (this.bounce) this.group.remove(this.bounce);
-    for (const p of this.pointLights) p.intensity *= LAMP_REST;
+    for (const p of this.pointLights) p.intensity = (p.userData.full as number) * LAMP_REST * this.lampK;
   }
 
   /** Kisten-Variante je Theme, deterministisch aus der Position */
@@ -1542,7 +1625,7 @@ export class MapRenderer {
     // Nacht: Lichtpfützen und Lichthöfe (1 Draw Call, siehe nightGlow.ts)
     // Tag-Maps: nur die Lichthöfe der Innenwand-Leuchten
     {
-      const glow = buildGlow(planGlow(this.map, f.plan, !!this.theme.night || !!this.theme.storm));
+      const glow = buildGlow(planGlow(this.map, f.plan, !!this.theme.night || !!this.theme.storm || !!this.map.hub));
       if (glow) {
         this.glowCount = (glow.geometry.index?.count ?? 0) / 6;
         this.group.add(glow);
@@ -2397,6 +2480,7 @@ export class MapRenderer {
       if (n < this.quality.maxLights) {
         const p = new THREE.PointLight(l.color, l.intensity * 2.2, l.distance, 1.6);
         p.position.set(l.pos.x, l.pos.y, l.pos.z);
+        p.userData.full = p.intensity;
         this.group.add(p);
         this.pointLights.push(p);
         n++;
@@ -2587,7 +2671,7 @@ export class MapRenderer {
     this.disposables.push(this.sea);
     const name = airshipLettering();
     this.disposables.push(name);
-    const bay = buildBay({ sea: level, sun: new THREE.Vector3(...L.sunDir), sunCol: lin(T.sunColor, L.sunIntensity), amb: lin(T.hemiSky, 0.42), haze: this.hazeU, detail: this.quality.decorDetail, screen: name });
+    const bay = this.bay = buildBay({ sea: level, sun: new THREE.Vector3(...L.sunDir), sunCol: lin(T.sunColor, L.sunIntensity), amb: lin(T.hemiSky, 0.42), haze: this.hazeU, detail: this.quality.decorDetail, screen: name });
     this.group.add(bay.group);
     this.disposables.push(bay);
     this.animated.push(bay.animate);
@@ -2601,6 +2685,10 @@ export class MapRenderer {
 
   dispose() {
     this.disposed = true;
+    // geteilte Materialien wieder auf volle Stärke
+    this.lampK = 1;
+    if (this.lampMats) this.dimLamps();
+    BIRD_LIGHT.value.set(1, 1, 1, 1);
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       // Prop-Geometrien sind geteilt (props.ts) – nur die Instanzpuffer freigeben

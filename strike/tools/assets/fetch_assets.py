@@ -107,6 +107,7 @@ HDRIS = {
     'outbreak': 'belfast_sunset_puresky',
     'ruins': 'overcast_soil_puresky',
     'garden': 'sunflowers_puresky',
+    # Insel: nur der Sonnenstand zählt noch (themes.ts), ihr Himmel ist gerechnet (render/island/); die Bilder nicht mit einchecken
     'harbor': 'kloppenheim_06_puresky',
 }
 # Azimut der Sonne (Bogenmaß): Himmel so gedreht, dass gut die Hälfte der Laufwege in der Sonne liegt

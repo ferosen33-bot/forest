@@ -6,6 +6,7 @@ import { installLightTiles, readLightTiles, TILE_PARS, useLightTiles, type Light
 import { installProbes, PROBE_APPLY, PROBE_PARS } from './probes';
 import type { ProbePlan } from './probePlan';
 import { FLASH_U } from '../stormFlash';
+import { DayParts, type DayMix } from './day';
 import { decodeGi, fromFile, GI_CELL, GI_CELL_Y, GI_SOLID_W, giEval, type GiData, type GiFile } from './format';
 
 /**
@@ -158,12 +159,14 @@ export class GiVolume extends THREE.Object3D {
   readonly resolution = new THREE.Vector3();
   readonly texture: THREE.Data3DTexture;
   /** übliche Helligkeit im Freien (oberes Fünftel der Punkte in Augenhöhe) */
-  readonly open: number;
+  open: number;
 
   constructor(
     readonly data: GiData,
     /** feines Licht auf Wänden und Böden, falls die Datei es enthält */
     readonly tiles: LightTiles | null = null,
+    /** Insel: Anteile, aus denen sich das Licht der Uhrzeit mischt (day.ts) */
+    readonly day: DayParts | null = null,
   ) {
     super();
     this.name = 'gi';
@@ -246,6 +249,42 @@ export class GiVolume extends THREE.Object3D {
     this.texture.needsUpdate = true;
   }
 
+  private at0 = 0;
+  /**
+   * Licht der Uhrzeit nachführen: `share` = Anteil des Rasters in diesem Bild, 1 = alles auf einmal (Laden, Zeitsprung).
+   * Geändert werden nur die neu gemischten Scheiben, auch auf der Grafikkarte.
+   */
+  setDay(m: DayMix, share: number, r: THREE.WebGLRenderer) {
+    const day = this.day;
+    if (!day) return;
+    const { nx, ny, nz } = this.data,
+      px = this.texture.image.data as Uint16Array,
+      half = THREE.DataUtils.toHalfFloat;
+    this.open = Math.max(1e-3, day.open(m));
+    const tex = (r.properties.get(this.texture) as { __webglTexture?: WebGLTexture }).__webglTexture;
+    if (share >= 1 || !tex) {
+      day.mix(m, 0, nz, px, half);
+      this.texture.needsUpdate = true;
+      return;
+    }
+    const z0 = this.at0,
+      z1 = Math.min(nz, z0 + Math.max(1, Math.ceil(nz * share)));
+    this.at0 = z1 >= nz ? 0 : z1;
+    day.mix(m, z0, z1, px, half);
+    const gl = r.getContext() as WebGL2RenderingContext,
+      layers = nz + 2,
+      l0 = z0 === 0 ? 0 : z0 + 1,
+      l1 = z1 === nz ? nz + 2 : z1 + 1,
+      one = nx * ny * 4;
+    r.state.activeTexture(gl.TEXTURE0);
+    r.state.bindTexture(gl.TEXTURE_3D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
+    for (let k = 0; k < 4; k++) gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, k * layers + l0, nx, ny, l1 - l0, gl.RGBA, gl.HALF_FLOAT, px.subarray((k * layers + l0) * one, (k * layers + l1) * one));
+    r.state.unbindTexture();
+  }
+
   /** Dasselbe Licht für eine zweite Szene (Waffe in der Hand) */
   share(): THREE.Object3D {
     const o = new THREE.Object3D();
@@ -315,9 +354,10 @@ export function loadGi(map: MapDef): Promise<GiVolume> {
   return track(
     file
       .then(async (f) => {
-        const g = decodeGi(fromFile(f));
+        const day = f.parts ? new DayParts(f) : null,
+          g = day?.data ?? decodeGi(fromFile(f));
         // fehlt das feine Licht oder ist es beschädigt, bleibt das Volumen allein
-        return new GiVolume(g, await readLightTiles(f, g).catch(() => null));
+        return new GiVolume(g, await readLightTiles(f, g).catch(() => null), day);
       }),
     path,
   );

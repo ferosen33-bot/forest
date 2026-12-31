@@ -9,6 +9,7 @@ import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { getMap, MAPS } from '../../packages/shared/src/index';
 import { encodeGi, GI_CELL, GI_CELL_Y, giHash, type GiData, type GiFile } from '../../apps/web/src/game/render/gi/format';
+import { DAY_PARTS, type DayPart } from '../../apps/web/src/game/render/gi/day';
 import { buildScene, ROOT, Tracer, type Scene } from './scene';
 import { bakeTiles, tilePool } from './tiles';
 
@@ -122,10 +123,10 @@ function pass(s: Scene, tr: Tracer, valid: Uint8Array, prev: Field, out: Field, 
       }
 }
 
-async function bake(id: string, pool: Worker[]): Promise<void> {
+async function bake(id: string, pool: Worker[], part?: DayPart): Promise<string> {
   const t0 = Date.now();
   const map = getMap(id);
-  const s = buildScene(map);
+  const s = buildScene(map, part);
   const n = s.nx * s.ny * s.nz;
   const tr = new Tracer(s);
   const valid = new Uint8Array(new SharedArrayBuffer(n));
@@ -147,7 +148,7 @@ async function bake(id: string, pool: Worker[]): Promise<void> {
               if (next >= s.ny) return res();
               const y = next++;
               w.once('message', (m: { error?: string }) => (m.error ? rej(new Error(m.error)) : step()));
-              w.postMessage({ id, valid, prev, out, y, first: p === 0, rays: PASS_RAYS[p] });
+              w.postMessage({ id, part, valid, prev, out, y, first: p === 0, rays: PASS_RAYS[p] });
             };
             step();
           }),
@@ -184,7 +185,8 @@ async function bake(id: string, pool: Worker[]): Promise<void> {
   const lum: number[] = [];
   for (let i = s.nx * s.nz; i < 2 * s.nx * s.nz; i++) if (valid[i]) lum.push(cur[i * 12] * 0.2126 + cur[i * 12 + 1] * 0.7152 + cur[i * 12 + 2] * 0.0722);
   lum.sort((a, b) => a - b);
-  const floor = lum[Math.floor(lum.length * 0.8)] * MIN_LIGHT;
+  // (bei Licht in Anteilen genügt sie im Himmelslicht)
+  const floor = part && part !== 'sky' ? 1e-4 : lum[Math.floor(lum.length * 0.8)] * MIN_LIGHT;
   let sum = 0, cnt = 0;
   for (let i = 0; i < n; i++)
     for (let c = 0; c < 3; c++) {
@@ -193,28 +195,38 @@ async function bake(id: string, pool: Worker[]): Promise<void> {
       if (e > 0) for (let a = 0; a < 3; a++) g.d[a][c][i] = cur[i * 12 + 3 + a * 3 + c] / e;
       if (valid[i]) (sum += e / 3), c || cnt++;
     }
-  mkdirSync(`${ROOT}gi`, { recursive: true });
   const buf = encodeGi(g);
-  writeFileSync(`${ROOT}gi/${id}.json`, JSON.stringify({ data: Buffer.from(buf).toString('base64') } satisfies GiFile));
-  console.log(`${id}: ${s.nx}×${s.ny}×${s.nz}, frei ${cnt}, Lampen ${s.lamps.length}, Quader ${s.box.length / 6}, Ø ${(sum / cnt).toFixed(2)}, ${(buf.length / 1024).toFixed(0)} kB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${id}${part ? ` ${part}` : ''}: ${s.nx}×${s.ny}×${s.nz}, frei ${cnt}, Lampen ${s.lamps.length}, Quader ${s.box.length / 6}, Ø ${(sum / cnt).toFixed(2)}, ${(buf.length / 1024).toFixed(0)} kB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return Buffer.from(buf).toString('base64');
 }
 
 if (isMainThread) {
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : MAPS.map((m) => m.id);
   const pool = Array.from({ length: Math.max(1, availableParallelism()) }, () => new Worker(new URL(import.meta.url), { workerData: 1, execArgv: ['--import', 'tsx'] }));
-  for (const id of ids) await bake(id, pool);
+  mkdirSync(`${ROOT}gi`, { recursive: true });
+  for (const id of ids) {
+    const f: GiFile = { data: '' };
+    if (getMap(id).hub) {
+      const all: Record<string, string> = {};
+      for (const p of DAY_PARTS) all[p] = await bake(id, pool, p);
+      const { sky, ...parts } = all;
+      Object.assign(f, { data: sky, parts });
+    } else f.data = await bake(id, pool);
+    writeFileSync(`${ROOT}gi/${id}.json`, JSON.stringify(f));
+  }
   await Promise.all(pool.map((w) => w.terminate()));
   const fine = tilePool();
   for (const id of ids) await bakeTiles(id, fine);
   await Promise.all(fine.map((w) => w.terminate()));
 } else if (workerData) {
   let id = '', s: Scene, tr: Tracer;
-  parentPort!.on('message', (m: { id: string; valid: Uint8Array; prev: Field; out: Field; y: number; first: boolean; rays: number }) => {
+  parentPort!.on('message', (m: { id: string; part?: DayPart; valid: Uint8Array; prev: Field; out: Field; y: number; first: boolean; rays: number }) => {
     try {
-      if (m.id !== id) {
-        s = buildScene(getMap(m.id));
+      const key = `${m.id}:${m.part}`;
+      if (key !== id) {
+        s = buildScene(getMap(m.id), m.part);
         tr = new Tracer(s);
-        id = m.id;
+        id = key;
       }
       pass(s, tr, m.valid, m.prev, m.out, m.y, m.y + 1, m.first, m.rays);
       parentPort!.postMessage({});

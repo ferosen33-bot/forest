@@ -161,6 +161,8 @@ export function planAmbient(map: MapDef, manholes: readonly [number, number, num
 // ------------------------------------------------------------------ Darstellung
 
 export const AMBIENT_TIME = { value: 0 };
+/** Licht auf den Vögeln; auf der Insel folgt es der Uhrzeit, nachts schlafen sie (alpha 0) */
+export const BIRD_LIGHT = { value: new THREE.Vector4(1, 1, 1, 1) };
 
 /** Farbe des Dampfs je Thema (nachts vom Neonlicht leicht violett angehaucht) */
 const STEAM_TINT: Record<ThemeId, [number, number, number]> = {
@@ -344,8 +346,9 @@ export function buildBirds(plan: AmbientPlan): THREE.Mesh | null {
     name: 'ambientBirds',
     side: THREE.DoubleSide,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uLight: { value: null } }]),
     vertexShader: /* glsl */ `
+      uniform vec4 uLight;
       attribute float wing;
       attribute vec3 center;
       attribute vec4 orbit;
@@ -361,7 +364,8 @@ export function buildBirds(plan: AmbientPlan): THREE.Mesh | null {
         // Flügelschlag mit Gleitphasen
         float flapOn = step(glide, 0.5 + 0.5 * sin(uTime * 0.45 + orbit.w * 1.3));
         float a = mix(0.08, 0.75 * sin(uTime * 9.0 + orbit.w * 4.0), flapOn);
-        vec3 lp = position * look.w;
+        // einer nach dem anderen sucht sich einen Schlafplatz
+        vec3 lp = position * look.w * step(fract(orbit.w * 7.3), uLight.a);
         float s = sign(position.x);
         float wv = wing * look.w * 0.5;
         lp.y += wv * sin(a);
@@ -378,7 +382,7 @@ export function buildBirds(plan: AmbientPlan): THREE.Mesh | null {
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         // Oberseite etwas heller als die Unterseite (Unterseite im eigenen Schatten)
-        vCol = look.rgb * (0.75 + 0.25 * clamp(lp.y * 4.0 + 0.5, 0.0, 1.0));
+        vCol = look.rgb * uLight.rgb * (0.75 + 0.25 * clamp(lp.y * 4.0 + 0.5, 0.0, 1.0));
         #include <fog_vertex>
       }
     `,
@@ -394,6 +398,7 @@ export function buildBirds(plan: AmbientPlan): THREE.Mesh | null {
     `,
   });
   m.uniforms.uTime = AMBIENT_TIME as THREE.IUniform<number>;
+  m.uniforms.uLight = BIRD_LIGHT;
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'ambient:birds';
   mesh.frustumCulled = false;

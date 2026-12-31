@@ -261,6 +261,7 @@ export class Viewmodel {
     this.camera.quaternion.copy(cam.quaternion);
     this.scene.environment = scene.environment;
     this.scene.environmentIntensity = scene.environmentIntensity;
+    this.key.color.copy(p.sun.color);
     this.key.target.position.set(0.05, -0.1, -SHADE * 0.75).applyQuaternion(cam.quaternion).add(cam.position);
     this.key.position.copy(this.key.target.position).addScaledVector(p.dir, 1 + SHADE);
   }

@@ -1,4 +1,5 @@
 import { isNight, islandHour, type Vec3 } from '@strike/shared';
+import { islandClock } from '../islandClock';
 import { getBuffer } from '../render/download';
 import { PIECES, type Piece, type PieceId } from './musicManifest.gen';
 
@@ -260,7 +261,7 @@ export class MusicDesk {
       this.title ??= new Reel(ctx, this.bus, 'neon', 0, 1.5, true, () => {});
       return this.tell();
     }
-    const now = Date.now(),
+    const now = islandClock.now(),
       prog: ProgramId = isNight(islandHour(now)) ? 'night' : 'day';
     if (this.radio && this.radio.prog !== prog) this.radio = (this.radio.reel.stop(5), null);
     this.radio = this.follow(this.radio?.reel ?? null, prog, now, this.radioGain, (reel) => ({ prog, reel }));

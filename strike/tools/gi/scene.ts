@@ -10,6 +10,7 @@ import { hasPhotoSky, lightSetup, skyKey, themeFor } from '../../apps/web/src/ga
 import { isWall, planWall, WALL_SKINS } from '../../apps/web/src/game/render/walls';
 import { SolidIndex } from '../../apps/web/src/game/render/bevel';
 import { giSize } from '../../apps/web/src/game/render/gi/format';
+import { partSun, type DayPart } from '../../apps/web/src/game/render/gi/day';
 
 export const ROOT = fileURLToPath(new URL('../../apps/web/public/assets/', import.meta.url));
 /** Rückwurf stärker als die (dunkel fotografierten) Texturen: Putz und Sandstein werfen in Wirklichkeit gut die Hälfte zurück */
@@ -67,9 +68,11 @@ const pale = (hex: number): [number, number, number] => {
 };
 const mul = (a: readonly number[], k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
 
-export function buildScene(map: MapDef): Scene {
+/** `part`: nur dieser Anteil des Tageslichts, Himmel und Sonne in Weiß und Stärke 1 (gi/day.ts) */
+export function buildScene(map: MapDef, part?: DayPart): Scene {
   const T = themeFor(map),
-    L = lightSetup(map);
+    L = lightSetup(map),
+    dark = !!T.night || part === 'lamps';
   const box: number[] = [],
     alb: number[] = [],
     emi: number[] = [],
@@ -106,7 +109,7 @@ export function buildScene(map: MapDef): Scene {
       add(mn, mx, r.mat);
     }
   }
-  const lamps: Lamp[] = map.lights.map((l) => ({ x: l.pos.x, y: l.pos.y, z: l.pos.z, rgb: mul(T.night ? lin(l.color) : pale(l.color), l.intensity * LAMP_SHARE), dist: l.distance, decay: 1.6 }));
+  const lamps: Lamp[] = map.lights.map((l) => ({ x: l.pos.x, y: l.pos.y, z: l.pos.z, rgb: mul(dark ? lin(l.color) : pale(l.color), l.intensity * LAMP_SHARE), dist: l.distance, decay: 1.6 }));
   const plan = facadePlan(map);
   const at = (c: readonly number[], n: [number, number, number], off: number, rgb: [number, number, number], dist: number): Lamp => ({ x: c[0] + n[0] * off, y: c[1] + n[1] * off, z: c[2] + n[2] * off, rgb, dist, decay: 1.6, n });
   // Wandleuchten in Hallen und Unterführungen
@@ -116,7 +119,7 @@ export function buildScene(map: MapDef): Scene {
     for (const s of [1, -1]) lamps.push(at(h.c, mul(n, s), 0.3, mul(h.color, 9), 9));
   }
   // Deckenleuchten der Innenräume: strahlen nach unten
-  for (const c of planDressing(map).ceilings) for (const p of c.panels) lamps.push({ x: p.c[0], y: p.c[1] - 0.12, z: p.c[2], rgb: mul(lin(PANEL_COLOR[map.theme]), T.night ? 2.2 : 2), dist: 11, decay: 1.6, n: [0, -1, 0] });
+  for (const c of planDressing(map).ceilings) for (const p of c.panels) lamps.push({ x: p.c[0], y: p.c[1] - 0.12, z: p.c[2], rgb: mul(lin(PANEL_COLOR[map.theme]), dark ? 2.2 : 2), dist: 11, decay: 1.6, n: [0, -1, 0] });
   // Leuchtstreifen an Wänden: alle zwei Meter ein Punkt
   for (const d of map.decor) {
     if (d.kind !== 'light_strip') continue;
@@ -132,7 +135,7 @@ export function buildScene(map: MapDef): Scene {
     }
   }
   for (const d of map.decor) for (const l of placeLamps(d)) lamps.push({ x: l.p[0], y: l.p[1], z: l.p[2], rgb: mul(lin(l.color), l.k), dist: l.dist, decay: 1.6, ...(l.n && { n: l.n }) });
-  if (T.night) {
+  if (dark) {
     const tint = [0xff2fa0, 0x29e6ff, 0xffb02e, 0x7cff6b];
     for (const s of plan.signs) if (s.lit) lamps.push(at(s.c, s.n, 0.35, mul(lin(tint[s.cell % 4]), 3.2), 12));
     for (const d of map.decor) {
@@ -153,7 +156,8 @@ export function buildScene(map: MapDef): Scene {
   const w = 64,
     h = 32;
   const px = new Float32Array(w * h * 3);
-  if (hasPhotoSky(skyKey(map))) {
+  if (part) px.fill(part === 'sky' ? 1 / Math.PI : 0);
+  else if (hasPhotoSky(skyKey(map))) {
     const j = JSON.parse(readFileSync(`${ROOT}sky/${skyKey(map)}_env.json`, 'utf8')) as { width: number; height: number; data: string };
     const raw = Buffer.from(j.data, 'base64');
     const fx = j.width / w,
@@ -176,9 +180,9 @@ export function buildScene(map: MapDef): Scene {
   }
   const b = map.bounds;
   return {
-    flat: Uint8Array.from(flat), box: new Float32Array(box), alb: new Float32Array(alb), emi: new Float32Array(emi), lamps, sky: { w, h, px },
-    sun: { dir: L.sunDir, e: mul(lin(T.sunColor), L.sunIntensity) },
-    hemi: { up: mul(lin(T.hemiSky), L.hemiIntensity / Math.PI), down: mul(lin(T.hemiGround), L.hemiIntensity / Math.PI) },
+    flat: Uint8Array.from(flat), box: new Float32Array(box), alb: new Float32Array(alb), emi: new Float32Array(part && part !== 'lamps' ? emi.map(() => 0) : emi), lamps: part && part !== 'lamps' ? [] : lamps, sky: { w, h, px },
+    sun: part ? { dir: partSun(part) ?? [0, 1, 0], e: partSun(part) ? [1, 1, 1] : [0, 0, 0] } : { dir: L.sunDir, e: mul(lin(T.sunColor), L.sunIntensity) },
+    hemi: part ? { up: [0, 0, 0], down: [0, 0, 0] } : { up: mul(lin(T.hemiSky), L.hemiIntensity / Math.PI), down: mul(lin(T.hemiGround), L.hemiIntensity / Math.PI) },
     ground: mul(lin(T.ground), 0.6), bounds: [b.min.x, b.min.z, b.max.x, b.max.z], ...giSize(map),
   };
 }

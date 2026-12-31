@@ -79,7 +79,7 @@ void main() {
 const FRAG = /* glsl */ `
 ${HAZE_GLSL}
 uniform vec3 uSun, uSunCol, uAmb;
-uniform float uT, uAlpha;
+uniform float uT, uAlpha, uGlow, uLate;
 varying vec3 vW, vN, vC;
 varying vec2 vUv2;
 varying vec2 vInfo;
@@ -92,7 +92,7 @@ void main() {
   vec3 alb = vC;
   vec3 glow = vec3(0.0);
   float kind = vInfo.x;
-  if (kind > 2.5) glow = vC * 3.2, alb = vec3(0.0);
+  if (kind > 2.5) glow = vC * 3.2 * uGlow, alb = vec3(0.0);
   float glass = 0.0;
   if (kind > 0.5 && kind < 2.5 && vUv2.x > 0.0) {
     bool office = kind < 1.5;
@@ -106,12 +106,14 @@ void main() {
     float win = mix((hi.x - lo.x) * (hi.y - lo.y), in2.x * in2.y, near);
     // Lichter: je Raum einige Achsen breit, dazu wenige ganze Geschosse
     float room = h1(vec2(floor(id.x / 3.0), id.y) + vInfo.y * 57.0), floorOn = step(0.93, h1(vec2(id.y, vInfo.y * 91.0)));
-    float lit = max(step(office ? 0.86 : 0.74, room), office ? floorOn : 0.0);
-    lit = mix(office ? 0.2 : 0.26, lit, near);
+    // abends gehen nach und nach mehr Lichter an, spät in der Nacht die meisten wieder aus
+    float dark = 1.0 - (office ? 0.14 + uLate * 0.2 : 0.26 + uLate * 0.36);
+    float lit = max(step(dark, room), office ? floorOn : 0.0);
+    lit = mix(1.0 - dark, lit, near);
     vec3 lamp = mix(vec3(1.0, 0.68, 0.36), vec3(0.86, 0.92, 1.0), step(0.8, h1(vec2(floor(id.x / 3.0) + 9.0, id.y) + vInfo.y)));
     glass = win;
     alb = mix(alb, alb * vec3(0.1, 0.13, 0.17), win);
-    glow += lamp * win * lit * (0.3 + 0.5 * h1(id + 7.0)) * 0.9;
+    glow += lamp * win * lit * (0.3 + 0.5 * h1(id + 7.0)) * 0.9 * uGlow;
   }
   vec3 col = alb * (uAmb * (0.62 + 0.38 * n.y) + uSunCol * nl / 3.14159);
   // Glas spiegelt den Himmel, flach gesehen und zur Sonne hin golden
@@ -129,6 +131,8 @@ void main() {
 export interface Bay {
   group: THREE.Group;
   animate: (t: number) => void;
+  /** Licht der Uhrzeit; `glow` Stärke der Lampen, `late` wie viele Fenster hell sind (0 wie am Tag, 1 am Abend) */
+  setDaylight(dir: readonly number[], sun: THREE.Color, amb: THREE.Color, glow: number, late: number): void;
   dispose(): void;
 }
 
@@ -138,12 +142,13 @@ const polar = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math
 export function buildBay(o: { sea: number; sun: THREE.Vector3; sunCol: THREE.Color; amb: THREE.Color; haze: HazeUniforms; detail: number; screen: THREE.Texture | null }): Bay {
   const group = new THREE.Group();
   group.name = 'bay';
+  const day = { uSun: { value: o.sun.clone().normalize() }, uSunCol: { value: o.sunCol }, uAmb: { value: o.amb }, uGlow: { value: 1 }, uLate: { value: 0 } };
   const mk = (alpha: number) =>
     new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
       vertexColors: true,
-      uniforms: { ...o.haze, uSun: { value: o.sun.clone().normalize() }, uSunCol: { value: o.sunCol }, uAmb: { value: o.amb }, uT: AMBIENT_TIME, uAlpha: { value: alpha } },
+      uniforms: { ...o.haze, ...day, uT: AMBIENT_TIME, uAlpha: { value: alpha } },
     });
   const still = mk(1),
     drift = mk(MOVING_ALPHA);
@@ -464,8 +469,17 @@ export function buildBay(o: { sea: number; sun: THREE.Vector3; sunCol: THREE.Col
     });
   }
 
+  const signs = trash.filter((x): x is THREE.MeshBasicMaterial => x instanceof THREE.MeshBasicMaterial);
   return {
     group,
+    setDaylight: (dir, sun, amb, glow, late) => {
+      day.uSun.value.set(dir[0], dir[1], dir[2]);
+      day.uSunCol.value.copy(sun);
+      day.uAmb.value.copy(amb).multiplyScalar(1 / Math.PI);
+      day.uGlow.value = glow;
+      day.uLate.value = late;
+      for (const m of signs) m.color.setScalar(0.2 + 2 * glow);
+    },
     animate: (t) => {
       for (const f of movers) f(t);
     },

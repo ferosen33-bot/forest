@@ -4,6 +4,8 @@ import { getMap, MAPS } from '@strike/shared';
 import { propsFor } from '../src/game/render/props';
 import { fromText, toDense } from '../src/game/render/bytes';
 import { PIECES } from '../src/game/audio/musicManifest.gen';
+import { compactOf, encodeCompact } from '../src/game/render/gi/compact';
+import { decodePlanes } from '../src/game/render/gi/format';
 import type { Pack } from '../src/game/render/packCodec';
 import { BIG, imageType, packBytes, packModel, type Gltf } from './packModel';
 
@@ -106,7 +108,15 @@ for (const dir of ['gi', 'sky', 'backdrop'])
       j[k] = text;
       j.cut = cut;
     }
+    const whole = j.parts ? (j.data as string) : null;
     for (const k of ['data', 'tiles', 'light']) if (typeof j[k] === 'string' && (j[k] as string)[0] !== '~') j[k] = toDense(fromText(j[k] as string));
+    const parts = j.parts as Record<string, string> | undefined;
+    // Tageslicht der Insel: überall in voller Größe, nur der Tester bekommt die kleine Fassung
+    const small = (id: string, text: string) => toDense(process.argv.includes('--artefakt') ? encodeCompact(decodePlanes(fromText(text)), compactOf(id)) : fromText(text));
+    if (parts) {
+      for (const k of Object.keys(parts)) if (parts[k][0] !== '~') parts[k] = small(k, parts[k]);
+      j.data = small('sky', whole!);
+    }
     writeFileSync(join(assets, dir, f), JSON.stringify(j));
   }
 

@@ -166,6 +166,10 @@ import { CoverPace } from './render/coverPace';
 import { buildWeaponModel, preloadWeaponModels, setWeaponDetail } from './render/weaponModels';
 import { preloadCharacters, preloadEmotes, TEAM_FIGURES, ZOMBIE_FIGURES } from './render/rig';
 import { FIGURE_LIGHT } from './render/wounds';
+import { IslandDay } from './render/island/islandDay';
+import { IslandSky, SKY_QUALITY } from './render/island/islandSky';
+import { isSoftware } from './render/texPack';
+import { islandClock } from './islandClock';
 import { preloadZombieArms } from './render/zombieArms';
 import { preloadFpHands, type HandsLook } from './render/fphands';
 import { Viewmodel, viewmodelEnvironment } from './render/viewmodel';
@@ -489,6 +493,7 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.islandDay?.dispose();
     // Was für diese Map noch lädt, darf der nächsten nicht dazwischenkommen
     this.mapLoadToken++;
     onLateImages(null);
@@ -682,7 +687,25 @@ export class Game {
     this.fogBase = theme.fogDensity * (s.profile === 'competitive' ? 0.5 : 1);
     this.scene.fog = new THREE.FogExp2(theme.fog, this.fogBase);
     this.scene.background = null;
-    if (hasPhotoSky(skyKey(map))) {
+    this.islandDay?.dispose();
+    this.islandDay = null;
+    this.rs.setBloom(0.82, 0.2);
+    if (map.hub) {
+      // Insel: Himmel und Licht laufen mit der Uhr (islandDay.ts); bis sie geladen sind, steht der einfache Verlauf da
+      const loadToken = this.mapLoadToken,
+        plain = Object.assign(createSky(theme), { name: 'sky' });
+      this.scene.add(plain);
+      this.scene.environment = createEnvironment(this.rs.renderer, theme);
+      const q = isSoftware(this.rs.gpu) ? 'still' : s.effects === 'high' ? 'high' : s.effects === 'medium' ? 'medium' : 'low';
+      void IslandSky.load(this.rs.renderer, SKY_QUALITY[q])
+        .then((sky) => {
+          if (loadToken !== this.mapLoadToken || this.disposed) return sky.dispose();
+          plain.removeFromParent();
+          this.islandDay = new IslandDay(sky, mapR, { scene: this.scene, renderer: this.rs.renderer, setGrade: (x) => this.rs.setGrade(x), setBloom: (a, b) => this.rs.setBloom(a, b) });
+          this.islandDay.update(islandClock.now(), 0);
+        })
+        .catch(() => undefined);
+    } else if (hasPhotoSky(skyKey(map))) {
       // Foto-Himmel (HDRI): Hintergrund + bildbasiertes Umgebungslicht; Nebelfarbe passend zum Horizont
       const loadToken = this.mapLoadToken;
       this.scene.environment = createEnvironment(this.rs.renderer, theme);
@@ -710,7 +733,8 @@ export class Game {
     } else if (mapR.rig) {
       this.scene.add(createStormSky(theme, mapR.rig.flare));
       const sky = bakeStormSky(this.rs.renderer, theme, mapR.rig.flare);
-      mapR.setPanorama(sky.panorama);
+      mapR.setPanorama(sky.panorama.texture);
+      mapR.keep(sky.panorama);
       this.scene.environment = sky.env;
       this.scene.environmentIntensity = lightSetup(map).envIntensity;
     } else {
@@ -2302,11 +2326,15 @@ export class Game {
 
   // ------------------------------------------------------------------ Frame
 
+  /** Tag und Nacht auf der Insel (nur dort) */
+  private islandDay: IslandDay | null = null;
+  readonly dayClock = islandClock;
   /** Licht an der Kamera, geglättet; `exposure` = Anpassung der Augen */
   private eyeLight = { up: new THREE.Color(), down: new THREE.Color(), level: 1, sun: 1, dim: 1, exposure: 1, fresh: true };
 
   /** Licht der Umgebung auf Waffe und Arme übertragen und die Helligkeit langsam anpassen (dunkle Räume heller) */
   private updateEyeLight(dt: number) {
+    // Insel ohne Waffe in der Hand: nur die Tageszeit zählt, bis das Lichtraster da ist
     const gi = this.mapR?.gi;
     if (!gi || !this.world || !this.vm) return;
     const p = this.camera.position,
@@ -2330,7 +2358,7 @@ export class Game {
       direct = sun ? sun.intensity * (sun.color.r * 0.2126 + sun.color.g * 0.7152 + sun.color.b * 0.0722) * EYE.sun : 0;
     const seen = (lum + direct * L.sun) / (gi.open + direct);
     // ohne Strom rechnet der Durchgang in blackoutPass.ts mit festen Werten: Die Augen bleiben auf 1
-    const target = black?.level ? 1 : Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)) * (this.mapR!.theme.night ? EYE.night : 1));
+    const target = black?.level ? 1 : Math.min(EYE.max, Math.max(EYE.min, Math.pow(Math.max(0.02, seen), -EYE.power)) * (this.mapR!.theme.night ? EYE.night : 1)) * (this.islandDay?.exposure ?? 1);
     L.exposure += (target - L.exposure) * (L.fresh ? 1 : 1 - Math.exp(-dt * (target > L.exposure ? 1.6 : 3.2)));
     this.rs.renderer.toneMappingExposure = L.exposure;
     L.fresh = false;
@@ -3622,6 +3650,10 @@ export class Game {
     this.mapR!.controls?.update(now, dt, this.conn.replay ? this.renderTick(now * 1000) : this.clock.serverTick(now * 1000), this.map?.gates ? this.walkers() : []);
     this.updateCurfew(dt, now);
     this.updateShift(dt, now);
+    if (this.islandDay) {
+      this.islandDay.update(islandClock.now(), dt);
+      this.mapR!.renewProbes(this.rs.renderer, this.scene, dt);
+    }
     this.mapR!.update(now, dt, this.camera);
     this.effects!.update(dt);
     const dark = this.mapR!.darks;

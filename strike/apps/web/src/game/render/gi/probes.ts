@@ -150,7 +150,30 @@ export class ProbeMaps {
 
   /** Nimmt die Szene von Punkt `k` auf; `far` bis hinter die Kulisse */
   capture(k: number, scene: THREE.Scene, pm: THREE.PMREMGenerator, far: number) {
-    const cube = pm.fromScene(scene, 0, 0.12, far, { size: 256, position: new THREE.Vector3(...this.plan.probes[k].p) });
+    this.store(k, pm.fromScene(scene, 0, 0.12, far, { size: 256, position: new THREE.Vector3(...this.plan.probes[k].p) }));
+  }
+
+  private eye: { cam: THREE.CubeCamera; rt: THREE.WebGLCubeRenderTarget; pm: THREE.PMREMGenerator } | null = null;
+  /** Punkt `k` neu aufnehmen, auf sieben Bilder verteilt: Schritt 0 … 5 je eine Seite, Schritt 6 Weichzeichnen und Ablegen */
+  renew(k: number, step: number, scene: THREE.Scene, far: number) {
+    const r = this.r;
+    if (!this.eye) {
+      const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      this.eye = { rt, cam: new THREE.CubeCamera(0.12, far, rt), pm: new THREE.PMREMGenerator(r) };
+      this.eye.cam.coordinateSystem = r.coordinateSystem;
+      this.eye.cam.updateCoordinateSystem();
+    }
+    const { cam, rt, pm } = this.eye;
+    if (step > 5) return this.store(k, pm.fromCubemap(rt.texture) as THREE.WebGLCubeRenderTarget);
+    cam.position.set(...this.plan.probes[k].p);
+    cam.updateMatrixWorld(true);
+    const keep = r.getRenderTarget();
+    r.setRenderTarget(rt, step);
+    r.render(scene, cam.children[step] as THREE.PerspectiveCamera);
+    r.setRenderTarget(keep);
+  }
+
+  private store(k: number, cube: THREE.WebGLRenderTarget | THREE.WebGLCubeRenderTarget) {
     const src = (this.r.properties.get(cube.texture) as { __webglTexture: WebGLTexture }).__webglTexture;
     const top = Math.log2(cube.width);
     this.draw((gl) => {
@@ -207,6 +230,8 @@ export class ProbeMaps {
   dispose() {
     const h = this.r.properties.get(shared) as { __webglTexture?: WebGLTexture };
     if (h.__webglTexture === this.tex) h.__webglTexture = undefined;
+    this.eye?.rt.dispose();
+    this.eye?.pm.dispose();
     this.gl.deleteTexture(this.tex);
     this.gl.deleteProgram(this.prog);
   }
