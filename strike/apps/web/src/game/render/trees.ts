@@ -55,6 +55,7 @@ function load(id: string): Promise<Tree> {
       const mask = masks.get(mat.userData.alphaView as number) ?? (mat.userData.alpha ? `props/${String(mat.userData.alpha)}` : null);
       if (mask && !mat.alphaMap) leaf(mat, mask);
       if (TINT[id]) mat.color.set(TINT[id][mask ? 1 : 0]);
+      if (/_bloom$/.test(mat.name)) mat.color.setRGB(1, 0.84, 0.86);
       const top = gltf.scene.children.find((c) => c === o || c.getObjectById(o.id));
       const card = mat.userData.card as number | undefined;
       parts.push({ node: top?.name ?? '', geometry: m.geometry, material: mat, matrix: m.matrixWorld.clone(), thin: card ? thinCards(m.geometry, card) : undefined });
@@ -106,6 +107,19 @@ export function thinCards(g: THREE.BufferGeometry, card: number, every = 4, grow
 /** Ab hier (m) steht das dichte Laub */
 const DENSE = 42;
 
+/** Gegen die Sonne leuchtet Laub durch – nur dort, wo es nicht selbst im Schatten steht */
+const THROUGH = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+  float lit = clamp(reflectedLight.directDiffuse.g / max(1e-4, diffuseColor.g * directionalLights[0].color.g * 0.3183 * max(0.1, dot(normal, directionalLights[0].direction))), 0.0, 1.0);
+  float through = pow(max(0.0, dot(-geometryViewDir, directionalLights[0].direction)), 2.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.7) * directionalLights[0].color * through * lit * 0.22;
+}
+#endif`;
+
+/** Laub aus feinen Fiederblättchen: Verkleinert bliebe davon eine geschlossene Fläche */
+const FINE = /jacaranda|fern_|shrub_/;
+
 function leaf(m: THREE.MeshStandardMaterial, url: string) {
   // ohne Maske bleiben die Blätter unsichtbar statt eckig
   const t = url.startsWith('blob:') ? new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url)) : assetTexture(url, { srgb: false, pack: null, tone: [0, 0, 0] });
@@ -116,6 +130,7 @@ function leaf(m: THREE.MeshStandardMaterial, url: string) {
   m.alphaTest = 0.35;
   m.side = THREE.DoubleSide;
   m.roughness = 0.75;
+  const fine = FINE.test(m.name) || FINE.test(url);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = wind;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace(
@@ -131,8 +146,20 @@ function leaf(m: THREE.MeshStandardMaterial, url: string) {
 #endif
 #include <project_vertex>`,
     );
+    if (fine) {
+      // Fiederblättchen: Aus der Ferne entscheidet ein festes Korn am Blatt, wie viel davon deckt, so bleibt die Krone luftig
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrain;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrain = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vGrain;\n#ifndef USE_ALPHAHASH\n#define USE_ALPHAHASH\n#define OWN_HASH\n#endif\n${THREE.ShaderChunk.alphahash_pars_fragment}\n#ifdef OWN_HASH\n#undef USE_ALPHAHASH\n#endif`)
+        .replace(
+          '#include <alphatest_fragment>',
+          `vec2 ld = vAlphaMapUv * vec2(textureSize(alphaMap, 0));
+float lmip = max(0.0, 0.5 * log2(max(dot(dFdx(ld), dFdx(ld)), dot(dFdy(ld), dFdy(ld))) + 1e-8));
+if (diffuseColor.a < mix(0.38, clamp(getAlphaHashThreshold(vGrain), 0.12, 0.92), smoothstep(0.6, 2.6, lmip))) discard;`,
+        );
+    }
     // Verkleinerte Texturen mitteln feine Blätter unter die Schwelle: Laub würde in der Ferne ausdünnen und an den Kanten blinken
-    sh.fragmentShader = sh.fragmentShader.replace(
+    else sh.fragmentShader = sh.fragmentShader.replace(
       '#include <alphatest_fragment>',
       `vec2 ld = vAlphaMapUv * vec2(textureSize(alphaMap, 0));
 float lmip = max(0.0, 0.5 * log2(max(dot(dFdx(ld), dFdx(ld)), dot(dFdy(ld), dFdy(ld))) + 1e-8));
@@ -140,9 +167,9 @@ diffuseColor.a *= 1.0 + lmip * 0.25;
 #include <alphatest_fragment>`,
     );
     // Laub lässt Licht durch: Rückseiten nicht fast schwarz
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + vec3(0.0, 0.35, 0.0));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + vec3(0.0, 0.35, 0.0));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${THROUGH}`);
   };
-  m.customProgramCacheKey = () => 'treeLeaf2';
+  m.customProgramCacheKey = () => (fine ? 'treeLeafFine' : 'treeLeaf3');
 }
 
 export interface TreeSpot {

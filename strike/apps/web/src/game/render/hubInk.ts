@@ -17,7 +17,12 @@ function finish(c: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 /** Schriften sind nach dem Laden der Seite meist schon da; sonst wird nachgezeichnet */
-const fonts = () => Promise.all(['500', '600', '700'].map((w) => document.fonts.load(`${w} 40px "Chakra Petch"`))).catch(() => undefined);
+const fonts = () => Promise.all([...['500', '600', '700'].map((w) => `${w} 40px "Chakra Petch"`), '400 40px "Londrina Solid"', '400 40px "Covered By Your Grace"'].map((f) => document.fonts.load(f))).catch(() => undefined);
+
+const seeded = (n: number) => () => {
+  n = (Math.imul(n, 48271) + 11) & 0x7fffffff;
+  return n / 0x7fffffff;
+};
 
 /** Ein Bogen für alle Schriftzüge und Zeichen; Felder werden der Reihe nach gepackt */
 export class Ink {
@@ -66,9 +71,9 @@ export class Ink {
     return cell;
   }
   /** Einzeiler; liefert das Feld und das Seitenverhältnis */
-  text(s: string, px: number, o: { color?: string; weight?: number; spacing?: number } = {}): { cell: Cell; aspect: number } {
+  text(s: string, px: number, o: { color?: string; weight?: number; spacing?: number; /** andere Schrift */ font?: string; /** abgenutzte Farbe, 0 … 1 */ wear?: number } = {}): { cell: Cell; aspect: number } {
     const g = this.c.getContext('2d')!;
-    const font = `${o.weight ?? 700} ${px}px ${FONT}`,
+    const font = `${o.weight ?? 700} ${px}px ${o.font ? `${o.font}, ${FONT}` : FONT}`,
       sp = `${(o.spacing ?? 0.06) * px}px`;
     g.save();
     g.font = font;
@@ -76,13 +81,28 @@ export class Ink {
     const w = Math.ceil(g.measureText(s).width * 1.04 + px * 0.3),
       h = Math.ceil(px * 1.24);
     g.restore();
-    const cell = this.cell(`t:${s}:${px}:${o.color}:${o.weight}`, w, h, (q) => {
+    const cell = this.cell(`t:${s}:${px}:${o.color}:${o.weight}:${o.font}:${o.wear}`, w, h, (q) => {
       q.font = font;
       (q as unknown as { letterSpacing: string }).letterSpacing = sp;
       q.fillStyle = o.color ?? '#fff';
       q.textAlign = 'center';
       q.textBaseline = 'middle';
       q.fillText(s, w / 2 + (o.spacing ?? 0.06) * px * 0.5, h * 0.54, w - 4);
+      if (!o.wear) return;
+      // Farbe blättert in kleinen Schuppen ab, entlang der Maserung, und franst an den Rändern aus
+      const r = seeded(s.length * 131 + s.charCodeAt(0));
+      q.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < w * h * 0.012 * o.wear; i++) {
+        const len = 2 + r() * r() * px * 0.32;
+        q.globalAlpha = 0.25 + 0.75 * r();
+        q.beginPath();
+        q.ellipse(r() * w, r() * h, len, 0.5 + r() * 1.3, (r() - 0.5) * 0.12, 0, 7);
+        q.fill();
+      }
+      for (let i = 0; i < 9 * o.wear; i++) {
+        q.globalAlpha = 0.35;
+        q.fillRect(0, r() * h, w, 0.6 + r());
+      }
     });
     return { cell, aspect: w / h };
   }

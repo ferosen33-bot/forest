@@ -186,6 +186,7 @@ uniform float uT, uReflOn;
 uniform sampler2D tWave, tShore, tRefl;
 uniform vec4 uShore; // x, z, 1/span
 uniform vec3 uSun, uSunCol, uDeep, uShallow, uSand, uDay, uFoam;
+uniform vec4 uGlow;
 varying vec3 vW;
 uniform mat4 uReflM;
 #define PI 3.14159265
@@ -267,6 +268,19 @@ void main() {
   foam = max(foam, cap * 0.5 * smoothstep(0.0, 0.5, fz + 0.2));
   col = mix(col, uFoam, foam);
 
+  // Meeresleuchten: Algen blitzen dort auf, wo das Wasser sich bewegt – in Brandung und Wellenkämmen, dazwischen einzelne Funken
+  if (uGlow.w > 0.0) {
+    float in1 = smoothstep(1.0, 0.3, length(p - uGlow.xy) / uGlow.z + n1 * 0.16) * uGlow.w;
+    if (in1 > 0.001) {
+      float veil = smoothstep(0.35, 1.5, a.b * 0.7 + b.b * 0.8 + fz * 0.5) * exp(-depth * 0.5);
+      vec2 q = p * 3.1 + vec2(sin(uT * 0.21 + p.y * 0.4), cos(uT * 0.17 + p.x * 0.4)) * 0.5, id = floor(q);
+      float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453), tw = fract(uT * (0.12 + 0.2 * h) + h * 17.0);
+      vec2 o = fract(q) - 0.5 - (vec2(fract(h * 71.0), fract(h * 113.0)) - 0.5) * 0.6;
+      float spark = step(0.55, h) * exp(-dot(o, o) * 90.0) * smoothstep(0.0, 0.08, tw) * smoothstep(0.4, 0.1, tw) * exp(-dist * 0.03);
+      col += vec3(0.012, 0.34, 0.62) * in1 * (max(crest, edge) * 1.7 + veil * 0.5 + 0.035 * exp(-depth * 0.7)) + vec3(0.12, 0.9, 1.1) * in1 * spark * 1.6;
+    }
+  }
+
   // Dunst: in jeder Richtung genau die Himmelsfarbe über dem Horizont
   col = haze(col, toEye, dist);
   gl_FragColor = vec4(col, ${MOVING_ALPHA.toFixed(1)});
@@ -307,6 +321,8 @@ export class Sea {
         uDeep: { value: C(0x0a3340) },
         uShallow: { value: C(0x2fa79f) },
         uSand: { value: C(0xb59a72) },
+        // Leuchtbucht: Mitte (x, z), Halbmesser, Stärke
+        uGlow: { value: new THREE.Vector4(-110, -23, 25, 0) },
       },
     });
     // Ringe, die nach außen größer werden
@@ -329,8 +345,9 @@ export class Sea {
   }
 
   /** Licht der Uhrzeit: Richtung des Glitzerns, Farbe von Sonne oder Mond, Einstrahlung des Himmels */
-  setDaylight(glint: readonly number[], sun: THREE.Color, amb: THREE.Color, down: number) {
+  setDaylight(glint: readonly number[], sun: THREE.Color, amb: THREE.Color, down: number, lamps = 0) {
     const u = this.mat.uniforms;
+    (u.uGlow.value as THREE.Vector4).w = THREE.MathUtils.smoothstep(lamps, 0.55, 1);
     (u.uSun.value as THREE.Vector3).set(glint[0], glint[1], glint[2]);
     (u.uSunCol.value as THREE.Color).copy(sun);
     const all = (u.uFoam.value as THREE.Color).copy(sun).multiplyScalar(down).add(amb);

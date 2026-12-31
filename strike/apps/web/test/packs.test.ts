@@ -34,7 +34,8 @@ describe('Pakete im fertigen Build', () => {
 
   it('Himmelslicht und Bergketten: Byte für Byte gleich und gut halb so groß', async () => {
     const files = [...readdirSync(join(PUB, 'sky')).filter((f) => f.endsWith('_env.json')).map((f) => [`sky/${f}`, 'data', 1, 4]), ...readdirSync(join(PUB, 'backdrop')).filter((f) => f.endsWith('.json')).map((f) => [`backdrop/${f}`, 'heights', 2, 1])] as [string, string, number, number][];
-    expect(files.length).toBeGreaterThanOrEqual(12);
+    // elf: der Himmel der Insel ist seit dem Tag-Nacht-Wechsel gerechnet und hat keine Datei mehr
+    expect(files.length).toBeGreaterThanOrEqual(11);
     for (const [f, k, cs, per] of files) {
       const text = (read(f) as unknown as Record<string, string>)[k],
         was = await readBytes(text),

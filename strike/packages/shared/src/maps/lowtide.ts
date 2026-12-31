@@ -123,7 +123,7 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
   };
   // offen zum Meer hin (Süden): dort sitzt niemand im Bild
   for (const [a, len] of [[-2.75, 2.1], [-1.72, 2.3], [-0.62, 1.8], [2.36, 2]] as const) log(-95 + Math.cos(a) * 2.75, 67 + Math.sin(a) * 2.75, -a + PI / 2, len);
-  piece('uke', -92.35, g(-92.35, 64.5), 64.5, 0.6);
+  piece('uke', -92.79, g(-92.79, 66.03), 66.03, 2.19);
   lantern(-98.6, 64, undefined, 1.7, 0);
   lantern(-91.6, 70.4, undefined, 1.7, 0);
 
@@ -226,8 +226,29 @@ export function buildLowtide(b: MapBuilder, piece: Piece): HubSpot[] {
     }
   };
   const grass = (x: number, z: number) => groundAt(x, z) === GROUND.grass;
-  scatter(11, 900, 2.6, (x, z, y, s) => y > 0.3 && y < 13 && s < 0.55 && grass(x, z), (x, z, i) => tree(i % 5 === 0 ? 'jungletree' : i % 3 === 0 ? 'jacaranda' : 'islandtree', x, z, i % 5 === 0 ? 8 : i % 3 === 0 ? 9 + (i % 7) / 3 : 4.6 + (i % 11) / 5, i % 3 === 0 ? 5 : 3.2), 34);
+  scatter(11, 900, 2.6, (x, z, y, s) => y > 0.3 && y < 13 && s < 0.55 && grass(x, z), (x, z, i) => tree(i % 5 && i % 3 === 0 ? 'jacaranda' : 'islandtree', x, z, i % 5 === 0 ? 6.4 : i % 3 === 0 ? 9 + (i % 7) / 3 : 4.6 + (i % 11) / 5, i % 3 === 0 ? 5 : 3.2), 34);
   scatter(12, 500, 1.6, (_x, _z, y, s) => y > TIDE + 1.3 && y < 0.4 && s < 0.4, (x, z, i) => tree('palm', x, z, 6.6 + (i % 10) / 7, 2.2), 22);
+
+  // Gewachsener Fels in den Stufen des Hügels: steckt im Hang, zeigt hangabwärts, nie näher als zwei Meter am Weg
+  const crags: [number, number, number][] = [];
+  for (let i = 0; i < 2600; i++) {
+    const x = -176 + (hash32(i, 41, 1) % 6400) / 100,
+      z = -30 + (hash32(i, 41, 2) % 6400) / 100,
+      s = slope(x, z),
+      y = g(x, z);
+    if (s < 0.95 || y < 2.2 || y > 18) continue;
+    const id: RockId = i % 3 === 0 ? 'boulder_a' : i % 3 === 1 ? 'cliff_b' : 'boulder_b',
+      k = id === 'cliff_b' ? 0.5 + ((i >> 3) % 10) / 28 : 1.5 + ((i >> 3) % 10) / 11,
+      r = id === 'cliff_b' ? 3.4 * k : 1.3 * k;
+    if (trailGap(x, z) < r + 1.4 || PADS.some((p) => Math.hypot(x - p.at[0], z - p.at[1]) < p.r + r + 1) || crags.some(([a, c, q]) => Math.hypot(x - a, z - c) < q + r * 0.8)) continue;
+    // Blickrichtung des Modells ist +z: hangabwärts drehen
+    const yaw = Math.atan2(g(x - 1.5, z) - g(x + 1.5, z), g(x, z - 1.5) - g(x, z + 1.5)),
+      turn = Math.round(yaw / (PI / 2));
+    crags.push([x, z, r]);
+    taken.push([x, z, r * 0.7]);
+    rock(id, Math.round(x * 100) / 100, Math.round(z * 100) / 100, turn, k, 0, y - (id === 'cliff_b' ? 2.2 * k * Math.max(1, s) + 0.2 * k : 1.45 * k * Math.min(s, 1.1) + 0.15 * k), Math.round((yaw - (turn * PI) / 2) * 1000) / 1000);
+    if (crags.length > 64) break;
+  }
 
   // Blöcke am Ufer und im Hang, je steiler, desto größer
   const boulders: RockId[] = ['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d', 'boulder_e'];

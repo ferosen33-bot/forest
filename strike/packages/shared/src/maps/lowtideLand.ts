@@ -96,6 +96,15 @@ function hill(x: number, z: number) {
   return over(over(smooth(0, 27, k) * 19.6, smooth(0, 13, s) * 10.5), smooth(0, 14, r) * 11);
 }
 
+/** Felsstufen im Hang: Absätze, auf denen etwas wächst, und Wände dazwischen; `k` = wie deutlich (0 … 1) */
+function ledges(x: number, z: number, y: number, k: number) {
+  if (k <= 0) return y;
+  const T = 3.1,
+    p = y / T + noise(x, z, 19, 21) * 0.55 + noise(x, z, 5, 22) * 0.12,
+    f = p - Math.floor(p);
+  return y + (mix(f * 0.35, 1, smooth(0.42, 0.94, f)) - f) * T * k;
+}
+
 function nearest(pts: readonly P3[], x: number, z: number): { d: number; y: number } {
   let best = 1e9,
     y = 0;
@@ -165,12 +174,6 @@ export function lowtideLand(): TerrainDef {
         z = Z0 + j * CELL,
         // Ränder unregelmäßig: nichts hier ist mit dem Zirkel gezogen
         wob = noise(x, z, 6, 13) * 1.3 + noise(x, z, 2.7, 14) * 0.45;
-      let y = raw(x, z);
-      for (const p of PADS) {
-        const ex = x - p.at[0],
-          ez = z - p.at[1];
-        y = mix(p.y, y, smooth(p.r * 0.7, p.r * 1.9 + 2, Math.sqrt(ex * ex + ez * ez) + wob));
-      }
       // Wege schneiden sich in den Hang; Kehren liegen weit genug auseinander, dass sich keine zwei in die Quere kommen
       let w = 0,
         wy = 0,
@@ -181,6 +184,14 @@ export function lowtideLand(): TerrainDef {
         w += k * k;
         wy += k * k * n.y;
         near = Math.min(near, n.d - t.w + wob * 0.45);
+      }
+      let y = raw(x, z);
+      const hh = hill(x, z);
+      y = ledges(x, z, y, smooth(2, 5, hh) * smooth(20.5, 17.5, hh) * smooth(3, 7, near) * smooth(-0.55, 0.05, noise(x, z, 21, 23)));
+      for (const p of PADS) {
+        const ex = x - p.at[0],
+          ez = z - p.at[1];
+        y = mix(p.y, y, smooth(p.r * 0.7, p.r * 1.9 + 2, Math.sqrt(ex * ex + ez * ez) + wob));
       }
       if (w > 0) y = mix(y, wy / w, Math.min(1, w));
       h[j * nx + i] = Math.round(y * 256) / 256;

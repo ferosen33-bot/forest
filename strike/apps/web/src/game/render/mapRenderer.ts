@@ -50,6 +50,7 @@ import { buildBay, type Bay } from './bay';
 import { HubScene } from './hubScene';
 import { Meadow, planGrass } from './island/grass';
 import { buildLand } from './island/land';
+import { LowtideScene } from './island/lowtideScene';
 import { planNature } from './island/nature';
 import { RigScene } from './rigScene';
 import { airshipLettering } from './hubInk';
@@ -779,7 +780,8 @@ export class MapRenderer {
 
   /** Einstrahlung von Sonne oder Mond (`sun`) und Himmel (`amb`), Lampen 0 … 1, `glint` wohin Sonne oder Mond wirklich stehen */
   setDaylight(o: { sun: THREE.Color; amb: THREE.Color; lamps: number; glint: readonly number[]; light: readonly number[]; hour: number }) {
-    this.sea?.setDaylight(o.glint, o.sun, o.amb, Math.max(0.1, o.light[1]));
+    this.sea?.setDaylight(o.glint, o.sun, o.amb, Math.max(0.1, o.light[1]), o.lamps);
+    this.lowtide?.setDaylight(o.sun, o.amb, Math.max(0.1, o.light[1]));
     // nach Mitternacht gehen in der Stadt die Lichter aus, am Abend sind die meisten zu Hause
     const h = o.hour < 12 ? o.hour + 24 : o.hour,
       late = o.lamps * (1 - 0.75 * THREE.MathUtils.smoothstep(h, 23.5, 27));
@@ -793,7 +795,8 @@ export class MapRenderer {
 
   private dimLamps() {
     const k = this.lampK;
-    for (const p of this.pointLights) p.intensity = (p.userData.full as number) * (this.gi ? LAMP_REST : 1) * k;
+    for (const p of this.pointLights) p.intensity = p.userData.now = (p.userData.full as number) * (this.gi ? LAMP_REST : 1) * k;
+    this.lowtide?.setLamps(k);
     for (const o of this.powered) o.visible = k > 0.01;
     if (!this.lampMats) {
       const DAY: Record<string, number> = { facadeLit: 0.4, nightGlow: 0, 'place:glow': 0.5, 'place:innen': 0.6, 'place:lit': 0.5 };
@@ -1023,7 +1026,7 @@ export class MapRenderer {
     if (v.tiles) this.group.traverse((o) => o.name === 'contactShadows' && (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uK.value = 0.35));
     this.group.remove(this.hemi);
     if (this.bounce) this.group.remove(this.bounce);
-    for (const p of this.pointLights) p.intensity = (p.userData.full as number) * LAMP_REST * this.lampK;
+    for (const p of this.pointLights) p.intensity = p.userData.now = (p.userData.full as number) * LAMP_REST * this.lampK;
   }
 
   /** Kisten-Variante je Theme, deterministisch aus der Position */
@@ -1047,6 +1050,7 @@ export class MapRenderer {
   /** Palmen und Tannen (trees.ts). Lädt ein Modell nicht, steht dort der Stamm in Größe der Kollisionsbox. */
   private treeFocus: ((cam: THREE.Vector3) => void) | null = null;
   private meadow: Meadow | null = null;
+  private lowtide: LowtideScene | null = null;
 
   private plantTrees(): Promise<void> | undefined {
     const spots = [...planTrees(this.map, this.quality.decorDetail, this.landmarkSpot), ...planFlora(this.map, this.quality.decorDetail, this.houses), ...(this.sea ? planNature(this.map, this.sea.y, this.quality.decorDetail) : [])];
@@ -1385,6 +1389,14 @@ export class MapRenderer {
       this.group.add(this.hub.group);
       this.disposables.push(this.hub);
       this.animated.push(this.hub.animate);
+    }
+    if (this.map.hub && this.map.terrain && this.sea) {
+      const low = (this.lowtide = new LowtideScene(this.map, kit(), this.sea.y));
+      this.group.add(low.group);
+      this.disposables.push(low);
+      this.animated.push(low.animate);
+      const pit = this.map.hub.pieces.find((p) => p.kind === 'firepit');
+      if (pit) low.hearth = this.pointLights.find((l) => Math.hypot(l.position.x - pit.pos.x, l.position.z - pit.pos.z) < 0.5) ?? null;
     }
     if (this.map.rig) {
       const T = this.theme;

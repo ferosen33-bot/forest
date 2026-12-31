@@ -111,6 +111,8 @@ export const PROP_IDS = [
   'watertower',
   'wreck',
   'wreckwing',
+  // Insel
+  'seamark',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
 

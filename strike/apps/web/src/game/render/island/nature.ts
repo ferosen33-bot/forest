@@ -1,5 +1,6 @@
 import { GROUND, hash32, Terrain, trailGap, type MapDef } from '@strike/shared';
 import type { TreeSpot } from '../trees';
+import { lampSpot } from './lowtideBuild';
 
 /**
  * Was außer Bäumen und Gras auf LOWTIDE wächst und liegt: Felsen (Kollision in maps/lowtide.ts), Farn im Schatten der Bäume,
@@ -14,7 +15,18 @@ export function planNature(map: Pick<MapDef, 'terrain' | 'hub' | 'decor' | 'brus
     out: TreeSpot[] = [];
   const kind = (x: number, z: number) => t.ground[Math.round((z - t.z0) / t.cell) * t.nx + Math.round((x - t.x0) / t.cell)];
   const area = (x: number, z: number) => `${Math.floor(x / 32)}_${Math.floor(z / 32)}`;
-  for (const p of map.hub?.pieces ?? []) if (p.kind === 'rock' && p.text) out.push({ id: p.text, x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, scale: p.size?.x ?? 1, area: area(p.pos.x, p.pos.z) });
+  for (const p of map.hub?.pieces ?? []) {
+    const { x, y, z } = p.pos,
+      set = (id: string, px = x, py = y, pz = z, yaw = p.yaw, scale = 1, more: Partial<TreeSpot> = {}) => out.push({ id, x: px, y: py, z: pz, yaw, scale, area: area(px, pz), ...more });
+    // der Fels ist wärmer fotografiert als der Boden hier; angeglichen, sonst liegen orange Klötze im Hang
+    if (p.kind === 'rock' && p.text) set(p.text, x, y, z, p.yaw, p.size?.x ?? 1, { tint: [0.74, 0.85, 0.96] });
+    else if (p.kind === 'firepit') set('firepit');
+    else if (p.kind === 'uke') set('uke', x, y + 0.02, z, p.yaw, 1, { tilt: 0.38 });
+    else if (p.kind === 'lantern') {
+      const l = lampSpot(p);
+      set('handlamp', l.x, l.y, l.z, p.yaw + 0.6);
+    } else if (p.kind === 'hut') set('fieldradio', x - 1.42, y + 0.765, z - 1.24, 0.35);
+  }
 
   const thick = detail >= 0.5 ? 1 : 0.5;
   const near = (x: number, z: number, r: number, y: number) => map.brushes.some((b) => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r && b.max.y > y - 0.3 && b.min.y < y + 1.6);

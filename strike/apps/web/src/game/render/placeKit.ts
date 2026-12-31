@@ -6,6 +6,7 @@ import { GARDEN_MATS, gardenMaterial, isGardenMat, type GardenMat } from './gard
 import { hedgeMaterial } from './hedge';
 import { slatMaterial } from './slatMaterial';
 import { grainOf, surfaceDetail } from './surfaceDetail';
+import type { LowMat } from './island/lowtideMats';
 import { matScale, paintMaterial, surfaceMaterial } from './textures';
 import { atlasCell, atlasTexture, ceilingTexture, clothTexture, fabricTexture, hallTexture, kachelTexture, meshTexture, zelligeTexture, type AtlasTheme } from './placeTextures';
 
@@ -37,6 +38,7 @@ export type PlaceMat =
   | 'leaf' // Blatt einer Topfpflanze, beidseitig
   | 'slats' // Holzleisten vor Filz, siehe slatMaterial.ts
   | GardenMat // Wasser, Algen, Kuppelglas
+  | LowMat // Bauten auf LOWTIDE, das Material bringt der Ort mit (`own`)
   | 'glass';
 
 const OWN = new Set<string>(['blech', 'plain', 'gloss', 'chrome', 'cloth', 'wind', 'glow', 'innen', 'lit', 'print', 'zellige', 'kachel', 'mesh', 'icy', 'glass', 'hedge', 'stoff', 'akustik', 'slats', 'leaf', ...GARDEN_MATS]);
@@ -148,6 +150,8 @@ interface Solid {
 export class PlaceKit {
   private lists = new Map<PlaceMat, THREE.BufferGeometry[]>();
   private at = new THREE.Matrix4();
+  /** Materialien, die nur dieser Bausatz hat */
+  own = new Map<string, THREE.Material>();
   constructor(
     readonly theme: AtlasTheme,
     readonly quality: 'low' | 'high',
@@ -335,7 +339,7 @@ export class PlaceKit {
     for (const [id, list] of this.lists) {
       const g = mergeGeometries(list)!;
       for (const x of list) x.dispose();
-      const m = new THREE.Mesh(g, placeMaterial(id, this.quality, this.theme));
+      const m = new THREE.Mesh(g, this.own.get(id) ?? placeMaterial(id, this.quality, this.theme));
       m.name = `brushes:place:${id}`;
       const bright = id === 'glow' || id === 'innen' || id === 'lit' || id === 'glass' || id === 'mesh' || id === 'icy' || isGardenMat(id);
       m.castShadow = !bright && id !== 'print';
